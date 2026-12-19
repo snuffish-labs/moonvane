@@ -71,7 +71,11 @@ export type HostMsg =
   /** The screens waiting for the user's pick, the whole set (on connect), then one opening or closing at a time. */
   | { type: "screens"; screens: WaitingScreen[] }
   | { type: "screen"; screen: WaitingScreen }
-  | { type: "screen-closed"; id: string; outcome?: ScreenOutcome };
+  | { type: "screen-closed"; id: string; outcome?: ScreenOutcome }
+  /** Blocking DSL surfaces waiting for the user's reply across sessions. */
+  | { type: "surfaces"; surfaces: WaitingSurface[] }
+  | { type: "surface"; surface: WaitingSurface }
+  | { type: "surface-closed"; id: string; outcome?: SurfaceOutcome };
 
 /**
  * A vc screen waiting for the user's pick, as Needs you lists it (board G-Needs): its file, who asked ("Main", or
@@ -84,14 +88,44 @@ export type WaitingScreen = {
   confidence: "high" | "medium" | "low" | null;
   openedAt: number;
 };
+
+/** A blocking DSL surface waiting for the user's reply, projected into Needs you. */
+export type WaitingSurface = {
+  id: string;
+  title: string;
+  slot: "stage" | "inline" | "pane";
+  asker: string;
+  confidence: "high" | "medium" | "low" | null;
+  recommended: string | null;
+  choices: { id: string; title: string }[];
+  openedAt: number;
+};
+
+/** How a blocking DSL surface left the queue. */
+export type SurfaceOutcome = {
+  status: "sent" | "superseded" | "cancelled";
+  picks: string[];
+  action?: string;
+};
+
 /**
- * What Klådler's main process sends a session host: an answer, a new tab of the session for the
+ * What Klådler's main process sends a session host: an answer, a surface reply, a new tab of the session for the
  * window (plan 0d3), whose MessagePort travels with the message and then carries the Hub's own messages as JSON text,
  * or `plan` once the session runs a phase of a plan, so it holds its first automatic compact (plan HO4d).
  */
-export type MainMsg = AnswerMsg | { type: "tab" } | { type: "plan" };
+export type MainMsg = AnswerMsg | SurfaceReplyMsg | { type: "tab" } | { type: "plan" };
 /** An answer to an open card, from a notification. */
 export type AnswerMsg = { type: "answer"; id: string; answer: CardAnswer };
+/** A serialized `@kladler/dsl` reply block sent back to resolve an open blocking surface. */
+export type SurfaceReplyMsg = { type: "surface-reply"; id: string; reply: string };
+/** A live `emit(...)` action sent from a non-blocking surface to the session. */
+export type SurfaceActionMsg = {
+  type: "surface-action";
+  id: string;
+  action: string;
+  payload?: unknown;
+  ui?: Record<string, unknown>;
+};
 
 /** Control messages main sends to the shared session pool process (`--pool`, decision 0030). */
 export type PoolMainMsg =
@@ -107,6 +141,7 @@ function spentOf(usd: unknown): HostMsg | null {
 }
 
 const CONFIDENCES: readonly unknown[] = ["high", "medium", "low", null];
+const SURFACE_SLOTS: readonly unknown[] = ["stage", "inline", "pane"];
 
 /** A waiting screen from the session host, checked where it enters; null when it isn't one. */
 function screenOf(v: unknown): WaitingScreen | null {
@@ -151,6 +186,61 @@ function screenMsgOf(m: Record<string, unknown>): HostMsg | null {
   return outcome ? { type: "screen-closed", id: m.id, outcome } : { type: "screen-closed", id: m.id };
 }
 
+function surfaceChoiceOf(v: unknown): { id: string; title: string } | null {
+  if (typeof v !== "object" || v === null) return null;
+  const c = v as Record<string, unknown>;
+  return typeof c.id === "string" && typeof c.title === "string" ? { id: c.id, title: c.title } : null;
+}
+
+function waitingSurfaceOf(v: unknown): WaitingSurface | null {
+  if (typeof v !== "object" || v === null) return null;
+  const s = v as Record<string, unknown>;
+  if (typeof s.id !== "string" || typeof s.title !== "string" || typeof s.asker !== "string") return null;
+  if (!SURFACE_SLOTS.includes(s.slot) || !CONFIDENCES.includes(s.confidence) || typeof s.openedAt !== "number")
+    return null;
+  if (s.recommended !== null && typeof s.recommended !== "string") return null;
+  if (!Array.isArray(s.choices)) return null;
+  const choices = s.choices.map(surfaceChoiceOf);
+  if (choices.some((c) => c === null)) return null;
+  return {
+    id: s.id,
+    title: s.title,
+    slot: s.slot as WaitingSurface["slot"],
+    asker: s.asker,
+    confidence: s.confidence as WaitingSurface["confidence"],
+    recommended: s.recommended,
+    choices: choices as { id: string; title: string }[],
+    openedAt: s.openedAt,
+  };
+}
+
+function surfaceOutcomeOf(v: unknown): SurfaceOutcome | null {
+  if (typeof v !== "object" || v === null) return null;
+  const o = v as Record<string, unknown>;
+  if (!SCREEN_STATUSES.includes(o.status) || !Array.isArray(o.picks) || !o.picks.every((p) => typeof p === "string")) {
+    return null;
+  }
+  const action = typeof o.action === "string" ? o.action : undefined;
+  return action !== undefined
+    ? { status: o.status as SurfaceOutcome["status"], picks: o.picks, action }
+    : { status: o.status as SurfaceOutcome["status"], picks: o.picks };
+}
+
+function surfaceMsgOf(m: Record<string, unknown>): HostMsg | null {
+  if (m.type === "surfaces") {
+    if (!Array.isArray(m.surfaces)) return null;
+    const surfaces = m.surfaces.map(waitingSurfaceOf);
+    return surfaces.every((s) => s !== null) ? { type: "surfaces", surfaces: surfaces as WaitingSurface[] } : null;
+  }
+  if (m.type === "surface") {
+    const surface = waitingSurfaceOf(m.surface);
+    return surface ? { type: "surface", surface } : null;
+  }
+  if (typeof m.id !== "string") return null;
+  const outcome = surfaceOutcomeOf(m.outcome);
+  return outcome ? { type: "surface-closed", id: m.id, outcome } : { type: "surface-closed", id: m.id };
+}
+
 /** A card's outcome, or null when it isn't one. The answer is the session's own, already checked against its card. */
 function cardOutcomeOf(v: unknown): CardOutcome | null {
   if (typeof v !== "object" || v === null) return null;
@@ -170,17 +260,20 @@ function cardMsgOf(m: Record<string, unknown>): HostMsg | null {
   return outcome ? { type: "card-closed", id: m.id, outcome } : { type: "card-closed", id: m.id };
 }
 
+const SIMPLE_HOST_TYPES: ReadonlySet<unknown> = new Set(["ready", "turn", "idle", "phase-done"]);
+
 /** A message from the session host, checked where it enters; null for anything else. */
 export function hostMsgOf(data: unknown): HostMsg | null {
   if (typeof data !== "object" || data === null) return null;
   const m = data as Record<string, unknown>;
-  if (m.type === "cards" || m.type === "card" || m.type === "card-closed") return cardMsgOf(m);
-  if (m.type === "screens" || m.type === "screen" || m.type === "screen-closed") return screenMsgOf(m);
-  if (m.type === "ready") return { type: "ready" };
-  if (m.type === "session" && typeof m.id === "string") return { type: "session", id: m.id };
-  if (m.type === "turn" || m.type === "idle" || m.type === "phase-done") return { type: m.type };
-  if (m.type === "spent") return spentOf(m.usd);
-  if (m.type === "trust" && typeof m.cwd === "string" && typeof m.fingerprint === "string") {
+  const t = m.type;
+  if (t === "cards" || t === "card" || t === "card-closed") return cardMsgOf(m);
+  if (t === "screens" || t === "screen" || t === "screen-closed") return screenMsgOf(m);
+  if (t === "surfaces" || t === "surface" || t === "surface-closed") return surfaceMsgOf(m);
+  if (SIMPLE_HOST_TYPES.has(t)) return { type: t as "ready" | "turn" | "idle" | "phase-done" };
+  if (t === "session" && typeof m.id === "string") return { type: "session", id: m.id };
+  if (t === "spent") return spentOf(m.usd);
+  if (t === "trust" && typeof m.cwd === "string" && typeof m.fingerprint === "string") {
     return { type: "trust", cwd: m.cwd, fingerprint: m.fingerprint };
   }
   return null;
@@ -195,6 +288,30 @@ export function answerMsgOf(data: unknown): AnswerMsg | null {
   const m = data as Record<string, unknown>;
   if (m.type !== "answer" || typeof m.id !== "string" || typeof m.answer !== "object" || m.answer === null) return null;
   return { type: "answer", id: m.id, answer: m.answer as AnswerMsg["answer"] };
+}
+
+/** A DSL surface reply from the window or main, checked where it enters; null for anything else. */
+export function surfaceReplyMsgOf(data: unknown): SurfaceReplyMsg | null {
+  if (typeof data !== "object" || data === null) return null;
+  const m = data as Record<string, unknown>;
+  if (m.type !== "surface-reply" || typeof m.id !== "string" || typeof m.reply !== "string") return null;
+  return { type: "surface-reply", id: m.id, reply: m.reply };
+}
+
+/** A live surface action from a tab, checked where it enters; null for anything else. */
+export function surfaceActionMsgOf(data: unknown): SurfaceActionMsg | null {
+  if (typeof data !== "object" || data === null) return null;
+  const m = data as Record<string, unknown>;
+  if (m.type !== "surface-action" || typeof m.id !== "string" || typeof m.action !== "string") return null;
+  const ui =
+    typeof m.ui === "object" && m.ui !== null && !Array.isArray(m.ui) ? (m.ui as Record<string, unknown>) : undefined;
+  return {
+    type: "surface-action",
+    id: m.id,
+    action: m.action,
+    ...(m.payload !== undefined ? { payload: m.payload } : {}),
+    ...(ui ? { ui } : {}),
+  };
 }
 
 /** A control message from main to the shared session pool, checked where it enters vc; null for anything else. */

@@ -1,0 +1,79 @@
+// AG-UI StreamChunk constructors and type guards for Klådler DSL surfaces.
+
+import type { DslNode, JsonObject, JsonPatchOp, SurfaceSummary } from "@kladler/dsl";
+import type { StreamChunk } from "@tanstack/ai";
+import type { PendingAsker } from "../session/pending-work.js";
+
+export const SURFACE_EVENT = {
+  OPEN: "kladler.surface.open",
+  PATCH: "kladler.surface.patch",
+  CLOSE: "kladler.surface.close",
+  SNAPSHOT: "kladler.surface.snapshot",
+} as const;
+
+export type SurfaceCloseStatus = "sent" | "superseded" | "cancelled";
+
+export type SurfaceSnapshotItem = {
+  id: string;
+  rev: number;
+  surface: DslNode;
+  previousSurface?: DslNode;
+  summary: SurfaceSummary;
+  data: JsonObject;
+  asker: PendingAsker;
+  openedAt: number;
+};
+
+export type SurfaceOpenPayload = SurfaceSnapshotItem;
+
+export type SurfacePatchPayload = {
+  id: string;
+  rev: number;
+  surface: DslNode;
+  summary: SurfaceSummary;
+  data: JsonObject;
+};
+
+export type SurfaceClosePayload = {
+  id: string;
+  status: SurfaceCloseStatus;
+  picks: string[];
+  action?: string;
+};
+
+export type SurfaceSnapshotPayload = {
+  surfaces: SurfaceSnapshotItem[];
+};
+
+export type SurfaceCustomChunk =
+  | { type: "CUSTOM"; name: typeof SURFACE_EVENT.OPEN; value: SurfaceOpenPayload; timestamp: number }
+  | { type: "CUSTOM"; name: typeof SURFACE_EVENT.PATCH; value: SurfacePatchPayload; timestamp: number }
+  | { type: "CUSTOM"; name: typeof SURFACE_EVENT.CLOSE; value: SurfaceClosePayload; timestamp: number }
+  | { type: "CUSTOM"; name: typeof SURFACE_EVENT.SNAPSHOT; value: SurfaceSnapshotPayload; timestamp: number };
+
+export function surfaceOpenChunk(value: SurfaceOpenPayload, timestamp = Date.now()): StreamChunk {
+  return { type: "CUSTOM", name: SURFACE_EVENT.OPEN, value, timestamp } as StreamChunk;
+}
+
+export function surfacePatchChunk(value: SurfacePatchPayload, timestamp = Date.now()): StreamChunk {
+  return { type: "CUSTOM", name: SURFACE_EVENT.PATCH, value, timestamp } as StreamChunk;
+}
+
+export function surfaceCloseChunk(value: SurfaceClosePayload, timestamp = Date.now()): StreamChunk {
+  return { type: "CUSTOM", name: SURFACE_EVENT.CLOSE, value, timestamp } as StreamChunk;
+}
+
+export function surfaceSnapshotChunk(surfaces: SurfaceSnapshotItem[], timestamp = Date.now()): StreamChunk {
+  return { type: "CUSTOM", name: SURFACE_EVENT.SNAPSHOT, value: { surfaces }, timestamp } as StreamChunk;
+}
+
+export function surfaceStateDeltaChunk(delta: JsonPatchOp[], timestamp = Date.now()): StreamChunk {
+  return { type: "STATE_DELTA", delta, timestamp } as StreamChunk;
+}
+
+const SURFACE_EVENT_NAMES: ReadonlySet<string> = new Set(Object.values(SURFACE_EVENT));
+
+/** Type guard identifying Klådler DSL surface CUSTOM chunks on an AG-UI stream. */
+export function isSurfaceChunk(chunk: StreamChunk): chunk is StreamChunk & SurfaceCustomChunk {
+  return chunk.type === "CUSTOM" && SURFACE_EVENT_NAMES.has(chunk.name);
+}

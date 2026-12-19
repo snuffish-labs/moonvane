@@ -110,13 +110,60 @@ export type {
   SubagentInfo,
   SubagentStatus,
   SubagentStep,
+  SurfaceActionMsg,
+  SurfaceOutcome,
+  SurfaceReplyMsg,
   TrustAnswer,
   TrustCard,
   UsageInfo,
+  WaitingSurface,
 } from "./protocol.js";
-export { BASH_FLAG, EFFORT_LEVELS, EMPTY_USAGE, NOTICE_FLAG, SEARCH_MIN } from "./protocol.js";
+export {
+  BASH_FLAG,
+  EFFORT_LEVELS,
+  EMPTY_USAGE,
+  NOTICE_FLAG,
+  SEARCH_MIN,
+  surfaceActionMsgOf,
+  surfaceReplyMsgOf,
+} from "./protocol.js";
 export type { ReadOnlyConfig, ReadOnlyReply, ReadOnlyRequest, ReadQuery } from "./read-only.js";
 export { readOnlyReplyOf, runReadOnly } from "./read-only.js";
 export { SubagentTracker } from "./subagents.js";
+export {
+  isSurfaceChunk,
+  SURFACE_EVENT,
+  type SurfaceClosePayload,
+  type SurfaceCloseStatus,
+  type SurfaceCustomChunk,
+  type SurfaceOpenPayload,
+  type SurfacePatchPayload,
+  type SurfaceSnapshotItem,
+  type SurfaceSnapshotPayload,
+  surfaceCloseChunk,
+  surfaceOpenChunk,
+  surfacePatchChunk,
+  surfaceSnapshotChunk,
+  surfaceStateDeltaChunk,
+} from "./surfaces/agui-events.js";
+export {
+  SurfaceBroker,
+  type SurfaceBrokerEvents,
+  type SurfaceOpenInput,
+  type SurfaceOpenResult,
+  type SurfacePatchResult,
+} from "./surfaces/broker.js";
+export {
+  SurfaceController,
+  type SurfaceControllerOpts,
+  type SurfaceHubMsg,
+} from "./surfaces/controller.js";
+export {
+  createSurfaceFeature,
+  SURFACE_MCP_TOOLS,
+  SURFACE_SERVER_NAME,
+  type SurfaceFeatureOptions,
+} from "./surfaces/feature.js";
+export { SURFACE_PROMPT } from "./surfaces/prompt.js";
 export { type LaunchSpec, type NextSession, nextSession, type SwitchFacts, type SwitchTarget } from "./switch.js";
 export { Transcript } from "./transcript.js";
