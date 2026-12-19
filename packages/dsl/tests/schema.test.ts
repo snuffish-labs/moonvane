@@ -120,9 +120,14 @@ describe("parseAndValidateSurface", () => {
         }
         table from=$data.rows cols=["name", "ms"] filter=$ui.q empty="None"
         code id="snip" lang=ts lines=true "const x = 1;"
+        disclosure title="Details" open=true {
+          sparkline values=$data.latencies label="p95 ms" kind=bar
+        }
       }
     `);
     expect(res.diagnostics).toEqual([]);
     expect(res.valid).toBe(true);
+    expect(PRIMITIVE_NAMES).toContain("disclosure");
+    expect(PRIMITIVE_NAMES).toContain("sparkline");
   });
 });

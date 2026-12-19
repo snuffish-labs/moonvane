@@ -270,4 +270,63 @@ const c = a + b;
     expect(onReply).toHaveBeenCalledTimes(1);
     expect(onReply.mock.calls[0]?.[1]).toContain('comment @snip:1-3 "Simplify sum"');
   });
+
+  it("switches between Previous, Current, and Diff views and lists removed nodes", () => {
+    const v1 = parseAndValidateSurface('surface "s" title="S" { text id="keep" "Old"\n text id="gone" "Removed copy" }')
+      .surface!;
+    const v2 = parseAndValidateSurface('surface "s" title="S" { text id="keep" "New"\n text id="fresh" "Added copy" }')
+      .surface!;
+
+    render(<SurfaceRenderer surface={v2} previousSurface={v1} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Diff" }));
+    expect(screen.getByText(/\+1 added · 1 changed · -1 removed/)).toBeTruthy();
+    expect(screen.getByText(/Removed: @gone/)).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Previous" }));
+    expect(screen.getByText(/Viewing previous revision/)).toBeTruthy();
+    expect(screen.getByText("Removed copy")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Current" }));
+    expect(screen.getByText("Added copy")).toBeTruthy();
+  });
+
+  it("supports double-click inline editing on text, button, and card plus disclosure and sparkline primitives", () => {
+    const onReply = vi.fn();
+    const dsl = `
+      surface "mockup-v2" title="Mockup" slot=stage wait=true {
+        card id="hero-card" title="Old Card" editable=true {
+          text id="copy" "Line one\\nLine two" editable=true
+          button id="cta" label="Save" variant=primary editable=true on-click=emit("save")
+        }
+        disclosure title="Latency details" open=true {
+          sparkline values=$data.ms label="p95" kind=bar
+        }
+      }
+    `;
+    render(<SurfaceRenderer dsl={dsl} data={{ ms: [10, 25, 18] }} onReply={onReply} />);
+
+    fireEvent.doubleClick(screen.getByText("Old Card"));
+    fireEvent.change(screen.getByLabelText("Edit hero-card"), { target: { value: "New Card" } });
+    fireEvent.keyDown(screen.getByLabelText("Edit hero-card"), { key: "Enter" });
+
+    fireEvent.doubleClick(screen.getByText(/Line one/));
+    const textarea = screen.getByLabelText("Edit copy");
+    expect(textarea.tagName).toBe("TEXTAREA");
+    fireEvent.change(textarea, { target: { value: "Updated\nCopy" } });
+    fireEvent.blur(textarea);
+
+    fireEvent.doubleClick(screen.getByRole("button", { name: "Save" }));
+    fireEvent.change(screen.getByLabelText("Edit cta"), { target: { value: "Publish" } });
+    fireEvent.keyDown(screen.getByLabelText("Edit cta"), { key: "Enter" });
+
+    expect(screen.getByText("Latency details")).toBeTruthy();
+    expect(screen.getByRole("img", { name: "p95: 10, 25, 18" })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: /^Send/i }));
+    expect(onReply).toHaveBeenCalledTimes(1);
+    const dslText = onReply.mock.calls[0]?.[1] as string;
+    expect(dslText).toContain('edit @hero-card "Old Card" -> "New Card"');
+    expect(dslText).toContain('edit @cta "Save" -> "Publish"');
+  });
 });

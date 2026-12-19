@@ -15,7 +15,7 @@ import {
 import { type KeyboardEvent, useCallback, useMemo } from "react";
 import { type HostActionVerb, NodeView, type RenderCtx } from "./primitives.js";
 import { CommentEditorBar, SurfaceFooter, SurfaceHeader } from "./SurfaceToolbar.js";
-import { buildSurfaceReply, diffSurfaceNodes, useSurfaceState } from "./state.js";
+import { buildSurfaceReply, diffSurfaceSummary, useSurfaceState } from "./state.js";
 import "./surface.css";
 
 export type SurfaceRendererProps = {
@@ -85,6 +85,38 @@ function isTypingTarget(target: EventTarget | null): boolean {
   return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || target.isContentEditable;
 }
 
+function RevisionBanner({
+  viewingPrevious,
+  revView,
+  previousSurface,
+  diffSummary,
+}: {
+  viewingPrevious: boolean;
+  revView: "current" | "previous" | "diff";
+  previousSurface: DslNode | null;
+  diffSummary: { added: number; changed: number; removed: { id: string; kind: string }[] };
+}) {
+  if (!previousSurface) return null;
+  if (viewingPrevious) {
+    return (
+      <div className="kd-surf-rev-banner" role="status">
+        Viewing previous revision ({previousSurface.id ?? "previous"})
+      </div>
+    );
+  }
+  if (revView !== "diff") return null;
+  return (
+    <div className="kd-surf-rev-banner" role="status">
+      <span>
+        +{diffSummary.added} added · {diffSummary.changed} changed · -{diffSummary.removed.length} removed
+      </span>
+      {diffSummary.removed.length > 0 && (
+        <span className="kd-surf-mono">Removed: {diffSummary.removed.map((r) => `@${r.id}`).join(", ")}</span>
+      )}
+    </div>
+  );
+}
+
 /** Renders a `@kladler/dsl` surface with local `$ui` interactivity, commenting, copy editing, and keyboard shortcuts. */
 export function SurfaceRenderer({
   surface,
@@ -101,8 +133,8 @@ export function SurfaceRenderer({
   const node = resolved.node;
   const summary = useMemo(() => (node ? extractSurfaceSummary(node) : null), [node]);
   const state = useSurfaceState(node);
-  const diffMarks = useMemo(
-    () => (node ? diffSurfaceNodes(previousSurface, node) : new Map()),
+  const diffSummary = useMemo(
+    () => (node ? diffSurfaceSummary(previousSurface, node) : { marks: new Map(), added: 0, changed: 0, removed: [] }),
     [previousSurface, node],
   );
   const flags = useMemo(() => (node ? scanSurfaceFlags(node) : { hasFrames: false, hasEditable: false }), [node]);
@@ -194,16 +226,20 @@ export function SurfaceRenderer({
     );
   }
 
+  const viewingPrevious = state.draft.revView === "previous" && previousSurface !== null;
+  const activeRoot = viewingPrevious ? previousSurface : node;
+  const effectiveReadOnly = readOnly || viewingPrevious;
+
   const ctx: RenderCtx = {
-    surface: node,
+    surface: activeRoot,
     summary,
     data,
     state,
-    diffMarks,
+    diffMarks: diffSummary.marks,
     onAgentAction: handleAgentAction,
     onHostAction: handleHostAction,
     onAcceptRecommended: acceptRecommended,
-    readOnly,
+    readOnly: effectiveReadOnly,
   };
 
   return (
@@ -211,7 +247,7 @@ export function SurfaceRenderer({
       className="kd-surf"
       data-slot={summary.slot}
       data-mode={state.draft.mode}
-      data-readonly={readOnly ? "true" : undefined}
+      data-readonly={effectiveReadOnly ? "true" : undefined}
       aria-label={summary.title}
       onKeyDown={handleKeyDown}
     >
@@ -224,6 +260,12 @@ export function SurfaceRenderer({
         streaming={streaming && resolved.incomplete}
         readOnly={readOnly}
       />
+      <RevisionBanner
+        viewingPrevious={viewingPrevious}
+        revView={state.draft.revView}
+        previousSurface={previousSurface}
+        diffSummary={diffSummary}
+      />
       {!streaming && resolved.diagnostics.length > 0 && (
         <div className="kd-surf-diag" role="alert">
           {resolved.diagnostics.map((d) => (
@@ -233,13 +275,13 @@ export function SurfaceRenderer({
           ))}
         </div>
       )}
-      {!readOnly && <CommentEditorBar state={state} />}
+      {!effectiveReadOnly && <CommentEditorBar state={state} />}
       <div className="kd-surf-body">
-        {node.children.map((child, idx) => (
+        {activeRoot.children.map((child, idx) => (
           <NodeView key={child.id ?? `${child.kind}-${idx}`} node={child} ctx={ctx} />
         ))}
       </div>
-      {!readOnly && (
+      {!effectiveReadOnly && (
         <SurfaceFooter
           summary={summary}
           state={state}

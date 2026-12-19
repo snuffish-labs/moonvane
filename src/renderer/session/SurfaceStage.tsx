@@ -7,7 +7,12 @@ import { Button } from "../../ui/components/Button.js";
 import type { HostActionVerb } from "../surface/primitives.js";
 import { SurfaceRenderer } from "../surface/SurfaceRenderer.js";
 import { dispatchHostAction, type HostActionHandlers } from "./host-actions.js";
-import { STREAMING_TAB_ID, type StreamingSurfacePreview, type SurfaceStore } from "./surface-store.js";
+import {
+  STREAMING_TAB_ID,
+  type StreamingSurfacePreview,
+  type SurfaceStore,
+  type SurfaceStoreSnapshot,
+} from "./surface-store.js";
 import "./surface-stage.css";
 
 export type SurfaceCallbacks = {
@@ -191,7 +196,32 @@ export function SurfaceStage({ store, onReply, onAction, hostActions, onClose }:
   );
 }
 
-/** Renders open `slot="inline"` surfaces directly inside the chat column. */
+function ClosedInlinePill({ record }: { record: SurfaceStoreSnapshot["inlineHistory"][number] }) {
+  const [expanded, setExpanded] = useState(false);
+  const summary =
+    record.picks.length > 0
+      ? `Picked: ${record.picks.join(", ")}`
+      : record.action
+        ? `Action: ${record.action}`
+        : record.status;
+
+  return (
+    <div className="kd-inline-pill-wrap">
+      <button type="button" className="kd-inline-pill" aria-expanded={expanded} onClick={() => setExpanded((v) => !v)}>
+        <span className="kd-inline-pill-title">{record.title}</span>
+        <span className="kd-inline-pill-outcome">{summary}</span>
+        <span className="kd-inline-pill-toggle">{expanded ? "Hide" : "Expand"}</span>
+      </button>
+      {expanded && (
+        <div className="kd-inline-pill-body">
+          <SurfaceRenderer surface={record.surface} data={record.data} readOnly />
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Renders open `slot="inline"` surfaces and collapsible answered pills directly inside the chat flow. */
 export function InlineSurfaceList({
   store,
   onReply,
@@ -201,7 +231,7 @@ export function InlineSurfaceList({
   const snap = useSyncExternalStore(store.subscribe, store.getSnapshot);
   const [actionError, setActionError] = useState<string | null>(null);
   const inlineStreaming = snap.streaming && snap.streaming.slot === "inline" ? snap.streaming : null;
-  if (snap.inline.length === 0 && !inlineStreaming) return null;
+  if (snap.inline.length === 0 && snap.inlineHistory.length === 0 && !inlineStreaming) return null;
 
   const onHostAction = (verb: HostActionVerb, args: JsonValue[]) => {
     setActionError(null);
@@ -215,6 +245,9 @@ export function InlineSurfaceList({
           {actionError}
         </p>
       )}
+      {snap.inlineHistory.map((rec) => (
+        <ClosedInlinePill key={`${rec.id}@${rec.closedAt}`} record={rec} />
+      ))}
       {snap.inline.map((item) => (
         <SurfaceRenderer
           key={item.id}

@@ -26,9 +26,12 @@ export type StreamingSurfacePreview = {
 export type ClosedSurfaceRecord = {
   id: string;
   title: string;
+  slot: "stage" | "inline" | "pane";
   status: SurfaceCloseStatus;
   picks: string[];
   action?: string;
+  surface: SurfaceSnapshotItem["surface"];
+  data: JsonObject;
   closedAt: number;
 };
 
@@ -39,6 +42,8 @@ export type SurfaceStoreSnapshot = {
   stage: readonly SurfaceSnapshotItem[];
   /** Open inline surfaces rendered inside the chat flow (slot === "inline"). */
   inline: readonly SurfaceSnapshotItem[];
+  /** Closed inline surfaces shown as collapsible answered pills in the chat flow, oldest first. */
+  inlineHistory: readonly ClosedSurfaceRecord[];
   /** Currently selected stage surface id, `STREAMING_TAB_ID`, or null when none is open. */
   activeId: string | null;
   /** Live progressive DSL preview while a `surface_open` tool call is streaming its args. */
@@ -224,10 +229,12 @@ function buildSnapshot(
   else if (activeId && stage.some((s) => s.id === activeId)) resolvedActive = activeId;
   else resolvedActive = stage[0]?.id ?? (hasStreamingStage ? STREAMING_TAB_ID : null);
   const waitingCount = ordered.filter((s) => s.summary.wait).length;
+  const inlineHistory = history.filter((h) => h.slot === "inline").reverse();
   return {
     open: ordered,
     stage,
     inline,
+    inlineHistory,
     activeId: resolvedActive,
     streaming,
     history,
@@ -345,9 +352,12 @@ export class SurfaceStore {
     const record: ClosedSurfaceRecord = {
       id,
       title: closing.summary.title || id,
+      slot: closing.summary.slot,
       status,
       picks,
       ...(typeof value.action === "string" ? { action: value.action } : {}),
+      surface: closing.surface,
+      data: closing.data,
       closedAt: Date.now(),
     };
     const history = [record, ...this.snap.history].slice(0, MAX_HISTORY);

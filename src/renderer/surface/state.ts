@@ -17,6 +17,14 @@ export type SurfaceMode = "interact" | "comment" | "edit";
 export type ViewportPreset = "fit" | 360 | 768 | 1280;
 export type FrameThemeOverride = "auto" | "light" | "dark";
 export type DiffMark = "added" | "changed";
+export type RevisionView = "current" | "previous" | "diff";
+
+export type DiffSummary = {
+  marks: Map<string, DiffMark>;
+  added: number;
+  changed: number;
+  removed: { id: string; kind: string }[];
+};
 
 export type SurfaceDraft = {
   ui: JsonObject;
@@ -32,6 +40,7 @@ export type SurfaceDraft = {
   viewport: ViewportPreset;
   frameTheme: FrameThemeOverride;
   showDiff: boolean;
+  revView: RevisionView;
   activeCommentTarget: string | null;
 };
 
@@ -46,28 +55,46 @@ function nodeSignature(node: DslNode): string {
   return JSON.stringify([node.kind, args, props]);
 }
 
-function collectSignatures(node: DslNode, map: Map<string, string>): void {
-  if (node.id) map.set(node.id, nodeSignature(node));
-  for (const child of node.children) collectSignatures(child, map);
+function collectNodes(node: DslNode, sigs: Map<string, string>, kinds: Map<string, string>): void {
+  if (node.id) {
+    sigs.set(node.id, nodeSignature(node));
+    kinds.set(node.id, node.kind);
+  }
+  for (const child of node.children) collectNodes(child, sigs, kinds);
 }
 
-/** Computes node IDs added or modified between a previous surface version and the current one. */
-export function diffSurfaceNodes(previous: DslNode | null | undefined, current: DslNode): Map<string, DiffMark> {
+/** Computes added, modified, and removed node IDs between a previous surface version and the current one. */
+export function diffSurfaceSummary(previous: DslNode | null | undefined, current: DslNode): DiffSummary {
   const marks = new Map<string, DiffMark>();
-  if (!previous) return marks;
+  if (!previous) return { marks, added: 0, changed: 0, removed: [] };
   const prevSigs = new Map<string, string>();
-  collectSignatures(previous, prevSigs);
+  const prevKinds = new Map<string, string>();
+  collectNodes(previous, prevSigs, prevKinds);
 
+  const curIds = new Set<string>();
+  let added = 0;
+  let changed = 0;
   const visit = (node: DslNode): void => {
     if (node.id) {
+      curIds.add(node.id);
       const prev = prevSigs.get(node.id);
-      if (prev === undefined) marks.set(node.id, "added");
-      else if (prev !== nodeSignature(node)) marks.set(node.id, "changed");
+      if (prev === undefined) {
+        marks.set(node.id, "added");
+        added += 1;
+      } else if (prev !== nodeSignature(node)) {
+        marks.set(node.id, "changed");
+        changed += 1;
+      }
     }
     for (const child of node.children) visit(child);
   };
   visit(current);
-  return marks;
+
+  const removed: { id: string; kind: string }[] = [];
+  for (const [id, kind] of prevKinds) {
+    if (!curIds.has(id) && kind !== "surface") removed.push({ id, kind });
+  }
+  return { marks, added, changed, removed };
 }
 
 function changedTokensOf(
@@ -138,6 +165,7 @@ function makeInitialDraft(ui: JsonObject, tokens: Record<string, string>): Surfa
     viewport: "fit",
     frameTheme: "auto",
     showDiff: false,
+    revView: "current",
     activeCommentTarget: null,
   };
 }
@@ -162,6 +190,7 @@ export type SurfaceStateApi = {
   setNote: (note: string) => void;
   setViewport: (vp: ViewportPreset) => void;
   setFrameTheme: (theme: FrameThemeOverride) => void;
+  setRevView: (view: RevisionView) => void;
   toggleDiff: () => void;
 };
 
@@ -275,7 +304,15 @@ export function useSurfaceState(surface: DslNode | null): SurfaceStateApi {
     (frameTheme: FrameThemeOverride) => setDraft((prev) => ({ ...prev, frameTheme })),
     [],
   );
-  const toggleDiff = useCallback(() => setDraft((prev) => ({ ...prev, showDiff: !prev.showDiff })), []);
+  const setRevView = useCallback((revView: RevisionView) => {
+    setDraft((prev) => ({ ...prev, revView, showDiff: revView === "diff" }));
+  }, []);
+  const toggleDiff = useCallback(() => {
+    setDraft((prev) => {
+      const next: RevisionView = prev.revView === "diff" ? "current" : "diff";
+      return { ...prev, revView: next, showDiff: next === "diff" };
+    });
+  }, []);
 
   return {
     draft,
@@ -297,6 +334,7 @@ export function useSurfaceState(surface: DslNode | null): SurfaceStateApi {
     setNote,
     setViewport,
     setFrameTheme,
+    setRevView,
     toggleDiff,
   };
 }

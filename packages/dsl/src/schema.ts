@@ -132,6 +132,22 @@ export const PRIMITIVE_SPECS: Record<string, PrimitiveSpec> = {
     },
     leaf: true,
   },
+  disclosure: {
+    props: {
+      title: { type: "string" },
+      open: { type: "any" },
+    },
+  },
+  sparkline: {
+    props: {
+      values: { type: "any" },
+      label: { type: "string" },
+      min: { type: "number" },
+      max: { type: "number" },
+      kind: { type: "string", enum: ["line", "bar"] },
+    },
+    leaf: true,
+  },
 
   // Klådler workflow & reactivity
   surface: {

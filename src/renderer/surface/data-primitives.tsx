@@ -378,3 +378,89 @@ export function ShikiCodeNode({
     </div>
   );
 }
+
+/** Pure inline SVG sparkline / bar-chart primitive bound to numeric `$data.*` arrays. */
+export function SparklineNode({
+  node,
+  scope,
+  attrs,
+}: {
+  node: DslNode;
+  scope: EvalScope;
+  attrs: Record<string, string | undefined>;
+}) {
+  const raw = resolveVal(node.props.values ?? node.args[0], scope);
+  const nums = Array.isArray(raw) ? raw.filter((v): v is number => typeof v === "number" && Number.isFinite(v)) : [];
+  const label = strOf(node.props.label, scope) ?? strOf(node.args[1], scope);
+  const kind = strOf(node.props.kind, scope) === "bar" ? "bar" : "line";
+
+  if (nums.length === 0) {
+    return (
+      <div className="kd-surf-sparkline kd-surf-muted" {...attrs}>
+        {label ? `${label}: no data` : "No chart data"}
+      </div>
+    );
+  }
+
+  const explicitMin = Number(resolveVal(node.props.min, scope));
+  const explicitMax = Number(resolveVal(node.props.max, scope));
+  const minVal = Number.isFinite(explicitMin) && node.props.min ? explicitMin : Math.min(...nums);
+  const maxVal = Number.isFinite(explicitMax) && node.props.max ? explicitMax : Math.max(...nums);
+  const span = maxVal - minVal || 1;
+  const w = 160;
+  const h = 36;
+  const pad = 3;
+  const latest = nums[nums.length - 1];
+
+  const points = nums
+    .map((v, i) => {
+      const x = nums.length === 1 ? w / 2 : pad + (i / (nums.length - 1)) * (w - pad * 2);
+      const y = h - pad - ((v - minVal) / span) * (h - pad * 2);
+      return `${x.toFixed(1)},${y.toFixed(1)}`;
+    })
+    .join(" ");
+
+  const barWidth = Math.max(2, (w - pad * 2) / nums.length - 2);
+
+  return (
+    <div className="kd-surf-sparkline" {...attrs}>
+      {label && (
+        <div className="kd-surf-sparkline-head">
+          <span>{label}</span>
+          <span className="kd-surf-mono">
+            {latest} ({minVal}–{maxVal})
+          </span>
+        </div>
+      )}
+      <svg
+        className="kd-surf-sparkline-svg"
+        viewBox={`0 0 ${w} ${h}`}
+        width={w}
+        height={h}
+        role="img"
+        aria-label={label ? `${label}: ${nums.join(", ")}` : `Sparkline: ${nums.join(", ")}`}
+      >
+        {kind === "bar" ? (
+          nums.map((v, i) => {
+            const x = pad + i * ((w - pad * 2) / nums.length) + 1;
+            const barH = Math.max(2, ((v - minVal) / span) * (h - pad * 2));
+            return (
+              <rect
+                // biome-ignore lint/suspicious/noArrayIndexKey: index is data point position
+                key={i}
+                className="kd-surf-sparkline-bar"
+                x={x}
+                y={h - pad - barH}
+                width={barWidth}
+                height={barH}
+                rx={1}
+              />
+            );
+          })
+        ) : (
+          <polyline className="kd-surf-sparkline-path" fill="none" points={points} />
+        )}
+      </svg>
+    </div>
+  );
+}
