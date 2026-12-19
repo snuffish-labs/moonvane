@@ -11,21 +11,11 @@ import { homedir, release } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
-import {
-  AzureDevOps,
-  askOf,
-  inboxRepos,
-  postOf,
-  pullKeyOf,
-  rangeOf,
-  readReply,
-  signInFile,
-  signInOf,
-} from "@kladler/azure-devops";
+import { AzureDevOps, signInFile } from "@kladler/azure-devops";
 import type { InboxPull } from "@kladler/azure-devops/protocol";
 import { listHistory, recentFolders, sessionTitle } from "@kladler/core/history";
 import { askHost, type Host, type HostProcess } from "@kladler/core/host-ask";
-import { answerMsgOf, type HostMsg } from "@kladler/core/protocol";
+import type { HostMsg } from "@kladler/core/protocol";
 import {
   app,
   BrowserWindow,
@@ -64,8 +54,19 @@ import {
 } from "./dock.js";
 import { ErrorBannerQueue } from "./error-banner.js";
 import { redact } from "./feedback.js";
-import { FEEDBACK_REPO, fileIssue, ghToken, sendFeedback } from "./feedback-issue.js";
+import { FEEDBACK_REPO } from "./feedback-issue.js";
 import { type LineLog, openLineLog, openLog, shownWith, withErrorId } from "./log.js";
+import {
+  serveDevOps,
+  serveErrors,
+  serveFeedback,
+  serveNeedsYou,
+  servePulls,
+  serveSettings,
+  serveUsage,
+  syncedPulls as syncedPullsOf,
+  yourPulls as yourPullsOf,
+} from "./main-pulls.js";
 import { serveSessions } from "./main-sessions.js";
 import { MainSettings } from "./main-settings.js";
 import { NeedsYou } from "./needs-you.js";
@@ -119,9 +120,7 @@ const log = openLog(app.getPath("logs"), "main", LOG_BYTES);
 log.info(`Klådler ${app.getVersion()} started (${process.platform}, Electron ${process.versions.electron})`);
 
 /** Non-modal runtime error banners pushed to the main window (src/ipc.ts's ErrorsBridge; written in src/preload.cts too). */
-const ERRORS_GET = "errors:get";
 const ERRORS_CHANGED = "errors:changed";
-const ERRORS_DISMISS = "errors:dismiss";
 
 const errorBanners = new ErrorBannerQueue((list) => {
   if (win && !win.isDestroyed()) win.webContents.send(ERRORS_CHANGED, list);
@@ -163,56 +162,24 @@ for (const event of ["uncaughtException", "unhandledRejection"] as const) {
   });
 }
 
-/** Push channels main sends to the window and panel; invoke/on channels for sessions live in src/main-sessions.ts. */
+/** Push channels main sends to the window and panel; invoke/on channels live in src/main-sessions.ts and src/main-pulls.ts. */
 const SESSIONS_CHANGED = "sessions:changed";
 const WORKSPACES_CHANGED = "workspaces:changed";
-const USAGE_WARNING = "usage:warning";
 const USAGE_WARNING_CHANGED = "usage:warning-changed";
-const HANDOFF_AT = "handoff:at";
 const HANDOFF_AT_CHANGED = "handoff:at-changed";
-const SPINNER = "look:spinner";
 const SPINNER_CHANGED = "look:spinner-changed";
-const VIM = "keys:vim";
 const VIM_CHANGED = "keys:vim-changed";
 const PLAN_CHANGED = "plan:changed";
 const PHASE_DONE = "phase:done";
 const PHASE_NEXT = "phase:next";
-const USAGE_DAYS = "usage:days";
 /** Send feedback (plan step 8): main shows the frozen window to the page, which sends back the report. */
 const FEEDBACK_OPEN = "feedback:open";
-const FEEDBACK_SEND = "feedback:send";
-const FEEDBACK_ASK = "feedback:ask";
-const PULLS_GET = "pulls:get";
 const PULLS_CHANGED = "pulls:changed";
-const PULLS_DIFF = "pulls:diff";
-const PULLS_LINES = "pulls:lines";
-const PULLS_THREADS = "pulls:threads";
-const PULLS_FIX = "pulls:fix";
-const PULLS_REPLY = "pulls:reply";
-const PULLS_FIX_STATE = "pulls:fix-state";
-const PULLS_PUSH = "pulls:push";
-const PULLS_BRING_IN = "pulls:bring-in";
-const PULLS_RE_REVIEW = "pulls:re-review";
-const PULLS_SUGGEST = "pulls:suggest";
-const PULLS_COMMENTS = "pulls:comments";
 const PULLS_COMMENTS_CHANGED = "pulls:comments-changed";
-const PULLS_SEEN = "pulls:seen";
-const PULLS_READ = "pulls:read";
-const PULLS_ITERATIONS = "pulls:iterations";
-const PULLS_PUSH_READ = "pulls:push-read";
-const PULLS_ASK = "pulls:ask";
-const PULLS_POST = "pulls:post";
-/** The Needs you queue's channels (src/ipc.ts's NeedsYouBridge; written in src/preload.cts too). */
-const NEEDS_YOU_GET = "needs-you:get";
+/** The Needs you queue's push channels (src/ipc.ts's NeedsYouBridge; written in src/preload.cts too). */
 const NEEDS_YOU_QUEUE = "needs-you:queue";
-const NEEDS_YOU_ANSWER = "needs-you:answer";
-const NEEDS_YOU_NEXT = "needs-you:next";
-const NEEDS_YOU_HOLD = "needs-you:hold";
-const NEEDS_YOU_UNDO = "needs-you:undo";
 const NEEDS_YOU_JUMP = "needs-you:jump";
 const NEEDS_YOU_CHIME = "needs-you:chime";
-const NEEDS_YOU_OPEN = "needs-you:open";
-const NEEDS_YOU_EARLIER_GET = "needs-you:earlier-get";
 const NEEDS_YOU_EARLIER = "needs-you:earlier";
 /** ⌥⌘J (Ctrl+Alt+J elsewhere): from any app, the window comes forward on the next card that waits. */
 const JUMP_KEY = "Alt+CommandOrControl+J";
@@ -902,77 +869,6 @@ function handle(channel: string, fn: (...args: unknown[]) => unknown): void {
   });
 }
 
-/** The value's `range`, once `pullKeyOf` has checked the value is an object. */
-const rangeIn = (value: unknown) => rangeOf((value as Record<string, unknown>).range);
-
-/** The PR inbox for Klådler's page; the pushes on `PULLS_CHANGED` follow. Each value is checked here, at the edge. */
-function servePulls(): void {
-  handle(PULLS_GET, () => devOps.state());
-  handle(PULLS_DIFF, (value) => devOps.diff(pullKeyOf(value), rangeIn(value)));
-  handle(PULLS_LINES, (blob) => {
-    if (typeof blob !== "string") throw new Error("A blob id is text");
-    return devOps.lines(blob);
-  });
-  handle(PULLS_THREADS, (value) => devOps.threads(pullKeyOf(value)));
-  handle(PULLS_FIX_STATE, (value) => devOps.fixState(pullKeyOf(value)));
-  handle(PULLS_PUSH, (value) => devOps.push(pullKeyOf(value)));
-  handle(PULLS_RE_REVIEW, (value) => {
-    const key = pullKeyOf(value);
-    const { text } = value as Record<string, unknown>;
-    if (typeof text !== "string" || text.trim() === "") throw new Error("Asking for re-review needs some text");
-    return devOps.reReview(key, text);
-  });
-  ipcMain.handle(PULLS_COMMENTS, (e) => {
-    if (!fromPage(e, PAGE_URL) && !fromPanel(e)) throw new Error(`${PULLS_COMMENTS} is only for Klådler's page`);
-    return devOps.comments();
-  });
-  handle(PULLS_SEEN, (value) => devOps.seen(pullKeyOf(value)));
-  handle(PULLS_READ, (value) => devOps.readYours(pullKeyOf(value)));
-  handle(PULLS_SUGGEST, (value) => devOps.suggest(pullKeyOf(value)));
-  handle(PULLS_BRING_IN, (value) => devOps.bringIn(pullKeyOf(value)));
-  handle(PULLS_REPLY, (value) => devOps.reply(pullKeyOf(value), readReply(value)));
-  handle(PULLS_FIX, async (value) => {
-    const cwd = await devOps.fix(pullKeyOf(value));
-    knownFolders.hand([cwd]);
-    return cwd;
-  });
-  handle(PULLS_ITERATIONS, (value) => devOps.iterations(pullKeyOf(value)));
-  handle(PULLS_PUSH_READ, (value) => {
-    const key = pullKeyOf(value);
-    const range = rangeIn(value);
-    if (!range) throw new Error("Claude reads a push against another one");
-    return devOps.readPush(key, range);
-  });
-  handle(PULLS_ASK, (value) => {
-    const key = pullKeyOf(value);
-    const { question, history } = askOf(value);
-    return devOps.ask(key, question, history);
-  });
-  handle(PULLS_POST, (value) => devOps.post(pullKeyOf(value), postOf(value)));
-  handle("pulls:open-file", (repoKey, path, line) =>
-    shell.openExternal(settingsStore.repoFileLink(repoKey, path, line)),
-  );
-  handle("pulls:repo-checkouts", () => settingsStore.current.repoCheckouts);
-}
-
-function serveUsage(): void {
-  // The Klådler settings the window reads; the Settings window owns the rest.
-  handle(USAGE_WARNING, () => settingsStore.current.usageWarning);
-  handle(HANDOFF_AT, () => settingsStore.current.handoffAt);
-  handle(SPINNER, () => settingsStore.current.workingSpinner);
-  handle(VIM, () => settingsStore.vimKeys());
-  handle(USAGE_DAYS, () => spend.days(Date.now()));
-}
-
-/** Non-modal runtime error banners for the main window: buffered initial list and dismissal. */
-function serveErrors(): void {
-  handle(ERRORS_GET, () => errorBanners.list());
-  handle(ERRORS_DISMISS, (id) => {
-    if (typeof id !== "string") throw new Error("An error id must be a string");
-    errorBanners.dismiss(id);
-  });
-}
-
 /** Where sent feedback is kept on this computer (decision 0014). */
 const feedbackDir = () => join(app.getPath("userData"), "feedback");
 
@@ -1002,25 +898,6 @@ async function versionText(): Promise<string> {
     ),
   );
   return `${version}, commit ${commit}`;
-}
-
-function serveFeedback(appUrl: string): void {
-  // Space f (decision 0016) asks from the page what Help › Send feedback… does from the menu.
-  ipcMain.on(FEEDBACK_ASK, (e) => {
-    if (fromPage(e, appUrl)) return void openFeedback();
-    log.warn(`refused ${FEEDBACK_ASK} from ${e.senderFrame?.url ?? "a frame that is gone"}`);
-  });
-  handle(FEEDBACK_SEND, (value) =>
-    sendFeedback(value, {
-      dir: feedbackDir(),
-      home: homedir(),
-      version: versionText,
-      diagnostics: async () =>
-        diagnostics(currentVersions(), sessions?.list() ?? [], app.getPath("logs"), await readFile(log.path, "utf8")),
-      file: async (parts) => fileIssue("https://api.github.com", FEEDBACK_REPO, await ghToken(), parts),
-      log,
-    }),
-  );
 }
 
 /** What each session changed, for the Review tab (plan step 6). */
@@ -1058,56 +935,7 @@ async function pickPlanFile(folder: string): Promise<string | null> {
 }
 
 /** The user's own pull requests in Azure DevOps; null while the inbox has none to say, as when signed out. */
-const yourPulls = (): InboxPull[] | null => {
-  const inbox = devOps.state();
-  return inbox.state === "synced" ? inbox.pulls.filter((p) => p.group === "yours") : null;
-};
-
-/** The Needs you queue for the window (plan step 4): read it, answer a card in it, and ⌘J through it. */
-function serveNeedsYou(appUrl: string): void {
-  const refuse = (e: IpcMainInvokeEvent, what: string) => {
-    log.warn(`refused ${what} to ${e.senderFrame?.url ?? "a frame that is gone"}`);
-    throw new Error(`Klådler refused ${what}: it may come only from its window.`);
-  };
-  ipcMain.handle(NEEDS_YOU_GET, (e) =>
-    fromPage(e, appUrl) || fromPanel(e)
-      ? { waiting: needsYou.waiting, sending: needsYou.sending, order: settingsStore.current.queueOrder }
-      : refuse(e, "the Needs you queue"),
-  );
-  const answerOf = (sessionId: unknown, msg: unknown) => {
-    const answer = answerMsgOf(msg);
-    if (typeof sessionId !== "string" || !answer) throw new Error("Klådler got an answer it can't read.");
-    return { sessionId, answer };
-  };
-  ipcMain.handle(NEEDS_YOU_ANSWER, (e, sessionId: unknown, msg: unknown) => {
-    if (!fromPage(e, appUrl) && !fromPanel(e)) return refuse(e, "an answer");
-    const a = answerOf(sessionId, msg);
-    return needsYou.answer(a.sessionId, a.answer);
-  });
-  ipcMain.handle(NEEDS_YOU_HOLD, (e, sessionId: unknown, msg: unknown) => {
-    if (!fromPage(e, appUrl)) return refuse(e, "an answer");
-    const a = answerOf(sessionId, msg);
-    return needsYou.hold(a.sessionId, a.answer);
-  });
-  ipcMain.handle(NEEDS_YOU_EARLIER_GET, (e) =>
-    fromPage(e, appUrl) ? needsYou.earlier : refuse(e, "Needs you's earlier asks"),
-  );
-  ipcMain.handle(NEEDS_YOU_OPEN, (e, cardId: unknown) => {
-    if (!fromPanel(e)) return refuse(e, "opening the window");
-    panel?.hide();
-    jumpTo(typeof cardId === "string" ? cardId : null);
-  });
-  ipcMain.handle(NEEDS_YOU_UNDO, (e, cardId: unknown) => {
-    if (!fromPage(e, appUrl)) return refuse(e, "an undo");
-    if (typeof cardId !== "string") throw new Error("Klådler got an undo it can't read.");
-    return needsYou.undo(cardId);
-  });
-  ipcMain.handle(NEEDS_YOU_NEXT, (e, cardId: unknown) => {
-    if (!fromPage(e, appUrl)) return refuse(e, "the next card");
-    const next = needsYou.next(typeof cardId === "string" ? cardId : undefined);
-    return next ? { sessionId: next.sessionId, cardId: next.card.id } : null;
-  });
-}
+const yourPulls = (): InboxPull[] | null => yourPullsOf(devOps.state());
 
 let sessions: Sessions | null = null;
 let sessionPool: SessionPool | null = null;
@@ -1286,61 +1114,6 @@ function fromSettings(e: IpcMainInvokeEvent): boolean {
   );
 }
 
-function serveSettings(): void {
-  ipcMain.handle("settings:reveal-logs", (e) => {
-    if (!fromSettings(e)) throw new Error("settings:reveal-logs is only for the Settings window");
-    shell.showItemInFolder(log.path);
-  });
-  ipcMain.handle("settings:about", (e) => {
-    if (!fromSettings(e)) throw new Error("settings:about is only for the Settings window");
-    app.showAboutPanel();
-  });
-  ipcMain.handle("settings:copy-diagnostics", (e) => {
-    if (!fromSettings(e)) throw new Error("settings:copy-diagnostics is only for the Settings window");
-    return writeDiagnostics();
-  });
-  ipcMain.handle("settings:projects", (e) => {
-    if (!fromSettings(e)) throw new Error("settings:projects is only for the Settings window");
-    return settingsStore.projects();
-  });
-  ipcMain.handle("settings:set-project", (e, arg: unknown) => {
-    if (!fromSettings(e)) throw new Error("settings:set-project is only for the Settings window");
-    return settingsStore.setProject(arg);
-  });
-  ipcMain.handle("settings:open-keys", (e) => {
-    if (!fromSettings(e)) throw new Error("settings:open-keys is only for the Settings window");
-    return settingsStore.openKeyMap();
-  });
-  ipcMain.handle("settings:get", (e) => {
-    if (!fromSettings(e)) throw new Error("settings:get is only for the Settings window");
-    return settingsStore.snapshot();
-  });
-  ipcMain.handle("settings:take-find", (e) => {
-    if (!fromSettings(e)) throw new Error("settings:take-find is only for the Settings window");
-    return settingsStore.takePendingFind();
-  });
-  ipcMain.handle("settings:repos", (e) => {
-    if (!fromSettings(e)) throw new Error("settings:repos is only for the Settings window");
-    return inboxRepos(syncedPulls());
-  });
-  ipcMain.handle("settings:set", (e, key: unknown, value: unknown) => {
-    if (!fromSettings(e)) throw new Error("settings:set is only for the Settings window");
-    return settingsStore.set(key, value);
-  });
-  ipcMain.handle("settings:pick-repo-checkout", async (e, key: unknown) => {
-    if (!fromSettings(e)) throw new Error("settings:pick-repo-checkout is only for the Settings window");
-    settingsStore.checkRepoKey(key);
-    const options: OpenDialogOptions = {
-      title: "Choose local checkout folder",
-      properties: ["openDirectory"],
-    };
-    const r = settingsWin ? await dialog.showOpenDialog(settingsWin, options) : await dialog.showOpenDialog(options);
-    const picked = r.canceled ? null : (r.filePaths[0] ?? null);
-    if (picked) await settingsStore.setRepoCheckout(key, picked);
-    return picked;
-  });
-}
-
 /** Names session `id`'s sidebar row after what its Claude Code session `claude` is about, read from its transcript. */
 function describeSession(all: Sessions, id: string, claude: string, latest: () => boolean): void {
   const cwd = all.list().find((s) => s.id === id)?.cwd;
@@ -1356,8 +1129,7 @@ const devOpsSignIn = () => signInFile(join(app.getPath("userData"), "devops.json
 
 /** The inbox's pull requests, for Settings › Accounts' Per-repo opt out. */
 function syncedPulls(): InboxPull[] {
-  const inbox = devOps.state();
-  return inbox.state === "synced" ? inbox.pulls : [];
+  return syncedPullsOf(devOps.state());
 }
 
 /** The Azure DevOps feature: the sign-in, the sync process, the PR inbox, its operations and new comments (0027). */
@@ -1394,22 +1166,6 @@ devOps.onChange((inbox, added) => {
     alerts.onCommentsChanged(comments, added);
   }
 });
-
-/** Settings › Accounts: only the Settings window signs in and out, and it never sees the token again. */
-function serveDevOps(): void {
-  ipcMain.handle("devops:account", (e) => {
-    if (!fromSettings(e)) throw new Error("devops:account is only for the Settings window");
-    return devOps.account();
-  });
-  ipcMain.handle("devops:sign-in", (e, value: unknown) => {
-    if (!fromSettings(e)) throw new Error("devops:sign-in is only for the Settings window");
-    return devOps.signIn(signInOf(value));
-  });
-  ipcMain.handle("devops:sign-out", (e) => {
-    if (!fromSettings(e)) throw new Error("devops:sign-out is only for the Settings window");
-    return devOps.signOut();
-  });
-}
 
 function setMenu(): void {
   const settingsItem = { label: "Settings…", accelerator: "CommandOrControl+,", click: () => openSettings() };
@@ -1474,8 +1230,33 @@ app.whenReady().then(async () => {
   session.defaultSession.setPermissionCheckHandler((_w, permission, _origin, d) =>
     allowsPermission(permission, d.requestingUrl ?? ""),
   );
-  serveSettings();
-  serveDevOps();
+  const ipc = {
+    on: (channel: string, listener: (e: IpcMainEvent, ...args: unknown[]) => void) => ipcMain.on(channel, listener),
+    handle: (channel: string, listener: (e: IpcMainInvokeEvent, ...args: unknown[]) => unknown) =>
+      ipcMain.handle(channel, listener),
+  };
+  serveSettings({
+    ipcMain: ipc,
+    fromSettings,
+    settingsStore,
+    syncedPulls,
+    revealLogs: () => shell.showItemInFolder(log.path),
+    showAbout: () => app.showAboutPanel(),
+    writeDiagnostics,
+    pickRepoCheckout: async () => {
+      const options: OpenDialogOptions = {
+        title: "Choose local checkout folder",
+        properties: ["openDirectory"],
+      };
+      const r = settingsWin ? await dialog.showOpenDialog(settingsWin, options) : await dialog.showOpenDialog(options);
+      return r.canceled ? null : (r.filePaths[0] ?? null);
+    },
+  });
+  serveDevOps({
+    ipcMain: ipc,
+    fromSettings,
+    devOps,
+  });
   setMenu();
   servePage(join(root, "dist", "renderer"));
   const argv = process.argv.slice(app.isPackaged ? 1 : 2);
@@ -1527,14 +1308,11 @@ app.whenReady().then(async () => {
         list,
       ),
     );
+    const isPage = (e: IpcMainEvent | IpcMainInvokeEvent) => fromPage(e, PAGE_URL);
     serveSessions({
-      ipcMain: {
-        on: (channel, listener: (e: IpcMainEvent, ...args: unknown[]) => void) => ipcMain.on(channel, listener),
-        handle: (channel, listener: (e: IpcMainInvokeEvent, ...args: unknown[]) => unknown) =>
-          ipcMain.handle(channel, listener),
-      },
+      ipcMain: ipc,
       handle,
-      fromPage: (e) => fromPage(e, PAGE_URL),
+      fromPage: isPage,
       fromPanel,
       makeChannel: () => new MessageChannelMain(),
       sessions,
@@ -1572,11 +1350,53 @@ app.whenReady().then(async () => {
       notificationsSupported: () => Notification.isSupported(),
       log,
     });
-    serveNeedsYou(PAGE_URL);
-    serveUsage();
-    serveErrors();
-    serveFeedback(PAGE_URL);
-    servePulls();
+    serveNeedsYou({
+      ipcMain: ipc,
+      fromPage: isPage,
+      fromPanel,
+      needsYou,
+      queueOrder: () => settingsStore.current.queueOrder,
+      hidePanel: () => panel?.hide(),
+      jumpTo,
+      log,
+    });
+    serveUsage({
+      handle,
+      settings: {
+        usageWarning: () => settingsStore.current.usageWarning,
+        handoffAt: () => settingsStore.current.handoffAt,
+        workingSpinner: () => settingsStore.current.workingSpinner,
+        vimKeys: () => settingsStore.vimKeys(),
+      },
+      spend,
+    });
+    serveErrors({
+      handle,
+      errorBanners,
+    });
+    serveFeedback({
+      ipcMain: ipc,
+      handle,
+      fromPage: isPage,
+      openFeedback: () => void openFeedback(),
+      feedbackDir,
+      home: homedir(),
+      version: versionText,
+      diagnostics: async () =>
+        diagnostics(currentVersions(), sessions?.list() ?? [], app.getPath("logs"), await readFile(log.path, "utf8")),
+      log,
+    });
+    servePulls({
+      ipcMain: ipc,
+      handle,
+      fromPage: isPage,
+      fromPanel,
+      devOps,
+      knownFolders,
+      repoFileLink: (repoKey, path, line) => settingsStore.repoFileLink(repoKey, path, line),
+      repoCheckouts: () => settingsStore.current.repoCheckouts,
+      openExternal: (url) => shell.openExternal(url),
+    });
     win = createWindow(PAGE_URL);
     applyJump();
     alerts.onSettingsChanged();
