@@ -18,6 +18,7 @@ import {
   typing,
   windowKey,
 } from "../keys.js";
+import { dispatchSurfaceCommand } from "../session/surface-commands.js";
 import { CommandLine, type LineCommand, useCommandLine } from "./command-line.js";
 import type { SessionDrag } from "./drag.js";
 import { focusMessageBox, focusPane, normalKey, useKeyMode, useViewFocus } from "./focus.js";
@@ -267,7 +268,7 @@ function leaderPanelOf(
 }
 
 /** What the command line runs (board *Command line*): the palette's commands, by name, and `session <name>`. */
-function lineCommands(p: LeaderProps, mac: boolean): LineCommand[] {
+function lineCommands(p: LeaderProps, mac: boolean, sessionId: string | null): LineCommand[] {
   const sessions = p.rows.flatMap((r) => r.sessions);
   const done = (act: () => void) => (): undefined => void act();
   const session = (name: string): string | undefined => {
@@ -278,6 +279,48 @@ function lineCommands(p: LeaderProps, mac: boolean): LineCommand[] {
     return name ? `No session named "${name}"` : "Name a session, as :session and part of its name";
   };
   const review = p.review;
+  const surfaceCmds: LineCommand[] =
+    review === null
+      ? []
+      : [
+          {
+            name: "review",
+            detail: "Show the Review tab or the session",
+            keys: modKey(mac, "R", true),
+            run: done(() => p.onReview(!review)),
+          },
+          {
+            name: "stage",
+            detail: "Show or hide the surface stage",
+            run: done(() => dispatchSurfaceCommand({ kind: "toggle-stage" }, sessionId)),
+          },
+          {
+            name: "surface-next",
+            detail: "Switch to the next open surface",
+            run: done(() => dispatchSurfaceCommand({ kind: "next-surface" }, sessionId)),
+          },
+          {
+            name: "surface-comment",
+            detail: "Toggle comment mode on the active surface",
+            run: done(() => dispatchSurfaceCommand({ kind: "toggle-comment" }, sessionId)),
+          },
+          {
+            name: "surface-diff",
+            detail: "Switch between Previous, Current and Diff surface views",
+            run: done(() => dispatchSurfaceCommand({ kind: "cycle-rev-view" }, sessionId)),
+          },
+          {
+            name: "surface-accept",
+            detail: "Accept the recommended surface option",
+            keys: "⇧R",
+            run: done(() => dispatchSurfaceCommand({ kind: "accept-recommended" }, sessionId)),
+          },
+          {
+            name: "surface-copy",
+            detail: "Copy the current surface reply DSL",
+            run: done(() => dispatchSurfaceCommand({ kind: "copy-reply" }, sessionId)),
+          },
+        ];
   return [
     { name: "session", detail: sessions.map((s) => s.name).join(", "), keys: modKey(mac, "1–9"), run: session },
     { name: "settings", detail: "Open Settings", keys: modKey(mac, ","), run: done(p.onSettings) },
@@ -300,16 +343,7 @@ function lineCommands(p: LeaderProps, mac: boolean): LineCommand[] {
     { name: "new", detail: "Start a session", keys: modKey(mac, "N"), run: done(p.onNew) },
     { name: "pulls", detail: "Show Pull requests", keys: modKey(mac, "P", true), run: done(() => p.onSelect(PULLS)) },
     { name: "home", detail: "Show home", keys: modKey(mac, "N", true), run: done(() => p.onSelect(HOME)) },
-    ...(review === null
-      ? []
-      : [
-          {
-            name: "review",
-            detail: "Show the Review tab or the session",
-            keys: modKey(mac, "R", true),
-            run: done(() => p.onReview(!review)),
-          },
-        ]),
+    ...surfaceCmds,
     { name: "shortcuts", detail: "Show keyboard shortcuts", keys: "?", run: done(p.onShortcuts) },
   ];
 }
@@ -759,7 +793,7 @@ export function Window(props: WindowProps) {
         <ModeChip chip={chip} vim={vim} />
         {command ? (
           <CommandLine
-            commands={lineCommands(acts, mac)}
+            commands={lineCommands(acts, mac, selected)}
             sessions={sessions.map((s) => s.name)}
             wrap={vim.listWrap}
             onClose={closeCommand}

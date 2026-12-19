@@ -26,6 +26,8 @@ export type SurfaceCallbacks = {
 
 export type SurfaceStageProps = SurfaceCallbacks & {
   store: SurfaceStore;
+  /** Session id for routing palette / command-line surface actions. */
+  sessionId?: string;
   /** Optional close callback when the user hides the stage pane. */
   onClose?: () => void;
 };
@@ -82,16 +84,18 @@ function StageSwitcher({
 
 function ActiveStageSurface({
   active,
+  sessionId,
   onReply,
   onAction,
   onHostAction,
   onClose,
 }: {
   active: SurfaceSnapshotItem;
+  sessionId?: string | undefined;
   onReply: SurfaceCallbacks["onReply"];
   onAction: SurfaceCallbacks["onAction"];
   onHostAction: (verb: HostActionVerb, args: JsonValue[]) => void;
-  onClose?: () => void;
+  onClose?: (() => void) | undefined;
 }) {
   return (
     <>
@@ -112,6 +116,7 @@ function ActiveStageSurface({
         surface={active.surface}
         data={active.data}
         previousSurface={active.previousSurface ?? null}
+        commandSessionId={sessionId ?? null}
         onReply={(reply, dslText) => onReply(active.id, reply, dslText)}
         onAction={(name, payload, ui) => onAction(active.id, name, payload, ui)}
         onHostAction={onHostAction}
@@ -143,8 +148,15 @@ function StreamingStagePreview({
   );
 }
 
+function resolveStageContent(snap: SurfaceStoreSnapshot) {
+  const stageStreaming = snap.streaming && snap.streaming.slot !== "inline" ? snap.streaming : null;
+  const viewingStreaming = stageStreaming !== null && (snap.activeId === STREAMING_TAB_ID || snap.stage.length === 0);
+  const active = viewingStreaming ? null : (snap.stage.find((s) => s.id === snap.activeId) ?? snap.stage[0] ?? null);
+  return { stageStreaming, viewingStreaming, active };
+}
+
 /** Main stage pane for a session's `stage` and `pane` surfaces plus progressive streaming previews. */
-export function SurfaceStage({ store, onReply, onAction, hostActions, onClose }: SurfaceStageProps) {
+export function SurfaceStage({ store, sessionId, onReply, onAction, hostActions, onClose }: SurfaceStageProps) {
   const snap = useSyncExternalStore(store.subscribe, store.getSnapshot);
   const [actionError, setActionError] = useState<string | null>(null);
 
@@ -153,9 +165,7 @@ export function SurfaceStage({ store, onReply, onAction, hostActions, onClose }:
     dispatchHostAction(verb, args, { ...hostActions, onError: setActionError });
   };
 
-  const stageStreaming = snap.streaming && snap.streaming.slot !== "inline" ? snap.streaming : null;
-  const viewingStreaming = stageStreaming !== null && (snap.activeId === STREAMING_TAB_ID || snap.stage.length === 0);
-  const active = viewingStreaming ? null : (snap.stage.find((s) => s.id === snap.activeId) ?? snap.stage[0] ?? null);
+  const { stageStreaming, viewingStreaming, active } = resolveStageContent(snap);
 
   return (
     <section className="kd-stage" aria-label="Surface stage">
@@ -177,10 +187,11 @@ export function SurfaceStage({ store, onReply, onAction, hostActions, onClose }:
       ) : active ? (
         <ActiveStageSurface
           active={active}
+          sessionId={sessionId}
           onReply={onReply}
           onAction={onAction}
           onHostAction={onHostAction}
-          {...(onClose ? { onClose } : {})}
+          onClose={onClose}
         />
       ) : (
         <div className="kd-stage-empty">

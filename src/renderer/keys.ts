@@ -75,13 +75,13 @@ export function startsHere(e: KeyboardEvent, mac: boolean): boolean {
   return mod && e.altKey && !e.shiftKey && !e.getModifierState("AltGraph") && e.code === "KeyN";
 }
 
-/** vc's groups by the sheet's column: the chat and layout keys act on the session, the screen and pane keys on screens. */
+/** Session shortcut groups by the sheet's column: chat/layout/app keys act on the session, surface/screen/pane keys on surfaces. */
 const SESSION_GROUPS = ["Chat", "Layout", "App"];
-const SCREEN_GROUPS = ["Screen", "Pane"];
+const SCREEN_GROUPS = ["Surface", "Screen", "Pane"];
 
 /**
- * Every key the window has, by where it works, with the session view's keys (vc's, as the user bound them) and the
- * leader, hint and command line keys as the key map binds them.
+ * Every key the window has, by where it works, with the session view's native surface keys and the leader, hint and
+ * command line keys as the key map binds them.
  */
 export function shortcutGroups(mac: boolean, session: readonly SessionKey[], keys: KeyMap): ShortcutGroup[] {
   const of = (groups: string[]) =>

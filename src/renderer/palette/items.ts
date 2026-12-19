@@ -3,6 +3,7 @@
 import { summaryOf, type Waiting } from "../../cards.js";
 import { fuzzyScore } from "../fuzzy.js";
 import { modKey } from "../keys.js";
+import { dispatchSurfaceCommand } from "../session/surface-commands.js";
 import { SECTIONS } from "../settings/sections.js";
 import { OPEN_MESSAGES } from "../window/messages.js";
 import { HISTORY, NEEDS_YOU, type SessionEntry } from "../window/Window.js";
@@ -153,15 +154,68 @@ export function paletteItems(c: PaletteContext): PaletteItem[] {
     detail: r.detail,
     run: () => c.reopen(r.sessionId),
   }));
-  const command = (id: string, label: string, keys: string, run: () => void, keywords?: string): PaletteItem => ({
+  const command = (
+    id: string,
+    label: string,
+    keys: string | undefined,
+    run: () => void,
+    keywords?: string,
+  ): PaletteItem => ({
     id: `command-${id}`,
     group: "Commands",
     label,
     ...(keywords ? { keywords } : {}),
-    keys,
+    ...(keys ? { keys } : {}),
     run,
   });
-  const review = c.session ? [command("review", "Show the Review tab", modKey(c.mac, "R", true), c.review)] : [];
+  const sessionId = c.session;
+  const sessionCommands = sessionId
+    ? [
+        command("review", "Show the Review tab", modKey(c.mac, "R", true), c.review),
+        command(
+          "surface-stage",
+          "Toggle surface stage",
+          undefined,
+          () => dispatchSurfaceCommand({ kind: "toggle-stage" }, sessionId),
+          "surface stage pane toggle",
+        ),
+        command(
+          "surface-next",
+          "Switch to next open surface",
+          undefined,
+          () => dispatchSurfaceCommand({ kind: "next-surface" }, sessionId),
+          "surface tab next",
+        ),
+        command(
+          "surface-comment",
+          "Toggle surface comments",
+          undefined,
+          () => dispatchSurfaceCommand({ kind: "toggle-comment" }, sessionId),
+          "surface comment pin annotate",
+        ),
+        command(
+          "surface-diff",
+          "Switch surface revision view",
+          undefined,
+          () => dispatchSurfaceCommand({ kind: "cycle-rev-view" }, sessionId),
+          "surface diff previous current revision",
+        ),
+        command(
+          "surface-accept",
+          "Accept recommended surface option",
+          "⇧R",
+          () => dispatchSurfaceCommand({ kind: "accept-recommended" }, sessionId),
+          "surface recommend pick",
+        ),
+        command(
+          "surface-copy",
+          "Copy surface reply DSL",
+          undefined,
+          () => dispatchSurfaceCommand({ kind: "copy-reply" }, sessionId),
+          "surface reply copy clipboard",
+        ),
+      ]
+    : [];
   return [
     ...cards,
     ...sessions,
@@ -171,7 +225,7 @@ export function paletteItems(c: PaletteContext): PaletteItem[] {
     command("needs-you", "Show Needs you", modKey(c.mac, "0"), () => c.select(NEEDS_YOU)),
     command("next", "Go to the next card that waits", modKey(c.mac, "J"), c.next),
     command("history", "Show History", modKey(c.mac, "Y"), () => c.select(HISTORY)),
-    ...review,
+    ...sessionCommands,
     command(
       "messages",
       "Show earlier messages",

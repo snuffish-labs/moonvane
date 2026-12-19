@@ -154,13 +154,20 @@ describe("the palette", () => {
       ["Commands", "Go to the next card that waits", "", "⌘J"],
       ["Commands", "Show History", "", "⌘Y"],
       ["Commands", "Show the Review tab", "", "⇧⌘R"],
+      ["Commands", "Toggle surface stage", "", ""],
+      ["Commands", "Switch to next open surface", "", ""],
+      ["Commands", "Toggle surface comments", "", ""],
+      ["Commands", "Switch surface revision view", "", ""],
+      ["Commands", "Accept recommended surface option", "", "⇧R"],
+      ["Commands", "Copy surface reply DSL", "", ""],
       ["Commands", "Show earlier messages", "", "Space E"],
       ["Commands", "Show keyboard shortcuts", "", "?"],
       ["Commands", "Open Settings", "", "⌘,"],
     ]);
-    // No selected session: no Review tab to show. Ctrl off a Mac.
+    // No selected session: no Review tab or active-surface commands to show. Ctrl off a Mac.
     const none = paletteItems(context({ session: null, mac: false }));
     expect(none.some((i) => i.label === "Show the Review tab")).toBe(false);
+    expect(none.some((i) => i.label === "Toggle surface stage")).toBe(false);
     expect(none.find((i) => i.label === "Start a session")?.keys).toBe("CtrlN");
   });
 

@@ -58,6 +58,24 @@ describe("the shortcuts sheet", () => {
     expect(rowsOf("After Space")).toEqual(expect.arrayContaining(["Focus the pane on the left H", "Every key ?"]));
   });
 
+  it("includes native Surface shortcuts from sessionShortcuts() under Screen and changes", () => {
+    const groups = shortcutGroups(
+      true,
+      [
+        { group: "Surface", name: "Pick option 1–9", keys: "1–9" },
+        { group: "Surface", name: "Accept recommended option", keys: "⇧R" },
+      ],
+      DEFAULT_KEY_MAP,
+    );
+    const screenGroup = groups.find((g) => g.title === "Screen and changes");
+    expect(screenGroup?.rows).toEqual(
+      expect.arrayContaining([
+        { name: "Pick option 1–9", keys: "1–9" },
+        { name: "Accept recommended option", keys: "⇧R" },
+      ]),
+    );
+  });
+
   it("opens on the scope of the view behind it", () => {
     sheet(true, vi.fn(), "Needs you");
     expect(tab("Needs you").getAttribute("aria-checked")).toBe("true");

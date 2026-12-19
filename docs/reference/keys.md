@@ -18,18 +18,19 @@ layout types them, Option included (Swerty on a Mac types its punctuation with �
 | HINTS | After F | A label typed clicks what it labels. Backspace takes a letter back; Esc or any other key closes them. |
 | COMMAND | After : | The command line lists the commands that match, best first, with the palette's matching ([decision 0018](../decisions/0018-fuzzy-search.md)). Tab completes, ↑ and ↓ pick, ↵ runs, Esc closes. |
 
-**Where the window's keys stop.** While a sheet is open, and inside a screen, where holding Space and dragging pans,
-Space is theirs. While focus is inside a screen, only F, : and ? reach the window. Space toggles a focused checkbox;
-↵ presses a focused button, and Page Down pages.
+**Where the window's keys stop.** While a sheet is open, Space is theirs. Space toggles a focused checkbox, ↵ presses
+a focused button, and Page Down pages.
 
 **Rebinding.** Space, F and : are kept in `keys.json` in the [profile folder](profile.md) as `leader`, `hints` and
 `command`, each `Space` or one character ([decision 0022](../decisions/0022-key-map-file.md)). A key that the window,
-Needs you, Review or vc already holds is refused. The panel and the `?` sheet show the keys as bound. The other Vim
+Needs you or Review already holds is refused. The panel and the `?` sheet show the keys as bound. The other Vim
 settings are in [Settings › Vim](settings.md#vim).
 
-**The session view** adds Visual Companion's own keys for the chat, the layout, screens and panes. They can be
-rebound, so the `?` sheet lists them as you bound them, and they aren't repeated here. In the session view, Z
-maximizes the screen.
+**The session view** adds native chat and [DSL surface](dsl-surfaces.md) shortcuts from `sessionShortcuts`
+(`src/renderer/session/types.ts`): `1` to `9` picks an option, `⇧R` accepts the recommended option, `⌘↵` sends a
+blocking reply and `Esc` leaves comment or edit mode. The `?` sheet lists them under Session and Screen and changes,
+and `⌘K` and `:` expose active-surface commands (`:stage`, `:surface-next`, `:surface-comment`, `:surface-diff`,
+`:surface-accept`, `:surface-copy`).
 
 ## Everywhere
 

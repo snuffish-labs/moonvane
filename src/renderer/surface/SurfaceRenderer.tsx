@@ -12,10 +12,11 @@ import {
   serializeReply,
   validateSurface,
 } from "@kladler/dsl";
-import { type KeyboardEvent, useCallback, useMemo } from "react";
+import { type KeyboardEvent, useCallback, useEffect, useMemo } from "react";
+import { onSurfaceCommand, type SurfaceCommand } from "../session/surface-commands.js";
 import { type HostActionVerb, NodeView, type RenderCtx } from "./primitives.js";
 import { CommentEditorBar, SurfaceFooter, SurfaceHeader } from "./SurfaceToolbar.js";
-import { buildSurfaceReply, diffSurfaceSummary, useSurfaceState } from "./state.js";
+import { buildSurfaceReply, diffSurfaceSummary, type SurfaceStateApi, useSurfaceState } from "./state.js";
 import "./surface.css";
 
 export type SurfaceRendererProps = {
@@ -29,6 +30,8 @@ export type SurfaceRendererProps = {
   data?: JsonObject;
   /** Optional previous version of the surface to enable structural AST diff highlighting. */
   previousSurface?: DslNode | null;
+  /** When set (not undefined), subscribes to palette/command-line `SURFACE_COMMAND` events for this session. */
+  commandSessionId?: string | null;
   /** Called when the user commits a blocking surface reply (Send / Accept recommended). */
   onReply?: (reply: SurfaceReply, dslText: string) => void;
   /** Called immediately when a live `emit("name", payload)` action fires. */
@@ -117,6 +120,63 @@ function RevisionBanner({
   );
 }
 
+const REV_ORDER = ["current", "diff", "previous"] as const;
+
+type SurfaceCommandTargetOpts = {
+  commandSessionId: string | null | undefined;
+  readOnly: boolean;
+  summaryId: string | null;
+  hasPrevious: boolean;
+  state: SurfaceStateApi;
+  acceptRecommended: () => void;
+  copyReply: () => void;
+};
+
+function runSurfaceCommand(cmd: SurfaceCommand, opts: SurfaceCommandTargetOpts): void {
+  const { hasPrevious, state, acceptRecommended, copyReply } = opts;
+  switch (cmd.kind) {
+    case "toggle-comment":
+      state.setMode(state.draft.mode === "comment" ? "interact" : "comment");
+      return;
+    case "cycle-rev-view": {
+      if (!hasPrevious) return;
+      const idx = REV_ORDER.indexOf(state.draft.revView);
+      state.setRevView(REV_ORDER[(idx + 1) % REV_ORDER.length] ?? "diff");
+      return;
+    }
+    case "accept-recommended":
+      acceptRecommended();
+      return;
+    case "copy-reply":
+      copyReply();
+      return;
+    default:
+      return;
+  }
+}
+
+function useSurfaceCommandTarget(opts: SurfaceCommandTargetOpts) {
+  const { commandSessionId, readOnly, summaryId, hasPrevious, state, acceptRecommended, copyReply } = opts;
+  useEffect(() => {
+    if (commandSessionId === undefined || readOnly || !summaryId) return;
+    return onSurfaceCommand(commandSessionId, (cmd) =>
+      runSurfaceCommand(cmd, {
+        commandSessionId,
+        readOnly,
+        summaryId,
+        hasPrevious,
+        state,
+        acceptRecommended,
+        copyReply,
+      }),
+    );
+  }, [commandSessionId, readOnly, summaryId, hasPrevious, state, acceptRecommended, copyReply]);
+}
+
+function isPlainSurfaceKey(e: KeyboardEvent<HTMLElement>): boolean {
+  return !isTypingTarget(e.target) && !e.metaKey && !e.ctrlKey && !e.altKey;
+}
+
 /** Renders a `@kladler/dsl` surface with local `$ui` interactivity, commenting, copy editing, and keyboard shortcuts. */
 export function SurfaceRenderer({
   surface,
@@ -124,6 +184,7 @@ export function SurfaceRenderer({
   streaming = false,
   data = {},
   previousSurface = null,
+  commandSessionId,
   onReply,
   onAction,
   onHostAction,
@@ -155,6 +216,27 @@ export function SurfaceRenderer({
     sendReply([summary.recommended]);
   }, [summary, readOnly, state, sendReply]);
 
+  const copyReply = useCallback(() => {
+    if (!summary || readOnly) return;
+    const reply = buildSurfaceReply(summary.id, state.draft, state.initialUi, state.initialTokens);
+    const dslText = serializeReply(reply);
+    if (onHostAction) {
+      onHostAction("copy", [dslText]);
+    } else if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
+      void navigator.clipboard.writeText(dslText);
+    }
+  }, [summary, readOnly, state.draft, state.initialUi, state.initialTokens, onHostAction]);
+
+  useSurfaceCommandTarget({
+    commandSessionId,
+    readOnly,
+    summaryId: summary?.id ?? null,
+    hasPrevious: previousSurface !== null,
+    state,
+    acceptRecommended,
+    copyReply,
+  });
+
   const handleAgentAction = useCallback(
     (name: string, payload: JsonValue | undefined) => {
       if (readOnly) return;
@@ -176,9 +258,13 @@ export function SurfaceRenderer({
 
   const handleUnmodifiedKey = useCallback(
     (e: KeyboardEvent<HTMLElement>) => {
-      if (!summary || readOnly || isTypingTarget(e.target) || e.metaKey || e.ctrlKey || e.altKey) return;
-      const digit = e.key >= "1" && e.key <= "9" ? Number(e.key) - 1 : -1;
-      const choice = digit >= 0 ? summary.choices[digit] : undefined;
+      if (!summary || readOnly || !isPlainSurfaceKey(e)) return;
+      if (e.shiftKey && e.key.toLowerCase() === "r" && summary.recommended) {
+        e.preventDefault();
+        acceptRecommended();
+        return;
+      }
+      const choice = e.key >= "1" && e.key <= "9" ? summary.choices[Number(e.key) - 1] : undefined;
       if (choice) {
         e.preventDefault();
         state.togglePick(choice.id, false);
