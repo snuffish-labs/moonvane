@@ -311,8 +311,7 @@ async function runSessionInner(opts: SessionRunOpts, errOut: (s: string) => void
   const feature = buildCombinedFeature(surfaceFeature, () => opts.host.postMessage({ type: "phase-done" }), compact);
 
   agent = createSessionAgent(hub, boot, trusted, feature, (err) => {
-    hub.onAgentExit(err);
-    if (!stopping) void stop("agent-exit", err ? 1 : 0);
+    if (!stopping) hub.onAgentExit(err);
   });
 
   hub.attachAgent(agent);
