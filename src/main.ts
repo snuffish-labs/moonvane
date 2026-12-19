@@ -11,6 +11,7 @@ import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { AzureDevOps, signInFile } from "@kladler/azure-devops";
 import type { InboxPull } from "@kladler/azure-devops/protocol";
+import { buildSdkEnv, checkClaudeAccount } from "@kladler/core/env";
 import { listHistory, recentFolders, sessionTitle } from "@kladler/core/history";
 import { askHost, type Host, type HostProcess } from "@kladler/core/host-ask";
 import type { HostMsg } from "@kladler/core/protocol";
@@ -39,6 +40,7 @@ import {
   utilityProcess,
 } from "electron";
 import { Alerts, type TrayEntry } from "./alerts.js";
+import { ClaudeAccountStore, claudeTokenFile } from "./claude-token.js";
 import { dirFromArgv } from "./cli-launch.js";
 import { diagnostics, type Versions } from "./diagnostics.js";
 import {
@@ -54,6 +56,7 @@ import { redact } from "./feedback.js";
 import { FEEDBACK_REPO } from "./feedback-issue.js";
 import { type LineLog, openLineLog, openLog, shownWith, withErrorId } from "./log.js";
 import {
+  serveClaudeAccount,
   serveDevOps,
   serveErrors,
   serveFeedback,
@@ -109,6 +112,7 @@ log.info(`Klådler ${app.getVersion()} started (${process.platform}, Electron ${
 
 /** Non-modal runtime error banners pushed to the main window (src/ipc.ts's ErrorsBridge; written in src/preload.cts too). */
 const ERRORS_CHANGED = "errors:changed";
+const SETUP_CHECKS_CHANGED = "setup:checks-changed";
 
 const errorBanners = new ErrorBannerQueue((list) => {
   if (win && !win.isDestroyed()) win.webContents.send(ERRORS_CHANGED, list);
@@ -399,7 +403,13 @@ function sessionsFor(host: string, extra: string[]): Sessions {
   const pool = sessionPool;
   const all: Sessions = new Sessions(
     (cwd, start, id) =>
-      pool.spawn(id, cwd, sessionArgs(extra, start), JSON.stringify(settingsStore.current.trustedFolders)),
+      pool.spawn(
+        id,
+        cwd,
+        sessionArgs(extra, start),
+        JSON.stringify(settingsStore.current.trustedFolders),
+        claudeAccount.token(),
+      ),
     {
       forked(id, child) {
         // Any lingering cards from a replaced run leave before the new host posts its list.
@@ -635,10 +645,24 @@ const reviews = new Reviews();
 /** Every active `askHost` utilityProcess (handoffs, Ask phase N, PR reads and PR questions), killed on quit. */
 const readOnlyHosts = new HostRegistry();
 
-/** Forks a host module of Klådler's build in `cwd`, for one ask. */
+/** Forks a host module of Klådler's build in `cwd`, for one ask, passing the active Claude token over IPC. */
 function forkHost(path: string, name: string, cwd: string): HostProcess {
   if (!existsSync(path)) throw new Error(`${name} is not built: ${path} is missing. Run npm run vc:build.`);
-  return readOnlyHosts.track(utilityProcess.fork(path, [], { stdio: "pipe", serviceName: name, cwd }));
+  const child = readOnlyHosts.track(utilityProcess.fork(path, [], { stdio: "pipe", serviceName: name, cwd }));
+  return {
+    get pid() {
+      return child.pid;
+    },
+    stdout: child.stdout,
+    stderr: child.stderr,
+    postMessage(msg: unknown) {
+      const token = claudeAccount.token();
+      const payload = typeof msg === "object" && msg !== null ? { ...(msg as Record<string, unknown>), token } : msg;
+      child.postMessage(payload);
+    },
+    once: (event, fn) => child.once(event as never, fn as never),
+    kill: () => child.kill(),
+  };
 }
 
 /**
@@ -784,7 +808,10 @@ const settingsStore = new MainSettings({
     vimKeys: (vim) => win?.webContents.send(VIM_CHANGED, vim),
     repoCheckouts: (checkouts) => win?.webContents.send("pulls:repo-checkouts-changed", checkouts),
   },
-  onSettingsChanged: () => alerts.onSettingsChanged(),
+  onSettingsChanged: () => {
+    alerts.onSettingsChanged();
+    pushSetupChecks();
+  },
   onQueueSettingsChanged: () => needsYou.recount(),
   onReadSettingsChanged: () => devOps.readSettingsChanged(),
   syncedPulls,
@@ -811,6 +838,19 @@ function describeSession(all: Sessions, id: string, claude: string, latest: () =
 
 /** The Azure DevOps sign-in (plan M3, R1), kept in the profile with its token encrypted by the OS keychain. */
 const devOpsSignIn = () => signInFile(join(app.getPath("userData"), "devops.json"), safeStorage);
+
+let pushSetupChecks = (): void => undefined;
+let invalidateModelLabel = (): void => undefined;
+
+/** The Claude subscription token, kept encrypted in the profile with fallback to `~/.claude/settings.api-key.json`. */
+const claudeAccount = new ClaudeAccountStore({
+  file: claudeTokenFile(join(app.getPath("userData"), "claude-token.json"), safeStorage),
+  verify: (token) => checkClaudeAccount(buildSdkEnv(process.env, token)),
+  onChange: () => {
+    invalidateModelLabel();
+    pushSetupChecks();
+  },
+});
 
 /** The inbox's pull requests, for Settings › Accounts' Per-repo opt out. */
 function syncedPulls(): InboxPull[] {
@@ -890,6 +930,11 @@ app.whenReady().then(async () => {
     fromSettings,
     devOps,
   });
+  serveClaudeAccount({
+    ipcMain: ipc,
+    fromSettings,
+    claudeAccount,
+  });
   setMenu();
   servePage(join(root, "dist", "renderer"));
   const argv = process.argv.slice(app.isPackaged ? 1 : 2);
@@ -900,6 +945,7 @@ app.whenReady().then(async () => {
     await Promise.all([
       settingsStore.loadSettings(),
       settingsStore.followKeyMap(),
+      claudeAccount.load(),
       plans.load().catch((err: unknown) => {
         const id = log.error("reading plans.json", err);
         reportError(
@@ -942,7 +988,7 @@ app.whenReady().then(async () => {
       ),
     );
     const isPage = (e: IpcMainEvent | IpcMainInvokeEvent) => fromPage(e, PAGE_URL);
-    serveSessions({
+    const sessionsApi = serveSessions({
       ipcMain: ipc,
       handle,
       fromPage: isPage,
@@ -981,8 +1027,13 @@ app.whenReady().then(async () => {
       platform: process.platform,
       packaged: app.isPackaged,
       notificationsSupported: () => Notification.isSupported(),
+      loadToken: () => claudeAccount.token(),
       log,
     });
+    pushSetupChecks = () => {
+      if (win && !win.isDestroyed()) win.webContents.send(SETUP_CHECKS_CHANGED, sessionsApi.currentSetupChecks());
+    };
+    invalidateModelLabel = () => sessionsApi.invalidateModelLabel();
     serveNeedsYou({
       ipcMain: ipc,
       fromPage: isPage,

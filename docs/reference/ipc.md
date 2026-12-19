@@ -33,7 +33,8 @@ sending to the page, which listens with `on`.
 | `folders:pick` | ask | `pickFolder()` | The system's folder picker. |
 | `folders:recent` | ask | `recentFolders()` | Folders Claude Code worked in, newest first. |
 | `folders:dropped` | tell | `pathOf(file)` | The folder the user dropped, as the preload hands the page its path, so main knows it. |
-| `setup:checks` | ask | `setupChecks()` | Home's setup checks. |
+| `setup:checks` | ask | `onSetupChecks(fn, onError)` | Home's setup checks, once. |
+| `setup:checks-changed` | push | `onSetupChecks(fn, onError)` | Home's setup checks again after sign-in or alert settings change. |
 | `launch:open-at` | ask | `openAt()` | Settings › General's Open at launch. |
 | `look:spinner` | ask | `onWorkingSpinner(fn, onError)` | Settings › Appearance's Working spinner, once. |
 | `look:spinner-changed` | push | `onWorkingSpinner(fn, onError)` | The spinner again after each change. |
@@ -153,6 +154,9 @@ sending to the page, which listens with `on`.
 | `settings:reveal-logs` | ask | `settings.revealLogs()` | Shows the log folder. |
 | `settings:copy-diagnostics` | ask | `settings.copyDiagnostics()` | Copies the diagnostics. |
 | `settings:about` | ask | `settings.about()` | The system's About panel. |
+| `claude:account` | ask | `settings.claude.account()` | Who the active Claude subscription token signs in as, asked of Claude Code. Settings window only. |
+| `claude:set-token` | ask | `settings.claude.setToken(token)` | Checks a pasted `claude setup-token` live with Claude Code, then encrypts and keeps it in `claude-token.json`. Settings window only. |
+| `claude:clear-token` | ask | `settings.claude.clearToken()` | Removes `claude-token.json`, falling back to `~/.claude/settings.api-key.json` when present. Settings window only. |
 | `devops:account` | ask | `settings.devOps.account()` | The Azure DevOps sign-in and how its last sync went. |
 | `devops:sign-in` | ask | `settings.devOps.signIn(signIn)` | Signs in with a token or the Azure CLI. |
 | `devops:sign-out` | ask | `settings.devOps.signOut()` | Signs out. |

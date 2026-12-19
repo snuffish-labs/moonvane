@@ -250,16 +250,14 @@ function useDefaultModel(onError: (message: string) => void): string | null {
   return label;
 }
 
-/** Home's setup checks, read each time home shows (a sign-in or a build may have changed meanwhile). */
+/** Home's setup checks, read when home shows and updated live if sign-in or alert settings change. */
 function useSetupChecks(home: boolean, onError: (message: string) => void): ReactNode {
   const [checks, setChecks] = useState<SetupCheck[]>([]);
   useEffect(() => {
     if (!home) return;
-    bridge()
-      .setupChecks()
-      .then(setChecks, (err: unknown) => onError(`Couldn't check the setup: ${errorText(err)}`));
+    return bridge().onSetupChecks(setChecks, (err) => onError(`Couldn't check the setup: ${errorText(err)}`));
   }, [home, onError]);
-  return home ? <SetupChecks checks={checks} /> : null;
+  return home ? <SetupChecks checks={checks} onOpenSettings={(find) => void bridge().openSettings(find)} /> : null;
 }
 
 /** The home composer, shown whenever no session is open. */

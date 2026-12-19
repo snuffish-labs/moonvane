@@ -49,6 +49,7 @@ describe("home's setup checks", () => {
       ok: false,
       label: "Claude Code found, not signed in",
       detail: "Token file ~/.claude/settings.api-key.json not found.",
+      settingsFind: "Accounts",
     });
   });
 

@@ -13,6 +13,7 @@ import {
 } from "@kladler/azure-devops";
 import type { Inbox, InboxPull } from "@kladler/azure-devops/protocol";
 import { type AnswerMsg, answerMsgOf, type SurfaceReplyMsg, surfaceReplyMsgOf } from "@kladler/core/protocol";
+import { type ClaudeAccountStore, claudeTokenOf } from "./claude-token.js";
 import type { ErrorBannerQueue } from "./error-banner.js";
 import { FEEDBACK_REPO, fileIssue, ghToken, type IssueParts, sendFeedback } from "./feedback-issue.js";
 import type { Log } from "./log.js";
@@ -229,6 +230,32 @@ export function serveDevOps<HandleEvent>(deps: ServeDevOpsDeps<HandleEvent>): vo
   ipcMain.handle("devops:sign-out", (e) => {
     if (!fromSettings(e)) throw new Error("devops:sign-out is only for the Settings window");
     return devOps.signOut();
+  });
+}
+
+export interface ServeClaudeAccountDeps<HandleEvent> {
+  ipcMain: {
+    handle(channel: string, listener: (e: HandleEvent, ...args: unknown[]) => unknown): void;
+  };
+  fromSettings: (e: HandleEvent) => boolean;
+  claudeAccount: Pick<ClaudeAccountStore, "account" | "setToken" | "clearToken">;
+}
+
+/** Settings › Accounts: only the Settings window reads or sets the Claude subscription token, never seeing it again. */
+export function serveClaudeAccount<HandleEvent>(deps: ServeClaudeAccountDeps<HandleEvent>): void {
+  const { ipcMain, fromSettings, claudeAccount } = deps;
+
+  ipcMain.handle("claude:account", (e) => {
+    if (!fromSettings(e)) throw new Error("claude:account is only for the Settings window");
+    return claudeAccount.account();
+  });
+  ipcMain.handle("claude:set-token", (e, token: unknown) => {
+    if (!fromSettings(e)) throw new Error("claude:set-token is only for the Settings window");
+    return claudeAccount.setToken(claudeTokenOf(token));
+  });
+  ipcMain.handle("claude:clear-token", (e) => {
+    if (!fromSettings(e)) throw new Error("claude:clear-token is only for the Settings window");
+    return claudeAccount.clearToken();
   });
 }
 

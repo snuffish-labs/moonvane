@@ -18,6 +18,8 @@ export type ReadOnlyRequest = {
   maxTurns?: number;
   timeoutMs: number;
   what: string;
+  /** Subscription OAuth token from main's keychain store; absent falls back to `loadToken()`. */
+  token?: string;
 };
 
 /** The read-only host process's one answer. */

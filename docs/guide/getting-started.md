@@ -12,13 +12,15 @@ change reviewed. It takes about ten minutes. Keys are written for the Mac; on Li
 
 ## 1. Sign in with your subscription
 
-Sessions use your Claude subscription, not an API key. Make a token and save it where Klådler reads it:
+Sessions use your Claude subscription, not an API key. Run `claude setup-token` in a terminal and copy the token it
+prints. Then either:
 
-1. Run `claude setup-token` and copy the token it prints.
-2. Save it in `~/.claude/settings.api-key.json` as `{"env": {"CLAUDE_CODE_OAUTH_TOKEN": "<the token>"}}`.
-3. Run `chmod 600 ~/.claude/settings.api-key.json`.
+- Open Klådler, open **Settings › Accounts** (⌘,), paste the token into **Subscription token**, and press **Save
+  token**. Klådler checks it with Claude Code and encrypts it with your system's keychain (`claude-token.json`).
+- Or save it in `~/.claude/settings.api-key.json` as `{"env": {"CLAUDE_CODE_OAUTH_TOKEN": "<the token>"}}` and run
+  `chmod 600 ~/.claude/settings.api-key.json`. Klådler falls back to this file when no keychain token is saved.
 
-Claude Code never passes this token to the commands it runs, which is why it lives in its own file.
+Claude Code never passes this token to the commands it runs.
 
 ## 2. Build and start Klådler
 

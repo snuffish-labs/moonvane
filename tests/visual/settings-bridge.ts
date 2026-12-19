@@ -45,6 +45,15 @@ export const settingsStub = `(() => {
       clearRepoCheckout: async () => {},
       projects: async () => projects,
       setProject: async () => projects,
+      claude: {
+        account: async () => ({
+          state: "signed-in",
+          via: "keychain",
+          account: { email: "sam@example.com", organization: null, subscriptionType: "max" },
+        }),
+        setToken: async () => ({ state: "signed-out" }),
+        clearToken: async () => ({ state: "signed-out" }),
+      },
       devOps: { account: async () => ({ state: "signed-out" }) },
     },
   };

@@ -129,7 +129,8 @@ export type SurfaceActionMsg = {
 
 /** Control messages main sends to the shared session pool process (`--pool`, decision 0030). */
 export type PoolMainMsg =
-  { type: "spawn"; id: string; cwd: string; args: string[]; trusted: string } | { type: "stop"; id: string };
+  | { type: "spawn"; id: string; cwd: string; args: string[]; trusted: string; token?: string }
+  | { type: "stop"; id: string };
 
 /** Control messages the shared session pool process sends back to main. */
 export type PoolHostMsg =
@@ -325,9 +326,17 @@ export function poolMainMsgOf(data: unknown): PoolMainMsg | null {
     typeof m.cwd === "string" &&
     Array.isArray(m.args) &&
     m.args.every((a) => typeof a === "string") &&
-    typeof m.trusted === "string"
+    typeof m.trusted === "string" &&
+    (m.token === undefined || typeof m.token === "string")
   ) {
-    return { type: "spawn", id: m.id, cwd: m.cwd, args: m.args, trusted: m.trusted };
+    return {
+      type: "spawn",
+      id: m.id,
+      cwd: m.cwd,
+      args: m.args,
+      trusted: m.trusted,
+      ...(m.token !== undefined ? { token: m.token } : {}),
+    };
   }
   return null;
 }

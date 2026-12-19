@@ -13,6 +13,7 @@ import {
   parseReReviewArg,
   parseUndoCardId,
   rangeIn,
+  serveClaudeAccount,
   serveDevOps,
   serveErrors,
   serveFeedback,
@@ -300,6 +301,46 @@ describe("serveDevOps IPC handlers", () => {
 
     await handlers.get("devops:sign-out")?.(makeEvent("settings"));
     expect(devOps.signOut).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("serveClaudeAccount IPC handlers", () => {
+  it("allows only the Settings window and validates claude:set-token payloads", async () => {
+    const handlers = new Map<string, (e: FakeEvent, ...args: unknown[]) => unknown>();
+    const claudeAccount = {
+      account: vi.fn(async () => ({ state: "signed-out" as const })),
+      setToken: vi.fn(async () => ({
+        state: "signed-in" as const,
+        via: "keychain" as const,
+        account: { email: "sam@example.com", organization: null, subscriptionType: "max" },
+      })),
+      clearToken: vi.fn(async () => ({ state: "signed-out" as const })),
+    };
+    serveClaudeAccount<FakeEvent>({
+      ipcMain: { handle: (ch, fn) => void handlers.set(ch, fn) },
+      fromSettings: (e) => e.role === "settings",
+      claudeAccount,
+    });
+
+    const token = `sk-ant-oat01-${"z".repeat(40)}`;
+    for (const ch of ["claude:account", "claude:set-token", "claude:clear-token"]) {
+      const fn = handlers.get(ch);
+      expect(fn).toBeDefined();
+      for (const role of ["page", "panel", "other"] as const) {
+        expect(() => fn?.(makeEvent(role), token)).toThrow(`${ch} is only for the Settings window`);
+      }
+    }
+
+    await handlers.get("claude:account")?.(makeEvent("settings"));
+    expect(claudeAccount.account).toHaveBeenCalledTimes(1);
+
+    await handlers.get("claude:set-token")?.(makeEvent("settings"), `  ${token}  `);
+    expect(claudeAccount.setToken).toHaveBeenCalledWith(token);
+
+    expect(() => handlers.get("claude:set-token")?.(makeEvent("settings"), "short")).toThrow(/claude setup-token/);
+
+    await handlers.get("claude:clear-token")?.(makeEvent("settings"));
+    expect(claudeAccount.clearToken).toHaveBeenCalledTimes(1);
   });
 });
 

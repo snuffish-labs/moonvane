@@ -1,6 +1,7 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import type { AccountInfo, Options } from "@anthropic-ai/claude-agent-sdk";
 
 /** Credentials that outrank CLAUDE_CODE_OAUTH_TOKEN in Claude Code's auth precedence. */
 export const STRIPPED_CREDENTIALS = [
@@ -81,5 +82,79 @@ export function assertSubscription(init: { apiKeySource?: unknown }): void {
     throw new AuthError(
       `Refusing to run: Claude Code is using an API key (${String(init.apiKeySource)}), not your subscription.`,
     );
+  }
+}
+
+/** The subscription account Claude Code reports for an OAuth token. */
+export type ClaudeAccount = {
+  email: string | null;
+  organization: string | null;
+  subscriptionType: string | null;
+};
+
+type AccountQuery = {
+  accountInfo(): Promise<AccountInfo>;
+  close(): void;
+};
+
+/** Options for testing `checkClaudeAccount` without spawning Claude Code. */
+type CheckAccountOpts = {
+  timeoutMs?: number;
+  claude?: string;
+  cwd?: string;
+  queryFn?: (params: { prompt: AsyncIterable<never>; options: Options }) => AccountQuery;
+};
+
+/** How long Claude Code gets to answer `accountInfo()` before verification times out. */
+const ACCOUNT_CHECK_MS = 15_000;
+
+/**
+ * Checks a subscription token live against Claude Code (`accountInfo()`, no model call) and enforces the same
+ * subscription billing guard (`assertAccount`) a session runs.
+ */
+export async function checkClaudeAccount(
+  env: Record<string, string | undefined>,
+  opts: CheckAccountOpts = {},
+): Promise<ClaudeAccount> {
+  const queryFn =
+    opts.queryFn ??
+    ((await import("@anthropic-ai/claude-agent-sdk")).query as unknown as NonNullable<CheckAccountOpts["queryFn"]>);
+  const timeoutMs = opts.timeoutMs ?? ACCOUNT_CHECK_MS;
+  let done: () => void = () => undefined;
+  const idle = (async function* (): AsyncGenerator<never> {
+    await new Promise<void>((resolve) => {
+      done = resolve;
+    });
+  })();
+  const q = queryFn({
+    prompt: idle,
+    options: {
+      pathToClaudeCodeExecutable: opts.claude ?? claudePath(),
+      env,
+      cwd: opts.cwd ?? homedir(),
+      settingSources: ["user"],
+    },
+  });
+  let timedOut = false;
+  const timer = setTimeout(() => {
+    timedOut = true;
+    q.close();
+  }, timeoutMs);
+  try {
+    const info = await q.accountInfo();
+    assertAccount(info);
+    return {
+      email: typeof info.email === "string" && info.email.trim() !== "" ? info.email : null,
+      organization: typeof info.organization === "string" && info.organization.trim() !== "" ? info.organization : null,
+      subscriptionType:
+        typeof info.subscriptionType === "string" && info.subscriptionType.trim() !== "" ? info.subscriptionType : null,
+    };
+  } catch (err) {
+    if (timedOut) throw new Error("Claude Code didn't answer in time while checking the token.");
+    throw err;
+  } finally {
+    clearTimeout(timer);
+    done();
+    q.close();
   }
 }

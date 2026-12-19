@@ -6,6 +6,8 @@ export type SetupCheck = {
   label: string;
   /** What to do about it, shown on hover; null when there is nothing to do. */
   detail: string | null;
+  /** Settings section or search to open when clicked (e.g. "Accounts"); omitted when not actionable. */
+  settingsFind?: string;
 };
 
 export type SetupFacts = {
@@ -49,6 +51,7 @@ function claudeCheck(facts: SetupFacts): SetupCheck {
       ok: false,
       label: "Claude Code found, not signed in",
       detail: err instanceof Error ? err.message : String(err),
+      settingsFind: "Accounts",
     };
   }
 }

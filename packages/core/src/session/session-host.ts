@@ -196,7 +196,7 @@ function loadBootstrap(opts: SessionRunOpts, errOut: (s: string) => void): Sessi
   try {
     return {
       args,
-      token: loadToken(),
+      token: opts.token ?? loadToken(),
       cwd: args.fork ? sessionCwd(args.fork) : opts.cwd,
       remembered: rememberedTrustOf(opts.trustedEnv),
     };

@@ -73,12 +73,23 @@ describe("protocol edge parsers", () => {
       args: ["--mode=plan"],
       trusted: "{}",
     });
+    expect(
+      poolMainMsgOf({ type: "spawn", id: "2", cwd: "/a", args: ["--mode=plan"], trusted: "{}", token: "tok-123" }),
+    ).toEqual({
+      type: "spawn",
+      id: "2",
+      cwd: "/a",
+      args: ["--mode=plan"],
+      trusted: "{}",
+      token: "tok-123",
+    });
     for (const bad of [
       null,
       "stop",
       { type: "stop", id: 1 },
       { type: "spawn", id: "1", cwd: "/a", args: [1], trusted: "{}" },
       { type: "spawn", id: "1", cwd: "/a", args: [], trusted: null },
+      { type: "spawn", id: "1", cwd: "/a", args: [], trusted: "{}", token: 42 },
       { type: "spawn", id: "1", args: [], trusted: "{}" },
       { type: "other", id: "1" },
     ]) {

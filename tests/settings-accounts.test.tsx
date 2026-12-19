@@ -3,7 +3,8 @@
 import type { DevOpsState } from "@kladler/azure-devops/protocol";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { DevOpsBridge } from "../src/ipc.js";
+import type { ClaudeAccountState } from "../src/claude-token.js";
+import type { ClaudeAccountBridge, DevOpsBridge } from "../src/ipc.js";
 import { Accounts } from "../src/renderer/settings/Accounts.js";
 
 afterEach(cleanup);
@@ -15,11 +16,89 @@ const signedIn: DevOpsState = {
   sync: null,
 };
 
-function devOps(now: DevOpsState, signIn: DevOpsBridge["signIn"] = async () => signedIn) {
+const claudeSignedIn: ClaudeAccountState = {
+  state: "signed-in",
+  via: "keychain",
+  account: { email: "sam@claude.example", organization: "Acme", subscriptionType: "max" },
+};
+
+function makeClaude(
+  now: ClaudeAccountState = { state: "signed-out" },
+  setToken: ClaudeAccountBridge["setToken"] = async () => claudeSignedIn,
+  clearToken: ClaudeAccountBridge["clearToken"] = async () => ({ state: "signed-out" }),
+) {
+  return {
+    account: vi.fn(async () => now),
+    setToken: vi.fn(setToken),
+    clearToken: vi.fn(clearToken),
+  };
+}
+
+function devOps(
+  now: DevOpsState,
+  signIn: DevOpsBridge["signIn"] = async () => signedIn,
+  claude: ReturnType<typeof makeClaude> = makeClaude(),
+) {
   const bridge = { account: vi.fn(async () => now), signIn: vi.fn(signIn), signOut: vi.fn(async () => undefined) };
-  render(<Accounts devOps={bridge} />);
+  render(<Accounts claude={claude} devOps={bridge} />);
   return bridge;
 }
+
+describe("Settings › Accounts · Claude", () => {
+  it("saves a pasted setup-token, shows the verified account, and removes it", async () => {
+    const claude = makeClaude({ state: "signed-out" });
+    devOps({ state: "signed-out" }, undefined, claude);
+    const field = await screen.findByLabelText("Subscription token");
+    const save = screen.getByRole("button", { name: "Save token" }) as HTMLButtonElement;
+    expect(save.disabled).toBe(true);
+    fireEvent.change(field, { target: { value: "sk-ant-oat01-example-token-value" } });
+    fireEvent.click(save);
+    expect(await screen.findByText("sam@claude.example")).toBeTruthy();
+    expect(claude.setToken).toHaveBeenCalledWith("sk-ant-oat01-example-token-value");
+    expect(screen.getByText("Max · Acme, saved in your keychain")).toBeTruthy();
+    expect(screen.queryByLabelText("Subscription token")).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Remove token" }));
+    expect(await screen.findByLabelText("Subscription token")).toBeTruthy();
+    expect(claude.clearToken).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows why a pasted token was refused and keeps the typed value", async () => {
+    const claude = makeClaude({ state: "signed-out" }, () =>
+      Promise.reject(new Error("Refusing to run: Claude Code would not use your subscription token.")),
+    );
+    devOps({ state: "signed-out" }, undefined, claude);
+    const field = (await screen.findByLabelText("Subscription token")) as HTMLInputElement;
+    fireEvent.change(field, { target: { value: "bad-token-value-1234567890" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save token" }));
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "Refusing to run: Claude Code would not use your subscription token.",
+    );
+    expect(field.value).toBe("bad-token-value-1234567890");
+  });
+
+  it("shows fallback file status and lets the user save a token in the keychain instead", async () => {
+    const claude = makeClaude({ ...claudeSignedIn, via: "file" });
+    devOps({ state: "signed-out" }, undefined, claude);
+    expect(await screen.findByText("Max · Acme, read from ~/.claude/settings.api-key.json")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Remove token" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Save in keychain" }));
+    const field = await screen.findByLabelText("Subscription token");
+    fireEvent.change(field, { target: { value: "sk-ant-oat01-new-keychain-token" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save token" }));
+    expect(await screen.findByText("Max · Acme, saved in your keychain")).toBeTruthy();
+  });
+
+  it("shows why a kept token failed, with Try again, Replace token and Remove token", async () => {
+    const claude = makeClaude({ state: "error", via: "keychain", error: "Token expired" });
+    devOps({ state: "signed-out" }, undefined, claude);
+    expect(await screen.findByText("Can't sign in with your saved token")).toBeTruthy();
+    expect(screen.getByText("Token expired")).toBeTruthy();
+    claude.account.mockResolvedValue(claudeSignedIn);
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByText("sam@claude.example")).toBeTruthy();
+  });
+});
 
 describe("Settings › Accounts", () => {
   it("signs in with a token, then shows who it is and their organizations", async () => {
