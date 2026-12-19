@@ -38,6 +38,7 @@ import { PullsView } from "../../renderer/pulls/PullsView.js";
 import { ReviewView } from "../../renderer/review/ReviewView.js";
 import { RenameSheet } from "../../renderer/session-menu/RenameSheet.js";
 import { SessionMenu } from "../../renderer/session-menu/SessionMenu.js";
+import { SurfaceRenderer } from "../../renderer/surface/SurfaceRenderer.js";
 import { LimitBanner } from "../../renderer/usage/LimitBanner.js";
 import { type SessionUsage, UsageMeters } from "../../renderer/usage/UsageMeters.js";
 import { useSessionDrag } from "../../renderer/window/drag.js";
@@ -1154,6 +1155,85 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
       <h2 className="gallery-caps">CLAUDE'S TURN</h2>
       <div className="gallery-chat">
         <ClaudeTurn message={turn} results={turnResults} live replies={new Set(["turn:7"])} />
+      </div>
+      <h2 className="gallery-caps">DSL SURFACES</h2>
+      <div className="gallery-chat">
+        <SurfaceRenderer
+          dsl={`
+            surface "sidebar-header" title="Sidebar Header" slot=stage wait=true {
+              recommend "b" confidence=medium why="Matches Review density and avoids a second toolbar row." cost="Hides workspace count until hover."
+              state { filter="all", menuOpen=false }
+              tokens { --density "1", --radius-2 "6px" }
+              options layout=columns mixable=true {
+                option "a" title="Two-row header" pros=["Shows counts upfront"] cons=["Uses extra height"] {
+                  frame kit=kladler width=360 {
+                    part "top" {
+                      bar {
+                        text "Workspaces" role=heading editable=true
+                        spacer
+                        button icon=plus variant=primary label="New"
+                      }
+                    }
+                    part "meta" {
+                      hstack gap=sm pad=xs surface=sunken {
+                        badge "3 active" tone=accent
+                        badge "1 waiting" tone=warn
+                      }
+                    }
+                  }
+                }
+                option "b" title="Single compact bar" recommended=true pros=["Compact chrome"] cons=["Needs popover for extras"] {
+                  frame kit=kladler width=360 {
+                    part "top" {
+                      bar density=compact {
+                        text "Workspaces" role=heading editable=true
+                        tabs bind=$ui.filter items=["all", "waiting"]
+                        spacer
+                        button icon=more variant=ghost tooltip="More" on-click=toggle($ui.menuOpen)
+                      }
+                    }
+                    when "$ui.menuOpen" {
+                      popover {
+                        row title="New workspace" kbd="⌘N"
+                        row title="Collapse all"
+                      }
+                    }
+                  }
+                }
+              }
+              matrix criteria=["Clarity", "Density"] scale=5
+            }
+          `}
+        />
+        <SurfaceRenderer
+          data={{ step: 3, total: 5 }}
+          dsl={`
+            surface "run-plan" title="Phase 2 progress" slot=stage wait=false {
+              vstack gap=sm {
+                progress value=$data.step max=$data.total label="Rendering pipeline"
+                list {
+                  row id="s1" icon=check tone=ok title="Lexer and streaming parser" badge="done"
+                  row id="s2" icon=spark tone=accent title="Native SurfaceRenderer" badge="running"
+                  row id="s3" icon=alert tone=warn title="Component gallery check" badge="queued"
+                }
+              }
+            }
+          `}
+        />
+        <SurfaceRenderer
+          dsl={`
+            surface "approve-rebase" title="Approve Bash" slot=inline wait=true {
+              approval tool="Bash" risk=medium {
+                code lang=sh "git rebase origin/main"
+                text "Rebases 3 local commits onto main." role=muted
+                hstack gap=sm {
+                  button label="Allow once" variant=primary kbd="1" on-click=emit("allow")
+                  button label="Deny" variant=danger kbd="2" on-click=emit("deny")
+                }
+              }
+            }
+          `}
+        />
       </div>
     </section>
   );

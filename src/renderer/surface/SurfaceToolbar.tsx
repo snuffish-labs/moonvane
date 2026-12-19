@@ -1,0 +1,197 @@
+// Surface header toolbar, token inspector, node comment bar, and footer actions.
+
+import type { SurfaceSummary } from "@kladler/dsl";
+import { useState } from "react";
+import { Button } from "../../ui/components/Button.js";
+import type { FrameThemeOverride, SurfaceStateApi, ViewportPreset } from "./state.js";
+
+const VIEWPORT_OPTIONS: readonly ViewportPreset[] = ["fit", 360, 768, 1280];
+const THEME_OPTIONS: readonly FrameThemeOverride[] = ["auto", "light", "dark"];
+
+type HeaderProps = {
+  summary: SurfaceSummary;
+  state: SurfaceStateApi;
+  hasFrames: boolean;
+  hasEditable: boolean;
+  hasPrevious: boolean;
+  streaming: boolean;
+};
+
+export function SurfaceHeader({ summary, state, hasFrames, hasEditable, hasPrevious, streaming }: HeaderProps) {
+  const [tokensOpen, setTokensOpen] = useState(false);
+  const tokenEntries = Object.entries(state.draft.tokens);
+  const commentCount = Object.keys(state.draft.comments).length;
+
+  return (
+    <header className="kd-surf-header">
+      <div className="kd-surf-header-title">
+        <span className="kd-surf-title">{summary.title}</span>
+        {summary.confidence && (
+          <span
+            className="kd-surf-badge"
+            data-tone={summary.confidence === "low" ? "warn" : summary.confidence === "high" ? "ok" : "accent"}
+          >
+            {summary.confidence}
+          </span>
+        )}
+        {streaming && (
+          <span className="kd-surf-badge" data-tone="accent">
+            streaming
+          </span>
+        )}
+      </div>
+
+      <div className="kd-surf-header-tools">
+        {hasFrames && (
+          <>
+            <select
+              className="kd-surf-select"
+              aria-label="Viewport width"
+              value={String(state.draft.viewport)}
+              onChange={(e) => {
+                const v = e.target.value;
+                state.setViewport(v === "fit" ? "fit" : (Number(v) as ViewportPreset));
+              }}
+            >
+              {VIEWPORT_OPTIONS.map((vp) => (
+                <option key={String(vp)} value={String(vp)}>
+                  {vp === "fit" ? "Fit" : `${vp}px`}
+                </option>
+              ))}
+            </select>
+            <select
+              className="kd-surf-select"
+              aria-label="Frame theme"
+              value={state.draft.frameTheme}
+              onChange={(e) => state.setFrameTheme(e.target.value as FrameThemeOverride)}
+            >
+              {THEME_OPTIONS.map((t) => (
+                <option key={t} value={t}>
+                  {t}
+                </option>
+              ))}
+            </select>
+          </>
+        )}
+
+        <Button
+          variant={state.draft.mode === "comment" ? "primary" : "quiet"}
+          aria-pressed={state.draft.mode === "comment"}
+          onClick={() => state.setMode("comment")}
+        >
+          Comment{commentCount > 0 ? ` (${commentCount})` : ""}
+        </Button>
+
+        {hasEditable && (
+          <Button
+            variant={state.draft.mode === "edit" ? "primary" : "quiet"}
+            aria-pressed={state.draft.mode === "edit"}
+            onClick={() => state.setMode("edit")}
+          >
+            Edit copy
+          </Button>
+        )}
+
+        {tokenEntries.length > 0 && (
+          <div className="kd-surf-token-anchor">
+            <Button
+              variant={tokensOpen ? "primary" : "quiet"}
+              aria-expanded={tokensOpen}
+              onClick={() => setTokensOpen((o) => !o)}
+            >
+              Tokens
+            </Button>
+            {tokensOpen && (
+              <section className="kd-surf-token-pop" aria-label="Design tokens">
+                <div className="kd-surf-token-pop-head">
+                  <strong>Tokens</strong>
+                  <Button variant="quiet" onClick={state.resetTokens}>
+                    Reset
+                  </Button>
+                </div>
+                {tokenEntries.map(([name, val]) => (
+                  <label key={name} className="kd-surf-token-row">
+                    <span className="kd-surf-mono">{name}</span>
+                    <input
+                      type="text"
+                      className="kd-surf-input"
+                      aria-label={`Token ${name}`}
+                      value={val}
+                      onChange={(e) => state.setToken(name, e.target.value)}
+                    />
+                  </label>
+                ))}
+              </section>
+            )}
+          </div>
+        )}
+
+        {hasPrevious && (
+          <Button
+            variant={state.draft.showDiff ? "primary" : "quiet"}
+            aria-pressed={state.draft.showDiff}
+            onClick={state.toggleDiff}
+          >
+            Diff
+          </Button>
+        )}
+      </div>
+    </header>
+  );
+}
+
+export function CommentEditorBar({ state }: { state: SurfaceStateApi }) {
+  const target = state.draft.activeCommentTarget;
+  if (!target) return null;
+  const value = state.draft.comments[target] ?? "";
+
+  return (
+    <section className="kd-surf-comment-bar" aria-label={`Comment on ${target}`}>
+      <span className="kd-surf-mono">@{target}</span>
+      <input
+        type="text"
+        className="kd-surf-input"
+        aria-label={`Comment note for ${target}`}
+        placeholder="Add a note on this element…"
+        value={value}
+        onChange={(e) => state.setComment(target, e.target.value)}
+      />
+      <Button variant="quiet" onClick={() => state.setActiveCommentTarget(null)}>
+        Done
+      </Button>
+    </section>
+  );
+}
+
+type FooterProps = {
+  summary: SurfaceSummary;
+  state: SurfaceStateApi;
+  onAcceptRecommended: () => void;
+  onSend: () => void;
+};
+
+export function SurfaceFooter({ summary, state, onAcceptRecommended, onSend }: FooterProps) {
+  const showFooter = summary.wait || summary.choices.length > 0 || Object.keys(state.draft.comments).length > 0;
+  if (!showFooter) return null;
+
+  return (
+    <footer className="kd-surf-footer">
+      <input
+        type="text"
+        className="kd-surf-input kd-surf-note-input"
+        aria-label="Note to Claude"
+        placeholder="Add an optional note…"
+        value={state.draft.note}
+        onChange={(e) => state.setNote(e.target.value)}
+      />
+      {summary.recommended && (
+        <Button variant="secondary" kbd="↵" onClick={onAcceptRecommended}>
+          Accept {summary.recommended}
+        </Button>
+      )}
+      <Button variant="primary" kbd="⌘↵" onClick={onSend}>
+        Send
+      </Button>
+    </footer>
+  );
+}

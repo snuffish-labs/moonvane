@@ -1,0 +1,243 @@
+// SurfaceRenderer: native React renderer for `@kladler/dsl` surfaces (streaming or committed).
+
+import {
+  type Diagnostic,
+  type DslNode,
+  extractSurfaceSummary,
+  type JsonObject,
+  type JsonValue,
+  parseAndValidateSurface,
+  parseDsl,
+  type SurfaceReply,
+  serializeReply,
+  validateSurface,
+} from "@kladler/dsl";
+import { type KeyboardEvent, useCallback, useMemo } from "react";
+import { type HostActionVerb, NodeView, type RenderCtx } from "./primitives.js";
+import { CommentEditorBar, SurfaceFooter, SurfaceHeader } from "./SurfaceToolbar.js";
+import { buildSurfaceReply, diffSurfaceNodes, useSurfaceState } from "./state.js";
+import "./surface.css";
+
+export type SurfaceRendererProps = {
+  /** Pre-validated surface AST, or omit and pass raw `dsl` source. */
+  surface?: DslNode;
+  /** Raw DSL source string (supports `streaming` progressive rendering). */
+  dsl?: string;
+  /** Tolerates incomplete trailing tokens/blocks while streaming from AG-UI. */
+  streaming?: boolean;
+  /** Agent-owned `$data` object synchronized via AG-UI `STATE_SNAPSHOT` / `STATE_DELTA`. */
+  data?: JsonObject;
+  /** Optional previous version of the surface to enable structural AST diff highlighting. */
+  previousSurface?: DslNode | null;
+  /** Called when the user commits a blocking surface reply (Send / Accept recommended). */
+  onReply?: (reply: SurfaceReply, dslText: string) => void;
+  /** Called immediately when a live `emit("name", payload)` action fires. */
+  onAction?: (name: string, payload: JsonValue | undefined, ui: JsonObject) => void;
+  /** Called when an allow-listed host action (`open-file`, `open-review`, `copy`) fires. */
+  onHostAction?: (verb: HostActionVerb, args: JsonValue[]) => void;
+};
+
+type ResolvedSurface = {
+  node: DslNode | null;
+  diagnostics: Diagnostic[];
+  incomplete: boolean;
+};
+
+function resolveSurfaceInput(
+  surface: DslNode | undefined,
+  dsl: string | undefined,
+  streaming: boolean,
+): ResolvedSurface {
+  if (surface) {
+    if (surface.id) return { node: surface, diagnostics: [], incomplete: Boolean(surface.incomplete) };
+    const validated = validateSurface(surface);
+    return { node: validated.surface ?? surface, diagnostics: validated.diagnostics, incomplete: false };
+  }
+  if (!dsl) return { node: null, diagnostics: [], incomplete: false };
+  if (streaming) {
+    const parsed = parseDsl(dsl, { streaming: true });
+    const root = parsed.nodes[0] ?? null;
+    if (!root) return { node: null, diagnostics: parsed.diagnostics, incomplete: parsed.incomplete };
+    const normalized = root.kind === "surface" ? (validateSurface(root).surface ?? root) : root;
+    return { node: normalized, diagnostics: parsed.diagnostics, incomplete: parsed.incomplete };
+  }
+  const validated = parseAndValidateSurface(dsl);
+  return { node: validated.surface, diagnostics: validated.diagnostics, incomplete: false };
+}
+
+function scanSurfaceFlags(root: DslNode): { hasFrames: boolean; hasEditable: boolean } {
+  let hasFrames = false;
+  let hasEditable = false;
+  const visit = (n: DslNode): void => {
+    if (n.kind === "frame") hasFrames = true;
+    if (n.props.editable?.kind === "boolean" && n.props.editable.value) hasEditable = true;
+    for (const c of n.children) visit(c);
+  };
+  visit(root);
+  return { hasFrames, hasEditable };
+}
+
+function isTypingTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  const tag = target.tagName;
+  return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || target.isContentEditable;
+}
+
+/** Renders a `@kladler/dsl` surface with local `$ui` interactivity, commenting, copy editing, and keyboard shortcuts. */
+export function SurfaceRenderer({
+  surface,
+  dsl,
+  streaming = false,
+  data = {},
+  previousSurface = null,
+  onReply,
+  onAction,
+  onHostAction,
+}: SurfaceRendererProps) {
+  const resolved = useMemo(() => resolveSurfaceInput(surface, dsl, streaming), [surface, dsl, streaming]);
+  const node = resolved.node;
+  const summary = useMemo(() => (node ? extractSurfaceSummary(node) : null), [node]);
+  const state = useSurfaceState(node);
+  const diffMarks = useMemo(
+    () => (node ? diffSurfaceNodes(previousSurface, node) : new Map()),
+    [previousSurface, node],
+  );
+  const flags = useMemo(() => (node ? scanSurfaceFlags(node) : { hasFrames: false, hasEditable: false }), [node]);
+
+  const sendReply = useCallback(
+    (overridePicks?: string[], explicitAction?: { name: string; input?: string }) => {
+      if (!summary) return;
+      const draft = overridePicks ? { ...state.draft, picks: overridePicks } : state.draft;
+      const reply = buildSurfaceReply(summary.id, draft, state.initialUi, state.initialTokens, explicitAction);
+      onReply?.(reply, serializeReply(reply));
+    },
+    [summary, state.draft, state.initialUi, state.initialTokens, onReply],
+  );
+
+  const acceptRecommended = useCallback(() => {
+    if (!summary?.recommended) return;
+    state.setPick(summary.recommended);
+    sendReply([summary.recommended]);
+  }, [summary, state, sendReply]);
+
+  const handleAgentAction = useCallback(
+    (name: string, payload: JsonValue | undefined) => {
+      if (summary?.wait && onReply && !onAction) {
+        sendReply(undefined, { name });
+        return;
+      }
+      onAction?.(name, payload, state.draft.ui);
+    },
+    [summary, onReply, onAction, sendReply, state.draft.ui],
+  );
+
+  const handleHostAction = useCallback(
+    (verb: HostActionVerb, args: JsonValue[]) => {
+      onHostAction?.(verb, args);
+    },
+    [onHostAction],
+  );
+
+  const handleUnmodifiedKey = useCallback(
+    (e: KeyboardEvent<HTMLElement>) => {
+      if (!summary || isTypingTarget(e.target) || e.metaKey || e.ctrlKey || e.altKey) return;
+      const digit = e.key >= "1" && e.key <= "9" ? Number(e.key) - 1 : -1;
+      const choice = digit >= 0 ? summary.choices[digit] : undefined;
+      if (choice) {
+        e.preventDefault();
+        state.togglePick(choice.id, false);
+        return;
+      }
+      if (e.key === "Enter" && summary.recommended && !(e.target instanceof HTMLButtonElement)) {
+        e.preventDefault();
+        acceptRecommended();
+      }
+    },
+    [summary, state, acceptRecommended],
+  );
+
+  const handleKeyDown = useCallback(
+    (e: KeyboardEvent<HTMLElement>) => {
+      if (!summary) return;
+      if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
+        e.preventDefault();
+        sendReply();
+        return;
+      }
+      if (e.key === "Escape" && state.draft.mode !== "interact") {
+        e.preventDefault();
+        state.setMode("interact");
+        return;
+      }
+      handleUnmodifiedKey(e);
+    },
+    [summary, state, sendReply, handleUnmodifiedKey],
+  );
+
+  if (!node || !summary) {
+    return (
+      <section className="kd-surf" aria-label="Surface diagnostics">
+        <div className="kd-surf-diag" role="alert">
+          {resolved.diagnostics.length > 0
+            ? resolved.diagnostics.map((d) => (
+                <div key={`${d.code}:${d.line}:${d.col}:${d.message}`}>
+                  {d.line}:{d.col} — {d.message}
+                </div>
+              ))
+            : "Waiting for surface…"}
+        </div>
+      </section>
+    );
+  }
+
+  const ctx: RenderCtx = {
+    surface: node,
+    summary,
+    data,
+    state,
+    diffMarks,
+    onAgentAction: handleAgentAction,
+    onHostAction: handleHostAction,
+    onAcceptRecommended: acceptRecommended,
+  };
+
+  return (
+    <section
+      className="kd-surf"
+      data-slot={summary.slot}
+      data-mode={state.draft.mode}
+      aria-label={summary.title}
+      onKeyDown={handleKeyDown}
+    >
+      <SurfaceHeader
+        summary={summary}
+        state={state}
+        hasFrames={flags.hasFrames}
+        hasEditable={flags.hasEditable}
+        hasPrevious={previousSurface !== null}
+        streaming={streaming && resolved.incomplete}
+      />
+      {!streaming && resolved.diagnostics.length > 0 && (
+        <div className="kd-surf-diag" role="alert">
+          {resolved.diagnostics.map((d) => (
+            <div key={`${d.code}:${d.line}:${d.col}:${d.message}`}>
+              {d.line}:{d.col} — {d.message}
+            </div>
+          ))}
+        </div>
+      )}
+      <CommentEditorBar state={state} />
+      <div className="kd-surf-body">
+        {node.children.map((child, idx) => (
+          <NodeView key={child.id ?? `${child.kind}-${idx}`} node={child} ctx={ctx} />
+        ))}
+      </div>
+      <SurfaceFooter
+        summary={summary}
+        state={state}
+        onAcceptRecommended={acceptRecommended}
+        onSend={() => sendReply()}
+      />
+    </section>
+  );
+}

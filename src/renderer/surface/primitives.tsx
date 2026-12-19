@@ -1,0 +1,816 @@
+// Native Klådler React primitives for rendering validated `@kladler/dsl` AST nodes.
+
+import {
+  combineMixedOptions,
+  type DslNode,
+  type DslValue,
+  dslValueToJson,
+  type EvalScope,
+  evalBoolExpr,
+  type JsonObject,
+  type JsonValue,
+  resolveVarPath,
+  type SurfaceSummary,
+} from "@kladler/dsl";
+import type { CSSProperties, MouseEvent, ReactNode } from "react";
+import { Button } from "../../ui/components/Button.js";
+import { Kbd } from "../../ui/components/Kbd.js";
+import type { DiffMark, SurfaceStateApi } from "./state.js";
+
+export type HostActionVerb = "open-file" | "open-review" | "copy";
+
+export type RenderCtx = {
+  surface: DslNode;
+  summary: SurfaceSummary;
+  data: JsonObject;
+  state: SurfaceStateApi;
+  diffMarks: ReadonlyMap<string, DiffMark>;
+  onAgentAction: (name: string, payload: JsonValue | undefined) => void;
+  onHostAction: (verb: HostActionVerb, args: JsonValue[]) => void;
+  onAcceptRecommended: () => void;
+};
+
+const ICON_GLYPHS: Record<string, string> = {
+  plus: "+",
+  check: "✓",
+  alert: "!",
+  spark: "✦",
+  more: "⋯",
+  search: "⌕",
+  file: "▤",
+  code: "</>",
+  close: "×",
+  edit: "✎",
+  comment: "◌",
+  sliders: "≡",
+  "chevron-right": "›",
+};
+
+function strOf(v: DslValue | undefined): string | undefined {
+  if (!v) return undefined;
+  if (v.kind === "string" || v.kind === "ident") return v.value;
+  return undefined;
+}
+
+function numOf(v: DslValue | undefined): number | undefined {
+  return v?.kind === "number" ? v.value : undefined;
+}
+
+function boolOf(v: DslValue | undefined): boolean {
+  return v?.kind === "boolean" ? v.value : false;
+}
+
+function listStringsOf(v: DslValue | undefined): string[] {
+  if (v?.kind !== "list") return [];
+  return v.items.map((item) => String(dslValueToJson(item)));
+}
+
+function resolveValue(v: DslValue | undefined, scope: EvalScope): JsonValue | undefined {
+  if (!v) return undefined;
+  if (v.kind === "var") return resolveVarPath(scope, v.root, v.path);
+  return dslValueToJson(v);
+}
+
+function nodeAttrs(node: DslNode, ctx: RenderCtx): Record<string, string | undefined> {
+  const diff = ctx.state.draft.showDiff && node.id ? ctx.diffMarks.get(node.id) : undefined;
+  return {
+    "data-node-id": node.id,
+    "data-gap": strOf(node.props.gap),
+    "data-pad": strOf(node.props.pad),
+    "data-tone": strOf(node.props.tone),
+    "data-surface": strOf(node.props.surface),
+    "data-density": strOf(node.props.density),
+    "data-align": strOf(node.props.align),
+    "data-diff": diff,
+  };
+}
+
+function runAction(action: DslValue | undefined, ctx: RenderCtx): void {
+  if (action?.kind !== "call") return;
+  if (action.name === "set" || action.name === "toggle") {
+    ctx.state.runUiCall(action);
+    return;
+  }
+  if (action.name === "emit") {
+    const name = strOf(action.args[0]);
+    if (!name) return;
+    const payload = action.args[1] ? dslValueToJson(action.args[1]) : undefined;
+    ctx.onAgentAction(name, payload);
+    return;
+  }
+  if (action.name === "open-file" || action.name === "open-review" || action.name === "copy") {
+    ctx.onHostAction(action.name, action.args.map(dslValueToJson));
+  }
+}
+
+function CommentPin({ nodeId, ctx }: { nodeId: string | undefined; ctx: RenderCtx }) {
+  if (!nodeId) return null;
+  const note = ctx.state.draft.comments[nodeId];
+  const isCommentMode = ctx.state.draft.mode === "comment";
+  if (!note && !isCommentMode) return null;
+
+  return (
+    <button
+      type="button"
+      className="kd-surf-pin"
+      data-has-note={note ? "true" : undefined}
+      aria-label={note ? `Edit comment on ${nodeId}` : `Comment on ${nodeId}`}
+      title={note ?? `Comment on @${nodeId}`}
+      onClick={(e: MouseEvent) => {
+        e.stopPropagation();
+        ctx.state.setActiveCommentTarget(nodeId);
+      }}
+    >
+      {note ? "●" : "+"}
+    </button>
+  );
+}
+
+function renderChildren(nodes: readonly DslNode[], ctx: RenderCtx): ReactNode {
+  return nodes.map((child, idx) => <NodeView key={child.id ?? `${child.kind}-${idx}`} node={child} ctx={ctx} />);
+}
+
+function FrameNode({ node, ctx }: { node: DslNode; ctx: RenderCtx }) {
+  const kit = strOf(node.props.kit) ?? "kladler";
+  const rawWidth = node.props.width;
+  const preset = ctx.state.draft.viewport;
+  const widthPx = preset !== "fit" ? preset : numOf(rawWidth);
+  const rawTheme = ctx.state.draft.frameTheme !== "auto" ? ctx.state.draft.frameTheme : strOf(node.props.theme);
+  const dataTheme = rawTheme === "light" ? "latte" : rawTheme === "dark" ? "mocha" : undefined;
+
+  const style: CSSProperties = {};
+  if (widthPx) style.maxWidth = `${widthPx}px`;
+  for (const [k, v] of Object.entries(ctx.state.draft.tokens)) {
+    if (k.startsWith("--")) (style as Record<string, string>)[k] = v;
+  }
+
+  return (
+    <div className="kd-surf-frame" data-kit={kit} data-theme={dataTheme} style={style} {...nodeAttrs(node, ctx)}>
+      <CommentPin nodeId={node.id} ctx={ctx} />
+      {renderChildren(node.children, ctx)}
+    </div>
+  );
+}
+
+function TextNode({ node, ctx }: { node: DslNode; ctx: RenderCtx }) {
+  const scope: EvalScope = { data: ctx.data, ui: ctx.state.draft.ui };
+  const role = strOf(node.props.role) ?? "body";
+  const baseVal = node.props.value ? resolveValue(node.props.value, scope) : resolveValue(node.args[0], scope);
+  const original = baseVal === undefined || baseVal === null ? "" : String(baseVal);
+  const edited = node.id ? ctx.state.draft.edits[node.id]?.after : undefined;
+  const display = edited ?? original;
+  const editable = boolOf(node.props.editable);
+
+  if (editable && ctx.state.draft.mode === "edit" && node.id) {
+    const id = node.id;
+    return (
+      <span className="kd-surf-text-edit-wrap" {...nodeAttrs(node, ctx)}>
+        <input
+          type="text"
+          className="kd-surf-inline-input"
+          aria-label={`Edit ${id}`}
+          value={display}
+          onChange={(e) => ctx.state.setEdit(id, original, e.target.value)}
+        />
+      </span>
+    );
+  }
+
+  return (
+    <span
+      className="kd-surf-text"
+      data-role={role}
+      data-edited={edited !== undefined && edited !== original ? "true" : undefined}
+      {...nodeAttrs(node, ctx)}
+    >
+      {display}
+      <CommentPin nodeId={node.id} ctx={ctx} />
+    </span>
+  );
+}
+
+function ButtonNode({ node, ctx }: { node: DslNode; ctx: RenderCtx }) {
+  const scope: EvalScope = { data: ctx.data, ui: ctx.state.draft.ui };
+  const label = strOf(node.props.label) ?? strOf(node.args[0]) ?? "";
+  const iconName = strOf(node.props.icon);
+  const rawVariant = strOf(node.props.variant) ?? "outline";
+  const kbd = strOf(node.props.kbd);
+  const tooltip = strOf(node.props.tooltip);
+  const disabled = Boolean(resolveValue(node.props.disabled, scope));
+  const variant = rawVariant === "primary" ? "primary" : rawVariant === "ghost" ? "quiet" : "secondary";
+
+  return (
+    <span
+      className="kd-surf-btn-wrap"
+      data-danger={rawVariant === "danger" ? "true" : undefined}
+      {...nodeAttrs(node, ctx)}
+    >
+      <Button
+        variant={variant}
+        {...(kbd ? { kbd } : {})}
+        title={tooltip}
+        aria-label={!label && tooltip ? tooltip : !label && iconName ? iconName : undefined}
+        disabled={disabled}
+        onClick={() => runAction(node.props["on-click"], ctx)}
+      >
+        {iconName && (
+          <span className="kd-surf-icon" aria-hidden="true">
+            {ICON_GLYPHS[iconName] ?? iconName}
+          </span>
+        )}
+        {label}
+      </Button>
+      <CommentPin nodeId={node.id} ctx={ctx} />
+    </span>
+  );
+}
+
+function TabsNode({ node, ctx }: { node: DslNode; ctx: RenderCtx }) {
+  const scope: EvalScope = { data: ctx.data, ui: ctx.state.draft.ui };
+  const bind = node.props.bind;
+  const items = listStringsOf(node.props.items);
+  const current = bind?.kind === "var" ? String(resolveVarPath(scope, bind.root, bind.path) ?? items[0] ?? "") : "";
+
+  return (
+    <div className="kd-surf-tabs" role="tablist" aria-label={node.id ?? "Tabs"} {...nodeAttrs(node, ctx)}>
+      {items.map((item) => (
+        <button
+          key={item}
+          type="button"
+          role="tab"
+          aria-selected={current === item}
+          className="kd-surf-tab"
+          onClick={() => {
+            if (bind?.kind === "var" && bind.root === "ui") ctx.state.setUiKey(bind.path, item);
+          }}
+        >
+          {item}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function ControlNode({ node, ctx }: { node: DslNode; ctx: RenderCtx }) {
+  const scope: EvalScope = { data: ctx.data, ui: ctx.state.draft.ui };
+  const bind = node.props.bind;
+  const label = strOf(node.props.label) ?? strOf(node.args[0]) ?? node.id ?? node.kind;
+  const val = bind?.kind === "var" ? resolveVarPath(scope, bind.root, bind.path) : undefined;
+  const setBound = (next: JsonValue): void => {
+    if (bind?.kind === "var" && bind.root === "ui") ctx.state.setUiKey(bind.path, next);
+  };
+
+  if (node.kind === "toggle") {
+    return (
+      <label className="kd-surf-toggle" {...nodeAttrs(node, ctx)}>
+        <input type="checkbox" checked={Boolean(val)} onChange={(e) => setBound(e.target.checked)} />
+        <span>{label}</span>
+      </label>
+    );
+  }
+  if (node.kind === "select") {
+    const opts = listStringsOf(node.props.options);
+    return (
+      <label className="kd-surf-field" {...nodeAttrs(node, ctx)}>
+        <span className="kd-surf-field-label">{label}</span>
+        <select
+          className="kd-surf-select"
+          value={String(val ?? opts[0] ?? "")}
+          onChange={(e) => setBound(e.target.value)}
+        >
+          {opts.map((opt) => (
+            <option key={opt} value={opt}>
+              {opt}
+            </option>
+          ))}
+        </select>
+      </label>
+    );
+  }
+  if (node.kind === "slider") {
+    const min = numOf(node.props.min) ?? 0;
+    const max = numOf(node.props.max) ?? 100;
+    const step = numOf(node.props.step) ?? 1;
+    const num = typeof val === "number" ? val : min;
+    return (
+      <label className="kd-surf-field" {...nodeAttrs(node, ctx)}>
+        <span className="kd-surf-field-label">
+          {label} <span className="kd-surf-mono">{num}</span>
+        </span>
+        <input
+          type="range"
+          min={min}
+          max={max}
+          step={step}
+          value={num}
+          onChange={(e) => setBound(Number(e.target.value))}
+        />
+      </label>
+    );
+  }
+  const placeholder = strOf(node.props.placeholder);
+  if (boolOf(node.props.multiline)) {
+    return (
+      <label className="kd-surf-field" {...nodeAttrs(node, ctx)}>
+        <span className="kd-surf-field-label">{label}</span>
+        <textarea
+          className="kd-surf-input"
+          placeholder={placeholder}
+          value={String(val ?? "")}
+          onChange={(e) => setBound(e.target.value)}
+        />
+      </label>
+    );
+  }
+  return (
+    <label className="kd-surf-field" {...nodeAttrs(node, ctx)}>
+      <span className="kd-surf-field-label">{label}</span>
+      <input
+        type="text"
+        className="kd-surf-input"
+        placeholder={placeholder}
+        value={String(val ?? "")}
+        onChange={(e) => setBound(e.target.value)}
+      />
+    </label>
+  );
+}
+
+function ProgressNode({ node, ctx }: { node: DslNode; ctx: RenderCtx }) {
+  const scope: EvalScope = { data: ctx.data, ui: ctx.state.draft.ui };
+  const rawVal = resolveValue(node.props.value, scope);
+  const rawMax = resolveValue(node.props.max, scope);
+  const value = typeof rawVal === "number" ? rawVal : 0;
+  const max = typeof rawMax === "number" && rawMax > 0 ? rawMax : 100;
+  const label = strOf(node.props.label) ?? strOf(node.args[0]) ?? "Progress";
+
+  return (
+    <div className="kd-surf-progress" {...nodeAttrs(node, ctx)}>
+      <div className="kd-surf-progress-head">
+        <span>{label}</span>
+        <span className="kd-surf-mono">
+          {value}/{max}
+        </span>
+      </div>
+      <progress className="kd-surf-progress-bar" value={value} max={max} aria-label={label} />
+    </div>
+  );
+}
+
+function RowNode({ node, ctx }: { node: DslNode; ctx: RenderCtx }) {
+  const title = strOf(node.props.title) ?? strOf(node.args[0]) ?? "";
+  const subtitle = strOf(node.props.subtitle);
+  const icon = strOf(node.props.icon);
+  const badge = strOf(node.props.badge);
+  const kbd = strOf(node.props.kbd);
+  const action = node.props["on-click"];
+
+  const content = (
+    <>
+      {icon && (
+        <span className="kd-surf-icon" aria-hidden="true">
+          {ICON_GLYPHS[icon] ?? icon}
+        </span>
+      )}
+      <span className="kd-surf-row-body">
+        <span className="kd-surf-row-title">{title}</span>
+        {subtitle && <span className="kd-surf-row-sub">{subtitle}</span>}
+      </span>
+      {badge && (
+        <span className="kd-surf-badge" data-tone={strOf(node.props.tone)}>
+          {badge}
+        </span>
+      )}
+      {kbd && <Kbd keys={kbd} />}
+      {renderChildren(node.children, ctx)}
+    </>
+  );
+
+  if (action) {
+    return (
+      <div className="kd-surf-row-wrap" {...nodeAttrs(node, ctx)}>
+        <button type="button" className="kd-surf-row kd-surf-row-interactive" onClick={() => runAction(action, ctx)}>
+          {content}
+        </button>
+        <CommentPin nodeId={node.id} ctx={ctx} />
+      </div>
+    );
+  }
+  return (
+    <div className="kd-surf-row" {...nodeAttrs(node, ctx)}>
+      {content}
+      <CommentPin nodeId={node.id} ctx={ctx} />
+    </div>
+  );
+}
+
+function RecommendNode({ node, ctx }: { node: DslNode; ctx: RenderCtx }) {
+  const choice = strOf(node.args[0]) ?? strOf(node.props.choice) ?? "";
+  const confidence = strOf(node.props.confidence) ?? "medium";
+  const why = strOf(node.props.why) ?? strOf(node.args[1]) ?? "";
+  const cost = strOf(node.props.cost);
+
+  return (
+    <aside
+      className="kd-surf-recommend"
+      data-confidence={confidence}
+      aria-label="Recommendation"
+      {...nodeAttrs(node, ctx)}
+    >
+      <div className="kd-surf-recommend-head">
+        <strong>Recommended: {choice}</strong>
+        <span
+          className="kd-surf-badge"
+          data-tone={confidence === "low" ? "warn" : confidence === "high" ? "ok" : "accent"}
+        >
+          {confidence} confidence
+        </span>
+        <span className="kd-surf-spacer" />
+        <Button variant="secondary" kbd="↵" onClick={ctx.onAcceptRecommended}>
+          Accept recommended
+        </Button>
+      </div>
+      {why && <p className="kd-surf-recommend-copy">{why}</p>}
+      {cost && <p className="kd-surf-recommend-cost">Cost: {cost}</p>}
+    </aside>
+  );
+}
+
+function MixPartBar({
+  parts,
+  choices,
+  ctx,
+}: {
+  parts: readonly string[];
+  choices: SurfaceSummary["choices"];
+  ctx: RenderCtx;
+}) {
+  if (parts.length === 0 || choices.length < 2) return null;
+  return (
+    <section className="kd-surf-mix-bar" aria-label="Mix and match parts">
+      <span className="kd-surf-mix-label">Mix parts:</span>
+      {parts.map((part) => (
+        <label key={part} className="kd-surf-mix-pick">
+          <span>{part}</span>
+          <select
+            aria-label={`Option for ${part}`}
+            value={ctx.state.draft.mix[part] ?? ctx.state.draft.picks[0] ?? choices[0]?.id ?? ""}
+            onChange={(e) => ctx.state.setMixPart(part, e.target.value)}
+          >
+            {choices.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.title}
+              </option>
+            ))}
+          </select>
+        </label>
+      ))}
+      <Button variant="quiet" onClick={ctx.state.toggleCombined}>
+        {ctx.state.draft.showCombined ? "Show options" : "Show combined"}
+      </Button>
+    </section>
+  );
+}
+
+function OptionsNode({ node, ctx }: { node: DslNode; ctx: RenderCtx }) {
+  const layout = strOf(node.props.layout) ?? "rows";
+  const multi = boolOf(node.props.multi);
+  const mixable = boolOf(node.props.mixable);
+  const optionNodes = node.children.filter((c) => c.kind === "option");
+
+  const baseId = ctx.state.draft.picks[0] ?? ctx.summary.recommended ?? optionNodes[0]?.id;
+  const combined =
+    mixable && ctx.state.draft.showCombined && baseId
+      ? combineMixedOptions(ctx.surface, baseId, ctx.state.draft.mix)
+      : null;
+
+  const optionItems = optionNodes.map((opt, idx) => (
+    <OptionCard key={opt.id ?? `${opt.kind}-${idx}`} node={opt} index={idx} multi={multi} ctx={ctx} />
+  ));
+
+  return (
+    <div className="kd-surf-options-wrap" {...nodeAttrs(node, ctx)}>
+      {mixable && <MixPartBar parts={ctx.summary.parts} choices={ctx.summary.choices} ctx={ctx} />}
+      {combined ? (
+        <section className="kd-surf-combined" aria-label="Combined preview">
+          <div className="kd-surf-combined-head">
+            <span>Combined preview</span>
+            <span className="kd-surf-mono">base: {baseId}</span>
+          </div>
+          {renderChildren(combined.children, ctx)}
+        </section>
+      ) : multi ? (
+        <fieldset className="kd-surf-options kd-surf-fieldset" data-layout={layout} aria-label="Options">
+          {optionItems}
+        </fieldset>
+      ) : (
+        <div className="kd-surf-options" data-layout={layout} role="radiogroup" aria-label="Options">
+          {optionItems}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function OptionCard({ node, index, multi, ctx }: { node: DslNode; index: number; multi: boolean; ctx: RenderCtx }) {
+  const optId = node.id ?? strOf(node.args[0]) ?? String(index + 1);
+  const title = strOf(node.props.title) ?? optId;
+  const recommended = boolOf(node.props.recommended);
+  const picked = ctx.state.draft.picks.includes(optId);
+  const pros = listStringsOf(node.props.pros);
+  const cons = listStringsOf(node.props.cons);
+  const groupName = `kd-surf-opt-${ctx.summary.id}`;
+
+  return (
+    <section className="kd-surf-option" data-picked={picked ? "true" : undefined} {...nodeAttrs(node, ctx)}>
+      <div className="kd-surf-option-head">
+        <label className="kd-surf-option-pick">
+          <input
+            type={multi ? "checkbox" : "radio"}
+            name={multi ? undefined : groupName}
+            checked={picked}
+            onChange={() => ctx.state.togglePick(optId, multi)}
+          />
+          <span className="kd-surf-option-title">{title}</span>
+          {recommended && (
+            <span className="kd-surf-badge" data-tone="accent">
+              Recommended
+            </span>
+          )}
+          {index < 9 && <Kbd keys={String(index + 1)} />}
+        </label>
+        <CommentPin nodeId={node.id} ctx={ctx} />
+      </div>
+      {(pros.length > 0 || cons.length > 0) && (
+        <div className="kd-surf-pros-cons">
+          {pros.map((p) => (
+            <span key={`p-${p}`} className="kd-surf-badge" data-tone="ok">
+              + {p}
+            </span>
+          ))}
+          {cons.map((c) => (
+            <span key={`c-${c}`} className="kd-surf-badge" data-tone="warn">
+              − {c}
+            </span>
+          ))}
+        </div>
+      )}
+      <div className="kd-surf-option-body">{renderChildren(node.children, ctx)}</div>
+    </section>
+  );
+}
+
+function MatrixNode({ node, ctx }: { node: DslNode; ctx: RenderCtx }) {
+  const criteria = listStringsOf(node.props.criteria);
+  const scale = Math.max(2, Math.min(10, numOf(node.props.scale) ?? 5));
+  const choices = ctx.summary.choices;
+  if (criteria.length === 0 || choices.length === 0) return null;
+
+  return (
+    <div className="kd-surf-matrix-wrap" {...nodeAttrs(node, ctx)}>
+      <table className="kd-surf-matrix" aria-label="Scoring matrix">
+        <thead>
+          <tr>
+            <th>Option</th>
+            {criteria.map((c) => (
+              <th key={c}>{c}</th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {choices.map((choice) => (
+            <tr key={choice.id}>
+              <th>{choice.title}</th>
+              {criteria.map((criterion) => {
+                const current = ctx.state.draft.scores[choice.id]?.[criterion] ?? 0;
+                return (
+                  <td key={criterion}>
+                    <select
+                      className="kd-surf-select"
+                      aria-label={`Score ${choice.title} on ${criterion}`}
+                      value={current}
+                      onChange={(e) => ctx.state.setScore(choice.id, criterion, Number(e.target.value))}
+                    >
+                      <option value={0}>—</option>
+                      {Array.from({ length: scale }, (_, i) => i + 1).map((n) => (
+                        <option key={n} value={n}>
+                          {n}/{scale}
+                        </option>
+                      ))}
+                    </select>
+                  </td>
+                );
+              })}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function ApprovalNode({ node, ctx }: { node: DslNode; ctx: RenderCtx }) {
+  const tool = strOf(node.props.tool) ?? "Action";
+  const risk = strOf(node.props.risk) ?? "medium";
+  const tone = risk === "high" ? "danger" : risk === "low" ? "ok" : "warn";
+
+  return (
+    <section className="kd-surf-approval" data-risk={risk} aria-label={`Approve ${tool}`} {...nodeAttrs(node, ctx)}>
+      <header className="kd-surf-approval-head">
+        <strong>Approve {tool}</strong>
+        <span className="kd-surf-badge" data-tone={tone}>
+          {risk} risk
+        </span>
+      </header>
+      <div className="kd-surf-approval-body">{renderChildren(node.children, ctx)}</div>
+    </section>
+  );
+}
+
+function buildDiffLines(body: string): { key: string; text: string; diffKind: string }[] {
+  const lines = body.split("\n");
+  const out: { key: string; text: string; diffKind: string }[] = [];
+  let lineNo = 1;
+  for (const text of lines) {
+    const diffKind = text.startsWith("+") ? "add" : text.startsWith("-") ? "del" : "ctx";
+    out.push({ key: `L${lineNo}:${diffKind}`, text, diffKind });
+    lineNo += 1;
+  }
+  return out;
+}
+
+function CodeOrDiffNode({ node, ctx }: { node: DslNode; ctx: RenderCtx }) {
+  const file = strOf(node.props.file);
+  const lang = strOf(node.props.lang);
+  const body = strOf(node.args[0]) ?? "";
+
+  return (
+    <div className="kd-surf-code" data-kind={node.kind} {...nodeAttrs(node, ctx)}>
+      {(file || lang) && (
+        <div className="kd-surf-code-head">
+          <span>{file ?? lang}</span>
+          <CommentPin nodeId={node.id} ctx={ctx} />
+        </div>
+      )}
+      <pre className="kd-surf-pre">
+        <code>
+          {node.kind === "diff"
+            ? buildDiffLines(body).map((entry) => (
+                <span key={entry.key} className="kd-surf-diff-line" data-diff-line={entry.diffKind}>
+                  {entry.text}
+                  {"\n"}
+                </span>
+              ))
+            : body}
+        </code>
+      </pre>
+    </div>
+  );
+}
+
+function CardNode({ node, ctx }: { node: DslNode; ctx: RenderCtx }) {
+  const title = strOf(node.props.title) ?? strOf(node.args[0]);
+  const subtitle = strOf(node.props.subtitle);
+  return (
+    <section className="kd-surf-card" {...nodeAttrs(node, ctx)}>
+      {(title || subtitle) && (
+        <header className="kd-surf-card-head">
+          {title && <strong>{title}</strong>}
+          {subtitle && <span className="kd-surf-muted">{subtitle}</span>}
+          <CommentPin nodeId={node.id} ctx={ctx} />
+        </header>
+      )}
+      <div className="kd-surf-card-body">{renderChildren(node.children, ctx)}</div>
+    </section>
+  );
+}
+
+function PopoverNode({ node, ctx }: { node: DslNode; ctx: RenderCtx }) {
+  const scope: EvalScope = { data: ctx.data, ui: ctx.state.draft.ui };
+  const openProp = node.props.open;
+  if (openProp && !resolveValue(openProp, scope)) return null;
+  return (
+    <section className="kd-surf-popover" aria-label={node.id ?? "Popover"} {...nodeAttrs(node, ctx)}>
+      {renderChildren(node.children, ctx)}
+    </section>
+  );
+}
+
+function StackNode({ node, ctx }: { node: DslNode; ctx: RenderCtx }) {
+  const wrap = node.kind === "hstack" && boolOf(node.props.wrap) ? "true" : undefined;
+  return (
+    <div className={`kd-surf-${node.kind}`} data-wrap={wrap} {...nodeAttrs(node, ctx)}>
+      {renderChildren(node.children, ctx)}
+    </div>
+  );
+}
+
+function BadgeNode({ node, ctx }: { node: DslNode; ctx: RenderCtx }) {
+  const scope: EvalScope = { data: ctx.data, ui: ctx.state.draft.ui };
+  const val = node.props.value
+    ? resolveValue(node.props.value, scope)
+    : (strOf(node.props.label) ?? strOf(node.args[0]));
+  return (
+    <span className="kd-surf-badge" {...nodeAttrs(node, ctx)}>
+      {String(val ?? "")}
+    </span>
+  );
+}
+
+function IconNode({ node, ctx }: { node: DslNode; ctx: RenderCtx }) {
+  const name = strOf(node.props.name) ?? strOf(node.args[0]) ?? "";
+  return (
+    <span className="kd-surf-icon" aria-hidden="true" {...nodeAttrs(node, ctx)}>
+      {ICON_GLYPHS[name] ?? name}
+    </span>
+  );
+}
+
+function WhenNode({ node, ctx }: { node: DslNode; ctx: RenderCtx }) {
+  const expr = strOf(node.args[0]) ?? strOf(node.props.expr) ?? "";
+  const res = evalBoolExpr(expr, { data: ctx.data, ui: ctx.state.draft.ui });
+  return res.value ? renderChildren(node.children, ctx) : null;
+}
+
+type NodeComponent = (props: { node: DslNode; ctx: RenderCtx }) => ReactNode;
+
+const NODE_RENDERERS: Record<string, NodeComponent> = {
+  state: () => null,
+  tokens: () => null,
+  when: WhenNode,
+  frame: FrameNode,
+  text: TextNode,
+  badge: BadgeNode,
+  icon: IconNode,
+  button: ButtonNode,
+  tabs: TabsNode,
+  progress: ProgressNode,
+  row: RowNode,
+  recommend: RecommendNode,
+  options: OptionsNode,
+  matrix: MatrixNode,
+  approval: ApprovalNode,
+  code: CodeOrDiffNode,
+  diff: CodeOrDiffNode,
+  input: ControlNode,
+  toggle: ControlNode,
+  select: ControlNode,
+  slider: ControlNode,
+  card: CardNode,
+  popover: PopoverNode,
+  vstack: StackNode,
+  hstack: StackNode,
+  part: StackNode,
+  divider: ({ node, ctx }) => <hr className="kd-surf-divider" {...nodeAttrs(node, ctx)} />,
+  spacer: () => <span className="kd-surf-spacer" aria-hidden="true" />,
+  bar: ({ node, ctx }) => (
+    <div className="kd-surf-bar" data-pos={strOf(node.props.pos) ?? "top"} {...nodeAttrs(node, ctx)}>
+      {renderChildren(node.children, ctx)}
+      <CommentPin nodeId={node.id} ctx={ctx} />
+    </div>
+  ),
+  grid: ({ node, ctx }) => {
+    const cols = Math.max(1, Math.min(6, numOf(node.props.cols) ?? 2));
+    return (
+      <div
+        className="kd-surf-grid"
+        style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}
+        {...nodeAttrs(node, ctx)}
+      >
+        {renderChildren(node.children, ctx)}
+      </div>
+    );
+  },
+  split: ({ node, ctx }) => {
+    const pct = Math.max(15, Math.min(85, Math.round((numOf(node.props.ratio) ?? 0.5) * 100)));
+    return (
+      <div
+        className="kd-surf-split"
+        style={{ gridTemplateColumns: `${pct}% minmax(0, 1fr)` }}
+        {...nodeAttrs(node, ctx)}
+      >
+        {renderChildren(node.children, ctx)}
+      </div>
+    );
+  },
+  list: ({ node, ctx }) => {
+    const empty = strOf(node.props.empty) ?? "Nothing to show";
+    return (
+      <div className="kd-surf-list" {...nodeAttrs(node, ctx)}>
+        {node.children.length > 0 ? renderChildren(node.children, ctx) : <div className="kd-surf-muted">{empty}</div>}
+      </div>
+    );
+  },
+};
+
+/** Renders any validated v1 DSL node recursively into native Klådler UI elements. */
+export function NodeView({ node, ctx }: { node: DslNode; ctx: RenderCtx }) {
+  const Renderer = NODE_RENDERERS[node.kind];
+  if (Renderer) return <Renderer node={node} ctx={ctx} />;
+  return (
+    <div className="kd-surf-fallback" {...nodeAttrs(node, ctx)}>
+      <span className="kd-surf-mono">&lt;{node.kind}&gt;</span>
+      {renderChildren(node.children, ctx)}
+    </div>
+  );
+}
