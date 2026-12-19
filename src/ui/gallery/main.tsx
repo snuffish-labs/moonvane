@@ -17,6 +17,7 @@ import "./gallery.css";
 import type { Inbox, InboxPull, PullThread } from "@kladler/azure-devops/protocol";
 import type { FileDiff } from "@kladler/core";
 import { EMPTY_USAGE, type SubagentInfo } from "@kladler/core/protocol";
+import { extractSurfaceSummary, parseAndValidateSurface } from "@kladler/dsl";
 import type { MessagePart, UIMessage } from "@tanstack/ai";
 import { DEFAULT_KEY_MAP } from "../../key-map.js";
 import { Approval, FolderTrust, Question } from "../../renderer/chat/Cards.js";
@@ -36,6 +37,9 @@ import { pullsCount } from "../../renderer/pulls/count.js";
 import { PullReview } from "../../renderer/pulls/PullReview.js";
 import { PullsView } from "../../renderer/pulls/PullsView.js";
 import { ReviewView } from "../../renderer/review/ReviewView.js";
+import { SessionView } from "../../renderer/session/SessionView.js";
+import { SessionClient } from "../../renderer/session/session-client.js";
+import { SURFACE_EVENTS } from "../../renderer/session/surface-store.js";
 import { RenameSheet } from "../../renderer/session-menu/RenameSheet.js";
 import { SessionMenu } from "../../renderer/session-menu/SessionMenu.js";
 import { SurfaceRenderer } from "../../renderer/surface/SurfaceRenderer.js";
@@ -1234,8 +1238,87 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
             }
           `}
         />
+        <GalleryNativeSession />
       </div>
     </section>
+  );
+}
+
+function GalleryNativeSession() {
+  const [client] = useState(() => {
+    const c = new SessionClient(() => ({
+      readyState: 1,
+      send: () => undefined,
+      close: () => undefined,
+      onopen: null,
+      onmessage: null,
+      onclose: null,
+      onerror: null,
+    }));
+    const parsed = parseAndValidateSurface(`
+      surface "stage-demo" title="Deployment Strategy" slot=stage wait=true {
+        recommend "canary" confidence=medium why="Gradual traffic shift reduces blast radius."
+        options layout=columns {
+          option "canary" title="Canary rollout" recommended=true {
+            text "Roll out 10% -> 50% -> 100% with automatic rollback."
+          }
+          option "bluegreen" title="Blue/green swap" {
+            text "Instant switchover with duplicate standby fleet."
+          }
+        }
+      }
+    `);
+    c.handleInbound({
+      type: "hello",
+      threadId: "gallery-thread",
+      auth: "subscription",
+      busy: false,
+      stopped: false,
+      cards: [],
+      messages: [
+        {
+          id: "u1",
+          role: "user",
+          parts: [{ type: "text", content: "Compare rollout strategies for the worker service." }],
+          createdAt: new Date(),
+        },
+      ],
+    });
+    if (parsed.surface) {
+      c.handleInbound({
+        type: "chunk",
+        chunk: {
+          type: "CUSTOM",
+          name: SURFACE_EVENTS.OPEN,
+          value: {
+            id: "stage-demo",
+            rev: 1,
+            surface: parsed.surface,
+            summary: extractSurfaceSummary(parsed.surface),
+            data: {},
+            asker: { kind: "main" },
+            openedAt: Date.now(),
+          },
+          timestamp: Date.now(),
+        },
+      });
+    }
+    return c;
+  });
+
+  return (
+    <SessionView
+      sessionId="gallery-s1"
+      client={client}
+      onReview={() => undefined}
+      onOpenHandoff={() => undefined}
+      askPhase={async () => ""}
+      watchPhases={() => () => undefined}
+      onWriteHandoff={() => undefined}
+      onItsOwn={false}
+      onStop={() => undefined}
+      onOpenFile={() => undefined}
+    />
   );
 }
 

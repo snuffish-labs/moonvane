@@ -1,0 +1,462 @@
+// Native Klådler session client: talks over MessagePort directly to a session host,
+// processing AG-UI StreamChunks into both chat messages and SurfaceStore without visual-companion.
+
+import {
+  type Card,
+  type CardAnswer,
+  type EffortLevel,
+  EMPTY_USAGE,
+  type ImageInput,
+  type PermissionMode,
+  type SlashCommandInfo,
+  type SubagentInfo,
+  type UsageInfo,
+} from "@kladler/core/protocol";
+import type { JsonObject, JsonValue } from "@kladler/dsl";
+import type { MessagePart, StreamChunk, UIMessage } from "@tanstack/ai";
+import { SurfaceStore } from "./surface-store.js";
+
+export type SessionAuthState = "starting" | "subscription" | "failed" | "api-key" | "unauthenticated";
+
+export type SessionSocket = {
+  readonly readyState: number;
+  send(text: string): void;
+  close(): void;
+  onopen: (() => void) | null;
+  onmessage: ((e: { data: unknown }) => void) | null;
+  onclose: (() => void) | null;
+  onerror: (() => void) | null;
+};
+
+export type SessionSettingsState = {
+  model: string;
+  models: { value: string; displayName: string; description: string }[];
+  effort: EffortLevel;
+  mode: PermissionMode;
+};
+
+export type SessionContextState = {
+  cwd: string;
+  sessionId?: string | null;
+  forkOf?: string | null;
+};
+
+export type QueuedTurn = { id: string; text: string; images: ImageInput[] };
+
+export type SessionClientState = {
+  connected: boolean;
+  unreachable: boolean;
+  context: SessionContextState | null;
+  auth: SessionAuthState;
+  authError: string | null;
+  projectSettings: boolean | null;
+  started: boolean;
+  threadId: string;
+  cards: readonly Card[];
+  busy: boolean;
+  usage: UsageInfo;
+  commands: SlashCommandInfo[];
+  stopped: boolean;
+  error: string | null;
+  resumable: boolean;
+  settings: SessionSettingsState | null;
+  subagents: SubagentInfo[];
+  noteSent: { id: string; n: number } | null;
+};
+
+export type SessionClientSnapshot = {
+  state: SessionClientState;
+  messages: readonly UIMessage[];
+  queue: readonly QueuedTurn[];
+};
+
+export type SessionOutboundMsg =
+  | { type: "send"; text: string; images?: ImageInput[] }
+  | { type: "answer"; id: string; answer: CardAnswer }
+  | { type: "surface-reply"; id: string; reply: string }
+  | { type: "surface-action"; id: string; action: string; payload?: JsonValue; ui?: JsonObject }
+  | { type: "interrupt" }
+  | { type: "bash"; command: string }
+  | { type: "rewind"; messageId: string }
+  | { type: "stop-subagent"; id: string }
+  | { type: "subagent-note"; id: string; text: string; pins: number[] }
+  | { type: "set-model"; model: string }
+  | { type: "set-effort"; effort: EffortLevel }
+  | { type: "set-mode"; mode: PermissionMode };
+
+const SOCKET_OPEN = 1;
+const SOCKET_CLOSED = 3;
+const UNREACHABLE_AFTER = 5;
+const PORT_MESSAGE = "kladler:session-port";
+
+export const INITIAL_CLIENT_STATE: SessionClientState = {
+  connected: false,
+  unreachable: false,
+  context: null,
+  auth: "starting",
+  authError: null,
+  projectSettings: null,
+  started: false,
+  threadId: "",
+  cards: [],
+  busy: false,
+  usage: EMPTY_USAGE,
+  commands: [],
+  stopped: false,
+  error: null,
+  resumable: false,
+  settings: null,
+  subagents: [],
+  noteSent: null,
+};
+
+type PortWaiter = { id: string | undefined; deliver: (port: MessagePort | null) => void };
+const portWaiters: PortWaiter[] = [];
+let portInflight = 0;
+let portListening = false;
+
+function stopListeningIfIdle(): void {
+  if (!portListening || portWaiters.length > 0 || portInflight > 0) return;
+  window.removeEventListener("message", onPortReply);
+  portListening = false;
+}
+
+function takePortWaiter(sessionId: string | null): PortWaiter | undefined {
+  if (sessionId === null) return portWaiters.shift();
+  const exact = portWaiters.findIndex((w) => w.id === sessionId);
+  if (exact >= 0) return portWaiters.splice(exact, 1)[0];
+  const fallback = portWaiters.findIndex((w) => w.id === undefined);
+  if (fallback >= 0) return portWaiters.splice(fallback, 1)[0];
+  return undefined;
+}
+
+function onPortReply(e: MessageEvent): void {
+  const data = e.data as { type?: unknown; sessionId?: unknown; port?: unknown } | null;
+  if (e.source !== window || e.origin !== location.origin || data?.type !== PORT_MESSAGE) return;
+  if (portInflight > 0) portInflight -= 1;
+  const port = data.port instanceof MessagePort ? data.port : null;
+  const sessionId = typeof data.sessionId === "string" ? data.sessionId : null;
+  const waiter = takePortWaiter(sessionId);
+  if (waiter) waiter.deliver(port);
+  else port?.close();
+  stopListeningIfIdle();
+}
+
+/** Dials a session's `MessagePort` through `window.kladler.connect(id)`. */
+export function dialSessionPort(id?: string): SessionSocket {
+  const bridge = (window as { kladler?: { connect(sessionId?: string): void } }).kladler;
+  if (!bridge) throw new Error("SessionClient requires window.kladler.connect");
+  let port: MessagePort | null = null;
+  let state = 0;
+  const end = (): void => {
+    if (state === SOCKET_CLOSED) return;
+    state = SOCKET_CLOSED;
+    const idx = portWaiters.indexOf(waiter);
+    if (idx >= 0) portWaiters.splice(idx, 1);
+    stopListeningIfIdle();
+    if (port) {
+      port.onmessage = null;
+      port.removeEventListener("close", end);
+      port.close();
+      port = null;
+    }
+    socket.onclose?.();
+  };
+  const socket: SessionSocket = {
+    get readyState() {
+      return state;
+    },
+    send: (text) => port?.postMessage(text),
+    close: end,
+    onopen: null,
+    onmessage: null,
+    onclose: null,
+    onerror: null,
+  };
+  const waiter: PortWaiter = {
+    id,
+    deliver: (incoming) => {
+      if (state === SOCKET_CLOSED || !incoming) {
+        incoming?.close();
+        end();
+        return;
+      }
+      port = incoming;
+      port.onmessage = (m) => socket.onmessage?.(m);
+      port.addEventListener("close", end);
+      state = SOCKET_OPEN;
+      socket.onopen?.();
+    },
+  };
+  portWaiters.push(waiter);
+  if (!portListening) {
+    window.addEventListener("message", onPortReply);
+    portListening = true;
+  }
+  queueMicrotask(() => {
+    if (state === SOCKET_CLOSED) return;
+    portInflight += 1;
+    bridge.connect(id);
+  });
+  return socket;
+}
+
+function isObject(v: unknown): v is Record<string, unknown> {
+  return typeof v === "object" && v !== null && !Array.isArray(v);
+}
+
+function newLocalId(prefix: string): string {
+  return typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+    ? crypto.randomUUID()
+    : `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
+function appendPart(messages: readonly UIMessage[], kind: "text" | "thinking", delta: string): UIMessage[] {
+  const last = messages[messages.length - 1];
+  if (last && last.role === "assistant") {
+    const parts = last.parts.slice();
+    const tail = parts[parts.length - 1];
+    if (tail && tail.type === kind) {
+      parts[parts.length - 1] = { ...tail, content: tail.content + delta } as MessagePart;
+    } else {
+      parts.push({ type: kind, content: delta } as MessagePart);
+    }
+    return [...messages.slice(0, -1), { ...last, parts }];
+  }
+  const msg: UIMessage = {
+    id: newLocalId("a"),
+    role: "assistant",
+    parts: [{ type: kind, content: delta } as MessagePart],
+    createdAt: new Date(),
+  };
+  return [...messages, msg];
+}
+
+function reduceHello(state: SessionClientState, msg: Record<string, unknown>): SessionClientState {
+  const threadId = typeof msg.threadId === "string" ? msg.threadId : state.threadId;
+  const auth = (typeof msg.auth === "string" ? msg.auth : state.auth) as SessionAuthState;
+  const started = auth === "subscription" || (threadId === state.threadId && state.started);
+  return {
+    ...state,
+    context: isObject(msg.context) ? (msg.context as SessionContextState) : state.context,
+    auth,
+    authError: typeof msg.authError === "string" ? msg.authError : null,
+    projectSettings: typeof msg.projectSettings === "boolean" ? msg.projectSettings : state.projectSettings,
+    started,
+    threadId,
+    cards: Array.isArray(msg.cards) ? (msg.cards as Card[]) : state.cards,
+    busy: typeof msg.busy === "boolean" ? msg.busy : state.busy,
+    usage: isObject(msg.usage) ? (msg.usage as UsageInfo) : state.usage,
+    commands: Array.isArray(msg.commands) ? (msg.commands as SlashCommandInfo[]) : state.commands,
+    stopped: typeof msg.stopped === "boolean" ? msg.stopped : state.stopped,
+    resumable: typeof msg.resumable === "boolean" ? msg.resumable : state.resumable,
+    settings: isObject(msg.settings) ? (msg.settings as SessionSettingsState) : state.settings,
+    subagents: Array.isArray(msg.subagents) ? (msg.subagents as SubagentInfo[]) : state.subagents,
+  };
+}
+
+function reduceCardEvent(state: SessionClientState, msg: Record<string, unknown>): SessionClientState | null {
+  if (msg.type === "card" && isObject(msg.card)) {
+    const incoming = msg.card as unknown as Card;
+    const exists = state.cards.some((c) => c.id === incoming.id);
+    return exists ? state : { ...state, cards: [...state.cards, incoming] };
+  }
+  if (msg.type === "card-closed" && typeof msg.id === "string") {
+    return { ...state, cards: state.cards.filter((c) => c.id !== msg.id) };
+  }
+  return null;
+}
+
+function reduceSessionMeta(state: SessionClientState, msg: Record<string, unknown>): SessionClientState {
+  switch (msg.type) {
+    case "usage":
+      return isObject(msg.usage) ? { ...state, usage: msg.usage as UsageInfo } : state;
+    case "settings":
+      return isObject(msg.settings) ? { ...state, settings: msg.settings as SessionSettingsState } : state;
+    case "commands":
+      return Array.isArray(msg.commands) ? { ...state, commands: msg.commands as SlashCommandInfo[] } : state;
+    case "stopped":
+      return { ...state, stopped: true, busy: false, resumable: Boolean(msg.resumable) };
+    case "error":
+      return typeof msg.message === "string" ? { ...state, error: msg.message } : state;
+    case "project-settings":
+      return typeof msg.loaded === "boolean" ? { ...state, projectSettings: msg.loaded } : state;
+    default:
+      return state;
+  }
+}
+
+function reduceSessionEvent(state: SessionClientState, msg: Record<string, unknown>): SessionClientState {
+  if (msg.type === "hello") return reduceHello(state, msg);
+  if (msg.type === "auth" && typeof msg.auth === "string") {
+    const auth = msg.auth as SessionAuthState;
+    return {
+      ...state,
+      auth,
+      authError: typeof msg.error === "string" ? msg.error : null,
+      started: auth === "subscription" || state.started,
+    };
+  }
+  if (msg.type === "busy" && typeof msg.busy === "boolean") return { ...state, busy: msg.busy };
+  return reduceCardEvent(state, msg) ?? reduceSessionMeta(state, msg);
+}
+
+/** Native session client owning one session's transport, AG-UI chat messages, cards, and `SurfaceStore`. */
+export class SessionClient {
+  readonly surfaces = new SurfaceStore();
+  private snap: SessionClientSnapshot = { state: INITIAL_CLIENT_STATE, messages: [], queue: [] };
+  private listeners = new Set<() => void>();
+  private socket: SessionSocket | null = null;
+  private failures = 0;
+  private running = false;
+
+  constructor(private dial: () => SessionSocket = dialSessionPort) {}
+
+  subscribe = (fn: () => void): (() => void) => {
+    this.listeners.add(fn);
+    return () => this.listeners.delete(fn);
+  };
+
+  getSnapshot = (): SessionClientSnapshot => this.snap;
+
+  open(): void {
+    this.close();
+    const sock = this.dial();
+    this.socket = sock;
+    sock.onopen = () => {
+      this.failures = 0;
+      this.patchState({ connected: true, unreachable: false });
+    };
+    sock.onmessage = (e) => {
+      if (typeof e.data !== "string") return;
+      try {
+        const parsed = JSON.parse(e.data) as unknown;
+        if (isObject(parsed)) this.handleInbound(parsed);
+      } catch {
+        // Ignore malformed frames from a closing transport.
+      }
+    };
+    sock.onclose = () => {
+      if (this.socket !== sock) return;
+      this.failures += 1;
+      this.patchState({ connected: false, unreachable: this.failures >= UNREACHABLE_AFTER });
+    };
+  }
+
+  close(): void {
+    const sock = this.socket;
+    this.socket = null;
+    sock?.close();
+    if (this.snap.state.connected) this.patchState({ connected: false });
+  }
+
+  send(msg: SessionOutboundMsg): void {
+    if (this.socket?.readyState === SOCKET_OPEN) {
+      this.socket.send(JSON.stringify(msg));
+    }
+  }
+
+  /** Sends a user chat message, queuing locally if a turn is currently running. */
+  sendChat(text: string, images: ImageInput[] = []): void {
+    if (this.running) {
+      this.snap = {
+        ...this.snap,
+        queue: [...this.snap.queue, { id: newLocalId("q"), text, images }],
+      };
+      this.emit();
+      return;
+    }
+    this.dispatchChat(text, images);
+  }
+
+  /** Sends a serialized `@kladler/dsl` surface reply back to the session host. */
+  sendSurfaceReply(id: string, reply: string): void {
+    this.send({ type: "surface-reply", id, reply });
+  }
+
+  /** Sends a live `emit(...)` action from a surface back to the session host. */
+  sendSurfaceAction(id: string, action: string, payload?: JsonValue, ui?: JsonObject): void {
+    this.send({
+      type: "surface-action",
+      id,
+      action,
+      ...(payload !== undefined ? { payload } : {}),
+      ...(ui ? { ui } : {}),
+    });
+  }
+
+  /** Directly feeds an inbound protocol message (useful for tests and local playback). */
+  handleInbound(msg: Record<string, unknown>): void {
+    if (msg.type === "hello") {
+      if (typeof msg.threadId === "string" && msg.threadId !== this.snap.state.threadId) {
+        this.surfaces.reset();
+      }
+      const messages = Array.isArray(msg.messages) ? (msg.messages as UIMessage[]) : this.snap.messages;
+      this.snap = { ...this.snap, state: reduceSessionEvent(this.snap.state, msg), messages };
+      this.emit();
+      return;
+    }
+    if ((msg.type === "agui" || msg.type === "chunk") && isObject(msg.chunk)) {
+      this.handleAguiChunk(msg.chunk as StreamChunk & Record<string, unknown>);
+      return;
+    }
+    const nextState = reduceSessionEvent(this.snap.state, msg);
+    if (nextState !== this.snap.state) {
+      this.snap = { ...this.snap, state: nextState };
+      this.emit();
+    }
+  }
+
+  private handleAguiChunk(chunk: StreamChunk & Record<string, unknown>): void {
+    this.surfaces.applyChunk(chunk);
+    const type = chunk.type;
+    if (type === "MESSAGES_SNAPSHOT" && Array.isArray(chunk.messages)) {
+      this.snap = { ...this.snap, messages: chunk.messages as UIMessage[] };
+      this.emit();
+      return;
+    }
+    if (type === "RUN_STARTED") {
+      this.running = true;
+      return;
+    }
+    if (type === "RUN_FINISHED" || type === "RUN_ERROR") {
+      this.running = false;
+      const next = this.snap.queue[0];
+      if (next) {
+        this.snap = { ...this.snap, queue: this.snap.queue.slice(1) };
+        this.dispatchChat(next.text, next.images);
+      }
+      return;
+    }
+    if (type === "TEXT_MESSAGE_CONTENT" && typeof chunk.delta === "string") {
+      this.snap = { ...this.snap, messages: appendPart(this.snap.messages, "text", chunk.delta) };
+      this.emit();
+      return;
+    }
+    if (type === "REASONING_MESSAGE_CONTENT" && typeof chunk.delta === "string") {
+      this.snap = { ...this.snap, messages: appendPart(this.snap.messages, "thinking", chunk.delta) };
+      this.emit();
+    }
+  }
+
+  private dispatchChat(text: string, images: ImageInput[]): void {
+    const parts: MessagePart[] = images.map((img) => ({
+      type: "image",
+      source: { type: "data", value: img.data, mimeType: img.mimeType },
+    }));
+    if (text.trim() || parts.length === 0) parts.push({ type: "text", content: text });
+    const msg: UIMessage = { id: newLocalId("u"), role: "user", parts, createdAt: new Date() };
+    this.snap = { ...this.snap, messages: [...this.snap.messages, msg] };
+    this.emit();
+    this.send({ type: "send", text, ...(images.length > 0 ? { images } : {}) });
+  }
+
+  private patchState(patch: Partial<SessionClientState>): void {
+    this.snap = { ...this.snap, state: { ...this.snap.state, ...patch } };
+    this.emit();
+  }
+
+  private emit(): void {
+    for (const fn of this.listeners) fn();
+  }
+}

@@ -12,7 +12,7 @@ import {
   signInOf,
 } from "@kladler/azure-devops";
 import type { Inbox, InboxPull } from "@kladler/azure-devops/protocol";
-import { type AnswerMsg, answerMsgOf } from "@kladler/core/protocol";
+import { type AnswerMsg, answerMsgOf, type SurfaceReplyMsg, surfaceReplyMsgOf } from "@kladler/core/protocol";
 import type { ErrorBannerQueue } from "./error-banner.js";
 import { FEEDBACK_REPO, fileIssue, ghToken, type IssueParts, sendFeedback } from "./feedback-issue.js";
 import type { Log } from "./log.js";
@@ -102,9 +102,12 @@ export function parseErrorId(id: unknown): string {
   return id;
 }
 
-/** Session id and validated answer payload for `needs-you:answer` and `needs-you:hold`. */
-export function parseAnswerArg(sessionId: unknown, msg: unknown): { sessionId: string; answer: AnswerMsg } {
-  const answer = answerMsgOf(msg);
+/** Session id and validated answer or surface reply payload for `needs-you:answer` and `needs-you:hold`. */
+export function parseAnswerArg(
+  sessionId: unknown,
+  msg: unknown,
+): { sessionId: string; answer: AnswerMsg | SurfaceReplyMsg } {
+  const answer = answerMsgOf(msg) ?? surfaceReplyMsgOf(msg);
   if (typeof sessionId !== "string" || !answer) throw new Error("Klådler got an answer it can't read.");
   return { sessionId, answer };
 }
