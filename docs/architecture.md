@@ -446,13 +446,18 @@ why. Every text that leaves the machine goes through `redact`: the home folder a
 
 `packages/core` (`@kladler/core`) is the Claude Code session without vc or a window: the Agent SDK stream, the
 subagent tracker, cards and their broker, the chat transcript, billing checks, past sessions from Claude Code's
-transcripts, plans and handoffs, the read-only host, the review's git diffs (`diff.ts`) and the profile's JSON files
+transcripts, plans and handoffs, the read-only host, the review's git diffs (`diff.ts`), the profile's JSON files
 (`@kladler/core/json-file`, a subpath of its own because main's settings and key map modules, which the window also
-imports, read them; through the index they would pull all of core into the window's bundle). Main and
-`@kladler/azure-devops` import its lean subpaths (`cwd`, `default-model`, `diff`, `env`, `handoff`, `history`,
-`host-ask`, `json-file`, `plan`, `protocol`, `read-only`) so main never pulls the Agent SDK at launch. It is held to Klådler's Biome, Knip and tsconfig rules. Main and vc import it. Tests and
-typechecks read its source; at run time it is the built `dist` (`npm run core:build`, part of `npm run build` and
-`npm run vc:build`). vc's own code moves into core one area at a time.
+imports, read them; through the index they would pull all of core into the window's bundle), and the generic
+session-host runtime primitives (session async context, idle watch and stop handlers in `lifecycle.ts`, fork locks in
+`lock.ts`, process liveness in `process.ts`, session store layout and jsonl reader in `session-store.ts`, last-session
+bookkeeping in `last-session.ts`, `shell-quote.ts`, and generic typed `Tabs<M>` fan-out in `tabs.ts`). Main,
+`@kladler/azure-devops` and vc import its lean subpaths (`cwd`, `default-model`, `diff`, `env`, `handoff`, `history`,
+`host-ask`, `json-file`, `last-session`, `lifecycle`, `lock`, `plan`, `process`, `protocol`, `read-only`,
+`session-store`, `shell-quote`, `tabs`) so callers never pull the Agent SDK at launch. It is held to Klådler's Biome,
+Knip and tsconfig rules. Main and vc import it. Tests and typechecks read its source; at run time it is the built `dist`
+(`npm run core:build`, part of `npm run build` and `npm run vc:build`). vc's own code moves into core one area at a
+time.
 
 A feature (`packages/core/src/feature.ts`) gives a session in-process MCP servers, SDK hooks, a prompt to append and a
 Claude Code plugin folder; the core's `Agent` merges it into the `query()` options. vc is the only feature: its
