@@ -8,7 +8,6 @@ import type { ServerMsg } from "../../../src/shared/protocol.js";
 import { SessionRunner, type RunnerAgent } from "../../../src/server/session/session-runner.js";
 import { FakeClock, tempDir } from "../helpers.js";
 
-const A = "aaaaaaaa-1111-2222-3333-444444444444";
 const B = "bbbbbbbb-1111-2222-3333-444444444444";
 describe("SessionRunner", () => {
   function setup(remembered: Record<string, string> = {}) {

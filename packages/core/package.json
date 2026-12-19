@@ -41,9 +41,25 @@
       "@kladler/source": "./src/json-file.ts",
       "default": "./dist/json-file.js"
     },
+    "./last-session": {
+      "@kladler/source": "./src/last-session.ts",
+      "default": "./dist/last-session.js"
+    },
+    "./lifecycle": {
+      "@kladler/source": "./src/lifecycle.ts",
+      "default": "./dist/lifecycle.js"
+    },
+    "./lock": {
+      "@kladler/source": "./src/lock.ts",
+      "default": "./dist/lock.js"
+    },
     "./plan": {
       "@kladler/source": "./src/plan.ts",
       "default": "./dist/plan.js"
+    },
+    "./process": {
+      "@kladler/source": "./src/process.ts",
+      "default": "./dist/process.js"
     },
     "./protocol": {
       "@kladler/source": "./src/protocol.ts",
@@ -52,6 +68,18 @@
     "./read-only": {
       "@kladler/source": "./src/read-only.ts",
       "default": "./dist/read-only.js"
+    },
+    "./session-store": {
+      "@kladler/source": "./src/session-store.ts",
+      "default": "./dist/session-store.js"
+    },
+    "./shell-quote": {
+      "@kladler/source": "./src/shell-quote.ts",
+      "default": "./dist/shell-quote.js"
+    },
+    "./tabs": {
+      "@kladler/source": "./src/tabs.ts",
+      "default": "./dist/tabs.js"
     }
   },
   "scripts": {

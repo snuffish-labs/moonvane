@@ -1,6 +1,6 @@
 import { writeStderr } from "../cli/lifecycle.js";
-import { readResultsLog, writeDecisions, type PickLine } from "./decisions.js";
 import type { SessionFiles } from "../session/session-files.js";
+import { type PickLine, readResultsLog, writeDecisions } from "./decisions.js";
 
 type Line = Record<string, unknown>;
 
@@ -80,6 +80,9 @@ const LOGS = new WeakMap<SessionFiles, DecisionLog>();
 /** The one decision log over a session's files. */
 export function decisionLog(files: SessionFiles): DecisionLog {
   let log = LOGS.get(files);
-  if (!log) LOGS.set(files, (log = new DecisionLog(files)));
+  if (!log) {
+    log = new DecisionLog(files);
+    LOGS.set(files, log);
+  }
   return log;
 }

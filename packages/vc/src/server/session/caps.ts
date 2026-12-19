@@ -20,7 +20,10 @@ export function checkScreenResult(raw: unknown): Checked<ScreenResult> {
     if (!isObj(raw)) throw new Error("result must be an object");
     const choices = list(raw.choices, "choices").map((c, i) => str(c, CAPS.label, `choice ${i + 1}`));
     const fields = Object.fromEntries(
-      entries(raw.fields, "fields").map(([k, v]) => [str(k, CAPS.label, "field name"), str(v, CAPS.value, `field ${k}`)]),
+      entries(raw.fields, "fields").map(([k, v]) => [
+        str(k, CAPS.label, "field name"),
+        str(v, CAPS.value, `field ${k}`),
+      ]),
     );
     const ranks = Object.fromEntries(
       entries(raw.ranks, "ranks").map(([k, v]) => [
@@ -36,7 +39,10 @@ export function checkScreenResult(raw: unknown): Checked<ScreenResult> {
     );
     const comments = list(raw.comments, "comments").map((c, i) => {
       if (!isObj(c)) throw new Error(`comment ${i + 1} must be an object`);
-      const comment: ScreenResult["comments"][number] = { selector: str(c.selector, CAPS.value, `comment ${i + 1} selector`), note: str(c.note, CAPS.value, `comment ${i + 1} note`) };
+      const comment: ScreenResult["comments"][number] = {
+        selector: str(c.selector, CAPS.value, `comment ${i + 1} selector`),
+        note: str(c.note, CAPS.value, `comment ${i + 1} note`),
+      };
       if (c.carried !== undefined) {
         if (typeof c.carried !== "boolean") throw new Error(`comment ${i + 1} carried must be true or false`);
         if (c.carried) comment.carried = true;
@@ -48,10 +54,18 @@ export function checkScreenResult(raw: unknown): Checked<ScreenResult> {
     const message = raw.message === undefined ? "" : str(raw.message, CAPS.message, "message");
     const value: ScreenResult = { choices, fields, ranks, sliders, comments, message };
     Object.assign(value, checkResultFields(raw));
-    if (raw.recommended !== undefined) value.recommended = list(raw.recommended, "recommended").map((r, i) => str(r, CAPS.label, `recommended ${i + 1}`));
+    if (raw.recommended !== undefined)
+      value.recommended = list(raw.recommended, "recommended").map((r, i) =>
+        str(r, CAPS.label, `recommended ${i + 1}`),
+      );
     if (raw.labels !== undefined) {
       // A title only for a choice the result names: picked or recommended.
-      const known = new Set([...choices, ...(value.recommended ?? []), ...namedChoices(value), ...comments.flatMap((c) => (c.choice ? [c.choice] : []))]);
+      const known = new Set([
+        ...choices,
+        ...(value.recommended ?? []),
+        ...namedChoices(value),
+        ...comments.flatMap((c) => (c.choice ? [c.choice] : [])),
+      ]);
       value.labels = Object.fromEntries(
         entries(raw.labels, "labels").map(([k, v]) => {
           if (!known.has(k)) throw new Error(`label ${k} is not a choice the result names`);
@@ -75,8 +89,10 @@ export function checkImages(raw: unknown): Checked<ImageInput[]> {
   let total = 0;
   const out: ImageInput[] = [];
   for (const [i, img] of raw.entries()) {
-    if (!isObj(img) || typeof img.mimeType !== "string" || typeof img.data !== "string") return { ok: false, error: `image ${i + 1} is malformed` };
-    if (!(IMAGE_TYPES as readonly string[]).includes(img.mimeType)) return { ok: false, error: `image ${i + 1} must be PNG, JPEG, GIF or WebP` };
+    if (!isObj(img) || typeof img.mimeType !== "string" || typeof img.data !== "string")
+      return { ok: false, error: `image ${i + 1} is malformed` };
+    if (!(IMAGE_TYPES as readonly string[]).includes(img.mimeType))
+      return { ok: false, error: `image ${i + 1} must be PNG, JPEG, GIF or WebP` };
     if (img.data.length > CAPS.imageChars) return { ok: false, error: `image ${i + 1} is too large` };
     if (!BASE64.test(img.data)) return { ok: false, error: `image ${i + 1} is not valid base64` };
     total += img.data.length;

@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import type { Browser as PwBrowser, BrowserContext, Page } from "playwright-core";
+import type { BrowserContext, Page, Browser as PwBrowser } from "playwright-core";
 import { LOOPBACK_HOSTS, loopbackKey } from "../../shared/live-route.js";
 
 /** Where Chrome or Chromium usually lives; `playwright-core` brings no browser of its own. */
@@ -16,7 +16,10 @@ export const CHROME_PATHS = [
 ];
 
 /** `VC_CHROME`, then `CHROME`, then the first known path that exists; null when there is none. */
-export function resolveChrome(env: NodeJS.ProcessEnv = process.env, exists: (p: string) => boolean = existsSync): string | null {
+export function resolveChrome(
+  env: NodeJS.ProcessEnv = process.env,
+  exists: (p: string) => boolean = existsSync,
+): string | null {
   for (const v of [env.VC_CHROME, env.CHROME]) if (v) return v;
   return CHROME_PATHS.find((p) => exists(p)) ?? null;
 }
@@ -48,7 +51,14 @@ export function requestAllowed(raw: string, kind: ShotKind, policy: RequestPolic
 
 export type Probe = { text: string; luminance: number | null } | null;
 /** `fullPage`: the whole scrollable page, not only the first `height` px. */
-export type ShotOptions = { width: number; height: number; theme: "light" | "dark"; kind: ShotKind; selectors: string[]; fullPage?: boolean };
+export type ShotOptions = {
+  width: number;
+  height: number;
+  theme: "light" | "dark";
+  kind: ShotKind;
+  selectors: string[];
+  fullPage?: boolean;
+};
 export type Shot = { png: Buffer; finalUrl: string; probes: Record<string, Probe> };
 export type ShootFn = (url: string, opts: ShotOptions) => Promise<Shot>;
 
@@ -99,7 +109,9 @@ export class CompareBrowser {
       try {
         browser = await chromium.launch({ executablePath: exe, headless: true });
       } catch (e) {
-        throw new Error(`Could not start the browser at ${exe}: ${(e as Error).message.split("\n")[0]}. Set VC_CHROME to a working Chrome.`);
+        throw new Error(
+          `Could not start the browser at ${exe}: ${(e as Error).message.split("\n")[0]}. Set VC_CHROME to a working Chrome.`,
+        );
       }
       this.browser = browser;
       // Chromium gone (OOM-killed on a heavy shot, crashed): forget it, so the next shot launches a new one.
@@ -124,7 +136,9 @@ export class CompareBrowser {
         } catch {
           // a request without a frame: judged as the page's
         }
-        return requestAllowed(route.request().url(), kindOf(page), this.policy()) ? route.continue() : route.abort("blockedbyclient");
+        return requestAllowed(route.request().url(), kindOf(page), this.policy())
+          ? route.continue()
+          : route.abort("blockedbyclient");
       });
       await ctx.routeWebSocket(/.*/, (ws) => {
         if (requestAllowed(ws.url(), "page", this.policy())) ws.connectToServer();
@@ -153,7 +167,9 @@ export class CompareBrowser {
       await page.waitForLoadState("networkidle", { timeout: 5_000 }).catch(() => undefined);
       const finalUrl = page.url();
       const png = await page.screenshot({ type: "png", fullPage: opts.fullPage === true });
-      const probes = opts.selectors.length ? ((await page.evaluate(`(${PROBE_SRC})(${JSON.stringify(opts.selectors)})`)) as Record<string, Probe>) : {};
+      const probes = opts.selectors.length
+        ? ((await page.evaluate(`(${PROBE_SRC})(${JSON.stringify(opts.selectors)})`)) as Record<string, Probe>)
+        : {};
       return { png, finalUrl, probes };
     } finally {
       await page.close().catch(() => undefined);

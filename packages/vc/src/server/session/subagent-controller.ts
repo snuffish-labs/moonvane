@@ -1,7 +1,7 @@
 import type { CardBroker } from "@kladler/core";
 import type { ClientMsg, SubagentInfo, SubagentStep } from "../../shared/protocol.js";
 import { checkMessage } from "./caps.js";
-import { AGENT_STOPPED, replyError, type HubCore } from "./hub-core.js";
+import { AGENT_STOPPED, type HubCore, replyError } from "./hub-core.js";
 import type { Client } from "./hub-types.js";
 
 /** Characters of pinned steps a note quotes, all together. */
@@ -47,7 +47,8 @@ export function subagentNoteText(s: SubagentInfo, text: string, pins: number[]):
     used += q.length;
   }
   if (quotes.length) out.push("", "The steps the user pinned:", "", quotes.join("\n\n"));
-  if (left) out.push("", `(${left} more pinned step${left === 1 ? "" : "s"} left out: over ${NOTE_PINS_CAP} characters.)`);
+  if (left)
+    out.push("", `(${left} more pinned step${left === 1 ? "" : "s"} left out: over ${NOTE_PINS_CAP} characters.)`);
   out.push(
     "",
     s.status === "running"
@@ -72,11 +73,20 @@ export class SubagentController {
 
   private async stop(client: Client, id: unknown): Promise<void> {
     const s = typeof id === "string" ? this.subagent(id) : undefined;
-    if (!s) return client.send({ type: "error", message: "No such subagent." });
+    if (!s) {
+      client.send({ type: "error", message: "No such subagent." });
+      return;
+    }
     if (s.status !== "running") return;
     const agent = this.hub.agent();
-    if (!agent || agent.isClosed) return client.send({ type: "error", message: AGENT_STOPPED });
-    if (!agent.stopTask) return client.send({ type: "error", message: "This session cannot stop one subagent." });
+    if (!agent || agent.isClosed) {
+      client.send({ type: "error", message: AGENT_STOPPED });
+      return;
+    }
+    if (!agent.stopTask) {
+      client.send({ type: "error", message: "This session cannot stop one subagent." });
+      return;
+    }
     this.hub.opts.files.appendEvent({ type: "subagent-stop", background: s.background, timestamp: Date.now() });
     try {
       await agent.stopTask(s.id);
@@ -89,14 +99,33 @@ export class SubagentController {
 
   private note(client: Client, msg: Extract<ClientMsg, { type: "subagent-note" }>): void {
     const s = typeof msg.id === "string" ? this.subagent(msg.id) : undefined;
-    if (!s) return client.send({ type: "error", message: "No such subagent." });
+    if (!s) {
+      client.send({ type: "error", message: "No such subagent." });
+      return;
+    }
     const checked = checkMessage(msg.text);
-    if (!checked.ok) return client.send({ type: "error", message: checked.error });
-    const pins = Array.isArray(msg.pins) ? msg.pins.filter((n): n is number => Number.isInteger(n) && n >= 0).slice(0, MAX_PINS) : [];
+    if (!checked.ok) {
+      client.send({ type: "error", message: checked.error });
+      return;
+    }
+    const pins = Array.isArray(msg.pins)
+      ? msg.pins.filter((n): n is number => Number.isInteger(n) && n >= 0).slice(0, MAX_PINS)
+      : [];
     const agent = this.hub.agent();
-    if (!agent) return client.send({ type: "error", message: "Wait for Claude Code to start, then send." });
-    if (agent.isClosed) return client.send({ type: "error", message: AGENT_STOPPED });
-    this.hub.opts.files.appendEvent({ type: "subagent-note", chars: checked.value.length, pins: pins.length, timestamp: Date.now() });
+    if (!agent) {
+      client.send({ type: "error", message: "Wait for Claude Code to start, then send." });
+      return;
+    }
+    if (agent.isClosed) {
+      client.send({ type: "error", message: AGENT_STOPPED });
+      return;
+    }
+    this.hub.opts.files.appendEvent({
+      type: "subagent-note",
+      chars: checked.value.length,
+      pins: pins.length,
+      timestamp: Date.now(),
+    });
     // As the Live pane's notes go: a turn now, or queued after the running one (Rec 6: never lost).
     this.hub.submit(subagentNoteText(s, checked.value, pins));
     client.send({ type: "subagent-note-sent", id: s.id });

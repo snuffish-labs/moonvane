@@ -15,4 +15,15 @@ export const READ_SKILL_RECORD_TOOL = "mcp__vc__read_skill_record";
 /** Tells Klådler a phase of the plan it runs is done (plan M4, HO2c): Klådler checks it on its own. */
 export const PHASE_DONE_TOOL = "mcp__vc__phase_done";
 /** The app's own tools: allowed without a card, but only from the in-process server (source "sdk"). */
-export const AUTO_ALLOWED_TOOLS: ReadonlySet<string> = new Set([SHOW_SCREEN_TOOL, UPDATE_SCREEN_TOOL, SUBMIT_CONTRACT_TOOL, COMPARE_SCREEN_TOOL, SKIP_COMBINED_MOCKUP_TOOL, WHY_TOOL, OPEN_LIVE_TOOL, SAVE_SKILL_RECORD_TOOL, READ_SKILL_RECORD_TOOL, PHASE_DONE_TOOL]);
+export const AUTO_ALLOWED_TOOLS: ReadonlySet<string> = new Set([
+  SHOW_SCREEN_TOOL,
+  UPDATE_SCREEN_TOOL,
+  SUBMIT_CONTRACT_TOOL,
+  COMPARE_SCREEN_TOOL,
+  SKIP_COMBINED_MOCKUP_TOOL,
+  WHY_TOOL,
+  OPEN_LIVE_TOOL,
+  SAVE_SKILL_RECORD_TOOL,
+  READ_SKILL_RECORD_TOOL,
+  PHASE_DONE_TOOL,
+]);

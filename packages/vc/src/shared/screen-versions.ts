@@ -2,7 +2,7 @@
 export function versionOf(file: string): { stem: string; version: number } {
   const m = /^(.*?)(?:-v(\d+))?\.html$/.exec(file);
   if (!m) return { stem: file, version: 1 };
-  return { stem: m[1]!, version: m[2] ? Number(m[2]) : 1 };
+  return { stem: m[1] ?? file, version: m[2] ? Number(m[2]) : 1 };
 }
 
 /**
@@ -27,7 +27,8 @@ export function earlierVersion(before: string[], file: string, replaces?: string
   let best: { file: string; version: number } | null = null;
   for (const f of before) {
     const v = versionOf(f);
-    if (v.stem === stem && v.version < version && (!best || v.version >= best.version)) best = { file: f, version: v.version };
+    if (v.stem === stem && v.version < version && (!best || v.version >= best.version))
+      best = { file: f, version: v.version };
   }
   return best?.file ?? null;
 }

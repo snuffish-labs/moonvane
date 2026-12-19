@@ -1,6 +1,6 @@
 import { repoRoot } from "./decisions/decision-record.js";
 import { jsonRecords, loadRecords, type RecordStatus } from "./decisions/records.js";
-import { screenCounts, type ShownScreen, shownScreens } from "./screens/screen-log.js";
+import { type ShownScreen, screenCounts, shownScreens } from "./screens/screen-log.js";
 import { artifactRoots } from "./util/artifact-base.js";
 
 // Klådler's History reads this from its main process (`visual-companion/history`); history.api.d.ts is its view.
@@ -27,7 +27,14 @@ export async function pastDecisions(folders: readonly string[]): Promise<PastDec
   const out: PastDecision[] = [];
   for (const root of new Set(roots)) {
     for (const { record } of jsonRecords(loadRecords(root))) {
-      if (record.session) out.push({ session: record.session, id: record.id, topic: record.topic, date: record.date, status: record.status });
+      if (record.session)
+        out.push({
+          session: record.session,
+          id: record.id,
+          topic: record.topic,
+          date: record.date,
+          status: record.status,
+        });
     }
   }
   return out.sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id));

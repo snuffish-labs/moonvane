@@ -1,5 +1,13 @@
-import { EFFORT_LEVELS, PERMISSION_MODES, type ClientMsg, type EffortLevel, type ModelOption, type SessionSettings, type VcPermissionMode } from "../../shared/protocol.js";
-import { AGENT_STOPPED, replyError, type HubCore } from "./hub-core.js";
+import {
+  type ClientMsg,
+  EFFORT_LEVELS,
+  type EffortLevel,
+  type ModelOption,
+  PERMISSION_MODES,
+  type SessionSettings,
+  type VcPermissionMode,
+} from "../../shared/protocol.js";
+import { AGENT_STOPPED, type HubCore, replyError } from "./hub-core.js";
 import type { AgentLike, Client } from "./hub-types.js";
 
 export type SettingsMsg = Extract<ClientMsg, { type: "set-model" | "set-mode" | "set-effort" }>;
@@ -12,7 +20,12 @@ export class SettingsController {
     private hub: HubCore,
     initial: { model?: string | null; effort?: EffortLevel | null; mode?: string | null } = {},
   ) {
-    this.settings = { model: initial.model ?? null, effort: initial.effort ?? null, mode: initial.mode ?? null, models: [] };
+    this.settings = {
+      model: initial.model ?? null,
+      effort: initial.effort ?? null,
+      mode: initial.mode ?? null,
+      models: [],
+    };
   }
 
   /** The switcher's values in effect: main starts the next session with them. */
@@ -42,9 +55,52 @@ export class SettingsController {
     const row =
       model !== null
         ? models.find((m) => m.value === model)
-        : (models.find((m) => m.value === "default") ?? models.find((m) => current !== null && (m.value === current || m.resolvedModel === current)));
+        : (models.find((m) => m.value === "default") ??
+          models.find((m) => current !== null && (m.value === current || m.resolvedModel === current)));
     if (row) return row.efforts;
     return EFFORT_LEVELS.filter((e) => models.some((m) => m.efforts.includes(e)));
+  }
+
+  private async applyModel(
+    agent: AgentLike,
+    control: NonNullable<AgentLike["control"]>,
+    model: unknown,
+  ): Promise<void> {
+    if (model !== null) {
+      if (typeof model !== "string") throw new Error("model must be text");
+      const models = await this.loadModels(agent);
+      if (!models.some((m) => m.value === model)) throw new Error(`Unknown model: ${model.slice(0, 80)}`);
+    }
+    await control.setModel(model);
+    this.settings = { ...this.settings, model };
+  }
+
+  private async applyMode(control: NonNullable<AgentLike["control"]>, mode: unknown): Promise<void> {
+    if (typeof mode !== "string" || !(PERMISSION_MODES as readonly string[]).includes(mode)) {
+      throw new Error(`mode must be one of: ${PERMISSION_MODES.join(", ")}`);
+    }
+    const inEffect = await control.setMode(mode as VcPermissionMode);
+    this.settings = { ...this.settings, mode: inEffect };
+  }
+
+  private async applyEffort(
+    agent: AgentLike,
+    control: NonNullable<AgentLike["control"]>,
+    effort: unknown,
+  ): Promise<void> {
+    if (effort !== null) {
+      if (typeof effort !== "string" || !(EFFORT_LEVELS as readonly string[]).includes(effort)) {
+        throw new Error(`effort must be one of: ${EFFORT_LEVELS.join(", ")}`);
+      }
+      const allowed = this.effortsFor(this.settings.model, await this.loadModels(agent));
+      if (!allowed.includes(effort as EffortLevel)) {
+        throw new Error(
+          `This model does not take effort ${effort}${allowed.length ? ` (it takes ${allowed.join(", ")})` : ""}.`,
+        );
+      }
+    }
+    await control.setEffort(effort as EffortLevel | null);
+    this.settings = { ...this.settings, effort: effort as EffortLevel | null };
   }
 
   /**
@@ -59,32 +115,9 @@ export class SettingsController {
       if (!agent?.control) throw new Error("Wait for Claude Code to start.");
       if (agent.isClosed) throw new Error(AGENT_STOPPED);
       const control = agent.control;
-      if (msg.type === "set-model") {
-        const model = msg.model;
-        if (model !== null) {
-          if (typeof model !== "string") throw new Error("model must be text");
-          const models = await this.loadModels(agent);
-          if (!models.some((m) => m.value === model)) throw new Error(`Unknown model: ${model.slice(0, 80)}`);
-        }
-        await control.setModel(model);
-        this.settings = { ...this.settings, model };
-      } else if (msg.type === "set-mode") {
-        const mode = msg.mode;
-        if (typeof mode !== "string" || !(PERMISSION_MODES as readonly string[]).includes(mode)) {
-          throw new Error(`mode must be one of: ${PERMISSION_MODES.join(", ")}`);
-        }
-        const inEffect = await control.setMode(mode as VcPermissionMode);
-        this.settings = { ...this.settings, mode: inEffect };
-      } else {
-        const effort = msg.effort;
-        if (effort !== null) {
-          if (typeof effort !== "string" || !(EFFORT_LEVELS as readonly string[]).includes(effort)) throw new Error(`effort must be one of: ${EFFORT_LEVELS.join(", ")}`);
-          const allowed = this.effortsFor(this.settings.model, await this.loadModels(agent));
-          if (!allowed.includes(effort as EffortLevel)) throw new Error(`This model does not take effort ${effort}${allowed.length ? ` (it takes ${allowed.join(", ")})` : ""}.`);
-        }
-        await control.setEffort(effort as EffortLevel | null);
-        this.settings = { ...this.settings, effort: effort as EffortLevel | null };
-      }
+      if (msg.type === "set-model") await this.applyModel(agent, control, msg.model);
+      else if (msg.type === "set-mode") await this.applyMode(control, msg.mode);
+      else await this.applyEffort(agent, control, msg.effort);
       this.broadcast();
     } catch (e) {
       this.broadcast();

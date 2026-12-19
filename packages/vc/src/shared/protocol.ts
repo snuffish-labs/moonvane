@@ -75,26 +75,40 @@ export const OUTCOME_CHOICE_LEN = 12;
 export type LiveCard = { url: string; target: string; origin: string; rev: number; by: "claude" | "user" };
 
 /** The parts of a sent result that carry over to a new version of the screen. */
-export type CarriedState = Pick<ScreenResult, "choices" | "fields" | "ranks" | "sliders" | "comments" | CarriedFieldName>;
+export type CarriedState = Pick<
+  ScreenResult,
+  "choices" | "fields" | "ranks" | "sliders" | "comments" | CarriedFieldName
+>;
 
 export type AuthState = "starting" | "subscription" | "failed";
 
 /** Permission modes vc offers (flag and switcher), shared with Klådler's New session sheet. */
 export { PERMISSION_MODES, type PermissionMode as VcPermissionMode } from "@kladler/core/protocol";
 
-
 /**
  * The switcher's values in effect. null means "Default": the model, effort or mode from the user's
  * settings. Always what the SDK reported in effect, never only what was asked for.
  */
-export type SessionSettings = { model: string | null; effort: EffortLevel | null; mode: string | null; models: ModelOption[] };
+export type SessionSettings = {
+  model: string | null;
+  effort: EffortLevel | null;
+  mode: string | null;
+  models: ModelOption[];
+};
 
 /** A build contract's progress: rows proposed, all agreed, code written, compared, approved by the user. */
 export type ContractState = "proposed" | "agreed" | "built" | "compared" | "approved";
 /** What the header chip shows of the current contract. */
 /** `recorded`: the decision record "Save to repo" wrote, relative to the repository root. */
 /** `supersedes`: the decision record Save to repo would mark superseded (approved and not saved yet). */
-export type ContractStatus = { screen: string; state: ContractState; rows: number; open: number; recorded?: string; supersedes?: string };
+export type ContractStatus = {
+  screen: string;
+  state: ContractState;
+  rows: number;
+  open: number;
+  recorded?: string;
+  supersedes?: string;
+};
 
 /**
  * A note a vc skill saved in this session or one it continues (`save_skill_record`), for the Decisions tab.
@@ -210,17 +224,13 @@ export type LiveWhyRecord = {
   rows: { id: string; label: string; selector?: string }[];
 };
 
-
 import type {
-  CardAnswer,
-  ApprovalAnswer,
   Card,
+  CardAnswer,
   CardOutcome,
   EffortLevel,
   ImageInput,
   ModelOption,
-  QuestionAnswer,
-  RateLimit,
   SessionMatch,
   SlashCommandInfo,
   StoredSession,
@@ -229,7 +239,6 @@ import type {
 } from "@kladler/core/protocol";
 
 export type { SubagentInfo, SubagentStatus, SubagentStep } from "@kladler/core/protocol";
-
 
 /** A past Claude Code session, as the History panel lists it. */
 export type SessionSummary = StoredSession & {
@@ -324,7 +333,6 @@ export type ScreenStatus = "sent" | "superseded" | "cancelled";
 
 export type { ApprovalAnswer, QuestionAnswer, TrustAnswer } from "@kladler/core/protocol";
 
-
 export { IMAGE_TYPES } from "@kladler/core/protocol";
 
 export type ClientMsg =
@@ -394,8 +402,16 @@ export type ClientMsg =
    */
   | { type: "subagent-note"; id: string; text: string; pins?: number[] };
 
+export type {
+  BashResult,
+  EffortLevel,
+  ModelOption,
+  RateLimit,
+  SessionMatch,
+  SlashCommandInfo,
+  UsageInfo,
+} from "@kladler/core/protocol";
 export { BASH_FLAG, EFFORT_LEVELS, EMPTY_USAGE, NOTICE_FLAG, SEARCH_MIN } from "@kladler/core/protocol";
-export type { BashResult, EffortLevel, ModelOption, RateLimit, SessionMatch, SlashCommandInfo, UsageInfo } from "@kladler/core/protocol";
 
 /** Caps applied to every input kind. The ones the screen runtime also enforces live in `limits.ts`. */
 export const CAPS = {
@@ -413,4 +429,11 @@ export const CAPS = {
 } as const;
 
 /** A pixel diff of two screens: match %, a 3×3 grid of the same, and the diff image as a data: URL. */
-export type ScreenDiffResult = { percent: number; grid: number[][]; sizeMismatch: boolean; width: number; height: number; image: string };
+export type ScreenDiffResult = {
+  percent: number;
+  grid: number[][];
+  sizeMismatch: boolean;
+  width: number;
+  height: number;
+  image: string;
+};

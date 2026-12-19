@@ -49,25 +49,57 @@ export const LIVE_URL_MAX = 2000;
 export const LIVE_NOTE_MAX = 2000;
 
 export const str = (v: unknown, max: number): v is string => typeof v === "string" && v.length <= max;
-export const isObj = (v: unknown): v is Record<string, unknown> => Boolean(v) && typeof v === "object" && !Array.isArray(v);
+export const isObj = (v: unknown): v is Record<string, unknown> =>
+  Boolean(v) && typeof v === "object" && !Array.isArray(v);
 const finite = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
 
 function checkElement(v: unknown): LiveElement | null {
-  if (!isObj(v) || !str(v.selector, 1000) || !str(v.text, 400) || !str(v.html, LIVE_HTML_EXCERPT + 16) || !isObj(v.styles)) return null;
+  if (
+    !isObj(v) ||
+    !str(v.selector, 1000) ||
+    !str(v.text, 400) ||
+    !str(v.html, LIVE_HTML_EXCERPT + 16) ||
+    !isObj(v.styles)
+  )
+    return null;
   const styles: Record<string, string> = {};
   for (const [k, s] of Object.entries(v.styles).slice(0, 16)) if (str(k, 40) && str(s, 200)) styles[k] = s;
   const out: LiveElement = { selector: v.selector, text: v.text, html: v.html, styles };
   const s = v.source;
   if (isObj(s) && str(s.file, 500) && s.file && str(s.via, 40)) {
-    out.source = { file: s.file, via: s.via, ...(finite(s.line) ? { line: Math.round(s.line) } : {}), ...(finite(s.column) ? { column: Math.round(s.column) } : {}) };
+    out.source = {
+      file: s.file,
+      via: s.via,
+      ...(finite(s.line) ? { line: Math.round(s.line) } : {}),
+      ...(finite(s.column) ? { column: Math.round(s.column) } : {}),
+    };
   }
   return out;
 }
 
 function checkDrawing(v: unknown): LiveDrawing | null {
-  if (!isObj(v) || ![v.x, v.y, v.w, v.h, v.width].every(finite) || !str(v.note, LIVE_NOTE_MAX) || !Array.isArray(v.elements)) return null;
-  const pts = (a: unknown): LivePoint[] => (Array.isArray(a) ? a.filter((p): p is LivePoint => Array.isArray(p) && p.length === 2 && finite(p[0]) && finite(p[1])).slice(0, 200) : []);
-  const d: LiveDrawing = { x: v.x as number, y: v.y as number, w: v.w as number, h: v.h as number, width: v.width as number, note: v.note, elements: v.elements.filter((e): e is string => str(e, 1000)).slice(0, 20) };
+  if (
+    !isObj(v) ||
+    ![v.x, v.y, v.w, v.h, v.width].every(finite) ||
+    !str(v.note, LIVE_NOTE_MAX) ||
+    !Array.isArray(v.elements)
+  )
+    return null;
+  const pts = (a: unknown): LivePoint[] =>
+    Array.isArray(a)
+      ? a
+          .filter((p): p is LivePoint => Array.isArray(p) && p.length === 2 && finite(p[0]) && finite(p[1]))
+          .slice(0, 200)
+      : [];
+  const d: LiveDrawing = {
+    x: v.x as number,
+    y: v.y as number,
+    w: v.w as number,
+    h: v.h as number,
+    width: v.width as number,
+    note: v.note,
+    elements: v.elements.filter((e): e is string => str(e, 1000)).slice(0, 20),
+  };
   if (v.kind === "mark") {
     d.kind = "mark";
     d.strokes = Array.isArray(v.strokes) ? v.strokes.slice(0, 12).map(pts) : [];
@@ -78,7 +110,16 @@ function checkDrawing(v: unknown): LiveDrawing | null {
           .flatMap((a) => {
             const [from] = pts([a.from]);
             const [to] = pts([a.to]);
-            return from && to ? [{ from, to, ...(str(a.fromElement, 1000) ? { fromElement: a.fromElement } : {}), ...(str(a.toElement, 1000) ? { toElement: a.toElement } : {}) }] : [];
+            return from && to
+              ? [
+                  {
+                    from,
+                    to,
+                    ...(str(a.fromElement, 1000) ? { fromElement: a.fromElement } : {}),
+                    ...(str(a.toElement, 1000) ? { toElement: a.toElement } : {}),
+                  },
+                ]
+              : [];
           })
       : [];
   }

@@ -45,12 +45,19 @@ export function renderHandback(i: HandbackInput): string {
     lines.push("", "## Build contracts", "");
     for (const c of i.contracts) {
       const open = c.rows.filter((r) => !r.agreed).length;
-      lines.push(`- ${c.screen}: ${c.state}, ${c.rows.length} rows${open ? `, ${open} not agreed` : ""} (${join(i.dir, contractFile(c.screen))})`);
+      lines.push(
+        `- ${c.screen}: ${c.state}, ${c.rows.length} rows${open ? `, ${open} not agreed` : ""} (${join(i.dir, contractFile(c.screen))})`,
+      );
     }
   }
   if (i.lastReply?.trim()) {
     const reply = i.lastReply.trim();
-    lines.push("", "## Claude's last reply in the app", "", reply.length > REPLY_MAX ? `${reply.slice(0, REPLY_MAX)}…` : reply);
+    lines.push(
+      "",
+      "## Claude's last reply in the app",
+      "",
+      reply.length > REPLY_MAX ? `${reply.slice(0, REPLY_MAX)}…` : reply,
+    );
   }
   return lines.join("\n") + "\n";
 }

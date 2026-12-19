@@ -42,8 +42,9 @@ export const MIME_TYPES: Record<string, string> = {
  * directive that loads from there. Anything else (a saved screen's .html, a .js) is a 404, so a
  * screen cannot open an earlier one as a plain page where its scripts would run.
  */
+const IMAGE_EXTS: ReadonlySet<string> = new Set([".png", ".jpg", ".jpeg", ".gif", ".webp", ".ico", ".svg"]);
 export const IMAGE_TYPES: Record<string, string> = Object.fromEntries(
-  [".png", ".jpg", ".jpeg", ".gif", ".webp", ".ico", ".svg"].map((ext) => [ext, MIME_TYPES[ext]!]),
+  Object.entries(MIME_TYPES).filter(([ext]) => IMAGE_EXTS.has(ext)),
 );
 
 /** CSP of every `files/` response: an SVG, or any file opened as the top page, runs no script. */

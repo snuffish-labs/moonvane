@@ -1,34 +1,43 @@
 import { randomUUID } from "node:crypto";
-import { EventType, type StreamChunk, type UIMessage } from "@tanstack/ai";
 import type { SyncHookJSONOutput } from "@anthropic-ai/claude-agent-sdk";
-import { realClock, type Clock } from "../cli/lifecycle.js";
 import { CardBroker, Transcript } from "@kladler/core";
+import { EventType, type StreamChunk, type UIMessage } from "@tanstack/ai";
+import type {
+  AuthState,
+  ClientMsg,
+  Handover,
+  ImageInput,
+  ServerMsg,
+  SessionContext,
+  SessionSettings,
+  SlashCommandInfo,
+  SubagentInfo,
+} from "../../shared/protocol.js";
+import type { EditInput } from "../agent/hooks.js";
 import { AUTO_ALLOWED_TOOLS } from "../agent/permissions.js";
-import { type SessionSettings, type AuthState, type ClientMsg, type Handover, type ImageInput, type ServerMsg, type SessionContext, type SlashCommandInfo, type SubagentInfo } from "../../shared/protocol.js";
-import { ScreenBroker } from "../screens/show-screen.js";
-import type { FoundScreens } from "../screens/screen-log.js";
-import { headSha } from "../util/git.js";
+import { type Clock, realClock } from "../cli/lifecycle.js";
 import { ContractStore } from "../decisions/contract.js";
 import { decisionLog } from "../decisions/decision-log.js";
-import type { EditInput } from "../agent/hooks.js";
-import type { HubCore } from "./hub-core.js";
-import { ScreenController } from "./screen-controller.js";
-import { SettingsController } from "./settings-controller.js";
-import { handoverFor, HISTORY_TYPES, RECORD_TYPES, SessionSwitcher } from "./session-switcher.js";
+import type { FoundScreens } from "../screens/screen-log.js";
+import { ScreenBroker } from "../screens/show-screen.js";
+import { headSha } from "../util/git.js";
+import { AgentStatus } from "./agent-status.js";
+import { ChatController } from "./chat-controller.js";
 import { writeHandback } from "./handback.js";
+import type { HubCore } from "./hub-core.js";
+import type { AgentLike, Client, HubOptions, UsageUpdate } from "./hub-types.js";
+import { LiveController } from "./live-controller.js";
 import { settle } from "./pending-work.js";
 import { RecordsView } from "./records-view.js";
-import { ChatController } from "./chat-controller.js";
-import { LiveController } from "./live-controller.js";
+import { ScreenController } from "./screen-controller.js";
+import { HISTORY_TYPES, handoverFor, RECORD_TYPES, SessionSwitcher } from "./session-switcher.js";
+import { SettingsController } from "./settings-controller.js";
 import { SubagentController } from "./subagent-controller.js";
 import { Tabs } from "./tabs.js";
-import { AgentStatus } from "./agent-status.js";
-import type { AgentLike, Client, HubOptions, UsageUpdate } from "./hub-types.js";
 
-export type { AgentLike, Client, HubOptions, SessionControl, SwitchTarget, UsageUpdate } from "./hub-types.js";
-
-export { DISCONNECT_GRACE_MS } from "./tabs.js";
 export { TOKEN_REJECTED, TOKEN_REJECTED_NOTICE } from "./chat-controller.js";
+export type { AgentLike, Client, HubOptions, SessionControl, SwitchTarget, UsageUpdate } from "./hub-types.js";
+export { DISCONNECT_GRACE_MS } from "./tabs.js";
 
 /**
  * The app session: browser tabs, chat log, cards, the current screen and the agent.
@@ -78,19 +87,32 @@ export class Hub {
     this.threadId = opts.threadId ?? randomUUID();
     this.status = new AgentStatus((m) => this.broadcast(m));
     this.tabs = new Tabs(this.clock, {
-      graceMs: opts.graceMs,
-      onChanged: (n) => this.opts.onClientsChanged?.(n),
+      ...(opts.graceMs !== undefined ? { graceMs: opts.graceMs } : {}),
+      onChanged: (n) => {
+        this.opts.onClientsChanged?.(n);
+      },
       // Last tab gone for the grace period: deny approvals and cancel the screen.
-      onLost: () => void settle("tab-lost", this.cards, this.screens),
+      onLost: () => {
+        settle("tab-lost", this.cards, this.screens);
+      },
     });
-    this.cards = new CardBroker({
-      onCard: (card) => this.broadcast({ type: "card", card }),
-      onClosed: (id, outcome) => this.broadcast({ type: "card-closed", id, outcome }),
-    }, AUTO_ALLOWED_TOOLS);
-    this.screens = new ScreenBroker(opts.files, {
-      onScreen: (screen) => this.broadcast({ type: "screen", screen }),
-      onClosed: (id, status, outcome) => this.broadcast({ type: "screen-closed", id, status, outcome }),
-    }, opts.screenUrl, undefined, () => (this.opts.headSha ?? headSha)(this.opts.context.cwd));
+    this.cards = new CardBroker(
+      {
+        onCard: (card) => this.broadcast({ type: "card", card }),
+        onClosed: (id, outcome) => this.broadcast({ type: "card-closed", id, outcome }),
+      },
+      AUTO_ALLOWED_TOOLS,
+    );
+    this.screens = new ScreenBroker(
+      opts.files,
+      {
+        onScreen: (screen) => this.broadcast({ type: "screen", screen }),
+        onClosed: (id, status, outcome) => this.broadcast({ type: "screen-closed", id, status, outcome }),
+      },
+      opts.screenUrl,
+      undefined,
+      () => (this.opts.headSha ?? headSha)(this.opts.context.cwd),
+    );
     this.contracts = new ContractStore(opts.files, (contract) => {
       this.broadcast({ type: "contract", contract });
       // An approved build not saved yet: find the repository once, so the chip can say what a save supersedes.
@@ -188,7 +210,13 @@ export class Hub {
 
   /** Stopped with vc still running and a session to go back to: the pane offers Resume. */
   get resumable(): boolean {
-    return this.stopped && !this.final && !this.handover && Boolean(this.opts.onSwitch) && Boolean(this.agent?.sessionId ?? this.opts.context.sessionId);
+    return (
+      this.stopped &&
+      !this.final &&
+      !this.handover &&
+      Boolean(this.opts.onSwitch) &&
+      Boolean(this.agent?.sessionId ?? this.opts.context.sessionId)
+    );
   }
 
   /**
@@ -269,7 +297,8 @@ export class Hub {
   /** A subagent changed. One that ended takes its open screens with it: their answer would have nowhere to go. */
   updateSubagent(subagent: SubagentInfo): void {
     this.status.updateSubagent(subagent);
-    if (subagent.status !== "running") this.screens.cancel("subagent-ended", { only: (a) => a.kind === "subagent" && a.id === subagent.id });
+    if (subagent.status !== "running")
+      this.screens.cancel("subagent-ended", { only: (a) => a.kind === "subagent" && a.id === subagent.id });
   }
 
   /** The subagent's description, for the inbox's asker tag; null when the tracker has not seen it. */
@@ -298,16 +327,30 @@ export class Hub {
   handle(client: Client, raw: unknown): void {
     const msg = raw as ClientMsg;
     if (!msg || typeof msg !== "object" || typeof msg.type !== "string") return;
-    if (this.handover) return client.send({ type: "error", message: "This session has stopped." });
-    if (HISTORY_TYPES.has(msg.type)) return void this.switcher.answer(client, msg);
-    if (RECORD_TYPES.has(msg.type)) return void this.records.answer(client, msg);
-    if (this.stopped) return client.send({ type: "error", message: "This session has stopped." });
+    if (this.handover) {
+      client.send({ type: "error", message: "This session has stopped." });
+      return;
+    }
+    if (HISTORY_TYPES.has(msg.type)) {
+      void this.switcher.answer(client, msg);
+      return;
+    }
+    if (RECORD_TYPES.has(msg.type)) {
+      void this.records.answer(client, msg);
+      return;
+    }
+    if (this.stopped) {
+      client.send({ type: "error", message: "This session has stopped." });
+      return;
+    }
     switch (msg.type) {
       case "send":
-        return this.chat.send(client, msg);
+        this.chat.send(client, msg);
+        return;
       case "answer": {
         const error = this.cards.answerFromTab(msg.id, msg.answer);
-        return error ? client.send({ type: "error", message: error }) : undefined;
+        if (error) client.send({ type: "error", message: error });
+        return;
       }
       case "screen-submit":
       case "screen-event":
@@ -315,9 +358,11 @@ export class Hub {
       case "save-decision":
       case "export-session":
       case "compare-submit":
-        return this.screenCtl.handle(client, msg);
+        this.screenCtl.handle(client, msg);
+        return;
       case "bash":
-        return this.chat.bash(client, msg);
+        this.chat.bash(client, msg);
+        return;
       case "rewind":
         void this.switcher.rewind(client, msg.messageId);
         return;
@@ -339,10 +384,12 @@ export class Hub {
       case "close-live":
       case "live-submit":
       case "live-why":
-        return this.live.handle(client, msg);
+        this.live.handle(client, msg);
+        return;
       case "stop-subagent":
       case "subagent-note":
-        return this.subagentCtl.handle(client, msg);
+        this.subagentCtl.handle(client, msg);
+        return;
     }
   }
 
@@ -360,7 +407,10 @@ export class Hub {
     this.agent?.close();
     const agentSession = this.agent?.sessionId ?? null;
     const app = this.opts.originApp;
-    const base = { backTo: this.opts.backTo, originAppUrl: app && app.sessionId === this.opts.context.origin ? app.url : null };
+    const base = {
+      ...(this.opts.backTo !== undefined ? { backTo: this.opts.backTo } : {}),
+      originAppUrl: app && app.sessionId === this.opts.context.origin ? app.url : null,
+    };
     let handover = handoverFor(this.opts.context, agentSession, this.opts.files.resultPath, base);
     if (handover.copyId) {
       try {
@@ -385,7 +435,8 @@ export class Hub {
     this.stopped = true;
     this.setBusy(false);
     this.broadcast({ type: "handover", handover });
-    if (denied || cancelled) this.opts.files.appendEvent({ type: "back-to-cli", denied, cancelled, timestamp: Date.now() });
+    if (denied || cancelled)
+      this.opts.files.appendEvent({ type: "back-to-cli", denied, cancelled, timestamp: Date.now() });
     this.opts.onHandover?.(handover);
     return handover;
   }

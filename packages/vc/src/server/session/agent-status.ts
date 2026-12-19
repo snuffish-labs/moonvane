@@ -1,4 +1,11 @@
-import { EMPTY_USAGE, type AuthState, type ServerMsg, type SlashCommandInfo, type SubagentInfo, type UsageInfo } from "../../shared/protocol.js";
+import {
+  type AuthState,
+  EMPTY_USAGE,
+  type ServerMsg,
+  type SlashCommandInfo,
+  type SubagentInfo,
+  type UsageInfo,
+} from "../../shared/protocol.js";
 import type { UsageUpdate } from "./hub-types.js";
 
 /** What the agent reports about the session (sign-in, usage, commands, subagents); reset per session. */
@@ -16,7 +23,14 @@ export class AgentStatus {
   constructor(private broadcast: (msg: ServerMsg) => void) {}
 
   /** The hello's share. */
-  hello(): { auth: AuthState; authError?: string; projectSettings: boolean | null; usage: UsageInfo; commands: SlashCommandInfo[]; subagents: SubagentInfo[] } {
+  hello(): {
+    auth: AuthState;
+    authError?: string;
+    projectSettings: boolean | null;
+    usage: UsageInfo;
+    commands: SlashCommandInfo[];
+    subagents: SubagentInfo[];
+  } {
     return {
       auth: this.auth,
       ...(this.authError ? { authError: this.authError } : {}),
@@ -58,7 +72,8 @@ export class AgentStatus {
   /** Merges a usage reading from the agent and sends the whole meter to every tab. */
   updateUsage(update: UsageUpdate): void {
     const u = this.usage;
-    const rateLimits = update.rateLimit ? [...u.rateLimits.filter((r) => r.window !== update.rateLimit!.window), update.rateLimit] : u.rateLimits;
+    const rl = update.rateLimit;
+    const rateLimits = rl ? [...u.rateLimits.filter((r) => r.window !== rl.window), rl] : u.rateLimits;
     this.usage = { ...u, ...update.fields, rateLimits };
     this.broadcast({ type: "usage", usage: this.usage });
   }

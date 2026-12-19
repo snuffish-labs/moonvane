@@ -1,5 +1,5 @@
 import type { SyncHookJSONOutput } from "@anthropic-ai/claude-agent-sdk";
-import { activeRecords, loadRecords, type JsonRecord } from "./records.js";
+import { activeRecords, type JsonRecord, loadRecords } from "./records.js";
 import { repoPath } from "./why.js";
 
 // Earlier decisions in Claude's context: a compact index of the repository's active records appended
@@ -11,7 +11,7 @@ const FILES_PER_LINE = 3;
 
 const shortPick = (r: JsonRecord["record"]) => {
   const p = r.pick;
-  if (!p || !p.choices.length) return "mockup agreed as shown";
+  if (!p?.choices.length) return "mockup agreed as shown";
   return `picked ${p.choices.map((c) => p.labels?.[c] ?? c).join(", ")}`;
 };
 
@@ -20,11 +20,17 @@ const minor = (f: string) => /^(docs|tests?|scripts)\/|\.(md|png|jpe?g|svg)$|\.t
 
 const fileList = (all: string[]) => {
   const files = [...all.filter((f) => !minor(f)), ...all.filter(minor)];
-  return files.length ? files.slice(0, FILES_PER_LINE).map((f) => `\`${f}\``).join(", ") + (files.length > FILES_PER_LINE ? ` +${files.length - FILES_PER_LINE}` : "") : "no files listed";
+  return files.length
+    ? files
+        .slice(0, FILES_PER_LINE)
+        .map((f) => `\`${f}\``)
+        .join(", ") + (files.length > FILES_PER_LINE ? ` +${files.length - FILES_PER_LINE}` : "")
+    : "no files listed";
 };
 
 /** One index line: id, topic, files, the pick. */
-export const indexLine = (f: JsonRecord) => `- ${f.id} ${f.record.topic}: ${fileList(f.record.code.files)}; ${shortPick(f.record)}`;
+export const indexLine = (f: JsonRecord) =>
+  `- ${f.id} ${f.record.topic}: ${fileList(f.record.code.files)}; ${shortPick(f.record)}`;
 
 /** The system-prompt section for the repository at `root`; empty when it has no active record. */
 export function recordsIndex(root: string): string {
@@ -32,7 +38,8 @@ export function recordsIndex(root: string): string {
   if (!active.length) return "";
   const shown = active.slice(0, INDEX_MAX_LINES);
   const lines = shown.map(indexLine);
-  if (active.length > shown.length) lines.push(`- …and ${active.length - shown.length} older active records: \`mcp__vc__why\` on a file names them.`);
+  if (active.length > shown.length)
+    lines.push(`- …and ${active.length - shown.length} older active records: \`mcp__vc__why\` on a file names them.`);
   return [
     "",
     "## Decisions already made in this repository",

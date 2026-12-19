@@ -25,7 +25,12 @@ export function browserCommand(
  * Who opens a `claude://` link: the OS's URL handler, never VC_BROWSER (a browser binary would only
  * ask to hand the link on). The Claude desktop app registers the scheme on install.
  */
-export function appLinkCommand(url: string, platform: NodeJS.Platform = process.platform, osRelease = release(), env: NodeJS.ProcessEnv = process.env): { bin: string; args: string[] } | null {
+export function appLinkCommand(
+  url: string,
+  platform: NodeJS.Platform = process.platform,
+  osRelease = release(),
+  env: NodeJS.ProcessEnv = process.env,
+): { bin: string; args: string[] } | null {
   return browserCommand(url, platform, osRelease, { ...env, VC_BROWSER: undefined });
 }
 

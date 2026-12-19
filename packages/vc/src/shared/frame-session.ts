@@ -1,4 +1,13 @@
-import { DRAW_TOOLS, exclusiveModes, type DrawTool, type FrameMode, type FrameMsg, type ParentMsg, type ScreenState, type TokenInfo } from "./frame-protocol.js";
+import {
+  DRAW_TOOLS,
+  type DrawTool,
+  exclusiveModes,
+  type FrameMode,
+  type FrameMsg,
+  type ParentMsg,
+  type ScreenState,
+  type TokenInfo,
+} from "./frame-protocol.js";
 
 /**
  * The parent's side of one screen frame: what it last reported, the modes it is in, the unsent work kept
@@ -81,10 +90,24 @@ const INITIAL: FrameSnapshot = {
 
 /** What the user has put on a screen, to tell a touched one from a fresh one (ranks and sliders start set). */
 function inputSig(s: ScreenState): string {
-  return JSON.stringify([s.choices, s.fields, s.ranks, s.sliders, s.comments?.length ?? 0, s.drawings?.length ?? 0, s.edits?.length ?? 0, s.tokens ?? null, s.mix ?? null, s.scores ?? null]);
+  return JSON.stringify([
+    s.choices,
+    s.fields,
+    s.ranks,
+    s.sliders,
+    s.comments?.length ?? 0,
+    s.drawings?.length ?? 0,
+    s.edits?.length ?? 0,
+    s.tokens ?? null,
+    s.mix ?? null,
+    s.scores ?? null,
+  ]);
 }
 
-const MODE_KEY = { comment: "commentMode", draw: "drawMode", edit: "editMode" } as const satisfies Record<FrameMode, keyof FrameSnapshot>;
+const MODE_KEY = { comment: "commentMode", draw: "drawMode", edit: "editMode" } as const satisfies Record<
+  FrameMode,
+  keyof FrameSnapshot
+>;
 
 export class FrameSession {
   private snap: FrameSnapshot = INITIAL;
@@ -169,9 +192,14 @@ export class FrameSession {
       case "comment-mode":
         this.set({ commentMode: m.on === true });
         return true;
-      case "draw-mode":
-        this.set({ drawMode: m.on === true, ...((DRAW_TOOLS as readonly unknown[]).includes(m.tool) ? { drawTool: m.tool! } : {}) });
+      case "draw-mode": {
+        const tool = m.tool;
+        this.set({
+          drawMode: m.on === true,
+          ...(tool !== undefined && (DRAW_TOOLS as readonly unknown[]).includes(tool) ? { drawTool: tool } : {}),
+        });
         return true;
+      }
       case "edit-mode":
         this.set({
           editMode: m.on === true,
@@ -180,7 +208,14 @@ export class FrameSession {
         });
         return true;
       case "tokens":
-        if (Array.isArray(m.tokens)) this.set({ tokens: m.tokens.filter((t) => t && typeof t.name === "string" && typeof t.value === "string" && typeof t.initial === "string").slice(0, 50) });
+        if (Array.isArray(m.tokens))
+          this.set({
+            tokens: m.tokens
+              .filter(
+                (t) => t && typeof t.name === "string" && typeof t.value === "string" && typeof t.initial === "string",
+              )
+              .slice(0, 50),
+          });
         return true;
       case "accept":
         this.set({ acceptable: m.available === true });
@@ -204,7 +239,9 @@ export class FrameSession {
       if (this.fresh) this.firstReport(store.load());
       else this.saveDraft();
     }
-    if (m.type === "collected") for (const w of this.waiters.splice(0)) w(typeof m.combined === "string" ? { ...m.state, combined: m.combined } : m.state);
+    if (m.type === "collected")
+      for (const w of this.waiters.splice(0))
+        w(typeof m.combined === "string" ? { ...m.state, combined: m.combined } : m.state);
   }
 
   /** The first report of a frame: a saved draft goes back in; failing that, a carried-over one; failing that, the picks are saved. */
@@ -216,7 +253,11 @@ export class FrameSession {
     if (saved) {
       // The frame answers with a state report of its own, which is saved then.
       this.post({ vc: "parent", type: "restore", state: saved.state, ...(carry?.from ? { from: carry.from } : {}) });
-      this.set({ state: saved.state, ...(saved.note ? { note: saved.note } : {}), ...(carry?.from && saved.state.comments.some((c) => c.carried) ? { carriedFrom: carry.from } : {}) });
+      this.set({
+        state: saved.state,
+        ...(saved.note ? { note: saved.note } : {}),
+        ...(carry?.from && saved.state.comments.some((c) => c.carried) ? { carriedFrom: carry.from } : {}),
+      });
     } else if (carry) {
       // A new version of a screen: it starts from what the user sent on the earlier one.
       const state: ScreenState = { ...carry.state };
@@ -264,12 +305,20 @@ export class FrameSession {
 
   /** The frame's picks now; what it last reported if it stays silent. */
   collect(): Promise<Collected> {
-    return this.ask({ vc: "parent", type: "collect" }, (s) => s, () => this.snap.state);
+    return this.ask(
+      { vc: "parent", type: "collect" },
+      (s) => s,
+      () => this.snap.state,
+    );
   }
 
   /** Accept recommended: the frame answers with the recommendation, marked `acceptedDefault`; null when it is not offered. */
   accept(): Promise<Collected | null> {
     if (!this.snap.acceptable) return Promise.resolve(null);
-    return this.ask<Collected | null>({ vc: "parent", type: "accept-recommended" }, (s) => (s.acceptedDefault ? s : null), () => null);
+    return this.ask<Collected | null>(
+      { vc: "parent", type: "accept-recommended" },
+      (s) => (s.acceptedDefault ? s : null),
+      () => null,
+    );
   }
 }

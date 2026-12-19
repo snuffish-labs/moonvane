@@ -1,7 +1,15 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { SESSION_ID } from "@kladler/core";
-import { CAPS, HOST_SESSION_ID, PERMISSION_MODES, appContinueUrl, type BackTo, type ReturnTarget, type VcPermissionMode } from "../../shared/protocol.js";
+import {
+  appContinueUrl,
+  type BackTo,
+  CAPS,
+  HOST_SESSION_ID,
+  PERMISSION_MODES,
+  type ReturnTarget,
+  type VcPermissionMode,
+} from "../../shared/protocol.js";
 
 export class UsageError extends Error {}
 
@@ -47,10 +55,77 @@ export const USAGE = `Usage: vc [--fork <session-id> | --continue [--force] | --
 
 vc always binds 127.0.0.1; there is no --host.`;
 
+function applyFlag(flag: string, raw: string, take: () => string, out: VcArgs): void {
+  switch (flag) {
+    case "--fork":
+      out.fork = take();
+      return;
+    case "--brief":
+      out.brief = take();
+      return;
+    case "--permission-mode": {
+      const m = take();
+      if (!(PERMISSION_MODES as readonly string[]).includes(m)) {
+        throw new UsageError(`--permission-mode must be one of: ${PERMISSION_MODES.join(", ")}`);
+      }
+      out.permissionMode = m as VcPermissionMode;
+      return;
+    }
+    case "--model": {
+      const m = take();
+      if (!/^[\w.[\]-]+$/.test(m)) throw new UsageError(`--model needs a model name, not "${m}"`);
+      out.model = m;
+      return;
+    }
+    case "--return-to": {
+      const t = take();
+      if (t !== "cli" && t !== "desktop") throw new UsageError("--return-to must be cli or desktop");
+      out.returnTo = t;
+      return;
+    }
+    case "--back-to": {
+      const t = take();
+      if (t !== "original" && t !== "copy") throw new UsageError("--back-to must be original or copy");
+      out.backTo = t;
+      return;
+    }
+    case "--continue":
+      out.continue = true;
+      return;
+    case "--resume":
+      out.resume = take();
+      if (!SESSION_ID.test(out.resume)) throw new UsageError(`--resume needs a session id, not "${out.resume}"`);
+      return;
+    case "--force":
+      out.force = true;
+      return;
+    case "--host":
+      throw new UsageError("vc binds 127.0.0.1 only; --host is not supported.");
+    case "-h":
+    case "--help":
+      out.help = true;
+      return;
+    default:
+      throw new UsageError(`Unknown argument: ${raw}`);
+  }
+}
+
 export function parseArgs(argv: string[]): VcArgs {
-  const out: VcArgs = { fork: null, continue: false, resume: null, force: false, brief: null, help: false, permissionMode: null, model: null, returnTo: null, backTo: null };
+  const out: VcArgs = {
+    fork: null,
+    continue: false,
+    resume: null,
+    force: false,
+    brief: null,
+    help: false,
+    permissionMode: null,
+    model: null,
+    returnTo: null,
+    backTo: null,
+  };
   for (let i = 0; i < argv.length; i++) {
-    const a = argv[i]!;
+    const a = argv[i];
+    if (a === undefined) continue;
     const eq = a.startsWith("--") ? a.indexOf("=") : -1;
     const flag = eq > 0 ? a.slice(0, eq) : a;
     const inline = eq > 0 ? a.slice(eq + 1) : undefined;
@@ -61,58 +136,11 @@ export function parseArgs(argv: string[]): VcArgs {
       i++;
       return v;
     };
-    switch (flag) {
-      case "--fork":
-        out.fork = take();
-        break;
-      case "--brief":
-        out.brief = take();
-        break;
-      case "--permission-mode": {
-        const m = take();
-        if (!(PERMISSION_MODES as readonly string[]).includes(m)) throw new UsageError(`--permission-mode must be one of: ${PERMISSION_MODES.join(", ")}`);
-        out.permissionMode = m as VcPermissionMode;
-        break;
-      }
-      case "--model": {
-        const m = take();
-        if (!/^[\w.[\]-]+$/.test(m)) throw new UsageError(`--model needs a model name, not "${m}"`);
-        out.model = m;
-        break;
-      }
-      case "--return-to": {
-        const t = take();
-        if (t !== "cli" && t !== "desktop") throw new UsageError("--return-to must be cli or desktop");
-        out.returnTo = t;
-        break;
-      }
-      case "--back-to": {
-        const t = take();
-        if (t !== "original" && t !== "copy") throw new UsageError("--back-to must be original or copy");
-        out.backTo = t;
-        break;
-      }
-      case "--continue":
-        out.continue = true;
-        break;
-      case "--resume":
-        out.resume = take();
-        if (!SESSION_ID.test(out.resume)) throw new UsageError(`--resume needs a session id, not "${out.resume}"`);
-        break;
-      case "--force":
-        out.force = true;
-        break;
-      case "--host":
-        throw new UsageError("vc binds 127.0.0.1 only; --host is not supported.");
-      case "-h":
-      case "--help":
-        out.help = true;
-        break;
-      default:
-        throw new UsageError(`Unknown argument: ${a}`);
-    }
+    applyFlag(flag, a, take, out);
   }
-  if ([out.continue, out.fork, out.resume].filter(Boolean).length > 1) throw new UsageError("--continue, --fork and --resume cannot be used together");
+  if ([out.continue, out.fork, out.resume].filter(Boolean).length > 1) {
+    throw new UsageError("--continue, --fork and --resume cannot be used together");
+  }
   if (out.force && !out.continue) throw new UsageError("--force only goes with --continue");
   return out;
 }

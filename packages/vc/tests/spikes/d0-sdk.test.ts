@@ -14,7 +14,7 @@ const FAKE_CLI = fileURLToPath(new URL("./fake-cli.mjs", import.meta.url));
 describe("D0 spikes against the Agent SDK", () => {
   it("1. a subagent's show_screen call: canUseTool gets agentID and toolUseID; the handler gets only claudecode/toolUseId", async () => {
     const log = join(mkdtempSync(join(tmpdir(), "vc-d0-")), "cli.log");
-    let perm: { agentID?: string; toolUseID: string } | null = null;
+    let perm: { agentID?: string | undefined; toolUseID: string } | null = null;
     let meta: Record<string, unknown> | null = null;
     const vc = createSdkMcpServer({
       name: "vc",
@@ -68,7 +68,7 @@ describe("D0 spikes against the Agent SDK", () => {
 
   it("2. Query has stopTask(taskId) and backgroundTasks(toolUseId); Options has perTaskStopAffordance", () => {
     expectTypeOf<Query["stopTask"]>().parameters.toEqualTypeOf<[taskId: string]>();
-    expectTypeOf<Query["backgroundTasks"]>().parameters.toEqualTypeOf<[toolUseId?: string]>();
+    expectTypeOf<Query["backgroundTasks"]>().parameters.toEqualTypeOf<[toolUseId?: string | undefined]>();
     expectTypeOf<Options["perTaskStopAffordance"]>().toEqualTypeOf<boolean | undefined>();
   });
 

@@ -8,7 +8,8 @@ export type PendingMix = { screen: string; mix: Record<string, string> };
 
 type Line = Record<string, unknown>;
 
-const isMix = (v: unknown): v is Record<string, string> => !!v && typeof v === "object" && !Array.isArray(v) && Object.keys(v).length > 0;
+const isMix = (v: unknown): v is Record<string, string> =>
+  !!v && typeof v === "object" && !Array.isArray(v) && Object.keys(v).length > 0;
 
 /**
  * The latest mixed pick the user has not seen combined yet, or null.
@@ -19,41 +20,61 @@ const isMix = (v: unknown): v is Record<string, string> => !!v && typeof v === "
  * `mixSeen` (the user looked at it combined in the screen): that one is never pending. Re-sending the
  * same file, another screen, or vc's own contract and compare screens leave it pending.
  */
+type MixTracker = {
+  pending: Map<string, Record<string, string>>;
+  parent: Map<string, string>;
+  seen: string[];
+};
+
+function descendsFrom(tracker: MixTracker, screen: string, from: string): boolean {
+  for (
+    let at = tracker.parent.get(screen), hops = 0;
+    at !== undefined && hops <= tracker.seen.length;
+    at = tracker.parent.get(at), hops++
+  ) {
+    if (at === from) return true;
+  }
+  return false;
+}
+
+function clearAncestors(tracker: MixTracker, screen: string, includeSelf: boolean): void {
+  if (includeSelf) tracker.pending.delete(screen);
+  for (const from of [...tracker.pending.keys()]) {
+    if ((includeSelf || from !== screen) && descendsFrom(tracker, screen, from)) tracker.pending.delete(from);
+  }
+}
+
+function applyMixPick(tracker: MixTracker, screen: string, l: Line): void {
+  if (!tracker.parent.has(screen) && !tracker.seen.includes(screen)) {
+    const earlier = earlierVersion(tracker.seen, screen, typeof l.replaces === "string" ? l.replaces : null);
+    if (earlier) tracker.parent.set(screen, earlier);
+    tracker.seen.push(screen);
+  }
+  const undecided = l.verdict === "defer" || l.verdict === "delegate";
+  if (isMix(l.mix) && l.mixSeen === true && !undecided) {
+    // Seen combined in the screen: nothing to show first, here or on the versions before it.
+    clearAncestors(tracker, screen, true);
+  } else if (isMix(l.mix)) {
+    // Newest last, so the answer is the latest mix still open.
+    tracker.pending.delete(screen);
+    tracker.pending.set(screen, l.mix);
+  } else if (!undecided) {
+    clearAncestors(tracker, screen, false);
+  }
+}
+
 export function pendingMix(lines: Line[]): PendingMix | null {
-  const pending = new Map<string, Record<string, string>>();
-  /** Per screen, the earlier screen it is a new version of. */
-  const parent = new Map<string, string>();
-  const seen: string[] = [];
-  const descends = (screen: string, from: string) => {
-    for (let at = parent.get(screen), hops = 0; at !== undefined && hops <= seen.length; at = parent.get(at), hops++) if (at === from) return true;
-    return false;
-  };
+  const tracker: MixTracker = { pending: new Map(), parent: new Map(), seen: [] };
   for (const l of lines) {
     if ("type" in l) {
-      if (l.type === MIX_WAIVED && typeof l.screen === "string") pending.delete(l.screen);
+      if (l.type === MIX_WAIVED && typeof l.screen === "string") tracker.pending.delete(l.screen);
       continue;
     }
     const screen = l.screen;
     if (typeof screen !== "string" || GENERATED_SCREEN.test(screen)) continue;
-    if (!parent.has(screen) && !seen.includes(screen)) {
-      const earlier = earlierVersion(seen, screen, typeof l.replaces === "string" ? l.replaces : null);
-      if (earlier) parent.set(screen, earlier);
-      seen.push(screen);
-    }
-    const undecided = l.verdict === "defer" || l.verdict === "delegate";
-    if (isMix(l.mix) && l.mixSeen === true && !undecided) {
-      // Seen combined in the screen: nothing to show first, here or on the versions before it.
-      pending.delete(screen);
-      for (const from of [...pending.keys()]) if (descends(screen, from)) pending.delete(from);
-    } else if (isMix(l.mix)) {
-      // Newest last, so the answer is the latest mix still open.
-      pending.delete(screen);
-      pending.set(screen, l.mix);
-    } else if (!undecided) {
-      for (const from of [...pending.keys()]) if (from !== screen && descends(screen, from)) pending.delete(from);
-    }
+    applyMixPick(tracker, screen, l);
   }
-  const last = [...pending].pop();
+  const last = [...tracker.pending].pop();
   return last ? { screen: last[0], mix: last[1] } : null;
 }
 
