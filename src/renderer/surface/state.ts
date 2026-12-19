@@ -1,0 +1,274 @@
+// Surface interaction state: pure reducers, reply builder, AST diff helper, and React hook for SurfaceRenderer.
+
+import {
+  applyUiAction,
+  type DslNode,
+  type DslValue,
+  dslValueToJson,
+  extractInitialUi,
+  extractTokens,
+  type JsonObject,
+  type JsonValue,
+  type SurfaceReply,
+} from "@kladler/dsl";
+import { useCallback, useEffect, useMemo, useState } from "react";
+
+export type SurfaceMode = "interact" | "comment" | "edit";
+export type ViewportPreset = "fit" | 360 | 768 | 1280;
+export type FrameThemeOverride = "auto" | "light" | "dark";
+export type DiffMark = "added" | "changed";
+
+export type SurfaceDraft = {
+  ui: JsonObject;
+  picks: string[];
+  mix: Record<string, string>;
+  showCombined: boolean;
+  scores: Record<string, Record<string, number>>;
+  edits: Record<string, { before: string; after: string }>;
+  comments: Record<string, string>;
+  tokens: Record<string, string>;
+  mode: SurfaceMode;
+  note: string;
+  viewport: ViewportPreset;
+  frameTheme: FrameThemeOverride;
+  showDiff: boolean;
+  activeCommentTarget: string | null;
+};
+
+/** Pure helper that fingerprints a node's signature for v1 -> v2 structural diff highlighting. */
+function nodeSignature(node: DslNode): string {
+  const args = node.args.map(dslValueToJson);
+  const props: Record<string, JsonValue> = {};
+  for (const key of Object.keys(node.props).sort()) {
+    const val = node.props[key];
+    if (val) props[key] = dslValueToJson(val);
+  }
+  return JSON.stringify([node.kind, args, props]);
+}
+
+function collectSignatures(node: DslNode, map: Map<string, string>): void {
+  if (node.id) map.set(node.id, nodeSignature(node));
+  for (const child of node.children) collectSignatures(child, map);
+}
+
+/** Computes node IDs added or modified between a previous surface version and the current one. */
+export function diffSurfaceNodes(previous: DslNode | null | undefined, current: DslNode): Map<string, DiffMark> {
+  const marks = new Map<string, DiffMark>();
+  if (!previous) return marks;
+  const prevSigs = new Map<string, string>();
+  collectSignatures(previous, prevSigs);
+
+  const visit = (node: DslNode): void => {
+    if (node.id) {
+      const prev = prevSigs.get(node.id);
+      if (prev === undefined) marks.set(node.id, "added");
+      else if (prev !== nodeSignature(node)) marks.set(node.id, "changed");
+    }
+    for (const child of node.children) visit(child);
+  };
+  visit(current);
+  return marks;
+}
+
+function changedTokensOf(
+  current: Readonly<Record<string, string>>,
+  initial: Readonly<Record<string, string>>,
+): Record<string, string> {
+  const changed: Record<string, string> = {};
+  for (const [key, val] of Object.entries(current)) {
+    if (initial[key] !== val) changed[key] = val;
+  }
+  return changed;
+}
+
+function changedUiOf(current: JsonObject, initial: JsonObject): JsonObject {
+  const changed: JsonObject = {};
+  for (const [key, val] of Object.entries(current)) {
+    if (JSON.stringify(initial[key]) !== JSON.stringify(val)) changed[key] = val;
+  }
+  return changed;
+}
+
+/** Builds a compact, agent-ready `SurfaceReply` containing only the user's actual picks and changes. */
+export function buildSurfaceReply(
+  surfaceId: string,
+  draft: SurfaceDraft,
+  initialUi: JsonObject,
+  initialTokens: Readonly<Record<string, string>>,
+  explicitAction?: { name: string; input?: string },
+): SurfaceReply {
+  const reply: SurfaceReply = { surfaceId };
+  if (draft.picks.length > 0) reply.pick = [...draft.picks];
+  if (explicitAction) reply.action = explicitAction;
+  if (Object.keys(draft.mix).length > 0) reply.mix = { ...draft.mix };
+  if (Object.keys(draft.scores).length > 0) reply.scores = draft.scores;
+
+  const edits = Object.entries(draft.edits)
+    .filter(([, e]) => e.before !== e.after)
+    .map(([target, e]) => ({ target, before: e.before, after: e.after }));
+  if (edits.length > 0) reply.edits = edits;
+
+  const comments = Object.entries(draft.comments)
+    .filter(([, note]) => note.trim().length > 0)
+    .map(([target, note]) => ({ target, note: note.trim() }));
+  if (comments.length > 0) reply.comments = comments;
+
+  const tokens = changedTokensOf(draft.tokens, initialTokens);
+  if (Object.keys(tokens).length > 0) reply.tokens = tokens;
+
+  const ui = changedUiOf(draft.ui, initialUi);
+  if (Object.keys(ui).length > 0) reply.ui = ui;
+
+  if (draft.note.trim().length > 0) reply.note = draft.note.trim();
+  return reply;
+}
+
+function makeInitialDraft(ui: JsonObject, tokens: Record<string, string>): SurfaceDraft {
+  return {
+    ui: { ...ui },
+    picks: [],
+    mix: {},
+    showCombined: false,
+    scores: {},
+    edits: {},
+    comments: {},
+    tokens: { ...tokens },
+    mode: "interact",
+    note: "",
+    viewport: "fit",
+    frameTheme: "auto",
+    showDiff: false,
+    activeCommentTarget: null,
+  };
+}
+
+export type SurfaceStateApi = {
+  draft: SurfaceDraft;
+  initialUi: JsonObject;
+  initialTokens: Record<string, string>;
+  setUiKey: (path: readonly string[], value: JsonValue) => void;
+  runUiCall: (action: Extract<DslValue, { kind: "call" }>) => void;
+  togglePick: (optionId: string, multi: boolean) => void;
+  setPick: (optionId: string) => void;
+  setMixPart: (partName: string, optionId: string) => void;
+  toggleCombined: () => void;
+  setScore: (choiceId: string, criterion: string, score: number) => void;
+  setEdit: (nodeId: string, before: string, after: string) => void;
+  setComment: (nodeId: string, note: string) => void;
+  setActiveCommentTarget: (nodeId: string | null) => void;
+  setToken: (name: string, value: string) => void;
+  resetTokens: () => void;
+  setMode: (mode: SurfaceMode) => void;
+  setNote: (note: string) => void;
+  setViewport: (vp: ViewportPreset) => void;
+  setFrameTheme: (theme: FrameThemeOverride) => void;
+  toggleDiff: () => void;
+};
+
+/** Manages all interactive `$ui` and draft reply state for a single rendered DSL surface. */
+export function useSurfaceState(surface: DslNode | null): SurfaceStateApi {
+  const initialUi = useMemo(() => (surface ? extractInitialUi(surface) : {}), [surface]);
+  const initialTokens = useMemo(() => (surface ? extractTokens(surface) : {}), [surface]);
+  const [draft, setDraft] = useState<SurfaceDraft>(() => makeInitialDraft(initialUi, initialTokens));
+
+  useEffect(() => {
+    setDraft(makeInitialDraft(initialUi, initialTokens));
+  }, [initialUi, initialTokens]);
+
+  const setUiKey = useCallback((path: readonly string[], value: JsonValue) => {
+    const key = path[0];
+    if (!key) return;
+    setDraft((prev) => ({ ...prev, ui: { ...prev.ui, [key]: value } }));
+  }, []);
+
+  const runUiCall = useCallback((action: Extract<DslValue, { kind: "call" }>) => {
+    setDraft((prev) => ({ ...prev, ui: applyUiAction(prev.ui, action) }));
+  }, []);
+
+  const togglePick = useCallback((optionId: string, multi: boolean) => {
+    setDraft((prev) => {
+      if (!multi) return { ...prev, picks: [optionId] };
+      const has = prev.picks.includes(optionId);
+      return { ...prev, picks: has ? prev.picks.filter((p) => p !== optionId) : [...prev.picks, optionId] };
+    });
+  }, []);
+
+  const setPick = useCallback((optionId: string) => {
+    setDraft((prev) => ({ ...prev, picks: [optionId] }));
+  }, []);
+
+  const setMixPart = useCallback((partName: string, optionId: string) => {
+    setDraft((prev) => ({ ...prev, mix: { ...prev.mix, [partName]: optionId } }));
+  }, []);
+
+  const toggleCombined = useCallback(() => {
+    setDraft((prev) => ({ ...prev, showCombined: !prev.showCombined }));
+  }, []);
+
+  const setScore = useCallback((choiceId: string, criterion: string, score: number) => {
+    setDraft((prev) => ({
+      ...prev,
+      scores: { ...prev.scores, [choiceId]: { ...(prev.scores[choiceId] ?? {}), [criterion]: score } },
+    }));
+  }, []);
+
+  const setEdit = useCallback((nodeId: string, before: string, after: string) => {
+    setDraft((prev) => ({ ...prev, edits: { ...prev.edits, [nodeId]: { before, after } } }));
+  }, []);
+
+  const setComment = useCallback((nodeId: string, note: string) => {
+    setDraft((prev) => {
+      const next = { ...prev.comments };
+      if (note.trim().length === 0) delete next[nodeId];
+      else next[nodeId] = note;
+      return { ...prev, comments: next };
+    });
+  }, []);
+
+  const setActiveCommentTarget = useCallback((nodeId: string | null) => {
+    setDraft((prev) => ({ ...prev, activeCommentTarget: nodeId }));
+  }, []);
+
+  const setToken = useCallback((name: string, value: string) => {
+    setDraft((prev) => ({ ...prev, tokens: { ...prev.tokens, [name]: value } }));
+  }, []);
+
+  const resetTokens = useCallback(() => {
+    setDraft((prev) => ({ ...prev, tokens: { ...initialTokens } }));
+  }, [initialTokens]);
+
+  const setMode = useCallback((mode: SurfaceMode) => {
+    setDraft((prev) => ({ ...prev, mode: prev.mode === mode ? "interact" : mode, activeCommentTarget: null }));
+  }, []);
+
+  const setNote = useCallback((note: string) => setDraft((prev) => ({ ...prev, note })), []);
+  const setViewport = useCallback((viewport: ViewportPreset) => setDraft((prev) => ({ ...prev, viewport })), []);
+  const setFrameTheme = useCallback(
+    (frameTheme: FrameThemeOverride) => setDraft((prev) => ({ ...prev, frameTheme })),
+    [],
+  );
+  const toggleDiff = useCallback(() => setDraft((prev) => ({ ...prev, showDiff: !prev.showDiff })), []);
+
+  return {
+    draft,
+    initialUi,
+    initialTokens,
+    setUiKey,
+    runUiCall,
+    togglePick,
+    setPick,
+    setMixPart,
+    toggleCombined,
+    setScore,
+    setEdit,
+    setComment,
+    setActiveCommentTarget,
+    setToken,
+    resetTokens,
+    setMode,
+    setNote,
+    setViewport,
+    setFrameTheme,
+    toggleDiff,
+  };
+}
