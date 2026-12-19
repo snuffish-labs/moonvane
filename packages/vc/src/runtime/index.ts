@@ -2,20 +2,28 @@
 // It reports screen state to the parent with postMessage and nothing else.
 import "./frame.css";
 import "./overlay.css";
-import { DOUBLE_ESC_MS, DRAW_TOOLS, exclusiveModes, type DrawTool, type FrameMode, type ParentMsg, type ScreenState } from "../shared/frame-protocol";
+import {
+  DOUBLE_ESC_MS,
+  DRAW_TOOLS,
+  type DrawTool,
+  exclusiveModes,
+  type FrameMode,
+  type ParentMsg,
+  type ScreenState,
+} from "../shared/frame-protocol";
 import { MAX_DRAWINGS, MAX_MARK_PARTS, MAX_STROKE_POINTS } from "../shared/limits";
 import { namedChoices, summaryParts } from "../shared/result-fields";
-import { installComments } from "./comments";
-import { isRecord, selectorFor, type Post, type RuntimeCtx } from "./dom";
-import { arrowHead, elementsIn, installDraw, simplify } from "./draw";
-import { installCombined, type CombinedHandle } from "./combined";
 import { askedLayout, installColumns } from "./columns";
+import { type CombinedHandle, installCombined } from "./combined";
+import { installComments } from "./comments";
+import { isRecord, type Post, type RuntimeCtx, selectorFor } from "./dom";
+import { arrowHead, elementsIn, installDraw, simplify } from "./draw";
 import { installEdits } from "./edits";
-import { installView } from "./view";
 import { installInputs } from "./inputs";
 import { installQuote } from "./quote";
+import { installView } from "./view";
 
-export { MAX_DRAWINGS, MAX_MARK_PARTS, MAX_STROKE_POINTS, arrowHead, elementsIn, selectorFor, simplify };
+export { arrowHead, elementsIn, MAX_DRAWINGS, MAX_MARK_PARTS, MAX_STROKE_POINTS, selectorFor, simplify };
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
@@ -24,10 +32,16 @@ const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
  * Fields are left out (contract rows "Footer summary"); `label` turns a choice value into the option's title.
  * `recommended` are the options Claude recommends: picking exactly those adds "Follows the recommendation".
  */
-export function summarize(s: ScreenState, rankTouched: boolean, label: (choice: string) => string = (c) => c, recommended: string[] = []): string {
+export function summarize(
+  s: ScreenState,
+  rankTouched: boolean,
+  label: (choice: string) => string = (c) => c,
+  recommended: string[] = [],
+): string {
   const parts: string[] = [];
   if (s.choices.length) parts.push(`Picked: ${s.choices.map(label).join(", ")}`);
-  if (s.choices.length && s.choices.length === recommended.length && s.choices.every((c) => recommended.includes(c))) parts.push("Follows the recommendation");
+  if (s.choices.length && s.choices.length === recommended.length && s.choices.every((c) => recommended.includes(c)))
+    parts.push("Follows the recommendation");
   parts.push(...summaryParts(s, "pick", label));
   if (rankTouched) parts.push("Rank set");
   const sliders = Object.keys(s.sliders).length;
@@ -42,9 +56,11 @@ export function choiceTitle(el: Element | null, value: string): string {
   if (!el) return value;
   const heading = el.querySelector("h1, h2, h3, h4, .card-body > :first-child");
   const text = heading ? (heading.cloneNode(true) as Element) : (el.cloneNode(true) as Element);
-  text.querySelectorAll(".letter, .recommended, .vc-combine-bar, [data-vc-combined]").forEach((n) => n.remove());
+  for (const n of Array.from(text.querySelectorAll(".letter, .recommended, .vc-combine-bar, [data-vc-combined]"))) {
+    n.remove();
+  }
   const t = (text.textContent ?? "").replace(/\s+/g, " ").trim();
-  return t ? (t.length > 40 ? t.slice(0, 39) + "…" : t) : value;
+  return t ? (t.length > 40 ? `${t.slice(0, 39)}…` : t) : value;
 }
 
 export type Runtime = {
@@ -88,7 +104,8 @@ function installPanZoom(doc: Document, win: Window, post: Post): void {
   // Space belongs to a focused control (a button, a checkbox, a field); only a bare page pans.
   const typing = (t: EventTarget | null) => {
     const el = t as HTMLElement | null;
-    return Boolean(el?.matches) && (el!.isContentEditable || el!.matches("input, textarea, select, button, a, summary, [tabindex], [role=button]"));
+    if (!el || typeof el.matches !== "function") return false;
+    return el.isContentEditable || el.matches("input, textarea, select, button, a, summary, [tabindex], [role=button]");
   };
   doc.addEventListener("keydown", (e) => {
     if (e.code !== "Space" || typing(e.target)) return;
@@ -116,7 +133,10 @@ function installPanZoom(doc: Document, win: Window, post: Post): void {
   );
   doc.addEventListener("mousemove", (e) => {
     if (!from) return;
-    if (e.buttons === 0) return void (from = null);
+    if (e.buttons === 0) {
+      from = null;
+      return;
+    }
     const cx = from.cx - e.clientX;
     const cy = from.cy - e.clientY;
     const x0 = win.scrollX;
@@ -127,17 +147,27 @@ function installPanZoom(doc: Document, win: Window, post: Post): void {
     from = { x: e.screenX, y: e.screenY, cx: e.clientX, cy: e.clientY };
     if (dx || dy) post({ vc: "screen", type: "pan", dx, dy });
   });
-  doc.addEventListener("mouseup", () => void (from = null));
+  doc.addEventListener("mouseup", () => {
+    from = null;
+  });
+}
+
+const DRAW_KEY_TOOL: Record<string, DrawTool> = { b: "box", w: "pen", a: "arrow" };
+
+function isTypingTarget(t: HTMLElement | null): t is HTMLElement {
+  return Boolean(t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)));
 }
 
 export function install(doc: Document, post: Post): Runtime {
-  const win = doc.defaultView!;
+  const win = doc.defaultView;
+  if (!win) throw new Error("document has no defaultView");
   const root = doc.getElementById("vc-screen") ?? doc.body;
   // The screen as Claude wrote it, before any runtime code decorates it: the combined view copies parts from it.
   const pristine = root.cloneNode(true) as HTMLElement;
   let commenting = false;
 
-  const optionOf = (value: string) => Array.from(root.querySelectorAll<HTMLElement>("[data-choice]")).find((el) => el.dataset.choice === value) ?? null;
+  const optionOf = (value: string) =>
+    Array.from(root.querySelectorAll<HTMLElement>("[data-choice]")).find((el) => el.dataset.choice === value) ?? null;
   const title = (value: string) => choiceTitle(optionOf(value), value);
 
   const list = doc.createElement("div");
@@ -169,31 +199,45 @@ export function install(doc: Document, post: Post): Runtime {
   const edits = installEdits(ctx);
   const view = installView(ctx);
   const columns = installColumns(doc, () => comments.relayout());
-  combined =installCombined(ctx, pristine, title);
+  combined = installCombined(ctx, pristine, title);
+
+  type ExtraScreenState = Pick<
+    ScreenState,
+    "tokens" | "viewport" | "theme" | "mix" | "drawings" | "scores" | "edits" | "confidence"
+  > & { mixSeen?: true };
+
+  const viewExtras = (): ExtraScreenState => {
+    const out: ExtraScreenState = {};
+    const tokens = view.changed();
+    if (tokens) out.tokens = tokens;
+    const viewport = view.viewport();
+    if (viewport) out.viewport = viewport;
+    const theme = view.theme();
+    if (theme) out.theme = theme;
+    return out;
+  };
+
+  const extraState = (picked: string[], rec: string[]): ExtraScreenState => {
+    const out: ExtraScreenState = viewExtras();
+    const m = inputs.mix(picked);
+    if (m) out.mix = m;
+    const shapes = draw.state();
+    if (shapes.length) out.drawings = shapes;
+    const sc = inputs.scores();
+    if (sc) out.scores = sc;
+    if (combined?.seen()) out.mixSeen = true;
+    const changed = edits.state();
+    if (changed.length) out.edits = changed;
+    const confidence = rec.length ? inputs.confidence() : undefined;
+    if (confidence) out.confidence = confidence;
+    return out;
+  };
 
   const state = (): ScreenState => {
     const picked = inputs.choices();
     const rec = inputs.recommended();
-    const m = inputs.mix(picked);
     const notes = comments.state();
-    const sc = inputs.scores();
-    const shapes = draw.state();
-    const changed = edits.state();
-    const tokens = view.changed();
-    const viewport = view.viewport();
-    const theme = view.theme();
-    const confidence = rec.length ? inputs.confidence() : undefined;
-    const extra = {
-      ...(m ? { mix: m } : {}),
-      ...(shapes.length ? { drawings: shapes } : {}),
-      ...(sc ? { scores: sc } : {}),
-      ...(combined?.seen() ? { mixSeen: true as const } : {}),
-      ...(changed.length ? { edits: changed } : {}),
-      ...(tokens ? { tokens } : {}),
-      ...(viewport ? { viewport } : {}),
-      ...(theme ? { theme } : {}),
-      ...(confidence ? { confidence } : {}),
-    };
+    const extra = extraState(picked, rec);
     const named = [...picked, ...rec, ...notes.flatMap((n) => (n.choice ? [n.choice] : [])), ...namedChoices(extra)];
     return {
       choices: picked,
@@ -208,7 +252,8 @@ export function install(doc: Document, post: Post): Runtime {
     };
   };
 
-  const postEditMode = () => post({ vc: "screen", type: "edit-mode", on: edits.active(), available: edits.count() > 0 });
+  const postEditMode = () =>
+    post({ vc: "screen", type: "edit-mode", on: edits.active(), available: edits.count() > 0 });
   /** Each mode's way of turning itself off, so the pane hears of it as it expects. */
   const leave: Record<FrameMode, () => void> = {
     comment: () => {
@@ -228,7 +273,9 @@ export function install(doc: Document, post: Post): Runtime {
     },
   };
   /** One mode at a time (`exclusiveModes`): turning one on turns the others off, and the pane hears of it. */
-  const leaveOthers = (mode: FrameMode) => exclusiveModes(mode).forEach((m) => leave[m]());
+  const leaveOthers = (mode: FrameMode) => {
+    for (const m of exclusiveModes(mode)) leave[m]();
+  };
 
   const setCommentMode = (on: boolean) => {
     commenting = on;
@@ -246,32 +293,36 @@ export function install(doc: Document, post: Post): Runtime {
     if (edits.active()) leaveOthers("edit");
   };
 
+  const handleModeClick = (target: Element, e: Event): boolean => {
+    if (draw.active()) {
+      // A drag in draw mode makes a box; its click must not also pick an option.
+      if (!target.closest(".vc-box-note")) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+      return true;
+    }
+    // Edit mode: clicks place the caret (on mousedown) and pick, press or follow nothing.
+    if (edits.active()) {
+      e.preventDefault();
+      return true;
+    }
+    if (!commenting) return false;
+    if (root.contains(target)) {
+      e.preventDefault();
+      e.stopPropagation();
+      comments.add(target, (e as MouseEvent).clientX, (e as MouseEvent).clientY);
+    }
+    return true;
+  };
+
   doc.addEventListener(
     "click",
     (e) => {
       const target = e.target as Element | null;
       if (!target || list.contains(target) || target.closest(".vc-comment")) return;
       if (combined?.handleClick(target, e) || inputs.handlePriorityClick(target, e)) return;
-      if (draw.active()) {
-        // A drag in draw mode makes a box; its click must not also pick an option.
-        if (!target.closest(".vc-box-note")) {
-          e.preventDefault();
-          e.stopPropagation();
-        }
-        return;
-      }
-      // Edit mode: clicks place the caret (on mousedown) and pick, press or follow nothing.
-      if (edits.active()) {
-        e.preventDefault();
-        return;
-      }
-      if (commenting) {
-        if (!root.contains(target)) return;
-        e.preventDefault();
-        e.stopPropagation();
-        comments.add(target, (e as MouseEvent).clientX, (e as MouseEvent).clientY);
-        return;
-      }
+      if (handleModeClick(target, e)) return;
       inputs.handleChoiceClick(target);
     },
     true,
@@ -279,50 +330,85 @@ export function install(doc: Document, post: Post): Runtime {
 
   /** When Escape was last pressed in a field, for Esc Esc. */
   let lastFieldEsc = -Infinity;
-  doc.addEventListener("keydown", (e) => {
-    const t = e.target as HTMLElement | null;
-    const typing = t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
-    if (typing && e.key === "Escape" && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey) {
-      // In Edit mode the focused field is the text being edited: one Esc ends Edit mode, as it does unfocused.
-      if (edits.active() && t.isContentEditable) {
-        lastFieldEsc = -Infinity;
-        t.blur();
-        setEditMode(false);
-        postEditMode();
-        return;
-      }
-      // Esc Esc leaves the field, as in the app.
-      if (e.timeStamp - lastFieldEsc <= DOUBLE_ESC_MS) {
-        lastFieldEsc = -Infinity;
-        t.blur();
-      } else lastFieldEsc = e.timeStamp;
+  const handleTypingKey = (e: KeyboardEvent, t: HTMLElement): void => {
+    const plainEsc = e.key === "Escape" && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey;
+    if (!plainEsc) {
+      lastFieldEsc = -Infinity;
       return;
     }
-    if (typing) lastFieldEsc = -Infinity;
-    if (typing || e.defaultPrevented || e.ctrlKey || e.metaKey) return;
-    if (!e.altKey && (e.key === "c" || e.key === "C")) {
-      setCommentMode(!commenting);
-      post({ vc: "screen", type: "comment-mode", on: commenting });
-    } else if (!e.altKey && (e.key === "e" || e.key === "E") && edits.count() > 0) {
-      setEditMode(!edits.active());
-      postEditMode();
-    } else if (e.key === "Escape" && edits.active()) {
+    // In Edit mode the focused field is the text being edited: one Esc ends Edit mode, as it does unfocused.
+    if (edits.active() && t.isContentEditable) {
+      lastFieldEsc = -Infinity;
+      t.blur();
       setEditMode(false);
       postEditMode();
-    } else if (!e.altKey && (e.key === "d" || e.key === "D")) {
-      setDrawMode(!draw.active());
-      draw.postMode();
-    } else if (e.key === "Escape" && draw.active()) {
+      return;
+    }
+    // Esc Esc leaves the field, as in the app.
+    if (e.timeStamp - lastFieldEsc <= DOUBLE_ESC_MS) {
+      lastFieldEsc = -Infinity;
+      t.blur();
+    } else lastFieldEsc = e.timeStamp;
+  };
+
+  const handleDrawKey = (e: KeyboardEvent): boolean => {
+    if (!draw.active()) return false;
+    if (e.key === "Escape") {
       setDrawMode(false);
       draw.postMode();
-    } else if (draw.active() && !e.altKey && /^[bwa]$/i.test(e.key)) {
-      draw.setTool(({ b: "box", w: "pen", a: "arrow" } as const)[e.key.toLowerCase() as "b" | "w" | "a"]);
+      return true;
+    }
+    const drawTool = !e.altKey ? DRAW_KEY_TOOL[e.key.toLowerCase()] : undefined;
+    if (drawTool) {
+      draw.setTool(drawTool);
       draw.postMode();
-    } else if (draw.active() && !e.altKey && /^z$/i.test(e.key)) {
+      return true;
+    }
+    if (!e.altKey && e.key.toLowerCase() === "z") {
       draw.undoPart();
-    } else if (draw.active() && e.key === "Enter" && draw.hasOpenMark()) {
+      return true;
+    }
+    if (e.key === "Enter" && draw.hasOpenMark()) {
       draw.closeMark();
-    } else if (e.key !== "Shift" && e.key !== "Alt") {
+      return true;
+    }
+    return false;
+  };
+
+  const handleModeKey = (e: KeyboardEvent): boolean => {
+    const lower = e.key.toLowerCase();
+    if (!e.altKey && lower === "c") {
+      setCommentMode(!commenting);
+      post({ vc: "screen", type: "comment-mode", on: commenting });
+      return true;
+    }
+    if (!e.altKey && lower === "e" && edits.count() > 0) {
+      setEditMode(!edits.active());
+      postEditMode();
+      return true;
+    }
+    if (e.key === "Escape" && edits.active()) {
+      setEditMode(false);
+      postEditMode();
+      return true;
+    }
+    if (!e.altKey && lower === "d") {
+      setDrawMode(!draw.active());
+      draw.postMode();
+      return true;
+    }
+    return false;
+  };
+
+  doc.addEventListener("keydown", (e) => {
+    const t = e.target as HTMLElement | null;
+    if (isTypingTarget(t)) {
+      handleTypingKey(e, t);
+      return;
+    }
+    if (e.defaultPrevented || e.ctrlKey || e.metaKey) return;
+    if (handleModeKey(e) || handleDrawKey(e)) return;
+    if (e.key !== "Shift" && e.key !== "Alt") {
       // Keystrokes stay in the focused frame; pass this one up so the app's view hotkeys (F, Alt+[) work here too.
       post({ vc: "screen", type: "key", key: e.key, code: e.code, shift: e.shiftKey, alt: e.altKey });
     }
@@ -343,31 +429,68 @@ export function install(doc: Document, post: Post): Runtime {
   };
 
   /** Accept recommended needs a recommendation, and nothing the user must set themselves (Rec 4: choices only). */
-  const acceptable = () => inputs.recommended().length > 0 && !root.querySelector("[required], [data-rank], input[type=range]");
+  const acceptable = () =>
+    inputs.recommended().length > 0 && !root.querySelector("[required], [data-rank], input[type=range]");
+
+  const handleAcceptRecommended = () => {
+    if (!acceptable()) return;
+    inputs.apply({ choices: inputs.recommended() });
+    report();
+    const s: ScreenState = { ...state(), acceptedDefault: true };
+    post({ vc: "screen", type: "collected", state: s, summary: footer(s) });
+  };
+
+  const handleCollect = () => {
+    const s = state();
+    const html = s.mixSeen ? (combined?.html() ?? null) : null;
+    post({
+      vc: "screen",
+      type: "collected",
+      state: s,
+      summary: footer(s),
+      ...(html !== null ? { combined: html } : {}),
+    });
+  };
+
+  const handleView = (m: Extract<ParentMsg, { type: "view" }>) => {
+    columns.set(m.layout === "columns" || m.layout === "scaled" ? m.layout : null);
+    view.setView(typeof m.width === "number" ? m.width : null, m.dark === true);
+  };
+
+  const handleSetToken = (m: Extract<ParentMsg, { type: "set-token" }>) => {
+    if (typeof m.name === "string" && (m.value === null || typeof m.value === "string")) {
+      view.setToken(m.name, m.value);
+    }
+  };
 
   const handle = (m: ParentMsg) => {
-    if (m.type === "accept-recommended") {
-      if (!acceptable()) return;
-      inputs.apply({ choices: inputs.recommended() });
-      report();
-      const s: ScreenState = { ...state(), acceptedDefault: true };
-      post({ vc: "screen", type: "collected", state: s, summary: footer(s) });
-    } else if (m.type === "collect") {
-      const s = state();
-      const html = s.mixSeen ? (combined?.html() ?? null) : null;
-      post({ vc: "screen", type: "collected", state: s, summary: footer(s), ...(html !== null ? { combined: html } : {}) });
-    } else if (m.type === "comment-mode") setCommentMode(Boolean(m.on));
-    else if (m.type === "draw-mode") setDrawMode(Boolean(m.on), (DRAW_TOOLS as readonly unknown[]).includes(m.tool) ? m.tool : undefined);
-    else if (m.type === "edit-mode") {
-      setEditMode(Boolean(m.on));
-      postEditMode();
-    } else if (m.type === "set-token") {
-      if (typeof m.name === "string" && (m.value === null || typeof m.value === "string")) view.setToken(m.name, m.value);
-    } else if (m.type === "view") {
-      columns.set(m.layout === "columns" || m.layout === "scaled" ? m.layout : null);
-      view.setView(typeof m.width === "number" ? m.width : null, m.dark === true);
+    switch (m.type) {
+      case "accept-recommended":
+        handleAcceptRecommended();
+        return;
+      case "collect":
+        handleCollect();
+        return;
+      case "comment-mode":
+        setCommentMode(Boolean(m.on));
+        return;
+      case "draw-mode":
+        setDrawMode(Boolean(m.on), (DRAW_TOOLS as readonly unknown[]).includes(m.tool) ? m.tool : undefined);
+        return;
+      case "edit-mode":
+        setEditMode(Boolean(m.on));
+        postEditMode();
+        return;
+      case "set-token":
+        handleSetToken(m);
+        return;
+      case "view":
+        handleView(m);
+        return;
+      case "restore":
+        apply(m.state, { ...(typeof m.from === "string" ? { from: m.from } : {}), carried: m.carried === true });
+        return;
     }
-    else if (m.type === "restore") apply(m.state, { from: typeof m.from === "string" ? m.from : undefined, carried: m.carried === true });
   };
 
   win.addEventListener("message", (e: MessageEvent) => {
@@ -384,7 +507,17 @@ export function install(doc: Document, post: Post): Runtime {
   installPanZoom(doc, win, post);
   const asked = askedLayout(root);
   if (asked) post({ vc: "screen", type: "layout", layout: asked });
-  return { state, setCommentMode, commentMode: () => commenting, setDrawMode, drawMode: () => draw.active(), setEditMode, editMode: () => edits.active(), handle, apply };
+  return {
+    state,
+    setCommentMode,
+    commentMode: () => commenting,
+    setDrawMode,
+    drawMode: () => draw.active(),
+    setEditMode,
+    editMode: () => edits.active(),
+    handle,
+    apply,
+  };
 }
 
 if (typeof window !== "undefined" && window.parent !== window) {

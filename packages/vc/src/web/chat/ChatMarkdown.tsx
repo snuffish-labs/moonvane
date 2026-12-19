@@ -1,5 +1,5 @@
-import { memo } from "react";
 import { Markdown } from "@tanstack/markdown/react";
+import { memo } from "react";
 import { CONTENT_PROFILES } from "../../shared/markdown/profiles";
 import { CodeBlock, ExternalLink } from "./CodeBlock";
 
@@ -10,7 +10,13 @@ const components = { a: ExternalLink, pre: CodeBlock };
  * Markdown, with the profile's safe defaults: raw HTML escaped, executable URLs dropped, no heading ids.
  * Each render parses the whole source; nothing is kept between updates.
  */
-export const ChatMarkdown = memo(function ChatMarkdown({ source, profile = "reply" }: { source: string; profile?: "reply" | "record" }) {
+export const ChatMarkdown = memo(function ChatMarkdown({
+  source,
+  profile = "reply",
+}: {
+  source: string;
+  profile?: "reply" | "record";
+}) {
   return (
     <Markdown {...CONTENT_PROFILES[profile]} components={components}>
       {source}

@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
 import type { Asker, ScreenCard } from "../../shared/protocol";
 import { Kbd } from "../chrome/Hotkeys";
+import { INBOX_KEY } from "../chrome/pane-keys";
 import { AppPopover } from "../ui/AppPopover";
 
-import { INBOX_KEY } from "../chrome/pane-keys";
 /** The pane's own key (src/web/chrome/pane-keys.ts). */
 export { INBOX_KEY };
 
@@ -27,7 +27,13 @@ export function age(openedAt: number | undefined, now: number): string {
  * list in inbox order (the next to answer first) with who asked and for how long. `open` is lifted so the
  * pane's I key can toggle it.
  */
-export function InboxButton(props: { items: ScreenCard[]; current: string | null; open: boolean; onToggle: (open: boolean) => void; onPick: (id: string) => void }) {
+export function InboxButton(props: {
+  items: ScreenCard[];
+  current: string | null;
+  open: boolean;
+  onToggle: (open: boolean) => void;
+  onPick: (id: string) => void;
+}) {
   const { items, current, open, onToggle, onPick } = props;
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
@@ -52,9 +58,10 @@ export function InboxButton(props: { items: ScreenCard[]; current: string | null
           </>
         }
       >
-        <ul
+        <div
           className="inbox-list"
           role="listbox"
+          tabIndex={-1}
           aria-label="Screens waiting for you"
           // Focus is in the list while it is open, where the app's I hotkey does not reach: I closes it again here.
           onKeyDown={(e) => {
@@ -64,26 +71,34 @@ export function InboxButton(props: { items: ScreenCard[]; current: string | null
             onToggle(false);
           }}
         >
-          {items.map((c) => (
-            <li key={c.id} role="option" aria-selected={c.id === current}>
-              <button
-                onClick={() => {
-                  onPick(c.id);
-                  onToggle(false);
-                }}
-              >
-                <span className="inbox-file">{c.file}</span>
-                {c.confidence && c.confidence !== "high" && (
-                  <span className={`inbox-conf ${c.confidence}`} title={`Claude is ${c.confidence === "low" ? "unsure" : "fairly sure"} of its recommendation`}>
-                    {c.confidence}
-                  </span>
-                )}
-                <span className={`inbox-tag ${c.asker?.kind ?? "main"}`}>{askerTag(c.asker)}</span>
-                <span className="inbox-age">{age(c.openedAt, now)}</span>
-              </button>
-            </li>
-          ))}
-        </ul>
+          <ul>
+            {items.map((c) => (
+              <li key={c.id}>
+                <div role="option" tabIndex={-1} aria-selected={c.id === current}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onPick(c.id);
+                      onToggle(false);
+                    }}
+                  >
+                    <span className="inbox-file">{c.file}</span>
+                    {c.confidence && c.confidence !== "high" && (
+                      <span
+                        className={`inbox-conf ${c.confidence}`}
+                        title={`Claude is ${c.confidence === "low" ? "unsure" : "fairly sure"} of its recommendation`}
+                      >
+                        {c.confidence}
+                      </span>
+                    )}
+                    <span className={`inbox-tag ${c.asker?.kind ?? "main"}`}>{askerTag(c.asker)}</span>
+                    <span className="inbox-age">{age(c.openedAt, now)}</span>
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </div>
       </AppPopover>
     </span>
   );

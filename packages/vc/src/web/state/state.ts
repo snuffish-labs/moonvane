@@ -1,5 +1,25 @@
-import { EMPTY_USAGE, type LiveCard, type LiveWhyRecord, type RecordSummary, type SkillRecordSummary, type ScreenDiffResult, type AuthState, type Card, type ContractStatus, type SessionSettings, type Handover, type ScreenCard, type ServerMsg, type SessionContext, type SessionSummary, type SessionMatch, type SlashCommandInfo, type SubagentInfo, type UsageInfo } from "../../shared/protocol";
-import { follow, initialPane, paneReducer, type PaneEvent, type PaneState } from "./pane-view";
+import {
+  type AuthState,
+  type Card,
+  type ContractStatus,
+  EMPTY_USAGE,
+  type Handover,
+  type LiveCard,
+  type LiveWhyRecord,
+  type RecordSummary,
+  type ScreenCard,
+  type ScreenDiffResult,
+  type ServerMsg,
+  type SessionContext,
+  type SessionMatch,
+  type SessionSettings,
+  type SessionSummary,
+  type SkillRecordSummary,
+  type SlashCommandInfo,
+  type SubagentInfo,
+  type UsageInfo,
+} from "../../shared/protocol";
+import { follow, initialPane, type PaneEvent, type PaneState, paneReducer } from "./pane-view";
 
 /** A pixel diff of two screens in the compare view, keyed `before|after`. */
 export type DiffEntry = { loading: true } | { diff: ScreenDiffResult } | { error: string };
@@ -135,7 +155,7 @@ export type Action =
 
 /** Where a screen's confidence puts it in the inbox: unsure first, unmarked between medium and high. */
 const CONFIDENCE_RANK: Record<string, number> = { low: 0, medium: 1, high: 3 };
-const confidenceRank = (c: ScreenCard) => (c.confidence ? CONFIDENCE_RANK[c.confidence]! : 2);
+const confidenceRank = (c: ScreenCard) => (c.confidence ? (CONFIDENCE_RANK[c.confidence] ?? 2) : 2);
 
 /** Inbox order: low, medium, unmarked, high confidence; ties oldest first. */
 export function inboxOrder(list: ScreenCard[]): ScreenCard[] {
@@ -153,42 +173,133 @@ export function reduce(s: State, a: Action): State {
   return pane === n.pane ? n : { ...n, pane };
 }
 
-function reduceMsg(s: State, a: Exclude<Action, { type: "pane" }>): State {
+type MsgAction = Exclude<Action, { type: "pane" }>;
+
+function pickHelloScreen(inbox: ScreenCard[], currentId: string | undefined): ScreenCard | null {
+  return inbox.find((c) => c.id === currentId) ?? inboxOrder(inbox)[0] ?? null;
+}
+
+function reduceHello(s: State, a: Extract<MsgAction, { type: "hello" }>): State {
+  const inbox = a.openScreens ?? [];
+  // The screen in view stays in view while it still waits; otherwise the first in inbox order.
+  const screen = pickHelloScreen(inbox, s.screen?.id);
+  const sameThread = a.threadId === s.threadId;
+  return {
+    ...s,
+    context: a.context,
+    auth: a.auth,
+    authError: a.authError ?? null,
+    projectSettings: a.projectSettings ?? null,
+    started: a.auth === "subscription" || (sameThread && s.started),
+    threadId: a.threadId,
+    cards: a.cards,
+    inbox,
+    screen,
+    arrived: null,
+    // A new thread id is another session: the last session's sent screen does not belong to it.
+    sentScreen: screen || !sameThread ? null : s.sentScreen,
+    screens: a.screens ?? s.screens,
+    busy: a.busy,
+    usage: a.usage ?? s.usage,
+    commands: a.commands ?? [],
+    handover: a.handover,
+    stopped: a.stopped,
+    hellos: s.hellos + 1,
+    contract: a.contract ?? null,
+    resumable: a.resumable ?? false,
+    settings: a.settings ?? s.settings,
+    subagents: a.subagents ?? [],
+    live: a.live ?? null,
+  };
+}
+
+function reduceScreen(s: State, a: Extract<MsgAction, { type: "screen" }>): State {
+  // The same id again is an open screen updated in place (a new rev): replace its card.
+  const known = s.inbox.some((x) => x.id === a.screen.id);
+  const inbox = known ? s.inbox.map((x) => (x.id === a.screen.id ? a.screen : x)) : [...s.inbox, a.screen];
+  const screens = s.screens.some((x) => x.id === a.screen.id)
+    ? s.screens.map((x) => (x.id === a.screen.id ? a.screen : x))
+    : [...s.screens, a.screen];
+  if (known) return { ...s, inbox, screens, screen: s.screen?.id === a.screen.id ? a.screen : s.screen };
+  // Nothing open: the new screen takes the pane. Otherwise the app decides (mid-edit keeps the open one).
+  if (!s.screen) return { ...s, inbox, screens, screen: a.screen, sentScreen: null };
+  return { ...s, inbox, screens, arrived: { id: a.screen.id, n: (s.arrived?.n ?? 0) + 1 } };
+}
+
+function reduceScreenClosed(s: State, a: Extract<MsgAction, { type: "screen-closed" }>): State {
+  const inbox = s.inbox.filter((x) => x.id !== a.id);
+  const arrived = s.arrived?.id === a.id ? null : s.arrived;
+  // The outcome goes on the card first, whichever screen closed: the strip shows it for every screen.
+  const outcome = a.outcome;
+  const screens = outcome ? s.screens.map((x) => (x.id === a.id ? { ...x, outcome } : x)) : s.screens;
+  if (s.screen?.id !== a.id) return { ...s, inbox, arrived, screens };
+  // A superseded screen's new version arrives next and takes its place; after Send or a cancel, the next in the inbox.
+  const next = a.status === "superseded" ? null : (inboxOrder(inbox)[0] ?? null);
+  const closed = screens.find((x) => x.id === a.id) ?? s.screen;
+  return { ...s, inbox, arrived, screens, screen: next, sentScreen: a.status === "sent" && !next ? closed : null };
+}
+
+function reduceSessionLifecycle(s: State, a: MsgAction): State | null {
   switch (a.type) {
     case "connected":
       return { ...s, connected: a.connected, unreachable: !a.connected && (a.failures ?? 0) >= UNREACHABLE_AFTER };
-    case "hello": {
-      const inbox = a.openScreens ?? [];
-      // The screen in view stays in view while it still waits; otherwise the first in inbox order.
-      const screen = inbox.find((c) => c.id === s.screen?.id) ?? inboxOrder(inbox)[0] ?? null;
+    case "hello":
+      return reduceHello(s, a);
+    case "project-settings":
+      return { ...s, projectSettings: a.loaded };
+    case "auth":
+      return { ...s, auth: a.auth, authError: a.error ?? null, started: s.started || a.auth === "subscription" };
+    case "context":
+      return { ...s, context: a.context };
+    case "busy":
+      return { ...s, busy: a.busy };
+    case "usage":
+      return { ...s, usage: a.usage };
+    case "commands":
+      return { ...s, commands: a.commands };
+    case "handover":
       return {
         ...s,
-        context: a.context,
-        auth: a.auth,
-        authError: a.authError ?? null,
-        projectSettings: a.projectSettings ?? null,
-        started: a.auth === "subscription" || (a.threadId === s.threadId && s.started),
-        threadId: a.threadId,
-        cards: a.cards,
-        inbox,
-        screen,
-        arrived: null,
-        // A new thread id is another session: the last session's sent screen does not belong to it.
-        sentScreen: screen || a.threadId !== s.threadId ? null : s.sentScreen,
-        screens: a.screens ?? s.screens,
-        busy: a.busy,
-        usage: a.usage ?? s.usage,
-        commands: a.commands ?? [],
         handover: a.handover,
-        stopped: a.stopped,
-        hellos: s.hellos + 1,
-        contract: a.contract ?? null,
-        resumable: a.resumable ?? false,
-        settings: a.settings ?? s.settings,
-        subagents: a.subagents ?? [],
-        live: a.live ?? null,
+        stopped: true,
+        cards: [],
+        inbox: [],
+        screen: null,
+        arrived: null,
+        sentScreen: null,
+        busy: false,
       };
-    }
+    case "server-stopped":
+      return {
+        ...s,
+        stopped: true,
+        cards: [],
+        inbox: [],
+        screen: null,
+        arrived: null,
+        sentScreen: null,
+        busy: false,
+        resumable: a.resumable ?? false,
+      };
+    case "error":
+      // The server's error carries no request id: one that arrives while a preview is pending is that preview's.
+      return {
+        ...s,
+        error: a.message,
+        previewRequest:
+          s.previewRequest && !s.previewRequest.error ? { ...s.previewRequest, error: a.message } : s.previewRequest,
+      };
+    case "dismiss-error":
+      return { ...s, error: null };
+    case "session-settings":
+      return { ...s, settings: a.settings };
+    default:
+      return null;
+  }
+}
+
+function reduceCardsAndScreens(s: State, a: MsgAction): State | null {
+  switch (a.type) {
     case "view-screen": {
       const card = s.inbox.find((c) => c.id === a.id);
       return card ? { ...s, screen: card, sentScreen: null } : s;
@@ -204,59 +315,35 @@ function reduceMsg(s: State, a: Exclude<Action, { type: "pane" }>): State {
       return s.cards.some((c) => c.id === a.card.id) ? s : { ...s, cards: [...s.cards, a.card] };
     case "card-closed":
       return { ...s, cards: s.cards.filter((c) => c.id !== a.id) };
-    case "screen": {
-      // The same id again is an open screen updated in place (a new rev): replace its card.
-      const known = s.inbox.some((x) => x.id === a.screen.id);
-      const inbox = known ? s.inbox.map((x) => (x.id === a.screen.id ? a.screen : x)) : [...s.inbox, a.screen];
-      const screens = s.screens.some((x) => x.id === a.screen.id) ? s.screens.map((x) => (x.id === a.screen.id ? a.screen : x)) : [...s.screens, a.screen];
-      if (known) return { ...s, inbox, screens, screen: s.screen?.id === a.screen.id ? a.screen : s.screen };
-      // Nothing open: the new screen takes the pane. Otherwise the app decides (mid-edit keeps the open one).
-      if (!s.screen) return { ...s, inbox, screens, screen: a.screen, sentScreen: null };
-      return { ...s, inbox, screens, arrived: { id: a.screen.id, n: (s.arrived?.n ?? 0) + 1 } };
-    }
-    case "screen-closed": {
-      const inbox = s.inbox.filter((x) => x.id !== a.id);
-      const arrived = s.arrived?.id === a.id ? null : s.arrived;
-      // The outcome goes on the card first, whichever screen closed: the strip shows it for every screen.
-      const outcome = a.outcome;
-      const screens = outcome ? s.screens.map((x) => (x.id === a.id ? { ...x, outcome } : x)) : s.screens;
-      if (s.screen?.id !== a.id) return { ...s, inbox, arrived, screens };
-      // A superseded screen's new version arrives next and takes its place; after Send or a cancel, the next in the inbox.
-      const next = a.status === "superseded" ? null : (inboxOrder(inbox)[0] ?? null);
-      const closed = screens.find((x) => x.id === a.id) ?? s.screen;
-      return { ...s, inbox, arrived, screens, screen: next, sentScreen: a.status === "sent" && !next ? closed : null };
-    }
-    case "project-settings":
-      return { ...s, projectSettings: a.loaded };
-    case "auth":
-      return { ...s, auth: a.auth, authError: a.error ?? null, started: s.started || a.auth === "subscription" };
-    case "context":
-      return { ...s, context: a.context };
-    case "busy":
-      return { ...s, busy: a.busy };
-    case "usage":
-      return { ...s, usage: a.usage };
-    case "commands":
-      return { ...s, commands: a.commands };
-    case "handover":
-      return { ...s, handover: a.handover, stopped: true, cards: [], inbox: [], screen: null, arrived: null, sentScreen: null, busy: false };
-    case "server-stopped":
-      return { ...s, stopped: true, cards: [], inbox: [], screen: null, arrived: null, sentScreen: null, busy: false, resumable: a.resumable ?? false };
-    case "error":
-      // The server's error carries no request id: one that arrives while a preview is pending is that preview's.
-      return { ...s, error: a.message, previewRequest: s.previewRequest && !s.previewRequest.error ? { ...s.previewRequest, error: a.message } : s.previewRequest };
-    case "preview-requested":
-      return { ...s, previewRequest: { sessionId: a.sessionId, error: null } };
+    case "screen":
+      return reduceScreen(s, a);
+    case "screen-closed":
+      return reduceScreenClosed(s, a);
     case "diff-requested":
       return { ...s, diffs: { ...s.diffs, [diffKey(a.before, a.after)]: { loading: true } } };
     case "screen-diff":
-      return { ...s, diffs: { ...s.diffs, [diffKey(a.before, a.after)]: a.diff ? { diff: a.diff } : { error: a.error ?? "The diff failed." } } };
+      return {
+        ...s,
+        diffs: {
+          ...s.diffs,
+          [diffKey(a.before, a.after)]: a.diff ? { diff: a.diff } : { error: a.error ?? "The diff failed." },
+        },
+      };
+    case "compare-sent":
+      return { ...s, compareSent: s.compareSent + 1 };
+    default:
+      return null;
+  }
+}
+
+function reducePanelsAndHistory(s: State, a: MsgAction): State | null {
+  switch (a.type) {
+    case "preview-requested":
+      return { ...s, previewRequest: { sessionId: a.sessionId, error: null } };
     case "export-requested":
       return { ...s, exported: { pending: true } };
     case "session-export":
-      return { ...s, exported: a.error ? { error: a.error } : { path: a.path } };
-    case "dismiss-error":
-      return { ...s, error: null };
+      return { ...s, exported: a.error ? { error: a.error } : a.path !== undefined ? { path: a.path } : {} };
     case "sessions":
       return { ...s, sessions: { list: a.sessions, current: a.current } };
     case "contract":
@@ -267,21 +354,27 @@ function reduceMsg(s: State, a: Exclude<Action, { type: "pane" }>): State {
       return { ...s, liveWhy: { ...s.liveWhy, [a.pick]: { via: a.via, records: a.records, note: a.note } } };
     case "subagent-note-sent":
       return { ...s, noteSent: { id: a.id, n: (s.noteSent?.n ?? 0) + 1 } };
-    case "compare-sent":
-      return { ...s, compareSent: s.compareSent + 1 };
     case "live-sent":
       return { ...s, liveSent: s.liveSent + 1 };
-    case "session-settings":
-      return { ...s, settings: a.settings };
     case "session-preview":
-      return { ...s, preview: { sessionId: a.sessionId, cwd: a.cwd, messages: a.messages }, previewRequest: s.previewRequest?.sessionId === a.sessionId ? null : s.previewRequest };
+      return {
+        ...s,
+        preview: { sessionId: a.sessionId, cwd: a.cwd, messages: a.messages },
+        previewRequest: s.previewRequest?.sessionId === a.sessionId ? null : s.previewRequest,
+      };
     case "session-matches":
       return { ...s, sessionMatches: { query: a.query, matches: a.matches } };
     case "records":
       return { ...s, records: { root: a.root, list: a.records, skills: a.skillRecords ?? [] } };
     case "record":
       return { ...s, record: { id: a.id, md: a.md, mockupUrl: a.mockupUrl } };
+    default:
+      return null;
   }
+}
+
+function reduceMsg(s: State, a: MsgAction): State {
+  return reduceSessionLifecycle(s, a) ?? reduceCardsAndScreens(s, a) ?? reducePanelsAndHistory(s, a) ?? s;
 }
 
 /**

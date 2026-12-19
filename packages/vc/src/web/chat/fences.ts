@@ -18,14 +18,15 @@ export function splitFences(text: string): Segment[] {
   };
   for (const line of lines) {
     const m = FENCE.exec(line);
+    const ticks = m?.[1];
     if (code) {
-      if (m && m[1]!.length >= code.ticks && !m[2]) {
+      if (ticks && ticks.length >= code.ticks && !m[2]) {
         out.push({ kind: "code", lang: code.lang, code: code.lines.join("\n") });
         code = null;
       } else code.lines.push(line);
-    } else if (m) {
+    } else if (ticks) {
       flushPlain();
-      code = { ticks: m[1]!.length, lang: m[2] || null, lines: [] };
+      code = { ticks: ticks.length, lang: m[2] || null, lines: [] };
     } else plain.push(line);
   }
   if (code) out.push({ kind: "code", lang: code.lang, code: code.lines.join("\n") });

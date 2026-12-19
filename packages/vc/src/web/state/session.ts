@@ -82,16 +82,27 @@ export class Session {
     return new ChatConnection((m) => this.send(m));
   }
 
+  private handleSessionExport(m: Extract<ServerMsg, { type: "session-export" }>): void {
+    if (m.html && m.name) downloadFile(m.name, m.html, "text/html");
+    if (m.error) this.dispatch({ type: "error", message: `Export failed: ${m.error}` });
+    this.dispatch({
+      type: "session-export",
+      ...(m.name !== undefined ? { name: m.name } : {}),
+      ...(m.path !== undefined ? { path: m.path } : {}),
+      ...(m.error !== undefined ? { error: m.error } : {}),
+    });
+  }
+
   private onMessage(m: ServerMsg): void {
     if (m.type === "hello" && m.threadId !== this.threadId) {
       this.threadId = m.threadId;
       this.set({ chat: this.newChat() });
     }
-    if (m.type === "session-export" && m.html && m.name) downloadFile(m.name, m.html, "text/html");
-    if (m.type === "session-export" && m.error) this.dispatch({ type: "error", message: `Export failed: ${m.error}` });
-    this.dispatch(m.type === "session-export" ? { ...m, html: undefined } : m);
+    if (m.type === "session-export") this.handleSessionExport(m);
+    else this.dispatch(m);
     // useChat applies the transcript and the live chunks; a hello is a fresh snapshot of the transcript.
-    if (m.type === "hello") this.snap.chat.push({ type: "MESSAGES_SNAPSHOT", messages: m.messages, timestamp: Date.now() });
+    if (m.type === "hello")
+      this.snap.chat.push({ type: "MESSAGES_SNAPSHOT", messages: m.messages, timestamp: Date.now() });
     else if (m.type === "agui") this.snap.chat.push(m.chunk);
   }
 }

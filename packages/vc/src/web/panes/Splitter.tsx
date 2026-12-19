@@ -1,5 +1,11 @@
-import { createResizableController, Resizable, ResizableHandle, ResizablePanel, type ResizableController } from "@ui-sdk/react/resizable";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  createResizableController,
+  Resizable,
+  type ResizableController,
+  ResizableHandle,
+  ResizablePanel,
+} from "@ui-sdk/react/resizable";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 
 export const RAIL_DEFAULT = 360;
 export const RAIL_MIN = 260;
@@ -115,7 +121,14 @@ export function RailSplit({
         saveRailWidth(chosen.current);
       }}
     >
-      <ResizablePanel ref={panel} id={RAIL_ID} className="rail-panel" hidden={railHidden} defaultSize={`${initial}px`} minSize={`${RAIL_MIN}px`}>
+      <ResizablePanel
+        ref={panel}
+        id={RAIL_ID}
+        className="rail-panel"
+        hidden={railHidden}
+        defaultSize={`${initial}px`}
+        minSize={`${RAIL_MIN}px`}
+      >
         {rail}
       </ResizablePanel>
       <ResizableHandle

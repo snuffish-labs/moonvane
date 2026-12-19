@@ -1,6 +1,14 @@
-import { Tabs, TabsList, TabsPanel, TabsTab } from "@ui-sdk/react/tabs";
 import { Markdown } from "@tanstack/markdown/react";
-import { isValidElement, useMemo, useRef, useState, type AnchorHTMLAttributes, type HTMLAttributes } from "react";
+import { Tabs, TabsList, TabsPanel, TabsTab } from "@ui-sdk/react/tabs";
+import {
+  type AnchorHTMLAttributes,
+  type HTMLAttributes,
+  isValidElement,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { parseContent } from "../../shared/markdown/content";
 import { CONTENT_PROFILES } from "../../shared/markdown/profiles";
 import { Kbd } from "../chrome/Hotkeys";
@@ -40,10 +48,13 @@ export function CodeBlock(props: HTMLAttributes<HTMLPreElement>) {
     <div className="code-block">
       <pre ref={ref} {...props} />
       <div className="code-actions">
-        <button type="button" onClick={() => {
+        <button
+          type="button"
+          onClick={() => {
             setPreview(text());
             setOpen(true);
-          }}>
+          }}
+        >
           Preview
         </button>
         <button type="button" onClick={copy}>
@@ -61,11 +72,25 @@ type Mode = "preview" | "code";
  * The block in a large modal. Markdown (a `md` fence, or one with no language) can switch between
  * rendered Preview and raw Code; other languages show Code only.
  */
-export function CodePreview({ text, lang, open = true, onClose }: { text: string; lang: string | null; open?: boolean; onClose: () => void }) {
+export function CodePreview({
+  text,
+  lang,
+  open = true,
+  onClose,
+}: {
+  text: string;
+  lang: string | null;
+  open?: boolean;
+  onClose: () => void;
+}) {
   const renderable = lang === null || MARKDOWN_LANGS.has(lang);
   const initialMode: Mode = lang !== null && renderable ? "preview" : "code";
   const [mode, setMode] = useState<Mode>(initialMode);
   const [copied, setCopied] = useState(false);
+  const closeRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (open) closeRef.current?.focus();
+  }, [open]);
   // CodeBlock keeps this mounted between opens: each open starts on the default tab, not "Copied".
   const [wasOpen, setWasOpen] = useState(open);
   if (open !== wasOpen) {
@@ -99,14 +124,20 @@ export function CodePreview({ text, lang, open = true, onClose }: { text: string
       <button type="button" className="btn-ghost" onClick={copy}>
         {copied ? "Copied" : "Copy"}
       </button>
-      <button type="button" className="btn-ghost" onClick={onClose} autoFocus>
+      <button ref={closeRef} type="button" className="btn-ghost" onClick={onClose}>
         Close
         <Kbd hotkey="Escape" />
       </button>
     </div>
   );
   return (
-    <AppDialog scope="code-preview" label="File preview" open={open} onOpenChange={(next) => !next && onClose()} className="code-preview">
+    <AppDialog
+      scope="code-preview"
+      label="File preview"
+      open={open}
+      onOpenChange={(next) => !next && onClose()}
+      className="code-preview"
+    >
       {renderable ? (
         <Tabs className="code-preview-tabs" value={mode} onValueChange={(next) => next && setMode(next as Mode)}>
           {bar}

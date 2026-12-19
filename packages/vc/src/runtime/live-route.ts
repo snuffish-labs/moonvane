@@ -44,7 +44,12 @@ export function installRouting(win: Win, appOrigin: string): void {
 
   const open = win.XMLHttpRequest?.prototype.open as ((this: XMLHttpRequest, ...args: unknown[]) => void) | undefined;
   if (open) {
-    win.XMLHttpRequest.prototype.open = function (this: XMLHttpRequest, method: string, url: string | URL, ...rest: unknown[]) {
+    win.XMLHttpRequest.prototype.open = function (
+      this: XMLHttpRequest,
+      method: string,
+      url: string | URL,
+      ...rest: unknown[]
+    ) {
       return open.call(this, method, to(url), ...rest);
     } as XMLHttpRequest["open"];
   }

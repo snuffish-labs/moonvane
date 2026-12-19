@@ -30,22 +30,47 @@ export interface AppPopoverProps {
  * The app's small anchored panel (usage, alerts, inbox, session settings) on ui-sdk's Popover.
  * Non-modal: it closes on focus-out, window blur and outside press, which `sticky` turns off.
  */
-export function AppPopover({ trigger, label, popupLabel, triggerClassName, className, open, onOpenChange, sticky = false, align = "end", children }: AppPopoverProps) {
+export function AppPopover({
+  trigger,
+  label,
+  popupLabel,
+  triggerClassName,
+  className,
+  open,
+  onOpenChange,
+  sticky = false,
+  align = "end",
+  children,
+}: AppPopoverProps) {
+  const contentLabel = popupLabel ?? label;
   return (
     <Popover
-      open={open}
+      {...(open !== undefined ? { open } : {})}
       onOpenChange={(next, details) => {
-        if (!next && sticky && (details.reason === "focus-out" || details.reason === "window-blur" || details.reason === "outside-press")) {
+        if (
+          !next &&
+          sticky &&
+          (details.reason === "focus-out" || details.reason === "window-blur" || details.reason === "outside-press")
+        ) {
           details.cancel();
           return;
         }
         onOpenChange?.(next);
       }}
     >
-      <PopoverTrigger className={triggerClassName} aria-label={label}>
+      <PopoverTrigger
+        {...(triggerClassName !== undefined ? { className: triggerClassName } : {})}
+        {...(label !== undefined ? { "aria-label": label } : {})}
+      >
         {trigger}
       </PopoverTrigger>
-      <PopoverContent className={className ? `app-pop ${className}` : "app-pop"} aria-label={popupLabel ?? label} side="bottom" align={align} sideOffset={5}>
+      <PopoverContent
+        className={className ? `app-pop ${className}` : "app-pop"}
+        {...(contentLabel !== undefined ? { "aria-label": contentLabel } : {})}
+        side="bottom"
+        align={align}
+        sideOffset={5}
+      >
         {children}
       </PopoverContent>
     </Popover>

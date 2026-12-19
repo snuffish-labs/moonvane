@@ -1,13 +1,22 @@
-import { useAppHotkeys, type Hotkey } from "@tanstack/react-hotkeys";
+import { type Hotkey, useAppHotkeys } from "@tanstack/react-hotkeys";
 import { Toolbar, ToolbarButton } from "@ui-sdk/react/toolbar";
-import { useEffect, useRef, useState, type FormEvent } from "react";
-import { Kbd } from "../chrome/Hotkeys";
+import { type FormEvent, useEffect, useRef, useState } from "react";
+import {
+  type DrawTool,
+  frameKeyEvent,
+  LIVE_MAX_ANNOTATIONS,
+  type LiveAnnotation,
+  type LiveMode,
+  type LiveParentMsg,
+  liveMessage,
+} from "../../shared/frame-protocol";
 import { CAPS, type LiveCard, type LiveWhyRecord } from "../../shared/protocol";
-import { LIVE_MAX_ANNOTATIONS, frameKeyEvent, liveMessage, type DrawTool, type LiveAnnotation, type LiveMode, type LiveParentMsg } from "../../shared/frame-protocol";
+import { Kbd } from "../chrome/Hotkeys";
 
 import { LIVE_KEY } from "../chrome/pane-keys";
-import { DrawTools, type DrawToolSpec } from "./DrawTools";
+import { type DrawToolSpec, DrawTools } from "./DrawTools";
 import { ViewWidths, ZoomControl } from "./ZoomControl";
+
 /** The pane's own key (src/web/chrome/pane-keys.ts). */
 export { LIVE_KEY };
 
@@ -55,22 +64,45 @@ export function whyRecords(answer: LiveWhyAnswer, hits: string[] | undefined): L
 }
 
 /** The card beside a picked element: the decision records that put it there, or why there are none. */
-function WhyCard({ answer, hits, gone, onOpenRecord }: { answer: LiveWhyAnswer | undefined; hits: string[] | undefined; gone: boolean; onOpenRecord?: (id: string) => void }) {
+function WhyCard({
+  answer,
+  hits,
+  gone,
+  onOpenRecord,
+}: {
+  answer: LiveWhyAnswer | undefined;
+  hits: string[] | undefined;
+  gone: boolean;
+  onOpenRecord?: (id: string) => void;
+}) {
   const records = answer ? whyRecords(answer, hits) : null;
   // Matching by selector needs the element's page; once the frame has moved on there is nothing to test.
-  if (answer && !records && gone) return <div className="live-why muted">Its page is no longer open, so it cannot be matched. Pick it again on that page to see its decision.</div>;
+  if (answer && !records && gone)
+    return (
+      <div className="live-why muted">
+        Its page is no longer open, so it cannot be matched. Pick it again on that page to see its decision.
+      </div>
+    );
   if (!answer || !records) return <div className="live-why muted">Looking for the decision behind it…</div>;
-  if (!records.length) return <div className="live-why muted">{answer.note ?? "No decision record is behind this element."}</div>;
+  if (!records.length)
+    return <div className="live-why muted">{answer.note ?? "No decision record is behind this element."}</div>;
   return (
     <div className="live-why">
       {records.map((r) => (
         <div key={r.id} className="live-why-record">
-          <button className="live-why-open" title="Open this record in History's Decisions tab, with its mockup" onClick={() => onOpenRecord?.(r.id)}>
+          <button
+            type="button"
+            className="live-why-open"
+            title="Open this record in History's Decisions tab, with its mockup"
+            onClick={() => onOpenRecord?.(r.id)}
+          >
             Decision {r.id} · {r.topic}
           </button>
           <span className="live-why-pick">
             {r.picked.length ? `Picked ${r.picked.join(", ")}` : "Agreed as shown"}
-            {r.recommended.length ? ` · ${r.followed === false ? "overrode" : "followed"} the recommendation${r.confidence ? ` (confidence ${r.confidence})` : ""}` : ""}
+            {r.recommended.length
+              ? ` · ${r.followed === false ? "overrode" : "followed"} the recommendation${r.confidence ? ` (confidence ${r.confidence})` : ""}`
+              : ""}
             {r.mockup ? " · mockup" : ""}
           </span>
           {r.rows.length > 0 && <span className="live-why-rows">{r.rows.map((row) => row.label).join(" · ")}</span>}
@@ -96,7 +128,11 @@ const KIND = { comment: "✎", draw: "▭", pick: "⌖" } as const;
 /** One line for a queued note: what it is on, and what the user wrote. */
 export function annotationLabel(a: LiveAnnotation): string {
   const el = a.kind === "draw" ? a.elements[0] : a.element;
-  const what = el ? (el.text ? `“${el.text.length > 40 ? el.text.slice(0, 39) + "…" : el.text}”` : el.selector.split(" > ").at(-1)!) : "an area";
+  const what = el
+    ? el.text
+      ? `“${el.text.length > 40 ? `${el.text.slice(0, 39)}…` : el.text}”`
+      : (el.selector.split(" > ").at(-1) ?? el.selector)
+    : "an area";
   return a.note.trim() ? `${what}: ${a.note.trim()}` : what;
 }
 
@@ -112,13 +148,35 @@ export function queueItems(q: Queue): { load: string; item: LiveAnnotation }[] {
 }
 
 export function setLoad(q: Queue, load: string, items: LiveAnnotation[]): Queue {
-  return { order: q.order.includes(load) ? q.order : [...q.order, load], byLoad: { ...q.byLoad, [load]: items }, current: load };
+  return {
+    order: q.order.includes(load) ? q.order : [...q.order, load],
+    byLoad: { ...q.byLoad, [load]: items },
+    current: load,
+  };
 }
 
 const MODES: { mode: LiveMode; label: string; on: string; key: Hotkey; title: string }[] = [
-  { mode: "comment", label: "Comment", on: "Commenting", key: "C", title: "Click any element of your app and say what to change" },
-  { mode: "draw", label: "Draw", on: "Drawing", key: "D", title: "Drag a box over an area, or draw with the pen and arrows; Claude gets a cropped image" },
-  { mode: "pick", label: "Pick", on: "Picking", key: "P", title: "Click elements to point Claude at them; Shift-click adds more" },
+  {
+    mode: "comment",
+    label: "Comment",
+    on: "Commenting",
+    key: "C",
+    title: "Click any element of your app and say what to change",
+  },
+  {
+    mode: "draw",
+    label: "Draw",
+    on: "Drawing",
+    key: "D",
+    title: "Drag a box over an area, or draw with the pen and arrows; Claude gets a cropped image",
+  },
+  {
+    mode: "pick",
+    label: "Pick",
+    on: "Picking",
+    key: "P",
+    title: "Click elements to point Claude at them; Shift-click adds more",
+  },
 ];
 // The frame handles these keys itself (src/runtime/live.ts), so they are labels here, not app hotkeys.
 const TOOLS: DrawToolSpec[] = [
@@ -127,10 +185,217 @@ const TOOLS: DrawToolSpec[] = [
   { tool: "arrow", label: "↗ Arrow", key: "A" },
 ];
 
-/** The Live pane: the user's running app, framed through vc's live port, with Comment, Draw and Pick. */
-export function LivePane({ live, onOpen, onCloseApp, onExit, exitLabel, onSend, sentSignal, disabled, onFrameKey, onMaximize, maximized, sendRef, onWhy, why, onOpenRecord }: Props) {
-  const frame = useRef<HTMLIFrameElement>(null);
+function LiveQueue({
+  items,
+  currentLoad,
+  onRemove,
+  onWhy,
+  why,
+  hits,
+  onOpenRecord,
+}: {
+  items: { load: string; item: LiveAnnotation }[];
+  currentLoad: string | null;
+  onRemove: (load: string, item: LiveAnnotation) => void;
+  onWhy: Props["onWhy"];
+  why: Props["why"];
+  hits: Record<string, string[]>;
+  onOpenRecord: Props["onOpenRecord"];
+}) {
+  if (!items.length) return null;
+  return (
+    <ol className="live-queue" aria-label="Notes to send">
+      {items.map(({ load, item }, i) => (
+        <li key={`${load}:${item.id}`}>
+          <b aria-hidden="true">
+            {KIND[item.kind]}
+            {i + 1}
+          </b>
+          <span className="live-queue-text">{annotationLabel(item)}</span>
+          {item.kind !== "draw" && item.element.source && (
+            <span
+              className="live-queue-src"
+              title={`Where the page says this element's code is: ${item.element.source.file}`}
+            >
+              {item.element.source.file.split("/").at(-1)}
+            </span>
+          )}
+          <button type="button" aria-label={`Remove note ${i + 1}`} title="Remove" onClick={() => onRemove(load, item)}>
+            ×
+          </button>
+          {item.kind === "pick" && onWhy && (
+            <WhyCard
+              answer={why?.[item.id]}
+              hits={hits[item.id]}
+              gone={load !== currentLoad}
+              {...(onOpenRecord ? { onOpenRecord } : {})}
+            />
+          )}
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+function LiveFooter({
+  live,
+  page,
+  itemsCount,
+  note,
+  setNote,
+  disabled,
+  over,
+  canSend,
+  onSend,
+  onExit,
+  exitLabel,
+}: {
+  live: LiveCard | null;
+  page: { url: string; frameUrl: string; title: string } | null;
+  itemsCount: number;
+  note: string;
+  setNote: (v: string) => void;
+  disabled: boolean;
+  over: number;
+  canSend: boolean;
+  onSend: () => void;
+  onExit: () => void;
+  exitLabel: string;
+}) {
   const hotkeys = useAppHotkeys();
+  const pageLabel = live ? (page ? page.url : `Loading ${live.target}…`) : "No app open";
+  const notePlaceholder = itemsCount
+    ? `${itemsCount} note${itemsCount === 1 ? "" : "s"} · anything to add…`
+    : "Comment, draw or pick on the app, or type a note…";
+  return (
+    <div className="sfoot">
+      <span className="live-page" title={page?.title}>
+        {pageLabel}
+      </span>
+      {live && (
+        <>
+          <input
+            className="screen-note"
+            aria-label="Message about the app"
+            placeholder={notePlaceholder}
+            value={note}
+            maxLength={CAPS.message}
+            disabled={disabled}
+            onChange={(e) => setNote(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+                e.preventDefault();
+                onSend();
+              }
+            }}
+          />
+          {over > 0 && (
+            <span className="live-over" role="status">
+              ✗ {itemsCount} notes: Send takes {LIVE_MAX_ANNOTATIONS} at a time. Remove {over} to send.
+            </span>
+          )}
+          <button type="button" className="send" onClick={onSend} disabled={!canSend}>
+            Send to Claude
+            <Kbd hotkey={hotkeys["screen.send"]} />
+          </button>
+        </>
+      )}
+      <button type="button" className={live ? "mode-off live-exit" : "send"} onClick={onExit}>
+        {exitLabel}
+      </button>
+    </div>
+  );
+}
+
+function LiveHeader({
+  live,
+  typed,
+  setTyped,
+  onSubmit,
+  onReload,
+  onCloseApp,
+  onMaximize,
+  maximized,
+}: {
+  live: LiveCard | null;
+  typed: string;
+  setTyped: (v: string) => void;
+  onSubmit: (e: FormEvent) => void;
+  onReload: () => void;
+  onCloseApp: () => void;
+  onMaximize: Props["onMaximize"];
+  maximized: boolean | undefined;
+}) {
+  const hotkeys = useAppHotkeys();
+  return (
+    <div className="pane-h">
+      <form className="live-url" onSubmit={onSubmit}>
+        <span className="live-dot" aria-hidden="true">
+          ●
+        </span>
+        <span>Live</span>
+        <input
+          aria-label="App URL on this machine"
+          placeholder="http://localhost:5173/"
+          value={typed}
+          onChange={(e) => setTyped(e.target.value)}
+          spellCheck={false}
+        />
+        <button
+          className="mode-off"
+          type="submit"
+          title="Open this page of your app in the pane (localhost, 127.0.0.1 or [::1] only)"
+        >
+          Open
+        </button>
+      </form>
+      <span className="row pane-tools">
+        {live && (
+          <button type="button" className="mode-off" title="Load the page again" onClick={onReload}>
+            ↻ Reload
+          </button>
+        )}
+        {live && (
+          <button type="button" className="mode-off" title="Close the app: vc stops serving it" onClick={onCloseApp}>
+            ✕ Close app
+          </button>
+        )}
+        {onMaximize && (
+          <button
+            type="button"
+            className={maximized ? "mode-on" : "mode-off"}
+            aria-pressed={Boolean(maximized)}
+            title={maximized ? "Bring the chat back" : "Hide the chat so the app fills the window"}
+            onClick={onMaximize}
+          >
+            {maximized ? "⤡ Restore" : "⤢ Maximize"}
+            <Kbd hotkey={hotkeys["layout.maximize"]} />
+          </button>
+        )}
+      </span>
+    </div>
+  );
+}
+
+/** The Live pane: the user's running app, framed through vc's live port, with Comment, Draw and Pick. */
+export function LivePane({
+  live,
+  onOpen,
+  onCloseApp,
+  onExit,
+  exitLabel,
+  onSend,
+  sentSignal,
+  disabled,
+  onFrameKey,
+  onMaximize,
+  maximized,
+  sendRef,
+  onWhy,
+  why,
+  onOpenRecord,
+}: Props) {
+  const frame = useRef<HTMLIFrameElement>(null);
   const frameKey = useRef(onFrameKey);
   frameKey.current = onFrameKey;
   const [typed, setTyped] = useState(live?.target ?? "");
@@ -174,26 +439,42 @@ export function LivePane({ live, onOpen, onCloseApp, onExit, exitLabel, onSend, 
     post({ vc: "parent", type: "live-clear" });
   }, [sentSignal]);
 
+  const handleReady = (m: { url: string; title: string }, card: LiveCard) => {
+    setPage({ url: appUrl(m.url, card), frameUrl: m.url, title: m.title });
+    // A new page in the frame starts with the pane's view and tool.
+    postView();
+    if (mode) post({ vc: "parent", type: "live-mode", mode, tool });
+  };
+  const handleModeMsg = (nextMode: LiveMode | null, nextTool: DrawTool | undefined) => {
+    setMode(nextMode);
+    if (nextTool) setTool(nextTool);
+  };
+  const handleKeyMsg = (m: Extract<NonNullable<ReturnType<typeof liveMessage>>, { type: "key" }>) => {
+    const ev = frameKeyEvent(m);
+    if (ev) frameKey.current?.(ev);
+  };
+
   useEffect(() => {
     if (!live || !liveOrigin) return;
     const onMessage = (e: MessageEvent) => {
       const m = liveMessage(e, frame.current?.contentWindow, liveOrigin);
       if (!m) return;
-      if (m.type === "ready") {
-        setPage({ url: appUrl(m.url, live), frameUrl: m.url, title: m.title });
-        // A new page in the frame starts with the pane's view and tool.
-        postView();
-        if (mode) post({ vc: "parent", type: "live-mode", mode, tool });
-      } else if (m.type === "annotations") {
-        setQueue((q) => setLoad(q, m.load, m.items));
-      } else if (m.type === "mode") {
-        setMode(m.mode);
-        if (m.tool) setTool(m.tool);
-      } else if (m.type === "key") {
-        const ev = frameKeyEvent(m);
-        if (ev) frameKey.current?.(ev);
-      } else if (m.type === "match") {
-        setHits((h) => ({ ...h, [m.pick]: m.hits }));
+      switch (m.type) {
+        case "ready":
+          handleReady(m, live);
+          return;
+        case "annotations":
+          setQueue((q) => setLoad(q, m.load, m.items));
+          return;
+        case "mode":
+          handleModeMsg(m.mode, m.tool);
+          return;
+        case "key":
+          handleKeyMsg(m);
+          return;
+        case "match":
+          setHits((h) => ({ ...h, [m.pick]: m.hits }));
+          return;
       }
     };
     window.addEventListener("message", onMessage);
@@ -214,11 +495,19 @@ export function LivePane({ live, onOpen, onCloseApp, onExit, exitLabel, onSend, 
     if (!why) return;
     for (const { load, item } of items) {
       const a = why[item.id];
-      if (item.kind !== "pick" || !a || a.via !== "selector" || matchAsked.current.has(item.id)) continue;
       // Only this load's frame has the element; a pick on an earlier page says so on its card.
-      if (load !== queue.current) continue;
+      if (
+        item.kind !== "pick" ||
+        !a ||
+        a.via !== "selector" ||
+        matchAsked.current.has(item.id) ||
+        load !== queue.current
+      )
+        continue;
       matchAsked.current.add(item.id);
-      const rows = a.records.flatMap((r) => r.rows.flatMap((row) => (row.selector ? [{ key: `${r.id}:${row.id}`, selector: row.selector }] : [])));
+      const rows = a.records.flatMap((r) =>
+        r.rows.flatMap((row) => (row.selector ? [{ key: `${r.id}:${row.id}`, selector: row.selector }] : [])),
+      );
       if (!rows.length) setHits((h) => ({ ...h, [item.id]: [] }));
       else post({ vc: "parent", type: "live-match", pick: item.id, selector: item.element.selector, rows });
     }
@@ -232,7 +521,7 @@ export function LivePane({ live, onOpen, onCloseApp, onExit, exitLabel, onSend, 
   // A cross-origin frame cannot be told to reload; loading its current page again does the same.
   const reload = () => {
     if (!frame.current || !live) return;
-    frame.current.src = page?.frameUrl && page.frameUrl.startsWith(liveOrigin + "/") ? page.frameUrl : live.url;
+    frame.current.src = page?.frameUrl.startsWith(`${liveOrigin}/`) ? page.frameUrl : live.url;
   };
   const toggle = (m: LiveMode) => {
     const next = mode === m ? null : m;
@@ -246,53 +535,55 @@ export function LivePane({ live, onOpen, onCloseApp, onExit, exitLabel, onSend, 
   const remove = (load: string, item: LiveAnnotation) => {
     // The frame owns this load's notes and reports the list again; earlier loads are the pane's alone.
     if (load === queue.current) post({ vc: "parent", type: "live-remove", id: item.id });
-    else setQueue((q) => ({ ...q, byLoad: { ...q.byLoad, [load]: (q.byLoad[load] ?? []).filter((x) => x.id !== item.id) } }));
+    else
+      setQueue((q) => ({
+        ...q,
+        byLoad: { ...q.byLoad, [load]: (q.byLoad[load] ?? []).filter((x) => x.id !== item.id) },
+      }));
   };
   // The server takes at most LIVE_MAX_ANNOTATIONS notes per Send, and a Send empties the whole queue:
   // past the cap Send waits until the user removes some, rather than dropping the rest unseen.
   const over = Math.max(0, items.length - LIVE_MAX_ANNOTATIONS);
   const canSend = !disabled && Boolean(live) && over === 0 && (items.length > 0 || note.trim().length > 0);
   const send = () => {
-    if (canSend) onSend(items.map((x) => x.item), note.trim());
+    if (canSend)
+      onSend(
+        items.map((x) => x.item),
+        note.trim(),
+      );
   };
   if (sendRef) sendRef.current = send;
-  useEffect(() => () => void (sendRef && (sendRef.current = null)), [sendRef]);
+  useEffect(() => {
+    return () => {
+      if (sendRef) sendRef.current = null;
+    };
+  }, [sendRef]);
+
+  const frameStyle = { ...(viewWidth ? { width: viewWidth, flex: "none" } : {}), ...(zoom !== 1 ? { zoom } : {}) };
 
   return (
     <div className="pane live">
-      <div className="pane-h">
-        <form className="live-url" onSubmit={submit}>
-          <span className="live-dot" aria-hidden="true">●</span>
-          <span>Live</span>
-          <input aria-label="App URL on this machine" placeholder="http://localhost:5173/" value={typed} onChange={(e) => setTyped(e.target.value)} spellCheck={false} />
-          <button className="mode-off" type="submit" title="Open this page of your app in the pane (localhost, 127.0.0.1 or [::1] only)">
-            Open
-          </button>
-        </form>
-        <span className="row pane-tools">
-          {live && (
-            <button className="mode-off" title="Load the page again" onClick={reload}>
-              ↻ Reload
-            </button>
-          )}
-          {live && (
-            <button className="mode-off" title="Close the app: vc stops serving it" onClick={onCloseApp}>
-              ✕ Close app
-            </button>
-          )}
-          {onMaximize && (
-            <button className={maximized ? "mode-on" : "mode-off"} aria-pressed={Boolean(maximized)} title={maximized ? "Bring the chat back" : "Hide the chat so the app fills the window"} onClick={onMaximize}>
-              {maximized ? "⤡ Restore" : "⤢ Maximize"}
-              <Kbd hotkey={hotkeys["layout.maximize"]} />
-            </button>
-          )}
-        </span>
-      </div>
+      <LiveHeader
+        live={live}
+        typed={typed}
+        setTyped={setTyped}
+        onSubmit={submit}
+        onReload={reload}
+        onCloseApp={onCloseApp}
+        onMaximize={onMaximize}
+        maximized={maximized}
+      />
       {live && (
         <Toolbar className="pane-view" aria-label="Notes and view">
           <span className="row live-modes">
             {MODES.map((m) => (
-              <ToolbarButton key={m.mode} className={mode === m.mode ? "mode-on" : "mode-off"} aria-pressed={mode === m.mode} title={m.title} onClick={() => toggle(m.mode)}>
+              <ToolbarButton
+                key={m.mode}
+                className={mode === m.mode ? "mode-on" : "mode-off"}
+                aria-pressed={mode === m.mode}
+                title={m.title}
+                onClick={() => toggle(m.mode)}
+              >
                 {mode === m.mode ? m.on : m.label}
                 <Kbd hotkey={m.key} />
               </ToolbarButton>
@@ -301,7 +592,12 @@ export function LivePane({ live, onOpen, onCloseApp, onExit, exitLabel, onSend, 
           </span>
           <ViewWidths width={viewWidth} onWidth={setViewWidth} what="app" />
           <ZoomControl zoom={zoom} onZoom={setZoom} />
-          <ToolbarButton className={dark ? "mode-on" : "mode-off"} aria-pressed={dark} title="Ask the app for its dark theme (color-scheme, the dark class and data-theme on <html>)" onClick={() => setDark(!dark)}>
+          <ToolbarButton
+            className={dark ? "mode-on" : "mode-off"}
+            aria-pressed={dark}
+            title="Ask the app for its dark theme (color-scheme, the dark class and data-theme on <html>)"
+            onClick={() => setDark(!dark)}
+          >
             ☾ Dark
           </ToolbarButton>
         </Toolbar>
@@ -314,71 +610,37 @@ export function LivePane({ live, onOpen, onCloseApp, onExit, exitLabel, onSend, 
             className="screen-frame live-frame"
             title={`Live: ${live.target}`}
             src={live.url}
-            style={{ ...(viewWidth ? { width: viewWidth, flex: "none" } : {}), ...(zoom !== 1 ? { zoom } : {}) }}
+            style={frameStyle}
             onLoad={() => postView()}
           />
         </div>
       ) : (
-        <div className="pane-empty">Open a page of your running app (a dev server on this machine) to use it here and leave notes on it.</div>
+        <div className="pane-empty">
+          Open a page of your running app (a dev server on this machine) to use it here and leave notes on it.
+        </div>
       )}
-      {items.length > 0 && (
-        <ol className="live-queue" aria-label="Notes to send">
-          {items.map(({ load, item }, i) => (
-            <li key={`${load}:${item.id}`}>
-              <b aria-hidden="true">
-                {KIND[item.kind]}
-                {i + 1}
-              </b>
-              <span className="live-queue-text">{annotationLabel(item)}</span>
-              {item.kind !== "draw" && item.element.source && (
-                <span className="live-queue-src" title={`Where the page says this element's code is: ${item.element.source.file}`}>
-                  {item.element.source.file.split("/").at(-1)}
-                </span>
-              )}
-              <button aria-label={`Remove note ${i + 1}`} title="Remove" onClick={() => remove(load, item)}>
-                ×
-              </button>
-              {item.kind === "pick" && onWhy && <WhyCard answer={why?.[item.id]} hits={hits[item.id]} gone={load !== queue.current} onOpenRecord={onOpenRecord} />}
-            </li>
-          ))}
-        </ol>
-      )}
-      <div className="sfoot">
-        <span className="live-page" title={page?.title}>
-          {live ? (page ? page.url : `Loading ${live.target}…`) : "No app open"}
-        </span>
-        {live && (
-          <>
-            <input
-              className="screen-note"
-              aria-label="Message about the app"
-              placeholder={items.length ? `${items.length} note${items.length === 1 ? "" : "s"} · anything to add…` : "Comment, draw or pick on the app, or type a note…"}
-              value={note}
-              maxLength={CAPS.message}
-              disabled={disabled}
-              onChange={(e) => setNote(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && !e.nativeEvent.isComposing) {
-                  e.preventDefault();
-                  send();
-                }
-              }}
-            />
-            {over > 0 && (
-              <span className="live-over" role="status">
-                ✗ {items.length} notes: Send takes {LIVE_MAX_ANNOTATIONS} at a time. Remove {over} to send.
-              </span>
-            )}
-            <button className="send" onClick={send} disabled={!canSend}>
-              Send to Claude
-              <Kbd hotkey={hotkeys["screen.send"]} />
-            </button>
-          </>
-        )}
-        <button className={live ? "mode-off live-exit" : "send"} onClick={onExit}>
-          {exitLabel}
-        </button>
-      </div>
+      <LiveQueue
+        items={items}
+        currentLoad={queue.current}
+        onRemove={remove}
+        onWhy={onWhy}
+        why={why}
+        hits={hits}
+        onOpenRecord={onOpenRecord}
+      />
+      <LiveFooter
+        live={live}
+        page={page}
+        itemsCount={items.length}
+        note={note}
+        setNote={setNote}
+        disabled={disabled}
+        over={over}
+        canSend={canSend}
+        onSend={send}
+        onExit={onExit}
+        exitLabel={exitLabel}
+      />
     </div>
   );
 }

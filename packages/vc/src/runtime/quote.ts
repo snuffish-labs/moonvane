@@ -10,11 +10,21 @@ export function installQuote(ctx: RuntimeCtx): void {
     selTimer = setTimeout(() => {
       const sel = win.getSelection();
       const text = sel && !sel.isCollapsed && sel.rangeCount ? sel.toString().trim() : "";
-      if (!text || (sel?.anchorNode && (list.contains(sel.anchorNode) || sel.anchorNode.parentElement?.closest(".vc-comment")))) {
-        return post({ vc: "screen", type: "selection", text: "", rect: null });
+      if (
+        !sel ||
+        !text ||
+        (sel.anchorNode && (list.contains(sel.anchorNode) || sel.anchorNode.parentElement?.closest(".vc-comment")))
+      ) {
+        post({ vc: "screen", type: "selection", text: "", rect: null });
+        return;
       }
-      const r = sel!.getRangeAt(0).getBoundingClientRect();
-      post({ vc: "screen", type: "selection", text: text.slice(0, QUOTE_MAX), rect: { x: r.left, y: r.top, w: r.width, h: r.height } });
+      const r = sel.getRangeAt(0).getBoundingClientRect();
+      post({
+        vc: "screen",
+        type: "selection",
+        text: text.slice(0, QUOTE_MAX),
+        rect: { x: r.left, y: r.top, w: r.width, h: r.height },
+      });
     }, 120);
   };
   doc.addEventListener("selectionchange", reportSelection);

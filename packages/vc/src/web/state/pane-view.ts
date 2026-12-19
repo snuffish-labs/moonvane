@@ -16,7 +16,14 @@ export type PaneState = {
   finder: boolean;
 };
 
-export const initialPane: PaneState = { viewing: null, compare: null, live: false, strip: false, sheet: false, finder: false };
+export const initialPane: PaneState = {
+  viewing: null,
+  compare: null,
+  live: false,
+  strip: false,
+  sheet: false,
+  finder: false,
+};
 
 export type PaneEvent =
   | { type: "view"; id: string | null }

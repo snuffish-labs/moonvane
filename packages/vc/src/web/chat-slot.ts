@@ -1,6 +1,6 @@
+import type { Card, CardAnswer, SubagentInfo } from "@kladler/core/protocol";
 import type { UIMessage } from "@tanstack/ai";
 import type { ReactNode } from "react";
-import type { Card, CardAnswer, SubagentInfo } from "@kladler/core/protocol";
 
 /** A pasted image waiting to go with the next message. */
 export type SlotAttachment = { id: string; mimeType: string; data: string };

@@ -1,13 +1,14 @@
 import { useCallback, useSyncExternalStore } from "react";
 
-const list = (query: string): MediaQueryList | null => (typeof window !== "undefined" && typeof window.matchMedia === "function" ? window.matchMedia(query) : null);
+const list = (query: string): MediaQueryList | null =>
+  typeof window !== "undefined" && typeof window.matchMedia === "function" ? window.matchMedia(query) : null;
 
 /** Whether `query` matches now, re-rendering when it changes; false where there is no `matchMedia`. */
 export function useMediaQuery(query: string): boolean {
   const subscribe = useCallback(
     (onChange: () => void) => {
       const l = list(query);
-      if (!l) return () => {};
+      if (!l) return () => undefined;
       l.addEventListener("change", onChange);
       return () => l.removeEventListener("change", onChange);
     },

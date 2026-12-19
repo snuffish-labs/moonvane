@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useRef, useState } from "react";
-import { attachmentProblem, readImage, type Attachment } from "./images";
+import { type Attachment, attachmentProblem, readImage } from "./images";
 
 /**
  * The composer's pasted images, owned above the chat and the screen pane so every Send path
@@ -52,10 +52,7 @@ export function useAttachments(onError: (message: string) => void) {
     if (list.length) set([]);
     return list;
   }, [set]);
-  return useMemo(
-    () => ({ attachments, attach, remove, replace, take }),
-    [attachments, attach, remove, replace, take],
-  );
+  return useMemo(() => ({ attachments, attach, remove, replace, take }), [attachments, attach, remove, replace, take]);
 }
 
 export type Attachments = ReturnType<typeof useAttachments>;

@@ -1,6 +1,6 @@
-import type { ReactNode } from "react";
 import type { MessagePart, UIMessage } from "@tanstack/ai";
-import { BASH_FLAG, NOTICE_FLAG, type BashResult } from "../../shared/protocol";
+import type { ReactNode } from "react";
+import { BASH_FLAG, type BashResult, NOTICE_FLAG } from "../../shared/protocol";
 import { ChatMarkdown } from "./ChatMarkdown";
 import { CodeBlock } from "./CodeBlock";
 import { splitFences } from "./fences";
@@ -14,7 +14,14 @@ const SHOW_SCREEN = "mcp__vc__show_screen";
 /** Black-box text of a tool call: its command, path or short input summary. */
 function toolDetail(input: Record<string, unknown>): string {
   const pick = (k: string) => (typeof input[k] === "string" ? (input[k] as string) : undefined);
-  return pick("command") ?? pick("file_path") ?? pick("notebook_path") ?? pick("url") ?? pick("pattern") ?? JSON.stringify(input);
+  return (
+    pick("command") ??
+    pick("file_path") ??
+    pick("notebook_path") ??
+    pick("url") ??
+    pick("pattern") ??
+    JSON.stringify(input)
+  );
 }
 
 function toolInput(part: Extract<MessagePart, { type: "tool-call" }>): Record<string, unknown> {
@@ -35,14 +42,20 @@ export function toolLine(part: Extract<MessagePart, { type: "tool-call" }>): str
     return `▸ ${part.name} · ${[input.subagent_type, input.description].filter((x) => typeof x === "string" && x).join(" · ")}`;
   }
   const detail = toolDetail(input);
-  return `▸ ${part.name} · ${detail.length > 120 ? detail.slice(0, 120) + "…" : detail}`;
+  return `▸ ${part.name} · ${detail.length > 120 ? `${detail.slice(0, 120)}…` : detail}`;
 }
 
 export const partText = (m: UIMessage) => m.parts.map((p) => (p.type === "text" ? p.content : "")).join("");
 
 /** A `! <cmd>` result; empty output says so, a failure shows its exit code. */
 function BashOutput({ result }: { result: BashResult }) {
-  const status = result.timedOut ? "stopped after 2 minutes" : result.exitCode ? `exit code ${result.exitCode}` : result.exitCode === null ? "did not run to the end" : "";
+  const status = result.timedOut
+    ? "stopped after 2 minutes"
+    : result.exitCode
+      ? `exit code ${result.exitCode}`
+      : result.exitCode === null
+        ? "did not run to the end"
+        : "";
   return (
     <div className="msg-bash" data-failed={Boolean(status) || undefined}>
       <pre>{result.output || "(no output)"}</pre>
@@ -89,7 +102,9 @@ export function ChatItem({
     return message.metadata?.[NOTICE_FLAG] ? <div className="msg-notice">{partText(message)}</div> : null;
   }
   if (message.role === "user") {
-    const images = message.parts.flatMap((p) => (p.type === "image" && p.source.type === "data" ? [{ mimeType: p.source.mimeType, data: p.source.value }] : []));
+    const images = message.parts.flatMap((p) =>
+      p.type === "image" && p.source.type === "data" ? [{ mimeType: p.source.mimeType, data: p.source.value }] : [],
+    );
     const text = partText(message);
     return (
       // data-who: the turn's who line, drawn by CSS (::before), so the text stays the message's own.
@@ -106,31 +121,53 @@ export function ChatItem({
     );
   }
   if (message.role !== "assistant") return null;
-  const lastIndex = message.parts.length - 1;
+  return <AssistantParts parts={message.parts} results={results} live={live} />;
+}
+
+function isGroupableToolCall(part: ToolCallPart): boolean {
+  return part.name !== "AskUserQuestion" && part.name !== SHOW_SCREEN && !AGENT_TOOLS.has(part.name);
+}
+
+function isSkippablePart(part: MessagePart, isLive: boolean): boolean {
+  if (part.type === "tool-result") return true;
+  if (part.type === "tool-call") return part.name === "AskUserQuestion";
+  if (part.type === "text") return !part.content.trim();
+  if (part.type === "thinking") return !part.content.trim() && !isLive;
+  return true;
+}
+
+function AssistantParts({
+  parts,
+  results,
+  live,
+}: {
+  parts: MessagePart[];
+  results: Map<string, "done" | "error">;
+  live: boolean;
+}) {
+  const lastIndex = parts.length - 1;
   const out: ReactNode[] = [];
   let run: { start: number; calls: ToolCallPart[] } | null = null;
   /** Only the reply's first text part carries the who line: a multi-part reply is one turn. */
   let who = false;
   const flush = () => {
     if (!run) return;
-    if (run.calls.length >= GROUP_MIN) out.push(<ToolGroup key={`g${run.start}`} calls={run.calls} results={results} live={live} />);
+    if (run.calls.length >= GROUP_MIN)
+      out.push(<ToolGroup key={`g${run.start}`} calls={run.calls} results={results} live={live} />);
     else for (const c of run.calls) out.push(<ToolLine key={c.id} part={c} results={results} live={live} />);
     run = null;
   };
-  message.parts.forEach((part, i) => {
+  parts.forEach((part, i) => {
+    const isLive = live && i === lastIndex;
     // The question card shows AskUserQuestion; a tool line would repeat it. Results show as the line's status.
-    if (part.type === "tool-result" || (part.type === "tool-call" && part.name === "AskUserQuestion")) return;
+    // Parts that render nothing do not split a run of tool calls.
+    if (isSkippablePart(part, isLive)) return;
     // A subagent call stands alone, so its line can open the viewer.
-    if (part.type === "tool-call" && part.name !== SHOW_SCREEN && !AGENT_TOOLS.has(part.name)) {
+    if (part.type === "tool-call" && isGroupableToolCall(part)) {
       run ??= { start: i, calls: [] };
       run.calls.push(part);
       return;
     }
-    const isLive = live && i === lastIndex;
-    // Parts that render nothing do not split a run of tool calls.
-    if (part.type === "text" && !part.content.trim()) return;
-    if (part.type === "thinking" && !part.content.trim() && !isLive) return;
-    if (part.type !== "text" && part.type !== "thinking" && part.type !== "tool-call") return;
     flush();
     if (part.type === "text") {
       const first = !who;
@@ -141,7 +178,7 @@ export function ChatItem({
         </div>,
       );
     } else if (part.type === "thinking") out.push(<Thinking key={i} text={part.content} live={isLive} />);
-    else out.push(<ToolLine key={i} part={part} results={results} live={live} />);
+    else if (part.type === "tool-call") out.push(<ToolLine key={i} part={part} results={results} live={live} />);
   });
   flush();
   return <>{out}</>;
@@ -152,7 +189,15 @@ type ToolCallPart = Extract<MessagePart, { type: "tool-call" }>;
 /** Runs of this many tool calls or more fold into one collapsible group. */
 const GROUP_MIN = 3;
 
-function ToolLine({ part, results, live }: { part: ToolCallPart; results: Map<string, "done" | "error">; live: boolean }) {
+function ToolLine({
+  part,
+  results,
+  live,
+}: {
+  part: ToolCallPart;
+  results: Map<string, "done" | "error">;
+  live: boolean;
+}) {
   return (
     <div className="msg-tool" data-status={toolStatus(part, results, live)}>
       {toolLine(part)}
@@ -167,7 +212,15 @@ const shortName = (name: string) => name.replace(/^mcp__.+?__/, "");
  * A run of tool calls, folded: `12 tool calls · Read 6, Bash 6`. While one is running the
  * summary also shows that call, so the fold never hides what Claude is doing now.
  */
-function ToolGroup({ calls, results, live }: { calls: ToolCallPart[]; results: Map<string, "done" | "error">; live: boolean }) {
+function ToolGroup({
+  calls,
+  results,
+  live,
+}: {
+  calls: ToolCallPart[];
+  results: Map<string, "done" | "error">;
+  live: boolean;
+}) {
   const statuses = calls.map((c) => toolStatus(c, results, live));
   const failed = statuses.filter((s) => s === "error").length;
   const running = calls.find((_, i) => statuses[i] === "running");

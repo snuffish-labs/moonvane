@@ -1,6 +1,12 @@
-import { useEffect, useMemo, useRef, useSyncExternalStore, type RefObject } from "react";
-import { screenMessage, screenOrigin, type FrameMsg } from "../../shared/frame-protocol";
-import { FrameSession, type Carry, type DraftStore, type FrameSnapshot, type FrameTransport } from "../../shared/frame-session";
+import { type RefObject, useEffect, useMemo, useRef, useSyncExternalStore } from "react";
+import { type FrameMsg, screenMessage, screenOrigin } from "../../shared/frame-protocol";
+import {
+  type Carry,
+  type DraftStore,
+  FrameSession,
+  type FrameSnapshot,
+  type FrameTransport,
+} from "../../shared/frame-session";
 
 /** The screen frame's window as a transport: messages go to its origin, and only its own messages come back. */
 export function windowTransport(frame: () => HTMLIFrameElement | null, url: () => string): FrameTransport {
@@ -34,7 +40,10 @@ export function useFrameSession(o: UseFrameSession): { session: FrameSession; sn
   const session = useMemo(
     () =>
       new FrameSession({
-        transport: windowTransport(() => latest.current.frame.current, () => latest.current.url),
+        transport: windowTransport(
+          () => latest.current.frame.current,
+          () => latest.current.url,
+        ),
         drafts: () => latest.current.drafts,
         carry: () => latest.current.carry,
       }),

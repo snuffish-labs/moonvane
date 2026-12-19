@@ -50,12 +50,19 @@ export function topicOf(topics: Topic[], id: string | null | undefined): { topic
   return null;
 }
 
-export const latest = (topic: Topic): ScreenCard => topic.versions[topic.versions.length - 1]!;
+export const latest = (topic: Topic): ScreenCard => {
+  const last = topic.versions.at(-1);
+  if (!last) throw new Error(`Topic ${topic.name} has no versions`);
+  return last;
+};
 
 /** The screen a step or a click on the topic opens: its newest waiting version, else its latest. */
 export function openTarget(topic: Topic, inbox: ScreenCard[]): ScreenCard {
   const waiting = new Set(inbox.map((c) => c.id));
-  for (let i = topic.versions.length - 1; i >= 0; i--) if (waiting.has(topic.versions[i]!.id)) return topic.versions[i]!;
+  for (let i = topic.versions.length - 1; i >= 0; i--) {
+    const version = topic.versions[i];
+    if (version && waiting.has(version.id)) return version;
+  }
   return latest(topic);
 }
 

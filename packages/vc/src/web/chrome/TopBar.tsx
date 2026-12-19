@@ -39,22 +39,31 @@ export function TopBar(props: {
   return (
     <div className="bar">
       <span className="bar-title">Visual Companion</span>
-      <span className="bar-context" title={props.context}>{props.context}</span>
+      <span className="bar-context" title={props.context}>
+        {props.context}
+      </span>
       <Badge {...badgeOf(props.stopped, props.auth)} />
-      {!props.connected && !props.stopped && <span className="conn">{props.unreachable ? UNREACHABLE : "Reconnecting…"}</span>}
+      {!props.connected && !props.stopped && (
+        <span className="conn">{props.unreachable ? UNREACHABLE : "Reconnecting…"}</span>
+      )}
       <span className="spacer" />
       {props.onExport && !props.starting && (
         <button
+          type="button"
           className="btn-ghost"
           onClick={props.onExport}
           disabled={props.exporting}
-          title={props.exportNote ?? "Save every screen, your picks, comments, scores and contracts as one HTML file to share"}
+          title={
+            props.exportNote ??
+            "Save every screen, your picks, comments, scores and contracts as one HTML file to share"
+          }
         >
           {props.exporting ? "⇩ Exporting…" : "⇩ Export"}
         </button>
       )}
       {props.onShortcuts && !props.starting && (
         <button
+          type="button"
           className="btn-ghost btn-shortcuts"
           onClick={props.onShortcuts}
           aria-label="Keyboard shortcuts"

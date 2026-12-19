@@ -1,6 +1,6 @@
 import { pad, stateOf } from "../state/screen-topics";
 import { PHONE_QUERY, useMediaQuery } from "../state/useMediaQuery";
-import { FrameBody, versionLabel, type ScreenBrowse } from "./ContactStrip";
+import { FrameBody, type ScreenBrowse, versionLabel } from "./ContactStrip";
 
 /** "Sheet · 9 screens in 5 topics": the pane header's title while the sheet is open; the phone drops the topics. */
 export function sheetTitle(browse: ScreenBrowse, phone = false): string {
@@ -18,7 +18,7 @@ export function sheetTitle(browse: ScreenBrowse, phone = false): string {
 export function ContactSheet({ browse, current }: { browse: ScreenBrowse; current: string }) {
   const phone = useMediaQuery(PHONE_QUERY);
   return (
-    <div className="sheet" role="region" aria-label="Every screen, by topic">
+    <section className="sheet" aria-label="Every screen, by topic">
       {browse.topics.map((topic) => (
         <div className="sheet-row" key={topic.number}>
           <div className="sheet-topic">
@@ -28,18 +28,24 @@ export function ContactSheet({ browse, current }: { browse: ScreenBrowse; curren
               {topic.versions.length > 1 ? ` · ${topic.versions.length}${phone ? "" : " versions"}` : ""}
             </span>
           </div>
-          <div className="sheet-frames" role="group" aria-label={`${pad(topic.number)} ${topic.name}`}>
+          <fieldset className="sheet-frames" aria-label={`${pad(topic.number)} ${topic.name}`}>
             {topic.versions.map((v, i) => {
               const mark = stateOf(v, browse.inbox);
               return (
-                <button key={v.id} className="strip-frame" aria-current={v.id === current ? "true" : undefined} onClick={() => browse.onOpen(v.id)}>
+                <button
+                  type="button"
+                  key={v.id}
+                  className="strip-frame"
+                  aria-current={v.id === current ? "true" : undefined}
+                  onClick={() => browse.onOpen(v.id)}
+                >
                   <FrameBody label={versionLabel(topic, i, mark)} no={`v${i + 1}`} mark={mark} card={v} />
                 </button>
               );
             })}
-          </div>
+          </fieldset>
         </div>
       ))}
-    </div>
+    </section>
   );
 }

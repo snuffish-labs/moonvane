@@ -1,7 +1,15 @@
 import { useState } from "react";
-import { loadAlerts, newAudioContext, notificationsSupported, playTone, saveAlerts, type AlertSettings } from "./attention";
+import {
+  type AlertSettings,
+  loadAlerts,
+  newAudioContext,
+  notificationsSupported,
+  playTone,
+  saveAlerts,
+} from "./attention";
 
-const permission = (): NotificationPermission | "unsupported" => (notificationsSupported() ? Notification.permission : "unsupported");
+const permission = (): NotificationPermission | "unsupported" =>
+  notificationsSupported() ? Notification.permission : "unsupported";
 
 /**
  * The phone ⋯ menu's one alerts toggle, over the alerts settings.
@@ -42,7 +50,7 @@ export function useAlerts() {
     const ctx = newAudioContext();
     if (ctx) {
       playTone(ctx);
-      setTimeout(() => void ctx.close?.()?.catch?.(() => {}), 1000);
+      setTimeout(() => void ctx.close?.()?.catch?.(() => undefined), 1000);
     }
   };
 

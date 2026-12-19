@@ -14,14 +14,15 @@ export function pointerOverride(search: string): Pointer | null {
  * density), and keeps it in step with `(pointer: coarse)` unless the URL forces one. Returns the cleanup.
  */
 export function initPointer(root: HTMLElement = document.documentElement, win: Window = window): () => void {
+  const noop = () => undefined;
   const forced = pointerOverride(win.location.search);
   if (forced) {
     root.dataset.pointer = forced;
-    return () => {};
+    return noop;
   }
   if (typeof win.matchMedia !== "function") {
     root.dataset.pointer = "fine";
-    return () => {};
+    return noop;
   }
   const list = win.matchMedia(QUERY);
   const apply = () => {

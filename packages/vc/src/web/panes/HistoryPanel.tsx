@@ -3,9 +3,15 @@ import { useHotkey } from "@tanstack/react-hotkeys";
 import { SegmentedControl, SegmentedControlItem } from "@ui-sdk/react/segmented-control";
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@ui-sdk/react/tabs";
 import { Tree, TreeGroup, TreeItem, TreeItemLabel } from "@ui-sdk/react/tree";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { type KeyboardEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { cssEscape } from "../../shared/css-escape";
-import { SEARCH_MIN, type RecordSummary, type SkillRecordSummary, type SessionMatch, type SessionSummary } from "../../shared/protocol";
+import {
+  type RecordSummary,
+  SEARCH_MIN,
+  type SessionMatch,
+  type SessionSummary,
+  type SkillRecordSummary,
+} from "../../shared/protocol";
 import { ChatItem } from "../chat/ChatItem";
 import { Kbd } from "../chrome/Hotkeys";
 import { AppDialog } from "../ui/AppDialog";
@@ -73,7 +79,8 @@ export function groupByTime(sessions: SessionSummary[], now = Date.now()): [stri
     [OLDER, []],
   ]);
   for (const s of [...sessions].sort((a, b) => b.lastModified - a.lastModified)) {
-    groups.get(s.lastModified >= midnight.getTime() ? TODAY : s.lastModified >= weekAgo ? THIS_WEEK : OLDER)!.push(s);
+    const bucketKey = s.lastModified >= midnight.getTime() ? TODAY : s.lastModified >= weekAgo ? THIS_WEEK : OLDER;
+    groups.get(bucketKey)?.push(s);
   }
   return [...groups.entries()].filter(([, list]) => list.length > 0);
 }
@@ -105,7 +112,14 @@ export function HistoryPanel(props: HistoryProps) {
   const close = () => setOpen(false);
   // The tab list sits above both bodies and stays mounted, so arrow keys keep focus on it while the body changes.
   return (
-    <AppDialog scope="history" label="History" open={open} onOpenChange={(next) => !next && setOpen(false)} onClosed={props.onClose} className="history-dialog">
+    <AppDialog
+      scope="history"
+      label="History"
+      open={open}
+      onOpenChange={(next) => !next && setOpen(false)}
+      onClosed={props.onClose}
+      className="history-dialog"
+    >
       <Tabs className="history" value={tab} onValueChange={(next) => next && show(next as HistoryTab)}>
         <TabsList className="history-tabs" aria-label="History">
           <TabsTab value="sessions">Sessions</TabsTab>
@@ -115,7 +129,14 @@ export function HistoryPanel(props: HistoryProps) {
           <HistoryBody {...props} onClose={close} autoFocus={!tabsUsed} />
         </TabsPanel>
         <TabsPanel value="decisions" className="history-panel">
-          <DecisionsBody autoFocus={!tabsUsed} records={props.records ?? null} record={props.record ?? null} onOpen={(id) => props.onOpenRecord?.(id)} onClose={close} initial={props.openRecord ?? undefined} />
+          <DecisionsBody
+            autoFocus={!tabsUsed}
+            records={props.records ?? null}
+            record={props.record ?? null}
+            onOpen={(id) => props.onOpenRecord?.(id)}
+            onClose={close}
+            {...(props.openRecord ? { initial: props.openRecord } : {})}
+          />
         </TabsPanel>
       </Tabs>
     </AppDialog>
@@ -127,7 +148,12 @@ function ScreensBadge({ count }: { count: number }) {
   if (count <= 0) return null;
   const label = count === 1 ? "1 screen" : `${count} screens`;
   return (
-    <span className="history-screens" title={`${label}: Fork and continue brings them back`} role="img" aria-label={label}>
+    <span
+      className="history-screens"
+      title={`${label}: Fork and continue brings them back`}
+      role="img"
+      aria-label={label}
+    >
       ▣ {count}
     </span>
   );
@@ -137,10 +163,20 @@ function ScreensBadge({ count }: { count: number }) {
 const SEARCH_DEBOUNCE_MS = 250;
 
 /** Sessions whose title, folder or branch has the words, or whose conversation does (`snippets`). */
-export function filterSessions(sessions: SessionSummary[], query: string, snippets: Map<string, string>): SessionSummary[] {
+export function filterSessions(
+  sessions: SessionSummary[],
+  query: string,
+  snippets: Map<string, string>,
+): SessionSummary[] {
   const q = query.trim().toLowerCase();
   if (!q) return sessions;
-  return sessions.filter((s) => s.title.toLowerCase().includes(q) || s.cwd.toLowerCase().includes(q) || (s.gitBranch ?? "").toLowerCase().includes(q) || snippets.has(s.sessionId));
+  return sessions.filter(
+    (s) =>
+      s.title.toLowerCase().includes(q) ||
+      s.cwd.toLowerCase().includes(q) ||
+      (s.gitBranch ?? "").toLowerCase().includes(q) ||
+      snippets.has(s.sessionId),
+  );
 }
 
 const TALK_KEY = "vc.history.talkOnly";
@@ -173,7 +209,298 @@ const groupSelector = (key: string) => `.history-group[data-group="${cssEscape(k
 const groupValue = (key: string) => `group:${key}`;
 const isGroupValue = (value: string) => value.startsWith("group:");
 /** Focus is inside the session tree, which then handles the arrows, Enter and folding itself. */
-const focusInTree = () => document.activeElement instanceof HTMLElement && Boolean(document.activeElement.closest('[role="tree"]'));
+const focusInTree = () =>
+  document.activeElement instanceof HTMLElement && Boolean(document.activeElement.closest('[role="tree"]'));
+
+function HistoryPreviewPane({
+  chosen,
+  preview,
+  previewError,
+  shown,
+  talk,
+  setTalk,
+  canContinue,
+  switching,
+  onContinue,
+  onRetry,
+  chip,
+  chatBox,
+}: {
+  chosen: SessionSummary | null;
+  preview: { sessionId: string; cwd: string; messages: unknown[] } | null;
+  previewError: string | null;
+  shown: UIMessage[];
+  talk: boolean;
+  setTalk: (on: boolean) => void;
+  canContinue: boolean;
+  switching: boolean;
+  onContinue: () => void;
+  onRetry: (id: string) => void;
+  chip: (cwd: string) => React.ReactNode;
+  chatBox: React.RefObject<HTMLDivElement | null>;
+}) {
+  if (!chosen) {
+    return (
+      <div className="history-empty">
+        Pick a session to read it here. Nothing starts until you press Fork and continue.
+        <br />
+        <br />
+        ↑↓ to pick, ↵↵ to fork it.
+      </div>
+    );
+  }
+  return (
+    <>
+      <div className="history-preview-head">
+        <div>
+          <div className="history-title-row">
+            <div className="history-preview-title">{chosen.title}</div>
+            <ScreensBadge count={chosen.screens} />
+          </div>
+          <div className="history-meta">
+            {chip(chosen.cwd)}
+            {[chosen.gitBranch, ago(chosen.lastModified)].filter(Boolean).join(" · ")}
+          </div>
+        </div>
+        <div className="history-actions">
+          <SegmentedControl
+            className="history-talk"
+            aria-label="Show"
+            value={talk ? "talk" : "all"}
+            onValueChange={(next) => next && setTalk(next === "talk")}
+          >
+            <SegmentedControlItem value="talk">Talk only</SegmentedControlItem>
+            <SegmentedControlItem value="all">All</SegmentedControlItem>
+          </SegmentedControl>
+          <button type="button" className="btn-blue history-fork" disabled={!canContinue} onClick={onContinue}>
+            {switching ? "Forking…" : "Fork and continue"}
+            <Kbd hotkey="Enter" />
+          </button>
+        </div>
+      </div>
+      <div className="history-note">The original stays; this chat stops and stays in History.</div>
+      <div className="chat history-chat" ref={chatBox}>
+        {preview === null ? (
+          previewError ? (
+            <div className="history-error" role="alert" title={previewError}>
+              <span>Could not load this conversation. Its file may have moved.</span>
+              <button type="button" className="btn-ghost" onClick={() => onRetry(chosen.sessionId)}>
+                Try again
+              </button>
+            </div>
+          ) : (
+            <div className="history-empty">Loading conversation…</div>
+          )
+        ) : preview.messages.length === 0 ? (
+          <div className="history-empty">This session has no messages to show.</div>
+        ) : shown.length === 0 ? (
+          <div className="history-empty">Only tool calls in this session. Switch to All to see them.</div>
+        ) : (
+          shown.map((m) => <ChatItem key={m.id} message={m} />)
+        )}
+      </div>
+    </>
+  );
+}
+
+function HistoryEmpty({ sessions, q }: { sessions: SessionSummary[]; q: string }) {
+  if (sessions.length === 0) return <div className="history-empty">No past sessions yet.</div>;
+  if (q) {
+    return (
+      <div className="history-empty">
+        No sessions match “{q}”.
+        <br />
+        Esc clears the search.
+      </div>
+    );
+  }
+  return <div className="history-empty">No sessions in this folder.</div>;
+}
+
+function HistorySessionTree({
+  groups,
+  selected,
+  cursorGroup,
+  current,
+  q,
+  snippets,
+  isOpen,
+  setCursorGroup,
+  setCollapsed,
+  pick,
+  continueChosen,
+  chip,
+}: {
+  groups: [string, SessionSummary[]][];
+  selected: string | null;
+  cursorGroup: string | null;
+  current: string | null;
+  q: string;
+  snippets: Map<string, string>;
+  isOpen: (key: string) => boolean;
+  setCursorGroup: (key: string | null) => void;
+  setCollapsed: React.Dispatch<React.SetStateAction<ReadonlySet<string>>>;
+  pick: (id: string) => void;
+  continueChosen: () => void;
+  chip: (cwd: string) => React.ReactNode;
+}) {
+  return (
+    <Tree
+      className="history-tree"
+      aria-label="Sessions"
+      mode="single"
+      activation="automatic"
+      value={selected}
+      onValueChange={(value, details) => {
+        // Only a session is picked; a group header takes the cursor but keeps the picked session.
+        if (value === null || isGroupValue(value)) return details.cancel();
+        setCursorGroup(null);
+        pick(value);
+      }}
+      expanded={groups.filter(([key]) => isOpen(key)).map(([key]) => groupValue(key))}
+      onExpandedChange={(next, details) => {
+        // A search shows every match: the groups stay open.
+        if (q) return details.cancel();
+        const open = new Set(next);
+        setCollapsed((c) => {
+          const kept = new Set([...c].filter((key) => !groups.some(([k]) => k === key)));
+          for (const [key] of groups) if (!open.has(groupValue(key))) kept.add(key);
+          return kept;
+        });
+      }}
+      onHighlight={(value) => setCursorGroup(isGroupValue(value) ? value.slice("group:".length) : null)}
+      // Enter continues the picked session; a click only picks it, and Enter on another one picks it first.
+      onAction={(value, details) => {
+        if (isGroupValue(value) || details.event?.type !== "keydown") return;
+        if (value === selected) continueChosen();
+      }}
+    >
+      {groups.map(([key, list]) => {
+        const open = isOpen(key);
+        return (
+          <TreeItem key={key} value={groupValue(key)} label={key} className="history-group" data-group={key}>
+            <TreeItemLabel className={cursorGroup === key ? "history-group-toggle cursor" : "history-group-toggle"}>
+              <i aria-hidden="true">{open ? "▾" : "▸"}</i> {key}
+              {!open && <em>{list.length}</em>}
+            </TreeItemLabel>
+            <TreeGroup>
+              {list.map((s) => {
+                const isCurrent = s.sessionId === current;
+                return (
+                  <TreeItem
+                    key={s.sessionId}
+                    value={s.sessionId}
+                    label={s.title}
+                    className="history-item"
+                    data-session-id={s.sessionId}
+                    aria-current={isCurrent ? "true" : undefined}
+                  >
+                    <TreeItemLabel>
+                      <span className="history-row">
+                        <span className="history-title">{s.title}</span>
+                        <ScreensBadge count={s.screens} />
+                        <span className="history-time">{ago(s.lastModified)}</span>
+                      </span>
+                      <span className="history-meta">
+                        {chip(s.cwd)}
+                        {[s.gitBranch, isCurrent && "this session"].filter(Boolean).map((part, i) => (
+                          <span key={i}>
+                            {i > 0 && " · "}
+                            {part === "this session" ? (
+                              <b className="history-this">
+                                <i aria-hidden="true" />
+                                this session
+                              </b>
+                            ) : (
+                              part
+                            )}
+                          </span>
+                        ))}
+                      </span>
+                      {snippets.has(s.sessionId) && (
+                        <span className="history-snippet">{snippets.get(s.sessionId)}</span>
+                      )}
+                    </TreeItemLabel>
+                  </TreeItem>
+                );
+              })}
+            </TreeGroup>
+          </TreeItem>
+        );
+      })}
+    </Tree>
+  );
+}
+
+function HistorySearchHeader({
+  searchBox,
+  query,
+  setQuery,
+  currentCwd,
+  onNew,
+  onClose,
+  folder,
+  setFolder,
+  folders,
+  searching,
+}: {
+  searchBox: React.RefObject<HTMLInputElement | null>;
+  query: string;
+  setQuery: (q: string) => void;
+  currentCwd: string | null;
+  onNew: () => void;
+  onClose: () => void;
+  folder: string | null;
+  setFolder: (f: string | null) => void;
+  folders: string[];
+  searching: boolean;
+}) {
+  const folderLabel = (cwd: string) =>
+    folders.filter((c) => folderName(c) === folderName(cwd)).length > 1 ? cwd : folderName(cwd);
+  return (
+    <div className="history-top">
+      <div className="history-head">
+        <input
+          ref={searchBox}
+          className="history-search"
+          placeholder="Search titles, folders, branches, chats"
+          aria-label="Search sessions"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+        />
+        <button
+          type="button"
+          className="btn-blue history-new"
+          onClick={onNew}
+          title={currentCwd ? `New session in ${folderName(currentCwd)}` : "New session"}
+          aria-label="New session"
+        >
+          ＋
+        </button>
+        <button type="button" className="btn-ghost" onClick={onClose} aria-label="Close history">
+          ✕
+          <Kbd hotkey="Escape" />
+        </button>
+      </div>
+      <div className="history-folder-row">
+        <select
+          className="history-folder-menu"
+          aria-label="Folder"
+          value={folder ?? ""}
+          onChange={(e) => setFolder(e.target.value || null)}
+        >
+          <option value="">All folders</option>
+          {folders.map((cwd) => (
+            <option key={cwd} value={cwd} title={cwd}>
+              {folderLabel(cwd)}
+            </option>
+          ))}
+        </select>
+      </div>
+      {searching && <div className="history-searching">Searching conversations…</div>}
+    </div>
+  );
+}
 
 function HistoryBody(props: HistoryProps & { autoFocus?: boolean }) {
   const [query, setQuery] = useState("");
@@ -213,11 +540,21 @@ function HistoryBody(props: HistoryProps & { autoFocus?: boolean }) {
     return () => clearTimeout(t);
   }, [q, searchesContent, onSearch]);
   // Only the answer for the words in the box counts; an older one is still on its way or stale.
-  const answered = searchesContent && props.matches?.query === q;
-  const snippets = useMemo(() => new Map(answered ? props.matches!.matches.map((m) => [m.sessionId, m.snippet]) : []), [answered, props.matches]);
+  const matched = searchesContent && props.matches?.query === q ? props.matches : null;
+  const answered = matched !== null;
+  const snippets = useMemo(
+    () => new Map(matched ? matched.matches.map((m) => [m.sessionId, m.snippet]) : []),
+    [matched],
+  );
 
-  const folders = useMemo(() => groupByFolder(props.sessions ?? [], props.currentCwd).map(([cwd]) => cwd), [props.sessions, props.currentCwd]);
-  const inFolder = useMemo(() => (props.sessions ?? []).filter((s) => folder === null || s.cwd === folder), [props.sessions, folder]);
+  const folders = useMemo(
+    () => groupByFolder(props.sessions ?? [], props.currentCwd).map(([cwd]) => cwd),
+    [props.sessions, props.currentCwd],
+  );
+  const inFolder = useMemo(
+    () => (props.sessions ?? []).filter((s) => folder === null || s.cwd === folder),
+    [props.sessions, folder],
+  );
   const groups = useMemo(() => groupByTime(filterSessions(inFolder, q, snippets)), [inFolder, q, snippets]);
 
   const pick = (id: string) => {
@@ -258,7 +595,10 @@ function HistoryBody(props: HistoryProps & { autoFocus?: boolean }) {
       else next.add(key);
       return next;
     });
-  const rows: Row[] = groups.flatMap(([key, list]) => [{ kind: "group", key } as Row, ...(isOpen(key) ? list.map((s): Row => ({ kind: "session", id: s.sessionId, group: key })) : [])]);
+  const rows: Row[] = groups.flatMap(([key, list]) => [
+    { kind: "group", key } as Row,
+    ...(isOpen(key) ? list.map((s): Row => ({ kind: "session", id: s.sessionId, group: key })) : []),
+  ]);
   const sessionRows = rows.filter((r): r is Extract<Row, { kind: "session" }> => r.kind === "session");
 
   const moveTo = (row: Row) => {
@@ -275,13 +615,17 @@ function HistoryBody(props: HistoryProps & { autoFocus?: boolean }) {
   // pick the first or last session. Focus stays where it is. Inside the tree, the tree's own arrows do this.
   const step = (by: 1 | -1) => {
     if (focusInTree()) return;
-    const at = cursorGroup !== null ? rows.findIndex((r) => r.kind === "group" && r.key === cursorGroup) : rows.findIndex((r) => r.kind === "session" && r.id === selected);
+    const at =
+      cursorGroup !== null
+        ? rows.findIndex((r) => r.kind === "group" && r.key === cursorGroup)
+        : rows.findIndex((r) => r.kind === "session" && r.id === selected);
     if (at < 0) {
       const first = by > 0 ? sessionRows[0] : sessionRows.at(-1);
       if (first) moveTo(first);
       return;
     }
-    moveTo(rows[Math.min(rows.length - 1, Math.max(0, at + by))]!);
+    const target = rows[Math.min(rows.length - 1, Math.max(0, at + by))];
+    if (target) moveTo(target);
   };
   useHotkey("ArrowDown", () => step(1), { ignoreInputs: false });
   useHotkey("ArrowUp", () => step(-1), { ignoreInputs: false });
@@ -306,6 +650,14 @@ function HistoryBody(props: HistoryProps & { autoFocus?: boolean }) {
   useHotkey("ArrowLeft", fold, { ignoreInputs: false, enabled: !q });
   useHotkey("ArrowRight", unfold, { ignoreInputs: false, enabled: !q });
 
+  const focusPickedFromSearch = () => {
+    const id = selected !== null && sessionRows.some((r) => r.id === selected) ? selected : sessionRows[0]?.id;
+    if (id === undefined) return;
+    setCursorGroup(null);
+    if (id !== selected) pick(id);
+    document.querySelector<HTMLElement>(itemSelector(id))?.focus();
+  };
+
   // Enter on the picked session continues it; on another session it picks that one. In the search box it
   // moves to the picked session (or picks the first), so a switch always takes a second, deliberate Enter.
   // On a group header it folds or unfolds it. Other buttons keep their own Enter. In the tree, `onAction` does it.
@@ -314,14 +666,7 @@ function HistoryBody(props: HistoryProps & { autoFocus?: boolean }) {
     () => {
       if (focusInTree()) return;
       const el = document.activeElement;
-      if (el === searchBox.current) {
-        const id = selected !== null && sessionRows.some((r) => r.id === selected) ? selected : sessionRows[0]?.id;
-        if (id === undefined) return;
-        setCursorGroup(null);
-        if (id !== selected) pick(id);
-        document.querySelector<HTMLElement>(itemSelector(id))?.focus();
-        return;
-      }
+      if (el === searchBox.current) return focusPickedFromSearch();
       if (el instanceof HTMLButtonElement) return el.click();
       if (el instanceof HTMLSelectElement) return;
       if (cursorGroup !== null) return setOpen(cursorGroup, !isOpen(cursorGroup));
@@ -340,129 +685,38 @@ function HistoryBody(props: HistoryProps & { autoFocus?: boolean }) {
   const nothing = props.sessions !== null && groups.length === 0 && (!searchesContent || answered);
 
   return (
-    <div className="history-body" onKeyDown={clearSearchOnEscape}>
+    <div className="history-body" onKeyDownCapture={clearSearchOnEscape}>
       <div className="history-list">
-        <div className="history-top">
-          <div className="history-head">
-            <input
-              ref={searchBox}
-              className="history-search"
-              placeholder="Search titles, folders, branches, chats"
-              aria-label="Search sessions"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-            />
-            <button className="btn-blue history-new" onClick={props.onNew} title={props.currentCwd ? `New session in ${folderName(props.currentCwd)}` : "New session"} aria-label="New session">
-              ＋
-            </button>
-            <button className="btn-ghost" onClick={props.onClose} aria-label="Close history">
-              ✕
-              <Kbd hotkey="Escape" />
-            </button>
-          </div>
-          <div className="history-folder-row">
-            <select className="history-folder-menu" aria-label="Folder" value={folder ?? ""} onChange={(e) => setFolder(e.target.value || null)}>
-              <option value="">All folders</option>
-              {folders.map((cwd) => (
-                <option key={cwd} value={cwd} title={cwd}>
-                  {folders.filter((c) => folderName(c) === folderName(cwd)).length > 1 ? cwd : folderName(cwd)}
-                </option>
-              ))}
-            </select>
-          </div>
-          {searchesContent && !answered && <div className="history-searching">Searching conversations…</div>}
-        </div>
+        <HistorySearchHeader
+          searchBox={searchBox}
+          query={query}
+          setQuery={setQuery}
+          currentCwd={props.currentCwd}
+          onNew={props.onNew}
+          onClose={props.onClose}
+          folder={folder}
+          setFolder={setFolder}
+          folders={folders}
+          searching={searchesContent && !answered}
+        />
         <div className="history-scroll">
           {props.sessions === null && <div className="history-empty">Loading sessions…</div>}
-          {nothing &&
-            (props.sessions!.length === 0 ? (
-              <div className="history-empty">No past sessions yet.</div>
-            ) : q ? (
-              <div className="history-empty">
-                No sessions match “{q}”.
-                <br />
-                Esc clears the search.
-              </div>
-            ) : (
-              <div className="history-empty">No sessions in this folder.</div>
-            ))}
+          {nothing && props.sessions !== null && <HistoryEmpty sessions={props.sessions} q={q} />}
           {groups.length > 0 && (
-            <Tree
-              className="history-tree"
-              aria-label="Sessions"
-              mode="single"
-              activation="automatic"
-              value={selected}
-              onValueChange={(value, details) => {
-                // Only a session is picked; a group header takes the cursor but keeps the picked session.
-                if (value === null) return details.cancel();
-                if (isGroupValue(value)) return details.cancel();
-                setCursorGroup(null);
-                pick(value);
-              }}
-              expanded={groups.filter(([key]) => isOpen(key)).map(([key]) => groupValue(key))}
-              onExpandedChange={(next, details) => {
-                // A search shows every match: the groups stay open.
-                if (q) return details.cancel();
-                const open = new Set(next);
-                setCollapsed((c) => {
-                  const kept = new Set([...c].filter((key) => !groups.some(([k]) => k === key)));
-                  for (const [key] of groups) if (!open.has(groupValue(key))) kept.add(key);
-                  return kept;
-                });
-              }}
-              onHighlight={(value) => setCursorGroup(isGroupValue(value) ? value.slice("group:".length) : null)}
-              // Enter continues the picked session; a click only picks it, and Enter on another one picks it first.
-              onAction={(value, details) => {
-                if (isGroupValue(value) || details.event?.type !== "keydown") return;
-                if (value === selected) continueChosen();
-              }}
-            >
-              {groups.map(([key, list]) => {
-                const open = isOpen(key);
-                return (
-                  <TreeItem key={key} value={groupValue(key)} label={key} className="history-group" data-group={key}>
-                    <TreeItemLabel className={cursorGroup === key ? "history-group-toggle cursor" : "history-group-toggle"}>
-                      <i aria-hidden="true">{open ? "▾" : "▸"}</i> {key}
-                      {!open && <em>{list.length}</em>}
-                    </TreeItemLabel>
-                    <TreeGroup>
-                      {list.map((s) => {
-                        const isCurrent = s.sessionId === props.current;
-                        return (
-                          <TreeItem key={s.sessionId} value={s.sessionId} label={s.title} className="history-item" data-session-id={s.sessionId} aria-current={isCurrent ? "true" : undefined}>
-                            <TreeItemLabel>
-                              <span className="history-row">
-                                <span className="history-title">{s.title}</span>
-                                <ScreensBadge count={s.screens} />
-                                <span className="history-time">{ago(s.lastModified)}</span>
-                              </span>
-                              <span className="history-meta">
-                                {chip(s.cwd)}
-                                {[s.gitBranch, isCurrent && "this session"].filter(Boolean).map((part, i) => (
-                                  <span key={i}>
-                                    {i > 0 && " · "}
-                                    {part === "this session" ? (
-                                      <b className="history-this">
-                                        <i aria-hidden="true" />
-                                        this session
-                                      </b>
-                                    ) : (
-                                      part
-                                    )}
-                                  </span>
-                                ))}
-                              </span>
-                              {snippets.has(s.sessionId) && <span className="history-snippet">{snippets.get(s.sessionId)}</span>}
-                            </TreeItemLabel>
-                          </TreeItem>
-                        );
-                      })}
-                    </TreeGroup>
-                  </TreeItem>
-                );
-              })}
-            </Tree>
+            <HistorySessionTree
+              groups={groups}
+              selected={selected}
+              cursorGroup={cursorGroup}
+              current={props.current}
+              q={q}
+              snippets={snippets}
+              isOpen={isOpen}
+              setCursorGroup={setCursorGroup}
+              setCollapsed={setCollapsed}
+              pick={pick}
+              continueChosen={continueChosen}
+              chip={chip}
+            />
           )}
         </div>
         <div className="history-keys" aria-hidden="true">
@@ -487,60 +741,20 @@ function HistoryBody(props: HistoryProps & { autoFocus?: boolean }) {
         </div>
       </div>
       <div className="history-preview">
-        {!chosen ? (
-          <div className="history-empty">
-            Pick a session to read it here. Nothing starts until you press Fork and continue.
-            <br />
-            <br />
-            ↑↓ to pick, ↵↵ to fork it.
-          </div>
-        ) : (
-          <>
-            <div className="history-preview-head">
-              <div>
-                <div className="history-title-row">
-                  <div className="history-preview-title">{chosen.title}</div>
-                  <ScreensBadge count={chosen.screens} />
-                </div>
-                <div className="history-meta">
-                  {chip(chosen.cwd)}
-                  {[chosen.gitBranch, ago(chosen.lastModified)].filter(Boolean).join(" · ")}
-                </div>
-              </div>
-              <div className="history-actions">
-                <SegmentedControl className="history-talk" aria-label="Show" value={talk ? "talk" : "all"} onValueChange={(next) => next && setTalk(next === "talk")}>
-                  <SegmentedControlItem value="talk">Talk only</SegmentedControlItem>
-                  <SegmentedControlItem value="all">All</SegmentedControlItem>
-                </SegmentedControl>
-                <button className="btn-blue history-fork" disabled={!canContinue} onClick={continueChosen}>
-                  {switching ? "Forking…" : "Fork and continue"}
-                  <Kbd hotkey="Enter" />
-                </button>
-              </div>
-            </div>
-            <div className="history-note">The original stays; this chat stops and stays in History.</div>
-            <div className="chat history-chat" ref={chatBox}>
-              {preview === null ? (
-                previewError ? (
-                  <div className="history-error" role="alert" title={previewError}>
-                    <span>Could not load this conversation. Its file may have moved.</span>
-                    <button className="btn-ghost" onClick={() => pick(chosen.sessionId)}>
-                      Try again
-                    </button>
-                  </div>
-                ) : (
-                  <div className="history-empty">Loading conversation…</div>
-                )
-              ) : preview.messages.length === 0 ? (
-                <div className="history-empty">This session has no messages to show.</div>
-              ) : shown.length === 0 ? (
-                <div className="history-empty">Only tool calls in this session. Switch to All to see them.</div>
-              ) : (
-                shown.map((m) => <ChatItem key={m.id} message={m} />)
-              )}
-            </div>
-          </>
-        )}
+        <HistoryPreviewPane
+          chosen={chosen}
+          preview={preview}
+          previewError={previewError}
+          shown={shown}
+          talk={talk}
+          setTalk={setTalk}
+          canContinue={canContinue}
+          switching={switching}
+          onContinue={continueChosen}
+          onRetry={pick}
+          chip={chip}
+          chatBox={chatBox}
+        />
       </div>
     </div>
   );

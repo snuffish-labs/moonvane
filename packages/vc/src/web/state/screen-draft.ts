@@ -1,9 +1,11 @@
 import type { ScreenState } from "../../shared/frame-protocol";
 import type { DraftStore, ScreenDraft } from "../../shared/frame-session";
 
-
 /** The draft under `key` in this tab's session storage, as the frame session keeps it. */
-export const screenDraftStore = (key: string): DraftStore => ({ load: () => loadScreenDraft(key), save: (d) => saveScreenDraft(key, d) });
+export const screenDraftStore = (key: string): DraftStore => ({
+  load: () => loadScreenDraft(key),
+  save: (d) => saveScreenDraft(key, d),
+});
 
 const PREFIX = "vc.screen-draft.";
 
@@ -21,7 +23,12 @@ export function loadScreenDraft(key: string): ScreenDraft | null {
     const v = JSON.parse(sessionStorage.getItem(key) ?? "null") as { state?: unknown; note?: unknown } | null;
     if (!isObj(v) || !isObj(v.state)) return null;
     const s = v.state;
-    const comments = Array.isArray(s.comments) ? s.comments.filter((c): c is ScreenState["comments"][number] => isObj(c) && typeof c.selector === "string" && typeof c.note === "string") : [];
+    const comments = Array.isArray(s.comments)
+      ? s.comments.filter(
+          (c): c is ScreenState["comments"][number] =>
+            isObj(c) && typeof c.selector === "string" && typeof c.note === "string",
+        )
+      : [];
     const state = {
       ...s,
       choices: Array.isArray(s.choices) ? s.choices.filter((c): c is string => typeof c === "string") : [],

@@ -6,14 +6,17 @@ export type QuoteSelection = { text: string; x: number; y: number; source: "chat
 
 /** The text as a Markdown quote, with the screen file it came from, followed by a blank line. */
 export function quoteBlock(text: string, file?: string): string {
-  const lines = text.trim().split(/\r?\n/).map((l) => `> ${l}`.trimEnd());
-  return (file ? `> From ${file}:\n` : "") + lines.join("\n") + "\n\n";
+  const lines = text
+    .trim()
+    .split(/\r?\n/)
+    .map((l) => `> ${l}`.trimEnd());
+  return `${file ? `> From ${file}:\n` : ""}${lines.join("\n")}\n\n`;
 }
 
 /** Appends a quote to the draft, starting it on its own paragraph. */
 export function appendQuote(draft: string, block: string): string {
   if (!draft) return block;
-  return draft.replace(/\s*$/, "") + "\n\n" + block;
+  return `${draft.replace(/\s*$/, "")}\n\n${block}`;
 }
 
 /** Reports text selected inside `container` (the chat), and null when that selection goes away. */
@@ -59,7 +62,13 @@ export function QuoteButton(props: { at: QuoteSelection; onQuote: () => void; on
   const left = Math.max(8, Math.min(pos.x, window.innerWidth - 80));
   const top = Math.max(8, pos.y - 34);
   return (
-    <button className="quote-btn" style={{ left, top }} onMouseDown={(e) => e.preventDefault()} onClick={props.onQuote}>
+    <button
+      type="button"
+      className="quote-btn"
+      style={{ left, top }}
+      onMouseDown={(e) => e.preventDefault()}
+      onClick={props.onQuote}
+    >
       ❝ Quote
     </button>
   );

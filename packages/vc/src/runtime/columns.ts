@@ -31,7 +31,9 @@ function parts(doc: Document): HTMLElement[] {
 
 /** The width a child of `el` has to fill: its content box. */
 function inner(el: HTMLElement): number {
-  const cs = el.ownerDocument.defaultView!.getComputedStyle(el);
+  const view = el.ownerDocument.defaultView;
+  if (!view) return el.clientWidth;
+  const cs = view.getComputedStyle(el);
   return el.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0);
 }
 
@@ -58,8 +60,8 @@ export function installColumns(doc: Document, relayout: () => void) {
       html.classList.add("vc-columns");
       const room = list.map((el) => (el.parentElement ? inner(el.parentElement) : 0));
       list.forEach((el, i) => {
-        const w = rowWidths[i]!;
-        const r = room[i]!;
+        const w = rowWidths[i] ?? 0;
+        const r = room[i] ?? 0;
         if (!(w > 0 && r > 0 && w > r + 1)) return;
         scaled.set(el, [el.style.width, el.style.maxWidth, el.style.zoom]);
         el.style.width = `${w}px`;
@@ -74,12 +76,13 @@ export function installColumns(doc: Document, relayout: () => void) {
   // The pane or viewport changed width: the row widths and the columns change with it.
   let lastWidth = html.clientWidth;
   let queued = false;
-  const RO = doc.defaultView?.ResizeObserver;
-  if (RO) {
+  const view = doc.defaultView;
+  const RO = view?.ResizeObserver;
+  if (RO && view) {
     new RO(() => {
       if (layout !== "scaled" || html.clientWidth === lastWidth || queued) return;
       queued = true;
-      doc.defaultView!.requestAnimationFrame(() => {
+      view.requestAnimationFrame(() => {
         queued = false;
         lastWidth = html.clientWidth;
         apply();

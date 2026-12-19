@@ -26,10 +26,22 @@ export function PhoneBar(
     <div className="bar phone-bar">
       {props.full && (
         <span className="bar-tabs" role="tablist" aria-label="View">
-          <button role="tab" aria-selected={tab === "chat"} className={tab === "chat" ? "on" : undefined} onClick={() => onTab("chat")}>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tab === "chat"}
+            className={tab === "chat" ? "on" : undefined}
+            onClick={() => onTab("chat")}
+          >
             Chat
           </button>
-          <button role="tab" aria-selected={tab === "screen"} className={tab === "screen" ? "on" : undefined} onClick={() => onTab("screen")}>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tab === "screen"}
+            className={tab === "screen" ? "on" : undefined}
+            onClick={() => onTab("screen")}
+          >
             Screen
             {screenAt && (
               <>

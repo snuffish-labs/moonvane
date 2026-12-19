@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, renderHook, screen } from "@testing-library/react";
+import { act, cleanup, render, renderHook } from "@testing-library/react";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { EMPTY_USAGE, type Card, type ScreenCard } from "../../../src/shared/protocol";
 import { App } from "../../../src/web/App";
@@ -29,7 +29,7 @@ afterEach(() => {
 });
 
 function stubNotification(permission: NotificationPermission = "granted") {
-  const made: { title: string; body?: string; close: () => void; onclick: (() => void) | null }[] = [];
+  const made: { title: string; body?: string | undefined; close: () => void; onclick: (() => void) | null }[] = [];
   const N = vi.fn(function (this: (typeof made)[number], title: string, opts?: { body?: string }) {
     this.title = title;
     this.body = opts?.body;
