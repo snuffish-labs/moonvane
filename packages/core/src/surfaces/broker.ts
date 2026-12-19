@@ -1,0 +1,337 @@
+// SurfaceBroker: manages open, waiting, patched, and superseded DSL surfaces for one session.
+
+import {
+  applyJsonPatch,
+  applySurfacePatch,
+  type Diagnostic,
+  type DslNode,
+  extractSurfaceSummary,
+  type JsonObject,
+  type JsonPatchOp,
+  parseAndValidateSurface,
+  parsePatch,
+  parseReply,
+  type SurfaceReply,
+  type SurfaceSummary,
+  serializeReply,
+} from "@kladler/dsl";
+import type { StreamChunk } from "@tanstack/ai";
+import type { SurfaceOutcome, WaitingSurface } from "../protocol.js";
+import type { PendingAsker, PendingEvent, ScreenCancel } from "../session/pending-work.js";
+import {
+  type SurfaceCloseStatus,
+  type SurfaceSnapshotItem,
+  surfaceCloseChunk,
+  surfaceOpenChunk,
+  surfacePatchChunk,
+  surfaceStateDeltaChunk,
+} from "./agui-events.js";
+
+export type SurfaceOpenInput = {
+  dsl: string;
+  data?: JsonObject;
+  wait?: boolean;
+  replaces?: string;
+  asker?: PendingAsker;
+};
+
+export type SurfaceOpenResult =
+  | { ok: false; diagnostics: Diagnostic[] }
+  | { ok: true; status: "shown"; id: string; rev: number }
+  | { ok: true; status: "sent"; id: string; reply: SurfaceReply; replyDsl: string }
+  | { ok: true; status: "superseded" | "cancelled"; id: string; reason: string };
+
+export type SurfacePatchResult =
+  | { ok: false; diagnostics: Diagnostic[]; missing?: string[] }
+  | { ok: true; id: string; rev: number; applied: number; missing: string[] };
+
+export type SurfaceBrokerEvents = {
+  /** Emitted for every AG-UI CUSTOM or STATE_DELTA chunk produced by surface lifecycle changes. */
+  onChunk: (chunk: StreamChunk) => void;
+  /** Emitted when a blocking surface opens, so main can add it to Needs you. */
+  onWaiting?: (surface: WaitingSurface) => void;
+  /** Emitted when a blocking surface closes (sent, superseded, or cancelled). */
+  onWaitingClosed?: (id: string, outcome: SurfaceOutcome) => void;
+  /** Emitted when the user replies to a non-blocking (`wait: false`) surface later. */
+  onDetachedReply?: (id: string, reply: SurfaceReply, replyDsl: string) => void;
+  /** Emitted when the user triggers a live `emit(...)` action on an open surface. */
+  onLiveAction?: (id: string, action: string, payload: unknown, ui?: Record<string, unknown>) => void;
+};
+
+type LiveEntry = {
+  id: string;
+  rev: number;
+  surface: DslNode;
+  previousSurface?: DslNode;
+  summary: SurfaceSummary;
+  data: JsonObject;
+  asker: PendingAsker;
+  openedAt: number;
+  waiting: boolean;
+  resolve?: (res: SurfaceOpenResult) => void;
+};
+
+const MAIN_ASKER: PendingAsker = { kind: "main" };
+
+function askerKey(asker: PendingAsker): string {
+  return asker.kind === "subagent" ? `subagent:${asker.id ?? ""}` : "main";
+}
+
+function askerLabel(asker: PendingAsker): string {
+  if (asker.kind === "subagent") return asker.label ? `Subagent · ${asker.label}` : "Subagent";
+  return "Main";
+}
+
+function toWaitingSurface(entry: LiveEntry): WaitingSurface {
+  return {
+    id: entry.id,
+    title: entry.summary.title,
+    slot: entry.summary.slot,
+    asker: askerLabel(entry.asker),
+    confidence: entry.summary.confidence,
+    recommended: entry.summary.recommended,
+    choices: entry.summary.choices.map((c) => ({ id: c.id, title: c.title })),
+    openedAt: entry.openedAt,
+  };
+}
+
+function toSnapshotItem(entry: LiveEntry): SurfaceSnapshotItem {
+  return {
+    id: entry.id,
+    rev: entry.rev,
+    surface: entry.surface,
+    ...(entry.previousSurface ? { previousSurface: entry.previousSurface } : {}),
+    summary: entry.summary,
+    data: entry.data,
+    asker: entry.asker,
+    openedAt: entry.openedAt,
+  };
+}
+
+function formatError(code: string, message: string): Diagnostic[] {
+  return [{ severity: "error", code, message, line: 1, col: 1 }];
+}
+
+/**
+ * Owns the open DSL surfaces of one session: strict pre-render validation, blocking tool-call promises,
+ * surgical `$data` / AST patches, per-asker superseding, and `pending-work.ts` cancellation.
+ */
+export class SurfaceBroker {
+  private live = new Map<string, LiveEntry>();
+  private history = new Map<string, DslNode>();
+  private lastReplies = new Map<string, SurfaceReply>();
+
+  constructor(
+    private events: SurfaceBrokerEvents,
+    private now: () => number = Date.now,
+  ) {}
+
+  /** All currently open surfaces for reconnecting tabs (`kladler.surface.snapshot`). */
+  snapshot(): SurfaceSnapshotItem[] {
+    return [...this.live.values()].map(toSnapshotItem);
+  }
+
+  /** All currently blocking surfaces, for main's Needs you queue. */
+  waitingSurfaces(): WaitingSurface[] {
+    return [...this.live.values()].filter((e) => e.waiting).map(toWaitingSurface);
+  }
+
+  /** Last committed reply for `id`, useful for `-v2` version carry-over. */
+  lastReply(id: string): SurfaceReply | undefined {
+    return this.lastReplies.get(id);
+  }
+
+  /** Validates and opens a surface; blocks until `reply()` when effective `wait` is true. */
+  open(input: SurfaceOpenInput): Promise<SurfaceOpenResult> {
+    const validated = parseAndValidateSurface(input.dsl);
+    if (!validated.valid || !validated.surface || !validated.summary) {
+      return Promise.resolve({ ok: false, diagnostics: validated.diagnostics });
+    }
+
+    const asker = input.asker ?? MAIN_ASKER;
+    const summary: SurfaceSummary =
+      input.wait !== undefined ? { ...validated.summary, wait: input.wait } : validated.summary;
+    const id = summary.id;
+    const prevKey = input.replaces ?? summary.replaces ?? id;
+    const previousSurface = this.live.get(prevKey)?.surface ?? this.history.get(prevKey);
+    const prevRev = this.live.get(id)?.rev ?? (previousSurface ? 1 : 0);
+    const rev = prevRev + 1;
+
+    if (summary.wait) {
+      this.supersedeAsker(asker, id);
+    }
+    if (this.live.has(id)) {
+      this.closeInternal(id, "superseded", "Replaced by a newer version", []);
+    }
+
+    const entry: LiveEntry = {
+      id,
+      rev,
+      surface: validated.surface,
+      ...(previousSurface ? { previousSurface } : {}),
+      summary,
+      data: input.data ? { ...input.data } : {},
+      asker,
+      openedAt: this.now(),
+      waiting: summary.wait,
+    };
+    this.live.set(id, entry);
+    this.history.set(id, entry.surface);
+
+    this.events.onChunk(surfaceOpenChunk(toSnapshotItem(entry), entry.openedAt));
+    if (entry.waiting) {
+      this.events.onWaiting?.(toWaitingSurface(entry));
+      return new Promise<SurfaceOpenResult>((resolve) => {
+        entry.resolve = resolve;
+      });
+    }
+    return Promise.resolve({ ok: true, status: "shown", id, rev });
+  }
+
+  /** Parses and applies a `patch "<id>" { ... }` block to an open surface. */
+  patch(patchDsl: string): SurfacePatchResult {
+    const parsed = parsePatch(patchDsl);
+    if (!parsed.patch || parsed.diagnostics.length > 0) {
+      return { ok: false, diagnostics: parsed.diagnostics };
+    }
+    const entry = this.live.get(parsed.patch.surfaceId);
+    if (!entry) {
+      return { ok: false, diagnostics: formatError("unknown-surface", `No open surface '${parsed.patch.surfaceId}'`) };
+    }
+
+    const applied = applySurfacePatch(entry.surface, entry.data, parsed.patch);
+    entry.surface = applied.surface;
+    entry.data = applied.data;
+    entry.summary = { ...extractSurfaceSummary(entry.surface), wait: entry.waiting };
+    entry.rev += 1;
+    this.history.set(entry.id, entry.surface);
+
+    const ts = this.now();
+    const deltaOps: JsonPatchOp[] = [];
+    for (const op of parsed.patch.ops) {
+      if (op.op === "data") deltaOps.push({ op: "replace", path: op.path, value: op.value });
+      else if (op.op === "data-remove") deltaOps.push({ op: "remove", path: op.path });
+    }
+    if (deltaOps.length > 0) {
+      this.events.onChunk(surfaceStateDeltaChunk(deltaOps, ts));
+    }
+    this.events.onChunk(
+      surfacePatchChunk(
+        { id: entry.id, rev: entry.rev, surface: entry.surface, summary: entry.summary, data: entry.data },
+        ts,
+      ),
+    );
+    return { ok: true, id: entry.id, rev: entry.rev, applied: applied.applied, missing: applied.missing };
+  }
+
+  /** Applies RFC 6902 JSON Patch updates directly to an open surface's `$data` store. */
+  patchData(id: string, ops: readonly JsonPatchOp[]): boolean {
+    const entry = this.live.get(id);
+    if (!entry) return false;
+    entry.data = applyJsonPatch(entry.data, ops);
+    entry.rev += 1;
+    const ts = this.now();
+    this.events.onChunk(surfaceStateDeltaChunk([...ops], ts));
+    this.events.onChunk(
+      surfacePatchChunk(
+        { id: entry.id, rev: entry.rev, surface: entry.surface, summary: entry.summary, data: entry.data },
+        ts,
+      ),
+    );
+    return true;
+  }
+
+  /** Closes an open surface explicitly (`surface_close` tool or user dismiss). */
+  close(id: string, status: SurfaceCloseStatus = "cancelled", reason = "Closed"): boolean {
+    if (!this.live.has(id)) return false;
+    this.closeInternal(id, status, reason, []);
+    return true;
+  }
+
+  /** Resolves an open surface with a serialized DSL reply or structured `SurfaceReply`. */
+  reply(
+    id: string,
+    replyInput: string | SurfaceReply,
+  ): { ok: true; reply: SurfaceReply } | { ok: false; error: string } {
+    const entry = this.live.get(id);
+    if (!entry) return { ok: false, error: `No open surface '${id}'` };
+
+    let parsed: SurfaceReply;
+    let replyDsl: string;
+    if (typeof replyInput === "string") {
+      const res = parseReply(replyInput);
+      if (!res.reply || res.diagnostics.length > 0) {
+        return { ok: false, error: res.diagnostics[0]?.message ?? "Invalid reply DSL" };
+      }
+      parsed = res.reply;
+      replyDsl = replyInput;
+    } else {
+      parsed = replyInput;
+      replyDsl = serializeReply(replyInput);
+    }
+
+    this.lastReplies.set(id, parsed);
+    const picks = parsed.pick ?? [];
+    const actionName = parsed.action?.name;
+
+    if (entry.waiting) {
+      const resolve = entry.resolve;
+      this.live.delete(id);
+      const outcome: SurfaceOutcome =
+        actionName !== undefined ? { status: "sent", picks, action: actionName } : { status: "sent", picks };
+      this.events.onChunk(
+        surfaceCloseChunk(
+          { id, status: "sent", picks, ...(actionName !== undefined ? { action: actionName } : {}) },
+          this.now(),
+        ),
+      );
+      this.events.onWaitingClosed?.(id, outcome);
+      resolve?.({ ok: true, status: "sent", id, reply: parsed, replyDsl });
+      return { ok: true, reply: parsed };
+    }
+
+    this.events.onDetachedReply?.(id, parsed, replyDsl);
+    return { ok: true, reply: parsed };
+  }
+
+  /** Forwards a live `emit(...)` action from an open surface. */
+  action(id: string, action: string, payload?: unknown, ui?: Record<string, unknown>): boolean {
+    if (!this.live.has(id)) return false;
+    this.events.onLiveAction?.(id, action, payload, ui);
+    return true;
+  }
+
+  /** Cancels open surfaces matching `pending-work.ts`'s `settle()` policy; returns count closed. */
+  cancel(reason: PendingEvent, opts: ScreenCancel = {}): number {
+    let closed = 0;
+    for (const entry of [...this.live.values()]) {
+      if (opts.keepDetached && !entry.waiting) continue;
+      if (opts.only && !opts.only(entry.asker)) continue;
+      this.closeInternal(entry.id, "cancelled", reason, []);
+      closed += 1;
+    }
+    return closed;
+  }
+
+  private supersedeAsker(asker: PendingAsker, incomingId: string): void {
+    const key = askerKey(asker);
+    for (const entry of [...this.live.values()]) {
+      if (!entry.waiting || entry.id === incomingId) continue;
+      if (askerKey(entry.asker) === key) {
+        this.closeInternal(entry.id, "superseded", "Superseded by a newer surface", []);
+      }
+    }
+  }
+
+  private closeInternal(id: string, status: SurfaceCloseStatus, reason: string, picks: string[]): void {
+    const entry = this.live.get(id);
+    if (!entry) return;
+    this.live.delete(id);
+    this.events.onChunk(surfaceCloseChunk({ id, status, picks }, this.now()));
+    if (entry.waiting) {
+      this.events.onWaitingClosed?.(id, { status, picks });
+      const resStatus = status === "superseded" ? "superseded" : "cancelled";
+      entry.resolve?.({ ok: true, status: resStatus, id, reason });
+    }
+  }
+}

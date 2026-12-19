@@ -1,0 +1,271 @@
+import type { StreamChunk } from "@tanstack/ai";
+import { describe, expect, it, vi } from "vitest";
+import {
+  createSurfaceFeature,
+  isSurfaceChunk,
+  SURFACE_EVENT,
+  SURFACE_MCP_TOOLS,
+  SURFACE_PROMPT,
+  SURFACE_SERVER_NAME,
+  SurfaceBroker,
+  SurfaceController,
+  type SurfaceHubMsg,
+} from "../src/index.js";
+import { type HostMsg, hostMsgOf, surfaceActionMsgOf, surfaceReplyMsgOf } from "../src/protocol.js";
+import type { HubCore, SessionClient } from "../src/session/hub-core.js";
+import { settle } from "../src/session/pending-work.js";
+import { Transcript } from "../src/transcript.js";
+
+const OPTION_DSL = `
+surface "auth-flow" title="Auth Flow" slot=stage {
+  recommend "b" confidence=medium why="Uses existing MessagePort."
+  options {
+    option "a" title="Separate WS"
+    option "b" title="AG-UI over MessagePort" recommended=true
+  }
+}
+`;
+
+const LIVE_DSL = `
+surface "build-progress" title="Build Progress" slot=stage wait=false {
+  progress value=$data.step max=$data.total label="Phase 3"
+  list id="steps" {
+    row id="s1" title="Compile" badge="running" tone=accent
+  }
+}
+`;
+
+describe("SurfaceBroker", () => {
+  it("rejects invalid DSL with diagnostics without emitting AG-UI events", async () => {
+    const chunks: StreamChunk[] = [];
+    const onWaiting = vi.fn();
+    const broker = new SurfaceBroker({ onChunk: (c) => chunks.push(c), onWaiting });
+
+    const res = await broker.open({ dsl: 'surface "bad" { bogus-node x=1 }' });
+    expect(res.ok).toBe(false);
+    if (!res.ok) expect(res.diagnostics.some((d) => d.code === "unknown-primitive")).toBe(true);
+    expect(chunks).toEqual([]);
+    expect(onWaiting).not.toHaveBeenCalled();
+    expect(broker.snapshot()).toEqual([]);
+  });
+
+  it("opens blocking medium-confidence surfaces, notifies Needs you, and resolves on DSL reply", async () => {
+    const chunks: StreamChunk[] = [];
+    const waiting = vi.fn();
+    const closed = vi.fn();
+    const broker = new SurfaceBroker(
+      { onChunk: (c) => chunks.push(c), onWaiting: waiting, onWaitingClosed: closed },
+      () => 1_700_000_000_000,
+    );
+
+    const openPromise = broker.open({ dsl: OPTION_DSL });
+
+    expect(waiting).toHaveBeenCalledWith({
+      id: "auth-flow",
+      title: "Auth Flow",
+      slot: "stage",
+      asker: "Main",
+      confidence: "medium",
+      recommended: "b",
+      choices: [
+        { id: "a", title: "Separate WS" },
+        { id: "b", title: "AG-UI over MessagePort" },
+      ],
+      openedAt: 1_700_000_000_000,
+    });
+    expect(chunks).toHaveLength(1);
+    expect(isSurfaceChunk(chunks[0]!)).toBe(true);
+    if (isSurfaceChunk(chunks[0]!)) expect(chunks[0].name).toBe(SURFACE_EVENT.OPEN);
+
+    const replyText = 'reply "auth-flow" {\n  pick "b"\n  note "Ship it"\n}';
+    const ack = broker.reply("auth-flow", replyText);
+    expect(ack.ok).toBe(true);
+
+    const settled = await openPromise;
+    expect(settled).toEqual({
+      ok: true,
+      status: "sent",
+      id: "auth-flow",
+      reply: { surfaceId: "auth-flow", pick: ["b"], note: "Ship it" },
+      replyDsl: replyText,
+    });
+    expect(closed).toHaveBeenCalledWith("auth-flow", { status: "sent", picks: ["b"] });
+    expect(broker.lastReply("auth-flow")).toEqual({ surfaceId: "auth-flow", pick: ["b"], note: "Ship it" });
+    expect(broker.waitingSurfaces()).toEqual([]);
+  });
+
+  it("supersedes earlier blocking surface from the same asker while keeping independent subagents open", async () => {
+    const broker = new SurfaceBroker({ onChunk: () => undefined });
+    const first = broker.open({ dsl: OPTION_DSL, asker: { kind: "main" } });
+    const sub = broker.open({
+      dsl: 'surface "sub-ask" title="Sub Ask" wait=true { text "Need review" }',
+      asker: { kind: "subagent", id: "t1", label: "Reviewer" },
+    });
+    const second = broker.open({
+      dsl: 'surface "auth-flow-v2" title="Auth Flow v2" replaces="auth-flow" wait=true { text "v2" }',
+      asker: { kind: "main" },
+    });
+
+    expect(await first).toMatchObject({ ok: true, status: "superseded", id: "auth-flow" });
+    expect(broker.waitingSurfaces().map((s) => [s.id, s.asker])).toEqual([
+      ["sub-ask", "Subagent · Reviewer"],
+      ["auth-flow-v2", "Main"],
+    ]);
+
+    const v2Snap = broker.snapshot().find((s) => s.id === "auth-flow-v2");
+    expect(v2Snap?.previousSurface?.id).toBe("auth-flow");
+
+    broker.close("sub-ask");
+    broker.close("auth-flow-v2");
+    expect(await sub).toMatchObject({ ok: true, status: "cancelled" });
+    expect(await second).toMatchObject({ ok: true, status: "cancelled" });
+  });
+
+  it("applies surgical DSL patches and JSON Patch data updates emitting STATE_DELTA + surface.patch", async () => {
+    const chunks: StreamChunk[] = [];
+    const broker = new SurfaceBroker({ onChunk: (c) => chunks.push(c) }, () => 5000);
+
+    const shown = await broker.open({ dsl: LIVE_DSL, data: { step: 1, total: 3 } });
+    expect(shown).toEqual({ ok: true, status: "shown", id: "build-progress", rev: 1 });
+
+    const patched = broker.patch(`
+      patch "build-progress" {
+        data /step = 2
+        set @s1.badge "done"
+        set @s1.tone ok
+      }
+    `);
+    expect(patched).toEqual({ ok: true, id: "build-progress", rev: 2, applied: 3, missing: [] });
+
+    const stateDelta = chunks.find((c) => c.type === "STATE_DELTA");
+    expect(stateDelta).toEqual({
+      type: "STATE_DELTA",
+      delta: [{ op: "replace", path: "/step", value: 2 }],
+      timestamp: 5000,
+    });
+    const patchEvent = chunks.find((c) => isSurfaceChunk(c) && c.name === SURFACE_EVENT.PATCH);
+    expect(patchEvent).toBeDefined();
+
+    expect(broker.patchData("build-progress", [{ op: "replace", path: "/step", value: 3 }])).toBe(true);
+    expect(broker.snapshot()[0]?.data).toEqual({ step: 3, total: 3 });
+  });
+
+  it("integrates directly with pending-work settle() policies (interrupt keeps detached and subagent surfaces)", async () => {
+    const broker = new SurfaceBroker({ onChunk: () => undefined });
+    await broker.open({ dsl: LIVE_DSL });
+    const mainWait = broker.open({ dsl: OPTION_DSL, asker: { kind: "main" } });
+    const subWait = broker.open({
+      dsl: 'surface "sub-wait" wait=true { text "bg" }',
+      asker: { kind: "subagent", id: "s1" },
+    });
+
+    const cards = { cancelAll: vi.fn(() => 0) };
+    const onInterrupt = settle("interrupt", cards, broker);
+    expect(onInterrupt.cancelled).toBe(1);
+    expect(await mainWait).toMatchObject({ ok: true, status: "cancelled", id: "auth-flow" });
+    expect(broker.snapshot().map((s) => s.id)).toEqual(["build-progress", "sub-wait"]);
+
+    const onTabLost = settle("tab-lost", cards, broker);
+    expect(onTabLost.cancelled).toBe(2);
+    expect(await subWait).toMatchObject({ ok: true, status: "cancelled", id: "sub-wait" });
+    expect(broker.snapshot()).toEqual([]);
+  });
+});
+
+describe("SurfaceController & SurfaceFeature", () => {
+  it("broadcasts AG-UI chunks, syncs tabs/host, and routes inbound replies and live actions", async () => {
+    const broadcast = vi.fn();
+    const submit = vi.fn();
+    const hostMsgs: HostMsg[] = [];
+    const hub: HubCore<SurfaceHubMsg> = {
+      opts: {},
+      clock: { setTimeout, clearTimeout: () => undefined, now: () => 1000 },
+      agent: () => null,
+      busy: () => false,
+      stopped: () => false,
+      broadcast,
+      rehello: () => undefined,
+      notice: () => undefined,
+      submit,
+      usageModel: () => null,
+      transcript: () => new Transcript(),
+      broadcastSnapshot: () => undefined,
+      setBusy: () => undefined,
+      setAuth: () => undefined,
+      threadId: () => "t1",
+    };
+
+    const controller = new SurfaceController({ hub, onHostMsg: (m) => hostMsgs.push(m), now: () => 1000 });
+    await controller.broker.open({ dsl: LIVE_DSL, data: { step: 1, total: 2 } });
+
+    const tabMsgs: SurfaceHubMsg[] = [];
+    const tab: SessionClient<SurfaceHubMsg> = { send: (m) => tabMsgs.push(m) };
+    controller.syncTab(tab);
+    expect(tabMsgs).toHaveLength(1);
+    expect(tabMsgs[0]?.type).toBe("chunk");
+
+    controller.syncHost();
+    expect(hostMsgs.at(-1)).toEqual({ type: "surfaces", surfaces: [] });
+
+    expect(
+      controller.handleMessage({ type: "surface-action", id: "build-progress", action: "inspect", payload: "s1" }, tab),
+    ).toBe(true);
+    expect(submit).toHaveBeenCalledWith('surface-event "build-progress" { action "inspect" payload="s1" }');
+
+    expect(
+      controller.handleMessage(
+        { type: "surface-reply", id: "build-progress", reply: 'reply "build-progress" { note "ok" }' },
+        tab,
+      ),
+    ).toBe(true);
+    expect(submit).toHaveBeenCalledWith('reply "build-progress" { note "ok" }');
+  });
+
+  it("creates a valid Feature with kladler_ui in-process MCP server and SURFACE_PROMPT", () => {
+    const broker = new SurfaceBroker({ onChunk: () => undefined });
+    const feature = createSurfaceFeature(broker);
+    expect(feature.mcpServers[SURFACE_SERVER_NAME]).toBeDefined();
+    expect(feature.prompt).toContain(SURFACE_PROMPT);
+    expect([...SURFACE_MCP_TOOLS]).toEqual([
+      "mcp__kladler_ui__surface_open",
+      "mcp__kladler_ui__surface_patch",
+      "mcp__kladler_ui__surface_close",
+    ]);
+  });
+
+  it("parses surface HostMsg, SurfaceReplyMsg, and SurfaceActionMsg at the protocol edge", () => {
+    const waiting = {
+      id: "auth-flow",
+      title: "Auth Flow",
+      slot: "stage",
+      asker: "Main",
+      confidence: "medium",
+      recommended: "b",
+      choices: [{ id: "b", title: "B" }],
+      openedAt: 10,
+    };
+    expect(hostMsgOf({ type: "surface", surface: waiting })).toEqual({ type: "surface", surface: waiting });
+    expect(hostMsgOf({ type: "surfaces", surfaces: [waiting] })).toEqual({ type: "surfaces", surfaces: [waiting] });
+    expect(hostMsgOf({ type: "surface-closed", id: "auth-flow", outcome: { status: "sent", picks: ["b"] } })).toEqual({
+      type: "surface-closed",
+      id: "auth-flow",
+      outcome: { status: "sent", picks: ["b"] },
+    });
+    expect(hostMsgOf({ type: "surface", surface: { id: 123 } })).toBeNull();
+
+    expect(surfaceReplyMsgOf({ type: "surface-reply", id: "s1", reply: 'reply "s1" {}' })).toEqual({
+      type: "surface-reply",
+      id: "s1",
+      reply: 'reply "s1" {}',
+    });
+    expect(surfaceReplyMsgOf({ type: "surface-reply", id: "s1", reply: 42 })).toBeNull();
+
+    expect(surfaceActionMsgOf({ type: "surface-action", id: "s1", action: "inspect", payload: "r1" })).toEqual({
+      type: "surface-action",
+      id: "s1",
+      action: "inspect",
+      payload: "r1",
+    });
+    expect(surfaceActionMsgOf({ type: "surface-action", id: 1, action: "inspect" })).toBeNull();
+  });
+});
