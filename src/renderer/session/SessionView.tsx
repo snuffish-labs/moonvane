@@ -141,15 +141,18 @@ export function SessionView({
 
   const stageStyle = { "--kd-stage-width": `${stageRatio}%` } as CSSProperties;
 
+  const inlineSurfaces = (
+    <InlineSurfaceList
+      store={client.surfaces}
+      onReply={(id, _reply, dslText) => client.sendSurfaceReply(id, dslText)}
+      onAction={(id, action, payload, ui) => client.sendSurfaceAction(id, action, payload, ui)}
+      hostActions={hostActions}
+    />
+  );
+
   return (
     <div ref={containerRef} className="kd-session-view" style={stageStyle}>
       <div className="kd-session-chat">
-        <InlineSurfaceList
-          store={client.surfaces}
-          onReply={(id, _reply, dslText) => client.sendSurfaceReply(id, dslText)}
-          onAction={(id, action, payload, ui) => client.sendSurfaceAction(id, action, payload, ui)}
-          hostActions={hostActions}
-        />
         {attachError && (
           <p className="kd-stage-alert" role="alert">
             {attachError}
@@ -157,6 +160,7 @@ export function SessionView({
         )}
         <ChatColumn
           sessionId={sessionId}
+          inlineSurfaces={inlineSurfaces}
           messages={snap.messages}
           busy={snap.state.busy}
           working={working}

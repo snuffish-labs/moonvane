@@ -57,6 +57,34 @@ function TokenInspectorButton({ state }: { state: SurfaceStateApi }) {
   );
 }
 
+function RevisionSwitcher({ state }: { state: SurfaceStateApi }) {
+  return (
+    <fieldset className="kd-surf-rev-switch" aria-label="Revision view">
+      <Button
+        variant={state.draft.revView === "previous" ? "primary" : "quiet"}
+        aria-pressed={state.draft.revView === "previous"}
+        onClick={() => state.setRevView("previous")}
+      >
+        Previous
+      </Button>
+      <Button
+        variant={state.draft.revView === "current" ? "primary" : "quiet"}
+        aria-pressed={state.draft.revView === "current"}
+        onClick={() => state.setRevView("current")}
+      >
+        Current
+      </Button>
+      <Button
+        variant={state.draft.revView === "diff" ? "primary" : "quiet"}
+        aria-pressed={state.draft.revView === "diff"}
+        onClick={state.toggleDiff}
+      >
+        Diff
+      </Button>
+    </fieldset>
+  );
+}
+
 export function SurfaceHeader({
   summary,
   state,
@@ -141,16 +169,7 @@ export function SurfaceHeader({
         )}
 
         {!readOnly && <TokenInspectorButton state={state} />}
-
-        {hasPrevious && (
-          <Button
-            variant={state.draft.showDiff ? "primary" : "quiet"}
-            aria-pressed={state.draft.showDiff}
-            onClick={state.toggleDiff}
-          >
-            Diff
-          </Button>
-        )}
+        {hasPrevious && <RevisionSwitcher state={state} />}
       </div>
     </header>
   );

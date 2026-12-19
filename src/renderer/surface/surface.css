@@ -809,3 +809,112 @@
 .kd-surf-code-text {
   white-space: pre;
 }
+
+/* Revision switcher & diff banner */
+.kd-surf-rev-switch {
+  margin: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border: var(--rule) solid var(--line);
+  border-radius: var(--radius-1);
+  background: var(--surface);
+}
+
+.kd-surf-rev-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-3);
+  border: var(--rule) solid var(--line);
+  border-radius: var(--radius-1);
+  background: var(--surface-raised);
+  color: var(--fg-2);
+  font-size: var(--text-xs);
+}
+
+/* Disclosure */
+.kd-surf-disclosure {
+  border: var(--rule) solid var(--line);
+  border-radius: var(--radius-1);
+  background: var(--surface-raised);
+}
+
+.kd-surf-disclosure-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.kd-surf-disclosure-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: 0 var(--space-3) var(--space-3);
+}
+
+/* Sparkline */
+.kd-surf-sparkline {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.kd-surf-sparkline-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--space-2);
+  font-size: var(--text-xs);
+  color: var(--fg-2);
+}
+
+.kd-surf-sparkline-svg {
+  display: block;
+  overflow: visible;
+}
+
+.kd-surf-sparkline-path {
+  stroke: var(--accent);
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.kd-surf-sparkline-bar {
+  fill: var(--accent);
+}
+
+/* Direct manipulation hover affordances */
+.kd-surf[data-mode="edit"] [data-editable="true"],
+.kd-surf [data-editable="true"]:hover {
+  outline: var(--rule) dashed var(--accent);
+  outline-offset: 2px;
+  border-radius: var(--radius-1);
+  cursor: text;
+}
+
+.kd-surf-inline-textarea {
+  width: 100%;
+  min-height: 3.5rem;
+  resize: vertical;
+  font-family: inherit;
+}
+
+.kd-surf-editable-trigger {
+  display: inline;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: inherit;
+  cursor: text;
+}

@@ -35,6 +35,8 @@ export function ChatColumn(
     sessionId?: string;
     /** Optional override for opening a `path:line` link in Antigravity (for tests). */
     onOpenFile?: (path: string, line: number | null) => Promise<void> | void;
+    /** Inline `slot="inline"` DSL surfaces and collapsed answered pills anchored inside the chat stream. */
+    inlineSurfaces?: React.ReactNode;
   },
 ) {
   const { busy, stop, handoff, sessionId, onOpenFile } = props;
@@ -89,6 +91,7 @@ export function ChatColumn(
           onStarter={props.setDraft}
           cards={
             <>
+              {props.inlineSurfaces}
               {props.cards.map((card) => (
                 <CardView
                   key={card.id}

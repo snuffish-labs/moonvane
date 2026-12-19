@@ -335,4 +335,30 @@ describe("SurfaceStage, InlineSurfaceList, and SessionView", () => {
     expect(screen.getByText("Only failures shown")).toBeTruthy();
     expect(screen.getByText(/rev 2/)).toBeTruthy();
   });
+
+  it("collapses answered inline surfaces into an expandable decision pill", () => {
+    const store = new SurfaceStore();
+    const inlineItem = makeItem(`
+      surface "inline-pick" title="Cache strategy" slot=inline wait=true {
+        options {
+          option "lru" title="In-memory LRU" { text "Fast local cache" }
+        }
+      }
+    `);
+    store.applyChunk({ type: "CUSTOM", name: SURFACE_EVENTS.OPEN, value: inlineItem, timestamp: 1 });
+    store.applyChunk({
+      type: "CUSTOM",
+      name: SURFACE_EVENTS.CLOSE,
+      value: { id: "inline-pick", status: "sent", picks: ["lru"] },
+      timestamp: 2,
+    });
+
+    render(<InlineSurfaceList store={store} onReply={() => undefined} onAction={() => undefined} />);
+    const pill = screen.getByRole("button", { name: /Cache strategy.*Picked: lru/i });
+    expect(pill).toBeTruthy();
+    expect(screen.queryByText("Fast local cache")).toBeNull();
+
+    fireEvent.click(pill);
+    expect(screen.getByText("Fast local cache")).toBeTruthy();
+  });
 });
