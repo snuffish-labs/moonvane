@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "../../../src/web/App";
 import { contextLine, initialState, reduce } from "../../../src/web/state/state";
-import { stubSocket, testSession, testChat, testStarting } from "../session";
+import { stubSocket, testChat, testSession, testStarting } from "../session";
 import "../setup-ui-sdk";
 
 afterEach(() => {
@@ -70,6 +70,8 @@ describe("resume after Claude Code stopped", () => {
     expect(s.resumable).toBe(false);
     s = reduce(s, { type: "server-stopped", resumable: true });
     expect(s).toMatchObject({ stopped: true, resumable: true });
-    expect(contextLine({ cwd: "/r", forkOf: null, sessionId: "11111111-2222", resumed: true }, null)).toBe("/r · session 11111111");
+    expect(contextLine({ cwd: "/r", forkOf: null, sessionId: "11111111-2222", resumed: true }, null)).toBe(
+      "/r · session 11111111",
+    );
   });
 });

@@ -1,10 +1,26 @@
 import { readdirSync, statSync, writeFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { continueTarget, lastSessionPath, resumeTarget, markHandedOver, readLastSession, resumeLine, writeLastSession, type LastSession } from "../../../src/server/session/last-session.js";
+import {
+  continueTarget,
+  type LastSession,
+  lastSessionPath,
+  markHandedOver,
+  readLastSession,
+  resumeLine,
+  resumeTarget,
+  writeLastSession,
+} from "../../../src/server/session/last-session.js";
 import { tempDir } from "../helpers.js";
 
 const ID = "11111111-2222-3333-4444-555555555555";
-const last = (over: Partial<LastSession> = {}): LastSession => ({ sessionId: ID, cwd: "/work/repo", trusted: false, handedOver: false, at: 1, ...over });
+const last = (over: Partial<LastSession> = {}): LastSession => ({
+  sessionId: ID,
+  cwd: "/work/repo",
+  trusted: false,
+  handedOver: false,
+  at: 1,
+  ...over,
+});
 
 describe("server/last-session.ts", () => {
   it("writes atomically, mode 0600, and reads it back", () => {
@@ -36,11 +52,24 @@ describe("server/last-session.ts", () => {
   });
 
   it("--continue resumes in place with the stored trust, refuses another folder, and forks after a hand-over unless --force", () => {
-    expect(continueTarget(last({ trusted: true }), "/work/repo", false)).toEqual({ sessionId: ID, cwd: "/work/repo", trusted: true, fork: false, note: null });
+    expect(continueTarget(last({ trusted: true }), "/work/repo", false)).toEqual({
+      sessionId: ID,
+      cwd: "/work/repo",
+      trusted: true,
+      fork: false,
+      note: null,
+    });
     expect(() => continueTarget(last(), "/work/other", false)).toThrow(/not here/);
     expect(() => continueTarget(null, "/work/repo", false)).toThrow(/no earlier vc session/);
-    expect(continueTarget(last({ handedOver: true }), "/work/repo", false)).toMatchObject({ fork: true, trusted: true, note: expect.stringContaining("--force") });
-    expect(continueTarget(last({ handedOver: true }), "/work/repo", true)).toMatchObject({ fork: false, trusted: false });
+    expect(continueTarget(last({ handedOver: true }), "/work/repo", false)).toMatchObject({
+      fork: true,
+      trusted: true,
+      note: expect.stringContaining("--force"),
+    });
+    expect(continueTarget(last({ handedOver: true }), "/work/repo", true)).toMatchObject({
+      fork: false,
+      trusted: false,
+    });
   });
 
   it("the resume line names Klådler's --continue for the session's folder and the claude command", () => {
@@ -50,10 +79,22 @@ describe("server/last-session.ts", () => {
   });
 
   it("--resume <id> takes that session's stored trust and hand-over, and asks again when another session was stored since", () => {
-    expect(resumeTarget(ID, last({ trusted: true }), "/work/repo")).toEqual({ sessionId: ID, cwd: "/work/repo", trusted: true, fork: false, note: null });
+    expect(resumeTarget(ID, last({ trusted: true }), "/work/repo")).toEqual({
+      sessionId: ID,
+      cwd: "/work/repo",
+      trusted: true,
+      fork: false,
+      note: null,
+    });
     expect(resumeTarget(ID, last({ handedOver: true }), "/work/repo")).toMatchObject({ fork: true });
     const other = "99999999-2222-3333-4444-555555555555";
-    expect(resumeTarget(other, last({ trusted: true }), "/work/repo")).toEqual({ sessionId: other, cwd: "/work/repo", trusted: null, fork: false, note: null });
+    expect(resumeTarget(other, last({ trusted: true }), "/work/repo")).toEqual({
+      sessionId: other,
+      cwd: "/work/repo",
+      trusted: null,
+      fork: false,
+      note: null,
+    });
     expect(resumeTarget(ID, null, "/work/repo")).toMatchObject({ trusted: null, fork: false });
   });
 });

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it } from "vitest";
-import type { FrameMsg } from "../../src/shared/frame-protocol";
 import { install } from "../../src/runtime/index";
+import type { FrameMsg } from "../../src/shared/frame-protocol";
 
 const SCREEN = `
 <main id="vc-screen">
@@ -13,7 +13,8 @@ const SCREEN = `
 </main>`;
 
 let posted: FrameMsg[];
-const click = (el: Element) => el.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, clientX: 5, clientY: 5 }));
+const click = (el: Element) =>
+  el.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, clientX: 5, clientY: 5 }));
 const $ = (s: string) => document.querySelector(s)!;
 const use = (choice: string, part: string) => $(`[data-choice="${choice}"] [data-part="${part}"] > .vc-part-use`);
 
@@ -98,7 +99,8 @@ describe("src/runtime: mix and match", () => {
 
 describe("runtime combined view of a mixed pick", () => {
   const combine = () => $('[data-choice="b"] .vc-combine');
-  const lastSummary = () => (posted.filter((m) => m.type === "state").at(-1) as Extract<FrameMsg, { type: "state" }>).summary;
+  const lastSummary = () =>
+    (posted.filter((m) => m.type === "state").at(-1) as Extract<FrameMsg, { type: "state" }>).summary;
 
   it("offers Show combined on the single pick only while something is mixed in", () => {
     install(document, (m) => posted.push(m));
@@ -131,7 +133,11 @@ describe("runtime combined view of a mixed pick", () => {
     expect(document.querySelector("[data-vc-combined]")).toBeNull();
     expect(document.querySelector("[data-vc-swapped]")).toBeNull();
     expect(rt.state().mixSeen).toBeUndefined();
-    expect(posted.filter((m) => m.type === "event" && m.event.type === "combined").map((m) => (m as unknown as { event: { on: boolean } }).event.on)).toEqual([true, false]);
+    expect(
+      posted
+        .filter((m) => m.type === "event" && m.event.type === "combined")
+        .map((m) => (m as unknown as { event: { on: boolean } }).event.on),
+    ).toEqual([true, false]);
   });
 
   it("follows a changed mix and turns off when the pick changes", () => {

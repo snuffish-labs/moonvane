@@ -40,7 +40,8 @@ export type Event = { k: number; time: string; source: "git" | "deploy" | "log" 
 
 /** Step 2, `postmortem-<id>-timeline.html`: one row per event, time and text editable in place. */
 export function timelineScreen(title: string, events: Event[]): string {
-  const row = (e: Event) => `<div class="wf-row" id="t${e.k}"><b>t${e.k}</b><span class="wf-time" id="t${e.k}-time" data-editable>${esc(e.time)}</span><span class="wf-src">${e.source}</span><span id="t${e.k}-text" data-editable>${e.what}</span></div>`;
+  const row = (e: Event) =>
+    `<div class="wf-row" id="t${e.k}"><b>t${e.k}</b><span class="wf-time" id="t${e.k}-time" data-editable>${esc(e.time)}</span><span class="wf-src">${e.source}</span><span id="t${e.k}-text" data-editable>${e.what}</span></div>`;
   return `${POSTMORTEM_STYLE}
 <h2>${title}: timeline (UTC)</h2>
 <p class="subtitle">Press Edit to correct a time or a line in place; comment on a row that is wrong; add what is missing below.</p>
@@ -50,7 +51,14 @@ ${events.map(row).join("\n")}
 <label class="wf-field section"><div class="label">Missing events, one per line: time, then what happened</div><textarea name="missing" rows="3" placeholder="14:20 Support reported double charges"></textarea></label>`;
 }
 
-export type Factor = { k: number; title: string; why: string; events: string; weight: number; rec: "root" | "contributing" | "notfactor" };
+export type Factor = {
+  k: number;
+  title: string;
+  why: string;
+  events: string;
+  weight: number;
+  rec: "root" | "contributing" | "notfactor";
+};
 
 const factorCard = (f: Factor) => `
 <section class="wf-card" id="f${f.k}">
@@ -117,33 +125,76 @@ export const PASTED_LOG = `2026-11-20T14:09:12Z ERROR checkout price mismatch ca
 2026-11-20T14:36:50Z INFO checkout-errors back to 0.1%`;
 
 export const LOG_EVENTS: Event[] = [
-  { k: 3, time: "14:09", source: "log", what: "First <code>price mismatch</code> errors in checkout (cart 19.99, charged 24.99)." },
+  {
+    k: 3,
+    time: "14:09",
+    source: "log",
+    what: "First <code>price mismatch</code> errors in checkout (cart 19.99, charged 24.99).",
+  },
   { k: 4, time: "14:11", source: "alert", what: "<code>checkout-errors</code> above 5% for 2 minutes; on-call paged." },
   { k: 5, time: "14:14", source: "log", what: "On-call acknowledged the page." },
   { k: 8, time: "14:36", source: "log", what: "<code>checkout-errors</code> back to 0.1%." },
 ];
 
 export const FACTORS: Factor[] = [
-  { k: 1, title: "The price cache is keyed by SKU only", why: "A price change does not reach checkout for up to 10 minutes, so the charge uses the old price.", events: "<code>t1</code>, <code>t3</code>", weight: 5, rec: "root" },
-  { k: 2, title: "The alert watches error rate, not mismatches", why: "The first mismatch was at 14:09; the page went out at 14:11, after 2 minutes above 5%.", events: "<code>t3</code>, <code>t4</code>", weight: 3, rec: "contributing" },
-  { k: 3, title: "The revert waited for the deploy queue", why: "Reverted at 14:28, deployed at 14:31; nothing rolls a deploy back without a new build.", events: "<code>t6</code>, <code>t7</code>", weight: 2, rec: "contributing" },
+  {
+    k: 1,
+    title: "The price cache is keyed by SKU only",
+    why: "A price change does not reach checkout for up to 10 minutes, so the charge uses the old price.",
+    events: "<code>t1</code>, <code>t3</code>",
+    weight: 5,
+    rec: "root",
+  },
+  {
+    k: 2,
+    title: "The alert watches error rate, not mismatches",
+    why: "The first mismatch was at 14:09; the page went out at 14:11, after 2 minutes above 5%.",
+    events: "<code>t3</code>, <code>t4</code>",
+    weight: 3,
+    rec: "contributing",
+  },
+  {
+    k: 3,
+    title: "The revert waited for the deploy queue",
+    why: "Reverted at 14:28, deployed at 14:31; nothing rolls a deploy back without a new build.",
+    events: "<code>t6</code>, <code>t7</code>",
+    weight: 2,
+    rec: "contributing",
+  },
 ];
-export const CAUSES_REC = "f1 is the root: every mismatch is a cached price. f2 and f3 made it longer, not possible. Weights are my estimate.";
+export const CAUSES_REC =
+  "f1 is the root: every mismatch is a cached price. f2 and f3 made it longer, not possible. Weights are my estimate.";
 
 export const ACTIONS: Action[] = [
   { k: 1, what: "Key the price cache by SKU and price-list version", answers: "<code>f1</code> (root)", rec: "do" },
   { k: 2, what: "Alert on the first price mismatch, not on error rate", answers: "<code>f2</code>", rec: "do" },
   { k: 3, what: "A one-command rollback to the previous deploy tag", answers: "<code>f3</code>", rec: "change" },
 ];
-export const ACTIONS_REC = "Do a1 and a2: they close the root and cut detection to the first error. a3 is worth it as a runbook step before a new tool.";
+export const ACTIONS_REC =
+  "Do a1 and a2: they close the root and cut detection to the first error. a3 is worth it as a runbook step before a new tool.";
 
 /** The timeline's events, from the history (`git`, `deploy`) and the pasted log, by time. */
 export function timelineEvents(history: { badSha: string; revertSha: string; tag1: string; tag2: string }): Event[] {
   return [
-    { k: 1, time: "14:02", source: "git", what: `<code>${history.badSha}</code> checkout: cache prices for 10 minutes` },
-    { k: 2, time: "14:05", source: "deploy", what: `<code>${history.tag1}</code> deployed with <code>${history.badSha}</code>` },
+    {
+      k: 1,
+      time: "14:02",
+      source: "git",
+      what: `<code>${history.badSha}</code> checkout: cache prices for 10 minutes`,
+    },
+    {
+      k: 2,
+      time: "14:05",
+      source: "deploy",
+      what: `<code>${history.tag1}</code> deployed with <code>${history.badSha}</code>`,
+    },
     ...LOG_EVENTS.slice(0, 3),
-    { k: 6, time: "14:28", source: "git", what: `<code>${history.revertSha}</code> Revert "checkout: cache prices for 10 minutes"` },
+    {
+      k: 6,
+      time: "14:28",
+      source: "git",
+      what: `<code>${history.revertSha}</code> Revert "checkout: cache prices for 10 minutes"`,
+    },
     { k: 7, time: "14:31", source: "deploy", what: `<code>${history.tag2}</code> deployed with the revert` },
     LOG_EVENTS[3]!,
   ];

@@ -89,8 +89,10 @@ function DiffGrid({ grid }: { grid: number[][] }) {
     <table className="diff-grid" aria-label="Match per area, top row first">
       <tbody>
         {grid.map((row, y) => (
+          // biome-ignore lint/suspicious/noArrayIndexKey: spatial grid coordinates are the row's identity.
           <tr key={y}>
             {row.map((p, x) => (
+              // biome-ignore lint/suspicious/noArrayIndexKey: spatial grid coordinates are the cell's identity.
               <td key={x} className={p >= 99 ? "same" : p >= 90 ? "near" : "off"}>
                 {p}%
               </td>
@@ -277,7 +279,7 @@ export function ComparePane({
     }),
     [snap.state],
   );
-  // Another newer screen, or a clean reload: nothing annotated yet.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: after.id and reload trigger a clean reset when the screen changes or reloads.
   useEffect(() => session.reset(), [after.id, reload, session]);
   const first = useRef(sentSignal);
   useEffect(() => {

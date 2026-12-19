@@ -3,10 +3,10 @@ import { act, cleanup, render } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import "../setup-ui-sdk";
 import { App } from "../../../src/web/App";
-import { lastUserImages } from "../../../src/web/state/chat-connection";
 import { ChatItem } from "../../../src/web/chat/ChatItem";
 import { appendQuote, quoteBlock } from "../../../src/web/chat/Quote";
-import { chatProps, stubSocket, testChat, testStarting, testSession } from "../session";
+import { lastUserImages } from "../../../src/web/state/chat-connection";
+import { chatProps, stubSocket, testChat, testSession, testStarting } from "../session";
 
 afterEach(() => {
   cleanup();
@@ -44,7 +44,11 @@ const hello = {
 
 describe("Markdown replies", () => {
   it("renders Markdown and keeps raw HTML escaped", () => {
-    const message = { id: "a", role: "assistant", parts: [{ type: "text", content: "**bold** and `code`\n\n- one\n- two\n\n<img src=x onerror=alert(1)>" }] };
+    const message = {
+      id: "a",
+      role: "assistant",
+      parts: [{ type: "text", content: "**bold** and `code`\n\n- one\n- two\n\n<img src=x onerror=alert(1)>" }],
+    };
     const { container } = render(<ChatItem message={message as never} />);
     expect(container.querySelector(".msg-ai strong")?.textContent).toBe("bold");
     expect(container.querySelector(".msg-ai code")?.textContent).toBe("code");
@@ -94,7 +98,11 @@ describe("attached images", () => {
     act(() => chatProps().send("like this"));
     // No frame answers the collect in jsdom, so the pane falls back after its 1.5 s wait.
     await vi.waitFor(() => expect(s.sent.find((m) => m.type === "screen-submit")).toBeTruthy(), { timeout: 3000 });
-    expect(s.sent.find((m) => m.type === "screen-submit")).toMatchObject({ id: "s1", result: { message: "like this" }, images: [{ mimeType: "image/png", data: "iVBORw==" }] });
+    expect(s.sent.find((m) => m.type === "screen-submit")).toMatchObject({
+      id: "s1",
+      result: { message: "like this" },
+      images: [{ mimeType: "image/png", data: "iVBORw==" }],
+    });
     await tick();
     expect(chatProps().attachments).toEqual([]);
   });
@@ -114,7 +122,16 @@ describe("attached images", () => {
   });
 
   it("lastUserImages reads the data images of the last user message", () => {
-    const msgs = [{ id: "u", role: "user", parts: [{ type: "image", source: { type: "data", value: "AA==", mimeType: "image/gif" } }, { type: "text", content: "x" }] }];
+    const msgs = [
+      {
+        id: "u",
+        role: "user",
+        parts: [
+          { type: "image", source: { type: "data", value: "AA==", mimeType: "image/gif" } },
+          { type: "text", content: "x" },
+        ],
+      },
+    ];
     expect(lastUserImages(msgs)).toEqual([{ mimeType: "image/gif", data: "AA==" }]);
   });
 });

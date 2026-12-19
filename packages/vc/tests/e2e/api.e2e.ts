@@ -1,13 +1,32 @@
-import { execFileSync, spawn, type ChildProcess } from "node:child_process";
+import { type ChildProcess, execFileSync, spawn } from "node:child_process";
 import { copyFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { submitContract } from "../../src/server/decisions/contract.js";
+import { readResultsLog } from "../../src/server/decisions/decisions.js";
 import { pendingMix } from "../../src/server/decisions/mix-gate.js";
 import { readSkillRecord, saveSkillRecord } from "../../src/server/decisions/skill-records.js";
-import { readResultsLog } from "../../src/server/decisions/decisions.js";
 import type { ScreenOutcome } from "../../src/server/screens/show-screen.js";
-import { AGREED, atPort, CHANGE, type Check, checkBoard, CHECKS, DESIGN_WHY, designScreen, DESIGNS, ENDPOINTS, endpointsScreen, FIRST_RUN, LABELS, optionsScreen, passed, RESOURCE, ROWS, START } from "./api-screens.js";
+import {
+  AGREED,
+  atPort,
+  CHANGE,
+  CHECKS,
+  type Check,
+  checkBoard,
+  DESIGN_WHY,
+  DESIGNS,
+  designScreen,
+  ENDPOINTS,
+  endpointsScreen,
+  FIRST_RUN,
+  LABELS,
+  optionsScreen,
+  passed,
+  RESOURCE,
+  ROWS,
+  START,
+} from "./api-screens.js";
 import { appPerTest, canRun, fixtureRepo, frame, git, ROOT, send, shotsDir } from "./harness.js";
 
 // /vc:api on the fixture app, without a model: the test plays Claude's part as the skill's steps say
@@ -21,13 +40,23 @@ const FIXTURE = join(ROOT, "tests", "fixtures", "api-app");
 const BUILD = join(ROOT, "tests", "fixtures", "api-build", "server.mjs");
 const repo = () => fixtureRepo("vc-e2e-api-", FIXTURE, "tiny-orders-api");
 
-type OpenApi = { paths: Record<string, Record<string, { parameters?: { name: string }[]; requestBody?: unknown; responses: Record<string, unknown> }>> };
+type OpenApi = {
+  paths: Record<
+    string,
+    Record<string, { parameters?: { name: string }[]; requestBody?: unknown; responses: Record<string, unknown> }>
+  >;
+};
 
 /** The API as the design screen's start command runs it; resolves with its base URL. */
 function startApi(cwd: string): Promise<{ base: string; proc: ChildProcess }> {
   const [env, ...cmd] = START.split(" ");
   const [k, v] = env!.split("=");
-  const proc = spawn(cmd[0]!, cmd.slice(1), { cwd, env: { ...process.env, [k!]: v }, detached: true, stdio: ["ignore", "pipe", "inherit"] });
+  const proc = spawn(cmd[0]!, cmd.slice(1), {
+    cwd,
+    env: { ...process.env, [k!]: v },
+    detached: true,
+    stdio: ["ignore", "pipe", "inherit"],
+  });
   running.push(proc);
   return new Promise((resolve, reject) => {
     let out = "";
@@ -56,7 +85,10 @@ function run(c: Check): Check {
   const out = execFileSync("sh", ["-c", cmd], { encoding: "utf8" });
   const nl = out.lastIndexOf("\n");
   const body = JSON.parse(out.slice(0, nl)) as unknown;
-  return { ...c, got: { status: Number(out.slice(nl + 1)), fields: Array.isArray(body) ? [] : Object.keys(body as object).sort() } };
+  return {
+    ...c,
+    got: { status: Number(out.slice(nl + 1)), fields: Array.isArray(body) ? [] : Object.keys(body as object).sort() },
+  };
 }
 
 const openApp = appPerTest(() => running.splice(0).forEach(stopApi));
@@ -73,22 +105,38 @@ describe.skipIf(!canRun)("end to end: /vc:api on a fixture app", () => {
 
     // Step 1: the OpenAPI file's paths and methods, and the callers of /orders outside the server.
     const spec = JSON.parse(readFileSync(join(cwd, "openapi.json"), "utf8")) as OpenApi;
-    const ops = Object.entries(spec.paths).flatMap(([path, m]) => Object.keys(m).map((method) => `${method.toUpperCase()} ${path}`));
+    const ops = Object.entries(spec.paths).flatMap(([path, m]) =>
+      Object.keys(m).map((method) => `${method.toUpperCase()} ${path}`),
+    );
     expect(ops).toEqual(ENDPOINTS.map((e) => `${e.method} ${e.path}`).sort((a, b) => ops.indexOf(a) - ops.indexOf(b)));
     expect(ops).toHaveLength(3);
     expect(Object.keys(spec.paths["/orders"]!.post!.responses)).toEqual(["201", "400"]);
-    const callers = execFileSync("rg", ["-l", "/orders", "--glob", "!src/**", "--glob", "!openapi.json", "--glob", "!README.md", "."], { cwd, encoding: "utf8" }).trim().split("\n");
+    const callers = execFileSync(
+      "rg",
+      ["-l", "/orders", "--glob", "!src/**", "--glob", "!openapi.json", "--glob", "!README.md", "."],
+      { cwd, encoding: "utf8" },
+    )
+      .trim()
+      .split("\n");
     expect(callers).toEqual(["./client/orders-client.js"]);
 
     const app = await openApp({ context: { cwd, forkOf: null, sessionId: null } });
     const { hub, page, files } = app;
     const f = frame(page);
     const chat: string[] = [];
-    hub.attachAgent({ sessionId: null, isClosed: false, send: (t: string) => void chat.push(t), interrupt: async () => {}, close: () => {} } as never);
+    hub.attachAgent({
+      sessionId: null,
+      isClosed: false,
+      send: (t: string) => void chat.push(t),
+      interrupt: async () => {},
+      close: () => {},
+    } as never);
 
     // Step 2: one box per endpoint; the user says who depends on POST /orders.
     const endpoints = hub.screens.show("api-orders-endpoints.html", endpointsScreen(RESOURCE, ENDPOINTS, CHANGE));
-    await expect.poll(() => f.locator(".wf-endpoint[id]").evaluateAll((els) => els.map((e) => e.id))).toEqual(["n-get-orders", "n-get-orders-id", "n-post-orders"]);
+    await expect
+      .poll(() => f.locator(".wf-endpoint[id]").evaluateAll((els) => els.map((e) => e.id)))
+      .toEqual(["n-get-orders", "n-get-orders-id", "n-post-orders"]);
     await page.getByRole("button", { name: /Comment/ }).click();
     await f.locator("#n-post-orders").click({ position: { x: 4, y: 4 } });
     await f.locator(".vc-comment textarea").fill("The mobile app shows body.error as is: keep that string");
@@ -97,19 +145,28 @@ describe.skipIf(!canRun)("end to end: /vc:api on a fixture app", () => {
     if (shotsDir) await page.screenshot({ path: join(shotsDir, "api-endpoints.png") });
     await send(app);
     const r1 = (await sent(endpoints)).result;
-    expect(r1.comments).toEqual([expect.objectContaining({ selector: "#n-post-orders", note: "The mobile app shows body.error as is: keep that string" })]);
+    expect(r1.comments).toEqual([
+      expect.objectContaining({
+        selector: "#n-post-orders",
+        note: "The mobile app shows body.error as is: keep that string",
+      }),
+    ]);
     expect(r1.fields).toMatchObject({ change: `${CHANGE} At most 50 per page.` });
 
     // Step 3: three designs with one part per endpoint; the user keeps A and takes B's POST /orders.
     const options = hub.screens.show("api-orders-options.html", optionsScreen(RESOURCE, LABELS, DESIGNS, DESIGN_WHY));
-    await expect.poll(() => f.locator("[data-part]").evaluateAll((els) => els.map((e) => `${e.getAttribute("data-part")}@${e.id}`))).toEqual([
-      "get-orders@get-orders-a",
-      "post-orders@post-orders-a",
-      "get-orders@get-orders-b",
-      "post-orders@post-orders-b",
-      "get-orders@get-orders-c",
-      "post-orders@post-orders-c",
-    ]);
+    await expect
+      .poll(() =>
+        f.locator("[data-part]").evaluateAll((els) => els.map((e) => `${e.getAttribute("data-part")}@${e.id}`)),
+      )
+      .toEqual([
+        "get-orders@get-orders-a",
+        "post-orders@post-orders-a",
+        "get-orders@get-orders-b",
+        "post-orders@post-orders-b",
+        "get-orders@get-orders-c",
+        "post-orders@post-orders-c",
+      ]);
     await f.locator('[data-choice="a"] h3').first().click();
     await f.locator("#post-orders-b").hover();
     await f.locator("#post-orders-b .vc-part-use").click();
@@ -130,15 +187,35 @@ describe.skipIf(!canRun)("end to end: /vc:api on a fixture app", () => {
     expect((await sent(design)).result.choices).toEqual([]);
 
     // Round one: the user switches row 1 off. Round two, with the note applied: agreed.
-    const round1 = submitContract(hub.screens, hub.contracts, files, { screen: "api-orders-design.html", topic: "orders-api", rows: [{ ...ROWS[0]!, content: ROWS[0]!.content.replace("1–50", "1–100") }, ...ROWS.slice(1)] });
+    const round1 = submitContract(hub.screens, hub.contracts, files, {
+      screen: "api-orders-design.html",
+      topic: "orders-api",
+      rows: [{ ...ROWS[0]!, content: ROWS[0]!.content.replace("1–50", "1–100") }, ...ROWS.slice(1)],
+    });
     await expect.poll(() => f.locator(".cx-contract tbody tr").count()).toBe(3);
-    expect(await f.locator(".cx-contract tbody tr").first().innerText()).toContain("/orders\tGET /orders\t200; 400 {error}");
+    expect(await f.locator(".cx-contract tbody tr").first().innerText()).toContain(
+      "/orders\tGET /orders\t200; 400 {error}",
+    );
     await f.locator('input[name="r0"]').click();
     await f.locator('input[name="r0-note"]').fill("At most 50 per page, as I wrote");
     await send(app);
     const c1 = await round1;
-    expect(c1).toMatchObject({ status: "sent", contract: { state: "proposed", rows: [{ id: "get-orders", agreed: false, note: "At most 50 per page, as I wrote" }, { agreed: true }, { agreed: true }] } });
-    const round2 = submitContract(hub.screens, hub.contracts, files, { screen: "api-orders-design.html", topic: "orders-api", rows: ROWS });
+    expect(c1).toMatchObject({
+      status: "sent",
+      contract: {
+        state: "proposed",
+        rows: [
+          { id: "get-orders", agreed: false, note: "At most 50 per page, as I wrote" },
+          { agreed: true },
+          { agreed: true },
+        ],
+      },
+    });
+    const round2 = submitContract(hub.screens, hub.contracts, files, {
+      screen: "api-orders-design.html",
+      topic: "orders-api",
+      rows: ROWS,
+    });
     await expect.poll(() => f.locator(".cx-contract tbody tr").first().innerText()).toContain("1–50");
     if (shotsDir) await page.screenshot({ path: join(shotsDir, "api-contract.png") });
     await send(app);
@@ -148,19 +225,27 @@ describe.skipIf(!canRun)("end to end: /vc:api on a fixture app", () => {
     copyFileSync(BUILD, join(cwd, "src", "server.mjs"));
     const get = spec.paths["/orders"]!.get!;
     get.parameters = [{ name: "cursor" }, { name: "limit" }];
-    get.responses = { "200": { description: "One page: {items: Order[], next: string | null}" }, "400": { description: "Bad limit or cursor" } };
+    get.responses = {
+      "200": { description: "One page: {items: Order[], next: string | null}" },
+      "400": { description: "Bad limit or cursor" },
+    };
     writeFileSync(join(cwd, "openapi.json"), `${JSON.stringify(spec, null, 2)}\n`);
     hub.contracts.markBuilt(join(cwd, "src", "server.mjs"));
     expect(hub.contracts.get("api-orders-design.html")?.state).toBe("built");
     // The Stop hook asks once for a Compare; the skill answers that the board checks this contract.
-    expect(hub.contracts.stopCheck({}, true)).toMatchObject({ decision: "block", reason: expect.stringContaining("Compare") });
+    expect(hub.contracts.stopCheck({}, true)).toMatchObject({
+      decision: "block",
+      reason: expect.stringContaining("Compare"),
+    });
     expect(hub.contracts.stopCheck({}, true)).toEqual({});
 
     // The check board, shown before the first request and kept current while the requests run.
     let api = await startApi(cwd);
     let port = new URL(api.base).port;
     let checks = atPort(CHECKS, port);
-    expect(await hub.screens.show("api-orders-check.html", checkBoard(RESOURCE, checks), undefined, { wait: false })).toEqual({ status: "shown", file: "api-orders-check.html" });
+    expect(
+      await hub.screens.show("api-orders-check.html", checkBoard(RESOURCE, checks), undefined, { wait: false }),
+    ).toEqual({ status: "shown", file: "api-orders-check.html" });
     await expect.poll(() => f.locator("#status").innerText()).toContain("0 of 6");
     for (let i = 0; i < checks.length; i++) {
       checks[i] = run(checks[i]!);
@@ -192,7 +277,9 @@ describe.skipIf(!canRun)("end to end: /vc:api on a fixture app", () => {
     api = await startApi(cwd);
     port = new URL(api.base).port;
     checks = atPort(CHECKS, port);
-    await hub.screens.show("api-orders-check-v2.html", checkBoard(RESOURCE, checks, " (v2)"), undefined, { wait: false });
+    await hub.screens.show("api-orders-check-v2.html", checkBoard(RESOURCE, checks, " (v2)"), undefined, {
+      wait: false,
+    });
     for (let i = 0; i < checks.length; i++) checks[i] = run(checks[i]!);
     expect(hub.screens.update("api-orders-check-v2.html", checkBoard(RESOURCE, checks, " (v2)")).ok).toBe(true);
     stopApi(api.proc);
@@ -201,7 +288,10 @@ describe.skipIf(!canRun)("end to end: /vc:api on a fixture app", () => {
     expect(await f.locator(".wf-card").count()).toBe(0);
     await send(app);
     await expect.poll(() => chat.length).toBe(2);
-    expect(hub.contracts.get("api-orders-design.html")).toMatchObject({ state: "built", rows: ROWS.map((r) => ({ ...r, agreed: true, note: "" })) });
+    expect(hub.contracts.get("api-orders-design.html")).toMatchObject({
+      state: "built",
+      rows: ROWS.map((r) => ({ ...r, agreed: true, note: "" })),
+    });
 
     // Step 6, and a later run's step 0: the record, read back by skill and slug.
     const markdown = [
@@ -222,10 +312,16 @@ describe.skipIf(!canRun)("end to end: /vc:api on a fixture app", () => {
       "- `client/orders-client.js` still reads an array from GET /orders",
     ].join("\n");
     saveSkillRecord(files, { skill: "api", slug: "orders", markdown });
-    expect(readSkillRecord(files, { skill: "api", slug: "orders" })).toMatchObject({ found: true, file: "api-orders.md" });
+    expect(readSkillRecord(files, { skill: "api", slug: "orders" })).toMatchObject({
+      found: true,
+      file: "api-orders.md",
+    });
     expect(readFileSync(join(files.dir, "decisions.md"), "utf8")).toContain("- **api** `orders`: `api-orders.md`");
     // Only the build changed the project; the checks left nothing behind.
-    expect(git(cwd, "status", "--porcelain").split("\n").filter(Boolean).sort()).toEqual([" M openapi.json", " M src/server.mjs"]);
+    expect(git(cwd, "status", "--porcelain").split("\n").filter(Boolean).sort()).toEqual([
+      " M openapi.json",
+      " M src/server.mjs",
+    ]);
     expect(existsSync(join(cwd, "node_modules"))).toBe(false);
   });
 });

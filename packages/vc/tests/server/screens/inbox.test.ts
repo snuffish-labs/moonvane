@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ScreenBroker } from "../../../src/server/screens/show-screen.js";
+import { type Client, Hub } from "../../../src/server/session/hub.js";
 import { SessionFiles } from "../../../src/server/session/session-files.js";
-import { Hub, type Client } from "../../../src/server/session/hub.js";
 import type { ScreenStatus, ServerMsg, SubagentInfo } from "../../../src/shared/protocol.js";
 import { FakeClock, tempDir } from "../helpers.js";
 
@@ -11,7 +11,14 @@ function setup() {
   const files = new SessionFiles(tempDir(), "app");
   const closed: [string, ScreenStatus][] = [];
   let t = 1000;
-  const broker = new ScreenBroker(files, { onScreen: () => {}, onClosed: (id, s) => void closed.push([id, s]) }, (id) => `/cap/c/${id}`, undefined, undefined, () => t++);
+  const broker = new ScreenBroker(
+    files,
+    { onScreen: () => {}, onClosed: (id, s) => void closed.push([id, s]) },
+    (id) => `/cap/c/${id}`,
+    undefined,
+    undefined,
+    () => t++,
+  );
   return { files, broker, closed };
 }
 
@@ -41,7 +48,9 @@ describe("ScreenBroker: the question inbox (D4)", () => {
     const { broker, files } = setup();
     void broker.show("m.html", "m");
     for (let i = 1; i < 8; i++) void broker.show(`s${i}.html`, "s", undefined, { asker: sub(`t${i}`) });
-    expect(() => broker.show("ninth.html", "x", undefined, { asker: sub("t9") })).toThrow("8 screens wait for the user; wait for an answer before showing more");
+    expect(() => broker.show("ninth.html", "x", undefined, { asker: sub("t9") })).toThrow(
+      "8 screens wait for the user; wait for an answer before showing more",
+    );
     expect(files.hasScreen("ninth.html")).toBe(false);
     void broker.show("m2.html", "m");
     expect(broker.openScreens()).toHaveLength(8);
@@ -53,7 +62,10 @@ describe("ScreenBroker: the question inbox (D4)", () => {
     void broker.show("board.html", "b", undefined, { asker: sub("A"), wait: false });
     const r = broker.update("board.html", "<p>2</p>");
     expect(r).toMatchObject({ ok: true, card: { file: "board.html", rev: 1 } });
-    expect(broker.update("gone.html", "x")).toEqual({ ok: false, error: "gone.html is not an open screen; open: m.html, board.html" });
+    expect(broker.update("gone.html", "x")).toEqual({
+      ok: false,
+      error: "gone.html is not an open screen; open: m.html, board.html",
+    });
   });
 
   it("cancel by asker, and keepDetached spares wait: false screens", async () => {
@@ -91,7 +103,12 @@ describe("Hub: subagent screens end with the subagent", () => {
 
   it("cancels a subagent's screens when it stops; Stop spares them; hello lists every open one", async () => {
     const files = new SessionFiles(tempDir(), "app");
-    const hub = new Hub({ files, context: { cwd: "/w", forkOf: null, sessionId: null }, screenUrl: (id) => `/cap/c/${id}`, clock: new FakeClock() });
+    const hub = new Hub({
+      files,
+      context: { cwd: "/w", forkOf: null, sessionId: null },
+      screenUrl: (id) => `/cap/c/${id}`,
+      clock: new FakeClock(),
+    });
     const got: ServerMsg[] = [];
     const t: Client = { send: (m) => void got.push(m) };
     hub.connect(t);
@@ -120,11 +137,18 @@ describe("acceptedDefault (Accept recommended)", () => {
     const { broker, files } = setup();
     void broker.show("q.html", "q");
     const id = broker.openScreens()[0]!.id;
-    expect(broker.submit(id, { choices: ["b"], recommended: ["b"], labels: { b: "Toolbar" }, acceptedDefault: true })).toEqual({ ok: true });
+    expect(
+      broker.submit(id, { choices: ["b"], recommended: ["b"], labels: { b: "Toolbar" }, acceptedDefault: true }),
+    ).toEqual({ ok: true });
     const line = JSON.parse(readFileSync(join(files.dir, "results.jsonl"), "utf8").trim());
     expect(line).toMatchObject({ acceptedDefault: true, followedRecommendation: true });
-    expect(readFileSync(join(files.dir, "decisions.md"), "utf8")).toContain("- **Accepted the recommendation** in one click (Accept recommended)");
+    expect(readFileSync(join(files.dir, "decisions.md"), "utf8")).toContain(
+      "- **Accepted the recommendation** in one click (Accept recommended)",
+    );
     void broker.show("r.html", "r");
-    expect(broker.submit(broker.openScreens()[0]!.id, { choices: [], acceptedDefault: "yes" })).toEqual({ ok: false, error: "acceptedDefault must be true or false" });
+    expect(broker.submit(broker.openScreens()[0]!.id, { choices: [], acceptedDefault: "yes" })).toEqual({
+      ok: false,
+      error: "acceptedDefault must be true or false",
+    });
   });
 });

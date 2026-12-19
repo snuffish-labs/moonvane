@@ -1,7 +1,16 @@
 import { useAppHotkeys } from "@tanstack/react-hotkeys";
 import { SegmentedControl, SegmentedControlItem } from "@ui-sdk/react/segmented-control";
 import { Toolbar, ToolbarButton } from "@ui-sdk/react/toolbar";
-import { forwardRef, type ReactNode, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
+import {
+  forwardRef,
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { frameKeyEvent, type ParentMsg, QUOTE_MAX } from "../../shared/frame-protocol";
 import type { Collected } from "../../shared/frame-session";
 import { CAPS, type ScreenCard, type Verdict } from "../../shared/protocol";
@@ -997,6 +1006,7 @@ export const ScreenPane = forwardRef<ScreenPaneHandle, Props>(function ScreenPan
     [],
   );
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: screen.id is the trigger; switching screens resets the pane state.
   useEffect(() => {
     session.reset();
     setVerdict("decide");
@@ -1011,7 +1021,7 @@ export const ScreenPane = forwardRef<ScreenPaneHandle, Props>(function ScreenPan
     if (rev) session.reload();
   }, [rev, session]);
 
-  const post = (m: ParentMsg) => session.post(m);
+  const post = useCallback((m: ParentMsg) => session.post(m), [session]);
 
   useImperativeHandle(ref, () => ({
     collect: () => session.collect(),
@@ -1021,10 +1031,12 @@ export const ScreenPane = forwardRef<ScreenPaneHandle, Props>(function ScreenPan
     accept: () => session.accept(),
   }));
 
-  const postView = () =>
-    post({ vc: "parent", type: "view", width: viewWidth, dark, ...(layout !== "rows" ? { layout } : {}) });
+  const postView = useCallback(
+    () => post({ vc: "parent", type: "view", width: viewWidth, dark, ...(layout !== "rows" ? { layout } : {}) }),
+    [post, viewWidth, dark, layout],
+  );
   // The frame hears the view when it loads (onLoad) and on every change here.
-  useEffect(() => postView(), [viewWidth, dark, layout]);
+  useEffect(() => postView(), [postView]);
   const setToken = (name: string, value: string | null) => post({ vc: "parent", type: "set-token", name, value });
 
   const steps = nav ? (

@@ -16,7 +16,10 @@ function showed(root: string, run: string, session: string, count: number) {
   const files = new SessionFiles(root, run);
   for (let i = 0; i < count; i++) {
     const path = files.writeScreen(`s${i}.html`, "<p>s</p>");
-    appendFileSync(join(files.dir, "screens.jsonl"), `${JSON.stringify({ t: "shown", id: `${run}${i}`, file: `s${i}.html`, path, session, at: i })}\n`);
+    appendFileSync(
+      join(files.dir, "screens.jsonl"),
+      `${JSON.stringify({ t: "shown", id: `${run}${i}`, file: `s${i}.html`, path, session, at: i })}\n`,
+    );
   }
 }
 
@@ -41,7 +44,10 @@ describe("History's screen counts", () => {
     // The same screen shown again later, in another run of the session, stays one row from its first showing.
     const again = new SessionFiles(shop, "run2");
     const first = pastScreens({ AGENT_ARTIFACTS_DIR: base }).find((s) => s.file === "s0.html");
-    appendFileSync(join(again.dir, "screens.jsonl"), `${JSON.stringify({ t: "shown", id: "x", file: "s0.html", path: first?.path, session: X, at: 9 })}\n`);
+    appendFileSync(
+      join(again.dir, "screens.jsonl"),
+      `${JSON.stringify({ t: "shown", id: "x", file: "s0.html", path: first?.path, session: X, at: 9 })}\n`,
+    );
     expect(pastScreens({ AGENT_ARTIFACTS_DIR: base }).map((s) => [s.session, s.file, s.at])).toEqual([
       [X, "s1.html", 1],
       [X, "s0.html", 0],
@@ -70,7 +76,16 @@ const contract = (screen: string): Contract => ({
 /** A decision record in `repo` that Claude Code session `session` wrote. */
 function recorded(repo: string, screen: string, session: string | null) {
   writeRecordFiles(repo, screen, (id) => ({
-    record: buildRecord({ id, contract: contract(screen), pick: null, approved: null, session, date: new Date(0), files: [], mockup: { screen, contractVersion: 1, path: null } }),
+    record: buildRecord({
+      id,
+      contract: contract(screen),
+      pick: null,
+      approved: null,
+      session,
+      date: new Date(0),
+      files: [],
+      mockup: { screen, contractVersion: 1, path: null },
+    }),
   }));
 }
 

@@ -191,11 +191,10 @@ export function DecisionsBody(props: DecisionsProps) {
       .querySelector<HTMLElement>(`.history-item[data-record-id="${cssEscape(id)}"]`)
       ?.scrollIntoView?.({ block: "nearest" });
   };
-  // The newest record opens on its own, so the tab never starts empty.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: auto-open the newest record only when records arrive and nothing is selected yet.
   useEffect(() => {
     const first = props.records?.list[0]?.id ?? props.records?.skills?.[0]?.id;
     if (selected === null && first) pick(first);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [props.records]);
   const step = (by: 1 | -1) => {
     const at = order.indexOf(selected ?? "");
@@ -209,6 +208,7 @@ export function DecisionsBody(props: DecisionsProps) {
   const chosenSkill = chosen ? null : (skills.find((r) => r.id === selected) ?? null);
   const record = props.record?.id === selected ? props.record : null;
   const body = useRef<HTMLDivElement>(null);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: selected is the trigger; scroll resets to top when switching records.
   useLayoutEffect(() => {
     if (body.current) body.current.scrollTop = 0;
   }, [selected]);

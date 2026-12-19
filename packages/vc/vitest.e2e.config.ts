@@ -10,7 +10,10 @@ export default defineConfig({
   resolve: {
     alias: [
       { find: /^@kladler\/core$/, replacement: fileURLToPath(new URL("../core/src/index.ts", import.meta.url)) },
-      { find: /^@kladler\/core\/protocol$/, replacement: fileURLToPath(new URL("../core/src/protocol.ts", import.meta.url)) },
+      {
+        find: /^@kladler\/core\/protocol$/,
+        replacement: fileURLToPath(new URL("../core/src/protocol.ts", import.meta.url)),
+      },
     ],
   },
   test: {

@@ -582,13 +582,14 @@ async function runSessionInner(
     // After Back to CLI the hand-over message already printed the command.
     if (reason !== "handed over") printResume(runner.agent?.sessionId ?? hub.context.sessionId, hub.context.cwd);
     runner.agent?.close();
-    const closingBrowser = browserPromise
-      ? closeWithLog(
-          browserPromise.then((b) => b.close()),
-          "browser",
-          errOut,
-        )
-      : Promise.resolve();
+    const closingBrowser =
+      browserPromise !== null
+        ? closeWithLog(
+            browserPromise.then((b) => b.close()),
+            "browser",
+            errOut,
+          )
+        : Promise.resolve();
     hub.stop(true);
     opts.onPortsChanged?.([]);
     closeTabs();

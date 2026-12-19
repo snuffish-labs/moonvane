@@ -1,12 +1,11 @@
 import { readFileSync } from "node:fs";
 import type { SessionMessage } from "@anthropic-ai/claude-agent-sdk";
+import { Agent, type AgentConfig, buildOptions, rewindPoint, toUIMessages } from "@kladler/core";
 import { describe, expect, it, vi } from "vitest";
-import { Agent, type AgentConfig, buildOptions } from "@kladler/core";
 import { bashContext, bashWriteTargets, capOutput, runShell } from "../../../src/server/agent/bash.js";
-import { rewindPoint, toUIMessages } from "@kladler/core";
-import { Hub, type AgentLike, type Client, type SwitchTarget } from "../../../src/server/session/hub.js";
-import { BASH_FLAG, type BashResult, type ServerMsg } from "../../../src/shared/protocol.js";
+import { type AgentLike, type Client, Hub, type SwitchTarget } from "../../../src/server/session/hub.js";
 import { SessionFiles } from "../../../src/server/session/session-files.js";
+import { BASH_FLAG, type BashResult, type ServerMsg } from "../../../src/shared/protocol.js";
 import { FakeClock, tempDir } from "../helpers.js";
 
 const SID = "11111111-2222-3333-4444-555555555555";
@@ -28,7 +27,9 @@ describe("rewindPoint", () => {
   });
   it("falls back to the place from the end when the words match", () => {
     expect(rewindPoint(stored, { messageId: "other", fromEnd: 0, text: "second" })).toBe("r1");
-    expect(() => rewindPoint(stored, { messageId: "other", fromEnd: 0, text: "something else" })).toThrow("not in the saved session");
+    expect(() => rewindPoint(stored, { messageId: "other", fromEnd: 0, text: "something else" })).toThrow(
+      "not in the saved session",
+    );
   });
   it("returns null for the first message: nothing to keep", () => {
     expect(rewindPoint(stored, { messageId: "u1", fromEnd: 1, text: "first" })).toBeNull();
@@ -112,14 +113,22 @@ describe("! <cmd>", () => {
 
   it("runShell: a group that ignores SIGTERM gets SIGKILL after the grace period", async () => {
     const started = Date.now();
-    const r = await runShell("trap '' TERM; sleep 30 & echo $!; wait", tempDir(), new AbortController().signal, { timeoutMs: 200, graceMs: 300 });
+    const r = await runShell("trap '' TERM; sleep 30 & echo $!; wait", tempDir(), new AbortController().signal, {
+      timeoutMs: 200,
+      graceMs: 300,
+    });
     expect(r.timedOut).toBe(true);
     expect(Date.now() - started).toBeLessThan(3000);
     expect(await gone(childPid(r.output))).toBe(true);
   });
 
   it("the hub clears busy when Stop ends a real `! cmd &`", async () => {
-    const hub = new Hub({ files: new SessionFiles(tempDir(), "s"), context: { cwd: tempDir(), forkOf: null, sessionId: null }, screenUrl: (id) => id, clock: new FakeClock() });
+    const hub = new Hub({
+      files: new SessionFiles(tempDir(), "s"),
+      context: { cwd: tempDir(), forkOf: null, sessionId: null },
+      screenUrl: (id) => id,
+      clock: new FakeClock(),
+    });
     hub.attachAgent({ sessionId: null, send: vi.fn(), append: vi.fn(), interrupt: async () => {}, close: () => {} });
     const got: ServerMsg[] = [];
     const client: Client = { send: (m) => got.push(m) };
@@ -128,14 +137,21 @@ describe("! <cmd>", () => {
     expect(got).toContainEqual({ type: "busy", busy: true });
     await new Promise((r) => setTimeout(r, 200));
     hub.handle(client, { type: "interrupt" });
-    for (let i = 0; i < 100 && !got.some((m) => m.type === "busy" && !m.busy); i++) await new Promise((r) => setTimeout(r, 20));
+    for (let i = 0; i < 100 && !got.some((m) => m.type === "busy" && !m.busy); i++)
+      await new Promise((r) => setTimeout(r, 20));
     expect(got).toContainEqual({ type: "busy", busy: false });
   });
 
   it("the hub shows the command at once, then the output, and appends it for Claude without a turn", async () => {
     let finish: (r: BashResult) => void = () => {};
     const shell = vi.fn(() => new Promise<BashResult>((r) => (finish = r)));
-    const hub = new Hub({ files: new SessionFiles(tempDir(), "s"), context: { cwd: "/w", forkOf: null, sessionId: null }, screenUrl: (id) => id, clock: new FakeClock(), shell });
+    const hub = new Hub({
+      files: new SessionFiles(tempDir(), "s"),
+      context: { cwd: "/w", forkOf: null, sessionId: null },
+      screenUrl: (id) => id,
+      clock: new FakeClock(),
+      shell,
+    });
     const append = vi.fn();
     const send = vi.fn();
     hub.attachAgent({ sessionId: null, send, append, interrupt: async () => {}, close: () => {} });
@@ -145,7 +161,14 @@ describe("! <cmd>", () => {
 
     hub.handle(client, { type: "bash", command: "  ls -la " });
     expect(shell).toHaveBeenCalledWith("ls -la", "/w", expect.any(AbortSignal));
-    const snaps = () => got.filter((m) => m.type === "agui").map((m) => (m as { chunk: { messages: { role: string; parts: { content: string }[]; metadata?: object }[] } }).chunk.messages);
+    const snaps = () =>
+      got
+        .filter((m) => m.type === "agui")
+        .map(
+          (m) =>
+            (m as { chunk: { messages: { role: string; parts: { content: string }[]; metadata?: object }[] } }).chunk
+              .messages,
+        );
     expect(snaps().at(-1)!.at(-1)!.parts[0]!.content).toBe("! ls -la");
     expect(got).toContainEqual({ type: "busy", busy: true });
 
@@ -169,7 +192,13 @@ describe("! <cmd>", () => {
       signal = s;
       return new Promise<BashResult>(() => {});
     });
-    const hub = new Hub({ files: new SessionFiles(tempDir(), "s"), context: { cwd: "/w", forkOf: null, sessionId: null }, screenUrl: (id) => id, clock: new FakeClock(), shell });
+    const hub = new Hub({
+      files: new SessionFiles(tempDir(), "s"),
+      context: { cwd: "/w", forkOf: null, sessionId: null },
+      screenUrl: (id) => id,
+      clock: new FakeClock(),
+      shell,
+    });
     hub.attachAgent({ sessionId: null, send: vi.fn(), interrupt: async () => {}, close: () => {} });
     const client: Client = { send: () => {} };
     hub.handle(client, { type: "bash", command: "sleep 100" });
@@ -191,7 +220,10 @@ describe("bashWriteTargets", () => {
   });
 
   it("writes through here-documents, and ignores the body", () => {
-    expect(w("cat > src/a.ts <<'EOF'\nconst x = 1 > 0;\necho no > nope.ts\nEOF\necho y > b.ts")).toEqual(["src/a.ts", "b.ts"]);
+    expect(w("cat > src/a.ts <<'EOF'\nconst x = 1 > 0;\necho no > nope.ts\nEOF\necho y > b.ts")).toEqual([
+      "src/a.ts",
+      "b.ts",
+    ]);
     expect(w("cat <<-EOF > c.ts\n\tbody > x\n\tEOF")).toEqual(["c.ts"]);
   });
 
@@ -218,17 +250,23 @@ describe("bashWriteTargets", () => {
     expect(w("cd /tmp; echo x > a.ts")).toEqual(["/tmp/a.ts"]);
     expect(w("echo x > ~/n.txt")).toEqual(["/home/u/n.txt"]);
     expect(w("bash -c 'echo x > a.ts'")).toEqual(["a.ts"]);
-    expect(w("eval \"rm b.ts\"")).toEqual(["b.ts"]);
-    expect(w("echo x > $OUT; echo y > \"$(pwd)/a\"")).toEqual([]);
+    expect(w('eval "rm b.ts"')).toEqual(["b.ts"]);
+    expect(w('echo x > $OUT; echo y > "$(pwd)/a"')).toEqual([]);
     expect(w("cd $DIR && echo x > a.ts && echo y > /abs.ts")).toEqual(["/abs.ts"]);
-    expect(w("npm run build; python -c 'open(\"a\",\"w\")'; ls -la # > not.ts")).toEqual([]);
+    expect(w('npm run build; python -c \'open("a","w")\'; ls -la # > not.ts')).toEqual([]);
   });
 });
 
 describe("rewind", () => {
   function setup() {
     const onSwitch = vi.fn(async (_t: SwitchTarget) => {});
-    const hub = new Hub({ files: new SessionFiles(tempDir(), "s"), context: { cwd: "/w", forkOf: null, sessionId: SID }, screenUrl: (id) => id, clock: new FakeClock(), onSwitch });
+    const hub = new Hub({
+      files: new SessionFiles(tempDir(), "s"),
+      context: { cwd: "/w", forkOf: null, sessionId: SID },
+      screenUrl: (id) => id,
+      clock: new FakeClock(),
+      onSwitch,
+    });
     const agent: AgentLike = { sessionId: SID, send: vi.fn(), interrupt: async () => {}, close: () => {} };
     hub.attachAgent(agent);
     const got: ServerMsg[] = [];
@@ -264,7 +302,17 @@ describe("rewind", () => {
   });
 
   it("the agent resumes the fork at the cut and stamps its own message ids", () => {
-    const cfg = { claudePath: "c", env: {}, cwd: "/w", forkOf: SID, resumeAt: "r1", trusted: true, feature: null, canUseTool: (async () => ({})) as never, threadId: "t" } as AgentConfig;
+    const cfg = {
+      claudePath: "c",
+      env: {},
+      cwd: "/w",
+      forkOf: SID,
+      resumeAt: "r1",
+      trusted: true,
+      feature: null,
+      canUseTool: (async () => ({})) as never,
+      threadId: "t",
+    } as AgentConfig;
     expect(buildOptions(cfg)).toMatchObject({ resume: SID, forkSession: true, resumeSessionAt: "r1" });
     expect(buildOptions({ ...cfg, resumeAt: null })).not.toHaveProperty("resumeSessionAt");
 

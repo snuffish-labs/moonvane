@@ -52,7 +52,10 @@ export function routeScreen(lanes: string[], stops: Stop[], why: string): string
   const lane = (l: string) => `<section class="wf-lane" id="l-${l}"><h3>src/${l}/</h3>
 ${stops
   .filter((s) => s.lane === l)
-  .map((s) => `<div class="wf-stop" id="s${s.k}"><b>s${s.k}</b> ${s.files.map((f) => `<code>${f}</code>`).join(", ")}<br>${s.what}</div>`)
+  .map(
+    (s) =>
+      `<div class="wf-stop" id="s${s.k}"><b>s${s.k}</b> ${s.files.map((f) => `<code>${f}</code>`).join(", ")}<br>${s.what}</div>`,
+  )
   .join("\n")}
 </section>`;
   return `${ONBOARD_STYLE}
@@ -69,7 +72,15 @@ ${stops.map((s) => `<li data-item="s${s.k}">s${s.k} · ${s.files.join(", ")}</li
 <label class="wf-field section"><div class="label">Stops to add</div><textarea name="add" rows="2" placeholder="For example: how the tests run"></textarea></label>`;
 }
 
-export type StopCard = { k: number; title: string; files: string; what: string; code: string; run: string; records?: string };
+export type StopCard = {
+  k: number;
+  title: string;
+  files: string;
+  what: string;
+  code: string;
+  run: string;
+  records?: string;
+};
 
 const verdicts = (k: number) => `<div class="options">
     ${option(`s${k}-got`, "✓", "Got it", "I can find my way here.")}
@@ -134,9 +145,38 @@ export const ROUTE_WHY =
 export function tourCards(read: (path: string) => string, records: string): StopCard[] {
   const lines = (path: string, from: number, to: number) => read(path).split("\n").slice(from, to).join("\n").trim();
   return [
-    { k: 1, title: "Where the browser starts", files: "<code>src/web/app.js</code>", what: "Fetches <code>/cart</code> and hands it to the view.", code: lines("src/web/app.js", 0, 6), run: "npm start" },
-    { k: 3, title: "The price code", files: "<code>src/shared/price.js</code>", what: "Whole cents everywhere; <code>lineTotal</code> is the one place a line is priced.", code: lines("src/shared/price.js", 0, 8), run: "npm test" },
-    { k: 2, title: "The cart view", files: "<code>src/web/cart-view.js</code>", what: "One row per item, then the total.", code: lines("src/web/cart-view.js", 3, 7), run: "npm test", records },
-    { k: 5, title: "How the tests run", files: "<code>tests/price.test.mjs</code>", what: "Plain <code>node:assert</code>, no runner.", code: lines("tests/price.test.mjs", 0, 6), run: "npm test" },
+    {
+      k: 1,
+      title: "Where the browser starts",
+      files: "<code>src/web/app.js</code>",
+      what: "Fetches <code>/cart</code> and hands it to the view.",
+      code: lines("src/web/app.js", 0, 6),
+      run: "npm start",
+    },
+    {
+      k: 3,
+      title: "The price code",
+      files: "<code>src/shared/price.js</code>",
+      what: "Whole cents everywhere; <code>lineTotal</code> is the one place a line is priced.",
+      code: lines("src/shared/price.js", 0, 8),
+      run: "npm test",
+    },
+    {
+      k: 2,
+      title: "The cart view",
+      files: "<code>src/web/cart-view.js</code>",
+      what: "One row per item, then the total.",
+      code: lines("src/web/cart-view.js", 3, 7),
+      run: "npm test",
+      records,
+    },
+    {
+      k: 5,
+      title: "How the tests run",
+      files: "<code>tests/price.test.mjs</code>",
+      what: "Plain <code>node:assert</code>, no runner.",
+      code: lines("tests/price.test.mjs", 0, 6),
+      run: "npm test",
+    },
   ];
 }

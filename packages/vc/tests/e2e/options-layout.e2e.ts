@@ -1,6 +1,6 @@
-import { afterAll, afterEach, describe, expect, it } from "vitest";
 import type { Page } from "playwright-core";
-import { canRun, closeBrowser, frame, openApp, viewMenu, type App } from "./harness.js";
+import { afterAll, afterEach, describe, expect, it } from "vitest";
+import { type App, canRun, closeBrowser, frame, openApp, viewMenu } from "./harness.js";
 
 let app: App | null = null;
 afterEach(async () => {
@@ -10,7 +10,9 @@ afterEach(async () => {
 afterAll(closeBrowser);
 
 /** Three options, each a wide mockup: a fixed-width list beside a detail that needs room, as a docked panel does. */
-const mock = (k: string) => `<div class="option" data-choice="${k}"><div class="letter">${k.toUpperCase()}</div><div class="content">
+const mock = (
+  k: string,
+) => `<div class="option" data-choice="${k}"><div class="letter">${k.toUpperCase()}</div><div class="content">
   <h3>Option ${k}</h3><p>A docked panel.</p>
   <div class="wf-mock" style="display:flex;gap:12px;background:#1f2937;color:#ddd;padding:8px">
     <div class="wf-list" style="width:220px;flex:none">notes</div><div class="wf-detail" style="flex:1;min-width:360px">the selected note</div>
@@ -18,8 +20,10 @@ const mock = (k: string) => `<div class="option" data-choice="${k}"><div class="
 </div></div>`;
 const SCREEN = (attr = "") => `<h2>Panels</h2><div class="options"${attr}>${mock("a")}${mock("b")}${mock("c")}</div>`;
 
-const segment = async (page: Page, name: "Rows" | "Columns" | "Scaled") => (await viewMenu(page)).getByText(name, { exact: true });
-const on = async (page: Page, name: "Rows" | "Columns" | "Scaled") => ((await (await segment(page, name)).getAttribute("class")) ?? "").includes("mode-on");
+const segment = async (page: Page, name: "Rows" | "Columns" | "Scaled") =>
+  (await viewMenu(page)).getByText(name, { exact: true });
+const on = async (page: Page, name: "Rows" | "Columns" | "Scaled") =>
+  ((await (await segment(page, name)).getAttribute("class")) ?? "").includes("mode-on");
 
 /** Each option's top, and per option whether its mockup's list and detail sit side by side and inside the option. */
 const geometry = (page: Page) =>
@@ -36,7 +40,11 @@ const geometry = (page: Page) =>
           // The mockup's last part ends inside the option: nothing spills past the card's edge.
           inside: detail.right <= box.right + 1,
           zoom: (el.querySelector(".wf-mock") as unknown as { style: { zoom: string } }).style.zoom,
-          h3: parseFloat((globalThis as unknown as { getComputedStyle(e: unknown): { fontSize: string } }).getComputedStyle(el.querySelector("h3")).fontSize),
+          h3: parseFloat(
+            (globalThis as unknown as { getComputedStyle(e: unknown): { fontSize: string } }).getComputedStyle(
+              el.querySelector("h3"),
+            ).fontSize,
+          ),
         };
       }),
     );

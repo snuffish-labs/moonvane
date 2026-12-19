@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { appPerTest, canRun, frame, viewMenu, type App } from "./harness.js";
+import { type App, appPerTest, canRun, frame, viewMenu } from "./harness.js";
 
 const open = appPerTest();
 
@@ -7,7 +7,10 @@ const open = appPerTest();
 const WIDE = `<h2>Wide</h2><div id="wide" style="width:2400px;height:1600px;background:#eef3ff">far</div>`;
 
 /** The frame page's scroll offset. */
-const scrolled = (a: App) => frame(a.page).locator("body").evaluate((b) => ({ x: b.ownerDocument.defaultView!.scrollX, y: b.ownerDocument.defaultView!.scrollY }));
+const scrolled = (a: App) =>
+  frame(a.page)
+    .locator("body")
+    .evaluate((b) => ({ x: b.ownerDocument.defaultView!.scrollX, y: b.ownerDocument.defaultView!.scrollY }));
 
 /** Space held, a drag of 200 px left and 100 px up from the middle of the frame. */
 async function spaceDrag(a: App) {

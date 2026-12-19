@@ -22,9 +22,12 @@
     "packages/azure-devops": {
       "entry": ["src/sync.ts"],
       "project": ["src/**/*.ts", "tests/**/*.ts"]
+    },
+    "packages/vc": {
+      "entry": ["src/server/cli/host.ts", "src/server/history.ts", "tests/**/*.test.{ts,tsx}", "tests/e2e/**/*.e2e.ts"],
+      "project": ["src/**/*.{ts,tsx}", "tests/**/*.{ts,tsx}"]
     }
   },
-  "ignoreWorkspaces": ["packages/vc"],
-  "ignoreBinaries": ["ffmpeg"],
+  "ignoreBinaries": ["ffmpeg", "rg"],
   "ignoreExportsUsedInFile": true
 }

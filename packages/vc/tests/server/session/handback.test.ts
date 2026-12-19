@@ -1,8 +1,8 @@
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { handbackMessage, renderHandback } from "../../../src/server/session/handback.js";
 import type { Contract } from "../../../src/server/decisions/contract.js";
+import { handbackMessage, renderHandback } from "../../../src/server/session/handback.js";
 import { tempDir } from "../helpers.js";
 
 const ORIG = "11111111-2222-3333-4444-555555555555";
@@ -43,7 +43,15 @@ describe("server/handback.ts", () => {
 
   it("leaves out what is not there and cuts a long reply", () => {
     const dir = tempDir();
-    const note = renderHandback({ originalId: ORIG, copyId: COPY, dir, resultPath: join(dir, "result.json"), screens: [], contracts: [], lastReply: "y".repeat(5000) });
+    const note = renderHandback({
+      originalId: ORIG,
+      copyId: COPY,
+      dir,
+      resultPath: join(dir, "result.json"),
+      screens: [],
+      contracts: [],
+      lastReply: "y".repeat(5000),
+    });
     expect(note).not.toContain("Decision log");
     expect(note).not.toContain("Screens shown");
     expect(note).not.toContain("## Build contracts");
@@ -52,6 +60,8 @@ describe("server/handback.ts", () => {
   });
 
   it("the message points to the note", () => {
-    expect(handbackMessage("/a/handback.md")).toBe("The Visual Companion session is done. Read /a/handback.md and continue from it.");
+    expect(handbackMessage("/a/handback.md")).toBe(
+      "The Visual Companion session is done. Read /a/handback.md and continue from it.",
+    );
   });
 });

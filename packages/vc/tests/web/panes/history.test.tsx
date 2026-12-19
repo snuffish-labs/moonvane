@@ -3,9 +3,16 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { EMPTY_USAGE, type SessionSummary } from "../../../src/shared/protocol";
 import "../setup-ui-sdk";
-import { ago, filterSessions, groupByFolder, groupByTime, HistoryPanel, talkOnly } from "../../../src/web/panes/HistoryPanel";
 import { AppHotkeysRoot } from "../../../src/web/chrome/Hotkeys";
-import { initialState, reduce, type Action } from "../../../src/web/state/state";
+import {
+  ago,
+  filterSessions,
+  groupByFolder,
+  groupByTime,
+  HistoryPanel,
+  talkOnly,
+} from "../../../src/web/panes/HistoryPanel";
+import { type Action, initialState, reduce } from "../../../src/web/state/state";
 
 const A = "11111111-2222-3333-4444-555555555555";
 const B = "66666666-7777-8888-9999-aaaaaaaaaaaa";
@@ -13,7 +20,14 @@ const C = "bbbbbbbb-cccc-dddd-eeee-ffffffffffff";
 const now = Date.now();
 // Both active a moment ago, so both are Today; B is the newer one.
 const sessions: SessionSummary[] = [
-  { sessionId: B, title: "Other project work", cwd: "/p/other", lastModified: now - 1000, gitBranch: "feat", screens: 2 },
+  {
+    sessionId: B,
+    title: "Other project work",
+    cwd: "/p/other",
+    lastModified: now - 1000,
+    gitBranch: "feat",
+    screens: 2,
+  },
   { sessionId: A, title: "This one", cwd: "/p/here", lastModified: now - 2000, gitBranch: null, screens: 0 },
 ];
 
@@ -24,10 +38,24 @@ describe("history state", () => {
     s = reduce(s, { type: "session-preview", sessionId: B, cwd: "/p/other", messages: [] });
     expect(s.preview?.sessionId).toBe(B);
     const sent = { ...s, threadId: "t1", sentScreen: { id: "x", file: "a.html", url: "/x" } as never };
-    const hello = { type: "hello", context: { cwd: "/p/other", forkOf: B, sessionId: null }, auth: "starting", threadId: "t2", messages: [], cards: [], openScreens: [], busy: false, handover: null, stopped: false, usage: EMPTY_USAGE } satisfies Extract<Action, { type: "hello" }>;
+    const hello = {
+      type: "hello",
+      context: { cwd: "/p/other", forkOf: B, sessionId: null },
+      auth: "starting",
+      threadId: "t2",
+      messages: [],
+      cards: [],
+      openScreens: [],
+      busy: false,
+      handover: null,
+      stopped: false,
+      usage: EMPTY_USAGE,
+    } satisfies Extract<Action, { type: "hello" }>;
     expect(reduce(sent, hello).sentScreen).toBeNull();
     expect(reduce(sent, { ...hello, threadId: "t1" }).sentScreen).not.toBeNull();
-    expect(reduce(s, { type: "session-matches", query: "q", matches: [{ sessionId: A, snippet: "s" }] }).sessionMatches).toEqual({ query: "q", matches: [{ sessionId: A, snippet: "s" }] });
+    expect(
+      reduce(s, { type: "session-matches", query: "q", matches: [{ sessionId: A, snippet: "s" }] }).sessionMatches,
+    ).toEqual({ query: "q", matches: [{ sessionId: A, snippet: "s" }] });
   });
 
   it("an error while a preview is pending is that preview's; the preview arriving clears it", () => {
@@ -50,8 +78,20 @@ describe("history state", () => {
 
   it("groups by time: Today, This week, Older, newest first, empty groups left out", () => {
     const noon = new Date(2026, 11, 4, 12).getTime();
-    const at = (id: string, t: number): SessionSummary => ({ sessionId: id, title: id, cwd: "/p", lastModified: t, gitBranch: null, screens: 0 });
-    const list = [at("old", noon - 30 * 86_400_000), at("morning", noon - 3600_000), at("tuesday", noon - 2 * 86_400_000), at("lunch", noon - 60_000)];
+    const at = (id: string, t: number): SessionSummary => ({
+      sessionId: id,
+      title: id,
+      cwd: "/p",
+      lastModified: t,
+      gitBranch: null,
+      screens: 0,
+    });
+    const list = [
+      at("old", noon - 30 * 86_400_000),
+      at("morning", noon - 3600_000),
+      at("tuesday", noon - 2 * 86_400_000),
+      at("lunch", noon - 60_000),
+    ];
     expect(groupByTime(list, noon).map(([k, l]) => [k, l.map((s) => s.sessionId)])).toEqual([
       ["Today", ["lunch", "morning"]],
       ["This week", ["tuesday"]],
@@ -63,8 +103,19 @@ describe("history state", () => {
   it("talk only keeps the user's messages and Claude's text", () => {
     const got = talkOnly([
       { id: "u", role: "user", parts: [{ type: "text", content: "hi" }] },
-      { id: "a", role: "assistant", parts: [{ type: "tool-call", id: "c", name: "Read", arguments: "{}", state: "input-complete" }, { type: "text", content: "done" }] },
-      { id: "t", role: "assistant", parts: [{ type: "tool-call", id: "d", name: "Bash", arguments: "{}", state: "input-complete" }] },
+      {
+        id: "a",
+        role: "assistant",
+        parts: [
+          { type: "tool-call", id: "c", name: "Read", arguments: "{}", state: "input-complete" },
+          { type: "text", content: "done" },
+        ],
+      },
+      {
+        id: "t",
+        role: "assistant",
+        parts: [{ type: "tool-call", id: "d", name: "Bash", arguments: "{}", state: "input-complete" }],
+      },
       { id: "s", role: "system", parts: [{ type: "text", content: "notice" }] },
     ] as never);
     expect(got.map((m) => [m.id, m.parts.length])).toEqual([
@@ -79,7 +130,19 @@ describe("HistoryPanel", () => {
   afterEach(cleanup);
 
   const panel = (over: Partial<Parameters<typeof HistoryPanel>[0]> = {}) => {
-    const props = { sessions, current: A, currentCwd: "/p/here", preview: null, matches: null, onPreview: vi.fn(), onSearch: vi.fn(), onContinue: vi.fn(), onNew: vi.fn(), onClose: vi.fn(), ...over };
+    const props = {
+      sessions,
+      current: A,
+      currentCwd: "/p/here",
+      preview: null,
+      matches: null,
+      onPreview: vi.fn(),
+      onSearch: vi.fn(),
+      onContinue: vi.fn(),
+      onNew: vi.fn(),
+      onClose: vi.fn(),
+      ...over,
+    };
     const view = render(
       <AppHotkeysRoot>
         <HistoryPanel {...props} />
@@ -91,7 +154,13 @@ describe("HistoryPanel", () => {
   const titles = () => [...document.querySelectorAll(".history-list .history-title")].map((e) => e.textContent);
 
   it("previews a session on click and forks it on Fork and continue", () => {
-    const props = panel({ preview: { sessionId: B, cwd: "/p/other", messages: [{ id: "m", role: "user", parts: [{ type: "text", content: "earlier question" }] }] } });
+    const props = panel({
+      preview: {
+        sessionId: B,
+        cwd: "/p/other",
+        messages: [{ id: "m", role: "user", parts: [{ type: "text", content: "earlier question" }] }],
+      },
+    });
     fireEvent.click(screen.getByText("Other project work"));
     expect(props.onPreview).toHaveBeenCalledWith(B);
     expect(screen.getByText("earlier question")).toBeTruthy();
@@ -112,7 +181,9 @@ describe("HistoryPanel", () => {
     panel();
     expect(header("Today").getAttribute("role")).toBe("treeitem");
     expect(titles()).toEqual(["Other project work", "This one"]);
-    expect([...document.querySelectorAll(".history-list .history-chip.here")].map((e) => e.textContent)).toEqual(["here"]);
+    expect([...document.querySelectorAll(".history-list .history-chip.here")].map((e) => e.textContent)).toEqual([
+      "here",
+    ]);
     expect(screen.getByText("this session")).toBeTruthy();
     fireEvent.change(screen.getByLabelText("Folder"), { target: { value: "/p/here" } });
     expect(titles()).toEqual(["This one"]);
@@ -148,7 +219,9 @@ describe("HistoryPanel", () => {
   });
 
   it("searches conversations after a pause and lists matches with their snippet", async () => {
-    const props = panel({ matches: { query: "rewind", matches: [{ sessionId: A, snippet: "…how does rewind work…" }] } });
+    const props = panel({
+      matches: { query: "rewind", matches: [{ sessionId: A, snippet: "…how does rewind work…" }] },
+    });
     fireEvent.change(box(), { target: { value: " rewind " } });
     await waitFor(() => expect(props.onSearch).toHaveBeenCalledWith("rewind"));
     expect(titles()).toEqual(["This one"]);
@@ -167,7 +240,14 @@ describe("HistoryPanel", () => {
   });
 
   it("folds and unfolds a time group; Older starts folded with its count", () => {
-    const old: SessionSummary = { sessionId: C, title: "Ancient", cwd: "/p/here", lastModified: now - 60 * 86_400_000, gitBranch: null, screens: 0 };
+    const old: SessionSummary = {
+      sessionId: C,
+      title: "Ancient",
+      cwd: "/p/here",
+      lastModified: now - 60 * 86_400_000,
+      gitBranch: null,
+      screens: 0,
+    };
     panel({ sessions: [...sessions, old] });
     const older = header("Older");
     expect(older.getAttribute("aria-expanded")).toBe("false");
@@ -293,13 +373,29 @@ describe("HistoryPanel", () => {
 
   it("scrolls a loaded conversation to its end", () => {
     const height = vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockReturnValue(900);
-    panel({ preview: { sessionId: B, cwd: "/p/other", messages: [{ id: "m", role: "user", parts: [{ type: "text", content: "q" }] }] } });
+    panel({
+      preview: {
+        sessionId: B,
+        cwd: "/p/other",
+        messages: [{ id: "m", role: "user", parts: [{ type: "text", content: "q" }] }],
+      },
+    });
     fireEvent.click(screen.getByText("Other project work"));
     expect(document.querySelector<HTMLElement>(".history-chat")!.scrollTop).toBe(900);
     height.mockRestore();
   });
 
-  const toolsOnly = { sessionId: B, cwd: "/p/other", messages: [{ id: "t", role: "assistant", parts: [{ type: "tool-call", id: "c", name: "Bash", arguments: "{}", state: "input-complete" }] }] };
+  const toolsOnly = {
+    sessionId: B,
+    cwd: "/p/other",
+    messages: [
+      {
+        id: "t",
+        role: "assistant",
+        parts: [{ type: "tool-call", id: "c", name: "Bash", arguments: "{}", state: "input-complete" }],
+      },
+    ],
+  };
 
   it("Talk only hides tool calls, says so when nothing is left, and is remembered", () => {
     panel({ preview: toolsOnly });
@@ -319,7 +415,9 @@ describe("HistoryPanel", () => {
   it("shows a failed preview with Try again, which asks again", () => {
     const props = panel({ previewError: { sessionId: B, message: "ENOENT" } });
     fireEvent.click(screen.getByText("Other project work"));
-    expect(screen.getByRole("alert").textContent).toContain("Could not load this conversation. Its file may have moved.");
+    expect(screen.getByRole("alert").textContent).toContain(
+      "Could not load this conversation. Its file may have moved.",
+    );
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(props.onPreview).toHaveBeenCalledTimes(2);
   });

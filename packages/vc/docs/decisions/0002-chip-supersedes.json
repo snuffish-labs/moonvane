@@ -39,12 +39,8 @@
   ],
   "compare": {
     "path": "/",
-    "widths": [
-      1280
-    ],
-    "themes": [
-      "light"
-    ],
+    "widths": [1280],
+    "themes": ["light"],
     "pairs": [
       {
         "width": 1280,

@@ -1,5 +1,5 @@
 import { afterAll, afterEach, describe, expect, it } from "vitest";
-import { canRun, closeBrowser, frame, openApp, viewMenu, type App } from "./harness.js";
+import { type App, canRun, closeBrowser, frame, openApp, viewMenu } from "./harness.js";
 
 let app: App | null = null;
 afterEach(async () => {
@@ -17,15 +17,24 @@ const TOKENS = `<style data-tokens>:root{ --accent: #2b6cb0; /* color */ --radiu
 <div class="options"><div class="option" data-choice="a"><h3>A</h3><span class="wf-b" id="btn">Save</span></div></div>`;
 
 /** The focused element's aria-label, or its text. */
-const focusedName = (a: App) => a.page.evaluate<string | null>(`document.activeElement?.getAttribute("aria-label") ?? document.activeElement?.textContent ?? null`);
-const checked = (a: App, group: string) => a.page.getByRole("radiogroup", { name: group }).locator("[role=radio]").evaluateAll((els) => els.map((e) => e.getAttribute("aria-checked")));
+const focusedName = (a: App) =>
+  a.page.evaluate<string | null>(
+    `document.activeElement?.getAttribute("aria-label") ?? document.activeElement?.textContent ?? null`,
+  );
+const checked = (a: App, group: string) =>
+  a.page
+    .getByRole("radiogroup", { name: group })
+    .locator("[role=radio]")
+    .evaluateAll((els) => els.map((e) => e.getAttribute("aria-checked")));
 
 /** Two screens waiting: the first one touched, so the second goes to the Inbox. */
 async function twoScreens(a: App) {
   void a.hub.screens.show("first.html", PICK);
   await frame(a.page).getByText("Split").click();
   await a.page.waitForTimeout(200);
-  void a.hub.screens.show("second.html", PICK, undefined, { asker: { kind: "subagent", id: "t1", label: "Explore the header" } });
+  void a.hub.screens.show("second.html", PICK, undefined, {
+    asker: { kind: "subagent", id: "t1", label: "Explore the header" },
+  });
   await expect.poll(() => a.page.getByRole("button", { name: /^Inbox \d+$/ }).count()).toBe(1);
 }
 
@@ -67,7 +76,18 @@ describe.skipIf(!canRun)("end to end: pane popovers, question options and the vi
     await trigger.click();
     await expect.poll(() => panel.count()).toBe(1);
     await page.getByLabel("--radius value").fill("12");
-    await expect.poll(() => frame(page).locator("#btn").evaluate((el) => (globalThis as unknown as { getComputedStyle(e: unknown): { borderTopLeftRadius: string } }).getComputedStyle(el).borderTopLeftRadius)).toBe("12px");
+    await expect
+      .poll(() =>
+        frame(page)
+          .locator("#btn")
+          .evaluate(
+            (el) =>
+              (
+                globalThis as unknown as { getComputedStyle(e: unknown): { borderTopLeftRadius: string } }
+              ).getComputedStyle(el).borderTopLeftRadius,
+          ),
+      )
+      .toBe("12px");
     await page.keyboard.press("Escape");
     await expect.poll(() => panel.count()).toBe(0);
     expect(await focusedName(app)).toContain("Tokens");
@@ -109,8 +129,12 @@ describe.skipIf(!canRun)("end to end: pane popovers, question options and the vi
     const card = page.getByRole("group", { name: /Question · Empty state/ });
     await expect.poll(() => card.count()).toBe(1);
     // The preview iframes render their markup (sandboxed, no permissions).
-    await expect.poll(() => page.frameLocator('iframe[title="Preview: Illustration"]').getByText("preview-one").count()).toBe(1);
-    await expect.poll(() => page.frameLocator('iframe[title="Preview: Checklist"]').getByText("preview-two").count()).toBe(1);
+    await expect
+      .poll(() => page.frameLocator('iframe[title="Preview: Illustration"]').getByText("preview-one").count())
+      .toBe(1);
+    await expect
+      .poll(() => page.frameLocator('iframe[title="Preview: Checklist"]').getByText("preview-two").count())
+      .toBe(1);
     expect(await page.locator('iframe[title="Preview: Checklist"]').getAttribute("sandbox")).toBe("");
 
     // Nothing is preselected; the arrow keys move between the options and pick them, as native radios do.
@@ -136,7 +160,8 @@ describe.skipIf(!canRun)("end to end: pane popovers, question options and the vi
     await frame(page).getByText("Plain").waitFor();
     const bar = await viewMenu(page);
     // The whole bar is one tab stop (its groups included), as the ARIA toolbar pattern asks.
-    const stops = () => bar.locator("[tabindex]").evaluateAll((els) => els.filter((e) => e.getAttribute("tabindex") === "0").length);
+    const stops = () =>
+      bar.locator("[tabindex]").evaluateAll((els) => els.filter((e) => e.getAttribute("tabindex") === "0").length);
     expect(await stops()).toBe(1);
     // Widths: the arrow key moves without picking, Enter picks, and the frame follows.
     await bar.getByRole("radio", { name: "Fit" }).focus();
@@ -144,7 +169,15 @@ describe.skipIf(!canRun)("end to end: pane popovers, question options and the vi
     expect(await checked(app, "Viewport width")).toEqual(["true", "false", "false", "false"]);
     await page.keyboard.press("Enter");
     await expect.poll(() => checked(app!, "Viewport width")).toEqual(["false", "true", "false", "false"]);
-    await expect.poll(() => page.locator("iframe.screen-frame").evaluate((el) => (el as unknown as { getBoundingClientRect(): { width: number } }).getBoundingClientRect().width)).toBe(360);
+    await expect
+      .poll(() =>
+        page
+          .locator("iframe.screen-frame")
+          .evaluate(
+            (el) => (el as unknown as { getBoundingClientRect(): { width: number } }).getBoundingClientRect().width,
+          ),
+      )
+      .toBe(360);
 
     // Zoom: the arrow keys move inside the group, Enter presses.
     await bar.getByRole("button", { name: "Zoom out" }).focus();
@@ -164,6 +197,8 @@ describe.skipIf(!canRun)("end to end: pane popovers, question options and the vi
     await page.keyboard.press("ArrowRight");
     await expect.poll(() => checked(app!, "Drawing tool")).toEqual(["false", "false", "true"]);
     // Each tool shows its key, as the last child of its button.
-    expect(await page.getByRole("radio", { name: "↗ Arrow", exact: true }).evaluate((el) => el.lastElementChild?.className)).toBe("kbd");
+    expect(
+      await page.getByRole("radio", { name: "↗ Arrow", exact: true }).evaluate((el) => el.lastElementChild?.className),
+    ).toBe("kbd");
   });
 });

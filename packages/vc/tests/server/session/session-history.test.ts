@@ -3,9 +3,9 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { Contract } from "../../../src/server/decisions/contract.js";
 import { decisionLog } from "../../../src/server/decisions/decision-log.js";
-import { Hub, type Client } from "../../../src/server/session/hub.js";
-import { findContracts, findDecisionLines, lineage } from "../../../src/server/session/session-history.js";
+import { type Client, Hub } from "../../../src/server/session/hub.js";
 import { SessionFiles } from "../../../src/server/session/session-files.js";
+import { findContracts, findDecisionLines, lineage } from "../../../src/server/session/session-history.js";
 import { FakeClock, tempDir } from "../helpers.js";
 
 const X = "11111111-1111-1111-1111-111111111111";
@@ -15,7 +15,12 @@ const tab: Client = { send: () => {} };
 
 function run(root: string, name: string) {
   const files = new SessionFiles(root, name);
-  const hub = new Hub({ files, context: { cwd: "/w", forkOf: null, sessionId: null }, screenUrl: (id) => id, clock: new FakeClock() });
+  const hub = new Hub({
+    files,
+    context: { cwd: "/w", forkOf: null, sessionId: null },
+    screenUrl: (id) => id,
+    clock: new FakeClock(),
+  });
   hub.connect(tab);
   return { hub, files };
 }
@@ -26,7 +31,19 @@ const contract = (screen: string, state: Contract["state"], updatedAt: number): 
   state,
   reminded: false,
   file: `contract-${screen}`,
-  rows: [{ id: "r1", region: "Header", label: "Save", look: "dark filled", content: "", lines: 1, replaces: "", agreed: state !== "proposed", note: "" }],
+  rows: [
+    {
+      id: "r1",
+      region: "Header",
+      label: "Save",
+      look: "dark filled",
+      content: "",
+      lines: 1,
+      replaces: "",
+      agreed: state !== "proposed",
+      note: "",
+    },
+  ],
   updatedAt,
 });
 
@@ -82,7 +99,10 @@ describe("contracts and decisions across vc runs", () => {
     await pick(r.hub, "a.html", "x");
     r.files.appendLog({ type: "compare-approved", screen: "a.html", timestamp: 5 });
     r.hub.contracts.save(contract("a.html", "proposed", 1));
-    const lines = readFileSync(join(r.files.dir, "results.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l));
+    const lines = readFileSync(join(r.files.dir, "results.jsonl"), "utf8")
+      .trim()
+      .split("\n")
+      .map((l) => JSON.parse(l));
     expect(lines.map((l) => l.session)).toEqual([X, X]);
     expect(JSON.parse(readFileSync(join(r.files.dir, "contract-a.json"), "utf8")).session).toBe(X);
   });
@@ -102,7 +122,10 @@ describe("contracts and decisions across vc runs", () => {
     c.hub.contracts.save(contract("one.html", "approved", 99));
 
     const found = findContracts([root], new Set([X]));
-    expect(found.map((k) => [k.screen, k.state]).sort()).toEqual([["one.html", "built"], ["two.html", "proposed"]]);
+    expect(found.map((k) => [k.screen, k.state]).sort()).toEqual([
+      ["one.html", "built"],
+      ["two.html", "proposed"],
+    ]);
     expect(findDecisionLines([root], new Set([X]), b.files.dir)).toEqual([]);
     expect(findDecisionLines([root], new Set([X]), a.files.dir)).toHaveLength(1);
 

@@ -1,7 +1,7 @@
 import { afterAll, afterEach, describe, expect, it } from "vitest";
-import type { SessionSummary } from "../../src/shared/protocol.js";
 import type { SwitchTarget } from "../../src/server/session/hub-types.js";
-import { canRun, closeBrowser, openApp, type App } from "./harness.js";
+import type { SessionSummary } from "../../src/shared/protocol.js";
+import { type App, canRun, closeBrowser, openApp } from "./harness.js";
 
 let app: App | null = null;
 afterEach(async () => {
@@ -15,16 +15,42 @@ const B = "66666666-7777-8888-9999-aaaaaaaaaaaa";
 const C = "bbbbbbbb-cccc-dddd-eeee-ffffffffffff";
 const now = Date.now();
 const sessions: SessionSummary[] = [
-  { sessionId: B, title: "Other project work", cwd: "/p/other", lastModified: now - 1000, gitBranch: "feat", screens: 2 },
+  {
+    sessionId: B,
+    title: "Other project work",
+    cwd: "/p/other",
+    lastModified: now - 1000,
+    gitBranch: "feat",
+    screens: 2,
+  },
   { sessionId: A, title: "This one", cwd: "/p/here", lastModified: now - 2000, gitBranch: null, screens: 0 },
-  { sessionId: C, title: "Ancient chat", cwd: "/p/here", lastModified: now - 60 * 86_400_000, gitBranch: null, screens: 0 },
+  {
+    sessionId: C,
+    title: "Ancient chat",
+    cwd: "/p/here",
+    lastModified: now - 60 * 86_400_000,
+    gitBranch: null,
+    screens: 0,
+  },
 ];
 
 /** The History panel on three canned sessions; `switched` collects what Fork and continue asks for. */
 async function open() {
   const switched: SwitchTarget[] = [];
   app = await openApp({
-    history: { list: async () => sessions, preview: async (id) => ({ cwd: "/p", messages: [{ id: "m", role: "user", parts: [{ type: "text", content: `Earlier question in ${id.slice(0, 4)}` }] } as never] }) },
+    history: {
+      list: async () => sessions,
+      preview: async (id) => ({
+        cwd: "/p",
+        messages: [
+          {
+            id: "m",
+            role: "user",
+            parts: [{ type: "text", content: `Earlier question in ${id.slice(0, 4)}` }],
+          } as never,
+        ],
+      }),
+    },
     onSwitch: async (target) => {
       switched.push(target);
     },
@@ -39,7 +65,10 @@ async function open() {
   return { page: app.page, dialog, trigger, switched };
 }
 
-const focused = (a: App) => a.page.evaluate<string | null>(`document.activeElement?.getAttribute("data-session-id") ?? document.activeElement?.getAttribute("data-group") ?? document.activeElement?.getAttribute("aria-label") ?? document.activeElement?.tagName ?? null`);
+const focused = (a: App) =>
+  a.page.evaluate<string | null>(
+    `document.activeElement?.getAttribute("data-session-id") ?? document.activeElement?.getAttribute("data-group") ?? document.activeElement?.getAttribute("aria-label") ?? document.activeElement?.tagName ?? null`,
+  );
 
 // ui-sdk's Tabs, Tree and Dialog move focus and read real keys, which jsdom does not do.
 describe.skipIf(!canRun)("end to end: the History dialog", () => {
@@ -77,7 +106,14 @@ describe.skipIf(!canRun)("end to end: the History dialog", () => {
     // Both sessions are seconds old, but a run that crosses midnight groups them under This week, not Today.
     await expect.poll(() => focused(app!)).toMatch(/^(Today|This week)$/);
     await page.keyboard.press("ArrowLeft");
-    await expect.poll(() => tree.getByRole("treeitem", { name: /Today|This week/ }).first().getAttribute("aria-expanded")).toBe("false");
+    await expect
+      .poll(() =>
+        tree
+          .getByRole("treeitem", { name: /Today|This week/ })
+          .first()
+          .getAttribute("aria-expanded"),
+      )
+      .toBe("false");
     await page.keyboard.press("ArrowRight");
     await page.keyboard.press("ArrowRight");
     await expect.poll(() => focused(app!)).toBe(B);

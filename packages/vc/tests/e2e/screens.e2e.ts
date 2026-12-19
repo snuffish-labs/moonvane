@@ -1,16 +1,16 @@
-import { pathToFileURL } from "node:url";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { afterAll, afterEach, describe, expect, it } from "vitest";
+import { pathToFileURL } from "node:url";
 import { PNG } from "pngjs";
+import { afterAll, afterEach, describe, expect, it } from "vitest";
 import type { Contract } from "../../src/server/decisions/contract.js";
 import { readResultsLog } from "../../src/server/decisions/decisions.js";
 import { pendingMix } from "../../src/server/decisions/mix-gate.js";
-import { cropDrawings } from "../../src/server/screens/drawings.js";
 import { outcomeToolResult } from "../../src/server/screens/answer.js";
+import { cropDrawings } from "../../src/server/screens/drawings.js";
 import type { ScreenOutcome } from "../../src/server/screens/show-screen.js";
 import { tempDir } from "../server/helpers.js";
-import { canRun, closeBrowser, frame, openApp, viewMenu, type App } from "./harness.js";
+import { type App, canRun, closeBrowser, frame, openApp, viewMenu } from "./harness.js";
 
 const OPTIONS = (v = "") => `
 <div class="options">
@@ -76,7 +76,11 @@ describe.skipIf(!canRun)("end to end: the screen loop in a real browser", () => 
     await f.locator("#ha .vc-part-use").click();
     await expect.poll(() => page.locator(".sfoot").first().innerText()).toMatch(/header from A\s·\sPlain/);
     await page.getByRole("button", { name: "Send to Claude" }).click();
-    expect(await sent(outcome)).toMatchObject({ choices: ["b"], mix: { header: "a" }, labels: { a: "Plain", b: "Split" } });
+    expect(await sent(outcome)).toMatchObject({
+      choices: ["b"],
+      mix: { header: "a" },
+      labels: { a: "Plain", b: "Split" },
+    });
   });
 
   it("Show combined swaps the part in place; Send saves the combined markup and the edit gate stays open", async () => {
@@ -106,8 +110,9 @@ describe.skipIf(!canRun)("end to end: the screen loop in a real browser", () => 
   it("Edit mode: typed text comes back as exact before → after, and carries to the next version", async () => {
     app = await openApp();
     const { hub, page } = app;
-    const EDITABLE = (v = "") => `<h2 id="title" data-editable>Account settings${v}</h2><div class="options"><div class="option" data-choice="a"><h3>Plain</h3><button id="save" data-editable>Save</button></div></div>`;
-    const v1 = hub.screens.show("copy.html", EDITABLE());
+    const editableHtml = (v = "") =>
+      `<h2 id="title" data-editable>Account settings${v}</h2><div class="options"><div class="option" data-choice="a"><h3>Plain</h3><button id="save" data-editable>Save</button></div></div>`;
+    const v1 = hub.screens.show("copy.html", editableHtml());
     const f = frame(page);
     await page.getByRole("button", { name: "Edit", exact: true }).click();
     await f.locator("#save").click();
@@ -119,9 +124,12 @@ describe.skipIf(!canRun)("end to end: the screen loop in a real browser", () => 
     await f.locator("body").press("Escape");
     await expect.poll(() => page.getByRole("button", { name: "Edit", exact: true }).isVisible()).toBe(true);
     await page.getByRole("button", { name: "Send to Claude" }).click();
-    expect(await sent(v1)).toMatchObject({ edits: [{ selector: "#save", choice: "a", before: "Save", after: "Save changes" }], labels: { a: "Plain" } });
+    expect(await sent(v1)).toMatchObject({
+      edits: [{ selector: "#save", choice: "a", before: "Save", after: "Save changes" }],
+      labels: { a: "Plain" },
+    });
 
-    const v2 = hub.screens.show("copy-v2.html", EDITABLE(" v2"));
+    const v2 = hub.screens.show("copy-v2.html", editableHtml(" v2"));
     await expect.poll(() => frame(page).locator("#save").innerText()).toBe("Save changes");
     await page.getByRole("button", { name: "Send to Claude" }).click();
     expect(await sent(v2)).toMatchObject({ edits: [{ selector: "#save", before: "Save", after: "Save changes" }] });
@@ -139,18 +147,34 @@ describe.skipIf(!canRun)("end to end: the screen loop in a real browser", () => 
   it("Tokens, viewport and Dark: the frame restyles live and the result says what the user looked at", async () => {
     app = await openApp();
     const { hub, page } = app;
-    const TOKENS = (v = "") => `<style data-tokens>:root{ --accent: #2b6cb0; /* color */ --radius: 6px; /* length */ }</style>
+    const tokensHtml = (
+      v = "",
+    ) => `<style data-tokens>:root{ --accent: #2b6cb0; /* color */ --radius: 6px; /* length */ }</style>
 <style>.vc-theme-dark body{ background:#111 } .wf-b{ background:var(--accent); border-radius:var(--radius); color:#fff; padding:8px } @media (max-width: 400px) { .wf-b { display:block } }</style>
 <div class="options"><div class="option" data-choice="a"><h3>A${v}</h3><span class="wf-b" id="btn">Save</span></div></div>`;
-    const v1 = hub.screens.show("look.html", TOKENS());
+    const v1 = hub.screens.show("look.html", tokensHtml());
     const f = frame(page);
     await f.locator("#btn").waitFor();
     await page.getByRole("button", { name: /Tokens/ }).click();
     await page.getByLabel("--radius value").fill("12");
-    await expect.poll(() => f.locator("#btn").evaluate((el) => (globalThis as unknown as Win).getComputedStyle(el).borderTopLeftRadius)).toBe("12px");
+    await expect
+      .poll(() =>
+        f.locator("#btn").evaluate((el) => (globalThis as unknown as Win).getComputedStyle(el).borderTopLeftRadius),
+      )
+      .toBe("12px");
     await (await viewMenu(page)).getByRole("radio", { name: "360" }).click();
-    await expect.poll(() => page.locator("iframe.screen-frame").evaluate((el) => (el as unknown as { getBoundingClientRect(): { width: number } }).getBoundingClientRect().width)).toBe(360);
-    await expect.poll(() => f.locator("#btn").evaluate((el) => (globalThis as unknown as Win).getComputedStyle(el).display)).toBe("block");
+    await expect
+      .poll(() =>
+        page
+          .locator("iframe.screen-frame")
+          .evaluate(
+            (el) => (el as unknown as { getBoundingClientRect(): { width: number } }).getBoundingClientRect().width,
+          ),
+      )
+      .toBe(360);
+    await expect
+      .poll(() => f.locator("#btn").evaluate((el) => (globalThis as unknown as Win).getComputedStyle(el).display))
+      .toBe("block");
     await page.getByRole("button", { name: "☾ Dark" }).click();
     await expect.poll(() => f.locator("html").getAttribute("class")).toContain("vc-theme-dark");
     await expect.poll(() => page.locator(".sfoot").first().innerText()).toMatch(/1 token\n360 px · dark/);
@@ -158,8 +182,14 @@ describe.skipIf(!canRun)("end to end: the screen loop in a real browser", () => 
     expect(await sent(v1)).toMatchObject({ tokens: { "--radius": "12px" }, viewport: 360, theme: "dark" });
 
     // The next version keeps the tokens (carried) and the pane's view.
-    const v2 = hub.screens.show("look-v2.html", TOKENS(" v2"));
-    await expect.poll(() => frame(page).locator("#btn").evaluate((el) => (globalThis as unknown as Win).getComputedStyle(el).borderTopLeftRadius)).toBe("12px");
+    const v2 = hub.screens.show("look-v2.html", tokensHtml(" v2"));
+    await expect
+      .poll(() =>
+        frame(page)
+          .locator("#btn")
+          .evaluate((el) => (globalThis as unknown as Win).getComputedStyle(el).borderTopLeftRadius),
+      )
+      .toBe("12px");
     await expect.poll(() => frame(page).locator("html").getAttribute("class")).toContain("vc-theme-dark");
     await page.getByRole("button", { name: "Send to Claude" }).click();
     expect(await sent(v2)).toMatchObject({ tokens: { "--radius": "12px" }, viewport: 360, theme: "dark" });
@@ -169,14 +199,25 @@ describe.skipIf(!canRun)("end to end: the screen loop in a real browser", () => 
     app = await openApp();
     const { hub, page } = app;
     const sentText: string[] = [];
-    hub.attachAgent({ sessionId: null, isClosed: false, send: (t: string) => void sentText.push(t), interrupt: async () => {}, close: () => {} } as never);
-    const BOARD = (done: number) => `<h2>Build progress</h2><ol id="steps">${["Schema", "API", "UI"].map((s, i) => `<li id="s${i}">${i < done ? "✓" : "…"} ${s}</li>`).join("")}</ol>
+    hub.attachAgent({
+      sessionId: null,
+      isClosed: false,
+      send: (t: string) => void sentText.push(t),
+      interrupt: async () => {},
+      close: () => {},
+    } as never);
+    const boardHtml = (
+      done: number,
+    ) => `<h2>Build progress</h2><ol id="steps">${["Schema", "API", "UI"].map((s, i) => `<li id="s${i}">${i < done ? "✓" : "…"} ${s}</li>`).join("")}</ol>
 <div class="options"><div class="option" data-choice="go"><h3>Looks right</h3></div><div class="option" data-choice="stop"><h3>Stop and ask me</h3></div></div>`;
-    expect(await hub.screens.show("board.html", BOARD(1), undefined, { wait: false })).toEqual({ status: "shown", file: "board.html" });
+    expect(await hub.screens.show("board.html", boardHtml(1), undefined, { wait: false })).toEqual({
+      status: "shown",
+      file: "board.html",
+    });
     const f = frame(page);
     await f.locator('[data-choice="go"] h3').click();
     await page.waitForTimeout(300);
-    expect(hub.screens.update("board.html", BOARD(2)).ok).toBe(true);
+    expect(hub.screens.update("board.html", boardHtml(2)).ok).toBe(true);
     await expect.poll(() => frame(page).locator("#s1").innerText()).toContain("✓");
     // The pick made before the update is still there.
     await expect.poll(() => frame(page).locator(".selected[data-choice]").getAttribute("data-choice")).toBe("go");
@@ -204,7 +245,9 @@ describe.skipIf(!canRun)("end to end: the screen loop in a real browser", () => 
     for (const mode of ["Onion skin", "Swipe", "Side by side"]) await page.getByRole("radio", { name: mode }).click();
     await expect.poll(() => page.locator("iframe.compare-before, iframe.compare-after").count()).toBe(2);
     await page.getByRole("radio", { name: "Diff" }).click();
-    await expect.poll(() => page.locator(".diff-summary").innerText(), { timeout: 30_000 }).toMatch(/% match\s+at \d+px/);
+    await expect
+      .poll(() => page.locator(".diff-summary").innerText(), { timeout: 30_000 })
+      .toMatch(/% match\s+at \d+px/);
     await expect(page.locator("img.diff-image").getAttribute("src")).resolves.toMatch(/^data:image\/png;base64,/);
     await page.getByRole("button", { name: "Back to the current screen" }).click();
     await page.getByRole("button", { name: "Send to Claude" }).click();
@@ -227,10 +270,26 @@ describe.skipIf(!canRun)("end to end: the screen loop in a real browser", () => 
     await page.getByRole("button", { name: "Send to Claude" }).click();
     const o = await outcome;
     const crop = (file: string, shapes: Parameters<typeof cropDrawings>[2]) =>
-      cropDrawings({ shoot: app!.shoot, screenUrl: (f) => (hub.screens.idOf(f) ? server.screenUrl(hub.screens.idOf(f)!) : null), dir: files.dir }, file, shapes);
+      cropDrawings(
+        {
+          shoot: app!.shoot,
+          screenUrl: (f) => (hub.screens.idOf(f) ? server.screenUrl(hub.screens.idOf(f)!) : null),
+          dir: files.dir,
+        },
+        file,
+        shapes,
+      );
     const content = await outcomeToolResult(o, crop);
     const body = JSON.parse((content[0] as { text: string }).text);
-    expect(body.result.drawings).toEqual([expect.objectContaining({ note: "make this calmer", elements: ["#target"], w: 220, h: 140, image: expect.stringMatching(/drawings\/draw-1\.png$/) })]);
+    expect(body.result.drawings).toEqual([
+      expect.objectContaining({
+        note: "make this calmer",
+        elements: ["#target"],
+        w: 220,
+        h: 140,
+        image: expect.stringMatching(/drawings\/draw-1\.png$/),
+      }),
+    ]);
     expect(content[1]).toMatchObject({ type: "image", mimeType: "image/png" });
     // The crop shows the red block the box was drawn around.
     const png = PNG.sync.read(readFileSync(body.result.drawings[0].image));
@@ -242,9 +301,19 @@ describe.skipIf(!canRun)("end to end: the screen loop in a real browser", () => 
     app = await openApp();
     const { hub, page } = app;
     const sends: { text: string; images: { mimeType: string; data: string }[] }[] = [];
-    hub.attachAgent({ sessionId: null, isClosed: false, send: (text: string, _r?: string, images: { mimeType: string; data: string }[] = []) => void sends.push({ text, images }), interrupt: async () => {}, close: () => {} } as never);
+    hub.attachAgent({
+      sessionId: null,
+      isClosed: false,
+      send: (text: string, _r?: string, images: { mimeType: string; data: string }[] = []) =>
+        void sends.push({ text, images }),
+      interrupt: async () => {},
+      close: () => {},
+    } as never);
     const html = `<div style="padding:40px"><div id="target" style="width:200px;height:120px;background:rgb(255,0,0)"></div></div>`;
-    expect(await hub.screens.show("board-draw.html", html, undefined, { wait: false })).toEqual({ status: "shown", file: "board-draw.html" });
+    expect(await hub.screens.show("board-draw.html", html, undefined, { wait: false })).toEqual({
+      status: "shown",
+      file: "board-draw.html",
+    });
     await page.getByRole("button", { name: "Draw", exact: true }).click();
     const box = (await frame(page).locator("#target").boundingBox())!;
     await page.mouse.move(box.x - 10, box.y - 10);
@@ -280,7 +349,8 @@ describe.skipIf(!canRun)("end to end: the screen loop in a real browser", () => 
     // A circle around #a, with the real mouse.
     await page.mouse.move(cx + 90, cy);
     await page.mouse.down();
-    for (let i = 1; i <= 36; i++) await page.mouse.move(cx + 90 * Math.cos((i * Math.PI) / 18), cy + 60 * Math.sin((i * Math.PI) / 18));
+    for (let i = 1; i <= 36; i++)
+      await page.mouse.move(cx + 90 * Math.cos((i * Math.PI) / 18), cy + 60 * Math.sin((i * Math.PI) / 18));
     await page.mouse.up();
     await page.getByRole("radio", { name: "↗ Arrow", exact: true }).click();
     await page.mouse.move(cx, cy);
@@ -293,10 +363,22 @@ describe.skipIf(!canRun)("end to end: the screen loop in a real browser", () => 
     const o = await outcome;
     if (o.status !== "sent") throw new Error(o.status);
     const [mark] = o.result.drawings!;
-    expect(mark).toMatchObject({ kind: "mark", note: "move this over there", arrows: [{ fromElement: "#a", toElement: "#b" }] });
+    expect(mark).toMatchObject({
+      kind: "mark",
+      note: "move this over there",
+      arrows: [{ fromElement: "#a", toElement: "#b" }],
+    });
     expect(mark!.strokes).toHaveLength(1);
     const crop = (file: string, shapes: Parameters<typeof cropDrawings>[2]) =>
-      cropDrawings({ shoot: app!.shoot, screenUrl: (f) => (hub.screens.idOf(f) ? server.screenUrl(hub.screens.idOf(f)!) : null), dir: files.dir }, file, shapes);
+      cropDrawings(
+        {
+          shoot: app!.shoot,
+          screenUrl: (f) => (hub.screens.idOf(f) ? server.screenUrl(hub.screens.idOf(f)!) : null),
+          dir: files.dir,
+        },
+        file,
+        shapes,
+      );
     const content = await outcomeToolResult(o, crop);
     const body = JSON.parse((content[0] as { text: string }).text);
     expect(body.result.drawings[0].strokes).toBeUndefined();
@@ -323,13 +405,21 @@ describe.skipIf(!canRun)("end to end: the screen loop in a real browser", () => 
     await page.getByRole("radiogroup", { name: "Your answer" }).getByRole("radio", { name: "Defer" }).click();
     await page.getByLabel("Message for the whole screen").fill("after the user study");
     await page.getByRole("button", { name: "Send to Claude" }).click();
-    expect(await sent(outcome)).toMatchObject({ choices: [], scores: { a: { Effort: 4 }, b: { Fit: 5 } }, verdict: "defer", message: "after the user study" });
+    expect(await sent(outcome)).toMatchObject({
+      choices: [],
+      scores: { a: { Effort: 4 }, b: { Fit: 5 } },
+      verdict: "defer",
+      message: "after the user study",
+    });
   });
 
   it("Export downloads the session as one HTML file that opens offline with the picks marked", async () => {
     app = await openApp();
     const { hub, page } = app;
-    const outcome = hub.screens.show("export.html", `<div class="options"><div class="option" data-choice="a"><h3>Plain</h3></div><div class="option" data-choice="b"><h3>Split</h3></div></div>`);
+    const outcome = hub.screens.show(
+      "export.html",
+      `<div class="options"><div class="option" data-choice="a"><h3>Plain</h3></div><div class="option" data-choice="b"><h3>Split</h3></div></div>`,
+    );
     await frame(page).getByText("Split").click();
     await page.getByLabel("Message for the whole screen").fill("split reads better");
     await page.getByRole("button", { name: "Send to Claude" }).click();
@@ -352,13 +442,18 @@ describe.skipIf(!canRun)("end to end: the screen loop in a real browser", () => 
     await expect.poll(() => shot.locator('[data-choice="b"]').getAttribute("class")).toContain("selected");
     expect(await shot.locator('[data-choice="a"]').getAttribute("class")).not.toContain("selected");
     await viewMenu(page);
-    await expect.poll(() => page.getByRole("button", { name: "⇩ Export" }).getAttribute("title")).toContain("export.html");
+    await expect
+      .poll(() => page.getByRole("button", { name: "⇩ Export" }).getAttribute("title"))
+      .toContain("export.html");
     await view.close();
   });
 
   it("an approval card answered in the page reaches the tool call", async () => {
     app = await openApp();
-    const decision = app.hub.cards.canUseTool("Bash", { command: "npm test" }, { signal: new AbortController().signal, toolUseID: "t1" } as never);
+    const decision = app.hub.cards.canUseTool("Bash", { command: "npm test" }, {
+      signal: new AbortController().signal,
+      toolUseID: "t1",
+    } as never);
     await app.page.getByRole("button", { name: "Allow", exact: true }).click();
     await expect(decision).resolves.toMatchObject({ behavior: "allow" });
   });
@@ -373,25 +468,56 @@ describe.skipIf(!canRun)("end to end: the screen loop in a real browser", () => 
       state: "approved",
       reminded: false,
       file: "contract-headers-1.html",
-      rows: [{ id: "r0", region: "Header", label: "Save", look: "dark, filled", content: "Save", lines: 1, replaces: "", agreed: true, note: "" }],
+      rows: [
+        {
+          id: "r0",
+          region: "Header",
+          label: "Save",
+          look: "dark, filled",
+          content: "Save",
+          lines: 1,
+          replaces: "",
+          agreed: true,
+          note: "",
+        },
+      ],
       updatedAt: Date.now(),
     };
     hub.contracts.save(contract);
     await page.getByRole("button", { name: "Save to repo" }).click();
     await page.getByRole("button", { name: "Allow", exact: true }).click();
-    await expect.poll(() => (existsSync(join(repo, "docs", "decisions")) ? readdirSync(join(repo, "docs", "decisions")).sort() : [])).toEqual(["0001-headers.json", "0001-headers.md"]);
+    await expect
+      .poll(() =>
+        existsSync(join(repo, "docs", "decisions")) ? readdirSync(join(repo, "docs", "decisions")).sort() : [],
+      )
+      .toEqual(["0001-headers.json", "0001-headers.md"]);
     expect(readFileSync(join(repo, "docs", "decisions", "0001-headers.md"), "utf8")).toContain("# 0001. headers");
     // The mockup was never shown in this run, so the record says it was not copied.
-    expect(JSON.parse(readFileSync(join(repo, "docs", "decisions", "0001-headers.json"), "utf8"))).toMatchObject({ id: "0001", topic: "headers", status: "active", mockup: { path: null } });
+    expect(JSON.parse(readFileSync(join(repo, "docs", "decisions", "0001-headers.json"), "utf8"))).toMatchObject({
+      id: "0001",
+      topic: "headers",
+      status: "active",
+      mockup: { path: null },
+    });
     await expect.poll(() => page.locator(".contract-chip").innerText()).toContain("Saved");
     await expect(page.getByRole("button", { name: "Save to repo" }).count()).resolves.toBe(0);
     // A new version of the same topic: one card asks before 0001 is marked superseded.
-    hub.contracts.save({ ...contract, screen: "headers-v2.html", file: "contract-headers-v2-1.html", updatedAt: Date.now() });
+    hub.contracts.save({
+      ...contract,
+      screen: "headers-v2.html",
+      file: "contract-headers-v2-1.html",
+      updatedAt: Date.now(),
+    });
     await page.getByRole("button", { name: "Save to repo" }).click();
     await expect.poll(() => page.getByText(/0001 \(headers, headers\.html\) becomes superseded/).count()).toBe(1);
     await page.getByRole("button", { name: "Allow", exact: true }).click();
     await expect.poll(() => existsSync(join(repo, "docs", "decisions", "0002-headers-v2.json"))).toBe(true);
-    expect(JSON.parse(readFileSync(join(repo, "docs", "decisions", "0001-headers.json"), "utf8"))).toMatchObject({ status: "superseded", supersededBy: "0002" });
-    expect(readFileSync(join(repo, "docs", "decisions", "0001-headers.md"), "utf8")).toContain("- **Status:** Superseded by 0002");
+    expect(JSON.parse(readFileSync(join(repo, "docs", "decisions", "0001-headers.json"), "utf8"))).toMatchObject({
+      status: "superseded",
+      supersededBy: "0002",
+    });
+    expect(readFileSync(join(repo, "docs", "decisions", "0001-headers.md"), "utf8")).toContain(
+      "- **Status:** Superseded by 0002",
+    );
   });
 });

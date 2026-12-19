@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it } from "vitest";
-import type { FrameMsg } from "../../src/shared/frame-protocol";
 import { install } from "../../src/runtime/index";
+import type { FrameMsg } from "../../src/shared/frame-protocol";
 
 let posted: FrameMsg[];
 beforeEach(() => {
@@ -67,7 +67,9 @@ describe("the frame's title, pinch and pan", () => {
       install(doc, (m) => posted.push(m));
       const win = doc.defaultView!;
       doc.dispatchEvent(new win.KeyboardEvent("keydown", { code: "Space", key: " ", cancelable: true }));
-      doc.dispatchEvent(new win.MouseEvent("mousedown", { screenX: 100, screenY: 100, clientX: 50, clientY: 50, cancelable: true }));
+      doc.dispatchEvent(
+        new win.MouseEvent("mousedown", { screenX: 100, screenY: 100, clientX: 50, clientY: 50, cancelable: true }),
+      );
       doc.dispatchEvent(new win.MouseEvent("mousemove", { ...to, buttons: 1 }));
     };
 

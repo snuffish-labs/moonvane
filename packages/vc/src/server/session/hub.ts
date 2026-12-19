@@ -35,9 +35,7 @@ import { SettingsController } from "./settings-controller.js";
 import { SubagentController } from "./subagent-controller.js";
 import { Tabs } from "./tabs.js";
 
-export { TOKEN_REJECTED, TOKEN_REJECTED_NOTICE } from "./chat-controller.js";
 export type { AgentLike, Client, HubOptions, SessionControl, SwitchTarget, UsageUpdate } from "./hub-types.js";
-export { DISCONNECT_GRACE_MS } from "./tabs.js";
 
 /**
  * The app session: browser tabs, chat log, cards, the current screen and the agent.
@@ -228,7 +226,7 @@ export class Hub {
     settle("switch", this.cards, this.screens);
     this.switcher.clear();
     decisionLog(this.opts.files).reset();
-    this.switcher.useSession(context.sessionId);
+    this.switcher.setSession(context.sessionId);
     this.contracts.clear();
     this.agent = null;
     this.opts.context = context;
@@ -260,7 +258,7 @@ export class Hub {
 
   setContext(patch: Partial<SessionContext>): void {
     Object.assign(this.opts.context, patch);
-    if ("sessionId" in patch) this.switcher.useSession(patch.sessionId ?? null);
+    if ("sessionId" in patch) this.switcher.setSession(patch.sessionId ?? null);
     this.broadcast({ type: "context", context: this.opts.context });
   }
 

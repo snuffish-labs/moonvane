@@ -8,7 +8,12 @@ import "../setup-ui-sdk";
 
 afterEach(cleanup);
 
-const T = (name: string, kind: "color" | "length" | "font" | "text", value: string, initial = value) => ({ name, kind, value, initial });
+const T = (name: string, kind: "color" | "length" | "font" | "text", value: string, initial = value) => ({
+  name,
+  kind,
+  value,
+  initial,
+});
 
 /** The Tokens button, clicked: the panel is a popover, closed until then. */
 function open(tokens: ReturnType<typeof T>[], onSet = vi.fn()) {
@@ -28,7 +33,12 @@ describe("web/panes/TokensPanel.tsx", () => {
   });
 
   it("gives each kind its input and sends the new value", () => {
-    const onSet = open([T("--accent", "color", "#2b6cb0"), T("--radius", "length", "6px"), T("--font", "font", "Inter"), T("--shade", "color", "rgb(0,0,0)")]);
+    const onSet = open([
+      T("--accent", "color", "#2b6cb0"),
+      T("--radius", "length", "6px"),
+      T("--font", "font", "Inter"),
+      T("--shade", "color", "rgb(0,0,0)"),
+    ]);
     const getByLabelText = screen.getByLabelText;
     fireEvent.input(getByLabelText("--accent value"), { target: { value: "#22aa66" } });
     expect(onSet).toHaveBeenLastCalledWith("--accent", "#22aa66");
@@ -57,7 +67,12 @@ describe("web/panes/TokensPanel.tsx", () => {
 
   it("the button names how many changed and opens a named dialog it controls", async () => {
     const user = userEvent.setup();
-    render(<TokensPanel tokens={[T("--accent", "color", "#22aa66", "#2b6cb0"), T("--gap", "length", "12px")]} onSet={() => {}} />);
+    render(
+      <TokensPanel
+        tokens={[T("--accent", "color", "#22aa66", "#2b6cb0"), T("--gap", "length", "12px")]}
+        onSet={() => {}}
+      />,
+    );
     const trigger = screen.getByRole("button", { name: "Tokens, 1 changed" });
     expect(trigger.textContent).toBe("◆ Tokens · 1");
     expect(trigger.getAttribute("aria-expanded")).toBe("false");

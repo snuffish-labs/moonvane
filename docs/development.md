@@ -247,9 +247,9 @@ Skip the line on purpose and say why:
 ## Agent hooks
 
 `.claude/settings.json` gives every Claude Code session in this repo two hooks: after each edit, Biome formats the
-file (`scripts/hooks/format-edited.mjs`); before a turn ends with changes outside `packages/vc`, typecheck and lint
-must pass (`scripts/hooks/check-before-stop.mjs`), or the output goes back to the agent. Tests stay with
-`npm run check`, since they take longer.
+file (`scripts/hooks/format-edited.mjs`); before a turn ends with uncommitted changes, typecheck and lint must pass
+(`scripts/hooks/check-before-stop.mjs`), or the output goes back to the agent. Tests stay with `npm run check`, since
+they take longer.
 
 ## Commits and branches
 

@@ -18,7 +18,12 @@ describe("server/session-files.ts", () => {
     const events = files.dir + "/events";
     for (let i = 0; i < 4; i++) files.appendEvent({ i, pad: "x".repeat(60) });
     expect(existsSync(events + ".1")).toBe(true);
-    const all = [events + ".1", events].flatMap((p) => readFileSync(p, "utf8").trim().split("\n").map((l) => JSON.parse(l).i));
+    const all = [events + ".1", events].flatMap((p) =>
+      readFileSync(p, "utf8")
+        .trim()
+        .split("\n")
+        .map((l) => JSON.parse(l).i),
+    );
     expect(all).toEqual([0, 1, 2, 3]);
     expect(statSync(events).size).toBeLessThan(200);
   });
@@ -29,13 +34,16 @@ describe("server/session-files.ts", () => {
     expect(path).toBe(files.content + "/compare-a-1-1280-light-page.png");
     expect(statSync(path).mode & 0o777).toBe(0o600);
     expect(() => files.writeFile("compare-a-1-1280-light-page.png", Buffer.from("x"))).toThrow();
-    for (const bad of ["../x.png", "a/../../x.png", "sub/x.png", "..png", "x.html", ".hidden.png"]) expect(() => files.writeFile(bad, Buffer.from("x")), bad).toThrow();
+    for (const bad of ["../x.png", "a/../../x.png", "sub/x.png", "..png", "x.html", ".hidden.png"])
+      expect(() => files.writeFile(bad, Buffer.from("x")), bad).toThrow();
   });
 
   it("writeFile takes raster images, never SVG or a disguised name", () => {
     const files = new SessionFiles(tempDir(), "s1");
-    for (const ok of ["shot-img1.jpg", "shot-img2.jpeg", "shot-img3.gif", "shot-img4.webp"]) expect(files.writeFile(ok, Buffer.from("x"))).toBe(`${files.content}/${ok}`);
-    for (const bad of ["a.svg", "a.png.exe", "../x.jpg", "a.jpg/b"]) expect(() => files.writeFile(bad, Buffer.from("x")), bad).toThrow();
+    for (const ok of ["shot-img1.jpg", "shot-img2.jpeg", "shot-img3.gif", "shot-img4.webp"])
+      expect(files.writeFile(ok, Buffer.from("x"))).toBe(`${files.content}/${ok}`);
+    for (const bad of ["a.svg", "a.png.exe", "../x.jpg", "a.jpg/b"])
+      expect(() => files.writeFile(bad, Buffer.from("x")), bad).toThrow();
   });
 
   it("newScreenPath refuses a bad or taken name without writing anything", () => {

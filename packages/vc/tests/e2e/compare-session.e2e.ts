@@ -52,25 +52,44 @@ it.skipIf(!canRun)("writes C-session beside its board in Mocha and Latte", async
     {
       id: "m1",
       role: "assistant",
-      parts: [{ type: "text", content: "The page renders Toolbar and three sections. The split header keeps Save in reach on long forms." }],
+      parts: [
+        {
+          type: "text",
+          content: "The page renders Toolbar and three sections. The split header keeps Save in reach on long forms.",
+        },
+      ],
     },
   ] as never);
   hub.setAuth("subscription");
   // The board's strip: two screens answered (✓ B, ✓ A), then the one waiting.
-  for (const [file, pick] of [["header-styles.html", "Second"], ["nav-layout.html", "First"]] as const) {
+  for (const [file, pick] of [
+    ["header-styles.html", "Second"],
+    ["nav-layout.html", "First"],
+  ] as const) {
     const answered = hub.screens.show(file, EARLIER(file));
     await frame(page).getByText(pick).click();
     await page.getByRole("button", { name: "Send to Claude" }).click();
     await answered;
   }
-  hub.contracts.save({ screen: "headers.html", version: 1, state: "agreed", reminded: false, file: "contract-headers-1.html", rows: [], updatedAt: Date.now() });
+  hub.contracts.save({
+    screen: "headers.html",
+    version: 1,
+    state: "agreed",
+    reminded: false,
+    file: "contract-headers-1.html",
+    rows: [],
+    updatedAt: Date.now(),
+  });
   void hub.screens.show("headers.html", HEADERS);
   await frame(page).getByText("Tabbed header").waitFor();
   // The board shows B picked, the recommendation, so the inspector names it.
   await frame(page).locator('[data-choice="b"] h3').click();
   await expect.poll(() => page.locator(".insp-rows").innerText()).toContain("Follows the recommendation");
   mkdirSync(out, { recursive: true });
-  for (const [mode, colorScheme] of [["mocha", "dark"], ["latte", "light"]] as const) {
+  for (const [mode, colorScheme] of [
+    ["mocha", "dark"],
+    ["latte", "light"],
+  ] as const) {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
     await page.evaluate("document.fonts.ready");

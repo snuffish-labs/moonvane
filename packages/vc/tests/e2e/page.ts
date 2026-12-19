@@ -3,8 +3,8 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { extname, join, normalize, sep } from "node:path";
 import type { Page } from "playwright-core";
-import { MIME_TYPES } from "../../src/server/http/files.js";
 import { connectTab, type TabPort } from "../../src/server/host-port.js";
+import { MIME_TYPES } from "../../src/server/http/files.js";
 import type { Hub } from "../../src/server/session/hub.js";
 import { installKladler } from "./bridge.js";
 
@@ -52,7 +52,8 @@ export async function bridgeSession(page: Page, hub: Hub): Promise<void> {
     let onClose: () => void = () => {};
     const tab: TabPort = {
       // A message the Hub sends while the test closes the page has nowhere to go.
-      postMessage: (text) => void page.evaluate(`window.__kladlerPort?.postMessage(${JSON.stringify(text)})`).catch(() => {}),
+      postMessage: (text) =>
+        void page.evaluate(`window.__kladlerPort?.postMessage(${JSON.stringify(text)})`).catch(() => {}),
       on: ((event: "message" | "close", fn: never) => {
         if (event === "message") onMessage = fn;
         else onClose = fn;

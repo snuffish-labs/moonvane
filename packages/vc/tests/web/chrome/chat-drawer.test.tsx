@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "../../../src/web/App";
 import "../setup-ui-sdk";
-import { chatProps, stubSocket, testChat, testStarting, testSession } from "../session";
+import { chatProps, stubSocket, testChat, testSession, testStarting } from "../session";
 
 afterEach(() => {
   cleanup();
@@ -41,7 +41,11 @@ const hello = (over: Record<string, unknown> = {}) => ({
 
 const reply = (id: string, text: string) => ({
   type: "agui",
-  chunk: { type: "MESSAGES_SNAPSHOT", timestamp: 1, messages: [{ id, role: "assistant", parts: [{ type: "text", content: text }] }] },
+  chunk: {
+    type: "MESSAGES_SNAPSHOT",
+    timestamp: 1,
+    messages: [{ id, role: "assistant", parts: [{ type: "text", content: text }] }],
+  },
 });
 
 const body = () => document.querySelector(".body")!;

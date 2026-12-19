@@ -1,10 +1,23 @@
-import { readFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { readSkillRecord, saveSkillRecord } from "../../src/server/decisions/skill-records.js";
-import { batches, boardScreen, CARD_INFO, cmp, overviewScreen, packages, packagesPage, PARAM_USE, planScreen, REVERT, WILDCARD_USE, type Outdated } from "./upgrade-screens.js";
 import { appPerTest, canRun, fixtureRepo, frame, git, ROOT, send, sent, shotsDir } from "./harness.js";
+import {
+  batches,
+  boardScreen,
+  CARD_INFO,
+  cmp,
+  type Outdated,
+  overviewScreen,
+  PARAM_USE,
+  packages,
+  packagesPage,
+  planScreen,
+  REVERT,
+  WILDCARD_USE,
+} from "./upgrade-screens.js";
 
 // /vc:upgrade on the fixture repo, without a model and without the network: the test plays Claude's
 // part as the skill's steps say, with a canned `npm outdated --json` and canned release notes in place
@@ -24,7 +37,10 @@ const openApp = appPerTest();
 describe.skipIf(!canRun)("end to end: /vc:upgrade on a fixture repo", () => {
   it("overview, package cards, the plan screen and the run board; the board runs only the plan's commands, the record reads back, the project is untouched", async () => {
     const cwd = repo();
-    const manifest = JSON.parse(readFileSync(join(cwd, "package.json"), "utf8")) as { scripts: Record<string, string>; devDependencies: Record<string, string> };
+    const manifest = JSON.parse(readFileSync(join(cwd, "package.json"), "utf8")) as {
+      scripts: Record<string, string>;
+      devDependencies: Record<string, string>;
+    };
 
     // Step 1: the canned `npm outdated --json`, sorted into cards by name.
     const outdated = JSON.parse(readFileSync(join(CANNED, "npm-outdated.json"), "utf8")) as Outdated;
@@ -38,8 +54,13 @@ describe.skipIf(!canRun)("end to end: /vc:upgrade on a fixture repo", () => {
     // The major's release notes between current and latest (canned `gh api …/releases`), and the
     // files and lines that use what they break, with the skill's own `rg` commands.
     const express = pkgs[1]!;
-    const releases = JSON.parse(readFileSync(join(CANNED, "express-releases.json"), "utf8")) as { tag_name: string; body: string }[];
-    const inRange = releases.filter((r) => cmp(r.tag_name.slice(1), express.from) > 0 && cmp(r.tag_name.slice(1), express.to) <= 0);
+    const releases = JSON.parse(readFileSync(join(CANNED, "express-releases.json"), "utf8")) as {
+      tag_name: string;
+      body: string;
+    }[];
+    const inRange = releases.filter(
+      (r) => cmp(r.tag_name.slice(1), express.from) > 0 && cmp(r.tag_name.slice(1), express.to) <= 0,
+    );
     expect(inRange.map((r) => r.tag_name)).toEqual(["v5.1.0", "v5.0.0", "v4.21.2"]);
     expect(inRange.find((r) => r.tag_name === "v5.0.0")!.body).toContain("req.param(name)");
     // rg exits 1 when nothing matches.
@@ -56,7 +77,9 @@ describe.skipIf(!canRun)("end to end: /vc:upgrade on a fixture repo", () => {
     const wildcardUse = rg("-n", "--no-heading", String.raw`["'][^"']*/\*["']`, "src").map(use);
     expect(paramUse).toEqual([PARAM_USE]);
     expect(wildcardUse).toEqual([WILDCARD_USE]);
-    const checks = ["test", "typecheck"].filter((s) => s in manifest.scripts).map((s) => (s === "test" ? "npm test" : `npm run ${s}`));
+    const checks = ["test", "typecheck"]
+      .filter((s) => s in manifest.scripts)
+      .map((s) => (s === "test" ? "npm test" : `npm run ${s}`));
     expect(checks).toEqual(["npm test"]);
 
     const app = await openApp({ context: { cwd, forkOf: null, sessionId: null } });
@@ -65,18 +88,35 @@ describe.skipIf(!canRun)("end to end: /vc:upgrade on a fixture repo", () => {
 
     // Step 2: the overview, plain send.
     const overview = hub.screens.show("upgrade-plan-overview.html", overviewScreen(pkgs));
-    await expect.poll(() => f.locator(".wf-count[id]").evaluateAll((els) => els.map((e) => [e.id, (e as unknown as { innerText: string }).innerText.replace(/\s+/g, " ")]))).toEqual([
-      ["c-patch", "1 patch"],
-      ["c-minor", "2 minor, 1 dev"],
-      ["c-major", "1 major"],
-    ]);
+    await expect
+      .poll(() =>
+        f
+          .locator(".wf-count[id]")
+          .evaluateAll((els) =>
+            els.map((e) => [e.id, (e as unknown as { innerText: string }).innerText.replace(/\s+/g, " ")]),
+          ),
+      )
+      .toEqual([
+        ["c-patch", "1 patch"],
+        ["c-minor", "2 minor, 1 dev"],
+        ["c-major", "1 major"],
+      ]);
     await send(app);
     await sent(overview);
 
     // Step 3: one card per package. The person batches the small bumps, upgrades express alone and
     // pins typescript with a reason.
-    const p1 = hub.screens.show("upgrade-plan-p1.html", packagesPage(1, 1, pkgs.map((p) => [p, CARD_INFO[p.name]!])));
-    await expect.poll(() => f.locator(".wf-card[id]").evaluateAll((els) => els.map((e) => e.id))).toEqual(["u1", "u2", "u3", "u4"]);
+    const p1 = hub.screens.show(
+      "upgrade-plan-p1.html",
+      packagesPage(
+        1,
+        1,
+        pkgs.map((p) => [p, CARD_INFO[p.name]!]),
+      ),
+    );
+    await expect
+      .poll(() => f.locator(".wf-card[id]").evaluateAll((els) => els.map((e) => e.id)))
+      .toEqual(["u1", "u2", "u3", "u4"]);
     expect(await f.locator("#u2").innerText()).toContain(PARAM_USE);
     await f.locator('[data-choice="u1-batch"]').click();
     await f.locator('[data-choice="u2-upgrade"]').click();
@@ -84,7 +124,13 @@ describe.skipIf(!canRun)("end to end: /vc:upgrade on a fixture repo", () => {
     await f.locator('textarea[name="u3-note"]').fill("Wait for the editor plugin to support 5.6");
     await f.locator('[data-choice="u4-batch"]').click();
     // The four verdicts sit side by side.
-    const tops = await f.locator("#u1 .option").evaluateAll((els) => els.map((e) => Math.round((e as unknown as { getBoundingClientRect(): { top: number } }).getBoundingClientRect().top)));
+    const tops = await f
+      .locator("#u1 .option")
+      .evaluateAll((els) =>
+        els.map((e) =>
+          Math.round((e as unknown as { getBoundingClientRect(): { top: number } }).getBoundingClientRect().top),
+        ),
+      );
     expect(new Set(tops).size).toBe(1);
     if (shotsDir) {
       await f.locator("#u2").scrollIntoViewIfNeeded();
@@ -101,7 +147,9 @@ describe.skipIf(!canRun)("end to end: /vc:upgrade on a fixture repo", () => {
     expect(bs.map((b) => b.command)).toEqual(["npm install dotenv@16.4.5 zod@3.23.8", "npm install express@5.1.0"]);
     expect(git(cwd, "status", "--porcelain", "--", "package.json", "package-lock.json")).toBe("");
     const plan = hub.screens.show("upgrade-plan-run.html", planScreen(bs, checks));
-    await expect.poll(() => f.locator(".wf-batch[id]").evaluateAll((els) => els.map((e) => e.id))).toEqual(["b1", "b2"]);
+    await expect
+      .poll(() => f.locator(".wf-batch[id]").evaluateAll((els) => els.map((e) => e.id)))
+      .toEqual(["b1", "b2"]);
     const shown = await f.locator(".wf-cmd").allInnerTexts();
     expect(shown).toEqual(bs.map((b) => b.command));
     expect(await f.locator("#b2").innerText()).toContain(REVERT);
@@ -112,24 +160,56 @@ describe.skipIf(!canRun)("end to end: /vc:upgrade on a fixture repo", () => {
     // Step 5: the board, `wait: false`, kept current with update_screen. b1 goes green, b2's test goes
     // red; the board stops there and asks. Its commands are the plan's, word for word.
     const chat: string[] = [];
-    hub.attachAgent({ sessionId: null, isClosed: false, send: (t: string) => void chat.push(t), interrupt: async () => {}, close: () => {} } as never);
-    expect(await hub.screens.show("upgrade-plan-board.html", boardScreen(bs, [{ state: "running" }, { state: "waiting" }]), undefined, { wait: false })).toEqual({
+    hub.attachAgent({
+      sessionId: null,
+      isClosed: false,
+      send: (t: string) => void chat.push(t),
+      interrupt: async () => {},
+      close: () => {},
+    } as never);
+    expect(
+      await hub.screens.show(
+        "upgrade-plan-board.html",
+        boardScreen(bs, [{ state: "running" }, { state: "waiting" }]),
+        undefined,
+        { wait: false },
+      ),
+    ).toEqual({
       status: "shown",
       file: "upgrade-plan-board.html",
     });
     await expect.poll(() => f.locator(".wf-cmd").allInnerTexts()).toEqual(shown);
-    expect(hub.screens.update("upgrade-plan-board.html", boardScreen(bs, [{ state: "ok", checks: [{ name: "npm test", ok: true }] }, { state: "running" }])).ok).toBe(true);
+    expect(
+      hub.screens.update(
+        "upgrade-plan-board.html",
+        boardScreen(bs, [{ state: "ok", checks: [{ name: "npm test", ok: true }] }, { state: "running" }]),
+      ).ok,
+    ).toBe(true);
     await expect.poll(() => f.locator("#b1 h3").innerText()).toContain("✓");
     // What `npm test` prints for the fixture on express 5.1.0 (from a real run, trimmed).
-    const failure = ["not ok 1 - the routes load", "  error: 'Missing parameter name at index 8: /files/*; visit https://git.new/pathToRegexpError for info'", "  name: 'TypeError'"].join("\n");
-    expect(hub.screens.update("upgrade-plan-board.html", boardScreen(bs, [{ state: "ok", checks: [{ name: "npm test", ok: true }] }, { state: "red", checks: [{ name: "npm test", ok: false, output: failure }] }])).ok).toBe(true);
+    const failure = [
+      "not ok 1 - the routes load",
+      "  error: 'Missing parameter name at index 8: /files/*; visit https://git.new/pathToRegexpError for info'",
+      "  name: 'TypeError'",
+    ].join("\n");
+    expect(
+      hub.screens.update(
+        "upgrade-plan-board.html",
+        boardScreen(bs, [
+          { state: "ok", checks: [{ name: "npm test", ok: true }] },
+          { state: "red", checks: [{ name: "npm test", ok: false, output: failure }] },
+        ]),
+      ).ok,
+    ).toBe(true);
     await expect.poll(() => f.locator("#b2 .wf-out").innerText()).toContain("Missing parameter name");
     expect(await f.locator(".wf-cmd").allInnerTexts()).toEqual(shown);
     await f.locator('[data-choice="run-revert"]').click();
     if (shotsDir) await page.screenshot({ path: join(shotsDir, "upgrade-board.png") });
     await send(app);
     await expect.poll(() => chat.length).toBe(1);
-    expect(chat[0]).toContain("The user answered screen `upgrade-plan-board.html`, which you showed with `wait: false`");
+    expect(chat[0]).toContain(
+      "The user answered screen `upgrade-plan-board.html`, which you showed with `wait: false`",
+    );
     expect(chat[0]).toContain('"run-revert"');
 
     // Step 6, and a later run's step 0: the record, read back by skill and slug.
@@ -152,7 +232,10 @@ describe.skipIf(!canRun)("end to end: /vc:upgrade on a fixture repo", () => {
       "- express 5: req.param() and the /files/* wildcard in src/app.js",
     ].join("\n");
     saveSkillRecord(files, { skill: "upgrade", slug: "plan", markdown });
-    expect(readSkillRecord(files, { skill: "upgrade", slug: "plan" })).toMatchObject({ found: true, file: "upgrade-plan.md" });
+    expect(readSkillRecord(files, { skill: "upgrade", slug: "plan" })).toMatchObject({
+      found: true,
+      file: "upgrade-plan.md",
+    });
     expect(readFileSync(join(files.dir, "decisions.md"), "utf8")).toContain("- **upgrade** `plan`: `upgrade-plan.md`");
     // Nothing above installed anything or changed the project.
     expect(git(cwd, "status", "--porcelain")).toBe("");

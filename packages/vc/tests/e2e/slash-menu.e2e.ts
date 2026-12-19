@@ -1,5 +1,5 @@
 import { afterAll, afterEach, describe, expect, it } from "vitest";
-import { canRun, closeBrowser, openApp, type App } from "./harness.js";
+import { type App, canRun, closeBrowser, openApp } from "./harness.js";
 
 let app: App | null = null;
 afterEach(async () => {
@@ -31,10 +31,9 @@ describe.skipIf(!canRun)("end to end: the composer's / menu", () => {
     const box = a.page.getByLabel("Message Claude");
     // Letters match in runs or at word starts (decision 0018), so /co finds compact and commit but not recompile.
     await box.pressSequentially("/co");
-    await expect.poll(() => names(a)).toEqual([
-      expect.stringMatching(/^\/compact\[focus\]/),
-      expect.stringMatching(/^\/commit/),
-    ]);
+    await expect
+      .poll(() => names(a))
+      .toEqual([expect.stringMatching(/^\/compact\[focus\]/), expect.stringMatching(/^\/commit/)]);
     await a.page.keyboard.press("ArrowDown");
     await a.page.keyboard.press("Tab");
     expect(await box.inputValue()).toBe("/commit ");

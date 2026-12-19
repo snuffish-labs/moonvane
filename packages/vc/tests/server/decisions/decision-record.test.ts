@@ -1,26 +1,31 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { ContractStore, type Contract } from "../../../src/server/decisions/contract.js";
+import { type Contract, ContractStore } from "../../../src/server/decisions/contract.js";
 import {
   allowedRecordRoots,
   buildFiles,
   buildRecord,
   CONFIRM_TOOL,
-  SUPERSEDE_TOOL,
-  supersedeTarget,
   copyMockup,
   MOCKUP_MAX_BYTES,
   mockupFiles,
   nextNumber,
+  SUPERSEDE_TOOL,
   saveAllowedRecordRoots,
   saveDecision,
+  supersedeTarget,
   writeRecordFiles,
 } from "../../../src/server/decisions/decision-record.js";
-import { loadRecords, renderRecordMd, validateRecord, type DecisionRecord } from "../../../src/server/decisions/records.js";
-import { Hub, type Client } from "../../../src/server/session/hub.js";
-import type { ServerMsg } from "../../../src/shared/protocol.js";
+import {
+  type DecisionRecord,
+  loadRecords,
+  renderRecordMd,
+  validateRecord,
+} from "../../../src/server/decisions/records.js";
+import { type Client, Hub } from "../../../src/server/session/hub.js";
 import { SessionFiles } from "../../../src/server/session/session-files.js";
+import type { ServerMsg } from "../../../src/shared/protocol.js";
 import { tempDir } from "../helpers.js";
 
 // The real readdirSync, wrapped so one test can show a folder read that missed a racing save's file.
@@ -35,7 +40,19 @@ const contract = (over: Partial<Contract> = {}): Contract => ({
   state: "approved",
   reminded: false,
   file: "contract-layout-v2-1.html",
-  rows: [{ id: "r0", region: "Header", label: "Save | button", look: "dark,\nfilled", content: "Save", lines: 1, replaces: "", agreed: true, note: "" }],
+  rows: [
+    {
+      id: "r0",
+      region: "Header",
+      label: "Save | button",
+      look: "dark,\nfilled",
+      content: "Save",
+      lines: 1,
+      replaces: "",
+      agreed: true,
+      note: "",
+    },
+  ],
   updatedAt: 1,
   session: "sess-1",
   ...over,
@@ -46,8 +63,23 @@ function setup(state: Contract["state"] = "approved") {
   files.session = "sess-1";
   const store = new ContractStore(files);
   store.save(contract({ state }));
-  files.writeResult({ screen: "layout-v2.html", choices: ["b"], labels: { b: "Toolbar" }, recommended: ["a"], followedRecommendation: false, head: "abc", message: "Toolbar fits\nbetter", timestamp: 1 });
-  files.appendLog({ type: "compare-approved", screen: "layout-v2.html", compare: "compare-layout-v2-1.html", head: "0123456789abcdef", timestamp: 2 });
+  files.writeResult({
+    screen: "layout-v2.html",
+    choices: ["b"],
+    labels: { b: "Toolbar" },
+    recommended: ["a"],
+    followedRecommendation: false,
+    head: "abc",
+    message: "Toolbar fits\nbetter",
+    timestamp: 1,
+  });
+  files.appendLog({
+    type: "compare-approved",
+    screen: "layout-v2.html",
+    compare: "compare-layout-v2-1.html",
+    head: "0123456789abcdef",
+    timestamp: 2,
+  });
   const repo = tempDir();
   return { files, store, repo };
 }
@@ -57,8 +89,24 @@ describe("server/decision-record.ts", () => {
     const record = buildRecord({
       id: "0007",
       contract: contract({ agreedHead: "fedcba9876543210", rows: [{ ...contract().rows[0]!, selector: "#save" }] }),
-      pick: { screen: "layout-v2.html", choices: ["b"], labels: { b: "Toolbar" }, recommended: ["a"], followedRecommendation: false, message: "why", scores: { b: { speed: 3 } } },
-      approved: { type: "compare-approved", head: "0123456789abcdef", compare: "c.html", path: "/settings", widths: [1280], themes: ["light"], pairs: [{ width: 1280, theme: "light", percent: 97.5 }] },
+      pick: {
+        screen: "layout-v2.html",
+        choices: ["b"],
+        labels: { b: "Toolbar" },
+        recommended: ["a"],
+        followedRecommendation: false,
+        message: "why",
+        scores: { b: { speed: 3 } },
+      },
+      approved: {
+        type: "compare-approved",
+        head: "0123456789abcdef",
+        compare: "c.html",
+        path: "/settings",
+        widths: [1280],
+        themes: ["light"],
+        pairs: [{ width: 1280, theme: "light", percent: 97.5 }],
+      },
       session: "sess-1",
       date: new Date("2026-12-03T10:00:00Z"),
       files: ["src/a.ts"],
@@ -70,9 +118,20 @@ describe("server/decision-record.ts", () => {
       id: "0007",
       topic: "layout",
       status: "active",
-      pick: { choices: ["b"], recommended: ["a"], followedRecommendation: false, fields: { scores: { b: { speed: 3 } } } },
+      pick: {
+        choices: ["b"],
+        recommended: ["a"],
+        followedRecommendation: false,
+        fields: { scores: { b: { speed: 3 } } },
+      },
       rows: [{ id: "r0", selector: "#save" }],
-      compare: { path: "/settings", widths: [1280], themes: ["light"], pairs: [{ width: 1280, theme: "light", percent: 97.5 }], screen: "c.html" },
+      compare: {
+        path: "/settings",
+        widths: [1280],
+        themes: ["light"],
+        pairs: [{ width: 1280, theme: "light", percent: 97.5 }],
+        screen: "c.html",
+      },
       code: { agreedHead: "fedcba9876543210", approvedHead: "0123456789abcdef", files: ["src/a.ts"] },
     });
     const md = renderRecordMd(record, "0007-layout-v2.json");
@@ -94,7 +153,16 @@ describe("server/decision-record.ts", () => {
 
   it("a topic Claude named wins over the mockup stem", () => {
     const mockup = { screen: "layout-v2.html", contractVersion: 2, path: null };
-    const r = buildRecord({ id: "0001", contract: contract({ topic: "settings-page" }), pick: null, approved: null, session: null, date: new Date(0), files: [], mockup });
+    const r = buildRecord({
+      id: "0001",
+      contract: contract({ topic: "settings-page" }),
+      pick: null,
+      approved: null,
+      session: null,
+      date: new Date(0),
+      files: [],
+      mockup,
+    });
     expect(r.topic).toBe("settings-page");
     expect(r.pick).toBeNull();
     expect(r.compare).toBeNull();
@@ -110,7 +178,16 @@ describe("server/decision-record.ts", () => {
     expect(nextNumber(dir)).toBe(4);
     writeFileSync(join(dir, "0004-new.md"), "taken");
     const make = (id: string): { record: DecisionRecord } => ({
-      record: buildRecord({ id, contract: contract({ screen: "New.html" }), pick: null, approved: null, session: null, date: new Date(0), files: [], mockup: { screen: "New.html", contractVersion: 1, path: null } }),
+      record: buildRecord({
+        id,
+        contract: contract({ screen: "New.html" }),
+        pick: null,
+        approved: null,
+        session: null,
+        date: new Date(0),
+        files: [],
+        mockup: { screen: "New.html", contractVersion: 1, path: null },
+      }),
     });
     // A race: the number looked free when read but the file appeared; the next one is used.
     expect(writeRecordFiles(repo, "New.html", make)).toBe(join("docs", "decisions", "0005-new.md"));
@@ -127,7 +204,16 @@ describe("server/decision-record.ts", () => {
     // The other save's file was not there yet when this save read the folder for its number.
     vi.mocked(readdirSync).mockImplementationOnce((() => []) as never);
     const make = (id: string): { record: DecisionRecord } => ({
-      record: buildRecord({ id, contract: contract({ screen: "New.html" }), pick: null, approved: null, session: null, date: new Date(0), files: [], mockup: { screen: "New.html", contractVersion: 1, path: null } }),
+      record: buildRecord({
+        id,
+        contract: contract({ screen: "New.html" }),
+        pick: null,
+        approved: null,
+        session: null,
+        date: new Date(0),
+        files: [],
+        mockup: { screen: "New.html", contractVersion: 1, path: null },
+      }),
     });
     expect(writeRecordFiles(repo, "New.html", make)).toBe(join("docs", "decisions", "0002-new.md"));
     expect(readdirSync(dir).sort()).toEqual(["0001-other.md", "0002-new.json", "0002-new.md"]);
@@ -146,7 +232,16 @@ describe("server/decision-record.ts", () => {
     expect(readdirSync(dir)).toEqual([]);
     // The number is free again for the next save.
     const make = (id: string): { record: DecisionRecord } => ({
-      record: buildRecord({ id, contract: contract({ screen: "New.html" }), pick: null, approved: null, session: null, date: new Date(0), files: [], mockup: { screen: "New.html", contractVersion: 1, path: null } }),
+      record: buildRecord({
+        id,
+        contract: contract({ screen: "New.html" }),
+        pick: null,
+        approved: null,
+        session: null,
+        date: new Date(0),
+        files: [],
+        mockup: { screen: "New.html", contractVersion: 1, path: null },
+      }),
     });
     expect(writeRecordFiles(repo, "New.html", make)).toBe(join("docs", "decisions", "0001-new.md"));
   });
@@ -180,7 +275,11 @@ describe("server/decision-record.ts", () => {
   it("counts the build's files from git since the agreed commit and from the edit tools, never the records", async () => {
     const repo = tempDir();
     const changed = vi.fn(async () => ["src/b.ts", "docs/decisions/0001-x.md"]);
-    const files = await buildFiles(repo, contract({ agreedHead: "abc", edited: [join(repo, "src", "new.ts"), "/elsewhere/x.ts"] }), changed);
+    const files = await buildFiles(
+      repo,
+      contract({ agreedHead: "abc", edited: [join(repo, "src", "new.ts"), "/elsewhere/x.ts"] }),
+      changed,
+    );
     expect(changed).toHaveBeenCalledWith(repo, "abc");
     expect(files).toEqual(["src/b.ts", "src/new.ts"]);
     expect(await buildFiles(repo, contract(), changed)).toEqual([]);
@@ -191,17 +290,35 @@ describe("server/decision-record.ts", () => {
     const confirm = vi.fn(async () => true);
     const src = tempDir();
     writeFileSync(join(src, "p.png"), "png");
-    const mockup = (screen: string) => (screen === "layout-v2.html" ? { html: '<h1>Mock</h1><img src="files/p.png">', dir: src } : null);
-    const deps = { contracts: store, files, cwd: repo, confirm, mockup, repoRoot: async () => repo, changed: async () => [], now: () => new Date("2026-12-03T00:00:00Z") };
+    const mockup = (screen: string) =>
+      screen === "layout-v2.html" ? { html: '<h1>Mock</h1><img src="files/p.png">', dir: src } : null;
+    const deps = {
+      contracts: store,
+      files,
+      cwd: repo,
+      confirm,
+      mockup,
+      repoRoot: async () => repo,
+      changed: async () => [],
+      now: () => new Date("2026-12-03T00:00:00Z"),
+    };
     const path = await saveDecision(deps, "layout-v2.html");
     expect(path).toBe(join("docs", "decisions", "0001-layout-v2.md"));
     expect(confirm).toHaveBeenCalledWith(CONFIRM_TOOL, join(repo, "docs", "decisions"));
-    expect(readdirSync(join(repo, "docs", "decisions")).sort()).toEqual(["0001-layout-v2", "0001-layout-v2.json", "0001-layout-v2.md"]);
+    expect(readdirSync(join(repo, "docs", "decisions")).sort()).toEqual([
+      "0001-layout-v2",
+      "0001-layout-v2.json",
+      "0001-layout-v2.md",
+    ]);
     expect(readFileSync(join(repo, "docs", "decisions", "0001-layout-v2", "mockup.html"), "utf8")).toContain("Mock");
     expect(existsSync(join(repo, "docs", "decisions", "0001-layout-v2", "files", "p.png"))).toBe(true);
     const found = loadRecords(repo);
     expect(found).toHaveLength(1);
-    expect(found[0]).toMatchObject({ kind: "json", id: "0001", record: { mockup: { path: "0001-layout-v2/mockup.html" }, code: { approvedHead: "0123456789abcdef" } } });
+    expect(found[0]).toMatchObject({
+      kind: "json",
+      id: "0001",
+      record: { mockup: { path: "0001-layout-v2/mockup.html" }, code: { approvedHead: "0123456789abcdef" } },
+    });
     const md = readFileSync(join(repo, path), "utf8");
     expect(md).toContain("- **Picked:** Toolbar (`b`)");
     expect(md).toContain("`0123456789ab`");
@@ -219,7 +336,15 @@ describe("server/decision-record.ts", () => {
   it("supersedes the active record of the same topic after one card, and rewrites only its status", async () => {
     const { files, store, repo } = setup();
     const confirm = vi.fn(async (_tool: string, _detail: string) => true);
-    const deps = { contracts: store, files, cwd: repo, confirm, repoRoot: async () => repo, changed: async () => [], now: () => new Date("2026-12-03T00:00:00Z") };
+    const deps = {
+      contracts: store,
+      files,
+      cwd: repo,
+      confirm,
+      repoRoot: async () => repo,
+      changed: async () => [],
+      now: () => new Date("2026-12-03T00:00:00Z"),
+    };
     await saveDecision(deps, "layout-v2.html");
     const dir = join(repo, "docs", "decisions");
     const firstMd = readFileSync(join(dir, "0001-layout-v2.md"), "utf8");
@@ -230,8 +355,13 @@ describe("server/decision-record.ts", () => {
     expect(confirm).toHaveBeenLastCalledWith(SUPERSEDE_TOOL, expect.stringContaining("0001 (layout, layout-v2.html)"));
     const old = JSON.parse(readFileSync(join(dir, "0001-layout-v2.json"), "utf8"));
     expect(old).toMatchObject({ status: "superseded", supersededBy: "0002" });
-    expect(readFileSync(join(dir, "0001-layout-v2.md"), "utf8")).toBe(firstMd.replace("- **Status:** Approved", "- **Status:** Superseded by 0002"));
-    expect(JSON.parse(readFileSync(join(dir, "0002-layout-v3.json"), "utf8"))).toMatchObject({ status: "active", supersedes: "0001" });
+    expect(readFileSync(join(dir, "0001-layout-v2.md"), "utf8")).toBe(
+      firstMd.replace("- **Status:** Approved", "- **Status:** Superseded by 0002"),
+    );
+    expect(JSON.parse(readFileSync(join(dir, "0002-layout-v3.json"), "utf8"))).toMatchObject({
+      status: "active",
+      supersedes: "0001",
+    });
     expect(readFileSync(join(dir, "0002-layout-v3.md"), "utf8")).toContain("- **Supersedes:** 0001");
     // Declined: the new record is written, the older one stays active.
     store.save(contract({ screen: "layout-v4.html" }));
@@ -243,7 +373,14 @@ describe("server/decision-record.ts", () => {
 
   it("supersedes the record Claude named, and refuses one that is missing or no longer active", async () => {
     const { files, store, repo } = setup();
-    const deps = { contracts: store, files, cwd: repo, confirm: async () => true, repoRoot: async () => repo, changed: async () => [] };
+    const deps = {
+      contracts: store,
+      files,
+      cwd: repo,
+      confirm: async () => true,
+      repoRoot: async () => repo,
+      changed: async () => [],
+    };
     const dir = join(repo, "docs", "decisions");
     mkdirSync(dir, { recursive: true });
     writeFileSync(join(dir, "0001-legacy.md"), "# 0001. legacy\n\n- **Status:** Approved\n");
@@ -261,10 +398,20 @@ describe("server/decision-record.ts", () => {
   it("refuses an unapproved contract, and writes nothing when the folder is not allowed", async () => {
     const a = setup("compared");
     const confirm = vi.fn(async () => true);
-    await expect(saveDecision({ contracts: a.store, files: a.files, cwd: a.repo, confirm, repoRoot: async () => a.repo }, "layout-v2.html")).rejects.toThrow(/not approved/);
+    await expect(
+      saveDecision(
+        { contracts: a.store, files: a.files, cwd: a.repo, confirm, repoRoot: async () => a.repo },
+        "layout-v2.html",
+      ),
+    ).rejects.toThrow(/not approved/);
     expect(confirm).not.toHaveBeenCalled();
     const b = setup();
-    await expect(saveDecision({ contracts: b.store, files: b.files, cwd: b.repo, confirm: async () => false, repoRoot: async () => b.repo }, "layout-v2.html")).rejects.toThrow(/not allowed/);
+    await expect(
+      saveDecision(
+        { contracts: b.store, files: b.files, cwd: b.repo, confirm: async () => false, repoRoot: async () => b.repo },
+        "layout-v2.html",
+      ),
+    ).rejects.toThrow(/not allowed/);
     expect(existsSync(join(b.repo, "docs"))).toBe(false);
     expect(b.store.status()?.recorded).toBeUndefined();
   });
@@ -272,7 +419,13 @@ describe("server/decision-record.ts", () => {
   it("hub: save-decision opens the folder card, then posts a notice", async () => {
     const files = new SessionFiles(tempDir(), "app1");
     const repo = tempDir();
-    const hub = new Hub({ files, context: { cwd: repo, forkOf: null, sessionId: null }, screenUrl: (id) => `/cap/c/${id}`, headSha: async () => null, repoRoot: async () => repo });
+    const hub = new Hub({
+      files,
+      context: { cwd: repo, forkOf: null, sessionId: null },
+      screenUrl: (id) => `/cap/c/${id}`,
+      headSha: async () => null,
+      repoRoot: async () => repo,
+    });
     const got: ServerMsg[] = [];
     const tab: Client = { send: (m) => got.push(m) };
     hub.connect(tab);
@@ -284,7 +437,9 @@ describe("server/decision-record.ts", () => {
     hub.handle(tab, { type: "answer", id: card.id, answer: { decision: "allow" } });
     await new Promise((r) => setTimeout(r, 10));
     expect(readdirSync(join(repo, "docs", "decisions")).sort()).toEqual(["0001-layout-v2.json", "0001-layout-v2.md"]);
-    expect(got.filter((m) => m.type === "contract").at(-1)).toMatchObject({ contract: { recorded: join("docs", "decisions", "0001-layout-v2.md") } });
+    expect(got.filter((m) => m.type === "contract").at(-1)).toMatchObject({
+      contract: { recorded: join("docs", "decisions", "0001-layout-v2.md") },
+    });
     expect(JSON.stringify(got)).toContain("vc does not commit it");
     hub.handle(tab, { type: "save-decision", screen: "missing.html" });
     await new Promise((r) => setTimeout(r, 10));
@@ -297,7 +452,8 @@ describe("changedSince", () => {
     const { execFileSync } = await import("node:child_process");
     const { changedSince } = await import("../../../src/server/util/git.js");
     const root = tempDir();
-    const git = (...a: string[]) => execFileSync("git", ["-C", root, "-c", "user.email=t@t", "-c", "user.name=t", ...a], { encoding: "utf8" }).trim();
+    const git = (...a: string[]) =>
+      execFileSync("git", ["-C", root, "-c", "user.email=t@t", "-c", "user.name=t", ...a], { encoding: "utf8" }).trim();
     git("init", "-q", "-b", "main");
     writeFileSync(join(root, "a.ts"), "1");
     git("add", "-A");

@@ -27,7 +27,9 @@ export function installKladler(cwd: string): void {
       void page
         .__kladlerConnect()
         .then(() =>
-          page.postMessage({ type: "kladler:session-port", port: channel.port2 }, page.location.origin, [channel.port2]),
+          page.postMessage({ type: "kladler:session-port", port: channel.port2 }, page.location.origin, [
+            channel.port2,
+          ]),
         );
     },
     // Main's one session, which is the Hub's; vc's tests start no others.
@@ -93,7 +95,13 @@ export function installKladler(cwd: string): void {
       plans: async () => [],
     },
     // The Review tab's diff from main and its review point.
-    review: { diff: async () => [], reviewed: async () => undefined, lines: async () => [], revert: refused, open: refused },
+    review: {
+      diff: async () => [],
+      reviewed: async () => undefined,
+      lines: async () => [],
+      revert: refused,
+      open: refused,
+    },
     handoff: { write: refused, save: refused, start: refused, read: refused, ask: refused },
     // Main's plan runs: the Hub's session runs no plan's phase.
     plan: {

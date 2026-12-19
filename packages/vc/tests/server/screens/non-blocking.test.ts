@@ -1,22 +1,33 @@
 import { readFileSync } from "node:fs";
+import { EventType } from "@tanstack/ai";
 import { describe, expect, it } from "vitest";
-import { Hub, type AgentLike, type Client, type HubOptions } from "../../../src/server/session/hub.js";
-import type { ServerMsg } from "../../../src/shared/protocol.js";
 import { findScreens } from "../../../src/server/screens/screen-log.js";
 import { showScreenServer } from "../../../src/server/screens/show-screen.js";
+import { type AgentLike, type Client, Hub, type HubOptions } from "../../../src/server/session/hub.js";
 import { SessionFiles } from "../../../src/server/session/session-files.js";
-import { EventType } from "@tanstack/ai";
+import type { ServerMsg } from "../../../src/shared/protocol.js";
 import { FakeClock, tempDir } from "../helpers.js";
 
 function setup(opts: Partial<HubOptions> = {}) {
   const files = new SessionFiles(tempDir(), "app1");
-  const hub = new Hub({ files, context: { cwd: "/w", forkOf: null, sessionId: null }, screenUrl: (id) => `/cap/c/${id}`, clock: new FakeClock(), ...opts });
+  const hub = new Hub({
+    files,
+    context: { cwd: "/w", forkOf: null, sessionId: null },
+    screenUrl: (id) => `/cap/c/${id}`,
+    clock: new FakeClock(),
+    ...opts,
+  });
   const got: ServerMsg[] = [];
   const t: Client = { send: (m) => void got.push(m) };
   hub.connect(t);
   const sent: string[] = [];
   let interrupted = 0;
-  const agent: AgentLike = { send: (text) => void sent.push(text), interrupt: async () => void interrupted++, close: () => {}, sessionId: "s1" };
+  const agent: AgentLike = {
+    send: (text) => void sent.push(text),
+    interrupt: async () => void interrupted++,
+    close: () => {},
+    sessionId: "s1",
+  };
   hub.attachAgent(agent);
   return { hub, files, t, got, sent, interrupted: () => interrupted };
 }
@@ -26,10 +37,12 @@ function chat(hub: Hub): { role: string; text: string }[] {
   const got: ServerMsg[] = [];
   hub.connect({ send: (m) => void got.push(m) });
   const hello = got.find((m) => m.type === "hello") as Extract<ServerMsg, { type: "hello" }>;
-  return (hello.messages as { role: string; parts: { type: string; content?: string; text?: string }[] }[]).map((m) => ({
-    role: m.role,
-    text: m.parts.map((p) => p.content ?? p.text ?? "").join(""),
-  }));
+  return (hello.messages as { role: string; parts: { type: string; content?: string; text?: string }[] }[]).map(
+    (m) => ({
+      role: m.role,
+      text: m.parts.map((p) => p.content ?? p.text ?? "").join(""),
+    }),
+  );
 }
 
 describe("show_screen with wait: false", () => {
@@ -47,13 +60,42 @@ describe("show_screen with wait: false", () => {
   });
 
   it("a drawn box on the answer brings its crop as an image, and strokes stay out of the text", async () => {
-    const { hub, t } = setup({ cropScreen: async (_f, s) => ({ shapes: s.map((d) => ({ drawing: { ...d, image: "/x/board-1.png" }, png: "QUJD" })) }) });
+    const { hub, t } = setup({
+      cropScreen: async (_f, s) => ({
+        shapes: s.map((d) => ({ drawing: { ...d, image: "/x/board-1.png" }, png: "QUJD" })),
+      }),
+    });
     const images: unknown[] = [];
     const texts: string[] = [];
-    hub.attachAgent({ send: (text: string, _runId?: string, imgs?: unknown[]) => void (texts.push(text), images.push(...(imgs ?? []))), interrupt: async () => {}, close: () => {}, sessionId: "s1" } as AgentLike);
+    hub.attachAgent({
+      send: (text: string, _runId?: string, imgs?: unknown[]) => void (texts.push(text), images.push(...(imgs ?? []))),
+      interrupt: async () => {},
+      close: () => {},
+      sessionId: "s1",
+    } as AgentLike);
     await hub.screens.show("board.html", "<p>x</p>", undefined, { wait: false });
-    const drawing = { kind: "mark", x: 0, y: 0, w: 20, h: 20, width: 800, note: "n", elements: ["#a"], strokes: [[[1, 1], [9, 9]]], arrows: [] };
-    hub.handle(t, { type: "screen-submit", id: hub.screens.current()!.id, result: { choices: ["a"], drawings: [drawing] } });
+    const drawing = {
+      kind: "mark",
+      x: 0,
+      y: 0,
+      w: 20,
+      h: 20,
+      width: 800,
+      note: "n",
+      elements: ["#a"],
+      strokes: [
+        [
+          [1, 1],
+          [9, 9],
+        ],
+      ],
+      arrows: [],
+    };
+    hub.handle(t, {
+      type: "screen-submit",
+      id: hub.screens.current()!.id,
+      result: { choices: ["a"], drawings: [drawing] },
+    });
     await expect.poll(() => images.length).toBe(1);
     expect(images[0]).toEqual({ mimeType: "image/png", data: "QUJD" });
     expect(texts[0]).toContain("which you showed with `wait: false`");
@@ -62,14 +104,43 @@ describe("show_screen with wait: false", () => {
   });
 
   it("answers are sent in the order they were given, also when an earlier one waits for its crop", async () => {
-    const { hub, t } = setup({ cropScreen: async (_f, s) => (await gate, { shapes: s.map((d) => ({ drawing: { ...d, image: "/x/c.png" }, png: "QUJD" })) }) });
+    const { hub, t } = setup({
+      cropScreen: async (_f, s) => (
+        await gate, { shapes: s.map((d) => ({ drawing: { ...d, image: "/x/c.png" }, png: "QUJD" })) }
+      ),
+    });
     const texts: string[] = [];
-    hub.attachAgent({ send: (text: string) => void texts.push(text), interrupt: async () => {}, close: () => {}, sessionId: "s1" } as AgentLike);
+    hub.attachAgent({
+      send: (text: string) => void texts.push(text),
+      interrupt: async () => {},
+      close: () => {},
+      sessionId: "s1",
+    } as AgentLike);
     let release!: () => void;
     const gate = new Promise<void>((r) => (release = r));
-    const drawing = { kind: "mark", x: 0, y: 0, w: 20, h: 20, width: 800, note: "n", elements: ["#a"], strokes: [[[1, 1], [9, 9]]], arrows: [] };
+    const drawing = {
+      kind: "mark",
+      x: 0,
+      y: 0,
+      w: 20,
+      h: 20,
+      width: 800,
+      note: "n",
+      elements: ["#a"],
+      strokes: [
+        [
+          [1, 1],
+          [9, 9],
+        ],
+      ],
+      arrows: [],
+    };
     await hub.screens.show("one.html", "<p>1</p>", undefined, { wait: false });
-    hub.handle(t, { type: "screen-submit", id: hub.screens.current()!.id, result: { choices: ["a"], drawings: [drawing] } });
+    hub.handle(t, {
+      type: "screen-submit",
+      id: hub.screens.current()!.id,
+      result: { choices: ["a"], drawings: [drawing] },
+    });
     await hub.screens.show("two.html", "<p>2</p>", undefined, { wait: false });
     hub.handle(t, { type: "screen-submit", id: hub.screens.current()!.id, result: { choices: ["b"] } });
     // The second needs no crop, but waits behind the first.
@@ -81,16 +152,50 @@ describe("show_screen with wait: false", () => {
   });
 
   it("an answer whose crops finish after the agent changed is not sent to the new one, and says so", async () => {
-    const { hub, t, got } = setup({ cropScreen: async (_f, s) => (await gate, { shapes: s.map((d) => ({ drawing: { ...d, image: "/x/c.png" }, png: "QUJD" })) }) });
+    const { hub, t, got } = setup({
+      cropScreen: async (_f, s) => (
+        await gate, { shapes: s.map((d) => ({ drawing: { ...d, image: "/x/c.png" }, png: "QUJD" })) }
+      ),
+    });
     const first: string[] = [];
     const second: string[] = [];
-    hub.attachAgent({ send: (text: string) => void first.push(text), interrupt: async () => {}, close: () => {}, sessionId: "s1" } as AgentLike);
+    hub.attachAgent({
+      send: (text: string) => void first.push(text),
+      interrupt: async () => {},
+      close: () => {},
+      sessionId: "s1",
+    } as AgentLike);
     let release!: () => void;
     const gate = new Promise<void>((r) => (release = r));
-    const drawing = { kind: "mark", x: 0, y: 0, w: 20, h: 20, width: 800, note: "n", elements: ["#a"], strokes: [[[1, 1], [9, 9]]], arrows: [] };
+    const drawing = {
+      kind: "mark",
+      x: 0,
+      y: 0,
+      w: 20,
+      h: 20,
+      width: 800,
+      note: "n",
+      elements: ["#a"],
+      strokes: [
+        [
+          [1, 1],
+          [9, 9],
+        ],
+      ],
+      arrows: [],
+    };
     await hub.screens.show("one.html", "<p>1</p>", undefined, { wait: false });
-    hub.handle(t, { type: "screen-submit", id: hub.screens.current()!.id, result: { choices: ["a"], drawings: [drawing] } });
-    hub.attachAgent({ send: (text: string) => void second.push(text), interrupt: async () => {}, close: () => {}, sessionId: "s2" } as AgentLike);
+    hub.handle(t, {
+      type: "screen-submit",
+      id: hub.screens.current()!.id,
+      result: { choices: ["a"], drawings: [drawing] },
+    });
+    hub.attachAgent({
+      send: (text: string) => void second.push(text),
+      interrupt: async () => {},
+      close: () => {},
+      sessionId: "s2",
+    } as AgentLike);
     release();
     await expect.poll(() => JSON.stringify(got)).toContain("was not sent");
     expect([...first, ...second]).toEqual([]);
@@ -103,7 +208,12 @@ describe("show_screen with wait: false", () => {
     const runId = "run-1";
     hub.onAgentChunk({ type: EventType.RUN_STARTED, runId, threadId: hub.threadId, timestamp: 1 } as never);
     hub.onAgentChunk({ type: EventType.TEXT_MESSAGE_START, messageId: "m1", role: "assistant", timestamp: 2 } as never);
-    hub.onAgentChunk({ type: EventType.TEXT_MESSAGE_CONTENT, messageId: "m1", delta: "Building", timestamp: 3 } as never);
+    hub.onAgentChunk({
+      type: EventType.TEXT_MESSAGE_CONTENT,
+      messageId: "m1",
+      delta: "Building",
+      timestamp: 3,
+    } as never);
     // The user answers the board mid-turn.
     hub.handle(t, { type: "screen-submit", id: hub.screens.current()!.id, result: { choices: ["a"] } });
     expect(sent).toEqual(["build it", expect.stringContaining("board.html")]);
@@ -165,9 +275,15 @@ describe("update_screen (ScreenBroker.update)", () => {
 
   it("refuses a file that is not the open screen, or when none is open", async () => {
     const { hub, files } = setup();
-    expect(hub.screens.update("board.html", "<p>x</p>")).toEqual({ ok: false, error: "no screen is open; show one first" });
+    expect(hub.screens.update("board.html", "<p>x</p>")).toEqual({
+      ok: false,
+      error: "no screen is open; show one first",
+    });
     await hub.screens.show("board.html", "<p>x</p>", undefined, { wait: false });
-    expect(hub.screens.update("other.html", "<p>x</p>")).toEqual({ ok: false, error: "other.html is not an open screen; open: board.html" });
+    expect(hub.screens.update("other.html", "<p>x</p>")).toEqual({
+      ok: false,
+      error: "other.html is not an open screen; open: board.html",
+    });
     expect(readFileSync(`${files.content}/board.html`, "utf8")).toBe("<p>x</p>");
   });
 
@@ -175,7 +291,11 @@ describe("update_screen (ScreenBroker.update)", () => {
     const { hub, files } = setup();
     type ToolResult = { content: { text: string }[]; isError?: boolean };
     const server = showScreenServer(hub.screens);
-    const tools = (server.instance as unknown as { _registeredTools: Record<string, { handler: (args: unknown, extra: unknown) => Promise<ToolResult> }> })._registeredTools;
+    const tools = (
+      server.instance as unknown as {
+        _registeredTools: Record<string, { handler: (args: unknown, extra: unknown) => Promise<ToolResult> }>;
+      }
+    )._registeredTools;
     const update = (file: string, html: string) => tools["update_screen"]!.handler({ file, html }, {});
     for (const file of ["contract-layout.html", "compare-layout-1.html"]) {
       // vc writes these itself; a broker show stands in for that here.

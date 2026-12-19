@@ -49,7 +49,7 @@ export function useFrameSession(o: UseFrameSession): { session: FrameSession; sn
       }),
     [],
   );
-  // Listening again when the URL changes: a frame that navigates keeps its window on a new origin.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: o.url is the trigger; a frame that navigates keeps its window on a new origin.
   useEffect(() => {
     session.start((m) => latest.current.onOther?.(m));
     return () => session.end();

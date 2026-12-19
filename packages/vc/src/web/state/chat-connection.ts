@@ -6,16 +6,6 @@ export type ChatSnapshot = { messages: UIMessage[]; queue: QueuedChat[] };
 
 type ToolCallPart = Extract<MessagePart, { type: "tool-call" }>;
 
-/** The text of the last user message. */
-export function lastUserText(messages: ReadonlyArray<unknown>): string {
-  for (let i = messages.length - 1; i >= 0; i--) {
-    const m = messages[i] as UIMessage;
-    if (m?.role !== "user") continue;
-    return m.parts.map((p) => (p.type === "text" ? p.content : "")).join("");
-  }
-  return "";
-}
-
 /** The pasted images of the last user message, as base64 with their type. */
 export function lastUserImages(messages: ReadonlyArray<unknown>): ImageInput[] {
   for (let i = messages.length - 1; i >= 0; i--) {

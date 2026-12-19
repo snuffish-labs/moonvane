@@ -45,7 +45,8 @@ describe("options layout", () => {
     expect(mock.style.width).toBe("900px");
     expect(mock.style.maxWidth).toBe("none");
     expect(Number(mock.style.zoom)).toBeCloseTo(300 / 900);
-    for (const sel of ["h3", "p", "#small", "#scores"]) expect(document.querySelector(sel)!.hasAttribute("data-vc-scaled")).toBe(false);
+    for (const sel of ["h3", "p", "#small", "#scores"])
+      expect(document.querySelector(sel)!.hasAttribute("data-vc-scaled")).toBe(false);
   });
 
   it("a screen asks for a layout with data-layout on an .options; anything else asks for none", () => {
@@ -66,9 +67,11 @@ describe("options layout", () => {
       install(document, (m) => posted.push(m));
       return posted.filter((m) => m.type === "layout");
     };
-    expect(sent(`<main id="vc-screen"><div class="options" data-layout="scaled"><div class="option" data-choice="a"><h3>A</h3></div></div></main>`)).toEqual([
-      { vc: "screen", type: "layout", layout: "scaled" },
-    ]);
+    expect(
+      sent(
+        `<main id="vc-screen"><div class="options" data-layout="scaled"><div class="option" data-choice="a"><h3>A</h3></div></div></main>`,
+      ),
+    ).toEqual([{ vc: "screen", type: "layout", layout: "scaled" }]);
     expect(sent(SCREEN)).toEqual([]);
   });
 

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
-import { reduce, initialState } from "../../../src/web/state/state";
+import { initialState, reduce } from "../../../src/web/state/state";
 
 const commands = [
   { name: "compact", description: "Free up context", argumentHint: "[focus]" },

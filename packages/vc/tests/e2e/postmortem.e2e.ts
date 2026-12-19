@@ -4,8 +4,21 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { readSkillRecord, saveSkillRecord } from "../../src/server/decisions/skill-records.js";
 import { tempDir } from "../server/helpers.js";
-import { ACTIONS, ACTIONS_REC, actionsScreen, CAUSES_REC, causesScreen, FACTORS, INCIDENT, LOG_EVENTS, PASTED_LOG, TITLE, timelineEvents, timelineScreen } from "./postmortem-screens.js";
 import { appPerTest, canRun, frame, send, sent, shotsDir } from "./harness.js";
+import {
+  ACTIONS,
+  ACTIONS_REC,
+  actionsScreen,
+  CAUSES_REC,
+  causesScreen,
+  FACTORS,
+  INCIDENT,
+  LOG_EVENTS,
+  PASTED_LOG,
+  TITLE,
+  timelineEvents,
+  timelineScreen,
+} from "./postmortem-screens.js";
 
 // /vc:postmortem on a fixture incident, without a model: the test plays Claude's part as the skill's
 // steps say (read-only git commands around the window, the pasted log, then each screen in its
@@ -27,7 +40,9 @@ function repo(): string {
   const dir = tempDir("vc-e2e-postmortem-");
   git(dir, ["init", "-q"]);
   const write = (body: string) => writeFileSync(join(dir, "checkout.js"), body);
-  write(`export function charge(cart, prices) {\n  return cart.reduce((sum, i) => sum + prices.get(i.sku) * i.qty, 0);\n}\n`);
+  write(
+    `export function charge(cart, prices) {\n  return cart.reduce((sum, i) => sum + prices.get(i.sku) * i.qty, 0);\n}\n`,
+  );
   git(dir, ["add", "."]);
   git(dir, ["commit", "-q", "-m", "checkout: charge from the price list"], "2026-11-19T10:00:00Z");
   write(
@@ -48,11 +63,34 @@ describe.skipIf(!canRun)("end to end: /vc:postmortem on a fixture incident", () 
 
     // Step 1: the read-only commands of SKILL.md step 1, for a window of 14:09 to 14:36. No author in either format.
     const hhmm = (iso: string) => iso.slice(11, 16);
-    const log = git(cwd, ["log", "--since=2026-11-20T13:09:00Z", "--until=2026-11-20T14:36:00Z", "--date=iso-strict", "--format=%h %cd %s"]).trim().split("\n").map((l) => l.split(" "));
-    expect(log.map(([, at, ...s]) => `${hhmm(at!)} ${s.join(" ")}`)).toEqual(['14:28 Revert "checkout: cache prices for 10 minutes"', "14:02 checkout: cache prices for 10 minutes"]);
+    const log = git(cwd, [
+      "log",
+      "--since=2026-11-20T13:09:00Z",
+      "--until=2026-11-20T14:36:00Z",
+      "--date=iso-strict",
+      "--format=%h %cd %s",
+    ])
+      .trim()
+      .split("\n")
+      .map((l) => l.split(" "));
+    expect(log.map(([, at, ...s]) => `${hhmm(at!)} ${s.join(" ")}`)).toEqual([
+      '14:28 Revert "checkout: cache prices for 10 minutes"',
+      "14:02 checkout: cache prices for 10 minutes",
+    ]);
     const [revertSha, badSha] = log.map(([sha]) => sha!) as [string, string];
-    const tags = git(cwd, ["for-each-ref", "--sort=creatordate", "--format=%(creatordate:iso-strict) %(refname:short) %(*objectname:short)", "refs/tags"]).trim().split("\n").map((l) => l.split(" "));
-    expect(tags.map(([at, tag, sha]) => `${hhmm(at!)} ${tag} ${sha}`)).toEqual([`14:05 deploy-2026-11-20.1 ${badSha}`, `14:31 deploy-2026-11-20.2 ${revertSha}`]);
+    const tags = git(cwd, [
+      "for-each-ref",
+      "--sort=creatordate",
+      "--format=%(creatordate:iso-strict) %(refname:short) %(*objectname:short)",
+      "refs/tags",
+    ])
+      .trim()
+      .split("\n")
+      .map((l) => l.split(" "));
+    expect(tags.map(([at, tag, sha]) => `${hhmm(at!)} ${tag} ${sha}`)).toEqual([
+      `14:05 deploy-2026-11-20.1 ${badSha}`,
+      `14:31 deploy-2026-11-20.2 ${revertSha}`,
+    ]);
     // The pasted log's times are the log rows' times.
     expect(PASTED_LOG.split("\n").map((l) => l.slice(11, 16))).toEqual(["14:09", "14:09", "14:11", "14:14", "14:36"]);
     expect(LOG_EVENTS.map((e) => e.time)).toEqual(["14:09", "14:11", "14:14", "14:36"]);
@@ -64,7 +102,9 @@ describe.skipIf(!canRun)("end to end: /vc:postmortem on a fixture incident", () 
 
     // Step 2: the timeline. The alert went out at 14:12, not 14:11: corrected in place. One event is missing.
     const timeline = hub.screens.show(`postmortem-${INCIDENT}-timeline.html`, timelineScreen(TITLE, events));
-    await expect.poll(() => f.locator(".wf-row[id]").evaluateAll((els) => els.map((e) => e.id))).toEqual(["t1", "t2", "t3", "t4", "t5", "t6", "t7", "t8"]);
+    await expect
+      .poll(() => f.locator(".wf-row[id]").evaluateAll((els) => els.map((e) => e.id)))
+      .toEqual(["t1", "t2", "t3", "t4", "t5", "t6", "t7", "t8"]);
     expect(await f.locator("#t1").innerText()).toContain(badSha);
     await page.getByRole("button", { name: "Edit", exact: true }).click();
     await f.locator("#t4-time").click();
@@ -82,9 +122,16 @@ describe.skipIf(!canRun)("end to end: /vc:postmortem on a fixture incident", () 
     expect(r1.fields).toMatchObject({ missing: "14:20 Support reported customers charged the old price" });
 
     // Step 3: causes. Events the factors rest on, above the factor cards; the user draws t1 → f1.
-    const causeEvents = events.filter((e) => [1, 3, 4, 6, 7].includes(e.k)).map((e) => (e.k === 4 ? { ...e, time: "14:12" } : e));
-    const causes = hub.screens.show(`postmortem-${INCIDENT}-causes.html`, causesScreen(TITLE, causeEvents, FACTORS, CAUSES_REC));
-    await expect.poll(() => f.locator("[id^=t].wf-event").evaluateAll((els) => els.map((e) => e.id))).toEqual(["t1", "t3", "t4", "t6", "t7"]);
+    const causeEvents = events
+      .filter((e) => [1, 3, 4, 6, 7].includes(e.k))
+      .map((e) => (e.k === 4 ? { ...e, time: "14:12" } : e));
+    const causes = hub.screens.show(
+      `postmortem-${INCIDENT}-causes.html`,
+      causesScreen(TITLE, causeEvents, FACTORS, CAUSES_REC),
+    );
+    await expect
+      .poll(() => f.locator("[id^=t].wf-event").evaluateAll((els) => els.map((e) => e.id)))
+      .toEqual(["t1", "t3", "t4", "t6", "t7"]);
     expect(await f.locator(".wf-card[id]").evaluateAll((els) => els.map((e) => e.id))).toEqual(["f1", "f2", "f3"]);
     await page.getByRole("button", { name: "Draw", exact: true }).click();
     await page.getByRole("radio", { name: "↗ Arrow", exact: true }).click();
@@ -120,7 +167,9 @@ describe.skipIf(!canRun)("end to end: /vc:postmortem on a fixture incident", () 
 
     // Step 4: actions for the factors left in (f3 is out, so a3 goes); owners and due dates on the kept ones.
     const actions = hub.screens.show(`postmortem-${INCIDENT}-actions.html`, actionsScreen(TITLE, ACTIONS, ACTIONS_REC));
-    await expect.poll(() => f.locator(".wf-card[id]").evaluateAll((els) => els.map((e) => e.id))).toEqual(["a1", "a2", "a3"]);
+    await expect
+      .poll(() => f.locator(".wf-card[id]").evaluateAll((els) => els.map((e) => e.id)))
+      .toEqual(["a1", "a2", "a3"]);
     await f.locator('[data-choice="a1-do"]').click();
     await f.locator('input[name="a1-owner"]').fill("Checkout team");
     await f.locator('input[name="a1-due"]').fill("2026-12-11");
@@ -133,12 +182,23 @@ describe.skipIf(!canRun)("end to end: /vc:postmortem on a fixture incident", () 
     await send(app);
     const r3 = await sent(actions);
     expect(r3.choices).toEqual(["a1-do", "a2-change", "a3-drop"]);
-    expect(r3.fields).toMatchObject({ "a1-owner": "Checkout team", "a1-due": "2026-12-11", "a2-owner": "SRE on-call rotation", "a2-due": "", "a2-note": "Alert on 3 mismatches in a minute, not the first" });
+    expect(r3.fields).toMatchObject({
+      "a1-owner": "Checkout team",
+      "a1-due": "2026-12-11",
+      "a2-owner": "SRE on-call rotation",
+      "a2-due": "",
+      "a2-note": "Alert on 3 mismatches in a minute, not the first",
+    });
 
     // Blameless: the pasted log names who acknowledged the page; no screen does, and none names a commit's author.
     const screens = readdirSync(files.content).filter((n) => n.startsWith(`postmortem-${INCIDENT}-`));
-    expect(screens.sort()).toEqual([`postmortem-${INCIDENT}-actions.html`, `postmortem-${INCIDENT}-causes.html`, `postmortem-${INCIDENT}-timeline.html`]);
-    for (const n of screens) expect(readFileSync(join(files.content, n), "utf8")).not.toMatch(/dana|t@example\.invalid/);
+    expect(screens.sort()).toEqual([
+      `postmortem-${INCIDENT}-actions.html`,
+      `postmortem-${INCIDENT}-causes.html`,
+      `postmortem-${INCIDENT}-timeline.html`,
+    ]);
+    for (const n of screens)
+      expect(readFileSync(join(files.content, n), "utf8")).not.toMatch(/dana|t@example\.invalid/);
 
     // Step 5, and a later run's step 0: the record, read back by skill and slug.
     const markdown = [
@@ -160,8 +220,13 @@ describe.skipIf(!canRun)("end to end: /vc:postmortem on a fixture incident", () 
       "- **a2** has no due date",
     ].join("\n");
     saveSkillRecord(files, { skill: "postmortem", slug: INCIDENT, markdown });
-    expect(readSkillRecord(files, { skill: "postmortem", slug: INCIDENT })).toMatchObject({ found: true, file: `postmortem-${INCIDENT}.md` });
-    expect(readFileSync(join(files.dir, "decisions.md"), "utf8")).toContain(`- **postmortem** \`${INCIDENT}\`: \`postmortem-${INCIDENT}.md\``);
+    expect(readSkillRecord(files, { skill: "postmortem", slug: INCIDENT })).toMatchObject({
+      found: true,
+      file: `postmortem-${INCIDENT}.md`,
+    });
+    expect(readFileSync(join(files.dir, "decisions.md"), "utf8")).toContain(
+      `- **postmortem** \`${INCIDENT}\`: \`postmortem-${INCIDENT}.md\``,
+    );
     // Nothing above changed the project: the log stays in the session folder, not the repo.
     expect(git(cwd, ["status", "--porcelain", "--ignored"])).toBe("");
   });

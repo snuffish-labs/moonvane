@@ -11,7 +11,7 @@ if (input.stop_hook_active) process.exit(0);
 const changed = execFileSync("git", ["status", "--porcelain"], { cwd: root, encoding: "utf8" })
   .split("\n")
   .map((line) => line.slice(3))
-  .filter((path) => path && !path.startsWith("packages/vc/"));
+  .filter(Boolean);
 if (changed.length === 0) process.exit(0);
 
 try {

@@ -10,11 +10,6 @@ const MAX_BYTES = Math.floor((CAPS.imageChars * 3) / 4);
 
 const allowed = (type: string) => (IMAGE_TYPES as readonly string[]).includes(type);
 
-/** Image files from a paste or drop. */
-export function imageFiles(data: DataTransfer | null): File[] {
-  return Array.from(data?.files ?? []).filter((f) => f.type.startsWith("image/"));
-}
-
 function toBlob(canvas: HTMLCanvasElement, type: string, quality?: number): Promise<Blob | null> {
   return new Promise((r) => canvas.toBlob(r, type, quality));
 }

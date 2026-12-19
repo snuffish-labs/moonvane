@@ -1,7 +1,13 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { appSessionDirs, contractFile, isContractFile, readJsonl, VC_DIR } from "../../../src/server/session/session-store.js";
+import {
+  appSessionDirs,
+  contractFile,
+  isContractFile,
+  readJsonl,
+  VC_DIR,
+} from "../../../src/server/session/session-store.js";
 import { tempDir } from "../helpers.js";
 
 describe("session store", () => {
@@ -20,7 +26,10 @@ describe("session store", () => {
     mkdirSync(join(root, VC_DIR, "run-a"), { recursive: true });
     mkdirSync(join(root, VC_DIR, "run-b"));
     writeFileSync(join(root, VC_DIR, "last-session.json"), "{}");
-    expect(appSessionDirs([root, root, join(root, "missing")]).sort()).toEqual([join(root, VC_DIR, "run-a"), join(root, VC_DIR, "run-b")]);
+    expect(appSessionDirs([root, root, join(root, "missing")]).sort()).toEqual([
+      join(root, VC_DIR, "run-a"),
+      join(root, VC_DIR, "run-b"),
+    ]);
   });
 
   it("names a mockup's contract file and recognises it", () => {

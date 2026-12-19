@@ -2,10 +2,10 @@
 import { act, cleanup, render } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import "../setup-ui-sdk";
-import { App } from "../../../src/web/App";
 import type { SubagentInfo } from "../../../src/shared/protocol";
+import { App } from "../../../src/web/App";
 import { initialState, reduce } from "../../../src/web/state/state";
-import { chatProps, stubSocket, testSession, testChat, testStarting } from "../session";
+import { chatProps, stubSocket, testChat, testSession, testStarting } from "../session";
 
 afterEach(() => {
   cleanup();

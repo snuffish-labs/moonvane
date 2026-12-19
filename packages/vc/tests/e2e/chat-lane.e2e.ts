@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import { afterAll, afterEach, describe, expect, it } from "vitest";
 import type { SubagentInfo } from "../../src/shared/protocol.js";
-import { canRun, closeBrowser, openApp, openHistory, shotsDir, type App } from "./harness.js";
+import { type App, canRun, closeBrowser, openApp, openHistory, shotsDir } from "./harness.js";
 
 let app: App | null = null;
 afterEach(async () => {
@@ -30,7 +30,10 @@ const agent: SubagentInfo = {
 };
 
 /** The accessible name of the focused element, or its text. */
-const focusedName = (a: App) => a.page.evaluate<string | null>(`document.activeElement?.getAttribute("aria-label") ?? document.activeElement?.textContent ?? null`);
+const focusedName = (a: App) =>
+  a.page.evaluate<string | null>(
+    `document.activeElement?.getAttribute("aria-label") ?? document.activeElement?.textContent ?? null`,
+  );
 
 // ui-sdk's Tabs and Dialog move focus and read real keys, which jsdom does not do.
 describe.skipIf(!canRun)("end to end: the chat's tabs and dialogs", () => {
@@ -38,7 +41,11 @@ describe.skipIf(!canRun)("end to end: the chat's tabs and dialogs", () => {
     app = await openApp();
     const { page } = app;
     app.hub.reset({ cwd: "/r", forkOf: null, sessionId: null }, [
-      { id: "m1", role: "assistant", parts: [{ type: "text", content: "Here:\n\n```md\n# Heading\n\nSome text.\n```\n" }] } as never,
+      {
+        id: "m1",
+        role: "assistant",
+        parts: [{ type: "text", content: "Here:\n\n```md\n# Heading\n\nSome text.\n```\n" }],
+      } as never,
     ]);
     // A reset starts a new session: until it is ready the connecting overlay covers the chat.
     app.hub.setAuth("subscription");
@@ -72,7 +79,14 @@ describe.skipIf(!canRun)("end to end: the chat's tabs and dialogs", () => {
       return c.toDataURL("image/png").split(",")[1];
     })()`);
     app.hub.reset({ cwd: "/r", forkOf: null, sessionId: null }, [
-      { id: "u1", role: "user", parts: [{ type: "image", source: { type: "data", mimeType: "image/png", value: png } }, { type: "text", content: "look" }] } as never,
+      {
+        id: "u1",
+        role: "user",
+        parts: [
+          { type: "image", source: { type: "data", mimeType: "image/png", value: png } },
+          { type: "text", content: "look" },
+        ],
+      } as never,
     ]);
     app.hub.setAuth("subscription");
     const thumb = page.getByRole("button", { name: "View Image 1" });

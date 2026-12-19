@@ -15,7 +15,14 @@ export const slug = (s: string) =>
     .replace(/^-|-$/g, "")
     .toLowerCase();
 
-export type Column = { name: string; type: string; pk?: boolean; unique?: boolean; nullable?: boolean; fk?: { table: string; column: string } };
+export type Column = {
+  name: string;
+  type: string;
+  pk?: boolean;
+  unique?: boolean;
+  nullable?: boolean;
+  fk?: { table: string; column: string };
+};
 export type Table = { name: string; schema: string; source: string; columns: Column[] };
 
 const LANE_W = 270;
@@ -72,7 +79,8 @@ export function mapScreen(title: string, lanes: string[], tables: Table[], why: 
     }
   }
   const height = Math.max(...tables.map((t) => at.get(t.name)!.y + boxHeight(t))) + 18;
-  const rowY = (t: Table, column: string) => at.get(t.name)!.y + BOX.head + t.columns.findIndex((c) => c.name === column) * BOX.row + BOX.row / 2;
+  const rowY = (t: Table, column: string) =>
+    at.get(t.name)!.y + BOX.head + t.columns.findIndex((c) => c.name === column) * BOX.row + BOX.row / 2;
   const byName = new Map(tables.map((t) => [t.name, t]));
   // A relation runs from the foreign key's row to the key it references: across lanes edge to edge,
   // within a lane as a bracket out of the right edge.
@@ -95,11 +103,17 @@ export function mapScreen(title: string, lanes: string[], tables: Table[], why: 
     const p = at.get(t.name)!;
     const id = `n-${slug(t.name)}`;
     return `<div class="wf-table" id="${id}" style="top:${p.y}px;height:${boxHeight(t)}px"><header><b>${esc(t.name)}</b><small title="${esc(t.source)}">${esc(t.source)}</small></header><ul>${t.columns
-      .map((c) => `<li class="wf-col" id="${id}--${slug(c.name)}"><span>${esc(c.name)}${c.nullable ? "?" : ""}</span><i>${esc(c.type)}${keys(c)}</i></li>`)
+      .map(
+        (c) =>
+          `<li class="wf-col" id="${id}--${slug(c.name)}"><span>${esc(c.name)}${c.nullable ? "?" : ""}</span><i>${esc(c.type)}${keys(c)}</i></li>`,
+      )
       .join("")}</ul></div>`;
   };
   const lane = (l: string, i: number) =>
-    `<section class="wf-lane" id="l-${slug(l)}" style="left:${i * LANE_W}px"><h3>${esc(l)}</h3>\n${tables.filter((t) => t.schema === l).map(box).join("\n")}\n</section>`;
+    `<section class="wf-lane" id="l-${slug(l)}" style="left:${i * LANE_W}px"><h3>${esc(l)}</h3>\n${tables
+      .filter((t) => t.schema === l)
+      .map(box)
+      .join("\n")}\n</section>`;
   return `${SCHEMA_STYLE}
 <h2>${title}</h2>
 <p class="subtitle">Comment on a table or column to split it or ask about it; draw an arrow from a column to another table or a lane to move it, or from one table to another to merge them.</p>
@@ -111,7 +125,15 @@ ${lanes.map(lane).join("\n")}
 </div>`;
 }
 
-export type Change = { k: number; title: string; reading?: string; sql: string; readers: string[]; risk: { lock: string; backfill: string; loss: string; rollback: string }; rec: "do" | "change" | "drop" };
+export type Change = {
+  k: number;
+  title: string;
+  reading?: string;
+  sql: string;
+  readers: string[];
+  risk: { lock: string; backfill: string; loss: string; rollback: string };
+  rec: "do" | "change" | "drop";
+};
 
 const option = (value: string, letter: string, title: string, body: string, rec: boolean) =>
   `<div class="option" data-choice="${value}"><div class="letter">${letter}</div><div class="content"><h3>${title}${rec ? ' <span class="recommended" data-confidence="medium">Recommended</span>' : ""}</h3><p>${body}</p></div></div>`;
@@ -268,14 +290,16 @@ export const CHANGES: Change[] = [
   {
     k: 1,
     title: "Move the shipping address from <code>Order</code> into a new <code>accounts.Address</code>",
-    reading: "Your arrow runs from <code>Order.shippingStreet</code> to the <code>accounts</code> lane: I read it as a new table there, owned by <code>User</code>, with <code>Order</code> keeping a reference so old orders keep the address they shipped to.",
+    reading:
+      "Your arrow runs from <code>Order.shippingStreet</code> to the <code>accounts</code> lane: I read it as a new table there, owned by <code>User</code>, with <code>Order</code> keeping a reference so old orders keep the address they shipped to.",
     sql: ADDRESS_SQL,
     readers: ["src/orders/create.js:8", "src/orders/create.js:9", "src/orders/create.js:10", "src/orders/ship.js:2"],
     risk: {
       lock: "<code>ADD COLUMN</code> with no default is a quick metadata change. The <code>UPDATE</code> takes a row lock on every order once.",
       backfill: "Every row of <code>Order</code>; batch the <code>UPDATE</code> by id range on a large table.",
       loss: "None in migration 1. Migration 2 drops the three columns: run it only after <code>create.js</code> and <code>ship.js</code> read the address.",
-      rollback: "Before migration 2: drop <code>shippingAddressId</code> and <code>Address</code>. After it, only a restore brings the columns back.",
+      rollback:
+        "Before migration 2: drop <code>shippingAddressId</code> and <code>Address</code>. After it, only a restore brings the columns back.",
     },
     rec: "do",
   },
@@ -307,4 +331,5 @@ export const CHANGES: Change[] = [
     rec: "do",
   },
 ];
-export const CHANGES_WHY = "<b>Do</b> c2 first, it is safe on its own; then c1 in two migrations, the drop only once the code reads the new table. c3 is cheap now and costly once the table is big.";
+export const CHANGES_WHY =
+  "<b>Do</b> c2 first, it is safe on its own; then c1 in two migrations, the drop only once the code reads the new table. c3 is cheap now and costly once the table is big.";

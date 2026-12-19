@@ -28,7 +28,10 @@ export const UPGRADE_STYLE = `<style>
   .wf-bad{color:#b42318}
 </style>`;
 
-export type Outdated = Record<string, { current: string; wanted: string; latest: string; dependent?: string; location?: string }>;
+export type Outdated = Record<
+  string,
+  { current: string; wanted: string; latest: string; dependent?: string; location?: string }
+>;
 export type Bump = "patch" | "minor" | "major";
 export type Pkg = { k: number; name: string; dev: boolean; from: string; to: string; bump: Bump };
 
@@ -126,14 +129,25 @@ export const REVERT = "git checkout -- package.json package-lock.json && npm ci"
 export function batches(pkgs: Pkg[], picks: string[]): Batch[] {
   const verdict = (p: Pkg) => picks.find((c) => c.startsWith(`u${p.k}-`))?.slice(`u${p.k}-`.length);
   const install = (ps: Pkg[]) => {
-    for (const p of ps) if (!safeName(p.name) || !safeVersion(p.to)) throw new Error(`not a plain package or version: ${p.name}@${p.to}`);
+    for (const p of ps)
+      if (!safeName(p.name) || !safeVersion(p.to)) throw new Error(`not a plain package or version: ${p.name}@${p.to}`);
     const spec = (dev: boolean) => ps.filter((p) => p.dev === dev).map((p) => `${p.name}@${p.to}`);
-    return [spec(false).length ? `npm install ${spec(false).join(" ")}` : "", spec(true).length ? `npm install -D ${spec(true).join(" ")}` : ""].filter(Boolean).join(" && ");
+    return [
+      spec(false).length ? `npm install ${spec(false).join(" ")}` : "",
+      spec(true).length ? `npm install -D ${spec(true).join(" ")}` : "",
+    ]
+      .filter(Boolean)
+      .join(" && ");
   };
   const shared = pkgs.filter((p) => verdict(p) === "batch");
   const alone = pkgs.filter((p) => verdict(p) === "upgrade");
   const out: Omit<Batch, "k">[] = [];
-  if (shared.length) out.push({ label: `Patch and minor: ${shared.map((p) => p.name).join(", ")}`, command: install(shared), revert: REVERT });
+  if (shared.length)
+    out.push({
+      label: `Patch and minor: ${shared.map((p) => p.name).join(", ")}`,
+      command: install(shared),
+      revert: REVERT,
+    });
   for (const p of alone) out.push({ label: `${p.name} ${p.from} → ${p.to}`, command: install([p]), revert: REVERT });
   return out.map((b, i) => ({ k: i + 1, ...b }));
 }
@@ -154,7 +168,10 @@ ${bs
   )
   .join("\n")}`;
 
-export type BatchState = { state: "waiting" | "running" | "ok" | "red" | "reverted"; checks?: { name: string; ok: boolean; output?: string }[] };
+export type BatchState = {
+  state: "waiting" | "running" | "ok" | "red" | "reverted";
+  checks?: { name: string; ok: boolean; output?: string }[];
+};
 
 const STATE = { waiting: "waiting", running: "running…", ok: "✓", red: "✗", reverted: "reverted" } as const;
 
@@ -165,7 +182,10 @@ export function boardScreen(bs: Batch[], states: BatchState[]): string {
   <h3>b${b.k}. ${esc(b.label)} <span class="wf-state ${s.state === "ok" ? "wf-ok" : s.state === "red" ? "wf-bad" : ""}">${STATE[s.state]}</span></h3>
   <pre class="wf-cmd">${esc(b.command)}</pre>
   ${(s.checks ?? [])
-    .map((c) => `<p id="b${b.k}-${c.name.replace(/[^a-z0-9]+/gi, "-")}"><span class="${c.ok ? "wf-ok" : "wf-bad"}">${c.ok ? "✓" : "✗"}</span> <code>${esc(c.name)}</code></p>${c.output ? `<pre class="wf-out">${esc(c.output.split("\n").slice(0, 40).join("\n"))}</pre>` : ""}`)
+    .map(
+      (c) =>
+        `<p id="b${b.k}-${c.name.replace(/[^a-z0-9]+/gi, "-")}"><span class="${c.ok ? "wf-ok" : "wf-bad"}">${c.ok ? "✓" : "✗"}</span> <code>${esc(c.name)}</code></p>${c.output ? `<pre class="wf-out">${esc(c.output.split("\n").slice(0, 40).join("\n"))}</pre>` : ""}`,
+    )
     .join("\n")}
 </section>`;
   return `${UPGRADE_STYLE}

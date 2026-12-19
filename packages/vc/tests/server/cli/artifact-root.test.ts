@@ -37,9 +37,19 @@ describe("server/main.ts artifactRoot", () => {
 
 describe("server/main.ts launchSettings", () => {
   it("starts a session with the menu's values, the --permission-mode flag when the menu names none", () => {
-    expect(launchSettings({ model: "sonnet", effort: "low", mode: "auto", models: [] }, "plan")).toEqual({ permissionMode: "auto", model: "sonnet", effort: "low" });
-    expect(launchSettings({ model: null, effort: null, mode: null, models: [] }, "plan")).toEqual({ permissionMode: "plan", model: null, effort: null });
+    expect(launchSettings({ model: "sonnet", effort: "low", mode: "auto", models: [] }, "plan")).toEqual({
+      permissionMode: "auto",
+      model: "sonnet",
+      effort: "low",
+    });
+    expect(launchSettings({ model: null, effort: null, mode: null, models: [] }, "plan")).toEqual({
+      permissionMode: "plan",
+      model: null,
+      effort: null,
+    });
     // A mode vc does not offer (the CLI reported bypassPermissions) is never carried into the next session.
-    expect(launchSettings({ model: null, effort: null, mode: "bypassPermissions", models: [] }, null).permissionMode).toBeNull();
+    expect(
+      launchSettings({ model: null, effort: null, mode: "bypassPermissions", models: [] }, null).permissionMode,
+    ).toBeNull();
   });
 });

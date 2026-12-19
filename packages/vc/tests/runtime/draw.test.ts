@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import type { FrameMsg } from "../../src/shared/frame-protocol";
 import { elementsIn, install, MAX_DRAWINGS, simplify } from "../../src/runtime/index";
+import type { FrameMsg } from "../../src/shared/frame-protocol";
 import { MAX_DRAW_SIZE } from "../../src/shared/limits";
 import { CAPS } from "../../src/shared/protocol";
 
@@ -42,7 +42,9 @@ const layout = () => {
 
 let posted: FrameMsg[];
 const drag = (x1: number, y1: number, x2: number, y2: number, target: Element = document.body) => {
-  target.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, cancelable: true, button: 0, clientX: x1, clientY: y1 }));
+  target.dispatchEvent(
+    new MouseEvent("pointerdown", { bubbles: true, cancelable: true, button: 0, clientX: x1, clientY: y1 }),
+  );
   document.dispatchEvent(new MouseEvent("pointermove", { bubbles: true, clientX: x2, clientY: y2 }));
   document.dispatchEvent(new MouseEvent("pointerup", { bubbles: true, clientX: x2, clientY: y2 }));
 };
@@ -77,7 +79,9 @@ describe("src/runtime: drawings", () => {
     note.value = "too cramped";
     note.dispatchEvent(new Event("input", { bubbles: true }));
     const s = rt.state();
-    expect(s.drawings).toEqual([{ x: 0, y: 200, w: 200, h: 70, width: expect.any(Number), note: "too cramped", elements: ["#p1", "#p2"] }]);
+    expect(s.drawings).toEqual([
+      { x: 0, y: 200, w: 200, h: 70, width: expect.any(Number), note: "too cramped", elements: ["#p1", "#p2"] },
+    ]);
     const last = posted.filter((m) => m.type === "state").at(-1) as Extract<FrameMsg, { type: "state" }>;
     expect(last.summary).toBe("1 drawing");
   });
@@ -108,7 +112,14 @@ describe("src/runtime: drawings", () => {
     drag(0, 0, 100, 100);
     document.querySelector<HTMLButtonElement>(".vc-box-note button")!.click();
     expect(rt.state().drawings).toBeUndefined();
-    const many = Array.from({ length: MAX_DRAWINGS + 3 }, (_, i) => ({ x: i, y: 0, w: 20, h: 20, width: 800, note: `n${i}` }));
+    const many = Array.from({ length: MAX_DRAWINGS + 3 }, (_, i) => ({
+      x: i,
+      y: 0,
+      w: 20,
+      h: 20,
+      width: 800,
+      note: `n${i}`,
+    }));
     rt.apply({ drawings: [{ x: -1, y: 0, w: 20, h: 20 }, { x: 0, y: 0, w: 2, h: 2 }, "junk", ...many] });
     expect(rt.state().drawings).toHaveLength(MAX_DRAWINGS);
     expect(rt.state().drawings![0]).toMatchObject({ x: 0, width: 800, note: "n0" });
@@ -118,7 +129,9 @@ describe("src/runtime: drawings", () => {
   it("a cancelled pointer drops the drag: no box, no ghost, and the next drag starts clean", () => {
     const rt = install(document, (m) => posted.push(m));
     rt.setDrawMode(true);
-    document.body.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, cancelable: true, button: 0, clientX: 0, clientY: 0 }));
+    document.body.dispatchEvent(
+      new MouseEvent("pointerdown", { bubbles: true, cancelable: true, button: 0, clientX: 0, clientY: 0 }),
+    );
     document.dispatchEvent(new MouseEvent("pointermove", { bubbles: true, clientX: 100, clientY: 100 }));
     document.dispatchEvent(new MouseEvent("pointercancel", { bubbles: true }));
     expect(document.querySelector(".vc-box-ghost")).toBeNull();
@@ -130,7 +143,9 @@ describe("src/runtime: drawings", () => {
 
   it("a note takes at most CAPS.value characters, and a box is at most MAX_DRAW_SIZE across", () => {
     const rt = install(document, (m) => posted.push(m));
-    rt.apply({ drawings: [{ x: 0, y: 0, w: MAX_DRAW_SIZE + 500, h: 20, width: 800, note: "x".repeat(CAPS.value + 5) }] });
+    rt.apply({
+      drawings: [{ x: 0, y: 0, w: MAX_DRAW_SIZE + 500, h: 20, width: 800, note: "x".repeat(CAPS.value + 5) }],
+    });
     expect(document.querySelector<HTMLTextAreaElement>(".vc-box-note textarea")!.maxLength).toBe(CAPS.value);
     expect(rt.state().drawings![0]).toMatchObject({ w: MAX_DRAW_SIZE, note: "x".repeat(CAPS.value) });
   });
@@ -151,7 +166,8 @@ function fresh(html = SCREEN, rects: Record<string, Rect> = byId(boxes)) {
   ignorePointerCapture(win);
   doc.body.innerHTML = html;
   const rectOf = new Map<Element, Rect>();
-  for (const [sel, r] of Object.entries(rects)) for (const el of Array.from(doc.querySelectorAll(sel))) rectOf.set(el, r);
+  for (const [sel, r] of Object.entries(rects))
+    for (const el of Array.from(doc.querySelectorAll(sel))) rectOf.set(el, r);
   for (const el of Array.from(doc.querySelectorAll("*"))) {
     const b = rectOf.get(el);
     el.getBoundingClientRect = () => {
@@ -163,7 +179,9 @@ function fresh(html = SCREEN, rects: Record<string, Rect> = byId(boxes)) {
   const rt = install(doc, (m) => sent.push(m));
   const key = (k: string) => doc.dispatchEvent(new win.KeyboardEvent("keydown", { key: k, bubbles: true }));
   const pointer = (type: string, [x, y]: [number, number], target: EventTarget = doc) =>
-    target.dispatchEvent(new win.MouseEvent(type, { bubbles: true, cancelable: true, button: 0, clientX: x, clientY: y }));
+    target.dispatchEvent(
+      new win.MouseEvent(type, { bubbles: true, cancelable: true, button: 0, clientX: x, clientY: y }),
+    );
   /** A drag through the points with the current tool. */
   const stroke = (...pts: [number, number][]) => {
     pointer("pointerdown", pts[0]!, doc.body);
@@ -210,14 +228,28 @@ describe("src/runtime: pen and arrow", () => {
     expect(s[0]).toMatchObject({ kind: "mark", note: "", elements: ["#p1", "#p2"] });
     expect(s[0]!.strokes).toHaveLength(2);
     // The outline box holds both strokes plus 4 px; the 1 px wobbles were simplified away.
-    expect(s[0]!.strokes).toEqual([[[20, 215], [100, 215]], [[20, 245], [100, 245]]]);
+    expect(s[0]!.strokes).toEqual([
+      [
+        [20, 215],
+        [100, 215],
+      ],
+      [
+        [20, 245],
+        [100, 245],
+      ],
+    ]);
     expect(s[0]).toMatchObject({ x: 16, y: 211, w: 88, h: 38 });
     note(0, "tighten");
     stroke([20, 405], [100, 405]);
     s = rt.state().drawings!;
     expect(s).toHaveLength(2);
     expect(s[0]!.strokes).toHaveLength(2);
-    expect(s[1]!.strokes).toEqual([[[20, 405], [100, 405]]]);
+    expect(s[1]!.strokes).toEqual([
+      [
+        [20, 405],
+        [100, 405],
+      ],
+    ]);
     expect(Array.from(doc.querySelectorAll(".vc-box-note b")).map((b) => b.textContent)).toEqual(["〰1", "〰2"]);
   });
 
@@ -241,7 +273,15 @@ describe("src/runtime: pen and arrow", () => {
     stroke([20, 215], [100, 215]);
     key("a");
     stroke([20, 215], [20, 405]);
-    expect(rt.state().drawings![0]).toMatchObject({ strokes: [[[20, 215], [100, 215]]], arrows: [{ from: [20, 215], to: [20, 405] }] });
+    expect(rt.state().drawings![0]).toMatchObject({
+      strokes: [
+        [
+          [20, 215],
+          [100, 215],
+        ],
+      ],
+      arrows: [{ from: [20, 215], to: [20, 405] }],
+    });
     key("z");
     expect(rt.state().drawings![0]!.arrows).toEqual([]);
     key("z");
@@ -301,19 +341,31 @@ describe("src/runtime: pen and arrow", () => {
     };
 
     it("an end on a box's label names the box by its id", () => {
-      expect(arrow(LANES, laneRects, [40, 40], [540, 40])).toMatchObject({ fromElement: "#n-a > span", toElement: "#n-c > span" });
+      expect(arrow(LANES, laneRects, [40, 40], [540, 40])).toMatchObject({
+        fromElement: "#n-a > span",
+        toElement: "#n-c > span",
+      });
     });
 
     it("an end in a lane's gap names the lane", () => {
-      expect(arrow(LANES, laneRects, [40, 40], [700, 500])).toMatchObject({ fromElement: "#n-a > span", toElement: "#l-y" });
+      expect(arrow(LANES, laneRects, [40, 40], [700, 500])).toMatchObject({
+        fromElement: "#n-a > span",
+        toElement: "#l-y",
+      });
     });
 
     it("an SVG edge layer after the boxes leaves both ends on the boxes", () => {
-      expect(arrow(withEdges(false), edgeRects, [40, 40], [40, 220])).toMatchObject({ fromElement: "#n-a > span", toElement: "#n-b > span" });
+      expect(arrow(withEdges(false), edgeRects, [40, 40], [40, 220])).toMatchObject({
+        fromElement: "#n-a > span",
+        toElement: "#n-b > span",
+      });
     });
 
     it("an SVG edge layer before the boxes takes both ends, so no box is named", () => {
-      expect(arrow(withEdges(true), edgeRects, [40, 40], [40, 220])).toMatchObject({ fromElement: "#vc-screen > svg", toElement: "#vc-screen > svg" });
+      expect(arrow(withEdges(true), edgeRects, [40, 40], [40, 220])).toMatchObject({
+        fromElement: "#vc-screen > svg",
+        toElement: "#vc-screen > svg",
+      });
     });
   });
 
@@ -397,7 +449,15 @@ describe("src/runtime: pen and arrow", () => {
     a.stroke([20, 215], [60, 215], [100, 215]);
     a.note(0, "underline");
     const sent = a.rt.state();
-    expect(sent.drawings![0]).toMatchObject({ h: 8, strokes: [[[20, 215], [100, 215]]] });
+    expect(sent.drawings![0]).toMatchObject({
+      h: 8,
+      strokes: [
+        [
+          [20, 215],
+          [100, 215],
+        ],
+      ],
+    });
     const b = fresh();
     b.rt.apply(sent);
     expect(b.rt.state().drawings).toEqual(sent.drawings);
@@ -423,6 +483,17 @@ describe("src/runtime: pen and arrow", () => {
   });
 
   it("simplify drops points near a straight line and keeps corners", () => {
-    expect(simplify([[0, 0], [5, 0.5], [10, 0], [10, 10]])).toEqual([[0, 0], [10, 0], [10, 10]]);
+    expect(
+      simplify([
+        [0, 0],
+        [5, 0.5],
+        [10, 0],
+        [10, 10],
+      ]),
+    ).toEqual([
+      [0, 0],
+      [10, 0],
+      [10, 10],
+    ]);
   });
 });

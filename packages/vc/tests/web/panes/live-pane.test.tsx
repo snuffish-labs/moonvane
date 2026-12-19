@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { LiveCard, ScreenCard } from "../../../src/shared/protocol";
 import { App } from "../../../src/web/App";
 import { appUrl } from "../../../src/web/panes/LivePane";
-import { stubSocket, testSession, testChat, testStarting } from "../session";
+import { stubSocket, testChat, testSession, testStarting } from "../session";
 import "../setup-ui-sdk";
 
 afterEach(() => {
@@ -28,7 +28,13 @@ function fakeSocket() {
 }
 const tick = (ms = 10) => act(() => new Promise<void>((r) => setTimeout(r, ms)));
 
-const LIVE: LiveCard = { url: "http://127.0.0.1:7000/settings", target: "http://localhost:5173/settings", origin: "http://localhost:5173", rev: 1, by: "claude" };
+const LIVE: LiveCard = {
+  url: "http://127.0.0.1:7000/settings",
+  target: "http://localhost:5173/settings",
+  origin: "http://localhost:5173",
+  rev: 1,
+  by: "claude",
+};
 const card: ScreenCard = { id: "s1", file: "layout.html", index: 1, total: 1, url: "http://127.0.0.1:5001/cap/c/s1/" };
 
 async function mount(opts: { live?: LiveCard | null; screen?: ScreenCard | null } = {}) {
@@ -64,7 +70,9 @@ describe("Live pane", () => {
     const input = screen.getByLabelText("App URL on this machine");
     fireEvent.change(input, { target: { value: " http://localhost:5173/settings " } });
     fireEvent.submit(input.closest("form")!);
-    expect(sent.filter((m) => m.type === "open-live")).toEqual([{ type: "open-live", url: "http://localhost:5173/settings" }]);
+    expect(sent.filter((m) => m.type === "open-live")).toEqual([
+      { type: "open-live", url: "http://localhost:5173/settings" },
+    ]);
     await sock.push({ type: "live", live: { ...LIVE, by: "user" } });
     const frame = container.querySelector("iframe.live-frame")!;
     expect(frame.getAttribute("src")).toBe(LIVE.url);
@@ -104,7 +112,13 @@ describe("Live pane", () => {
 });
 
 describe("Live pane: the notes queue and Send", () => {
-  const EL = { selector: "body > h1", text: "Welcome back", html: "<h1>Welcome back</h1>", styles: {}, source: { file: "src/pages/Home.tsx", line: 3, via: "data-source" } };
+  const EL = {
+    selector: "body > h1",
+    text: "Welcome back",
+    html: "<h1>Welcome back</h1>",
+    styles: {},
+    source: { file: "src/pages/Home.tsx", line: 3, via: "data-source" },
+  };
   const fromFrame = (container: HTMLElement, data: unknown, origin = "http://127.0.0.1:7000") =>
     act(() => {
       const frame = container.querySelector<HTMLIFrameElement>("iframe.live-frame")!;
@@ -114,12 +128,44 @@ describe("Live pane: the notes queue and Send", () => {
   it("keeps the notes of earlier page loads, drops forged ones, and sends them all with the note", async () => {
     const { container, sock } = await mount({ live: LIVE });
     fireEvent.click(screen.getByText("● Open your app live"));
-    await fromFrame(container, { vc: "live", type: "annotations", load: "a", items: [{ kind: "comment", id: "comment-1", url: "http://127.0.0.1:7000/", note: "friendlier", element: EL }] });
+    await fromFrame(container, {
+      vc: "live",
+      type: "annotations",
+      load: "a",
+      items: [{ kind: "comment", id: "comment-1", url: "http://127.0.0.1:7000/", note: "friendlier", element: EL }],
+    });
     // The page navigated: a new load with its own notes; the first load's stay queued.
-    await fromFrame(container, { vc: "live", type: "annotations", load: "b", items: [{ kind: "pick", id: "pick-1", url: "http://127.0.0.1:7000/settings", note: "", element: { ...EL, text: "Save", source: undefined } }] });
+    await fromFrame(container, {
+      vc: "live",
+      type: "annotations",
+      load: "b",
+      items: [
+        {
+          kind: "pick",
+          id: "pick-1",
+          url: "http://127.0.0.1:7000/settings",
+          note: "",
+          element: { ...EL, text: "Save", source: undefined },
+        },
+      ],
+    });
     // Not from the live origin, or not the protocol: dropped.
-    await fromFrame(container, { vc: "live", type: "annotations", load: "c", items: [{ kind: "pick", id: "pick-9", url: "/", note: "", element: EL }] }, "https://evil.example");
-    await fromFrame(container, { vc: "live", type: "annotations", load: "d", items: [{ kind: "pick", id: "pick-9", url: "/", note: "", element: { ...EL, html: 7 } }] });
+    await fromFrame(
+      container,
+      {
+        vc: "live",
+        type: "annotations",
+        load: "c",
+        items: [{ kind: "pick", id: "pick-9", url: "/", note: "", element: EL }],
+      },
+      "https://evil.example",
+    );
+    await fromFrame(container, {
+      vc: "live",
+      type: "annotations",
+      load: "d",
+      items: [{ kind: "pick", id: "pick-9", url: "/", note: "", element: { ...EL, html: 7 } }],
+    });
     const rows = () => Array.from(container.querySelectorAll(".live-queue li")).map((li) => li.textContent);
     expect(rows()).toEqual(["✎1“Welcome back”: friendlierHome.tsx×", "⌖2“Save”×Looking for the decision behind it…"]);
     // × on an earlier load's note is the pane's own; on the current load it asks the frame.
@@ -128,7 +174,19 @@ describe("Live pane: the notes queue and Send", () => {
     fireEvent.change(screen.getByLabelText("Message about the app"), { target: { value: "Tidy it" } });
     fireEvent.click(screen.getByText("Send to Claude"));
     expect(sent.filter((m) => m.type === "live-submit")).toEqual([
-      { type: "live-submit", message: "Tidy it", annotations: [{ kind: "pick", id: "pick-1", url: "http://127.0.0.1:7000/settings", note: "", element: { ...EL, text: "Save", source: undefined } }] },
+      {
+        type: "live-submit",
+        message: "Tidy it",
+        annotations: [
+          {
+            kind: "pick",
+            id: "pick-1",
+            url: "http://127.0.0.1:7000/settings",
+            note: "",
+            element: { ...EL, text: "Save", source: undefined },
+          },
+        ],
+      },
     ]);
     // Kept until the server says it took them.
     expect(rows()).toHaveLength(1);
@@ -140,14 +198,23 @@ describe("Live pane: the notes queue and Send", () => {
   it("past 50 notes Send waits and says how many to remove, instead of dropping the rest", async () => {
     const { container, sock } = await mount({ live: LIVE });
     fireEvent.click(screen.getByText("● Open your app live"));
-    const picks = (n: number, from = 1) => Array.from({ length: n }, (_, i) => ({ kind: "pick", id: `pick-${from + i}`, url: "http://127.0.0.1:7000/", note: "", element: { ...EL, source: undefined } }));
+    const picks = (n: number, from = 1) =>
+      Array.from({ length: n }, (_, i) => ({
+        kind: "pick",
+        id: `pick-${from + i}`,
+        url: "http://127.0.0.1:7000/",
+        note: "",
+        element: { ...EL, source: undefined },
+      }));
     // 30 on the first page, 30 on the next: 60 in the queue.
     await fromFrame(container, { vc: "live", type: "annotations", load: "a", items: picks(30) });
     await fromFrame(container, { vc: "live", type: "annotations", load: "b", items: picks(30) });
     const button = () => screen.getByText("Send to Claude").closest("button") as HTMLButtonElement;
     expect(container.querySelectorAll(".live-queue li")).toHaveLength(60);
     expect(button().disabled).toBe(true);
-    expect(container.querySelector(".live-over")?.textContent).toBe("✗ 60 notes: Send takes 50 at a time. Remove 10 to send.");
+    expect(container.querySelector(".live-over")?.textContent).toBe(
+      "✗ 60 notes: Send takes 50 at a time. Remove 10 to send.",
+    );
     fireEvent.click(button());
     expect(sent.filter((m) => m.type === "live-submit")).toEqual([]);
     // The page drops 10 of its own: 50 left, all of them sent, none lost.
@@ -184,9 +251,24 @@ describe("Live pane: the notes queue and Send", () => {
   it("D7: a pick matched by selector shows its records; one whose page is gone says so instead of looking forever", async () => {
     const { container, sock } = await mount({ live: LIVE });
     fireEvent.click(screen.getByText("● Open your app live"));
-    const item = (id: string) => ({ kind: "pick", id, url: "http://127.0.0.1:7000/", note: "", element: { ...EL, source: undefined } });
-    const pick = (ids: string[], load: string) => fromFrame(container, { vc: "live", type: "annotations", load, items: ids.map(item) });
-    const rec = { id: "0001", topic: "toolbar", picked: ["Icons (b)"], recommended: [], followed: null, mockup: true, rows: [{ id: "save", label: "Save", selector: "#save" }] };
+    const item = (id: string) => ({
+      kind: "pick",
+      id,
+      url: "http://127.0.0.1:7000/",
+      note: "",
+      element: { ...EL, source: undefined },
+    });
+    const pick = (ids: string[], load: string) =>
+      fromFrame(container, { vc: "live", type: "annotations", load, items: ids.map(item) });
+    const rec = {
+      id: "0001",
+      topic: "toolbar",
+      picked: ["Icons (b)"],
+      recommended: [],
+      followed: null,
+      mockup: true,
+      rows: [{ id: "save", label: "Save", selector: "#save" }],
+    };
     await pick(["pick-1"], "a");
     expect(sent.filter((m) => m.type === "live-why")).toEqual([{ type: "live-why", pick: "pick-1", load: "a" }]);
     await sock.push({ type: "live-why-result", pick: "pick-1", via: "selector", records: [rec], note: null });
@@ -197,6 +279,9 @@ describe("Live pane: the notes queue and Send", () => {
     await pick(["pick-1", "pick-2"], "a");
     await fromFrame(container, { vc: "live", type: "annotations", load: "b", items: [] });
     await sock.push({ type: "live-why-result", pick: "pick-2", via: "selector", records: [rec], note: null });
-    expect(cards()).toEqual([expect.stringContaining("Decision 0001"), "Its page is no longer open, so it cannot be matched. Pick it again on that page to see its decision."]);
+    expect(cards()).toEqual([
+      expect.stringContaining("Decision 0001"),
+      "Its page is no longer open, so it cannot be matched. Pick it again on that page to see its decision.",
+    ]);
   });
 });

@@ -1,11 +1,17 @@
 import { readFileSync, statSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import {
+  CONTRACT_MAX_ROWS,
+  type ContractRow,
+  ContractStore,
+  renderContract,
+  submitContract,
+} from "../../../src/server/decisions/contract.js";
 import { checkScreenResult } from "../../../src/server/session/caps.js";
-import { CONTRACT_MAX_ROWS, ContractStore, renderContract, submitContract, type ContractRow } from "../../../src/server/decisions/contract.js";
-import { escapeHtml } from "../../../src/server/util/escape-html.js";
-import { Hub, type Client } from "../../../src/server/session/hub.js";
-import type { ServerMsg } from "../../../src/shared/protocol.js";
+import { type Client, Hub } from "../../../src/server/session/hub.js";
 import { SessionFiles } from "../../../src/server/session/session-files.js";
+import { escapeHtml } from "../../../src/server/util/escape-html.js";
+import type { ServerMsg } from "../../../src/shared/protocol.js";
 import { tempDir } from "../helpers.js";
 
 const row = (i: number, over: Partial<ContractRow> = {}): ContractRow => ({
@@ -21,7 +27,12 @@ const row = (i: number, over: Partial<ContractRow> = {}): ContractRow => ({
 
 function setup() {
   const files = new SessionFiles(tempDir(), "s1");
-  const hub = new Hub({ files, context: { cwd: "/repo", forkOf: null, sessionId: null }, screenUrl: (id) => `/cap/c/${id}`, headSha: async () => null });
+  const hub = new Hub({
+    files,
+    context: { cwd: "/repo", forkOf: null, sessionId: null },
+    screenUrl: (id) => `/cap/c/${id}`,
+    headSha: async () => null,
+  });
   const got: ServerMsg[] = [];
   const tab: Client = { send: (m) => got.push(m) };
   hub.connect(tab);
@@ -47,23 +58,50 @@ describe("server/contract.ts submit_contract", () => {
     expect(screen.file).toBe("contract-layout-1.html");
     expect(hub.screens.html(screen.id)).toContain('name="r1-note"');
     // A field the server did not make (approve) is ignored.
-    hub.handle(tab, { type: "screen-submit", id: screen.id, result: { fields: { r0: "true", "r0-note": "", r1: "false", "r1-note": "bigger", approve: "true" }, message: "close" } });
+    hub.handle(tab, {
+      type: "screen-submit",
+      id: screen.id,
+      result: {
+        fields: { r0: "true", "r0-note": "", r1: "false", "r1-note": "bigger", approve: "true" },
+        message: "close",
+      },
+    });
     const r = await p;
-    expect(r).toMatchObject({ status: "sent", file: "contract-layout-1.html", message: "close", contract: { screen: "layout.html", state: "proposed" } });
+    expect(r).toMatchObject({
+      status: "sent",
+      file: "contract-layout-1.html",
+      message: "close",
+      contract: { screen: "layout.html", state: "proposed" },
+    });
     expect(r.status === "sent" && r.contract.rows).toEqual([
       { id: "r0", label: "Button 0", agreed: true, note: "" },
       { id: "r1", label: "Button 1", agreed: false, note: "bigger" },
     ]);
     const path = files.dir + "/contract-layout.json";
-    expect(JSON.parse(readFileSync(path, "utf8"))).toMatchObject({ screen: "layout.html", version: 1, state: "proposed", reminded: false });
+    expect(JSON.parse(readFileSync(path, "utf8"))).toMatchObject({
+      screen: "layout.html",
+      version: 1,
+      state: "proposed",
+      reminded: false,
+    });
     expect(statSync(path).mode & 0o777).toBe(0o600);
-    expect(got.filter((m) => m.type === "contract").at(-1)).toEqual({ type: "contract", contract: { screen: "layout.html", state: "proposed", rows: 2, open: 1 } });
+    expect(got.filter((m) => m.type === "contract").at(-1)).toEqual({
+      type: "contract",
+      contract: { screen: "layout.html", state: "proposed", rows: 2, open: 1 },
+    });
 
     // Fixed and sent again: every row agreed.
-    const again = submitContract(hub.screens, hub.contracts, files, { screen: "layout.html", rows: [row(0), row(1, { label: "Bigger button" })] });
+    const again = submitContract(hub.screens, hub.contracts, files, {
+      screen: "layout.html",
+      rows: [row(0), row(1, { label: "Bigger button" })],
+    });
     await tick();
     expect(hub.screens.current()!.file).toBe("contract-layout-2.html");
-    hub.handle(tab, { type: "screen-submit", id: hub.screens.current()!.id, result: { fields: { r0: "true", r1: "true" } } });
+    hub.handle(tab, {
+      type: "screen-submit",
+      id: hub.screens.current()!.id,
+      result: { fields: { r0: "true", r1: "true" } },
+    });
     expect(await again).toMatchObject({ status: "sent", contract: { state: "agreed" } });
     expect(hub.contracts.get("layout.html")).toMatchObject({ version: 2, state: "agreed" });
   });
@@ -72,17 +110,26 @@ describe("server/contract.ts submit_contract", () => {
     const { hub, files, tab } = setup();
     await showMockup(hub, tab);
     const rows = Array.from({ length: CONTRACT_MAX_ROWS }, (_, i) => row(i));
-    const fields = Object.fromEntries(rows.flatMap((_, i) => [[`r${i}`, "true"], [`r${i}-note`, ""]]));
+    const fields = Object.fromEntries(
+      rows.flatMap((_, i) => [
+        [`r${i}`, "true"],
+        [`r${i}-note`, ""],
+      ]),
+    );
     expect(checkScreenResult({ fields }).ok).toBe(true);
     const p = submitContract(hub.screens, hub.contracts, files, { screen: "layout.html", rows });
     await tick();
     hub.handle(tab, { type: "screen-submit", id: hub.screens.current()!.id, result: { fields } });
     expect(await p).toMatchObject({ status: "sent", contract: { state: "agreed" } });
-    await expect(submitContract(hub.screens, hub.contracts, files, { screen: "layout.html", rows: [...rows, row(99)] })).rejects.toThrow(/rows/);
+    await expect(
+      submitContract(hub.screens, hub.contracts, files, { screen: "layout.html", rows: [...rows, row(99)] }),
+    ).rejects.toThrow(/rows/);
   });
 
   it("escapes model text in text and attribute contexts", () => {
-    const html = renderContract("layout.html", [row(0, { label: `<img src=x onerror="alert(1)">'&`, region: '"><script>x</script>' })]);
+    const html = renderContract("layout.html", [
+      row(0, { label: `<img src=x onerror="alert(1)">'&`, region: '"><script>x</script>' }),
+    ]);
     expect(html).not.toContain("<img");
     expect(html).not.toContain("<script>");
     expect(html).toContain("&lt;img src=x onerror=&quot;alert(1)&quot;&gt;&#39;&amp;");
@@ -95,7 +142,9 @@ describe("server/contract.ts submit_contract", () => {
     const submit = (input: unknown) => submitContract(hub.screens, hub.contracts, files, input);
     await expect(submit({ screen: "never.html", rows: [row(0)] })).rejects.toThrow(/has not been shown/);
     await expect(submit({ screen: "contract-layout-1.html", rows: [row(0)] })).rejects.toThrow(/file name of a mockup/);
-    await expect(submit({ screen: "layout.html", rows: [{ ...row(0), state: "approved" }] })).rejects.toThrow(/malformed/);
+    await expect(submit({ screen: "layout.html", rows: [{ ...row(0), state: "approved" }] })).rejects.toThrow(
+      /malformed/,
+    );
     await expect(submit({ screen: "layout.html", rows: [row(0)], approved: true })).rejects.toThrow(/malformed/);
     await expect(submit({ screen: "layout.html", rows: [row(0), row(0)] })).rejects.toThrow(/unique/);
     expect(hub.screens.current()).toBeNull();
@@ -108,11 +157,22 @@ describe("server/contract.ts submit_contract", () => {
     await tick();
     hub.handle(tab, { type: "screen-submit", id: hub.screens.current()!.id, result: { fields: { r0: "true" } } });
     await first;
-    const again = submitContract(hub.screens, hub.contracts, files, { screen: "layout.html", rows: [row(0, { label: "changed" })] });
+    const again = submitContract(hub.screens, hub.contracts, files, {
+      screen: "layout.html",
+      rows: [row(0, { label: "changed" })],
+    });
     await tick();
     hub.screens.cancel("interrupt");
-    expect(await again).toEqual({ status: "cancelled", file: "contract-layout-2.html", contract: { screen: "layout.html", state: "agreed" } });
-    expect(hub.contracts.get("layout.html")).toMatchObject({ version: 1, state: "agreed", rows: [{ label: "Button 0" }] });
+    expect(await again).toEqual({
+      status: "cancelled",
+      file: "contract-layout-2.html",
+      contract: { screen: "layout.html", state: "agreed" },
+    });
+    expect(hub.contracts.get("layout.html")).toMatchObject({
+      version: 1,
+      state: "agreed",
+      rows: [{ label: "Button 0" }],
+    });
   });
 });
 
@@ -120,7 +180,15 @@ describe("server/contract.ts ContractStore", () => {
   function agreed() {
     const files = new SessionFiles(tempDir(), "s1");
     const store = new ContractStore(files);
-    store.save({ screen: "layout.html", version: 1, state: "agreed", reminded: false, file: "contract-layout-1.html", rows: [{ ...row(0), agreed: true, note: "" }], updatedAt: 0 });
+    store.save({
+      screen: "layout.html",
+      version: 1,
+      state: "agreed",
+      reminded: false,
+      file: "contract-layout-1.html",
+      rows: [{ ...row(0), agreed: true, note: "" }],
+      updatedAt: 0,
+    });
     return store;
   }
 
@@ -128,7 +196,10 @@ describe("server/contract.ts ContractStore", () => {
     const store = agreed();
     expect(store.stopCheck({ stop_hook_active: false }, false)).toEqual({});
     expect(store.stopCheck({ stop_hook_active: true }, true)).toEqual({});
-    expect(store.stopCheck({ stop_hook_active: false }, true)).toMatchObject({ decision: "block", reason: expect.stringContaining("layout.html") });
+    expect(store.stopCheck({ stop_hook_active: false }, true)).toMatchObject({
+      decision: "block",
+      reason: expect.stringContaining("layout.html"),
+    });
     expect(store.stopCheck({ stop_hook_active: false }, true)).toEqual({});
   });
 
@@ -158,18 +229,38 @@ describe("server/contract.ts ContractStore", () => {
   it("an agreed contract keeps the commit it was agreed at, and the topic Claude named", async () => {
     const { hub, files, tab } = setup();
     await showMockup(hub, tab);
-    const p = submitContract(hub.screens, hub.contracts, files, { screen: "layout.html", rows: [row(0)], topic: "settings-page" }, { head: async () => "abc123" });
+    const p = submitContract(
+      hub.screens,
+      hub.contracts,
+      files,
+      { screen: "layout.html", rows: [row(0)], topic: "settings-page" },
+      { head: async () => "abc123" },
+    );
     await tick();
     hub.handle(tab, { type: "screen-submit", id: hub.screens.current()!.id, result: { fields: { r0: "true" } } });
     await p;
-    expect(hub.contracts.get("layout.html")).toMatchObject({ state: "agreed", agreedHead: "abc123", topic: "settings-page" });
-    await expect(submitContract(hub.screens, hub.contracts, files, { screen: "layout.html", rows: [row(0)], topic: "Bad Topic" })).rejects.toThrow(/topic/);
+    expect(hub.contracts.get("layout.html")).toMatchObject({
+      state: "agreed",
+      agreedHead: "abc123",
+      topic: "settings-page",
+    });
+    await expect(
+      submitContract(hub.screens, hub.contracts, files, { screen: "layout.html", rows: [row(0)], topic: "Bad Topic" }),
+    ).rejects.toThrow(/topic/);
   });
 
   it("a proposed contract is not reminded about and not built", () => {
     const files = new SessionFiles(tempDir(), "s1");
     const store = new ContractStore(files);
-    store.save({ screen: "a.html", version: 1, state: "proposed", reminded: false, file: "contract-a-1.html", rows: [{ ...row(0), agreed: false, note: "x" }], updatedAt: 0 });
+    store.save({
+      screen: "a.html",
+      version: 1,
+      state: "proposed",
+      reminded: false,
+      file: "contract-a-1.html",
+      rows: [{ ...row(0), agreed: false, note: "x" }],
+      updatedAt: 0,
+    });
     store.markBuilt();
     expect(store.status()).toMatchObject({ state: "proposed", open: 1 });
     expect(store.stopCheck({}, true)).toEqual({});

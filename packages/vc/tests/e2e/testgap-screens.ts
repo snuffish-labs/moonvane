@@ -29,7 +29,17 @@ export const TESTGAP_STYLE = `<style>
 </style>`;
 
 /** One source file on the map: its coverage, its six months of churn, and its risk. */
-export type HeatFile = { id: string; lane: string; path: string; covered: number; total: number; commits: number; churn: number; fixes: number; generated?: boolean };
+export type HeatFile = {
+  id: string;
+  lane: string;
+  path: string;
+  covered: number;
+  total: number;
+  commits: number;
+  churn: number;
+  fixes: number;
+  generated?: boolean;
+};
 
 /** Line coverage as 0..1, from `covered / total` of the summary's `lines`. */
 export const coverage = (f: HeatFile) => (f.total ? f.covered / f.total : 0);
@@ -51,7 +61,14 @@ const box = (f: HeatFile, max: number) => {
 };
 
 /** Step 2, `testgap-<area>-map.html`: a lane per folder, a box per risky file, risk-0 files folded. */
-export function mapScreen(area: string, lanes: string[], files: HeatFile[], since: string, why: string[], note = ""): string {
+export function mapScreen(
+  area: string,
+  lanes: string[],
+  files: HeatFile[],
+  since: string,
+  why: string[],
+  note = "",
+): string {
   const max = Math.max(...files.map(risk));
   const lane = (l: string) => {
     const mine = files.filter((f) => f.lane === l);
@@ -72,7 +89,14 @@ ${lanes.map(lane).join("\n")}
 <div class="wf-legend"><span>risk 0</span><span class="wf-scale"></span><span>risk ${max}</span><span>· risk = lines changed × (1 − line coverage) · changes since ${esc(since)}</span></div>`;
 }
 
-export type GapCard = { k: number; file: HeatFile; untested: string[]; sketch: string; testFile: string; rec: "write" | "later" };
+export type GapCard = {
+  k: number;
+  file: HeatFile;
+  untested: string[];
+  sketch: string;
+  testFile: string;
+  rec: "write" | "later";
+};
 
 const option = (value: string, letter: string, title: string, body: string, rec: boolean) =>
   `<div class="option" data-choice="${value}"><div class="letter">${letter}</div><div class="content"><h3>${title}${rec ? ' <span class="recommended" data-confidence="medium">Recommended</span>' : ""}</h3><p>${body}</p></div></div>`;
@@ -105,12 +129,40 @@ ${cards.map(gapCard).join("\n")}`;
 export const AREA = "src";
 export const LANES = ["billing", "auth", "generated"];
 export const FILES: HeatFile[] = [
-  { id: "n-invoice", lane: "billing", path: "src/billing/invoice.js", covered: 3, total: 11, commits: 5, churn: 17, fixes: 2 },
+  {
+    id: "n-invoice",
+    lane: "billing",
+    path: "src/billing/invoice.js",
+    covered: 3,
+    total: 11,
+    commits: 5,
+    churn: 17,
+    fixes: 2,
+  },
   { id: "n-tax", lane: "billing", path: "src/billing/tax.js", covered: 4, total: 6, commits: 2, churn: 5, fixes: 1 },
-  { id: "n-format", lane: "billing", path: "src/billing/format.js", covered: 3, total: 3, commits: 0, churn: 0, fixes: 0 },
+  {
+    id: "n-format",
+    lane: "billing",
+    path: "src/billing/format.js",
+    covered: 3,
+    total: 3,
+    commits: 0,
+    churn: 0,
+    fixes: 0,
+  },
   { id: "n-session", lane: "auth", path: "src/auth/session.js", covered: 0, total: 5, commits: 2, churn: 10, fixes: 1 },
   { id: "n-token", lane: "auth", path: "src/auth/token.js", covered: 7, total: 7, commits: 1, churn: 7, fixes: 0 },
-  { id: "n-schema", lane: "generated", path: "src/generated/schema.js", covered: 0, total: 6, commits: 1, churn: 18, fixes: 0, generated: true },
+  {
+    id: "n-schema",
+    lane: "generated",
+    path: "src/generated/schema.js",
+    covered: 0,
+    total: 6,
+    commits: 1,
+    churn: 18,
+    fixes: 0,
+    generated: true,
+  },
 ];
 const file = (id: string) => FILES.find((f) => f.id === id)!;
 
@@ -126,7 +178,10 @@ export const GAPS: GapCard[] = [
   {
     k: 1,
     file: file("n-tax"),
-    untested: ["<code>reverseCharge</code> (line 9), and both sides of <code>if (buyer.vatId &amp;&amp; buyer.region !== \"se\")</code> (line 10)", "<code>if (rate === undefined) throw</code> (line 5): an unknown region"],
+    untested: [
+      '<code>reverseCharge</code> (line 9), and both sides of <code>if (buyer.vatId &amp;&amp; buyer.region !== "se")</code> (line 10)',
+      "<code>if (rate === undefined) throw</code> (line 5): an unknown region",
+    ],
     sketch: `import { describe, expect, it } from "vitest";
 import { reverseCharge, taxFor } from "../src/billing/tax.js";
 
@@ -150,7 +205,11 @@ describe("reverseCharge", () => {
   {
     k: 2,
     file: file("n-invoice"),
-    untested: ["<code>applyDiscount</code> (line 10): no code, <code>PCT</code>, <code>OFF</code> and an unknown code (lines 11–14)", "<code>creditNote</code> (line 17): paid and unpaid (line 18)", "<code>renderInvoice</code> (line 22)"],
+    untested: [
+      "<code>applyDiscount</code> (line 10): no code, <code>PCT</code>, <code>OFF</code> and an unknown code (lines 11–14)",
+      "<code>creditNote</code> (line 17): paid and unpaid (line 18)",
+      "<code>renderInvoice</code> (line 22)",
+    ],
     sketch: `import { applyDiscount, creditNote } from "../src/billing/invoice.js";
 
 describe("applyDiscount", () => {
@@ -175,7 +234,10 @@ describe("creditNote", () => {
   {
     k: 3,
     file: file("n-session"),
-    untested: ["<code>startSession</code> (line 3), <code>isExpired</code> (line 7)", "<code>refresh</code> (line 11): an expired session and a live one (line 12)"],
+    untested: [
+      "<code>startSession</code> (line 3), <code>isExpired</code> (line 7)",
+      "<code>refresh</code> (line 11): an expired session and a live one (line 12)",
+    ],
     sketch: `import { describe, expect, it } from "vitest";
 import { isExpired, refresh, startSession } from "../src/auth/session.js";
 
@@ -193,4 +255,5 @@ describe("session", () => {
     rec: "write",
   },
 ];
-export const GAPS_WHY = "Each is small and covers a function with no test; <code>g1</code> first, since you said tax matters.";
+export const GAPS_WHY =
+  "Each is small and covers a function with no test; <code>g1</code> first, since you said tax matters.";

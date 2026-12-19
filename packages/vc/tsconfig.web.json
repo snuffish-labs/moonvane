@@ -23,5 +23,13 @@
     "verbatimModuleSyntax": true,
     "allowImportingTsExtensions": false
   },
-  "include": ["src/web/**/*.ts", "src/web/**/*.tsx", "src/runtime/**/*.ts", "src/shared/**/*.ts", "tests/web/**/*.ts", "tests/web/**/*.tsx", "tests/runtime/**/*.ts"]
+  "include": [
+    "src/web/**/*.ts",
+    "src/web/**/*.tsx",
+    "src/runtime/**/*.ts",
+    "src/shared/**/*.ts",
+    "tests/web/**/*.ts",
+    "tests/web/**/*.tsx",
+    "tests/runtime/**/*.ts"
+  ]
 }

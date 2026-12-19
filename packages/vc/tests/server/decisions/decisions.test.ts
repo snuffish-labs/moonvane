@@ -1,15 +1,32 @@
 import { readFileSync, statSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { followedRecommendation, readResultsLog, renderDecisions } from "../../../src/server/decisions/decisions.js";
 import { decisionLog } from "../../../src/server/decisions/decision-log.js";
+import { followedRecommendation, readResultsLog, renderDecisions } from "../../../src/server/decisions/decisions.js";
 import { SessionFiles } from "../../../src/server/session/session-files.js";
 import { tempDir } from "../helpers.js";
 
 describe("server/decisions.ts", () => {
   it("renders picks with titles, the recommendation, the override, the commit and the message", () => {
     const md = renderDecisions([
-      { screen: "layout.html", choices: ["a"], labels: { a: "Sidebar", b: "Toolbar" }, recommended: ["b"], followedRecommendation: false, head: "0123456789abcdef0123456789abcdef01234567", message: "Sidebar fits.\nKeep it narrow.", timestamp: 0 },
-      { screen: "colors.html", choices: ["dark"], labels: { dark: "Dark" }, recommended: ["dark"], followedRecommendation: true, head: null, message: "" },
+      {
+        screen: "layout.html",
+        choices: ["a"],
+        labels: { a: "Sidebar", b: "Toolbar" },
+        recommended: ["b"],
+        followedRecommendation: false,
+        head: "0123456789abcdef0123456789abcdef01234567",
+        message: "Sidebar fits.\nKeep it narrow.",
+        timestamp: 0,
+      },
+      {
+        screen: "colors.html",
+        choices: ["dark"],
+        labels: { dark: "Dark" },
+        recommended: ["dark"],
+        followedRecommendation: true,
+        head: null,
+        message: "",
+      },
     ]);
     expect(md).toContain("## 1. layout.html");
     expect(md).toContain("- **Picked:** Sidebar (`a`)");
@@ -22,8 +39,15 @@ describe("server/decisions.ts", () => {
   });
 
   it("keeps decisions.md's title and intro by default; a vc show pick says it came from a terminal", () => {
-    const md = renderDecisions([{ screen: "a.html", choices: ["x"], via: "vc show" }, { screen: "b.html", choices: [] }]);
-    expect(md.startsWith("# Decisions\n\nOne entry per screen sent in this session, oldest first. vc writes this file from `results.jsonl`; edits are overwritten.\n\n## 1. a.html\n\n- **From:** a terminal session (`vc show`)\n- **Picked:** `x`")).toBe(true);
+    const md = renderDecisions([
+      { screen: "a.html", choices: ["x"], via: "vc show" },
+      { screen: "b.html", choices: [] },
+    ]);
+    expect(
+      md.startsWith(
+        "# Decisions\n\nOne entry per screen sent in this session, oldest first. vc writes this file from `results.jsonl`; edits are overwritten.\n\n## 1. a.html\n\n- **From:** a terminal session (`vc show`)\n- **Picked:** `x`",
+      ),
+    ).toBe(true);
     expect(md.split("**From:**")).toHaveLength(2);
   });
 
@@ -34,7 +58,10 @@ describe("server/decisions.ts", () => {
   });
 
   it("skips typed lines: they are events, not picks", () => {
-    const md = renderDecisions([{ type: "compare-approved", screen: "x.html", head: "abc" }, { screen: "a.html", choices: [] }]);
+    const md = renderDecisions([
+      { type: "compare-approved", screen: "x.html", head: "abc" },
+      { screen: "a.html", choices: [] },
+    ]);
     expect(md).toContain("## 1. a.html");
     expect(md).not.toContain("x.html");
     expect(md).toContain("- **Picked:** no option");
@@ -61,13 +88,21 @@ describe("server/decisions.ts", () => {
   });
 
   it("lists parts mixed in from other options", () => {
-    const md = renderDecisions([{ screen: "h.html", choices: ["b"], mix: { header: "c", footer: "a" }, labels: { b: "Split", c: "Tabbed" } }]);
+    const md = renderDecisions([
+      { screen: "h.html", choices: ["b"], mix: { header: "c", footer: "a" }, labels: { b: "Split", c: "Tabbed" } },
+    ]);
     expect(md).toContain("- **Mixed in:** header from Tabbed (`c`), footer from `a`");
   });
 
   it("lists a deferred or delegated answer and a score table, best total first", () => {
     const md = renderDecisions([
-      { screen: "s.html", choices: [], verdict: "delegate", scores: { a: { Effort: 2, Fit: 3 }, b: { Effort: 5, Fit: 4 } }, labels: { b: "Split | wide" } },
+      {
+        screen: "s.html",
+        choices: [],
+        verdict: "delegate",
+        scores: { a: { Effort: 2, Fit: 3 }, b: { Effort: 5, Fit: 4 } },
+        labels: { b: "Split | wide" },
+      },
     ]);
     expect(md).toContain("- **Answer:** **Delegated**: someone else decides (see the message)");
     expect(md).toContain("| Option | Effort | Fit | Total |");
@@ -75,4 +110,3 @@ describe("server/decisions.ts", () => {
     expect(md.indexOf("| `b`") === -1 && md.indexOf("Split") < md.indexOf("| `a` | 2 | 3 | 5 |")).toBe(true);
   });
 });
-

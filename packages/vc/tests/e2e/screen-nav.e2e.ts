@@ -1,5 +1,5 @@
 import { afterAll, afterEach, describe, expect, it } from "vitest";
-import { canRun, closeBrowser, frame, openApp, openDrawer, type App } from "./harness.js";
+import { type App, canRun, closeBrowser, frame, openApp, openDrawer } from "./harness.js";
 
 let app: App | null = null;
 afterEach(async () => {
@@ -54,7 +54,15 @@ describe.skipIf(!canRun)("end to end: screen navigation (strip, fan, topic steps
   it("the pane never scrolls sideways with the strip open, at rails 380, 660 and 900", async () => {
     app = await openApp();
     const { hub, page } = app;
-    for (const f of ["header.html", "nav-layout.html", "empty-state.html", "settings-form.html", "color-tokens.html", "header-v2.html"]) void hub.screens.show(f, PICK, undefined, { asker: { kind: "subagent", id: f, label: f } });
+    for (const f of [
+      "header.html",
+      "nav-layout.html",
+      "empty-state.html",
+      "settings-form.html",
+      "color-tokens.html",
+      "header-v2.html",
+    ])
+      void hub.screens.show(f, PICK, undefined, { asker: { kind: "subagent", id: f, label: f } });
     await expect.poll(() => page.locator(".pane-file").first().textContent()).not.toBe("");
     for (const rail of [380, 660, 900]) {
       await page.evaluate((px) => localStorage.setItem("vc.railWidth", String(px)), rail);

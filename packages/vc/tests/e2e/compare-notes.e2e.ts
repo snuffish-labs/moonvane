@@ -1,5 +1,5 @@
 import { afterAll, afterEach, describe, expect, it } from "vitest";
-import { canRun, closeBrowser, openApp, viewMenu, type App } from "./harness.js";
+import { type App, canRun, closeBrowser, openApp, viewMenu } from "./harness.js";
 
 let app: App | null = null;
 afterEach(async () => {
@@ -8,14 +8,22 @@ afterEach(async () => {
 });
 afterAll(closeBrowser);
 
-const SCREEN = (title: string, pad: number) => `<h2 id="title">${title}</h2><div class="card" id="box" style="padding:${pad}px;border:1px solid #ccc">Body copy</div>`;
+const SCREEN = (title: string, pad: number) =>
+  `<h2 id="title">${title}</h2><div class="card" id="box" style="padding:${pad}px;border:1px solid #ccc">Body copy</div>`;
 
 describe.skipIf(!canRun)("end to end: notes in the compare view", () => {
   it("comment and draw on the newer screen, then Send reaches Claude naming both screens, with the crop", async () => {
     app = await openApp();
     const { hub, page } = app;
     const sends: { text: string; images: { mimeType: string; data: string }[] }[] = [];
-    hub.attachAgent({ sessionId: null, isClosed: false, send: (text: string, _r?: string, images: { mimeType: string; data: string }[] = []) => sends.push({ text, images }), interrupt: async () => {}, close: () => {} } as never);
+    hub.attachAgent({
+      sessionId: null,
+      isClosed: false,
+      send: (text: string, _r?: string, images: { mimeType: string; data: string }[] = []) =>
+        sends.push({ text, images }),
+      interrupt: async () => {},
+      close: () => {},
+    } as never);
     void hub.screens.show("layout.html", SCREEN("Settings", 8), undefined, { wait: false });
     void hub.screens.show("layout-v2.html", SCREEN("Your settings", 32), undefined, { wait: false });
     await viewMenu(page);
@@ -47,7 +55,9 @@ describe.skipIf(!canRun)("end to end: notes in the compare view", () => {
     expect(text).toContain('Comment on `#title`: "Keep the old title"');
     expect(text).toMatch(/2\. Boxed an area \d+×\d+ px .*"Too much padding"; covers `#box`; image 1 below/);
     expect(images).toHaveLength(1);
-    await expect.poll(() => pane.locator(".compare-sum").textContent()).toBe("Comment or draw on layout-v2.html to send Claude notes");
+    await expect
+      .poll(() => pane.locator(".compare-sum").textContent())
+      .toBe("Comment or draw on layout-v2.html to send Claude notes");
     expect(await page.locator(".rail .kd-chat").textContent()).toContain("Closer to the first one");
   });
 });

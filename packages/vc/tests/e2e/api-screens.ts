@@ -38,7 +38,14 @@ export const API_STYLE = `<style>
   .wf-field{display:block;margin-top:16px}
 </style>`;
 
-export type Endpoint = { id: string; method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE"; path: string; request: string; responses: [string, string][]; callers: string[] };
+export type Endpoint = {
+  id: string;
+  method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
+  path: string;
+  request: string;
+  responses: [string, string][];
+  callers: string[];
+};
 
 const method = (m: string) => `<span class="wf-m ${m.toLowerCase()}">${m}</span>`;
 const shapes = (request: string, responses: [string, string][]) =>
@@ -60,14 +67,33 @@ ${endpoints.map(endpointBox).join("\n")}
 }
 
 export type Part = { request: string; responses: [string, string][]; breaking?: string };
-export type Design = { value: string; letter: string; title: string; body: string; rec?: boolean; parts: Record<string, Part> };
+export type Design = {
+  value: string;
+  letter: string;
+  title: string;
+  body: string;
+  rec?: boolean;
+  parts: Record<string, Part>;
+};
 
-const partBlock = (name: string, label: string, p: Part, design: string) => `<div class="wf-api" data-part="${name}" id="${name}-${design}"><h4>${esc(label)}${p.breaking ? `<span class="wf-break">Breaking: ${esc(p.breaking)}</span>` : '<span class="wf-same">Compatible</span>'}</h4>
+const partBlock = (
+  name: string,
+  label: string,
+  p: Part,
+  design: string,
+) => `<div class="wf-api" data-part="${name}" id="${name}-${design}"><h4>${esc(label)}${p.breaking ? `<span class="wf-break">Breaking: ${esc(p.breaking)}</span>` : '<span class="wf-same">Compatible</span>'}</h4>
 ${shapes(p.request, p.responses)}</div>`;
 
 /** Step 3, `api-<slug>-options.html`: two to four designs, one `data-part` per endpoint they touch. */
-export function optionsScreen(resource: string, labels: Record<string, string>, designs: Design[], why: string): string {
-  const option = (d: Design) => `<div class="option" data-choice="${d.value}"><div class="letter">${d.letter}</div><div class="content"><h3>${esc(d.title)}${d.rec ? ' <span class="recommended" data-confidence="medium">Recommended</span>' : ""}</h3><p>${d.body}</p>
+export function optionsScreen(
+  resource: string,
+  labels: Record<string, string>,
+  designs: Design[],
+  why: string,
+): string {
+  const option = (
+    d: Design,
+  ) => `<div class="option" data-choice="${d.value}"><div class="letter">${d.letter}</div><div class="content"><h3>${esc(d.title)}${d.rec ? ' <span class="recommended" data-confidence="medium">Recommended</span>' : ""}</h3><p>${d.body}</p>
 ${Object.entries(d.parts)
   .map(([name, p]) => partBlock(name, labels[name]!, p, d.value))
   .join("\n")}</div></div>`;
@@ -87,10 +113,19 @@ ${designs.map(option).join("\n")}
 </div>`;
 }
 
-export type Check = { row: number; id: string; label: string; curl: string; writes?: boolean; expect: { status: number; fields: string[] }; got?: { status: number; fields: string[] } | null };
+export type Check = {
+  row: number;
+  id: string;
+  label: string;
+  curl: string;
+  writes?: boolean;
+  expect: { status: number; fields: string[] };
+  got?: { status: number; fields: string[] } | null;
+};
 
 const fields = (f: string[]) => (f.length ? `{${f.join(", ")}}` : "[ ]");
-export const passed = (c: Check) => Boolean(c.got && c.got.status === c.expect.status && c.got.fields.join(",") === c.expect.fields.join(","));
+export const passed = (c: Check) =>
+  Boolean(c.got && c.got.status === c.expect.status && c.got.fields.join(",") === c.expect.fields.join(","));
 
 /** Step 4, `api-<slug>-design.html`: the agreed shapes and the check plan the send approves. */
 export function designScreen(resource: string, endpoints: Endpoint[], start: string, checks: Check[]): string {
@@ -133,7 +168,11 @@ export function checkBoard(resource: string, checks: Check[], version = ""): str
   const body = rows
     .map((r) => {
       const of = checks.filter((c) => c.row === r);
-      const mark = of.some((c) => c.got === undefined) ? '<span class="wf-wait">…</span>' : of.every(passed) ? '<span class="wf-ok">✓</span>' : '<span class="wf-bad">✗</span>';
+      const mark = of.some((c) => c.got === undefined)
+        ? '<span class="wf-wait">…</span>'
+        : of.every(passed)
+          ? '<span class="wf-ok">✓</span>'
+          : '<span class="wf-bad">✗</span>';
       return `<tr class="wf-row" id="r${r}"><td colspan="3">r${r} ${esc(of[0]!.label)}</td><td>${mark}</td></tr>\n${of.map((c) => `<tr><td><pre>${esc(c.curl)}</pre></td><td>${c.expect.status} ${esc(fields(c.expect.fields))}</td>${cell(c)}</tr>`).join("\n")}`;
     })
     .join("\n");
@@ -150,7 +189,25 @@ export function checkBoard(resource: string, checks: Check[], version = ""): str
 <thead><tr><th>Request</th><th>Expects</th><th>Got</th><th></th></tr></thead><tbody>
 ${body}
 </tbody></table>
-${done ? bad.map((r) => checkCard(r, checks.find((c) => c.row === r)!.label, checks.filter((c) => c.row === r && !passed(c)).map((c) => `<code>${esc(c.curl.replace(/^curl .* (http\S+)$/, "$1"))}</code> expected ${c.expect.status}, got ${c.got ? c.got.status : "no answer"}.`).join(" "))).join("\n") : ""}`;
+${
+  done
+    ? bad
+        .map((r) =>
+          checkCard(
+            r,
+            checks.find((c) => c.row === r)!.label,
+            checks
+              .filter((c) => c.row === r && !passed(c))
+              .map(
+                (c) =>
+                  `<code>${esc(c.curl.replace(/^curl .* (http\S+)$/, "$1"))}</code> expected ${c.expect.status}, got ${c.got ? c.got.status : "no answer"}.`,
+              )
+              .join(" "),
+          ),
+        )
+        .join("\n")
+    : ""
+}`;
 }
 
 // The fixture's API: tests/fixtures/api-app/openapi.json and the client that calls it.
@@ -158,9 +215,36 @@ export const RESOURCE = "orders";
 export const CHANGE = "Page GET /orders: it returns every order at once, and the list grows.";
 const ORDER = "Order {id, customer, totalCents, status}";
 export const ENDPOINTS: Endpoint[] = [
-  { id: "get-orders", method: "GET", path: "/orders", request: "", responses: [["200", "Order[]"]], callers: ["client/orders-client.js"] },
-  { id: "get-orders-id", method: "GET", path: "/orders/{id}", request: "", responses: [["200", ORDER], ["404", "{error: string}"]], callers: [] },
-  { id: "post-orders", method: "POST", path: "/orders", request: "{customer, items: [{sku, qty}]}", responses: [["201", ORDER], ["400", "{error: string}"]], callers: ["client/orders-client.js"] },
+  {
+    id: "get-orders",
+    method: "GET",
+    path: "/orders",
+    request: "",
+    responses: [["200", "Order[]"]],
+    callers: ["client/orders-client.js"],
+  },
+  {
+    id: "get-orders-id",
+    method: "GET",
+    path: "/orders/{id}",
+    request: "",
+    responses: [
+      ["200", ORDER],
+      ["404", "{error: string}"],
+    ],
+    callers: [],
+  },
+  {
+    id: "post-orders",
+    method: "POST",
+    path: "/orders",
+    request: "{customer, items: [{sku, qty}]}",
+    responses: [
+      ["201", ORDER],
+      ["400", "{error: string}"],
+    ],
+    callers: ["client/orders-client.js"],
+  },
 ];
 export const LABELS = { "get-orders": "GET /orders", "post-orders": "POST /orders" };
 export const DESIGNS: Design[] = [
@@ -171,8 +255,22 @@ export const DESIGNS: Design[] = [
     body: "Stable pages while orders are added; one error shape for every field.",
     rec: true,
     parts: {
-      "get-orders": { request: "?cursor, ?limit 1–50 (default 20)", responses: [["200", "{items: Order[], next: string | null}"], ["400", "{error}"]], breaking: "client/orders-client.js reads an array" },
-      "post-orders": { request: "{customer, items: [{sku, qty}]}", responses: [["201", "Order"], ["422", "{errors: [{field, message}]}"]], breaking: "client/orders-client.js reads body.error" },
+      "get-orders": {
+        request: "?cursor, ?limit 1–50 (default 20)",
+        responses: [
+          ["200", "{items: Order[], next: string | null}"],
+          ["400", "{error}"],
+        ],
+        breaking: "client/orders-client.js reads an array",
+      },
+      "post-orders": {
+        request: "{customer, items: [{sku, qty}]}",
+        responses: [
+          ["201", "Order"],
+          ["422", "{errors: [{field, message}]}"],
+        ],
+        breaking: "client/orders-client.js reads body.error",
+      },
     },
   },
   {
@@ -181,8 +279,21 @@ export const DESIGNS: Design[] = [
     title: "Numbered pages",
     body: "Page numbers and a total, for a pager with page links.",
     parts: {
-      "get-orders": { request: "?page, ?limit 1–50", responses: [["200", "{items: Order[], page, total}"], ["400", "{error}"]], breaking: "client/orders-client.js reads an array" },
-      "post-orders": { request: "{customer, items: [{sku, qty}]}", responses: [["201", "Order"], ["400", "{error: string}"]] },
+      "get-orders": {
+        request: "?page, ?limit 1–50",
+        responses: [
+          ["200", "{items: Order[], page, total}"],
+          ["400", "{error}"],
+        ],
+        breaking: "client/orders-client.js reads an array",
+      },
+      "post-orders": {
+        request: "{customer, items: [{sku, qty}]}",
+        responses: [
+          ["201", "Order"],
+          ["400", "{error: string}"],
+        ],
+      },
     },
   },
   {
@@ -192,7 +303,14 @@ export const DESIGNS: Design[] = [
     body: "The body stays an array; the next page is in a Link header.",
     parts: {
       "get-orders": { request: "?limit, ?offset", responses: [["200", "Order[] + Link: <…>; rel=next"]] },
-      "post-orders": { request: "{customer, items: [{sku, qty}]}", responses: [["201", "Order"], ["422", "{errors: [{field, message}]}"]], breaking: "client/orders-client.js reads body.error" },
+      "post-orders": {
+        request: "{customer, items: [{sku, qty}]}",
+        responses: [
+          ["201", "Order"],
+          ["422", "{errors: [{field, message}]}"],
+        ],
+        breaking: "client/orders-client.js reads body.error",
+      },
     },
   },
 ];
@@ -201,16 +319,47 @@ export const DESIGN_WHY =
 
 /** The design after the pick: A's GET /orders with B's POST /orders. */
 export const AGREED: Endpoint[] = [
-  { ...ENDPOINTS[0]!, request: "?cursor, ?limit 1–50 (default 20)", responses: [["200", "{items: Order[], next: string | null}"], ["400", "{error: string}"]] },
+  {
+    ...ENDPOINTS[0]!,
+    request: "?cursor, ?limit 1–50 (default 20)",
+    responses: [
+      ["200", "{items: Order[], next: string | null}"],
+      ["400", "{error: string}"],
+    ],
+  },
   ENDPOINTS[1]!,
   ENDPOINTS[2]!,
 ];
 
 /** The contract rows for AGREED, mapped as SKILL.md step 4 says. */
 export const ROWS = [
-  { id: "get-orders", region: "/orders", label: "GET /orders", content: "?cursor, ?limit 1–50 (default 20) → {items: Order[], next: string | null}", look: "200; 400 {error}", lines: 2, replaces: "Order[], no paging" },
-  { id: "get-orders-id", region: "/orders/{id}", label: "GET /orders/{id}", content: "→ Order {id, customer, totalCents, status}", look: "200; 404 {error}", lines: 4, replaces: "unchanged" },
-  { id: "post-orders", region: "/orders", label: "POST /orders", content: "{customer, items: [{sku, qty}]} → Order", look: "201; 400 {error}", lines: 4, replaces: "unchanged" },
+  {
+    id: "get-orders",
+    region: "/orders",
+    label: "GET /orders",
+    content: "?cursor, ?limit 1–50 (default 20) → {items: Order[], next: string | null}",
+    look: "200; 400 {error}",
+    lines: 2,
+    replaces: "Order[], no paging",
+  },
+  {
+    id: "get-orders-id",
+    region: "/orders/{id}",
+    label: "GET /orders/{id}",
+    content: "→ Order {id, customer, totalCents, status}",
+    look: "200; 404 {error}",
+    lines: 4,
+    replaces: "unchanged",
+  },
+  {
+    id: "post-orders",
+    region: "/orders",
+    label: "POST /orders",
+    content: "{customer, items: [{sku, qty}]} → Order",
+    look: "201; 400 {error}",
+    lines: 4,
+    replaces: "unchanged",
+  },
 ];
 
 const curl = (method: string, path: string, body?: string) =>
@@ -218,17 +367,56 @@ const curl = (method: string, path: string, body?: string) =>
 const ORDER_FIELDS = ["customer", "id", "status", "totalCents"];
 /** The check plan: each status code of each row hit once. `<port>` is filled in when the API is up. */
 export const CHECKS: Check[] = [
-  { row: 1, id: "get-orders", label: "GET /orders", curl: curl("GET", "/orders?limit=2"), expect: { status: 200, fields: ["items", "next"] } },
-  { row: 1, id: "get-orders", label: "GET /orders", curl: curl("GET", "/orders?limit=51"), expect: { status: 400, fields: ["error"] } },
-  { row: 2, id: "get-orders-id", label: "GET /orders/{id}", curl: curl("GET", "/orders/o1"), expect: { status: 200, fields: ORDER_FIELDS } },
-  { row: 2, id: "get-orders-id", label: "GET /orders/{id}", curl: curl("GET", "/orders/nope"), expect: { status: 404, fields: ["error"] } },
-  { row: 3, id: "post-orders", label: "POST /orders", curl: curl("POST", "/orders", '{"customer":"Ada","items":[{"sku":"tea","qty":2}]}'), writes: true, expect: { status: 201, fields: ORDER_FIELDS } },
-  { row: 3, id: "post-orders", label: "POST /orders", curl: curl("POST", "/orders", "{}"), writes: true, expect: { status: 400, fields: ["error"] } },
+  {
+    row: 1,
+    id: "get-orders",
+    label: "GET /orders",
+    curl: curl("GET", "/orders?limit=2"),
+    expect: { status: 200, fields: ["items", "next"] },
+  },
+  {
+    row: 1,
+    id: "get-orders",
+    label: "GET /orders",
+    curl: curl("GET", "/orders?limit=51"),
+    expect: { status: 400, fields: ["error"] },
+  },
+  {
+    row: 2,
+    id: "get-orders-id",
+    label: "GET /orders/{id}",
+    curl: curl("GET", "/orders/o1"),
+    expect: { status: 200, fields: ORDER_FIELDS },
+  },
+  {
+    row: 2,
+    id: "get-orders-id",
+    label: "GET /orders/{id}",
+    curl: curl("GET", "/orders/nope"),
+    expect: { status: 404, fields: ["error"] },
+  },
+  {
+    row: 3,
+    id: "post-orders",
+    label: "POST /orders",
+    curl: curl("POST", "/orders", '{"customer":"Ada","items":[{"sku":"tea","qty":2}]}'),
+    writes: true,
+    expect: { status: 201, fields: ORDER_FIELDS },
+  },
+  {
+    row: 3,
+    id: "post-orders",
+    label: "POST /orders",
+    curl: curl("POST", "/orders", "{}"),
+    writes: true,
+    expect: { status: 400, fields: ["error"] },
+  },
 ];
 export const START = "PORT=0 npm start";
 
 /** The plan with the port the API printed filled in, as the board shows it. */
-export const atPort = (checks: Check[], port: string): Check[] => checks.map((c) => ({ ...c, curl: c.curl.replace("<port>", port) }));
+export const atPort = (checks: Check[], port: string): Check[] =>
+  checks.map((c) => ({ ...c, curl: c.curl.replace("<port>", port) }));
 /** What the first build answers (it caps limit at 100, not 50): the e2e gets these, the docs screenshot shows them. */
 export const FIRST_RUN: Check["got"][] = [
   { status: 200, fields: ["items", "next"] },

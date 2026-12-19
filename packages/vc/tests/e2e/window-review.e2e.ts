@@ -1,5 +1,5 @@
 import { afterAll, afterEach, describe, expect, it } from "vitest";
-import { canRun, closeBrowser, openApp, type App } from "./harness.js";
+import { type App, canRun, closeBrowser, openApp } from "./harness.js";
 
 let app: App | null = null;
 afterEach(async () => {
@@ -9,9 +9,11 @@ afterEach(async () => {
 afterAll(closeBrowser);
 
 /** How many elements vc's session view has rendered into the window's stage. */
-const viewNodes = (a: App) => a.page.evaluate<number>(`document.querySelectorAll(".kd-window-stage > .kd-window-stage *").length`);
+const viewNodes = (a: App) =>
+  a.page.evaluate<number>(`document.querySelectorAll(".kd-window-stage > .kd-window-stage *").length`);
 /** Whether the focus is inside vc's session view. */
-const focusInView = (a: App) => a.page.evaluate<boolean>(`Boolean(document.activeElement?.closest(".kd-window-stage > .kd-window-stage"))`);
+const focusInView = (a: App) =>
+  a.page.evaluate<boolean>(`Boolean(document.activeElement?.closest(".kd-window-stage > .kd-window-stage"))`);
 
 describe.skipIf(!canRun)("end to end: the window's Review tab", () => {
   it("hides the session's view behind it with its keys off, and keeps both", async () => {

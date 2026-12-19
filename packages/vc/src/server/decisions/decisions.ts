@@ -1,14 +1,6 @@
 import { chmodSync, renameSync, writeFileSync } from "node:fs";
 import { basename, join, relative } from "node:path";
-import {
-  logParts,
-  mixText,
-  namedMd,
-  type ResultFieldValues,
-  recommendationNote,
-  scoreTable,
-  verdictText,
-} from "../../shared/result-fields.js";
+import { logParts, namedMd, type ResultFieldValues, recommendationNote } from "../../shared/result-fields.js";
 import { RESULTS_LOG, readJsonl } from "../session/session-store.js";
 import { latestRecords } from "./skill-record-lines.js";
 
@@ -50,8 +42,6 @@ type LogLine = Record<string, unknown>;
 export const readResultsLog = (dir: string): LogLine[] => readJsonl(join(dir, RESULTS_LOG));
 
 const named = namedMd;
-
-export { mixText, scoreTable, verdictText };
 
 function renderPickEntry(
   p: PickLine,

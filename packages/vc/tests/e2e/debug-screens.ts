@@ -40,7 +40,16 @@ ${fact("e5", "<b>The loop in cart.js:</b>", e.source, true)}
 <label class="wf-add section"><div class="label">Facts you know</div><textarea name="facts" rows="3" placeholder="For example: it broke after the discount change"></textarea></label>`;
 }
 
-const card = (k: number, cause: string, forIds: string, against: string, probe: string, likely: number, cost: number, rec = false) => `
+const card = (
+  k: number,
+  cause: string,
+  forIds: string,
+  against: string,
+  probe: string,
+  likely: number,
+  cost: number,
+  rec = false,
+) => `
 <section class="wf-card" id="h${k}">
   <h3 class="wf-cause">h${k}. ${cause}</h3>
   <p class="wf-ev"><b>For:</b> ${forIds}</p>

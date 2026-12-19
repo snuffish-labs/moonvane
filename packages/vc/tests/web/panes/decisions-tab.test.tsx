@@ -3,11 +3,11 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { RecordSummary, SkillRecordSummary } from "../../../src/shared/protocol";
 import "../setup-ui-sdk";
+import { ContractChip } from "../../../src/web/chrome/ContractChip";
+import { AppHotkeysRoot } from "../../../src/web/chrome/Hotkeys";
 import { filterRecords, filterSkillRecords, withoutTitle } from "../../../src/web/panes/DecisionsTab";
 import { HistoryPanel } from "../../../src/web/panes/HistoryPanel";
-import { AppHotkeysRoot } from "../../../src/web/chrome/Hotkeys";
 import { initialState, reduce } from "../../../src/web/state/state";
-import { ContractChip } from "../../../src/web/chrome/ContractChip";
 
 afterEach(cleanup);
 
@@ -27,7 +27,11 @@ const r = (id: string, over: Partial<RecordSummary> = {}): RecordSummary => ({
   ...over,
 });
 
-const list = [r("0003", { supersedes: "0002" }), r("0002", { status: "superseded", supersededBy: "0003", topic: "toolbar", files: ["src/toolbar.tsx"] }), r("0001", { status: "legacy", title: "0001. old", topic: null, files: [], pick: null })];
+const list = [
+  r("0003", { supersedes: "0002" }),
+  r("0002", { status: "superseded", supersededBy: "0003", topic: "toolbar", files: ["src/toolbar.tsx"] }),
+  r("0001", { status: "legacy", title: "0001. old", topic: null, files: [], pick: null }),
+];
 
 function panel(over: Partial<Parameters<typeof HistoryPanel>[0]> = {}) {
   const props = {
@@ -47,7 +51,14 @@ function panel(over: Partial<Parameters<typeof HistoryPanel>[0]> = {}) {
     onOpenRecord: vi.fn(),
     ...over,
   };
-  return { props, ...render(<AppHotkeysRoot><HistoryPanel {...props} /></AppHotkeysRoot>) };
+  return {
+    props,
+    ...render(
+      <AppHotkeysRoot>
+        <HistoryPanel {...props} />
+      </AppHotkeysRoot>,
+    ),
+  };
 }
 
 describe("History: Decisions tab", () => {
@@ -74,7 +85,10 @@ describe("History: Decisions tab", () => {
     expect(screen.getAllByText("superseded").length).toBeGreaterThan(0);
     rerender(
       <AppHotkeysRoot>
-        <HistoryPanel {...props} record={{ id: "0003", md: "# 0003. settings\n\n- **Status:** Approved", mockupUrl: "about:blank" }} />
+        <HistoryPanel
+          {...props}
+          record={{ id: "0003", md: "# 0003. settings\n\n- **Status:** Approved", mockupUrl: "about:blank" }}
+        />
       </AppHotkeysRoot>,
     );
     expect(screen.getByTitle("Mockup of 0003. settings")).toBeTruthy();
@@ -91,11 +105,19 @@ describe("History: Decisions tab", () => {
   it("lists this session's skill records under the repository's, filters and opens them", () => {
     const skills: SkillRecordSummary[] = [
       { id: "skill:triage/42", skill: "triage", slug: "42", file: "triage-42.md", saved: "2026-12-04T10:20:00.000Z" },
-      { id: "skill:explain/server", skill: "explain", slug: "server", file: "explain-server.md", saved: "2026-12-04T09:00:00.000Z" },
+      {
+        id: "skill:explain/server",
+        skill: "explain",
+        slug: "server",
+        file: "explain-server.md",
+        saved: "2026-12-04T09:00:00.000Z",
+      },
     ];
     expect(filterSkillRecords(skills, "triage").map((x) => x.id)).toEqual(["skill:triage/42"]);
     expect(filterSkillRecords(skills, "SERVER").map((x) => x.id)).toEqual(["skill:explain/server"]);
-    expect(reduce(initialState, { type: "records", root: "/r", records: [], skillRecords: skills }).records?.skills).toEqual(skills);
+    expect(
+      reduce(initialState, { type: "records", root: "/r", records: [], skillRecords: skills }).records?.skills,
+    ).toEqual(skills);
     expect(reduce(initialState, { type: "records", root: "/r", records: [] }).records?.skills).toEqual([]);
     const { props, rerender } = panel({ records: { root: "/r", list: [], skills } });
     fireEvent.click(screen.getByRole("tab", { name: "Decisions" }));
@@ -104,7 +126,10 @@ describe("History: Decisions tab", () => {
     expect(screen.getByText("Skill records in this session")).toBeTruthy();
     rerender(
       <AppHotkeysRoot>
-        <HistoryPanel {...props} record={{ id: "skill:triage/42", md: "# Triage 42\n\n- **t1** posted", mockupUrl: null }} />
+        <HistoryPanel
+          {...props}
+          record={{ id: "skill:triage/42", md: "# Triage 42\n\n- **t1** posted", mockupUrl: null }}
+        />
       </AppHotkeysRoot>,
     );
     expect(screen.getByText(/a session note, not in the repository/)).toBeTruthy();
@@ -150,7 +175,12 @@ describe("History: Decisions tab", () => {
   });
 
   it("the chip says which record Save to repo supersedes", () => {
-    render(<ContractChip contract={{ screen: "a.html", state: "approved", rows: 1, open: 0, supersedes: "0003" }} onSave={() => {}} />);
+    render(
+      <ContractChip
+        contract={{ screen: "a.html", state: "approved", rows: 1, open: 0, supersedes: "0003" }}
+        onSave={() => {}}
+      />,
+    );
     expect(screen.getByText("· supersedes 0003")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Save to repo" }).title).toContain("superseding 0003");
   });

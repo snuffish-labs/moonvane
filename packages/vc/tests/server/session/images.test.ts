@@ -1,9 +1,9 @@
-import { describe, expect, it, vi } from "vitest";
 import { userContent } from "@kladler/core";
+import { describe, expect, it, vi } from "vitest";
 import { checkImages, checkMessage } from "../../../src/server/session/caps.js";
 import { Hub } from "../../../src/server/session/hub.js";
-import { CAPS } from "../../../src/shared/protocol.js";
 import { SessionFiles } from "../../../src/server/session/session-files.js";
+import { CAPS } from "../../../src/shared/protocol.js";
 import { tempDir } from "../helpers.js";
 
 const png = { mimeType: "image/png", data: "iVBORw0KGgo=" };
@@ -34,7 +34,11 @@ describe("pasted images", () => {
   });
 
   it("the hub passes images to the agent and rejects bad ones", () => {
-    const hub = new Hub({ files: new SessionFiles(tempDir(), "s1"), context: { cwd: "/r", forkOf: null, sessionId: null }, screenUrl: (id) => id });
+    const hub = new Hub({
+      files: new SessionFiles(tempDir(), "s1"),
+      context: { cwd: "/r", forkOf: null, sessionId: null },
+      screenUrl: (id) => id,
+    });
     const send = vi.fn();
     hub.attachAgent({ sessionId: null, send, interrupt: async () => {}, close: () => {} });
     const got: unknown[] = [];

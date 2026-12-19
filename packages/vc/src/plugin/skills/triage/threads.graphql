@@ -2,7 +2,7 @@
 # gh api graphql -F owner=<o> -F name=<r> -F number=<n> -F query=@<this file>
 # Past 100 threads: run it again with -F after=<reviewThreads.pageInfo.endCursor>.
 # Past the last 100 comments: run it again with -F before=<comments.pageInfo.startCursor>.
-query ($owner: String!, $name: String!, $number: Int!, $after: String, $before: String) {
+query PullRequestThreads($owner: String!, $name: String!, $number: Int!, $after: String, $before: String) {
   repository(owner: $owner, name: $name) {
     pullRequest(number: $number) {
       number
@@ -10,23 +10,49 @@ query ($owner: String!, $name: String!, $number: Int!, $after: String, $before: 
       url
       state
       isDraft
-      author { login }
+      author {
+        login
+      }
       baseRefName
       headRefName
       headRefOid
-      headRepository { nameWithOwner }
+      headRepository {
+        nameWithOwner
+      }
       reviewDecision
       reviews(last: 50) {
-        nodes { author { login } state submittedAt url }
+        nodes {
+          author {
+            login
+          }
+          state
+          submittedAt
+          url
+        }
       }
       comments(last: 100, before: $before) {
         totalCount
-        pageInfo { hasPreviousPage startCursor }
-        nodes { id databaseId url author { login } body createdAt }
+        pageInfo {
+          hasPreviousPage
+          startCursor
+        }
+        nodes {
+          id
+          databaseId
+          url
+          author {
+            login
+          }
+          body
+          createdAt
+        }
       }
       reviewThreads(first: 100, after: $after) {
         totalCount
-        pageInfo { hasNextPage endCursor }
+        pageInfo {
+          hasNextPage
+          endCursor
+        }
         nodes {
           id
           isResolved
@@ -42,11 +68,15 @@ query ($owner: String!, $name: String!, $number: Int!, $after: String, $before: 
               id
               databaseId
               url
-              author { login }
+              author {
+                login
+              }
               body
               createdAt
               diffHunk
-              originalCommit { oid }
+              originalCommit {
+                oid
+              }
             }
           }
         }

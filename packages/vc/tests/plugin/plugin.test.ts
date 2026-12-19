@@ -23,19 +23,26 @@ const sharedRefs = (md: string) => [...new Set([...md.matchAll(/\.\.\/_shared\/(
 function frontmatter(md: string): Record<string, string> {
   const m = /^---\n([\s\S]*?)\n---\n/.exec(md);
   if (!m) return {};
-  return Object.fromEntries(m[1]!.split("\n").flatMap((l) => (/^([\w-]+):\s*(.+)$/.exec(l) ? [[RegExp.$1, RegExp.$2.trim()]] : [])));
+  return Object.fromEntries(
+    m[1]!.split("\n").flatMap((l) => (/^([\w-]+):\s*(.+)$/.exec(l) ? [[RegExp.$1, RegExp.$2.trim()]] : [])),
+  );
 }
 
 describe("bundled plugin", () => {
   it("plugin.json names the plugin vc", () => {
-    const manifest = JSON.parse(readFileSync(join(PLUGIN, ".claude-plugin", "plugin.json"), "utf8")) as { name?: string };
+    const manifest = JSON.parse(readFileSync(join(PLUGIN, ".claude-plugin", "plugin.json"), "utf8")) as {
+      name?: string;
+    };
     expect(manifest.name).toBe("vc");
   });
 
   it("brings no hooks and no MCP servers: nothing runs in a folder the user did not trust", () => {
     expect(existsSync(join(PLUGIN, "hooks"))).toBe(false);
     expect(existsSync(join(PLUGIN, ".mcp.json"))).toBe(false);
-    const manifest = JSON.parse(readFileSync(join(PLUGIN, ".claude-plugin", "plugin.json"), "utf8")) as Record<string, unknown>;
+    const manifest = JSON.parse(readFileSync(join(PLUGIN, ".claude-plugin", "plugin.json"), "utf8")) as Record<
+      string,
+      unknown
+    >;
     expect(manifest).not.toHaveProperty("hooks");
     expect(manifest).not.toHaveProperty("mcpServers");
   });
@@ -87,7 +94,8 @@ describe("bundled plugin", () => {
   // Helper files ship in the skill's folder (triage's .graphql): the plugin is loaded from src/plugin as it is.
   it.each(skills)("skill %s: every file it runs from its folder is there", (skill) => {
     const md = readFileSync(join(PLUGIN, "skills", skill, "SKILL.md"), "utf8");
-    for (const m of md.matchAll(/<this skill's folder>\/([\w.-]+)/g)) expect(existsSync(join(PLUGIN, "skills", skill, m[1]!)), `skills/${skill}/${m[1]}`).toBe(true);
+    for (const m of md.matchAll(/<this skill's folder>\/([\w.-]+)/g))
+      expect(existsSync(join(PLUGIN, "skills", skill, m[1]!)), `skills/${skill}/${m[1]}`).toBe(true);
   });
 
   it("_shared is not a skill: no SKILL.md, only Markdown parts", () => {

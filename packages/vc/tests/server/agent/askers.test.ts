@@ -1,7 +1,7 @@
+import type { SDKMessage } from "@anthropic-ai/claude-agent-sdk";
+import { SubagentTracker } from "@kladler/core";
 import { describe, expect, it } from "vitest";
 import { AskerIndex, callToolUseId } from "../../../src/server/agent/askers.js";
-import { SubagentTracker } from "@kladler/core";
-import type { SDKMessage } from "@anthropic-ai/claude-agent-sdk";
 
 describe("AskerIndex: who made a vc tool call (D0, D4)", () => {
   it("reads claudecode/toolUseId from the handler's extra", () => {
@@ -34,14 +34,30 @@ describe("AskerIndex: who made a vc tool call (D0, D4)", () => {
 
   it("SubagentTracker reports each subagent tool call, from agent_id or once task_started ties its Agent call", () => {
     const calls: [string, string][] = [];
-    const tr = new SubagentTracker(() => {}, () => 1, (c, t) => void calls.push([c, t]));
+    const tr = new SubagentTracker(
+      () => {},
+      () => 1,
+      (c, t) => void calls.push([c, t]),
+    );
     const assistant = (parent: string, id: string, agentId?: string) =>
-      ({ type: "assistant", parent_tool_use_id: parent, ...(agentId ? { agent_id: agentId } : {}), message: { content: [{ type: "tool_use", id, name: "mcp__vc__show_screen", input: {} }] } }) as unknown as SDKMessage;
+      ({
+        type: "assistant",
+        parent_tool_use_id: parent,
+        ...(agentId ? { agent_id: agentId } : {}),
+        message: { content: [{ type: "tool_use", id, name: "mcp__vc__show_screen", input: {} }] },
+      }) as unknown as SDKMessage;
     tr.handle(assistant("agent-call-1", "toolu_a", "task-1"));
     // No agent_id and no task_started yet: held until the task is known.
     tr.handle(assistant("agent-call-2", "toolu_b"));
     expect(calls).toEqual([["toolu_a", "task-1"]]);
-    tr.handle({ type: "system", subtype: "task_started", task_id: "task-2", tool_use_id: "agent-call-2", subagent_type: "Explore", description: "x" } as unknown as SDKMessage);
+    tr.handle({
+      type: "system",
+      subtype: "task_started",
+      task_id: "task-2",
+      tool_use_id: "agent-call-2",
+      subagent_type: "Explore",
+      description: "x",
+    } as unknown as SDKMessage);
     expect(calls).toEqual([
       ["toolu_a", "task-1"],
       ["toolu_b", "task-2"],

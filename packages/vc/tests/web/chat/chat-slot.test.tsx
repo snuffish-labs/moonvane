@@ -72,7 +72,9 @@ describe("the chat slot", () => {
     expect(s.sent.at(-1)).toEqual({ type: "rewind", messageId: "u1" });
     expect(last?.draft).toBe("first idea");
     // The cards come as data for Klådler to render, and its answers go to the session.
-    expect(last?.cards).toEqual([{ id: "t", kind: "trust", cwd: "/r", settings: { files: [], hooks: [], mcpServers: [], unreadable: [] } }]);
+    expect(last?.cards).toEqual([
+      { id: "t", kind: "trust", cwd: "/r", settings: { files: [], hooks: [], mcpServers: [], unreadable: [] } },
+    ]);
     expect(screen.queryByText("Load this folder's settings?")).toBeNull();
     act(() => last?.answer("t", { trusted: true }));
     expect(s.sent.at(-1)).toEqual({ type: "answer", id: "t", answer: { trusted: true } });

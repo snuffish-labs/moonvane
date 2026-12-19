@@ -74,6 +74,7 @@ function UserText({ text }: { text: string }) {
         s.kind === "text" ? (
           s.text
         ) : (
+          // biome-ignore lint/suspicious/noArrayIndexKey: fence segments come from one immutable message and are never reordered.
           <CodeBlock key={i}>
             <code className={s.lang ? `language-${s.lang}` : undefined}>{s.code}</code>
           </CodeBlock>
@@ -112,6 +113,7 @@ export function ChatItem({
         {images.length > 0 && (
           <div className="msg-images">
             {images.map((img, i) => (
+              // biome-ignore lint/suspicious/noArrayIndexKey: identical images can be pasted twice in one message; order is fixed.
               <ImageView key={i} src={dataUrl(img)} alt={`Image ${i + 1}`} />
             ))}
           </div>
@@ -173,12 +175,15 @@ function AssistantParts({
       const first = !who;
       who = true;
       out.push(
+        // biome-ignore lint/suspicious/noArrayIndexKey: message parts are append-only and carry no id.
         <div key={i} className="msg-ai md" data-who={first ? "Claude" : undefined}>
           <ChatMarkdown source={part.content} />
         </div>,
       );
-    } else if (part.type === "thinking") out.push(<Thinking key={i} text={part.content} live={isLive} />);
-    else if (part.type === "tool-call") out.push(<ToolLine key={i} part={part} results={results} live={live} />);
+    } else if (part.type === "thinking")
+      // biome-ignore lint/suspicious/noArrayIndexKey: message parts are append-only and carry no id.
+      out.push(<Thinking key={i} text={part.content} live={isLive} />);
+    else if (part.type === "tool-call") out.push(<ToolLine key={part.id} part={part} results={results} live={live} />);
   });
   flush();
   return <>{out}</>;

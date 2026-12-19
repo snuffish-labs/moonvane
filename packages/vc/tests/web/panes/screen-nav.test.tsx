@@ -2,15 +2,15 @@
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { settle } from "@ui-sdk/core/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { App } from "../../../src/web/App";
 import type { ScreenCard, ScreenCardOutcome, ServerMsg } from "../../../src/shared/protocol";
+import { App } from "../../../src/web/App";
 import { StateMark } from "../../../src/web/panes/ContactStrip";
 import { finderRows } from "../../../src/web/panes/ScreenFinder";
 import { topicsOf } from "../../../src/web/state/screen-topics";
 import { PHONE_QUERY } from "../../../src/web/state/useMediaQuery";
 import { stubMatchMedia } from "../match-media";
 import "../setup-ui-sdk";
-import { stubSocket, testSession, testChat, testStarting } from "../session";
+import { stubSocket, testChat, testSession, testStarting } from "../session";
 
 afterEach(() => {
   cleanup();
@@ -35,7 +35,14 @@ function fakeSocket() {
 }
 
 const sentB: ScreenCardOutcome = { status: "sent", choices: ["B"], commentCount: 2 };
-const card = (id: string, file: string, extra: Partial<ScreenCard> = {}): ScreenCard => ({ id, file, index: 1, total: 1, url: `http://127.0.0.1:5001/cap/c/${id}`, ...extra });
+const card = (id: string, file: string, extra: Partial<ScreenCard> = {}): ScreenCard => ({
+  id,
+  file,
+  index: 1,
+  total: 1,
+  url: `http://127.0.0.1:5001/cap/c/${id}`,
+  ...extra,
+});
 // Topic 1: header (v1 sent, v2 waiting). Topic 2: nav (waiting, open first). Topic 3: empty (sent).
 const h1 = card("h1", "header.html", { outcome: sentB });
 const h2 = card("h2", "header-v2.html", { asker: { kind: "subagent", id: "t", label: "Explore" }, openedAt: 2 });
@@ -43,7 +50,20 @@ const n1 = card("n1", "nav.html", { asker: { kind: "main" }, openedAt: 1 });
 const e1 = card("e1", "empty.html", { outcome: { status: "sent", choices: ["A"], commentCount: 0 } });
 const screens = [h1, n1, h2, e1];
 const hello = (extra: Record<string, unknown> = {}) =>
-  ({ type: "hello", context: { cwd: "/r", forkOf: null, sessionId: null }, auth: "subscription", threadId: "t1", messages: [], cards: [], openScreens: [n1, h2], screens, busy: false, handover: null, stopped: false, ...extra }) as unknown as ServerMsg;
+  ({
+    type: "hello",
+    context: { cwd: "/r", forkOf: null, sessionId: null },
+    auth: "subscription",
+    threadId: "t1",
+    messages: [],
+    cards: [],
+    openScreens: [n1, h2],
+    screens,
+    busy: false,
+    handover: null,
+    stopped: false,
+    ...extra,
+  }) as unknown as ServerMsg;
 
 async function start() {
   const sock = fakeSocket();
@@ -79,10 +99,16 @@ describe("the strip and the version fan", () => {
     await start();
     expect(document.querySelector(".strip.contact-strip")).not.toBeNull();
     const strip = screen.getByRole("toolbar", { name: "Screens by topic" });
-    const frames = within(strip).getAllByRole("button").filter((b) => b.classList.contains("strip-frame"));
+    const frames = within(strip)
+      .getAllByRole("button")
+      .filter((b) => b.classList.contains("strip-frame"));
     const names = ["01 header, 2 versions, waiting", "02 nav, waiting", "03 empty, sent A"];
     expect(names.map((name) => frames.indexOf(within(strip).getByRole("button", { name })))).toEqual([0, 1, 2]);
-    expect(frames.map((f) => f.querySelector(".frame-meta")?.textContent)).toEqual(["01v2waiting", "02waiting", "03✓ A"]);
+    expect(frames.map((f) => f.querySelector(".frame-meta")?.textContent)).toEqual([
+      "01v2waiting",
+      "02waiting",
+      "03✓ A",
+    ]);
     expect(frames[1]!.getAttribute("aria-current")).toBe("true");
     expect(frames[0]!.classList.contains("stack")).toBe(true);
     // The board spells the state out: "waiting" in the pick colour.
@@ -162,7 +188,10 @@ describe("the sheet", () => {
 
 describe("a frame's state mark", () => {
   it("shows a one-letter pick as the option's capital letter, and a longer value as it is", () => {
-    const mark = (choices: string[]) => render(<StateMark mark="sent" card={card("x", "x.html", { outcome: { status: "sent", choices, commentCount: 0 } })} />).container.textContent;
+    const mark = (choices: string[]) =>
+      render(
+        <StateMark mark="sent" card={card("x", "x.html", { outcome: { status: "sent", choices, commentCount: 0 } })} />,
+      ).container.textContent;
     expect(mark(["b"])).toBe("✓ B");
     cleanup();
     expect(mark(["t3-fix"])).toBe("✓ t3-fix");
@@ -180,7 +209,12 @@ describe("the Go to finder", () => {
     // G S did not also toggle the sheet.
     expect(visible().classList.contains("sheet-open")).toBe(false);
     const rows = () => [...document.querySelectorAll(".finder-row")].map((o) => o.textContent);
-    expect(rows()).toEqual(["01header-v2.htmlv2 · waiting", "01header.htmlv1 · ✓ B", "02nav.htmlv1 · waiting", "03empty.htmlv1 · ✓ A"]);
+    expect(rows()).toEqual([
+      "01header-v2.htmlv2 · waiting",
+      "01header.htmlv1 · ✓ B",
+      "02nav.htmlv1 · waiting",
+      "03empty.htmlv1 · ✓ A",
+    ]);
     fireEvent.change(input, { target: { value: "head" } });
     await act(settle);
     expect(rows()).toEqual(["01header-v2.htmlv2 · waiting", "01header.htmlv1 · ✓ B"]);
@@ -225,7 +259,8 @@ describe("the Go to finder", () => {
 
   it("matches topic numbers and file names; chips let their own screens through", () => {
     const topics = topicsOf(screens);
-    const files = (q: string, f: Parameters<typeof finderRows>[3] = []) => finderRows(topics, [n1, h2], q, f).map((r) => r.card.file);
+    const files = (q: string, f: Parameters<typeof finderRows>[3] = []) =>
+      finderRows(topics, [n1, h2], q, f).map((r) => r.card.file);
     // "2" is topic 2 and part of header-v2's name.
     expect(files("2")).toEqual(["header-v2.html", "nav.html"]);
     expect(files("03")).toEqual(["empty.html"]);
@@ -237,7 +272,8 @@ describe("the Go to finder", () => {
 describe("a topic's second version", () => {
   it("turns the focused strip frame into a stack and keeps focus on it", async () => {
     const { sock } = await start();
-    const frame = () => within(screen.getByRole("toolbar", { name: "Screens by topic" })).getByRole("button", { name: /^02 nav/ });
+    const frame = () =>
+      within(screen.getByRole("toolbar", { name: "Screens by topic" })).getByRole("button", { name: /^02 nav/ });
     frame().focus();
     expect(frame().classList.contains("stack")).toBe(false);
     const n2 = card("n2", "nav-v2.html", { asker: { kind: "subagent", id: "t", label: "Explore" }, openedAt: 3 });
@@ -330,7 +366,9 @@ describe("on the phone", () => {
     await startPhone();
     fireEvent.click(screen.getByRole("button", { name: "⌕ Go to" }));
     await act(settle);
-    fireEvent.click(within(screen.getByRole("dialog", { name: "Go to screen" })).getByRole("button", { name: "Close" }));
+    fireEvent.click(
+      within(screen.getByRole("dialog", { name: "Go to screen" })).getByRole("button", { name: "Close" }),
+    );
     await act(settle);
     expect(screen.queryByRole("dialog", { name: "Go to screen" })).toBeNull();
     expect(src()).toBe(n1.url);

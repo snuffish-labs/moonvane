@@ -1,8 +1,15 @@
 import { describe, expect, it, vi } from "vitest";
 import { exclusiveModes, type FrameMsg, type ParentMsg, type ScreenState } from "../../src/shared/frame-protocol";
-import { FrameSession, type Carry, type DraftStore, type ScreenDraft } from "../../src/shared/frame-session";
+import { type Carry, type DraftStore, FrameSession, type ScreenDraft } from "../../src/shared/frame-session";
 
-const state = (over: Partial<ScreenState> = {}): ScreenState => ({ choices: [], fields: {}, ranks: {}, sliders: {}, comments: [], ...over });
+const state = (over: Partial<ScreenState> = {}): ScreenState => ({
+  choices: [],
+  fields: {},
+  ranks: {},
+  sliders: {},
+  comments: [],
+  ...over,
+});
 
 /** A transport that records what the session posts and lets a test speak as the frame. */
 function rig(opts: { store?: DraftStore | null; carry?: Carry; timeoutMs?: number } = {}) {
@@ -44,7 +51,10 @@ describe("shared/frame-session.ts", () => {
 
   it("with no draft and a carry, the new version starts from the earlier answer, and the echo is the baseline", () => {
     const { store, saves } = memory();
-    const carry: Carry = { from: "v1.html", state: state({ choices: ["b"], comments: [{ selector: "#x", note: "n", carried: true }] }) };
+    const carry: Carry = {
+      from: "v1.html",
+      state: state({ choices: ["b"], comments: [{ selector: "#x", note: "n", carried: true }] }),
+    };
     const { session, posted, report } = rig({ store, carry });
     report(state());
     expect(posted).toEqual([{ vc: "parent", type: "restore", state: carry.state, from: "v1.html", carried: true }]);
@@ -66,7 +76,10 @@ describe("shared/frame-session.ts", () => {
   });
 
   it("keeps nothing without a store (a preview, a sent screen) and never restores", () => {
-    const { session, posted, report } = rig({ store: null, carry: { from: "v1.html", state: state({ choices: ["x"] }) } });
+    const { session, posted, report } = rig({
+      store: null,
+      carry: { from: "v1.html", state: state({ choices: ["x"] }) },
+    });
     report(state({ choices: ["a"] }));
     expect(posted).toEqual([]);
     expect(session.snapshot().state.choices).toEqual(["a"]);
@@ -93,7 +106,13 @@ describe("shared/frame-session.ts", () => {
     const { session, posted, frame } = rig();
     const p = session.collect();
     expect(posted).toEqual([{ vc: "parent", type: "collect" }]);
-    frame({ vc: "screen", type: "collected", state: state({ choices: ["a"], mixSeen: true }), summary: "s", combined: "<p>c</p>" });
+    frame({
+      vc: "screen",
+      type: "collected",
+      state: state({ choices: ["a"], mixSeen: true }),
+      summary: "s",
+      combined: "<p>c</p>",
+    });
     expect(await p).toMatchObject({ choices: ["a"], combined: "<p>c</p>" });
   });
 
@@ -139,7 +158,11 @@ describe("shared/frame-session.ts", () => {
     frame({ vc: "screen", type: "draw-mode", on: true, tool: "arrow" });
     frame({ vc: "screen", type: "draw-mode", on: true, tool: "spray" as never });
     expect(session.snapshot()).toMatchObject({ drawMode: true, drawTool: "arrow" });
-    frame({ vc: "screen", type: "tokens", tokens: [{ name: "--a", kind: "color", value: "#fff", initial: "#fff" }, { name: 3 } as never] });
+    frame({
+      vc: "screen",
+      type: "tokens",
+      tokens: [{ name: "--a", kind: "color", value: "#fff", initial: "#fff" }, { name: 3 } as never],
+    });
     expect(session.snapshot().tokens).toHaveLength(1);
     frame({ vc: "screen", type: "key", key: "x", code: "KeyX", shift: false, alt: false });
     frame({ vc: "screen", type: "event", event: { type: "click" } });

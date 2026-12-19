@@ -102,10 +102,10 @@ export class SessionSwitcher {
    */
   continueFrom(from: string): void {
     this.continuing = from;
-    this.useSession(this.hub.opts.context.sessionId);
+    this.setSession(this.hub.opts.context.sessionId);
   }
 
-  useSession(id: string | null): void {
+  setSession(id: string | null): void {
     const { files } = this.hub.opts;
     files.session = id;
     this.screens.setSession(id);

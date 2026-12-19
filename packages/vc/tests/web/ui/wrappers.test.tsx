@@ -50,7 +50,7 @@ function Pop({ sticky }: { sticky: boolean }) {
       <AppPopover label="Things" popupLabel="Thing list" trigger="Open" sticky={sticky}>
         <p>Inside</p>
       </AppPopover>
-      <button>Elsewhere</button>
+      <button type="button">Elsewhere</button>
     </>
   );
 }

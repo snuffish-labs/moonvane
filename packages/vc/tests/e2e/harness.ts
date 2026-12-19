@@ -1,15 +1,15 @@
 import { execFileSync } from "node:child_process";
 import { cpSync, existsSync } from "node:fs";
 import { join } from "node:path";
-import { chromium, type Browser, type Page } from "playwright-core";
+import { type Browser, chromium, type Page } from "playwright-core";
 import { afterAll, afterEach } from "vitest";
 import { newSecret } from "../../src/server/http/auth.js";
-import { CompareBrowser, resolveChrome, type ShootFn } from "../../src/server/screens/browser.js";
 import { AppServer } from "../../src/server/http/http.js";
-import { Hub, type HubOptions } from "../../src/server/session/hub.js";
-import { diffScreens } from "../../src/server/screens/screen-diff.js";
+import { CompareBrowser, resolveChrome, type ShootFn } from "../../src/server/screens/browser.js";
 import { cropDrawings } from "../../src/server/screens/drawings.js";
+import { diffScreens } from "../../src/server/screens/screen-diff.js";
 import type { ScreenOutcome } from "../../src/server/screens/show-screen.js";
+import { Hub, type HubOptions } from "../../src/server/session/hub.js";
 import { SessionFiles } from "../../src/server/session/session-files.js";
 import { tempDir } from "../server/helpers.js";
 import { bridgeSession, PAGE, servePage } from "./page.js";
@@ -19,7 +19,10 @@ const BUILT = existsSync(join(PAGE, "index.html")) && existsSync(join(ROOT, "dis
 
 /** The Chrome the end-to-end tests drive; null skips them locally. In CI a missing Chrome or build is an error. */
 export const CHROME = resolveChrome(process.env);
-if (process.env.CI && (!CHROME || !BUILT)) throw new Error(`End-to-end tests need ${CHROME ? "" : "Chrome (set VC_CHROME) "}${BUILT ? "" : "a build (npm run build at the root and in packages/vc)"}`);
+if (process.env.CI && (!CHROME || !BUILT))
+  throw new Error(
+    `End-to-end tests need ${CHROME ? "" : "Chrome (set VC_CHROME) "}${BUILT ? "" : "a build (npm run build at the root and in packages/vc)"}`,
+  );
 export const canRun = Boolean(CHROME && BUILT);
 
 let shared: Browser | null = null;
@@ -32,7 +35,14 @@ export async function closeBrowser(): Promise<void> {
   shared = null;
 }
 
-export type App = { hub: Hub; files: SessionFiles; server: AppServer; page: Page; shoot: ShootFn; close: () => Promise<void> };
+export type App = {
+  hub: Hub;
+  files: SessionFiles;
+  server: AppServer;
+  page: Page;
+  shoot: ShootFn;
+  close: () => Promise<void>;
+};
 
 /**
  * The real app on canned data: AppServer, Hub and the built web client, with no Claude session. A fake
@@ -59,21 +69,39 @@ export async function openApp(opts: Partial<HubOptions> = {}): Promise<App> {
       };
       return cropDrawings({ shoot: shots.shoot, screenUrl: url, dir: files.dir }, file, shapes);
     },
-    diffScreens: (before, after, width) => diffScreens({ shoot: shots.shoot, mockupUrl: (id) => (hub.screens.html(id) === null ? null : server!.screenUrl(id)) }, before, after, width),
+    diffScreens: (before, after, width) =>
+      diffScreens(
+        { shoot: shots.shoot, mockupUrl: (id) => (hub.screens.html(id) === null ? null : server!.screenUrl(id)) },
+        before,
+        after,
+        width,
+      ),
     ...opts,
   });
   const site = await servePage();
-  server = new AppServer({ hub, screenCap: newSecret(), runtimeDist: join(ROOT, "dist", "runtime"), pageOrigin: site.origin });
+  server = new AppServer({
+    hub,
+    screenCap: newSecret(),
+    runtimeDist: join(ROOT, "dist", "runtime"),
+    pageOrigin: site.origin,
+  });
   await server.listen();
   // The Live pane as main.ts wires it; the origin card is answered by `askOrigin` (allow by default).
   hub.live.configure({
     proxy: server.live,
     reservedPorts: () => server!.ports,
     askOrigin: async () => true,
-    crop: (url, shapes) => cropDrawings({ shoot: shots.shoot, screenUrl: () => url, dir: files.dir, kind: "page" }, "live.html", shapes),
+    crop: (url, shapes) =>
+      cropDrawings({ shoot: shots.shoot, screenUrl: () => url, dir: files.dir, kind: "page" }, "live.html", shapes),
   });
   hub.setAuth("subscription");
-  hub.attachAgent({ sessionId: null, isClosed: false, send: () => {}, interrupt: async () => {}, close: () => {} } as never);
+  hub.attachAgent({
+    sessionId: null,
+    isClosed: false,
+    send: () => {},
+    interrupt: async () => {},
+    close: () => {},
+  } as never);
   // Klådler's sidebar (240px), the chat beside a screen (360px) and the docked inspector (256px) still leave the
   // screen frame the room the screen tests were written for (1092px when the chat closed for a screen).
   const page = await (await browser()).newPage({ viewport: { width: 2092, height: 900 } });
@@ -115,10 +143,18 @@ export function appPerTest(cleanup?: () => void): (opts?: Partial<HubOptions>) =
 }
 
 /** git in `cwd` with a throwaway committer. */
-export const git = (cwd: string, ...args: string[]) => execFileSync("git", ["-C", cwd, "-c", "user.name=t", "-c", "user.email=t@example.invalid", ...args], { encoding: "utf8" });
+export const git = (cwd: string, ...args: string[]) =>
+  execFileSync("git", ["-C", cwd, "-c", "user.name=t", "-c", "user.email=t@example.invalid", ...args], {
+    encoding: "utf8",
+  });
 
 /** `fixture` in a fresh repository with one commit; `filter` leaves paths out of the copy. */
-export function fixtureRepo(prefix: string, fixture: string, message: string, filter?: (src: string) => boolean): string {
+export function fixtureRepo(
+  prefix: string,
+  fixture: string,
+  message: string,
+  filter?: (src: string) => boolean,
+): string {
   const dir = tempDir(prefix);
   cpSync(fixture, dir, { recursive: true, ...(filter ? { filter } : {}) });
   git(dir, "init", "-q");

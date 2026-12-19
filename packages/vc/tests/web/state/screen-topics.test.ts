@@ -1,15 +1,28 @@
 import { describe, expect, it } from "vitest";
 import type { ScreenCard, ScreenCardOutcome, ServerMsg } from "../../../src/shared/protocol";
 import { previousVersion } from "../../../src/web/panes/ComparePane";
-import { openTarget, stateOf, topicOf, topicsOf, topicState } from "../../../src/web/state/screen-topics";
+import { openTarget, stateOf, topicOf, topicState, topicsOf } from "../../../src/web/state/screen-topics";
 import { initialState, reduce, type State } from "../../../src/web/state/state";
 
-const card = (id: string, file: string, extra: Partial<ScreenCard> = {}): ScreenCard => ({ id, file, index: 1, total: 1, url: `/cap/c/${id}`, ...extra });
+const card = (id: string, file: string, extra: Partial<ScreenCard> = {}): ScreenCard => ({
+  id,
+  file,
+  index: 1,
+  total: 1,
+  url: `/cap/c/${id}`,
+  ...extra,
+});
 const names = (screens: ScreenCard[]) => topicsOf(screens).map((t) => [t.number, t.name, t.versions.map((v) => v.id)]);
 
 describe("topicsOf: screens grouped into topics", () => {
   it("a -vN chain is one topic, in first-shown order, versions oldest first", () => {
-    const s = [card("1", "header.html"), card("2", "nav.html"), card("3", "header-v2.html"), card("4", "header-v3.html"), card("5", "nav-v2.html")];
+    const s = [
+      card("1", "header.html"),
+      card("2", "nav.html"),
+      card("3", "header-v2.html"),
+      card("4", "header-v3.html"),
+      card("5", "nav-v2.html"),
+    ];
     expect(names(s)).toEqual([
       [1, "header", ["1", "3", "4"]],
       [2, "nav", ["2", "5"]],
@@ -64,7 +77,11 @@ describe("topicsOf: screens grouped into topics", () => {
 
 describe("open target and marks", () => {
   const sent: ScreenCardOutcome = { status: "sent", choices: ["B"], commentCount: 0 };
-  const s = [card("1", "a.html", { outcome: sent }), card("2", "a-v2.html"), card("3", "a-v3.html", { outcome: { status: "superseded", choices: [], commentCount: 0 } })];
+  const s = [
+    card("1", "a.html", { outcome: sent }),
+    card("2", "a-v2.html"),
+    card("3", "a-v3.html", { outcome: { status: "superseded", choices: [], commentCount: 0 } }),
+  ];
   const [topic] = topicsOf(s);
 
   it("a step opens the newest waiting version, else the latest", () => {
@@ -83,8 +100,24 @@ describe("open target and marks", () => {
 
 describe("reducer: screen-closed patches the outcome", () => {
   const hello = (screens: ScreenCard[], openScreens: ScreenCard[]) =>
-    ({ type: "hello", context: { cwd: "/r", forkOf: null, sessionId: null }, auth: "subscription", threadId: "t1", messages: [], cards: [], openScreens, screens, busy: false, handover: null, stopped: false }) as unknown as ServerMsg;
-  const o = (status: ScreenCardOutcome["status"]): ScreenCardOutcome => ({ status, choices: status === "sent" ? ["A"] : [], commentCount: 0 });
+    ({
+      type: "hello",
+      context: { cwd: "/r", forkOf: null, sessionId: null },
+      auth: "subscription",
+      threadId: "t1",
+      messages: [],
+      cards: [],
+      openScreens,
+      screens,
+      busy: false,
+      handover: null,
+      stopped: false,
+    }) as unknown as ServerMsg;
+  const o = (status: ScreenCardOutcome["status"]): ScreenCardOutcome => ({
+    status,
+    choices: status === "sent" ? ["A"] : [],
+    commentCount: 0,
+  });
   const a = card("a", "a.html", { openedAt: 1 });
   const b = card("b", "b.html", { openedAt: 2 });
   const start = (): State => reduce(initialState, hello([a, b], [a, b]));

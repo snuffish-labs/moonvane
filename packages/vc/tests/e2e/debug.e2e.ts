@@ -37,7 +37,10 @@ describe.skipIf(!canRun)("end to end: /vc:debug on a fixture bug", () => {
     // Step 1's read-only commands: the failing test as it is, and the recent commits on the file.
     const run = spawnSync(process.execPath, ["cart.test.mjs"], { cwd, encoding: "utf8" });
     expect(run.status).not.toBe(0);
-    const error = run.stderr.split("\n").filter((l) => /AssertionError|!==/.test(l)).join("\n");
+    const error = run.stderr
+      .split("\n")
+      .filter((l) => /AssertionError|!==/.test(l))
+      .join("\n");
     expect(error).toContain("0 !== 10");
     const commits = git(cwd, "log", "-n", "10", "--format=%h %s", "--", "cart.js").trim();
     const source = readFileSync(join(cwd, "cart.js"), "utf8").split("\n").slice(1, 5).join("\n");
@@ -47,10 +50,18 @@ describe.skipIf(!canRun)("end to end: /vc:debug on a fixture bug", () => {
     const { hub, page, files } = app;
     const evidence = hub.screens.show(
       "debug-cart-total-evidence.html",
-      evidenceScreen({ symptom: "The cart total is too low: the last item is not counted.", repro: "node cart.test.mjs", error, commits, source }),
+      evidenceScreen({
+        symptom: "The cart total is too low: the last item is not counted.",
+        repro: "node cart.test.mjs",
+        error,
+        commits,
+        source,
+      }),
     );
     const f = frame(page);
-    await expect.poll(() => f.locator(".wf-fact[id]").evaluateAll((els) => els.map((e) => e.id))).toEqual(["e1", "e2", "e3", "e4", "e5"]);
+    await expect
+      .poll(() => f.locator(".wf-fact[id]").evaluateAll((els) => els.map((e) => e.id)))
+      .toEqual(["e1", "e2", "e3", "e4", "e5"]);
     expect(await f.locator("#e4").innerText()).toContain("skip the trailing summary row");
     await page.getByRole("button", { name: /Comment/ }).click();
     await f.locator("#e2").click();
@@ -61,7 +72,9 @@ describe.skipIf(!canRun)("end to end: /vc:debug on a fixture bug", () => {
     await page.getByRole("button", { name: "Send to Claude" }).click();
     const r1 = await sent(evidence);
     expect(r1.fields).toMatchObject({ facts: "It started after the summary-row change" });
-    expect(r1.comments).toEqual([expect.objectContaining({ selector: "#e2", note: "Not only the test: the app shows it on a one-item cart too" })]);
+    expect(r1.comments).toEqual([
+      expect.objectContaining({ selector: "#e2", note: "Not only the test: the app shows it on a one-item cart too" }),
+    ]);
 
     // Step 2: one card per hypothesis; each verdict names its card, the sliders carry the scores.
     const hyp = hub.screens.show("debug-cart-total-hypotheses.html", HYPOTHESES);
@@ -83,9 +96,19 @@ describe.skipIf(!canRun)("end to end: /vc:debug on a fixture bug", () => {
     expect(r2.fields).toMatchObject({ "h2-note": "e3 is 0, not a string" });
 
     // Step 6 and a later run's step 0: the record, read back by skill and slug.
-    saveSkillRecord(files, { skill: "debug", slug: "cart-total", markdown: "# Debug: cart total\n\n## Open\n\n- h3 not sure\n\n## Decided\n\n- h2 ruled out: e3 is 0, not a string (`debug-cart-total-hypotheses.html`)\n" });
-    expect(readSkillRecord(files, { skill: "debug", slug: "cart-total" })).toMatchObject({ found: true, file: "debug-cart-total.md" });
-    expect(readFileSync(join(files.dir, "decisions.md"), "utf8")).toContain("- **debug** `cart-total`: `debug-cart-total.md`");
+    saveSkillRecord(files, {
+      skill: "debug",
+      slug: "cart-total",
+      markdown:
+        "# Debug: cart total\n\n## Open\n\n- h3 not sure\n\n## Decided\n\n- h2 ruled out: e3 is 0, not a string (`debug-cart-total-hypotheses.html`)\n",
+    });
+    expect(readSkillRecord(files, { skill: "debug", slug: "cart-total" })).toMatchObject({
+      found: true,
+      file: "debug-cart-total.md",
+    });
+    expect(readFileSync(join(files.dir, "decisions.md"), "utf8")).toContain(
+      "- **debug** `cart-total`: `debug-cart-total.md`",
+    );
     // Nothing above changed the project.
     expect(git(cwd, "status", "--porcelain")).toBe("");
   });

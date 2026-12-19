@@ -7,7 +7,11 @@ import { tempDir } from "../helpers.js";
 function setup() {
   const files = new SessionFiles(tempDir(), "app");
   const closed: [string, ScreenStatus, ScreenCardOutcome][] = [];
-  const broker = new ScreenBroker(files, { onScreen: () => {}, onClosed: (id, s, o) => void closed.push([id, s, o]) }, (id) => `/cap/c/${id}`);
+  const broker = new ScreenBroker(
+    files,
+    { onScreen: () => {}, onClosed: (id, s, o) => void closed.push([id, s, o]) },
+    (id) => `/cap/c/${id}`,
+  );
   return { broker, closed };
 }
 

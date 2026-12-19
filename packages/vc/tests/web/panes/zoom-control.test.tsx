@@ -2,7 +2,7 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { Toolbar } from "@ui-sdk/react/toolbar";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ViewWidths, ZoomControl, ZOOMS } from "../../../src/web/panes/ZoomControl";
+import { ViewWidths, ZOOMS, ZoomControl } from "../../../src/web/panes/ZoomControl";
 import "../setup-ui-sdk";
 
 afterEach(cleanup);
@@ -49,7 +49,12 @@ describe("ViewWidths", () => {
     const onWidth = vi.fn();
     render(<ViewWidths width={null} onWidth={onWidth} what="screen" />);
     const group = screen.getByRole("radiogroup", { name: "Viewport width" });
-    expect(Array.from(group.querySelectorAll("[role=radio]")).map((r) => r.textContent)).toEqual(["Fit", "360", "768", "1280"]);
+    expect(Array.from(group.querySelectorAll("[role=radio]")).map((r) => r.textContent)).toEqual([
+      "Fit",
+      "360",
+      "768",
+      "1280",
+    ]);
     expect(screen.getByRole("radio", { name: "Fit" }).getAttribute("aria-checked")).toBe("true");
     fireEvent.click(screen.getByRole("radio", { name: "768" }));
     expect(onWidth).toHaveBeenLastCalledWith(768);
