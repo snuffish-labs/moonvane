@@ -7,7 +7,7 @@ import { Button } from "../../ui/components/Button.js";
 import type { HostActionVerb } from "../surface/primitives.js";
 import { SurfaceRenderer } from "../surface/SurfaceRenderer.js";
 import { dispatchHostAction, type HostActionHandlers } from "./host-actions.js";
-import type { SurfaceStore } from "./surface-store.js";
+import { STREAMING_TAB_ID, type StreamingSurfacePreview, type SurfaceStore } from "./surface-store.js";
 import "./surface-stage.css";
 
 export type SurfaceCallbacks = {
@@ -31,14 +31,18 @@ function formatAsker(item: SurfaceSnapshotItem): string {
 
 function StageSwitcher({
   surfaces,
+  streaming,
   activeId,
   onSelect,
 }: {
   surfaces: readonly SurfaceSnapshotItem[];
+  streaming: StreamingSurfacePreview | null;
   activeId: string | null;
   onSelect: (id: string) => void;
 }) {
-  if (surfaces.length <= 1) return null;
+  const showStreamingTab = streaming !== null && streaming.slot !== "inline";
+  const tabCount = surfaces.length + (showStreamingTab ? 1 : 0);
+  if (tabCount <= 1) return null;
   return (
     <div className="kd-stage-strip" role="tablist" aria-label="Open surfaces">
       {surfaces.map((s) => (
@@ -54,7 +58,83 @@ function StageSwitcher({
           {s.summary.confidence && <span className="kd-surf-badge">{s.summary.confidence}</span>}
         </button>
       ))}
+      {showStreamingTab && (
+        <button
+          key={STREAMING_TAB_ID}
+          type="button"
+          role="tab"
+          aria-selected={activeId === STREAMING_TAB_ID}
+          className="kd-stage-tab kd-stage-tab-streaming"
+          onClick={() => onSelect(STREAMING_TAB_ID)}
+        >
+          <span>{streaming.title || streaming.surfaceId || "Streaming…"}</span>
+          <span className="kd-surf-badge">live</span>
+        </button>
+      )}
     </div>
+  );
+}
+
+function ActiveStageSurface({
+  active,
+  onReply,
+  onAction,
+  onHostAction,
+  onClose,
+}: {
+  active: SurfaceSnapshotItem;
+  onReply: SurfaceCallbacks["onReply"];
+  onAction: SurfaceCallbacks["onAction"];
+  onHostAction: (verb: HostActionVerb, args: JsonValue[]) => void;
+  onClose?: () => void;
+}) {
+  return (
+    <>
+      <div className="kd-stage-meta">
+        <span>
+          {formatAsker(active)}
+          {active.summary.confidence ? ` · ${active.summary.confidence} confidence` : ""}
+          {active.rev > 1 ? ` · rev ${active.rev}` : ""}
+        </span>
+        {onClose && (
+          <Button variant="quiet" onClick={onClose}>
+            Hide stage
+          </Button>
+        )}
+      </div>
+      <SurfaceRenderer
+        key={active.id}
+        surface={active.surface}
+        data={active.data}
+        previousSurface={active.previousSurface ?? null}
+        onReply={(reply, dslText) => onReply(active.id, reply, dslText)}
+        onAction={(name, payload, ui) => onAction(active.id, name, payload, ui)}
+        onHostAction={onHostAction}
+      />
+    </>
+  );
+}
+
+function StreamingStagePreview({
+  streaming,
+  onHostAction,
+}: {
+  streaming: StreamingSurfacePreview;
+  onHostAction: (verb: HostActionVerb, args: JsonValue[]) => void;
+}) {
+  return (
+    <>
+      <div className="kd-stage-streaming" role="status">
+        <span>Streaming surface preview…</span>
+      </div>
+      <SurfaceRenderer
+        key={streaming.surfaceId ?? streaming.toolCallId}
+        dsl={streaming.dsl}
+        streaming
+        data={streaming.data}
+        onHostAction={onHostAction}
+      />
+    </>
   );
 }
 
@@ -68,64 +148,44 @@ export function SurfaceStage({ store, onReply, onAction, hostActions, onClose }:
     dispatchHostAction(verb, args, { ...hostActions, onError: setActionError });
   };
 
-  const active = snap.stage.find((s) => s.id === snap.activeId) ?? snap.stage[0] ?? null;
+  const stageStreaming = snap.streaming && snap.streaming.slot !== "inline" ? snap.streaming : null;
+  const viewingStreaming = stageStreaming !== null && (snap.activeId === STREAMING_TAB_ID || snap.stage.length === 0);
+  const active = viewingStreaming ? null : (snap.stage.find((s) => s.id === snap.activeId) ?? snap.stage[0] ?? null);
 
   return (
     <section className="kd-stage" aria-label="Surface stage">
-      {snap.streaming && (
-        <>
-          <div className="kd-stage-streaming" role="status">
-            <span>Streaming surface preview…</span>
-          </div>
-          <SurfaceRenderer dsl={snap.streaming.dsl} streaming data={snap.streaming.data} onHostAction={onHostAction} />
-        </>
+      <StageSwitcher
+        surfaces={snap.stage}
+        streaming={stageStreaming}
+        activeId={snap.activeId}
+        onSelect={(id) => store.select(id)}
+      />
+
+      {actionError && (
+        <p className="kd-stage-alert" role="alert">
+          {actionError}
+        </p>
       )}
 
-      {!snap.streaming && (
-        <>
-          <StageSwitcher surfaces={snap.stage} activeId={snap.activeId} onSelect={(id) => store.select(id)} />
-
-          {actionError && (
-            <p className="kd-stage-alert" role="alert">
-              {actionError}
-            </p>
+      {viewingStreaming && stageStreaming ? (
+        <StreamingStagePreview streaming={stageStreaming} onHostAction={onHostAction} />
+      ) : active ? (
+        <ActiveStageSurface
+          active={active}
+          onReply={onReply}
+          onAction={onAction}
+          onHostAction={onHostAction}
+          {...(onClose ? { onClose } : {})}
+        />
+      ) : (
+        <div className="kd-stage-empty">
+          <span>No active surface. When Claude opens a decision, mockup, or live dashboard, it renders here.</span>
+          {snap.history[0] && (
+            <span>
+              Last closed: {snap.history[0].title} ({snap.history[0].status})
+            </span>
           )}
-
-          {active ? (
-            <>
-              <div className="kd-stage-meta">
-                <span>
-                  {formatAsker(active)}
-                  {active.summary.confidence ? ` · ${active.summary.confidence} confidence` : ""}
-                  {active.rev > 1 ? ` · rev ${active.rev}` : ""}
-                </span>
-                {onClose && (
-                  <Button variant="quiet" onClick={onClose}>
-                    Hide stage
-                  </Button>
-                )}
-              </div>
-              <SurfaceRenderer
-                key={`${active.id}@${active.rev}`}
-                surface={active.surface}
-                data={active.data}
-                previousSurface={active.previousSurface ?? null}
-                onReply={(reply, dslText) => onReply(active.id, reply, dslText)}
-                onAction={(name, payload, ui) => onAction(active.id, name, payload, ui)}
-                onHostAction={onHostAction}
-              />
-            </>
-          ) : (
-            <div className="kd-stage-empty">
-              <span>No active surface. When Claude opens a decision, mockup, or live dashboard, it renders here.</span>
-              {snap.history[0] && (
-                <span>
-                  Last closed: {snap.history[0].title} ({snap.history[0].status})
-                </span>
-              )}
-            </div>
-          )}
-        </>
+        </div>
       )}
     </section>
   );
@@ -140,7 +200,8 @@ export function InlineSurfaceList({
 }: SurfaceCallbacks & { store: SurfaceStore }) {
   const snap = useSyncExternalStore(store.subscribe, store.getSnapshot);
   const [actionError, setActionError] = useState<string | null>(null);
-  if (snap.inline.length === 0) return null;
+  const inlineStreaming = snap.streaming && snap.streaming.slot === "inline" ? snap.streaming : null;
+  if (snap.inline.length === 0 && !inlineStreaming) return null;
 
   const onHostAction = (verb: HostActionVerb, args: JsonValue[]) => {
     setActionError(null);
@@ -156,7 +217,7 @@ export function InlineSurfaceList({
       )}
       {snap.inline.map((item) => (
         <SurfaceRenderer
-          key={`${item.id}@${item.rev}`}
+          key={item.id}
           surface={item.surface}
           data={item.data}
           previousSurface={item.previousSurface ?? null}
@@ -165,6 +226,15 @@ export function InlineSurfaceList({
           onHostAction={onHostAction}
         />
       ))}
+      {inlineStreaming && (
+        <SurfaceRenderer
+          key={inlineStreaming.surfaceId ?? inlineStreaming.toolCallId}
+          dsl={inlineStreaming.dsl}
+          streaming
+          data={inlineStreaming.data}
+          onHostAction={onHostAction}
+        />
+      )}
     </div>
   );
 }

@@ -11,7 +11,7 @@ import {
   type JsonValue,
   type SurfaceReply,
 } from "@kladler/dsl";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 export type SurfaceMode = "interact" | "comment" | "edit";
 export type ViewportPreset = "fit" | 360 | 768 | 1280;
@@ -165,15 +165,43 @@ export type SurfaceStateApi = {
   toggleDiff: () => void;
 };
 
+function mergeDefaults<T extends Record<string, unknown>>(current: T, prevInitial: T, nextInitial: T): T {
+  const merged: Record<string, unknown> = { ...current };
+  for (const [key, nextVal] of Object.entries(nextInitial)) {
+    const curVal = merged[key];
+    const prevVal = prevInitial[key];
+    if (curVal === undefined || JSON.stringify(curVal) === JSON.stringify(prevVal)) {
+      merged[key] = nextVal;
+    }
+  }
+  return merged as T;
+}
+
 /** Manages all interactive `$ui` and draft reply state for a single rendered DSL surface. */
 export function useSurfaceState(surface: DslNode | null): SurfaceStateApi {
+  const surfaceId = surface?.id ?? null;
   const initialUi = useMemo(() => (surface ? extractInitialUi(surface) : {}), [surface]);
   const initialTokens = useMemo(() => (surface ? extractTokens(surface) : {}), [surface]);
   const [draft, setDraft] = useState<SurfaceDraft>(() => makeInitialDraft(initialUi, initialTokens));
+  const prevRef = useRef<{ id: string | null; ui: JsonObject; tokens: Record<string, string> }>({
+    id: surfaceId,
+    ui: initialUi,
+    tokens: initialTokens,
+  });
 
   useEffect(() => {
+    const prev = prevRef.current;
+    prevRef.current = { id: surfaceId, ui: initialUi, tokens: initialTokens };
+    if (prev.id !== null && surfaceId !== null && prev.id === surfaceId) {
+      setDraft((cur) => ({
+        ...cur,
+        ui: mergeDefaults(cur.ui, prev.ui, initialUi),
+        tokens: mergeDefaults(cur.tokens, prev.tokens, initialTokens),
+      }));
+      return;
+    }
     setDraft(makeInitialDraft(initialUi, initialTokens));
-  }, [initialUi, initialTokens]);
+  }, [surfaceId, initialUi, initialTokens]);
 
   const setUiKey = useCallback((path: readonly string[], value: JsonValue) => {
     const key = path[0];

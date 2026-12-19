@@ -49,6 +49,14 @@ export type SurfaceFeatureOptions = {
   extraPrompt?: string;
 };
 
+function extractToolUseId(extra: unknown): string | undefined {
+  if (!extra || typeof extra !== "object") return undefined;
+  const rec = extra as { toolUseId?: unknown; _meta?: Record<string, unknown> };
+  if (typeof rec.toolUseId === "string" && rec.toolUseId) return rec.toolUseId;
+  const metaId = rec._meta?.["claudecode/toolUseId"];
+  return typeof metaId === "string" && metaId ? metaId : undefined;
+}
+
 /** Creates the `@kladler/core` `Feature` that equips a Claude Code session with DSL surfaces over AG-UI. */
 export function createSurfaceFeature(broker: SurfaceBroker, opts: SurfaceFeatureOptions = {}): Feature {
   const openTool = tool(
@@ -61,10 +69,7 @@ export function createSurfaceFeature(broker: SurfaceBroker, opts: SurfaceFeature
       replaces: z.string().optional().describe("Earlier surface id this version replaces for diffing"),
     },
     async (args, extra) => {
-      const toolUseId =
-        typeof (extra as { toolUseId?: unknown })?.toolUseId === "string"
-          ? (extra as { toolUseId: string }).toolUseId
-          : undefined;
+      const toolUseId = extractToolUseId(extra);
       const asker = opts.askerFor?.(toolUseId);
       const res = await broker.open({
         dsl: args.dsl,
