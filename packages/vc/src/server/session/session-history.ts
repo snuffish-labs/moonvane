@@ -9,7 +9,8 @@ import { appSessionDirs, isContractFile } from "./session-store.js";
 export function parents(roots: string[]): Map<string, string> {
   const parent = new Map<string, string>();
   for (const dir of appSessionDirs(roots)) {
-    for (const l of readScreenLog(dir)) if (l.t === "continues" && typeof l.from === "string") parent.set(l.session, l.from);
+    for (const l of readScreenLog(dir))
+      if (l.t === "continues" && typeof l.from === "string") parent.set(l.session, l.from);
   }
   return parent;
 }
@@ -25,6 +26,17 @@ export function lineage(roots: string[], sessionId: string): string[] {
   return out;
 }
 
+function readSessionContract(path: string, sessions: Set<string>): Contract | null {
+  try {
+    const c = JSON.parse(readFileSync(path, "utf8")) as Contract;
+    if (!c || typeof c.screen !== "string" || typeof c.updatedAt !== "number" || !Array.isArray(c.rows)) return null;
+    return typeof c.session === "string" && sessions.has(c.session) ? c : null;
+  } catch {
+    // half-written or foreign file
+    return null;
+  }
+}
+
 /** The latest saved contract per mockup among the given sessions. */
 export function findContracts(roots: string[], sessions: Set<string>): Contract[] {
   const best = new Map<string, Contract>();
@@ -36,15 +48,10 @@ export function findContracts(roots: string[], sessions: Set<string>): Contract[
       continue;
     }
     for (const n of names) {
-      try {
-        const c = JSON.parse(readFileSync(join(dir, n), "utf8")) as Contract;
-        if (!c || typeof c.screen !== "string" || typeof c.updatedAt !== "number" || !Array.isArray(c.rows)) continue;
-        if (typeof c.session !== "string" || !sessions.has(c.session)) continue;
-        const have = best.get(c.screen);
-        if (!have || have.updatedAt < c.updatedAt) best.set(c.screen, c);
-      } catch {
-        // half-written or foreign file
-      }
+      const c = readSessionContract(join(dir, n), sessions);
+      if (!c) continue;
+      const have = best.get(c.screen);
+      if (!have || have.updatedAt < c.updatedAt) best.set(c.screen, c);
     }
   }
   return [...best.values()];

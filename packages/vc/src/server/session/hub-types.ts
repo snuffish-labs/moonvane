@@ -1,8 +1,21 @@
 import type { SwitchTarget } from "@kladler/core";
 import type { UIMessage } from "@tanstack/ai";
-import type { Clock } from "../cli/lifecycle.js";
+import type {
+  BackTo,
+  EffortLevel,
+  Handover,
+  ImageInput,
+  ModelOption,
+  ScreenDiffResult,
+  ScreenResult,
+  ServerMsg,
+  SessionContext,
+  SessionMatch,
+  SessionSummary,
+  VcPermissionMode,
+} from "../../shared/protocol.js";
 import type { ShellFn } from "../agent/bash.js";
-import type { BackTo, EffortLevel, ScreenResult, Handover, ImageInput, ModelOption, RateLimit, ScreenDiffResult, ServerMsg, SessionContext, SessionMatch, SessionSummary, UsageInfo, VcPermissionMode } from "../../shared/protocol.js";
+import type { Clock } from "../cli/lifecycle.js";
 import type { CroppedDrawings } from "../screens/drawings.js";
 import type { SessionFiles } from "./session-files.js";
 

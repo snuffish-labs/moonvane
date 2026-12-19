@@ -1,8 +1,8 @@
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { PNG } from "pngjs";
-import type { ShootFn, ShotKind } from "./browser.js";
 import type { ScreenResult } from "../../shared/protocol.js";
+import type { ShootFn, ShotKind } from "./browser.js";
 
 export type DrawingShape = NonNullable<ScreenResult["drawings"]>[number];
 
@@ -35,13 +35,67 @@ export const croppedDrawings = (c: CroppedDrawings): DrawingShape[] => c.shapes.
 export const croppedImages = (c: CroppedDrawings): string[] => c.shapes.flatMap((s) => (s.png ? [s.png] : []));
 
 /** A crop that made nothing: the shapes unchanged, and why. */
-export const notCropped = (shapes: DrawingShape[], error: string): CroppedDrawings => ({ shapes: shapes.map((drawing) => ({ drawing })), error });
+export const notCropped = (shapes: DrawingShape[], error: string): CroppedDrawings => ({
+  shapes: shapes.map((drawing) => ({ drawing })),
+  error,
+});
 
 /** Area around each box kept in the crop, so Claude sees what the box sits in. */
 const MARGIN = 16;
 
 /** Length of each of the two lines of an arrowhead, in px. */
 const HEAD = 10;
+
+function paintMark(box: DrawingShape, originX: number, originY: number, paint: (px: number, py: number) => void): void {
+  // Pen strokes and arrows as 3 px lines: a disc stamped every half pixel along each segment.
+  const disc = (cx: number, cy: number) => {
+    for (let dy = -1; dy <= 1; dy++) {
+      for (let dx = -1; dx <= 1; dx++) paint(Math.round(cx) - originX + dx, Math.round(cy) - originY + dy);
+    }
+  };
+  const line = (a: [number, number], b: [number, number]) => {
+    const steps = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) * 2));
+    for (let s = 0; s <= steps; s++) disc(a[0] + ((b[0] - a[0]) * s) / steps, a[1] + ((b[1] - a[1]) * s) / steps);
+  };
+  for (const stroke of box.strokes ?? []) {
+    const first = stroke[0];
+    if (stroke.length === 1 && first) disc(first[0], first[1]);
+    for (let i = 1; i < stroke.length; i++) {
+      const prev = stroke[i - 1];
+      const cur = stroke[i];
+      if (prev && cur) line(prev, cur);
+    }
+  }
+  for (const a of box.arrows ?? []) {
+    line(a.from, a.to);
+    const angle = Math.atan2(a.to[1] - a.from[1], a.to[0] - a.from[0]);
+    for (const side of [-1, 1]) {
+      const t = angle + Math.PI + (side * Math.PI) / 6;
+      line(a.to, [a.to[0] + HEAD * Math.cos(t), a.to[1] + HEAD * Math.sin(t)]);
+    }
+  }
+}
+
+function paintBoxOutline(
+  box: DrawingShape,
+  originX: number,
+  originY: number,
+  paint: (px: number, py: number) => void,
+): void {
+  // The box itself, 2 px in the drawing colour, so the crop shows what was marked.
+  const bx = Math.round(box.x) - originX;
+  const by = Math.round(box.y) - originY;
+  for (let t = 0; t < 2; t++) {
+    for (let px = bx; px < bx + box.w; px++) {
+      paint(px, by + t);
+      paint(px, by + Math.round(box.h) - 1 - t);
+    }
+    for (let py = by; py < by + box.h; py++) {
+      paint(bx + t, py);
+      paint(bx + Math.round(box.w) - 1 - t, py);
+    }
+  }
+}
 
 function crop(PngCtor: typeof PNG, img: PNG, box: DrawingShape): PNG | null {
   const x = Math.max(0, Math.floor(box.x - MARGIN));
@@ -59,42 +113,8 @@ function crop(PngCtor: typeof PNG, img: PNG, box: DrawingShape): PNG | null {
     out.data[i + 2] = 0xf2;
     out.data[i + 3] = 0xff;
   };
-  if (box.kind === "mark") {
-    // Pen strokes and arrows as 3 px lines: a disc stamped every half pixel along each segment.
-    const disc = (cx: number, cy: number) => {
-      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) paint(Math.round(cx) - x + dx, Math.round(cy) - y + dy);
-    };
-    const line = (a: [number, number], b: [number, number]) => {
-      const steps = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) * 2));
-      for (let s = 0; s <= steps; s++) disc(a[0] + ((b[0] - a[0]) * s) / steps, a[1] + ((b[1] - a[1]) * s) / steps);
-    };
-    for (const stroke of box.strokes ?? []) {
-      if (stroke.length === 1) disc(stroke[0]![0], stroke[0]![1]);
-      for (let i = 1; i < stroke.length; i++) line(stroke[i - 1]!, stroke[i]!);
-    }
-    for (const a of box.arrows ?? []) {
-      line(a.from, a.to);
-      const angle = Math.atan2(a.to[1] - a.from[1], a.to[0] - a.from[0]);
-      for (const side of [-1, 1]) {
-        const t = angle + Math.PI + (side * Math.PI) / 6;
-        line(a.to, [a.to[0] + HEAD * Math.cos(t), a.to[1] + HEAD * Math.sin(t)]);
-      }
-    }
-    return out;
-  }
-  // The box itself, 2 px in the drawing colour, so the crop shows what was marked.
-  const bx = Math.round(box.x) - x;
-  const by = Math.round(box.y) - y;
-  for (let t = 0; t < 2; t++) {
-    for (let px = bx; px < bx + box.w; px++) {
-      paint(px, by + t);
-      paint(px, by + Math.round(box.h) - 1 - t);
-    }
-    for (let py = by; py < by + box.h; py++) {
-      paint(bx + t, py);
-      paint(bx + Math.round(box.w) - 1 - t, py);
-    }
-  }
+  if (box.kind === "mark") paintMark(box, x, y, paint);
+  else paintBoxOutline(box, x, y, paint);
   return out;
 }
 
@@ -117,7 +137,14 @@ export async function cropDrawings(deps: DrawingDeps, file: string, shapes: Draw
       const width = Math.min(2560, Math.max(320, s.width));
       let img = shots.get(width);
       if (!img) {
-        const shot = await deps.shoot(url, { width, height: SHOT_HEIGHT, theme: "light", kind: deps.kind ?? "mockup", selectors: [], fullPage: true });
+        const shot = await deps.shoot(url, {
+          width,
+          height: SHOT_HEIGHT,
+          theme: "light",
+          kind: deps.kind ?? "mockup",
+          selectors: [],
+          fullPage: true,
+        });
         img = PNG.sync.read(shot.png);
         shots.set(width, img);
       }
@@ -135,7 +162,8 @@ export async function cropDrawings(deps: DrawingDeps, file: string, shapes: Draw
       made.push({ drawing: { ...s, image: path }, png: png.toString("base64") });
     }
   } catch (e) {
-    return notCropped(shapes, (e as Error).message.split("\n")[0]!);
+    const msg = (e as Error).message;
+    return notCropped(shapes, msg.split("\n")[0] ?? msg);
   }
   return { shapes: made };
 }

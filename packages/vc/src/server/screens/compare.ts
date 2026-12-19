@@ -1,15 +1,14 @@
-import type { Asker } from "../../shared/protocol.js";
-import { checkLocalUrl, portOf } from "../../shared/live-route.js";
 import { z } from "zod";
-import { GENERATED_SCREEN, type ContractRowState, type ContractStore } from "../decisions/contract.js";
-import type { Shot } from "./browser.js";
-import type { Probe, ShootFn } from "./browser.js";
+import { checkLocalUrl, portOf } from "../../shared/live-route.js";
+import type { Asker } from "../../shared/protocol.js";
+import { type ContractRowState, type ContractStore, GENERATED_SCREEN } from "../decisions/contract.js";
 import { decisionLog } from "../decisions/decision-log.js";
-import { CODE_CSS, pickHead, renderCode, type CodeChange } from "./compare-code.js";
 import type { SessionFiles } from "../session/session-files.js";
-import type { ScreenBroker } from "./show-screen.js";
 import { escapeHtml } from "../util/escape-html.js";
-import { diffPngs, SHOT_HEIGHT, type Diff } from "../util/png-diff.js";
+import { type Diff, diffPngs, SHOT_HEIGHT } from "../util/png-diff.js";
+import type { Probe, ShootFn, Shot } from "./browser.js";
+import { CODE_CSS, type CodeChange, pickHead, renderCode } from "./compare-code.js";
+import type { ScreenBroker } from "./show-screen.js";
 
 const MAX_WIDTHS = 3;
 
@@ -17,11 +16,22 @@ export const CompareInputSchema = z.strictObject({
   screen: z.string(),
   url: z.string().max(2000),
   widths: z.array(z.number().int().min(320).max(2560)).min(1).max(MAX_WIDTHS).optional(),
-  themes: z.array(z.enum(["light", "dark"])).min(1).max(2).optional(),
+  themes: z
+    .array(z.enum(["light", "dark"]))
+    .min(1)
+    .max(2)
+    .optional(),
 });
 
-
-export type RowCheck = { id: string; label: string; selector: string; ok: boolean; why: string; page: Probe; mockup: Probe };
+export type RowCheck = {
+  id: string;
+  label: string;
+  selector: string;
+  ok: boolean;
+  why: string;
+  page: Probe;
+  mockup: Probe;
+};
 
 const norm = (s: string) => s.replace(/\s+/g, " ").trim().toLowerCase();
 const wantDark = (look: string) => (/\bdark\b/i.test(look) ? true : /\blight\b/i.test(look) ? false : null);
@@ -31,11 +41,13 @@ export type CheckableRow = Pick<ContractRowState, "id" | "label" | "look" | "sel
 
 /** A contract row with a selector, judged on the running page: its label text, and dark or light. */
 export function checkRow(row: CheckableRow, page: Probe, mockup: Probe): RowCheck {
-  const base = { id: row.id, label: row.label, selector: row.selector!, page, mockup };
+  const base = { id: row.id, label: row.label, selector: row.selector ?? "", page, mockup };
   if (!page) return { ...base, ok: false, why: "not found on the page" };
-  if (row.label && !norm(page.text).includes(norm(row.label))) return { ...base, ok: false, why: `text is "${page.text}"` };
+  if (row.label && !norm(page.text).includes(norm(row.label)))
+    return { ...base, ok: false, why: `text is "${page.text}"` };
   const dark = wantDark(row.look);
-  if (dark !== null && page.luminance !== null && page.luminance < 0.4 !== dark) return { ...base, ok: false, why: dark ? "light, not dark" : "dark, not light" };
+  if (dark !== null && page.luminance !== null && page.luminance < 0.4 !== dark)
+    return { ...base, ok: false, why: dark ? "light, not dark" : "dark, not light" };
   return { ...base, ok: true, why: "" };
 }
 
@@ -57,13 +69,35 @@ export type CompareDeps = {
   code?: (base: string) => Promise<CodeChange | null>;
 };
 
-type Pair = { width: number; theme: "light" | "dark"; mockup: string; page: string; diffFile: string; diff: Omit<Diff, "diff"> };
+type Pair = {
+  width: number;
+  theme: "light" | "dark";
+  mockup: string;
+  page: string;
+  diffFile: string;
+  diff: Omit<Diff, "diff">;
+};
 
 export type CompareResult =
-  | { status: "sent"; file: string; approved: boolean; pairs: { width: number; theme: string; percent: number; grid: number[][] }[]; rows: { id: string; ok: boolean; why: string }[]; message: string; choices: string[] }
+  | {
+      status: "sent";
+      file: string;
+      approved: boolean;
+      pairs: { width: number; theme: string; percent: number; grid: number[][] }[];
+      rows: { id: string; ok: boolean; why: string }[];
+      message: string;
+      choices: string[];
+    }
   | { status: "superseded" | "cancelled"; file: string };
 
-export type ShotPair = { width: number; theme: "light" | "dark"; mockupPng: Buffer; pagePng: Buffer; diffPng: Buffer; diff: Omit<Diff, "diff"> };
+export type ShotPair = {
+  width: number;
+  theme: "light" | "dark";
+  mockupPng: Buffer;
+  pagePng: Buffer;
+  diffPng: Buffer;
+  diff: Omit<Diff, "diff">;
+};
 
 export type RunCompareInput = {
   shoot: ShootFn;
@@ -85,8 +119,8 @@ export type RunCompareInput = {
  * machine or onto a reserved port.
  */
 export async function runCompare(o: RunCompareInput): Promise<{ pairs: ShotPair[]; rows: RowCheck[] }> {
-  const probeRows = o.rows.filter((r) => r.selector);
-  const selectors = [...new Set(probeRows.map((r) => r.selector!))];
+  const probeRows = o.rows.flatMap((r) => (r.selector ? [{ ...r, selector: r.selector }] : []));
+  const selectors = [...new Set(probeRows.map((r) => r.selector))];
   const pairs: ShotPair[] = [];
   let rows: RowCheck[] = [];
   for (const width of o.widths) {
@@ -101,10 +135,12 @@ export async function runCompare(o: RunCompareInput): Promise<{ pairs: ShotPair[
           return null;
         }
       })();
-      if (!landed || o.reservedPorts().includes(portOf(landed))) throw new Error(`The page redirected off this machine (to ${page.finalUrl}); nothing was compared.`);
+      if (!landed || o.reservedPorts().includes(portOf(landed)))
+        throw new Error(`The page redirected off this machine (to ${page.finalUrl}); nothing was compared.`);
       const { diff: diffPng, ...summary } = diffPngs(mock.png, page.png);
       pairs.push({ width, theme, mockupPng: mock.png, pagePng: page.png, diffPng, diff: summary });
-      if (pairs.length === 1) rows = probeRows.map((r) => checkRow(r, page.probes[r.selector!] ?? null, mock.probes[r.selector!] ?? null));
+      if (pairs.length === 1)
+        rows = probeRows.map((r) => checkRow(r, page.probes[r.selector] ?? null, mock.probes[r.selector] ?? null));
     }
   }
   return { pairs, rows };
@@ -113,17 +149,23 @@ export async function runCompare(o: RunCompareInput): Promise<{ pairs: ShotPair[
 /** compare_screen: screenshots the mockup and the running page, diffs them, and asks the user to approve. */
 export async function compareScreen(deps: CompareDeps, raw: unknown, asker?: Asker): Promise<CompareResult> {
   const parsed = CompareInputSchema.safeParse(raw);
-  if (!parsed.success) throw new Error(`compare_screen input: ${parsed.error.issues.map((i) => `${i.path.join(".") || "input"}: ${i.message}`).join("; ")}`);
+  if (!parsed.success)
+    throw new Error(
+      `compare_screen input: ${parsed.error.issues.map((i) => `${i.path.join(".") || "input"}: ${i.message}`).join("; ")}`,
+    );
   const { screen, url } = parsed.data;
   const widths = [...new Set(parsed.data.widths ?? [1280])];
   const themes = [...new Set(parsed.data.themes ?? ["light" as const])];
-  if (GENERATED_SCREEN.test(screen)) throw new Error("screen must be a mockup you showed, not a contract or compare screen");
+  if (GENERATED_SCREEN.test(screen))
+    throw new Error("screen must be a mockup you showed, not a contract or compare screen");
   const mockupId = deps.broker.idOf(screen);
   if (!mockupId) throw new Error(`${screen} has not been shown in this session`);
   const target = checkLocalUrl(url);
-  if (deps.reservedPorts().includes(portOf(target))) throw new Error("url is vc's own app; point it at the page you built");
+  if (deps.reservedPorts().includes(portOf(target)))
+    throw new Error("url is vc's own app; point it at the page you built");
   if (!deps.approvedOrigins.has(target.origin)) {
-    if (!(await deps.askOrigin(target.origin))) throw new Error(`The user did not allow screenshots of ${target.origin}.`);
+    if (!(await deps.askOrigin(target.origin)))
+      throw new Error(`The user did not allow screenshots of ${target.origin}.`);
     deps.approvedOrigins.add(target.origin);
   }
 
@@ -146,17 +188,66 @@ export async function compareScreen(deps: CompareDeps, raw: unknown, asker?: Ask
 /** Compare screen names a running compare holds: `<session folder>\0<file>`. */
 const takenNumbers = new Set<string>();
 
-type CompareRun = { screen: string; target: URL; widths: number[]; themes: ("light" | "dark")[]; contract: ReturnType<CompareDeps["contracts"]["get"]>; stem: string; n: number; file: string; mockupId: string };
+type CompareRun = {
+  screen: string;
+  target: URL;
+  widths: number[];
+  themes: ("light" | "dark")[];
+  contract: ReturnType<CompareDeps["contracts"]["get"]>;
+  stem: string;
+  n: number;
+  file: string;
+  mockupId: string;
+};
 
-async function compareAs(deps: CompareDeps, asker: Asker | undefined, { screen, target, widths, themes, contract, stem, n, file, mockupId }: CompareRun): Promise<CompareResult> {
+async function recordApproval(
+  deps: CompareDeps,
+  run: Pick<CompareRun, "screen" | "target" | "widths" | "themes" | "file">,
+  pairs: Pair[],
+  code: CodeChange | null,
+  codeFile: string | null,
+): Promise<void> {
+  const head = await deps.head().catch(() => null);
+  if (deps.contracts.get(run.screen)) deps.contracts.advance(run.screen, "approved");
+  // What the decision record needs to redo this compare: the page path, sizes and scores.
+  decisionLog(deps.files).appendEvent({
+    type: "compare-approved",
+    screen: run.screen,
+    compare: run.file,
+    head,
+    path: run.target.pathname + run.target.search + run.target.hash,
+    widths: run.widths,
+    themes: run.themes,
+    pairs: pairs.map((p) => ({ width: p.width, theme: p.theme, percent: p.diff.percent })),
+    ...(code && codeFile ? { code: { base: code.base, file: codeFile, files: code.files.map((f) => f.path) } } : {}),
+    timestamp: Date.now(),
+  });
+}
 
-  const run = await runCompare({ shoot: deps.shoot, mockupUrl: deps.mockupUrl(mockupId), page: target, widths, themes, rows: contract?.rows ?? [], reservedPorts: deps.reservedPorts });
+async function compareAs(deps: CompareDeps, asker: Asker | undefined, runOpts: CompareRun): Promise<CompareResult> {
+  const { screen, target, widths, themes, contract, stem, n, file, mockupId } = runOpts;
+  const run = await runCompare({
+    shoot: deps.shoot,
+    mockupUrl: deps.mockupUrl(mockupId),
+    page: target,
+    widths,
+    themes,
+    rows: contract?.rows ?? [],
+    reservedPorts: deps.reservedPorts,
+  });
   const pairs: Pair[] = run.pairs.map((p) => {
     const base = `compare-${stem}-${n}-${p.width}-${p.theme}`;
     deps.files.writeFile(`${base}-mockup.png`, p.mockupPng);
     deps.files.writeFile(`${base}-page.png`, p.pagePng);
     deps.files.writeFile(`${base}-diff.png`, p.diffPng);
-    return { width: p.width, theme: p.theme, mockup: `${base}-mockup.png`, page: `${base}-page.png`, diffFile: `${base}-diff.png`, diff: p.diff };
+    return {
+      width: p.width,
+      theme: p.theme,
+      mockup: `${base}-mockup.png`,
+      page: `${base}-page.png`,
+      diffFile: `${base}-diff.png`,
+      diff: p.diff,
+    };
   });
   const rows = run.rows;
 
@@ -166,30 +257,16 @@ async function compareAs(deps: CompareDeps, asker: Asker | undefined, { screen, 
   const codeFile = code ? `compare-${stem}-${n}-code.json` : null;
   if (code && codeFile) deps.files.writeFile(codeFile, Buffer.from(JSON.stringify(code)));
 
-  if (contract && (contract.state === "agreed" || contract.state === "built")) deps.contracts.advance(screen, "compared");
-  const outcome = await deps.broker.show(file, renderCompare(screen, target.href, pairs, rows, base && deps.code ? code : undefined), undefined, { asker });
+  if (contract && (contract.state === "agreed" || contract.state === "built"))
+    deps.contracts.advance(screen, "compared");
+  const html = renderCompare(screen, target.href, pairs, rows, base && deps.code ? code : undefined);
+  const outcome = await deps.broker.show(file, html, undefined, asker ? { asker } : {});
   if (outcome.status !== "sent") return { status: outcome.status, file };
 
   // Only the user's pick on this generated screen approves; the choice names are the server's own.
   const choices = outcome.result.choices;
   const approved = choices.includes("approve") && !choices.includes("needs-work");
-  if (approved) {
-    const head = await deps.head().catch(() => null);
-    if (deps.contracts.get(screen)) deps.contracts.advance(screen, "approved");
-    // What the decision record needs to redo this compare: the page path, sizes and scores.
-    decisionLog(deps.files).appendEvent({
-      type: "compare-approved",
-      screen,
-      compare: file,
-      head,
-      path: target.pathname + target.search + target.hash,
-      widths,
-      themes,
-      pairs: pairs.map((p) => ({ width: p.width, theme: p.theme, percent: p.diff.percent })),
-      ...(code && codeFile ? { code: { base: code.base, file: codeFile, files: code.files.map((f) => f.path) } } : {}),
-      timestamp: Date.now(),
-    });
-  }
+  if (approved) await recordApproval(deps, runOpts, pairs, code, codeFile);
   return {
     status: "sent",
     file,
@@ -206,8 +283,15 @@ async function compareAs(deps: CompareDeps, asker: Asker | undefined, { screen, 
  * `code`: the Code section's changes; null when git could not tell (the section says so); undefined when
  * the mockup has no pick with a commit to diff from (no section).
  */
-export function renderCompare(screen: string, url: string, pairs: Pair[], rows: RowCheck[], code?: CodeChange | null): string {
-  const img = (file: string, alt: string, cls = "") => `<img class="${cls}" src="files/${escapeHtml(file)}" alt="${escapeHtml(alt)}">`;
+export function renderCompare(
+  screen: string,
+  url: string,
+  pairs: Pair[],
+  rows: RowCheck[],
+  code?: CodeChange | null,
+): string {
+  const img = (file: string, alt: string, cls = "") =>
+    `<img class="${cls}" src="files/${escapeHtml(file)}" alt="${escapeHtml(alt)}">`;
   const grid = (g: number[][]) =>
     `<table class="cmp-grid">${g.map((row) => `<tr>${row.map((v) => `<td class="${v >= 98 ? "cmp-ok" : v >= 90 ? "cmp-warn" : "cmp-bad"}">${v}%</td>`).join("")}</tr>`).join("")}</table>`;
   const sections = pairs

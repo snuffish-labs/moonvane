@@ -9,13 +9,23 @@ export const SKILL_RECORD_NAME = /^[a-z0-9-]{1,40}$/;
 /** Largest record Markdown, in UTF-8 bytes. */
 export const SKILL_RECORD_MAX_BYTES = 64 * 1024;
 
-export type SkillRecordLine = { type: typeof SKILL_RECORD; skill: string; slug: string; path: string; head: string | null; timestamp: number; session?: string };
+export type SkillRecordLine = {
+  type: typeof SKILL_RECORD;
+  skill: string;
+  slug: string;
+  path: string;
+  head: string | null;
+  timestamp: number;
+  session?: string;
+};
 
 /** The record's file name in the session folder, beside `decisions.md`. */
 export const skillRecordFile = (skill: string, slug: string) => `${skill}-${slug}.md`;
 
 export function isRecordLine(l: LogLine): l is LogLine & SkillRecordLine {
-  return l.type === SKILL_RECORD && typeof l.skill === "string" && typeof l.slug === "string" && typeof l.path === "string";
+  return (
+    l.type === SKILL_RECORD && typeof l.skill === "string" && typeof l.slug === "string" && typeof l.path === "string"
+  );
 }
 
 /** Per skill and slug, the latest record line, oldest first. */
@@ -24,4 +34,3 @@ export function latestRecords(lines: LogLine[]): SkillRecordLine[] {
   for (const l of lines) if (isRecordLine(l)) latest.set(`${l.skill}\0${l.slug}`, l);
   return [...latest.values()].sort((a, b) => a.timestamp - b.timestamp);
 }
-

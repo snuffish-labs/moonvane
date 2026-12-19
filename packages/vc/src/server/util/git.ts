@@ -40,10 +40,20 @@ export function isRefArg(ref: string): boolean {
 export function gitLines(cwd: string, args: string[], timeoutMs = 5000): Promise<string[] | null> {
   return new Promise((resolve) => {
     try {
-      execFile("git", ["-C", cwd, ...args], { timeout: timeoutMs, encoding: "utf8", maxBuffer: 16 * 1024 * 1024 }, (err, out) => {
-        if (err) resolve(null);
-        else resolve(String(out ?? "").split("\n").filter((l) => l.length > 0));
-      });
+      execFile(
+        "git",
+        ["-C", cwd, ...args],
+        { timeout: timeoutMs, encoding: "utf8", maxBuffer: 16 * 1024 * 1024 },
+        (err, out) => {
+          if (err) resolve(null);
+          else
+            resolve(
+              String(out ?? "")
+                .split("\n")
+                .filter((l) => l.length > 0),
+            );
+        },
+      );
     } catch {
       resolve(null);
     }
@@ -57,7 +67,16 @@ export function gitLines(cwd: string, args: string[], timeoutMs = 5000): Promise
  */
 export async function changedSince(root: string, base: string): Promise<string[] | null> {
   if (!isRefArg(base)) return null;
-  const committed = await gitLines(root, ["log", "--first-parent", "--no-merges", "--no-renames", "--name-only", "--format=", `${base}..HEAD`, "--"]);
+  const committed = await gitLines(root, [
+    "log",
+    "--first-parent",
+    "--no-merges",
+    "--no-renames",
+    "--name-only",
+    "--format=",
+    `${base}..HEAD`,
+    "--",
+  ]);
   const uncommitted = await gitLines(root, ["diff", "--name-only", "--no-renames", "HEAD", "--"]);
   if (committed === null || uncommitted === null) return null;
   return [...new Set([...committed, ...uncommitted])].sort();

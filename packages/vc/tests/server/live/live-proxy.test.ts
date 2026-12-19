@@ -196,19 +196,23 @@ function fixtureApp(): Promise<{ server: Server; wss: WebSocketServer; port: num
     }
     if (req.url === "/away") {
       res.writeHead(302, { Location: "https://evil.example/" });
-      return res.end();
+      res.end();
+      return;
     }
     if (req.url === "/here") {
       res.writeHead(302, { Location: "/" });
-      return res.end();
+      res.end();
+      return;
     }
     if (req.url === "/zipped") {
       res.writeHead(200, { "Content-Type": "text/html", "Content-Encoding": "gzip" });
-      return res.end(gzipSync("<html><head></head><body>zipped</body></html>"));
+      res.end(gzipSync("<html><head></head><body>zipped</body></html>"));
+      return;
     }
     if (req.url === "/app.js") {
       res.writeHead(200, { "Content-Type": "text/javascript" });
-      return res.end("console.log('app')");
+      res.end("console.log('app')");
+      return;
     }
     res.writeHead(200, {
       "Content-Type": "text/html; charset=utf-8",

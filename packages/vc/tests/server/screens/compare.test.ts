@@ -211,7 +211,7 @@ describe("server/compare.ts compare_screen", () => {
   });
 
   it("a new origin asks first: allowed once, then no card; denied, nothing is shot", async () => {
-    const { hub, tab, got, deps, shots } = setup({ approvedOrigins: new Set(), askOrigin: undefined });
+    const { hub, tab, got, deps, shots } = setup({ approvedOrigins: new Set() });
     deps.askOrigin = (origin) => hub.cards.confirm("Compare: screenshot a local page", origin);
     await showMockup(hub, tab);
     const first = compareScreen(deps, { screen: "layout.html", url: "http://localhost:3000/" });
@@ -268,7 +268,8 @@ describe.skipIf(!chrome)("server/browser.ts with a real Chromium", () => {
       hits.push(req.url ?? "");
       if (req.url === "/away") {
         res.writeHead(302, { Location: "http://example.invalid/" });
-        return res.end();
+        res.end();
+        return;
       }
       res.writeHead(200, { "Content-Type": "text/html" });
       res.end(`<body style="margin:0;background:#fff"><button id="save" style="background:#111;color:#fff">Save</button><img src="http://example.invalid/x.png"><img src="http://127.0.0.1:${reserved}/leak.png"></body>`);

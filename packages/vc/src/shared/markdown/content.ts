@@ -22,7 +22,11 @@ export interface ContentHtmlOptions {
 }
 
 /** The source, or a tree from `parseContent` with the same profile, as an HTML string. */
-export function renderContentHtml(input: string | MarkdownDocument, profile: ContentProfile, options: ContentHtmlOptions = {}): string {
+export function renderContentHtml(
+  input: string | MarkdownDocument,
+  profile: ContentProfile,
+  options: ContentHtmlOptions = {},
+): string {
   const document = typeof input === "string" ? parseContent(input, profile) : input;
   const render: RenderOptions = { ...CONTENT_PROFILES[profile] };
   if (options.highlighter) render.highlighter = options.highlighter;

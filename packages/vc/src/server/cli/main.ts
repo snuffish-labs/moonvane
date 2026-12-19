@@ -17,27 +17,47 @@ import {
   storedMessages,
 } from "@kladler/core";
 import { type PoolHostMsg, poolMainMsgOf } from "@kladler/core/protocol";
-import { compactHold, hasPluginCommands } from "../agent/hooks.js";
-import { USAGE, UsageError, missingBuild, originAppUrlOf, parseArgs, readBrief, returnTargetOf } from "./args.js";
-import { PERMISSION_MODES, type Asker, type EffortLevel, type SessionSettings, type VcPermissionMode } from "../../shared/protocol.js";
-import { newSecret } from "../http/auth.js";
-import { repoRoot } from "../decisions/decision-record.js";
-import { AppServer } from "../http/http.js";
-import { Hub } from "../session/hub.js";
-import { SessionRunner } from "../session/session-runner.js";
-import { currentSessionContext, IdleWatch, installStopHandlers, runInSessionContext, type SessionContext } from "./lifecycle.js";
-import { lockFork } from "./lock.js";
-import { openAppLink } from "./open.js";
-import { screenCounts } from "../screens/screen-log.js";
-import { artifactRoots } from "../util/artifact-base.js";
-import { SessionFiles } from "../session/session-files.js";
+import {
+  type Asker,
+  type EffortLevel,
+  PERMISSION_MODES,
+  type SessionSettings,
+  type VcPermissionMode,
+} from "../../shared/protocol.js";
 import { AskerIndex } from "../agent/askers.js";
+import { compactHold, hasPluginCommands } from "../agent/hooks.js";
+import { repoRoot } from "../decisions/decision-record.js";
 import { vcFeature } from "../feature.js";
 import { connectHostPort, type HostPort, rememberedTrustOf, type TabPort } from "../host-port.js";
+import { newSecret } from "../http/auth.js";
+import { AppServer } from "../http/http.js";
 import type { CompareBrowser, ShootFn } from "../screens/browser.js";
 import type { DrawingShape } from "../screens/drawings.js";
+import { screenCounts } from "../screens/screen-log.js";
+import { Hub } from "../session/hub.js";
+import {
+  type ContinueTarget,
+  continueTarget,
+  markHandedOver,
+  readLastSession,
+  resumeLine,
+  resumeTarget,
+  writeLastSession,
+} from "../session/last-session.js";
+import { SessionFiles } from "../session/session-files.js";
+import { SessionRunner } from "../session/session-runner.js";
+import { artifactRoots } from "../util/artifact-base.js";
 import { gitCommonDir, headSha } from "../util/git.js";
-import { continueTarget, markHandedOver, readLastSession, resumeLine, resumeTarget, writeLastSession, type ContinueTarget } from "../session/last-session.js";
+import { missingBuild, originAppUrlOf, parseArgs, readBrief, returnTargetOf, USAGE, UsageError } from "./args.js";
+import {
+  currentSessionContext,
+  IdleWatch,
+  installStopHandlers,
+  runInSessionContext,
+  type SessionContext,
+} from "./lifecycle.js";
+import { lockFork } from "./lock.js";
+import { openAppLink } from "./open.js";
 
 type CloseableTabPort = TabPort & { close?: () => void };
 
@@ -179,10 +199,98 @@ export function runSession(opts: SessionRunOpts): Promise<void> {
   return runInSessionContext(sessionCtx, () => runSessionInner(opts, sessionCtx, errOut));
 }
 
-async function runSessionInner(opts: SessionRunOpts, sessionCtx: SessionContext, errOut: (text: string) => void): Promise<void> {
-  const { host, closeTabs } = trackTabPorts(opts.host, sessionCtx);
+type PreparedRun = {
+  args: ReturnType<typeof parseArgs>;
+  root: string;
+  token: string;
+  brief: string | null;
+  cwd: string;
+  cont: ContinueTarget | null;
+};
+
+function prepareSessionRun(
+  opts: SessionRunOpts,
+  out: (text: string) => void,
+  errOut: (text: string) => void,
+): { exit: number } | { ok: PreparedRun } {
+  let args: ReturnType<typeof parseArgs>;
+  try {
+    args = parseArgs(opts.argv);
+  } catch (e) {
+    if (e instanceof UsageError) {
+      errOut(`vc: ${e.message}\n\n${USAGE}\n`);
+      return { exit: 2 };
+    }
+    throw e;
+  }
+  if (args.help) {
+    out(`${USAGE}\n`);
+    return { exit: 0 };
+  }
+  const root = projectRoot();
+  const missing = missingBuild(root);
+  if (missing) {
+    errOut(`${missing}\n`);
+    return { exit: 1 };
+  }
+  try {
+    const token = loadToken();
+    const brief = args.brief ? readBrief(args.brief) : null;
+    const cwd = args.fork ? sessionCwd(args.fork) : opts.cwd;
+    let cont: ContinueTarget | null = null;
+    if (args.continue) cont = continueTarget(readLastSession(artifactRoot(cwd)), cwd, args.force);
+    else if (args.resume) cont = resumeTarget(args.resume, readLastSession(artifactRoot(cwd)), cwd);
+    return { ok: { args, root, token, brief, cwd, cont } };
+  } catch (e) {
+    if (e instanceof AuthError || e instanceof UsageError || e instanceof Error) {
+      errOut(`vc: ${e.message}\n`);
+      return { exit: 1 };
+    }
+    throw e;
+  }
+}
+
+function formatHandoverMessage(h: {
+  returnTo: ReturnType<typeof returnTargetOf>;
+  appUrl?: string | null;
+  toOriginal: boolean;
+  openedApp: boolean;
+  sessionId: string;
+  command: string;
+}): string {
+  if (h.returnTo === "desktop" && h.appUrl) {
+    const what = h.toOriginal ? "the original session" : "it";
+    const how = h.openedApp ? `Opened ${what} in the Claude app` : `Open ${what} in the Claude app`;
+    return `\nHanded over. ${how}:\n  ${h.appUrl}\nor continue in a terminal:\n  ${h.command}\n`;
+  }
+  if (h.toOriginal) {
+    return `\nHanded over. Go back to the session you started vc from (${h.sessionId.slice(0, 8)}); closed it? Run:\n  ${h.command}\n`;
+  }
+  return `\nHanded over. Continue in your terminal:\n  ${h.command}\n`;
+}
+
+function printStartBanner(
+  args: ReturnType<typeof parseArgs>,
+  backTo: "original" | "copy",
+  cont: ContinueTarget | null,
+  out: (text: string) => void,
+): void {
+  if (args.fork) {
+    out(
+      backTo === "original"
+        ? `This app continues session ${args.fork} as a copy; the original is left as it was. ⟲ Back returns to it with a note of what was decided.\n`
+        : `This app now continues session ${args.fork} as a fork. Stop using the original terminal session.\n`,
+    );
+  }
+  if (cont) out(cont.note ? `${cont.note}\n` : `Resuming session ${cont.sessionId} in place.\n`);
+}
+
+function createLockTracker(): {
+  acquire: (rootDir: string, id: string) => () => void;
+  releaseAll: () => void;
+} {
   const locks = new Set<() => void>();
-  const acquireLock = (rootDir: string, id: string): (() => void) => {
+  const acquire = (rootDir: string, id: string): (() => void) => {
     const release = lockFork(rootDir, id);
     const tracked = () => {
       locks.delete(tracked);
@@ -191,9 +299,130 @@ async function runSessionInner(opts: SessionRunOpts, sessionCtx: SessionContext,
     locks.add(tracked);
     return tracked;
   };
-  const releaseLocks = () => {
+  const releaseAll = () => {
     for (const release of [...locks]) release();
   };
+  return { acquire, releaseAll };
+}
+
+function initSessionFiles(
+  artifacts: string,
+  root: string,
+  cleanup: () => void,
+): { files: SessionFiles; appendPrompt: string } {
+  try {
+    const files = new SessionFiles(artifacts, randomUUID());
+    const appendPrompt = readFileSync(join(root, "src", "server", "agent", "prompt.md"), "utf8").replaceAll(
+      "{{CONTENT_DIR}}",
+      files.content,
+    );
+    return { files, appendPrompt };
+  } catch (e) {
+    cleanup();
+    throw e;
+  }
+}
+
+function acquireStartLock(
+  lockId: string | null,
+  artifacts: string,
+  acquire: (rootDir: string, id: string) => () => void,
+  errOut: (text: string) => void,
+): { ok: true; lock: { id: string; release: () => void } | null } | { ok: false } {
+  if (!lockId) return { ok: true, lock: null };
+  try {
+    return { ok: true, lock: { id: lockId, release: acquire(artifacts, lockId) } };
+  } catch (e) {
+    errOut(`vc: ${(e as Error).message}\n`);
+    return { ok: false };
+  }
+}
+
+async function listenAppServer(
+  server: AppServer,
+  signal: AbortSignal | undefined,
+  cleanup: () => void,
+): Promise<boolean> {
+  try {
+    await server.listen();
+  } catch (e) {
+    await server.close().catch(() => undefined);
+    cleanup();
+    throw e;
+  }
+  if (signal?.aborted) {
+    await server.close().catch(() => undefined);
+    cleanup();
+    return false;
+  }
+  return true;
+}
+
+function closeWithLog(p: Promise<unknown>, label: string, errOut: (text: string) => void): Promise<void> {
+  return p.then(
+    () => undefined,
+    (e: unknown) => {
+      errOut(`vc: ${label} close failed: ${e instanceof Error ? e.message : String(e)}\n`);
+    },
+  );
+}
+
+function finishAfterClose(
+  pending: Promise<unknown>[],
+  boundExit: boolean,
+  exitCode: number,
+  finish: (code: number) => void,
+): void {
+  // Standalone mode owns the OS process, so a fallback timer bounds exit; in --pool mode,
+  // letting SessionPool's KILL_MS escalate a hung shutdown avoids masking it as exit code 0.
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  if (boundExit) {
+    timer = setTimeout(() => finish(exitCode || 1), 3000);
+    timer.unref();
+  }
+  const done = () => {
+    if (timer) clearTimeout(timer);
+    finish(exitCode);
+  };
+  void Promise.all(pending).then(done, done);
+}
+
+function resolveStartTargets(
+  args: ReturnType<typeof parseArgs>,
+  cont: ContinueTarget | null,
+): { startFork: string | null; startResume: string | null; initialTrusted: boolean | null } {
+  const startFork = args.fork ?? (cont?.fork ? cont.sessionId : null);
+  const startResume = cont && !cont.fork ? cont.sessionId : null;
+  const initialTrusted = startFork ? true : (cont?.trusted ?? null);
+  return { startFork, startResume, initialTrusted };
+}
+
+function createHistoryPort(files: SessionFiles): NonNullable<ConstructorParameters<typeof Hub>[0]["history"]> {
+  // The History search covers the sessions the panel lists; a newer search stops the one before it.
+  let listed: string[] = [];
+  let searches = 0;
+  return {
+    list: async () => {
+      const screens = screenCounts([...artifactRoots(), files.root]);
+      const sessions = (await listHistory()).map((s) => ({ ...s, screens: screens.get(s.sessionId) ?? 0 }));
+      listed = sessions.map((s) => s.sessionId);
+      return sessions;
+    },
+    preview: async (id) => ({ cwd: sessionCwd(id), messages: await historyMessages(id) }),
+    search: (query) => {
+      const mine = ++searches;
+      return searchHistory(query, listed, { stale: () => mine !== searches });
+    },
+  };
+}
+
+async function runSessionInner(
+  opts: SessionRunOpts,
+  sessionCtx: SessionContext,
+  errOut: (text: string) => void,
+): Promise<void> {
+  const { host, closeTabs } = trackTabPorts(opts.host, sessionCtx);
+  const { acquire: acquireLock, releaseAll: releaseLocks } = createLockTracker();
   const cleanup = () => {
     opts.onPortsChanged?.([]);
     closeTabs();
@@ -210,86 +439,37 @@ async function runSessionInner(opts: SessionRunOpts, sessionCtx: SessionContext,
     cleanup();
     opts.onExit(code);
   };
-  let args: ReturnType<typeof parseArgs>;
-  try {
-    args = parseArgs(opts.argv);
-  } catch (e) {
-    if (e instanceof UsageError) {
-      errOut(`vc: ${e.message}\n\n${USAGE}\n`);
-      finish(2);
-      return;
-    }
-    throw e;
-  }
-  if (args.help) {
-    out(`${USAGE}\n`);
-    finish(0);
+
+  const prepared = prepareSessionRun(opts, out, errOut);
+  if ("exit" in prepared) {
+    finish(prepared.exit);
     return;
   }
-
-  const root = projectRoot();
-  const missing = missingBuild(root);
-  if (missing) {
-    errOut(`${missing}\n`);
-    finish(1);
-    return;
-  }
-
+  const { args, root, token, brief, cwd, cont } = prepared.ok;
   const { pageOrigin, liveKey } = opts;
   const remembered = rememberedTrustOf(opts.trustedEnv);
 
-  let token: string;
-  let brief: string | null = null;
-  let cwd: string;
-  /** `--continue` or `--resume`: a session of this folder, in place or (after Back to CLI) as a copy. */
-  let cont: ContinueTarget | null = null;
-  try {
-    token = loadToken();
-    if (args.brief) brief = readBrief(args.brief);
-    cwd = args.fork ? sessionCwd(args.fork) : opts.cwd;
-    if (args.continue) cont = continueTarget(readLastSession(artifactRoot(cwd)), cwd, args.force);
-    else if (args.resume) cont = resumeTarget(args.resume, readLastSession(artifactRoot(cwd)), cwd);
-  } catch (e) {
-    if (e instanceof AuthError || e instanceof UsageError || e instanceof Error) {
-      errOut(`vc: ${e.message}\n`);
-      finish(1);
-      return;
-    }
-    throw e;
-  }
-
   /** The session this run starts from: a fork (--fork, or --continue after a hand-over) or an in-place resume. */
-  const startFork = args.fork ?? (cont?.fork ? cont.sessionId : null);
-  const startResume = cont && !cont.fork ? cont.sessionId : null;
+  const { startFork, startResume, initialTrusted } = resolveStartTargets(args, cont);
 
   const artifacts = artifactRoot(cwd);
   /** The session this run starts on is locked: a second vc on it is refused. */
-  let startLock: { id: string; release: () => void } | null = null;
-  const lockId = startFork ?? startResume;
-  if (lockId) {
-    try {
-      startLock = { id: lockId, release: acquireLock(artifacts, lockId) };
-    } catch (e) {
-      errOut(`vc: ${(e as Error).message}\n`);
-      finish(1);
-      return;
-    }
+  const locked = acquireStartLock(startFork ?? startResume, artifacts, acquireLock, errOut);
+  if (!locked.ok) {
+    finish(1);
+    return;
   }
-
-  let files: SessionFiles;
-  let appendPrompt: string;
-  try {
-    files = new SessionFiles(artifacts, randomUUID());
-    appendPrompt = readFileSync(join(root, "src", "server", "agent", "prompt.md"), "utf8").replaceAll("{{CONTENT_DIR}}", files.content);
-  } catch (e) {
-    cleanup();
-    throw e;
-  }
+  const startLock = locked.lock;
+  const { files, appendPrompt } = initSessionFiles(artifacts, root, cleanup);
   /** vc's own plugin: its skills show as /vc:<name> in vc sessions only. Read from src/, like prompt.md. */
   const pluginDir = join(root, "src", "plugin");
   /** The missing-plugin warning prints once per run, not once per session switch. */
   let pluginWarned = false;
   let server: AppServer | null = null;
+  const requireServer = (): AppServer => {
+    if (!server) throw new Error("server not started");
+    return server;
+  };
   let stopping = false;
   const reservedPorts = (): number[] => {
     const own = server ? server.ports.filter((p) => p > 0) : [];
@@ -304,9 +484,6 @@ async function runSessionInner(opts: SessionRunOpts, sessionCtx: SessionContext,
   /** Which session Back hands over when vc runs a copy: the original by default. */
   const backTo = args.backTo ?? "original";
   const originUrl = originAppUrlOf(args.fork);
-  // The History search covers the sessions the panel lists; a newer search stops the one before it.
-  let listed: string[] = [];
-  let searches = 0;
   /** Headless Chromium for compare_screen and drawing crops, loaded and started on its first use. */
   let browserPromise: Promise<CompareBrowser> | null = null;
   const getBrowser = (): Promise<CompareBrowser> =>
@@ -314,58 +491,51 @@ async function runSessionInner(opts: SessionRunOpts, sessionCtx: SessionContext,
       ({ CompareBrowser, resolveChrome }) =>
         new CompareBrowser(
           () => resolveChrome(process.env),
-          () => ({ reservedOrigins: reservedPorts().map((p) => `http://127.0.0.1:${p}`), mockupPrefix: server!.capPrefix }),
+          () => ({
+            reservedOrigins: reservedPorts().map((p) => `http://127.0.0.1:${p}`),
+            mockupPrefix: requireServer().capPrefix,
+          }),
         ),
     ));
-  const shootBrowser: ShootFn = async (url, opts) => (await getBrowser()).shoot(url, opts);
+  const shootBrowser: ShootFn = async (url, shootOpts) => (await getBrowser()).shoot(url, shootOpts);
   const hub = new Hub({
     files,
     // `origin`: the session this run's copy came from; a fork from History changes it, a rewind or new session keeps it.
-    context: { cwd, forkOf: startFork, sessionId: startResume, returnTo, origin: startFork, ...(startResume ? { resumed: true } : {}) },
+    context: {
+      cwd,
+      forkOf: startFork,
+      sessionId: startResume,
+      returnTo,
+      origin: startFork,
+      ...(startResume ? { resumed: true } : {}),
+    },
     backTo,
     originApp: args.fork && originUrl ? { sessionId: args.fork, url: originUrl } : null,
     settings: { mode: args.permissionMode, model: args.model },
-    screenUrl: (id) => server!.screenUrl(id),
+    screenUrl: (id) => requireServer().screenUrl(id),
     onClientsChanged: (n) => idle.setClients(n),
     onBusyChanged: (b) => idle.setBusy(b),
     openApp: (url) => openAppLink(url),
-    history: {
-      list: async () => {
-        const screens = screenCounts([...artifactRoots(), files.root]);
-        const sessions = (await listHistory()).map((s) => ({ ...s, screens: screens.get(s.sessionId) ?? 0 }));
-        listed = sessions.map((s) => s.sessionId);
-        return sessions;
-      },
-      preview: async (id) => ({ cwd: sessionCwd(id), messages: await historyMessages(id) }),
-      search: (query) => {
-        const mine = ++searches;
-        return searchHistory(query, listed, { stale: () => mine !== searches });
-      },
-    },
+    history: createHistoryPort(files),
     onSwitch: (target) => runner.switchTo(target),
-    frameCss: () => server!.frameCss(),
+    frameCss: () => requireServer().frameCss(),
     // The compare view's notes: drawn boxes cropped as show_screen crops them.
     cropScreen: (file, shapes) => drawings(file, shapes),
     // The compare view's Diff: two of this session's own screens, through compare_screen's browser.
     diffScreens: async (before, after, width) => {
       const { diffScreens } = await import("../screens/screen-diff.js");
       return diffScreens(
-        { shoot: shootBrowser, mockupUrl: (id) => (hub.screens.html(id) === null ? null : server!.screenUrl(id)) },
+        {
+          shoot: shootBrowser,
+          mockupUrl: (id) => (hub.screens.html(id) === null ? null : requireServer().screenUrl(id)),
+        },
         before,
         after,
         width,
       );
     },
     onHandover: (h) => {
-      if (h.returnTo === "desktop" && h.appUrl) {
-        const what = h.toOriginal ? "the original session" : "it";
-        const how = h.openedApp ? `Opened ${what} in the Claude app` : `Open ${what} in the Claude app`;
-        out(`\nHanded over. ${how}:\n  ${h.appUrl}\nor continue in a terminal:\n  ${h.command}\n`);
-      } else if (h.toOriginal) {
-        out(`\nHanded over. Go back to the session you started vc from (${h.sessionId.slice(0, 8)}); closed it? Run:\n  ${h.command}\n`);
-      } else {
-        out(`\nHanded over. Continue in your terminal:\n  ${h.command}\n`);
-      }
+      out(formatHandoverMessage(h));
       // Started as a background job, this line reaches the original session when vc exits.
       if (h.handback) out(`${h.handback.message}\n`);
       try {
@@ -413,9 +583,11 @@ async function runSessionInner(opts: SessionRunOpts, sessionCtx: SessionContext,
     if (reason !== "handed over") printResume(runner.agent?.sessionId ?? hub.context.sessionId, hub.context.cwd);
     runner.agent?.close();
     const closingBrowser = browserPromise
-      ? browserPromise.then((b) => b.close()).catch((e: unknown) => {
-          errOut(`vc: browser close failed: ${e instanceof Error ? e.message : String(e)}\n`);
-        })
+      ? closeWithLog(
+          browserPromise.then((b) => b.close()),
+          "browser",
+          errOut,
+        )
       : Promise.resolve();
     hub.stop(true);
     opts.onPortsChanged?.([]);
@@ -423,23 +595,8 @@ async function runSessionInner(opts: SessionRunOpts, sessionCtx: SessionContext,
     idle.stop();
     runner.release();
     releaseLocks();
-    const closingServer = server
-      ? server.close().catch((e: unknown) => {
-          errOut(`vc: server close failed: ${e instanceof Error ? e.message : String(e)}\n`);
-        })
-      : Promise.resolve();
-    // Standalone mode owns the OS process, so a fallback timer bounds exit; in --pool mode,
-    // letting SessionPool's KILL_MS escalate a hung shutdown avoids masking it as exit code 0.
-    let timer: ReturnType<typeof setTimeout> | null = null;
-    if (opts.installProcessHandlers) {
-      timer = setTimeout(() => finish(exitCode || 1), 3000);
-      timer.unref();
-    }
-    const done = () => {
-      if (timer) clearTimeout(timer);
-      finish(exitCode);
-    };
-    void Promise.all([closingServer, closingBrowser]).then(done, done);
+    const closingServer = server ? closeWithLog(server.close(), "server", errOut) : Promise.resolve();
+    finishAfterClose([closingServer, closingBrowser], opts.installProcessHandlers === true, exitCode, finish);
   };
   const idle = new IdleWatch(() => shutdown("idle for 4 hours"));
   /** Origins the user allowed compare_screen to screenshot in this run. */
@@ -455,7 +612,7 @@ async function runSessionInner(opts: SessionRunOpts, sessionCtx: SessionContext,
         contracts: hub.contracts,
         files,
         shoot: shootBrowser,
-        mockupUrl: (id) => server!.screenUrl(id),
+        mockupUrl: (id) => requireServer().screenUrl(id),
         reservedPorts,
         approvedOrigins,
         askOrigin: (origin) => hub.cards.confirm("Compare: screenshot a local page", origin),
@@ -471,25 +628,21 @@ async function runSessionInner(opts: SessionRunOpts, sessionCtx: SessionContext,
     const { cropDrawings } = await import("../screens/drawings.js");
     const url = (f: string) => {
       const id = hub.screens.idOf(f);
-      return id && hub.screens.html(id) !== null ? server!.screenUrl(id) : null;
+      return id && hub.screens.html(id) !== null ? requireServer().screenUrl(id) : null;
     };
     return cropDrawings({ shoot: shootBrowser, screenUrl: url, dir: files.dir }, file, shapes);
   };
   if (opts.installProcessHandlers) installStopHandlers(process, shutdown);
 
-  server = new AppServer({ hub, screenCap: newSecret(), runtimeDist: join(root, "dist", "runtime"), pageOrigin, liveKey, reservedPorts });
-  try {
-    await server.listen();
-  } catch (e) {
-    await server.close().catch(() => undefined);
-    cleanup();
-    throw e;
-  }
-  if (opts.signal?.aborted) {
-    await server.close().catch(() => undefined);
-    cleanup();
-    return;
-  }
+  server = new AppServer({
+    hub,
+    screenCap: newSecret(),
+    runtimeDist: join(root, "dist", "runtime"),
+    pageOrigin,
+    liveKey,
+    reservedPorts,
+  });
+  if (!(await listenAppServer(server, opts.signal, cleanup))) return;
   opts.onPortsChanged?.(server.ports);
   out(`Visual Companion: screens on ${server.screenOrigin}\n`);
   // The session's first automatic compact in a plan is held once (HO4d); main says when the session runs a plan.
@@ -504,20 +657,17 @@ async function runSessionInner(opts: SessionRunOpts, sessionCtx: SessionContext,
     // Drawn areas on the live app, cut from a shot of the page through compare_screen's browser.
     crop: async (url, shapes) => {
       const { cropDrawings } = await import("../screens/drawings.js");
-      return cropDrawings({ shoot: shootBrowser, screenUrl: (u) => u, dir: files.dir, kind: "page", stem: "live" }, url, shapes);
+      return cropDrawings(
+        { shoot: shootBrowser, screenUrl: (u) => u, dir: files.dir, kind: "page", stem: "live" },
+        url,
+        shapes,
+      );
     },
   });
-  if (args.fork) {
-    out(
-      backTo === "original"
-        ? `This app continues session ${args.fork} as a copy; the original is left as it was. ⟲ Back returns to it with a note of what was decided.\n`
-        : `This app now continues session ${args.fork} as a fork. Stop using the original terminal session.\n`,
-    );
-  }
-  if (cont) out(cont.note ? `${cont.note}\n` : `Resuming session ${cont.sessionId} in place.\n`);
+  printStartBanner(args, backTo, cont, out);
 
   try {
-    await runner.start({ cwd, forkOf: startFork, resumeId: startResume, trusted: startFork ? true : cont ? cont.trusted : null, brief });
+    await runner.start({ cwd, forkOf: startFork, resumeId: startResume, trusted: initialTrusted, brief });
   } catch (e) {
     errOut(`vc: ${(e as Error).stack ?? e}\n`);
     shutdown("start failed", 1);
@@ -542,7 +692,20 @@ async function runSessionInner(opts: SessionRunOpts, sessionCtx: SessionContext,
         model: settings.model,
         effort: settings.effort,
         // A new feature per session: an MCP server instance stays bound to the transport it first connected to.
-        feature: await vcFeature({ hub, files, askers, compare, drawings, prompt: appendPrompt, pluginDir, cwd: target.cwd, live, phaseDone: () => host.postMessage({ type: "phase-done" }), beforeCompact: hold.before, afterCompact: hold.after }),
+        feature: await vcFeature({
+          hub,
+          files,
+          askers,
+          compare,
+          drawings,
+          prompt: appendPrompt,
+          pluginDir,
+          cwd: target.cwd,
+          live,
+          phaseDone: () => host.postMessage({ type: "phase-done" }),
+          beforeCompact: hold.before,
+          afterCompact: hold.after,
+        }),
         // canUseTool is the second source of who made a call (D0); the stream is the first.
         canUseTool: (tool, input, o) => {
           if (o.agentID) askers.record(o.toolUseID, o.agentID);
@@ -562,7 +725,13 @@ async function runSessionInner(opts: SessionRunOpts, sessionCtx: SessionContext,
           if (!live()) return;
           hub.setContext({ sessionId });
           try {
-            writeLastSession(artifactRoot(target.cwd), { sessionId, cwd: target.cwd, trusted: effectiveTrust, handedOver: false, at: Date.now() });
+            writeLastSession(artifactRoot(target.cwd), {
+              sessionId,
+              cwd: target.cwd,
+              trusted: effectiveTrust,
+              handedOver: false,
+              at: Date.now(),
+            });
           } catch (e) {
             errOut(`vc: could not save the session for --continue: ${(e as Error).message}\n`);
           }
@@ -582,7 +751,9 @@ async function runSessionInner(opts: SessionRunOpts, sessionCtx: SessionContext,
           hub.setCommands(c);
           if (!pluginWarned && !hasPluginCommands(c)) {
             pluginWarned = true;
-            errOut(`vc: the bundled plugin did not load (no /vc: commands); /vc:redesign is missing. Plugin folder: ${pluginDir}\n`);
+            errOut(
+              `vc: the bundled plugin did not load (no /vc: commands); /vc:redesign is missing. Plugin folder: ${pluginDir}\n`,
+            );
           }
         },
         onExit: (e) => {
@@ -600,7 +771,10 @@ async function runSessionInner(opts: SessionRunOpts, sessionCtx: SessionContext,
 }
 
 /** The agent options for the switcher's values in effect; a mode vc does not offer falls back to the flag. */
-export function launchSettings(s: SessionSettings, flagMode: VcPermissionMode | null): { permissionMode: VcPermissionMode | null; model: string | null; effort: EffortLevel | null } {
+export function launchSettings(
+  s: SessionSettings,
+  flagMode: VcPermissionMode | null,
+): { permissionMode: VcPermissionMode | null; model: string | null; effort: EffortLevel | null } {
   const mode = (PERMISSION_MODES as readonly string[]).includes(s.mode ?? "") ? (s.mode as VcPermissionMode) : flagMode;
   return { permissionMode: mode, model: s.model, effort: s.effort };
 }
@@ -612,7 +786,9 @@ async function main(): Promise<void> {
   const parentPort = (process as { parentPort?: HostPort }).parentPort;
   const { KLADLER_PAGE_ORIGIN: pageOrigin, KLADLER_LIVE_KEY: liveKey, KLADLER_TRUSTED: trustedEnv } = process.env;
   if (!parentPort || !pageOrigin || !liveKey) {
-    process.stderr.write("vc: the session host runs only inside Klådler. Start Klådler at the repository root: npm start -- --dir <folder>\n");
+    process.stderr.write(
+      "vc: the session host runs only inside Klådler. Start Klådler at the repository root: npm start -- --dir <folder>\n",
+    );
     process.exit(1);
   }
   // Claude Code and the commands it runs inherit this environment: the key stays in vc.

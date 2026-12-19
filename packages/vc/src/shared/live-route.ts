@@ -28,7 +28,8 @@ export function checkLocalUrl(raw: string): URL {
   } catch {
     throw new Error(`"${raw}" is not a URL`);
   }
-  if (u.protocol !== "http:" && u.protocol !== "https:") throw new Error(`url must be http or https, got ${u.protocol}`);
+  if (u.protocol !== "http:" && u.protocol !== "https:")
+    throw new Error(`url must be http or https, got ${u.protocol}`);
   if (u.username || u.password) throw new Error("url must not carry a user name or password");
   if (!isLoopback(u)) throw new Error(`url must be on this machine (localhost, 127.0.0.1 or [::1]), got ${u.hostname}`);
   return u;
@@ -52,11 +53,13 @@ export function routePath(u: URL): string {
  */
 export function parseRoute(path: string): { origin: URL; path: string } | null {
   if (!path.startsWith(ROUTE_PREFIX)) return null;
-  const m = /^(https?)\/(localhost|127\.0\.0\.1|\[::1\])\/(\d{1,5})(?=[/?]|$)(.*)$/s.exec(path.slice(ROUTE_PREFIX.length));
+  const m = /^(https?)\/(localhost|127\.0\.0\.1|\[::1\])\/(\d{1,5})(?=[/?]|$)(.*)$/s.exec(
+    path.slice(ROUTE_PREFIX.length),
+  );
   if (!m) return null;
   const port = Number(m[3]);
   if (port < 1 || port > 65535) return null;
-  const tail = m[4]!;
+  const tail = m[4] ?? "";
   return { origin: new URL(`${m[1]}://${m[2]}:${port}`), path: tail.startsWith("/") ? tail : `/${tail}` };
 }
 
@@ -77,7 +80,8 @@ export function routeUrl(raw: string | URL, base: string, liveOrigin: string, ap
   if (!isLoopback(u)) return String(raw);
   const live = new URL(liveOrigin);
   if (loopbackKey(u) === loopbackKey(live)) return String(raw);
-  const at = (path: string) => `${ws ? (live.protocol === "https:" ? "wss:" : "ws:") : live.protocol}//${live.host}${path}`;
+  const at = (path: string) =>
+    `${ws ? (live.protocol === "https:" ? "wss:" : "ws:") : live.protocol}//${live.host}${path}`;
   if (loopbackKey(u) === loopbackKey(new URL(appOrigin))) return at(u.pathname + u.search + u.hash);
   return at(routePath(u));
 }

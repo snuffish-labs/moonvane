@@ -1,11 +1,11 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { dirname, extname, relative, resolve, sep } from "node:path";
-import type { Contract } from "./contract.js";
-import type { PickLine } from "./decisions.js";
 import { renderContentHtml } from "../../shared/markdown/content.js";
 import { htmlParts, recommendationNote } from "../../shared/result-fields.js";
 import { CODE_CSS, readCode, renderCode } from "../screens/compare-code.js";
 import { escapeHtml } from "../util/escape-html.js";
+import type { Contract } from "./contract.js";
+import type { PickLine } from "./decisions.js";
 
 type LogLine = Record<string, unknown>;
 
@@ -31,7 +31,14 @@ export type ExportInput = {
 
 /** Largest image inlined into the export; larger ones are left as a broken link. */
 const MAX_INLINE = 2 * 1024 * 1024;
-const IMAGE_TYPES: Record<string, string> = { ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif", ".webp": "image/webp", ".svg": "image/svg+xml" };
+const IMAGE_TYPES: Record<string, string> = {
+  ".png": "image/png",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".gif": "image/gif",
+  ".webp": "image/webp",
+  ".svg": "image/svg+xml",
+};
 
 const esc = escapeHtml;
 
@@ -60,11 +67,15 @@ export function inlineCrop(sessionDir: string, path: string): string | null {
 export function markTags(html: string, attr: string, values: string[], cls: string): string {
   if (!values.length) return html;
   const want = new Set(values);
-  return html.replace(new RegExp(`<([a-zA-Z][\\w-]*)([^>]*\\s${attr}="([^"]*)"[^>]*)>`, "g"), (tag, name: string, rest: string, value: string) => {
-    if (!want.has(value)) return tag;
-    if (/\sclass="/.test(rest)) return `<${name}${rest.replace(/\sclass="([^"]*)"/, (_m, c: string) => ` class="${c} ${cls}"`)}>`;
-    return `<${name} class="${cls}"${rest}>`;
-  });
+  return html.replace(
+    new RegExp(`<([a-zA-Z][\\w-]*)([^>]*\\s${attr}="([^"]*)"[^>]*)>`, "g"),
+    (tag, name: string, rest: string, value: string) => {
+      if (!want.has(value)) return tag;
+      if (/\sclass="/.test(rest))
+        return `<${name}${rest.replace(/\sclass="([^"]*)"/, (_m, c: string) => ` class="${c} ${cls}"`)}>`;
+      return `<${name} class="${cls}"${rest}>`;
+    },
+  );
 }
 
 /** The screen as a static document: frame CSS, picks marked, images inlined, no scripts, no network. */
@@ -76,18 +87,27 @@ function staticScreen(html: string, filesDir: string, pick: PickLine | null, inp
   });
   const csp = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; font-src data:">`;
   const style = `<style>${input.frameCss}</style>`;
-  if (/^\s*(<!doctype|<html)/i.test(body)) return /<head>/i.test(body) ? body.replace(/<head>/i, `<head>${csp}${style}`) : csp + style + body;
+  if (/^\s*(<!doctype|<html)/i.test(body))
+    return /<head>/i.test(body) ? body.replace(/<head>/i, `<head>${csp}${style}`) : csp + style + body;
   return `<!DOCTYPE html><html><head><meta charset="utf-8">${csp}${style}</head><body><main id="vc-screen">${body}</main></body></html>`;
 }
 
-const named = (v: string, labels?: Record<string, string>) => (labels?.[v] && labels[v] !== v ? `${esc(labels[v]!)} <code>${esc(v)}</code>` : `<code>${esc(v)}</code>`);
+const named = (v: string, labels?: Record<string, string>) => {
+  const label = labels?.[v];
+  return label && label !== v ? `${esc(label)} <code>${esc(v)}</code>` : `<code>${esc(v)}</code>`;
+};
 
 /** What the user sent on one screen, as HTML. */
 function answer(p: PickLine & LogLine, sessionDir: string): string {
   const out: string[] = [];
   const choices = p.choices ?? [];
-  out.push(`<li><b>Picked:</b> ${choices.length ? choices.map((c) => named(c, p.labels)).join(", ") : "no option"}</li>`);
-  if (p.recommended?.length) out.push(`<li><b>Recommended:</b> ${p.recommended.map((c) => named(c, p.labels)).join(", ")} (${recommendationNote(p.followedRecommendation, p.confidence, "<b>overridden</b>")})</li>`);
+  out.push(
+    `<li><b>Picked:</b> ${choices.length ? choices.map((c) => named(c, p.labels)).join(", ") : "no option"}</li>`,
+  );
+  if (p.recommended?.length)
+    out.push(
+      `<li><b>Recommended:</b> ${p.recommended.map((c) => named(c, p.labels)).join(", ")} (${recommendationNote(p.followedRecommendation, p.confidence, "<b>overridden</b>")})</li>`,
+    );
   const extra = htmlParts(p, { esc, named: (v) => named(v, p.labels), image: (path) => inlineCrop(sessionDir, path) });
   out.push(...extra.items);
   if (p.head) out.push(`<li><b>Code at:</b> <code>${esc(p.head.slice(0, 12))}</code></li>`);
@@ -95,11 +115,16 @@ function answer(p: PickLine & LogLine, sessionDir: string): string {
   const message = (p.message ?? "").trim();
   if (message) parts.push(`<blockquote>${esc(message).replace(/\n/g, "<br>")}</blockquote>`);
   parts.push(...extra.blocks);
-  const comments = Array.isArray(p.comments) ? (p.comments as { selector: string; note: string; choice?: string; part?: string }[]) : [];
+  const comments = Array.isArray(p.comments)
+    ? (p.comments as { selector: string; note: string; choice?: string; part?: string }[])
+    : [];
   if (comments.length) {
     parts.push(
       `<p class="h">Comments</p><ol>${comments
-        .map((c) => `<li>${esc(c.note || "(no note)")} <span class="muted">on <code>${esc(c.selector)}</code>${c.choice ? ` in option <code>${esc(c.choice)}</code>` : ""}${c.part ? `, ${esc(c.part)}` : ""}</span></li>`)
+        .map(
+          (c) =>
+            `<li>${esc(c.note || "(no note)")} <span class="muted">on <code>${esc(c.selector)}</code>${c.choice ? ` in option <code>${esc(c.choice)}</code>` : ""}${c.part ? `, ${esc(c.part)}` : ""}</span></li>`,
+        )
         .join("")}</ol>`,
     );
   }
@@ -118,7 +143,10 @@ function skillRecordHtml(r: NonNullable<ExportInput["skillRecords"]>[number]): s
 
 function contractHtml(c: Contract): string {
   const rows = c.rows
-    .map((r) => `<tr><td>${esc(r.region)}</td><td>${esc(r.label)}</td><td>${esc(r.look)}</td><td>${esc(r.content)}</td><td>${r.lines}</td><td>${esc(r.replaces)}</td><td>${r.agreed ? "✓" : esc(r.note || "✗")}</td></tr>`)
+    .map(
+      (r) =>
+        `<tr><td>${esc(r.region)}</td><td>${esc(r.label)}</td><td>${esc(r.look)}</td><td>${esc(r.content)}</td><td>${r.lines}</td><td>${esc(r.replaces)}</td><td>${r.agreed ? "✓" : esc(r.note || "✗")}</td></tr>`,
+    )
     .join("");
   return `<section class="contract"><h3>Build contract: ${esc(c.screen)} <span class="state">${esc(c.state)}</span></h3>${
     c.recorded ? `<p class="muted">Decision record: <code>${esc(c.recorded)}</code></p>` : ""
@@ -141,10 +169,16 @@ export function renderExport(input: ExportInput): string {
   const picks = input.lines.filter((l) => !("type" in l) && typeof l.screen === "string") as (PickLine & LogLine)[];
   const lastPick = new Map(picks.map((p) => [p.screen, p]));
   const approved = new Map<string, LogLine>();
-  for (const l of input.lines) if (l.type === "compare-approved" && typeof l.screen === "string") approved.set(l.screen, l);
+  for (const l of input.lines)
+    if (l.type === "compare-approved" && typeof l.screen === "string") approved.set(l.screen, l);
   const project = input.cwd.split(/[\\/]/).filter(Boolean).pop() ?? input.cwd;
   const title = `${project}: Visual Companion session, ${input.date.toISOString().slice(0, 10)}`;
-  const note = (s: ExportInput["screens"][number]) => (s.combinedOf ? ` <span class="muted">(the mixed pick on ${esc(s.combinedOf)}, as the user saw it)</span>` : lastPick.get(s.file) ? "" : ' <span class="muted">(not sent)</span>');
+  const note = (s: ExportInput["screens"][number]) =>
+    s.combinedOf
+      ? ` <span class="muted">(the mixed pick on ${esc(s.combinedOf)}, as the user saw it)</span>`
+      : lastPick.get(s.file)
+        ? ""
+        : ' <span class="muted">(not sent)</span>';
   const toc = input.screens.map((s, i) => `<li><a href="#s${i + 1}">${esc(s.file)}</a>${note(s)}</li>`).join("");
   const sections = input.screens
     .map((s, i) => {

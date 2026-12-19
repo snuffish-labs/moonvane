@@ -1,7 +1,7 @@
 import { answerMsgOf, type HostMsg, type WaitingScreen } from "@kladler/core/protocol";
+import { CAPS, type ScreenCard, type ServerMsg } from "../shared/protocol.js";
 import { writeStderr } from "./cli/lifecycle.js";
 import type { Client, Hub } from "./session/hub.js";
-import { CAPS, type ScreenCard, type ServerMsg } from "../shared/protocol.js";
 
 /** A port Klådler's main process hands the session for its window (Electron's MessagePortMain), or a test's stand-in. */
 export type TabPort = {
@@ -37,27 +37,32 @@ function waitingOf(card: ScreenCard): WaitingScreen | null {
  * session's id and the start and end of each turn (the session turning busy, then idle); none for the rest.
  */
 function hostMsgsOf(msg: ServerMsg): HostMsg[] {
-  if (msg.type === "hello") {
-    const screens = msg.openScreens.flatMap((c) => waitingOf(c) ?? []);
-    return [
-      { type: "cards", cards: msg.cards },
-      { type: "screens", screens },
-    ];
+  switch (msg.type) {
+    case "hello":
+      return [
+        { type: "cards", cards: msg.cards },
+        { type: "screens", screens: msg.openScreens.flatMap((c) => waitingOf(c) ?? []) },
+      ];
+    case "context":
+      return msg.context.sessionId ? [{ type: "session", id: msg.context.sessionId }] : [];
+    case "card":
+      return [{ type: "card", card: msg.card }];
+    case "card-closed":
+      return [{ type: "card-closed", id: msg.id, ...(msg.outcome ? { outcome: msg.outcome } : {}) }];
+    // A screen updated in place comes again: main keeps the first.
+    case "screen": {
+      const screen = waitingOf(msg.screen);
+      return screen ? [{ type: "screen", screen }] : [];
+    }
+    case "screen-closed":
+      return [
+        { type: "screen-closed", id: msg.id, outcome: { status: msg.status, choices: msg.outcome?.choices ?? [] } },
+      ];
+    case "busy":
+      return [{ type: msg.busy ? "turn" : "idle" }];
+    default:
+      return [];
   }
-  if (msg.type === "context") return msg.context.sessionId ? [{ type: "session", id: msg.context.sessionId }] : [];
-  if (msg.type === "card") return [{ type: "card", card: msg.card }];
-  if (msg.type === "card-closed") return [{ type: "card-closed", id: msg.id, ...(msg.outcome ? { outcome: msg.outcome } : {}) }];
-  // A screen updated in place comes again: main keeps the first.
-  if (msg.type === "screen") {
-    const screen = waitingOf(msg.screen);
-    return screen ? [{ type: "screen", screen }] : [];
-  }
-  if (msg.type === "screen-closed") {
-    const outcome = { status: msg.status, choices: msg.outcome?.choices ?? [] };
-    return [{ type: "screen-closed", id: msg.id, outcome }];
-  }
-  if (msg.type === "busy") return [{ type: msg.busy ? "turn" : "idle" }];
-  return [];
 }
 
 /** True for main's `plan` message: the session runs a phase of a plan (HO4d). */
@@ -124,7 +129,10 @@ export function connectHostPort(hub: Hub, port: HostPort, onPlan: () => void): v
     if (tab) connectTab(hub, tab);
     else if (msg) hub.handle(client, msg);
     else if (isPlan(e.data)) onPlan();
-    else writeStderr(`vc: ignored a message from Klådler that is not an answer or a tab: ${JSON.stringify(e.data).slice(0, 200)}\n`);
+    else
+      writeStderr(
+        `vc: ignored a message from Klådler that is not an answer or a tab: ${JSON.stringify(e.data).slice(0, 200)}\n`,
+      );
   });
   port.postMessage({ type: "ready" });
 }
@@ -136,8 +144,10 @@ export function connectHostPort(hub: Hub, port: HostPort, onPlan: () => void): v
 export function rememberedTrustOf(env: string | undefined): Map<string, string> {
   if (env === undefined) return new Map();
   const data: unknown = JSON.parse(env);
-  if (typeof data !== "object" || data === null || Array.isArray(data)) throw new Error("KLADLER_TRUSTED is not an object");
+  if (typeof data !== "object" || data === null || Array.isArray(data))
+    throw new Error("KLADLER_TRUSTED is not an object");
   const entries = Object.entries(data);
-  if (entries.some(([, v]) => typeof v !== "string")) throw new Error("KLADLER_TRUSTED holds a fingerprint that isn't text");
+  if (entries.some(([, v]) => typeof v !== "string"))
+    throw new Error("KLADLER_TRUSTED holds a fingerprint that isn't text");
   return new Map(entries as [string, string][]);
 }

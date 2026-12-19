@@ -1,8 +1,8 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, resolve, sep } from "node:path";
-import { writeAtomic } from "../util/write-atomic.js";
-import { logParts, recommendationNote, RESULT_FIELDS, type ResultFieldValues } from "../../shared/result-fields.js";
+import { logParts, RESULT_FIELDS, type ResultFieldValues, recommendationNote } from "../../shared/result-fields.js";
 import { versionOf } from "../../shared/screen-versions.js";
+import { writeAtomic } from "../util/write-atomic.js";
 
 // A decision record is two files with one number and one slug in `docs/decisions/`: `NNNN-<slug>.json`,
 // which tools read, and `NNNN-<slug>.md`, which people read. Both are made from the same object
@@ -116,17 +116,55 @@ export function recordFields(v: Partial<Record<string, unknown>>): ResultFieldVa
 
 /** Markdown table cell: one line, pipes escaped. */
 const cell = (s: string | number) => String(s).replace(/\s+/g, " ").replace(/\|/g, "\\|").trim() || "–";
-const named = (v: string, labels?: Record<string, string>) => (labels?.[v] && labels[v] !== v ? `${labels[v]} (\`${v}\`)` : `\`${v}\``);
+const named = (v: string, labels?: Record<string, string>) =>
+  labels?.[v] && labels[v] !== v ? `${labels[v]} (\`${v}\`)` : `\`${v}\``;
 const short = (sha: string | null) => (sha ? `\`${sha.slice(0, 12)}\`` : "not recorded");
 
 /** The `.md` status line; `setStatus` rewrites only this line of an existing record. */
 export function statusLine(r: Pick<DecisionRecord, "status" | "supersededBy" | "revoked">): string {
   if (r.status === "superseded") return `- **Status:** Superseded${r.supersededBy ? ` by ${r.supersededBy}` : ""}`;
-  if (r.status === "revoked") return `- **Status:** Revoked${r.revoked ? ` on ${r.revoked.date}: ${r.revoked.reason.replace(/\s+/g, " ").trim()}` : ""}`;
+  if (r.status === "revoked")
+    return `- **Status:** Revoked${r.revoked ? ` on ${r.revoked.date}: ${r.revoked.reason.replace(/\s+/g, " ").trim()}` : ""}`;
   return "- **Status:** Approved";
 }
 
 const STATUS_LINE = /^- \*\*Status:\*\* .*$/m;
+
+function renderDecisionSection(r: DecisionRecord): string[] {
+  const out = ["", "## Decision", ""];
+  const pick = r.pick;
+  const extra = pick ? logParts({ ...pick.fields, labels: pick.labels }, { record: true }) : { items: [], tables: [] };
+  if (pick && (pick.choices.length || pick.recommended?.length || extra.items.length)) {
+    out.push(
+      `- **Picked:** ${pick.choices.length ? pick.choices.map((v) => named(v, pick.labels)).join(", ") : "no option"}`,
+    );
+    out.push(...extra.items);
+    if (pick.recommended?.length) {
+      out.push(
+        `- **Recommended:** ${pick.recommended.map((v) => named(v, pick.labels)).join(", ")} (${recommendationNote(pick.followedRecommendation, pick.fields.confidence)})`,
+      );
+    }
+  } else {
+    out.push(`The mockup \`${r.mockup.screen}\` was agreed as shown.`);
+  }
+  const message = (pick?.message ?? "").trim();
+  if (message) out.push("", ...message.split("\n").map((l) => `> ${l}`.trimEnd()));
+  if (pick?.comments?.length) {
+    out.push("", "### Comments", "");
+    for (const c of pick.comments) out.push(`- \`${c.selector}\`: ${c.note.replace(/\s+/g, " ").trim()}`);
+  }
+  for (const t of extra.tables) out.push("", `### ${t.heading}`, "", ...t.lines);
+  return out;
+}
+
+function renderMockupMeta(mockup: DecisionRecord["mockup"]): string {
+  const copy = mockup.path
+    ? `, copied to \`${mockup.path}\``
+    : mockup.omitted
+      ? ` (not copied: ${mockup.omitted})`
+      : "";
+  return `- **Mockup:** \`${mockup.screen}\` (contract version ${mockup.contractVersion})${copy}`;
+}
 
 /** A short, ADR-style record of one approved build, from the same object as its JSON. */
 export function renderRecordMd(r: DecisionRecord, jsonName: string): string {
@@ -135,39 +173,40 @@ export function renderRecordMd(r: DecisionRecord, jsonName: string): string {
   out.push(`- **Date:** ${r.date}`);
   out.push(`- **Topic:** \`${r.topic}\``);
   if (r.supersedes) out.push(`- **Supersedes:** ${r.supersedes}`);
-  out.push(`- **Mockup:** \`${r.mockup.screen}\` (contract version ${r.mockup.contractVersion})${r.mockup.path ? `, copied to \`${r.mockup.path}\`` : r.mockup.omitted ? ` (not copied: ${r.mockup.omitted})` : ""}`);
+  out.push(renderMockupMeta(r.mockup));
   out.push(`- **Agreed at:** ${short(r.code.agreedHead)}`);
   out.push(`- **Build approved at:** ${short(r.code.approvedHead)}`);
   if (r.session) out.push(`- **Claude Code session:** \`${r.session}\``);
   out.push(`- **Machine-readable:** \`${jsonName}\``);
-  out.push("", "## Decision", "");
-  const pick = r.pick;
-  const extra = pick ? logParts({ ...pick.fields, labels: pick.labels }, { record: true }) : { items: [], tables: [] };
-  if (pick && (pick.choices.length || pick.recommended?.length || extra.items.length)) {
-    out.push(`- **Picked:** ${pick.choices.length ? pick.choices.map((v) => named(v, pick.labels)).join(", ") : "no option"}`);
-    out.push(...extra.items);
-    if (pick.recommended?.length) out.push(`- **Recommended:** ${pick.recommended.map((v) => named(v, pick.labels)).join(", ")} (${recommendationNote(pick.followedRecommendation, pick.fields.confidence)})`);
-  } else out.push(`The mockup \`${r.mockup.screen}\` was agreed as shown.`);
-  const message = (pick?.message ?? "").trim();
-  if (message) out.push("", ...message.split("\n").map((l) => `> ${l}`.trimEnd()));
-  if (pick?.comments?.length) {
-    out.push("", "### Comments", "");
-    for (const c of pick.comments) out.push(`- \`${c.selector}\`: ${c.note.replace(/\s+/g, " ").trim()}`);
+  out.push(...renderDecisionSection(r));
+  out.push(
+    "",
+    "## What was built",
+    "",
+    "| Region | Label | Look | Content | Lines | Replaces | Selector |",
+    "| --- | --- | --- | --- | --- | --- | --- |",
+  );
+  for (const row of r.rows) {
+    out.push(
+      `| ${cell(row.region)} | ${cell(row.label)} | ${cell(row.look)} | ${cell(row.content)} | ${cell(row.lines)} | ${cell(row.replaces)} | ${row.selector ? `\`${cell(row.selector)}\`` : "–"} |`,
+    );
   }
-  for (const t of extra.tables) out.push("", `### ${t.heading}`, "", ...t.lines);
-  out.push("", "## What was built", "", "| Region | Label | Look | Content | Lines | Replaces | Selector |", "| --- | --- | --- | --- | --- | --- | --- |");
-  for (const row of r.rows) out.push(`| ${cell(row.region)} | ${cell(row.label)} | ${cell(row.look)} | ${cell(row.content)} | ${cell(row.lines)} | ${cell(row.replaces)} | ${row.selector ? `\`${cell(row.selector)}\`` : "–"} |`);
   if (r.compare) {
     const c = r.compare;
     out.push("", "## Compare", "");
     out.push(`- **Page:** ${c.path ? `\`${c.path}\`` : "not recorded"}`);
-    if (c.pairs.length) out.push(`- **Match when approved:** ${c.pairs.map((p) => `${p.width} px ${p.theme} ${p.percent}%`).join(", ")}`);
+    if (c.pairs.length)
+      out.push(`- **Match when approved:** ${c.pairs.map((p) => `${p.width} px ${p.theme} ${p.percent}%`).join(", ")}`);
   }
   if (r.code.files.length) {
     out.push("", "## Files", "");
     for (const f of r.code.files) out.push(`- \`${f}\``);
   }
-  out.push("", "_Written by Visual Companion when the build was approved against the mockup. Visual Companion reads the JSON beside it._", "");
+  out.push(
+    "",
+    "_Written by Visual Companion when the build was approved against the mockup. Visual Companion reads the JSON beside it._",
+    "",
+  );
   return out.join("\n");
 }
 
@@ -181,6 +220,30 @@ const MOCKUP_PATH = /^\d{4}-[a-z0-9][a-z0-9-]*\/mockup\.html$/;
 /** The only `compare.path` vc writes: a URL's path, query and hash, so one leading `/` and no backslash. */
 const PAGE_PATH = /^\/(?![/\\])[^\\]*$/;
 
+const isValidRow = (r: unknown): boolean =>
+  isObj(r) && isStr(r.id) && isStr(r.label) && (r.selector === undefined || isStr(r.selector));
+
+const isValidMockup = (m: unknown): boolean =>
+  isObj(m) && isStr(m.screen) && (m.path === null || (isStr(m.path) && MOCKUP_PATH.test(m.path)));
+
+const isValidCompare = (c: unknown): boolean =>
+  isObj(c) &&
+  Array.isArray(c.widths) &&
+  Array.isArray(c.themes) &&
+  Array.isArray(c.pairs) &&
+  (c.path === null || (isStr(c.path) && PAGE_PATH.test(c.path)));
+
+function validateStatusFields(v: Record<string, unknown>, errs: string[]): void {
+  if (!["active", "superseded", "revoked"].includes(v.status as string))
+    errs.push("status must be active, superseded or revoked");
+  for (const k of ["supersedes", "supersededBy"] as const) {
+    if (v[k] !== undefined && (!isStr(v[k]) || !ID.test(v[k]))) errs.push(`${k} must be four digits`);
+  }
+  if (v.status === "superseded" && !v.supersededBy) errs.push("a superseded record needs supersededBy");
+  if (v.status === "revoked" && !(isObj(v.revoked) && isStr(v.revoked.reason)))
+    errs.push("a revoked record needs revoked.reason");
+}
+
 /** Checks a parsed record; returns the problems, empty when it is valid. */
 export function validateRecord(v: unknown): string[] {
   const errs: string[] = [];
@@ -188,24 +251,58 @@ export function validateRecord(v: unknown): string[] {
   if (v.schema !== RECORD_SCHEMA) errs.push(`schema must be ${RECORD_SCHEMA}`);
   if (!isStr(v.id) || !ID.test(v.id)) errs.push("id must be four digits");
   if (!isStr(v.topic) || !v.topic) errs.push("topic must be a non-empty string");
-  if (!["active", "superseded", "revoked"].includes(v.status as string)) errs.push("status must be active, superseded or revoked");
-  for (const k of ["supersedes", "supersededBy"] as const) if (v[k] !== undefined && (!isStr(v[k]) || !ID.test(v[k] as string))) errs.push(`${k} must be four digits`);
-  if (v.status === "superseded" && !v.supersededBy) errs.push("a superseded record needs supersededBy");
-  if (v.status === "revoked" && !(isObj(v.revoked) && isStr(v.revoked.reason))) errs.push("a revoked record needs revoked.reason");
+  validateStatusFields(v, errs);
   if (!isStr(v.date)) errs.push("date must be a string");
-  if (!isObj(v.mockup) || !isStr(v.mockup.screen) || !(v.mockup.path === null || (isStr(v.mockup.path) && MOCKUP_PATH.test(v.mockup.path)))) errs.push("mockup must have screen and a NNNN-<slug>/mockup.html path");
-  if (!Array.isArray(v.rows) || v.rows.some((r) => !isObj(r) || !isStr(r.id) || !isStr(r.label) || (r.selector !== undefined && !isStr(r.selector)))) errs.push("rows must be a list of contract rows");
-  if (v.compare !== null) {
-    const c = v.compare;
-    if (!isObj(c) || !Array.isArray(c.widths) || !Array.isArray(c.themes) || !Array.isArray(c.pairs) || !(c.path === null || (isStr(c.path) && PAGE_PATH.test(c.path)))) errs.push("compare must have a /-rooted page path, widths, themes and pairs");
-  }
-  if (!isObj(v.code) || !Array.isArray(v.code.files) || v.code.files.some((f) => !isStr(f))) errs.push("code.files must be a list of paths");
+  if (!isValidMockup(v.mockup)) errs.push("mockup must have screen and a NNNN-<slug>/mockup.html path");
+  if (!Array.isArray(v.rows) || !v.rows.every(isValidRow)) errs.push("rows must be a list of contract rows");
+  if (v.compare !== null && !isValidCompare(v.compare))
+    errs.push("compare must have a /-rooted page path, widths, themes and pairs");
+  if (!isObj(v.code) || !Array.isArray(v.code.files) || v.code.files.some((f) => !isStr(f)))
+    errs.push("code.files must be a list of paths");
   return errs;
 }
 
 // --- reading -----------------------------------------------------------------------------------
 
 const NAME = /^(\d{4})-(.+)\.(md|json)$/;
+
+type RecordFileEntry = { id: string; slug: string; md?: string; json?: string };
+
+function readRecordEntry(dir: string, e: RecordFileEntry): FoundRecord | null {
+  if (!e.json) {
+    if (!e.md) return null;
+    const text = readFileSync(join(dir, e.md), "utf8");
+    const title = /^#\s+(.+)$/m.exec(text)?.[1]?.trim() ?? e.md;
+    return { kind: "legacy", id: e.id, slug: e.slug, md: e.md, title };
+  }
+  const md = e.md ?? null;
+  try {
+    const v = JSON.parse(readFileSync(join(dir, e.json), "utf8")) as unknown;
+    const errs = validateRecord(v);
+    if (errs.length) return { kind: "invalid", id: e.id, slug: e.slug, md, json: e.json, error: errs.join("; ") };
+    const record = v as DecisionRecord;
+    if (record.id !== e.id) {
+      return {
+        kind: "invalid",
+        id: e.id,
+        slug: e.slug,
+        md,
+        json: e.json,
+        error: `id ${record.id} does not match the file name`,
+      };
+    }
+    return { kind: "json", id: e.id, slug: e.slug, md, json: e.json, record };
+  } catch (err) {
+    return {
+      kind: "invalid",
+      id: e.id,
+      slug: e.slug,
+      md,
+      json: e.json,
+      error: `not valid JSON: ${(err as Error).message}`,
+    };
+  }
+}
 
 /** Every record in `<root>/docs/decisions`, by number, oldest first. */
 export function loadRecords(root: string): FoundRecord[] {
@@ -216,36 +313,20 @@ export function loadRecords(root: string): FoundRecord[] {
   } catch {
     return [];
   }
-  const byKey = new Map<string, { id: string; slug: string; md?: string; json?: string }>();
+  const byKey = new Map<string, RecordFileEntry>();
   for (const n of names) {
     const m = NAME.exec(n);
-    if (!m) continue;
-    const key = `${m[1]}-${m[2]}`;
-    const e = byKey.get(key) ?? { id: m[1]!, slug: m[2]! };
+    const id = m?.[1];
+    const recSlug = m?.[2];
+    if (!id || !recSlug) continue;
+    const key = `${id}-${recSlug}`;
+    const e = byKey.get(key) ?? { id, slug: recSlug };
     if (m[3] === "md") e.md = n;
     else e.json = n;
     byKey.set(key, e);
   }
-  const out: FoundRecord[] = [];
-  for (const e of [...byKey.values()].sort((a, b) => a.id.localeCompare(b.id) || a.slug.localeCompare(b.slug))) {
-    if (!e.json) {
-      const text = readFileSync(join(dir, e.md!), "utf8");
-      const title = /^#\s+(.+)$/m.exec(text)?.[1]?.trim() ?? e.md!;
-      out.push({ kind: "legacy", id: e.id, slug: e.slug, md: e.md!, title });
-      continue;
-    }
-    const md = e.md ?? null;
-    try {
-      const v = JSON.parse(readFileSync(join(dir, e.json), "utf8")) as unknown;
-      const errs = validateRecord(v);
-      if (errs.length) out.push({ kind: "invalid", id: e.id, slug: e.slug, md, json: e.json, error: errs.join("; ") });
-      else if ((v as DecisionRecord).id !== e.id) out.push({ kind: "invalid", id: e.id, slug: e.slug, md, json: e.json, error: `id ${(v as DecisionRecord).id} does not match the file name` });
-      else out.push({ kind: "json", id: e.id, slug: e.slug, md, json: e.json, record: v as DecisionRecord });
-    } catch (err) {
-      out.push({ kind: "invalid", id: e.id, slug: e.slug, md, json: e.json, error: `not valid JSON: ${(err as Error).message}` });
-    }
-  }
-  return out;
+  const sorted = [...byKey.values()].sort((a, b) => a.id.localeCompare(b.id) || a.slug.localeCompare(b.slug));
+  return sorted.flatMap((e) => readRecordEntry(dir, e) ?? []);
 }
 
 /**
@@ -260,8 +341,10 @@ export function inRecordsDir(root: string, rel: string): string | null {
 
 export type JsonRecord = Extract<FoundRecord, { kind: "json" }>;
 
-export const jsonRecords = (found: FoundRecord[]): JsonRecord[] => found.filter((f): f is JsonRecord => f.kind === "json");
-export const activeRecords = (found: FoundRecord[]): JsonRecord[] => jsonRecords(found).filter((f) => f.record.status === "active");
+export const jsonRecords = (found: FoundRecord[]): JsonRecord[] =>
+  found.filter((f): f is JsonRecord => f.kind === "json");
+export const activeRecords = (found: FoundRecord[]): JsonRecord[] =>
+  jsonRecords(found).filter((f) => f.record.status === "active");
 
 // --- rewriting ---------------------------------------------------------------------------------
 
@@ -269,11 +352,24 @@ export const activeRecords = (found: FoundRecord[]): JsonRecord[] => jsonRecords
  * Changes a record's status in place: the JSON gets the new status fields, the `.md` only its status
  * line (and, for a legacy record, only that line too). Nothing else in either file changes.
  */
-export function setRecordStatus(root: string, found: FoundRecord, change: Pick<DecisionRecord, "status" | "supersededBy" | "revoked">): void {
+export function setRecordStatus(
+  root: string,
+  found: FoundRecord,
+  change: Pick<DecisionRecord, "status" | "supersededBy" | "revoked">,
+): void {
   const dir = join(root, RECORDS_DIR);
   if (found.kind === "invalid") throw new Error(`Record ${found.id} is not valid (${found.error}); fix it by hand.`);
   if (found.kind === "json") {
-    const { supersededBy: _b, revoked: _r, schema: _s, id: _i, topic: _t, status: _st, supersedes: _sp, ...rest } = found.record;
+    const {
+      supersededBy: _b,
+      revoked: _r,
+      schema: _s,
+      id: _i,
+      topic: _t,
+      status: _st,
+      supersedes: _sp,
+      ...rest
+    } = found.record;
     const r = found.record;
     // Keys keep their order: the status fields sit after `status`, everything else stays where it was.
     const next: DecisionRecord = {
@@ -292,6 +388,9 @@ export function setRecordStatus(root: string, found: FoundRecord, change: Pick<D
   if (md && existsSync(join(dir, md))) {
     const text = readFileSync(join(dir, md), "utf8");
     const line = statusLine(change);
-    writeAtomic(join(dir, md), STATUS_LINE.test(text) ? text.replace(STATUS_LINE, line) : text.replace(/^(# .*\n)/, `$1\n${line}\n`));
+    writeAtomic(
+      join(dir, md),
+      STATUS_LINE.test(text) ? text.replace(STATUS_LINE, line) : text.replace(/^(# .*\n)/, `$1\n${line}\n`),
+    );
   }
 }

@@ -24,25 +24,27 @@ export async function fixtureApp(): Promise<FixtureApp> {
     };
     if (path === "/app.js") {
       res.writeHead(200, { "Content-Type": "text/javascript" });
-      return res.end(`
+      res.end(`
 const ws = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/__hmr");
 ws.onopen = () => { document.body.dataset.ws = "open"; };
 ws.onmessage = (e) => { if (e.data === "reload") location.reload(); };
 document.querySelector("#go")?.addEventListener("click", () => history.pushState({}, "", "/settings?tab=2"));
 `);
+      return;
     }
     if (path === "/app.css") {
       res.writeHead(200, { "Content-Type": "text/css" });
-      return res.end(`body{font:15px system-ui,sans-serif;margin:0;color:#1d1d1f;background:#fff}
+      res.end(`body{font:15px system-ui,sans-serif;margin:0;color:#1d1d1f;background:#fff}
 header{background:#1d3557;color:#fff;padding:14px 20px;display:flex;justify-content:space-between;align-items:center}
 header a{color:#fff}main{padding:20px}.card{border:1px solid #d1d1d6;border-radius:10px;padding:16px;max-width:520px}
 .save{background:#e63946;color:#fff;border:0;border-radius:6px;padding:8px 14px;font-weight:600}
 html.dark body{background:#111;color:#eee}html.dark .card{border-color:#444}`);
+      return;
     }
     if (path === "/") {
       loads++;
       res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", ...headers });
-      return res.end(
+      res.end(
         PAGE(
           "Fixture app",
           `<header><b>Acme settings</b><nav><a href="/settings">Settings</a></nav></header>
@@ -51,10 +53,12 @@ html.dark body{background:#111;color:#eee}html.dark .card{border-color:#444}`);
 <button id="go" type="button">Go to settings</button></div></main>`,
         ),
       );
+      return;
     }
     if (path === "/settings") {
       res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", ...headers });
-      return res.end(PAGE("Settings", `<header><b>Acme settings</b></header><main><div class="card"><h1>Settings</h1><label>Name <input name="name"></label></div></main>`));
+      res.end(PAGE("Settings", `<header><b>Acme settings</b></header><main><div class="card"><h1>Settings</h1><label>Name <input name="name"></label></div></main>`));
+      return;
     }
     res.writeHead(404, { "Content-Type": "text/plain" });
     res.end("not found");

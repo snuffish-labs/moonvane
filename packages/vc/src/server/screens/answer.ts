@@ -1,6 +1,6 @@
 import type { LiveAnnotation, LiveDrawing, LiveElement } from "../../shared/live-protocol.js";
 import type { ImageInput, ScreenResult } from "../../shared/protocol.js";
-import { croppedDrawings, croppedImages, notCropped, type CroppedDrawings, type DrawingShape } from "./drawings.js";
+import { type CroppedDrawings, croppedDrawings, croppedImages, type DrawingShape, notCropped } from "./drawings.js";
 import type { ScreenOutcome } from "./show-screen.js";
 
 /**
@@ -36,7 +36,9 @@ export const needsCrop = (o: SentAnswer, crop?: CropFn): boolean => Boolean(crop
 /** The content with an already made crop (or none): no waiting, so a route with nothing to crop answers at once. */
 export function composeAnswer(o: SentAnswer, cropped?: CroppedDrawings): AnswerContent {
   const shapes = o.result.drawings;
-  const result = shapes?.length ? { ...o.result, drawings: withoutStrokes(cropped ? croppedDrawings(cropped) : shapes) } : o.result;
+  const result = shapes?.length
+    ? { ...o.result, drawings: withoutStrokes(cropped ? croppedDrawings(cropped) : shapes) }
+    : o.result;
   return {
     file: o.file,
     result,
@@ -52,17 +54,31 @@ export async function answerContent(o: SentAnswer, crop?: CropFn): Promise<Answe
   const shapes = o.result.drawings;
   if (!shapes?.length || !crop) return composeAnswer(o);
   // Promise.resolve().then: a crop function that throws before it returns a promise is a failed crop too.
-  return composeAnswer(o, await Promise.resolve().then(() => crop(o.file, shapes)).catch((e: Error): CroppedDrawings => notCropped(shapes, e.message)));
+  return composeAnswer(
+    o,
+    await Promise.resolve()
+      .then(() => crop(o.file, shapes))
+      .catch((e: Error): CroppedDrawings => notCropped(shapes, e.message)),
+  );
 }
 
 /** The line a drawing's arrow gets in a note to Claude: which element it runs from and to. Empty for an arrow that names none. */
 function arrowLines(arrows: NonNullable<DrawingShape["arrows"]> | undefined, indent: string): string[] {
-  return (arrows ?? []).filter((a) => a.fromElement || a.toElement).map((a) => `${indent}- arrow: \`${a.fromElement ?? "?"}\` → \`${a.toElement ?? "?"}\``);
+  return (arrows ?? [])
+    .filter((a) => a.fromElement || a.toElement)
+    .map((a) => `${indent}- arrow: \`${a.fromElement ?? "?"}\` → \`${a.toElement ?? "?"}\``);
 }
 
 /** `show_screen`'s tool result: the outcome as JSON, then the crops, then the pasted images. */
 export function toToolResult(c: AnswerContent) {
-  const body = { status: "sent", file: c.file, result: c.result, ...(c.combined ? { combined: c.combined } : {}), ...(c.pasted.length ? { pastedImages: c.pasted.length } : {}), ...(c.drawingImages ? { drawingImages: c.drawingImages } : {}) };
+  const body = {
+    status: "sent",
+    file: c.file,
+    result: c.result,
+    ...(c.combined ? { combined: c.combined } : {}),
+    ...(c.pasted.length ? { pastedImages: c.pasted.length } : {}),
+    ...(c.drawingImages ? { drawingImages: c.drawingImages } : {}),
+  };
   return [
     { type: "text" as const, text: JSON.stringify(body) },
     ...c.crops.map((data) => ({ type: "image" as const, data, mimeType: "image/png" })),
@@ -81,13 +97,20 @@ export type MessageKind = "detached" | "restored";
 
 const LEAD_IN: Record<MessageKind, (file: string) => string> = {
   detached: (file) => `The user answered screen \`${file}\`, which you showed with \`wait: false\`:`,
-  restored: (file) => `The user answered screen \`${file}\`. It was shown before vc stopped, so the answer comes as this message instead of a show_screen result:`,
+  restored: (file) =>
+    `The user answered screen \`${file}\`. It was shown before vc stopped, so the answer comes as this message instead of a show_screen result:`,
 };
 
 /** The chat message for an answer, and the images that go with it: the crops, then what the user pasted. */
 export function toMessage(kind: MessageKind, c: AnswerContent): { text: string; images: ImageInput[] } {
   const extra = c.combined || c.drawingImages;
-  const payload = extra ? { result: c.result, ...(c.combined ? { combined: c.combined } : {}), ...(c.drawingImages ? { drawingImages: c.drawingImages } : {}) } : c.result;
+  const payload = extra
+    ? {
+        result: c.result,
+        ...(c.combined ? { combined: c.combined } : {}),
+        ...(c.drawingImages ? { drawingImages: c.drawingImages } : {}),
+      }
+    : c.result;
   const text = [LEAD_IN[kind](c.file), "", "```json", JSON.stringify(payload, null, 2), "```"].join("\n");
   return { text, images: [...c.crops.map((data) => ({ mimeType: "image/png", data })), ...c.pasted] };
 }
@@ -98,29 +121,66 @@ export function toMessage(kind: MessageKind, c: AnswerContent): { text: string; 
  * drawn areas' PNGs in the order the text numbers them; `pasted` follows them.
  */
 export type Notes =
-  | { kind: "compare-notes"; before: string; after: string; comments: ScreenResult["comments"]; drawings: (DrawingShape & { image?: string })[]; message: string; cropError?: string; crops: string[]; pasted: ImageInput[] }
-  | { kind: "live-notes"; origin: string; items: LiveAnnotation[]; message: string; imageOf: (number | null)[]; cropError?: string; crops: string[]; pasted: ImageInput[] };
+  | {
+      kind: "compare-notes";
+      before: string;
+      after: string;
+      comments: ScreenResult["comments"];
+      drawings: (DrawingShape & { image?: string })[];
+      message: string;
+      cropError?: string;
+      crops: string[];
+      pasted: ImageInput[];
+    }
+  | {
+      kind: "live-notes";
+      origin: string;
+      items: LiveAnnotation[];
+      message: string;
+      imageOf: (number | null)[];
+      cropError?: string;
+      crops: string[];
+      pasted: ImageInput[];
+    };
 
 /** The chat message for notes, and the images that go with it: the crops, then what the user pasted. */
 export function notesMessage(n: Notes): { text: string; images: ImageInput[] } {
-  return { text: n.kind === "compare-notes" ? compareNotesText(n) : liveNotesText(n), images: [...n.crops.map((data) => ({ mimeType: "image/png", data })), ...n.pasted] };
+  return {
+    text: n.kind === "compare-notes" ? compareNotesText(n) : liveNotesText(n),
+    images: [...n.crops.map((data) => ({ mimeType: "image/png", data })), ...n.pasted],
+  };
 }
 
 /** Both screens by name, the note, each comment with the element it is pinned to, each drawn box with the elements it covers. */
-function compareNotesText({ before, after, comments, drawings, message, cropError }: Extract<Notes, { kind: "compare-notes" }>): string {
+function compareNotesText({
+  before,
+  after,
+  comments,
+  drawings,
+  message,
+  cropError,
+}: Extract<Notes, { kind: "compare-notes" }>): string {
   const out = [`The user compared screen \`${after}\` (newer) with \`${before}\` and sent notes on \`${after}\`:`, ""];
   if (message) out.push(message, "");
   let n = 0;
-  for (const c of comments) out.push(`${++n}. Comment on \`${c.selector}\`${c.choice ? ` (option ${c.choice})` : ""}: ${JSON.stringify(c.note)}`);
+  for (const c of comments)
+    out.push(
+      `${++n}. Comment on \`${c.selector}\`${c.choice ? ` (option ${c.choice})` : ""}: ${JSON.stringify(c.note)}`,
+    );
   let img = 0;
   for (const d of drawings) {
     const shape = d.kind === "mark" ? "Marked" : "Boxed";
     const covers = d.elements.length ? `; covers ${d.elements.map((e) => `\`${e}\``).join(", ")}` : "";
-    out.push(`${++n}. ${shape} an area ${Math.round(d.w)}×${Math.round(d.h)} px at (${Math.round(d.x)}, ${Math.round(d.y)})${d.note ? `: ${JSON.stringify(d.note)}` : ""}${covers}${d.image ? `; image ${++img} below` : ""}`);
+    out.push(
+      `${++n}. ${shape} an area ${Math.round(d.w)}×${Math.round(d.h)} px at (${Math.round(d.x)}, ${Math.round(d.y)})${d.note ? `: ${JSON.stringify(d.note)}` : ""}${covers}${d.image ? `; image ${++img} below` : ""}`,
+    );
     out.push(...arrowLines(d.arrows, "   "));
   }
   if (cropError) out.push("", `(The drawn areas could not be cropped: ${cropError}.)`);
-  out.push("", `These are notes on a screen you showed, not an answer to it: when they call for changes, show a new version of it (show_screen with \`replaces: "${after}"\`).`);
+  out.push(
+    "",
+    `These are notes on a screen you showed, not an answer to it: when they call for changes, show a new version of it (show_screen with \`replaces: "${after}"\`).`,
+  );
   return out.join("\n");
 }
 
@@ -130,7 +190,9 @@ function liveElement(e: LiveElement, indent: string): string[] {
   const styles = Object.entries(e.styles)
     .map(([k, v]) => `${k}: ${v}`)
     .join("; ");
-  const source = e.source ? `${e.source.file}${e.source.line ? `:${e.source.line}` : ""}${e.source.line && e.source.column ? `:${e.source.column}` : ""} (from ${e.source.via})` : "none on the page";
+  const source = e.source
+    ? `${e.source.file}${e.source.line ? `:${e.source.line}` : ""}${e.source.line && e.source.column ? `:${e.source.column}` : ""} (from ${e.source.via})`
+    : "none on the page";
   return [
     `${indent}- selector: \`${e.selector}\``,
     `${indent}- text: ${e.text ? quote(e.text) : "(none)"}`,
@@ -145,7 +207,32 @@ function liveElement(e: LiveElement, indent: string): string[] {
   ];
 }
 
-const liveArea = (d: LiveDrawing) => `${Math.round(d.w)}×${Math.round(d.h)} px at (${Math.round(d.x)}, ${Math.round(d.y)}), drawn ${Math.round(d.width)} px wide`;
+const liveArea = (d: LiveDrawing) =>
+  `${Math.round(d.w)}×${Math.round(d.h)} px at (${Math.round(d.x)}, ${Math.round(d.y)}), drawn ${Math.round(d.width)} px wide`;
+
+function formatLiveAnnotation(
+  a: Extract<Notes, { kind: "live-notes" }>["items"][number],
+  index: number,
+  imageNum: number | null | undefined,
+): string[] {
+  const n = `${index + 1}.`;
+  const note = a.note.trim() ? `: ${quote(a.note.trim())}` : "";
+  if (a.kind === "comment") return [`${n} Comment on ${a.url}${note}`, ...liveElement(a.element, "   ")];
+  if (a.kind === "pick") return [`${n} Picked on ${a.url}${note}`, ...liveElement(a.element, "   ")];
+  const shape = a.drawing.kind === "mark" ? "Marked (pen or arrows)" : "Boxed";
+  const out = [
+    `${n} ${shape} an area on ${a.url}${note}`,
+    `   - area: ${liveArea(a.drawing)}${imageNum ? `; image ${imageNum} below` : ""}`,
+    ...arrowLines(a.drawing.arrows, "   "),
+  ];
+  if (a.elements.length) {
+    out.push("   - elements in it:");
+    for (const e of a.elements) out.push(...liveElement(e, "     "));
+  } else {
+    out.push("");
+  }
+  return out;
+}
 
 /**
  * The note, then each annotation with the page it is on, the element (selector, text, source hint, styles, an
@@ -154,22 +241,10 @@ const liveArea = (d: LiveDrawing) => `${Math.round(d.w)}×${Math.round(d.h)} px 
 function liveNotesText({ origin, items, message, imageOf, cropError }: Extract<Notes, { kind: "live-notes" }>): string {
   const out = [`The user sent notes from the Live pane, on their running app at ${origin}:`, ""];
   if (message.trim()) out.push(message.trim(), "");
-  items.forEach((a, i) => {
-    const n = `${i + 1}.`;
-    const note = a.note.trim() ? `: ${quote(a.note.trim())}` : "";
-    if (a.kind === "comment") out.push(`${n} Comment on ${a.url}${note}`, ...liveElement(a.element, "   "));
-    else if (a.kind === "pick") out.push(`${n} Picked on ${a.url}${note}`, ...liveElement(a.element, "   "));
-    else {
-      const img = imageOf[i];
-      const shape = a.drawing.kind === "mark" ? "Marked (pen or arrows)" : "Boxed";
-      out.push(`${n} ${shape} an area on ${a.url}${note}`, `   - area: ${liveArea(a.drawing)}${img ? `; image ${img} below` : ""}`);
-      out.push(...arrowLines(a.drawing.arrows, "   "));
-      if (a.elements.length) {
-        out.push("   - elements in it:");
-        for (const e of a.elements) out.push(...liveElement(e, "     "));
-      } else out.push("");
-    }
-  });
+  for (let i = 0; i < items.length; i++) {
+    const a = items[i];
+    if (a) out.push(...formatLiveAnnotation(a, i, imageOf[i]));
+  }
   if (cropError) out.push(`(The drawn areas could not be cropped: ${cropError}.)`, "");
   out.push(
     "Find each element's code from its source hint, or by searching for its text and selector; say which file you will change before you edit it. The images are crops of a fresh load of the page, so they may not show state the user had changed.",
