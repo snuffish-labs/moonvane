@@ -24,14 +24,6 @@ page is in the [style guide](style.md); the words we use are in the [glossary](g
 - **Designing Klådler.** [DESIGN.md](../DESIGN.md) for the look, the [design base](design/README.md) for what each
   view does, and the redesign canvas it links to for the boards.
 
-## Visual Companion
-
-vc's own docs live with its code in [`packages/vc`](../packages/vc): its [README](../packages/vc/README.md),
-[guide](../packages/vc/docs/guide.md), [architecture](../packages/vc/docs/architecture.md),
-[decisions](../packages/vc/docs/decisions/) and old [real-session checks](../packages/vc/docs/plans/README.md), kept as
-history. Some of them still describe vc as a tool that runs on its own, which
-[decision 0002](decisions/0002-kladler-orchestrates.md) retired; trust Klådler's docs where the two differ.
-
 ## Adding a page
 
 Pick its kind first, then put it where the table above says and add it to this page in the same PR. A page that

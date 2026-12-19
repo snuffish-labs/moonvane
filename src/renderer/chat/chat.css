@@ -908,6 +908,7 @@
   min-width: 0;
   min-height: 0;
   border-left: var(--rule) solid var(--line);
+  background: var(--surface);
 }
 .kd-plan-pane-head {
   display: flex;

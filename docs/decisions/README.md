@@ -39,6 +39,7 @@ the end of the [design base](../design/README.md#decisions-log) instead. How to 
 | [0030. Multiplex sessions in one shared utilityProcess](0030-shared-session-host.md) | Accepted | 2026-12-18 |
 | [0031. Deepen the session host seam and isolate shared-pool termination](0031-session-host-seam-and-pool-termination.md) | Accepted | 2026-12-18 |
 | [0032. Code is coloured in a Web Worker with a token cache and hunk-first diffs](0032-shiki-worker.md) | Accepted | 2026-12-18 |
+| [0033. Replace Visual Companion with native AG-UI + DSL surfaces](0033-agui-dsl-surfaces.md) | Accepted | 2026-12-19 |
 
 ## Adding a record
 

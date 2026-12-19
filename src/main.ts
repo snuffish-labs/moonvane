@@ -1,10 +1,8 @@
-// Klådler: an Electron window around vc. The main process runs each session as vc's session host in a
-// utilityProcess in a project folder (src/sessions.ts), serves vc's page itself, and follows each session's cards over
-// its process's port so that they reach the user as notifications while the window is hidden, minimised or behind
-// another app.
+// Klådler: an Electron window around native AG-UI + DSL sessions. The main process runs each session's host in a
+// utilityProcess in a project folder (src/sessions.ts), serves the renderer itself, and follows each session's cards
+// and surfaces over its process's port so that they reach the user as notifications while the window is hidden.
 
 import { execFile } from "node:child_process";
-import { randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { homedir, release } from "node:os";
@@ -86,16 +84,15 @@ import {
   pinnedUserDataDir,
   readOnlyHost,
   sessionArgs,
+  sessionHost,
   staysInWindow,
-  vcHome,
-  vcHost,
 } from "./shell.js";
 import { spendFile } from "./spend.js";
 import { WorkspaceStore } from "./workspace-store.js";
 
 /** This repository: main.js runs from dist/. */
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
-const vcFolder = () => vcHome(root, process.env, app.isPackaged ? process.resourcesPath : null);
+const sessionHostPath = () => sessionHost(root, app.isPackaged ? process.resourcesPath : null);
 
 /** 1 MB a file, two old files kept: enough for a few days of the main process. */
 const LOG_BYTES = 1_000_000;
@@ -168,12 +165,6 @@ const NEEDS_YOU_EARLIER = "needs-you:earlier";
 const JUMP_KEY = "Alt+CommandOrControl+J";
 /** How long quitting waits for the outbox's answers to reach their sessions before it stops them. */
 const QUIT_FLUSH_MS = 3000;
-
-/**
- * vc's Live port lets in a frame load from the page only with this key (plan 0d4a): the page is cross-site to it.
- * Main gives it to vc when it starts it, and puts it on the window's frame loads.
- */
-const liveKey = randomBytes(24).toString("base64url");
 
 // Before ready: the page's scheme acts like https (its own origin, fetch, module scripts, storage).
 protocol.registerSchemesAsPrivileged([
@@ -367,14 +358,15 @@ function fromHost(all: Sessions, id: string, msg: HostMsg): void {
 function sessionsFor(host: string, extra: string[]): Sessions {
   sessionPool ??= new SessionPool({
     fork: () => {
-      if (!existsSync(host)) throw new Error(`vc is not built: ${host} is missing. Run npm run vc:build.`);
+      if (!existsSync(host)) {
+        throw new Error(`Session host is not built: ${host} is missing. Run npm run core:build.`);
+      }
       return utilityProcess.fork(host, ["--pool"], {
         stdio: "pipe",
-        serviceName: "vc session",
+        serviceName: "kladler session",
         env: {
           ...process.env,
           KLADLER_PAGE_ORIGIN: PAGE_ORIGIN,
-          KLADLER_LIVE_KEY: liveKey,
         },
       });
     },
@@ -383,7 +375,7 @@ function sessionsFor(host: string, extra: string[]): Sessions {
       const text = chunk.toString();
       if (stream === "stderr") {
         process.stderr.write(text);
-        if (text.trim()) log.warn(`vc session pool: ${text.trimEnd()}`);
+        if (text.trim()) log.warn(`session pool: ${text.trimEnd()}`);
       } else {
         process.stdout.write(text);
       }
@@ -469,7 +461,6 @@ const windows = new MainWindows<BrowserWindow, Menu>({
     panel: join(root, "dist", "preload-panel.cjs"),
     settings: join(root, "dist", "preload-settings.cjs"),
   },
-  liveKey,
   jumpKey: JUMP_KEY,
   jumpChannel: NEEDS_YOU_JUMP,
   isQuitting: () => quitting,
@@ -484,7 +475,6 @@ const windows = new MainWindows<BrowserWindow, Menu>({
   copyDiagnostics: () => void copyDiagnostics(),
   openFeedback: () => void openFeedback(),
   registerAppProtocol: (handler) => protocol.handle("app", handler),
-  onBeforeSendHeaders: (filter, listener) => session.defaultSession.webRequest.onBeforeSendHeaders(filter, listener),
   createBrowserWindow: (options) => new BrowserWindow(options),
   createTray: ({ path, resizeHeight }) => {
     const icon = nativeImage.createFromPath(path);
@@ -904,7 +894,7 @@ app.whenReady().then(async () => {
   servePage(join(root, "dist", "renderer"));
   const argv = process.argv.slice(app.isPackaged ? 1 : 2);
   try {
-    const host = vcHost(vcFolder());
+    const host = sessionHostPath();
     // Settings, key map, plans and earlier history live in separate files; loading them together before devOps or
     // sessions start preserves ordering while cutting startup latency.
     await Promise.all([
@@ -984,7 +974,7 @@ app.whenReady().then(async () => {
         defaultMode: (cwd) => settingsStore.defaultMode(cwd),
         archivePastSession: (id, archived) => settingsStore.archivePastSession(id, archived),
       },
-      vcFolder,
+      sessionHostPath,
       home: app.getPath("home"),
       homedir: homedir(),
       env: process.env,

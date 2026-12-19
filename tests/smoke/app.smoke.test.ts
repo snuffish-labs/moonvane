@@ -1,7 +1,5 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
-import { createServer } from "node:http";
-import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { type ElectronApplication, _electron as electron } from "playwright-core";
@@ -9,7 +7,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { DISABLE_FEEDBACK_ISSUE_ENV } from "../../src/feedback-issue.js";
 
 /**
- * Starts the built app (`npm run build`, `npm run vc:build`) the way a person does, under a throwaway HOME with a
+ * Starts the built app (`npm run build`) the way a person does, under a throwaway HOME with a
  * placeholder token: no prompt is sent, so the token is never checked. CI runs it under xvfb.
  */
 const root = resolve(import.meta.dirname, "..", "..");
@@ -80,21 +78,21 @@ describe("the built app", () => {
       .toBeGreaterThan(0);
   }, 60_000);
 
-  it("shows Klådler's own chat column in vc's session view", async () => {
+  it("shows Klådler's native session view with its chat column", async () => {
     const page = await app.firstWindow();
-    await expect.poll(() => page.evaluate("!!document.querySelector('.rail .kd-column .kd-chat')")).toBe(true);
-    // vc's own chat and message box are gone, not hidden beside it.
-    expect(await page.evaluate("document.querySelectorAll('.rail .chat, .rail .compose').length")).toBe(0);
+    await expect
+      .poll(() => page.evaluate("!!document.querySelector('.kd-session-view .kd-column .kd-chat')"))
+      .toBe(true);
   }, 30_000);
 
-  it("runs vc's session in a utility process of its own", async () => {
+  it("runs sessions in a utility process of its own", async () => {
     const utilities = await app.evaluate(({ app }) =>
       app
         .getAppMetrics()
         .filter((m) => m.type === "Utility")
         .map((m) => m.name),
     );
-    expect(utilities).toContain("vc session");
+    expect(utilities).toContain("kladler session");
   });
 
   it("gives vc's page no Node: no require, no process", async () => {
@@ -202,7 +200,7 @@ describe("the built app", () => {
     warmSessionMs = performance.now() - t0;
     process.stdout.write(`Second session start (warm pool): ${Math.round(warmSessionMs)} ms\n`);
     const processes = () =>
-      app.evaluate(({ app }) => app.getAppMetrics().filter((m) => m.name === "vc session").length);
+      app.evaluate(({ app }) => app.getAppMetrics().filter((m) => m.name === "kladler session").length);
     expect(await processes()).toBe(1);
     expect(await list()).toMatchObject([
       { id: "1", state: "running" },
@@ -213,7 +211,7 @@ describe("the built app", () => {
       Math.max(
         ...app
           .getAppMetrics()
-          .filter((m) => m.name === "vc session")
+          .filter((m) => m.name === "kladler session")
           .map((m) => m.memory.workingSetSize),
       ),
     );
@@ -256,51 +254,46 @@ describe("the built app", () => {
     expect(await list()).toHaveLength(1);
   }, 60_000);
 
-  it("opens a link clicked inside a screen's frame in the browser, and refuses one the frame opens unasked", async () => {
+  it("opens a clicked link in the browser, and refuses one opened unasked", async () => {
     const page = await app.firstWindow();
-    // A page of the user's own, opened in vc's Live pane: a loopback frame of its own process, like every screen.
     const link = "https://example.com/smoke-clicked";
     const unasked = "https://example.com/smoke-unasked";
-    const server = createServer((_req, res) => {
-      res.setHeader("content-type", "text/html");
-      res.end(`<!doctype html><a id="link" href="${link}" target="_blank" style="font-size:40px">Open the docs</a>`);
+    // Nothing really opens: main's shell records what it was asked to open.
+    await app.evaluate(({ shell }) => {
+      const opened: string[] = [];
+      Object.assign(globalThis, { opened });
+      shell.openExternal = async (url: string) => {
+        opened.push(url);
+      };
     });
-    await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+    const opened = () => app.evaluate(() => (globalThis as unknown as { opened: string[] }).opened);
+    await page.keyboard.press("ControlOrMeta+1");
+    await page.evaluate(`(() => {
+      const a = document.createElement("a");
+      a.id = "smoke-link";
+      a.href = ${JSON.stringify(link)};
+      a.target = "_blank";
+      a.textContent = "Open the docs";
+      a.style.cssText = "position:fixed;top:60px;left:60px;z-index:99999;font-size:24px;";
+      document.body.append(a);
+    })()`);
     try {
-      const port = (server.address() as AddressInfo).port;
-      // Nothing really opens: main's shell records what it was asked to open.
-      await app.evaluate(({ shell }) => {
-        const opened: string[] = [];
-        Object.assign(globalThis, { opened });
-        shell.openExternal = async (url: string) => {
-          opened.push(url);
-        };
-      });
-      const opened = () => app.evaluate(() => (globalThis as unknown as { opened: string[] }).opened);
-      // An earlier test left Needs you showing: show the session, then open the page in its Live pane.
-      await page.keyboard.press("ControlOrMeta+1");
-      await page.getByRole("button", { name: /Open your app live/ }).click();
-      await page.getByRole("textbox", { name: "App URL on this machine" }).fill(`http://127.0.0.1:${port}/`);
-      await page.getByRole("button", { name: "Open", exact: true }).click();
-      await expect.poll(() => page.frames().some((f) => f.url().includes("127.0.0.1")), { timeout: 15_000 }).toBe(true);
-      const frame = page.frames().find((f) => f.url().includes("127.0.0.1"));
-      if (!frame) throw new Error("The Live pane's frame didn't load");
-      const anchor = frame.locator("#link");
+      const anchor = page.locator("#smoke-link");
       await anchor.waitFor();
       const box = await anchor.boundingBox();
       if (!box) throw new Error("The link has no position on the page");
       // A real press at the link's place on the page, which main sees only through before-mouse-event.
       await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
       await expect.poll(opened).toEqual([link]);
-      // No press: the frame opens a tab by itself.
-      await frame.evaluate(`window.open(${JSON.stringify(unasked)})`);
+      // No press: the page opens a tab by itself.
+      await page.evaluate(`window.open(${JSON.stringify(unasked)})`);
       const logs = await app.evaluate(({ app }) => app.getPath("logs"));
       await expect
         .poll(() => readFileSync(join(logs, "main.log"), "utf8"))
         .toContain(`didn't open ${unasked}: no click or key press asked for it`);
       expect(await opened()).toEqual([link]);
     } finally {
-      server.close();
+      await page.evaluate(`document.getElementById("smoke-link")?.remove()`);
     }
   }, 60_000);
 
@@ -481,31 +474,6 @@ describe("the built app", () => {
     const page = await app.firstWindow();
     const pull = `{ organization: "shop", repositoryId: "r1", id: 7 }`;
     await expect(page.evaluate(`kladler.pulls.post(${pull}, [], [], "approve")`)).rejects.toThrow(/isn't in the inbox/);
-  });
-
-  it("marks the page's own loopback frames with the Live key, not frames inside them or fetches", async () => {
-    const seen: Record<string, string | undefined> = {};
-    const server = createServer((req, res) => {
-      seen[req.url ?? ""] = req.headers["x-kladler-live"] as string | undefined;
-      // Like an app in the Live pane that embeds a frame of its own.
-      res.setHeader("Content-Type", "text/html");
-      res.end(req.url === "/frame" ? '<iframe src="/nested"></iframe>' : "ok");
-    });
-    await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
-    const { port } = server.address() as AddressInfo;
-    const page = await app.firstWindow();
-    await page.evaluate(`(() => {
-      const f = document.createElement("iframe");
-      f.src = "http://127.0.0.1:${port}/frame";
-      document.body.append(f);
-      return new Promise((r) => (f.onload = r));
-    })()`);
-    await page.evaluate(`fetch("http://127.0.0.1:${port}/fetch").catch(() => {})`);
-    await expect.poll(() => "/nested" in seen).toBe(true);
-    server.close();
-    expect(seen["/frame"]).toMatch(/^[\w-]{32}$/);
-    expect(seen["/nested"]).toBeUndefined();
-    expect(seen["/fetch"]).toBeUndefined();
   });
 
   it("opens Settings from the menu, saves the theme to settings.json and applies it to the app", async () => {
@@ -709,9 +677,7 @@ describe("the built app", () => {
     const logs = await app.evaluate(({ app }) => app.getPath("logs"));
     expect(logs).toMatch(logsSuffix);
     expect(readFileSync(join(logs, "main.log"), "utf8")).toMatch(/ info Klådler [\d.]+ started /);
-    expect(readFileSync(join(logs, "session-1.log"), "utf8")).toContain(
-      " info Visual Companion: screens on http://127.0.0.1:",
-    );
+    expect(readFileSync(join(logs, "session-1.log"), "utf8")).toContain(" info Klådler session host ready in ");
     const help = await app.evaluate(({ Menu }) =>
       Menu.getApplicationMenu()
         ?.items.find((item) => item.role === "help")
@@ -865,7 +831,7 @@ describe("the built app, launched again", () => {
       return {
         main: of(process.pid),
         renderer: of(window?.webContents.getOSProcessId()),
-        sessions: metrics.filter((m) => m.name === "vc session").map((m) => m.memory.workingSetSize),
+        sessions: metrics.filter((m) => m.name === "kladler session").map((m) => m.memory.workingSetSize),
       };
     });
     expect(kib.sessions).toHaveLength(1);

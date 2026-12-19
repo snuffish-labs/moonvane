@@ -1,0 +1,276 @@
+// Native mountSessionView: renders Klådler's SessionView + Starting overlay for one SessionClient into a stage node.
+
+import type { ImageInput } from "@kladler/core/protocol";
+import type { UIMessage } from "@tanstack/ai";
+import { StrictMode, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { createRoot } from "react-dom/client";
+import { bridge } from "../bridge.js";
+import { useAttachments } from "../chat/images.js";
+import { InlineSurfaceList, SurfaceStage } from "./SurfaceStage.js";
+import type { SessionClient } from "./session-client.js";
+import type { ChatSlot, SessionViewHandle, StartingSlot } from "./types.js";
+import "./surface-stage.css";
+
+const STARTERS: [string, string][] = [
+  ["Explore layout options", "Compare two layout directions for "],
+  ["Map this folder", "Explain how this directory is structured"],
+  ["Help me debug", "Help me trace why "],
+];
+
+function extractText(m: UIMessage): string {
+  return m.parts
+    .map((p) => (p.type === "text" ? p.content : ""))
+    .join("")
+    .trim();
+}
+
+function formatContextLine(client: SessionClient): string {
+  const ctx = client.getSnapshot().state.context;
+  if (!ctx) return "";
+  if (ctx.forkOf) return `${ctx.cwd} · fork of ${ctx.forkOf.slice(0, 8)}`;
+  if (ctx.sessionId) return `${ctx.cwd} · session ${ctx.sessionId.slice(0, 8)}`;
+  return `${ctx.cwd} · new session`;
+}
+
+function MountedSession({
+  sessionId,
+  client,
+  chat,
+  starting,
+  visible,
+  onReview,
+}: {
+  sessionId: string;
+  client: SessionClient;
+  chat: ChatSlot;
+  starting: StartingSlot;
+  visible: boolean;
+  onReview: () => void;
+}) {
+  const snap = useSyncExternalStore(client.subscribe, client.getSnapshot);
+  const surfaceSnap = useSyncExternalStore(client.surfaces.subscribe, client.surfaces.getSnapshot);
+  const [draft, setDraft] = useState("");
+  const [attachError, setAttachError] = useState<string | null>(null);
+  const attachments = useAttachments(setAttachError);
+  const [stageRatio, setStageRatio] = useState(52);
+  const [stageHidden, setStageHidden] = useState(false);
+  const [focusSignal, setFocusSignal] = useState(0);
+  const containerRef = useRef<HTMLDivElement>(null);
+
+  const hasStageContent = surfaceSnap.stage.length > 0 || surfaceSnap.streaming !== null;
+  const showStage = hasStageContent && !stageHidden;
+
+  useEffect(() => {
+    if (surfaceSnap.waitingCount > 0 || surfaceSnap.streaming !== null) setStageHidden(false);
+  }, [surfaceSnap.waitingCount, surfaceSnap.streaming]);
+
+  // Focus composer on Mod+L and interrupt on Mod+. when this session view is visible.
+  useEffect(() => {
+    if (!visible) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.metaKey || e.ctrlKey) || e.altKey) return;
+      if (e.key.toLowerCase() === "l" && !e.shiftKey) {
+        e.preventDefault();
+        setFocusSignal((n) => n + 1);
+      } else if (e.key === "." && !e.shiftKey && snap.state.busy) {
+        e.preventDefault();
+        client.send({ type: "interrupt" });
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [visible, snap.state.busy, client]);
+
+  const history = useMemo(() => {
+    const out: string[] = [];
+    for (const m of snap.messages) {
+      if (m.role !== "user") continue;
+      const text = extractText(m);
+      if (text && out[out.length - 1] !== text) out.push(text);
+    }
+    return out;
+  }, [snap.messages]);
+
+  const live = snap.state.connected && !snap.state.stopped;
+  const working = snap.state.busy && snap.state.cards.length === 0 && surfaceSnap.waitingCount === 0;
+
+  const sendMessage = useCallback(
+    (text: string) => {
+      setAttachError(null);
+      const bash = /^\s*!([\s\S]*)$/.exec(text);
+      if (bash && attachments.attachments.length === 0) {
+        const command = (bash[1] ?? "").trim();
+        if (command) {
+          client.send({ type: "bash", command });
+          setDraft("");
+        }
+        return;
+      }
+      const images: ImageInput[] = attachments.take().map((a) => ({ mimeType: a.mimeType, data: a.data }));
+      client.sendChat(text, images);
+      setDraft("");
+    },
+    [attachments, client],
+  );
+
+  const startResize = useCallback((e: React.PointerEvent<HTMLButtonElement>) => {
+    e.preventDefault();
+    const root = containerRef.current;
+    if (!root) return;
+    const onMove = (ev: PointerEvent) => {
+      const rect = root.getBoundingClientRect();
+      if (rect.width <= 0) return;
+      const pct = ((rect.right - ev.clientX) / rect.width) * 100;
+      setStageRatio(Math.min(75, Math.max(28, Math.round(pct))));
+    };
+    const onUp = () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+    };
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+  }, []);
+
+  const hostActions = useMemo(
+    () => ({
+      onReview,
+      onOpenFile: (path: string, line: number | null) => bridge().review.open(sessionId, path, line),
+    }),
+    [onReview, sessionId],
+  );
+
+  const showStarting = !snap.state.started && snap.state.cards.length === 0 && !snap.state.stopped;
+
+  return (
+    <div
+      ref={containerRef}
+      className="kd-session-view"
+      style={{ "--kd-stage-width": `${stageRatio}%` } as React.CSSProperties}
+    >
+      <div className="kd-session-chat">
+        <InlineSurfaceList
+          store={client.surfaces}
+          onReply={(id, _reply, dslText) => client.sendSurfaceReply(id, dslText)}
+          onAction={(id, action, payload, ui) => client.sendSurfaceAction(id, action, payload, ui)}
+          hostActions={hostActions}
+        />
+        {attachError && (
+          <p className="kd-stage-alert" role="alert">
+            {attachError}
+          </p>
+        )}
+        {chat({
+          messages: snap.messages,
+          busy: snap.state.busy,
+          working,
+          live,
+          draft,
+          setDraft,
+          send: sendMessage,
+          stop: () => client.send({ type: "interrupt" }),
+          rewind:
+            live && !snap.state.busy
+              ? (m) => {
+                  client.send({ type: "rewind", messageId: m.id });
+                  setDraft(extractText(m));
+                }
+              : undefined,
+          commands: snap.state.commands,
+          history,
+          queued: snap.queue.map((q) => ({ id: q.id, text: q.text })),
+          attachments: attachments.attachments,
+          attach: (files) => void attachments.attach(files),
+          removeAttachment: attachments.remove,
+          replaceAttachment: (id, file) => void attachments.replace(id, file),
+          focusSignal,
+          starters: STARTERS,
+          cards: snap.state.cards,
+          answer: (id, answer) => client.send({ type: "answer", id, answer }),
+          subagents: {
+            list: snap.state.subagents,
+            stop: live ? (id) => client.send({ type: "stop-subagent", id }) : undefined,
+            note: (id, text, pins) => client.send({ type: "subagent-note", id, text, pins }),
+            noteSent: snap.state.noteSent,
+            overlay: (children) => children,
+          },
+        })}
+      </div>
+
+      {showStage && (
+        <>
+          <button
+            type="button"
+            className="kd-session-splitter"
+            aria-label="Resize surface stage"
+            onPointerDown={startResize}
+          />
+          <div className="kd-session-stage-pane">
+            <SurfaceStage
+              store={client.surfaces}
+              onReply={(id, _reply, dslText) => client.sendSurfaceReply(id, dslText)}
+              onAction={(id, action, payload, ui) => client.sendSurfaceAction(id, action, payload, ui)}
+              hostActions={hostActions}
+              onClose={() => setStageHidden(true)}
+            />
+          </div>
+        </>
+      )}
+
+      {showStarting &&
+        starting({
+          failed: snap.state.auth === "failed",
+          connected: snap.state.connected,
+          projectSettings: snap.state.projectSettings,
+          ready: snap.state.auth === "subscription",
+          context: formatContextLine(client),
+          error: snap.state.authError,
+          sessionKey: snap.state.threadId,
+        })}
+    </div>
+  );
+}
+
+/** Mounts Klådler's native session view (ChatColumn + SurfaceStage + Starting overlay) into `el`. */
+export function mountSessionView(
+  el: HTMLElement,
+  client: SessionClient,
+  chat: ChatSlot,
+  starting: StartingSlot,
+  onReview: () => void = () => undefined,
+): SessionViewHandle {
+  const root = createRoot(el);
+  const sessionId = el.dataset.session ?? "";
+  let visible = true;
+
+  const render = () =>
+    root.render(
+      <StrictMode>
+        <MountedSession
+          sessionId={sessionId}
+          client={client}
+          chat={chat}
+          starting={starting}
+          visible={visible}
+          onReview={onReview}
+        />
+      </StrictMode>,
+    );
+
+  render();
+
+  return {
+    show(next) {
+      if (next === visible) return;
+      visible = next;
+      render();
+    },
+    backToCli() {
+      const { state } = client.getSnapshot();
+      if (state.stopped) throw new Error("The session has stopped");
+      client.send({ type: "interrupt" });
+    },
+    unmount() {
+      root.unmount();
+    },
+  };
+}

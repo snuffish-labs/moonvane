@@ -1,8 +1,8 @@
-import type { SessionState } from "visual-companion/session-view";
 import type { PlanView } from "../../plans.js";
 import type { SessionInfo } from "../../sessions.js";
 import type { RingState } from "../../ui/components/StatusRing.js";
 import { boxes, dividers, type Workspace } from "../../workspaces.js";
+import type { SessionState } from "../session/types.js";
 import type { SessionEntry, WorkspaceEntry } from "./Window.js";
 
 /** What a session row says about its session: the ring and the word beside it. */
@@ -13,11 +13,11 @@ export interface SessionStatus {
 
 const CARD_WORDS = { approval: "Approval", question: "Question", trust: "Trust", compact: "Compact" } as const;
 
-/** A card or a screen waiting beats a running turn: the row says what needs you first. */
+/** A card or a blocking surface waiting beats a running turn: the row says what needs you first. */
 export function statusOf(state: SessionState): SessionStatus {
   const card = state.cards[0];
   if (card) return { ring: "waiting", status: CARD_WORDS[card.kind] };
-  if (state.inbox.length > 0) return { ring: "waiting", status: "Screen" };
+  if (state.waitingSurfaces > 0) return { ring: "waiting", status: "Surface" };
   if (state.stopped || state.unreachable) return { ring: "idle", status: "Stopped" };
   if (!state.connected) return { ring: "idle", status: "Connecting" };
   if (state.busy) return { ring: "working", status: "Working" };

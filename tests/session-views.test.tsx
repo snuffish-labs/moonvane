@@ -20,7 +20,7 @@ const mounts = vi.hoisted(() => ({
   back: [] as string[],
 }));
 
-vi.mock("visual-companion/session", () => ({
+vi.mock("../src/renderer/session/session-client.js", () => ({
   createSession(id: string) {
     const calls = { open: 0, close: 0 };
     made.set(id, calls);
@@ -31,7 +31,7 @@ vi.mock("visual-companion/session", () => ({
       busy: false,
       stopped: false,
       cards: [],
-      inbox: [],
+      waitingSurfaces: 0,
       context: null,
       settings: { model: "sonnet", effort: "high", mode: "plan", models: [] } as Record<string, unknown>,
     };
@@ -56,7 +56,7 @@ vi.mock("visual-companion/session", () => ({
   },
 }));
 
-vi.mock("visual-companion/session-view", () => ({
+vi.mock("../src/renderer/session/mount-session-view.js", () => ({
   mountSessionView(
     _el: HTMLElement,
     session: { id: string },
@@ -83,7 +83,7 @@ vi.mock("visual-companion/session-view", () => ({
 const { SessionViews } = await import("../src/renderer/session-views.js");
 const flush = async () => {
   await Promise.all([
-    import("visual-companion/session-view"),
+    import("../src/renderer/session/mount-session-view.js"),
     import("../src/renderer/chat/ChatColumn.js"),
     import("../src/renderer/window/Starting.js"),
   ]);

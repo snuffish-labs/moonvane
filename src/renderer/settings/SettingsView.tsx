@@ -24,7 +24,6 @@ import { AccentSwatches } from "./AccentSwatches.js";
 import { HowItIsSent, LocalCheckouts, type OptOut } from "./Accounts.js";
 import { ON_OFF, type Row, SECTIONS, type Section } from "./sections.js";
 import { TextSizeControl } from "./TextSizeControl.js";
-import { VcPreferences, vcRows } from "./VcPreferences.js";
 
 const RULE_GROUPS: { list: RuleList; title: string; empty: string }[] = [
   { list: "allow", title: "Allowed without asking", empty: "No tool runs without asking." },
@@ -53,10 +52,9 @@ const ACTIONS: { action: Action; label: string; note: string; button: string }[]
 
 const actionsFor = (query: string) => ACTIONS.filter((a) => fuzzyMatches(query, `${a.label} ${a.note} ${a.button}`));
 
-/** Where a section's changes go: Claude Code's file, vc's own store, or Klådler's settings.json. */
+/** Where a section's changes go: Claude Code's file or Klådler's settings.json. */
 function savedWhere(s: Section, file: string): string {
   if (s.claude) return `Saved to Claude Code's ${CLAUDE_FILE}`;
-  if (s.vc) return "Saved as you change · kept by Visual Companion in this app";
   return `Saved as you change · ${file}`;
 }
 
@@ -91,12 +89,6 @@ const ICONS: Record<string, ReactNode> = {
     </>
   ),
   vim: <path d="M3.5 3.5l4.5 9 4.5-9" />,
-  visual: (
-    <>
-      <rect x="2" y="3" width="12" height="8.5" rx="1" />
-      <path d="M6 14h4" />
-    </>
-  ),
   advanced: (
     <>
       <circle cx="4" cy="8" r=".8" />
@@ -281,7 +273,6 @@ export function SettingsView({
             (s.advanced && actionsFor(q).length > 0) ||
             (s.accounts && ACCOUNT_WORDS.includes(q)) ||
             (s.projects && anyProject(projectsFor(projects, q))) ||
-            (s.vc && vcRows(q).length > 0) ||
             (s.keyMap && fuzzyMatches(q, KEY_MAP_WORDS)),
         )
     : SECTIONS.filter((s) => s.id === shown);
@@ -378,7 +369,6 @@ export function SettingsView({
                 <HowItIsSent neverRead={settings.neverRead} optOut={optOut} shownError={reportError} />
               </>
             )}
-            {s.vc && <VcPreferences rows={vcRows(q)} />}
             {s.keyMap && (!q || fuzzyMatches(q, KEY_MAP_WORDS)) && (
               <KeyMapFile file={settings.keysFile} run={(a) => shownError(onAction(a))} />
             )}

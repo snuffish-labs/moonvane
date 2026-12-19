@@ -1,0 +1,112 @@
+// Host-port bridge: connects Electron's utilityProcess parentPort (or pool MessagePort)
+// to SessionHub, projecting cards, blocking DSL surfaces, turns, sessions, and spend to main.
+
+import { writeStderr } from "../lifecycle.js";
+import type { HostPort, TabPort } from "../pool.js";
+import { answerMsgOf, type HostMsg, surfaceReplyMsgOf } from "../protocol.js";
+import { SESSION_CAPS } from "./caps.js";
+import type { SessionHub, SessionServerMsg } from "./hub.js";
+import type { SessionClient } from "./hub-core.js";
+
+function hostMsgsOf(msg: SessionServerMsg): HostMsg[] {
+  switch (msg.type) {
+    case "hello":
+      return [{ type: "cards", cards: msg.cards }];
+    case "context":
+      return msg.context.sessionId ? [{ type: "session", id: msg.context.sessionId }] : [];
+    case "card":
+      return [{ type: "card", card: msg.card }];
+    case "card-closed":
+      return [{ type: "card-closed", id: msg.id, ...(msg.outcome ? { outcome: msg.outcome } : {}) }];
+    case "busy":
+      return [{ type: msg.busy ? "turn" : "idle" }];
+    default:
+      return [];
+  }
+}
+
+function isPlan(data: unknown): boolean {
+  return typeof data === "object" && data !== null && (data as Record<string, unknown>).type === "plan";
+}
+
+function isTab(data: unknown): boolean {
+  return typeof data === "object" && data !== null && (data as Record<string, unknown>).type === "tab";
+}
+
+/** Attaches one Electron renderer window tab to `hub` over a transferred `MessagePort`. */
+export function connectTab(hub: SessionHub, port: TabPort): void {
+  const client: SessionClient<SessionServerMsg> = { send: (msg) => port.postMessage(JSON.stringify(msg)) };
+  hub.connect(client);
+  port.on("message", (e) => {
+    const text = String(e.data);
+    if (text.length > SESSION_CAPS.tabMessage) {
+      client.send({ type: "error", message: `A message over ${SESSION_CAPS.tabMessage} characters was refused.` });
+      return;
+    }
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(text);
+    } catch {
+      writeStderr(`kladler: ignored non-JSON message from window: ${text.slice(0, 200)}\n`);
+      return;
+    }
+    try {
+      hub.handle(client, parsed);
+    } catch (err) {
+      client.send({ type: "error", message: (err as Error).message });
+    }
+  });
+  port.on("close", () => hub.disconnect(client));
+  port.start();
+}
+
+/**
+ * Attaches Electron main as a host client on `hub`: forwards open cards, waiting DSL surfaces, turn/session events,
+ * and spend deltas to main, and routes inbound tab ports, `AnswerMsg`, `SurfaceReplyMsg`, and `plan` messages.
+ */
+export function connectHostPort(hub: SessionHub, port: HostPort, onPlan: () => void): void {
+  let reported = 0;
+  const client: SessionClient<SessionServerMsg> = {
+    send: (msg) => {
+      for (const out of hostMsgsOf(msg)) port.postMessage(out);
+      if (msg.type !== "usage" || msg.usage.costUsd === reported) return;
+      const usd = msg.usage.costUsd > reported ? msg.usage.costUsd - reported : msg.usage.costUsd;
+      reported = msg.usage.costUsd;
+      if (usd > 0) port.postMessage({ type: "spent", usd });
+    },
+  };
+  hub.connect(client);
+  hub.surfaces.syncHost();
+  port.on("message", (e) => {
+    const tab = isTab(e.data) ? e.ports?.[0] : undefined;
+    if (tab) {
+      connectTab(hub, tab);
+      return;
+    }
+    const msg = answerMsgOf(e.data) ?? surfaceReplyMsgOf(e.data);
+    if (msg) {
+      hub.handle(client, msg);
+      return;
+    }
+    if (isPlan(e.data)) {
+      onPlan();
+      return;
+    }
+    writeStderr(`kladler: ignored unexpected host message: ${JSON.stringify(e.data).slice(0, 200)}\n`);
+  });
+  port.postMessage({ type: "ready" });
+}
+
+/** Parses `KLADLER_TRUSTED` JSON map of trusted folder -> settings fingerprint. */
+export function rememberedTrustOf(env: string | undefined): Map<string, string> {
+  if (env === undefined) return new Map();
+  const data: unknown = JSON.parse(env);
+  if (typeof data !== "object" || data === null || Array.isArray(data)) {
+    throw new Error("KLADLER_TRUSTED is not an object");
+  }
+  const entries = Object.entries(data);
+  if (entries.some(([, v]) => typeof v !== "string")) {
+    throw new Error("KLADLER_TRUSTED holds a fingerprint that isn't text");
+  }
+  return new Map(entries as [string, string][]);
+}

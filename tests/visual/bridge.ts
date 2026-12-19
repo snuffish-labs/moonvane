@@ -109,7 +109,7 @@ export function installBridge(data: BridgeData): void {
       past.map((s) => ({ path: s.cwd, name: s.cwd.split("/").at(-1) ?? s.cwd, lastUsed: s.lastModified, sessions: 1 })),
     setupChecks: async () => [
       { ok: true, label: "Claude Code found, signed in", detail: null },
-      { ok: true, label: "Visual Companion ready", detail: null },
+      { ok: true, label: "Session host ready", detail: null },
       { ok: false, label: "Alerts: Dock badge (unsigned build)", detail: "macOS shows no notifications." },
     ],
     openAt: async () => "last",

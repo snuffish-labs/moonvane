@@ -19,8 +19,8 @@ you: many sessions in view at once, one place to answer them all, and a diff to 
   Dock badge, the menu-bar ring and, in a packaged build, a notification tell you something waits.
 - **Review Claude's changes.** Each session has a Review tab: this turn, since your last review, the whole session or
   the branch against `main`. Mark files viewed, comment on a line, and send the comments back to Claude as one message.
-- **Screens and Live.** Visual Companion shows pages Claude makes for you to decide on, and your running app, beside
-  the chat.
+- **DSL surfaces.** Claude renders native interactive surfaces beside the chat through the AG-UI surface DSL:
+  decision cards, live dashboards, reviews and annotated mockups styled with Klådler's own tokens, with no iframes.
 - **Plans as phases.** Run a plan file one phase per session. Each phase ends with a handoff you can read and edit,
   and the next phase starts fresh from it instead of from a compacted context.
 - **Teammates' pull requests.** Sign in to Azure DevOps and the inbox lists the pull requests that wait on you.
@@ -51,8 +51,8 @@ signed in to a Claude subscription. There is no Windows build.
 [Getting started](docs/guide/getting-started.md) walks through a whole session in about ten minutes: a question
 answered, a file changed and the change reviewed.
 
-`npm start` builds Klådler and Visual Companion before it opens the window, so it never runs an old build. To open on
-a project, pass its folder; arguments after a second `--` go to each session's Visual Companion:
+`npm start` builds Klådler and its workspace packages before it opens the window, so it never runs an old build. To
+open on a project, pass its folder; arguments after a second `--` go to each session host:
 
 ```sh
 npm start -- --dir ~/Projects/my-app
@@ -77,8 +77,7 @@ latest **Package** workflow run. To build one yourself, on the system it is for:
 
 ```sh
 npm ci
-npm run vc:build && npm run vc:deps
-npm run package -- --mac   # or --linux; the build lands in release/
+npm run package -- --mac   # or --linux; builds, runs npm run core:deps and writes to release/
 ```
 
 On macOS, open an ad-hoc signed app the first time with right-click and Open. A build reads the same token file as
@@ -98,8 +97,8 @@ Every page is listed in the [docs index](docs/README.md).
 
 ## Develop
 
-Klådler is an Electron app in TypeScript and React, in one npm workspace with Visual Companion
-([`packages/vc`](packages/vc)), its core ([`packages/core`](packages/core)) and the Azure DevOps sync
+Klådler is an Electron app in TypeScript and React, in one npm workspace with the surface DSL
+([`packages/dsl`](packages/dsl)), the session core ([`packages/core`](packages/core)) and the Azure DevOps sync
 ([`packages/azure-devops`](packages/azure-devops)).
 
 ```sh

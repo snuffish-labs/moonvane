@@ -5,7 +5,7 @@ updates:
     schedule:
       interval: weekly
     open-pull-requests-limit: 5
-    # One workspace (Klådler and packages/vc), one lockfile at the root.
+    # One workspace (Klådler and packages/*), one lockfile at the root.
     groups:
       # Decision 0004: core and react only work at the same version.
       ui-sdk:

@@ -14,7 +14,6 @@ import {
   PANEL_URL,
   pageFile,
   SETTINGS_URL,
-  shouldAttachLiveKey,
   staysInSubframe,
   staysInWindow,
   userPresses,
@@ -44,15 +43,6 @@ export interface FrameNavigateEvent {
   readonly isMainFrame: boolean;
   readonly frame?: { readonly url: string; readonly parent: { readonly url: string } | null } | null;
   readonly initiator?: { readonly url: string } | null;
-}
-
-export interface BeforeSendHeadersDetails {
-  readonly url: string;
-  readonly resourceType: string;
-  readonly webContents?: unknown;
-  readonly frame?: { readonly parent: unknown } | null;
-  readonly initiatorOrigin?: string;
-  readonly requestHeaders: Record<string, string>;
 }
 
 export interface IpcSenderEvent {
@@ -168,7 +158,6 @@ export interface MainWindowsDeps<Win extends WindowHandle, MenuHandle> {
     panel: string;
     settings: string;
   };
-  liveKey: string;
   jumpKey: string;
   jumpChannel: string;
   isQuitting: () => boolean;
@@ -183,13 +172,6 @@ export interface MainWindowsDeps<Win extends WindowHandle, MenuHandle> {
   copyDiagnostics: () => void;
   openFeedback: () => void;
   registerAppProtocol: (handler: (request: { readonly url: string }) => Promise<Response>) => void;
-  onBeforeSendHeaders: (
-    filter: { urls: string[] },
-    listener: (
-      details: BeforeSendHeadersDetails,
-      done: (response: { requestHeaders?: Record<string, string> }) => void,
-    ) => void,
-  ) => void;
   createBrowserWindow: (options: WindowCreationOptions) => Win;
   createTray: (icon: TrayIconSpec) => TrayHandle<MenuHandle>;
   menu: {
@@ -220,7 +202,7 @@ export interface MainWindowsDeps<Win extends WindowHandle, MenuHandle> {
 }
 
 /**
- * Serves one `app://kladler` request from `webDist`, with the policy vc's own server would send.
+ * Serves one `app://kladler` request from `webDist` under Klådler's CSP.
  * Paths outside the built page and assets return 404; missing or unreadable files log and return 500 with an error id.
  */
 export async function servePageRequest(
@@ -242,34 +224,13 @@ export async function servePageRequest(
     });
   } catch (err) {
     const id = log.error(`serving ${url}`, err);
-    return new Response(withErrorId("vc's page could not be read; is vc built (npm run vc:build)?", id), {
-      status: 500,
-    });
+    return new Response(
+      withErrorId("Klådler's renderer page could not be read; is the app built (npm run build)?", id),
+      {
+        status: 500,
+      },
+    );
   }
-}
-
-/**
- * Computes the outgoing loopback request headers: attaches `x-kladler-live` only for direct subframe loads
- * initiated by Klådler's main window page, and strips any spoofed `x-kladler-live` header everywhere else.
- */
-export function applyLiveKeyHeader(
-  details: BeforeSendHeadersDetails,
-  mainWebContents: { readonly mainFrame: unknown } | null,
-  liveKey: string,
-): Record<string, string> {
-  const attach = shouldAttachLiveKey({
-    url: details.url,
-    resourceType: details.resourceType,
-    fromMainWindow: mainWebContents !== null && details.webContents === mainWebContents,
-    isDirectChild: mainWebContents !== null && details.frame?.parent === mainWebContents.mainFrame,
-    initiatorOrigin: details.initiatorOrigin,
-  });
-  if (attach) return { ...details.requestHeaders, "x-kladler-live": liveKey };
-  const headers: Record<string, string> = {};
-  for (const [k, v] of Object.entries(details.requestHeaders)) {
-    if (k.toLowerCase() !== "x-kladler-live") headers[k] = v;
-  }
-  return headers;
 }
 
 /**
@@ -452,13 +413,6 @@ export class MainWindows<Win extends WindowHandle = WindowHandle, MenuHandle = u
   servePage(webDist: string): void {
     const read = this.deps.readPageFile ?? readFile;
     this.deps.registerAppProtocol((req) => servePageRequest(webDist, req.url, this.deps.log, read));
-    // Only direct subframe loads initiated by Klådler's own page onto a loopback Live port: never nested frames,
-    // fetches, vc's `/cap/` screen routes, or an iframe navigating itself to another loopback port.
-    this.deps.onBeforeSendHeaders({ urls: ["http://127.0.0.1:*/*"] }, (d, done) => {
-      done({
-        requestHeaders: applyLiveKeyHeader(d, this.main ? this.main.webContents : null, this.deps.liveKey),
-      });
-    });
   }
 
   /** Hands a web or Claude app link to its app, when `asked` says the user wanted it: the one path every link takes. */

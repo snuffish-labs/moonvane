@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Klådler's core: Claude Code sessions on the Agent SDK, used by Klådler and vc.",
+  "description": "Klådler's core: Claude Code sessions and AG-UI DSL surface host on the Agent SDK.",
   "exports": {
     ".": {
       "@kladler/source": "./src/index.ts",

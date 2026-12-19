@@ -1,5 +1,5 @@
 node_modules
 dist
 release
-vc-deps
+core-deps
 .claude/worktrees

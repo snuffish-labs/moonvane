@@ -1,13 +1,15 @@
 import type { UsageInfo } from "@kladler/core/protocol";
-import { createSession, type Session, type SessionSettings, type SettingMsg } from "visual-companion/session";
-import type { SessionViewHandle } from "visual-companion/session-view";
 import type { PhaseDone } from "../phase-checks.js";
 import type { SessionInfo } from "../sessions.js";
 import { bridge } from "./bridge.js";
+import { createSession, type SessionClient } from "./session/session-client.js";
+import type { SessionSettings, SessionViewHandle, SettingMsg } from "./session/types.js";
 import { nameOf, rowStatus, type SessionStatus } from "./window/sessions.js";
 
+type Session = SessionClient;
+
 interface ViewBundle {
-  mountSessionView: typeof import("visual-companion/session-view").mountSessionView;
+  mountSessionView: typeof import("./session/mount-session-view.js").mountSessionView;
   ChatColumn: typeof import("./chat/ChatColumn.js").ChatColumn;
   Starting: typeof import("./window/Starting.js").Starting;
 }
@@ -234,7 +236,7 @@ export class SessionViews {
     if (this.bundle || this.loading) return;
     this.loading = true;
     void Promise.all([
-      import("visual-companion/session-view"),
+      import("./session/mount-session-view.js"),
       import("./chat/ChatColumn.js"),
       import("./window/Starting.js"),
     ]).then(
@@ -330,6 +332,7 @@ export class SessionViews {
         ),
         // The name as it is now: a task Claude Code names later changes it.
         (props) => <Starting {...props} name={nameOf(view.snap.info)} retry={() => bridge().restart(id)} />,
+        review,
       ),
     };
   }

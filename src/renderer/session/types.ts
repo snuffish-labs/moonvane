@@ -1,0 +1,114 @@
+// Shared native Klådler session view & shortcut types (replacing visual-companion/session-view).
+
+import type { Card, CardAnswer, EffortLevel, ModelOption, SubagentInfo, UsageInfo } from "@kladler/core/protocol";
+import type { UIMessage } from "@tanstack/ai";
+import type { ReactNode } from "react";
+
+/** A pasted image waiting to go with the next message. */
+export type SlotAttachment = { id: string; mimeType: string; data: string };
+
+/** The session's subagents, for Klådler's bar and panel. */
+export interface SubagentSlot {
+  list: readonly SubagentInfo[];
+  stop: ((id: string) => void) | undefined;
+  note: (id: string, text: string, pins: number[]) => void;
+  noteSent: { id: string; n: number } | null;
+  overlay: (children: ReactNode) => ReactNode;
+}
+
+/** Props passed to Klådler's ChatColumn. */
+export interface ChatSlotProps {
+  messages: readonly UIMessage[];
+  busy: boolean;
+  working: boolean;
+  live: boolean;
+  draft: string;
+  setDraft: (text: string) => void;
+  send: (text: string) => void;
+  stop: () => void;
+  rewind: ((message: UIMessage) => void) | undefined;
+  commands: { name: string; description: string; argumentHint: string }[];
+  history: string[];
+  queued: readonly { id: string; text: string }[];
+  attachments: SlotAttachment[];
+  attach: (files: File[]) => void;
+  removeAttachment: (id: string) => void;
+  replaceAttachment: (id: string, file: File) => void;
+  focusSignal: number;
+  starters: [string, string][];
+  cards: readonly Card[];
+  answer: (id: string, answer: CardAnswer) => void;
+  subagents: SubagentSlot;
+}
+
+export type ChatSlot = (props: ChatSlotProps) => ReactNode;
+
+/** Starting overlay state drawn until Claude Code is ready. */
+export interface StartingSlotProps {
+  failed: boolean;
+  connected: boolean;
+  projectSettings: boolean | null;
+  ready: boolean;
+  context: string;
+  error: string | null;
+  sessionKey: string;
+}
+
+export type StartingSlot = (props: StartingSlotProps) => ReactNode;
+
+/** Model, effort, and permission-mode switcher values reported by the session host. */
+export type SessionSettings = {
+  model: string | null;
+  effort: EffortLevel | null;
+  mode: string | null;
+  models: ModelOption[];
+};
+
+export type SettingMsg =
+  | { type: "set-model"; model: string | null }
+  | { type: "set-effort"; effort: EffortLevel | null }
+  | { type: "set-mode"; mode: string };
+
+/** Minimal session state read by the sidebar's `rowStatus` / `statusOf`. */
+export type SessionState = {
+  connected: boolean;
+  unreachable: boolean;
+  cards: readonly Card[];
+  /** Number of blocking DSL surfaces waiting for the user's reply. */
+  waitingSurfaces: number;
+  busy: boolean;
+  stopped: boolean;
+  usage: UsageInfo;
+  settings: SessionSettings | null;
+};
+
+/** Handle returned by `mountSessionView`. */
+export interface SessionViewHandle {
+  show(visible: boolean): void;
+  backToCli(): void;
+  unmount(): void;
+}
+
+/** One row in Klådler's `?` shortcuts sheet. */
+export interface SessionShortcut {
+  group: string;
+  name: string;
+  keys: string;
+}
+
+/** Session-scoped keyboard shortcuts shown in Klådler's `?` cheat sheet. */
+export function sessionShortcuts(
+  mac = typeof navigator !== "undefined" && /Mac/i.test(navigator.platform),
+): SessionShortcut[] {
+  const mod = mac ? "⌘" : "Ctrl+";
+  return [
+    { group: "Chat", name: "Focus the message box", keys: `${mod}L` },
+    { group: "Chat", name: "Stop Claude", keys: `${mod}.` },
+    { group: "Chat", name: "Scroll the chat to the top", keys: "G G" },
+    { group: "Chat", name: "Scroll the chat to the end", keys: "G E" },
+    { group: "Surface", name: "Pick option 1–9", keys: "1–9" },
+    { group: "Surface", name: "Accept recommended option", keys: "⇧R" },
+    { group: "Surface", name: "Send surface reply", keys: `${mod}↵` },
+    { group: "App", name: "Leave the text field (unfocus it)", keys: "Esc Esc" },
+  ];
+}

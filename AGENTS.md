@@ -14,19 +14,16 @@ for the full life cycle of a change.
 
 ## Commands
 
-- `npm run check` runs typecheck, lint (Biome and Knip) and tests for Klådler, and vc's typecheck and unit tests.
-  Run it before you push. CI also builds vc and runs its end-to-end tests.
+- `npm run check` runs typecheck, lint (Biome, Knip and docs) and tests for Klådler, `@kladler/dsl`, `@kladler/core`
+  and `@kladler/azure-devops`. Run it before you push.
 - `npm run format` fixes formatting and import order. Never hand-format. In Claude Code the repo's hooks
   (`.claude/settings.json`) format each file you edit and stop you from ending a turn while typecheck or lint fails.
   Edits made through Bash skip the format hook; run `npm run format` before you push.
-- `npm run test:smoke` launches the built app (`npm run build`, `npm run vc:build`) and checks the window. On Linux
-  without a display, run it under `xvfb-run -a`.
-- Klådler and vc are one npm workspace: `npm ci` at the root installs both, and `npm test` also runs Klådler's
-  tests against vc's real server. Run a vc script with `-w visual-companion` (or from `packages/vc`).
-- `npm start -- --dir <folder>` builds Klådler and vc, then runs the app.
-- Working inside `packages/vc` follows its own `CLAUDE.md` and `AGENTS.md` too. Biome, Knip and strict TypeScript
-  cover `packages/vc` alongside Klådler and `packages/core` (`npm run typecheck -w @kladler/core`,
-  `npm test -w @kladler/core`), while core runtime primitives continue migrating into `@kladler/core`.
+- `npm run test:smoke` launches the built app (`npm run build`) and checks the window. On Linux without a display, run
+  it under `xvfb-run -a`.
+- Klådler and its packages (`packages/dsl`, `packages/core`, `packages/azure-devops`) are one npm workspace: `npm ci`
+  at the root installs all of them, and `npm test` runs Klådler's tests against `@kladler/core`'s real `SessionHub`.
+- `npm start -- --dir <folder>` builds Klådler and its workspace packages, then runs the app.
 
 ## Rules
 

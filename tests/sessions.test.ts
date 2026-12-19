@@ -633,7 +633,7 @@ describe("Sessions", () => {
     forked[0]?.ready();
     forked[2]?.exit(1);
     expect(await back[0]?.ready).toBe("1");
-    await expect(back[2]?.ready).rejects.toThrow("vc exited (1) before it was ready");
+    await expect(back[2]?.ready).rejects.toThrow("session host exited (1) before it was ready");
     expect(sessions.list().map((s) => s.state)).toEqual(["running", "starting", "stopped"]);
   });
 

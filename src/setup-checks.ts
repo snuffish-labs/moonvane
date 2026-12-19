@@ -17,19 +17,19 @@ export type SetupFacts = {
   exists: (path: string) => boolean;
   /** Reads the subscription token the sessions use, or throws why it can't. */
   loadToken: () => unknown;
-  /** vc's session host module, which every session runs. */
-  vcHost: string;
+  /** Klådler's session host module (`@kladler/core/dist/session/session-host.js`). */
+  sessionHost: string;
   notifications: boolean;
   notificationsSupported: boolean;
   dockBadge: boolean;
 };
 
-/** The Claude Code that sessions run, found the way vc finds it: VC_CLAUDE, ~/.local/bin/claude, then PATH. */
+/** The Claude Code that sessions run: KLADLER_CLAUDE, VC_CLAUDE, ~/.local/bin/claude, then PATH. */
 function claudeFound({ env, home, exists }: SetupFacts): boolean {
-  // A bare name is looked up on PATH, as spawn does with it.
   const onPath = (name: string) =>
     (env.PATH ?? "").split(delimiter).some((dir) => dir !== "" && exists(join(dir, name)));
-  if (env.VC_CLAUDE) return env.VC_CLAUDE.includes(sep) ? exists(env.VC_CLAUDE) : onPath(env.VC_CLAUDE);
+  const override = env.KLADLER_CLAUDE ?? env.VC_CLAUDE;
+  if (override) return override.includes(sep) ? exists(override) : onPath(override);
   return exists(join(home, ".local", "bin", "claude")) || onPath("claude");
 }
 
@@ -38,7 +38,7 @@ function claudeCheck(facts: SetupFacts): SetupCheck {
     return {
       ok: false,
       label: "Claude Code not found",
-      detail: "Install Claude Code (it goes in ~/.local/bin), or point VC_CLAUDE at it.",
+      detail: "Install Claude Code (it goes in ~/.local/bin), or point KLADLER_CLAUDE at it.",
     };
   }
   try {
@@ -69,10 +69,10 @@ function alertsCheck({ platform, packaged, notifications, notificationsSupported
   };
 }
 
-/** Home's three setup checks: Claude Code, Visual Companion, and how a card that waits reaches the user. */
+/** Home's three setup checks: Claude Code, the session host, and how a card that waits reaches the user. */
 export function setupChecks(facts: SetupFacts): SetupCheck[] {
-  const vc = facts.exists(facts.vcHost)
-    ? { ok: true, label: "Visual Companion ready", detail: null }
-    : { ok: false, label: "Visual Companion isn't built", detail: "Run npm run vc:build in Klådler's folder." };
-  return [claudeCheck(facts), vc, alertsCheck(facts)];
+  const host = facts.exists(facts.sessionHost)
+    ? { ok: true, label: "Session host ready", detail: null }
+    : { ok: false, label: "Session host isn't built", detail: "Run npm run core:build in Klådler's folder." };
+  return [claudeCheck(facts), host, alertsCheck(facts)];
 }

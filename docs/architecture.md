@@ -1,10 +1,9 @@
 # Architecture
 
 Klådler is an Electron app. Its main process runs every Claude Code session inside a shared `utilityProcess` host
-([decision 0002](decisions/0002-kladler-orchestrates.md), [decision 0030](decisions/0030-shared-session-host.md)), and owns
-the window, the chat, the Needs you queue and everything that talks to the operating system. Visual Companion (vc, in `packages/vc`) is a feature of a
-session: it runs inside the session host and brings screens, compare, Live and decisions to the window beside
-the chat.
+([decision 0002](decisions/0002-kladler-orchestrates.md), [decision 0030](decisions/0030-shared-session-host.md),
+[decision 0033](decisions/0033-agui-dsl-surfaces.md)), and owns the window, the chat, the native DSL surface stage, the
+Needs you queue and everything that talks to the operating system.
 
 This page explains how the parts fit and why. The exact channels, settings and files are reference pages, each
 tested against the code: [IPC channels](reference/ipc.md), [settings](reference/settings.md) and the
@@ -20,7 +19,7 @@ flowchart LR
     Set["Settings window<br/>settings.html"]
     Panel["Answer panel<br/>panel.html"]
   end
-  Host["Shared session host (pool)<br/>vc's host on @kladler/core"]
+  Host["Shared session host (pool)<br/>@kladler/core + @kladler/dsl"]
   Sync["Azure DevOps sync<br/>packages/azure-devops"]
   Ask["Read-only host<br/>first read, PR questions, handoffs"]
   Main --> Win
@@ -30,17 +29,17 @@ flowchart LR
   Main -->|"utilityProcess.fork"| Sync
   Main -->|"utilityProcess.fork, one query each"| Ask
   Win <-->|"MessageChannelMain port"| Host
-  Main <-->|"parent port: cards, answers, status"| Host
+  Main <-->|"parent port: cards, surfaces, answers, status"| Host
   Main -->|"notifications, Dock, menu bar"| OS["Operating system"]
 ```
 
 | Process | Lives | Job |
 | --- | --- | --- |
 | Main | As long as the app | Windows, child processes, files, git, Azure DevOps writes and the OS. The only code that imports Electron's main APIs. |
-| Main window | Until quit; closing it on macOS only hides it | Draws Klådler's views and a vc session view per session. Sends intents to main; never touches Node. |
+| Main window | Until quit; closing it on macOS only hides it | Draws Klådler's views and a native `SessionView` (chat + `SurfaceStage`) per session. Sends intents to main; never touches Node. |
 | Settings window | While open | Reads and changes settings through its own narrow bridge. |
-| Answer panel | While open | The menu-bar panel that answers cards while the main window is hidden. |
-| Session host | From the first session start until quit | Runs all open Claude Code sessions over isolated per-session ports through the Agent SDK, with vc as its feature. Each Claude Code CLI runs as a child process. |
+| Answer panel | While open | The menu-bar panel that answers cards and surfaces while the main window is hidden. |
+| Session host | From the first session start until quit | Runs all open Claude Code sessions over isolated per-session ports through the Agent SDK, with AG-UI DSL surfaces and `phase_done`. Each Claude Code CLI runs as a child process. |
 | Azure DevOps sync | While signed in | Lists the pull requests that concern you, every 5 minutes. Reads only. |
 | Read-only host | One query, with a time limit | Claude reads a pull request, answers a question about one, or writes a handoff, with Read, Grep and Glob only. |
 
@@ -55,10 +54,10 @@ Each row is one concern, the files that own it, and the section below that expla
 | --- | --- | --- |
 | Sessions | `src/sessions.ts`, `src/session-pool.ts`, `src/workspace-store.ts`, `src/shell.ts` | Start, stop, restart and bring back session hosts in a shared `utilityProcess`. [Sessions](#sessions) |
 | Workspaces | `src/workspaces.ts`, `src/workspace-store.ts` | The sidebar's rows: each a layout of panes and tabs, kept across launches. [Sessions](#sessions) |
-| Session port | `src/main-sessions.ts` (`serveSessions`), `src/preload.cts`; vc's `src/server/host-port.ts` | Connect the window to a session's host and serve session, workspace, folder, history, review, plan and handoff IPC. [The session port](#the-session-port) |
-| Page | `src/renderer`, `src/main-windows.ts` (`servePage`) | Draw the window: chrome, chat, views and sheets. [The window](#the-window) |
+| Session port | `src/main-sessions.ts` (`serveSessions`), `src/preload.cts`; `packages/core/src/session/host-port.ts` | Connect the window to a session's host and serve session, workspace, folder, history, review, plan and handoff IPC. [The session port](#the-session-port) |
+| Page | `src/renderer`, `src/main-windows.ts` (`servePage`) | Draw the window: chrome, chat, native DSL surfaces (`src/renderer/surface`, `src/renderer/session`), views and sheets. [The window](#the-window) |
 | Window | `src/main-windows.ts` (`createWindow`), `src/preload.cts`, `src/preload-settings.cts`, `src/preload-panel.cts`, `src/shell.ts`, `src/context-menu.ts` | Isolation, per-window minimal preloads, navigation and permission rules for every window, tray and Answer panel, Settings window, app menu and the native right-click menu. [The window](#the-window) |
-| Cards and Needs you | `src/needs-you.ts`, `src/cards.ts` | One queue of every session's cards and screens; answers, undo and the Earlier list. [Needs you](#needs-you) |
+| Cards and Needs you | `src/needs-you.ts`, `src/cards.ts` | One queue of every session's cards and blocking DSL surfaces; answers, undo and the Earlier list. [Needs you](#needs-you) |
 | Notifications | `src/alerts.ts`, `src/settings.ts`, `src/preload-panel.cts` | Notifications, quiet hours, the Dock badge and icon, and the menu-bar ring and answer panel. [Alerts](#alerts) |
 | Review | `src/review.ts`; core's `diff.ts` | What Claude changed, from git snapshots. [Review](#review) |
 | Plan runs and handoffs | `src/plans.ts` (`Plans`), `src/handoffs.ts`, `src/phase-checks.ts`; core's `plan.ts`, `handoff.ts`, `read-only.ts` | Run a plan one phase per session, watch plan files, check each ended phase, write and start handoffs, and list past runs. [Plans and handoffs](#plans-and-handoffs) |
@@ -71,8 +70,9 @@ Each row is one concern, the files that own it, and the section below that expla
 | Logs | `src/log.ts`, `src/diagnostics.ts`, `src/error-banner.ts` | One log per process, error ids, non-modal runtime error banners and Copy diagnostics. [Logs and feedback](#logs-and-feedback) |
 | Feedback | `src/feedback.ts`, `src/feedback-issue.ts`, `src/renderer/feedback` | Marked-up screenshots saved and filed as issues. [Logs and feedback](#logs-and-feedback) |
 | App IPC | `src/main-pulls.ts` (`servePulls`, `serveDevOps`, `serveUsage`, `serveErrors`, `serveFeedback`, `serveNeedsYou`, `serveSettings`) | Main-process IPC handlers and edge payload checks for pull requests, Azure DevOps accounts, usage, error banners, feedback, Needs you and Settings. [Azure DevOps](#azure-devops) |
-| Core | `packages/core` | The Claude Code session without vc or a window. [Core and features](#core-and-features) |
-| Feature contract | `packages/core/src/feature.ts`, vc's `src/server/feature.ts` | What a feature adds to a session. [Core and features](#core-and-features) |
+| Surface DSL | `packages/dsl` (`@kladler/dsl`) | Indentation-based DSL lexer, parser, typed AST, schema validator, patch engine and reply serializer. [Core and features](#core-and-features) |
+| Core | `packages/core` (`@kladler/core`) | The Claude Code session host, `SessionHub`, AG-UI surface broker/feature, Agent SDK bridge and read-only host. [Core and features](#core-and-features) |
+| Feature contract | `packages/core/src/feature.ts`, `packages/core/src/surfaces/feature.ts` | What a feature adds to a session (in-process MCP tools, hooks and system prompt). [Core and features](#core-and-features) |
 
 ## Sessions
 
@@ -82,24 +82,24 @@ the single-parse `HostMsg` seam (`hostMsgOf` in `@kladler/core/protocol`), drops
 a restart, and exposes `send` and `connectTab` so `src/main.ts` never attaches raw host message listeners or handles a
 session process directly ([decision 0031](decisions/0031-session-host-seam-and-pool-termination.md)).
 
-**Starting.** Main lazily forks vc's host module (`dist/server/cli/host.js --pool`, in `$VC_HOME` or `packages/vc`) with the
-service name "vc session", and `SessionPool` (`src/session-pool.ts`) spawns each session inside that shared process over
-a monotonic internal run id and its own `MessageChannelMain` port ([decision 0030](decisions/0030-shared-session-host.md)).
+**Starting.** Main lazily forks `@kladler/core`'s session host (`dist/session/session-host.js --pool`) with the
+service name "kladler session", and `SessionPool` (`src/session-pool.ts`) spawns each session inside that shared process
+over a monotonic internal run id and its own `MessageChannelMain` port ([decision 0030](decisions/0030-shared-session-host.md)).
 A session is ready once its host posts `ready` on its session port. A session that exits first
 fails the start with the end of its stderr; one that isn't ready within 60 s is stopped, and the start fails saying
-so. A session that dies later (including after a pool crash, which ends every co-hosted session and recycles on next start) stays listed as stopped and is shown in an inline error banner. A missing vc build is an error
-that says to run `npm run vc:build`. Arguments after a second `--` on the command line go to every spawned session.
+so. A session that dies later (including after a pool crash, which ends every co-hosted session and recycles on next start) stays listed as stopped and is shown in an inline error banner. A missing build is an error
+that says to run `npm run core:build`. Arguments after a second `--` on the command line go to every spawned session.
 
 **Stopping.** Stop, Archive and the ready timeout ask `SessionPool` to send `{ type: "stop", id }` over the typed pool
-control protocol (`PoolMainMsg` and `PoolHostMsg` in `@kladler/core/protocol`). Inside the pool process, `attachPoolPort`
-(`packages/vc/src/server/cli/main.ts`) arms a 3.5 s force-finish timer so a stalled shutdown still closes the session
+control protocol (`PoolMainMsg` and `PoolHostMsg` in `@kladler/core/protocol`). Inside the pool process, `runPool`
+(`packages/core/src/pool.ts`) arms a 3.5 s force-finish timer so a stalled shutdown still closes the session
 port and reports `exit`. If a session still ignores `stop` past 5 s (`KILL_MS`), `SessionPool` sends `SIGKILL` to the
 pool process and its descendants only when no sibling session is active in that pool; when siblings remain active, it
 detaches the hung handle and warns in the log so sibling sessions stay alive
 ([decision 0031](decisions/0031-session-host-seam-and-pool-termination.md)). Quitting disposes the shared pool process.
-The logs note each step. Quitting denies the cards still open,
-since vc's shutdown denies them. On macOS, closing the window only hides it: sessions and their cards keep running,
-and the Dock icon shows the window again. Elsewhere, closing quits.
+The logs note each step. Quitting denies the cards still open and cancels blocking surfaces. On macOS, closing the
+window only hides it: sessions and their cards keep running, and the Dock icon shows the window again. Elsewhere,
+closing quits.
 
 **Resuming.** Each host tells main which Claude Code session it runs. A restart forks the host with
 `--resume <id>`, so the conversation goes on, after a crash too, and the window reconnects by itself.
@@ -445,24 +445,21 @@ why. Every text that leaves the machine goes through `redact`: the home folder a
 
 ## Core and features
 
-`packages/core` (`@kladler/core`) is the Claude Code session without vc or a window: the Agent SDK stream, the
-subagent tracker, cards and their broker, the chat transcript, billing checks, past sessions from Claude Code's
-transcripts, plans and handoffs, the read-only host, the review's git diffs (`diff.ts`), the profile's JSON files
-(`@kladler/core/json-file`, a subpath of its own because main's settings and key map modules, which the window also
-imports, read them; through the index they would pull all of core into the window's bundle), and the generic
-session-host runtime primitives (session async context, idle watch and stop handlers in `lifecycle.ts`, fork locks in
-`lock.ts`, process liveness in `process.ts`, session store layout and jsonl reader in `session-store.ts`, last-session
-bookkeeping in `last-session.ts`, `shell-quote.ts`, and generic typed `Tabs<M>` fan-out in `tabs.ts`). Main,
-`@kladler/azure-devops` and vc import its lean subpaths (`cwd`, `default-model`, `diff`, `env`, `handoff`, `history`,
-`host-ask`, `json-file`, `last-session`, `lifecycle`, `lock`, `plan`, `process`, `protocol`, `read-only`,
-`session-store`, `shell-quote`, `tabs`) so callers never pull the Agent SDK at launch. It is held to Klådler's Biome,
-Knip and tsconfig rules. Main and vc import it. Tests and typechecks read its source; at run time it is the built `dist`
-(`npm run core:build`, part of `npm run build` and `npm run vc:build`). vc's own code moves into core one area at a
-time.
+`packages/core` (`@kladler/core`) is the Claude Code session host and shared runtime: the Agent SDK stream, the
+subagent tracker, cards and their broker, AG-UI DSL surface state and broker (`surfaces/`), `SessionHub` and
+`session-host.ts` (`session/`), the chat transcript, billing checks, past sessions from Claude Code's transcripts,
+plans and handoffs, the read-only host, the review's git diffs (`diff.ts`), the profile's JSON files
+(`@kladler/core/json-file`), and the generic session-host runtime primitives (`lifecycle.ts`, `lock.ts`, `process.ts`,
+`session-store.ts`, `last-session.ts`, `shell-quote.ts`, `tabs.ts`). `packages/dsl` (`@kladler/dsl`) defines the
+indentation-based surface DSL parser, typed AST, schema validator, patch engine and reply serializer shared by the host
+and renderer. Main and `@kladler/azure-devops` import core's lean subpaths (`cwd`, `default-model`, `diff`, `env`,
+`handoff`, `history`, `host-ask`, `json-file`, `last-session`, `lifecycle`, `lock`, `plan`, `process`, `protocol`,
+`read-only`, `session-store`, `shell-quote`, `tabs`) so callers never pull the Agent SDK at launch. At run time both
+packages load from their built `dist` (`npm run core:build`, part of `npm run build`).
 
 A feature (`packages/core/src/feature.ts`) gives a session in-process MCP servers, SDK hooks, a prompt to append and a
-Claude Code plugin folder; the core's `Agent` merges it into the `query()` options. vc is the only feature: its
-`show_screen` tools, its hooks, `prompt.md` with the repository's decision records, and the `/vc:*` skills.
+Claude Code plugin folder; the core's `Agent` merges it into the `query()` options. The session host combines the
+AG-UI surface feature (`packages/core/src/surfaces/feature.ts`) and the `phase_done` / `PreCompact` hooks.
 
 A feature imports only core's public exports. Its main-side code is one class in its package, and main passes in
 everything that needs Electron ([decision 0027](decisions/0027-azure-devops-class-and-core-helpers.md)). For
@@ -474,7 +471,7 @@ general one waits for a second caller.
 
 ## Tests
 
-`npm test` runs Vitest. Klådler's tests that cross into vc start vc's real `Hub` from source and talk to it through
+`npm test` runs Vitest. Klådler's integration tests start `@kladler/core`'s real `SessionHub` and talk to it through
 the same port a host uses; `tests/needs-you.test.ts` answers a real `AskUserQuestion` card that way. Only what
 crosses a process or the network is faked. CI also launches the built app under Xvfb (`npm run test:smoke`), runs
 axe-core and screenshots over the component gallery (`npm run test:visual`), and holds startup, memory and bundle
@@ -484,14 +481,14 @@ size to their budgets. The full list is in [Development › What CI checks](deve
 
 `electron-builder.yml` builds an ad-hoc signed macOS app (zip) and a Linux AppImage
 ([decision 0003](decisions/0003-tech-stack.md)); the Package workflow builds both from `main` and checks that the
-packaged app starts the packaged vc. Klådler's code goes in `app.asar`, with its production dependencies in
-`app.asar/node_modules`. Those include the workspace packages main imports, `@kladler/core` and
-`@kladler/azure-devops`, which is why they are in the root `dependencies`, not `devDependencies`; the Package workflow
-checks that the packaged main loads both. vc goes beside it in the resources folder
-(`vc/`, with the production `node_modules` that `npm run vc:deps` stages from the workspace lockfile), and the Azure
-DevOps sync in `resources/azure-devops`. Electron's fuses are set at packaging: no `NODE_OPTIONS`, no `--inspect`, the
-app only from an asar with its integrity checked, and cookies encrypted. `runAsNode` is still on, though its comment in
-`electron-builder.yml` dates from before sessions ran in `utilityProcess`. Nothing is published and there is no auto-update yet.
+packaged app starts the packaged session host. Klådler's code goes in `app.asar`, with its production dependencies in
+`app.asar/node_modules`. Those include the workspace packages main imports (`@kladler/dsl`, `@kladler/core` and
+`@kladler/azure-devops`), which is why they are in the root `dependencies`, not `devDependencies`; the Package workflow
+checks that the packaged main loads all three. `@kladler/core` and its production dependencies go beside `app.asar` in
+`resources/core/node_modules` (staged from the workspace lockfile by `npm run core:deps`), and the Azure DevOps sync in
+`resources/azure-devops`. Electron's fuses are set at packaging: no `runAsNode`, no `NODE_OPTIONS`, no `--inspect`, the
+app only from an asar with its integrity checked, and cookies encrypted. Nothing is published and there is no
+auto-update yet.
 
 ## Not yet
 

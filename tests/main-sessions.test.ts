@@ -16,7 +16,6 @@ import {
   parseReviewScope,
   parseSettingsFind,
   serveSessions,
-  type VcHistoryModule,
 } from "../src/main-sessions.js";
 import { FIND_MAX } from "../src/main-settings.js";
 import type { Sessions } from "../src/sessions.js";
@@ -62,7 +61,6 @@ function createHarness(
     first?: string | null;
     now?: () => number;
     history?: StoredSession[];
-    vcHistory?: VcHistoryModule;
     readDefaultModel?: () => Promise<string | null>;
     pickedFolder?: string | null;
   } = {},
@@ -159,20 +157,6 @@ function createHarness(
       gitBranch: "main",
     },
   ];
-  const vcHistory: VcHistoryModule = overrides.vcHistory ?? {
-    screensBySession: () => ({ "11111111-1111-1111-1111-111111111111": 2 }),
-    decisionsBySession: async () => ({ "11111111-1111-1111-1111-111111111111": 1 }),
-    pastDecisions: async () => [
-      {
-        session: "11111111-1111-1111-1111-111111111111",
-        id: "0001",
-        topic: "arch",
-        date: "2026-12-01",
-        status: "active",
-      },
-    ],
-    pastScreens: () => [{ session: "11111111-1111-1111-1111-111111111111", file: "home.html", at: 500 }],
-  };
   const readDefaultModel = vi.fn(overrides.readDefaultModel ?? (async () => "Opus · high"));
   const searchHistory = vi.fn(async () => []);
   const historyPreview = vi.fn(async () => ({ first: "hi", recent: [] }));
@@ -224,7 +208,7 @@ function createHarness(
     openSettings,
     openExternal,
     settings,
-    vcFolder: () => root,
+    sessionHostPath: () => join(root, "session-host.js"),
     home,
     homedir: home,
     env: {},
@@ -237,7 +221,6 @@ function createHarness(
     listHistory: async () => historyList,
     searchHistory,
     historyPreview,
-    vcHistoryModule: async () => vcHistory,
     readDefaultModel,
   });
 
@@ -409,12 +392,10 @@ describe("serveSessions IPC handlers", () => {
 
     const past = (await h.invoke("history:list")) as { sessionId: string; screens: number; decisions: number }[];
     expect(past).toHaveLength(1);
-    expect(past[0]?.screens).toBe(2);
-    expect(past[0]?.decisions).toBe(1);
-    expect(await h.invoke("history:decisions")).toEqual([
-      { sessionId: uuid, id: "0001", topic: "arch", date: "2026-12-01", status: "active" },
-    ]);
-    expect(await h.invoke("history:screens")).toEqual([{ sessionId: uuid, file: "home.html", at: 500 }]);
+    expect(past[0]?.screens).toBe(0);
+    expect(past[0]?.decisions).toBe(0);
+    expect(await h.invoke("history:decisions")).toEqual([]);
+    expect(await h.invoke("history:screens")).toEqual([]);
     expect(await h.invoke("history:reopen", uuid)).toBe("3");
     expect(await h.invoke("history:continue", uuid)).toBe("4");
     await expect(h.invoke("history:reopen", "not-a-uuid")).rejects.toThrow(/Not a Claude Code session id/);

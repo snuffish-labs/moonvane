@@ -129,6 +129,17 @@ export {
 } from "./protocol.js";
 export type { ReadOnlyConfig, ReadOnlyReply, ReadOnlyRequest, ReadQuery } from "./read-only.js";
 export { readOnlyReplyOf, runReadOnly } from "./read-only.js";
+export { connectHostPort, connectTab, rememberedTrustOf } from "./session/host-port.js";
+export {
+  type AuthState,
+  KLADLER_AUTO_ALLOWED_TOOLS,
+  PHASE_DONE_TOOL,
+  type SessionAgentLike,
+  type SessionContext,
+  SessionHub,
+  type SessionHubOptions,
+  type SessionServerMsg,
+} from "./session/hub.js";
 export { SubagentTracker } from "./subagents.js";
 export {
   isSurfaceChunk,

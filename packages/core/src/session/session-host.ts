@@ -1,0 +1,372 @@
+// Klådler's native session host process (utilityProcess entrypoint).
+// Supports `--pool` for multiplexed sessions over transferred MessagePorts, or standalone single-session mode.
+
+import { existsSync } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
+import { createSdkMcpServer, type Options, type SyncHookJSONOutput, tool } from "@anthropic-ai/claude-agent-sdk";
+import { Agent } from "../agent.js";
+import { sessionCwd } from "../cwd.js";
+import { buildSdkEnv, loadToken } from "../env.js";
+import type { Feature } from "../feature.js";
+import { folderSettings, trustFingerprint } from "../folder-settings.js";
+import { historyMessages } from "../history.js";
+import { currentSessionContext, installStopHandlers, runInSessionContext, type SessionContext } from "../lifecycle.js";
+import { type HostPort, runPool, type SessionRunOpts, trackTabPorts } from "../pool.js";
+import { PERMISSION_MODES, type PermissionMode } from "../protocol.js";
+import { createSurfaceFeature } from "../surfaces/feature.js";
+import { connectHostPort, rememberedTrustOf } from "./host-port.js";
+import { SessionHub } from "./hub.js";
+
+type ParsedArgs = {
+  permissionMode: PermissionMode | null;
+  model: string | null;
+  resume: string | null;
+  fork: string | null;
+};
+
+function takeFlagValue(
+  argv: readonly string[],
+  idx: number,
+  eqVal: string | undefined,
+): { value: string; next: number } {
+  if (eqVal !== undefined) return { value: eqVal, next: idx };
+  return { value: argv[idx + 1] ?? "", next: idx + 1 };
+}
+
+function applyHostFlag(flag: string, value: string, out: ParsedArgs): void {
+  if (flag === "--permission-mode" && (PERMISSION_MODES as readonly string[]).includes(value)) {
+    out.permissionMode = value as PermissionMode;
+  } else if (flag === "--model" && value) {
+    out.model = value;
+  } else if (flag === "--resume" && value) {
+    out.resume = value;
+  } else if (flag === "--fork" && value) {
+    out.fork = value;
+  }
+}
+
+const VALUE_FLAGS = new Set(["--permission-mode", "--model", "--resume", "--fork"]);
+
+function parseHostArgs(argv: readonly string[]): ParsedArgs {
+  const out: ParsedArgs = { permissionMode: null, model: null, resume: null, fork: null };
+  for (let i = 0; i < argv.length; i += 1) {
+    const raw = argv[i] ?? "";
+    const eq = raw.indexOf("=");
+    const flag = eq >= 0 ? raw.slice(0, eq) : raw;
+    if (!VALUE_FLAGS.has(flag)) continue;
+    const taken = takeFlagValue(argv, i, eq >= 0 ? raw.slice(eq + 1) : undefined);
+    i = taken.next;
+    applyHostFlag(flag, taken.value, out);
+  }
+  return out;
+}
+
+function claudePath(env = process.env): string {
+  if (env.KLADLER_CLAUDE) return env.KLADLER_CLAUDE;
+  if (env.VC_CLAUDE) return env.VC_CLAUDE;
+  const local = join(homedir(), ".local", "bin", "claude");
+  return existsSync(local) ? local : "claude";
+}
+
+function createCompactHold(ask: (signal: AbortSignal) => Promise<boolean>) {
+  let inPlan = false;
+  let held = false;
+  let asking: AbortController | null = null;
+  const close = () => {
+    asking?.abort();
+    asking = null;
+  };
+  return {
+    plan: () => {
+      inPlan = true;
+    },
+    reset: () => {
+      close();
+      held = false;
+    },
+    before: (trigger: "manual" | "auto"): SyncHookJSONOutput => {
+      if (trigger !== "auto" || !inPlan) return {};
+      if (held) {
+        close();
+        return {};
+      }
+      held = true;
+      asking = new AbortController();
+      void ask(asking.signal);
+      return {
+        decision: "block",
+        reason: "Klådler held this automatic compact once: the user can hand off to a fresh session instead.",
+      };
+    },
+    after: close,
+  };
+}
+
+function buildCombinedFeature(
+  surfaceFeature: Feature,
+  onPhaseDone: () => void,
+  compact: ReturnType<typeof createCompactHold>,
+): Feature {
+  const phaseServer = createSdkMcpServer({
+    name: "kladler-phase",
+    version: "0.1.0",
+    tools: [
+      tool(
+        "phase_done",
+        "Signal Klådler that the current plan phase is finished so Klådler can run its phase checks.",
+        {},
+        async () => {
+          onPhaseDone();
+          return { content: [{ type: "text", text: "Phase completion noted by Klådler." }] };
+        },
+      ),
+    ],
+  });
+
+  const hooks: Options["hooks"] = {
+    PreCompact: [
+      {
+        hooks: [
+          async (input) => {
+            const trigger = (input as { trigger?: "manual" | "auto" }).trigger ?? "auto";
+            return compact.before(trigger);
+          },
+        ],
+      },
+    ],
+    PostCompact: [
+      {
+        hooks: [
+          async () => {
+            compact.after();
+            return {};
+          },
+        ],
+      },
+    ],
+  };
+
+  return {
+    prompt: surfaceFeature.prompt,
+    mcpServers: {
+      ...surfaceFeature.mcpServers,
+      "kladler-phase": phaseServer,
+    },
+    hooks,
+  };
+}
+
+async function askFolderTrust(
+  hub: SessionHub,
+  cwd: string,
+  remembered: Map<string, string>,
+  onRemember: (cwd: string, fp: string) => void,
+): Promise<boolean> {
+  const settings = folderSettings(cwd);
+  if (settings.files.length === 0) return false;
+  const fp = trustFingerprint(cwd);
+  if (remembered.get(cwd) === fp) {
+    hub.notice("Trusted this folder's project settings, as you asked to remember.");
+    return true;
+  }
+  const { trusted, remember } = await hub.cards.askTrust(cwd, settings);
+  if (remember) onRemember(cwd, fp);
+  return trusted;
+}
+
+/** Runs one Klådler session over `opts.host`, reporting completion via `opts.onExit`. */
+export function runSession(opts: SessionRunOpts): Promise<void> {
+  const errOut = opts.stderr ?? ((s: string) => process.stderr.write(s));
+  const parentCtx = currentSessionContext();
+  const sessionCtx: SessionContext = { stderr: errOut, ...(parentCtx?.onError ? { onError: parentCtx.onError } : {}) };
+  return runInSessionContext(sessionCtx, () => runSessionInner(opts, errOut));
+}
+
+type SessionBootstrap = {
+  args: ParsedArgs;
+  token: string;
+  cwd: string;
+  remembered: Map<string, string>;
+};
+
+function loadBootstrap(opts: SessionRunOpts, errOut: (s: string) => void): SessionBootstrap | null {
+  const args = parseHostArgs(opts.argv);
+  try {
+    return {
+      args,
+      token: loadToken(),
+      cwd: args.fork ? sessionCwd(args.fork) : opts.cwd,
+      remembered: rememberedTrustOf(opts.trustedEnv),
+    };
+  } catch (err) {
+    errOut(`kladler: ${err instanceof Error ? err.message : String(err)}\n`);
+    opts.onExit(1);
+    return null;
+  }
+}
+
+async function hydrateHistory(hub: SessionHub, cwd: string, args: ParsedArgs): Promise<void> {
+  const fromId = args.fork ?? args.resume;
+  if (!fromId) return;
+  const history = await historyMessages(fromId).catch(() => []);
+  if (history.length === 0) return;
+  hub.reset({ cwd, sessionId: args.resume, forkOf: args.fork, ...(args.resume ? { resumed: true } : {}) }, history);
+}
+
+function createSessionAgent(
+  hub: SessionHub,
+  boot: SessionBootstrap,
+  trusted: boolean,
+  feature: Feature,
+  onAgentExit: (err?: Error) => void,
+): Agent {
+  return new Agent(
+    {
+      claudePath: claudePath(),
+      env: buildSdkEnv(process.env, boot.token),
+      cwd: boot.cwd,
+      forkOf: boot.args.fork,
+      resume: boot.args.resume ? { id: boot.args.resume, fork: false } : null,
+      trusted,
+      permissionMode: boot.args.permissionMode,
+      model: boot.args.model,
+      canUseTool: hub.cards.canUseTool,
+      threadId: hub.threadId,
+      feature,
+    },
+    {
+      onReady: (sessionId) => {
+        hub.setAuth("subscription");
+        if (sessionId) hub.setSessionId(sessionId);
+      },
+      onChunk: (chunk) => hub.onAgentChunk(chunk),
+      onSessionId: (sessionId) => hub.setSessionId(sessionId),
+      onAuthFailed: (err) => {
+        hub.setAuth("failed", err.message);
+        hub.notice(`Claude Code could not sign in: ${err.message}`);
+      },
+      onBusy: (busy) => hub.setBusy(busy),
+      onExit: onAgentExit,
+      onUsage: (update) => hub.setUsage(update),
+      onCommands: (commands) => hub.setCommands(commands),
+      onSubagent: (subagent) => hub.setSubagent(subagent),
+    },
+  );
+}
+
+async function runSessionInner(opts: SessionRunOpts, errOut: (s: string) => void): Promise<void> {
+  const boot = loadBootstrap(opts, errOut);
+  if (!boot) return;
+  const { args, cwd, remembered } = boot;
+
+  let stopping = false;
+  let agent: Agent | null = null;
+  let resolveDone!: () => void;
+  const donePromise = new Promise<void>((r) => {
+    resolveDone = r;
+  });
+
+  const hub = new SessionHub({
+    context: { cwd, sessionId: args.resume, forkOf: args.fork, ...(args.resume ? { resumed: true } : {}) },
+    settings: { mode: args.permissionMode, model: args.model },
+    onHostMsg: (msg) => opts.host.postMessage(msg),
+  });
+
+  const compact = createCompactHold((signal) => hub.cards.askCompact(signal));
+  const stop = async (_reason: string, exitCode = 0) => {
+    if (stopping) return;
+    stopping = true;
+    compact.reset();
+    if (agent) {
+      await agent.interrupt().catch(() => undefined);
+      agent.close();
+      agent = null;
+    }
+    hub.onAgentExit();
+    opts.onExit(exitCode);
+    resolveDone();
+  };
+
+  opts.onStopReady?.(stop);
+  opts.signal?.addEventListener("abort", () => void stop("aborted", 0), { once: true });
+
+  const out = opts.stdout ?? ((s: string) => process.stdout.write(s));
+  connectHostPort(hub, opts.host, () => compact.plan());
+  out(`Klådler session host ready in ${cwd}\n`);
+
+  await hydrateHistory(hub, cwd, args);
+
+  const trusted = args.fork
+    ? true
+    : await askFolderTrust(hub, cwd, remembered, (dir, fp) => {
+        remembered.set(dir, fp);
+        opts.host.postMessage({ type: "trust", cwd: dir, fingerprint: fp });
+      });
+
+  if (stopping) return donePromise;
+  hub.setProjectSettings(trusted);
+
+  const surfaceFeature = createSurfaceFeature(hub.surfaces.broker, { askerFor: () => ({ kind: "main" }) });
+  const feature = buildCombinedFeature(surfaceFeature, () => opts.host.postMessage({ type: "phase-done" }), compact);
+
+  agent = createSessionAgent(hub, boot, trusted, feature, (err) => {
+    if (!stopping) hub.onAgentExit(err);
+  });
+
+  hub.attachAgent(agent);
+  try {
+    await agent.start();
+  } catch (err) {
+    hub.setAuth("failed", err instanceof Error ? err.message : String(err));
+    hub.notice(`Claude Code did not start: ${err instanceof Error ? err.message : String(err)}`);
+  }
+
+  return donePromise;
+}
+
+/** Standalone single-session entrypoint when forked without `--pool`. */
+function runStandalone(): void {
+  const proc = process as NodeJS.Process & { parentPort?: HostPort };
+  const parentPort = proc.parentPort;
+  const pageOrigin = proc.env.KLADLER_PAGE_ORIGIN;
+  if (!parentPort || !pageOrigin) {
+    process.stderr.write("kladler: the session host runs only inside Klådler.\n");
+    process.exit(1);
+    return;
+  }
+  const trustedEnv = proc.env.KLADLER_TRUSTED;
+  delete proc.env.KLADLER_TRUSTED;
+  const tracked = trackTabPorts(parentPort);
+  let stopFn: ((reason: string, exitCode?: number) => void) | null = null;
+  installStopHandlers(process, (reason) => {
+    stopFn?.(reason, 0);
+    setTimeout(() => process.exit(0), 200).unref();
+  });
+  void runSession({
+    argv: process.argv.slice(2),
+    cwd: process.cwd(),
+    pageOrigin,
+    liveKey: "",
+    trustedEnv,
+    host: tracked.host,
+    installProcessHandlers: false,
+    onStopReady: (fn) => {
+      stopFn = fn;
+    },
+    onExit: (code) => {
+      tracked.closeTabs();
+      process.exit(code);
+    },
+  });
+}
+
+const isEntrypoint =
+  typeof process !== "undefined" &&
+  typeof process.argv[1] === "string" &&
+  /(?:^|[/\\])session-host\.[cm]?[jt]s$/.test(process.argv[1]);
+
+if (isEntrypoint) {
+  if (process.argv.includes("--pool")) runPool({ runSession });
+  else runStandalone();
+}

@@ -2,10 +2,10 @@
 // work, the session's name and folder, and each check of the start, ticked as it passes.
 
 import { useEffect, useRef, useState } from "react";
-import type { StartingSlotProps } from "visual-companion/session-view";
 import { Button } from "../../ui/components/Button.js";
 import { EmptyPicture } from "../../ui/components/EmptyState.js";
 import { Spark } from "../../ui/components/Spark.js";
+import type { StartingSlotProps } from "../session/types.js";
 import { shortPath } from "./sessions.js";
 
 /** "4s", then "1m 4s". */

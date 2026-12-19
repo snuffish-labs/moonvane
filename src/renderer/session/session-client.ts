@@ -4,10 +4,8 @@
 import {
   type Card,
   type CardAnswer,
-  type EffortLevel,
   EMPTY_USAGE,
   type ImageInput,
-  type PermissionMode,
   type SlashCommandInfo,
   type SubagentInfo,
   type UsageInfo,
@@ -15,6 +13,7 @@ import {
 import type { JsonObject, JsonValue } from "@kladler/dsl";
 import type { MessagePart, StreamChunk, UIMessage } from "@tanstack/ai";
 import { SurfaceStore } from "./surface-store.js";
+import type { SessionSettings, SettingMsg } from "./types.js";
 
 export type SessionAuthState = "starting" | "subscription" | "failed" | "api-key" | "unauthenticated";
 
@@ -26,13 +25,6 @@ export type SessionSocket = {
   onmessage: ((e: { data: unknown }) => void) | null;
   onclose: (() => void) | null;
   onerror: (() => void) | null;
-};
-
-export type SessionSettingsState = {
-  model: string;
-  models: { value: string; displayName: string; description: string }[];
-  effort: EffortLevel;
-  mode: PermissionMode;
 };
 
 export type SessionContextState = {
@@ -53,13 +45,14 @@ export type SessionClientState = {
   started: boolean;
   threadId: string;
   cards: readonly Card[];
+  waitingSurfaces: number;
   busy: boolean;
   usage: UsageInfo;
   commands: SlashCommandInfo[];
   stopped: boolean;
   error: string | null;
   resumable: boolean;
-  settings: SessionSettingsState | null;
+  settings: SessionSettings | null;
   subagents: SubagentInfo[];
   noteSent: { id: string; n: number } | null;
 };
@@ -71,6 +64,7 @@ export type SessionClientSnapshot = {
 };
 
 export type SessionOutboundMsg =
+  | SettingMsg
   | { type: "send"; text: string; images?: ImageInput[] }
   | { type: "answer"; id: string; answer: CardAnswer }
   | { type: "surface-reply"; id: string; reply: string }
@@ -79,10 +73,7 @@ export type SessionOutboundMsg =
   | { type: "bash"; command: string }
   | { type: "rewind"; messageId: string }
   | { type: "stop-subagent"; id: string }
-  | { type: "subagent-note"; id: string; text: string; pins: number[] }
-  | { type: "set-model"; model: string }
-  | { type: "set-effort"; effort: EffortLevel }
-  | { type: "set-mode"; mode: PermissionMode };
+  | { type: "subagent-note"; id: string; text: string; pins: number[] };
 
 const SOCKET_OPEN = 1;
 const SOCKET_CLOSED = 3;
@@ -99,6 +90,7 @@ export const INITIAL_CLIENT_STATE: SessionClientState = {
   started: false,
   threadId: "",
   cards: [],
+  waitingSurfaces: 0,
   busy: false,
   usage: EMPTY_USAGE,
   commands: [],
@@ -250,7 +242,7 @@ function reduceHello(state: SessionClientState, msg: Record<string, unknown>): S
     commands: Array.isArray(msg.commands) ? (msg.commands as SlashCommandInfo[]) : state.commands,
     stopped: typeof msg.stopped === "boolean" ? msg.stopped : state.stopped,
     resumable: typeof msg.resumable === "boolean" ? msg.resumable : state.resumable,
-    settings: isObject(msg.settings) ? (msg.settings as SessionSettingsState) : state.settings,
+    settings: isObject(msg.settings) ? (msg.settings as SessionSettings) : state.settings,
     subagents: Array.isArray(msg.subagents) ? (msg.subagents as SubagentInfo[]) : state.subagents,
   };
 }
@@ -272,7 +264,8 @@ function reduceSessionMeta(state: SessionClientState, msg: Record<string, unknow
     case "usage":
       return isObject(msg.usage) ? { ...state, usage: msg.usage as UsageInfo } : state;
     case "settings":
-      return isObject(msg.settings) ? { ...state, settings: msg.settings as SessionSettingsState } : state;
+    case "session-settings":
+      return isObject(msg.settings) ? { ...state, settings: msg.settings as SessionSettings } : state;
     case "commands":
       return Array.isArray(msg.commands) ? { ...state, commands: msg.commands as SlashCommandInfo[] } : state;
     case "stopped":
@@ -310,7 +303,14 @@ export class SessionClient {
   private failures = 0;
   private running = false;
 
-  constructor(private dial: () => SessionSocket = dialSessionPort) {}
+  constructor(private dial: () => SessionSocket = dialSessionPort) {
+    this.surfaces.subscribe(() => {
+      const waitingSurfaces = this.surfaces.getSnapshot().waitingCount;
+      if (waitingSurfaces !== this.snap.state.waitingSurfaces) {
+        this.patchState({ waitingSurfaces });
+      }
+    });
+  }
 
   subscribe = (fn: () => void): (() => void) => {
     this.listeners.add(fn);
@@ -459,4 +459,9 @@ export class SessionClient {
   private emit(): void {
     for (const fn of this.listeners) fn();
   }
+}
+
+/** Creates a native Klådler session client wired to main's `kladler:session-port` bridge. */
+export function createSession(id?: string): SessionClient {
+  return new SessionClient(() => dialSessionPort(id));
 }

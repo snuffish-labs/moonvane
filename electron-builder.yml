@@ -1,5 +1,5 @@
-# Packaging (decision 0003): an ad-hoc signed macOS app and a Linux AppImage. `npm run package` builds Klådler and
-# vc, stages vc's production dependencies (`npm run vc:deps`), and runs electron-builder.
+# Packaging (decision 0003): an ad-hoc signed macOS app and a Linux AppImage. `npm run package` builds Klådler,
+# stages @kladler/core's production dependencies (`npm run core:deps`), and runs electron-builder.
 appId: com.snuffish.kladler
 # ASCII productName avoids macOS NFD vs NFC helper path mismatch in Electron (issue 566); CFBundleDisplayName keeps Klådler.
 productName: Kladler
@@ -13,22 +13,20 @@ files:
   - assets/icons/trayTemplate*.png
   - assets/icons/icon.png
   - assets/icons/dock-*.png
-  # Core's Agent SDK brings Claude Code for this platform, but main runs the user's own `claude`; vc ships its copy.
+  # Core's Agent SDK brings Claude Code for this platform, but main runs the user's own `claude`; core ships its copy.
   - "!node_modules/@anthropic-ai/claude-agent-sdk-*{,/**}"
   # The workspace packages are linked folders, which electron-builder packs whole; main needs only their build.
   - "!node_modules/@kladler/*/{src,tests,tsconfig*.json,vitest.config.ts}{,/**}"
 asar: true
-# vc runs from outside the asar, in a utilityProcess that main forks (plan 0d1).
+# Session and read-only hosts run from outside the asar, in a utilityProcess that main forks (plan 0d1).
 extraResources:
-  - from: packages/vc
-    to: vc
+  # @kladler/core, @kladler/dsl, and their production dependencies, staged from the workspace lockfile by `npm run core:deps`.
+  - from: core-deps/node_modules
+    to: core/node_modules
     filter:
-      - dist/**
-      - "!dist/**/*.map"
-      # vc reads its prompt and bundled plugin from src/ at run time.
-      - src/server/agent/prompt.md
-      - src/plugin/**
-      - package.json
+      - "**/*"
+      # The Agent SDK installs Claude Code for glibc and musl on Linux; the AppImage needs only glibc.
+      - "!@anthropic-ai/claude-agent-sdk-linux-*-musl/**"
   # The Azure DevOps sync, another utilityProcess (plan M3, R2). Its files import @kladler/core/json-file, so core's
   # built package is staged beside it below.
   - from: packages/azure-devops
@@ -43,15 +41,6 @@ extraResources:
       - dist/**
       - "!dist/**/*.map"
       - package.json
-  # vc's production dependencies, staged from the workspace lockfile by `npm run vc:deps`.
-  - from: vc-deps/node_modules
-    to: vc/node_modules
-    filter:
-      - "**/*"
-      # The workspace's link back to vc itself.
-      - "!visual-companion"
-      # The Agent SDK installs Claude Code for glibc and musl on Linux; the AppImage needs only glibc.
-      - "!@anthropic-ai/claude-agent-sdk-linux-*-musl/**"
 electronFuses:
   # Sessions, the Azure DevOps sync and the read-only host all run in utilityProcess; never expose Electron as Node.
   runAsNode: false
