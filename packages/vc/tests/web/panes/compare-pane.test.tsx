@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ScreenCard } from "../../../src/shared/protocol";
 import { App } from "../../../src/web/App";
 import { previousVersion, versionOf } from "../../../src/web/panes/ComparePane";
-import { stubSocket, testSession, testChat, testStarting } from "../session";
+import { stubSocket, testChat, testSession, testStarting } from "../session";
 import "../setup-ui-sdk";
 
 afterEach(() => {
@@ -13,7 +13,14 @@ afterEach(() => {
 });
 
 const SCREEN = "http://127.0.0.1:5001";
-const card = (n: number, file: string, extra: Partial<ScreenCard> = {}): ScreenCard => ({ id: `s${n}`, file, index: n, total: n, url: `${SCREEN}/cap/c/s${n}`, ...extra });
+const card = (n: number, file: string, extra: Partial<ScreenCard> = {}): ScreenCard => ({
+  id: `s${n}`,
+  file,
+  index: n,
+  total: n,
+  url: `${SCREEN}/cap/c/s${n}`,
+  ...extra,
+});
 
 describe("previousVersion", () => {
   it("reads versions from file names", () => {
@@ -82,7 +89,11 @@ async function compare() {
   fireEvent.click(screen.getByRole("button", { name: /^View/ }));
   fireEvent.click(await screen.findByText("⇆ Compare"));
 }
-const frames = (c: HTMLElement) => Array.from(c.querySelectorAll("iframe")).map((f) => ({ src: f.getAttribute("src"), hidden: Boolean(f.closest("[hidden]")) }));
+const frames = (c: HTMLElement) =>
+  Array.from(c.querySelectorAll("iframe")).map((f) => ({
+    src: f.getAttribute("src"),
+    hidden: Boolean(f.closest("[hidden]")),
+  }));
 
 describe("compare view", () => {
   it("no Compare button with a single screen", async () => {
@@ -99,10 +110,16 @@ describe("compare view", () => {
     const v2 = card(3, "layout-v2.html");
     const { container } = await mount([v1, other, v2], v2);
     await compare();
-    const visible = frames(container).filter((f) => !f.hidden).map((f) => f.src);
+    const visible = frames(container)
+      .filter((f) => !f.hidden)
+      .map((f) => f.src);
     expect(visible).toEqual([v1.url, v2.url]);
     // The waiting screen's own frame is hidden, not unmounted: its picks survive.
-    expect(frames(container).filter((f) => f.hidden).map((f) => f.src)).toEqual([v2.url]);
+    expect(
+      frames(container)
+        .filter((f) => f.hidden)
+        .map((f) => f.src),
+    ).toEqual([v2.url]);
     expect(screen.getByText("Comment or draw on layout-v2.html to send Claude notes")).toBeTruthy();
 
     fireEvent.click(screen.getByRole("radio", { name: "Swipe" }));
@@ -115,11 +132,19 @@ describe("compare view", () => {
     expect((container.querySelector(".compare-after") as HTMLIFrameElement).style.opacity).toBe("0.3");
 
     fireEvent.change(screen.getByLabelText("Before"), { target: { value: other.id } });
-    expect(frames(container).filter((f) => !f.hidden).map((f) => f.src)).toEqual([other.url, v2.url]);
+    expect(
+      frames(container)
+        .filter((f) => !f.hidden)
+        .map((f) => f.src),
+    ).toEqual([other.url, v2.url]);
 
     fireEvent.click(screen.getByText("Back to the current screen"));
     expect(container.querySelector(".compare")).toBeNull();
-    expect(frames(container).filter((f) => !f.hidden).map((f) => f.src)).toEqual([v2.url]);
+    expect(
+      frames(container)
+        .filter((f) => !f.hidden)
+        .map((f) => f.src),
+    ).toEqual([v2.url]);
   });
 
   it("Diff asks the server once per pair and shows the match, the grid and the image", async () => {
@@ -131,7 +156,23 @@ describe("compare view", () => {
     const asks = () => sent.filter((m) => m.type === "diff-screens");
     expect(asks()).toEqual([{ type: "diff-screens", before: "s1", after: "s2", width: 1280 }]);
     expect(screen.getByText("Screenshotting both screens…")).toBeTruthy();
-    await sock.push({ type: "screen-diff", before: "s1", after: "s2", diff: { percent: 92.4, grid: [[100, 100, 80], [100, 100, 100], [100, 100, 100]], sizeMismatch: false, width: 1280, height: 900, image: "data:image/png;base64,AA" } });
+    await sock.push({
+      type: "screen-diff",
+      before: "s1",
+      after: "s2",
+      diff: {
+        percent: 92.4,
+        grid: [
+          [100, 100, 80],
+          [100, 100, 100],
+          [100, 100, 100],
+        ],
+        sizeMismatch: false,
+        width: 1280,
+        height: 900,
+        image: "data:image/png;base64,AA",
+      },
+    });
     expect(screen.getByText("92.4% match")).toBeTruthy();
     expect(screen.getByRole("img").getAttribute("src")).toBe("data:image/png;base64,AA");
     expect(screen.getByText("80%").className).toBe("off");
@@ -149,10 +190,11 @@ describe("compare view", () => {
     fireEvent.click(screen.getByRole("radio", { name: "Diff" }));
     await sock.push({ type: "screen-diff", before: "s1", after: "s2", error: "No Chrome or Chromium found." });
     // ui-sdk's toast region adds its own (empty, hidden) role="alert" announcer to the page.
-    expect(screen.getAllByRole("alert").find((a) => !a.hasAttribute("data-ui-sdk-announcer"))?.textContent).toBe("No Chrome or Chromium found.");
+    expect(screen.getAllByRole("alert").find((a) => !a.hasAttribute("data-ui-sdk-announcer"))?.textContent).toBe(
+      "No Chrome or Chromium found.",
+    );
   });
 });
-
 
 describe("compare view: notes on the newer screen", () => {
   const fromAfter = (container: HTMLElement, data: unknown) =>
@@ -160,7 +202,14 @@ describe("compare view: notes on the newer screen", () => {
       const f = container.querySelector<HTMLIFrameElement>(".compare-after")!;
       window.dispatchEvent(new MessageEvent("message", { data, source: f.contentWindow, origin: SCREEN }));
     });
-  const state = (extra: Record<string, unknown> = {}): Record<string, unknown> => ({ choices: [], fields: {}, ranks: {}, sliders: {}, comments: [], ...extra });
+  const state = (extra: Record<string, unknown> = {}): Record<string, unknown> => ({
+    choices: [],
+    fields: {},
+    ranks: {},
+    sliders: {},
+    comments: [],
+    ...extra,
+  });
 
   it("Comment and Draw act on the newer screen; Send asks it for its notes and sends them with both ids", async () => {
     const v1 = card(1, "layout.html");
@@ -179,9 +228,25 @@ describe("compare view: notes on the newer screen", () => {
     expect(posted.at(-1)).toEqual({ vc: "parent", type: "comment-mode", on: true });
     // A forged message from the older screen's frame is not the newer screen's.
     const beforeFrame = container.querySelector<HTMLIFrameElement>(".compare-before")!;
-    await act(() => window.dispatchEvent(new MessageEvent("message", { data: { vc: "screen", type: "state", state: state({ comments: [{ selector: "#x", note: "forged" }] }), summary: "" }, source: beforeFrame.contentWindow, origin: SCREEN })));
+    await act(() =>
+      window.dispatchEvent(
+        new MessageEvent("message", {
+          data: {
+            vc: "screen",
+            type: "state",
+            state: state({ comments: [{ selector: "#x", note: "forged" }] }),
+            summary: "",
+          },
+          source: beforeFrame.contentWindow,
+          origin: SCREEN,
+        }),
+      ),
+    );
     expect(screen.queryByText(/1 comment/)).toBeNull();
-    const notes = state({ comments: [{ selector: "#title", note: "bigger" }], drawings: [{ x: 1, y: 2, w: 30, h: 20, width: 800, note: "gap", elements: [] }] });
+    const notes = state({
+      comments: [{ selector: "#title", note: "bigger" }],
+      drawings: [{ x: 1, y: 2, w: 30, h: 20, width: 800, note: "gap", elements: [] }],
+    });
     await fromAfter(container, { vc: "screen", type: "state", state: notes, summary: "" });
     expect(screen.getByText("1 comment · 1 drawing on layout-v2.html")).toBeTruthy();
     fireEvent.change(screen.getByLabelText("Message about layout-v2.html"), { target: { value: "closer to v1" } });
@@ -192,7 +257,13 @@ describe("compare view: notes on the newer screen", () => {
     expect(posted.filter((m) => (m as { type: string }).type === "collect")).toHaveLength(1);
     await fromAfter(container, { vc: "screen", type: "collected", state: notes, summary: "" });
     expect(sent.filter((m) => m.type === "compare-submit")).toEqual([
-      { type: "compare-submit", before: "s1", after: "s2", message: "closer to v1", result: { choices: [], fields: {}, ranks: {}, sliders: {}, comments: notes.comments, drawings: notes.drawings } },
+      {
+        type: "compare-submit",
+        before: "s1",
+        after: "s2",
+        message: "closer to v1",
+        result: { choices: [], fields: {}, ranks: {}, sliders: {}, comments: notes.comments, drawings: notes.drawings },
+      },
     ]);
     // The server took them: the newer screen loads again, clean.
     await sock.push({ type: "compare-sent", after: "s2" });

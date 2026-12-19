@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "../../../src/web/App";
 import { connectingState, initialState, reduce } from "../../../src/web/state/state";
 import "../setup-ui-sdk";
-import { stubSocket, testSession, testChat, testStarting } from "../session";
+import { stubSocket, testChat, testSession, testStarting } from "../session";
 
 afterEach(() => {
   cleanup();
@@ -49,7 +49,9 @@ describe("connecting overlay", () => {
     render(<App session={testSession()} chat={testChat} starting={testStarting} />);
     await tick();
     await sock.push(hello());
-    expect(screen.getByRole("dialog", { name: "Starting Claude Code" }).textContent).toBe("Starting · /r · new session · connected");
+    expect(screen.getByRole("dialog", { name: "Starting Claude Code" }).textContent).toBe(
+      "Starting · /r · new session · connected",
+    );
     // The page under it, the chat column too, takes no clicks, focus or keys.
     expect(body().hasAttribute("inert")).toBe(true);
     expect(document.querySelector(".rail")?.closest("[inert]")).toBe(body());
@@ -80,7 +82,13 @@ describe("connecting overlay", () => {
     const sock = fakeSocket();
     render(<App session={testSession()} chat={testChat} starting={testStarting} />);
     await tick();
-    await sock.push(hello({ cards: [{ id: "c1", kind: "trust", cwd: "/r", settings: { files: [], hooks: [], mcpServers: [], unreadable: [] } }] }));
+    await sock.push(
+      hello({
+        cards: [
+          { id: "c1", kind: "trust", cwd: "/r", settings: { files: [], hooks: [], mcpServers: [], unreadable: [] } },
+        ],
+      }),
+    );
     expect(overlay()).toBeNull();
     expect(body().hasAttribute("inert")).toBe(false);
     await sock.push({ type: "card-closed", id: "c1" });

@@ -23,7 +23,17 @@ const DAY = 24 * 60 * 60 * 1000;
  * outside the six-month window; the rest is inside it.
  */
 const HISTORY: { daysAgo: number; msg: string; files: Record<string, number> }[] = [
-  { daysAgo: 400, msg: "Start tiny-billing", files: { "src/billing/format.js": 5, "src/billing/invoice.js": 8, "src/billing/tax.js": 7, "src/auth/session.js": 4, "src/auth/token.js": 7 } },
+  {
+    daysAgo: 400,
+    msg: "Start tiny-billing",
+    files: {
+      "src/billing/format.js": 5,
+      "src/billing/invoice.js": 8,
+      "src/billing/tax.js": 7,
+      "src/auth/session.js": 4,
+      "src/auth/token.js": 7,
+    },
+  },
   { daysAgo: 150, msg: "invoice: discount codes", files: { "src/billing/invoice.js": 13 } },
   { daysAgo: 140, msg: "token: verify", files: { "src/auth/token.js": 14 } },
   { daysAgo: 120, msg: "session: expiry", files: { "src/auth/session.js": 10 } },
@@ -38,7 +48,10 @@ const HISTORY: { daysAgo: number; msg: string; files: Record<string, number> }[]
 ];
 
 const git = (cwd: string, args: string[], env: Record<string, string> = {}) =>
-  execFileSync("git", ["-C", cwd, "-c", "user.name=t", "-c", "user.email=t@example.invalid", ...args], { encoding: "utf8", env: { ...process.env, ...env } });
+  execFileSync("git", ["-C", cwd, "-c", "user.name=t", "-c", "user.email=t@example.invalid", ...args], {
+    encoding: "utf8",
+    env: { ...process.env, ...env },
+  });
 
 /** The fixture with HISTORY as its commits; the tests, manifest and coverage output come with the first. */
 function repo(): string {
@@ -77,14 +90,25 @@ function count(out: string): Map<string, number> {
 }
 
 type Summary = Record<string, { lines: { total: number; covered: number; pct: number } }>;
-type Final = Record<string, { path: string; fnMap: Record<string, { name: string; loc: { start: { line: number } } }>; f: Record<string, number>; branchMap: Record<string, { type: string; loc: { start: { line: number } } }>; b: Record<string, number[]> }>;
+type Final = Record<
+  string,
+  {
+    path: string;
+    fnMap: Record<string, { name: string; loc: { start: { line: number } } }>;
+    f: Record<string, number>;
+    branchMap: Record<string, { type: string; loc: { start: { line: number } } }>;
+    b: Record<string, number[]>;
+  }
+>;
 
 const openApp = appPerTest();
 
 describe.skipIf(!canRun)("end to end: /vc:testgap on a fixture repo", () => {
   it("data from the skill's commands, heat map with comments, gap cards with verdicts; the record reads back and the project is untouched", async () => {
     const cwd = repo();
-    expect(readFileSync(join(cwd, "src/billing/invoice.js"), "utf8")).toBe(readFileSync(join(FIXTURE, "src/billing/invoice.js"), "utf8"));
+    expect(readFileSync(join(cwd, "src/billing/invoice.js"), "utf8")).toBe(
+      readFileSync(join(FIXTURE, "src/billing/invoice.js"), "utf8"),
+    );
 
     // Step 1, coverage: the repo defines `npm run coverage`, and its JSON is newer than the last commit
     // under the area, so the skill reads it and runs nothing.
@@ -98,11 +122,16 @@ describe.skipIf(!canRun)("end to end: /vc:testgap on a fixture repo", () => {
     // Churn, commits and fixes in six months, with the skill's commands.
     const lines = churn(git(cwd, ["log", "--since=6.months", "--numstat", "--format=", "--", AREA]));
     const commits = count(git(cwd, ["log", "--since=6.months", "--format=", "--name-only", "--", AREA]));
-    const fixes = count(git(cwd, ["log", "--since=6.months", "-i", "--grep=fix", "--format=", "--name-only", "--", AREA]));
+    const fixes = count(
+      git(cwd, ["log", "--since=6.months", "-i", "--grep=fix", "--format=", "--name-only", "--", AREA]),
+    );
     // The files under the area, and their dependents from the rg import edges of _shared/graph.md.
     const tracked = git(cwd, ["ls-files", AREA]).trim().split("\n");
     expect(tracked.sort()).toEqual(FILES.map((f) => f.path).sort());
-    const edges = execFileSync("rg", ["-o", "--no-heading", "-r", "$1", `from ["'](\\.[^"']+)["']`, AREA], { cwd, encoding: "utf8" })
+    const edges = execFileSync("rg", ["-o", "--no-heading", "-r", "$1", `from ["'](\\.[^"']+)["']`, AREA], {
+      cwd,
+      encoding: "utf8",
+    })
       .trim()
       .split("\n")
       .map((l) => l.split(":") as [string, string]);
@@ -111,7 +140,14 @@ describe.skipIf(!canRun)("end to end: /vc:testgap on a fixture repo", () => {
     // The map's numbers are what the commands give.
     for (const f of FILES) {
       const cov = summary[f.path]!.lines;
-      expect({ path: f.path, covered: cov.covered, total: cov.total, commits: commits.get(f.path) ?? 0, churn: lines.get(f.path) ?? 0, fixes: fixes.get(f.path) ?? 0 }).toEqual({
+      expect({
+        path: f.path,
+        covered: cov.covered,
+        total: cov.total,
+        commits: commits.get(f.path) ?? 0,
+        churn: lines.get(f.path) ?? 0,
+        fixes: fixes.get(f.path) ?? 0,
+      }).toEqual({
         path: f.path,
         covered: f.covered,
         total: f.total,
@@ -123,23 +159,49 @@ describe.skipIf(!canRun)("end to end: /vc:testgap on a fixture repo", () => {
       expect(risk(f)).toBeCloseTo(f.churn * (1 - cov.pct / 100), 1);
     }
     expect(readFileSync(join(cwd, "src/generated/schema.js"), "utf8")).toMatch(/^\/\/ Generated .* Do not edit\./);
-    expect([...FILES].sort((a, b) => risk(b) - risk(a)).map((f) => f.id)).toEqual(["n-schema", "n-invoice", "n-session", "n-tax", "n-format", "n-token"]);
+    expect([...FILES].sort((a, b) => risk(b) - risk(a)).map((f) => f.id)).toEqual([
+      "n-schema",
+      "n-invoice",
+      "n-session",
+      "n-tax",
+      "n-format",
+      "n-token",
+    ]);
 
     // Step 3's untested code, from coverage-final.json: functions with f = 0, branches with a 0.
     const untested = (path: string) => {
       const c = final[path]!;
       return {
-        fns: Object.keys(c.fnMap).filter((i) => c.f[i] === 0).map((i) => `${c.fnMap[i]!.name}:${c.fnMap[i]!.loc.start.line}`),
-        branches: [...new Set(Object.keys(c.branchMap).filter((i) => c.b[i]!.includes(0)).map((i) => c.branchMap[i]!.loc.start.line))],
+        fns: Object.keys(c.fnMap)
+          .filter((i) => c.f[i] === 0)
+          .map((i) => `${c.fnMap[i]!.name}:${c.fnMap[i]!.loc.start.line}`),
+        branches: [
+          ...new Set(
+            Object.keys(c.branchMap)
+              .filter((i) => c.b[i]!.includes(0))
+              .map((i) => c.branchMap[i]!.loc.start.line),
+          ),
+        ],
       };
     };
     expect(untested("src/billing/tax.js")).toEqual({ fns: ["reverseCharge:9"], branches: [5, 10] });
-    expect(untested("src/billing/invoice.js").fns).toEqual(["applyDiscount:10", "creditNote:17", "renderInvoice:22", "(anonymous_4):23"]);
+    expect(untested("src/billing/invoice.js").fns).toEqual([
+      "applyDiscount:10",
+      "creditNote:17",
+      "renderInvoice:22",
+      "(anonymous_4):23",
+    ]);
     expect(untested("src/auth/session.js").fns).toEqual(["startSession:3", "isExpired:7", "refresh:11"]);
-    for (const g of GAPS) for (const fn of untested(g.file.path).fns.filter((n) => !n.startsWith("("))) expect(g.untested.join(" ")).toContain(fn.split(":")[0]);
+    for (const g of GAPS)
+      for (const fn of untested(g.file.path).fns.filter((n) => !n.startsWith("(")))
+        expect(g.untested.join(" ")).toContain(fn.split(":")[0]);
     // The sketches copy the repo's test style: vitest, tests/<name>.test.js.
     expect(readFileSync(join(cwd, "tests/invoice.test.js"), "utf8")).toContain('from "vitest"');
-    expect(GAPS.map((g) => g.testFile.split(" ")[0])).toEqual(["tests/tax.test.js", "tests/invoice.test.js", "tests/session.test.js"]);
+    expect(GAPS.map((g) => g.testFile.split(" ")[0])).toEqual([
+      "tests/tax.test.js",
+      "tests/invoice.test.js",
+      "tests/session.test.js",
+    ]);
 
     const app = await openApp({ context: { cwd, forkOf: null, sessionId: null } });
     const { hub, page, files } = app;
@@ -148,13 +210,24 @@ describe.skipIf(!canRun)("end to end: /vc:testgap on a fixture repo", () => {
     // Step 2: the heat map. Lanes and boxes carry their ids; risk-0 files fold into one box per lane.
     const since = new Date(Date.now() - 182 * DAY).toISOString().slice(0, 10);
     const map = hub.screens.show("testgap-src-map.html", mapScreen(AREA, LANES, FILES, since, MAP_WHY, MAP_NOTE));
-    await expect.poll(() => f.locator(".wf-lane[id]").evaluateAll((els) => els.map((e) => e.id))).toEqual(["l-billing", "l-auth", "l-generated"]);
-    expect(await f.locator(".wf-box[id]").evaluateAll((els) => els.map((e) => e.id))).toEqual(["n-invoice", "n-tax", "n-session", "n-schema"]);
-    expect(await f.locator(".wf-more[id]").evaluateAll((els) => els.map((e) => e.id))).toEqual(["n-billing-more", "n-auth-more"]);
+    await expect
+      .poll(() => f.locator(".wf-lane[id]").evaluateAll((els) => els.map((e) => e.id)))
+      .toEqual(["l-billing", "l-auth", "l-generated"]);
+    expect(await f.locator(".wf-box[id]").evaluateAll((els) => els.map((e) => e.id))).toEqual([
+      "n-invoice",
+      "n-tax",
+      "n-session",
+      "n-schema",
+    ]);
+    expect(await f.locator(".wf-more[id]").evaluateAll((els) => els.map((e) => e.id))).toEqual([
+      "n-billing-more",
+      "n-auth-more",
+    ]);
     expect(await f.locator("#n-invoice").innerText()).toContain("3 / 11 lines covered (27%)");
     expect(await f.locator("#n-invoice").innerText()).toContain("5 commits, 17 lines changed, 2 fixes");
     // The riskiest box is the darkest.
-    const light = (id: string) => f.locator(`#${id}`).evaluate((el) => Number(/(\d+)%\)$/.exec(el.getAttribute("style")!)![1]));
+    const light = (id: string) =>
+      f.locator(`#${id}`).evaluate((el) => Number(/(\d+)%\)$/.exec(el.getAttribute("style")!)![1]));
     expect(await light("n-schema")).toBeLessThan(await light("n-invoice"));
     expect(await light("n-invoice")).toBeLessThan(await light("n-tax"));
     // Skip the generated file, and say tax matters.
@@ -175,7 +248,9 @@ describe.skipIf(!canRun)("end to end: /vc:testgap on a fixture repo", () => {
     // Step 3: the gaps, tax.js first as the comment asked, schema.js left out. Write is recommended
     // on each (the top five); the person writes two and keeps one for later.
     const p1 = hub.screens.show("testgap-src-p1.html", gapsPage(1, 1, GAPS_WHY, GAPS));
-    await expect.poll(() => f.locator(".wf-card[id]").evaluateAll((els) => els.map((e) => e.id))).toEqual(["g1", "g2", "g3"]);
+    await expect
+      .poll(() => f.locator(".wf-card[id]").evaluateAll((els) => els.map((e) => e.id)))
+      .toEqual(["g1", "g2", "g3"]);
     expect(await f.locator("#g1").innerText()).toContain("src/billing/tax.js");
     expect(await f.locator("#g1 pre").innerText()).toContain('reverseCharge(1000, { vatId: "DE1", region: "de" })');
     await f.locator('[data-choice="g1-write"]').click();
@@ -218,6 +293,10 @@ describe.skipIf(!canRun)("end to end: /vc:testgap on a fixture repo", () => {
     expect(readFileSync(join(files.dir, "decisions.md"), "utf8")).toContain("- **testgap** `src`: `testgap-src.md`");
     // Nothing above changed the project: no test written, no coverage rerun.
     expect(git(cwd, ["status", "--porcelain"])).toBe("");
-    expect(git(cwd, ["ls-files", "tests"]).trim().split("\n")).toEqual(["tests/format.test.js", "tests/invoice.test.js", "tests/token.test.js"]);
+    expect(git(cwd, ["ls-files", "tests"]).trim().split("\n")).toEqual([
+      "tests/format.test.js",
+      "tests/invoice.test.js",
+      "tests/token.test.js",
+    ]);
   });
 });

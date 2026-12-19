@@ -1,5 +1,5 @@
 import { afterAll, afterEach, describe, expect, it } from "vitest";
-import { canRun, closeBrowser, frame, openApp, openDrawer, viewMenu, type App } from "./harness.js";
+import { type App, canRun, closeBrowser, frame, openApp, openDrawer, viewMenu } from "./harness.js";
 
 let app: App | null = null;
 afterEach(async () => {
@@ -15,7 +15,10 @@ const PICK = (rec: string) => `<div class="options">
 
 /** The chat rail's width in px, as laid out. */
 const railWidth = (a: App) => a.page.locator(".rail").evaluate((el) => el.getBoundingClientRect().width);
-const focusedName = (a: App) => a.page.evaluate<string | null>(`document.activeElement?.getAttribute("aria-label") ?? document.activeElement?.textContent ?? null`);
+const focusedName = (a: App) =>
+  a.page.evaluate<string | null>(
+    `document.activeElement?.getAttribute("aria-label") ?? document.activeElement?.textContent ?? null`,
+  );
 
 describe.skipIf(!canRun)("end to end: chrome popovers, toasts and the divider", () => {
   it("the desktop has no rail strip: the chat starts at the session view's left edge, and View holds Maximize and Export", async () => {
@@ -61,7 +64,9 @@ describe.skipIf(!canRun)("end to end: chrome popovers, toasts and the divider", 
     void hub.screens.show("first.html", PICK("a"));
     await frame(page).getByText("Split").click();
     await page.waitForTimeout(200);
-    void hub.screens.show("sub.html", PICK("b"), undefined, { asker: { kind: "subagent", id: "t1", label: "Explore the header" } });
+    void hub.screens.show("sub.html", PICK("b"), undefined, {
+      asker: { kind: "subagent", id: "t1", label: "Explore the header" },
+    });
     const region = page.getByRole("region", { name: "Notifications" });
     await expect.poll(() => region.textContent()).toContain("sub.html");
     // The old toast was a click-only div; now Tab (F6 jumps into the region) reaches its button.
@@ -144,11 +149,19 @@ describe.skipIf(!canRun)("end to end: chrome popovers, toasts and the divider", 
     void hub.screens.show("dock.html", PICK("a"));
     await frame(page).getByText("Split").waitFor();
     expect(await page.locator(".body.max").count()).toBe(0);
-    const box = (sel: string) => page.locator(sel).first().evaluate((el) => {
-      const r = el.getBoundingClientRect();
-      return { left: r.left, right: r.right, width: r.width, top: r.top, bottom: r.bottom };
-    });
-    const [stage, inspector, wrap] = [await box(".stage-wrap > .frame-stage"), await box(".inspector"), await box(".stage-wrap")];
+    const box = (sel: string) =>
+      page
+        .locator(sel)
+        .first()
+        .evaluate((el) => {
+          const r = el.getBoundingClientRect();
+          return { left: r.left, right: r.right, width: r.width, top: r.top, bottom: r.bottom };
+        });
+    const [stage, inspector, wrap] = [
+      await box(".stage-wrap > .frame-stage"),
+      await box(".inspector"),
+      await box(".stage-wrap"),
+    ];
     expect(Math.round(inspector.width)).toBe(256);
     expect(inspector.left).toBeGreaterThanOrEqual(stage.right - 1);
     expect(Math.round(inspector.right)).toBe(Math.round(wrap.right));

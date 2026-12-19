@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { Connection, OUTBOX_MAX, type Dropped } from "../../../src/web/state/connection";
 import type { SessionSettings } from "../../../src/shared/protocol";
-import { reduce, initialState, UNREACHABLE_AFTER, type Action } from "../../../src/web/state/state";
+import { Connection, type Dropped, OUTBOX_MAX } from "../../../src/web/state/connection";
+import { type Action, initialState, reduce, UNREACHABLE_AFTER } from "../../../src/web/state/state";
 
 class FakeWS {
   static OPEN = 1;
@@ -47,7 +47,13 @@ afterEach(() => {
 function setup() {
   const states: [boolean, number][] = [];
   const dropped: Dropped[] = [];
-  const c = new Connection(() => {}, (ok, n) => states.push([ok, n]), (d) => dropped.push(d), () => 0.5, () => new FakeWS());
+  const c = new Connection(
+    () => {},
+    (ok, n) => states.push([ok, n]),
+    (d) => dropped.push(d),
+    () => 0.5,
+    () => new FakeWS(),
+  );
   c.open();
   return { c, states, dropped };
 }
@@ -81,7 +87,10 @@ describe("src/web/state/connection.ts", () => {
   it("refuses sends past the outbox cap", () => {
     const { c, dropped } = setup();
     for (let i = 0; i < OUTBOX_MAX + 2; i++) c.send(msg(String(i)));
-    expect(dropped).toEqual([{ reason: "outbox-full", count: 1 }, { reason: "outbox-full", count: 1 }]);
+    expect(dropped).toEqual([
+      { reason: "outbox-full", count: 1 },
+      { reason: "outbox-full", count: 1 },
+    ]);
     last().accept();
     last().hello("t1");
     expect(last().sent).toHaveLength(OUTBOX_MAX);
@@ -133,7 +142,19 @@ describe("session settings in the reducer", () => {
   const settings = (model: string | null): SessionSettings => ({ model, effort: null, mode: "default", models: [] });
 
   it("takes settings from hello and from session-settings", () => {
-    const hello = { type: "hello", context: { cwd: "/r", forkOf: null, sessionId: null }, auth: "subscription", threadId: "t", messages: [], cards: [], openScreens: [], busy: false, handover: null, stopped: false, settings: settings(null) } as unknown as Action;
+    const hello = {
+      type: "hello",
+      context: { cwd: "/r", forkOf: null, sessionId: null },
+      auth: "subscription",
+      threadId: "t",
+      messages: [],
+      cards: [],
+      openScreens: [],
+      busy: false,
+      handover: null,
+      stopped: false,
+      settings: settings(null),
+    } as unknown as Action;
     let s = reduce(initialState, hello);
     expect(s.settings?.mode).toBe("default");
     s = reduce(s, { type: "session-settings", settings: settings("sonnet") });

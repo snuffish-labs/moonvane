@@ -1,12 +1,12 @@
 // @vitest-environment jsdom
 import { act, cleanup, render, renderHook } from "@testing-library/react";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { EMPTY_USAGE, type Card, type ScreenCard } from "../../../src/shared/protocol";
+import { type Card, EMPTY_USAGE, type ScreenCard } from "../../../src/shared/protocol";
 import { App } from "../../../src/web/App";
 import { ALERTS_KEY, titleWith, useAttention } from "../../../src/web/state/attention";
+import { type Action, initialState, reduce, type State } from "../../../src/web/state/state";
 import { useAlerts } from "../../../src/web/state/useAlerts";
-import { initialState, reduce, type Action, type State } from "../../../src/web/state/state";
-import { stubSocket, testSession, testChat, testStarting } from "../session";
+import { stubSocket, testChat, testSession, testStarting } from "../session";
 import "../setup-ui-sdk";
 
 const TITLE = "Visual Companion";
@@ -130,7 +130,11 @@ describe("useAttention", () => {
     optIn();
     const h = harness();
     h.apply(hello());
-    h.apply({ type: "card", card: approval("a1") }, { type: "screen", screen: shot("s1") }, { type: "busy", busy: true });
+    h.apply(
+      { type: "card", card: approval("a1") },
+      { type: "screen", screen: shot("s1") },
+      { type: "busy", busy: true },
+    );
     h.apply({ type: "busy", busy: false });
     expect(document.title).toBe(TITLE);
     expect(made).toHaveLength(0);

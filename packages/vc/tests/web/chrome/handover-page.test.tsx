@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
-import { HandoverPage } from "../../../src/web/chrome/HandoverPage";
 import type { Handover } from "../../../src/shared/protocol";
+import { HandoverPage } from "../../../src/web/chrome/HandoverPage";
 import "../setup-ui-sdk";
 
 afterEach(cleanup);
@@ -61,14 +61,20 @@ describe("web/HandoverPage", () => {
     );
     expect(screen.getByRole("heading").textContent).toBe("Back to your session in the Claude app");
     expect(screen.getByText(/Your session \(11111111\) opened/)).toBeTruthy();
-    expect(screen.getByText("Open in Claude app").getAttribute("href")).toBe("claude://code/continue?session=local_11111111-2222-3333-4444-555555555555");
+    expect(screen.getByText("Open in Claude app").getAttribute("href")).toBe(
+      "claude://code/continue?session=local_11111111-2222-3333-4444-555555555555",
+    );
     expect(screen.getByText(message)).toBeTruthy();
     expect(screen.getByText(/stays in session 99999999, a copy nobody continues/)).toBeTruthy();
     expect(screen.queryByText(/don't continue there/)).toBeNull();
   });
 
   it("back to the original terminal session: go back there, the command only if it was closed", () => {
-    render(<HandoverPage handover={{ ...base, toOriginal: true, originalId: null, copyId: "22222222-2222-3333-4444-555555555555" }} />);
+    render(
+      <HandoverPage
+        handover={{ ...base, toOriginal: true, originalId: null, copyId: "22222222-2222-3333-4444-555555555555" }}
+      />,
+    );
     expect(screen.getByRole("heading").textContent).toBe("Back to your terminal session");
     expect(screen.getByText(/Closed it\? Run:/)).toBeTruthy();
   });

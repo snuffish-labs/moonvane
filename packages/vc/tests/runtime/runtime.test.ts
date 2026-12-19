@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it } from "vitest";
+import { install, selectorFor, summarize } from "../../src/runtime/index";
 import type { FrameMsg } from "../../src/shared/frame-protocol";
 import { CAPS } from "../../src/shared/protocol";
-import { install, selectorFor, summarize } from "../../src/runtime/index";
 
 const SCREEN = `
 <main id="vc-screen">
@@ -27,7 +27,8 @@ const SCREEN = `
 </main>`;
 
 let posted: FrameMsg[];
-const click = (el: Element) => el.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, clientX: 5, clientY: 5 }));
+const click = (el: Element) =>
+  el.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, clientX: 5, clientY: 5 }));
 const $ = (s: string) => document.querySelector(s)!;
 
 beforeEach(() => {
@@ -46,7 +47,9 @@ describe("src/runtime: result shape", () => {
     click($('[data-choice="y"]'));
     click($('[data-choice="x"]'));
     expect(rt.state().choices).toEqual(["b", "y"]);
-    expect(posted.filter((m) => m.type === "event").map((m) => (m as unknown as { event: { choice: string } }).event.choice)).toEqual(["a", "b", "x", "y", "x"]);
+    expect(
+      posted.filter((m) => m.type === "event").map((m) => (m as unknown as { event: { choice: string } }).event.choice),
+    ).toEqual(["a", "b", "x", "y", "x"]);
   });
 
   it("fields: text, switch, radio, select; sliders: number with live value", () => {
@@ -71,15 +74,21 @@ describe("src/runtime: result shape", () => {
     range.value = "16";
     range.dispatchEvent(new Event("input", { bubbles: true }));
     expect(v("--spacing")).toBe("16px");
-    expect([v("--rank-widgets-Open_tickets"), v("--rank-widgets-Activity"), v("--rank-widgets-Team_load")]).toEqual(["1", "2", "3"]);
-    document.querySelectorAll("[data-rank] > li")[2]!.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", altKey: true, bubbles: true }));
+    expect([v("--rank-widgets-Open_tickets"), v("--rank-widgets-Activity"), v("--rank-widgets-Team_load")]).toEqual([
+      "1",
+      "2",
+      "3",
+    ]);
+    document
+      .querySelectorAll("[data-rank] > li")[2]!
+      .dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", altKey: true, bubbles: true }));
     expect(rt.state().ranks.widgets).toEqual(["Open tickets", "Team load", "Activity"]);
     expect([v("--rank-widgets-Team_load"), v("--rank-widgets-Activity")]).toEqual(["2", "3"]);
   });
 
   it("ranks: handles and numbers added; Alt+Arrow reorders", () => {
     const rt = install(document, (m) => posted.push(m));
-    expect($('[data-rank] > li').textContent).toBe("⋮⋮1Open tickets");
+    expect($("[data-rank] > li").textContent).toBe("⋮⋮1Open tickets");
     expect(rt.state().ranks).toEqual({ widgets: ["Open tickets", "Activity", "Team load"] });
     const second = document.querySelectorAll("[data-rank] > li")[1]!;
     second.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", altKey: true, bubbles: true }));
@@ -118,13 +127,17 @@ describe("src/runtime: result shape", () => {
     install(document, (m) => mine.push(m));
     const keys = () => mine.filter((m) => (m as { type?: string }).type === "key");
     document.dispatchEvent(new KeyboardEvent("keydown", { key: "f", code: "KeyF", bubbles: true }));
-    document.dispatchEvent(new KeyboardEvent("keydown", { key: "[", code: "BracketLeft", altKey: true, bubbles: true }));
+    document.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "[", code: "BracketLeft", altKey: true, bubbles: true }),
+    );
     expect(keys()).toEqual([
       { vc: "screen", type: "key", key: "f", code: "KeyF", shift: false, alt: false },
       { vc: "screen", type: "key", key: "[", code: "BracketLeft", shift: false, alt: true },
     ]);
     document.dispatchEvent(new KeyboardEvent("keydown", { key: "c", code: "KeyC", bubbles: true }));
-    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", code: "Enter", shiftKey: true, metaKey: true, bubbles: true }));
+    document.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Enter", code: "Enter", shiftKey: true, metaKey: true, bubbles: true }),
+    );
     document.dispatchEvent(new KeyboardEvent("keydown", { key: "k", code: "KeyK", ctrlKey: true, bubbles: true }));
     const input = document.createElement("input");
     document.body.append(input);
@@ -181,7 +194,9 @@ describe("src/runtime: result shape", () => {
     rt.handle({ vc: "parent", type: "comment-mode", on: true });
     click(document.querySelectorAll("[data-rank] > li")[1]!);
     rt.handle({ vc: "parent", type: "comment-mode", on: false });
-    document.querySelectorAll("[data-rank] > li")[1]!.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", altKey: true, bubbles: true }));
+    document
+      .querySelectorAll("[data-rank] > li")[1]!
+      .dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", altKey: true, bubbles: true }));
     expect(rt.state().ranks.rail_priority).toEqual(["questions", "approvals"]);
     const sel = rt.state().comments[0]!.selector;
     expect(sel).toBe('[data-rank="rail_priority"] > [data-item="questions"]');
@@ -192,7 +207,18 @@ describe("src/runtime: result shape", () => {
     const rt = install(document, (m) => posted.push(m));
     const target = $("#hdr") as HTMLElement;
     let left = 100;
-    target.getBoundingClientRect = () => ({ left, top: 50, width: 200, height: 20, right: left + 200, bottom: 70, x: left, y: 50, toJSON: () => ({}) }) as DOMRect;
+    target.getBoundingClientRect = () =>
+      ({
+        left,
+        top: 50,
+        width: 200,
+        height: 20,
+        right: left + 200,
+        bottom: 70,
+        x: left,
+        y: 50,
+        toJSON: () => ({}),
+      }) as DOMRect;
     rt.handle({ vc: "parent", type: "comment-mode", on: true });
     target.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, clientX: 150, clientY: 60 }));
     const pin = $(".vc-pin") as HTMLElement;
@@ -212,7 +238,18 @@ describe("src/runtime: result shape", () => {
   it("each note sits beside its pin; the top-right index jumps to and removes comments", () => {
     const rt = install(document, (m) => posted.push(m));
     const target = $("#hdr") as HTMLElement;
-    target.getBoundingClientRect = () => ({ left: 100, top: 50, width: 200, height: 20, right: 300, bottom: 70, x: 100, y: 50, toJSON: () => ({}) }) as DOMRect;
+    target.getBoundingClientRect = () =>
+      ({
+        left: 100,
+        top: 50,
+        width: 200,
+        height: 20,
+        right: 300,
+        bottom: 70,
+        x: 100,
+        y: 50,
+        toJSON: () => ({}),
+      }) as DOMRect;
     rt.handle({ vc: "parent", type: "comment-mode", on: true });
     target.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, clientX: 150, clientY: 60 }));
     const card = $(".vc-comment") as HTMLElement;
@@ -236,12 +273,23 @@ describe("src/runtime: result shape", () => {
     rt.handle({ vc: "parent", type: "collect" });
     const collected = posted.at(-1) as Extract<FrameMsg, { type: "collected" }>;
     expect(collected.type).toBe("collected");
-    expect(Object.keys(collected.state).sort()).toEqual(["choices", "comments", "fields", "labels", "ranks", "recommended", "sliders"]);
+    expect(Object.keys(collected.state).sort()).toEqual([
+      "choices",
+      "comments",
+      "fields",
+      "labels",
+      "ranks",
+      "recommended",
+      "sliders",
+    ]);
     expect(collected.summary).toBe("Picked: A · 1 slider");
   });
 
   it("Compare fixes: footer names the option title, never fields; rank-row comments name the row; the list gets a column", () => {
-    document.body.innerHTML = SCREEN.replace('<h3>B</h3>', '<div class="letter">B</div><h3>One-line bar <span class="recommended">Recommended</span></h3>');
+    document.body.innerHTML = SCREEN.replace(
+      "<h3>B</h3>",
+      '<div class="letter">B</div><h3>One-line bar <span class="recommended">Recommended</span></h3>',
+    );
     const rt = install(document, (m) => posted.push(m));
     click($('[data-choice="b"]'));
     const last = () => posted.filter((m) => m.type === "state").at(-1) as { summary: string };
@@ -254,10 +302,13 @@ describe("src/runtime: result shape", () => {
     click($("[data-rank] > li:nth-child(3) .vc-rank-label"));
     const sels = rt.state().comments.map((c) => c.selector);
     expect(sels[0]).toBe('[data-rank="widgets"] > [data-item="Activity"]');
-    expect(sels.map((s) => document.querySelector(s))).toEqual([$("[data-rank] > li:nth-child(2)"), $("[data-rank] > li:nth-child(3)")]);
+    expect(sels.map((s) => document.querySelector(s))).toEqual([
+      $("[data-rank] > li:nth-child(2)"),
+      $("[data-rank] > li:nth-child(3)"),
+    ]);
     expect(sels.join()).not.toContain("span");
     expect(document.body.classList.contains("vc-has-comments")).toBe(true);
-    document.querySelectorAll<HTMLButtonElement>(".vc-comment button").forEach((b) => b.click());
+    for (const b of document.querySelectorAll<HTMLButtonElement>(".vc-comment button")) b.click();
     expect(document.body.classList.contains("vc-has-comments")).toBe(false);
   });
 });
@@ -265,13 +316,29 @@ describe("src/runtime: result shape", () => {
 describe("src/runtime: summarize", () => {
   it("matches the contract's footer lines", () => {
     const empty = { choices: [], fields: {}, ranks: {}, sliders: {}, comments: [] };
-    expect(summarize({ ...empty, choices: ["Toolbar"], comments: [{ selector: "a", note: "b" }] }, false)).toBe("Picked: Toolbar · 1 comment");
-    expect(summarize({ ...empty, sliders: { a: 1, b: 2 }, comments: [{ selector: "a", note: "" }, { selector: "b", note: "" }] }, true)).toBe("Rank set · 2 sliders · 2 comments");
+    expect(summarize({ ...empty, choices: ["Toolbar"], comments: [{ selector: "a", note: "b" }] }, false)).toBe(
+      "Picked: Toolbar · 1 comment",
+    );
+    expect(
+      summarize(
+        {
+          ...empty,
+          sliders: { a: 1, b: 2 },
+          comments: [
+            { selector: "a", note: "" },
+            { selector: "b", note: "" },
+          ],
+        },
+        true,
+      ),
+    ).toBe("Rank set · 2 sliders · 2 comments");
     expect(summarize(empty, false)).toBe("Nothing picked yet");
   });
   it("says when the picks are exactly Claude's recommendation", () => {
     const empty = { choices: [], fields: {}, ranks: {}, sliders: {}, comments: [] };
-    expect(summarize({ ...empty, choices: ["b"] }, false, undefined, ["b"])).toBe("Picked: b · Follows the recommendation");
+    expect(summarize({ ...empty, choices: ["b"] }, false, undefined, ["b"])).toBe(
+      "Picked: b · Follows the recommendation",
+    );
     expect(summarize({ ...empty, choices: ["a"] }, false, undefined, ["b"])).toBe("Picked: a");
     expect(summarize({ ...empty, choices: ["a", "b"] }, false, undefined, ["b"])).toBe("Picked: a, b");
   });
@@ -326,7 +393,9 @@ describe("src/runtime: restore after a reload", () => {
     ($('input[name="empty"]') as HTMLInputElement).checked = false;
     ($('input[name="size"][value="s"]') as HTMLInputElement).checked = true;
     ($("select") as HTMLSelectElement).value = "light";
-    document.querySelectorAll("[data-rank] > li")[2]!.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", altKey: true, bubbles: true }));
+    document
+      .querySelectorAll("[data-rank] > li")[2]!
+      .dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", altKey: true, bubbles: true }));
     const range = $('input[name="spacing"]') as HTMLInputElement;
     range.value = "20";
     range.dispatchEvent(new Event("input", { bubbles: true }));
@@ -379,7 +448,12 @@ describe("src/runtime: restore after a reload", () => {
       fields: { title: 5, nope: "x" },
       ranks: { widgets: ["Team load", "Unknown"] },
       sliders: { spacing: "wide" },
-      comments: [{ selector: "#missing", note: "x" }, { selector: "<<bad", note: "y" }, { selector: "#hdr" }, { selector: "#hdr", note: "kept" }],
+      comments: [
+        { selector: "#missing", note: "x" },
+        { selector: "<<bad", note: "y" },
+        { selector: "#hdr" },
+        { selector: "#hdr", note: "kept" },
+      ],
     });
     const s = rt.state();
     expect(s.choices).toEqual(["a"]);
@@ -392,7 +466,13 @@ describe("src/runtime: restore after a reload", () => {
 
   it("carried comments are tagged with their screen and come back as carried: true", () => {
     const rt = reload();
-    rt.handle({ vc: "parent", type: "restore", state: { choices: ["b"], fields: {}, ranks: {}, sliders: {}, comments: [{ selector: "#hdr", note: "taller" }] }, from: "layout.html", carried: true });
+    rt.handle({
+      vc: "parent",
+      type: "restore",
+      state: { choices: ["b"], fields: {}, ranks: {}, sliders: {}, comments: [{ selector: "#hdr", note: "taller" }] },
+      from: "layout.html",
+      carried: true,
+    });
     expect(rt.state().choices).toEqual(["b"]);
     expect(rt.state().comments).toEqual([{ selector: "#hdr", note: "taller", carried: true }]);
     expect($(".vc-comment .vc-from").textContent).toBe("from layout.html");

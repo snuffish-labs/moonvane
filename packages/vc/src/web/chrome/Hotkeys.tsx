@@ -13,9 +13,9 @@ import {
 import { type ReactNode, useState } from "react";
 import { AppDialog } from "../ui/AppDialog";
 import { PANE_KEYS } from "./pane-keys";
-import { appHotkeys, keyLabel, loadCustom, type SessionShortcut, saveCustom, sessionShortcuts } from "./shortcuts";
+import { appHotkeys, keyLabel, loadCustom, saveCustom, sessionShortcuts } from "./shortcuts";
 
-export { appHotkeys, type SessionShortcut, sessionShortcuts };
+export { appHotkeys, sessionShortcuts };
 
 /** Root provider: the app hotkeys plus the user's rebindings, kept in localStorage. */
 export function AppHotkeysRoot({ children }: { children: ReactNode }) {

@@ -742,6 +742,7 @@ function useSessionToasts(
 ) {
   /** A screen that arrived while another was open: it opens unless the user is mid-edit; then a toast names it. */
   const arrivedId = useRef<string | null>(null);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: read state through the arrival only; a later inbox change must not re-run this.
   useEffect(() => {
     const a = state.arrived;
     if (!a) return;
@@ -760,7 +761,6 @@ function useSessionToasts(
         if (arrivedId.current === a.id) arrivedId.current = null;
       },
     });
-    // Read state through the arrival only: a later inbox change must not re-run this.
   }, [state.arrived]);
   // The toast goes when its screen is gone from the inbox or is already in view.
   useEffect(() => {
@@ -1287,7 +1287,7 @@ function AppBody({
     send({ type: "list-records" });
     send({ type: "open-record", id });
   };
-  // A switch (or a new session) arrives as a hello with a new thread id: that ends the panel's job.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a switch (or a new session) arrives as a hello with a new thread id; that ends the panel's job.
   useEffect(() => setHistoryOpen(false), [state.threadId]);
 
   /** Below 768px standalone vc uses phone tabs; suppressed inside Klådler's desktop window where chrome is owned by Klådler. */
@@ -1317,6 +1317,7 @@ function AppBody({
   const attachments = useAttachments(onError);
   // Pasted images belong to the session they were pasted in.
   const { take: dropAttachments } = attachments;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: state.threadId is the trigger; pasted images belong to the session they were pasted in.
   useEffect(() => void dropAttachments(), [state.threadId, dropAttachments]);
   const onScreenEvent = useCallback(
     (event: unknown) => {

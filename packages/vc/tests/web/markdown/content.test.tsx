@@ -78,7 +78,16 @@ describe("content profiles: a serializable, deterministic tree", () => {
 
   it("parses the reply's tables, task lists, footnotes and fence metadata", () => {
     const types = parseContent(REPLY, "reply").children.map((n) => n.type);
-    expect(types).toEqual(["heading", "paragraph", "list", "blockquote", "table", "code", "thematicBreak", "footnotes"]);
+    expect(types).toEqual([
+      "heading",
+      "paragraph",
+      "list",
+      "blockquote",
+      "table",
+      "code",
+      "thematicBreak",
+      "footnotes",
+    ]);
     const code = parseContent(REPLY, "reply").children.find((n) => n.type === "code");
     expect(code).toMatchObject({ lang: "ts", highlightLines: [2] });
   });
@@ -108,7 +117,10 @@ describe("reply profile: accumulated streaming without carried state", () => {
 
   it("renders each update from its text alone, in any order", () => {
     const forward = updates.map((u) => renderContentHtml(u, "reply"));
-    const backward = [...updates].reverse().map((u) => renderContentHtml(u, "reply")).reverse();
+    const backward = [...updates]
+      .reverse()
+      .map((u) => renderContentHtml(u, "reply"))
+      .reverse();
     expect(backward).toEqual(forward);
   });
 
@@ -135,7 +147,11 @@ describe("syntax highlighting is an external integration", () => {
   it("fills the renderer's own <code> with an injected highlighter's output", () => {
     const highlighter = vi.fn((code: string) => `<span class="tok">${code.replace(/</g, "&lt;")}</span>`);
     const html = renderContentHtml("```ts {1}\nconst a = 1 < 2;\n```", "reply", { highlighter });
-    expect(highlighter).toHaveBeenCalledWith("const a = 1 < 2;", "ts", expect.objectContaining({ highlightLines: [1] }));
+    expect(highlighter).toHaveBeenCalledWith(
+      "const a = 1 < 2;",
+      "ts",
+      expect.objectContaining({ highlightLines: [1] }),
+    );
     expect(html).toMatch(/<pre[^>]*><code[^>]*><span class="tok">const a = 1 &lt; 2;<\/span><\/code><\/pre>/);
   });
 });
@@ -148,17 +164,21 @@ describe("HTML and React render the same tree", () => {
    * `readonly` on task checkboxes, which only silences its controlled-input warning.
    */
   const BLOCKS = new Set(["UL", "OL", "P", "PRE", "BLOCKQUOTE", "TABLE"]);
+  const normalizeText = (child: ChildNode) => {
+    if (!child.textContent?.trim()) child.remove();
+    else if (child.nextSibling && BLOCKS.has(child.nextSibling.nodeName))
+      child.textContent = child.textContent.trimEnd();
+  };
+  const walk = (node: Node) => {
+    for (const child of [...node.childNodes]) {
+      if (child.nodeType !== Node.TEXT_NODE) walk(child);
+      else normalizeText(child);
+    }
+    if (node instanceof Element) node.removeAttribute("readonly");
+  };
   const tree = (html: string) => {
     const root = document.createElement("template");
     root.innerHTML = html;
-    const walk = (node: Node) => {
-      for (const child of [...node.childNodes]) {
-        if (child.nodeType !== Node.TEXT_NODE) walk(child);
-        else if (!child.textContent?.trim()) child.remove();
-        else if (child.nextSibling && BLOCKS.has(child.nextSibling.nodeName)) child.textContent = child.textContent.trimEnd();
-      }
-      if (node instanceof Element) node.removeAttribute("readonly");
-    };
     walk(root.content);
     return root.innerHTML;
   };

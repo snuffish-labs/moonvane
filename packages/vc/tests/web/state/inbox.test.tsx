@@ -1,14 +1,14 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { App } from "../../../src/web/App";
-import { initialState, reduce, type State } from "../../../src/web/state/state";
-import { age, askerTag } from "../../../src/web/panes/Inbox";
-import type { ScreenCard, ServerMsg } from "../../../src/shared/protocol";
-import { screenDraftKey } from "../../../src/web/state/screen-draft";
 import { settle } from "@ui-sdk/core/testing";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { ScreenCard, ServerMsg } from "../../../src/shared/protocol";
+import { App } from "../../../src/web/App";
+import { age, askerTag } from "../../../src/web/panes/Inbox";
+import { screenDraftKey } from "../../../src/web/state/screen-draft";
+import { initialState, reduce, type State } from "../../../src/web/state/state";
 import "../setup-ui-sdk";
-import { stubSocket, testSession, testChat, testStarting } from "../session";
+import { stubSocket, testChat, testSession, testStarting } from "../session";
 
 afterEach(() => {
   cleanup();
@@ -26,7 +26,18 @@ const card = (id: string, openedAt: number, asker: ScreenCard["asker"] = { kind:
   openedAt,
 });
 const helloMsg = (openScreens: ScreenCard[] = []) =>
-  ({ type: "hello", context: { cwd: "/r", forkOf: null, sessionId: null }, auth: "subscription", threadId: "t1", messages: [], cards: [], openScreens, busy: false, handover: null, stopped: false }) as unknown as ServerMsg;
+  ({
+    type: "hello",
+    context: { cwd: "/r", forkOf: null, sessionId: null },
+    auth: "subscription",
+    threadId: "t1",
+    messages: [],
+    cards: [],
+    openScreens,
+    busy: false,
+    handover: null,
+    stopped: false,
+  }) as unknown as ServerMsg;
 const run = (msgs: Parameters<typeof reduce>[1][], s: State = initialState) => msgs.reduce(reduce, s);
 
 describe("inbox state (D4)", () => {
@@ -125,7 +136,10 @@ describe("Inbox in the pane (D4)", () => {
 describe("inbox order with confidence (D6)", () => {
   it("low, medium, unmarked, high; ties oldest first", async () => {
     const { inboxOrder } = await import("../../../src/web/state/state");
-    const c = (id: string, t: number, confidence?: ScreenCard["confidence"]) => ({ ...card(id, t), ...(confidence ? { confidence } : {}) });
+    const c = (id: string, t: number, confidence?: ScreenCard["confidence"]) => ({
+      ...card(id, t),
+      ...(confidence ? { confidence } : {}),
+    });
     const order = inboxOrder([c("h", 1, "high"), c("u", 2), c("m", 3, "medium"), c("l2", 5, "low"), c("l1", 4, "low")]);
     expect(order.map((x) => x.id)).toEqual(["l1", "l2", "m", "u", "h"]);
   });

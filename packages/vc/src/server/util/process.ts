@@ -1,1 +1,1 @@
-export { alive, processStart } from "@kladler/core/process";
+export { processStart } from "@kladler/core/process";

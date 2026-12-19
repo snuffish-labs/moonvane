@@ -8,7 +8,7 @@ import { AppHotkeysRoot, ShortcutsDialog, sessionShortcuts, useKeyLabel } from "
 import { PHONE_QUERY } from "../../../src/web/state/useMediaQuery";
 import "../setup-ui-sdk";
 import { stubMatchMedia } from "../match-media";
-import { stubSocket, testSession, testChat, testStarting } from "../session";
+import { stubSocket, testChat, testSession, testStarting } from "../session";
 
 const mac = detectPlatform() === "mac";
 /** Mod is Cmd on macOS and Ctrl elsewhere. */
@@ -41,7 +41,9 @@ describe("keyboard shortcuts", () => {
     }
     // The pane's own keys are listed too, fixed (not rebindable).
     const pane = within(dialog).getByRole("heading", { name: "Pane" }).closest("section")!;
-    expect(Array.from(pane.querySelectorAll("tr")).map((tr) => tr.querySelector(".shortcut-name")!.textContent)).toEqual([
+    expect(
+      Array.from(pane.querySelectorAll("tr")).map((tr) => tr.querySelector(".shortcut-name")!.textContent),
+    ).toEqual([
       "Show or hide the Live pane",
       "Open the inbox list (two or more screens waiting)",
       "Accept the recommendation and send (when the screen offers it)",
@@ -70,9 +72,23 @@ describe("keyboard shortcuts", () => {
       }),
     );
     const session = testSession();
-    const { rerender } = render(<App session={session} chat={testChat} starting={testStarting} embedded visible={false} />);
+    const { rerender } = render(
+      <App session={session} chat={testChat} starting={testStarting} embedded visible={false} />,
+    );
     await act(async () =>
-      push({ type: "hello", context: { cwd: "/r", forkOf: null, sessionId: null }, auth: "subscription", threadId: "t1", messages: [], cards: [], openScreens: [], screens: [], busy: false, handover: null, stopped: false }),
+      push({
+        type: "hello",
+        context: { cwd: "/r", forkOf: null, sessionId: null },
+        auth: "subscription",
+        threadId: "t1",
+        messages: [],
+        cards: [],
+        openScreens: [],
+        screens: [],
+        busy: false,
+        handover: null,
+        stopped: false,
+      }),
     );
     // Hidden session ignores Mod+/.
     press("/", "Slash", mod);
@@ -107,9 +123,23 @@ describe("keyboard shortcuts", () => {
     Object.defineProperty(document, "hidden", { configurable: true, get: () => true });
     try {
       const session = testSession();
-      const { container, rerender } = render(<App session={session} chat={testChat} starting={testStarting} embedded />);
+      const { container, rerender } = render(
+        <App session={session} chat={testChat} starting={testStarting} embedded />,
+      );
       await act(async () =>
-        push({ type: "hello", context: { cwd: "/r", forkOf: null, sessionId: null }, auth: "subscription", threadId: "t1", messages: [], cards: [], openScreens: [], screens: [], busy: true, handover: null, stopped: false }),
+        push({
+          type: "hello",
+          context: { cwd: "/r", forkOf: null, sessionId: null },
+          auth: "subscription",
+          threadId: "t1",
+          messages: [],
+          cards: [],
+          openScreens: [],
+          screens: [],
+          busy: true,
+          handover: null,
+          stopped: false,
+        }),
       );
       expect(container.querySelector(".phone-bar")).toBeNull();
       // Finishing a turn while hidden must NOT mutate document.title in embedded Klådler mode.
@@ -156,7 +186,19 @@ describe("keyboard shortcuts", () => {
     press("z", "KeyZ");
     expect(body.classList.contains("max")).toBe(false);
     await act(async () =>
-      push({ type: "hello", context: { cwd: "/r", forkOf: null, sessionId: null }, auth: "subscription", threadId: "t1", messages: [], cards: [], openScreens: [screen], screens: [screen], busy: false, handover: null, stopped: false }),
+      push({
+        type: "hello",
+        context: { cwd: "/r", forkOf: null, sessionId: null },
+        auth: "subscription",
+        threadId: "t1",
+        messages: [],
+        cards: [],
+        openScreens: [screen],
+        screens: [screen],
+        busy: false,
+        handover: null,
+        stopped: false,
+      }),
     );
     // f is Klådler's hints now (decision 0016), not maximize.
     press("f", "KeyF");
@@ -208,7 +250,12 @@ describe("keyboard shortcuts", () => {
     expect(change.textContent).toBe("Press keys…");
     press("l", "KeyL", mod);
     press("Enter", "Enter");
-    expect(screen.getAllByRole("status").map((s) => s.textContent).join("\n")).toContain("Focus the message box");
+    expect(
+      screen
+        .getAllByRole("status")
+        .map((s) => s.textContent)
+        .join("\n"),
+    ).toContain("Focus the message box");
     expect(localStorage.getItem("vc.hotkeys")).toBeNull();
 
     // Backspace drops the rejected step; Mod+Shift+L is free.
@@ -223,12 +270,17 @@ describe("keyboard shortcuts", () => {
   });
 
   it("key chips pack the keys with symbols: Ctrl⇧E, Alt←, ⇧R, G G", () => {
-    function Labels() {
-      const label = useKeyLabel();
-      return <span data-testid="labels">{[label("Mod+Shift+E"), label("Alt+ArrowLeft"), label("Shift+R"), label(["G", "G"])].join("|")}</span>;
-    }
-    render(<Labels />);
+    render(<KeyLabels />);
     const expected = mac ? "⇧⌘E|⌥←|⇧R|G G" : "Ctrl⇧E|Alt←|⇧R|G G";
     expect(screen.getByTestId("labels").textContent).toBe(expected);
   });
 });
+
+function KeyLabels() {
+  const label = useKeyLabel();
+  return (
+    <span data-testid="labels">
+      {[label("Mod+Shift+E"), label("Alt+ArrowLeft"), label("Shift+R"), label(["G", "G"])].join("|")}
+    </span>
+  );
+}

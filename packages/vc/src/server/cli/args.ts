@@ -14,7 +14,7 @@ import {
 export class UsageError extends Error {}
 
 /** Modes `vc` accepts; bypassPermissions and dontAsk are left out on purpose (shared with the switcher). */
-export { PERMISSION_MODES, type VcPermissionMode } from "../../shared/protocol.js";
+export type { VcPermissionMode } from "../../shared/protocol.js";
 
 export type VcArgs = {
   fork: string | null;

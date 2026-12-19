@@ -21,15 +21,7 @@ export type ScreenResult = {
 
 export type Verdict = "decide" | "defer" | "delegate";
 
-export type {
-  ApprovalCard,
-  Card,
-  ImageInput,
-  Question,
-  QuestionCard,
-  QuestionOption,
-  TrustCard,
-} from "@kladler/core/protocol";
+export type { Card, ImageInput } from "@kladler/core/protocol";
 
 /**
  * Who showed a screen: the main thread, one subagent (`id` is its task id, `label` its description,
@@ -238,7 +230,7 @@ import type {
   UsageInfo,
 } from "@kladler/core/protocol";
 
-export type { SubagentInfo, SubagentStatus, SubagentStep } from "@kladler/core/protocol";
+export type { SubagentInfo, SubagentStep } from "@kladler/core/protocol";
 
 /** A past Claude Code session, as the History panel lists it. */
 export type SessionSummary = StoredSession & {
@@ -331,8 +323,6 @@ export type ServerMsg =
 
 export type ScreenStatus = "sent" | "superseded" | "cancelled";
 
-export type { ApprovalAnswer, QuestionAnswer, TrustAnswer } from "@kladler/core/protocol";
-
 export { IMAGE_TYPES } from "@kladler/core/protocol";
 
 export type ClientMsg =
@@ -406,7 +396,6 @@ export type {
   BashResult,
   EffortLevel,
   ModelOption,
-  RateLimit,
   SessionMatch,
   SlashCommandInfo,
   UsageInfo,

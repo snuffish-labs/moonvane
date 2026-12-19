@@ -16,14 +16,20 @@ describe("server/decisions/mix-gate.ts pendingMix", () => {
 
   it("a later send that replaces it clears it, also through a chain of versions", () => {
     expect(pendingMix([mixed, { screen: "combined.html", replaces: "layout.html", choices: ["b"] }])).toBeNull();
-    const chain = [mixed, { screen: "step.html", replaces: "layout.html", verdict: "defer" }, { screen: "final.html", replaces: "step.html" }];
+    const chain = [
+      mixed,
+      { screen: "step.html", replaces: "layout.html", verdict: "defer" },
+      { screen: "final.html", replaces: "step.html" },
+    ];
     expect(pendingMix(chain)).toBeNull();
   });
 
   it("an unrelated screen, a re-send of the same file, and vc's own screens leave it pending", () => {
     expect(pendingMix([mixed, { screen: "settings.html", choices: ["a"] }])).not.toBeNull();
     expect(pendingMix([mixed, { screen: "layout.html", choices: ["b"] }])).not.toBeNull();
-    expect(pendingMix([mixed, { screen: "contract-layout-v2.html" }, { screen: "compare-layout-v2.html" }])).not.toBeNull();
+    expect(
+      pendingMix([mixed, { screen: "contract-layout-v2.html" }, { screen: "compare-layout-v2.html" }]),
+    ).not.toBeNull();
   });
 
   it("a later version sent with a defer or delegate verdict leaves it pending", () => {
@@ -33,17 +39,25 @@ describe("server/decisions/mix-gate.ts pendingMix", () => {
 
   it("a mix sent with mixSeen (looked at combined in the screen) is not pending, and clears earlier versions", () => {
     expect(pendingMix([{ ...mixed, mixSeen: true }])).toBeNull();
-    expect(pendingMix([mixed, { screen: "layout-v2.html", choices: ["b"], mix: { header: "c" }, mixSeen: true }])).toBeNull();
+    expect(
+      pendingMix([mixed, { screen: "layout-v2.html", choices: ["b"], mix: { header: "c" }, mixSeen: true }]),
+    ).toBeNull();
     // Re-sending the same file seen combined clears it as well: the user has now seen it.
     expect(pendingMix([mixed, { ...mixed, mixSeen: true }])).toBeNull();
     // Another screen seen combined leaves this one pending.
-    expect(pendingMix([mixed, { screen: "other.html", choices: ["a"], mix: { x: "b" }, mixSeen: true }])).toEqual({ screen: "layout.html", mix: { header: "c" } });
+    expect(pendingMix([mixed, { screen: "other.html", choices: ["a"], mix: { x: "b" }, mixSeen: true }])).toEqual({
+      screen: "layout.html",
+      mix: { header: "c" },
+    });
     // Deferred is not a decision to build, seen or not.
     expect(pendingMix([{ ...mixed, mixSeen: true, verdict: "defer" }])).not.toBeNull();
   });
 
   it("a later version with its own mix moves the gate to that version", () => {
-    expect(pendingMix([mixed, { screen: "layout-v2.html", mix: { footer: "a" } }])).toEqual({ screen: "layout-v2.html", mix: { footer: "a" } });
+    expect(pendingMix([mixed, { screen: "layout-v2.html", mix: { footer: "a" } }])).toEqual({
+      screen: "layout-v2.html",
+      mix: { footer: "a" },
+    });
   });
 
   it("a mix-waived line clears its screen only; other type lines are ignored", () => {

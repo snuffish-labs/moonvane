@@ -2,8 +2,8 @@ import type { HostMsg } from "@kladler/core/protocol";
 import { describe, expect, it, vi } from "vitest";
 import { connectHostPort, type HostPort, rememberedTrustOf, type TabPort } from "../../src/server/host-port.js";
 import { Hub } from "../../src/server/session/hub.js";
-import { CAPS } from "../../src/shared/protocol.js";
 import { SessionFiles } from "../../src/server/session/session-files.js";
+import { CAPS } from "../../src/shared/protocol.js";
 import { tempDir } from "./helpers.js";
 
 /** The utilityProcess's parent port, driven by hand. */
@@ -34,13 +34,30 @@ function tabPort() {
 }
 
 function hub() {
-  return new Hub({ files: new SessionFiles(tempDir(), "s1"), context: { cwd: "/repo", forkOf: null, sessionId: null }, screenUrl: (id) => id, graceMs: 30 });
+  return new Hub({
+    files: new SessionFiles(tempDir(), "s1"),
+    context: { cwd: "/repo", forkOf: null, sessionId: null },
+    screenUrl: (id) => id,
+    graceMs: 30,
+  });
 }
 
 const ask = (h: Hub) =>
   h.cards.canUseTool(
     "AskUserQuestion",
-    { questions: [{ question: "Which layout?", header: "Layout", multiSelect: false, options: [{ label: "Rail left", description: "" }, { label: "Rail right", description: "" }] }] },
+    {
+      questions: [
+        {
+          question: "Which layout?",
+          header: "Layout",
+          multiSelect: false,
+          options: [
+            { label: "Rail left", description: "" },
+            { label: "Rail right", description: "" },
+          ],
+        },
+      ],
+    },
     { signal: new AbortController().signal, toolUseID: "t", requestId: "r" },
   );
 
@@ -58,9 +75,14 @@ describe("server/host-port.ts connectHostPort", () => {
     const id = opened?.type === "card" ? opened.card.id : "";
     h.notice("hello");
     fromMain({ type: "answer", id, answer: { answers: { "Which layout?": "Rail right" } } });
-    expect(await result).toMatchObject({ behavior: "allow", updatedInput: { answers: { "Which layout?": "Rail right" } } });
+    expect(await result).toMatchObject({
+      behavior: "allow",
+      updatedInput: { answers: { "Which layout?": "Rail right" } },
+    });
     // With the answer the session took, so main can keep it in Needs you's Earlier list.
-    expect(sent.slice(4)).toEqual([{ type: "card-closed", id, outcome: { answer: { answers: { "Which layout?": "Rail right" } } } }]);
+    expect(sent.slice(4)).toEqual([
+      { type: "card-closed", id, outcome: { answer: { answers: { "Which layout?": "Rail right" } } } },
+    ]);
   });
 
   it("tells main the screens that wait for the user: the set on connect, then each that opens and closes", async () => {
@@ -68,7 +90,10 @@ describe("server/host-port.ts connectHostPort", () => {
     void h.screens.show("first.html", "<p>one</p>");
     const { p, sent } = port();
     connectHostPort(h, p, () => {});
-    expect(sent[1]).toMatchObject({ type: "screens", screens: [{ file: "first.html", asker: "Main", confidence: null }] });
+    expect(sent[1]).toMatchObject({
+      type: "screens",
+      screens: [{ file: "first.html", asker: "Main", confidence: null }],
+    });
     void h.screens.show("pick.html", '<div data-choice="a" data-confidence="low">two</div>', undefined, {
       asker: { kind: "subagent", id: "a1", label: "Explore payments" },
     });
@@ -165,8 +190,13 @@ describe("server/host-port.ts connectHostPort", () => {
     const result = ask(h);
     await expect.poll(() => tab.sent.some((m) => (m as { type: string }).type === "card")).toBe(true);
     const card = tab.sent.find((m) => (m as { type: string }).type === "card") as { card: { id: string } };
-    tab.fromWindow(JSON.stringify({ type: "answer", id: card.card.id, answer: { answers: { "Which layout?": "Rail left" } } }));
-    expect(await result).toMatchObject({ behavior: "allow", updatedInput: { answers: { "Which layout?": "Rail left" } } });
+    tab.fromWindow(
+      JSON.stringify({ type: "answer", id: card.card.id, answer: { answers: { "Which layout?": "Rail left" } } }),
+    );
+    expect(await result).toMatchObject({
+      behavior: "allow",
+      updatedInput: { answers: { "Which layout?": "Rail left" } },
+    });
   });
 
   it("drops the tab when the window's end of its port closes", () => {

@@ -1,8 +1,6 @@
 import { CAPS, IMAGE_TYPES, type ImageInput, type ScreenResult } from "../../shared/protocol.js";
 import { checkEntries, checkList, checkResultFields, checkStr, namedChoices } from "../../shared/result-fields.js";
 
-export { MAX_DRAWINGS, MAX_MARK_PARTS, MAX_STROKE_POINTS } from "../../shared/limits.js";
-
 export type Checked<T> = { ok: true; value: T } | { ok: false; error: string };
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);

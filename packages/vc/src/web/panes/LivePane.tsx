@@ -1,6 +1,6 @@
 import { type Hotkey, useAppHotkeys } from "@tanstack/react-hotkeys";
 import { Toolbar, ToolbarButton } from "@ui-sdk/react/toolbar";
-import { type FormEvent, useEffect, useRef, useState } from "react";
+import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import {
   type DrawTool,
   frameKeyEvent,
@@ -416,43 +416,54 @@ export function LivePane({
   const matchAsked = useRef(new Set<string>());
   const [hits, setHits] = useState<Record<string, string[]>>({});
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: live?.rev is the trigger for in-place reloads of the same target.
   useEffect(() => {
     setTyped(live?.target ?? "");
     setPage(null);
     setMode(null);
   }, [live?.rev, live?.target]);
-  // Another app: the notes on the last one no longer apply.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: live?.origin is the trigger; notes on the previous app no longer apply.
   useEffect(() => setQueue(EMPTY_QUEUE), [live?.origin]);
 
-  const post = (m: LiveParentMsg) => {
-    if (liveOrigin) frame.current?.contentWindow?.postMessage(m, liveOrigin);
-  };
-  const postView = () => post({ vc: "parent", type: "view", width: viewWidth, dark });
-  useEffect(() => postView(), [viewWidth, dark]);
+  const post = useCallback(
+    (m: LiveParentMsg) => {
+      if (liveOrigin) frame.current?.contentWindow?.postMessage(m, liveOrigin);
+    },
+    [liveOrigin],
+  );
+  const postView = useCallback(
+    () => post({ vc: "parent", type: "view", width: viewWidth, dark }),
+    [post, viewWidth, dark],
+  );
+  useEffect(() => postView(), [postView]);
 
   // The server took the notes: empty the queue and the frame's pins.
   const firstSignal = useRef(sentSignal);
   useEffect(() => {
     if (sentSignal === firstSignal.current) return;
+    firstSignal.current = sentSignal;
     setQueue((q) => ({ ...EMPTY_QUEUE, current: q.current }));
     setNote("");
     post({ vc: "parent", type: "live-clear" });
-  }, [sentSignal]);
+  }, [sentSignal, post]);
 
-  const handleReady = (m: { url: string; title: string }, card: LiveCard) => {
-    setPage({ url: appUrl(m.url, card), frameUrl: m.url, title: m.title });
-    // A new page in the frame starts with the pane's view and tool.
-    postView();
-    if (mode) post({ vc: "parent", type: "live-mode", mode, tool });
-  };
-  const handleModeMsg = (nextMode: LiveMode | null, nextTool: DrawTool | undefined) => {
+  const handleReady = useCallback(
+    (m: { url: string; title: string }, card: LiveCard) => {
+      setPage({ url: appUrl(m.url, card), frameUrl: m.url, title: m.title });
+      // A new page in the frame starts with the pane's view and tool.
+      postView();
+      if (mode) post({ vc: "parent", type: "live-mode", mode, tool });
+    },
+    [post, postView, mode, tool],
+  );
+  const handleModeMsg = useCallback((nextMode: LiveMode | null, nextTool: DrawTool | undefined) => {
     setMode(nextMode);
     if (nextTool) setTool(nextTool);
-  };
-  const handleKeyMsg = (m: Extract<NonNullable<ReturnType<typeof liveMessage>>, { type: "key" }>) => {
+  }, []);
+  const handleKeyMsg = useCallback((m: Extract<NonNullable<ReturnType<typeof liveMessage>>, { type: "key" }>) => {
     const ev = frameKeyEvent(m);
     if (ev) frameKey.current?.(ev);
-  };
+  }, []);
 
   useEffect(() => {
     if (!live || !liveOrigin) return;
@@ -479,7 +490,7 @@ export function LivePane({
     };
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
-  }, [live, liveOrigin, viewWidth, dark, mode, tool]);
+  }, [live, liveOrigin, handleReady, handleModeMsg, handleKeyMsg]);
 
   // D7: each new pick asks for the records behind it; a pick with no source hint is matched in the frame.
   useEffect(() => {
@@ -511,7 +522,7 @@ export function LivePane({
       if (!rows.length) setHits((h) => ({ ...h, [item.id]: [] }));
       else post({ vc: "parent", type: "live-match", pick: item.id, selector: item.element.selector, rows });
     }
-  }, [why, items, queue.current]);
+  }, [why, items, queue.current, post]);
 
   const submit = (e: FormEvent) => {
     e.preventDefault();

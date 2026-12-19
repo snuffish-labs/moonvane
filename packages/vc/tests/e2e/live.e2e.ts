@@ -1,6 +1,6 @@
 import { afterAll, afterEach, describe, expect, it } from "vitest";
-import { canRun, closeBrowser, openApp, type App } from "./harness.js";
-import { fixtureApp, type FixtureApp } from "./fixture-app.js";
+import { type FixtureApp, fixtureApp } from "./fixture-app.js";
+import { type App, canRun, closeBrowser, openApp } from "./harness.js";
 
 let app: App | null = null;
 let fx: FixtureApp | null = null;
@@ -55,7 +55,14 @@ describe.skipIf(!canRun)("end to end: notes on the live app", () => {
     app = await openApp();
     const { hub, page } = app;
     const sends: { text: string; images: { mimeType: string; data: string }[] }[] = [];
-    hub.attachAgent({ sessionId: null, isClosed: false, send: (text: string, _run?: string, images: { mimeType: string; data: string }[] = []) => sends.push({ text, images }), interrupt: async () => {}, close: () => {} } as never);
+    hub.attachAgent({
+      sessionId: null,
+      isClosed: false,
+      send: (text: string, _run?: string, images: { mimeType: string; data: string }[] = []) =>
+        sends.push({ text, images }),
+      interrupt: async () => {},
+      close: () => {},
+    } as never);
     await hub.live.open(fx.url, "user");
     // The user asked for it themselves: the pane opens on L.
     // Focus starts in the message box, where L is typed: Esc leaves it for the view (decision 0016).
@@ -72,7 +79,14 @@ describe.skipIf(!canRun)("end to end: notes on the live app", () => {
     await f.locator(".vc-comment textarea").press("Escape");
     await f.locator(".vc-comment textarea").blur();
     await page.keyboard.press("p");
-    await expect.poll(() => page.locator(".pane.live").getByRole("button", { name: /Picking/ }).count()).toBe(1);
+    await expect
+      .poll(() =>
+        page
+          .locator(".pane.live")
+          .getByRole("button", { name: /Picking/ })
+          .count(),
+      )
+      .toBe(1);
     await f.locator(".save").click();
     // Draw a box over the card.
     await page.getByRole("button", { name: /Draw/ }).click();
@@ -87,7 +101,9 @@ describe.skipIf(!canRun)("end to end: notes on the live app", () => {
 
     // A second page: the notes of the first stay queued, and a pick there joins them.
     await f.locator("#go").click();
-    await page.locator(".live-frame").evaluate((el: { src: string }, url: string) => (el.src = url), `${app.server.live.origin}/settings`);
+    await page
+      .locator(".live-frame")
+      .evaluate((el: { src: string }, url: string) => (el.src = url), `${app.server.live.origin}/settings`);
     await f.locator("h1", { hasText: "Settings" }).waitFor();
     await page.getByRole("button", { name: /Pick/ }).click();
     await f.locator("input[name=name]").click();
@@ -124,7 +140,13 @@ describe.skipIf(!canRun)("end to end: notes on the live app", () => {
     app = await openApp();
     const { hub, page } = app;
     const sends: string[] = [];
-    hub.attachAgent({ sessionId: null, isClosed: false, send: (text: string) => sends.push(text), interrupt: async () => {}, close: () => {} } as never);
+    hub.attachAgent({
+      sessionId: null,
+      isClosed: false,
+      send: (text: string) => sends.push(text),
+      interrupt: async () => {},
+      close: () => {},
+    } as never);
     hub.setBusy(true);
     await hub.live.open(fx.url, "claude");
     const f = live(app);

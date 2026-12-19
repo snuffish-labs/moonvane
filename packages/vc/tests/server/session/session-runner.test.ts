@@ -1,11 +1,11 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { type LaunchSpec, trustFingerprint } from "@kladler/core";
 import { describe, expect, it, vi } from "vitest";
 import { Hub } from "../../../src/server/session/hub.js";
 import { SessionFiles } from "../../../src/server/session/session-files.js";
-import { type LaunchSpec, trustFingerprint } from "@kladler/core";
+import { type RunnerAgent, SessionRunner } from "../../../src/server/session/session-runner.js";
 import type { ServerMsg } from "../../../src/shared/protocol.js";
-import { SessionRunner, type RunnerAgent } from "../../../src/server/session/session-runner.js";
 import { FakeClock, tempDir } from "../helpers.js";
 
 const B = "bbbbbbbb-1111-2222-3333-444444444444";
@@ -13,7 +13,12 @@ describe("SessionRunner", () => {
   function setup(remembered: Record<string, string> = {}) {
     const here = tempDir();
     const files = new SessionFiles(tempDir(), "app");
-    const hub = new Hub({ files, context: { cwd: here, forkOf: null, sessionId: null }, screenUrl: (id) => id, clock: new FakeClock() });
+    const hub = new Hub({
+      files,
+      context: { cwd: here, forkOf: null, sessionId: null },
+      screenUrl: (id) => id,
+      clock: new FakeClock(),
+    });
     const started: { spec: LaunchSpec; live: () => boolean; agent: RunnerAgent }[] = [];
     const released: string[] = [];
     const lock = vi.fn((_cwd: string, id: string) => () => void released.push(id));
@@ -21,7 +26,13 @@ describe("SessionRunner", () => {
       hub,
       files,
       newAgent: async (spec, _trust, live) => {
-        const agent: RunnerAgent = { sessionId: null, send: vi.fn(), interrupt: vi.fn(async () => {}), close: vi.fn(), start: async () => {} };
+        const agent: RunnerAgent = {
+          sessionId: null,
+          send: vi.fn(),
+          interrupt: vi.fn(async () => {}),
+          close: vi.fn(),
+          start: async () => {},
+        };
         started.push({ spec, live, agent });
         return agent;
       },
@@ -40,11 +51,17 @@ describe("SessionRunner", () => {
   it("asks to trust a folder with project settings, showing its hooks, and asks nothing of a folder without any", async () => {
     const { hub, runner, started, here } = setup();
     mkdirSync(join(here, ".claude"));
-    writeFileSync(join(here, ".claude", "settings.json"), JSON.stringify({ hooks: { SessionStart: [{ hooks: [{ type: "command", command: "make setup" }] }] } }));
+    writeFileSync(
+      join(here, ".claude", "settings.json"),
+      JSON.stringify({ hooks: { SessionStart: [{ hooks: [{ type: "command", command: "make setup" }] }] } }),
+    );
     const run = runner.start({ cwd: here, forkOf: null, resumeId: null, trusted: null, brief: null });
     await vi.waitFor(() => expect(hub.cards.cards()).toHaveLength(1));
     const card = hub.cards.cards()[0]!;
-    expect(card).toMatchObject({ kind: "trust", settings: { files: [".claude/settings.json"], hooks: [{ event: "SessionStart", command: "make setup" }] } });
+    expect(card).toMatchObject({
+      kind: "trust",
+      settings: { files: [".claude/settings.json"], hooks: [{ event: "SessionStart", command: "make setup" }] },
+    });
     hub.cards.answer(card.id, { trusted: true });
     await run;
     expect(started[0]!.spec).toMatchObject({ trusted: true });

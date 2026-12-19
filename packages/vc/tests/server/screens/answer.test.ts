@@ -1,12 +1,59 @@
 import { describe, expect, it } from "vitest";
-import { answerContent, composeAnswer, needsCrop, outcomeToolResult, toMessage, type SentAnswer } from "../../../src/server/screens/answer.js";
+import {
+  answerContent,
+  composeAnswer,
+  needsCrop,
+  outcomeToolResult,
+  type SentAnswer,
+  toMessage,
+} from "../../../src/server/screens/answer.js";
 import type { DrawingShape } from "../../../src/server/screens/drawings.js";
 
-const shape = (over: Partial<DrawingShape> = {}): DrawingShape => ({ x: 90, y: 90, w: 70, h: 70, width: 800, note: "this", elements: ["#sq"], ...over });
-const result = (drawings?: DrawingShape[]) => ({ choices: [], fields: {}, ranks: {}, sliders: {}, comments: [], message: "", ...(drawings ? { drawings } : {}) });
-const sent = (over: Partial<SentAnswer> = {}): SentAnswer => ({ status: "sent", file: "a.html", result: result([shape()]), ...over });
-const mark: DrawingShape = { kind: "mark", x: 0, y: 0, w: 20, h: 20, width: 800, note: "n", elements: ["#a"], strokes: [[[1, 1], [9, 9]]], arrows: [{ from: [1, 1], to: [19, 19], fromElement: "#a", toElement: "#b" }] };
-const crops = async (_f: string, s: DrawingShape[]) => ({ shapes: s.map((d) => ({ drawing: { ...d, image: "/x/a-1.png" }, png: "QUJD" })) });
+const shape = (over: Partial<DrawingShape> = {}): DrawingShape => ({
+  x: 90,
+  y: 90,
+  w: 70,
+  h: 70,
+  width: 800,
+  note: "this",
+  elements: ["#sq"],
+  ...over,
+});
+const result = (drawings?: DrawingShape[]) => ({
+  choices: [],
+  fields: {},
+  ranks: {},
+  sliders: {},
+  comments: [],
+  message: "",
+  ...(drawings ? { drawings } : {}),
+});
+const sent = (over: Partial<SentAnswer> = {}): SentAnswer => ({
+  status: "sent",
+  file: "a.html",
+  result: result([shape()]),
+  ...over,
+});
+const mark: DrawingShape = {
+  kind: "mark",
+  x: 0,
+  y: 0,
+  w: 20,
+  h: 20,
+  width: 800,
+  note: "n",
+  elements: ["#a"],
+  strokes: [
+    [
+      [1, 1],
+      [9, 9],
+    ],
+  ],
+  arrows: [{ from: [1, 1], to: [19, 19], fromElement: "#a", toElement: "#b" }],
+};
+const crops = async (_f: string, s: DrawingShape[]) => ({
+  shapes: s.map((d) => ({ drawing: { ...d, image: "/x/a-1.png" }, png: "QUJD" })),
+});
 
 describe("server/screens/answer.ts", () => {
   it("the tool result: the JSON, then one image block per crop; a failure is named in the JSON", async () => {
@@ -17,13 +64,18 @@ describe("server/screens/answer.ts", () => {
     const bad = await outcomeToolResult(sent(), () => Promise.reject(new Error("boom")));
     expect(bad).toHaveLength(1);
     expect(JSON.parse((bad[0] as { text: string }).text).drawingImages).toBe("not made: boom");
-    expect(await outcomeToolResult({ status: "cancelled", file: "a.html" }, () => Promise.reject(new Error("unused")))).toHaveLength(1);
+    expect(
+      await outcomeToolResult({ status: "cancelled", file: "a.html" }, () => Promise.reject(new Error("unused"))),
+    ).toHaveLength(1);
   });
 
   it("pasted images come last, counted in the JSON and not inlined in it", async () => {
     const pasted = { mimeType: "image/jpeg", data: "/9j/" };
     const content = await outcomeToolResult(sent({ images: [pasted] }), crops);
-    expect(content.slice(1)).toEqual([{ type: "image", data: "QUJD", mimeType: "image/png" }, { type: "image", ...pasted }]);
+    expect(content.slice(1)).toEqual([
+      { type: "image", data: "QUJD", mimeType: "image/png" },
+      { type: "image", ...pasted },
+    ]);
     const json = JSON.parse((content[0] as { text: string }).text);
     expect(json.pastedImages).toBe(1);
     expect(json.images).toBeUndefined();
@@ -32,7 +84,10 @@ describe("server/screens/answer.ts", () => {
 
   it("leaves strokes out and keeps arrows and their elements, with or without crops", async () => {
     const o = sent({ result: result([mark]) });
-    for (const content of [await outcomeToolResult(o, async (_f, s) => ({ shapes: s.map((drawing) => ({ drawing })) })), await outcomeToolResult(o)]) {
+    for (const content of [
+      await outcomeToolResult(o, async (_f, s) => ({ shapes: s.map((drawing) => ({ drawing })) })),
+      await outcomeToolResult(o),
+    ]) {
       const drawn = JSON.parse((content[0] as { text: string }).text).result.drawings[0];
       expect(drawn.strokes).toBeUndefined();
       expect(drawn.arrows).toEqual([{ from: [1, 1], to: [19, 19], fromElement: "#a", toElement: "#b" }]);
@@ -67,5 +122,4 @@ describe("server/screens/answer.ts", () => {
     const m = toMessage("detached", composeAnswer(sent({ result: result() })));
     expect(JSON.parse(m.text.split("```json\n")[1]!.split("\n```")[0]!)).toEqual(result());
   });
-
 });

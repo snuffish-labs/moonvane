@@ -11,14 +11,21 @@ function kladler() {
     connect: () => {
       const { port1, port2 } = new MessageChannel();
       sessions.push(port1);
-      dispatchEvent(new MessageEvent("message", { data: { type: PORT_MESSAGE, port: port2 }, source: window, origin: location.origin }));
+      dispatchEvent(
+        new MessageEvent("message", {
+          data: { type: PORT_MESSAGE, port: port2 },
+          source: window,
+          origin: location.origin,
+        }),
+      );
     },
   };
   vi.stubGlobal("kladler", bridge);
   return sessions;
 }
 
-const nextMessage = (port: MessagePort) => new Promise<unknown>((r) => (port.onmessage = (e) => r(JSON.parse(String(e.data)))));
+const nextMessage = (port: MessagePort) =>
+  new Promise<unknown>((r) => (port.onmessage = (e) => r(JSON.parse(String(e.data)))));
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -29,7 +36,10 @@ describe("src/web/state/socket.ts in Klådler's window", () => {
     const sessions = kladler();
     const got: ServerMsg[] = [];
     const states: boolean[] = [];
-    const c = new Connection((m) => got.push(m), (ok) => states.push(ok));
+    const c = new Connection(
+      (m) => got.push(m),
+      (ok) => states.push(ok),
+    );
     c.open();
     await vi.waitFor(() => expect(states).toEqual([true]));
     const session = sessions[0];
@@ -43,7 +53,15 @@ describe("src/web/state/socket.ts in Klådler's window", () => {
   });
 
   it("asks main for the session it was dialled for", async () => {
-    const connect = vi.fn(() => dispatchEvent(new MessageEvent("message", { data: { type: PORT_MESSAGE, port: null }, source: window, origin: location.origin })));
+    const connect = vi.fn(() =>
+      dispatchEvent(
+        new MessageEvent("message", {
+          data: { type: PORT_MESSAGE, port: null },
+          source: window,
+          origin: location.origin,
+        }),
+      ),
+    );
     vi.stubGlobal("kladler", { connect });
     dialSession("2");
     dialSession();
@@ -52,10 +70,23 @@ describe("src/web/state/socket.ts in Klådler's window", () => {
 
   it("counts a refusal from main as a failed connect, and asks again", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout"] });
-    const connect = vi.fn(() => dispatchEvent(new MessageEvent("message", { data: { type: PORT_MESSAGE, port: null }, source: window, origin: location.origin })));
+    const connect = vi.fn(() =>
+      dispatchEvent(
+        new MessageEvent("message", {
+          data: { type: PORT_MESSAGE, port: null },
+          source: window,
+          origin: location.origin,
+        }),
+      ),
+    );
     vi.stubGlobal("kladler", { connect });
     const states: [boolean, number][] = [];
-    const c = new Connection(() => {}, (ok, n) => states.push([ok, n]), () => {}, () => 0.5);
+    const c = new Connection(
+      () => {},
+      (ok, n) => states.push([ok, n]),
+      () => {},
+      () => 0.5,
+    );
     c.open();
     await vi.waitFor(() => expect(states).toEqual([[false, 1]]));
     vi.advanceTimersByTime(1000);
@@ -69,11 +100,21 @@ describe("src/web/state/socket.ts in Klådler's window", () => {
     const { port1, port2 } = new MessageChannel();
     vi.stubGlobal("kladler", {
       connect: () => {
-        deliver = () => dispatchEvent(new MessageEvent("message", { data: { type: PORT_MESSAGE, port: port2 }, source: window, origin: location.origin }));
+        deliver = () =>
+          dispatchEvent(
+            new MessageEvent("message", {
+              data: { type: PORT_MESSAGE, port: port2 },
+              source: window,
+              origin: location.origin,
+            }),
+          );
       },
     });
     const close = vi.spyOn(port2, "close");
-    const c = new Connection(() => {}, () => {});
+    const c = new Connection(
+      () => {},
+      () => {},
+    );
     c.open();
     await Promise.resolve();
     c.close();
@@ -84,11 +125,20 @@ describe("src/web/state/socket.ts in Klådler's window", () => {
   it("ignores a port message posted from another origin", async () => {
     vi.stubGlobal("kladler", { connect: () => {} });
     const states: boolean[] = [];
-    const c = new Connection(() => {}, (ok) => states.push(ok));
+    const c = new Connection(
+      () => {},
+      (ok) => states.push(ok),
+    );
     c.open();
     await Promise.resolve();
     const { port2 } = new MessageChannel();
-    dispatchEvent(new MessageEvent("message", { data: { type: PORT_MESSAGE, sessionId: "1", port: port2 }, source: window, origin: "http://evil.example" }));
+    dispatchEvent(
+      new MessageEvent("message", {
+        data: { type: PORT_MESSAGE, sessionId: "1", port: port2 },
+        source: window,
+        origin: "http://evil.example",
+      }),
+    );
     expect(states).toEqual([]);
     c.close();
     port2.close();
@@ -110,8 +160,20 @@ describe("src/web/state/socket.ts in Klådler's window", () => {
     const ch1 = new MessageChannel();
     const ch2 = new MessageChannel();
     // Main replies for session 2 before session 1.
-    dispatchEvent(new MessageEvent("message", { data: { type: PORT_MESSAGE, sessionId: "2", port: ch2.port2 }, source: window, origin: location.origin }));
-    dispatchEvent(new MessageEvent("message", { data: { type: PORT_MESSAGE, sessionId: "1", port: ch1.port2 }, source: window, origin: location.origin }));
+    dispatchEvent(
+      new MessageEvent("message", {
+        data: { type: PORT_MESSAGE, sessionId: "2", port: ch2.port2 },
+        source: window,
+        origin: location.origin,
+      }),
+    );
+    dispatchEvent(
+      new MessageEvent("message", {
+        data: { type: PORT_MESSAGE, sessionId: "1", port: ch1.port2 },
+        source: window,
+        origin: location.origin,
+      }),
+    );
 
     ch1.port1.postMessage("hello-from-1");
     ch2.port1.postMessage("hello-from-2");
@@ -143,18 +205,36 @@ describe("src/web/state/socket.ts in Klådler's window", () => {
     // Unmatched session 99 must not steal s1 or s2, and its port must be closed immediately.
     const stray = new MessageChannel();
     const strayClose = vi.spyOn(stray.port2, "close");
-    dispatchEvent(new MessageEvent("message", { data: { type: PORT_MESSAGE, sessionId: "99", port: stray.port2 }, source: window, origin: location.origin }));
+    dispatchEvent(
+      new MessageEvent("message", {
+        data: { type: PORT_MESSAGE, sessionId: "99", port: stray.port2 },
+        source: window,
+        origin: location.origin,
+      }),
+    );
     expect(strayClose).toHaveBeenCalled();
     expect(s1Closed).toBe(false);
     expect(s2Opened).toBe(false);
 
     // Refusal for session 1 closes only s1; session 2 still opens when its port arrives.
-    dispatchEvent(new MessageEvent("message", { data: { type: PORT_MESSAGE, sessionId: "1", port: null }, source: window, origin: location.origin }));
+    dispatchEvent(
+      new MessageEvent("message", {
+        data: { type: PORT_MESSAGE, sessionId: "1", port: null },
+        source: window,
+        origin: location.origin,
+      }),
+    );
     expect(s1Closed).toBe(true);
     expect(s2Opened).toBe(false);
 
     const ch2 = new MessageChannel();
-    dispatchEvent(new MessageEvent("message", { data: { type: PORT_MESSAGE, sessionId: "2", port: ch2.port2 }, source: window, origin: location.origin }));
+    dispatchEvent(
+      new MessageEvent("message", {
+        data: { type: PORT_MESSAGE, sessionId: "2", port: ch2.port2 },
+        source: window,
+        origin: location.origin,
+      }),
+    );
     expect(s2Opened).toBe(true);
 
     s2.close();
@@ -175,9 +255,21 @@ describe("src/web/state/socket.ts in Klådler's window", () => {
     const ch1 = new MessageChannel();
     const ch2 = new MessageChannel();
     // Session 2 arrives first; must go to s2, not sDefault.
-    dispatchEvent(new MessageEvent("message", { data: { type: PORT_MESSAGE, sessionId: "2", port: ch2.port2 }, source: window, origin: location.origin }));
+    dispatchEvent(
+      new MessageEvent("message", {
+        data: { type: PORT_MESSAGE, sessionId: "2", port: ch2.port2 },
+        source: window,
+        origin: location.origin,
+      }),
+    );
     // Main resolved default (`first`) to session 1; must go to sDefault.
-    dispatchEvent(new MessageEvent("message", { data: { type: PORT_MESSAGE, sessionId: "1", port: ch1.port2 }, source: window, origin: location.origin }));
+    dispatchEvent(
+      new MessageEvent("message", {
+        data: { type: PORT_MESSAGE, sessionId: "1", port: ch1.port2 },
+        source: window,
+        origin: location.origin,
+      }),
+    );
 
     ch1.port1.postMessage("first-session");
     ch2.port1.postMessage("second-session");

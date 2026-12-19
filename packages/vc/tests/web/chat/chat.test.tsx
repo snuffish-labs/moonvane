@@ -3,7 +3,7 @@ import { detectPlatform } from "@tanstack/react-hotkeys";
 import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "../../../src/web/App";
-import { chatProps, stubSocket, testChat, testStarting, testSession } from "../session";
+import { chatProps, stubSocket, testChat, testSession, testStarting } from "../session";
 import "../setup-ui-sdk";
 
 afterEach(() => {
@@ -43,7 +43,8 @@ const hello = (messages: unknown[] = []) => ({
 const agui = (chunk: Record<string, unknown>) => ({ type: "agui", chunk: { timestamp: 1, ...chunk } });
 
 /** The text of each message the chat column was handed, by role. */
-const transcript = () => chatProps().messages.map((m) => [m.role, m.parts.map((p) => (p.type === "text" ? p.content : p.type)).join("")]);
+const transcript = () =>
+  chatProps().messages.map((m) => [m.role, m.parts.map((p) => (p.type === "text" ? p.content : p.type)).join("")]);
 
 // Klådler's chat column draws these messages; its own tests cover how they look.
 describe("chat over useChat and AG-UI", () => {
@@ -128,7 +129,12 @@ describe("chat over useChat and AG-UI", () => {
     const send = s.sent.find((m) => m.type === "send");
     expect(send).toMatchObject({ type: "send", text: "build it" });
     expect(typeof send?.runId).toBe("string");
-    await s.push(agui({ type: "MESSAGES_SNAPSHOT", messages: [{ id: "server-u1", role: "user", parts: [{ type: "text", content: "build it" }] }] }));
+    await s.push(
+      agui({
+        type: "MESSAGES_SNAPSHOT",
+        messages: [{ id: "server-u1", role: "user", parts: [{ type: "text", content: "build it" }] }],
+      }),
+    );
     await s.push(agui({ type: "RUN_STARTED", runId: send?.runId, threadId: "t1" }));
     await s.push(agui({ type: "RUN_FINISHED", runId: send?.runId, threadId: "t1", finishReason: "stop" }));
     await tick();

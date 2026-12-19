@@ -1,13 +1,20 @@
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import { WebSocketServer, type WebSocket } from "ws";
+import { type WebSocket, WebSocketServer } from "ws";
 
 /**
  * A dev-server stand-in for the Live pane's end-to-end tests: pages that refuse to be framed
  * (X-Frame-Options DENY, frame-ancestors 'none', a strict CSP), a script, and a reload WebSocket
  * like Vite's: the page connects to its own host and reloads when told to.
  */
-export type FixtureApp = { port: number; url: string; origin: string; reload: () => void; sockets: () => number; close: () => Promise<void> };
+export type FixtureApp = {
+  port: number;
+  url: string;
+  origin: string;
+  reload: () => void;
+  sockets: () => number;
+  close: () => Promise<void>;
+};
 
 const PAGE = (title: string, body: string) => `<!doctype html>
 <html><head><meta charset="utf-8"><title>${title}</title><link rel="stylesheet" href="/app.css"><script src="/app.js" defer></script></head>
@@ -20,7 +27,8 @@ export async function fixtureApp(): Promise<FixtureApp> {
     const path = (req.url ?? "/").split("?")[0];
     const headers = {
       "X-Frame-Options": "DENY",
-      "Content-Security-Policy": "default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self' ws:; frame-ancestors 'none'",
+      "Content-Security-Policy":
+        "default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self' ws:; frame-ancestors 'none'",
     };
     if (path === "/app.js") {
       res.writeHead(200, { "Content-Type": "text/javascript" });
@@ -57,7 +65,12 @@ html.dark body{background:#111;color:#eee}html.dark .card{border-color:#444}`);
     }
     if (path === "/settings") {
       res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", ...headers });
-      res.end(PAGE("Settings", `<header><b>Acme settings</b></header><main><div class="card"><h1>Settings</h1><label>Name <input name="name"></label></div></main>`));
+      res.end(
+        PAGE(
+          "Settings",
+          `<header><b>Acme settings</b></header><main><div class="card"><h1>Settings</h1><label>Name <input name="name"></label></div></main>`,
+        ),
+      );
       return;
     }
     res.writeHead(404, { "Content-Type": "text/plain" });
@@ -68,12 +81,16 @@ html.dark body{background:#111;color:#eee}html.dark .card{border-color:#444}`);
     sockets.add(ws);
     ws.on("close", () => sockets.delete(ws));
   });
-  const port = await new Promise<number>((resolve) => server.listen(0, "127.0.0.1", () => resolve((server.address() as AddressInfo).port)));
+  const port = await new Promise<number>((resolve) =>
+    server.listen(0, "127.0.0.1", () => resolve((server.address() as AddressInfo).port)),
+  );
   return {
     port,
     url: `http://localhost:${port}/`,
     origin: `http://localhost:${port}`,
-    reload: () => sockets.forEach((s) => s.send("reload")),
+    reload: () => {
+      for (const s of sockets) s.send("reload");
+    },
     sockets: () => sockets.size,
     close: async () => {
       for (const s of sockets) s.terminate();

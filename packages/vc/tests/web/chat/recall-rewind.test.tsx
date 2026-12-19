@@ -1,11 +1,11 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { BASH_FLAG, type ScreenCard } from "../../../src/shared/protocol";
 import { App } from "../../../src/web/App";
 import { ChatItem } from "../../../src/web/chat/ChatItem";
 import { initialState, reduce } from "../../../src/web/state/state";
-import { BASH_FLAG, type ScreenCard } from "../../../src/shared/protocol";
-import { chatProps, stubSocket, testChat, testStarting, testSession } from "../session";
+import { chatProps, stubSocket, testChat, testSession, testStarting } from "../session";
 import "../setup-ui-sdk";
 
 afterEach(() => {
@@ -29,7 +29,13 @@ function fakeSocket() {
   return { sent, push: (m: unknown) => act(() => push(m)) };
 }
 
-const card = (n: number): ScreenCard => ({ id: `s${n}`, file: `screen-${n}.html`, index: n, total: n, url: `http://127.0.0.1:1/cap/c/s${n}` });
+const card = (n: number): ScreenCard => ({
+  id: `s${n}`,
+  file: `screen-${n}.html`,
+  index: n,
+  total: n,
+  url: `http://127.0.0.1:1/cap/c/s${n}`,
+});
 
 const hello = (extra: Record<string, unknown> = {}) => ({
   type: "hello",
@@ -86,7 +92,12 @@ describe("rewind and ! in the app", () => {
   });
 
   it("renders a shell result with its failure", () => {
-    const m = { id: "b", role: "system", parts: [{ type: "text", content: "boom" }], metadata: { [BASH_FLAG]: { command: "x", output: "boom", exitCode: 2, timedOut: false } } };
+    const m = {
+      id: "b",
+      role: "system",
+      parts: [{ type: "text", content: "boom" }],
+      metadata: { [BASH_FLAG]: { command: "x", output: "boom", exitCode: 2, timedOut: false } },
+    };
     const { container } = render(<ChatItem message={m as never} />);
     expect(container.querySelector(".msg-bash pre")?.textContent).toBe("boom");
     expect(container.querySelector(".bash-status")?.textContent).toBe("exit code 2");

@@ -4,7 +4,7 @@ import { afterAll, afterEach, describe, expect, it } from "vitest";
 import type { DecisionRecord } from "../../src/server/decisions/records.js";
 import { saveSkillRecord } from "../../src/server/decisions/skill-records.js";
 import { tempDir } from "../server/helpers.js";
-import { canRun, closeBrowser, openApp, openHistory, type App } from "./harness.js";
+import { type App, canRun, closeBrowser, openApp, openHistory } from "./harness.js";
 
 // The History panel's Decisions tab and the contract chip's "supersedes", in a real browser.
 // VC_SHOTS_DIR=<dir> also saves screenshots of both, to look at after a UI change.
@@ -33,9 +33,20 @@ function repo(): string {
   const dir = join(root, "docs", "decisions");
   mkdirSync(join(dir, "0003-settings-v3"), { recursive: true });
   writeFileSync(join(dir, "0001-history-directions.md"), "# 0001. history-directions-v4\n\n- **Status:** Approved\n");
-  writeFileSync(join(dir, "0002-settings-v2.json"), JSON.stringify(rec("0002", { status: "superseded", supersededBy: "0003" })));
+  writeFileSync(
+    join(dir, "0002-settings-v2.json"),
+    JSON.stringify(rec("0002", { status: "superseded", supersededBy: "0003" })),
+  );
   writeFileSync(join(dir, "0002-settings-v2.md"), "# 0002. settings-v2\n\n- **Status:** Superseded by 0003\n");
-  writeFileSync(join(dir, "0003-settings-v3.json"), JSON.stringify(rec("0003", { supersedes: "0002", mockup: { screen: "settings-v3.html", contractVersion: 2, path: "0003-settings-v3/mockup.html" } })));
+  writeFileSync(
+    join(dir, "0003-settings-v3.json"),
+    JSON.stringify(
+      rec("0003", {
+        supersedes: "0002",
+        mockup: { screen: "settings-v3.html", contractVersion: 2, path: "0003-settings-v3/mockup.html" },
+      }),
+    ),
+  );
   writeFileSync(
     join(dir, "0003-settings-v3.md"),
     "# 0003. settings-v3\n\n- **Status:** Approved\n- **Date:** 2026-12-04\n- **Topic:** `settings`\n- **Supersedes:** 0002\n\n## Decision\n\n- **Picked:** Icon toolbar (`b`)\n\n> Icons read faster than the text links.\n\n## What was built\n\n| Region | Label | Look |\n| --- | --- | --- |\n| Bar | Save | dark, filled |\n",
@@ -59,13 +70,25 @@ describe.skipIf(!canRun)("end to end: decision records in the app", () => {
     app = await openApp({ context: { cwd: r, forkOf: null, sessionId: null }, repoRoot: async () => r });
     const { hub, page } = app;
     await new Promise((res) => setTimeout(res, 50));
-    hub.contracts.save({ screen: "settings-v4.html", version: 1, state: "approved", reminded: false, file: "contract-settings-v4-1.html", rows: [], updatedAt: Date.now() });
+    hub.contracts.save({
+      screen: "settings-v4.html",
+      version: 1,
+      state: "approved",
+      reminded: false,
+      file: "contract-settings-v4-1.html",
+      rows: [],
+      updatedAt: Date.now(),
+    });
     await expect.poll(() => page.locator(".contract-chip").innerText()).toContain("supersedes 0003");
     const chip = page.locator(".contract-chip");
     const box = (await chip.boundingBox())!;
     // One line: the chip must not wrap in the top bar.
     expect(box.height).toBeLessThan(30);
-    if (shotsDir) await page.screenshot({ path: join(shotsDir, "chip-supersedes.png"), clip: { x: Math.max(0, box.x - 300), y: 0, width: Math.min(1280, box.width + 320), height: 44 } });
+    if (shotsDir)
+      await page.screenshot({
+        path: join(shotsDir, "chip-supersedes.png"),
+        clip: { x: Math.max(0, box.x - 300), y: 0, width: Math.min(1280, box.width + 320), height: 44 },
+      });
   });
 
   it("History, Decisions: lists the records, opens one with its mockup, and follows supersede links", async () => {
@@ -99,12 +122,34 @@ describe.skipIf(!canRun)("end to end: decision records in the app", () => {
     const r = repo();
     app = await openApp({ context: { cwd: r, forkOf: null, sessionId: null }, repoRoot: async () => r });
     const { page, files } = app;
-    saveSkillRecord(files, { skill: "triage", slug: "42", markdown: "# Triage of PR 42\n\n## Asked\n\nTriage the review threads of PR 42.\n\n## Decided\n\n- **t1** Fix: posted (`triage-42-p1.html`)\n- **t3** Reply only: posted\n\n## Open\n\n- **c2** deferred (`triage-42-p1.html`)\n" }, null, Date.parse("2026-12-04T10:20:00Z"));
-    saveSkillRecord(files, { skill: "explain", slug: "server", markdown: "# Refactor plan: src/server\n\n1. Move `caps.ts` to `session/`.\n" }, null, Date.parse("2026-12-04T11:05:00Z"));
+    saveSkillRecord(
+      files,
+      {
+        skill: "triage",
+        slug: "42",
+        markdown:
+          "# Triage of PR 42\n\n## Asked\n\nTriage the review threads of PR 42.\n\n## Decided\n\n- **t1** Fix: posted (`triage-42-p1.html`)\n- **t3** Reply only: posted\n\n## Open\n\n- **c2** deferred (`triage-42-p1.html`)\n",
+      },
+      null,
+      Date.parse("2026-12-04T10:20:00Z"),
+    );
+    saveSkillRecord(
+      files,
+      {
+        skill: "explain",
+        slug: "server",
+        markdown: "# Refactor plan: src/server\n\n1. Move `caps.ts` to `session/`.\n",
+      },
+      null,
+      Date.parse("2026-12-04T11:05:00Z"),
+    );
     await openHistory(page);
     await page.getByRole("tab", { name: "Decisions" }).click();
     await expect.poll(() => page.locator('.history-item[data-record-id^="skill:"]').count()).toBe(2);
-    expect(await page.locator('.history-item[data-record-id^="skill:"]').allInnerTexts()).toEqual([expect.stringContaining("explain-server.md"), expect.stringContaining("triage-42.md")]);
+    expect(await page.locator('.history-item[data-record-id^="skill:"]').allInnerTexts()).toEqual([
+      expect.stringContaining("explain-server.md"),
+      expect.stringContaining("triage-42.md"),
+    ]);
     await page.locator('.history-item[data-record-id="skill:triage/42"]').click();
     await expect.poll(() => page.locator(".record-md").innerText()).toContain("deferred");
     expect(await page.locator(".history-preview-head").innerText()).toContain("a session note, not in the repository");

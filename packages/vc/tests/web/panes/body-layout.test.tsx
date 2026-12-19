@@ -47,7 +47,9 @@ function Harness() {
   const split = useRailSplit();
   return (
     <>
-      <button onClick={() => setTab(tab === "chat" ? "screen" : "chat")}>switch</button>
+      <button type="button" onClick={() => setTab(tab === "chat" ? "screen" : "chat")}>
+        switch
+      </button>
       <BodyLayout phone={phone} tab={tab} split={split} maximized={false} rail={<input aria-label="draft" />}>
         <Counter />
       </BodyLayout>
@@ -57,7 +59,11 @@ function Harness() {
 
 function Counter() {
   const [n, setN] = useState(0);
-  return <button onClick={() => setN(n + 1)}>picks {n}</button>;
+  return (
+    <button type="button" onClick={() => setN(n + 1)}>
+      picks {n}
+    </button>
+  );
 }
 
 const railPanel = () => document.querySelector(".rail-panel") as HTMLElement;

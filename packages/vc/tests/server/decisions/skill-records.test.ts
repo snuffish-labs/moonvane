@@ -1,9 +1,14 @@
-import { decisionLog } from "../../../src/server/decisions/decision-log.js";
 import { mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { decisionLog } from "../../../src/server/decisions/decision-log.js";
 import { readResultsLog, renderDecisions } from "../../../src/server/decisions/decisions.js";
-import { readSkillRecord, saveSkillRecord, sessionRecords, SKILL_RECORD_MAX_BYTES } from "../../../src/server/decisions/skill-records.js";
+import {
+  readSkillRecord,
+  SKILL_RECORD_MAX_BYTES,
+  saveSkillRecord,
+  sessionRecords,
+} from "../../../src/server/decisions/skill-records.js";
 import { SessionFiles } from "../../../src/server/session/session-files.js";
 import { tempDir } from "../helpers.js";
 
@@ -16,11 +21,26 @@ function run(root = tempDir(), id = "run-1", session = "s1") {
 describe("server/decisions/skill-records.ts", () => {
   it("save_skill_record writes <skill>-<slug>.md beside decisions.md, logs a skill-record line and lists it in decisions.md", () => {
     const files = run();
-    const r = saveSkillRecord(files, { skill: "triage", slug: "42", markdown: "# Triage 42\n\n## Decided\n\n- t1: fix" }, "abc123", 1_000);
+    const r = saveSkillRecord(
+      files,
+      { skill: "triage", slug: "42", markdown: "# Triage 42\n\n## Decided\n\n- t1: fix" },
+      "abc123",
+      1_000,
+    );
     expect(r).toEqual({ status: "saved", file: "triage-42.md", path: join(files.dir, "triage-42.md") });
     expect(readFileSync(join(files.dir, "triage-42.md"), "utf8")).toBe("# Triage 42\n\n## Decided\n\n- t1: fix\n");
     expect(statSync(join(files.dir, "triage-42.md")).mode & 0o777).toBe(0o600);
-    expect(readResultsLog(files.dir)).toEqual([{ type: "skill-record", skill: "triage", slug: "42", path: join(files.dir, "triage-42.md"), head: "abc123", timestamp: 1_000, session: "s1" }]);
+    expect(readResultsLog(files.dir)).toEqual([
+      {
+        type: "skill-record",
+        skill: "triage",
+        slug: "42",
+        path: join(files.dir, "triage-42.md"),
+        head: "abc123",
+        timestamp: 1_000,
+        session: "s1",
+      },
+    ]);
     const md = readFileSync(join(files.dir, "decisions.md"), "utf8");
     expect(md).toContain("## Records");
     expect(md).toContain("- **triage** `42`: `triage-42.md`, 1970-01-01T00:00:01.000Z");
@@ -43,16 +63,32 @@ describe("server/decisions/skill-records.ts", () => {
       expect(() => saveSkillRecord(files, { skill: "s", slug: bad, markdown: "m" })).toThrow(/slug must be/);
     }
     expect(() => saveSkillRecord(files, { skill: "s", slug: "s", markdown: "  " })).toThrow(/markdown/);
-    expect(() => saveSkillRecord(files, { skill: "s", slug: "s", markdown: "é".repeat(SKILL_RECORD_MAX_BYTES / 2 + 1) })).toThrow(/at most 65536/);
-    expect(saveSkillRecord(files, { skill: "s", slug: "s", markdown: "x".repeat(SKILL_RECORD_MAX_BYTES) }).status).toBe("saved");
+    expect(() =>
+      saveSkillRecord(files, { skill: "s", slug: "s", markdown: "é".repeat(SKILL_RECORD_MAX_BYTES / 2 + 1) }),
+    ).toThrow(/at most 65536/);
+    expect(saveSkillRecord(files, { skill: "s", slug: "s", markdown: "x".repeat(SKILL_RECORD_MAX_BYTES) }).status).toBe(
+      "saved",
+    );
     expect(readResultsLog(files.dir).filter((l) => l.type === "skill-record")).toHaveLength(1);
   });
 
   it("read_skill_record finds the latest record of this run, or {found: false}", () => {
     const files = run();
-    expect(readSkillRecord(files, { skill: "triage", slug: "42" })).toEqual({ found: false, skill: "triage", slug: "42" });
+    expect(readSkillRecord(files, { skill: "triage", slug: "42" })).toEqual({
+      found: false,
+      skill: "triage",
+      slug: "42",
+    });
     saveSkillRecord(files, { skill: "triage", slug: "42", markdown: "one" }, "h1", 5_000);
-    expect(readSkillRecord(files, { skill: "triage", slug: "42" })).toEqual({ found: true, skill: "triage", slug: "42", file: "triage-42.md", saved: "1970-01-01T00:00:05.000Z", head: "h1", markdown: "one\n" });
+    expect(readSkillRecord(files, { skill: "triage", slug: "42" })).toEqual({
+      found: true,
+      skill: "triage",
+      slug: "42",
+      file: "triage-42.md",
+      saved: "1970-01-01T00:00:05.000Z",
+      head: "h1",
+      markdown: "one\n",
+    });
     expect(readSkillRecord(files, { skill: "triage", slug: "43" }).found).toBe(false);
     expect(() => readSkillRecord(files, { skill: "../triage", slug: "42" })).toThrow(/skill must be/);
   });
@@ -66,13 +102,21 @@ describe("server/decisions/skill-records.ts", () => {
     // The second run continues s1: main.ts hands it s1's lines (findDecisionLines), not s9's.
     const second = run(root, "run-2", "s2");
     decisionLog(second).continue({ lineage: ["s1"], inherited: readResultsLog(first.dir) });
-    expect(readSkillRecord(second, { skill: "debug", slug: "login" })).toMatchObject({ found: true, markdown: "h1 ruled out\n" });
+    expect(readSkillRecord(second, { skill: "debug", slug: "login" })).toMatchObject({
+      found: true,
+      markdown: "h1 ruled out\n",
+    });
     expect(sessionRecords(second).map((r) => r.markdown)).toEqual(["h1 ruled out\n"]);
     // A newer save in this run wins over the inherited one.
     saveSkillRecord(second, { skill: "debug", slug: "login", markdown: "h2 confirmed" }, null, 30);
-    expect(readSkillRecord(second, { skill: "debug", slug: "login" })).toMatchObject({ found: true, markdown: "h2 confirmed\n" });
+    expect(readSkillRecord(second, { skill: "debug", slug: "login" })).toMatchObject({
+      found: true,
+      markdown: "h2 confirmed\n",
+    });
     // decisions.md names the earlier run's file relative to this folder, then the new one replaces it.
-    expect(renderDecisions(decisionLog(second).lines("run").slice(0, 1), { dir: second.dir })).toContain("`../run-1/debug-login.md`");
+    expect(renderDecisions(decisionLog(second).lines("run").slice(0, 1), { dir: second.dir })).toContain(
+      "`../run-1/debug-login.md`",
+    );
   });
 
   it("ignores a skill-record line whose path is not <skill>-<slug>.md in a session folder", () => {
@@ -82,13 +126,27 @@ describe("server/decisions/skill-records.ts", () => {
     mkdirSync(join(files.dir, "sub"), { recursive: true });
     files.appendLog({ type: "skill-record", skill: "triage", slug: "42", path: elsewhere, head: null, timestamp: 1 });
     expect(readSkillRecord(files, { skill: "triage", slug: "42" }).found).toBe(false);
-    files.appendLog({ type: "skill-record", skill: "triage", slug: "42", path: join(files.dir, "sub", "triage-42.md"), head: null, timestamp: 2 });
+    files.appendLog({
+      type: "skill-record",
+      skill: "triage",
+      slug: "42",
+      path: join(files.dir, "sub", "triage-42.md"),
+      head: null,
+      timestamp: 2,
+    });
     expect(readSkillRecord(files, { skill: "triage", slug: "42" }).found).toBe(false);
     // A session folder of the right shape, but under no artifact root vc keeps.
     const stray = join(tempDir(), ".visual-companion", "x");
     mkdirSync(stray, { recursive: true });
     writeFileSync(join(stray, "triage-42.md"), "not a record");
-    files.appendLog({ type: "skill-record", skill: "triage", slug: "42", path: join(stray, "triage-42.md"), head: null, timestamp: 3 });
+    files.appendLog({
+      type: "skill-record",
+      skill: "triage",
+      slug: "42",
+      path: join(stray, "triage-42.md"),
+      head: null,
+      timestamp: 3,
+    });
     expect(readSkillRecord(files, { skill: "triage", slug: "42" }).found).toBe(false);
     expect(sessionRecords(files)).toEqual([]);
   });

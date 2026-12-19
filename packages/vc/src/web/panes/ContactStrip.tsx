@@ -163,6 +163,7 @@ export function ContactStrip({
   const focused = useRef<HTMLElement | null>(null);
   // This strip, not the page's first: Klådler keeps every session's view in the page.
   const strip = useRef<HTMLElement | null>(null);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: browse.topics is the trigger; focus restores after a topic becomes a stack.
   useLayoutEffect(() => {
     const was = focused.current;
     if (!was || was.isConnected || (document.activeElement && document.activeElement !== document.body)) return;

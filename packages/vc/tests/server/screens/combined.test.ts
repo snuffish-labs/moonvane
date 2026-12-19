@@ -1,8 +1,8 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { pendingMix } from "../../../src/server/decisions/mix-gate.js";
 import { readResultsLog, renderDecisions } from "../../../src/server/decisions/decisions.js";
+import { pendingMix } from "../../../src/server/decisions/mix-gate.js";
 import { combinedName, ScreenBroker } from "../../../src/server/screens/show-screen.js";
 import { SessionFiles } from "../../../src/server/session/session-files.js";
 import { CAPS } from "../../../src/shared/protocol.js";
@@ -24,7 +24,9 @@ describe("combined view of a mixed pick, server side", () => {
   it("saves the combined markup beside the screens when the result says mixSeen, and the gate stays open", async () => {
     const { files, broker } = setup();
     const answer = broker.show("layout.html", "<div>x</div>");
-    expect(broker.submit(broker.current()!.id, { ...MIXED, mixSeen: true }, [], "<div>combined</div>")).toEqual({ ok: true });
+    expect(broker.submit(broker.current()!.id, { ...MIXED, mixSeen: true }, [], "<div>combined</div>")).toEqual({
+      ok: true,
+    });
     const out = await answer;
     const path = join(files.content, "layout-combined.html");
     expect(out).toMatchObject({ status: "sent", combined: path, result: { mixSeen: true, mix: { header: "c" } } });
@@ -49,7 +51,9 @@ describe("combined view of a mixed pick, server side", () => {
     void broker.show("layout.html", "<div>x</div>");
     const id = broker.current()!.id;
     expect(broker.submit(id, { ...MIXED, mixSeen: true }, [], 42)).toMatchObject({ ok: false });
-    expect(broker.submit(id, { ...MIXED, mixSeen: true }, [], "x".repeat(CAPS.combinedHtml + 1))).toMatchObject({ ok: false });
+    expect(broker.submit(id, { ...MIXED, mixSeen: true }, [], "x".repeat(CAPS.combinedHtml + 1))).toMatchObject({
+      ok: false,
+    });
     expect(broker.current()?.id).toBe(id);
   });
 });

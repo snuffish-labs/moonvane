@@ -1,11 +1,22 @@
-import { existsSync, readFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { why } from "../../src/server/decisions/why.js";
 import { readSkillRecord, saveSkillRecord } from "../../src/server/decisions/skill-records.js";
-import { againScreen, GOAL, LANES, ROUTE_WHY, routeScreen, STOPS, stopsPage, taskScreen, tourCards, whoScreen } from "./onboard-screens.js";
+import { why } from "../../src/server/decisions/why.js";
 import { appPerTest, canRun, fixtureRepo, frame, git, ROOT, send, sent, shotsDir } from "./harness.js";
+import {
+  againScreen,
+  GOAL,
+  LANES,
+  ROUTE_WHY,
+  routeScreen,
+  STOPS,
+  stopsPage,
+  taskScreen,
+  tourCards,
+  whoScreen,
+} from "./onboard-screens.js";
 
 // /vc:onboard on the fixture repo, without a model: the test plays Claude's part as the skill's steps
 // say (read the repo and its import graph, then each screen in its markup), and checks that the
@@ -23,19 +34,28 @@ describe.skipIf(!canRun)("end to end: /vc:onboard on a fixture repo", () => {
     const cwd = repo();
 
     // Step 2: the manifest's entry, and the import edges as /vc:explain step 0 takes them with rg.
-    const manifest = JSON.parse(readFileSync(join(cwd, "package.json"), "utf8")) as { main: string; scripts: Record<string, string> };
+    const manifest = JSON.parse(readFileSync(join(cwd, "package.json"), "utf8")) as {
+      main: string;
+      scripts: Record<string, string>;
+    };
     expect(manifest.scripts).toMatchObject({ start: "node src/server/main.js", test: "node tests/price.test.mjs" });
     expect(manifest.main).toBe("src/server/main.js");
-    const edges = execFileSync("rg", ["-o", "--no-heading", "-r", "$1", `from ["'](\\.[^"']+)["']`, "src"], { cwd, encoding: "utf8" })
+    const edges = execFileSync("rg", ["-o", "--no-heading", "-r", "$1", `from ["'](\\.[^"']+)["']`, "src"], {
+      cwd,
+      encoding: "utf8",
+    })
       .trim()
       .split("\n")
       .map((l) => l.split(":") as [string, string]);
-    const dependents = (base: string) => new Set(edges.filter(([, to]) => to.endsWith(`/${base}`)).map(([from]) => from)).size;
+    const dependents = (base: string) =>
+      new Set(edges.filter(([, to]) => to.endsWith(`/${base}`)).map(([from]) => from)).size;
     expect(dependents("price.js")).toBe(3);
     expect(dependents("cart-view.js")).toBe(1);
     // Step 4: the decision records behind a stop's files.
     const records = (await why(cwd, "src/web/cart-view.js", null)).records;
-    expect(records.map((r) => [r.id, r.topic, r.picked])).toEqual([["0001", "cart-rows", ["One row per item, total below (b)"]]]);
+    expect(records.map((r) => [r.id, r.topic, r.picked])).toEqual([
+      ["0001", "cart-rows", ["One row per item, total below (b)"]],
+    ]);
 
     const app = await openApp({ context: { cwd, forkOf: null, sessionId: null } });
     const { hub, page, files } = app;
@@ -54,8 +74,15 @@ describe.skipIf(!canRun)("end to end: /vc:onboard on a fixture repo", () => {
     // Step 3: the route. Lanes and stops carry their ids; the person moves s3 above s2, drops s4 by
     // comment and asks for one more stop.
     const route = hub.screens.show("onboard-frontend-cart-tax-route.html", routeScreen(LANES, STOPS, ROUTE_WHY));
-    await expect.poll(() => f.locator(".wf-lane[id]").evaluateAll((els) => els.map((e) => e.id))).toEqual(["l-server", "l-web", "l-shared"]);
-    expect(await f.locator(".wf-stop[id]").evaluateAll((els) => els.map((e) => e.id))).toEqual(["s4", "s1", "s2", "s3"]);
+    await expect
+      .poll(() => f.locator(".wf-lane[id]").evaluateAll((els) => els.map((e) => e.id)))
+      .toEqual(["l-server", "l-web", "l-shared"]);
+    expect(await f.locator(".wf-stop[id]").evaluateAll((els) => els.map((e) => e.id))).toEqual([
+      "s4",
+      "s1",
+      "s2",
+      "s3",
+    ]);
     await f.locator('[data-rank="route"] > [data-item="s3"]').focus();
     await f.locator('[data-rank="route"] > [data-item="s3"]').press("Alt+ArrowUp");
     await page.getByRole("button", { name: /Comment/ }).click();
@@ -67,16 +94,28 @@ describe.skipIf(!canRun)("end to end: /vc:onboard on a fixture repo", () => {
     await send(app);
     const r2 = await sent(route);
     expect(r2.ranks).toEqual({ route: ["s1", "s3", "s2", "s4"] });
-    expect(r2.comments).toEqual([expect.objectContaining({ selector: "#s4", note: "Drop this: I will not touch the server" })]);
+    expect(r2.comments).toEqual([
+      expect.objectContaining({ selector: "#s4", note: "Drop this: I will not touch the server" }),
+    ]);
     expect(r2.fields).toMatchObject({ add: "How the tests run" });
 
     // Step 4: the stops in route order, s4 dropped; s5 is the added one. No verdict is recommended,
     // and a card left unmarked (s5) stays unseen.
     const p1 = hub.screens.show(
       "onboard-frontend-cart-tax-p1.html",
-      stopsPage(1, 1, "<code>s3</code>", tourCards((path) => readFileSync(join(cwd, path), "utf8"), records.map((r) => `${r.id} ${r.topic}: ${r.picked.join(", ")}`).join("; "))),
+      stopsPage(
+        1,
+        1,
+        "<code>s3</code>",
+        tourCards(
+          (path) => readFileSync(join(cwd, path), "utf8"),
+          records.map((r) => `${r.id} ${r.topic}: ${r.picked.join(", ")}`).join("; "),
+        ),
+      ),
     );
-    await expect.poll(() => f.locator(".wf-card[id]").evaluateAll((els) => els.map((e) => e.id))).toEqual(["s1", "s3", "s2", "s5"]);
+    await expect
+      .poll(() => f.locator(".wf-card[id]").evaluateAll((els) => els.map((e) => e.id)))
+      .toEqual(["s1", "s3", "s2", "s5"]);
     expect(await f.locator("#s2").innerText()).toContain("0001 cart-rows");
     await f.locator('[data-choice="s1-got"]').click();
     await f.locator('[data-choice="s3-got"]').click();
@@ -97,7 +136,13 @@ describe.skipIf(!canRun)("end to end: /vc:onboard on a fixture repo", () => {
     // Step 5: s2 again, another way, with the same card id and verdicts.
     const again = hub.screens.show(
       "onboard-frontend-cart-tax-s2-v2.html",
-      againScreen(2, "where the total comes from", "Where does the total come from?", ["GET /cart", "cartRoute", "cartTotal", "totalCents", "cartView"], "The view does not add anything up: the server's route sums the items with <code>cartTotal</code> and sends <code>totalCents</code>; <code>cartView</code> only formats it."),
+      againScreen(
+        2,
+        "where the total comes from",
+        "Where does the total come from?",
+        ["GET /cart", "cartRoute", "cartTotal", "totalCents", "cartView"],
+        "The view does not add anything up: the server's route sums the items with <code>cartTotal</code> and sends <code>totalCents</code>; <code>cartView</code> only formats it.",
+      ),
     );
     await expect.poll(() => f.locator("#s2 .wf-flow span").count()).toBe(5);
     await f.locator('[data-choice="s2-got"]').click();
@@ -107,7 +152,12 @@ describe.skipIf(!canRun)("end to end: /vc:onboard on a fixture repo", () => {
     // Step 6: the first task; the ONBOARDING.md toggle is off unless the person turns it on.
     const task = hub.screens.show(
       "onboard-frontend-cart-tax-task.html",
-      taskScreen(GOAL, ["<code>src/web/cart-view.js</code> (s2)", "<code>src/shared/price.js</code> (s3)"], "npm test", "Decision 0001 (cart-rows) owns the cart view: a tax line changes its layout."),
+      taskScreen(
+        GOAL,
+        ["<code>src/web/cart-view.js</code> (s2)", "<code>src/shared/price.js</code> (s3)"],
+        "npm test",
+        "Decision 0001 (cart-rows) owns the cart view: a tax line changes its layout.",
+      ),
     );
     await f.locator('input[name="write-onboarding"]').waitFor();
     await send(app);
@@ -134,7 +184,9 @@ describe.skipIf(!canRun)("end to end: /vc:onboard on a fixture repo", () => {
     saveSkillRecord(files, { skill: "onboard", slug: "frontend-cart-tax", markdown });
     const back = readSkillRecord(files, { skill: "onboard", slug: "frontend-cart-tax" });
     expect(back).toMatchObject({ found: true, file: "onboard-frontend-cart-tax.md" });
-    expect(readFileSync(join(files.dir, "decisions.md"), "utf8")).toContain("- **onboard** `frontend-cart-tax`: `onboard-frontend-cart-tax.md`");
+    expect(readFileSync(join(files.dir, "decisions.md"), "utf8")).toContain(
+      "- **onboard** `frontend-cart-tax`: `onboard-frontend-cart-tax.md`",
+    );
     // Nothing above changed the project, and with the toggle off there is no ONBOARDING.md.
     expect(git(cwd, "status", "--porcelain")).toBe("");
     expect(existsSync(join(cwd, "ONBOARDING.md"))).toBe(false);

@@ -1,14 +1,20 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
+import type { ScreenCard } from "../../../src/shared/protocol";
 import { AppHotkeysRoot } from "../../../src/web/chrome/Hotkeys";
 import { ScreenPane } from "../../../src/web/panes/ScreenPane";
-import type { ScreenCard } from "../../../src/shared/protocol";
 import "../setup-ui-sdk";
 
 afterEach(cleanup);
 
-const card: ScreenCard = { id: "s5", file: "chrome-desktop.html", index: 5, total: 5, url: "http://127.0.0.1:1/cap/c/s5/" };
+const card: ScreenCard = {
+  id: "s5",
+  file: "chrome-desktop.html",
+  index: 5,
+  total: 5,
+  url: "http://127.0.0.1:1/cap/c/s5/",
+};
 
 const pane = (extra: Partial<Parameters<typeof ScreenPane>[0]> = {}) =>
   render(
@@ -34,7 +40,16 @@ describe("the desktop pane: toolbar, stage and inspector", () => {
   const local: ScreenCard = { ...card, url: "/cap/c/s5/" };
   const fromFrame = (container: HTMLElement, data: Record<string, unknown>) => {
     const frame = container.querySelector("iframe")!;
-    act(() => void window.dispatchEvent(new MessageEvent("message", { source: frame.contentWindow, origin: location.origin, data: { vc: "screen", ...data } })));
+    act(
+      () =>
+        void window.dispatchEvent(
+          new MessageEvent("message", {
+            source: frame.contentWindow,
+            origin: location.origin,
+            data: { vc: "screen", ...data },
+          }),
+        ),
+    );
   };
 
   it("holds the send controls in the docked inspector; Send waits while offline, with the picks kept", () => {
@@ -44,10 +59,19 @@ describe("the desktop pane: toolbar, stage and inspector", () => {
     expect(container.querySelector(".inspector")?.textContent).not.toContain("Send waits");
     rerender(
       <AppHotkeysRoot>
-        <ScreenPane screen={local} disabled={false} offline onSend={() => {}} onEvent={() => {}} nav={{ index: 5, total: 5 }} />
+        <ScreenPane
+          screen={local}
+          disabled={false}
+          offline
+          onSend={() => {}}
+          onEvent={() => {}}
+          nav={{ index: 5, total: 5 }}
+        />
       </AppHotkeysRoot>,
     );
-    expect(container.querySelector(".inspector")?.textContent).toContain("Send waits for the connection; your picks are kept.");
+    expect(container.querySelector(".inspector")?.textContent).toContain(
+      "Send waits for the connection; your picks are kept.",
+    );
     expect((container.querySelector(".inspector .send") as HTMLButtonElement).disabled).toBe(true);
   });
 

@@ -1,15 +1,15 @@
-import { createServer, request, type IncomingHttpHeaders, type Server } from "node:http";
-import { connect } from "node:net";
+import { createServer, type IncomingHttpHeaders, request, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import { gzipSync } from "node:zlib";
+import { connect } from "node:net";
 import type { Duplex } from "node:stream";
+import { gzipSync } from "node:zlib";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import WebSocket, { WebSocketServer } from "ws";
 import {
-  LIVE_RUNTIME_PATH,
-  LiveProxy,
   checkLiveUrl,
   injectRuntime,
+  LIVE_RUNTIME_PATH,
+  LiveProxy,
   liveRequestAllowed,
   rewriteCsp,
   rewriteLocation,
@@ -46,7 +46,12 @@ describe("live-proxy: the rules", () => {
     // Standalone vc (no kladlerKey) allows same-site only for an iframe whose Referer matches appOrigins.
     expect(
       liveRequestAllowed(
-        { host: "127.0.0.1:7000", "sec-fetch-site": "same-site", "sec-fetch-dest": "iframe", referer: "http://127.0.0.1:4000/" },
+        {
+          host: "127.0.0.1:7000",
+          "sec-fetch-site": "same-site",
+          "sec-fetch-dest": "iframe",
+          referer: "http://127.0.0.1:4000/",
+        },
         7000,
         undefined,
         APP,
@@ -54,7 +59,12 @@ describe("live-proxy: the rules", () => {
     ).toBe(true);
     expect(
       liveRequestAllowed(
-        { host: "127.0.0.1:7000", "sec-fetch-site": "same-site", "sec-fetch-dest": "iframe", referer: "http://127.0.0.1:9999/" },
+        {
+          host: "127.0.0.1:7000",
+          "sec-fetch-site": "same-site",
+          "sec-fetch-dest": "iframe",
+          referer: "http://127.0.0.1:9999/",
+        },
         7000,
         undefined,
         APP,
@@ -62,7 +72,12 @@ describe("live-proxy: the rules", () => {
     ).toBe(false);
     expect(
       liveRequestAllowed(
-        { host: "127.0.0.1:7000", "sec-fetch-site": "same-site", "sec-fetch-dest": "empty", referer: "http://127.0.0.1:4000/" },
+        {
+          host: "127.0.0.1:7000",
+          "sec-fetch-site": "same-site",
+          "sec-fetch-dest": "empty",
+          referer: "http://127.0.0.1:4000/",
+        },
         7000,
         undefined,
         APP,
@@ -77,7 +92,9 @@ describe("live-proxy: the rules", () => {
   });
 
   it("under Klådler's page, makes the app's cookies SameSite=None so a login sticks in the third-party pane", () => {
-    expect(rewriteSetCookie("sid=1; Path=/; SameSite=Lax; HttpOnly", "", true)).toBe("sid=1; Path=/; HttpOnly; SameSite=None; Secure");
+    expect(rewriteSetCookie("sid=1; Path=/; SameSite=Lax; HttpOnly", "", true)).toBe(
+      "sid=1; Path=/; HttpOnly; SameSite=None; Secure",
+    );
     expect(rewriteSetCookie("sid=1; Secure; samesite=strict", "", true)).toBe("sid=1; SameSite=None; Secure");
     expect(rewriteSetCookie("sid=1; Domain=localhost", "", true)).toBe("sid=1; SameSite=None; Secure");
     // A cookie whose value has the word in it keeps it.
@@ -120,7 +137,12 @@ describe("live-proxy: the rules", () => {
 
   it("lets in Klådler's cross-site and same-site frame loads only with the key it gave vc", () => {
     const frame = { host: "127.0.0.1:7000", "sec-fetch-site": "cross-site", "sec-fetch-dest": "iframe" };
-    const sameSite = { host: "127.0.0.1:7000", "sec-fetch-site": "same-site", "sec-fetch-dest": "iframe", referer: "http://127.0.0.1:4000/" };
+    const sameSite = {
+      host: "127.0.0.1:7000",
+      "sec-fetch-site": "same-site",
+      "sec-fetch-dest": "iframe",
+      referer: "http://127.0.0.1:4000/",
+    };
     expect(liveRequestAllowed({ ...frame, "x-kladler-live": "k1" }, 7000, "k1")).toBe(true);
     expect(liveRequestAllowed({ ...frame, "x-kladler-live": "k2" }, 7000, "k1")).toBe(false);
     expect(liveRequestAllowed(frame, 7000, "k1")).toBe(false);
@@ -130,7 +152,9 @@ describe("live-proxy: the rules", () => {
     // Run as vc on its own, the header counts for nothing.
     expect(liveRequestAllowed({ ...frame, "x-kladler-live": "k1" }, 7000)).toBe(false);
     // The key never lets in another site's Origin or another Host.
-    expect(liveRequestAllowed({ ...frame, "x-kladler-live": "k1", origin: "https://evil.example" }, 7000, "k1")).toBe(false);
+    expect(liveRequestAllowed({ ...frame, "x-kladler-live": "k1", origin: "https://evil.example" }, 7000, "k1")).toBe(
+      false,
+    );
     expect(liveRequestAllowed({ ...frame, host: "evil.example:7000", "x-kladler-live": "k1" }, 7000, "k1")).toBe(false);
   });
 
@@ -145,8 +169,12 @@ describe("live-proxy: the rules", () => {
   });
 
   it("replaces the app's frame-ancestors with vc's and lets the runtime through a strict script-src", () => {
-    expect(rewriteCsp("default-src 'self'; frame-ancestors 'none'", APP, "N")).toBe(`default-src 'self'; frame-ancestors ${APP.join(" ")}`);
-    expect(rewriteCsp("script-src 'nonce-abc' 'strict-dynamic'", APP, "N")).toContain("script-src 'nonce-abc' 'strict-dynamic' 'nonce-N'");
+    expect(rewriteCsp("default-src 'self'; frame-ancestors 'none'", APP, "N")).toBe(
+      `default-src 'self'; frame-ancestors ${APP.join(" ")}`,
+    );
+    expect(rewriteCsp("script-src 'nonce-abc' 'strict-dynamic'", APP, "N")).toContain(
+      "script-src 'nonce-abc' 'strict-dynamic' 'nonce-N'",
+    );
     expect(rewriteCsp("script-src https://cdn.example", APP, "N")).toContain("script-src https://cdn.example 'self'");
     expect(rewriteCsp("script-src 'none'", APP, "N")).toContain("script-src 'self' 'nonce-N'");
     // 'unsafe-inline' stays working: no nonce is added where there was none.
@@ -157,20 +185,30 @@ describe("live-proxy: the rules", () => {
   it("keeps a routed server's redirects and cookie paths under its route, and lets connect-src reach the live origin", () => {
     const t = new URL("http://localhost:5681");
     const api = new URL("http://localhost:5033");
-    expect(rewriteLocation("/auth/done", t, "http://127.0.0.1:7000", api)).toBe("http://127.0.0.1:7000/__vc/to/http/localhost/5033/auth/done");
-    expect(rewriteLocation("http://localhost:5681/home", t, "http://127.0.0.1:7000", api)).toBe("http://127.0.0.1:7000/home");
+    expect(rewriteLocation("/auth/done", t, "http://127.0.0.1:7000", api)).toBe(
+      "http://127.0.0.1:7000/__vc/to/http/localhost/5033/auth/done",
+    );
+    expect(rewriteLocation("http://localhost:5681/home", t, "http://127.0.0.1:7000", api)).toBe(
+      "http://127.0.0.1:7000/home",
+    );
     expect(rewriteLocation("http://localhost:5099/", t, "http://127.0.0.1:7000", api)).toBeNull();
     expect(rewriteLocation("https://idp.example/", t, "http://127.0.0.1:7000", api)).toBeNull();
     const prefix = "/__vc/to/http/localhost/5033";
-    expect(rewriteSetCookie("a=1; Path=/; HttpOnly; SameSite=Strict", prefix)).toBe("a=1; Path=/; HttpOnly; SameSite=Strict");
+    expect(rewriteSetCookie("a=1; Path=/; HttpOnly; SameSite=Strict", prefix)).toBe(
+      "a=1; Path=/; HttpOnly; SameSite=Strict",
+    );
     expect(rewriteSetCookie("b=2; path=/auth; Domain=localhost", prefix)).toBe(`b=2; path=${prefix}/auth`);
-    expect(rewriteCsp("default-src 'self'; connect-src http://localhost:5033", APP, "N")).toContain("connect-src http://localhost:5033 'self'");
+    expect(rewriteCsp("default-src 'self'; connect-src http://localhost:5033", APP, "N")).toContain(
+      "connect-src http://localhost:5033 'self'",
+    );
     expect(rewriteCsp("connect-src 'none'", APP, "N")).toContain("connect-src 'self'");
     expect(rewriteCsp("connect-src *", APP, "N")).toContain("connect-src *;");
   });
 
   it("adds the runtime as the last head script", () => {
-    expect(injectRuntime("<head></head>", "N", "http://localhost:5681")).toBe(`<head><script src="${LIVE_RUNTIME_PATH}" nonce="N" data-vc-live data-app-origin="http://localhost:5681"></script></head>`);
+    expect(injectRuntime("<head></head>", "N", "http://localhost:5681")).toBe(
+      `<head><script src="${LIVE_RUNTIME_PATH}" nonce="N" data-vc-live data-app-origin="http://localhost:5681"></script></head>`,
+    );
     expect(injectRuntime("<html><head><title>x</title></head><body></body></html>", "N")).toBe(
       `<html><head><title>x</title><script src="${LIVE_RUNTIME_PATH}" nonce="N" data-vc-live></script></head><body></body></html>`,
     );
@@ -179,7 +217,13 @@ describe("live-proxy: the rules", () => {
 });
 
 /** A dev server stand-in: pages, a redirect off the origin, gzip, and a reload WebSocket. */
-function fixtureApp(): Promise<{ server: Server; wss: WebSocketServer; port: number; seen: IncomingHttpHeaders[]; closed: string[] }> {
+function fixtureApp(): Promise<{
+  server: Server;
+  wss: WebSocketServer;
+  port: number;
+  seen: IncomingHttpHeaders[];
+  closed: string[];
+}> {
   const seen: IncomingHttpHeaders[] = [];
   /** Requests to /stream and /hang whose connection to this server closed. */
   const closed: string[] = [];
@@ -223,8 +267,14 @@ function fixtureApp(): Promise<{ server: Server; wss: WebSocketServer; port: num
     res.end("<!doctype html><html><head><title>Fixture</title></head><body><h1>Hello</h1></body></html>");
   });
   const wss = new WebSocketServer({ server });
-  wss.on("connection", (ws, req) => ws.send(JSON.stringify({ hello: true, origin: req.headers.origin ?? null, host: req.headers.host })));
-  return new Promise((resolve) => server.listen(0, "127.0.0.1", () => resolve({ server, wss, port: (server.address() as AddressInfo).port, seen, closed })));
+  wss.on("connection", (ws, req) =>
+    ws.send(JSON.stringify({ hello: true, origin: req.headers.origin ?? null, host: req.headers.host })),
+  );
+  return new Promise((resolve) =>
+    server.listen(0, "127.0.0.1", () =>
+      resolve({ server, wss, port: (server.address() as AddressInfo).port, seen, closed }),
+    ),
+  );
 }
 
 describe("live-proxy: forwarding", () => {
@@ -236,7 +286,11 @@ describe("live-proxy: forwarding", () => {
   beforeEach(async () => {
     app = await fixtureApp();
     reserved = [];
-    proxy = new LiveProxy({ runtimeJs: () => "window.vcLiveRuntime=1", appOrigins: () => APP, reservedPorts: () => reserved });
+    proxy = new LiveProxy({
+      runtimeJs: () => "window.vcLiveRuntime=1",
+      appOrigins: () => APP,
+      reservedPorts: () => reserved,
+    });
     await proxy.listen();
     base = proxy.origin;
   });
@@ -260,7 +314,12 @@ describe("live-proxy: forwarding", () => {
 
   it("lets Klådler's frame load in with its key, and never passes the key to the app", async () => {
     await proxy.close();
-    proxy = new LiveProxy({ runtimeJs: () => "", appOrigins: () => APP, reservedPorts: () => reserved, kladlerKey: "k1" });
+    proxy = new LiveProxy({
+      runtimeJs: () => "",
+      appOrigins: () => APP,
+      reservedPorts: () => reserved,
+      kladlerKey: "k1",
+    });
     await proxy.listen();
     proxy.setTarget(new URL(`http://127.0.0.1:${app.port}/`));
     const host = `127.0.0.1:${proxy.livePort}`;
@@ -344,7 +403,11 @@ describe("live-proxy: forwarding", () => {
         ws.once("unexpected-response", (_q, res) => resolve(res.statusCode));
         ws.once("error", () => resolve("error"));
       });
-    expect(await open(base)).toEqual({ hello: true, origin: `http://localhost:${app.port}`, host: `localhost:${app.port}` });
+    expect(await open(base)).toEqual({
+      hello: true,
+      origin: `http://localhost:${app.port}`,
+      host: `localhost:${app.port}`,
+    });
     expect(await open("https://evil.example")).toBe(403);
     reserved = [app.port];
     expect(await open(base)).toBe(404);
@@ -413,11 +476,19 @@ describe("live-proxy: forwarding", () => {
     const routed = (path: string) => `${base}/__vc/to/http/localhost/${api.port}${path}`;
 
     it("forwards once the gate allows it, as if the app's page had called it", async () => {
-      const r = await raw(`/__vc/to/http/localhost/${api.port}/?q=1`, { host: `127.0.0.1:${proxy.livePort}`, origin: base, referer: `${base}/login` });
+      const r = await raw(`/__vc/to/http/localhost/${api.port}/?q=1`, {
+        host: `127.0.0.1:${proxy.livePort}`,
+        origin: base,
+        referer: `${base}/login`,
+      });
       expect(r.status).toBe(200);
       expect(asked).toEqual([`http://localhost:${api.port}`]);
       expect(app.seen).toHaveLength(0);
-      expect(api.seen[0]).toMatchObject({ host: `localhost:${api.port}`, origin: `http://localhost:${app.port}`, referer: `http://localhost:${app.port}/login` });
+      expect(api.seen[0]).toMatchObject({
+        host: `localhost:${api.port}`,
+        origin: `http://localhost:${app.port}`,
+        referer: `http://localhost:${app.port}/login`,
+      });
       // Path=/ stays, so the app's page and the server share the cookie as on localhost, still scoped to this proxy.
       expect(r.headers["set-cookie"]).toEqual([`${proxy.cookiePrefix}sid=1; Path=/`]);
       // Its pages are passed through: the runtime goes only into the app's own.
@@ -444,7 +515,9 @@ describe("live-proxy: forwarding", () => {
     it("forwards the server's WebSocket once allowed", async () => {
       const open = () =>
         new Promise<unknown>((resolve) => {
-          const ws = new WebSocket(`ws://127.0.0.1:${proxy.livePort}/__vc/to/http/localhost/${api.port}/hub`, { headers: { origin: base } });
+          const ws = new WebSocket(`ws://127.0.0.1:${proxy.livePort}/__vc/to/http/localhost/${api.port}/hub`, {
+            headers: { origin: base },
+          });
           ws.once("message", (d) => {
             resolve(JSON.parse(d.toString()));
             ws.close();
@@ -452,7 +525,11 @@ describe("live-proxy: forwarding", () => {
           ws.once("unexpected-response", (_q, res) => resolve(res.statusCode));
           ws.once("error", () => resolve("error"));
         });
-      expect(await open()).toEqual({ hello: true, origin: `http://localhost:${app.port}`, host: `localhost:${api.port}` });
+      expect(await open()).toEqual({
+        hello: true,
+        origin: `http://localhost:${app.port}`,
+        host: `localhost:${api.port}`,
+      });
       allow = false;
       proxy.setRouteGate(async () => allow);
       expect(await open()).toBe(403);
@@ -462,7 +539,9 @@ describe("live-proxy: forwarding", () => {
       let answer!: (ok: boolean) => void;
       proxy.setRouteGate((o) => (asked.push(o.origin), new Promise<boolean>((r) => (answer = r))));
       // Registered after the proxy's own listener, so it runs once onUpgrade is waiting on the gate.
-      const serverSide = new Promise<Duplex>((resolve) => proxy.server.once("upgrade", (_req, socket: Duplex) => resolve(socket)));
+      const serverSide = new Promise<Duplex>((resolve) =>
+        proxy.server.once("upgrade", (_req, socket: Duplex) => resolve(socket)),
+      );
       const client = connect(proxy.livePort, "127.0.0.1", () =>
         client.write(
           `GET /__vc/to/http/localhost/${api.port}/hub HTTP/1.1\r\nHost: 127.0.0.1:${proxy.livePort}\r\nOrigin: ${base}\r\n` +
@@ -473,7 +552,9 @@ describe("live-proxy: forwarding", () => {
       const socket = await serverSide;
       await vi.waitFor(() => expect(asked).toHaveLength(1));
       // Node's server drops its own error listener on upgrade: with none of vc's, this throws.
-      expect(() => socket.emit("error", Object.assign(new Error("read ECONNRESET"), { code: "ECONNRESET" }))).not.toThrow();
+      expect(() =>
+        socket.emit("error", Object.assign(new Error("read ECONNRESET"), { code: "ECONNRESET" })),
+      ).not.toThrow();
       expect(socket.destroyed).toBe(true);
       answer(true);
       await new Promise((r) => setTimeout(r, 50));
@@ -485,7 +566,9 @@ describe("live-proxy: forwarding", () => {
   it("answers a raw request with a foreign Host with 403 on the socket too", async () => {
     proxy.setTarget(new URL(`http://127.0.0.1:${app.port}/`));
     const line = await new Promise<string>((resolve) => {
-      const s = connect(proxy.livePort, "127.0.0.1", () => s.end(`GET / HTTP/1.1\r\nHost: rebind.example:${proxy.livePort}\r\nConnection: close\r\n\r\n`));
+      const s = connect(proxy.livePort, "127.0.0.1", () =>
+        s.end(`GET / HTTP/1.1\r\nHost: rebind.example:${proxy.livePort}\r\nConnection: close\r\n\r\n`),
+      );
       let out = "";
       s.on("data", (d) => (out += d.toString()));
       s.on("end", () => resolve(out.split("\r\n")[0]!));
@@ -495,8 +578,18 @@ describe("live-proxy: forwarding", () => {
 
   it("isolates cookies between two LiveProxy instances sharing a 127.0.0.1 browser cookie jar", async () => {
     const appB = await fixtureApp();
-    const proxyA = new LiveProxy({ runtimeJs: () => "", appOrigins: () => APP, reservedPorts: () => [], kladlerKey: "k1" });
-    const proxyB = new LiveProxy({ runtimeJs: () => "", appOrigins: () => APP, reservedPorts: () => [], kladlerKey: "k1" });
+    const proxyA = new LiveProxy({
+      runtimeJs: () => "",
+      appOrigins: () => APP,
+      reservedPorts: () => [],
+      kladlerKey: "k1",
+    });
+    const proxyB = new LiveProxy({
+      runtimeJs: () => "",
+      appOrigins: () => APP,
+      reservedPorts: () => [],
+      kladlerKey: "k1",
+    });
     try {
       await proxyA.listen();
       await proxyB.listen();

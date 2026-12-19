@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it } from "vitest";
-import type { FrameMsg } from "../../src/shared/frame-protocol";
 import { install } from "../../src/runtime/index";
+import type { FrameMsg } from "../../src/shared/frame-protocol";
 
 const SCREEN = `
 <main id="vc-screen">
@@ -15,8 +15,10 @@ const SCREEN = `
 
 let posted: FrameMsg[];
 const $ = (s: string) => document.querySelector<HTMLElement>(s)!;
-const click = (el: Element) => el.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, clientX: 5, clientY: 5 }));
-const key = (k: string, target: EventTarget = document.body) => target.dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true, cancelable: true }));
+const click = (el: Element) =>
+  el.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, clientX: 5, clientY: 5 }));
+const key = (k: string, target: EventTarget = document.body) =>
+  target.dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true, cancelable: true }));
 const type = (el: HTMLElement, text: string) => {
   el.textContent = text;
   el.dispatchEvent(new Event("input", { bubbles: true }));
@@ -100,7 +102,14 @@ describe("runtime Edit mode", () => {
 
   it("puts edits back on restore where the selector still finds editable text", () => {
     const rt = install(document, (m) => posted.push(m));
-    rt.apply({ edits: [{ selector: "#title", before: "Account settings", after: "Your account" }, { selector: "#fixed", before: "x", after: "hacked" }, { selector: "#gone", before: "x", after: "y" }, { selector: "[[bad", after: "y" }] });
+    rt.apply({
+      edits: [
+        { selector: "#title", before: "Account settings", after: "Your account" },
+        { selector: "#fixed", before: "x", after: "hacked" },
+        { selector: "#gone", before: "x", after: "y" },
+        { selector: "[[bad", after: "y" },
+      ],
+    });
     expect($("#title").textContent).toBe("Your account");
     expect($("#fixed").textContent).toBe("Not editable");
     expect(rt.state().edits).toEqual([{ selector: "#title", before: "Account settings", after: "Your account" }]);

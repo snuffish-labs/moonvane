@@ -5,7 +5,14 @@ import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { createSdkMcpServer, query, tool, type Options, type Query, type SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
+import {
+  createSdkMcpServer,
+  type Options,
+  type Query,
+  query,
+  type SDKUserMessage,
+  tool,
+} from "@anthropic-ai/claude-agent-sdk";
 import { describe, expect, expectTypeOf, it } from "vitest";
 import { z } from "zod";
 
@@ -21,7 +28,7 @@ describe("D0 spikes against the Agent SDK", () => {
       version: "0",
       tools: [
         tool("show_screen", "spike", { file: z.string(), html: z.string() }, async (_args, extra) => {
-          meta = ((extra as { _meta?: Record<string, unknown> })._meta ?? null);
+          meta = (extra as { _meta?: Record<string, unknown> })._meta ?? null;
           return { content: [{ type: "text", text: "ok" }] };
         }),
       ],
@@ -61,7 +68,10 @@ describe("D0 spikes against the Agent SDK", () => {
     expect(meta).toEqual({ "claudecode/toolUseId": "tu-1" });
     // The subagent's own messages carry agent_id = its task_id, so tool_use id → subagent also comes from the stream.
     expect(toolCallAgent).toBe("task-a1");
-    const lines = readFileSync(log, "utf8").trim().split("\n").map((l) => JSON.parse(l) as { request?: { subtype?: string; task_id?: string } });
+    const lines = readFileSync(log, "utf8")
+      .trim()
+      .split("\n")
+      .map((l) => JSON.parse(l) as { request?: { subtype?: string; task_id?: string } });
     expect(lines.some((l) => l.request?.subtype === "stop_task" && l.request.task_id === "task-a1")).toBe(true);
     expect(lines.some((l) => l.request?.subtype === "interrupt")).toBe(false);
   });

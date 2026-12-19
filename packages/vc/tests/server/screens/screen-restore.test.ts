@@ -1,10 +1,10 @@
 import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { Hub, type AgentLike, type Client } from "../../../src/server/session/hub.js";
-import type { ServerMsg } from "../../../src/shared/protocol.js";
 import { findScreens, screenCounts } from "../../../src/server/screens/screen-log.js";
+import { type AgentLike, type Client, Hub } from "../../../src/server/session/hub.js";
 import { SessionFiles } from "../../../src/server/session/session-files.js";
+import type { ServerMsg } from "../../../src/shared/protocol.js";
 import { FakeClock, tempDir } from "../helpers.js";
 
 const X = "11111111-2222-3333-4444-555555555555";
@@ -13,7 +13,13 @@ const Y = "66666666-7777-8888-9999-000000000000";
 /** One vc run in `root`: a hub with its own app-session folder. */
 function run(root: string, name: string) {
   const files = new SessionFiles(root, name);
-  const hub = new Hub({ files, context: { cwd: "/w", forkOf: null, sessionId: null }, screenUrl: (id) => `/cap/c/${id}`, clock: new FakeClock(), graceMs: 1 });
+  const hub = new Hub({
+    files,
+    context: { cwd: "/w", forkOf: null, sessionId: null },
+    screenUrl: (id) => `/cap/c/${id}`,
+    clock: new FakeClock(),
+    graceMs: 1,
+  });
   return { hub, files };
 }
 
@@ -124,12 +130,24 @@ describe("restoring screens after vc stops", () => {
     const log = join(files.dir, "screens.jsonl");
     const outside = join(tempDir(), "secret.html");
     writeFileSync(outside, "x");
-    const shown = (id: string, path: string, session = X) => JSON.stringify({ t: "shown", id, file: "f.html", path, session, at: 1 }) + "\n";
-    appendFileSync(log, shown("1", own) + shown("2", own.replace("ok", "gone")) + shown("3", outside) + shown("4", own, Y) + '{"t":"sho');
-    expect(findScreens([root], X)).toEqual({ screens: [{ file: "f.html", path: own, waiting: true, at: 1 }], pending: true });
+    const shown = (id: string, path: string, session = X) =>
+      JSON.stringify({ t: "shown", id, file: "f.html", path, session, at: 1 }) + "\n";
+    appendFileSync(
+      log,
+      shown("1", own) + shown("2", own.replace("ok", "gone")) + shown("3", outside) + shown("4", own, Y) + '{"t":"sho',
+    );
+    expect(findScreens([root], X)).toEqual({
+      screens: [{ file: "f.html", path: own, waiting: true, at: 1 }],
+      pending: true,
+    });
     expect(findScreens([tempDir()], X)).toEqual({ screens: [], pending: false });
     // The History panel's count goes by the same rules: one own, existing file per session, shown once.
-    expect(screenCounts([root, root])).toEqual(new Map([[X, 1], [Y, 1]]));
+    expect(screenCounts([root, root])).toEqual(
+      new Map([
+        [X, 1],
+        [Y, 1],
+      ]),
+    );
     expect(screenCounts([tempDir()])).toEqual(new Map());
   });
 });
@@ -140,7 +158,9 @@ describe("restoring with the inbox", () => {
     const { hub } = run(root, "run1");
     hub.setContext({ sessionId: X });
     void hub.screens.show("main.html", "<p>m</p>");
-    void hub.screens.show("sub.html", "<p>s</p>", undefined, { asker: { kind: "subagent", id: "t1", label: "Explore" } });
+    void hub.screens.show("sub.html", "<p>s</p>", undefined, {
+      asker: { kind: "subagent", id: "t1", label: "Explore" },
+    });
     // crash: neither closes
     const found = findScreens([root], X);
     expect(found.screens.map((s) => [s.file, s.waiting ?? false])).toEqual([

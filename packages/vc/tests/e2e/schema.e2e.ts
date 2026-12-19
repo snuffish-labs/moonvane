@@ -2,10 +2,21 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { why } from "../../src/server/decisions/why.js";
 import { readSkillRecord, saveSkillRecord } from "../../src/server/decisions/skill-records.js";
+import { why } from "../../src/server/decisions/why.js";
 import { appPerTest, canRun, fixtureRepo, frame, git, ROOT, sent, shotsDir } from "./harness.js";
-import { CHANGES, CHANGES_WHY, changesScreen, type Column, LANES, MAP_WHY, mapScreen, slug, type Table, TABLES } from "./schema-screens.js";
+import {
+  CHANGES,
+  CHANGES_WHY,
+  type Column,
+  changesScreen,
+  LANES,
+  MAP_WHY,
+  mapScreen,
+  slug,
+  TABLES,
+  type Table,
+} from "./schema-screens.js";
 
 // /vc:schema on the fixture repo, without a model: the test plays Claude's part as the skill's steps
 // say (find the schema files, parse the Prisma models and the SQL migrations into tables, columns,
@@ -18,6 +29,27 @@ const FIXTURE = join(ROOT, "tests", "fixtures", "schema-repo");
 const sh = (cwd: string, cmd: string) => execFileSync("sh", ["-c", cmd], { cwd, encoding: "utf8" });
 const repo = () => fixtureRepo("vc-e2e-schema-", FIXTURE, "tiny-shop-db");
 
+function parsePrismaField(
+  line: string,
+  cur: Table,
+  models: Set<string>,
+  fks: { table: Table; column: string; to: string; ref: string }[],
+) {
+  const field = /^\s+(\w+)\s+(\w+)(\[\]|\?)?(.*)$/.exec(line);
+  if (!field) return;
+  const [, name, type, mod, attrs] = field as unknown as [string, string, string, string | undefined, string];
+  if (models.has(type)) {
+    const rel = /@relation\(fields: \[(\w+)\], references: \[(\w+)\]\)/.exec(attrs);
+    if (rel) fks.push({ table: cur, column: rel[1]!, to: type, ref: rel[2]! });
+    return;
+  }
+  const col: Column = { name: name!, type: type! };
+  if (/@id\b/.test(attrs)) col.pk = true;
+  if (/@unique\b/.test(attrs)) col.unique = true;
+  if (mod === "?") col.nullable = true;
+  cur.columns.push(col);
+}
+
 /** Prisma `model` blocks: scalar fields become columns; a relation field's `fields`/`references` mark the foreign key. */
 function parsePrisma(text: string, source: string): Table[] {
   const lines = text.split("\n");
@@ -25,75 +57,85 @@ function parsePrisma(text: string, source: string): Table[] {
   const tables: Table[] = [];
   let cur: Table | null = null;
   const fks: { table: Table; column: string; to: string; ref: string }[] = [];
-  lines.forEach((line, i) => {
+  for (const [i, line] of lines.entries()) {
     const open = /^model (\w+) \{/.exec(line);
-    if (open) return void (cur = { name: open[1]!, schema: "public", source: `${source}:${i + 1}`, columns: [] });
-    if (!cur) return;
-    if (/^\}/.test(line)) return void (tables.push(cur), (cur = null));
-    const schema = /@@schema\("(\w+)"\)/.exec(line);
-    if (schema) return void (cur.schema = schema[1]!);
-    const field = /^\s+(\w+)\s+(\w+)(\[\]|\?)?(.*)$/.exec(line);
-    if (!field) return;
-    const [, name, type, mod, attrs] = field as unknown as [string, string, string, string | undefined, string];
-    if (models.has(type)) {
-      const rel = /@relation\(fields: \[(\w+)\], references: \[(\w+)\]\)/.exec(attrs);
-      if (rel) fks.push({ table: cur, column: rel[1]!, to: type, ref: rel[2]! });
-      return;
+    if (open) {
+      cur = { name: open[1]!, schema: "public", source: `${source}:${i + 1}`, columns: [] };
+      continue;
     }
-    const col: Column = { name: name!, type: type! };
-    if (/@id\b/.test(attrs)) col.pk = true;
-    if (/@unique\b/.test(attrs)) col.unique = true;
-    if (mod === "?") col.nullable = true;
-    cur.columns.push(col);
-  });
+    if (!cur) continue;
+    if (/^\}/.test(line)) {
+      tables.push(cur);
+      cur = null;
+      continue;
+    }
+    const schema = /@@schema\("(\w+)"\)/.exec(line);
+    if (schema) {
+      cur.schema = schema[1]!;
+      continue;
+    }
+    parsePrismaField(line, cur, models, fks);
+  }
   for (const fk of fks) fk.table.columns.find((c) => c.name === fk.column)!.fk = { table: fk.to, column: fk.ref };
   return tables;
+}
+
+/** Splits on commas outside parentheses. */
+function splitSqlParts(body: string): string[] {
+  const out: string[] = [];
+  let depth = 0;
+  let cur = "";
+  for (const ch of body) {
+    if (ch === "(") depth++;
+    if (ch === ")") depth--;
+    if (ch === "," && depth === 0) {
+      out.push(cur.trim());
+      cur = "";
+    } else cur += ch;
+  }
+  return [...out, cur.trim()].filter(Boolean);
+}
+
+function parseSqlColumn(def: string): Column {
+  const [name, type] = def.split(/\s+/) as [string, string];
+  const col: Column = { name, type };
+  if (/PRIMARY KEY/i.test(def)) col.pk = true;
+  if (/\bUNIQUE\b/i.test(def)) col.unique = true;
+  if (!/NOT NULL|PRIMARY KEY/i.test(def)) col.nullable = true;
+  const ref = /REFERENCES\s+(?:\w+\.)?(\w+)\s*\((\w+)\)/i.exec(def);
+  if (ref) col.fk = { table: ref[1]!, column: ref[2]! };
+  return col;
+}
+
+function addSqlDef(columns: Column[], def: string): void {
+  const pk = /^PRIMARY KEY \(([^)]+)\)/i.exec(def);
+  if (!pk) {
+    columns.push(parseSqlColumn(def));
+    return;
+  }
+  for (const n of pk[1]!.split(",").map((s) => s.trim())) columns.find((c) => c.name === n)!.pk = true;
 }
 
 /** SQL migrations in file-name order: `CREATE TABLE`, then `ALTER TABLE … ADD COLUMN` on top. */
 function parseSql(files: { path: string; text: string }[]): Table[] {
   const tables = new Map<string, Table & { files: string[] }>();
-  /** Splits on commas outside parentheses. */
-  const parts = (body: string) => {
-    const out: string[] = [];
-    let depth = 0;
-    let cur = "";
-    for (const ch of body) {
-      if (ch === "(") depth++;
-      if (ch === ")") depth--;
-      if (ch === "," && depth === 0) (out.push(cur.trim()), (cur = ""));
-      else cur += ch;
-    }
-    return [...out, cur.trim()].filter(Boolean);
-  };
-  const column = (def: string): Column => {
-    const [name, type] = def.split(/\s+/) as [string, string];
-    const col: Column = { name, type };
-    if (/PRIMARY KEY/i.test(def)) col.pk = true;
-    if (/\bUNIQUE\b/i.test(def)) col.unique = true;
-    if (!/NOT NULL|PRIMARY KEY/i.test(def)) col.nullable = true;
-    const ref = /REFERENCES\s+(?:\w+\.)?(\w+)\s*\((\w+)\)/i.exec(def);
-    if (ref) col.fk = { table: ref[1]!, column: ref[2]! };
-    return col;
-  };
   for (const { path, text } of files) {
     const sql = text.replace(/--.*$/gm, "");
     for (const m of sql.matchAll(/CREATE TABLE (\w+)\.(\w+) \(([\s\S]*?)\n\);/g)) {
       const t = { name: m[2]!, schema: m[1]!, source: "", files: [path], columns: [] as Column[] };
-      for (const def of parts(m[3]!)) {
-        const pk = /^PRIMARY KEY \(([^)]+)\)/i.exec(def);
-        if (pk) for (const n of pk[1]!.split(",").map((s) => s.trim())) t.columns.find((c) => c.name === n)!.pk = true;
-        else t.columns.push(column(def));
-      }
+      for (const def of splitSqlParts(m[3]!)) addSqlDef(t.columns, def);
       tables.set(`${m[1]}.${m[2]}`, t);
     }
     for (const m of sql.matchAll(/ALTER TABLE (\w+\.\w+) ADD COLUMN ([^;]+);/g)) {
       const t = tables.get(m[1]!)!;
-      t.columns.push(column(m[2]!.trim()));
+      t.columns.push(parseSqlColumn(m[2]!.trim()));
       if (!t.files.includes(path)) t.files.push(path);
     }
   }
-  return [...tables.values()].map(({ files: f, ...t }) => ({ ...t, source: f.map((p, i) => (i ? basename(p) : p)).join(", ") }));
+  return [...tables.values()].map(({ files: f, ...t }) => ({
+    ...t,
+    source: f.map((p, i) => (i ? basename(p) : p)).join(", "),
+  }));
 }
 
 const openApp = appPerTest();
@@ -103,11 +145,18 @@ describe.skipIf(!canRun)("end to end: /vc:schema on a fixture repo", () => {
     const cwd = repo();
 
     // Step 1: the skill's own search for schema files, then the parse.
-    const found = sh(cwd, String.raw`git ls-files | rg '\.prisma$|migrations/.+\.sql$|db/(schema\.rb|structure\.sql)$|models\.py$|models/[^/]+\.py$|schema\.ts$|\.entity\.ts$|drizzle\.config\.|ModelSnapshot\.cs$'`).trim().split("\n");
+    const found = sh(
+      cwd,
+      String.raw`git ls-files | rg '\.prisma$|migrations/.+\.sql$|db/(schema\.rb|structure\.sql)$|models\.py$|models/[^/]+\.py$|schema\.ts$|\.entity\.ts$|drizzle\.config\.|ModelSnapshot\.cs$'`,
+    )
+      .trim()
+      .split("\n");
     expect(found).toEqual(["migrations/001_reporting.sql", "migrations/002_refunds.sql", "prisma/schema.prisma"]);
     const tables = [
       ...parsePrisma(readFileSync(join(cwd, "prisma/schema.prisma"), "utf8"), "prisma/schema.prisma"),
-      ...parseSql(found.filter((f) => f.endsWith(".sql")).map((path) => ({ path, text: readFileSync(join(cwd, path), "utf8") }))),
+      ...parseSql(
+        found.filter((f) => f.endsWith(".sql")).map((path) => ({ path, text: readFileSync(join(cwd, path), "utf8") })),
+      ),
     ];
     expect(tables).toEqual(TABLES);
     // Step 0: no decision record owns the schema files in this repo.
@@ -118,11 +167,22 @@ describe.skipIf(!canRun)("end to end: /vc:schema on a fixture repo", () => {
     const f = frame(page);
 
     // Step 2: the ER map. Seven tables, so relations are lines; every column row has its own id.
-    const map = hub.screens.show("schema-all-map.html", mapScreen("The data model of tiny-shop-db", LANES, tables, MAP_WHY));
-    await expect.poll(() => f.locator(".wf-lane[id]").evaluateAll((els) => els.map((e) => e.id))).toEqual(["l-accounts", "l-shop", "l-reporting"]);
-    expect(await f.locator(".wf-table[id]").evaluateAll((els) => els.map((e) => e.id))).toEqual(TABLES.map((t) => `n-${slug(t.name)}`));
-    expect(await f.locator("#n-order li[id]").evaluateAll((els) => els.map((e) => e.id))).toContain("n-order--shipping-street");
-    expect(await f.locator(".wf-rels > path").count()).toBe(TABLES.flatMap((t) => t.columns.filter((c) => c.fk)).length);
+    const map = hub.screens.show(
+      "schema-all-map.html",
+      mapScreen("The data model of tiny-shop-db", LANES, tables, MAP_WHY),
+    );
+    await expect
+      .poll(() => f.locator(".wf-lane[id]").evaluateAll((els) => els.map((e) => e.id)))
+      .toEqual(["l-accounts", "l-shop", "l-reporting"]);
+    expect(await f.locator(".wf-table[id]").evaluateAll((els) => els.map((e) => e.id))).toEqual(
+      TABLES.map((t) => `n-${slug(t.name)}`),
+    );
+    expect(await f.locator("#n-order li[id]").evaluateAll((els) => els.map((e) => e.id))).toContain(
+      "n-order--shipping-street",
+    );
+    expect(await f.locator(".wf-rels > path").count()).toBe(
+      TABLES.flatMap((t) => t.columns.filter((c) => c.fk)).length,
+    );
     expect(await f.locator("#n-order-item--product-id").innerText()).toContain("FK → Product");
 
     // The user asks about a column by comment...
@@ -143,19 +203,39 @@ describe.skipIf(!canRun)("end to end: /vc:schema on a fixture repo", () => {
     if (shotsDir) await page.screenshot({ path: join(shotsDir, "schema-map.png") });
     await page.getByRole("button", { name: "Send to Claude" }).click();
     const r1 = await sent(map);
-    expect(r1.comments).toEqual([expect.objectContaining({ selector: expect.stringMatching(/^#n-daily-sales--revenue-cents\b/), note: "Can this overflow?" })]);
+    expect(r1.comments).toEqual([
+      expect.objectContaining({
+        selector: expect.stringMatching(/^#n-daily-sales--revenue-cents\b/),
+        note: "Can this overflow?",
+      }),
+    ]);
     expect(r1.drawings).toEqual([
-      expect.objectContaining({ note: "The address belongs with the user", arrows: [expect.objectContaining({ fromElement: expect.stringMatching(/^#n-order--shipping-street\b/), toElement: "#l-accounts" })] }),
+      expect.objectContaining({
+        note: "The address belongs with the user",
+        arrows: [
+          expect.objectContaining({
+            fromElement: expect.stringMatching(/^#n-order--shipping-street\b/),
+            toElement: "#l-accounts",
+          }),
+        ],
+      }),
     ]);
 
     // Step 3: the code that reads each changed column, by both its names.
     const readers = (...cols: string[]) =>
-      sh(cwd, `rg -n -w ${cols.map((c) => `-e ${c}`).join(" ")} src | cut -d: -f1,2 | LC_ALL=C sort -t: -k1,1 -k2,2n -u`).trim().split("\n");
+      sh(
+        cwd,
+        `rg -n -w ${cols.map((c) => `-e ${c}`).join(" ")} src | cut -d: -f1,2 | LC_ALL=C sort -t: -k1,1 -k2,2n -u`,
+      )
+        .trim()
+        .split("\n");
     expect(readers("shippingStreet", "shippingCity", "shippingZip")).toEqual(CHANGES[0]!.readers);
     expect(readers("userId", "orderId")).toEqual(CHANGES[1]!.readers);
     expect(readers("revenue_cents")).toEqual(CHANGES[2]!.readers);
     const changes = hub.screens.show("schema-all-changes.html", changesScreen(CHANGES_WHY, CHANGES));
-    await expect.poll(() => f.locator(".wf-card[id]").evaluateAll((els) => els.map((e) => e.id))).toEqual(["c1", "c2", "c3"]);
+    await expect
+      .poll(() => f.locator(".wf-card[id]").evaluateAll((els) => els.map((e) => e.id)))
+      .toEqual(["c1", "c2", "c3"]);
     expect(await f.locator("#c1 pre").innerText()).toContain('DROP COLUMN "shippingStreet"');
     expect(await f.locator("#c1 .wf-risk th").allInnerTexts()).toEqual(["Lock", "Backfill", "Data loss", "Rollback"]);
     await f.locator('[data-choice="c1-do"]').click();
@@ -179,7 +259,9 @@ describe.skipIf(!canRun)("end to end: /vc:schema on a fixture repo", () => {
     });
     const record = readSkillRecord(files, { skill: "schema", slug: "all" });
     expect(record).toMatchObject({ found: true, file: "schema-all.md" });
-    expect(readFileSync(join(files.dir, "schema-all.md"), "utf8")).toContain('CREATE INDEX CONCURRENTLY "Order_userId_idx"');
+    expect(readFileSync(join(files.dir, "schema-all.md"), "utf8")).toContain(
+      'CREATE INDEX CONCURRENTLY "Order_userId_idx"',
+    );
     expect(readFileSync(join(files.dir, "decisions.md"), "utf8")).toContain("- **schema** `all`: `schema-all.md`");
     // Nothing above changed the project: no migration file, no schema edit.
     expect(git(cwd, "status", "--porcelain")).toBe("");

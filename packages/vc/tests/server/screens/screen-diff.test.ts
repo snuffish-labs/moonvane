@@ -1,10 +1,10 @@
 import { PNG } from "pngjs";
 import { describe, expect, it } from "vitest";
 import type { ShootFn } from "../../../src/server/screens/browser.js";
-import { Hub, type Client } from "../../../src/server/session/hub.js";
-import type { ServerMsg } from "../../../src/shared/protocol.js";
 import { diffScreens } from "../../../src/server/screens/screen-diff.js";
+import { type Client, Hub, type HubOptions } from "../../../src/server/session/hub.js";
 import { SessionFiles } from "../../../src/server/session/session-files.js";
+import type { ServerMsg } from "../../../src/shared/protocol.js";
 import { FakeClock, tempDir } from "../helpers.js";
 
 /** A solid PNG; `stripe` paints the left half another colour. */
@@ -43,8 +43,14 @@ describe("server/screen-diff.ts", () => {
 });
 
 describe("hub diff-screens", () => {
-  function setup(diff?: (a: string, b: string, w?: number) => Promise<never> | Promise<any>) {
-    const hub = new Hub({ files: new SessionFiles(tempDir(), "s1"), context: { cwd: "/w", forkOf: null, sessionId: null }, screenUrl: (id) => id, clock: new FakeClock(), ...(diff ? { diffScreens: diff } : {}) });
+  function setup(diff?: HubOptions["diffScreens"]) {
+    const hub = new Hub({
+      files: new SessionFiles(tempDir(), "s1"),
+      context: { cwd: "/w", forkOf: null, sessionId: null },
+      screenUrl: (id) => id,
+      clock: new FakeClock(),
+      ...(diff ? { diffScreens: diff } : {}),
+    });
     const got: ServerMsg[] = [];
     const tab: Client = { send: (m) => got.push(m) };
     hub.connect(tab);
@@ -84,7 +90,12 @@ describe("hub diff-screens", () => {
 
   it("runs one diff at a time", async () => {
     let release: () => void = () => {};
-    const s = setup(() => new Promise((r) => (release = () => r({ percent: 1, grid: [], sizeMismatch: false, width: 1, height: 1, image: "" }))));
+    const s = setup(
+      () =>
+        new Promise(
+          (r) => (release = () => r({ percent: 1, grid: [], sizeMismatch: false, width: 1, height: 1, image: "" })),
+        ),
+    );
     s.hub.handle(s.tab, { type: "diff-screens", before: s.a, after: s.b });
     s.hub.handle(s.tab, { type: "diff-screens", before: s.a, after: s.b });
     await flush();

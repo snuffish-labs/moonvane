@@ -56,12 +56,12 @@ name too long to take a higher version has no usable suggestion; what its error 
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { differs, oracleProperty, pass, violation, type Observation, type Verdict } from "@tanstack/oracles";
+import { differs, type Observation, oracleProperty, pass, type Verdict, violation } from "@tanstack/oracles";
 import fc from "fast-check";
 import { describe } from "vitest";
 import { mixGateReason } from "../../../src/server/decisions/mix-gate.js";
 import { topicOf } from "../../../src/server/decisions/records.js";
-import { Hub, type Client } from "../../../src/server/session/hub.js";
+import { type Client, Hub } from "../../../src/server/session/hub.js";
 import { SessionFiles } from "../../../src/server/session/session-files.js";
 import { versionOf } from "../../../src/shared/screen-versions.js";
 import { FakeClock } from "../helpers.js";
@@ -83,18 +83,35 @@ type History = Step[];
 const step = fc.record({
   stem: fc.integer({ min: 0, max: STEMS.length - 1 }),
   // Mostly small versions, so names repeat and chains form; sometimes a large one.
-  version: fc.oneof({ arbitrary: fc.integer({ min: 1, max: 4 }), weight: 8 }, { arbitrary: fc.integer({ min: 5, max: 100000 }), weight: 1 }),
-  replaces: fc.oneof({ arbitrary: fc.constant(-1), weight: 6 }, { arbitrary: fc.integer({ min: -3, max: 5 }), weight: 2 }),
+  version: fc.oneof(
+    { arbitrary: fc.integer({ min: 1, max: 4 }), weight: 8 },
+    { arbitrary: fc.integer({ min: 5, max: 100000 }), weight: 1 },
+  ),
+  replaces: fc.oneof(
+    { arbitrary: fc.constant(-1), weight: 6 },
+    { arbitrary: fc.integer({ min: -3, max: 5 }), weight: 2 },
+  ),
   spelling: fc.oneof({ arbitrary: fc.constant(0), weight: 4 }, { arbitrary: fc.constant(1), weight: 1 }),
 });
 const arbitrary = fc.array(step, { minLength: 1, maxLength: 10 });
 
 type ReplacesKind = "none" | "shown" | "unknown" | "self";
-type Action = { name: string; stem: string; version: number; spelling: number; replaces?: string; replacesKind: ReplacesKind };
+type Action = {
+  name: string;
+  stem: string;
+  version: number;
+  spelling: number;
+  replaces?: string;
+  replacesKind: ReplacesKind;
+};
 type Plan = Action[];
 
 const nameOf = (stem: string, version: number, spelling = 0) =>
-  spelling === 1 ? `${stem}-v${version === 1 ? "1" : `0${version}`}.html` : version === 1 ? `${stem}.html` : `${stem}-v${version}.html`;
+  spelling === 1
+    ? `${stem}-v${version === 1 ? "1" : `0${version}`}.html`
+    : version === 1
+      ? `${stem}.html`
+      : `${stem}-v${version}.html`;
 
 /** Concrete names; `replaces: k` picks among the names shown before this step (repeats are refused, so they are not shown). */
 function resolve(history: History): Plan {
@@ -117,8 +134,14 @@ function resolve(history: History): Plan {
 /** A valid screen name (session-files.ts: letters, digits, - and _, at most 81 characters before `.html`). */
 const VALID_NAME = /^[A-Za-z0-9][A-Za-z0-9_-]{0,80}\.html$/;
 
-type ShowExpect = { i: number; kind: "shown"; continues: string | null } | { i: number; kind: "taken"; stem: string; above: number; taken: string[] };
-type Expected = { shows: ShowExpect[]; mixNext: { i: number; name: string }[]; reads: { i: number; stem: string; version: number; topic: string }[] };
+type ShowExpect =
+  | { i: number; kind: "shown"; continues: string | null }
+  | { i: number; kind: "taken"; stem: string; above: number; taken: string[] };
+type Expected = {
+  shows: ShowExpect[];
+  mixNext: { i: number; name: string }[];
+  reads: { i: number; stem: string; version: number; topic: string }[];
+};
 
 function model(plan: Plan): Expected {
   const shown: Action[] = [];
@@ -129,7 +152,8 @@ function model(plan: Plan): Expected {
       shows.push({ i, kind: "taken", stem: a.stem, above: a.version, taken: shown.map((s) => s.name) });
       return;
     }
-    const byReplaces = a.replaces !== undefined && a.replaces !== a.name && shown.some((s) => s.name === a.replaces) ? a.replaces : null;
+    const byReplaces =
+      a.replaces !== undefined && a.replaces !== a.name && shown.some((s) => s.name === a.replaces) ? a.replaces : null;
     // Closest lower version of the same stem among the screens shown so far; of two shown with that
     // version, the one shown last.
     const lower = shown.filter((s) => s.stem === a.stem && s.version < a.version);
@@ -155,7 +179,12 @@ async function driver(plan: Plan, observe: (checkpoint: string, value: unknown) 
   const root = mkdtempSync(join(tmpdir(), "vc-oracle-"));
   try {
     const tab: Client = { send: () => {} };
-    const hub = new Hub({ files: new SessionFiles(root, "s1"), context: { cwd: root, forkOf: null, sessionId: null }, screenUrl: (id) => `/cap/c/${id}`, clock: new FakeClock() });
+    const hub = new Hub({
+      files: new SessionFiles(root, "s1"),
+      context: { cwd: root, forkOf: null, sessionId: null },
+      screenUrl: (id) => `/cap/c/${id}`,
+      clock: new FakeClock(),
+    });
     hub.connect(tab);
     for (const [i, a] of plan.entries()) {
       try {
@@ -175,7 +204,12 @@ async function driver(plan: Plan, observe: (checkpoint: string, value: unknown) 
         continue;
       }
       const card = hub.screens.current()!;
-      observe("show", { i, replaces: card.replaces ?? null, carryFrom: card.carry?.from ?? null, carried: card.carry?.state.choices ?? null });
+      observe("show", {
+        i,
+        replaces: card.replaces ?? null,
+        carryFrom: card.carry?.from ?? null,
+        carried: card.carry?.state.choices ?? null,
+      });
       hub.handle(tab, { type: "screen-submit", id: card.id, result: { choices: [a.name] } });
       await outcome;
     }
@@ -186,23 +220,42 @@ async function driver(plan: Plan, observe: (checkpoint: string, value: unknown) 
 
 // --- checks ----------------------------------------------------------------------------------------
 
-const at = (trace: ReadonlyArray<Observation>, checkpoint: string, i: number) => trace.filter((o) => o.checkpoint === checkpoint && (o.value as { i: number }).i === i);
+const at = (trace: ReadonlyArray<Observation>, checkpoint: string, i: number) =>
+  trace.filter((o) => o.checkpoint === checkpoint && (o.value as { i: number }).i === i);
 
 /** One observation per step at `checkpoint`, so a missing or doubled one is a violation, not a skip. */
-function one(trace: ReadonlyArray<Observation>, checkpoint: string, i: number, law: string): { value: unknown } | Verdict {
+function one(
+  trace: ReadonlyArray<Observation>,
+  checkpoint: string,
+  i: number,
+  law: string,
+): { value: unknown } | Verdict {
   const found = at(trace, checkpoint, i);
-  if (found.length !== 1) return violation(checkpoint, `step ${i} has ${found.length} ${checkpoint} observations, expected 1`, law);
+  if (found.length !== 1)
+    return violation(checkpoint, `step ${i} has ${found.length} ${checkpoint} observations, expected 1`, law);
   return { value: found[0]!.value };
 }
 const isVerdict = (x: { value: unknown } | Verdict): x is Verdict => "kind" in x;
 
-function checkShows(law: string, plan: Plan, trace: ReadonlyArray<Observation>, expected: Expected, which: (a: Action) => boolean): Verdict {
+function checkShows(
+  law: string,
+  plan: Plan,
+  trace: ReadonlyArray<Observation>,
+  expected: Expected,
+  which: (a: Action) => boolean,
+): Verdict {
   for (const e of expected.shows) {
     if (e.kind !== "shown" || !which(plan[e.i]!)) continue;
     const got = one(trace, "show", e.i, law);
     if (isVerdict(got)) return got;
     const c = e.continues;
-    const v = differs("show", law, got.value, { i: e.i, replaces: c, carryFrom: c, carried: c ? [c] : null }, `${plan[e.i]!.name} should continue ${c ?? "nothing"}`);
+    const v = differs(
+      "show",
+      law,
+      got.value,
+      { i: e.i, replaces: c, carryFrom: c, carried: c ? [c] : null },
+      `${plan[e.i]!.name} should continue ${c ?? "nothing"}`,
+    );
     if (v) return v;
   }
   return pass;
@@ -214,22 +267,60 @@ const MIX_NEXT = "mix gate names the next version";
 const SUGGEST = "a suggested name is usable and continues the screen";
 const READ = "names read back as written";
 
+function isValidSuggestion(s: string | null, e: Extract<Expected["shows"][number], { kind: "taken" }>): boolean {
+  if (s === null || !VALID_NAME.test(s) || e.taken.includes(s)) return false;
+  const m = new RegExp(`^${e.stem.replace(/[-]/g, "\\-")}-v([1-9][0-9]*)\\.html$`).exec(s);
+  return m !== null && Number(m[1]) > e.above;
+}
+
+function checkTakenShow(
+  name: string,
+  trace: ReadonlyArray<Observation>,
+  e: Extract<Expected["shows"][number], { kind: "taken" }>,
+): Verdict | null {
+  const shown = one(trace, "show", e.i, SUGGEST);
+  if (isVerdict(shown)) return shown;
+  if (!("refused" in (shown.value as object)))
+    return violation("show", `${name} was shown again; a shown name is never reused`, SUGGEST);
+  const got = one(trace, "suggest", e.i, SUGGEST);
+  if (isVerdict(got)) return got;
+  const s = (got.value as { name: string | null }).name;
+  // The allowed set: <stem>-v<n>.html with n above the taken version, valid, and not shown yet.
+  if (isValidSuggestion(s, e)) return null;
+  return violation(
+    "suggest",
+    `for taken ${name} the error suggests ${s ?? "nothing"}; owed a free, valid ${e.stem}-v<n>.html with n > ${e.above} (taken: ${e.taken.join(", ")})`,
+    SUGGEST,
+    { actual: s, expected: `${e.stem}-v<n>.html, n > ${e.above}, not in [${e.taken.join(", ")}]` },
+  );
+}
+
 // --- reach (from the plan alone) -------------------------------------------------------------------
+
+function recordChainShow(
+  out: Set<string>,
+  plan: Plan,
+  a: Plan[number],
+  e: Extract<Expected["shows"][number], { kind: "shown" }>,
+): void {
+  if (a.replacesKind !== "none") out.add(`replaces-${a.replacesKind}`);
+  if (e.continues === null) out.add("first-of-stem");
+  else {
+    out.add("continues");
+    const from = plan.find((p) => p.name === e.continues)!;
+    if (from.stem === a.stem && from.version < a.version - 1) out.add("skips-missing-version");
+    if (plan.slice(0, e.i).some((p) => p.stem === from.stem && p.version === from.version && p.name !== from.name))
+      out.add("same-version-twice");
+  }
+  if (plan.slice(0, e.i).some((p) => p.stem === a.stem && p.version > a.version)) out.add("higher-shown-first");
+}
 
 function chainStates(plan: Plan, expected: Expected, kinds: ReplacesKind[]): string[] {
   const out = new Set<string>();
   for (const e of expected.shows) {
     const a = plan[e.i]!;
     if (e.kind !== "shown" || !kinds.includes(a.replacesKind)) continue;
-    if (a.replacesKind !== "none") out.add(`replaces-${a.replacesKind}`);
-    if (e.continues === null) out.add("first-of-stem");
-    else {
-      out.add("continues");
-      const from = plan.find((p) => p.name === e.continues)!;
-      if (from.stem === a.stem && from.version < a.version - 1) out.add("skips-missing-version");
-      if (plan.slice(0, e.i).some((p) => p.stem === from.stem && p.version === from.version && p.name !== from.name)) out.add("same-version-twice");
-    }
-    if (plan.slice(0, e.i).some((p) => p.stem === a.stem && p.version > a.version)) out.add("higher-shown-first");
+    recordChainShow(out, plan, a, e);
   }
   return [...out];
 }
@@ -252,8 +343,16 @@ describe("screen version chain", () => {
       ...common,
       states: ["continues", "first-of-stem", "skips-missing-version", "higher-shown-first", "same-version-twice"],
       constructed: [
-        { name: "gap and out of order", enters: ["continues", "first-of-stem", "skips-missing-version", "higher-shown-first"], build: (): History => steps([0, 1, -1], [0, 3, -1], [0, 2, -1]) },
-        { name: "same version twice", enters: ["continues", "same-version-twice"], build: (): History => steps([1, 1, -1], [1, 1, -1, 1], [1, 2, -1], [0, 2, -1], [0, 2, -1, 1], [0, 3, -1]) },
+        {
+          name: "gap and out of order",
+          enters: ["continues", "first-of-stem", "skips-missing-version", "higher-shown-first"],
+          build: (): History => steps([0, 1, -1], [0, 3, -1], [0, 2, -1]),
+        },
+        {
+          name: "same version twice",
+          enters: ["continues", "same-version-twice"],
+          build: (): History => steps([1, 1, -1], [1, 1, -1, 1], [1, 2, -1], [0, 2, -1], [0, 2, -1, 1], [0, 3, -1]),
+        },
       ],
     },
     resolve,
@@ -266,13 +365,26 @@ describe("screen version chain", () => {
         name: "continues nothing",
         law: CLOSEST,
         history: { constructed: "gap and out of order" },
-        corrupt: (trace) => trace.map((o) => (o.checkpoint === "show" && (o.value as { i: number }).i === 1 ? { ...o, value: { i: 1, replaces: null, carryFrom: null, carried: null } } : o)),
+        corrupt: (trace) =>
+          trace.map((o) =>
+            o.checkpoint === "show" && (o.value as { i: number }).i === 1
+              ? { ...o, value: { i: 1, replaces: null, carryFrom: null, carried: null } }
+              : o,
+          ),
       },
       {
         name: "continues the first shown of two",
         law: CLOSEST,
         history: { constructed: "same version twice" },
-        corrupt: (trace) => trace.map((o) => (o.checkpoint === "show" && (o.value as { i: number }).i === 5 ? { ...o, value: { i: 5, replaces: "layout-v2.html", carryFrom: "layout-v2.html", carried: ["layout-v2.html"] } } : o)),
+        corrupt: (trace) =>
+          trace.map((o) =>
+            o.checkpoint === "show" && (o.value as { i: number }).i === 5
+              ? {
+                  ...o,
+                  value: { i: 5, replaces: "layout-v2.html", carryFrom: "layout-v2.html", carried: ["layout-v2.html"] },
+                }
+              : o,
+          ),
       },
     ],
   });
@@ -289,7 +401,13 @@ describe("screen version chain", () => {
       ...common,
       states: ["replaces-shown", "replaces-unknown", "replaces-self"],
       measured: ["continues", "first-of-stem", "skips-missing-version", "higher-shown-first", "same-version-twice"],
-      constructed: [{ name: "each kind of replaces", enters: ["replaces-shown", "replaces-unknown", "replaces-self"], build: (): History => steps([0, 1, -1], [1, 1, -1], [1, 2, 0], [0, 2, -2], [0, 3, -3]) }],
+      constructed: [
+        {
+          name: "each kind of replaces",
+          enters: ["replaces-shown", "replaces-unknown", "replaces-self"],
+          build: (): History => steps([0, 1, -1], [1, 1, -1], [1, 2, 0], [0, 2, -2], [0, 3, -3]),
+        },
+      ],
     },
     resolve,
     model,
@@ -301,7 +419,12 @@ describe("screen version chain", () => {
         name: "name rule instead of replaces",
         law: REPLACES,
         history: { constructed: "each kind of replaces" },
-        corrupt: (trace) => trace.map((o) => (o.checkpoint === "show" && (o.value as { i: number }).i === 2 ? { ...o, value: { i: 2, replaces: "a.html", carryFrom: "a.html", carried: ["a.html"] } } : o)),
+        corrupt: (trace) =>
+          trace.map((o) =>
+            o.checkpoint === "show" && (o.value as { i: number }).i === 2
+              ? { ...o, value: { i: 2, replaces: "a.html", carryFrom: "a.html", carried: ["a.html"] } }
+              : o,
+          ),
       },
     ],
   });
@@ -317,7 +440,13 @@ describe("screen version chain", () => {
     histories: {
       ...common,
       states: ["bare", "versioned"],
-      constructed: [{ name: "bare then versioned", enters: ["bare", "versioned"], build: (): History => steps([0, 1, -1], [0, 2, -1]) }],
+      constructed: [
+        {
+          name: "bare then versioned",
+          enters: ["bare", "versioned"],
+          build: (): History => steps([0, 1, -1], [0, 2, -1]),
+        },
+      ],
     },
     resolve,
     model,
@@ -337,7 +466,12 @@ describe("screen version chain", () => {
         name: "two versions up",
         law: MIX_NEXT,
         history: { constructed: "bare then versioned" },
-        corrupt: (trace) => trace.map((o) => (o.checkpoint === "mix-next" && (o.value as { i: number }).i === 0 ? { ...o, value: { i: 0, name: "layout-v3.html" } } : o)),
+        corrupt: (trace) =>
+          trace.map((o) =>
+            o.checkpoint === "mix-next" && (o.value as { i: number }).i === 0
+              ? { ...o, value: { i: 0, name: "layout-v3.html" } }
+              : o,
+          ),
       },
     ],
   });
@@ -353,7 +487,13 @@ describe("screen version chain", () => {
     histories: {
       ...common,
       states: ["taken-bare", "taken-versioned", "taken-with-later-version"],
-      constructed: [{ name: "reuse after later versions", enters: ["taken-bare", "taken-versioned", "taken-with-later-version"], build: (): History => steps([0, 1, -1], [0, 2, -1], [0, 2, -1], [0, 1, -1]) }],
+      constructed: [
+        {
+          name: "reuse after later versions",
+          enters: ["taken-bare", "taken-versioned", "taken-with-later-version"],
+          build: (): History => steps([0, 1, -1], [0, 2, -1], [0, 2, -1], [0, 1, -1]),
+        },
+      ],
     },
     resolve,
     model,
@@ -362,7 +502,8 @@ describe("screen version chain", () => {
       for (const e of expected.shows) {
         if (e.kind !== "taken") continue;
         out.add(e.above === 1 ? "taken-bare" : "taken-versioned");
-        if (plan.slice(0, e.i).some((p) => p.stem === e.stem && p.version > e.above)) out.add("taken-with-later-version");
+        if (plan.slice(0, e.i).some((p) => p.stem === e.stem && p.version > e.above))
+          out.add("taken-with-later-version");
       }
       return [...out];
     },
@@ -370,17 +511,8 @@ describe("screen version chain", () => {
     check: (plan, trace, expected) => {
       for (const e of expected.shows) {
         if (e.kind !== "taken") continue;
-        const name = plan[e.i]!.name;
-        const shown = one(trace, "show", e.i, SUGGEST);
-        if (isVerdict(shown)) return shown;
-        if (!("refused" in (shown.value as object))) return violation("show", `${name} was shown again; a shown name is never reused`, SUGGEST);
-        const got = one(trace, "suggest", e.i, SUGGEST);
-        if (isVerdict(got)) return got;
-        const s = (got.value as { name: string | null }).name;
-        // The allowed set: <stem>-v<n>.html with n above the taken version, valid, and not shown yet.
-        const m = s === null ? null : new RegExp(`^${e.stem.replace(/[-]/g, "\\-")}-v([1-9][0-9]*)\\.html$`).exec(s);
-        const ok = s !== null && VALID_NAME.test(s) && !e.taken.includes(s) && m !== null && Number(m[1]) > e.above;
-        if (!ok) return violation("suggest", `for taken ${name} the error suggests ${s ?? "nothing"}; owed a free, valid ${e.stem}-v<n>.html with n > ${e.above} (taken: ${e.taken.join(", ")})`, SUGGEST, { actual: s, expected: `${e.stem}-v<n>.html, n > ${e.above}, not in [${e.taken.join(", ")}]` });
+        const v = checkTakenShow(plan[e.i]!.name, trace, e);
+        if (v) return v;
       }
       return pass;
     },
@@ -389,7 +521,12 @@ describe("screen version chain", () => {
         name: "suggests a taken name",
         law: SUGGEST,
         history: { constructed: "reuse after later versions" },
-        corrupt: (trace) => trace.map((o) => (o.checkpoint === "suggest" && (o.value as { i: number }).i === 3 ? { ...o, value: { i: 3, name: "layout-v2.html" } } : o)),
+        corrupt: (trace) =>
+          trace.map((o) =>
+            o.checkpoint === "suggest" && (o.value as { i: number }).i === 3
+              ? { ...o, value: { i: 3, name: "layout-v2.html" } }
+              : o,
+          ),
       },
     ],
   });
@@ -405,7 +542,13 @@ describe("screen version chain", () => {
     histories: {
       ...common,
       states: ["bare", "versioned", "multi-digit", "v-inside-stem", "long-stem"],
-      constructed: [{ name: "every name shape", enters: ["bare", "versioned", "multi-digit", "v-inside-stem", "long-stem"], build: (): History => steps([0, 1, -1], [2, 12, -1], [3, 2, -1]) }],
+      constructed: [
+        {
+          name: "every name shape",
+          enters: ["bare", "versioned", "multi-digit", "v-inside-stem", "long-stem"],
+          build: (): History => steps([0, 1, -1], [2, 12, -1], [3, 2, -1]),
+        },
+      ],
     },
     resolve,
     model,
@@ -424,7 +567,13 @@ describe("screen version chain", () => {
       for (const e of expected.reads) {
         const got = one(trace, "read", e.i, READ);
         if (isVerdict(got)) return got;
-        const v = differs("read", READ, got.value, e, `${plan[e.i]!.name} reads back as stem ${e.stem}, version ${e.version}`);
+        const v = differs(
+          "read",
+          READ,
+          got.value,
+          e,
+          `${plan[e.i]!.name} reads back as stem ${e.stem}, version ${e.version}`,
+        );
         if (v) return v;
       }
       return pass;
@@ -434,7 +583,12 @@ describe("screen version chain", () => {
         name: "topic keeps the version",
         law: READ,
         history: { constructed: "every name shape" },
-        corrupt: (trace) => trace.map((o) => (o.checkpoint === "read" && (o.value as { i: number }).i === 1 ? { ...o, value: { ...(o.value as object), topic: "hdr-v2x-v12" } } : o)),
+        corrupt: (trace) =>
+          trace.map((o) =>
+            o.checkpoint === "read" && (o.value as { i: number }).i === 1
+              ? { ...o, value: { ...(o.value as object), topic: "hdr-v2x-v12" } }
+              : o,
+          ),
       },
     ],
   });

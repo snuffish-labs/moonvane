@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it } from "vitest";
-import type { FrameMsg } from "../../src/shared/frame-protocol";
 import { install } from "../../src/runtime/index";
+import type { FrameMsg } from "../../src/shared/frame-protocol";
 
 const SCREEN = `
 <main id="vc-screen">
@@ -15,7 +15,11 @@ const SCREEN = `
 let posted: FrameMsg[];
 const click = (el: Element) => el.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
 const score = (choice: string, criterion: string, n: number) =>
-  click(document.querySelector(`[data-choice="${choice}"] [aria-label="${criterion} for ${choice}"] [data-vc-score="${n}"]`)!);
+  click(
+    document.querySelector(
+      `[data-choice="${choice}"] [aria-label="${criterion} for ${choice}"] [data-vc-score="${n}"]`,
+    )!,
+  );
 
 beforeEach(() => {
   document.body.innerHTML = SCREEN;
@@ -35,11 +39,19 @@ describe("src/runtime: scoring matrix", () => {
     score("a", "Effort", 2);
     score("a", "Clarity", 3);
     score("b", "Effort", 1);
-    expect(rt.state()).toMatchObject({ choices: [], scores: { a: { Effort: 2, Clarity: 3 }, b: { Effort: 1 } }, labels: { a: "Plain", b: "Split" } });
+    expect(rt.state()).toMatchObject({
+      choices: [],
+      scores: { a: { Effort: 2, Clarity: 3 }, b: { Effort: 1 } },
+      labels: { a: "Plain", b: "Split" },
+    });
     expect(document.querySelector('[data-choice="a"] .vc-score-total')!.textContent).toBe("Total 5");
     const last = posted.filter((m) => m.type === "state").at(-1) as Extract<FrameMsg, { type: "state" }>;
     expect(last.summary).toBe("2 options scored");
-    expect(document.querySelector('[data-choice="a"] [aria-label="Effort for a"] [data-vc-score="2"]')!.getAttribute("aria-checked")).toBe("true");
+    expect(
+      document
+        .querySelector('[data-choice="a"] [aria-label="Effort for a"] [data-vc-score="2"]')!
+        .getAttribute("aria-checked"),
+    ).toBe("true");
     score("b", "Effort", 1);
     expect(rt.state().scores).toEqual({ a: { Effort: 2, Clarity: 3 } });
   });

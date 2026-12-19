@@ -21,7 +21,13 @@ describe("server/decisions/decision-log.ts", () => {
     const { log, md } = run();
     log.appendPick({ screen: "a.html", choices: ["x"], timestamp: 1 });
     expect(md()).toContain("1. a.html");
-    log.appendEvent({ type: "compare-approved", screen: "a.html", head: "0123456789abcdef", compare: "compare-a-1.html", timestamp: 2 });
+    log.appendEvent({
+      type: "compare-approved",
+      screen: "a.html",
+      head: "0123456789abcdef",
+      compare: "compare-a-1.html",
+      timestamp: 2,
+    });
     expect(md()).toContain("**Build approved:** at `0123456789ab`");
     expect(log.picks()).toHaveLength(1);
     expect(log.events("compare-approved")).toHaveLength(1);

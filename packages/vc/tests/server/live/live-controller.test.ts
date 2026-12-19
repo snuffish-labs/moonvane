@@ -1,19 +1,23 @@
-import { describe, expect, it, vi } from "vitest";
-import { Hub, type Client } from "../../../src/server/session/hub.js";
-import { SessionFiles } from "../../../src/server/session/session-files.js";
-import { AUTO_ALLOWED_TOOLS, OPEN_LIVE_TOOL } from "../../../src/server/agent/permissions.js";
-import { showScreenServer } from "../../../src/server/screens/show-screen.js";
-import type { ImageInput, ServerMsg } from "../../../src/shared/protocol.js";
-import type { LiveDeps } from "../../../src/server/session/live-controller.js";
-import type { RouteGate } from "../../../src/server/live/live-proxy.js";
-import { notesMessage } from "../../../src/server/screens/answer.js";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { describe, expect, it, vi } from "vitest";
+import { AUTO_ALLOWED_TOOLS, OPEN_LIVE_TOOL } from "../../../src/server/agent/permissions.js";
+import type { RouteGate } from "../../../src/server/live/live-proxy.js";
+import { notesMessage } from "../../../src/server/screens/answer.js";
+import { showScreenServer } from "../../../src/server/screens/show-screen.js";
+import { type Client, Hub } from "../../../src/server/session/hub.js";
+import type { LiveDeps } from "../../../src/server/session/live-controller.js";
+import { SessionFiles } from "../../../src/server/session/session-files.js";
+import type { ImageInput, ServerMsg } from "../../../src/shared/protocol.js";
 import { tempDir } from "../helpers.js";
 
 function setup(ask: (origin: string) => Promise<boolean> = async () => true, crop?: LiveDeps["crop"]) {
   const files = new SessionFiles(tempDir(), "app-session");
-  const hub = new Hub({ files, context: { cwd: "/repo", forkOf: null, sessionId: null }, screenUrl: (id) => `http://127.0.0.1:1/cap/x/${id}/` });
+  const hub = new Hub({
+    files,
+    context: { cwd: "/repo", forkOf: null, sessionId: null },
+    screenUrl: (id) => `http://127.0.0.1:1/cap/x/${id}/`,
+  });
   const got: ServerMsg[] = [];
   const client: Client = { send: (m) => got.push(m) };
   hub.connect(client);
@@ -21,13 +25,24 @@ function setup(ask: (origin: string) => Promise<boolean> = async () => true, cro
   const askOrigin = vi.fn(ask);
   let gate: RouteGate | null = null;
   hub.live.configure({
-    proxy: { origin: "http://127.0.0.1:7000", setTarget: (u) => targets.push(u ? u.origin : null), frameUrl: (u) => `http://127.0.0.1:7000${u.pathname}${u.search}`, setRouteGate: (g) => (gate = g) },
+    proxy: {
+      origin: "http://127.0.0.1:7000",
+      setTarget: (u) => targets.push(u ? u.origin : null),
+      frameUrl: (u) => `http://127.0.0.1:7000${u.pathname}${u.search}`,
+      setRouteGate: (g) => (gate = g),
+    },
     reservedPorts: () => [4000, 4001, 7000],
     askOrigin,
     ...(crop ? { crop } : {}),
   });
   const sends: { text: string; images: ImageInput[] }[] = [];
-  hub.attachAgent({ sessionId: null, isClosed: false, send: (text: string, _r?: string, images: ImageInput[] = []) => sends.push({ text, images }), interrupt: async () => {}, close: () => {} } as never);
+  hub.attachAgent({
+    sessionId: null,
+    isClosed: false,
+    send: (text: string, _r?: string, images: ImageInput[] = []) => sends.push({ text, images }),
+    interrupt: async () => {},
+    close: () => {},
+  } as never);
   return { hub, got, client, targets, askOrigin, sends, files, gate: () => gate! };
 }
 
@@ -35,11 +50,24 @@ describe("LiveController: open_live and the user's URL", () => {
   it("asks once per origin when Claude opens it, treating localhost and 127.0.0.1 as one", async () => {
     const { hub, got, targets, askOrigin } = setup();
     const r = await hub.live.open("http://localhost:5173/settings?tab=2", "claude");
-    expect(r).toMatchObject({ status: "opened", url: "http://localhost:5173/settings?tab=2", origin: "http://localhost:5173" });
+    expect(r).toMatchObject({
+      status: "opened",
+      url: "http://localhost:5173/settings?tab=2",
+      origin: "http://localhost:5173",
+    });
     expect(askOrigin).toHaveBeenCalledWith("http://localhost:5173");
     expect(targets).toEqual(["http://localhost:5173"]);
     const card = got.find((m) => m.type === "live");
-    expect(card).toEqual({ type: "live", live: { url: "http://127.0.0.1:7000/settings?tab=2", target: "http://localhost:5173/settings?tab=2", origin: "http://localhost:5173", rev: 1, by: "claude" } });
+    expect(card).toEqual({
+      type: "live",
+      live: {
+        url: "http://127.0.0.1:7000/settings?tab=2",
+        target: "http://localhost:5173/settings?tab=2",
+        origin: "http://localhost:5173",
+        rev: 1,
+        by: "claude",
+      },
+    });
     await hub.live.open("http://127.0.0.1:5173/", "claude");
     expect(askOrigin).toHaveBeenCalledTimes(1);
     await hub.live.open("http://127.0.0.1:5174/", "claude");
@@ -88,9 +116,22 @@ describe("LiveController: open_live and the user's URL", () => {
   });
 });
 
-const EL = { selector: "body > main > h1", text: "Welcome", html: "<h1>Welcome</h1>", styles: { color: "rgb(0, 0, 0)" }, source: { file: "src/Home.tsx", line: 3, via: "data-source" } };
+const EL = {
+  selector: "body > main > h1",
+  text: "Welcome",
+  html: "<h1>Welcome</h1>",
+  styles: { color: "rgb(0, 0, 0)" },
+  source: { file: "src/Home.tsx", line: 3, via: "data-source" },
+};
 const pick = (id: string, url = "http://127.0.0.1:7000/") => ({ kind: "pick", id, url, note: "", element: EL });
-const box = (id: string, url = "http://127.0.0.1:7000/") => ({ kind: "draw", id, url, note: "too tight", drawing: { x: 10, y: 20, w: 100, h: 40, width: 1280, note: "too tight", elements: [] }, elements: [EL] });
+const box = (id: string, url = "http://127.0.0.1:7000/") => ({
+  kind: "draw",
+  id,
+  url,
+  note: "too tight",
+  drawing: { x: 10, y: 20, w: 100, h: 40, width: 1280, note: "too tight", elements: [] },
+  elements: [EL],
+});
 
 describe("LiveController: the app's other local servers", () => {
   it("routes nothing until an app is open, then asks once per origin, however many calls wait", async () => {
@@ -141,10 +182,16 @@ describe("LiveController: the app's other local servers", () => {
 
 describe("LiveController: Send from the Live pane", () => {
   it("checks every note again, maps it to the app's URL, crops drawings and sends one chat message", async () => {
-    const crop = vi.fn(async (_url: string, shapes: unknown[]) => ({ shapes: shapes.map((s) => ({ drawing: { ...(s as object), image: "/tmp/x.png" } as never, png: "iVBORw0KGgo=" })) }));
+    const crop = vi.fn(async (_url: string, shapes: unknown[]) => ({
+      shapes: shapes.map((s) => ({ drawing: { ...(s as object), image: "/tmp/x.png" } as never, png: "iVBORw0KGgo=" })),
+    }));
     const { hub, client, got, sends, files } = setup(undefined, crop);
     await hub.live.open("http://localhost:5173/", "user");
-    hub.handle(client, { type: "live-submit", annotations: [pick("pick-1"), box("draw-1", "http://127.0.0.1:7000/settings?x=1")], message: "Tidy it" });
+    hub.handle(client, {
+      type: "live-submit",
+      annotations: [pick("pick-1"), box("draw-1", "http://127.0.0.1:7000/settings?x=1")],
+      message: "Tidy it",
+    });
     await vi.waitFor(() => expect(sends).toHaveLength(1));
     expect(crop).toHaveBeenCalledWith("http://localhost:5173/settings?x=1", [expect.objectContaining({ w: 100 })]);
     expect(sends[0]!.text).toContain("on their running app at http://localhost:5173:");
@@ -158,7 +205,8 @@ describe("LiveController: Send from the Live pane", () => {
 
   it("refuses a note from another origin, a malformed one, too many, or with no app open; nothing is sent", async () => {
     const { hub, client, got, sends } = setup();
-    const errors = () => got.filter((m): m is Extract<ServerMsg, { type: "error" }> => m.type === "error").map((m) => m.message);
+    const errors = () =>
+      got.filter((m): m is Extract<ServerMsg, { type: "error" }> => m.type === "error").map((m) => m.message);
     hub.handle(client, { type: "live-submit", annotations: [pick("pick-1")], message: "" });
     await vi.waitFor(() => expect(errors().at(-1)).toMatch(/No app is open/));
     await hub.live.open("http://localhost:5173/", "user");
@@ -166,7 +214,11 @@ describe("LiveController: Send from the Live pane", () => {
     await vi.waitFor(() => expect(errors().at(-1)).toMatch(/malformed or from another page/));
     hub.handle(client, { type: "live-submit", annotations: [{ ...pick("pick-1"), kind: "approve" }], message: "" });
     await vi.waitFor(() => expect(errors()).toHaveLength(3));
-    hub.handle(client, { type: "live-submit", annotations: Array.from({ length: 51 }, (_, i) => pick(`pick-${i}`)), message: "" });
+    hub.handle(client, {
+      type: "live-submit",
+      annotations: Array.from({ length: 51 }, (_, i) => pick(`pick-${i}`)),
+      message: "",
+    });
     await vi.waitFor(() => expect(errors().at(-1)).toMatch(/at most 50/));
     hub.handle(client, { type: "live-submit", annotations: [], message: "  " });
     await vi.waitFor(() => expect(errors().at(-1)).toMatch(/Nothing to send/));
@@ -193,7 +245,24 @@ describe("LiveController: Send from the Live pane", () => {
       origin: "http://localhost:3000",
       items: [
         { kind: "comment", id: "c", url: "http://localhost:3000/a", note: " bigger ", element: EL },
-        { kind: "draw", id: "d", url: "http://localhost:3000/a", note: "", drawing: { kind: "mark", x: 0, y: 0, w: 5, h: 5, width: 800, note: "", elements: [], arrows: [{ from: [0, 0], to: [5, 5], fromElement: "#a", toElement: "#b" }] }, elements: [] },
+        {
+          kind: "draw",
+          id: "d",
+          url: "http://localhost:3000/a",
+          note: "",
+          drawing: {
+            kind: "mark",
+            x: 0,
+            y: 0,
+            w: 5,
+            h: 5,
+            width: 800,
+            note: "",
+            elements: [],
+            arrows: [{ from: [0, 0], to: [5, 5], fromElement: "#a", toElement: "#b" }],
+          },
+          elements: [],
+        },
       ],
       message: "",
       imageOf: [null, null],

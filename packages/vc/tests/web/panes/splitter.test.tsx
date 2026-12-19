@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { App } from "../../../src/web/App";
 import "../setup-ui-sdk";
 import { clampRail, RAIL_DEFAULT, RAIL_MIN, savedRailWidth } from "../../../src/web/panes/Splitter";
-import { testSession, testChat, testStarting } from "../session";
+import { testChat, testSession, testStarting } from "../session";
 
 describe("chat rail splitter", () => {
   beforeEach(() => localStorage.clear());

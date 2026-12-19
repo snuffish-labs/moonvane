@@ -1,7 +1,7 @@
 import { createRequire } from "node:module";
 import type { Page } from "playwright-core";
 import { afterAll, afterEach, describe, expect, it } from "vitest";
-import { canRun, closeBrowser, frame, openApp, type App } from "./harness.js";
+import { type App, canRun, closeBrowser, frame, openApp } from "./harness.js";
 
 // axe-core is Klådler's dev dependency (its visual check), hoisted to the workspace root.
 const axeSource = (createRequire(import.meta.url)("axe-core") as { source: string }).source;
@@ -26,12 +26,20 @@ async function issues(page: Page, where: string): Promise<string[]> {
     if (!(await page.evaluate<boolean>("Boolean(window.axe)"))) await page.addScriptTag({ content: axeSource });
     // A string script: tests typecheck without the DOM lib.
     const results = (await page.evaluate(`axe.run({ exclude: [["iframe.screen-frame"]] })`)) as {
-      violations: { id: string; impact: string | null; nodes: { target: string[]; html: string; failureSummary?: string }[] }[];
+      violations: {
+        id: string;
+        impact: string | null;
+        nodes: { target: string[]; html: string; failureSummary?: string }[];
+      }[];
     };
     found.push(
       ...results.violations
         .filter((v) => v.impact === "serious" || v.impact === "critical")
-        .flatMap((v) => v.nodes.map((n) => `${where} (${colorScheme}): ${v.id} ${n.target.join(" ")} ${n.failureSummary ?? ""} ${n.html}`)),
+        .flatMap((v) =>
+          v.nodes.map(
+            (n) => `${where} (${colorScheme}): ${v.id} ${n.target.join(" ")} ${n.failureSummary ?? ""} ${n.html}`,
+          ),
+        ),
     );
   }
   return found;
@@ -76,7 +84,9 @@ describe.skipIf(!canRun)("end to end: accessibility of a session in the window",
 
     // Main's queue, as Needs you gets it: the session's own waiting cards.
     const waiting = hub.cards.cards().map((card) => ({ sessionId: "1", card }));
-    await page.addInitScript(`window.kladler.needsYou.onQueue = (fn) => { fn(${JSON.stringify(waiting)}, []); return () => {}; };`);
+    await page.addInitScript(
+      `window.kladler.needsYou.onQueue = (fn) => { fn(${JSON.stringify(waiting)}, []); return () => {}; };`,
+    );
     await page.reload();
     await page.waitForLoadState("networkidle");
     await page.keyboard.press("Control+0");

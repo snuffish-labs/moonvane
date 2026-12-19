@@ -1,5 +1,5 @@
 import { afterAll, afterEach, describe, expect, it } from "vitest";
-import { canRun, closeBrowser, openApp, type App } from "./harness.js";
+import { type App, canRun, closeBrowser, openApp } from "./harness.js";
 
 let app: App | null = null;
 afterEach(async () => {

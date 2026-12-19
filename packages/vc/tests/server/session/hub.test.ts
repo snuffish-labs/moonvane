@@ -1,17 +1,23 @@
-import { decisionLog } from "../../../src/server/decisions/decision-log.js";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { Hub, type AgentLike, type Client, type SessionControl } from "../../../src/server/session/hub.js";
+import { decisionLog } from "../../../src/server/decisions/decision-log.js";
+import { type AgentLike, type Client, Hub, type SessionControl } from "../../../src/server/session/hub.js";
+import { SessionFiles } from "../../../src/server/session/session-files.js";
 import { shellQuote } from "../../../src/server/util/shell-quote.js";
 import { CAPS, type ServerMsg } from "../../../src/shared/protocol.js";
-import { SessionFiles } from "../../../src/server/session/session-files.js";
 import { FakeClock, tempDir } from "../helpers.js";
 
 function setup(forkOf: string | null = "11111111-2222-3333-4444-555555555555") {
   const clock = new FakeClock();
   const files = new SessionFiles(tempDir(), "s1");
-  const hub = new Hub({ files, context: { cwd: "/home/u/my repo-x", forkOf, sessionId: null }, screenUrl: (id) => `/cap/c/${id}`, clock, graceMs: 30_000 });
+  const hub = new Hub({
+    files,
+    context: { cwd: "/home/u/my repo-x", forkOf, sessionId: null },
+    screenUrl: (id) => `/cap/c/${id}`,
+    clock,
+    graceMs: 30_000,
+  });
   return { hub, clock, files };
 }
 
@@ -21,7 +27,10 @@ function tab(): Client & { got: ServerMsg[] } {
 }
 
 const approval = (hub: Hub) =>
-  hub.cards.canUseTool("Bash", { command: "rm -rf build" }, { signal: new AbortController().signal, toolUseID: "t" } as never);
+  hub.cards.canUseTool("Bash", { command: "rm -rf build" }, {
+    signal: new AbortController().signal,
+    toolUseID: "t",
+  } as never);
 
 describe("server/hub.ts lifecycle", () => {
   it("WS close: after the grace period approvals are denied and the screen is cancelled", async () => {
@@ -67,7 +76,8 @@ describe("server/hub.ts lifecycle", () => {
     hub.handle(a, { type: "answer", id, answer: { decision: "allow" } });
     hub.handle(b, { type: "answer", id, answer: { decision: "deny" } });
     expect(await pending).toMatchObject({ behavior: "allow" });
-    for (const t of [a, b]) expect(t.got).toContainEqual({ type: "card-closed", id, outcome: { answer: { decision: "allow" } } });
+    for (const t of [a, b])
+      expect(t.got).toContainEqual({ type: "card-closed", id, outcome: { answer: { decision: "allow" } } });
     expect(b.got.some((m) => m.type === "error")).toBe(false);
   });
 });
@@ -79,7 +89,14 @@ describe("server/hub.ts screens", () => {
     hub.connect(a);
     const shown = hub.screens.show("layout.html", "<p>x</p>");
     const id = hub.screens.current()!.id;
-    const result = { choices: ["b"], fields: { name: "Ada" }, ranks: { prio: ["x", "y"] }, sliders: { size: 3 }, comments: [{ selector: "#hdr", note: "taller" }], message: "go" };
+    const result = {
+      choices: ["b"],
+      fields: { name: "Ada" },
+      ranks: { prio: ["x", "y"] },
+      sliders: { size: 3 },
+      comments: [{ selector: "#hdr", note: "taller" }],
+      message: "go",
+    };
     hub.handle(a, { type: "screen-event", id, event: { type: "click", choice: "b" } });
     hub.handle(a, { type: "screen-submit", id, result });
     expect(await shown).toEqual({ status: "sent", file: "layout.html", result });
@@ -94,12 +111,18 @@ describe("server/hub.ts screens", () => {
     const { hub, files } = setup();
     const a = tab();
     hub.connect(a);
-    for (const [file, pick] of [["a.html", "x"], ["b.html", "y"]] as const) {
+    for (const [file, pick] of [
+      ["a.html", "x"],
+      ["b.html", "y"],
+    ] as const) {
       const shown = hub.screens.show(file, "<p>x</p>");
       hub.handle(a, { type: "screen-submit", id: hub.screens.current()!.id, result: { choices: [pick] } });
       await shown;
     }
-    const lines = readFileSync(files.dir + "/results.jsonl", "utf8").trim().split("\n").map((l) => JSON.parse(l));
+    const lines = readFileSync(files.dir + "/results.jsonl", "utf8")
+      .trim()
+      .split("\n")
+      .map((l) => JSON.parse(l));
     expect(lines).toHaveLength(2);
     expect(lines.map((l) => l.choices)).toEqual([["x"], ["y"]]);
     expect(JSON.parse(readFileSync(files.resultPath, "utf8"))).toMatchObject({ screen: "b.html", choices: ["y"] });
@@ -109,22 +132,46 @@ describe("server/hub.ts screens", () => {
   it("each pick line carries titles, the recommendation, whether it was followed and the HEAD at show time", async () => {
     const files = new SessionFiles(tempDir(), "s1");
     let sha = "1111111111111111111111111111111111111111";
-    const hub = new Hub({ files, context: { cwd: "/repo", forkOf: null, sessionId: null }, screenUrl: (id) => `/cap/c/${id}`, headSha: async () => sha });
+    const hub = new Hub({
+      files,
+      context: { cwd: "/repo", forkOf: null, sessionId: null },
+      screenUrl: (id) => `/cap/c/${id}`,
+      headSha: async () => sha,
+    });
     const a = tab();
     hub.connect(a);
     const first = hub.screens.show("a.html", "<p>a</p>");
     await Promise.resolve();
     // HEAD moves after the screen was shown: the line keeps the commit the pick was made against.
     sha = "2222222222222222222222222222222222222222";
-    hub.handle(a, { type: "screen-submit", id: hub.screens.current()!.id, result: { choices: ["a"], recommended: ["b"], labels: { a: "Sidebar", b: "Toolbar" }, message: "why" } });
-    expect(await first).toMatchObject({ status: "sent", result: { labels: { a: "Sidebar", b: "Toolbar" }, recommended: ["b"] } });
+    hub.handle(a, {
+      type: "screen-submit",
+      id: hub.screens.current()!.id,
+      result: { choices: ["a"], recommended: ["b"], labels: { a: "Sidebar", b: "Toolbar" }, message: "why" },
+    });
+    expect(await first).toMatchObject({
+      status: "sent",
+      result: { labels: { a: "Sidebar", b: "Toolbar" }, recommended: ["b"] },
+    });
     const second = hub.screens.show("b.html", "<p>b</p>");
     await Promise.resolve();
-    hub.handle(a, { type: "screen-submit", id: hub.screens.current()!.id, result: { choices: ["b"], recommended: ["b"], labels: { b: "Toolbar" } } });
+    hub.handle(a, {
+      type: "screen-submit",
+      id: hub.screens.current()!.id,
+      result: { choices: ["b"], recommended: ["b"], labels: { b: "Toolbar" } },
+    });
     await second;
-    const lines = readFileSync(files.dir + "/results.jsonl", "utf8").trim().split("\n").map((l) => JSON.parse(l));
+    const lines = readFileSync(files.dir + "/results.jsonl", "utf8")
+      .trim()
+      .split("\n")
+      .map((l) => JSON.parse(l));
     expect(lines.map((l) => l.screen)).toEqual(["a.html", "b.html"]);
-    expect(lines[0]).toMatchObject({ labels: { a: "Sidebar", b: "Toolbar" }, recommended: ["b"], followedRecommendation: false, head: "1111111111111111111111111111111111111111" });
+    expect(lines[0]).toMatchObject({
+      labels: { a: "Sidebar", b: "Toolbar" },
+      recommended: ["b"],
+      followedRecommendation: false,
+      head: "1111111111111111111111111111111111111111",
+    });
     expect(lines[1]).toMatchObject({ followedRecommendation: true, head: "2222222222222222222222222222222222222222" });
     const md = readFileSync(files.dir + "/decisions.md", "utf8");
     expect(md).toContain("## 1. a.html");
@@ -134,13 +181,21 @@ describe("server/hub.ts screens", () => {
 
   it("a pick sent before HEAD was read logs head null", async () => {
     const files = new SessionFiles(tempDir(), "s1");
-    const hub = new Hub({ files, context: { cwd: "/repo", forkOf: null, sessionId: null }, screenUrl: (id) => `/cap/c/${id}`, headSha: () => new Promise(() => {}) });
+    const hub = new Hub({
+      files,
+      context: { cwd: "/repo", forkOf: null, sessionId: null },
+      screenUrl: (id) => `/cap/c/${id}`,
+      headSha: () => new Promise(() => {}),
+    });
     const a = tab();
     hub.connect(a);
     const shown = hub.screens.show("a.html", "<p>a</p>");
     hub.handle(a, { type: "screen-submit", id: hub.screens.current()!.id, result: { choices: ["a"] } });
     await shown;
-    expect(JSON.parse(readFileSync(files.resultPath, "utf8"))).toMatchObject({ head: null, followedRecommendation: null });
+    expect(JSON.parse(readFileSync(files.resultPath, "utf8"))).toMatchObject({
+      head: null,
+      followedRecommendation: null,
+    });
   });
 
   it("a second show_screen supersedes the first", async () => {
@@ -159,7 +214,12 @@ describe("server/hub.ts screens", () => {
     hub.connect(a);
     const shown = hub.screens.show("a.html", "<p>a</p>");
     const id = hub.screens.current()!.id;
-    hub.handle(a, { type: "screen-submit", id, result: { choices: ["a"] }, images: [{ mimeType: "text/plain", data: "QUJD" }] });
+    hub.handle(a, {
+      type: "screen-submit",
+      id,
+      result: { choices: ["a"] },
+      images: [{ mimeType: "text/plain", data: "QUJD" }],
+    });
     expect(a.got.filter((m) => m.type === "error")).toHaveLength(1);
     expect(hub.screens.current()?.id).toBe(id);
     const images = [{ mimeType: "image/png", data: "iVBORw==" }];
@@ -262,16 +322,30 @@ describe("server/hub.ts Back to CLI", () => {
     });
     const hub = new Hub({
       files,
-      context: { cwd: "/home/u/r", forkOf: "11111111-2222-3333-4444-555555555555", sessionId: null, returnTo: "desktop" },
+      context: {
+        cwd: "/home/u/r",
+        forkOf: "11111111-2222-3333-4444-555555555555",
+        sessionId: null,
+        returnTo: "desktop",
+      },
       screenUrl: (id) => `/cap/c/${id}`,
       openApp,
     });
     const a = tab();
     hub.connect(a);
-    hub.attachAgent({ sessionId: "99999999-8888-7777-6666-555555555555", send: vi.fn(), interrupt: vi.fn(async () => {}), close: () => order.push("close") });
+    hub.attachAgent({
+      sessionId: "99999999-8888-7777-6666-555555555555",
+      send: vi.fn(),
+      interrupt: vi.fn(async () => {}),
+      close: () => order.push("close"),
+    });
     const h = await hub.backToCli();
     expect(order).toEqual(["close", "open claude://resume?session=99999999-8888-7777-6666-555555555555"]);
-    expect(h).toMatchObject({ returnTo: "desktop", appUrl: "claude://resume?session=99999999-8888-7777-6666-555555555555", openedApp: true });
+    expect(h).toMatchObject({
+      returnTo: "desktop",
+      appUrl: "claude://resume?session=99999999-8888-7777-6666-555555555555",
+      openedApp: true,
+    });
     expect(h.command).toBe("cd /home/u/r && claude --resume 99999999-8888-7777-6666-555555555555");
     expect(a.got.at(-1)).toMatchObject({ type: "handover", handover: { openedApp: true } });
   });
@@ -287,12 +361,21 @@ describe("server/hub.ts Back to CLI", () => {
     });
     hub.attachAgent({ sessionId: null, send: vi.fn(), interrupt: vi.fn(async () => {}), close: vi.fn() });
     const h = await hub.backToCli();
-    expect(h).toMatchObject({ returnTo: "desktop", appUrl: "claude://resume?session=11111111-2222-3333-4444-555555555555", openedApp: false });
+    expect(h).toMatchObject({
+      returnTo: "desktop",
+      appUrl: "claude://resume?session=11111111-2222-3333-4444-555555555555",
+      openedApp: false,
+    });
   });
 
   it("started from a terminal: never opens the app", async () => {
     const openApp = vi.fn(async () => true);
-    const hub = new Hub({ files: new SessionFiles(tempDir(), "s1"), context: { cwd: "/r", forkOf: "11111111-2222-3333-4444-555555555555", sessionId: null }, screenUrl: (id) => `/cap/c/${id}`, openApp });
+    const hub = new Hub({
+      files: new SessionFiles(tempDir(), "s1"),
+      context: { cwd: "/r", forkOf: "11111111-2222-3333-4444-555555555555", sessionId: null },
+      screenUrl: (id) => `/cap/c/${id}`,
+      openApp,
+    });
     hub.attachAgent({ sessionId: null, send: vi.fn(), interrupt: vi.fn(async () => {}), close: vi.fn() });
     const h = await hub.backToCli();
     expect(openApp).not.toHaveBeenCalled();
@@ -314,7 +397,12 @@ describe("server/hub.ts Back to CLI", () => {
         return true;
       },
     });
-    hub.attachAgent({ sessionId: COPY, send: vi.fn(), interrupt: vi.fn(async () => {}), close: () => order.push("close") });
+    hub.attachAgent({
+      sessionId: COPY,
+      send: vi.fn(),
+      interrupt: vi.fn(async () => {}),
+      close: () => order.push("close"),
+    });
     void hub.screens.show("layout.html", "<p>x</p>");
     const h = await hub.backToCli();
     expect(order).toEqual(["close", `open claude://code/continue?session=local_${ORIG}`]);
@@ -332,20 +420,46 @@ describe("server/hub.ts Back to CLI", () => {
   it("vc ran a copy and --back-to copy: hands over the copy as before, with no note", async () => {
     const files = new SessionFiles(tempDir(), "s1");
     const ORIG = "11111111-2222-3333-4444-555555555555";
-    const hub = new Hub({ files, context: { cwd: "/r", forkOf: ORIG, sessionId: null, origin: ORIG }, backTo: "copy", screenUrl: (id) => `/cap/c/${id}` });
-    hub.attachAgent({ sessionId: "99999999-8888-7777-6666-555555555555", send: vi.fn(), interrupt: vi.fn(async () => {}), close: vi.fn() });
+    const hub = new Hub({
+      files,
+      context: { cwd: "/r", forkOf: ORIG, sessionId: null, origin: ORIG },
+      backTo: "copy",
+      screenUrl: (id) => `/cap/c/${id}`,
+    });
+    hub.attachAgent({
+      sessionId: "99999999-8888-7777-6666-555555555555",
+      send: vi.fn(),
+      interrupt: vi.fn(async () => {}),
+      close: vi.fn(),
+    });
     const h = await hub.backToCli();
-    expect(h).toMatchObject({ sessionId: "99999999-8888-7777-6666-555555555555", toOriginal: false, copyId: null, handback: null, originalId: ORIG });
+    expect(h).toMatchObject({
+      sessionId: "99999999-8888-7777-6666-555555555555",
+      toOriginal: false,
+      copyId: null,
+      handback: null,
+      originalId: ORIG,
+    });
     expect(existsSync(join(files.dir, "handback.md"))).toBe(false);
   });
 
   it("vc ran a copy but no turn yet: back to the original with no copy and no note", async () => {
     const files = new SessionFiles(tempDir(), "s1");
     const ORIG = "11111111-2222-3333-4444-555555555555";
-    const hub = new Hub({ files, context: { cwd: "/r", forkOf: ORIG, sessionId: null, returnTo: "desktop", origin: ORIG }, screenUrl: (id) => `/cap/c/${id}` });
+    const hub = new Hub({
+      files,
+      context: { cwd: "/r", forkOf: ORIG, sessionId: null, returnTo: "desktop", origin: ORIG },
+      screenUrl: (id) => `/cap/c/${id}`,
+    });
     hub.attachAgent({ sessionId: null, send: vi.fn(), interrupt: vi.fn(async () => {}), close: vi.fn() });
     const h = await hub.backToCli();
-    expect(h).toMatchObject({ sessionId: ORIG, toOriginal: true, copyId: null, handback: null, appUrl: `claude://resume?session=${ORIG}` });
+    expect(h).toMatchObject({
+      sessionId: ORIG,
+      toOriginal: true,
+      copyId: null,
+      handback: null,
+      appUrl: `claude://resume?session=${ORIG}`,
+    });
   });
 
   it("after hand-over, messages are refused", async () => {
@@ -369,19 +483,26 @@ const chunkOf = (m: ServerMsg) => (m.type === "agui" ? (m.chunk as { type: strin
 const chunks = (got: ServerMsg[]) => got.map(chunkOf).filter((c): c is NonNullable<typeof c> => c !== null);
 const snapshots = (got: ServerMsg[]) => chunks(got).filter((c) => c.type === "MESSAGES_SNAPSHOT");
 type Msg = { role: string; parts: { type: string; content?: string }[]; metadata?: Record<string, unknown> };
-const texts = (messages: unknown) => (messages as Msg[]).map((m) => `${m.role}:${m.parts.map((p) => p.content ?? p.type).join("")}`);
-const runError = (over: Record<string, unknown>) => ({ type: "RUN_ERROR", message: "", timestamp: 1, ...over }) as never;
+const texts = (messages: unknown) =>
+  (messages as Msg[]).map((m) => `${m.role}:${m.parts.map((p) => p.content ?? p.type).join("")}`);
+const runError = (over: Record<string, unknown>) =>
+  ({ type: "RUN_ERROR", message: "", timestamp: 1, ...over }) as never;
 
 function withAgent(hub: Hub) {
   const sent: { text: string; runId?: string | undefined }[] = [];
-  hub.attachAgent({ sessionId: null, send: (text, runId) => void sent.push({ text, runId }), interrupt: async () => {}, close: () => {} });
+  hub.attachAgent({
+    sessionId: null,
+    send: (text, runId) => void sent.push({ text, runId }),
+    interrupt: async () => {},
+    close: () => {},
+  });
   return sent;
 }
 
 describe("server/hub.ts failed runs", () => {
   const notices = (got: ServerMsg[]) => {
     const last = snapshots(got).at(-1);
-    return (last?.messages as Msg[]).filter((m) => m.metadata?.vcNotice).map((m) => m.parts[0]!.content);
+    return ((last?.messages ?? []) as Msg[]).filter((m) => m.metadata?.vcNotice).map((m) => m.parts[0]!.content);
   };
 
   it("a rejected token flips the badge to failed and says how to fix it (live Phase 5, 2026-12-03)", () => {
@@ -400,7 +521,11 @@ describe("server/hub.ts failed runs", () => {
     hub.setAuth("failed", "Claude Code would bill an API key.");
     const late = tab();
     hub.connect(late);
-    expect(late.got[0]).toMatchObject({ type: "hello", auth: "failed", authError: "Claude Code would bill an API key." });
+    expect(late.got[0]).toMatchObject({
+      type: "hello",
+      auth: "failed",
+      authError: "Claude Code would bill an API key.",
+    });
     hub.setAuth("subscription", "ignored");
     expect(late.got.at(-1)).toEqual({ type: "auth", auth: "subscription" });
     const next = tab();
@@ -449,7 +574,10 @@ describe("server/hub.ts chat over AG-UI", () => {
     hub.handle(a, { type: "send", text: "second" });
     expect(a.got.filter((m) => m.type === "error")).toEqual([]);
     const sent = withAgent(hub);
-    expect(sent).toEqual([{ text: "first", runId: "run-1" }, { text: "second", runId: undefined }]);
+    expect(sent).toEqual([
+      { text: "first", runId: "run-1" },
+      { text: "second", runId: undefined },
+    ]);
     expect(texts(snapshots(a.got).at(-1)!.messages)).toEqual(["user:first", "user:second"]);
   });
 
@@ -472,7 +600,10 @@ describe("server/hub.ts chat over AG-UI", () => {
     hub.handle(a, { type: "send", text: "hello" });
     hub.handle(a, { type: "bash", command: "ls" });
     expect(a.got.filter((m) => m.type === "error")).toHaveLength(2);
-    expect(a.got[a.got.length - 1]).toMatchObject({ type: "error", message: expect.stringContaining("Claude Code has stopped") });
+    expect(a.got[a.got.length - 1]).toMatchObject({
+      type: "error",
+      message: expect.stringContaining("Claude Code has stopped"),
+    });
     expect(send).not.toHaveBeenCalled();
     expect(snapshots(a.got)).toHaveLength(0);
     expect(a.got).not.toContainEqual({ type: "busy", busy: true });
@@ -480,7 +611,14 @@ describe("server/hub.ts chat over AG-UI", () => {
 
   it("when agent.send throws, the transcript stays unchanged and busy stays off", () => {
     const { hub } = setup();
-    hub.attachAgent({ sessionId: null, send: () => { throw new Error("the agent has stopped"); }, interrupt: async () => {}, close: () => {} });
+    hub.attachAgent({
+      sessionId: null,
+      send: () => {
+        throw new Error("the agent has stopped");
+      },
+      interrupt: async () => {},
+      close: () => {},
+    });
     const a = tab();
     hub.connect(a);
     expect(() => hub.handle(a, { type: "send", text: "hello" })).toThrow("the agent has stopped");
@@ -524,8 +662,20 @@ describe("server/hub.ts chat over AG-UI", () => {
     const big = "x".repeat(CAPS.value * 3);
     hub.onAgentChunk({ type: "RUN_STARTED", runId: "r", threadId: hub.threadId, timestamp: 1 } as never);
     hub.onAgentChunk({ type: "TOOL_CALL_START", toolCallId: "t1", toolCallName: "Bash", timestamp: 1 } as never);
-    hub.onAgentChunk({ type: "TOOL_CALL_END", toolCallId: "t1", toolCallName: "Bash", input: { command: "cat big" }, timestamp: 1 } as never);
-    hub.onAgentChunk({ type: "TOOL_CALL_RESULT", toolCallId: "t1", messageId: "r1", content: big, timestamp: 1 } as never);
+    hub.onAgentChunk({
+      type: "TOOL_CALL_END",
+      toolCallId: "t1",
+      toolCallName: "Bash",
+      input: { command: "cat big" },
+      timestamp: 1,
+    } as never);
+    hub.onAgentChunk({
+      type: "TOOL_CALL_RESULT",
+      toolCallId: "t1",
+      messageId: "r1",
+      content: big,
+      timestamp: 1,
+    } as never);
     const live = chunks(a.got).find((c) => c.type === "TOOL_CALL_RESULT")!;
     expect((live.content as string).length).toBeLessThanOrEqual(CAPS.value + 1);
     const late = tab();
@@ -562,7 +712,13 @@ describe("server/hub.ts resume", () => {
         return new Promise<void>((r) => (finish = r));
       },
     });
-    const agent: AgentLike = { send: () => {}, interrupt: async () => {}, close: () => {}, sessionId: ID, isClosed: false };
+    const agent: AgentLike = {
+      send: () => {},
+      interrupt: async () => {},
+      close: () => {},
+      sessionId: ID,
+      isClosed: false,
+    };
     hub.attachAgent(agent);
     return { hub, switches, done: () => finish() };
   }
@@ -609,13 +765,30 @@ describe("server/hub.ts resume", () => {
 
 describe("server/hub.ts session menu", () => {
   const MODELS = [
-    { value: "default", displayName: "Default", description: "", resolvedModel: "claude-opus-5-5", efforts: ["low", "medium", "high", "max"] as const },
-    { value: "sonnet", displayName: "Sonnet", description: "", resolvedModel: null, efforts: ["low", "medium"] as const },
+    {
+      value: "default",
+      displayName: "Default",
+      description: "",
+      resolvedModel: "claude-opus-5-5",
+      efforts: ["low", "medium", "high", "max"] as const,
+    },
+    {
+      value: "sonnet",
+      displayName: "Sonnet",
+      description: "",
+      resolvedModel: null,
+      efforts: ["low", "medium"] as const,
+    },
   ].map((m) => ({ ...m, efforts: [...m.efforts] }));
 
   function withControl(over: Partial<SessionControl> = {}) {
     const files = new SessionFiles(tempDir(), "s1");
-    const hub = new Hub({ files, context: { cwd: "/repo", forkOf: null, sessionId: null }, screenUrl: (id) => `/cap/c/${id}`, settings: { mode: "plan" } });
+    const hub = new Hub({
+      files,
+      context: { cwd: "/repo", forkOf: null, sessionId: null },
+      screenUrl: (id) => `/cap/c/${id}`,
+      settings: { mode: "plan" },
+    });
     const calls: unknown[][] = [];
     const control: SessionControl = {
       setModel: async (m) => void calls.push(["model", m]),
@@ -627,14 +800,23 @@ describe("server/hub.ts session menu", () => {
       models: async () => MODELS,
       ...over,
     };
-    const agent: AgentLike = { send: () => {}, interrupt: async () => {}, close: () => {}, sessionId: null, isClosed: false, control };
+    const agent: AgentLike = {
+      send: () => {},
+      interrupt: async () => {},
+      close: () => {},
+      sessionId: null,
+      isClosed: false,
+      control,
+    };
     hub.attachAgent(agent);
     const a = tab();
     hub.connect(a);
     return { hub, a, calls, agent };
   }
   const flush = () => new Promise((r) => setTimeout(r, 0));
-  const lastSettings = (a: ReturnType<typeof tab>) => (a.got.filter((m) => m.type === "session-settings").at(-1) as Extract<ServerMsg, { type: "session-settings" }>)?.settings;
+  const lastSettings = (a: ReturnType<typeof tab>) =>
+    (a.got.filter((m) => m.type === "session-settings").at(-1) as Extract<ServerMsg, { type: "session-settings" }>)
+      ?.settings;
 
   it("hello carries the starting values; the models load when the agent attaches", async () => {
     const { a } = withControl();
@@ -651,7 +833,10 @@ describe("server/hub.ts session menu", () => {
     await flush();
     hub.handle(a, { type: "set-mode", mode: "acceptEdits" });
     await flush();
-    expect(calls).toEqual([["model", "sonnet"], ["effort", "medium"]]);
+    expect(calls).toEqual([
+      ["model", "sonnet"],
+      ["effort", "medium"],
+    ]);
     // The SDK answered with another mode than asked: the menu shows the one in effect.
     expect(lastSettings(a)).toMatchObject({ model: "sonnet", effort: "medium", mode: "default" });
     hub.handle(a, { type: "set-model", model: null });
@@ -726,10 +911,15 @@ describe("server/hub.ts mixed-pick gate", () => {
     const project = realpathSync(tempDir());
     // The artifact root sits inside the project here, as a repo-local cache would.
     const files = new SessionFiles(join(project, ".cache", "artifacts"), "s1");
-    const hub = new Hub({ files, context: { cwd: project, forkOf: null, sessionId: null }, screenUrl: (id) => `/cap/c/${id}` });
+    const hub = new Hub({
+      files,
+      context: { cwd: project, forkOf: null, sessionId: null },
+      screenUrl: (id) => `/cap/c/${id}`,
+    });
     hub.setContext({ sessionId: S });
     const edit = (file: string, toolName = "Edit") => hub.onBeforeEdit({ toolName, toolInput: { file_path: file } });
-    const denied = (out: ReturnType<Hub["onBeforeEdit"]>) => (out.hookSpecificOutput as { permissionDecision?: string } | undefined)?.permissionDecision === "deny";
+    const denied = (out: ReturnType<Hub["onBeforeEdit"]>) =>
+      (out.hookSpecificOutput as { permissionDecision?: string } | undefined)?.permissionDecision === "deny";
     return { hub, files, project, edit, denied };
   }
 
@@ -739,9 +929,13 @@ describe("server/hub.ts mixed-pick gate", () => {
     files.writeResult({ screen: "layout.html", choices: ["b"], mix: { header: "c" } });
     const out = edit(join(project, "src", "a.ts"));
     expect(denied(out)).toBe(true);
-    expect((out.hookSpecificOutput as { permissionDecisionReason: string }).permissionDecisionReason).toContain("layout-v2.html");
+    expect((out.hookSpecificOutput as { permissionDecisionReason: string }).permissionDecisionReason).toContain(
+      "layout-v2.html",
+    );
     expect(denied(edit("src/a.ts", "Write"))).toBe(true);
-    expect(denied(hub.onBeforeEdit({ toolName: "NotebookEdit", toolInput: { notebook_path: join(project, "n.ipynb") } }))).toBe(true);
+    expect(
+      denied(hub.onBeforeEdit({ toolName: "NotebookEdit", toolInput: { notebook_path: join(project, "n.ipynb") } })),
+    ).toBe(true);
   });
 
   it("denies a Bash command that writes a project file, and lets other commands through", () => {
@@ -761,7 +955,10 @@ describe("server/hub.ts mixed-pick gate", () => {
   it("a results line with no session counts for the gate", () => {
     const { project, files, edit, denied } = gate();
     mkdirSync(files.dir, { recursive: true });
-    appendFileSync(join(files.dir, "results.jsonl"), JSON.stringify({ screen: "layout.html", choices: ["b"], mix: { header: "c" } }) + "\n");
+    appendFileSync(
+      join(files.dir, "results.jsonl"),
+      JSON.stringify({ screen: "layout.html", choices: ["b"], mix: { header: "c" } }) + "\n",
+    );
     expect(denied(edit(join(project, "a.ts")))).toBe(true);
   });
 
@@ -789,7 +986,10 @@ describe("server/hub.ts mixed-pick gate", () => {
 
   it("inherited lines of the session lineage count, and so do this run's lines of a lineage session", () => {
     const { files, project, edit, denied } = gate();
-    decisionLog(files).continue({ lineage: [OLD], inherited: [{ screen: "layout.html", choices: ["b"], mix: { header: "c" }, session: OLD }] });
+    decisionLog(files).continue({
+      lineage: [OLD],
+      inherited: [{ screen: "layout.html", choices: ["b"], mix: { header: "c" }, session: OLD }],
+    });
     expect(denied(edit(join(project, "a.ts")))).toBe(true);
     decisionLog(files).reset();
     // A line this run wrote under the session it continued (before a switch back, say).

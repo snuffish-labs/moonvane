@@ -1,7 +1,14 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { UsageError, missingBuild, originAppUrlOf, parseArgs, readBrief, returnTargetOf } from "../../../src/server/cli/args.js";
+import {
+  missingBuild,
+  originAppUrlOf,
+  parseArgs,
+  readBrief,
+  returnTargetOf,
+  UsageError,
+} from "../../../src/server/cli/args.js";
 import { tempDir } from "../helpers.js";
 
 const ID = "3f21c524-468e-4cbf-aa17-2f754f1e0709";
@@ -80,7 +87,8 @@ describe("server/args.ts vc", () => {
     expect(() => parseArgs(["--fork"])).toThrow(/needs a value/);
     expect(() => parseArgs(["--fork", "--continue"])).toThrow(/needs a value/);
     expect(() => parseArgs(["--bogus"])).toThrow(/Unknown/);
-    for (const gone of ["show", "doctor", "decisions", "why", "check", "mcp", "--no-open", "--dev"]) expect(() => parseArgs([gone])).toThrow(/Unknown argument/);
+    for (const gone of ["show", "doctor", "decisions", "why", "check", "mcp", "--no-open", "--dev"])
+      expect(() => parseArgs([gone])).toThrow(/Unknown argument/);
   });
   it("--brief reads a file when one exists", () => {
     const f = join(tempDir(), "brief.md");

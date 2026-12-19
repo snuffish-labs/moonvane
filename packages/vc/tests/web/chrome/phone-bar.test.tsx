@@ -9,7 +9,11 @@ afterEach(() => {
   localStorage.clear();
 });
 
-const bar = (extra: Partial<Omit<Parameters<typeof PhoneBar>[0], "screenAt">> & { screenAt?: { index: number; total: number } | undefined } = {}) => {
+const bar = (
+  extra: Partial<Omit<Parameters<typeof PhoneBar>[0], "screenAt">> & {
+    screenAt?: { index: number; total: number } | undefined;
+  } = {},
+) => {
   const handlers = { onTab: vi.fn(), onExport: vi.fn(), onHistory: vi.fn(), onBack: vi.fn() };
   const { screenAt, ...rest } = extra;
   const effectiveScreenAt = "screenAt" in extra ? screenAt : { index: 3, total: 7 };
@@ -70,8 +74,13 @@ describe("PhoneBar", () => {
   it("lists status, contract, model and usage, then Alerts and the bar's actions, in the ⋯ menu", () => {
     bar();
     const menu = openMenu();
-    for (const text of ["Subscription", "✓4 ○1", "Opus 5.5 · high", "38% · 5h 22% · $1.84"]) expect(within(menu).getByText(text)).toBeTruthy();
-    expect(within(menu).getAllByRole("menuitem").map((m) => m.textContent)).toEqual(["⇩ Export", "☰ History", "⟲ Back to Claude app"]);
+    for (const text of ["Subscription", "✓4 ○1", "Opus 5.5 · high", "38% · 5h 22% · $1.84"])
+      expect(within(menu).getByText(text)).toBeTruthy();
+    expect(
+      within(menu)
+        .getAllByRole("menuitem")
+        .map((m) => m.textContent),
+    ).toEqual(["⇩ Export", "☰ History", "⟲ Back to Claude app"]);
     // One Alerts control: the checkbox row, named Alerts, with its state in words.
     const alerts = within(menu).getAllByRole("menuitemcheckbox", { name: "Alerts" });
     expect(alerts).toHaveLength(1);
@@ -101,6 +110,8 @@ describe("PhoneBar", () => {
     bar();
     const menu = openMenu();
     fireEvent.click(within(menu).getByRole("menuitemcheckbox", { name: "Alerts" }));
-    expect(within(screen.getByRole("menu")).getByRole("menuitemcheckbox", { name: "Alerts" }).textContent).toBe("Alertson");
+    expect(within(screen.getByRole("menu")).getByRole("menuitemcheckbox", { name: "Alerts" }).textContent).toBe(
+      "Alertson",
+    );
   });
 });

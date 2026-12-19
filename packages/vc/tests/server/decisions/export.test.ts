@@ -3,10 +3,10 @@ import { join } from "node:path";
 import { PNG } from "pngjs";
 import { describe, expect, it } from "vitest";
 import type { Contract } from "../../../src/server/decisions/contract.js";
-import { inlineImage, markTags, renderExport, type ExportInput } from "../../../src/server/decisions/export.js";
-import { Hub, type Client } from "../../../src/server/session/hub.js";
-import type { ServerMsg } from "../../../src/shared/protocol.js";
+import { type ExportInput, inlineImage, markTags, renderExport } from "../../../src/server/decisions/export.js";
+import { type Client, Hub } from "../../../src/server/session/hub.js";
 import { SessionFiles } from "../../../src/server/session/session-files.js";
+import type { ServerMsg } from "../../../src/shared/protocol.js";
 import { tempDir } from "../helpers.js";
 
 const png = () => {
@@ -17,7 +17,12 @@ const png = () => {
 
 /** The srcdoc of the n-th screen iframe, unescaped. */
 const srcdoc = (html: string, n = 0) =>
-  [...html.matchAll(/srcdoc="([^"]*)"/g)][n]![1]!.replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
+  [...html.matchAll(/srcdoc="([^"]*)"/g)]
+    [n]![1]!.replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&amp;/g, "&");
 
 function input(over: Partial<ExportInput> = {}): ExportInput {
   const dir = tempDir();
@@ -26,7 +31,12 @@ function input(over: Partial<ExportInput> = {}): ExportInput {
     cwd: "/home/u/shop",
     session: "abc",
     date: new Date("2026-12-03T10:00:00Z"),
-    screens: [{ file: "layout.html", html: '<div class="options"><div class="option" data-choice="a">A</div><div class="option" data-choice="b">B</div></div>' }],
+    screens: [
+      {
+        file: "layout.html",
+        html: '<div class="options"><div class="option" data-choice="a">A</div><div class="option" data-choice="b">B</div></div>',
+      },
+    ],
     lines: [],
     contracts: [],
     frameCss: ".option.selected{border-color:blue}",
@@ -38,8 +48,11 @@ function input(over: Partial<ExportInput> = {}): ExportInput {
 
 describe("server/export.ts", () => {
   it("markTags adds a class to the tags whose attribute is one of the values, keeping their own classes", () => {
-    const html = '<div class="option" data-choice="a">A</div><section data-choice="b">B</section><i data-choice="c"></i>';
-    expect(markTags(html, "data-choice", ["a", "b"], "selected")).toBe('<div class="option selected" data-choice="a">A</div><section class="selected" data-choice="b">B</section><i data-choice="c"></i>');
+    const html =
+      '<div class="option" data-choice="a">A</div><section data-choice="b">B</section><i data-choice="c"></i>';
+    expect(markTags(html, "data-choice", ["a", "b"], "selected")).toBe(
+      '<div class="option selected" data-choice="a">A</div><section class="selected" data-choice="b">B</section><i data-choice="c"></i>',
+    );
     expect(markTags(html, "data-choice", [], "selected")).toBe(html);
   });
 
@@ -96,11 +109,31 @@ describe("server/export.ts", () => {
     writeFileSync(join(i.contentDir, "shot.png"), png());
     mkdirSync(join(i.sessionDir, "drawings"));
     writeFileSync(join(i.sessionDir, "drawings", "layout-1.png"), png());
-    i.screens.push({ file: "photo.html", html: '<img src="files/shot.png" alt="s"><img src="https://example.com/x.png">' });
-    i.lines.push({ screen: "layout.html", choices: [], drawings: [{ x: 0, y: 0, w: 10, h: 10, width: 800, note: "fix this gap", elements: [], image: join(i.sessionDir, "drawings", "layout-1.png") }] });
+    i.screens.push({
+      file: "photo.html",
+      html: '<img src="files/shot.png" alt="s"><img src="https://example.com/x.png">',
+    });
+    i.lines.push({
+      screen: "layout.html",
+      choices: [],
+      drawings: [
+        {
+          x: 0,
+          y: 0,
+          w: 10,
+          h: 10,
+          width: 800,
+          note: "fix this gap",
+          elements: [],
+          image: join(i.sessionDir, "drawings", "layout-1.png"),
+        },
+      ],
+    });
     const html = renderExport(i);
     expect(srcdoc(html, 1)).toMatch(/<img src="data:image\/png;base64,[^"]+" alt="s">/);
-    expect(html).toMatch(/<figure><img src="data:image\/png;base64,[^"]+" alt=""><figcaption>fix this gap<\/figcaption>/);
+    expect(html).toMatch(
+      /<figure><img src="data:image\/png;base64,[^"]+" alt=""><figcaption>fix this gap<\/figcaption>/,
+    );
     expect(html).toContain('photo.html</a> <span class="muted">(not sent)</span>');
     expect(html).toContain("Not sent:");
   });
@@ -147,10 +180,28 @@ describe("server/export.ts", () => {
     i.lines.push({
       screen: "layout.html",
       choices: [],
-      drawings: [{ kind: "mark", x: 0, y: 0, w: 10, h: 10, width: 800, note: "move this", elements: [], strokes: [], arrows: [{ from: [0, 0], to: [9, 9], fromElement: "#a", toElement: "#b" }, { from: [0, 0], to: [5, 5] }] }],
+      drawings: [
+        {
+          kind: "mark",
+          x: 0,
+          y: 0,
+          w: 10,
+          h: 10,
+          width: 800,
+          note: "move this",
+          elements: [],
+          strokes: [],
+          arrows: [
+            { from: [0, 0], to: [9, 9], fromElement: "#a", toElement: "#b" },
+            { from: [0, 0], to: [5, 5] },
+          ],
+        },
+      ],
     });
     const html = renderExport(i);
-    expect(html).toContain('<figcaption>move this<br><span class="muted"><code>#a</code> → <code>#b</code></span><br><span class="muted">(nothing) → (nothing)</span></figcaption>');
+    expect(html).toContain(
+      '<figcaption>move this<br><span class="muted"><code>#a</code> → <code>#b</code></span><br><span class="muted">(nothing) → (nothing)</span></figcaption>',
+    );
   });
 
   it("lists the contracts with their rows, and an empty session says so", () => {
@@ -160,11 +211,28 @@ describe("server/export.ts", () => {
       state: "approved",
       reminded: false,
       file: "contract-layout.html",
-      rows: [{ id: "r0", region: "Header", label: "Title", look: "bold", content: "Shop", lines: 2, replaces: "old", agreed: false, note: "smaller" }],
+      rows: [
+        {
+          id: "r0",
+          region: "Header",
+          label: "Title",
+          look: "bold",
+          content: "Shop",
+          lines: 2,
+          replaces: "old",
+          agreed: false,
+          note: "smaller",
+        },
+      ],
       updatedAt: 1,
       recorded: "docs/decisions/0001-layout.md",
     };
-    const html = renderExport(input({ contracts: [contract], lines: [{ type: "compare-approved", screen: "layout.html", head: "feedfacecafe0000" }] }));
+    const html = renderExport(
+      input({
+        contracts: [contract],
+        lines: [{ type: "compare-approved", screen: "layout.html", head: "feedfacecafe0000" }],
+      }),
+    );
     expect(html).toContain("Build contract: layout.html");
     expect(html).toContain("<td>smaller</td>");
     expect(html).toContain("docs/decisions/0001-layout.md");
@@ -174,7 +242,13 @@ describe("server/export.ts", () => {
 
   it("hub: export-session writes export.html (0600) and sends it to the tab, leaving generated screens out", async () => {
     const files = new SessionFiles(tempDir(), "app1");
-    const hub = new Hub({ files, context: { cwd: "/home/u/my shop", forkOf: null, sessionId: "s1" }, screenUrl: (id) => `/cap/c/${id}`, headSha: async () => null, frameCss: () => ".x{}" });
+    const hub = new Hub({
+      files,
+      context: { cwd: "/home/u/my shop", forkOf: null, sessionId: "s1" },
+      screenUrl: (id) => `/cap/c/${id}`,
+      headSha: async () => null,
+      frameCss: () => ".x{}",
+    });
     const got: ServerMsg[] = [];
     const tab: Client = { send: (m) => got.push(m) };
     hub.connect(tab);
@@ -198,8 +272,13 @@ describe("server/export.ts", () => {
   });
 
   it("copies each skill record under the screens, rendered as Markdown with raw HTML escaped", () => {
-    const markdown = "# Triage\n\n<script>alert(1)</script>\n\n- **Do** [the fix](javascript:alert(2))\n\n```ts\nconst a = 1 < 2;\n```";
-    const i = input({ skillRecords: [{ skill: "triage", slug: "42", path: "/x/.visual-companion/r/triage-42.md", timestamp: 0, markdown }] });
+    const markdown =
+      "# Triage\n\n<script>alert(1)</script>\n\n- **Do** [the fix](javascript:alert(2))\n\n```ts\nconst a = 1 < 2;\n```";
+    const i = input({
+      skillRecords: [
+        { skill: "triage", slug: "42", path: "/x/.visual-companion/r/triage-42.md", timestamp: 0, markdown },
+      ],
+    });
     const html = renderExport(i);
     expect(html).toContain("<h3>Skill record: triage-42.md</h3>");
     expect(html).toContain("/vc:triage, <code>42</code>, saved 1970-01-01T00:00:00.000Z");

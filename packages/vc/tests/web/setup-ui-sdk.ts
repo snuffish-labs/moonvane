@@ -5,10 +5,10 @@ import { beforeAll } from "vitest";
  * Import this file once at the top of a test that renders a popover, dialog or menu.
  */
 beforeAll(() => {
-  HTMLElement.prototype.showPopover = function () {};
-  HTMLElement.prototype.hidePopover = function () {};
+  HTMLElement.prototype.showPopover = () => {};
+  HTMLElement.prototype.hidePopover = () => {};
   Element.prototype.getAnimations = () => [];
-  Element.prototype.scrollIntoView = function () {};
+  Element.prototype.scrollIntoView = () => {};
   Element.prototype.checkVisibility = () => true;
   Element.prototype.getClientRects = () => [] as unknown as DOMRectList;
   document.elementFromPoint = () => null;
@@ -18,5 +18,7 @@ beforeAll(() => {
     unobserve() {}
     disconnect() {}
   };
-  document.head.append(Object.assign(document.createElement("style"), { textContent: "[popover] { display: block !important }" }));
+  document.head.append(
+    Object.assign(document.createElement("style"), { textContent: "[popover] { display: block !important }" }),
+  );
 });

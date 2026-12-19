@@ -1,7 +1,12 @@
 import type { PoolHostMsg } from "@kladler/core/protocol";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { installStopHandlers } from "../../../src/server/cli/lifecycle.js";
-import { attachPoolPort, POOL_STOP_MS, type PoolParentPort, type SessionRunOpts } from "../../../src/server/cli/main.js";
+import {
+  attachPoolPort,
+  POOL_STOP_MS,
+  type PoolParentPort,
+  type SessionRunOpts,
+} from "../../../src/server/cli/main.js";
 import type { HostPort, TabPort } from "../../../src/server/host-port.js";
 
 function makeParentPort() {
@@ -38,9 +43,14 @@ function makeHostPort() {
   };
   return {
     port,
-    get started() { return started; },
-    get closed() { return closed; },
-    receive: (data: unknown, ports?: (TabPort & { close?: () => void })[]) => listener?.(ports ? { data, ports } : { data }),
+    get started() {
+      return started;
+    },
+    get closed() {
+      return closed;
+    },
+    receive: (data: unknown, ports?: (TabPort & { close?: () => void })[]) =>
+      listener?.(ports ? { data, ports } : { data }),
   };
 }
 
@@ -61,7 +71,9 @@ function makeTabPort() {
   };
   return {
     tab,
-    get closed() { return closed; },
+    get closed() {
+      return closed;
+    },
     emitClose: () => closeCb?.(),
     emitMessage: (data: unknown) => messageCb?.({ data }),
   };
@@ -324,7 +336,11 @@ describe("vc cli/main.ts attachPoolPort", () => {
     expect(p3.closed).toBe(false);
     expect(drainCodes).toEqual([]);
     expect(proc.exitCode).toBeUndefined();
-    expect(parent.sent.some((m) => m.type === "log" && m.id === "1" && m.stream === "stderr" && m.text.includes("session 1 async crash"))).toBe(true);
+    expect(
+      parent.sent.some(
+        (m) => m.type === "log" && m.id === "1" && m.stream === "stderr" && m.text.includes("session 1 async crash"),
+      ),
+    ).toBe(true);
     expect(parent.sent).toContainEqual({ type: "exit", id: "1", code: 1 });
 
     // Sync throw in session 2's host-port listener stops only session 2; session 3 stays alive.
@@ -332,7 +348,12 @@ describe("vc cli/main.ts attachPoolPort", () => {
     expect(p2.closed).toBe(true);
     expect(p3.closed).toBe(false);
     expect(drainCodes).toEqual([]);
-    expect(parent.sent.some((m) => m.type === "log" && m.id === "2" && m.stream === "stderr" && m.text.includes("session 2 sync message crash"))).toBe(true);
+    expect(
+      parent.sent.some(
+        (m) =>
+          m.type === "log" && m.id === "2" && m.stream === "stderr" && m.text.includes("session 2 sync message crash"),
+      ),
+    ).toBe(true);
     expect(parent.sent).toContainEqual({ type: "exit", id: "2", code: 1 });
 
     // True unattributed pool-level fatal crash still drains the remaining session and exits the pool non-zero.

@@ -1,5 +1,5 @@
-import react from "@vitejs/plugin-react";
 import { fileURLToPath } from "node:url";
+import react from "@vitejs/plugin-react";
 import { defineConfig } from "vitest/config";
 
 export default defineConfig({
@@ -8,7 +8,10 @@ export default defineConfig({
   resolve: {
     alias: [
       { find: /^@kladler\/core$/, replacement: fileURLToPath(new URL("../core/src/index.ts", import.meta.url)) },
-      { find: /^@kladler\/core\/protocol$/, replacement: fileURLToPath(new URL("../core/src/protocol.ts", import.meta.url)) },
+      {
+        find: /^@kladler\/core\/protocol$/,
+        replacement: fileURLToPath(new URL("../core/src/protocol.ts", import.meta.url)),
+      },
     ],
   },
   test: {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { isRestorable, PENDING_POLICY, settle, type PendingEvent } from "../../../src/server/session/pending-work.js";
 import type { CancelReason } from "../../../src/server/screens/screen-log.js";
+import { isRestorable, PENDING_POLICY, type PendingEvent, settle } from "../../../src/server/session/pending-work.js";
 
 describe("pending-work policy", () => {
   it.each<[PendingEvent, boolean]>([
@@ -15,7 +15,8 @@ describe("pending-work policy", () => {
   });
 
   it("never restores a screen the caller or a subagent ended, or one closed with no reason", () => {
-    for (const r of ["caller-gone", "subagent-ended", undefined] as (CancelReason | undefined)[]) expect(isRestorable(r)).toBe(false);
+    for (const r of ["caller-gone", "subagent-ended", undefined] as (CancelReason | undefined)[])
+      expect(isRestorable(r)).toBe(false);
   });
 
   it("denies the cards with the event's message and cancels the screens under the event's name", () => {

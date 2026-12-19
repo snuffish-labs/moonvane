@@ -3,7 +3,7 @@ import { act, cleanup, render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../../../src/web/App";
 import { screenDraftKey } from "../../../src/web/state/screen-draft";
-import { chatProps, stubSocket, testChat, testStarting, testSession } from "../session";
+import { chatProps, stubSocket, testChat, testSession, testStarting } from "../session";
 import "../setup-ui-sdk";
 
 afterEach(() => {
@@ -39,7 +39,6 @@ const hello = (threadId: string) => ({
   handover: null,
   stopped: false,
 });
-
 
 async function mount(threadId: string) {
   const sock = fakeSocket();
@@ -83,4 +82,3 @@ describe("screen picks draft", () => {
     expect(sessionStorage.getItem(key)).toBeNull();
   });
 });
-

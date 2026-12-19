@@ -1,7 +1,10 @@
 # /vc:triage: reply on a review thread.
 # gh api graphql -F id=<thread id> -F body=@<reply file> -F query=@<this file>
-mutation ($id: ID!, $body: String!) {
+mutation ReplyToReviewThread($id: ID!, $body: String!) {
   addPullRequestReviewThreadReply(input: { pullRequestReviewThreadId: $id, body: $body }) {
-    comment { url body }
+    comment {
+      url
+      body
+    }
   }
 }

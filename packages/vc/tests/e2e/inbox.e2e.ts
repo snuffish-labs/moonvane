@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, afterEach, describe, expect, it } from "vitest";
-import { canRun, closeBrowser, frame, openApp, type App } from "./harness.js";
+import { type App, canRun, closeBrowser, frame, openApp } from "./harness.js";
 
 let app: App | null = null;
 afterEach(async () => {
@@ -20,13 +20,17 @@ describe.skipIf(!canRun)("end to end: the question inbox (D4)", () => {
     app = await openApp();
     const { hub, page } = app;
     const claude = hub.screens.show("claude.html", PICK("a"));
-    const sub = hub.screens.show("sub.html", PICK("b"), undefined, { asker: { kind: "subagent", id: "t1", label: "Explore" } });
+    const sub = hub.screens.show("sub.html", PICK("b"), undefined, {
+      asker: { kind: "subagent", id: "t1", label: "Explore" },
+    });
     // The untouched Claude screen gives way to the newer one.
     await expect.poll(() => page.locator(".pane-file").first().textContent()).toBe("sub.html");
     const inbox = page.getByRole("button", { name: /Inbox/ });
     await expect.poll(() => inbox.textContent()).toContain("2");
     await inbox.click();
-    await expect.poll(() => page.locator(".inbox-list li").allTextContents()).toEqual([expect.stringMatching(/^claude\.htmlMain/), expect.stringMatching(/^sub\.htmlExplore/)]);
+    await expect
+      .poll(() => page.locator(".inbox-list li").allTextContents())
+      .toEqual([expect.stringMatching(/^claude\.htmlMain/), expect.stringMatching(/^sub\.htmlExplore/)]);
     await page.locator(".inbox-list").getByText("claude.html").click();
     await expect.poll(() => page.locator(".pane-file").first().textContent()).toBe("claude.html");
     await frame(page).getByText("Split").click();
@@ -47,7 +51,9 @@ describe.skipIf(!canRun)("end to end: the question inbox (D4)", () => {
     void hub.screens.show("first.html", PICK("a"));
     await frame(page).getByText("Split").click();
     await page.waitForTimeout(200);
-    void hub.screens.show("sub.html", PICK("b"), undefined, { asker: { kind: "subagent", id: "t1", label: "Explore the header" } });
+    void hub.screens.show("sub.html", PICK("b"), undefined, {
+      asker: { kind: "subagent", id: "t1", label: "Explore the header" },
+    });
     const toast = page.getByRole("region", { name: "Notifications" });
     await expect.poll(() => toast.textContent()).toContain("sub.html from Explore the header waits in the Inbox.");
     expect(await page.locator(".pane-file").first().textContent()).toBe("first.html");
@@ -64,7 +70,10 @@ describe.skipIf(!canRun)("end to end: the question inbox (D4)", () => {
     await expect.poll(() => accept.count()).toBe(1);
     expect(await accept.locator(".kbd").textContent()).toMatch(/R/);
     await accept.click();
-    expect(await o).toMatchObject({ status: "sent", result: { choices: ["b"], recommended: ["b"], acceptedDefault: true } });
+    expect(await o).toMatchObject({
+      status: "sent",
+      result: { choices: ["b"], recommended: ["b"], acceptedDefault: true },
+    });
     expect(readFileSync(join(files.dir, "decisions.md"), "utf8")).toContain("Accepted the recommendation");
   });
 });

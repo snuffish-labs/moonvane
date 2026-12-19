@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it } from "vitest";
-import type { FrameMsg } from "../../src/shared/frame-protocol";
 import { install } from "../../src/runtime/index";
+import type { FrameMsg } from "../../src/shared/frame-protocol";
 
 let posted: FrameMsg[];
 beforeEach(() => {
@@ -27,7 +27,11 @@ describe("Accept recommended in the frame (D4)", () => {
   });
 
   it("is not offered with a required field, a rank, a slider, or no recommendation; the message then does nothing", () => {
-    for (const extra of ['<input name="n" required>', '<ol data-rank="r"><li>x</li></ol>', '<input type="range" name="s">']) {
+    for (const extra of [
+      '<input name="n" required>',
+      '<ol data-rank="r"><li>x</li></ol>',
+      '<input type="range" name="s">',
+    ]) {
       posted = [];
       document.body.innerHTML = OPTIONS.replace("</main>", `${extra}</main>`);
       const rt = install(document, (m) => posted.push(m));

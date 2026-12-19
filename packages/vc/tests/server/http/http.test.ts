@@ -19,7 +19,12 @@ beforeEach(async () => {
   writeFileSync(join(runtime, "runtime.js"), "window.vcRuntime=1");
   writeFileSync(join(runtime, "frame.css"), "body{}");
   files = new SessionFiles(root, "app-session");
-  hub = new Hub({ files, context: { cwd: "/repo", forkOf: null, sessionId: null }, screenUrl: (id) => server.screenUrl(id), graceMs: 50 });
+  hub = new Hub({
+    files,
+    context: { cwd: "/repo", forkOf: null, sessionId: null },
+    screenUrl: (id) => server.screenUrl(id),
+    graceMs: 50,
+  });
   server = new AppServer({ hub, screenCap: CAP, runtimeDist: runtime, pageOrigin: "app://kladler" });
   await server.listen();
 });
@@ -100,9 +105,13 @@ describe("server/http.ts files", () => {
     const f = (n: string) => sget(`/cap/${CAP}/${id}/files/${n}`).then((r) => r.status);
     expect(await f("shot.png")).toBe(200);
     // The screen's relative files/ resolves to this route.
-    expect(new URL("files/shot.png", server.screenUrl(id)).href).toBe(`${server.screenOrigin}/cap/${CAP}/${id}/files/shot.png`);
+    expect(new URL("files/shot.png", server.screenUrl(id)).href).toBe(
+      `${server.screenOrigin}/cap/${CAP}/${id}/files/shot.png`,
+    );
     // Same origin as the screen frame that shows them, so same-origin CORP holds.
-    expect((await sget(`/cap/${CAP}/${id}/files/shot.png`)).headers.get("cross-origin-resource-policy")).toBe("same-origin");
+    expect((await sget(`/cap/${CAP}/${id}/files/shot.png`)).headers.get("cross-origin-resource-policy")).toBe(
+      "same-origin",
+    );
     expect((await sget(`/cap/wrong-cap/${id}/files/shot.png`)).status).toBe(403);
     expect((await sget(`/cap/${CAP}/unknown-id/files/shot.png`)).status).toBe(404);
     expect((await sget(`/cap/${CAP}/files/shot.png`)).status).toBe(404);
@@ -118,7 +127,10 @@ describe("server/http.ts files", () => {
     writeFileSync(join(files.content, "app.js"), "alert(1)");
     writeFileSync(join(files.content, "data.json"), "{}");
     writeFileSync(join(files.content, "shot.png"), "png");
-    writeFileSync(join(files.content, "logo.svg"), "<svg xmlns='http://www.w3.org/2000/svg'><script>alert(1)</script></svg>");
+    writeFileSync(
+      join(files.content, "logo.svg"),
+      "<svg xmlns='http://www.w3.org/2000/svg'><script>alert(1)</script></svg>",
+    );
     void hub.screens.show("b.html", '<img src="files/shot.png">');
     const id = hub.screens.current()!.id;
     const f = (n: string) => sget(`/cap/${CAP}/${id}/files/${n}`);
@@ -178,22 +190,29 @@ describe("server/http.ts files", () => {
 
 describe("server/http.ts screenDocument", () => {
   it("wraps a fragment and injects into a full document", () => {
-    expect(screenDocument("<p>x</p>", "c", "j", "n")).toContain('<main id="vc-screen"><p>x</p></main><script nonce="n">j</script>');
+    expect(screenDocument("<p>x</p>", "c", "j", "n")).toContain(
+      '<main id="vc-screen"><p>x</p></main><script nonce="n">j</script>',
+    );
     const full = screenDocument("<!DOCTYPE html><html><head></head><body><p>y</p></body></html>", "c", "j", "n");
     expect(full).toContain("<style>c</style></head>");
     expect(full).toContain('<script nonce="n">j</script></body>');
   });
   it("puts a runtime or CSS holding $& or $' in as written", () => {
-    const full = screenDocument("<html><head></head><body><p>y</p></body></html>", "a::before{content:\"$&\"}", "s.replace(/x/, \"$&$'\")", "n");
-    expect(full).toContain("<style>a::before{content:\"$&\"}</style></head>");
-    expect(full).toContain("<script nonce=\"n\">s.replace(/x/, \"$&$'\")</script></body>");
+    const full = screenDocument(
+      "<html><head></head><body><p>y</p></body></html>",
+      'a::before{content:"$&"}',
+      's.replace(/x/, "$&$\'")',
+      "n",
+    );
+    expect(full).toContain('<style>a::before{content:"$&"}</style></head>');
+    expect(full).toContain('<script nonce="n">s.replace(/x/, "$&$\'")</script></body>');
   });
 });
 
 describe("server/http.ts screen runtime", () => {
   it("reads the screen runtime once and keeps it", async () => {
     const runtimeJs = join(server["opts"].runtimeDist, "runtime.js");
-    hub.screens.show("a.html", "<p>a</p>");
+    void hub.screens.show("a.html", "<p>a</p>");
     const screenHtml = async () => (await get(server.screenUrl(hub.screens.current()!.id))).text();
     expect(await screenHtml()).toContain("window.vcRuntime=1");
     writeFileSync(runtimeJs, "window.vcRuntime=2");

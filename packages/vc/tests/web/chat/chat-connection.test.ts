@@ -8,7 +8,9 @@ describe("ChatConnection", () => {
     const conn = new ChatConnection((m) => sent.push(m));
     conn.send("build it");
     expect(sent).toHaveLength(1);
-    expect(conn.getSnapshot().messages).toMatchObject([{ role: "user", parts: [{ type: "text", content: "build it" }] }]);
+    expect(conn.getSnapshot().messages).toMatchObject([
+      { role: "user", parts: [{ type: "text", content: "build it" }] },
+    ]);
 
     // Server Transcript.addUser() appends the authoritative user message + prepareAssistantMessage() empty turn.
     conn.push({
@@ -57,7 +59,14 @@ describe("ChatConnection", () => {
     expect(msgs[0]).toBe(firstSnapRef);
     expect(msgs[1]?.parts).toEqual([
       { type: "thinking", content: "Thinking" },
-      { type: "tool-call", id: "tc1", name: "Bash", arguments: '{"command":"ls"}', input: { command: "ls" }, state: "input-complete" },
+      {
+        type: "tool-call",
+        id: "tc1",
+        name: "Bash",
+        arguments: '{"command":"ls"}',
+        input: { command: "ls" },
+        state: "input-complete",
+      },
       { type: "tool-result", toolCallId: "tc1", content: "file.txt", state: "error" },
       { type: "text", content: "See output." },
     ]);

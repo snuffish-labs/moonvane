@@ -1,13 +1,23 @@
 import { mkdirSync, readFileSync, realpathSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { compactHold, EDIT_TOOLS, editTarget, GATED_TOOLS, hasPluginCommands, hooksFor, insideProject } from "../../../src/server/agent/hooks.js";
+import {
+  compactHold,
+  EDIT_TOOLS,
+  editTarget,
+  GATED_TOOLS,
+  hasPluginCommands,
+  hooksFor,
+  insideProject,
+} from "../../../src/server/agent/hooks.js";
 import { ContractStore } from "../../../src/server/decisions/contract.js";
 import { SessionFiles } from "../../../src/server/session/session-files.js";
 import { tempDir } from "../helpers.js";
 
 describe("server/agent/hooks.ts hooks", () => {
-  const fixture = JSON.parse(readFileSync(new URL("../../fixtures/p8-stop-hook.json", import.meta.url), "utf8")) as { stops: Record<string, unknown>[] };
+  const fixture = JSON.parse(readFileSync(new URL("../../fixtures/p8-stop-hook.json", import.meta.url), "utf8")) as {
+    stops: Record<string, unknown>[];
+  };
 
   it("no hooks unless vc asks for them", () => {
     expect(hooksFor({})).toBeUndefined();
@@ -15,11 +25,20 @@ describe("server/agent/hooks.ts hooks", () => {
 
   it("Stop hook over the P8 stops: blocks once with a reason, then lets the turn end", async () => {
     const store = new ContractStore(new SessionFiles(tempDir(), "s1"));
-    store.save({ screen: "layout.html", version: 1, state: "agreed", reminded: false, file: "contract-layout-1.html", rows: [], updatedAt: 0 });
+    store.save({
+      screen: "layout.html",
+      version: 1,
+      state: "agreed",
+      reminded: false,
+      file: "contract-layout-1.html",
+      rows: [],
+      updatedAt: 0,
+    });
     const hooks = hooksFor({ onStop: (input) => store.stopCheck(input, true) });
     const stop = hooks!.Stop![0]!.hooks[0]!;
     const out = [];
-    for (const input of fixture.stops) out.push(await stop(input as never, undefined, { signal: new AbortController().signal }));
+    for (const input of fixture.stops)
+      out.push(await stop(input as never, undefined, { signal: new AbortController().signal }));
     expect(out[0]).toMatchObject({ decision: "block", reason: expect.stringContaining("Compare") });
     expect(out[1]).toEqual({});
     expect(out[2]).toEqual({});
@@ -36,13 +55,24 @@ describe("server/agent/hooks.ts hooks", () => {
   });
 
   it("an edit tool's PreToolUse hook passes the tool and input on, and returns the app's answer", async () => {
-    const deny = { hookSpecificOutput: { hookEventName: "PreToolUse" as const, permissionDecision: "deny" as const, permissionDecisionReason: "show it first" } };
+    const deny = {
+      hookSpecificOutput: {
+        hookEventName: "PreToolUse" as const,
+        permissionDecision: "deny" as const,
+        permissionDecisionReason: "show it first",
+      },
+    };
     const seen: unknown[] = [];
     const hooks = hooksFor({ beforeEdit: (i) => (seen.push(i), i.toolName === "Write" ? deny : {}) });
     const pre = hooks!.PreToolUse![0]!;
     expect(pre.matcher).toBe(GATED_TOOLS);
     expect(new RegExp(`^(${pre.matcher})$`).test("Bash")).toBe(true);
-    const run = (tool: string) => pre.hooks[0]!({ hook_event_name: "PreToolUse", tool_name: tool, tool_input: { file_path: "a.ts" } } as never, "t", { signal: new AbortController().signal });
+    const run = (tool: string) =>
+      pre.hooks[0]!(
+        { hook_event_name: "PreToolUse", tool_name: tool, tool_input: { file_path: "a.ts" } } as never,
+        "t",
+        { signal: new AbortController().signal },
+      );
     expect(await run("Write")).toEqual(deny);
     expect(await run("Edit")).toEqual({});
     expect(seen).toEqual([
@@ -141,7 +171,14 @@ describe("server/agent/hooks.ts holding a plan session's automatic compact (HO4d
     let compacted = 0;
     const hooks = hooksFor({ afterCompact: () => compacted++ });
     const run = hooks?.PostCompact?.[0]?.hooks[0];
-    const input = { hook_event_name: "PostCompact", trigger: "auto", compact_summary: "", session_id: "s", transcript_path: "t", cwd: "/" } as const;
+    const input = {
+      hook_event_name: "PostCompact",
+      trigger: "auto",
+      compact_summary: "",
+      session_id: "s",
+      transcript_path: "t",
+      cwd: "/",
+    } as const;
     expect(await run?.(input as never, undefined, { signal: new AbortController().signal })).toEqual({});
     expect(compacted).toBe(1);
     // A subagent's own compact leaves the session's question open.
@@ -165,9 +202,20 @@ describe("server/agent/hooks.ts holding a plan session's automatic compact (HO4d
   it("answers PreCompact through the hook it is given", async () => {
     const hooks = hooksFor({ beforeCompact: (trigger) => (trigger === "auto" ? { decision: "block" } : {}) });
     const run = hooks?.PreCompact?.[0]?.hooks[0];
-    const input = { hook_event_name: "PreCompact", trigger: "auto", custom_instructions: null, session_id: "s", transcript_path: "t", cwd: "/" } as const;
-    expect(await run?.(input as never, undefined, { signal: new AbortController().signal })).toEqual({ decision: "block" });
+    const input = {
+      hook_event_name: "PreCompact",
+      trigger: "auto",
+      custom_instructions: null,
+      session_id: "s",
+      transcript_path: "t",
+      cwd: "/",
+    } as const;
+    expect(await run?.(input as never, undefined, { signal: new AbortController().signal })).toEqual({
+      decision: "block",
+    });
     // A subagent's own compact is never held.
-    expect(await run?.({ ...input, agent_id: "a1" } as never, undefined, { signal: new AbortController().signal })).toEqual({});
+    expect(
+      await run?.({ ...input, agent_id: "a1" } as never, undefined, { signal: new AbortController().signal }),
+    ).toEqual({});
   });
 });

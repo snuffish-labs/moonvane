@@ -8,7 +8,8 @@ import { tempDir } from "../helpers.js";
 describe("server/git.ts", () => {
   it("reads HEAD in a git checkout and null elsewhere", async () => {
     const repo = tempDir();
-    const git = (...a: string[]) => execFileSync("git", ["-C", repo, "-c", "user.name=t", "-c", "user.email=t@t", ...a], { stdio: "ignore" });
+    const git = (...a: string[]) =>
+      execFileSync("git", ["-C", repo, "-c", "user.name=t", "-c", "user.email=t@t", ...a], { stdio: "ignore" });
     git("init", "-q");
     git("commit", "-q", "--allow-empty", "-m", "x");
     const want = execFileSync("git", ["-C", repo, "rev-parse", "HEAD"], { encoding: "utf8" }).trim();
@@ -19,7 +20,8 @@ describe("server/git.ts", () => {
 
   it("never hands git a base it would read as an option", async () => {
     const repo = tempDir();
-    const git = (...a: string[]) => execFileSync("git", ["-C", repo, "-c", "user.name=t", "-c", "user.email=t@t", ...a], { stdio: "ignore" });
+    const git = (...a: string[]) =>
+      execFileSync("git", ["-C", repo, "-c", "user.name=t", "-c", "user.email=t@t", ...a], { stdio: "ignore" });
     git("init", "-q");
     git("commit", "-q", "--allow-empty", "-m", "x");
     expect(isRefArg("origin/main")).toBe(true);

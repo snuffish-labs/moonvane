@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it } from "vitest";
-import type { FrameMsg } from "../../src/shared/frame-protocol";
 import { install } from "../../src/runtime/index";
 import { parseTokens } from "../../src/runtime/view";
+import type { FrameMsg } from "../../src/shared/frame-protocol";
 
 const SCREEN = `
 <style data-tokens>
@@ -42,7 +42,12 @@ describe("runtime tokens, viewport and theme", () => {
 
   it("tells the pane its tokens on load, sets one live, reports it, and puts it back", () => {
     const rt = install(document, (m) => posted.push(m));
-    expect(tokensMsgs().at(-1)!.tokens[0]).toEqual({ name: "--accent", kind: "color", value: "#2b6cb0", initial: "#2b6cb0" });
+    expect(tokensMsgs().at(-1)!.tokens[0]).toEqual({
+      name: "--accent",
+      kind: "color",
+      value: "#2b6cb0",
+      initial: "#2b6cb0",
+    });
     rt.handle({ vc: "parent", type: "set-token", name: "--accent", value: "#22aa66" });
     expect(root().style.getPropertyValue("--accent")).toBe("#22aa66");
     expect(rt.state().tokens).toEqual({ "--accent": "#22aa66" });

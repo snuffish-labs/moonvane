@@ -3,13 +3,19 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { PNG } from "pngjs";
 import { describe, expect, it } from "vitest";
-import { CompareBrowser, requestAllowed, resolveChrome, type Shot, type ShotOptions } from "../../../src/server/screens/browser.js";
-import { compareScreen, type CompareDeps } from "../../../src/server/screens/compare.js";
-import { checkLocalUrl } from "../../../src/shared/live-route.js";
-import { diffPngs } from "../../../src/server/util/png-diff.js";
-import { Hub, type Client } from "../../../src/server/session/hub.js";
-import type { ServerMsg } from "../../../src/shared/protocol.js";
+import {
+  CompareBrowser,
+  requestAllowed,
+  resolveChrome,
+  type Shot,
+  type ShotOptions,
+} from "../../../src/server/screens/browser.js";
+import { type CompareDeps, compareScreen } from "../../../src/server/screens/compare.js";
+import { type Client, Hub } from "../../../src/server/session/hub.js";
 import { SessionFiles } from "../../../src/server/session/session-files.js";
+import { diffPngs } from "../../../src/server/util/png-diff.js";
+import { checkLocalUrl } from "../../../src/shared/live-route.js";
+import type { ServerMsg } from "../../../src/shared/protocol.js";
 import { tempDir } from "../helpers.js";
 
 /** A PNG of `w`×`h`, white, with the left `dark` pixels of each row black. */
@@ -32,7 +38,12 @@ const until = async (ok: () => boolean) => {
 
 function setup(over: Partial<CompareDeps> = {}) {
   const files = new SessionFiles(tempDir(), "s1");
-  const hub = new Hub({ files, context: { cwd: "/repo", forkOf: null, sessionId: null }, screenUrl: (id) => `http://127.0.0.1:2/cap/c/${id}`, headSha: async () => null });
+  const hub = new Hub({
+    files,
+    context: { cwd: "/repo", forkOf: null, sessionId: null },
+    screenUrl: (id) => `http://127.0.0.1:2/cap/c/${id}`,
+    headSha: async () => null,
+  });
   const got: ServerMsg[] = [];
   const tab: Client = { send: (m) => got.push(m) };
   hub.connect(tab);
@@ -43,7 +54,11 @@ function setup(over: Partial<CompareDeps> = {}) {
     files,
     shoot: async (url, opts): Promise<Shot> => {
       shots.push({ url, opts });
-      return { png: png(90, 60, opts.kind === "page" ? 30 : 0), finalUrl: url, probes: Object.fromEntries(opts.selectors.map((s) => [s, { text: "Save", luminance: 0.05 }])) };
+      return {
+        png: png(90, 60, opts.kind === "page" ? 30 : 0),
+        finalUrl: url,
+        probes: Object.fromEntries(opts.selectors.map((s) => [s, { text: "Save", luminance: 0.05 }])),
+      };
     },
     mockupUrl: (id) => `http://127.0.0.1:2/cap/c/${id}`,
     reservedPorts: () => [1, 2],
@@ -69,8 +84,29 @@ function agree(hub: Hub, screen = "layout.html") {
     reminded: false,
     file: "contract-layout-1.html",
     rows: [
-      { id: "save", region: "Header", label: "Save", look: "dark, filled", content: "", lines: 1, replaces: "", selector: "#save", agreed: true, note: "" },
-      { id: "title", region: "Header", label: "Title", look: "light", content: "", lines: 1, replaces: "", agreed: true, note: "" },
+      {
+        id: "save",
+        region: "Header",
+        label: "Save",
+        look: "dark, filled",
+        content: "",
+        lines: 1,
+        replaces: "",
+        selector: "#save",
+        agreed: true,
+        note: "",
+      },
+      {
+        id: "title",
+        region: "Header",
+        label: "Title",
+        look: "light",
+        content: "",
+        lines: 1,
+        replaces: "",
+        agreed: true,
+        note: "",
+      },
     ],
     updatedAt: 0,
   });
@@ -78,7 +114,13 @@ function agree(hub: Hub, screen = "layout.html") {
 
 describe("server/compare.ts URL guard", () => {
   it("accepts http(s) on loopback only", () => {
-    for (const ok of ["http://localhost:5173/settings", "https://127.0.0.1:8443/", "http://[::1]:3000/x?y=1", "http://LOCALHOST:80"]) expect(() => checkLocalUrl(ok)).not.toThrow();
+    for (const ok of [
+      "http://localhost:5173/settings",
+      "https://127.0.0.1:8443/",
+      "http://[::1]:3000/x?y=1",
+      "http://LOCALHOST:80",
+    ])
+      expect(() => checkLocalUrl(ok)).not.toThrow();
     for (const bad of [
       "http://localhost.evil.com/",
       "http://127.0.0.1＠evil.com/",
@@ -96,7 +138,10 @@ describe("server/compare.ts URL guard", () => {
   });
 
   it("the browser lets a page load loopback only, never vc's ports; the mockup only the cap prefix", () => {
-    const policy = { reservedOrigins: ["http://127.0.0.1:4000", "http://127.0.0.1:4001"], mockupPrefix: "http://127.0.0.1:4001/cap/k/" };
+    const policy = {
+      reservedOrigins: ["http://127.0.0.1:4000", "http://127.0.0.1:4001"],
+      mockupPrefix: "http://127.0.0.1:4001/cap/k/",
+    };
     expect(requestAllowed("http://localhost:5173/app.js", "page", policy)).toBe(true);
     expect(requestAllowed("ws://localhost:5173/hmr", "page", policy)).toBe(true);
     expect(requestAllowed("data:image/png;base64,AAAA", "page", policy)).toBe(true);
@@ -119,7 +164,15 @@ describe("server/compare.ts URL guard", () => {
 
 describe("server/compare.ts diff", () => {
   it("scores identical shots 100% and a dark left third as a third off, by grid column", () => {
-    expect(diffPngs(png(90, 60), png(90, 60))).toMatchObject({ percent: 100, grid: [[100, 100, 100], [100, 100, 100], [100, 100, 100]], sizeMismatch: false });
+    expect(diffPngs(png(90, 60), png(90, 60))).toMatchObject({
+      percent: 100,
+      grid: [
+        [100, 100, 100],
+        [100, 100, 100],
+        [100, 100, 100],
+      ],
+      sizeMismatch: false,
+    });
     const d = diffPngs(png(90, 60), png(90, 60, 30));
     expect(d.percent).toBeCloseTo(66.7, 1);
     expect(d.grid.map((r) => r[0])).toEqual([0, 0, 0]);
@@ -138,9 +191,18 @@ describe("server/compare.ts compare_screen", () => {
     const { hub, files, tab, deps, shots } = setup();
     await showMockup(hub, tab);
     agree(hub);
-    const p = compareScreen(deps, { screen: "layout.html", url: "http://localhost:5173/settings", themes: ["light", "dark"] });
+    const p = compareScreen(deps, {
+      screen: "layout.html",
+      url: "http://localhost:5173/settings",
+      themes: ["light", "dark"],
+    });
     await until(() => hub.screens.current()?.file === "compare-layout-1.html");
-    expect(shots.map((s) => [s.opts.kind, s.opts.theme])).toEqual([["mockup", "light"], ["page", "light"], ["mockup", "dark"], ["page", "dark"]]);
+    expect(shots.map((s) => [s.opts.kind, s.opts.theme])).toEqual([
+      ["mockup", "light"],
+      ["page", "light"],
+      ["mockup", "dark"],
+      ["page", "dark"],
+    ]);
     expect(shots[0]!.url).toBe(`http://127.0.0.1:2/cap/c/${hub.screens.idOf("layout.html")}`);
     expect(shots[0]!.opts).toMatchObject({ width: 1280, height: 900, selectors: ["#save"] });
     expect(hub.contracts.status()).toMatchObject({ state: "compared" });
@@ -154,12 +216,25 @@ describe("server/compare.ts compare_screen", () => {
       expect(existsSync(path)).toBe(true);
       expect(statSync(path).mode & 0o777).toBe(0o600);
     }
-    hub.handle(tab, { type: "screen-submit", id: hub.screens.current()!.id, result: { choices: ["approve"], message: "ship it" } });
+    hub.handle(tab, {
+      type: "screen-submit",
+      id: hub.screens.current()!.id,
+      result: { choices: ["approve"], message: "ship it" },
+    });
     const r = await p;
-    expect(r).toMatchObject({ status: "sent", file: "compare-layout-1.html", approved: true, message: "ship it", rows: [{ id: "save", ok: true }] });
+    expect(r).toMatchObject({
+      status: "sent",
+      file: "compare-layout-1.html",
+      approved: true,
+      message: "ship it",
+      rows: [{ id: "save", ok: true }],
+    });
     expect(r.status === "sent" && r.pairs[0]!.percent).toBeCloseTo(66.7, 1);
     expect(hub.contracts.status()).toMatchObject({ state: "approved" });
-    const log = readFileSync(files.dir + "/results.jsonl", "utf8").trim().split("\n").map((l) => JSON.parse(l));
+    const log = readFileSync(files.dir + "/results.jsonl", "utf8")
+      .trim()
+      .split("\n")
+      .map((l) => JSON.parse(l));
     expect(log.at(-1)).toMatchObject({
       type: "compare-approved",
       screen: "layout.html",
@@ -168,21 +243,34 @@ describe("server/compare.ts compare_screen", () => {
       path: "/settings",
       widths: [1280],
       themes: ["light", "dark"],
-      pairs: [{ width: 1280, theme: "light" }, { width: 1280, theme: "dark" }],
+      pairs: [
+        { width: 1280, theme: "light" },
+        { width: 1280, theme: "dark" },
+      ],
     });
-    expect(readFileSync(files.dir + "/decisions.md", "utf8")).toContain("- **Build approved:** at `abcdef012345` (compare-layout-1.html)");
+    expect(readFileSync(files.dir + "/decisions.md", "utf8")).toContain(
+      "- **Build approved:** at `abcdef012345` (compare-layout-1.html)",
+    );
   });
 
   it("two compares of one mockup at once take different numbers, so neither overwrites the other's shots", async () => {
     const { hub, files, tab, deps } = setup();
     await showMockup(hub, tab);
-    const slow = { ...deps, shoot: async (u: string, o: ShotOptions) => (await new Promise((r) => setTimeout(r, 20)), deps.shoot(u, o)) };
+    const slow = {
+      ...deps,
+      shoot: async (u: string, o: ShotOptions) => (await new Promise((r) => setTimeout(r, 20)), deps.shoot(u, o)),
+    };
     const one = compareScreen(slow, { screen: "layout.html", url: "http://localhost:5173/a" });
     const two = compareScreen(slow, { screen: "layout.html", url: "http://localhost:5173/b" });
-    await until(() => existsSync(`${files.content}/compare-layout-1-1280-light-page.png`) && existsSync(`${files.content}/compare-layout-2-1280-light-page.png`));
+    await until(
+      () =>
+        existsSync(`${files.content}/compare-layout-1-1280-light-page.png`) &&
+        existsSync(`${files.content}/compare-layout-2-1280-light-page.png`),
+    );
     // Both screens end without an answer; each kept its own number.
     const settled = Promise.allSettled([one, two]);
-    const done = () => Promise.race([settled.then(() => true), new Promise<boolean>((r) => setTimeout(() => r(false), 10))]);
+    const done = () =>
+      Promise.race([settled.then(() => true), new Promise<boolean>((r) => setTimeout(() => r(false), 10))]);
     while (!(await done())) hub.screens.cancel("interrupt");
     const files2 = (await settled).map((r) => (r.status === "fulfilled" ? r.value.file : String(r.reason)));
     expect(files2.sort()).toEqual(["compare-layout-1.html", "compare-layout-2.html"]);
@@ -203,7 +291,10 @@ describe("server/compare.ts compare_screen", () => {
     const { hub, files, tab } = setup();
     await showMockup(hub, tab);
     agree(hub);
-    const shown = hub.screens.show("my-compare.html", '<div class="options"><div class="option" data-choice="approve">Approve</div></div>');
+    const shown = hub.screens.show(
+      "my-compare.html",
+      '<div class="options"><div class="option" data-choice="approve">Approve</div></div>',
+    );
     hub.handle(tab, { type: "screen-submit", id: hub.screens.current()!.id, result: { choices: ["approve"] } });
     await shown;
     expect(hub.contracts.status()).toMatchObject({ state: "built" });
@@ -243,13 +334,33 @@ describe("server/compare.ts compare_screen", () => {
   it("a redirect off loopback, vc's own port, an unknown or generated screen are errors", async () => {
     const { hub, tab, deps } = setup();
     await showMockup(hub, tab);
-    const redirected = { ...deps, shoot: async (_u: string, o: ShotOptions) => ({ png: png(10, 10), finalUrl: o.kind === "page" ? "http://evil.example/" : "x", probes: {} }) };
-    await expect(compareScreen(redirected, { screen: "layout.html", url: "http://localhost:5173/" })).rejects.toThrow(/redirected off this machine/);
+    const redirected = {
+      ...deps,
+      shoot: async (_u: string, o: ShotOptions) => ({
+        png: png(10, 10),
+        finalUrl: o.kind === "page" ? "http://evil.example/" : "x",
+        probes: {},
+      }),
+    };
+    await expect(compareScreen(redirected, { screen: "layout.html", url: "http://localhost:5173/" })).rejects.toThrow(
+      /redirected off this machine/,
+    );
     expect(hub.screens.current()).toBeNull();
-    await expect(compareScreen({ ...deps, approvedOrigins: new Set(["http://localhost:2"]) }, { screen: "layout.html", url: "http://localhost:2/" })).rejects.toThrow(/vc's own/);
-    await expect(compareScreen(deps, { screen: "nope.html", url: "http://localhost:5173/" })).rejects.toThrow(/has not been shown/);
-    await expect(compareScreen(deps, { screen: "compare-layout-1.html", url: "http://localhost:5173/" })).rejects.toThrow(/mockup/);
-    await expect(compareScreen(deps, { screen: "layout.html", url: "http://localhost:5173/", widths: [100] })).rejects.toThrow(/input/);
+    await expect(
+      compareScreen(
+        { ...deps, approvedOrigins: new Set(["http://localhost:2"]) },
+        { screen: "layout.html", url: "http://localhost:2/" },
+      ),
+    ).rejects.toThrow(/vc's own/);
+    await expect(compareScreen(deps, { screen: "nope.html", url: "http://localhost:5173/" })).rejects.toThrow(
+      /has not been shown/,
+    );
+    await expect(
+      compareScreen(deps, { screen: "compare-layout-1.html", url: "http://localhost:5173/" }),
+    ).rejects.toThrow(/mockup/);
+    await expect(
+      compareScreen(deps, { screen: "layout.html", url: "http://localhost:5173/", widths: [100] }),
+    ).rejects.toThrow(/input/);
   });
 });
 
@@ -272,19 +383,41 @@ describe.skipIf(!chrome)("server/browser.ts with a real Chromium", () => {
         return;
       }
       res.writeHead(200, { "Content-Type": "text/html" });
-      res.end(`<body style="margin:0;background:#fff"><button id="save" style="background:#111;color:#fff">Save</button><img src="http://example.invalid/x.png"><img src="http://127.0.0.1:${reserved}/leak.png"></body>`);
+      res.end(
+        `<body style="margin:0;background:#fff"><button id="save" style="background:#111;color:#fff">Save</button><img src="http://example.invalid/x.png"><img src="http://127.0.0.1:${reserved}/leak.png"></body>`,
+      );
     });
     await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
     const port = (server.address() as AddressInfo).port;
-    const browser = new CompareBrowser(() => chrome, () => ({ reservedOrigins: [`http://127.0.0.1:${reserved}`], mockupPrefix: `http://127.0.0.1:${reserved}/cap/k/` }));
+    const browser = new CompareBrowser(
+      () => chrome,
+      () => ({
+        reservedOrigins: [`http://127.0.0.1:${reserved}`],
+        mockupPrefix: `http://127.0.0.1:${reserved}/cap/k/`,
+      }),
+    );
     try {
-      const shot = await browser.shoot(`http://localhost:${port}/`, { width: 400, height: 300, theme: "dark", kind: "page", selectors: ["#save", "#missing"] });
+      const shot = await browser.shoot(`http://localhost:${port}/`, {
+        width: 400,
+        height: 300,
+        theme: "dark",
+        kind: "page",
+        selectors: ["#save", "#missing"],
+      });
       expect(PNG.sync.read(shot.png)).toMatchObject({ width: 400, height: 300 });
       expect(shot.probes["#save"]).toMatchObject({ text: "Save" });
       expect(shot.probes["#save"]!.luminance).toBeLessThan(0.1);
       expect(shot.probes["#missing"]).toBeNull();
       expect(hits.some((h) => h.startsWith("reserved:"))).toBe(false);
-      await expect(browser.shoot(`http://localhost:${port}/away`, { width: 400, height: 300, theme: "light", kind: "page", selectors: [] })).rejects.toThrow();
+      await expect(
+        browser.shoot(`http://localhost:${port}/away`, {
+          width: 400,
+          height: 300,
+          theme: "light",
+          kind: "page",
+          selectors: [],
+        }),
+      ).rejects.toThrow();
     } finally {
       await browser.close();
       server.close();
@@ -300,7 +433,10 @@ describe.skipIf(!chrome)("server/browser.ts with a real Chromium", () => {
     await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
     const url = `http://localhost:${(server.address() as AddressInfo).port}/`;
     const opts: ShotOptions = { width: 200, height: 100, theme: "light", kind: "page", selectors: [] };
-    const browser = new CompareBrowser(() => chrome, () => ({ reservedOrigins: [], mockupPrefix: "http://127.0.0.1:1/cap/k/" }));
+    const browser = new CompareBrowser(
+      () => chrome,
+      () => ({ reservedOrigins: [], mockupPrefix: "http://127.0.0.1:1/cap/k/" }),
+    );
     try {
       await browser.shoot(url, opts);
       // As an OOM kill would: the browser goes away under vc.

@@ -1,10 +1,10 @@
-import { query, type SDKUserMessage, type SettingSource } from "@anthropic-ai/claude-agent-sdk";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { afterAll, describe, expect, it } from "vitest";
+import { query, type SDKUserMessage, type SettingSource } from "@anthropic-ai/claude-agent-sdk";
 import { buildSdkEnv, loadToken } from "@kladler/core";
+import { afterAll, describe, expect, it } from "vitest";
 import { claudePath } from "../../src/server/cli/main.js";
 
 /**
@@ -41,22 +41,26 @@ async function commandsWith(settingSources: SettingSource[]): Promise<string[]> 
 }
 
 describe.runIf(process.env.VC_PLUGIN_SMOKE === "1")("bundled plugin loads in a real session", () => {
-  it.each([[["user"]], [["user", "project", "local"]]] as SettingSource[][][])("lists /vc:redesign, /vc:explain, /vc:triage, /vc:suggest, /vc:debug, /vc:onboard, /vc:testgap, /vc:postmortem, /vc:upgrade, /vc:schema and /vc:api with settingSources %j", async (sources) => {
-    const names = await commandsWith(sources);
-    const ours = names.filter((n) => n.startsWith("vc:"));
-    console.log(`settingSources ${JSON.stringify(sources)}: ${ours.join(", ") || "(no vc: command)"}`);
-    expect(ours).toContain("vc:redesign");
-    expect(ours).toContain("vc:explain");
-    expect(ours).toContain("vc:triage");
-    expect(ours).toContain("vc:suggest");
-    expect(ours).toContain("vc:debug");
-    expect(ours).toContain("vc:onboard");
-    expect(ours).toContain("vc:testgap");
-    expect(ours).toContain("vc:postmortem");
-    expect(ours).toContain("vc:upgrade");
-    expect(ours).toContain("vc:schema");
-    expect(ours).toContain("vc:api");
-    // `skills/_shared/` holds the parts the skills read; it has no SKILL.md and is not a command.
-    expect(names.filter((n) => n.includes("_shared"))).toEqual([]);
-  }, 60_000);
+  it.each([[["user"]], [["user", "project", "local"]]] as SettingSource[][][])(
+    "lists /vc:redesign, /vc:explain, /vc:triage, /vc:suggest, /vc:debug, /vc:onboard, /vc:testgap, /vc:postmortem, /vc:upgrade, /vc:schema and /vc:api with settingSources %j",
+    async (sources) => {
+      const names = await commandsWith(sources);
+      const ours = names.filter((n) => n.startsWith("vc:"));
+      process.stdout.write(`settingSources ${JSON.stringify(sources)}: ${ours.join(", ") || "(no vc: command)"}\n`);
+      expect(ours).toContain("vc:redesign");
+      expect(ours).toContain("vc:explain");
+      expect(ours).toContain("vc:triage");
+      expect(ours).toContain("vc:suggest");
+      expect(ours).toContain("vc:debug");
+      expect(ours).toContain("vc:onboard");
+      expect(ours).toContain("vc:testgap");
+      expect(ours).toContain("vc:postmortem");
+      expect(ours).toContain("vc:upgrade");
+      expect(ours).toContain("vc:schema");
+      expect(ours).toContain("vc:api");
+      // `skills/_shared/` holds the parts the skills read; it has no SKILL.md and is not a command.
+      expect(names.filter((n) => n.includes("_shared"))).toEqual([]);
+    },
+    60_000,
+  );
 });

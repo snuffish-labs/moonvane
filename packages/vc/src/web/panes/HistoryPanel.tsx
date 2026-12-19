@@ -403,19 +403,16 @@ function HistorySessionTree({
                       </span>
                       <span className="history-meta">
                         {chip(s.cwd)}
-                        {[s.gitBranch, isCurrent && "this session"].filter(Boolean).map((part, i) => (
-                          <span key={i}>
-                            {i > 0 && " · "}
-                            {part === "this session" ? (
-                              <b className="history-this">
-                                <i aria-hidden="true" />
-                                this session
-                              </b>
-                            ) : (
-                              part
-                            )}
+                        {s.gitBranch && <span>{s.gitBranch}</span>}
+                        {isCurrent && (
+                          <span>
+                            {s.gitBranch && " · "}
+                            <b className="history-this">
+                              <i aria-hidden="true" />
+                              this session
+                            </b>
                           </span>
-                        ))}
+                        )}
                       </span>
                       {snippets.has(s.sessionId) && (
                         <span className="history-snippet">{snippets.get(s.sessionId)}</span>
@@ -564,9 +561,9 @@ function HistoryBody(props: HistoryProps & { autoFocus?: boolean }) {
   const chosen = props.sessions?.find((s) => s.sessionId === selected) ?? null;
   const preview = props.preview?.sessionId === selected ? props.preview : null;
   const previewError = props.previewError?.sessionId === selected ? props.previewError.message : null;
-  // An error toast (lock taken, folder gone) ends the wait; a successful switch closes the panel.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: props.sessions and props.preview are triggers; a new snapshot ends the switching wait.
   useEffect(() => setSwitching(false), [props.sessions, props.preview]);
-  // A loaded conversation opens at its end, where the session left off.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: talk is a trigger; toggling Talk only changes the message list height and re-scrolls to the end.
   useLayoutEffect(() => {
     const box = chatBox.current;
     if (box && preview) box.scrollTop = box.scrollHeight;

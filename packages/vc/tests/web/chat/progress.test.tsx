@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "../../../src/web/App";
 import { toolStatus } from "../../../src/web/chat/Progress";
 import { initialState, reduce } from "../../../src/web/state/state";
-import { chatProps, stubSocket, testChat, testStarting, testSession } from "../session";
+import { chatProps, stubSocket, testChat, testSession, testStarting } from "../session";
 import "../setup-ui-sdk";
 
 afterEach(() => {
@@ -76,7 +76,11 @@ describe("sent screen", () => {
     expect(s.screen).toBeNull();
     expect(s.sentScreen?.id).toBe("s1");
     expect(reduce(s, { type: "screen", screen: { ...card, id: "s2" } } as never).sentScreen).toBeNull();
-    const cancelled = reduce(reduce(initialState, { type: "screen", screen: card } as never), { type: "screen-closed", id: "s1", status: "cancelled" });
+    const cancelled = reduce(reduce(initialState, { type: "screen", screen: card } as never), {
+      type: "screen-closed",
+      id: "s1",
+      status: "cancelled",
+    });
     expect(cancelled.sentScreen).toBeNull();
   });
 
@@ -91,7 +95,10 @@ describe("sent screen", () => {
     fireEvent.click(screen.getByRole("button", { name: "Send to Claude" }));
     // No frame answers the collect in jsdom, so the pane falls back after its 1.5 s wait.
     await vi.waitFor(() => expect(s.sent.find((m) => m.type === "screen-submit")).toBeTruthy(), { timeout: 3000 });
-    expect(s.sent.find((m) => m.type === "screen-submit")).toMatchObject({ id: "s1", result: { message: "bigger gaps\n\nand warmer colours" } });
+    expect(s.sent.find((m) => m.type === "screen-submit")).toMatchObject({
+      id: "s1",
+      result: { message: "bigger gaps\n\nand warmer colours" },
+    });
   });
 
   it("keeps the same frame in view, dimmed, with no Send button", async () => {
