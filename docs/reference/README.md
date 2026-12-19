@@ -7,3 +7,4 @@ when the two disagree.
 - [Keyboard shortcuts](keys.md): every key the window answers to, from `src/renderer/keys.ts`.
 - [Settings](settings.md): every key in `settings.json`, its values and default, from `src/settings.ts`.
 - [Profile folder](profile.md): where Klådler keeps its files, and each file main writes there, from `src/main.ts`.
+- [DSL surfaces](dsl-surfaces.md): every surface primitive, action verb, AG-UI event and reply entry, from `packages/dsl/src/schema.ts`.

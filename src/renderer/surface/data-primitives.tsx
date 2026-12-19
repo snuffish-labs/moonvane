@@ -352,7 +352,8 @@ export function ShikiCodeNode({
           {headerPin}
         </div>
       )}
-      <pre className="kd-surf-pre">
+      {/* biome-ignore lint/a11y/noNoninteractiveTabindex: a scrolling region must take focus to scroll by keys. */}
+      <pre className="kd-surf-pre" tabIndex={0}>
         <code>
           {rawLines.map((raw, i) => {
             const lineNum = i + 1;

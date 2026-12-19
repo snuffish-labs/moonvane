@@ -132,85 +132,80 @@ point Claude at an arbitrary folder.
 
 The page talks to a session over a `MessageChannelMain` port, not a socket. The page asks with `kladler.connect(id)`;
 main checks that the request comes from the window's top frame on the page's origin, posts one end of a new channel
-to the host as a `tab` and the other to the page, and keeps neither. Both ends carry the Hub's own JSON messages, so
-the window speaks the same protocol a WebSocket did, and vc needs no app port. A reloaded page asks for a new port;
-the tab leaves when the page's end closes. vc's end-to-end tests connect the same way, through a Playwright binding
-(`bridgeSession` in `tests/e2e/page.ts`), with a stand-in for the rest of the bridge typed as `KladlerBridge`
-(`tests/e2e/bridge.ts`), so a member the window starts calling fails typecheck until the stand-in has it.
+to the host as a `tab` and the other to the page, and keeps neither. Both ends carry `SessionHub`'s JSON messages
+(chat turns, cards and AG-UI surface events), so the session needs no loopback HTTP port. A reloaded page asks for a
+new port; the tab leaves when the page's end closes.
 
 ### Why main is a tab
 
-vc's Hub is the part of a session host that the window talks to, and it calls each connected port a tab, as each
-browser tab was when vc ran on its own. vc counts the tabs. When the last tab has been gone for 30 s, vc settles `tab-lost`: open
-approvals and questions are denied and a waiting screen is cancelled (`src/server/session/pending-work.ts` in vc).
-Main holds a port to every host for as long as the host lives, so a hidden window, a minimised one or a page reload
-never ends the user's open cards. The integration test `keeps a card open while only the main process is connected`
-checks this against vc's real Hub.
+`SessionHub` (`packages/core/src/session/hub.ts`) calls each connected port a tab and counts open tabs. When the last
+tab has been gone for 30 s, the host settles `tab-lost`: open approvals and questions are denied and waiting surfaces
+are cancelled. Main holds a port to every host for as long as the host lives, so a hidden window, a minimised one or a
+page reload never ends the user's open cards or blocking surfaces.
 
 ## The window
 
 **The page.** The window loads `app://kladler/`, a standard, secure scheme that main serves from the renderer build
-(`dist/renderer`): `index.html` and `/assets/<name>` only, under vc's content security policy, with frames allowed
-from any 127.0.0.1 port. Klådler's renderer draws the chrome (title bar, sidebar, status bar), the chat, Needs you,
-Review, the PR views, History, the palette and the sheets. Inside each session it mounts vc's session view and hands
-it Klådler's `ChatColumn` for its chat slot.
+(`dist/renderer`): `index.html` and `/assets/<name>` only, under `PAGE_CSP` (`frame-src 'self'`, with no loopback
+iframe exemptions). Klådler's renderer draws the chrome (title bar, sidebar, status bar), the chat, native DSL
+surfaces (`SurfaceRenderer`, `SurfaceStage` and `ChatLog`-anchored inline surfaces), Needs you, Review, the PR views,
+History, the palette and the sheets. Inside each session it mounts `SessionView` (`src/renderer/session/SessionView.tsx`)
+with `ChatColumn` and `SurfaceStage`.
 
-The window keeps one vc view per session (`SessionViews`). A view mounts the first time its session is shown and then
-stays, hidden, so switching keeps screens and Live loaded; a hidden view's hotkeys and alerts are off. Views the
-window doesn't show at first paint load on first use through React's `lazy`, and `scripts/bundle-budget.ts` holds the
-largest chunk to its budget ([decision 0021](decisions/0021-performance-budgets.md)).
+The window keeps one `SessionView` per session (`SessionViews`). A view mounts the first time its session is shown and
+then stays, hidden, so switching preserves surface UI state and drafts; a hidden view's hotkeys and alerts are off.
+Views the window doesn't show at first paint load on first use through React's `lazy`, and `scripts/bundle-budget.ts`
+holds the largest chunk to its budget ([decision 0021](decisions/0021-performance-budgets.md)).
 
-**Live and screens.** vc's host gets `KLADLER_PAGE_ORIGIN`, so its screens and Live let the page frame them, and
-`KLADLER_LIVE_KEY`, a random key the page sends on its own loopback frames, so the Live proxy lets the cross-site
-page in. The proxy makes the app's cookies `SameSite=None; Secure` so a login sticks inside the frame
-([decision 0008](decisions/0008-page-from-kladler.md)). A question option's HTML preview is framed with an empty
-`sandbox` and a policy that allows no scripts or network.
+**Native DSL surfaces.** Claude opens, patches and closes interactive views over AG-UI using `@kladler/dsl`
+([DSL surfaces](reference/dsl-surfaces.md), [decision 0033](decisions/0033-agui-dsl-surfaces.md)). Stage and pane
+surfaces open beside the chat in `SurfaceStage`; inline surfaces anchor inside `ChatLog` and collapse into expandable
+answered pills once resolved. `SessionHub` appends surface snapshots and outcomes to
+`~/.kladler/surfaces/<sessionId>.jsonl` so reopening a session or inspecting History replays past surfaces natively.
 
 **Isolation.** Every window has `contextIsolation`, `sandbox` and no Node; the preload (`src/preload.cts`) exposes a
 typed bridge, and main answers each channel only for the frame and page it belongs to. Top-level navigation stays on
 the page's scheme and host. `http(s)` links and `window.open` go to the system browser, and the Claude app's `claude:`
-links to that app, only within 5 s of a click, Enter or Space, one link per press, so a screen can't open tabs by
+links to that app, only within 5 s of a click, Enter or Space, one link per press, so a surface can't open tabs by
 itself. A link of any other scheme isn't opened, and main logs it. Every window shows the OS's own menu for text,
 links and images (`src/context-menu.ts` decides its items; main shows it): Cut, Copy, Paste and Select all, spelling
 suggestions, Open link, Copy link and Copy image. Open link takes the same path as a link the page opens, but a menu
 click is the ask, so it needs no earlier press. Send feedback cancels `contextmenu` on its screenshot, so a right-click
-doesn't interrupt marking. Every web permission is denied
-except copying text from Klådler's own pages: screens and Live get no camera, microphone, location, notifications or
-clipboard ([decision 0020](decisions/0020-screens-get-no-web-permissions.md)). `backgroundThrottling` is off, so the
-page's timers and ports keep full speed while hidden.
+doesn't interrupt marking. Every web permission is denied except copying text from Klådler's own pages.
+`backgroundThrottling` is off, so the page's timers and ports keep full speed while hidden.
 
 **Setup checks and defaults.** Home's three checks come from `src/setup-checks.ts`: Claude Code found (`VC_CLAUDE`,
-`~/.local/bin/claude`, then `PATH`) and signed in, vc's host built, and how alerts arrive. The model a session starts on
-without a pick comes from core's `defaultModel`, which asks a Claude Code that sends nothing, in the home folder with
-user settings only, so no project's hooks run. The session menu changes a session's model, effort and mode through the
-Hub's own messages on the session port.
+`~/.local/bin/claude`, then `PATH`) and signed in, `@kladler/core`'s host built, and how alerts arrive. The model a
+session starts on without a pick comes from core's `defaultModel`, which asks a Claude Code that sends nothing, in the
+home folder with user settings only, so no project's hooks run. The session menu changes a session's model, effort and
+mode through `SessionHub`'s messages on the session port.
 
 **Frame.** On macOS the system title bar is hidden and the traffic lights sit in the renderer's title bar. Linux keeps
 its system frame.
 
 ## Needs you
 
-Each host connects its parent port to vc's Hub as one more tab and posts its open cards and waiting screens to main
-as typed `HostMsg`s (`@kladler/core/protocol`). `Sessions` parses each message once at the seam and forwards it to
-`NeedsYou` (`src/needs-you.ts`), which keeps every session's open cards and screens in one queue. `src/cards.ts` holds
-only the browser-safe data types (`Ask`, `ScreenAsk`, `Waiting`, `Outcome`, `PastAsk`) and `summaryOf` shared with the
-renderer and IPC. When a session exits or restarts under the same id, `NeedsYou.onSessionEnded` closes its open cards
-and screens as ended.
+Each host connects its parent port to `SessionHub` as one more tab and posts its open cards and blocking surfaces to
+main as typed `HostMsg`s (`@kladler/core/protocol`). `Sessions` parses each message once at the seam and forwards it to
+`NeedsYou` (`src/needs-you.ts`), which keeps every session's open cards and blocking surfaces in one queue.
+`src/cards.ts` holds only the browser-safe data types (`Ask`, `ScreenAsk`, `Waiting`, `Outcome`, `PastAsk`) and
+`summaryOf` shared with the renderer and IPC. When a session exits or restarts under the same id,
+`NeedsYou.onSessionEnded` closes its open cards and surfaces as ended.
 
 `NeedsYou` orders the queue as Settings › Needs you & alerts says (least sure first, then oldest; or oldest first).
 An answer from the window waits in an outbox for the undo window (8 s by default) before main checks it
 (`answerMsgOf`) and sends it through `Sessions.send`. While an answer sits in the outbox, `NeedsYou.card` and
 `NeedsYou.answer` refuse direct answers to that card so a notification or menu-bar click can't send a second one. A
 card that closes takes its held answer with it. Quitting or archiving sends what is held and resolves `flush` as soon
-as those cards close, or after 3 s. With Screens to review off, screens are followed but left out of the queue, the
+as those cards close, or after 3 s. With Screens to review off, surfaces are followed but left out of the queue, the
 badge and the alerts.
 
-A card closes with its outcome: the core's `CardBroker` reports the answer the session took, or why it was cancelled,
-and vc's host passes it on in `card-closed`, as it does a screen's status and picks in `screen-closed`. When a card
-that counted leaves the queue, `NeedsYou` records it in `needs-you-history.json` for Needs you's Earlier list: what it
-asked (an approval's tool, never its command), the outcome, the answer cut to 200 characters, the session's name,
-folder and Claude Code session, and when. The file keeps 30 days and at most 300 asks. A card that left before its
-session had a Claude Code session (a trust prompt comes first) gets it when the host reports its session id
+A card closes with its outcome: core's `CardBroker` reports the answer the session took, or why it was cancelled, and
+the host passes it on in `card-closed`, as `SurfaceBroker` does a surface's status and picks in `surface-closed`. When
+a card that counted leaves the queue, `NeedsYou` records it in `needs-you-history.json` for Needs you's Earlier list:
+what it asked (an approval's tool, never its command), the outcome, the answer cut to 200 characters, the session's
+name, folder and Claude Code session, and when. The file keeps 30 days and at most 300 asks. A card that left before
+its session had a Claude Code session (a trust prompt comes first) gets it when the host reports its session id
 (`sessionLearned`), in the same run.
 
 Comments from reviewers on your own pull requests join the queue's counts and alerts too: main passes the
