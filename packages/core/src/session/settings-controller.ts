@@ -1,0 +1,151 @@
+import {
+  EFFORT_LEVELS,
+  type EffortLevel,
+  type ModelOption,
+  PERMISSION_MODES,
+  type PermissionMode,
+} from "../protocol.js";
+import {
+  AGENT_STOPPED,
+  type ErrorMsg,
+  replyError,
+  type SessionAgent,
+  type SessionClient,
+  type SessionControl,
+} from "./hub-core.js";
+
+/**
+ * The switcher's values in effect. null means "Default": the model, effort or mode from the user's
+ * settings. Always what the SDK reported in effect, never only what was asked for.
+ */
+export type SessionSettings = {
+  model: string | null;
+  effort: EffortLevel | null;
+  mode: string | null;
+  models: ModelOption[];
+};
+
+export type SettingsMsg =
+  | { type: "set-model"; model: string | null }
+  | { type: "set-mode"; mode: string }
+  | { type: "set-effort"; effort: string | null };
+
+export type SettingsBroadcastMsg = { type: "session-settings"; settings: SessionSettings };
+
+export type SettingsInitial = {
+  model?: string | null | undefined;
+  effort?: EffortLevel | null | undefined;
+  mode?: string | null | undefined;
+};
+
+export type SettingsHub = {
+  agent: () => SessionAgent | null;
+  broadcast: (msg: SettingsBroadcastMsg) => void;
+  usageModel: () => string | null;
+};
+
+/** The model, effort and permission-mode switcher. Values carry over to the next session. */
+export class SettingsController {
+  private settings: SessionSettings;
+
+  constructor(
+    private hub: SettingsHub,
+    initial: SettingsInitial = {},
+  ) {
+    this.settings = {
+      model: initial.model ?? null,
+      effort: initial.effort ?? null,
+      mode: initial.mode ?? null,
+      models: [],
+    };
+  }
+
+  /** The switcher's values in effect: main starts the next session with them. */
+  current(): SessionSettings {
+    return { ...this.settings, models: [...this.settings.models] };
+  }
+
+  private broadcast(): void {
+    this.hub.broadcast({ type: "session-settings", settings: this.current() });
+  }
+
+  /** The SDK's model list, once per agent; an older CLI without it leaves the menu at Default. */
+  async loadModels(agent: SessionAgent): Promise<ModelOption[]> {
+    if (!agent.control) return [];
+    if (this.settings.models.length) return this.settings.models;
+    const models = await agent.control.models();
+    if (this.hub.agent() === agent) {
+      this.settings = { ...this.settings, models };
+      this.broadcast();
+    }
+    return models;
+  }
+
+  /** Effort levels the model takes; for Default, the default row's, else every level any model takes. */
+  private effortsFor(model: string | null, models: ModelOption[]): EffortLevel[] {
+    const current = this.hub.usageModel();
+    const row =
+      model !== null
+        ? models.find((m) => m.value === model)
+        : (models.find((m) => m.value === "default") ??
+          models.find((m) => current !== null && (m.value === current || m.resolvedModel === current)));
+    if (row) return row.efforts;
+    return EFFORT_LEVELS.filter((e) => models.some((m) => m.efforts.includes(e)));
+  }
+
+  private async applyModel(agent: SessionAgent, control: SessionControl, model: unknown): Promise<void> {
+    if (model !== null) {
+      if (typeof model !== "string") throw new Error("model must be text");
+      const models = await this.loadModels(agent);
+      if (!models.some((m) => m.value === model)) throw new Error(`Unknown model: ${model.slice(0, 80)}`);
+    }
+    await control.setModel(model);
+    this.settings = { ...this.settings, model };
+  }
+
+  private async applyMode(control: SessionControl, mode: unknown): Promise<void> {
+    if (typeof mode !== "string" || !(PERMISSION_MODES as readonly string[]).includes(mode)) {
+      throw new Error(`mode must be one of: ${PERMISSION_MODES.join(", ")}`);
+    }
+    const inEffect = await control.setMode(mode as PermissionMode);
+    this.settings = { ...this.settings, mode: inEffect };
+  }
+
+  private async applyEffort(agent: SessionAgent, control: SessionControl, effort: unknown): Promise<void> {
+    if (effort !== null) {
+      if (typeof effort !== "string" || !(EFFORT_LEVELS as readonly string[]).includes(effort)) {
+        throw new Error(`effort must be one of: ${EFFORT_LEVELS.join(", ")}`);
+      }
+      const allowed = this.effortsFor(this.settings.model, await this.loadModels(agent));
+      if (!allowed.includes(effort as EffortLevel)) {
+        throw new Error(
+          `This model does not take effort ${effort}${allowed.length ? ` (it takes ${allowed.join(", ")})` : ""}.`,
+        );
+      }
+    }
+    await control.setEffort(effort as EffortLevel | null);
+    this.settings = { ...this.settings, effort: effort as EffortLevel | null };
+  }
+
+  /**
+   * set-model, set-mode, set-effort: checked here, applied through the SDK, and broadcast as the value
+   * in effect. A field changes only once the SDK took it, so when the SDK refuses there is nothing to
+   * undo: every tab gets the values in effect back with the error. (Putting back a copy taken before the
+   * await would also undo a change another call made meanwhile.)
+   */
+  async change(client: SessionClient<ErrorMsg>, msg: SettingsMsg): Promise<void> {
+    const agent = this.hub.agent();
+    try {
+      if (!agent?.control) throw new Error("Wait for Claude Code to start.");
+      if (agent.isClosed) throw new Error(AGENT_STOPPED);
+      const control = agent.control;
+      if (msg.type === "set-model") await this.applyModel(agent, control, msg.model);
+      else if (msg.type === "set-mode") await this.applyMode(control, msg.mode);
+      else await this.applyEffort(agent, control, msg.effort);
+      this.broadcast();
+    } catch (e) {
+      this.broadcast();
+      replyError(client, e);
+    }
+  }
+}

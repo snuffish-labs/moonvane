@@ -230,7 +230,7 @@ import type {
   UsageInfo,
 } from "@kladler/core/protocol";
 
-export type { SubagentInfo, SubagentStep } from "@kladler/core/protocol";
+export type { SubagentInfo } from "@kladler/core/protocol";
 
 /** A past Claude Code session, as the History panel lists it. */
 export type SessionSummary = StoredSession & {
@@ -400,7 +400,7 @@ export type {
   SlashCommandInfo,
   UsageInfo,
 } from "@kladler/core/protocol";
-export { BASH_FLAG, EFFORT_LEVELS, EMPTY_USAGE, NOTICE_FLAG, SEARCH_MIN } from "@kladler/core/protocol";
+export { BASH_FLAG, EMPTY_USAGE, NOTICE_FLAG, SEARCH_MIN } from "@kladler/core/protocol";
 
 /** Caps applied to every input kind. The ones the screen runtime also enforces live in `limits.ts`. */
 export const CAPS = {
