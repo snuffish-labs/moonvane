@@ -1,0 +1,796 @@
+// Main-process controller for Klådler's windows, page serving, context menus, link guards, tray, answer panel,
+// Settings window, system jump shortcut and application menu.
+// No Electron import: Electron APIs enter through narrow interfaces so unit tests exercise every path directly.
+
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
+import type { TrayEntry } from "./alerts.js";
+import { type ContextParams, contextMenuFor } from "./context-menu.js";
+import { type Log, shownWith, withErrorId } from "./log.js";
+import {
+  onWindowClose,
+  opensExternally,
+  PAGE_CSP,
+  PANEL_URL,
+  pageFile,
+  SETTINGS_URL,
+  shouldAttachLiveKey,
+  staysInSubframe,
+  staysInWindow,
+  userPresses,
+} from "./shell.js";
+
+export interface WindowRect {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+}
+
+export interface WindowInputEvent {
+  readonly type: string;
+  readonly key?: string;
+  readonly isAutoRepeat?: boolean;
+}
+
+export type ContextMenuEventParams = ContextParams & {
+  readonly x: number;
+  readonly y: number;
+};
+
+export interface FrameNavigateEvent {
+  preventDefault(): void;
+  readonly url: string;
+  readonly isMainFrame: boolean;
+  readonly frame?: { readonly url: string; readonly parent: { readonly url: string } | null } | null;
+  readonly initiator?: { readonly url: string } | null;
+}
+
+export interface BeforeSendHeadersDetails {
+  readonly url: string;
+  readonly resourceType: string;
+  readonly webContents?: unknown;
+  readonly frame?: { readonly parent: unknown } | null;
+  readonly initiatorOrigin?: string;
+  readonly requestHeaders: Record<string, string>;
+}
+
+export interface IpcSenderEvent {
+  readonly sender: unknown;
+  readonly senderFrame: { readonly url: string } | null;
+}
+
+export interface WindowCreationOptions {
+  width: number;
+  height: number;
+  title?: string;
+  show: boolean;
+  frame?: boolean;
+  resizable?: boolean;
+  skipTaskbar?: boolean;
+  alwaysOnTop?: boolean;
+  titleBarStyle?: "hiddenInset";
+  trafficLightPosition?: { x: number; y: number };
+  webPreferences: {
+    preload: string;
+    contextIsolation: true;
+    sandbox: true;
+    nodeIntegration: false;
+    backgroundThrottling?: boolean;
+  };
+}
+
+export type AppMenuRole =
+  | "about"
+  | "services"
+  | "hide"
+  | "hideOthers"
+  | "unhide"
+  | "quit"
+  | "fileMenu"
+  | "editMenu"
+  | "toggleDevTools"
+  | "zoomIn"
+  | "zoomOut"
+  | "togglefullscreen"
+  | "windowMenu"
+  | "help";
+
+export type MenuItemSpec =
+  | { type: "separator" }
+  | { role: AppMenuRole; submenu?: MenuItemSpec[] }
+  | {
+      label: string;
+      accelerator?: string;
+      enabled?: boolean;
+      click?: () => void;
+      submenu?: MenuItemSpec[];
+    };
+
+export interface WebContentsHandle {
+  readonly mainFrame: unknown;
+  readonly session: {
+    addWordToSpellCheckerDictionary(word: string): boolean;
+  };
+  send(channel: string, ...args: unknown[]): void;
+  setWindowOpenHandler(handler: (details: { url: string }) => { action: "deny" }): void;
+  on(event: "context-menu", listener: (e: unknown, params: ContextMenuEventParams) => void): unknown;
+  on(event: "before-mouse-event", listener: (e: unknown, mouse: WindowInputEvent) => void): unknown;
+  on(event: "before-input-event", listener: (e: unknown, input: WindowInputEvent) => void): unknown;
+  on(event: "will-navigate", listener: (e: { preventDefault(): void }, url: string) => void): unknown;
+  on(event: "will-frame-navigate", listener: (e: FrameNavigateEvent) => void): unknown;
+  replaceMisspelling(word: string): void;
+  cut(): void;
+  copy(): void;
+  paste(): void;
+  selectAll(): void;
+  copyImageAt(x: number, y: number): void;
+}
+
+export interface WindowHandle {
+  readonly webContents: WebContentsHandle;
+  loadURL(url: string): Promise<void>;
+  isDestroyed(): boolean;
+  isMinimized(): boolean;
+  restore(): void;
+  show(): void;
+  hide(): void;
+  focus(): void;
+  destroy(): void;
+  getBounds(): WindowRect;
+  setPosition(x: number, y: number): void;
+  once(event: "ready-to-show", listener: () => void): unknown;
+  on(event: "close", listener: (e: { preventDefault(): void }) => void): unknown;
+  on(event: "closed" | "focus" | "blur", listener: () => void): unknown;
+}
+
+export interface TrayIconSpec {
+  readonly path: string;
+  readonly resizeHeight: number | null;
+}
+
+export interface TrayHandle<MenuHandle> {
+  setTitle(title: string): void;
+  setToolTip(toolTip: string): void;
+  setContextMenu(menu: MenuHandle | null): void;
+  popUpContextMenu(menu?: MenuHandle): void;
+  getBounds(): WindowRect;
+  on(event: "click" | "right-click", listener: () => void): unknown;
+  destroy(): void;
+}
+
+export interface MainWindowsDeps<Win extends WindowHandle, MenuHandle> {
+  platform: NodeJS.Platform;
+  appName: string;
+  iconsDir: string;
+  preloads: {
+    main: string;
+    panel: string;
+    settings: string;
+  };
+  liveKey: string;
+  jumpKey: string;
+  jumpChannel: string;
+  isQuitting: () => boolean;
+  statusRingEnabled: () => boolean;
+  systemJumpEnabled: () => boolean;
+  log: Log;
+  onError: (title: string, detail: string) => void;
+  focusApp: () => void;
+  openExternal: (target: string) => Promise<void>;
+  writeClipboard: (text: string) => void;
+  revealLogs: () => void;
+  copyDiagnostics: () => void;
+  openFeedback: () => void;
+  registerAppProtocol: (handler: (request: { readonly url: string }) => Promise<Response>) => void;
+  onBeforeSendHeaders: (
+    filter: { urls: string[] },
+    listener: (
+      details: BeforeSendHeadersDetails,
+      done: (response: { requestHeaders?: Record<string, string> }) => void,
+    ) => void,
+  ) => void;
+  createBrowserWindow: (options: WindowCreationOptions) => Win;
+  createTray: (icon: TrayIconSpec) => TrayHandle<MenuHandle>;
+  menu: {
+    build: (template: MenuItemSpec[]) => MenuHandle;
+    setApplication: (menu: MenuHandle) => void;
+    popup: (menu: MenuHandle, window: Win) => void;
+  };
+  screen: {
+    getCursorScreenPoint: () => { x: number; y: number };
+    getDisplayNearestPoint: (point: { x: number; y: number }) => { workArea: WindowRect };
+  };
+  globalShortcut: {
+    isRegistered: (accelerator: string) => boolean;
+    register: (accelerator: string, callback: () => void) => boolean;
+  };
+  alerts: {
+    onMainWindowFocused: () => void;
+    answerFromOutside: (sessionId: string, cardId: string, index: number) => void;
+    refreshTray: () => void;
+  };
+  settingsWindow: {
+    setPendingFind: (find: string) => void;
+    pushSettings: () => Promise<void>;
+    clearPendingFind: () => void;
+  };
+  onWindowsChanged?: (windows: { main: Win | null; panel: Win | null; settings: Win | null }) => void;
+  readPageFile?: (path: string) => Promise<Buffer>;
+}
+
+/**
+ * Serves one `app://kladler` request from `webDist`, with the policy vc's own server would send.
+ * Paths outside the built page and assets return 404; missing or unreadable files log and return 500 with an error id.
+ */
+export async function servePageRequest(
+  webDist: string,
+  url: string,
+  log: Log,
+  read: (path: string) => Promise<Buffer> = readFile,
+): Promise<Response> {
+  const file = pageFile(webDist, url);
+  if (!file) return new Response("Not found", { status: 404 });
+  try {
+    const body = await read(file.path);
+    return new Response(new Uint8Array(body), {
+      headers: {
+        "Content-Type": file.type,
+        "Content-Security-Policy": PAGE_CSP,
+        "X-Content-Type-Options": "nosniff",
+      },
+    });
+  } catch (err) {
+    const id = log.error(`serving ${url}`, err);
+    return new Response(withErrorId("vc's page could not be read; is vc built (npm run vc:build)?", id), {
+      status: 500,
+    });
+  }
+}
+
+/**
+ * Computes the outgoing loopback request headers: attaches `x-kladler-live` only for direct subframe loads
+ * initiated by Klådler's main window page, and strips any spoofed `x-kladler-live` header everywhere else.
+ */
+export function applyLiveKeyHeader(
+  details: BeforeSendHeadersDetails,
+  mainWebContents: { readonly mainFrame: unknown } | null,
+  liveKey: string,
+): Record<string, string> {
+  const attach = shouldAttachLiveKey({
+    url: details.url,
+    resourceType: details.resourceType,
+    fromMainWindow: mainWebContents !== null && details.webContents === mainWebContents,
+    isDirectChild: mainWebContents !== null && details.frame?.parent === mainWebContents.mainFrame,
+    initiatorOrigin: details.initiatorOrigin,
+  });
+  if (attach) return { ...details.requestHeaders, "x-kladler-live": liveKey };
+  const headers: Record<string, string> = {};
+  for (const [k, v] of Object.entries(details.requestHeaders)) {
+    if (k.toLowerCase() !== "x-kladler-live") headers[k] = v;
+  }
+  return headers;
+}
+
+/**
+ * The menu bar's Spark icon spec. Only macOS recolours a template image for a light or dark menu bar; a Linux panel
+ * would draw its black glyph as it is, so it gets the app icon resized to 22px, which reads on both.
+ */
+export function trayIconSpec(iconsDir: string, platform: NodeJS.Platform): TrayIconSpec {
+  if (platform === "darwin") return { path: join(iconsDir, "trayTemplate.png"), resizeHeight: null };
+  return { path: join(iconsDir, "icon.png"), resizeHeight: 22 };
+}
+
+/** Builds the tray context menu template for the current waiting entries. */
+export function trayMenuTemplate(
+  entries: readonly TrayEntry[],
+  platform: NodeJS.Platform,
+  actions: {
+    jumpTo: (cardId: string | null) => void;
+    answerFromOutside: (sessionId: string, cardId: string, index: number) => void;
+    showPanel: () => void;
+    showWindow: () => void;
+  },
+): MenuItemSpec[] {
+  const items: MenuItemSpec[] = entries.map((e) => {
+    // Off macOS a menu label's `&` marks a mnemonic, so `a && b` would read `a & b`.
+    const label = platform === "darwin" ? e.label : e.label.replaceAll("&", "&&");
+    if (e.kind === "comment") {
+      return { label, click: () => actions.jumpTo(null) };
+    }
+    return {
+      label,
+      submenu: [
+        ...e.answers.map((answer, index) => ({
+          label: answer,
+          click: () => actions.answerFromOutside(e.sessionId, e.cardId, index),
+        })),
+        ...(e.answers.length > 0 ? [{ type: "separator" as const }] : []),
+        { label: "Open in Needs you", click: () => actions.jumpTo(e.cardId) },
+      ],
+    };
+  });
+  return [
+    ...(items.length > 0 ? items : [{ label: "Nothing needs you", enabled: false }]),
+    { type: "separator" },
+    { label: "Answer in a panel", click: () => actions.showPanel() },
+    { label: "Open Klådler", click: () => actions.showWindow() },
+  ];
+}
+
+/** Picks the screen anchor point for the answer panel: below the tray icon when it has bounds, else the pointer. */
+export function panelAnchor(
+  spark: WindowRect | undefined,
+  cursor: () => { x: number; y: number },
+): { x: number; y: number } {
+  return spark && spark.width > 0 ? { x: spark.x + spark.width / 2, y: spark.y + spark.height } : cursor();
+}
+
+/** Clamps the answer panel's top-left corner inside the display's work area, centered horizontally on `anchor`. */
+export function clampPanelPosition(
+  panelSize: { width: number; height: number },
+  anchor: { x: number; y: number },
+  area: WindowRect,
+): { x: number; y: number } {
+  const x = Math.min(
+    Math.max(Math.round(anchor.x - panelSize.width / 2), area.x),
+    area.x + area.width - panelSize.width,
+  );
+  const y = Math.min(Math.max(Math.round(anchor.y), area.y), area.y + area.height - panelSize.height);
+  return { x, y };
+}
+
+/** Builds Klådler's application menu template. */
+export function appMenuTemplate(options: {
+  platform: NodeJS.Platform;
+  appName: string;
+  openSettings: () => void;
+  revealLogs: () => void;
+  copyDiagnostics: () => void;
+  openFeedback: () => void;
+}): MenuItemSpec[] {
+  const settingsItem: MenuItemSpec = {
+    label: "Settings…",
+    accelerator: "CommandOrControl+,",
+    click: () => options.openSettings(),
+  };
+  return [
+    // The app menu as Electron builds it, with Settings… where macOS puts it.
+    ...(options.platform === "darwin"
+      ? [
+          {
+            label: options.appName,
+            submenu: [
+              { role: "about" as const },
+              { type: "separator" as const },
+              settingsItem,
+              { type: "separator" as const },
+              { role: "services" as const },
+              { type: "separator" as const },
+              { role: "hide" as const },
+              { role: "hideOthers" as const },
+              { role: "unhide" as const },
+              { type: "separator" as const },
+              { role: "quit" as const },
+            ],
+          },
+          { role: "fileMenu" as const },
+        ]
+      : [{ label: "File", submenu: [settingsItem, { type: "separator" as const }, { role: "quit" as const }] }]),
+    { role: "editMenu" },
+    // The View menu without Reload, Reset Zoom and Force Reload: their ⌘R, ⌘0 and ⇧⌘R (Ctrl elsewhere) rename the
+    // session, open Needs you and the Review tab, and a menu's key wins over the page's.
+    {
+      label: "View",
+      submenu: [
+        { role: "toggleDevTools" },
+        { type: "separator" },
+        { role: "zoomIn" },
+        { role: "zoomOut" },
+        { type: "separator" },
+        { role: "togglefullscreen" },
+      ],
+    },
+    { role: "windowMenu" },
+    {
+      role: "help",
+      submenu: [
+        { label: "Reveal logs", click: () => options.revealLogs() },
+        { label: "Copy diagnostics", click: () => options.copyDiagnostics() },
+        { type: "separator" },
+        { label: "Send feedback…", accelerator: "CommandOrControl+Shift+F", click: () => options.openFeedback() },
+      ],
+    },
+  ];
+}
+
+/**
+ * Owns Klådler's main window, answer panel, Settings window, menu-bar status ring tray, `app://` page serving,
+ * context menus, link/navigation guards, system jump shortcut, and application menu.
+ */
+export class MainWindows<Win extends WindowHandle = WindowHandle, MenuHandle = unknown> {
+  private readonly deps: MainWindowsDeps<Win, MenuHandle>;
+  private main: Win | null = null;
+  private panel: Win | null = null;
+  private settings: Win | null = null;
+  private tray: TrayHandle<MenuHandle> | null = null;
+  private trayMenu: MenuHandle | null = null;
+
+  constructor(deps: MainWindowsDeps<Win, MenuHandle>) {
+    this.deps = deps;
+  }
+
+  get mainWindow(): Win | null {
+    return this.main;
+  }
+
+  get panelWindow(): Win | null {
+    return this.panel;
+  }
+
+  get settingsWindow(): Win | null {
+    return this.settings;
+  }
+
+  private notifyWindows(): void {
+    this.deps.onWindowsChanged?.({ main: this.main, panel: this.panel, settings: this.settings });
+  }
+
+  private showFailure(title: string, context: string): (err: unknown) => void {
+    return shownWith(this.deps.log, context, (text) => this.deps.onError(title, text));
+  }
+
+  /** Loads `url` in `w`: a failure is shown, unless the window closed meanwhile, which aborts its load, and is logged. */
+  private loadWindow(w: Win, url: string, title: string, context: string): void {
+    w.loadURL(url).catch((err: unknown) => {
+      if (w.isDestroyed()) this.deps.log.error(context, err);
+      else this.showFailure(title, context)(err);
+    });
+  }
+
+  /** vc's built page, from `webDist`, with the policy vc's own server would send. */
+  servePage(webDist: string): void {
+    const read = this.deps.readPageFile ?? readFile;
+    this.deps.registerAppProtocol((req) => servePageRequest(webDist, req.url, this.deps.log, read));
+    // Only direct subframe loads initiated by Klådler's own page onto a loopback Live port: never nested frames,
+    // fetches, vc's `/cap/` screen routes, or an iframe navigating itself to another loopback port.
+    this.deps.onBeforeSendHeaders({ urls: ["http://127.0.0.1:*/*"] }, (d, done) => {
+      done({
+        requestHeaders: applyLiveKeyHeader(d, this.main ? this.main.webContents : null, this.deps.liveKey),
+      });
+    });
+  }
+
+  /** Hands a web or Claude app link to its app, when `asked` says the user wanted it: the one path every link takes. */
+  openInBrowser(target: string, asked: () => boolean): void {
+    if (!opensExternally(target)) {
+      this.deps.log.warn(`didn't open ${target}: Klådler opens only web and Claude app links`);
+      return;
+    }
+    if (!asked()) {
+      this.deps.log.warn(`didn't open ${target}: no click or key press asked for it`);
+      return;
+    }
+    this.deps.openExternal(target).catch(this.showFailure("Klådler couldn't open the link", `opening ${target}`));
+  }
+
+  /** The OS's menu for text, links and images, which Electron shows only when a window asks for it. */
+  attachContextMenu(w: Win): void {
+    w.webContents.on("context-menu", (_e, params) => {
+      const entries = contextMenuFor(params);
+      if (entries.length === 0) return;
+      const wc = w.webContents;
+      const items = entries.map((entry): MenuItemSpec => {
+        if ("separator" in entry) return { type: "separator" };
+        const { label, enabled } = entry;
+        const click = (): void => {
+          switch (entry.action) {
+            case "replace-word":
+              wc.replaceMisspelling(entry.word);
+              break;
+            case "add-to-dictionary":
+              wc.session.addWordToSpellCheckerDictionary(params.misspelledWord);
+              break;
+            case "cut":
+              wc.cut();
+              break;
+            case "copy":
+              wc.copy();
+              break;
+            case "paste":
+              wc.paste();
+              break;
+            case "select-all":
+              wc.selectAll();
+              break;
+            case "open-link":
+              // The menu click is the user's ask, so no press is needed as for a link the page opens.
+              this.openInBrowser(params.linkURL, () => true);
+              break;
+            case "copy-link":
+              this.deps.writeClipboard(params.linkURL);
+              break;
+            case "copy-image":
+              wc.copyImageAt(params.x, params.y);
+              break;
+          }
+        };
+        return { label, enabled, click };
+      });
+      this.deps.menu.popup(this.deps.menu.build(items), w);
+    });
+  }
+
+  /**
+   * Hands the links `w` opens, and its navigations that leave it, to the browser, only right after a click or key
+   * press in it: a screen can't open tabs by itself.
+   */
+  openLinksOnPress(w: Win, staysIn: (target: string) => boolean): void {
+    const presses = userPresses();
+    // Not `input-event`: that misses presses inside screens, which are frames of their own process.
+    w.webContents.on("before-mouse-event", (_e, mouse) => presses.input(mouse));
+    w.webContents.on("before-input-event", (_e, key) => presses.input(key));
+    const open = (target: string) => this.openInBrowser(target, () => presses.take());
+    w.webContents.setWindowOpenHandler(({ url: target }) => {
+      open(target);
+      return { action: "deny" };
+    });
+    w.webContents.on("will-navigate", (e, target) => {
+      if (staysIn(target)) return;
+      e.preventDefault();
+      open(target);
+    });
+    w.webContents.on("will-frame-navigate", (e) => {
+      if (e.isMainFrame) return;
+      const current = e.frame?.url ?? "";
+      if (
+        staysInSubframe({
+          target: e.url,
+          current,
+          parentUrl: e.frame?.parent?.url ?? null,
+          initiatorUrl: e.initiator?.url ?? null,
+          isDirectChild: e.frame?.parent === w.webContents.mainFrame,
+          staysIn,
+        })
+      )
+        return;
+      e.preventDefault();
+      // Only a loaded frame navigating itself can be a user clicking a link; a blank nested iframe never opens a tab.
+      if (current !== "" && current !== "about:blank" && current !== "about:srcdoc") open(e.url);
+    });
+  }
+
+  /** Creates Klådler's main window with split preload, sandboxed webPreferences, link guard and close behaviour. */
+  createWindow(url: string): Win {
+    const w = this.deps.createBrowserWindow({
+      width: 1400,
+      height: 900,
+      title: "Klådler",
+      show: false,
+      // Klådler draws its own title bar (plan step 2b); on macOS the traffic lights sit inside its 40px bar.
+      ...(this.deps.platform === "darwin"
+        ? { titleBarStyle: "hiddenInset" as const, trafficLightPosition: { x: 16, y: 14 } }
+        : {}),
+      webPreferences: {
+        preload: this.deps.preloads.main,
+        contextIsolation: true,
+        sandbox: true,
+        nodeIntegration: false,
+        // A hidden or minimised window keeps its timers and socket at full speed, so the app is current
+        // the moment it is shown again.
+        backgroundThrottling: false,
+      },
+    });
+    w.once("ready-to-show", () => w.show());
+    this.openLinksOnPress(w, (target) => staysInWindow(target, url));
+    this.attachContextMenu(w);
+    w.on("close", (e) => {
+      if (onWindowClose(this.deps.platform, this.deps.isQuitting()) === "hide") {
+        e.preventDefault();
+        w.hide();
+      }
+    });
+    w.on("closed", () => {
+      this.main = null;
+      this.notifyWindows();
+      // The hidden panel would keep the app from quitting once its window is gone (Linux closes, macOS hides).
+      this.panel?.destroy();
+    });
+    // Showing the window answers nothing; the user answers in the card there.
+    w.on("focus", () => this.deps.alerts.onMainWindowFocused());
+    this.main = w;
+    this.notifyWindows();
+    this.loadWindow(w, url, "Klådler's window didn't load", "loading the window's page");
+    return w;
+  }
+
+  showWindow(): void {
+    if (!this.main) return;
+    if (this.main.isMinimized()) this.main.restore();
+    this.main.show();
+    this.main.focus();
+  }
+
+  /** Brings the window forward from another app on Needs you, open on `cardId` or where ⌥⌘J lands. */
+  jumpTo(cardId: string | null): void {
+    // Another app is in front: on macOS, focus() alone doesn't take the keys from it.
+    if (this.deps.platform === "darwin") this.deps.focusApp();
+    this.showWindow();
+    this.main?.webContents.send(this.deps.jumpChannel, cardId);
+  }
+
+  /** The menu-bar status ring: the Spark, the count of waiting items, and a menu to answer or open them while minimised. */
+  showTray(count: number, entries: readonly TrayEntry[]): void {
+    if (!this.tray) return;
+    // macOS shows text beside the icon; elsewhere the count is in the tooltip only.
+    this.tray.setTitle(count > 0 ? String(count) : "");
+    this.tray.setToolTip(count > 0 ? `Klådler · ${count} waiting` : "Klådler · nothing waits");
+    this.trayMenu = this.deps.menu.build(
+      trayMenuTemplate(entries, this.deps.platform, {
+        jumpTo: (cardId) => this.jumpTo(cardId),
+        answerFromOutside: (sessionId, cardId, index) => this.deps.alerts.answerFromOutside(sessionId, cardId, index),
+        showPanel: () => this.showPanel(),
+        showWindow: () => this.showWindow(),
+      }),
+    );
+    // On macOS a click opens the panel and a right-click the menu; Linux panels only ever show the menu.
+    if (this.deps.platform !== "darwin") this.tray.setContextMenu(this.trayMenu);
+  }
+
+  /** Puts the Spark in the menu bar, or takes it out, as Settings › Needs you & alerts has it. */
+  applyStatusRing(): void {
+    if (!this.deps.statusRingEnabled()) {
+      this.tray?.destroy();
+      this.tray = null;
+      return;
+    }
+    if (this.tray) return;
+    this.tray = this.deps.createTray(trayIconSpec(this.deps.iconsDir, this.deps.platform));
+    this.tray.on("click", () => this.showPanel());
+    if (this.deps.platform === "darwin") {
+      this.tray.on("right-click", () => this.trayMenu && this.tray?.popUpContextMenu(this.trayMenu));
+    }
+    this.deps.alerts.refreshTray();
+  }
+
+  /** The answer panel (DESIGN.md: 400×480) under the Spark, or near the pointer where the tray has no bounds. */
+  showPanel(): void {
+    if (!this.panel) this.panel = this.createPanel();
+    const { width, height } = this.panel.getBounds();
+    const at = panelAnchor(this.tray?.getBounds(), () => this.deps.screen.getCursorScreenPoint());
+    const area = this.deps.screen.getDisplayNearestPoint(at).workArea;
+    const { x, y } = clampPanelPosition({ width, height }, at, area);
+    this.panel.setPosition(x, y);
+    // As for ⌥⌘J: without the app's focus the panel never gets the keys, so it would never blur and go.
+    if (this.deps.platform === "darwin") this.deps.focusApp();
+    this.panel.show();
+    this.panel.focus();
+  }
+
+  createPanel(): Win {
+    const w = this.deps.createBrowserWindow({
+      width: 400,
+      height: 480,
+      show: false,
+      frame: false,
+      resizable: false,
+      skipTaskbar: true,
+      alwaysOnTop: true,
+      webPreferences: {
+        preload: this.deps.preloads.panel,
+        contextIsolation: true,
+        sandbox: true,
+        nodeIntegration: false,
+      },
+    });
+    w.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+    w.webContents.on("will-navigate", (e) => e.preventDefault());
+    this.attachContextMenu(w);
+    // A panel, not a window: it goes when the user looks elsewhere.
+    w.on("blur", () => w.hide());
+    w.on("closed", () => {
+      this.panel = null;
+      this.notifyWindows();
+    });
+    this.panel = w;
+    this.notifyWindows();
+    this.loadWindow(w, PANEL_URL, "The answer panel didn't load", "loading the answer panel");
+    return w;
+  }
+
+  /** Only the panel's own page. */
+  fromPanel(e: IpcSenderEvent): boolean {
+    return (
+      this.panel !== null &&
+      e.sender === this.panel.webContents &&
+      e.senderFrame !== null &&
+      e.senderFrame === this.panel.webContents.mainFrame &&
+      e.senderFrame.url === PANEL_URL
+    );
+  }
+
+  /** Holds ⌥⌘J for the whole system; false when another app holds it already. */
+  holdJump(): boolean {
+    return (
+      this.deps.globalShortcut.isRegistered(this.deps.jumpKey) ||
+      this.deps.globalShortcut.register(this.deps.jumpKey, () => this.jumpTo(null))
+    );
+  }
+
+  /** At launch, ⌥⌘J as Settings › Keyboard has it; a key another app holds goes to the log. */
+  applyJump(): void {
+    if (this.deps.systemJumpEnabled() && !this.holdJump()) {
+      this.deps.log.warn(
+        `${this.deps.jumpKey} is taken by another app, so it won't bring Klådler forward on the next waiting card`,
+      );
+    }
+  }
+
+  /** The Settings window (⌘,), one at a time: asking again brings it to the front, searching for `find` if given. */
+  openSettings(find?: string): void {
+    if (find !== undefined) this.deps.settingsWindow.setPendingFind(find);
+    if (this.settings) {
+      if (find !== undefined) this.settings.webContents.send("settings:find");
+      this.settings.focus();
+      return;
+    }
+    const w = this.deps.createBrowserWindow({
+      // DESIGN.md: the Settings window is 1120×800.
+      width: 1120,
+      height: 800,
+      title: "Settings",
+      show: false,
+      webPreferences: {
+        preload: this.deps.preloads.settings,
+        contextIsolation: true,
+        sandbox: true,
+        nodeIntegration: false,
+      },
+    });
+    w.once("ready-to-show", () => w.show());
+    this.openLinksOnPress(w, () => false);
+    this.attachContextMenu(w);
+    // Claude Code's file may have changed in the CLI meanwhile.
+    // Only logged: the window keeps what it shows, and a banner/dialog would take focus on every return.
+    w.on("focus", () =>
+      this.deps.settingsWindow
+        .pushSettings()
+        .catch((err: unknown) => this.deps.log.error("refreshing Settings on focus", err)),
+    );
+    w.on("closed", () => {
+      this.settings = null;
+      this.notifyWindows();
+      this.deps.settingsWindow.clearPendingFind();
+    });
+    this.settings = w;
+    this.notifyWindows();
+    this.loadWindow(w, SETTINGS_URL, "Settings didn't load", "loading Settings");
+  }
+
+  /** Only the Settings window's own page reads and changes the settings. */
+  fromSettings(e: IpcSenderEvent): boolean {
+    return (
+      this.settings !== null &&
+      e.sender === this.settings.webContents &&
+      e.senderFrame !== null &&
+      e.senderFrame === this.settings.webContents.mainFrame &&
+      e.senderFrame.url === SETTINGS_URL
+    );
+  }
+
+  /** Installs Klådler's application menu. */
+  setMenu(): void {
+    this.deps.menu.setApplication(
+      this.deps.menu.build(
+        appMenuTemplate({
+          platform: this.deps.platform,
+          appName: this.deps.appName,
+          openSettings: () => this.openSettings(),
+          revealLogs: this.deps.revealLogs,
+          copyDiagnostics: this.deps.copyDiagnostics,
+          openFeedback: this.deps.openFeedback,
+        }),
+      ),
+    );
+  }
+}

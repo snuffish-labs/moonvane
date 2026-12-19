@@ -56,8 +56,8 @@ Each row is one concern, the files that own it, and the section below that expla
 | Sessions | `src/sessions.ts`, `src/session-pool.ts`, `src/workspace-store.ts`, `src/shell.ts` | Start, stop, restart and bring back session hosts in a shared `utilityProcess`. [Sessions](#sessions) |
 | Workspaces | `src/workspaces.ts`, `src/workspace-store.ts` | The sidebar's rows: each a layout of panes and tabs, kept across launches. [Sessions](#sessions) |
 | Session port | `src/main-sessions.ts` (`serveSessions`), `src/preload.cts`; vc's `src/server/host-port.ts` | Connect the window to a session's host and serve session, workspace, folder, history, review, plan and handoff IPC. [The session port](#the-session-port) |
-| Page | `src/renderer`, `src/main.ts` (`servePage`) | Draw the window: chrome, chat, views and sheets. [The window](#the-window) |
-| Window | `src/main.ts` (`createWindow`), `src/preload.cts`, `src/preload-settings.cts`, `src/preload-panel.cts`, `src/shell.ts`, `src/context-menu.ts` | Isolation, per-window minimal preloads, navigation and permission rules for every window, and the native right-click menu. [The window](#the-window) |
+| Page | `src/renderer`, `src/main-windows.ts` (`servePage`) | Draw the window: chrome, chat, views and sheets. [The window](#the-window) |
+| Window | `src/main-windows.ts` (`createWindow`), `src/preload.cts`, `src/preload-settings.cts`, `src/preload-panel.cts`, `src/shell.ts`, `src/context-menu.ts` | Isolation, per-window minimal preloads, navigation and permission rules for every window, tray and Answer panel, Settings window, app menu and the native right-click menu. [The window](#the-window) |
 | Cards and Needs you | `src/needs-you.ts`, `src/cards.ts` | One queue of every session's cards and screens; answers, undo and the Earlier list. [Needs you](#needs-you) |
 | Notifications | `src/alerts.ts`, `src/settings.ts`, `src/preload-panel.cts` | Notifications, quiet hours, the Dock badge and icon, and the menu-bar ring and answer panel. [Alerts](#alerts) |
 | Review | `src/review.ts`; core's `diff.ts` | What Claude changed, from git snapshots. [Review](#review) |
