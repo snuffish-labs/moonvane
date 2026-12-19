@@ -52,7 +52,6 @@ import {
 } from "electron";
 import { Alerts, type TrayEntry } from "./alerts.js";
 import { dirFromArgv } from "./cli-launch.js";
-import { contextMenuFor } from "./context-menu.js";
 import { diagnostics, type Versions } from "./diagnostics.js";
 import {
   createOpenFileQueue,
@@ -68,6 +67,7 @@ import { FEEDBACK_REPO, fileIssue, ghToken, sendFeedback } from "./feedback-issu
 import { type LineLog, openLineLog, openLog, shownWith, withErrorId } from "./log.js";
 import { serveSessions } from "./main-sessions.js";
 import { MainSettings } from "./main-settings.js";
+import { MainWindows } from "./main-windows.js";
 import { NeedsYou } from "./needs-you.js";
 import { Plans } from "./plans.js";
 import { HostRegistry, QuitSequence } from "./quit.js";
@@ -80,21 +80,12 @@ import {
   devOpsSyncPath,
   hasUserDataDirSwitch,
   KnownFolders,
-  onWindowClose,
-  opensExternally,
-  PAGE_CSP,
   PAGE_ORIGIN,
   PAGE_URL,
-  PANEL_URL,
-  pageFile,
   pinnedUserDataDir,
   readOnlyHost,
-  SETTINGS_URL,
   sessionArgs,
-  shouldAttachLiveKey,
-  staysInSubframe,
   staysInWindow,
-  userPresses,
   vcHome,
   vcHost,
 } from "./shell.js";
@@ -147,14 +138,6 @@ function reportError(title: string, detail: string, options?: { fatal?: boolean 
  * While quitting it is only logged: closing a window aborts its load.
  */
 const showFailure = (title: string, context: string) => shownWith(log, context, (text) => reportError(title, text));
-
-/** Loads `url` in `w`: a failure is shown, unless the window closed meanwhile, which aborts its load, and is logged. */
-function load(w: BrowserWindow, url: string, title: string, context: string): void {
-  w.loadURL(url).catch((err: unknown) => {
-    if (w.isDestroyed()) log.error(context, err);
-    else showFailure(title, context)(err);
-  });
-}
 
 for (const event of ["uncaughtException", "unhandledRejection"] as const) {
   process.on(event, (err: unknown) => {
@@ -505,325 +488,81 @@ function sessionsFor(host: string, extra: string[]): Sessions {
   return all;
 }
 
-/** vc's built page, from `webDist`, with the policy vc's own server would send. */
-function servePage(webDist: string): void {
-  protocol.handle("app", async (req) => {
-    const file = pageFile(webDist, req.url);
-    if (!file) return new Response("Not found", { status: 404 });
-    try {
-      const body = await readFile(file.path);
-      return new Response(body, {
-        headers: {
-          "Content-Type": file.type,
-          "Content-Security-Policy": PAGE_CSP,
-          "X-Content-Type-Options": "nosniff",
-        },
-      });
-    } catch (err) {
-      const id = log.error(`serving ${req.url}`, err);
-      return new Response(withErrorId(`vc's page could not be read; is vc built (npm run vc:build)?`, id), {
-        status: 500,
-      });
-    }
-  });
-  // Only direct subframe loads initiated by Klådler's own page onto a loopback Live port: never nested frames,
-  // fetches, vc's `/cap/` screen routes, or an iframe navigating itself to another loopback port.
-  session.defaultSession.webRequest.onBeforeSendHeaders({ urls: ["http://127.0.0.1:*/*"] }, (d, done) => {
-    const attach = shouldAttachLiveKey({
-      url: d.url,
-      resourceType: d.resourceType,
-      fromMainWindow: win !== null && d.webContents === win.webContents,
-      isDirectChild: win !== null && d.frame?.parent === win.webContents.mainFrame,
-      initiatorOrigin: d.initiatorOrigin,
-    });
-    if (attach) return done({ requestHeaders: { ...d.requestHeaders, "x-kladler-live": liveKey } });
-    const headers: Record<string, string> = {};
-    for (const [k, v] of Object.entries(d.requestHeaders)) {
-      if (k.toLowerCase() !== "x-kladler-live") headers[k] = v;
-    }
-    done({ requestHeaders: headers });
-  });
-}
-
-/** Hands a web or Claude app link to its app, when `asked` says the user wanted it: the one path every link takes. */
-function openInBrowser(target: string, asked: () => boolean): void {
-  if (!opensExternally(target))
-    return void log.warn(`didn't open ${target}: Klådler opens only web and Claude app links`);
-  if (!asked()) return void log.warn(`didn't open ${target}: no click or key press asked for it`);
-  shell.openExternal(target).catch(showFailure("Klådler couldn't open the link", `opening ${target}`));
-}
-
-/** The OS's menu for text, links and images, which Electron shows only when a window asks for it. */
-function attachContextMenu(w: BrowserWindow): void {
-  w.webContents.on("context-menu", (_e, params) => {
-    const entries = contextMenuFor(params);
-    if (entries.length === 0) return;
-    const wc = w.webContents;
-    const items = entries.map((entry): MenuItemConstructorOptions => {
-      if ("separator" in entry) return { type: "separator" };
-      const { label, enabled } = entry;
-      const click = (): void => {
-        switch (entry.action) {
-          case "replace-word":
-            wc.replaceMisspelling(entry.word);
-            break;
-          case "add-to-dictionary":
-            wc.session.addWordToSpellCheckerDictionary(params.misspelledWord);
-            break;
-          case "cut":
-            wc.cut();
-            break;
-          case "copy":
-            wc.copy();
-            break;
-          case "paste":
-            wc.paste();
-            break;
-          case "select-all":
-            wc.selectAll();
-            break;
-          case "open-link":
-            // The menu click is the user's ask, so no press is needed as for a link the page opens.
-            openInBrowser(params.linkURL, () => true);
-            break;
-          case "copy-link":
-            clipboard.writeText(params.linkURL);
-            break;
-          case "copy-image":
-            wc.copyImageAt(params.x, params.y);
-            break;
-        }
-      };
-      return { label, enabled, click };
-    });
-    Menu.buildFromTemplate(items).popup({ window: w });
-  });
-}
-
-/**
- * Hands the links `w` opens, and its navigations that leave it, to the browser, only right after a click or key press
- * in it: a screen can't open tabs by itself.
- */
-function openLinksOnPress(w: BrowserWindow, staysIn: (target: string) => boolean): void {
-  const presses = userPresses();
-  // Not `input-event`: that misses presses inside screens, which are frames of their own process.
-  w.webContents.on("before-mouse-event", (_e, mouse) => presses.input(mouse));
-  w.webContents.on("before-input-event", (_e, key) => presses.input(key));
-  const open = (target: string) => openInBrowser(target, () => presses.take());
-  w.webContents.setWindowOpenHandler(({ url: target }) => {
-    open(target);
-    return { action: "deny" };
-  });
-  w.webContents.on("will-navigate", (e, target) => {
-    if (staysIn(target)) return;
-    e.preventDefault();
-    open(target);
-  });
-  w.webContents.on("will-frame-navigate", (e) => {
-    if (e.isMainFrame) return;
-    const current = e.frame?.url ?? "";
-    if (
-      staysInSubframe({
-        target: e.url,
-        current,
-        parentUrl: e.frame?.parent?.url ?? null,
-        initiatorUrl: e.initiator?.url ?? null,
-        isDirectChild: e.frame?.parent === w.webContents.mainFrame,
-        staysIn,
-      })
-    )
-      return;
-    e.preventDefault();
-    // Only a loaded frame navigating itself can be a user clicking a link; a blank nested iframe never opens a tab.
-    if (current !== "" && current !== "about:blank" && current !== "about:srcdoc") open(e.url);
-  });
-}
-
-function createWindow(url: string): BrowserWindow {
-  const w = new BrowserWindow({
-    width: 1400,
-    height: 900,
-    title: "Klådler",
-    show: false,
-    // Klådler draws its own title bar (plan step 2b); on macOS the traffic lights sit inside its 40px bar.
-    ...(process.platform === "darwin"
-      ? { titleBarStyle: "hiddenInset" as const, trafficLightPosition: { x: 16, y: 14 } }
-      : {}),
-    webPreferences: {
-      preload: join(root, "dist", "preload.cjs"),
-      contextIsolation: true,
-      sandbox: true,
-      nodeIntegration: false,
-      // A hidden or minimised window keeps its timers and socket at full speed, so the app is current
-      // the moment it is shown again.
-      backgroundThrottling: false,
-    },
-  });
-  w.once("ready-to-show", () => w.show());
-  openLinksOnPress(w, (target) => staysInWindow(target, url));
-  attachContextMenu(w);
-  w.on("close", (e) => {
-    if (onWindowClose(process.platform, quitting) === "hide") {
-      e.preventDefault();
-      w.hide();
-    }
-  });
-  w.on("closed", () => {
-    win = null;
-    // The hidden panel would keep the app from quitting once its window is gone (Linux closes, macOS hides).
-    panel?.destroy();
-  });
-  // Showing the window answers nothing; the user answers in the card there.
-  w.on("focus", () => alerts.onMainWindowFocused());
-  load(w, url, "Klådler's window didn't load", "loading the window's page");
-  return w;
-}
-
-function showWindow(): void {
-  if (!win) return;
-  if (win.isMinimized()) win.restore();
-  win.show();
-  win.focus();
-}
-
-/** Brings the window forward from another app on Needs you, open on `cardId` or where ⌥⌘J lands. */
-function jumpTo(cardId: string | null): void {
-  // Another app is in front: on macOS, focus() alone doesn't take the keys from it.
-  if (process.platform === "darwin") app.focus({ steal: true });
-  showWindow();
-  win?.webContents.send(NEEDS_YOU_JUMP, cardId);
-}
-
-let tray: Tray | null = null;
+let panel: BrowserWindow | null = null;
 /** Generation per session for transcript title reads, so a restart or newer read drops older results. */
 const describeGen = new Map<string, number>();
 
-/**
- * The menu bar's Spark. Only macOS recolours a template image for a light or dark menu bar; a Linux panel would draw
- * its black glyph as it is, so it gets the app icon, which reads on both.
- */
-function trayIcon(): Electron.NativeImage {
-  const icons = join(root, "assets", "icons");
-  if (process.platform === "darwin") return nativeImage.createFromPath(join(icons, "trayTemplate.png"));
-  return nativeImage.createFromPath(join(icons, "icon.png")).resize({ height: 22 });
-}
+/** Klådler's windows, page serving, context menus, link guards, tray, answer panel and app menu (src/main-windows.ts). */
+const windows = new MainWindows<BrowserWindow, Menu>({
+  platform: process.platform,
+  appName: app.name,
+  iconsDir: join(root, "assets", "icons"),
+  preloads: {
+    main: join(root, "dist", "preload.cjs"),
+    panel: join(root, "dist", "preload-panel.cjs"),
+    settings: join(root, "dist", "preload-settings.cjs"),
+  },
+  liveKey,
+  jumpKey: JUMP_KEY,
+  jumpChannel: NEEDS_YOU_JUMP,
+  isQuitting: () => quitting,
+  statusRingEnabled: () => settingsStore.current.statusRing,
+  systemJumpEnabled: () => settingsStore.current.systemJump,
+  log,
+  onError: (title, detail) => reportError(title, detail),
+  focusApp: () => app.focus({ steal: true }),
+  openExternal: (target) => shell.openExternal(target),
+  writeClipboard: (text) => clipboard.writeText(text),
+  revealLogs: () => shell.showItemInFolder(log.path),
+  copyDiagnostics: () => void copyDiagnostics(),
+  openFeedback: () => void openFeedback(),
+  registerAppProtocol: (handler) => protocol.handle("app", handler),
+  onBeforeSendHeaders: (filter, listener) => session.defaultSession.webRequest.onBeforeSendHeaders(filter, listener),
+  createBrowserWindow: (options) => new BrowserWindow(options),
+  createTray: ({ path, resizeHeight }) => {
+    const icon = nativeImage.createFromPath(path);
+    return new Tray(resizeHeight === null ? icon : icon.resize({ height: resizeHeight }));
+  },
+  menu: {
+    build: (template) => Menu.buildFromTemplate(template),
+    setApplication: (m) => Menu.setApplicationMenu(m),
+    popup: (m, w) => m.popup({ window: w }),
+  },
+  screen: {
+    getCursorScreenPoint: () => screen.getCursorScreenPoint(),
+    getDisplayNearestPoint: (point) => screen.getDisplayNearestPoint(point),
+  },
+  globalShortcut: {
+    isRegistered: (accelerator) => globalShortcut.isRegistered(accelerator),
+    register: (accelerator, callback) => globalShortcut.register(accelerator, callback),
+  },
+  alerts: {
+    onMainWindowFocused: () => alerts.onMainWindowFocused(),
+    answerFromOutside: (sessionId, cardId, index) => alerts.answerFromOutside(sessionId, cardId, index),
+    refreshTray: () => alerts.refreshTray(),
+  },
+  settingsWindow: {
+    setPendingFind: (find) => settingsStore.setPendingFind(find),
+    pushSettings: () => settingsStore.pushSettings(),
+    clearPendingFind: () => settingsStore.clearPendingFind(),
+  },
+  onWindowsChanged: ({ main, panel: nextPanel, settings }) => {
+    win = main;
+    panel = nextPanel;
+    settingsWin = settings;
+  },
+});
 
-/** The menu-bar status ring: the Spark, the count of waiting items, and a menu to answer or open them while minimised. */
-function showTray(count: number, entries: readonly TrayEntry[]): void {
-  if (!tray) return;
-  // macOS shows text beside the icon; elsewhere the count is in the tooltip only.
-  tray.setTitle(count > 0 ? String(count) : "");
-  tray.setToolTip(count > 0 ? `Klådler · ${count} waiting` : "Klådler · nothing waits");
-  const items = entries.map((e) => {
-    // Off macOS a menu label's `&` marks a mnemonic, so `a && b` would read `a & b`.
-    const label = process.platform === "darwin" ? e.label : e.label.replaceAll("&", "&&");
-    if (e.kind === "comment") {
-      return { label, click: () => jumpTo(null) };
-    }
-    return {
-      label,
-      submenu: [
-        ...e.answers.map((answer, index) => ({
-          label: answer,
-          click: () => alerts.answerFromOutside(e.sessionId, e.cardId, index),
-        })),
-        ...(e.answers.length > 0 ? [{ type: "separator" as const }] : []),
-        { label: "Open in Needs you", click: () => jumpTo(e.cardId) },
-      ],
-    };
-  });
-  trayMenu = Menu.buildFromTemplate([
-    ...(items.length > 0 ? items : [{ label: "Nothing needs you", enabled: false }]),
-    { type: "separator" },
-    { label: "Answer in a panel", click: () => showPanel() },
-    { label: "Open Klådler", click: () => showWindow() },
-  ]);
-  // On macOS a click opens the panel and a right-click the menu; Linux panels only ever show the menu.
-  if (process.platform !== "darwin") tray.setContextMenu(trayMenu);
-}
-
-/** Puts the Spark in the menu bar, or takes it out, as Settings › Needs you & alerts has it. */
-function applyStatusRing(): void {
-  if (!settingsStore.current.statusRing) {
-    tray?.destroy();
-    tray = null;
-    return;
-  }
-  if (tray) return;
-  tray = new Tray(trayIcon());
-  tray.on("click", () => showPanel());
-  if (process.platform === "darwin") tray.on("right-click", () => trayMenu && tray?.popUpContextMenu(trayMenu));
-  alerts.refreshTray();
-}
-
-let trayMenu: Menu | null = null;
-let panel: BrowserWindow | null = null;
-
-/** The answer panel (DESIGN.md: 400×480) under the Spark, or near the pointer where the tray has no bounds. */
-function showPanel(): void {
-  if (!panel) panel = createPanel();
-  const { width, height } = panel.getBounds();
-  const spark = tray?.getBounds();
-  const at =
-    spark && spark.width > 0
-      ? { x: spark.x + spark.width / 2, y: spark.y + spark.height }
-      : screen.getCursorScreenPoint();
-  const area = screen.getDisplayNearestPoint(at).workArea;
-  const x = Math.min(Math.max(Math.round(at.x - width / 2), area.x), area.x + area.width - width);
-  const y = Math.min(Math.max(Math.round(at.y), area.y), area.y + area.height - height);
-  panel.setPosition(x, y);
-  // As for ⌥⌘J: without the app's focus the panel never gets the keys, so it would never blur and go.
-  if (process.platform === "darwin") app.focus({ steal: true });
-  panel.show();
-  panel.focus();
-}
-
-function createPanel(): BrowserWindow {
-  const w = new BrowserWindow({
-    width: 400,
-    height: 480,
-    show: false,
-    frame: false,
-    resizable: false,
-    skipTaskbar: true,
-    alwaysOnTop: true,
-    webPreferences: {
-      preload: join(root, "dist", "preload-panel.cjs"),
-      contextIsolation: true,
-      sandbox: true,
-      nodeIntegration: false,
-    },
-  });
-  w.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
-  w.webContents.on("will-navigate", (e) => e.preventDefault());
-  attachContextMenu(w);
-  // A panel, not a window: it goes when the user looks elsewhere.
-  w.on("blur", () => w.hide());
-  w.on("closed", () => (panel = null));
-  load(w, PANEL_URL, "The answer panel didn't load", "loading the answer panel");
-  return w;
-}
-
-/** Only the panel's own page. */
-function fromPanel(e: IpcMainInvokeEvent): boolean {
-  return (
-    panel !== null &&
-    e.sender === panel.webContents &&
-    e.senderFrame === panel.webContents.mainFrame &&
-    e.senderFrame.url === PANEL_URL
-  );
-}
-
-/** Holds ⌥⌘J for the whole system; false when another app holds it already. */
-function holdJump(): boolean {
-  return globalShortcut.isRegistered(JUMP_KEY) || globalShortcut.register(JUMP_KEY, () => jumpTo(null));
-}
-
-/** At launch, ⌥⌘J as Settings › Keyboard has it; a key another app holds goes to the log. */
-function applyJump(): void {
-  if (settingsStore.current.systemJump && !holdJump())
-    log.warn(`${JUMP_KEY} is taken by another app, so it won't bring Klådler forward on the next waiting card`);
-}
+const servePage = (webDist: string): void => windows.servePage(webDist);
+const createWindow = (url: string): BrowserWindow => windows.createWindow(url);
+const showWindow = (): void => windows.showWindow();
+const jumpTo = (cardId: string | null): void => windows.jumpTo(cardId);
+const showTray = (count: number, entries: readonly TrayEntry[]): void => windows.showTray(count, entries);
+const applyStatusRing = (): void => windows.applyStatusRing();
+const createPanel = (): BrowserWindow => windows.createPanel();
+const fromPanel = (e: IpcMainInvokeEvent): boolean => windows.fromPanel(e);
+const holdJump = (): boolean => windows.holdJump();
+const applyJump = (): void => windows.applyJump();
 
 const alerts = new Alerts({
   showNotice(spec) {
@@ -1239,52 +978,8 @@ const settingsStore = new MainSettings({
   listHistory,
 });
 
-/** The Settings window (⌘,), one at a time: asking again brings it to the front, searching for `find` if given. */
-function openSettings(find?: string): void {
-  if (find !== undefined) settingsStore.setPendingFind(find);
-  if (settingsWin) {
-    if (find !== undefined) settingsWin.webContents.send("settings:find");
-    settingsWin.focus();
-    return;
-  }
-  const w = new BrowserWindow({
-    // DESIGN.md: the Settings window is 1120×800.
-    width: 1120,
-    height: 800,
-    title: "Settings",
-    show: false,
-    webPreferences: {
-      preload: join(root, "dist", "preload-settings.cjs"),
-      contextIsolation: true,
-      sandbox: true,
-      nodeIntegration: false,
-    },
-  });
-  w.once("ready-to-show", () => w.show());
-  openLinksOnPress(w, () => false);
-  attachContextMenu(w);
-  // Claude Code's file may have changed in the CLI meanwhile.
-  // Only logged: the window keeps what it shows, and a banner/dialog would take focus on every return.
-  w.on("focus", () =>
-    settingsStore.pushSettings().catch((err: unknown) => log.error("refreshing Settings on focus", err)),
-  );
-  w.on("closed", () => {
-    settingsWin = null;
-    settingsStore.clearPendingFind();
-  });
-  load(w, SETTINGS_URL, "Settings didn't load", "loading Settings");
-  settingsWin = w;
-}
-
-/** Only the Settings window's own page reads and changes the settings. */
-function fromSettings(e: IpcMainInvokeEvent): boolean {
-  return (
-    settingsWin !== null &&
-    e.sender === settingsWin.webContents &&
-    e.senderFrame === settingsWin.webContents.mainFrame &&
-    e.senderFrame.url === SETTINGS_URL
-  );
-}
+const openSettings = (find?: string): void => windows.openSettings(find);
+const fromSettings = (e: IpcMainInvokeEvent): boolean => windows.fromSettings(e);
 
 function serveSettings(): void {
   ipcMain.handle("settings:reveal-logs", (e) => {
@@ -1411,59 +1106,7 @@ function serveDevOps(): void {
   });
 }
 
-function setMenu(): void {
-  const settingsItem = { label: "Settings…", accelerator: "CommandOrControl+,", click: () => openSettings() };
-  Menu.setApplicationMenu(
-    Menu.buildFromTemplate([
-      // The app menu as Electron builds it, with Settings… where macOS puts it.
-      ...(process.platform === "darwin"
-        ? [
-            {
-              label: app.name,
-              submenu: [
-                { role: "about" as const },
-                { type: "separator" as const },
-                settingsItem,
-                { type: "separator" as const },
-                { role: "services" as const },
-                { type: "separator" as const },
-                { role: "hide" as const },
-                { role: "hideOthers" as const },
-                { role: "unhide" as const },
-                { type: "separator" as const },
-                { role: "quit" as const },
-              ],
-            },
-            { role: "fileMenu" as const },
-          ]
-        : [{ label: "File", submenu: [settingsItem, { type: "separator" as const }, { role: "quit" as const }] }]),
-      { role: "editMenu" },
-      // The View menu without Reload, Reset Zoom and Force Reload: their ⌘R, ⌘0 and ⇧⌘R (Ctrl elsewhere) rename the
-      // session, open Needs you and the Review tab, and a menu's key wins over the page's.
-      {
-        label: "View",
-        submenu: [
-          { role: "toggleDevTools" },
-          { type: "separator" },
-          { role: "zoomIn" },
-          { role: "zoomOut" },
-          { type: "separator" },
-          { role: "togglefullscreen" },
-        ],
-      },
-      { role: "windowMenu" },
-      {
-        role: "help",
-        submenu: [
-          { label: "Reveal logs", click: () => shell.showItemInFolder(log.path) },
-          { label: "Copy diagnostics", click: () => void copyDiagnostics() },
-          { type: "separator" },
-          { label: "Send feedback…", accelerator: "CommandOrControl+Shift+F", click: () => void openFeedback() },
-        ],
-      },
-    ]),
-  );
-}
+const setMenu = (): void => windows.setMenu();
 
 app.whenReady().then(async () => {
   if (!gotSingleInstanceLock) return;
