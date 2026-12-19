@@ -25,7 +25,7 @@ import { AgentStatus, type AuthState } from "./agent-status.js";
 import { bashContext, runShell, type ShellFn } from "./bash.js";
 import { checkImages, checkMessage, SESSION_CAPS } from "./caps.js";
 import { AGENT_STOPPED, type HubCore, replyError, type SessionAgent, type SessionClient } from "./hub-core.js";
-import { settle } from "./pending-work.js";
+import { type PendingAsker, settle } from "./pending-work.js";
 import {
   type SessionSettings,
   SettingsController,
@@ -126,6 +126,7 @@ export class SessionHub {
   private stopped = false;
   private bashRun: AbortController | null = null;
   private held: { text: string; runId: string | undefined; images: ImageInput[] }[] = [];
+  private subagentCalls = new Map<string, string>();
   private clock: Clock;
 
   constructor(private opts: SessionHubOptions) {
@@ -247,6 +248,32 @@ export class SessionHub {
 
   setSubagent(subagent: SubagentInfo): void {
     this.status.updateSubagent(subagent);
+    if (subagent.status !== "running") {
+      this.surfaces.broker.cancel("stopped", {
+        keepDetached: true,
+        only: (a) => a.kind === "subagent" && a.id === subagent.id,
+      });
+    }
+  }
+
+  /** Associates an SDK toolUseId with the subagent taskId that invoked it. */
+  recordSubagentCall(toolUseId: string, taskId: string): void {
+    if (!toolUseId || !taskId) return;
+    if (this.subagentCalls.size >= 1000) {
+      const oldest = this.subagentCalls.keys().next().value;
+      if (oldest) this.subagentCalls.delete(oldest);
+    }
+    this.subagentCalls.set(toolUseId, taskId);
+  }
+
+  /** Resolves the PendingAsker (main thread or labeled subagent) for a tool call. */
+  askerFor(toolUseId: string | undefined): PendingAsker {
+    if (!toolUseId) return { kind: "main" };
+    const taskId = this.subagentCalls.get(toolUseId);
+    if (!taskId) return { kind: "main" };
+    const sub = this.status.subagent(taskId);
+    const label = sub ? [sub.agentType, sub.description].filter(Boolean).join(" · ") || sub.name || taskId : taskId;
+    return { kind: "subagent", id: taskId, label };
   }
 
   notice(text: string): void {

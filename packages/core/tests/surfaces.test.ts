@@ -268,4 +268,71 @@ describe("SurfaceController & SurfaceFeature", () => {
     });
     expect(surfaceActionMsgOf({ type: "surface-action", id: 1, action: "inspect" })).toBeNull();
   });
+
+  it("ships canonical SURFACE_PROMPT_EXAMPLES that all parse and validate with zero diagnostics", async () => {
+    const { parseAndValidateSurface, parsePatch } = await import("@kladler/dsl");
+    const { SURFACE_PROMPT_EXAMPLES } = await import("../src/surfaces/prompt.js");
+
+    for (const key of ["decision", "dashboard", "mockup"] as const) {
+      const res = parseAndValidateSurface(SURFACE_PROMPT_EXAMPLES[key]);
+      expect(res.diagnostics, `example ${key}`).toEqual([]);
+      expect(res.surface, `example ${key}`).not.toBeNull();
+    }
+    const patchRes = parsePatch(SURFACE_PROMPT_EXAMPLES.patch);
+    expect(patchRes.diagnostics).toEqual([]);
+    expect(patchRes.patch?.surfaceId).toBe("ci-status");
+  });
+
+  it("attributes subagent surface calls via SessionHub and cancels waiting surfaces when the subagent completes", async () => {
+    const { SessionHub } = await import("../src/index.js");
+    const hub = new SessionHub({
+      context: { cwd: "/tmp", sessionId: "s1", forkOf: null },
+    });
+    const baseSubagent = {
+      id: "task-42",
+      toolUseId: "agent-call-1",
+      parentId: null,
+      agentType: "Explore",
+      description: "Inspect auth flow",
+      prompt: null,
+      status: "running" as const,
+      background: true,
+      startedAt: 100,
+      endedAt: null,
+      tokens: null,
+      toolUses: 0,
+      summary: null,
+      result: null,
+      steps: [],
+      droppedSteps: 0,
+    };
+    hub.setSubagent(baseSubagent);
+    hub.recordSubagentCall("tool-abc", "task-42");
+
+    expect(hub.askerFor("tool-abc")).toEqual({
+      kind: "subagent",
+      id: "task-42",
+      label: "Explore · Inspect auth flow",
+    });
+    expect(hub.askerFor("unknown-tool")).toEqual({ kind: "main" });
+
+    const waitingPromise = hub.surfaces.broker.open({
+      dsl: 'surface "sub-q" title="Question" wait=true { text "Need choice" }',
+      asker: hub.askerFor("tool-abc"),
+    });
+    await hub.surfaces.broker.open({
+      dsl: 'surface "sub-dash" title="Progress" wait=false { text "Live" }',
+      asker: hub.askerFor("tool-abc"),
+    });
+    expect(hub.surfaces.broker.waitingSurfaces()[0]?.asker).toBe("Subagent · Explore · Inspect auth flow");
+
+    hub.setSubagent({
+      ...baseSubagent,
+      status: "completed",
+      endedAt: 200,
+    });
+
+    expect(await waitingPromise).toMatchObject({ ok: true, status: "cancelled", id: "sub-q" });
+    expect(hub.surfaces.broker.snapshot().map((s) => s.id)).toEqual(["sub-dash"]);
+  });
 });

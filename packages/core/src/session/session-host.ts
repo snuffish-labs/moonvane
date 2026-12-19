@@ -251,6 +251,7 @@ function createSessionAgent(
       onUsage: (update) => hub.setUsage(update),
       onCommands: (commands) => hub.setCommands(commands),
       onSubagent: (subagent) => hub.setSubagent(subagent),
+      onSubagentCall: (toolUseId, taskId) => hub.recordSubagentCall(toolUseId, taskId),
     },
   );
 }
@@ -307,7 +308,9 @@ async function runSessionInner(opts: SessionRunOpts, errOut: (s: string) => void
   if (stopping) return donePromise;
   hub.setProjectSettings(trusted);
 
-  const surfaceFeature = createSurfaceFeature(hub.surfaces.broker, { askerFor: () => ({ kind: "main" }) });
+  const surfaceFeature = createSurfaceFeature(hub.surfaces.broker, {
+    askerFor: (toolUseId) => hub.askerFor(toolUseId),
+  });
   const feature = buildCombinedFeature(surfaceFeature, () => opts.host.postMessage({ type: "phase-done" }), compact);
 
   agent = createSessionAgent(hub, boot, trusted, feature, (err) => {

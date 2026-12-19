@@ -6,7 +6,14 @@ import { dispatchHostAction } from "../src/renderer/session/host-actions.js";
 import { SessionView } from "../src/renderer/session/SessionView.js";
 import { InlineSurfaceList, SurfaceStage } from "../src/renderer/session/SurfaceStage.js";
 import { SessionClient, type SessionSocket } from "../src/renderer/session/session-client.js";
-import { extractPartialDslArg, SURFACE_EVENTS, SurfaceStore } from "../src/renderer/session/surface-store.js";
+import {
+  extractPartialDataArg,
+  extractPartialDslArg,
+  extractStreamingHeader,
+  STREAMING_TAB_ID,
+  SURFACE_EVENTS,
+  SurfaceStore,
+} from "../src/renderer/session/surface-store.js";
 
 afterEach(cleanup);
 
@@ -29,7 +36,7 @@ function makeItem(dsl: string, data: Record<string, unknown> = {}, openedAt = 10
   };
 }
 
-describe("extractPartialDslArg", () => {
+describe("extractPartialDslArg, extractPartialDataArg, and extractStreamingHeader", () => {
   it("incrementally decodes partial JSON dsl strings with escapes", () => {
     expect(extractPartialDslArg('{"wait":true')).toBeNull();
     expect(extractPartialDslArg('{"dsl":"surface \\"s1\\" title=\\"Hello\\" {\\n  text \\"Hi')).toBe(
@@ -38,6 +45,31 @@ describe("extractPartialDslArg", () => {
     expect(extractPartialDslArg('{"dsl":"surface \\"s1\\" { text \\"Done\\" }","wait":true}')).toBe(
       'surface "s1" { text "Done" }',
     );
+  });
+
+  it("extracts complete and partial JSON data objects from streaming args", () => {
+    expect(extractPartialDataArg('{"dsl":"surface \\"s1\\" {}"}')).toEqual({});
+    expect(extractPartialDataArg('{"data":{"done":4,"total":10},"dsl":"surface \\"s1\\" {}"}')).toEqual({
+      done: 4,
+      total: 10,
+    });
+    expect(extractPartialDataArg('{"dsl":"surface \\"s1\\" {}","data":{"done":4,"nested":{"ok":true},"pend')).toEqual({
+      done: 4,
+      nested: { ok: true },
+    });
+  });
+
+  it("extracts surfaceId, title, and slot from partial DSL headers", () => {
+    expect(extractStreamingHeader('surface "quick" title="Approve" slot=inline {\n  text "Go"')).toEqual({
+      surfaceId: "quick",
+      title: "Approve",
+      slot: "inline",
+    });
+    expect(extractStreamingHeader('surface "dash" title="Build" {')).toEqual({
+      surfaceId: "dash",
+      title: "Build",
+      slot: "stage",
+    });
   });
 });
 
@@ -227,5 +259,80 @@ describe("SurfaceStage, InlineSurfaceList, and SessionView", () => {
       <InlineSurfaceList store={store} onReply={() => undefined} onAction={() => undefined} />,
     );
     expect(container.innerHTML).toBe("");
+  });
+
+  it("keeps open stage surfaces visible while another surface streams and shows a streaming tab", () => {
+    const store = new SurfaceStore();
+    const openItem = makeItem(`surface "open-1" title="Current Plan" slot=stage wait=false { text "Keep reading" }`);
+    store.applyChunk({ type: "CUSTOM", name: SURFACE_EVENTS.OPEN, value: openItem, timestamp: 1 });
+
+    store.applyChunk({ type: "TOOL_CALL_START", toolCallId: "tc-stream", toolCallName: "surface_open" });
+    store.applyChunk({
+      type: "TOOL_CALL_ARGS",
+      toolCallId: "tc-stream",
+      delta: '{"dsl":"surface \\"next-1\\" title=\\"Incoming\\" slot=stage { text \\"Preview body\\""}',
+    });
+
+    const { rerender } = render(<SurfaceStage store={store} onReply={() => undefined} onAction={() => undefined} />);
+    expect(screen.getByText("Keep reading")).toBeTruthy();
+    const streamTab = screen.getByRole("tab", { name: /Incoming/i });
+    fireEvent.click(streamTab);
+    expect(store.getSnapshot().activeId).toBe(STREAMING_TAB_ID);
+
+    rerender(<SurfaceStage store={store} onReply={() => undefined} onAction={() => undefined} />);
+    expect(screen.getByText("Streaming surface preview…")).toBeTruthy();
+    expect(screen.getByText("Preview body")).toBeTruthy();
+  });
+
+  it("routes inline streaming previews to InlineSurfaceList without hiding stage surfaces", () => {
+    const store = new SurfaceStore();
+    const stageItem = makeItem(`surface "stage-1" title="Stage" slot=stage wait=false { text "Stage stays up" }`);
+    store.applyChunk({ type: "CUSTOM", name: SURFACE_EVENTS.OPEN, value: stageItem, timestamp: 1 });
+    store.applyChunk({ type: "TOOL_CALL_START", toolCallId: "tc-in", toolCallName: "surface_open" });
+    store.applyChunk({
+      type: "TOOL_CALL_ARGS",
+      toolCallId: "tc-in",
+      delta: '{"dsl":"surface \\"in-1\\" title=\\"Quick Inline\\" slot=inline { text \\"Inline draft\\""}',
+    });
+
+    render(
+      <>
+        <SurfaceStage store={store} onReply={() => undefined} onAction={() => undefined} />
+        <InlineSurfaceList store={store} onReply={() => undefined} onAction={() => undefined} />
+      </>,
+    );
+    expect(screen.getByText("Stage stays up")).toBeTruthy();
+    expect(screen.getByText("Inline draft")).toBeTruthy();
+  });
+
+  it("preserves local $ui tab state and note across surface_patch rev updates", () => {
+    const store = new SurfaceStore();
+    const dsl = `
+      surface "dash" title="CI" slot=stage wait=true {
+        state { tab="all" }
+        tabs bind=$ui.tab items=["all", "failed"]
+        when "$ui.tab == 'failed'" {
+          text "Only failures shown"
+        }
+        progress value=$data.done max=10 label="Tests"
+      }
+    `;
+    const item = makeItem(dsl, { done: 2 });
+    store.applyChunk({ type: "CUSTOM", name: SURFACE_EVENTS.OPEN, value: item, timestamp: 1 });
+
+    const { rerender } = render(<SurfaceStage store={store} onReply={() => undefined} onAction={() => undefined} />);
+    fireEvent.click(screen.getByRole("tab", { name: "failed" }));
+    expect(screen.getByText("Only failures shown")).toBeTruthy();
+
+    const patched = makeItem(dsl, { done: 7 });
+    store.applyChunk({
+      type: "CUSTOM",
+      name: SURFACE_EVENTS.PATCH,
+      value: { id: "dash", rev: 2, surface: patched.surface, summary: patched.summary, data: { done: 7 } },
+      timestamp: 2,
+    });
+    rerender(<SurfaceStage store={store} onReply={() => undefined} onAction={() => undefined} />);
+    expect(screen.getByText("Only failures shown")).toBeTruthy();
+    expect(screen.getByText(/rev 2/)).toBeTruthy();
   });
 });

@@ -84,6 +84,10 @@
   color: var(--fg);
   font-weight: 600;
 }
+.kd-stage-tab-streaming {
+  border-style: dashed;
+  color: var(--working);
+}
 
 .kd-stage-meta {
   display: flex;

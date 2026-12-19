@@ -12,10 +12,15 @@ export const SURFACE_EVENTS = {
   SNAPSHOT: "kladler.surface.snapshot",
 } as const;
 
+export const STREAMING_TAB_ID = "__streaming__";
+
 export type StreamingSurfacePreview = {
   toolCallId: string;
   dsl: string;
   data: JsonObject;
+  surfaceId: string | null;
+  title: string | null;
+  slot: "stage" | "inline" | "pane";
 };
 
 export type ClosedSurfaceRecord = {
@@ -34,7 +39,7 @@ export type SurfaceStoreSnapshot = {
   stage: readonly SurfaceSnapshotItem[];
   /** Open inline surfaces rendered inside the chat flow (slot === "inline"). */
   inline: readonly SurfaceSnapshotItem[];
-  /** Currently selected stage surface id, or null when none is open. */
+  /** Currently selected stage surface id, `STREAMING_TAB_ID`, or null when none is open. */
   activeId: string | null;
   /** Live progressive DSL preview while a `surface_open` tool call is streaming its args. */
   streaming: StreamingSurfacePreview | null;
@@ -101,6 +106,101 @@ export function extractPartialDslArg(rawJson: string): string | null {
   return out;
 }
 
+type JsonScanState = { inStr: boolean; escaped: boolean };
+
+function advanceJsonString(state: JsonScanState, ch: string | undefined): boolean {
+  if (!state.inStr) {
+    if (ch === '"') {
+      state.inStr = true;
+      return true;
+    }
+    return false;
+  }
+  if (state.escaped) state.escaped = false;
+  else if (ch === "\\") state.escaped = true;
+  else if (ch === '"') state.inStr = false;
+  return true;
+}
+
+function scanJsonObjectSlice(rawJson: string, start: number): { slice: string; closed: boolean } {
+  const str: JsonScanState = { inStr: false, escaped: false };
+  let depth = 0;
+  for (let i = start; i < rawJson.length; i += 1) {
+    const ch = rawJson[i];
+    if (advanceJsonString(str, ch)) continue;
+    if (ch === "{" || ch === "[") depth += 1;
+    else if (ch === "}" || ch === "]") {
+      depth -= 1;
+      if (depth === 0) return { slice: rawJson.slice(start, i + 1), closed: true };
+    }
+  }
+  return { slice: rawJson.slice(start), closed: false };
+}
+
+function lastTopLevelBoundary(fragment: string): number {
+  const str: JsonScanState = { inStr: false, escaped: false };
+  let depth = 0;
+  let lastValidEnd = 0;
+  for (let i = 0; i < fragment.length; i += 1) {
+    const ch = fragment[i];
+    if (advanceJsonString(str, ch)) continue;
+    if (ch === "{" || ch === "[") depth += 1;
+    else if (ch === "}" || ch === "]") {
+      depth -= 1;
+      if (depth >= 1) lastValidEnd = i + 1;
+    } else if (ch === "," && depth === 1) {
+      lastValidEnd = i;
+    }
+  }
+  return lastValidEnd;
+}
+
+function repairPartialJsonObject(fragment: string): JsonObject {
+  const end = lastTopLevelBoundary(fragment);
+  if (end <= 1) return {};
+  try {
+    const parsed: unknown = JSON.parse(`${fragment.slice(0, end)}}`);
+    return isObject(parsed) ? (parsed as JsonObject) : {};
+  } catch {
+    return {};
+  }
+}
+
+/** Best-effort extraction of `"data": { ... }` from streaming (possibly incomplete) `surface_open` JSON args. */
+export function extractPartialDataArg(rawJson: string): JsonObject {
+  const match = /"data"\s*:\s*\{/.exec(rawJson);
+  if (!match) return {};
+  const start = match.index + match[0].length - 1;
+  const { slice, closed } = scanJsonObjectSlice(rawJson, start);
+  if (closed) {
+    try {
+      const parsed: unknown = JSON.parse(slice);
+      return isObject(parsed) ? (parsed as JsonObject) : {};
+    } catch {
+      return {};
+    }
+  }
+  return repairPartialJsonObject(slice);
+}
+
+/** Extracts surface id, title, and slot from a partial DSL `surface "..."` header line. */
+export function extractStreamingHeader(dsl: string): {
+  surfaceId: string | null;
+  title: string | null;
+  slot: "stage" | "inline" | "pane";
+} {
+  const header = dsl.split("{", 1)[0] ?? "";
+  const idMatch = /\bsurface\s+"([^"]+)"/.exec(header);
+  const titleMatch = /\btitle\s*=\s*"([^"]+)"/.exec(header);
+  const slotMatch = /\bslot\s*=\s*"?(inline|stage|pane)"?/.exec(header);
+  const slot = slotMatch?.[1] === "inline" || slotMatch?.[1] === "pane" ? slotMatch[1] : "stage";
+  return {
+    surfaceId: idMatch?.[1] ?? null,
+    title: titleMatch?.[1] ?? null,
+    slot,
+  };
+}
+
 function isObject(v: unknown): v is Record<string, unknown> {
   return typeof v === "object" && v !== null && !Array.isArray(v);
 }
@@ -118,7 +218,11 @@ function buildSnapshot(
   const ordered = sortSurfaces(open);
   const stage = ordered.filter((s) => s.summary.slot !== "inline");
   const inline = ordered.filter((s) => s.summary.slot === "inline");
-  const resolvedActive = activeId && stage.some((s) => s.id === activeId) ? activeId : (stage[0]?.id ?? null);
+  const hasStreamingStage = streaming !== null && streaming.slot !== "inline";
+  let resolvedActive: string | null = null;
+  if (activeId === STREAMING_TAB_ID && hasStreamingStage) resolvedActive = STREAMING_TAB_ID;
+  else if (activeId && stage.some((s) => s.id === activeId)) resolvedActive = activeId;
+  else resolvedActive = stage[0]?.id ?? (hasStreamingStage ? STREAMING_TAB_ID : null);
   const waitingCount = ordered.filter((s) => s.summary.wait).length;
   return {
     open: ordered,
@@ -194,10 +298,18 @@ export class SurfaceStore {
   private applyOpen(item: SurfaceSnapshotItem): boolean {
     const existing = this.snap.open.some((s) => s.id === item.id);
     const next = existing ? this.snap.open.map((s) => (s.id === item.id ? item : s)) : [...this.snap.open, item];
+    const wasViewingStreaming = this.snap.activeId === STREAMING_TAB_ID;
     const nextActive =
-      item.summary.slot !== "inline" && (!this.snap.activeId || existing) ? item.id : this.snap.activeId;
-    this.streamingCalls.clear();
-    this.commit(next, nextActive, null, [...this.snap.history]);
+      item.summary.slot !== "inline" && (!this.snap.activeId || existing || wasViewingStreaming)
+        ? item.id
+        : this.snap.activeId;
+    const matchesStreaming =
+      this.snap.streaming !== null && (!this.snap.streaming.surfaceId || this.snap.streaming.surfaceId === item.id);
+    if (matchesStreaming && this.snap.streaming) {
+      this.streamingCalls.delete(this.snap.streaming.toolCallId);
+    }
+    const nextStreaming = matchesStreaming ? null : this.snap.streaming;
+    this.commit(next, nextActive, nextStreaming, [...this.snap.history]);
     return true;
   }
 
@@ -299,7 +411,11 @@ export class SurfaceStore {
     this.streamingCalls.set(id, raw);
     const dsl = extractPartialDslArg(raw);
     if (!dsl) return false;
-    this.commit([...this.snap.open], this.snap.activeId, { toolCallId: id, dsl, data: {} }, [...this.snap.history]);
+    const data = extractPartialDataArg(raw);
+    const header = extractStreamingHeader(dsl);
+    this.commit([...this.snap.open], this.snap.activeId, { toolCallId: id, dsl, data, ...header }, [
+      ...this.snap.history,
+    ]);
     return true;
   }
 
