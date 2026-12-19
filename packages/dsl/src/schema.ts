@@ -1,0 +1,407 @@
+// Klådler DSL schema: v1 primitive catalog, AST validator, deterministic ID assignment, and surface summary.
+
+import type { Confidence, Diagnostic, DslNode, DslValue, SurfaceSlot, SurfaceSummary } from "./ast.js";
+import { parseDsl } from "./parser.js";
+
+const SPACING = ["none", "xs", "sm", "md", "lg"] as const;
+const TONES = ["neutral", "accent", "ok", "warn", "danger"] as const;
+const SURFACES = ["base", "raised", "sunken"] as const;
+const DENSITIES = ["compact", "normal", "airy"] as const;
+const ALIGNS = ["start", "center", "end", "stretch"] as const;
+
+export const ACTION_VERBS = ["set", "toggle", "emit", "open-file", "open-review", "copy"] as const;
+export type ActionVerb = (typeof ACTION_VERBS)[number];
+
+const ACTION_VERB_SET: ReadonlySet<string> = new Set(ACTION_VERBS);
+
+type PropType = "string" | "number" | "boolean" | "var" | "list" | "action" | "scalar" | "any";
+
+type PropRule = {
+  type: PropType;
+  enum?: readonly string[];
+};
+
+export type PrimitiveSpec = {
+  /** Allowed primitive-specific props beyond universal layout/style modifiers. */
+  props: Record<string, PropRule>;
+  /** True when the node may not contain child blocks. */
+  leaf?: boolean;
+  /** True for `state` / `tokens` blocks whose children are arbitrary key/value entries. */
+  freeform?: boolean;
+};
+
+const UNIVERSAL_PROPS: Record<string, PropRule> = {
+  id: { type: "string" },
+  gap: { type: "string", enum: SPACING },
+  pad: { type: "string", enum: SPACING },
+  tone: { type: "string", enum: TONES },
+  surface: { type: "string", enum: SURFACES },
+  density: { type: "string", enum: DENSITIES },
+  align: { type: "string", enum: ALIGNS },
+  editable: { type: "boolean" },
+};
+
+export const PRIMITIVE_SPECS: Record<string, PrimitiveSpec> = {
+  // Layout & mockup chrome
+  frame: {
+    props: {
+      kit: { type: "string", enum: ["kladler", "wireframe", "minimal"] },
+      width: { type: "scalar" },
+      theme: { type: "string", enum: ["auto", "light", "dark"] },
+    },
+  },
+  vstack: { props: {} },
+  hstack: { props: { wrap: { type: "boolean" } } },
+  grid: { props: { cols: { type: "number" } } },
+  split: { props: { ratio: { type: "number" } } },
+  bar: { props: { pos: { type: "string", enum: ["top", "bottom"] } } },
+  card: { props: { title: { type: "string" }, subtitle: { type: "string" } } },
+  tabs: { props: { bind: { type: "var" }, items: { type: "list" } }, leaf: true },
+  popover: { props: { open: { type: "any" }, align: { type: "string", enum: ALIGNS } } },
+  divider: { props: {}, leaf: true },
+  spacer: { props: {}, leaf: true },
+
+  // Content & interactive controls
+  text: {
+    props: {
+      role: { type: "string", enum: ["title", "heading", "body", "muted", "mono"] },
+      value: { type: "any" },
+    },
+    leaf: true,
+  },
+  badge: { props: { label: { type: "string" }, value: { type: "any" } }, leaf: true },
+  icon: { props: { name: { type: "string" } }, leaf: true },
+  button: {
+    props: {
+      label: { type: "string" },
+      icon: { type: "string" },
+      variant: { type: "string", enum: ["primary", "outline", "ghost", "danger"] },
+      kbd: { type: "string" },
+      tooltip: { type: "string" },
+      disabled: { type: "any" },
+      "on-click": { type: "action" },
+    },
+    leaf: true,
+  },
+  input: {
+    props: {
+      bind: { type: "var" },
+      label: { type: "string" },
+      placeholder: { type: "string" },
+      multiline: { type: "boolean" },
+    },
+    leaf: true,
+  },
+  toggle: { props: { bind: { type: "var" }, label: { type: "string" } }, leaf: true },
+  select: { props: { bind: { type: "var" }, label: { type: "string" }, options: { type: "list" } }, leaf: true },
+  slider: {
+    props: {
+      bind: { type: "var" },
+      label: { type: "string" },
+      min: { type: "number" },
+      max: { type: "number" },
+      step: { type: "number" },
+    },
+    leaf: true,
+  },
+  progress: {
+    props: { value: { type: "any" }, max: { type: "any" }, label: { type: "string" } },
+    leaf: true,
+  },
+  list: { props: { empty: { type: "string" } } },
+  row: {
+    props: {
+      title: { type: "string" },
+      subtitle: { type: "string" },
+      icon: { type: "string" },
+      badge: { type: "string" },
+      kbd: { type: "string" },
+      "on-click": { type: "action" },
+    },
+  },
+  code: { props: { lang: { type: "string" }, file: { type: "string" } }, leaf: true },
+  diff: { props: { file: { type: "string" }, lang: { type: "string" } }, leaf: true },
+
+  // Klådler workflow & reactivity
+  surface: {
+    props: {
+      title: { type: "string" },
+      slot: { type: "string", enum: ["stage", "inline", "pane"] },
+      wait: { type: "boolean" },
+      replaces: { type: "string" },
+    },
+  },
+  state: { props: {}, freeform: true },
+  tokens: { props: {}, freeform: true },
+  when: { props: { expr: { type: "string" } } },
+  recommend: {
+    props: {
+      choice: { type: "string" },
+      confidence: { type: "string", enum: ["high", "medium", "low"] },
+      why: { type: "string" },
+      cost: { type: "string" },
+    },
+    leaf: true,
+  },
+  options: {
+    props: {
+      layout: { type: "string", enum: ["rows", "columns"] },
+      mixable: { type: "boolean" },
+      multi: { type: "boolean" },
+    },
+  },
+  option: {
+    props: {
+      title: { type: "string" },
+      recommended: { type: "boolean" },
+      pros: { type: "list" },
+      cons: { type: "list" },
+    },
+  },
+  part: { props: { name: { type: "string" } } },
+  matrix: { props: { criteria: { type: "list" }, scale: { type: "number" } }, leaf: true },
+  approval: { props: { tool: { type: "string" }, risk: { type: "string", enum: ["low", "medium", "high"] } } },
+};
+
+export const PRIMITIVE_NAMES: readonly string[] = Object.keys(PRIMITIVE_SPECS);
+
+export type ValidateResult = {
+  surface: DslNode | null;
+  summary: SurfaceSummary | null;
+  diagnostics: Diagnostic[];
+  valid: boolean;
+};
+
+type ValidateCtx = {
+  diagnostics: Diagnostic[];
+  seenIds: Set<string>;
+};
+
+function addDiag(ctx: ValidateCtx, code: string, message: string, node: DslNode): void {
+  ctx.diagnostics.push({ severity: "error", code, message, line: node.span.line, col: node.span.col });
+}
+
+function asTextValue(v: DslValue | undefined): string | null {
+  if (!v) return null;
+  if (v.kind === "string" || v.kind === "ident") return v.value;
+  return null;
+}
+
+function validateActionCall(ctx: ValidateCtx, val: DslValue, node: DslNode): void {
+  if (val.kind !== "call") {
+    addDiag(ctx, "invalid-action", 'Action prop must be a call like toggle($ui.x) or emit("name")', node);
+    return;
+  }
+  if (!ACTION_VERB_SET.has(val.name)) {
+    addDiag(ctx, "unknown-action", `Unknown action verb '${val.name}'`, node);
+    return;
+  }
+  if (val.name === "set" || val.name === "toggle") {
+    const target = val.args[0];
+    if (!target || target.kind !== "var" || target.root !== "ui") {
+      addDiag(ctx, "invalid-action-target", `${val.name}() may only mutate $ui.* state`, node);
+    }
+    if (val.name === "set" && val.args.length < 2) {
+      addDiag(ctx, "missing-action-arg", "set($ui.key, value) requires two arguments", node);
+    }
+  }
+}
+
+function matchesPropType(val: DslValue, type: PropType): boolean {
+  if (type === "any") return true;
+  if (type === "string") return val.kind === "string" || val.kind === "ident";
+  if (type === "number") return val.kind === "number";
+  if (type === "boolean") return val.kind === "boolean";
+  if (type === "var") return val.kind === "var";
+  if (type === "list") return val.kind === "list";
+  if (type === "action") return val.kind === "call";
+  return val.kind === "string" || val.kind === "ident" || val.kind === "number" || val.kind === "boolean";
+}
+
+function validateProp(ctx: ValidateCtx, node: DslNode, key: string, val: DslValue, spec: PrimitiveSpec): void {
+  const rule = spec.props[key] ?? UNIVERSAL_PROPS[key];
+  if (!rule) {
+    addDiag(ctx, "unknown-prop", `Unknown prop '${key}' on <${node.kind}>`, node);
+    return;
+  }
+  if (rule.type === "action") {
+    validateActionCall(ctx, val, node);
+    return;
+  }
+  if (!matchesPropType(val, rule.type)) {
+    addDiag(ctx, "invalid-prop-type", `Prop '${key}' on <${node.kind}> expects ${rule.type}, got ${val.kind}`, node);
+    return;
+  }
+  if (rule.enum) {
+    const str = asTextValue(val);
+    if (!str || !rule.enum.includes(str)) {
+      addDiag(ctx, "invalid-enum", `Prop '${key}' on <${node.kind}> must be one of: ${rule.enum.join(", ")}`, node);
+    }
+  }
+}
+
+function explicitNodeId(node: DslNode): string | null {
+  const propId = asTextValue(node.props.id);
+  if (propId) return propId;
+  if (node.kind === "surface" || node.kind === "option" || node.kind === "part") {
+    return asTextValue(node.args[0]);
+  }
+  return null;
+}
+
+function assignId(ctx: ValidateCtx, node: DslNode, parentId: string, index: number): string {
+  const explicit = explicitNodeId(node);
+  if (explicit) {
+    // Scope `part` names to their parent option so multiple options can share `part "top"`.
+    const full = node.kind === "part" && parentId ? `${parentId}.${explicit}` : explicit;
+    if (ctx.seenIds.has(full)) {
+      addDiag(ctx, "duplicate-id", `Duplicate node id '${full}'`, node);
+    }
+    ctx.seenIds.add(full);
+    return full;
+  }
+  const auto = parentId ? `${parentId}.${node.kind}-${index}` : `${node.kind}-${index}`;
+  ctx.seenIds.add(auto);
+  return auto;
+}
+
+function validateNode(ctx: ValidateCtx, node: DslNode, parentId: string, index: number): DslNode {
+  const spec = PRIMITIVE_SPECS[node.kind];
+  if (!spec) {
+    addDiag(ctx, "unknown-primitive", `Unknown primitive '${node.kind}'`, node);
+    return { ...node, id: assignId(ctx, node, parentId, index) };
+  }
+
+  const id = assignId(ctx, node, parentId, index);
+  for (const [key, val] of Object.entries(node.props)) {
+    validateProp(ctx, node, key, val, spec);
+  }
+
+  if (spec.leaf && node.children.length > 0) {
+    addDiag(ctx, "unexpected-children", `<${node.kind}> cannot have child blocks`, node);
+  }
+
+  if (node.kind === "when" && !asTextValue(node.args[0]) && !asTextValue(node.props.expr)) {
+    addDiag(ctx, "missing-expr", "<when> requires a condition expression", node);
+  }
+
+  const children = spec.freeform
+    ? node.children.map((c) => ({ ...c }))
+    : node.children.map((c, i) => validateNode(ctx, c, id, i));
+
+  return { ...node, id, children };
+}
+
+function walkTree(node: DslNode, visit: (n: DslNode) => void): void {
+  visit(node);
+  for (const child of node.children) walkTree(child, visit);
+}
+
+type SummaryAcc = {
+  confidence: Confidence | null;
+  recommended: string | null;
+  hasApproval: boolean;
+  choices: SurfaceSummary["choices"];
+  parts: Set<string>;
+};
+
+function collectRecommend(acc: SummaryAcc, n: DslNode): void {
+  const c = asTextValue(n.props.confidence);
+  if (c === "high" || c === "medium" || c === "low") acc.confidence = c;
+  acc.recommended = asTextValue(n.args[0]) ?? asTextValue(n.props.choice) ?? acc.recommended;
+}
+
+function collectOption(acc: SummaryAcc, n: DslNode): void {
+  const optId = n.id ?? asTextValue(n.args[0]) ?? "option";
+  const optTitle = asTextValue(n.props.title) ?? optId;
+  const isRec = n.props.recommended?.kind === "boolean" && n.props.recommended.value;
+  if (isRec && !acc.recommended) acc.recommended = optId;
+  acc.choices.push({ id: optId, title: optTitle, recommended: isRec });
+}
+
+function collectSummaryNode(acc: SummaryAcc, n: DslNode): void {
+  if (n.kind === "recommend") {
+    collectRecommend(acc, n);
+  } else if (n.kind === "option") {
+    collectOption(acc, n);
+  } else if (n.kind === "part") {
+    const name = asTextValue(n.args[0]) ?? asTextValue(n.props.name);
+    if (name) acc.parts.add(name);
+  } else if (n.kind === "approval") {
+    acc.hasApproval = true;
+  }
+}
+
+/** Extracts Needs-you and header metadata directly from a validated surface AST. */
+export function extractSurfaceSummary(surface: DslNode): SurfaceSummary {
+  const id = surface.id ?? asTextValue(surface.args[0]) ?? "surface";
+  const title = asTextValue(surface.props.title) ?? id;
+  const rawSlot = asTextValue(surface.props.slot);
+  const slot: SurfaceSlot = rawSlot === "inline" || rawSlot === "pane" ? rawSlot : "stage";
+  const replaces = asTextValue(surface.props.replaces) ?? undefined;
+
+  const acc: SummaryAcc = { confidence: null, recommended: null, hasApproval: false, choices: [], parts: new Set() };
+  walkTree(surface, (n) => collectSummaryNode(acc, n));
+
+  // Explicit `wait=` always wins; otherwise high-confidence recommendations default non-blocking.
+  const explicitWait = surface.props.wait?.kind === "boolean" ? surface.props.wait.value : null;
+  const wait =
+    explicitWait !== null ? explicitWait : acc.hasApproval || acc.confidence === "medium" || acc.confidence === "low";
+
+  return {
+    id,
+    title,
+    slot,
+    wait,
+    ...(replaces ? { replaces } : {}),
+    confidence: acc.confidence,
+    recommended: acc.recommended,
+    choices: acc.choices,
+    parts: [...acc.parts],
+  };
+}
+
+/** Validates a parsed surface AST against the v1 primitive catalog and assigns deterministic node IDs. */
+export function validateSurface(root: DslNode): ValidateResult {
+  const ctx: ValidateCtx = { diagnostics: [], seenIds: new Set() };
+  if (root.kind !== "surface") {
+    addDiag(ctx, "expected-surface", `Root node must be 'surface', found '${root.kind}'`, root);
+    return { surface: null, summary: null, diagnostics: ctx.diagnostics, valid: false };
+  }
+  const surface = validateNode(ctx, root, "", 0);
+  const summary = extractSurfaceSummary(surface);
+  return { surface, summary, diagnostics: ctx.diagnostics, valid: ctx.diagnostics.length === 0 };
+}
+
+/** Parses and validates a complete surface DSL string in strict mode. */
+export function parseAndValidateSurface(src: string): ValidateResult {
+  const parsed = parseDsl(src, { streaming: false });
+  if (parsed.nodes.length === 0) {
+    const diagnostics: Diagnostic[] = [
+      ...parsed.diagnostics,
+      ...(parsed.diagnostics.length === 0
+        ? [{ severity: "error" as const, code: "empty-surface", message: "Empty DSL surface", line: 1, col: 1 }]
+        : []),
+    ];
+    return { surface: null, summary: null, diagnostics, valid: false };
+  }
+  const root = parsed.nodes[0];
+  if (!root) {
+    return { surface: null, summary: null, diagnostics: parsed.diagnostics, valid: false };
+  }
+  const res = validateSurface(root);
+  const diagnostics = [...parsed.diagnostics, ...res.diagnostics];
+  if (parsed.nodes.length > 1) {
+    const extra = parsed.nodes[1];
+    if (extra) {
+      diagnostics.push({
+        severity: "error",
+        code: "multiple-roots",
+        message: "A surface document may contain only one top-level surface block",
+        line: extra.span.line,
+        col: extra.span.col,
+      });
+    }
+  }
+  return { surface: res.surface, summary: res.summary, diagnostics, valid: diagnostics.length === 0 };
+}

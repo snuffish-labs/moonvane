@@ -1,0 +1,58 @@
+import { readdirSync, readFileSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { describe, expect, it } from "vitest";
+import { parseReply, type SurfaceReply, serializeReply } from "../src/index.js";
+
+describe("reply codec", () => {
+  it("round-trips a full structured SurfaceReply with escapes, edits, comments, scores, tokens, and ui state", () => {
+    const reply: SurfaceReply = {
+      surfaceId: "sidebar-header",
+      pick: ["b"],
+      mix: { top: "b", meta: "a" },
+      scores: { b: { Clarity: 5, Density: 4 } },
+      edits: [{ target: "b.top.title", before: 'Old "Title"', after: "Sessions\nv2" }],
+      comments: [{ target: "b.top.btn", note: "Keep primary variant" }],
+      tokens: { "--density": "compact", "--accent": "#89b4fa" },
+      ui: { filter: "waiting", limit: 10, open: false },
+      note: "Ship it in this session.",
+    };
+
+    const dsl = serializeReply(reply);
+    expect(dsl).toContain('reply "sidebar-header" {');
+    expect(dsl).toContain('edit @b.top.title "Old \\"Title\\"" -> "Sessions\\nv2"');
+
+    const parsed = parseReply(dsl);
+    expect(parsed.diagnostics).toEqual([]);
+    expect(parsed.reply).toEqual(reply);
+  });
+
+  it("round-trips an approval action reply with optional denial input", () => {
+    const reply: SurfaceReply = {
+      surfaceId: "approve-7",
+      action: { name: "deny", input: "Use --force-with-lease instead" },
+    };
+    const parsed = parseReply(serializeReply(reply));
+    expect(parsed.diagnostics).toEqual([]);
+    expect(parsed.reply).toEqual(reply);
+  });
+
+  it("reports diagnostics for malformed reply blocks", () => {
+    const bad = parseReply('not-a-reply "x" {}');
+    expect(bad.reply).toBeNull();
+    expect(bad.diagnostics[0]?.code).toBe("expected-reply");
+  });
+});
+
+describe("pure package isolation", () => {
+  it("keeps packages/dsl/src free of node:, electron, and react imports", () => {
+    const srcDir = resolve(import.meta.dirname, "../src");
+    const files = readdirSync(srcDir).filter((f) => f.endsWith(".ts"));
+    expect(files.length).toBeGreaterThan(0);
+    for (const file of files) {
+      const content = readFileSync(join(srcDir, file), "utf8");
+      expect(content).not.toMatch(/from\s+["']node:/);
+      expect(content).not.toMatch(/from\s+["']electron/);
+      expect(content).not.toMatch(/from\s+["']react/);
+    }
+  });
+});

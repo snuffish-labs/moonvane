@@ -15,6 +15,10 @@
       ],
       "project": ["src/**/*.{ts,tsx,cts}", "tests/**/*.{ts,tsx}", "scripts/**/*.ts"]
     },
+    "packages/dsl": {
+      "entry": ["src/index.ts"],
+      "project": ["src/**/*.ts", "tests/**/*.ts"]
+    },
     "packages/core": {
       "project": ["src/**/*.ts", "tests/**/*.ts"],
       "entry": ["src/read-only-host.ts"]
