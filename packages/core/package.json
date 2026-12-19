@@ -81,6 +81,10 @@
       "@kladler/source": "./src/session-store.ts",
       "default": "./dist/session-store.js"
     },
+    "./surface-history": {
+      "@kladler/source": "./src/surfaces/history-store.ts",
+      "default": "./dist/surfaces/history-store.js"
+    },
     "./shell-quote": {
       "@kladler/source": "./src/shell-quote.ts",
       "default": "./dist/shell-quote.js"

@@ -26,6 +26,7 @@ import {
   surfacePatchChunk,
   surfaceStateDeltaChunk,
 } from "./agui-events.js";
+import type { SurfaceHistoryRecord, SurfaceRecordStatus } from "./history-store.js";
 
 export type SurfaceOpenInput = {
   dsl: string;
@@ -56,11 +57,14 @@ export type SurfaceBrokerEvents = {
   onDetachedReply?: (id: string, reply: SurfaceReply, replyDsl: string) => void;
   /** Emitted when the user triggers a live `emit(...)` action on an open surface. */
   onLiveAction?: (id: string, action: string, payload: unknown, ui?: Record<string, unknown>) => void;
+  /** Emitted when a surface snapshot/outcome should be persisted to session history. */
+  onRecord?: (record: Omit<SurfaceHistoryRecord, "sessionId">) => void;
 };
 
 type LiveEntry = {
   id: string;
   rev: number;
+  dsl: string;
   surface: DslNode;
   previousSurface?: DslNode;
   summary: SurfaceSummary;
@@ -141,6 +145,14 @@ export class SurfaceBroker {
     return this.lastReplies.get(id);
   }
 
+  /** Restores prior surfaces and replies (e.g. on `--resume`) so `replaces` diffing and carry-over survive restarts. */
+  rehydrate(records: readonly Pick<SurfaceHistoryRecord, "id" | "surface" | "reply">[]): void {
+    for (const rec of records) {
+      this.history.set(rec.id, rec.surface);
+      if (rec.reply) this.lastReplies.set(rec.id, rec.reply);
+    }
+  }
+
   /** Validates and opens a surface; blocks until `reply()` when effective `wait` is true. */
   open(input: SurfaceOpenInput): Promise<SurfaceOpenResult> {
     const validated = parseAndValidateSurface(input.dsl);
@@ -167,6 +179,7 @@ export class SurfaceBroker {
     const entry: LiveEntry = {
       id,
       rev,
+      dsl: input.dsl,
       surface: validated.surface,
       ...(previousSurface ? { previousSurface } : {}),
       summary,
@@ -185,6 +198,7 @@ export class SurfaceBroker {
         entry.resolve = resolve;
       });
     }
+    this.emitRecord(entry, "open");
     return Promise.resolve({ ok: true, status: "shown", id, rev });
   }
 
@@ -273,6 +287,12 @@ export class SurfaceBroker {
     this.lastReplies.set(id, parsed);
     const picks = parsed.pick ?? [];
     const actionName = parsed.action?.name;
+    this.emitRecord(entry, "sent", {
+      picks,
+      ...(actionName !== undefined ? { action: actionName } : {}),
+      reply: parsed,
+      replyDsl,
+    });
 
     if (entry.waiting) {
       const resolve = entry.resolve;
@@ -323,10 +343,33 @@ export class SurfaceBroker {
     }
   }
 
+  private emitRecord(
+    entry: LiveEntry,
+    status: SurfaceRecordStatus,
+    extra: { picks?: string[]; action?: string; reply?: SurfaceReply; replyDsl?: string } = {},
+  ): void {
+    this.events.onRecord?.({
+      id: entry.id,
+      rev: entry.rev,
+      title: entry.summary.title || entry.id,
+      slot: entry.summary.slot,
+      status,
+      dsl: entry.dsl,
+      surface: entry.surface,
+      data: entry.data,
+      ...(extra.picks && extra.picks.length > 0 ? { picks: extra.picks } : {}),
+      ...(extra.action !== undefined ? { action: extra.action } : {}),
+      ...(extra.reply ? { reply: extra.reply } : {}),
+      ...(extra.replyDsl ? { replyDsl: extra.replyDsl } : {}),
+      ts: this.now(),
+    });
+  }
+
   private closeInternal(id: string, status: SurfaceCloseStatus, reason: string, picks: string[]): void {
     const entry = this.live.get(id);
     if (!entry) return;
     this.live.delete(id);
+    this.emitRecord(entry, status, { picks });
     this.events.onChunk(surfaceCloseChunk({ id, status, picks }, this.now()));
     if (entry.waiting) {
       this.events.onWaitingClosed?.(id, { status, picks });

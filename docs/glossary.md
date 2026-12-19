@@ -41,12 +41,12 @@ do.
 | Right-click menu | The menu a right-click (or ⇧F10, or the Menu key) opens on a row, a diff line or a code block: a Mocka menu with a header, a title line or nothing on top. Text fields, links and images get the native menu instead ([decision 0029](decisions/0029-right-click-menus.md)). |
 | Review | Reading what Claude changed, in the Review tab, or a teammate's pull request, in the PR inbox. |
 | Run as phases | Running a plan file one phase per session: Klådler reads the phases from its headings and checkboxes and starts a session on the first not done. |
-| Screen | A page Claude makes in vc for you to look at and decide on. |
+| Screen | Legacy term for a view Claude opens beside the chat; now rendered natively as a Surface ([decision 0033](decisions/0033-agui-dsl-surfaces.md)). |
 | Session | Claude Code working in one folder. Sessions run in a shared host process apart from the window ([decision 0030](decisions/0030-shared-session-host.md)). |
 | Spark | Klådler's icon and the shape of its spinners. Turn is the working spinner by default; Settings can pick another. |
-| Stage | The pane beside a session's chat where vc shows screens and Live. |
+| Stage | The pane beside a session's chat where Klådler renders DSL surfaces (`SurfaceStage`). |
 | Status ring | The mark that shows a session's state: waiting, working, done or idle. |
 | Step | One item of the [build plan](design/plan.md). One PR does one step, or one named part of it. |
-| vc | Visual Companion, in `packages/vc`: a feature of a session that brings screens, compare, Live and decisions. |
+| Surface | An interactive native view Claude opens over AG-UI using `@kladler/dsl` ([DSL surfaces](reference/dsl-surfaces.md)). |
 | Workspace | One row of the sidebar: a layout of panes, side by side or one above the other, each a stack of session tabs. One session alone is a workspace too. Kept across launches ([decision 0026](decisions/0026-workspaces.md)). |
 | Your PR | The author view of a pull request you opened: the reviewers' threads, each with a next step, and the reviewers' votes. |

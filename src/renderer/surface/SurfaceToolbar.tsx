@@ -15,11 +15,85 @@ type HeaderProps = {
   hasEditable: boolean;
   hasPrevious: boolean;
   streaming: boolean;
+  readOnly?: boolean;
 };
 
-export function SurfaceHeader({ summary, state, hasFrames, hasEditable, hasPrevious, streaming }: HeaderProps) {
+function TokenInspectorButton({ state }: { state: SurfaceStateApi }) {
   const [tokensOpen, setTokensOpen] = useState(false);
   const tokenEntries = Object.entries(state.draft.tokens);
+  if (tokenEntries.length === 0) return null;
+  return (
+    <div className="kd-surf-token-anchor">
+      <Button
+        variant={tokensOpen ? "primary" : "quiet"}
+        aria-expanded={tokensOpen}
+        onClick={() => setTokensOpen((o) => !o)}
+      >
+        Tokens
+      </Button>
+      {tokensOpen && (
+        <section className="kd-surf-token-pop" aria-label="Design tokens">
+          <div className="kd-surf-token-pop-head">
+            <strong>Tokens</strong>
+            <Button variant="quiet" onClick={state.resetTokens}>
+              Reset
+            </Button>
+          </div>
+          {tokenEntries.map(([name, val]) => (
+            <label key={name} className="kd-surf-token-row">
+              <span className="kd-surf-mono">{name}</span>
+              <input
+                type="text"
+                className="kd-surf-input"
+                aria-label={`Token ${name}`}
+                value={val}
+                onChange={(e) => state.setToken(name, e.target.value)}
+              />
+            </label>
+          ))}
+        </section>
+      )}
+    </div>
+  );
+}
+
+function RevisionSwitcher({ state }: { state: SurfaceStateApi }) {
+  return (
+    <fieldset className="kd-surf-rev-switch" aria-label="Revision view">
+      <Button
+        variant={state.draft.revView === "previous" ? "primary" : "quiet"}
+        aria-pressed={state.draft.revView === "previous"}
+        onClick={() => state.setRevView("previous")}
+      >
+        Previous
+      </Button>
+      <Button
+        variant={state.draft.revView === "current" ? "primary" : "quiet"}
+        aria-pressed={state.draft.revView === "current"}
+        onClick={() => state.setRevView("current")}
+      >
+        Current
+      </Button>
+      <Button
+        variant={state.draft.revView === "diff" ? "primary" : "quiet"}
+        aria-pressed={state.draft.revView === "diff"}
+        onClick={state.toggleDiff}
+      >
+        Diff
+      </Button>
+    </fieldset>
+  );
+}
+
+export function SurfaceHeader({
+  summary,
+  state,
+  hasFrames,
+  hasEditable,
+  hasPrevious,
+  streaming,
+  readOnly = false,
+}: HeaderProps) {
   const commentCount = Object.keys(state.draft.comments).length;
 
   return (
@@ -74,15 +148,17 @@ export function SurfaceHeader({ summary, state, hasFrames, hasEditable, hasPrevi
           </>
         )}
 
-        <Button
-          variant={state.draft.mode === "comment" ? "primary" : "quiet"}
-          aria-pressed={state.draft.mode === "comment"}
-          onClick={() => state.setMode("comment")}
-        >
-          Comment{commentCount > 0 ? ` (${commentCount})` : ""}
-        </Button>
+        {!readOnly && (
+          <Button
+            variant={state.draft.mode === "comment" ? "primary" : "quiet"}
+            aria-pressed={state.draft.mode === "comment"}
+            onClick={() => state.setMode("comment")}
+          >
+            Comment{commentCount > 0 ? ` (${commentCount})` : ""}
+          </Button>
+        )}
 
-        {hasEditable && (
+        {!readOnly && hasEditable && (
           <Button
             variant={state.draft.mode === "edit" ? "primary" : "quiet"}
             aria-pressed={state.draft.mode === "edit"}
@@ -92,49 +168,8 @@ export function SurfaceHeader({ summary, state, hasFrames, hasEditable, hasPrevi
           </Button>
         )}
 
-        {tokenEntries.length > 0 && (
-          <div className="kd-surf-token-anchor">
-            <Button
-              variant={tokensOpen ? "primary" : "quiet"}
-              aria-expanded={tokensOpen}
-              onClick={() => setTokensOpen((o) => !o)}
-            >
-              Tokens
-            </Button>
-            {tokensOpen && (
-              <section className="kd-surf-token-pop" aria-label="Design tokens">
-                <div className="kd-surf-token-pop-head">
-                  <strong>Tokens</strong>
-                  <Button variant="quiet" onClick={state.resetTokens}>
-                    Reset
-                  </Button>
-                </div>
-                {tokenEntries.map(([name, val]) => (
-                  <label key={name} className="kd-surf-token-row">
-                    <span className="kd-surf-mono">{name}</span>
-                    <input
-                      type="text"
-                      className="kd-surf-input"
-                      aria-label={`Token ${name}`}
-                      value={val}
-                      onChange={(e) => state.setToken(name, e.target.value)}
-                    />
-                  </label>
-                ))}
-              </section>
-            )}
-          </div>
-        )}
-
-        {hasPrevious && (
-          <Button
-            variant={state.draft.showDiff ? "primary" : "quiet"}
-            aria-pressed={state.draft.showDiff}
-            onClick={state.toggleDiff}
-          >
-            Diff
-          </Button>
-        )}
+        {!readOnly && <TokenInspectorButton state={state} />}
+        {hasPrevious && <RevisionSwitcher state={state} />}
       </div>
     </header>
   );

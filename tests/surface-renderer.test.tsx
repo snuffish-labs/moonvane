@@ -171,4 +171,162 @@ describe("SurfaceRenderer", () => {
     expect(container.querySelector('[data-node-id="t1"]')?.getAttribute("data-diff")).toBe("changed");
     expect(container.querySelector('[data-node-id="t2"]')?.getAttribute("data-diff")).toBe("added");
   });
+
+  it("hides reply actions and edit/comment controls in readOnly replay mode", () => {
+    const onReply = vi.fn();
+    render(<SurfaceRenderer dsl={MOCKUP_DSL} onReply={onReply} readOnly />);
+
+    expect(screen.getByText("Sidebar Header")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /^Send/i })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Accept recommended/i })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Comment/i })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Edit copy/i })).toBeNull();
+  });
+
+  it("renders data-driven each loops with $item/$index bindings and dynamic actions", () => {
+    const onHostAction = vi.fn();
+    const dsl = `
+      surface "checks" title="Checks" slot=stage wait=false {
+        each in=$data.checks empty="No checks" {
+          row title=$item.name badge=$item.state tone=$item.tone on-click=open-file($item.file)
+        }
+      }
+    `;
+    const { rerender } = render(
+      <SurfaceRenderer
+        dsl={dsl}
+        data={{
+          checks: [
+            { name: "lint", state: "pass", tone: "ok", file: "src/a.ts" },
+            { name: "unit", state: "fail", tone: "danger", file: "src/b.ts" },
+          ],
+        }}
+        onHostAction={onHostAction}
+      />,
+    );
+
+    expect(screen.getByText("lint")).toBeTruthy();
+    expect(screen.getByText("unit")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /unit/i }));
+    expect(onHostAction).toHaveBeenCalledWith("open-file", ["src/b.ts"]);
+
+    rerender(<SurfaceRenderer dsl={dsl} data={{ checks: [] }} onHostAction={onHostAction} />);
+    expect(screen.getByText("No checks")).toBeTruthy();
+  });
+
+  it("renders sortable and filterable table bound to $data and $ui", () => {
+    const dsl = `
+      surface "bench" title="Benchmarks" slot=stage wait=false {
+        state { q="" }
+        input bind=$ui.q label="Filter"
+        table from=$data.rows cols=["name", "ms"] filter=$ui.q
+      }
+    `;
+    render(
+      <SurfaceRenderer
+        dsl={dsl}
+        data={{
+          rows: [
+            { name: "beta", ms: 20 },
+            { name: "alpha", ms: 5 },
+          ],
+        }}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /ms/i }));
+    const cellsAsc = screen.getAllByRole("cell").map((td) => td.textContent);
+    expect(cellsAsc).toEqual(["alpha", "5", "beta", "20"]);
+
+    fireEvent.click(screen.getByRole("button", { name: /ms/i }));
+    const cellsDesc = screen.getAllByRole("cell").map((td) => td.textContent);
+    expect(cellsDesc).toEqual(["beta", "20", "alpha", "5"]);
+
+    fireEvent.change(screen.getByLabelText("Filter"), { target: { value: "alp" } });
+    expect(screen.getAllByRole("cell").map((td) => td.textContent)).toEqual(["alpha", "5"]);
+  });
+
+  it("supports line-range comments on code blocks and serializes them into reply DSL", () => {
+    const onReply = vi.fn();
+    const dsl = `
+      surface "review-snip" title="Review" slot=stage wait=true {
+        code id="snip" lang=ts """
+const a = 1;
+const b = 2;
+const c = a + b;
+"""
+      }
+    `;
+    render(<SurfaceRenderer dsl={dsl} onReply={onReply} />);
+
+    fireEvent.click(screen.getByRole("button", { name: /^Comment/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Comment on line 1" }));
+    fireEvent.click(screen.getByRole("button", { name: "Comment on line 3" }), { shiftKey: true });
+    fireEvent.change(screen.getByLabelText("Comment note for snip:1-3"), {
+      target: { value: "Simplify sum" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /^Send/i }));
+
+    expect(onReply).toHaveBeenCalledTimes(1);
+    expect(onReply.mock.calls[0]?.[1]).toContain('comment @snip:1-3 "Simplify sum"');
+  });
+
+  it("switches between Previous, Current, and Diff views and lists removed nodes", () => {
+    const v1 = parseAndValidateSurface('surface "s" title="S" { text id="keep" "Old"\n text id="gone" "Removed copy" }')
+      .surface!;
+    const v2 = parseAndValidateSurface('surface "s" title="S" { text id="keep" "New"\n text id="fresh" "Added copy" }')
+      .surface!;
+
+    render(<SurfaceRenderer surface={v2} previousSurface={v1} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Diff" }));
+    expect(screen.getByText(/\+1 added · 1 changed · -1 removed/)).toBeTruthy();
+    expect(screen.getByText(/Removed: @gone/)).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Previous" }));
+    expect(screen.getByText(/Viewing previous revision/)).toBeTruthy();
+    expect(screen.getByText("Removed copy")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Current" }));
+    expect(screen.getByText("Added copy")).toBeTruthy();
+  });
+
+  it("supports double-click inline editing on text, button, and card plus disclosure and sparkline primitives", () => {
+    const onReply = vi.fn();
+    const dsl = `
+      surface "mockup-v2" title="Mockup" slot=stage wait=true {
+        card id="hero-card" title="Old Card" editable=true {
+          text id="copy" "Line one\\nLine two" editable=true
+          button id="cta" label="Save" variant=primary editable=true on-click=emit("save")
+        }
+        disclosure title="Latency details" open=true {
+          sparkline values=$data.ms label="p95" kind=bar
+        }
+      }
+    `;
+    render(<SurfaceRenderer dsl={dsl} data={{ ms: [10, 25, 18] }} onReply={onReply} />);
+
+    fireEvent.doubleClick(screen.getByText("Old Card"));
+    fireEvent.change(screen.getByLabelText("Edit hero-card"), { target: { value: "New Card" } });
+    fireEvent.keyDown(screen.getByLabelText("Edit hero-card"), { key: "Enter" });
+
+    fireEvent.doubleClick(screen.getByText(/Line one/));
+    const textarea = screen.getByLabelText("Edit copy");
+    expect(textarea.tagName).toBe("TEXTAREA");
+    fireEvent.change(textarea, { target: { value: "Updated\nCopy" } });
+    fireEvent.blur(textarea);
+
+    fireEvent.doubleClick(screen.getByRole("button", { name: "Save" }));
+    fireEvent.change(screen.getByLabelText("Edit cta"), { target: { value: "Publish" } });
+    fireEvent.keyDown(screen.getByLabelText("Edit cta"), { key: "Enter" });
+
+    expect(screen.getByText("Latency details")).toBeTruthy();
+    expect(screen.getByRole("img", { name: "p95: 10, 25, 18" })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: /^Send/i }));
+    expect(onReply).toHaveBeenCalledTimes(1);
+    const dslText = onReply.mock.calls[0]?.[1] as string;
+    expect(dslText).toContain('edit @hero-card "Old Card" -> "New Card"');
+    expect(dslText).toContain('edit @cta "Save" -> "Publish"');
+  });
 });

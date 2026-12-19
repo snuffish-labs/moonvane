@@ -18,6 +18,8 @@ export type Diagnostic = {
   col: number;
 };
 
+export type VarRoot = "data" | "ui" | "item" | "index";
+
 /** Typed scalar, reference, call, or list values carried by node arguments and properties. */
 export type DslValue =
   | { kind: "string"; value: string }
@@ -25,7 +27,7 @@ export type DslValue =
   | { kind: "boolean"; value: boolean }
   | { kind: "null" }
   | { kind: "ident"; value: string }
-  | { kind: "var"; root: "data" | "ui"; path: string[] }
+  | { kind: "var"; root: VarRoot; path: string[] }
   | { kind: "ref"; target: string; prop?: string }
   | { kind: "pointer"; segments: string[] }
   | { kind: "call"; name: string; args: DslValue[] }

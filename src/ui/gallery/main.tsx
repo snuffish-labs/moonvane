@@ -1225,6 +1225,78 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
           `}
         />
         <SurfaceRenderer
+          data={{
+            latencies: [42, 48, 45, 61, 53, 49, 44, 39],
+            throughput: [18, 24, 29, 22, 31, 35, 33, 38],
+            suites: [
+              { suite: "packages/dsl", status: "pass", duration: 180 },
+              { suite: "packages/core", status: "pass", duration: 640 },
+              { suite: "tests/surface-stage", status: "pass", duration: 420 },
+              { suite: "tests/visual", status: "warn", duration: 1290 },
+            ],
+            alerts: [
+              { name: "Bundle budget", detail: "renderer chunk at 92% of 280 kB cap", level: "warn" },
+              { name: "Shiki cache", detail: "12 grammars loaded on demand", level: "ok" },
+            ],
+          }}
+          dsl={`
+            surface "v11-dashboard" title="Release health (v1.1)" slot=stage wait=false {
+              state { q="" }
+              vstack gap=sm {
+                grid cols=2 gap=sm {
+                  sparkline values=$data.latencies label="p95 latency (ms)" kind=line
+                  sparkline values=$data.throughput label="Jobs per minute" kind=bar
+                }
+                input bind=$ui.q label="Filter test suites" placeholder="Filter suites…"
+                table from=$data.suites cols=["suite", "status", "duration"] filter=$ui.q empty="No matching suites"
+                list {
+                  each in=$data.alerts empty="No active alerts" {
+                    row title=$item.name subtitle=$item.detail badge=$item.level tone=accent
+                  }
+                }
+                disclosure title="Shiki code & diff preview" open=true {
+                  vstack gap=sm {
+                    code id="retry-snippet" lang=ts file="src/retry.ts" lines=true """
+export async function retry<T>(fn: () => Promise<T>, tries = 3): Promise<T> {
+  for (let i = 0; i < tries; i++) {
+    try { return await fn(); } catch (err) { if (i === tries - 1) throw err; }
+  }
+  throw new Error("unreachable");
+}
+"""
+                    diff id="retry-diff" file="src/retry.ts" lines=true """
+@@ -1,4 +1,5 @@
+-export async function retry<T>(fn: () => Promise<T>, tries = 3): Promise<T> {
++export async function retry<T>(fn: () => Promise<T>, tries = 4, delayMs = 200): Promise<T> {
+   for (let i = 0; i < tries; i++) {
+     try { return await fn(); } catch (err) { if (i === tries - 1) throw err; }
++    await new Promise((r) => setTimeout(r, delayMs * (i + 1)));
+   }
+"""
+                  }
+                }
+              }
+            }
+          `}
+        />
+        <SurfaceRenderer
+          previousSurface={GALLERY_PREV_REVISION}
+          data={{ usage: [12, 19, 25, 22, 34, 41] }}
+          dsl={`
+            surface "billing-v2" title="Usage card revision" slot=stage wait=true replaces="billing-v1" {
+              frame kit=kladler width=360 {
+                card id="usage-card" title="Monthly usage" subtitle="Synced 2m ago" editable=true {
+                  text id="usage-note" "Double-click heading, card title, or CTA to edit inline." role=muted editable=true
+                  sparkline id="usage-spark" values=$data.usage label="Requests (k)" kind=bar
+                  hstack gap=sm {
+                    button id="usage-cta" label="Set spend cap" variant=primary editable=true on-click=emit("set-cap")
+                  }
+                }
+              }
+            }
+          `}
+        />
+        <SurfaceRenderer
           dsl={`
             surface "approve-rebase" title="Approve Bash" slot=inline wait=true {
               approval tool="Bash" risk=medium {
@@ -1243,6 +1315,20 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
     </section>
   );
 }
+
+const GALLERY_PREV_REVISION = parseAndValidateSurface(`
+  surface "billing-v1" title="Usage card revision" slot=stage wait=true {
+    frame kit=kladler width=360 {
+      card id="usage-card" title="Usage" subtitle="Synced 5m ago" editable=true {
+        badge id="legacy-beta" "Beta" tone=warn
+        text id="usage-note" "Double-click to edit copy." role=muted editable=true
+        hstack gap=sm {
+          button id="usage-cta" label="Configure cap" variant=primary editable=true on-click=emit("set-cap")
+        }
+      }
+    }
+  }
+`).surface;
 
 function GalleryNativeSession() {
   const [client] = useState(() => {
@@ -1268,6 +1354,13 @@ function GalleryNativeSession() {
         }
       }
     `);
+    const inlineParsed = parseAndValidateSurface(`
+      surface "inline-demo" title="Run database migration" slot=inline wait=true {
+        approval tool="Bash" risk=low {
+          code lang=sh "npm run db:migrate"
+        }
+      }
+    `);
     c.handleInbound({
       type: "hello",
       threadId: "gallery-thread",
@@ -1284,6 +1377,39 @@ function GalleryNativeSession() {
         },
       ],
     });
+    if (inlineParsed.surface) {
+      c.handleInbound({
+        type: "chunk",
+        chunk: {
+          type: "CUSTOM",
+          name: SURFACE_EVENTS.OPEN,
+          value: {
+            id: "inline-demo",
+            rev: 1,
+            surface: inlineParsed.surface,
+            summary: extractSurfaceSummary(inlineParsed.surface),
+            data: {},
+            asker: { kind: "main" },
+            openedAt: Date.now() - 10_000,
+          },
+          timestamp: Date.now() - 10_000,
+        },
+      });
+      c.handleInbound({
+        type: "chunk",
+        chunk: {
+          type: "CUSTOM",
+          name: SURFACE_EVENTS.CLOSE,
+          value: {
+            id: "inline-demo",
+            status: "answered",
+            picks: [],
+            action: "allow",
+          },
+          timestamp: Date.now() - 4_000,
+        },
+      });
+    }
     if (parsed.surface) {
       c.handleInbound({
         type: "chunk",

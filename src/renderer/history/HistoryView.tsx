@@ -6,6 +6,7 @@ import { Button } from "../../ui/components/Button.js";
 import { ContextMenu, type MenuAction } from "../../ui/components/Menu.js";
 import { fuzzyMatches } from "../fuzzy.js";
 import { modKey } from "../keys.js";
+import { SurfaceRenderer } from "../surface/SurfaceRenderer.js";
 import { ageOf, folderName, shortPath } from "../window/sessions.js";
 import "./history.css";
 import type { PastPlan } from "../../plans.js";
@@ -160,6 +161,38 @@ interface PreviewActions {
   archive: () => void;
 }
 
+function SurfaceHistoryReplay({ row }: { row: HistoryRow }) {
+  const source = row.decision ?? row.screen;
+  if (!source || (!source.surface && !source.dsl && !source.replyDsl)) return null;
+  return (
+    <div className="kd-history-surface-replay">
+      {source.picks && source.picks.length > 0 && (
+        <>
+          <h3 className="kd-history-preview-head">Picked</h3>
+          <p className="kd-history-preview-text">{source.picks.join(", ")}</p>
+        </>
+      )}
+      {source.replyDsl && (
+        <>
+          <h3 className="kd-history-preview-head">Recorded reply</h3>
+          <pre className="kd-history-reply-dsl">{source.replyDsl}</pre>
+        </>
+      )}
+      {(source.surface || source.dsl) && (
+        <>
+          <h3 className="kd-history-preview-head">Surface snapshot</h3>
+          <SurfaceRenderer
+            {...(source.surface ? { surface: source.surface } : {})}
+            {...(!source.surface && source.dsl ? { dsl: source.dsl } : {})}
+            data={source.data ?? {}}
+            readOnly
+          />
+        </>
+      )}
+    </div>
+  );
+}
+
 /**
  * The picked session's preview: its actions, how it started, where the search matched, and its last messages.
  * The actions act on this session, so the list's rows stay one target each.
@@ -192,6 +225,7 @@ function PreviewPane(props: { row: HistoryRow; preview: Preview | null; now: num
           {act.archived ? "Restore" : "Archive"}
         </Button>
       </div>
+      <SurfaceHistoryReplay row={row} />
       {snippet && (
         <>
           <h3 className="kd-history-preview-head">Matches the search</h3>

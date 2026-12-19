@@ -41,6 +41,17 @@ describe("reply codec", () => {
     expect(bad.reply).toBeNull();
     expect(bad.diagnostics[0]?.code).toBe("expected-reply");
   });
+
+  it("round-trips line-range comment targets like @snippet:12-15", () => {
+    const serialized = serializeReply({
+      surfaceId: "code-review",
+      comments: [{ target: "snippet:12-15", note: "Guard empty array" }],
+    });
+    expect(serialized).toContain('comment @snippet:12-15 "Guard empty array"');
+    const parsed = parseReply(serialized);
+    expect(parsed.diagnostics).toEqual([]);
+    expect(parsed.reply?.comments).toEqual([{ target: "snippet:12-15", note: "Guard empty array" }]);
+  });
 });
 
 describe("pure package isolation", () => {
