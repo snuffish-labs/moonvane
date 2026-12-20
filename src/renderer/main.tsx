@@ -58,6 +58,7 @@ import { type PaletteContext, paletteItems } from "./palette/items.js";
 import { usePastRecords } from "./palette/records.js";
 import { pullsCount, pullsWords, type Reviewing } from "./pulls/count.js";
 import { fixMessage } from "./pulls/fix-message.js";
+import { dispatchSurfaceCommand } from "./session/surface-commands.js";
 import { resetTo, SessionMenu } from "./session-menu/SessionMenu.js";
 import { type SessionSnapshot, SessionViews } from "./session-views.js";
 import { LimitBanner } from "./usage/LimitBanner.js";
@@ -1258,6 +1259,13 @@ function App({ views }: { views: SessionViews }) {
           visited,
           session,
           sessionName,
+          openSurfaces: views.openSurfaces(),
+          openSurface: (sessionId, surfaceId) => {
+            setReviewing(false);
+            setPicked(sessionId);
+            views.selectSurface(sessionId, surfaceId);
+            dispatchSurfaceCommand({ kind: "show-stage" }, sessionId);
+          },
           openCard: (item) => {
             setOpenCard(item.card.id);
             setPicked(NEEDS_YOU);
