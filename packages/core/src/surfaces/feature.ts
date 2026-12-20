@@ -1,7 +1,7 @@
 // SurfaceFeature: Klådler's in-process MCP server (`kladler_ui`) and Feature definition for DSL surfaces.
 
 import { createSdkMcpServer, tool } from "@anthropic-ai/claude-agent-sdk";
-import type { JsonObject } from "@kladler/dsl";
+import type { Diagnostic, JsonObject } from "@kladler/dsl";
 import { z } from "zod";
 import type { Feature } from "../feature.js";
 import type { PendingAsker } from "../session/pending-work.js";
@@ -17,6 +17,29 @@ export const SURFACE_MCP_TOOLS: ReadonlySet<string> = new Set([
   `mcp__${SURFACE_SERVER_NAME}__surface_close`,
 ]);
 
+const REPAIR_HINTS: Readonly<Record<string, string>> = {
+  "expected-surface": 'Wrap nodes in a single root `surface "<id>" title="..." { ... }` block.',
+  "expected-patch": 'Use `patch "<surface-id>" { data /path = value; set @id.prop value }` for patches.',
+  "unknown-primitive": "Use only primitives listed in the Klådler Surfaces prompt (no raw HTML tags).",
+  "unknown-prop":
+    "Check allowed props on this primitive (universal modifiers: id, gap, pad, tone, surface, density, align, editable).",
+  "invalid-enum": "Pick one of the listed enum values without extra punctuation.",
+  "invalid-action": 'Use an action call like `toggle($ui.open)`, `set($ui.tab, "all")`, or `emit("name")`.',
+  "invalid-action-target": "Only `$ui.*` state is mutable from UI actions; update `$data.*` via `surface_patch`.",
+  "unexpected-children":
+    "Leaf primitives (text, badge, button, table, code, diff, sparkline, recommend, matrix) cannot contain `{ ... }` children.",
+  "unterminated-string": 'Close every `"..."` or multiline `"""..."""` string literal.',
+  "duplicate-id": "Give each node a unique `id=` within the surface.",
+};
+
+/** Formats DSL diagnostics with deduplicated, actionable repair hints for LLM self-correction. */
+export function formatSurfaceDiagnostics(diagnostics: readonly Diagnostic[]): string {
+  const lines = diagnostics.map((d) => `${d.line}:${d.col} [${d.code}] ${d.message}`);
+  const hints = [...new Set(diagnostics.map((d) => REPAIR_HINTS[d.code]).filter((h): h is string => Boolean(h)))];
+  if (hints.length === 0) return lines.join("\n");
+  return `${lines.join("\n")}\nHints:\n${hints.map((h) => `- ${h}`).join("\n")}`;
+}
+
 type ToolTextResult = { content: [{ type: "text"; text: string }]; isError?: true };
 
 function textResult(text: string, isError = false): ToolTextResult {
@@ -25,8 +48,7 @@ function textResult(text: string, isError = false): ToolTextResult {
 
 function formatOpenResult(res: SurfaceOpenResult): ToolTextResult {
   if (!res.ok) {
-    const lines = res.diagnostics.map((d) => `${d.line}:${d.col} [${d.code}] ${d.message}`);
-    return textResult(`Invalid surface DSL — fix and retry:\n${lines.join("\n")}`, true);
+    return textResult(`Invalid surface DSL — fix and retry:\n${formatSurfaceDiagnostics(res.diagnostics)}`, true);
   }
   if (res.status === "sent") return textResult(res.replyDsl);
   if (res.status === "shown") return textResult(`Surface "${res.id}" opened (rev ${res.rev}, non-blocking).`);
@@ -35,8 +57,7 @@ function formatOpenResult(res: SurfaceOpenResult): ToolTextResult {
 
 function formatPatchResult(res: SurfacePatchResult): ToolTextResult {
   if (!res.ok) {
-    const lines = res.diagnostics.map((d) => `${d.line}:${d.col} [${d.code}] ${d.message}`);
-    return textResult(`Invalid patch DSL:\n${lines.join("\n")}`, true);
+    return textResult(`Invalid patch DSL:\n${formatSurfaceDiagnostics(res.diagnostics)}`, true);
   }
   const missing = res.missing.length > 0 ? ` Missing targets: ${res.missing.join(", ")}.` : "";
   return textResult(`Patched "${res.id}" (rev ${res.rev}, ${res.applied} ops applied).${missing}`);
