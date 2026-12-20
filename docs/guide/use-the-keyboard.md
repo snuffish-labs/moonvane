@@ -66,7 +66,7 @@ Space, F and `:` can each be another key.
 2. Press **Change** on the Leader key, Hint key or Command line row.
 3. Press the new key, or Esc to keep the old one.
 
-A key the window, Needs you, Review or Visual Companion already uses is refused, and the dialog says what holds it.
+A key the window, Needs you or Review already uses is refused, and the dialog says what holds it.
 
 The three keys are kept in `keys.json` in the [profile folder](../reference/profile.md). **Open** opens it in your
 editor, and **Reset to defaults** puts the defaults back. You can edit the file yourself; each key is `Space` or one

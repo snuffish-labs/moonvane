@@ -265,7 +265,7 @@ reads its phases with core's `readPlan`, and starts a session whose first messag
 watches each active plan file's folder, since editors often save by replacing the file, and pushes the phases to the
 window on each change.
 
-**Checking a phase.** A phase ends when an edit ticks its last box or Claude calls vc's `phase_done` tool. `Plans` then
+**Checking a phase.** A phase ends when an edit ticks its last box or Claude calls `@kladler/core`'s `phase_done` tool. `Plans` then
 runs two things concurrently so slow checks never hold up the next step: it checks the phase rather than taking
 Claude's word (the last test run in the transcript, the uncommitted paths, the context tokens and the pull request open
 from the branch, via Azure DevOps when `origin` is there and you're signed in, else `gh pr view` for GitHub) to fill
@@ -289,14 +289,14 @@ first*. The new session carries a `HandoffLink` that main keeps across restarts 
 writing session again, read-only, for one plain-text answer, taking its folder from that session's transcript rather
 than from the page.
 
-**Holding a compact.** Main tells a host when it runs a plan's phase. vc's `PreCompact` hook then blocks the first
+**Holding a compact.** Main tells a host when it runs a plan's phase. `@kladler/core`'s `PreCompact` hook then blocks the first
 automatic compact once and asks "Hand off or compact?" as a card. Either answer lets the next automatic compact run;
 a manual `/compact` is never held, and Claude Code compacts anyway when the conversation can't go on otherwise.
 
 ## History
 
-History lists Claude Code's past sessions from its own transcripts (core's `listHistory`), with how many screens and
-decision records each left (vc's history module, loaded from the same vc build main forks hosts from). Search runs
+History lists Claude Code's past sessions from its own transcripts (core's `listHistory`), with how many surfaces and
+decision records each left (`summarizeSurfaceHistory` in `packages/core/src/surfaces/history-store.ts`). Search runs
 over the transcripts (core's `searchHistory`) once typing pauses. A preview holds the first message and the last few
 as plain text, so the window never gets a whole conversation. Plans lists the runs in `plans.json` with each phase's
 session, context tokens and handoff.
@@ -325,7 +325,7 @@ never a path the window names. Trusted folders ([decision 0011](decisions/0011-r
 as `KLADLER_TRUSTED`; the host skips the trust card while the folder's fingerprint matches.
 
 The key map lives in `keys.json` ([decision 0022](decisions/0022-key-map-file.md)), checked against the keys the window
-and vc already hold; a file that can't be used is shown in an inline error banner. Spend is kept per local day in
+and built-in views already hold; a file that can't be used is shown in an inline error banner. Spend is kept per local day in
 `spend.json` for a week, from the cost each host reports after each turn.
 
 **Claude subscription token.** `ClaudeAccountStore` (`src/claude-token.ts`) keeps a `claude setup-token` OAuth token in

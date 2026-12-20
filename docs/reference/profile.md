@@ -32,5 +32,5 @@ doesn't list, or one listed here is gone from it.
 | `feedback` | Send feedback's reports, one folder each ([decision 0014](../decisions/0014-feedback-goes-to-a-folder-and-an-issue.md)). | `src/feedback.ts`. |
 | `logs` | Klådler's log files, on Linux ([decision 0005](../decisions/0005-own-log-files.md)). On macOS they are in `~/Library/Logs/Klådler`. | `src/log.ts`. |
 
-The rest of the folder is Chromium's own state for Klådler's pages: local storage (which keeps vc's screen
-preferences, drafts and the session shown last), cookies and caches.
+The rest of the folder is Chromium's own state for Klådler's pages: local storage (drafts and the session shown last),
+cookies and caches.
