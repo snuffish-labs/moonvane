@@ -837,7 +837,15 @@
 }
 
 /* Disclosure */
+.kd-surf-disclosure-wrap {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-1);
+}
+
 .kd-surf-disclosure {
+  flex: 1;
+  min-width: 0;
   border: var(--rule) solid var(--line);
   border-radius: var(--radius-1);
   background: var(--surface-raised);

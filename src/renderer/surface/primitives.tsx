@@ -313,6 +313,29 @@ function readButtonMeta(node: DslNode, ctx: RenderCtx) {
   return { id, originalLabel, label, iconName, rawVariant, kbd, tooltip, disabled, editable, action, isEmit };
 }
 
+function handleButtonClick(
+  m: ReturnType<typeof readButtonMeta>,
+  ctx: RenderCtx,
+  detail: number,
+  triggerPending: () => void,
+): void {
+  if (m.editable && detail >= 2) return;
+  if (m.isEmit && !ctx.readOnly && !m.editable) triggerPending();
+  runAction(m.action, ctx);
+}
+
+function buttonPropsOf(m: ReturnType<typeof readButtonMeta>, pending: boolean) {
+  return {
+    variant: resolveButtonVariant(m.rawVariant),
+    ...(m.kbd ? { kbd: m.kbd } : {}),
+    title: m.editable ? "Double-click to edit label" : m.tooltip,
+    "aria-label": !m.label ? (m.tooltip ?? m.iconName) : undefined,
+    "aria-busy": pending || undefined,
+    disabled: m.disabled || (pending && !m.editable),
+    "data-editable": m.editable ? "true" : undefined,
+  };
+}
+
 function ButtonNode({ node, ctx }: { node: DslNode; ctx: RenderCtx }) {
   const m = readButtonMeta(node, ctx);
   const [localEditing, setLocalEditing] = useState(false);
@@ -340,18 +363,9 @@ function ButtonNode({ node, ctx }: { node: DslNode; ctx: RenderCtx }) {
       {...nodeAttrs(node, ctx)}
     >
       <Button
-        variant={resolveButtonVariant(m.rawVariant)}
-        {...(m.kbd ? { kbd: m.kbd } : {})}
-        title={m.editable ? "Double-click to edit label" : m.tooltip}
-        aria-label={!m.label ? (m.tooltip ?? m.iconName) : undefined}
-        aria-busy={pending || undefined}
-        disabled={m.disabled || pending}
-        data-editable={m.editable ? "true" : undefined}
+        {...buttonPropsOf(m, pending)}
         onDoubleClick={m.editable ? () => setLocalEditing(true) : undefined}
-        onClick={() => {
-          if (m.isEmit && !ctx.readOnly) triggerPending();
-          runAction(m.action, ctx);
-        }}
+        onClick={(e) => handleButtonClick(m, ctx, e.detail, triggerPending)}
       >
         {m.iconName && (
           <span className="kd-surf-icon" aria-hidden="true">
@@ -834,13 +848,15 @@ function DisclosureNode({ node, ctx }: { node: DslNode; ctx: RenderCtx }) {
   const title = resolvedStrOf(node.props.title, scope) ?? resolvedStrOf(node.args[0], scope) ?? "Details";
   const defaultOpen = node.props.open ? Boolean(resolveValue(node.props.open, scope)) : false;
   return (
-    <details className="kd-surf-disclosure" open={defaultOpen || undefined} {...nodeAttrs(node, ctx)}>
-      <summary className="kd-surf-disclosure-summary">
-        <span>{title}</span>
-        <CommentPin nodeId={node.id} ctx={ctx} />
-      </summary>
-      <div className="kd-surf-disclosure-body">{renderChildren(node.children, ctx)}</div>
-    </details>
+    <div className="kd-surf-disclosure-wrap" {...nodeAttrs(node, ctx)}>
+      <details className="kd-surf-disclosure" open={defaultOpen || undefined}>
+        <summary className="kd-surf-disclosure-summary">
+          <span>{title}</span>
+        </summary>
+        <div className="kd-surf-disclosure-body">{renderChildren(node.children, ctx)}</div>
+      </details>
+      <CommentPin nodeId={node.id} ctx={ctx} />
+    </div>
   );
 }
 
