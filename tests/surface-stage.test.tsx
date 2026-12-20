@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
 import { extractSurfaceSummary, parseAndValidateSurface } from "@kladler/dsl";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { dispatchHostAction } from "../src/renderer/session/host-actions.js";
 import { SessionView } from "../src/renderer/session/SessionView.js";
 import { InlineSurfaceList, SurfaceStage } from "../src/renderer/session/SurfaceStage.js";
 import { SessionClient, type SessionSocket } from "../src/renderer/session/session-client.js";
+import { dispatchSurfaceCommand } from "../src/renderer/session/surface-commands.js";
 import {
   extractPartialDataArg,
   extractPartialDslArg,
@@ -360,5 +361,73 @@ describe("SurfaceStage, InlineSurfaceList, and SessionView", () => {
 
     fireEvent.click(pill);
     expect(screen.getByText("Fast local cache")).toBeTruthy();
+  });
+
+  it("handles SURFACE_COMMAND palette actions scoped by sessionId and Shift+R shortcut", () => {
+    const store = new SurfaceStore();
+    const prev = makeItem(`
+      surface "v1" title="Strategy" slot=stage wait=true {
+        text id="old-copy" "Old draft"
+      }
+    `);
+    const item = {
+      ...makeItem(`
+        surface "v2" title="Strategy" slot=stage wait=true replaces="v1" {
+          recommend "a" confidence=medium why="Fastest path"
+          options {
+            option "a" title="Option A" recommended=true { text id="a-copy" "A body" }
+            option "b" title="Option B" { text id="b-copy" "B body" }
+          }
+        }
+      `),
+      previousSurface: prev.surface,
+    };
+    store.applyChunk({ type: "CUSTOM", name: SURFACE_EVENTS.OPEN, value: item, timestamp: 1 });
+
+    const onReply = vi.fn();
+    const copyText = vi.fn();
+    render(
+      <SurfaceStage
+        store={store}
+        sessionId="sess-1"
+        onReply={onReply}
+        onAction={() => undefined}
+        hostActions={{ copyText }}
+      />,
+    );
+
+    // Commands targeting another session are ignored.
+    act(() => dispatchSurfaceCommand({ kind: "toggle-comment" }, "sess-other"));
+    expect(screen.queryByRole("button", { name: /Comment on/i })).toBeNull();
+
+    // Matching session toggles comment mode.
+    act(() => dispatchSurfaceCommand({ kind: "toggle-comment" }, "sess-1"));
+    expect(screen.getAllByRole("button", { name: /Comment on/i }).length).toBeGreaterThan(0);
+
+    // Cycle revision view: diff -> current -> previous.
+    act(() => dispatchSurfaceCommand({ kind: "cycle-rev-view" }, "sess-1"));
+    act(() => dispatchSurfaceCommand({ kind: "cycle-rev-view" }, "sess-1"));
+    expect(screen.getByText("Old draft")).toBeTruthy();
+
+    // Copy reply DSL routes through hostActions.copyText.
+    act(() => dispatchSurfaceCommand({ kind: "copy-reply" }, "sess-1"));
+    expect(copyText).toHaveBeenCalledWith(expect.stringContaining('reply "v2"'));
+
+    // Accept recommended command triggers onReply with recommended option.
+    act(() => dispatchSurfaceCommand({ kind: "accept-recommended" }, "sess-1"));
+    expect(onReply).toHaveBeenCalledWith(
+      "v2",
+      expect.objectContaining({ pick: ["a"] }),
+      expect.stringContaining('pick "a"'),
+    );
+
+    // Shift+R directly inside the surface also accepts recommended.
+    onReply.mockClear();
+    fireEvent.keyDown(screen.getByRole("region", { name: "Strategy" }), { key: "R", shiftKey: true });
+    expect(onReply).toHaveBeenCalledWith(
+      "v2",
+      expect.objectContaining({ pick: ["a"] }),
+      expect.stringContaining('pick "a"'),
+    );
   });
 });

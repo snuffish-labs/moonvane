@@ -109,6 +109,7 @@ export function sessionShortcuts(
     { group: "Surface", name: "Pick option 1–9", keys: "1–9" },
     { group: "Surface", name: "Accept recommended option", keys: "⇧R" },
     { group: "Surface", name: "Send surface reply", keys: `${mod}↵` },
+    { group: "Surface", name: "Leave comment or edit mode", keys: "Esc" },
     { group: "App", name: "Leave the text field (unfocus it)", keys: "Esc Esc" },
   ];
 }

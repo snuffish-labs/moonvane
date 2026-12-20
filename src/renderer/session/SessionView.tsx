@@ -18,6 +18,7 @@ import { ChatColumn } from "../chat/ChatColumn.js";
 import { useAttachments } from "../chat/images.js";
 import { InlineSurfaceList, SurfaceStage } from "./SurfaceStage.js";
 import type { SessionClient } from "./session-client.js";
+import { onSurfaceCommand } from "./surface-commands.js";
 import "./surface-stage.css";
 
 const STARTERS: [string, string][] = [
@@ -82,6 +83,25 @@ export function SessionView({
       setStageHidden(false);
     }
   }, [surfaceSnap.waitingCount, surfaceSnap.streaming]);
+
+  useEffect(
+    () =>
+      onSurfaceCommand(sessionId, (cmd) => {
+        if (cmd.kind === "toggle-stage") {
+          setStageHidden((prev) => !prev);
+          return;
+        }
+        if (cmd.kind === "next-surface") {
+          const stage = client.surfaces.getSnapshot().stage;
+          if (stage.length === 0) return;
+          const idx = stage.findIndex((s) => s.id === client.surfaces.getSnapshot().activeId);
+          const next = stage[(idx + 1) % stage.length];
+          if (next) client.surfaces.select(next.id);
+          setStageHidden(false);
+        }
+      }),
+    [sessionId, client],
+  );
 
   const history = useMemo(() => {
     const out: string[] = [];
@@ -218,6 +238,7 @@ export function SessionView({
           <div className="kd-session-stage-pane">
             <SurfaceStage
               store={client.surfaces}
+              sessionId={sessionId}
               onReply={(id, _reply, dslText) => client.sendSurfaceReply(id, dslText)}
               onAction={(id, action, payload, ui) => client.sendSurfaceAction(id, action, payload, ui)}
               hostActions={hostActions}
