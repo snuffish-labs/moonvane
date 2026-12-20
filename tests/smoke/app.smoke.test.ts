@@ -67,11 +67,10 @@ async function closeSettings(): Promise<void> {
 }
 
 describe("the built app", () => {
-  it("opens one window on Klådler's renderer, which shows vc's session view", async () => {
+  it("opens one window on Klådler's renderer, which shows the native session view", async () => {
     const page = await app.firstWindow();
     await page.waitForLoadState("domcontentloaded");
     expect(page.url()).toBe("app://kladler/");
-    // Klådler's own build (dist/renderer), not vc's page: vc's is titled "Visual Companion".
     expect(await page.title()).toBe("Klådler");
     await expect
       .poll(() => page.evaluate("document.querySelector('#root')?.childElementCount ?? 0"))
@@ -95,7 +94,7 @@ describe("the built app", () => {
     expect(utilities).toContain("kladler session");
   });
 
-  it("gives vc's page no Node: no require, no process", async () => {
+  it("gives the renderer page no Node: no require, no process", async () => {
     const page = await app.firstWindow();
     // A string script: tests typecheck without the DOM lib.
     expect(await page.evaluate("[typeof require, typeof process, typeof module]")).toEqual([
@@ -105,7 +104,7 @@ describe("the built app", () => {
     ]);
   });
 
-  it("gives vc's page its session over a port from main, not a WebSocket, also after a reload", async () => {
+  it("gives the renderer page its session over a port from main, not a WebSocket, also after a reload", async () => {
     const page = await app.firstWindow();
     const sockets: string[] = [];
     page.on("websocket", (ws) => sockets.push(ws.url()));
@@ -311,9 +310,9 @@ describe("the built app", () => {
     expect(await page.evaluate("kladler.recentFolders()")).toEqual([]);
   });
 
-  it("lists History with vc's screen counts, loading vc's history module from its build", async () => {
+  it("lists History with surface counts, loading @kladler/core's history module from its build", async () => {
     const page = await app.firstWindow();
-    // This profile's Claude Code has no history yet; a missing vc build would reject here.
+    // This profile's Claude Code has no history yet; a missing core build would reject here.
     expect(await page.evaluate("kladler.history.list()")).toEqual([]);
     expect(await page.evaluate("kladler.history.screens()")).toEqual([]);
     expect(await page.evaluate("kladler.history.decisions()")).toEqual([]);

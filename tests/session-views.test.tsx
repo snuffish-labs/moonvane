@@ -2,7 +2,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { SessionInfo } from "../src/sessions.js";
 
-// vc's Session dials a process over a port and its view is a whole React app; the fake records what the store does
+// SessionClient dials a host over a port and mounts SessionView; the fake records what the store does
 // with them.
 const made = vi.hoisted(() => new Map<string, { open: number; close: number }>());
 const sent = vi.hoisted(() => [] as unknown[]);

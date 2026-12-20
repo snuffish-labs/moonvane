@@ -8,7 +8,7 @@ import "./setup-ui-sdk.js";
 
 afterEach(cleanup);
 
-/** vc's session keys, as `sessionShortcuts()` gives them. */
+/** Sample session keys in the shape `sessionShortcuts()` returns. */
 const session = [
   { group: "Chat", name: "Focus the message box", keys: "⌘L" },
   { group: "App", name: "Back to CLI", keys: "⇧⌘E" },

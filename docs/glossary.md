@@ -22,12 +22,11 @@ do.
 | Iteration | One push to a pull request, as Azure DevOps counts them. The Iterations tab compares two. |
 | Klådler | The desktop app. It runs every session and owns the chat, the cards and the window ([decision 0002](decisions/0002-kladler-orchestrates.md)). |
 | Leader | Space in normal mode: it opens a panel of the keys that can follow it. |
-| Live | vc's pane that shows the running app inside the session view. |
 | Mocha, Latte | The dark and the light theme of Mocka, Klådler's look ([DESIGN.md](../DESIGN.md)). |
 | Needs you | The queue of everything that waits on you, from every session: questions, approvals and screens to review. |
 | Normal mode | Focus is not in a text field, so single keys act instead of being typed. The status bar says which mode the keys are in. |
-| Palette | The search ⌘K opens: sessions, cards, screens, commands and every setting. |
-| Pane | One part of a workspace: a stack of session tabs, one of them shown. The Plan pane and vc's panes are other things. |
+| Palette | The search ⌘K opens: sessions, cards, surfaces, commands and every setting. |
+| Pane | One part of a workspace: a stack of session tabs, one of them shown. The Plan pane and `SurfaceStage` are separate panels inside a session. |
 | Pane keys | Space w and a key, which focus, move, split or even out a workspace's panes, and v, s and t in the sidebar ([decision 0028](decisions/0028-pane-keys.md)). |
 | Performance budget | The most a measured number may be, such as startup time, memory per session or the window's JavaScript size, kept in `perf-budgets.json`. CI fails when a number goes over its budget ([decision 0021](decisions/0021-performance-budgets.md)). |
 | Phase | One part of a plan, run as a session of its own. A phase ends with a handoff. |

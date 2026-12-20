@@ -81,6 +81,16 @@ export function tabItems(
   return { shown, more };
 }
 
+/** A currently open DSL surface in a live session, offered as a direct ⌘K jump target. */
+export interface LiveSurfaceEntry {
+  sessionId: string;
+  surfaceId: string;
+  title: string;
+  slot: "stage" | "inline" | "pane";
+  wait: boolean;
+  confidence: string | null;
+}
+
 /** What the window gives the palette to list and do. */
 export interface PaletteContext {
   mac: boolean;
@@ -93,6 +103,10 @@ export interface PaletteContext {
   /** The selected session's id, for its Review tab; null with none selected. */
   session: string | null;
   sessionName(id: string): string;
+  /** Currently open DSL surfaces across active sessions. */
+  openSurfaces?: readonly LiveSurfaceEntry[];
+  /** Jumps to a live open surface inside its session. */
+  openSurface?: (sessionId: string, surfaceId: string) => void;
   /** Past sessions' screens and decision records. */
   records: readonly PastRecord[];
   /** Goes on with a past session, as History's Reopen does. */
@@ -123,9 +137,9 @@ function recentFirst(sessions: readonly SessionEntry[], visited: readonly string
 }
 
 /**
- * Every item the palette lists: the cards that wait, the sessions, past sessions' screens and decision records (each
- * reopening its session), the window's commands with their keys, then every Settings row, which opens Settings
- * searching for that row.
+ * Every item the palette lists: the cards that wait, the sessions, open live surfaces and past sessions' screens and
+ * decision records, the window's commands with their keys, then every Settings row, which opens Settings searching for
+ * that row.
  */
 export function paletteItems(c: PaletteContext): PaletteItem[] {
   const cards = c.queue.map((w) => ({
@@ -145,6 +159,18 @@ export function paletteItems(c: PaletteContext): PaletteItem[] {
       detail: `${s.status} · ${s.path}`,
       ...(i !== -1 && i < 9 ? { keys: modKey(c.mac, String(i + 1)) } : {}),
       run: () => c.select(s.id),
+    };
+  });
+  const liveSurfaces = (c.openSurfaces ?? []).map((s) => {
+    const status = s.wait ? "waiting" : "open";
+    const conf = s.confidence ? ` · ${s.confidence}` : "";
+    return {
+      id: `live-surface-${s.sessionId}-${s.surfaceId}`,
+      group: "Screens and decisions" as const,
+      label: s.title || s.surfaceId,
+      detail: `${c.sessionName(s.sessionId)} · ${status}${conf}`,
+      keywords: `surface ${s.slot} ${s.surfaceId} ${status}`,
+      run: () => (c.openSurface ? c.openSurface(s.sessionId, s.surfaceId) : c.select(s.sessionId)),
     };
   });
   const records = c.records.map((r) => ({
@@ -219,6 +245,7 @@ export function paletteItems(c: PaletteContext): PaletteItem[] {
   return [
     ...cards,
     ...sessions,
+    ...liveSurfaces,
     ...records,
     // "new" is how docs/design/README.md says to start a session from the palette.
     command("new", "Start a session", modKey(c.mac, "N"), c.newSession, "new session"),
