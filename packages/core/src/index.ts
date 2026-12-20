@@ -43,7 +43,9 @@ export {
   buildSdkEnv,
   DEFAULT_TOKEN_FILE,
   loadToken,
+  promptWithSubscription,
   STRIPPED_CREDENTIALS,
+  type SubscriptionPromptOpts,
 } from "./env.js";
 export type { Feature } from "./feature.js";
 export { folderSettings, trustFingerprint } from "./folder-settings.js";
