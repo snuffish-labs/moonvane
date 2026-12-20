@@ -1,0 +1,161 @@
+import { mkdirSync } from "node:fs";
+import { resolve } from "node:path";
+import axe from "axe-core";
+import { type Browser, chromium, type Locator, type Page } from "playwright-core";
+import { preview } from "vite";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+
+/**
+ * Interactive visual and axe-core regression suite over the v1.1 DSL surface fixtures in the built component gallery
+ * (`npm run gallery`), in both Mocha and Latte.
+ */
+const root = resolve(import.meta.dirname, "..", "..");
+const shots = resolve(root, "dist", "screenshots");
+let server: Awaited<ReturnType<typeof preview>>;
+let browser: Browser;
+let page: Page;
+
+async function expectNoSeriousAxe(selector: string): Promise<void> {
+  const results = (await page.evaluate(
+    `(async () => axe.run(document.querySelector(${JSON.stringify(selector)})))()`,
+  )) as axe.AxeResults;
+  const issues = results.violations
+    .filter((v) => v.impact === "serious" || v.impact === "critical")
+    .flatMap((v) => v.nodes.map((n) => `${v.id} (${v.impact}): ${n.target.join(" ")} ${n.failureSummary ?? ""}`));
+  expect(issues).toEqual([]);
+}
+
+function surfaceIn(mode: "mocha" | "latte", title: string): { locator: Locator; selector: string } {
+  const selector = `[data-theme="${mode}"] section.kd-surf[aria-label="${title}"]`;
+  return { locator: page.locator(selector), selector };
+}
+
+beforeAll(async () => {
+  server = await preview({ configFile: resolve(root, "vite.config.ts"), preview: { port: 4174, strictPort: false } });
+  const url = server.resolvedUrls?.local[0];
+  if (!url) throw new Error("vite preview printed no local URL");
+  browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
+  page = await browser.newPage({ viewport: { width: 1440, height: 900 }, reducedMotion: "reduce" });
+  await page.goto(url);
+  await page.evaluate("document.fonts.ready");
+  await page.addScriptTag({ content: axe.source });
+  mkdirSync(shots, { recursive: true });
+}, 60_000);
+
+afterAll(async () => {
+  await browser?.close();
+  await new Promise<void>((done, fail) => (server ? server.httpServer.close((e) => (e ? fail(e) : done())) : done()));
+});
+
+describe("v1.1 DSL surfaces (interactive visual and axe)", () => {
+  it.each(["mocha", "latte"] as const)(
+    "sorts and filters table, toggles disclosure, and comments on Shiki code line ranges in %s",
+    async (mode) => {
+      const { locator: surf, selector } = surfaceIn(mode, "Release health (v1.1)");
+      await surf.scrollIntoViewIfNeeded();
+
+      // Sparklines render as accessible SVGs.
+      const sparks = surf.locator('svg[role="img"]');
+      expect(await sparks.count()).toBe(2);
+
+      // Sort table by duration ascending, then descending.
+      const durationBtn = surf.getByRole("button", { name: "duration" });
+      await durationBtn.click();
+      expect(await durationBtn.locator("..").getAttribute("aria-sort")).toBe("ascending");
+      expect(await surf.locator("tbody tr").first().textContent()).toContain("packages/dsl");
+
+      await durationBtn.click();
+      expect(await durationBtn.locator("..").getAttribute("aria-sort")).toBe("descending");
+      expect(await surf.locator("tbody tr").first().textContent()).toContain("tests/visual");
+
+      // Filter table via bound $ui.q input, check empty state, then reset.
+      const filterInput = surf.getByLabel("Filter test suites");
+      await filterInput.fill("core");
+      expect(await surf.locator("tbody tr").count()).toBe(1);
+      expect(await surf.locator("tbody tr").first().textContent()).toContain("packages/core");
+
+      await filterInput.fill("nonexistent-suite");
+      expect(await surf.getByText("No matching suites").isVisible()).toBe(true);
+      await filterInput.fill("");
+      expect(await surf.locator("tbody tr").count()).toBe(4);
+
+      // Enter comment mode and Shift-click Shiki code lines 2..4 to open a line-range comment.
+      await surf.getByRole("button", { name: /^Comment/ }).click();
+      const snippet = surf.locator('[data-node-id="retry-snippet"]');
+      await snippet.getByRole("button", { name: "Comment on line 2" }).click();
+      await snippet.getByRole("button", { name: "Comment on line 4" }).click({ modifiers: ["Shift"] });
+
+      const commentInput = surf.getByLabel("Comment note for retry-snippet:2-4");
+      expect(await commentInput.isVisible()).toBe(true);
+      await commentInput.fill("Use exponential backoff with jitter");
+      await expectNoSeriousAxe(selector);
+      await surf.screenshot({ path: resolve(shots, `surface-dashboard-${mode}.png`) });
+
+      await surf.getByRole("button", { name: "Done" }).click();
+      expect(await surf.getByRole("button", { name: "Comment (1)" }).isVisible()).toBe(true);
+
+      // Exit comment mode and verify disclosure collapse/expand.
+      await surf.getByRole("button", { name: "Comment (1)" }).click();
+      const summary = surf.locator("summary", { hasText: "Shiki code & diff preview" });
+      await summary.click();
+      expect(await surf.locator("details.kd-surf-disclosure").getAttribute("open")).toBeNull();
+      await summary.click();
+      expect(await surf.locator("details.kd-surf-disclosure").getAttribute("open")).not.toBeNull();
+    },
+    30_000,
+  );
+
+  it.each(["mocha", "latte"] as const)(
+    "switches Previous / Current / Diff revisions and supports double-click inline editing in %s",
+    async (mode) => {
+      const { locator: surf, selector } = surfaceIn(mode, "Usage card revision");
+      await surf.scrollIntoViewIfNeeded();
+
+      // Switch to Diff mode and check diff banner + removed-node listing + axe contrast.
+      await surf.getByRole("button", { name: "Diff" }).click();
+      expect(await surf.getByText(/Removed:.*@legacy-beta/).isVisible()).toBe(true);
+      await expectNoSeriousAxe(selector);
+      await surf.screenshot({ path: resolve(shots, `surface-rev-diff-${mode}.png`) });
+
+      // Switch to Previous and verify legacy Beta badge appears.
+      await surf.getByRole("button", { name: "Previous" }).click();
+      expect(await surf.getByText("Beta", { exact: true }).isVisible()).toBe(true);
+      await expectNoSeriousAxe(selector);
+
+      // Return to Current and double-click editable card title and button label.
+      await surf.getByRole("button", { name: "Current" }).click();
+      await surf.getByRole("button", { name: "Monthly usage" }).dblclick();
+      const cardInput = surf.locator('input[aria-label="Edit usage-card"]');
+      await cardInput.fill("Team usage");
+      await cardInput.press("Enter");
+      expect(await surf.getByText("Team usage").isVisible()).toBe(true);
+
+      await surf.getByRole("button", { name: "Set spend cap" }).dblclick();
+      const btnInput = surf.locator('input[aria-label="Edit usage-cta"]');
+      await btnInput.fill("Save cap");
+      await btnInput.press("Enter");
+      expect(await surf.getByRole("button", { name: "Save cap" }).isVisible()).toBe(true);
+      await expectNoSeriousAxe(selector);
+    },
+    30_000,
+  );
+
+  it.each(["mocha", "latte"] as const)(
+    "expands an answered inline surface pill inside ChatLog with zero axe violations in %s",
+    async (mode) => {
+      const sessionSelector = `[data-theme="${mode}"] .kd-session-view`;
+      const session = page.locator(sessionSelector);
+      await session.scrollIntoViewIfNeeded();
+
+      const pill = session.getByRole("button", { name: /Run database migration.*Action: allow/i });
+      expect(await pill.getAttribute("aria-expanded")).toBe("false");
+      await pill.click();
+      expect(await pill.getAttribute("aria-expanded")).toBe("true");
+      expect(await session.getByText("npm run db:migrate").isVisible()).toBe(true);
+
+      await expectNoSeriousAxe(sessionSelector);
+      await session.screenshot({ path: resolve(shots, `surface-session-inline-${mode}.png`) });
+    },
+    30_000,
+  );
+});
