@@ -2,6 +2,7 @@ import type { UsageInfo } from "@kladler/core/protocol";
 import type { PhaseDone } from "../phase-checks.js";
 import type { SessionInfo } from "../sessions.js";
 import { bridge } from "./bridge.js";
+import type { LiveSurfaceEntry } from "./palette/items.js";
 import { createSession, type SessionClient } from "./session/session-client.js";
 import type { SessionSettings, SessionViewHandle, SettingMsg } from "./session/types.js";
 import { nameOf, rowStatus, type SessionStatus } from "./window/sessions.js";
@@ -343,6 +344,29 @@ export class SessionViews {
   };
 
   getSnapshot = (): readonly SessionSnapshot[] => this.snapshot;
+
+  /** Currently open DSL surfaces across all live sessions, waiting surfaces first. */
+  openSurfaces(): LiveSurfaceEntry[] {
+    const out: LiveSurfaceEntry[] = [];
+    for (const [sessionId, view] of this.views) {
+      for (const item of view.session.surfaces.getSnapshot().open) {
+        out.push({
+          sessionId,
+          surfaceId: item.id,
+          title: item.summary.title || item.id,
+          slot: item.summary.slot,
+          wait: item.summary.wait,
+          confidence: item.summary.confidence,
+        });
+      }
+    }
+    return out.sort((a, b) => Number(b.wait) - Number(a.wait));
+  }
+
+  /** Selects `surfaceId` inside `sessionId`'s surface store so its stage focuses that tab. */
+  selectSurface(sessionId: string, surfaceId: string): void {
+    this.views.get(sessionId)?.session.surfaces.select(surfaceId);
+  }
 
   private make(info: SessionInfo): View {
     const session = createSession(info.id);
