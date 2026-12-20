@@ -28,7 +28,8 @@
     "icons": "node --experimental-strip-types --no-warnings scripts/icons.ts",
     "core:deps": "node scripts/core-deps.mjs",
     "core:build": "npm run dsl:build && npm run build -w @kladler/core",
-    "dsl:build": "npm run build -w @kladler/dsl"
+    "dsl:build": "npm run build -w @kladler/dsl",
+    "eval:dsl": "node --experimental-strip-types --no-warnings scripts/eval-dsl.ts"
   },
   "dependencies": {
     "@kladler/azure-devops": "0.1.0",

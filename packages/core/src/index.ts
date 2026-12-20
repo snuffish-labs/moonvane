@@ -171,6 +171,7 @@ export {
 } from "./surfaces/controller.js";
 export {
   createSurfaceFeature,
+  formatSurfaceDiagnostics,
   SURFACE_MCP_TOOLS,
   SURFACE_SERVER_NAME,
   type SurfaceFeatureOptions,

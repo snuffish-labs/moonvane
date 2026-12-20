@@ -2,6 +2,7 @@ import type { StreamChunk } from "@tanstack/ai";
 import { describe, expect, it, vi } from "vitest";
 import {
   createSurfaceFeature,
+  formatSurfaceDiagnostics,
   isSurfaceChunk,
   SURFACE_EVENT,
   SURFACE_MCP_TOOLS,
@@ -334,5 +335,23 @@ describe("SurfaceController & SurfaceFeature", () => {
 
     expect(await waitingPromise).toMatchObject({ ok: true, status: "cancelled", id: "sub-q" });
     expect(hub.surfaces.broker.snapshot().map((s) => s.id)).toEqual(["sub-dash"]);
+  });
+
+  it("formats validation diagnostics with deduplicated actionable repair hints", () => {
+    const out = formatSurfaceDiagnostics([
+      { severity: "error", code: "unknown-primitive", message: "Unknown primitive 'div'", line: 1, col: 10 },
+      { severity: "error", code: "unknown-primitive", message: "Unknown primitive 'span'", line: 2, col: 4 },
+      {
+        severity: "error",
+        code: "invalid-action-target",
+        message: "set() may only mutate $ui.* state",
+        line: 3,
+        col: 2,
+      },
+    ]);
+    expect(out).toContain("1:10 [unknown-primitive]");
+    expect(out).toContain("Hints:");
+    expect(out.match(/no raw HTML/g)?.length).toBe(1);
+    expect(out).toContain("surface_patch");
   });
 });
