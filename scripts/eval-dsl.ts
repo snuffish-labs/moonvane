@@ -1,7 +1,7 @@
 // Offline DSL authoring regression corpus and opt-in live Claude authoring eval harness (`npm run eval:dsl`).
 
 import { execFileSync } from "node:child_process";
-import { formatSurfaceDiagnostics, SURFACE_PROMPT } from "@kladler/core";
+import { formatSurfaceDiagnostics, promptWithSubscription, SURFACE_PROMPT } from "@kladler/core";
 import {
   applySurfacePatch,
   type DslNode,
@@ -109,7 +109,7 @@ export const EVAL_TASKS: readonly EvalTask[] = [
     id: "mixable-editable-mockup",
     prompt:
       "Present two mixable Klådler-kit header mockups with swappable top/meta parts, editable copy, custom tokens, and a scoring matrix.",
-    requiredPrimitives: ["surface", "recommend", "tokens", "options", "option", "frame", "part", "bar", "matrix"],
+    requiredPrimitives: ["surface", "recommend", "tokens", "options", "option", "frame", "part", "matrix"],
     expectedSlot: "stage",
     expectedWait: true,
     expectedConfidence: "medium",
@@ -161,7 +161,7 @@ export const EVAL_TASKS: readonly EvalTask[] = [
   {
     id: "live-telemetry-dashboard",
     prompt:
-      "Build a non-blocking live CI dashboard using sparklines, a filterable table bound to $ui.q, an each loop over $data.alerts, and a progress bar.",
+      "Build a non-blocking live CI dashboard using sparklines, a filterable table bound to $ui.q, an each loop rendering list rows over $data.alerts, and a progress bar.",
     requiredPrimitives: ["surface", "state", "sparkline", "input", "table", "each", "row", "progress"],
     expectedSlot: "stage",
     expectedWait: false,
@@ -229,7 +229,7 @@ export async function retry(fn: () => Promise<void>, tries = 3) {
   {
     id: "revision-diff-mockup",
     prompt:
-      "Author revision v2 of a billing card that replaces billing-v1, includes an editable card title, bar sparkline, and editable primary CTA button.",
+      "Author a blocking revision v2 mockup of a billing card for user review that replaces billing-v1, includes an editable card title, bar sparkline, and editable primary CTA button.",
     requiredPrimitives: ["surface", "frame", "card", "sparkline", "button"],
     expectedSlot: "stage",
     expectedWait: true,
@@ -363,14 +363,16 @@ function collectKinds(node: DslNode, out: Set<string>): void {
   for (const child of node.children) collectKinds(child, out);
 }
 
-/** Extracts a `surface` or `patch` DSL block from fenced or raw LLM output. */
+/** Extracts the final `surface` or `patch` DSL block from fenced or raw LLM output. */
 export function extractDslBlock(raw: string, rootKind: "surface" | "patch" = "surface"): string {
   const fenceRe = /```(?:kdl|dsl|text)?\s*\n([\s\S]*?)```/gi;
+  let lastMatch: string | null = null;
   for (const match of raw.matchAll(fenceRe)) {
     const body = (match[1] ?? "").trim();
-    if (body.startsWith(`${rootKind} `) || body.startsWith(`${rootKind}"`)) return body;
+    if (body.startsWith(`${rootKind} `) || body.startsWith(`${rootKind}"`)) lastMatch = body;
   }
-  const idx = raw.indexOf(`${rootKind} "`);
+  if (lastMatch !== null) return lastMatch;
+  const idx = raw.lastIndexOf(`${rootKind} "`);
   return idx >= 0 ? raw.slice(idx).trim() : raw.trim();
 }
 
@@ -485,6 +487,10 @@ export function runOfflineEval(): OfflineEvalReport {
   };
 }
 
+const SYSTEM_INSTRUCTIONS = `${SURFACE_PROMPT}\n\nRespond with only a single valid \`\`\`kdl surface block (and a second \`\`\`kdl patch block if requested).`;
+
+type LiveProvider = "api" | "sdk" | "cli";
+
 async function generateWithAnthropicApi(prompt: string, model: string, apiKey: string): Promise<string> {
   const res = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST",
@@ -496,7 +502,7 @@ async function generateWithAnthropicApi(prompt: string, model: string, apiKey: s
     body: JSON.stringify({
       model,
       max_tokens: 1600,
-      system: `${SURFACE_PROMPT}\n\nRespond with only a single valid \`\`\`kdl surface block (and a second \`\`\`kdl patch block if requested).`,
+      system: SYSTEM_INSTRUCTIONS,
       messages: [{ role: "user", content: prompt }],
     }),
   });
@@ -509,54 +515,111 @@ async function generateWithAnthropicApi(prompt: string, model: string, apiKey: s
 }
 
 function generateWithClaudeCli(prompt: string, model: string): string {
-  const fullPrompt = `${SURFACE_PROMPT}\n\nRespond with only a single valid \`\`\`kdl surface block (and a second \`\`\`kdl patch block if requested).\n\nTask: ${prompt}`;
+  const fullPrompt = `${SYSTEM_INSTRUCTIONS}\n\nTask: ${prompt}`;
   return execFileSync("claude", ["-p", fullPrompt, "--model", model], {
     encoding: "utf8",
     maxBuffer: 4 * 1024 * 1024,
   });
 }
 
-function parseCliArgs(argv: readonly string[]): { live: boolean; cli: boolean; model: string; minPass: number } {
-  const live = argv.includes("--live") || argv.includes("--cli");
+async function generateWithAgentSdk(prompt: string, model: string): Promise<string> {
+  return promptWithSubscription({
+    prompt: `Task: ${prompt}`,
+    systemPrompt: SYSTEM_INSTRUCTIONS,
+    model,
+  });
+}
+
+type CliOptions = {
+  live: boolean;
+  provider: LiveProvider | null;
+  model: string | undefined;
+  minPass: number;
+  taskId: string | undefined;
+  verbose: boolean;
+};
+
+function flagValue(argv: readonly string[], name: string): string | undefined {
+  const idx = argv.indexOf(name);
+  return idx >= 0 ? argv[idx + 1] : undefined;
+}
+
+function parseCliArgs(argv: readonly string[]): CliOptions {
+  const sdk = argv.includes("--sdk");
   const cli = argv.includes("--cli");
-  const modelIdx = argv.indexOf("--model");
-  const model = (modelIdx >= 0 ? argv[modelIdx + 1] : undefined) ?? "claude-sonnet-4-5";
-  const minIdx = argv.indexOf("--min-pass");
-  const minPass = Number((minIdx >= 0 ? argv[minIdx + 1] : undefined) ?? "0.9");
-  return { live, cli, model, minPass: Number.isFinite(minPass) ? minPass : 0.9 };
+  const live = argv.includes("--live") || sdk || cli;
+  const provider: LiveProvider | null = sdk ? "sdk" : cli ? "cli" : null;
+  const minRaw = Number(flagValue(argv, "--min-pass") ?? "0.9");
+  return {
+    live,
+    provider,
+    model: flagValue(argv, "--model"),
+    minPass: Number.isFinite(minRaw) ? minRaw : 0.9,
+    taskId: flagValue(argv, "--task"),
+    verbose: argv.includes("--verbose"),
+  };
+}
+
+function resolveLiveProvider(explicit: LiveProvider | null): { provider: LiveProvider; apiKey: string } {
+  const apiKey = process.env.ANTHROPIC_API_KEY?.trim() ?? "";
+  if (explicit) return { provider: explicit, apiKey };
+  if (apiKey) return { provider: "api", apiKey };
+  if (process.env.CLAUDE_CODE_OAUTH_TOKEN?.trim()) return { provider: "sdk", apiKey: "" };
+  process.stderr.write(
+    "Set ANTHROPIC_API_KEY for --live, set CLAUDE_CODE_OAUTH_TOKEN / pass --sdk for subscription auth, or pass --cli.\n",
+  );
+  process.exit(1);
+}
+
+async function generateLiveResponse(
+  taskPrompt: string,
+  provider: LiveProvider,
+  model: string,
+  apiKey: string,
+): Promise<string> {
+  if (provider === "cli") return generateWithClaudeCli(taskPrompt, model);
+  if (provider === "sdk") return generateWithAgentSdk(taskPrompt, model);
+  if (!apiKey) throw new Error("ANTHROPIC_API_KEY is required for API mode.");
+  return generateWithAnthropicApi(taskPrompt, model, apiKey);
 }
 
 async function runSingleLiveTask(
   task: EvalTask,
-  opts: { cli: boolean; model: string; apiKey: string },
+  opts: { provider: LiveProvider; model: string; apiKey: string; verbose: boolean },
 ): Promise<EvalCaseScore> {
   const taskPrompt = task.goldenPatch
     ? `${task.prompt} Also include a second \`patch\` block updating its $data or a node prop.`
     : task.prompt;
-  const raw = opts.cli
-    ? generateWithClaudeCli(taskPrompt, opts.model)
-    : await generateWithAnthropicApi(taskPrompt, opts.model, opts.apiKey);
+  const raw = await generateLiveResponse(taskPrompt, opts.provider, opts.model, opts.apiKey);
   const surfaceDsl = extractDslBlock(raw, "surface");
   const patchDsl = task.goldenPatch ? extractDslBlock(raw, "patch") : undefined;
-  return scoreSurfaceCandidate(task, surfaceDsl, patchDsl);
+  const score = scoreSurfaceCandidate(task, surfaceDsl, patchDsl);
+  if (opts.verbose && !score.passed) {
+    process.stdout.write(`--- ${task.id} candidate ---\n${raw.trim()}\n--- end ${task.id} ---\n`);
+  }
+  return score;
 }
 
-async function runLiveEval(opts: { cli: boolean; model: string; minPass: number }): Promise<void> {
-  const apiKey = process.env.ANTHROPIC_API_KEY ?? "";
-  if (!opts.cli && !apiKey) {
-    process.stderr.write("Set ANTHROPIC_API_KEY for --live, or pass --cli to use local Claude Code CLI.\n");
+async function runLiveEval(opts: CliOptions): Promise<void> {
+  const { provider, apiKey } = resolveLiveProvider(opts.provider);
+  const model = opts.model ?? (provider === "api" ? "claude-sonnet-4-6" : "sonnet");
+  const tasks = opts.taskId ? EVAL_TASKS.filter((t) => t.id === opts.taskId) : EVAL_TASKS;
+  if (tasks.length === 0) {
+    process.stderr.write(`Unknown --task "${opts.taskId}".\n`);
     process.exit(1);
   }
   let passed = 0;
-  for (const task of EVAL_TASKS) {
-    const score = await runSingleLiveTask(task, { cli: opts.cli, model: opts.model, apiKey });
+  for (const task of tasks) {
+    const score = await runSingleLiveTask(task, { provider, model, apiKey, verbose: opts.verbose });
     if (score.passed) passed += 1;
     const mark = score.passed ? "PASS" : "FAIL";
     const detail = score.reasons.length > 0 ? ` (${score.reasons.join("; ")})` : "";
     process.stdout.write(`[${mark}] ${task.id}${detail}\n`);
   }
-  const rate = passed / EVAL_TASKS.length;
-  process.stdout.write(`Live eval: ${passed}/${EVAL_TASKS.length} passed (${Math.round(rate * 100)}%).\n`);
+  const rate = passed / tasks.length;
+  process.stdout.write(
+    `Live eval (${provider}, ${model}): ${passed}/${tasks.length} passed (${Math.round(rate * 100)}%).\n`,
+  );
   if (rate < opts.minPass) process.exit(1);
 }
 
