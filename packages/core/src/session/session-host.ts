@@ -308,12 +308,10 @@ async function runSessionInner(opts: SessionRunOpts, errOut: (s: string) => void
 
   await hydrateHistory(hub, cwd, args);
 
-  const trusted = args.fork
-    ? true
-    : await askFolderTrust(hub, cwd, remembered, (dir, fp) => {
-        remembered.set(dir, fp);
-        opts.host.postMessage({ type: "trust", cwd: dir, fingerprint: fp });
-      });
+  const trusted = await askFolderTrust(hub, cwd, remembered, (dir, fp) => {
+    remembered.set(dir, fp);
+    opts.host.postMessage({ type: "trust", cwd: dir, fingerprint: fp });
+  });
 
   if (stopping) return donePromise;
   hub.setProjectSettings(trusted);

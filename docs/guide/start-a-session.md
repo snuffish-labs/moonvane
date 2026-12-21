@@ -54,4 +54,4 @@ The first session in a folder that has its own hooks, MCP servers or project set
 load, with each hook's command. Press **Trust and load** (⌘↵) to load them, or **User settings only** to start
 without them. Tick **Remember for this folder** to skip the card next time; it asks again once the folder's
 settings change ([decision 0011](../decisions/0011-remembered-trust.md)). Settings › Permissions lists the folders
-you trust, with Forget.
+you trust, with Forget. Reopening or continuing a session from History asks the same way.

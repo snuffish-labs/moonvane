@@ -355,7 +355,8 @@ Claude Code's own settings (model, mode, permissions, projects) are read from it
 gets focus, since the CLI may change them, and written in place, keeping every other key and the file's mode. A file
 that doesn't parse is never written over. A change to a project is written only into a folder on the recent list,
 never a path the window names. Trusted folders ([decision 0011](decisions/0011-remembered-trust.md)) go to each host
-as `MOONVANE_TRUSTED`; the host skips the trust card while the folder's fingerprint matches.
+as `MOONVANE_TRUSTED`; the host skips the trust card while the folder's fingerprint matches. A session continued from
+a past one (`--fork`) or resumed asks like a new one, since the past one may have run without the folder's settings.
 
 The key map lives in `keys.json` ([decision 0022](decisions/0022-key-map-file.md)), checked against the keys the window
 and built-in views already hold; a file that can't be used is shown in an inline error banner. Spend is kept per local day in

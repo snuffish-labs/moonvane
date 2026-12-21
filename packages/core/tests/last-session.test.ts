@@ -90,7 +90,7 @@ describe("last-session", () => {
     expect(() => continueTarget(null, "/work/repo", false)).toThrow(/no earlier vc session/);
     expect(continueTarget(last({ handedOver: true }), "/work/repo", false)).toMatchObject({
       fork: true,
-      trusted: true,
+      trusted: false,
       note: expect.stringContaining("--force"),
     });
     expect(continueTarget(last({ handedOver: true }), "/work/repo", true)).toMatchObject({
