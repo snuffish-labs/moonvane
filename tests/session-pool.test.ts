@@ -1,8 +1,9 @@
+import { execFile, spawn } from "node:child_process";
 import { EventEmitter } from "node:events";
 import { PassThrough } from "node:stream";
 import type { PoolMainMsg } from "@kladler/core/protocol";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { KILL_MS, type PoolPort, type PoolProcess, SessionPool } from "../src/session-pool.js";
+import { KILL_MS, type KillTree, type PoolPort, type PoolProcess, SessionPool } from "../src/session-pool.js";
 
 class FakePort extends EventEmitter implements PoolPort {
   started = false;
@@ -340,5 +341,209 @@ describe("SessionPool", () => {
     await vi.advanceTimersByTimeAsync(KILL_MS);
     expect(exitCode).toBe(1);
     expect(onKilled).toHaveBeenCalledWith("1", 4242, expect.any(Error));
+  });
+});
+
+/** A pool whose one session ignored stop; `hang()` lets the kill timer run out. */
+function hungSession(opts: { pid?: number | undefined; killTree?: KillTree } = {}) {
+  vi.useFakeTimers();
+  const proc = new FakePoolProcess();
+  if ("pid" in opts) (proc as { pid: number | undefined }).pid = opts.pid;
+  const onKilled = vi.fn();
+  const onHung = vi.fn();
+  const pool = new SessionPool({
+    fork: () => proc,
+    makeChannel: makePair,
+    onKilled,
+    onHung,
+    ...(opts.killTree ? { killTree: opts.killTree } : {}),
+  });
+  const session = pool.spawn("1", "/a", [], "{}");
+  const codes: number[] = [];
+  session.on("exit", (code) => codes.push(code));
+  const hang = async () => {
+    session.kill();
+    await vi.advanceTimersByTimeAsync(KILL_MS);
+  };
+  return { proc, onKilled, onHung, codes, hang };
+}
+
+describe("SessionPool escalation", () => {
+  it("detaches a hung session whose pool has no pid, without trying to kill anything", async () => {
+    const killTree = vi.fn();
+    const { proc, onKilled, onHung, codes, hang } = hungSession({ pid: undefined, killTree });
+    await hang();
+
+    expect(codes).toEqual([1]);
+    expect(onHung).toHaveBeenCalledWith("1");
+    expect(killTree).not.toHaveBeenCalled();
+    expect(onKilled).not.toHaveBeenCalled();
+    expect(proc.killed).toBe(false);
+  });
+
+  it("ends the retired pool, and reports no kill, when the session exits while the tree is being listed", async () => {
+    const seen: boolean[] = [];
+    const ctx: { proc?: FakePoolProcess } = {};
+    const killTree: KillTree = async (_pid, cancelled) => {
+      seen.push(cancelled());
+      ctx.proc?.emit("message", { type: "exit", id: "1", code: 0 });
+      seen.push(cancelled());
+      return { killed: false, also: [] };
+    };
+    const { proc, onKilled, onHung, codes, hang } = hungSession({ killTree });
+    ctx.proc = proc;
+    await hang();
+
+    expect(seen).toEqual([false, true]);
+    expect(codes).toEqual([0]);
+    expect(proc.killed).toBe(true);
+    expect(onKilled).not.toHaveBeenCalled();
+    expect(onHung).not.toHaveBeenCalled();
+  });
+
+  it("ends the session with 1 and reports no kill when the pool was already gone", async () => {
+    const killTree: KillTree = async () => ({ killed: false, also: [] });
+    const { proc, onKilled, onHung, codes, hang } = hungSession({ killTree });
+    await hang();
+
+    expect(codes).toEqual([1]);
+    expect(onKilled).not.toHaveBeenCalled();
+    expect(onHung).not.toHaveBeenCalled();
+    expect(proc.killed).toBe(false);
+  });
+});
+
+/** Every process under `pid`, from ps, as the test sees it. */
+async function childrenOf(pid: number): Promise<number[]> {
+  const table = await new Promise<string>((resolve, reject) =>
+    execFile("ps", ["-A", "-o", "pid=,ppid="], (err, out) => (err ? reject(err) : resolve(out))),
+  );
+  return table
+    .split("\n")
+    .map((l) => l.trim().split(/\s+/).map(Number))
+    .filter(([, parent]) => parent === pid)
+    .map(([child]) => child as number);
+}
+
+/** Running: listed by ps and not a zombie waiting for its parent to reap it. */
+function running(pid: number): Promise<boolean> {
+  return new Promise((resolve) =>
+    execFile("ps", ["-o", "stat=", "-p", String(pid)], (err, out) => resolve(!err && !out.trim().startsWith("Z"))),
+  );
+}
+
+describe.skipIf(process.platform === "win32")("SessionPool's real kill of a hung pool", () => {
+  const spared: number[] = [];
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    for (const pid of spared.splice(0)) {
+      try {
+        process.kill(pid, "SIGKILL");
+      } catch {
+        // Already gone.
+      }
+    }
+  });
+
+  /** A shell with a sleeping child and a shell with one of its own: a wedged pool host and what it started. */
+  async function wedgedHost() {
+    const sh = spawn("sh", ["-c", 'sleep 60 & sh -c "sleep 60 & wait" & wait'], { stdio: "ignore" });
+    const pid = sh.pid as number;
+    spared.push(pid);
+    const exited = new Promise<NodeJS.Signals | null>((resolve) => sh.on("exit", (_code, signal) => resolve(signal)));
+    const tree = async () => {
+      const found: number[] = [];
+      for (let level = [pid]; level.length > 0; ) {
+        level = (await Promise.all(level.map(childrenOf))).flat();
+        found.push(...level);
+      }
+      return found;
+    };
+    await vi.waitFor(async () => expect(await tree()).toHaveLength(3), { timeout: 5_000 });
+    const kids = await tree();
+    spared.push(...kids);
+    return { pid, kids, exited };
+  }
+
+  function hungPool(pid: number) {
+    const proc = new FakePoolProcess();
+    proc.pid = pid;
+    const onKilled = vi.fn();
+    const pool = new SessionPool({ fork: () => proc, makeChannel: makePair, onKilled });
+    const session = pool.spawn("1", "/a", [], "{}");
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    session.kill();
+    return { proc, session, onKilled };
+  }
+
+  it("SIGKILLs the pool host and every process under it", async () => {
+    const { pid, kids, exited } = await wedgedHost();
+    const { onKilled } = hungPool(pid);
+    await vi.advanceTimersByTimeAsync(KILL_MS);
+    vi.useRealTimers();
+
+    await vi.waitFor(() => expect(onKilled).toHaveBeenCalled(), { timeout: 5_000 });
+    const [, killedPid, also] = onKilled.mock.calls[0] as [string, number, number[]];
+    expect(killedPid).toBe(pid);
+    expect([...also].sort()).toEqual([...kids].sort());
+    expect(await exited).toBe("SIGKILL");
+    for (const kid of kids) await vi.waitFor(async () => expect(await running(kid)).toBe(false), { timeout: 5_000 });
+  });
+
+  it("goes on to the rest of the tree past a process it can't signal, and says which", async () => {
+    const { pid, kids, exited } = await wedgedHost();
+    const [stuck, ...others] = kids as [number, ...number[]];
+    const kill = process.kill.bind(process);
+    vi.spyOn(process, "kill").mockImplementation((target, signal) => {
+      if (target === stuck) throw Object.assign(new Error("Operation not permitted"), { code: "EPERM" });
+      return kill(target, signal);
+    });
+    const { onKilled } = hungPool(pid);
+    await vi.advanceTimersByTimeAsync(KILL_MS);
+    vi.useRealTimers();
+
+    await vi.waitFor(() => expect(onKilled).toHaveBeenCalled(), { timeout: 5_000 });
+    const [, , also] = onKilled.mock.calls[0] as [string, number, Error];
+    expect(also).toBeInstanceOf(Error);
+    expect(also.message).toBe(`couldn't signal ${stuck} (Operation not permitted)`);
+    expect(await exited).toBe("SIGKILL");
+    for (const other of others) {
+      await vi.waitFor(async () => expect(await running(other)).toBe(false), { timeout: 5_000 });
+    }
+    expect(await running(stuck)).toBe(true);
+  });
+
+  it("kills nothing when the session exits while ps lists the tree, and ends the retired pool instead", async () => {
+    const { pid, kids } = await wedgedHost();
+    const { proc, session, onKilled } = hungPool(pid);
+    const exited = new Promise<number>((resolve) => session.on("exit", resolve));
+    // Due with the escalation and set after it, so it fires straight after escalation has started ps.
+    setTimeout(() => proc.emit("message", { type: "exit", id: "1", code: 0 }), KILL_MS);
+    await vi.advanceTimersByTimeAsync(KILL_MS);
+    vi.useRealTimers();
+
+    expect(await exited).toBe(0);
+    await vi.waitFor(() => expect(proc.killed).toBe(true), { timeout: 5_000 });
+    expect(onKilled).not.toHaveBeenCalled();
+    for (const p of [pid, ...kids]) expect(await running(p)).toBe(true);
+  });
+
+  it("treats a pool host that already exited as not killed, and ends the session with 1", async () => {
+    const gone = spawn("true");
+    await new Promise((resolve) => gone.on("exit", resolve));
+    const proc = new FakePoolProcess();
+    proc.pid = gone.pid as number;
+    const onKilled = vi.fn();
+    const pool = new SessionPool({ fork: () => proc, makeChannel: makePair, onKilled });
+    const session = pool.spawn("1", "/a", [], "{}");
+    const exited = new Promise<number>((resolve) => session.on("exit", resolve));
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    session.kill();
+    await vi.advanceTimersByTimeAsync(KILL_MS);
+    vi.useRealTimers();
+
+    expect(await exited).toBe(1);
+    expect(onKilled).not.toHaveBeenCalled();
   });
 });
