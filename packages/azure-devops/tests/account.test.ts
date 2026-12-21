@@ -37,6 +37,15 @@ describe("the kept sign-in", () => {
     await expect(kept.write({ kind: "token", token: "t" })).rejects.toThrow(/no keychain/);
   });
 
+  it("asks to sign in again when the keychain can't decrypt the token", async () => {
+    const f = file();
+    writeFileSync(f, JSON.stringify({ kind: "token", token: "a2VwdA==" }));
+    const failing: Crypt = { ...crypt(), decryptStringAsync: () => Promise.reject(new Error("bad key")) };
+    await expect(signInFile(f, failing).read()).rejects.toThrow(
+      "The saved Azure DevOps token can't be decrypted (bad key). Sign in again in Settings › Accounts.",
+    );
+  });
+
   it("throws on a file that isn't a sign-in", async () => {
     const f = file();
     writeFileSync(f, '{"kind":"token"}');
