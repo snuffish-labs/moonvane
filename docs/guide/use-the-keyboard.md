@@ -59,6 +59,9 @@ To go to a session, type `session` and its name, or letters from it. Each comman
 Press `?`. The sheet opens on the tab for the view behind it. Type to search every tab at once; Tab and ⇧Tab step
 through the tabs. **Keyboard settings** opens Settings › Keyboard.
 
+In a teammate's pull request, the review's foot lists only the keys for what has the focus: a suggestion, a diff
+line's +, the walkthrough or the chapters. It ends with `?`, whose **Pull request review** tab lists them all.
+
 ## Change the keys
 
 Space, F and `:` can each be another key.
