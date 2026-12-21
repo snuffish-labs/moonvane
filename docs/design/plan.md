@@ -879,7 +879,7 @@ a later session doesn't argue them again. Each step is one PR.
 - ✓ **DL1.** Record what each decision decided, and search it in History
   ([#883](https://github.com/snuffish-labs/moonvane/issues/883)).
 
-- **DL2.** Copy a past decision as a decision record ([#884](https://github.com/snuffish-labs/moonvane/issues/884)).
+- ✓ **DL2.** Copy a past decision as a decision record ([#884](https://github.com/snuffish-labs/moonvane/issues/884)).
 
 - **DL3.** Open a past decision from the palette in History
   ([#885](https://github.com/snuffish-labs/moonvane/issues/885)).

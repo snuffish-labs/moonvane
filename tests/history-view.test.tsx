@@ -366,6 +366,37 @@ describe("History", () => {
     expect(pane).toContain("PickedToken bucketYour noteShip behind a flagYour commentsMind the clock skew");
   });
 
+  it("copies the shown decision as a decision record, and says when it couldn't", async () => {
+    const [api] = sessions as [PastSession];
+    render(
+      <HistoryView
+        handoff={handoffFake()}
+        history={fakeHistory([], [{ ...api, decisions: 1 }], [], [decided(api, "Rate limiter", 3)])}
+        mac
+        now={NOW}
+        project={null}
+        onReopened={vi.fn()}
+      />,
+    );
+    await screen.findByRole("button", { name: /^Fix the Safari/ });
+    // A session has no record to copy.
+    expect(screen.queryByRole("button", { name: "Copy as decision record" })).toBeNull();
+    fireEvent.click(screen.getByRole("radio", { name: "Decisions" }));
+    const writeText = vi.fn(async (_text: string) => {});
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    const copy = await screen.findByRole("button", { name: "Copy as decision record" });
+    fireEvent.click(copy);
+    expect((await screen.findByRole("status")).textContent).toBe(
+      "Copied. Paste it where your repository keeps its decisions.",
+    );
+    expect(writeText.mock.calls[0]?.[0]).toMatch(/^# Rate limiter\n[\s\S]*session "Fix the Safari export button"/);
+    writeText.mockRejectedValueOnce(new Error("The clipboard is busy"));
+    fireEvent.click(copy);
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "Couldn't copy the decision record: The clipboard is busy",
+    );
+  });
+
   it("lists the repository's sessions and decisions under This project, its worktrees' included", async () => {
     const [main, dots] = sessions as [PastSession, PastSession];
     const tree = { ...stored(3, "Settle the limiter", "/w/trees/limiter", 5, 0, 1), repository: main.cwd };
