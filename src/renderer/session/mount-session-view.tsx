@@ -6,8 +6,10 @@ import { StrictMode, useCallback, useEffect, useMemo, useRef, useState, useSyncE
 import { createRoot } from "react-dom/client";
 import { bridge } from "../bridge.js";
 import { useAttachments } from "../chat/images.js";
+import { SourceReviewContext } from "../surface/source-review-context.js";
 import { InlineSurfaceList, SurfaceStage } from "./SurfaceStage.js";
 import type { SessionClient } from "./session-client.js";
+import { useSourceReview } from "./source-review.js";
 import { onSurfaceCommand, type SurfaceCommand } from "./surface-commands.js";
 import type { ChatSlot, SessionViewHandle, StartingSlot } from "./types.js";
 import "./surface-stage.css";
@@ -49,16 +51,16 @@ function handleSessionSurfaceCommand(
     const next = snap.stage[(idx + 1) % snap.stage.length];
     if (next) client.surfaces.select(next.id);
     setStageHidden(false);
-  } else if (cmd.kind === "toggle-pin") {
-    const snap = client.surfaces.getSnapshot();
-    const targetId =
-      (snap.activeId && snap.stage.some((s) => s.id === snap.activeId) ? snap.activeId : snap.stage[0]?.id) ??
-      snap.activePinnedId ??
-      snap.pinned[0]?.id;
-    if (targetId) {
-      client.surfaces.togglePin(targetId);
-      setStageHidden(false);
-    }
+  } else if (cmd.kind === "pin") {
+    const { activeId } = client.surfaces.getSnapshot();
+    if (!activeId) return;
+    client.surfaces.pin(activeId);
+    setStageHidden(false);
+  } else if (cmd.kind === "unpin") {
+    const { activePinnedId } = client.surfaces.getSnapshot();
+    if (!activePinnedId) return;
+    client.surfaces.unpin(activePinnedId);
+    setStageHidden(false);
   }
 }
 
@@ -75,7 +77,7 @@ function MountedSession({
   chat: ChatSlot;
   starting: StartingSlot;
   visible: boolean;
-  onReview: () => void;
+  onReview: (path?: string) => void;
 }) {
   const snap = useSyncExternalStore(client.subscribe, client.getSnapshot);
   const surfaceSnap = useSyncExternalStore(client.surfaces.subscribe, client.surfaces.getSnapshot);
@@ -169,10 +171,17 @@ function MountedSession({
 
   const hostActions = useMemo(
     () => ({
-      onReview,
+      onReview: () => onReview(),
       onOpenFile: (path: string, line: number | null) => bridge().review.open(sessionId, path, line),
     }),
     [onReview, sessionId],
+  );
+
+  const sourceReview = useSourceReview(
+    sessionId,
+    [...surfaceSnap.open, ...surfaceSnap.inlineHistory],
+    { cwd: snap.state.context?.cwd, busy: snap.state.busy },
+    onReview,
   );
 
   const showStarting = !snap.state.started && snap.state.cards.length === 0 && !snap.state.stopped;
@@ -188,97 +197,99 @@ function MountedSession({
   }, [showStarting, visible]);
 
   return (
-    <div className="kd-session-view" style={{ "--kd-stage-width": `${stageRatio}%` } as React.CSSProperties}>
-      {/* inert: no clicks, focus or keys reach the chat or the stage until Claude Code is ready. */}
-      <div ref={containerRef} className="kd-session-split" inert={showStarting}>
-        <div className="kd-session-chat">
-          {attachError && (
-            <p className="kd-stage-alert" role="alert">
-              {attachError}
-            </p>
-          )}
-          {chat({
-            inlineSurfaces: (
-              <InlineSurfaceList
-                store={client.surfaces}
-                onReply={(id, _reply, dslText) => client.sendSurfaceReply(id, dslText)}
-                onAction={(id, action, payload, ui) => client.sendSurfaceAction(id, action, payload, ui)}
-                hostActions={hostActions}
+    <SourceReviewContext.Provider value={sourceReview}>
+      <div className="kd-session-view" style={{ "--kd-stage-width": `${stageRatio}%` } as React.CSSProperties}>
+        {/* inert: no clicks, focus or keys reach the chat or the stage until Claude Code is ready. */}
+        <div ref={containerRef} className="kd-session-split" inert={showStarting}>
+          <div className="kd-session-chat">
+            {attachError && (
+              <p className="kd-stage-alert" role="alert">
+                {attachError}
+              </p>
+            )}
+            {chat({
+              inlineSurfaces: (
+                <InlineSurfaceList
+                  store={client.surfaces}
+                  onReply={(id, _reply, dslText) => client.sendSurfaceReply(id, dslText)}
+                  onAction={(id, action, payload, ui) => client.sendSurfaceAction(id, action, payload, ui)}
+                  hostActions={hostActions}
+                />
+              ),
+              messages: snap.messages,
+              busy: snap.state.busy,
+              working,
+              live,
+              draft,
+              setDraft,
+              send: sendMessage,
+              stop: () => client.send({ type: "interrupt" }),
+              rewind:
+                live && !snap.state.busy
+                  ? (m) => {
+                      client.send({ type: "rewind", messageId: m.id });
+                      setDraft(extractText(m));
+                    }
+                  : undefined,
+              commands: snap.state.commands,
+              history,
+              queued: snap.queue.map((q) => ({ id: q.id, text: q.text })),
+              sendQueuedNow: (id) => client.sendQueuedNow(id),
+              attachments: attachments.attachments,
+              attach: (files) => void attachments.attach(files),
+              removeAttachment: attachments.remove,
+              replaceAttachment: (id, file) => void attachments.replace(id, file),
+              focusSignal,
+              starters: STARTERS,
+              cards: snap.state.cards,
+              answer: (id, answer) => client.send({ type: "answer", id, answer }),
+              subagents: {
+                list: snap.state.subagents,
+                stop: live ? (id) => client.send({ type: "stop-subagent", id }) : undefined,
+                note: (id, text, pins) => client.send({ type: "subagent-note", id, text, pins }),
+                noteSent: snap.state.noteSent,
+                overlay: (children) => children,
+              },
+            })}
+          </div>
+
+          {showStage && (
+            <>
+              <button
+                type="button"
+                className="kd-session-splitter"
+                aria-label="Resize surface stage"
+                onPointerDown={startResize}
               />
-            ),
-            messages: snap.messages,
-            busy: snap.state.busy,
-            working,
-            live,
-            draft,
-            setDraft,
-            send: sendMessage,
-            stop: () => client.send({ type: "interrupt" }),
-            rewind:
-              live && !snap.state.busy
-                ? (m) => {
-                    client.send({ type: "rewind", messageId: m.id });
-                    setDraft(extractText(m));
-                  }
-                : undefined,
-            commands: snap.state.commands,
-            history,
-            queued: snap.queue.map((q) => ({ id: q.id, text: q.text })),
-            sendQueuedNow: (id) => client.sendQueuedNow(id),
-            attachments: attachments.attachments,
-            attach: (files) => void attachments.attach(files),
-            removeAttachment: attachments.remove,
-            replaceAttachment: (id, file) => void attachments.replace(id, file),
-            focusSignal,
-            starters: STARTERS,
-            cards: snap.state.cards,
-            answer: (id, answer) => client.send({ type: "answer", id, answer }),
-            subagents: {
-              list: snap.state.subagents,
-              stop: live ? (id) => client.send({ type: "stop-subagent", id }) : undefined,
-              note: (id, text, pins) => client.send({ type: "subagent-note", id, text, pins }),
-              noteSent: snap.state.noteSent,
-              overlay: (children) => children,
-            },
-          })}
+              <div className="kd-session-stage-pane">
+                <SurfaceStage
+                  store={client.surfaces}
+                  sessionId={sessionId}
+                  onReply={(id, _reply, dslText) => client.sendSurfaceReply(id, dslText)}
+                  onAction={(id, action, payload, ui) => client.sendSurfaceAction(id, action, payload, ui)}
+                  hostActions={hostActions}
+                  onClose={() => setStageHidden(true)}
+                />
+              </div>
+            </>
+          )}
         </div>
 
-        {showStage && (
-          <>
-            <button
-              type="button"
-              className="kd-session-splitter"
-              aria-label="Resize surface stage"
-              onPointerDown={startResize}
-            />
-            <div className="kd-session-stage-pane">
-              <SurfaceStage
-                store={client.surfaces}
-                sessionId={sessionId}
-                onReply={(id, _reply, dslText) => client.sendSurfaceReply(id, dslText)}
-                onAction={(id, action, payload, ui) => client.sendSurfaceAction(id, action, payload, ui)}
-                hostActions={hostActions}
-                onClose={() => setStageHidden(true)}
-              />
-            </div>
-          </>
+        {showStarting && (
+          <div className="kd-session-starting">
+            {starting({
+              failed: snap.state.auth === "failed",
+              connected: snap.state.connected,
+              projectSettings: snap.state.projectSettings,
+              ready: snap.state.auth === "subscription",
+              context: formatContextLine(client),
+              error: snap.state.authError,
+              sessionKey: snap.state.threadId,
+            })}
+          </div>
         )}
       </div>
-
-      {showStarting && (
-        <div className="kd-session-starting">
-          {starting({
-            failed: snap.state.auth === "failed",
-            connected: snap.state.connected,
-            projectSettings: snap.state.projectSettings,
-            ready: snap.state.auth === "subscription",
-            context: formatContextLine(client),
-            error: snap.state.authError,
-            sessionKey: snap.state.threadId,
-          })}
-        </div>
-      )}
-    </div>
+    </SourceReviewContext.Provider>
   );
 }
 
@@ -288,7 +299,7 @@ export function mountSessionView(
   client: SessionClient,
   chat: ChatSlot,
   starting: StartingSlot,
-  onReview: () => void = () => undefined,
+  onReview: (path?: string) => void = () => undefined,
 ): SessionViewHandle {
   const root = createRoot(el);
   const sessionId = el.dataset.session ?? "";

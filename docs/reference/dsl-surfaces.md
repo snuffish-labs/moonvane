@@ -109,8 +109,9 @@ broker.
   pills once resolved.
 - **Pinned dock.** A `slot=pane` surface docks in `PinnedSurfaceDock`, under the primary stage surface, so a monitor
   stays in view while Claude asks something else. With no stage surface open, the pinned surface takes the whole
-  stage. Pin, in a stage surface's header, docks it; Unpin moves it back to the stage tabs, and the ⌘K command Pin or
-  unpin active surface does either. `SurfaceStore` (`src/renderer/session/surface-store.ts`) remembers the user's
+  stage. Pin, in a stage surface's header, docks it; Unpin moves it back to the stage tabs. In ⌘K,
+  Pin active surface docks the surface the stage shows and Unpin pinned surface moves back the one the dock shows, so
+  each works while both are open. `SurfaceStore` (`src/renderer/session/surface-store.ts`) remembers the user's
   choice for as long as the surface is open. Collapse folds the dock to its header. While it is expanded, a divider
   between the two drags, or moves a twentieth with ↑ and ↓ when focused, and stays between 15% and 85%; the stage
   and the dock then scroll on their own. In a session view narrower than 780px the divider goes and the stage scrolls
@@ -143,7 +144,10 @@ broker.
   (override with `MOONVANE_SURFACES_DIR`, `packages/core/src/surfaces/history-store.ts`). Reopening a session rehydrates
   closed surface history; History (`src/renderer/history/HistoryView.tsx`) replays recorded surfaces in read-only mode.
 - **Source links.** `source="src/App.tsx:12"` on a `frame` or `part` names the file it mocks up, as a literal path. The
-  frame or part shows the file name at its top; a click opens it as `open-file` does. History only names it. When the
+  frame or part shows the file name at its top; a click opens it as `open-file` does. History only names it. Once
+  the session has changed that file, Review changes beside it opens Review on Whole session at the file's diff
+  (`src/renderer/session/source-review.ts`). The session's changed files are read for this (`review:changed`) when a
+  surface with a source opens or closes, and when a turn starts or ends. When the
   user edits copy, comments, mixes a part or changes a token, `sourcesOf` (`packages/dsl/src/source.ts`) adds a
   `source @id "path"` line to the reply for each node changed, with the nearest `source` at or above it. A mixed part
   names both the picked option's own and the one mixed in. A token change names each frame that has one, leaving out

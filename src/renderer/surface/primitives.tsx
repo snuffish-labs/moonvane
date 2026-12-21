@@ -13,12 +13,13 @@ import {
   type SurfaceSummary,
   splitPathLine,
 } from "@moonvane/dsl";
-import { type CSSProperties, type MouseEvent, type ReactNode, useEffect, useState } from "react";
+import { type CSSProperties, type MouseEvent, type ReactNode, useContext, useEffect, useState } from "react";
 import { Button } from "../../ui/components/Button.js";
 import { Kbd } from "../../ui/components/Kbd.js";
 import { ChartNode } from "./ChartNode.js";
 import { DiagramNode } from "./DiagramNode.js";
 import { ShikiCodeNode, SparklineNode, TableNode } from "./data-primitives.js";
+import { SourceReviewContext } from "./source-review-context.js";
 import type { DiffMark, SurfaceStateApi } from "./state.js";
 
 export type HostActionVerb = "open-file" | "open-review" | "copy";
@@ -172,14 +173,19 @@ function renderChildren(nodes: readonly DslNode[], ctx: RenderCtx): ReactNode {
   return nodes.map((child, idx) => <NodeView key={child.id ?? `${child.kind}-${idx}`} node={child} ctx={ctx} />);
 }
 
-/** The file a frame or part mocks up, as its head: opens it in the editor, or only names it where nothing can. */
+/**
+ * The file a frame or part mocks up, as its head: opens it in the editor, or only names it where nothing can, with
+ * Review changes once the session has changed it.
+ */
 function SourceHead({ node, ctx }: { node: DslNode; ctx: RenderCtx }) {
+  const reviewOf = useContext(SourceReviewContext);
   const source = strOf(node.props.source);
   if (!source) return null;
   const { path, line } = splitPathLine(source);
   const name = `${path.split("/").at(-1)}${line === null ? "" : `:${line}`}`;
   // While Claude is still writing it, the path may be half there.
   const open = ctx.streaming ? undefined : ctx.onOpenSource;
+  const review = ctx.streaming ? null : reviewOf(source);
   return (
     <div className="kd-surf-source">
       {open ? (
@@ -197,6 +203,19 @@ function SourceHead({ node, ctx }: { node: DslNode; ctx: RenderCtx }) {
         </button>
       ) : (
         <span title={source}>{name}</span>
+      )}
+      {review && (
+        <button
+          type="button"
+          className="kd-surf-source-link"
+          aria-label={`Review changes to ${path}`}
+          onClick={(e: MouseEvent) => {
+            e.stopPropagation();
+            review();
+          }}
+        >
+          Review changes
+        </button>
       )}
     </div>
   );

@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -87,6 +87,16 @@ describe("Reviews", () => {
       files.filter((f) => f.generated).map((f) => f.path);
     expect(generated(await reviews.diff("1", "session"))).toEqual(["deps.lock"]);
     expect(generated(await reviews.diff("1", "branch"))).toEqual(["deps.lock"]);
+  });
+
+  it("lists the session's changed files by full path, also from a folder inside the repository", async () => {
+    const root = repo();
+    const cwd = join(root, "app");
+    mkdirSync(cwd);
+    const reviews = new Reviews();
+    await reviews.track("1", cwd);
+    writeFileSync(join(cwd, "inner.txt"), "1\n");
+    expect(await reviews.changed("1")).toEqual([{ file: join(cwd, "inner.txt"), path: "app/inner.txt" }]);
   });
 
   it("fails a diff, and only the diff, for a folder outside git", async () => {

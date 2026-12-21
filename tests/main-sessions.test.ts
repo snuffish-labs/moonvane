@@ -120,6 +120,7 @@ function createHarness(
   const knownFolders = new KnownFolders(() => [repoA]);
   const reviews = {
     diff: vi.fn(async () => []),
+    changed: vi.fn(async () => []),
     reviewed: vi.fn(async () => {}),
     lines: vi.fn(async () => ["a"]),
     revert: vi.fn(async () => {}),
@@ -412,6 +413,9 @@ describe("serveSessions IPC handlers", () => {
     await h.invoke("review:diff", "1", "branch");
     expect(h.reviews.diff).toHaveBeenCalledWith("1", "branch");
     expect(() => h.invoke("review:diff", "1", "bogus")).toThrow(/review request/);
+    await h.invoke("review:changed", "1");
+    expect(h.reviews.changed).toHaveBeenCalledWith("1");
+    expect(() => h.invoke("review:changed", 1)).toThrow(/review request/);
     await h.invoke("review:open", "1", "a.ts", 10);
     expect(h.openExternal).toHaveBeenCalledWith("antigravity://file/repo-a/a.ts:10");
 

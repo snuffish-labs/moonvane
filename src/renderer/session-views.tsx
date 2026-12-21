@@ -109,7 +109,7 @@ function placeIn(el: HTMLElement, p: ViewPlace | undefined): void {
 export class SessionViews {
   private views = new Map<string, View>();
   private listeners = new Set<() => void>();
-  private reviewers = new Set<(id: string) => void>();
+  private reviewers = new Set<(id: string, path?: string) => void>();
   private handoffOpeners = new Set<(file: string) => void>();
   private handoffWriters = new Set<(id: string) => void>();
   private ownStoppers = new Set<(id: string, edit: boolean) => void>();
@@ -171,8 +171,11 @@ export class SessionViews {
     this.place();
   }
 
-  /** Calls `fn` with a session's id when its chat asks for its Review tab (an approval card's Review this turn). */
-  onReview(fn: (id: string) => void): () => void {
+  /**
+   * Calls `fn` with a session's id when it asks for its Review tab: on this turn (an approval card's Review this turn),
+   * or with `path` on that file (a mockup's Review changes).
+   */
+  onReview(fn: (id: string, path?: string) => void): () => void {
     this.reviewers.add(fn);
     return () => this.reviewers.delete(fn);
   }
@@ -330,8 +333,8 @@ export class SessionViews {
     host.append(el);
     // One function for the view's life, so the card subscribes once, not on every render of the chat.
     const watchPhases = (fn: (done: PhaseDone | null) => void) => bridge().plan.onPhaseDone(id, fn);
-    const review = () => {
-      for (const fn of this.reviewers) fn(id);
+    const review = (path?: string) => {
+      for (const fn of this.reviewers) fn(id, path);
     };
     view.mounted = {
       el,
@@ -343,7 +346,7 @@ export class SessionViews {
         (props) => (
           <ChatColumn
             {...props}
-            onReview={review}
+            onReview={() => review()}
             handoff={view.snap.info.handoff}
             onOpenHandoff={() => {
               const file = view.snap.info.handoff?.file;

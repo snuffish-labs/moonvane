@@ -63,6 +63,7 @@ const THEME_TOGGLE = "theme:toggle";
 const WINDOW_CONTROL = "window:control";
 /** The Review tab's diffs (src/ipc.ts's ReviewBridge). */
 const REVIEW_DIFF = "review:diff";
+const REVIEW_CHANGED = "review:changed";
 const REVIEW_DONE = "review:done";
 const REVIEW_LINES = "review:lines";
 const REVIEW_REVERT = "review:revert";
@@ -182,7 +183,7 @@ export interface MainSessionsDeps<
   first: string | null;
   workspaceStore: Pick<WorkspaceStore, "list" | "move" | "activate" | "resize" | "even">;
   knownFolders: Pick<KnownFolders, "check" | "hand">;
-  reviews: Pick<Reviews, "diff" | "reviewed" | "lines" | "revert" | "editorLink">;
+  reviews: Pick<Reviews, "diff" | "changed" | "reviewed" | "lines" | "revert" | "editorLink">;
   plans: Pick<
     Plans,
     | "run"
@@ -450,6 +451,10 @@ export function serveSessions<
   handle(REVIEW_DIFF, (sessionId, scope) => {
     if (typeof sessionId !== "string") throw new Error("MoonVane got a review request it can't read.");
     return reviews.diff(sessionId, parseReviewScope(scope));
+  });
+  handle(REVIEW_CHANGED, (sessionId) => {
+    if (typeof sessionId !== "string") throw new Error("MoonVane got a review request it can't read.");
+    return reviews.changed(sessionId);
   });
   handle(REVIEW_DONE, (sessionId) => {
     if (typeof sessionId !== "string") throw new Error("MoonVane got a review it can't read.");

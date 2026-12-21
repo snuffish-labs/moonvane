@@ -254,10 +254,17 @@ export function paletteItems(c: PaletteContext): PaletteItem[] {
         ),
         command(
           "surface-pin",
-          "Pin or unpin active surface",
+          "Pin active surface",
           undefined,
-          () => dispatchSurfaceCommand({ kind: "toggle-pin" }, sessionId),
-          "surface pin unpin dock pane",
+          () => dispatchSurfaceCommand({ kind: "pin" }, sessionId),
+          "surface pin dock pane",
+        ),
+        command(
+          "surface-unpin",
+          "Unpin pinned surface",
+          undefined,
+          () => dispatchSurfaceCommand({ kind: "unpin" }, sessionId),
+          "surface unpin dock pane",
         ),
         command(
           "surface-comment",
