@@ -527,28 +527,72 @@ export function liveActionEvent(task: LiveActionTask): string {
   return formatLiveAction(surface.id, task.action, task.payload, task.ui);
 }
 
+type SurfaceState = { surface: DslNode; data: JsonObject };
+
+function nodesById(node: DslNode, out = new Map<string, DslNode>()): Map<string, DslNode> {
+  if (node.id) out.set(node.id, node);
+  for (const child of node.children) nodesById(child, out);
+  return out;
+}
+
+function sameJson(a: unknown, b: unknown): boolean {
+  return JSON.stringify(a) === JSON.stringify(b);
+}
+
+function missedDataEffects(before: SurfaceState, golden: SurfaceState, candidate: SurfaceState): string[] {
+  return Object.keys(golden.data)
+    .filter((key) => !sameJson(golden.data[key], before.data[key]) && !sameJson(candidate.data[key], golden.data[key]))
+    .map((key) => `expected $data.${key} = ${JSON.stringify(golden.data[key])}`);
+}
+
+function missedNodeEffects(before: SurfaceState, golden: SurfaceState, candidate: SurfaceState): string[] {
+  const goldenNodes = nodesById(golden.surface);
+  const candidateNodes = nodesById(candidate.surface);
+  const missed: string[] = [];
+  for (const [id, node] of nodesById(before.surface)) {
+    const goldenNode = goldenNodes.get(id);
+    const candidateNode = candidateNodes.get(id);
+    if (!goldenNode) {
+      if (candidateNode) missed.push(`expected @${id} removed`);
+      continue;
+    }
+    for (const prop of Object.keys(goldenNode.props)) {
+      if (sameJson(goldenNode.props[prop], node.props[prop])) continue;
+      if (!candidateNode || sameJson(candidateNode.props[prop], node.props[prop])) {
+        missed.push(`expected @${id}.${prop} changed`);
+      }
+    }
+  }
+  return missed;
+}
+
+function applyPatchDsl(before: SurfaceState, patchDsl: string): SurfaceState | null {
+  const patch = parsePatch(patchDsl).patch;
+  return patch ? applySurfacePatch(before.surface, before.data, patch) : null;
+}
+
 /**
  * Scores Claude's answer to a `surface-event`: one `patch` block for the open surface whose every target exists,
- * that changes the surface or its `$data`, and leaves a surface that still validates.
+ * that has each effect of the task's golden patch (the same `$data` values, the same nodes removed, the same props
+ * changed to any value), and leaves a surface that still validates.
  */
 export function scoreLiveActionCandidate(task: LiveActionTask, patchDsl: string): LiveActionScore {
   const reasons: string[] = [];
   const surface = parseAndValidateSurface(task.surfaceDsl).surface;
-  if (!surface) throw new Error(`Live action task "${task.id}" has no valid surface.`);
+  const before = surface ? { surface, data: task.data } : null;
+  const golden = before ? applyPatchDsl(before, task.goldenPatch) : null;
+  if (!before || !golden) throw new Error(`Live action task "${task.id}" needs a valid surface and golden patch.`);
   const parsed = parsePatch(patchDsl);
   if (!parsed.patch || parsed.diagnostics.length > 0) {
     reasons.push(`patch parse failed: ${formatSurfaceDiagnostics(parsed.diagnostics)}`);
     return { id: task.id, passed: false, reasons };
   }
-  if (parsed.patch.surfaceId !== surface.id) {
-    reasons.push(`patch targets "${parsed.patch.surfaceId}", expected "${surface.id}"`);
+  if (parsed.patch.surfaceId !== before.surface.id) {
+    reasons.push(`patch targets "${parsed.patch.surfaceId}", expected "${before.surface.id}"`);
   }
-  const applied = applySurfacePatch(surface, task.data, parsed.patch);
+  const applied = applySurfacePatch(before.surface, before.data, parsed.patch);
   if (applied.missing.length > 0) reasons.push(`patch missing targets: ${applied.missing.join(", ")}`);
-  const changed =
-    JSON.stringify(applied.surface) !== JSON.stringify(surface) ||
-    JSON.stringify(applied.data) !== JSON.stringify(task.data);
-  if (!changed) reasons.push("patch changes nothing");
+  reasons.push(...missedDataEffects(before, golden, applied), ...missedNodeEffects(before, golden, applied));
   const revalidated = validateSurface(applied.surface);
   if (!revalidated.valid) reasons.push(`patched surface invalid: ${formatSurfaceDiagnostics(revalidated.diagnostics)}`);
   return { id: task.id, passed: reasons.length === 0, reasons };
@@ -752,10 +796,19 @@ async function runLiveModel(
   actions: readonly LiveActionTask[],
   opts: LiveRunOpts,
 ): Promise<ModelRun> {
+  const cases = [
+    ...tasks.map((task) => ({ id: task.id, run: () => runSingleLiveTask(task, opts) })),
+    ...actions.map((task) => ({ id: task.id, run: () => runSingleLiveAction(task, opts) })),
+  ];
   const scores: CaseResult[] = [];
-  for (const task of tasks) scores.push(await runSingleLiveTask(task, opts));
-  for (const task of actions) scores.push(await runSingleLiveAction(task, opts));
-  for (const score of scores) {
+  for (const { id, run } of cases) {
+    // One refused or rate-limited call fails its case, not the whole run, so the other models still reach the table.
+    const score = await run().catch((err: unknown) => ({
+      id,
+      passed: false,
+      reasons: [`error: ${err instanceof Error ? err.message : String(err)}`],
+    }));
+    scores.push(score);
     const detail = score.reasons.length > 0 ? ` (${score.reasons.join("; ")})` : "";
     process.stdout.write(`[${score.passed ? "PASS" : "FAIL"}] ${opts.model} ${score.id}${detail}\n`);
   }

@@ -87,21 +87,37 @@ describe("surface-event live action eval", () => {
     );
   });
 
-  it("passes a patch that updates the open surface in place", () => {
-    const score = scoreLiveActionCandidate(task, 'patch "ci-run" { set @run-progress.label "Re-running 2 suites" }');
-    expect(score).toEqual({ id: task.id, passed: true, reasons: [] });
+  const patchWith = (id: string, ops: string): string => `patch "${id}" {\n${ops}\n}`;
+  const allEffects = 'data /failedCount = 0\nset @run-progress.label "Re-running"\nremove @rerun';
+
+  it("passes a patch with every effect the task asks for, in its own words", () => {
+    const viaReplace =
+      'data /failedCount = 0\nreplace @run-progress { progress value=$data.done max=$data.total label="2 re-running" }\nremove @rerun';
+    expect(scoreLiveActionCandidate(task, patchWith("ci-run", allEffects))).toEqual({
+      id: task.id,
+      passed: true,
+      reasons: [],
+    });
+    expect(scoreLiveActionCandidate(task, patchWith("ci-run", viaReplace)).passed).toBe(true);
   });
 
-  it("fails a patch for another surface, a missing node, or one that changes nothing", () => {
-    expect(scoreLiveActionCandidate(task, 'patch "ci-status" { data /failedCount = 0 }').reasons).toEqual([
+  it("names each effect of the golden patch that the answer leaves out", () => {
+    expect(scoreLiveActionCandidate(task, patchWith("ci-run", 'set @run-progress.label "Re-running"')).reasons).toEqual(
+      ["expected $data.failedCount = 0", "expected @rerun removed"],
+    );
+    expect(scoreLiveActionCandidate(task, patchWith("ci-run", "data /done = 14")).reasons).toEqual([
+      "expected $data.failedCount = 0",
+      "expected @run-progress.label changed",
+      "expected @rerun removed",
+    ]);
+  });
+
+  it("fails a patch for another surface or a node that does not exist", () => {
+    expect(scoreLiveActionCandidate(task, patchWith("ci-status", allEffects)).reasons).toEqual([
       'patch targets "ci-status", expected "ci-run"',
     ]);
-    expect(scoreLiveActionCandidate(task, 'patch "ci-run" { remove @retry }').reasons).toEqual([
+    expect(scoreLiveActionCandidate(task, patchWith("ci-run", `${allEffects}\nremove @retry`)).reasons).toEqual([
       "patch missing targets: retry",
-      "patch changes nothing",
-    ]);
-    expect(scoreLiveActionCandidate(task, 'patch "ci-run" { data /done = 14 }').reasons).toEqual([
-      "patch changes nothing",
     ]);
   });
 
@@ -109,8 +125,8 @@ describe("surface-event live action eval", () => {
     const reopened = scoreLiveActionCandidate(task, 'surface "ci-run" title="Again" { text "Hi" }');
     expect(reopened.passed).toBe(false);
     expect(reopened.reasons[0]).toMatch(/^patch parse failed: .*patch/);
-    const badProp = scoreLiveActionCandidate(task, 'patch "ci-run" { set @run-progress.color "red" }');
-    expect(badProp.passed).toBe(false);
+    const badProp = scoreLiveActionCandidate(task, patchWith("ci-run", `${allEffects}\nset @run-progress.color "red"`));
+    expect(badProp.reasons).toHaveLength(1);
     expect(badProp.reasons[0]).toMatch(/^patched surface invalid: .*color/);
   });
 });
