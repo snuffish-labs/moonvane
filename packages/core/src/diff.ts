@@ -53,7 +53,7 @@ export type FileDiff = {
 // Byte limit for one diff; git's output past it is an error, not a silent cut.
 const MAX_OUTPUT = 64 * 1024 * 1024;
 
-function git(cwd: string, args: string[], env?: NodeJS.ProcessEnv, input?: string | Buffer): Promise<string> {
+export function git(cwd: string, args: string[], env?: NodeJS.ProcessEnv, input?: string | Buffer): Promise<string> {
   return new Promise((resolve, reject) => {
     const child = execFile(
       "git",

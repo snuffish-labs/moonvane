@@ -21,7 +21,7 @@ function ownSource(node: DslNode): string | null {
 const TARGET_SUFFIX = /(?:\[\d+\])*(?::\d+(?:-\d+)?)?$/;
 
 /**
- * The source file behind each node `reply` changes: the nearest `source` at or above an edited or commented node, for a
+ * The source file behind each node `reply` changes: the nearest `source` at or above an edited, commented or pinned node, for a
  * mixed part both the picked option's own and the one mixed in, and for token changes each frame's, except in options
  * the user passed over. Nodes without one are left out.
  */
@@ -49,6 +49,7 @@ export function sourcesOf(surface: DslNode, reply: SurfaceReply): Record<string,
   const targets = [
     ...(reply.edits ?? []).map((e) => e.target),
     ...(reply.comments ?? []).map((c) => c.target),
+    ...(reply.pins ?? []).map((p) => p.target),
     ...mixed,
     ...(reply.tokens ? frames : []),
   ];

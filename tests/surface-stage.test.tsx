@@ -121,6 +121,19 @@ describe("SurfaceStore", () => {
     expect(store.getSnapshot().history[0]).toMatchObject({ id: "dash", status: "sent", picks: ["a"] });
   });
 
+  it("takes a feed's value from the broker and keeps showing the action that waits on Claude", async () => {
+    const store = new SurfaceStore();
+    const broker = new SurfaceBroker({ onChunk: (chunk) => void store.applyChunk(chunk) });
+    await broker.open({
+      dsl: 'surface "a/b" title="Tree" wait=false feeds=["git.status"] { text $data.git.status.branch }',
+    });
+    store.markActionPending("a/b", "commit");
+
+    broker.feed("a/b", "git.status", { branch: "main" });
+    expect(store.getSnapshot().stage[0]?.data).toEqual({ git: { status: { branch: "main" } } });
+    expect(store.getSnapshot().pendingActions.get("a/b")).toBe("commit");
+  });
+
   it("sorts open surfaces by confidence (low before medium before high) then oldest first", () => {
     const store = new SurfaceStore();
     const high = makeItem(
@@ -971,6 +984,8 @@ describe("SurfaceStage, InlineSurfaceList, and the session view", () => {
       surfaceId: "rate-limit",
       summary: "Picked: bucket · Use 60 rpm",
     });
+    const pinned = 'reply "opt" {\n  pin @f "Tighter" x=10 y=20\n  pin @f "Bolder" x=30 y=20\n}';
+    expect(parseSurfaceChatMessage(pinned)?.summary).toBe("2 pins");
     expect(parseSurfaceChatMessage("Normal user prompt")).toBeNull();
 
     render(

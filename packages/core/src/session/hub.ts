@@ -19,6 +19,7 @@ import {
 } from "../protocol.js";
 import { SurfaceController } from "../surfaces/controller.js";
 import { SURFACE_MCP_TOOLS } from "../surfaces/feature.js";
+import { readFeed } from "../surfaces/feeds.js";
 import type { SurfaceHistoryRecord } from "../surfaces/history-store.js";
 import { Tabs } from "../tabs.js";
 import { Transcript } from "../transcript.js";
@@ -172,6 +173,7 @@ export class SessionHub {
       hub: core,
       ...(opts.onHostMsg ? { onHostMsg: opts.onHostMsg } : {}),
       onRecord: (rec) => this.recordSurface(rec),
+      readFeed: (name) => readFeed(name, this.opts.context.cwd),
       now: () => this.clock.now(),
     });
     this.settings = new SettingsController(core, opts.settings);
