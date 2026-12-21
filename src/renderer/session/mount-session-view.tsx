@@ -4,6 +4,7 @@ import type { ImageInput } from "@moonvane/core/protocol";
 import type { UIMessage } from "@tanstack/ai";
 import { StrictMode, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { createRoot } from "react-dom/client";
+import { Button } from "../../ui/components/Button.js";
 import { bridge } from "../bridge.js";
 import { useAttachments } from "../chat/images.js";
 import { type SurfaceWorkers, SurfaceWorkersContext } from "../surface/SectionWorker.js";
@@ -218,6 +219,13 @@ function MountedSession({
           {/* inert: no clicks, focus or keys reach the chat or the stage until Claude Code is ready. */}
           <div ref={containerRef} className="kd-session-split" inert={showStarting}>
             <div className="kd-session-chat">
+              {hasStageContent && stageHidden && (
+                <div className="kd-stage-hidden">
+                  <Button variant="quiet" onClick={() => setStageHidden(false)}>
+                    Show stage
+                  </Button>
+                </div>
+              )}
               {attachError && (
                 <p className="kd-stage-alert" role="alert">
                   {attachError}

@@ -296,6 +296,18 @@ describe("the mounted session view's stage", () => {
     expect(stage()).toBeNull();
   };
 
+  it("comes back from Show stage, which shows only while the stage is hidden", async () => {
+    const { hub } = await mount();
+    const show = () => screen.queryByRole("button", { name: "Show stage" });
+    expect(show()).toBeNull();
+    open(hub, "notes", false);
+    expect(show()).toBeNull();
+    hide();
+    click("Show stage");
+    expect(stage()).not.toBeNull();
+    expect(show()).toBeNull();
+  });
+
   it("comes back once hidden when a surface waits for the user", async () => {
     const { hub } = await mount();
     open(hub, "notes", false);
