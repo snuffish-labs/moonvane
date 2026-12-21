@@ -1,5 +1,6 @@
 // The palette's items (plan M2 P1): what ⌘K can jump to or run, and the search over them.
 
+import type { Inbox } from "@kladler/azure-devops/protocol";
 import { summaryOf, type Waiting } from "../../cards.js";
 import { fuzzyScore } from "../fuzzy.js";
 import { modKey } from "../keys.js";
@@ -10,7 +11,14 @@ import { HISTORY, NEEDS_YOU, type SessionEntry } from "../window/Window.js";
 import type { PastRecord } from "./records.js";
 
 /** The palette's groups, in the order it lists them (docs/design/README.md, "Palette"). */
-export const PALETTE_GROUPS = ["Needs you", "Sessions", "Screens and decisions", "Commands", "Settings"] as const;
+export const PALETTE_GROUPS = [
+  "Needs you",
+  "Sessions",
+  "Screens and decisions",
+  "Pull requests",
+  "Commands",
+  "Settings",
+] as const;
 export type PaletteGroup = (typeof PALETTE_GROUPS)[number];
 
 /** One thing the palette can jump to or run. */
@@ -19,6 +27,8 @@ export interface PaletteItem {
   id: string;
   group: PaletteGroup;
   label: string;
+  /** A short id shown before the label in mono, and found as the label is: a pull request's `!1482`. */
+  tag?: string;
   /** A second, quieter line: the session a card is in, a session's state and folder, a setting's section. */
   detail?: string;
   /** Other words that find the item, not shown. */
@@ -28,14 +38,21 @@ export interface PaletteItem {
   run: () => void;
 }
 
+/** Typed first, it keeps the search to pull requests, as Azure DevOps writes their ids (`!1482`). */
+export const PULLS_PREFIX = "!";
+
 /**
- * The items whose label, keywords or detail fuzzy-match `query` (see fuzzyScore), best first: each group ranked by
- * score, and the groups by their best match. Ties keep the items' and the groups' own order, so an empty query lists
- * everything in group order.
+ * The items whose tag, label, keywords or detail fuzzy-match `query` (see fuzzyScore), best first: each group ranked
+ * by score, and the groups by their best match. Ties keep the items' and the groups' own order, so an empty query
+ * lists everything in group order. A query that starts with `!` finds only pull requests, by the rest of it.
  */
 export function findItems(items: readonly PaletteItem[], query: string): PaletteItem[] {
+  const pullsOnly = query.trimStart().startsWith(PULLS_PREFIX);
+  const words = pullsOnly ? query.trimStart().slice(PULLS_PREFIX.length) : query;
   const scored = items.flatMap((item) => {
-    const score = fuzzyScore(query, [`${item.label} ${item.keywords ?? ""}`, item.detail ?? ""]);
+    if (pullsOnly && item.group !== "Pull requests") return [];
+    const label = [item.tag, item.label, item.keywords].filter(Boolean).join(" ");
+    const score = fuzzyScore(words, [label, item.detail ?? ""]);
     return score === null ? [] : [{ item, score }];
   });
   const groups = PALETTE_GROUPS.map((g) => scored.filter((s) => s.item.group === g).sort((a, b) => b.score - a.score));
@@ -49,11 +66,14 @@ const PALETTE_TABS = ["All", ...PALETTE_GROUPS] as const;
 export type PaletteTab = (typeof PALETTE_TABS)[number];
 
 /**
- * The tabs the palette offers for `found` (already searched): every tab until something is typed, then All and each
- * group with a match, with how many matches each lists.
+ * The tabs the palette offers for `found` (already searched): every tab until something is typed, but Pull requests
+ * only once Azure DevOps has synced some, then All and each group with a match, with how many matches each lists.
  */
 export function paletteTabs(found: readonly PaletteItem[], query: string): { tab: PaletteTab; count: number | null }[] {
-  if (!query.trim()) return PALETTE_TABS.map((tab) => ({ tab, count: null }));
+  if (!query.trim()) {
+    const pulls = found.some((item) => item.group === "Pull requests");
+    return PALETTE_TABS.filter((tab) => pulls || tab !== "Pull requests").map((tab) => ({ tab, count: null }));
+  }
   const groups = PALETTE_GROUPS.map((tab) => ({ tab, count: found.filter((item) => item.group === tab).length }));
   return [{ tab: "All", count: found.length }, ...groups.filter((g) => g.count > 0)];
 }
@@ -107,6 +127,10 @@ export interface PaletteContext {
   openSurfaces?: readonly LiveSurfaceEntry[];
   /** Jumps to a live open surface inside its session. */
   openSurface?: (sessionId: string, surfaceId: string) => void;
+  /** The pull request inbox; its pull requests are listed once it has synced. */
+  inbox: Inbox;
+  /** Opens a pull request, by `organization/id`, as the inbox's ↵ does. */
+  openPull(key: string): void;
   /** Past sessions' screens and decision records. */
   records: readonly PastRecord[];
   /** Goes on with a past session, as History's Reopen does. */
@@ -138,7 +162,7 @@ function recentFirst(sessions: readonly SessionEntry[], visited: readonly string
 
 /**
  * Every item the palette lists: the cards that wait, the sessions, open live surfaces and past sessions' screens and
- * decision records, the window's commands with their keys, then every Settings row, which opens Settings searching for
+ * decision records, the pull requests in the inbox, the window's commands with their keys, then every Settings row, which opens Settings searching for
  * that row.
  */
 export function paletteItems(c: PaletteContext): PaletteItem[] {
@@ -180,6 +204,17 @@ export function paletteItems(c: PaletteContext): PaletteItem[] {
     detail: r.detail,
     run: () => c.reopen(r.sessionId),
   }));
+  const pulls = (c.inbox.state === "synced" ? c.inbox.pulls : []).map((p) => {
+    const key = `${p.organization}/${p.id}`;
+    return {
+      id: `pull-${key}`,
+      group: "Pull requests" as const,
+      tag: `!${p.id}`,
+      label: p.title,
+      detail: `${p.repository} · ${p.author.name}`,
+      run: () => c.openPull(key),
+    };
+  });
   const command = (
     id: string,
     label: string,
@@ -254,6 +289,7 @@ export function paletteItems(c: PaletteContext): PaletteItem[] {
     ...sessions,
     ...liveSurfaces,
     ...records,
+    ...pulls,
     // "new" is how docs/design/README.md says to start a session from the palette.
     command("new", "Start a session", modKey(c.mac, "N"), c.newSession, "new session"),
     command("needs-you", "Show Needs you", modKey(c.mac, "0"), () => c.select(NEEDS_YOU)),

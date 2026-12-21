@@ -10,8 +10,9 @@ History finds what ran before.
    Start a session ([decision 0018](../decisions/0018-fuzzy-search.md)). The best match comes first.
 3. Press ↵ to open it.
 
-The palette searches the cards in Needs you, the sessions, the screens and decisions, the commands and every row in
-Settings. Tab and ⇧Tab step through the tabs above the results, one per group. Sessions list the one you saw last
+The palette searches the cards in Needs you, the sessions, the screens and decisions, your pull requests, the
+commands and every row in Settings. Pull requests show once Azure DevOps is signed in and synced. Start with `!` to
+search only them: `!1482` finds pull request 1482, and ↵ opens it in Pull requests. Tab and ⇧Tab step through the tabs above the results, one per group. Sessions list the one you saw last
 first, so ⌘K then ↵ goes back to it.
 
 ## Go there without the palette

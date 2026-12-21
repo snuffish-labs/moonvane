@@ -894,8 +894,9 @@ function App({ views }: { views: SessionViews }) {
   useWorkingSpinner(setNotice);
   const inbox = useInbox(setNotice);
   const comments = useNewComments(setNotice);
-  // A pull request Needs you asked to open in the author view, on one thread, until Pull requests opens it.
-  const [openPull, setOpenPull] = useState<{ key: string; thread: number } | null>(null);
+  // A pull request to open, until Pull requests opens it: Needs you's in the author view on one thread, or the
+  // palette's as the inbox's ↵ opens it (no thread).
+  const [openPull, setOpenPull] = useState<{ key: string; thread: number | null } | null>(null);
   const setup = useSetupChecks(selected === null, setNotice);
   const openSettings = (find?: string) =>
     bridge()
@@ -1273,6 +1274,11 @@ function App({ views }: { views: SessionViews }) {
             setPicked(sessionId);
             views.selectSurface(sessionId, surfaceId);
             dispatchSurfaceCommand({ kind: "show-stage" }, sessionId);
+          },
+          inbox,
+          openPull: (key) => {
+            setOpenPull({ key, thread: null });
+            setPicked(PULLS);
           },
           openCard: (item) => {
             setOpenCard(item.card.id);

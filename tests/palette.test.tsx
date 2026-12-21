@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import type { Inbox, InboxPull } from "@kladler/azure-devops/protocol";
 import type { Card } from "@kladler/core/protocol";
 import { cleanup, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -26,6 +27,8 @@ function context(over: Partial<PaletteContext> = {}): PaletteContext {
     session: "1",
     sessionName: (id) => (id === "2" ? "dotfiles" : `Session ${id}`),
     records: [],
+    inbox: { state: "signed-out" },
+    openPull: vi.fn(),
     reopen: vi.fn(),
     openCard: vi.fn(),
     select: vi.fn(),
@@ -37,6 +40,39 @@ function context(over: Partial<PaletteContext> = {}): PaletteContext {
     ...over,
   };
 }
+
+const pull = (id: number, title: string): InboxPull => ({
+  organization: "contoso",
+  project: "Shop",
+  projectId: "p-shop",
+  repository: "web-shop",
+  repositoryId: "r-web-shop",
+  id,
+  title,
+  author: { id: "anna", name: "Anna Lind" },
+  created: "2026-12-16T10:00:00Z",
+  draft: false,
+  source: `feature/${id}`,
+  target: "main",
+  head: "abc",
+  reviewers: [],
+  stats: { files: 1, added: 1, removed: 0 },
+  checks: { build: "passed", policies: { passed: 1, required: 1 }, list: [] },
+  url: `https://dev.azure.com/contoso/Shop/_git/web-shop/pullrequest/${id}`,
+  me: "me",
+  askedAs: "me",
+  group: "waiting",
+  firstRead: null,
+  toWorkThrough: null,
+});
+
+const synced = (pulls: InboxPull[]): Inbox => ({
+  state: "synced",
+  at: "2026-12-16T11:58:00Z",
+  pulls,
+  failures: [],
+  error: null,
+});
 
 const options = () => screen.getAllByRole("option").map((o) => o.querySelector(".kd-palette-label")?.textContent);
 const find = () => screen.getByRole("combobox", { name: "Jump to a card, a session, a command or a setting" });
@@ -332,6 +368,53 @@ describe("the palette", () => {
     fireEvent.change(find(), { target: { value: "kladler" } });
     fireEvent.click(screen.getByRole("option", { name: /kladler/ }));
     expect(c.select).toHaveBeenCalledWith("1");
+  });
+
+  it("lists the inbox's pull requests after the screens and decisions, each opening its pull request", () => {
+    const openPull = vi.fn();
+    const c = context({
+      inbox: synced([pull(1482, "Checkout: retry failed card payments"), pull(77, "Bump deps")]),
+      openPull,
+    });
+    const items = paletteItems(c);
+    const groups = [...new Set(items.map((i) => i.group))];
+    expect(groups.indexOf("Pull requests")).toBe(groups.indexOf("Commands") - 1);
+    const pulls = items.filter((i) => i.group === "Pull requests");
+    expect(pulls.map((i) => [i.tag, i.label, i.detail])).toEqual([
+      ["!1482", "Checkout: retry failed card payments", "web-shop · Anna Lind"],
+      ["!77", "Bump deps", "web-shop · Anna Lind"],
+    ]);
+    pulls[0]?.run();
+    expect(openPull).toHaveBeenCalledWith("contoso/1482");
+  });
+
+  it("finds pull requests by their id, and keeps to them after !", () => {
+    const items = paletteItems(
+      context({ inbox: synced([pull(1482, "Checkout: retry payments"), pull(77, "Settings page")]) }),
+    );
+    expect(findItems(items, "1482").map((i) => i.label)).toEqual(["Checkout: retry payments"]);
+    // Without the prefix, "set" finds Settings rows and commands too; after it, only the pull request.
+    expect(findItems(items, "set").some((i) => i.group !== "Pull requests")).toBe(true);
+    expect(findItems(items, "!set").map((i) => i.label)).toEqual(["Settings page"]);
+    expect(findItems(items, "!").map((i) => i.label)).toEqual(["Checkout: retry payments", "Settings page"]);
+    expect(findItems(items, "!1482").map((i) => i.label)).toEqual(["Checkout: retry payments"]);
+  });
+
+  it("shows a pull request's id before its title, and says what ! finds once there are pull requests", () => {
+    const { unmount } = render(<Palette items={paletteItems(context())} onClose={vi.fn()} />);
+    expect(screen.queryByText("! PRs")).toBeNull();
+    expect(screen.getAllByRole("tab").map((t) => t.textContent)).not.toContain("Pull requests");
+    unmount();
+    render(
+      <Palette items={paletteItems(context({ inbox: synced([pull(1482, "Retry payments")]) }))} onClose={vi.fn()} />,
+    );
+    expect(screen.getByText("! PRs")).toBeTruthy();
+    expect(screen.getAllByRole("tab").map((t) => t.textContent)).toContain("Pull requests");
+    fireEvent.change(find(), { target: { value: "!" } });
+    expect(screen.getAllByRole("option").map((o) => o.querySelector(".kd-palette-label")?.textContent)).toEqual([
+      "!1482 Retry payments",
+    ]);
+    expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["All 1", "Pull requests 1"]);
   });
 
   it("lists currently open live surfaces ahead of past records and jumps directly to them", () => {

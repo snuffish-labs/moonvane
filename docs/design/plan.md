@@ -708,8 +708,8 @@ Designed or discussed, not planned. Each stays out of the code until Snuffish mo
     stacked PRs; 6h a summary that follows your scroll.
 - **DevOps area,** drawn on page *E · DevOps*: My work, Sprint board, Work item with "Start with Claude", Activity,
   Pipelines (Claude reads a failed log), and Settings › Accounts beyond the PR inbox. It builds on M3 slice 1's
-  sign-in. Page F adds the first-connect flow, its error and empty states, the stand-up summary, `#` and `!` in the
-  palette, and the narrow window.
+  sign-in. Page F adds the first-connect flow, its error and empty states, the stand-up summary, `#` in the palette
+  (`!` for pull requests is built: [#721](https://github.com/snuffish/kladler/issues/721)), and the narrow window.
 - **More ways in:** dropping a folder on the Dock icon, "New session in ▸", ⌥⌘N ✓ (CM2), the `kladler` command.
   (Setup checks, the sidebar and home drop targets, ⇧⌘O and Back to CLI moved into MM2, MM4 and H2.)
 - **Dock and menu bar, the rest:** Dock icon states ✓ (waiting, done unseen, working, idle), the Dock menu with answer
