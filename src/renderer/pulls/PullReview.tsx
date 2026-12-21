@@ -504,7 +504,14 @@ export function PullReview({
   // V: as in a session's review, the file the focus is in, else the first one not viewed yet. Escape: the inbox.
   const withMod = [
     // Not from a text field, whose box would unmount with what was typed in it.
-    { is: (e: KeyboardEvent) => isTreeKey(e) && !typing(e.target), act: () => setTreeHidden(!treeHidden) },
+    {
+      is: (e: KeyboardEvent) => isTreeKey(e) && !typing(e.target),
+      // Hiding the tree unmounts what had the focus in it; the review keeps it, so its keys still work.
+      act: () => {
+        setTreeHidden(!treeHidden);
+        refocus();
+      },
+    },
     { is: isPostKey, act: () => setPosting({ vote: null }) },
     // Ask Claude's box sits at the tree's foot, so ⌘L shows the tree again before it takes the focus.
     {

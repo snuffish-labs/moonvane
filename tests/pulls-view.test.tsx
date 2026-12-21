@@ -839,6 +839,19 @@ describe("the pull request inbox", () => {
     expect(ring()?.getAttribute("data-state")).toBe("idle");
     fireEvent.click(within(second).getByRole("checkbox", { name: "Viewed src/Core/Scanning/Scanner.cs" }));
     expect(ring()?.getAttribute("data-state")).toBe("done");
+    // V on a row's viewed box marks that file, not the first one not viewed.
+    const backfillBox = within(second).getByRole<HTMLInputElement>("checkbox", {
+      name: "Viewed src/Cli/Commands/Backfill.cs",
+    });
+    fireEvent.keyDown(backfillBox, { key: "v" });
+    expect(backfillBox.checked).toBe(false);
+    // ⌘B from a row hides the walkthrough and leaves the focus in the review, so ⌘B shows it again.
+    const row = within(second).getByRole("button", { name: /Scanner\.cs/ });
+    row.focus();
+    fireEvent.keyDown(row, { key: "b", metaKey: true });
+    expect(document.activeElement).toBe(review);
+    fireEvent.keyDown(document.activeElement as Element, { key: "b", metaKey: true });
+    expect(screen.getByRole("navigation", { name: "Changed files" })).toBeTruthy();
     // ⌘B hides the walkthrough, so the diffs take its width, and shows it again.
     fireEvent.keyDown(review, { key: "b", metaKey: true });
     expect(screen.queryByRole("navigation", { name: "Changed files" })).toBeNull();

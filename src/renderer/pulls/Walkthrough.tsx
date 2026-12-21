@@ -54,12 +54,12 @@ export function Walkthrough(props: Props) {
   const open = shown.find((c) => chapters?.indexOf(c) === at) ?? shown[0];
 
   const row = (f: FileDiff) => (
-    <li key={f.path} className="kd-pull-tree-file">
+    // On the row, so V finds the file from its viewed box as well as from its name.
+    <li key={f.path} className="kd-pull-tree-file" data-path={f.path}>
       <input type="checkbox" aria-label={`Viewed ${f.path}`} checked={isViewed(f)} onChange={() => onToggle(f)} />
       <button
         type="button"
         className="kd-pull-tree-go"
-        data-path={f.path}
         title={why.get(f.path) ? `${f.path}: ${why.get(f.path)}` : f.path}
         onClick={() => onPick(f.path)}
       >
