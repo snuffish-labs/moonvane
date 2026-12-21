@@ -465,8 +465,9 @@ export function PullReview({
   const goTo = useGoTo({
     tab,
     lens,
-    show: (path) => {
+    show: ({ path, line }) => {
       lensOf.show(path);
+      if (line !== null) motions.unfold(path);
       setTab("files");
     },
     go: goToPlace,

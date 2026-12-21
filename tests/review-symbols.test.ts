@@ -57,7 +57,13 @@ describe("the symbols a diff adds or changes", () => {
       "        if (Ready(id)) return Next(id);",
       "        items.Select(x => Map(x));",
       "        var n = Count(id);",
+      "        if (ready) Send(id);",
+      "        var m = ready ? Send(id) : Skip(id);",
+      "        var more = n > Count(id);",
       "    }",
+      "    private List<int>? Left() => null;",
+      "    void IDisposable.Dispose() { }",
+      "    Task<int> IJob<int>.Next() { return Queue.Take(1); }",
       "}",
     ].join("\n");
     expect(await named("A.cs", text)).toEqual([
@@ -67,6 +73,9 @@ describe("the symbols a diff adds or changes", () => {
       "4 class Worker",
       "6 function Worker",
       "7 function Run",
+      "18 function Left",
+      "19 function Dispose",
+      "20 function Next",
     ]);
   });
 

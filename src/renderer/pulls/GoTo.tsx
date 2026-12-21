@@ -85,7 +85,8 @@ function filesFor(query: string, files: readonly FileDiff[], chapters: readonly 
     })
     .sort((a, b) => b.score - a.score)
     .map((m) => m.row);
-  return { group: `Files in !${id}`, rows, none: `No file matches “${query.trim()}”.` };
+  const none = query.trim() ? `No file matches “${query.trim()}”.` : "There are no files to go to yet.";
+  return { group: `Files in !${id}`, rows, none };
 }
 
 /** The symbols `query` matches by name, best first; in the review's order for an empty query. */
@@ -169,12 +170,12 @@ function useSymbols(on: boolean, files: readonly FileDiff[], lines: (blob: strin
 
 /**
  * The review's go-to palette: ⌘P (Ctrl+P off the Mac) opens it from anywhere in the window but a text field or a sheet.
- * `show` brings a file's diffs up; once Files draws them, `go` brings the place into view.
+ * `show` brings a place's diffs up; once Files draws them, `go` brings the place into view.
  */
 export function useGoTo(props: {
   tab: ReviewTab;
   lens: "files" | "chapters";
-  show: (path: string) => void;
+  show: (place: Place) => void;
   go: (place: Place, keep: boolean) => void;
 }) {
   const { tab, lens, show, go } = props;
@@ -198,7 +199,7 @@ export function useGoTo(props: {
   }, [tab, lens, going, go]);
   const onGo = (place: Place, keep: boolean) => {
     if (!keep) setOpen(false);
-    show(place.path);
+    show(place);
     setAt(place.path);
     setGoing({ place, keep });
   };
@@ -231,13 +232,19 @@ export function GoTo(props: {
   const { id, files, chapters, current, lines, onGo, onClose } = props;
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
+  // A short file ⌘↵ went to may not scroll far enough up to be the one in view, so it is remembered.
+  const [stayed, setStayed] = useState<string | null>(null);
+  const go = (place: Place, keep: boolean) => {
+    if (keep) setStayed(place.path);
+    onGo(place, keep);
+  };
   const typed = query.trimStart();
   const forSymbols = typed.startsWith("@");
   const symbols = useSymbols(forSymbols, files, lines);
   const found = forSymbols
     ? symbolsFor(typed.slice(1), symbols)
     : typed.startsWith(":")
-      ? lineFor(typed.slice(1).trim(), current)
+      ? lineFor(typed.slice(1).trim(), files.find((f) => f.path === stayed) ?? current)
       : filesFor(typed, files, chapters, id);
   const { rows } = found;
   const picked = rows[Math.min(active, rows.length - 1)];
@@ -252,7 +259,7 @@ export function GoTo(props: {
       setActive((i) => (Math.min(i, rows.length - 1) + step + rows.length) % rows.length);
     } else if (e.key === "Enter" && picked) {
       e.preventDefault();
-      onGo(picked.place, e.metaKey || e.ctrlKey);
+      go(picked.place, e.metaKey || e.ctrlKey);
     }
   };
   return (
@@ -304,7 +311,7 @@ export function GoTo(props: {
               role="option"
               tabIndex={-1}
               aria-selected={row === picked}
-              onClick={(e) => onGo(row.place, e.metaKey || e.ctrlKey)}
+              onClick={(e) => go(row.place, e.metaKey || e.ctrlKey)}
               onMouseMove={(e) => moved(e) && setActive(rows.indexOf(row))}
             >
               <span className="kd-palette-text">

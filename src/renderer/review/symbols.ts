@@ -11,10 +11,20 @@ type Declared = { kind: string; name: string };
 const TYPE_KIND = /\b(class|interface|enum|struct|record|type|delegate)\b/;
 
 // C# scopes a call's name like a method's. A declaration has a type or a modifier before its name; a call has nothing,
-// punctuation, `=>`, or one of these words.
-const AFTER_TYPE = /(?:[\w\])?]|[^=]>)\s+$/;
+// punctuation, an operator, or one of these words, or its line starts a statement (`if (ready) Send(id);`).
+const AFTER_TYPE = /(?:[\w\])]|[\w\])>]\?|[\w\])>?]>)\s+$/;
+const STATEMENT = /^[\s})]*(?:else\s+)?(?:if|while|for|foreach|using|lock|switch|catch)\b/;
 const AFTER_WORD =
   /\b(?:await|return|yield|throw|new|if|while|for|foreach|switch|using|lock|catch|when|else|do|in|is|as|and|or|not|case)\s+$/;
+
+// The interface in a method that implements one explicitly: `void IDisposable.Dispose()`.
+const INTERFACE = /(?:[A-Z]\w*(?:<[^<>]*>)?\.)+$/;
+
+/** Whether C# text before a method's name says it is called there, not declared. */
+function isCall(before: string): boolean {
+  const type = before.replace(INTERFACE, "");
+  return !AFTER_TYPE.test(type) || AFTER_WORD.test(type) || STATEMENT.test(type);
+}
 
 /** What a line's tokens declare: each marked name with its kind. */
 function declaredOn(tokens: readonly Token[], lang: string): Declared[] {
@@ -23,7 +33,7 @@ function declaredOn(tokens: readonly Token[], lang: string): Declared[] {
   for (const t of tokens) {
     if (t.decl) {
       const type = TYPE_KIND.exec(before)?.[1];
-      const called = lang === "csharp" && (!AFTER_TYPE.test(before) || AFTER_WORD.test(before));
+      const called = lang === "csharp" && isCall(before);
       // The colour roles tell a type's name (component) from a function's (tag).
       if (t.role === "component") {
         if (type) found.push({ kind: type, name: t.text.trim() });

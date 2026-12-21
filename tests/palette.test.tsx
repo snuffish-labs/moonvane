@@ -543,6 +543,9 @@ describe("the palette in a pull request's review (RX8)", () => {
     fireEvent.keyDown(box, { key: "ArrowDown" });
     fireEvent.keyDown(box, { key: "Enter", metaKey: true });
     expect(onGo).toHaveBeenLastCalledWith({ path: policy.path, line: null }, true);
+    // A line now is one of the file ⌘↵ went to.
+    type(":1");
+    expect(rows()).toEqual([": Line 1 of policy.tssrc/payments/policy.ts"]);
     type("zebra");
     expect(screen.getByText("No file matches “zebra”.")).toBeTruthy();
   });
