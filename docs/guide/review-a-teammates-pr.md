@@ -68,9 +68,11 @@ as *change 3 of 9*. At the last one they stop, unless **Wrap at the ends** is on
 2. The rail on the right follows the file you're reading: why Claude put it where it is, what to check in its chapter
    (tick each item as you go; the ticks stay, even after a restart), where the names it declares are used in the rest of the
    pull request, and its threads. Click a use or a thread to go there. ⌘\\ hides the rail and shows it again.
-3. Read each file and press V to mark it viewed. Long lines wrap at the pane's edge; W in a file, or its **Wrap**,
-   unwraps it. Generated files, such as migrations and lock files, wait folded in the **Generated** group at the end of
-   the list, start folded in the diffs, and leave the viewed count ([decision 0037](../decisions/0037-generated-files.md)).
+3. Read each file and press V, or tick **Viewed** in its header, to mark it viewed. The header stays at the top of the
+   diffs while you read the file; press its name to go back to the file's top. Long lines wrap at the pane's edge; W in
+   a file, or its **Wrap**, unwraps it. Generated files, such as migrations and lock files, wait folded in the
+   **Generated** group at the end of the list, start folded in the diffs, and leave the viewed count
+   ([decision 0037](../decisions/0037-generated-files.md)).
 4. Claude's suggested comments show under their lines as dashed drafts. Press N for the next one, then A to add it to
    your review, E to edit it first, or X to discard it.
 5. To write your own comment, press **+** beside a line. Teammates' threads show under their lines too.

@@ -220,22 +220,104 @@
 }
 
 .kd-review-file {
+  --file-head: calc(var(--control-md) + 2 * var(--space-2));
   margin-bottom: var(--space-4);
   border: 1px solid var(--line);
   border-radius: var(--radius-1);
 }
+/* The header stays at the top of the diffs while any of its file shows, and the next file's header pushes it out; in a
+   file wider than the pane it stays at the pane's left too, so its name and Viewed stay in sight. It sticks at the
+   pane's edge, not inside the diffs' padding (--space-4, above), or lines would show above it. */
 .kd-review-file-head {
+  position: sticky;
+  top: calc(-1 * var(--space-4));
+  left: 0;
+  z-index: var(--z-raised);
+  box-sizing: border-box;
   display: flex;
   align-items: center;
   gap: var(--space-3);
+  max-width: 100cqi;
+  min-height: var(--file-head);
   padding: var(--space-2) var(--space-3);
   background: var(--surface);
 }
-.kd-review-file-name {
+/* A rule under it, so a line pinned beneath it doesn't run into it; a folded file's header has the file's edge there. */
+.kd-review-file-head:not(:last-child) {
+  border-bottom: 1px solid var(--line);
+}
+/* What a key walks to or the focus lands on comes to rest under the stuck header, not behind it. */
+.kd-review-file-head ~ *,
+.kd-review-file-head ~ * * {
+  scroll-margin-top: var(--file-head);
+}
+/* The path and what happened to the file, together at the left; the actions go to the right. */
+.kd-review-file-what {
+  display: flex;
   flex: 1;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.kd-review-file-name {
   min-width: 0;
   margin: 0;
-  font: 600 var(--text-sm) var(--font-mono);
+}
+/* The path as crumbs: its folders quiet, its name bold; folders give up their room first. */
+.kd-review-file-path {
+  display: flex;
+  gap: var(--space-1);
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--fg-3);
+  font: 400 var(--text-sm) / var(--leading-sm) var(--font-mono);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.kd-review-crumb {
+  min-width: 1ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.kd-review-crumb-name {
+  flex-shrink: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--fg);
+  font-weight: 600;
+}
+.kd-review-file-path:hover .kd-review-crumb-name {
+  text-decoration: underline;
+}
+.kd-review-file-path:focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: var(--focus-width);
+}
+.kd-review-file-state {
+  flex-shrink: 0;
+}
+/* On --surface-raised, not --surface-high, where Latte's --done count falls under 4.5:1. */
+.kd-review-file-state:not([data-state]) {
+  background: var(--surface-raised);
+  color: var(--fg-2);
+}
+.kd-review-file-state > [data-kind="add"] {
+  color: var(--done);
+}
+.kd-review-file-state > [data-kind="del"] {
+  color: var(--error);
+}
+.kd-review-viewed {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
 }
 .kd-review-hunk-head {
   display: flex;

@@ -21,6 +21,11 @@ const noSend = () => {};
 const noLines = () => Promise.reject(new Error("no lines in this test"));
 const noRevert = () => Promise.reject(new Error("no revert in this test"));
 const noOpen = () => Promise.reject(new Error("Opening a file isn't part of this test"));
+/** A file's Viewed box in the file list; its header in the diffs has one too. */
+const listBox = async (path: string) =>
+  within(await screen.findByRole("navigation", { name: "Changed files" })).getByRole<HTMLInputElement>("checkbox", {
+    name: `Viewed ${path}`,
+  });
 
 const changed: FileDiff = {
   path: "src/a.ts",
@@ -91,7 +96,7 @@ describe("ReviewView", () => {
         diff={() => Promise.resolve([changed, renamed])}
       />,
     );
-    fireEvent.click(await screen.findByRole("checkbox", { name: "Viewed src/a.ts" }));
+    fireEvent.click(await listBox("src/a.ts"));
     expect(screen.getByRole("article", { name: "src/a.ts" }).textContent).not.toContain("new line");
     expect(screen.getByText(/1 of 2 viewed/)).toBeTruthy();
   });
@@ -162,8 +167,7 @@ describe("ReviewView", () => {
 
   it("keeps what was viewed per session: another session starts fresh, coming back finds it", async () => {
     const diff = () => Promise.resolve([changed]);
-    const viewedBox = async () =>
-      ((await screen.findByRole("checkbox", { name: "Viewed src/a.ts" })) as HTMLInputElement).checked;
+    const viewedBox = async () => (await listBox("src/a.ts")).checked;
     const { rerender, unmount } = render(
       <ReviewView
         lines={noLines}
@@ -175,7 +179,7 @@ describe("ReviewView", () => {
         diff={diff}
       />,
     );
-    fireEvent.click(await screen.findByRole("checkbox", { name: "Viewed src/a.ts" }));
+    fireEvent.click(await listBox("src/a.ts"));
     rerender(
       <ReviewView
         lines={noLines}
@@ -264,8 +268,8 @@ describe("ReviewView", () => {
     fireEvent.keyDown(diffs, { key: "v" });
     expect(screen.getByText(/2 of 2 viewed/)).toBeTruthy();
     // From inside a file, V takes that one back.
-    fireEvent.keyDown(screen.getByText("src/a.ts", { selector: "h3" }), { key: "v" });
-    expect((screen.getByRole("checkbox", { name: "Viewed src/a.ts" }) as HTMLInputElement).checked).toBe(false);
+    fireEvent.keyDown(within(screen.getByRole("article", { name: "src/a.ts" })).getByRole("heading"), { key: "v" });
+    expect((await listBox("src/a.ts")).checked).toBe(false);
     // Typing a comment is not a shortcut.
     fireEvent.click(screen.getByRole("button", { name: "Comment on line 5, removed" }));
     fireEvent.keyDown(screen.getByRole("textbox", { name: "Comment on src/a.ts line 5" }), { key: "v" });
@@ -314,14 +318,14 @@ describe("ReviewView", () => {
         diff={() => Promise.resolve([now])}
       />,
     );
-    fireEvent.click(await screen.findByRole("checkbox", { name: "Viewed src/a.ts" }));
+    fireEvent.click(await listBox("src/a.ts"));
     now = { ...changed, blob: "b2" };
     fireEvent.click(screen.getByRole("button", { name: "Whole session" }));
     const row = await screen.findByText("changed");
     expect(row.closest(".kd-file")?.textContent).toContain("a.ts");
     expect(screen.getByRole("article", { name: "src/a.ts" }).textContent).toContain("new line");
     expect(screen.getByText(/0 of 1 viewed/)).toBeTruthy();
-    fireEvent.click(screen.getByRole("checkbox", { name: "Viewed src/a.ts" }));
+    fireEvent.click(await listBox("src/a.ts"));
     expect(screen.queryByText("changed")).toBeNull();
     expect(screen.getByText(/1 of 1 viewed/)).toBeTruthy();
   });
@@ -339,7 +343,7 @@ describe("ReviewView", () => {
         diff={diff}
       />,
     );
-    await screen.findByText("src/a.ts", { selector: "h3" });
+    await screen.findByRole("article", { name: "src/a.ts" });
     expect(diff).toHaveBeenLastCalledWith(sid, "review");
     fireEvent.click(screen.getByRole("button", { name: "Branch vs main" }));
     expect(diff).toHaveBeenLastCalledWith(sid, "branch");
@@ -388,7 +392,7 @@ describe("ReviewView", () => {
       />,
     );
     fireEvent.click(await screen.findByRole("button", { name: "Whole session" }));
-    expect(await screen.findByText("src/a.ts")).toBeTruthy();
+    expect(await screen.findByRole("article", { name: "src/a.ts" })).toBeTruthy();
     expect(diff).toHaveBeenLastCalledWith(sid, "session");
     expect(screen.queryByText(/^No changes in this scope/)).toBeNull();
   });
@@ -612,6 +616,133 @@ describe("ReviewView", () => {
     // In a changed file the tint is what says which lines changed.
     expect(linesOf("src/a.ts").some((l) => l.hasAttribute("data-whole-file"))).toBe(false);
     expect(head("src/a.ts")).not.toMatch(/new file|deleted/);
+  });
+
+  it("heads each file with its path as crumbs, what happened to it, and a Viewed box in step with the list and V", async () => {
+    render(
+      <ReviewView
+        lines={noLines}
+        revert={noRevert}
+        open={noOpen}
+        sessionId={sid}
+        reviewed={done}
+        send={noSend}
+        diff={() => Promise.resolve([changed, renamed])}
+      />,
+    );
+    const file = await screen.findByRole("article", { name: "src/a.ts" });
+    const name = within(file).getByRole("button", { name: "src/a.ts" });
+    expect([...name.children].map((c) => [c.className, c.textContent])).toEqual([
+      ["kd-review-crumb", "src"],
+      ["kd-review-crumb", "›"],
+      ["kd-review-crumb-name", "a.ts"],
+    ]);
+    expect(file.querySelector(".kd-review-file-state")?.textContent).toBe("modified·+1−1");
+    const renamedHead = screen.getByRole("article", { name: "b.ts" });
+    expect(within(renamedHead).getByRole("button", { name: "old-b.ts → b.ts" })).toBeTruthy();
+    expect(renamedHead.querySelector(".kd-review-file-state")?.textContent).toBe("renamed");
+
+    // The header's box marks the file viewed, and the list shows it; the list's box takes it back in the header.
+    const box = within(file).getByRole<HTMLInputElement>("checkbox", { name: "Viewed src/a.ts" });
+    fireEvent.click(box);
+    expect(box.checked).toBe(true);
+    expect((await listBox("src/a.ts")).checked).toBe(true);
+    expect(screen.getByText(/1 of 2 viewed/)).toBeTruthy();
+    fireEvent.click(await listBox("src/a.ts"));
+    expect(box.checked).toBe(false);
+    // V from inside the file ticks the header's box, and again unticks it.
+    fireEvent.keyDown(name, { key: "v" });
+    expect(box.checked).toBe(true);
+    fireEvent.keyDown(name, { key: "v" });
+    expect(box.checked).toBe(false);
+    // The box takes no text, so the review's keys still work with the focus on it.
+    fireEvent.click(box);
+    fireEvent.keyDown(box, { key: "v" });
+    expect(box.checked).toBe(false);
+  });
+
+  it("goes back to a file's header when marking it viewed partway through folds it, and stays put otherwise", async () => {
+    // jsdom lays nothing out: a.ts runs across the pane's top, as when its header is stuck mid-file; b.ts is wholly
+    // above the pane, and c.ts below its top.
+    const scrolled = vi.fn();
+    HTMLElement.prototype.scrollIntoView = scrolled;
+    try {
+      render(
+        <ReviewView
+          lines={noLines}
+          revert={noRevert}
+          open={noOpen}
+          sessionId={sid}
+          reviewed={done}
+          send={noSend}
+          diff={() => Promise.resolve([{ ...changed, path: "src/b.ts" }, changed, { ...changed, path: "src/c.ts" }])}
+        />,
+      );
+      const pane = await screen.findByRole("region", { name: "Diffs" });
+      const at = (el: Element, top: number, height: number) =>
+        vi.spyOn(el, "getBoundingClientRect").mockReturnValue(new DOMRect(0, top, 800, height));
+      at(pane, 80, 800);
+      const above = screen.getByRole("article", { name: "src/b.ts" });
+      const inside = screen.getByRole("article", { name: "src/a.ts" });
+      const below = screen.getByRole("article", { name: "src/c.ts" });
+      at(above, -900, 300);
+      at(inside, -600, 1000);
+      at(below, 400, 300);
+      fireEvent.scroll(pane);
+      fireEvent.click(within(below).getByRole("checkbox", { name: "Viewed src/c.ts" }));
+      fireEvent.click(await listBox("src/b.ts"));
+      expect(scrolled).not.toHaveBeenCalled();
+      fireEvent.click(within(inside).getByRole("checkbox", { name: "Viewed src/a.ts" }));
+      expect(scrolled.mock.contexts).toEqual([inside]);
+      expect(scrolled).toHaveBeenCalledWith({ block: "start" });
+    } finally {
+      delete (HTMLElement.prototype as Partial<HTMLElement>).scrollIntoView;
+    }
+  });
+
+  it("leaves V alone on a file list's Viewed box, which Space ticks for its own file", async () => {
+    render(
+      <ReviewView
+        lines={noLines}
+        revert={noRevert}
+        open={noOpen}
+        sessionId={sid}
+        reviewed={done}
+        send={noSend}
+        diff={() => Promise.resolve([changed, { ...changed, path: "src/c.ts" }])}
+      />,
+    );
+    const box = await listBox("src/c.ts");
+    box.focus();
+    fireEvent.keyDown(box, { key: "v" });
+    expect((await listBox("src/a.ts")).checked).toBe(false);
+    expect(box.checked).toBe(false);
+  });
+
+  it("goes to a file's top, focused, when its header's name is clicked", async () => {
+    // jsdom lays nothing out, so it has no scrollIntoView; the browser's is what puts the file at the top.
+    const scrolled = vi.fn();
+    HTMLElement.prototype.scrollIntoView = scrolled;
+    try {
+      render(
+        <ReviewView
+          lines={noLines}
+          revert={noRevert}
+          open={noOpen}
+          sessionId={sid}
+          reviewed={done}
+          send={noSend}
+          diff={() => Promise.resolve([changed, renamed])}
+        />,
+      );
+      const file = await screen.findByRole("article", { name: "b.ts" });
+      fireEvent.click(within(file).getByRole("button", { name: "old-b.ts → b.ts" }));
+      expect(scrolled).toHaveBeenCalledWith({ block: "start" });
+      expect(scrolled.mock.contexts).toEqual([file]);
+      expect(document.activeElement).toBe(file);
+    } finally {
+      delete (HTMLElement.prototype as Partial<HTMLElement>).scrollIntoView;
+    }
   });
 
   it("finds files: a viewed count with a bar, a filter ⌘P focuses, by folder or not, and Hide viewed", async () => {

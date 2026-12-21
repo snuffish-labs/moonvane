@@ -489,3 +489,137 @@ describe("SurfaceController & SurfaceFeature", () => {
     );
   });
 });
+
+/** Calls a feature's tools the way Claude Code does: JSON-RPC to its in-process MCP server. */
+async function connectTools(broker: SurfaceBroker, opts: Parameters<typeof createSurfaceFeature>[1] = {}) {
+  const server = createSurfaceFeature(broker, opts).mcpServers[SURFACE_SERVER_NAME];
+  if (!server) throw new Error("the feature has no surface server");
+  type Reply = { id: number; result: { content: [{ text: string }]; isError?: boolean } };
+  const pending = new Map<number, (result: Reply["result"]) => void>();
+  const transport = {
+    onmessage: undefined as ((message: object) => void) | undefined,
+    start: async () => undefined,
+    close: async () => undefined,
+    send: async (message: object) => {
+      const reply = message as Reply;
+      pending.get(reply.id)?.(reply.result);
+    },
+  };
+  await server.instance.connect(transport);
+  let id = 0;
+  return async (name: string, args: Record<string, unknown>, meta?: Record<string, unknown>) => {
+    id += 1;
+    const answer = new Promise<Reply["result"]>((resolve) => pending.set(id, resolve));
+    transport.onmessage?.({
+      jsonrpc: "2.0",
+      id,
+      method: "tools/call",
+      params: { name, arguments: args, ...(meta ? { _meta: meta } : {}) },
+    });
+    const { content, isError } = await answer;
+    return { text: content[0].text, isError: isError ?? false };
+  };
+}
+
+describe("surface tools", () => {
+  const ASK = 'surface "ask" title="Ask" wait=true { button "Go" on-click=emit("go") }';
+  const waiting = (broker: SurfaceBroker) => vi.waitFor(() => expect(broker.waitingSurfaces()).toHaveLength(1));
+
+  it("tells Claude why the DSL is invalid, with a repair hint", async () => {
+    const call = await connectTools(new SurfaceBroker({ onChunk: () => undefined }));
+    const out = await call("surface_open", { dsl: 'surface "bad" { bogus-node x=1 }' });
+    expect(out.isError).toBe(true);
+    expect(out.text).toContain("Invalid surface DSL");
+    expect(out.text).toContain("[unknown-primitive]");
+    expect(out.text).toContain("no raw HTML");
+  });
+
+  it("answers a non-blocking open at once, passing its data on", async () => {
+    const broker = new SurfaceBroker({ onChunk: () => undefined });
+    const call = await connectTools(broker);
+    expect(await call("surface_open", { dsl: LIVE_DSL, data: { step: 1, total: 2 } })).toEqual({
+      text: 'Surface "build-progress" opened (rev 1, non-blocking).',
+      isError: false,
+    });
+    expect(broker.snapshot()[0]?.data).toEqual({ step: 1, total: 2 });
+  });
+
+  it("returns what ended a blocking open: the reply, the click, a dismissal or a newer surface", async () => {
+    const broker = new SurfaceBroker({ onChunk: () => undefined });
+    const call = await connectTools(broker);
+
+    const sent = call("surface_open", { dsl: ASK });
+    await waiting(broker);
+    broker.reply("ask", 'reply "ask" { note "yes" }');
+    expect(await sent).toEqual({ text: 'reply "ask" { note "yes" }', isError: false });
+
+    const clicked = call("surface_open", { dsl: ASK });
+    await waiting(broker);
+    broker.action("ask", "go");
+    expect(await clicked).toEqual({ text: 'surface-event "ask" { action "go" }', isError: false });
+
+    const closed = call("surface_open", { dsl: ASK });
+    await waiting(broker);
+    broker.close("ask", "cancelled", "Dismissed by the user");
+    expect(await closed).toEqual({ text: 'Surface "ask" cancelled: Dismissed by the user.', isError: false });
+
+    const superseded = call("surface_open", { dsl: ASK });
+    await waiting(broker);
+    void call("surface_open", { dsl: 'surface "ask-2" wait=true { text "again" }' });
+    expect(await superseded).toEqual({
+      text: 'Surface "ask" superseded: Superseded by a newer surface.',
+      isError: false,
+    });
+  });
+
+  it("reports how many patch ops applied, which targets are missing, and why a patch is invalid", async () => {
+    const call = await connectTools(new SurfaceBroker({ onChunk: () => undefined }));
+    await call("surface_open", { dsl: LIVE_DSL });
+
+    expect(await call("surface_patch", { dsl: 'patch "build-progress" { set @s1.badge "done" }' })).toEqual({
+      text: 'Patched "build-progress" (rev 2, 1 ops applied).',
+      isError: false,
+    });
+    expect(
+      await call("surface_patch", { dsl: 'patch "build-progress" { set @nope.badge "x"; set @gone.tone ok }' }),
+    ).toEqual({
+      text: 'Patched "build-progress" (rev 3, 0 ops applied). Missing targets: nope, gone.',
+      isError: false,
+    });
+    const invalid = await call("surface_patch", { dsl: 'surface "build-progress" {}' });
+    expect(invalid.isError).toBe(true);
+    expect(invalid.text).toContain("Invalid patch DSL:");
+    expect(invalid.text).toContain("[expected-patch]");
+  });
+
+  it("closes an open surface, and errors for one that is not open", async () => {
+    const broker = new SurfaceBroker({ onChunk: () => undefined });
+    const call = await connectTools(broker);
+    await call("surface_open", { dsl: LIVE_DSL });
+
+    expect(await call("surface_close", { id: "build-progress" })).toEqual({
+      text: 'Closed surface "build-progress".',
+      isError: false,
+    });
+    expect(broker.snapshot()).toEqual([]);
+    expect(await call("surface_close", { id: "build-progress" })).toEqual({
+      text: 'No open surface "build-progress".',
+      isError: true,
+    });
+  });
+
+  it("names the subagent that asked from the tool use id in the call's _meta", async () => {
+    const broker = new SurfaceBroker({ onChunk: () => undefined });
+    const askerFor = vi.fn((toolUseId: string | undefined) =>
+      toolUseId === "toolu_sub" ? { kind: "subagent" as const, id: "t1", label: "Explore" } : { kind: "main" as const },
+    );
+    const call = await connectTools(broker, { askerFor });
+
+    void call("surface_open", { dsl: ASK }, { "claudecode/toolUseId": "toolu_sub" });
+    await vi.waitFor(() => expect(broker.waitingSurfaces()[0]?.asker).toBe("Subagent · Explore"));
+    broker.close("ask");
+
+    await call("surface_open", { dsl: LIVE_DSL });
+    expect(askerFor).toHaveBeenLastCalledWith(undefined);
+  });
+});

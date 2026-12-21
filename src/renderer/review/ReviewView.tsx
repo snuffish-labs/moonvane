@@ -9,6 +9,7 @@ import {
   type ReactNode,
   type RefObject,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -18,7 +19,8 @@ import { Button } from "../../ui/components/Button.js";
 import { Comment } from "../../ui/components/Comment.js";
 import { Code, DiffLine } from "../../ui/components/Diff.js";
 import { EmptyState } from "../../ui/components/EmptyState.js";
-import { isMac, modKey } from "../keys.js";
+import { Kbd } from "../../ui/components/Kbd.js";
+import { isMac, modKey, typing } from "../keys.js";
 import { type DraftComment, reviewMessage, type Verdict } from "./comments.js";
 import { FileList } from "./FileList.js";
 import { type Gap, gapLines, gapsOf } from "./gaps.js";
@@ -49,8 +51,7 @@ function keyOf(e: KeyboardEvent): "viewed" | "filter" | Verdict | (typeof WALK)[
   const mod = e.metaKey || e.ctrlKey;
   if (mod && e.key === "Enter") return e.shiftKey ? "changes" : "approve";
   if (mod && !e.shiftKey && e.key.toLowerCase() === "p") return "filter";
-  const typing = (e.target as Element).closest("input, textarea") !== null;
-  if (typing || mod || e.altKey || e.shiftKey) return null;
+  if (typing(e.target) || mod || e.altKey || e.shiftKey) return null;
   return e.key.toLowerCase() === "v" ? "viewed" : (WALK[e.key] ?? null);
 }
 
@@ -235,7 +236,10 @@ export function ReviewView(props: ReviewProps) {
 
   // V: the file the focus is in, else the first one not viewed yet, so pressing it again walks down the list.
   const markWithKey = (target: Element) => {
-    const path = target.closest(".kd-review-file")?.getAttribute("aria-label");
+    const inFile = target.closest(".kd-review-file");
+    // A Viewed box in the file list belongs to its own row, which Space ticks: V there would mark some other file.
+    if (!inFile && target instanceof HTMLInputElement) return;
+    const path = inFile?.getAttribute("aria-label");
     const file = files.find((f) => f.path === path) ?? files.find((f) => !isViewed(viewed, f));
     if (file) toggle(file);
   };
@@ -349,6 +353,7 @@ export function ReviewView(props: ReviewProps) {
                   key={f.path}
                   file={f}
                   folded={isViewed(viewed, f)}
+                  viewed={{ on: isViewed(viewed, f), changed: isChanged(viewed, f), onToggle: () => toggle(f) }}
                   comments={{
                     drafts: drafts.filter((d) => d.path === f.path),
                     writing: writing?.path === f.path ? writing : null,
@@ -409,8 +414,8 @@ type FileDiffProps = {
    * what shows under them (threads, drafts, suggestions) stays, under the head.
    */
   shut?: ReadonlySet<number> | undefined;
-  /** What else the file's header holds after its name, such as a pull request's counts and Viewed. */
-  head?: ReactNode;
+  /** Whether the file is marked viewed, and its header's Viewed box; none where a diff isn't reviewed. */
+  viewed?: { on: boolean; changed: boolean; onToggle: () => void };
   /** Opens the file in Antigravity at a line (null: its top); none where MoonVane has no folder for it. */
   onOpen?: (line: number | null) => Promise<void>;
   /** macOS: shortcuts show ⌘; elsewhere Ctrl. Defaults to the current platform. */
@@ -474,7 +479,7 @@ function hangOf(text: string): string {
 /** W wraps or unwraps the file the focus is in; letters typed in a comment are text. */
 function isWrapKey(e: KeyboardEvent): boolean {
   if (e.metaKey || e.ctrlKey || e.altKey || e.key.toLowerCase() !== "w") return false;
-  return (e.target as Element).closest("input, textarea") === null;
+  return !typing(e.target);
 }
 
 /**
@@ -497,6 +502,34 @@ function useWrap(split: boolean, folded: boolean) {
   };
 }
 
+/**
+ * Marking a file viewed partway through it folds it, and the pane would be left as far down as the file was long, past
+ * files not read yet: it goes back to the folded file's header instead.
+ */
+function useStayOnFold(article: RefObject<HTMLElement | null>, folded: boolean) {
+  const was = useRef(folded);
+  // Whether the pane's top was inside the file, measured as the diffs scroll: once it folds, a file that was wholly
+  // above the pane looks the same as one that was being read.
+  const reading = useRef(false);
+  useEffect(() => {
+    const el = article.current;
+    const pane = el?.closest(".kd-review-diffs");
+    if (!el || !pane) return;
+    const measure = () => {
+      const top = pane.getBoundingClientRect().top;
+      const file = el.getBoundingClientRect();
+      reading.current = file.top < top && file.bottom > top;
+    };
+    measure();
+    pane.addEventListener("scroll", measure, { passive: true });
+    return () => pane.removeEventListener("scroll", measure);
+  }, [article]);
+  useLayoutEffect(() => {
+    if (folded && !was.current && reading.current) article.current?.scrollIntoView?.({ block: "start" });
+    was.current = folded;
+  }, [article, folded]);
+}
+
 /** One file's hunks, with the unchanged lines between them a click away; a viewed file folds to its header. */
 export function FileDiffView(props: FileDiffProps) {
   const {
@@ -509,7 +542,7 @@ export function FileDiffView(props: FileDiffProps) {
     revert,
     split,
     shut,
-    head,
+    viewed,
     onOpen,
     mac = isMac(),
   } = props;
@@ -535,6 +568,7 @@ export function FileDiffView(props: FileDiffProps) {
   const spotOf = (l: Line): Spot => ({ path: file.path, line: l.new ?? l.old ?? 0, removed: l.kind === "del" });
   const lineTarget = useLineTarget();
   const wrap = useWrap(split, folded);
+  useStayOnFold(article, folded);
 
   const openGap = (gap: Gap) => {
     setOpen((was) => new Set(was).add(gap.before));
@@ -649,7 +683,16 @@ export function FileDiffView(props: FileDiffProps) {
       data-wrap={wrap.data}
       onKeyDown={wrap.onKeyDown}
     >
-      <FileHeader file={file} {...(openAt ? { onOpen: openFile } : {})} wrap={wrap.button} head={head} />
+      <FileHeader
+        file={file}
+        onTop={() => {
+          article.current?.scrollIntoView?.({ block: "start" });
+          article.current?.focus({ preventScroll: true });
+        }}
+        {...(openAt ? { onOpen: openFile } : {})}
+        wrap={wrap.button}
+        {...(viewed ? { viewed } : {})}
+      />
       {note}
       {!folded && file.binary && <p className="kd-review-note">Binary file, not shown.</p>}
       {!folded && large && (
@@ -744,18 +787,43 @@ function laterRows(ls: readonly Line[], split: boolean) {
   ));
 }
 
-/** A file's header: its name, whether it is new or deleted, Open in Antigravity, Wrap, and what the view adds. */
+/**
+ * A file's header, stuck to the top of the diffs while any of the file shows: its path, what happened to it and how
+ * much, Open in Antigravity, Wrap, and Viewed. Its name goes to the file's top.
+ */
 function FileHeader(props: {
   file: FileDiff;
+  onTop: () => void;
   onOpen?: () => void;
   wrap: { on: boolean; toggle: () => void } | null;
-  head: ReactNode;
+  viewed?: { on: boolean; changed: boolean; onToggle: () => void };
 }) {
-  const { file, onOpen, wrap, head } = props;
+  const { file, onTop, onOpen, wrap, viewed } = props;
+  const named = file.oldPath ? `${file.oldPath} → ${file.path}` : file.path;
+  const folders = file.path.split("/");
+  const name = folders.pop();
   return (
     <header className="kd-review-file-head">
-      <h3 className="kd-review-file-name">{file.oldPath ? `${file.oldPath} → ${file.path}` : file.path}</h3>
-      <WholeFileTag status={file.status} />
+      <div className="kd-review-file-what">
+        <h3 className="kd-review-file-name">
+          {/* The label is the path the crumbs show, so voice control finds the button by its words. */}
+          <button type="button" className="kd-review-file-path" aria-label={named} onClick={onTop}>
+            {file.oldPath && <span className="kd-review-crumb">{file.oldPath} →</span>}
+            {folders.map((f, i) => (
+              // biome-ignore lint/suspicious/noArrayIndexKey: a path's folders only change with the whole path.
+              <Fragment key={i}>
+                <span className="kd-review-crumb">{f}</span>
+                <span className="kd-review-crumb" aria-hidden="true">
+                  ›
+                </span>
+              </Fragment>
+            ))}
+            <span className="kd-review-crumb-name">{name}</span>
+          </button>
+        </h3>
+        <FileState file={file} />
+        {viewed?.changed && <span className="kd-pill kd-file-changed">changed since you viewed it</span>}
+      </div>
       {onOpen && (
         // The label starts with the words on the button, so voice control finds it by them.
         <Button variant="quiet" aria-label={`Open in Antigravity: ${file.path}`} onClick={onOpen}>
@@ -767,26 +835,35 @@ function FileHeader(props: {
           Wrap
         </Button>
       )}
-      {head}
+      {viewed && (
+        <label className="kd-review-viewed">
+          <input type="checkbox" aria-label={`Viewed ${file.path}`} checked={viewed.on} onChange={viewed.onToggle} />
+          Viewed <Kbd keys="V" />
+        </label>
+      )}
     </header>
   );
 }
 
-/** What a new or deleted file's header says beside its name; a changed file's says nothing there. */
-function WholeFileTag({ status }: { status: FileDiff["status"] }) {
-  if (status === "added")
-    return (
-      <span className="kd-pill" data-state="done">
-        new file
-      </span>
-    );
-  if (status === "deleted")
-    return (
-      <span className="kd-pill" data-state="error">
-        deleted
-      </span>
-    );
-  return null;
+const STATES: Record<FileDiff["status"], [string, "done" | "error" | undefined]> = {
+  added: ["new file", "done"],
+  deleted: ["deleted", "error"],
+  // Not "changed": the file list says that of a file changed since you viewed it.
+  modified: ["modified", undefined],
+  renamed: ["renamed", undefined],
+};
+
+/** What happened to a file and how many lines it adds and takes away. */
+function FileState({ file }: { file: FileDiff }) {
+  const [word, state] = STATES[file.status];
+  return (
+    <span className="kd-pill kd-review-file-state" data-state={state}>
+      {word}
+      {(file.added > 0 || file.removed > 0) && <span aria-hidden="true">·</span>}
+      {file.added > 0 && <span data-kind="add">+{file.added}</span>}
+      {file.removed > 0 && <span data-kind="del">−{file.removed}</span>}
+    </span>
+  );
 }
 
 /** A line's draft comments and the box being written on it. */

@@ -600,6 +600,66 @@ const c = a + b;
       fireEvent.click(within(detached).getByRole("button", { name: "Discard" }));
       expect(screen.queryByRole("region", { name: "Detached comments and edits" })).toBeNull();
     });
+
+    const commentOn = (target: string, note: string) => {
+      fireEvent.click(screen.getByRole("button", { name: `Comment on ${target}` }));
+      fireEvent.change(screen.getByLabelText(`Comment note for ${target}`), { target: { value: note } });
+    };
+
+    it("keeps the item that stayed at its index, and detaches the other, when two land on one item", () => {
+      const onReply = vi.fn();
+      const same = { id: 1, name: "one" };
+      const view = render(<SurfaceRenderer surface={surface} data={{ rows: [same, same] }} onReply={onReply} />);
+      fireEvent.click(screen.getByRole("button", { name: /^Comment/i }));
+      commentOn("row[0]", "First");
+      commentOn("row[1]", "Second");
+
+      view.rerender(<SurfaceRenderer surface={surface} data={{ rows: [same] }} onReply={onReply} />);
+      const detached = screen.getByRole("region", { name: "Detached comments and edits" });
+      expect(within(detached).getByRole("listitem").textContent).toContain("@row[1]Second");
+      expect(screen.queryByLabelText("Comment note for row[0]")).toBeNull();
+      fireEvent.click(screen.getByRole("button", { name: /^Send/i }));
+      expect(onReply.mock.calls[0]?.[0].comments).toEqual([{ target: "row[0]", note: "First" }]);
+    });
+
+    it("keeps the equal item over one matched by its id field when two land on one item", () => {
+      const onReply = vi.fn();
+      const rows = [
+        { id: 0, name: "zero" },
+        { id: 1, name: "one" },
+        { id: 1, name: "one, again" },
+      ];
+      const view = render(<SurfaceRenderer surface={surface} data={{ rows }} onReply={onReply} />);
+      fireEvent.click(screen.getByRole("button", { name: /^Comment/i }));
+      commentOn("row[2]", "By id");
+      commentOn("row[1]", "Equal");
+
+      view.rerender(<SurfaceRenderer surface={surface} data={{ rows: [{ id: 1, name: "one" }] }} onReply={onReply} />);
+      const detached = screen.getByRole("region", { name: "Detached comments and edits" });
+      expect(within(detached).getByRole("listitem").textContent).toContain("@row[2]By id");
+      fireEvent.click(screen.getByRole("button", { name: /^Send/i }));
+      expect(onReply.mock.calls[0]?.[0].comments).toEqual([{ target: "row[0]", note: "Equal" }]);
+    });
+
+    it("detaches both when two land on one item by the same rule", () => {
+      const onReply = vi.fn();
+      const same = { id: 1, name: "one" };
+      const rows = [{ id: 0, name: "zero" }, same, same];
+      const view = render(<SurfaceRenderer surface={surface} data={{ rows }} onReply={onReply} />);
+      fireEvent.click(screen.getByRole("button", { name: /^Comment/i }));
+      commentOn("row[1]", "First");
+      commentOn("row[2]", "Second");
+
+      view.rerender(<SurfaceRenderer surface={surface} data={{ rows: [same] }} onReply={onReply} />);
+      const detached = screen.getByRole("region", { name: "Detached comments and edits" });
+      expect(
+        within(detached)
+          .getAllByRole("listitem")
+          .map((li) => li.textContent),
+      ).toEqual([expect.stringContaining("@row[1]First"), expect.stringContaining("@row[2]Second")]);
+      fireEvent.click(screen.getByRole("button", { name: /^Send/i }));
+      expect(onReply.mock.calls[0]?.[0].comments).toBeUndefined();
+    });
   });
 
   it("keys a copy edit inside each by its item, so it changes that item alone", () => {
@@ -671,6 +731,23 @@ const c = a + b;
 
       fireEvent.click(within(detached).getByRole("button", { name: "Discard" }));
       expect(screen.queryByRole("region", { name: "Detached comments and edits" })).toBeNull();
+    });
+
+    it("keeps the item that stayed at its index, and detaches the other, when two land on one item", () => {
+      const onReply = vi.fn();
+      const same = { id: 1, name: "Beta" };
+      const view = render(<SurfaceRenderer surface={surface} data={{ rows: [same, same] }} onReply={onReply} />);
+      for (const [i, value] of ["Gamma", "Delta"].entries()) {
+        fireEvent.doubleClick(screen.getAllByText("Beta")[0] as HTMLElement);
+        fireEvent.change(screen.getByLabelText(`Edit label[${i}]`), { target: { value } });
+        fireEvent.keyDown(screen.getByLabelText(`Edit label[${i}]`), { key: "Enter" });
+      }
+
+      view.rerender(<SurfaceRenderer surface={surface} data={{ rows: [same] }} onReply={onReply} />);
+      const detached = screen.getByRole("region", { name: "Detached comments and edits" });
+      expect(within(detached).getByRole("listitem").textContent).toContain("@label[1]“Beta” to “Delta”");
+      fireEvent.click(screen.getByRole("button", { name: /^Send/i }));
+      expect(onReply.mock.calls[0]?.[0].edits).toEqual([{ target: "label[0]", before: "Beta", after: "Gamma" }]);
     });
   });
 

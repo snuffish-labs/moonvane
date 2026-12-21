@@ -803,7 +803,7 @@
   color: var(--fg-3);
   font: var(--text-xs) / var(--leading-xs) var(--font-mono);
 }
-/* A file's header: its counts, then Viewed with its key. */
+/* A file's counts: what it adds and takes away. */
 .kd-pull-counts {
   display: flex;
   gap: var(--space-1);
@@ -814,15 +814,6 @@
 }
 .kd-pull-counts > [data-kind="del"] {
   color: var(--error);
-}
-.kd-pull-viewed {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  margin-left: auto;
-  font-size: var(--text-sm);
-  font-weight: 600;
-  cursor: pointer;
 }
 /* Under the diffs: Claude's suggestions left, and what your review holds. */
 .kd-pull-tally {
