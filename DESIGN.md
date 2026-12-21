@@ -147,6 +147,7 @@ Latte sits close to the thresholds. Any change to a Latte value is re-checked be
   - `--radius-1` 4px: buttons, inputs, key chips, option rows.
   - `--radius-2` 6px: cards, question cards, popovers, dialogs.
   - `--radius-full`: status pills, counts, dots and switches only.
+- **Strokes:** an SVG line's `stroke-width` is always a stroke token, in the drawing's own units: `--stroke-1` 1.2 for the setup checklist's marks, `--stroke-2` 1.4 for an icon beside a line of text (a plan, History, Settings, a handoff), `--stroke-3` 1.5 for an icon in the title bar, sidebar or Home and the lines of the empty and PR pictures, and `--stroke-4` 3 for the empty pictures' bars. The status ring has its own `--ring-stroke` (1.5px) and a sparkline `--sparkline-stroke` (1.75px).
 - **Rules:** `--rule` 1px for hairlines. Focus is a 2px `--focus` outline with a 2px offset.
 - **Layers:** a z-index is always a layer token, lowest first: `--z-raised` (1) lifts a part over its neighbours in the view, such as a pane divider, the Space leader's panel, a feedback note or the pull request walk over its diffs; `--z-overlay` (2) covers the whole view, such as key hints, the command line's lists and a pane's drop target; `--z-flyout` (5) is the sidebar's workspace slide-out; `--z-drop` (10) is the folder drop frame over the window; and a popover that opens inside a view, such as a surface's token inspector, sits at `--z-popover` (20) over the view's own content.
 
@@ -388,7 +389,7 @@ A card for an `AskUserQuestion` or an approval.
   the view, centred, `--space-3` apart, with `--space-12` above and below. `<EmptyState scene line>` in
   `src/ui/components/EmptyState.tsx`; the sidebar's no sessions yet uses its `<EmptyPicture>` alone.
 - The picture is the still Spark on a `--pick-surface` halo in an abstract scene drawn on a 120 × 80 grid:
-  `--line-frame` strokes, 1.5 units wide with round ends. Never a letter, never the "å". It is decorative
+  `--line-frame` strokes, 1.5 units wide (`--stroke-3`) with round ends. Never a letter, never the "å". It is decorative
   (`aria-hidden`): the line says what it means. It never moves, since an empty view is waiting.
 - The line is `--text-base` in `--fg-2`. The action is a secondary button with its key chip (New session, ⌘N).
 - Scenes: *calm*, the Spark over still water (Needs you with nothing waiting); *sessions*, the Spark over three idle
