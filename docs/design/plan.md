@@ -865,7 +865,7 @@ Bigger bets ([#754](https://github.com/snuffish-labs/moonvane/issues/754)):
 
 - **RX16.** An overview ruler beside the diffs ([#756](https://github.com/snuffish-labs/moonvane/issues/756)).
 
-- **RX17.** Suggested changes as mini diffs ([#757](https://github.com/snuffish-labs/moonvane/issues/757)).
+- ✓ **RX17.** Suggested changes as mini diffs ([#757](https://github.com/snuffish-labs/moonvane/issues/757)).
 
 - **RX18.** Peek a definition ([#758](https://github.com/snuffish-labs/moonvane/issues/758)).
 
@@ -895,7 +895,7 @@ reads itself, without a turn for Claude ([decision 0045](../decisions/0045-surfa
 
 - ✓ **LF3.** Azure DevOps pull request checks feed ([#916](https://github.com/snuffish-labs/moonvane/issues/916)).
 
-- **LF4.** Background task feed ([#917](https://github.com/snuffish-labs/moonvane/issues/917)).
+- ✓ **LF4.** Background task feed ([#917](https://github.com/snuffish-labs/moonvane/issues/917)).
 
 ## CM · Right-click menus
 

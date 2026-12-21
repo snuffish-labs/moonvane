@@ -18,6 +18,8 @@ export type PullThread = {
   /** The line the thread ends on, or null for a thread on the whole file. */
   line: number | null;
   removed: boolean;
+  /** The first line of a thread on several lines of the new side (RX17: a suggested change replaces them all). */
+  from?: number;
   comments: ThreadComment[];
   /** The push the thread was written on (plan M3 PC1), or null when Azure DevOps doesn't say. */
   iteration: number | null;
@@ -43,6 +45,12 @@ function iterationOf(t: Json): number | null {
   return typeof at === "number" && at > 0 ? at : null;
 }
 
+/** A thread's first line, when it covers several of the new side's. */
+function fromOf(context: Json | null, right: number | null): { from?: number } {
+  const from = context ? lineOf(context.rightFileStart) : null;
+  return right !== null && from !== null && from < right ? { from } : {};
+}
+
 function threadOf(t: Json): PullThread | null {
   if (t.isDeleted === true || typeof t.id !== "number") return null;
   const comments = (Array.isArray(t.comments) ? t.comments.filter(isObject) : [])
@@ -56,7 +64,16 @@ function threadOf(t: Json): PullThread | null {
   const right = context ? lineOf(context.rightFileEnd) : null;
   const left = context ? lineOf(context.leftFileEnd) : null;
   const iteration = iterationOf(t);
-  return { id: t.id, status, path, line: right ?? left, removed: right === null && left !== null, comments, iteration };
+  return {
+    id: t.id,
+    status,
+    path,
+    line: right ?? left,
+    removed: right === null && left !== null,
+    ...fromOf(context, right),
+    comments,
+    iteration,
+  };
 }
 
 /** The pull request's threads that people wrote, oldest first, as Azure DevOps lists them. */
