@@ -1,0 +1,155 @@
+import type { Chapter, FirstRead, PullThread } from "@kladler/azure-devops/protocol";
+import type { FileDiff } from "@kladler/core";
+import { type UIEvent, useState } from "react";
+import { Spark } from "../../ui/components/Spark.js";
+import { readChecks, writeChecks } from "./drafts.js";
+import { usedIn } from "./used-in.js";
+
+/** A chapter's note as items to tick: one per line or sentence, a leading "- " dropped. */
+const checksOf = (note: string) =>
+  note
+    .split(/\n+|(?<=[.!?])\s+/)
+    .map((s) => s.replace(/^[-*•]\s*/, "").trim())
+    .filter((s) => s.length > 0);
+
+const nameOf = (path: string) => path.slice(path.lastIndexOf("/") + 1);
+
+/**
+ * The file the rail follows (board V-PR, plan RX11): the one the focus went to (a pick in the tree, V's target), else
+ * the last whose top has passed a third of the way down the diffs as they scroll, else the first.
+ */
+export function useRail() {
+  const [hidden, setHidden] = useState(false);
+  const [inView, setInView] = useState<string | null>(null);
+  return {
+    hidden,
+    toggle: () => setHidden(!hidden),
+    inView,
+    onScroll: (e: UIEvent<HTMLElement>) => {
+      const region = e.currentTarget.getBoundingClientRect();
+      const line = region.top + region.height / 3;
+      const passed = [...e.currentTarget.querySelectorAll<HTMLElement>(".kd-review-file")].filter(
+        (f) => f.getBoundingClientRect().top <= line,
+      );
+      setInView(passed.at(-1)?.getAttribute("aria-label") ?? null);
+    },
+    onFocus: (e: { target: EventTarget }) => {
+      const file = e.target instanceof Element ? e.target.closest(".kd-review-file") : null;
+      if (file) setInView(file.getAttribute("aria-label"));
+    },
+  };
+}
+
+/** The checks ticked on a pull request, kept with its drafts; a failure to keep them shows where the drafts' does. */
+export function useChecks(key: string, onError: (message: string) => void) {
+  const [ticked, setTicked] = useState<string[]>(() => {
+    try {
+      return readChecks(key);
+    } catch (err) {
+      onError(`Couldn't read your ticked checks: ${err instanceof Error ? err.message : String(err)}`);
+      return [];
+    }
+  });
+  return {
+    ticked,
+    toggle: (check: string) => {
+      const next = ticked.includes(check) ? ticked.filter((c) => c !== check) : [...ticked, check];
+      setTicked(next);
+      try {
+        writeChecks(key, next);
+      } catch (err) {
+        onError(`Couldn't keep your ticked checks: ${err instanceof Error ? err.message : String(err)}`);
+      }
+    },
+  };
+}
+
+type Props = {
+  file: FileDiff;
+  files: FileDiff[];
+  read: FirstRead | null;
+  threads: PullThread[];
+  ticked: string[];
+  onTick: (check: string) => void;
+  /** A use's `file:line`: go there in the diffs. */
+  onGo: (path: string, line: number) => void;
+  /** A thread's card: show the thread under its line. */
+  onThread: (id: number) => void;
+};
+
+/**
+ * The context rail beside the diffs (board V-PR, plan RX11): what Claude's first read says about the file in view, its
+ * chapter's checks to tick, where its names are used in the rest of the pull request, and its threads.
+ */
+export function ContextRail({ file, files, read, threads, ticked, onTick, onGo, onThread }: Props) {
+  const chapter: Chapter | undefined = read?.chapters?.find((c) => c.paths.includes(file.path));
+  const why = read?.order.find((o) => o.path === file.path)?.why || chapter?.story;
+  const checks = chapter ? checksOf(chapter.note).map((item) => ({ item, id: `${chapter.title}\n${item}` })) : [];
+  const uses = usedIn(file, files);
+  const onFile = threads.filter((t) => t.path === file.path && t.comments.length > 0);
+  return (
+    <aside className="kd-pull-rail" aria-label="Context">
+      <p className="kd-pull-rail-file">{nameOf(file.path)}</p>
+      {why && (
+        <section aria-label="This file">
+          <h4 className="kd-pull-rail-head">
+            <Spark size={12} />
+            This file · Claude's read
+          </h4>
+          <p className="kd-pull-rail-text">{why}</p>
+        </section>
+      )}
+      {checks.length > 0 && (
+        <section aria-label="What to check">
+          <h4 className="kd-pull-rail-head">What to check</h4>
+          <ul className="kd-pull-rail-list">
+            {checks.map(({ item, id }) => (
+              <li key={id}>
+                <label className="kd-pull-rail-check">
+                  <input type="checkbox" checked={ticked.includes(id)} onChange={() => onTick(id)} />
+                  <span>{item}</span>
+                </label>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {uses.length > 0 && (
+        <section aria-label="Used in this PR">
+          <h4 className="kd-pull-rail-head">Used in this PR</h4>
+          <ul className="kd-pull-rail-list">
+            {uses.map((u) => (
+              <li key={`${u.path}:${u.line}`}>
+                <button
+                  type="button"
+                  className="kd-pull-rail-use"
+                  title={`${u.name} in ${u.path}, line ${u.line}`}
+                  onClick={() => onGo(u.path, u.line)}
+                >
+                  <span className="kd-pull-rail-use-name">{nameOf(u.path)}</span>
+                  <span>:{u.line}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {onFile.length > 0 && (
+        <section aria-label="Threads on this file">
+          <h4 className="kd-pull-rail-head">Threads on this file · {onFile.length}</h4>
+          {onFile.map((t) => (
+            <button key={t.id} type="button" className="kd-pull-rail-thread" onClick={() => onThread(t.id)}>
+              <span className="kd-pull-rail-author">{t.comments[0]?.author}</span>
+              <span className="kd-pull-rail-said">{t.comments[0]?.text}</span>
+            </button>
+          ))}
+        </section>
+      )}
+      {!why && checks.length === 0 && uses.length === 0 && onFile.length === 0 && (
+        <p className="kd-pull-rail-text" data-quiet="">
+          Nothing more on this file.
+        </p>
+      )}
+    </aside>
+  );
+}
