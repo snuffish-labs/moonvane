@@ -21,7 +21,8 @@ import {
   buildSurfaceReply,
   type DiffSummary,
   diffSurfaceSummary,
-  revisedAs,
+  type Revised,
+  revisedAsOf,
   type SurfaceStateApi,
   useSurfaceState,
 } from "./state.js";
@@ -132,16 +133,13 @@ function RevisionBanner({
   );
 }
 
-const REVISED: Record<"changed" | "removed" | "unchanged", { label: string; tone?: "ok" | "warn" }> = {
+const REVISED: Record<Revised, { label: string; tone?: "ok" | "warn" }> = {
   changed: { label: "Changed", tone: "ok" },
   removed: { label: "Removed", tone: "warn" },
   unchanged: { label: "Not changed" },
 };
 
-type Revision = { surface: DslNode; data: JsonObject };
-
-function RevisedBadge({ target, previous, current }: { target: string; previous: Revision; current: Revision }) {
-  const revised = revisedAs(target, previous, current);
+function RevisedBadge({ revised }: { revised: Revised | null }) {
   if (!revised) return null;
   const { label, tone } = REVISED[revised];
   return (
@@ -157,18 +155,14 @@ function RevisedBadge({ target, previous, current }: { target: string; previous:
  */
 function PreviousReplySummary({
   reply,
-  previousSurface,
-  previousData,
-  current,
+  revisedAs,
   state,
 }: {
   reply: SurfaceReply;
-  previousSurface: DslNode | null;
-  previousData: JsonObject;
-  current: Revision;
+  /** What this revision did to the element a target names; null without a previous revision. */
+  revisedAs: ((target: string) => Revised | null) | null;
   state: SurfaceStateApi;
 }) {
-  const previous = previousSurface && { surface: previousSurface, data: previousData };
   const carried = Object.entries(state.carriedTokens).filter(([name, value]) => state.draft.tokens[name] === value);
   const comments = reply.comments ?? [];
   const edits = reply.edits ?? [];
@@ -181,7 +175,7 @@ function PreviousReplySummary({
           <li key={`comment:${c.target}`}>
             <span className="kd-surf-mono">@{c.target}</span>
             <span className="kd-surf-carry-text">{c.note}</span>
-            {previous && <RevisedBadge target={c.target} previous={previous} current={current} />}
+            {revisedAs && <RevisedBadge revised={revisedAs(c.target)} />}
           </li>
         ))}
         {edits.map((e) => (
@@ -190,7 +184,7 @@ function PreviousReplySummary({
             <span className="kd-surf-carry-text">
               “{e.before}” to “{e.after}”
             </span>
-            {previous && <RevisedBadge target={e.target} previous={previous} current={current} />}
+            {revisedAs && <RevisedBadge revised={revisedAs(e.target)} />}
           </li>
         ))}
         {reply.note && (
@@ -303,6 +297,9 @@ function EmptySurfaceView({ streaming, diagnostics }: { streaming: boolean; diag
   );
 }
 
+// One object, so a revision without previous data doesn't recompute its diff on every render.
+const NO_DATA: JsonObject = {};
+
 function useDiffSummary(
   previousSurface: DslNode | null,
   previousData: JsonObject,
@@ -325,7 +322,7 @@ export function SurfaceRenderer({
   streaming = false,
   data = {},
   previousSurface = null,
-  previousData = {},
+  previousData = NO_DATA,
   previousReply = null,
   commandSessionId,
   onReply,
@@ -344,6 +341,10 @@ export function SurfaceRenderer({
   // Read-only replay (History) shows the surface as it was sent, without the carried-over changes.
   const state = useSurfaceState(node, readOnly ? null : previousReply);
   const diffSummary = useDiffSummary(previousSurface, previousData, node, data);
+  const revisedAs = useMemo(
+    () => (previousReply && previousSurface && node ? revisedAsOf(previousSurface, previousData, node, data) : null),
+    [previousReply, previousSurface, previousData, node, data],
+  );
   const flags = useMemo(() => (node ? scanSurfaceFlags(node) : { hasFrames: false, hasEditable: false }), [node]);
 
   const sendReply = useCallback(
@@ -487,13 +488,7 @@ export function SurfaceRenderer({
         diffSummary={diffSummary}
       />
       {previousReply && !effectiveReadOnly && (
-        <PreviousReplySummary
-          reply={previousReply}
-          previousSurface={previousSurface}
-          previousData={previousData}
-          current={{ surface: node, data }}
-          state={state}
-        />
+        <PreviousReplySummary reply={previousReply} revisedAs={revisedAs} state={state} />
       )}
       {!streaming && resolved.diagnostics.length > 0 && (
         <div className="kd-surf-diag" role="alert">

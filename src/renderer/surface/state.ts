@@ -5,6 +5,7 @@ import {
   type DslNode,
   type DslValue,
   dslValueToJson,
+  evalBoolExpr,
   extractInitialUi,
   extractTokens,
   type JsonObject,
@@ -53,10 +54,17 @@ function shownValue(val: DslValue, data: JsonObject): JsonValue {
 
 type NodePrint = { kind: string; own: string; subtree: string };
 
+/** Whether a `when` block shows its children with this data; null for any other node. */
+function shownWhen(node: DslNode, data: JsonObject): boolean | null {
+  if (node.kind !== "when") return null;
+  const expr = node.args[0] ?? node.props.expr;
+  return expr?.kind === "string" ? evalBoolExpr(expr.value, { data, ui: {} }).value : null;
+}
+
 /**
  * Fingerprints each node with an id for revision diffs, by itself (`own`) and with all inside it (`subtree`): its kind,
- * args and props with `$data` bindings resolved, and the data of the `each` loops around it, so a node whose shown data
- * changed between revisions counts as changed. Returns the root's subtree print.
+ * args and props with `$data` bindings resolved, whether a `when` shows, and the data of the `each` loops around it, so
+ * a node whose shown data changed between revisions counts as changed. Returns the root's subtree print.
  */
 function printNodes(node: DslNode, data: JsonObject, loops: readonly JsonValue[], out: Map<string, NodePrint>): string {
   const props: Record<string, JsonValue> = {};
@@ -64,13 +72,16 @@ function printNodes(node: DslNode, data: JsonObject, loops: readonly JsonValue[]
     const val = node.props[key];
     if (val) props[key] = shownValue(val, data);
   }
-  const own = JSON.stringify([node.kind, node.args.map((arg) => shownValue(arg, data)), props, loops]);
+  const args = node.args.map((arg) => shownValue(arg, data));
+  const own = JSON.stringify([node.kind, args, props, shownWhen(node, data), loops]);
   const print: NodePrint = { kind: node.kind, own, subtree: own };
   // Set before the children so the map keeps document order.
   if (node.id) out.set(node.id, print);
   const source = node.props.in ?? node.props.from ?? node.args[0];
   const inner = node.kind === "each" && source ? [...loops, shownValue(source, data)] : loops;
-  print.subtree = JSON.stringify([own, node.children.map((child) => printNodes(child, data, inner, out))]);
+  // Joined, not stringified again: escaping each level's prints anew would grow them exponentially with depth.
+  const children = node.children.map((child) => printNodes(child, data, inner, out));
+  print.subtree = `(${own}${children.join("")})`;
   return print.subtree;
 }
 
@@ -110,26 +121,32 @@ export function diffSurfaceSummary(
   return { marks, added, changed, removed };
 }
 
+export type Revised = "changed" | "removed" | "unchanged";
+
 /**
- * What a revision did to an element a reply named by `@id` (a code comment adds `:start-end`): changed it, the data it
- * shows or anything inside it, removed it, or left it as it was. The surface's own id changes between revisions, so it
- * compares the roots. Null when the previous revision had no such element.
+ * Compares two revisions, each with the `$data` it showed, and returns what the later one did to an element a reply
+ * named by `@id` (a code comment adds `:start-end`): changed it, the data it shows or anything inside it, removed it, or
+ * left it as it was. The surface's own id changes between revisions, so it compares the roots. Null when the previous
+ * revision had no such element.
  */
-export function revisedAs(
-  target: string,
-  previous: { surface: DslNode; data: JsonObject },
-  current: { surface: DslNode; data: JsonObject },
-): "changed" | "removed" | "unchanged" | null {
-  const id = target.split(":")[0] ?? target;
+export function revisedAsOf(
+  previous: DslNode,
+  previousData: JsonObject,
+  current: DslNode,
+  data: JsonObject,
+): (target: string) => Revised | null {
   const before = new Map<string, NodePrint>();
-  const previousRoot = printNodes(previous.surface, previous.data, [], before);
+  const previousRoot = printNodes(previous, previousData, [], before);
   const after = new Map<string, NodePrint>();
-  const currentRoot = printNodes(current.surface, current.data, [], after);
-  const was = id === previous.surface.id ? previousRoot : before.get(id)?.subtree;
-  if (was === undefined) return null;
-  const now = id === previous.surface.id ? currentRoot : after.get(id)?.subtree;
-  if (now === undefined) return "removed";
-  return was === now ? "unchanged" : "changed";
+  const currentRoot = printNodes(current, data, [], after);
+  return (target) => {
+    const id = target.split(":")[0] ?? target;
+    const was = id === previous.id ? previousRoot : before.get(id)?.subtree;
+    if (was === undefined) return null;
+    const now = id === previous.id ? currentRoot : after.get(id)?.subtree;
+    if (now === undefined) return "removed";
+    return was === now ? "unchanged" : "changed";
+  };
 }
 
 function changedTokensOf(

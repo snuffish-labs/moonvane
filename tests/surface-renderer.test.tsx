@@ -177,14 +177,16 @@ describe("SurfaceRenderer", () => {
       code id="changed" lang=ts value=$data.changed
       code id="same" lang=ts value=$data.same
       each in=$data.rows { text id="row" $item.name }
+      vstack id="alerts" { when "$data.errors > 0" { text "Has errors" } }
     }`).surface!;
     const v2 = parseAndValidateSurface(`surface "snip-v2" title="Snip" replaces="snip" wait=true {
       code id="changed" lang=ts value=$data.changed
       code id="same" lang=ts value=$data.same
       each in=$data.rows { text id="row" $item.name }
+      vstack id="alerts" { when "$data.errors > 0" { text "Has errors" } }
     }`).surface!;
-    const previousData = { changed: "const a = 1;", same: "const b = 2;", rows: [{ name: "one" }] };
-    const data = { changed: "const a = 2;", same: "const b = 2;", rows: [{ name: "uno" }] };
+    const previousData = { changed: "const a = 1;", same: "const b = 2;", rows: [{ name: "one" }], errors: 3 };
+    const data = { changed: "const a = 2;", same: "const b = 2;", rows: [{ name: "uno" }], errors: 0 };
 
     it("marks a node changed in Diff when the data it shows changed, and not when it didn't", () => {
       const { container } = render(
@@ -210,6 +212,7 @@ describe("SurfaceRenderer", () => {
         comments: [
           { target: "changed:1", note: "Bump it" },
           { target: "same", note: "Fine" },
+          { target: "alerts", note: "Fix the errors" },
         ],
       };
       render(
@@ -227,7 +230,7 @@ describe("SurfaceRenderer", () => {
         within(summary)
           .getAllByRole("listitem")
           .map((li) => li.textContent),
-      ).toEqual(["@changed:1Bump itChanged", "@sameFineNot changed"]);
+      ).toEqual(["@changed:1Bump itChanged", "@sameFineNot changed", "@alertsFix the errorsChanged"]);
     });
   });
 
