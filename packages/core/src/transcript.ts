@@ -1,5 +1,14 @@
 import { type ContentPart, type StreamChunk, StreamProcessor, type UIMessage } from "@tanstack/ai";
-import { BASH_FLAG, type BashResult, type ImageInput, NOTICE_FLAG } from "./protocol.js";
+import {
+  BASH_FLAG,
+  type BashResult,
+  type ImageInput,
+  NOTICE_FLAG,
+  STEERED_FLAG,
+  TURN_FLAG,
+  type TurnEnd,
+  type TurnInfo,
+} from "./protocol.js";
 
 const MESSAGE_LIMIT = 500;
 
@@ -18,7 +27,7 @@ export class Transcript {
 
   /** Images come first, as the browser shows them above the text. `id` is the message's id in the stored session. */
   addUser(text: string, images: ImageInput[] = [], id?: string): void {
-    this.addSteered(text, images, id);
+    this.pushUser(text, images, id);
     this.proc.prepareAssistantMessage();
   }
 
@@ -26,7 +35,12 @@ export class Transcript {
    * A message sent into the running turn. It keeps the turn's stream state: resetting it, as a new turn does, would
    * cut off the tool calls and text still streaming.
    */
-  addSteered(text: string, images: ImageInput[] = [], id?: string): void {
+  addSteered(text: string, images: ImageInput[], id: string): void {
+    this.pushUser(text, images, id);
+    this.flag(id, STEERED_FLAG, true);
+  }
+
+  private pushUser(text: string, images: ImageInput[], id?: string): void {
     if (!images.length) this.proc.addUserMessage(text, id);
     else {
       const parts: ContentPart[] = images.map((i) => ({
@@ -37,6 +51,32 @@ export class Transcript {
       this.proc.addUserMessage(parts, id);
     }
     this.trim();
+  }
+
+  /** The turn that user message `id` asked for starts. */
+  startTurn(id: string, at: number): void {
+    this.flag(id, TURN_FLAG, { startedAt: at } satisfies TurnInfo);
+  }
+
+  /** Claude Code goes on without a new message: the newest turn runs again. Its message's id, or null without one. */
+  resumeTurn(at: number): string | null {
+    const last = this.proc.getMessages().findLast((m) => m.metadata?.[TURN_FLAG]);
+    const info = last?.metadata?.[TURN_FLAG] as TurnInfo | undefined;
+    if (!last || !info) return null;
+    const { startedAt, endedAt } = info;
+    this.startTurn(last.id, endedAt === undefined ? startedAt : at - (endedAt - startedAt));
+    return last.id;
+  }
+
+  endTurn(id: string, at: number, end: TurnEnd): void {
+    const info = this.proc.getMessages().find((m) => m.id === id)?.metadata?.[TURN_FLAG] as TurnInfo | undefined;
+    if (info) this.flag(id, TURN_FLAG, { startedAt: info.startedAt, endedAt: at, end } satisfies TurnInfo);
+  }
+
+  private flag(id: string, flag: string, value: unknown): void {
+    this.proc.setMessages(
+      this.proc.getMessages().map((m) => (m.id === id ? { ...m, metadata: { ...m.metadata, [flag]: value } } : m)),
+    );
   }
 
   /** A `! <cmd>` run starts: the command shows as the user's message. */

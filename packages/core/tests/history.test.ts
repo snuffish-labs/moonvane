@@ -14,6 +14,7 @@ import {
   sessionTitle,
   toUIMessages,
 } from "../src/history.js";
+import { TURN_FLAG, type TurnInfo } from "../src/protocol.js";
 
 const tempDir = () => mkdtempSync(join(tmpdir(), "core-history-"));
 
@@ -47,6 +48,61 @@ describe("history.ts", () => {
     // The tool result and the following text stay on the same assistant message.
     expect(out[1]!.parts.map((p) => p.type)).toEqual(["thinking", "tool-call", "tool-result", "text"]);
     expect(JSON.stringify(out)).not.toContain("subagent chatter");
+  });
+
+  describe("a stored turn's times", () => {
+    const at = (time: string, m: SessionMessage) => ({ ...m, timestamp: `2026-12-21T${time}.000Z` }) as SessionMessage;
+    const ms = (time: string) => Date.parse(`2026-12-21T${time}.000Z`);
+    const text = (t: string) => [{ type: "text", text: t }];
+    const turnOf = (msgs: SessionMessage[]) => toUIMessages(msgs).find((m) => m.role === "user")?.metadata?.[TURN_FLAG];
+    const asked = at("10:00:00", msg("user", "u1", "Fix it"));
+
+    it("come from its entries, up to the user's next message", () => {
+      const out = toUIMessages([
+        asked,
+        at("10:01:00", msg("assistant", "a1", text("Looking"))),
+        at("10:04:00", msg("assistant", "a2", text("Fixed"))),
+        at("11:00:00", msg("user", "u2", "Thanks")),
+      ]);
+      expect(out.filter((m) => m.role === "user").map((m) => m.metadata?.[TURN_FLAG])).toEqual([
+        { startedAt: ms("10:00:00"), endedAt: ms("10:04:00"), end: "done" },
+        undefined,
+      ]);
+    });
+
+    it("say it was stopped, and leave Claude Code's own line about it out of the chat", () => {
+      const msgs = [
+        asked,
+        at("10:01:00", msg("assistant", "a1", text("Looking"))),
+        at("10:02:00", msg("user", "x", text("[Request interrupted by user for tool use]"))),
+      ];
+      expect(turnOf(msgs)).toEqual({ startedAt: ms("10:00:00"), endedAt: ms("10:02:00"), end: "stopped" });
+      expect(JSON.stringify(toUIMessages(msgs))).not.toContain("interrupted");
+    });
+
+    it("say it broke when the last entry is Claude Code's API error", () => {
+      const broke = at("10:03:00", msg("assistant", "a1", text("API Error: 529 overloaded_error")));
+      (broke.message as { model?: string }).model = "<synthetic>";
+      expect(turnOf([asked, broke])).toMatchObject({ endedAt: ms("10:03:00"), end: "error" });
+    });
+
+    it("don't count the wait before Claude Code went on by itself", () => {
+      const turn = turnOf([
+        asked,
+        at("10:02:00", msg("assistant", "a1", text("Started a build"))),
+        at("11:00:00", msg("user", "n", "<task-notification>done</task-notification>")),
+        at("11:01:00", msg("assistant", "a2", text("It passed"))),
+      ]) as TurnInfo;
+      expect(turn.endedAt).toBe(ms("11:01:00"));
+      expect((turn.endedAt ?? 0) - turn.startedAt).toBe(3 * 60_000);
+    });
+
+    it("are left out when an entry has none, and for a ! command", () => {
+      expect(turnOf([asked, msg("assistant", "a1", text("Hi"))])).toBeUndefined();
+      const bash = at("10:00:00", msg("user", "b", "<bash-input>ls</bash-input>"));
+      const output = at("10:00:05", msg("user", "o", "<bash-stdout>a.txt</bash-stdout>"));
+      expect(turnOf([bash, output])).toBeUndefined();
+    });
   });
 
   it("listHistory leaves out sessions with no folder and sorts newest first", async () => {

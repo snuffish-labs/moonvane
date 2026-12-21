@@ -928,7 +928,7 @@ Two sides* ([decision 0046](../decisions/0046-chat-in-two-sides.md)); tracking i
 - ✓ **CT0.** Decide and plan: decision 0046, this section, the glossary's words and the board renders
   ([#936](https://github.com/snuffish-labs/moonvane/issues/936)).
 
-- **CT1.** Know when each turn started and how it ended
+- ✓ **CT1.** Know when each turn started and how it ended
   ([#937](https://github.com/snuffish-labs/moonvane/issues/937)).
 
 - **CT2.** Lay the chat out in two sides

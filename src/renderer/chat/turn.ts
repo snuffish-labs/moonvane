@@ -1,6 +1,7 @@
 // How Claude's side of a turn reads: each tool call as one line, its status, and which text part is the turn's
 // final reply. Pure, so the chat column (0d4c2c) and the tests share it.
 
+import { STEERED_FLAG, TURN_FLAG, type TurnInfo } from "@moonvane/core/protocol";
 import type { MessagePart, UIMessage } from "@tanstack/ai";
 
 export type ToolCall = Extract<MessagePart, { type: "tool-call" }>;
@@ -128,4 +129,58 @@ export function turnBlocks(message: UIMessage, live: boolean, replies: ReadonlyS
   });
   flush();
   return out;
+}
+
+/** One turn: the user's message, everything until their next one, and how it went. */
+export interface Turn {
+  /** The user's message; null for what stands before the first one, such as a trimmed log's leading reply. */
+  user: UIMessage | null;
+  /** Claude's messages, the session's notes, and messages of yours sent into the running turn. */
+  rest: UIMessage[];
+  /** Null for a `! <cmd>` run, which asks Claude nothing, and where the times aren't known. */
+  info: TurnInfo | null;
+}
+
+/** The conversation as turns, oldest first, every message in exactly one. */
+export function groupTurns(messages: readonly UIMessage[]): Turn[] {
+  const out: Turn[] = [];
+  for (const m of messages) {
+    const open = out.at(-1);
+    if (m.role === "user" && !(open && m.metadata?.[STEERED_FLAG])) {
+      out.push({ user: m, rest: [], info: (m.metadata?.[TURN_FLAG] as TurnInfo | undefined) ?? null });
+    } else if (open) open.rest.push(m);
+    else out.push({ user: null, rest: [m], info: null });
+  }
+  return out;
+}
+
+const MINUTE = 60_000;
+
+/** `40 s`, `14 min`, `1 h 5 min`. */
+function lasted(ms: number): string {
+  if (ms < MINUTE) return `${Math.round(ms / 1000)} s`;
+  const minutes = Math.round(ms / MINUTE);
+  const hours = Math.floor(minutes / 60);
+  if (hours === 0) return `${minutes} min`;
+  return minutes % 60 ? `${hours} h ${minutes % 60} min` : `${hours} h`;
+}
+
+/** The time of day, with `yesterday` or the date when it wasn't today. */
+function clockTime(at: number, now: number): string {
+  const then = new Date(at);
+  const time = then.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  const today = new Date(now);
+  if (then.toDateString() === today.toDateString()) return time;
+  today.setDate(today.getDate() - 1);
+  if (then.toDateString() === today.toDateString()) return `${time} yesterday`;
+  return `${time}, ${then.toLocaleDateString([], { day: "numeric", month: "short" })}`;
+}
+
+/** `Done in 14 min · 10:19`, or that you stopped it or it broke, and after how long; null while the turn runs. */
+export function turnEnding({ startedAt, endedAt, end }: TurnInfo, now: number): string | null {
+  if (endedAt === undefined || end === undefined) return null;
+  const time = clockTime(endedAt, now);
+  const took = lasted(endedAt - startedAt);
+  if (end === "done") return `Done in ${took} · ${time}`;
+  return `${end === "stopped" ? "You stopped it" : "Ended with an error"} after ${took} · ${time}`;
 }

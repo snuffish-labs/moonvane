@@ -432,10 +432,20 @@ export const IMAGE_CAPS = {
   imagesTotalChars: 9_000_000,
 } as const;
 
-/** Metadata flag on the system messages that carry a notice ("Stopped.", token rejected, ...). */
+/** Metadata flag on the system messages that carry a notice (a turn's error, token rejected, ...). */
 export const NOTICE_FLAG = "vcNotice";
 /** Metadata flag on the system message that carries a `! <cmd>` result (a BashResult under the flag). */
 export const BASH_FLAG = "vcBash";
+/** Metadata flag on a user message: how the turn it started went (a TurnInfo under the flag). */
+export const TURN_FLAG = "mvTurn";
+/**
+ * A turn's times, in ms since the epoch. `endedAt` and `end` are missing while it runs. When Claude Code goes on by
+ * itself after the end (a background task finished), `startedAt` moves, so the idle time between never counts.
+ */
+export type TurnInfo = { startedAt: number; endedAt?: number; end?: TurnEnd };
+export type TurnEnd = "done" | "stopped" | "error";
+/** Metadata flag on a user message sent into a running turn: it belongs to that turn. */
+export const STEERED_FLAG = "mvSteered";
 export type BashResult = { command: string; output: string; exitCode: number | null; timedOut: boolean };
 
 /** Permission modes a session starts in or switches to; bypassPermissions and dontAsk are left out on purpose. */

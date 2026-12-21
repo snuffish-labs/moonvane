@@ -11,6 +11,9 @@ import {
   type SessionMatch,
   type SessionPreview,
   type StoredSession,
+  TURN_FLAG,
+  type TurnEnd,
+  type TurnInfo,
 } from "./protocol.js";
 
 /** Sessions the History panel lists, and the messages a preview or a switch loads. */
@@ -124,6 +127,9 @@ function resultText(content: unknown): string {
 const blocksOf = (content: unknown): Block[] =>
   typeof content === "string" ? [{ type: "text", text: content }] : Array.isArray(content) ? (content as Block[]) : [];
 
+/** What Claude Code writes as the user's message when they stop a turn. */
+const INTERRUPTED = /^\[Request interrupted by user[^\]]*\]$/;
+
 /** One block of a user entry as a part; a tool result goes to `open`, the assistant message that made the call. */
 function userPart(b: Block, open: UIMessage | null): MessagePart | null {
   if (b.type === "tool_result") {
@@ -139,6 +145,7 @@ function userPart(b: Block, open: UIMessage | null): MessagePart | null {
   if (b.type !== "text" || typeof b.text !== "string") return null;
   const bash = BASH_INPUT.exec(b.text);
   if (bash) return { type: "text", content: `! ${unescapeTags(bash[1] ?? "")}` };
+  if (INTERRUPTED.test(b.text.trim())) return null;
   return b.text.trim() && !HARNESS.test(b.text) ? { type: "text", content: b.text } : null;
 }
 
@@ -157,6 +164,61 @@ function assistantPart(b: Block): MessagePart | null {
   };
 }
 
+/** The model Claude Code names on the messages it writes itself, such as an API error. */
+const SYNTHETIC = "<synthetic>";
+
+/** When a stored entry was written. The SDK hands `timestamp` over but leaves it out of its types. */
+function writtenAt(m: SessionMessage): number | null {
+  const at = Date.parse(String((m as { timestamp?: unknown }).timestamp));
+  return Number.isNaN(at) ? null : at;
+}
+
+/** How each stored turn went, read from the times of its entries; a turn with an entry without a time gets none. */
+class StoredTurns {
+  private turn: { message: UIMessage; startedAt: number; last: number; end: TurnEnd } | null = null;
+
+  /** `message` is the user's and starts a turn; a `! <cmd>` run asks Claude nothing, so it starts none. */
+  start(message: UIMessage, at: number | null): void {
+    this.close();
+    const first = message.parts[0];
+    const bash = first?.type === "text" && first.content.startsWith("! ");
+    this.turn = at === null || bash ? null : { message, startedAt: at, last: at, end: "done" };
+  }
+
+  /** An entry of the open turn. `resumes`: Claude Code itself went on after a wait, which doesn't count as work. */
+  entry(at: number | null, how: EntryKind | null): void {
+    if (!this.turn || !how) return;
+    if (at === null || at < this.turn.last) {
+      this.turn = null;
+      return;
+    }
+    if (how.resumes) this.turn.startedAt += at - this.turn.last;
+    this.turn.last = at;
+    this.turn.end = how.end ?? "done";
+  }
+
+  close(): void {
+    const t = this.turn;
+    this.turn = null;
+    if (!t || t.last === t.startedAt) return;
+    t.message.metadata = { [TURN_FLAG]: { startedAt: t.startedAt, endedAt: t.last, end: t.end } satisfies TurnInfo };
+  }
+}
+
+type EntryKind = { resumes?: boolean; end?: TurnEnd };
+
+/** What a user entry without words of the user's says about the turn: they stopped it, a tool answered, or a wake-up. */
+function userEntryKind(blocks: Block[]): EntryKind {
+  if (blocks.some((b) => typeof b.text === "string" && INTERRUPTED.test(b.text.trim()))) return { end: "stopped" };
+  return { resumes: !blocks.some((b) => b.type === "tool_result") };
+}
+
+/** What Claude's entry says about the turn; null for a line Claude Code wrote itself that isn't an API error. */
+function assistantEntryKind(m: SessionMessage, blocks: Block[]): EntryKind | null {
+  if ((m.message as { model?: unknown } | undefined)?.model !== SYNTHETIC) return {};
+  return blocks.some((b) => typeof b.text === "string" && b.text.startsWith("API Error")) ? { end: "error" } : null;
+}
+
 /**
  * A stored session as the chat's UIMessages: user text, Claude's text, thinking and tool calls with
  * their results. Subagent turns and harness wrappers are left out; images become "[image]";
@@ -165,23 +227,29 @@ function assistantPart(b: Block): MessagePart | null {
 export function toUIMessages(msgs: SessionMessage[], limit = MESSAGE_LIMIT): UIMessage[] {
   const out: UIMessage[] = [];
   let open: UIMessage | null = null;
+  const turns = new StoredTurns();
   for (const m of msgs) {
     if (m.parent_tool_use_id) continue;
+    const at = writtenAt(m);
     const blocks = blocksOf((m.message as { content?: unknown } | undefined)?.content);
     if (m.type === "user") {
       const parts = blocks.flatMap((b) => userPart(b, open) ?? []);
       if (parts.length) {
-        out.push({ id: m.uuid, role: "user", parts });
+        const message: UIMessage = { id: m.uuid, role: "user", parts };
+        out.push(message);
+        turns.start(message, at);
         open = null;
-      }
+      } else turns.entry(at, userEntryKind(blocks));
     } else if (m.type === "assistant") {
       if (!open) {
         open = { id: m.uuid, role: "assistant", parts: [] };
         out.push(open);
       }
       open.parts.push(...blocks.flatMap((b) => assistantPart(b) ?? []));
+      turns.entry(at, assistantEntryKind(m, blocks));
     }
   }
+  turns.close();
   const all = out.filter((m) => m.parts.length > 0);
   return all.length > limit ? all.slice(all.length - limit) : all;
 }
