@@ -170,10 +170,24 @@ function makeInitialDraft(ui: JsonObject, tokens: Record<string, string>): Surfa
   };
 }
 
+/** The user's token changes from the reply to the previous revision that still apply: tokens this one keeps, at another value. */
+function carriedTokensOf(
+  previousReply: SurfaceReply | null,
+  initial: Readonly<Record<string, string>>,
+): Record<string, string> {
+  const carried: Record<string, string> = {};
+  for (const [name, value] of Object.entries(previousReply?.tokens ?? {})) {
+    if (name in initial && initial[name] !== value) carried[name] = value;
+  }
+  return carried;
+}
+
 export type SurfaceStateApi = {
   draft: SurfaceDraft;
   initialUi: JsonObject;
   initialTokens: Record<string, string>;
+  /** Token changes carried over from the reply to the previous revision, which the draft starts with. */
+  carriedTokens: Record<string, string>;
   setUiKey: (path: readonly string[], value: JsonValue) => void;
   runUiCall: (action: Extract<DslValue, { kind: "call" }>) => void;
   togglePick: (optionId: string, multi: boolean) => void;
@@ -206,12 +220,18 @@ function mergeDefaults<T extends Record<string, unknown>>(current: T, prevInitia
   return merged as T;
 }
 
-/** Manages all interactive `$ui` and draft reply state for a single rendered DSL surface. */
-export function useSurfaceState(surface: DslNode | null): SurfaceStateApi {
+/**
+ * Manages all interactive `$ui` and draft reply state for a single rendered DSL surface. With `previousReply`, the
+ * user's reply to the revision this one replaces, the draft starts with the token changes that still apply.
+ */
+export function useSurfaceState(surface: DslNode | null, previousReply: SurfaceReply | null = null): SurfaceStateApi {
   const surfaceId = surface?.id ?? null;
   const initialUi = useMemo(() => (surface ? extractInitialUi(surface) : {}), [surface]);
   const initialTokens = useMemo(() => (surface ? extractTokens(surface) : {}), [surface]);
-  const [draft, setDraft] = useState<SurfaceDraft>(() => makeInitialDraft(initialUi, initialTokens));
+  const carriedTokens = useMemo(() => carriedTokensOf(previousReply, initialTokens), [previousReply, initialTokens]);
+  const [draft, setDraft] = useState<SurfaceDraft>(() =>
+    makeInitialDraft(initialUi, { ...initialTokens, ...carriedTokens }),
+  );
   const prevRef = useRef<{ id: string | null; ui: JsonObject; tokens: Record<string, string> }>({
     id: surfaceId,
     ui: initialUi,
@@ -229,8 +249,8 @@ export function useSurfaceState(surface: DslNode | null): SurfaceStateApi {
       }));
       return;
     }
-    setDraft(makeInitialDraft(initialUi, initialTokens));
-  }, [surfaceId, initialUi, initialTokens]);
+    setDraft(makeInitialDraft(initialUi, { ...initialTokens, ...carriedTokens }));
+  }, [surfaceId, initialUi, initialTokens, carriedTokens]);
 
   const setUiKey = useCallback((path: readonly string[], value: JsonValue) => {
     const key = path[0];
@@ -318,6 +338,7 @@ export function useSurfaceState(surface: DslNode | null): SurfaceStateApi {
     draft,
     initialUi,
     initialTokens,
+    carriedTokens,
     setUiKey,
     runUiCall,
     togglePick,

@@ -13,10 +13,17 @@ import {
   validateSurface,
 } from "@kladler/dsl";
 import { type KeyboardEvent, useCallback, useDeferredValue, useEffect, useMemo, useState } from "react";
+import { Button } from "../../ui/components/Button.js";
 import { onSurfaceCommand, type SurfaceCommand } from "../session/surface-commands.js";
 import { type HostActionVerb, NodeView, type RenderCtx } from "./primitives.js";
 import { CommentEditorBar, SurfaceFooter, SurfaceHeader } from "./SurfaceToolbar.js";
-import { buildSurfaceReply, diffSurfaceSummary, type SurfaceStateApi, useSurfaceState } from "./state.js";
+import {
+  buildSurfaceReply,
+  type DiffSummary,
+  diffSurfaceSummary,
+  type SurfaceStateApi,
+  useSurfaceState,
+} from "./state.js";
 import "./surface.css";
 
 export type SurfaceRendererProps = {
@@ -30,6 +37,8 @@ export type SurfaceRendererProps = {
   data?: JsonObject;
   /** Optional previous version of the surface to enable structural AST diff highlighting. */
   previousSurface?: DslNode | null;
+  /** The user's reply to `previousSurface`: its token changes carry over, and its comments and edits list above. */
+  previousReply?: SurfaceReply | null;
   /** When set (not undefined), subscribes to palette/command-line `SURFACE_COMMAND` events for this session. */
   commandSessionId?: string | null;
   /** Called when the user commits a blocking surface reply (Send / Accept recommended). */
@@ -117,6 +126,81 @@ function RevisionBanner({
         <span className="kd-surf-mono">Removed: {diffSummary.removed.map((r) => `@${r.id}`).join(", ")}</span>
       )}
     </div>
+  );
+}
+
+/** What the revision did to an element the last reply named, going by its `@id` (a code comment adds `:start-end`). */
+function revisedAs(target: string, diff: DiffSummary): { label: string; tone?: "ok" | "warn" } {
+  const id = target.split(":")[0] ?? target;
+  if (diff.removed.some((r) => r.id === id)) return { label: "Removed", tone: "warn" };
+  if (diff.marks.get(id) === "changed") return { label: "Changed", tone: "ok" };
+  return { label: "Not changed" };
+}
+
+function RevisedBadge({ target, diff }: { target: string; diff: DiffSummary }) {
+  const { label, tone } = revisedAs(target, diff);
+  return (
+    <span className="kd-surf-badge" data-tone={tone}>
+      {label}
+    </span>
+  );
+}
+
+/**
+ * The comments, copy edits, note and token changes of the user's reply to the previous revision, each comment and edit
+ * with what this revision did to its element, so the user can check Claude addressed them without scrolling back.
+ */
+function PreviousReplySummary({
+  reply,
+  diff,
+  state,
+}: {
+  reply: SurfaceReply;
+  diff: DiffSummary;
+  state: SurfaceStateApi;
+}) {
+  const carried = Object.entries(state.carriedTokens).filter(([name, value]) => state.draft.tokens[name] === value);
+  const comments = reply.comments ?? [];
+  const edits = reply.edits ?? [];
+  if (comments.length === 0 && edits.length === 0 && !reply.note && carried.length === 0) return null;
+  return (
+    <section className="kd-surf-carry" aria-label={`Your reply to ${reply.surfaceId}`}>
+      <span className="kd-surf-carry-head">Your reply to {reply.surfaceId}</span>
+      <ul className="kd-surf-carry-list">
+        {comments.map((c) => (
+          <li key={`comment:${c.target}`}>
+            <span className="kd-surf-mono">@{c.target}</span>
+            <span className="kd-surf-carry-text">{c.note}</span>
+            <RevisedBadge target={c.target} diff={diff} />
+          </li>
+        ))}
+        {edits.map((e) => (
+          <li key={`edit:${e.target}`}>
+            <span className="kd-surf-mono">@{e.target}</span>
+            <span className="kd-surf-carry-text">
+              “{e.before}” to “{e.after}”
+            </span>
+            <RevisedBadge target={e.target} diff={diff} />
+          </li>
+        ))}
+        {reply.note && (
+          <li>
+            <span className="kd-surf-carry-text">Note: {reply.note}</span>
+          </li>
+        )}
+        {carried.length > 0 && (
+          <li>
+            <span className="kd-surf-carry-text">
+              {carried.length === 1 ? "1 token change" : `${carried.length} token changes`} carried over (
+              {carried.map(([name]) => name).join(", ")})
+            </span>
+            <Button variant="quiet" onClick={state.resetTokens}>
+              Reset tokens
+            </Button>
+          </li>
+        )}
+      </ul>
+    </section>
   );
 }
 
@@ -216,6 +300,7 @@ export function SurfaceRenderer({
   streaming = false,
   data = {},
   previousSurface = null,
+  previousReply = null,
   commandSessionId,
   onReply,
   onAction,
@@ -230,7 +315,8 @@ export function SurfaceRenderer({
   );
   const node = useStableStreamingNode(resolved.node, streaming);
   const summary = useMemo(() => (node ? extractSurfaceSummary(node) : null), [node]);
-  const state = useSurfaceState(node);
+  // Read-only replay (History) shows the surface as it was sent, without the carried-over changes.
+  const state = useSurfaceState(node, readOnly ? null : previousReply);
   const diffSummary = useMemo(
     () => (node ? diffSurfaceSummary(previousSurface, node) : { marks: new Map(), added: 0, changed: 0, removed: [] }),
     [previousSurface, node],
@@ -377,6 +463,9 @@ export function SurfaceRenderer({
         previousSurface={previousSurface}
         diffSummary={diffSummary}
       />
+      {previousReply && !effectiveReadOnly && (
+        <PreviousReplySummary reply={previousReply} diff={diffSummary} state={state} />
+      )}
       {!streaming && resolved.diagnostics.length > 0 && (
         <div className="kd-surf-diag" role="alert">
           {resolved.diagnostics.map((d) => (

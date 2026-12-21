@@ -1283,6 +1283,7 @@ export async function retry<T>(fn: () => Promise<T>, tries = 3): Promise<T> {
         />
         <SurfaceRenderer
           previousSurface={GALLERY_PREV_REVISION}
+          previousReply={GALLERY_PREV_REPLY}
           data={{ usage: [12, 19, 25, 22, 34, 41] }}
           dsl={`
             surface "billing-v2" title="Usage card revision" slot=stage wait=true replaces="billing-v1" {
@@ -1331,6 +1332,16 @@ const GALLERY_PREV_REVISION = parseAndValidateSurface(`
     }
   }
 `).surface;
+
+const GALLERY_PREV_REPLY = {
+  surfaceId: "billing-v1",
+  comments: [
+    { target: "legacy-beta", note: "Drop the beta badge" },
+    { target: "usage-cta", note: "Say what the cap does" },
+  ],
+  edits: [{ target: "usage-note", before: "Double-click to edit copy.", after: "Double-click any text to edit it." }],
+  note: "Show the trend too",
+};
 
 function GalleryNativeSession() {
   const [client] = useState(() => {

@@ -68,6 +68,7 @@ type LiveEntry = {
   dsl: string;
   surface: DslNode;
   previousSurface?: DslNode;
+  previousReply?: SurfaceReply;
   summary: SurfaceSummary;
   data: JsonObject;
   asker: PendingAsker;
@@ -106,6 +107,7 @@ function toSnapshotItem(entry: LiveEntry): SurfaceSnapshotItem {
     rev: entry.rev,
     surface: entry.surface,
     ...(entry.previousSurface ? { previousSurface: entry.previousSurface } : {}),
+    ...(entry.previousReply ? { previousReply: entry.previousReply } : {}),
     summary: entry.summary,
     data: entry.data,
     asker: entry.asker,
@@ -175,6 +177,7 @@ export class SurfaceBroker {
     const id = summary.id;
     const prevKey = input.replaces ?? summary.replaces ?? id;
     const previousSurface = this.live.get(prevKey)?.surface ?? this.history.get(prevKey);
+    const previousReply = previousSurface ? this.lastReplies.get(prevKey) : undefined;
     const prevRev = this.live.get(id)?.rev ?? (previousSurface ? 1 : 0);
     const rev = prevRev + 1;
 
@@ -191,6 +194,7 @@ export class SurfaceBroker {
       dsl: input.dsl,
       surface: validated.surface,
       ...(previousSurface ? { previousSurface } : {}),
+      ...(previousReply ? { previousReply } : {}),
       summary,
       data: input.data ? { ...input.data } : {},
       asker,

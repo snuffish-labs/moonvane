@@ -55,7 +55,7 @@ Every primitive accepts the universal modifiers `id`, `gap` (`none`, `xs`, `sm`,
 
 | Primitive | Props | Notes |
 | --- | --- | --- |
-| `surface` | `title`, `slot` (`stage`, `inline`, `pane`), `wait`, `replaces` | Root node. `replaces` links to a previous surface id to enable the `Previous`, `Current` and `Diff` switcher. |
+| `surface` | `title`, `slot` (`stage`, `inline`, `pane`), `wait`, `replaces` | Root node. `replaces` links to a previous surface id to enable the `Previous`, `Current` and `Diff` switcher, and carries over the user's last reply to it (see [Revisions](#slots-persistence-and-replies)). |
 | `state` | freeform key/value pairs | Declares default `$ui.*` state owned by the renderer. |
 | `tokens` | freeform `--token "value"` entries | Scoped Mocka CSS variable overrides on the surface root. |
 | `when` | `expr` | Renders children when `expr` evaluates truthy against `$data`, `$ui`, `$item` and `$index`. |
@@ -103,6 +103,12 @@ Custom AG-UI event names live in `packages/core/src/surfaces/agui-events.ts`: `k
 - **Slots.** `stage` and `pane` surfaces render in `SurfaceStage` beside the chat (`src/renderer/session/SurfaceStage.tsx`).
   `inline` surfaces anchor inside `ChatLog` (`src/renderer/chat/ChatColumn.tsx`) and collapse into expandable answered
   pills once resolved.
+- **Revisions.** When Claude opens a surface that `replaces` another, `SurfaceBroker.open`
+  adds the user's last reply to the old one as `previousReply` on its `SurfaceSnapshotItem`, also after `--resume`
+  rehydrates the broker. `SurfaceRenderer` then starts the draft with that reply's token changes for tokens the new
+  surface still declares at another value, and lists its comments, copy edits, note and carried token changes above the
+  surface. Each comment and edit shows what the revision did to its element: Changed, Removed or Not changed. Reset
+  tokens drops the carried token changes. History's read-only replay shows neither.
 - **Persistence.** `SessionHub` appends surface snapshots and outcomes to `~/.kladler/surfaces/<sessionId>.jsonl`
   (override with `KLADLER_SURFACES_DIR`, `packages/core/src/surfaces/history-store.ts`). Reopening a session rehydrates
   closed surface history; History (`src/renderer/history/HistoryView.tsx`) replays recorded surfaces in read-only mode.

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { parseAndValidateSurface } from "@kladler/dsl";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SurfaceRenderer } from "../src/renderer/surface/SurfaceRenderer.js";
 
@@ -170,6 +170,76 @@ describe("SurfaceRenderer", () => {
     fireEvent.click(screen.getByRole("button", { name: "Diff" }));
     expect(container.querySelector('[data-node-id="t1"]')?.getAttribute("data-diff")).toBe("changed");
     expect(container.querySelector('[data-node-id="t2"]')?.getAttribute("data-diff")).toBe("added");
+  });
+
+  describe("a revision with the user's reply to the surface it replaces", () => {
+    const v1 = parseAndValidateSurface(`surface "card" title="Card" wait=true {
+      tokens {
+        --gap "8px"
+        --radius "4px"
+      }
+      text id="t1" "Old title"
+      text id="t2" "Body"
+      text id="t3" "Footer"
+    }`).surface!;
+    const v2 = parseAndValidateSurface(`surface "card-v2" title="Card" replaces="card" wait=true {
+      tokens {
+        --gap "8px"
+        --radius "6px"
+      }
+      text id="t1" "Title"
+      text id="t2" "Body"
+    }`).surface!;
+    const previousReply = {
+      surfaceId: "card",
+      comments: [
+        { target: "t2", note: "Warmer" },
+        { target: "t3", note: "Drop it" },
+      ],
+      edits: [{ target: "t1", before: "Old title", after: "Title" }],
+      tokens: { "--gap": "12px", "--radius": "6px", "--shadow": "none" },
+      note: "Keep it short",
+    };
+
+    it("lists its comments, edits and note with what the revision did to each element", () => {
+      render(<SurfaceRenderer surface={v2} previousSurface={v1} previousReply={previousReply} onReply={vi.fn()} />);
+      const summary = screen.getByRole("region", { name: "Your reply to card" });
+      expect(
+        within(summary)
+          .getAllByRole("listitem")
+          .map((li) => li.textContent),
+      ).toEqual([
+        "@t2WarmerNot changed",
+        "@t3Drop itRemoved",
+        "@t1“Old title” to “Title”Changed",
+        "Note: Keep it short",
+        "1 token change carried over (--gap)Reset tokens",
+      ]);
+    });
+
+    it("starts with its token changes that still apply, and Reset tokens drops them", () => {
+      const onReply = vi.fn();
+      render(<SurfaceRenderer surface={v2} previousSurface={v1} previousReply={previousReply} onReply={onReply} />);
+      fireEvent.click(screen.getByRole("button", { name: /^Send/ }));
+      expect(onReply.mock.lastCall?.[0]).toMatchObject({ surfaceId: "card-v2", tokens: { "--gap": "12px" } });
+
+      fireEvent.click(screen.getByRole("button", { name: "Reset tokens" }));
+      expect(screen.queryByText(/carried over/)).toBeNull();
+      fireEvent.click(screen.getByRole("button", { name: /^Send/ }));
+      expect(onReply.mock.lastCall?.[0]).not.toHaveProperty("tokens");
+    });
+
+    it("changes nothing without one, or in read-only replay", () => {
+      const onReply = vi.fn();
+      render(<SurfaceRenderer surface={v2} previousSurface={v1} onReply={onReply} />);
+      expect(screen.queryByRole("region", { name: /Your reply/ })).toBeNull();
+      fireEvent.click(screen.getByRole("button", { name: /^Send/ }));
+      expect(onReply.mock.lastCall?.[0]).toEqual({ surfaceId: "card-v2" });
+
+      cleanup();
+      render(<SurfaceRenderer surface={v2} previousSurface={v1} previousReply={previousReply} readOnly />);
+      expect(screen.queryByRole("region", { name: /Your reply/ })).toBeNull();
+    });
   });
 
   it("hides reply actions and edit/comment controls in readOnly replay mode", () => {
