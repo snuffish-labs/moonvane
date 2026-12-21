@@ -1,4 +1,5 @@
 import type { FileDiff, DiffLine as Line } from "@moonvane/core";
+import { lastLine, type Spot } from "./comments.js";
 
 /**
  * Unchanged lines a diff leaves out: before hunk `before` (or after the last hunk, when `before` is the hunk count),
@@ -23,6 +24,12 @@ export function gapsOf(file: FileDiff): Gap[] {
   });
   gaps.push({ before: file.hunks.length, from: next.new, to: null, offset: next.old - next.new });
   return gaps;
+}
+
+/** The gaps that hide some of the lines a comment is on, counted on its side. */
+export function gapsIn(file: FileDiff, at: Spot): Gap[] {
+  const line = (n: number, gap: Gap) => (at.removed ? n + gap.offset : n);
+  return gapsOf(file).filter((g) => line(g.from, g) <= lastLine(at) && (g.to === null || line(g.to, g) >= at.line));
 }
 
 /** A gap's lines, from the file's lines now; an empty list when the file ends where the last hunk does. */

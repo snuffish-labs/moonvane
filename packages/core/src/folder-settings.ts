@@ -5,6 +5,7 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { FolderSettings } from "./protocol.js";
+import { KIT_DIR, kitFiles } from "./surfaces/kit.js";
 
 /** Files and folders Claude Code loads from a project when its project settings are trusted. */
 const PROJECT_FILES = [
@@ -21,6 +22,13 @@ const PROJECT_FILES = [
 const SETTINGS_FILES = [".claude/settings.json", ".claude/settings.local.json"];
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+
+/** The project files the folder has. Its surface kit is MoonVane's own, and goes into Claude's prompt as CLAUDE.md does. */
+function presentFiles(cwd: string): string[] {
+  const kit = kitFiles(cwd);
+  const hasKit = kit.names.length > 0 || kit.error !== null;
+  return [...PROJECT_FILES.filter((f) => existsSync(join(cwd, f))), ...(hasKit ? [KIT_DIR] : [])];
+}
 
 /** A JSON file of the folder, or the reason it can't be read: a file we can't read may still load in Claude Code. */
 function readJson(cwd: string, file: string): { value: unknown } | { error: string } {
@@ -59,8 +67,9 @@ function mcpServersOf(mcp: unknown): FolderSettings["mcpServers"] {
 
 /** What trusting `cwd` would load. Empty `files`: the folder has no project settings, so there is nothing to ask. */
 export function folderSettings(cwd: string): FolderSettings {
-  const files = PROJECT_FILES.filter((f) => existsSync(join(cwd, f)));
-  const unreadable: string[] = [];
+  const files = presentFiles(cwd);
+  const kitError = kitFiles(cwd).error;
+  const unreadable = kitError ? [kitError] : [];
   const read = (file: string): unknown => {
     if (!files.includes(file)) return undefined;
     const r = readJson(cwd, file);
@@ -75,15 +84,13 @@ export function folderSettings(cwd: string): FolderSettings {
 /**
  * What a remembered "trust this folder" holds to (plan M2, S3): which project files exist and the exact bytes of the
  * ones that run or allow things (settings with hooks and permissions, MCP servers). Any change there asks again;
- * editing CLAUDE.md does not.
+ * editing CLAUDE.md or a surface template does not.
  */
 export function trustFingerprint(cwd: string): string {
   const hash = createHash("sha256");
-  for (const file of PROJECT_FILES) {
-    const path = join(cwd, file);
-    if (!existsSync(path)) continue;
+  for (const file of presentFiles(cwd)) {
     hash.update(`${file}\0`);
-    if (SETTINGS_FILES.includes(file) || file === ".mcp.json") hash.update(readFileSync(path)).update("\0");
+    if (SETTINGS_FILES.includes(file) || file === ".mcp.json") hash.update(readFileSync(join(cwd, file))).update("\0");
   }
   return hash.digest("hex");
 }

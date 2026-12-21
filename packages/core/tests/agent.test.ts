@@ -164,12 +164,16 @@ describe("agent.ts buildOptions", () => {
 
 describe("agent.ts settingSourcesFor (trust)", () => {
   it("bare start without trust loads user settings only", () => {
-    expect(settingSourcesFor(null, false)).toEqual(["user"]);
+    expect(settingSourcesFor(false)).toEqual(["user"]);
     expect(buildOptions(config({ trusted: false })).settingSources).toEqual(["user"]);
   });
-  it("trusted bare start and forked start include project and local", () => {
-    expect(settingSourcesFor(null, true)).toEqual(["user", "project", "local"]);
-    expect(settingSourcesFor("id", false)).toEqual(["user", "project", "local"]);
+  it("a trusted start includes project and local", () => {
+    expect(settingSourcesFor(true)).toEqual(["user", "project", "local"]);
+  });
+  it("a fork loads them only when the folder is trusted, as a bare start does", () => {
+    const forkOf = "11111111-2222-3333-4444-555555555555";
+    expect(buildOptions(config({ forkOf, trusted: false })).settingSources).toEqual(["user"]);
+    expect(buildOptions(config({ forkOf, trusted: true })).settingSources).toEqual(["user", "project", "local"]);
   });
 });
 
@@ -441,8 +445,8 @@ describe("agent.ts resume", () => {
       "project",
       "local",
     ]);
-    const fork = buildOptions(config({ resume: { id: ID, fork: true } }));
-    expect(fork).toMatchObject({ resume: ID, forkSession: true, settingSources: ["user", "project", "local"] });
+    const fork = buildOptions(config({ resume: { id: ID, fork: true }, trusted: false }));
+    expect(fork).toMatchObject({ resume: ID, forkSession: true, settingSources: ["user"] });
     expect(buildOptions(config({ forkOf: ID }))).toMatchObject({ resume: ID, forkSession: true });
     expect(buildOptions(config())).not.toHaveProperty("resume");
   });

@@ -16,6 +16,7 @@ import { type HostPort, runPool, type SessionRunOpts, trackTabPorts } from "../p
 import { PERMISSION_MODES, type PermissionMode } from "../protocol.js";
 import { createSurfaceFeature } from "../surfaces/feature.js";
 import { appendSurfaceRecord, readSurfaceRecords } from "../surfaces/history-store.js";
+import { readSurfaceKit } from "../surfaces/kit.js";
 import { connectHostPort, rememberedTrustOf } from "./host-port.js";
 import { SessionHub } from "./hub.js";
 
@@ -308,17 +309,18 @@ async function runSessionInner(opts: SessionRunOpts, errOut: (s: string) => void
 
   await hydrateHistory(hub, cwd, args);
 
-  const trusted = args.fork
-    ? true
-    : await askFolderTrust(hub, cwd, remembered, (dir, fp) => {
-        remembered.set(dir, fp);
-        opts.host.postMessage({ type: "trust", cwd: dir, fingerprint: fp });
-      });
+  const trusted = await askFolderTrust(hub, cwd, remembered, (dir, fp) => {
+    remembered.set(dir, fp);
+    opts.host.postMessage({ type: "trust", cwd: dir, fingerprint: fp });
+  });
 
   if (stopping) return donePromise;
   hub.setProjectSettings(trusted);
 
+  const kit = trusted ? readSurfaceKit(cwd) : null;
+  for (const problem of kit?.problems ?? []) hub.notice(`Claude won't see a surface file of this folder. ${problem}`);
   const surfaceFeature = createSurfaceFeature(hub.surfaces.broker, {
+    ...(kit?.prompt ? { extraPrompt: kit.prompt } : {}),
     askerFor: (toolUseId) => hub.askerFor(toolUseId),
   });
   const feature = buildCombinedFeature(surfaceFeature, () => opts.host.postMessage({ type: "phase-done" }), compact);

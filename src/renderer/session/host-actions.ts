@@ -1,4 +1,4 @@
-// Allow-listed host action dispatcher for DSL surfaces: open-file, open-review, and copy.
+// Allow-listed host action dispatcher for DSL surfaces: open-file, open-review, copy and refresh.
 
 import { type JsonValue, splitPathLine } from "@moonvane/dsl";
 import type { HostActionVerb } from "../surface/primitives.js";
@@ -8,6 +8,8 @@ export type HostActionHandlers = {
   onOpenFile?: (path: string, line: number | null) => Promise<void> | void;
   /** Switches the session to its native Review diff tab. */
   onReview?: () => void;
+  /** Asks the session host to read the surface's feeds now. */
+  onRefresh?: (surfaceId: string) => void;
   /** Copies text to the clipboard; defaults to navigator.clipboard.writeText. */
   copyText?: (text: string) => Promise<void> | void;
   /** Surfaces any action error to the session banner without throwing. */
@@ -53,9 +55,10 @@ function runCopy(args: JsonValue[], handlers: HostActionHandlers): void {
   handleResult(copy(text), "Couldn't copy text", handlers.onError);
 }
 
-/** Dispatches one of the three allow-listed host actions emitted by a DSL surface. */
+/** Dispatches one of the allow-listed host actions emitted by a DSL surface. */
 export function dispatchHostAction(verb: HostActionVerb, args: JsonValue[], handlers: HostActionHandlers): void {
   if (verb === "open-review") handlers.onReview?.();
   else if (verb === "open-file") runOpenFile(args, handlers);
   else if (verb === "copy") runCopy(args, handlers);
+  else if (verb === "refresh" && typeof args[0] === "string") handlers.onRefresh?.(args[0]);
 }
