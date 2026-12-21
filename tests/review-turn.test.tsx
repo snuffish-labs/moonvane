@@ -1,14 +1,15 @@
 // @vitest-environment jsdom
+import type { FileDiff } from "@moonvane/core";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ReviewView } from "../src/renderer/review/ReviewView.js";
+import { type ReviewAsk, ReviewView } from "../src/renderer/review/ReviewView.js";
 import type { ReviewScope } from "../src/review.js";
 
 afterEach(cleanup);
 
-const diff = vi.fn((_id: string, _scope: ReviewScope) => Promise.resolve([]));
+const diff = vi.fn((_id: string, _scope: ReviewScope) => Promise.resolve<FileDiff[]>([]));
 
-function view(askTurn: boolean, onTurnShown = vi.fn(), approvalWaiting: string | null = null) {
+function view(ask: ReviewAsk | null, onAskShown = vi.fn(), approvalWaiting: string | null = null) {
   return (
     <ReviewView
       sessionId="1"
@@ -18,8 +19,8 @@ function view(askTurn: boolean, onTurnShown = vi.fn(), approvalWaiting: string |
       lines={() => Promise.resolve([])}
       revert={() => Promise.resolve()}
       open={() => Promise.resolve()}
-      askTurn={askTurn}
-      onTurnShown={onTurnShown}
+      ask={ask}
+      onAskShown={onAskShown}
       approvalWaiting={approvalWaiting}
     />
   );
@@ -28,17 +29,47 @@ function view(askTurn: boolean, onTurnShown = vi.fn(), approvalWaiting: string |
 describe("the Review tab asked for from the chat", () => {
   it("switches to This turn when asked, and says it did so the ask is used once", async () => {
     const shown = vi.fn();
-    const { rerender } = render(view(false, shown));
+    const { rerender } = render(view(null, shown));
     await waitFor(() => expect(diff).toHaveBeenLastCalledWith("1", "review"));
     expect(shown).not.toHaveBeenCalled();
-    rerender(view(true, shown));
+    rerender(view("turn", shown));
     await waitFor(() => expect(diff).toHaveBeenLastCalledWith("1", "turn"));
     expect(screen.getByRole("button", { name: "This turn" }).getAttribute("aria-pressed")).toBe("true");
     expect(shown).toHaveBeenCalledTimes(1);
   });
 
+  it("shows the file a mockup asked for among all the session changed, reading them again", async () => {
+    const file = (path: string): FileDiff => ({
+      path,
+      status: "modified",
+      binary: false,
+      added: 0,
+      removed: 0,
+      blob: null,
+      hunks: [],
+    });
+    const { rerender } = render(view({ path: "gone.ts" }));
+    await waitFor(() => expect(diff).toHaveBeenLastCalledWith("1", "session"));
+    rerender(view(null));
+    await screen.findByText(/No changes in this scope/);
+
+    // Changed since that read, so only a new one can show it.
+    diff.mockResolvedValue([file("src/a.ts"), file("src/b.ts")]);
+    rerender(view({ path: "src/b.ts" }));
+    rerender(view(null));
+    const shown = await screen.findByRole("article", { name: "src/b.ts" });
+    await waitFor(() => expect(document.activeElement).toBe(shown));
+
+    // Asked again in the same scope, the diffs stay while they are read, and with them what was typed.
+    diff.mockReturnValue(new Promise(() => {}));
+    rerender(view({ path: "src/a.ts" }));
+    expect(document.activeElement).toBe(screen.getByRole("article", { name: "src/a.ts" }));
+    expect(screen.getByRole("article", { name: "src/b.ts" })).toBe(shown);
+    diff.mockResolvedValue([]);
+  });
+
   it("says an approval still waits in the chat, which the verdict doesn't answer", () => {
-    render(view(false, vi.fn(), "Edit"));
+    render(view(null, vi.fn(), "Edit"));
     expect(screen.getByRole("status").textContent).toContain("Approve Edit? is still waiting in the chat.");
   });
 });

@@ -98,7 +98,13 @@ function writeSessionDrafts(sessionId: string, drafts: DraftComment[]): void {
   localStorage.setItem(DRAFT_STORE, JSON.stringify(all));
 }
 
-type Loaded = { state: "loading" } | { state: "error"; message: string } | { state: "ready"; files: FileDiff[] };
+type Loaded =
+  | { state: "loading" }
+  | { state: "error"; message: string }
+  | { state: "ready"; files: FileDiff[]; scope: ReviewScope; round: number };
+
+/** What the session asked Review to show: This turn, or one file among all the session changed. */
+export type ReviewAsk = "turn" | { path: string };
 
 type ReviewProps = {
   sessionId: string;
@@ -114,9 +120,9 @@ type ReviewProps = {
   revert: (sessionId: string, path: string, hunk: Hunk) => Promise<void>;
   /** The bridge's `moonvane.review.open`: opens a file in Antigravity, at a line. */
   open: (sessionId: string, path: string, line: number | null) => Promise<void>;
-  /** The chat's approval card asked for This turn; `onTurnShown` says the view switched, so it asks only once. */
-  askTurn?: boolean;
-  onTurnShown?: () => void;
+  /** The chat's approval card or a mockup asked for this; `onAskShown` says the view switched, so it asks only once. */
+  ask?: ReviewAsk | null;
+  onAskShown?: () => void;
   /** The tool an approval card in the chat waits on: the review's verdict is a message and doesn't answer it. */
   approvalWaiting?: string | null;
   /** macOS: shortcuts show ⌘; elsewhere Ctrl. Defaults to the current platform. */
@@ -145,19 +151,13 @@ export function ReviewView(props: ReviewProps) {
     lines,
     revert,
     open,
-    askTurn,
-    onTurnShown,
+    ask,
+    onAskShown,
     approvalWaiting,
     mac = isMac(),
   } = props;
   const [scope, setScope] = useState<ReviewScope>("review");
   const [split, setSplit] = useState(false);
-  // An ask from the chat's approval card switches to This turn; drafts and viewed marks stay.
-  useEffect(() => {
-    if (!askTurn) return;
-    setScope("turn");
-    onTurnShown?.();
-  }, [askTurn, onTurnShown]);
   const [loaded, setLoaded] = useState<Loaded>({ state: "loading" });
   const [viewed, setViewedNow] = useState<Viewed>(() => viewedBySession.get(sessionId) ?? NONE);
   const [drafts, setDraftsNow] = useState<DraftComment[]>([]);
@@ -166,6 +166,21 @@ export function ReviewView(props: ReviewProps) {
   // Bumped after a review is sent or a hunk reverted, so the diff reads again.
   const [round, setRound] = useState(0);
   const [sendError, setSendError] = useState<string | null>(null);
+  // The file a mockup asked for, until it is found in the diffs, or the read it asked for doesn't have it.
+  const [goTo, setGoTo] = useState<string | null>(null);
+
+  // An ask switches the scope; drafts and viewed marks stay. For a file the diff reads again, since this view may have
+  // stayed behind the session while Claude changed it.
+  useEffect(() => {
+    if (!ask) return;
+    if (ask === "turn") setScope("turn");
+    else {
+      setScope("session");
+      setRound((n) => n + 1);
+      setGoTo(ask.path);
+    }
+    onAskShown?.();
+  }, [ask, onAskShown]);
 
   // What was viewed and drafted belongs to one session's review; another session can change a file of the same name.
   useEffect(() => {
@@ -191,12 +206,14 @@ export function ReviewView(props: ReviewProps) {
     setDraftsNow(next);
   };
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `round` is read only to load again after a review.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `goTo` says only how this read shows; it never starts one.
   useEffect(() => {
     let current = true;
-    setLoaded({ state: "loading" });
+    // Asked for a file in the scope it shows, the view keeps its diffs meanwhile, and with them a comment being written.
+    const keep = goTo !== null;
+    setLoaded((was) => (keep && was.state === "ready" && was.scope === scope ? was : { state: "loading" }));
     diff(sessionId, scope).then(
-      (files) => current && setLoaded({ state: "ready", files }),
+      (files) => current && setLoaded({ state: "ready", files, scope, round }),
       (err: unknown) => current && setLoaded({ state: "error", message: errorText(err) }),
     );
     return () => {
@@ -246,6 +263,16 @@ export function ReviewView(props: ReviewProps) {
 
   const filter = useRef<HTMLInputElement>(null);
   const diffs = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (goTo === null || loaded.state === "loading") return;
+    if (loaded.state === "ready" && loaded.scope !== scope) return;
+    const articles = diffs.current?.querySelectorAll<HTMLElement>(".kd-review-file") ?? [];
+    const file = [...articles].find((el) => el.getAttribute("aria-label") === goTo);
+    file?.focus();
+    // A file Claude has changed back has no diff in the new read either; the view then shows the rest.
+    if (file || loaded.state === "error" || loaded.round === round) setGoTo(null);
+  }, [goTo, loaded, scope, round]);
+
   const onKeyDown = (e: KeyboardEvent) => {
     const key = keyOf(e);
     if (!key) return;
