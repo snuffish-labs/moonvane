@@ -1186,6 +1186,8 @@ body,
   align-items: center;
   gap: var(--space-2);
   width: min(var(--dialog), calc(100% - 2 * var(--space-6)));
+  /* With its padding and edge inside that width, so a narrow view keeps the inset either side. */
+  box-sizing: border-box;
   padding: var(--space-6);
   border: var(--rule) solid var(--line-pop);
   border-radius: var(--radius-2);
