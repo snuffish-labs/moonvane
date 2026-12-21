@@ -1,5 +1,15 @@
 import { execFileSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -12,6 +22,7 @@ import {
   pruneCheckouts,
   pushFix,
   remoteOf,
+  repairCheckouts,
   signedIn,
 } from "../src/pull-clones.js";
 
@@ -87,6 +98,50 @@ describe("MoonVane's clones of teammates' pull requests", () => {
     await pruneCheckouts(root, []);
     expect(existsSync(tree)).toBe(false);
     expect(existsSync(join(root, "shop", "r1", ".git"))).toBe(true);
+  });
+});
+
+describe("clones whose profile folder moved (decision 0038)", () => {
+  it("links the worktrees again, with a fix session's commits and uncommitted changes", async () => {
+    const origin = teammate();
+    const old = mkdtempSync(join(tmpdir(), "kd-clones-"));
+    await checkoutPull(old, pull(null), "Bearer t", origin.dir);
+    const oldFix = await checkoutFix(old, pull(null), "Bearer t", origin.dir);
+    writeFileSync(join(oldFix, "a.txt"), "fixed\n");
+    git(oldFix, "commit", "--quiet", "-am", "fix");
+    const fixed = git(oldFix, "rev-parse", "HEAD");
+    writeFileSync(join(oldFix, "a.txt"), "half done\n");
+    const root = `${old}-moved`;
+    renameSync(old, root);
+
+    await repairCheckouts(root);
+
+    const tree = join(root, "shop", "r1-pr-7");
+    const fix = join(root, "shop", "r1-fix-7");
+    expect(git(tree, "rev-parse", "--show-toplevel")).toBe(realpathSync(tree));
+    expect(git(fix, "rev-parse", "HEAD")).toBe(fixed);
+    expect(git(fix, "status", "--porcelain")).toBe("M a.txt");
+    await pruneCheckouts(root, []);
+    expect(existsSync(tree)).toBe(false);
+  });
+
+  it("repairs the other repositories when one can't be, and says which failed", async () => {
+    const origin = teammate();
+    const old = mkdtempSync(join(tmpdir(), "kd-clones-"));
+    await checkoutPull(old, { ...pull(null), repositoryId: "r0" }, "Bearer t", origin.dir);
+    await checkoutPull(old, pull(null), "Bearer t", origin.dir);
+    const root = `${old}-moved`;
+    renameSync(old, root);
+    rmSync(join(root, "shop", "r0", ".git", "worktrees"), { recursive: true });
+
+    await expect(repairCheckouts(root)).rejects.toThrow(/git worktree failed in .*r0/);
+
+    const tree = join(root, "shop", "r1-pr-7");
+    expect(git(tree, "rev-parse", "--show-toplevel")).toBe(realpathSync(tree));
+  });
+
+  it("has nothing to do before the first clone", async () => {
+    await expect(repairCheckouts(join(tmpdir(), "kd-no-clones"))).resolves.toBeUndefined();
   });
 });
 

@@ -53,6 +53,7 @@ import {
   fixState,
   pruneCheckouts,
   pushFix,
+  repairCheckouts,
   worktreeDir,
 } from "./pull-clones.js";
 import { DevOpsSync, type SyncChild, type Synced } from "./sync-child.js";
@@ -150,6 +151,8 @@ export class AzureDevOps {
   async start(): Promise<void> {
     // Kept reads load before the first sync asks for new ones; without them every waiting PR would be read again.
     await this.firstReads.load().catch((err: unknown) => this.deps.log.error("reading first-reads.json", err));
+    // Before the first sync: until it, no pull request can be opened, and nothing else touches the clones.
+    await repairCheckouts(this.clones).catch((err: unknown) => this.deps.log.error("repairing PR worktrees", err));
     const signIn = await this.deps.signIns.read().catch(() => null);
     if (!signIn) return;
     this.set({ state: "syncing" }, false);

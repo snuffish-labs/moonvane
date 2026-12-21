@@ -1,6 +1,7 @@
 // MoonVane DSL schema: v1 primitive catalog, AST validator, deterministic ID assignment, and surface summary.
 
 import type { Confidence, Diagnostic, DslNode, DslValue, SurfaceSlot, SurfaceSummary } from "./ast.js";
+import { parseFlowchart } from "./flowchart.js";
 import { parseDsl } from "./parser.js";
 
 const SPACING = ["none", "xs", "sm", "md", "lg"] as const;
@@ -144,6 +145,7 @@ export const PRIMITIVE_SPECS: Record<string, PrimitiveSpec> = {
       open: { type: "any" },
     },
   },
+  diagram: { props: { value: { type: "any" }, label: { type: "string" } }, leaf: true },
   chart: {
     props: {
       kind: { type: "string", enum: ["bar", "line", "area"] },
@@ -339,6 +341,12 @@ function validateNode(ctx: ValidateCtx, node: DslNode, parentId: string, index: 
 
   if (node.kind === "when" && !asTextValue(node.args[0]) && !asTextValue(node.props.expr)) {
     addDiag(ctx, "missing-expr", "<when> requires a condition expression", node);
+  }
+
+  const diagram = node.kind === "diagram" ? (node.args[0] ?? node.props.value) : undefined;
+  if (diagram?.kind === "string") {
+    const parsed = parseFlowchart(diagram.value);
+    if ("error" in parsed) addDiag(ctx, "invalid-diagram", `Can't draw this diagram: ${parsed.error}`, node);
   }
 
   const children = spec.freeform

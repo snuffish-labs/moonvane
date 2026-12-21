@@ -628,7 +628,7 @@ what's focused. Each step is one PR, and its issue's *Depends on* says what come
 Next ([#745](https://github.com/snuffish-labs/moonvane/issues/745)):
 
 - ✓ **RX7.** The file list as a tree by chapter and folder ([#746](https://github.com/snuffish-labs/moonvane/issues/746)).
-- **RX8.** Go to a file or symbol ([#747](https://github.com/snuffish-labs/moonvane/issues/747)).
+- ✓ **RX8.** Go to a file or symbol ([#747](https://github.com/snuffish-labs/moonvane/issues/747)).
 - ✓ **RX9.** Progress and time left in the header ([#748](https://github.com/snuffish-labs/moonvane/issues/748)).
 - **RX10.** Claude's suggestions folded at their line ([#749](https://github.com/snuffish-labs/moonvane/issues/749)).
 - ✓ **RX11.** A context rail beside the diffs ([#750](https://github.com/snuffish-labs/moonvane/issues/750)).

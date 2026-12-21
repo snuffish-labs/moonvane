@@ -30,10 +30,13 @@ const overlaps = (inner: DOMRect, outer: DOMRect) => inner.top < outer.bottom &&
 export function useRail(files: FileDiff[], narrow: boolean) {
   const [hidden, setHidden] = useState(() => window.matchMedia(CRAMPED).matches);
   const [inView, setInView] = useState<string | null>(null);
+  const current = files.find((f) => f.path === inView) ?? files[0];
   return {
     toggle: () => setHidden(!hidden),
+    /** The file in view, whether the rail shows or not. */
+    current,
     /** The file it follows; none while it is hidden or the window is narrow. */
-    file: hidden || narrow ? undefined : (files.find((f) => f.path === inView) ?? files[0]),
+    file: hidden || narrow ? undefined : current,
     onScroll: (e: UIEvent<HTMLElement>) => {
       const region = e.currentTarget.getBoundingClientRect();
       // A short file picked near the end can't scroll up to the line, so the one before it would take its place.

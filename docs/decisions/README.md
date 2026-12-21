@@ -48,6 +48,7 @@ the end of the [design base](../design/README.md#decisions-log) instead. How to 
 | [0039. Crescent Vane icon and Moonlit Orbit working spinner](0039-crescent-vane-and-moonlit-orbit.md) | Accepted | 2026-12-21 |
 | [0040. Review motions start with a bracket, so chapters move with a double one](0040-review-motions.md) | Accepted | 2026-12-21 |
 | [0041. Shiki colours every line in full, and leaves only very long lines plain](0041-shiki-no-time-limit.md) | Accepted | 2026-12-21 |
+| [0042. Surfaces draw Mermaid flowcharts with our own small parser and layout](0042-own-flowchart.md) | Accepted | 2026-12-21 |
 
 ## Adding a record
 

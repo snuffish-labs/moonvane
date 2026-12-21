@@ -140,6 +140,11 @@ export function useMotions(props: {
     else next.add(hunk);
     setShut(new Map(shut).set(path, next));
   };
+  /** Unfolds every hunk of `path`, so a jump to one of its lines finds the line drawn. */
+  const unfold = (path: string) => {
+    const next = new Map(shut);
+    if (next.delete(path)) setShut(next);
+  };
   const act = (motion: Motion): string | null => {
     const diffs = props.diffs();
     if (motion.to === "chapter") {
@@ -173,5 +178,5 @@ export function useMotions(props: {
   const keys = (others: (e: KeyboardEvent) => void) => (e: KeyboardEvent) => {
     if (!onKey(e)) others(e);
   };
-  return { keys, shut };
+  return { keys, shut, unfold };
 }

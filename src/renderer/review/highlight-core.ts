@@ -49,12 +49,14 @@ const ROLES: [CodeRole, string[]][] = [
 ];
 
 // The names declarations give. A theme rule can't carry a flag, so these underline, and the underline becomes `decl`;
-// C# scopes a call's name like a method's, so a statement line ending in `;` is told apart later (enclosing.ts).
+// C# scopes a call's name like a method's, so a call is told apart later (enclosing.ts, symbols.ts).
 const DECLARATIONS = [
   "entity.name.type.class",
   "entity.name.type.interface",
   "entity.name.type.struct",
   "entity.name.type.enum",
+  "entity.name.type.alias",
+  "entity.name.type.delegate",
   "entity.name.type.namespace",
   "entity.name.type.module",
   "meta.definition.method entity.name.function",
