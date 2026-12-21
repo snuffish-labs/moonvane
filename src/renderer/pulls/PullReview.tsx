@@ -773,6 +773,7 @@ export function PullReview({
                   shut={motions.shut.get(f.path)}
                   lines={() => lines(f.blob ?? "")}
                   notesAt={notesAt}
+                  markAt={suggestions.mark}
                   keepDrawn={
                     suggestions.paths.has(f.path) ||
                     narrow.inline(all).some((t) => t.path === f.path && underOf(t) !== undefined) ||

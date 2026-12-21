@@ -544,6 +544,19 @@
   color: var(--fg-2);
   font: var(--text-xs) / var(--leading-xs) var(--font-mono);
 }
+/* Claude's suggestions on a teammate's pull request put a Spark in the gutter, left of the line's +, which keeps its
+   own room. */
+.kd-pull-review :is(.kd-review-row, .kd-review-later) {
+  position: relative;
+  padding-left: var(--space-4);
+}
+.kd-review-mark {
+  position: absolute;
+  left: var(--space-half);
+  display: flex;
+  align-items: center;
+  height: var(--diff-row);
+}
 /* Claude's suggested comments on a teammate's pull request: N moves the focus to the next one. */
 .kd-review-suggestion {
   margin: var(--space-1) 0;
@@ -552,6 +565,18 @@
 .kd-review-suggestion:focus-visible {
   outline: var(--focus-width) solid var(--focus);
   outline-offset: var(--focus-offset);
+}
+.kd-review-suggestion .kd-review-comment {
+  color: var(--fg-2);
+}
+/* Under its line, from where the line's code starts (the Spark, the + and the gutter's 10ch, in the diff's font) to where
+   it ends. */
+.kd-review-hunk:not([data-split]) .kd-review-suggestion {
+  margin: var(--space-1) var(--space-2) var(--space-1) calc(var(--space-4) + 12ch);
+  font: 400 var(--text-base) / var(--leading-base) var(--font-mono);
+}
+.kd-review-hunk:not([data-split]) .kd-review-suggestion > * {
+  font-family: var(--font-ui);
 }
 
 /* A hunk's lines before they are drawn: their text alone, unseen, where the drawn rows put it (past the + and the

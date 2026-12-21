@@ -401,6 +401,8 @@ type FileDiffProps = {
   comments?: FileComments;
   /** What else shows under a line, such as teammates' threads on a pull request. */
   notesAt?: (spot: Spot) => ReactNode;
+  /** What marks a line in the gutter, such as the Spark on a line Claude suggests a comment on. */
+  markAt?: (spot: Spot) => ReactNode;
   /** Draw the file now, near the view or not: it holds notes or drafts that keys like N walk to. */
   keepDrawn?: boolean;
   /** The file's lines now, read when a gap is first opened. */
@@ -537,6 +539,7 @@ export function FileDiffView(props: FileDiffProps) {
     folded,
     comments,
     notesAt,
+    markAt,
     keepDrawn = false,
     lines,
     revert,
@@ -590,6 +593,7 @@ export function FileDiffView(props: FileDiffProps) {
         ref={lineTarget.track({ line: l, side, hunk, commentable })}
         data-target={lineTarget.isTarget(l, side) || undefined}
       >
+        {commentable && markAt?.(spot)}
         {comments && commentable ? (
           <button
             type="button"
