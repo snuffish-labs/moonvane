@@ -113,6 +113,21 @@ describe("parseAndValidateSurface", () => {
     expect(res.diagnostics.filter((d) => d.code === "invalid-action-target")).toHaveLength(2);
   });
 
+  it.each(["button on-click=set($ui.2x, true)", "button on-click=toggle($ui.-x)", "toggle bind=$ui.2x"])(
+    "rejects `%s`, whose $ui key a reply couldn't carry",
+    (node) => {
+      const res = parseAndValidateSurface(`surface "s" {\n  ${node}\n}`);
+      expect(res.diagnostics.map((d) => [d.code, d.line])).toEqual([["invalid-ui-key", 2]]);
+    },
+  );
+
+  it("allows a digit in a $ui key after its first letter, and anywhere in a nested or $data path", () => {
+    const res = parseAndValidateSurface(
+      'surface "s" {\n toggle bind=$ui.x2\n toggle bind=$ui._2x\n toggle bind=$ui.sizes.2x\n text $data.rows.0\n}',
+    );
+    expect(res.diagnostics).toEqual([]);
+  });
+
   it("exposes the full v1 primitive catalog", () => {
     expect(PRIMITIVE_NAMES).toContain("surface");
     expect(PRIMITIVE_NAMES).toContain("frame");
