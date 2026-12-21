@@ -67,6 +67,37 @@ describe("reply codec", () => {
   });
 });
 
+describe("malformed reply statements", () => {
+  it.each([
+    ["score a=4", "invalid-reply-score"],
+    ["score a.=4", "invalid-reply-score"],
+    ['score a.fit="high"', "invalid-reply-score"],
+    ["action", "invalid-reply-action"],
+    ['edit @t "only before"', "invalid-reply-edit"],
+    ["comment @t", "invalid-reply-comment"],
+    ["shrug", "unknown-reply-stmt"],
+  ])("reports `%s` as %s and keeps none of it", (statement, code) => {
+    const { reply, diagnostics } = parseReply(`reply "s" {\n  ${statement}\n}`);
+    expect(diagnostics.map((d) => [d.code, d.line])).toEqual([[code, 2]]);
+    expect(reply?.action).toBeUndefined();
+    expect(reply?.edits).toBeUndefined();
+    expect(reply?.comments).toBeUndefined();
+    expect(reply?.scores ?? {}).toEqual({});
+  });
+
+  it("keeps the good scores on a line with a bad one", () => {
+    const { reply, diagnostics } = parseReply('reply "s" { score a.fit=4 b=2 }');
+    expect(diagnostics.map((d) => d.code)).toEqual(["invalid-reply-score"]);
+    expect(reply?.scores).toEqual({ a: { fit: 4 } });
+  });
+
+  it("rejects a reply with no surface id", () => {
+    const { reply, diagnostics } = parseReply('reply { note "x" }');
+    expect(reply).toBeNull();
+    expect(diagnostics.map((d) => d.code)).toEqual(["missing-reply-id"]);
+  });
+});
+
 describe("pure package isolation", () => {
   it("keeps packages/dsl/src free of node:, electron, and react imports", () => {
     const srcDir = resolve(import.meta.dirname, "../src");
