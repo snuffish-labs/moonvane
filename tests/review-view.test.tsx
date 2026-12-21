@@ -571,6 +571,49 @@ describe("ReviewView", () => {
     expect((await screen.findByRole("alert")).textContent).toBe("That change no longer matches src/a.ts");
   });
 
+  it("marks a new or deleted file's lines with a gutter bar and says so in its header; a changed file keeps the tint", async () => {
+    const only = (kind: "add" | "del", n: number) => ({ kind, text: `line ${n}`, [kind === "add" ? "new" : "old"]: n });
+    const added: FileDiff = {
+      ...changed,
+      path: "new.ts",
+      status: "added",
+      hunks: [
+        { oldStart: 0, oldLines: 0, newStart: 1, newLines: 2, section: "", lines: [only("add", 1), only("add", 2)] },
+      ],
+    };
+    const deleted: FileDiff = {
+      ...changed,
+      path: "gone.ts",
+      status: "deleted",
+      hunks: [{ oldStart: 1, oldLines: 1, newStart: 0, newLines: 0, section: "", lines: [only("del", 1)] }],
+    };
+    render(
+      <ReviewView
+        lines={noLines}
+        revert={noRevert}
+        open={noOpen}
+        sessionId={sid}
+        reviewed={done}
+        send={noSend}
+        diff={() => Promise.resolve([changed, added, deleted])}
+      />,
+    );
+    const linesOf = (name: string) => [...screen.getByRole("article", { name }).querySelectorAll(".kd-diff-line")];
+    const head = (name: string) => screen.getByRole("article", { name }).querySelector("header")?.textContent;
+    await screen.findByRole("article", { name: "new.ts" });
+
+    expect(linesOf("new.ts").map((l) => [l.getAttribute("data-kind"), l.hasAttribute("data-whole-file")])).toEqual([
+      ["add", true],
+      ["add", true],
+    ]);
+    expect(linesOf("gone.ts").map((l) => l.hasAttribute("data-whole-file"))).toEqual([true]);
+    expect(head("new.ts")).toContain("new file");
+    expect(head("gone.ts")).toContain("deleted");
+    // In a changed file the tint is what says which lines changed.
+    expect(linesOf("src/a.ts").some((l) => l.hasAttribute("data-whole-file"))).toBe(false);
+    expect(head("src/a.ts")).not.toMatch(/new file|deleted/);
+  });
+
   it("finds files: a viewed count with a bar, a filter ⌘P focuses, by folder or not, and Hide viewed", async () => {
     const other: FileDiff = { ...changed, path: "tests/a.test.ts", added: 3, removed: 0 };
     render(

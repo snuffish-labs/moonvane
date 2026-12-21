@@ -487,6 +487,8 @@ export function FileDiffView(props: FileDiffProps) {
   const [reverting, setReverting] = useState<Reverting>(null);
   // An added or deleted file is all one hunk: taking it out is reverting the file, which this doesn't do.
   const revertable = revert && (file.status === "modified" || file.status === "renamed");
+  // A new or deleted file is all one kind of line, so a tint would say nothing: a gutter bar marks its rows instead.
+  const wholeFile = file.status === "added" || file.status === "deleted";
   const spotOf = (l: Line): Spot => ({ path: file.path, line: l.new ?? l.old ?? 0, removed: l.kind === "del" });
   const lineTarget = useLineTarget();
 
@@ -525,6 +527,7 @@ export function FileDiffView(props: FileDiffProps) {
           kind={l.kind === "context" ? "ctx" : l.kind}
           oldNo={side === "new" ? undefined : l.old}
           newNo={side === "old" ? undefined : l.new}
+          wholeFile={wholeFile}
         >
           {marked(colours.tokensOf(l), marks.get(l) ?? []).map((t, j) => {
             const text = t.role ? <Code kind={t.role}>{t.text}</Code> : t.text;
@@ -596,6 +599,7 @@ export function FileDiffView(props: FileDiffProps) {
     <article ref={article} className="kd-review-file" aria-label={file.path} tabIndex={-1}>
       <header className="kd-review-file-head">
         <h3 className="kd-review-file-name">{file.oldPath ? `${file.oldPath} → ${file.path}` : file.path}</h3>
+        <WholeFileTag status={file.status} />
         {openAt && (
           // The label starts with the words on the button, so voice control finds it by them.
           <Button variant="quiet" aria-label={`Open in Antigravity: ${file.path}`} onClick={openFile}>
@@ -671,6 +675,23 @@ export function FileDiffView(props: FileDiffProps) {
       )}
     </article>
   );
+}
+
+/** What a new or deleted file's header says beside its name; a changed file's says nothing there. */
+function WholeFileTag({ status }: { status: FileDiff["status"] }) {
+  if (status === "added")
+    return (
+      <span className="kd-pill" data-state="done">
+        new file
+      </span>
+    );
+  if (status === "deleted")
+    return (
+      <span className="kd-pill" data-state="error">
+        deleted
+      </span>
+    );
+  return null;
 }
 
 /** A line's draft comments and the box being written on it. */
