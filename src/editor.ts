@@ -1,7 +1,7 @@
 // Opening a file in Antigravity (issue 543). It answers `antigravity-ide://file<absolute path>:<line>`, as Snuffish checked
 // on their Mac on 2026-12-17; its docs name no scheme.
 
-import { lstatSync, readlinkSync, realpathSync } from "node:fs";
+import { lstatSync, readlinkSync, realpathSync, statSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 
 const MAX_SYMLINK_HOPS = 16;
@@ -63,6 +63,21 @@ export function editorLink(folder: string, path: string, line: number | null): s
     if (realInside === "" || realInside.startsWith("..") || isAbsolute(realInside))
       throw new Error(`${path} isn't a file in ${folder}`);
   }
+  return antigravityLink(file, line);
+}
+
+/**
+ * The link that opens a path Claude named in its own session (a surface's open-file, a file link in the chat). An
+ * absolute path opens wherever it is, as long as it is a file: Claude can read the whole disk anyway (decision 0034).
+ * A relative path stays inside `folder`, as `editorLink` holds it.
+ */
+export function sessionEditorLink(folder: string, path: string, line: number | null): string {
+  if (!isAbsolute(path)) return editorLink(folder, path, line);
+  if (!statSync(path, { throwIfNoEntry: false })?.isFile()) throw new Error(`${path} isn't a file`);
+  return antigravityLink(resolve(path), line);
+}
+
+function antigravityLink(file: string, line: number | null): string {
   // Windows paths take forward slashes and a leading slash, as file URLs do.
   const slashed = file.replaceAll("\\", "/");
   const at = line !== null && line > 0 ? `:${line}` : "";
