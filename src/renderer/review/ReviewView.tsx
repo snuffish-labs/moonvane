@@ -18,6 +18,7 @@ import { Button } from "../../ui/components/Button.js";
 import { Comment } from "../../ui/components/Comment.js";
 import { Code, DiffLine } from "../../ui/components/Diff.js";
 import { EmptyState } from "../../ui/components/EmptyState.js";
+import { Kbd } from "../../ui/components/Kbd.js";
 import { isMac, modKey } from "../keys.js";
 import { type DraftComment, reviewMessage, type Verdict } from "./comments.js";
 import { FileList } from "./FileList.js";
@@ -402,8 +403,8 @@ type FileDiffProps = {
   revert?: (hunk: Hunk) => Promise<void>;
   /** Old and new side by side instead of one column. */
   split: boolean;
-  /** What else the file's header holds after its name, such as a pull request's counts and Viewed. */
-  head?: ReactNode;
+  /** Whether the file is marked viewed, and its header's Viewed box; none where a diff isn't reviewed. */
+  viewed?: { on: boolean; changed: boolean; onToggle: () => void };
   /** Opens the file in Antigravity at a line (null: its top); none where Klådler has no folder for it. */
   onOpen?: (line: number | null) => Promise<void>;
   /** macOS: shortcuts show ⌘; elsewhere Ctrl. Defaults to the current platform. */
@@ -500,7 +501,7 @@ export function FileDiffView(props: FileDiffProps) {
     lines,
     revert,
     split,
-    head,
+    viewed,
     onOpen,
     mac = isMac(),
   } = props;
@@ -640,7 +641,16 @@ export function FileDiffView(props: FileDiffProps) {
       data-wrap={wrap.data}
       onKeyDown={wrap.onKeyDown}
     >
-      <FileHeader file={file} {...(openAt ? { onOpen: openFile } : {})} wrap={wrap.button} head={head} />
+      <FileHeader
+        file={file}
+        onTop={() => {
+          article.current?.scrollIntoView?.({ block: "start" });
+          article.current?.focus({ preventScroll: true });
+        }}
+        {...(openAt ? { onOpen: openFile } : {})}
+        wrap={wrap.button}
+        {...(viewed ? { viewed } : {})}
+      />
       {note}
       {!folded && file.binary && <p className="kd-review-note">Binary file, not shown.</p>}
       {!folded && large && (
@@ -731,18 +741,43 @@ function laterRows(ls: readonly Line[], split: boolean) {
   ));
 }
 
-/** A file's header: its name, whether it is new or deleted, Open in Antigravity, Wrap, and what the view adds. */
+/**
+ * A file's header, stuck to the top of the diffs while any of the file shows: its path, what happened to it and how
+ * much, Open in Antigravity, Wrap, and Viewed. Its name goes to the file's top.
+ */
 function FileHeader(props: {
   file: FileDiff;
+  onTop: () => void;
   onOpen?: () => void;
   wrap: { on: boolean; toggle: () => void } | null;
-  head: ReactNode;
+  viewed?: { on: boolean; changed: boolean; onToggle: () => void };
 }) {
-  const { file, onOpen, wrap, head } = props;
+  const { file, onTop, onOpen, wrap, viewed } = props;
+  const named = file.oldPath ? `${file.oldPath} → ${file.path}` : file.path;
+  const folders = file.path.split("/");
+  const name = folders.pop();
   return (
     <header className="kd-review-file-head">
-      <h3 className="kd-review-file-name">{file.oldPath ? `${file.oldPath} → ${file.path}` : file.path}</h3>
-      <WholeFileTag status={file.status} />
+      <div className="kd-review-file-what">
+      <h3 className="kd-review-file-name">
+        {/* The label is the path the crumbs show, so voice control finds the button by its words. */}
+        <button type="button" className="kd-review-file-path" aria-label={named} onClick={onTop}>
+          {file.oldPath && <span className="kd-review-crumb">{file.oldPath} →</span>}
+          {folders.map((f, i) => (
+            // biome-ignore lint/suspicious/noArrayIndexKey: a path's folders only change with the whole path.
+            <Fragment key={i}>
+              <span className="kd-review-crumb">{f}</span>
+              <span className="kd-review-crumb" aria-hidden="true">
+                ›
+              </span>
+            </Fragment>
+          ))}
+          <span className="kd-review-crumb-name">{name}</span>
+        </button>
+      </h3>
+      <FileState file={file} />
+      {viewed?.changed && <span className="kd-pill kd-file-changed">changed since you viewed it</span>}
+      </div>
       {onOpen && (
         // The label starts with the words on the button, so voice control finds it by them.
         <Button variant="quiet" aria-label={`Open in Antigravity: ${file.path}`} onClick={onOpen}>
@@ -754,26 +789,34 @@ function FileHeader(props: {
           Wrap
         </Button>
       )}
-      {head}
+      {viewed && (
+        <label className="kd-review-viewed">
+          <input type="checkbox" aria-label={`Viewed ${file.path}`} checked={viewed.on} onChange={viewed.onToggle} />
+          Viewed <Kbd keys="V" />
+        </label>
+      )}
     </header>
   );
 }
 
-/** What a new or deleted file's header says beside its name; a changed file's says nothing there. */
-function WholeFileTag({ status }: { status: FileDiff["status"] }) {
-  if (status === "added")
-    return (
-      <span className="kd-pill" data-state="done">
-        new file
-      </span>
-    );
-  if (status === "deleted")
-    return (
-      <span className="kd-pill" data-state="error">
-        deleted
-      </span>
-    );
-  return null;
+const STATES: Record<FileDiff["status"], [string, "done" | "error" | undefined]> = {
+  added: ["new file", "done"],
+  deleted: ["deleted", "error"],
+  modified: ["changed", undefined],
+  renamed: ["renamed", undefined],
+};
+
+/** What happened to a file and how many lines it adds and takes away. */
+function FileState({ file }: { file: FileDiff }) {
+  const [word, state] = STATES[file.status];
+  return (
+    <span className="kd-pill kd-review-file-state" data-state={state}>
+      {word}
+      {(file.added > 0 || file.removed > 0) && <span aria-hidden="true">·</span>}
+      {file.added > 0 && <span data-kind="add">+{file.added}</span>}
+      {file.removed > 0 && <span data-kind="del">−{file.removed}</span>}
+    </span>
+  );
 }
 
 /** A line's draft comments and the box being written on it. */

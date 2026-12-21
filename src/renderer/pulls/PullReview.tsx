@@ -698,14 +698,7 @@ export function PullReview({
                   }}
                   {...(openInCheckout ? { onOpen: (line: number | null) => openInCheckout(f.path, line) } : {})}
                   split={split}
-                  head={
-                    <FileHead
-                      file={f}
-                      viewed={isViewed(viewed, f)}
-                      changed={isChanged(viewed, f)}
-                      onToggle={() => toggle(f)}
-                    />
-                  }
+                  viewed={{ on: isViewed(viewed, f), changed: isChanged(viewed, f), onToggle: () => toggle(f) }}
                 />
               ))}
             </section>
@@ -1026,24 +1019,6 @@ function Walkthrough(props: {
       </span>
       {ask}
     </nav>
-  );
-}
-
-/** A file's header after its name (board V-PR): what it adds and removes, and Viewed (V). */
-function FileHead(props: { file: FileDiff; viewed: boolean; changed: boolean; onToggle: () => void }) {
-  const { file, viewed, changed, onToggle } = props;
-  return (
-    <>
-      {changed && <span className="kd-pill kd-file-changed">changed since you viewed it</span>}
-      <span className="kd-pull-counts">
-        {file.added > 0 && <span data-kind="add">+{file.added}</span>}
-        {file.removed > 0 && <span data-kind="del">−{file.removed}</span>}
-      </span>
-      <label className="kd-pull-viewed">
-        <input type="checkbox" aria-label={`Viewed ${file.path}`} checked={viewed} onChange={onToggle} />
-        Viewed <Kbd keys="V" />
-      </label>
-    </>
   );
 }
 
