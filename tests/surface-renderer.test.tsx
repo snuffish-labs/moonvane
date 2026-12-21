@@ -261,6 +261,41 @@ describe("SurfaceRenderer", () => {
     });
   });
 
+  it("says Changed or Not changed for a comment on an item inside each by that item's data", () => {
+    const v1 = parseAndValidateSurface(`surface "rows" title="Rows" wait=true {
+      each in=$data.rows { text id="row" $item.name }
+    }`).surface!;
+    const v2 = parseAndValidateSurface(`surface "rows-v2" title="Rows" replaces="rows" wait=true {
+      each in=$data.rows { text id="row" $item.name }
+    }`).surface!;
+    const previousData = { rows: [{ name: "one" }, { name: "two" }, { name: "three" }] };
+    const data = { rows: [{ name: "one" }, { name: "deux" }] };
+    const previousReply = {
+      surfaceId: "rows",
+      comments: [
+        { target: "row[0]", note: "Fine" },
+        { target: "row[1]", note: "Translate it" },
+        { target: "row[2]", note: "Drop it" },
+      ],
+    };
+    render(
+      <SurfaceRenderer
+        surface={v2}
+        data={data}
+        previousSurface={v1}
+        previousData={previousData}
+        previousReply={previousReply}
+        onReply={vi.fn()}
+      />,
+    );
+    const summary = screen.getByRole("region", { name: "Your reply to rows" });
+    expect(
+      within(summary)
+        .getAllByRole("listitem")
+        .map((li) => li.textContent),
+    ).toEqual(["@row[0]FineNot changed", "@row[1]Translate itChanged", "@row[2]Drop itRemoved"]);
+  });
+
   describe("a revision with the user's reply to the surface it replaces", () => {
     const v1 = parseAndValidateSurface(`surface "card" title="Card" wait=true {
       tokens {
