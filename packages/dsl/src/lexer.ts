@@ -215,6 +215,9 @@ function readNumber(s: LexState): Token {
     out += advance(s);
     while (s.pos < s.src.length && isDigit(peek(s))) out += advance(s);
   }
+  // A reply writes numbers as JavaScript prints them, so `1e-7` and `1e+21` are one number.
+  const exponent = /^e[+-]?\d+/.exec(s.src.slice(s.pos, s.pos + 6))?.[0] ?? "";
+  for (let i = 0; i < exponent.length; i += 1) out += advance(s);
   return { kind: "number", value: out, line: startLine, col: startCol, endLine: s.line, endCol: s.col };
 }
 

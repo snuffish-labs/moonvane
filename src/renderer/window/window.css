@@ -26,6 +26,18 @@ body,
   font: var(--text-base) / var(--leading-base) var(--font-ui);
 }
 
+/* A pull request's review in zen mode (plan RX19) takes the sidebar's width too. */
+.kd-window[data-zen="true"] {
+  grid-template-areas:
+    "title title"
+    "banner banner"
+    "main main"
+    "foot foot";
+}
+.kd-window[data-zen="true"] > .kd-sidebar {
+  display: none;
+}
+
 /* The window is moved by its title bar: the system's own bar is hidden (hiddenInset on macOS, frameless elsewhere). */
 .kd-titlebar {
   --titlebar-inset: var(--space-4);

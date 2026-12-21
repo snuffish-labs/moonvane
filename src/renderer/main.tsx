@@ -983,6 +983,7 @@ function App({ views }: { views: SessionViews }) {
       pulls={pullsCount(inbox)}
       pullsStatus={pullsWords(pullOpen, inbox).status}
       pullsCrumb={pullsWords(pullOpen, inbox).crumb}
+      zen={pullsWords(pullOpen, inbox).zen}
       selected={selected}
       onSelect={setPicked}
       onNext={() => next()}
