@@ -181,6 +181,9 @@ describe("SurfaceRenderer", () => {
       text id="t1" "Old title"
       text id="t2" "Body"
       text id="t3" "Footer"
+      vstack id="list" {
+        text "One"
+      }
     }`).surface!;
     const v2 = parseAndValidateSurface(`surface "card-v2" title="Card" replaces="card" wait=true {
       tokens {
@@ -189,19 +192,26 @@ describe("SurfaceRenderer", () => {
       }
       text id="t1" "Title"
       text id="t2" "Body"
+      vstack id="list" {
+        text "One"
+        text "Two"
+      }
     }`).surface!;
     const previousReply = {
       surfaceId: "card",
       comments: [
         { target: "t2", note: "Warmer" },
         { target: "t3", note: "Drop it" },
+        { target: "list", note: "Add a second item" },
+        { target: "card", note: "Calmer overall" },
+        { target: "nowhere", note: "Lost" },
       ],
       edits: [{ target: "t1", before: "Old title", after: "Title" }],
       tokens: { "--gap": "12px", "--radius": "6px", "--shadow": "none" },
       note: "Keep it short",
     };
 
-    it("lists its comments, edits and note with what the revision did to each element", () => {
+    it("lists its comments, edits and note with what the revision did to each element and all inside it", () => {
       render(<SurfaceRenderer surface={v2} previousSurface={v1} previousReply={previousReply} onReply={vi.fn()} />);
       const summary = screen.getByRole("region", { name: "Your reply to card" });
       expect(
@@ -211,6 +221,9 @@ describe("SurfaceRenderer", () => {
       ).toEqual([
         "@t2WarmerNot changed",
         "@t3Drop itRemoved",
+        "@listAdd a second itemChanged",
+        "@cardCalmer overallChanged",
+        "@nowhereLost",
         "@t1“Old title” to “Title”Changed",
         "Note: Keep it short",
         "1 token change carried over (--gap)Reset tokens",

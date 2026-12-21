@@ -17,13 +17,7 @@ import { Button } from "../../ui/components/Button.js";
 import { onSurfaceCommand, type SurfaceCommand } from "../session/surface-commands.js";
 import { type HostActionVerb, NodeView, type RenderCtx } from "./primitives.js";
 import { CommentEditorBar, SurfaceFooter, SurfaceHeader } from "./SurfaceToolbar.js";
-import {
-  buildSurfaceReply,
-  type DiffSummary,
-  diffSurfaceSummary,
-  type SurfaceStateApi,
-  useSurfaceState,
-} from "./state.js";
+import { buildSurfaceReply, diffSurfaceSummary, revisedAs, type SurfaceStateApi, useSurfaceState } from "./state.js";
 import "./surface.css";
 
 export type SurfaceRendererProps = {
@@ -129,16 +123,16 @@ function RevisionBanner({
   );
 }
 
-/** What the revision did to an element the last reply named, going by its `@id` (a code comment adds `:start-end`). */
-function revisedAs(target: string, diff: DiffSummary): { label: string; tone?: "ok" | "warn" } {
-  const id = target.split(":")[0] ?? target;
-  if (diff.removed.some((r) => r.id === id)) return { label: "Removed", tone: "warn" };
-  if (diff.marks.get(id) === "changed") return { label: "Changed", tone: "ok" };
-  return { label: "Not changed" };
-}
+const REVISED: Record<"changed" | "removed" | "unchanged", { label: string; tone?: "ok" | "warn" }> = {
+  changed: { label: "Changed", tone: "ok" },
+  removed: { label: "Removed", tone: "warn" },
+  unchanged: { label: "Not changed" },
+};
 
-function RevisedBadge({ target, diff }: { target: string; diff: DiffSummary }) {
-  const { label, tone } = revisedAs(target, diff);
+function RevisedBadge({ target, previous, current }: { target: string; previous: DslNode; current: DslNode }) {
+  const revised = revisedAs(target, previous, current);
+  if (!revised) return null;
+  const { label, tone } = REVISED[revised];
   return (
     <span className="kd-surf-badge" data-tone={tone}>
       {label}
@@ -152,11 +146,13 @@ function RevisedBadge({ target, diff }: { target: string; diff: DiffSummary }) {
  */
 function PreviousReplySummary({
   reply,
-  diff,
+  previous,
+  current,
   state,
 }: {
   reply: SurfaceReply;
-  diff: DiffSummary;
+  previous: DslNode | null;
+  current: DslNode;
   state: SurfaceStateApi;
 }) {
   const carried = Object.entries(state.carriedTokens).filter(([name, value]) => state.draft.tokens[name] === value);
@@ -171,7 +167,7 @@ function PreviousReplySummary({
           <li key={`comment:${c.target}`}>
             <span className="kd-surf-mono">@{c.target}</span>
             <span className="kd-surf-carry-text">{c.note}</span>
-            <RevisedBadge target={c.target} diff={diff} />
+            {previous && <RevisedBadge target={c.target} previous={previous} current={current} />}
           </li>
         ))}
         {edits.map((e) => (
@@ -180,7 +176,7 @@ function PreviousReplySummary({
             <span className="kd-surf-carry-text">
               “{e.before}” to “{e.after}”
             </span>
-            <RevisedBadge target={e.target} diff={diff} />
+            {previous && <RevisedBadge target={e.target} previous={previous} current={current} />}
           </li>
         ))}
         {reply.note && (
@@ -464,7 +460,7 @@ export function SurfaceRenderer({
         diffSummary={diffSummary}
       />
       {previousReply && !effectiveReadOnly && (
-        <PreviousReplySummary reply={previousReply} diff={diffSummary} state={state} />
+        <PreviousReplySummary reply={previousReply} previous={previousSurface} current={node} state={state} />
       )}
       {!streaming && resolved.diagnostics.length > 0 && (
         <div className="kd-surf-diag" role="alert">

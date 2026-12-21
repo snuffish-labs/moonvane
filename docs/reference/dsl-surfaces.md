@@ -103,12 +103,13 @@ Custom AG-UI event names live in `packages/core/src/surfaces/agui-events.ts`: `k
 - **Slots.** `stage` and `pane` surfaces render in `SurfaceStage` beside the chat (`src/renderer/session/SurfaceStage.tsx`).
   `inline` surfaces anchor inside `ChatLog` (`src/renderer/chat/ChatColumn.tsx`) and collapse into expandable answered
   pills once resolved.
-- **Revisions.** When Claude opens a surface that `replaces` another, `SurfaceBroker.open`
-  adds the user's last reply to the old one as `previousReply` on its `SurfaceSnapshotItem`, also after `--resume`
-  rehydrates the broker. `SurfaceRenderer` then starts the draft with that reply's token changes for tokens the new
-  surface still declares at another value, and lists its comments, copy edits, note and carried token changes above the
-  surface. Each comment and edit shows what the revision did to its element: Changed, Removed or Not changed. Reset
-  tokens drops the carried token changes. History's read-only replay shows neither.
+- **Revisions.** When Claude opens a surface whose `replaces` names another id, `SurfaceBroker.open` adds the user's
+  last reply to the old one as `previousReply` on its `SurfaceSnapshotItem`. After `--resume`, `rehydrate` parses each
+  stored reply again from its `replyDsl`, so this works across restarts. A surface reopened under its own id carries
+  no reply. `SurfaceRenderer` then starts the draft with that reply's token changes for tokens the new surface still
+  declares at another value, and lists its comments, copy edits, note and carried token changes above the surface.
+  Each comment and edit shows what the revision did to its element or anything inside it: Changed, Removed or Not
+  changed. Reset tokens drops the carried token changes. History's read-only replay shows neither.
 - **Persistence.** `SessionHub` appends surface snapshots and outcomes to `~/.kladler/surfaces/<sessionId>.jsonl`
   (override with `KLADLER_SURFACES_DIR`, `packages/core/src/surfaces/history-store.ts`). Reopening a session rehydrates
   closed surface history; History (`src/renderer/history/HistoryView.tsx`) replays recorded surfaces in read-only mode.

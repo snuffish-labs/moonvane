@@ -97,6 +97,37 @@ export function diffSurfaceSummary(previous: DslNode | null | undefined, current
   return { marks, added, changed, removed };
 }
 
+function subtreeSignature(node: DslNode): string {
+  return JSON.stringify([nodeSignature(node), node.children.map(subtreeSignature)]);
+}
+
+function findNode(node: DslNode, id: string): DslNode | null {
+  if (node.id === id) return node;
+  for (const child of node.children) {
+    const found = findNode(child, id);
+    if (found) return found;
+  }
+  return null;
+}
+
+/**
+ * What a revision did to an element a reply named by `@id` (a code comment adds `:start-end`): changed it or anything
+ * inside it, removed it, or left it as it was. The surface's own id changes between revisions, so it compares the roots.
+ * Null when the previous revision had no such element.
+ */
+export function revisedAs(
+  target: string,
+  previous: DslNode,
+  current: DslNode,
+): "changed" | "removed" | "unchanged" | null {
+  const id = target.split(":")[0] ?? target;
+  const before = previous.id === id ? previous : findNode(previous, id);
+  if (!before) return null;
+  const after = before === previous ? current : findNode(current, id);
+  if (!after) return "removed";
+  return subtreeSignature(before) === subtreeSignature(after) ? "unchanged" : "changed";
+}
+
 function changedTokensOf(
   current: Readonly<Record<string, string>>,
   initial: Readonly<Record<string, string>>,

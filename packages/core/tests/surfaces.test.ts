@@ -140,9 +140,10 @@ describe("SurfaceBroker", () => {
       previousReply: reply,
     });
 
-    // A surface with no reply yet, or no surface before it, carries none.
+    // A surface with no reply yet, no surface before it, or reopened under its own id carries none.
     await broker.open({ dsl: 'surface "auth-flow-v3" replaces="auth-flow-v2" wait=false { text "v3" }' });
     await broker.open({ dsl: 'surface "fresh" wait=false { text "new" }' });
+    await broker.open({ dsl: OPTION_DSL, wait: false });
     expect(
       broker
         .snapshot()
@@ -154,6 +155,12 @@ describe("SurfaceBroker", () => {
     resumed.rehydrate(records);
     await resumed.open({ dsl: v2 });
     expect(resumed.snapshot()[0]?.previousReply).toEqual(reply);
+
+    // A reply on disk that isn't valid reply DSL never reaches a revision.
+    const damaged = new SurfaceBroker({ onChunk: () => undefined });
+    damaged.rehydrate(records.map((r) => (r.replyDsl ? { ...r, replyDsl: 'reply "auth-flow" { comment }' } : r)));
+    await damaged.open({ dsl: v2 });
+    expect(damaged.snapshot()[0]).not.toHaveProperty("previousReply");
   });
 
   it("applies surgical DSL patches and JSON Patch data updates emitting STATE_DELTA + surface.patch", async () => {
