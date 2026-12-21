@@ -689,6 +689,53 @@ describe("ReviewView", () => {
     expect(review.querySelector(".kd-review-legend")?.textContent).toBe("J K hunk[ ] fileV viewed⌘P find file⌘L chat");
   });
 
+  it("wraps each file's lines until W or its Wrap unwraps that file alone, hanging them past their indentation", async () => {
+    const indented: FileDiff = {
+      ...changed,
+      path: "z.ts",
+      hunks: [
+        {
+          ...(changed.hunks[0] as FileDiff["hunks"][number]),
+          lines: [{ kind: "add", text: "\t  return a long line;", new: 5 }],
+        },
+      ],
+    };
+    render(
+      <ReviewView
+        lines={noLines}
+        revert={noRevert}
+        open={noOpen}
+        sessionId={sid}
+        reviewed={done}
+        send={noSend}
+        diff={() => Promise.resolve([changed, indented])}
+      />,
+    );
+    const first = await screen.findByRole("article", { name: "src/a.ts" });
+    const second = screen.getByRole("article", { name: "z.ts" });
+    const wraps = (file: HTMLElement) => file.hasAttribute("data-wrap");
+    const button = (file: HTMLElement) => within(file).getByRole("button", { name: /^Wrap/ });
+    expect([wraps(first), wraps(second)]).toEqual([true, true]);
+    expect(button(first).getAttribute("aria-pressed")).toBe("true");
+    expect(button(first).querySelector(".kd-kbd")?.textContent).toBe("W");
+    // A tab runs to the next 8ch stop, then two spaces: the wrapped part hangs 4ch past that.
+    expect((second.querySelector(".kd-review-row") as HTMLElement).style.getPropertyValue("--hang")).toBe("14ch");
+
+    fireEvent.keyDown(first.querySelector(".kd-review-hunk-head") as Element, { key: "w" });
+    expect([wraps(first), wraps(second)]).toEqual([false, true]);
+    expect(button(first).getAttribute("aria-pressed")).toBe("false");
+    fireEvent.click(button(second));
+    expect([wraps(first), wraps(second)]).toEqual([false, false]);
+    fireEvent.keyDown(first, { key: "W" });
+    expect([wraps(first), wraps(second)]).toEqual([true, false]);
+
+    // Split lines always wrap, so there is nothing to toggle.
+    fireEvent.click(screen.getByRole("button", { name: "Split" }));
+    expect(within(first).queryByRole("button", { name: /^Wrap/ })).toBeNull();
+    fireEvent.keyDown(first, { key: "w" });
+    expect(wraps(first)).toBe(false);
+  });
+
   it("shows Ctrl instead of ⌘ in buttons, filter chip and legend off macOS", async () => {
     render(
       <ReviewView

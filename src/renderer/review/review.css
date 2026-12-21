@@ -306,9 +306,30 @@
   grid-template-columns: minmax(100%, max-content);
   align-content: start;
   overflow-x: auto;
+  container-type: inline-size;
 }
 .kd-review-hunk .kd-diff-line {
   grid-template-columns: 4ch 4ch 2ch max-content;
+}
+/* Wrap (unified, on unless W turns it off): a long line wraps at the pane's width, its wrapped part 4ch past the line's
+   own indentation (--hang, set per row) so it reads as the same line; the numbers and sign stay on its first row.
+   `hanging` indents only the wrapped part, so a tab still stops where it would unwrapped, and the hang never takes
+   more than 40% of the pane. A wrapped file never widens the diffs (contain), and stays the pane's width and in view
+   while an unwrapped file beside it scrolls sideways. */
+.kd-review-file[data-wrap] {
+  position: sticky;
+  left: 0;
+  max-width: 100cqi;
+  contain: inline-size;
+}
+.kd-review-file[data-wrap] .kd-diff-line {
+  grid-template-columns: 4ch 4ch 2ch minmax(0, 1fr);
+  align-items: start;
+}
+.kd-review-file[data-wrap] .kd-diff-code {
+  text-indent: min(var(--hang), 40cqi) hanging;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 /* A line takes a comment from the + at its left, shown on hover or focus. */
@@ -451,9 +472,27 @@
   outline-offset: var(--focus-offset);
 }
 
-/* A hunk's rows before they are drawn: as tall as they will be (--rows set inline). */
+/* A hunk's lines before they are drawn: their text alone, unseen, where the drawn rows put it (past the + and the
+   gutter of numbers and sign), so a wrapped line is as tall as it will be. In a split hunk they take the grid's cells. */
 .kd-review-rows-later {
-  height: calc(var(--diff-row) * var(--rows));
+  display: contents;
+  visibility: hidden;
+}
+.kd-review-later {
+  display: flex;
+}
+.kd-review-rows-later .kd-diff-code {
+  flex: 1;
+  min-width: 0;
+  min-height: var(--diff-row);
+  /* 10ch and 6ch are the drawn row's gutters (.kd-diff-line's columns): change them together. */
+  padding: 0 var(--space-2) 0 10ch;
+  font: 400 var(--text-base) / var(--diff-row) var(--font-mono);
+}
+.kd-review-hunk[data-split] .kd-review-rows-later .kd-diff-code {
+  padding-left: 6ch;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 /* Below 960px the session Review stacks its file list above the diffs so neither column overflows. */

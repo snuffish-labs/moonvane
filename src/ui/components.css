@@ -387,9 +387,9 @@
   display: grid;
   grid-template-columns: 4ch 4ch 2ch minmax(0, 1fr);
   align-items: center;
-  height: var(--diff-row);
+  min-height: var(--diff-row);
   padding-right: var(--space-2);
-  font: 400 var(--text-sm) / var(--diff-row) var(--font-mono);
+  font: 400 var(--text-base) / var(--diff-row) var(--font-mono);
   color: var(--fg);
 }
 .kd-diff-line[data-kind="add"] {

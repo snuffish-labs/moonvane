@@ -616,7 +616,7 @@ what's focused. Each step is one PR, and its issue's *Depends on* says what come
 
 - ✓ **RX1.** A new or deleted file's lines get a gutter bar, not a row tint
   ([#737](https://github.com/snuffish-labs/moonvane/issues/737)).
-- **RX2.** Unified diff lines soft-wrap with a hanging indent, W toggles wrap per file, and the code size is settled
+- ✓ **RX2.** Unified diff lines soft-wrap with a hanging indent, W toggles wrap per file, and the code size is settled
   ([#738](https://github.com/snuffish-labs/moonvane/issues/738)).
 - **RX3.** The file header sticks to the top of the diffs, with the path as a breadcrumb and Viewed (V)
   ([#739](https://github.com/snuffish-labs/moonvane/issues/739)).

@@ -460,6 +460,43 @@ function useDrawn(article: RefObject<HTMLElement | null>, file: FileDiff, keepDr
   return { foldedAs, large, drawn: (near || keepDrawn) && !large, setShowLarge };
 }
 
+/** How far a line's wrapped rows sit in: 4ch past its own indentation (a tab to the next of the browser's 8ch stops). */
+function hangOf(text: string): string {
+  let indent = 0;
+  for (const c of text) {
+    if (c === " ") indent++;
+    else if (c === "\t") indent += 8 - (indent % 8);
+    else break;
+  }
+  return `${indent + 4}ch`;
+}
+
+/** W wraps or unwraps the file the focus is in; letters typed in a comment are text. */
+function isWrapKey(e: KeyboardEvent): boolean {
+  if (e.metaKey || e.ctrlKey || e.altKey || e.key.toLowerCase() !== "w") return false;
+  return (e.target as Element).closest("input, textarea") === null;
+}
+
+/**
+ * A file's Wrap: its unified lines wrap until W or the header's Wrap unwraps them; split lines always wrap, and a folded
+ * file shows no Wrap.
+ */
+function useWrap(split: boolean, folded: boolean) {
+  const [wrap, setWrap] = useState(true);
+  const toggle = () => setWrap(!wrap);
+  return {
+    // The article's data-wrap, which the CSS wraps by.
+    data: wrap && !split ? true : undefined,
+    button: split || folded ? null : { on: wrap, toggle },
+    onKeyDown: (e: KeyboardEvent) => {
+      if (split || !isWrapKey(e)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      toggle();
+    },
+  };
+}
+
 /** One file's hunks, with the unchanged lines between them a click away; a viewed file folds to its header. */
 export function FileDiffView(props: FileDiffProps) {
   const {
@@ -497,6 +534,7 @@ export function FileDiffView(props: FileDiffProps) {
   const wholeFile = file.status === "added" || file.status === "deleted";
   const spotOf = (l: Line): Spot => ({ path: file.path, line: l.new ?? l.old ?? 0, removed: l.kind === "del" });
   const lineTarget = useLineTarget();
+  const wrap = useWrap(split, folded);
 
   const openGap = (gap: Gap) => {
     setOpen((was) => new Set(was).add(gap.before));
@@ -514,6 +552,7 @@ export function FileDiffView(props: FileDiffProps) {
     return (
       <div
         className="kd-review-row"
+        style={{ "--hang": hangOf(l.text) } as CSSProperties}
         ref={lineTarget.track({ line: l, side, hunk, commentable })}
         data-target={lineTarget.isTarget(l, side) || undefined}
       >
@@ -602,18 +641,15 @@ export function FileDiffView(props: FileDiffProps) {
   };
 
   return (
-    <article ref={article} className="kd-review-file" aria-label={file.path} tabIndex={-1}>
-      <header className="kd-review-file-head">
-        <h3 className="kd-review-file-name">{file.oldPath ? `${file.oldPath} → ${file.path}` : file.path}</h3>
-        <WholeFileTag status={file.status} />
-        {openAt && (
-          // The label starts with the words on the button, so voice control finds it by them.
-          <Button variant="quiet" aria-label={`Open in Antigravity: ${file.path}`} onClick={openFile}>
-            Open in Antigravity <span aria-hidden="true">↗</span>
-          </Button>
-        )}
-        {head}
-      </header>
+    <article
+      ref={article}
+      className="kd-review-file"
+      aria-label={file.path}
+      tabIndex={-1}
+      data-wrap={wrap.data}
+      onKeyDown={wrap.onKeyDown}
+    >
+      <FileHeader file={file} {...(openAt ? { onOpen: openFile } : {})} wrap={wrap.button} head={head} />
       {note}
       {!folded && file.binary && <p className="kd-review-note">Binary file, not shown.</p>}
       {!folded && large && (
@@ -670,11 +706,11 @@ export function FileDiffView(props: FileDiffProps) {
               ) : drawn ? (
                 rows(h.lines, "line", h)
               ) : (
-                // Holds the rows' height until they are drawn, so the scrollbar and jumps stay where they will be.
-                <div
-                  className="kd-review-rows-later"
-                  style={{ "--rows": large ? 0 : h.lines.length } as CSSProperties}
-                />
+                // The rows, plain and unseen, until they are drawn: a wrapped line takes the height it will take, so the
+                // scrollbar and jumps stay where they will be.
+                <div className="kd-review-rows-later" aria-hidden="true" inert>
+                  {!large && laterRows(h.lines, split)}
+                </div>
               )}
             </div>
           ))}
@@ -684,6 +720,55 @@ export function FileDiffView(props: FileDiffProps) {
         </LinesMenu>
       )}
     </article>
+  );
+}
+
+/** A line before it is drawn: its text alone, where its drawn row puts it, so it takes the height it will take. */
+const later = (l: Line) => (
+  <div className="kd-review-later" style={{ "--hang": hangOf(l.text) } as CSSProperties}>
+    <span className="kd-review-add" />
+    <code className="kd-diff-code">{l.text}</code>
+  </div>
+);
+
+/** A hunk's lines before they are drawn, unified or in the split's pairs. */
+function laterRows(ls: readonly Line[], split: boolean) {
+  // biome-ignore lint/suspicious/noArrayIndexKey: lines only change when the whole list is replaced.
+  if (!split) return ls.map((l, i) => <Fragment key={i}>{later(l)}</Fragment>);
+  return splitRows(ls).map((r, i) => (
+    // biome-ignore lint/suspicious/noArrayIndexKey: lines only change when the whole list is replaced.
+    <Fragment key={i}>
+      {r.left ? later(r.left) : <div className="kd-review-empty" />}
+      {r.right ? later(r.right) : <div className="kd-review-empty" />}
+    </Fragment>
+  ));
+}
+
+/** A file's header: its name, whether it is new or deleted, Open in Antigravity, Wrap, and what the view adds. */
+function FileHeader(props: {
+  file: FileDiff;
+  onOpen?: () => void;
+  wrap: { on: boolean; toggle: () => void } | null;
+  head: ReactNode;
+}) {
+  const { file, onOpen, wrap, head } = props;
+  return (
+    <header className="kd-review-file-head">
+      <h3 className="kd-review-file-name">{file.oldPath ? `${file.oldPath} → ${file.path}` : file.path}</h3>
+      <WholeFileTag status={file.status} />
+      {onOpen && (
+        // The label starts with the words on the button, so voice control finds it by them.
+        <Button variant="quiet" aria-label={`Open in Antigravity: ${file.path}`} onClick={onOpen}>
+          Open in Antigravity <span aria-hidden="true">↗</span>
+        </Button>
+      )}
+      {wrap && (
+        <Button variant="quiet" kbd="W" aria-pressed={wrap.on} onClick={wrap.toggle}>
+          Wrap
+        </Button>
+      )}
+      {head}
+    </header>
   );
 }
 

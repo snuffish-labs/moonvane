@@ -154,6 +154,7 @@ export function shortcutGroups(mac: boolean, session: readonly SessionKey[], key
       rows: [
         ...of(SCREEN_GROUPS),
         { keys: "V", name: "Mark the file viewed" },
+        { keys: "W", name: "Wrap the file's diff lines, or unwrap them" },
         { keys: modKey(mac, "↵"), name: "Approve the changes" },
         { keys: modKey(mac, "↵", true), name: "Request changes" },
       ],
