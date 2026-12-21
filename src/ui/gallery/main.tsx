@@ -1166,6 +1166,7 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
       <h2 className="gallery-caps">DSL SURFACES</h2>
       <div className="gallery-chat">
         <SurfaceRenderer
+          data={{ scores: { a: [4, 2], b: [3, 5] } }}
           dsl={`
             surface "sidebar-header" title="Sidebar Header" slot=stage wait=true {
               recommend "b" confidence=medium why="Matches Review density and avoids a second toolbar row." cost="Hides workspace count until hover."
@@ -1208,7 +1209,7 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
                   }
                 }
               }
-              matrix criteria=["Clarity", "Density"] scale=5
+              matrix criteria=["Clarity", "Density"] scale=5 scores=$data.scores
             }
           `}
         />

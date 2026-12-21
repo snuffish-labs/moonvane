@@ -111,6 +111,70 @@ describe("SurfaceRenderer", () => {
     expect(dslText).toContain('comment @b-title "Keep it short"');
   });
 
+  describe("a matrix with Claude's starting scores", () => {
+    const dsl = MOCKUP_DSL.replace(
+      'criteria=["Clarity"] scale=5',
+      'criteria=["Clarity", "Density"] scale=5 scores=$data.scores',
+    );
+    const score = (label: string) => screen.getByLabelText(`Score ${label}`) as HTMLSelectElement;
+    const sentScores = (onReply: ReturnType<typeof vi.fn>) => {
+      fireEvent.click(screen.getByRole("button", { name: /Send/ }));
+      return onReply.mock.calls[0]![0].scores;
+    };
+
+    it("shows them, and sends only the ones the user changed", () => {
+      const onReply = vi.fn();
+      render(<SurfaceRenderer dsl={dsl} data={{ scores: { a: [4, 2], b: [3, 5] } }} onReply={onReply} />);
+      expect(score("Two-row header on Clarity").value).toBe("4");
+      expect(score("Single compact bar on Density").value).toBe("5");
+
+      fireEvent.change(score("Two-row header on Clarity"), { target: { value: "1" } });
+      fireEvent.change(score("Two-row header on Density"), { target: { value: "0" } });
+      fireEvent.change(score("Single compact bar on Clarity"), { target: { value: "2" } });
+      fireEvent.change(score("Single compact bar on Clarity"), { target: { value: "3" } });
+      expect(sentScores(onReply)).toEqual({ a: { Clarity: 1, Density: 0 } });
+    });
+
+    it("keeps the user's score and updates the rest when Claude patches the data", () => {
+      const onReply = vi.fn();
+      const { rerender } = render(<SurfaceRenderer dsl={dsl} data={{ scores: { a: [4, 2] } }} onReply={onReply} />);
+      fireEvent.change(score("Two-row header on Clarity"), { target: { value: "1" } });
+      rerender(<SurfaceRenderer dsl={dsl} data={{ scores: { a: [5, 3] } }} onReply={onReply} />);
+      expect(score("Two-row header on Clarity").value).toBe("1");
+      expect(score("Two-row header on Density").value).toBe("3");
+      expect(sentScores(onReply)).toEqual({ a: { Clarity: 1 } });
+    });
+
+    it("shows the previous revision's options and scores in Previous, and leaves the user's scores alone", () => {
+      const previous = parseAndValidateSurface(`surface "v1" title="Header" {
+        options { option "a" title="Old header" { text "A" } }
+        matrix criteria=["Clarity"] scale=5 scores=$data.scores
+      }`).surface;
+      render(
+        <SurfaceRenderer
+          dsl={dsl}
+          data={{ scores: { a: [2, 2] } }}
+          previousSurface={previous}
+          previousData={{ scores: { a: [4] } }}
+        />,
+      );
+      fireEvent.change(score("Two-row header on Clarity"), { target: { value: "1" } });
+
+      fireEvent.click(screen.getByRole("button", { name: "Previous" }));
+      expect(screen.getAllByLabelText(/^Score /)).toHaveLength(1);
+      expect(score("Old header on Clarity").value).toBe("4");
+      expect(score("Old header on Clarity").disabled).toBe(true);
+
+      fireEvent.click(screen.getByRole("button", { name: "Current" }));
+      expect(score("Two-row header on Clarity").value).toBe("1");
+    });
+
+    it("shows a score that is off the scale, not a number or missing as no score", () => {
+      render(<SurfaceRenderer dsl={dsl} data={{ scores: { a: [9, "high"], b: [2.5] } }} />);
+      for (const cell of screen.getAllByLabelText(/^Score /)) expect((cell as HTMLSelectElement).value).toBe("0");
+    });
+  });
+
   it("supports number keys 1-9 to pick and Accept recommended shortcut", () => {
     const onReply = vi.fn();
     render(<SurfaceRenderer dsl={MOCKUP_DSL} onReply={onReply} />);

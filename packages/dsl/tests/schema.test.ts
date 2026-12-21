@@ -25,7 +25,7 @@ describe("parseAndValidateSurface", () => {
             }
           }
         }
-        matrix criteria=["Clarity", "Density"] scale=5
+        matrix criteria=["Clarity", "Density"] scale=5 scores=$data.scores
       }
     `;
 

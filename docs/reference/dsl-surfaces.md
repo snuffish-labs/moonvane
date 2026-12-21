@@ -64,7 +64,7 @@ Every primitive accepts the universal modifiers `id`, `gap` (`none`, `xs`, `sm`,
 | `options` | `layout` (`rows`, `columns`), `mixable`, `multi` | Choice group with `1` to `9` hotkeys and optional `part` mixing. |
 | `option` | `title`, `recommended`, `pros`, `cons` | Single option inside `options`. |
 | `part` | `name` | Named region inside an `option` that can be mixed across options when `mixable=true`. |
-| `matrix` | `criteria`, `scale` | Leaf. Criteria rating table across options. |
+| `matrix` | `criteria`, `scale`, `scores` | Leaf. Criteria rating table across options. `scores` binds `$data.*` to Claude's starting scores, `{ [optionId]: number[] }` in criteria order; `scale` runs from 2 to 10, and a score that isn't a whole number from 1 to `scale` shows as `—`. The reply carries only the scores the user changed, with 0 for one they cleared. |
 | `approval` | `tool`, `risk` (`low`, `medium`, `high`) | Approval framing container for tool confirmation surfaces. |
 
 ## Actions and expressions
