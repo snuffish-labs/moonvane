@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, utimesSync, w
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { blobLines, branchBase, diffSince, hunkOf, revertHunk, snapshot } from "../src/diff.js";
+import { blobLines, branchBase, diffSince, hunkOf, revertHunk, snapshot, withGenerated } from "../src/diff.js";
 
 const git = (cwd: string, ...args: string[]) =>
   execFileSync("git", ["-C", cwd, "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false", ...args], {
@@ -169,6 +169,25 @@ describe("snapshot", () => {
     ]);
     writeFileSync(join(cwd, "b.txt"), "newer\n");
     expect((await diffSince(cwd, second)).map((f) => [f.path, f.status])).toEqual([["b.txt", "modified"]]);
+  });
+});
+
+describe("withGenerated", () => {
+  it("adds what .gitattributes say of linguist-generated, from the repository's root, and nothing where they don't", async () => {
+    const cwd = repo({
+      ".gitattributes":
+        "*.gen.ts linguist-generated\nkept.gen.ts -linguist-generated\nout/** linguist-generated=true\n",
+    });
+    mkdirSync(join(cwd, "out"));
+    mkdirSync(join(cwd, "app"));
+    for (const name of ["a.gen.ts", "kept.gen.ts", "out/x.js", "plain.ts"]) writeFileSync(join(cwd, name), "x\n");
+    const files = await withGenerated(join(cwd, "app"), await diffSince(cwd, "HEAD"));
+    expect(files.map((f) => [f.path, f.generated])).toEqual([
+      ["a.gen.ts", true],
+      ["kept.gen.ts", false],
+      ["out/x.js", true],
+      ["plain.ts", undefined],
+    ]);
   });
 });
 

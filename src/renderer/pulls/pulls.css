@@ -561,6 +561,14 @@
   border-bottom: var(--rule) solid var(--line);
   list-style: none;
 }
+/* In the walkthrough the column's own gap spaces the generated group, and the group's edge closes its list. */
+.kd-pull-walk > .kd-review-generated {
+  margin: 0;
+}
+.kd-review-generated > .kd-pull-walk-list {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
 .kd-pull-walk-row {
   display: flex;
   gap: var(--space-3);

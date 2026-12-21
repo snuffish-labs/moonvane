@@ -24,6 +24,7 @@ import { isMac, modKey, typing } from "../keys.js";
 import { type DraftComment, reviewMessage, type Verdict } from "./comments.js";
 import { FileList } from "./FileList.js";
 import { type Gap, gapLines, gapsOf } from "./gaps.js";
+import { generatedLast, isGenerated } from "./generated.js";
 import { useColours } from "./highlight.js";
 import { errorText, LinesMenu, opener, useLineTarget, useNote } from "./menus.js";
 import { splitRows } from "./split.js";
@@ -230,7 +231,8 @@ export function ReviewView(props: ReviewProps) {
     );
   };
 
-  const files = loaded.state === "ready" ? loaded.files : [];
+  // In the file list's order: the generated files come last, so V and [ ] reach them after the rest.
+  const files = loaded.state === "ready" ? generatedLast(loaded.files) : [];
 
   // V: the file the focus is in, else the first one not viewed yet, so pressing it again walks down the list.
   const markWithKey = (target: Element) => {
@@ -447,14 +449,15 @@ type Reverting = { hunk: Hunk; state: "asking" | "reverting" } | { hunk: Hunk; s
 
 /**
  * Whether a file's rows are drawn: rows, colours and word marks only for a file near the viewport, so a long review
- * stays quick to open and scroll; a very large diff waits for Show.
+ * stays quick to open and scroll; a very large diff or a generated file waits for Show.
  */
 function useDrawn(article: RefObject<HTMLElement | null>, file: FileDiff, keepDrawn: boolean) {
   const near = useNear(article);
   const size = file.hunks.reduce((n, h) => n + h.lines.length, 0);
   const [showLarge, setShowLarge] = useState(false);
-  const large = size > LARGE && !showLarge && !keepDrawn;
-  return { size, large, drawn: (near || keepDrawn) && !large, setShowLarge };
+  const large = (size > LARGE || isGenerated(file)) && !showLarge && !keepDrawn;
+  const foldedAs = `${isGenerated(file) ? "Generated" : "Large diff"} · ${size.toLocaleString("en")} ${size === 1 ? "line" : "lines"}`;
+  return { foldedAs, large, drawn: (near || keepDrawn) && !large, setShowLarge };
 }
 
 /** How far a line's wrapped rows sit in: 4ch past its own indentation (a tab to the next of the browser's 8ch stops). */
@@ -544,7 +547,7 @@ export function FileDiffView(props: FileDiffProps) {
   const openFile = () => openAt?.(firstLine);
   const [whole, setWhole] = useState<Whole>({ state: "unread" });
   const article = useRef<HTMLElement>(null);
-  const { size, large, drawn, setShowLarge } = useDrawn(article, file, keepDrawn);
+  const { foldedAs, large, drawn, setShowLarge } = useDrawn(article, file, keepDrawn);
   const colours = useColours(drawn ? file : null, whole.state === "read" ? whole.lines : null);
   const marks = useMemo(
     () => (drawn ? new Map(file.hunks.flatMap((h) => [...marksOf(h.lines)])) : new Map<Line, never>()),
@@ -688,7 +691,7 @@ export function FileDiffView(props: FileDiffProps) {
       {!folded && file.binary && <p className="kd-review-note">Binary file, not shown.</p>}
       {!folded && large && (
         <p className="kd-review-note">
-          Large diff · {size.toLocaleString("en")} lines{" "}
+          {foldedAs}{" "}
           <Button variant="quiet" onClick={() => setShowLarge(true)}>
             Show
           </Button>
