@@ -1469,19 +1469,22 @@ function GalleryNativeSession() {
     return c;
   });
 
+  // The window gives a session view its height; the gallery has to, or the stacked chat and stage collapse.
   return (
-    <SessionView
-      sessionId="gallery-s1"
-      client={client}
-      onReview={() => undefined}
-      onOpenHandoff={() => undefined}
-      askPhase={async () => ""}
-      watchPhases={() => () => undefined}
-      onWriteHandoff={() => undefined}
-      onItsOwn={false}
-      onStop={() => undefined}
-      onOpenFile={() => undefined}
-    />
+    <div className="gallery-session">
+      <SessionView
+        sessionId="gallery-s1"
+        client={client}
+        onReview={() => undefined}
+        onOpenHandoff={() => undefined}
+        askPhase={async () => ""}
+        watchPhases={() => () => undefined}
+        onWriteHandoff={() => undefined}
+        onItsOwn={false}
+        onStop={() => undefined}
+        onOpenFile={() => undefined}
+      />
+    </div>
   );
 }
 

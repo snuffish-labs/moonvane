@@ -15,6 +15,14 @@
   color: var(--fg);
 }
 
+/* The chat and the stage sit in their own box: a container query styles what is inside the container, never itself. */
+.kd-session-split {
+  flex: 1 1 0;
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+}
+
 .kd-session-chat {
   flex: 1 1 0;
   min-width: 280px;
@@ -301,14 +309,22 @@
 }
 
 @container kd-session (max-width: 780px) {
-  .kd-session-view {
+  .kd-session-split {
     flex-direction: column;
   }
   .kd-session-splitter {
     display: none;
   }
+  /* In half the height, inline surfaces above the chat scroll in at most half of it, not over the stage or the message box. */
+  .kd-session-chat > .kd-inline-surfaces {
+    flex: 0 1 auto;
+    min-height: 0;
+    max-height: 50%;
+    overflow-y: auto;
+  }
+  /* Chat over stage, about half the height each, so a tall screen never squeezes the message box out. */
   .kd-session-stage-pane {
-    flex: 1 1 auto;
+    flex: 1 1 0;
     min-width: 0;
     border-top: var(--rule) solid var(--line);
   }
