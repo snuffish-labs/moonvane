@@ -2,6 +2,7 @@ import { Fragment } from "react";
 import { Spark } from "../../ui/components/Spark.js";
 import { StatusRing } from "../../ui/components/StatusRing.js";
 import { FileRefButton, LinkErrors, ReplyMarkdown } from "./Markdown.js";
+import type { Lines, Outcome } from "./outcome.js";
 import type { ToolCall, ToolStatus } from "./turn.js";
 import { type Group, type Row, type Step, stepDetail, stepVerb } from "./turn-steps.js";
 
@@ -18,14 +19,26 @@ function Mark({ status }: { status: ToolStatus }) {
   );
 }
 
-/** How a call went, in words where it didn't end well; a screen reader hears the rest too. */
-function Outcome({ status, failed }: { status: ToolStatus; failed: number }) {
-  const again = failed > 0 && status !== "error";
+function LineCounts({ lines }: { lines: Lines }) {
+  return (
+    <span className="kd-receipt-lines">
+      {(lines.added > 0 || lines.removed === 0) && <span data-status="done">+{lines.added}</span>}
+      {lines.removed > 0 && <span data-status="error">−{lines.removed}</span>}
+    </span>
+  );
+}
+
+/**
+ * What a call came to: a file's lines, a test run's count, an exit code; else in words where it didn't end well. A
+ * screen reader hears the rest too.
+ */
+function Result({ status, word, lines, failed }: Outcome & { failed: number }) {
+  const shown = word || (status === "error" || status === "idle" ? STATUS_WORD[status] : "");
   return (
     <>
-      {(status === "error" || status === "idle") && <span data-status={status}>{STATUS_WORD[status]}</span>}
-      {(status === "done" || status === "running") && <span className="kd-sr-only">{STATUS_WORD[status]}</span>}
-      {again && <span data-status="error">{failed} failed</span>}
+      {failed > 0 && status !== "error" && <span data-status="error">{failed} failed</span>}
+      {lines && <LineCounts lines={lines} />}
+      {shown ? <span data-status={status}>{shown}</span> : <span className="kd-sr-only">{STATUS_WORD[status]}</span>}
     </>
   );
 }
@@ -37,7 +50,7 @@ function GroupRow({ row, marked }: { row: Row; marked: boolean }) {
       <span className="kd-receipt-label" title={row.label}>
         {row.path ? <FileRefButton path={row.path}>{row.label}</FileRefButton> : row.label}
       </span>
-      <Outcome status={row.status} failed={row.failed} />
+      <Result status={row.status} word={row.word} lines={row.lines} failed={row.failed} />
     </li>
   );
 }
@@ -52,6 +65,11 @@ export function Receipt({ groups, onMore }: { groups: Group[]; onMore: () => voi
             <h4 className="kd-receipt-head">
               {g.head}
               {g.aside && <span className="kd-receipt-aside">{g.aside}</span>}
+              {g.lines && (
+                <span className="kd-receipt-aside">
+                  <LineCounts lines={g.lines} />
+                </span>
+              )}
             </h4>
             <LinkErrors>
               {g.names && <p className="kd-receipt-names">{g.names}</p>}
@@ -75,7 +93,7 @@ export function Receipt({ groups, onMore }: { groups: Group[]; onMore: () => voi
   );
 }
 
-function StepRow({ step, status }: { step: Step; status: (call: ToolCall) => ToolStatus }) {
+function StepRow({ step, outcome }: { step: Step; outcome: (call: ToolCall) => Outcome }) {
   if (step.kind !== "call") {
     const thought = step.kind === "thinking";
     return (
@@ -85,13 +103,13 @@ function StepRow({ step, status }: { step: Step; status: (call: ToolCall) => Too
       </li>
     );
   }
-  const now = status(step.call);
+  const now = outcome(step.call);
   return (
     <li className="kd-step">
-      <Mark status={now} />
-      <span className="kd-step-verb">{stepVerb(step.call, now)}</span>
+      <Mark status={now.status} />
+      <span className="kd-step-verb">{stepVerb(step.call, now.status)}</span>
       <span className="kd-step-detail">{stepDetail(step.call)}</span>
-      <Outcome status={now} failed={0} />
+      <Result {...now} failed={0} />
     </li>
   );
 }
@@ -99,11 +117,11 @@ function StepRow({ step, status }: { step: Step; status: (call: ToolCall) => Too
 /** Opens and folds every step of the turn: each call, thought and remark, in the order they happened. */
 export function Steps(props: {
   steps: Step[];
-  status: (call: ToolCall) => ToolStatus;
+  outcome: (call: ToolCall) => Outcome;
   open: boolean;
   onOpen: (open: boolean) => void;
 }) {
-  const { steps, status, open, onOpen } = props;
+  const { steps, outcome, open, onOpen } = props;
   const n = steps.length;
   const label = n === 1 ? "Show the step" : `All ${n} steps, in order`;
   const fold = n === 1 ? "Fold the step" : `Fold the ${n} steps`;
@@ -115,7 +133,7 @@ export function Steps(props: {
       {open && (
         <ol className="kd-steps">
           {steps.map((step) => (
-            <StepRow key={step.key} step={step} status={status} />
+            <StepRow key={step.key} step={step} outcome={outcome} />
           ))}
         </ol>
       )}

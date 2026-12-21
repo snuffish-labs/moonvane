@@ -14,6 +14,14 @@ export const SESSION_CAPS = {
   imagesTotalChars: IMAGE_CAPS.imagesTotalChars,
 } as const;
 
+/** How much of the start of a long tool result stays: the line that says how it went, such as `Exit code 1`. */
+const RESULT_HEAD = 200;
+
+/** A tool result cut to `max` characters in its middle: a test runner's summary stands at its end. */
+export function capResult(s: string, max: number): string {
+  return s.length > max ? `${s.slice(0, RESULT_HEAD)}…${s.slice(s.length - max + RESULT_HEAD)}` : s;
+}
+
 export type Checked<T> = { ok: true; value: T } | { ok: false; error: string };
 
 const BASE64 = /^[A-Za-z0-9+/]+={0,2}$/;

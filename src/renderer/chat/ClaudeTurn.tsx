@@ -2,8 +2,9 @@ import type { UIMessage } from "@tanstack/ai";
 import { memo, useState } from "react";
 import { Button } from "../../ui/components/Button.js";
 import { CodePreview, ReplyMarkdown } from "./Markdown.js";
+import { outcomeOf } from "./outcome.js";
 import { Receipt, Steps } from "./Receipt.js";
-import { type ToolCall, type ToolResults, toolStatus } from "./turn.js";
+import { type ToolCall, type ToolResults, toolOutputs, toolStatus } from "./turn.js";
 import { receiptGroups, turnParts } from "./turn-steps.js";
 import { SessionNote } from "./UserMessage.js";
 
@@ -67,12 +68,13 @@ function sameTurn(prev: ClaudeTurnProps, next: ClaudeTurnProps): boolean {
 export const ClaudeTurn = memo(function ClaudeTurn({ messages, results, live, result }: ClaudeTurnProps) {
   const [open, setOpen] = useState(false);
   const { steps, shown } = turnParts(messages);
-  const status = (call: ToolCall) => toolStatus(call, results, live);
+  const outputs = toolOutputs(messages);
+  const outcome = (call: ToolCall) => outcomeOf(call, toolStatus(call, results, live), outputs.get(call.id) ?? "");
   const calls = steps.flatMap((s) => (s.kind === "call" ? [s.call] : []));
   return (
     <>
-      {calls.length > 0 && <Receipt groups={receiptGroups(calls, status)} onMore={() => setOpen(true)} />}
-      {steps.length > 0 && <Steps steps={steps} status={status} open={open} onOpen={setOpen} />}
+      {calls.length > 0 && <Receipt groups={receiptGroups(calls, outcome)} onMore={() => setOpen(true)} />}
+      {steps.length > 0 && <Steps steps={steps} outcome={outcome} open={open} onOpen={setOpen} />}
       {shown.map((s) =>
         s.kind === "note" ? (
           <SessionNote key={s.key} message={s.message} />

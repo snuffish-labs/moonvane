@@ -15,8 +15,8 @@ const ALIKE = 0.4;
 // Past this many word pairs a line is too long to compare at typing speed; it is shown without marks.
 const MOST_PAIRS = 40_000;
 
-/** Which words of `a` and of `b` are in their longest common run of words, by index. */
-function commonWords(a: string[], b: string[]): { keptA: Set<number>; keptB: Set<number> } {
+/** Which words (or lines) of `a` and of `b` are in their longest common run of them, by index. */
+export function commonWords(a: string[], b: string[]): { keptA: Set<number>; keptB: Set<number> } {
   // Lengths from the end, then one walk from the start.
   const width = b.length + 1;
   const len = new Int32Array((a.length + 1) * width);

@@ -83,11 +83,19 @@
   width: var(--ring-sm);
   text-align: center;
 }
-.kd-receipt-mark[data-status="done"] {
+:is(.kd-receipt, .kd-steps) [data-status="done"] {
   color: var(--done);
 }
 :is(.kd-receipt, .kd-steps) [data-status="error"] {
   color: var(--error);
+}
+.kd-receipt-lines {
+  display: flex;
+  gap: var(--space-2);
+}
+.kd-step > [data-status],
+.kd-step > .kd-receipt-lines {
+  font: 400 var(--text-xs) / var(--leading-xs) var(--font-mono);
 }
 .kd-receipt-more,
 .kd-steps-toggle {

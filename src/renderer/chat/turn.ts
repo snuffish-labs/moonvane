@@ -23,6 +23,17 @@ export function toolResults(messages: readonly UIMessage[]): ToolResults {
   return out;
 }
 
+/** Tool-call id → what the tool answered, which the session cuts in its middle when it is long. */
+export function toolOutputs(messages: readonly UIMessage[]): ReadonlyMap<string, string> {
+  const out = new Map<string, string>();
+  for (const m of messages) {
+    for (const p of m.parts) {
+      if (p.type === "tool-result" && typeof p.content === "string") out.set(p.toolCallId, p.content);
+    }
+  }
+  return out;
+}
+
 /** A call with no result is running while the turn is live; once the turn has ended it is idle. */
 export function toolStatus(call: ToolCall, results: ToolResults, live: boolean): ToolStatus {
   const result = results.get(call.id);

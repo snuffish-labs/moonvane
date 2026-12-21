@@ -535,19 +535,19 @@ describe("SessionHub control messages", () => {
 });
 
 describe("SessionHub agent events", () => {
-  it("cuts a long tool result before it reaches the tabs", () => {
+  it("cuts a long tool result in its middle before it reaches the tabs, so its first and last lines stay", () => {
     const { hub, sent } = setup();
     hub.onAgentChunk({
       type: EventType.TOOL_CALL_RESULT,
       toolCallId: "t1",
       messageId: "m1",
-      content: "x".repeat(SESSION_CAPS.value + 10),
+      content: `Exit code 1\n${"x".repeat(SESSION_CAPS.value)}\nTests  1 failed`,
       timestamp: 0,
     } as StreamChunk);
 
     const chunk = sent.find((m) => m.type === "agui")?.chunk as { content: string };
     expect(chunk.content).toHaveLength(SESSION_CAPS.value + 1);
-    expect(chunk.content.endsWith("…")).toBe(true);
+    expect(chunk.content).toMatch(/^Exit code 1\nx+…x+\nTests {2}1 failed$/);
   });
 
   it("a failed turn leaves a notice that says why, and none for a stop or when the agent stopped", () => {
