@@ -1022,6 +1022,21 @@ describe("a mockup linked to its source", () => {
     expect(screen.queryByRole("button", { name: /Antigravity/ })).toBeNull();
   });
 
+  it("doesn't open a path Claude is still writing", () => {
+    render(<SurfaceRenderer dsl={'surface "s" {\n  frame source="src/win'} streaming onHostAction={vi.fn()} />);
+    expect(screen.getByText("win")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Antigravity/ })).toBeNull();
+  });
+
+  it("doesn't mark a mockup changed when only its source line moved", () => {
+    const at = (line: number) =>
+      parseAndValidateSurface(`surface "s" { frame id="f" source="src/a.tsx:${line}" { text "Head" } }`).surface!;
+    const { container } = render(<SurfaceRenderer surface={at(9)} previousSurface={at(1)} />);
+    fireEvent.click(screen.getByRole("button", { name: "Diff" }));
+    expect(container.querySelector("[data-diff]")).toBeNull();
+    expect(screen.getByText(/0 changed/)).toBeTruthy();
+  });
+
   it("sends the file behind an edit with the reply", () => {
     const onReply = vi.fn();
     render(<SurfaceRenderer dsl={dsl} onReply={onReply} />);

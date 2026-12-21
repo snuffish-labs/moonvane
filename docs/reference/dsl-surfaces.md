@@ -145,8 +145,9 @@ broker.
 - **Source links.** `source="src/App.tsx:12"` on a `frame` or `part` names the file it mocks up, as a literal path. The
   frame or part shows the file name at its top; a click opens it as `open-file` does. History only names it. When the
   user edits copy, comments, mixes a part or changes a token, `sourcesOf` (`packages/dsl/src/source.ts`) adds a
-  `source @id "path"` line to the reply for each node changed, with the nearest `source` at or above it. A token
-  change names every frame that has one, since tokens restyle them all.
+  `source @id "path"` line to the reply for each node changed, with the nearest `source` at or above it. A mixed part
+  names both the picked option's own and the one mixed in. A token change names each frame that has one, leaving out
+  options the user didn't pick. A new `source` alone doesn't count as a change in Diff.
 - **Reply DSL.** Blocking replies serialize with `serializeReply` (`packages/dsl/src/reply.ts`) into a `reply "<id>"`
   block carrying `pick`, `mix`, `field`, `edit @id "old" -> "new"`, `pin`, `comment @id "..."`,
   `comment @id:start-end "..."`, `token --name "value"`, `source @id "path"`, `action` and `note`. Matrix scores are

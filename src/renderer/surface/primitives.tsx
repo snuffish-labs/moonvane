@@ -178,7 +178,8 @@ function SourceHead({ node, ctx }: { node: DslNode; ctx: RenderCtx }) {
   if (!source) return null;
   const { path, line } = splitPathLine(source);
   const name = `${path.split("/").at(-1)}${line === null ? "" : `:${line}`}`;
-  const open = ctx.onOpenSource;
+  // While Claude is still writing it, the path may be half there.
+  const open = ctx.streaming ? undefined : ctx.onOpenSource;
   return (
     <div className="kd-surf-source">
       {open ? (

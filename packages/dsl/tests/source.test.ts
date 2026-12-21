@@ -21,7 +21,7 @@ const MOCKUP = surfaceOf(`surface "head" title="Head" {
     option "a" title="A" {
       frame id="frame-a" source="src/Head.tsx:12" {
         part "top" { text id="title-a" "Head" editable=true }
-        part "meta" source="src/Meta.tsx" { each in=$data.rows { text id="row" $item } }
+        part "meta" source="src/Meta.tsx" { each in=$data.rows { text id="nav:row" $item } }
       }
     }
     option "b" title="B" {
@@ -37,6 +37,7 @@ describe("splitPathLine", () => {
     ["src/a.ts", "src/a.ts", null],
     ["src/a.ts:12", "src/a.ts", 12],
     ["src/a.ts:12-20", "src/a.ts", 12],
+    ["src/a.ts:12:5", "src/a.ts", 12],
     ["/Users/me/a b.ts:3", "/Users/me/a b.ts", 3],
     ["C:\\repo\\a.ts", "C:\\repo\\a.ts", null],
     ["src/a.ts:0", "src/a.ts:0", null],
@@ -63,23 +64,27 @@ describe("sourcesOf", () => {
   it("gives an edit and a comment the nearest source above, also inside each and on a code line", () => {
     const edits = [{ target: "title-a", before: "Head", after: "Top" }];
     const comments = [
-      { target: "row[1]", note: "Bolder" },
-      { target: "row:4-6", note: "Shorter" },
+      { target: "nav:row[1]", note: "Bolder" },
+      { target: "nav:row[0]:4-6", note: "Shorter" },
       { target: "title-b", note: "No file" },
     ];
     expect(sourcesOf(MOCKUP, reply({ edits, comments }))).toEqual({
       "title-a": "src/Head.tsx:12",
-      "row[1]": "src/Meta.tsx",
-      "row:4-6": "src/Meta.tsx",
+      "nav:row[1]": "src/Meta.tsx",
+      "nav:row[0]:4-6": "src/Meta.tsx",
     });
   });
 
-  it("names the mixed-in part's file", () => {
+  it("names the mixed-in part's file, and the picked option's own part it goes into", () => {
     expect(sourcesOf(MOCKUP, reply({ mix: { top: "b", meta: "a" } }))).toEqual({ "frame-a.meta": "src/Meta.tsx" });
+    expect(sourcesOf(MOCKUP, reply({ pick: ["a"], mix: { top: "b" } }))).toEqual({ "frame-a.top": "src/Head.tsx:12" });
   });
 
-  it("names each frame that has a file for a token change, and nothing for a plain pick", () => {
-    expect(sourcesOf(MOCKUP, reply({ tokens: { "--density": "0.9" } }))).toEqual({ "frame-a": "src/Head.tsx:12" });
+  it("names each frame that has a file for a token change, but none in an option passed over", () => {
+    const tokens = { "--density": "0.9" };
+    expect(sourcesOf(MOCKUP, reply({ tokens }))).toEqual({ "frame-a": "src/Head.tsx:12" });
+    expect(sourcesOf(MOCKUP, reply({ pick: ["a"], tokens }))).toEqual({ "frame-a": "src/Head.tsx:12" });
+    expect(sourcesOf(MOCKUP, reply({ pick: ["b"], tokens }))).toEqual({});
     expect(sourcesOf(MOCKUP, reply({ pick: ["a"] }))).toEqual({});
   });
 });
