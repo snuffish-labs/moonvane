@@ -74,10 +74,11 @@ export function Walkthrough(props: Props) {
   );
   const folders = (list: FileDiff[]) =>
     byFolder(list).map(({ label, files: inFolder }) => (
-      <section key={label} className="kd-pull-tree-folder" aria-label={label || "Top folder"}>
+      // biome-ignore lint/a11y/useSemanticElements: a group of the tree's rows, not a form, which a fieldset would say.
+      <div key={label} className="kd-pull-tree-folder" role="group" aria-label={label || "Top folder"}>
         {label && <h4 className="kd-review-folder">{label}</h4>}
         <ul>{inFolder.map(row)}</ul>
-      </section>
+      </div>
     ));
 
   return (
@@ -100,7 +101,8 @@ export function Walkthrough(props: Props) {
           const open = i === at;
           const done = inChapter(c).every(isViewed);
           return (
-            <section key={c.title} className="kd-pull-tree-chapter" aria-label={c.title}>
+            // biome-ignore lint/a11y/useSemanticElements: a group of the tree's rows, not a form, which a fieldset would say.
+            <div key={c.title} className="kd-pull-tree-chapter" role="group" aria-label={c.title}>
               <button type="button" className="kd-pull-tree-head" aria-expanded={open} onClick={() => onAt(i)}>
                 <StatusRing state={done ? "done" : "idle"} size={14} />
                 <span className="kd-pull-tree-title">
@@ -109,7 +111,7 @@ export function Walkthrough(props: Props) {
                 <span className="kd-pull-tree-size">{lengthOf(c)}</span>
               </button>
               {open && folders(inChapter(c))}
-            </section>
+            </div>
           );
         })}
         {folders(loose)}

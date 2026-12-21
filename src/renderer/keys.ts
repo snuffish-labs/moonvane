@@ -107,6 +107,7 @@ export function shortcutGroups(mac: boolean, session: readonly SessionKey[], key
           name: "Step through the tabs: the palette, the shortcuts sheet, the pull requests and a pull request's review",
         },
         { keys: "[ / ]", name: "Step through the filters in a pull request's Threads tab" },
+        { keys: modKey(mac, "B"), name: "Hide or show the file tree in a pull request's review" },
         { keys: "⇧F10 / Menu", name: "Open the right-click menu for the focused row" },
         { keys: "Esc", name: "Leave the text field" },
         { keys: "J / K", name: "Move through the list: the sidebar, History, pull requests" },

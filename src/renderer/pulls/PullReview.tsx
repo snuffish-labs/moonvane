@@ -33,8 +33,8 @@ import { OverviewTab } from "./Overview.js";
 import { FinishReview, PostSheet, type SheetSettle } from "./PostSheet.js";
 import { inReadOrder } from "./read-order.js";
 import { useSuggestions } from "./Suggestions.js";
-import { Walkthrough } from "./Walkthrough.js";
 import { openWithError, placeOf, type ReviewTab, ThreadsTab, useRepoOpener, useSettles, useTabs } from "./Threads.js";
+import { Walkthrough } from "./Walkthrough.js";
 
 type Loading<T> = { state: "loading" } | { state: "error"; message: string } | { state: "ready"; value: T };
 type Ref = Pick<InboxPull, "organization" | "repositoryId" | "id">;
@@ -496,16 +496,16 @@ export function PullReview({
   };
 
   // V: as in a session's review, the file the focus is in, else the first one not viewed yet. Escape: the inbox.
+  const withMod = [
+    { is: isTreeKey, act: () => setTreeHidden(!treeHidden) },
+    { is: isPostKey, act: () => setPosting({ vote: null }) },
+    { is: isAskKey, act: narrow.ask },
+  ];
   const onKeyDown = (e: KeyboardEvent) => {
-    if (isTreeKey(e)) {
+    const act = withMod.find((k) => k.is(e))?.act;
+    if (act) {
       e.preventDefault();
-      setTreeHidden(!treeHidden);
-      return;
-    }
-    if (isPostKey(e) || isAskKey(e)) {
-      e.preventDefault();
-      if (isPostKey(e)) setPosting({ vote: null });
-      else narrow.ask();
+      act();
       return;
     }
     if (lensOf.onKey(e)) return;
@@ -685,20 +685,18 @@ export function PullReview({
       {tab === "files" && lens === "files" && files.length > 0 && (
         <>
           <div className="kd-review-body">
-            {/* Below 960px the walkthrough is already a sheet that Files opens. */}
-            {(narrow.narrow || !treeHidden) && (
-              <WalkSlot
-                narrow={narrow.narrow}
-                open={narrow.walkOpen}
-                onClose={() => {
-                  narrow.setWalkOpen(false);
-                  refocus();
-                }}
-                onLeave={() => narrow.setWalkOpen(false)}
-              >
-                {walk}
-              </WalkSlot>
-            )}
+            <WalkSlot
+              narrow={narrow.narrow}
+              open={narrow.walkOpen}
+              hidden={treeHidden}
+              onClose={() => {
+                narrow.setWalkOpen(false);
+                refocus();
+              }}
+              onLeave={() => narrow.setWalkOpen(false)}
+            >
+              {walk}
+            </WalkSlot>
             <NarrowBar
               narrow={narrow.narrow}
               seen={seen}

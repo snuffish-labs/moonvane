@@ -50,6 +50,7 @@ and `⌘K` and `:` expose active-surface commands (`:stage`, `:surface-next`, `:
 | ? | Show keyboard shortcuts |
 | ⇥ / ⇧⇥ | Step through the tabs: the palette, the shortcuts sheet, the pull requests and a pull request's review |
 | [ / ] | Step through the filters in a pull request's Threads tab |
+| ⌘B | Hide or show the file tree in a pull request's review |
 | ⇧F10 / Menu | Open the right-click menu for the focused row |
 | Esc | Leave the text field |
 | J / K | Move through the list: the sidebar, History, pull requests |
