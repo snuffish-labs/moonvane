@@ -2474,11 +2474,12 @@ describe("the pull request inbox", () => {
         },
       ],
     };
+    // A pull request of its own: what earlier tests marked viewed on pull 1 would put the thread above the files.
     const text = "Log inside:\r\n```suggestion\r\nretry(() => { log(card); pay(card); })\r\n```";
     render(
       <PullsView
         onReviewing={() => undefined}
-        inbox={synced([pull(1, "waiting")])}
+        inbox={synced([pull(17, "waiting")])}
         now={NOW}
         onSignIn={vi.fn()}
         diff={() => Promise.resolve([two])}
@@ -2495,7 +2496,7 @@ describe("the pull request inbox", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
     const said = await screen.findByRole("region", { name: "Thread 1" });
-    const diff = within(said).getByRole("group", { name: "Suggested change" });
+    const diff = within(said).getByRole("figure", { name: "Suggested change" });
     expect([...diff.querySelectorAll(".kd-suggested-line")].map((l) => l.textContent)).toEqual([
       "−retry(() => pay(card))",
       "−log(card)",

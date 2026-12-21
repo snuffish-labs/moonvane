@@ -233,13 +233,13 @@ describe("suggesting a change (RX17)", () => {
     fireEvent.keyDown(box, { key: "g", metaKey: true });
     expect(box.value).toBe("One loop:\n```suggestion\nadd(scan);\nadd(report);\n```\n");
     fireEvent.change(box, { target: { value: "One loop:\n```suggestion\nfor (const v of all) add(v);\n```\n" } });
-    const writing = within(box.closest(".kd-review-box") as HTMLElement).getByRole("group", {
+    const writing = within(box.closest(".kd-review-box") as HTMLElement).getByRole("figure", {
       name: "Suggested change",
     });
     expect(rowsOf(writing)).toEqual(["del −add(scan);", "del −add(report);", "add +for (const v of all) add(v);"]);
     fireEvent.keyDown(box, { key: "Enter", metaKey: true });
     // The draft shows its words, and the change as the same mini diff instead of the block.
-    const draft = screen.getByRole("group", { name: "Suggested change" });
+    const draft = screen.getByRole("figure", { name: "Suggested change" });
     expect(rowsOf(draft)).toHaveLength(3);
     expect(draft.parentElement?.textContent).not.toContain("```");
     fireEvent.click(screen.getByRole("button", { name: /^Request changes/ }));

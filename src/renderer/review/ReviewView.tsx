@@ -691,6 +691,36 @@ function useStickyScroll(p: {
 }
 
 /** One file's hunks, with the unchanged lines between them a click away; a viewed file folds to its header. */
+/**
+ * The new side's lines from one line to another, from the diff or the whole file once read; null where neither holds
+ * them all. `picked` is those of the comment being written on new lines, for a suggested change (RX17). A range can run
+ * over lines the diff folds away, so then it reads the whole file.
+ */
+function usePicked(file: FileDiff, whole: Whole, writing: Spot | null | undefined, readWhole: () => void) {
+  const newLines = useMemo(
+    () => new Map(file.hunks.flatMap((h) => h.lines.flatMap((l) => (l.new === undefined ? [] : [[l.new, l.text]])))),
+    [file],
+  );
+  const linesAt = (from: number, to: number): string[] | null => {
+    const read = whole.state === "read" ? whole.lines : [];
+    const at: string[] = [];
+    for (let n = from; n <= to; n++) {
+      const text = newLines.get(n) ?? read[n - 1];
+      if (text === undefined) return null;
+      at.push(text);
+    }
+    return at;
+  };
+  const onNew = writing && !writing.removed ? writing : null;
+  const picked = onNew ? linesAt(onNew.line, lastLine(onNew)) : null;
+  const missing = onNew !== null && picked === null;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: readWhole reads the file once, however often it's called.
+  useEffect(() => {
+    if (missing) readWhole();
+  }, [missing]);
+  return { linesAt, picked };
+}
+
 export function FileDiffView(props: FileDiffProps) {
   const {
     file,
@@ -740,27 +770,7 @@ export function FileDiffView(props: FileDiffProps) {
     );
   };
 
-  const newLines = useMemo(
-    () => new Map(file.hunks.flatMap((h) => h.lines.flatMap((l) => (l.new === undefined ? [] : [[l.new, l.text]])))),
-    [file],
-  );
-  const linesAt = (from: number, to: number): string[] | null => {
-    const read = whole.state === "read" ? whole.lines : [];
-    const at: string[] = [];
-    for (let n = from; n <= to; n++) {
-      const text = newLines.get(n) ?? read[n - 1];
-      if (text === undefined) return null;
-      at.push(text);
-    }
-    return at;
-  };
-  // A suggested change starts from the lines picked, and a range can run over lines the diff folds away.
-  const writingNew = comments?.writing && !comments.writing.removed ? comments.writing : null;
-  const picked = writingNew && linesAt(writingNew.line, lastLine(writingNew));
-  // biome-ignore lint/correctness/useExhaustiveDependencies: reads once per range that needs it; readWhole reads once.
-  useEffect(() => {
-    if (writingNew && !picked) readWhole();
-  }, [writingNew?.line, writingNew?.end, picked === null]);
+  const { linesAt, picked } = usePicked(file, whole, comments?.writing, readWhole);
 
   const openGap = (gap: Gap) => {
     setOpen((was) => new Set(was).add(gap.before));
@@ -828,7 +838,7 @@ export function FileDiffView(props: FileDiffProps) {
     return (
       <>
         {notesAt?.(spot, linesAt)}
-        {comments && <Drafts comments={comments} spot={spot} picked={picked ?? null} mac={mac} />}
+        {comments && <Drafts comments={comments} spot={spot} picked={picked} mac={mac} />}
       </>
     );
   };
@@ -1209,14 +1219,14 @@ export function SuggestedChange(props: {
     </div>
   );
   return (
-    <div className="kd-suggested" role="group" aria-label="Suggested change">
-      <p className="kd-suggested-head">
+    <figure className="kd-suggested" aria-label="Suggested change">
+      <figcaption className="kd-suggested-head">
         <span>Suggested change</span>
         {props.note && <span>{props.note}</span>}
-      </p>
+      </figcaption>
       {props.before?.map((l, i) => row("del", l, i))}
       {props.after.map((l, i) => row("add", l, i))}
-    </div>
+    </figure>
   );
 }
 
