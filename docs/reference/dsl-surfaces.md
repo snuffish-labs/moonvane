@@ -190,6 +190,10 @@ History keeps the data a surface last showed; a replay doesn't read feeds.
 - **Save as template.** Beside Copy DSL, it saves the same source to the project kit of the session's folder
   (`saveTemplate`), in a new file named after the surface's title; a taken name gets a number. New sessions there list
   it. The folder's first template changes what its project settings load, so the trust card asks about it once more.
+- **Open in a new session.** The stage starts a session in the same folder and sends it the surface's source, with a
+  request to show it with `surface_open` (`src/renderer/surface/reopen-message.ts`), so Claude can revise it there.
+  History does the same in the past session's folder, or sends it to the session the window showed last.
+  A surface too large for one chat message (20,000 characters) isn't sent, and the button says so.
 - **Source links.** `source="src/App.tsx:12"` on a `frame` or `part` names the file it mocks up, as a literal path. The
   frame or part shows the file name at its top; a click opens it as `open-file` does. History only names it. Once
   the session has changed that file, Review changes beside it opens Review on Whole session at the file's diff

@@ -53,9 +53,12 @@ places from the keyboard. [Use the keyboard](use-the-keyboard.md) shows each.
 A decision is a question you answered on a surface. **Decisions** lists what you picked for each, in every repository.
 Search finds one by its topic, an option, the reason, the cost or the note you wrote, and the preview shows the surface
 as it was. **Copy as decision record** copies it as Markdown, with the context, the options and the consequences, for
-the folder where your repository keeps its decisions. It has no number: give it the next one there. **Copy DSL**, under a
-decision's or a screen's surface, copies the surface's source, to paste into another session. **Save as template** beside it keeps the surface in the
-folder's `.moonvane/surfaces/`, where Claude finds it in new sessions.
+the folder where your repository keeps its decisions. It has no number: give it the next one there.
+
+Under a decision's or a screen's surface, **Open in a new session** has Claude show it again in a new session, to go on
+refining it. The button beside it does that in the session you were last in. **Copy DSL** copies the surface's source,
+to paste anywhere else. **Save as template** keeps the surface in the folder's `.moonvane/surfaces/`, where Claude finds
+it in new sessions.
 
 Right-click a session's row, or focus it and press ⇧F10, for **Reopen** (↵), **Continue in a new session** (⌘↵),
 **Back to CLI** and **Archive** (**Restore** under **Archived**). The menu acts on the row you clicked, even when the

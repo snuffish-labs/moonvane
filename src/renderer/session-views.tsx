@@ -112,6 +112,7 @@ export class SessionViews {
   private reviewers = new Set<(id: string, path?: string) => void>();
   private handoffOpeners = new Set<(file: string) => void>();
   private handoffWriters = new Set<(id: string) => void>();
+  private surfaceReopeners = new Set<(cwd: string, message: string) => Promise<void>>();
   private ownStoppers = new Set<(id: string, edit: boolean) => void>();
   /** Sessions a phase's end started on their own in this run (HO4b): their banners offer Stop and Edit. */
   private onItsOwn = new Set<string>();
@@ -192,6 +193,12 @@ export class SessionViews {
     return () => this.handoffWriters.delete(fn);
   }
 
+  /** Calls `fn` with a session's folder and the message that has a new session there show the surface on its stage. */
+  onReopenSurface(fn: (cwd: string, message: string) => Promise<void>): () => void {
+    this.surfaceReopeners.add(fn);
+    return () => this.surfaceReopeners.delete(fn);
+  }
+
   /** Marks session `id` as started on its own at a phase's end, before its view mounts. */
   startedOnItsOwn(id: string): void {
     this.onItsOwn.add(id);
@@ -203,13 +210,22 @@ export class SessionViews {
     return () => this.ownStoppers.delete(fn);
   }
 
+  /** Sends `text` to session `id` as the message box does: while a turn runs, it waits in the box's queue. */
+  sendChat(id: string, text: string): void {
+    this.running(id).session.sendChat(text);
+  }
+
   /** Sends `text` to session `id` as the user's message (a review's verdict and comments). */
   send(id: string, text: string): void {
+    this.running(id).session.send({ type: "send", text });
+  }
+
+  private running(id: string): View {
     const view = this.views.get(id);
     if (!view) throw new Error(`No session ${id}`);
     // A stopped session has no connection to queue on, so the message would vanish.
     if (view.snap.info.state !== "running") throw new Error("The session isn't running");
-    view.session.send({ type: "send", text });
+    return view;
   }
 
   /**
@@ -372,6 +388,9 @@ export class SessionViews {
         (props) => <Starting {...props} name={nameOf(view.snap.info)} retry={() => bridge().restart(id)} />,
         review,
         view.snap.info.cwd,
+        async (message) => {
+          await Promise.all([...this.surfaceReopeners].map((fn) => fn(view.snap.info.cwd, message)));
+        },
       ),
     };
   }
