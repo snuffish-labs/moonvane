@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { extractSurfaceSummary, parseAndValidateSurface } from "@kladler/dsl";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { parseSurfaceChatMessage, UserMessage } from "../src/renderer/chat/UserMessage.js";
 import { dispatchHostAction } from "../src/renderer/session/host-actions.js";
 import { SessionView } from "../src/renderer/session/SessionView.js";
@@ -647,6 +647,137 @@ describe("SurfaceStage, InlineSurfaceList, and SessionView", () => {
     expect(screen.queryByText("Pinned · CI Monitor")).toBeNull();
     expect(screen.getByText("4 of 5 checks")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Unpin" })).toBeTruthy();
+  });
+
+  describe("the divider between the primary surface and the expanded pinned dock", () => {
+    function docked() {
+      const store = new SurfaceStore();
+      const monitor = makeItem(`surface "ci-pane" title="CI Monitor" slot=pane wait=false { text "4 of 5 checks" }`);
+      const decision = makeItem(
+        `surface "pick-1" title="Pick Cache" slot=stage wait=false { text "Redis or Memcached" }`,
+      );
+      store.applyChunk({ type: "CUSTOM", name: SURFACE_EVENTS.OPEN, value: monitor, timestamp: 1 });
+      store.applyChunk({ type: "CUSTOM", name: SURFACE_EVENTS.OPEN, value: decision, timestamp: 2 });
+      const view = render(<SurfaceStage store={store} onReply={() => undefined} onAction={() => undefined} />);
+      const stage = view.container.querySelector(".kd-stage") as HTMLElement;
+      return { store, stage, split: () => stage.style.getPropertyValue("--kd-split") };
+    }
+
+    it("splits the stage only while the dock is expanded beside a primary surface", () => {
+      const { store, stage } = docked();
+      expect(screen.getByRole("separator", { name: /Resize pinned surface/ })).toBeTruthy();
+      expect(stage.hasAttribute("data-split")).toBe(true);
+      fireEvent.click(screen.getByRole("button", { name: "Collapse" }));
+      expect(screen.queryByRole("separator")).toBeNull();
+      expect(stage.hasAttribute("data-split")).toBe(false);
+      fireEvent.click(screen.getByRole("button", { name: "Expand" }));
+      act(() => {
+        store.applyChunk({
+          type: "CUSTOM",
+          name: SURFACE_EVENTS.CLOSE,
+          value: { id: "pick-1", status: "sent", picks: [] },
+          timestamp: 3,
+        });
+      });
+      // The pinned surface takes the whole stage, so there is nothing to divide.
+      expect(screen.queryByRole("separator")).toBeNull();
+    });
+
+    it("moves a twentieth with the up and down arrows, only those, and stays between 15% and 85%", () => {
+      const { split } = docked();
+      const divider = screen.getByRole("separator");
+      expect(divider.getAttribute("aria-valuenow")).toBe("50");
+      fireEvent.keyDown(divider, { key: "ArrowUp" });
+      expect(divider.getAttribute("aria-valuenow")).toBe("45");
+      expect(split()).toBe("0.45");
+      fireEvent.keyDown(divider, { key: "ArrowDown" });
+      fireEvent.keyDown(divider, { key: "ArrowDown" });
+      expect(divider.getAttribute("aria-valuenow")).toBe("55");
+      fireEvent.keyDown(divider, { key: "ArrowLeft" });
+      expect(divider.getAttribute("aria-valuenow")).toBe("55");
+      for (let i = 0; i < 20; i++) fireEvent.keyDown(divider, { key: "ArrowDown" });
+      expect(divider.getAttribute("aria-valuenow")).toBe("85");
+      for (let i = 0; i < 20; i++) fireEvent.keyDown(divider, { key: "ArrowUp" });
+      expect(divider.getAttribute("aria-valuenow")).toBe("15");
+    });
+
+    it.each([
+      ["the primary surface, while it scrolls on its own", true],
+      ["the stage pane, while a narrow view scrolls the stage as one", false],
+    ])("keeps the place across a streaming handoff in %s", (_where, primaryScrolls) => {
+      const store = new SurfaceStore();
+      const monitor = makeItem(`surface "ci-pane" title="CI Monitor" slot=pane wait=false { text "4 of 5 checks" }`);
+      store.applyChunk({ type: "CUSTOM", name: SURFACE_EVENTS.OPEN, value: monitor, timestamp: 1 });
+      store.applyChunk({ type: "TOOL_CALL_START", toolCallId: "ts-dock", toolCallName: "surface_open" });
+      store.applyChunk({
+        type: "TOOL_CALL_ARGS",
+        toolCallId: "ts-dock",
+        delta: '{"dsl":"surface \\"scroll-2\\" title=\\"Long\\" slot=stage { text \\"Body\\" }"}',
+      });
+      // jsdom loads no CSS; this stands in for surface-stage.css's split, which a narrow view turns off.
+      const css = document.createElement("style");
+      css.textContent = ".kd-stage[data-split] > .kd-stage-primary { overflow-y: auto; }";
+      if (primaryScrolls) document.head.append(css);
+      onTestFinished(() => css.remove());
+      const { container } = render(
+        <div className="kd-session-stage-pane">
+          <SurfaceStage store={store} onReply={() => undefined} onAction={() => undefined} />
+        </div>,
+      );
+      expect(screen.getByRole("separator")).toBeTruthy();
+      const pane = container.firstElementChild as HTMLDivElement;
+      const primary = container.querySelector(".kd-stage-primary") as HTMLDivElement;
+      const scroller = primaryScrolls ? primary : pane;
+      scroller.scrollTop = 180;
+      fireEvent.scroll(scroller);
+
+      // A browser drops the scroll as the preview's content gives way to the committed surface; jsdom doesn't.
+      const unsubscribe = store.subscribe(() => {
+        scroller.scrollTop = 0;
+      });
+      const committed = makeItem(`surface "scroll-2" title="Long" slot=stage wait=false { text "Final body" }`);
+      act(() => {
+        store.applyChunk({ type: "CUSTOM", name: SURFACE_EVENTS.OPEN, value: committed, timestamp: 10 });
+      });
+      unsubscribe();
+      expect(scroller.scrollTop).toBe(180);
+    });
+
+    it("follows a drag between the primary surface's top and the dock's foot, and keeps its size after collapse", () => {
+      const { stage, split } = docked();
+      const primary = stage.querySelector(".kd-stage-primary") as HTMLElement;
+      const dock = screen.getByRole("region", { name: "Pinned surface" });
+      primary.getBoundingClientRect = () => ({ top: 100, bottom: 400 }) as DOMRect;
+      dock.getBoundingClientRect = () => ({ top: 410, bottom: 700 }) as DOMRect;
+      const divider = screen.getByRole("separator");
+      // jsdom has no pointer capture; these stand in for the browser's.
+      let held = false;
+      divider.setPointerCapture = () => {
+        held = true;
+      };
+      divider.releasePointerCapture = () => {
+        held = false;
+      };
+      divider.hasPointerCapture = () => held;
+      fireEvent.pointerMove(divider, { clientY: 200, pointerId: 1 });
+      expect(split()).toBe("0.5");
+      fireEvent.pointerDown(divider, { clientY: 400, pointerId: 1 });
+      fireEvent.pointerMove(divider, { clientY: 280, pointerId: 1 });
+      expect(split()).toBe("0.3");
+      fireEvent.pointerUp(divider, { clientY: 340, pointerId: 1 });
+      expect(split()).toBe("0.4");
+      expect(held).toBe(false);
+      fireEvent.pointerMove(divider, { clientY: 600, pointerId: 1 });
+      expect(split()).toBe("0.4");
+      // Past the dock's foot it stops at 85%.
+      fireEvent.pointerDown(divider, { clientY: 340, pointerId: 2 });
+      fireEvent.pointerMove(divider, { clientY: 900, pointerId: 2 });
+      expect(divider.getAttribute("aria-valuenow")).toBe("85");
+      fireEvent.pointerUp(divider, { clientY: 900, pointerId: 2 });
+      fireEvent.click(screen.getByRole("button", { name: "Collapse" }));
+      fireEvent.click(screen.getByRole("button", { name: "Expand" }));
+      expect(screen.getByRole("separator").getAttribute("aria-valuenow")).toBe("85");
+    });
   });
 
   it("shows Running <action> status during a live emit turn and clears it on PATCH, RUN_FINISHED, or error", () => {

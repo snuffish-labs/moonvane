@@ -18,7 +18,7 @@ Every primitive accepts the universal modifiers `id`, `gap` (`none`, `xs`, `sm`,
 
 | Primitive | Props | Notes |
 | --- | --- | --- |
-| `frame` | `kit` (`kladler`, `wireframe`, `minimal`), `width`, `theme` (`auto`, `light`, `dark`) | Device or mockup container; toolbar adds Fit/360/768/1200 viewport and Mocha/Latte toggles. |
+| `frame` | `kit` (`kladler`, `wireframe`, `minimal`), `width`, `theme` (`auto`, `light`, `dark`) | Device or mockup container; toolbar adds Fit/360/768/1280 viewport and Mocha/Latte toggles. |
 | `vstack` | | Vertical stack. |
 | `hstack` | `wrap` | Horizontal stack. |
 | `grid` | `cols` | Multi-column CSS grid (clamped to 1 to 6 columns). |
@@ -94,15 +94,33 @@ helpers `count()`, `empty()`, `contains()` and `lower()`. Variable roots are `$d
 | `surface_patch` | Applies a `patch` block (`data /path = val`, `set @id.prop val`, `append @id { ... }`, `replace @id { ... }`, `remove @id`) and emits `kladler.surface.patch` and RFC-6902 `STATE_DELTA`. |
 | `surface_close` | Closes an open surface and emits `kladler.surface.close`. |
 
-Custom AG-UI event names live in `packages/core/src/surfaces/agui-events.ts`: `kladler.surface.open`,
-`kladler.surface.patch`, `kladler.surface.close`, `kladler.surface.snapshot`, `kladler.surface.reply` and
-`kladler.surface.action`.
+Custom AG-UI event names live in `SURFACE_EVENT` (`packages/core/src/surfaces/agui-events.ts`):
+`kladler.surface.open`, `kladler.surface.patch`, `kladler.surface.close` and `kladler.surface.snapshot`. Replies and
+clicks go the other way as inbound `surface-reply` and `surface-action` messages (`packages/core/src/protocol.ts`),
+not as `CUSTOM` chunks; `SurfaceController.handleMessage` (`packages/core/src/surfaces/controller.ts`) hands them to the
+broker.
 
 ## Slots, persistence and replies
 
 - **Slots.** `stage` and `pane` surfaces render in `SurfaceStage` beside the chat (`src/renderer/session/SurfaceStage.tsx`).
   `inline` surfaces anchor inside `ChatLog` (`src/renderer/chat/ChatColumn.tsx`) and collapse into expandable answered
   pills once resolved.
+- **Pinned dock.** A `slot=pane` surface docks in `PinnedSurfaceDock`, under the primary stage surface, so a monitor
+  stays in view while Claude asks something else. With no stage surface open, the pinned surface takes the whole
+  stage. Pin, in a stage surface's header, docks it; Unpin moves it back to the stage tabs, and the ⌘K command Pin or
+  unpin active surface does either. `SurfaceStore` (`src/renderer/session/surface-store.ts`) remembers the user's
+  choice for as long as the surface is open. Collapse folds the dock to its header. While it is expanded, a divider
+  between the two drags, or moves a twentieth with ↑ and ↓ when focused, and stays between 15% and 85%; the stage
+  and the dock then scroll on their own. In a session view narrower than 780px the divider goes and the stage scrolls
+  as one.
+- **Status pills.** A stage or pinned surface's header shows `Updating…` while a `surface_patch` call that targets it
+  streams, and `Running <action>…` after a live `emit` click until a patch, a close or the end of the turn clears it.
+- **Live actions.** An `emit` click on a non-blocking surface sends `surface-action`; the broker submits it to Claude
+  as a turn of its own, `surface-event "<id>" { action "<name>" payload=... ui=... }` (`formatLiveAction` in
+  `packages/core/src/surfaces/broker.ts`). On a blocking surface the click ends the `surface_open` call with that
+  event instead, and the surface stays open without blocking. The chat shows a `surface-event` turn, and a detached
+  `reply` block, as a compact pill (`parseSurfaceChatMessage` in `src/renderer/chat/UserMessage.tsx`) with the
+  surface id and what was done; Details shows the raw text.
 - **Persistence.** `SessionHub` appends surface snapshots and outcomes to `~/.kladler/surfaces/<sessionId>.jsonl`
   (override with `KLADLER_SURFACES_DIR`, `packages/core/src/surfaces/history-store.ts`). Reopening a session rehydrates
   closed surface history; History (`src/renderer/history/HistoryView.tsx`) replays recorded surfaces in read-only mode.
