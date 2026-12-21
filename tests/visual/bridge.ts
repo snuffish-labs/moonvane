@@ -61,6 +61,10 @@ export function installBridge(data: BridgeData): void {
   // Each session's end of its port stays open, so the page sees its sessions connected, as a running app's are.
   const held: MessagePort[] = [];
   (window as unknown as { moves: unknown[] }).moves = [];
+  // What every connected session's vc says next, for a check that moves a session on (`say({ type: "auth", ... })`).
+  (window as unknown as { say: (msg: unknown) => void }).say = (msg) => {
+    for (const port of held) port.postMessage(JSON.stringify(msg));
+  };
   // Where main's next workspaces go, for a move with `moved` to send.
   let pushWorkspaces: (rows: Workspace[]) => void = () => {};
   let openFeedback: ((shot: string, folder: string, repo: string) => void) | null = null;
