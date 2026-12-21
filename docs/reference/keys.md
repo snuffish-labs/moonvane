@@ -98,6 +98,7 @@ and `⌘K` and `:` expose active-surface commands (`:stage`, `:surface-next`, `:
 | --- | --- |
 | V | Mark the file viewed |
 | C | Comment on the lines selected in the diff |
+| ⌘G | Suggest a change to the new lines, in a comment box |
 | W | Wrap the file's diff lines, or unwrap them |
 | ⌘↵ | Approve the changes |
 | ⇧⌘↵ | Request changes |
@@ -115,6 +116,7 @@ walkthrough, the chapters), ending with `?`, which opens this list.
 | E | Edit the suggestion before you add it |
 | X | Discard the suggestion; in Threads, resolve the thread |
 | C | Comment on the lines selected in the diff |
+| ⌘G | Suggest a change to the new lines, in a comment box |
 | ↵ | Comment on the line, from its +; open the file, from the walkthrough |
 | ⌘P | Go to a file of the pull request, a symbol it adds or changes (@), or a line of the open file (:) |
 | ⌘L | Ask Claude about the pull request |

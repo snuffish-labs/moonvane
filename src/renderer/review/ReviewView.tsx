@@ -20,8 +20,19 @@ import { Comment } from "../../ui/components/Comment.js";
 import { Code, DiffLine } from "../../ui/components/Diff.js";
 import { EmptyState } from "../../ui/components/EmptyState.js";
 import { Kbd } from "../../ui/components/Kbd.js";
-import { isMac, modKey, typing } from "../keys.js";
-import { type DraftComment, isEnd, lastLine, linesOf, reviewMessage, type Spot, type Verdict } from "./comments.js";
+import { isMac, modKey, typing, windowKey } from "../keys.js";
+import {
+  type DraftComment,
+  isBefore,
+  isEnd,
+  lastLine,
+  linesOf,
+  reviewMessage,
+  type Spot,
+  suggestionBlock,
+  suggestionOf,
+  type Verdict,
+} from "./comments.js";
 import { FileList } from "./FileList.js";
 import { type Gap, gapLines, gapsOf } from "./gaps.js";
 import { generatedLast, isGenerated } from "./generated.js";
@@ -75,7 +86,8 @@ const isDraft = (v: unknown): v is DraftComment => {
     typeof d.line === "number" &&
     isEnd(d.end, d.line) &&
     typeof d.removed === "boolean" &&
-    typeof d.text === "string"
+    typeof d.text === "string" &&
+    isBefore(d.before)
   );
 };
 
@@ -424,14 +436,19 @@ type FileComments = {
   onWrite: (spot: Spot | null) => void;
   onAdd: (draft: DraftComment) => void;
   onDiscard: (draft: DraftComment) => void;
+  /** What a suggested change's mini diff says of where it goes, such as that the author can apply it. */
+  suggestedNote?: string;
 };
 
 type FileDiffProps = {
   file: FileDiff;
   folded: boolean;
   comments?: FileComments;
-  /** What else shows under a line, such as teammates' threads on a pull request. */
-  notesAt?: (spot: Spot) => ReactNode;
+  /**
+   * What else shows under a line, such as teammates' threads on a pull request; `linesAt` reads the new side's lines
+   * from one line to another, null where the diff doesn't hold them all.
+   */
+  notesAt?: (spot: Spot, linesAt: (from: number, to: number) => string[] | null) => ReactNode;
   /** What marks a line in the gutter, such as the Spark on a line Claude suggests a comment on. */
   markAt?: (spot: Spot) => ReactNode;
   /** Draw the file now, near the view or not: it holds notes or drafts that keys like N walk to. */
@@ -723,6 +740,28 @@ export function FileDiffView(props: FileDiffProps) {
     );
   };
 
+  const newLines = useMemo(
+    () => new Map(file.hunks.flatMap((h) => h.lines.flatMap((l) => (l.new === undefined ? [] : [[l.new, l.text]])))),
+    [file],
+  );
+  const linesAt = (from: number, to: number): string[] | null => {
+    const read = whole.state === "read" ? whole.lines : [];
+    const at: string[] = [];
+    for (let n = from; n <= to; n++) {
+      const text = newLines.get(n) ?? read[n - 1];
+      if (text === undefined) return null;
+      at.push(text);
+    }
+    return at;
+  };
+  // A suggested change starts from the lines picked, and a range can run over lines the diff folds away.
+  const writingNew = comments?.writing && !comments.writing.removed ? comments.writing : null;
+  const picked = writingNew && linesAt(writingNew.line, lastLine(writingNew));
+  // biome-ignore lint/correctness/useExhaustiveDependencies: reads once per range that needs it; readWhole reads once.
+  useEffect(() => {
+    if (writingNew && !picked) readWhole();
+  }, [writingNew?.line, writingNew?.end, picked === null]);
+
   const openGap = (gap: Gap) => {
     setOpen((was) => new Set(was).add(gap.before));
     readWhole();
@@ -788,8 +827,8 @@ export function FileDiffView(props: FileDiffProps) {
     const spot = spotOf(l);
     return (
       <>
-        {notesAt?.(spot)}
-        {comments && <Drafts comments={comments} spot={spot} mac={mac} />}
+        {notesAt?.(spot, linesAt)}
+        {comments && <Drafts comments={comments} spot={spot} picked={picked ?? null} mac={mac} />}
       </>
     );
   };
@@ -1067,8 +1106,19 @@ function FileState({ file }: { file: FileDiff }) {
 }
 
 /** A line's draft comments and the box being written on it. */
-function Drafts({ comments, spot, mac }: { comments: FileComments; spot: Spot; mac: boolean }) {
-  const { drafts, writing, onWrite, onAdd, onDiscard } = comments;
+function Drafts({
+  comments,
+  spot,
+  picked,
+  mac,
+}: {
+  comments: FileComments;
+  spot: Spot;
+  /** The new side's lines the box is on, for a suggested change; null on removed lines, or while they're read. */
+  picked: string[] | null;
+  mac: boolean;
+}) {
+  const { drafts, writing, onWrite, onAdd, onDiscard, suggestedNote } = comments;
   return (
     <>
       {drafts
@@ -1076,7 +1126,7 @@ function Drafts({ comments, spot, mac }: { comments: FileComments; spot: Spot; m
         .map((d) => (
           <Comment key={d.text} author="You" when="draft">
             <RangeLines at={d} />
-            <p className="kd-review-comment">{d.text}</p>
+            <CommentText text={d.text} before={d.before ?? null} note={suggestedNote} />
             <span>
               <Button variant="quiet" onClick={() => onDiscard(d)}>
                 Discard
@@ -1085,7 +1135,14 @@ function Drafts({ comments, spot, mac }: { comments: FileComments; spot: Spot; m
           </Comment>
         ))}
       {writing && under(writing, spot) && (
-        <CommentBox spot={writing} mac={mac} onAdd={onAdd} onCancel={() => onWrite(null)} />
+        <CommentBox
+          spot={writing}
+          picked={picked}
+          note={suggestedNote}
+          mac={mac}
+          onAdd={onAdd}
+          onCancel={() => onWrite(null)}
+        />
       )}
     </>
   );
@@ -1133,21 +1190,80 @@ function RevertHunk({
   );
 }
 
-/** Writing one comment: ⌘↵ adds it as a draft, Escape drops it. */
+/**
+ * A suggested change as a mini diff (RX17): the lines commented on taken out, the block's lines put in, coloured as the
+ * diff is. Without the lines it was written on (a teammate's, on lines the diff doesn't show), only what goes in.
+ */
+export function SuggestedChange(props: {
+  before: readonly string[] | null;
+  after: readonly string[];
+  note?: string | undefined;
+}) {
+  const row = (kind: "del" | "add", text: string, i: number) => (
+    // Lines can repeat, so a line's place is its identity.
+    <div key={`${kind}${i}`} className="kd-suggested-line" data-kind={kind}>
+      <span className="kd-suggested-sign" aria-hidden="true">
+        {kind === "del" ? "−" : "+"}
+      </span>
+      {text}
+    </div>
+  );
+  return (
+    <div className="kd-suggested" role="group" aria-label="Suggested change">
+      <p className="kd-suggested-head">
+        <span>Suggested change</span>
+        {props.note && <span>{props.note}</span>}
+      </p>
+      {props.before?.map((l, i) => row("del", l, i))}
+      {props.after.map((l, i) => row("add", l, i))}
+    </div>
+  );
+}
+
+/** A draft's text, with its suggested change, if any, as a mini diff under the words. */
+function CommentText({ text, before, note }: { text: string; before: string[] | null; note?: string | undefined }) {
+  const suggested = suggestionOf(text);
+  if (!suggested) return <p className="kd-review-comment">{text}</p>;
+  return (
+    <>
+      {suggested.prose && <p className="kd-review-comment">{suggested.prose}</p>}
+      <SuggestedChange before={before} after={suggested.after} note={note} />
+    </>
+  );
+}
+
+/** Writing one comment: ⌘↵ adds it as a draft, ⌘G puts the picked lines in a suggested change, Escape drops it. */
 function CommentBox({
   spot,
+  picked,
+  note,
   mac,
   onAdd,
   onCancel,
 }: {
   spot: Spot;
+  picked: string[] | null;
+  note: string | undefined;
   mac: boolean;
   onAdd: (d: DraftComment) => void;
   onCancel: () => void;
 }) {
   const [text, setText] = useState("");
+  const input = useRef<HTMLTextAreaElement>(null);
+  const suggested = suggestionOf(text);
   const add = () => {
-    if (text.trim()) onAdd({ ...spot, text });
+    if (text.trim()) onAdd({ ...spot, text, ...(suggested && picked ? { before: picked } : {}) });
+  };
+  // On its own lines where the caret is, so the words around it stay as they were.
+  const suggest = () => {
+    const box = input.current;
+    if (!box || !picked) return;
+    const [from, to] = [box.selectionStart, box.selectionEnd];
+    const head = text.slice(0, from);
+    const tail = text.slice(to);
+    const block = `${head && !head.endsWith("\n") ? "\n" : ""}${suggestionBlock(picked)}${tail.startsWith("\n") ? "" : "\n"}`;
+    setText(`${head}${block}${tail}`);
+    box.focus();
   };
   return (
     <div className="kd-comment kd-review-box">
@@ -1156,6 +1272,7 @@ function CommentBox({
         className="kd-review-input"
         data-writing=""
         aria-label={`Comment on ${spot.path} ${spot.end === undefined ? "line" : "lines"} ${linesOf(spot)}`}
+        ref={input}
         // biome-ignore lint/a11y/noAutofocus: the box opens because the user asked to write in it.
         autoFocus
         value={text}
@@ -1168,9 +1285,19 @@ function CommentBox({
             e.preventDefault();
             add();
           }
+          if (windowKey(e.nativeEvent, mac) === "g" && !spot.removed) {
+            e.preventDefault();
+            suggest();
+          }
         }}
       />
+      {suggested && <SuggestedChange before={picked} after={suggested.after} note={note} />}
       <span className="kd-review-box-actions">
+        {!spot.removed && (
+          <Button variant="secondary" kbd={modKey(mac, "G")} disabled={!picked} onClick={suggest}>
+            Suggestion
+          </Button>
+        )}
         <Button variant="quiet" kbd="Esc" onClick={onCancel}>
           Cancel
         </Button>

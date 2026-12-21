@@ -2456,6 +2456,55 @@ describe("the pull request inbox", () => {
     expect(within(conversation).getByRole("region", { name: "Thread 1" })).toBeTruthy();
   });
 
+  it("shows a teammate's suggested change as a mini diff of the lines it replaces (RX17)", async () => {
+    const two: FileDiff = {
+      ...changed,
+      hunks: [
+        {
+          oldStart: 3,
+          oldLines: 1,
+          newStart: 3,
+          newLines: 2,
+          section: "",
+          lines: [
+            { kind: "del", old: 3, text: "pay(card)" },
+            { kind: "add", new: 3, text: "retry(() => pay(card))" },
+            { kind: "add", new: 4, text: "log(card)" },
+          ],
+        },
+      ],
+    };
+    const text = "Log inside:\r\n```suggestion\r\nretry(() => { log(card); pay(card); })\r\n```";
+    render(
+      <PullsView
+        onReviewing={() => undefined}
+        inbox={synced([pull(1, "waiting")])}
+        now={NOW}
+        onSignIn={vi.fn()}
+        diff={() => Promise.resolve([two])}
+        iterations={noIterations}
+        yours={noYours}
+        open={null}
+        onOpened={() => undefined}
+        pushRead={() => Promise.reject(new Error("No read"))}
+        ask={() => Promise.reject(new Error("No answer"))}
+        lines={noLines}
+        threads={() => Promise.resolve([thread(1, "src/pay.ts", 4, text, { from: 3 })])}
+        post={noPost}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+    const said = await screen.findByRole("region", { name: "Thread 1" });
+    const diff = within(said).getByRole("group", { name: "Suggested change" });
+    expect([...diff.querySelectorAll(".kd-suggested-line")].map((l) => l.textContent)).toEqual([
+      "−retry(() => pay(card))",
+      "−log(card)",
+      "+retry(() => { log(card); pay(card); })",
+    ]);
+    expect(said.textContent).toContain("Log inside:");
+    expect(said.textContent).not.toContain("```");
+  });
+
   it("reads the threads again on each sync, keeping the ones shown meanwhile", async () => {
     const threads = vi.fn((_: unknown) => Promise.resolve([thread(1, null, null, "First")]));
     const view = (at: string) => (

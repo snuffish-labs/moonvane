@@ -58,6 +58,8 @@ describe("a pull request's comment threads", () => {
       { id: 4, status: "byDesign", path: "README.md", line: null, removed: false },
       { id: 7, status: "unknown", path: null, line: null, removed: false },
     ]);
+    // A thread's first line when it covers several of the new side's, for the lines a suggested change replaces.
+    expect(threads.map((t) => t.from)).toEqual([undefined, 3, undefined, undefined, undefined]);
     // The push a thread was written on; none when Azure DevOps doesn't say.
     expect(threads.map((t) => t.iteration)).toEqual([null, 2, null, null, null]);
     expect(threads[1]?.comments).toEqual([

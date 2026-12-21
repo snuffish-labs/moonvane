@@ -7,8 +7,11 @@
  */
 export type Spot = { path: string; line: number; end?: number; removed: boolean };
 
-/** A comment on a line of a file, or on a range of them. */
-export type DraftComment = Spot & { text: string };
+/**
+ * A comment on a line of a file, or on a range of them. `before` holds the lines it was written on when its text
+ * suggests a change (RX17), so the change reads as before and after without the file.
+ */
+export type DraftComment = Spot & { text: string; before?: string[] };
 
 /** The line a comment shows under, as Azure DevOps shows a thread: the last one it covers. */
 export const lastLine = (at: { line: number; end?: number }): number => at.end ?? at.line;
@@ -21,6 +24,36 @@ export const linesOf = (at: { line: number; end?: number }): string =>
 export const isEnd = (end: unknown, line: number): boolean =>
   end === undefined || (typeof end === "number" && end > line);
 
+/** Whether a stored draft's `before` is one: absent, or the lines as text. */
+export const isBefore = (before: unknown): boolean =>
+  before === undefined || (Array.isArray(before) && before.every((l) => typeof l === "string"));
+
+/**
+ * A suggested change, as Azure DevOps writes one from its light bulb and offers the author to apply: the lines that
+ * replace the commented ones, in a `suggestion` fence.
+ */
+export const suggestionBlock = (lines: readonly string[]): string =>
+  `\`\`\`suggestion\n${lines.map((l) => `${l}\n`).join("")}\`\`\``;
+
+const SUGGESTION = /^```suggestion[ \t]*\n([\s\S]*?)^```[ \t]*$/m;
+
+/** A comment's text without its suggestion block, and the block's lines; null when it holds no block. */
+export function suggestionOf(text: string): { prose: string; after: string[] } | null {
+  // Azure DevOps keeps the line ends a browser sent, which may be \r\n.
+  const plain = text.replace(/\r\n/g, "\n");
+  const block = SUGGESTION.exec(plain);
+  if (!block) return null;
+  const body = block[1] ?? "";
+  const prose = `${plain.slice(0, block.index)}${plain.slice(block.index + block[0].length)}`.trim();
+  return { prose, after: body === "" ? [] : body.replace(/\n$/, "").split("\n") };
+}
+
+/** A suggested change for Claude, which can't apply Azure DevOps' block: the lines as they are and as they should be. */
+function beforeAndAfter(before: readonly string[], after: readonly string[]): string {
+  const fence = (lines: readonly string[]) => ["  ```", ...lines.map((l) => `  ${l}`), "  ```"].join("\n");
+  return `\n\n  Before:\n${fence(before)}\n  After:\n${fence(after)}`;
+}
+
 export type Verdict = "approve" | "changes";
 
 /** The one message a review sends: the verdict, then each comment under its file and line, in file order. */
@@ -32,7 +65,10 @@ export function reviewMessage(verdict: Verdict, scope: string, drafts: readonly 
   if (drafts.length === 0) return head;
   const notes = drafts.map((d) => {
     const removed = d.removed ? ` (removed ${d.end === undefined ? "line" : "lines"})` : "";
-    return `- \`${d.path}:${linesOf(d)}\`${removed}: ${d.text.trim()}`;
+    const suggested = d.before ? suggestionOf(d.text) : null;
+    if (!suggested || !d.before) return `- \`${d.path}:${linesOf(d)}\`${removed}: ${d.text.trim()}`;
+    const prose = suggested.prose ? `: ${suggested.prose}` : "";
+    return `- \`${d.path}:${linesOf(d)}\`${removed}${prose}${beforeAndAfter(d.before, suggested.after)}`;
   });
   return `${head}${verdict === "approve" ? "\n\nA few notes:" : ""}\n\n${notes.join("\n")}`;
 }

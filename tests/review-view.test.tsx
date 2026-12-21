@@ -182,6 +182,92 @@ describe("commenting on several lines (RX12)", () => {
   });
 });
 
+describe("suggesting a change (RX17)", () => {
+  const file: FileDiff = {
+    ...changed,
+    hunks: [
+      {
+        oldStart: 20,
+        oldLines: 1,
+        newStart: 20,
+        newLines: 3,
+        section: "",
+        lines: [
+          { kind: "context", text: "keep", old: 20, new: 20 },
+          { kind: "add", text: "add(scan);", new: 21 },
+          { kind: "add", text: "add(report);", new: 22 },
+        ],
+      },
+    ],
+  };
+  const start = (send = noSend) =>
+    render(
+      <ReviewView
+        lines={noLines}
+        revert={noRevert}
+        open={noOpen}
+        sessionId={sid}
+        reviewed={done}
+        send={send}
+        diff={() => Promise.resolve([file])}
+        mac
+      />,
+    );
+  const rowsOf = (diff: Element) =>
+    [...diff.querySelectorAll(".kd-suggested-line")].map((l) => `${l.getAttribute("data-kind")} ${l.textContent}`);
+
+  it("fills a suggestion with the picked lines on ⌘G, shows it as a mini diff and sends it as before and after", async () => {
+    const send = vi.fn();
+    start(send);
+    await screen.findByRole("article", { name: "src/a.ts" });
+    const at = (text: string) =>
+      [...document.querySelectorAll<HTMLElement>(".kd-diff-code")]
+        .find((el) => el.textContent === text)
+        ?.closest(".kd-review-row") as HTMLElement;
+    fireEvent.mouseDown(at("add(scan);").querySelector(".kd-diff-no:not(:empty)") as HTMLElement);
+    fireEvent.mouseOver(at("add(report);").querySelector(".kd-diff-no:not(:empty)") as HTMLElement);
+    fireEvent.mouseUp(window);
+    const box = screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Comment on src/a.ts lines 21–22" });
+    fireEvent.change(box, { target: { value: "One loop:" } });
+    box.setSelectionRange(9, 9);
+    fireEvent.keyDown(box, { key: "g", metaKey: true });
+    expect(box.value).toBe("One loop:\n```suggestion\nadd(scan);\nadd(report);\n```\n");
+    fireEvent.change(box, { target: { value: "One loop:\n```suggestion\nfor (const v of all) add(v);\n```\n" } });
+    const writing = within(box.closest(".kd-review-box") as HTMLElement).getByRole("group", {
+      name: "Suggested change",
+    });
+    expect(rowsOf(writing)).toEqual(["del −add(scan);", "del −add(report);", "add +for (const v of all) add(v);"]);
+    fireEvent.keyDown(box, { key: "Enter", metaKey: true });
+    // The draft shows its words, and the change as the same mini diff instead of the block.
+    const draft = screen.getByRole("group", { name: "Suggested change" });
+    expect(rowsOf(draft)).toHaveLength(3);
+    expect(draft.parentElement?.textContent).not.toContain("```");
+    fireEvent.click(screen.getByRole("button", { name: /^Request changes/ }));
+    expect(send.mock.calls[0]?.[0]).toContain(
+      "`src/a.ts:21–22`: One loop:\n\n  Before:\n  ```\n  add(scan);\n  add(report);\n  ```\n  After:\n  ```\n  for (const v of all) add(v);\n  ```",
+    );
+  });
+
+  it("offers no suggestion on removed lines, which Azure DevOps can't apply one to", async () => {
+    render(
+      <ReviewView
+        lines={noLines}
+        revert={noRevert}
+        open={noOpen}
+        sessionId={sid}
+        reviewed={done}
+        send={noSend}
+        diff={() => Promise.resolve([changed])}
+        mac
+      />,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Comment on line 5, removed" }));
+    expect(screen.queryByRole("button", { name: /^Suggestion/ })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Comment on line 5" }));
+    expect(screen.getByRole("button", { name: /^Suggestion/ })).toBeTruthy();
+  });
+});
+
 describe("ReviewView", () => {
   it("lists the changed files and shows each one's lines, saying what was added and removed", async () => {
     render(

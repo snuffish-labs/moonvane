@@ -18,6 +18,8 @@ export type PullThread = {
   /** The line the thread ends on, or null for a thread on the whole file. */
   line: number | null;
   removed: boolean;
+  /** The first line of a thread on several lines of the new side (RX17: a suggested change replaces them all). */
+  from?: number;
   comments: ThreadComment[];
   /** The push the thread was written on (plan M3 PC1), or null when Azure DevOps doesn't say. */
   iteration: number | null;
@@ -55,8 +57,18 @@ function threadOf(t: Json): PullThread | null {
   // Azure DevOps shows a thread under the last line it covers; a thread on removed lines has only the left side.
   const right = context ? lineOf(context.rightFileEnd) : null;
   const left = context ? lineOf(context.leftFileEnd) : null;
+  const from = context ? lineOf(context.rightFileStart) : null;
   const iteration = iterationOf(t);
-  return { id: t.id, status, path, line: right ?? left, removed: right === null && left !== null, comments, iteration };
+  return {
+    id: t.id,
+    status,
+    path,
+    line: right ?? left,
+    removed: right === null && left !== null,
+    ...(right !== null && from !== null && from < right ? { from } : {}),
+    comments,
+    iteration,
+  };
 }
 
 /** The pull request's threads that people wrote, oldest first, as Azure DevOps lists them. */

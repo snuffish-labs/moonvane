@@ -69,6 +69,21 @@ describe("posting a review", () => {
     });
   });
 
+  it("posts a suggested change as Azure DevOps' own suggestion block, on the new side, for the author to apply", async () => {
+    const asked: Asked[] = [];
+    const text = "One loop:\n```suggestion\nfor (const v of verbs) add(v);\n```";
+    const { comments } = postOf({
+      settles: [],
+      vote: "approve",
+      comments: [{ path: "src/pay.ts", line: 21, end: 22, removed: false, text }],
+    });
+    await postReview(ref, "me-1", comments, [], "approve", "Bearer t", devOps(asked));
+    expect(asked[0]?.body).toMatchObject({
+      comments: [{ content: text }],
+      threadContext: { rightFileStart: { line: 21, offset: 1 }, rightFileEnd: { line: 22, offset: 1 } },
+    });
+  });
+
   it("posts a reply into its teammate's thread, in order with new threads, and counts it as posted", async () => {
     const asked: Asked[] = [];
     const reply = { path: "", line: 0, removed: false, text: " Agreed, done. ", thread: 41 };
