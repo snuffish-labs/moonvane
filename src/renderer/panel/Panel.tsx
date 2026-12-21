@@ -3,6 +3,7 @@ import type { CardAnswer } from "@kladler/core/protocol";
 import { useRef, useState } from "react";
 import { quickSurfaceReply, type Waiting } from "../../cards.js";
 import { Button } from "../../ui/components/Button.js";
+import { Choices } from "../../ui/components/Choices.js";
 import { StatusRing } from "../../ui/components/StatusRing.js";
 import { CardView } from "../chat/Cards.js";
 import type { QueueAnswer } from "../needs-you/outbox.js";
@@ -65,17 +66,12 @@ function PanelBody({
           {surf.confidence ? ` · ${surf.confidence} confidence` : ""}
         </p>
         {surf.choices.length > 0 && (
-          <div className="kd-card-actions">
-            {surf.choices.map((choice) => (
-              <Button
-                key={choice.id}
-                variant={surf.recommended === choice.id ? "primary" : "secondary"}
-                onClick={() => once(current, { surfaceReply: quickSurfaceReply(surf.id, choice.id) })}
-              >
-                {choice.title}
-              </Button>
-            ))}
-          </div>
+          <Choices
+            choices={surf.choices}
+            recommended={surf.recommended}
+            keys={false}
+            onPick={(choiceId) => once(current, { surfaceReply: quickSurfaceReply(surf.id, choiceId) })}
+          />
         )}
       </div>
     );

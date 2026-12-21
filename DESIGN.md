@@ -190,6 +190,7 @@ The set `/ds-make` builds first. All sizes come from the scales above.
 - **Secondary:** transparent, 1px `--line-control` edge, `--fg` text; hover fills `--surface-high`.
 - **Quiet:** no edge, `--fg-2` text; hover fills `--surface-high`. For toolbars.
 - A button with a shortcut shows it as a key chip (`<Kbd>`, mono `--text-xs`, 1px edge in the text colour, `--radius-1`) as its last child, per visual-companion's `CLAUDE.md`. Hidden under a coarse pointer.
+- The label stays on one line, since the height is fixed: a choice whose title can run long is an option row (*Question card*), not a button. A row of buttons that doesn't fit wraps to a new line rather than squeezing them.
 
 ### Switch
 
@@ -214,6 +215,7 @@ A card for an `AskUserQuestion` or an approval.
 - Header: 14px waiting ring, then `QUESTION · <session>` in mono `--text-xs` weight 600, `--waiting`.
 - Question text: `--text-lg` weight 600, `--fg`.
 - Options: rows of radio or checkbox, `--radius-1`, 1px `--line-control` edge, inset `--space-2` `--space-3`; label `--text-base` weight 600, description `--text-sm` `--fg-2`. The chosen row's edge is `--primary`. A recommended option says so in its label.
+- A surface's quick-pick choices (Needs you, the menu-bar panel) are the same rows as buttons that pick on a click: the title, wrapping inside its row; `Recommended` under it on the recommended row, in the description's style, with that row's edge `--primary`; the 1–9 key chip at the end of the title's line. Accept recommended stays the card's one primary.
 - An option's preview (HTML Claude drew) sits under its text in a sandboxed frame, full width, `--preview-h`
   (160px) tall, 1px `--line-frame` edge, `--radius-0`; clicking it picks the option.
 - An `AskUserQuestion` ends its options with an Other field (same edge and inset as a row, `--surface` fill); typed
