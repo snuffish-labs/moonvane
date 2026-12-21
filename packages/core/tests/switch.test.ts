@@ -30,22 +30,22 @@ describe("nextSession", () => {
     expect(nextSession(t, facts({ rewindAt: "u1" }))).toMatchObject({
       forkOf: A,
       resumeAt: "u1",
-      trusted: true,
+      trusted: false,
       lock: "keep",
     });
-    expect(nextSession(t, facts({ rewindAt: null, trustOf: () => false }))).toMatchObject({
+    expect(nextSession(t, facts({ rewindAt: null, runningTrusted: true }))).toMatchObject({
       forkOf: null,
-      trusted: false,
+      trusted: true,
     });
     expect(nextSession(t, facts({ rewindAt: "u1" })).notice).toContain(`${"x".repeat(60)}…`);
   });
 
-  it("fork: that session's folder, trusted, locked, and the new origin", () => {
-    const n = nextSession(
-      { kind: "fork", sessionId: B },
-      facts({ fork: { cwd: "/there", exists: true, history: [] } }),
-    );
-    expect(n).toMatchObject({ cwd: "/there", forkOf: B, trusted: true, lock: { on: B }, origin: B });
+  it("fork: that session's folder, locked, the new origin, and asks for trust unless the folder was answered", () => {
+    const fork = { cwd: "/there", exists: true, history: [] };
+    const n = nextSession({ kind: "fork", sessionId: B }, facts({ fork }));
+    expect(n).toMatchObject({ cwd: "/there", forkOf: B, trusted: null, lock: { on: B }, origin: B });
+    const answered = facts({ fork, trustOf: (cwd) => cwd !== "/there" });
+    expect(nextSession({ kind: "fork", sessionId: B }, answered).trusted).toBe(false);
   });
 
   it("fork: refuses the running session and a folder that is gone", () => {

@@ -54,7 +54,7 @@ export type AgentConfig = {
    * Takes the place of forkOf, which always forks.
    */
   resume?: { id: string; fork: boolean } | null;
-  /** Bare start only: the user trusted this folder's project settings. */
+  /** The user trusted this folder's project settings. */
   trusted: boolean;
   /** null keeps the settings' defaultMode. */
   permissionMode?: Options["permissionMode"] | null;
@@ -139,11 +139,11 @@ export function rateLimitReading(info: SDKRateLimitInfo): RateLimit {
 }
 
 /**
- * Project and local settings run hooks on start. A fork's cwd was already trusted by the CLI;
- * a bare start loads them only after the trust card says yes.
+ * Project and local settings run hooks on start, so they load only once the user trusts the folder. A past session is no
+ * sign of that: it may have run with trust refused.
  */
-export function settingSourcesFor(forkOf: string | null, trusted: boolean): SettingSource[] {
-  return forkOf || trusted ? ["user", "project", "local"] : ["user"];
+export function settingSourcesFor(trusted: boolean): SettingSource[] {
+  return trusted ? ["user", "project", "local"] : ["user"];
 }
 
 export function buildOptions(cfg: AgentConfig): Options {
@@ -151,8 +151,7 @@ export function buildOptions(cfg: AgentConfig): Options {
     pathToClaudeCodeExecutable: cfg.claudePath,
     env: cfg.env,
     cwd: cfg.cwd,
-    // In place, the session keeps the trust answer it ran with; a fork's folder was trusted by the CLI.
-    settingSources: settingSourcesFor(cfg.resume ? (cfg.resume.fork ? cfg.resume.id : null) : cfg.forkOf, cfg.trusted),
+    settingSources: settingSourcesFor(cfg.trusted),
     canUseTool: cfg.canUseTool,
     includePartialMessages: true,
     // The subagent viewer shows what subagents write, not only their tool calls.
