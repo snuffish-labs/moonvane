@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { answerMsgOf, hostMsgOf, poolHostMsgOf, poolMainMsgOf } from "../src/protocol.js";
+import { answerMsgOf, feedMsgOf, hostMsgOf, poolHostMsgOf, poolMainMsgOf } from "../src/protocol.js";
 
 describe("protocol edge parsers", () => {
   it("parses valid HostMsg variants and rejects malformed payloads", () => {
@@ -53,6 +53,18 @@ describe("protocol edge parsers", () => {
       { type: "screen-closed", id: 2 },
     ]) {
       expect(hostMsgOf(bad)).toBeNull();
+    }
+  });
+
+  it("parses a feed's ask and answer, for the feeds main reads alone", () => {
+    const ask = { type: "feed", ask: 1, name: "azdo.prChecks" };
+    expect(hostMsgOf({ ...ask, extra: 1 })).toEqual(ask);
+    expect(hostMsgOf({ ...ask, name: "git.status" })).toBeNull();
+    expect(hostMsgOf({ ...ask, ask: "1" })).toBeNull();
+    const msg = { type: "feed", ask: 1, value: { pulls: [] } };
+    expect(feedMsgOf(msg)).toEqual(msg);
+    for (const bad of [null, { ...msg, ask: null }, { ...msg, value: null }, { ...msg, value: [] }]) {
+      expect(feedMsgOf(bad)).toBeNull();
     }
   });
 

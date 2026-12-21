@@ -1,9 +1,9 @@
 import type { UIMessage } from "@tanstack/ai";
-import { type ReactNode, type UIEvent, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, type ReactNode, type UIEvent, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "../../ui/components/Button.js";
 import { Spark } from "../../ui/components/Spark.js";
 import { ClaudeTurn } from "./ClaudeTurn.js";
-import { finalReplies, type ToolResults, toolResults } from "./turn.js";
+import { finalReplies, groupTurns, type ToolResults, toolResults, turnEnding } from "./turn.js";
 import { SessionNote, UserMessage } from "./UserMessage.js";
 
 /** Text that stops changing this long is done; the turn is then wrapping up (hooks, bookkeeping). */
@@ -88,10 +88,14 @@ export function ChatLog(props: ChatLogProps) {
   const { messages, busy, working } = props;
   const results = useMemo(() => toolResults(messages), [messages]);
   const replies = useMemo(() => finalReplies(messages, busy), [messages, busy]);
-  const [since, setSince] = useState(() => Date.now());
+  const turns = useMemo(() => groupTurns(messages), [messages]);
+  // A `! <cmd>` run has no turn times, so its line counts from when the chat went busy.
+  const [busySince, setBusySince] = useState(() => Date.now());
   useEffect(() => {
-    if (busy) setSince(Date.now());
+    if (busy) setBusySince(Date.now());
   }, [busy]);
+  const running = turns.findLast((t) => t.info !== null && t.info.endedAt === undefined);
+  const since = running?.info?.startedAt ?? busySince;
   const end = useRef<HTMLDivElement>(null);
   const pinned = useRef(true);
   const onScroll = (e: UIEvent<HTMLDivElement>) => {
@@ -102,6 +106,15 @@ export function ChatLog(props: ChatLogProps) {
   useEffect(() => {
     if (pinned.current) end.current?.scrollIntoView({ block: "end" });
   }, [messages, props.cards, working, props.queued]);
+
+  const message = (m: UIMessage) => {
+    if (m.role === "assistant") {
+      const live = busy && m === messages.at(-1);
+      return <ClaudeTurn key={m.id} message={m} results={results} live={live} replies={replies} />;
+    }
+    if (m.role === "user") return <UserMessage key={m.id} message={m} onRewind={props.onRewind} />;
+    return <SessionNote key={m.id} message={m} />;
+  };
 
   return (
     <div className="kd-chat" aria-live="polite" onScroll={onScroll}>
@@ -114,15 +127,15 @@ export function ChatLog(props: ChatLogProps) {
           ))}
         </div>
       )}
-      {messages.map((m, i) => {
-        if (m.role === "assistant") {
-          const live = busy && i === messages.length - 1;
-          return <ClaudeTurn key={m.id} message={m} results={results} live={live} replies={replies} />;
-        }
-        if (m.role === "user") {
-          return <UserMessage key={m.id} message={m} onRewind={props.onRewind} />;
-        }
-        return <SessionNote key={m.id} message={m} />;
+      {turns.map((t) => {
+        const ending = t.info && turnEnding(t.info, Date.now());
+        return (
+          <Fragment key={t.user?.id ?? "before"}>
+            {t.user && message(t.user)}
+            {t.rest.map(message)}
+            {ending && <div className="kd-turn-end">{ending}</div>}
+          </Fragment>
+        );
       })}
       {props.cards}
       {working && <Working messages={messages} results={results} since={since} onStop={props.onStop} />}

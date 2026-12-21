@@ -15,11 +15,12 @@ import {
   type ImageInput,
   type SlashCommandInfo,
   type SubagentInfo,
+  type TurnEnd,
   type UsageInfo,
 } from "../protocol.js";
 import { SurfaceController } from "../surfaces/controller.js";
 import { SURFACE_MCP_TOOLS } from "../surfaces/feature.js";
-import { readFeed } from "../surfaces/feeds.js";
+import { MainFeeds, readFeed } from "../surfaces/feeds.js";
 import type { SurfaceHistoryRecord } from "../surfaces/history-store.js";
 import { Tabs } from "../tabs.js";
 import { Transcript } from "../transcript.js";
@@ -111,6 +112,11 @@ function capChunk(chunk: StreamChunk): StreamChunk {
   return { ...chunk, content: `${content.slice(0, SESSION_CAPS.value)}…` } as StreamChunk;
 }
 
+function endOf(chunk: StreamChunk): TurnEnd {
+  if (chunk.type === EventType.RUN_FINISHED) return "done";
+  return (chunk as { code?: string }).code === STOPPED_CODE ? "stopped" : "error";
+}
+
 function isObject(v: unknown): v is Record<string, unknown> {
   return typeof v === "object" && v !== null && !Array.isArray(v);
 }
@@ -119,6 +125,8 @@ function isObject(v: unknown): v is Record<string, unknown> {
 export class SessionHub {
   readonly cards: CardBroker;
   readonly surfaces: SurfaceController;
+  /** The surface feeds that Electron main reads. */
+  readonly mainFeeds: MainFeeds;
   threadId: string;
   private tabs: Tabs<SessionServerMsg>;
   private transcript = new Transcript();
@@ -128,6 +136,8 @@ export class SessionHub {
   private agent: SessionAgent | null = null;
   private busy = false;
   private stopped = false;
+  /** The user messages whose turns haven't ended, oldest first: the agent runs them in this order. */
+  private openTurns: string[] = [];
   private bashRun: AbortController | null = null;
   private held: { text: string; runId: string | undefined; images: ImageInput[] }[] = [];
   private subagentCalls = new Map<string, string>();
@@ -169,11 +179,12 @@ export class SessionHub {
       setAuth: (a, err) => this.setAuth(a, err),
       threadId: () => this.threadId,
     };
+    this.mainFeeds = new MainFeeds((ask, name) => this.opts.onHostMsg?.({ type: "feed", ask, name }), this.clock);
     this.surfaces = new SurfaceController({
       hub: core,
       ...(opts.onHostMsg ? { onHostMsg: opts.onHostMsg } : {}),
       onRecord: (rec) => this.recordSurface(rec),
-      readFeed: (name) => readFeed(name, this.opts.context.cwd),
+      readFeed: (name) => readFeed(name, this.opts.context.cwd, this.mainFeeds),
       now: () => this.clock.now(),
     });
     this.settings = new SettingsController(core, opts.settings);
@@ -306,8 +317,29 @@ export class SessionHub {
   onAgentChunk(chunk: StreamChunk): void {
     const capped = capChunk(chunk);
     this.transcript.addChunk(capped);
+    this.trackTurn(capped);
     this.broadcast({ type: "agui", chunk: capped });
     if (capped.type === EventType.RUN_ERROR) this.handleRunError(capped);
+  }
+
+  /** Keeps when each turn ran and how it ended. Tabs hear of an end before the chunk that ends it, which sends a tab's next queued message. */
+  private trackTurn(chunk: StreamChunk): void {
+    const now = this.clock.now();
+    if (chunk.type === EventType.RUN_STARTED) {
+      if (this.openTurns.length > 0) return;
+      const resumed = this.transcript.resumeTurn(now);
+      if (resumed === null) return;
+      this.openTurns.push(resumed);
+    } else if (chunk.type === EventType.RUN_FINISHED || chunk.type === EventType.RUN_ERROR) {
+      const ended = this.openTurns.shift();
+      if (ended === undefined) return;
+      this.transcript.endTurn(ended, now, endOf(chunk));
+      // Claude Code is gone, so the turns still waiting never run.
+      if ((chunk as { code?: string }).code === "agent_stopped") this.openTurns = [];
+      const next = this.openTurns[0];
+      if (next !== undefined) this.transcript.startTurn(next, now);
+    } else return;
+    this.broadcastSnapshot();
   }
 
   onAgentExit(error?: Error): void {
@@ -325,6 +357,7 @@ export class SessionHub {
     this.opts.context = context;
     this.threadId = randomUUID();
     this.transcript = new Transcript(history);
+    this.openTurns = [];
     this.status = new AgentStatus((m) => this.broadcast(m));
     this.stopped = false;
     this.setBusy(false);
@@ -491,6 +524,8 @@ export class SessionHub {
     const id = randomUUID();
     this.agent.send(text, runId, images, id);
     this.transcript.addUser(text, images, id);
+    if (this.openTurns.length === 0) this.transcript.startTurn(id, this.clock.now());
+    this.openTurns.push(id);
     this.broadcastSnapshot();
     this.setBusy(true);
   }
@@ -508,13 +543,12 @@ export class SessionHub {
 
   private handleRunError(chunk: Extract<StreamChunk, { type: "RUN_ERROR" }>): void {
     const code = (chunk as { code?: string }).code;
-    if (code === "agent_stopped") return;
+    // How a stop ended the turn is in the turn's own TurnInfo.
+    if (code === "agent_stopped" || code === STOPPED_CODE) return;
     const text = String((chunk as { message?: unknown }).message ?? "").trim();
     if (TOKEN_REJECTED.test(text)) {
       this.setAuth("failed", TOKEN_REJECTED_NOTICE);
       this.notice(TOKEN_REJECTED_NOTICE);
-    } else if (code === STOPPED_CODE) {
-      this.notice("Stopped.");
     } else {
       this.notice(text ? `The turn ended with an error: ${text}` : "The turn ended with an error.");
     }

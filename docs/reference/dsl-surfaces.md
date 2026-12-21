@@ -130,15 +130,21 @@ A surface with `feeds=["<name>"]` shows live data that MoonVane reads itself, wi
 | --- | --- | --- |
 | `git.status` | `$data.git.status` | `branch` (null on a detached HEAD), `changed` (the number of changed files) and `files`, the first 200 as `{ id, path, state }`. `path` is from the session's folder, absolute for a file outside it; `id` is the same path, so a comment on a file follows it when its state changes; `state` is `modified`, `added`, `deleted`, `renamed`, `untracked` or `conflicted`. |
 | `git.diffStat` | `$data.git.diffStat` | `files`, `added` and `removed`: the changed tracked files and their lines since the last commit, staged or not. A new file counts once it is staged; a binary file has no lines. |
+| `azdo.prChecks` | `$data.azdo.prChecks` | `pulls`, the Azure DevOps pull requests open from the session's branch, among those in the PR inbox: `{ id, title, url, target, build, passed, required, list }`. `build` is `passed`, `failed`, `running` or `none`; `passed` counts the blocking policies that pass of those `required`; `list` holds each as `{ id, name, state, blocking }`. A pull request whose checks Azure DevOps wouldn't give has `error` in place of those four. `at` is the last sync (ISO), and `syncError` why a later one failed, or null. |
 
 - **When it reads.** `SurfaceFeeds` (`packages/core/src/surfaces/feeds.ts`) reads when the surface opens, then 3 seconds
-  after each read, in the session's folder. It stops when the surface closes or a patch takes the feed out of `feeds`.
+  after each read, each feed on its own timer, in the session's folder. It stops when the surface closes or a patch takes the
+  feed out of `feeds`.
   `refresh()` reads at once.
 - **What it sends.** Only a value other than the one the surface holds, so it also puts back what a patch wrote over, as a `STATE_DELTA` to `/surfaces/<id>/git/status`. The surface's `rev`
   stays, and so does `Running <action>…`.
 - **When a read fails,** as in a folder without git, the value is `{ error }`, and it tries again.
 - **Revisions.** Diff, and *Changed* on a carried-over comment, leave out what a feed read since the last revision.
 - `feeds` is a list written out. A name that isn't in the table, or a `$data` binding, is an `invalid-feed` error.
+- **Who reads.** The session host runs the git feeds. Main reads `azdo.prChecks` (`src/pull-checks.ts`), because the
+  account lives there: the host sends a `feed` message and main answers with the value, from the inbox's last sync. So
+  it is as fresh as the PR inbox, and a surface never makes Azure DevOps answer more often. No answer in 10 seconds is
+  an error.
 
 History keeps the data a surface last showed; a replay doesn't read feeds.
 
@@ -190,6 +196,10 @@ History keeps the data a surface last showed; a replay doesn't read feeds.
 - **Save as template.** Beside Copy DSL, it saves the same source to the project kit of the session's folder
   (`saveTemplate`), in a new file named after the surface's title; a taken name gets a number. New sessions there list
   it. The folder's first template changes what its project settings load, so the trust card asks about it once more.
+- **Open in a new session.** The stage starts a session in the same folder and sends it the surface's source, with a
+  request to show it with `surface_open` (`src/renderer/surface/reopen-message.ts`), so Claude can revise it there.
+  History does the same in the past session's folder, or sends it to the session the window showed last.
+  A surface too large for one chat message (20,000 characters) isn't sent, and the button says so.
 - **Source links.** `source="src/App.tsx:12"` on a `frame` or `part` names the file it mocks up, as a literal path. The
   frame or part shows the file name at its top; a click opens it as `open-file` does. History only names it. Once
   the session has changed that file, Review changes beside it opens Review on Whole session at the file's diff

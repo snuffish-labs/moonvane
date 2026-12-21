@@ -356,9 +356,9 @@ function pull(over: Partial<InboxPull> & Pick<InboxPull, "id" | "title" | "group
       build: "passed",
       policies: { passed: 2, required: 3 },
       list: [
-        { name: "Build", state: "passed", blocking: true },
-        { name: "Work item linking", state: "passed", blocking: true },
-        { name: "Minimum number of reviewers", state: "failed", blocking: true },
+        { id: "Build", name: "Build", state: "passed", blocking: true },
+        { id: "Work item linking", name: "Work item linking", state: "passed", blocking: true },
+        { id: "Minimum number of reviewers", name: "Minimum number of reviewers", state: "failed", blocking: true },
       ],
     },
     url: `https://dev.azure.com/contoso/web/_git/web-shop/pullrequest/${over.id}`,

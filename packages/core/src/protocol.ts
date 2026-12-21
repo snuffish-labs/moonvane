@@ -24,7 +24,10 @@ export type QuestionCard = {
 };
 /** What a folder's project settings would load (core's `folderSettings`), shown on the trust card. */
 export type FolderSettings = {
-  /** Project files present, relative to the folder: settings, `.mcp.json`, CLAUDE.md, skills, agents, commands. */
+  /**
+   * Project files that would load, relative to the folder: settings, `.mcp.json`, CLAUDE.md, rules, skills, agents,
+   * commands. Those of a folder above start with `../`.
+   */
   files: string[];
   hooks: { event: string; matcher: string | null; command: string }[];
   mcpServers: { name: string; run: string }[];
@@ -75,7 +78,12 @@ export type HostMsg =
   /** Blocking DSL surfaces waiting for the user's reply across sessions. */
   | { type: "surfaces"; surfaces: WaitingSurface[] }
   | { type: "surface"; surface: WaitingSurface }
-  | { type: "surface-closed"; id: string; outcome?: SurfaceOutcome };
+  | { type: "surface-closed"; id: string; outcome?: SurfaceOutcome }
+  /** An open surface shows a feed that only main can read; it answers with a `FeedMsg` that has the same `ask`. */
+  | { type: "feed"; ask: number; name: MainFeed };
+
+/** The feeds main reads: the Azure DevOps account and its synced pull requests live there. */
+export type MainFeed = "azdo.prChecks";
 
 /**
  * A vc screen waiting for the user's pick, as Needs you lists it (board G-Needs): its file, who asked ("Main", or
@@ -111,9 +119,11 @@ export type SurfaceOutcome = {
 /**
  * What MoonVane's main process sends a session host: an answer, a surface reply, a new tab of the session for the
  * window (plan 0d3), whose MessagePort travels with the message and then carries the Hub's own messages as JSON text,
- * or `plan` once the session runs a phase of a plan, so it holds its first automatic compact (plan HO4d).
+ * what a feed reads, or `plan` once the session runs a phase of a plan, so it holds its first automatic compact (plan HO4d).
  */
-export type MainMsg = AnswerMsg | SurfaceReplyMsg | { type: "tab" } | { type: "plan" };
+export type MainMsg = AnswerMsg | SurfaceReplyMsg | FeedMsg | { type: "tab" } | { type: "plan" };
+/** What a feed main reads shows now, for the session host's `ask`. */
+export type FeedMsg = { type: "feed"; ask: number; value: Record<string, unknown> };
 /** An answer to an open card, from a notification. */
 export type AnswerMsg = { type: "answer"; id: string; answer: CardAnswer };
 /** A serialized `@moonvane/dsl` reply block sent back to resolve an open blocking surface. */
@@ -141,6 +151,16 @@ export type PoolHostMsg =
 /** A turn's spend, in dollars: a positive, finite number, or not a message at all. */
 function spentOf(usd: unknown): HostMsg | null {
   return typeof usd === "number" && Number.isFinite(usd) && usd > 0 ? { type: "spent", usd } : null;
+}
+
+function feedAskOf(m: Record<string, unknown>): HostMsg | null {
+  if (m.type !== "feed" || typeof m.ask !== "number" || m.name !== "azdo.prChecks") return null;
+  return { type: "feed", ask: m.ask, name: m.name };
+}
+
+function trustOf(m: Record<string, unknown>): HostMsg | null {
+  if (typeof m.cwd !== "string" || typeof m.fingerprint !== "string") return null;
+  return { type: "trust", cwd: m.cwd, fingerprint: m.fingerprint };
 }
 
 const CONFIDENCES: readonly unknown[] = ["high", "medium", "low", null];
@@ -276,10 +296,8 @@ export function hostMsgOf(data: unknown): HostMsg | null {
   if (SIMPLE_HOST_TYPES.has(t)) return { type: t as "ready" | "turn" | "idle" | "phase-done" };
   if (t === "session" && typeof m.id === "string") return { type: "session", id: m.id };
   if (t === "spent") return spentOf(m.usd);
-  if (t === "trust" && typeof m.cwd === "string" && typeof m.fingerprint === "string") {
-    return { type: "trust", cwd: m.cwd, fingerprint: m.fingerprint };
-  }
-  return null;
+  if (t === "trust") return trustOf(m);
+  return feedAskOf(m);
 }
 
 /**
@@ -322,6 +340,15 @@ export function surfaceRefreshMsgOf(data: unknown): SurfaceRefreshMsg | null {
   if (typeof data !== "object" || data === null) return null;
   const m = data as Record<string, unknown>;
   return m.type === "surface-refresh" && typeof m.id === "string" ? { type: "surface-refresh", id: m.id } : null;
+}
+
+/** A feed's value from main, checked where it enters; null for anything else. */
+export function feedMsgOf(data: unknown): FeedMsg | null {
+  if (typeof data !== "object" || data === null) return null;
+  const { type, ask, value } = data as Record<string, unknown>;
+  if (type !== "feed" || typeof ask !== "number") return null;
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
+  return { type, ask, value: value as FeedMsg["value"] };
 }
 
 /** A control message from main to the shared session pool, checked where it enters vc; null for anything else. */
@@ -422,6 +449,8 @@ export function previewDoc(html: string): string {
 
 /** The image types Claude takes. */
 export const IMAGE_TYPES = ["image/png", "image/jpeg", "image/gif", "image/webp"] as const;
+/** The most characters one message may have; a longer one is refused. */
+export const MESSAGE_CHARS = 20_000;
 /** What one message may carry in pasted images; the page checks before sending, the session again on arrival. */
 export const IMAGE_CAPS = {
   /** Pasted images per message. */
@@ -432,10 +461,20 @@ export const IMAGE_CAPS = {
   imagesTotalChars: 9_000_000,
 } as const;
 
-/** Metadata flag on the system messages that carry a notice ("Stopped.", token rejected, ...). */
+/** Metadata flag on the system messages that carry a notice (a turn's error, token rejected, ...). */
 export const NOTICE_FLAG = "vcNotice";
 /** Metadata flag on the system message that carries a `! <cmd>` result (a BashResult under the flag). */
 export const BASH_FLAG = "vcBash";
+/** Metadata flag on a user message: how the turn it started went (a TurnInfo under the flag). */
+export const TURN_FLAG = "mvTurn";
+/**
+ * A turn's times, in ms since the epoch. `endedAt` and `end` are missing while it runs. When Claude Code goes on by
+ * itself after the end (a background task finished), `startedAt` moves, so the idle time between never counts.
+ */
+export type TurnInfo = { startedAt: number; endedAt?: number; end?: TurnEnd };
+export type TurnEnd = "done" | "stopped" | "error";
+/** Metadata flag on a user message sent into a running turn: it belongs to that turn. */
+export const STEERED_FLAG = "mvSteered";
 export type BashResult = { command: string; output: string; exitCode: number | null; timedOut: boolean };
 
 /** Permission modes a session starts in or switches to; bypassPermissions and dontAsk are left out on purpose. */

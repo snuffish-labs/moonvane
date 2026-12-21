@@ -148,6 +148,12 @@ the page itself (`KnownFolders` in `src/shell.ts`): one from the folder picker, 
 one from History or a session's own. Any other path is refused, even one that exists, so a compromised page can't
 point Claude at an arbitrary folder.
 
+**Turns.** `SessionHub` writes when a turn started and how it ended (done, stopped or an error) on the user's message
+that asked for it (`TURN_FLAG` in `@moonvane/core/protocol`), so every tab, a rewind and a window opened later read the
+same. When Claude Code goes on by itself, the last turn runs again and the time it lay still isn't counted. A resumed
+session's turns get theirs from the times in Claude Code's transcript (`toUIMessages` in core's `history.ts`); one
+without times gets none.
+
 ### The session port
 
 The page talks to a session over a `MessageChannelMain` port, not a socket. The page asks with `moonvane.connect(id)`;
@@ -185,7 +191,8 @@ surfaces open beside the chat in `SurfaceStage`; inline surfaces anchor inside `
 answered pills once resolved. `SessionHub` appends surface snapshots and outcomes to
 `~/.moonvane/surfaces/<sessionId>.jsonl` so reopening a session or inspecting History replays past surfaces natively. A
 surface can name feeds, such as `git.status`, that the session host reads on a timer and pushes into its data without a
-turn for Claude ([decision 0045](decisions/0045-surface-feeds.md)).
+turn for Claude ([decision 0045](decisions/0045-surface-feeds.md)). For `azdo.prChecks` it asks main, which answers from
+the PR inbox.
 
 **Isolation.** Every window has `contextIsolation`, `sandbox` and no Node; the preload (`src/preload.cts`) exposes a
 typed bridge, and main answers each channel only for the frame and page it belongs to. Top-level navigation stays on
@@ -359,6 +366,9 @@ that doesn't parse is never written over. A change to a project is written only 
 never a path the window names. Trusted folders ([decision 0011](decisions/0011-remembered-trust.md)) go to each host
 as `MOONVANE_TRUSTED`; the host skips the trust card while the folder's fingerprint matches. A session continued from
 a past one (`--fork`) or resumed asks like a new one, since the past one may have run without the folder's settings.
+The card and the fingerprint cover what Claude Code loads from other folders too (`folderSettings`): instructions,
+rules and `.mcp.json` from every folder above, skills, agents and commands up to the repository's folder, and
+`.claude/settings.local.json`, with its hooks, from the repository's main checkout, also in a worktree.
 
 The key map lives in `keys.json` ([decision 0022](decisions/0022-key-map-file.md)), checked against the keys the window
 and built-in views already hold; a file that can't be used is shown in an inline error banner. Spend is kept per local day in

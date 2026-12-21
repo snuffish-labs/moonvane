@@ -893,7 +893,7 @@ reads itself, without a turn for Claude ([decision 0045](../decisions/0045-surfa
 
 - ✓ **LF2.** Diff totals feed and a local refresh ([#915](https://github.com/snuffish-labs/moonvane/issues/915)).
 
-- **LF3.** Azure DevOps pull request checks feed ([#916](https://github.com/snuffish-labs/moonvane/issues/916)).
+- ✓ **LF3.** Azure DevOps pull request checks feed ([#916](https://github.com/snuffish-labs/moonvane/issues/916)).
 
 - **LF4.** Background task feed ([#917](https://github.com/snuffish-labs/moonvane/issues/917)).
 
@@ -928,7 +928,7 @@ Two sides* ([decision 0046](../decisions/0046-chat-in-two-sides.md)); tracking i
 - ✓ **CT0.** Decide and plan: decision 0046, this section, the glossary's words and the board renders
   ([#936](https://github.com/snuffish-labs/moonvane/issues/936)).
 
-- **CT1.** Know when each turn started and how it ended
+- ✓ **CT1.** Know when each turn started and how it ended
   ([#937](https://github.com/snuffish-labs/moonvane/issues/937)).
 
 - **CT2.** Lay the chat out in two sides

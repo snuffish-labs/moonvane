@@ -65,6 +65,8 @@ function repo(remote: string | null): string {
 
 const pull = {
   id: 48,
+  organization: "acme",
+  project: "shop",
   source: "checkout",
   repository: "shop web",
   url: "https://dev.azure.com/acme/shop/pr/48",
@@ -75,6 +77,31 @@ describe("the open pull request", () => {
     const cwd = repo("https://dev.azure.com/acme/shop/_git/shop%20web");
     expect(await openPull(cwd, "checkout", [pull])).toEqual({ number: 48, url: pull.url });
     expect(await openPull(cwd, "receipts", [pull])).toBe("none");
+  });
+
+  it.each([
+    "https://me@dev.azure.com/acme/Shop/_git/shop%20web",
+    "git@ssh.dev.azure.com:v3/acme/shop/shop%20web",
+    "https://acme.visualstudio.com/DefaultCollection/shop/_git/shop%20web",
+    "acme@vs-ssh.visualstudio.com:v3/acme/shop/shop%20web",
+  ])("is found by the address %s", async (remote) => {
+    expect(await openPull(repo(remote), "checkout", [pull])).toEqual({ number: 48, url: pull.url });
+  });
+
+  it("is found where the address leaves the project out, as it has the repository's name", async () => {
+    const same = { ...pull, project: "shop web" };
+    expect(await openPull(repo("https://dev.azure.com/acme/_git/shop%20web"), "checkout", [same])).toEqual({
+      number: 48,
+      url: pull.url,
+    });
+  });
+
+  it.each([
+    "https://dev.azure.com/acme/shop/_git/web",
+    "https://dev.azure.com/acme/billing/_git/shop%20web",
+    "https://acme@dev.azure.com/acme-legacy/shop/_git/shop%20web",
+  ])("is never one of another repository, project or organization: %s", async (remote) => {
+    expect(await openPull(repo(remote), "checkout", [pull])).toBe("none");
   });
 
   it("can't tell while signed out of Azure DevOps, or without a remote it knows", async () => {

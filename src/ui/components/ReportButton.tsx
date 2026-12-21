@@ -14,8 +14,12 @@ export async function copyText(text: string, done: string, what: string): Promis
   }
 }
 
-/** A button that does something, once at a time, and says beside itself whether it worked. `run` never rejects. */
-export function ReportButton(props: { label: string; variant: "quiet" | "secondary"; run: () => Promise<Report> }) {
+/** A button that does something, once at a time, and says beside itself whether it worked. `run` never rejects, and gives null for nothing to say. */
+export function ReportButton(props: {
+  label: string;
+  variant: "quiet" | "secondary";
+  run: () => Promise<Report | null>;
+}) {
   const [report, setReport] = useState<Report | null>(null);
   const [running, setRunning] = useState(false);
   const run = async () => {

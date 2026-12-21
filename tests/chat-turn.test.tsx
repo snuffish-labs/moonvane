@@ -1,10 +1,19 @@
 // @vitest-environment jsdom
+import { STEERED_FLAG } from "@moonvane/core/protocol";
 import type { MessagePart, UIMessage } from "@tanstack/ai";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import "./setup-ui-sdk.js";
 import { ClaudeTurn } from "../src/renderer/chat/ClaudeTurn.js";
-import { finalReplies, type ToolCall, toolLine, toolResults, turnBlocks } from "../src/renderer/chat/turn.js";
+import {
+  finalReplies,
+  groupTurns,
+  type ToolCall,
+  toolLine,
+  toolResults,
+  turnBlocks,
+  turnEnding,
+} from "../src/renderer/chat/turn.js";
 
 afterEach(cleanup);
 
@@ -82,6 +91,63 @@ describe("finalReplies", () => {
     ];
     expect([...finalReplies(messages, true)]).toEqual(["a1:2"]);
     expect([...finalReplies(messages, false)]).toEqual(["a1:2", "a2:0"]);
+  });
+});
+
+describe("groupTurns", () => {
+  const ids = (messages: UIMessage[]) =>
+    groupTurns(messages).map((t) => [t.user?.id ?? null, ...t.rest.map((m) => m.id)]);
+
+  it("puts everything until the user's next message in one turn, a ! command in its own", () => {
+    const output: UIMessage = { id: "out", role: "system", parts: [] };
+    const all = [you("u1", "Go"), claude("a1", []), you("b", "! ls"), output, you("u2", "More"), claude("a2", [])];
+    expect(ids(all)).toEqual([
+      ["u1", "a1"],
+      ["b", "out"],
+      ["u2", "a2"],
+    ]);
+  });
+
+  it("keeps a message sent into a running turn in that turn", () => {
+    const steered = { ...you("s", "also this"), metadata: { [STEERED_FLAG]: true } };
+    expect(ids([you("u1", "Go"), claude("a1", []), steered, claude("a2", [])])).toEqual([["u1", "a1", "s", "a2"]]);
+  });
+
+  it("keeps what stands before the first message of the user's", () => {
+    expect(ids([claude("a0", []), you("u1", "Go"), claude("a1", [])])).toEqual([
+      [null, "a0"],
+      ["u1", "a1"],
+    ]);
+  });
+});
+
+describe("turnEnding", () => {
+  const at = (day: number, h: number, m: number) => new Date(2026, 11, day, h, m).getTime();
+  const now = at(21, 12, 0);
+  const time = (ms: number) => new Date(ms).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+
+  it("says how the turn ended, after how long and when", () => {
+    const startedAt = at(21, 10, 5);
+    const endedAt = at(21, 10, 19);
+    expect(turnEnding({ startedAt, endedAt, end: "done" }, now)).toBe(`Done in 14 min · ${time(endedAt)}`);
+    expect(turnEnding({ startedAt, endedAt, end: "stopped" }, now)).toBe(
+      `You stopped it after 14 min · ${time(endedAt)}`,
+    );
+    expect(turnEnding({ startedAt, endedAt, end: "error" }, now)).toBe(
+      `Ended with an error after 14 min · ${time(endedAt)}`,
+    );
+    expect(turnEnding({ startedAt }, now)).toBeNull();
+  });
+
+  it("writes short and long turns, and the day when it wasn't today", () => {
+    const ended = (endedAt: number, ms: number) => turnEnding({ startedAt: endedAt - ms, endedAt, end: "done" }, now);
+    const yesterday = at(20, 17, 6);
+    expect(ended(at(21, 9, 0), 40_000)).toContain("Done in 40 s · ");
+    expect(ended(at(21, 9, 0), 65 * 60_000)).toContain("Done in 1 h 5 min · ");
+    expect(ended(yesterday, 60_000)).toBe(`Done in 1 min · ${time(yesterday)} yesterday`);
+    expect(ended(at(3, 9, 0), 60_000)).toContain(
+      new Date(2026, 11, 3).toLocaleDateString([], { day: "numeric", month: "short" }),
+    );
   });
 });
 

@@ -126,7 +126,15 @@ describe("History", () => {
     const history = fakeHistory();
     const onReopened = vi.fn();
     render(
-      <HistoryView handoff={handoffFake()} history={history} mac now={NOW} project={null} onReopened={onReopened} />,
+      <HistoryView
+        handoff={handoffFake()}
+        history={history}
+        mac
+        now={NOW}
+        project={null}
+        start={vi.fn()}
+        onReopened={onReopened}
+      />,
     );
     await waitFor(() => expect(names()).toEqual(["Fix the Safari export button", "Tidy the dotfiles"]));
     const first = screen.getByRole("button", { name: /Fix the Safari export button/ });
@@ -140,7 +148,17 @@ describe("History", () => {
   it("searches the transcripts once typing pauses and shows where the words were", async () => {
     vi.useFakeTimers();
     const history = fakeHistory([{ sessionId: sessions[1]?.sessionId ?? "", snippet: "…brew install zsh…" }]);
-    render(<HistoryView handoff={handoffFake()} history={history} mac now={NOW} project={null} onReopened={vi.fn()} />);
+    render(
+      <HistoryView
+        handoff={handoffFake()}
+        history={history}
+        mac
+        now={NOW}
+        project={null}
+        start={vi.fn()}
+        onReopened={vi.fn()}
+      />,
+    );
     await act(async () => {});
     const find = screen.getByRole("searchbox", { name: "Search titles, transcripts and handoffs" });
     fireEvent.change(find, { target: { value: "z" } });
@@ -161,7 +179,15 @@ describe("History", () => {
     const history = fakeHistory();
     const onReopened = vi.fn();
     render(
-      <HistoryView handoff={handoffFake()} history={history} mac now={NOW} project={null} onReopened={onReopened} />,
+      <HistoryView
+        handoff={handoffFake()}
+        history={history}
+        mac
+        now={NOW}
+        project={null}
+        start={vi.fn()}
+        onReopened={onReopened}
+      />,
     );
     const row = await screen.findByRole("button", { name: /Tidy the dotfiles/ });
     fireEvent.keyDown(row, { key: "Enter", metaKey: true });
@@ -176,7 +202,17 @@ describe("History", () => {
 
   it("acts on the picked row from the preview, which marks that row picked", async () => {
     const history = fakeHistory();
-    render(<HistoryView handoff={handoffFake()} history={history} mac now={NOW} project={null} onReopened={vi.fn()} />);
+    render(
+      <HistoryView
+        handoff={handoffFake()}
+        history={history}
+        mac
+        now={NOW}
+        project={null}
+        start={vi.fn()}
+        onReopened={vi.fn()}
+      />,
+    );
     const pane = await screen.findByRole("complementary", { name: "Preview" });
     const picked = () => [...document.querySelectorAll("[data-picked] .kd-history-name")].map((n) => n.textContent);
     expect(picked()).toEqual(["Fix the Safari export button"]);
@@ -198,7 +234,17 @@ describe("History", () => {
     );
     const history = fakeHistory();
     history.preview = vi.fn(async () => ({ first: "**Fix** the `export`", recent: [] }));
-    render(<HistoryView handoff={handoffFake()} history={history} mac now={NOW} project={null} onReopened={vi.fn()} />);
+    render(
+      <HistoryView
+        handoff={handoffFake()}
+        history={history}
+        mac
+        now={NOW}
+        project={null}
+        start={vi.fn()}
+        onReopened={vi.fn()}
+      />,
+    );
     const pane = await screen.findByRole("complementary", { name: "Preview" });
     await waitFor(() => expect(pane.textContent).toContain("Fix the export"));
     expect(pane.textContent).not.toContain("**");
@@ -211,7 +257,15 @@ describe("History", () => {
     });
     const onReopened = vi.fn();
     render(
-      <HistoryView handoff={handoffFake()} history={history} mac now={NOW} project={null} onReopened={onReopened} />,
+      <HistoryView
+        handoff={handoffFake()}
+        history={history}
+        mac
+        now={NOW}
+        project={null}
+        start={vi.fn()}
+        onReopened={onReopened}
+      />,
     );
     fireEvent.click(await screen.findByRole("button", { name: /Tidy the dotfiles/ }));
     expect((await screen.findByRole("alert")).textContent).toBe(
@@ -222,7 +276,17 @@ describe("History", () => {
 
   it("previews the first session, then the one pointed at or focused, with why one can't be read", async () => {
     const history = fakeHistory();
-    render(<HistoryView handoff={handoffFake()} history={history} mac now={NOW} project={null} onReopened={vi.fn()} />);
+    render(
+      <HistoryView
+        handoff={handoffFake()}
+        history={history}
+        mac
+        now={NOW}
+        project={null}
+        start={vi.fn()}
+        onReopened={vi.fn()}
+      />,
+    );
     const pane = () => screen.getByRole("complementary", { name: "Preview" });
     await waitFor(() => expect(pane().textContent).toContain("The export button does nothing on Safari"));
     expect(pane().textContent).toContain("Fix the Safari export button");
@@ -249,6 +313,7 @@ describe("History", () => {
         mac
         now={NOW}
         project="/Users/snuffish/dotfiles"
+        start={vi.fn()}
         onReopened={vi.fn()}
       />,
     );
@@ -259,7 +324,15 @@ describe("History", () => {
     expect(names()).toHaveLength(2);
     unmount();
     render(
-      <HistoryView handoff={handoffFake()} history={fakeHistory()} mac now={NOW} project={null} onReopened={vi.fn()} />,
+      <HistoryView
+        handoff={handoffFake()}
+        history={fakeHistory()}
+        mac
+        now={NOW}
+        project={null}
+        start={vi.fn()}
+        onReopened={vi.fn()}
+      />,
     );
     await waitFor(() => expect(names()).toHaveLength(2));
     expect(screen.queryByRole("radiogroup", { name: "Show" })).toBeNull();
@@ -274,7 +347,17 @@ describe("History", () => {
       { sessionId: "gone", file: "lost.html", at: NOW },
     ];
     const history = fakeHistory([], [shop, ...sessions.slice(1)], shots);
-    render(<HistoryView handoff={handoffFake()} history={history} mac now={NOW} project={null} onReopened={vi.fn()} />);
+    render(
+      <HistoryView
+        handoff={handoffFake()}
+        history={history}
+        mac
+        now={NOW}
+        project={null}
+        start={vi.fn()}
+        onReopened={vi.fn()}
+      />,
+    );
     // All mixes the sessions and their screens, newest first; Sessions leaves the screens out.
     await waitFor(() =>
       expect(names()).toEqual(["Pick the onboarding layout", "checkout-v2", "checkout-v1", "Tidy the dotfiles"]),
@@ -303,7 +386,17 @@ describe("History", () => {
     const shop = stored(2, "Settle the checkout layout", "/w/shop", 5, 2, 2);
     const records = [decided(shop, "Checkout", 6), decided(shop, "Cart", 144, { status: "superseded" })];
     const history = fakeHistory([], [sessions[0] as PastSession, shop], [], records);
-    render(<HistoryView handoff={handoffFake()} history={history} mac now={NOW} project={null} onReopened={vi.fn()} />);
+    render(
+      <HistoryView
+        handoff={handoffFake()}
+        history={history}
+        mac
+        now={NOW}
+        project={null}
+        start={vi.fn()}
+        onReopened={vi.fn()}
+      />,
+    );
     await waitFor(() =>
       expect(names()).toEqual([
         "Fix the Safari export button",
@@ -346,6 +439,7 @@ describe("History", () => {
         mac
         now={NOW}
         project={null}
+        start={vi.fn()}
         onReopened={vi.fn()}
       />,
     );
@@ -375,6 +469,7 @@ describe("History", () => {
         mac
         now={NOW}
         project={null}
+        start={vi.fn()}
         onReopened={vi.fn()}
       />,
     );
@@ -406,6 +501,7 @@ describe("History", () => {
         mac
         now={NOW}
         project={null}
+        start={vi.fn()}
         onReopened={vi.fn()}
       />,
     );
@@ -418,6 +514,39 @@ describe("History", () => {
     expect(writeText.mock.calls[0]?.[0]).toBe('surface id="s"\n');
   });
 
+  it("opens a past surface in a new session in its folder, or in the session shown last", async () => {
+    const [api] = sessions as [PastSession];
+    const start = vi.fn(async (_cwd: string) => "9");
+    const onReopened = vi.fn();
+    const openInLast = vi.fn(async (_message: string) => {});
+    render(
+      <HistoryView
+        handoff={handoffFake()}
+        history={fakeHistory([], [{ ...api, decisions: 1 }], [], [decided(api, "Rate limiter", 3)])}
+        mac
+        now={NOW}
+        project={null}
+        last={{ name: "Tidy up", open: openInLast }}
+        start={start}
+        onReopened={onReopened}
+      />,
+    );
+    await screen.findByRole("button", { name: /^Fix the Safari/ });
+    fireEvent.click(screen.getByRole("radio", { name: "Decisions" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Open in “Tidy up”" }));
+    const message = expect.stringMatching(
+      /^Show this surface again with `surface_open`[\s\S]*```kdl\nsurface id="s"\n```$/,
+    );
+    expect(openInLast).toHaveBeenCalledWith(message);
+    fireEvent.click(screen.getByRole("button", { name: "Open in a new session" }));
+    await vi.waitFor(() => expect(onReopened).toHaveBeenLastCalledWith("9", message));
+    expect(start).toHaveBeenCalledWith(api.cwd);
+    start.mockRejectedValueOnce(new Error("The folder is gone"));
+    fireEvent.click(screen.getByRole("button", { name: "Open in a new session" }));
+    expect((await screen.findByRole("alert")).textContent).toBe("Couldn't open the surface: The folder is gone");
+    expect(onReopened).toHaveBeenCalledTimes(1);
+  });
+
   it("lists the repository's sessions and decisions under This project, its worktrees' included", async () => {
     const [main, dots] = sessions as [PastSession, PastSession];
     const tree = { ...stored(3, "Settle the limiter", "/w/trees/limiter", 5, 0, 1), repository: main.cwd };
@@ -428,6 +557,7 @@ describe("History", () => {
         mac
         now={NOW}
         project={tree.cwd}
+        start={vi.fn()}
         onReopened={vi.fn()}
       />,
     );
@@ -439,7 +569,15 @@ describe("History", () => {
     const writeText = vi.fn(async (_: string) => undefined);
     Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
     render(
-      <HistoryView handoff={handoffFake()} history={fakeHistory()} mac now={NOW} project={null} onReopened={vi.fn()} />,
+      <HistoryView
+        handoff={handoffFake()}
+        history={fakeHistory()}
+        mac
+        now={NOW}
+        project={null}
+        start={vi.fn()}
+        onReopened={vi.fn()}
+      />,
     );
     fireEvent.click(await screen.findByRole("button", { name: "Back to CLI" }));
     await waitFor(() =>
@@ -457,7 +595,17 @@ describe("History", () => {
 
   it("archives a session out of the list, shows it under Archived, and restores it", async () => {
     const history = fakeHistory();
-    render(<HistoryView handoff={handoffFake()} history={history} mac now={NOW} project={null} onReopened={vi.fn()} />);
+    render(
+      <HistoryView
+        handoff={handoffFake()}
+        history={history}
+        mac
+        now={NOW}
+        project={null}
+        start={vi.fn()}
+        onReopened={vi.fn()}
+      />,
+    );
     await waitFor(() => expect(names()).toHaveLength(2));
     // No filter to pick while nothing is archived and no session is shown.
     expect(screen.queryByRole("radiogroup", { name: "Show" })).toBeNull();
@@ -528,7 +676,15 @@ describe("History", () => {
     const history = fakeHistory([], sessions, [], [], [older, plan]);
     const onReopened = vi.fn();
     render(
-      <HistoryView handoff={handoffFake()} history={history} mac now={NOW} project={null} onReopened={onReopened} />,
+      <HistoryView
+        handoff={handoffFake()}
+        history={history}
+        mac
+        now={NOW}
+        project={null}
+        start={vi.fn()}
+        onReopened={onReopened}
+      />,
     );
     fireEvent.click(await screen.findByRole("radio", { name: "Plans" }));
     // Phase 3's transcript is gone, so it has no row and the plan opens phase 2.
@@ -598,7 +754,17 @@ describe("History", () => {
     const history = fakeHistory([], sessions, [], [], [plan]);
     const handoff = handoffFake();
     const onReopened = vi.fn();
-    render(<HistoryView handoff={handoff} history={history} mac now={NOW} project={null} onReopened={onReopened} />);
+    render(
+      <HistoryView
+        handoff={handoff}
+        history={history}
+        mac
+        now={NOW}
+        project={null}
+        start={vi.fn()}
+        onReopened={onReopened}
+      />,
+    );
     fireEvent.click(await screen.findByRole("radio", { name: "Plans" }));
     expect(names()).toEqual([
       "Checkout rewrite",
@@ -677,7 +843,17 @@ describe("History", () => {
     };
     const history = fakeHistory([], sessions, [], [], [plan]);
     const handoff = handoffFake();
-    render(<HistoryView handoff={handoff} history={history} mac now={NOW} project={null} onReopened={vi.fn()} />);
+    render(
+      <HistoryView
+        handoff={handoff}
+        history={history}
+        mac
+        now={NOW}
+        project={null}
+        start={vi.fn()}
+        onReopened={vi.fn()}
+      />,
+    );
     fireEvent.click(await screen.findByRole("radio", { name: "Plans" }));
     const row = screen.getByRole("button", { name: /Handoff 1 → 2/ });
     fireEvent.focus(row);
@@ -698,7 +874,15 @@ describe("a row's menu", () => {
     (await screen.findByRole("button", { name: new RegExp(title) })).closest("div");
   const show = (history = fakeHistory(), onReopened = vi.fn()) => {
     render(
-      <HistoryView handoff={handoffFake()} history={history} mac now={NOW} project={null} onReopened={onReopened} />,
+      <HistoryView
+        handoff={handoffFake()}
+        history={history}
+        mac
+        now={NOW}
+        project={null}
+        start={vi.fn()}
+        onReopened={onReopened}
+      />,
     );
     return { history, onReopened };
   };

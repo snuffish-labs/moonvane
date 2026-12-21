@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { TURN_FLAG } from "@moonvane/core/protocol";
 import type { MessagePart, UIMessage } from "@tanstack/ai";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -133,6 +134,22 @@ describe("ChatLog", () => {
     expect(screen.getByText("3s")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /Stop/ }));
     expect(onStop).toHaveBeenCalledOnce();
+  });
+
+  it("counts from the turn's own start, so a window opened later shows the same time", () => {
+    const started = { ...you("u", "Go"), metadata: { [TURN_FLAG]: { startedAt: Date.now() - 252_000 } } };
+    log({ messages: [started], busy: true, working: true });
+    expect(screen.getByText("4m 12s")).toBeTruthy();
+  });
+
+  it("says under a finished turn how it ended, before the user's next message", () => {
+    const now = Date.now();
+    const asked = {
+      ...you("u", "Go"),
+      metadata: { [TURN_FLAG]: { startedAt: now - 60_000, endedAt: now, end: "stopped" } },
+    };
+    const { container } = log({ messages: [asked, claude("a", [said("Half")]), you("u2", "Next")] });
+    expect(container.textContent).toMatch(/Half.*You stopped it after 1 min · .*Next/);
   });
 
   it("hides the Working line while a card waits on the user", () => {

@@ -72,6 +72,7 @@ import { MainSettings } from "./main-settings.js";
 import { MainWindows } from "./main-windows.js";
 import { NeedsYou } from "./needs-you.js";
 import { Plans } from "./plans.js";
+import { pullChecks } from "./pull-checks.js";
 import { HostRegistry, QuitSequence } from "./quit.js";
 import { Reviews } from "./review.js";
 import { KILL_MS, SessionPool } from "./session-pool.js";
@@ -347,6 +348,16 @@ function dropSessionLog(id: string): void {
 /** The folders the page may name: those main handed it, and its sessions' own. */
 const knownFolders = new KnownFolders(() => sessions?.list().map((s) => s.cwd) ?? []);
 
+/** Answers a session whose open surface shows its branch's pull request checks, from the last sync of the inbox. */
+async function answerPullChecks(all: Sessions, id: string, ask: number): Promise<void> {
+  const cwd = all.list().find((s) => s.id === id)?.cwd;
+  if (cwd === undefined) return;
+  const value = await pullChecks(cwd, devOps.state()).catch((err: unknown) => ({
+    error: err instanceof Error ? err.message : String(err),
+  }));
+  all.send(id, { type: "feed", ask, value });
+}
+
 /**
  * Each session runs vc's session host in a utilityProcess (plan 0d1, step 2a) on Electron's own Node, so a Finder
  * launch needs no Node on PATH, and Electron reaps it when the app quits.
@@ -358,6 +369,7 @@ function fromHost(all: Sessions, id: string, msg: HostMsg): void {
   if (msg.type === "turn" || msg.type === "idle") alerts.onTurn(id, msg.type === "turn");
   if (msg.type === "trust") settingsStore.rememberTrust(msg.cwd, msg.fingerprint);
   if (msg.type === "phase-done") plans.calledDone(id);
+  if (msg.type === "feed") void answerPullChecks(all, id, msg.ask);
   // The popover reads the same file, so a failure here shows there.
   if (msg.type === "spent") spend.add(msg.usd, Date.now()).catch((err: unknown) => log.error("adding spend", err));
   if (msg.type === "session") void needsYou.sessionLearned(id, msg.id);

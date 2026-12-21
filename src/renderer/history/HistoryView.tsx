@@ -9,6 +9,7 @@ import { copyText, type Report, ReportButton } from "../../ui/components/ReportB
 import { fuzzyMatches } from "../fuzzy.js";
 import { modKey } from "../keys.js";
 import { CopyDslButton } from "../surface/CopyDslButton.js";
+import { OpenSurfaceButton } from "../surface/OpenSurfaceButton.js";
 import { SaveTemplateButton } from "../surface/SaveTemplateButton.js";
 import { SurfaceRenderer } from "../surface/SurfaceRenderer.js";
 import { ageOf, folderName, shortPath } from "../window/sessions.js";
@@ -174,17 +175,47 @@ function DecisionAnswer({ decision, session }: { decision: PastDecision; session
   );
 }
 
+/** The sessions a past surface can be shown in again: a new one, and the one the window showed last, while it runs. */
+interface SurfaceSessions {
+  last: LastSession | undefined;
+  openInNew: (cwd: string, message: string) => Promise<void>;
+}
+
+/** The session the window showed last; `open` shows it and sends it a message. */
+export interface LastSession {
+  name: string;
+  open: (message: string) => Promise<void>;
+}
+
 /** What a past surface can be used for again. */
-function SurfaceActions(props: { cwd: string; surface: DslNode; data: JsonObject }) {
+function SurfaceActions(props: { cwd: string; surface: DslNode; data: JsonObject; sessions: SurfaceSessions }) {
+  const { cwd, surface, data, sessions } = props;
+  const { last } = sessions;
   return (
     <div className="kd-history-actions">
-      <CopyDslButton surface={props.surface} data={props.data} />
-      <SaveTemplateButton {...props} />
+      <OpenSurfaceButton
+        label="Open in a new session"
+        variant="secondary"
+        surface={surface}
+        data={data}
+        open={(message) => sessions.openInNew(cwd, message)}
+      />
+      {last && (
+        <OpenSurfaceButton
+          label={`Open in “${last.name}”`}
+          variant="secondary"
+          surface={surface}
+          data={data}
+          open={last.open}
+        />
+      )}
+      <CopyDslButton surface={surface} data={data} />
+      <SaveTemplateButton cwd={cwd} surface={surface} data={data} />
     </div>
   );
 }
 
-function SurfaceHistoryReplay({ row }: { row: HistoryRow }) {
+function SurfaceHistoryReplay({ row, sessions }: { row: HistoryRow; sessions: SurfaceSessions }) {
   const source = row.decision ?? row.screen;
   if (!source || (!source.surface && !source.dsl && !source.replyDsl)) return null;
   return (
@@ -212,7 +243,13 @@ function SurfaceHistoryReplay({ row }: { row: HistoryRow }) {
             readOnly
           />
           {source.surface && (
-            <SurfaceActions key={rowKey(row)} cwd={row.session.cwd} surface={source.surface} data={source.data ?? {}} />
+            <SurfaceActions
+              key={rowKey(row)}
+              sessions={sessions}
+              cwd={row.session.cwd}
+              surface={source.surface}
+              data={source.data ?? {}}
+            />
           )}
         </>
       )}
@@ -224,7 +261,13 @@ function SurfaceHistoryReplay({ row }: { row: HistoryRow }) {
  * The picked session's preview: its actions, how it started, where the search matched, and its last messages.
  * The actions act on this session, so the list's rows stay one target each.
  */
-function PreviewPane(props: { row: HistoryRow; preview: Preview | null; now: number; act: PreviewActions }) {
+function PreviewPane(props: {
+  row: HistoryRow;
+  preview: Preview | null;
+  now: number;
+  surfaces: SurfaceSessions;
+  act: PreviewActions;
+}) {
   const { row, preview, now, act } = props;
   const { session, snippet } = row;
   return (
@@ -252,7 +295,7 @@ function PreviewPane(props: { row: HistoryRow; preview: Preview | null; now: num
           {act.archived ? "Restore" : "Archive"}
         </Button>
       </div>
-      <SurfaceHistoryReplay row={row} />
+      <SurfaceHistoryReplay row={row} sessions={props.surfaces} />
       {snippet && (
         <>
           <h3 className="kd-history-preview-head">Matches the search</h3>
@@ -608,6 +651,8 @@ export function HistoryView({
   mac,
   now,
   project,
+  last,
+  start,
   onReopened,
 }: {
   history: HistoryBridge;
@@ -617,6 +662,10 @@ export function HistoryView({
   now: number;
   /** The folder of the session the window showed last, for the This project filter; null with none. */
   project: string | null;
+  /** The session the window showed last, while it runs: a past surface can be opened in it. */
+  last?: LastSession | undefined;
+  /** Starts a session in a past session's folder; resolves with its id. */
+  start: (cwd: string) => Promise<string>;
   /** The window's session that goes on with the chosen one, and a first message to send it once it runs. */
   onReopened: (id: string, message?: string) => void;
 }) {
@@ -791,6 +840,7 @@ export function HistoryView({
           row={shown}
           preview={preview}
           now={now}
+          surfaces={{ last, openInNew: async (cwd, message) => onReopened(await start(cwd), message) }}
           act={{
             mac,
             busy: reopening !== null,

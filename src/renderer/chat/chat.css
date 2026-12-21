@@ -483,6 +483,10 @@
   color: var(--error);
   font-size: var(--text-xs);
 }
+.kd-turn-end {
+  color: var(--fg-2);
+  font: 400 var(--text-xs) / var(--leading-xs) var(--font-mono);
+}
 .kd-notice {
   color: var(--fg-2);
   font-size: var(--text-xs);
