@@ -26,6 +26,7 @@ import {
   revisedAsOf,
   type SurfaceStateApi,
   useSurfaceState,
+  withCurrentFeeds,
 } from "./state.js";
 import "./surface.css";
 
@@ -386,10 +387,14 @@ export function SurfaceRenderer({
   const summary = useMemo(() => (node ? extractSurfaceSummary(node) : null), [node]);
   // Read-only replay (History) shows the surface as it was sent, without the carried-over changes.
   const state = useSurfaceState(node, readOnly ? null : previousReply, data);
-  const diffSummary = useDiffSummary(previousSurface, previousData, node, data);
+  const comparedData = useMemo(
+    () => (previousSurface && node ? withCurrentFeeds(previousData, node, data) : previousData),
+    [previousSurface, previousData, node, data],
+  );
+  const diffSummary = useDiffSummary(previousSurface, comparedData, node, data);
   const revisedAs = useMemo(
-    () => (previousReply && previousSurface && node ? revisedAsOf(previousSurface, previousData, node, data) : null),
-    [previousReply, previousSurface, previousData, node, data],
+    () => (previousReply && previousSurface && node ? revisedAsOf(previousSurface, comparedData, node, data) : null),
+    [previousReply, previousSurface, comparedData, node, data],
   );
   const flags = useMemo(() => (node ? scanSurfaceFlags(node) : { hasFrames: false, hasEditable: false }), [node]);
 

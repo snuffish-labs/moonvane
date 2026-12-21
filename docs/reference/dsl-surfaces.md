@@ -57,7 +57,7 @@ Every primitive accepts the universal modifiers `id`, `gap` (`none`, `xs`, `sm`,
 
 | Primitive | Props | Notes |
 | --- | --- | --- |
-| `surface` | `title`, `slot` (`stage`, `inline`, `pane`), `wait`, `replaces` | Root node. `replaces` links to a previous surface id to enable the `Previous`, `Current` and `Diff` switcher, and carries over the user's last reply to it (see [Revisions](#slots-persistence-and-replies)). |
+| `surface` | `title`, `slot` (`stage`, `inline`, `pane`), `wait`, `replaces`, `feeds` | Root node. `replaces` links to a previous surface id to enable the `Previous`, `Current` and `Diff` switcher, and carries over the user's last reply to it (see [Revisions](#slots-persistence-and-replies)). |
 | `state` | freeform key/value pairs | Declares default `$ui.*` state owned by the renderer. |
 | `tokens` | freeform `--token "value"` entries, one value each | Scoped Mocka CSS variable overrides on the surface root. |
 | `when` | `expr` | Renders children when `expr` evaluates truthy against `$data`, `$ui`, `$item` and `$index`. |
@@ -119,6 +119,25 @@ Custom AG-UI event names live in `SURFACE_EVENT` (`packages/core/src/surfaces/ag
 clicks go the other way as inbound `surface-reply` and `surface-action` messages (`packages/core/src/protocol.ts`),
 not as `CUSTOM` chunks; `SurfaceController.handleMessage` (`packages/core/src/surfaces/controller.ts`) hands them to the
 broker.
+
+## Feeds
+
+A surface with `feeds=["<name>"]` shows live data that MoonVane reads itself, with no turn for Claude
+([decision 0045](../decisions/0045-surface-feeds.md)). A feed fills `$data` at its own name:
+
+| Feed | `$data` | Value |
+| --- | --- | --- |
+| `git.status` | `$data.git.status` | `branch` (null on a detached HEAD), `changed` (the number of changed files) and `files`, the first 200 as `{ id, path, state }`. `path` is from the session's folder, absolute for a file outside it; `id` is the same path, so a comment on a file follows it when its state changes; `state` is `modified`, `added`, `deleted`, `renamed`, `untracked` or `conflicted`. |
+
+- **When it reads.** `SurfaceFeeds` (`packages/core/src/surfaces/feeds.ts`) reads when the surface opens, then 3 seconds
+  after each read, in the session's folder. It stops when the surface closes or a patch takes the feed out of `feeds`.
+- **What it sends.** Only a value other than the one the surface holds, so it also puts back what a patch wrote over, as a `STATE_DELTA` to `/surfaces/<id>/git/status`. The surface's `rev`
+  stays, and so does `Running <action>…`.
+- **When a read fails,** as in a folder without git, the value is `{ error }`, and it tries again.
+- **Revisions.** Diff, and *Changed* on a carried-over comment, leave out what a feed read since the last revision.
+- `feeds` is a list written out. A name that isn't in the table, or a `$data` binding, is an `invalid-feed` error.
+
+History keeps the data a surface last showed; a replay doesn't read feeds.
 
 ## Slots, persistence and replies
 

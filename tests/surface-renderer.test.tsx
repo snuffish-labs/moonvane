@@ -290,6 +290,32 @@ describe("SurfaceRenderer", () => {
       expect(diffOf("row")).toBe("changed");
     });
 
+    it("doesn't count what a feed read since as a change the revision made", () => {
+      const tree = (id: string, title: string) =>
+        parseAndValidateSurface(`surface "${id}" title="Tree" wait=true feeds=["git.status"] {
+          text id="branch" $data.git.status.branch
+          text id="title" "${title}"
+        }`).surface!;
+      const { container } = render(
+        <SurfaceRenderer
+          surface={tree("tree-v2", "New")}
+          data={{ git: { status: { branch: "other" } } }}
+          previousSurface={tree("tree", "Old")}
+          previousData={{ git: { status: { branch: "main" } } }}
+          previousReply={{ surfaceId: "tree", comments: [{ target: "branch", note: "Bigger" }] }}
+          onReply={vi.fn()}
+        />,
+      );
+      const reply = screen.getByRole("region", { name: "Your reply to tree" });
+      expect(reply.textContent).toContain("Not changed");
+      fireEvent.click(screen.getByRole("button", { name: "Diff" }));
+      const diffOf = (id: string) => container.querySelector(`[data-node-id="${id}"]`)?.getAttribute("data-diff");
+      expect(diffOf("title")).toBe("changed");
+      expect(diffOf("branch")).toBeNull();
+      fireEvent.click(screen.getByRole("button", { name: "Previous" }));
+      expect(screen.getByText("main")).toBeTruthy();
+    });
+
     it("shows the previous data in Previous", () => {
       render(<SurfaceRenderer surface={v2} data={data} previousSurface={v1} previousData={previousData} />);
       fireEvent.click(screen.getByRole("button", { name: "Previous" }));

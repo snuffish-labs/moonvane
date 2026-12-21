@@ -1,6 +1,7 @@
 // Surface interaction state: pure reducers, reply builder, AST diff helper, and React hook for SurfaceRenderer.
 
 import {
+  applyJsonPatch,
   applyUiAction,
   type DslNode,
   type DslValue,
@@ -9,10 +10,13 @@ import {
   evalBoolExpr,
   extractInitialUi,
   extractTokens,
+  feedPointer,
   type JsonObject,
+  type JsonPatchOp,
   type JsonValue,
   resolveVarPath,
   type SurfaceReply,
+  surfaceFeeds,
 } from "@moonvane/dsl";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
@@ -107,6 +111,18 @@ function printNodes(
   const children = node.children.map((child) => printNodes(child, data, inner, out, surfaceId));
   print.subtree = `(${own}${children.join("")})`;
   return print.subtree;
+}
+
+/**
+ * `previousData` with the current value of each feed `current` shows, for comparing two revisions: what a feed reads
+ * changes on its own, so it isn't something the revision did.
+ */
+export function withCurrentFeeds(previousData: JsonObject, current: DslNode, data: JsonObject): JsonObject {
+  const ops = surfaceFeeds(current).map((name): JsonPatchOp => {
+    const value = resolveVarPath({ data, ui: {} }, "data", name.split(".")) ?? null;
+    return { op: "add", path: feedPointer(name), value };
+  });
+  return ops.length > 0 ? applyJsonPatch(previousData, ops) : previousData;
 }
 
 /**
