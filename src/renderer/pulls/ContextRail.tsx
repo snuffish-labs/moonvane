@@ -1,7 +1,8 @@
-import type { Chapter, FirstRead, PullThread } from "@kladler/azure-devops/protocol";
+import type { Chapter, InboxPull, PullThread } from "@kladler/azure-devops/protocol";
 import type { FileDiff } from "@kladler/core";
 import { type UIEvent, useState } from "react";
 import { Spark } from "../../ui/components/Spark.js";
+import { ageOf } from "../window/sessions.js";
 import { readChecks, writeChecks } from "./drafts.js";
 import { usedIn } from "./used-in.js";
 
@@ -9,22 +10,23 @@ import { usedIn } from "./used-in.js";
 const checksOf = (note: string) =>
   note
     .split(/\n+|(?<=[.!?])\s+/)
-    .map((s) => s.replace(/^[-*•]\s*/, "").trim())
+    .map((s) => s.replace(/^[-*•]\s+/, "").trim())
     .filter((s) => s.length > 0);
 
 const nameOf = (path: string) => path.slice(path.lastIndexOf("/") + 1);
 
 /**
- * The file the rail follows (board V-PR, plan RX11): the one the focus went to (a pick in the tree, V's target), else
- * the last whose top has passed a third of the way down the diffs as they scroll, else the first.
+ * The rail's state (board V-PR, plan RX11): whether ⌘\ hid it, and the file it follows: the one the focus went to (a
+ * pick in the tree, V's target), else the last whose top has passed a third of the way down the diffs as they scroll,
+ * else the first of `files`.
  */
-export function useRail() {
+export function useRail(files: FileDiff[], narrow: boolean) {
   const [hidden, setHidden] = useState(false);
   const [inView, setInView] = useState<string | null>(null);
   return {
-    hidden,
     toggle: () => setHidden(!hidden),
-    inView,
+    /** The file it follows; none while it is hidden or the window is narrow. */
+    file: hidden || narrow ? undefined : (files.find((f) => f.path === inView) ?? files[0]),
     onScroll: (e: UIEvent<HTMLElement>) => {
       const region = e.currentTarget.getBoundingClientRect();
       const line = region.top + region.height / 3;
@@ -65,10 +67,12 @@ export function useChecks(key: string, onError: (message: string) => void) {
 }
 
 type Props = {
-  file: FileDiff;
+  /** The file in view; none draws no rail. */
+  file: FileDiff | undefined;
   files: FileDiff[];
-  read: FirstRead | null;
+  firstRead: InboxPull["firstRead"];
   threads: PullThread[];
+  now: number;
   ticked: string[];
   onTick: (check: string) => void;
   /** A use's `file:line`: go there in the diffs. */
@@ -81,7 +85,9 @@ type Props = {
  * The context rail beside the diffs (board V-PR, plan RX11): what Claude's first read says about the file in view, its
  * chapter's checks to tick, where its names are used in the rest of the pull request, and its threads.
  */
-export function ContextRail({ file, files, read, threads, ticked, onTick, onGo, onThread }: Props) {
+export function ContextRail({ file, files, firstRead, threads, now, ticked, onTick, onGo, onThread }: Props) {
+  if (!file) return null;
+  const read = firstRead?.state === "read" ? firstRead.read : null;
   const chapter: Chapter | undefined = read?.chapters?.find((c) => c.paths.includes(file.path));
   const why = read?.order.find((o) => o.path === file.path)?.why || chapter?.story;
   const checks = chapter ? checksOf(chapter.note).map((item) => ({ item, id: `${chapter.title}\n${item}` })) : [];
@@ -127,7 +133,7 @@ export function ContextRail({ file, files, read, threads, ticked, onTick, onGo, 
                   onClick={() => onGo(u.path, u.line)}
                 >
                   <span className="kd-pull-rail-use-name">{nameOf(u.path)}</span>
-                  <span>:{u.line}</span>
+                  <span className="kd-pull-rail-use-line">:{u.line}</span>
                 </button>
               </li>
             ))}
@@ -137,12 +143,18 @@ export function ContextRail({ file, files, read, threads, ticked, onTick, onGo, 
       {onFile.length > 0 && (
         <section aria-label="Threads on this file">
           <h4 className="kd-pull-rail-head">Threads on this file · {onFile.length}</h4>
-          {onFile.map((t) => (
-            <button key={t.id} type="button" className="kd-pull-rail-thread" onClick={() => onThread(t.id)}>
-              <span className="kd-pull-rail-author">{t.comments[0]?.author}</span>
-              <span className="kd-pull-rail-said">{t.comments[0]?.text}</span>
-            </button>
-          ))}
+          {onFile.map((t) => {
+            const [first] = t.comments;
+            return (
+              <button key={t.id} type="button" className="kd-pull-rail-thread" onClick={() => onThread(t.id)}>
+                <span className="kd-pull-rail-who">
+                  <b>{first?.author}</b>
+                  {first?.published && <span>{ageOf(Math.max(0, now - Date.parse(first.published)))}</span>}
+                </span>
+                <span className="kd-pull-rail-said">{first?.text}</span>
+              </button>
+            );
+          })}
         </section>
       )}
       {!why && checks.length === 0 && uses.length === 0 && onFile.length === 0 && (
