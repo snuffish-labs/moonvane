@@ -104,3 +104,28 @@ describe("layer tokens only", () => {
     expect(offenders).toEqual([]);
   });
 });
+
+// A weight fonts.ts doesn't load renders as a neighbouring one, so the design's weight silently isn't the one shown.
+function weights(text: string): string[] {
+  return [...text.matchAll(/font(?:-weight)?:\s*(\d{3})\b/g)].map((m) => m[1] ?? "");
+}
+
+describe("loaded font weights only", () => {
+  it("reads weights from font-weight and the font shorthand", () => {
+    expect(weights("font-weight: 600; font: 500 var(--text-sm) / 1 var(--font-ui); font-size: 400px;")).toEqual([
+      "600",
+      "500",
+    ]);
+  });
+
+  it("uses only the Figtree weights fonts.ts loads", () => {
+    const fonts = readFileSync(join(src, "ui", "fonts.ts"), "utf8");
+    const loaded = new Set([...fonts.matchAll(/@fontsource\/figtree\/(\d{3})\.css/g)].map((m) => m[1]));
+    const offenders = sources.flatMap((f) =>
+      weights(f.text)
+        .filter((w) => !loaded.has(w))
+        .map((w) => `${f.name}: ${w}`),
+    );
+    expect(offenders).toEqual([]);
+  });
+});
