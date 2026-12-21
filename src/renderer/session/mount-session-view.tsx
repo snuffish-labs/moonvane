@@ -142,80 +142,78 @@ function MountedSession({
   const showStarting = !snap.state.started && snap.state.cards.length === 0 && !snap.state.stopped;
 
   return (
-    <div
-      ref={containerRef}
-      className="kd-session-view"
-      style={{ "--kd-stage-width": `${stageRatio}%` } as React.CSSProperties}
-    >
-      <div className="kd-session-chat">
-        <InlineSurfaceList
-          store={client.surfaces}
-          onReply={(id, _reply, dslText) => client.sendSurfaceReply(id, dslText)}
-          onAction={(id, action, payload, ui) => client.sendSurfaceAction(id, action, payload, ui)}
-          hostActions={hostActions}
-        />
-        {attachError && (
-          <p className="kd-stage-alert" role="alert">
-            {attachError}
-          </p>
-        )}
-        {chat({
-          messages: snap.messages,
-          busy: snap.state.busy,
-          working,
-          live,
-          draft,
-          setDraft,
-          send: sendMessage,
-          stop: () => client.send({ type: "interrupt" }),
-          rewind:
-            live && !snap.state.busy
-              ? (m) => {
-                  client.send({ type: "rewind", messageId: m.id });
-                  setDraft(extractText(m));
-                }
-              : undefined,
-          commands: snap.state.commands,
-          history,
-          queued: snap.queue.map((q) => ({ id: q.id, text: q.text })),
-          sendQueuedNow: (id) => client.sendQueuedNow(id),
-          attachments: attachments.attachments,
-          attach: (files) => void attachments.attach(files),
-          removeAttachment: attachments.remove,
-          replaceAttachment: (id, file) => void attachments.replace(id, file),
-          focusSignal,
-          starters: STARTERS,
-          cards: snap.state.cards,
-          answer: (id, answer) => client.send({ type: "answer", id, answer }),
-          subagents: {
-            list: snap.state.subagents,
-            stop: live ? (id) => client.send({ type: "stop-subagent", id }) : undefined,
-            note: (id, text, pins) => client.send({ type: "subagent-note", id, text, pins }),
-            noteSent: snap.state.noteSent,
-            overlay: (children) => children,
-          },
-        })}
-      </div>
-
-      {showStage && (
-        <>
-          <button
-            type="button"
-            className="kd-session-splitter"
-            aria-label="Resize surface stage"
-            onPointerDown={startResize}
+    <div className="kd-session-view" style={{ "--kd-stage-width": `${stageRatio}%` } as React.CSSProperties}>
+      <div ref={containerRef} className="kd-session-split">
+        <div className="kd-session-chat">
+          <InlineSurfaceList
+            store={client.surfaces}
+            onReply={(id, _reply, dslText) => client.sendSurfaceReply(id, dslText)}
+            onAction={(id, action, payload, ui) => client.sendSurfaceAction(id, action, payload, ui)}
+            hostActions={hostActions}
           />
-          <div className="kd-session-stage-pane">
-            <SurfaceStage
-              store={client.surfaces}
-              onReply={(id, _reply, dslText) => client.sendSurfaceReply(id, dslText)}
-              onAction={(id, action, payload, ui) => client.sendSurfaceAction(id, action, payload, ui)}
-              hostActions={hostActions}
-              onClose={() => setStageHidden(true)}
+          {attachError && (
+            <p className="kd-stage-alert" role="alert">
+              {attachError}
+            </p>
+          )}
+          {chat({
+            messages: snap.messages,
+            busy: snap.state.busy,
+            working,
+            live,
+            draft,
+            setDraft,
+            send: sendMessage,
+            stop: () => client.send({ type: "interrupt" }),
+            rewind:
+              live && !snap.state.busy
+                ? (m) => {
+                    client.send({ type: "rewind", messageId: m.id });
+                    setDraft(extractText(m));
+                  }
+                : undefined,
+            commands: snap.state.commands,
+            history,
+            queued: snap.queue.map((q) => ({ id: q.id, text: q.text })),
+            sendQueuedNow: (id) => client.sendQueuedNow(id),
+            attachments: attachments.attachments,
+            attach: (files) => void attachments.attach(files),
+            removeAttachment: attachments.remove,
+            replaceAttachment: (id, file) => void attachments.replace(id, file),
+            focusSignal,
+            starters: STARTERS,
+            cards: snap.state.cards,
+            answer: (id, answer) => client.send({ type: "answer", id, answer }),
+            subagents: {
+              list: snap.state.subagents,
+              stop: live ? (id) => client.send({ type: "stop-subagent", id }) : undefined,
+              note: (id, text, pins) => client.send({ type: "subagent-note", id, text, pins }),
+              noteSent: snap.state.noteSent,
+              overlay: (children) => children,
+            },
+          })}
+        </div>
+
+        {showStage && (
+          <>
+            <button
+              type="button"
+              className="kd-session-splitter"
+              aria-label="Resize surface stage"
+              onPointerDown={startResize}
             />
-          </div>
-        </>
-      )}
+            <div className="kd-session-stage-pane">
+              <SurfaceStage
+                store={client.surfaces}
+                onReply={(id, _reply, dslText) => client.sendSurfaceReply(id, dslText)}
+                onAction={(id, action, payload, ui) => client.sendSurfaceAction(id, action, payload, ui)}
+                hostActions={hostActions}
+                onClose={() => setStageHidden(true)}
+              />
+            </div>
+          </>
+        )}
+      </div>
 
       {showStarting &&
         starting({
