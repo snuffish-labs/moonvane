@@ -815,6 +815,10 @@ describe("SurfaceStage, InlineSurfaceList, and SessionView", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Re-run failed" }));
     expect(screen.getByText("Running rerun-failed…")).toBeTruthy();
+    // It is DESIGN.md's working Status pill, ring and all, announced as a status.
+    const pill = screen.getByRole("status").querySelector('.kd-pill[data-state="working"]');
+    expect(pill?.textContent).toBe("Running rerun-failed…");
+    expect(pill?.querySelector("svg")).toBeTruthy();
 
     // Clears on PATCH.
     act(() => {

@@ -276,9 +276,7 @@ function EmptySurfaceView({ streaming, diagnostics }: { streaming: boolean; diag
   if (streaming) {
     return (
       <section className="kd-surf" aria-label="Surface preview">
-        <div className="kd-surf-meta" role="status">
-          Building surface…
-        </div>
+        <div role="status">Building surface…</div>
       </section>
     );
   }

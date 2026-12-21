@@ -205,6 +205,18 @@ describe("agent.ts Agent billing guard", () => {
     expect(ev.log.slice(0, 2)).toEqual(["ready", "busy:true"]);
     expect(ev.log).toContain("busy:false");
   });
+
+  it("interrupts a running turn, and asks the CLI nothing with none running", async () => {
+    const q = scriptedQuery([[init("none")]]);
+    const agent = new Agent(config(), events(), q.fn);
+    await agent.start();
+    await agent.interrupt();
+    expect(q.calls.interrupted).toBe(0);
+    agent.send("hello");
+    await vi.waitFor(() => expect(q.calls.inputs).toHaveLength(1));
+    await agent.interrupt();
+    expect(q.calls.interrupted).toBe(1);
+  });
 });
 
 describe("agent.ts context reading", () => {
