@@ -8,6 +8,7 @@ import { buildSdkEnv, loadToken } from "@moonvane/core/env";
 import { historyPreview, listHistory, recentFolders, SESSION_ID, searchHistory } from "@moonvane/core/history";
 import type { StoredSession } from "@moonvane/core/protocol";
 import { summarizeSurfaceHistory } from "@moonvane/core/surface-history";
+import { saveTemplate } from "@moonvane/core/surface-kit";
 import type { PastDecision, PastScreen, PastSession, WindowControlAction } from "./ipc.js";
 import type { Log } from "./log.js";
 import { FIND_MAX } from "./main-settings.js";
@@ -57,6 +58,8 @@ const HISTORY_PREVIEW = "history:preview";
 const HISTORY_ARCHIVED = "history:archived";
 const HISTORY_ARCHIVE = "history:archive";
 const HISTORY_PLANS = "history:plans";
+/** A surface saved to its project's kit, from the stage or History. */
+const SURFACE_SAVE_TEMPLATE = "surface:save-template";
 /** The palette's Open Settings, the title bar's light/dark toggle and window controls. */
 const SETTINGS_OPEN = "settings:open";
 const THEME_TOGGLE = "theme:toggle";
@@ -445,6 +448,11 @@ export function serveSessions<
   handle(HISTORY_CONTINUE, async (id) => {
     const past = await pastSession(id);
     return sessions.continueFrom(projectFolder(past.cwd, home), past.sessionId);
+  });
+
+  handle(SURFACE_SAVE_TEMPLATE, (cwd, dsl) => {
+    if (typeof dsl !== "string") throw new Error("A surface's source must be a string");
+    return saveTemplate(knownFolders.check(cwd, home), dsl);
   });
 
   // --- Review ---

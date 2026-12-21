@@ -40,7 +40,7 @@ import { type Gap, gapLines, gapsIn, gapsOf } from "./gaps.js";
 import { generatedLast, isGenerated } from "./generated.js";
 import { type EnclosingLine, languageOf, useColours } from "./highlight.js";
 import { errorText, LinesMenu, opener, useLineTarget, useNote } from "./menus.js";
-import { backToWriting, commentOnSelection, useDragRange } from "./range.js";
+import { backToWriting, commentOnSelection, usePickRange } from "./range.js";
 import { splitRows } from "./split.js";
 import { moveFocus } from "./walk.js";
 import { marked, marksOf } from "./word-diff.js";
@@ -707,31 +707,30 @@ function useGoToLine(
 }
 
 /**
- * Opens the gaps a range being written on crosses, so the lines they hide show, marked as the others are. The box is
- * under the range's last line, so what opens pushes it down: it is brought back into view.
+ * Opens the gaps a picked range crosses, so the lines they hide show, marked as the others are. What opens may push the
+ * box, or the + in focus, down out of sight: it is brought back into view.
  */
 function useRangeGaps(
   article: RefObject<HTMLElement | null>,
   file: FileDiff,
-  comments: FileComments | undefined,
+  range: Spot | null,
   gaps: { open: ReadonlySet<number>; whole: Whole["state"]; openGap: (gap: Gap) => void },
 ) {
   const { open, whole, openGap } = gaps;
-  const writing = comments?.writing ?? null;
   const opening = useRef(false);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: once per comment begun; a gap stays open after.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once per range; a gap stays open after.
   useEffect(() => {
-    const closed = writing ? gapsIn(file, writing).filter((g) => !open.has(g.before)) : [];
+    const closed = range ? gapsIn(file, range).filter((g) => !open.has(g.before)) : [];
     if (closed.length > 0) opening.current = true;
     closed.forEach(openGap);
-  }, [writing]);
+  }, [range && `${range.removed} ${linesOf(range)}`]);
   // After each render: the lines are there once the file is read.
   useLayoutEffect(() => {
     if (!opening.current || whole === "unread" || whole === "reading") return;
-    if (whole === "read" && writing && gapsIn(file, writing).some((g) => !open.has(g.before))) return;
+    if (whole === "read" && range && gapsIn(file, range).some((g) => !open.has(g.before))) return;
     opening.current = false;
-    const box = article.current?.querySelector("textarea[data-writing]");
-    if (box === document.activeElement) box?.closest(".kd-review-box")?.scrollIntoView?.({ block: "nearest" });
+    const at = document.activeElement;
+    if (article.current?.contains(at)) (at?.closest(".kd-review-box") ?? at)?.scrollIntoView?.({ block: "nearest" });
   });
 }
 
@@ -806,7 +805,7 @@ export function FileDiffView(props: FileDiffProps) {
   const lineTarget = useLineTarget();
   const wrap = useWrap(split, folded);
   useStayOnFold(article, folded);
-  const range = useDragRange(article, comments);
+  const range = usePickRange(article, comments);
   const readWhole = () => {
     if (whole.state !== "unread" && whole.state !== "error") return;
     setWhole({ state: "reading" });
@@ -823,7 +822,7 @@ export function FileDiffView(props: FileDiffProps) {
     readWhole();
   };
 
-  useRangeGaps(article, file, comments, { open, whole: whole.state, openGap });
+  useRangeGaps(article, file, range.settled, { open, whole: whole.state, openGap });
 
   const goTo = useGoToLine(article, file, whole.state, openGap);
   useImperativeHandle(ref, () => ({ goTo }));
@@ -853,14 +852,7 @@ export function FileDiffView(props: FileDiffProps) {
       >
         {commentable && markAt?.(spot)}
         {comments && commentable ? (
-          <button
-            type="button"
-            className="kd-review-add"
-            aria-label={`Comment on line ${spot.line}${spot.removed ? ", removed" : ""}`}
-            onClick={() => comments.onWrite(spot)}
-          >
-            +
-          </button>
+          <AddButton on={range.of(spot)} onWrite={comments.onWrite} />
         ) : (
           <span className="kd-review-add" />
         )}
@@ -943,7 +935,12 @@ export function FileDiffView(props: FileDiffProps) {
       aria-label={file.path}
       tabIndex={-1}
       data-wrap={wrap.data}
-      onKeyDown={wrap.onKeyDown}
+      onKeyDown={(e) => {
+        range.onKeyDown?.(e);
+        wrap.onKeyDown(e);
+      }}
+      onFocus={range.onFocus}
+      onBlur={range.onBlur}
       onMouseDown={range.onMouseDown}
     >
       <FileHeader
@@ -1032,6 +1029,21 @@ export function FileDiffView(props: FileDiffProps) {
         </LinesMenu>
       )}
     </article>
+  );
+}
+
+/** The + beside a line: a comment on it, or on the range picked with the keys up to it. */
+function AddButton({ on, onWrite }: { on: Spot; onWrite: (spot: Spot) => void }) {
+  const lines = `${on.end === undefined ? "line" : "lines"} ${linesOf(on)}`;
+  return (
+    <button
+      type="button"
+      className="kd-review-add"
+      aria-label={`Comment on ${lines}${on.removed ? ", removed" : ""}`}
+      onClick={() => onWrite(on)}
+    >
+      +
+    </button>
   );
 }
 
@@ -1195,7 +1207,9 @@ function Drafts({
           </Comment>
         ))}
       {writing && under(writing, spot) && (
+        // Another range is another box, so it takes the focus as it opens.
         <CommentBox
+          key={`${writing.removed} ${linesOf(writing)}`}
           spot={writing}
           picked={picked}
           note={suggestedNote}

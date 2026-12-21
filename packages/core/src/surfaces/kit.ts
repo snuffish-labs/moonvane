@@ -1,7 +1,7 @@
 // A project's own surface tokens and templates, from the `.kdl` files in its `.moonvane/surfaces/`. Claude gets a short
 // index of them in its prompt and reads a template's file only when it needs one.
 
-import { readdirSync, readFileSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { type Diagnostic, extractSurfaceSummary, extractTokens, parseAndValidateSurface } from "@moonvane/dsl";
 
@@ -110,4 +110,36 @@ export function readSurfaceKit(cwd: string): SurfaceKit {
     prompt: sections.length > 0 ? `### This project's surfaces\n\n${sections.join("\n\n")}` : null,
     problems,
   };
+}
+
+/** A surface's title as a file name: lowercase letters, digits and dashes. */
+const fileStem = (title: string): string =>
+  title
+    .normalize("NFKD")
+    .replace(/\p{M}/gu, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .slice(0, 60)
+    .replace(/^-+|-+$/g, "") || "surface";
+
+/**
+ * Saves a surface's source as a template in the kit of `cwd`, named after its title, and returns its path there. It
+ * never writes over a file: a taken name gets the next free number.
+ */
+export function saveTemplate(cwd: string, dsl: string): string {
+  const { surface, diagnostics } = parseAndValidateSurface(dsl);
+  const error = firstError(diagnostics);
+  if (!surface || error) throw new Error(`The surface has an error: ${error ?? "it is empty"}`);
+  const stem = fileStem(extractSurfaceSummary(surface).title);
+  mkdirSync(join(cwd, KIT_DIR), { recursive: true });
+  for (let n = 1; ; n += 1) {
+    const file = `${stem}${n > 1 ? `-${n}` : ""}.kdl`;
+    if (file === TOKENS_FILE) continue;
+    try {
+      writeFileSync(join(cwd, KIT_DIR, file), dsl, { flag: "wx" });
+      return `${KIT_DIR}/${file}`;
+    } catch (err) {
+      if (!(err instanceof Error && "code" in err && err.code === "EEXIST")) throw err;
+    }
+  }
 }
