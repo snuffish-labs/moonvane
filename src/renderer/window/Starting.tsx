@@ -1,4 +1,4 @@
-// A session's starting state (vc's view draws it over its chat and pane until Claude Code is ready): the Spark at
+// A session's starting state (the session view lays it over its chat and stage until Claude Code is ready): the Spark at
 // work, the session's name and folder, and each check of the start, ticked as it passes.
 
 import { useEffect, useRef, useState } from "react";

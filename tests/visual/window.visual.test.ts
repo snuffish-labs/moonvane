@@ -594,3 +594,81 @@ describe("a surface in Needs you", () => {
     60_000,
   );
 });
+
+describe("a session that is starting", () => {
+  // Connected, but Claude Code hasn't said it runs on the subscription yet: the view shows its starting state.
+  const data: BridgeData = {
+    past,
+    sessions: [{ id: "1", title: "checkout-ui", cwd: "/Users/me/Projects/shop/web", state: "running", startedAt: now }],
+    said: {
+      "1": [
+        {
+          type: "hello",
+          context: { cwd: "/Users/me/Projects/shop/web", forkOf: null, sessionId: null },
+          auth: "starting",
+          threadId: "t1",
+          messages: [],
+          cards: [],
+          openScreens: [],
+          busy: false,
+          handover: null,
+          stopped: false,
+        },
+      ],
+    },
+    waiting: [],
+    inbox: { state: "signed-out" },
+    diffs: [],
+  };
+
+  it.each([
+    ["mocha", "dark", 1000],
+    ["mocha", "dark", 700],
+    ["latte", "light", 1000],
+    ["latte", "light", 700],
+  ] as const)(
+    "lays the starting state over the whole session view in %s (%s) at %ipx, the view under it taking no keys until it lifts",
+    async (mode, colorScheme, width) => {
+      const page = await browser.newPage({
+        viewport: { width, height: 700 },
+        colorScheme,
+        reducedMotion: "reduce",
+        userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)",
+      });
+      const errors: string[] = [];
+      page.on("pageerror", (e) => errors.push(e.message));
+      await page.addInitScript(installBridge, data);
+      await page.goto(url);
+      await page.evaluate("document.fonts.ready");
+      await page.keyboard.press("Meta+1");
+      const view = page.locator("[data-session='1'] .kd-session-view");
+      const card = view.locator(".kd-starting");
+      await card.waitFor();
+      await page.screenshot({ path: resolve(shots, `window-session-starting-${width}-${mode}.png`) });
+      const [box, split, scrim, over] = await Promise.all([
+        view.boundingBox(),
+        view.locator(".kd-session-split").boundingBox(),
+        view.locator(".kd-session-starting").boundingBox(),
+        card.boundingBox(),
+      ]);
+      if (!box || !split || !scrim || !over) throw new Error("the starting session view isn't shown");
+      // The chat keeps the view's whole width under the starting state, which covers it and sits in its middle.
+      expect(split).toEqual(box);
+      expect(scrim).toEqual(box);
+      expect(Math.abs(over.x + over.width / 2 - (box.x + box.width / 2))).toBeLessThanOrEqual(1);
+      expect(Math.abs(over.y + over.height / 2 - (box.y + box.height / 2))).toBeLessThanOrEqual(1);
+      expect(await view.locator(".kd-session-split").evaluate((el: HTMLElement) => el.inert)).toBe(true);
+      // Once Claude Code is ready, the starting state lifts and focus goes to the message box it kept from the keys.
+      await page.evaluate('say({ type: "auth", auth: "subscription" })');
+      await card.waitFor({ state: "detached" });
+      await page.waitForFunction("document.activeElement?.matches(\"[data-session='1'] textarea\")");
+      await page.addScriptTag({ content: axe.source });
+      const results = (await page.evaluate("axe.run(document)")) as axe.AxeResults;
+      const issues = results.violations.filter((v) => v.impact === "serious" || v.impact === "critical");
+      await page.close();
+      expect(errors).toEqual([]);
+      expect(issues.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
+    },
+    60_000,
+  );
+});
