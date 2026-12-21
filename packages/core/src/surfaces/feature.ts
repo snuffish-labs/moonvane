@@ -51,6 +51,7 @@ function formatOpenResult(res: SurfaceOpenResult): ToolTextResult {
     return textResult(`Invalid surface DSL — fix and retry:\n${formatSurfaceDiagnostics(res.diagnostics)}`, true);
   }
   if (res.status === "sent") return textResult(res.replyDsl);
+  if (res.status === "action") return textResult(res.event);
   if (res.status === "shown") return textResult(`Surface "${res.id}" opened (rev ${res.rev}, non-blocking).`);
   return textResult(`Surface "${res.id}" ${res.status}: ${res.reason}.`);
 }

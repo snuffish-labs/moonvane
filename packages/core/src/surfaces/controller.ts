@@ -10,7 +10,7 @@ import {
 } from "../protocol.js";
 import { AGENT_STOPPED, type HubCore, replyError, type SessionClient } from "../session/hub-core.js";
 import { type SurfaceSnapshotItem, surfaceSnapshotChunk } from "./agui-events.js";
-import { SurfaceBroker } from "./broker.js";
+import { formatLiveAction, SurfaceBroker } from "./broker.js";
 
 import type { SurfaceHistoryRecord } from "./history-store.js";
 
@@ -24,13 +24,6 @@ export type SurfaceControllerOpts = {
   onRecord?: (record: Omit<SurfaceHistoryRecord, "sessionId">) => void;
   now?: () => number;
 };
-
-function formatLiveActionMessage(id: string, action: string, payload: unknown, ui?: Record<string, unknown>): string {
-  const parts = [`action "${action}"`];
-  if (payload !== undefined) parts.push(`payload=${JSON.stringify(payload)}`);
-  if (ui && Object.keys(ui).length > 0) parts.push(`ui=${JSON.stringify(ui)}`);
-  return `surface-event "${id}" { ${parts.join(" ")} }`;
-}
 
 /**
  * Coordinates a session's `SurfaceBroker` with connected renderer tabs (via AG-UI `StreamChunk`s)
@@ -47,7 +40,7 @@ export class SurfaceController {
         onWaitingClosed: (id, outcome) => this.opts.onHostMsg?.({ type: "surface-closed", id, outcome }),
         onDetachedReply: (_id, _reply, replyDsl) => this.submitIfLive(replyDsl),
         onLiveAction: (id, action, payload, ui) => {
-          this.submitIfLive(formatLiveActionMessage(id, action, payload, ui));
+          this.submitIfLive(formatLiveAction(id, action, payload, ui));
         },
         ...(opts.onRecord ? { onRecord: opts.onRecord } : {}),
       },

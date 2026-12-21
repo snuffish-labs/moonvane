@@ -227,6 +227,59 @@ describe("SurfaceController & SurfaceFeature", () => {
     expect(submit).toHaveBeenCalledWith('reply "build-progress" { note "ok" }');
   });
 
+  it("resolves a blocking surface_open with a live emit(...) click instead of queueing it behind the blocked turn", async () => {
+    const submit = vi.fn();
+    const hostMsgs: HostMsg[] = [];
+    const hub: HubCore<SurfaceHubMsg> = {
+      opts: {},
+      clock: { setTimeout, clearTimeout: () => undefined, now: () => 1000 },
+      agent: () => ({
+        send: () => undefined,
+        interrupt: async () => undefined,
+        close: () => undefined,
+        sessionId: "s1",
+      }),
+      busy: () => true,
+      stopped: () => false,
+      broadcast: () => undefined,
+      rehello: () => undefined,
+      notice: () => undefined,
+      submit,
+      usageModel: () => null,
+      transcript: () => new Transcript(),
+      broadcastSnapshot: () => undefined,
+      setBusy: () => undefined,
+      setAuth: () => undefined,
+      threadId: () => "t1",
+    };
+    const controller = new SurfaceController({ hub, onHostMsg: (m) => hostMsgs.push(m), now: () => 1000 });
+    const pending = controller.broker.open({
+      dsl: `surface "mock" title="Mockup" slot=stage wait=true { button "Activate" on-click=emit("activate") }`,
+    });
+    const tab: SessionClient<SurfaceHubMsg> = { send: () => undefined };
+    controller.handleMessage(
+      { type: "surface-action", id: "mock", action: "activate", ui: { step: "3 Validering" } },
+      tab,
+    );
+
+    expect(await pending).toEqual({
+      ok: true,
+      status: "action",
+      id: "mock",
+      event: 'surface-event "mock" { action "activate" ui={"step":"3 Validering"} }',
+    });
+    expect(submit).not.toHaveBeenCalled();
+    expect(hostMsgs).toContainEqual({
+      type: "surface-closed",
+      id: "mock",
+      outcome: { status: "sent", picks: [], action: "activate" },
+    });
+    expect(controller.broker.snapshot().map((s) => [s.id, s.summary.wait])).toEqual([["mock", false]]);
+
+    controller.handleMessage({ type: "surface-action", id: "mock", action: "activate" }, tab);
+    expect(submit).toHaveBeenCalledWith('surface-event "mock" { action "activate" }');
+  });
+
   it("creates a valid Feature with kladler_ui in-process MCP server and SURFACE_PROMPT", () => {
     const broker = new SurfaceBroker({ onChunk: () => undefined });
     const feature = createSurfaceFeature(broker);
