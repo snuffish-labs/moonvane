@@ -9,6 +9,7 @@ import {
   historyPreview,
   listHistory,
   recentFolders,
+  rewindPoint,
   searchHistory,
   sessionTitle,
   toUIMessages,
@@ -228,5 +229,39 @@ describe("history.ts recentFolders", () => {
       { path: "/w/c", name: "c", lastUsed: 3, sessions: 1 },
     ]);
     expect(recentFolders(sessions, exists, 2).map((f) => f.path)).toEqual(["/w/a", "/w/b"]);
+  });
+});
+
+describe("history.ts rewindPoint", () => {
+  const raw = [
+    msg("user", "u1", "Fix the build"),
+    msg("assistant", "a1", [{ type: "tool_use", id: "t1", name: "Agent", input: {} }]),
+    msg("assistant", "s1", [{ type: "text", text: "subagent chatter" }], "t1"),
+    msg("user", "r1", [{ type: "tool_result", tool_use_id: "t1", content: "done" }]),
+    msg("assistant", "s2", [{ type: "text", text: "more chatter" }], "t1"),
+    msg("user", "u2", [
+      { type: "text", text: "Now add a test" },
+      { type: "image", source: {} },
+    ]),
+    msg("assistant", "a2", [{ type: "text", text: "Added." }]),
+  ];
+
+  it("cuts after the last main-thread entry before the message, skipping subagent turns", () => {
+    expect(rewindPoint(raw, { messageId: "u2", fromEnd: 0, text: "" })).toBe("r1");
+  });
+
+  it("has no cut for the message that opened the session", () => {
+    expect(rewindPoint(raw, { messageId: "u1", fromEnd: 1, text: "Fix the build" })).toBeNull();
+  });
+
+  it("finds a message with an id the session never stored by its place from the end, when its words match", () => {
+    expect(rewindPoint(raw, { messageId: "live-2", fromEnd: 0, text: " Now add a test " })).toBe("r1");
+    expect(rewindPoint(raw, { messageId: "live-1", fromEnd: 1, text: "Fix the build" })).toBeNull();
+  });
+
+  it("refuses a message it cannot find by id, or whose words at that place differ", () => {
+    const refused = "That message is not in the saved session, so it cannot be rewound to.";
+    expect(() => rewindPoint(raw, { messageId: "live-2", fromEnd: 0, text: "Something else" })).toThrow(refused);
+    expect(() => rewindPoint(raw, { messageId: "live-9", fromEnd: 5, text: "Fix the build" })).toThrow(refused);
   });
 });
