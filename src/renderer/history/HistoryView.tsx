@@ -10,6 +10,7 @@ import { SurfaceRenderer } from "../surface/SurfaceRenderer.js";
 import { ageOf, folderName, shortPath } from "../window/sessions.js";
 import "./history.css";
 import type { PastPlan } from "../../plans.js";
+import { decisionRecord } from "./decision-record.js";
 import { type HandoffActions, HandoffPreview, PlanPreview, type PlanRow, PlanRowText, planRows } from "./plans.js";
 
 /** Typing pauses this long before the transcript search runs: it reads every transcript file. */
@@ -124,7 +125,7 @@ const shellWord = (s: string) => `'${s.replaceAll("'", "'\\''")}'`;
 export const cliCommand = (session: StoredSession) =>
   `cd ${shellWord(session.cwd)} && claude --resume ${session.sessionId}`;
 
-/** What Back to CLI says once it has tried to copy the command: where to paste it, or why it didn't copy. */
+/** What a copy button says once it has tried: where to paste it, or why it didn't copy. */
 type CopySaid = { text: string; failed: boolean };
 
 /** Copies the command that resumes the session in a terminal, and says whether it worked. */
@@ -134,14 +135,20 @@ const copyCliCommand = (session: StoredSession): Promise<CopySaid> =>
     (err: unknown) => ({ text: `Couldn't copy the command: ${errorText(err)}`, failed: true }),
   );
 
-/** Back to CLI: copies the command that resumes the session in a terminal, and says whether it worked. */
-function BackToCli({ session }: { session: StoredSession }) {
+/** Copies a past decision as a Markdown decision record, and says whether it worked. */
+const copyRecord = (decision: PastDecision, session: StoredSession): Promise<CopySaid> =>
+  navigator.clipboard.writeText(decisionRecord(decision, session.title)).then(
+    () => ({ text: "Copied. Paste it where your repository keeps its decisions.", failed: false }),
+    (err: unknown) => ({ text: `Couldn't copy the decision record: ${errorText(err)}`, failed: true }),
+  );
+
+/** A button that copies something, and says beside itself whether it worked. */
+function CopyButton(props: { label: string; variant: "quiet" | "secondary"; copy: () => Promise<CopySaid> }) {
   const [said, setSaid] = useState<CopySaid | null>(null);
-  const copy = () => copyCliCommand(session).then(setSaid);
   return (
     <>
-      <Button variant="quiet" onClick={() => void copy()}>
-        Back to CLI
+      <Button variant={props.variant} onClick={() => void props.copy().then(setSaid)}>
+        {props.label}
       </Button>
       {said && (
         <span className={said.failed ? "kd-history-error" : "kd-history-note"} role={said.failed ? "alert" : "status"}>
@@ -161,21 +168,28 @@ interface PreviewActions {
   archive: () => void;
 }
 
-/** A decision's answer: what was picked, by name, and what the user wrote with it. */
-function DecisionAnswer({ decision }: { decision: PastDecision }) {
+/** A decision's answer: what was picked, by name, what the user wrote with it, and the whole as a record to copy. */
+function DecisionAnswer({ decision, session }: { decision: PastDecision; session: PastSession }) {
   const parts = [
     { head: "Picked", lines: decision.picked },
     { head: "Your note", lines: decision.note ? [decision.note] : [] },
     { head: "Your comments", lines: decision.comments },
   ];
-  return parts
-    .filter((p) => p.lines.length > 0)
-    .map((p) => (
-      <Fragment key={p.head}>
-        <h3 className="kd-history-preview-head">{p.head}</h3>
-        <p className="kd-history-preview-text">{p.lines.join("\n")}</p>
-      </Fragment>
-    ));
+  return (
+    <>
+      {parts
+        .filter((p) => p.lines.length > 0)
+        .map((p) => (
+          <Fragment key={p.head}>
+            <h3 className="kd-history-preview-head">{p.head}</h3>
+            <p className="kd-history-preview-text">{p.lines.join("\n")}</p>
+          </Fragment>
+        ))}
+      <div className="kd-history-actions">
+        <CopyButton label="Copy as decision record" variant="secondary" copy={() => copyRecord(decision, session)} />
+      </div>
+    </>
+  );
 }
 
 function SurfaceHistoryReplay({ row }: { row: HistoryRow }) {
@@ -183,7 +197,7 @@ function SurfaceHistoryReplay({ row }: { row: HistoryRow }) {
   if (!source || (!source.surface && !source.dsl && !source.replyDsl)) return null;
   return (
     <div className="kd-history-surface-replay">
-      {row.decision && <DecisionAnswer decision={row.decision} />}
+      {row.decision && <DecisionAnswer key={rowKey(row)} decision={row.decision} session={row.session} />}
       {row.screen?.picks && row.screen.picks.length > 0 && (
         <>
           <h3 className="kd-history-preview-head">Picked</h3>
@@ -237,7 +251,7 @@ function PreviewPane(props: { row: HistoryRow; preview: Preview | null; now: num
         >
           Continue in a new session
         </Button>
-        <BackToCli key={session.sessionId} session={session} />
+        <CopyButton key={session.sessionId} label="Back to CLI" variant="quiet" copy={() => copyCliCommand(session)} />
         <span className="kd-history-actions-gap" />
         <Button variant="quiet" onClick={act.archive}>
           {act.archived ? "Restore" : "Archive"}

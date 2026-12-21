@@ -52,7 +52,8 @@ places from the keyboard. [Use the keyboard](use-the-keyboard.md) shows each.
 
 A decision is a question you answered on a surface. **Decisions** lists what you picked for each, in every repository.
 Search finds one by its topic, an option, the reason, the cost or the note you wrote, and the preview shows the surface
-as it was.
+as it was. **Copy as decision record** copies it as Markdown, with the context, the options and the consequences, for
+the folder where your repository keeps its decisions. It has no number: give it the next one there.
 
 Right-click a session's row, or focus it and press ⇧F10, for **Reopen** (↵), **Continue in a new session** (⌘↵),
 **Back to CLI** and **Archive** (**Restore** under **Archived**). The menu acts on the row you clicked, even when the

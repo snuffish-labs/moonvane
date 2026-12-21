@@ -2738,6 +2738,45 @@ describe("the pull request inbox", () => {
     expect(localStorage.getItem("kladler.pullDrafts")).toBe("{}");
   });
 
+  it("loads stored drafts on one line and on a range, each under the last line it covers", async () => {
+    const draft = { path: "src/pay.ts", removed: false, head: "abc" };
+    const kept = [
+      { ...draft, line: 3, text: "On one line" },
+      { ...draft, line: 1, end: 3, text: "On a range" },
+    ];
+    localStorage.setItem("kladler.pullDrafts", JSON.stringify({ "contoso/r-web-shop/1201": kept }));
+    render(
+      <PullsView
+        onReviewing={() => undefined}
+        inbox={synced([pull(1201, "waiting")])}
+        now={NOW}
+        onSignIn={vi.fn()}
+        diff={() => Promise.resolve([changed])}
+        iterations={noIterations}
+        yours={noYours}
+        open={null}
+        onOpened={() => undefined}
+        pushRead={() => Promise.reject(new Error("No read"))}
+        ask={() => Promise.reject(new Error("No answer"))}
+        lines={noLines}
+        threads={noThreads}
+        post={noPost}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+    const file = await screen.findByRole("article", { name: "src/pay.ts" });
+    expect(within(file).getByText("On one line").parentElement?.textContent).not.toContain("lines");
+    expect(within(file).getByText("On a range").parentElement?.textContent).toContain("lines 1–3");
+    // A press on another number goes back to the comment being written, as in Review a change.
+    const add = within(file).getByRole("button", { name: "Comment on line 3" });
+    fireEvent.click(add);
+    fireEvent.change(within(file).getByRole("textbox"), { target: { value: "Half a thou" } });
+    fireEvent.click(within(file).getAllByRole("button", { name: /^Comment on line (?!3$)/ })[0] as HTMLElement);
+    expect((within(file).getByRole("textbox") as HTMLTextAreaElement).value).toBe("Half a thou");
+    fireEvent.click(screen.getByRole("tab", { name: /^Threads/ }));
+    expect((await screen.findByRole("region", { name: "Your drafts" })).textContent).toContain("pay.ts:1–3");
+  });
+
   it("says when the saved drafts can't be read", async () => {
     localStorage.setItem("kladler.pullDrafts", "not json");
     render(
@@ -2765,7 +2804,7 @@ describe("the pull request inbox", () => {
 
 describe("posting a review", () => {
   const key = "contoso/r-web-shop/1";
-  const saved = (drafts: { line: number; text: string; head: string }[]) =>
+  const saved = (drafts: { line: number; end?: number; text: string; head: string }[]) =>
     localStorage.setItem(
       "kladler.pullDrafts",
       JSON.stringify({ [key]: drafts.map((d) => ({ path: "src/pay.ts", removed: false, ...d })) }),
@@ -2827,6 +2866,27 @@ describe("posting a review", () => {
       { path: "src/pay.ts", line: 9, removed: false, text: "Written before the push", head: "old" },
     ]);
     expect(screen.getByText("Your review: 1 comment drafted")).toBeTruthy();
+  });
+
+  it("posts a stored draft on a range from its first line to its last, beside one on a line", async () => {
+    saved([
+      { line: 3, text: "On one line", head: "abc" },
+      { line: 1, end: 3, text: "On a range", head: "abc" },
+      { line: 3, end: 1, text: "Not a range", head: "abc" },
+    ]);
+    const post = vi.fn((..._: unknown[]) =>
+      Promise.resolve<PostOutcome>({ posted: 2, settled: 0, error: null, unsure: false }),
+    );
+    const sheet = await open(post);
+    expect(sheet.textContent).toContain("src/pay.ts:1–3");
+    expect(sheet.textContent).not.toContain("Not a range");
+    fireEvent.click(within(sheet).getByRole("radio", { name: /^Wait for author/ }));
+    fireEvent.click(within(sheet).getByRole("button", { name: /^Post 2 comments and vote/ }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(post.mock.calls[0]?.[1]).toEqual([
+      { path: "src/pay.ts", line: 3, removed: false, text: "On one line" },
+      { path: "src/pay.ts", line: 1, end: 3, removed: false, text: "On a range" },
+    ]);
   });
 
   it("keeps the comments that didn't go out, says why, and sends only those again", async () => {
@@ -3372,6 +3432,27 @@ describe("moving through a review by motions (RX13)", () => {
     keys("g", "g");
     expect(at()).toBe(screen.getByRole("article", { name: "src/pay.ts" }));
     expect(landed()).toBe("Top of src/pay.ts");
+  });
+
+  it("comments on the lines selected with C, but leaves the c of ]c to its motion", async () => {
+    const { keys, landed } = await open(true);
+    const file = screen.getByRole("article", { name: "src/pay.ts" });
+    act(() => file.focus());
+    // Colouring redraws a line, which drops a selection in it, so each press selects anew.
+    const select = () => {
+      const code = [...file.querySelectorAll(".kd-diff-code")].find((el) => el.textContent === "new log");
+      const range = document.createRange();
+      range.selectNodeContents(code as Node);
+      window.getSelection()?.removeAllRanges();
+      window.getSelection()?.addRange(range);
+    };
+    select();
+    keys("]", "c");
+    expect(landed()).toMatch(/^change /);
+    expect(within(file).queryByRole("textbox")).toBeNull();
+    select();
+    keys("c");
+    expect(within(file).getByRole("textbox", { name: "Comment on src/pay.ts line 20" })).toBeTruthy();
   });
 
   it("folds the change the focus is in with zc and opens it with zo", async () => {
