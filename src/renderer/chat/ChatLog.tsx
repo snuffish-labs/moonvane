@@ -76,6 +76,8 @@ interface ChatLogProps {
   cards: ReactNode;
   /** Messages sent while Claude works, waiting for the turn to end; they show after the Working line. */
   queued: readonly { id: string; text: string }[];
+  /** Send now on a queued message: it goes into the running turn instead of after it. */
+  onSendNow: (id: string) => void;
 }
 
 /**
@@ -127,6 +129,11 @@ export function ChatLog(props: ChatLogProps) {
       {props.queued.map((q) => (
         <div key={q.id} className="kd-msg kd-msg-user kd-msg-queued" data-who="You · queued">
           {q.text}
+          <span className="kd-send-now">
+            <Button variant="secondary" onClick={() => props.onSendNow(q.id)}>
+              Send now
+            </Button>
+          </span>
         </div>
       ))}
       <div ref={end} />

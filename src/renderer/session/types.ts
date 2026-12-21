@@ -30,6 +30,7 @@ export interface ChatSlotProps {
   commands: { name: string; description: string; argumentHint: string }[];
   history: string[];
   queued: readonly { id: string; text: string }[];
+  sendQueuedNow: (id: string) => void;
   attachments: SlotAttachment[];
   attach: (files: File[]) => void;
   removeAttachment: (id: string) => void;

@@ -18,7 +18,7 @@ const you = (id: string, content: string): UIMessage => ({ id, role: "user", par
 const bash: MessagePart = { type: "tool-call", id: "b", name: "Bash", arguments: "{}", state: "input-complete" };
 
 function log(props: Partial<Parameters<typeof ChatLog>[0]> = {}) {
-  const handlers = { onStop: vi.fn(), onStarter: vi.fn(), onRewind: vi.fn() };
+  const handlers = { onStop: vi.fn(), onStarter: vi.fn(), onRewind: vi.fn(), onSendNow: vi.fn() };
   const view = render(
     <ChatLog
       messages={[]}
@@ -70,12 +70,19 @@ describe("ChatLog", () => {
         starters={[]}
         cards={null}
         queued={[]}
+        onSendNow={() => undefined}
         onStop={vi.fn()}
         onStarter={vi.fn()}
         onRewind={undefined}
       />,
     );
     expect(screen.getAllByText("Also fix the tests")).toHaveLength(1);
+  });
+
+  it("sends a queued message now when its Send now is pressed", () => {
+    const { onSendNow } = log({ busy: true, working: true, queued: [{ id: "q1", text: "Also fix the tests" }] });
+    fireEvent.click(screen.getByRole("button", { name: "Send now" }));
+    expect(onSendNow).toHaveBeenCalledWith("q1");
   });
 
   it("offers starters in an empty chat, and drops them once the chat has messages", () => {
@@ -90,6 +97,7 @@ describe("ChatLog", () => {
         starters={[["Map this folder", "/vc:explain "]]}
         cards={null}
         queued={[]}
+        onSendNow={() => undefined}
         onStop={vi.fn()}
         onStarter={vi.fn()}
         onRewind={undefined}
@@ -152,6 +160,7 @@ describe("ChatLog", () => {
         starters={[]}
         cards={null}
         queued={[]}
+        onSendNow={() => undefined}
         onStop={vi.fn()}
         onStarter={vi.fn()}
         onRewind={undefined}
