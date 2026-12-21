@@ -19,6 +19,10 @@ export type ParsedSurfaceChatMessage = {
 
 const SURFACE_EVENT_RE = /^surface-event\s+"([^"]+)"\s*\{\s*action\s+"([^"]+)"/;
 
+/** "2 edits", "1 comment", or nothing for none. */
+const counted = (list: readonly unknown[] | undefined, noun: string): string[] =>
+  list?.length ? [`${list.length} ${noun}${list.length === 1 ? "" : "s"}`] : [];
+
 /** Recognizes compact `surface-event` and detached `reply` DSL turns submitted to Claude. */
 export function parseSurfaceChatMessage(text: string): ParsedSurfaceChatMessage | null {
   const trimmed = text.trim();
@@ -34,8 +38,7 @@ export function parseSurfaceChatMessage(text: string): ParsedSurfaceChatMessage 
   const parts: string[] = [];
   if (r.pick?.length) parts.push(`Picked: ${r.pick.join(", ")}`);
   if (r.action) parts.push(`Action: ${r.action.name}`);
-  if (r.edits?.length) parts.push(`${r.edits.length} edit${r.edits.length === 1 ? "" : "s"}`);
-  if (r.comments?.length) parts.push(`${r.comments.length} comment${r.comments.length === 1 ? "" : "s"}`);
+  parts.push(...counted(r.edits, "edit"), ...counted(r.comments, "comment"), ...counted(r.pins, "pin"));
   if (r.note) parts.push(r.note);
   return {
     kind: "reply",

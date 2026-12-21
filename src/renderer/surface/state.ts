@@ -33,6 +33,9 @@ export type DiffSummary = {
   removed: { id: string; kind: string }[];
 };
 
+/** A note on a spot in a frame; `x` and `y` are percentages from its top left. Its number is its place in the list. */
+export type DraftPin = { id: number; target: string; x: number; y: number; note: string };
+
 export type SurfaceDraft = {
   ui: JsonObject;
   picks: string[];
@@ -41,8 +44,9 @@ export type SurfaceDraft = {
   scores: Record<string, Record<string, number>>;
   edits: Record<string, { before: string; after: string }>;
   comments: Record<string, string>;
+  pins: DraftPin[];
   /**
-   * Comments on an item inside `each` that a change to `$data` took away; listed, not sent. A list, since two patches
+   * Comments and pins on an item inside `each` that a change to `$data` took away; listed, not sent. A list, since two patches
    * can each detach a comment from the same target. `id` is unique in the list, so Discard drops that entry alone.
    */
   detached: { id: number; target: string; note: string }[];
@@ -56,6 +60,8 @@ export type SurfaceDraft = {
   showDiff: boolean;
   revView: RevisionView;
   activeCommentTarget: string | null;
+  /** The pin whose note is open; never set together with `activeCommentTarget`. */
+  activePin: number | null;
 };
 
 /** A value as the node shows it: a `$data` binding resolved against `data`, anything else as written. */
@@ -392,24 +398,89 @@ function appendDetached<E extends { id: number }, T>(
   return [...list, ...gone.map(({ target, value }, i) => entry(after + i + 1, target, value))];
 }
 
-/** Keeps each draft comment and copy edit on an item inside `each` on that item after `$data` changed, or detaches it. */
+/** Keeps each draft comment, pin and copy edit on an item inside `each` on that item after `$data` changed, or detaches it. */
 function remapItemDrafts(draft: SurfaceDraft, before: Shown, after: Shown): SurfaceDraft {
   const remap = (target: string) => remapItemTarget(target, before, after);
   const comments = remapTargets(draft.comments, remap);
   const edits = remapTargets(draft.edits, remap);
+  const frames = placeTargets([...new Set(draft.pins.map((p) => p.target))], remap);
+  const pinsMoved = Object.entries(frames).some(([target, next]) => next !== target);
+  const pins = draft.pins.flatMap((p) => {
+    const target = frames[p.target];
+    return target ? [{ ...p, target }] : [];
+  });
+  const pinsGone = draft.pins
+    .filter((p) => !frames[p.target] && p.note.trim() !== "")
+    .map((p) => ({ target: p.target, value: p.note }));
   const open = draft.activeCommentTarget;
   // An open comment follows its own draft, so it closes rather than show the comment that kept its target.
   const active = open && (open in comments.placed ? comments.placed[open] : remap(open)?.target);
   // The same draft when nothing moved, so React skips the render.
-  if (active === open && !comments.moved && !edits.moved) return draft;
+  if (active === open && !comments.moved && !edits.moved && !pinsMoved) return draft;
   return {
     ...draft,
     comments: comments.kept,
-    detached: appendDetached(draft.detached, comments.gone, (id, target, note) => ({ id, target, note })),
+    pins,
+    detached: appendDetached(draft.detached, [...comments.gone, ...pinsGone], (id, target, note) => ({
+      id,
+      target,
+      note,
+    })),
     edits: edits.kept,
     detachedEdits: appendDetached(draft.detachedEdits, edits.gone, (id, target, edit) => ({ id, target, ...edit })),
     activeCommentTarget: active ?? null,
+    activePin: pins.some((p) => p.id === draft.activePin) ? draft.activePin : null,
   };
+}
+
+/** Whether the surface still draws the node a target names: the node itself, and an item at each index of its loops. */
+function isDrawn(target: string, { surface, data }: Shown): boolean {
+  const { id, indices } = parseItemTarget(target) ?? { id: target, indices: [] };
+  const loops = findInLoops(surface, id)?.loops;
+  if (loops?.length !== indices.length) return false;
+  let scope: EvalScope = { data, ui: {} };
+  for (const [level, loop] of loops.entries()) {
+    const source = loop.props.in ?? loop.props.from ?? loop.args[0];
+    // A list the user's own `$ui` holds isn't known here, so its items count as there.
+    if (source?.kind === "var" && source.root === "ui") return true;
+    const index = indices[level] ?? 0;
+    const item = loopItems(loop, scope)[index];
+    if (item === undefined) return false;
+    scope = { ...scope, item, index };
+  }
+  return true;
+}
+
+/** Detaches the pins on a frame a patch took away, since they no longer show anywhere. */
+function detachLostPins(draft: SurfaceDraft, after: Shown): SurfaceDraft {
+  const isLost = (p: DraftPin) => !isDrawn(p.target, after);
+  const lost = draft.pins.filter(isLost);
+  if (lost.length === 0) return draft;
+  const pins = draft.pins.filter((p) => !isLost(p));
+  const gone = lost.filter((p) => p.note.trim() !== "").map((p) => ({ target: p.target, value: p.note }));
+  return {
+    ...draft,
+    pins,
+    detached: appendDetached(draft.detached, gone, (id, target, note) => ({ id, target, note })),
+    activePin: pins.some((p) => p.id === draft.activePin) ? draft.activePin : null,
+  };
+}
+
+/** Opens a comment's or a pin's note, or closes both with null, and drops a pin left without a note. */
+function openNote(draft: SurfaceDraft, open: { comment: string } | { pin: number } | null): SurfaceDraft {
+  const activePin = open && "pin" in open ? open.pin : null;
+  return {
+    ...draft,
+    pins: draft.pins.filter((p) => p.id === activePin || p.note.trim() !== ""),
+    activePin,
+    activeCommentTarget: open && "comment" in open ? open.comment : null,
+  };
+}
+
+/** A place in a frame as a percentage of its side, to one decimal; the middle when the frame has no size. */
+export function pinPercent(offset: number, size: number): number {
+  if (size <= 0) return 50;
+  return Math.round(Math.min(100, Math.max(0, (offset / size) * 100)) * 10) / 10;
 }
 
 function changedTokensOf(
@@ -455,6 +526,11 @@ export function buildSurfaceReply(
     .map(([target, note]) => ({ target, note: note.trim() }));
   if (comments.length > 0) reply.comments = comments;
 
+  const pins = draft.pins
+    .filter(({ note }) => note.trim().length > 0)
+    .map(({ target, x, y, note }) => ({ target, x, y, note: note.trim() }));
+  if (pins.length > 0) reply.pins = pins;
+
   const tokens = changedTokensOf(draft.tokens, initialTokens);
   if (Object.keys(tokens).length > 0) reply.tokens = tokens;
 
@@ -474,6 +550,7 @@ function makeInitialDraft(ui: JsonObject, tokens: Record<string, string>): Surfa
     scores: {},
     edits: {},
     comments: {},
+    pins: [],
     detached: [],
     detachedEdits: [],
     tokens: { ...tokens },
@@ -484,6 +561,7 @@ function makeInitialDraft(ui: JsonObject, tokens: Record<string, string>): Surfa
     showDiff: false,
     revView: "current",
     activeCommentTarget: null,
+    activePin: null,
   };
 }
 
@@ -516,6 +594,11 @@ export type SurfaceStateApi = {
   setEdit: (nodeId: string, before: string, after: string) => void;
   setComment: (nodeId: string, note: string) => void;
   setActiveCommentTarget: (nodeId: string | null) => void;
+  /** Drops a pin on a frame and opens its note. */
+  addPin: (target: string, x: number, y: number) => void;
+  updatePin: (id: number, change: Partial<Pick<DraftPin, "x" | "y" | "note">>) => void;
+  removePin: (id: number) => void;
+  setActivePin: (id: number | null) => void;
   /** Drops the entry with this `id` from `detached` or `detachedEdits`. */
   discardDetached: (kind: "comment" | "edit", id: number) => void;
   setToken: (name: string, value: string) => void;
@@ -543,7 +626,8 @@ function mergeDefaults<T extends Record<string, unknown>>(current: T, prevInitia
 /**
  * Manages all interactive `$ui` and draft reply state for a single rendered DSL surface. With `previousReply`, the
  * user's reply to the revision this one replaces, the draft starts with the token changes that still apply. When
- * `data` changes under the same surface id, a draft comment or copy edit on an item inside `each` follows its item.
+ * the surface or its `data` changes under the same surface id, a draft comment, pin or copy edit on an item inside
+ * `each` follows its item.
  */
 export function useSurfaceState(
   surface: DslNode | null,
@@ -581,8 +665,9 @@ export function useSurfaceState(
   useEffect(() => {
     const { surface: shown, data: shownData } = shownRef.current;
     shownRef.current = { surface, data };
-    if (!shown || !surface || shown.id !== surface.id || shownData === data) return;
-    setDraft((cur) => remapItemDrafts(cur, { surface: shown, data: shownData }, { surface, data }));
+    if (!shown || !surface || shown.id !== surface.id || (shown === surface && shownData === data)) return;
+    const after = { surface, data };
+    setDraft((cur) => detachLostPins(remapItemDrafts(cur, { surface: shown, data: shownData }, after), after));
   }, [surface, data]);
 
   const setUiKey = useCallback((path: readonly string[], value: JsonValue) => {
@@ -638,7 +723,26 @@ export function useSurfaceState(
   }, []);
 
   const setActiveCommentTarget = useCallback((nodeId: string | null) => {
-    setDraft((prev) => ({ ...prev, activeCommentTarget: nodeId }));
+    setDraft((prev) => openNote(prev, nodeId === null ? null : { comment: nodeId }));
+  }, []);
+
+  const addPin = useCallback((target: string, x: number, y: number) => {
+    setDraft((prev) => {
+      const id = prev.pins.reduce((max, p) => Math.max(max, p.id), 0) + 1;
+      return openNote({ ...prev, pins: [...prev.pins, { id, target, x, y, note: "" }] }, { pin: id });
+    });
+  }, []);
+
+  const updatePin = useCallback((id: number, change: Partial<Pick<DraftPin, "x" | "y" | "note">>) => {
+    setDraft((prev) => ({ ...prev, pins: prev.pins.map((p) => (p.id === id ? { ...p, ...change } : p)) }));
+  }, []);
+
+  const removePin = useCallback((id: number) => {
+    setDraft((prev) => openNote({ ...prev, pins: prev.pins.filter((p) => p.id !== id) }, null));
+  }, []);
+
+  const setActivePin = useCallback((id: number | null) => {
+    setDraft((prev) => openNote(prev, id === null ? null : { pin: id }));
   }, []);
 
   const discardDetached = useCallback((kind: "comment" | "edit", id: number) => {
@@ -658,7 +762,7 @@ export function useSurfaceState(
   }, [initialTokens]);
 
   const setMode = useCallback((mode: SurfaceMode) => {
-    setDraft((prev) => ({ ...prev, mode: prev.mode === mode ? "interact" : mode, activeCommentTarget: null }));
+    setDraft((prev) => ({ ...openNote(prev, null), mode: prev.mode === mode ? "interact" : mode }));
   }, []);
 
   const setNote = useCallback((note: string) => setDraft((prev) => ({ ...prev, note })), []);
@@ -692,6 +796,10 @@ export function useSurfaceState(
     setEdit,
     setComment,
     setActiveCommentTarget,
+    addPin,
+    updatePin,
+    removePin,
+    setActivePin,
     discardDetached,
     setToken,
     resetTokens,

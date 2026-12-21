@@ -106,7 +106,7 @@ describe("surface history persistence and rehydration", () => {
     void broker.open({ dsl: DECISION_DSL });
     broker.reply(
       "rate-limit",
-      'reply "rate-limit" {\n  pick "window"\n  mix header="bucket"\n  comment @bucket "Mind the skew"\n  note "Ship it"\n}',
+      'reply "rate-limit" {\n  pick "window"\n  mix header="bucket"\n  comment @bucket "Mind the skew"\n  pin @chart "Label this" x=10 y=20\n  note "Ship it"\n}',
     );
     void broker.open({ dsl: 'surface "deploy" title="Deploy" wait=true { button "Go" on-click=emit("deploy-now") }' });
     broker.reply("deploy", 'reply "deploy" { action "deploy-now" }');
@@ -119,7 +119,7 @@ describe("surface history persistence and rehydration", () => {
         { title: "Token bucket", pros: ["Allows bursts"], cons: ["Needs a clock"], picked: false },
         { title: "Fixed window", pros: [], cons: [], picked: true },
       ],
-      comments: ["Token bucket: Mind the skew"],
+      comments: ["Token bucket: Mind the skew", "Label this"],
       note: "Ship it",
     });
     expect(deploy).toMatchObject({ picked: ["deploy-now"], recommendation: null, options: [], comments: [], note: "" });

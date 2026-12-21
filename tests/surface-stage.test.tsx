@@ -984,6 +984,8 @@ describe("SurfaceStage, InlineSurfaceList, and the session view", () => {
       surfaceId: "rate-limit",
       summary: "Picked: bucket · Use 60 rpm",
     });
+    const pinned = 'reply "opt" {\n  pin @f "Tighter" x=10 y=20\n  pin @f "Bolder" x=30 y=20\n}';
+    expect(parseSurfaceChatMessage(pinned)?.summary).toBe("2 pins");
     expect(parseSurfaceChatMessage("Normal user prompt")).toBeNull();
 
     render(
