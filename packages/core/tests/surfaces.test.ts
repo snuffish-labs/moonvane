@@ -122,6 +122,47 @@ describe("SurfaceBroker", () => {
     expect(await second).toMatchObject({ ok: true, status: "cancelled" });
   });
 
+  it("hands a revision the user's last reply to the surface it replaces, also after a --resume", async () => {
+    const chunks: StreamChunk[] = [];
+    const records: Parameters<SurfaceBroker["rehydrate"]>[0][number][] = [];
+    const broker = new SurfaceBroker({ onChunk: (c) => chunks.push(c), onRecord: (rec) => records.push(rec) });
+    const v1 = broker.open({ dsl: OPTION_DSL });
+    broker.reply("auth-flow", 'reply "auth-flow" {\n  pick "b"\n  comment @b "Name the port"\n}');
+    await v1;
+    const reply = { surfaceId: "auth-flow", pick: ["b"], comments: [{ target: "b", note: "Name the port" }] };
+
+    const v2 = 'surface "auth-flow-v2" title="Auth Flow v2" replaces="auth-flow" wait=false { text "v2" }';
+    await broker.open({ dsl: v2 });
+    expect(broker.snapshot()[0]?.previousReply).toEqual(reply);
+    const opened = chunks.at(-1);
+    expect(opened && isSurfaceChunk(opened) && opened.name === SURFACE_EVENT.OPEN && opened.value).toMatchObject({
+      id: "auth-flow-v2",
+      previousReply: reply,
+    });
+
+    // A surface with no reply yet, no surface before it, or reopened under its own id carries none.
+    await broker.open({ dsl: 'surface "auth-flow-v3" replaces="auth-flow-v2" wait=false { text "v3" }' });
+    await broker.open({ dsl: 'surface "fresh" wait=false { text "new" }' });
+    await broker.open({ dsl: OPTION_DSL, wait: false });
+    expect(
+      broker
+        .snapshot()
+        .filter((s) => "previousReply" in s)
+        .map((s) => s.id),
+    ).toEqual(["auth-flow-v2"]);
+
+    const resumed = new SurfaceBroker({ onChunk: () => undefined });
+    resumed.rehydrate(records);
+    await resumed.open({ dsl: v2 });
+    expect(resumed.snapshot()[0]?.previousReply).toEqual(reply);
+
+    // A reply on disk that isn't valid reply DSL never reaches a revision.
+    const damaged = new SurfaceBroker({ onChunk: () => undefined });
+    damaged.rehydrate(records.map((r) => (r.replyDsl ? { ...r, replyDsl: 'reply "auth-flow" { comment }' } : r)));
+    await damaged.open({ dsl: v2 });
+    expect(damaged.snapshot()[0]).not.toHaveProperty("previousReply");
+  });
+
   it("applies surgical DSL patches and JSON Patch data updates emitting STATE_DELTA + surface.patch", async () => {
     const chunks: StreamChunk[] = [];
     const broker = new SurfaceBroker({ onChunk: (c) => chunks.push(c) }, () => 5000);
