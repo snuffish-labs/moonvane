@@ -1,6 +1,6 @@
 // Klådler: how the shell starts vc and treats the window. No Electron import here.
 
-import { realpathSync, statSync } from "node:fs";
+import { existsSync, realpathSync, renameSync, statSync } from "node:fs";
 import { extname, isAbsolute, join, resolve } from "node:path";
 import { PERMISSION_MODES, type PermissionMode } from "@moonvane/core/protocol";
 import { MODELS } from "./claude-settings.js";
@@ -296,10 +296,9 @@ export function hasUserDataDirSwitch(argv: readonly string[], hasCommandLineSwit
 }
 
 /**
- * The profile folder to pin `userData` to, or null to keep Electron's own. On macOS the bundle's `productName` is
- * ASCII `Kladler` (issue 566), so pinning `Klådler` keeps existing profiles across upgrades; on Linux an ASCII folder
- * keeps Chromium's state out of `~/.config` itself. An explicit `--user-data-dir` always wins so fresh-profile runs
- * stay isolated.
+ * The profile folder to pin `userData` to, or null to keep Electron's own: `MoonVane` on macOS, and on Linux an ASCII
+ * folder that keeps Chromium's state out of `~/.config` itself (decision 0006). An explicit `--user-data-dir` always
+ * wins so fresh-profile runs stay isolated.
  */
 export function pinnedUserDataDir(
   platform: NodeJS.Platform,
@@ -307,14 +306,40 @@ export function pinnedUserDataDir(
   explicitUserDataDir: boolean,
 ): string | null {
   if (explicitUserDataDir) return null;
-  if (platform === "darwin") return join(appData, "Klådler");
-  if (platform === "linux") return join(appData, "kladler");
+  if (platform === "darwin") return join(appData, "MoonVane");
+  if (platform === "linux") return join(appData, "moonvane");
   return null;
 }
 
 /**
- * Where Klådler writes its log files: `~/Library/Logs/Klådler` on macOS (independent of the ASCII bundle name
- * `Kladler`), and `profileLogs` (`<userData>/logs`) on other platforms or when `--user-data-dir` isolates the run.
+ * Moves the profile and log folders Klådler used to MoonVane's names, once: each move happens only when the old
+ * folder exists and the new one doesn't (decision 0038). Returns the moves it made. A move that fails throws, so the
+ * launch stops instead of starting on an empty profile.
+ */
+export function moveKladlerProfile(
+  platform: NodeJS.Platform,
+  appData: string,
+  home: string,
+  explicitUserDataDir: boolean,
+): { from: string; to: string }[] {
+  if (explicitUserDataDir) return [];
+  const moves =
+    platform === "darwin"
+      ? [
+          { from: join(appData, "Klådler"), to: join(appData, "MoonVane") },
+          { from: join(home, "Library", "Logs", "Klådler"), to: join(home, "Library", "Logs", "MoonVane") },
+        ]
+      : platform === "linux"
+        ? [{ from: join(appData, "kladler"), to: join(appData, "moonvane") }]
+        : [];
+  const due = moves.filter(({ from, to }) => existsSync(from) && !existsSync(to));
+  for (const { from, to } of due) renameSync(from, to);
+  return due;
+}
+
+/**
+ * Where MoonVane writes its log files: `~/Library/Logs/MoonVane` on macOS, and `profileLogs` (`<userData>/logs`) on
+ * other platforms or when `--user-data-dir` isolates the run.
  */
 export function appLogsDir(
   platform: NodeJS.Platform,
@@ -322,5 +347,5 @@ export function appLogsDir(
   profileLogs: string,
   explicitUserDataDir: boolean,
 ): string {
-  return platform === "darwin" && !explicitUserDataDir ? join(home, "Library", "Logs", "Klådler") : profileLogs;
+  return platform === "darwin" && !explicitUserDataDir ? join(home, "Library", "Logs", "MoonVane") : profileLogs;
 }
