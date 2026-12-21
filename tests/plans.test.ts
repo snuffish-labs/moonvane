@@ -121,6 +121,21 @@ function makeHarness(opts: HarnessOptions = {}) {
   const planChanges: [string, PlanView][] = [];
   const phaseDones: [string, PhaseDone][] = [];
   const phaseNexts: PhaseNext[] = [];
+  // Checks and progression run git, which a loaded runner can take seconds over: tests wait for the call itself.
+  const waiting = new Set<() => void>();
+  const until = (list: readonly unknown[], length: number) =>
+    new Promise<void>((resolve) => {
+      const check = () => {
+        if (list.length < length) return;
+        waiting.delete(check);
+        resolve();
+      };
+      waiting.add(check);
+      check();
+    });
+  const heard = () => {
+    for (const check of waiting) check();
+  };
   const asked: ReadOnlyRequest[] = [];
   const picked: string[] = [];
 
@@ -188,8 +203,14 @@ function makeHarness(opts: HarnessOptions = {}) {
       yourPulls: () => opts.yourPulls ?? null,
       phaseEnd: () => phaseEnd,
       onPlanChanged: (id, view) => planChanges.push([id, view]),
-      onPhaseDone: (id, done) => phaseDones.push([id, done]),
-      onPhaseNext: (next) => phaseNexts.push(next),
+      onPhaseDone: (id, done) => {
+        phaseDones.push([id, done]);
+        heard();
+      },
+      onPhaseNext: (next) => {
+        phaseNexts.push(next);
+        heard();
+      },
       onRunError: (err) => {
         throw err;
       },
@@ -229,6 +250,10 @@ function makeHarness(opts: HarnessOptions = {}) {
     planChanges,
     phaseDones,
     phaseNexts,
+    /** Resolves once `onPhaseDone` has been called at least `length` times. */
+    untilPhaseDones: (length: number) => until(phaseDones, length),
+    /** Resolves once `onPhaseNext` has been called at least `length` times. */
+    untilPhaseNexts: (length: number) => until(phaseNexts, length),
     asked,
     picked,
     learn,
@@ -355,7 +380,7 @@ describe("Plans", () => {
 
       const ticked = PLAN.replace("[ ] Cart", "[x] Cart").replace("[ ] Pay", "[x] Pay");
       writeFileSync(h.plan, ticked);
-      await vi.waitFor(() => expect(h.phaseDones).toHaveLength(1));
+      await h.untilPhaseDones(1);
       expect(h.phaseDones[0]).toEqual([
         "1",
         expect.objectContaining({
@@ -386,13 +411,13 @@ describe("Plans", () => {
       await h.learn("1", CLAUDE);
 
       expect(h.plans.calledDone("1")).toBe(true);
-      await vi.waitFor(() => expect(h.phaseDones).toHaveLength(1));
+      await h.untilPhaseDones(1);
       expect(h.phaseDones[0]?.[1]).toMatchObject({ phase: 2, ticked: false });
       expect(h.phaseNexts).toEqual([{ from: "1", step: "ask" }]);
 
       // Ticking the file updates the Phase done card (`ticked: true`) without sending a second `phase:next`.
       writeFileSync(h.plan, PLAN.replace("[ ] Cart", "[x] Cart").replace("[ ] Pay", "[x] Pay"));
-      await vi.waitFor(() => expect(h.phaseDones).toHaveLength(2));
+      await h.untilPhaseDones(2);
       expect(h.phaseDones[1]?.[1]).toMatchObject({ phase: 2, ticked: true });
       expect(h.phaseNexts).toEqual([{ from: "1", step: "ask" }]);
       await h.cleanup();
@@ -429,7 +454,7 @@ describe("Plans", () => {
         tests: null,
         pull: null,
       });
-      await vi.waitFor(() => expect(h.phaseDones).toHaveLength(1));
+      await h.untilPhaseDones(1);
       expect(h.plans.phaseChecks("1")).toMatchObject({ ticked: true, tokens: 500 });
 
       // Stale check #1 resolves later and must NOT overwrite the newer `ticked: true` result.
@@ -475,7 +500,7 @@ describe("Plans", () => {
 
       // Phase 2 ends: auto writes handoff and starts phase 3 BEFORE the phase check finishes!
       h.plans.calledDone("1");
-      await vi.waitFor(() => expect(h.phaseNexts).toHaveLength(1));
+      await h.untilPhaseNexts(1);
       expect(h.phaseDones).toEqual([]);
       expect(h.phaseNexts[0]).toEqual({
         from: "1",
@@ -494,12 +519,12 @@ describe("Plans", () => {
         tests: null,
         pull: null,
       });
-      await vi.waitFor(() => expect(h.phaseDones).toHaveLength(1));
+      await h.untilPhaseDones(1);
 
       // Ending phase 3 (the last phase) checks the card and starts no new session.
       await h.learn("2", OTHER, 200_000);
       h.plans.calledDone("2");
-      await vi.waitFor(() => expect(h.phaseDones).toHaveLength(2));
+      await h.untilPhaseDones(2);
       expect(h.phaseNexts).toHaveLength(1);
       expect(h.started).toHaveLength(2);
       await h.cleanup();
@@ -518,7 +543,7 @@ describe("Plans", () => {
       await h.plans.run({ cwd: h.cwd });
       await h.learn("1", CLAUDE);
       h.plans.calledDone("1");
-      await vi.waitFor(() => expect(h.phaseNexts).toHaveLength(1));
+      await h.untilPhaseNexts(1);
       expect(h.phaseNexts[0]).toEqual({ from: "1", step: "failed", error: "The fork stopped", file: null });
       await h.cleanup();
 
@@ -528,7 +553,7 @@ describe("Plans", () => {
       await h2.learn("1", CLAUDE);
       h2.setFailStart(new Error("No session could start"));
       h2.plans.calledDone("1");
-      await vi.waitFor(() => expect(h2.phaseNexts).toHaveLength(1));
+      await h2.untilPhaseNexts(1);
       expect(h2.phaseNexts[0]).toEqual({
         from: "1",
         step: "failed",
