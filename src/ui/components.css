@@ -422,7 +422,9 @@
 .kd-diff-line[data-whole-file] .kd-diff-no {
   color: var(--fg-3);
 }
+/* Stretched, so the bar runs the whole height of a line that wraps. */
 .kd-diff-line[data-whole-file] .kd-diff-sign {
+  align-self: stretch;
   text-align: center;
 }
 .kd-diff-line[data-whole-file][data-kind="add"] .kd-diff-sign {
@@ -431,8 +433,12 @@
 .kd-diff-line[data-whole-file][data-kind="del"] .kd-diff-sign {
   box-shadow: inset var(--diff-bar) 0 var(--error);
 }
+/* The session host's stylesheet gives every code element a chip's fill and padding; a diff line is the row itself. */
 .kd-diff-code {
   overflow: hidden;
+  padding: 0;
+  border-radius: 0;
+  background: none;
   font: inherit;
   white-space: pre;
 }
