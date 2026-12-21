@@ -178,7 +178,7 @@ export function shortcutGroups(mac: boolean, session: readonly SessionKey[], key
           keys: modKey(mac, "↵", true),
           name: `Finish review: your drafts, your vote and Post (${modKey(mac, "↵")} too)`,
         },
-        { keys: "Esc", name: "Back to the pull requests" },
+        { keys: "Esc", name: "Back to the pull requests; in zen mode, out of it first" },
         { keys: "⇧C", name: "Show the chapters, or the files" },
         { keys: "]] / [[", name: "Next or previous chapter, in Chapters" },
         { keys: "]c / [c", name: "Next or previous change, across the files" },
@@ -187,6 +187,7 @@ export function shortcutGroups(mac: boolean, session: readonly SessionKey[], key
         { keys: "]f / [f", name: "Next or previous file" },
         { keys: "gg / G", name: "Top or bottom of the file the focus is in" },
         { keys: "zc / zo", name: "Fold or open the change the focus is in" },
+        { keys: "⇧Z", name: "Zen mode: hide the sidebar, the file tree and the context rail, or show them again" },
         { keys: "[ / ]", name: "Step through the filters, in Threads" },
         { keys: "↵", name: "In Chapters, read the chapter; in Overview, start with the riskiest file" },
         { keys: "J / K", name: "Move through the threads, or the pushes in Iterations" },
@@ -199,7 +200,7 @@ export function shortcutGroups(mac: boolean, session: readonly SessionKey[], key
     {
       title: "After Space",
       rows: [
-        ...leaderGroups(mac, true, true).flatMap((g) =>
+        ...leaderGroups(mac, true, true, true).flatMap((g) =>
           g.rows.map((r) => ({ keys: r.key.toUpperCase(), name: r.name })),
         ),
         { keys: "W H / J / K / L", name: "Focus the pane that way" },
@@ -227,8 +228,11 @@ export interface LeaderGroup {
   rows: LeaderRow[];
 }
 
-/** The Space leader's keys (plan M2 K3, decision 0016): the which-key panel's columns, in the board's order. */
-export function leaderGroups(mac: boolean, session: boolean, panes: boolean): LeaderGroup[] {
+/**
+ * The Space leader's keys (plan M2 K3, decision 0016): the which-key panel's columns, in the board's order. `review`:
+ * a teammate's pull request is open, for zen mode.
+ */
+export function leaderGroups(mac: boolean, session: boolean, panes: boolean, review: boolean): LeaderGroup[] {
   const row = (key: string, name: string, also = "", off = false): LeaderRow => ({ key, name, also, off });
   return [
     {
@@ -257,6 +261,7 @@ export function leaderGroups(mac: boolean, session: boolean, panes: boolean): Le
         row("h", "Focus the pane on the left"),
         row("l", "Focus the pane on the right"),
         row("w", "Pane keys", "", !panes),
+        row("z", "Zen mode", "⇧Z", !review),
         row("t", "Light or dark"),
         row(",", "Settings", modKey(mac, ",")),
       ],

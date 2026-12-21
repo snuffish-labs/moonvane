@@ -642,7 +642,7 @@ Bigger bets ([#754](https://github.com/snuffish-labs/moonvane/issues/754)):
 - **RX16.** An overview ruler beside the diffs ([#756](https://github.com/snuffish-labs/moonvane/issues/756)).
 - **RX17.** Suggested changes as mini diffs ([#757](https://github.com/snuffish-labs/moonvane/issues/757)).
 - **RX18.** Peek a definition ([#758](https://github.com/snuffish-labs/moonvane/issues/758)).
-- **RX19.** Zen mode ([#759](https://github.com/snuffish-labs/moonvane/issues/759)).
+- ✓ **RX19.** Zen mode ([#759](https://github.com/snuffish-labs/moonvane/issues/759)).
 
 ## CM · Right-click menus
 

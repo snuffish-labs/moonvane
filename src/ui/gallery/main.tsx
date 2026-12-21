@@ -538,6 +538,7 @@ function WindowSample() {
     <div className="gallery-window">
       <Window
         pullsCrumb={null}
+        zen={null}
         mac
         rows={rows}
         waiting={2}

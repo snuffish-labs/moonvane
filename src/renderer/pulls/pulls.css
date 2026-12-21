@@ -538,6 +538,12 @@
   white-space: nowrap;
   text-overflow: ellipsis;
 }
+/* Zen mode (plan RX19): where you are and the way out, quiet, at the header's end. */
+.kd-pull-zen {
+  margin-left: auto;
+  color: var(--fg-3);
+  font: var(--text-xs) / var(--leading-xs) var(--font-mono);
+}
 .kd-pull-author {
   display: flex;
   flex: none;
