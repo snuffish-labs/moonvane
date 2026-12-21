@@ -31,7 +31,12 @@ export function signInFile(file: string, crypt: Crypt) {
       const { kind, token } = data;
       if (kind === "cli") return { kind };
       if (kind === "token" && typeof token === "string") {
-        const { result } = await crypt.decryptStringAsync(Buffer.from(token, "base64"));
+        // The keychain key is named after the app, so a token kept before the rename to MoonVane may not decrypt.
+        const { result } = await crypt.decryptStringAsync(Buffer.from(token, "base64")).catch((err: unknown) => {
+          throw new Error(
+            `The saved Azure DevOps token can't be decrypted (${err instanceof Error ? err.message : String(err)}). Sign in again in Settings › Accounts.`,
+          );
+        });
         return { kind, token: result };
       }
       throw new Error(`${file} is not an Azure DevOps sign-in`);

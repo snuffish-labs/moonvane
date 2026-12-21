@@ -4,8 +4,12 @@ Where Klådler keeps what it writes for itself. Electron calls it `userData`.
 
 | System | Folder |
 | --- | --- |
-| macOS | `~/Library/Application Support/Klådler` |
-| Linux | `~/.config/kladler` (`$XDG_CONFIG_HOME/kladler` when set; [decision 0006](../decisions/0006-linux-profile-folder.md)) |
+| macOS | `~/Library/Application Support/MoonVane` |
+| Linux | `~/.config/moonvane` (`$XDG_CONFIG_HOME/moonvane` when set; [decision 0006](../decisions/0006-linux-profile-folder.md)) |
+
+The first launch after the rename moves Klådler's folder (`Klådler` on macOS, `kladler` on Linux) and, on macOS, its
+logs folder to these names, when the new folder doesn't exist yet ([decision 0038](../decisions/0038-rename-to-moonvane.md)).
+A move that fails stops the launch with a message, rather than starting on an empty profile.
 
 Deleting the folder resets Klådler. Claude Code's own files (`~/.claude`) and its session history are not in it.
 
@@ -30,7 +34,7 @@ doesn't list, or one listed here is gone from it.
 | `pull-blobs` | A git repository of the blobs that pull request diffs need. | Core's `diff.ts`, from `packages/azure-devops/src/diff.ts`. |
 | `pull-clones` | One git repository per teammate's repository, with a detached worktree per pull request ([decision 0012](../decisions/0012-pr-clones.md)), and for your own pull request a worktree on its branch that fix sessions commit in (`<repository>-fix-<id>`, [decision 0023](../decisions/0023-fixes-on-your-own-pr.md)). | `packages/azure-devops/src/pull-clones.ts`. |
 | `feedback` | Send feedback's reports, one folder each ([decision 0014](../decisions/0014-feedback-goes-to-a-folder-and-an-issue.md)). | `src/feedback.ts`. |
-| `logs` | Klådler's log files, on Linux ([decision 0005](../decisions/0005-own-log-files.md)). On macOS they are in `~/Library/Logs/Klådler`. | `src/log.ts`. |
+| `logs` | Klådler's log files, on Linux ([decision 0005](../decisions/0005-own-log-files.md)). On macOS they are in `~/Library/Logs/MoonVane`. | `src/log.ts`. |
 
 The rest of the folder is Chromium's own state for Klådler's pages: local storage (drafts and the session shown last),
 cookies and caches.
