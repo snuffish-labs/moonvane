@@ -133,6 +133,7 @@ walkthrough, the chapters), ending with `?`, which opens this list.
 | ]s / [s | Next or previous suggestion of Claude's |
 | ]f / [f | Next or previous file |
 | gg / G | Top or bottom of the file the focus is in |
+| gd | Peek at the definition of a name in the diff; again, of the next name on the line |
 | zc / zo | Fold or open the change the focus is in |
 | ⇧Z | Zen mode: hide the sidebar, the file tree and the context rail, or show them again |
 | [ / ] | Step through the filters, in Threads |

@@ -1083,6 +1083,7 @@ function App({ views }: { views: SessionViews }) {
             pushRead={bridge().pulls.pushRead}
             ask={bridge().pulls.ask}
             lines={bridge().pulls.lines}
+            definitions={bridge().pulls.definitions}
             threads={bridge().pulls.threads}
             post={bridge().pulls.post}
             open={openPull}

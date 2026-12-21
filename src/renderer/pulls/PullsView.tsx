@@ -1,5 +1,6 @@
 import type {
   Answer,
+  Definitions,
   Inbox,
   InboxGroup,
   InboxPull,
@@ -497,6 +498,7 @@ export function PullsView({
   pushRead,
   ask,
   lines,
+  definitions,
   threads,
   post,
   yours,
@@ -519,6 +521,12 @@ export function PullsView({
     history: { question: string; answer: string }[],
   ) => Promise<Answer>;
   lines: (blob: string) => Promise<string[]>;
+  /** The bridge's `moonvane.pulls.definitions`, for the review's peek. */
+  definitions?: (
+    pull: Pick<InboxPull, "organization" | "repositoryId" | "id">,
+    name: string,
+    path: string,
+  ) => Promise<Definitions>;
   threads: (pull: Pick<InboxPull, "organization" | "repositoryId" | "id">) => Promise<PullThread[]>;
   /** What the author view of your own pull request does (plan M6). */
   yours: YoursActions;
@@ -642,6 +650,7 @@ export function PullsView({
         pushRead={pushRead}
         ask={ask}
         lines={lines}
+        definitions={definitions}
         threads={threads}
         post={post}
         onReviewing={onReviewing}

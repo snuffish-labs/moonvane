@@ -110,6 +110,24 @@ const pull: InboxPull = {
     },
   },
 };
+/** Where step10 is declared, outside the pull request. */
+const STEPS = {
+  path: "src/steps/steps.ts",
+  at: [5],
+  lines: [
+    'import { say } from "./say.js";',
+    "",
+    "/** Says the message that the step before it left, and waits until it is said. */",
+    "// The tenth of them.",
+    'export async function step10(message = "nothing", times = 1): Promise<void> {',
+    "  for (let i = 0; i < times; i++) {",
+    "    await say(message);",
+    "  }",
+    "}",
+    "",
+    "export const LAST = 10;",
+  ],
+};
 const data: BridgeData = {
   past: [],
   sessions: [],
@@ -118,6 +136,27 @@ const data: BridgeData = {
   diffs: [],
   pullDiffs: files,
   pullLines: wholeWide,
+  definitions: {
+    step9: {
+      state: "found",
+      files: [{ path: "src/steps/ninth.ts", at: [1], lines: ["export function step9() {", "}"] }],
+      more: false,
+    },
+    step10: { state: "found", files: [STEPS], more: false },
+    step11: {
+      state: "found",
+      files: [
+        {
+          path: "src/steps/run.ts",
+          at: [2],
+          lines: ["export class Runner {", "  step11() {", "    this.step10();", "  }", "}"],
+        },
+        { path: "src/steps/dry-run.ts", at: [2], lines: ["export class DryRunner {", "  step11() {", "  }", "}"] },
+      ],
+      more: true,
+    },
+    step12: { state: "no-clone" },
+  },
   threads: [
     {
       id: 1,
@@ -331,6 +370,85 @@ describe.each([
     expect((zen?.x ?? 0) + (zen?.width ?? 0)).toBe(page.viewportSize()?.width);
     await page.screenshot({ path: resolve(shots, `review-ruler-zen-${mode}.png`) });
     expect(await page.locator(".kd-review-diffs").evaluate((el) => el.scrollTop)).toBeLessThan(40);
+    await page.close();
+    expect(errors).toEqual([]);
+  }, 60_000);
+});
+
+describe.each([
+  ["mocha", "dark"],
+  ["latte", "light"],
+] as const)("peeking at a definition in %s", (mode, colorScheme) => {
+  it("opens on a resting pointer or gd, keeps the review where it is, and gives the focus back", async () => {
+    const errors: string[] = [];
+    const page = await openReview(colorScheme, errors);
+    const peek = page.locator(".kd-peek");
+    const call = page.getByRole("article", { name: WIDE }).getByText("step10", { exact: true });
+    await page.getByRole("button", { name: "Show 9 unchanged lines" }).click();
+    const ninth = page.getByRole("article", { name: WIDE }).getByText("step9", { exact: true });
+    await ninth.waitFor();
+    const box = await call.boundingBox();
+    if (!box) throw new Error("The call isn't shown");
+    const focused = () => page.evaluate(() => document.activeElement?.getAttribute("aria-label"));
+    const before = await focused();
+
+    // A resting pointer opens it under the name and leaves the focus alone; into the peek and away again closes it.
+    await call.hover();
+    await peek.getByText("src/steps/steps.ts:5").waitFor();
+    const opened = await peek.boundingBox();
+    expect(opened?.x).toBeCloseTo(box.x, 0);
+    expect(opened?.y).toBeGreaterThanOrEqual(box.y + box.height);
+    expect(await focused()).toBe(before);
+    await page.screenshot({ path: resolve(shots, `review-peek-${mode}.png`) });
+    await page.mouse.move((opened?.x ?? 0) + 60, (opened?.y ?? 0) + 60, { steps: 5 });
+    await page.waitForTimeout(500);
+    expect(await peek.isVisible()).toBe(true);
+    // The review's header, clear of the peek.
+    await page.mouse.move(700, 62);
+    await peek.waitFor({ state: "detached" });
+
+    // From one name straight to another, resting there: the first closes and the second opens.
+    await page.getByRole("button", { name: "Comment on line 11", exact: true }).first().focus();
+    await call.hover();
+    await peek.getByText("src/steps/steps.ts:5").waitFor();
+    await ninth.hover();
+    await peek.getByText("src/steps/ninth.ts:1").waitFor();
+    // gd over a peek the pointer opened takes the focus into it.
+    await page.keyboard.press("g");
+    await page.keyboard.press("d");
+    await expect.poll(focused).toBe("Definition of step9");
+    await page.keyboard.press("Escape");
+    await peek.waitFor({ state: "detached" });
+
+    // gd from a line's + takes the focus into the peek, and Esc gives it back.
+    const add = page.getByRole("button", { name: "Comment on line 11", exact: true }).first();
+    await add.focus();
+    await page.keyboard.press("g");
+    await page.keyboard.press("d");
+    await peek.getByText("2 declarations of step11").waitFor();
+    await page.screenshot({ path: resolve(shots, `review-peek-candidates-${mode}.png`) });
+    await page.addScriptTag({ content: axe.source });
+    const issues = async () => {
+      const results = (await page.evaluate("axe.run(document)")) as axe.AxeResults;
+      const bad = results.violations.filter((v) => v.impact === "serious" || v.impact === "critical");
+      return bad.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`);
+    };
+    expect(await issues()).toEqual([]);
+    // Picked by keys, the focus stays in the peek though the row pressed is gone.
+    await peek.getByRole("button", { name: /dry-run/ }).focus();
+    await page.keyboard.press("Enter");
+    await peek.getByText("src/steps/dry-run.ts:2").waitFor();
+    expect(await focused()).toBe("Definition of step11");
+    expect(await issues()).toEqual([]);
+    await page.keyboard.press("Escape");
+    await peek.waitFor({ state: "detached" });
+    expect(await focused()).toBe("Comment on line 11");
+
+    await page.getByRole("button", { name: "Comment on line 12", exact: true }).first().focus();
+    await page.keyboard.press("g");
+    await page.keyboard.press("d");
+    await peek.getByText("no copy of this pull request's code yet").waitFor();
+    await page.screenshot({ path: resolve(shots, `review-peek-no-clone-${mode}.png`) });
     await page.close();
     expect(errors).toEqual([]);
   }, 60_000);

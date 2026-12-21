@@ -1,0 +1,87 @@
+// The name in the diff that the peek looks up (plan RX18): the one selected, under the pointer, or on the
+// line the focus is in. Rows say their file and code in the page, so all three read it from there.
+
+/**
+ * A name in a line of the diff: the file it is read in, whether a grammar marks it there as a function or a type, and
+ * where it is drawn, for the peek to open at.
+ */
+export type NamePlace = { name: string; path: string; marked: boolean; at: Range };
+
+const CODE = ".kd-diff-code";
+const NAME = /[\p{L}_$][\p{L}\p{N}_$]*/gu;
+/** Tokens whose words name nothing: `return`, a string's text, a comment's. */
+const WORDS = '.kd-code:is([data-kind="keyword"], [data-kind="string"], [data-kind="number"], [data-kind="comment"])';
+/** The functions and types, which a grammar marks: what a line is about, and what a resting pointer looks up. */
+const MARKED = '.kd-code:is([data-kind="tag"], [data-kind="component"])';
+
+/** The names in a line's code, in its order. */
+function namesIn(code: Element): NamePlace[] {
+  const path = code.closest(".kd-review-file")?.getAttribute("aria-label");
+  if (!path) return [];
+  const texts = document.createTreeWalker(code, NodeFilter.SHOW_TEXT);
+  const found: NamePlace[] = [];
+  for (let node = texts.nextNode(); node; node = texts.nextNode()) {
+    const token = node.parentElement;
+    if (token?.closest(WORDS)) continue;
+    for (const m of (node.textContent ?? "").matchAll(NAME)) {
+      const at = document.createRange();
+      at.setStart(node, m.index);
+      at.setEnd(node, m.index + m[0].length);
+      found.push({ name: m[0], path, at, marked: Boolean(token?.closest(MARKED)) });
+    }
+  }
+  return found;
+}
+
+/** Functions and types first, then the rest, each name once. */
+function inTurn(names: NamePlace[]): NamePlace[] {
+  const all = [...names.filter((n) => n.marked), ...names.filter((n) => !n.marked)];
+  return all.filter((n, i) => all.findIndex((m) => m.name === n.name) === i);
+}
+
+/** Where the pointer is, by what it is over and its place in the window. */
+export type Pointer = { over: Element; x: number; y: number };
+
+const holds = (r: DOMRect, { x, y }: Pointer) => x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
+
+/** The name of a function or a type the pointer rests on. */
+export function markedUnder(pointer: Pointer): NamePlace | null {
+  const code = pointer.over.closest(CODE);
+  return code
+    ? (namesIn(code).find((n) => n.marked && [...n.at.getClientRects()].some((r) => holds(r, pointer))) ?? null)
+    : null;
+}
+
+const withRest = (first: NamePlace, names: NamePlace[]) => [
+  first,
+  ...inTurn(names).filter((n) => n.name !== first.name),
+];
+
+/** The names gd looks up from the selection, one press after another: the one selected, then the others on its line. */
+export function namesSelected(): NamePlace[] {
+  const selection = window.getSelection();
+  if (!selection || selection.isCollapsed) return [];
+  const range = selection.getRangeAt(0);
+  const code = range.startContainer.parentElement?.closest(CODE);
+  const names = code ? namesIn(code) : [];
+  const text = selection.toString().trim();
+  const first = names.find((n) => n.name === text && range.isPointInRange(n.at.startContainer, n.at.startOffset));
+  return first ? withRest(first, names) : [];
+}
+
+/** The names gd looks up from the pointer: the one under it, then the others on its line. */
+export function namesUnder(pointer: Pointer): NamePlace[] {
+  const code = pointer.over.closest(CODE);
+  const names = code ? namesIn(code) : [];
+  const under = names.find((n) => [...n.at.getClientRects()].some((r) => holds(r, pointer)));
+  return under ? withRest(under, names) : [];
+}
+
+/** The names gd looks up from the focus: those on its line; from a hunk's head, on the first line it changes. */
+export function namesByFocus(): NamePlace[] {
+  const el = document.activeElement;
+  const hunk = el?.closest(".kd-review-hunk-head")?.closest(".kd-review-hunk");
+  const changed = hunk?.querySelector('.kd-diff-line:not([data-kind="ctx"])')?.closest(".kd-review-row");
+  const code = (el?.closest(".kd-review-row") ?? changed)?.querySelector(CODE);
+  return code ? inTurn(namesIn(code)) : [];
+}

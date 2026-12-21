@@ -1,6 +1,7 @@
 import type {
   Answer,
   Chapter,
+  Definitions,
   InboxPull,
   PostComment,
   PostOutcome,
@@ -45,6 +46,7 @@ import { IterationsTab } from "./Iterations.js";
 import { useMotions } from "./motions.js";
 import { AskSheet, NarrowBar, useNarrowReview, WalkSlot } from "./Narrow.js";
 import { OverviewTab } from "./Overview.js";
+import { usePeek } from "./Peek.js";
 import { FinishReview, PostSheet, type SheetSettle } from "./PostSheet.js";
 import { inReadOrder } from "./read-order.js";
 import { useSuggestions } from "./Suggestions.js";
@@ -342,6 +344,7 @@ export function PullReview({
   pushRead,
   ask,
   lines,
+  definitions,
   threads,
   post,
   onReviewing,
@@ -364,6 +367,8 @@ export function PullReview({
   ask: (pull: Ref, question: string, history: { question: string; answer: string }[]) => Promise<Answer>;
   /** The bridge's `moonvane.pulls.lines`: a file's lines by blob id, for the unchanged lines between hunks. */
   lines: (blob: string) => Promise<string[]>;
+  /** The bridge's `moonvane.pulls.definitions`, for the peek; without it no name can be looked up. */
+  definitions?: ((pull: Ref, name: string, path: string) => Promise<Definitions>) | undefined;
   /** The bridge's `moonvane.pulls.threads`: teammates' comment threads. */
   threads: (pull: Ref) => Promise<PullThread[]>;
   /** The bridge's `moonvane.pulls.post`: your comments and vote to Azure DevOps. */
@@ -478,6 +483,11 @@ export function PullReview({
   const chapters = pull.firstRead?.state === "read" ? pull.firstRead.read.chapters : null;
   const lensOf = useChapters(chapters, files, () => refocus());
   const { lens, listed } = lensOf;
+  const peek = usePeek({
+    pull: { organization, repositoryId, id },
+    find: definitions,
+    files,
+  });
   const motions = useMotions({
     diffs: () => root.current?.querySelector(".kd-review-diffs") ?? null,
     diff: `${key}@${head} ${rangeKey(range)}`,
@@ -485,6 +495,7 @@ export function PullReview({
     lens,
     wrap,
     onChapter: lensOf.step,
+    onDefinition: peek.lookUp,
     onLanded: setLanded,
   });
   // Below 960px there is no room beside the diffs, and the rail isn't shown.
@@ -722,9 +733,14 @@ export function PullReview({
       aria-label={`Review !${pull.id}`}
       tabIndex={-1}
       onKeyDown={motions.keys(
-        suggestions.keys(zen.keys((e) => commentOnSelection(e, root.current, setWriting) || onTabKey(e))),
+        peek.keys(suggestions.keys(zen.keys((e) => commentOnSelection(e, root.current, setWriting) || onTabKey(e)))),
       )}
-      onFocus={(e) => setFocusOn(focusOf(e.target))}
+      onFocus={(e) => {
+        peek.onFocus();
+        setFocusOn(focusOf(e.target));
+      }}
+      onKeyDownCapture={peek.onKeyDownCapture}
+      {...peek.pointer}
     >
       <ZenHead
         zen={zen.on}
@@ -930,6 +946,7 @@ export function PullReview({
           <Tally left={suggestions.left} drafts={drafts.length} />
         </>
       )}
+      {peek.view}
       {goTo.palette({ files, chapters, current: rail.current, lines })}
       <PostFoot
         pull={pull}
