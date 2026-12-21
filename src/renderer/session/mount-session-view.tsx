@@ -140,10 +140,21 @@ function MountedSession({
   );
 
   const showStarting = !snap.state.started && snap.state.cards.length === 0 && !snap.state.stopped;
+  // The message box is inert under the starting state, so it can't take the view's focus; it gets it once that lifts,
+  // unless the user has put focus somewhere else meanwhile.
+  const wasStarting = useRef(showStarting);
+  useEffect(() => {
+    const lifted = wasStarting.current && !showStarting;
+    wasStarting.current = showStarting;
+    const at = document.activeElement;
+    const idle = !at || at === document.body || at.contains(containerRef.current);
+    if (lifted && visible && idle) setFocusSignal((n) => n + 1);
+  }, [showStarting, visible]);
 
   return (
     <div className="kd-session-view" style={{ "--kd-stage-width": `${stageRatio}%` } as React.CSSProperties}>
-      <div ref={containerRef} className="kd-session-split">
+      {/* inert: no clicks, focus or keys reach the chat or the stage until Claude Code is ready. */}
+      <div ref={containerRef} className="kd-session-split" inert={showStarting}>
         <div className="kd-session-chat">
           <InlineSurfaceList
             store={client.surfaces}
@@ -215,16 +226,19 @@ function MountedSession({
         )}
       </div>
 
-      {showStarting &&
-        starting({
-          failed: snap.state.auth === "failed",
-          connected: snap.state.connected,
-          projectSettings: snap.state.projectSettings,
-          ready: snap.state.auth === "subscription",
-          context: formatContextLine(client),
-          error: snap.state.authError,
-          sessionKey: snap.state.threadId,
-        })}
+      {showStarting && (
+        <div className="kd-session-starting">
+          {starting({
+            failed: snap.state.auth === "failed",
+            connected: snap.state.connected,
+            projectSettings: snap.state.projectSettings,
+            ready: snap.state.auth === "subscription",
+            context: formatContextLine(client),
+            error: snap.state.authError,
+            sessionKey: snap.state.threadId,
+          })}
+        </div>
+      )}
     </div>
   );
 }
