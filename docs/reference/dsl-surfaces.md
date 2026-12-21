@@ -57,7 +57,7 @@ Every primitive accepts the universal modifiers `id`, `gap` (`none`, `xs`, `sm`,
 
 | Primitive | Props | Notes |
 | --- | --- | --- |
-| `surface` | `title`, `slot` (`stage`, `inline`, `pane`), `wait`, `replaces` | Root node. `replaces` links to a previous surface id to enable the `Previous`, `Current` and `Diff` switcher, and carries over the user's last reply to it (see [Revisions](#slots-persistence-and-replies)). |
+| `surface` | `title`, `slot` (`stage`, `inline`, `pane`), `wait`, `replaces`, `feeds` | Root node. `replaces` links to a previous surface id to enable the `Previous`, `Current` and `Diff` switcher, and carries over the user's last reply to it (see [Revisions](#slots-persistence-and-replies)). |
 | `state` | freeform key/value pairs | Declares default `$ui.*` state owned by the renderer. |
 | `tokens` | freeform `--token "value"` entries, one value each | Scoped Mocka CSS variable overrides on the surface root. |
 | `when` | `expr` | Renders children when `expr` evaluates truthy against `$data`, `$ui`, `$item` and `$index`. |
@@ -120,6 +120,25 @@ clicks go the other way as inbound `surface-reply` and `surface-action` messages
 not as `CUSTOM` chunks; `SurfaceController.handleMessage` (`packages/core/src/surfaces/controller.ts`) hands them to the
 broker.
 
+## Feeds
+
+A surface with `feeds=["<name>"]` shows live data that MoonVane reads itself, with no turn for Claude
+([decision 0045](../decisions/0045-surface-feeds.md)). A feed fills `$data` at its own name:
+
+| Feed | `$data` | Value |
+| --- | --- | --- |
+| `git.status` | `$data.git.status` | `branch` (null on a detached HEAD), `changed` (the number of changed files) and `files`, the first 200 as `{ id, path, state }`. `path` is from the session's folder, absolute for a file outside it; `id` is the same path, so a comment on a file follows it when its state changes; `state` is `modified`, `added`, `deleted`, `renamed`, `untracked` or `conflicted`. |
+
+- **When it reads.** `SurfaceFeeds` (`packages/core/src/surfaces/feeds.ts`) reads when the surface opens, then 3 seconds
+  after each read, in the session's folder. It stops when the surface closes or a patch takes the feed out of `feeds`.
+- **What it sends.** Only a value other than the one the surface holds, so it also puts back what a patch wrote over, as a `STATE_DELTA` to `/surfaces/<id>/git/status`. The surface's `rev`
+  stays, and so does `Running <action>…`.
+- **When a read fails,** as in a folder without git, the value is `{ error }`, and it tries again.
+- **Revisions.** Diff, and *Changed* on a carried-over comment, leave out what a feed read since the last revision.
+- `feeds` is a list written out. A name that isn't in the table, or a `$data` binding, is an `invalid-feed` error.
+
+History keeps the data a surface last showed; a replay doesn't read feeds.
+
 ## Slots, persistence and replies
 
 - **Slots.** `stage` and `pane` surfaces render in `SurfaceStage` beside the chat (`src/renderer/session/SurfaceStage.tsx`).
@@ -170,8 +189,16 @@ broker.
   `source @id "path"` line to the reply for each node changed, with the nearest `source` at or above it. A mixed part
   names both the picked option's own and the one mixed in. A token change names each frame that has one, leaving out
   options the user didn't pick. A new `source` alone doesn't count as a change in Diff.
+- **Pins.** In Comment mode, a click anywhere on a `frame` drops a numbered pin and opens its note. ↵ or Done closes the
+  note; Delete pin takes the pin away, and so does leaving its note empty. From the keyboard, ↵ on the frame drops a pin
+  in its middle, and the arrow keys move the focused pin by 1%. The reply sends each as `pin @frame "note" x=40 y=12.5`:
+  `x` and `y` are percentages of the frame's width and height, from its top left. A pin on a frame inside `each`
+  follows its item as a comment does, and one whose frame a patch took away moves to *Detached comments and edits*.
+  A click on a node's `+`, a code line's number or a source link keeps doing its own thing. The next revision lists the pins under *Your reply*
+  (`src/renderer/surface/FramePins.tsx`).
 - **Reply DSL.** Blocking replies serialize with `serializeReply` (`packages/dsl/src/reply.ts`) into a `reply "<id>"`
-  block carrying `pick`, `mix`, `field`, `edit @id "old" -> "new"`, `pin`, `comment @id "..."`,
+  block carrying `pick`, `mix`, `field`, `edit @id "old" -> "new"`, `comment @id "..."`,
+  `pin @id "..." x=40 y=12.5`,
   `comment @id:start-end "..."`, `token --name "value"`, `source @id "path"`, `action` and `note`. Matrix scores are
   `score option.criterion=n`. When the option or criterion isn't a plain name, such as one with a space or an option
   id with a dot, that score gets its own line with both quoted: `score "a" "Ease of use" 3`. A mix part that isn't a

@@ -183,7 +183,9 @@ main sends that list before it answers the start, but a busy machine can deliver
 ([DSL surfaces](reference/dsl-surfaces.md), [decision 0033](decisions/0033-agui-dsl-surfaces.md)). Stage and pane
 surfaces open beside the chat in `SurfaceStage`; inline surfaces anchor inside `ChatLog` and collapse into expandable
 answered pills once resolved. `SessionHub` appends surface snapshots and outcomes to
-`~/.moonvane/surfaces/<sessionId>.jsonl` so reopening a session or inspecting History replays past surfaces natively.
+`~/.moonvane/surfaces/<sessionId>.jsonl` so reopening a session or inspecting History replays past surfaces natively. A
+surface can name feeds, such as `git.status`, that the session host reads on a timer and pushes into its data without a
+turn for Claude ([decision 0045](decisions/0045-surface-feeds.md)).
 
 **Isolation.** Every window has `contextIsolation`, `sandbox` and no Node; the preload (`src/preload.cts`) exposes a
 typed bridge, and main answers each channel only for the frame and page it belongs to. Top-level navigation stays on

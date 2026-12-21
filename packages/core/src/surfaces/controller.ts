@@ -11,7 +11,7 @@ import {
 import { AGENT_STOPPED, type HubCore, replyError, type SessionClient } from "../session/hub-core.js";
 import { type SurfaceSnapshotItem, surfaceSnapshotChunk } from "./agui-events.js";
 import { formatLiveAction, SurfaceBroker } from "./broker.js";
-
+import { type ReadFeed, SurfaceFeeds } from "./feeds.js";
 import type { SurfaceHistoryRecord } from "./history-store.js";
 
 export type SurfaceHubMsg = { type: "chunk"; chunk: StreamChunk } | { type: "error"; message: string };
@@ -22,6 +22,8 @@ export type SurfaceControllerOpts = {
   onHostMsg?: (msg: HostMsg) => void;
   /** Persists surface snapshots/outcomes to the session's surface history log. */
   onRecord?: (record: Omit<SurfaceHistoryRecord, "sessionId">) => void;
+  /** Reads a feed's value for the surfaces that show it. */
+  readFeed: ReadFeed;
   now?: () => number;
 };
 
@@ -33,6 +35,11 @@ export class SurfaceController {
   readonly broker: SurfaceBroker;
 
   constructor(private opts: SurfaceControllerOpts) {
+    const feeds = new SurfaceFeeds({
+      read: opts.readFeed,
+      push: (id, name, value) => this.broker.feed(id, name, value),
+      clock: opts.hub.clock,
+    });
     this.broker = new SurfaceBroker(
       {
         onChunk: (chunk) => this.opts.hub.broadcast({ type: "chunk", chunk }),
@@ -42,6 +49,7 @@ export class SurfaceController {
         onLiveAction: (id, action, payload, ui) => {
           this.submitIfLive(formatLiveAction(id, action, payload, ui));
         },
+        onFeeds: (id, names) => feeds.watch(id, names),
         ...(opts.onRecord ? { onRecord: opts.onRecord } : {}),
       },
       opts.now,

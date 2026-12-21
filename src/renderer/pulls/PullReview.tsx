@@ -13,7 +13,7 @@ import type {
   ThreadStatus,
 } from "@moonvane/azure-devops/protocol";
 import type { FileDiff } from "@moonvane/core";
-import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from "react";
+import { type KeyboardEvent, type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
 import { Button } from "../../ui/components/Button.js";
 import { Comment } from "../../ui/components/Comment.js";
 import { Kbd } from "../../ui/components/Kbd.js";
@@ -22,7 +22,14 @@ import { CommentMarkdown, type OpenFileHandler } from "../chat/Markdown.js";
 import { isMac, modKey, typing } from "../keys.js";
 import { lastLine, linesOf, type Spot, suggestionOf } from "../review/comments.js";
 import { generatedLast, isGenerated } from "../review/generated.js";
-import { FileDiffView, isChanged, isViewed, SuggestedChange, type Viewed } from "../review/ReviewView.js";
+import {
+  type FileDiffHandle,
+  FileDiffView,
+  isChanged,
+  isViewed,
+  SuggestedChange,
+  type Viewed,
+} from "../review/ReviewView.js";
 import { backToWriting, commentOnSelection } from "../review/range.js";
 import { stepTabs } from "../tabs.js";
 import { ageOf } from "../window/sessions.js";
@@ -481,6 +488,8 @@ export function PullReview({
     if (!goToDraft(jumping)) root.current?.focus({ preventScroll: true });
     setJumping(null);
   }, [tab, lens, jumping]);
+  const diffViews = useRef(new Map<string, FileDiffHandle>());
+  const jump = useRef<Place | null>(null);
   // ⌘P: the palette over this pull request. The file it went to stays open and drawn there, even one marked viewed.
   const goTo = useGoTo({
     tab,
@@ -490,7 +499,7 @@ export function PullReview({
       if (line !== null) motions.unfold(path);
       setTab("files");
     },
-    go: goToPlace,
+    go: (place, keep) => goToPlace(place, keep, diffViews.current.get(place.path), jump),
   });
   const isFolded = (f: FileDiff) => goTo.folded(f.path, isViewed(viewed, f));
   // Only the files shown count: a chapter's files alone after Read this chapter, so what the others hold goes above.
@@ -834,6 +843,10 @@ export function PullReview({
               {listed.map((f) => (
                 <FileDiffView
                   key={f.path}
+                  ref={(view) => {
+                    if (view) diffViews.current.set(f.path, view);
+                    else diffViews.current.delete(f.path);
+                  }}
                   file={f}
                   folded={isFolded(f)}
                   shut={motions.shut.get(f.path)}
@@ -1146,14 +1159,26 @@ function goToLine(path: string, line: number) {
 
 /**
  * Where the palette went: the line's +, which takes the focus so the review's keys go on from there, else the file's
- * top. With `keep` the palette stays open and keeps the focus.
+ * top. A line the diff hides is gone to from there, once its file's `view` has opened the gap; the top is where the
+ * file says so if it can't. With `keep` the palette stays open and keeps the focus.
  */
-function goToPlace({ path, line }: Place, keep: boolean) {
+function goToPlace(going: Place, keep: boolean, view: FileDiffHandle | undefined, jump: RefObject<Place | null>) {
+  const { path, line } = going;
+  jump.current = going;
   const file = labelled(document, ".kd-review-file", path);
-  const row = line === null ? undefined : labelled(file, ".kd-review-add", `Comment on line ${line}`);
-  const at = row ?? file;
-  at?.scrollIntoView?.({ block: row ? "center" : "start" });
-  if (!keep) at?.focus({ preventScroll: true });
+  const plus = () => labelled(file, ".kd-review-add", `Comment on line ${line}`);
+  const show = (at: HTMLElement | undefined, block: ScrollLogicalPosition) => {
+    at?.scrollIntoView?.({ block });
+    if (!keep) at?.focus({ preventScroll: true });
+  };
+  if (line !== null && plus()) {
+    show(plus(), "center");
+    return;
+  }
+  show(file, "start");
+  // Reading the file can take a while: by then the focus may have moved on, or ⌘P gone elsewhere.
+  const stayed = () => (keep ? jump.current === going : document.activeElement === file);
+  if (line !== null) view?.goTo(line, () => stayed() && show(plus(), "center"));
 }
 
 /** A thread's card in the context rail: the thread, under its line or above the files, wherever it is drawn. */

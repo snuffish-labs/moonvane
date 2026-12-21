@@ -43,6 +43,8 @@
 }
 
 .kd-surf-body {
+  /* Keeps the pins in it under the note bar, which stays in view over a tall mockup. */
+  isolation: isolate;
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
@@ -661,7 +663,61 @@
   color: var(--fg);
 }
 
+/* Out of the flow, so Comment mode doesn't stretch the mockup and a pin's place holds in every mode. */
+.kd-surf-frame .kd-surf-pin {
+  position: absolute;
+  z-index: var(--z-raised);
+}
+/* A flex row would put it over its first item, and one after a text or button could fall past the frame's edge. */
+.kd-surf-frame :is(.kd-surf-bar, .kd-surf-row, .kd-surf-row-wrap),
+.kd-surf-frame :is(.kd-surf-card-head, .kd-surf-code-head, .kd-surf-flow-head, .kd-surf-option-head),
+.kd-surf-frame :is(.kd-surf-text, .kd-surf-btn-wrap, .kd-surf-disclosure-wrap) {
+  position: relative;
+}
+.kd-surf-frame :is(.kd-surf-bar, .kd-surf-row, .kd-surf-row-wrap) > .kd-surf-pin,
+.kd-surf-frame :is(.kd-surf-card-head, .kd-surf-code-head, .kd-surf-flow-head, .kd-surf-option-head) > .kd-surf-pin {
+  inset: auto 0 0 auto;
+}
+.kd-surf-frame :is(.kd-surf-text, .kd-surf-btn-wrap, .kd-surf-disclosure-wrap) > .kd-surf-pin {
+  inset: calc(-1 * var(--space-2)) calc(-1 * var(--space-2)) auto auto;
+}
+.kd-surf-frame > .kd-surf-pin {
+  margin: 0;
+}
+.kd-surf-frame[data-pinning="true"],
+.kd-surf-frame[data-pinning="true"] :not(.kd-surf-pin, .kd-surf-line-btn, .kd-surf-source-link) {
+  cursor: crosshair;
+}
+/* The keyboard's way to drop a pin, and what a pin's place is measured against; the mouse goes through it. */
+.kd-surf-pin-layer {
+  position: absolute;
+  inset: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  pointer-events: none;
+}
+.kd-surf-pin-layer:focus-visible {
+  outline-offset: calc(-1 * var(--space-1));
+}
+.kd-surf-frame .kd-surf-frame-pin {
+  position: absolute;
+  /* Whole inside the frame, which clips what passes its edge. */
+  left: clamp(0px, calc(var(--pin-x) - var(--control-sm) / 2), calc(100% - var(--control-sm)));
+  top: clamp(0px, calc(var(--pin-y) - var(--control-sm) / 2), calc(100% - var(--control-sm)));
+  margin: 0;
+  padding: 0;
+}
+.kd-surf-frame-pin[aria-pressed="true"] {
+  border-color: var(--primary);
+  background: var(--primary);
+  color: var(--on-primary);
+}
+
 .kd-surf-comment-bar {
+  position: sticky;
+  top: 0;
+  z-index: var(--z-overlay);
   display: flex;
   align-items: center;
   gap: var(--space-2);

@@ -1,7 +1,7 @@
 // Surface header toolbar, token inspector, node comment bar, and footer actions.
 
 import type { SurfaceSummary } from "@moonvane/dsl";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button } from "../../ui/components/Button.js";
 import type { FrameThemeOverride, SurfaceStateApi, ViewportPreset } from "./state.js";
 
@@ -94,7 +94,7 @@ export function SurfaceHeader({
   streaming,
   readOnly = false,
 }: HeaderProps) {
-  const commentCount = Object.keys(state.draft.comments).length;
+  const commentCount = Object.keys(state.draft.comments).length + state.draft.pins.length;
 
   return (
     <header className="kd-surf-header">
@@ -198,6 +198,53 @@ export function CommentEditorBar({ state }: { state: SurfaceStateApi }) {
   );
 }
 
+/** The open pin's note. It takes the focus when a pin opens, and gives it back to the pin when done. */
+export function PinEditorBar({ state }: { state: SurfaceStateApi }) {
+  const { pins, activePin } = state.draft;
+  const barRef = useRef<HTMLElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (activePin !== null) inputRef.current?.focus();
+  }, [activePin]);
+  const index = pins.findIndex((p) => p.id === activePin);
+  const pin = pins[index];
+  if (!pin) return null;
+  const name = `Pin ${index + 1}`;
+  const done = () => {
+    barRef.current?.closest(".kd-surf")?.querySelector<HTMLElement>(`[data-pin="${pin.id}"]`)?.focus();
+    state.setActivePin(null);
+  };
+
+  return (
+    <section ref={barRef} className="kd-surf-comment-bar" aria-label={`${name} on ${pin.target}`}>
+      <span className="kd-surf-mono">
+        {name} @{pin.target}
+      </span>
+      <input
+        ref={inputRef}
+        type="text"
+        className="kd-surf-input"
+        aria-label={`Note for ${name}`}
+        placeholder="Add a note on this spot…"
+        value={pin.note}
+        onChange={(e) => state.updatePin(pin.id, { note: e.target.value })}
+        onKeyDown={(e) => {
+          if (e.key !== "Enter" || e.metaKey || e.ctrlKey || e.nativeEvent.isComposing) return;
+          // Else the rest of this press lands on the pin, which has the focus by then, and opens the note again.
+          e.preventDefault();
+          done();
+        }}
+      />
+      <Button variant="quiet" onClick={() => state.removePin(pin.id)}>
+        Delete pin
+      </Button>
+      <Button variant="quiet" onClick={done}>
+        Done
+      </Button>
+    </section>
+  );
+}
+
 type FooterProps = {
   summary: SurfaceSummary;
   state: SurfaceStateApi;
@@ -206,7 +253,8 @@ type FooterProps = {
 };
 
 export function SurfaceFooter({ summary, state, onAcceptRecommended, onSend }: FooterProps) {
-  const showFooter = summary.wait || summary.choices.length > 0 || Object.keys(state.draft.comments).length > 0;
+  const commentCount = Object.keys(state.draft.comments).length + state.draft.pins.length;
+  const showFooter = summary.wait || summary.choices.length > 0 || commentCount > 0;
   if (!showFooter) return null;
 
   return (
