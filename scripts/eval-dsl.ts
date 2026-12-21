@@ -292,6 +292,26 @@ export async function retry(fn: () => Promise<void>, tries = 3) {
     sampleReply: { surfaceId: "approve-reset", action: { name: "allow" } },
   },
   {
+    id: "data-bound-approval",
+    prompt:
+      "Create an inline blocking approval surface for the Bash command held in $data.command, shown in a `code` block bound to that data rather than copied, with Allow once and Deny actions.",
+    requiredPrimitives: ["surface", "approval", "code", "button"],
+    expectedSlots: ["inline"],
+    expectedWait: true,
+    initialData: { command: "rm -rf dist && npm run build" },
+    goldenDsl: `
+      surface "approve-build" title="Approve Bash" slot=inline wait=true {
+        approval tool="Bash" risk=medium {
+          code lang=sh value=$data.command
+          hstack gap=sm {
+            button label="Allow once" variant=primary kbd="1" on-click=emit("allow")
+            button label="Deny" variant=danger kbd="2" on-click=emit("deny")
+          }
+        }
+      }
+    `,
+  },
+  {
     id: "interactive-settings-form",
     prompt:
       "Build a blocking configuration surface with state defaults, toggle, select, slider, and a conditional when block.",
