@@ -553,27 +553,39 @@
   margin: 0;
   font: 700 var(--text-sm) / var(--leading-sm) var(--font-ui);
 }
-.kd-pull-walk-list {
-  display: flex;
-  flex-direction: column;
-  margin: 0;
-  padding: 0 0 var(--space-2);
-  border-bottom: var(--rule) solid var(--line);
-  list-style: none;
-}
-/* In the walkthrough the column's own gap spaces the generated group, and the group's edge closes its list. */
+/* In the walkthrough the column's own gap spaces the generated group. */
 .kd-pull-walk > .kd-review-generated {
   margin: 0;
 }
-.kd-review-generated > .kd-pull-walk-list {
-  padding-bottom: 0;
-  border-bottom: 0;
-}
-.kd-pull-walk-row {
+/* The file tree (board V-PR, plan RX7): chapters, then folders, then files, each name whole on one line. */
+.kd-pull-tree {
   display: flex;
-  gap: var(--space-3);
-  width: 100%;
-  padding: var(--space-2) var(--space-3);
+  flex-direction: column;
+  gap: var(--space-1);
+  padding-bottom: var(--space-2);
+  border-bottom: var(--rule) solid var(--line);
+  overflow-x: auto;
+}
+.kd-pull-tree ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.kd-pull-tree-folder > .kd-review-folder {
+  padding: 0 var(--space-2);
+}
+/* A chapter's folders sit in from its row, so the chapter reads as their parent. */
+.kd-pull-tree-chapter > .kd-pull-tree-folder {
+  margin-left: var(--space-4);
+}
+.kd-pull-tree-head,
+.kd-pull-tree-go {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: var(--space-1) var(--space-2);
   border: 0;
   border-radius: var(--radius-1);
   background: none;
@@ -582,32 +594,52 @@
   text-align: left;
   cursor: pointer;
 }
-.kd-pull-walk-row:hover {
+.kd-pull-tree-head {
+  width: 100%;
+  font: 600 var(--text-sm) / var(--leading-sm) var(--font-ui);
+}
+.kd-pull-tree-head[aria-expanded="true"] {
   background: var(--surface-high);
 }
-.kd-pull-walk-row:focus-visible {
+.kd-pull-tree-head:hover,
+.kd-pull-tree-go:hover {
+  background: var(--surface-high);
+}
+.kd-pull-tree-head:focus-visible,
+.kd-pull-tree-go:focus-visible {
   outline: var(--focus-width) solid var(--focus);
   outline-offset: calc(var(--focus-width) * -1);
 }
-.kd-pull-walk-n {
-  flex: none;
-  width: var(--space-3);
-  color: var(--fg-3);
-  font: var(--text-xs) / var(--leading-sm) var(--font-mono);
+.kd-pull-tree-title {
+  flex: 1;
 }
-.kd-pull-walk-row:hover .kd-pull-walk-n {
+.kd-pull-tree-size {
   color: var(--fg-2);
-}
-.kd-pull-walk-text {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-}
-.kd-pull-walk-name {
-  overflow: hidden;
-  font: 600 var(--text-sm) / var(--leading-sm) var(--font-mono);
+  font: 400 var(--text-xs) / var(--leading-xs) var(--font-mono);
   white-space: nowrap;
-  text-overflow: ellipsis;
+}
+.kd-pull-tree-file {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding-left: var(--space-2);
+}
+.kd-pull-tree-file > input {
+  margin: 0;
+  accent-color: var(--done);
+}
+.kd-pull-tree-name {
+  flex: 1;
+  font-size: var(--text-sm);
+  white-space: nowrap;
+}
+/* A file Claude has a suggested comment on: a small dot in the waiting colour. */
+.kd-pull-tree-dot {
+  flex: none;
+  width: var(--space-2);
+  height: var(--space-2);
+  border-radius: var(--radius-full);
+  background: var(--waiting);
 }
 .kd-pull-walk-why {
   color: var(--fg-2);

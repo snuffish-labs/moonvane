@@ -169,6 +169,7 @@ export function shortcutGroups(mac: boolean, session: readonly SessionKey[], key
         { keys: "X", name: "Discard the suggestion; in Threads, resolve the thread" },
         { keys: "↵", name: "Comment on the line, from its +; open the file, from the walkthrough" },
         { keys: modKey(mac, "L"), name: "Ask Claude about the pull request" },
+        { keys: modKey(mac, "B"), name: "Hide or show the file tree" },
         {
           keys: modKey(mac, "↵", true),
           name: `Finish review: your drafts, your vote and Post (${modKey(mac, "↵")} too)`,
