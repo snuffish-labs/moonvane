@@ -19,7 +19,7 @@ describe("packaging configuration and release gate", () => {
     expect(builder).toContain("to: core/node_modules");
     expect(builder).not.toMatch(/^\s+-\s+src\/\*\*$/m);
     expect(builder).toMatch(
-      /-\s+from:\s+packages\/core\s*\n\s+to:\s+azure-devops\/node_modules\/@kladler\/core\s*\n\s+filter:\s*\n\s+-\s+dist\/\*\*\s*\n\s+-\s+"!dist\/\*\*\/\*\.map"\s*\n\s+-\s+package\.json/m,
+      /-\s+from:\s+packages\/core\s*\n\s+to:\s+azure-devops\/node_modules\/@moonvane\/core\s*\n\s+filter:\s*\n\s+-\s+dist\/\*\*\s*\n\s+-\s+"!dist\/\*\*\/\*\.map"\s*\n\s+-\s+package\.json/m,
     );
   });
 
@@ -50,9 +50,9 @@ describe("packaging configuration and release gate", () => {
     const parts = script.split("&&").map((part) => part.trim());
     expect(parts).toEqual(["npm run build", "npm run core:deps", "electron-builder"]);
     expect(Object.keys(pkg.dependencies ?? {}).sort()).toEqual([
-      "@kladler/azure-devops",
-      "@kladler/core",
-      "@kladler/dsl",
+      "@moonvane/azure-devops",
+      "@moonvane/core",
+      "@moonvane/dsl",
     ]);
   });
 
@@ -68,9 +68,9 @@ describe("packaging configuration and release gate", () => {
     expect(workflow).toContain("ISOLATED_EXE");
     expect(workflow).toContain("ISOLATED_RES");
     expect(workflow).toContain('npx asar extract "$ISOLATED_RES/app.asar"');
-    expect(workflow).toContain('node "$ISOLATED_RES/core/node_modules/@kladler/core/dist/session/session-host.js"');
+    expect(workflow).toContain('node "$ISOLATED_RES/core/node_modules/@moonvane/core/dist/session/session-host.js"');
     expect(workflow).toContain('node "$ISOLATED_RES/azure-devops/dist/sync.js"');
-    expect(workflow).toContain('node "$ISOLATED_RES/core/node_modules/@kladler/core/dist/read-only-host.js"');
+    expect(workflow).toContain('node "$ISOLATED_RES/core/node_modules/@moonvane/core/dist/read-only-host.js"');
     // Boots the packaged GUI from the isolated copy with a fresh profile and keeps macOS crash report collection.
     expect(workflow).toContain('"$ISOLATED_EXE" --user-data-dir="$profile" --dir "$project"');
     expect(workflow).toContain("xvfb-run -a");
@@ -87,14 +87,14 @@ describe("packaging configuration and release gate", () => {
     }
   });
 
-  it("loads azure-devops/dist/sync.js from an isolated temp directory when @kladler/core is staged as configured", () => {
+  it("loads azure-devops/dist/sync.js from an isolated temp directory when @moonvane/core is staged as configured", () => {
     const syncDist = join(root, "packages", "azure-devops", "dist", "sync.js");
     const coreDist = join(root, "packages", "core", "dist", "json-file.js");
     if (!existsSync(coreDist)) {
       execFileSync("npm", ["run", "core:build"], { cwd: root, stdio: "pipe" });
     }
     if (!existsSync(syncDist)) {
-      execFileSync("npm", ["run", "build", "-w", "@kladler/azure-devops"], { cwd: root, stdio: "pipe" });
+      execFileSync("npm", ["run", "build", "-w", "@moonvane/azure-devops"], { cwd: root, stdio: "pipe" });
     }
 
     const stage = mkdtempSync(join(tmpdir(), "kladler-sync-stage-"));
@@ -104,7 +104,7 @@ describe("packaging configuration and release gate", () => {
       cpSync(join(root, "packages", "azure-devops", "dist"), join(azureDir, "dist"), { recursive: true });
       cpSync(join(root, "packages", "azure-devops", "package.json"), join(azureDir, "package.json"));
 
-      // Without staged @kladler/core, running outside the repo fails with ERR_MODULE_NOT_FOUND.
+      // Without staged @moonvane/core, running outside the repo fails with ERR_MODULE_NOT_FOUND.
       const missingCore = spawnSync(process.execPath, [join(azureDir, "dist", "sync.js")], {
         cwd: stage,
         encoding: "utf8",
@@ -112,8 +112,8 @@ describe("packaging configuration and release gate", () => {
       expect(missingCore.status).not.toBe(0);
       expect(missingCore.stderr).toContain("ERR_MODULE_NOT_FOUND");
 
-      // Mirroring electron-builder.yml's extraResources lets sync.js load @kladler/core/json-file cleanly.
-      const coreDir = join(azureDir, "node_modules", "@kladler", "core");
+      // Mirroring electron-builder.yml's extraResources lets sync.js load @moonvane/core/json-file cleanly.
+      const coreDir = join(azureDir, "node_modules", "@moonvane", "core");
       mkdirSync(coreDir, { recursive: true });
       cpSync(join(root, "packages", "core", "dist"), join(coreDir, "dist"), { recursive: true });
       cpSync(join(root, "packages", "core", "package.json"), join(coreDir, "package.json"));

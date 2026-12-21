@@ -3,17 +3,17 @@ import { defineConfig } from "vitest/config";
 import { coverage } from "./vitest.coverage.ts";
 
 export default defineConfig({
-  // vc's source (in the needs-you tests) runs @kladler/core from its source too, so it needs no build first.
+  // vc's source (in the needs-you tests) runs @moonvane/core from its source too, so it needs no build first.
   resolve: {
     alias: [
-      { find: /^@kladler\/dsl$/, replacement: fileURLToPath(new URL("packages/dsl/src/index.ts", import.meta.url)) },
-      { find: /^@kladler\/core$/, replacement: fileURLToPath(new URL("packages/core/src/index.ts", import.meta.url)) },
+      { find: /^@moonvane\/dsl$/, replacement: fileURLToPath(new URL("packages/dsl/src/index.ts", import.meta.url)) },
+      { find: /^@moonvane\/core$/, replacement: fileURLToPath(new URL("packages/core/src/index.ts", import.meta.url)) },
       {
-        find: /^@kladler\/core\/protocol$/,
+        find: /^@moonvane\/core\/protocol$/,
         replacement: fileURLToPath(new URL("packages/core/src/protocol.ts", import.meta.url)),
       },
       {
-        find: /^@kladler\/core\/json-file$/,
+        find: /^@moonvane\/core\/json-file$/,
         replacement: fileURLToPath(new URL("packages/core/src/json-file.ts", import.meta.url)),
       },
     ],

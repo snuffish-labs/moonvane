@@ -1,5 +1,5 @@
-import { BASH_FLAG, type BashResult, NOTICE_FLAG } from "@kladler/core/protocol";
-import { parseReply } from "@kladler/dsl";
+import { BASH_FLAG, type BashResult, NOTICE_FLAG } from "@moonvane/core/protocol";
+import { parseReply } from "@moonvane/dsl";
 import type { UIMessage } from "@tanstack/ai";
 import { memo, useState } from "react";
 import { Button } from "../../ui/components/Button.js";

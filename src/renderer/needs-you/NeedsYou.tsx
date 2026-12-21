@@ -1,4 +1,4 @@
-import type { NewComment } from "@kladler/azure-devops/protocol";
+import type { NewComment } from "@moonvane/azure-devops/protocol";
 import { Radio, RadioGroup } from "@ui-sdk/react/radio";
 import { useEffect, useMemo, useRef } from "react";
 import {

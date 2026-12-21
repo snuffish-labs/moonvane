@@ -237,7 +237,7 @@ describe.each([
     await page.getByRole("dialog", { name: /Hand off/ }).waitFor({ state: "detached" });
 
     // 3. FeedbackView
-    await page.evaluate("window.kladler.feedback.ask()");
+    await page.evaluate("window.moonvane.feedback.ask()");
     await page.getByRole("dialog", { name: "Send feedback" }).waitFor();
     issues.push(...(await runAxe(page, "FeedbackView")));
     await page.getByRole("button", { name: /^Cancel/ }).click();

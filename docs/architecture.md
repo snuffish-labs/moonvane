@@ -19,7 +19,7 @@ flowchart LR
     Set["Settings window<br/>settings.html"]
     Panel["Answer panel<br/>panel.html"]
   end
-  Host["Shared session host (pool)<br/>@kladler/core + @kladler/dsl"]
+  Host["Shared session host (pool)<br/>@moonvane/core + @moonvane/dsl"]
   Sync["Azure DevOps sync<br/>packages/azure-devops"]
   Ask["Read-only host<br/>first read, PR questions, handoffs"]
   Main --> Win
@@ -70,19 +70,19 @@ Each row is one concern, the files that own it, and the section below that expla
 | Logs | `src/log.ts`, `src/diagnostics.ts`, `src/error-banner.ts` | One log per process, error ids, non-modal runtime error banners and Copy diagnostics. [Logs and feedback](#logs-and-feedback) |
 | Feedback | `src/feedback.ts`, `src/feedback-issue.ts`, `src/renderer/feedback` | Marked-up screenshots saved and filed as issues. [Logs and feedback](#logs-and-feedback) |
 | App IPC | `src/main-pulls.ts` (`servePulls`, `serveDevOps`, `serveClaudeAccount`, `serveUsage`, `serveErrors`, `serveFeedback`, `serveNeedsYou`, `serveSettings`) | Main-process IPC handlers and edge payload checks for pull requests, Azure DevOps and Claude accounts, usage, error banners, feedback, Needs you and Settings. [Azure DevOps](#azure-devops) |
-| Surface DSL | `packages/dsl` (`@kladler/dsl`) | Indentation-based DSL lexer, parser, typed AST, schema validator, patch engine and reply serializer. [Core and features](#core-and-features) |
-| Core | `packages/core` (`@kladler/core`) | The Claude Code session host, `SessionHub`, AG-UI surface broker/feature, Agent SDK bridge and read-only host. [Core and features](#core-and-features) |
+| Surface DSL | `packages/dsl` (`@moonvane/dsl`) | Indentation-based DSL lexer, parser, typed AST, schema validator, patch engine and reply serializer. [Core and features](#core-and-features) |
+| Core | `packages/core` (`@moonvane/core`) | The Claude Code session host, `SessionHub`, AG-UI surface broker/feature, Agent SDK bridge and read-only host. [Core and features](#core-and-features) |
 | Feature contract | `packages/core/src/feature.ts`, `packages/core/src/surfaces/feature.ts` | What a feature adds to a session (in-process MCP tools, hooks and system prompt). [Core and features](#core-and-features) |
 
 ## Sessions
 
 `Sessions` (`src/sessions.ts`) keeps the list of sessions: each one's id, folder, state (starting, running or
 stopped), exit code and error. It gets `fork` from main, so it has no Electron import and tests can drive it. It owns
-the single-parse `HostMsg` seam (`hostMsgOf` in `@kladler/core/protocol`), drops messages from replaced processes after
+the single-parse `HostMsg` seam (`hostMsgOf` in `@moonvane/core/protocol`), drops messages from replaced processes after
 a restart, and exposes `send` and `connectTab` so `src/main.ts` never attaches raw host message listeners or handles a
 session process directly ([decision 0031](decisions/0031-session-host-seam-and-pool-termination.md)).
 
-**Starting.** Main lazily forks `@kladler/core`'s session host (`dist/session/session-host.js --pool`) with the
+**Starting.** Main lazily forks `@moonvane/core`'s session host (`dist/session/session-host.js --pool`) with the
 service name "kladler session", and `SessionPool` (`src/session-pool.ts`) spawns each session inside that shared process
 over a monotonic internal run id and its own `MessageChannelMain` port ([decision 0030](decisions/0030-shared-session-host.md)).
 A session is ready once its host posts `ready` on its session port. A session that exits first
@@ -91,7 +91,7 @@ so. A session that dies later (including after a pool crash, which ends every co
 that says to run `npm run core:build`. Arguments after a second `--` on the command line go to every spawned session.
 
 **Stopping.** Stop, Archive and the ready timeout ask `SessionPool` to send `{ type: "stop", id }` over the typed pool
-control protocol (`PoolMainMsg` and `PoolHostMsg` in `@kladler/core/protocol`). Inside the pool process, `runPool`
+control protocol (`PoolMainMsg` and `PoolHostMsg` in `@moonvane/core/protocol`). Inside the pool process, `runPool`
 (`packages/core/src/pool.ts`) arms a 3.5 s force-finish timer so a stalled shutdown still closes the session
 port and reports `exit`. If a session still ignores `stop` past 5 s (`KILL_MS`), `SessionPool` sends `SIGKILL` to the
 pool process and its descendants only when no sibling session is active in that pool; when siblings remain active, it
@@ -112,7 +112,7 @@ one rename on every change, one write at a time, until `freezeForQuit` freezes p
 stops every session. At launch `WorkspaceStore.restore` starts every saved session in one batch (`Sessions.bringBack`),
 applies the saved workspace layout and writes the file at most once so intermediate single-row layouts never overwrite
 disk. Sessions that fail are listed in one inline error banner once all have started or failed. The launch folder (`--dir` or
-`KLADLER_DIR`) gets a session too, unless one is coming back there.
+`MOONVANE_DIR`) gets a session too, unless one is coming back there.
 
 **Workspaces.** Each sidebar row is a workspace: a tree of splits whose leaves are panes, each pane a stack of
 session tabs (`src/workspaces.ts`, [decision 0026](decisions/0026-workspaces.md)). `WorkspaceStore`
@@ -132,7 +132,7 @@ point Claude at an arbitrary folder.
 
 ### The session port
 
-The page talks to a session over a `MessageChannelMain` port, not a socket. The page asks with `kladler.connect(id)`;
+The page talks to a session over a `MessageChannelMain` port, not a socket. The page asks with `moonvane.connect(id)`;
 main checks that the request comes from the window's top frame on the page's origin, posts one end of a new channel
 to the host as a `tab` and the other to the page, and keeps neither. Both ends carry `SessionHub`'s JSON messages
 (chat turns, cards and AG-UI surface events), so the session needs no loopback HTTP port. A reloaded page asks for a
@@ -161,7 +161,7 @@ holds the largest chunk to its budget ([decision 0021](decisions/0021-performanc
 A started session's first message (`SessionViews.sendFirst`) waits until the window's list shows the session running:
 main sends that list before it answers the start, but a busy machine can deliver the answer first.
 
-**Native DSL surfaces.** Claude opens, patches and closes interactive views over AG-UI using `@kladler/dsl`
+**Native DSL surfaces.** Claude opens, patches and closes interactive views over AG-UI using `@moonvane/dsl`
 ([DSL surfaces](reference/dsl-surfaces.md), [decision 0033](decisions/0033-agui-dsl-surfaces.md)). Stage and pane
 surfaces open beside the chat in `SurfaceStage`; inline surfaces anchor inside `ChatLog` and collapse into expandable
 answered pills once resolved. `SessionHub` appends surface snapshots and outcomes to
@@ -178,8 +178,8 @@ click is the ask, so it needs no earlier press. Send feedback cancels `contextme
 doesn't interrupt marking. Every web permission is denied except copying text from Klådler's own pages.
 `backgroundThrottling` is off, so the page's timers and ports keep full speed while hidden.
 
-**Setup checks and defaults.** Home's three checks come from `src/setup-checks.ts`: Claude Code found (`KLADLER_CLAUDE`,
-`VC_CLAUDE`, `~/.local/bin/claude`, then `PATH`) and signed in, `@kladler/core`'s host built, and how alerts arrive.
+**Setup checks and defaults.** Home's three checks come from `src/setup-checks.ts`: Claude Code found (`MOONVANE_CLAUDE`,
+`VC_CLAUDE`, `~/.local/bin/claude`, then `PATH`) and signed in, `@moonvane/core`'s host built, and how alerts arrive.
 Clicking a "not signed in" check opens Settings › Accounts, and Home refreshes the checks whenever sign-in or alert
 settings change (`setup:checks-changed`). The model a session starts on without a pick comes from core's `defaultModel`,
 which asks a Claude Code that sends nothing, in the home folder with user settings only, so no project's hooks run. The
@@ -193,7 +193,7 @@ maximise.
 ## Needs you
 
 Each host connects its parent port to `SessionHub` as one more tab and posts its open cards and blocking surfaces to
-main as typed `HostMsg`s (`@kladler/core/protocol`). `Sessions` parses each message once at the seam and forwards it to
+main as typed `HostMsg`s (`@moonvane/core/protocol`). `Sessions` parses each message once at the seam and forwards it to
 `NeedsYou` (`src/needs-you.ts`), which keeps every session's open cards and blocking surfaces in one queue.
 `src/cards.ts` holds only the browser-safe data types (`Ask`, `ScreenAsk`, `Waiting`, `Outcome`, `PastAsk`) and
 `summaryOf` shared with the renderer and IPC. When a session exits or restarts under the same id,
@@ -266,13 +266,13 @@ The background is in [decision 0017](decisions/0017-handoffs-between-phases.md);
 
 **Plan runs.** `Plans` (`src/plans.ts`) owns plan runs, phase-end checks and progression, handoffs and History's past
 plan list behind one interface, with `src/handoffs.ts` and `src/phase-checks.ts` as internal file, git and transcript
-helpers. `kladler.plan.run(cwd)` picks the folder's plan file (`docs/plan.md`, else `plan.md`, else a file dialog),
+helpers. `moonvane.plan.run(cwd)` picks the folder's plan file (`docs/plan.md`, else `plan.md`, else a file dialog),
 reads its phases with core's `readPlan`, and starts a session whose first message names the first phase not done.
 `Plans` keeps which session runs which phase in `plans.json`, so a resumed session finds its run after a launch. It
 watches each active plan file's folder, since editors often save by replacing the file, and pushes the phases to the
 window on each change.
 
-**Checking a phase.** A phase ends when an edit ticks its last box or Claude calls `@kladler/core`'s `phase_done` tool. `Plans` then
+**Checking a phase.** A phase ends when an edit ticks its last box or Claude calls `@moonvane/core`'s `phase_done` tool. `Plans` then
 runs two things concurrently so slow checks never hold up the next step: it checks the phase rather than taking
 Claude's word (the last test run in the transcript, the uncommitted paths, the context tokens and the pull request open
 from the branch, via Azure DevOps when `origin` is there and you're signed in, else `gh pr view` for GitHub) to fill
@@ -296,7 +296,7 @@ first*. The new session carries a `HandoffLink` that main keeps across restarts 
 writing session again, read-only, for one plain-text answer, taking its folder from that session's transcript rather
 than from the page.
 
-**Holding a compact.** Main tells a host when it runs a plan's phase. `@kladler/core`'s `PreCompact` hook then blocks the first
+**Holding a compact.** Main tells a host when it runs a plan's phase. `@moonvane/core`'s `PreCompact` hook then blocks the first
 automatic compact once and asks "Hand off or compact?" as a card. Either answer lets the next automatic compact run;
 a manual `/compact` is never held, and Claude Code compacts anyway when the conversation can't go on otherwise.
 
@@ -320,7 +320,7 @@ claude-mem's observers, are left out ([decision 0019](decisions/0019-tool-sessio
 per-window look behind narrow Electron callbacks so tests exercise real files directly. Klådler's settings live in one
 `settings.json` in the profile, read at launch and replaced in one rename on every change. An unreadable file is shown
 in an inline error banner and the defaults hold. The Settings window (`settings.html`) reads and changes them through
-`kladler.settings`; main answers only that window, checks each change (`changeOf`), and applies it to every window as
+`moonvane.settings`; main answers only that window, checks each change (`changeOf`), and applies it to every window as
 it saves: the theme as `nativeTheme.themeSource`, text size as zoom, reduce motion through Chromium's media emulation,
 and density, code font and accent as inserted CSS. Each key is on the
 [settings reference](reference/settings.md).
@@ -329,7 +329,7 @@ Claude Code's own settings (model, mode, permissions, projects) are read from it
 gets focus, since the CLI may change them, and written in place, keeping every other key and the file's mode. A file
 that doesn't parse is never written over. A change to a project is written only into a folder on the recent list,
 never a path the window names. Trusted folders ([decision 0011](decisions/0011-remembered-trust.md)) go to each host
-as `KLADLER_TRUSTED`; the host skips the trust card while the folder's fingerprint matches.
+as `MOONVANE_TRUSTED`; the host skips the trust card while the folder's fingerprint matches.
 
 The key map lives in `keys.json` ([decision 0022](decisions/0022-key-map-file.md)), checked against the keys the window
 and built-in views already hold; a file that can't be used is shown in an inline error banner. Spend is kept per local day in
@@ -338,7 +338,7 @@ and built-in views already hold; a file that can't be used is shown in an inline
 **Claude subscription token.** `ClaudeAccountStore` (`src/claude-token.ts`) keeps a `claude setup-token` OAuth token in
 `claude-token.json` (mode 600), encrypted with Electron's `safeStorage`, and falls back to
 `~/.claude/settings.api-key.json` when no keychain token is kept. Settings › Accounts verifies a pasted token live with
-Claude Code (`checkClaudeAccount` in `@kladler/core/env`, calling `accountInfo()` and `assertAccount` without a model
+Claude Code (`checkClaudeAccount` in `@moonvane/core/env`, calling `accountInfo()` and `assertAccount` without a model
 call) before saving it, refuses to write without a keychain, and never sends a saved token back to any renderer. Main
 passes the resolved token over IPC to each `SessionPool` spawn and each read-only host ask, never in process
 environment variables or arguments.
@@ -346,8 +346,8 @@ environment variables or arguments.
 ## Azure DevOps
 
 Azure DevOps lives in its own package and process ([decision 0007](decisions/0007-features-are-packages.md)). Its code
-is in `packages/azure-devops`: main imports the package (`@kladler/azure-devops`), and the window imports only
-`@kladler/azure-devops/protocol` (types and browser-safe read helpers). Main, through its `AzureDevOps`, is the only process that writes to
+is in `packages/azure-devops`: main imports the package (`@moonvane/azure-devops`), and the window imports only
+`@moonvane/azure-devops/protocol` (types and browser-safe read helpers). Main, through its `AzureDevOps`, is the only process that writes to
 Azure DevOps, and only through the package's `post.ts` and the push in its `pull-clones.ts`.
 
 Main holds one `AzureDevOps` (`azure-devops.ts`), which owns the sign-in, the sync process, the inbox, the
@@ -456,14 +456,14 @@ why. Every text that leaves the machine goes through `redact`: the home folder a
 
 ## Core and features
 
-`packages/core` (`@kladler/core`) is the Claude Code session host and shared runtime: the Agent SDK stream, the
+`packages/core` (`@moonvane/core`) is the Claude Code session host and shared runtime: the Agent SDK stream, the
 subagent tracker, cards and their broker, AG-UI DSL surface state and broker (`surfaces/`), `SessionHub` and
 `session-host.ts` (`session/`), the chat transcript, billing checks, past sessions from Claude Code's transcripts,
 plans and handoffs, the read-only host, the review's git diffs (`diff.ts`), the profile's JSON files
-(`@kladler/core/json-file`), and the generic session-host runtime primitives (`lifecycle.ts`, `lock.ts`, `process.ts`,
-`session-store.ts`, `last-session.ts`, `shell-quote.ts`, `tabs.ts`). `packages/dsl` (`@kladler/dsl`) defines the
+(`@moonvane/core/json-file`), and the generic session-host runtime primitives (`lifecycle.ts`, `lock.ts`, `process.ts`,
+`session-store.ts`, `last-session.ts`, `shell-quote.ts`, `tabs.ts`). `packages/dsl` (`@moonvane/dsl`) defines the
 indentation-based surface DSL parser, typed AST, schema validator, patch engine and reply serializer shared by the host
-and renderer. Main and `@kladler/azure-devops` import core's lean subpaths (`cwd`, `default-model`, `diff`, `env`,
+and renderer. Main and `@moonvane/azure-devops` import core's lean subpaths (`cwd`, `default-model`, `diff`, `env`,
 `handoff`, `history`, `host-ask`, `json-file`, `last-session`, `lifecycle`, `lock`, `plan`, `process`, `protocol`,
 `read-only`, `session-store`, `shell-quote`, `tabs`) so callers never pull the Agent SDK at launch. At run time both
 packages load from their built `dist` (`npm run core:build`, part of `npm run build`).
@@ -482,7 +482,7 @@ general one waits for a second caller.
 
 ## Tests
 
-`npm test` runs Vitest. Klådler's integration tests start `@kladler/core`'s real `SessionHub` and talk to it through
+`npm test` runs Vitest. Klådler's integration tests start `@moonvane/core`'s real `SessionHub` and talk to it through
 the same port a host uses; `tests/needs-you.test.ts` answers a real `AskUserQuestion` card that way. Only what
 crosses a process or the network is faked. CI also launches the built app under Xvfb (`npm run test:smoke`), runs
 axe-core and screenshots over the component gallery (`npm run test:visual`), and holds startup, memory and bundle
@@ -493,9 +493,9 @@ size to their budgets. The full list is in [Development › What CI checks](deve
 `electron-builder.yml` builds an ad-hoc signed macOS app (zip) and a Linux AppImage
 ([decision 0003](decisions/0003-tech-stack.md)); the Package workflow builds both from `main` and checks that the
 packaged app starts the packaged session host. Klådler's code goes in `app.asar`, with its production dependencies in
-`app.asar/node_modules`. Those include the workspace packages main imports (`@kladler/dsl`, `@kladler/core` and
-`@kladler/azure-devops`), which is why they are in the root `dependencies`, not `devDependencies`; the Package workflow
-checks that the packaged main loads all three. `@kladler/core` and its production dependencies go beside `app.asar` in
+`app.asar/node_modules`. Those include the workspace packages main imports (`@moonvane/dsl`, `@moonvane/core` and
+`@moonvane/azure-devops`), which is why they are in the root `dependencies`, not `devDependencies`; the Package workflow
+checks that the packaged main loads all three. `@moonvane/core` and its production dependencies go beside `app.asar` in
 `resources/core/node_modules` (staged from the workspace lockfile by `npm run core:deps`), and the Azure DevOps sync in
 `resources/azure-devops`. Electron's fuses are set at packaging: no `runAsNode`, no `NODE_OPTIONS`, no `--inspect`, the
 app only from an asar with its integrity checked, and cookies encrypted. Nothing is published and there is no

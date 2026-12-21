@@ -1,5 +1,5 @@
-import type { Chapter, InboxPull } from "@kladler/azure-devops/protocol";
-import type { FileDiff } from "@kladler/core";
+import type { Chapter, InboxPull } from "@moonvane/azure-devops/protocol";
+import type { FileDiff } from "@moonvane/core";
 import { type KeyboardEvent, useEffect, useRef } from "react";
 import { Button } from "../../ui/components/Button.js";
 import { PrPicture } from "../../ui/components/PrPicture.js";

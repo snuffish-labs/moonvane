@@ -1,6 +1,6 @@
 // Shared native Klådler session view & shortcut types (replacing visual-companion/session-view).
 
-import type { Card, CardAnswer, EffortLevel, ModelOption, SubagentInfo, UsageInfo } from "@kladler/core/protocol";
+import type { Card, CardAnswer, EffortLevel, ModelOption, SubagentInfo, UsageInfo } from "@moonvane/core/protocol";
 import type { UIMessage } from "@tanstack/ai";
 import type { ReactNode } from "react";
 

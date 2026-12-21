@@ -1,5 +1,5 @@
 // The shapes the core shares with a page: cards, subagents, transcript messages, the session's model and usage, and
-// past sessions. No runtime imports, so a browser bundle and its typecheck can use it (`@kladler/core/protocol`).
+// past sessions. No runtime imports, so a browser bundle and its typecheck can use it (`@moonvane/core/protocol`).
 
 export type QuestionOption = { label: string; description: string; preview?: string };
 export type Question = { question: string; header: string; multiSelect: boolean; options: QuestionOption[] };
@@ -116,7 +116,7 @@ export type SurfaceOutcome = {
 export type MainMsg = AnswerMsg | SurfaceReplyMsg | { type: "tab" } | { type: "plan" };
 /** An answer to an open card, from a notification. */
 export type AnswerMsg = { type: "answer"; id: string; answer: CardAnswer };
-/** A serialized `@kladler/dsl` reply block sent back to resolve an open blocking surface. */
+/** A serialized `@moonvane/dsl` reply block sent back to resolve an open blocking surface. */
 export type SurfaceReplyMsg = { type: "surface-reply"; id: string; reply: string };
 /** A live `emit(...)` action sent from a non-blocking surface to the session. */
 export type SurfaceActionMsg = {

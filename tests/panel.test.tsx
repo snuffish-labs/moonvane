@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import type { NewComment } from "@kladler/azure-devops/protocol";
+import type { NewComment } from "@moonvane/azure-devops/protocol";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import "./setup-ui-sdk.js";
