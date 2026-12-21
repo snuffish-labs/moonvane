@@ -147,5 +147,7 @@ broker.
   `edit @label[1] "Beta" -> "Gamma"`, so every item has its own target and an edit changes only its item. The index
   is the item's place in the data when the reply is sent: when a `surface_patch` changes the data, a draft
   comment or copy edit follows its item to its new index. The item is found at the same index if it's unchanged there, else as the
-  one equal item, else as the one item with the same `id` field. A comment or edit whose item can't be found that way moves
-  to *Detached comments and edits* above the surface, which the reply leaves out and Discard clears.
+  one equal item, else as the one item with the same `id` field. When two comments or two edits land on one item, the one found by the earlier rule
+  keeps it; when both were found by the same rule, neither does. A comment or edit whose item can't be found that way,
+  or that loses its item to another, moves to *Detached comments and edits* above the surface, which the reply leaves
+  out and Discard clears.
