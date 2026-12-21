@@ -367,6 +367,23 @@ describe("the mounted session view's stage", () => {
     expect(screen.getByRole("button", { name: "Pin" })).toBeTruthy();
   });
 
+  it("pins nothing while the stage shows a surface that is still streaming in", async () => {
+    const { hub } = await mount();
+    open(hub, "notes", false);
+    act(() => {
+      hub.onAgentChunk({ type: "TOOL_CALL_START", toolCallId: "c", toolCallName: "surface_open" } as never);
+      hub.onAgentChunk({
+        type: "TOOL_CALL_ARGS",
+        toolCallId: "c",
+        delta: '{"dsl":"surface \\"live\\" title=\\"Incoming\\" {',
+      } as never);
+    });
+    fireEvent.click(await screen.findByRole("tab", { name: /Incoming/ }));
+    command("pin");
+    expect(screen.queryByRole("region", { name: "Pinned surface" })).toBeNull();
+    expect(screen.getByRole("tab", { name: /notes/ })).toBeTruthy();
+  });
+
   it("accepts the recommended option only on a command for its own session", async () => {
     const { hub, sent } = await mount();
     const body = 'recommend "a" confidence=medium why="Fast" options { option "a" title="A" recommended=true {} }';
