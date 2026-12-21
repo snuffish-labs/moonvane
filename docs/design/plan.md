@@ -691,7 +691,7 @@ changes last, in MV4.
 - ✓ **MV5.** Redraw the README's pictures ([#820](https://github.com/snuffish-labs/moonvane/issues/820)).
 - ✓ **MV6.** Rename the internal names that show outside the app: the session host's process, `~/.kladler`, temp
   files, log prefixes and event names ([#826](https://github.com/snuffish-labs/moonvane/issues/826)).
-- **MV7.** Make the demo play again and re-record it ([#830](https://github.com/snuffish-labs/moonvane/issues/830)).
+- ✓ **MV7.** Make the demo play again and re-record it ([#830](https://github.com/snuffish-labs/moonvane/issues/830)).
 
 ## Docs
 
