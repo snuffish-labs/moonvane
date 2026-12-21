@@ -132,7 +132,10 @@ broker.
   no reply. `SurfaceRenderer` then starts the draft with that reply's token changes for tokens the new surface still
   declares at another value, and lists its comments, copy edits, note and carried token changes above the surface.
   Each comment and edit shows what the revision did to its element, the data it shows or anything inside it: Changed,
-  Removed or Not changed. Reset tokens drops the carried token changes. History's read-only replay shows neither.
+  Removed or Not changed. A comment on an item inside `each` (`@row[1]`) compares that item: it's found in the new
+  data as a draft comment follows its item (see *Reply DSL*), and is Changed when its data or the node changed. An item
+  that can't be found is Changed while the new list has an item at its index, and Removed when it doesn't. Reset
+  tokens drops the carried token changes. History's read-only replay shows neither.
 - **Persistence.** `SessionHub` appends surface snapshots and outcomes to `~/.moonvane/surfaces/<sessionId>.jsonl`
   (override with `MOONVANE_SURFACES_DIR`, `packages/core/src/surfaces/history-store.ts`). Reopening a session rehydrates
   closed surface history; History (`src/renderer/history/HistoryView.tsx`) replays recorded surfaces in read-only mode.
@@ -143,5 +146,4 @@ broker.
   index is the item's place in the data when the reply is sent: when a `surface_patch` changes the data, a draft
   comment follows its item to its new index. The item is found at the same index if it's unchanged there, else as the
   one equal item, else as the one item with the same `id` field. A comment whose item can't be found that way moves to
-  *Detached comments* above the surface, which the reply leaves out and Discard clears. A revision's *Your reply to* list shows such a comment
-  without Changed or Not changed.
+  *Detached comments* above the surface, which the reply leaves out and Discard clears.

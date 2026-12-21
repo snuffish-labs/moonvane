@@ -874,7 +874,8 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
     keys: ["Meta+Shift+p"],
     open: async (p) => {
       await p.getByRole("button", { name: "Start review" }).click();
-      await p.getByText("Nit: name it enqueueRetry so it reads as a side effect.").waitFor();
+      // The rail repeats the thread's text in its card; below 960px there is no rail and the thread waits in a sheet.
+      await p.getByText("Nit: name it enqueueRetry so it reads as a side effect.").first().waitFor();
     },
     data: {
       past,
