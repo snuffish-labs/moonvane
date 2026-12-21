@@ -75,7 +75,7 @@ export type SessionViewProps = {
   onItsOwn: boolean;
   onStop: (edit: boolean) => void;
   onOpenFile?: (path: string, line: number | null) => Promise<void> | void;
-  /** Optional starting overlay rendered while the session connects. */
+  /** The starting state, laid over the chat and the stage while the session connects. */
   startingOverlay?: ReactNode;
 };
 
@@ -188,7 +188,8 @@ export function SessionView({
 
   return (
     <div className="kd-session-view" style={stageStyle}>
-      <div ref={containerRef} className="kd-session-split">
+      {/* inert: no clicks, focus or keys reach the chat or the stage until Claude Code is ready. */}
+      <div ref={containerRef} className="kd-session-split" inert={Boolean(startingOverlay)}>
         <div className="kd-session-chat">
           {attachError && (
             <p className="kd-stage-alert" role="alert">
@@ -267,7 +268,7 @@ export function SessionView({
         )}
       </div>
 
-      {startingOverlay}
+      {startingOverlay && <div className="kd-session-starting">{startingOverlay}</div>}
     </div>
   );
 }

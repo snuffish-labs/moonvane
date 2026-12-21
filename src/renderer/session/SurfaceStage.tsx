@@ -12,6 +12,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import { Button } from "../../ui/components/Button.js";
+import { StatusPill } from "../../ui/components/StatusPill.js";
 import type { HostActionVerb } from "../surface/primitives.js";
 import { SurfaceRenderer } from "../surface/SurfaceRenderer.js";
 import { dispatchHostAction, type HostActionHandlers } from "./host-actions.js";
@@ -130,8 +131,8 @@ function ActiveStageSurface({
             {active.rev > 1 ? ` · rev ${active.rev}` : ""}
           </span>
           {activity && (
-            <span className="kd-stage-updating" role="status">
-              {activity}
+            <span role="status">
+              <StatusPill state="working" label={activity} />
             </span>
           )}
         </span>
@@ -197,8 +198,8 @@ function PinnedSurfaceDock({
           <span className="kd-stage-dock-label">Pinned · {activePinned.summary.title || activePinned.id}</span>
           {activePinned.rev > 1 && <span className="kd-stage-dock-rev">rev {activePinned.rev}</span>}
           {activity && (
-            <span className="kd-stage-updating" role="status">
-              {activity}
+            <span role="status">
+              <StatusPill state="working" label={activity} />
             </span>
           )}
         </span>

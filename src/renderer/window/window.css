@@ -1147,7 +1147,17 @@ body,
   }
 }
 
-/* A session's starting state, on vc's scrim over its chat and pane until Claude Code is ready. */
+/* A session's starting state, on a scrim over its chat and stage until Claude Code is ready: it takes no room of its own. */
+.kd-session-starting {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  /* safe: a card taller than a short view scrolls from its top instead of losing it above the view. */
+  align-items: safe center;
+  justify-content: center;
+  overflow-y: auto;
+  background: var(--scrim);
+}
 .kd-starting {
   display: flex;
   flex-direction: column;
