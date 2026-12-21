@@ -495,6 +495,7 @@ export function SurfaceRenderer({
     onHostAction: handleHostAction,
     onAcceptRecommended: acceptRecommended,
     readOnly: effectiveReadOnly,
+    streaming: streaming && resolved.incomplete,
   };
 
   return (

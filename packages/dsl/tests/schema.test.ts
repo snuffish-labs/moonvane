@@ -143,5 +143,6 @@ describe("parseAndValidateSurface", () => {
     expect(PRIMITIVE_NAMES).toContain("disclosure");
     expect(PRIMITIVE_NAMES).toContain("sparkline");
     expect(PRIMITIVE_NAMES).toContain("chart");
+    expect(PRIMITIVE_NAMES).toContain("diagram");
   });
 });
