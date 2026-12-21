@@ -97,7 +97,22 @@ describe("ReviewView", () => {
   });
 
   it("folds generated files into a group at the end, starts their diffs folded, and leaves them out of the count", async () => {
-    const migration: FileDiff = { ...changed, path: "Data/Migrations/20261203_AddScan.cs", status: "added", added: 40 };
+    const migration: FileDiff = {
+      ...changed,
+      path: "Data/Migrations/20261203_AddScan.cs",
+      status: "added",
+      added: 40,
+      hunks: [
+        {
+          oldStart: 0,
+          oldLines: 0,
+          newStart: 1,
+          newLines: 1,
+          section: "",
+          lines: [{ kind: "add", text: "x", new: 1 }],
+        },
+      ],
+    };
     const lock: FileDiff = { ...changed, path: "web/yarn.lock", blob: "b2", added: 2, removed: 1 };
     render(
       <ReviewView
@@ -124,6 +139,9 @@ describe("ReviewView", () => {
     expect(articles).toEqual(["src/a.ts", "Data/Migrations/20261203_AddScan.cs", "web/yarn.lock"]);
     const lockDiff = screen.getByRole("article", { name: "web/yarn.lock" });
     expect(lockDiff.textContent).toContain("Generated · 3 lines");
+    expect(screen.getByRole("article", { name: "Data/Migrations/20261203_AddScan.cs" }).textContent).toContain(
+      "Generated · 1 line Show",
+    );
     expect(lockDiff.textContent).not.toContain("new line");
     fireEvent.click(within(lockDiff).getByRole("button", { name: "Show" }));
     expect(lockDiff.textContent).toContain("new line");

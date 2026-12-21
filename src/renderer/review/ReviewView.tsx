@@ -451,7 +451,8 @@ function useDrawn(article: RefObject<HTMLElement | null>, file: FileDiff, keepDr
   const size = file.hunks.reduce((n, h) => n + h.lines.length, 0);
   const [showLarge, setShowLarge] = useState(false);
   const large = (size > LARGE || isGenerated(file)) && !showLarge && !keepDrawn;
-  return { size, large, drawn: (near || keepDrawn) && !large, setShowLarge };
+  const foldedAs = `${isGenerated(file) ? "Generated" : "Large diff"} · ${size.toLocaleString("en")} ${size === 1 ? "line" : "lines"}`;
+  return { foldedAs, large, drawn: (near || keepDrawn) && !large, setShowLarge };
 }
 
 /** One file's hunks, with the unchanged lines between them a click away; a viewed file folds to its header. */
@@ -476,7 +477,7 @@ export function FileDiffView(props: FileDiffProps) {
   const openFile = () => openAt?.(firstLine);
   const [whole, setWhole] = useState<Whole>({ state: "unread" });
   const article = useRef<HTMLElement>(null);
-  const { size, large, drawn, setShowLarge } = useDrawn(article, file, keepDrawn);
+  const { foldedAs, large, drawn, setShowLarge } = useDrawn(article, file, keepDrawn);
   const colours = useColours(drawn ? file : null, whole.state === "read" ? whole.lines : null);
   const marks = useMemo(
     () => (drawn ? new Map(file.hunks.flatMap((h) => [...marksOf(h.lines)])) : new Map<Line, never>()),
@@ -607,7 +608,7 @@ export function FileDiffView(props: FileDiffProps) {
       {!folded && file.binary && <p className="kd-review-note">Binary file, not shown.</p>}
       {!folded && large && (
         <p className="kd-review-note">
-          {isGenerated(file) ? "Generated" : "Large diff"} · {size.toLocaleString("en")} lines{" "}
+          {foldedAs}{" "}
           <Button variant="quiet" onClick={() => setShowLarge(true)}>
             Show
           </Button>
