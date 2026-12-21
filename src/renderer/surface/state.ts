@@ -5,10 +5,12 @@ import {
   type DslNode,
   type DslValue,
   dslValueToJson,
+  evalBoolExpr,
   extractInitialUi,
   extractTokens,
   type JsonObject,
   type JsonValue,
+  resolveVarPath,
   type SurfaceReply,
 } from "@kladler/dsl";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -44,88 +46,107 @@ export type SurfaceDraft = {
   activeCommentTarget: string | null;
 };
 
-/** Pure helper that fingerprints a node's signature for v1 -> v2 structural diff highlighting. */
-function nodeSignature(node: DslNode): string {
-  const args = node.args.map(dslValueToJson);
+/** A value as the node shows it: a `$data` binding resolved against `data`, anything else as written. */
+function shownValue(val: DslValue, data: JsonObject): JsonValue {
+  if (val.kind === "var" && val.root === "data") return resolveVarPath({ data, ui: {} }, "data", val.path) ?? null;
+  return dslValueToJson(val);
+}
+
+type NodePrint = { kind: string; own: string; subtree: string };
+
+/** Whether a `when` block shows its children with this data; null for any other node. */
+function shownWhen(node: DslNode, data: JsonObject): boolean | null {
+  if (node.kind !== "when") return null;
+  const expr = node.args[0] ?? node.props.expr;
+  return expr?.kind === "string" ? evalBoolExpr(expr.value, { data, ui: {} }).value : null;
+}
+
+/**
+ * Fingerprints each node with an id for revision diffs, by itself (`own`) and with all inside it (`subtree`): its kind,
+ * args and props with `$data` bindings resolved, whether a `when` shows, and the data of the `each` loops around it, so
+ * a node whose shown data changed between revisions counts as changed. Returns the root's subtree print.
+ */
+function printNodes(node: DslNode, data: JsonObject, loops: readonly JsonValue[], out: Map<string, NodePrint>): string {
   const props: Record<string, JsonValue> = {};
   for (const key of Object.keys(node.props).sort()) {
     const val = node.props[key];
-    if (val) props[key] = dslValueToJson(val);
+    if (val) props[key] = shownValue(val, data);
   }
-  return JSON.stringify([node.kind, args, props]);
+  const args = node.args.map((arg) => shownValue(arg, data));
+  const own = JSON.stringify([node.kind, args, props, shownWhen(node, data), loops]);
+  const print: NodePrint = { kind: node.kind, own, subtree: own };
+  // Set before the children so the map keeps document order.
+  if (node.id) out.set(node.id, print);
+  const source = node.props.in ?? node.props.from ?? node.args[0];
+  const inner = node.kind === "each" && source ? [...loops, shownValue(source, data)] : loops;
+  // Joined, not stringified again: escaping each level's prints anew would grow them exponentially with depth.
+  const children = node.children.map((child) => printNodes(child, data, inner, out));
+  print.subtree = `(${own}${children.join("")})`;
+  return print.subtree;
 }
 
-function collectNodes(node: DslNode, sigs: Map<string, string>, kinds: Map<string, string>): void {
-  if (node.id) {
-    sigs.set(node.id, nodeSignature(node));
-    kinds.set(node.id, node.kind);
-  }
-  for (const child of node.children) collectNodes(child, sigs, kinds);
-}
-
-/** Computes added, modified, and removed node IDs between a previous surface version and the current one. */
-export function diffSurfaceSummary(previous: DslNode | null | undefined, current: DslNode): DiffSummary {
+/**
+ * Computes added, modified, and removed node IDs between a previous surface version and the current one, each with
+ * the `$data` it showed.
+ */
+export function diffSurfaceSummary(
+  previous: DslNode | null | undefined,
+  current: DslNode,
+  previousData: JsonObject,
+  data: JsonObject,
+): DiffSummary {
   const marks = new Map<string, DiffMark>();
   if (!previous) return { marks, added: 0, changed: 0, removed: [] };
-  const prevSigs = new Map<string, string>();
-  const prevKinds = new Map<string, string>();
-  collectNodes(previous, prevSigs, prevKinds);
+  const before = new Map<string, NodePrint>();
+  printNodes(previous, previousData, [], before);
+  const after = new Map<string, NodePrint>();
+  printNodes(current, data, [], after);
 
-  const curIds = new Set<string>();
   let added = 0;
   let changed = 0;
-  const visit = (node: DslNode): void => {
-    if (node.id) {
-      curIds.add(node.id);
-      const prev = prevSigs.get(node.id);
-      if (prev === undefined) {
-        marks.set(node.id, "added");
-        added += 1;
-      } else if (prev !== nodeSignature(node)) {
-        marks.set(node.id, "changed");
-        changed += 1;
-      }
+  for (const [id, print] of after) {
+    const prev = before.get(id);
+    if (prev === undefined) {
+      marks.set(id, "added");
+      added += 1;
+    } else if (prev.own !== print.own) {
+      marks.set(id, "changed");
+      changed += 1;
     }
-    for (const child of node.children) visit(child);
-  };
-  visit(current);
-
+  }
   const removed: { id: string; kind: string }[] = [];
-  for (const [id, kind] of prevKinds) {
-    if (!curIds.has(id) && kind !== "surface") removed.push({ id, kind });
+  for (const [id, { kind }] of before) {
+    if (!after.has(id) && kind !== "surface") removed.push({ id, kind });
   }
   return { marks, added, changed, removed };
 }
 
-function subtreeSignature(node: DslNode): string {
-  return JSON.stringify([nodeSignature(node), node.children.map(subtreeSignature)]);
-}
-
-function findNode(node: DslNode, id: string): DslNode | null {
-  if (node.id === id) return node;
-  for (const child of node.children) {
-    const found = findNode(child, id);
-    if (found) return found;
-  }
-  return null;
-}
+export type Revised = "changed" | "removed" | "unchanged";
 
 /**
- * What a revision did to an element a reply named by `@id` (a code comment adds `:start-end`): changed it or anything
- * inside it, removed it, or left it as it was. The surface's own id changes between revisions, so it compares the roots.
- * Null when the previous revision had no such element.
+ * Compares two revisions, each with the `$data` it showed, and returns what the later one did to an element a reply
+ * named by `@id` (a code comment adds `:start-end`): changed it, the data it shows or anything inside it, removed it, or
+ * left it as it was. The surface's own id changes between revisions, so it compares the roots. Null when the previous
+ * revision had no such element.
  */
-export function revisedAs(
-  target: string,
+export function revisedAsOf(
   previous: DslNode,
+  previousData: JsonObject,
   current: DslNode,
-): "changed" | "removed" | "unchanged" | null {
-  const id = target.split(":")[0] ?? target;
-  const before = previous.id === id ? previous : findNode(previous, id);
-  if (!before) return null;
-  const after = before === previous ? current : findNode(current, id);
-  if (!after) return "removed";
-  return subtreeSignature(before) === subtreeSignature(after) ? "unchanged" : "changed";
+  data: JsonObject,
+): (target: string) => Revised | null {
+  const before = new Map<string, NodePrint>();
+  const previousRoot = printNodes(previous, previousData, [], before);
+  const after = new Map<string, NodePrint>();
+  const currentRoot = printNodes(current, data, [], after);
+  return (target) => {
+    const id = target.split(":")[0] ?? target;
+    const was = id === previous.id ? previousRoot : before.get(id)?.subtree;
+    if (was === undefined) return null;
+    const now = id === previous.id ? currentRoot : after.get(id)?.subtree;
+    if (now === undefined) return "removed";
+    return was === now ? "unchanged" : "changed";
+  };
 }
 
 function changedTokensOf(

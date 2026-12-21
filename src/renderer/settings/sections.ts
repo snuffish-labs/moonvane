@@ -16,8 +16,7 @@ export type Row = {
 /**
  * `claude`: the section's rows live in Claude Code's own settings file, not Klådler's. `rules`: lists Claude Code's
  * permission rules. `keys`: lists the window's shortcuts. `advanced`: shows troubleshooting actions. `accounts`: Azure
- * DevOps sign-in. `projects`: folders Claude Code worked in. `vc`: Visual Companion's screen preferences. `keyMap`:
- * Your key map's Open and Reset to defaults.
+ * DevOps sign-in. `projects`: folders Claude Code worked in. `keyMap`: Your key map's Open and Reset to defaults.
  */
 export type Section = {
   id: string;

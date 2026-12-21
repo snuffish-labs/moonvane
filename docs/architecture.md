@@ -96,7 +96,9 @@ control protocol (`PoolMainMsg` and `PoolHostMsg` in `@kladler/core/protocol`). 
 port and reports `exit`. If a session still ignores `stop` past 5 s (`KILL_MS`), `SessionPool` sends `SIGKILL` to the
 pool process and its descendants only when no sibling session is active in that pool; when siblings remain active, it
 detaches the hung handle and warns in the log so sibling sessions stay alive
-([decision 0031](decisions/0031-session-host-seam-and-pool-termination.md)). Quitting disposes the shared pool process.
+([decision 0031](decisions/0031-session-host-seam-and-pool-termination.md)). On `stop` a session interrupts Claude
+Code's turn, but only while one runs, then ends the CLI: a CLI still starting never answers an interrupt.
+Quitting stops every session, waits up to 3 s for them to exit, then disposes the shared pool process.
 The logs note each step. Quitting denies the cards still open and cancels blocking surfaces. On macOS, closing the
 window only hides it: sessions and their cards keep running, and the Dock icon shows the window again. Elsewhere,
 closing quits.
@@ -156,6 +158,8 @@ The window keeps one `SessionView` per session (`SessionViews`). A view mounts t
 then stays, hidden, so switching preserves surface UI state and drafts; a hidden view's hotkeys and alerts are off.
 Views the window doesn't show at first paint load on first use through React's `lazy`, and `scripts/bundle-budget.ts`
 holds the largest chunk to its budget ([decision 0021](decisions/0021-performance-budgets.md)).
+A started session's first message (`SessionViews.sendFirst`) waits until the window's list shows the session running:
+main sends that list before it answers the start, but a busy machine can deliver the answer first.
 
 **Native DSL surfaces.** Claude opens, patches and closes interactive views over AG-UI using `@kladler/dsl`
 ([DSL surfaces](reference/dsl-surfaces.md), [decision 0033](decisions/0033-agui-dsl-surfaces.md)). Stage and pane

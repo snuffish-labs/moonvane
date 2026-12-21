@@ -431,8 +431,9 @@ export class Agent {
     this.wake?.();
   }
 
+  /** Interrupts the running turn. With none it asks nothing: a CLI that hasn't finished starting never answers. */
   async interrupt(): Promise<void> {
-    if (this.q && !this.closed) await this.q.interrupt().catch(() => undefined);
+    if (this.q && !this.closed && this.busy) await this.q.interrupt().catch(() => undefined);
   }
 
   /** Stops one subagent (its task id), not the turn; it ends with a task_notification of status stopped. */

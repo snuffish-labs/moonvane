@@ -171,7 +171,7 @@ mockup-vs-build side-by-side (rule 13 in `AGENTS.md`). The full list of gaps is 
     ready, how alerts arrive.
 - ✓ **MM5. Needs you** (*Answer from the queue*), **Review** (*Review changes*) and **Pull requests** (*Pull
   requests inbox*), one PR each (PRs 176, 173, 177). Gaps the data can't fill yet are each PR's Follow-ups.
-- [ ] **MM6. Settings** (*Settings · Appearance*, *Settings · Needs you*, page F settings boards).
+- ✓ **MM6. Settings** (*Settings · Appearance*, *Settings · Needs you*, page F settings boards).
   - [x] **MM6a. The frame:** each section's icon, the boards' order (Accounts after Permissions), "Saved as you
     change" with the file's path, and Klådler · About at the list's foot.
   - [x] **MM6b. Appearance:** Text size ✓ (a zoom on every window; Custom takes any percent from 75 to 150), Dock icon ✓ (Auto, Mocha, Latte), Reduce motion ✓ (System, On: Chromium can't force it off), Working spinner ✓ (Twinkle, Orbit, Still), Density ✓
@@ -181,7 +181,7 @@ mockup-vs-build side-by-side (rule 13 in `AGENTS.md`). The full list of gaps is 
   - [x] **MM6d. Needs you & alerts and Accounts**: on/off rows drawn as the boards' switch ✓; then, as their boards, the rows whose features exist (what counts, the
     bounce, sound, quiet hours; what Claude can read per account). Left for features that don't exist yet: Done unseen,
     Work item text, Pipeline logs, Teammates' comments in Activity; Order, Sound and Quiet hours as select menus.
-  - Visual Companion's section shows vc's real options (S5f); the board's rows wait for theirs.
+  - ✓ Visual Companion's section went with vc ([decision 0033](../decisions/0033-agui-dsl-surfaces.md)).
 - ✓ **MM7. Board renders and `npm run compare`**: the boards rendered to PNG in the repo (`docs/design/boards`), a
   script that shoots the build with the same example data and writes side-by-sides, uploaded by CI with each PR.
   Today it covers First, C-queue and V-PRs; boards that need a running session (C-session, C-new, V-Review) or the
