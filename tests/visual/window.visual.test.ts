@@ -706,9 +706,6 @@ describe("the chat in two sides", () => {
     }));
     expect(wide.cut).toBe(false);
     expect(wide.text).toBeLessThanOrEqual(680);
-    // The large preview opens inside the answer, and still fills the window but for its margin.
-    await answer.getByRole("button", { name: /^Open/ }).first().click();
-    expect((await page.getByRole("dialog", { name: "File preview" }).boundingBox())?.width).toBe(1440 - 2 * 32);
     await page.close();
   });
 

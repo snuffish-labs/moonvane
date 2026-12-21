@@ -30,7 +30,7 @@
 .kd-read > .kd-md {
   font: 400 var(--text-md) / var(--leading-read) var(--font-ui);
 }
-/* Code and tables may be wider than text reads well, and a code block's preview opens in here too. */
+/* Code and tables may be wider than text reads well. */
 .kd-read > .kd-md > :is(p, ul, ol, blockquote, h1, h2, h3, h4, h5, h6) {
   max-width: var(--chat-text);
 }
