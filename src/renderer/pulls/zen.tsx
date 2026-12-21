@@ -17,12 +17,15 @@ const zenPulls = new Set<string>();
 const isZenKey = (e: KeyboardEvent) =>
   e.key === "Z" && e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey && !typing(e.target);
 
+/** What zen mode hides, or shows again in the full header's place. */
+const HIDES = ".kd-pull-head, .kd-pull-tabs, .kd-pull-walk, .kd-pull-rail";
+
 /** Esc alone, which leaves zen before it leaves the review. */
 const isEsc = (e: KeyboardEvent) => e.key === "Escape" && !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey;
 
 /**
  * The review `key`'s zen mode: ⇧Z and Space z toggle it, Esc leaves it. Below 960px (`narrow`) the review is one
- * column already, so it does nothing. `refocus` gives the review the focus back once what had it hides.
+ * column already, so it does nothing. `refocus` gives the review the focus when what had it hides.
  */
 export function useZen(key: string, narrow: boolean, refocus: () => void) {
   const [on, setOn] = useState(() => zenPulls.has(key));
@@ -34,8 +37,10 @@ export function useZen(key: string, narrow: boolean, refocus: () => void) {
   };
   const toggle = () => {
     if (narrow) return;
+    // Only what is about to hide gives the focus back to the review: focusing it again from a key would ring it.
+    const hiding = document.activeElement?.closest(HIDES);
     set(!on);
-    refocus();
+    if (hiding) refocus();
   };
   // Space z comes from the window's leader as an event; the listener reads the latest toggle through a ref.
   const latest = useRef(toggle);

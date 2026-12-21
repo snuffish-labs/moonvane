@@ -1208,7 +1208,13 @@ describe("the pull request inbox", () => {
       ].map((p) => p !== null);
     const zen = () => onReviewing.mock.lastCall?.[0]?.zen;
     expect([panels(), zen()]).toEqual([[true, true, true], false]);
-    fireEvent.keyDown(review, { key: "Z", shiftKey: true });
+    // From a row of the walkthrough, which hides, the focus goes to the review, so its keys still work.
+    const row = within(screen.getByRole("navigation", { name: "Changed files" })).getByRole("button", {
+      name: /card\.ts/,
+    });
+    row.focus();
+    fireEvent.keyDown(row, { key: "Z", shiftKey: true });
+    expect(document.activeElement).toBe(review);
     // One line: the id, the title, where you are, and the way out.
     const head = within(review).getByRole("heading", { name: "Change 759" }).closest("header") as HTMLElement;
     expect([panels(), zen()]).toEqual([[false, false, false], true]);
