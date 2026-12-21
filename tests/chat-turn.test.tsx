@@ -8,6 +8,7 @@ import { ClaudeTurn } from "../src/renderer/chat/ClaudeTurn.js";
 import {
   finalReplies,
   groupTurns,
+  nowDoing,
   type ToolCall,
   toolLine,
   toolResults,
@@ -90,6 +91,24 @@ describe("finalReplies", () => {
     ];
     expect([...finalReplies(messages, true)]).toEqual(["a1:2"]);
     expect([...finalReplies(messages, false)]).toEqual(["a1:2", "a2:0"]);
+  });
+});
+
+describe("nowDoing", () => {
+  const called = (name: string, description: string): ToolCall => ({
+    type: "tool-call",
+    id: "c",
+    name,
+    arguments: "",
+    input: { description },
+    state: "input-complete",
+  });
+
+  it("takes a command's or an agent's own words, cut when long, and no other tool's", () => {
+    expect(nowDoing(called("Bash", "Running the tests"))).toBe("Running the tests");
+    expect(nowDoing(called("Agent", "Find every price"))).toBe("Find every price");
+    expect(nowDoing(called("Bash", "x".repeat(200)))).toHaveLength(121);
+    expect(nowDoing(called("mcp__tracker__create_issue", "A whole issue"))).toBe("Running create_issue");
   });
 });
 

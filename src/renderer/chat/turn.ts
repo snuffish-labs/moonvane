@@ -44,11 +44,14 @@ function toolInput(call: ToolCall): Record<string, unknown> {
   }
 }
 
+const cut = (s: string) => (s.length > MAX_DETAIL ? `${s.slice(0, MAX_DETAIL)}…` : s);
 const text = (value: unknown) => (typeof value === "string" && value ? value : undefined);
 
 /** What a running call does, in Claude's own words where it gave some: `Running the tests`, else `Running Bash`. */
 export function nowDoing(call: ToolCall): string {
-  return text(toolInput(call).description) ?? `Running ${shortName(call.name)}`;
+  // Only these tools' description says what the call does; an issue tracker's is the whole issue.
+  const own = call.name === "Bash" || AGENT_TOOLS.has(call.name) ? text(toolInput(call).description) : undefined;
+  return own ? cut(own) : `Running ${shortName(call.name)}`;
 }
 
 /** The black-box text of a call: its command, path or a short summary of its input. */
@@ -64,8 +67,7 @@ export function toolLine(call: ToolCall): string {
   if (AGENT_TOOLS.has(call.name) && text(input.description)) {
     return [call.name, text(input.subagent_type), text(input.description)].filter(Boolean).join(" · ");
   }
-  const full = detail(input);
-  return `${call.name} · ${full.length > MAX_DETAIL ? `${full.slice(0, MAX_DETAIL)}…` : full}`;
+  return `${call.name} · ${cut(detail(input))}`;
 }
 
 /** `mcp__server__tool` → `tool`, for a group's tally. */

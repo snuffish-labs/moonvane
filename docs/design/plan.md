@@ -931,7 +931,7 @@ Two sides* ([decision 0046](../decisions/0046-chat-in-two-sides.md)); tracking i
 - ✓ **CT1.** Know when each turn started and how it ended
   ([#937](https://github.com/snuffish-labs/moonvane/issues/937)).
 
-- **CT2.** Lay the chat out in two sides
+- ✓ **CT2.** Lay the chat out in two sides
   ([#938](https://github.com/snuffish-labs/moonvane/issues/938)).
 
 - **CT3.** Everything of yours on your side: `! <cmd>` runs, images, replies from a surface

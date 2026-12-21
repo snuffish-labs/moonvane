@@ -151,11 +151,13 @@ export function ChatLog(props: ChatLogProps) {
     return (
       <div key={t.user?.id ?? "before"} className="kd-turn">
         <div className="kd-turn-mine">
-          {t.user && <h3 className="kd-sr-only">You</h3>}
-          {t.user && message(t.user)}
-          {mine.map(message)}
-          {isRunning && <Working since={t.info?.startedAt ?? busySince} onStop={props.onStop} />}
-          {t.info && <Ending info={t.info} />}
+          <div className="kd-turn-stick">
+            {t.user && <h3 className="kd-sr-only">You</h3>}
+            {t.user && message(t.user)}
+            {mine.map(message)}
+            {isRunning && <Working since={t.info?.startedAt ?? busySince} onStop={props.onStop} />}
+            {t.info && <Ending info={t.info} />}
+          </div>
         </div>
         <div className="kd-turn-claude">
           {(isRunning || claudes.length > 0) && <h3 className="kd-sr-only">Claude</h3>}
@@ -172,15 +174,17 @@ export function ChatLog(props: ChatLogProps) {
       {/* Its own row, so a card keeps what is typed in it when a new turn starts above. */}
       <div className="kd-turn kd-turn-tail">
         <div className="kd-turn-mine">
-          {props.queued.map((q) => (
-            <div key={q.id} className="kd-msg-queued">
-              <h3 className="kd-queued-label">Queued</h3>
-              <div className="kd-msg kd-msg-user">{q.text}</div>
-              <Button variant="secondary" onClick={() => props.onSendNow(q.id)}>
-                Send now
-              </Button>
-            </div>
-          ))}
+          <div className="kd-turn-stick">
+            {props.queued.map((q) => (
+              <div key={q.id} className="kd-msg-queued">
+                <h3 className="kd-queued-label">Queued</h3>
+                <div className="kd-msg kd-msg-user">{q.text}</div>
+                <Button variant="secondary" onClick={() => props.onSendNow(q.id)}>
+                  Send now
+                </Button>
+              </div>
+            ))}
+          </div>
         </div>
         <div className="kd-turn-claude">
           {messages.length === 0 && !working && (

@@ -43,6 +43,7 @@ describe("UserMessage", () => {
 
   it("shows their ``` blocks in the code view, with Copy and Open", () => {
     render(<UserMessage message={you([{ type: "text", content: "Fix:\n```ts\nlet a;\n```" }])} />);
+    fireEvent.click(screen.getByRole("button", { name: "1 more paragraph" }));
     expect(screen.getByRole("button", { name: "Copy" })).toBeTruthy();
     expect(screen.getByRole("button", { name: /^Open/ })).toBeTruthy();
   });

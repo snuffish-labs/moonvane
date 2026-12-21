@@ -131,6 +131,15 @@ describe("ChatLog", () => {
     expect(rows()[0]).toEqual(["YouGoRewind to hereAlso thisRewind to here", "ClaudeHmBothPreview"]);
   });
 
+  it("folds your message to its first paragraph, and opens the rest", () => {
+    log({ messages: [you("u", "Fix it.\n\nEverywhere.\n```ts\nvat()\n```\nThanks")], onRewind: undefined });
+    expect(rows()[0]?.[0]).toBe("YouFix it.3 more paragraphs");
+    fireEvent.click(screen.getByRole("button", { name: "3 more paragraphs" }));
+    expect(rows()[0]?.[0]).toMatch(/Everywhere\..*vat\(\).*Thanks.*Show less$/s);
+    fireEvent.click(screen.getByRole("button", { name: "Show less" }));
+    expect(screen.queryByText(/Everywhere/)).toBeNull();
+  });
+
   it("keeps what is typed in a card when a new turn starts", () => {
     const cards = <input aria-label="Other" />;
     const props = { busy: false, working: false, starters: [], queued: [], cards, onRewind: undefined };
@@ -254,6 +263,7 @@ describe("your message's menu", () => {
 
   it("leaves a right-click on one of its code blocks to the code block's own menu", () => {
     log({ messages: [you("u", "Run\n```sh\nls\n```")] });
+    fireEvent.click(screen.getByRole("button", { name: "1 more paragraph" }));
     rightClick(document.querySelector(".kd-code-body") as Element);
     expect(screen.getAllByRole("menu")).toHaveLength(1);
     expect(screen.getByRole("menu", { name: "sh" })).toBeTruthy();

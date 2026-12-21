@@ -651,6 +651,21 @@ describe("a surface in Needs you", () => {
   );
 });
 
+/** The answer grows past the chat, and the log follows it: whether Stop is still in view. */
+async function stopInViewAfterLongAnswer(page: Page): Promise<boolean> {
+  await page
+    .locator(".kd-turn-claude p")
+    .last()
+    .evaluate((p) => {
+      p.textContent = "More of the answer. ".repeat(600);
+    });
+  const chat = page.locator(".kd-chat");
+  await chat.evaluate((log) => log.scrollTo(0, log.scrollHeight));
+  const [log, stop] = await Promise.all([chat.boundingBox(), page.getByRole("button", { name: /Stop/ }).boundingBox()]);
+  if (!log || !stop) throw new Error("Stop isn't shown");
+  return stop.y >= log.y && stop.y + stop.height <= log.y + log.height;
+}
+
 describe("the chat in two sides", () => {
   // The four widths the canvas draws: both sides from 540px, yours on top under it.
   it.each([
@@ -704,6 +719,7 @@ describe("the chat in two sides", () => {
         expect(t.claude.box.left).toBe(t.mine.box.right);
       }
     }
+    expect(await stopInViewAfterLongAnswer(page)).toBe(true);
     await page.close();
   });
 });
