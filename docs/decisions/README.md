@@ -40,6 +40,7 @@ the end of the [design base](../design/README.md#decisions-log) instead. How to 
 | [0031. Deepen the session host seam and isolate shared-pool termination](0031-session-host-seam-and-pool-termination.md) | Accepted | 2026-12-18 |
 | [0032. Code is coloured in a Web Worker with a token cache and hunk-first diffs](0032-shiki-worker.md) | Accepted | 2026-12-18 |
 | [0033. Replace Visual Companion with native AG-UI + DSL surfaces](0033-agui-dsl-surfaces.md) | Accepted | 2026-12-19 |
+| [0034. A file Claude names by its absolute path opens wherever it is](0034-claude-opens-absolute-paths.md) | Accepted | 2026-12-21 |
 
 ## Adding a record
 

@@ -67,7 +67,7 @@ sending to the page, which listens with `on`.
 | `review:done` | ask | `review.reviewed(sessionId)` | Moves Since my review to now. |
 | `review:lines` | ask | `review.lines(sessionId, blob)` | A file's lines, for the unchanged lines between hunks. |
 | `review:revert` | ask | `review.revert(sessionId, path, hunk)` | Takes one hunk back out of a file. |
-| `review:open` | ask | `review.open(sessionId, path, line)` | Opens a file in the session's folder in Antigravity, at a line; refused for a path outside the folder. |
+| `review:open` | ask | `review.open(sessionId, path, line)` | Opens a file in Antigravity, at a line: a relative path in the session's folder, refused when it leads outside it; an absolute path wherever it is, if it names a file ([decision 0034](../decisions/0034-claude-opens-absolute-paths.md)). |
 | `pulls:get` | ask | `pulls.onChange(fn, onError)` | The pull request inbox, once. |
 | `pulls:changed` | push | `pulls.onChange(fn, onError)` | The inbox again after each sync. |
 | `pulls:diff` | ask | `pulls.diff(pull, range?)` | A pull request's files, from Azure DevOps: every change, or from one push to another. |

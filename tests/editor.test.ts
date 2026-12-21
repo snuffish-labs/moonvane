@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { editorLink } from "../src/editor.js";
+import { editorLink, sessionEditorLink } from "../src/editor.js";
 
 describe("editorLink", () => {
   it("opens a file in its folder in Antigravity, at a line or at the top", () => {
@@ -50,5 +50,29 @@ describe("editorLink", () => {
     expect(() => editorLink(folder, "dangling.txt", 1)).toThrow(`isn't a file in ${folder}`);
     expect(() => editorLink(folder, "self", 1)).toThrow(`isn't a file in ${folder}`);
     expect(() => editorLink(folder, "loop-a", 1)).toThrow(`isn't a file in ${folder}`);
+  });
+});
+
+describe("sessionEditorLink", () => {
+  it("opens an absolute path Claude names anywhere on the disk, such as a screenshot outside the folder", () => {
+    const base = mkdtempSync(join(tmpdir(), "kladler-editor-"));
+    const folder = join(base, "repo");
+    const artifacts = join(base, "artifacts");
+    mkdirSync(folder);
+    mkdirSync(artifacts);
+    writeFileSync(join(artifacts, "1-mallar.png"), "png");
+
+    expect(sessionEditorLink(folder, join(artifacts, "1-mallar.png"), null)).toBe(
+      `antigravity-ide://file${join(artifacts, "1-mallar.png")}`,
+    );
+    expect(() => sessionEditorLink(folder, join(artifacts, "missing.png"), null)).toThrow(
+      `${join(artifacts, "missing.png")} isn't a file`,
+    );
+    expect(() => sessionEditorLink(folder, artifacts, null)).toThrow(`${artifacts} isn't a file`);
+  });
+
+  it("keeps a relative path inside the session's folder", () => {
+    expect(sessionEditorLink("/r", "src/a.ts", 4)).toBe("antigravity-ide://file/r/src/a.ts:4");
+    expect(() => sessionEditorLink("/r", "../etc/passwd", 1)).toThrow("isn't a file in /r");
   });
 });
