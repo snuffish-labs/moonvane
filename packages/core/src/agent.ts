@@ -13,6 +13,7 @@ import {
 import { EventType, type StreamChunk } from "@tanstack/ai";
 import { type AgentSdkMessage, translateSdkStream } from "@tanstack/ai-claude-code";
 import { Channel, normalizeResult, toAgentSdk } from "./agui.js";
+import { type BackgroundTask, BackgroundTaskTracker } from "./background-tasks.js";
 import { assertAccount, assertSubscription } from "./env.js";
 import { type Feature, featureOptions } from "./feature.js";
 import {
@@ -88,6 +89,8 @@ export type AgentEvents = {
   onSubagent?: (subagent: SubagentInfo) => void;
   /** A subagent made the tool call `toolUseId` (AskerIndex). */
   onSubagentCall?: (toolUseId: string, taskId: string) => void;
+  /** What runs beside the turns, and what recently ended, whenever it changes. */
+  onBackgroundTasks?: (tasks: BackgroundTask[]) => void;
 };
 
 /** True for a message a subagent produced: it belongs to its Agent tool call, not to a turn. */
@@ -198,6 +201,7 @@ export class Agent {
   private tail: Promise<void> = Promise.resolve();
   sessionId: string | null = null;
   private subagents: SubagentTracker;
+  private tasks: BackgroundTaskTracker;
 
   constructor(
     private cfg: AgentConfig,
@@ -209,6 +213,7 @@ export class Agent {
       undefined,
       (call, task) => this.events.onSubagentCall?.(call, task),
     );
+    this.tasks = new BackgroundTaskTracker((tasks) => this.events.onBackgroundTasks?.(tasks));
   }
 
   private async *input(): AsyncIterable<SDKUserMessage> {
@@ -307,10 +312,12 @@ export class Agent {
       }
       this.abortTurns(new Error("Claude Code stopped."));
       this.subagents.stopAll();
+      this.tasks.stopAll();
       this.events.onExit();
     } catch (e) {
       this.abortTurns(e as Error);
       this.subagents.stopAll();
+      this.tasks.stopAll();
       if (this.closed) this.events.onExit();
       else this.events.onExit(e as Error);
     }
@@ -330,6 +337,7 @@ export class Agent {
     }
     this.onUsageMessage(msg);
     this.subagents.handle(msg);
+    this.tasks.handle(msg);
     this.routeToTurn(msg);
     if (msg.type === "result") this.setBusy(false);
     return true;

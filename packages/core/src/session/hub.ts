@@ -5,6 +5,7 @@ import { randomUUID } from "node:crypto";
 import { EventType, type StreamChunk, type UIMessage } from "@tanstack/ai";
 import type { UsageUpdate } from "../agent.js";
 import { STOPPED_CODE } from "../agui.js";
+import type { BackgroundTask } from "../background-tasks.js";
 import { CardBroker } from "../cards.js";
 import { type Clock, realClock } from "../lifecycle.js";
 import {
@@ -128,6 +129,7 @@ export class SessionHub {
   private settings: SettingsController;
   private subagents: SubagentController;
   private agent: SessionAgent | null = null;
+  private backgroundTasks: BackgroundTask[] = [];
   private busy = false;
   private stopped = false;
   private bashRun: AbortController | null = null;
@@ -176,7 +178,8 @@ export class SessionHub {
       hub: core,
       ...(opts.onHostMsg ? { onHostMsg: opts.onHostMsg } : {}),
       onRecord: (rec) => this.recordSurface(rec),
-      readFeed: (name) => readFeed(name, this.opts.context.cwd, this.mainFeeds),
+      readFeed: (name) =>
+        readFeed(name, { cwd: this.opts.context.cwd, main: this.mainFeeds, tasks: this.backgroundTasks }),
       now: () => this.clock.now(),
     });
     this.settings = new SettingsController(core, opts.settings);
@@ -269,6 +272,10 @@ export class SessionHub {
 
   setCommands(commands: SlashCommandInfo[]): void {
     this.status.setCommands(commands);
+  }
+
+  setBackgroundTasks(tasks: BackgroundTask[]): void {
+    this.backgroundTasks = tasks;
   }
 
   setSubagent(subagent: SubagentInfo): void {

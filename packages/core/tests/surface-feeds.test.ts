@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { FeedName, JsonValue } from "@moonvane/dsl";
 import { describe, expect, it, vi } from "vitest";
+import type { BackgroundTask } from "../src/background-tasks.js";
 import type { HostPort } from "../src/pool.js";
 import type { HostMsg } from "../src/protocol.js";
 import { connectHostPort } from "../src/session/host-port.js";
@@ -348,5 +349,27 @@ describe("a surface with feeds in a session", () => {
     fromMain({ type: "feed", ask: 2, value: { pulls: ["old"] } });
     fromMain({ type: "feed", ask: 3, value: { pulls: ["new"] } });
     await vi.waitFor(() => expect(data()).toEqual({ azdo: { prChecks: { pulls: ["new"] } } }));
+  });
+
+  it("shows the session's background tasks", async () => {
+    const { clock } = fakeClock();
+    const hub = new SessionHub({ context: { cwd: "/tmp", sessionId: "s-1", forkOf: null }, clock });
+    const task: BackgroundTask = {
+      id: "t1",
+      kind: "shell",
+      description: "Run the tests",
+      status: "running",
+      startedAt: "2026-12-21T10:00:00.000Z",
+      endedAt: null,
+      summary: null,
+    };
+    const ended: BackgroundTask = { ...task, id: "t2", status: "failed", endedAt: task.startedAt };
+    hub.setBackgroundTasks([ended, task]);
+    await hub.surfaces.broker.open({ dsl: DSL.replace('git.status"]', 'process.task"]') });
+    await vi.waitFor(() =>
+      expect(hub.surfaces.broker.snapshot()[0]?.data).toEqual({
+        process: { task: { running: 1, tasks: [ended, task] } },
+      }),
+    );
   });
 });

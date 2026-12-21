@@ -186,7 +186,7 @@ answered pills once resolved. `SessionHub` appends surface snapshots and outcome
 `~/.moonvane/surfaces/<sessionId>.jsonl` so reopening a session or inspecting History replays past surfaces natively. A
 surface can name feeds, such as `git.status`, that the session host reads on a timer and pushes into its data without a
 turn for Claude ([decision 0045](decisions/0045-surface-feeds.md)). For `azdo.prChecks` it asks main, which answers from
-the PR inbox.
+the PR inbox. `process.task` shows the background tasks Claude Code reports to the session host.
 
 **Isolation.** Every window has `contextIsolation`, `sandbox` and no Node; the preload (`src/preload.cts`) exposes a
 typed bridge, and main answers each channel only for the frame and page it belongs to. Top-level navigation stays on

@@ -14,7 +14,7 @@ export const ACTION_VERBS = ["set", "toggle", "emit", "open-file", "open-review"
 export type ActionVerb = (typeof ACTION_VERBS)[number];
 
 /** The live host data a surface may ask for in `feeds=[...]`; `git.status` fills `$data.git.status`. */
-export const FEED_NAMES = ["git.status", "git.diffStat", "azdo.prChecks"] as const;
+export const FEED_NAMES = ["git.status", "git.diffStat", "azdo.prChecks", "process.task"] as const;
 export type FeedName = (typeof FEED_NAMES)[number];
 
 const ACTION_VERB_SET: ReadonlySet<string> = new Set(ACTION_VERBS);
