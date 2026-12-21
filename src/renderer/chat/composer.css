@@ -1,0 +1,157 @@
+/* The message box (DESIGN.md "Message box"): a band on your colour under both sides of the chat. */
+.kd-column {
+  container: kd-column / inline-size;
+}
+.kd-composer {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4) var(--space-4) var(--space-4) var(--space-6);
+  background: var(--pick-surface);
+  color: var(--fg);
+}
+
+/* Messages sent while Claude works. More than a few scroll, so they never push the log out of the chat. */
+.kd-queued {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  max-height: var(--composer-h);
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+.kd-queued > li {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4);
+  border: var(--rule) dashed var(--line-control);
+  border-radius: var(--radius-2);
+}
+.kd-queued-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+.kd-queued-label {
+  font: 400 var(--text-sm) / var(--leading-base) var(--font-ui);
+}
+.kd-queued-words {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font: 600 var(--text-md) / var(--leading-base) var(--font-ui);
+  overflow-wrap: anywhere;
+}
+
+.kd-composer-frame {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-3) var(--space-3) var(--space-4);
+  border: var(--rule) solid var(--line-control);
+  border-radius: var(--radius-2);
+  background: var(--surface-raised);
+}
+.kd-composer-frame:has(.kd-composer-box:focus) {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: calc(-1 * var(--rule));
+}
+.kd-composer-frame[data-shell] {
+  border-color: var(--waiting);
+  outline: var(--rule) solid var(--waiting);
+}
+.kd-composer-frame[data-shell]:has(.kd-composer-box:focus) {
+  outline: var(--focus-width) solid var(--waiting);
+}
+.kd-composer-frame[data-stopped="true"] {
+  padding: var(--space-2) var(--space-4);
+  border-color: var(--line-frame);
+  background: none;
+}
+.kd-composer-stopped {
+  margin: 0;
+  font: 400 var(--text-md) / var(--leading-base) var(--font-ui);
+}
+.kd-composer-row {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+}
+.kd-composer-box {
+  flex: 1;
+  box-sizing: border-box;
+  min-width: 0;
+  /* One line, growing with the text and the chat's width; ui-sdk gives a textarea five lines at rest. */
+  field-sizing: content;
+  min-height: 0;
+  max-height: var(--composer-h);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--fg);
+  font: 400 var(--text-md) / var(--leading-base) var(--font-ui);
+  resize: none;
+}
+.kd-composer-box::placeholder {
+  color: var(--fg-3);
+}
+.kd-composer-box:focus {
+  outline: none;
+}
+.kd-composer-frame[data-shell] .kd-composer-box {
+  font-family: var(--font-mono);
+  font-size: var(--text-base);
+}
+.kd-composer-row > .kd-kbd {
+  color: var(--fg-3);
+}
+.kd-composer-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+.kd-composer-hint {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-4);
+  min-width: 0;
+  color: var(--fg-2);
+  font-size: var(--text-sm);
+  line-height: var(--leading-base);
+}
+
+/* A pasted image waiting under the text, with × beside it to remove it. */
+.kd-attachments {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.kd-attachment {
+  display: flex;
+  align-items: flex-start;
+}
+.kd-attachment .kd-thumb > img {
+  max-width: calc(2 * var(--space-12));
+  max-height: calc(2 * var(--space-12));
+}
+
+/* A container query can't read a token, so its 540px is written out, as in turn.css. */
+@container kd-column (max-width: 540px) {
+  .kd-composer {
+    padding: var(--space-3) var(--space-4);
+  }
+  .kd-composer-hint {
+    column-gap: var(--space-2);
+  }
+  .kd-composer-hint-wide {
+    display: none;
+  }
+}

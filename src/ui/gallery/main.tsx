@@ -8,6 +8,7 @@ import "../components.css";
 import "../../renderer/chat/chat.css";
 import "../../renderer/chat/reading.css";
 import "../../renderer/chat/turn.css";
+import "../../renderer/chat/composer.css";
 import "../../renderer/chat/mine.css";
 import "../../renderer/window/window.css";
 import "../../renderer/review/review.css";
@@ -227,7 +228,8 @@ const changes: FileDiff[] = [
   { path: "assets/icon.png", status: "modified", binary: true, added: 0, removed: 0, blob: "gallery2", hunks: [] },
 ];
 
-function GalleryComposer({ start }: { start: string }) {
+function GalleryComposer(props: { start: string; stopped?: boolean; queued?: { id: string; text: string }[] }) {
+  const { start, stopped = false, queued = [] } = props;
   const [value, setValue] = useState(start);
   const [problem, setProblem] = useState("");
   const images = useAttachments(setProblem);
@@ -241,7 +243,10 @@ function GalleryComposer({ start }: { start: string }) {
           setValue("");
         }}
         onEscape={() => false}
-        disabled={false}
+        disabled={stopped}
+        stopped={stopped}
+        queued={queued}
+        onSendNow={() => undefined}
         commands={commands}
         history={["Read the shell first"]}
         attachments={images.attachments}
@@ -1087,12 +1092,8 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
           ]}
           onStarter={() => undefined}
           cards={null}
-          queued={[]}
-          onSendNow={() => undefined}
         />
         <ChatLog
-          queued={[{ id: "q1", text: "Also keep the old route working" }]}
-          onSendNow={() => undefined}
           messages={[finished, turn, command, { ...turn, id: "running", parts: turn.parts.slice(0, 4) }]}
           busy
           working
@@ -1177,6 +1178,8 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
       <div className="gallery-composers">
         <GalleryComposer start="" />
         <GalleryComposer start="! npm run lint" />
+        <GalleryComposer start="" queued={[{ id: "q1", text: "Also keep the old route working" }]} />
+        <GalleryComposer start="" stopped />
       </div>
       <h2 className="gallery-caps">NEW SESSION SHEET</h2>
       <div className="gallery-row">

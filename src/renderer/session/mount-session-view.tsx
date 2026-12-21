@@ -244,6 +244,7 @@ function MountedSession({
                 busy: snap.state.busy,
                 working,
                 live,
+                stopped: snap.state.stopped,
                 draft,
                 setDraft,
                 send: sendMessage,
