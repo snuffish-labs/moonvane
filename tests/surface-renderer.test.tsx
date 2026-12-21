@@ -300,6 +300,14 @@ const c = a + b;
     expect(onReply.mock.calls[0]?.[1]).toContain('comment @snip:2 "Name it total"');
   });
 
+  it("shows a list or object bound to a code body as its JSON", () => {
+    const dsl = 'surface "bound-json" title="Bound" { code id="cfg" lang=json value=$data.config }';
+    const { container } = render(<SurfaceRenderer dsl={dsl} data={{ config: { retries: 3, tags: ["a"] } }} />);
+    const lines = [...container.querySelectorAll(".kd-surf-pre")].map((pre) => pre.textContent ?? "").join("");
+    expect(lines).toContain('"retries": 3');
+    expect(lines).not.toContain("[object Object]");
+  });
+
   it("switches between Previous, Current, and Diff views and lists removed nodes", () => {
     const v1 = parseAndValidateSurface('surface "s" title="S" { text id="keep" "Old"\n text id="gone" "Removed copy" }')
       .surface!;
