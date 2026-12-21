@@ -446,9 +446,11 @@ describe.skipIf(process.platform === "win32")("SessionPool's real kill of a hung
     }
   });
 
-  /** A shell with a sleeping child and a shell with one of its own: a wedged pool host and what it started. */
+  /** A sleeping host with a sleeping child and a sleeper with one of its own: a wedged pool host and what it started. */
   async function wedgedHost() {
-    const sh = spawn("sh", ["-c", 'sleep 60 & sh -c "sleep 60 & wait" & wait'], { stdio: "ignore" });
+    // exec, not wait: a shell waiting on its children exits by itself once they die, so a host the load delays
+    // between the children's SIGKILL and its own would end with a code (#853). A wedged host never ends by itself.
+    const sh = spawn("sh", ["-c", 'sleep 60 & sh -c "sleep 60 & exec sleep 60" & exec sleep 60'], { stdio: "ignore" });
     const pid = sh.pid as number;
     spared.push(pid);
     const exited = new Promise<NodeJS.Signals | null>((resolve) => sh.on("exit", (_code, signal) => resolve(signal)));
