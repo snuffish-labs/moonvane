@@ -68,6 +68,14 @@ describe("phaseOf", () => {
 });
 
 describe("ChatLog", () => {
+  it("puts a finished turn's result on top of Claude's side, once", () => {
+    const asked = { ...you("u", "Fix it"), metadata: { mvTurn: { startedAt: 1, endedAt: 2, end: "done" } } };
+    const { container } = log({ messages: [asked, claude("a", [said("Looking."), bash, said("Fixed it.\n\nMore.")])] });
+    expect(screen.getAllByText("Fixed it.")).toHaveLength(1);
+    const title = screen.getByRole("heading", { name: "Fixed it." });
+    expect(container.querySelector(".kd-turn-claude > .kd-sr-only")?.nextElementSibling?.contains(title)).toBe(true);
+  });
+
   it("shows messages sent while Claude works on your side after the running turn, until they go", () => {
     const { rerender } = log({
       messages: [you("u", "Go"), claude("a", [said("On it")])],
