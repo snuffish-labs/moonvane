@@ -1,6 +1,7 @@
 import type { InboxPull, SuggestedComment } from "@moonvane/azure-devops/protocol";
-import { type KeyboardEvent, type ReactNode, useEffect, useState } from "react";
-import { DraftComment } from "../../ui/components/Comment.js";
+import { type KeyboardEvent, type ReactNode, useEffect, useLayoutEffect, useState } from "react";
+import { DraftComment, FoldedDraft } from "../../ui/components/Comment.js";
+import { Spark } from "../../ui/components/Spark.js";
 import type { Spot } from "../review/comments.js";
 import { readHandled, suggestionKey, writeHandled } from "./handled-suggestions.js";
 
@@ -22,7 +23,8 @@ type Options = {
 /**
  * Claude's suggested comments from its first read of this push (plan M3 T4b), as dashed drafts only you see: under
  * their line, or above the files when the diff doesn't show it. Each one is added to your drafts (A), edited first (E)
- * or discarded (X); N goes to the next. Handled ones don't come back for this push.
+ * or discarded (X); N goes to the next. Under its line, one shows folded until it is current (plan RX10), and a Spark in
+ * the gutter marks the line. Handled ones don't come back for this push.
  */
 export function useSuggestions({ pull, pullKey, ready, isShown, onAdd, onError }: Options) {
   const at = `${pullKey}@${pull.head}`;
@@ -37,6 +39,13 @@ export function useSuggestions({ pull, pullKey, ready, isShown, onAdd, onError }
       onError(`Couldn't read which suggestions you handled: ${errorText(err)}`);
     }
   }, [at]);
+
+  // The focus brought the folded line into view; the card it unfolds to is taller.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: another current suggestion is why it scrolls.
+  useLayoutEffect(() => {
+    // In braces: Chromium's returns a promise, which React would take for the effect's cleanup.
+    document.activeElement?.closest("[data-suggestion]")?.scrollIntoView?.({ block: "nearest" });
+  }, [current]);
 
   const offered =
     pull.firstRead?.state === "read" ? pull.firstRead.read.comments.filter((c) => !handled.has(suggestionKey(c))) : [];
@@ -56,55 +65,75 @@ export function useSuggestions({ pull, pullKey, ready, isShown, onAdd, onError }
     onAdd({ ...c, text });
     handle(c);
   };
-  const edit = (c: SuggestedComment) => setEditing({ key: suggestionKey(c), text: c.text });
+  const edit = (c: SuggestedComment) => {
+    setCurrent(suggestionKey(c));
+    setEditing({ key: suggestionKey(c), text: c.text });
+  };
 
   const card = (c: SuggestedComment, where: boolean) => {
     const key = suggestionKey(c);
     const text = editing?.key === key ? editing.text : null;
+    // One being edited stays open, so what you typed doesn't go out of sight.
+    const folded = !where && current !== key && text === null;
     return (
-      <div
+      <section
         key={key}
+        aria-label={`Claude's suggestion on line ${c.line}`}
         className="kd-review-suggestion"
         data-suggestion={key}
         data-current={current === key}
         tabIndex={-1}
+        // N, ]s and a click on the folded line all land here: the one with the focus is current.
+        onFocus={(e) => e.target === e.currentTarget && setCurrent(key)}
       >
-        <DraftComment onAdd={() => add(c)} onEdit={() => edit(c)} onDiscard={() => handle(c)}>
-          {where && (
-            <p className="kd-review-thread-where">
-              {c.path}, line {c.line}
-            </p>
-          )}
-          {text === null ? (
-            <p className="kd-review-comment">{c.text}</p>
-          ) : (
-            <textarea
-              className="kd-review-input"
-              aria-label={`Edit the suggestion on ${c.path} line ${c.line}`}
-              // biome-ignore lint/a11y/noAutofocus: the box opens because the user asked to edit in it.
-              autoFocus
-              value={text}
-              onChange={(e) => setEditing({ key, text: e.target.value })}
-              onKeyDown={(e) => {
-                // The review's own keys (A, E, X, N, V) are letters typed here.
-                e.stopPropagation();
-                if (e.key === "Escape") setEditing(null);
-                if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
-                  e.preventDefault();
-                  add(c);
-                }
-              }}
-            />
-          )}
-        </DraftComment>
-      </div>
+        {folded ? (
+          <FoldedDraft
+            text={c.text}
+            onOpen={(e) => e.currentTarget.closest<HTMLElement>("[data-suggestion]")?.focus()}
+          />
+        ) : (
+          <DraftComment onAdd={() => add(c)} onEdit={() => edit(c)} onDiscard={() => handle(c)}>
+            {where && (
+              <p className="kd-review-thread-where">
+                {c.path}, line {c.line}
+              </p>
+            )}
+            {text === null ? (
+              <p className="kd-review-comment">{c.text}</p>
+            ) : (
+              <textarea
+                className="kd-review-input"
+                aria-label={`Edit the suggestion on ${c.path} line ${c.line}`}
+                // biome-ignore lint/a11y/noAutofocus: the box opens because the user asked to edit in it.
+                autoFocus
+                value={text}
+                onChange={(e) => setEditing({ key, text: e.target.value })}
+                onKeyDown={(e) => {
+                  // The review's own keys (A, E, X, N, V) are letters typed here.
+                  e.stopPropagation();
+                  if (e.key === "Escape") setEditing(null);
+                  if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+                    e.preventDefault();
+                    add(c);
+                  }
+                }}
+              />
+            )}
+          </DraftComment>
+        )}
+      </section>
     );
   };
 
-  const inline = (spot: Spot): ReactNode =>
-    spot.removed
-      ? null
-      : offered.filter((c) => c.path === spot.path && c.line === spot.line).map((c) => card(c, false));
+  const on = (spot: Spot) => (spot.removed ? [] : offered.filter((c) => c.path === spot.path && c.line === spot.line));
+  const inline = (spot: Spot): ReactNode => on(spot).map((c) => card(c, false));
+  // Decorative: the suggestion under the line says it in words.
+  const mark = (spot: Spot): ReactNode =>
+    on(spot).length > 0 && (
+      <span className="kd-review-mark">
+        <Spark size={12} />
+      </span>
+    );
   const rest = ready ? offered.filter((c) => !isShown(c.path, c.line)) : [];
   const above: ReactNode = rest.length > 0 && (
     <section className="kd-review-conversation" aria-label="Claude's other suggestions">
@@ -134,15 +163,19 @@ export function useSuggestions({ pull, pullKey, ready, isShown, onAdd, onError }
   const keys = (inner: (e: KeyboardEvent) => void) => (e: KeyboardEvent) => {
     const key = e.key.toLowerCase();
     const action = ACTIONS[key];
-    const c = offered[Math.max(indexOf(e.target as Element), 0)];
+    const place = indexOf(e.target as Element);
+    const c = offered[Math.max(place, 0)];
+    // With none current, A and X would take the first: while that one is folded they open it, so nothing is added or
+    // discarded for good before you could read it.
+    const unread = place === -1 && c !== undefined && isShown(c.path, c.line) && key !== "e";
     // Letters typed in a box (your own comment, Post's sheet) are text, not keys.
     const typing = (e.target as Element).closest("input, textarea, [contenteditable]") !== null;
     const plain = !(typing || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey);
-    if (plain && c && key === "n") next(e.target as Element);
+    if (plain && c && (key === "n" || (action && unread))) next(e.target as Element);
     else if (plain && c && action) action(c);
     else return inner(e);
     e.preventDefault();
   };
 
-  return { inline, above, keys, left: offered.length, paths: new Set(offered.map((c) => c.path)) };
+  return { inline, mark, above, keys, left: offered.length, paths: new Set(offered.map((c) => c.path)) };
 }

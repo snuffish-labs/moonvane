@@ -303,7 +303,11 @@ a manual `/compact` is never held, and Claude Code compacts anyway when the conv
 ## History
 
 History lists Claude Code's past sessions from its own transcripts (core's `listHistory`), with how many surfaces and
-decision records each left (`summarizeSurfaceHistory` in `packages/core/src/surfaces/history-store.ts`). Search runs
+decisions each left (`summarizeSurfaceHistory` in `packages/core/src/surfaces/history-store.ts`). A decision is a
+surface as it was when last answered, with what was picked, the recommendation, the options, the comments and the note
+read out of it (`decisionDetails`), so closing or reopening the surface later doesn't change it. Main adds the
+repository each session's folder is in (`repositoryOf` in `src/repository.ts`): a git worktree counts as the repository
+it was made from, and a folder that is gone goes by the nearest one above it. Search runs
 over the transcripts (core's `searchHistory`) once typing pauses. A preview holds the first message and the last few
 as plain text, so the window never gets a whole conversation. Plans lists the runs in `plans.json` with each phase's
 session, context tokens and handoff.

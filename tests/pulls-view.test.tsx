@@ -1815,6 +1815,7 @@ describe("the pull request inbox", () => {
       "Esc pull requests",
       "? all keys",
     ]);
+    fireEvent.click(screen.getByRole("button", { name: /^Suggested comment/ }));
     act(() => screen.getByRole("button", { name: /^Add to my review/ }).focus());
     expect(foot()).toEqual(["A add", "E edit", "X discard", "N next", "? all keys"]);
     // X takes the card away with the focus in it: the foot goes back to the diffs' keys.
@@ -1929,7 +1930,7 @@ describe("the pull request inbox", () => {
     fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
     await screen.findByRole("article", { name: "src/pay.ts" });
     expect(onReviewing).toHaveBeenLastCalledWith({ id: 1, title: pull(1, "waiting").title, drafts: 0, landed: null });
-    fireEvent.click(screen.getByRole("button", { name: /^Add to my review/ }));
+    fireEvent.keyDown(screen.getByRole("button", { name: /^Suggested comment/ }), { key: "a" });
     expect(onReviewing).toHaveBeenLastCalledWith({ id: 1, title: pull(1, "waiting").title, drafts: 1, landed: null });
     fireEvent.click(screen.getByRole("button", { name: /^Pull requests/ }));
     expect(onReviewing).toHaveBeenLastCalledWith(null);
@@ -2453,7 +2454,7 @@ describe("the pull request inbox", () => {
     expect(within(file).getByText("Retry declined cards too?")).toBeTruthy();
     const others = screen.getByRole("region", { name: "Claude's other suggestions" });
     expect(others.textContent).toContain("src/pay.ts, line 40");
-    expect(screen.getAllByText("Suggested comment · draft, only you see it")).toHaveLength(2);
+    expect(screen.getAllByText("Suggested comment")).toHaveLength(2);
 
     const review = screen.getByRole("region", { name: "Review !31" });
     // A letter typed in a box is text, not a key.
@@ -2462,10 +2463,13 @@ describe("the pull request inbox", () => {
     fireEvent.keyDown(box, { key: "a" });
     expect(screen.queryByText(/draft comment ·/)).toBeNull();
     box.remove();
+    // With none current, A opens the first folded one, to read; then it adds it.
     fireEvent.keyDown(review, { key: "a" });
+    expect(screen.getByText("Your review: 0 comments drafted")).toBeTruthy();
+    fireEvent.keyDown(document.activeElement ?? review, { key: "a" });
     expect(screen.getByText("Your review: 1 comment drafted")).toBeTruthy();
     expect(within(file).getByText("Retry declined cards too?").closest(".kd-review-suggestion")).toBeNull();
-    expect(screen.getAllByText("Suggested comment · draft, only you see it")).toHaveLength(1);
+    expect(screen.getAllByText("Suggested comment")).toHaveLength(1);
 
     fireEvent.keyDown(review, { key: "n" });
     expect(document.activeElement?.textContent).toContain("Log the retry count.");
@@ -2476,7 +2480,89 @@ describe("the pull request inbox", () => {
     // Back in the inbox and in again: handled suggestions don't come back for this push.
     fireEvent.click(screen.getByRole("button", { name: /Pull requests/ }));
     await open();
-    expect(screen.queryByText("Suggested comment · draft, only you see it")).toBeNull();
+    expect(screen.queryByText("Suggested comment")).toBeNull();
+  });
+
+  it("folds each suggestion to one line under its line, marks the line with a Spark, and opens only the current one", async () => {
+    const comments = [
+      { path: "src/pay.ts", line: 3, text: "Retry declined cards too?" },
+      { path: "src/pay.ts", line: 4, text: "Log the retry count." },
+      { path: "src/pay.ts", line: 40, text: "Off the diff." },
+    ];
+    const read = { summary: "", order: [], comments, signals: null, chapters: null, scene: null, props: [] };
+    const lines = [
+      { kind: "del" as const, old: 3, text: "pay(card)" },
+      { kind: "add" as const, new: 3, text: "retry(() => pay(card))" },
+      { kind: "add" as const, new: 4, text: "log(card)" },
+      { kind: "add" as const, new: 5, text: "done()" },
+    ];
+    const hunk = { oldStart: 3, oldLines: 1, newStart: 3, newLines: 3, section: "", lines };
+    render(
+      <PullsView
+        onReviewing={() => undefined}
+        inbox={synced([pull(33, "waiting", { firstRead: { state: "read", read } })])}
+        now={NOW}
+        onSignIn={vi.fn()}
+        diff={() => Promise.resolve([{ ...changed, hunks: [hunk] }])}
+        iterations={noIterations}
+        yours={noYours}
+        open={null}
+        onOpened={() => undefined}
+        pushRead={() => Promise.reject(new Error("No read"))}
+        ask={() => Promise.reject(new Error("No answer"))}
+        lines={noLines}
+        threads={noThreads}
+        post={noPost}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+    const file = await screen.findByRole("article", { name: "src/pay.ts" });
+    const folded = () => within(file).queryAllByRole("button", { name: /^Suggested comment/ });
+    const opened = () =>
+      within(file)
+        .queryByRole("button", { name: /^Add to my review/ })
+        ?.closest("section");
+    const marked = () =>
+      [...file.querySelectorAll(".kd-review-row:has(.kd-review-mark .kd-spark)")].map(
+        (row) => row.querySelector("code")?.textContent,
+      );
+    const press = (key: string) => fireEvent.keyDown(document.activeElement ?? document.body, { key });
+    expect(folded().map((b) => b.textContent)).toEqual([
+      "Suggested commentRetry declined cards too?",
+      "Suggested commentLog the retry count.",
+    ]);
+    expect(opened()).toBeUndefined();
+    expect(marked()).toEqual(["retry(() => pay(card))", "log(card)"]);
+    // The one the diff doesn't show stays whole above the files.
+    const others = screen.getByRole("region", { name: "Claude's other suggestions" });
+    expect(within(others).getByRole("button", { name: /^Add to my review/ })).toBeTruthy();
+
+    // N opens the next and folds the last; so does a click. The opened card scrolls into view, by Chromium's
+    // scrollIntoView, which returns a promise.
+    const scrolled: Element[] = [];
+    const spy = vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(function (this: Element) {
+      scrolled.push(this);
+      return Promise.resolve() as never;
+    });
+    press("n");
+    expect(opened()?.textContent).toContain("Retry declined cards too?");
+    expect(document.activeElement).toBe(opened());
+    press("n");
+    expect(opened()?.textContent).toContain("Log the retry count.");
+    expect(folded().map((b) => b.textContent)).toEqual(["Suggested commentRetry declined cards too?"]);
+    fireEvent.click(folded()[0] as HTMLElement);
+    expect(opened()?.textContent).toContain("Retry declined cards too?");
+    expect(document.activeElement).toBe(opened());
+    expect(scrolled.at(-1)).toBe(opened());
+    spy.mockRestore();
+
+    // A on a folded one adds that one, not the one that is open, and its line loses its Spark.
+    act(() => folded()[0]?.focus());
+    press("a");
+    expect(screen.getByText("Your review: 1 comment drafted")).toBeTruthy();
+    expect(within(file).getByText("Log the retry count.").closest(".kd-comment")?.textContent).toContain("You · draft");
+    expect(opened()?.textContent).toContain("Retry declined cards too?");
+    expect(marked()).toEqual(["retry(() => pay(card))"]);
   });
 
   it("adds a suggested comment as you edited it", async () => {
@@ -2509,7 +2595,8 @@ describe("the pull request inbox", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
     const file = await screen.findByRole("article", { name: "src/pay.ts" });
-    fireEvent.click(within(file).getByRole("button", { name: /Edit/ }));
+    // E on the folded suggestion opens it to edit.
+    fireEvent.keyDown(within(file).getByRole("button", { name: /^Suggested comment/ }), { key: "e" });
     const box = within(file).getByRole("textbox", { name: "Edit the suggestion on src/pay.ts line 3" });
     fireEvent.change(box, { target: { value: "Should a declined card retry?" } });
     fireEvent.keyDown(box, { key: "Enter", metaKey: true });
@@ -3258,6 +3345,8 @@ describe("moving through a review by motions (RX13)", () => {
     keys("]", "s");
     expect(at()?.closest("[data-suggestion]")).toBeTruthy();
     expect(landed()).toBe("suggestion 1 of 1");
+    // Landing on a folded suggestion opens it.
+    expect(at()?.textContent).toContain("Add to my review");
     expect(at()?.closest(".kd-review-file")?.getAttribute("aria-label")).toBe("src/b.ts");
   });
 

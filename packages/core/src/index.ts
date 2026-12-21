@@ -172,6 +172,7 @@ export {
   type SurfaceControllerOpts,
   type SurfaceHubMsg,
 } from "./surfaces/controller.js";
+export type { DecisionDetails, DecisionOption, DecisionRecommendation } from "./surfaces/decision-details.js";
 export {
   createSurfaceFeature,
   formatSurfaceDiagnostics,

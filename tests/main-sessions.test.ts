@@ -407,6 +407,7 @@ describe("serveSessions IPC handlers", () => {
     expect(past).toHaveLength(1);
     expect(past[0]?.screens).toBe(2);
     expect(past[0]?.decisions).toBe(1);
+    expect(past[0]).toMatchObject({ repository: h.repoB });
 
     await h.invoke("review:diff", "1", "branch");
     expect(h.reviews.diff).toHaveBeenCalledWith("1", "branch");

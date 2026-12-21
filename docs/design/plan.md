@@ -630,7 +630,7 @@ Next ([#745](https://github.com/snuffish-labs/moonvane/issues/745)):
 - ✓ **RX7.** The file list as a tree by chapter and folder ([#746](https://github.com/snuffish-labs/moonvane/issues/746)).
 - ✓ **RX8.** Go to a file or symbol ([#747](https://github.com/snuffish-labs/moonvane/issues/747)).
 - ✓ **RX9.** Progress and time left in the header ([#748](https://github.com/snuffish-labs/moonvane/issues/748)).
-- **RX10.** Claude's suggestions folded at their line ([#749](https://github.com/snuffish-labs/moonvane/issues/749)).
+- ✓ **RX10.** Claude's suggestions folded at their line ([#749](https://github.com/snuffish-labs/moonvane/issues/749)).
 - ✓ **RX11.** A context rail beside the diffs ([#750](https://github.com/snuffish-labs/moonvane/issues/750)).
 - ✓ **RX12.** A gutter + and line ranges for comments ([#751](https://github.com/snuffish-labs/moonvane/issues/751)).
 - ✓ **RX13.** Motions between changes and threads ([#752](https://github.com/snuffish-labs/moonvane/issues/752)).
@@ -643,6 +643,17 @@ Bigger bets ([#754](https://github.com/snuffish-labs/moonvane/issues/754)):
 - **RX17.** Suggested changes as mini diffs ([#757](https://github.com/snuffish-labs/moonvane/issues/757)).
 - **RX18.** Peek a definition ([#758](https://github.com/snuffish-labs/moonvane/issues/758)).
 - **RX19.** Zen mode ([#759](https://github.com/snuffish-labs/moonvane/issues/759)).
+
+## DL · Decision log
+
+Tracking issue [#716](https://github.com/snuffish-labs/moonvane/issues/716): past decisions in one searchable place, so
+a later session doesn't argue them again. Each step is one PR.
+
+- ✓ **DL1.** Record what each decision decided, and search it in History
+  ([#883](https://github.com/snuffish-labs/moonvane/issues/883)).
+- **DL2.** Copy a past decision as a decision record ([#884](https://github.com/snuffish-labs/moonvane/issues/884)).
+- **DL3.** Open a past decision from the palette in History
+  ([#885](https://github.com/snuffish-labs/moonvane/issues/885)).
 
 ## CM · Right-click menus
 

@@ -21,7 +21,7 @@ import type {
   PushRead,
   ThreadSuggestion,
 } from "@moonvane/azure-devops/protocol";
-import type { FileDiff, HandoffOutline, Hunk } from "@moonvane/core";
+import type { FileDiff, HandoffOutline, Hunk, StoredSurfaceDecision } from "@moonvane/core";
 import type {
   AnswerMsg,
   PermissionMode,
@@ -117,8 +117,11 @@ export type HandoffBridge = {
   ask(from: string, question: string): Promise<string>;
 };
 
-/** A past session in History: Claude Code's record of it, and how many screens and decision records vc made in it. */
-export type PastSession = StoredSession & { screens: number; decisions: number };
+/**
+ * A past session in History: Claude Code's record of it, how many screens and decisions it has, and the root of the
+ * repository its folder is in (`repositoryOf`).
+ */
+export type PastSession = StoredSession & { screens: number; decisions: number; repository: string };
 
 /** A screen or DSL surface shown in a past session: its name/title, timestamp (ms), and optional replay snapshot. */
 export type PastScreen = {
@@ -134,19 +137,8 @@ export type PastScreen = {
   replyDsl?: string;
 };
 
-/** A decision record a past session wrote: its id, topic, date (YYYY-MM-DD), status, and optional surface replay. */
-export type PastDecision = {
-  sessionId: string;
-  id: string;
-  topic: string;
-  date: string;
-  status: "active" | "superseded" | "revoked";
-  picks?: string[];
-  replyDsl?: string;
-  dsl?: string;
-  surface?: DslNode;
-  data?: JsonObject;
-};
+/** A surface a past session's user answered: what was decided, when (YYYY-MM-DD), and the surface to replay. */
+export type PastDecision = StoredSurfaceDecision;
 
 /** History (⌘Y, plan M2): Claude Code's past sessions in every project. */
 export type HistoryBridge = {
@@ -154,7 +146,7 @@ export type HistoryBridge = {
   list(): Promise<PastSession[]>;
   /** Every screen vc showed in a past session, newest first. */
   screens(): Promise<PastScreen[]>;
-  /** Every decision record a past session wrote in its repository, newest first. */
+  /** Every surface answered in a past session, in every repository, newest first. */
   decisions(): Promise<PastDecision[]>;
   /** The sessions among `ids` whose transcript holds `query`, each with a snippet around the match. */
   search(query: string, ids: string[]): Promise<SessionMatch[]>;

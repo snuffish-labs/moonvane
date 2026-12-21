@@ -791,6 +791,7 @@ export function PullReview({
                   shut={motions.shut.get(f.path)}
                   lines={() => lines(f.blob ?? "")}
                   notesAt={notesAt}
+                  markAt={suggestions.mark}
                   keepDrawn={
                     goTo.at === f.path ||
                     suggestions.paths.has(f.path) ||
