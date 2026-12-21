@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { ChatColumn } from "../src/renderer/chat/ChatColumn.js";
 import { mountSessionView } from "../src/renderer/session/mount-session-view.js";
 import { SessionClient, type SessionSocket } from "../src/renderer/session/session-client.js";
+import { dispatchSurfaceCommand } from "../src/renderer/session/surface-commands.js";
 import { SURFACE_EVENTS } from "../src/renderer/session/surface-store.js";
 import type { ChatSlot, SessionViewHandle, StartingSlot } from "../src/renderer/session/types.js";
 import { Starting } from "../src/renderer/window/Starting.js";
@@ -281,8 +282,8 @@ describe("the mounted session view's subagents and cards", () => {
 });
 
 describe("the mounted session view's stage", () => {
-  const open = (hub: SessionHub, id: string, wait: boolean) => {
-    const { surface } = parseAndValidateSurface(`surface "${id}" title="${id}" wait=${wait} { text "Body" }`);
+  const open = (hub: SessionHub, id: string, wait: boolean, slot = "stage", body = 'text "Body"') => {
+    const { surface } = parseAndValidateSurface(`surface "${id}" title="${id}" slot=${slot} wait=${wait} { ${body} }`);
     if (!surface) throw new Error("Invalid test DSL");
     const summary = extractSurfaceSummary(surface);
     const value = { id, rev: 1, surface, summary, data: {}, asker: { kind: "main" }, openedAt: 1 };
@@ -312,5 +313,56 @@ describe("the mounted session view's stage", () => {
       hub.onAgentChunk({ type: "TOOL_CALL_ARGS", toolCallId: "c", delta: '{"dsl":"surface \\"live\\" {' } as never);
     });
     await waitFor(() => expect(stage()).not.toBeNull());
+  });
+
+  const command = (kind: "toggle-stage" | "show-stage" | "next-surface" | "toggle-pin", session = "s1") =>
+    act(() => dispatchSurfaceCommand({ kind }, session));
+
+  it("shows the stage for a pane surface alone", async () => {
+    const { hub } = await mount();
+    open(hub, "monitor", false, "pane");
+    expect(stage()).not.toBeNull();
+  });
+
+  it("hides and shows the stage on its own session's commands only", async () => {
+    const { hub } = await mount();
+    open(hub, "notes", false);
+    command("toggle-stage", "other");
+    expect(stage()).not.toBeNull();
+    command("toggle-stage");
+    expect(stage()).toBeNull();
+    command("show-stage");
+    expect(stage()).not.toBeNull();
+  });
+
+  it("steps to the next surface and pins it from the palette's commands", async () => {
+    const { hub } = await mount();
+    open(hub, "first", false);
+    open(hub, "second", false);
+    const selected = () => screen.getByRole("tab", { selected: true }).textContent;
+    expect(selected()).toBe("first");
+    command("next-surface");
+    expect(selected()).toBe("second");
+    command("toggle-pin");
+    expect(screen.getByRole("region", { name: "Pinned surface" }).textContent).toContain("Pinned · second");
+  });
+
+  it("accepts the recommended option only on a command for its own session", async () => {
+    const { hub, sent } = await mount();
+    const body = 'recommend "a" confidence=medium why="Fast" options { option "a" title="A" recommended=true {} }';
+    open(hub, "pick", true, "stage", body);
+    act(() => dispatchSurfaceCommand({ kind: "accept-recommended" }, "other"));
+    expect(sent).toEqual([]);
+    act(() => dispatchSurfaceCommand({ kind: "accept-recommended" }, "s1"));
+    expect(sent).toEqual([expect.objectContaining({ type: "surface-reply", id: "pick" })]);
+  });
+
+  it("draws an inline surface in the conversation, after the messages", async () => {
+    const { hub } = await mount();
+    send("Run the tests");
+    open(hub, "quick", false, "inline", 'text "Inline body"');
+    const message = screen.getByText("Run the tests");
+    const inline = screen.getByText("Inline body");
+    expect(message.compareDocumentPosition(inline) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 });
