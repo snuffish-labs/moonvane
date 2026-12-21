@@ -1,4 +1,4 @@
-import type { DiffLine, FileDiff } from "@kladler/core";
+import type { DiffLine, FileDiff } from "@moonvane/core";
 import { describe, expect, it } from "vitest";
 import { declaredIn, usedIn } from "../src/renderer/pulls/used-in.js";
 

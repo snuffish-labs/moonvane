@@ -1,5 +1,5 @@
-import type { Chapter, InboxPull, PullThread } from "@kladler/azure-devops/protocol";
-import type { FileDiff } from "@kladler/core";
+import type { Chapter, InboxPull, PullThread } from "@moonvane/azure-devops/protocol";
+import type { FileDiff } from "@moonvane/core";
 import { type UIEvent, useEffect, useState } from "react";
 import { Spark } from "../../ui/components/Spark.js";
 import { ageOf } from "../window/sessions.js";

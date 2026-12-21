@@ -1,7 +1,7 @@
 // The context rail's "Used in this PR" (plan RX11): where the names a file declares show up on other files' changed
 // lines. It reads the diff's own text, so it needs no language server and no checkout.
 
-import type { FileDiff } from "@kladler/core";
+import type { FileDiff } from "@moonvane/core";
 
 /**
  * A word after a keyword that declares something, in the languages pull requests here are written in. A variable counts
