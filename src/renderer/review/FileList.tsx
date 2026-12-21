@@ -20,12 +20,15 @@ function byFolder(files: FileDiff[]): [string, FileDiff[]][] {
   return [...groups];
 }
 
-/** The generated files (decision 0035), folded at the end of a file list; opening it lists them as usual. */
-export function GeneratedGroup({ files, children }: { files: FileDiff[]; children: ReactNode }) {
+/**
+ * The generated files (decision 0035), folded at the end of a file list; opening it lists them as usual. `open` opens
+ * it while the list is filtered, so a match inside it shows.
+ */
+export function GeneratedGroup({ files, open, children }: { files: FileDiff[]; open?: boolean; children: ReactNode }) {
   if (files.length === 0) return null;
   const lines = files.reduce((n, f) => n + f.added + f.removed, 0);
   return (
-    <details className="kd-review-generated">
+    <details className="kd-review-generated" open={open}>
       <summary>
         Generated · {files.length} {files.length === 1 ? "file" : "files"} · {lines.toLocaleString("en")}{" "}
         {lines === 1 ? "line" : "lines"}
@@ -127,7 +130,9 @@ export function FileList({ files, isViewed, isChanged, onToggleViewed, onOpen, f
       </div>
       <div className="kd-review-files-list">
         {listOf(shown.filter((f) => !isGenerated(f)))}
-        <GeneratedGroup files={shown.filter(isGenerated)}>{listOf(shown.filter(isGenerated))}</GeneratedGroup>
+        <GeneratedGroup files={shown.filter(isGenerated)} open={query !== ""}>
+          {listOf(shown.filter(isGenerated))}
+        </GeneratedGroup>
         {shown.length === 0 && <p className="kd-review-note">No file matches.</p>}
       </div>
       {note}

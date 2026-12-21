@@ -258,9 +258,10 @@ export class AzureDevOps {
   async diff(key: PullKey, range: PushRange | null) {
     const { pull, auth } = await this.signed(key);
     const files = await pullDiff(pull, range, auth, this.deps.fetch, await this.blobs());
-    // The diff needs no checkout; where a read made one, its .gitattributes say which files are generated.
+    // The diff needs no checkout, so it doesn't wait for one; where a read made one, its .gitattributes say which files
+    // are generated. Its .git file comes first, so a worktree still being added counts as none.
     const tree = worktreeDir(this.clones, pull);
-    return existsSync(tree) ? withGenerated(tree, files) : files;
+    return existsSync(join(tree, ".git")) ? withGenerated(tree, files) : files;
   }
 
   /** A blob's lines, from those a diff kept. */

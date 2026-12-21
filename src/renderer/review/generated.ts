@@ -3,9 +3,12 @@
 
 import type { FileDiff } from "@kladler/core";
 
-/** EF migrations and their model snapshot, designer and source-generator output, and package lock files. */
+/**
+ * EF migrations (named for the time EF made them, so hand-written migrations stay) and their model snapshot, designer
+ * and source-generator output, and package lock files.
+ */
 const RULES = [
-  /(^|\/)Migrations\/[^/]+\.cs$/,
+  /(^|\/)Migrations\/\d{14}_[^/]+\.cs$/,
   /ModelSnapshot\.cs$/,
   /\.Designer\.cs$/,
   /\.g\.cs$/,

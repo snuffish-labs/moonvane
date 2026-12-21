@@ -99,7 +99,7 @@ describe("ReviewView", () => {
   it("folds generated files into a group at the end, starts their diffs folded, and leaves them out of the count", async () => {
     const migration: FileDiff = {
       ...changed,
-      path: "Data/Migrations/20261203_AddScan.cs",
+      path: "Data/Migrations/20261203180505_AddScan.cs",
       status: "added",
       added: 40,
       hunks: [
@@ -133,13 +133,13 @@ describe("ReviewView", () => {
       within(files)
         .getAllByRole("checkbox", { hidden: true })
         .map((c) => c.getAttribute("aria-label")),
-    ).toEqual(["Viewed src/a.ts", "Viewed Data/Migrations/20261203_AddScan.cs", "Viewed web/yarn.lock"]);
+    ).toEqual(["Viewed src/a.ts", "Viewed Data/Migrations/20261203180505_AddScan.cs", "Viewed web/yarn.lock"]);
     // In the diffs too they come last, folded behind a quiet Show.
     const articles = screen.getAllByRole("article").map((a) => a.getAttribute("aria-label"));
-    expect(articles).toEqual(["src/a.ts", "Data/Migrations/20261203_AddScan.cs", "web/yarn.lock"]);
+    expect(articles).toEqual(["src/a.ts", "Data/Migrations/20261203180505_AddScan.cs", "web/yarn.lock"]);
     const lockDiff = screen.getByRole("article", { name: "web/yarn.lock" });
     expect(lockDiff.textContent).toContain("Generated · 3 lines");
-    expect(screen.getByRole("article", { name: "Data/Migrations/20261203_AddScan.cs" }).textContent).toContain(
+    expect(screen.getByRole("article", { name: "Data/Migrations/20261203180505_AddScan.cs" }).textContent).toContain(
       "Generated · 1 line Show",
     );
     expect(lockDiff.textContent).not.toContain("new line");
@@ -150,6 +150,11 @@ describe("ReviewView", () => {
     fireEvent.click(within(group).getByRole("checkbox", { name: "Viewed web/yarn.lock", hidden: true }));
     expect(screen.getByText(/0 of 1 viewed/)).toBeTruthy();
     expect(lockDiff.textContent).not.toContain("new line");
+    // Filtering opens the group, so a match inside it shows.
+    fireEvent.change(within(files).getByRole("searchbox", { name: "Filter files" }), { target: { value: "lock" } });
+    expect(group.open).toBe(true);
+    fireEvent.change(within(files).getByRole("searchbox", { name: "Filter files" }), { target: { value: "" } });
+    expect(group.open).toBe(false);
     // V walks the files to review first.
     fireEvent.keyDown(screen.getByRole("region", { name: "Diffs" }), { key: "v" });
     expect(screen.getByText(/1 of 1 viewed/)).toBeTruthy();

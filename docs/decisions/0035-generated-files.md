@@ -15,13 +15,14 @@ end of the list (plan RX4, issue [#740](https://github.com/snuffish/kladler/issu
 
 - **What counts as generated.** A file is generated when the repository's `.gitattributes` set `linguist-generated`
   on it, as GitHub's linguist reads them. Where they unset it (`-linguist-generated`, or `=false`), the file is not
-  generated. Where they say nothing, short path rules decide: EF `Migrations/*.cs` and `*ModelSnapshot.cs`,
-  `*.Designer.cs`, `*.g.cs`, and the lock files `package-lock.json`, `yarn.lock`, `pnpm-lock.yaml` and
-  `packages.lock.json`. The rules are in `src/renderer/review/generated.ts`.
+  generated. Where they say nothing, short path rules decide: EF's `Migrations/<14-digit time>_*.cs` and
+  `*ModelSnapshot.cs`, `*.Designer.cs`, `*.g.cs`, and the lock files `package-lock.json`, `yarn.lock`, `pnpm-lock.yaml`
+  and `packages.lock.json`. The rules are in `src/renderer/review/generated.ts`.
 - **Where the attributes come from.** Git reads them (`withGenerated` in `packages/core/src/diff.ts`, with
   `git check-attr`), so nested `.gitattributes` files count too. A session's review reads them in the session's
   folder. A teammate's pull request reads them in Klådler's worktree of it ([decision 0012](0012-pr-clones.md)) when a
-  read has made one; until then the path rules decide alone.
+  read has made one; until then the path rules decide alone. The diff itself needs no checkout, so it doesn't wait for
+  one, and the worktree holds the push Claude last read.
 - **Folded, at the end.** Both reviews list the generated files last, in one folded *Generated · n files · n lines*
   group, and each one's diff starts folded behind a quiet Show, as a large diff does.
 - **Out of the count.** "n of m viewed" counts only the files to read, so it says how much reading is left. You can
@@ -33,4 +34,7 @@ end of the list (plan RX4, issue [#740](https://github.com/snuffish/kladler/issu
   reading is done.
 - A file the rules miss, such as a generator's output in a folder of its own, counts as a file to read until the
   repository marks it `linguist-generated`. A file the rules catch wrongly comes back with `-linguist-generated`.
+- A pull request's attributes can lag a push: a `.gitattributes` change shows once Claude has read that push, and not
+  at all where Claude reads no code. The path rules work everywhere.
+- Hand-written migrations, such as FluentMigrator's, don't match EF's time-stamped names and stay files to read.
 - The rules know .NET and npm only. Other generators need a line in `.gitattributes`, or a new rule and a test.

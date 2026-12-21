@@ -30,6 +30,8 @@ describe("isGenerated", () => {
 
   it.each([
     "src/Migrations.cs",
+    "Migrations/M0042_AddIndex.cs",
+    "Migrations/Configuration.cs",
     "Migrations/Seed/Users.cs",
     "Migrations/README.md",
     "src/Designer.cs",
@@ -48,7 +50,12 @@ describe("isGenerated", () => {
 
 describe("generatedLast", () => {
   it("puts the generated files after the rest, each in the order they came", () => {
-    const files = ["Migrations/1_A.cs", "b.ts", "yarn.lock", "a.ts"].map((p) => file(p));
-    expect(generatedLast(files).map((f) => f.path)).toEqual(["b.ts", "a.ts", "Migrations/1_A.cs", "yarn.lock"]);
+    const files = ["Migrations/20261203180505_A.cs", "b.ts", "yarn.lock", "a.ts"].map((p) => file(p));
+    expect(generatedLast(files).map((f) => f.path)).toEqual([
+      "b.ts",
+      "a.ts",
+      "Migrations/20261203180505_A.cs",
+      "yarn.lock",
+    ]);
   });
 });

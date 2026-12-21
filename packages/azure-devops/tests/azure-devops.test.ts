@@ -418,7 +418,7 @@ describe("operations on one pull request", () => {
     );
   });
 
-  it("marks the files the read's worktree's .gitattributes call generated, and none before a read made one", async () => {
+  it("marks the files the read's worktree's .gitattributes call generated, and none before a read made it", async () => {
     const text = "x\n";
     const blob = createHash("sha1").update(`blob ${text.length}\0${text}`).digest("hex");
     const changes = (async (url: string | URL | Request, init?: RequestInit) => {
@@ -439,8 +439,10 @@ describe("operations on one pull request", () => {
     ]);
     const tree = join(profile, "pull-clones", "shop", "r1-pr-1");
     mkdirSync(tree, { recursive: true });
-    git(tree, "init", "--quiet");
     writeFileSync(join(tree, ".gitattributes"), "*.lock linguist-generated\n");
+    // A worktree git is still adding has no .git yet, and counts as none.
+    expect((await generated())[1]).toEqual(["deps.lock", undefined]);
+    git(tree, "init", "--quiet");
     expect(await generated()).toEqual([
       ["a.ts", undefined],
       ["deps.lock", true],
