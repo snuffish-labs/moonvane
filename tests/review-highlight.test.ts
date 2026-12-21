@@ -1,5 +1,5 @@
 import type { FileDiff } from "@moonvane/core";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { colourLines, languageOf, oldFileOf, type Token } from "../src/renderer/review/highlight.js";
 
 const roles = (tokens: Token[]) => tokens.filter((t) => t.role).map((t) => `${t.role}:${t.text.trim()}`);
@@ -23,6 +23,27 @@ describe("syntax colours", () => {
     expect(r).toContain("keyword:readonly");
     expect(r).toContain("number:60");
     expect(r).toContain("comment:// a minute");
+  });
+
+  it("colours a whole line however slow the machine is", async () => {
+    // Each look at the clock is a second later, as on a CPU too busy to finish a line within Shiki's time limit.
+    let now = 0;
+    const clock = vi.spyOn(Date, "now").mockImplementation(() => (now += 1000));
+    try {
+      const [line] = await colourLines("const slowMachine = Math.max(60, 61); // a minute", "javascript");
+      const r = roles(line ?? []);
+      expect(r).toContain("number:61");
+      expect(r.at(-1)).toBe("comment:// a minute");
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
+  it("leaves a line too long to colour plain, and colours the lines after it", async () => {
+    const minified = `var a=[${"1,".repeat(10_000)}];`;
+    const [long, next] = await colourLines(`${minified}\nreturn 42;`, "javascript");
+    expect(long?.map((t) => [t.text.length, t.role])).toEqual([[minified.length, undefined]]);
+    expect(roles(next ?? [])).toContain("number:42");
   });
 
   it("keeps a block comment coloured on every line, and a keyword inside it plain words of the comment", async () => {
