@@ -2,7 +2,7 @@
 // (plan M3, R2). Azure DevOps lists pull requests per project, so this lists each organization's projects first, and
 // filters each project's open ones here: its own reviewer filter matches only you by name, never a team of yours.
 
-import { isObject } from "@kladler/core/json-file";
+import { isObject } from "@moonvane/core/json-file";
 import { getJson, type Json } from "./get.js";
 import type {
   Checks,

@@ -1,4 +1,4 @@
-import type { FileDiff, Hunk, DiffLine as Line } from "@kladler/core";
+import type { FileDiff, Hunk, DiffLine as Line } from "@moonvane/core";
 import { type MouseEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { ContextMenu, type MenuAction } from "../../ui/components/Menu.js";
 

@@ -1,8 +1,8 @@
 // Klådler: OS alerts, Dock badge and icon state, quiet hours, and Status ring entries for Needs you (cards and
 // reviewer PR comments). No Electron import here: main injects a narrow OS adapter so Vitest drives it directly.
 
-import type { NewComment } from "@kladler/azure-devops/protocol";
-import type { AnswerMsg, SurfaceReplyMsg } from "@kladler/core/protocol";
+import type { NewComment } from "@moonvane/azure-devops/protocol";
+import type { AnswerMsg, SurfaceReplyMsg } from "@moonvane/core/protocol";
 import { type Ask, quickSurfaceReply, type Waiting } from "./cards.js";
 import type { SessionInfo } from "./sessions.js";
 import type { DockIcon, QuietHours, Settings } from "./settings.js";

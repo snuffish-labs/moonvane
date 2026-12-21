@@ -2,7 +2,7 @@
 // tick where Claude Code compacts on its own, and Hand off (⇧⌘H, HO1c); for a session that runs a plan's phase, the plan
 // file and a chip per phase (HO2b).
 
-import type { UsageInfo } from "@kladler/core/protocol";
+import type { UsageInfo } from "@moonvane/core/protocol";
 import type { CSSProperties } from "react";
 import type { PlanView } from "../../plans.js";
 import { Button } from "../../ui/components/Button.js";
