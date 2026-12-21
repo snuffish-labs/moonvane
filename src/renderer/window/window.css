@@ -84,6 +84,7 @@ body,
   width: 100%;
   height: 100%;
   opacity: 0;
+  stroke-width: var(--stroke-2);
 }
 .kd-traffic:hover .kd-traffic-glyph,
 .kd-traffic:focus-within .kd-traffic-glyph {
