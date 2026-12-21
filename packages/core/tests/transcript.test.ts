@@ -1,4 +1,4 @@
-import type { UIMessage } from "@tanstack/ai";
+import type { StreamChunk, UIMessage } from "@tanstack/ai";
 import { describe, expect, it } from "vitest";
 import { BASH_FLAG, NOTICE_FLAG } from "../src/protocol.js";
 import { Transcript } from "../src/transcript.js";
@@ -23,6 +23,23 @@ describe("Transcript", () => {
     const t = new Transcript();
     t.addUser("look", [{ mimeType: "image/png", data: "iVBORw0KGgo=" }]);
     expect(shown(t)[0]?.parts.map((p) => p.type)).toEqual(["image", "text"]);
+  });
+
+  it("a message sent into the running turn leaves the tool call still streaming whole", () => {
+    const t = new Transcript();
+    const chunk = (c: Record<string, unknown>) => t.addChunk({ timestamp: 1, ...c } as unknown as StreamChunk);
+    t.addUser("a", [], "u1");
+    chunk({ type: "RUN_STARTED", runId: "r", threadId: "t" });
+    chunk({ type: "TOOL_CALL_START", toolCallId: "tc1", toolCallName: "Bash", parentMessageId: "m1" });
+    chunk({ type: "TOOL_CALL_ARGS", toolCallId: "tc1", delta: '{"command":' });
+    t.addSteered("also b", [], "u2");
+    chunk({ type: "TOOL_CALL_ARGS", toolCallId: "tc1", delta: '"ls"}' });
+    chunk({ type: "TOOL_CALL_END", toolCallId: "tc1" });
+    const call = shown(t)
+      .flatMap((m) => m.parts)
+      .find((p) => p.type === "tool-call");
+    expect(call).toMatchObject({ arguments: '{"command":"ls"}' });
+    expect(shown(t).map((m) => m.id)).toContain("u2");
   });
 
   it("keeps notices and bash output in transcript order, flagged for the page", () => {

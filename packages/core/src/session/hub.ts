@@ -423,7 +423,7 @@ export class SessionHub {
     if (msg.now === true && this.busy && this.agent.steer) {
       const id = randomUUID();
       this.agent.steer(checked.value, images.value, id);
-      this.transcript.addUser(checked.value, images.value, id);
+      this.transcript.addSteered(checked.value, images.value, id);
       this.broadcastSnapshot();
       return;
     }
