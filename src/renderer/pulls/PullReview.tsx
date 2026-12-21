@@ -29,6 +29,7 @@ import { ContextRail, useChecks, useRail } from "./ContextRail.js";
 import type { Reviewing } from "./count.js";
 import { type PullDraft, readDrafts, writeDrafts } from "./drafts.js";
 import { IterationsTab } from "./Iterations.js";
+import { useMotions } from "./motions.js";
 import { AskSheet, NarrowBar, useNarrowReview, WalkSlot } from "./Narrow.js";
 import { OverviewTab } from "./Overview.js";
 import { FinishReview, PostSheet, type SheetSettle } from "./PostSheet.js";
@@ -185,7 +186,8 @@ function Thread({
   onOpenFile?: OpenFileHandler | undefined;
 }) {
   return (
-    <section className="kd-review-thread kd-pull-thread" aria-label={`Thread ${thread.id}`}>
+    // Focusable, so ]t and [t land on it.
+    <section className="kd-review-thread kd-pull-thread" aria-label={`Thread ${thread.id}`} tabIndex={-1}>
       {where && <p className="kd-review-thread-where">{where}</p>}
       {thread.comments.map((c, i) => (
         <article key={c.id} className="kd-pull-said">
@@ -313,6 +315,7 @@ export function PullReview({
   readYours,
   onBack,
   openFile,
+  wrap = false,
 }: {
   pull: InboxPull;
   now: number;
@@ -343,6 +346,8 @@ export function PullReview({
   onBack: () => void;
   /** Optional override for opening a file in Antigravity (otherwise wired from configured repo checkouts). */
   openFile?: (path: string, line: number | null) => Promise<void>;
+  /** Settings › Vim's Wrap at the ends: ]c and the other motions go round the ends of the diffs. */
+  wrap?: boolean;
 }) {
   const key = keyOf(pull);
   const { organization, repositoryId, id, head } = pull;
@@ -387,9 +392,11 @@ export function PullReview({
       setDraftError(`Couldn't read your drafts: ${errorText(err)}`);
     }
   }, [key]);
+  // Where the last motion landed (RX13), such as "change 3 of 9", for the status bar.
+  const [landed, setLanded] = useState<string | null>(null);
   useEffect(
-    () => onReviewing({ id, title: pull.title, drafts: drafts.length }),
-    [onReviewing, id, pull.title, drafts.length],
+    () => onReviewing({ id, title: pull.title, drafts: drafts.length, landed }),
+    [onReviewing, id, pull.title, drafts.length, landed],
   );
   useEffect(() => () => onReviewing(null), [onReviewing]);
   // Asked once per push: main reads a head only once, and the read shows when the inbox hands over the pull request.
@@ -435,6 +442,15 @@ export function PullReview({
   const chapters = pull.firstRead?.state === "read" ? pull.firstRead.read.chapters : null;
   const lensOf = useChapters(chapters, files, () => refocus());
   const { lens, listed } = lensOf;
+  const motions = useMotions({
+    diffs: () => root.current?.querySelector(".kd-review-diffs") ?? null,
+    diff: `${key}@${head} ${rangeKey(range)}`,
+    onFiles: tab === "files",
+    lens,
+    wrap,
+    onChapter: lensOf.step,
+    onLanded: setLanded,
+  });
   // Below 960px there is no room beside the diffs, and the rail isn't shown.
   const rail = useRail(listed, narrow.narrow);
   const checks = useChecks(key, setDraftError);
@@ -636,7 +652,7 @@ export function PullReview({
       className="kd-review kd-pull-review"
       aria-label={`Review !${pull.id}`}
       tabIndex={-1}
-      onKeyDown={suggestions.keys(onTabKey)}
+      onKeyDown={motions.keys(suggestions.keys(onTabKey))}
       onFocus={(e) => setFocusOn(focusOf(e.target))}
     >
       <header className="kd-review-bar kd-pull-head">
@@ -752,6 +768,7 @@ export function PullReview({
                   key={f.path}
                   file={f}
                   folded={isViewed(viewed, f)}
+                  shut={motions.shut.get(f.path)}
                   lines={() => lines(f.blob ?? "")}
                   notesAt={notesAt}
                   keepDrawn={
@@ -1050,7 +1067,7 @@ const ALL_KEYS: [string, string] = ["?", "all keys"];
 
 /** At most six keys for what has the focus on Files, ending with `?`, whose sheet lists them all. */
 function keysFor(chapters: boolean, lens: "files" | "chapters", focus: FocusOn, mac: boolean): [string, string][] {
-  if (lens === "chapters") return [["[ ]", "chapter"], ["↵", "read chapter"], ["⇧C", "files"], ALL_KEYS];
+  if (lens === "chapters") return [["[[ ]]", "chapter"], ["↵", "read chapter"], ["⇧C", "files"], ALL_KEYS];
   const keys: Record<FocusOn, [string, string][]> = {
     suggestion: [
       ["A", "add"],

@@ -117,7 +117,14 @@ walkthrough, the chapters), ending with `?`, which opens this list.
 | ⇧⌘↵ | Finish review: your drafts, your vote and Post (⌘↵ too) |
 | Esc | Back to the pull requests |
 | ⇧C | Show the chapters, or the files |
-| [ / ] | Step through the chapters; in Threads, the filters |
+| ]] / [[ | Next or previous chapter, in Chapters |
+| ]c / [c | Next or previous change, across the files |
+| ]t / [t | Next or previous thread |
+| ]s / [s | Next or previous suggestion of Claude's |
+| ]f / [f | Next or previous file |
+| gg / G | Top or bottom of the file the focus is in |
+| zc / zo | Fold or open the change the focus is in |
+| [ / ] | Step through the filters, in Threads |
 | ↵ | In Chapters, read the chapter; in Overview, start with the riskiest file |
 | J / K | Move through the threads, or the pushes in Iterations |
 | R | Reply to the thread, in Threads |

@@ -17,7 +17,13 @@ export function pullsStatus(inbox: Inbox): string | null {
 }
 
 /** The teammate's pull request open in the review, as the window's breadcrumb and status bar name it. */
-export type Reviewing = { id: number; title: string; drafts: number };
+export type Reviewing = {
+  id: number;
+  title: string;
+  drafts: number;
+  /** Where the last motion landed, such as "change 3 of 9" (plan RX13); null before any. */
+  landed: string | null;
+};
 
 /**
  * The window's words on Pull requests: the status bar's and the breadcrumb's. With a review open (board V-PR),
@@ -26,5 +32,6 @@ export type Reviewing = { id: number; title: string; drafts: number };
 export function pullsWords(open: Reviewing | null, inbox: Inbox): { status: string | null; crumb: string | null } {
   if (open === null) return { status: pullsStatus(inbox), crumb: null };
   const drafted = open.drafts === 1 ? "1 comment drafted" : `${open.drafts} comments drafted`;
-  return { status: `Reviewing !${open.id} · ${drafted}`, crumb: `!${open.id} ${open.title}` };
+  const landed = open.landed === null ? "" : ` · ${open.landed}`;
+  return { status: `Reviewing !${open.id} · ${drafted}${landed}`, crumb: `!${open.id} ${open.title}` };
 }

@@ -46,8 +46,13 @@ The review has four tabs. Tab and ⇧Tab step through them, unless you are typin
 | Iterations | The pushes, newest first, and what changed between two of them. |
 
 When Claude split the pull request into chapters, press ⇧C on Files for the chapters. Each chapter tells what it
-does, what to check and how long it takes. [ and ] move between chapters, and **Read this chapter** (↵) shows only
+does, what to check and how long it takes. ]] and [[ move between chapters, and **Read this chapter** (↵) shows only
 its files.
+
+On Files, Vim's motions move through the diffs: ]c and [c go to the next or previous change, ]t and [t to a thread, ]s
+and [s to one of Claude's suggestions, and ]f and [f to a file. gg and G go to the top and bottom of the file you are
+in, and zc folds the change you are in to its header (zo opens it again). The status bar says where you landed, such
+as *change 3 of 9*. At the last one they stop, unless **Wrap at the ends** is on in Settings › Vim.
 
 ![Chapters on the Files tab: Claude's reading order in three chapters with their files and minutes, chapter 2 open on the right with what to read carefully, its three files to tick off and Read this chapter](images/pr-chapters.png#gh-dark-mode-only)
 ![Chapters on the Files tab: Claude's reading order in three chapters with their files and minutes, chapter 2 open on the right with what to read carefully, its three files to tick off and Read this chapter](images/pr-chapters-latte.png#gh-light-mode-only)
