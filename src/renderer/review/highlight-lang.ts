@@ -3,7 +3,8 @@
 
 import type { CodeRole } from "../../ui/components/Diff.js";
 
-export type Token = { text: string; role?: CodeRole };
+/** A run of text with its colour role; `decl` marks the name a declaration gives (a class's, a method's). */
+export type Token = { text: string; role?: CodeRole; decl?: true };
 
 const EXTENSIONS: Record<string, string> = {
   ts: "typescript",

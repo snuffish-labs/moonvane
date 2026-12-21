@@ -49,6 +49,7 @@ Every primitive accepts the universal modifiers `id`, `gap` (`none`, `xs`, `sm`,
 | `diff` | `file`, `lang`, `lines`, `value` | Leaf. Unified diff block with Shiki highlighting and line-range comments. Takes its body from `value=` the same way as `code`. |
 | `table` | `from`, `cols`, `sort`, `filter`, `empty`, `limit` | Leaf. Sortable, filterable table bound to `$data.*` arrays (capped at 500 rows). |
 | `disclosure` | `title`, `open` | Collapsible `<details>` section. |
+| `chart` | `kind` (`bar`, `line`, `area`), `from`, `x`, `y`, `series`, `label` | Leaf. Chart over a `$data.*` array of objects (capped at 500 rows). `x` names the column under the axis; `y` names one column to plot, `series` up to three, all on one scale. Bars and areas start at zero, and a value that isn't a number leaves a gap. Pointing at a row reads out its numbers; *Show data* lists them all in a table. |
 | `sparkline` | `values`, `label`, `min`, `max`, `kind` (`line`, `bar`) | Leaf. Compact SVG trend line or bar chart over numeric arrays. |
 
 ### Workflow and reactivity
@@ -142,12 +143,14 @@ broker.
   closed surface history; History (`src/renderer/history/HistoryView.tsx`) replays recorded surfaces in read-only mode.
 - **Reply DSL.** Blocking replies serialize with `serializeReply` (`packages/dsl/src/reply.ts`) into a `reply "<id>"`
   block carrying `pick`, `mix`, `field`, `edit @id "old" -> "new"`, `pin`, `comment @id "..."`,
-  `comment @id:start-end "..."`, `token --name "value"`, `action` and `note`. A comment or copy edit target inside
-  `each` adds the item's `$index` after the id, such as `comment @snippet[1]:4-6 "..."` or
+  `comment @id:start-end "..."`, `token --name "value"`, `action` and `note`. Matrix scores are
+  `score option.criterion=n`. When the option or criterion isn't a plain name, such as one with a space or an option
+  id with a dot, that score gets its own line with both quoted: `score "a" "Ease of use" 3`. A comment or copy edit
+  target inside `each` adds the item's `$index` after the id, such as `comment @snippet[1]:4-6 "..."` or
   `edit @label[1] "Beta" -> "Gamma"`, so every item has its own target and an edit changes only its item. The index
   is the item's place in the data when the reply is sent: when a `surface_patch` changes the data, a draft
   comment or copy edit follows its item to its new index. The item is found at the same index if it's unchanged there, else as the
   one equal item, else as the one item with the same `id` field. When two comments or two edits land on one item, the one found by the earlier rule
   keeps it; when both were found by the same rule, neither does. A comment or edit whose item can't be found that way,
   or that loses its item to another, moves to *Detached comments and edits* above the surface, which the reply leaves
-  out and Discard clears.
+  out and Discard clears one at a time. Each stays listed, even when later patches detach others from the same target.

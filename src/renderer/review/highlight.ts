@@ -3,6 +3,7 @@
 
 import type { FileDiff, DiffLine as Line } from "@moonvane/core";
 import { useEffect, useRef, useState } from "react";
+import { enclosingAt } from "./enclosing.js";
 import type { WorkerRequest, WorkerResponse } from "./highlight.worker.js";
 import { grammarOfFence, languageOf, type Token } from "./highlight-lang.js";
 
@@ -134,7 +135,17 @@ function sidesOf(file: FileDiff, whole: readonly string[] | null) {
   return sides;
 }
 
-type Coloured = { old: Token[][]; now: Token[][]; oldAt: Map<number, number>; nowAt: Map<number, number> };
+type Coloured = {
+  old: Token[][];
+  now: Token[][];
+  oldAt: Map<number, number>;
+  nowAt: Map<number, number>;
+  /** `now` is the whole file now, its line n at n − 1, so the declarations around a line can be found in it. */
+  whole: boolean;
+};
+
+/** A declaration around a line, as sticky scroll shows it: its line in the file now. */
+export type EnclosingLine = { line: number; label: string; name: string };
 
 /**
  * A diff's lines as tokens, coloured from the whole file once `whole` is read, from its hunks until then. A line is
@@ -154,12 +165,14 @@ export function useColours(file: FileDiff | null, whole: readonly string[] | nul
     let wholeDone = false;
     setError(null);
     const sides = sidesOf(file, whole);
+    // An added file's one hunk is the whole file.
+    const isWhole = whole !== null || file.status === "added";
     const oldText = sides.old.join("\n");
     const nowText = sides.now.join("\n");
     const cachedOld = getCached(oldText, lang);
     const cachedNow = getCached(nowText, lang);
     if (cachedOld && cachedNow) {
-      setColoured({ old: cachedOld, now: cachedNow, oldAt: sides.oldAt, nowAt: sides.nowAt });
+      setColoured({ old: cachedOld, now: cachedNow, oldAt: sides.oldAt, nowAt: sides.nowAt, whole: isWhole });
       return;
     }
     if (whole) {
@@ -167,7 +180,7 @@ export function useColours(file: FileDiff | null, whole: readonly string[] | nul
       const hunks = sidesOf(file, null);
       Promise.all([colourLines(hunks.old.join("\n"), lang), colourLines(hunks.now.join("\n"), lang)]).then(
         ([old, now]) => {
-          if (live && !wholeDone) setColoured({ old, now, oldAt: hunks.oldAt, nowAt: hunks.nowAt });
+          if (live && !wholeDone) setColoured({ old, now, oldAt: hunks.oldAt, nowAt: hunks.nowAt, whole: false });
         },
         () => undefined,
       );
@@ -175,7 +188,7 @@ export function useColours(file: FileDiff | null, whole: readonly string[] | nul
     Promise.all([colourLines(oldText, lang), colourLines(nowText, lang)]).then(
       ([old, now]) => {
         wholeDone = true;
-        if (live) setColoured({ old, now, oldAt: sides.oldAt, nowAt: sides.nowAt });
+        if (live) setColoured({ old, now, oldAt: sides.oldAt, nowAt: sides.nowAt, whole: isWhole });
       },
       (err: unknown) =>
         live && setError(`Couldn't colour ${file.path}: ${err instanceof Error ? err.message : String(err)}`),
@@ -193,7 +206,13 @@ export function useColours(file: FileDiff | null, whole: readonly string[] | nul
     // A line whose text differs from its row (a hunk that no longer matches the file read) stays plain.
     return row && row.map((t) => t.text).join("") === l.text ? row : [{ text: l.text }];
   };
-  return { tokensOf, error };
+  // Only from the whole file: the hunks alone leave out the declarations above them.
+  const enclosingOf = (line: number): EnclosingLine[] => {
+    const at = coloured?.whole ? coloured.nowAt.get(line) : undefined;
+    if (!coloured || at === undefined) return [];
+    return enclosingAt(coloured.now, at).map((s) => ({ line: s.at + 1, label: s.label, name: s.name }));
+  };
+  return { tokensOf, enclosingOf, error };
 }
 
 const plainLines = (text: string): Token[][] => text.split("\n").map((l) => (l ? [{ text: l }] : []));

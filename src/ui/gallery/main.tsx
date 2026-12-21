@@ -1284,6 +1284,35 @@ export async function retry<T>(fn: () => Promise<T>, tries = 3): Promise<T> {
           `}
         />
         <SurfaceRenderer
+          data={{
+            builds: [
+              { day: "Mon", passed: 42, failed: 6, flaky: 3 },
+              { day: "Tue", passed: 51, failed: 4, flaky: 5 },
+              { day: "Wed", passed: 38, failed: 11, flaky: 2 },
+              { day: "Thu", passed: 57, failed: 2, flaky: 4 },
+              { day: "Fri", passed: 49, failed: 5, flaky: 1 },
+            ],
+            sizes: [
+              { release: "v1.0", renderer: 212, core: 148 },
+              { release: "v1.1", renderer: 236, core: 151 },
+              { release: "v1.2", renderer: 281, core: 163 },
+              { release: "v1.3", renderer: 258, core: 170 },
+            ],
+            memory: [310, 342, 338, 395, 420, 377].map((mb, i) => ({ minute: `${i * 5} min`, mb })),
+            queue: Array.from({ length: 120 }, (_, i) => ({ minute: i, waiting: 8 + (i % 17), running: 4 + (i % 5) })),
+          }}
+          dsl={`
+            surface "charts" title="Build charts" slot=stage wait=false {
+              chart kind=bar from=$data.builds x="day" series=["passed", "failed", "flaky"] label="Builds a day"
+              chart kind=line from=$data.sizes x="release" series=["renderer", "core"] label="Bundle size (kB)"
+              hstack gap=md {
+                chart kind=area from=$data.memory x="minute" y="mb" label="Memory (MB)"
+                chart kind=bar from=$data.queue x="minute" series=["waiting", "running"] label="Queue length"
+              }
+            }
+          `}
+        />
+        <SurfaceRenderer
           previousSurface={GALLERY_PREV_REVISION}
           previousData={{ usage: [12, 19, 25, 22, 28] }}
           previousReply={GALLERY_PREV_REPLY}

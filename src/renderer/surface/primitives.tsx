@@ -15,6 +15,7 @@ import {
 import { type CSSProperties, type MouseEvent, type ReactNode, useEffect, useState } from "react";
 import { Button } from "../../ui/components/Button.js";
 import { Kbd } from "../../ui/components/Kbd.js";
+import { ChartNode } from "./ChartNode.js";
 import { ShikiCodeNode, SparklineNode, TableNode } from "./data-primitives.js";
 import type { DiffMark, SurfaceStateApi } from "./state.js";
 
@@ -961,6 +962,7 @@ const NODE_RENDERERS: Record<string, NodeComponent> = {
   when: WhenNode,
   each: EachNode,
   table: ({ node, ctx }) => <TableNode node={node} ctx={ctx} scope={scopeOf(ctx)} attrs={nodeAttrs(node, ctx)} />,
+  chart: ({ node, ctx }) => <ChartNode node={node} scope={scopeOf(ctx)} attrs={nodeAttrs(node, ctx)} />,
   sparkline: ({ node, ctx }) => <SparklineNode node={node} scope={scopeOf(ctx)} attrs={nodeAttrs(node, ctx)} />,
   disclosure: DisclosureNode,
   frame: FrameNode,

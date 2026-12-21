@@ -15,19 +15,19 @@ import { itemTargetOf, type RenderCtx } from "./primitives.js";
 
 const MAX_TABLE_ROWS = 500;
 
-function resolveVal(v: DslValue | undefined, scope: EvalScope): JsonValue | undefined {
+export function resolveVal(v: DslValue | undefined, scope: EvalScope): JsonValue | undefined {
   if (!v) return undefined;
   if (v.kind === "var") return resolveVarPath(scope, v.root, v.path);
   return dslValueToJson(v);
 }
 
-function strOf(v: DslValue | undefined, scope: EvalScope): string | undefined {
+export function strOf(v: DslValue | undefined, scope: EvalScope): string | undefined {
   const val = resolveVal(v, scope);
   if (val === undefined || val === null) return undefined;
   return typeof val === "string" ? val : String(val);
 }
 
-function listStringsOf(v: DslValue | undefined, scope: EvalScope): string[] {
+export function listStringsOf(v: DslValue | undefined, scope: EvalScope): string[] {
   const val = resolveVal(v, scope);
   if (Array.isArray(val)) return val.map((item) => String(item ?? ""));
   return [];

@@ -222,6 +222,25 @@ export const EVAL_TASKS: readonly EvalTask[] = [
     `,
   },
   {
+    id: "build-history-charts",
+    prompt:
+      "Show a non-blocking chart of the passed and failed builds per day held in $data.builds, with both columns on one scale.",
+    requiredPrimitives: ["surface", "chart"],
+    expectedSlots: ["stage", "inline", "pane"],
+    expectedWait: false,
+    initialData: {
+      builds: [
+        { day: "Mon", passed: 42, failed: 6 },
+        { day: "Tue", passed: 51, failed: 4 },
+      ],
+    },
+    goldenDsl: `
+      surface "build-history" title="Builds this week" slot=stage wait=false {
+        chart kind=bar from=$data.builds x="day" series=["passed", "failed"] label="Builds a day"
+      }
+    `,
+  },
+  {
     id: "shiki-code-diff-review",
     prompt:
       "Create a blocking code review surface with a disclosure section containing Shiki-highlighted TypeScript code and a unified diff with line numbers enabled.",

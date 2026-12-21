@@ -936,6 +936,148 @@
   fill: var(--accent);
 }
 
+/* Chart */
+.kd-surf-chart {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  font-size: var(--text-xs);
+  color: var(--fg-2);
+}
+/* Side by side in a row, charts share its width; their own content has none. */
+.kd-surf-hstack > .kd-surf-chart {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.kd-surf-chart-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-3);
+}
+.kd-surf-chart-label {
+  margin-right: auto;
+  font-size: var(--text-sm);
+  color: var(--fg);
+}
+.kd-surf-chart-key strong {
+  color: var(--fg);
+}
+.kd-surf-chart-swatch {
+  display: inline-block;
+  width: var(--space-2);
+  height: var(--space-2);
+  margin-right: var(--space-1);
+  border-radius: var(--radius-1);
+}
+.kd-surf-chart [data-series="1"] {
+  --series: var(--series-1);
+}
+.kd-surf-chart [data-series="2"] {
+  --series: var(--series-2);
+}
+.kd-surf-chart [data-series="3"] {
+  --series: var(--series-3);
+}
+.kd-surf-chart-swatch,
+.kd-surf-chart-bar {
+  background: var(--series);
+}
+.kd-surf-chart-plot {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--space-1) var(--space-2);
+}
+.kd-surf-chart-ticks {
+  position: relative;
+  font-variant-numeric: tabular-nums;
+}
+.kd-surf-chart-sizer {
+  visibility: hidden;
+}
+.kd-surf-chart-tick {
+  position: absolute;
+  right: 0;
+  transform: translateY(-50%);
+}
+.kd-surf-chart-bands {
+  position: relative;
+  display: flex;
+  height: var(--chart-h);
+}
+.kd-surf-chart-grid {
+  position: absolute;
+  inset-inline: 0;
+  border-top: var(--rule) solid var(--line);
+}
+.kd-surf-chart-band {
+  position: relative;
+  display: flex;
+  flex: 1 1 0;
+  justify-content: center;
+  gap: var(--chart-gap);
+  min-width: 0;
+  padding-inline: var(--chart-gap);
+}
+.kd-surf-chart-bands[data-dense] .kd-surf-chart-band {
+  gap: 0;
+  padding-inline: 0;
+}
+.kd-surf-chart-band[data-hovered] {
+  background: var(--surface-high);
+}
+.kd-surf-chart-slot {
+  position: relative;
+  flex: 0 1 var(--chart-bar);
+  min-width: 0;
+}
+.kd-surf-chart-bar {
+  position: absolute;
+  inset-inline: 0;
+  border-radius: var(--radius-1) var(--radius-1) 0 0;
+}
+.kd-surf-chart-bar[data-negative] {
+  border-radius: 0 0 var(--radius-1) var(--radius-1);
+}
+.kd-surf-chart-lines {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+.kd-surf-chart-line {
+  fill: none;
+  stroke: var(--series);
+  stroke-width: var(--sparkline-stroke);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+.kd-surf-chart-line[data-lone] {
+  stroke-width: var(--space-2);
+}
+.kd-surf-chart-area {
+  fill: color-mix(in srgb, var(--series) 12%, transparent);
+}
+.kd-surf-chart-xs {
+  position: relative;
+  grid-column: 2;
+  height: 1lh;
+}
+.kd-surf-chart-xs span {
+  position: absolute;
+  transform: translateX(-50%);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.kd-surf-chart-data summary {
+  cursor: pointer;
+}
+
 /* Direct manipulation hover affordances */
 .kd-surf[data-mode="edit"] [data-editable="true"],
 .kd-surf [data-editable="true"]:hover {

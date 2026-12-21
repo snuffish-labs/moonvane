@@ -857,7 +857,7 @@ Next ([#745](https://github.com/snuffish-labs/moonvane/issues/745)):
 
 - ✓ **RX13.** Motions between changes and threads ([#752](https://github.com/snuffish-labs/moonvane/issues/752)).
 
-- **RX14.** Sticky scroll: the enclosing scopes stay at the top ([#753](https://github.com/snuffish-labs/moonvane/issues/753)).
+- ✓ **RX14.** Sticky scroll: the enclosing scopes stay at the top ([#753](https://github.com/snuffish-labs/moonvane/issues/753)).
 
 Bigger bets ([#754](https://github.com/snuffish-labs/moonvane/issues/754)):
 
