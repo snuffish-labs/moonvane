@@ -306,7 +306,7 @@ async function play(page: Page): Promise<Frame[]> {
   await say({ type: "busy", busy: false });
   await shot(2000);
   await page.keyboard.press("Meta+Shift+r");
-  await page.getByText("src/settings/Appearance.tsx").first().waitFor();
+  await page.getByRole("article", { name: "src/settings/Appearance.tsx" }).waitFor();
   await shot(3600);
   return out;
 }
