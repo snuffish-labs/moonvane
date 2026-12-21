@@ -38,7 +38,6 @@ export interface ChatSlotProps {
   removeAttachment: (id: string) => void;
   replaceAttachment: (id: string, file: File) => void;
   focusSignal: number;
-  starters: [string, string][];
   cards: readonly Card[];
   answer: (id: string, answer: CardAnswer) => void;
   subagents: SubagentSlot;

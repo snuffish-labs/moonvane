@@ -8,6 +8,7 @@ import { PhaseDoneFor } from "../handoff/PhaseDoneCard.js";
 import type { ChatSlotProps } from "../session/types.js";
 import { ChatLog } from "./ChatLog.js";
 import { Composer } from "./Composer.js";
+import { type EmptyActions, EmptyMore, EmptySky } from "./EmptySession.js";
 import { FileLinkContext, type OpenFileHandler } from "./Markdown.js";
 import { Subagents } from "./Subagents.js";
 import { SurfaceTitles, surfaceTitles } from "./UserMessage.js";
@@ -21,6 +22,8 @@ import { waitsFor } from "./waiting.js";
 export function ChatColumn(
   props: ChatSlotProps & {
     onReview: () => void;
+    /** What the chat shows and offers while it has no messages. */
+    empty: EmptyActions;
     handoff: HandoffLink | undefined;
     onOpenHandoff: () => void;
     /** Asks a fork of the session that wrote the handoff one question (HO3c). */
@@ -50,6 +53,9 @@ export function ChatColumn(
   // Remounting the block for each Ask phase N starts it on an empty question.
   const [asking, setAsking] = useState<number | null>(null);
   const [stageSession, setStageSession] = useState<string | null>(null);
+  const isEmpty = messages.length === 0 && !props.working;
+  // A starter goes on in the message box, so each one moves the focus there.
+  const [startersUsed, setStartersUsed] = useState(0);
   const columnRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -67,7 +73,7 @@ export function ChatColumn(
   }, [onOpenFile, resolvedSession]);
 
   return (
-    <div ref={columnRef} className="kd-column">
+    <div ref={columnRef} className="kd-column" data-empty={isEmpty || undefined}>
       {handoff && (
         <HandoffBanner
           link={handoff}
@@ -77,6 +83,7 @@ export function ChatColumn(
           {...(props.onItsOwn ? { onStop: () => props.onStop(false), onEdit: () => props.onStop(true) } : {})}
         />
       )}
+      {isEmpty && <EmptySky cwd={props.empty.cwd} />}
       <FileLinkContext.Provider value={handleOpenFile}>
         <SurfaceTitles.Provider value={titles}>
           <ChatLog
@@ -85,8 +92,6 @@ export function ChatColumn(
             working={props.working}
             onStop={stop}
             onRewind={props.rewind}
-            starters={props.starters}
-            onStarter={props.setDraft}
             waiting={busy && !props.working ? { since, what: waitsFor(oldest) } : null}
             cards={
               <>
@@ -140,8 +145,16 @@ export function ChatColumn(
         onAttach={props.attach}
         onRemoveAttachment={props.removeAttachment}
         onReplaceAttachment={props.replaceAttachment}
-        focusSignal={props.focusSignal}
+        focusSignal={props.focusSignal + startersUsed}
       />
+      {isEmpty && (
+        <EmptyMore
+          onStarter={(text) => {
+            props.setDraft(text);
+            setStartersUsed((n) => n + 1);
+          }}
+        />
+      )}
     </div>
   );
 }

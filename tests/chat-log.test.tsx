@@ -19,18 +19,9 @@ const you = (id: string, content: string): UIMessage => ({ id, role: "user", par
 const bash: MessagePart = { type: "tool-call", id: "b", name: "Bash", arguments: "{}", state: "input-complete" };
 
 function log(props: Partial<Parameters<typeof ChatLog>[0]> = {}) {
-  const handlers = { onStop: vi.fn(), onStarter: vi.fn(), onRewind: vi.fn() };
+  const handlers = { onStop: vi.fn(), onRewind: vi.fn() };
   const view = render(
-    <ChatLog
-      messages={[]}
-      busy={false}
-      working={false}
-      starters={[["Map this folder", "/vc:explain "]]}
-      waiting={null}
-      cards={null}
-      {...handlers}
-      {...props}
-    />,
+    <ChatLog messages={[]} busy={false} working={false} waiting={null} cards={null} {...handlers} {...props} />,
   );
   return { ...view, ...handlers };
 }
@@ -81,26 +72,6 @@ describe("ChatLog", () => {
     expect(container.querySelector(".kd-turn-claude > .kd-sr-only")?.nextElementSibling?.contains(title)).toBe(true);
   });
 
-  it("offers starters in an empty chat, and drops them once the chat has messages", () => {
-    const { onStarter, rerender } = log();
-    fireEvent.click(screen.getByRole("button", { name: "Map this folder" }));
-    expect(onStarter).toHaveBeenCalledWith("/vc:explain ");
-    rerender(
-      <ChatLog
-        messages={[you("u", "Hi")]}
-        busy={false}
-        working={false}
-        starters={[["Map this folder", "/vc:explain "]]}
-        waiting={null}
-        cards={null}
-        onStop={vi.fn()}
-        onStarter={vi.fn()}
-        onRewind={undefined}
-      />,
-    );
-    expect(screen.queryByRole("button", { name: "Map this folder" })).toBeNull();
-  });
-
   it("has a row per turn: your words on your side, what Claude did on its own, and the cards after them", () => {
     const notice: UIMessage = { id: "n", role: "system", parts: [said("Stopped.")], metadata: { vcNotice: true } };
     log({
@@ -143,8 +114,8 @@ describe("ChatLog", () => {
 
   it("keeps what is typed in a card when a new turn starts", () => {
     const cards = <input aria-label="Other" />;
-    const props = { busy: false, working: false, starters: [], waiting: null, cards, onRewind: undefined };
-    const fns = { onStop: vi.fn(), onStarter: vi.fn() };
+    const props = { busy: false, working: false, waiting: null, cards, onRewind: undefined };
+    const fns = { onStop: vi.fn() };
     const { rerender } = log({ ...props, messages: [you("u", "Go")] });
     fireEvent.change(screen.getByLabelText("Other"), { target: { value: "half" } });
     rerender(<ChatLog {...props} {...fns} messages={[you("u", "Go"), you("u2", "More")]} />);
@@ -218,11 +189,9 @@ describe("ChatLog", () => {
         messages={[u1, a1, u2, claude("a2", [said("Part 1 + Part 2")])]}
         busy
         working
-        starters={[]}
         waiting={null}
         cards={null}
         onStop={vi.fn()}
-        onStarter={vi.fn()}
         onRewind={undefined}
       />,
     );

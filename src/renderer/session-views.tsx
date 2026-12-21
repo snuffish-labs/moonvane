@@ -367,6 +367,7 @@ export class SessionViews {
           <ChatColumn
             {...props}
             onReview={() => review()}
+            empty={{ cwd: view.snap.info.cwd }}
             handoff={view.snap.info.handoff}
             onOpenHandoff={() => {
               const file = view.snap.info.handoff?.file;

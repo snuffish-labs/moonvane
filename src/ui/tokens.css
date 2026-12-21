@@ -37,6 +37,9 @@
   --accent: light-dark(#8737ed, #cba6f7);
   --pick: light-dark(#8839ef, #cba6f7);
   --pick-surface: light-dark(#e1d7f4, #3d3652);
+  /* The ground under an empty session's sky, far and near: --pick-surface on its way to --surface-raised. */
+  --hill-1: color-mix(in srgb, var(--pick-surface) 67%, var(--surface-raised));
+  --hill-2: color-mix(in srgb, var(--pick-surface) 33%, var(--surface-raised));
   --focus: light-dark(#687cf1, #b4befe);
   --primary: light-dark(#8839ef, #cba6f7);
   --primary-hover: light-dark(#7a22dd, #b893e3);

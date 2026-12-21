@@ -16,12 +16,6 @@ import { onSurfaceCommand, type SurfaceCommand } from "./surface-commands.js";
 import type { ChatSlot, SessionViewHandle, StartingSlot } from "./types.js";
 import "./surface-stage.css";
 
-const STARTERS: [string, string][] = [
-  ["Explore layout options", "Compare two layout directions for "],
-  ["Map this folder", "Explain how this directory is structured"],
-  ["Help me debug", "Help me trace why "],
-];
-
 function extractText(m: UIMessage): string {
   return m.parts
     .map((p) => (p.type === "text" ? p.content : ""))
@@ -265,7 +259,6 @@ function MountedSession({
                 removeAttachment: attachments.remove,
                 replaceAttachment: (id, file) => void attachments.replace(id, file),
                 focusSignal,
-                starters: STARTERS,
                 cards: snap.state.cards,
                 answer: (id, answer) => client.send({ type: "answer", id, answer }),
                 subagents: { ...subagents, noteSent: snap.state.noteSent, overlay: (children) => children },

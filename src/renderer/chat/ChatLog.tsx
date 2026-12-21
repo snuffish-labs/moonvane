@@ -117,9 +117,6 @@ interface ChatLogProps {
   onStop: () => void;
   /** Rewinds to just before one of the user's messages; undefined while the chat can't be rewound. */
   onRewind: ((message: UIMessage) => void) | undefined;
-  /** An empty chat's starter chips: a label, and what it puts in the message box. */
-  starters: readonly (readonly [label: string, text: string])[];
-  onStarter: (text: string) => void;
   /** What the running turn waits for you with, and since when; null while nothing does. */
   waiting: { since: number | undefined; what: string } | null;
   /** Surfaces drawn in the conversation, and the Phase done card, on Claude's side after the newest turn. */
@@ -208,18 +205,7 @@ export function ChatLog(props: ChatLogProps) {
       {/* Its own row, so a card keeps what is typed in it when a new turn starts above. */}
       <div className="kd-turn kd-turn-tail">
         <div className="kd-turn-mine" />
-        <div className="kd-turn-claude">
-          {messages.length === 0 && !working && (
-            <div className="kd-starters">
-              {props.starters.map(([label, text]) => (
-                <Button key={text} variant="secondary" onClick={() => props.onStarter(text)}>
-                  {label}
-                </Button>
-              ))}
-            </div>
-          )}
-          {props.cards}
-        </div>
+        <div className="kd-turn-claude">{props.cards}</div>
       </div>
       <div ref={end} />
     </div>

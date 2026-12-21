@@ -68,6 +68,7 @@ vc's rules carry over unchanged. In short:
 | `--fg-disabled` / `--line-disabled` | `#6c7086` / `#313244` | `#9ca0b0` / `#ccd0da` | Disabled text and edges |
 | `--accent` | `#cba6f7` mauve | `#8737ed` ‡ | Links, pick labels |
 | `--pick` / `--pick-surface` | `#cba6f7` / `#3d3652` | `#8839ef` / `#e1d7f4` | Picks on screens, the open topic, the user's side of the chat |
+| `--hill-1` / `--hill-2` | `--pick-surface` with 33% / 67% `--surface-raised` | the same | The ground and the moon's disc in an empty session; decorative, never under text |
 | `--focus` | `#b4befe` lavender | `#687cf1` ‡ | 2px focus outline, 2px offset |
 | `--primary` | `#cba6f7` mauve | `#8839ef` mauve | Send, Answer |
 | `--primary-hover` / `-active` | `#b893e3` / `#a581cf` | `#7a22dd` / `#6c00cc` | |
@@ -410,7 +411,7 @@ A card for an `AskUserQuestion` in Needs you and the menu-bar panel. In the chat
 - The user's side sticks to the top while a long answer scrolls, so how the turn goes and Stop stay in view. It is never taller than the chat (half of it when the chat is narrow): past that, their words scroll inside it.
 - The user's words show their first paragraph, at most 8 lines (2 in a narrow chat); an underlined `--text-base` weight 600 button under them opens the rest ("2 more paragraphs", or "Show all") and folds it again ("Show less").
 - What waits on you isn't in the log but in [a band under it](#what-waits-on-you); Phase done comes after the newest turn, on Claude's side. The log follows new output only while the reader is within 48px of the bottom.
-- An empty chat offers starter chips as secondary buttons, on Claude's side.
+- An empty chat is a sky instead of two sides ([Empty state](#empty-state)).
 - The user's message has Rewind to here (secondary) and Copy (quiet, in `--fg`), `--space-2` apart, in a row under its words on hover or focus, always under a coarse pointer. Under a `! <cmd>` with output they lie over the top of the output instead, on `--pick-surface`. "Copied your message", or why it couldn't, stands under them.
 - While a turn runs, under the user's words behind a `--line-frame` rule: the 16px working Spark (the chat's one spinner), "Working" in `--text-base` weight 600, the time since the turn started, and Stop (secondary, `Esc`), which wraps under them where the side is narrow. On top of Claude's side, in `--text-xl` weight 600: what it is doing, in the command's own description where it has one ("Running the tests"), else "Running Bash", "Writing" or "Thinking".
 - While something waits on you, in the same place: a 16px waiting ring, "Waiting for you" in weight 600, and how long and what for under it ("5 min, to run a command", "2 min, with a question").
@@ -431,6 +432,12 @@ A card for an `AskUserQuestion` in Needs you and the menu-bar panel. In the chat
   requests with none open); *signed-out*, the same branches dashed with hollow ends (Pull requests before Azure
   DevOps is signed in); *same*, old and new lines side by side and alike (Review with no changes); *back*, a circle
   that comes round to where it began, the Spark inside and no halo (a session that didn't start, over Start again).
+- **An empty session** (board `CT-state-empty`, `src/renderer/chat/EmptySession.tsx`) is a view of its own: a sky on `--pick-surface` that scrolls as one, its content at most `--composer` wide, inset `--space-8` (`--space-4` in a chat 540px wide or less). All its text on the sky is `--fg`.
+  - The sky is drawn on a 700 × 480 grid and scales with the content. The Crescent Vane is the moon, on a `--hill-1` disc with 24 `--line-control` ticks; the message box covers its foot. `--fg-3` specks stand around it.
+  - "What's next in shop-web?" (the folder's name) in `--text-2xl` weight 600, the path in mono `--text-xs`, then the [message box](#message-box), two lines tall at rest. [What waits on you](#what-waits-on-you) stands between them, as wide as the box, with `--radius-2`, and scrolls with the sky.
+  - Three starters as tiles on `--surface-raised`, `--radius-2`, inset `--space-4`, `--space-2` apart: a drawing in `--stroke-3` `--accent` lines, the name in `--text-base` weight 600, and in `--fg-2` `--text-sm` what it writes. In a narrow chat they stack, the drawing at the left.
+  - The ground stands at the foot, `--space-16` twice tall: waves in `--hill-1`, `--hill-2` and `--surface-raised`.
+  - The drawings are `aria-hidden`. Nothing moves.
 
 ### PR picture
 
