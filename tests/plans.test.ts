@@ -475,14 +475,25 @@ describe("Plans", () => {
     it("runs auto progression concurrently while check is pending, and leaves the last phase on its card", async () => {
       const gate: { release?: (c: HandoffChecks) => void } = {};
       let checkCalls = 0;
+      let phaseCheckHeld = () => {};
+      const held = new Promise<void>((resolve) => {
+        phaseCheckHeld = resolve;
+      });
       const h = makeHarness({
         phaseEnd: "auto",
+        // Both checks read the transcript first, and either read can end first. The handoff asks before it checks, so
+        // answering only once the phase check is held keeps the handoff's check from being the one held.
+        ask: async () => {
+          await held;
+          return { type: "done", result: "", structuredOutput: OUTLINE };
+        },
         check: (_cwd, _transcript, _yours) => {
           checkCalls++;
           // Hold the first call (from `#checkPhase`) open; let `writeHandoff`'s own check resolve right away.
           if (checkCalls === 1) {
             return new Promise<HandoffChecks>((resolve) => {
               gate.release = resolve;
+              phaseCheckHeld();
             });
           }
           return Promise.resolve({
