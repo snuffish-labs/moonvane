@@ -42,6 +42,28 @@ describe("reply codec", () => {
     expect(bad.diagnostics[0]?.code).toBe("expected-reply");
   });
 
+  it("round-trips pins, quoting a target the lexer can't read after @", () => {
+    const pins = [
+      { target: "frame-a", x: 42.5, y: 0, note: 'Too "loud"' },
+      { target: "frame-a", x: 100, y: 7, note: "Align these" },
+      { target: "my frame", x: 1, y: 2, note: "Here" },
+    ];
+    const serialized = serializeReply({ surfaceId: "head", pins });
+    expect(serialized).toContain('pin @frame-a "Too \\"loud\\"" x=42.5 y=0');
+    const { reply, diagnostics } = parseReply(serialized);
+    expect(diagnostics).toEqual([]);
+    expect(reply?.pins).toEqual(pins);
+  });
+
+  it.each(['pin @a "Note" x=1', 'pin @a "Note" x=1 y=101', 'pin @a "Note" x=-1 y=1', "pin @a x=1 y=1"])(
+    "reports a pin without a note or a place in the frame: %s",
+    (line) => {
+      const { reply, diagnostics } = parseReply(`reply "head" {\n  ${line}\n}`);
+      expect(diagnostics.map((d) => d.code)).toEqual(["invalid-reply-pin"]);
+      expect(reply?.pins).toBeUndefined();
+    },
+  );
+
   it("round-trips line-range comment targets like @snippet:12-15", () => {
     const serialized = serializeReply({
       surfaceId: "code-review",

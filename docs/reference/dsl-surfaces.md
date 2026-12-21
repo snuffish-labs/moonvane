@@ -151,8 +151,16 @@ broker.
   `source @id "path"` line to the reply for each node changed, with the nearest `source` at or above it. A mixed part
   names both the picked option's own and the one mixed in. A token change names each frame that has one, leaving out
   options the user didn't pick. A new `source` alone doesn't count as a change in Diff.
+- **Pins.** In Comment mode, a click anywhere on a `frame` drops a numbered pin and opens its note. ↵ or Done closes the
+  note; Delete pin takes the pin away, and so does leaving its note empty. From the keyboard, ↵ on the frame drops a pin
+  in its middle, and the arrow keys move the focused pin by 1%. The reply sends each as `pin @frame "note" x=40 y=12.5`:
+  `x` and `y` are percentages of the frame's width and height, from its top left. A pin on a frame inside `each`
+  follows its item as a comment does, and one whose frame a patch took away moves to *Detached comments and edits*.
+  A click on a node's `+`, a code line's number or a source link keeps doing its own thing. The next revision lists the pins under *Your reply*
+  (`src/renderer/surface/FramePins.tsx`).
 - **Reply DSL.** Blocking replies serialize with `serializeReply` (`packages/dsl/src/reply.ts`) into a `reply "<id>"`
-  block carrying `pick`, `mix`, `field`, `edit @id "old" -> "new"`, `pin`, `comment @id "..."`,
+  block carrying `pick`, `mix`, `field`, `edit @id "old" -> "new"`, `comment @id "..."`,
+  `pin @id "..." x=40 y=12.5`,
   `comment @id:start-end "..."`, `token --name "value"`, `source @id "path"`, `action` and `note`. Matrix scores are
   `score option.criterion=n`. When the option or criterion isn't a plain name, such as one with a space or an option
   id with a dot, that score gets its own line with both quoted: `score "a" "Ease of use" 3`. A mix part that isn't a

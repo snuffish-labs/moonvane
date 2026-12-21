@@ -107,6 +107,8 @@ export type SurfaceReply = {
   scores?: Record<string, Record<string, number>>;
   edits?: { target: string; before: string; after: string }[];
   comments?: { target: string; note: string }[];
+  /** Notes on a spot in a frame: `x` and `y` are percentages of its width and height, from its top left. */
+  pins?: { target: string; x: number; y: number; note: string }[];
   tokens?: Record<string, string>;
   /** The source file behind each node the reply edits, comments on, mixes or restyles, as its `source` prop says. */
   sources?: Record<string, string>;

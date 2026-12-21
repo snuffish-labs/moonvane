@@ -25,7 +25,7 @@ export type DecisionDetails = {
   picked: string[];
   recommendation: DecisionRecommendation | null;
   options: DecisionOption[];
-  /** The user's comments, one on an option led by its title. */
+  /** The user's comments, one on an option led by its title, then the notes of their pins. */
   comments: string[];
   note: string;
 };
@@ -78,7 +78,7 @@ export function decisionDetails(
         picked: picks.includes(id),
       };
     }),
-    comments: (reply?.comments ?? []).map(({ target, note }) => {
+    comments: [...(reply?.comments ?? []), ...(reply?.pins ?? [])].map(({ target, note }) => {
       const option = titles.get(target);
       return option ? `${option}: ${note}` : note;
     }),

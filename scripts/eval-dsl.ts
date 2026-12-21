@@ -181,9 +181,11 @@ export const EVAL_TASKS: readonly EvalTask[] = [
       pick: ["compact"],
       mix: { top: "compact", meta: "tall" },
       edits: [{ target: "compact-title", before: "Workspaces", after: "Sessions" }],
+      pins: [{ target: "compact-frame", x: 72.5, y: 10, note: "More room here" }],
       tokens: { "--density": "0.9" },
       sources: {
         "compact-title": "src/renderer/window/Sidebar.tsx:40",
+        "compact-frame": "src/renderer/window/Sidebar.tsx:40",
         "tall-frame": "src/renderer/window/Sidebar.tsx",
       },
     },

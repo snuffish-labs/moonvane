@@ -65,6 +65,9 @@ function appendAnnotations(lines: string[], reply: SurfaceReply): void {
   for (const comment of reply.comments ?? []) {
     lines.push(`  comment ${refOf(comment.target)} ${quoteString(comment.note)}`);
   }
+  for (const { target, x, y, note } of reply.pins ?? []) {
+    lines.push(`  pin ${refOf(target)} ${quoteString(note)} x=${x} y=${y}`);
+  }
   for (const [name, value] of Object.entries(reply.tokens ?? {})) {
     lines.push(`  token ${PLAIN_NAME.test(name) ? name : quoteString(name)} ${quoteString(value)}`);
   }
@@ -290,6 +293,29 @@ function parseReplyEditOrComment(node: DslNode, out: SurfaceReply, diagnostics: 
   out.comments = [...(out.comments ?? []), { target, note }];
 }
 
+/** A percentage of a frame's side; null for anything else. */
+function percentOf(val: DslValue | undefined): number | null {
+  return val?.kind === "number" && val.value >= 0 && val.value <= 100 ? val.value : null;
+}
+
+function parsePinStmt(node: DslNode, out: SurfaceReply, diagnostics: Diagnostic[]): void {
+  const target = refTargetOf(node.args[0]);
+  const note = textOf(node.args[1]);
+  const x = percentOf(node.props.x);
+  const y = percentOf(node.props.y);
+  if (!target || note === null || x === null || y === null) {
+    diagnostics.push({
+      severity: "error",
+      code: "invalid-reply-pin",
+      message: 'pin requires @target "note" x=n y=n, each from 0 to 100',
+      line: node.span.line,
+      col: node.span.col,
+    });
+    return;
+  }
+  out.pins = [...(out.pins ?? []), { target, x, y, note }];
+}
+
 function parseSourceStmt(node: DslNode, out: SurfaceReply, diagnostics: Diagnostic[]): void {
   const target = refTargetOf(node.args[0]);
   const source = textOf(node.args[1]);
@@ -316,6 +342,7 @@ const REPLY_HANDLERS: Record<string, (node: DslNode, out: SurfaceReply, diagnost
   score: parseScoreStmt,
   edit: parseReplyEditOrComment,
   comment: parseReplyEditOrComment,
+  pin: parsePinStmt,
   token: parseTokenStmt,
   source: parseSourceStmt,
   ui: parseUiStmt,
