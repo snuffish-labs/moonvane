@@ -1,13 +1,17 @@
-import type { ParseOptions } from "@tanstack/markdown";
+import type { MarkdownDocument, ParseOptions } from "@tanstack/markdown";
+import { parseMarkdown } from "@tanstack/markdown/parser";
 import { Markdown } from "@tanstack/markdown/react";
 import { Dialog, DialogBackdrop, DialogContent } from "@ui-sdk/react/dialog";
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@ui-sdk/react/tabs";
 import {
   type AnchorHTMLAttributes,
+  Children,
   createContext,
+  Fragment,
   type HTMLAttributes,
   isValidElement,
   type KeyboardEvent,
+  type LiHTMLAttributes,
   memo,
   type ReactNode,
   useContext,
@@ -21,14 +25,45 @@ import { grammarOfFence, useColouredText } from "../review/highlight.js";
 import { fileRefsExtension } from "./file-links.js";
 import { COMMENT, FILE, parseFile, REPLY } from "./markdown-profiles.js";
 
-export type OpenFileHandler = (path: string, line: number | null) => void;
+/** Opens a `path:line` link. One that rejects has its reason shown under the link's paragraph. */
+export type OpenFileHandler = (path: string, line: number | null) => Promise<void> | void;
 
 /** Provides an open-in-Antigravity handler to nested Markdown replies and comments when a session or checkout is known. */
 export const FileLinkContext = createContext<OpenFileHandler | undefined>(undefined);
 
+/** Where a link says why it couldn't open: the nearest `LinkErrors` around it. */
+const LinkErrorContext = createContext<(error: string | null) => void>(() => undefined);
+
+/** What it holds, and under it why a link in there couldn't open. */
+function LinkErrors({ children }: { children: ReactNode }) {
+  const [error, setError] = useState<string | null>(null);
+  return (
+    <LinkErrorContext.Provider value={setError}>
+      {children}
+      {error && (
+        <span className="kd-link-error" role="alert">
+          {error}
+        </span>
+      )}
+    </LinkErrorContext.Provider>
+  );
+}
+
 /** Links open outside the app, never in place of it. */
 function ExternalLink(props: AnchorHTMLAttributes<HTMLAnchorElement>) {
   return <a {...props} target="_blank" rel="noreferrer noopener" />;
+}
+
+/** A diff as Claude writes one in a fence: its added and removed lines tinted, their sign kept. */
+function DiffCode({ text }: { text: string }) {
+  const kinds: Record<string, string> = { "+": "add", "-": "del", "@": "hunk" };
+  return text.split("\n").map((line, i) => (
+    // biome-ignore lint/suspicious/noArrayIndexKey: a line's place in the block is its identity.
+    <span key={i} className="kd-code-diff" data-kind={kinds[line.charAt(0)]}>
+      {line || " "}
+      {"\n"}
+    </span>
+  ));
 }
 
 const MARKDOWN_LANGS = new Set(["md", "markdown", "mdx"]);
@@ -76,6 +111,10 @@ function ColouredCode({ text, lang }: { text: string; lang: string | null }) {
       )}
     </>
   );
+}
+
+function BlockCode({ text, lang }: { text: string; lang: string | null }) {
+  return lang === "diff" ? <DiffCode text={text} /> : <ColouredCode text={text} lang={lang} />;
 }
 
 type CopyState = "idle" | "copied" | "failed";
@@ -189,7 +228,7 @@ export function CodeBlock(props: HTMLAttributes<HTMLPreElement>) {
           // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrolling region must take focus to scroll by keys.
           <pre className="kd-code-body" data-wrap={wrap || undefined} tabIndex={0} onKeyDown={onKeyDown}>
             <code>
-              <ColouredCode text={text} lang={lang} />
+              <BlockCode text={text} lang={lang} />
             </code>
           </pre>
         )}
@@ -220,7 +259,7 @@ export function CodePreview({ text, lang, open, onClose }: PreviewProps) {
   const parsed = useMemo(() => (renderable ? parseFile(text) : null), [renderable, text]);
   const code = (
     <pre className="kd-preview-src">
-      <ColouredCode text={text} lang={lang} />
+      <BlockCode text={text} lang={lang} />
     </pre>
   );
   const bar = (
@@ -280,6 +319,7 @@ function FileRefButton({
   children?: ReactNode;
 }) {
   const open = useContext(FileLinkContext);
+  const showError = useContext(LinkErrorContext);
   if (!open || !path) return code ? <code>{children}</code> : children;
   const parsed = line ? Number.parseInt(line, 10) : null;
   const validLine = parsed !== null && Number.isInteger(parsed) && parsed > 0 ? parsed : null;
@@ -292,7 +332,10 @@ function FileRefButton({
       title={`Open ${label} in Antigravity`}
       onClick={(e) => {
         e.stopPropagation();
-        open(path, validLine);
+        showError(null);
+        Promise.resolve(open(path, validLine)).catch((err: unknown) =>
+          showError(`Couldn't open ${path} in Antigravity: ${err instanceof Error ? err.message : String(err)}`),
+        );
       }}
     >
       {code ? <code>{children}</code> : children}
@@ -300,7 +343,44 @@ function FileRefButton({
   );
 }
 
-const components = { a: ExternalLink, pre: CodeBlock, "kd-file-ref": FileRefButton };
+type BlockTag = "p" | "table" | "h1" | "h2" | "h3" | "h4" | "h5" | "h6";
+
+/** A block that says under itself why a link in it couldn't open. An empty one, as `withoutFirst` leaves, shows nothing. */
+function linkBlock(Tag: BlockTag) {
+  return function LinkBlock(props: HTMLAttributes<HTMLElement>) {
+    if (Children.count(props.children) === 0) return null;
+    return (
+      <LinkErrors>
+        <Tag {...props} />
+      </LinkErrors>
+    );
+  };
+}
+
+function ListItem({ children, ...rest }: LiHTMLAttributes<HTMLLIElement>) {
+  return (
+    <li {...rest}>
+      <LinkErrors>{children}</LinkErrors>
+    </li>
+  );
+}
+
+const components = {
+  a: ExternalLink,
+  pre: CodeBlock,
+  p: linkBlock("p"),
+  table: linkBlock("table"),
+  h1: linkBlock("h1"),
+  h2: linkBlock("h2"),
+  h3: linkBlock("h3"),
+  h4: linkBlock("h4"),
+  h5: linkBlock("h5"),
+  h6: linkBlock("h6"),
+  li: ListItem,
+  "kd-file-ref": FileRefButton,
+};
+/** The result line is a heading, so its paragraph brings no <p> of its own. */
+const resultComponents = { ...components, p: Fragment };
 
 const REPLY_WITH_LINKS: Readonly<ParseOptions> = Object.freeze({
   ...REPLY,
@@ -313,26 +393,57 @@ const COMMENT_WITH_LINKS: Readonly<ParseOptions> = Object.freeze({
 });
 
 /**
+ * A reply without its first paragraph, which the result line shows. An empty one keeps its place, so the blocks after
+ * it aren't built anew when the turn ends, and a code preview you have open stays open.
+ */
+function withoutFirst(doc: MarkdownDocument): MarkdownDocument {
+  return { ...doc, children: [{ type: "paragraph", children: [] }, ...doc.children.slice(1)] };
+}
+
+/**
  * Claude's text in the chat as Markdown, which may still be streaming. Each render parses the whole text; nothing
- * is kept between updates.
+ * is kept between updates. `titled` leaves out its first paragraph, which `ResultLine` shows on top of the turn.
  */
 export const ReplyMarkdown = memo(function ReplyMarkdown({
   source,
+  titled = false,
   onOpenFile,
 }: {
   source: string;
+  titled?: boolean;
   onOpenFile?: OpenFileHandler | undefined;
 }) {
   const inherited = useContext(FileLinkContext);
   const open = onOpenFile ?? inherited;
+  const options = open ? REPLY_WITH_LINKS : REPLY;
+  const doc = parseMarkdown(source, options);
   const body = (
     <div className="kd-md">
-      <Markdown {...(open ? REPLY_WITH_LINKS : REPLY)} components={components}>
-        {source}
-      </Markdown>
+      <LinkErrors>
+        <Markdown {...options} components={components}>
+          {titled ? withoutFirst(doc) : doc}
+        </Markdown>
+      </LinkErrors>
     </div>
   );
   return onOpenFile ? <FileLinkContext.Provider value={onOpenFile}>{body}</FileLinkContext.Provider> : body;
+});
+
+/** A finished turn's title: the short first paragraph of its last reply (`opensWithResult`). */
+export const ResultLine = memo(function ResultLine({ source }: { source: string }) {
+  const options = useContext(FileLinkContext) ? REPLY_WITH_LINKS : REPLY;
+  const doc = parseMarkdown(source, options);
+  return (
+    <div className="kd-result">
+      <LinkErrors>
+        <h4>
+          <Markdown {...options} components={resultComponents}>
+            {{ ...doc, children: doc.children.slice(0, 1) }}
+          </Markdown>
+        </h4>
+      </LinkErrors>
+    </div>
+  );
 });
 
 /** A comment on a pull request, as Azure DevOps renders it: Markdown, its bots' folds and emoji, no images. */

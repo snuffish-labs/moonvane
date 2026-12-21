@@ -17,6 +17,8 @@
   --surface: light-dark(#e6e9ef, #181825);
   --surface-raised: light-dark(#eff1f5, #1e1e2e);
   --surface-high: light-dark(#dce0e8, #313244);
+  /* Code in the chat: under the surface it lies in, instead of a frame. */
+  --surface-sunken: light-dark(#e6e9ef, #11111b);
 
   /* Lines */
   --line: light-dark(#dce0e8, #313244);
@@ -132,7 +134,8 @@
   --text-lg: 1.03125rem; /* 16.5 */
   --text-xl: 1.15625rem; /* 18.5 */
   --text-2xl: 1.3125rem; /* 21 */
-  --text-3xl: 1.75rem; /* 28, the home composer's question only */
+  --text-lead: 1.5rem; /* 24, a finished turn's result line */
+  --text-3xl: 1.75rem; /* 28, the home composer's question, and the result line in a wide chat */
   --leading-xs: 1.4;
   --leading-sm: 1.4;
   --leading-base: 1.5;
@@ -140,7 +143,10 @@
   --leading-lg: 1.25;
   --leading-xl: 1.2;
   --leading-2xl: 1.15;
+  --leading-lead: 1.3;
   --leading-3xl: 1.2;
+  /* Text meant for reading: Claude's, in the chat. */
+  --leading-read: 1.6;
   --tracking-caps: 0.06em;
 
   /* Space: 4px × density */
@@ -204,6 +210,7 @@
   --empty-picture-sm: 96px; /* the sidebar's */
   --pr-picture: 320px; /* a teammate PR's picture on its Overview, 2:1 */
   --chat-mine: clamp(168px, 31%, 320px); /* your side of the chat */
+  --chat-text: 680px; /* Claude's text in the chat, at its widest */
   --chat-min: 280px; /* a session's chat beside the stage */
   --stage-min: 300px; /* the stage beside it */
   --field-min: 200px; /* a surface's note field before its buttons wrap under it */

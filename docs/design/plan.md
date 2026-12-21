@@ -867,7 +867,10 @@ Bigger bets ([#754](https://github.com/snuffish-labs/moonvane/issues/754)):
 
 - ✓ **RX17.** Suggested changes as mini diffs ([#757](https://github.com/snuffish-labs/moonvane/issues/757)).
 
-- **RX18.** Peek a definition ([#758](https://github.com/snuffish-labs/moonvane/issues/758)).
+- **RX18.** Peek a definition ([#758](https://github.com/snuffish-labs/moonvane/issues/758)), in three parts: the search in the clone
+  ([#925](https://github.com/snuffish-labs/moonvane/issues/925)), the peek
+  ([#926](https://github.com/snuffish-labs/moonvane/issues/926)), and going to the definition and its uses
+  ([#927](https://github.com/snuffish-labs/moonvane/issues/927)).
 
 - ✓ **RX19.** Zen mode ([#759](https://github.com/snuffish-labs/moonvane/issues/759)).
 
@@ -937,7 +940,7 @@ Two sides* ([decision 0046](../decisions/0046-chat-in-two-sides.md)); tracking i
 - ✓ **CT3.** Everything of yours on your side: `! <cmd>` runs, images, replies from a surface
   ([#939](https://github.com/snuffish-labs/moonvane/issues/939)).
 
-- **CT4.** Claude's answer in reading size, with its result line on top
+- ✓ **CT4.** Claude's answer in reading size, with its result line on top
   ([#940](https://github.com/snuffish-labs/moonvane/issues/940)).
 
 - **CT5.** The receipt in place of tool lines

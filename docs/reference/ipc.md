@@ -73,6 +73,7 @@ sending to the page, which listens with `on`.
 | `pulls:changed` | push | `pulls.onChange(fn, onError)` | The inbox again after each sync. |
 | `pulls:diff` | ask | `pulls.diff(pull, range?)` | A pull request's files, from Azure DevOps: every change, or from one push to another. |
 | `pulls:lines` | ask | `pulls.lines(blob)` | A file's lines in a pull request. |
+| `pulls:definitions` | ask | `pulls.definitions(pull, name, path)` | The files of a pull request's commit where a name may be declared, with their text and the lines, searched in MoonVane's clone; or that the clone doesn't have the commit yet. Runs and fetches nothing, takes only an identifier, and a new search rejects the one before. |
 | `pulls:threads` | ask | `pulls.threads(pull)` | The comment threads people wrote on it. |
 | `pulls:reply` | ask | `pulls.reply(pull, reply)` | Your reply in a reviewer's thread on your own pull request, resolving it if asked; posted only on Reply. Rejects with what went out. Refused for a pull request that isn't yours. |
 | `pulls:fix` | ask | `pulls.fix(pull)` | Your own pull request's branch checked out for a fix session: a worktree of MoonVane's clone on a local branch, with no remote; its folder. Refused for a pull request that isn't yours. |

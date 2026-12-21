@@ -18,6 +18,7 @@ import {
   toWorkThrough,
   writeSeenComments,
 } from "./comments.js";
+import { type DefinitionAsk, findDefinitions } from "./definitions.js";
 import { type PushRange, pullDiff } from "./diff.js";
 import { type FirstRead, type FirstReadAsk, firstReadOf, firstReadRequest } from "./first-read.js";
 import { FirstReads } from "./first-reads.js";
@@ -33,7 +34,16 @@ import {
   postReReview,
   postReview,
 } from "./post.js";
-import type { DevOpsState, DevOpsSyncNote, Inbox, InboxPull, NewComment, Pull, SyncFailure } from "./protocol.js";
+import type {
+  Definitions,
+  DevOpsState,
+  DevOpsSyncNote,
+  Inbox,
+  InboxPull,
+  NewComment,
+  Pull,
+  SyncFailure,
+} from "./protocol.js";
 import {
   type Answer,
   answerOf,
@@ -94,6 +104,8 @@ export class AzureDevOps {
   private readonly seenFile: string;
   /** Where MoonVane's clones of teammates' repositories and their PR worktrees live (decision 0012). */
   private readonly clones: string;
+  /** The search for a definition running now or last. */
+  private search: AbortController | null = null;
   private readonly firstReads: FirstReads;
   /** Claude's next steps on your own pull requests, by head and the threads' comments: a read each, so ask once. */
   private readonly nextSteps = new Map<string, Promise<ThreadSuggestion[]>>();
@@ -270,6 +282,17 @@ export class AzureDevOps {
   /** A blob's lines, from those a diff kept. */
   async lines(blob: string): Promise<string[]> {
     return blobLines(await this.blobs(), blob);
+  }
+
+  /**
+   * Where a name in a pull request's code may be declared (plan RX18), from MoonVane's clone at the pull request's
+   * commit; it needs no sign-in, since nothing is fetched. A new search cancels the one before.
+   */
+  async definitions(key: PullKey, ask: DefinitionAsk): Promise<Definitions> {
+    const pull = this.pull(key);
+    this.search?.abort();
+    this.search = new AbortController();
+    return findDefinitions(this.clones, pull, ask, this.search.signal);
   }
 
   async threads(key: PullKey) {
