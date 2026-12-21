@@ -512,7 +512,10 @@ function useStayOnFold(article: RefObject<HTMLElement | null>, folded: boolean) 
  */
 function topLineOf(article: HTMLElement, pane: Element): number | null {
   const head = article.querySelector(".kd-review-file-head");
-  if (!head || article.getBoundingClientRect().top >= pane.getBoundingClientRect().top) return null;
+  const file = article.getBoundingClientRect();
+  const paneTop = pane.getBoundingClientRect().top;
+  // Only the file under the pane's top has its rows measured: every drawn file listens as the diffs scroll.
+  if (!head || file.top >= paneTop || file.bottom <= paneTop) return null;
   // jsdom has no stylesheet, so no row height: the line measured there is the one right under the header.
   const stickyLine = Number.parseFloat(getComputedStyle(article).getPropertyValue("--diff-row")) || 0;
   const below = head.getBoundingClientRect().bottom + stickyLine;
@@ -558,16 +561,18 @@ function useStickyScroll(p: {
   file: FileDiff;
   on: { drawn: boolean; folded: boolean };
   enclosingOf: (line: number) => EnclosingLine[];
+  /** Reads the file the first time it is scrolled into; a read that failed is tried again only from a gap's button. */
   readWhole: () => void;
+  whole: Whole["state"];
   openGap: (gap: Gap) => void;
 }) {
-  const { article, file, on, enclosingOf, readWhole, openGap } = p;
+  const { article, file, on, enclosingOf, readWhole, whole, openGap } = p;
   const top = useTopLine(article, on.drawn && !on.folded);
   const stuck = top !== null;
   const reads = languageOf(file.path) !== null && gapsOf(file).length > 0;
   // biome-ignore lint/correctness/useExhaustiveDependencies: read when the file is scrolled into, not on every render.
   useEffect(() => {
-    if (stuck && reads) readWhole();
+    if (stuck && reads && whole === "unread") readWhole();
   }, [stuck, reads]);
   // The line a link goes to, while the gap that holds it opens.
   const [goingTo, setGoingTo] = useState<number | null>(null);
@@ -651,6 +656,7 @@ export function FileDiffView(props: FileDiffProps) {
     on: { drawn, folded },
     enclosingOf: colours.enclosingOf,
     readWhole,
+    whole: whole.state,
     openGap,
   });
 

@@ -106,6 +106,68 @@ describe("the declarations around a line", () => {
     expect(enclosingAt(lines, 8).map((s) => s.label)).toEqual(["class Worker(…)", "def wait(…)"]);
   });
 
+  it("passes over control flow and calls, which C# names like methods", async () => {
+    const code = `class A
+{
+    void M()
+    {
+        if (IsReady(order))
+        {
+            Run();
+        }
+        foreach (var x in Items())
+        {
+            Use(x);
+        }
+        Options.Add(
+            limitOption);
+    }
+}`;
+    expect(await around(code, "csharp", "Run();")).toEqual(["1 class A", "3 void M()"]);
+    expect(await around(code, "csharp", "Use(x)")).toEqual(["1 class A", "3 void M()"]);
+    expect(await around(code, "csharp", "limitOption")).toEqual(["1 class A", "3 void M()"]);
+  });
+
+  it("finds a declaration whose parameters wrap onto lines of their own", async () => {
+    const ts = `class W {
+  async run(
+    order: Order,
+  ): Promise<void> {
+    go();
+  }
+}`;
+    expect(await around(ts, "typescript", "go();")).toEqual(["1 class W", "2 async run(…)"]);
+    const py = `class W:
+    def run(
+        self,
+    ) -> None:
+        go()`;
+    expect(await around(py, "python", "go()")).toEqual(["1 class W", "2 def run(…)"]);
+  });
+
+  it("looks past directives, comments and strings at column 0 inside a body", async () => {
+    const cs = `class A
+{
+    void M()
+    {
+#if DEBUG
+        Log();
+#endif
+// Run(old);
+        Run();
+    }
+}`;
+    expect(await around(cs, "csharp", "Run();")).toEqual(["1 class A", "3 void M()"]);
+    const ts = `class W {
+  run() {
+    const text = \`first
+second\`;
+    go(text);
+  }
+}`;
+    expect(await around(ts, "typescript", "go(text)")).toEqual(["1 class W", "2 run()"]);
+  });
+
   it("finds nothing at the top level, or for a file with no grammar", async () => {
     expect(await around(typescript, "typescript", "export class PaymentRetryWorker")).toEqual([]);
     expect(await around(python, "python", "import time")).toEqual([]);

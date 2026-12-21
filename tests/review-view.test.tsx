@@ -757,6 +757,43 @@ describe("ReviewView", () => {
     }
   });
 
+  it("says why a file scrolled into couldn't be read for sticky scroll, and doesn't read it again on its own", async () => {
+    let fileTop = -100;
+    const rect = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      if (this.classList.contains("kd-review-file")) return new DOMRect(0, fileTop, 800, 400);
+      if (this.classList.contains("kd-review-file-head")) return new DOMRect(0, 0, 800, 40);
+      const line = this.dataset.line;
+      if (line !== undefined) return new DOMRect(0, 40 + (Number(line) - 4) * 22, 800, 22);
+      return new DOMRect(0, 0, 0, 0);
+    });
+    const lines = vi.fn(() => Promise.reject(new Error("git cat-file failed")));
+    try {
+      render(
+        <ReviewView
+          lines={lines}
+          revert={noRevert}
+          open={noOpen}
+          sessionId={sid}
+          reviewed={done}
+          send={noSend}
+          diff={() => Promise.resolve([changed])}
+        />,
+      );
+      const pane = await screen.findByRole("region", { name: "Diffs" });
+      fireEvent.scroll(pane);
+      expect((await screen.findByRole("alert")).textContent).toBe("git cat-file failed");
+      fileTop = 10;
+      fireEvent.scroll(pane);
+      fileTop = -100;
+      fireEvent.scroll(pane);
+      expect(lines).toHaveBeenCalledTimes(1);
+    } finally {
+      rect.mockRestore();
+    }
+  });
+
   it("finds files: a viewed count with a bar, a filter ⌘P focuses, by folder or not, and Hide viewed", async () => {
     const other: FileDiff = { ...changed, path: "tests/a.test.ts", added: 3, removed: 0 };
     render(
