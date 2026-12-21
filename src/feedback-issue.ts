@@ -7,7 +7,7 @@ import { type FeedbackSent, moreName, parseReport, pngOf, redact, saveFeedback, 
 import type { Log } from "./log.js";
 
 /** Where feedback is filed, and the label and branch it uses there. */
-export const FEEDBACK_REPO = "snuffish/kladler";
+export const FEEDBACK_REPO = "snuffish-labs/moonvane";
 /** Setting this env var disables invoking `gh` or hitting the GitHub API when sending feedback (e.g. in smoke tests). */
 export const DISABLE_FEEDBACK_ISSUE_ENV = "MOONVANE_DISABLE_FEEDBACK_ISSUE";
 const LABEL = "feedback";

@@ -13,7 +13,7 @@ const MARKED = "data:image/png;base64,bWFya2Vk";
 
 const SENT: FeedbackSent = {
   folder: "~/feedback/2026-12-16-14-26-01",
-  issue: { number: 7, url: "https://github.com/snuffish/kladler/issues/7" },
+  issue: { number: 7, url: "https://github.com/snuffish-labs/moonvane/issues/7" },
 };
 
 function open(send = vi.fn(async (_r: FeedbackReport): Promise<FeedbackSent> => SENT)) {
@@ -25,7 +25,7 @@ function open(send = vi.fn(async (_r: FeedbackReport): Promise<FeedbackSent> => 
       shot={SHOT}
       view="Review · Fix sheet height"
       folder="~/feedback"
-      repo="snuffish/kladler"
+      repo="snuffish-labs/moonvane"
       draw={() => MARKED}
       send={send}
       onSent={onSent}

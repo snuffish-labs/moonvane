@@ -319,7 +319,7 @@
   vertical-align: middle;
   fill: none;
   stroke: var(--fg-2);
-  stroke-width: 1.4;
+  stroke-width: var(--stroke-2);
 }
 .kd-session-status,
 .kd-session-path {
@@ -741,7 +741,7 @@
 .kd-empty-stroke {
   fill: none;
   stroke: var(--line-frame);
-  stroke-width: 1.5;
+  stroke-width: var(--stroke-3);
   stroke-linecap: round;
   stroke-linejoin: round;
 }
@@ -749,7 +749,7 @@
   stroke-dasharray: 3 4;
 }
 .kd-empty-stroke[data-bars] {
-  stroke-width: 3;
+  stroke-width: var(--stroke-4);
 }
 .kd-empty-dot {
   fill: var(--line-frame);
@@ -766,7 +766,7 @@
 .kd-pr-picture-prop {
   fill: none;
   stroke: var(--accent);
-  stroke-width: 1.5;
+  stroke-width: var(--stroke-3);
   stroke-linecap: round;
   stroke-linejoin: round;
 }

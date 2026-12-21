@@ -191,7 +191,7 @@ export function installBridge(data: BridgeData): void {
       return () => {};
     },
     onWorkingSpinner: (fn) => {
-      fn("turn");
+      fn("orbit");
       return () => {};
     },
     onVimKeys: (fn) => {
@@ -276,7 +276,8 @@ export function installBridge(data: BridgeData): void {
       },
       send: refused,
       ask: () => {
-        if (data.feedbackShot) openFeedback?.(data.feedbackShot, "~/.config/moonvane/feedback", "snuffish/kladler");
+        if (data.feedbackShot)
+          openFeedback?.(data.feedbackShot, "~/.config/moonvane/feedback", "snuffish-labs/moonvane");
       },
     },
   };

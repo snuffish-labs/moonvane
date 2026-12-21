@@ -69,7 +69,7 @@ describe("fileRefsIn and splitFileRefs", () => {
 
   it("ignores URLs, timestamps, host:port, decimals, absolute paths, and traversal in prose", () => {
     const text =
-      "Visit https://github.com/snuffish/kladler/blob/main/src/main.ts:42 at 12:30 on 127.0.0.1:8080 " +
+      "Visit https://github.com/snuffish-labs/moonvane/blob/main/src/main.ts:42 at 12:30 on 127.0.0.1:8080 " +
       "or api.example.com:443, not /etc/passwd:1, ../foo.ts:2, or src/main.ts:12.5.";
     expect(fileRefsIn(text)).toEqual([]);
     expect(splitFileRefs(text)).toEqual([{ kind: "text", text }]);

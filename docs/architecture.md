@@ -83,7 +83,7 @@ a restart, and exposes `send` and `connectTab` so `src/main.ts` never attaches r
 session process directly ([decision 0031](decisions/0031-session-host-seam-and-pool-termination.md)).
 
 **Starting.** Main lazily forks `@moonvane/core`'s session host (`dist/session/session-host.js --pool`) with the
-service name "kladler session", and `SessionPool` (`src/session-pool.ts`) spawns each session inside that shared process
+service name "moonvane session", and `SessionPool` (`src/session-pool.ts`) spawns each session inside that shared process
 over a monotonic internal run id and its own `MessageChannelMain` port ([decision 0030](decisions/0030-shared-session-host.md)).
 A session is ready once its host posts `ready` on its session port. A session that exits first
 fails the start with the end of its stderr; one that isn't ready within 60 s is stopped, and the start fails saying
@@ -165,7 +165,7 @@ main sends that list before it answers the start, but a busy machine can deliver
 ([DSL surfaces](reference/dsl-surfaces.md), [decision 0033](decisions/0033-agui-dsl-surfaces.md)). Stage and pane
 surfaces open beside the chat in `SurfaceStage`; inline surfaces anchor inside `ChatLog` and collapse into expandable
 answered pills once resolved. `SessionHub` appends surface snapshots and outcomes to
-`~/.kladler/surfaces/<sessionId>.jsonl` so reopening a session or inspecting History replays past surfaces natively.
+`~/.moonvane/surfaces/<sessionId>.jsonl` so reopening a session or inspecting History replays past surfaces natively.
 
 **Isolation.** Every window has `contextIsolation`, `sandbox` and no Node; the preload (`src/preload.cts`) exposes a
 typed bridge, and main answers each channel only for the frame and page it belongs to. Top-level navigation stays on
@@ -370,7 +370,7 @@ The Settings window sends a token once and never gets one back.
 **Sync.** The class forks the sync process once a sign-in is kept and stops it at sign-out and quit. A sign-in as
 another account stops it too, and drops the inbox, before the new sign-in is kept: a sync answer on its way belonged
 to the account before, and each operation reads the sign-in before it finds its pull request in the inbox, so it never
-pairs one account's pull request with the other's token ([issue 570](https://github.com/snuffish/kladler/issues/570)). It asks for a
+pairs one account's pull request with the other's token ([issue 570](https://github.com/snuffish-labs/moonvane/issues/570)). It asks for a
 sync when the process is ready and 5 minutes after each answer, never two at once, and each request carries a fresh
 Authorization header, so the token stays with main. In each organization the process finds your identity and teams,
 lists every project's active pull requests, and keeps those you wrote or that ask you or one of your teams, with their
@@ -449,7 +449,7 @@ before a window can open. Help › Copy diagnostics puts the versions, the OS, e
 
 **Feedback.** Help › Send feedback… (⇧⌘F) captures the main window and opens it in a full-window editor where the user
 marks it and writes what happened. Main checks the report, adds the version, commit and diagnostics, saves it under
-`userData/feedback/<time>/`, then files an issue in `snuffish/kladler` labelled `feedback` with the user's own `gh`
+`userData/feedback/<time>/`, then files an issue in `snuffish-labs/moonvane` labelled `feedback` with the user's own `gh`
 token, which it never stores. Without `gh`, or when GitHub refuses, the folder is still saved and the status bar says
 why. Every text that leaves the machine goes through `redact`: the home folder as `~`, token shapes removed
 ([decision 0014](decisions/0014-feedback-goes-to-a-folder-and-an-issue.md)).

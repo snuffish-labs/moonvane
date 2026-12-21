@@ -44,7 +44,12 @@ export function sessionMenu(s: SessionEntry, c: MenuContext): (MenuAction | Menu
         keys: modKey(mac, "D"),
         onSelect: () => actions.markDone(s.id),
       },
-      { label: "Hand off…", keys: modKey(mac, "H", true), onSelect: () => actions.handOff(s.id) },
+      {
+        label: "Hand off…",
+        keys: modKey(mac, "H", true),
+        disabled: s.starting === true,
+        onSelect: () => actions.handOff(s.id),
+      },
       { label: "Run as phases…", onSelect: () => actions.runPlan(s.id) },
       {
         label: "Back to CLI",

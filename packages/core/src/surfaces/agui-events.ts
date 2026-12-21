@@ -5,10 +5,10 @@ import type { StreamChunk } from "@tanstack/ai";
 import type { PendingAsker } from "../session/pending-work.js";
 
 export const SURFACE_EVENT = {
-  OPEN: "kladler.surface.open",
-  PATCH: "kladler.surface.patch",
-  CLOSE: "kladler.surface.close",
-  SNAPSHOT: "kladler.surface.snapshot",
+  OPEN: "moonvane.surface.open",
+  PATCH: "moonvane.surface.patch",
+  CLOSE: "moonvane.surface.close",
+  SNAPSHOT: "moonvane.surface.snapshot",
 } as const;
 
 export type SurfaceCloseStatus = "sent" | "superseded" | "cancelled";

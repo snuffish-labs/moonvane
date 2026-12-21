@@ -1,5 +1,6 @@
 import type {
   Answer,
+  Chapter,
   InboxPull,
   PostComment,
   PostOutcome,
@@ -25,9 +26,11 @@ import { stepTabs } from "../tabs.js";
 import { ageOf } from "../window/sessions.js";
 import { AskClaude, useAskTurns } from "./AskClaude.js";
 import { Chapters, LensSwitch, useChapters } from "./Chapters.js";
+import { ContextRail, useChecks, useRail } from "./ContextRail.js";
 import type { Reviewing } from "./count.js";
 import { type PullDraft, readDrafts, writeDrafts } from "./drafts.js";
 import { IterationsTab } from "./Iterations.js";
+import { useMotions } from "./motions.js";
 import { AskSheet, NarrowBar, useNarrowReview, WalkSlot } from "./Narrow.js";
 import { OverviewTab } from "./Overview.js";
 import { FinishReview, PostSheet, type SheetSettle } from "./PostSheet.js";
@@ -45,6 +48,10 @@ const isPostKey = (e: KeyboardEvent) => e.key === "Enter" && (e.metaKey || e.ctr
 const isTreeKey = (e: KeyboardEvent) =>
   e.key.toLowerCase() === "b" && (e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey;
 /** ⌘L (Ctrl+L off the Mac) asks Claude about the pull request. */
+/** ⌘\ (Ctrl+\ off the Mac) hides or shows the context rail. */
+// Some layouts (Swedish, German) type \ with ⌥ or ⇧, so with ⌘ held those may come along; the key's place counts too.
+const isRailKey = (e: KeyboardEvent) =>
+  (e.metaKey || e.ctrlKey) && (e.key === "\\" || (e.code === "Backslash" && !e.altKey && !e.shiftKey));
 const isAskKey = (e: KeyboardEvent) =>
   e.key.toLowerCase() === "l" && (e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey;
 
@@ -180,7 +187,8 @@ function Thread({
   onOpenFile?: OpenFileHandler | undefined;
 }) {
   return (
-    <section className="kd-review-thread kd-pull-thread" aria-label={`Thread ${thread.id}`}>
+    // Focusable, so ]t and [t land on it.
+    <section className="kd-review-thread kd-pull-thread" aria-label={`Thread ${thread.id}`} tabIndex={-1}>
       {where && <p className="kd-review-thread-where">{where}</p>}
       {thread.comments.map((c, i) => (
         <article key={c.id} className="kd-pull-said">
@@ -308,6 +316,7 @@ export function PullReview({
   readYours,
   onBack,
   openFile,
+  wrap = false,
 }: {
   pull: InboxPull;
   now: number;
@@ -338,6 +347,8 @@ export function PullReview({
   onBack: () => void;
   /** Optional override for opening a file in Antigravity (otherwise wired from configured repo checkouts). */
   openFile?: (path: string, line: number | null) => Promise<void>;
+  /** Settings › Vim's Wrap at the ends: ]c and the other motions go round the ends of the diffs. */
+  wrap?: boolean;
 }) {
   const key = keyOf(pull);
   const { organization, repositoryId, id, head } = pull;
@@ -382,9 +393,11 @@ export function PullReview({
       setDraftError(`Couldn't read your drafts: ${errorText(err)}`);
     }
   }, [key]);
+  // Where the last motion landed (RX13), such as "change 3 of 9", for the status bar.
+  const [landed, setLanded] = useState<string | null>(null);
   useEffect(
-    () => onReviewing({ id, title: pull.title, drafts: drafts.length }),
-    [onReviewing, id, pull.title, drafts.length],
+    () => onReviewing({ id, title: pull.title, drafts: drafts.length, landed }),
+    [onReviewing, id, pull.title, drafts.length, landed],
   );
   useEffect(() => () => onReviewing(null), [onReviewing]);
   // Asked once per push: main reads a head only once, and the read shows when the inbox hands over the pull request.
@@ -430,6 +443,18 @@ export function PullReview({
   const chapters = pull.firstRead?.state === "read" ? pull.firstRead.read.chapters : null;
   const lensOf = useChapters(chapters, files, () => refocus());
   const { lens, listed } = lensOf;
+  const motions = useMotions({
+    diffs: () => root.current?.querySelector(".kd-review-diffs") ?? null,
+    diff: `${key}@${head} ${rangeKey(range)}`,
+    onFiles: tab === "files",
+    lens,
+    wrap,
+    onChapter: lensOf.step,
+    onLanded: setLanded,
+  });
+  // Below 960px there is no room beside the diffs, and the rail isn't shown.
+  const rail = useRail(listed, narrow.narrow);
+  const checks = useChecks(key, setDraftError);
   useEffect(() => {
     if (tab !== "files" || lens !== "files" || jumping === null) return;
     if (!goToDraft(jumping)) root.current?.focus({ preventScroll: true });
@@ -513,6 +538,7 @@ export function PullReview({
       },
     },
     { is: isPostKey, act: () => setPosting({ vote: null }) },
+    { is: isRailKey, act: rail.toggle },
     // Ask Claude's box sits at the tree's foot, so ⌘L shows the tree again before it takes the focus.
     {
       is: isAskKey,
@@ -627,7 +653,7 @@ export function PullReview({
       className="kd-review kd-pull-review"
       aria-label={`Review !${pull.id}`}
       tabIndex={-1}
-      onKeyDown={suggestions.keys(onTabKey)}
+      onKeyDown={motions.keys(suggestions.keys(onTabKey))}
       onFocus={(e) => setFocusOn(focusOf(e.target))}
     >
       <header className="kd-review-bar kd-pull-head">
@@ -643,6 +669,7 @@ export function PullReview({
           {pull.author.name}
         </span>
         <LensSwitch chapters={chapters !== null && tab === "files"} lens={lens} onLens={lensOf.setLens} />
+        <Progress loaded={loaded} narrowed={range !== null} chapters={chapters} viewed={viewed} />
         <FinishReview
           drafts={sendable.length + settling.settles.length}
           mac={mac}
@@ -729,14 +756,21 @@ export function PullReview({
               onFiles={() => narrow.setWalkOpen(true)}
               onAsk={narrow.ask}
             />
-            {/* biome-ignore lint/a11y/noNoninteractiveTabindex: a scrolling region must take focus to scroll by keys. */}
-            <section className="kd-review-diffs" aria-label="Diffs" tabIndex={0}>
+            <section
+              className="kd-review-diffs"
+              aria-label="Diffs"
+              // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrolling region must take focus to scroll by keys.
+              tabIndex={0}
+              onScroll={rail.onScroll}
+              onFocus={rail.onFocus}
+            >
               {aboveFiles}
               {listed.map((f) => (
                 <FileDiffView
                   key={f.path}
                   file={f}
                   folded={isViewed(viewed, f)}
+                  shut={motions.shut.get(f.path)}
                   lines={() => lines(f.blob ?? "")}
                   notesAt={notesAt}
                   keepDrawn={
@@ -767,6 +801,18 @@ export function PullReview({
                 />
               ))}
             </section>
+            <ContextRail
+              file={rail.file}
+              // The files shown, so every use it lists has a file to go to while Files reads one chapter.
+              files={listed}
+              firstRead={pull.firstRead}
+              threads={all}
+              now={now}
+              ticked={checks.ticked}
+              onTick={checks.toggle}
+              onGo={goToLine}
+              onThread={goToThread}
+            />
             <ThreadSheet
               narrow={narrow.narrow}
               threads={all.filter((t) => underOf(t) !== undefined)}
@@ -901,6 +947,47 @@ const threadKeys = (mac: boolean): [string, string][] => [
 
 /** What a read holds, or `none` until it is read (or when it can't be). */
 const readyOr = <T,>(read: Loading<T>, none: T) => (read.state === "ready" ? read.value : none);
+/**
+ * How far through the review you are (plan RX9): a ring filled by the share of files viewed, then the count and, with
+ * Claude's chapters, the minutes of those not done yet. Generated files count in neither (decision 0037).
+ */
+function Progress(props: {
+  loaded: Loading<FileDiff[]>;
+  narrowed: boolean;
+  chapters: Chapter[] | null;
+  viewed: Viewed;
+}) {
+  const { loaded, narrowed, chapters, viewed } = props;
+  if (loaded.state !== "ready") return null;
+  const files = loaded.value.filter((f) => !isGenerated(f));
+  const seen = files.filter((f) => isViewed(viewed, f)).length;
+  // A chapter is done once each of its files to read is viewed, as its ring in the walkthrough is. A file outside a
+  // range of pushes (Iterations' Open in Files) keeps its chapter's minutes until it was viewed in the whole diff;
+  // outside the whole diff (a later push dropped it) there is nothing left to read. A "skim" chapter is 0 minutes.
+  const read = (path: string) => {
+    const file = loaded.value.find((f) => f.path === path);
+    if (!file) return !narrowed || viewed.has(path) || isGenerated({ path });
+    return isGenerated(file) || isViewed(viewed, file);
+  };
+  const left = chapters?.filter((c) => !c.paths.every(read)).reduce((sum, c) => sum + c.minutes, 0);
+  return (
+    <span className="kd-pull-progress">
+      <svg className="kd-pull-progress-ring" width={16} height={16} viewBox="0 0 16 16" aria-hidden="true">
+        <circle cx="8" cy="8" r="6.25" />
+        <circle
+          cx="8"
+          cy="8"
+          r="6.25"
+          pathLength={100}
+          strokeDasharray={`${files.length === 0 ? 0 : (seen / files.length) * 100} 100`}
+          transform="rotate(-90 8 8)"
+        />
+      </svg>
+      {seen} of {files.length} viewed{left !== undefined && ` · ~${left} min left`}
+    </span>
+  );
+}
+
 /** How many a read holds, once it is read. */
 const countOf = (read: Loading<unknown[]>) => (read.state === "ready" ? read.value.length : null);
 /** The diff's range argument: none for every change. */
@@ -972,6 +1059,20 @@ function goToFile(path: string) {
   file?.focus({ preventScroll: true });
 }
 
+/** A use from the context rail: its line, when its file draws it (not viewed, near enough to be drawn), else the file. */
+function goToLine(path: string, line: number) {
+  goToFile(path);
+  const file = labelled(document, ".kd-review-file", path);
+  labelled(file, ".kd-review-add", `Comment on line ${line}`)?.scrollIntoView?.({ block: "center" });
+}
+
+/** A thread's card in the context rail: the thread, under its line or above the files, wherever it is drawn. */
+function goToThread(id: number) {
+  const thread = labelled(document, ".kd-pull-thread", `Thread ${id}`);
+  thread?.scrollIntoView?.({ block: "center" });
+  thread?.querySelector("button")?.focus({ preventScroll: true });
+}
+
 const labelled = (within: ParentNode | null | undefined, selector: string, label: string) =>
   [...(within?.querySelectorAll<HTMLElement>(selector) ?? [])].find((el) => el.getAttribute("aria-label") === label);
 
@@ -1009,7 +1110,7 @@ const ALL_KEYS: [string, string] = ["?", "all keys"];
 
 /** At most six keys for what has the focus on Files, ending with `?`, whose sheet lists them all. */
 function keysFor(chapters: boolean, lens: "files" | "chapters", focus: FocusOn, mac: boolean): [string, string][] {
-  if (lens === "chapters") return [["[ ]", "chapter"], ["↵", "read chapter"], ["⇧C", "files"], ALL_KEYS];
+  if (lens === "chapters") return [["[[ ]]", "chapter"], ["↵", "read chapter"], ["⇧C", "files"], ALL_KEYS];
   const keys: Record<FocusOn, [string, string][]> = {
     suggestion: [
       ["A", "add"],

@@ -1,0 +1,177 @@
+import { type KeyboardEvent, useEffect, useRef, useState } from "react";
+import { typing } from "../keys.js";
+
+/** What a pull request's review moves to by key (plan RX13, decision 0040). */
+type Kind = "change" | "thread" | "suggestion" | "file";
+
+/** A Vim-style move in a review: to a change, thread, suggestion, file or chapter, the open file's ends, or a fold. */
+export type Motion =
+  { to: Kind; by: 1 | -1 } | { to: "chapter"; by: 1 | -1 } | { to: "top" | "bottom" } | { to: "fold"; open: boolean };
+
+const MOTIONS: Record<string, Motion> = {
+  "]c": { to: "change", by: 1 },
+  "[c": { to: "change", by: -1 },
+  "]t": { to: "thread", by: 1 },
+  "[t": { to: "thread", by: -1 },
+  "]s": { to: "suggestion", by: 1 },
+  "[s": { to: "suggestion", by: -1 },
+  "]f": { to: "file", by: 1 },
+  "[f": { to: "file", by: -1 },
+  "]]": { to: "chapter", by: 1 },
+  "[[": { to: "chapter", by: -1 },
+  gg: { to: "top" },
+  G: { to: "bottom" },
+  zc: { to: "fold", open: false },
+  zo: { to: "fold", open: true },
+};
+
+/** Keys that only change the next one. */
+const MODIFIERS = new Set(["Shift", "Alt", "Meta", "Control"]);
+
+/** The keys that start a motion of two. */
+const PREFIXES = new Set(["]", "[", "g", "z"]);
+
+/** What `key` does after `pending`, the prefix typed before it ("" for none): a motion, a prefix to wait on, or nothing. */
+export function readMotion(pending: string, key: string): Motion | string | null {
+  const motion = MOTIONS[pending + key];
+  if (motion) return motion;
+  return pending === "" && PREFIXES.has(key) ? key : null;
+}
+
+const SELECTORS: Record<Kind, string> = {
+  change: ".kd-review-hunk-head",
+  thread: ".kd-pull-thread",
+  suggestion: "[data-suggestion]",
+  file: ".kd-review-file",
+};
+
+/** The element the focus is on inside `diffs`, or null when it is on the diffs themselves or elsewhere. */
+function cursorIn(diffs: HTMLElement): Element | null {
+  const at = document.activeElement;
+  return at instanceof Element && at !== diffs && diffs.contains(at) ? at : null;
+}
+
+/**
+ * Moves the focus to the next (`by` 1) or previous `kind` in `diffs`, counted from the focus, going round the ends
+ * with `wrap`; from no focus, the first or the last. Says where it landed, as the status bar shows it.
+ */
+export function move(diffs: HTMLElement, kind: Kind, by: 1 | -1, wrap: boolean): string {
+  const all = [...diffs.querySelectorAll<HTMLElement>(SELECTORS[kind])];
+  if (all.length === 0) return `No ${kind}s`;
+  const from = cursorIn(diffs);
+  let to = by === 1 ? 0 : all.length - 1;
+  if (from) {
+    const on = all.findIndex((el) => el.contains(from));
+    // Between two of them, the one before the focus counts as the one it is on, so ]c goes to the next change.
+    const before = all.filter((el) => el.compareDocumentPosition(from) & Node.DOCUMENT_POSITION_FOLLOWING).length;
+    to = on >= 0 ? on + by : by === 1 ? before : before - 1;
+  }
+  if (to < 0 || to >= all.length) {
+    if (!wrap) return `No ${by === 1 ? "next" : "previous"} ${kind}`;
+    to = (to + all.length) % all.length;
+  }
+  all[to]?.focus();
+  return `${kind} ${to + 1} of ${all.length}`;
+}
+
+/** gg and G: the focus to the top or the bottom of the file it is in, else of the first file. */
+function end(diffs: HTMLElement, to: "top" | "bottom"): string | null {
+  const file = cursorIn(diffs)?.closest<HTMLElement>(".kd-review-file") ?? diffs.querySelector(".kd-review-file");
+  if (!file) return null;
+  const path = file.getAttribute("aria-label") ?? "";
+  if (to === "top") {
+    file.focus();
+    return `Top of ${path}`;
+  }
+  // Its last line, from that line's +; a file whose rows aren't drawn yet ends at its last hunk's head.
+  const last = [...file.querySelectorAll<HTMLElement>("button.kd-review-add, .kd-review-hunk-head")].at(-1) ?? file;
+  last.focus();
+  return `Bottom of ${path}`;
+}
+
+/** A hunk the review folds to its head, by its file and its place in that file. */
+type Fold = { path: string; hunk: number; open: boolean };
+
+/** zc and zo: the hunk the focus is in, which keeps the focus on its head once its lines fold away. */
+function fold(diffs: HTMLElement, open: boolean, onFold: (f: Fold) => void): string | null {
+  const head = cursorIn(diffs)?.closest(".kd-review-hunk")?.querySelector<HTMLElement>(".kd-review-hunk-head");
+  const file = head?.closest(".kd-review-file");
+  if (!head || !file) return null;
+  const heads = [...diffs.querySelectorAll(SELECTORS.change)];
+  onFold({
+    path: file.getAttribute("aria-label") ?? "",
+    hunk: [...file.querySelectorAll(SELECTORS.change)].indexOf(head),
+    open,
+  });
+  head.focus();
+  return `change ${heads.indexOf(head) + 1} of ${heads.length} ${open ? "unfolded" : "folded"}`;
+}
+
+/** A key no motion reads: with ⌘ or Ctrl, typed in a field, or in a sheet over the review, which keeps its keys. */
+function notMotion(e: KeyboardEvent): boolean {
+  // Some Mac layouts (Swerty) type [ and ] with Option.
+  const other = e.metaKey || e.ctrlKey || (e.altKey && !"[]".includes(e.key));
+  return other || typing(e.target) || (e.target as Element).closest('[role="dialog"]') !== null;
+}
+
+/**
+ * The review's motions, read from its keys on Files: in the files, the moves and folds over the diffs; in Chapters,
+ * ]] and [[. `keys` puts them before the review's other keys, which get every key that ends no motion; `shut` is the
+ * hunks zc folded, by file.
+ */
+export function useMotions(props: {
+  diffs: () => HTMLElement | null;
+  /** Which diff is loaded: another push range or head has other hunks, so the folds start over. */
+  diff: string;
+  /** Whether the review shows its Files tab, where the motions act; elsewhere, as in Threads, [ and ] are not theirs. */
+  onFiles: boolean;
+  lens: "files" | "chapters";
+  wrap: boolean;
+  onChapter: (by: 1 | -1) => void;
+  onLanded: (where: string) => void;
+}) {
+  const pending = useRef("");
+  const [shut, setShut] = useState<ReadonlyMap<string, ReadonlySet<number>>>(new Map());
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a new diff is why the folds start over.
+  useEffect(() => setShut(new Map()), [props.diff]);
+  const onFold = ({ path, hunk, open }: Fold) => {
+    const next = new Set(shut.get(path));
+    if (open) next.delete(hunk);
+    else next.add(hunk);
+    setShut(new Map(shut).set(path, next));
+  };
+  const act = (motion: Motion): string | null => {
+    const diffs = props.diffs();
+    if (motion.to === "chapter") {
+      if (props.lens === "chapters") props.onChapter(motion.by);
+      return null;
+    }
+    if (props.lens !== "files" || !diffs) return null;
+    if (motion.to === "fold") return fold(diffs, motion.open, onFold);
+    if ("by" in motion) return move(diffs, motion.to, motion.by, props.wrap);
+    return end(diffs, motion.to);
+  };
+  const onKey = (e: KeyboardEvent): boolean => {
+    // Shift for G, or Option for a bracket, pressed alone keeps the motion begun.
+    if (MODIFIERS.has(e.key)) return false;
+    if (!props.onFiles || notMotion(e)) {
+      pending.current = "";
+      return false;
+    }
+    // A key that doesn't end the motion begun drops it and counts on its own, as Vim does with an unknown pair.
+    const read = readMotion(pending.current, e.key) ?? readMotion("", e.key);
+    pending.current = typeof read === "string" ? read : "";
+    if (read === null) return false;
+    e.preventDefault();
+    // The window's hint key (f) and the lists' gg listen on the window: a key of a motion is the review's alone.
+    e.stopPropagation();
+    if (typeof read === "string") return true;
+    const landed = act(read);
+    if (landed !== null) props.onLanded(landed);
+    return true;
+  };
+  const keys = (others: (e: KeyboardEvent) => void) => (e: KeyboardEvent) => {
+    if (!onKey(e)) others(e);
+  };
+  return { keys, shut };
+}

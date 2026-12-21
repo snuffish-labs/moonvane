@@ -208,19 +208,33 @@ function PreviousReplySummary({
   );
 }
 
-/** Draft comments whose item inside `each` a change to `$data` took away: shown here so none moves or goes silently. */
-function DetachedComments({ state }: { state: SurfaceStateApi }) {
-  const detached = Object.entries(state.draft.detached);
-  if (detached.length === 0) return null;
+/** Draft comments and copy edits whose item inside `each` a change to `$data` took away: shown so none goes silently. */
+function DetachedDrafts({ state }: { state: SurfaceStateApi }) {
+  const comments = Object.entries(state.draft.detached);
+  const edits = Object.entries(state.draft.detachedEdits);
+  if (comments.length === 0 && edits.length === 0) return null;
   return (
-    <section className="kd-surf-carry" aria-label="Detached comments">
-      <span className="kd-surf-carry-head">Detached comments: their item changed or is gone, so they aren't sent</span>
+    <section className="kd-surf-carry" aria-label="Detached comments and edits">
+      <span className="kd-surf-carry-head">
+        Detached comments and edits: their item changed or is gone, so they aren't sent
+      </span>
       <ul className="kd-surf-carry-list">
-        {detached.map(([target, note]) => (
-          <li key={target}>
+        {comments.map(([target, note]) => (
+          <li key={`comment:${target}`}>
             <span className="kd-surf-mono">@{target}</span>
             <span className="kd-surf-carry-text">{note}</span>
-            <Button variant="quiet" onClick={() => state.discardDetached(target)}>
+            <Button variant="quiet" onClick={() => state.discardDetached("comment", target)}>
+              Discard
+            </Button>
+          </li>
+        ))}
+        {edits.map(([target, edit]) => (
+          <li key={`edit:${target}`}>
+            <span className="kd-surf-mono">@{target}</span>
+            <span className="kd-surf-carry-text">
+              “{edit.before}” to “{edit.after}”
+            </span>
+            <Button variant="quiet" onClick={() => state.discardDetached("edit", target)}>
               Discard
             </Button>
           </li>
@@ -521,7 +535,7 @@ export function SurfaceRenderer({
       )}
       {!effectiveReadOnly && (
         <>
-          <DetachedComments state={state} />
+          <DetachedDrafts state={state} />
           <CommentEditorBar state={state} />
         </>
       )}
