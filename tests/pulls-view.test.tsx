@@ -2483,6 +2483,75 @@ describe("the pull request inbox", () => {
     expect(screen.queryByText("Suggested comment")).toBeNull();
   });
 
+  it("keeps the review's keys working after a suggestion is discarded, added or its edit is cancelled", async () => {
+    const comments = [
+      { path: "src/pay.ts", line: 3, text: "Retry declined cards too?" },
+      { path: "src/pay.ts", line: 4, text: "Log the retry count." },
+      { path: "src/pay.ts", line: 5, text: "Is this ever reached?" },
+      { path: "src/pay.ts", line: 40, text: "Off the diff." },
+    ];
+    const read = { summary: "", order: [], comments, signals: null, chapters: null, scene: null, props: [] };
+    const lines = [
+      { kind: "add" as const, new: 3, text: "retry(() => pay(card))" },
+      { kind: "add" as const, new: 4, text: "log(card)" },
+      { kind: "add" as const, new: 5, text: "done()" },
+    ];
+    const hunk = { oldStart: 3, oldLines: 0, newStart: 3, newLines: 3, section: "", lines };
+    render(
+      <PullsView
+        onReviewing={() => undefined}
+        inbox={synced([pull(33, "waiting", { firstRead: { state: "read", read } })])}
+        now={NOW}
+        onSignIn={vi.fn()}
+        diff={() => Promise.resolve([{ ...changed, hunks: [hunk] }])}
+        iterations={noIterations}
+        yours={noYours}
+        open={null}
+        onOpened={() => undefined}
+        pushRead={() => Promise.reject(new Error("No read"))}
+        ask={() => Promise.reject(new Error("No answer"))}
+        lines={noLines}
+        threads={noThreads}
+        post={noPost}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+    const file = await screen.findByRole("article", { name: "src/pay.ts" });
+    // As the browser does: a key goes to what has the focus, and to the page when nothing has it.
+    const press = (key: string, more = {}) =>
+      fireEvent.keyDown(document.activeElement ?? document.body, { key, ...more });
+    const current = () => document.activeElement?.closest("[data-suggestion]")?.textContent;
+    press("n");
+    press("e");
+    expect(document.activeElement?.tagName).toBe("TEXTAREA");
+    press("Escape");
+    expect(within(file).queryByRole("textbox")).toBeNull();
+    expect(current()).toContain("Retry declined cards too?");
+    press("n");
+    press("x");
+    expect(within(file).queryByText("Log the retry count.")).toBeNull();
+    // The file it was in has the focus, so V and the motions go on from there.
+    expect(document.activeElement).toBe(file);
+    // X again goes on to the next one, not back to the first, and a held X discards nothing you haven't read.
+    press("x");
+    expect(current()).toContain("Is this ever reached?");
+    press("x", { repeat: true });
+    expect(current()).toContain("Is this ever reached?");
+    press("e");
+    press("Enter", { metaKey: true });
+    expect(screen.getByText("Your review: 1 comment drafted")).toBeTruthy();
+    // One above the files is read before it is discarded too, and leaves the focus on the review.
+    press("x");
+    expect(current()).toContain("Off the diff.");
+    // Its button takes the focus with it as the key does.
+    const discard = within(document.activeElement as HTMLElement).getByRole("button", { name: /^Discard/ });
+    discard.focus();
+    fireEvent.click(discard);
+    expect(document.activeElement).toBe(screen.getByRole("region", { name: "Review !33" }));
+    press("n");
+    expect(current()).toContain("Retry declined cards too?");
+  });
+
   it("folds each suggestion to one line under its line, marks the line with a Spark, and opens only the current one", async () => {
     const comments = [
       { path: "src/pay.ts", line: 3, text: "Retry declined cards too?" },

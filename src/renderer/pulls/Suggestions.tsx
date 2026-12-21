@@ -7,6 +7,11 @@ import { readHandled, suggestionKey, writeHandled } from "./handled-suggestions.
 
 const errorText = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
+/** A letter pressed as a key: not in a box, where it is text (your own comment, Post's sheet), and with no modifier. */
+const isPlain = (e: KeyboardEvent) =>
+  !(e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) &&
+  (e.target as Element).closest("input, textarea, [contenteditable]") === null;
+
 type Options = {
   pull: InboxPull;
   /** The pull request's key, as its drafts are kept by. */
@@ -18,6 +23,8 @@ type Options = {
   /** Adds a suggestion, as Claude wrote it or as you edited it, to your drafts. */
   onAdd: (comment: SuggestedComment) => void;
   onError: (message: string) => void;
+  /** Gives the review itself the focus, for a suggestion that goes and has no file around it. */
+  refocus: () => void;
 };
 
 /**
@@ -26,10 +33,12 @@ type Options = {
  * or discarded (X); N goes to the next. Under its line, one shows folded until it is current (plan RX10), and a Spark in
  * the gutter marks the line. Handled ones don't come back for this push.
  */
-export function useSuggestions({ pull, pullKey, ready, isShown, onAdd, onError }: Options) {
+export function useSuggestions({ pull, pullKey, ready, isShown, onAdd, onError, refocus }: Options) {
   const at = `${pullKey}@${pull.head}`;
   const [handled, setHandledNow] = useState<Set<string>>(() => new Set());
   const [current, setCurrent] = useState<string | null>(null);
+  // Where the last handled one stood: the one after it is there now, and N goes on from it.
+  const [resume, setResume] = useState(0);
   const [editing, setEditing] = useState<{ key: string; text: string } | null>(null);
   // biome-ignore lint/correctness/useExhaustiveDependencies: read again only for another pull request or push.
   useEffect(() => {
@@ -56,6 +65,15 @@ export function useSuggestions({ pull, pullKey, ready, isShown, onAdd, onError }
     } catch (err) {
       onError(`Couldn't keep which suggestions you handled: ${errorText(err)}`);
     }
+    // Its card goes, and the focus would go with it to the page, where the review's keys don't work. Its file takes the
+    // focus, so V and the motions go on from here.
+    const inFocus = document.activeElement?.closest<HTMLElement>("[data-suggestion]");
+    if (inFocus?.dataset.suggestion === suggestionKey(c)) {
+      const file = inFocus.closest<HTMLElement>(".kd-review-file");
+      if (file) file.focus({ preventScroll: true });
+      else refocus();
+    }
+    setResume(offered.indexOf(c));
     setHandledNow(next);
     setEditing(null);
   };
@@ -111,7 +129,11 @@ export function useSuggestions({ pull, pullKey, ready, isShown, onAdd, onError }
                 onKeyDown={(e) => {
                   // The review's own keys (A, E, X, N, V) are letters typed here.
                   e.stopPropagation();
-                  if (e.key === "Escape") setEditing(null);
+                  if (e.key === "Escape") {
+                    // The box goes, so its suggestion takes the focus: A, E, X and N keep working on it.
+                    e.currentTarget.closest<HTMLElement>("[data-suggestion]")?.focus();
+                    setEditing(null);
+                  }
                   if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
                     e.preventDefault();
                     add(c);
@@ -148,7 +170,8 @@ export function useSuggestions({ pull, pullKey, ready, isShown, onAdd, onError }
   };
   /** N: the next suggestion becomes current and takes the focus. */
   const next = (target: Element) => {
-    const c = offered[(indexOf(target) + 1) % offered.length];
+    const place = indexOf(target);
+    const c = offered[(place === -1 ? resume : place + 1) % offered.length];
     const key = c ? suggestionKey(c) : null;
     setCurrent(key);
     const cards = target.closest(".kd-review")?.querySelectorAll<HTMLElement>("[data-suggestion]") ?? [];
@@ -156,25 +179,24 @@ export function useSuggestions({ pull, pullKey, ready, isShown, onAdd, onError }
   };
   const ACTIONS: Record<string, (c: SuggestedComment) => void> = { a: add, e: edit, x: handle };
 
-  /**
-   * The review's keys with A, E, X (on the suggestion the focus is in, else the current one, else the first) and N
-   * before them, while there are suggestions.
-   */
+  /** A, E, X: on the suggestion the focus is in, else the current one, else the next. */
+  const act = (key: string, target: Element) => {
+    const place = indexOf(target);
+    const c = offered[place === -1 ? resume % offered.length : place];
+    // With none current, A and X go to the next one first, so nothing is added or discarded for good before you could
+    // read it.
+    if (place === -1 && key !== "e") next(target);
+    else if (c) ACTIONS[key]?.(c);
+  };
+
+  /** The review's keys with A, E, X and N (the next suggestion) before them, while there are suggestions. */
   const keys = (inner: (e: KeyboardEvent) => void) => (e: KeyboardEvent) => {
     const key = e.key.toLowerCase();
-    const action = ACTIONS[key];
-    const place = indexOf(e.target as Element);
-    const c = offered[Math.max(place, 0)];
-    // With none current, A and X would take the first: while that one is folded they open it, so nothing is added or
-    // discarded for good before you could read it.
-    const unread = place === -1 && c !== undefined && isShown(c.path, c.line) && key !== "e";
-    // Letters typed in a box (your own comment, Post's sheet) are text, not keys.
-    const typing = (e.target as Element).closest("input, textarea, [contenteditable]") !== null;
-    const plain = !(typing || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey);
-    if (plain && c && (key === "n" || (action && unread))) next(e.target as Element);
-    else if (plain && c && action) action(c);
-    else return inner(e);
+    if (offered.length === 0 || !isPlain(e) || !["a", "e", "x", "n"].includes(key)) return inner(e);
     e.preventDefault();
+    if (key === "n") next(e.target as Element);
+    // A held key would go on to suggestions you haven't read.
+    else if (!e.repeat) act(key, e.target as Element);
   };
 
   return { inline, mark, above, keys, left: offered.length, paths: new Set(offered.map((c) => c.path)) };
