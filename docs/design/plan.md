@@ -863,7 +863,7 @@ Bigger bets ([#754](https://github.com/snuffish-labs/moonvane/issues/754)):
 
 - **RX15.** Ask about a selection, in a box under the lines ([#755](https://github.com/snuffish-labs/moonvane/issues/755)).
 
-- **RX16.** An overview ruler beside the diffs ([#756](https://github.com/snuffish-labs/moonvane/issues/756)).
+- ✓ **RX16.** An overview ruler beside the diffs ([#756](https://github.com/snuffish-labs/moonvane/issues/756)).
 
 - **RX17.** Suggested changes as mini diffs ([#757](https://github.com/snuffish-labs/moonvane/issues/757)).
 

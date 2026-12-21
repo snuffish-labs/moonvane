@@ -28,6 +28,7 @@ do.
 | Mocha, Latte | The dark and the light theme of Mocka, MoonVane's look ([DESIGN.md](../DESIGN.md)). |
 | Needs you | The queue of everything that waits on you, from every session: questions, approvals and screens to review. |
 | Normal mode | Focus is not in a text field, so single keys act instead of being typed. The status bar says which mode the keys are in. |
+| Overview ruler | The strip at the right edge of a review's diffs that stands for the whole file in view: its changes, threads, suggestions and drafts, and a band over the lines in sight. |
 | Palette | The search ⌘K opens: sessions, cards, surfaces, commands and every setting. |
 | Pane | One part of a workspace: a stack of session tabs, one of them shown. The Plan pane and `SurfaceStage` are separate panels inside a session. |
 | Pane keys | Space w and a key, which focus, move, split or even out a workspace's panes, and v, s and t in the sidebar ([decision 0028](decisions/0028-pane-keys.md)). |

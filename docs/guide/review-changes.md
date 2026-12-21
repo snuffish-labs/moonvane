@@ -42,9 +42,11 @@ Untracked files count, and your own staging is left alone ([decision 0009](../de
    file's top. Under it, a line names the class and method you are in; press one to go to where it starts.
 3. Switch between **Unified** and **Split** to read the diff one way or side by side. Long lines wrap at the pane's
    edge; press W in a file, or its **Wrap**, to unwrap it and scroll sideways instead.
-4. Press **Show _n_ unchanged lines** between hunks for more context.
-5. Press **Open in Antigravity** on a file's header to open it in Antigravity at its first change.
-6. Right-click a file in the list, or focus it and press ⇧F10, for **Open in editor**, **Copy path** and **Mark
+4. Look at the strip at the diffs' right edge to see what lies further down the file: its changes and your drafts, with
+   a band over the lines you see. Hover a mark for its name, press the strip to go there, or drag to scroll.
+5. Press **Show _n_ unchanged lines** between hunks for more context.
+6. Press **Open in Antigravity** on a file's header to open it in Antigravity at its first change.
+7. Right-click a file in the list, or focus it and press ⇧F10, for **Open in editor**, **Copy path** and **Mark
    viewed** (V). Right-click a diff line for **Comment on this line**, **Open in editor at this line**, **Copy line**
    and, where its hunk can be reverted, **Revert this change…**, which asks as **Revert hunk** does. With text selected
    in the diff, a right-click gives the system's menu, so its Copy copies the selection.

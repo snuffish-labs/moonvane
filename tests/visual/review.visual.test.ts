@@ -249,3 +249,78 @@ describe.each([
     expect(errors).toEqual([]);
   }, 60_000);
 });
+
+/** What the overview ruler shows: its band's lines on the strip, and each mark's name and place, in shares of it. */
+function ruler(page: Page) {
+  return page.locator(".kd-ruler").evaluate((strip) => {
+    const box = strip.getBoundingClientRect();
+    const share = (el: Element | null) => {
+      const r = el?.getBoundingClientRect();
+      return r ? { from: (r.top - box.top) / box.height, to: (r.bottom - box.top) / box.height } : null;
+    };
+    const marks = [...strip.querySelectorAll<HTMLElement>(".kd-ruler-mark")];
+    return {
+      band: share(strip.querySelector(".kd-ruler-band")),
+      marks: marks.map((m) => m.title),
+      last: share(marks[1] ?? null),
+      inside: marks.every((m) => {
+        const r = m.getBoundingClientRect();
+        return r.left >= box.left && r.right <= box.right && r.top >= box.top - 0.5 && r.bottom <= box.bottom + 0.5;
+      }),
+    };
+  });
+}
+
+describe.each([
+  ["mocha", "dark"],
+  ["latte", "light"],
+] as const)("the overview ruler in %s", (mode, colorScheme) => {
+  it("marks the file in view beside its diff, and scrolls to where it is pressed or dragged", async () => {
+    const errors: string[] = [];
+    const page = await openReview(colorScheme, errors);
+    const strip = page.locator(".kd-ruler");
+    const box = await strip.boundingBox();
+    if (!box) throw new Error("The ruler isn't shown");
+    const start = await ruler(page);
+    expect(start.marks).toEqual([
+      "change 1 · line 13",
+      "change 2 · line 63",
+      "thread · line 13",
+      "Claude's suggestion · line 15",
+    ]);
+    expect(start.inside).toBe(true);
+    expect(start.band?.from).toBe(0);
+    await page.screenshot({ path: resolve(shots, `review-ruler-${mode}.png`) });
+
+    // Until the file is read, the strip ends at its last hunk, on line 90.
+    expect(start.last?.from).toBeCloseTo(62 / 90, 2);
+
+    // A press on line 80 of 100 or so brings it into sight, with the band over it; so does a drag back up.
+    const wide = page.getByRole("article", { name: WIDE });
+    const x = box.x + box.width / 2;
+    await page.mouse.move(x, box.y + box.height * 0.8);
+    await page.mouse.down();
+    await page.waitForFunction(() => (document.querySelector(".kd-review-diffs")?.scrollTop ?? 0) > 200);
+    await page.mouse.up();
+    // Scrolled into, the file is read, and the strip is as long as all of it.
+    await wide.getByRole("navigation", { name: "Enclosing declarations" }).waitFor();
+    await page.waitForFunction(
+      () =>
+        (document.querySelector<HTMLElement>(".kd-ruler-mark:nth-of-type(3)")?.style.getPropertyValue("--from") ??
+          "") === "62%",
+    );
+    const down = (await ruler(page)).band;
+    expect(down?.from).toBeGreaterThan(0.3);
+    await page.screenshot({ path: resolve(shots, `review-ruler-scrolled-${mode}.png`) });
+    if (!down) throw new Error("The band isn't shown");
+    const middle = box.y + ((down.from + down.to) / 2) * box.height;
+    await page.mouse.move(x, middle);
+    await page.mouse.down();
+    await page.mouse.move(x, box.y, { steps: 8 });
+    await page.mouse.up();
+    expect((await ruler(page)).band?.from).toBe(0);
+    expect(await page.locator(".kd-review-diffs").evaluate((el) => el.scrollTop)).toBeLessThan(40);
+    await page.close();
+    expect(errors).toEqual([]);
+  }, 60_000);
+});
