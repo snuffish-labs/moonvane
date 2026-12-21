@@ -41,11 +41,11 @@ jobs:
         include:
           - os: macos-latest
             target: --mac
-            exe: release/mac-arm64/Kladler.app/Contents/MacOS/Kladler
-            resources: release/mac-arm64/Kladler.app/Contents/Resources
+            exe: release/mac-arm64/MoonVane.app/Contents/MacOS/MoonVane
+            resources: release/mac-arm64/MoonVane.app/Contents/Resources
           - os: ubuntu-latest
             target: --linux
-            exe: release/linux-unpacked/kladler
+            exe: release/linux-unpacked/moonvane
             resources: release/linux-unpacked/resources
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
@@ -198,7 +198,7 @@ jobs:
           exit 1
       - uses: actions/upload-artifact@v7
         with:
-          name: kladler-${{ runner.os }}
+          name: moonvane-${{ runner.os }}
           path: |
             release/*.zip
             release/*.AppImage

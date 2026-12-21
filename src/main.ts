@@ -82,6 +82,7 @@ import {
   devOpsSyncPath,
   hasUserDataDirSwitch,
   KnownFolders,
+  moveKladlerProfile,
   PAGE_ORIGIN,
   PAGE_URL,
   pinnedUserDataDir,
@@ -99,9 +100,20 @@ const sessionHostPath = () => sessionHost(root, app.isPackaged ? process.resourc
 
 /** 1 MB a file, two old files kept: enough for a few days of the main process. */
 const LOG_BYTES = 1_000_000;
-// Pin the profile and log folders (Klådler on macOS despite the ASCII bundle name; kladler on Linux) unless an
-// explicit --user-data-dir isolates the launch.
+// Pin the profile and log folders (MoonVane on macOS, moonvane on Linux) unless an explicit --user-data-dir isolates
+// the launch, after moving Klådler's old folders to those names once (decision 0038).
 const explicitProfile = hasUserDataDirSwitch(process.argv, app.commandLine.hasSwitch("user-data-dir"));
+let profileMoves: { from: string; to: string }[] = [];
+try {
+  profileMoves = moveKladlerProfile(process.platform, app.getPath("appData"), app.getPath("home"), explicitProfile);
+} catch (err) {
+  dialog.showErrorBox(
+    "Couldn't move your Klådler profile",
+    `${err instanceof Error ? err.message : String(err)}\n\nMove the folder by hand, or quit what holds it open, and start again.`,
+  );
+  // Synchronous on purpose: going on would create an empty profile, and the next launch would no longer move the old.
+  process.exit(1);
+}
 const pinnedProfile = pinnedUserDataDir(process.platform, app.getPath("appData"), explicitProfile);
 if (pinnedProfile) app.setPath("userData", pinnedProfile);
 app.setAppLogsPath(
@@ -109,6 +121,7 @@ app.setAppLogsPath(
 );
 const log = openLog(app.getPath("logs"), "main", LOG_BYTES);
 log.info(`Klådler ${app.getVersion()} started (${process.platform}, Electron ${process.versions.electron})`);
+for (const { from, to } of profileMoves) log.info(`Moved ${from} to ${to}`);
 
 /** Non-modal runtime error banners pushed to the main window (src/ipc.ts's ErrorsBridge; written in src/preload.cts too). */
 const ERRORS_CHANGED = "errors:changed";
