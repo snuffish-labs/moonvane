@@ -52,6 +52,8 @@ export interface SessionEntry {
   done?: boolean;
   /** Its process isn't running, so its menu's Back to CLI is off. */
   stopped?: boolean;
+  /** Its view shows the starting state, so its menu's Hand off is off. */
+  starting?: boolean;
   /** On a plan's row (plan HO3a): its earlier phases' sessions, which have no row of their own. */
   earlierPhases?: readonly SessionEntry[];
 }

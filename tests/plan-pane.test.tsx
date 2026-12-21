@@ -25,7 +25,16 @@ const rows = () => within(screen.getByRole("list")).getAllByRole("listitem");
 
 describe("the Plan pane", () => {
   it("lists the phases: this session's with its tokens, then Next and Not started", () => {
-    render(<PlanPane plan={plan} tokens={612_400} onScreens={vi.fn()} onReview={vi.fn()} onOpenHandoff={vi.fn()} />);
+    render(
+      <PlanPane
+        starting={false}
+        plan={plan}
+        tokens={612_400}
+        onScreens={vi.fn()}
+        onReview={vi.fn()}
+        onOpenHandoff={vi.fn()}
+      />,
+    );
     expect(screen.getByRole("region", { name: "Plan pane" }).querySelector("header")?.textContent).toBe(
       "PlanCheckout rewrite · 5 phasesScreensReview",
     );
@@ -42,10 +51,26 @@ describe("the Plan pane", () => {
 
   it("follows the plan as it changes", () => {
     const { rerender } = render(
-      <PlanPane plan={plan} tokens={null} onScreens={vi.fn()} onReview={vi.fn()} onOpenHandoff={vi.fn()} />,
+      <PlanPane
+        starting={false}
+        plan={plan}
+        tokens={null}
+        onScreens={vi.fn()}
+        onReview={vi.fn()}
+        onOpenHandoff={vi.fn()}
+      />,
     );
     const edited = { ...plan, phases: plan.phases.map((p) => (p.number === 3 ? { ...p, done: true } : p)) };
-    rerender(<PlanPane plan={edited} tokens={null} onScreens={vi.fn()} onReview={vi.fn()} onOpenHandoff={vi.fn()} />);
+    rerender(
+      <PlanPane
+        starting={false}
+        plan={edited}
+        tokens={null}
+        onScreens={vi.fn()}
+        onReview={vi.fn()}
+        onOpenHandoff={vi.fn()}
+      />,
+    );
     expect(rows().map((r) => r.textContent?.replace(/^.*?\d/, ""))).toEqual([
       "Map the cartDone",
       "Payment serviceSession 2Handoff not written yet",
@@ -67,6 +92,7 @@ describe("the Plan pane", () => {
     };
     render(
       <PlanPane
+        starting={false}
         plan={handedOff}
         tokens={612_400}
         onScreens={vi.fn()}
@@ -89,7 +115,16 @@ describe("the Plan pane", () => {
   it("goes back to the screens and to Review from its header", () => {
     const onScreens = vi.fn();
     const onReview = vi.fn();
-    render(<PlanPane plan={plan} tokens={null} onScreens={onScreens} onReview={onReview} onOpenHandoff={vi.fn()} />);
+    render(
+      <PlanPane
+        starting={false}
+        plan={plan}
+        tokens={null}
+        onScreens={onScreens}
+        onReview={onReview}
+        onOpenHandoff={vi.fn()}
+      />,
+    );
     fireEvent.click(screen.getByRole("button", { name: "Screens" }));
     fireEvent.click(screen.getByRole("button", { name: "Review" }));
     expect([onScreens.mock.calls.length, onReview.mock.calls.length]).toEqual([1, 1]);
@@ -104,7 +139,14 @@ describe("a phase's menu", () => {
   it("opens the handoff as its link does, outlining the row and picking nothing", () => {
     const onOpenHandoff = vi.fn();
     render(
-      <PlanPane plan={handedOff} tokens={null} onScreens={vi.fn()} onReview={vi.fn()} onOpenHandoff={onOpenHandoff} />,
+      <PlanPane
+        starting={false}
+        plan={handedOff}
+        tokens={null}
+        onScreens={vi.fn()}
+        onReview={vi.fn()}
+        onOpenHandoff={onOpenHandoff}
+      />,
     );
     const row = rows()[0]?.firstElementChild as Element;
     rightClick(row);
@@ -116,7 +158,16 @@ describe("a phase's menu", () => {
   });
 
   it("is only on a phase with a handoff", () => {
-    render(<PlanPane plan={handedOff} tokens={null} onScreens={vi.fn()} onReview={vi.fn()} onOpenHandoff={vi.fn()} />);
+    render(
+      <PlanPane
+        starting={false}
+        plan={handedOff}
+        tokens={null}
+        onScreens={vi.fn()}
+        onReview={vi.fn()}
+        onOpenHandoff={vi.fn()}
+      />,
+    );
     rightClick(rows()[2]?.firstElementChild as Element);
     expect(screen.queryByRole("menu")).toBeNull();
   });
