@@ -14,7 +14,6 @@ import {
   type SurfaceReply,
   type SurfaceSlot,
   serializeReply,
-  validateSurface,
 } from "@moonvane/dsl";
 
 export type EvalTask = {
@@ -507,6 +506,10 @@ function checkPatchStep(
     return false;
   }
   const applied = applySurfacePatch(surface, initialData ?? {}, parsed.patch);
+  if (applied.diagnostics.length > 0) {
+    reasons.push(`patched surface invalid: ${formatSurfaceDiagnostics(applied.diagnostics)}`);
+    return false;
+  }
   if (applied.missing.length > 0) {
     reasons.push(`patch missing targets: ${applied.missing.join(", ")}`);
     return false;
@@ -655,10 +658,12 @@ export function scoreLiveActionCandidate(task: LiveActionTask, patchDsl: string)
     reasons.push(`patch targets "${parsed.patch.surfaceId}", expected "${before.surface.id}"`);
   }
   const applied = applySurfacePatch(before.surface, before.data, parsed.patch);
+  if (applied.diagnostics.length > 0) {
+    reasons.push(`patched surface invalid: ${formatSurfaceDiagnostics(applied.diagnostics)}`);
+    return { id: task.id, passed: false, reasons };
+  }
   if (applied.missing.length > 0) reasons.push(`patch missing targets: ${applied.missing.join(", ")}`);
   reasons.push(...missedDataEffects(before, golden, applied), ...missedNodeEffects(before, golden, applied));
-  const revalidated = validateSurface(applied.surface);
-  if (!revalidated.valid) reasons.push(`patched surface invalid: ${formatSurfaceDiagnostics(revalidated.diagnostics)}`);
   return { id: task.id, passed: reasons.length === 0, reasons };
 }
 

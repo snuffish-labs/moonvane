@@ -516,6 +516,19 @@ function isWrapKey(e: KeyboardEvent): boolean {
 }
 
 /**
+ * ← and → scroll an unwrapped file's lines from its header or the file itself, where ]f and Wrap leave the focus; from
+ * inside the lines, the browser scrolls them.
+ */
+function scrollLines(e: KeyboardEvent): boolean {
+  const by = { ArrowLeft: -40, ArrowRight: 40 }[e.key];
+  if (by === undefined || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return false;
+  const lines = e.currentTarget.querySelector(".kd-review-lines");
+  if (!lines || lines.contains(e.target as Element)) return false;
+  lines.scrollLeft += by;
+  return true;
+}
+
+/**
  * A file's Wrap: its unified lines wrap until W or the header's Wrap unwraps them; split lines always wrap, and a folded
  * file shows no Wrap.
  */
@@ -527,7 +540,12 @@ function useWrap(split: boolean, folded: boolean) {
     data: wrap && !split ? true : undefined,
     button: split || folded ? null : { on: wrap, toggle },
     onKeyDown: (e: KeyboardEvent) => {
-      if (split || !isWrapKey(e)) return;
+      if (split) return;
+      if (!wrap && scrollLines(e)) {
+        e.preventDefault();
+        return;
+      }
+      if (!isWrapKey(e)) return;
       e.preventDefault();
       e.stopPropagation();
       toggle();
@@ -794,7 +812,7 @@ export function FileDiffView(props: FileDiffProps) {
           // biome-ignore lint/suspicious/noArrayIndexKey: see above.
           <div key={`${key} ${i}`}>
             {cell(l, "both", hunk)}
-            {notes(l)}
+            <div className="kd-review-span">{notes(l)}</div>
           </div>
         ));
 
@@ -892,8 +910,12 @@ export function FileDiffView(props: FileDiffProps) {
                 </p>
               )}
               {shut?.has(i) ? (
-                // biome-ignore lint/suspicious/noArrayIndexKey: a line's place in its hunk is its identity.
-                h.lines.map((l, j) => <Fragment key={j}>{notes(l)}</Fragment>)
+                h.lines.map((l, j) => (
+                  // biome-ignore lint/suspicious/noArrayIndexKey: a line's place in its hunk is its identity.
+                  <div key={j} className="kd-review-span">
+                    {notes(l)}
+                  </div>
+                ))
               ) : drawn ? (
                 rows(h.lines, "line", h)
               ) : (

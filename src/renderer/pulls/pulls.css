@@ -569,11 +569,9 @@
   text-decoration: none;
 }
 /* Above the first file, in the diffs' own scroll. */
-/* Its own width never widens the diffs (contain): a long comment wraps to the pane, not the widest diff line. */
 .kd-review-diffs > .kd-review-conversation {
   margin-bottom: var(--space-4);
   padding: 0 0 var(--space-4);
-  contain: inline-size;
 }
 .kd-pull-walk-head {
   display: flex;
