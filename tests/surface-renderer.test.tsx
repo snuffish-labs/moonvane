@@ -562,6 +562,168 @@ describe("SurfaceRenderer", () => {
     expect(screen.getAllByRole("cell").map((td) => td.textContent)).toEqual(["alpha", "5"]);
   });
 
+  describe("pins on a frame", () => {
+    const PINNED = `surface "head" title="Head" wait=true {
+      frame id="top" source="src/Head.tsx" { button "Save" on-click=emit("save") }
+      frame id="low" { text "Low" }
+    }`;
+    // jsdom lays nothing out, so the frame gets a size here.
+    const dropPin = (frame: string, at: { x: number; y: number }, note: string) => {
+      const layer = screen.getByRole("button", { name: `Drop a pin on ${frame}` });
+      layer.getBoundingClientRect = () => new DOMRect(100, 50, 200, 100);
+      fireEvent.click(layer.parentElement as HTMLElement, { detail: 1, clientX: at.x, clientY: at.y });
+      if (note) fireEvent.change(document.activeElement as HTMLElement, { target: { value: note } });
+    };
+    const comment = () => fireEvent.click(screen.getByRole("button", { name: /^Comment/ }));
+    const sent = (onReply: ReturnType<typeof vi.fn>) => {
+      fireEvent.click(screen.getByRole("button", { name: /^Send/ }));
+      return onReply.mock.lastCall?.[0];
+    };
+
+    it("drops numbered pins where the user clicks and sends each with its place and the frame's file", () => {
+      const onReply = vi.fn();
+      render(<SurfaceRenderer dsl={PINNED} onReply={onReply} />);
+      expect(screen.queryByRole("button", { name: /^Drop a pin/ })).toBeNull();
+      comment();
+      dropPin("top", { x: 150, y: 60 }, "Tighter");
+      dropPin("low", { x: 300, y: 150 }, "Bolder");
+      expect(screen.getByRole("button", { name: /^Pin 2: Bolder/ })).toBeTruthy();
+      expect(screen.getByRole("button", { name: "Comment (2)" })).toBeTruthy();
+      expect(sent(onReply)).toEqual({
+        surfaceId: "head",
+        pins: [
+          { target: "top", x: 25, y: 10, note: "Tighter" },
+          { target: "low", x: 100, y: 100, note: "Bolder" },
+        ],
+        sources: { top: "src/Head.tsx" },
+      });
+    });
+
+    it("pins the inner of two frames, and a mockup's button instead of pressing it", () => {
+      const onReply = vi.fn();
+      const nested = `surface "s" title="S" wait=true {
+        frame id="page" { frame id="dialog" { button "Save" on-click=emit("save") } }
+      }`;
+      render(<SurfaceRenderer dsl={nested} onReply={onReply} />);
+      comment();
+      fireEvent.click(screen.getByRole("button", { name: "Save" }), { detail: 1 });
+      expect(onReply).not.toHaveBeenCalled();
+      fireEvent.change(screen.getByLabelText("Note for Pin 1"), { target: { value: "Say Post" } });
+      expect(sent(onReply).pins).toMatchObject([{ target: "dialog", note: "Say Post" }]);
+    });
+
+    it("detaches a pin whose frame a patch took away, without a change to $data", () => {
+      const onReply = vi.fn();
+      const { rerender } = render(<SurfaceRenderer dsl={PINNED} onReply={onReply} />);
+      comment();
+      dropPin("low", { x: 150, y: 60 }, "Bolder");
+      rerender(<SurfaceRenderer dsl={PINNED.replace('"low"', '"foot"')} onReply={onReply} />);
+      expect(screen.getByRole("region", { name: "Detached comments and edits" }).textContent).toContain("@lowBolder");
+      expect(sent(onReply)).toEqual({ surfaceId: "head" });
+    });
+
+    it("follows and detaches pins when a patch changes the loop's own list", () => {
+      const onReply = vi.fn();
+      const listed = (items: string) =>
+        `surface "s" title="S" wait=true { each in=${items} { frame id="f" { text $item } } }`;
+      const { rerender } = render(<SurfaceRenderer dsl={listed('["a", "b", "c"]')} onReply={onReply} />);
+      comment();
+      dropPin("f[0]", { x: 150, y: 60 }, "On a");
+      dropPin("f[2]", { x: 150, y: 60 }, "On c");
+      rerender(<SurfaceRenderer dsl={listed('["b", "a"]')} onReply={onReply} />);
+      expect(screen.getByRole("region", { name: "Detached comments and edits" }).textContent).toContain("@f[2]On c");
+      expect(sent(onReply).pins).toMatchObject([{ target: "f[1]", note: "On a" }]);
+    });
+
+    it("edits and deletes a pin, and the ones after it take the next number down", () => {
+      const onReply = vi.fn();
+      render(<SurfaceRenderer dsl={PINNED} onReply={onReply} />);
+      comment();
+      dropPin("top", { x: 150, y: 60 }, "First");
+      dropPin("top", { x: 200, y: 60 }, "Second");
+      fireEvent.click(screen.getByRole("button", { name: /^Pin 1: First/ }));
+      fireEvent.click(screen.getByRole("button", { name: "Delete pin" }));
+      fireEvent.click(screen.getByRole("button", { name: /^Pin 1: Second/ }));
+      fireEvent.change(screen.getByLabelText("Note for Pin 1"), { target: { value: "Only" } });
+      expect(sent(onReply).pins).toEqual([{ target: "top", x: 50, y: 10, note: "Only" }]);
+    });
+
+    it("drops a pin left without a note", () => {
+      const onReply = vi.fn();
+      render(<SurfaceRenderer dsl={PINNED} onReply={onReply} />);
+      comment();
+      dropPin("top", { x: 150, y: 60 }, "");
+      dropPin("low", { x: 150, y: 60 }, "Kept");
+      expect(screen.getByRole("button", { name: /^Pin 1: Kept/ })).toBeTruthy();
+      fireEvent.change(screen.getByLabelText("Note for Pin 1"), { target: { value: " " } });
+      fireEvent.click(screen.getByRole("button", { name: "Done" }));
+      expect(screen.queryByRole("button", { name: /^Pin/ })).toBeNull();
+      expect(sent(onReply)).toEqual({ surfaceId: "head" });
+    });
+
+    it("drops one in the middle from the keyboard, gives it the focus after its note, and moves it with the arrows", () => {
+      const onReply = vi.fn();
+      render(<SurfaceRenderer dsl={PINNED} onReply={onReply} />);
+      comment();
+      fireEvent.click(screen.getByRole("button", { name: "Drop a pin on top" }));
+      const note = screen.getByLabelText("Note for Pin 1");
+      expect(document.activeElement).toBe(note);
+      fireEvent.change(note, { target: { value: "Here" } });
+      fireEvent.keyDown(note, { key: "Enter" });
+      const pin = screen.getByRole("button", { name: /^Pin 1: Here/ });
+      expect(document.activeElement).toBe(pin);
+      fireEvent.keyDown(pin, { key: "ArrowLeft" });
+      fireEvent.keyDown(pin, { key: "ArrowDown" });
+      fireEvent.keyDown(pin, { key: "ArrowDown" });
+      expect(sent(onReply).pins).toEqual([{ target: "top", x: 49, y: 52, note: "Here" }]);
+    });
+
+    it("follows a frame inside each to its new index, and detaches the note when its item is gone", () => {
+      const { surface } = parseAndValidateSurface(
+        'surface "s" title="S" wait=true { each in=$data.rows { frame id="f" { text $item.name } } }',
+      );
+      if (!surface) throw new Error("No surface");
+      const [one, two] = [
+        { id: 1, name: "one" },
+        { id: 2, name: "two" },
+      ];
+      const onReply = vi.fn();
+      const view = (rows: { id: number; name: string }[]) => (
+        <SurfaceRenderer surface={surface} data={{ rows }} onReply={onReply} />
+      );
+      const { rerender } = render(view([one, two]));
+      comment();
+      dropPin("f[1]", { x: 150, y: 60 }, "First");
+      dropPin("f[1]", { x: 200, y: 60 }, "Second");
+      rerender(view([two, one]));
+      expect(sent(onReply).pins).toEqual([
+        { target: "f[0]", x: 25, y: 10, note: "First" },
+        { target: "f[0]", x: 50, y: 10, note: "Second" },
+      ]);
+      rerender(view([one]));
+      const detached = screen.getByRole("region", { name: "Detached comments and edits" });
+      expect(
+        within(detached)
+          .getAllByRole("listitem")
+          .map((li) => li.textContent),
+      ).toEqual(["@f[0]FirstDiscard", "@f[0]SecondDiscard"]);
+      expect(sent(onReply).pins).toBeUndefined();
+    });
+
+    it("lists the pins of the previous reply with what the revision did to their frame", () => {
+      const v1 = parseAndValidateSurface(PINNED).surface;
+      const v2 = parseAndValidateSurface(PINNED.replace("Low", "Lower")).surface;
+      if (!v1 || !v2) throw new Error("No surface");
+      const pins = [
+        { target: "top", x: 1, y: 1, note: "Tighter" },
+        { target: "low", x: 1, y: 1, note: "Bolder" },
+      ];
+      render(<SurfaceRenderer surface={v2} previousSurface={v1} previousReply={{ surfaceId: "head", pins }} />);
+      const items = within(screen.getByRole("region", { name: "Your reply to head" })).getAllByRole("listitem");
+      expect(items.map((li) => li.textContent)).toEqual(["Pin 1 @topTighterNot changed", "Pin 2 @lowBolderChanged"]);
+    });
+  });
+
   it("supports line-range comments on code blocks and serializes them into reply DSL", () => {
     const onReply = vi.fn();
     const dsl = `

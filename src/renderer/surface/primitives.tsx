@@ -19,6 +19,7 @@ import { Kbd } from "../../ui/components/Kbd.js";
 import { ChartNode } from "./ChartNode.js";
 import { DiagramNode } from "./DiagramNode.js";
 import { ShikiCodeNode, SparklineNode, TableNode } from "./data-primitives.js";
+import { FramePins, pinHandlers } from "./FramePins.js";
 import { SourceReviewContext } from "./source-review-context.js";
 import type { DiffMark, SurfaceStateApi } from "./state.js";
 
@@ -236,11 +237,20 @@ function FrameNode({ node, ctx }: { node: DslNode; ctx: RenderCtx }) {
     if (k.startsWith("--")) (style as Record<string, string>)[k] = v;
   }
 
+  const target = itemTargetOf(node.id, ctx);
   return (
-    <div className="kd-surf-frame" data-kit={kit} data-theme={dataTheme} style={style} {...nodeAttrs(node, ctx)}>
+    <div
+      className="kd-surf-frame"
+      data-kit={kit}
+      data-theme={dataTheme}
+      style={style}
+      {...nodeAttrs(node, ctx)}
+      {...pinHandlers(target, ctx)}
+    >
       <SourceHead node={node} ctx={ctx} />
       <CommentPin nodeId={node.id} ctx={ctx} />
       {renderChildren(node.children, ctx)}
+      <FramePins target={target} ctx={ctx} />
     </div>
   );
 }

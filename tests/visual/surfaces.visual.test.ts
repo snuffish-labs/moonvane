@@ -61,6 +61,50 @@ describe("v1.1 DSL surfaces (interactive visual and axe)", () => {
     await surf.screenshot({ path: resolve(shots, `surface-diagrams-${mode}.png`) });
   });
 
+  it.each(["mocha", "latte"] as const)("drops, moves and keeps numbered pins on a mockup in %s", async (mode) => {
+    const { locator: surf, selector } = surfaceIn(mode, "Sidebar Header");
+    await surf.scrollIntoViewIfNeeded();
+    const frame = surf.locator(".kd-surf-frame").last();
+    const height = (await frame.boundingBox())?.height;
+    await surf.getByRole("button", { name: /^Comment/ }).click();
+    // Comment mode must not stretch the mockup, or a pin's place would be wrong once it ends.
+    expect((await frame.boundingBox())?.height).toBe(height);
+    const layer = frame.getByRole("button", { name: /^Drop a pin/ });
+    const box = await layer.boundingBox();
+    if (!box) throw new Error("No pin layer");
+    // Over the mockup's own controls the click still drops a pin; one at the corner stays whole inside the frame.
+    await frame.click({ position: { x: box.width / 2, y: box.height / 2 } });
+    await surf.getByLabel("Note for Pin 1").fill("Tighter here");
+    await frame.click({ position: { x: box.width - 2, y: box.height - 2 } });
+    await surf.getByLabel("Note for Pin 2").fill("Wrong corner");
+    const [first, corner, around] = await Promise.all([
+      frame.getByRole("button", { name: /^Pin 1/ }).boundingBox(),
+      frame.getByRole("button", { name: /^Pin 2/ }).boundingBox(),
+      frame.boundingBox(),
+    ]);
+    if (!first || !corner || !around) throw new Error("A pin isn't shown");
+    expect(Math.abs(first.x + first.width / 2 - (box.x + box.width / 2))).toBeLessThan(2);
+    expect(corner.x + corner.width).toBeLessThanOrEqual(around.x + around.width);
+    expect(corner.y + corner.height).toBeLessThanOrEqual(around.y + around.height);
+    await expectNoSeriousAxe(selector);
+    await surf.screenshot({ path: resolve(shots, `surface-pins-${mode}.png`) });
+
+    await page.keyboard.press("Enter");
+    expect(await surf.getByLabel("Note for Pin 2").count()).toBe(0);
+    for (let i = 0; i < 5; i++) await page.keyboard.press("ArrowLeft");
+    expect((await frame.getByRole("button", { name: /^Pin 2/ }).boundingBox())?.x).toBeLessThan(corner.x);
+    // A node's own comment button is still in reach.
+    await frame
+      .getByRole("button", { name: /^Comment on/ })
+      .first()
+      .click();
+    expect(await surf.getByLabel(/^Comment note for/).isVisible()).toBe(true);
+    await surf.getByRole("button", { name: "Comment (2)" }).click();
+    expect(await layer.count()).toBe(0);
+    expect(await frame.getByRole("button", { name: /^Pin/ }).count()).toBe(2);
+    await surf.screenshot({ path: resolve(shots, `surface-pins-kept-${mode}.png`) });
+  });
+
   it.each(["mocha", "latte"] as const)("reads out the chart row under the pointer in %s", async (mode) => {
     const { locator: surf, selector } = surfaceIn(mode, "Build charts");
     const chart = surf.getByRole("figure", { name: "Builds a day" });
