@@ -202,10 +202,11 @@
   border-radius: var(--radius-1);
 }
 /* The header stays at the top of the diffs while any of its file shows, and the next file's header pushes it out; in a
-   file wider than the pane it stays at the pane's left too, so its name and Viewed stay in sight. */
+   file wider than the pane it stays at the pane's left too, so its name and Viewed stay in sight. It sticks at the
+   pane's edge, not inside the diffs' padding (--space-4, above), or lines would show above it. */
 .kd-review-file-head {
   position: sticky;
-  top: 0;
+  top: calc(-1 * var(--space-4));
   left: 0;
   z-index: 1;
   box-sizing: border-box;

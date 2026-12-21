@@ -618,7 +618,7 @@ what's focused. Each step is one PR, and its issue's *Depends on* says what come
   ([#737](https://github.com/snuffish/kladler/issues/737)).
 - ✓ **RX2.** Unified diff lines soft-wrap with a hanging indent, W toggles wrap per file, and the code size is settled
   ([#738](https://github.com/snuffish/kladler/issues/738)).
-- **RX3.** The file header sticks to the top of the diffs, with the path as a breadcrumb and Viewed (V)
+- ✓ **RX3.** The file header sticks to the top of the diffs, with the path as a breadcrumb and Viewed (V)
   ([#739](https://github.com/snuffish/kladler/issues/739)).
 - **RX4.** Generated files fold out of the review ([#740](https://github.com/snuffish/kladler/issues/740)).
 - ✓ **RX5.** One Finish review button and a drafts tray take the header's votes' place
