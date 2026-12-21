@@ -34,6 +34,7 @@ function win(messages: readonly StatusMessage[] = said) {
   render(
     <Window
       pullsCrumb={null}
+      zen={null}
       mac
       rows={[]}
       waiting={0}

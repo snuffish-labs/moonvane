@@ -1160,6 +1160,131 @@ describe("the pull request inbox", () => {
     }
   });
 
+  it("hides the walkthrough, the rail and the tabs in zen mode (⇧Z), kept per review; ⇧Z or Esc brings them back", async () => {
+    const firstRead: InboxPull["firstRead"] = {
+      state: "read",
+      read: {
+        summary: "",
+        order: [],
+        comments: [],
+        signals: null,
+        chapters: [{ title: "Retries", story: "", note: "", paths: ["src/pay.ts", "src/card.ts"], minutes: 3 }],
+        scene: null,
+        props: [],
+      },
+    };
+    const onReviewing = vi.fn();
+    const view = () => (
+      <PullsView
+        onReviewing={onReviewing}
+        inbox={synced([pull(759, "waiting", { firstRead })])}
+        now={NOW}
+        onSignIn={vi.fn()}
+        diff={() => Promise.resolve([changed, { ...changed, path: "src/card.ts" }])}
+        iterations={noIterations}
+        yours={noYours}
+        open={null}
+        onOpened={() => undefined}
+        pushRead={() => Promise.reject(new Error("No read"))}
+        ask={() => Promise.reject(new Error("No answer"))}
+        lines={noLines}
+        threads={noThreads}
+        post={noPost}
+      />
+    );
+    const jsdomWindow = window.matchMedia;
+    window.matchMedia = windowOf(false);
+    onTestFinished(() => {
+      window.matchMedia = jsdomWindow;
+    });
+    const { unmount } = render(view());
+    fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+    let review = await screen.findByRole("region", { name: "Review !759" });
+    await screen.findByRole("article", { name: "src/card.ts" });
+    const panels = () =>
+      [
+        screen.queryByRole("navigation", { name: "Changed files" }),
+        screen.queryByRole("complementary", { name: "Context" }),
+        screen.queryByRole("tablist", { name: "Review" }),
+      ].map((p) => p !== null);
+    const zen = () => onReviewing.mock.lastCall?.[0]?.zen;
+    expect([panels(), zen()]).toEqual([[true, true, true], false]);
+    // From a row of the walkthrough, which hides, the focus goes to the review, so its keys still work.
+    const row = within(screen.getByRole("navigation", { name: "Changed files" })).getByRole("button", {
+      name: /card\.ts/,
+    });
+    row.focus();
+    fireEvent.keyDown(row, { key: "Z", shiftKey: true });
+    expect(document.activeElement).toBe(review);
+    // One line: the id, the title, where you are, and the way out.
+    const head = within(review).getByRole("heading", { name: "Change 759" }).closest("header") as HTMLElement;
+    expect([panels(), zen()]).toEqual([[false, false, false], true]);
+    expect(head.textContent).toBe("!759Change 759zen · 0 of 2 viewed · chapter 1/1Leave zen⇧Z");
+    expect(screen.getByRole("contentinfo").textContent).toContain("Esc leave zen");
+    // A z alone still starts zc and zo, and doesn't leave zen.
+    fireEvent.keyDown(review, { key: "z" });
+    fireEvent.keyDown(review, { key: "c" });
+    expect(zen()).toBe(true);
+    fireEvent.keyDown(review, { key: "Z", shiftKey: true });
+    expect([panels(), zen()]).toEqual([[true, true, true], false]);
+    // Kept when you switch tabs, and Esc leaves zen before it leaves the review.
+    fireEvent.keyDown(review, { key: "Z", shiftKey: true });
+    fireEvent.keyDown(review, { key: "Tab" });
+    expect(screen.getByRole("contentinfo").textContent).toContain("leave zen");
+    fireEvent.keyDown(document.activeElement as Element, { key: "Tab", shiftKey: true });
+    await screen.findByRole("article", { name: "src/card.ts" });
+    expect([panels(), zen()]).toEqual([[false, false, false], true]);
+    fireEvent.keyDown(review, { key: "Escape" });
+    expect([panels(), zen()]).toEqual([[true, true, true], false]);
+    expect(screen.getByRole("region", { name: "Review !759" })).toBe(review);
+    // Kept per review while the app runs: the same review opens in zen again.
+    fireEvent.keyDown(review, { key: "Z", shiftKey: true });
+    unmount();
+    render(view());
+    fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+    review = await screen.findByRole("region", { name: "Review !759" });
+    await screen.findByRole("article", { name: "src/card.ts" });
+    expect([panels(), zen()]).toEqual([[false, false, false], true]);
+    fireEvent.click(screen.getByRole("button", { name: /^Leave zen/ }));
+    expect([panels(), zen()]).toEqual([[true, true, true], false]);
+  });
+
+  it("does nothing more in zen mode below 960px, where the review is one column already", async () => {
+    const narrow = window.matchMedia;
+    window.matchMedia = windowOf(true);
+    onTestFinished(() => {
+      window.matchMedia = narrow;
+    });
+    const onBack = vi.fn();
+    render(
+      <PullsView
+        onReviewing={onBack}
+        inbox={synced([pull(760, "waiting")])}
+        now={NOW}
+        onSignIn={vi.fn()}
+        diff={() => Promise.resolve([changed])}
+        iterations={noIterations}
+        yours={noYours}
+        open={null}
+        onOpened={() => undefined}
+        pushRead={() => Promise.reject(new Error("No read"))}
+        ask={() => Promise.reject(new Error("No answer"))}
+        lines={noLines}
+        threads={noThreads}
+        post={noPost}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+    const review = await screen.findByRole("region", { name: "Review !760" });
+    await screen.findByRole("article", { name: "src/pay.ts" });
+    fireEvent.keyDown(review, { key: "Z", shiftKey: true });
+    expect(screen.getByRole("tablist", { name: "Review" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /^Leave zen/ })).toBeNull();
+    // Esc goes back to the pull requests, as it does out of zen.
+    fireEvent.keyDown(review, { key: "Escape" });
+    expect(screen.queryByRole("region", { name: "Review !760" })).toBeNull();
+  });
+
   it("keeps V to the chapter's files, and the open chapter in range when a new read has fewer", async () => {
     const file = (path: string): FileDiff => ({ ...changed, path, hunks: [] });
     const chapter = (title: string, paths: string[]) => ({ title, story: "", note: "", paths, minutes: 1 });
@@ -1929,18 +2054,36 @@ describe("the pull request inbox", () => {
     expect(onReviewing).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
     await screen.findByRole("article", { name: "src/pay.ts" });
-    expect(onReviewing).toHaveBeenLastCalledWith({ id: 1, title: pull(1, "waiting").title, drafts: 0, landed: null });
+    expect(onReviewing).toHaveBeenLastCalledWith({
+      id: 1,
+      title: pull(1, "waiting").title,
+      drafts: 0,
+      landed: null,
+      zen: false,
+    });
     fireEvent.keyDown(screen.getByRole("button", { name: /^Suggested comment/ }), { key: "a" });
-    expect(onReviewing).toHaveBeenLastCalledWith({ id: 1, title: pull(1, "waiting").title, drafts: 1, landed: null });
+    expect(onReviewing).toHaveBeenLastCalledWith({
+      id: 1,
+      title: pull(1, "waiting").title,
+      drafts: 1,
+      landed: null,
+      zen: false,
+    });
     fireEvent.click(screen.getByRole("button", { name: /^Pull requests/ }));
     expect(onReviewing).toHaveBeenLastCalledWith(null);
-    expect(pullsWords(null, synced([pull(1, "waiting")]))).toEqual({ status: "1 assigned to you", crumb: null });
-    expect(pullsWords({ id: 1482, title: "Checkout retry", drafts: 3, landed: null }, synced([]))).toEqual({
+    expect(pullsWords(null, synced([pull(1, "waiting")]))).toEqual({
+      status: "1 assigned to you",
+      crumb: null,
+      zen: null,
+    });
+    expect(pullsWords({ id: 1482, title: "Checkout retry", drafts: 3, landed: null, zen: true }, synced([]))).toEqual({
       status: "Reviewing !1482 · 3 comments drafted",
       crumb: "!1482 Checkout retry",
+      zen: true,
     });
     expect(
-      pullsWords({ id: 1482, title: "Checkout retry", drafts: 1, landed: "change 3 of 9" }, synced([])).status,
+      pullsWords({ id: 1482, title: "Checkout retry", drafts: 1, landed: "change 3 of 9", zen: false }, synced([]))
+        .status,
     ).toBe("Reviewing !1482 · 1 comment drafted · change 3 of 9");
   });
 
