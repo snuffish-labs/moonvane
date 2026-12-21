@@ -341,7 +341,7 @@ describe("the mounted session view's stage", () => {
     await waitFor(() => expect(stage()).not.toBeNull());
   });
 
-  const command = (kind: "toggle-stage" | "show-stage" | "next-surface" | "toggle-pin", session = "s1") =>
+  const command = (kind: "toggle-stage" | "show-stage" | "next-surface" | "pin" | "unpin", session = "s1") =>
     act(() => dispatchSurfaceCommand({ kind }, session));
 
   it("shows the stage for a pane surface alone", async () => {
@@ -369,8 +369,45 @@ describe("the mounted session view's stage", () => {
     expect(selected()).toBe("first");
     command("next-surface");
     expect(selected()).toBe("second");
-    command("toggle-pin");
+    command("pin");
     expect(screen.getByRole("region", { name: "Pinned surface" }).textContent).toContain("Pinned · second");
+  });
+
+  it("unpins the dock's surface from the palette while another is on the stage, which stays there", async () => {
+    const { hub } = await mount();
+    open(hub, "ask", false);
+    open(hub, "monitor", false, "pane");
+    expect(screen.getByRole("region", { name: "Pinned surface" }).textContent).toContain("Pinned · monitor");
+    command("unpin");
+    expect(screen.queryByRole("region", { name: "Pinned surface" })).toBeNull();
+    expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["ask", "monitor"]);
+  });
+
+  it("leaves a pinned surface docked on a second Pin with nothing left on the stage", async () => {
+    const { hub } = await mount();
+    open(hub, "only", false);
+    command("pin");
+    command("pin");
+    expect(screen.getByRole("button", { name: "Unpin" })).toBeTruthy();
+    command("unpin");
+    expect(screen.getByRole("button", { name: "Pin" })).toBeTruthy();
+  });
+
+  it("pins nothing while the stage shows a surface that is still streaming in", async () => {
+    const { hub } = await mount();
+    open(hub, "notes", false);
+    act(() => {
+      hub.onAgentChunk({ type: "TOOL_CALL_START", toolCallId: "c", toolCallName: "surface_open" } as never);
+      hub.onAgentChunk({
+        type: "TOOL_CALL_ARGS",
+        toolCallId: "c",
+        delta: '{"dsl":"surface \\"live\\" title=\\"Incoming\\" {',
+      } as never);
+    });
+    fireEvent.click(await screen.findByRole("tab", { name: /Incoming/ }));
+    command("pin");
+    expect(screen.queryByRole("region", { name: "Pinned surface" })).toBeNull();
+    expect(screen.getByRole("tab", { name: /notes/ })).toBeTruthy();
   });
 
   it("accepts the recommended option only on a command for its own session", async () => {
