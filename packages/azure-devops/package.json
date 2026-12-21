@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Klådler's Azure DevOps feature: the sign-in, the sync process and the PR inbox, reviews and fixes main runs.",
+  "description": "MoonVane's Azure DevOps feature: the sign-in, the sync process and the PR inbox, reviews and fixes main runs.",
   "exports": {
     ".": {
       "@moonvane/source": "./src/index.ts",

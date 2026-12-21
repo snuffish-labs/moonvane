@@ -67,7 +67,7 @@ describe("claudeTokenFile", () => {
     const file = join(tempDir(), "claude-token.json");
     writeFileSync(file, JSON.stringify({ wrong: true }));
     const store = claudeTokenFile(file, fakeCrypt(true));
-    await expect(store.read()).rejects.toThrow(/not a Klådler Claude token file/);
+    await expect(store.read()).rejects.toThrow(/not a MoonVane Claude token file/);
   });
 });
 

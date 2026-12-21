@@ -1,4 +1,4 @@
-// Klådler: what the preload gives the page (`window.moonvane`). Types only: the sandboxed preload is CommonJS and can
+// MoonVane: what the preload gives the page (`window.moonvane`). Types only: the sandboxed preload is CommonJS and can
 // import nothing at run time, so the channel names are written in preload.cts and main.ts alike.
 
 import type {
@@ -101,7 +101,7 @@ export type HandoffBridge = {
    * in the repository's `docs/handoffs/`. Resolves with the handoff as saved; rejects with why when the fork fails.
    */
   write(sessionId: string): Promise<WrittenHandoff>;
-  /** Saves the sheet's edits over the outline of a handoff `write` made; its checks stay Klådler's. */
+  /** Saves the sheet's edits over the outline of a handoff `write` made; its checks stay MoonVane's. */
   save(file: string, outline: HandoffOutline): Promise<WrittenHandoff>;
   /**
    * Start (HO1d): a fresh session in the folder of the session that wrote the handoff `file`, in `mode` and on `model`
@@ -174,12 +174,12 @@ export type HistoryBridge = {
   plans(): Promise<PastPlan[]>;
 };
 
-/** What the Settings window shows: Klådler's own settings, and Claude Code's defaults or why they can't be read. */
+/** What the Settings window shows: MoonVane's own settings, and Claude Code's defaults or why they can't be read. */
 export type SettingsSnapshot = Settings & {
   claude: ClaudeDefaults | { error: string };
-  /** Where Klådler's settings.json is, with the home folder as `~`, for each section's "Saved as you change". */
+  /** Where MoonVane's settings.json is, with the home folder as `~`, for each section's "Saved as you change". */
   file: string;
-  /** Whether the system opens Klådler at login; the system keeps it, not settings.json (Settings › General). */
+  /** Whether the system opens MoonVane at login; the system keeps it, not settings.json (Settings › General). */
   launchAtLogin: boolean;
   /** The key map from `keys.json` (Settings › Vim), and where the file is, with the home folder as `~`. */
   keyMap: KeyMap;
@@ -222,7 +222,7 @@ export type SettingsBridge = {
   /** Calls `fn` with each search the palette opens Settings at, until the returned function is called. */
   onFind(fn: (text: string) => void): () => void;
   /**
-   * Saves one setting where it lives (Klådler's settings.json or Claude Code's); null removes a Claude Code default.
+   * Saves one setting where it lives (MoonVane's settings.json or Claude Code's); null removes a Claude Code default.
    * Rejects when main doesn't know the setting or its value.
    */
   set(key: SettingKey, value: string | null): Promise<void>;
@@ -246,7 +246,7 @@ export type SettingsBridge = {
   resetKeyMap(): Promise<void>;
   /** Shows main's log file in the system's file manager. */
   revealLogs(): Promise<void>;
-  /** Opens the system's About panel for Klådler: its name, version and icon. */
+  /** Opens the system's About panel for MoonVane: its name, version and icon. */
   about(): Promise<void>;
   /** Puts the versions, the sessions and the end of main's log on the clipboard; rejects when the log can't be read. */
   copyDiagnostics(): Promise<void>;
@@ -306,7 +306,7 @@ export type PlanBridge = {
   /** Calls `fn` with session `id`'s plan now, null when it runs none, then after each edit to the plan file. */
   watch(id: string, fn: (view: PlanView | null) => void): () => void;
   /**
-   * Calls `fn` with the last phase session `id` ended and Klådler's checks of it, null before any, then each time
+   * Calls `fn` with the last phase session `id` ended and MoonVane's checks of it, null before any, then each time
    * another ends (HO2c: the plan file ticks the session's phase).
    */
   onPhaseDone(id: string, fn: (done: PhaseDone | null) => void): () => void;
@@ -344,7 +344,7 @@ export type ErrorsBridge = {
   dismiss(id: string): Promise<void>;
 };
 
-/** Window chrome actions sent by Klådler's own traffic-light controls off macOS. */
+/** Window chrome actions sent by MoonVane's own traffic-light controls off macOS. */
 export type WindowControlAction = "close" | "minimize" | "maximize";
 
 export type MoonVaneBridge = {
@@ -387,7 +387,7 @@ export type MoonVaneBridge = {
   openSettings(find?: string): Promise<void>;
   /** The title bar's switch: the other of Mocha and Latte from the one showing, kept as Settings' Theme. */
   toggleTheme(): Promise<void>;
-  /** Closes, minimises or toggles maximise on the main window (for platforms where Klådler draws the traffic lights). */
+  /** Closes, minimises or toggles maximise on the main window (for platforms where MoonVane draws the traffic lights). */
   controlWindow(action: WindowControlAction): Promise<void>;
   /**
    * The mode Claude Code starts a session in `cwd` with (its project's settings, then the user's), or null when none
@@ -423,7 +423,7 @@ export type MoonVaneBridge = {
   feedback: FeedbackBridge;
 };
 
-/** Teammates' pull requests for the main window (plan M3, R3); main answers only Klådler's page. */
+/** Teammates' pull requests for the main window (plan M3, R3); main answers only MoonVane's page. */
 export type PullsBridge = {
   /** Calls `fn` with the inbox now and after each change, `onError` if main can't be asked; returns an unsubscribe. */
   onChange(fn: (inbox: Inbox) => void, onError: (err: Error) => void): () => void;
@@ -436,7 +436,7 @@ export type PullsBridge = {
   lines(blob: string): Promise<string[]>;
   /**
    * Your own pull request's source branch checked out for a fix session (plan M6, YP3; decision 0023): a worktree of
-   * Klådler's clone on a local branch, with no remote. Resolves with its folder; rejects for a pull request that isn't
+   * MoonVane's clone on a local branch, with no remote. Resolves with its folder; rejects for a pull request that isn't
    * yours.
    */
   fix(pull: Pick<Pull, "organization" | "repositoryId" | "id">): Promise<string>;
@@ -482,7 +482,7 @@ export type PullsBridge = {
   iterations(pull: Pick<Pull, "organization" | "repositoryId" | "id">): Promise<PullIteration[]>;
   /**
    * Claude's read of one push against an earlier one (PC3): what it changed and whether it answers each open thread.
-   * Read-only, asked once per range while Klådler runs; rejects with why, or when Settings has Claude read no code.
+   * Read-only, asked once per range while MoonVane runs; rejects with why, or when Settings has Claude read no code.
    */
   pushRead(pull: Pick<Pull, "organization" | "repositoryId" | "id">, range: PushRange): Promise<PushRead>;
   /**

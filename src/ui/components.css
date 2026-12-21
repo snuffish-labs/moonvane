@@ -77,7 +77,7 @@
 .kd-ring {
   flex: none;
   fill: none;
-  stroke-width: 1.5;
+  stroke-width: var(--ring-stroke);
 }
 .kd-ring[data-state="idle"] {
   stroke: var(--fg-2);

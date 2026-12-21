@@ -1,6 +1,6 @@
-# Working on Klådler
+# Working on MoonVane
 
-Klådler is built mostly by Claude agents, one plan step at a time. These rules exist so the result stays small,
+MoonVane is built mostly by Claude agents, one plan step at a time. These rules exist so the result stays small,
 tested and on-design. Read them before you change anything, and read [`docs/development.md`](docs/development.md)
 for the full life cycle of a change.
 
@@ -14,16 +14,16 @@ for the full life cycle of a change.
 
 ## Commands
 
-- `npm run check` runs typecheck, lint (Biome, Knip and docs) and tests for Klådler, `@moonvane/dsl`, `@moonvane/core`
+- `npm run check` runs typecheck, lint (Biome, Knip and docs) and tests for MoonVane, `@moonvane/dsl`, `@moonvane/core`
   and `@moonvane/azure-devops`. Run it before you push.
 - `npm run format` fixes formatting and import order. Never hand-format. In Claude Code the repo's hooks
   (`.claude/settings.json`) format each file you edit and stop you from ending a turn while typecheck or lint fails.
   Edits made through Bash skip the format hook; run `npm run format` before you push.
 - `npm run test:smoke` launches the built app (`npm run build`) and checks the window. On Linux without a display, run
   it under `xvfb-run -a`.
-- Klådler and its packages (`packages/dsl`, `packages/core`, `packages/azure-devops`) are one npm workspace: `npm ci`
-  at the root installs all of them, and `npm test` runs Klådler's tests against `@moonvane/core`'s real `SessionHub`.
-- `npm start -- --dir <folder>` builds Klådler and its workspace packages, then runs the app.
+- MoonVane and its packages (`packages/dsl`, `packages/core`, `packages/azure-devops`) are one npm workspace: `npm ci`
+  at the root installs all of them, and `npm test` runs MoonVane's tests against `@moonvane/core`'s real `SessionHub`.
+- `npm start -- --dir <folder>` builds MoonVane and its workspace packages, then runs the app.
 
 ## Rules
 
@@ -66,7 +66,7 @@ for the full life cycle of a change.
 | A key the window answers to | `docs/reference/keys.md` (a test compares it with `src/renderer/keys.ts`) |
 | How a view the guide pictures looks (`SHOTS` in `scripts/docs-screenshots.ts` lists them) | The guide's pictures: `npm run docs:screenshots` |
 | A token, a component or how something looks | `DESIGN.md` |
-| How to run, build or install Klådler | `README.md` |
+| How to run, build or install MoonVane | `README.md` |
 | CI, the life cycle of a change, a check | `docs/development.md` |
 | A choice someone could reasonably question | A new record in `docs/decisions/`, and a row in its `README.md` |
 | A plan step, finished | Tick it in `docs/design/plan.md` |

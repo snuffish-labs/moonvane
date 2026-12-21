@@ -105,7 +105,7 @@ export class WorkspaceStore {
   }
 
   /**
-   * Brings back the sessions open when Klådler last ran, without waiting for them to be ready, and starts one in
+   * Brings back the sessions open when MoonVane last ran, without waiting for them to be ready, and starts one in
    * `opts.dir` unless one of those works there; with neither, resolves with `first: null` so the window opens on Home.
    * Resolves with the session the page shows first, or null when there is none, and `failures`, which resolves once
    * every session has started or failed, with why each one that didn't come back failed.

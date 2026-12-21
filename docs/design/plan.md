@@ -687,7 +687,7 @@ changes last, in MV4.
 - ✓ **MV1.** Decide the rename ([#816](https://github.com/snuffish/kladler/issues/816)).
 - ✓ **MV2.** The packages, the CLI, the env vars and the preload bridge ([#817](https://github.com/snuffish/kladler/issues/817)).
 - ✓ **MV3.** Package as MoonVane and move the profile folder once ([#818](https://github.com/snuffish/kladler/issues/818)).
-- **MV4.** Say MoonVane in the app and the docs ([#819](https://github.com/snuffish/kladler/issues/819)).
+- ✓ **MV4.** Say MoonVane in the app and the docs ([#819](https://github.com/snuffish/kladler/issues/819)).
 - **MV5.** Redraw the README's pictures ([#820](https://github.com/snuffish/kladler/issues/820)).
 - **MV6.** Rename the internal identifiers that still say `kladler`: the page origin, the AG-UI event names, the DSL's
   kit and the stored drafts' keys ([#826](https://github.com/snuffish/kladler/issues/826)).

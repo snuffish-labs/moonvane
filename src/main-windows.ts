@@ -1,4 +1,4 @@
-// Main-process controller for Klådler's windows, page serving, context menus, link guards, tray, answer panel,
+// Main-process controller for MoonVane's windows, page serving, context menus, link guards, tray, answer panel,
 // Settings window, system jump shortcut and application menu.
 // No Electron import: Electron APIs enter through narrow interfaces so unit tests exercise every path directly.
 
@@ -209,7 +209,7 @@ export interface MainWindowsDeps<Win extends WindowHandle, MenuHandle> {
 }
 
 /**
- * Serves one `app://kladler` request from `webDist` under Klådler's CSP.
+ * Serves one `app://kladler` request from `webDist` under MoonVane's CSP.
  * Paths outside the built page and assets return 404; missing or unreadable files log and return 500 with an error id.
  */
 export async function servePageRequest(
@@ -232,7 +232,7 @@ export async function servePageRequest(
   } catch (err) {
     const id = log.error(`serving ${url}`, err);
     return new Response(
-      withErrorId("Klådler's renderer page could not be read; is the app built (npm run build)?", id),
+      withErrorId("MoonVane's renderer page could not be read; is the app built (npm run build)?", id),
       {
         status: 500,
       },
@@ -282,7 +282,7 @@ export function trayMenuTemplate(
     ...(items.length > 0 ? items : [{ label: "Nothing needs you", enabled: false }]),
     { type: "separator" },
     { label: "Answer in a panel", click: () => actions.showPanel() },
-    { label: "Open Klådler", click: () => actions.showWindow() },
+    { label: "Open MoonVane", click: () => actions.showWindow() },
   ];
 }
 
@@ -308,7 +308,7 @@ export function clampPanelPosition(
   return { x, y };
 }
 
-/** Builds Klådler's application menu template. */
+/** Builds MoonVane's application menu template. */
 export function appMenuTemplate(options: {
   platform: NodeJS.Platform;
   appName: string;
@@ -373,7 +373,7 @@ export function appMenuTemplate(options: {
 }
 
 /**
- * Owns Klådler's main window, answer panel, Settings window, menu-bar status ring tray, `app://` page serving,
+ * Owns MoonVane's main window, answer panel, Settings window, menu-bar status ring tray, `app://` page serving,
  * context menus, link/navigation guards, system jump shortcut, and application menu.
  */
 export class MainWindows<Win extends WindowHandle = WindowHandle, MenuHandle = unknown> {
@@ -425,14 +425,14 @@ export class MainWindows<Win extends WindowHandle = WindowHandle, MenuHandle = u
   /** Hands a web or Claude app link to its app, when `asked` says the user wanted it: the one path every link takes. */
   openInBrowser(target: string, asked: () => boolean): void {
     if (!opensExternally(target)) {
-      this.deps.log.warn(`didn't open ${target}: Klådler opens only web and Claude app links`);
+      this.deps.log.warn(`didn't open ${target}: MoonVane opens only web and Claude app links`);
       return;
     }
     if (!asked()) {
       this.deps.log.warn(`didn't open ${target}: no click or key press asked for it`);
       return;
     }
-    this.deps.openExternal(target).catch(this.showFailure("Klådler couldn't open the link", `opening ${target}`));
+    this.deps.openExternal(target).catch(this.showFailure("MoonVane couldn't open the link", `opening ${target}`));
   }
 
   /** The OS's menu for text, links and images, which Electron shows only when a window asks for it. */
@@ -521,15 +521,15 @@ export class MainWindows<Win extends WindowHandle = WindowHandle, MenuHandle = u
     });
   }
 
-  /** Creates Klådler's main window with split preload, sandboxed webPreferences, link guard and close behaviour. */
+  /** Creates MoonVane's main window with split preload, sandboxed webPreferences, link guard and close behaviour. */
   createWindow(url: string): Win {
     const w = this.deps.createBrowserWindow({
       width: 1400,
       height: 900,
-      title: "Klådler",
+      title: "MoonVane",
       show: false,
-      // Klådler draws its own title bar (plan step 2b): on macOS the native traffic lights sit inside its 40px bar;
-      // elsewhere the window is frameless with its menu bar hidden so Klådler draws the same bar and traffic lights.
+      // MoonVane draws its own title bar (plan step 2b): on macOS the native traffic lights sit inside its 40px bar;
+      // elsewhere the window is frameless with its menu bar hidden so MoonVane draws the same bar and traffic lights.
       ...(this.deps.platform === "darwin"
         ? { titleBarStyle: "hiddenInset" as const, trafficLightPosition: { x: 16, y: 14 } }
         : { frame: false, autoHideMenuBar: true }),
@@ -562,11 +562,11 @@ export class MainWindows<Win extends WindowHandle = WindowHandle, MenuHandle = u
     w.on("focus", () => this.deps.alerts.onMainWindowFocused());
     this.main = w;
     this.notifyWindows();
-    this.loadWindow(w, url, "Klådler's window didn't load", "loading the window's page");
+    this.loadWindow(w, url, "MoonVane's window didn't load", "loading the window's page");
     return w;
   }
 
-  /** Runs a window-chrome action on the main window for platforms where Klådler draws the traffic lights. */
+  /** Runs a window-chrome action on the main window for platforms where MoonVane draws the traffic lights. */
   controlMainWindow(action: WindowControlAction): void {
     if (!this.main || this.main.isDestroyed()) return;
     switch (action) {
@@ -603,7 +603,7 @@ export class MainWindows<Win extends WindowHandle = WindowHandle, MenuHandle = u
     if (!this.tray) return;
     // macOS shows text beside the icon; elsewhere the count is in the tooltip only.
     this.tray.setTitle(count > 0 ? String(count) : "");
-    this.tray.setToolTip(count > 0 ? `Klådler · ${count} waiting` : "Klådler · nothing waits");
+    this.tray.setToolTip(count > 0 ? `MoonVane · ${count} waiting` : "MoonVane · nothing waits");
     this.trayMenu = this.deps.menu.build(
       trayMenuTemplate(entries, this.deps.platform, {
         jumpTo: (cardId) => this.jumpTo(cardId),
@@ -700,7 +700,7 @@ export class MainWindows<Win extends WindowHandle = WindowHandle, MenuHandle = u
   applyJump(): void {
     if (this.deps.systemJumpEnabled() && !this.holdJump()) {
       this.deps.log.warn(
-        `${this.deps.jumpKey} is taken by another app, so it won't bring Klådler forward on the next waiting card`,
+        `${this.deps.jumpKey} is taken by another app, so it won't bring MoonVane forward on the next waiting card`,
       );
     }
   }
@@ -757,7 +757,7 @@ export class MainWindows<Win extends WindowHandle = WindowHandle, MenuHandle = u
     );
   }
 
-  /** Installs Klådler's application menu. */
+  /** Installs MoonVane's application menu. */
   setMenu(): void {
     this.deps.menu.setApplication(
       this.deps.menu.build(

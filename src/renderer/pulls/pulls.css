@@ -1659,7 +1659,7 @@
 .kd-pull-walk-over {
   position: absolute;
   inset: 0 auto 0 0;
-  z-index: 1;
+  z-index: var(--z-raised);
   display: flex;
   max-width: 100%;
   background: var(--surface);

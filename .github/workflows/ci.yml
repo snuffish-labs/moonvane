@@ -62,7 +62,7 @@ jobs:
         run: npm run lint:docs
 
   kladler:
-    name: Klådler
+    name: MoonVane
     needs: scope
     if: needs.scope.outputs.build == 'true'
     runs-on: ubuntu-latest
@@ -80,7 +80,7 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
-      # One install for Klådler and vc (npm workspaces). Klådler's card-watcher tests start vc's real server.
+      # One install for MoonVane and vc (npm workspaces). MoonVane's card-watcher tests start vc's real server.
       - run: npm ci
       - run: npm run typecheck
       - run: npm run lint

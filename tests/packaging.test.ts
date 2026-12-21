@@ -40,7 +40,7 @@ describe("packaging configuration and release gate", () => {
     expect(existsSync(join(root, "src", "preload-panel.cts"))).toBe(true);
   });
 
-  it("cleans dist before building, builds Klådler and core-deps before electron-builder, and keeps renderer-only deps out of dependencies", () => {
+  it("cleans dist before building, builds MoonVane and core-deps before electron-builder, and keeps renderer-only deps out of dependencies", () => {
     const pkg = JSON.parse(read("package.json")) as {
       scripts?: Record<string, string>;
       dependencies?: Record<string, string>;
@@ -64,7 +64,6 @@ describe("packaging configuration and release gate", () => {
     // macOS bundle uses ASCII MoonVane.app (issue 566).
     expect(workflow).toContain("release/mac-arm64/MoonVane.app/Contents/MacOS/MoonVane");
     expect(workflow).toContain("release/mac-arm64/MoonVane.app/Contents/Resources");
-    expect(workflow).not.toContain("Klådler.app");
     // Copies packaged output outside the repo once and runs all probes against the isolated copy.
     expect(workflow).toContain("ISOLATED_EXE");
     expect(workflow).toContain("ISOLATED_RES");
@@ -124,7 +123,7 @@ describe("packaging configuration and release gate", () => {
         encoding: "utf8",
       });
       expect(withCore.status).not.toBe(0);
-      expect(withCore.stderr).toContain("runs only as Klådler's utilityProcess");
+      expect(withCore.stderr).toContain("runs only as MoonVane's utilityProcess");
       expect(withCore.stderr).not.toContain("ERR_MODULE_NOT_FOUND");
     } finally {
       rmSync(stage, { recursive: true, force: true });

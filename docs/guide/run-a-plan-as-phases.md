@@ -1,16 +1,16 @@
 # Run a plan as phases
 
 A big piece of work goes better as a chain of sessions, one per phase, each starting lean
-([decision 0017](../decisions/0017-handoffs-between-phases.md)). Klådler reads the phases from a plan file and runs
+([decision 0017](../decisions/0017-handoffs-between-phases.md)). MoonVane reads the phases from a plan file and runs
 them for you.
 
 ```mermaid
 flowchart TD
   Plan["The plan file:<br/>headings with checkboxes"] --> Session["A session on the first phase not done"]
   Session --> Work["Claude works and ticks the phase's boxes"]
-  Work --> Done["Phase done card:<br/>Klådler checks the plan, tests, commits and PR"]
+  Work --> Done["Phase done card:<br/>MoonVane checks the plan, tests, commits and PR"]
   Done -->|"Keep going here"| Work
-  Done -->|"Start the next on its own<br/>(the default)"| Write["Klådler writes the handoff"]
+  Done -->|"Start the next on its own<br/>(the default)"| Write["MoonVane writes the handoff"]
   Done -->|"Ask, or Write the handoff"| Sheet["The handoff sheet:<br/>you read and edit it"]
   Sheet -->|"Start"| Next["A fresh session on the next phase,<br/>starting from the handoff"]
   Write --> Next
@@ -33,7 +33,7 @@ done when all its boxes are ticked, or its heading has a ✓.
 - [ ] Retry with idempotency keys
 ```
 
-Klådler looks for `docs/plan.md`, then `plan.md`, in the session's folder. With neither, it asks you for the file.
+MoonVane looks for `docs/plan.md`, then `plan.md`, in the session's folder. With neither, it asks you for the file.
 
 ## Start it
 
@@ -42,7 +42,7 @@ Klådler looks for `docs/plan.md`, then `plan.md`, in the session's folder. With
 - In a session, open the session menu at the status bar's right end and choose **Run as phases…**. It starts a new
   session in the same folder.
 
-Klådler starts a session on the first phase not done. Its first message names the phase and asks Claude to tick its
+MoonVane starts a session on the first phase not done. Its first message names the phase and asks Claude to tick its
 checkboxes as it finishes them, then say the phase is done.
 
 ## Follow it
@@ -58,12 +58,12 @@ Review tab.
 ## When a phase is done
 
 When the plan file ticks every box of this session's phase, or Claude says the phase is done, the chat shows the
-**Phase done** card. Klådler checks the phase itself rather than taking Claude's word: the plan ticks it, the last test
+**Phase done** card. MoonVane checks the phase itself rather than taking Claude's word: the plan ticks it, the last test
 run in the session passed, nothing is left uncommitted, and whether a pull request is open from the branch. A check
 that fails has a ✗. If Claude says it's done before the boxes are ticked, the card updates when they are.
 
-![Phase 2 done: the plan strip with phases 1 and 2 ticked, the Phase done card in the chat with Klådler's three checks, Write the handoff, Keep going here and Compact instead, and the Plan pane listing the five phases](images/phase-done.png#gh-dark-mode-only)
-![Phase 2 done: the plan strip with phases 1 and 2 ticked, the Phase done card in the chat with Klådler's three checks, Write the handoff, Keep going here and Compact instead, and the Plan pane listing the five phases](images/phase-done-latte.png#gh-light-mode-only)
+![Phase 2 done: the plan strip with phases 1 and 2 ticked, the Phase done card in the chat with MoonVane's three checks, Write the handoff, Keep going here and Compact instead, and the Plan pane listing the five phases](images/phase-done.png#gh-dark-mode-only)
+![Phase 2 done: the plan strip with phases 1 and 2 ticked, the Phase done card in the chat with MoonVane's three checks, Write the handoff, Keep going here and Compact instead, and the Plan pane listing the five phases](images/phase-done-latte.png#gh-light-mode-only)
 
 - **Write the handoff** (⌘↵ while the card has focus) opens the handoff sheet, as
   [hand off to a new session](hand-off-to-a-new-session.md) says.
@@ -72,13 +72,13 @@ that fails has a ✗. If Claude says it's done before the boxes are ticked, the 
 
 What happens next is Settings › Sessions' **At the end of a phase**:
 
-- **Start the next on its own** (the default): Klådler writes the handoff and starts the next phase from it, and the
+- **Start the next on its own** (the default): MoonVane writes the handoff and starts the next phase from it, and the
   window shows that new session. Its banner at the top has **Stop**, which ends it and keeps the handoff, and **Edit**,
   which ends it and opens the handoff in the sheet so you can change it and start again.
 - **Ask**: the handoff sheet opens, as Write the handoff does.
 - **Off**: only the card.
 
-If Claude Code is about to compact a plan session on its own, Klådler holds that compact once and asks **Hand off or
+If Claude Code is about to compact a plan session on its own, MoonVane holds that compact once and asks **Hand off or
 compact?** in Needs you. **Hand off** opens the handoff sheet; **Compact** lets the next automatic compact run. Claude
 goes on meanwhile, the next automatic compact always runs, and a `/compact` you send is never held. If the
 conversation can't go on without compacting, Claude Code compacts it anyway, and the question closes.
@@ -87,7 +87,7 @@ The plan's last phase has nothing after it, so it keeps only the card. If writin
 says why and the card can still write it; if the handoff was written but the next phase couldn't start, the sheet
 opens on it so you can start it from there.
 
-Klådler remembers which session ran which phase, so after a restart a session finds its plan again. To go on to the
+MoonVane remembers which session ran which phase, so after a restart a session finds its plan again. To go on to the
 next phase by hand, [hand off to a new session](hand-off-to-a-new-session.md): the session that starts from the
 handoff runs the plan's next phase not done, and its first message names it.
 

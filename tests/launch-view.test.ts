@@ -67,12 +67,12 @@ describe("the window at launch", () => {
         unpicked: true,
         pick: vi.fn(),
         shownCwd: null,
-        readOpenAt: () => Promise.reject(new Error("launch:open-at is only for Klådler's page")),
+        readOpenAt: () => Promise.reject(new Error("launch:open-at is only for MoonVane's page")),
         onError,
       }),
     );
     await waitFor(() =>
-      expect(onError).toHaveBeenCalledWith("Couldn't read Open at launch: launch:open-at is only for Klådler's page"),
+      expect(onError).toHaveBeenCalledWith("Couldn't read Open at launch: launch:open-at is only for MoonVane's page"),
     );
   });
 });

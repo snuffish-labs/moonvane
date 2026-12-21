@@ -252,13 +252,13 @@ export class Plans {
 
   /** What window session `id`'s plan strip shows (`plan:get`); null when it runs no phase of a plan. */
   view(id: unknown): PlanView | null {
-    if (typeof id !== "string") throw new Error("Klådler got a plan request it can't read.");
+    if (typeof id !== "string") throw new Error("MoonVane got a plan request it can't read.");
     return this.#view(id);
   }
 
   /** The checks of the phase session `id` last ended (`phase:get`); null when none ended yet. */
   phaseChecks(id: unknown): PhaseDone | null {
-    if (typeof id !== "string") throw new Error("Klådler got a phase request it can't read.");
+    if (typeof id !== "string") throw new Error("MoonVane got a phase request it can't read.");
     return this.#done.get(id) ?? null;
   }
 
@@ -379,9 +379,9 @@ export class Plans {
     );
   }
 
-  /** Writes a handoff from one of the window's sessions (`handoff:write`): Claude's outline, Klådler's checks, saved in the repo. */
+  /** Writes a handoff from one of the window's sessions (`handoff:write`): Claude's outline, MoonVane's checks, saved in the repo. */
   async writeHandoff(id: unknown): Promise<WrittenHandoff> {
-    if (typeof id !== "string") throw new Error("Klådler got a handoff request it can't read.");
+    if (typeof id !== "string") throw new Error("MoonVane got a handoff request it can't read.");
     try {
       return await this.#writeHandoffFrom(id);
     } catch (err) {
@@ -393,7 +393,7 @@ export class Plans {
   /** The handoff sheet's edits over a handoff main wrote (`handoff:save`). */
   async saveHandoff(file: unknown, outline: unknown): Promise<WrittenHandoff> {
     // The page names the file, so it can only be one main wrote: never any other path on disk.
-    if (typeof file !== "string" || !this.#files.has(file)) throw new Error("Klådler saves only handoffs it wrote.");
+    if (typeof file !== "string" || !this.#files.has(file)) throw new Error("MoonVane saves only handoffs it wrote.");
     return editHandoff(file, outlineOf(outline));
   }
 
@@ -403,7 +403,7 @@ export class Plans {
    * (History's Start again), the new session starts outside the run so recorded phases keep their sessions and handoffs.
    */
   async startHandoff(file: unknown, mode: unknown, model: unknown): Promise<{ id: string; message: string }> {
-    const refused = new Error("Klådler starts only from handoffs it wrote.");
+    const refused = new Error("MoonVane starts only from handoffs it wrote.");
     if (typeof file !== "string") throw refused;
     const sessions = this.#sessions();
     const source = this.#files.get(file);
@@ -426,14 +426,14 @@ export class Plans {
   /** Reads a handoff back (`handoff:read`): only one main wrote, a plan ran, or a session started from. */
   async readHandoff(file: unknown): Promise<WrittenHandoff> {
     // The page names the file, so never any other path.
-    if (typeof file !== "string") throw new Error("Klådler reads only handoffs it wrote or started from.");
+    if (typeof file !== "string") throw new Error("MoonVane reads only handoffs it wrote or started from.");
     const known =
       this.#files.has(file) ||
       this.#isHandoff(file) ||
       this.#sessions()
         .list()
         .some((s) => s.handoff?.file === file);
-    if (!known) throw new Error("Klådler reads only handoffs it wrote or started from.");
+    if (!known) throw new Error("MoonVane reads only handoffs it wrote or started from.");
     return { ...readHandoff(await readFile(file, "utf8")), file };
   }
 
@@ -446,7 +446,7 @@ export class Plans {
       throw new Error(`Ask phase N's question is longer than ${MAX_ASK_QUESTION} characters.`);
     const asked = question.trim();
     if (!asked) throw new Error("Ask phase N needs a question.");
-    if (!this.#isKnownSession(from)) throw new Error("Klådler asks only sessions from a plan run or handoff.");
+    if (!this.#isKnownSession(from)) throw new Error("MoonVane asks only sessions from a plan run or handoff.");
     // The folder comes from the session's own transcript, never from the page.
     try {
       return await this.#deps.ask(

@@ -1,5 +1,5 @@
-// Klådler's own settings (plan M2, Settings): one settings.json in its profile. Claude Code's settings stay in Claude
-// Code's files; this holds only what Klådler itself decides. No Electron import, so tests read and write real files.
+// MoonVane's own settings (plan M2, Settings): one settings.json in its profile. Claude Code's settings stay in Claude
+// Code's files; this holds only what MoonVane itself decides. No Electron import, so tests read and write real files.
 
 import { isObject, readJsonFile, writeJsonAtomic } from "@moonvane/core/json-file";
 import { SWITCHES, type Switch } from "./switches.js";
@@ -197,7 +197,7 @@ export const DEFAULT_SETTINGS: Settings = {
   hlPanes: "after-space",
 };
 
-/** The settings, with the default for any not set yet. Throws on a file that isn't Klådler's settings. */
+/** The settings, with the default for any not set yet. Throws on a file that isn't MoonVane's settings. */
 export async function readSettings(file: string): Promise<Settings> {
   const data = await readJsonFile(file);
   if (data === undefined) return { ...DEFAULT_SETTINGS };

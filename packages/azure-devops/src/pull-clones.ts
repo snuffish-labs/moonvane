@@ -1,4 +1,4 @@
-// Klådler's own clones of teammates' repositories (plan M3, F1; decision 0012): one per repository in the profile,
+// MoonVane's own clones of teammates' repositories (plan M3, F1; decision 0012): one per repository in the profile,
 // fetched with the Azure DevOps sign-in, and a worktree per pull request at its source commit for Claude's first
 // read; and, for your own pull request, a worktree on its branch for a fix session (plan M6, decision 0023). No
 // Electron import, so tests use real git.

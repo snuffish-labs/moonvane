@@ -29,7 +29,7 @@ const report: FeedbackReport = {
   logs: true,
 };
 const ctx = {
-  version: "Klådler 0.4.0, commit d0616af",
+  version: "MoonVane 0.4.0, commit d0616af",
   diagnostics: "Sessions:\n  1 running in /Users/me/work/a\nAuthorization: Bearer abcdefghijklmnopqrstuvwxyz\n",
   home: "/Users/me",
 };
@@ -113,7 +113,7 @@ describe("saveFeedback", () => {
     expect(context).toBe("Sessions:\n  1 running in ~/work/a\nAuthorization: Bearer [removed]\n");
     expect((await readdir(folder)).sort()).toEqual(["context.txt", "feedback.md", "screenshot.png"]);
     const md = await readFile(join(folder, "feedback.md"), "utf8");
-    expect(md).toContain("The count is off by one\n\nView: Review · Fix sheet height\nVersion: Klådler 0.4.0");
+    expect(md).toContain("The count is off by one\n\nView: Review · Fix sheet height\nVersion: MoonVane 0.4.0");
     expect(md).toContain(
       [
         "1. Pin at 10, 20: Should say the title",

@@ -407,7 +407,7 @@ describe("dragging a session", () => {
 describe("home's folder list", () => {
   it("keeps each folder on one line, as wide as the composer, with the full path on hover", async () => {
     const clone =
-      "/Users/me/Library/Application Support/Klådler/pull-clones/grutbildning/2c3e59ac-af1b-44a8-9e78-5715c2df44a6-pr-19574";
+      "/Users/me/Library/Application Support/MoonVane/pull-clones/grutbildning/2c3e59ac-af1b-44a8-9e78-5715c2df44a6-pr-19574";
     const folders: PastSession[] = [
       {
         sessionId: "0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a20",

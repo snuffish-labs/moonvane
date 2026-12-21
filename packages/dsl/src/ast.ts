@@ -1,4 +1,4 @@
-// Klådler DSL: pure AST, diagnostic, surface, patch, and reply types shared by core and renderer.
+// MoonVane DSL: pure AST, diagnostic, surface, patch, and reply types shared by core and renderer.
 
 /** 1-indexed source position for diagnostics and streaming recovery. */
 export type Span = {
