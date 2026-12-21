@@ -39,7 +39,7 @@ Untracked files count, and your own staging is left alone ([decision 0009](../de
    ([decision 0037](../decisions/0037-generated-files.md)).
 2. Press V, or tick **Viewed** in a file's header, to mark the file viewed. It folds to its header. The header stays
    at the top of the diffs while you read the file, so its path is always in sight; press its name to go back to the
-   file's top.
+   file's top. Under it, a line names the class and method you are in; press one to go to where it starts.
 3. Switch between **Unified** and **Split** to read the diff one way or side by side. Long lines wrap at the pane's
    edge; press W in a file, or its **Wrap**, to unwrap it and scroll sideways instead.
 4. Press **Show _n_ unchanged lines** between hunks for more context.
