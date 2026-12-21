@@ -201,6 +201,19 @@ describe("SurfaceFeeds", () => {
     expect(push).toHaveBeenCalledTimes(1);
   });
 
+  it("keeps reading one feed while another waits for its answer", async () => {
+    const { feeds, read, timers, tick } = setup();
+    read.mockImplementation((name) => (name === "azdo.prChecks" ? new Promise(() => undefined) : Promise.resolve({})));
+    const reads = () => read.mock.calls.filter(([name]) => name === "git.status").length;
+    feeds.watch("one", ["azdo.prChecks", "git.status"]);
+    await vi.waitFor(() => expect(timers.size).toBe(1));
+    tick();
+    await vi.waitFor(() => expect(timers.size).toBe(1));
+    expect(reads()).toBe(2);
+    feeds.refresh("one");
+    expect(reads()).toBe(3);
+  });
+
   it("shows a read that fails as the feed's error and reads again", async () => {
     const { feeds, read, push, timers, tick } = setup();
     read.mockRejectedValueOnce(new Error("not a git repository"));
@@ -317,14 +330,23 @@ describe("a surface with feeds in a session", () => {
     const data = () => hub.surfaces.broker.snapshot()[0]?.data;
 
     await hub.surfaces.broker.open({ dsl: DSL.replace('git.status"]', 'azdo.prChecks"]') });
-    expect(asks()).toEqual([{ type: "feed", name: "azdo.prChecks" }]);
-    fromMain({ type: "feed", name: "azdo.prChecks", value: { build: "running" } });
-    await vi.waitFor(() => expect(data()).toEqual({ azdo: { prChecks: { build: "running" } } }));
+    expect(asks()).toEqual([{ type: "feed", ask: 1, name: "azdo.prChecks" }]);
+    fromMain({ type: "feed", ask: 1, value: { pulls: [] } });
+    await vi.waitFor(() => expect(data()).toEqual({ azdo: { prChecks: { pulls: [] } } }));
 
     await vi.waitFor(() => expect(timers.size).toBe(1));
     tick();
     expect(asks()).toHaveLength(2);
     tick();
-    await vi.waitFor(() => expect(data()).toEqual({ azdo: { prChecks: { error: "MoonVane didn't answer in time" } } }));
+    const late = { azdo: { prChecks: { error: "MoonVane didn't answer in time" } } };
+    await vi.waitFor(() => expect(data()).toEqual(late));
+
+    // The answer to the ask it gave up on isn't the answer to the next one.
+    await vi.waitFor(() => expect(timers.size).toBe(1));
+    tick();
+    expect(asks()).toHaveLength(3);
+    fromMain({ type: "feed", ask: 2, value: { pulls: ["old"] } });
+    fromMain({ type: "feed", ask: 3, value: { pulls: ["new"] } });
+    await vi.waitFor(() => expect(data()).toEqual({ azdo: { prChecks: { pulls: ["new"] } } }));
   });
 });

@@ -1,51 +1,40 @@
-// The `azdo.prChecks` surface feed: the checks of the pull request open from a session's branch, from the PR inbox as
+// The `azdo.prChecks` surface feed: the checks of the pull requests open from a session's branch, from the PR inbox as
 // it last synced. It asks Azure DevOps for nothing itself, so a surface can read it every few seconds.
 
-import type { Inbox, Policy } from "@moonvane/azure-devops/protocol";
+import type { Checks, Inbox, InboxPull, Policy } from "@moonvane/azure-devops/protocol";
 import { git } from "@moonvane/core/diff";
-import { isAzureDevOps, originOf, pullFrom } from "./phase-checks.js";
+import { azureRepoOf, originOf, pullsFrom } from "./phase-checks.js";
+
+type PullChecks = { id: number; title: string; url: string; target: string } & (
+  | { build: Extract<Checks, { build: unknown }>["build"]; passed: number; required: number; list: Policy[] }
+  | { error: string }
+);
 
 type BranchChecks = {
-  /** Null when no open pull request of the inbox is from this branch. */
-  pull: { id: number; title: string; url: string } | null;
-  build: "passed" | "failed" | "running" | "none";
-  passed: number;
-  required: number;
-  list: (Policy & { id: string })[];
+  pulls: PullChecks[];
   /** When the inbox last synced, ISO, and why the latest sync since then failed. */
   at: string;
   syncError: string | null;
 };
 
-/** Each check with an `id`, so a comment on one follows it when its state changes; two can share a name. */
-function withIds(list: Policy[]): BranchChecks["list"] {
-  const seen = new Map<string, number>();
-  return list.map((policy) => {
-    const n = (seen.get(policy.name) ?? 0) + 1;
-    seen.set(policy.name, n);
-    return { id: n === 1 ? policy.name : `${policy.name} (${n})`, ...policy };
-  });
+function checksIn({ id, title, url, target, checks }: InboxPull): PullChecks {
+  const pull = { id, title, url, target };
+  if ("error" in checks) return { ...pull, error: checks.error };
+  return { ...pull, build: checks.build, ...checks.policies, list: checks.list };
 }
 
 /** Throws with the reason when the checks can't be known, which the surface shows. */
 export async function pullChecks(cwd: string, inbox: Inbox): Promise<BranchChecks> {
-  const remote = await originOf(cwd);
-  if (!isAzureDevOps(remote)) throw new Error("This folder's repository isn't in Azure DevOps");
+  const repo = azureRepoOf(await originOf(cwd));
+  if (!repo) throw new Error("This folder's repository isn't in Azure DevOps");
   if (inbox.state === "signed-out") throw new Error("Not signed in to Azure DevOps");
   if (inbox.state === "syncing") throw new Error("Waiting for the first sync with Azure DevOps");
   if (inbox.state === "failed") throw new Error(inbox.error);
 
   const branch = (await git(cwd, ["branch", "--show-current"])).trim();
-  const synced = { at: inbox.at, syncError: inbox.error };
-  const pull = pullFrom(remote, branch, inbox.pulls);
-  if (!pull) return { pull: null, build: "none", passed: 0, required: 0, list: [], ...synced };
-  if ("error" in pull.checks) throw new Error(pull.checks.error);
-  const { build, policies, list } = pull.checks;
-  return {
-    pull: { id: pull.id, title: pull.title, url: pull.url },
-    build,
-    ...policies,
-    list: withIds(list),
-    ...synced,
-  };
+  const pulls = pullsFrom(repo, branch, inbox.pulls).map(checksIn);
+  const unread = inbox.failures.find((f) => f.organization.toLowerCase() === repo.organization);
+  // The branch's pull request may be among those the sync couldn't read, so "none" would be a guess.
+  if (pulls.length === 0 && unread) throw new Error(unread.error);
+  return { pulls, at: inbox.at, syncError: inbox.error };
 }

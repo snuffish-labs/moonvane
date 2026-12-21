@@ -267,15 +267,15 @@ describe("a pull request's checks", () => {
   it("lists each policy that applies by its name, with where it stands", () => {
     const named = (status: string, configuration: Record<string, unknown>) => ({ status, configuration });
     const checks = checksOf([
-      build("queued", { settings: { displayName: "CI" } }),
+      build("queued", { id: 7, settings: { displayName: "CI" } }),
       named("rejected", { isBlocking: true, type: { id: "r", displayName: "Minimum number of reviewers" } }),
       named("approved", { isBlocking: false, type: { id: "w", displayName: "Work item linking" } }),
       named("notApplicable", { isBlocking: true, type: { id: "c", displayName: "Comment requirements" } }),
     ]);
     expect("list" in checks && checks.list).toEqual([
-      { name: "CI", state: "running", blocking: true },
-      { name: "Minimum number of reviewers", state: "failed", blocking: true },
-      { name: "Work item linking", state: "passed", blocking: false },
+      { id: "7", name: "CI", state: "running", blocking: true },
+      { id: "Minimum number of reviewers", name: "Minimum number of reviewers", state: "failed", blocking: true },
+      { id: "Work item linking", name: "Work item linking", state: "passed", blocking: false },
     ]);
   });
 });

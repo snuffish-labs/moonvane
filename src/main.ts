@@ -14,7 +14,7 @@ import type { InboxPull } from "@moonvane/azure-devops/protocol";
 import { buildSdkEnv, checkClaudeAccount } from "@moonvane/core/env";
 import { listHistory, recentFolders, sessionTitle } from "@moonvane/core/history";
 import { askHost, type Host, type HostProcess } from "@moonvane/core/host-ask";
-import type { HostMsg, MainFeed } from "@moonvane/core/protocol";
+import type { HostMsg } from "@moonvane/core/protocol";
 import {
   app,
   BrowserWindow,
@@ -349,13 +349,13 @@ function dropSessionLog(id: string): void {
 const knownFolders = new KnownFolders(() => sessions?.list().map((s) => s.cwd) ?? []);
 
 /** Answers a session whose open surface shows its branch's pull request checks, from the last sync of the inbox. */
-async function answerFeed(all: Sessions, id: string, name: MainFeed): Promise<void> {
+async function answerPullChecks(all: Sessions, id: string, ask: number): Promise<void> {
   const cwd = all.list().find((s) => s.id === id)?.cwd;
   if (cwd === undefined) return;
   const value = await pullChecks(cwd, devOps.state()).catch((err: unknown) => ({
     error: err instanceof Error ? err.message : String(err),
   }));
-  all.send(id, { type: "feed", name, value });
+  all.send(id, { type: "feed", ask, value });
 }
 
 /**
@@ -369,7 +369,7 @@ function fromHost(all: Sessions, id: string, msg: HostMsg): void {
   if (msg.type === "turn" || msg.type === "idle") alerts.onTurn(id, msg.type === "turn");
   if (msg.type === "trust") settingsStore.rememberTrust(msg.cwd, msg.fingerprint);
   if (msg.type === "phase-done") plans.calledDone(id);
-  if (msg.type === "feed") void answerFeed(all, id, msg.name);
+  if (msg.type === "feed") void answerPullChecks(all, id, msg.ask);
   // The popover reads the same file, so a failure here shows there.
   if (msg.type === "spent") spend.add(msg.usd, Date.now()).catch((err: unknown) => log.error("adding spend", err));
   if (msg.type === "session") void needsYou.sessionLearned(id, msg.id);

@@ -130,10 +130,11 @@ A surface with `feeds=["<name>"]` shows live data that MoonVane reads itself, wi
 | --- | --- | --- |
 | `git.status` | `$data.git.status` | `branch` (null on a detached HEAD), `changed` (the number of changed files) and `files`, the first 200 as `{ id, path, state }`. `path` is from the session's folder, absolute for a file outside it; `id` is the same path, so a comment on a file follows it when its state changes; `state` is `modified`, `added`, `deleted`, `renamed`, `untracked` or `conflicted`. |
 | `git.diffStat` | `$data.git.diffStat` | `files`, `added` and `removed`: the changed tracked files and their lines since the last commit, staged or not. A new file counts once it is staged; a binary file has no lines. |
-| `azdo.prChecks` | `$data.azdo.prChecks` | The checks of the Azure DevOps pull request open from the session's branch, among those in the PR inbox: `pull` (`{ id, title, url }`, or null when there is none), `build` (`passed`, `failed`, `running` or `none`), how many blocking policies `passed` of those `required`, `list` as `{ id, name, state, blocking }`, `at` (the last sync, ISO) and `syncError` (why a later sync failed, or null). |
+| `azdo.prChecks` | `$data.azdo.prChecks` | `pulls`, the Azure DevOps pull requests open from the session's branch, among those in the PR inbox: `{ id, title, url, target, build, passed, required, list }`. `build` is `passed`, `failed`, `running` or `none`; `passed` counts the blocking policies that pass of those `required`; `list` holds each as `{ id, name, state, blocking }`. A pull request whose checks Azure DevOps wouldn't give has `error` in place of those four. `at` is the last sync (ISO), and `syncError` why a later one failed, or null. |
 
 - **When it reads.** `SurfaceFeeds` (`packages/core/src/surfaces/feeds.ts`) reads when the surface opens, then 3 seconds
-  after each read, in the session's folder. It stops when the surface closes or a patch takes the feed out of `feeds`.
+  after each read, each feed on its own timer, in the session's folder. It stops when the surface closes or a patch takes the
+  feed out of `feeds`.
   `refresh()` reads at once.
 - **What it sends.** Only a value other than the one the surface holds, so it also puts back what a patch wrote over, as a `STATE_DELTA` to `/surfaces/<id>/git/status`. The surface's `rev`
   stays, and so does `Running <action>…`.

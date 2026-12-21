@@ -14,33 +14,36 @@ export type ReadFeed = (name: FeedName) => Promise<JsonValue>;
 /** How long main has to answer for a feed only it can read. */
 export const MAIN_FEED_MS = 10_000;
 
-/** Asks main for the feeds only it can read, and hands each answer to the read that waits for it. */
+/** Asks main for the feeds only it can read, and hands each answer to the read that asked. */
 export class MainFeeds {
-  private waiting = new Map<MainFeed, (value: JsonValue) => void>();
+  private waiting = new Map<number, (value: JsonValue) => void>();
+  private asks = 0;
 
   constructor(
-    private ask: (name: MainFeed) => void,
+    private ask: (ask: number, name: MainFeed) => void,
     private clock: Clock,
   ) {}
 
   read(name: MainFeed): Promise<JsonValue> {
+    this.asks += 1;
+    const id = this.asks;
     return new Promise((resolve, reject) => {
       const timer = this.clock.setTimeout(() => {
-        this.waiting.delete(name);
+        this.waiting.delete(id);
         reject(new Error("MoonVane didn't answer in time"));
       }, MAIN_FEED_MS);
-      this.waiting.set(name, (value) => {
+      this.waiting.set(id, (value) => {
         this.clock.clearTimeout(timer);
-        this.waiting.delete(name);
+        this.waiting.delete(id);
         resolve(value);
       });
-      this.ask(name);
+      this.ask(id, name);
     });
   }
 
   answer(msg: FeedMsg): void {
     // Main sends plain data over its port, so what it holds is JSON.
-    this.waiting.get(msg.name)?.(msg.value as JsonValue);
+    this.waiting.get(msg.ask)?.(msg.value as JsonValue);
   }
 }
 
@@ -60,59 +63,67 @@ export type SurfaceFeedsOptions = {
   clock: Clock;
 };
 
-/** Reads only while a surface shows a feed, and each feed once however many surfaces show it. */
+/** One feed's reads: whether one runs now, whether to read again after it, and the timer for the next. */
+type FeedLoop = { reading: boolean; again: boolean; timer: unknown };
+
+/**
+ * Reads only while a surface shows a feed, and each feed once however many surfaces show it. Each has its own timer,
+ * so one that is slow to answer holds back no other.
+ */
 export class SurfaceFeeds {
   private watched = new Map<string, readonly FeedName[]>();
-  private timer: unknown = null;
-  private reading = false;
-  private readAgain = false;
+  private loops = new Map<FeedName, FeedLoop>();
 
   constructor(private opts: SurfaceFeedsOptions) {}
 
   /** Sets the feeds surface `id` shows; none stops them. */
   watch(id: string, names: readonly FeedName[]): void {
-    const before = this.watched.get(id);
-    if (names.length === 0) {
-      this.watched.delete(id);
-      if (this.watched.size === 0) this.clearTimer();
-      return;
-    }
-    this.watched.set(id, names);
-    if (names.some((name) => !before?.includes(name))) void this.readAll();
+    const before = this.watched.get(id) ?? [];
+    if (names.length === 0) this.watched.delete(id);
+    else this.watched.set(id, names);
+    for (const name of before) if (!this.shown(name)) this.clearTimer(name);
+    for (const name of names) if (!before.includes(name)) void this.read(name);
   }
 
   /** Reads the feeds now, for a surface whose user asked; false when `id` shows none. */
   refresh(id: string): boolean {
-    if (!this.watched.has(id)) return false;
-    void this.readAll();
-    return true;
+    const names = this.watched.get(id);
+    for (const name of names ?? []) void this.read(name);
+    return names !== undefined;
   }
 
-  private clearTimer(): void {
-    if (this.timer !== null) this.opts.clock.clearTimeout(this.timer);
-    this.timer = null;
+  private shown(name: FeedName): boolean {
+    return [...this.watched.values()].some((names) => names.includes(name));
   }
 
-  private async readAll(): Promise<void> {
-    if (this.reading) {
-      this.readAgain = true;
+  private loopOf(name: FeedName): FeedLoop {
+    const loop = this.loops.get(name) ?? { reading: false, again: false, timer: null };
+    this.loops.set(name, loop);
+    return loop;
+  }
+
+  private clearTimer(name: FeedName): void {
+    const loop = this.loopOf(name);
+    if (loop.timer !== null) this.opts.clock.clearTimeout(loop.timer);
+    loop.timer = null;
+  }
+
+  private async read(name: FeedName): Promise<void> {
+    const loop = this.loopOf(name);
+    if (loop.reading) {
+      loop.again = true;
       return;
     }
-    this.clearTimer();
-    this.reading = true;
+    this.clearTimer(name);
+    loop.reading = true;
     do {
-      this.readAgain = false;
-      const names = new Set([...this.watched.values()].flat());
-      await Promise.all([...names].map((name) => this.readOne(name)));
-    } while (this.readAgain);
-    this.reading = false;
-    if (this.watched.size > 0) this.timer = this.opts.clock.setTimeout(() => void this.readAll(), FEED_INTERVAL_MS);
-  }
-
-  private async readOne(name: FeedName): Promise<void> {
-    const value = await this.opts.read(name).catch((err: unknown) => ({
-      error: err instanceof Error ? err.message : String(err),
-    }));
-    for (const [id, names] of this.watched) if (names.includes(name)) this.opts.push(id, name, value);
+      loop.again = false;
+      const value = await this.opts.read(name).catch((err: unknown) => ({
+        error: err instanceof Error ? err.message : String(err),
+      }));
+      for (const [id, names] of this.watched) if (names.includes(name)) this.opts.push(id, name, value);
+    } while (loop.again && this.shown(name));
+    loop.reading = false;
+    if (this.shown(name)) loop.timer = this.opts.clock.setTimeout(() => void this.read(name), FEED_INTERVAL_MS);
   }
 }

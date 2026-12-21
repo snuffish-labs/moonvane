@@ -105,17 +105,39 @@ export async function originOf(cwd: string): Promise<string> {
   return (await run(cwd, "git", ["remote", "get-url", "origin"]).catch(() => null))?.out.trim() ?? "";
 }
 
-export const isAzureDevOps = (remote: string): boolean => /dev\.azure\.com|visualstudio\.com/.test(remote);
+type AzureRepo = Pick<Pull, "organization" | "project" | "repository">;
 
-/** The one of `pulls` open from `branch` of the Azure DevOps repository at `remote`, an https or an ssh address. */
-export function pullFrom<P extends Pull>(remote: string, branch: string, pulls: readonly P[]): P | undefined {
+/**
+ * The Azure DevOps repository at `remote`, in lower case, as its names ignore case; null when it isn't one. The four
+ * addresses it gives: dev.azure.com and the older visualstudio.com, each over https and ssh. An https address leaves
+ * the project out when the repository has its name.
+ */
+export function azureRepoOf(remote: string): AzureRepo | null {
   const address = remote.toLowerCase().replace(/\/+$/, "");
-  // An organization is a folder of dev.azure.com or a subdomain of visualstudio.com, always a whole part.
-  const parts = address.split(/[/:@.]/);
-  const isRepository = (p: Pull) =>
-    address.endsWith(`/${encodeURIComponent(p.repository).toLowerCase()}`) &&
-    parts.includes(p.organization.toLowerCase());
-  return pulls.find((p) => p.source === branch && isRepository(p));
+  const match =
+    /^https:\/\/(?:[^/@]*@)?dev\.azure\.com\/([^/]+)\/(?:([^/]+)\/)?_git\/([^/]+)$/.exec(address) ??
+    /^https:\/\/(?:[^/@]*@)?([^/.]+)\.visualstudio\.com\/(?:defaultcollection\/)?(?:([^/]+)\/)?_git\/([^/]+)$/.exec(
+      address,
+    ) ??
+    /@(?:vs-)?ssh\.(?:dev\.azure|visualstudio)\.com(?::|:22\/)v3\/([^/]+)\/([^/]+)\/([^/]+)$/.exec(address);
+  if (!match) return null;
+  const [, organization = "", project, repository = ""] = match;
+  return {
+    organization: decodeURIComponent(organization),
+    project: decodeURIComponent(project ?? repository),
+    repository: decodeURIComponent(repository),
+  };
+}
+
+/** Those of `pulls` open from `branch` of `repo`: one branch can have several, each to another target. */
+export function pullsFrom<P extends Pull>(repo: AzureRepo, branch: string, pulls: readonly P[]): P[] {
+  return pulls.filter(
+    (p) =>
+      p.source === branch &&
+      p.organization.toLowerCase() === repo.organization &&
+      p.project.toLowerCase() === repo.project &&
+      p.repository.toLowerCase() === repo.repository,
+  );
 }
 
 /**
@@ -129,9 +151,10 @@ export async function openPull(
   yours: readonly Pull[] | null,
 ): Promise<OpenPull | "none" | null> {
   const remote = await originOf(cwd);
-  if (isAzureDevOps(remote)) {
+  const azure = azureRepoOf(remote);
+  if (azure) {
     if (!yours) return null;
-    const pull = pullFrom(remote, branch, yours);
+    const [pull] = pullsFrom(azure, branch, yours);
     return pull ? { number: pull.id, url: pull.url } : "none";
   }
   if (!remote.includes("github.com")) return null;

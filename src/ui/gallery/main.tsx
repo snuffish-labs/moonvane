@@ -472,9 +472,9 @@ const pullSample = (
     build: "passed",
     policies: { passed: 1, required: 2 },
     list: [
-      { name: "Build", state: "passed", blocking: true },
-      { name: "Work item linking", state: "passed", blocking: false },
-      { name: "Minimum number of reviewers", state: "failed", blocking: true },
+      { id: "Build", name: "Build", state: "passed", blocking: true },
+      { id: "Work item linking", name: "Work item linking", state: "passed", blocking: false },
+      { id: "Minimum number of reviewers", name: "Minimum number of reviewers", state: "failed", blocking: true },
     ],
   },
   url: `https://dev.azure.com/contoso/Shop/_git/web-shop/pullrequest/${id}`,

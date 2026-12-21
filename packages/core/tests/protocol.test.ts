@@ -57,14 +57,13 @@ describe("protocol edge parsers", () => {
   });
 
   it("parses a feed's ask and answer, for the feeds main reads alone", () => {
-    expect(hostMsgOf({ type: "feed", name: "azdo.prChecks", extra: 1 })).toEqual({
-      type: "feed",
-      name: "azdo.prChecks",
-    });
-    expect(hostMsgOf({ type: "feed", name: "git.status" })).toBeNull();
-    const msg = { type: "feed", name: "azdo.prChecks", value: { build: "passed" } };
+    const ask = { type: "feed", ask: 1, name: "azdo.prChecks" };
+    expect(hostMsgOf({ ...ask, extra: 1 })).toEqual(ask);
+    expect(hostMsgOf({ ...ask, name: "git.status" })).toBeNull();
+    expect(hostMsgOf({ ...ask, ask: "1" })).toBeNull();
+    const msg = { type: "feed", ask: 1, value: { pulls: [] } };
     expect(feedMsgOf(msg)).toEqual(msg);
-    for (const bad of [null, { ...msg, name: "git.status" }, { ...msg, value: null }, { ...msg, value: [] }]) {
+    for (const bad of [null, { ...msg, ask: null }, { ...msg, value: null }, { ...msg, value: [] }]) {
       expect(feedMsgOf(bad)).toBeNull();
     }
   });

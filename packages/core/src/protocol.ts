@@ -76,8 +76,8 @@ export type HostMsg =
   | { type: "surfaces"; surfaces: WaitingSurface[] }
   | { type: "surface"; surface: WaitingSurface }
   | { type: "surface-closed"; id: string; outcome?: SurfaceOutcome }
-  /** An open surface shows a feed that only main can read; it answers with a `FeedMsg`. */
-  | { type: "feed"; name: MainFeed };
+  /** An open surface shows a feed that only main can read; it answers with a `FeedMsg` that has the same `ask`. */
+  | { type: "feed"; ask: number; name: MainFeed };
 
 /** The feeds main reads: the Azure DevOps account and its synced pull requests live there. */
 export type MainFeed = "azdo.prChecks";
@@ -119,8 +119,8 @@ export type SurfaceOutcome = {
  * what a feed reads, or `plan` once the session runs a phase of a plan, so it holds its first automatic compact (plan HO4d).
  */
 export type MainMsg = AnswerMsg | SurfaceReplyMsg | FeedMsg | { type: "tab" } | { type: "plan" };
-/** What a feed main reads shows now, as the session host asked. */
-export type FeedMsg = { type: "feed"; name: MainFeed; value: Record<string, unknown> };
+/** What a feed main reads shows now, for the session host's `ask`. */
+export type FeedMsg = { type: "feed"; ask: number; value: Record<string, unknown> };
 /** An answer to an open card, from a notification. */
 export type AnswerMsg = { type: "answer"; id: string; answer: CardAnswer };
 /** A serialized `@moonvane/dsl` reply block sent back to resolve an open blocking surface. */
@@ -148,6 +148,11 @@ export type PoolHostMsg =
 /** A turn's spend, in dollars: a positive, finite number, or not a message at all. */
 function spentOf(usd: unknown): HostMsg | null {
   return typeof usd === "number" && Number.isFinite(usd) && usd > 0 ? { type: "spent", usd } : null;
+}
+
+function feedAskOf(m: Record<string, unknown>): HostMsg | null {
+  if (m.type !== "feed" || typeof m.ask !== "number" || m.name !== "azdo.prChecks") return null;
+  return { type: "feed", ask: m.ask, name: m.name };
 }
 
 function trustOf(m: Record<string, unknown>): HostMsg | null {
@@ -287,10 +292,9 @@ export function hostMsgOf(data: unknown): HostMsg | null {
   if (t === "surfaces" || t === "surface" || t === "surface-closed") return surfaceMsgOf(m);
   if (SIMPLE_HOST_TYPES.has(t)) return { type: t as "ready" | "turn" | "idle" | "phase-done" };
   if (t === "session" && typeof m.id === "string") return { type: "session", id: m.id };
-  if (t === "feed") return m.name === "azdo.prChecks" ? { type: "feed", name: m.name } : null;
   if (t === "spent") return spentOf(m.usd);
   if (t === "trust") return trustOf(m);
-  return null;
+  return feedAskOf(m);
 }
 
 /**
@@ -338,10 +342,10 @@ export function surfaceRefreshMsgOf(data: unknown): SurfaceRefreshMsg | null {
 /** A feed's value from main, checked where it enters; null for anything else. */
 export function feedMsgOf(data: unknown): FeedMsg | null {
   if (typeof data !== "object" || data === null) return null;
-  const { type, name, value } = data as Record<string, unknown>;
-  if (type !== "feed" || name !== "azdo.prChecks") return null;
+  const { type, ask, value } = data as Record<string, unknown>;
+  if (type !== "feed" || typeof ask !== "number") return null;
   if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
-  return { type, name, value: value as FeedMsg["value"] };
+  return { type, ask, value: value as FeedMsg["value"] };
 }
 
 /** A control message from main to the shared session pool, checked where it enters vc; null for anything else. */

@@ -171,7 +171,7 @@ export class SessionHub {
       setAuth: (a, err) => this.setAuth(a, err),
       threadId: () => this.threadId,
     };
-    this.mainFeeds = new MainFeeds((name) => this.opts.onHostMsg?.({ type: "feed", name }), this.clock);
+    this.mainFeeds = new MainFeeds((ask, name) => this.opts.onHostMsg?.({ type: "feed", ask, name }), this.clock);
     this.surfaces = new SurfaceController({
       hub: core,
       ...(opts.onHostMsg ? { onHostMsg: opts.onHostMsg } : {}),
