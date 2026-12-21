@@ -48,3 +48,51 @@ describe("expr evaluator", () => {
     expect(evalExpr("$item.__proto__", loopScope).value).toBeUndefined();
   });
 });
+
+describe("expr edges", () => {
+  it.each([
+    ["'it\\'s\\n\\t'", "it's\n\t"],
+    ["1.5 < 2", true],
+    ["-$data.step", -2],
+    ["-$data.status", undefined],
+    ["2 <= 2", true],
+    ["2 >= 2", true],
+    ["3 > 2 && 2 >= 3", false],
+    ["'a' < 'b'", true],
+    ["$data.status > 1", false],
+    ["$data.step != 2", false],
+    ["false || null", null],
+    ["true || $data.step", true],
+    ["0 && true", false],
+    ["count($data.status)", 7],
+    ["count($data.meta)", 1],
+    ["count($data.step)", 0],
+    ["empty($data.meta)", false],
+    ["empty($data.step)", false],
+    ["empty($data.nope)", true],
+    ["contains($data.step, 2)", false],
+    ["contains($data.tags, $data.nope)", false],
+    ["lower($data.step)", ""],
+    ["$data.tags.x", undefined],
+    ["$data.tags.-1", undefined],
+    ["$data.meta.nope", undefined],
+    ["$data.status.length", undefined],
+  ])("evaluates %s to %j", (expr, value) => {
+    expect(evalExpr(expr, scope)).toEqual({ value });
+  });
+
+  it.each([
+    ["'open", "Unterminated string in expression"],
+    ["1 # 2", "Unexpected character '#' in expression"],
+    ["(1", "Expected ')' in expression"],
+    ["count(1", "Expected ')' after count(...)"],
+    ["1 2", "Unexpected trailing token '2' in expression"],
+    ["1 ==", "Unexpected token 'eof' in expression"],
+    [")", "Unexpected token ')' in expression"],
+    [`${"(".repeat(20)}1${")".repeat(20)}`, "Expression nesting limit exceeded"],
+    [`1${" || 1".repeat(200)}`, "Expression exceeds token limit"],
+  ])("fails %s with: %s", (expr, error) => {
+    expect(evalExpr(expr, scope)).toEqual({ value: undefined, error });
+    expect(evalBoolExpr(expr, scope)).toEqual({ value: false, error });
+  });
+});
