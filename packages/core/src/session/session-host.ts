@@ -171,9 +171,7 @@ async function askFolderTrust(
     hub.notice("Trusted this folder's project settings, as you asked to remember.");
     return true;
   }
-  const { trusted, remember } = await hub.cards.askTrust(cwd, settings);
-  if (remember) onRemember(cwd, fp);
-  return trusted;
+  return hub.cards.askTrust(cwd, settings, () => onRemember(cwd, fp));
 }
 
 /** Runs one Klådler session over `opts.host`, reporting completion via `opts.onExit`. */
