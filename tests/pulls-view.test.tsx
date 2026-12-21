@@ -1453,7 +1453,7 @@ describe("the pull request inbox", () => {
     ]);
   });
 
-  it("tallies Claude's suggestions and your drafts, and lists the keys the review answers to", async () => {
+  it("tallies Claude's suggestions and your drafts, and lists the keys for what has the focus", async () => {
     const firstRead: InboxPull["firstRead"] = {
       state: "read",
       read: {
@@ -1472,7 +1472,7 @@ describe("the pull request inbox", () => {
     render(
       <PullsView
         onReviewing={() => undefined}
-        inbox={synced([pull(1, "waiting", { firstRead })])}
+        inbox={synced([pull(21, "waiting", { firstRead })])}
         now={NOW}
         onSignIn={vi.fn()}
         diff={() => Promise.resolve([changed])}
@@ -1494,17 +1494,34 @@ describe("the pull request inbox", () => {
     fireEvent.click(screen.getAllByRole("button", { name: /^Add to my review/ })[0] as HTMLElement);
     expect(tally()).toBe("Claude has 1 suggestion in this PR · N next suggestionYour review: 1 comment drafted");
     expect(screen.getByRole("button", { name: /^Finish review/ }).textContent).toBe("Finish review1 draftCtrl⇧↵");
-    const keys = [...document.querySelectorAll(".kd-pull-keys > span")].map((k) => k.textContent);
-    expect(keys).toEqual([
+    const foot = () => [...document.querySelectorAll(".kd-pull-keys > span")].map((k) => k.textContent);
+    // The review itself has the focus: the diffs' keys, at most six, the last ?.
+    expect(foot()).toEqual([
       "V viewed",
       "N next suggestion",
-      "A add",
-      "E edit",
-      "X discard",
       "CtrlL ask Claude",
       "Ctrl⇧↵ finish review",
       "Esc pull requests",
+      "? all keys",
     ]);
+    act(() => screen.getByRole("button", { name: /^Add to my review/ }).focus());
+    expect(foot()).toEqual(["A add", "E edit", "X discard", "N next", "? all keys"]);
+    // X takes the card away with the focus in it: the foot goes back to the diffs' keys.
+    fireEvent.keyDown(screen.getByRole("button", { name: /^Add to my review/ }), { key: "x" });
+    expect(foot()[0]).toBe("V viewed");
+    expect(screen.queryByRole("button", { name: /^Add to my review/ })).toBeNull();
+    act(() => screen.getByRole("button", { name: "Comment on line 3" }).focus());
+    expect(foot()).toEqual(["↵ comment", "V viewed", "N next suggestion", "CtrlL ask Claude", "? all keys"]);
+    const row = within(screen.getByRole("navigation", { name: "Changed files" })).getByRole("button", {
+      name: /pay\.ts/,
+    });
+    act(() => row.focus());
+    expect(foot()).toEqual(["↵ open", "V viewed", "? all keys"]);
+    // V there marks the row's file.
+    const viewed = screen.getByRole("checkbox", { name: "Viewed src/pay.ts" }) as HTMLInputElement;
+    expect(viewed.checked).toBe(false);
+    fireEvent.keyDown(row, { key: "v" });
+    expect((screen.getByRole("checkbox", { name: "Viewed src/pay.ts" }) as HTMLInputElement).checked).toBe(true);
     expect(document.body.textContent).not.toContain("⌘");
   });
 

@@ -623,7 +623,7 @@ what's focused. Each step is one PR, and its issue's *Depends on* says what come
 - ✓ **RX4.** Generated files fold out of the review ([#740](https://github.com/snuffish/kladler/issues/740)).
 - ✓ **RX5.** One Finish review button and a drafts tray take the header's votes' place
   ([#741](https://github.com/snuffish/kladler/issues/741)).
-- **RX6.** The foot shows the keys for what's focused ([#742](https://github.com/snuffish/kladler/issues/742)).
+- ✓ **RX6.** The foot shows the keys for what's focused ([#742](https://github.com/snuffish/kladler/issues/742)).
 
 Next ([#745](https://github.com/snuffish/kladler/issues/745)):
 

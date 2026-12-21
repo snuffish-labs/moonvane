@@ -59,6 +59,7 @@ export function Walkthrough(props: Props) {
       <button
         type="button"
         className="kd-pull-tree-go"
+        data-path={f.path}
         title={why.get(f.path) ? `${f.path}: ${why.get(f.path)}` : f.path}
         onClick={() => onPick(f.path)}
       >
