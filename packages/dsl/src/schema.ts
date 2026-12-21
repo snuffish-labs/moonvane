@@ -119,8 +119,14 @@ export const PRIMITIVE_SPECS: Record<string, PrimitiveSpec> = {
       "on-click": { type: "action" },
     },
   },
-  code: { props: { lang: { type: "string" }, file: { type: "string" }, lines: { type: "boolean" } }, leaf: true },
-  diff: { props: { file: { type: "string" }, lang: { type: "string" }, lines: { type: "boolean" } }, leaf: true },
+  code: {
+    props: { lang: { type: "string" }, file: { type: "string" }, lines: { type: "boolean" }, value: { type: "any" } },
+    leaf: true,
+  },
+  diff: {
+    props: { file: { type: "string" }, lang: { type: "string" }, lines: { type: "boolean" }, value: { type: "any" } },
+    leaf: true,
+  },
   table: {
     props: {
       from: { type: "any" },

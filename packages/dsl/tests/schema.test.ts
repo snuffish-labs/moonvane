@@ -110,6 +110,19 @@ describe("parseAndValidateSurface", () => {
     expect(PRIMITIVE_NAMES).toContain("table");
   });
 
+  it("binds a code or diff body to $data, $ui or $item through value", () => {
+    const res = parseAndValidateSurface(`
+      surface "bound" title="Bound" slot=stage wait=false {
+        state { snippet="const x = 1;" }
+        code id="cmd" lang=sh value=$data.command
+        code id="draft" lang=ts value=$ui.snippet
+        each in=$data.files { diff file=$item.path value=$item.patch }
+      }
+    `);
+    expect(res.diagnostics).toEqual([]);
+    expect(res.surface?.children[1]?.props.value).toEqual({ kind: "var", root: "data", path: ["command"] });
+  });
+
   it("validates each loops with $item/$index bindings, table props, and code lines prop", () => {
     const res = parseAndValidateSurface(`
       surface "checks" title="Checks" slot=stage wait=false {
