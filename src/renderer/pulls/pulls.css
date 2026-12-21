@@ -337,19 +337,39 @@
   color: var(--info);
 }
 
-/* The Post sheet: the comments that go, then the votes as rows; the row is the radio, as in the New session sheet. */
-.kd-post-comments {
+/* Finish review: the drafts that go, each on one line with Jump and Remove, then the votes as rows; the row is the
+   radio, as in the New session sheet. */
+.kd-post-drafts {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
   align-self: stretch;
   margin: 0;
-  padding: var(--space-2) var(--space-3);
+  padding: 0;
+  list-style: none;
+}
+.kd-post-draft {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-1) var(--space-1) var(--space-1) var(--space-3);
   border: var(--rule) solid var(--line);
   border-radius: var(--radius-1);
-  list-style: none;
+}
+.kd-post-draft-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+.kd-post-draft-text > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.kd-post-draft-said {
   font-size: var(--text-sm);
   line-height: var(--leading-sm);
-}
-.kd-post-comments li + li {
-  margin-top: var(--space-1);
 }
 .kd-post-where {
   color: var(--fg-2);
@@ -452,37 +472,30 @@
   margin-left: auto;
 }
 
-/* A teammate's pull request in the review (board V-PR): its id, title and author, then Post and the votes. */
+/* A teammate's pull request in the review (board V-PR): its id, title and author, then Finish review. */
 .kd-pull-head > .kd-button[data-variant="primary"] {
   margin-left: auto;
 }
-.kd-pull-post {
+/* Finish review (decision 0035): one primary split button, its ▾ part past a rule in the pressed fill. */
+.kd-finish {
   display: flex;
   flex: none;
-  align-items: center;
-  gap: var(--space-3);
   margin-left: auto;
 }
-.kd-pull-votes {
-  min-width: 0;
-  margin: 0;
-  padding: 0;
+.kd-finish > .kd-button {
+  border-radius: var(--radius-1) 0 0 var(--radius-1);
 }
-.kd-pull-votes .kd-segment {
-  border: 0;
-  background: none;
-  color: var(--fg);
-  font-family: var(--font-ui);
+.kd-finish > .kd-finish-votes {
+  padding: 0 var(--space-2);
+  border-left-color: var(--primary-active);
+  border-radius: 0 var(--radius-1) var(--radius-1) 0;
 }
-.kd-pull-votes .kd-segment + .kd-segment {
-  border-left: var(--rule) solid var(--line-control);
-}
-.kd-pull-votes .kd-segment:hover {
-  background: var(--surface-high);
-}
-.kd-pull-votes .kd-segment:focus-visible {
-  outline: var(--focus-width) solid var(--focus);
-  outline-offset: calc(-1 * var(--focus-width));
+.kd-finish-count {
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-full);
+  background: var(--on-primary);
+  color: var(--primary);
+  font: 600 var(--text-xs) / var(--leading-xs) var(--font-mono);
 }
 .kd-pull-id {
   color: var(--fg-3);
@@ -1448,15 +1461,18 @@
     grid-template-columns: minmax(0, 1fr);
     padding: var(--space-4);
   }
-  .kd-pull-review .kd-pull-votes,
+  .kd-pull-review .kd-finish-votes,
   .kd-pull-review .kd-pull-head .kd-pull-author {
     display: none;
   }
   .kd-pull-review .kd-pull-head .kd-pull-title {
     flex: 1;
   }
-  .kd-pull-review .kd-pull-post {
+  .kd-pull-review .kd-finish {
     margin-left: 0;
+  }
+  .kd-pull-review .kd-finish > .kd-button {
+    border-radius: var(--radius-1);
   }
   .kd-pull-review .kd-review-body {
     position: relative;
