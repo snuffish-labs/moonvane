@@ -48,13 +48,33 @@ const ROLES: [CodeRole, string[]][] = [
   ["comment", ["comment", "punctuation.definition.comment"]],
 ];
 
+// The names declarations give. A theme rule can't carry a flag, so these underline, and the underline becomes `decl`;
+// C# scopes a call's name like a method's, so a statement line ending in `;` is told apart later (enclosing.ts).
+const DECLARATIONS = [
+  "entity.name.type.class",
+  "entity.name.type.interface",
+  "entity.name.type.struct",
+  "entity.name.type.enum",
+  "entity.name.type.namespace",
+  "entity.name.type.module",
+  "meta.definition.method entity.name.function",
+  "meta.definition.function entity.name.function",
+  "meta.definition.variable entity.name.function",
+  "meta.function.python entity.name.function",
+  "entity.name.function.cs",
+];
+const UNDERLINE = 4;
+
 const PLAIN = "var(--fg)";
 const THEME: ThemeRegistration = {
   name: "kladler",
   type: "dark",
   fg: PLAIN,
   bg: "transparent",
-  settings: ROLES.map(([role, scope]) => ({ scope, settings: { foreground: `var(--code-${role})` } })),
+  settings: [
+    ...ROLES.map(([role, scope]) => ({ scope, settings: { foreground: `var(--code-${role})` } })),
+    { scope: DECLARATIONS, settings: { fontStyle: "underline" } },
+  ],
 };
 const ROLE_OF = new Map<string, CodeRole>(ROLES.map(([role]) => [`var(--code-${role})`, role]));
 // Shiki's per-line time limit stops a line partway on a busy CPU and leaves its rest plain (decision 0041), so the
@@ -85,7 +105,14 @@ async function grammarFor(lang: string): Promise<HighlighterCore> {
   return shiki;
 }
 
-/** The text's lines as tokens with their roles; a token joins the one before it when their roles match. */
+/** A Shiki token as ours: its role from its colour, and `decl` from the underline the declarations' rule gives. */
+function tokenOf(t: { content: string; color?: string; fontStyle?: number }): Token {
+  const role = t.color ? ROLE_OF.get(t.color) : undefined;
+  const decl = (t.fontStyle ?? 0) & UNDERLINE;
+  return { text: t.content, ...(role ? { role } : {}), ...(decl ? { decl: true } : {}) };
+}
+
+/** The text's lines as tokens with their roles; a token joins the one before it when its role and `decl` match. */
 export async function colourLinesDirect(code: string, lang: string): Promise<Token[][]> {
   const shiki = await grammarFor(lang);
   return shiki
@@ -98,10 +125,10 @@ export async function colourLinesDirect(code: string, lang: string): Promise<Tok
     .map((line) => {
       const out: Token[] = [];
       for (const t of line) {
-        const role = t.color ? ROLE_OF.get(t.color) : undefined;
+        const next = tokenOf(t);
         const last = out.at(-1);
-        if (last && last.role === role) last.text += t.content;
-        else out.push(role ? { text: t.content, role } : { text: t.content });
+        if (last && last.role === next.role && last.decl === next.decl) last.text += next.text;
+        else out.push(next);
       }
       return out;
     });

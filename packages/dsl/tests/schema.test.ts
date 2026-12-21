@@ -25,7 +25,7 @@ describe("parseAndValidateSurface", () => {
             }
           }
         }
-        matrix criteria=["Clarity", "Density"] scale=5
+        matrix criteria=["Clarity", "Density"] scale=5 scores=$data.scores
       }
     `;
 
@@ -142,5 +142,6 @@ describe("parseAndValidateSurface", () => {
     expect(res.valid).toBe(true);
     expect(PRIMITIVE_NAMES).toContain("disclosure");
     expect(PRIMITIVE_NAMES).toContain("sparkline");
+    expect(PRIMITIVE_NAMES).toContain("chart");
   });
 });

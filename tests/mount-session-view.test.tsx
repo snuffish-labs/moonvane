@@ -39,7 +39,7 @@ afterEach(() => {
 });
 
 /** A real client on a real hub, as the window's MessagePort joins them; only the agent and the shell are fakes. */
-async function mount(options: Partial<SessionHubOptions> = {}, prepare: (hub: SessionHub) => void = () => undefined) {
+async function mount(options: Partial<SessionHubOptions> = {}) {
   const hub = new SessionHub({ context: { cwd: "/tmp/project", sessionId: null, forkOf: null }, ...options });
   const agent = {
     isClosed: false,
@@ -52,7 +52,6 @@ async function mount(options: Partial<SessionHubOptions> = {}, prepare: (hub: Se
   };
   hub.setAuth("subscription");
   hub.attachAgent(agent);
-  prepare(hub);
 
   const sent: unknown[] = [];
   const tab = new EventEmitter();
@@ -200,10 +199,15 @@ describe("the mounted session view's keys", () => {
 });
 
 describe("the mounted session view's subagents and cards", () => {
-  const running = (hub: SessionHub) => hub.setSubagent(subagent);
+  /** Mounts, then has Claude start the agent, as it does mid-session. */
+  const mountWithAgent = async () => {
+    const mounted = await mount();
+    act(() => mounted.hub.setSubagent(subagent));
+    return mounted;
+  };
 
   it("stops one agent from the bar, and sends a note about it with its pinned steps", async () => {
-    const { agent, sent } = await mount({}, running);
+    const { agent, sent } = await mountWithAgent();
     click("Stop Explore · Find auth code");
     expect(agent.stopTask).toHaveBeenCalledWith("task1");
     click(/1 agent running/);
@@ -216,12 +220,51 @@ describe("the mounted session view's subagents and cards", () => {
   });
 
   it("stops the agents, not Claude's turn, with ⌘. in the panel", async () => {
-    const { hub, agent, sent } = await mount({}, running);
+    const { hub, agent, sent } = await mountWithAgent();
     act(() => hub.setBusy(true));
     click(/1 agent running/);
     chord(screen.getByRole("dialog", { name: "Subagents" }), ".");
     expect(sent).toEqual([{ type: "stop-subagent", id: "task1" }]);
     expect(agent.interrupt).not.toHaveBeenCalled();
+  });
+
+  it("shows an agent starting, working and ending while connected", async () => {
+    const { hub } = await mount();
+    expect(screen.queryByRole("button", { name: /agent running/ })).toBeNull();
+    act(() => hub.setSubagent(subagent));
+    const bar = screen.getByRole("button", { name: /1 agent running/ });
+    act(() =>
+      hub.setSubagent({
+        ...subagent,
+        steps: [{ kind: "tool", id: "r", name: "Grep", detail: "login", status: "running" }],
+      }),
+    );
+    expect(bar.textContent).toContain("Grep · login");
+    act(() => hub.setSubagent({ ...subagent, status: "completed", endedAt: 4_000 }));
+    expect(screen.queryByRole("button", { name: /agent running/ })).toBeNull();
+  });
+
+  it("clears the note and pinned steps once each note has reached Claude", async () => {
+    await mountWithAgent();
+    click(/1 agent running/);
+    const note = screen.getByLabelText<HTMLTextAreaElement>("Note to Claude about this agent");
+    for (const text of ["skip the tests", "and the docs"]) {
+      click("Pin");
+      fireEvent.change(note, { target: { value: text } });
+      chord(note, "Enter");
+      expect(note.value).toBe("");
+      expect(screen.getByText("Pin steps to quote them")).toBeTruthy();
+    }
+  });
+
+  it("stays on the agent the panel shows when another starts", async () => {
+    const { hub } = await mountWithAgent();
+    act(() => void fireEvent.keyDown(window, { key: "A", ctrlKey: true, shiftKey: true }));
+    const note = screen.getByLabelText<HTMLTextAreaElement>("Note to Claude about this agent");
+    fireEvent.change(note, { target: { value: "half a note" } });
+    act(() => hub.setSubagent({ ...subagent, id: "task2", description: "Run the tests" }));
+    expect(screen.getByRole("region", { name: "Explore · Find auth code" })).toBeTruthy();
+    expect(screen.getByLabelText<HTMLTextAreaElement>("Note to Claude about this agent").value).toBe("half a note");
   });
 
   it("answers a card waiting in the chat", async () => {

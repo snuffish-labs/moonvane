@@ -37,10 +37,13 @@ export type SurfaceDraft = {
   scores: Record<string, Record<string, number>>;
   edits: Record<string, { before: string; after: string }>;
   comments: Record<string, string>;
-  /** Comments on an item inside `each` that a change to `$data` took away; listed, not sent. */
-  detached: Record<string, string>;
+  /**
+   * Comments on an item inside `each` that a change to `$data` took away; listed, not sent. A list, since two patches
+   * can each detach a comment from the same target. `id` is unique in the list, so Discard drops that entry alone.
+   */
+  detached: { id: number; target: string; note: string }[];
   /** Copy edits on an item inside `each` that a change to `$data` took away; listed, not sent. */
-  detachedEdits: Record<string, { before: string; after: string }>;
+  detachedEdits: { id: number; target: string; before: string; after: string }[];
   tokens: Record<string, string>;
   mode: SurfaceMode;
   note: string;
@@ -339,30 +342,44 @@ function placeTargets(targets: readonly string[], remap: (target: string) => Rem
   return placed;
 }
 
-/** Moves each entry keyed by a target onto where its item is now, or adds it to `detached`, as `placeTargets` says. */
+/** Moves each entry keyed by a target onto where its item is now, or returns it in `gone`, as `placeTargets` says. */
 function remapTargets<T>(
   entries: Readonly<Record<string, T>>,
-  detached: Readonly<Record<string, T>>,
   remap: (target: string) => Remapped,
-): { kept: Record<string, T>; detached: Record<string, T>; placed: Record<string, string | null>; moved: boolean } {
+): {
+  kept: Record<string, T>;
+  gone: { target: string; value: T }[];
+  placed: Record<string, string | null>;
+  moved: boolean;
+} {
   const placed = placeTargets(Object.keys(entries), remap);
   const kept: Record<string, T> = {};
-  const out: Record<string, T> = { ...detached };
+  const gone: { target: string; value: T }[] = [];
   let moved = false;
   for (const [target, value] of Object.entries(entries)) {
     const next = placed[target] ?? null;
     if (next !== target) moved = true;
-    if (next === null) out[target] = value;
+    if (next === null) gone.push({ target, value });
     else kept[next] = value;
   }
-  return { kept, detached: out, placed, moved };
+  return { kept, gone, placed, moved };
+}
+
+/** Appends `gone` to `list`, each with an id after the highest one there. */
+function appendDetached<E extends { id: number }, T>(
+  list: readonly E[],
+  gone: readonly { target: string; value: T }[],
+  entry: (id: number, target: string, value: T) => E,
+): E[] {
+  const after = list.reduce((max, e) => Math.max(max, e.id), 0);
+  return [...list, ...gone.map(({ target, value }, i) => entry(after + i + 1, target, value))];
 }
 
 /** Keeps each draft comment and copy edit on an item inside `each` on that item after `$data` changed, or detaches it. */
 function remapItemDrafts(draft: SurfaceDraft, before: Shown, after: Shown): SurfaceDraft {
   const remap = (target: string) => remapItemTarget(target, before, after);
-  const comments = remapTargets(draft.comments, draft.detached, remap);
-  const edits = remapTargets(draft.edits, draft.detachedEdits, remap);
+  const comments = remapTargets(draft.comments, remap);
+  const edits = remapTargets(draft.edits, remap);
   const open = draft.activeCommentTarget;
   // An open comment follows its own draft, so it closes rather than show the comment that kept its target.
   const active = open && (open in comments.placed ? comments.placed[open] : remap(open)?.target);
@@ -371,9 +388,9 @@ function remapItemDrafts(draft: SurfaceDraft, before: Shown, after: Shown): Surf
   return {
     ...draft,
     comments: comments.kept,
-    detached: comments.detached,
+    detached: appendDetached(draft.detached, comments.gone, (id, target, note) => ({ id, target, note })),
     edits: edits.kept,
-    detachedEdits: edits.detached,
+    detachedEdits: appendDetached(draft.detachedEdits, edits.gone, (id, target, edit) => ({ id, target, ...edit })),
     activeCommentTarget: active ?? null,
   };
 }
@@ -440,8 +457,8 @@ function makeInitialDraft(ui: JsonObject, tokens: Record<string, string>): Surfa
     scores: {},
     edits: {},
     comments: {},
-    detached: {},
-    detachedEdits: {},
+    detached: [],
+    detachedEdits: [],
     tokens: { ...tokens },
     mode: "interact",
     note: "",
@@ -477,11 +494,13 @@ export type SurfaceStateApi = {
   setPick: (optionId: string) => void;
   setMixPart: (partName: string, optionId: string) => void;
   toggleCombined: () => void;
-  setScore: (choiceId: string, criterion: string, score: number) => void;
+  /** Sets the user's score for a cell; null drops it, so the cell shows Claude's score again and the reply leaves it out. */
+  setScore: (choiceId: string, criterion: string, score: number | null) => void;
   setEdit: (nodeId: string, before: string, after: string) => void;
   setComment: (nodeId: string, note: string) => void;
   setActiveCommentTarget: (nodeId: string | null) => void;
-  discardDetached: (kind: "comment" | "edit", target: string) => void;
+  /** Drops the entry with this `id` from `detached` or `detachedEdits`. */
+  discardDetached: (kind: "comment" | "edit", id: number) => void;
   setToken: (name: string, value: string) => void;
   resetTokens: () => void;
   setMode: (mode: SurfaceMode) => void;
@@ -579,11 +598,13 @@ export function useSurfaceState(
     setDraft((prev) => ({ ...prev, showCombined: !prev.showCombined }));
   }, []);
 
-  const setScore = useCallback((choiceId: string, criterion: string, score: number) => {
-    setDraft((prev) => ({
-      ...prev,
-      scores: { ...prev.scores, [choiceId]: { ...(prev.scores[choiceId] ?? {}), [criterion]: score } },
-    }));
+  const setScore = useCallback((choiceId: string, criterion: string, score: number | null) => {
+    setDraft((prev) => {
+      const { [choiceId]: row = {}, ...others } = prev.scores;
+      const { [criterion]: _, ...rest } = row;
+      const next = score === null ? rest : { ...rest, [criterion]: score };
+      return { ...prev, scores: Object.keys(next).length > 0 ? { ...others, [choiceId]: next } : others };
+    });
   }, []);
 
   const setEdit = useCallback((nodeId: string, before: string, after: string) => {
@@ -603,15 +624,12 @@ export function useSurfaceState(
     setDraft((prev) => ({ ...prev, activeCommentTarget: nodeId }));
   }, []);
 
-  const discardDetached = useCallback((kind: "comment" | "edit", target: string) => {
-    setDraft((prev) => {
-      if (kind === "edit") {
-        const { [target]: _, ...detachedEdits } = prev.detachedEdits;
-        return { ...prev, detachedEdits };
-      }
-      const { [target]: _, ...detached } = prev.detached;
-      return { ...prev, detached };
-    });
+  const discardDetached = useCallback((kind: "comment" | "edit", id: number) => {
+    setDraft((prev) =>
+      kind === "edit"
+        ? { ...prev, detachedEdits: prev.detachedEdits.filter((e) => e.id !== id) }
+        : { ...prev, detached: prev.detached.filter((e) => e.id !== id) },
+    );
   }, []);
 
   const setToken = useCallback((name: string, value: string) => {

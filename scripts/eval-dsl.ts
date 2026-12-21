@@ -133,11 +133,12 @@ export const EVAL_TASKS: readonly EvalTask[] = [
   {
     id: "mixable-editable-mockup",
     prompt:
-      "Present two mixable MoonVane-kit header mockups with swappable top/meta parts, editable copy, custom tokens, and a scoring matrix.",
+      "Present two mixable MoonVane-kit header mockups with swappable top/meta parts, editable copy, custom tokens, and a scoring matrix that starts from your own scores in $data.scores.",
     requiredPrimitives: ["surface", "recommend", "tokens", "options", "option", "frame", "part", "matrix"],
     expectedSlots: ["stage"],
     expectedWait: true,
     expectedConfidence: "medium",
+    initialData: { scores: { tall: [4, 2], compact: [3, 5] } },
     goldenDsl: `
       surface "header-mockup" title="Workspace header" slot=stage wait=true {
         recommend "compact" confidence=medium why="Saves vertical space."
@@ -172,7 +173,7 @@ export const EVAL_TASKS: readonly EvalTask[] = [
             }
           }
         }
-        matrix criteria=["Clarity", "Density"] scale=5
+        matrix criteria=["Clarity", "Density"] scale=5 scores=$data.scores
       }
     `,
     sampleReply: {
@@ -217,6 +218,25 @@ export const EVAL_TASKS: readonly EvalTask[] = [
       patch "ci-dash" {
         data /done = 5
         set @ci-prog.label "All suites complete"
+      }
+    `,
+  },
+  {
+    id: "build-history-charts",
+    prompt:
+      "Show a non-blocking chart of the passed and failed builds per day held in $data.builds, with both columns on one scale.",
+    requiredPrimitives: ["surface", "chart"],
+    expectedSlots: ["stage", "inline", "pane"],
+    expectedWait: false,
+    initialData: {
+      builds: [
+        { day: "Mon", passed: 42, failed: 6 },
+        { day: "Tue", passed: 51, failed: 4 },
+      ],
+    },
+    goldenDsl: `
+      surface "build-history" title="Builds this week" slot=stage wait=false {
+        chart kind=bar from=$data.builds x="day" series=["passed", "failed"] label="Builds a day"
       }
     `,
   },

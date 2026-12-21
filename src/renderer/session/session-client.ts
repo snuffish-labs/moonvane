@@ -270,6 +270,22 @@ function reduceCardEvent(state: SessionClientState, msg: Record<string, unknown>
   return null;
 }
 
+function reduceSubagentEvent(state: SessionClientState, msg: Record<string, unknown>): SessionClientState | null {
+  if (msg.type === "subagent" && isObject(msg.subagent)) {
+    const incoming = msg.subagent as unknown as SubagentInfo;
+    const known = state.subagents.some((s) => s.id === incoming.id);
+    const subagents = known
+      ? state.subagents.map((s) => (s.id === incoming.id ? incoming : s))
+      : [...state.subagents, incoming];
+    return { ...state, subagents };
+  }
+  if (msg.type === "subagent-note-sent" && typeof msg.id === "string") {
+    // The count tells a second note to the same agent from the first.
+    return { ...state, noteSent: { id: msg.id, n: (state.noteSent?.n ?? 0) + 1 } };
+  }
+  return null;
+}
+
 function reduceSessionMeta(state: SessionClientState, msg: Record<string, unknown>): SessionClientState {
   switch (msg.type) {
     case "usage":
@@ -302,7 +318,7 @@ function reduceSessionEvent(state: SessionClientState, msg: Record<string, unkno
     };
   }
   if (msg.type === "busy" && typeof msg.busy === "boolean") return { ...state, busy: msg.busy };
-  return reduceCardEvent(state, msg) ?? reduceSessionMeta(state, msg);
+  return reduceCardEvent(state, msg) ?? reduceSubagentEvent(state, msg) ?? reduceSessionMeta(state, msg);
 }
 
 /** Native session client owning one session's transport, AG-UI chat messages, cards, and `SurfaceStore`. */

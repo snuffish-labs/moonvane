@@ -111,6 +111,70 @@ describe("SurfaceRenderer", () => {
     expect(dslText).toContain('comment @b-title "Keep it short"');
   });
 
+  describe("a matrix with Claude's starting scores", () => {
+    const dsl = MOCKUP_DSL.replace(
+      'criteria=["Clarity"] scale=5',
+      'criteria=["Clarity", "Density"] scale=5 scores=$data.scores',
+    );
+    const score = (label: string) => screen.getByLabelText(`Score ${label}`) as HTMLSelectElement;
+    const sentScores = (onReply: ReturnType<typeof vi.fn>) => {
+      fireEvent.click(screen.getByRole("button", { name: /Send/ }));
+      return onReply.mock.calls[0]![0].scores;
+    };
+
+    it("shows them, and sends only the ones the user changed", () => {
+      const onReply = vi.fn();
+      render(<SurfaceRenderer dsl={dsl} data={{ scores: { a: [4, 2], b: [3, 5] } }} onReply={onReply} />);
+      expect(score("Two-row header on Clarity").value).toBe("4");
+      expect(score("Single compact bar on Density").value).toBe("5");
+
+      fireEvent.change(score("Two-row header on Clarity"), { target: { value: "1" } });
+      fireEvent.change(score("Two-row header on Density"), { target: { value: "0" } });
+      fireEvent.change(score("Single compact bar on Clarity"), { target: { value: "2" } });
+      fireEvent.change(score("Single compact bar on Clarity"), { target: { value: "3" } });
+      expect(sentScores(onReply)).toEqual({ a: { Clarity: 1, Density: 0 } });
+    });
+
+    it("keeps the user's score and updates the rest when Claude patches the data", () => {
+      const onReply = vi.fn();
+      const { rerender } = render(<SurfaceRenderer dsl={dsl} data={{ scores: { a: [4, 2] } }} onReply={onReply} />);
+      fireEvent.change(score("Two-row header on Clarity"), { target: { value: "1" } });
+      rerender(<SurfaceRenderer dsl={dsl} data={{ scores: { a: [5, 3] } }} onReply={onReply} />);
+      expect(score("Two-row header on Clarity").value).toBe("1");
+      expect(score("Two-row header on Density").value).toBe("3");
+      expect(sentScores(onReply)).toEqual({ a: { Clarity: 1 } });
+    });
+
+    it("shows the previous revision's options and scores in Previous, and leaves the user's scores alone", () => {
+      const previous = parseAndValidateSurface(`surface "v1" title="Header" {
+        options { option "a" title="Old header" { text "A" } }
+        matrix criteria=["Clarity"] scale=5 scores=$data.scores
+      }`).surface;
+      render(
+        <SurfaceRenderer
+          dsl={dsl}
+          data={{ scores: { a: [2, 2] } }}
+          previousSurface={previous}
+          previousData={{ scores: { a: [4] } }}
+        />,
+      );
+      fireEvent.change(score("Two-row header on Clarity"), { target: { value: "1" } });
+
+      fireEvent.click(screen.getByRole("button", { name: "Previous" }));
+      expect(screen.getAllByLabelText(/^Score /)).toHaveLength(1);
+      expect(score("Old header on Clarity").value).toBe("4");
+      expect(score("Old header on Clarity").disabled).toBe(true);
+
+      fireEvent.click(screen.getByRole("button", { name: "Current" }));
+      expect(score("Two-row header on Clarity").value).toBe("1");
+    });
+
+    it("shows a score that is off the scale, not a number or missing as no score", () => {
+      render(<SurfaceRenderer dsl={dsl} data={{ scores: { a: [9, "high"], b: [2.5] } }} />);
+      for (const cell of screen.getAllByLabelText(/^Score /)) expect((cell as HTMLSelectElement).value).toBe("0");
+    });
+  });
+
   it("supports number keys 1-9 to pick and Accept recommended shortcut", () => {
     const onReply = vi.fn();
     render(<SurfaceRenderer dsl={MOCKUP_DSL} onReply={onReply} />);
@@ -601,6 +665,48 @@ const c = a + b;
       expect(screen.queryByRole("region", { name: "Detached comments and edits" })).toBeNull();
     });
 
+    it("keeps both comments, and discards each alone, when two patches detach one target", () => {
+      const { onReply, rerender } = draftOnSecondRow([
+        { id: 1, name: "one" },
+        { id: 2, name: "two" },
+      ]);
+      rerender(
+        <SurfaceRenderer
+          surface={surface}
+          data={{
+            rows: [
+              { id: 1, name: "one" },
+              { id: 3, name: "three" },
+            ],
+          }}
+          onReply={onReply}
+        />,
+      );
+      fireEvent.click(screen.getByRole("button", { name: "Comment on row[1]" }));
+      fireEvent.change(screen.getByLabelText("Comment note for row[1]"), { target: { value: "Shorter" } });
+      rerender(
+        <SurfaceRenderer
+          surface={surface}
+          data={{
+            rows: [
+              { id: 1, name: "one" },
+              { id: 4, name: "four" },
+            ],
+          }}
+          onReply={onReply}
+        />,
+      );
+      const detached = screen.getByRole("region", { name: "Detached comments and edits" });
+      const shown = () =>
+        within(detached)
+          .getAllByRole("listitem")
+          .map((li) => li.textContent);
+      expect(shown()).toEqual([expect.stringContaining("@row[1]Rename it"), expect.stringContaining("@row[1]Shorter")]);
+
+      fireEvent.click(within(detached).getAllByRole("button", { name: "Discard" })[0] as HTMLElement);
+      expect(shown()).toEqual([expect.stringContaining("@row[1]Shorter")]);
+    });
+
     const commentOn = (target: string, note: string) => {
       fireEvent.click(screen.getByRole("button", { name: `Comment on ${target}` }));
       fireEvent.change(screen.getByLabelText(`Comment note for ${target}`), { target: { value: note } });
@@ -731,6 +837,52 @@ const c = a + b;
 
       fireEvent.click(within(detached).getByRole("button", { name: "Discard" }));
       expect(screen.queryByRole("region", { name: "Detached comments and edits" })).toBeNull();
+    });
+
+    it("keeps both edits, and discards each alone, when two patches detach one target", () => {
+      const { onReply, rerender } = editSecondRow([
+        { id: 1, name: "Alpha" },
+        { id: 2, name: "Beta" },
+      ]);
+      rerender(
+        <SurfaceRenderer
+          surface={surface}
+          data={{
+            rows: [
+              { id: 1, name: "Alpha" },
+              { id: 3, name: "Delta" },
+            ],
+          }}
+          onReply={onReply}
+        />,
+      );
+      fireEvent.doubleClick(screen.getByText("Delta"));
+      fireEvent.change(screen.getByLabelText("Edit label[1]"), { target: { value: "Epsilon" } });
+      fireEvent.keyDown(screen.getByLabelText("Edit label[1]"), { key: "Enter" });
+      rerender(
+        <SurfaceRenderer
+          surface={surface}
+          data={{
+            rows: [
+              { id: 1, name: "Alpha" },
+              { id: 4, name: "Zeta" },
+            ],
+          }}
+          onReply={onReply}
+        />,
+      );
+      const detached = screen.getByRole("region", { name: "Detached comments and edits" });
+      const shown = () =>
+        within(detached)
+          .getAllByRole("listitem")
+          .map((li) => li.textContent);
+      expect(shown()).toEqual([
+        expect.stringContaining("@label[1]“Beta” to “Gamma”"),
+        expect.stringContaining("@label[1]“Delta” to “Epsilon”"),
+      ]);
+
+      fireEvent.click(within(detached).getAllByRole("button", { name: "Discard" })[1] as HTMLElement);
+      expect(shown()).toEqual([expect.stringContaining("@label[1]“Beta” to “Gamma”")]);
     });
 
     it("keeps the item that stayed at its index, and detaches the other, when two land on one item", () => {

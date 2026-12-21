@@ -15,6 +15,7 @@ import {
 import { type CSSProperties, type MouseEvent, type ReactNode, useEffect, useState } from "react";
 import { Button } from "../../ui/components/Button.js";
 import { Kbd } from "../../ui/components/Kbd.js";
+import { ChartNode } from "./ChartNode.js";
 import { ShikiCodeNode, SparklineNode, TableNode } from "./data-primitives.js";
 import type { DiffMark, SurfaceStateApi } from "./state.js";
 
@@ -725,10 +726,19 @@ function OptionCard({ node, index, multi, ctx }: { node: DslNode; index: number;
   );
 }
 
+/** Claude's starting score for a cell, from `{ [optionId]: number[] }` in criteria order; 0, no score, when it isn't on the scale. */
+function seededScore(seeded: JsonValue | undefined, choiceId: string, index: number, scale: number): number {
+  if (seeded === null || typeof seeded !== "object" || Array.isArray(seeded)) return 0;
+  const row = seeded[choiceId];
+  const score = Array.isArray(row) ? row[index] : undefined;
+  return typeof score === "number" && Number.isInteger(score) && score >= 1 && score <= scale ? score : 0;
+}
+
 function MatrixNode({ node, ctx }: { node: DslNode; ctx: RenderCtx }) {
   const criteria = listStringsOf(node.props.criteria);
   const scale = Math.max(2, Math.min(10, numOf(node.props.scale) ?? 5));
   const choices = ctx.summary.choices;
+  const seeded = resolveValue(node.props.scores, scopeOf(ctx));
   if (criteria.length === 0 || choices.length === 0) return null;
 
   return (
@@ -746,15 +756,21 @@ function MatrixNode({ node, ctx }: { node: DslNode; ctx: RenderCtx }) {
           {choices.map((choice) => (
             <tr key={choice.id}>
               <th>{choice.title}</th>
-              {criteria.map((criterion) => {
-                const current = ctx.state.draft.scores[choice.id]?.[criterion] ?? 0;
+              {criteria.map((criterion, index) => {
+                const start = seededScore(seeded, choice.id, index, scale);
+                // The draft belongs to the current revision, so Previous and History show only what Claude sent.
+                const own = ctx.readOnly ? undefined : ctx.state.draft.scores[choice.id]?.[criterion];
                 return (
                   <td key={criterion}>
                     <select
                       className="kd-surf-select"
                       aria-label={`Score ${choice.title} on ${criterion}`}
-                      value={current}
-                      onChange={(e) => ctx.state.setScore(choice.id, criterion, Number(e.target.value))}
+                      value={own ?? start}
+                      disabled={ctx.readOnly}
+                      onChange={(e) => {
+                        const score = Number(e.target.value);
+                        ctx.state.setScore(choice.id, criterion, score === start ? null : score);
+                      }}
                     >
                       <option value={0}>—</option>
                       {Array.from({ length: scale }, (_, i) => i + 1).map((n) => (
@@ -946,6 +962,7 @@ const NODE_RENDERERS: Record<string, NodeComponent> = {
   when: WhenNode,
   each: EachNode,
   table: ({ node, ctx }) => <TableNode node={node} ctx={ctx} scope={scopeOf(ctx)} attrs={nodeAttrs(node, ctx)} />,
+  chart: ({ node, ctx }) => <ChartNode node={node} scope={scopeOf(ctx)} attrs={nodeAttrs(node, ctx)} />,
   sparkline: ({ node, ctx }) => <SparklineNode node={node} scope={scopeOf(ctx)} attrs={nodeAttrs(node, ctx)} />,
   disclosure: DisclosureNode,
   frame: FrameNode,

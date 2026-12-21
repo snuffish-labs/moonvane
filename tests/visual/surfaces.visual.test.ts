@@ -48,6 +48,26 @@ afterAll(async () => {
 });
 
 describe("v1.1 DSL surfaces (interactive visual and axe)", () => {
+  it.each(["mocha", "latte"] as const)("reads out the chart row under the pointer in %s", async (mode) => {
+    const { locator: surf, selector } = surfaceIn(mode, "Build charts");
+    const chart = surf.getByRole("figure", { name: "Builds a day" });
+    await chart.scrollIntoViewIfNeeded();
+    expect(await chart.locator("figcaption").textContent()).toContain("Fripassed 49");
+    await chart.locator(".kd-surf-chart-band").nth(2).hover();
+    expect(await chart.locator("figcaption").textContent()).toContain("Wedpassed 38");
+    // A row of many bars fits the plot, and each bar still has a width.
+    const dense = surf.getByRole("figure", { name: "Queue length" });
+    const [plot, bar] = await Promise.all([
+      dense.locator(".kd-surf-chart-plot").boundingBox(),
+      dense.locator(".kd-surf-chart-bar").last().boundingBox(),
+    ]);
+    expect(bar?.width).toBeGreaterThan(0.5);
+    expect((bar?.x ?? 0) + (bar?.width ?? 0)).toBeLessThanOrEqual((plot?.x ?? 0) + (plot?.width ?? 0) + 1);
+    await chart.getByText("Show data").click();
+    await expectNoSeriousAxe(selector);
+    await surf.screenshot({ path: resolve(shots, `surface-charts-${mode}.png`) });
+  });
+
   it.each(["mocha", "latte"] as const)(
     "sorts and filters table, toggles disclosure, and comments on Shiki code line ranges in %s",
     async (mode) => {
