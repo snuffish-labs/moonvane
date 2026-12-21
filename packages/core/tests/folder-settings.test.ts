@@ -62,6 +62,15 @@ describe("folder-settings.ts folderSettings", () => {
     });
   });
 
+  it("lists the surface kit only when it has .kdl files, since the home folder keeps MoonVane's records there", () => {
+    expect(folderSettings(folder({ ".moonvane/surfaces/session.jsonl": "{}" })).files).toEqual([]);
+    const cwd = folder({ ".moonvane/surfaces/gate.kdl": 'surface "gate" title="Gate" {}' });
+    expect(folderSettings(cwd).files).toEqual([".moonvane/surfaces"]);
+    const first = trustFingerprint(cwd);
+    writeFileSync(join(cwd, ".moonvane/surfaces/gate.kdl"), 'surface "gate" title="Release gate" {}');
+    expect(trustFingerprint(cwd)).toBe(first);
+  });
+
   it("says which settings file it could not read, instead of showing it as empty", () => {
     const s = folderSettings(folder({ ".claude/settings.json": "{ not json" }));
     expect(s.files).toEqual([".claude/settings.json"]);

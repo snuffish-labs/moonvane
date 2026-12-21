@@ -28,6 +28,7 @@ const REPAIR_HINTS: Readonly<Record<string, string>> = {
   "invalid-action-target": "Only `$ui.*` state is mutable from UI actions; update `$data.*` via `surface_patch`.",
   "invalid-feed":
     'Write the feeds out, as in `feeds=["git.status"]`; other live data goes in `$data` with `surface_patch`.',
+  "refresh-without-feeds": 'Give the surface the feeds first, as in `feeds=["git.status"]`, or use `emit("name")`.',
   "unexpected-children":
     "Leaf primitives (text, badge, button, table, code, diff, diagram, chart, sparkline, recommend, matrix) cannot contain `{ ... }` children.",
   "unterminated-string": 'Close every `"..."` or multiline `"""..."""` string literal.',

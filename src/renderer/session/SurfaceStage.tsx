@@ -29,7 +29,7 @@ export type SurfaceCallbacks = {
   onReply: (id: string, reply: SurfaceReply, dslText: string) => void;
   /** Sends a live `emit(...)` action back to the session host. */
   onAction: (id: string, action: string, payload: JsonValue | undefined, ui: JsonObject) => void;
-  /** Allow-listed host action handlers (`open-file`, `open-review`, `copy`). */
+  /** Allow-listed host action handlers (`open-file`, `open-review`, `copy`, `refresh`). */
   hostActions?: Omit<HostActionHandlers, "onError">;
 };
 

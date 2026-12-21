@@ -6,6 +6,7 @@ import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import type { FolderSettings } from "./protocol.js";
+import { KIT_DIR, kitFiles } from "./surfaces/kit.js";
 
 /** Files and folders Claude Code loads from a project's own folder when its project settings are trusted. */
 const PROJECT_FILES = [
@@ -60,7 +61,8 @@ function mainCheckout(root: string): string {
  * from the repository's main checkout. A worktree without skills, agents or commands takes the main checkout's.
  */
 function projectFiles(cwd: string): string[] {
-  const found = PROJECT_FILES.map((f) => join(cwd, f));
+  const own = PROJECT_FILES.map((f) => join(cwd, f));
+  const found: string[] = [];
   const above = foldersAbove(cwd);
   const root = [cwd, ...above].find((dir) => existsSync(join(dir, ".git")));
   // The home folder's `.claude` holds the user's own settings, which load without trust.
@@ -76,10 +78,18 @@ function projectFiles(cwd: string): string[] {
     const missing = main === root ? [] : REPO_FILES.filter((f) => !existsSync(join(root, f)));
     if (main !== home) found.push(...[LOCAL_SETTINGS, ...missing].map((f) => join(main, f)));
   }
-  return [...new Set(found)].filter((path) => existsSync(path)).map((path) => relative(cwd, path).split(sep).join("/"));
+  const present = (paths: string[]): string[] =>
+    [...new Set(paths)].filter((p) => existsSync(p)).map((p) => relative(cwd, p).split(sep).join("/"));
+  return [...present(own), ...kitDirOf(cwd), ...present(found.filter((p) => !own.includes(p)))];
 }
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+
+/** The folder's surface kit, when it has one. It is MoonVane's own, and goes into Claude's prompt as CLAUDE.md does. */
+function kitDirOf(cwd: string): string[] {
+  const kit = kitFiles(cwd);
+  return kit.names.length > 0 || kit.error !== null ? [KIT_DIR] : [];
+}
 
 /** A JSON file of the folder, or the reason it can't be read: a file we can't read may still load in Claude Code. */
 function readJson(cwd: string, file: string): { value: unknown } | { error: string } {
@@ -123,7 +133,8 @@ export function folderSettings(folder: string): FolderSettings {
   // Claude Code climbs from the folder itself, not from a link to it.
   const cwd = realpathSync(folder);
   const files = projectFiles(cwd);
-  const unreadable: string[] = [];
+  const kitError = kitFiles(cwd).error;
+  const unreadable = kitError ? [kitError] : [];
   const read = (file: string): unknown => {
     const r = readJson(cwd, file);
     if ("error" in r) unreadable.push(r.error);
@@ -141,7 +152,7 @@ export function folderSettings(folder: string): FolderSettings {
 /**
  * What a remembered "trust this folder" holds to (plan M2, S3): which project files exist and the exact bytes of the
  * ones that run or allow things (settings with hooks and permissions, MCP servers). Any change there asks again;
- * editing CLAUDE.md does not.
+ * editing CLAUDE.md or a surface template does not.
  */
 export function trustFingerprint(folder: string): string {
   const cwd = realpathSync(folder);

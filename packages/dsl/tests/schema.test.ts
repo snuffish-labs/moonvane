@@ -190,4 +190,13 @@ describe("feeds", () => {
       expect(open(feeds).diagnostics.map((d) => d.code)).toEqual(["invalid-feed"]);
     }
   });
+
+  it("takes refresh() only on a surface that has feeds to read", () => {
+    const codes = (props: string) =>
+      parseAndValidateSurface(
+        `surface "tree" title="Tree" ${props} { button "Refresh" on-click=refresh() }`,
+      ).diagnostics.map((d) => d.code);
+    expect(codes('feeds=["git.diffStat"]')).toEqual([]);
+    expect(codes("")).toEqual(["refresh-without-feeds"]);
+  });
 });

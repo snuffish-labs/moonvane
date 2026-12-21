@@ -10,11 +10,11 @@ const SURFACES = ["base", "raised", "sunken"] as const;
 const DENSITIES = ["compact", "normal", "airy"] as const;
 const ALIGNS = ["start", "center", "end", "stretch"] as const;
 
-export const ACTION_VERBS = ["set", "toggle", "emit", "open-file", "open-review", "copy"] as const;
+export const ACTION_VERBS = ["set", "toggle", "emit", "open-file", "open-review", "copy", "refresh"] as const;
 export type ActionVerb = (typeof ACTION_VERBS)[number];
 
 /** The live host data a surface may ask for in `feeds=[...]`; `git.status` fills `$data.git.status`. */
-export const FEED_NAMES = ["git.status"] as const;
+export const FEED_NAMES = ["git.status", "git.diffStat"] as const;
 export type FeedName = (typeof FEED_NAMES)[number];
 
 const ACTION_VERB_SET: ReadonlySet<string> = new Set(ACTION_VERBS);
@@ -241,6 +241,8 @@ type ValidateCtx = {
   seenIds: Set<string>;
   /** Ids of nodes a patch removed, which no automatic id may take. */
   retiredIds: ReadonlySet<string>;
+  /** Whether the surface has feeds for `refresh()` to read. */
+  hasFeeds: boolean;
 };
 
 function addDiag(ctx: ValidateCtx, code: string, message: string, node: DslNode): void {
@@ -261,6 +263,9 @@ function validateActionCall(ctx: ValidateCtx, val: DslValue, node: DslNode): voi
   if (!ACTION_VERB_SET.has(val.name)) {
     addDiag(ctx, "unknown-action", `Unknown action verb '${val.name}'`, node);
     return;
+  }
+  if (val.name === "refresh" && !ctx.hasFeeds) {
+    addDiag(ctx, "refresh-without-feeds", "refresh() reads the surface's feeds again, and it has none", node);
   }
   if (val.name === "set" || val.name === "toggle") {
     const target = val.args[0];
@@ -495,7 +500,7 @@ export function extractSurfaceSummary(surface: DslNode): SurfaceSummary {
  * Nodes that have ids, as in a patched surface, keep them, and no new one gets an automatic id from `retiredIds`.
  */
 export function validateSurface(root: DslNode, retiredIds: ReadonlySet<string> = new Set()): ValidateResult {
-  const ctx: ValidateCtx = { diagnostics: [], seenIds: new Set(), retiredIds };
+  const ctx: ValidateCtx = { diagnostics: [], seenIds: new Set(), retiredIds, hasFeeds: surfaceFeeds(root).length > 0 };
   if (root.kind !== "surface") {
     addDiag(ctx, "expected-surface", `Root node must be 'surface', found '${root.kind}'`, root);
     return { surface: null, summary: null, diagnostics: ctx.diagnostics, valid: false };
