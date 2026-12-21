@@ -43,6 +43,11 @@ export type FileDiff = {
    */
   blob: string | null;
   hunks: Hunk[];
+  /**
+   * What the repository's `.gitattributes` say of `linguist-generated`: true where set, false where unset, absent
+   * where nothing says, and the review's path rules decide ([decision 0035](../../../docs/decisions/0035-generated-files.md)).
+   */
+  generated?: boolean;
 };
 
 // Byte limit for one diff; git's output past it is an error, not a silent cut.
@@ -159,6 +164,25 @@ export async function diffSince(cwd: string, base: string): Promise<FileDiff[]> 
   return parseDiff(
     await git(cwd, ["diff", "--no-color", "--no-ext-diff", "--full-index", "--find-renames", base, now, "--"]),
   );
+}
+
+/** `files` with what the `.gitattributes` in `cwd`'s repository say of `linguist-generated`, where they say anything. */
+export async function withGenerated(cwd: string, files: FileDiff[]): Promise<FileDiff[]> {
+  if (files.length === 0) return files;
+  // A diff's paths start at the repository's root, and check-attr reads paths from the folder it runs in.
+  const root = join(cwd, (await git(cwd, ["rev-parse", "--show-cdup"])).trim());
+  const paths = files.map((f) => `${f.path}\0`).join("");
+  const out = (await git(root, ["check-attr", "-z", "--stdin", "linguist-generated"], undefined, paths)).split("\0");
+  const said = new Map<string, boolean>();
+  for (let i = 0; i + 2 < out.length; i += 3) {
+    const value = out[i + 2];
+    if (value === "set" || value === "true") said.set(out[i] ?? "", true);
+    if (value === "unset" || value === "false") said.set(out[i] ?? "", false);
+  }
+  return files.map((f) => {
+    const generated = said.get(f.path);
+    return generated === undefined ? f : { ...f, generated };
+  });
 }
 
 /**

@@ -594,6 +594,46 @@ describe("the pull request inbox", () => {
     expect(within(walk).getByText("1 of 3 files viewed")).toBeTruthy();
   });
 
+  it("folds generated files at the end of the walkthrough and leaves them out of the viewed count", async () => {
+    const file = (path: string): FileDiff => ({ ...changed, path, hunks: [] });
+    const diff = () => Promise.resolve([file("package-lock.json"), file("src/pay.ts"), file("b.ts")]);
+    render(
+      <PullsView
+        onReviewing={() => undefined}
+        inbox={synced([pull(1, "waiting")])}
+        now={NOW}
+        onSignIn={vi.fn()}
+        diff={diff}
+        iterations={noIterations}
+        yours={noYours}
+        open={null}
+        onOpened={() => undefined}
+        pushRead={() => Promise.reject(new Error("No read"))}
+        ask={() => Promise.reject(new Error("No answer"))}
+        lines={noLines}
+        threads={noThreads}
+        post={noPost}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+    const walk = await screen.findByRole("navigation", { name: "Changed files" });
+    const group = walk.querySelector("details") as HTMLDetailsElement;
+    expect(group.open).toBe(false);
+    expect(group.querySelector("summary")?.textContent).toContain("Generated · 1 file · 2 lines");
+    expect(within(group).getByRole("listitem").textContent).toBe("3package-lock.json");
+    expect(within(walk).getByText("0 of 2 files viewed")).toBeTruthy();
+    // Marking it viewed still works, and the count stays with the files to read.
+    fireEvent.click(screen.getByRole("checkbox", { name: "Viewed package-lock.json" }));
+    expect(within(walk).getByText("0 of 2 files viewed")).toBeTruthy();
+    fireEvent.click(screen.getByRole("checkbox", { name: "Viewed b.ts" }));
+    expect(within(walk).getByText("1 of 2 files viewed")).toBeTruthy();
+    fireEvent.click(screen.getByRole("tab", { name: "Overview" }));
+    const yours = within(screen.getByRole("region", { name: "Overview tab" })).getByRole("complementary", {
+      name: "Your review",
+    });
+    expect(yours.textContent).toContain("1 of 2 files viewed");
+  });
+
   it("reads a pull request chapter by chapter: ⇧C, [ ] between chapters, ↵ narrows the files to one", async () => {
     const file = (path: string): FileDiff => ({ ...changed, path, hunks: [] });
     const firstRead: InboxPull["firstRead"] = {

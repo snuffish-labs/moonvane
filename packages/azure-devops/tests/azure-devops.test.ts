@@ -1,4 +1,5 @@
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { EventEmitter } from "node:events";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -415,6 +416,35 @@ describe("operations on one pull request", () => {
     await expect(d.suggest(keyOf(1))).rejects.toThrow(
       "!1 isn't yours: Claude suggests next steps on your own pull requests",
     );
+  });
+
+  it("marks the files the read's worktree's .gitattributes call generated, and none before a read made one", async () => {
+    const text = "x\n";
+    const blob = createHash("sha1").update(`blob ${text.length}\0${text}`).digest("hex");
+    const changes = (async (url: string | URL | Request, init?: RequestInit) => {
+      const at = String(url);
+      if (at.includes("/iterations?")) return Response.json({ value: [{ id: 1 }] });
+      if (at.includes("/iterations/1/changes")) {
+        const add = (path: string) => ({ changeType: "add", item: { path, objectId: blob } });
+        return Response.json({ changeEntries: [add("/deps.lock"), add("/a.ts")] });
+      }
+      if (at.includes("/blobs/")) return new Response(text);
+      return devOpsFetch(url, init);
+    }) as typeof fetch;
+    const { d, profile } = await syncedWith([pull(1)], changes);
+    const generated = async () => (await d.diff(keyOf(1), null)).map((f) => [f.path, f.generated]);
+    expect(await generated()).toEqual([
+      ["a.ts", undefined],
+      ["deps.lock", undefined],
+    ]);
+    const tree = join(profile, "pull-clones", "shop", "r1-pr-1");
+    mkdirSync(tree, { recursive: true });
+    git(tree, "init", "--quiet");
+    writeFileSync(join(tree, ".gitattributes"), "*.lock linguist-generated\n");
+    expect(await generated()).toEqual([
+      ["a.ts", undefined],
+      ["deps.lock", true],
+    ]);
   });
 
   it("refuses each one without a sign-in", async () => {

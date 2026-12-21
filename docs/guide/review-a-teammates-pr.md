@@ -57,7 +57,9 @@ its files.
 ![The Files tab: Claude's suggested order down the left, two suggested comments as dashed drafts with Add to my review, Edit and Discard, then the first file's diff with a teammate's thread under its line](images/pr-review.png#gh-dark-mode-only)
 ![The Files tab: Claude's suggested order down the left, two suggested comments as dashed drafts with Add to my review, Edit and Discard, then the first file's diff with a teammate's thread under its line](images/pr-review-latte.png#gh-light-mode-only)
 
-1. Read each file and press V to mark it viewed.
+1. Read each file and press V to mark it viewed. Generated files, such as migrations and lock files, wait folded in the
+   **Generated** group at the end of the list, start folded in the diffs, and leave the viewed count
+   ([decision 0035](../decisions/0035-generated-files.md)).
 2. Claude's suggested comments show under their lines as dashed drafts. Press N for the next one, then A to add it to
    your review, E to edit it first, or X to discard it.
 3. To write your own comment, press **+** beside a line. Teammates' threads show under their lines too.

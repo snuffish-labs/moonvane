@@ -22,6 +22,7 @@ import { isMac, modKey } from "../keys.js";
 import { type DraftComment, reviewMessage, type Verdict } from "./comments.js";
 import { FileList } from "./FileList.js";
 import { type Gap, gapLines, gapsOf } from "./gaps.js";
+import { generatedLast, isGenerated } from "./generated.js";
 import { useColours } from "./highlight.js";
 import { errorText, LinesMenu, opener, useLineTarget, useNote } from "./menus.js";
 import { splitRows } from "./split.js";
@@ -229,7 +230,8 @@ export function ReviewView(props: ReviewProps) {
     );
   };
 
-  const files = loaded.state === "ready" ? loaded.files : [];
+  // In the file list's order: the generated files come last, so V and [ ] reach them after the rest.
+  const files = loaded.state === "ready" ? generatedLast(loaded.files) : [];
 
   // V: the file the focus is in, else the first one not viewed yet, so pressing it again walks down the list.
   const markWithKey = (target: Element) => {
@@ -442,13 +444,13 @@ type Reverting = { hunk: Hunk; state: "asking" | "reverting" } | { hunk: Hunk; s
 
 /**
  * Whether a file's rows are drawn: rows, colours and word marks only for a file near the viewport, so a long review
- * stays quick to open and scroll; a very large diff waits for Show.
+ * stays quick to open and scroll; a very large diff or a generated file waits for Show.
  */
 function useDrawn(article: RefObject<HTMLElement | null>, file: FileDiff, keepDrawn: boolean) {
   const near = useNear(article);
   const size = file.hunks.reduce((n, h) => n + h.lines.length, 0);
   const [showLarge, setShowLarge] = useState(false);
-  const large = size > LARGE && !showLarge && !keepDrawn;
+  const large = (size > LARGE || isGenerated(file)) && !showLarge && !keepDrawn;
   return { size, large, drawn: (near || keepDrawn) && !large, setShowLarge };
 }
 
@@ -605,7 +607,7 @@ export function FileDiffView(props: FileDiffProps) {
       {!folded && file.binary && <p className="kd-review-note">Binary file, not shown.</p>}
       {!folded && large && (
         <p className="kd-review-note">
-          Large diff · {size.toLocaleString("en")} lines{" "}
+          {isGenerated(file) ? "Generated" : "Large diff"} · {size.toLocaleString("en")} lines{" "}
           <Button variant="quiet" onClick={() => setShowLarge(true)}>
             Show
           </Button>

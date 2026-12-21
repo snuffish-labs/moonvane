@@ -2,8 +2,9 @@
 // the operations on one pull request in it, Claude's reads of them and new reviewer comments on your own. Main holds
 // one and passes in everything that needs Electron, so nothing here imports it and tests pass fakes.
 
+import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { blobLines, cacheRepo } from "@kladler/core/diff";
+import { blobLines, cacheRepo, withGenerated } from "@kladler/core/diff";
 import { askHost, type Host, type HostProcess } from "@kladler/core/host-ask";
 import { type ReadOnlyRequest, readOnlyReplyOf } from "@kladler/core/read-only";
 import { authHeader, type DevOpsSignIn, type signInFile, whoAmI } from "./account.js";
@@ -45,7 +46,15 @@ import {
   type ThreadSuggestion,
   threadsReadRequest,
 } from "./pull-ask.js";
-import { bringInFix, checkoutFix, checkoutPull, fixState, pruneCheckouts, pushFix } from "./pull-clones.js";
+import {
+  bringInFix,
+  checkoutFix,
+  checkoutPull,
+  fixState,
+  pruneCheckouts,
+  pushFix,
+  worktreeDir,
+} from "./pull-clones.js";
 import { DevOpsSync, type SyncChild, type Synced } from "./sync-child.js";
 import { pullThreads } from "./threads.js";
 
@@ -248,7 +257,10 @@ export class AzureDevOps {
   /** The pull request's changed files, or those of the pushes in `range`. */
   async diff(key: PullKey, range: PushRange | null) {
     const { pull, auth } = await this.signed(key);
-    return pullDiff(pull, range, auth, this.deps.fetch, await this.blobs());
+    const files = await pullDiff(pull, range, auth, this.deps.fetch, await this.blobs());
+    // The diff needs no checkout; where a read made one, its .gitattributes say which files are generated.
+    const tree = worktreeDir(this.clones, pull);
+    return existsSync(tree) ? withGenerated(tree, files) : files;
   }
 
   /** A blob's lines, from those a diff kept. */
