@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { EventEmitter } from "node:events";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { HostProcess } from "@moonvane/core";
@@ -237,6 +237,25 @@ describe("the Azure DevOps feature", () => {
     await kept.signIns.write({ kind: "token", token: "good" });
     await kept.d.start();
     expect(kept.d.state()).toEqual({ state: "syncing" });
+  });
+
+  it("links the pull request worktrees of a moved profile again at launch, before the first sync", async () => {
+    const { d, profile, children, signIns } = devOps();
+    await signIns.write({ kind: "token", token: "good" });
+    const elsewhere = mkdtempSync(join(tmpdir(), "kd-old-profile-"));
+    const { dir } = origin();
+    mkdirSync(join(elsewhere, "pull-clones", "shop"), { recursive: true });
+    const old = join(elsewhere, "pull-clones", "shop", "r1");
+    git(elsewhere, "clone", "--quiet", dir, old);
+    git(old, "worktree", "add", "--quiet", "--detach", `${old}-pr-1`);
+    renameSync(join(elsewhere, "pull-clones"), join(profile, "pull-clones"));
+    const tree = join(profile, "pull-clones", "shop", "r1-pr-1");
+    expect(() => git(tree, "rev-parse", "HEAD")).toThrow("not a git repository");
+    const starting = d.start();
+    expect(children).toHaveLength(0);
+    await starting;
+    expect(git(tree, "rev-parse", "--show-toplevel")).toBe(realpathSync(tree));
+    expect(children).toHaveLength(1);
   });
 
   it("keeps the pull requests when a sync fails after a good one, and adds why", async () => {

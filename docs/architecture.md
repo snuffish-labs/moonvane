@@ -405,7 +405,9 @@ is the cards plus `comments()`. Opening the pull request marks them seen (`seen(
 MoonVane keeps one git clone per teammate's repository in the profile ([decision 0012](decisions/0012-pr-clones.md))
 and fetches a pull request's source branch into it by URL. The sign-in goes to git in the environment
 (`GIT_CONFIG_*`), never on the command line or in the clone's config, with prompts off. Each pull request gets a
-detached worktree at the commit the inbox saw; worktrees of pull requests that left the inbox are removed.
+detached worktree at the commit the inbox saw; worktrees of pull requests that left the inbox are removed. Git links a
+clone and its worktrees by absolute path, so at launch, before the first sync, `repairCheckouts` links them again in
+case the profile folder moved, as the rename to MoonVane did ([decision 0038](decisions/0038-rename-to-moonvane.md)).
 
 Your own pull request also gets a worktree on a local branch named for its source branch, where Fix in a session
 starts a session ([decision 0023](decisions/0023-fixes-on-your-own-pr.md)). The clone has no remote, so nothing there
