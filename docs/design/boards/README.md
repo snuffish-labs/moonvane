@@ -9,4 +9,5 @@ boards changed.
 
 The `CT-*` boards come from the [chat canvas](https://claude.ai/artifact/2DCvcgvXvZVLH5dwLZvrEW). `CT-open`, `CT-wide`,
 `CT-narrow` and `CT-phase` are whole windows, one file per theme; `CT-narrow` is 900 wide. The `CT-state-*` files show
-one state each, Mocha beside Latte in one file.
+one state each, Mocha beside Latte in one file. `CT-yours`
+is the close-up *Everything on your side*, drawn in Mocha only.

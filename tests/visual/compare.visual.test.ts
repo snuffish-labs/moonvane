@@ -10,7 +10,7 @@ import type { PastSession } from "../../src/ipc.js";
 import type { PastPlan } from "../../src/plans.js";
 import type { SessionInfo } from "../../src/sessions.js";
 import { type BridgeData, installBridge } from "./bridge.js";
-import { cartHello } from "./cart.js";
+import { cartHello, yoursHello } from "./cart.js";
 import { settingsStub } from "./settings-bridge.js";
 
 /**
@@ -1578,6 +1578,23 @@ describe("the Settings boards beside the build", () => {
 });
 
 const MOCHA_BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<void>; data: BridgeData }[] = [
+  {
+    // The close-up of your side: only its left column is the chat's.
+    board: "CT-yours",
+    keys: ["Meta+1"],
+    open: async (p) => {
+      await p.getByText("After is right. Ship it.").waitFor();
+      await p.getByText("Fix it properly now.").hover();
+    },
+    data: {
+      past,
+      sessions: cartSessions,
+      waiting: [],
+      inbox: { state: "signed-out" },
+      diffs: [],
+      said: { "1": [yoursHello()] },
+    },
+  },
   {
     board: "G-Needs",
     keys: ["Meta+0"],

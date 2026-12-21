@@ -6,7 +6,7 @@ import { Spark } from "../../ui/components/Spark.js";
 import { StatusRing } from "../../ui/components/StatusRing.js";
 import { ClaudeTurn } from "./ClaudeTurn.js";
 import { finalReplies, groupTurns, nowDoing, type ToolResults, type Turn, toolResults, turnEnding } from "./turn.js";
-import { SessionNote, UserMessage } from "./UserMessage.js";
+import { isYours, SessionNote, UserMessage } from "./UserMessage.js";
 
 /** Text that stops changing this long is done; the turn is then wrapping up (hooks, bookkeeping). */
 const QUIET_MS = 2500;
@@ -146,16 +146,16 @@ export function ChatLog(props: ChatLogProps) {
   const row = (t: Turn) => {
     const isRunning = t === running;
     // Your messages sent into the running turn stand on your side too, though Claude read them midway.
-    const mine = t.rest.filter((m) => m.role === "user");
-    const claudes = t.rest.filter((m) => m.role !== "user");
+    const mine = t.rest.filter(isYours);
+    const claudes = t.rest.filter((m) => !isYours(m));
     return (
       <div key={t.user?.id ?? "before"} className="kd-turn">
         <div className="kd-turn-mine">
           <div className="kd-turn-stick">
-            {t.user && (
+            {(t.user || mine.length > 0) && (
               <div className="kd-turn-words">
                 <h3 className="kd-sr-only">You</h3>
-                {message(t.user)}
+                {t.user && message(t.user)}
                 {mine.map(message)}
               </div>
             )}

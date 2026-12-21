@@ -1,20 +1,24 @@
 import { BASH_FLAG, type BashResult, NOTICE_FLAG } from "@moonvane/core/protocol";
 import { parseReply } from "@moonvane/dsl";
 import type { UIMessage } from "@tanstack/ai";
-import { memo, useEffect, useRef, useState } from "react";
+import { createContext, memo, useContext, useEffect, useRef, useState } from "react";
 import { Button } from "../../ui/components/Button.js";
 import { ContextMenu } from "../../ui/components/Menu.js";
 import { useNote } from "../review/menus.js";
+import { extractPartialDslArg, extractStreamingHeader, isSurfaceOpenToolName } from "../session/surface-store.js";
 import { splitFences } from "./fences.js";
 import { ImageView } from "./ImageView.js";
 import { CodeBlock } from "./Markdown.js";
+import { type ToolResults, toolResults } from "./turn.js";
 
 const textOf = (m: UIMessage) => m.parts.map((p) => (p.type === "text" ? p.content : "")).join("");
 
 export type ParsedSurfaceChatMessage = {
-  kind: "action" | "reply";
+  /** What it mostly is, for "Your note on …"; a reply is anything else, such as edits or pins. */
+  kind: "pick" | "action" | "note" | "reply";
   surfaceId: string;
-  summary: string;
+  /** What the user picked or wrote, a line for each. */
+  words: string;
 };
 
 const SURFACE_EVENT_RE = /^surface-event\s+"([^"]+)"\s*\{\s*action\s+"([^"]+)"/;
@@ -29,39 +33,63 @@ export function parseSurfaceChatMessage(text: string): ParsedSurfaceChatMessage 
   const eventMatch = SURFACE_EVENT_RE.exec(trimmed);
   if (eventMatch) {
     const [, surfaceId = "", action = ""] = eventMatch;
-    return { kind: "action", surfaceId, summary: `Action: ${action}` };
+    return { kind: "action", surfaceId, words: action };
   }
   if (!trimmed.startsWith('reply "')) return null;
   const parsed = parseReply(trimmed);
   if (!parsed.reply || parsed.diagnostics.length > 0) return null;
   const r = parsed.reply;
-  const parts: string[] = [];
-  if (r.pick?.length) parts.push(`Picked: ${r.pick.join(", ")}`);
-  if (r.action) parts.push(`Action: ${r.action.name}`);
-  parts.push(...counted(r.edits, "edit"), ...counted(r.comments, "comment"), ...counted(r.pins, "pin"));
-  if (r.note) parts.push(r.note);
-  return {
-    kind: "reply",
-    surfaceId: r.surfaceId,
-    summary: parts.length > 0 ? parts.join(" · ") : "Submitted reply",
-  };
+  const marks = [...counted(r.edits, "edit"), ...counted(r.comments, "comment"), ...counted(r.pins, "pin")];
+  const words = [r.pick?.join(", "), r.action?.name, marks.join(" · "), r.note].filter(Boolean);
+  let kind: ParsedSurfaceChatMessage["kind"] = "reply";
+  if (r.pick?.length) kind = "pick";
+  else if (r.action) kind = "action";
+  else if (r.note && words.length === 1) kind = "note";
+  return { kind, surfaceId: r.surfaceId, words: words.join("\n") || "Submitted reply" };
 }
 
-function SurfaceChatPill({ parsed, raw }: { parsed: ParsedSurfaceChatMessage; raw: string }) {
-  const [expanded, setExpanded] = useState(false);
+/** The id and title of each surface a message of Claude's opened, leaving out opens that failed. */
+const openedSurfaces = (m: UIMessage, results: ToolResults) =>
+  m.parts.flatMap((p) =>
+    p.type === "tool-call" && isSurfaceOpenToolName(p.name) && results.get(p.id) !== "error"
+      ? [extractStreamingHeader(extractPartialDslArg(p.arguments) ?? "")]
+      : [],
+  );
+
+/**
+ * The title of the surface each reply was on, by the reply's message id. A reply names only the surface's id, and
+ * Claude can open that id again with another title, so a reply's title is the one it had then.
+ */
+export function surfaceTitles(messages: readonly UIMessage[]): ReadonlyMap<string, string> {
+  const results = toolResults(messages);
+  const titles = new Map<string, string>();
+  const out = new Map<string, string>();
+  for (const m of messages) {
+    for (const { surfaceId, title } of openedSurfaces(m, results)) if (surfaceId && title) titles.set(surfaceId, title);
+    const reply = m.role === "user" ? parseSurfaceChatMessage(textOf(m)) : null;
+    const title = reply && titles.get(reply.surfaceId);
+    if (title) out.set(m.id, title);
+  }
+  return out;
+}
+
+/** What `surfaceTitles` finds in the session, for the replies in its chat. */
+export const SurfaceTitles = createContext<ReadonlyMap<string, string>>(new Map());
+
+/** A reply from a surface: what it is on, what the user picked or wrote, and Details with all that Claude got. */
+function SurfaceReply({ id, parsed, raw }: { id: string; parsed: ParsedSurfaceChatMessage; raw: string }) {
+  const [open, setOpen] = useState(false);
+  const title = useContext(SurfaceTitles).get(id) ?? parsed.surfaceId;
   return (
-    <div className="kd-surface-msg">
-      <button
-        type="button"
-        className="kd-surface-msg-pill"
-        aria-expanded={expanded}
-        onClick={() => setExpanded((v) => !v)}
-      >
-        <span className="kd-surface-msg-id">{parsed.surfaceId}</span>
-        <span className="kd-surface-msg-summary">{parsed.summary}</span>
-        <span className="kd-surface-msg-toggle">{expanded ? "Hide" : "Details"}</span>
+    <div className="kd-mine-reply">
+      <p className="kd-mine-reply-on">
+        Your {parsed.kind} on {title}
+      </p>
+      <FoldedText text={parsed.words} />
+      <button type="button" className="kd-said-more" aria-expanded={open} onClick={() => setOpen(!open)}>
+        {open ? "Hide details" : "Details"}
       </button>
-      {expanded && <pre className="kd-surface-msg-raw">{raw}</pre>}
+      {open && <pre className="kd-mine-reply-raw">{raw}</pre>}
     </div>
   );
 }
@@ -97,11 +125,11 @@ function FoldedText({ text }: { text: string }) {
   if (open) label = "Show less";
   return (
     <>
-      <div ref={words} className="kd-ask" data-folded={(!open && !text.trimStart().startsWith("```")) || undefined}>
+      <div ref={words} className="kd-said" data-folded={(!open && !text.trimStart().startsWith("```")) || undefined}>
         <UserText text={open ? text : first} />
       </div>
       {(open || more > 0 || cut) && (
-        <button type="button" className="kd-ask-more" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <button type="button" className="kd-said-more" aria-expanded={open} onClick={() => setOpen(!open)}>
           {label}
         </button>
       )}
@@ -128,9 +156,9 @@ function UserText({ text }: { text: string }) {
 }
 
 /**
- * The user's message: their pasted images, then their text. A `! <cmd>` message reads as a command. With
- * `onRewind`, a Rewind button shows on hover or focus. Its right-click menu (board B2) has Rewind to here, where there
- * is one, and Copy, which says "Copied" or why it couldn't under the text.
+ * The user's message: their text, then their pasted images. A `! <cmd>` message reads as a command. Rewind to here,
+ * where there is one, and Copy show under it on hover or focus, and are its right-click menu (board B2) too. Copy says
+ * "Copied" or why it couldn't.
  */
 export const UserMessage = memo(function UserMessage({
   message,
@@ -145,6 +173,7 @@ export const UserMessage = memo(function UserMessage({
   const text = textOf(message);
   const surfaceMsg = images.length === 0 ? parseSurfaceChatMessage(text) : null;
   const { note, copy } = useNote();
+  const copyIt = () => void copy(text, "your message");
   const rewind = onRewind ? () => onRewind(message) : undefined;
   return (
     <ContextMenu
@@ -153,11 +182,12 @@ export const UserMessage = memo(function UserMessage({
       groups={[
         [
           ...(rewind ? [{ label: "Rewind to here", onSelect: rewind }] : []),
-          { label: "Copy", onSelect: () => void copy(text, "your message") },
+          ...(text ? [{ label: "Copy", onSelect: copyIt }] : []),
         ],
       ]}
       data-command={text.startsWith("! ") || undefined}
     >
+      {surfaceMsg ? <SurfaceReply id={message.id} parsed={surfaceMsg} raw={text} /> : <FoldedText text={text} />}
       {images.length > 0 && (
         <div className="kd-thumbs">
           {images.map((src, i) => (
@@ -166,18 +196,25 @@ export const UserMessage = memo(function UserMessage({
           ))}
         </div>
       )}
-      {surfaceMsg ? <SurfaceChatPill parsed={surfaceMsg} raw={text} /> : <FoldedText text={text} />}
-      {rewind && (
-        <span className="kd-rewind">
+      <div className="kd-mine-actions">
+        {rewind && (
           <Button variant="secondary" onClick={rewind}>
             Rewind to here
           </Button>
-        </span>
-      )}
+        )}
+        {text && (
+          <Button variant="quiet" onClick={copyIt}>
+            Copy
+          </Button>
+        )}
+      </div>
       {note}
     </ContextMenu>
   );
 });
+
+/** Whether a message stands on the user's side: their own, or what their `! <cmd>` printed. */
+export const isYours = (m: UIMessage) => m.role === "user" || m.metadata?.[BASH_FLAG] !== undefined;
 
 /** Why a `! <cmd>` didn't end cleanly, or "" when it did. */
 function commandProblem(result: BashResult): string {
@@ -197,7 +234,7 @@ export const SessionNote = memo(function SessionNote({ message }: { message: UIM
     return (
       <div className="kd-command" data-failed={Boolean(problem) || undefined}>
         <pre className="kd-command-output">{result.output || "(no output)"}</pre>
-        {problem && <div className="kd-command-problem">{problem}</div>}
+        {problem && <div className="kd-command-problem">✗ {problem}</div>}
       </div>
     );
   }
