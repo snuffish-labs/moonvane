@@ -25,7 +25,7 @@ import { Kbd } from "../../ui/components/Kbd.js";
 import { isMac, modKey, typing } from "../keys.js";
 import { type DraftComment, isEnd, lastLine, linesOf, reviewMessage, type Spot, type Verdict } from "./comments.js";
 import { FileList } from "./FileList.js";
-import { type Gap, gapLines, gapsOf } from "./gaps.js";
+import { type Gap, gapLines, gapsIn, gapsOf } from "./gaps.js";
 import { generatedLast, isGenerated } from "./generated.js";
 import { type EnclosingLine, languageOf, useColours } from "./highlight.js";
 import { errorText, LinesMenu, opener, useLineTarget, useNote } from "./menus.js";
@@ -689,6 +689,35 @@ function useGoToLine(
   };
 }
 
+/**
+ * Opens the gaps a range being written on crosses, so the lines they hide show, marked as the others are. The box is
+ * under the range's last line, so what opens pushes it down: it is brought back into view.
+ */
+function useRangeGaps(
+  article: RefObject<HTMLElement | null>,
+  file: FileDiff,
+  comments: FileComments | undefined,
+  gaps: { open: ReadonlySet<number>; whole: Whole["state"]; openGap: (gap: Gap) => void },
+) {
+  const { open, whole, openGap } = gaps;
+  const writing = comments?.writing ?? null;
+  const opening = useRef(false);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once per comment begun; a gap stays open after.
+  useEffect(() => {
+    const closed = writing ? gapsIn(file, writing).filter((g) => !open.has(g.before)) : [];
+    if (closed.length > 0) opening.current = true;
+    closed.forEach(openGap);
+  }, [writing]);
+  // After each render: the lines are there once the file is read.
+  useLayoutEffect(() => {
+    if (!opening.current || whole === "unread" || whole === "reading") return;
+    if (whole === "read" && writing && gapsIn(file, writing).some((g) => !open.has(g.before))) return;
+    opening.current = false;
+    const box = article.current?.querySelector("textarea[data-writing]");
+    if (box === document.activeElement) box?.closest(".kd-review-box")?.scrollIntoView?.({ block: "nearest" });
+  });
+}
+
 /** One file's hunks, with the unchanged lines between them a click away; a viewed file folds to its header. */
 export function FileDiffView(props: FileDiffProps) {
   const {
@@ -744,6 +773,8 @@ export function FileDiffView(props: FileDiffProps) {
     setOpen((was) => new Set(was).add(gap.before));
     readWhole();
   };
+
+  useRangeGaps(article, file, comments, { open, whole: whole.state, openGap });
 
   const goTo = useGoToLine(article, file, whole.state, openGap);
   useImperativeHandle(ref, () => ({ goTo }));
