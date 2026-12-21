@@ -116,7 +116,7 @@ export function oldFileOf(now: readonly string[], file: FileDiff): string[] {
 }
 
 /** Both sides' text, and where each numbered line sits in it. Without the whole file, the hunks stand in for it. */
-function sidesOf(file: FileDiff, whole: readonly string[] | null) {
+export function sidesOf(file: FileDiff, whole: readonly string[] | null) {
   if (whole) {
     const at = (lines: readonly string[]) => new Map(lines.map((_, i) => [i + 1, i]));
     const old = oldFileOf(whole, file);

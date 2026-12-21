@@ -5,6 +5,7 @@ import type { FileDiff } from "@moonvane/core";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { pullsCount, pullsStatus, pullsWords } from "../src/renderer/pulls/count.js";
+import { GoTo } from "../src/renderer/pulls/GoTo.js";
 import { readOpened } from "../src/renderer/pulls/opened.js";
 import { nextToReview, PullsView, sourceOf } from "../src/renderer/pulls/PullsView.js";
 import { windowOf } from "./setup-ui-sdk.js";
@@ -1826,7 +1827,7 @@ describe("the pull request inbox", () => {
     const walk = screen.getByRole("navigation", { name: "Changed files" });
     const row = within(walk).getByRole("button", { name: /pay\.ts/ });
     act(() => row.focus());
-    expect(foot()).toEqual(["↵ open", "V viewed", "? all keys"]);
+    expect(foot()).toEqual(["↵ open", "V viewed", "CtrlP go to file", "? all keys"]);
     // V there marks the row's file.
     const viewed = () => within(walk).getByRole<HTMLInputElement>("checkbox", { name: "Viewed src/pay.ts" });
     expect(viewed().checked).toBe(false);
@@ -3070,6 +3071,129 @@ describe("a pull request row's menu", () => {
     } finally {
       (window as unknown as { moonvane?: unknown }).moonvane = prev;
     }
+  });
+});
+
+describe("going to a file, symbol or line of a review with ⌘P (RX8)", () => {
+  const added: FileDiff = {
+    ...changed,
+    path: "src/queue.ts",
+    status: "added",
+    blob: "q1",
+    added: 2,
+    removed: 0,
+    hunks: [
+      {
+        oldStart: 0,
+        oldLines: 0,
+        newStart: 1,
+        newLines: 2,
+        section: "",
+        lines: [
+          { kind: "add", new: 1, text: "// The retries that wait." },
+          { kind: "add", new: 2, text: "export class RetryQueue {}" },
+        ],
+      },
+    ],
+  };
+  const chapter = (title: string, path: string) => ({ title, story: "", note: "", paths: [path], minutes: 1 });
+  const firstRead: InboxPull["firstRead"] = {
+    state: "read",
+    read: {
+      summary: "",
+      order: [],
+      comments: [],
+      signals: null,
+      chapters: [chapter("Payments", "src/pay.ts"), chapter("The queue", "src/queue.ts")],
+      scene: null,
+      props: [],
+    },
+  };
+  const start = async () => {
+    render(
+      <PullsView
+        onReviewing={() => undefined}
+        inbox={synced([pull(801, "waiting", { firstRead })])}
+        now={NOW}
+        onSignIn={vi.fn()}
+        diff={() => Promise.resolve([changed, added])}
+        iterations={noIterations}
+        yours={noYours}
+        open={null}
+        onOpened={() => undefined}
+        pushRead={() => Promise.reject(new Error("No read"))}
+        ask={() => Promise.reject(new Error("No answer"))}
+        lines={noLines}
+        threads={noThreads}
+        post={noPost}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+    await screen.findByRole("article", { name: "src/pay.ts" });
+    return screen.getByRole("region", { name: "Review !801" });
+  };
+  const type = (value: string) => {
+    fireEvent.keyDown(document.body, { key: "p", ctrlKey: true });
+    fireEvent.change(screen.getByRole("combobox"), { target: { value } });
+  };
+
+  it("opens a file of another chapter in Files from Chapters and closes; Ctrl↵ keeps the palette", async () => {
+    const review = await start();
+    // Narrowed to the first chapter, then in the Chapters lens: neither shows src/queue.ts.
+    fireEvent.keyDown(review, { key: "C", shiftKey: true });
+    fireEvent.keyDown(review, { key: "Enter" });
+    expect(screen.queryByRole("article", { name: "src/queue.ts" })).toBeNull();
+    fireEvent.keyDown(review, { key: "C", shiftKey: true });
+    type("queue");
+    fireEvent.keyDown(screen.getByRole("combobox"), { key: "Enter", ctrlKey: true });
+    expect(await screen.findByRole("article", { name: "src/queue.ts", hidden: true })).toBeTruthy();
+    expect(screen.getByRole("dialog", { name: "Go to" })).toBeTruthy();
+    fireEvent.keyDown(screen.getByRole("combobox"), { key: "Enter" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("article", { name: "src/queue.ts" })));
+  });
+
+  it("unfolds a hunk zc folded when it goes to a line in it", async () => {
+    await start();
+    const file = screen.getByRole("article", { name: "src/queue.ts" });
+    (file.querySelector(".kd-review-hunk-head") as HTMLElement).focus();
+    fireEvent.keyDown(document.activeElement as HTMLElement, { key: "z" });
+    fireEvent.keyDown(document.activeElement as HTMLElement, { key: "c" });
+    expect(within(file).queryByRole("button", { name: "Comment on line 2" })).toBeNull();
+    type("@retry");
+    await screen.findByRole("option", { name: /RetryQueue/ });
+    fireEvent.keyDown(screen.getByRole("combobox"), { key: "Enter" });
+    await waitFor(() =>
+      expect(document.activeElement).toBe(within(file).getByRole("button", { name: "Comment on line 2" })),
+    );
+  });
+
+  it("lands on a symbol's line, unfolding a file marked viewed until V folds it again", async () => {
+    const review = await start();
+    fireEvent.click(within(review).getAllByRole("checkbox", { name: "Viewed src/queue.ts" })[0] as HTMLElement);
+    expect(screen.queryByRole("button", { name: "Comment on line 2" })).toBeNull();
+    type("@retry");
+    await screen.findByRole("option", { name: /RetryQueue/ });
+    fireEvent.keyDown(screen.getByRole("combobox"), { key: "Enter" });
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Comment on line 2" })));
+    // Marked not viewed, then viewed: it folds as any other file.
+    const line = () => screen.queryByRole("button", { name: "Comment on line 2" });
+    fireEvent.keyDown(line() as HTMLElement, { key: "v" });
+    fireEvent.keyDown(screen.getByRole("article", { name: "src/queue.ts" }), { key: "v" });
+    expect(line()).toBeNull();
+  });
+
+  it("says there are no files yet while the changes are read", async () => {
+    render(
+      <GoTo id={801} files={[]} chapters={null} current={undefined} lines={noLines} onGo={vi.fn()} onClose={vi.fn()} />,
+    );
+    expect(screen.getByText("There are no files to go to yet.")).toBeTruthy();
+  });
+
+  it("doesn't open from a text field", async () => {
+    await start();
+    fireEvent.keyDown(document.querySelector(".kd-ask-input") as HTMLElement, { key: "p", ctrlKey: true });
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 });
 
