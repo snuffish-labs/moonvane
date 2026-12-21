@@ -49,7 +49,7 @@ const ROLES: [CodeRole, string[]][] = [
 ];
 
 // The names declarations give. A theme rule can't carry a flag, so these underline, and the underline becomes `decl`;
-// C# scopes a call's name like a method's, so a statement line ending in `;` is told apart later (scopes.ts).
+// C# scopes a call's name like a method's, so a statement line ending in `;` is told apart later (enclosing.ts).
 const DECLARATIONS = [
   "entity.name.type.class",
   "entity.name.type.interface",
@@ -102,17 +102,23 @@ async function grammarFor(lang: string): Promise<HighlighterCore> {
   return shiki;
 }
 
+/** A Shiki token as ours: its role from its colour, and `decl` from the underline the declarations' rule gives. */
+function tokenOf(t: { content: string; color?: string; fontStyle?: number }): Token {
+  const role = t.color ? ROLE_OF.get(t.color) : undefined;
+  const decl = (t.fontStyle ?? 0) & UNDERLINE;
+  return { text: t.content, ...(role ? { role } : {}), ...(decl ? { decl: true } : {}) };
+}
+
 /** The text's lines as tokens with their roles; a token joins the one before it when its role and `decl` match. */
 export async function colourLinesDirect(code: string, lang: string): Promise<Token[][]> {
   const shiki = await grammarFor(lang);
   return shiki.codeToTokensBase(code, { lang, theme: THEME.name ?? "" }).map((line) => {
     const out: Token[] = [];
     for (const t of line) {
-      const role = t.color ? ROLE_OF.get(t.color) : undefined;
-      const decl = (t.fontStyle ?? 0) & UNDERLINE ? true : undefined;
+      const next = tokenOf(t);
       const last = out.at(-1);
-      if (last && last.role === role && last.decl === decl) last.text += t.content;
-      else out.push({ text: t.content, ...(role ? { role } : {}), ...(decl ? { decl } : {}) });
+      if (last && last.role === next.role && last.decl === next.decl) last.text += next.text;
+      else out.push(next);
     }
     return out;
   });

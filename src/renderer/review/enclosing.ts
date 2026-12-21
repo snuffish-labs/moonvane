@@ -3,8 +3,8 @@
 
 import type { Token } from "./highlight-lang.js";
 
-/** A declaration around a line: where it is in the lines, and how the sticky line names it. */
-export type Scope = { at: number; label: string };
+/** A declaration around a line: where it is in the lines, how the sticky line shows it, and the name it gives. */
+export type Enclosing = { at: number; label: string; name: string };
 
 const textOf = (tokens: readonly Token[]) => tokens.map((t) => t.text).join("");
 
@@ -36,18 +36,19 @@ function labelOf(text: string): string {
  * indented less than everything after it, that gives a name in a declaration and isn't a statement ending in `;`.
  * None at the top level, and none for a file with no grammar, whose tokens mark nothing.
  */
-export function scopesAt(lines: readonly (readonly Token[])[], at: number): Scope[] {
+export function enclosingAt(lines: readonly (readonly Token[])[], at: number): Enclosing[] {
   // A blank line belongs to the code after it.
   let from = at;
   while (from < lines.length && bare(textOf(lines[from] ?? []))) from++;
   let limit = from < lines.length ? indentOf(textOf(lines[from] ?? [])) : 0;
-  const scopes: Scope[] = [];
+  const found: Enclosing[] = [];
   for (let i = Math.min(at, from) - 1; i >= 0 && limit > 0; i--) {
     const tokens = lines[i] ?? [];
     const text = textOf(tokens);
     if (bare(text) || indentOf(text) >= limit) continue;
     limit = indentOf(text);
-    if (tokens.some((t) => t.decl) && !/;\s*$/.test(text)) scopes.unshift({ at: i, label: labelOf(text) });
+    const name = tokens.find((t) => t.decl)?.text.trim();
+    if (name && !/;\s*$/.test(text)) found.unshift({ at: i, label: labelOf(text), name });
   }
-  return scopes;
+  return found;
 }

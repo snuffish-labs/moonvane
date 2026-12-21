@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
+import { enclosingAt } from "../src/renderer/review/enclosing.js";
 import { colourLines } from "../src/renderer/review/highlight.js";
-import { scopesAt } from "../src/renderer/review/scopes.js";
 
 /** The declarations around the line that holds `marker`, as the sticky line names them, with their line numbers. */
 async function around(code: string, lang: string, marker: string) {
   const lines = await colourLines(code, lang);
   const at = code.split("\n").findIndex((l) => l.includes(marker));
-  return scopesAt(lines, at).map((s) => `${s.at + 1} ${s.label}`);
+  return enclosingAt(lines, at).map((s) => `${s.at + 1} ${s.label}`);
 }
 
 const csharp = `namespace Audit.Cli;
@@ -64,11 +64,20 @@ class Worker(Base):
 def top(x):
     return go(x)`;
 
-describe("the scopes around a line", () => {
+describe("the declarations around a line", () => {
   it("finds C#'s class and constructor, past a statement that calls a method and a block of its own", async () => {
     expect(await around(csharp, "csharp", 'Log("dry run")')).toEqual([
       "3 public sealed class SensitiveAuditBackfillCommand : Command",
       "5 public SensitiveAuditBackfillCommand(…)",
+    ]);
+  });
+
+  it("names what each declaration declares, for sticky scroll to show in --fg", async () => {
+    const lines = await colourLines(csharp, "csharp");
+    const at = csharp.split("\n").findIndex((l) => l.includes('Log("dry run")'));
+    expect(enclosingAt(lines, at).map((s) => s.name)).toEqual([
+      "SensitiveAuditBackfillCommand",
+      "SensitiveAuditBackfillCommand",
     ]);
   });
 
@@ -94,13 +103,13 @@ describe("the scopes around a line", () => {
   it("finds Python's class and method by indentation, and a blank line belongs to the code after it", async () => {
     expect(await around(python, "python", "self.queue")).toEqual(["3 class Worker(…)", "4 def run(…)"]);
     const lines = await colourLines(python, "python");
-    expect(scopesAt(lines, 8).map((s) => s.label)).toEqual(["class Worker(…)", "def wait(…)"]);
+    expect(enclosingAt(lines, 8).map((s) => s.label)).toEqual(["class Worker(…)", "def wait(…)"]);
   });
 
   it("finds nothing at the top level, or for a file with no grammar", async () => {
     expect(await around(typescript, "typescript", "export class PaymentRetryWorker")).toEqual([]);
     expect(await around(python, "python", "import time")).toEqual([]);
     const plain = typescript.split("\n").map((text) => [{ text }]);
-    expect(scopesAt(plain, 5)).toEqual([]);
+    expect(enclosingAt(plain, 5)).toEqual([]);
   });
 });

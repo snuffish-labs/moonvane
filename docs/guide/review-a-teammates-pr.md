@@ -58,7 +58,8 @@ its files.
 ![The Files tab: Claude's suggested order down the left, two suggested comments as dashed drafts with Add to my review, Edit and Discard, then the first file's diff with a teammate's thread under its line](images/pr-review-latte.png#gh-light-mode-only)
 
 1. Read each file and press V, or tick **Viewed** in its header, to mark it viewed. The header stays at the top of the
-   diffs while you read the file; press its name to go back to the file's top. Long lines wrap at the pane's edge; W in a file, or its **Wrap**,
+   diffs while you read the file; press its name to go back to the file's top. Under it, a line names the class and
+   method you are in; press one to go to where it starts. Long lines wrap at the pane's edge; W in a file, or its **Wrap**,
    unwraps it.
 2. Claude's suggested comments show under their lines as dashed drafts. Press N for the next one, then A to add it to
    your review, E to edit it first, or X to discard it.

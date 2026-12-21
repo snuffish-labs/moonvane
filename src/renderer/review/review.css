@@ -568,3 +568,44 @@
     margin-left: 0;
   }
 }
+
+/* Sticky scroll (RX14): the declarations around the top line, on a line of their own just under the stuck header. It
+   hangs off the header, out of the flow, so showing it moves no lines. */
+.kd-review-sticky-scroll {
+  position: absolute;
+  top: calc(100% + var(--rule));
+  right: 0;
+  left: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: var(--diff-row);
+  padding: 0 var(--space-3);
+  border-bottom: var(--rule) solid var(--line);
+  background: var(--surface);
+  color: var(--fg-2);
+  font: 400 var(--text-xs) / var(--diff-row) var(--font-mono);
+  white-space: nowrap;
+  overflow: hidden;
+}
+.kd-review-sticky-link {
+  min-width: 0;
+  overflow: hidden;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+.kd-review-sticky-name {
+  color: var(--fg);
+}
+.kd-review-sticky-link:hover .kd-review-sticky-name {
+  text-decoration: underline;
+}
+/* A line a sticky scroll link goes to comes to rest under the sticky scroll line, not behind it. */
+.kd-review-file-head ~ * .kd-review-row {
+  scroll-margin-top: calc(var(--file-head) + var(--diff-row));
+}
