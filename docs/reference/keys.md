@@ -113,6 +113,7 @@ walkthrough, the chapters), ending with `?`, which opens this list.
 | X | Discard the suggestion; in Threads, resolve the thread |
 | ↵ | Comment on the line, from its +; open the file, from the walkthrough |
 | ⌘L | Ask Claude about the pull request |
+| ⌘B | Hide or show the file tree |
 | ⇧⌘↵ | Finish review: your drafts, your vote and Post (⌘↵ too) |
 | Esc | Back to the pull requests |
 | ⇧C | Show the chapters, or the files |
