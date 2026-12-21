@@ -10,6 +10,7 @@ import type { PastSession } from "../../src/ipc.js";
 import type { PastPlan } from "../../src/plans.js";
 import type { SessionInfo } from "../../src/sessions.js";
 import { type BridgeData, installBridge } from "./bridge.js";
+import { cartHello } from "./cart.js";
 import { settingsStub } from "./settings-bridge.js";
 
 /**
@@ -76,6 +77,14 @@ const sessions: SessionInfo[] = [
 
 /** The empty-state boards' one quiet session, Account header. */
 const quiet: SessionInfo[] = sessions.filter((s) => s.title === "Account header").map((s) => ({ ...s, id: "1" }));
+
+/** The CT boards' sessions: the one whose chat they draw first. */
+const cartSessions: SessionInfo[] = [
+  { title: "Cart total rounding", cwd: "/Users/me/work/shop-web" },
+  { title: "Fix sheet height", cwd: "/Users/me/Projects/visual-companion" },
+  { title: "Search filters", cwd: "/Users/me/work/shop-web" },
+  { title: "Docs screenshots", cwd: "/Users/me/Projects/moonvane" },
+].map((s, i) => ({ ...s, id: String(i + 1), state: "running", startedAt: now - HOUR }));
 
 /** The I-Phase board's sessions: a plan's phase 2 first. */
 const phaseSessions: SessionInfo[] = [
@@ -569,6 +578,64 @@ const pullDiffs: FileDiff[] = [
   file("docs/payments.md", "modified", 9, 2),
 ];
 
+/** The PRD-Range boards' file: !1482's webhook, with three added lines to comment on together. */
+const webhookDiffs: FileDiff[] = pullDiffs.map((f) =>
+  f.path === "src/webhooks/stripe.ts"
+    ? {
+        ...f,
+        hunks: [
+          {
+            oldStart: 18,
+            oldLines: 9,
+            newStart: 18,
+            newLines: 10,
+            section: "",
+            lines: [
+              line("context", "export async function onDeclined(event: DeclinedEvent) {", 18, 18),
+              line("context", "  const order = await orders.find(event.orderId)", 19, 19),
+              line("context", "  if (!order) return", 20, 20),
+              line("del", "  await psp.charge(order)", 21),
+              line("del", "  await markPaid(order)", 22),
+              line("add", '  await queue.add("retry", { orderId: order.id })', undefined, 21),
+              line("add", "  await markPending(order)", undefined, 22),
+              line("add", '  await audit.log("retry.queued", order.id)', undefined, 23),
+              line("context", "}", 23, 24),
+              line("context", "", 24, 25),
+              line("context", "export const handlers = { declined: onDeclined }", 25, 26),
+              line("context", "", 26, 27),
+            ],
+          },
+        ],
+      }
+    : f,
+);
+const rangeData: BridgeData = {
+  past,
+  sessions,
+  waiting: [],
+  inbox: {
+    state: "synced",
+    at: new Date(now - 60_000).toISOString(),
+    pulls: [chapteredPull, ...pulls.slice(1)],
+    failures: [],
+    error: null,
+  },
+  diffs: [],
+  pullDiffs: webhookDiffs,
+};
+/** Opens !1482's webhook in Split, where the PRD-Range boards draw it. */
+async function openWebhook(p: Page) {
+  await p.getByRole("button", { name: "Start review" }).click();
+  await p.getByRole("article", { name: "src/payments/PaymentRetryWorker.ts" }).waitFor();
+  await p.getByRole("button", { name: "Split" }).click();
+  await p.keyboard.press("Meta+p");
+  await p.keyboard.type("stripe");
+  await p.keyboard.press("Enter");
+  const webhook = p.getByRole("article", { name: "src/webhooks/stripe.ts" });
+  await webhook.locator(".kd-review-hunk[data-split]").getByText("markPending").waitFor();
+  return webhook;
+}
+
 /** The PRD-Iterations board's pushes: Anna opened the PR, then pushed three commits. */
 const boardPushes: PullIteration[] = [
   {
@@ -916,6 +983,49 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
     },
   },
   {
+    board: "F-GoTo",
+    keys: ["Meta+Shift+p"],
+    open: async (p) => {
+      await p.getByRole("button", { name: "Start review" }).click();
+      await p.getByRole("article", { name: "src/payments/PaymentRetryWorker.ts" }).waitFor();
+      await p.keyboard.press("Meta+p");
+      await p.keyboard.type("retry");
+      await p
+        .getByRole("option", { name: /PaymentRetryWorker/ })
+        .first()
+        .waitFor();
+    },
+    data: rangeData,
+  },
+  {
+    board: "PRD-Range",
+    keys: ["Meta+Shift+p"],
+    open: async (p) => {
+      const webhook = await openWebhook(p);
+      const number = (n: number) =>
+        webhook.locator(`.kd-review-row[data-side="new"][data-at="${n}"] .kd-diff-no`).last();
+      await number(21).hover();
+      await p.mouse.down();
+      await number(23).hover();
+      await p.mouse.up();
+      await p.keyboard.type(
+        "These three belong together. Queue the retry in one place so a new event can't skip the log.",
+      );
+    },
+    data: rangeData,
+  },
+  {
+    board: "PRD-Range-keys",
+    keys: ["Meta+Shift+p"],
+    open: async (p) => {
+      const webhook = await openWebhook(p);
+      await webhook.locator('.kd-review-row[data-side="new"][data-at="21"] .kd-review-add').focus();
+      await p.keyboard.press("Shift+ArrowDown");
+      await p.keyboard.press("Shift+ArrowDown");
+    },
+    data: rangeData,
+  },
+  {
     board: "PRV-Chapters",
     keys: ["Meta+Shift+p"],
     // The board opens the second chapter.
@@ -1199,6 +1309,19 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
       diffs: [],
       said: { "1": [nextHello] },
       plans: { "1": { ...phasePlan, current: 3 }, "5": phasePlan },
+    },
+  },
+  {
+    board: "CT-wide",
+    keys: ["Meta+1"],
+    open: (p) => p.getByText("Stripe amounts are untouched.").waitFor(),
+    data: {
+      past,
+      sessions: cartSessions,
+      waiting: [],
+      inbox: { state: "signed-out" },
+      diffs: [],
+      said: { "1": [cartHello(now, false)] },
     },
   },
   {

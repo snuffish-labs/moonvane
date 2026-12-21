@@ -1,15 +1,25 @@
-// A project's own surface tokens and templates, from the `.kdl` files in its `.moonvane/surfaces/`. Claude gets a short
+// A project's own surface tokens, macros and templates, from the `.kdl` files in its `.moonvane/surfaces/`. Claude gets a short
 // index of them in its prompt and reads a template's file only when it needs one.
 
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { type Diagnostic, extractSurfaceSummary, extractTokens, parseAndValidateSurface } from "@moonvane/dsl";
+import {
+  type Diagnostic,
+  extractSurfaceSummary,
+  extractTokens,
+  type MacroSet,
+  NO_MACROS,
+  parseAndValidateSurface,
+  parseMacros,
+} from "@moonvane/dsl";
 
 export const KIT_DIR = ".moonvane/surfaces";
 const TOKENS_FILE = "tokens.kdl";
+const MACROS_FILE = "macros.kdl";
 /** What the index may cost each session: past these the prompt says how many more there are. */
 const MAX_TEMPLATES = 20;
 const MAX_TOKENS = 40;
+const MAX_MACROS = 40;
 const MAX_TEXT = 120;
 
 /** The kit's files. The home folder's `.moonvane/surfaces` holds MoonVane's own `.jsonl` records, which are not a kit. */
@@ -28,6 +38,8 @@ export function kitFiles(cwd: string): { names: string[]; error: string | null }
 }
 
 export type SurfaceKit = {
+  /** What surfaces may use beside the primitives. */
+  macros: MacroSet;
   /** What the session's prompt says about the kit; null without one. */
   prompt: string | null;
   /** Files left out of the prompt, each with why. */
@@ -68,8 +80,26 @@ function tokenLines(text: string): string[] {
   ];
 }
 
-function templateLine(file: string, text: string): string {
-  const { surface, diagnostics } = parseAndValidateSurface(text);
+function readMacros(text: string): MacroSet {
+  const { macros, diagnostics } = parseMacros(text);
+  const error = firstError(diagnostics);
+  if (error) throw new Error(error);
+  return macros;
+}
+
+function macroLines(macros: MacroSet): string[] {
+  const more = macros.size - MAX_MACROS;
+  return [
+    "Macros: nodes this project defines, which turn into primitives when the surface opens. Where one fits, use it instead of writing the same thing out: as a leaf with every param below as `param=value`, and an `id` if you want to `replace` it later. To change what one shows, bind its params to `$data`.",
+    ...[...macros.values()]
+      .slice(0, MAX_MACROS)
+      .map((m) => `- \`${[m.name, ...m.params.map((p) => `${p}=`)].join(" ")}\``),
+    ...(more > 0 ? [`- and ${more} more in \`${KIT_DIR}/${MACROS_FILE}\``] : []),
+  ];
+}
+
+function templateLine(file: string, text: string, macros: MacroSet): string {
+  const { surface, diagnostics } = parseAndValidateSurface(text, macros);
   const error = firstError(diagnostics);
   if (error) throw new Error(error);
   if (!surface) throw new Error("It has no surface");
@@ -89,13 +119,15 @@ export function readSurfaceKit(cwd: string): SurfaceKit {
     }
   };
   const tokens = files.includes(TOKENS_FILE) ? read(TOKENS_FILE, tokenLines) : null;
-  const names = files.filter((f) => f !== TOKENS_FILE);
+  const macros = (files.includes(MACROS_FILE) && read(MACROS_FILE, readMacros)) || NO_MACROS;
+  const names = files.filter((f) => f !== TOKENS_FILE && f !== MACROS_FILE);
   const templates = names
     .slice(0, MAX_TEMPLATES)
-    .flatMap((file) => read(file, (text) => templateLine(file, text)) ?? []);
+    .flatMap((file) => read(file, (text) => templateLine(file, text, macros)) ?? []);
   const more = names.length - MAX_TEMPLATES;
   const sections = [
     ...(tokens ? [tokens.join("\n")] : []),
+    ...(macros.size > 0 ? [macroLines(macros).join("\n")] : []),
     ...(templates.length > 0
       ? [
           [
@@ -107,6 +139,7 @@ export function readSurfaceKit(cwd: string): SurfaceKit {
       : []),
   ];
   return {
+    macros,
     prompt: sections.length > 0 ? `### This project's surfaces\n\n${sections.join("\n\n")}` : null,
     problems,
   };
@@ -134,7 +167,7 @@ export function saveTemplate(cwd: string, dsl: string): string {
   mkdirSync(join(cwd, KIT_DIR), { recursive: true });
   for (let n = 1; ; n += 1) {
     const file = `${stem}${n > 1 ? `-${n}` : ""}.kdl`;
-    if (file === TOKENS_FILE) continue;
+    if (file === TOKENS_FILE || file === MACROS_FILE) continue;
     try {
       writeFileSync(join(cwd, KIT_DIR, file), dsl, { flag: "wx" });
       return `${KIT_DIR}/${file}`;

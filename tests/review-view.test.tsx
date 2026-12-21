@@ -117,12 +117,19 @@ describe("commenting on several lines (RX12)", () => {
     const box = within(file).getByRole("textbox", { name: "Comment on src/a.ts lines 21–23" });
     // The box sits under the range's last line, and its lines stay marked while it is open.
     expect(row("new three").parentElement?.contains(box)).toBe(true);
-    expect(box.closest(".kd-review-box")?.textContent).toContain("lines 21–23");
+    const card = box.closest<HTMLElement>(".kd-review-box") as HTMLElement;
+    expect(card.querySelector("header")?.textContent).toBe("You · draft lines 21–23only you see it");
+    // Adding it comes first, as on a comment Claude suggests.
+    expect(
+      within(card)
+        .getAllByRole("button")
+        .map((b) => b.textContent),
+    ).toEqual(["Add to my review⌘↵", "Suggestion⌘G", "CancelEsc"]);
     expect(picked()).toHaveLength(3);
     fireEvent.change(box, { target: { value: "Pull this out" } });
     fireEvent.keyDown(box, { key: "Enter", metaKey: true });
     expect(picked()).toEqual([]);
-    expect(row("new three").parentElement?.textContent).toContain("lines 21–23");
+    expect(row("new three").parentElement?.textContent).toContain("You · draft lines 21–23");
     fireEvent.click(screen.getByRole("button", { name: /^Request changes/ }));
     expect(send.mock.calls[0]?.[0]).toContain("`src/a.ts:21–23`: Pull this out");
   });
@@ -823,7 +830,7 @@ describe("ReviewView", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Comment on line 5, removed" }));
     const box = screen.getByRole("textbox", { name: "Comment on src/a.ts line 5" });
     fireEvent.change(box, { target: { value: "Fine to drop." } });
-    fireEvent.click(screen.getByRole("button", { name: /Add comment/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^Add to my review/ }));
     fireEvent.click(screen.getByRole("button", { name: /Approve/ }));
     expect(send).toHaveBeenCalledWith(
       "I reviewed your changes (Since my review) and approve them.\n\nA few notes:\n\n- `src/a.ts:5` (removed line): Fine to drop.",
@@ -850,7 +857,7 @@ describe("ReviewView", () => {
     fireEvent.change(screen.getByRole("textbox", { name: "Comment on src/a.ts line 5" }), {
       target: { value: "Fine to drop." },
     });
-    fireEvent.click(screen.getByRole("button", { name: /Add comment/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^Add to my review/ }));
     fireEvent.click(screen.getByRole("button", { name: /Request changes/ }));
     expect(screen.getByRole("alert").textContent).toBe("The review wasn't sent: The session isn't running");
     expect(screen.getByText("Fine to drop.")).toBeTruthy();
@@ -1552,7 +1559,7 @@ describe("ReviewView", () => {
     fireEvent.change(screen.getByRole("textbox", { name: "Comment on src/a.ts line 5" }), {
       target: { value: "Keep the retry bounded." },
     });
-    fireEvent.click(screen.getByRole("button", { name: /^Add comment/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^Add to my review/ }));
     expect(screen.getByText("Keep the retry bounded.")).toBeTruthy();
 
     // Switching to another session shows no drafts from the first.
@@ -1610,7 +1617,7 @@ describe("ReviewView", () => {
     fireEvent.change(screen.getByRole("textbox", { name: "Comment on src/a.ts line 5" }), {
       target: { value: "Drop me." },
     });
-    fireEvent.click(screen.getByRole("button", { name: /^Add comment/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^Add to my review/ }));
     fireEvent.click(screen.getByRole("button", { name: "Discard" }));
     cleanup();
     render(
@@ -1647,7 +1654,7 @@ describe("ReviewView", () => {
     fireEvent.change(screen.getByRole("textbox", { name: "Comment on src/a.ts line 5" }), {
       target: { value: "Still on screen." },
     });
-    fireEvent.click(screen.getByRole("button", { name: /^Add comment/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^Add to my review/ }));
     expect(screen.getByText("Still on screen.")).toBeTruthy();
     expect(screen.getByRole("alert").textContent).toContain("Couldn't keep your drafts");
   });

@@ -21,7 +21,7 @@ export type Reviewing = {
   id: number;
   title: string;
   drafts: number;
-  /** Where the last motion landed, such as "change 3 of 9" (plan RX13); null before any. */
+  /** Where the last motion landed, such as "change 3 of 9" (plan RX13), or "lines 21–23 picked"; null before any. */
   landed: string | null;
   /** Zen mode (plan RX19): the window's sidebar hides too. */
   zen: boolean;

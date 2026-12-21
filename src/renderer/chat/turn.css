@@ -1,0 +1,200 @@
+/* The chat in two sides (DESIGN.md "Chat log"): a row per turn, your words on --pick-surface and Claude's at their right. */
+.kd-chat {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  overflow-y: auto;
+  container: kd-chat / size;
+}
+.kd-turn {
+  display: grid;
+  flex: none;
+  grid-template-columns: var(--chat-mine) minmax(0, 1fr);
+}
+/* What isn't in a turn yet, such as cards, fills the rest of the log so both sides reach the message box. */
+.kd-turn-tail {
+  flex: 1 0 auto;
+}
+.kd-turn-mine,
+.kd-turn-claude {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.kd-turn-mine {
+  background: var(--pick-surface);
+  color: var(--fg);
+}
+/* Your side stays in view while a long answer scrolls, and never outgrows the chat, so how it goes and Stop show too. */
+.kd-turn-stick {
+  position: sticky;
+  top: 0;
+  display: flex;
+  box-sizing: border-box;
+  max-height: 100cqh;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding: var(--space-6) var(--space-4) var(--space-6) var(--space-6);
+}
+/* Your words scroll once your side is full; the inset leaves room for a focus outline. */
+.kd-turn-words {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-height: 0;
+  margin: calc(-1 * var(--space-1));
+  padding: var(--space-1);
+  overflow-y: auto;
+}
+.kd-turn-words > * {
+  flex: none;
+}
+.kd-turn-stick > .kd-turn-state {
+  flex: none;
+}
+.kd-turn-tail .kd-turn-stick {
+  overflow-y: auto;
+}
+/* The Rewind row already parts them. */
+.kd-turn-words:has(> :last-child .kd-rewind) + .kd-turn-state {
+  margin-top: calc(-1 * var(--space-3));
+}
+.kd-turn-claude {
+  gap: var(--space-3);
+  padding: var(--space-6);
+  background: var(--surface-raised);
+}
+.kd-turn + .kd-turn:not(.kd-turn-tail) > .kd-turn-mine {
+  border-top: var(--rule) solid var(--line-frame);
+}
+.kd-turn + .kd-turn:not(.kd-turn-tail) > .kd-turn-claude {
+  border-top: var(--rule) solid var(--line);
+}
+.kd-turn-tail:not(:first-child) :is(.kd-turn-stick, .kd-turn-claude) {
+  padding-top: 0;
+}
+.kd-turn-mine .kd-msg-user:not([data-command]) {
+  font: 600 var(--text-md) / var(--leading-base) var(--font-ui);
+}
+.kd-turn-mine .kd-thumb > img {
+  max-width: min(var(--thumb-w), 100%);
+}
+
+.kd-ask[data-folded] {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 8;
+}
+.kd-ask-more {
+  margin-top: var(--space-2);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: 600 var(--text-base) / var(--leading-base) var(--font-ui);
+  text-decoration: underline;
+  text-underline-offset: var(--space-half);
+  cursor: pointer;
+}
+.kd-ask-more:focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: var(--focus-offset);
+}
+
+/* A message sent while Claude works waits here until it goes. */
+.kd-msg-queued {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1);
+}
+.kd-queued-label {
+  margin: 0;
+  font: 400 var(--text-sm) / var(--leading-sm) var(--font-ui);
+}
+
+/* What Claude is doing now, on top of its side. */
+.kd-turn-now {
+  margin: 0;
+  color: var(--fg);
+  font: 600 var(--text-xl) / var(--leading-xl) var(--font-ui);
+  overflow-wrap: anywhere;
+}
+
+/* How the turn goes, under your words. Stop wraps under it where your side is narrow. */
+.kd-turn-state {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-3) var(--space-2);
+  padding-top: var(--space-4);
+  border-top: var(--rule) solid var(--line-frame);
+  font-size: var(--text-base);
+  line-height: var(--leading-sm);
+}
+.kd-turn-state > :is(svg, .kd-tool-x) {
+  flex: none;
+  width: var(--ring-lg);
+  text-align: center;
+}
+.kd-turn-state-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: min-content;
+}
+.kd-turn-state-text > strong {
+  font-weight: 600;
+}
+.kd-turn-time {
+  font-variant-numeric: tabular-nums;
+}
+
+/* A container query can't read a token, so its 540px is written out. Your side moves on top. */
+@container kd-chat (max-width: 540px) {
+  .kd-turn {
+    display: block;
+  }
+  .kd-turn-tail {
+    display: flex;
+    flex-direction: column;
+  }
+  .kd-turn-tail > .kd-turn-claude {
+    flex: 1;
+  }
+  .kd-turn-mine {
+    position: sticky;
+    z-index: var(--z-raised);
+    top: 0;
+  }
+  .kd-turn-tail > .kd-turn-mine {
+    position: static;
+  }
+  .kd-turn-mine:not(:has(.kd-turn-stick > *)) {
+    display: none;
+  }
+  .kd-turn-stick,
+  .kd-turn-tail:not(:first-child) .kd-turn-stick {
+    position: static;
+    gap: var(--space-3);
+    max-height: 50cqh;
+    padding: var(--space-3) var(--space-4);
+  }
+  .kd-turn-stick > .kd-turn-state {
+    padding-top: var(--space-3);
+  }
+  .kd-turn-claude {
+    padding: var(--space-4);
+  }
+  .kd-turn-mine:has(.kd-turn-stick > *) + .kd-turn-claude {
+    padding-top: var(--space-4);
+  }
+  .kd-turn + .kd-turn:not(.kd-turn-tail) > .kd-turn-claude {
+    border-top: 0;
+  }
+  .kd-ask[data-folded] {
+    -webkit-line-clamp: 2;
+  }
+}

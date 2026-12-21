@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { trustFingerprint } from "../src/folder-settings.js";
 import type { HostPort } from "../src/pool.js";
 import { runSession } from "../src/session/session-host.js";
+import { SURFACE_SERVER_NAME } from "../src/surfaces/feature.js";
 
 const dirs: string[] = [];
 const claudeBefore = process.env.MOONVANE_CLAUDE;
@@ -16,6 +17,22 @@ afterEach(() => {
 });
 
 describe("a folder's surface kit", () => {
+  /** Claude Code asking MoonVane's own MCP server to open a surface that uses the kit's macro. */
+  const OPEN_WITH_MACRO = {
+    type: "control_request",
+    request_id: "open-1",
+    request: {
+      subtype: "mcp_message",
+      server_name: SURFACE_SERVER_NAME,
+      message: {
+        jsonrpc: "2.0",
+        id: 1,
+        method: "tools/call",
+        params: { name: "surface_open", arguments: { dsl: 'surface "m" wait=false { stat value=1 }' } },
+      },
+    },
+  };
+
   /** Runs a session in a folder with a kit; `heard` is what Claude Code was sent at its start. */
   function sessionWithKit(trusted: boolean) {
     const dir = mkdtempSync(join(tmpdir(), "kladler-host-"));
@@ -23,13 +40,18 @@ describe("a folder's surface kit", () => {
     const project = join(dir, "project");
     mkdirSync(join(project, ".moonvane/surfaces"), { recursive: true });
     writeFileSync(join(project, ".moonvane/surfaces/gate.kdl"), 'surface "gate" title="Release gate" { text "Hi" }');
+    writeFileSync(
+      join(project, ".moonvane/surfaces/macros.kdl"),
+      'define "stat" params=["value"] { text $param.value }',
+    );
     writeFileSync(join(project, ".moonvane/surfaces/broken.kdl"), "nonsense");
     const cli = join(dir, "listening-claude.mjs");
     writeFileSync(
       cli,
       `import { appendFileSync } from "node:fs";
 appendFileSync("heard", process.argv.join(" "));
-process.stdin.on("data", (d) => appendFileSync("heard", d));\n`,
+process.stdin.on("data", (d) => appendFileSync("heard", d));
+process.stdin.once("data", () => console.log(${JSON.stringify(JSON.stringify(OPEN_WITH_MACRO))}));\n`,
     );
     process.env.MOONVANE_CLAUDE = cli;
     const posted: unknown[] = [];
@@ -60,6 +82,7 @@ process.stdin.on("data", (d) => appendFileSync("heard", d));\n`,
     const { heard, stop } = sessionWithKit(true);
     await vi.waitFor(() => expect(heard()).toContain("surfaces/gate.kdl"), { timeout: 10_000 });
     expect(heard()).not.toContain("surfaces/broken.kdl");
+    await vi.waitFor(() => expect(heard()).toContain('Surface \\"m\\" opened'), { timeout: 10_000 });
     await stop();
   }, 20_000);
 

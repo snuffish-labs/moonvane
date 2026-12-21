@@ -123,6 +123,10 @@ function otherDraftWhere(d: PullDraft, head: string | null): string {
   return `${d.path}, ${d.end === undefined ? "line" : "lines"} ${linesOf(d)}${d.head !== head ? " · written before the latest push" : ""}`;
 }
 
+/** Where you are, for the status bar: the lines being commented on, while there are several, else the last motion's end. */
+const pickedOr = (writing: Spot | null, landed: string | null) =>
+  writing?.end === undefined ? landed : `lines ${linesOf(writing)} picked`;
+
 /** Your draft replies in a thread, and the box being written in it (T3b). */
 type Replies = {
   drafts: PullDraft[];
@@ -424,9 +428,10 @@ export function PullReview({
   }, [key]);
   // Where the last motion landed (RX13), such as "change 3 of 9", for the status bar.
   const [landed, setLanded] = useState<string | null>(null);
+  const at = pickedOr(writing, landed);
   useEffect(
-    () => onReviewing({ id, title: pull.title, drafts: drafts.length, landed, zen: zen.on }),
-    [onReviewing, id, pull.title, drafts.length, landed, zen.on],
+    () => onReviewing({ id, title: pull.title, drafts: drafts.length, landed: at, zen: zen.on }),
+    [onReviewing, id, pull.title, drafts.length, at, zen.on],
   );
   useEffect(() => () => onReviewing(null), [onReviewing]);
   // Asked once per push: main reads a head only once, and the read shows when the inbox hands over the pull request.
@@ -925,7 +930,7 @@ export function PullReview({
           <Tally left={suggestions.left} drafts={drafts.length} />
         </>
       )}
-      {goTo.palette({ id, files, chapters, current: rail.current, lines })}
+      {goTo.palette({ files, chapters, current: rail.current, lines })}
       <PostFoot
         pull={pull}
         drafts={drafts}

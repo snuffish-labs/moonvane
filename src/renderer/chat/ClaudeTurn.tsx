@@ -18,7 +18,7 @@ import {
 const STATUS_WORD: Record<ToolStatus, string> = { running: "running", done: "done", error: "failed", idle: "stopped" };
 
 /**
- * A call's mark. Running shows the still Spark: the chat's Working line carries the one spinner in the region.
+ * A call's mark. Running shows the still Spark: the turn's Working, under your words, carries the one spinner.
  * An error is ✗, not a ring.
  */
 function ToolMark({ status }: { status: ToolStatus }) {
@@ -94,7 +94,7 @@ function Reply({
   const [open, setOpen] = useState(false);
   const [everOpened, setEverOpened] = useState(false);
   const body = (
-    <div className="kd-msg" data-who={block.named ? "Claude" : undefined}>
+    <div className="kd-msg">
       <ReplyMarkdown source={block.content} onOpenFile={onOpenFile} />
     </div>
   );

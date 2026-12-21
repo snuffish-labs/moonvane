@@ -2948,13 +2948,20 @@ describe("the pull request inbox", () => {
       { ...draft, line: 1, end: 3, text: "On a range" },
     ];
     localStorage.setItem("kladler.pullDrafts", JSON.stringify({ "contoso/r-web-shop/1201": kept }));
+    const onReviewing = vi.fn();
+    const twoAdded = changed.hunks.map((h) => ({
+      ...h,
+      newStart: 2,
+      newLines: 2,
+      lines: [{ kind: "add" as const, new: 2, text: "log(card)" }, ...h.lines],
+    }));
     render(
       <PullsView
-        onReviewing={() => undefined}
+        onReviewing={onReviewing}
         inbox={synced([pull(1201, "waiting")])}
         now={NOW}
         onSignIn={vi.fn()}
-        diff={() => Promise.resolve([changed])}
+        diff={() => Promise.resolve([{ ...changed, hunks: twoAdded }])}
         iterations={noIterations}
         yours={noYours}
         open={null}
@@ -2970,8 +2977,16 @@ describe("the pull request inbox", () => {
     const file = await screen.findByRole("article", { name: "src/pay.ts" });
     expect(within(file).getByText("On one line").parentElement?.textContent).not.toContain("lines");
     expect(within(file).getByText("On a range").parentElement?.textContent).toContain("lines 1–3");
-    // A press on another number goes back to the comment being written, as in Review a change.
     const add = within(file).getByRole("button", { name: "Comment on line 3" });
+    // The status bar says which lines a comment is being written on, while there are several.
+    const landed = () => (onReviewing.mock.lastCall?.[0] as { landed: string | null } | undefined)?.landed;
+    act(() => add.focus());
+    fireEvent.keyDown(add, { key: "ArrowUp", shiftKey: true });
+    fireEvent.click(document.activeElement as HTMLElement);
+    expect(landed()).toBe("lines 2–3 picked");
+    fireEvent.keyDown(within(file).getByRole("textbox"), { key: "Escape" });
+    expect(landed()).toBeNull();
+    // A press on another number goes back to the comment being written, as in Review a change.
     fireEvent.click(add);
     fireEvent.change(within(file).getByRole("textbox"), { target: { value: "Half a thou" } });
     fireEvent.click(within(file).getAllByRole("button", { name: /^Comment on line (?!3$)/ })[0] as HTMLElement);
@@ -3561,9 +3576,7 @@ describe("going to a file, symbol or line of a review with ⌘P (RX8)", () => {
   });
 
   it("says there are no files yet while the changes are read", async () => {
-    render(
-      <GoTo id={801} files={[]} chapters={null} current={undefined} lines={noLines} onGo={vi.fn()} onClose={vi.fn()} />,
-    );
+    render(<GoTo files={[]} chapters={null} current={undefined} lines={noLines} onGo={vi.fn()} onClose={vi.fn()} />);
     expect(screen.getByText("There are no files to go to yet.")).toBeTruthy();
   });
 

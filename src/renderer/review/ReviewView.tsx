@@ -18,7 +18,6 @@ import {
 } from "react";
 import type { ReviewScope } from "../../review.js";
 import { Button } from "../../ui/components/Button.js";
-import { Comment } from "../../ui/components/Comment.js";
 import { Code, DiffLine } from "../../ui/components/Diff.js";
 import { EmptyState } from "../../ui/components/EmptyState.js";
 import { Kbd } from "../../ui/components/Kbd.js";
@@ -1227,15 +1226,15 @@ function Drafts({
       {drafts
         .filter((d) => under(d, spot))
         .map((d) => (
-          <Comment key={d.text} author="You" when="draft">
-            <RangeLines at={d} />
+          <article key={d.text} className="kd-comment kd-review-draft">
+            <DraftHead at={d} />
             <CommentText text={d.text} before={d.before ?? null} note={suggestedNote} />
             <span>
               <Button variant="quiet" onClick={() => onDiscard(d)}>
                 Discard
               </Button>
             </span>
-          </Comment>
+          </article>
         ))}
       {writing && under(writing, spot) && (
         // Another range is another box, so it takes the focus as it opens.
@@ -1253,9 +1252,13 @@ function Drafts({
   );
 }
 
-/** Which lines a comment on a range covers; a comment on one line sits under it, so it says nothing. */
-const RangeLines = ({ at }: { at: Spot }) =>
-  at.end !== undefined && <p className="kd-review-thread-where">lines {linesOf(at)}</p>;
+/** Whose comment it is, and which lines one on a range covers; one on a single line sits under it. */
+const DraftHead = ({ at }: { at: Spot }) => (
+  <header className="kd-comment-head kd-review-draft-head">
+    <span>You · draft{at.end !== undefined && ` lines ${linesOf(at)}`}</span>
+    <span>only you see it</span>
+  </header>
+);
 
 /** A hunk's Revert: asks once, then takes the hunk out of the file. */
 function RevertHunk({
@@ -1380,8 +1383,8 @@ function CommentBox({
     box.focus();
   };
   return (
-    <div className="kd-comment kd-review-box">
-      <RangeLines at={spot} />
+    <div className="kd-comment kd-review-draft kd-review-box">
+      <DraftHead at={spot} />
       <textarea
         className="kd-review-input"
         data-writing=""
@@ -1407,6 +1410,9 @@ function CommentBox({
       />
       {suggested && <SuggestedChange before={picked} after={suggested.after} note={note} />}
       <span className="kd-review-box-actions">
+        <Button variant="primary" kbd={modKey(mac, "↵")} disabled={!text.trim()} onClick={add}>
+          Add to my review
+        </Button>
         {!spot.removed && (
           <Button variant="secondary" kbd={modKey(mac, "G")} disabled={!picked} onClick={suggest}>
             Suggestion
@@ -1414,9 +1420,6 @@ function CommentBox({
         )}
         <Button variant="quiet" kbd="Esc" onClick={onCancel}>
           Cancel
-        </Button>
-        <Button variant="primary" kbd={modKey(mac, "↵")} disabled={!text.trim()} onClick={add}>
-          Add comment
         </Button>
       </span>
     </div>
