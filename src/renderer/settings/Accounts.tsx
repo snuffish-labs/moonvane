@@ -1,7 +1,7 @@
 // Settings › Accounts: the Claude subscription token and Azure DevOps sign-in. Main checks and keeps both; this page
 // sees who each signs in as, never a token once it is sent.
 
-import type { DevOpsState, DevOpsSyncNote, InboxRepo } from "@kladler/azure-devops/protocol";
+import type { DevOpsState, DevOpsSyncNote, InboxRepo } from "@moonvane/azure-devops/protocol";
 import { useCallback, useEffect, useState } from "react";
 import type { ClaudeAccountState } from "../../claude-token.js";
 import type { ClaudeAccountBridge, DevOpsBridge, SettingsBridge } from "../../ipc.js";

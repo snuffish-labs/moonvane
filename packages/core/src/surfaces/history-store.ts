@@ -3,7 +3,7 @@
 import { appendFileSync, mkdirSync, readdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import type { DslNode, JsonObject, SurfaceReply, SurfaceSlot } from "@kladler/dsl";
+import type { DslNode, JsonObject, SurfaceReply, SurfaceSlot } from "@moonvane/dsl";
 import { SESSION_ID } from "../history.js";
 import { readJsonl } from "../session-store.js";
 import type { SurfaceCloseStatus } from "./agui-events.js";
@@ -62,7 +62,7 @@ export type SurfaceHistorySummary = {
 
 /** Default directory for persisted per-session surface logs (`~/.kladler/surfaces`). */
 export function defaultSurfaceHistoryDir(): string {
-  return process.env.KLADLER_SURFACES_DIR || join(homedir(), ".kladler", "surfaces");
+  return process.env.MOONVANE_SURFACES_DIR || join(homedir(), ".kladler", "surfaces");
 }
 
 function sessionFile(sessionId: string, dir: string): string | null {

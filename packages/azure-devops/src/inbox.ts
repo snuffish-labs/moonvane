@@ -3,7 +3,7 @@
 // pull-reviews.json in the profile. No Electron import, so tests use real files.
 
 import { rename } from "node:fs/promises";
-import { isObject, readJsonFile, writeJsonAtomic } from "@kladler/core/json-file";
+import { isObject, readJsonFile, writeJsonAtomic } from "@moonvane/core/json-file";
 import type { InboxGroup, Pull } from "./protocol.js";
 
 /** A pull request with its inbox group, before main adds its first read. */

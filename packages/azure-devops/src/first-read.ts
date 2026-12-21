@@ -1,7 +1,7 @@
 // Claude's first read of a pull request (plan M3, F2; decision 0012): builds a ReadOnlyRequest for the PR's worktree
 // and checks the structured output into a FirstRead. Browser-safe: no Node or Agent SDK runtime imports.
 
-import type { ReadOnlyRequest } from "@kladler/core/read-only";
+import type { ReadOnlyRequest } from "@moonvane/core/read-only";
 
 /** What Claude is told about the pull request; the files are read from the worktree it runs in. */
 export type FirstReadAsk = {

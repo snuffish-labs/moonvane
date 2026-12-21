@@ -2,7 +2,7 @@
 // across all sessions, in the order Settings asks for, plus the asks that left kept in needs-you-history.json.
 // Driven by parsed `HostMsg`s from `Sessions`; no Electron import, so Vitest runs it in plain Node.
 
-import { isObject, readJsonFile, writeJsonAtomic } from "@kladler/core/json-file";
+import { isObject, readJsonFile, writeJsonAtomic } from "@moonvane/core/json-file";
 import type {
   AnswerMsg,
   Card,
@@ -14,7 +14,7 @@ import type {
   SurfaceReplyMsg,
   WaitingScreen,
   WaitingSurface,
-} from "@kladler/core/protocol";
+} from "@moonvane/core/protocol";
 import {
   type Ask,
   type Outcome,

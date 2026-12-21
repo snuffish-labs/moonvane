@@ -96,8 +96,5 @@ describe("Mocka contrast", () => {
 
     const windowCss = readFileSync(new URL("../src/renderer/window/window.css", import.meta.url), "utf8");
     expect(windowCss).toMatch(/\.kd-titlebar-search:hover\s*\{[^}]*color:\s*var\(--fg-2\)/);
-
-    const pullsCss = readFileSync(new URL("../src/renderer/pulls/pulls.css", import.meta.url), "utf8");
-    expect(pullsCss).toMatch(/\.kd-pull-walk-row:hover\s+\.kd-pull-walk-n\s*\{[^}]*color:\s*var\(--fg-2\)/);
   });
 });

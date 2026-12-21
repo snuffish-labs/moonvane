@@ -5,8 +5,8 @@
 import { type FSWatcher, watch } from "node:fs";
 import { access, readFile, stat } from "node:fs/promises";
 import { basename, dirname, join, relative } from "node:path";
-import type { Pull } from "@kladler/azure-devops/protocol";
-import { findTranscript, PROJECTS_ROOT, sessionCwd } from "@kladler/core/cwd";
+import type { Pull } from "@moonvane/azure-devops/protocol";
+import { findTranscript, PROJECTS_ROOT, sessionCwd } from "@moonvane/core/cwd";
 import {
   askSessionReadRequest,
   type HandoffChecks,
@@ -14,11 +14,11 @@ import {
   handoffReadRequest,
   outlineOf,
   readHandoff,
-} from "@kladler/core/handoff";
-import { SESSION_ID } from "@kladler/core/history";
-import { isObject, readJsonFile, writeJsonAtomic } from "@kladler/core/json-file";
-import { type Plan, readPlan } from "@kladler/core/plan";
-import type { ReadOnlyRequest } from "@kladler/core/read-only";
+} from "@moonvane/core/handoff";
+import { SESSION_ID } from "@moonvane/core/history";
+import { isObject, readJsonFile, writeJsonAtomic } from "@moonvane/core/json-file";
+import { type Plan, readPlan } from "@moonvane/core/plan";
+import type { ReadOnlyRequest } from "@moonvane/core/read-only";
 import {
   answerOf,
   contextTokens,
