@@ -10,8 +10,9 @@ import type {
   PatchOp,
   SurfacePatch,
 } from "./ast.js";
+import { expandMacros, type MacroSet, NO_MACROS } from "./macros.js";
 import { parseDsl } from "./parser.js";
-import { explicitNodeId, validateSurface, walkTree } from "./schema.js";
+import { explicitNodeId, PRIMITIVE_SPECS, validateSurface, walkTree } from "./schema.js";
 
 const BLOCKED_KEYS: ReadonlySet<string> = new Set(["__proto__", "constructor", "prototype"]);
 
@@ -321,8 +322,10 @@ export type ApplyPatchResult = {
   retiredIds: ReadonlySet<string>;
 };
 
+type NodeOp = Exclude<PatchOp, { op: "data" | "data-remove" }>;
+
 /** `set` and `append` give the node their own span, so a diagnostic about it points into the patch Claude just wrote. */
-function applyNodeOp(hit: DslNode, op: Exclude<PatchOp, { op: "data" | "data-remove" }>): DslNode | null {
+function applyNodeOp(hit: DslNode, op: NodeOp): DslNode | null {
   if (op.op === "set") return { ...hit, props: { ...hit.props, [op.prop]: op.value }, span: op.span };
   if (op.op === "append") return { ...hit, children: [...hit.children, ...op.nodes], span: op.span };
   if (op.op === "replace") {
@@ -330,6 +333,29 @@ function applyNodeOp(hit: DslNode, op: Exclude<PatchOp, { op: "data" | "data-rem
     return explicitNodeId(op.node) === null && hit.id !== undefined ? { ...op.node, id: hit.id } : op.node;
   }
   return null;
+}
+
+/** Expands the macro calls that `op` puts in `hit`, or in its place. */
+function expandOp(
+  op: NodeOp,
+  hit: DslNode,
+  macros: MacroSet,
+  surface: DslNode,
+  retired: ReadonlySet<string>,
+): { op: NodeOp; diagnostics: Diagnostic[] } {
+  // What goes in a `state` or `tokens` block is names and values, which may be called what a macro is.
+  if (op.op === "append" && !PRIMITIVE_SPECS[hit.kind]?.freeform) {
+    const { nodes, diagnostics } = expandMacros(op.nodes, macros, [...idsIn(surface), ...retired]);
+    return { op: { ...op, nodes }, diagnostics };
+  }
+  if (op.op === "replace") {
+    // The ids in the old node are free again, so the same call gets the same ids inside it.
+    const old = idsIn(hit);
+    const others = [...idsIn(surface)].filter((id) => !old.has(id));
+    const { nodes, diagnostics } = expandMacros([op.node], macros, [...others, ...retired], hit.id);
+    return { op: { ...op, node: nodes[0] ?? op.node }, diagnostics };
+  }
+  return { op, diagnostics: [] };
 }
 
 function idsIn(surface: DslNode): Set<string> {
@@ -370,6 +396,7 @@ export function applySurfacePatch(
   data: JsonObject,
   patch: SurfacePatch,
   retiredIds: ReadonlySet<string> = new Set(),
+  macros: MacroSet = NO_MACROS,
 ): ApplyPatchResult {
   const retired = new Set(retiredIds);
   let nextSurface = surface;
@@ -389,12 +416,19 @@ export function applySurfacePatch(
       applied += 1;
       continue;
     }
-    const res = updateNodeInTree(nextSurface, op.target, (hit) => applyNodeOp(hit, op));
+    const macroErrors: Diagnostic[] = [];
+    const before = nextSurface;
+    const res = updateNodeInTree(before, op.target, (hit) => {
+      const expanded = expandOp(op, hit, macros, before, retired);
+      macroErrors.push(...expanded.diagnostics);
+      return applyNodeOp(hit, expanded.op);
+    });
     if (!res.matched || !res.node) {
       missing.push(op.target);
       continue;
     }
     const checked = validatePatched(res.node, surface.id, retired);
+    checked.diagnostics.unshift(...macroErrors);
     if (checked.diagnostics.length > 0) {
       // Go on from the surface before this op, so Claude hears what is wrong with every op at once.
       diagnostics.push(...checked.diagnostics);

@@ -26,6 +26,7 @@ export {
   parseFlowchart,
 } from "./flowchart.js";
 export { type LexResult, type Token, type TokenKind, tokenize } from "./lexer.js";
+export { type MacroSet, NO_MACROS, parseMacros } from "./macros.js";
 export { parseDsl } from "./parser.js";
 export { printSurface } from "./print.js";
 export { parseReply, serializeReply } from "./reply.js";
@@ -39,7 +40,6 @@ export {
   PRIMITIVE_NAMES,
   PRIMITIVE_SPECS,
   type PrimitiveSpec,
-  parseAndValidateSurface,
   surfaceFeeds,
   type ValidateResult,
   validateSurface,
@@ -56,3 +56,4 @@ export {
   extractTokens,
   parsePatch,
 } from "./state.js";
+export { parseAndValidateSurface } from "./surface.js";

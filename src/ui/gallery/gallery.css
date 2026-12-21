@@ -67,6 +67,11 @@ body {
   padding: var(--space-4);
   background: var(--surface-raised);
 }
+/* The chat log sizes its sides by its own height, so it needs one. */
+.gallery-chat > .kd-chat {
+  flex: none;
+  height: 480px;
+}
 .gallery-composers {
   display: flex;
   flex-direction: column;

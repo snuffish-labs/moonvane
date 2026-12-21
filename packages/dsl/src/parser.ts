@@ -7,6 +7,8 @@ type ParserState = {
   tokens: Token[];
   pos: number;
   streaming: boolean;
+  /** Inside a top-level `define`, where `$param.x` is allowed. */
+  inDefine: boolean;
   diagnostics: Diagnostic[];
   incomplete: boolean;
 };
@@ -66,6 +68,7 @@ function parseVarToken(p: ParserState, tok: Token): DslValue {
   const raw = tok.value.slice(1);
   const segments = raw.split(".").filter(Boolean);
   const root = segments[0];
+  if (root === "param" && p.inDefine) return { kind: "var", root, path: segments.slice(1) };
   if (root !== "data" && root !== "ui" && root !== "item" && root !== "index") {
     // Allow shorthand `$step` while streaming or in bare expressions as `$data.step`, flagging in strict mode.
     if (!p.streaming && raw.length > 0) {
@@ -281,6 +284,7 @@ function parseStatement(p: ParserState, depth: number): DslNode | null {
   }
 
   consume(p);
+  if (depth === 0) p.inDefine = head.value === "define";
   // Support bare `key=value` entries inside `state { step=2, filter="all" }` or `tokens { --accent "#89b4fa" }`.
   if (current(p).kind === "equals") {
     consume(p);
@@ -327,6 +331,7 @@ export function parseDsl(src: string, options: ParseOptions = {}): ParseResult {
     tokens: lex.tokens,
     pos: 0,
     streaming,
+    inDefine: false,
     diagnostics: [...lex.diagnostics],
     incomplete: lex.incomplete,
   };

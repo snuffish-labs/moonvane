@@ -18,7 +18,8 @@ export type Diagnostic = {
   col: number;
 };
 
-export type VarRoot = "data" | "ui" | "item" | "index";
+/** `param` is only inside a macro's `define`: expanding it puts the call's value there. */
+export type VarRoot = "data" | "ui" | "item" | "index" | "param";
 
 /** Typed scalar, reference, call, or list values carried by node arguments and properties. */
 export type DslValue =
