@@ -58,6 +58,7 @@ import { type PaletteContext, paletteItems } from "./palette/items.js";
 import { usePastRecords } from "./palette/records.js";
 import { pullsCount, pullsWords, type Reviewing } from "./pulls/count.js";
 import { fixMessage } from "./pulls/fix-message.js";
+import { dispatchSurfaceCommand } from "./session/surface-commands.js";
 import { resetTo, SessionMenu } from "./session-menu/SessionMenu.js";
 import { type SessionSnapshot, SessionViews } from "./session-views.js";
 import { LimitBanner } from "./usage/LimitBanner.js";
@@ -117,6 +118,13 @@ function switchTheme(notice: (message: string) => void): void {
   bridge()
     .toggleTheme()
     .catch((err: unknown) => notice(`Couldn't switch light or dark: ${errorText(err)}`));
+}
+
+/** The title bar's traffic-light controls off macOS (close, minimise, maximise). */
+function controlWindow(action: "close" | "minimize" | "maximize", notice: (message: string) => void): void {
+  bridge()
+    .controlWindow(action)
+    .catch((err: unknown) => notice(`Couldn't ${action} the window: ${errorText(err)}`));
 }
 
 /** A folder dropped on the sidebar's "No sessions yet": a session starts there, and shows once it runs. */
@@ -1073,6 +1081,7 @@ function App({ views }: { views: SessionViews }) {
       review={session === null ? null : reviewing}
       onReview={setReviewing}
       onTheme={() => switchTheme(setNotice)}
+      onWindowControl={(action) => controlWindow(action, setNotice)}
       onSettings={() => void openSettings()}
       vim={vim}
       onFeedback={() => bridge().feedback.ask()}
@@ -1258,6 +1267,13 @@ function App({ views }: { views: SessionViews }) {
           visited,
           session,
           sessionName,
+          openSurfaces: views.openSurfaces(),
+          openSurface: (sessionId, surfaceId) => {
+            setReviewing(false);
+            setPicked(sessionId);
+            views.selectSurface(sessionId, surfaceId);
+            dispatchSurfaceCommand({ kind: "show-stage" }, sessionId);
+          },
           openCard: (item) => {
             setOpenCard(item.card.id);
             setPicked(NEEDS_YOU);

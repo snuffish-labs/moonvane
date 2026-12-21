@@ -13,6 +13,7 @@ import {
 import type { QueueOrder } from "../../settings.js";
 import { Button } from "../../ui/components/Button.js";
 import { Card } from "../../ui/components/Card.js";
+import { Choices } from "../../ui/components/Choices.js";
 import { EmptyState } from "../../ui/components/EmptyState.js";
 import { Kbd } from "../../ui/components/Kbd.js";
 import { ContextMenu } from "../../ui/components/Menu.js";
@@ -106,19 +107,7 @@ function SurfaceAskView({
         {surface.confidence && ` · ${surface.confidence} confidence`}
       </p>
       {surface.choices.length > 0 ? (
-        <div className="kd-card-actions">
-          {surface.choices.map((choice, idx) => (
-            <Button
-              key={choice.id}
-              variant={surface.recommended === choice.id ? "primary" : "secondary"}
-              {...(idx < 9 ? { kbd: String(idx + 1) } : {})}
-              onClick={() => onPick(choice.id)}
-            >
-              {choice.title}
-              {surface.recommended === choice.id ? " (Recommended)" : ""}
-            </Button>
-          ))}
-        </div>
+        <Choices choices={surface.choices} recommended={surface.recommended} keys onPick={onPick} />
       ) : (
         <p className="kd-card-note">Open the surface in its session to review or reply.</p>
       )}

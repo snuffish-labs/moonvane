@@ -48,7 +48,7 @@ function hintsFor(root: ParentNode, letters: string): Hint[] {
     const r = el.getBoundingClientRect();
     const onScreen = r.width > 0 && r.height > 0 && r.bottom > 0 && r.right > 0;
     const visible = onScreen && r.top < window.innerHeight && r.left < window.innerWidth;
-    return visible && el.closest("[hidden], [inert]") === null ? [{ el, x: r.left, y: r.top }] : [];
+    return visible && el.closest("[hidden], [inert], [data-no-hints]") === null ? [{ el, x: r.left, y: r.top }] : [];
   });
   const names = labels(shown.length, letters);
   return shown.slice(0, letters.length ** 2).map((s, i) => ({ ...s, label: names[i] ?? "" }));

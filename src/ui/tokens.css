@@ -94,6 +94,17 @@
 
   --scrim: light-dark(rgb(76 79 105 / 0.4), rgb(17 17 27 / 0.6));
 
+  /* Traffic-light window controls drawn in the title bar off macOS (macOS uses native buttons). */
+  --traffic-close: light-dark(#ff5f57, #ff5f57);
+  --traffic-close-edge: light-dark(#e0443e, #e0443e);
+  --traffic-minimize: light-dark(#febc2e, #febc2e);
+  --traffic-minimize-edge: light-dark(#dea123, #dea123);
+  --traffic-maximize: light-dark(#28c840, #28c840);
+  --traffic-maximize-edge: light-dark(#1aab29, #1aab29);
+  --traffic-glyph: light-dark(#11111b, #11111b);
+  --traffic-idle: light-dark(#ccd0da, #45475a);
+  --traffic-idle-edge: light-dark(#bcc0cc, #585b70);
+
   /* Syntax colours for diffs: Catppuccin, with Latte darkened for 4.5:1 on the diff surfaces. */
   --code-keyword: light-dark(#7f2be4, #cba6f7);
   --code-tag: light-dark(#0954e2, #89b4fa);

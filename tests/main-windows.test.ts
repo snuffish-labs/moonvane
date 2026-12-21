@@ -48,8 +48,13 @@ interface FakeWindow extends WindowHandle {
   bounds: WindowRect;
   destroyed: boolean;
   minimized: boolean;
+  maximized: boolean;
   visible: boolean;
   focusedCount: number;
+  minimizedCount: number;
+  maximizedCount: number;
+  unmaximizedCount: number;
+  closedCount: number;
   restoredCount: number;
   destroyedCount: number;
   position: { x: number; y: number } | null;
@@ -124,8 +129,13 @@ function createFakeWindow(options: WindowCreationOptions): FakeWindow {
     bounds: { x: 0, y: 0, width: options.width, height: options.height },
     destroyed: false,
     minimized: false,
+    maximized: false,
     visible: options.show,
     focusedCount: 0,
+    minimizedCount: 0,
+    maximizedCount: 0,
+    unmaximizedCount: 0,
+    closedCount: 0,
     restoredCount: 0,
     destroyedCount: 0,
     position: null,
@@ -145,6 +155,19 @@ function createFakeWindow(options: WindowCreationOptions): FakeWindow {
     },
     isDestroyed: () => win.destroyed,
     isMinimized: () => win.minimized,
+    isMaximized: () => win.maximized,
+    minimize() {
+      win.minimized = true;
+      win.minimizedCount += 1;
+    },
+    maximize() {
+      win.maximized = true;
+      win.maximizedCount += 1;
+    },
+    unmaximize() {
+      win.maximized = false;
+      win.unmaximizedCount += 1;
+    },
     restore() {
       win.minimized = false;
       win.restoredCount += 1;
@@ -157,6 +180,9 @@ function createFakeWindow(options: WindowCreationOptions): FakeWindow {
     },
     focus() {
       win.focusedCount += 1;
+    },
+    close() {
+      win.closedCount += 1;
     },
     destroy() {
       win.destroyed = true;
@@ -559,16 +585,37 @@ describe("main window creation, show/hide/close, jumpTo, and load errors", () =>
     expect(h.windows.panelWindow).toBeNull();
   });
 
-  it("omits macOS titleBarStyle and closes normally on Linux without stealing focus on jumpTo", () => {
+  it("uses a frameless window with a hidden menu bar on Linux, closes normally, and runs window controls", () => {
     const h = createHarness({ platform: "linux" });
+    // Safe no-op before a main window exists.
+    h.windows.controlMainWindow("minimize");
+
     const w = h.windows.createWindow(PAGE_URL);
+    expect(w.options.frame).toBe(false);
+    expect(w.options.autoHideMenuBar).toBe(true);
     expect(w.options.titleBarStyle).toBeUndefined();
     expect(w.options.trafficLightPosition).toBeUndefined();
     expect(w.emitClose().defaultPrevented).toBe(false);
 
+    h.windows.controlMainWindow("minimize");
+    expect(w.minimizedCount).toBe(1);
+    h.windows.controlMainWindow("maximize");
+    expect(w.maximizedCount).toBe(1);
+    expect(w.maximized).toBe(true);
+    h.windows.controlMainWindow("maximize");
+    expect(w.unmaximizedCount).toBe(1);
+    expect(w.maximized).toBe(false);
+    h.windows.controlMainWindow("close");
+    expect(w.closedCount).toBe(1);
+
     h.windows.jumpTo(null);
     expect(h.focusApp).not.toHaveBeenCalled();
     expect(w.sent).toEqual([{ channel: "needs-you:jump", args: [null] }]);
+
+    // Safe no-op once the window is destroyed.
+    w.destroy();
+    h.windows.controlMainWindow("close");
+    expect(w.closedCount).toBe(1);
   });
 
   it("reports a load failure when the window is alive, and only logs when it was already destroyed", async () => {

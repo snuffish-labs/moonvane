@@ -18,6 +18,15 @@ export class Transcript {
 
   /** Images come first, as the browser shows them above the text. `id` is the message's id in the stored session. */
   addUser(text: string, images: ImageInput[] = [], id?: string): void {
+    this.addSteered(text, images, id);
+    this.proc.prepareAssistantMessage();
+  }
+
+  /**
+   * A message sent into the running turn. It keeps the turn's stream state: resetting it, as a new turn does, would
+   * cut off the tool calls and text still streaming.
+   */
+  addSteered(text: string, images: ImageInput[] = [], id?: string): void {
     if (!images.length) this.proc.addUserMessage(text, id);
     else {
       const parts: ContentPart[] = images.map((i) => ({
@@ -27,7 +36,6 @@ export class Transcript {
       if (text) parts.push({ type: "text", content: text });
       this.proc.addUserMessage(parts, id);
     }
-    this.proc.prepareAssistantMessage();
     this.trim();
   }
 

@@ -30,6 +30,8 @@
   font: 600 var(--text-sm) / var(--leading-sm) var(--font-ui);
   /* An <a> drawn as a button, for a link that leaves the app. */
   text-decoration: none;
+  /* The height is fixed, so a wrapped label would spill out of it; a long choice belongs in a row (.kd-choice). */
+  white-space: nowrap;
   cursor: pointer;
 }
 .kd-button:focus-visible {
@@ -208,6 +210,41 @@
   border-radius: var(--radius-0);
   /* A click on the picture picks the option, like a click on its label. */
   pointer-events: none;
+}
+.kd-choice {
+  display: grid;
+  /* minmax(0, …) lets an unbroken title (a path, a URL) wrap instead of widening the row past its card. */
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border: var(--rule) solid var(--line-control);
+  border-radius: var(--radius-1);
+  background: none;
+  color: var(--fg);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.kd-choice:hover {
+  background: var(--surface-high);
+}
+.kd-choice:focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: var(--focus-offset);
+}
+.kd-choice[data-recommended] {
+  border-color: var(--primary);
+}
+.kd-choice > .kd-option-label {
+  overflow-wrap: anywhere;
+}
+.kd-choice > .kd-option-desc {
+  grid-column: 1;
+}
+.kd-choice > .kd-kbd {
+  grid-column: 2;
+  grid-row: 1;
+  align-self: center;
 }
 .kd-option-other {
   flex: 1;

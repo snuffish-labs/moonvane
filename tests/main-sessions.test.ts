@@ -138,6 +138,7 @@ function createHarness(
     callOrder.push(`flush:${id}`);
   });
   const openSettings = vi.fn();
+  const controlWindow = vi.fn();
   const openExternal = vi.fn(async () => {});
   const settings = {
     openAt: vi.fn(() => "home" as const),
@@ -206,6 +207,7 @@ function createHarness(
     flushNeedsYou,
     pickFolder: async () => (overrides.pickedFolder === undefined ? repoB : overrides.pickedFolder),
     openSettings,
+    controlWindow,
     openExternal,
     settings,
     sessionHostPath: () => join(root, "session-host.js"),
@@ -251,6 +253,7 @@ function createHarness(
     plans,
     flushNeedsYou,
     openSettings,
+    controlWindow,
     openExternal,
     settings,
     readDefaultModel,
@@ -414,5 +417,11 @@ describe("serveSessions IPC handlers", () => {
     expect(h.plans.stop).toHaveBeenCalledWith("1");
     expect(await h.invoke("handoff:ask", uuid, "why?")).toBe("answer");
     expect(h.plans.askPhase).toHaveBeenCalledWith(uuid, "why?");
+
+    h.invoke("window:control", "close");
+    h.invoke("window:control", "minimize");
+    h.invoke("window:control", "maximize");
+    expect(h.controlWindow.mock.calls).toEqual([["close"], ["minimize"], ["maximize"]]);
+    expect(() => h.invoke("window:control", "fullscreen")).toThrow(/window control request/);
   });
 });

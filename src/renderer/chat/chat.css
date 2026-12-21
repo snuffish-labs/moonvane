@@ -709,6 +709,7 @@
 }
 .kd-card-actions {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
   gap: var(--space-2);
 }
@@ -776,6 +777,11 @@
 /* A message sent while Claude works waits behind the turn; dimmed until it goes. */
 .kd-msg-queued {
   color: var(--fg-2);
+}
+.kd-send-now {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: var(--space-1);
 }
 
 /* The plan strip over the session view (board I · 1 A phase ends): the context meter at its right end. */
@@ -1030,4 +1036,56 @@
     min-height: var(--space-12);
     padding: var(--space-2) var(--space-3);
   }
+}
+
+.kd-surface-msg {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+.kd-surface-msg-pill {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  padding: var(--space-1) var(--space-2);
+  border: var(--rule) solid var(--line);
+  border-radius: var(--radius-1);
+  background: var(--surface-raised);
+  color: var(--fg);
+  font-family: var(--font-ui);
+  font-size: var(--text-xs);
+  text-align: left;
+  cursor: pointer;
+}
+.kd-surface-msg-pill:hover {
+  border-color: var(--accent);
+}
+.kd-surface-msg-pill:focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: var(--focus-offset);
+}
+.kd-surface-msg-id {
+  font-family: var(--font-mono);
+  font-weight: 600;
+  color: var(--fg);
+}
+.kd-surface-msg-summary {
+  flex: 1 1 auto;
+  color: var(--fg-2);
+}
+.kd-surface-msg-toggle {
+  color: var(--accent);
+}
+.kd-surface-msg-raw {
+  margin: 0;
+  padding: var(--space-2);
+  border: var(--rule) solid var(--line);
+  border-radius: var(--radius-1);
+  background: var(--surface);
+  color: var(--fg-2);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  white-space: pre-wrap;
+  overflow-x: auto;
 }

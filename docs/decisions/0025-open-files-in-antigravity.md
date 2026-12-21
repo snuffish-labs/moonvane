@@ -1,6 +1,6 @@
 # 0025. Files open in Antigravity through its link, only inside a folder Klådler knows
 
-- **Status:** Accepted
+- **Status:** Accepted; an absolute path from the session opens anywhere since [0034](0034-claude-opens-absolute-paths.md)
 - **Date:** 2026-12-17
 
 ## Context

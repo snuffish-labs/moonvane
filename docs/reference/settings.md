@@ -13,11 +13,11 @@ or a default here differs from the code's.
 
 | Key | Values | Default | Does |
 | --- | --- | --- | --- |
-| `theme` | `system`, `mocha`, `latte` | `"system"` | Sets `nativeTheme.themeSource`, so every window, vc's panes and its screens follow it. The main window's light or dark switch saves here too. |
-| `textSize` | `small`, `default`, `large`, or a whole percent from 75 to 150 | `"default"` | A zoom factor on every window, set as each page loads, so the chat, panes and vc's frames scale together. |
+| `theme` | `system`, `mocha`, `latte` | `"system"` | Sets `nativeTheme.themeSource`, so every window, pane and DSL surface follows it. The main window's light or dark switch saves here too. |
+| `textSize` | `small`, `default`, `large`, or a whole percent from 75 to 150 | `"default"` | A zoom factor on every window, set as each page loads, so the chat, panes and DSL surfaces scale together. |
 | `dockIcon` | `auto`, `mocha`, `latte` | `"auto"` | The Dock icon's look: Auto matches the theme showing. |
 | `workingSpinner` | `turn`, `twinkle`, `arc`, `orbit`, `still` | `"turn"` | How a working session's Spark moves; the page sets it as `data-working-spinner` on its root. |
-| `reduceMotion` | `system`, `on` | `"system"` | On makes `prefers-reduced-motion: reduce` true in every window through Chromium's media emulation. Screens and Live are frames it may not reach. |
+| `reduceMotion` | `system`, `on` | `"system"` | On makes `prefers-reduced-motion: reduce` true in every window through Chromium's media emulation. |
 | `density` | `comfortable`, `compact` | `"comfortable"` | Compact sets `--density` to `--density-compact` for fine pointers, so every `--space-*` shrinks together. |
 | `codeFont` | `jetbrains-mono`, `system` | `"jetbrains-mono"` | System sets `--font-mono` to the system's monospace font. |
 | `accent` | `mauve`, `pink`, `blue`, `teal`, `green`, `peach`, `red` | `"mauve"` | Maps the brand roles onto that accent's tokens. |
@@ -77,7 +77,7 @@ The main window reads these through `onVimKeys` and gets them again after each c
 | `modeChip` | `true`, `false` | `true` | The status bar's NORMAL, INSERT, SPACE, HINTS or COMMAND chip. |
 | `leaveField` | `esc`, `jk`, `jj`, `ctrl-[` | `"esc"` | The second way out of a text field besides Esc, with Vim keys on: j then k, or j twice, within 300 ms (the j is taken back out of the text), or Ctrl-[. |
 | `leaderPause` | `0`, `200`, `400` | `400` | How long, in ms, Space waits before its panel shows what comes next; `0` shows it at once. A key typed sooner acts without the panel. |
-| `hlPanes` | `after-space`, `always` | `"after-space"` | Where h and l move focus a pane left or right: only after Space, or also bare where keys act, outside a text field or sheet. A view that uses the key itself keeps it: in a session, vc's L shows or hides the Live pane. |
+| `hlPanes` | `after-space`, `always` | `"after-space"` | Where h and l move focus a pane left or right: only after Space, or also bare where keys act, outside a text field or sheet. A view that uses the key itself keeps it. |
 | `hintLetters` | `home-row`, `alphabet` | `"home-row"` | The order hints hand letters out in: a s d f g h j k l first, or a to z. |
 | `listWrap` | `true`, `false` | `false` | j (or ↓) on the last row of the sidebar, History or Pull requests goes to the first, and k (or ↑) on the first to the last; ↑ and ↓ in the command line's list do the same. |
 
@@ -106,6 +106,3 @@ and writes them in place, keeping every other key and the file's mode, and never
 | `~/.claude/settings.json` | `model`, `permissions.defaultMode` | Yes. `bypassPermissions` is never offered or accepted. |
 | `~/.claude/settings.json` | `permissions.allow`, `ask`, `deny` | Remove only, one exact rule. Nothing adds a rule. |
 | A project's `.claude/settings.local.json`, then `.claude/settings.json` | `model`, `permissions.defaultMode` | Yes, in `settings.local.json` only, and only for a folder on the Projects list. |
-
-Visual Companion's section changes vc's own screen preferences, which vc keeps in the page's `localStorage`
-(`visual-companion/preferences`).

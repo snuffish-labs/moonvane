@@ -156,6 +156,7 @@ describe("the palette", () => {
       ["Commands", "Show the Review tab", "", "⇧⌘R"],
       ["Commands", "Toggle surface stage", "", ""],
       ["Commands", "Switch to next open surface", "", ""],
+      ["Commands", "Pin or unpin active surface", "", ""],
       ["Commands", "Toggle surface comments", "", ""],
       ["Commands", "Switch surface revision view", "", ""],
       ["Commands", "Accept recommended surface option", "", "⇧R"],
@@ -331,5 +332,46 @@ describe("the palette", () => {
     fireEvent.change(find(), { target: { value: "kladler" } });
     fireEvent.click(screen.getByRole("option", { name: /kladler/ }));
     expect(c.select).toHaveBeenCalledWith("1");
+  });
+
+  it("lists currently open live surfaces ahead of past records and jumps directly to them", () => {
+    const openSurface = vi.fn();
+    const c = context({
+      openSurfaces: [
+        {
+          sessionId: "2",
+          surfaceId: "rate-limit",
+          title: "Rate limiter strategy",
+          slot: "stage",
+          wait: true,
+          confidence: "medium",
+        },
+        {
+          sessionId: "1",
+          surfaceId: "ci-dash",
+          title: "CI Health",
+          slot: "stage",
+          wait: false,
+          confidence: null,
+        },
+      ],
+      openSurface,
+      records: [
+        {
+          id: "screen-old-1",
+          sessionId: "old-1",
+          label: "Legacy screen",
+          detail: "Past session",
+        },
+      ],
+    });
+    const screenGroup = paletteItems(c).filter((i) => i.group === "Screens and decisions");
+    expect(screenGroup.map((i) => [i.label, i.detail])).toEqual([
+      ["Rate limiter strategy", "dotfiles · waiting · medium"],
+      ["CI Health", "Session 1 · open"],
+      ["Legacy screen", "Past session"],
+    ]);
+    screenGroup[0]?.run();
+    expect(openSurface).toHaveBeenCalledWith("2", "rate-limit");
   });
 });

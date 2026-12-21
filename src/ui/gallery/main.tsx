@@ -1064,9 +1064,11 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
           onStarter={() => undefined}
           cards={null}
           queued={[]}
+          onSendNow={() => undefined}
         />
         <ChatLog
           queued={[{ id: "q1", text: "Also keep the old route working" }]}
+          onSendNow={() => undefined}
           messages={[command, { ...turn, id: "running", parts: turn.parts.slice(0, 4) }]}
           busy
           working
@@ -1426,6 +1428,30 @@ function GalleryNativeSession() {
             openedAt: Date.now(),
           },
           timestamp: Date.now(),
+        },
+      });
+    }
+    const paneParsed = parseAndValidateSurface(`
+      surface "pane-demo" title="Build Monitor" slot=pane wait=false {
+        progress value=4 max=5 label="Checks"
+      }
+    `);
+    if (paneParsed.surface) {
+      c.handleInbound({
+        type: "chunk",
+        chunk: {
+          type: "CUSTOM",
+          name: SURFACE_EVENTS.OPEN,
+          value: {
+            id: "pane-demo",
+            rev: 1,
+            surface: paneParsed.surface,
+            summary: extractSurfaceSummary(paneParsed.surface),
+            data: {},
+            asker: { kind: "main" },
+            openedAt: Date.now() - 2_000,
+          },
+          timestamp: Date.now() - 2_000,
         },
       });
     }

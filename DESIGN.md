@@ -79,6 +79,8 @@ vc's rules carry over unchanged. In short:
 | `--info` / `-surface` | `#94e2d5` teal / `#313d49` | `#006f76` ‡ / `#d5e6ea` | Neutral notices |
 | `--spark-moon` | `#89dceb` sky | `#04a5e5` sky | The Spark's moon; decorative, never text |
 | `--scrim` | crust at 60% | text at 40% | Behind dialogs |
+| `--traffic-close` / `-minimize` / `-maximize` (and `-edge`) | `#ff5f57` / `#febc2e` / `#28c840` (`#e0443e` / `#dea123` / `#1aab29`) | `#ff5f57` / `#febc2e` / `#28c840` (`#e0443e` / `#dea123` / `#1aab29`) | Mac-style traffic-light controls (`--ring-sm` circles, `--space-2` apart) in the title bar off macOS |
+| `--traffic-glyph` / `--traffic-idle` / `-edge` | `#11111b` / `#45475a` / `#585b70` | `#11111b` / `#ccd0da` / `#bcc0cc` | Hover glyphs and unfocused fill for the non-macOS traffic lights |
 
 Settings' Accent swaps `--accent`, `--pick`, `--primary` and its states, and `--pick-surface` for one of `--accent-<pink|blue|teal|green|peach|red>` (with `--primary-<name>-hover`, `-active` and `--pick-surface-<name>`): Mocha as published, Latte darkened in OKLCH for 4.5:1 on mantle like mauve. Waiting, working, done, error and info keep their colours in every accent. ‡ darkened for AA, see below. vc's `--success`, `--warning`, `--error` and `--info` map to `--done`, `--waiting`, `--error` and `--info`. Waiting and warning share a colour on purpose: both mean *look here*, and they never meet (warning is the stage banner, waiting is a ring or pill).
 
@@ -188,6 +190,7 @@ The set `/ds-make` builds first. All sizes come from the scales above.
 - **Secondary:** transparent, 1px `--line-control` edge, `--fg` text; hover fills `--surface-high`.
 - **Quiet:** no edge, `--fg-2` text; hover fills `--surface-high`. For toolbars.
 - A button with a shortcut shows it as a key chip (`<Kbd>`, mono `--text-xs`, 1px edge in the text colour, `--radius-1`) as its last child, per visual-companion's `CLAUDE.md`. Hidden under a coarse pointer.
+- The label stays on one line, since the height is fixed: a choice whose title can run long is an option row (*Question card*), not a button. A row of buttons that doesn't fit wraps to a new line rather than squeezing them.
 
 ### Switch
 
@@ -212,6 +215,7 @@ A card for an `AskUserQuestion` or an approval.
 - Header: 14px waiting ring, then `QUESTION · <session>` in mono `--text-xs` weight 600, `--waiting`.
 - Question text: `--text-lg` weight 600, `--fg`.
 - Options: rows of radio or checkbox, `--radius-1`, 1px `--line-control` edge, inset `--space-2` `--space-3`; label `--text-base` weight 600, description `--text-sm` `--fg-2`. The chosen row's edge is `--primary`. A recommended option says so in its label.
+- A surface's quick-pick choices (Needs you, the menu-bar panel) are the same rows as buttons that pick on a click: the title, wrapping inside its row; `Recommended` under it on the recommended row, in the description's style, with that row's edge `--primary`; the 1–9 key chip at the end of the title's line. Accept recommended stays the card's one primary.
 - An option's preview (HTML Claude drew) sits under its text in a sandboxed frame, full width, `--preview-h`
   (160px) tall, 1px `--line-frame` edge, `--radius-0`; clicking it picks the option.
 - An `AskUserQuestion` ends its options with an Other field (same edge and inset as a row, `--surface` fill); typed
@@ -354,6 +358,7 @@ A card for an `AskUserQuestion` or an approval.
 - An empty chat offers starter chips as secondary buttons.
 - The user's message has Rewind (secondary, `--surface-raised`) at its top right on hover or focus, always under a coarse pointer.
 - The Working line: the 14px working Spark (the chat's one spinner), the phase ("Running Bash…", "Writing…") and elapsed time in mono `--text-xs` `--fg-2`, and Stop (secondary, `Esc`) at the right.
+- A message sent while Claude works shows under the Working line as `You · queued`, its text in `--fg-2`, with Send now (secondary) under it at the right, `--space-1` below the text.
 
 ### Empty state
 

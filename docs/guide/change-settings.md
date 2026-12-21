@@ -7,7 +7,7 @@ change saves as you make it. Each setting, with its values and default, is in th
 ## Open Settings
 
 Press ⌘, or choose **Settings** from the palette (⌘K). The sections run down the left: General, Appearance, Sessions,
-Needs you & alerts, Permissions, Accounts, Projects, Keyboard, Vim, Visual Companion and Advanced. Type in the search
+Needs you & alerts, Permissions, Accounts, Projects, Keyboard, Vim and Advanced. Type in the search
 field to find a row in any section; the letters only need to come in order.
 
 ## Change the look

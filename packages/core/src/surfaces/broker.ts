@@ -40,6 +40,7 @@ export type SurfaceOpenResult =
   | { ok: false; diagnostics: Diagnostic[] }
   | { ok: true; status: "shown"; id: string; rev: number }
   | { ok: true; status: "sent"; id: string; reply: SurfaceReply; replyDsl: string }
+  | { ok: true; status: "action"; id: string; event: string }
   | { ok: true; status: "superseded" | "cancelled"; id: string; reason: string };
 
 export type SurfacePatchResult =
@@ -110,6 +111,14 @@ function toSnapshotItem(entry: LiveEntry): SurfaceSnapshotItem {
     asker: entry.asker,
     openedAt: entry.openedAt,
   };
+}
+
+/** Formats a live `emit(...)` click as the `surface-event` text Claude reads. */
+export function formatLiveAction(id: string, action: string, payload: unknown, ui?: Record<string, unknown>): string {
+  const parts = [`action "${action}"`];
+  if (payload !== undefined) parts.push(`payload=${JSON.stringify(payload)}`);
+  if (ui && Object.keys(ui).length > 0) parts.push(`ui=${JSON.stringify(ui)}`);
+  return `surface-event "${id}" { ${parts.join(" ")} }`;
 }
 
 function formatError(code: string, message: string): Diagnostic[] {
@@ -316,7 +325,19 @@ export class SurfaceBroker {
 
   /** Forwards a live `emit(...)` action from an open surface. */
   action(id: string, action: string, payload?: unknown, ui?: Record<string, unknown>): boolean {
-    if (!this.live.has(id)) return false;
+    const entry = this.live.get(id);
+    if (!entry) return false;
+    if (entry.waiting) {
+      // Claude is blocked in this surface's surface_open: a submitted turn would queue behind it forever, so the
+      // click ends the call instead and the surface stays open, non-blocking, for surface_patch.
+      const resolve = entry.resolve;
+      entry.waiting = false;
+      delete entry.resolve;
+      entry.summary = { ...entry.summary, wait: false };
+      this.events.onWaitingClosed?.(id, { status: "sent", picks: [], action });
+      resolve?.({ ok: true, status: "action", id, event: formatLiveAction(id, action, payload, ui) });
+      return true;
+    }
     this.events.onLiveAction?.(id, action, payload, ui);
     return true;
   }

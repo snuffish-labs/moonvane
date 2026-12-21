@@ -158,3 +158,58 @@ export async function checkClaudeAccount(
     q.close();
   }
 }
+
+/** Options for a single-turn, tool-free Agent SDK prompt billed strictly to a subscription OAuth token. */
+export type SubscriptionPromptOpts = {
+  prompt: string;
+  systemPrompt?: string;
+  model?: string;
+  token?: string;
+  timeoutMs?: number;
+  claude?: string;
+};
+
+const PROMPT_TIMEOUT_MS = 90_000;
+
+function subscriptionPromptOptions(
+  opts: SubscriptionPromptOpts,
+  token: string,
+  abortController: AbortController,
+): Options {
+  return {
+    ...(opts.claude ? { pathToClaudeCodeExecutable: opts.claude } : {}),
+    env: buildSdkEnv(process.env, token),
+    persistSession: false,
+    settingSources: [],
+    tools: [],
+    allowedTools: [],
+    permissionMode: "dontAsk",
+    maxTurns: 1,
+    ...(opts.model ? { model: opts.model } : {}),
+    ...(opts.systemPrompt ? { systemPrompt: opts.systemPrompt } : {}),
+    abortController,
+  };
+}
+
+/**
+ * Sends one tool-free prompt through `@anthropic-ai/claude-agent-sdk` using `CLAUDE_CODE_OAUTH_TOKEN` (or `loadToken()`),
+ * enforcing `buildSdkEnv` and `assertSubscription` so an API key is never billed.
+ */
+export async function promptWithSubscription(opts: SubscriptionPromptOpts): Promise<string> {
+  const token = opts.token?.trim() || process.env.CLAUDE_CODE_OAUTH_TOKEN?.trim() || loadToken();
+  const { query } = await import("@anthropic-ai/claude-agent-sdk");
+  const abortController = new AbortController();
+  const timer = setTimeout(() => abortController.abort(), opts.timeoutMs ?? PROMPT_TIMEOUT_MS);
+  try {
+    const q = query({ prompt: opts.prompt, options: subscriptionPromptOptions(opts, token, abortController) });
+    for await (const msg of q) {
+      if (msg.type === "system" && msg.subtype === "init") assertSubscription(msg);
+      if (msg.type !== "result") continue;
+      if (msg.subtype !== "success") throw new Error(`Claude Code stopped: ${msg.subtype}`);
+      return typeof msg.result === "string" ? msg.result : "";
+    }
+    throw new Error("Claude Code ended without a result");
+  } finally {
+    clearTimeout(timer);
+  }
+}

@@ -181,7 +181,12 @@ describe("SurfaceController & SurfaceFeature", () => {
     const hub: HubCore<SurfaceHubMsg> = {
       opts: {},
       clock: { setTimeout, clearTimeout: () => undefined, now: () => 1000 },
-      agent: () => null,
+      agent: () => ({
+        send: () => undefined,
+        interrupt: async () => undefined,
+        close: () => undefined,
+        sessionId: "s1",
+      }),
       busy: () => false,
       stopped: () => false,
       broadcast,
@@ -220,6 +225,59 @@ describe("SurfaceController & SurfaceFeature", () => {
       ),
     ).toBe(true);
     expect(submit).toHaveBeenCalledWith('reply "build-progress" { note "ok" }');
+  });
+
+  it("resolves a blocking surface_open with a live emit(...) click instead of queueing it behind the blocked turn", async () => {
+    const submit = vi.fn();
+    const hostMsgs: HostMsg[] = [];
+    const hub: HubCore<SurfaceHubMsg> = {
+      opts: {},
+      clock: { setTimeout, clearTimeout: () => undefined, now: () => 1000 },
+      agent: () => ({
+        send: () => undefined,
+        interrupt: async () => undefined,
+        close: () => undefined,
+        sessionId: "s1",
+      }),
+      busy: () => true,
+      stopped: () => false,
+      broadcast: () => undefined,
+      rehello: () => undefined,
+      notice: () => undefined,
+      submit,
+      usageModel: () => null,
+      transcript: () => new Transcript(),
+      broadcastSnapshot: () => undefined,
+      setBusy: () => undefined,
+      setAuth: () => undefined,
+      threadId: () => "t1",
+    };
+    const controller = new SurfaceController({ hub, onHostMsg: (m) => hostMsgs.push(m), now: () => 1000 });
+    const pending = controller.broker.open({
+      dsl: `surface "mock" title="Mockup" slot=stage wait=true { button "Activate" on-click=emit("activate") }`,
+    });
+    const tab: SessionClient<SurfaceHubMsg> = { send: () => undefined };
+    controller.handleMessage(
+      { type: "surface-action", id: "mock", action: "activate", ui: { step: "3 Validering" } },
+      tab,
+    );
+
+    expect(await pending).toEqual({
+      ok: true,
+      status: "action",
+      id: "mock",
+      event: 'surface-event "mock" { action "activate" ui={"step":"3 Validering"} }',
+    });
+    expect(submit).not.toHaveBeenCalled();
+    expect(hostMsgs).toContainEqual({
+      type: "surface-closed",
+      id: "mock",
+      outcome: { status: "sent", picks: [], action: "activate" },
+    });
+    expect(controller.broker.snapshot().map((s) => [s.id, s.summary.wait])).toEqual([["mock", false]]);
+
+    controller.handleMessage({ type: "surface-action", id: "mock", action: "activate" }, tab);
+    expect(submit).toHaveBeenCalledWith('surface-event "mock" { action "activate" }');
   });
 
   it("creates a valid Feature with kladler_ui in-process MCP server and SURFACE_PROMPT", () => {
@@ -353,5 +411,23 @@ describe("SurfaceController & SurfaceFeature", () => {
     expect(out).toContain("Hints:");
     expect(out.match(/no raw HTML/g)?.length).toBe(1);
     expect(out).toContain("surface_patch");
+  });
+
+  it("reports AGENT_STOPPED instead of throwing when a live surface action arrives without a running agent", async () => {
+    const { SessionHub } = await import("../src/index.js");
+    const hub = new SessionHub({
+      context: { cwd: "/tmp", sessionId: "s-guard", forkOf: null },
+    });
+    await hub.surfaces.broker.open({
+      dsl: `surface "dash" title="Live" slot=stage wait=false { button label="Refresh" on-click=emit("refresh") }`,
+      wait: false,
+    });
+    const received: unknown[] = [];
+    const client = { send: (msg: unknown) => received.push(msg) };
+    const handled = hub.surfaces.handleMessage({ type: "surface-action", id: "dash", action: "refresh" }, client);
+    expect(handled).toBe(true);
+    expect(received).toContainEqual(
+      expect.objectContaining({ type: "error", message: expect.stringMatching(/stopped/i) }),
+    );
   });
 });

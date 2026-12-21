@@ -18,7 +18,7 @@ import { ChatColumn } from "../chat/ChatColumn.js";
 import { useAttachments } from "../chat/images.js";
 import { InlineSurfaceList, SurfaceStage } from "./SurfaceStage.js";
 import type { SessionClient } from "./session-client.js";
-import { onSurfaceCommand } from "./surface-commands.js";
+import { onSurfaceCommand, type SurfaceCommand } from "./surface-commands.js";
 import "./surface-stage.css";
 
 const STARTERS: [string, string][] = [
@@ -32,6 +32,35 @@ function extractText(m: UIMessage): string {
     .map((p) => (p.type === "text" ? p.content : ""))
     .join("")
     .trim();
+}
+
+function handleSessionSurfaceCommand(
+  cmd: SurfaceCommand,
+  client: SessionClient,
+  setStageHidden: (update: boolean | ((prev: boolean) => boolean)) => void,
+): void {
+  if (cmd.kind === "toggle-stage") {
+    setStageHidden((prev) => !prev);
+  } else if (cmd.kind === "show-stage") {
+    setStageHidden(false);
+  } else if (cmd.kind === "next-surface") {
+    const snap = client.surfaces.getSnapshot();
+    if (snap.stage.length === 0) return;
+    const idx = snap.stage.findIndex((s) => s.id === snap.activeId);
+    const next = snap.stage[(idx + 1) % snap.stage.length];
+    if (next) client.surfaces.select(next.id);
+    setStageHidden(false);
+  } else if (cmd.kind === "toggle-pin") {
+    const snap = client.surfaces.getSnapshot();
+    const targetId =
+      (snap.activeId && snap.stage.some((s) => s.id === snap.activeId) ? snap.activeId : snap.stage[0]?.id) ??
+      snap.activePinnedId ??
+      snap.pinned[0]?.id;
+    if (targetId) {
+      client.surfaces.togglePin(targetId);
+      setStageHidden(false);
+    }
+  }
 }
 
 export type SessionViewProps = {
@@ -74,7 +103,8 @@ export function SessionView({
   const [stageHidden, setStageHidden] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
 
-  const hasStageContent = surfaceSnap.stage.length > 0 || surfaceSnap.streaming !== null;
+  const hasStageContent =
+    surfaceSnap.stage.length > 0 || surfaceSnap.pinned.length > 0 || surfaceSnap.streaming !== null;
   const showStage = hasStageContent && !stageHidden;
 
   // Automatically reveal the stage when a new blocking surface or streaming preview arrives.
@@ -85,21 +115,7 @@ export function SessionView({
   }, [surfaceSnap.waitingCount, surfaceSnap.streaming]);
 
   useEffect(
-    () =>
-      onSurfaceCommand(sessionId, (cmd) => {
-        if (cmd.kind === "toggle-stage") {
-          setStageHidden((prev) => !prev);
-          return;
-        }
-        if (cmd.kind === "next-surface") {
-          const stage = client.surfaces.getSnapshot().stage;
-          if (stage.length === 0) return;
-          const idx = stage.findIndex((s) => s.id === client.surfaces.getSnapshot().activeId);
-          const next = stage[(idx + 1) % stage.length];
-          if (next) client.surfaces.select(next.id);
-          setStageHidden(false);
-        }
-      }),
+    () => onSurfaceCommand(sessionId, (cmd) => handleSessionSurfaceCommand(cmd, client, setStageHidden)),
     [sessionId, client],
   );
 
@@ -200,6 +216,7 @@ export function SessionView({
           commands={snap.state.commands}
           history={history}
           queued={snap.queue.map((q) => ({ id: q.id, text: q.text }))}
+          sendQueuedNow={(id) => client.sendQueuedNow(id)}
           attachments={attachments.attachments}
           attach={(files) => void attachments.attach(files)}
           removeAttachment={attachments.remove}

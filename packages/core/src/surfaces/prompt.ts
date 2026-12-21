@@ -52,15 +52,15 @@ Use the \`surface_open\`, \`surface_patch\`, and \`surface_close\` tools to rend
 - Use \`surface_patch\` for live updates (\`data /path = val\`, \`set @id.prop val\`, \`append @id { ... }\`, \`replace @id { ... }\`, \`remove @id\`) instead of reopening the whole surface.
 
 ### Syntax
-KDL-style blocks: \`node "arg" key=value { children }\`. Lists: \`["a", "b"]\`. Multiline strings: \`"""..."""\`.
-- State: \`$data.*\` (agent-owned, updated via \`patch\`) and \`$ui.*\` (client-owned defaults in \`state { key=val }\`).
-- Actions (on \`on-click\`): \`set($ui.k, v)\`, \`toggle($ui.k)\`, \`emit("name", payload?)\`, \`open-file("path:line")\`, \`open-review("turn"|"session")\`, \`copy("text")\`.
+KDL-style blocks: \`node "arg" key=value { children }\`. Lists: \`["a", "b"]\`. Multiline strings: \`"""..."""\`. No inline JS objects (\`{ k: v }\`) in props, action calls, or patch values (pass structured arrays/objects via the tool's \`data\` parameter and use \`patch\` for scalar/list updates or \`set @id.prop\`).
+- State: unquoted \`$data.*\` (agent-owned, updated via \`patch\`) and \`$ui.*\` (client-owned defaults in \`state { key=val }\`).
+- Actions (on \`on-click\`): \`set($ui.k, v)\`, \`toggle($ui.k)\`, \`emit("name", scalarOrVar?)\`, \`open-file("path:line")\`, \`open-review("turn"|"session")\`, \`copy("text")\`.
 - Conditions: \`when "$ui.tab == 'waiting' && count($data.items) > 0" { ... }\` (\`== != < <= > >= && || !\`, \`count\`, \`empty\`, \`contains\`, \`lower\`).
 
 ### Primitives
-- **Layout:** \`frame\` (\`kit=kladler|wireframe|minimal\`, \`width\`, \`theme=auto|light|dark\`), \`vstack\`, \`hstack\` (\`wrap\`), \`grid\` (\`cols\`), \`split\` (\`ratio\`), \`bar\` (\`pos=top|bottom\`), \`card\` (\`title\`, \`subtitle\`), \`disclosure\` (\`title\`, \`open\`), \`tabs\` (\`bind\`, \`items\`), \`popover\` (\`open\`), \`divider\`, \`spacer\`.
-- **Content & Controls:** \`text\` (\`role=title|heading|body|muted|mono\`, \`editable\`), \`badge\`, \`icon\`, \`button\` (\`label\`, \`icon\`, \`variant=primary|outline|ghost|danger\`, \`kbd\`, \`on-click\`), \`input\`, \`toggle\`, \`select\`, \`slider\`, \`progress\`, \`sparkline\` (\`values\`, \`label\`, \`kind=line|bar\`), \`list\`, \`row\`, \`table\` (\`from\`, \`cols\`, \`sort\`, \`filter\`, \`empty\`), \`code\` (\`lang\`, \`file\`, \`lines\`), \`diff\` (\`file\`, \`lang\`, \`lines\`).
-- **Workflow:** \`surface\` (\`id\`, \`title\`, \`slot=stage|inline|pane\`, \`wait\`, \`replaces\`), \`state\`, \`tokens\`, \`when\`, \`each\` (\`in\`, \`empty\`, exposes \`$item\` and \`$index\`), \`recommend\`, \`options\` (\`layout=rows|columns\`, \`mixable\`, \`multi\`), \`option\` (\`id\`, \`title\`, \`recommended\`, \`pros\`, \`cons\`), \`part\`, \`matrix\` (\`criteria\`, \`scale\`), \`approval\` (\`tool\`, \`risk=low|medium|high\`).
+- **Layout:** \`frame\` (\`kit=kladler|wireframe|minimal\`, \`width\`, \`theme=auto|light|dark\`), \`vstack\`, \`hstack\` (\`wrap\`), \`grid\` (\`cols\`), \`split\` (\`ratio\`), \`bar\` (\`pos=top|bottom\`), \`card\` (\`title\`, \`subtitle\`), \`disclosure\` (\`title\`, \`open\`), \`tabs\` (leaf; \`bind=$ui.*\`, \`items=[...]\`), \`popover\` (\`open\`), \`divider\` (leaf), \`spacer\` (leaf).
+- **Content & Controls (leaves except \`list\` and \`row\`):** \`text\` (\`"..."\` or \`$var\`, \`role=title|heading|body|muted|mono\`, \`editable\`), \`badge\` (\`"..."\` or \`$var\`), \`icon\` (\`"name"\`), \`button\` (\`"label"\` or \`label\`, \`icon\`, \`variant=primary|outline|ghost|danger\`, \`kbd\`, \`on-click\`), \`input\` (\`bind=$ui.*\`, \`label\`, \`placeholder\`), \`toggle\` (\`bind=$ui.*\`, \`label\`), \`select\` (\`bind=$ui.*\`, \`label\`, \`options=[...]\`), \`slider\` (\`bind=$ui.*\`, \`label\`, \`min\`, \`max\`, \`step\`), \`progress\` (\`value\`, \`max\`, \`label\`), \`sparkline\` (\`values\`, \`label\`, \`kind=line|bar\`), \`list\`, \`row\` (\`title\`, \`subtitle\`, \`badge\`, \`icon\`, \`on-click\`), \`table\` (\`from=$data.*\`, \`cols=[...]\`, \`sort=$ui.*\`, \`filter=$ui.*\`, \`empty\`), \`code\` (\`lang\`, \`file\`, \`lines=true|false\`, positional \`"""..."""\` body), \`diff\` (\`file\`, \`lang\`, \`lines=true|false\`, positional \`"""..."""\` body).
+- **Workflow:** \`surface\` (\`id\`, \`title\`, \`slot=stage|inline|pane\`, \`wait\`, \`replaces\`), \`state\`, \`tokens\`, \`when\`, \`each\` (\`in\`, \`empty\`, exposes \`$item\` and \`$index\`), \`recommend\` (leaf), \`options\` (\`layout=rows|columns\`, \`mixable\`, \`multi\`), \`option\` (\`id\`, \`title\`, \`recommended\`, \`pros\`, \`cons\`), \`part\`, \`matrix\` (leaf, no children; \`criteria=[...]\`, \`scale=5\`), \`approval\` (\`tool\`, \`risk=low|medium|high\`).
 - **Universal modifiers:** \`id\`, \`gap\`/\`pad\` (\`none|xs|sm|md|lg\`), \`tone\` (\`neutral|accent|ok|warn|danger\`), \`surface\` (\`base|raised|sunken\`), \`density\` (\`compact|normal|airy\`), \`align\`.
 
 ### Examples
@@ -82,5 +82,6 @@ Editable mockup:
 ${SURFACE_PROMPT_EXAMPLES.mockup}
 \`\`\`
 
-### Replies
-Blocking calls resolve with a compact \`reply "<id>" { pick ...; mix ...; edit @id "old" -> "new"; comment @id "..."; token --k "v"; note "..." }\` block. Follow every pick, edit, mix, and comment directly.`;
+### Replies & Live Actions
+- Blocking calls resolve with a compact \`reply "<id>" { pick ...; mix ...; edit @id "old" -> "new"; comment @id "..."; token --k "v"; note "..." }\` block. Follow every pick, edit, mix, and comment directly.
+- Live \`emit("name", payload?)\` clicks on open surfaces arrive as \`surface-event "<id>" { action "<name>" payload=... ui=... }\`; handle the action and update the open surface in place with \`surface_patch\`. A click on a blocking surface ends its \`surface_open\` call with that event, and the surface stays open without blocking.`;

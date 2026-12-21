@@ -402,6 +402,22 @@ export class Agent {
     this.wake?.();
   }
 
+  /**
+   * Sends a user message into the running turn: Claude Code reads it at its next step, as it does a message typed
+   * mid-turn, so it opens no run of its own. Should the turn end first, the CLI starts one and `routeToTurn` gives it a run.
+   */
+  steer(text: string, images: ImageInput[] = [], uuid?: string): void {
+    if (this.closed) throw new Error("the agent has stopped");
+    this.queue.push({
+      type: "user",
+      message: { role: "user", content: userContent(text, images) },
+      parent_tool_use_id: null,
+      priority: "next",
+      ...stamp(uuid),
+    });
+    this.wake?.();
+  }
+
   /** Adds a user message to the conversation without starting a turn: Claude reads it with the next prompt. */
   append(text: string, uuid?: string): void {
     if (this.closed) throw new Error("the agent has stopped");

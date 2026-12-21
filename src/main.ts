@@ -1010,6 +1010,7 @@ app.whenReady().then(async () => {
         return r.canceled ? null : (r.filePaths[0] ?? null);
       },
       openSettings,
+      controlWindow: (action) => windows.controlMainWindow(action),
       openExternal: (url) => shell.openExternal(url),
       settings: {
         openAt: () => settingsStore.current.openAt,

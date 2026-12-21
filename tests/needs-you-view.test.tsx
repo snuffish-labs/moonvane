@@ -4,7 +4,7 @@ import type { NewComment } from "@kladler/azure-devops/protocol";
 import { act, cleanup, fireEvent, render, renderHook, screen } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { type PastAsk, summaryOf, type Waiting } from "../src/cards.js";
+import { type PastAsk, quickSurfaceReply, summaryOf, type Waiting } from "../src/cards.js";
 import "./setup-ui-sdk.js";
 import {
   type Filter,
@@ -271,6 +271,45 @@ describe("Needs you", () => {
     fireEvent.click(screen.getByRole("button", { name: /^Open in session/ }));
     fireEvent.keyDown(window, { key: "Enter" });
     expect(onShowSession.mock.calls).toEqual([["3"], ["3"], ["4"], ["4"]]);
+  });
+
+  // Issue 717: long titles wrapped inside fixed-height buttons, " (Recommended)" on the end, beside a second primary.
+  it("lists a surface's choices as rows, says which is recommended under its title, and picks on a click or 1–9", () => {
+    const surface: Waiting = {
+      sessionId: "5",
+      since: NOW - 3 * 60_000,
+      card: {
+        kind: "surface",
+        id: "pr",
+        title: "PR !19654 – reviewer feedback",
+        slot: "stage",
+        asker: "Main",
+        confidence: "medium",
+        recommended: "b",
+        choices: [
+          { id: "b", title: "Path B: merge as pilot, uploads as follow-up" },
+          { id: "a", title: "Path A: build uploads in this PR" },
+        ],
+        openedAt: 0,
+      },
+    };
+    const { answer } = view([surface]);
+    const card = screen.getByRole("region", { name: "PR !19654 – reviewer feedback" });
+    const pick = screen.getByRole("button", {
+      name: /^Path B: merge as pilot, uploads as follow-up\s*Recommended\s*1$/,
+    });
+    expect(screen.getAllByText("Recommended")).toHaveLength(1);
+    expect(card.textContent).not.toContain("(Recommended)");
+    // One primary per card: Accept recommended.
+    expect([...card.querySelectorAll("[data-variant=primary]")].map((b) => b.textContent)).toEqual([
+      "Accept recommended⇧R",
+    ]);
+    fireEvent.click(pick);
+    fireEvent.keyDown(window, { key: "2" });
+    expect(answer.mock.calls).toEqual([
+      [surface, { surfaceReply: quickSurfaceReply("pr", "b") }],
+      [surface, { surfaceReply: quickSurfaceReply("pr", "a") }],
+    ]);
   });
 
   it("says when nothing waits, and offers New session to start one", () => {
