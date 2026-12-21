@@ -621,7 +621,7 @@ what's focused. Each step is one PR, and its issue's *Depends on* says what come
 - **RX3.** The file header sticks to the top of the diffs, with the path as a breadcrumb and Viewed (V)
   ([#739](https://github.com/snuffish/kladler/issues/739)).
 - ✓ **RX4.** Generated files fold out of the review ([#740](https://github.com/snuffish/kladler/issues/740)).
-- **RX5.** One Finish review button and a drafts tray take the header's votes' place
+- ✓ **RX5.** One Finish review button and a drafts tray take the header's votes' place
   ([#741](https://github.com/snuffish/kladler/issues/741)).
 - **RX6.** The foot shows the keys for what's focused ([#742](https://github.com/snuffish/kladler/issues/742)).
 

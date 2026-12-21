@@ -1,4 +1,4 @@
-# 0035. Generated files fold out of a review and leave its viewed count
+# 0036. Generated files fold out of a review and leave its viewed count
 
 - **Status:** Accepted
 - **Date:** 2026-12-21

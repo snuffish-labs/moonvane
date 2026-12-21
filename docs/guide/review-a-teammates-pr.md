@@ -59,7 +59,7 @@ its files.
 
 1. Read each file and press V to mark it viewed. Generated files, such as migrations and lock files, wait folded in the
    **Generated** group at the end of the list, start folded in the diffs, and leave the viewed count
-   ([decision 0035](../decisions/0035-generated-files.md)).
+   ([decision 0036](../decisions/0036-generated-files.md)).
 2. Claude's suggested comments show under their lines as dashed drafts. Press N for the next one, then A to add it to
    your review, E to edit it first, or X to discard it.
 3. To write your own comment, press **+** beside a line. Teammates' threads show under their lines too.
@@ -94,11 +94,14 @@ pushes to compare, then ↵ to read only those changes in Files. On this tab, A 
 ![The Iterations tab: the pushes newest first, iteration 2 marked To and new since your review, iteration 1 marked From, Open in Files and All changes below them; on the right, what Claude says the push changed, its commits and the files changed since iteration 1](images/pr-iterations.png#gh-dark-mode-only)
 ![The Iterations tab: the pushes newest first, iteration 2 marked To and new since your review, iteration 1 marked From, Open in Files and All changes below them; on the right, what Claude says the push changed, its commits and the files changed since iteration 1](images/pr-iterations-latte.png#gh-light-mode-only)
 
-## Post
+## Finish your review
 
-1. Press ⌘↵, or a vote in the header.
-2. Pick a vote: **Approve**, **Approve with suggestions**, **Wait for author** or **Reject**. None is picked for you.
-3. Press **Post** (⌘↵).
+1. Press **Finish review** in the header (⇧⌘↵, or ⌘↵). Its count says how many drafts it sends. Its ▾ opens it
+   with a vote already picked.
+2. Check your drafts at the top: each comment, reply and resolved thread, with its file and line. **Jump** closes the
+   sheet and shows the draft in Files; **Remove** drops it from your review.
+3. Pick a vote: **Approve**, **Approve with suggestions**, **Wait for author** or **Reject**. None is picked for you.
+4. Press **Post** (⌘↵). It says what it sends, such as **Post 2 comments and vote**.
 
 Klådler posts your comments, then the threads you settled, then your vote. If something fails, it stops there and
 keeps what didn't go out as drafts, so you can post again. **Open in Azure DevOps** opens the pull request in your
