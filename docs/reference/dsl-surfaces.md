@@ -183,6 +183,13 @@ History keeps the data a surface last showed; a replay doesn't read feeds.
 - **Persistence.** `SessionHub` appends surface snapshots and outcomes to `~/.moonvane/surfaces/<sessionId>.jsonl`
   (override with `MOONVANE_SURFACES_DIR`, `packages/core/src/surfaces/history-store.ts`). Reopening a session rehydrates
   closed surface history; History (`src/renderer/history/HistoryView.tsx`) replays recorded surfaces in read-only mode.
+- **Copy DSL.** The stage, under the surface, and History's preview copy a surface as source (`printSurface`,
+  `packages/dsl/src/print.ts`): as it is now, with its patches, not as Claude first wrote it. Its `$data` comes first as
+  a `# $data:` comment, without what its live feeds filled in. `replaces` is left out, since it names a surface of that
+  session.
+- **Save as template.** Beside Copy DSL, it saves the same source to the project kit of the session's folder
+  (`saveTemplate`), in a new file named after the surface's title; a taken name gets a number. New sessions there list
+  it. The folder's first template changes what its project settings load, so the trust card asks about it once more.
 - **Source links.** `source="src/App.tsx:12"` on a `frame` or `part` names the file it mocks up, as a literal path. The
   frame or part shows the file name at its top; a click opens it as `open-file` does. History only names it. Once
   the session has changed that file, Review changes beside it opens Review on Whole session at the file's diff

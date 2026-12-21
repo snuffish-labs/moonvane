@@ -922,3 +922,12 @@
 .kd-ctx-item[data-highlighted][data-destructive] .kd-ctx-keys {
   color: var(--error);
 }
+
+/* Report button: what it says beside itself once it has tried. */
+.kd-report {
+  color: var(--fg-2);
+  font-size: var(--text-sm);
+}
+.kd-report[data-failed] {
+  color: var(--error);
+}

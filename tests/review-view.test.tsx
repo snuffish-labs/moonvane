@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 
 import type { FileDiff } from "@moonvane/core";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { ReviewView } from "../src/renderer/review/ReviewView.js";
 
 afterEach(cleanup);
@@ -74,16 +74,16 @@ describe("commenting on several lines (RX12)", () => {
     ...changed,
     hunks: [{ oldStart: 20, oldLines: 3, newStart: 20, newLines: 4, section: "", lines }],
   };
-  const start = async (send = noSend) => {
+  const start = async (send = noSend, file = longer, whole: () => Promise<string[]> = noLines) => {
     render(
       <ReviewView
-        lines={noLines}
+        lines={whole}
         revert={noRevert}
         open={noOpen}
         sessionId={sid}
         reviewed={done}
         send={send}
-        diff={() => Promise.resolve([longer])}
+        diff={() => Promise.resolve([file])}
         mac
       />,
     );
@@ -157,6 +157,166 @@ describe("commenting on several lines (RX12)", () => {
     expect(picked()).toEqual([]);
     fireEvent.mouseUp(window);
     expect(screen.queryByRole("textbox", { name: /^Comment on/ })).toBeNull();
+  });
+
+  const plus = (text: string) => row(text).querySelector("button.kd-review-add") as HTMLElement;
+  const press = (key: string, shiftKey = false) =>
+    fireEvent.keyDown(document.activeElement as HTMLElement, { key, shiftKey });
+
+  it.each(["Unified", "Split"])("grows and shrinks a range with ⇧↓ and ⇧↑ from a focused +, in %s", async (view) => {
+    await start();
+    fireEvent.click(screen.getByRole("button", { name: view }));
+    act(() => plus("new one").focus());
+    press("ArrowDown", true);
+    press("ArrowDown", true);
+    expect(picked()).toEqual(["new one", "new two", "new three"]);
+    expect(document.activeElement).toBe(plus("new three"));
+    expect(plus("new three").getAttribute("aria-label")).toBe("Comment on lines 21–23");
+    press("ArrowUp", true);
+    expect(picked()).toEqual(["new one", "new two"]);
+    fireEvent.click(document.activeElement as HTMLElement);
+    expect(screen.getByRole("textbox", { name: "Comment on src/a.ts lines 21–22" })).toBeTruthy();
+    expect(picked()).toEqual(["new one", "new two"]);
+  });
+
+  it("keeps a range picked with the keys on its side, and C writes on it", async () => {
+    await start();
+    act(() => plus("old two").focus());
+    // The next line down is an added one: there is no more of the old side.
+    press("ArrowDown", true);
+    expect(document.activeElement).toBe(plus("old two"));
+    press("ArrowUp", true);
+    expect(picked()).toEqual(["old one", "old two"]);
+    press("c");
+    expect(screen.getByRole("textbox", { name: "Comment on src/a.ts lines 21–22" })).toBeTruthy();
+  });
+
+  it("writes on the lines picked with the keys from a mouse click on their +", async () => {
+    await start();
+    act(() => plus("new one").focus());
+    press("ArrowDown", true);
+    const held = plus("new two");
+    fireEvent.mouseDown(held);
+    fireEvent.mouseUp(held);
+    fireEvent.click(held);
+    expect(screen.getByRole("textbox", { name: "Comment on src/a.ts lines 21–22" })).toBeTruthy();
+  });
+
+  it("moves the focus into the box when an empty one is open under the same line", async () => {
+    await start();
+    fireEvent.click(plus("new three"));
+    act(() => plus("new two").focus());
+    press("ArrowDown", true);
+    fireEvent.click(document.activeElement as HTMLElement);
+    expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "Comment on src/a.ts lines 22–23" }));
+  });
+
+  it("lets go of the lines picked with the keys on Esc, or when the focus moves on", async () => {
+    await start();
+    act(() => plus("new one").focus());
+    press("ArrowDown", true);
+    press("Escape");
+    expect(picked()).toEqual([]);
+    expect(document.activeElement).toBe(plus("new two"));
+    press("ArrowDown", true);
+    expect(picked()).toEqual(["new two", "new three"]);
+    act(() => plus("new one").focus());
+    expect(picked()).toEqual([]);
+    press("c");
+    expect(screen.getByRole("textbox", { name: "Comment on src/a.ts line 21" })).toBeTruthy();
+  });
+
+  // Lines 21 and 22 (20 and 21 before) sit in a gap between two hunks.
+  const apart: FileDiff = {
+    ...changed,
+    hunks: [
+      {
+        oldStart: 19,
+        oldLines: 1,
+        newStart: 19,
+        newLines: 2,
+        section: "",
+        lines: [
+          { kind: "del", text: "old top", old: 19 },
+          { kind: "add", text: "top", new: 19 },
+          { kind: "add", text: "top two", new: 20 },
+        ],
+      },
+      {
+        oldStart: 22,
+        oldLines: 1,
+        newStart: 23,
+        newLines: 1,
+        section: "",
+        lines: [
+          { kind: "del", text: "old foot", old: 22 },
+          { kind: "add", text: "foot", new: 23 },
+        ],
+      },
+    ],
+  };
+  const source = [...Array.from({ length: 18 }, () => ""), "top", "top two", "hidden one", "hidden two", "foot", "end"];
+
+  it("opens the gap a range crosses, so every line it covers is marked", async () => {
+    const scrolled = vi.fn();
+    HTMLElement.prototype.scrollIntoView = scrolled;
+    onTestFinished(() => void delete (HTMLElement.prototype as Partial<HTMLElement>).scrollIntoView);
+    const file = await start(noSend, apart, () => Promise.resolve(source));
+    drag("top two", ["foot"]);
+    fireEvent.mouseUp(window);
+    const box = screen.getByRole("textbox", { name: "Comment on src/a.ts lines 20–23" });
+    await vi.waitFor(() => expect(picked()).toEqual(["top two", "hidden one", "hidden two", "foot"]));
+    expect(document.activeElement).toBe(box);
+    // What opened pushed the box down, so it is brought back into view.
+    expect(scrolled.mock.contexts).toEqual([box.closest(".kd-review-box")]);
+    // Only the gap it crosses: the ones above and below stay closed.
+    expect(within(file).getAllByRole("button", { name: /^Show / })).toHaveLength(2);
+  });
+
+  it("opens the gap ⇧↓ crosses, and ⇧↑ then goes through its lines", async () => {
+    const scrolled = vi.fn();
+    HTMLElement.prototype.scrollIntoView = scrolled;
+    onTestFinished(() => void delete (HTMLElement.prototype as Partial<HTMLElement>).scrollIntoView);
+    let done: (lines: string[]) => void = () => undefined;
+    await start(noSend, apart, () => new Promise((resolve) => (done = resolve)));
+    act(() => plus("top").focus());
+    press("ArrowDown", true);
+    press("ArrowDown", true);
+    // Going on while the file is read keeps the + in view once the lines show.
+    press("ArrowUp", true);
+    press("ArrowDown", true);
+    done(source);
+    await vi.waitFor(() => expect(picked()).toEqual(["top", "top two", "hidden one", "hidden two", "foot"]));
+    expect(document.activeElement).toBe(plus("foot"));
+    expect(scrolled.mock.contexts.at(-1)).toBe(plus("foot"));
+    press("ArrowUp", true);
+    expect(picked()).toEqual(["top", "top two", "hidden one", "hidden two"]);
+  });
+
+  it("opens the gap a range of removed lines crosses", async () => {
+    await start(noSend, apart, () => Promise.resolve(source));
+    drag("old top", ["old foot"]);
+    fireEvent.mouseUp(window);
+    expect(screen.getByRole("textbox", { name: "Comment on src/a.ts lines 19–22" })).toBeTruthy();
+    await vi.waitFor(() => expect(picked()).toEqual(["old top", "hidden one", "hidden two", "old foot"]));
+  });
+
+  it("opens the gap a selection crosses when C comments on it", async () => {
+    const file = await start(noSend, apart, () => Promise.resolve(source));
+    select("top two", "foot");
+    window.getSelection()?.getRangeAt(0).selectNodeContents(code("foot"));
+    window.getSelection()?.getRangeAt(0).setStart(code("top two"), 0);
+    fireEvent.keyDown(file, { key: "c" });
+    await vi.waitFor(() => expect(picked()).toEqual(["top two", "hidden one", "hidden two", "foot"]));
+  });
+
+  it("opens no gap for a comment on one line", async () => {
+    const lines = vi.fn(() => Promise.resolve(source));
+    await start(noSend, apart, lines);
+    drag("top two", []);
+    fireEvent.mouseUp(window);
+    expect(screen.getByRole("textbox", { name: "Comment on src/a.ts line 20" })).toBeTruthy();
+    expect(lines).not.toHaveBeenCalled();
   });
 
   it("keeps a range on the side it started on", async () => {

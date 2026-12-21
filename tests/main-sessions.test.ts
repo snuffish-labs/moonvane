@@ -465,6 +465,16 @@ describe("serveSessions History channels", () => {
     expect(h.searchHistory).toHaveBeenCalledTimes(1);
   });
 
+  it("saves a surface to the kit of a folder main handed out, and of no other", async () => {
+    const h = createHarness();
+    const dsl = 'surface "s" title="Cache" { text "Hi" }';
+    expect(() => h.invoke("surface:save-template", h.repoB, dsl)).toThrow(/isn't a folder you picked/);
+    await h.invoke("history:list");
+    expect(() => h.invoke("surface:save-template", h.repoB, 7)).toThrow(/must be a string/);
+    expect(h.invoke("surface:save-template", h.repoB, dsl)).toBe(".moonvane/surfaces/cache.kdl");
+    expect(readFileSync(join(h.repoB, ".moonvane/surfaces/cache.kdl"), "utf8")).toBe(dsl);
+  });
+
   it("hands the page the past decisions and screens", async () => {
     const h = createHarness();
     expect(await h.invoke("history:decisions")).toBe(h.surfaces.decisions);

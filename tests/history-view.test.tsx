@@ -397,6 +397,27 @@ describe("History", () => {
     );
   });
 
+  it("copies the shown surface's DSL", async () => {
+    const [api] = sessions as [PastSession];
+    render(
+      <HistoryView
+        handoff={handoffFake()}
+        history={fakeHistory([], [{ ...api, decisions: 1 }], [], [decided(api, "Rate limiter", 3)])}
+        mac
+        now={NOW}
+        project={null}
+        onReopened={vi.fn()}
+      />,
+    );
+    await screen.findByRole("button", { name: /^Fix the Safari/ });
+    fireEvent.click(screen.getByRole("radio", { name: "Decisions" }));
+    const writeText = vi.fn(async (_text: string) => {});
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    fireEvent.click(await screen.findByRole("button", { name: "Copy DSL" }));
+    expect((await screen.findByRole("status")).textContent).toBe("Copied.");
+    expect(writeText.mock.calls[0]?.[0]).toBe('surface id="s"\n');
+  });
+
   it("lists the repository's sessions and decisions under This project, its worktrees' included", async () => {
     const [main, dots] = sessions as [PastSession, PastSession];
     const tree = { ...stored(3, "Settle the limiter", "/w/trees/limiter", 5, 0, 1), repository: main.cwd };

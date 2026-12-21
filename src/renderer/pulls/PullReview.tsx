@@ -1205,6 +1205,7 @@ function keysFor(chapters: boolean, lens: "files" | "chapters", focus: FocusOn, 
     ],
     line: [
       ["↵", "comment"],
+      ["⇧↑ ⇧↓", "more lines"],
       ["V", "viewed"],
       ["N", "next suggestion"],
       [modKey(mac, "L"), "ask Claude"],
