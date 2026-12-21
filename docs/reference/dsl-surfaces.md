@@ -127,13 +127,14 @@ A surface with `feeds=["<name>"]` shows live data that MoonVane reads itself, wi
 
 | Feed | `$data` | Value |
 | --- | --- | --- |
-| `git.status` | `$data.git.status` | `branch` (null on a detached HEAD), `changed` (the number of changed files) and `files`, the first 200 as `{ path, state }`. `path` is from the repository's root; `state` is `modified`, `added`, `deleted`, `renamed`, `untracked` or `conflicted`. |
+| `git.status` | `$data.git.status` | `branch` (null on a detached HEAD), `changed` (the number of changed files) and `files`, the first 200 as `{ id, path, state }`. `path` is from the session's folder, absolute for a file outside it; `id` is the same path, so a comment on a file follows it when its state changes; `state` is `modified`, `added`, `deleted`, `renamed`, `untracked` or `conflicted`. |
 
 - **When it reads.** `SurfaceFeeds` (`packages/core/src/surfaces/feeds.ts`) reads when the surface opens, then 3 seconds
   after each read, in the session's folder. It stops when the surface closes or a patch takes the feed out of `feeds`.
-- **What it sends.** Only a value that changed, as a `STATE_DELTA` to `/surfaces/<id>/git/status`. The surface's `rev`
+- **What it sends.** Only a value other than the one the surface holds, so it also puts back what a patch wrote over, as a `STATE_DELTA` to `/surfaces/<id>/git/status`. The surface's `rev`
   stays, and so does `Running <action>…`.
 - **When a read fails,** as in a folder without git, the value is `{ error }`, and it tries again.
+- **Revisions.** Diff, and *Changed* on a carried-over comment, leave out what a feed read since the last revision.
 - `feeds` is a list written out. A name that isn't in the table, or a `$data` binding, is an `invalid-feed` error.
 
 History keeps the data a surface last showed; a replay doesn't read feeds.

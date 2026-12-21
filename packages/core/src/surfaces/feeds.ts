@@ -1,4 +1,4 @@
-// Live host data for open surfaces: reads each feed a surface names on a timer and pushes what changed into `$data`,
+// Live host data for open surfaces: reads each feed a surface names on a timer and pushes it into `$data`,
 // with no turn for Claude ([decision 0045](../../../../docs/decisions/0045-surface-feeds.md)).
 
 import type { FeedName, JsonValue } from "@moonvane/dsl";
@@ -26,8 +26,7 @@ export type SurfaceFeedsOptions = {
 
 /** Reads only while a surface shows a feed, and each feed once however many surfaces show it. */
 export class SurfaceFeeds {
-  /** Per surface, each feed it shows with the JSON it last got, or null before the first. */
-  private watched = new Map<string, Map<FeedName, string | null>>();
+  private watched = new Map<string, readonly FeedName[]>();
   private timer: unknown = null;
   private reading = false;
   private readAgain = false;
@@ -42,8 +41,8 @@ export class SurfaceFeeds {
       if (this.watched.size === 0) this.clearTimer();
       return;
     }
-    this.watched.set(id, new Map(names.map((name) => [name, before?.get(name) ?? null])));
-    if (names.some((name) => !before?.has(name))) void this.readAll();
+    this.watched.set(id, names);
+    if (names.some((name) => !before?.includes(name))) void this.readAll();
   }
 
   private clearTimer(): void {
@@ -60,7 +59,7 @@ export class SurfaceFeeds {
     this.reading = true;
     do {
       this.readAgain = false;
-      const names = new Set([...this.watched.values()].flatMap((feeds) => [...feeds.keys()]));
+      const names = new Set([...this.watched.values()].flat());
       await Promise.all([...names].map((name) => this.readOne(name)));
     } while (this.readAgain);
     this.reading = false;
@@ -71,11 +70,6 @@ export class SurfaceFeeds {
     const value = await this.opts.read(name).catch((err: unknown) => ({
       error: err instanceof Error ? err.message : String(err),
     }));
-    const json = JSON.stringify(value);
-    for (const [id, feeds] of this.watched) {
-      if (!feeds.has(name) || feeds.get(name) === json) continue;
-      feeds.set(name, json);
-      this.opts.push(id, name, value);
-    }
+    for (const [id, names] of this.watched) if (names.includes(name)) this.opts.push(id, name, value);
   }
 }

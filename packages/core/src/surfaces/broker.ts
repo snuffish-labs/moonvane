@@ -7,6 +7,7 @@ import {
   type DslNode,
   extractSurfaceSummary,
   type FeedName,
+  feedPointer,
   type JsonObject,
   type JsonPatchOp,
   type JsonValue,
@@ -304,14 +305,17 @@ export class SurfaceBroker {
   }
 
   /**
-   * Puts a feed's new value in an open surface's `$data`, at the feed's name (`git.status` is `/git/status`). Only a
-   * state delta goes out: a surface patch would tell the renderer that Claude handled the action it waits on.
+   * Puts a feed's value in an open surface's `$data`; one it already shows sends nothing. Only a state delta goes
+   * out: a surface patch would tell the renderer that Claude handled the action it waits on.
    */
   feed(id: string, name: FeedName, value: JsonValue): void {
     const entry = this.live.get(id);
     if (!entry) return;
-    const path = `/${name.replaceAll(".", "/")}`;
-    entry.data = applyJsonPatch(entry.data, [{ op: "add", path, value }]);
+    const path = feedPointer(name);
+    const data = applyJsonPatch(entry.data, [{ op: "add", path, value }]);
+    // Compared with what the surface holds, not with the last read: a patch may have written over it.
+    if (JSON.stringify(data) === JSON.stringify(entry.data)) return;
+    entry.data = data;
     this.remember(entry);
     const surfaceKey = id.replaceAll("~", "~0").replaceAll("/", "~1");
     this.events.onChunk(

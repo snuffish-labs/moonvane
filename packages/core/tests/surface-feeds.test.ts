@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { FeedName, JsonValue } from "@moonvane/dsl";
@@ -58,10 +58,10 @@ describe("gitStatus", () => {
     expect(status.changed).toBe(4);
     expect([...status.files].sort((a, b) => a.path.localeCompare(b.path))).toEqual(
       [
-        { path: "? c.txt", state: "renamed" },
-        { path: "a file.txt", state: "modified" },
-        { path: "new.txt", state: "untracked" },
-        { path: "staged.txt", state: "added" },
+        { id: "? c.txt", path: "? c.txt", state: "renamed" },
+        { id: "a file.txt", path: "a file.txt", state: "modified" },
+        { id: "new.txt", path: "new.txt", state: "untracked" },
+        { id: "staged.txt", path: "staged.txt", state: "added" },
       ].sort((a, b) => a.path.localeCompare(b.path)),
     );
   });
@@ -82,10 +82,28 @@ describe("gitStatus", () => {
       branch: null,
       changed: 2,
       files: [
-        { path: "b.txt", state: "deleted" },
-        { path: "a file.txt", state: "conflicted" },
+        { id: "b.txt", path: "b.txt", state: "deleted" },
+        { id: "a file.txt", path: "a file.txt", state: "conflicted" },
       ],
     });
+  });
+
+  it("lists the files of a new folder, whatever the user's git config hides", async () => {
+    const cwd = repo();
+    git(cwd, "config", "status.showUntrackedFiles", "no");
+    mkdirSync(join(cwd, "new"));
+    writeFileSync(join(cwd, "new", "a.txt"), "");
+    writeFileSync(join(cwd, "new", "b.txt"), "");
+    expect((await gitStatus(cwd)).files.map((f) => f.path)).toEqual(["new/a.txt", "new/b.txt"]);
+  });
+
+  it("gives paths open-file can open from a subfolder, absolute for a file outside it", async () => {
+    const root = repo();
+    const cwd = join(root, "packages", "core");
+    mkdirSync(cwd, { recursive: true });
+    writeFileSync(join(cwd, "in.ts"), "");
+    writeFileSync(join(root, "out.ts"), "");
+    expect((await gitStatus(cwd)).files.map((f) => f.path)).toEqual([join(root, "out.ts"), "in.ts"]);
   });
 
   it("counts every file but lists at most 200", async () => {
@@ -105,26 +123,23 @@ describe("SurfaceFeeds", () => {
     return { feeds: new SurfaceFeeds({ read, push, clock }), read, push, timers, tick };
   }
 
-  it("reads once for all the surfaces that show a feed and pushes only what changed", async () => {
+  it("reads once for all the surfaces that show a feed, and at once for a new one", async () => {
     const { feeds, read, push, timers, tick } = setup();
     feeds.watch("one", ["git.status"]);
     await vi.waitFor(() => expect(timers.size).toBe(1));
     expect(push.mock.calls).toEqual([["one", "git.status", { changed: 0 }]]);
 
-    // A second surface doesn't wait for the timer, and the first gets nothing it already has.
+    // A second surface doesn't wait for the timer.
     feeds.watch("two", ["git.status"]);
-    await vi.waitFor(() => expect(push).toHaveBeenCalledTimes(2));
-    expect(push.mock.calls[1]).toEqual(["two", "git.status", { changed: 0 }]);
     await vi.waitFor(() => expect(timers.size).toBe(1));
+    expect(push).toHaveBeenLastCalledWith("two", "git.status", { changed: 0 });
+    expect(read).toHaveBeenCalledTimes(2);
 
+    push.mockClear();
     tick();
     await vi.waitFor(() => expect(timers.size).toBe(1));
     expect(read).toHaveBeenCalledTimes(3);
-    expect(push).toHaveBeenCalledTimes(2);
-
-    read.mockResolvedValue({ changed: 1 });
-    tick();
-    await vi.waitFor(() => expect(push).toHaveBeenCalledTimes(4));
+    expect(push.mock.calls.map(([id]) => id)).toEqual(["one", "two"]);
   });
 
   it("stops reading when the last surface closes, also in the middle of a read", async () => {
@@ -181,8 +196,8 @@ describe("a surface with feeds in a session", () => {
       branch: "main",
       changed: 2,
       files: [
-        { path: "b.txt", state: "deleted" },
-        { path: "c.txt", state: "untracked" },
+        { id: "b.txt", path: "b.txt", state: "deleted" },
+        { id: "c.txt", path: "c.txt", state: "untracked" },
       ],
     };
     expect(chunks()[0]).toMatchObject({
@@ -192,7 +207,16 @@ describe("a surface with feeds in a session", () => {
     // A tab that connects later gets the same data in its snapshot.
     expect(broker.snapshot()[0]?.data).toEqual({ note: "kept", git: { status: value } });
 
+    // The same value again sends nothing, unless a patch wrote over it.
     await vi.waitFor(() => expect(timers.size).toBe(1));
+    tick();
+    await vi.waitFor(() => expect(timers.size).toBe(1));
+    expect(chunks()).toHaveLength(1);
+    broker.patch('patch "tree" { data /git/status/branch = "x" }');
+    tick();
+    await vi.waitFor(() => expect(timers.size).toBe(1));
+    expect(broker.snapshot()[0]?.data).toEqual({ note: "kept", git: { status: value } });
+
     expect(broker.patch('patch "tree" { set @tree.feeds [] }')).toMatchObject({ ok: true, missing: [] });
     expect(timers.size).toBe(0);
   });

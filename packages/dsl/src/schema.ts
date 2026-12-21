@@ -358,6 +358,11 @@ export function surfaceFeeds(surface: DslNode): FeedName[] {
   return [...new Set(feeds.items.map(asTextValue).filter(isFeedName))];
 }
 
+/** Where in `$data` a feed's value goes: its own name, so `git.status` is `/git/status`. */
+export function feedPointer(name: FeedName): string {
+  return `/${name.replaceAll(".", "/")}`;
+}
+
 /** Feeds are a fixed list written out, so a surface can never name a command or a feed that isn't there. */
 function validateFeeds(ctx: ValidateCtx, node: DslNode): void {
   const feeds = node.kind === "surface" ? node.props.feeds : undefined;

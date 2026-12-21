@@ -34,6 +34,7 @@ export {
   extractSurfaceSummary,
   FEED_NAMES,
   type FeedName,
+  feedPointer,
   PRIMITIVE_NAMES,
   PRIMITIVE_SPECS,
   type PrimitiveSpec,
