@@ -83,9 +83,11 @@ the root or a package's root) skips the builds and tests (`scripts/ci-scope.ts`)
 the workflow included, runs them all. A push to `main` always runs everything. A newer push to a pull request cancels
 its older run; runs on `main` are never cancelled, so every merge is checked.
 
-Branch protection also requires a pull request to be up to date with `main` before it merges, so two pull requests
-that pass on their own can't break `main` together. When one falls behind, auto-merge waits: merge `main` in (or
-`gh api -X PUT repos/snuffish/kladler/pulls/<n>/update-branch`) and its CI runs again.
+`main` has a merge queue, so two pull requests that pass on their own can't break `main` together. Auto-merge
+(`gh pr merge --auto --squash`) puts a green pull request in the queue; the queue runs the whole workflow
+(`merge_group`) on the pull request on top of the latest `main` and the PRs ahead of it, and squash-merges it when
+`check` passes. A pull request doesn't need to be up to date with `main` to join the queue. One that conflicts with
+`main` still has to merge `main` in and resolve it first; one that fails in the queue leaves it, and has to be queued again once fixed.
 
 ### App launch
 
