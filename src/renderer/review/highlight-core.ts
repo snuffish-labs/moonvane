@@ -48,8 +48,7 @@ const ROLES: [CodeRole, string[]][] = [
   ["comment", ["comment", "punctuation.definition.comment"]],
 ];
 
-// The names declarations give. A theme rule can't carry a flag, so these underline, and the underline becomes `decl`;
-// C# scopes a call's name like a method's, so a call is told apart later (enclosing.ts, symbols.ts).
+// The names declarations give. A theme rule can't carry a flag, so these underline, and the underline becomes `decl`.
 const DECLARATIONS = [
   "entity.name.type.class",
   "entity.name.type.interface",
@@ -63,8 +62,11 @@ const DECLARATIONS = [
   "meta.definition.function entity.name.function",
   "meta.definition.variable entity.name.function",
   "meta.function.python entity.name.function",
-  "entity.name.function.cs",
 ];
+// C#, in a Razor page too, scopes a call's name like a method's, so a call is told apart later (enclosing.ts, symbols.ts):
+// bold as well, which becomes `maybe`.
+const MAYBE_DECLARATION = "entity.name.function.cs";
+const BOLD = 2;
 const UNDERLINE = 4;
 
 const PLAIN = "var(--fg)";
@@ -76,6 +78,7 @@ const THEME: ThemeRegistration = {
   settings: [
     ...ROLES.map(([role, scope]) => ({ scope, settings: { foreground: `var(--code-${role})` } })),
     { scope: DECLARATIONS, settings: { fontStyle: "underline" } },
+    { scope: MAYBE_DECLARATION, settings: { fontStyle: "bold underline" } },
   ],
 };
 const ROLE_OF = new Map<string, CodeRole>(ROLES.map(([role]) => [`var(--code-${role})`, role]));
@@ -110,8 +113,9 @@ async function grammarFor(lang: string): Promise<HighlighterCore> {
 /** A Shiki token as ours: its role from its colour, and `decl` from the underline the declarations' rule gives. */
 function tokenOf(t: { content: string; color?: string; fontStyle?: number }): Token {
   const role = t.color ? ROLE_OF.get(t.color) : undefined;
-  const decl = (t.fontStyle ?? 0) & UNDERLINE;
-  return { text: t.content, ...(role ? { role } : {}), ...(decl ? { decl: true } : {}) };
+  const style = t.fontStyle ?? 0;
+  const decl = style & UNDERLINE ? (style & BOLD ? ("maybe" as const) : true) : undefined;
+  return { text: t.content, ...(role ? { role } : {}), ...(decl ? { decl } : {}) };
 }
 
 /** The text's lines as tokens with their roles; a token joins the one before it when its role and `decl` match. */
