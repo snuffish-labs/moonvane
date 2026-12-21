@@ -12,6 +12,7 @@ import type { PastDecision, PastScreen, PastSession, WindowControlAction } from 
 import type { Log } from "./log.js";
 import { FIND_MAX } from "./main-settings.js";
 import type { Plans } from "./plans.js";
+import { repositoryOf } from "./repository.js";
 import type { ReviewScope, Reviews } from "./review.js";
 import type { Sessions } from "./sessions.js";
 import type { OpenAt } from "./settings.js";
@@ -298,7 +299,7 @@ export function serveSessions<
     const { counts } = readSurfaces();
     return past.map((s) => {
       const c = counts.get(s.sessionId);
-      return { ...s, screens: c?.screens ?? 0, decisions: c?.decisions ?? 0 };
+      return { ...s, screens: c?.screens ?? 0, decisions: c?.decisions ?? 0, repository: repositoryOf(s.cwd) };
     });
   };
 

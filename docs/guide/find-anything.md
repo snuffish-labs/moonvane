@@ -15,6 +15,22 @@ commands and every row in Settings. Pull requests show once Azure DevOps is sign
 search only them: `!1482` finds pull request 1482, and ↵ opens it in Pull requests. Tab and ⇧Tab step through the tabs above the results, one per group. Sessions list the one you saw last
 first, so ⌘K then ↵ goes back to it.
 
+## Go to a file, symbol or line of a pull request
+
+While you review a pull request, press ⌘P and type:
+
+| Type | To go to |
+| --- | --- |
+| Part of a file's name or path, such as `worker` or `pay/pol` | That file |
+| `@`, then part of a name | A function, class or type the pull request adds or changes |
+| `:` and a number, such as `:42` | That line of the file in view, or the nearest line the diff shows |
+
+↵ goes there and closes the palette. ⌘↵ goes there and keeps it open, to look at several places in a row. ⌘P does
+nothing while you type in a text field: press Esc first.
+
+Symbols come from the code's colours, which tell declarations apart in C#, TypeScript, JavaScript and Python. In other
+languages the list may be short or empty.
+
 ## Go there without the palette
 
 The command line (`:`), the leader (Space, then N for Needs you or Y for History) and hints (F) get you to the same
@@ -27,11 +43,16 @@ places from the keyboard. [Use the keyboard](use-the-keyboard.md) shows each.
 
 1. Press ⌘Y for History.
 2. Type to search titles, transcripts, handoffs and screens. Filter with **Sessions**, **Plans**, **Screens**,
-   **Decisions** or **This project**; a filter shows once there is something under it.
+   **Decisions** or **This project** (the repository you were last in, its worktrees included); a filter shows once
+   there is something under it.
 3. Pick a row with J and K. The preview shows how the session started and how it ended.
 4. Press **Reopen** (↵) to go on in the same conversation, or **Continue in a new session** (⌘↵) to start a new one
    from a copy of it. The old conversation stays as it was. **Back to CLI** copies the command that resumes the
    session in a terminal instead.
+
+A decision is a question you answered on a surface. **Decisions** lists what you picked for each, in every repository.
+Search finds one by its topic, an option, the reason, the cost or the note you wrote, and the preview shows the surface
+as it was.
 
 Right-click a session's row, or focus it and press ⇧F10, for **Reopen** (↵), **Continue in a new session** (⌘↵),
 **Back to CLI** and **Archive** (**Restore** under **Archived**). The menu acts on the row you clicked, even when the

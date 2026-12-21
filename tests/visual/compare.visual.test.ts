@@ -41,6 +41,7 @@ const past: PastSession[] = [
   gitBranch: "main",
   screens: 0,
   decisions: 0,
+  repository: cwd,
 }));
 
 /** The V-History board's past sessions, newest first: title, folder, minutes ago and screens shown. */
@@ -59,6 +60,7 @@ const historyPast: PastSession[] = [
   gitBranch: null,
   screens: Number(screens),
   decisions: 0,
+  repository: String(cwd),
 }));
 
 /** The C-queue board's sessions, in its sidebar's order. */
@@ -282,6 +284,7 @@ const planPast: PastSession[] = [
   gitBranch: "checkout-rewrite",
   screens: 0,
   decisions: 0,
+  repository: "/Users/me/work/shop-web",
 }));
 const pastPlan: PastPlan = {
   file: "docs/plan.md",

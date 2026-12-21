@@ -5,6 +5,7 @@ import type { FileDiff } from "@moonvane/core";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { pullsCount, pullsStatus, pullsWords } from "../src/renderer/pulls/count.js";
+import { GoTo } from "../src/renderer/pulls/GoTo.js";
 import { readOpened } from "../src/renderer/pulls/opened.js";
 import { nextToReview, PullsView, sourceOf } from "../src/renderer/pulls/PullsView.js";
 import { windowOf } from "./setup-ui-sdk.js";
@@ -1939,6 +1940,7 @@ describe("the pull request inbox", () => {
       "Esc pull requests",
       "? all keys",
     ]);
+    fireEvent.click(screen.getByRole("button", { name: /^Suggested comment/ }));
     act(() => screen.getByRole("button", { name: /^Add to my review/ }).focus());
     expect(foot()).toEqual(["A add", "E edit", "X discard", "N next", "? all keys"]);
     // X takes the card away with the focus in it: the foot goes back to the diffs' keys.
@@ -1950,7 +1952,7 @@ describe("the pull request inbox", () => {
     const walk = screen.getByRole("navigation", { name: "Changed files" });
     const row = within(walk).getByRole("button", { name: /pay\.ts/ });
     act(() => row.focus());
-    expect(foot()).toEqual(["↵ open", "V viewed", "? all keys"]);
+    expect(foot()).toEqual(["↵ open", "V viewed", "CtrlP go to file", "? all keys"]);
     // V there marks the row's file.
     const viewed = () => within(walk).getByRole<HTMLInputElement>("checkbox", { name: "Viewed src/pay.ts" });
     expect(viewed().checked).toBe(false);
@@ -2059,7 +2061,7 @@ describe("the pull request inbox", () => {
       landed: null,
       zen: false,
     });
-    fireEvent.click(screen.getByRole("button", { name: /^Add to my review/ }));
+    fireEvent.keyDown(screen.getByRole("button", { name: /^Suggested comment/ }), { key: "a" });
     expect(onReviewing).toHaveBeenLastCalledWith({
       id: 1,
       title: pull(1, "waiting").title,
@@ -2595,7 +2597,7 @@ describe("the pull request inbox", () => {
     expect(within(file).getByText("Retry declined cards too?")).toBeTruthy();
     const others = screen.getByRole("region", { name: "Claude's other suggestions" });
     expect(others.textContent).toContain("src/pay.ts, line 40");
-    expect(screen.getAllByText("Suggested comment · draft, only you see it")).toHaveLength(2);
+    expect(screen.getAllByText("Suggested comment")).toHaveLength(2);
 
     const review = screen.getByRole("region", { name: "Review !31" });
     // A letter typed in a box is text, not a key.
@@ -2604,10 +2606,13 @@ describe("the pull request inbox", () => {
     fireEvent.keyDown(box, { key: "a" });
     expect(screen.queryByText(/draft comment ·/)).toBeNull();
     box.remove();
+    // With none current, A opens the first folded one, to read; then it adds it.
     fireEvent.keyDown(review, { key: "a" });
+    expect(screen.getByText("Your review: 0 comments drafted")).toBeTruthy();
+    fireEvent.keyDown(document.activeElement ?? review, { key: "a" });
     expect(screen.getByText("Your review: 1 comment drafted")).toBeTruthy();
     expect(within(file).getByText("Retry declined cards too?").closest(".kd-review-suggestion")).toBeNull();
-    expect(screen.getAllByText("Suggested comment · draft, only you see it")).toHaveLength(1);
+    expect(screen.getAllByText("Suggested comment")).toHaveLength(1);
 
     fireEvent.keyDown(review, { key: "n" });
     expect(document.activeElement?.textContent).toContain("Log the retry count.");
@@ -2618,7 +2623,89 @@ describe("the pull request inbox", () => {
     // Back in the inbox and in again: handled suggestions don't come back for this push.
     fireEvent.click(screen.getByRole("button", { name: /Pull requests/ }));
     await open();
-    expect(screen.queryByText("Suggested comment · draft, only you see it")).toBeNull();
+    expect(screen.queryByText("Suggested comment")).toBeNull();
+  });
+
+  it("folds each suggestion to one line under its line, marks the line with a Spark, and opens only the current one", async () => {
+    const comments = [
+      { path: "src/pay.ts", line: 3, text: "Retry declined cards too?" },
+      { path: "src/pay.ts", line: 4, text: "Log the retry count." },
+      { path: "src/pay.ts", line: 40, text: "Off the diff." },
+    ];
+    const read = { summary: "", order: [], comments, signals: null, chapters: null, scene: null, props: [] };
+    const lines = [
+      { kind: "del" as const, old: 3, text: "pay(card)" },
+      { kind: "add" as const, new: 3, text: "retry(() => pay(card))" },
+      { kind: "add" as const, new: 4, text: "log(card)" },
+      { kind: "add" as const, new: 5, text: "done()" },
+    ];
+    const hunk = { oldStart: 3, oldLines: 1, newStart: 3, newLines: 3, section: "", lines };
+    render(
+      <PullsView
+        onReviewing={() => undefined}
+        inbox={synced([pull(33, "waiting", { firstRead: { state: "read", read } })])}
+        now={NOW}
+        onSignIn={vi.fn()}
+        diff={() => Promise.resolve([{ ...changed, hunks: [hunk] }])}
+        iterations={noIterations}
+        yours={noYours}
+        open={null}
+        onOpened={() => undefined}
+        pushRead={() => Promise.reject(new Error("No read"))}
+        ask={() => Promise.reject(new Error("No answer"))}
+        lines={noLines}
+        threads={noThreads}
+        post={noPost}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+    const file = await screen.findByRole("article", { name: "src/pay.ts" });
+    const folded = () => within(file).queryAllByRole("button", { name: /^Suggested comment/ });
+    const opened = () =>
+      within(file)
+        .queryByRole("button", { name: /^Add to my review/ })
+        ?.closest("section");
+    const marked = () =>
+      [...file.querySelectorAll(".kd-review-row:has(.kd-review-mark .kd-spark)")].map(
+        (row) => row.querySelector("code")?.textContent,
+      );
+    const press = (key: string) => fireEvent.keyDown(document.activeElement ?? document.body, { key });
+    expect(folded().map((b) => b.textContent)).toEqual([
+      "Suggested commentRetry declined cards too?",
+      "Suggested commentLog the retry count.",
+    ]);
+    expect(opened()).toBeUndefined();
+    expect(marked()).toEqual(["retry(() => pay(card))", "log(card)"]);
+    // The one the diff doesn't show stays whole above the files.
+    const others = screen.getByRole("region", { name: "Claude's other suggestions" });
+    expect(within(others).getByRole("button", { name: /^Add to my review/ })).toBeTruthy();
+
+    // N opens the next and folds the last; so does a click. The opened card scrolls into view, by Chromium's
+    // scrollIntoView, which returns a promise.
+    const scrolled: Element[] = [];
+    const spy = vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(function (this: Element) {
+      scrolled.push(this);
+      return Promise.resolve() as never;
+    });
+    press("n");
+    expect(opened()?.textContent).toContain("Retry declined cards too?");
+    expect(document.activeElement).toBe(opened());
+    press("n");
+    expect(opened()?.textContent).toContain("Log the retry count.");
+    expect(folded().map((b) => b.textContent)).toEqual(["Suggested commentRetry declined cards too?"]);
+    fireEvent.click(folded()[0] as HTMLElement);
+    expect(opened()?.textContent).toContain("Retry declined cards too?");
+    expect(document.activeElement).toBe(opened());
+    expect(scrolled.at(-1)).toBe(opened());
+    spy.mockRestore();
+
+    // A on a folded one adds that one, not the one that is open, and its line loses its Spark.
+    act(() => folded()[0]?.focus());
+    press("a");
+    expect(screen.getByText("Your review: 1 comment drafted")).toBeTruthy();
+    expect(within(file).getByText("Log the retry count.").closest(".kd-comment")?.textContent).toContain("You · draft");
+    expect(opened()?.textContent).toContain("Retry declined cards too?");
+    expect(marked()).toEqual(["retry(() => pay(card))"]);
   });
 
   it("adds a suggested comment as you edited it", async () => {
@@ -2651,7 +2738,8 @@ describe("the pull request inbox", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
     const file = await screen.findByRole("article", { name: "src/pay.ts" });
-    fireEvent.click(within(file).getByRole("button", { name: /Edit/ }));
+    // E on the folded suggestion opens it to edit.
+    fireEvent.keyDown(within(file).getByRole("button", { name: /^Suggested comment/ }), { key: "e" });
     const box = within(file).getByRole("textbox", { name: "Edit the suggestion on src/pay.ts line 3" });
     fireEvent.change(box, { target: { value: "Should a declined card retry?" } });
     fireEvent.keyDown(box, { key: "Enter", metaKey: true });
@@ -3129,6 +3217,129 @@ describe("a pull request row's menu", () => {
   });
 });
 
+describe("going to a file, symbol or line of a review with ⌘P (RX8)", () => {
+  const added: FileDiff = {
+    ...changed,
+    path: "src/queue.ts",
+    status: "added",
+    blob: "q1",
+    added: 2,
+    removed: 0,
+    hunks: [
+      {
+        oldStart: 0,
+        oldLines: 0,
+        newStart: 1,
+        newLines: 2,
+        section: "",
+        lines: [
+          { kind: "add", new: 1, text: "// The retries that wait." },
+          { kind: "add", new: 2, text: "export class RetryQueue {}" },
+        ],
+      },
+    ],
+  };
+  const chapter = (title: string, path: string) => ({ title, story: "", note: "", paths: [path], minutes: 1 });
+  const firstRead: InboxPull["firstRead"] = {
+    state: "read",
+    read: {
+      summary: "",
+      order: [],
+      comments: [],
+      signals: null,
+      chapters: [chapter("Payments", "src/pay.ts"), chapter("The queue", "src/queue.ts")],
+      scene: null,
+      props: [],
+    },
+  };
+  const start = async () => {
+    render(
+      <PullsView
+        onReviewing={() => undefined}
+        inbox={synced([pull(801, "waiting", { firstRead })])}
+        now={NOW}
+        onSignIn={vi.fn()}
+        diff={() => Promise.resolve([changed, added])}
+        iterations={noIterations}
+        yours={noYours}
+        open={null}
+        onOpened={() => undefined}
+        pushRead={() => Promise.reject(new Error("No read"))}
+        ask={() => Promise.reject(new Error("No answer"))}
+        lines={noLines}
+        threads={noThreads}
+        post={noPost}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+    await screen.findByRole("article", { name: "src/pay.ts" });
+    return screen.getByRole("region", { name: "Review !801" });
+  };
+  const type = (value: string) => {
+    fireEvent.keyDown(document.body, { key: "p", ctrlKey: true });
+    fireEvent.change(screen.getByRole("combobox"), { target: { value } });
+  };
+
+  it("opens a file of another chapter in Files from Chapters and closes; Ctrl↵ keeps the palette", async () => {
+    const review = await start();
+    // Narrowed to the first chapter, then in the Chapters lens: neither shows src/queue.ts.
+    fireEvent.keyDown(review, { key: "C", shiftKey: true });
+    fireEvent.keyDown(review, { key: "Enter" });
+    expect(screen.queryByRole("article", { name: "src/queue.ts" })).toBeNull();
+    fireEvent.keyDown(review, { key: "C", shiftKey: true });
+    type("queue");
+    fireEvent.keyDown(screen.getByRole("combobox"), { key: "Enter", ctrlKey: true });
+    expect(await screen.findByRole("article", { name: "src/queue.ts", hidden: true })).toBeTruthy();
+    expect(screen.getByRole("dialog", { name: "Go to" })).toBeTruthy();
+    fireEvent.keyDown(screen.getByRole("combobox"), { key: "Enter" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("article", { name: "src/queue.ts" })));
+  });
+
+  it("unfolds a hunk zc folded when it goes to a line in it", async () => {
+    await start();
+    const file = screen.getByRole("article", { name: "src/queue.ts" });
+    (file.querySelector(".kd-review-hunk-head") as HTMLElement).focus();
+    fireEvent.keyDown(document.activeElement as HTMLElement, { key: "z" });
+    fireEvent.keyDown(document.activeElement as HTMLElement, { key: "c" });
+    expect(within(file).queryByRole("button", { name: "Comment on line 2" })).toBeNull();
+    type("@retry");
+    await screen.findByRole("option", { name: /RetryQueue/ });
+    fireEvent.keyDown(screen.getByRole("combobox"), { key: "Enter" });
+    await waitFor(() =>
+      expect(document.activeElement).toBe(within(file).getByRole("button", { name: "Comment on line 2" })),
+    );
+  });
+
+  it("lands on a symbol's line, unfolding a file marked viewed until V folds it again", async () => {
+    const review = await start();
+    fireEvent.click(within(review).getAllByRole("checkbox", { name: "Viewed src/queue.ts" })[0] as HTMLElement);
+    expect(screen.queryByRole("button", { name: "Comment on line 2" })).toBeNull();
+    type("@retry");
+    await screen.findByRole("option", { name: /RetryQueue/ });
+    fireEvent.keyDown(screen.getByRole("combobox"), { key: "Enter" });
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Comment on line 2" })));
+    // Marked not viewed, then viewed: it folds as any other file.
+    const line = () => screen.queryByRole("button", { name: "Comment on line 2" });
+    fireEvent.keyDown(line() as HTMLElement, { key: "v" });
+    fireEvent.keyDown(screen.getByRole("article", { name: "src/queue.ts" }), { key: "v" });
+    expect(line()).toBeNull();
+  });
+
+  it("says there are no files yet while the changes are read", async () => {
+    render(
+      <GoTo id={801} files={[]} chapters={null} current={undefined} lines={noLines} onGo={vi.fn()} onClose={vi.fn()} />,
+    );
+    expect(screen.getByText("There are no files to go to yet.")).toBeTruthy();
+  });
+
+  it("doesn't open from a text field", async () => {
+    await start();
+    fireEvent.keyDown(document.querySelector(".kd-ask-input") as HTMLElement, { key: "p", ctrlKey: true });
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+});
+
 describe("moving through a review by motions (RX13)", () => {
   const hunk = (at: number, text: string) => ({
     oldStart: at,
@@ -3217,6 +3428,8 @@ describe("moving through a review by motions (RX13)", () => {
     keys("]", "s");
     expect(at()?.closest("[data-suggestion]")).toBeTruthy();
     expect(landed()).toBe("suggestion 1 of 1");
+    // Landing on a folded suggestion opens it.
+    expect(at()?.textContent).toContain("Add to my review");
     expect(at()?.closest(".kd-review-file")?.getAttribute("aria-label")).toBe("src/b.ts");
   });
 

@@ -36,7 +36,7 @@ flowchart LR
 | Process | Lives | Job |
 | --- | --- | --- |
 | Main | As long as the app | Windows, child processes, files, git, Azure DevOps writes and the OS. The only code that imports Electron's main APIs. |
-| Main window | Until quit; closing it on macOS only hides it | Draws MoonVane's views and a native `SessionView` (chat + `SurfaceStage`) per session. Sends intents to main; never touches Node. |
+| Main window | Until quit; closing it on macOS only hides it | Draws MoonVane's views and a native session view (chat + `SurfaceStage`) per session. Sends intents to main; never touches Node. |
 | Settings window | While open | Reads and changes settings through its own narrow bridge. |
 | Answer panel | While open | The menu-bar panel that answers cards and surfaces while the main window is hidden. |
 | Session host | From the first session start until quit | Runs all open Claude Code sessions over isolated per-session ports through the Agent SDK, with AG-UI DSL surfaces and `phase_done`. Each Claude Code CLI runs as a child process. |
@@ -151,10 +151,10 @@ page reload never ends the user's open cards or blocking surfaces.
 (`dist/renderer`): `index.html` and `/assets/<name>` only, under `PAGE_CSP` (`frame-src 'self'`, with no loopback
 iframe exemptions). MoonVane's renderer draws the chrome (title bar, sidebar, status bar), the chat, native DSL
 surfaces (`SurfaceRenderer`, `SurfaceStage` and `ChatLog`-anchored inline surfaces), Needs you, Review, the PR views,
-History, the palette and the sheets. Inside each session it mounts `SessionView` (`src/renderer/session/SessionView.tsx`)
-with `ChatColumn` and `SurfaceStage`.
+History, the palette and the sheets. Inside each session `mountSessionView`
+(`src/renderer/session/mount-session-view.tsx`) draws the session view, with `ChatColumn` and `SurfaceStage`.
 
-The window keeps one `SessionView` per session (`SessionViews`). A view mounts the first time its session is shown and
+The window keeps one session view per session (`SessionViews`). A view mounts the first time its session is shown and
 then stays, hidden, so switching preserves surface UI state and drafts; a hidden view's hotkeys and alerts are off.
 Views the window doesn't show at first paint load on first use through React's `lazy`, and `scripts/bundle-budget.ts`
 holds the largest chunk to its budget ([decision 0021](decisions/0021-performance-budgets.md)).
@@ -303,7 +303,11 @@ a manual `/compact` is never held, and Claude Code compacts anyway when the conv
 ## History
 
 History lists Claude Code's past sessions from its own transcripts (core's `listHistory`), with how many surfaces and
-decision records each left (`summarizeSurfaceHistory` in `packages/core/src/surfaces/history-store.ts`). Search runs
+decisions each left (`summarizeSurfaceHistory` in `packages/core/src/surfaces/history-store.ts`). A decision is a
+surface as it was when last answered, with what was picked, the recommendation, the options, the comments and the note
+read out of it (`decisionDetails`), so closing or reopening the surface later doesn't change it. Main adds the
+repository each session's folder is in (`repositoryOf` in `src/repository.ts`): a git worktree counts as the repository
+it was made from, and a folder that is gone goes by the nearest one above it. Search runs
 over the transcripts (core's `searchHistory`) once typing pauses. A preview holds the first message and the last few
 as plain text, so the window never gets a whole conversation. Plans lists the runs in `plans.json` with each phase's
 session, context tokens and handoff.
@@ -405,7 +409,9 @@ is the cards plus `comments()`. Opening the pull request marks them seen (`seen(
 MoonVane keeps one git clone per teammate's repository in the profile ([decision 0012](decisions/0012-pr-clones.md))
 and fetches a pull request's source branch into it by URL. The sign-in goes to git in the environment
 (`GIT_CONFIG_*`), never on the command line or in the clone's config, with prompts off. Each pull request gets a
-detached worktree at the commit the inbox saw; worktrees of pull requests that left the inbox are removed.
+detached worktree at the commit the inbox saw; worktrees of pull requests that left the inbox are removed. Git links a
+clone and its worktrees by absolute path, so at launch, before the first sync, `repairCheckouts` links them again in
+case the profile folder moved, as the rename to MoonVane did ([decision 0038](decisions/0038-rename-to-moonvane.md)).
 
 Your own pull request also gets a worktree on a local branch named for its source branch, where Fix in a session
 starts a session ([decision 0023](decisions/0023-fixes-on-your-own-pr.md)). The clone has no remote, so nothing there

@@ -1,5 +1,5 @@
 // A page of every component in both modes, for screenshots and /design-review. Not shipped in the app.
-import { StrictMode, useState } from "react";
+import { StrictMode, useCallback, useState } from "react";
 import { createRoot } from "react-dom/client";
 import "../fonts.js";
 import "../tokens.css";
@@ -21,6 +21,7 @@ import { extractSurfaceSummary, parseAndValidateSurface } from "@moonvane/dsl";
 import type { MessagePart, UIMessage } from "@tanstack/ai";
 import { DEFAULT_KEY_MAP } from "../../key-map.js";
 import { Approval, FolderTrust, Question } from "../../renderer/chat/Cards.js";
+import { ChatColumn } from "../../renderer/chat/ChatColumn.js";
 import { ChatLog } from "../../renderer/chat/ChatLog.js";
 import { ClaudeTurn } from "../../renderer/chat/ClaudeTurn.js";
 import { Composer } from "../../renderer/chat/Composer.js";
@@ -37,7 +38,7 @@ import { pullsCount } from "../../renderer/pulls/count.js";
 import { PullReview } from "../../renderer/pulls/PullReview.js";
 import { PullsView } from "../../renderer/pulls/PullsView.js";
 import { ReviewView } from "../../renderer/review/ReviewView.js";
-import { SessionView } from "../../renderer/session/SessionView.js";
+import { mountSessionView } from "../../renderer/session/mount-session-view.js";
 import { SessionClient } from "../../renderer/session/session-client.js";
 import { SURFACE_EVENTS } from "../../renderer/session/surface-store.js";
 import { RenameSheet } from "../../renderer/session-menu/RenameSheet.js";
@@ -54,7 +55,7 @@ import { DEFAULT_SETTINGS, vimOf } from "../../settings.js";
 import { counter, move, panes, sync, type Workspace } from "../../workspaces.js";
 import { Button } from "../components/Button.js";
 import { Card } from "../components/Card.js";
-import { Comment, DraftComment } from "../components/Comment.js";
+import { Comment, DraftComment, FoldedDraft } from "../components/Comment.js";
 import { Code, DiffLine, FileRow } from "../components/Diff.js";
 import { Pane } from "../components/Pane.js";
 import { QuestionCard } from "../components/QuestionCard.js";
@@ -978,6 +979,7 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
         <DraftComment onAdd={() => undefined} onEdit={() => undefined} onDiscard={() => undefined}>
           Orbit covers 12 and 16px; 14px rows use Twinkle, as DESIGN.md says.
         </DraftComment>
+        <FoldedDraft text="Orbit covers 12 and 16px; 14px rows use Twinkle." onOpen={() => undefined} />
       </div>
       <h2 className="gallery-caps">LIMIT BANNER</h2>
       <LimitBanner
@@ -1314,6 +1316,32 @@ export async function retry<T>(fn: () => Promise<T>, tries = 3): Promise<T> {
           `}
         />
         <SurfaceRenderer
+          dsl={`
+            surface "diagrams" title="Release flow" slot=stage wait=false {
+              diagram id="flow" label="How a pull request ships" """
+flowchart TD
+  pr([Pull request opened]) --> check{Checks pass?}
+  check -->|yes| review[Review by Claude and a teammate]
+  check -->|no| fix(Fix and push)
+  fix -.-> pr
+  review --> queue[Merge queue]
+  review -->|changes| fix
+  queue ==> main((main))
+  pr --> log[(History)]
+  main --> log
+"""
+              diagram label="A live action's round trip" """
+flowchart LR
+  ui[Surface] -->|emit| broker[Broker]
+  broker -->|turn| claude([Claude])
+  claude -->|surface_patch| broker
+  broker --> ui
+  claude -->|retry| claude
+"""
+            }
+          `}
+        />
+        <SurfaceRenderer
           previousSurface={GALLERY_PREV_REVISION}
           previousData={{ usage: [12, 19, 25, 22, 28] }}
           previousReply={GALLERY_PREV_REPLY}
@@ -1503,23 +1531,43 @@ function GalleryNativeSession() {
     return c;
   });
 
-  // The window gives a session view its height; the gallery has to, or the stacked chat and stage collapse.
-  return (
-    <div className="gallery-session">
-      <SessionView
-        sessionId="gallery-s1"
-        client={client}
-        onReview={() => undefined}
-        onOpenHandoff={() => undefined}
-        askPhase={async () => ""}
-        watchPhases={() => () => undefined}
-        onWriteHandoff={() => undefined}
-        onItsOwn={false}
-        onStop={() => undefined}
-        onOpenFile={() => undefined}
-      />
-    </div>
+  const mount = useCallback(
+    (el: HTMLDivElement) => {
+      // The view has its own React root, so it gets a fresh node each time StrictMode attaches this one.
+      const view = el.appendChild(document.createElement("div"));
+      view.className = "gallery-session-view";
+      view.dataset.session = "gallery-s1";
+      const handle = mountSessionView(
+        view,
+        client,
+        (props) => (
+          <ChatColumn
+            {...props}
+            onReview={() => undefined}
+            handoff={undefined}
+            onOpenHandoff={() => undefined}
+            askPhase={async () => ""}
+            watchPhases={() => () => undefined}
+            onWriteHandoff={() => undefined}
+            onItsOwn={false}
+            onStop={() => undefined}
+            onOpenFile={() => undefined}
+          />
+        ),
+        // The hello above is signed in, so the view never shows its starting state.
+        () => null,
+      );
+      return () => {
+        // Unmounting one root while another is committing is an error, so wait for the commit to end.
+        queueMicrotask(handle.unmount);
+        view.remove();
+      };
+    },
+    [client],
   );
+
+  // The window gives a session view its height; the gallery has to, or the stacked chat and stage collapse.
+  return <div className="gallery-session" ref={mount} />;
 }
 
 const root = document.getElementById("root");

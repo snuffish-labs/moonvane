@@ -59,8 +59,8 @@ as *change 3 of 9*. At the last one they stop, unless **Wrap at the ends** is on
 
 ## Read and comment
 
-![The Files tab: the file tree down the left, its first chapter open on its folder and file, two suggested comments as dashed drafts with Add to my review, Edit and Discard, then the first file's diff with a teammate's thread under its line, and the context rail on the right with Claude's read of the file, what to check and its thread](images/pr-review.png#gh-dark-mode-only)
-![The Files tab: the file tree down the left, its first chapter open on its folder and file, two suggested comments as dashed drafts with Add to my review, Edit and Discard, then the first file's diff with a teammate's thread under its line, and the context rail on the right with Claude's read of the file, what to check and its thread](images/pr-review-latte.png#gh-light-mode-only)
+![The Files tab: the file tree down the left, its first chapter open on its folder and file, two suggested comments on lines the diff doesn't show as dashed drafts with Add to my review, Edit and Discard, then the first file's diff with a teammate's thread and a suggestion folded to one line under a line marked with a Spark, and the context rail on the right with Claude's read of the file, what to check and its thread](images/pr-review.png#gh-dark-mode-only)
+![The Files tab: the file tree down the left, its first chapter open on its folder and file, two suggested comments on lines the diff doesn't show as dashed drafts with Add to my review, Edit and Discard, then the first file's diff with a teammate's thread and a suggestion folded to one line under a line marked with a Spark, and the context rail on the right with Claude's read of the file, what to check and its thread](images/pr-review-latte.png#gh-light-mode-only)
 
 1. Pick a file in the tree on the left to go to it. Claude's chapters come first, in the order to read them: click one to
    open it and see its files by folder. A chapter's ring fills once you've viewed all its files, and a dot marks a file
@@ -71,11 +71,14 @@ as *change 3 of 9*. At the last one they stop, unless **Wrap at the ends** is on
 3. Read each file and press V, or tick **Viewed** in its header, to mark it viewed. The header stays at the top of the
    diffs while you read the file; press its name to go back to the file's top. Under it, a line names the class and
    method you are in; press one to go to where it starts. Long lines wrap at the pane's edge; W in a file, or its
-   **Wrap**, unwraps it. Generated files, such as migrations and lock files, wait folded in the **Generated** group at
-   the end of the list, start folded in the diffs, and leave the viewed count
+   **Wrap**, unwraps it. ⌘P
+   [goes to a file, a symbol or a line](find-anything.md#go-to-a-file-symbol-or-line-of-a-pull-request). Generated
+   files, such as migrations and lock files, wait folded in the **Generated** group at the end of the list, start
+   folded in the diffs, and leave the viewed count
    ([decision 0037](../decisions/0037-generated-files.md)).
-4. Claude's suggested comments show under their lines as dashed drafts. Press N for the next one, then A to add it to
-   your review, E to edit it first, or X to discard it.
+4. Claude's suggested comments show under their lines, folded to one line each, and a Spark in the gutter marks the
+   line. Press N to open the next one (the last one folds), or click one to open it. Then press A to add it to your
+   review, E to edit it first, or X to discard it. Suggestions on lines the diff doesn't show wait above the files.
 5. To write your own comment, press **+** beside a line. Teammates' threads show under their lines too.
 6. Press ⌘L to ask Claude about the pull request. Claude answers from the code and may suggest a comment, which you
    can add as a draft.

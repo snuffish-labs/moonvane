@@ -301,7 +301,8 @@ function CodeLineRow({
   );
 }
 
-function codeBodyOf(node: DslNode, scope: EvalScope): string {
+/** A text body: the positional string, or else `value=`. */
+export function bodyOf(node: DslNode, scope: EvalScope): string {
   const positional = strOf(node.args[0], scope);
   if (positional !== undefined) return positional;
   const bound = resolveVal(node.props.value, scope);
@@ -330,7 +331,7 @@ export function ShikiCodeNode({
   const file = strOf(node.props.file, scope);
   const lang = strOf(node.props.lang, scope);
   const showLines = node.props.lines ? Boolean(resolveVal(node.props.lines, scope)) : true;
-  const body = codeBodyOf(node, scope);
+  const body = bodyOf(node, scope);
   const isDiff = node.kind === "diff";
   const [anchorLine, setAnchorLine] = useState<number | null>(null);
 

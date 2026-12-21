@@ -205,13 +205,37 @@ async function fetchPull(root: string, p: PullCheckout, auth: string, remote: st
   return { repo, commit };
 }
 
+/** The names of the folders in `dir`, without the .DS_Store files Finder leaves beside them. */
+const folders = async (dir: string) =>
+  (await readdir(dir, { withFileTypes: true })).filter((d) => d.isDirectory()).map((d) => d.name);
+
+/**
+ * Links each clone and its worktrees again after the profile folder moved (decision 0038): git keeps both by absolute
+ * path, so until then git refuses every worktree. Does nothing to links that are right. Every clone is tried; the ones
+ * that fail are thrown together.
+ */
+export async function repairCheckouts(root: string): Promise<void> {
+  if (!existsSync(root)) return;
+  const repairs: Promise<string>[] = [];
+  for (const org of await folders(root)) {
+    const names = await folders(join(root, org));
+    for (const name of names) {
+      const repo = join(root, org, name);
+      const trees = names
+        .filter((n) => n.startsWith(`${name}-`) && /^(pr|fix)-\d+$/.test(n.slice(name.length + 1)))
+        .map((n) => join(root, org, n))
+        .filter((tree) => existsSync(join(tree, ".git")));
+      if (trees.length > 0) repairs.push(inRepo(repo, () => git(repo, ["worktree", "repair", ...trees])));
+    }
+  }
+  const failed = (await Promise.allSettled(repairs)).flatMap((r) => (r.status === "rejected" ? [r.reason] : []));
+  if (failed.length > 0) throw new Error(failed.map((err: Error) => err.message).join("\n"));
+}
+
 /** Removes the worktrees of pull requests no longer in the inbox; the clones stay for the next ones. */
 export async function pruneCheckouts(root: string, open: PullCheckout[]): Promise<void> {
   const keep = new Set(open.map((p) => worktreeDir(root, p)));
   if (!existsSync(root)) return;
-  // Folders only: Finder leaves .DS_Store files beside them.
-  const folders = async (dir: string) =>
-    (await readdir(dir, { withFileTypes: true })).filter((d) => d.isDirectory()).map((d) => d.name);
   for (const org of await folders(root)) {
     for (const name of await folders(join(root, org))) {
       const match = /^(.+)-pr-\d+$/.exec(name);

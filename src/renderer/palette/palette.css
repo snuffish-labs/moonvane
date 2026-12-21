@@ -131,3 +131,21 @@
   color: var(--fg-2);
   font-size: var(--text-sm);
 }
+/* The letters a search matched, underlined as a diff's changed words are, so they don't rest on colour alone. */
+.kd-palette-mark {
+  background: none;
+  color: var(--accent);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: var(--space-half);
+}
+.kd-palette-foot {
+  display: flex;
+  flex: none;
+  gap: var(--space-3);
+  margin: 0;
+  padding: var(--space-2) var(--space-4);
+  border-top: var(--rule) solid var(--line);
+  color: var(--fg-3);
+  font: var(--text-xs) / var(--leading-xs) var(--font-mono);
+}

@@ -29,6 +29,7 @@ import { Chapters, LensSwitch, useChapters } from "./Chapters.js";
 import { ContextRail, useChecks, useRail } from "./ContextRail.js";
 import type { Reviewing } from "./count.js";
 import { type PullDraft, readDrafts, writeDrafts } from "./drafts.js";
+import { type Place, useGoTo } from "./GoTo.js";
 import { IterationsTab } from "./Iterations.js";
 import { useMotions } from "./motions.js";
 import { AskSheet, NarrowBar, useNarrowReview, WalkSlot } from "./Narrow.js";
@@ -462,8 +463,20 @@ export function PullReview({
     if (!goToDraft(jumping)) root.current?.focus({ preventScroll: true });
     setJumping(null);
   }, [tab, lens, jumping]);
+  // ⌘P: the palette over this pull request. The file it went to stays open and drawn there, even one marked viewed.
+  const goTo = useGoTo({
+    tab,
+    lens,
+    show: ({ path, line }) => {
+      lensOf.show(path);
+      if (line !== null) motions.unfold(path);
+      setTab("files");
+    },
+    go: goToPlace,
+  });
+  const isFolded = (f: FileDiff) => goTo.folded(f.path, isViewed(viewed, f));
   // Only the files shown count: a chapter's files alone after Read this chapter, so what the others hold goes above.
-  const shown = shownSpots(listed, (f) => isViewed(viewed, f));
+  const shown = shownSpots(listed, isFolded);
   const underOf = (t: PullThread) => {
     const at = threadSpot(t);
     return at === null ? undefined : shown.get(at);
@@ -525,6 +538,8 @@ export function PullReview({
     if (isViewed(viewed, f)) next.delete(f.path);
     else next.set(f.path, f.blob);
     viewedByPull.set(key, next);
+    // Marked viewed where the palette went: it folds as any other does.
+    goTo.leave(f.path);
     setViewedNow(next);
   };
 
@@ -792,11 +807,13 @@ export function PullReview({
                 <FileDiffView
                   key={f.path}
                   file={f}
-                  folded={isViewed(viewed, f)}
+                  folded={isFolded(f)}
                   shut={motions.shut.get(f.path)}
                   lines={() => lines(f.blob ?? "")}
                   notesAt={notesAt}
+                  markAt={suggestions.mark}
                   keepDrawn={
+                    goTo.at === f.path ||
                     suggestions.paths.has(f.path) ||
                     narrow.inline(all).some((t) => t.path === f.path && underOf(t) !== undefined) ||
                     drafts.some((d) => d.path === f.path && inlineDraft(d))
@@ -853,6 +870,7 @@ export function PullReview({
           <Tally left={suggestions.left} drafts={drafts.length} />
         </>
       )}
+      {goTo.palette({ id, files, chapters, current: rail.current, lines })}
       <PostFoot
         pull={pull}
         drafts={drafts}
@@ -1097,6 +1115,18 @@ function goToLine(path: string, line: number) {
   labelled(file, ".kd-review-add", `Comment on line ${line}`)?.scrollIntoView?.({ block: "center" });
 }
 
+/**
+ * Where the palette went: the line's +, which takes the focus so the review's keys go on from there, else the file's
+ * top. With `keep` the palette stays open and keeps the focus.
+ */
+function goToPlace({ path, line }: Place, keep: boolean) {
+  const file = labelled(document, ".kd-review-file", path);
+  const row = line === null ? undefined : labelled(file, ".kd-review-add", `Comment on line ${line}`);
+  const at = row ?? file;
+  at?.scrollIntoView?.({ block: row ? "center" : "start" });
+  if (!keep) at?.focus({ preventScroll: true });
+}
+
 /** A thread's card in the context rail: the thread, under its line or above the files, wherever it is drawn. */
 function goToThread(id: number) {
   const thread = labelled(document, ".kd-pull-thread", `Thread ${id}`);
@@ -1155,7 +1185,12 @@ function keysFor(chapters: boolean, lens: "files" | "chapters", focus: FocusOn, 
       ["N", "next suggestion"],
       [modKey(mac, "L"), "ask Claude"],
     ],
-    files: [["↵", "open"], ["V", "viewed"], ...(chapters ? [["⇧C", "chapters"] as [string, string]] : [])],
+    files: [
+      ["↵", "open"],
+      ["V", "viewed"],
+      [modKey(mac, "P"), "go to file"],
+      ...(chapters ? [["⇧C", "chapters"] as [string, string]] : []),
+    ],
     diffs: [
       ["V", "viewed"],
       ["N", "next suggestion"],

@@ -15,6 +15,8 @@ import type { Workspace } from "../../src/workspaces.js";
  */
 export type BridgeData = {
   past: PastSession[];
+  /** History's decisions (PastDecision[]) as JSON, since a surface's tree is too deep for Playwright's argument type. */
+  decisions?: string;
   sessions: SessionInfo[];
   waiting: Waiting[];
   inbox: Inbox;
@@ -144,7 +146,7 @@ export function installBridge(data: BridgeData): void {
     history: {
       list: async () => past,
       screens: async () => [],
-      decisions: async () => [],
+      decisions: async () => JSON.parse(data.decisions ?? "[]"),
       search: async () => [],
       archived: async () => [],
       archive: async () => [],

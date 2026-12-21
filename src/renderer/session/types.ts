@@ -40,6 +40,8 @@ export interface ChatSlotProps {
   cards: readonly Card[];
   answer: (id: string, answer: CardAnswer) => void;
   subagents: SubagentSlot;
+  /** `slot="inline"` surfaces and their answered pills, drawn in the conversation. */
+  inlineSurfaces?: ReactNode;
 }
 
 export type ChatSlot = (props: ChatSlotProps) => ReactNode;

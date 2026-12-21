@@ -21,6 +21,41 @@ const stored = (n: number, title: string, cwd: string, hoursAgo: number, screens
   gitBranch: n === 1 ? "main" : null,
   screens,
   decisions,
+  repository: cwd,
+});
+
+/** A past decision of `session`, answered `hoursAgo` on a surface with two options. */
+const decided = (
+  session: PastSession,
+  topic: string,
+  hoursAgo: number,
+  over: Partial<PastDecision> = {},
+): PastDecision => ({
+  sessionId: session.sessionId,
+  id: topic.toLowerCase(),
+  topic,
+  date: new Date(NOW - hoursAgo * 3_600_000).toISOString().slice(0, 10),
+  at: NOW - hoursAgo * 3_600_000,
+  status: "active",
+  picked: ["Token bucket"],
+  recommendation: { choice: "Token bucket", confidence: "medium", why: "Smooth bursts", cost: "One Redis key" },
+  options: [
+    { title: "Token bucket", pros: ["Allows bursts"], cons: ["Needs a clock"], picked: true },
+    { title: "Fixed window", pros: ["Trivial"], cons: ["Spikes at the edge"], picked: false },
+  ],
+  comments: [],
+  note: "",
+  dsl: "",
+  surface: {
+    kind: "surface",
+    id: "s",
+    args: [],
+    props: {},
+    children: [],
+    span: { line: 1, col: 1, endLine: 1, endCol: 1 },
+  },
+  data: {},
+  ...over,
 });
 const sessions = [
   stored(1, "Fix the Safari export button", "/Users/snuffish/Projects/kladler", 2),
@@ -266,36 +301,86 @@ describe("History", () => {
 
   it("counts each session's decisions, and lists each record under Decisions to reopen its session", async () => {
     const shop = stored(2, "Settle the checkout layout", "/w/shop", 5, 2, 2);
-    const records: PastDecision[] = [
-      { sessionId: shop.sessionId, id: "0007", topic: "Checkout", date: "2026-12-16", status: "active" },
-      { sessionId: shop.sessionId, id: "0004", topic: "Cart", date: "2026-12-10", status: "superseded" },
-      // Hand-edited: a date that doesn't parse sorts with its session.
-      { sessionId: shop.sessionId, id: "0009", topic: "Odd", date: "someday", status: "active" },
-    ];
+    const records = [decided(shop, "Checkout", 6), decided(shop, "Cart", 144, { status: "superseded" })];
     const history = fakeHistory([], [sessions[0] as PastSession, shop], [], records);
     render(<HistoryView handoff={handoffFake()} history={history} mac now={NOW} project={null} onReopened={vi.fn()} />);
     await waitFor(() =>
       expect(names()).toEqual([
         "Fix the Safari export button",
         "Settle the checkout layout",
-        "0009 Odd",
-        "0007 Checkout",
-        "0004 Cart (superseded)",
+        "Checkout",
+        "Cart (superseded)",
       ]),
     );
     expect(screen.getByRole("button", { name: /^Settle the checkout layout/ }).textContent).toContain(
       "5h · 2 screens · 2 decisions",
     );
     fireEvent.click(screen.getByRole("radio", { name: "Decisions" }));
-    await waitFor(() => expect(names()).toEqual(["0007 Checkout", "0004 Cart (superseded)", "0009 Odd"]));
-    expect(screen.getByRole("button", { name: /0007 Checkout/ }).textContent).toContain(
-      "Settle the checkout layout · shop · 2026-12-16",
+    await waitFor(() => expect(names()).toEqual(["Checkout", "Cart (superseded)"]));
+    expect(screen.getByRole("button", { name: /^Checkout/ }).textContent).toBe(
+      "CheckoutPicked Token bucketSettle the checkout layout · shop · 2026-12-16",
     );
     fireEvent.change(screen.getByRole("searchbox"), { target: { value: "nothing" } });
     expect(screen.getByText("No decision matches “nothing”.")).toBeTruthy();
     fireEvent.change(screen.getByRole("searchbox"), { target: { value: "cart" } });
-    fireEvent.click(screen.getByRole("button", { name: /0004 Cart/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^Cart/ }));
     await waitFor(() => expect(history.reopen).toHaveBeenCalledWith(shop.sessionId));
+  });
+
+  it("finds a decision by what was picked, the options, why, the cost, the comments and the note", async () => {
+    const [api, dots] = sessions as [PastSession, PastSession];
+    const limiter = decided(api, "Rate limiter", 3, { comments: ["Mind the clock skew"], note: "Ship behind a flag" });
+    const shell = decided(dots, "Shell", 4, { picked: ["zsh"], recommendation: null, options: [] });
+    render(
+      <HistoryView
+        handoff={handoffFake()}
+        history={fakeHistory(
+          [],
+          [
+            { ...api, decisions: 1 },
+            { ...dots, decisions: 1 },
+          ],
+          [],
+          [limiter, shell],
+        )}
+        mac
+        now={NOW}
+        project={null}
+        onReopened={vi.fn()}
+      />,
+    );
+    fireEvent.click(await screen.findByRole("radio", { name: "Decisions" }));
+    const found = (query: string) => {
+      fireEvent.change(screen.getByRole("searchbox"), { target: { value: query } });
+      return names();
+    };
+    for (const words of ["bucket", "fixed window", "trivial", "edge", "smooth", "redis", "skew", "flag limiter"]) {
+      expect([words, found(words)]).toEqual([words, ["Rate limiter"]]);
+    }
+    expect(found("zsh")).toEqual(["Shell"]);
+    // The repository's name finds its decisions; letters scattered through the prose don't.
+    expect(found("dotfiles")).toEqual(["Shell"]);
+    expect(found("btw")).toEqual([]);
+    found("skew");
+    const pane = screen.getByRole("complementary", { name: "Preview" }).textContent;
+    expect(pane).toContain("PickedToken bucketYour noteShip behind a flagYour commentsMind the clock skew");
+  });
+
+  it("lists the repository's sessions and decisions under This project, its worktrees' included", async () => {
+    const [main, dots] = sessions as [PastSession, PastSession];
+    const tree = { ...stored(3, "Settle the limiter", "/w/trees/limiter", 5, 0, 1), repository: main.cwd };
+    render(
+      <HistoryView
+        handoff={handoffFake()}
+        history={fakeHistory([], [main, tree, dots], [], [decided(tree, "Rate limiter", 6), decided(dots, "Shell", 7)])}
+        mac
+        now={NOW}
+        project={tree.cwd}
+        onReopened={vi.fn()}
+      />,
+    );
+    fireEvent.click(await screen.findByRole("radio", { name: "This project" }));
+    expect(names()).toEqual(["Fix the Safari export button", "Settle the limiter", "Rate limiter"]);
   });
 
   it("copies the command that goes on with the picked session in a terminal, quoting its folder", async () => {
