@@ -5,7 +5,7 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import "./setup-ui-sdk.js";
 import { ChatColumn } from "../src/renderer/chat/ChatColumn.js";
-import { parseSurfaceChatMessage, UserMessage } from "../src/renderer/chat/UserMessage.js";
+import { parseSurfaceChatMessage } from "../src/renderer/chat/UserMessage.js";
 import { dispatchHostAction } from "../src/renderer/session/host-actions.js";
 import { mountSessionView } from "../src/renderer/session/mount-session-view.js";
 import { InlineSurfaceList, SurfaceStage } from "../src/renderer/session/SurfaceStage.js";
@@ -1049,42 +1049,22 @@ describe("SurfaceStage, InlineSurfaceList, and the session view", () => {
     expect(screen.queryByText("Running refresh…")).toBeNull();
   });
 
-  it("renders surface-event and detached reply messages as compact expandable pills in UserMessage", () => {
+  it("reads surface-event and detached reply messages", () => {
     const eventText = 'surface-event "ci-dash" { action "rerun-failed" ui={"q":"auth"} }';
     expect(parseSurfaceChatMessage(eventText)).toEqual({
       kind: "action",
       surfaceId: "ci-dash",
-      summary: "Action: rerun-failed",
+      words: "rerun-failed",
     });
 
     const replyText = 'reply "rate-limit" {\n  pick "bucket"\n  note "Use 60 rpm"\n}';
     expect(parseSurfaceChatMessage(replyText)).toEqual({
-      kind: "reply",
+      kind: "pick",
       surfaceId: "rate-limit",
-      summary: "Picked: bucket · Use 60 rpm",
+      words: "bucket\nUse 60 rpm",
     });
     const pinned = 'reply "opt" {\n  pin @f "Tighter" x=10 y=20\n  pin @f "Bolder" x=30 y=20\n}';
-    expect(parseSurfaceChatMessage(pinned)?.summary).toBe("2 pins");
+    expect(parseSurfaceChatMessage(pinned)?.words).toBe("2 pins");
     expect(parseSurfaceChatMessage("Normal user prompt")).toBeNull();
-
-    render(
-      <>
-        <UserMessage
-          message={{ id: "m1", role: "user", parts: [{ type: "text", content: eventText }], createdAt: new Date() }}
-        />
-        <UserMessage
-          message={{ id: "m2", role: "user", parts: [{ type: "text", content: replyText }], createdAt: new Date() }}
-        />
-      </>,
-    );
-
-    const actionPill = screen.getByRole("button", { name: /ci-dash.*Action: rerun-failed/i });
-    expect(actionPill.getAttribute("aria-expanded")).toBe("false");
-    expect(screen.queryByText(eventText)).toBeNull();
-    fireEvent.click(actionPill);
-    expect(actionPill.getAttribute("aria-expanded")).toBe("true");
-    expect(screen.getByText(eventText)).toBeTruthy();
-
-    expect(screen.getByRole("button", { name: /rate-limit.*Picked: bucket · Use 60 rpm/i })).toBeTruthy();
   });
 });

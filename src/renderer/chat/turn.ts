@@ -62,6 +62,8 @@ function detail(input: Record<string, unknown>): string {
 
 /** `tool · detail`, the detail cut at 120 characters. */
 export function toolLine(call: ToolCall): string {
+  // Half an input says nothing yet, and a screen isn't up until its call is whole.
+  if (call.state === "awaiting-input" || call.state === "input-streaming") return call.name;
   const input = toolInput(call);
   if (call.name === SHOW_SCREEN) return `show_screen · ${String(input.file ?? "")} · waiting for Send`;
   if (AGENT_TOOLS.has(call.name) && text(input.description)) {

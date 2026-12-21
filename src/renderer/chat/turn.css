@@ -56,8 +56,8 @@
 .kd-turn-tail .kd-turn-stick {
   overflow-y: auto;
 }
-/* The Rewind row already parts them. */
-.kd-turn-words:has(> :last-child .kd-rewind) + .kd-turn-state {
+/* The row of Rewind and Copy already parts them. */
+.kd-turn-words:has(> :last-child .kd-mine-actions) + .kd-turn-state {
   margin-top: calc(-1 * var(--space-3));
 }
 .kd-turn-claude {
@@ -81,13 +81,13 @@
   max-width: min(var(--thumb-w), 100%);
 }
 
-.kd-ask[data-folded] {
+.kd-said[data-folded] {
   display: -webkit-box;
   overflow: hidden;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 8;
 }
-.kd-ask-more {
+.kd-said-more {
   margin-top: var(--space-2);
   padding: 0;
   border: 0;
@@ -98,7 +98,7 @@
   text-underline-offset: var(--space-half);
   cursor: pointer;
 }
-.kd-ask-more:focus-visible {
+.kd-said-more:focus-visible {
   outline: var(--focus-width) solid var(--focus);
   outline-offset: var(--focus-offset);
 }
@@ -182,7 +182,7 @@
   .kd-turn + .kd-turn:not(.kd-turn-tail) > .kd-turn-claude {
     border-top: 0;
   }
-  .kd-ask[data-folded] {
+  .kd-said[data-folded] {
     -webkit-line-clamp: 2;
   }
 }

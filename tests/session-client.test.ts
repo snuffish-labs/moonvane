@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 import { EventEmitter } from "node:events";
-import { connectHostPort, SessionHub } from "@moonvane/core";
+import { connectHostPort, SessionHub, Transcript } from "@moonvane/core";
 import type { HostPort, TabPort } from "@moonvane/core/pool";
 import type { SubagentInfo } from "@moonvane/core/protocol";
+import type { StreamChunk, UIMessage } from "@tanstack/ai";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   createSession,
@@ -380,15 +381,32 @@ describe("SessionClient chat queue", () => {
 describe("SessionClient streaming", () => {
   const parts = (client: SessionClient) =>
     client.getSnapshot().messages.map((m) => [m.role, m.parts.map((p) => [p.type, "content" in p ? p.content : ""])]);
+  /** What Claude Code's adapter sends for a call: its input in pieces, then whole. */
+  const call = (id: string, parentMessageId: string) => [
+    chunk("TOOL_CALL_START", { toolCallId: id, toolCallName: "Bash", parentMessageId }),
+    chunk("TOOL_CALL_ARGS", { toolCallId: id, delta: '{"command":' }),
+    chunk("TOOL_CALL_ARGS", { toolCallId: id, delta: '"npm test"}' }),
+    chunk("TOOL_CALL_END", { toolCallId: id, toolCallName: "Bash", input: { command: "npm test" } }),
+  ];
+  const words = (messageId: string, delta: string) => [
+    chunk("TEXT_MESSAGE_START", { messageId, role: "assistant" }),
+    chunk("TEXT_MESSAGE_CONTENT", { messageId, delta }),
+    chunk("TEXT_MESSAGE_END", { messageId }),
+  ];
+  const receive = (client: SessionClient, msgs: unknown[]) => {
+    for (const msg of msgs) client.handleInbound(msg as Record<string, unknown>);
+  };
 
   it("builds streamed thinking and text into one assistant message, a new part each time the kind changes", () => {
     const { client } = connected();
     client.sendChat("Explain");
-    client.handleInbound(chunk("REASONING_MESSAGE_CONTENT", { delta: "Let me " }));
-    client.handleInbound(chunk("REASONING_MESSAGE_CONTENT", { delta: "think." }));
-    client.handleInbound(chunk("TEXT_MESSAGE_CONTENT", { delta: "It " }));
-    client.handleInbound(chunk("TEXT_MESSAGE_CONTENT", { delta: "works." }));
-    client.handleInbound(chunk("REASONING_MESSAGE_CONTENT", { delta: "More." }));
+    receive(client, [
+      chunk("REASONING_MESSAGE_CONTENT", { messageId: "r1", delta: "Let me " }),
+      chunk("REASONING_MESSAGE_CONTENT", { messageId: "r1", delta: "think." }),
+      chunk("TEXT_MESSAGE_START", { messageId: "m1", role: "assistant" }),
+      chunk("TEXT_MESSAGE_CONTENT", { messageId: "m1", delta: "It " }),
+      chunk("TEXT_MESSAGE_CONTENT", { messageId: "m1", delta: "works." }),
+    ]);
 
     expect(parts(client)).toEqual([
       ["user", [["text", "Explain"]]],
@@ -397,7 +415,6 @@ describe("SessionClient streaming", () => {
         [
           ["thinking", "Let me think."],
           ["text", "It works."],
-          ["thinking", "More."],
         ],
       ],
     ]);
@@ -405,15 +422,165 @@ describe("SessionClient streaming", () => {
 
   it("starts a new assistant message after the user's next message", () => {
     const { client } = connected();
-    client.handleInbound(chunk("TEXT_MESSAGE_CONTENT", { delta: "One" }));
+    receive(client, words("m1", "One"));
     client.sendChat("Next");
-    client.handleInbound(chunk("TEXT_MESSAGE_CONTENT", { delta: "Two" }));
+    receive(client, words("m2", "Two"));
 
     expect(parts(client)).toEqual([
       ["assistant", [["text", "One"]]],
       ["user", [["text", "Next"]]],
       ["assistant", [["text", "Two"]]],
     ]);
+  });
+
+  it("shows a tool call while it runs, and its result, without waiting for a snapshot", () => {
+    const { client } = connected();
+    client.sendChat("Run the tests");
+    receive(client, [...words("m1", "On it."), ...call("c1", "m1")]);
+    const reply = () => client.getSnapshot().messages[1]?.parts;
+    const bash = { type: "tool-call", id: "c1", name: "Bash", input: { command: "npm test" } };
+    expect(reply()).toMatchObject([{ type: "text", content: "On it." }, bash]);
+
+    receive(client, [chunk("TOOL_CALL_RESULT", { toolCallId: "c1", content: "2 failed", state: "output-error" })]);
+    expect(reply()?.[2]).toMatchObject({ type: "tool-result", toolCallId: "c1", content: "2 failed", state: "error" });
+  });
+
+  it("draws nothing for the pieces of a call's input", () => {
+    const { client } = connected();
+    const [start, first, second, end] = call("c1", "m1");
+    receive(client, [start]);
+    let draws = 0;
+    client.subscribe(() => draws++);
+    receive(client, [first, second]);
+    expect(draws).toBe(0);
+    receive(client, [end]);
+    expect(draws).toBe(1);
+  });
+
+  it("builds the same messages as the hub's transcript, so a snapshot moves nothing", () => {
+    const { client } = connected();
+    const transcript = new Transcript();
+    const stream = [
+      chunk("RUN_STARTED", { runId: "r", threadId: "t1" }),
+      chunk("REASONING_MESSAGE_CONTENT", { messageId: "r1", delta: "Hm." }),
+      ...words("m1", "On it."),
+      ...call("c1", "m1"),
+      chunk("TOOL_CALL_RESULT", { toolCallId: "c1", content: "ok" }),
+      ...call("c2", "m2"),
+      chunk("TOOL_CALL_RESULT", { toolCallId: "c2", content: "ok" }),
+      ...words("m3", "Done."),
+      chunk("RUN_FINISHED", { runId: "r", threadId: "t1", finishReason: "stop" }),
+    ];
+    receive(client, stream);
+    for (const { chunk: c } of stream) transcript.addChunk(c as unknown as StreamChunk);
+
+    const shape = (messages: readonly UIMessage[]) =>
+      messages.map((m) => [
+        m.id,
+        m.parts.map((p) => {
+          if (p.type === "tool-call") return [p.type, p.id, p.name, p.input, p.arguments];
+          if (p.type === "tool-result") return [p.type, p.toolCallId, p.content, p.state];
+          return [p.type, "content" in p ? p.content : ""];
+        }),
+      ]);
+    expect(shape(client.getSnapshot().messages)).toEqual(shape(transcript.snapshot() as UIMessage[]));
+  });
+
+  it("goes on after a snapshot in the middle of the thinking, and keeps the earlier thinking", () => {
+    const { client } = connected();
+    receive(client, [chunk("REASONING_MESSAGE_CONTENT", { messageId: "r1", delta: "Plan" })]);
+    const thinking = (content: string) => ({ type: "thinking", content });
+    const snapshot = [{ id: "hub-1", role: "assistant", parts: [thinking("Plan")] }];
+    receive(client, [
+      chunk("MESSAGES_SNAPSHOT", { messages: snapshot }),
+      chunk("REASONING_MESSAGE_CONTENT", { messageId: "r1", delta: " A." }),
+      ...words("m1", "On it."),
+      ...call("c1", "m1"),
+      chunk("REASONING_MESSAGE_CONTENT", { messageId: "r2", delta: "Now B." }),
+    ]);
+
+    const { messages } = client.getSnapshot();
+    expect(messages.map((m) => m.id)).toEqual(["m1"]);
+    expect(messages[0]?.parts).toMatchObject([
+      thinking("Plan A."),
+      { type: "text", content: "On it." },
+      { type: "tool-call", id: "c1" },
+      thinking("Now B."),
+    ]);
+  });
+
+  it("puts a result with its call when a message was sent into the turn in between", () => {
+    const { client } = connected();
+    receive(client, call("c1", "m1"));
+    client.sendChat("Only the unit tests");
+    receive(client, [chunk("TOOL_CALL_RESULT", { toolCallId: "c1", content: "ok" })]);
+
+    expect(client.getSnapshot().messages.map((m) => m.parts.map((p) => p.type))).toEqual([
+      ["tool-call", "tool-result"],
+      ["text"],
+    ]);
+  });
+
+  it("keeps writing above a message sent into the turn", () => {
+    const { client } = connected();
+    const messages = [
+      { id: "u1", role: "user", parts: [{ type: "text", content: "Fix it" }] },
+      { id: "hub-1", role: "assistant", parts: [{ type: "thinking", content: "Plan" }] },
+      { id: "u2", role: "user", parts: [{ type: "text", content: "And test it" }], metadata: { mvSteered: true } },
+    ];
+    receive(client, [
+      chunk("MESSAGES_SNAPSHOT", { messages }),
+      chunk("REASONING_MESSAGE_CONTENT", { messageId: "r1", delta: " A." }),
+      ...words("m1", "On it."),
+    ]);
+
+    expect(client.getSnapshot().messages.map((m) => m.id)).toEqual(["u1", "m1", "u2"]);
+    expect(parts(client)[1]?.[1]).toEqual([
+      ["thinking", "Plan A."],
+      ["text", "On it."],
+    ]);
+  });
+
+  it("starts a new message when Claude goes on by itself after a finished reply", () => {
+    const { client } = connected();
+    receive(client, [
+      ...words("m1", "Started it in the background."),
+      chunk("RUN_FINISHED", { runId: "r1" }),
+      chunk("RUN_STARTED", { runId: "r2" }),
+      chunk("REASONING_MESSAGE_CONTENT", { messageId: "r1", delta: "It ended." }),
+      ...words("m2", "It is done."),
+    ]);
+
+    expect(parts(client)).toEqual([
+      ["assistant", [["text", "Started it in the background."]]],
+      [
+        "assistant",
+        [
+          ["thinking", "It ended."],
+          ["text", "It is done."],
+        ],
+      ],
+    ]);
+  });
+
+  it("goes on with the call a reconnect found half written", () => {
+    const { client, sock } = connected();
+    const half = { type: "tool-call", id: "c1", name: "Bash", arguments: '{"com', state: "input-streaming" };
+    sock.receive({ ...hello("t1"), messages: [{ id: "m1", role: "assistant", parts: [half] }], busy: true });
+    receive(client, call("c1", "m1").slice(2));
+
+    expect(client.getSnapshot().messages[0]?.parts).toMatchObject([
+      { id: "c1", input: { command: "npm test" }, state: "input-complete" },
+    ]);
+  });
+
+  it("goes on with the reply a reconnect found half written", () => {
+    const { client, sock } = connected();
+    const half = [{ id: "m1", role: "assistant", parts: [{ type: "text", content: "It " }] }];
+    sock.receive({ ...hello("t1"), messages: half, busy: true });
+    receive(client, [chunk("TEXT_MESSAGE_CONTENT", { messageId: "m1", delta: "works." })]);
+
+    expect(parts(client)).toEqual([["assistant", [["text", "It works."]]]]);
   });
 });
 

@@ -11,6 +11,7 @@ import { ChatLog } from "./ChatLog.js";
 import { Composer } from "./Composer.js";
 import { FileLinkContext, type OpenFileHandler } from "./Markdown.js";
 import { Subagents } from "./Subagents.js";
+import { SurfaceTitles, surfaceTitles } from "./UserMessage.js";
 
 /**
  * MoonVane's chat column inside vc's session view (plan 0d4c2c2): the conversation with its
@@ -37,7 +38,8 @@ export function ChatColumn(
     onOpenFile?: (path: string, line: number | null) => Promise<void> | void;
   },
 ) {
-  const { busy, stop, handoff, sessionId, onOpenFile } = props;
+  const { busy, messages, stop, handoff, sessionId, onOpenFile } = props;
+  const titles = useMemo(() => surfaceTitles(messages), [messages]);
   // Remounting the block for each Ask phase N starts it on an empty question.
   const [asking, setAsking] = useState<number | null>(null);
   const [openError, setOpenError] = useState<string | null>(null);
@@ -78,37 +80,39 @@ export function ChatColumn(
         />
       )}
       <FileLinkContext.Provider value={handleOpenFile}>
-        <ChatLog
-          messages={props.messages}
-          busy={busy}
-          working={props.working}
-          onStop={stop}
-          onRewind={props.rewind}
-          starters={props.starters}
-          onStarter={props.setDraft}
-          cards={
-            <>
-              {props.inlineSurfaces}
-              {props.cards.map((card) => (
-                <CardView
-                  key={card.id}
-                  card={card}
-                  answer={props.answer}
-                  onReview={props.onReview}
-                  onHandOff={() => {
-                    props.answer(card.id, { compact: false });
-                    props.onWriteHandoff();
-                  }}
+        <SurfaceTitles.Provider value={titles}>
+          <ChatLog
+            messages={messages}
+            busy={busy}
+            working={props.working}
+            onStop={stop}
+            onRewind={props.rewind}
+            starters={props.starters}
+            onStarter={props.setDraft}
+            cards={
+              <>
+                {props.inlineSurfaces}
+                {props.cards.map((card) => (
+                  <CardView
+                    key={card.id}
+                    card={card}
+                    answer={props.answer}
+                    onReview={props.onReview}
+                    onHandOff={() => {
+                      props.answer(card.id, { compact: false });
+                      props.onWriteHandoff();
+                    }}
+                  />
+                ))}
+                <PhaseDoneFor
+                  watch={props.watchPhases}
+                  onWrite={props.onWriteHandoff}
+                  onCompact={() => props.send("/compact")}
                 />
-              ))}
-              <PhaseDoneFor
-                watch={props.watchPhases}
-                onWrite={props.onWriteHandoff}
-                onCompact={() => props.send("/compact")}
-              />
-            </>
-          }
-        />
+              </>
+            }
+          />
+        </SurfaceTitles.Provider>
       </FileLinkContext.Provider>
       {handoff && asking !== null && (
         <AskPhase

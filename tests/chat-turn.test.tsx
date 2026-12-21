@@ -56,7 +56,7 @@ describe("toolLine", () => {
       arguments: '{"file_pa',
       state: "input-streaming",
     };
-    expect(toolLine(streaming)).toBe("Read · {}");
+    expect(toolLine(streaming)).toBe("Read");
   });
 });
 

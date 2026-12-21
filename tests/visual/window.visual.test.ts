@@ -8,7 +8,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { PastAsk, Waiting } from "../../src/cards.js";
 import type { PastDecision, PastSession } from "../../src/ipc.js";
 import { type BridgeData, installBridge } from "./bridge.js";
-import { cartHello } from "./cart.js";
+import { cartHello, printed, yoursHello } from "./cart.js";
 
 /**
  * Opens the built main window (`npm run build`'s dist/renderer) in Chromium at 1440×900 with no session running and
@@ -726,11 +726,11 @@ describe("the chat in two sides", () => {
     expect(await stopInViewAfterLongAnswer(page)).toBe(true);
     // Opened, a message taller than the chat scrolls on your side, and Stop still shows.
     await page
-      .locator(".kd-ask-more")
+      .locator(".kd-said-more")
       .last()
       .evaluate((b: HTMLButtonElement) => b.click());
     await page
-      .locator(".kd-ask")
+      .locator(".kd-said")
       .last()
       .evaluate((ask) => {
         ask.textContent = "More of the question. ".repeat(600);
@@ -801,6 +801,78 @@ describe("the message box on your side (CT6)", () => {
       await page.close();
     },
   );
+});
+
+/** A 320×180 picture, drawn by the browser. */
+const picture = (page: Page) =>
+  page.evaluate(() => {
+    const canvas = Object.assign(document.createElement("canvas"), { width: 320, height: 180 });
+    canvas.getContext("2d")?.fillRect(0, 0, 320, 90);
+    return canvas.toDataURL("image/png").slice("data:image/png;base64,".length);
+  });
+
+describe("your side of the chat", () => {
+  it.each([1200, 700, 560, 448])("holds a picture, code and a long output in a chat %d wide", async (width) => {
+    const page = await browser.newPage({
+      viewport: { width: 1440, height: 1600 },
+      colorScheme: "dark",
+      reducedMotion: "reduce",
+      userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)",
+    });
+    const value = await picture(page);
+    const data: BridgeData = {
+      past,
+      sessions: [
+        { id: "1", title: "Cart total rounding", cwd: "/Users/me/work/shop-web", state: "running", startedAt: now },
+      ],
+      waiting: [],
+      inbox: { state: "signed-out" },
+      diffs: [],
+      said: {
+        "1": [
+          yoursHello(printed("o3", Array.from({ length: 60 }, (_, i) => `line ${i + 1}`).join("\n"), 0), {
+            id: "u4",
+            role: "user",
+            parts: [
+              { type: "image", source: { type: "data", mimeType: "image/png", value } },
+              { type: "text", content: `\`\`\`ts\nconst total = ${"round(order) + ".repeat(8)}0;\n\`\`\`` },
+            ],
+          }),
+        ],
+      },
+    };
+    await page.addInitScript(installBridge, data);
+    await page.goto(url);
+    await page.evaluate("document.fonts.ready");
+    await page.keyboard.press("Meta+1");
+    await page.getByRole("button", { name: "View Image 1" }).waitFor();
+    await page.addStyleTag({ content: `.kd-chat { flex-basis: auto; width: ${width}px; }` });
+    for (const mode of ["mocha", "latte"] as const) {
+      await page.emulateMedia({ colorScheme: mode === "mocha" ? "dark" : "light" });
+      await page.locator(".kd-chat").screenshot({ path: resolve(shots, `chat-yours-${width}-${mode}.png`) });
+    }
+    const sides = await page
+      .locator(".kd-turn-mine")
+      .evaluateAll((els) => els.map((el) => el.scrollWidth > el.clientWidth));
+    expect(sides).not.toContain(true);
+    const output = await page.locator(".kd-command-output").last().boundingBox();
+    expect(output?.height).toBe(240);
+
+    // Rewind and Copy show once the keyboard reaches them, and work from there.
+    const actions = page.locator(".kd-mine-actions").first();
+    await page.mouse.move(0, 0);
+    await page.getByLabel("Message Claude").focus();
+    expect(await actions.evaluate((el) => getComputedStyle(el).opacity)).toBe("0");
+    // Hidden, they leave the pointer to what stands under them, such as a command's output.
+    expect(await actions.evaluate((el) => getComputedStyle(el).pointerEvents)).toBe("none");
+    // A key first, so the focus counts as the keyboard's.
+    await page.keyboard.press("Shift+Tab");
+    await actions.getByRole("button", { name: "Copy" }).focus();
+    expect(await actions.evaluate((el) => getComputedStyle(el).opacity)).toBe("1");
+    await page.keyboard.press("Enter");
+    await page.getByText(/^(Copied|Couldn't copy) your message/).waitFor();
+    await page.close();
+  });
 });
 
 describe("a session that is starting", () => {

@@ -1,0 +1,154 @@
+/* What stands on your side of the chat (DESIGN.md "Chat text"): your words, commands and replies from surfaces. */
+.kd-msg-user {
+  position: relative;
+  color: var(--fg);
+  font: 400 var(--text-base) / var(--leading-base) var(--font-ui);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.kd-msg-user[data-command] {
+  font: 600 var(--text-sm) / var(--leading-base) var(--font-mono);
+}
+/* A right-click outlines the message its menu is open on, in --pick; "Copied" under it is a line, not a review's note. */
+.kd-msg-user[data-open] {
+  outline: var(--focus-width) solid var(--pick);
+  outline-offset: var(--focus-offset);
+}
+.kd-msg-user .kd-review-note,
+.kd-msg-user .kd-review-error {
+  margin-top: var(--space-1);
+  padding: 0;
+  /* Latte's --fg-2 and --error fall under 4.5:1 on --pick-surface. */
+  color: var(--fg);
+  font: 400 var(--text-sm) / var(--leading-base) var(--font-ui);
+  white-space: normal;
+}
+.kd-msg-user .kd-code-head {
+  flex-wrap: wrap;
+}
+/* Closer together, so the header keeps to one row while your side is at its widest. */
+.kd-msg-user .kd-code-head .kd-button {
+  padding: 0 var(--space-1);
+}
+.kd-msg-user .kd-code-block {
+  margin: var(--space-1) 0;
+  font-weight: 400;
+  white-space: normal;
+}
+
+.kd-msg-user .kd-thumbs {
+  margin: var(--space-4) 0 0;
+}
+.kd-msg-user:not(:has(.kd-said:not(:empty))) .kd-thumbs {
+  margin-top: 0;
+}
+.kd-msg-user .kd-thumb {
+  max-width: min(var(--thumb-w), 100%);
+  border-color: var(--line-frame);
+  border-radius: var(--radius-2);
+}
+
+/* Rewind to here and Copy, in a row under the words they act on, shown on hover or focus and under a coarse pointer. */
+.kd-mine-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  opacity: 0;
+  white-space: normal;
+}
+.kd-msg-user:hover > .kd-mine-actions,
+.kd-mine-actions:has(:focus-visible) {
+  opacity: 1;
+}
+.kd-mine-actions .kd-button[data-variant="quiet"] {
+  padding: 0 var(--space-2);
+  /* Latte's --fg-2 falls under 4.5:1 on --pick-surface. */
+  color: var(--fg);
+}
+/* A command keeps close to its output, so its row lies over the output's top; hidden, it leaves the pointer to it. */
+@media not (pointer: coarse) {
+  .kd-msg-user:has(+ .kd-command):not(:has(> .kd-review-note, > .kd-review-error)) > .kd-mine-actions {
+    position: absolute;
+    z-index: var(--z-raised);
+    padding-top: var(--space-1);
+    background: var(--pick-surface);
+  }
+  .kd-msg-user:not(:hover) > .kd-mine-actions:not(:has(:focus-visible)) {
+    pointer-events: none;
+  }
+}
+.kd-msg-user:has(> .kd-review-note, > .kd-review-error) > .kd-mine-actions {
+  opacity: 1;
+}
+@media (pointer: coarse) {
+  .kd-mine-actions {
+    opacity: 1;
+  }
+}
+
+/* What a `! <cmd>` printed, under it. */
+.kd-command {
+  padding: var(--space-2) var(--space-3);
+  border: var(--rule) solid var(--line-control);
+  border-radius: var(--radius-1);
+  background: var(--surface-raised);
+}
+.kd-command[data-failed] {
+  border-color: var(--error);
+}
+.kd-command-output {
+  max-height: var(--output-h);
+  margin: 0;
+  overflow: auto;
+  color: var(--fg);
+  font: 400 var(--text-xs) / var(--leading-base) var(--font-mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.kd-command-problem {
+  margin-top: var(--space-1);
+  color: var(--error);
+  font: 400 var(--text-xs) / var(--leading-base) var(--font-mono);
+}
+
+/* What you picked or wrote on a surface. */
+.kd-mine-reply {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1);
+  padding-left: var(--space-3);
+  border-left: var(--focus-width) solid var(--primary);
+}
+.kd-mine-reply-on {
+  margin: 0;
+  font: 400 var(--text-sm) / var(--leading-base) var(--font-ui);
+}
+.kd-mine-reply > .kd-said-more {
+  margin-top: 0;
+}
+/* Details, after the words' own "Show all". */
+.kd-mine-reply > .kd-said-more:last-of-type {
+  font-weight: 400;
+  font-size: var(--text-sm);
+}
+.kd-mine-reply-raw {
+  box-sizing: border-box;
+  width: 100%;
+  max-height: var(--output-h);
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border: var(--rule) solid var(--line-control);
+  border-radius: var(--radius-1);
+  background: var(--surface-raised);
+  overflow: auto;
+  font: 400 var(--text-xs) / var(--leading-base) var(--font-mono);
+  white-space: pre-wrap;
+}
+
+/* A `! <cmd>` asks Claude nothing, so where your side stands on top there is no empty row under it. */
+@container kd-chat (max-width: 540px) {
+  .kd-turn:not(.kd-turn-tail) > .kd-turn-claude:empty {
+    display: none;
+  }
+}

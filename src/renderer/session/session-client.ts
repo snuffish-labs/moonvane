@@ -12,6 +12,7 @@ import {
 } from "@moonvane/core/protocol";
 import type { JsonObject, JsonValue } from "@moonvane/dsl";
 import type { MessagePart, StreamChunk, UIMessage } from "@tanstack/ai";
+import { applyChatChunk } from "./chat-chunks.js";
 import { SurfaceStore } from "./surface-store.js";
 import type { SessionSettings, SettingMsg } from "./types.js";
 
@@ -215,27 +216,6 @@ function newLocalId(prefix: string): string {
     : `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 }
 
-function appendPart(messages: readonly UIMessage[], kind: "text" | "thinking", delta: string): UIMessage[] {
-  const last = messages[messages.length - 1];
-  if (last && last.role === "assistant") {
-    const parts = last.parts.slice();
-    const tail = parts[parts.length - 1];
-    if (tail && tail.type === kind) {
-      parts[parts.length - 1] = { ...tail, content: tail.content + delta } as MessagePart;
-    } else {
-      parts.push({ type: kind, content: delta } as MessagePart);
-    }
-    return [...messages.slice(0, -1), { ...last, parts }];
-  }
-  const msg: UIMessage = {
-    id: newLocalId("a"),
-    role: "assistant",
-    parts: [{ type: kind, content: delta } as MessagePart],
-    createdAt: new Date(),
-  };
-  return [...messages, msg];
-}
-
 function reduceHello(state: SessionClientState, msg: Record<string, unknown>): SessionClientState {
   const threadId = typeof msg.threadId === "string" ? msg.threadId : state.threadId;
   const auth = (typeof msg.auth === "string" ? msg.auth : state.auth) as SessionAuthState;
@@ -339,6 +319,8 @@ export class SessionClient {
   private timer: ReturnType<typeof setTimeout> | null = null;
   private failures = 0;
   private running = false;
+  /** Claude's last message when this run started, so the run's own words don't join it. */
+  private beforeRun: string | null = null;
 
   constructor(private dial: () => SessionSocket = dialSessionPort) {
     this.surfaces.subscribe(() => {
@@ -433,6 +415,7 @@ export class SessionClient {
       const nextState = reduceSessionEvent(this.snap.state, msg);
       const messages = Array.isArray(msg.messages) ? (msg.messages as UIMessage[]) : this.snap.messages;
       this.running = nextState.busy;
+      this.beforeRun = null;
       this.snap = { ...this.snap, state: nextState, messages };
       this.emit();
       this.flushOutbox(nextState.threadId);
@@ -528,6 +511,7 @@ export class SessionClient {
     }
     if (type === "RUN_STARTED") {
       this.running = true;
+      this.beforeRun = this.snap.messages.findLast((m) => m.role === "assistant")?.id ?? null;
       return;
     }
     if (type === "RUN_FINISHED" || type === "RUN_ERROR") {
@@ -539,13 +523,9 @@ export class SessionClient {
       }
       return;
     }
-    if (type === "TEXT_MESSAGE_CONTENT" && typeof chunk.delta === "string") {
-      this.snap = { ...this.snap, messages: appendPart(this.snap.messages, "text", chunk.delta) };
-      this.emit();
-      return;
-    }
-    if (type === "REASONING_MESSAGE_CONTENT" && typeof chunk.delta === "string") {
-      this.snap = { ...this.snap, messages: appendPart(this.snap.messages, "thinking", chunk.delta) };
+    const messages = applyChatChunk(this.snap.messages, chunk, this.beforeRun);
+    if (messages !== this.snap.messages) {
+      this.snap = { ...this.snap, messages };
       this.emit();
     }
   }
