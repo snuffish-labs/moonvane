@@ -2611,6 +2611,14 @@ describe("the pull request inbox", () => {
     const file = await screen.findByRole("article", { name: "src/pay.ts" });
     expect(within(file).getByText("On one line").parentElement?.textContent).not.toContain("lines");
     expect(within(file).getByText("On a range").parentElement?.textContent).toContain("lines 1–3");
+    // A press on another number goes back to the comment being written, as in Review a change.
+    const add = within(file).getByRole("button", { name: "Comment on line 3" });
+    fireEvent.click(add);
+    fireEvent.change(within(file).getByRole("textbox"), { target: { value: "Half a thou" } });
+    fireEvent.click(within(file).getAllByRole("button", { name: /^Comment on line (?!3$)/ })[0] as HTMLElement);
+    expect((within(file).getByRole("textbox") as HTMLTextAreaElement).value).toBe("Half a thou");
+    fireEvent.click(screen.getByRole("tab", { name: /^Threads/ }));
+    expect((await screen.findByRole("region", { name: "Your drafts" })).textContent).toContain("pay.ts:1–3");
   });
 
   it("says when the saved drafts can't be read", async () => {

@@ -8,6 +8,7 @@ import { ContextMenu, type MenuAction, type MenuTop } from "../../ui/components/
 import { Spark } from "../../ui/components/Spark.js";
 import { bridge } from "../bridge.js";
 import { commentPreview } from "../chat/markdown-profiles.js";
+import { linesOf } from "../review/comments.js";
 import { useColours } from "../review/highlight.js";
 import { nextTab } from "../tabs.js";
 import { ageOf } from "../window/sessions.js";
@@ -202,7 +203,7 @@ const FILTERS = ["open", "resolved", "all"] as const;
 type Filter = (typeof FILTERS)[number];
 
 /** Where a thread is: its file and line, its file, or the whole pull request. */
-export const placeOf = (path: string | null, line: number | null) =>
+export const placeOf = (path: string | null, line: number | string | null) =>
   path === null ? "The pull request" : line ? `${path.slice(path.lastIndexOf("/") + 1)}:${line}` : path;
 
 /** The title line of a thread's menu: its file and line, or the label the view shows for the whole pull request. */
@@ -421,10 +422,10 @@ export function ThreadsTab(props: {
             </h3>
             <ul>
               {newThreads.map((d) => (
-                <li key={`${d.path} ${d.line} ${d.text}`} className="kd-threads-menu">
+                <li key={`${d.path} ${linesOf(d)} ${d.text}`} className="kd-threads-menu">
                   <button type="button" className="kd-threads-row" onClick={() => onShow(d.path)}>
                     <span className="kd-threads-row-head">
-                      <span className="kd-threads-place">{placeOf(d.path, d.line)}</span>
+                      <span className="kd-threads-place">{placeOf(d.path, linesOf(d))}</span>
                       <span className="kd-pulls-tag" data-draft="">
                         draft
                       </span>

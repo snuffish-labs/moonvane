@@ -134,6 +134,31 @@ describe("commenting on several lines (RX12)", () => {
     expect(screen.getByRole("textbox", { name: "Comment on src/a.ts line 22" })).toBeTruthy();
   });
 
+  it("goes back to a comment half written instead of dropping it for another line", async () => {
+    const file = await start();
+    drag("new two", []);
+    fireEvent.mouseUp(window);
+    const box = screen.getByRole("textbox", { name: "Comment on src/a.ts line 22" });
+    fireEvent.change(box, { target: { value: "Half a thou" } });
+    file.focus();
+    drag("new one", []);
+    fireEvent.mouseUp(window);
+    fireEvent.click(screen.getByRole("button", { name: "Comment on line 23" }));
+    select("new one", "new three");
+    fireEvent.keyDown(file, { key: "c" });
+    expect(screen.getByRole("textbox", { name: /^Comment on/ })).toBe(box);
+    expect((box as HTMLTextAreaElement).value).toBe("Half a thou");
+    expect(document.activeElement).toBe(box);
+  });
+
+  it("leaves a Control-click on a number to the line's menu", async () => {
+    await start();
+    fireEvent.mouseDown(number("new two"), { ctrlKey: true });
+    expect(picked()).toEqual([]);
+    fireEvent.mouseUp(window);
+    expect(screen.queryByRole("textbox", { name: /^Comment on/ })).toBeNull();
+  });
+
   it("keeps a range on the side it started on", async () => {
     await start();
     drag("old one", ["old two", "new three"]);

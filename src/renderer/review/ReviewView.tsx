@@ -27,7 +27,7 @@ import { type Gap, gapLines, gapsOf } from "./gaps.js";
 import { generatedLast, isGenerated } from "./generated.js";
 import { type EnclosingLine, languageOf, useColours } from "./highlight.js";
 import { errorText, LinesMenu, opener, useLineTarget, useNote } from "./menus.js";
-import { commentOnSelection, useDragRange } from "./range.js";
+import { backToWriting, commentOnSelection, useDragRange } from "./range.js";
 import { splitRows } from "./split.js";
 import { moveFocus } from "./walk.js";
 import { marked, marksOf } from "./word-diff.js";
@@ -246,8 +246,11 @@ export function ReviewView(props: ReviewProps) {
 
   const filter = useRef<HTMLInputElement>(null);
   const diffs = useRef<HTMLElement>(null);
+  const write = (spot: Spot | null) => {
+    if (spot === null || !backToWriting(diffs.current)) setWriting(spot);
+  };
   const onKeyDown = (e: KeyboardEvent) => {
-    if (commentOnSelection(e, diffs.current, setWriting)) return;
+    if (commentOnSelection(e, diffs.current, write)) return;
     const key = keyOf(e);
     if (!key) return;
     e.preventDefault();
@@ -358,7 +361,7 @@ export function ReviewView(props: ReviewProps) {
                   comments={{
                     drafts: drafts.filter((d) => d.path === f.path),
                     writing: writing?.path === f.path ? writing : null,
-                    onWrite: setWriting,
+                    onWrite: write,
                     onAdd: (d) => {
                       setDrafts([...drafts, d]);
                       setWriting(null);
@@ -1098,6 +1101,7 @@ function CommentBox({
       <RangeLines at={spot} />
       <textarea
         className="kd-review-input"
+        data-writing=""
         aria-label={`Comment on ${spot.path} ${spot.end === undefined ? "line" : "lines"} ${linesOf(spot)}`}
         // biome-ignore lint/a11y/noAutofocus: the box opens because the user asked to write in it.
         autoFocus

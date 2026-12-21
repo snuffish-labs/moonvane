@@ -67,7 +67,9 @@ export function useDragRange(
       ...(write && commentable ? { "data-side": spot.removed ? "old" : "new", "data-at": spot.line } : {}),
     }),
     onMouseDown: (e: MouseEvent) => {
-      if (!write || e.button !== 0 || !(e.target as Element).closest(".kd-diff-no, .kd-review-add")) return;
+      // On a Mac, Control-click is a right-click: it opens the line's menu.
+      if (!write || e.button !== 0 || e.ctrlKey || !(e.target as Element).closest(".kd-diff-no, .kd-review-add"))
+        return;
       const from = spotOfRow(rowAt(e.target));
       if (!from) return;
       // A drag from a number would select the code it passes.
@@ -75,6 +77,17 @@ export function useDragRange(
       setDrag({ from, to: from });
     },
   };
+}
+
+/**
+ * Goes back to a comment being written in `review` when its box holds text, so a press on another line doesn't drop it.
+ * False when no box holds any.
+ */
+export function backToWriting(review: HTMLElement | null): boolean {
+  const box = review?.querySelector<HTMLTextAreaElement>("textarea[data-writing]");
+  if (!box?.value.trim()) return false;
+  box.focus();
+  return true;
 }
 
 /** Whether `selected` holds any of the row's code; a selection that stops at the next line's start leaves it out. */

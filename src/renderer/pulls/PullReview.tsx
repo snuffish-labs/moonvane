@@ -23,7 +23,7 @@ import { isMac, modKey, typing } from "../keys.js";
 import { lastLine, linesOf, type Spot } from "../review/comments.js";
 import { generatedLast, isGenerated } from "../review/generated.js";
 import { FileDiffView, isChanged, isViewed, type Viewed } from "../review/ReviewView.js";
-import { commentOnSelection } from "../review/range.js";
+import { backToWriting, commentOnSelection } from "../review/range.js";
 import { stepTabs } from "../tabs.js";
 import { ageOf } from "../window/sessions.js";
 import { AskClaude, useAskTurns } from "./AskClaude.js";
@@ -427,6 +427,7 @@ export function PullReview({
     refocus();
   };
   const setWriting = (spot: Spot | null) => {
+    if (spot !== null && backToWriting(root.current)) return;
     setWriteSpot(spot);
     if (spot === null) refocus();
   };
