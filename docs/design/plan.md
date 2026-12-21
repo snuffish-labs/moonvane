@@ -609,9 +609,9 @@ the place of the Ideas list's split view. Each step is one PR.
 ## RX · PR review
 
 Asked for by Snuffish on 2026-12-21 from the proposal [*PR review, IDE-grade*](https://claude.ai/artifact/4ZuuXYSbuATQNDnmMhrbwm):
-its quick wins (tracking issue [#736](https://github.com/snuffish/kladler/issues/736)), then its Next column (tracking
-issue [#745](https://github.com/snuffish/kladler/issues/745)). The diff reads like an editor:
-no tinted walls, long lines wrap, the file stays named, generated files step aside, one Finish button and keys for
+its quick wins (tracking issue [#736](https://github.com/snuffish/kladler/issues/736)), its Next column
+([#745](https://github.com/snuffish/kladler/issues/745)) and its Bigger bets
+([#754](https://github.com/snuffish/kladler/issues/754)). The quick wins make the diff read like an editor: no tinted walls, long lines wrap, the file stays named, generated files step aside, one Finish button and keys for
 what's focused. Each step is one PR, and its issue's *Depends on* says what comes first.
 
 - ✓ **RX1.** A new or deleted file's lines get a gutter bar, not a row tint
@@ -635,6 +635,14 @@ Next ([#745](https://github.com/snuffish/kladler/issues/745)):
 - **RX12.** A gutter + and line ranges for comments ([#751](https://github.com/snuffish/kladler/issues/751)).
 - **RX13.** Motions between changes and threads ([#752](https://github.com/snuffish/kladler/issues/752)).
 - **RX14.** Sticky scroll: the enclosing scopes stay at the top ([#753](https://github.com/snuffish/kladler/issues/753)).
+
+Bigger bets ([#754](https://github.com/snuffish/kladler/issues/754)):
+
+- **RX15.** Ask about a selection, in a box under the lines ([#755](https://github.com/snuffish/kladler/issues/755)).
+- **RX16.** An overview ruler beside the diffs ([#756](https://github.com/snuffish/kladler/issues/756)).
+- **RX17.** Suggested changes as mini diffs ([#757](https://github.com/snuffish/kladler/issues/757)).
+- **RX18.** Peek a definition ([#758](https://github.com/snuffish/kladler/issues/758)).
+- **RX19.** Zen mode ([#759](https://github.com/snuffish/kladler/issues/759)).
 
 ## CM · Right-click menus
 
