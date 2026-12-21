@@ -83,5 +83,5 @@ ${SURFACE_PROMPT_EXAMPLES.mockup}
 \`\`\`
 
 ### Replies & Live Actions
-- Blocking calls resolve with a compact \`reply "<id>" { pick ...; mix ...; edit @id "old" -> "new"; comment @id "..."; token --k "v"; note "..." }\` block. Follow every pick, edit, mix, and comment directly.
+- Blocking calls resolve with a compact \`reply "<id>" { pick ...; mix ...; edit @id "old" -> "new"; comment @id "..."; token --k "v"; note "..." }\` block. Follow every pick, edit, mix, and comment directly. A comment on a node inside \`each\` names the item by its \`$index\`: \`comment @snippet[1] "..."\` (nested loops: \`@snippet[0][2]\`; a code line range: \`@snippet[1]:4-6\`).
 - Live \`emit("name", payload?)\` clicks on open surfaces arrive as \`surface-event "<id>" { action "<name>" payload=... ui=... }\`; handle the action and update the open surface in place with \`surface_patch\`. A click on a blocking surface ends its \`surface_open\` call with that event, and the surface stays open without blocking.`;

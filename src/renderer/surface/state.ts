@@ -111,16 +111,16 @@ function findNode(node: DslNode, id: string): DslNode | null {
 }
 
 /**
- * What a revision did to an element a reply named by `@id` (a code comment adds `:start-end`): changed it or anything
- * inside it, removed it, or left it as it was. The surface's own id changes between revisions, so it compares the roots.
- * Null when the previous revision had no such element.
+ * What a revision did to an element a reply named by `@id` (an `each` item adds `[n]`, a code comment `:start-end`):
+ * changed it or anything inside it, removed it, or left it as it was. The surface's own id changes between revisions,
+ * so it compares the roots. Null when the previous revision had no such element.
  */
 export function revisedAs(
   target: string,
   previous: DslNode,
   current: DslNode,
 ): "changed" | "removed" | "unchanged" | null {
-  const id = target.split(":")[0] ?? target;
+  const id = (target.split(":")[0] ?? target).replace(/(\[\d+\])+$/, "");
   const before = previous.id === id ? previous : findNode(previous, id);
   if (!before) return null;
   const after = before === previous ? current : findNode(current, id);

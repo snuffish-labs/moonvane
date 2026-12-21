@@ -52,6 +52,19 @@ describe("reply codec", () => {
     expect(parsed.diagnostics).toEqual([]);
     expect(parsed.reply?.comments).toEqual([{ target: "snippet:12-15", note: "Guard empty array" }]);
   });
+
+  it("round-trips comment targets scoped to an each item, like @snippet[1] and @snippet[0][2]:4-6", () => {
+    const comments = [
+      { target: "snippet[1]", note: "Wrong file" },
+      { target: "snippet[0][2]:4-6", note: "Guard empty array" },
+    ];
+    const serialized = serializeReply({ surfaceId: "files", comments });
+    expect(serialized).toContain('comment @snippet[1] "Wrong file"');
+    expect(serialized).toContain('comment @snippet[0][2]:4-6 "Guard empty array"');
+    const parsed = parseReply(serialized);
+    expect(parsed.diagnostics).toEqual([]);
+    expect(parsed.reply?.comments).toEqual(comments);
+  });
 });
 
 describe("pure package isolation", () => {

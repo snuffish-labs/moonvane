@@ -59,7 +59,7 @@ Every primitive accepts the universal modifiers `id`, `gap` (`none`, `xs`, `sm`,
 | `state` | freeform key/value pairs | Declares default `$ui.*` state owned by the renderer. |
 | `tokens` | freeform `--token "value"` entries | Scoped Mocka CSS variable overrides on the surface root. |
 | `when` | `expr` | Renders children when `expr` evaluates truthy against `$data`, `$ui`, `$item` and `$index`. |
-| `each` | `in`, `from`, `empty`, `limit` | Repeats children over an array (capped at 500 items), binding `$item` and `$index` per iteration. |
+| `each` | `in`, `from`, `empty`, `limit` | Repeats children over an array (capped at 500 items), binding `$item` and `$index` per iteration. A comment on a node inside it names the item by its `$index`: `@id[1]`, or `@id[0][2]` inside nested loops. |
 | `recommend` | `choice`, `confidence` (`high`, `medium`, `low`), `why`, `cost` | Leaf. Recommendation banner; `⇧R` accepts the recommended choice on blocking surfaces. |
 | `options` | `layout` (`rows`, `columns`), `mixable`, `multi` | Choice group with `1` to `9` hotkeys and optional `part` mixing. |
 | `option` | `title`, `recommended`, `pros`, `cons` | Single option inside `options`. |
@@ -133,4 +133,5 @@ broker.
   closed surface history; History (`src/renderer/history/HistoryView.tsx`) replays recorded surfaces in read-only mode.
 - **Reply DSL.** Blocking replies serialize with `serializeReply` (`packages/dsl/src/reply.ts`) into a `reply "<id>"`
   block carrying `pick`, `mix`, `field`, `edit @id "old" -> "new"`, `pin`, `comment @id "..."`,
-  `comment @id:start-end "..."`, `token --name "value"`, `action` and `note`.
+  `comment @id:start-end "..."`, `token --name "value"`, `action` and `note`. A comment target inside `each` adds
+  the item's `$index` after the id, such as `comment @snippet[1]:4-6 "..."`, so every item has its own target.

@@ -44,7 +44,8 @@ const isDigit = (ch: string): boolean => ch >= "0" && ch <= "9";
 
 const isIdentCont = (ch: string): boolean => isIdentStart(ch) || isDigit(ch) || ch === "-" || ch === ".";
 
-const isRefCont = (ch: string): boolean => isIdentCont(ch) || ch === ":";
+// `:` starts a code line range (`@snippet:4-6`), `[n]` names an `each` item (`@snippet[1]`).
+const isRefCont = (ch: string): boolean => isIdentCont(ch) || ch === ":" || ch === "[" || ch === "]";
 
 const isPointerCont = (ch: string): boolean =>
   isIdentStart(ch) || isDigit(ch) || ch === "-" || ch === "/" || ch === "~" || ch === ".";
