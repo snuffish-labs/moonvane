@@ -104,8 +104,8 @@ function macAppCommand(
   appArgs: readonly string[],
   exists: (path: string) => boolean,
 ): LaunchCommand | null {
-  for (const bundle of [join("/Applications", "Kladler.app"), join(home, "Applications", "Kladler.app")]) {
-    const binary = join(bundle, "Contents", "MacOS", "Kladler");
+  for (const bundle of [join("/Applications", "MoonVane.app"), join(home, "Applications", "MoonVane.app")]) {
+    const binary = join(bundle, "Contents", "MacOS", "MoonVane");
     if (exists(binary)) return { command: binary, args: [...appArgs] };
     if (exists(bundle)) {
       return {
@@ -118,7 +118,7 @@ function macAppCommand(
 }
 
 /**
- * Resolves the executable and arguments to launch Klådler: an installed macOS `Kladler.app` (binary directly so
+ * Resolves the executable and arguments to launch Klådler: an installed macOS `MoonVane.app` (binary directly so
  * `--dir` reaches a running instance via `second-instance`, or `open -a` if only the bundle is present), else the
  * local Electron binary in the checkout.
  */
@@ -134,6 +134,6 @@ export function launchCommand(opts: LaunchOptions): LaunchCommand {
     return { command: electronBin, args: [opts.packageRoot, ...appArgs] };
   }
   throw new Error(
-    "Could not find Kladler.app or a local Electron binary. Install Klådler or run npm ci in the repository.",
+    "Could not find MoonVane.app or a local Electron binary. Install MoonVane or run npm ci in the repository.",
   );
 }
