@@ -208,6 +208,31 @@
   outline-offset: var(--focus-offset);
 }
 
+/* Whose section a card or part is, and how that subagent does. */
+.kd-surf-worker {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--fg-2);
+  font-size: var(--text-xs);
+}
+.kd-surf-worker-name {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.kd-surf-worker-note {
+  display: flex;
+  flex-basis: 100%;
+  align-items: flex-end;
+  gap: var(--space-2);
+}
+.kd-surf-worker-note textarea {
+  flex: 1;
+  min-width: 0;
+}
+
 .kd-surf-card {
   display: flex;
   flex-direction: column;

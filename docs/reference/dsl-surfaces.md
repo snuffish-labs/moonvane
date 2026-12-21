@@ -24,7 +24,7 @@ Every primitive accepts the universal modifiers `id`, `gap` (`none`, `xs`, `sm`,
 | `grid` | `cols` | Multi-column CSS grid (clamped to 1 to 6 columns). |
 | `split` | `ratio` | Two-column split container. |
 | `bar` | `pos` (`top`, `bottom`) | Toolbar strip inside a frame or card. |
-| `card` | `title`, `subtitle` | Titled surface box; supports double-click title editing when `editable=true`. |
+| `card` | `title`, `subtitle`, `owner` | Titled surface box; supports double-click title editing when `editable=true`. `owner` makes it a subagent's [section](#shared-surfaces). |
 | `tabs` | `bind`, `items` | Leaf. Bound to a `$ui.*` variable. |
 | `popover` | `open`, `align` | Conditional overlay panel. |
 | `divider` | | Leaf. Horizontal rule. |
@@ -65,7 +65,7 @@ Every primitive accepts the universal modifiers `id`, `gap` (`none`, `xs`, `sm`,
 | `recommend` | `choice`, `confidence` (`high`, `medium`, `low`), `why`, `cost` | Leaf. Recommendation banner; `⇧R` accepts the recommended choice on blocking surfaces. |
 | `options` | `layout` (`rows`, `columns`), `mixable`, `multi` | Choice group with `1` to `9` hotkeys and optional `part` mixing. |
 | `option` | `title`, `recommended`, `pros`, `cons` | Single option inside `options`. |
-| `part` | `name`, `source` | Named region inside an `option` that can be mixed across options when `mixable=true`. `source` names its file when that isn't the frame's. |
+| `part` | `name`, `source`, `owner` | Named region inside an `option` that can be mixed across options when `mixable=true`. `source` names its file when that isn't the frame's; `owner` makes it a subagent's [section](#shared-surfaces). |
 | `matrix` | `criteria`, `scale`, `scores` | Leaf. Criteria rating table across options. `scores` binds `$data.*` to Claude's starting scores, `{ [optionId]: number[] }` in criteria order; `scale` runs from 2 to 10, and a score that isn't a whole number from 1 to `scale` shows as `—`. The reply carries only the scores the user changed, with 0 for one they cleared. |
 | `approval` | `tool`, `risk` (`low`, `medium`, `high`) | Approval framing container for tool confirmation surfaces. |
 
@@ -149,6 +149,37 @@ A surface with `feeds=["<name>"]` shows live data that MoonVane reads itself, wi
   messages Claude Code sends about its tasks.
 
 History keeps the data a surface last showed; a replay doesn't read feeds.
+
+## Shared surfaces
+
+Several subagents can report on one surface ([decision 0048](../decisions/0048-shared-surfaces.md)). Whoever opens it
+gives each a section: a `card` or `part` with `owner="<name>"`, the `name` in that subagent's Agent call.
+
+```kdl
+surface "migration" title="Move orders to v2" wait=false {
+  card id="api" title="API" owner="api" {
+    progress value=$data.api.done max=8 label="Endpoints"
+  }
+  card id="web" title="Web" owner="web" {
+    progress value=$data.web.done max=8 label="Pages"
+  }
+}
+```
+
+- **What a worker may patch.** What is inside its section, the section's own props but `owner`, and `$data` under its
+  name (`data /api/done = 3`). It can't replace or remove the section itself, or add `state`, `tokens` or `recommend`, which
+  apply to the whole surface. Anything else is a `not-your-section` error,
+  and then nothing in the patch applies.
+- **What stays with the opener.** The main thread, or the subagent that opened the surface, can patch all of it. A
+  worker can't close it, or open another surface under its id (`shared-surface`). On a surface without sections, any
+  subagent can still patch everything.
+- **Names.** An owner is written out, in letters, digits, `-` and `_`, starting with a letter or `_`. It can't be the first part of a
+  [feed's](#feeds) name, or `constructor` or `prototype`, stand inside `each` (`invalid-owner`) or inside another owner's section (`nested-owner`).
+- **What the section shows.** `SectionWorker` (`src/renderer/surface/SectionWorker.tsx`) names the owner and, from the
+  session's subagents, says Running, Done, Failed or Stopped. When a name was used more than once, it follows the newest.
+  Stop ends that subagent, and Note tells Claude something about it, both as the subagents panel does.
+- **When a worker ends,** only its section's line changes: the surface and the other sections stay open. History, and a
+  session reopened later, show just the name.
 
 ## Macros
 

@@ -44,6 +44,7 @@ import { SessionClient } from "../../renderer/session/session-client.js";
 import { SURFACE_EVENTS } from "../../renderer/session/surface-store.js";
 import { RenameSheet } from "../../renderer/session-menu/RenameSheet.js";
 import { SessionMenu } from "../../renderer/session-menu/SessionMenu.js";
+import { SurfaceWorkersContext } from "../../renderer/surface/SectionWorker.js";
 import { SurfaceRenderer } from "../../renderer/surface/SurfaceRenderer.js";
 import { SourceReviewContext } from "../../renderer/surface/source-review-context.js";
 import { LimitBanner } from "../../renderer/usage/LimitBanner.js";
@@ -331,6 +332,13 @@ const galleryAgents: SubagentInfo[] = [
     droppedSteps: 0,
   },
 ];
+
+/** The same two agents as workers on one shared surface. */
+const galleryWorkers = {
+  list: galleryAgents.map((a) => ({ ...a, name: a.status === "running" ? "api" : "web" })),
+  stop: () => undefined,
+  note: () => undefined,
+};
 
 /** The Rename sheet behind a button, like the ⌘N sheet. */
 function GalleryRename() {
@@ -1229,6 +1237,24 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
           `}
           />
         </SourceReviewContext.Provider>
+        <SurfaceWorkersContext.Provider value={galleryWorkers}>
+          <SurfaceRenderer
+            data={{ api: { done: 3 }, web: { done: 8 } }}
+            dsl={`
+            surface "migration" title="Move orders to v2" slot=stage wait=false {
+              card id="api" title="API" owner="api" {
+                progress value=$data.api.done max=8 label="Endpoints"
+              }
+              card id="web" title="Web" owner="web" {
+                progress value=$data.web.done max=8 label="Pages"
+              }
+              card id="docs" title="Docs" owner="docs" {
+                text "Starts when the API is done." role=muted
+              }
+            }
+          `}
+          />
+        </SurfaceWorkersContext.Provider>
         <SurfaceRenderer
           data={{ step: 3, total: 5 }}
           dsl={`
