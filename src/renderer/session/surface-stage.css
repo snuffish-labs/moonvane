@@ -161,7 +161,8 @@
 }
 .kd-stage[data-split] > .kd-stage-dock {
   flex: calc(1 - var(--kd-split)) 1 0;
-  min-height: 0;
+  /* Only the dock's body gives way, so its header and tabs never spill past the stage at 85%. */
+  min-height: min-content;
   padding-top: 0;
   border-top: none;
 }

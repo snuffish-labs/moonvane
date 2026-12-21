@@ -335,9 +335,13 @@ function DockDivider({
   );
 }
 
-/** Split with the dock, the primary surface scrolls on its own; otherwise the whole stage pane scrolls. */
+/**
+ * Split with the dock, the primary surface scrolls on its own; otherwise, and in a narrow session view where the split
+ * falls back to one scroll, the whole stage pane scrolls.
+ */
 function scrollPaneOf(stage: HTMLElement | null, primary: HTMLElement | null, split: boolean): HTMLElement | null {
-  return split ? primary : (stage?.parentElement ?? null);
+  if (split && primary && getComputedStyle(primary).overflowY === "auto") return primary;
+  return stage?.parentElement ?? null;
 }
 
 function useHandoffScrollPreserve(
@@ -348,21 +352,23 @@ function useHandoffScrollPreserve(
   streamingSurfaceId: string | null,
   activeSurfaceId: string | null,
 ): void {
-  const lastViewRef = useRef<{ kind: "streaming" | "active" | "empty"; id: string | null; scrollTop: number }>({
-    kind: "empty",
-    id: null,
-    scrollTop: 0,
-  });
+  const lastViewRef = useRef<{
+    kind: "streaming" | "active" | "empty";
+    id: string | null;
+    pane: HTMLElement | null;
+    scrollTop: number;
+  }>({ kind: "empty", id: null, pane: null, scrollTop: 0 });
 
   useLayoutEffect(() => {
     const pane = scrollPaneOf(stageRef.current, primaryRef.current, split);
     const prev = lastViewRef.current;
     const nextKind = viewingStreaming ? "streaming" : activeSurfaceId ? "active" : "empty";
     const nextId = viewingStreaming ? streamingSurfaceId : activeSurfaceId;
-    if (pane && prev.kind === "streaming" && nextKind === "active" && prev.id && prev.id === nextId) {
+    // A scroll top read from one pane means nothing in the other, so a handoff across a split change keeps its place.
+    if (pane && pane === prev.pane && prev.kind === "streaming" && nextKind === "active" && prev.id === nextId) {
       pane.scrollTop = prev.scrollTop;
     }
-    lastViewRef.current = { kind: nextKind, id: nextId, scrollTop: pane?.scrollTop ?? 0 };
+    lastViewRef.current = { kind: nextKind, id: nextId, pane, scrollTop: pane?.scrollTop ?? 0 };
     if (!pane || !viewingStreaming) return;
     const onScroll = () => {
       lastViewRef.current.scrollTop = pane.scrollTop;

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { extractSurfaceSummary, parseAndValidateSurface } from "@kladler/dsl";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { parseSurfaceChatMessage, UserMessage } from "../src/renderer/chat/UserMessage.js";
 import { dispatchHostAction } from "../src/renderer/session/host-actions.js";
 import { SessionView } from "../src/renderer/session/SessionView.js";
@@ -699,6 +699,48 @@ describe("SurfaceStage, InlineSurfaceList, and SessionView", () => {
       expect(divider.getAttribute("aria-valuenow")).toBe("85");
       for (let i = 0; i < 20; i++) fireEvent.keyDown(divider, { key: "ArrowUp" });
       expect(divider.getAttribute("aria-valuenow")).toBe("15");
+    });
+
+    it.each([
+      ["the primary surface, while it scrolls on its own", true],
+      ["the stage pane, while a narrow view scrolls the stage as one", false],
+    ])("keeps the place across a streaming handoff in %s", (_where, primaryScrolls) => {
+      const store = new SurfaceStore();
+      const monitor = makeItem(`surface "ci-pane" title="CI Monitor" slot=pane wait=false { text "4 of 5 checks" }`);
+      store.applyChunk({ type: "CUSTOM", name: SURFACE_EVENTS.OPEN, value: monitor, timestamp: 1 });
+      store.applyChunk({ type: "TOOL_CALL_START", toolCallId: "ts-dock", toolCallName: "surface_open" });
+      store.applyChunk({
+        type: "TOOL_CALL_ARGS",
+        toolCallId: "ts-dock",
+        delta: '{"dsl":"surface \\"scroll-2\\" title=\\"Long\\" slot=stage { text \\"Body\\" }"}',
+      });
+      // jsdom loads no CSS; this stands in for surface-stage.css's split, which a narrow view turns off.
+      const css = document.createElement("style");
+      css.textContent = ".kd-stage[data-split] > .kd-stage-primary { overflow-y: auto; }";
+      if (primaryScrolls) document.head.append(css);
+      onTestFinished(() => css.remove());
+      const { container } = render(
+        <div className="kd-session-stage-pane">
+          <SurfaceStage store={store} onReply={() => undefined} onAction={() => undefined} />
+        </div>,
+      );
+      expect(screen.getByRole("separator")).toBeTruthy();
+      const pane = container.firstElementChild as HTMLDivElement;
+      const primary = container.querySelector(".kd-stage-primary") as HTMLDivElement;
+      const scroller = primaryScrolls ? primary : pane;
+      scroller.scrollTop = 180;
+      fireEvent.scroll(scroller);
+
+      // A browser drops the scroll as the preview's content gives way to the committed surface; jsdom doesn't.
+      const unsubscribe = store.subscribe(() => {
+        scroller.scrollTop = 0;
+      });
+      const committed = makeItem(`surface "scroll-2" title="Long" slot=stage wait=false { text "Final body" }`);
+      act(() => {
+        store.applyChunk({ type: "CUSTOM", name: SURFACE_EVENTS.OPEN, value: committed, timestamp: 10 });
+      });
+      unsubscribe();
+      expect(scroller.scrollTop).toBe(180);
     });
 
     it("follows a drag between the primary surface's top and the dock's foot, and keeps its size after collapse", () => {
