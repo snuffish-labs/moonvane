@@ -1,7 +1,7 @@
 import { type KeyboardEvent, useEffect, useRef, useState } from "react";
 import { typing } from "../keys.js";
 
-/** What a pull request's review moves to by key (plan RX13, decision 0038). */
+/** What a pull request's review moves to by key (plan RX13, decision 0039). */
 type Kind = "change" | "thread" | "suggestion" | "file";
 
 /** A Vim-style move in a review: to a change, thread, suggestion, file or chapter, the open file's ends, or a fold. */

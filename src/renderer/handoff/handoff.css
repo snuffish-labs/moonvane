@@ -1,4 +1,4 @@
-/* The handoff sheet (board I · 2 Review the handoff): the outline to edit on the left, Klådler's checks on the right. */
+/* The handoff sheet (board I · 2 Review the handoff): the outline to edit on the left, MoonVane's checks on the right. */
 .kd-sheet.kd-handoff {
   width: min(var(--handoff), calc(100vw - 2 * var(--space-8)));
   height: calc(100dvh - var(--bar-h) - 2 * var(--space-8));
@@ -262,7 +262,7 @@
   gap: var(--space-2);
 }
 
-/* The Phase done card in a plan session's chat (board I · 1): on the pick surface, with Klådler's checks. */
+/* The Phase done card in a plan session's chat (board I · 1): on the pick surface, with MoonVane's checks. */
 .kd-phase-done {
   display: flex;
   flex-direction: column;

@@ -3,7 +3,7 @@ import { stripTypeScriptTypes } from "node:module";
 import { resolve } from "node:path";
 import { runInThisContext } from "node:vm";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { KladlerBridge, NeedsYouBridge, PullsBridge } from "../src/ipc.js";
+import type { MoonVaneBridge, NeedsYouBridge, PullsBridge } from "../src/ipc.js";
 
 type Listener = (event: unknown, ...args: unknown[]) => void;
 
@@ -139,11 +139,11 @@ afterEach(() => {
 });
 
 describe("preload-settings.cts (Settings window minimal bridge)", () => {
-  type SettingsWindowBridge = Pick<KladlerBridge, "settings">;
+  type SettingsWindowBridge = Pick<MoonVaneBridge, "settings">;
 
-  it("exposes ONLY window.kladler.settings and zero privileged main-window methods", () => {
+  it("exposes ONLY window.moonvane.settings and zero privileged main-window methods", () => {
     const env = loadPreloadFile<Record<string, unknown>>("src/preload-settings.cts");
-    expect(env.exposedName).toBe("kladler");
+    expect(env.exposedName).toBe("moonvane");
     expect(Object.keys(env.bridge)).toEqual(["settings"]);
     // Must never attach session:port forwarding or any other top-level listener on load.
     expect(env.listeners.size).toBe(0);
@@ -275,14 +275,14 @@ describe("preload-settings.cts (Settings window minimal bridge)", () => {
 });
 
 describe("preload-panel.cts (Answer Panel minimal bridge)", () => {
-  type PanelBridge = Pick<KladlerBridge, "sessions"> & {
+  type PanelBridge = Pick<MoonVaneBridge, "sessions"> & {
     needsYou: Pick<NeedsYouBridge, "onQueue" | "answer" | "open">;
     pulls: Pick<PullsBridge, "onComments">;
   };
 
   it("exposes ONLY sessions, needsYou.{onQueue,answer,open}, and pulls.onComments", () => {
     const env = loadPreloadFile<Record<string, unknown>>("src/preload-panel.cts");
-    expect(env.exposedName).toBe("kladler");
+    expect(env.exposedName).toBe("moonvane");
     expect(Object.keys(env.bridge).sort()).toEqual(["needsYou", "pulls", "sessions"]);
     expect(env.listeners.size).toBe(0);
 

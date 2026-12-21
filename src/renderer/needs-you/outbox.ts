@@ -1,4 +1,4 @@
-import type { CardAnswer } from "@kladler/core/protocol";
+import type { CardAnswer } from "@moonvane/core/protocol";
 import { useCallback, useRef, useState } from "react";
 import type { Waiting } from "../../cards.js";
 

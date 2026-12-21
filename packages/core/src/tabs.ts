@@ -36,7 +36,7 @@ export class Tabs<M = unknown> {
       try {
         c.send(msg);
       } catch (e) {
-        // Klådler's main process is a tab too: losing it in silence takes the session out of Needs you (issue #249).
+        // MoonVane's main process is a tab too: losing it in silence takes the session out of Needs you (issue #249).
         const detail = e instanceof Error ? e.message : String(e);
         writeStderr(`vc: dropped a tab whose ${msgLabel(msg)} message failed: ${detail}\n`);
         this.clients.delete(c);

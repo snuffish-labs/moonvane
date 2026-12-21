@@ -129,7 +129,7 @@ describe("saveHandoff", () => {
 });
 
 describe("editHandoff", () => {
-  it("saves the edited outline over the file and keeps its title, phases and Klådler's checks", async () => {
+  it("saves the edited outline over the file and keeps its title, phases and MoonVane's checks", async () => {
     const checks = { branch: "main", commit: "a41c9e2", uncommitted: 2, tokens: 612_000, tests: null, pull: null };
     const saved = await saveHandoff(repo(), "Checkout rewrite", outline, checks);
     const edited = { ...outline, next: ["Cart summary", "Payment step"], questions: ["Apple Pay in phase 3?"] };

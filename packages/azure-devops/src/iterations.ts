@@ -1,7 +1,7 @@
 // A teammate's pull request's pushes (plan M3 IT1): each iteration Azure DevOps keeps, with who pushed it and when,
 // its commits and how many files it changed, for the review's Iterations tab. No Electron import: main passes `fetch`.
 
-import { isObject } from "@kladler/core/json-file";
+import { isObject } from "@moonvane/core/json-file";
 import { getJson, iterationChanges, type Json, listIterations, type PullRef, pullUrl } from "./get.js";
 
 /** One push to the pull request, oldest is 1. `reviewed`: the one whose head your vote was on. */
@@ -25,7 +25,7 @@ const list = (data: Json, key: string) => (Array.isArray(data[key]) ? (data[key]
 const subjectOf = (comment: unknown) => (typeof comment === "string" ? (comment.split("\n")[0] ?? "") : "");
 
 /**
- * Whether `to` is the pull request's latest push (plan M3 PC3): Klådler's worktree holds only the latest, so Claude can
+ * Whether `to` is the pull request's latest push (plan M3 PC3): MoonVane's worktree holds only the latest, so Claude can
  * read no other.
  */
 export async function isLatestPush(ref: PullRef, to: number, auth: string, fetcher: typeof fetch) {

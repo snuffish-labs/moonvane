@@ -1,7 +1,7 @@
 import { mkdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import type { InboxPull, PullIteration } from "@kladler/azure-devops/protocol";
-import type { FileDiff } from "@kladler/core";
+import type { InboxPull, PullIteration } from "@moonvane/azure-devops/protocol";
+import type { FileDiff } from "@moonvane/core";
 import { type Browser, chromium, type Page } from "playwright-core";
 import { preview } from "vite";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -883,12 +883,14 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
       inbox: {
         state: "synced",
         at: new Date(now - 60_000).toISOString(),
-        pulls: [reviewedPull, ...pulls.slice(1)],
+        // The walkthrough's tree shows the files by chapter, then folder (plan RX7).
+        pulls: [chapteredPull, ...pulls.slice(1)],
         failures: [],
         error: null,
       },
       diffs: [],
-      pullDiffs,
+      // The board's walkthrough ends with the Generated group (plan RX4).
+      pullDiffs: [...pullDiffs, file("package-lock.json", "modified", 214, 37)],
       threads: [
         {
           id: 7,

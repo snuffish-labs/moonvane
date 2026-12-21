@@ -1,13 +1,13 @@
-// Pure CLI argument parsing and launch command resolution for `kladler [folder]` (MM6c). No Electron import here.
+// Pure CLI argument parsing and launch command resolution for `moonvane [folder]` (MM6c). No Electron import here.
 
 import { existsSync, realpathSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
 
 export const CLI_USAGE = [
-  "Usage: kladler [folder] [-- <vc args...>]",
+  "Usage: moonvane [folder] [-- <vc args...>]",
   "",
-  "Opens Klådler and starts a session in folder (for example: kladler .).",
-  "With no folder, opens or focuses Klådler.",
+  "Opens MoonVane and starts a session in folder (for example: moonvane .).",
+  "With no folder, opens or focuses MoonVane.",
 ].join("\n");
 
 export interface ParsedCliArgs {
@@ -47,7 +47,7 @@ function resolveDirectory(rawDir: string, cwd: string): string {
   return realpathSync(resolved);
 }
 
-/** Extracts `--dir <path>` or `--dir=<path>` before `--`, falling back to `envDir` (e.g. `KLADLER_DIR`). */
+/** Extracts `--dir <path>` or `--dir=<path>` before `--`, falling back to `envDir` (e.g. `MOONVANE_DIR`). */
 export function dirFromArgv(argv: readonly string[], envDir?: string | null): string | null {
   let found: string | null = null;
   for (let i = 0; i < argv.length; i++) {
@@ -83,7 +83,7 @@ function scanOwnArgs(own: readonly string[]): { rawDir: string | null; flags: st
 }
 
 /**
- * Parses `kladler [folder] [-- <vc args...>]` against `cwd`, validating that any folder exists and is a directory,
+ * Parses `moonvane [folder] [-- <vc args...>]` against `cwd`, validating that any folder exists and is a directory,
  * and returning its canonical real path alongside forwarded arguments.
  */
 export function parseCliArgs(argv: readonly string[], cwd: string): ParsedCliArgs {
@@ -104,8 +104,8 @@ function macAppCommand(
   appArgs: readonly string[],
   exists: (path: string) => boolean,
 ): LaunchCommand | null {
-  for (const bundle of [join("/Applications", "Kladler.app"), join(home, "Applications", "Kladler.app")]) {
-    const binary = join(bundle, "Contents", "MacOS", "Kladler");
+  for (const bundle of [join("/Applications", "MoonVane.app"), join(home, "Applications", "MoonVane.app")]) {
+    const binary = join(bundle, "Contents", "MacOS", "MoonVane");
     if (exists(binary)) return { command: binary, args: [...appArgs] };
     if (exists(bundle)) {
       return {
@@ -118,7 +118,7 @@ function macAppCommand(
 }
 
 /**
- * Resolves the executable and arguments to launch Klådler: an installed macOS `Kladler.app` (binary directly so
+ * Resolves the executable and arguments to launch MoonVane: an installed macOS `MoonVane.app` (binary directly so
  * `--dir` reaches a running instance via `second-instance`, or `open -a` if only the bundle is present), else the
  * local Electron binary in the checkout.
  */
@@ -134,6 +134,6 @@ export function launchCommand(opts: LaunchOptions): LaunchCommand {
     return { command: electronBin, args: [opts.packageRoot, ...appArgs] };
   }
   throw new Error(
-    "Could not find Kladler.app or a local Electron binary. Install Klådler or run npm ci in the repository.",
+    "Could not find MoonVane.app or a local Electron binary. Install MoonVane or run npm ci in the repository.",
   );
 }

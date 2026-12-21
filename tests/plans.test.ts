@@ -2,10 +2,10 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, realpathSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { Pull } from "@kladler/azure-devops/protocol";
-import type { HandoffChecks, HandoffOutline } from "@kladler/core/handoff";
-import type { MainMsg, PermissionMode } from "@kladler/core/protocol";
-import type { ReadOnlyRequest } from "@kladler/core/read-only";
+import type { Pull } from "@moonvane/azure-devops/protocol";
+import type { HandoffChecks, HandoffOutline } from "@moonvane/core/handoff";
+import type { MainMsg, PermissionMode } from "@moonvane/core/protocol";
+import type { ReadOnlyRequest } from "@moonvane/core/read-only";
 import { describe, expect, it, vi } from "vitest";
 import type { HandoffLink, PhaseNext } from "../src/handoffs.js";
 import { openLog } from "../src/log.js";
@@ -332,8 +332,8 @@ describe("Plans", () => {
       const h = makeHarness();
       expect(h.plans.view("1")).toBeNull();
       expect(h.plans.phaseChecks("1")).toBeNull();
-      expect(() => h.plans.view(1)).toThrow("Klådler got a plan request it can't read.");
-      expect(() => h.plans.phaseChecks(1)).toThrow("Klådler got a phase request it can't read.");
+      expect(() => h.plans.view(1)).toThrow("MoonVane got a plan request it can't read.");
+      expect(() => h.plans.phaseChecks(1)).toThrow("MoonVane got a phase request it can't read.");
       await expect(h.plans.stop(1)).rejects.toThrow("A session id must be a string");
     });
   });
@@ -564,14 +564,14 @@ describe("Plans", () => {
       expect(await h.plans.saveHandoff(written.file, edited)).toMatchObject({ file: written.file, outline: edited });
       expect(await h.plans.readHandoff(written.file)).toMatchObject({ file: written.file, outline: edited });
       const foreign = join(h.cwd, "docs", "plan.md");
-      await expect(h.plans.saveHandoff(foreign, edited)).rejects.toThrow("Klådler saves only handoffs it wrote.");
+      await expect(h.plans.saveHandoff(foreign, edited)).rejects.toThrow("MoonVane saves only handoffs it wrote.");
       await expect(h.plans.startHandoff(foreign, null, null)).rejects.toThrow(
-        "Klådler starts only from handoffs it wrote.",
+        "MoonVane starts only from handoffs it wrote.",
       );
       await expect(h.plans.readHandoff(foreign)).rejects.toThrow(
-        "Klådler reads only handoffs it wrote or started from.",
+        "MoonVane reads only handoffs it wrote or started from.",
       );
-      await expect(h.plans.readHandoff(42)).rejects.toThrow("Klådler reads only handoffs it wrote or started from.");
+      await expect(h.plans.readHandoff(42)).rejects.toThrow("MoonVane reads only handoffs it wrote or started from.");
 
       // Mid-phase handoff starts session 2 on the SAME phase (2).
       const started = await h.plans.startHandoff(written.file, "acceptEdits", "sonnet");
@@ -623,7 +623,7 @@ describe("Plans", () => {
 
     it("reads back a handoff a session started from, validates writeHandoff and answers askPhase from the transcript's cwd", async () => {
       const h = makeHarness();
-      await expect(h.plans.writeHandoff(9)).rejects.toThrow("Klådler got a handoff request it can't read.");
+      await expect(h.plans.writeHandoff(9)).rejects.toThrow("MoonVane got a handoff request it can't read.");
       await expect(h.plans.writeHandoff("9")).rejects.toThrow("No session 9");
       await h.sessions.start(h.cwd, null, null);
       await expect(h.plans.writeHandoff("1")).rejects.toThrow("This session has no conversation to hand off yet");
@@ -651,7 +651,7 @@ describe("Plans", () => {
       writeTranscript(h.projects, THIRD, h.cwd, 50_000);
       const asksBefore = h.asked.length;
       await expect(fresh.askPhase(THIRD, "Read secrets?")).rejects.toThrow(
-        "Klådler asks only sessions from a plan run or handoff.",
+        "MoonVane asks only sessions from a plan run or handoff.",
       );
       expect(h.asked).toHaveLength(asksBefore);
       expect(await fresh.askPhase(CLAUDE, "  Which errors retry?  ")).toBe("Only network errors are retried.");
@@ -672,7 +672,7 @@ describe("Plans", () => {
       await reloaded.load();
       expect(await reloaded.askPhase(CLAUDE, "Why did phase 2 choose this?")).toBe("Only network errors are retried.");
       await expect(reloaded.askPhase(OTHER, "Foreign session?")).rejects.toThrow(
-        "Klådler asks only sessions from a plan run or handoff.",
+        "MoonVane asks only sessions from a plan run or handoff.",
       );
     });
   });

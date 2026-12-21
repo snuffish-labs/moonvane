@@ -1,9 +1,10 @@
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { EventEmitter } from "node:events";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { HostProcess } from "@kladler/core";
+import type { HostProcess } from "@moonvane/core";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { type Crypt, signInFile } from "../src/account.js";
 import { AzureDevOps } from "../src/azure-devops.js";
@@ -417,11 +418,42 @@ describe("operations on one pull request", () => {
     );
   });
 
+  it("marks the files the read's worktree's .gitattributes call generated, and none before a read made it", async () => {
+    const text = "x\n";
+    const blob = createHash("sha1").update(`blob ${text.length}\0${text}`).digest("hex");
+    const changes = (async (url: string | URL | Request, init?: RequestInit) => {
+      const at = String(url);
+      if (at.includes("/iterations?")) return Response.json({ value: [{ id: 1 }] });
+      if (at.includes("/iterations/1/changes")) {
+        const add = (path: string) => ({ changeType: "add", item: { path, objectId: blob } });
+        return Response.json({ changeEntries: [add("/deps.lock"), add("/a.ts")] });
+      }
+      if (at.includes("/blobs/")) return new Response(text);
+      return devOpsFetch(url, init);
+    }) as typeof fetch;
+    const { d, profile } = await syncedWith([pull(1)], changes);
+    const generated = async () => (await d.diff(keyOf(1), null)).map((f) => [f.path, f.generated]);
+    expect(await generated()).toEqual([
+      ["a.ts", undefined],
+      ["deps.lock", undefined],
+    ]);
+    const tree = join(profile, "pull-clones", "shop", "r1-pr-1");
+    mkdirSync(tree, { recursive: true });
+    writeFileSync(join(tree, ".gitattributes"), "*.lock linguist-generated\n");
+    // A worktree git is still adding has no .git yet, and counts as none.
+    expect((await generated())[1]).toEqual(["deps.lock", undefined]);
+    git(tree, "init", "--quiet");
+    expect(await generated()).toEqual([
+      ["a.ts", undefined],
+      ["deps.lock", true],
+    ]);
+  });
+
   it("refuses each one without a sign-in", async () => {
     const { d, signIns } = await syncedWith([yourPull(1)]);
     await signIns.clear();
     for (const [name, op] of Object.entries(operations(d, keyOf(1))))
-      await expect(op(), name).rejects.toThrow("Klådler is not signed in to Azure DevOps");
+      await expect(op(), name).rejects.toThrow("MoonVane is not signed in to Azure DevOps");
   });
 
   it("says how much of a post went out when a later write fails, and syncs after it", async () => {

@@ -1,6 +1,6 @@
 # Review a teammate's pull request
 
-Review an Azure DevOps pull request in Klådler, with Claude's first read to start from. Claude reads the code and
+Review an Azure DevOps pull request in MoonVane, with Claude's first read to start from. Claude reads the code and
 drafts; only you post. You need an Azure DevOps account and a pull request that asks for your review.
 
 ## Sign in once
@@ -9,7 +9,7 @@ drafts; only you post. You need an Azure DevOps account and a pull request that 
 2. Sign in with a personal access token, or with the Azure CLI if `az` is signed in on this computer.
 
 A token needs Code (Read & write) to post your review, and Identity (Read) to find pull requests that ask one of your
-teams. Klådler keeps the token encrypted with your system's keychain, and refuses to keep it
+teams. MoonVane keeps the token encrypted with your system's keychain, and refuses to keep it
 without one. It syncs your pull requests then, and every 5 minutes after.
 
 ## Pick a pull request
@@ -30,7 +30,7 @@ review** on that row (**Work through comments**, with **Start review** beside it
 right-click does not pick the row, so the preview stays on the one you picked. Esc in a review brings you back to its row, where J and K go
 on.
 
-Claude reads each pull request that waits on you in the background, in a clone Klådler keeps for itself. Until the
+Claude reads each pull request that waits on you in the background, in a clone MoonVane keeps for itself. Until the
 read is done, the preview says it is queued or reading. Settings › Accounts can turn this off, for every repository or
 for one.
 
@@ -41,7 +41,7 @@ The review has four tabs. Tab and ⇧Tab step through them, unless you are typin
 | Tab | Shows |
 | --- | --- |
 | Overview | Claude's first read, where to look, what changed by chapter, a picture of what the pull request does, your review so far, policies and reviewers. **Start with the riskiest file** (↵) opens it. |
-| Files | Every changed file, in the order Claude suggests. |
+| Files | Every changed file as a tree, under Claude's chapters and then by folder. |
 | Threads | Every comment thread: open, resolved and your drafts. |
 | Iterations | The pushes, newest first, and what changed between two of them. |
 
@@ -59,17 +59,22 @@ as *change 3 of 9*. At the last one they stop, unless **Wrap at the ends** is on
 
 ## Read and comment
 
-![The Files tab: Claude's suggested order down the left, two suggested comments as dashed drafts with Add to my review, Edit and Discard, then the first file's diff with a teammate's thread under its line](images/pr-review.png#gh-dark-mode-only)
-![The Files tab: Claude's suggested order down the left, two suggested comments as dashed drafts with Add to my review, Edit and Discard, then the first file's diff with a teammate's thread under its line](images/pr-review-latte.png#gh-light-mode-only)
+![The Files tab: the file tree down the left, its first chapter open on its folder and file, two suggested comments as dashed drafts with Add to my review, Edit and Discard, then the first file's diff with a teammate's thread under its line](images/pr-review.png#gh-dark-mode-only)
+![The Files tab: the file tree down the left, its first chapter open on its folder and file, two suggested comments as dashed drafts with Add to my review, Edit and Discard, then the first file's diff with a teammate's thread under its line](images/pr-review-latte.png#gh-light-mode-only)
 
-1. Read each file and press V to mark it viewed.
-2. Claude's suggested comments show under their lines as dashed drafts. Press N for the next one, then A to add it to
+1. Pick a file in the tree on the left to go to it. Claude's chapters come first, in the order to read them: click one to
+   open it and see its files by folder. A chapter's ring fills once you've viewed all its files, and a dot marks a file
+   Claude suggests a comment on. ⌘B hides the tree, so the diffs take the whole width, and shows it again.
+2. Read each file and press V to mark it viewed. Generated files, such as migrations and lock files, wait folded in the
+   **Generated** group at the end of the list, start folded in the diffs, and leave the viewed count
+   ([decision 0037](../decisions/0037-generated-files.md)).
+3. Claude's suggested comments show under their lines as dashed drafts. Press N for the next one, then A to add it to
    your review, E to edit it first, or X to discard it.
-3. To write your own comment, press **+** beside a line. Teammates' threads show under their lines too.
-4. Press ⌘L to ask Claude about the pull request. Claude answers from the code and may suggest a comment, which you
+4. To write your own comment, press **+** beside a line. Teammates' threads show under their lines too.
+5. Press ⌘L to ask Claude about the pull request. Claude answers from the code and may suggest a comment, which you
    can add as a draft.
 
-Your drafts stay in Klådler until you post them, even after a restart. Nobody else sees them.
+Your drafts stay in MoonVane until you post them, even after a restart. Nobody else sees them.
 
 The foot of the review lists the keys for what has the focus, at most six: a suggestion's A, E, X and N, a line's
 ↵ to comment, the walkthrough's ↵ and V. Press `?` for every key the review answers to.
@@ -109,6 +114,6 @@ pushes to compare, then ↵ to read only those changes in Files. On this tab, A 
 3. Pick a vote: **Approve**, **Approve with suggestions**, **Wait for author** or **Reject**. None is picked for you.
 4. Press **Post** (⌘↵). It says what it sends, such as **Post 2 comments and vote**.
 
-Klådler posts your comments, then the threads you settled, then your vote. If something fails, it stops there and
+MoonVane posts your comments, then the threads you settled, then your vote. If something fails, it stops there and
 keeps what didn't go out as drafts, so you can post again. **Open in Azure DevOps** opens the pull request in your
 browser.

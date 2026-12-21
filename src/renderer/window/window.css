@@ -1,4 +1,4 @@
-/* Klådler's window (docs/design/README.md, "Sidebar"; canvas board "First run"). Role tokens only. */
+/* MoonVane's window (docs/design/README.md, "Sidebar"; canvas board "First run"). Role tokens only. */
 
 html,
 body,
@@ -42,7 +42,7 @@ body,
 .kd-titlebar[data-inset] {
   --titlebar-inset: calc(var(--space-4) + var(--space-16));
 }
-/* Off macOS Klådler draws the traffic lights inside the bar, matching macOS's 16px inset and sidebar alignment. */
+/* Off macOS MoonVane draws the traffic lights inside the bar, matching macOS's 16px inset and sidebar alignment. */
 .kd-titlebar:has(.kd-traffic) {
   --titlebar-inset: calc(var(--space-4) + 3 * var(--ring-sm) + 2 * var(--space-2) + var(--space-3));
   padding-left: var(--space-4);
@@ -471,7 +471,7 @@ body,
   left: calc(anchor(right) + var(--space-2));
   /* A row low in the list opens its members upwards, so the last ones stay on screen. */
   position-try-fallbacks: flip-block;
-  z-index: 5;
+  z-index: var(--z-flyout);
   display: none;
   flex-direction: column;
   gap: var(--space-half);
@@ -622,7 +622,7 @@ body,
 .kd-hints {
   position: fixed;
   inset: 0;
-  z-index: 2;
+  z-index: var(--z-overlay);
   pointer-events: none;
 }
 .kd-hint {
@@ -639,7 +639,7 @@ body,
 .kd-leader {
   grid-area: main;
   align-self: end;
-  z-index: 1;
+  z-index: var(--z-raised);
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
@@ -757,7 +757,7 @@ body,
   position: absolute;
   bottom: 100%;
   left: 0;
-  z-index: 2;
+  z-index: var(--z-overlay);
   width: var(--dialog);
   max-height: var(--menu-h);
   margin: 0;
@@ -828,7 +828,7 @@ body,
   position: absolute;
   bottom: 100%;
   left: 0;
-  z-index: 2;
+  z-index: var(--z-overlay);
   width: var(--dialog);
   max-height: var(--menu-h);
   overflow-y: auto;
@@ -992,7 +992,7 @@ body,
 /* While a session is dragged (WS4), a layer over each pane takes the drop, above the views and the dividers. */
 .kd-workspace-drop {
   position: absolute;
-  z-index: 2;
+  z-index: var(--z-overlay);
   left: calc(var(--x) * 100% + var(--space-1));
   top: calc(var(--y) * 100% + var(--space-1));
   width: calc(var(--w) * 100% - 2 * var(--space-1));
@@ -1033,7 +1033,7 @@ body,
 /* A divider lies in the gap between two panes, as wide as the gap on both sides; its bar shows on hover and focus. */
 .kd-workspace-divider {
   position: absolute;
-  z-index: 1;
+  z-index: var(--z-raised);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1156,6 +1156,17 @@ body,
   align-items: safe center;
   justify-content: center;
   overflow-y: auto;
+  background: var(--scrim);
+}
+/* The plan strip sits outside the session view, so its own scrim continues the one under the starting state. */
+.kd-plan-strip[inert] {
+  position: relative;
+}
+.kd-plan-strip[inert]::after {
+  content: "";
+  position: absolute;
+  /* Down over the strip's rule too, so no bright line divides the two scrims. */
+  inset: 0 0 calc(-1 * var(--rule));
   background: var(--scrim);
 }
 .kd-starting {
@@ -1315,7 +1326,7 @@ body,
 .kd-folder-drop-overlay {
   position: fixed;
   inset: var(--space-2);
-  z-index: 10;
+  z-index: var(--z-drop);
   display: flex;
   align-items: center;
   justify-content: center;

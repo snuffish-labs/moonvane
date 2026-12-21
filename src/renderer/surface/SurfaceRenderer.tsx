@@ -1,4 +1,4 @@
-// SurfaceRenderer: native React renderer for `@kladler/dsl` surfaces (streaming or committed).
+// SurfaceRenderer: native React renderer for `@moonvane/dsl` surfaces (streaming or committed).
 
 import {
   type Diagnostic,
@@ -11,7 +11,7 @@ import {
   type SurfaceReply,
   serializeReply,
   validateSurface,
-} from "@kladler/dsl";
+} from "@moonvane/dsl";
 import { type KeyboardEvent, useCallback, useDeferredValue, useEffect, useMemo, useState } from "react";
 import { Button } from "../../ui/components/Button.js";
 import { onSurfaceCommand, type SurfaceCommand } from "../session/surface-commands.js";
@@ -208,6 +208,28 @@ function PreviousReplySummary({
   );
 }
 
+/** Draft comments whose item inside `each` a change to `$data` took away: shown here so none moves or goes silently. */
+function DetachedComments({ state }: { state: SurfaceStateApi }) {
+  const detached = Object.entries(state.draft.detached);
+  if (detached.length === 0) return null;
+  return (
+    <section className="kd-surf-carry" aria-label="Detached comments">
+      <span className="kd-surf-carry-head">Detached comments: their item changed or is gone, so they aren't sent</span>
+      <ul className="kd-surf-carry-list">
+        {detached.map(([target, note]) => (
+          <li key={target}>
+            <span className="kd-surf-mono">@{target}</span>
+            <span className="kd-surf-carry-text">{note}</span>
+            <Button variant="quiet" onClick={() => state.discardDetached(target)}>
+              Discard
+            </Button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 const REV_ORDER = ["current", "diff", "previous"] as const;
 
 type SurfaceCommandTargetOpts = {
@@ -313,12 +335,12 @@ function useDiffSummary(
   );
 }
 
-/** Renders a `@kladler/dsl` surface with local `$ui` interactivity, commenting, copy editing, and keyboard shortcuts. */
+/** Renders a `@moonvane/dsl` surface with local `$ui` interactivity, commenting, copy editing, and keyboard shortcuts. */
 export function SurfaceRenderer({
   surface,
   dsl,
   streaming = false,
-  data = {},
+  data = NO_DATA,
   previousSurface = null,
   previousData = NO_DATA,
   previousReply = null,
@@ -337,7 +359,7 @@ export function SurfaceRenderer({
   const node = useStableStreamingNode(resolved.node, streaming);
   const summary = useMemo(() => (node ? extractSurfaceSummary(node) : null), [node]);
   // Read-only replay (History) shows the surface as it was sent, without the carried-over changes.
-  const state = useSurfaceState(node, readOnly ? null : previousReply);
+  const state = useSurfaceState(node, readOnly ? null : previousReply, data);
   const diffSummary = useDiffSummary(previousSurface, previousData, node, data);
   const revisedAs = useMemo(
     () => (previousReply && previousSurface && node ? revisedAsOf(previousSurface, previousData, node, data) : null),
@@ -497,7 +519,12 @@ export function SurfaceRenderer({
           ))}
         </div>
       )}
-      {!effectiveReadOnly && <CommentEditorBar state={state} />}
+      {!effectiveReadOnly && (
+        <>
+          <DetachedComments state={state} />
+          <CommentEditorBar state={state} />
+        </>
+      )}
       <div className="kd-surf-body">
         {activeRoot.children.map((child, idx) => (
           <NodeView key={child.id ?? `${child.kind}-${idx}`} node={child} ctx={ctx} />

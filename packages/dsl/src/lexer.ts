@@ -1,4 +1,4 @@
-// Klådler DSL lexer: tokenizes KDL-style surface, patch, and reply blocks with 1-indexed spans.
+// MoonVane DSL lexer: tokenizes KDL-style surface, patch, and reply blocks with 1-indexed spans.
 
 import type { Diagnostic } from "./ast.js";
 

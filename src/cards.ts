@@ -1,7 +1,7 @@
-// Klådler: the shared, browser-safe card and Needs you data types and `summaryOf`. Main, the renderer, the answer
+// MoonVane: the shared, browser-safe card and Needs you data types and `summaryOf`. Main, the renderer, the answer
 // panel and IPC all import these without pulling Node or Electron into the browser bundle.
 
-import type { Card, WaitingScreen, WaitingSurface } from "@kladler/core/protocol";
+import type { Card, WaitingScreen, WaitingSurface } from "@moonvane/core/protocol";
 
 /** A vc screen waiting for the user's pick, as Needs you holds it beside the cards. */
 export type ScreenAsk = WaitingScreen & { kind: "screen" };
@@ -40,7 +40,7 @@ export type PastAsk = {
   at: number;
 };
 
-/** Serializes a single quick-pick choice as a valid `@kladler/dsl` reply block without pulling the DSL runtime into main. */
+/** Serializes a single quick-pick choice as a valid `@moonvane/dsl` reply block without pulling the DSL runtime into main. */
 export function quickSurfaceReply(surfaceId: string, choiceId: string): string {
   return `reply ${JSON.stringify(surfaceId)} { pick ${JSON.stringify(choiceId)} }`;
 }

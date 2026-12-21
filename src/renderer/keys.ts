@@ -1,4 +1,4 @@
-// Klådler's window keys in one place (plan M2 S4): what the window answers to, and what the `?` sheet lists.
+// MoonVane's window keys in one place (plan M2 S4): what the window answers to, and what the `?` sheet lists.
 
 import type { KeyMap } from "../key-map.js";
 import { fuzzyScore } from "./fuzzy.js";
@@ -169,6 +169,7 @@ export function shortcutGroups(mac: boolean, session: readonly SessionKey[], key
         { keys: "X", name: "Discard the suggestion; in Threads, resolve the thread" },
         { keys: "↵", name: "Comment on the line, from its +; open the file, from the walkthrough" },
         { keys: modKey(mac, "L"), name: "Ask Claude about the pull request" },
+        { keys: modKey(mac, "B"), name: "Hide or show the file tree" },
         {
           keys: modKey(mac, "↵", true),
           name: `Finish review: your drafts, your vote and Post (${modKey(mac, "↵")} too)`,

@@ -1,7 +1,7 @@
-// SurfaceFeature: Klådler's in-process MCP server (`kladler_ui`) and Feature definition for DSL surfaces.
+// SurfaceFeature: MoonVane's in-process MCP server (`kladler_ui`) and Feature definition for DSL surfaces.
 
 import { createSdkMcpServer, tool } from "@anthropic-ai/claude-agent-sdk";
-import type { Diagnostic, JsonObject } from "@kladler/dsl";
+import type { Diagnostic, JsonObject } from "@moonvane/dsl";
 import { z } from "zod";
 import type { Feature } from "../feature.js";
 import type { PendingAsker } from "../session/pending-work.js";
@@ -20,7 +20,7 @@ export const SURFACE_MCP_TOOLS: ReadonlySet<string> = new Set([
 const REPAIR_HINTS: Readonly<Record<string, string>> = {
   "expected-surface": 'Wrap nodes in a single root `surface "<id>" title="..." { ... }` block.',
   "expected-patch": 'Use `patch "<surface-id>" { data /path = value; set @id.prop value }` for patches.',
-  "unknown-primitive": "Use only primitives listed in the Klådler Surfaces prompt (no raw HTML tags).",
+  "unknown-primitive": "Use only primitives listed in the MoonVane Surfaces prompt (no raw HTML tags).",
   "unknown-prop":
     "Check allowed props on this primitive (universal modifiers: id, gap, pad, tone, surface, density, align, editable).",
   "invalid-enum": "Pick one of the listed enum values without extra punctuation.",
@@ -79,11 +79,11 @@ function extractToolUseId(extra: unknown): string | undefined {
   return typeof metaId === "string" && metaId ? metaId : undefined;
 }
 
-/** Creates the `@kladler/core` `Feature` that equips a Claude Code session with DSL surfaces over AG-UI. */
+/** Creates the `@moonvane/core` `Feature` that equips a Claude Code session with DSL surfaces over AG-UI. */
 export function createSurfaceFeature(broker: SurfaceBroker, opts: SurfaceFeatureOptions = {}): Feature {
   const openTool = tool(
     "surface_open",
-    "Open or update a native Klådler DSL surface. Set wait=true to pause until the user replies, or omit wait to let confidence gating decide.",
+    "Open or update a native MoonVane DSL surface. Set wait=true to pause until the user replies, or omit wait to let confidence gating decide.",
     {
       dsl: z.string().describe('Complete `surface "<id>" ... { ... }` DSL block'),
       data: z.record(z.string(), z.unknown()).optional().describe("Initial $data JSON object"),

@@ -5,7 +5,7 @@
 import { execFile } from "node:child_process";
 import { EventEmitter } from "node:events";
 import { PassThrough } from "node:stream";
-import { type MainMsg, type PoolMainMsg, poolHostMsgOf } from "@kladler/core/protocol";
+import { type MainMsg, type PoolMainMsg, poolHostMsgOf } from "@moonvane/core/protocol";
 import type { SessionProcess } from "./sessions.js";
 
 /** How long a session has to exit after `stop` before the pool escalates (SIGKILL when sole, else detach). */

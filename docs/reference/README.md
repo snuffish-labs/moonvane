@@ -3,8 +3,8 @@
 Facts to look up, kept in step with the code they describe. Each page names its source and has a test that fails
 when the two disagree.
 
-- [IPC channels](ipc.md): every channel between Klådler's pages and the main process, from `src/preload.cts`.
+- [IPC channels](ipc.md): every channel between MoonVane's pages and the main process, from `src/preload.cts`.
 - [Keyboard shortcuts](keys.md): every key the window answers to, from `src/renderer/keys.ts`.
 - [Settings](settings.md): every key in `settings.json`, its values and default, from `src/settings.ts`.
-- [Profile folder](profile.md): where Klådler keeps its files, and each file main writes there, from `src/main.ts`.
+- [Profile folder](profile.md): where MoonVane keeps its files, and each file main writes there, from `src/main.ts`.
 - [DSL surfaces](dsl-surfaces.md): every surface primitive, action verb, AG-UI event and reply entry, from `packages/dsl/src/schema.ts`.

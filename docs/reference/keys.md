@@ -1,6 +1,6 @@
 # Keyboard shortcuts
 
-Every key Klådler's window answers to, from `shortcutGroups` in `src/renderer/keys.ts`, the same list the window's
+Every key MoonVane's window answers to, from `shortcutGroups` in `src/renderer/keys.ts`, the same list the window's
 `?` sheet shows. How to use them is in [Use the keyboard](../guide/use-the-keyboard.md).
 
 Keys are written for the Mac; on Linux, Ctrl stands in for ⌘, and ⌥⌘J is Ctrl+Alt+J. `:` and `?` work however your
@@ -112,6 +112,7 @@ walkthrough, the chapters), ending with `?`, which opens this list.
 | X | Discard the suggestion; in Threads, resolve the thread |
 | ↵ | Comment on the line, from its +; open the file, from the walkthrough |
 | ⌘L | Ask Claude about the pull request |
+| ⌘B | Hide or show the file tree |
 | ⇧⌘↵ | Finish review: your drafts, your vote and Post (⌘↵ too) |
 | Esc | Back to the pull requests |
 | ⇧C | Show the chapters, or the files |

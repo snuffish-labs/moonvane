@@ -1,6 +1,6 @@
 # Use the keyboard
 
-Move through Klådler without the mouse: open any view with Space, click anything with F and run commands with `:`.
+Move through MoonVane without the mouse: open any view with Space, click anything with F and run commands with `:`.
 These Vim-style keys are on by default ([decision 0016](../decisions/0016-vim-style-keys.md)); Settings › Vim turns
 them off. Every key is listed in [Keyboard shortcuts](../reference/keys.md). Keys are written for the Mac; on Linux,
 Ctrl stands in for ⌘.

@@ -10,7 +10,7 @@ import "./shortcuts.css";
 /**
  * The `?` sheet (plan M2 S4): the window's keys one scope at a time, opening on the scope of the view behind it, with
  * a search over every scope's names and keys. Tab and ⇧Tab in the search step through the scopes, as the palette's tabs.
- * Klådler's window mounts it while open, so each open starts afresh.
+ * MoonVane's window mounts it while open, so each open starts afresh.
  */
 export function ShortcutsSheet(props: {
   groups: readonly ShortcutGroup[];

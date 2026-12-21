@@ -1,10 +1,11 @@
-import type { Chapter, InboxPull } from "@kladler/azure-devops/protocol";
-import type { FileDiff } from "@kladler/core";
+import type { Chapter, InboxPull } from "@moonvane/azure-devops/protocol";
+import type { FileDiff } from "@moonvane/core";
 import { type KeyboardEvent, useEffect, useRef } from "react";
 import { Button } from "../../ui/components/Button.js";
 import { PrPicture } from "../../ui/components/PrPicture.js";
 import { Spark } from "../../ui/components/Spark.js";
 import { StatusRing } from "../../ui/components/StatusRing.js";
+import { isGenerated } from "../review/generated.js";
 
 /** A vote in Azure DevOps's own words, lower case as the board writes them in the reviewers list. */
 const VOTES: Record<number, string> = {
@@ -133,7 +134,7 @@ export function OverviewTab(props: {
       <aside className="kd-overview-side" aria-label="Your review">
         <h3 className="kd-pulls-caps">Your review</h3>
         <p className="kd-overview-line">
-          {viewed} of {files.length} files viewed
+          {viewed} of {files.filter((f) => !isGenerated(f)).length} files viewed
         </p>
         <p className="kd-overview-line">{drafts === 1 ? "1 comment drafted" : `${drafts} comments drafted`}</p>
         <p className="kd-overview-line">{mine && mine.vote !== 0 ? `You voted: ${VOTES[mine.vote]}` : "No vote yet"}</p>

@@ -1,6 +1,6 @@
 # Glossary
 
-The words Klådler uses, one name per thing, in docs, UI text, code and tests ([AGENTS.md](../AGENTS.md) asks for
+The words MoonVane uses, one name per thing, in docs, UI text, code and tests ([AGENTS.md](../AGENTS.md) asks for
 this under *Domain words*). Where a word names a view, the [design base](design/README.md) says what that view must
 do.
 
@@ -16,14 +16,15 @@ do.
 | Earlier | Needs you's list of what left the queue: how each ask was answered, dismissed or expired, in which session. |
 | Finish review | The button at the right of a teammate's pull request's header, and the sheet it opens: your drafts, each with Jump and Remove, then your vote and Post ([decision 0035](decisions/0035-finish-review.md)). |
 | First read | What Claude writes about a pull request that waits on you before you open it: a summary, where the risk is, the order to read the files in, suggested comments, and the scene and props the Overview's picture is drawn from. |
-| Fix session | A session Klådler starts on your own pull request's branch, in a worktree of its own clone, with a reviewer's thread as its first message. It commits; only Push sends its commits to Azure DevOps ([decision 0023](decisions/0023-fixes-on-your-own-pr.md)). |
-| Handoff | What one phase leaves the next: goal, what's done, decisions and why, what didn't work, next steps, files to read first and open questions, plus what Klådler checked itself. You can edit it; the next phase starts from it ([decision 0017](decisions/0017-handoffs-between-phases.md)). |
+| Fix session | A session MoonVane starts on your own pull request's branch, in a worktree of its own clone, with a reviewer's thread as its first message. It commits; only Push sends its commits to Azure DevOps ([decision 0023](decisions/0023-fixes-on-your-own-pr.md)). |
+| Generated file | A changed file nobody reads line by line, such as a migration or a lock file. A review folds it into a group at the end and leaves it out of "n of m viewed" ([decision 0037](decisions/0037-generated-files.md)). |
+| Handoff | What one phase leaves the next: goal, what's done, decisions and why, what didn't work, next steps, files to read first and open questions, plus what MoonVane checked itself. You can edit it; the next phase starts from it ([decision 0017](decisions/0017-handoffs-between-phases.md)). |
 | Hint | A short label `f` puts on everything you can click; typing it clicks that thing ([decision 0016](decisions/0016-vim-style-keys.md)). |
 | History | The view of past sessions (⌘Y), to search, reopen or continue them. |
 | Iteration | One push to a pull request, as Azure DevOps counts them. The Iterations tab compares two. |
-| Klådler | The desktop app. It runs every session and owns the chat, the cards and the window ([decision 0002](decisions/0002-kladler-orchestrates.md)). |
+| MoonVane | The desktop app. It runs every session and owns the chat, the cards and the window ([decision 0002](decisions/0002-kladler-orchestrates.md)). |
 | Leader | Space in normal mode: it opens a panel of the keys that can follow it. |
-| Mocha, Latte | The dark and the light theme of Mocka, Klådler's look ([DESIGN.md](../DESIGN.md)). |
+| Mocha, Latte | The dark and the light theme of Mocka, MoonVane's look ([DESIGN.md](../DESIGN.md)). |
 | Needs you | The queue of everything that waits on you, from every session: questions, approvals and screens to review. |
 | Normal mode | Focus is not in a text field, so single keys act instead of being typed. The status bar says which mode the keys are in. |
 | Palette | The search ⌘K opens: sessions, cards, surfaces, commands and every setting. |
@@ -31,7 +32,7 @@ do.
 | Pane keys | Space w and a key, which focus, move, split or even out a workspace's panes, and v, s and t in the sidebar ([decision 0028](decisions/0028-pane-keys.md)). |
 | Performance budget | The most a measured number may be, such as startup time, memory per session or the window's JavaScript size, kept in `perf-budgets.json`. CI fails when a number goes over its budget ([decision 0021](decisions/0021-performance-budgets.md)). |
 | Phase | One part of a plan, run as a session of its own. A phase ends with a handoff. |
-| Phase done card | The card a session shows when Claude says its phase is done, with Klådler's checks and the handoff to review. |
+| Phase done card | The card a session shows when Claude says its phase is done, with MoonVane's checks and the handoff to review. |
 | Plan | A piece of work run as a chain of phases, read from the headings of `plan.md`. |
 | Plan pane | The pane beside a plan's session that lists its phases, read from the plan file, with this session's marked. |
 | Plan strip | The bar above a session with the context meter and, in a plan's session, its phases and the one under way. |
@@ -40,13 +41,13 @@ do.
 | Question card | A card where Claude asks you to pick between options. No option is picked for you. |
 | Right-click menu | The menu a right-click (or ⇧F10, or the Menu key) opens on a row, a diff line or a code block: a Mocka menu with a header, a title line or nothing on top. Text fields, links and images get the native menu instead ([decision 0029](decisions/0029-right-click-menus.md)). |
 | Review | Reading what Claude changed, in the Review tab, or a teammate's pull request, in the PR inbox. |
-| Run as phases | Running a plan file one phase per session: Klådler reads the phases from its headings and checkboxes and starts a session on the first not done. |
+| Run as phases | Running a plan file one phase per session: MoonVane reads the phases from its headings and checkboxes and starts a session on the first not done. |
 | Screen | Legacy term for a view Claude opens beside the chat; now rendered natively as a Surface ([decision 0033](decisions/0033-agui-dsl-surfaces.md)). |
 | Session | Claude Code working in one folder. Sessions run in a shared host process apart from the window ([decision 0030](decisions/0030-shared-session-host.md)). |
-| Spark | Klådler's icon and the shape of its spinners. Turn is the working spinner by default; Settings can pick another. |
-| Stage | The pane beside a session's chat where Klådler renders DSL surfaces (`SurfaceStage`). |
+| Spark | MoonVane's icon and the shape of its spinners. Turn is the working spinner by default; Settings can pick another. |
+| Stage | The pane beside a session's chat where MoonVane renders DSL surfaces (`SurfaceStage`). |
 | Status ring | The mark that shows a session's state: waiting, working, done or idle. |
 | Step | One item of the [build plan](design/plan.md). One PR does one step, or one named part of it. |
-| Surface | An interactive native view Claude opens over AG-UI using `@kladler/dsl` ([DSL surfaces](reference/dsl-surfaces.md)). |
+| Surface | An interactive native view Claude opens over AG-UI using `@moonvane/dsl` ([DSL surfaces](reference/dsl-surfaces.md)). |
 | Workspace | One row of the sidebar: a layout of panes, side by side or one above the other, each a stack of session tabs. One session alone is a workspace too. Kept across launches ([decision 0026](decisions/0026-workspaces.md)). |
 | Your PR | The author view of a pull request you opened: the reviewers' threads, each with a next step, and the reviewers' votes. |

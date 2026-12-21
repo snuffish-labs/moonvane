@@ -16,7 +16,7 @@ flowchart LR
 ```
 
 Three steps reach Azure DevOps: posting a reply, Push and Ask for re-review. A fix session's commits stay in
-Klådler's own clone until you push them.
+MoonVane's own clone until you push them.
 
 ## Open your pull request
 
@@ -56,7 +56,7 @@ Press R on any card to reply, whatever its suggestion.
 
 ## Fix in a session
 
-**Fix in a session** checks your branch out in Klådler's own clone, in a worktree of its own, and starts a session
+**Fix in a session** checks your branch out in MoonVane's own clone, in a worktree of its own, and starts a session
 there ([decision 0023](../decisions/0023-fixes-on-your-own-pr.md)). The session commits its changes. The card then
 says how the session is going: working, waiting on you or done. Its button opens the session.
 
@@ -74,12 +74,12 @@ If posting fails, the box keeps your text and says whether the reply went out.
 
 Under the reviewers, *When you are done* lists the commits your fix sessions made.
 
-1. Press **Push *n* commits**. Klådler fetches your branch first and pushes without force.
+1. Press **Push *n* commits**. MoonVane fetches your branch first and pushes without force.
 2. If someone pushed to the branch on Azure DevOps since, Push waits and says how many commits you lack. Press
    **Bring them in** to merge them, then push. A merge that conflicts is undone, and the branch stays as it was.
 
 ## Ask for another review
 
 In this view, press **Ask for re-review** (⇧⌘R). The sheet opens with a first draft: which threads are resolved and
-which your replies answered. Edit it, then press **Post** (⌘↵). Klådler posts it as one comment that mentions every
+which your replies answered. Edit it, then press **Post** (⌘↵). MoonVane posts it as one comment that mentions every
 reviewer, so Azure DevOps tells them.

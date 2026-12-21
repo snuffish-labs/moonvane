@@ -1,4 +1,4 @@
-import { IMAGE_CAPS, IMAGE_TYPES, type ImageInput } from "@kladler/core/protocol";
+import { IMAGE_CAPS, IMAGE_TYPES, type ImageInput } from "@moonvane/core/protocol";
 import { useCallback, useMemo, useRef, useState } from "react";
 
 /** A pasted image waiting in the message box. */

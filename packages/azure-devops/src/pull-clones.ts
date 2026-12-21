@@ -1,4 +1,4 @@
-// Klådler's own clones of teammates' repositories (plan M3, F1; decision 0012): one per repository in the profile,
+// MoonVane's own clones of teammates' repositories (plan M3, F1; decision 0012): one per repository in the profile,
 // fetched with the Azure DevOps sign-in, and a worktree per pull request at its source commit for Claude's first
 // read; and, for your own pull request, a worktree on its branch for a fix session (plan M6, decision 0023). No
 // Electron import, so tests use real git.
@@ -78,7 +78,9 @@ export function signedIn(auth: string, remote: string): NodeJS.ProcessEnv {
 }
 
 const repoDir = (root: string, p: PullCheckout) => join(root, p.organization, p.repositoryId);
-const worktreeDir = (root: string, p: PullCheckout) => join(root, p.organization, `${p.repositoryId}-pr-${p.id}`);
+/** The pull request's worktree for Claude's reads; it is there once a read has checked it out. */
+export const worktreeDir = (root: string, p: PullCheckout) =>
+  join(root, p.organization, `${p.repositoryId}-pr-${p.id}`);
 const fixDir = (root: string, p: PullCheckout) => join(root, p.organization, `${p.repositoryId}-fix-${p.id}`);
 
 /** The repository's address in Azure DevOps. */

@@ -43,6 +43,11 @@ export type FileDiff = {
    */
   blob: string | null;
   hunks: Hunk[];
+  /**
+   * What the repository's `.gitattributes` say of `linguist-generated`: true where set, false where unset, absent
+   * where nothing says, and the review's path rules decide ([decision 0037](../../../docs/decisions/0037-generated-files.md)).
+   */
+  generated?: boolean;
 };
 
 // Byte limit for one diff; git's output past it is an error, not a silent cut.
@@ -161,6 +166,25 @@ export async function diffSince(cwd: string, base: string): Promise<FileDiff[]> 
   );
 }
 
+/** `files` with what the `.gitattributes` in `cwd`'s repository say of `linguist-generated`, where they say anything. */
+export async function withGenerated(cwd: string, files: FileDiff[]): Promise<FileDiff[]> {
+  if (files.length === 0) return files;
+  // A diff's paths start at the repository's root, and check-attr reads paths from the folder it runs in.
+  const root = join(cwd, (await git(cwd, ["rev-parse", "--show-cdup"])).trim());
+  const paths = files.map((f) => `${f.path}\0`).join("");
+  const out = (await git(root, ["check-attr", "-z", "--stdin", "linguist-generated"], undefined, paths)).split("\0");
+  const said = new Map<string, boolean>();
+  for (let i = 0; i + 2 < out.length; i += 3) {
+    const value = out[i + 2];
+    if (value === "set" || value === "true") said.set(out[i] ?? "", true);
+    if (value === "unset" || value === "false") said.set(out[i] ?? "", false);
+  }
+  return files.map((f) => {
+    const generated = said.get(f.path);
+    return generated === undefined ? f : { ...f, generated };
+  });
+}
+
 /**
  * A file's lines as git holds them, by the blob id a diff gave (`FileDiff.blob`): the Review tab's "show more lines"
  * reads the unchanged lines between hunks from it. A blob id is all hex, so nothing the page sends reaches git as
@@ -224,7 +248,7 @@ export function hunkOf(value: unknown): Hunk {
   const h = value as Partial<Record<keyof Hunk, unknown>> | null;
   const counts = [h?.oldStart, h?.oldLines, h?.newStart, h?.newLines];
   if (!counts.every((n) => Number.isSafeInteger(n) && (n as number) >= 0) || !Array.isArray(h?.lines))
-    throw new Error("Klådler got a hunk it can't read.");
+    throw new Error("MoonVane got a hunk it can't read.");
   const [oldStart, oldLines, newStart, newLines] = counts as number[];
   return {
     oldStart: oldStart ?? 0,
@@ -240,7 +264,7 @@ function lineOf(value: unknown): DiffLine {
   const l = value as Partial<Record<keyof DiffLine, unknown>> | null;
   const kind = (["context", "add", "del"] as const).find((k) => k === l?.kind);
   if (!kind || typeof l?.text !== "string" || l.text.includes("\n"))
-    throw new Error("Klådler got a hunk it can't read.");
+    throw new Error("MoonVane got a hunk it can't read.");
   return l.noNewline === true ? { kind, text: l.text, noNewline: true } : { kind, text: l.text };
 }
 

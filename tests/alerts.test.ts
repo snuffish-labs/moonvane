@@ -1,5 +1,5 @@
-import type { NewComment } from "@kladler/azure-devops/protocol";
-import type { Card, QuestionCard } from "@kladler/core/protocol";
+import type { NewComment } from "@moonvane/azure-devops/protocol";
+import type { Card, QuestionCard } from "@moonvane/core/protocol";
 import { describe, expect, it } from "vitest";
 import {
   type AlertSettings,

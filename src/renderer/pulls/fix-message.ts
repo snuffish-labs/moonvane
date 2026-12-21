@@ -1,4 +1,4 @@
-import type { InboxPull, PullThread } from "@kladler/azure-devops/protocol";
+import type { InboxPull, PullThread } from "@moonvane/azure-devops/protocol";
 
 const quote = (text: string) =>
   text
@@ -33,6 +33,6 @@ export function fixMessage(
       ? "It is a one-line change: make just that change, nothing around it, and commit it with a message that says " +
         "what it fixes. Don't push and don't reply in Azure DevOps."
       : "Make the change on this branch and commit it with a message that says what it fixes. Don't push and don't " +
-        "reply in Azure DevOps: I look at the commit, push it from Klådler and write the reply myself.",
+        "reply in Azure DevOps: I look at the commit, push it from MoonVane and write the reply myself.",
   ].join("\n\n");
 }

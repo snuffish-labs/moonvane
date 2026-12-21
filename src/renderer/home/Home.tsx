@@ -1,4 +1,4 @@
-import type { PermissionMode, RecentFolder } from "@kladler/core/protocol";
+import type { PermissionMode, RecentFolder } from "@moonvane/core/protocol";
 import { type DragEvent, type KeyboardEvent, useEffect, useRef, useState } from "react";
 import { Button } from "../../ui/components/Button.js";
 import { ContextMenu } from "../../ui/components/Menu.js";
@@ -10,10 +10,10 @@ import { ageOf, folderName, shortPath } from "../window/sessions.js";
 export type HomeProps = {
   /** ⌘ on a Mac, Ctrl elsewhere, for the key chips. */
   mac: boolean;
-  /** Folders Claude Code worked in, newest first (`kladler.recentFolders()`). */
+  /** Folders Claude Code worked in, newest first (`moonvane.recentFolders()`). */
   recent: RecentFolder[];
   now: number;
-  /** The model a session starts on without a pick, in words (`kladler.claudeDefaultModel()`); null while unknown. */
+  /** The model a session starts on without a pick, in words (`moonvane.claudeDefaultModel()`); null while unknown. */
   defaultModel: string | null;
   /** The ⌘N sheet is open over home, so ⌘O is the sheet's. */
   covered: boolean;
@@ -31,7 +31,7 @@ export type HomeProps = {
   onRunPlan: (cwd: string, message: string, mode: PermissionMode | null, model: string | null) => Promise<void>;
   /** "Resume a CLI session" (⇧⌘O): History, where every Claude Code session can be reopened. */
   onResume: () => void;
-  /** Where a dropped folder is on disk (`kladler.pathOf`); empty for one that isn't on this computer. */
+  /** Where a dropped folder is on disk (`moonvane.pathOf`); empty for one that isn't on this computer. */
   pathOf: (folder: File) => string;
 };
 
@@ -125,7 +125,7 @@ export function Home(props: HomeProps) {
     <section className="kd-home" aria-label="Home" onDragOver={dragOver} onDrop={drop}>
       <div className="kd-home-column">
         <div className="kd-home-head">
-          <Spark size={56} label="Klådler" />
+          <Spark size={56} label="MoonVane" />
           <h1 className="kd-home-title">What should Claude work on?</h1>
           <p className="kd-home-lede">
             Describe a task and pick a folder. Questions, approvals and screens land in Needs you.

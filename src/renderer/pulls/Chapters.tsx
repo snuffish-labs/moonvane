@@ -1,5 +1,5 @@
-import type { Chapter } from "@kladler/azure-devops/protocol";
-import type { FileDiff } from "@kladler/core";
+import type { Chapter } from "@moonvane/azure-devops/protocol";
+import type { FileDiff } from "@moonvane/core";
 import { type KeyboardEvent, useState } from "react";
 import { Button } from "../../ui/components/Button.js";
 import { Kbd } from "../../ui/components/Kbd.js";
@@ -169,7 +169,7 @@ export function useChapters<F extends { path: string }>(chapters: Chapter[] | nu
     else read(at);
     return true;
   };
-  // ]] and [[ (decision 0038): the next or previous chapter, stopping at the ends as its buttons do.
+  // ]] and [[ (decision 0039): the next or previous chapter, stopping at the ends as its buttons do.
   const step = (by: 1 | -1) => setAt(Math.min(Math.max(0, at + by), (chapters?.length ?? 1) - 1));
   const chapter = reading
     ? { label: `Chapter ${(only ?? 0) + 1}: ${reading.title}`, onAll: () => setOnly(null) }

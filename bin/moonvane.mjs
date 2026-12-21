@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// `kladler [folder]` CLI launcher (MM6c): resolves a folder against cwd and opens Klådler there.
+// `moonvane [folder]` CLI launcher (MM6c): resolves a folder against cwd and opens MoonVane there.
 
 import { spawn } from "node:child_process";
 import { homedir } from "node:os";
@@ -28,11 +28,11 @@ try {
     stdio: "ignore",
   });
   child.on("error", (err) => {
-    process.stderr.write(`kladler: failed to launch ${command}: ${err.message}\n`);
+    process.stderr.write(`moonvane: failed to launch ${command}: ${err.message}\n`);
     process.exit(1);
   });
   child.unref();
 } catch (err) {
-  process.stderr.write(`kladler: ${err instanceof Error ? err.message : String(err)}\n`);
+  process.stderr.write(`moonvane: ${err instanceof Error ? err.message : String(err)}\n`);
   process.exit(1);
 }

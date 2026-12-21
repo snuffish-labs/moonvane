@@ -1,4 +1,4 @@
-// Native Klådler React primitives for rendering validated `@kladler/dsl` AST nodes.
+// Native MoonVane React primitives for rendering validated `@moonvane/dsl` AST nodes.
 
 import {
   combineMixedOptions,
@@ -11,7 +11,7 @@ import {
   type JsonValue,
   resolveVarPath,
   type SurfaceSummary,
-} from "@kladler/dsl";
+} from "@moonvane/dsl";
 import { type CSSProperties, type MouseEvent, type ReactNode, useEffect, useState } from "react";
 import { Button } from "../../ui/components/Button.js";
 import { Kbd } from "../../ui/components/Kbd.js";
@@ -1008,7 +1008,7 @@ const NODE_RENDERERS: Record<string, NodeComponent> = {
   },
 };
 
-/** Renders any validated v1 DSL node recursively into native Klådler UI elements. */
+/** Renders any validated v1 DSL node recursively into native MoonVane UI elements. */
 export function NodeView({ node, ctx }: { node: DslNode; ctx: RenderCtx }) {
   const Renderer = NODE_RENDERERS[node.kind];
   if (Renderer) return <Renderer node={node} ctx={ctx} />;

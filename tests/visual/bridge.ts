@@ -1,9 +1,9 @@
-import type { Inbox, PullIteration, PullThread, PushRead, ThreadSuggestion } from "@kladler/azure-devops/protocol";
-import type { FileDiff } from "@kladler/core";
-import type { SessionPreview } from "@kladler/core/protocol";
+import type { Inbox, PullIteration, PullThread, PushRead, ThreadSuggestion } from "@moonvane/azure-devops/protocol";
+import type { FileDiff } from "@moonvane/core";
+import type { SessionPreview } from "@moonvane/core/protocol";
 import type { PastAsk, Waiting } from "../../src/cards.js";
 import type { WrittenHandoff } from "../../src/handoffs.js";
-import type { KladlerBridge, PastSession } from "../../src/ipc.js";
+import type { MoonVaneBridge, PastSession } from "../../src/ipc.js";
 import type { PhaseDone } from "../../src/phase-checks.js";
 import type { PastPlan, PlanView } from "../../src/plans.js";
 import type { SessionInfo } from "../../src/sessions.js";
@@ -29,7 +29,7 @@ export type BridgeData = {
   answer?: string;
   /** The plan each session runs a phase of, by session id. */
   plans?: Record<string, PlanView>;
-  /** The phase each session ended, with Klådler's checks, by session id. */
+  /** The phase each session ended, with MoonVane's checks, by session id. */
   phasesDone?: Record<string, PhaseDone>;
   /** History's plans run as phases; none without. */
   pastPlans?: PastPlan[];
@@ -68,12 +68,12 @@ export function installBridge(data: BridgeData): void {
   // Where main's next workspaces go, for a move with `moved` to send.
   let pushWorkspaces: (rows: Workspace[]) => void = () => {};
   let openFeedback: ((shot: string, folder: string, repo: string) => void) | null = null;
-  const bridge: KladlerBridge = {
+  const bridge: MoonVaneBridge = {
     connect: (id) => {
       const { port1, port2 } = new MessageChannel();
       held.push(port1);
       for (const msg of data.said?.[id ?? ""] ?? []) port1.postMessage(JSON.stringify(msg));
-      window.postMessage({ type: "kladler:session-port", port: port2 }, location.origin, [port2]);
+      window.postMessage({ type: "moonvane:session-port", port: port2 }, location.origin, [port2]);
     },
     sessions: (fn) => {
       fn(sessions);
@@ -276,9 +276,9 @@ export function installBridge(data: BridgeData): void {
       },
       send: refused,
       ask: () => {
-        if (data.feedbackShot) openFeedback?.(data.feedbackShot, "~/.config/kladler/feedback", "snuffish/kladler");
+        if (data.feedbackShot) openFeedback?.(data.feedbackShot, "~/.config/moonvane/feedback", "snuffish/kladler");
       },
     },
   };
-  Object.assign(globalThis, { kladler: bridge });
+  Object.assign(globalThis, { moonvane: bridge });
 }

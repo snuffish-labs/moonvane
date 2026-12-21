@@ -2,12 +2,12 @@
 // No Electron import: Electron APIs enter through narrow callbacks so unit tests exercise every handler directly.
 
 import { existsSync } from "node:fs";
-import { claudeSources, defaultModel } from "@kladler/core/default-model";
-import { hunkOf } from "@kladler/core/diff";
-import { buildSdkEnv, loadToken } from "@kladler/core/env";
-import { historyPreview, listHistory, recentFolders, SESSION_ID, searchHistory } from "@kladler/core/history";
-import type { StoredSession } from "@kladler/core/protocol";
-import { summarizeSurfaceHistory } from "@kladler/core/surface-history";
+import { claudeSources, defaultModel } from "@moonvane/core/default-model";
+import { hunkOf } from "@moonvane/core/diff";
+import { buildSdkEnv, loadToken } from "@moonvane/core/env";
+import { historyPreview, listHistory, recentFolders, SESSION_ID, searchHistory } from "@moonvane/core/history";
+import type { StoredSession } from "@moonvane/core/protocol";
+import { summarizeSurfaceHistory } from "@moonvane/core/surface-history";
 import type { PastDecision, PastScreen, PastSession, WindowControlAction } from "./ipc.js";
 import type { Log } from "./log.js";
 import { FIND_MAX } from "./main-settings.js";
@@ -135,7 +135,7 @@ export function parseHistoryArchiveArg(arg: unknown): { id: string; archived: bo
 
 export function parseReviewScope(scope: unknown): ReviewScope {
   const known = SCOPES.find((s) => s === scope);
-  if (!known) throw new Error("Klådler got a review request it can't read.");
+  if (!known) throw new Error("MoonVane got a review request it can't read.");
   return known;
 }
 
@@ -146,14 +146,14 @@ export function parseReviewOpenArg(
 ): { sessionId: string; path: string; line: number | null } {
   const parsedLine = line === null ? null : typeof line === "number" && Number.isInteger(line) ? line : undefined;
   if (typeof sessionId !== "string" || typeof path !== "string" || parsedLine === undefined) {
-    throw new Error("Klådler got an open-in-editor request it can't read.");
+    throw new Error("MoonVane got an open-in-editor request it can't read.");
   }
   return { sessionId, path, line: parsedLine };
 }
 
 function parseWindowControl(action: unknown): WindowControlAction {
   if (action === "close" || action === "minimize" || action === "maximize") return action;
-  throw new Error("Klådler got a window control request it can't read.");
+  throw new Error("MoonVane got a window control request it can't read.");
 }
 
 /** The folders past sessions ran in that still exist: git can't find the repository of a deleted one. */
@@ -330,7 +330,7 @@ export function serveSessions<
   });
 
   ipcMain.handle(SESSIONS_LIST, (e) => {
-    if (!fromPage(e) && !fromPanel(e)) throw new Error(`${SESSIONS_LIST} is only for Klådler's page`);
+    if (!fromPage(e) && !fromPanel(e)) throw new Error(`${SESSIONS_LIST} is only for MoonVane's page`);
     return sessions.list();
   });
 
@@ -447,21 +447,21 @@ export function serveSessions<
 
   // --- Review ---
   handle(REVIEW_DIFF, (sessionId, scope) => {
-    if (typeof sessionId !== "string") throw new Error("Klådler got a review request it can't read.");
+    if (typeof sessionId !== "string") throw new Error("MoonVane got a review request it can't read.");
     return reviews.diff(sessionId, parseReviewScope(scope));
   });
   handle(REVIEW_DONE, (sessionId) => {
-    if (typeof sessionId !== "string") throw new Error("Klådler got a review it can't read.");
+    if (typeof sessionId !== "string") throw new Error("MoonVane got a review it can't read.");
     return reviews.reviewed(sessionId);
   });
   handle(REVIEW_LINES, (sessionId, blob) => {
     if (typeof sessionId !== "string" || typeof blob !== "string")
-      throw new Error("Klådler got a lines request it can't read.");
+      throw new Error("MoonVane got a lines request it can't read.");
     return reviews.lines(sessionId, blob);
   });
   handle(REVIEW_REVERT, (sessionId, path, hunk) => {
     if (typeof sessionId !== "string" || typeof path !== "string")
-      throw new Error("Klådler got a revert request it can't read.");
+      throw new Error("MoonVane got a revert request it can't read.");
     return reviews.revert(sessionId, path, hunkOf(hunk));
   });
   handle(REVIEW_OPEN, (sessionId, path, line) => {

@@ -16,20 +16,20 @@ steps, then anything else Claude noted, and the session that starts from it goes
 
 ## Write the handoff
 
-![The handoff sheet: Claude's handoff in sections from Goal of the plan to Open questions, ready to edit; on the right what Klådler checked itself (branch, last commit, uncommitted files, tests, pull request, tokens used) and the next session's model and mode; Cancel, Save only and Start at the foot](images/handoff.png#gh-dark-mode-only)
-![The handoff sheet: Claude's handoff in sections from Goal of the plan to Open questions, ready to edit; on the right what Klådler checked itself (branch, last commit, uncommitted files, tests, pull request, tokens used) and the next session's model and mode; Cancel, Save only and Start at the foot](images/handoff-latte.png#gh-light-mode-only)
+![The handoff sheet: Claude's handoff in sections from Goal of the plan to Open questions, ready to edit; on the right what MoonVane checked itself (branch, last commit, uncommitted files, tests, pull request, tokens used) and the next session's model and mode; Cancel, Save only and Start at the foot](images/handoff.png#gh-dark-mode-only)
+![The handoff sheet: Claude's handoff in sections from Goal of the plan to Open questions, ready to edit; on the right what MoonVane checked itself (branch, last commit, uncommitted files, tests, pull request, tokens used) and the next session's model and mode; Cancel, Save only and Start at the foot](images/handoff-latte.png#gh-light-mode-only)
 
 1. Press **Hand off** (⇧⌘H) on the strip, or **Hand off…** in the session menu at the status bar's right end.
 2. The handoff sheet shows Claude writing, with the working spinner and how long it has taken so far. A read-only copy
    of the session writes it, so the session itself and its chat stay as they were. This takes a minute or two.
 3. Read each section: goal of the plan, what was done, decisions and why, what didn't work, next steps, files to read
    first and open questions. Edit any of them. In a list, each line is one item.
-4. On the right, **Klådler checks and adds** shows what Klådler read itself rather than taking Claude's word: the
+4. On the right, **MoonVane checks and adds** shows what MoonVane read itself rather than taking Claude's word: the
    branch, the last commit, uncommitted files, the last test run in the session, the pull request open from the
    branch (when you're signed in to Azure DevOps, or `gh` is for GitHub) and how many tokens the phase used.
 
 The handoff is saved as soon as Claude has written it, in `docs/handoffs/` in the session's repository. Git ignores
-it: Klådler adds the folder to the repository's own `.git/info/exclude`, never to a file you commit. A folder that
+it: MoonVane adds the folder to the repository's own `.git/info/exclude`, never to a file you commit. A folder that
 isn't in a git repository can't keep a handoff, and the sheet says so.
 
 ## Save your edits
@@ -43,7 +43,7 @@ If Claude couldn't write the handoff, the sheet says why and stays open; press *
 
 Under **Next session**, pick the model and mode the next session starts with. It starts in the same folder.
 
-Press **Start** (⌘↵). Klådler saves your edits, then starts a fresh session: not a resumed or compacted one, so
+Press **Start** (⌘↵). MoonVane saves your edits, then starts a fresh session: not a resumed or compacted one, so
 CLAUDE.md and your settings load again and the context holds little more than the handoff. Its first message tells
 Claude to read the handoff and the files under *read first*. The window shows the new session; the one that wrote the
 handoff stays open and in History. If the new session can't start, the sheet says why and stays open.
@@ -58,7 +58,7 @@ is, and when. Press **Open** to read the handoff again; it opens in the sheet wi
 ## Ask the earlier phase
 
 When the handoff leaves something out, press **Ask phase N** on the banner, type your question and press **Ask**.
-Klådler asks a copy of the session that wrote the handoff, which can read files but not change them, so that
+MoonVane asks a copy of the session that wrote the handoff, which can read files but not change them, so that
 session stays as it was. The answer shows under the banner. **Add to this chat** sends the question and its answer
 into this session, so Claude knows it too; **Dismiss** drops it. If the copy can't answer, the block says why, with
 **Try again**.

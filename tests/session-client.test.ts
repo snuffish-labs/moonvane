@@ -1,9 +1,14 @@
 // @vitest-environment jsdom
 import { EventEmitter } from "node:events";
-import { connectHostPort, SessionHub } from "@kladler/core";
-import type { HostPort, TabPort } from "@kladler/core/pool";
+import { connectHostPort, SessionHub } from "@moonvane/core";
+import type { HostPort, TabPort } from "@moonvane/core/pool";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { SessionClient, type SessionSocket } from "../src/renderer/session/session-client.js";
+import {
+  createSession,
+  dialSessionPort,
+  SessionClient,
+  type SessionSocket,
+} from "../src/renderer/session/session-client.js";
 
 interface FakeSocket extends SessionSocket {
   sent: string[];
@@ -301,5 +306,321 @@ describe("SessionClient against real SessionHub", () => {
       .messages.filter((m) => m.role === "user")
       .flatMap((m) => m.parts.filter((p) => p.type === "text").map((p) => p.content));
     expect(userTexts).toEqual(["First prompt waiting on trust"]);
+  });
+});
+
+/** A client on an open socket whose hello has arrived, so sends go straight out. */
+function connected() {
+  const sock = makeSocket(0);
+  const client = new SessionClient(() => sock);
+  client.open();
+  sock.openNow();
+  sock.receive(hello("t1"));
+  const sends = () => sock.sent.map((s) => JSON.parse(s) as { type: string; text?: string });
+  return { client, sock, sends };
+}
+
+const chunk = (type: string, extra: Record<string, unknown> = {}) => ({ type: "agui", chunk: { type, ...extra } });
+
+describe("SessionClient chat queue", () => {
+  it("a message sent during a turn waits, and goes out when the turn finishes or fails, one per turn", () => {
+    const { client, sends } = connected();
+    client.sendChat("first");
+    client.handleInbound(chunk("RUN_STARTED"));
+    client.sendChat("second");
+    client.sendChat("third");
+    expect(sends().map((m) => m.text)).toEqual(["first"]);
+
+    client.handleInbound(chunk("RUN_FINISHED"));
+    expect(sends().map((m) => m.text)).toEqual(["first", "second"]);
+    expect(client.getSnapshot().queue.map((q) => q.text)).toEqual(["third"]);
+
+    client.handleInbound(chunk("RUN_STARTED"));
+    client.handleInbound(chunk("RUN_ERROR", { message: "Overloaded" }));
+    expect(sends().map((m) => m.text)).toEqual(["first", "second", "third"]);
+    expect(client.getSnapshot().queue).toEqual([]);
+  });
+});
+
+describe("SessionClient streaming", () => {
+  const parts = (client: SessionClient) =>
+    client.getSnapshot().messages.map((m) => [m.role, m.parts.map((p) => [p.type, "content" in p ? p.content : ""])]);
+
+  it("builds streamed thinking and text into one assistant message, a new part each time the kind changes", () => {
+    const { client } = connected();
+    client.sendChat("Explain");
+    client.handleInbound(chunk("REASONING_MESSAGE_CONTENT", { delta: "Let me " }));
+    client.handleInbound(chunk("REASONING_MESSAGE_CONTENT", { delta: "think." }));
+    client.handleInbound(chunk("TEXT_MESSAGE_CONTENT", { delta: "It " }));
+    client.handleInbound(chunk("TEXT_MESSAGE_CONTENT", { delta: "works." }));
+    client.handleInbound(chunk("REASONING_MESSAGE_CONTENT", { delta: "More." }));
+
+    expect(parts(client)).toEqual([
+      ["user", [["text", "Explain"]]],
+      [
+        "assistant",
+        [
+          ["thinking", "Let me think."],
+          ["text", "It works."],
+          ["thinking", "More."],
+        ],
+      ],
+    ]);
+  });
+
+  it("starts a new assistant message after the user's next message", () => {
+    const { client } = connected();
+    client.handleInbound(chunk("TEXT_MESSAGE_CONTENT", { delta: "One" }));
+    client.sendChat("Next");
+    client.handleInbound(chunk("TEXT_MESSAGE_CONTENT", { delta: "Two" }));
+
+    expect(parts(client)).toEqual([
+      ["assistant", [["text", "One"]]],
+      ["user", [["text", "Next"]]],
+      ["assistant", [["text", "Two"]]],
+    ]);
+  });
+});
+
+describe("SessionClient reconnect", () => {
+  it("backs off between dials, says the session is unreachable after five that never open, and starts counting again on open", () => {
+    vi.useFakeTimers();
+    vi.spyOn(Math, "random").mockReturnValue(0.5);
+    const sockets: FakeSocket[] = [];
+    const client = new SessionClient(() => {
+      const s = makeSocket(0);
+      sockets.push(s);
+      return s;
+    });
+    client.open();
+
+    for (const wait of [500, 1_000, 2_000, 4_000]) {
+      sockets.at(-1)?.drop();
+      vi.advanceTimersByTime(wait - 1);
+      const before = sockets.length;
+      vi.advanceTimersByTime(1);
+      expect(sockets.length).toBe(before + 1);
+    }
+    expect(client.getSnapshot().state.unreachable).toBe(false);
+    sockets.at(-1)?.drop();
+    expect(client.getSnapshot().state.unreachable).toBe(true);
+
+    vi.advanceTimersByTime(8_000);
+    sockets.at(-1)?.openNow();
+    expect(client.getSnapshot().state).toMatchObject({ connected: true, unreachable: false });
+    // An open counts the failures from zero again.
+    sockets.at(-1)?.drop();
+    expect(client.getSnapshot().state).toMatchObject({ connected: false, unreachable: false });
+    client.close();
+  });
+
+  it("does not dial again once the session has stopped", () => {
+    vi.useFakeTimers();
+    const sockets: FakeSocket[] = [];
+    const client = new SessionClient(() => {
+      const s = makeSocket(0);
+      sockets.push(s);
+      return s;
+    });
+    client.open();
+    sockets[0]?.openNow();
+    sockets[0]?.receive(hello("t1"));
+    sockets[0]?.receive({ type: "stopped", resumable: false });
+    sockets[0]?.drop();
+
+    vi.advanceTimersByTime(60_000);
+    expect(sockets).toHaveLength(1);
+  });
+});
+
+describe("dialSessionPort", () => {
+  const connects: (string | undefined)[] = [];
+  const channels: MessageChannel[] = [];
+
+  function setupBridge() {
+    connects.length = 0;
+    (window as { moonvane?: unknown }).moonvane = { connect: (id?: string) => void connects.push(id) };
+  }
+
+  /** What the preload does with main's port. jsdom's window.postMessage sets neither source nor origin, so dispatch. */
+  function replyPort(sessionId: string | null, origin = location.origin): MessageChannel {
+    const ch = new MessageChannel();
+    channels.push(ch);
+    window.dispatchEvent(
+      new MessageEvent("message", {
+        data: { type: "moonvane:session-port", sessionId, port: ch.port1 },
+        origin,
+        source: window,
+      }),
+    );
+    return ch;
+  }
+
+  function track(sock: SessionSocket) {
+    const events: string[] = [];
+    sock.onopen = () => events.push("open");
+    sock.onclose = () => events.push("close");
+    sock.onmessage = (e) => events.push(`message:${String(e.data)}`);
+    return events;
+  }
+
+  const closedSoon = (port: MessagePort) =>
+    new Promise<void>((resolve) => port.addEventListener("close", () => resolve(), { once: true }));
+  const tick = () => new Promise((r) => setTimeout(r, 10));
+
+  afterEach(() => {
+    for (const ch of channels.splice(0)) {
+      ch.port1.close();
+      ch.port2.close();
+    }
+    delete (window as { moonvane?: unknown }).moonvane;
+  });
+
+  it("asks main for each session's port and hands each port to the socket that asked for it", async () => {
+    setupBridge();
+    const a = dialSessionPort("a");
+    const b = dialSessionPort("b");
+    const aEvents = track(a);
+    const bEvents = track(b);
+    await Promise.resolve();
+    expect(connects).toEqual(["a", "b"]);
+
+    const chB = replyPort("b");
+    expect(bEvents).toEqual(["open"]);
+    expect(aEvents).toEqual([]);
+    const chA = replyPort("a");
+    expect(aEvents).toEqual(["open"]);
+
+    const got = new Promise((resolve) => {
+      chB.port2.onmessage = (m) => resolve(m.data);
+    });
+    b.send("to b");
+    expect(await got).toBe("to b");
+    chA.port2.postMessage("from a");
+    await tick();
+    expect(aEvents).toEqual(["open", "message:from a"]);
+    a.close();
+    b.close();
+  });
+
+  it("ignores a port reply from another origin, and takes the one from its own", async () => {
+    setupBridge();
+    const a = dialSessionPort("a");
+    const events = track(a);
+    await Promise.resolve();
+    replyPort("a", "http://evil.example");
+    expect(events).toEqual([]);
+    replyPort("a");
+    expect(events).toEqual(["open"]);
+    a.close();
+  });
+
+  it("gives a port for a session nobody named to a socket that asked for any, and one without a session id to the first", async () => {
+    setupBridge();
+    const named = dialSessionPort("a");
+    const any = dialSessionPort();
+    const namedEvents = track(named);
+    const anyEvents = track(any);
+    await Promise.resolve();
+    expect(connects).toEqual(["a", undefined]);
+
+    replyPort("new-session");
+    expect(anyEvents).toEqual(["open"]);
+    expect(namedEvents).toEqual([]);
+
+    replyPort(null);
+    expect(namedEvents).toEqual(["open"]);
+    named.close();
+    any.close();
+  });
+
+  it("closes a port that no socket is waiting for", async () => {
+    setupBridge();
+    const a = dialSessionPort("a");
+    const events = track(a);
+    await Promise.resolve();
+    const stray = replyPort("b");
+    await closedSoon(stray.port2);
+    expect(events).toEqual([]);
+    replyPort("a");
+    expect(events).toEqual(["open"]);
+    a.close();
+  });
+
+  it("a socket closed before its port arrives never asks main, or closes the port when it comes", async () => {
+    setupBridge();
+    const early = dialSessionPort("a");
+    const earlyEvents = track(early);
+    early.close();
+    await Promise.resolve();
+    expect(connects).toEqual([]);
+    expect(earlyEvents).toEqual(["close"]);
+
+    const late = dialSessionPort("b");
+    const lateEvents = track(late);
+    await Promise.resolve();
+    expect(connects).toEqual(["b"]);
+    late.close();
+    const ch = replyPort("b");
+    await closedSoon(ch.port2);
+    expect(lateEvents).toEqual(["close"]);
+  });
+
+  it("closes the socket when main has no port for it, or when the port closes", async () => {
+    setupBridge();
+    const none = dialSessionPort("a");
+    const noneEvents = track(none);
+    await Promise.resolve();
+    window.dispatchEvent(
+      new MessageEvent("message", {
+        data: { type: "moonvane:session-port", sessionId: "a", port: null },
+        origin: location.origin,
+        source: window,
+      }),
+    );
+    expect(noneEvents).toEqual(["close"]);
+    expect(none.readyState).toBe(3);
+
+    const open = dialSessionPort("b");
+    const openEvents = track(open);
+    await Promise.resolve();
+    const ch = replyPort("b");
+    ch.port2.close();
+    await tick();
+    expect(openEvents).toEqual(["open", "close"]);
+  });
+
+  it("stops listening for port replies once no socket is waiting and none is in flight", async () => {
+    setupBridge();
+    const removed = vi.spyOn(window, "removeEventListener");
+    const a = dialSessionPort("a");
+    const b = dialSessionPort("b");
+    await Promise.resolve();
+    replyPort("a");
+    expect(removed).not.toHaveBeenCalledWith("message", expect.any(Function));
+    replyPort("b");
+    expect(removed).toHaveBeenCalledWith("message", expect.any(Function));
+    a.close();
+    b.close();
+    removed.mockRestore();
+  });
+
+  it("createSession talks to its session over the port main hands back", async () => {
+    setupBridge();
+    const client = createSession("s-1");
+    client.open();
+    await Promise.resolve();
+    expect(connects).toEqual(["s-1"]);
+    const ch = replyPort("s-1");
+    const got = new Promise((resolve) => {
+      ch.port2.onmessage = (m) => resolve(JSON.parse(String(m.data)));
+    });
+    ch.port2.postMessage(JSON.stringify(hello("t1")));
+    await tick();
+    expect(client.getSnapshot().state).toMatchObject({ connected: true, threadId: "t1" });
+
+    client.sendChat("hi");
+    expect(await got).toEqual({ type: "send", text: "hi" });
+    client.close();
   });
 });

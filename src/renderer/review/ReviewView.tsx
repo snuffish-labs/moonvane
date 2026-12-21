@@ -1,7 +1,7 @@
-// Klådler's Review tab (plan step 6b2, 6c): what Claude changed in one session, as a file list and a unified diff, with
+// MoonVane's Review tab (plan step 6b2, 6c): what Claude changed in one session, as a file list and a unified diff, with
 // line comments that Approve or Request changes sends to the session as one message.
 
-import type { FileDiff, Hunk, DiffLine as Line } from "@kladler/core";
+import type { FileDiff, Hunk, DiffLine as Line } from "@moonvane/core";
 import {
   type CSSProperties,
   Fragment,
@@ -22,6 +22,7 @@ import { isMac, modKey } from "../keys.js";
 import { type DraftComment, reviewMessage, type Verdict } from "./comments.js";
 import { FileList } from "./FileList.js";
 import { type Gap, gapLines, gapsOf } from "./gaps.js";
+import { generatedLast, isGenerated } from "./generated.js";
 import { useColours } from "./highlight.js";
 import { errorText, LinesMenu, opener, useLineTarget, useNote } from "./menus.js";
 import { splitRows } from "./split.js";
@@ -100,17 +101,17 @@ type Loaded = { state: "loading" } | { state: "error"; message: string } | { sta
 
 type ReviewProps = {
   sessionId: string;
-  /** The bridge's `kladler.review.diff`. */
+  /** The bridge's `moonvane.review.diff`. */
   diff: (sessionId: string, scope: ReviewScope) => Promise<FileDiff[]>;
-  /** The bridge's `kladler.review.reviewed`: Since my review starts again from now. */
+  /** The bridge's `moonvane.review.reviewed`: Since my review starts again from now. */
   reviewed: (sessionId: string) => Promise<void>;
   /** Sends a message to the session, as the message box does. */
   send: (text: string) => void;
-  /** The bridge's `kladler.review.lines`: a file's lines by blob id, for the unchanged lines between hunks. */
+  /** The bridge's `moonvane.review.lines`: a file's lines by blob id, for the unchanged lines between hunks. */
   lines: (sessionId: string, blob: string) => Promise<string[]>;
-  /** The bridge's `kladler.review.revert`: takes one hunk back out of the file. */
+  /** The bridge's `moonvane.review.revert`: takes one hunk back out of the file. */
   revert: (sessionId: string, path: string, hunk: Hunk) => Promise<void>;
-  /** The bridge's `kladler.review.open`: opens a file in Antigravity, at a line. */
+  /** The bridge's `moonvane.review.open`: opens a file in Antigravity, at a line. */
   open: (sessionId: string, path: string, line: number | null) => Promise<void>;
   /** The chat's approval card asked for This turn; `onTurnShown` says the view switched, so it asks only once. */
   askTurn?: boolean;
@@ -229,7 +230,8 @@ export function ReviewView(props: ReviewProps) {
     );
   };
 
-  const files = loaded.state === "ready" ? loaded.files : [];
+  // In the file list's order: the generated files come last, so V and [ ] reach them after the rest.
+  const files = loaded.state === "ready" ? generatedLast(loaded.files) : [];
 
   // V: the file the focus is in, else the first one not viewed yet, so pressing it again walks down the list.
   const markWithKey = (target: Element) => {
@@ -409,7 +411,7 @@ type FileDiffProps = {
   shut?: ReadonlySet<number> | undefined;
   /** What else the file's header holds after its name, such as a pull request's counts and Viewed. */
   head?: ReactNode;
-  /** Opens the file in Antigravity at a line (null: its top); none where Klådler has no folder for it. */
+  /** Opens the file in Antigravity at a line (null: its top); none where MoonVane has no folder for it. */
   onOpen?: (line: number | null) => Promise<void>;
   /** macOS: shortcuts show ⌘; elsewhere Ctrl. Defaults to the current platform. */
   mac?: boolean;
@@ -447,14 +449,15 @@ type Reverting = { hunk: Hunk; state: "asking" | "reverting" } | { hunk: Hunk; s
 
 /**
  * Whether a file's rows are drawn: rows, colours and word marks only for a file near the viewport, so a long review
- * stays quick to open and scroll; a very large diff waits for Show.
+ * stays quick to open and scroll; a very large diff or a generated file waits for Show.
  */
 function useDrawn(article: RefObject<HTMLElement | null>, file: FileDiff, keepDrawn: boolean) {
   const near = useNear(article);
   const size = file.hunks.reduce((n, h) => n + h.lines.length, 0);
   const [showLarge, setShowLarge] = useState(false);
-  const large = size > LARGE && !showLarge && !keepDrawn;
-  return { size, large, drawn: (near || keepDrawn) && !large, setShowLarge };
+  const large = (size > LARGE || isGenerated(file)) && !showLarge && !keepDrawn;
+  const foldedAs = `${isGenerated(file) ? "Generated" : "Large diff"} · ${size.toLocaleString("en")} ${size === 1 ? "line" : "lines"}`;
+  return { foldedAs, large, drawn: (near || keepDrawn) && !large, setShowLarge };
 }
 
 /** One file's hunks, with the unchanged lines between them a click away; a viewed file folds to its header. */
@@ -480,7 +483,7 @@ export function FileDiffView(props: FileDiffProps) {
   const openFile = () => openAt?.(firstLine);
   const [whole, setWhole] = useState<Whole>({ state: "unread" });
   const article = useRef<HTMLElement>(null);
-  const { size, large, drawn, setShowLarge } = useDrawn(article, file, keepDrawn);
+  const { foldedAs, large, drawn, setShowLarge } = useDrawn(article, file, keepDrawn);
   const colours = useColours(drawn ? file : null, whole.state === "read" ? whole.lines : null);
   const marks = useMemo(
     () => (drawn ? new Map(file.hunks.flatMap((h) => [...marksOf(h.lines)])) : new Map<Line, never>()),
@@ -615,7 +618,7 @@ export function FileDiffView(props: FileDiffProps) {
       {!folded && file.binary && <p className="kd-review-note">Binary file, not shown.</p>}
       {!folded && large && (
         <p className="kd-review-note">
-          Large diff · {size.toLocaleString("en")} lines{" "}
+          {foldedAs}{" "}
           <Button variant="quiet" onClick={() => setShowLarge(true)}>
             Show
           </Button>
