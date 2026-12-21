@@ -752,7 +752,17 @@ describe("the pull request inbox", () => {
     const walk = screen.getByRole("navigation", { name: "Changed files" });
     expect(walk.textContent).toContain("Chapter 2: Payments move");
     expect(screen.getAllByRole("article").map((a) => a.getAttribute("aria-label"))).toEqual(["pay.ts", "lock.json"]);
-    fireEvent.click(within(walk).getByRole("button", { name: "All files" }));
+    // Back on the first chapter in the lens, the tree still opens the chapter it lists.
+    fireEvent.keyDown(review, { key: "C", shiftKey: true });
+    fireEvent.keyDown(review, { key: "[" });
+    fireEvent.keyDown(review, { key: "C", shiftKey: true });
+    const narrowed = screen.getByRole("navigation", { name: "Changed files" });
+    expect(
+      within(narrowed)
+        .getAllByRole("listitem")
+        .map((li) => li.textContent),
+    ).toEqual(["Mpay.ts+1−1", "Mlock.json+1−1"]);
+    fireEvent.click(within(narrowed).getByRole("button", { name: "All files" }));
     expect(screen.getAllByRole("article")).toHaveLength(3);
   });
 
@@ -833,6 +843,10 @@ describe("the pull request inbox", () => {
     fireEvent.keyDown(review, { key: "b", metaKey: true });
     expect(screen.queryByRole("navigation", { name: "Changed files" })).toBeNull();
     fireEvent.keyDown(review, { key: "b", ctrlKey: true });
+    expect(screen.getByRole("navigation", { name: "Changed files" })).toBeTruthy();
+    // ⌘L shows it again too, since Ask Claude's box is at its foot.
+    fireEvent.keyDown(review, { key: "b", metaKey: true });
+    fireEvent.keyDown(review, { key: "l", metaKey: true });
     expect(screen.getByRole("navigation", { name: "Changed files" })).toBeTruthy();
   });
 

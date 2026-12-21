@@ -497,9 +497,17 @@ export function PullReview({
 
   // V: as in a session's review, the file the focus is in, else the first one not viewed yet. Escape: the inbox.
   const withMod = [
-    { is: isTreeKey, act: () => setTreeHidden(!treeHidden) },
+    // Not from a text field, whose box would unmount with what was typed in it.
+    { is: (e: KeyboardEvent) => isTreeKey(e) && !typing(e.target), act: () => setTreeHidden(!treeHidden) },
     { is: isPostKey, act: () => setPosting({ vote: null }) },
-    { is: isAskKey, act: narrow.ask },
+    // Ask Claude's box sits at the tree's foot, so ⌘L shows the tree again before it takes the focus.
+    {
+      is: isAskKey,
+      act: () => {
+        setTreeHidden(false);
+        narrow.ask();
+      },
+    },
   ];
   const onKeyDown = (e: KeyboardEvent) => {
     const act = withMod.find((k) => k.is(e))?.act;

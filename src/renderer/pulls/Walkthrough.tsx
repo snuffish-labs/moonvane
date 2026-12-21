@@ -50,6 +50,8 @@ export function Walkthrough(props: Props) {
   const inChapter = (c: Chapter) => toReview.filter((f) => c.paths.includes(f.path));
   const shown = (chapters ?? []).filter((c) => inChapter(c).length > 0);
   const loose = toReview.filter((f) => !chapters?.some((c) => c.paths.includes(f.path)));
+  // Narrowed to other files (a chapter read, a range of pushes), the open chapter may list none: open the first that does.
+  const open = shown.find((c) => chapters?.indexOf(c) === at) ?? shown[0];
 
   const row = (f: FileDiff) => (
     <li key={f.path} className="kd-pull-tree-file">
@@ -98,19 +100,18 @@ export function Walkthrough(props: Props) {
       <div className="kd-pull-tree">
         {shown.map((c) => {
           const i = chapters?.indexOf(c) ?? 0;
-          const open = i === at;
           const done = inChapter(c).every(isViewed);
           return (
             // biome-ignore lint/a11y/useSemanticElements: a group of the tree's rows, not a form, which a fieldset would say.
             <div key={c.title} className="kd-pull-tree-chapter" role="group" aria-label={c.title}>
-              <button type="button" className="kd-pull-tree-head" aria-expanded={open} onClick={() => onAt(i)}>
+              <button type="button" className="kd-pull-tree-head" aria-expanded={c === open} onClick={() => onAt(i)}>
                 <StatusRing state={done ? "done" : "idle"} size={14} />
                 <span className="kd-pull-tree-title">
                   {i + 1} · {c.title}
                 </span>
                 <span className="kd-pull-tree-size">{lengthOf(c)}</span>
               </button>
-              {open && folders(inChapter(c))}
+              {c === open && folders(inChapter(c))}
             </div>
           );
         })}
