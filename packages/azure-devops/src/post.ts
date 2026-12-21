@@ -11,7 +11,8 @@ export type PostVote = keyof typeof VOTES;
 /**
  * A draft comment on one line, or with `end` on every line from `line` to it: the new side's numbers, or the old
  * side's for removed lines. With `thread`, it is a reply in that teammate's thread instead (T3b), and its path and line
- * only say where the thread is.
+ * only say where the thread is. Main sets `endOffset` before posting: the position after its last line's last character,
+ * from `withLineEnds`.
  */
 export type PostComment = {
   path: string;
@@ -20,6 +21,7 @@ export type PostComment = {
   removed: boolean;
   text: string;
   thread?: number;
+  endOffset?: number;
 };
 
 /** A teammate's thread to settle on Post (plan M3 TT2): resolved, or won't fix. */
@@ -46,10 +48,13 @@ export class PostError extends Error {
 /** Azure DevOps' thread status for a new comment that wants an answer. */
 const ACTIVE = 1;
 
-/** A new thread on the comment's lines; removed lines are on the left (old) side. */
+/**
+ * A new thread on the comment's lines; removed lines are on the left (old) side. Azure DevOps marks the characters
+ * between the two offsets, so a thread that ends at offset 1 leaves its last line unmarked (issue 906).
+ */
 function threadOf(c: PostComment) {
   const start = { line: c.line, offset: 1 };
-  const end = { line: c.end ?? c.line, offset: 1 };
+  const end = { line: c.end ?? c.line, offset: c.endOffset ?? 1 };
   const side = c.removed ? { leftFileStart: start, leftFileEnd: end } : { rightFileStart: start, rightFileEnd: end };
   return {
     comments: [{ parentCommentId: 0, content: c.text.trim(), commentType: 1 }],

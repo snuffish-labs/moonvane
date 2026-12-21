@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { blobLines, cacheRepo } from "@moonvane/core";
 import { describe, expect, it } from "vitest";
-import { pullDiff, rangeOf } from "../src/diff.js";
+import { pullDiff, rangeOf, withLineEnds } from "../src/diff.js";
 
 const blobId = (text: string) =>
   createHash("sha1")
@@ -107,5 +107,42 @@ describe("a pull request's diff", () => {
     await expect(
       pullDiff(ref, null, "Bearer t", devOps([], { [blobId(NEW)]: "tampered\n" }), await cache()),
     ).rejects.toThrow(`Azure DevOps sent other content for blob ${blobId(NEW)}`);
+  });
+});
+
+describe("where a comment's last line ends", () => {
+  it("is after the last character of the range's last line, on the side it is on", async () => {
+    const at = async (c: { path: string; line: number; end?: number; removed: boolean }) =>
+      (await withLineEnds(ref, [{ ...c, text: "Why?" }], "Bearer t", devOps([]), await cache()))[0]?.endOffset;
+    expect(await at({ path: "src/a.txt", line: 1, end: 3, removed: false })).toBe(6);
+    expect(await at({ path: "src/a.txt", line: 2, removed: false })).toBe(2);
+    expect(await at({ path: "src/a.txt", line: 1, end: 2, removed: true })).toBe(4);
+    expect(await at({ path: "old.txt", line: 1, removed: true })).toBe(4);
+    // A renamed file's removed lines are found under its new path, as the diff names it.
+    expect(await at({ path: "c.txt", line: 3, removed: true })).toBe(6);
+    // Gone since the comment was written.
+    expect(await at({ path: "src/a.txt", line: 9, removed: false })).toBeUndefined();
+  });
+
+  it("leaves out a Windows line end", async () => {
+    const crlf = "one\r\ntwo\r\n";
+    const blob = blobId(crlf);
+    const fetcher = (async (input: string | URL | Request) => {
+      const url = String(input);
+      if (url.includes("/iterations?")) return json({ value: [{ id: 1 }] });
+      if (url.includes("/changes"))
+        return json({ changeEntries: [{ changeType: "add", item: { path: "/w.txt", objectId: blob } }] });
+      return new Response(crlf);
+    }) as typeof fetch;
+    const comment = { path: "w.txt", line: 1, end: 2, removed: false, text: "Why?" };
+    const [ended] = await withLineEnds(ref, [comment], "Bearer t", fetcher, await cache());
+    expect(ended?.endOffset).toBe(4);
+  });
+
+  it("asks Azure DevOps nothing for replies alone", async () => {
+    const asked: string[] = [];
+    const reply = { path: "src/a.txt", line: 2, removed: false, text: "Done", thread: 4 };
+    expect(await withLineEnds(ref, [reply], "Bearer t", devOps(asked), await cache())).toEqual([reply]);
+    expect(asked).toEqual([]);
   });
 });
