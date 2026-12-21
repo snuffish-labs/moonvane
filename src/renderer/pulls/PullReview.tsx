@@ -25,6 +25,7 @@ import { stepTabs } from "../tabs.js";
 import { ageOf } from "../window/sessions.js";
 import { AskClaude, useAskTurns } from "./AskClaude.js";
 import { Chapters, LensSwitch, useChapters } from "./Chapters.js";
+import { ContextRail, useChecks, useRail } from "./ContextRail.js";
 import type { Reviewing } from "./count.js";
 import { type PullDraft, readDrafts, writeDrafts } from "./drafts.js";
 import { IterationsTab } from "./Iterations.js";
@@ -46,6 +47,10 @@ const isPostKey = (e: KeyboardEvent) => e.key === "Enter" && (e.metaKey || e.ctr
 const isTreeKey = (e: KeyboardEvent) =>
   e.key.toLowerCase() === "b" && (e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey;
 /** ⌘L (Ctrl+L off the Mac) asks Claude about the pull request. */
+/** ⌘\ (Ctrl+\ off the Mac) hides or shows the context rail. */
+// Some layouts (Swedish, German) type \ with ⌥ or ⇧, so with ⌘ held those may come along; the key's place counts too.
+const isRailKey = (e: KeyboardEvent) =>
+  (e.metaKey || e.ctrlKey) && (e.key === "\\" || (e.code === "Backslash" && !e.altKey && !e.shiftKey));
 const isAskKey = (e: KeyboardEvent) =>
   e.key.toLowerCase() === "l" && (e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey;
 
@@ -446,6 +451,9 @@ export function PullReview({
     onChapter: lensOf.step,
     onLanded: setLanded,
   });
+  // Below 960px there is no room beside the diffs, and the rail isn't shown.
+  const rail = useRail(listed, narrow.narrow);
+  const checks = useChecks(key, setDraftError);
   useEffect(() => {
     if (tab !== "files" || lens !== "files" || jumping === null) return;
     if (!goToDraft(jumping)) root.current?.focus({ preventScroll: true });
@@ -529,6 +537,7 @@ export function PullReview({
       },
     },
     { is: isPostKey, act: () => setPosting({ vote: null }) },
+    { is: isRailKey, act: rail.toggle },
     // Ask Claude's box sits at the tree's foot, so ⌘L shows the tree again before it takes the focus.
     {
       is: isAskKey,
@@ -745,8 +754,14 @@ export function PullReview({
               onFiles={() => narrow.setWalkOpen(true)}
               onAsk={narrow.ask}
             />
-            {/* biome-ignore lint/a11y/noNoninteractiveTabindex: a scrolling region must take focus to scroll by keys. */}
-            <section className="kd-review-diffs" aria-label="Diffs" tabIndex={0}>
+            <section
+              className="kd-review-diffs"
+              aria-label="Diffs"
+              // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrolling region must take focus to scroll by keys.
+              tabIndex={0}
+              onScroll={rail.onScroll}
+              onFocus={rail.onFocus}
+            >
               {aboveFiles}
               {listed.map((f) => (
                 <FileDiffView
@@ -784,6 +799,18 @@ export function PullReview({
                 />
               ))}
             </section>
+            <ContextRail
+              file={rail.file}
+              // The files shown, so every use it lists has a file to go to while Files reads one chapter.
+              files={listed}
+              firstRead={pull.firstRead}
+              threads={all}
+              now={now}
+              ticked={checks.ticked}
+              onTick={checks.toggle}
+              onGo={goToLine}
+              onThread={goToThread}
+            />
             <ThreadSheet
               narrow={narrow.narrow}
               threads={all.filter((t) => underOf(t) !== undefined)}
@@ -987,6 +1014,20 @@ function goToFile(path: string) {
   const file = labelled(document, ".kd-review-file", path);
   file?.scrollIntoView?.({ block: "start" });
   file?.focus({ preventScroll: true });
+}
+
+/** A use from the context rail: its line, when its file draws it (not viewed, near enough to be drawn), else the file. */
+function goToLine(path: string, line: number) {
+  goToFile(path);
+  const file = labelled(document, ".kd-review-file", path);
+  labelled(file, ".kd-review-add", `Comment on line ${line}`)?.scrollIntoView?.({ block: "center" });
+}
+
+/** A thread's card in the context rail: the thread, under its line or above the files, wherever it is drawn. */
+function goToThread(id: number) {
+  const thread = labelled(document, ".kd-pull-thread", `Thread ${id}`);
+  thread?.scrollIntoView?.({ block: "center" });
+  thread?.querySelector("button")?.focus({ preventScroll: true });
 }
 
 const labelled = (within: ParentNode | null | undefined, selector: string, label: string) =>

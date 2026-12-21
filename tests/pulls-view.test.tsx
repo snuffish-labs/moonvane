@@ -3,7 +3,7 @@
 import type { FirstRead, Inbox, InboxPull, PostOutcome, PullThread } from "@moonvane/azure-devops/protocol";
 import type { FileDiff } from "@moonvane/core";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { pullsCount, pullsStatus, pullsWords } from "../src/renderer/pulls/count.js";
 import { readOpened } from "../src/renderer/pulls/opened.js";
 import { nextToReview, PullsView, sourceOf } from "../src/renderer/pulls/PullsView.js";
@@ -869,6 +869,159 @@ describe("the pull request inbox", () => {
     fireEvent.keyDown(review, { key: "b", metaKey: true });
     fireEvent.keyDown(review, { key: "l", metaKey: true });
     expect(screen.getByRole("navigation", { name: "Changed files" })).toBeTruthy();
+  });
+
+  it("shows a context rail beside the diffs that follows the file in view; ⌘\\ hides it; ticks survive a reload", async () => {
+    const backfill: FileDiff = {
+      ...changed,
+      path: "src/Cli/Backfill.cs",
+      hunks: [
+        {
+          oldStart: 1,
+          oldLines: 0,
+          newStart: 1,
+          newLines: 1,
+          section: "",
+          lines: [{ kind: "add", new: 1, text: "public sealed class SensitiveAuditBackfill" }],
+        },
+      ],
+    };
+    const program: FileDiff = {
+      ...changed,
+      path: "src/Program.cs",
+      hunks: [
+        {
+          oldStart: 40,
+          oldLines: 0,
+          newStart: 41,
+          newLines: 1,
+          section: "",
+          lines: [{ kind: "add", new: 41, text: "app.Add<SensitiveAuditBackfill>();" }],
+        },
+      ],
+    };
+    const firstRead: InboxPull["firstRead"] = {
+      state: "read",
+      read: {
+        summary: "",
+        order: [{ path: "src/Cli/Backfill.cs", why: "--fresh deletes marks first, so it is the risky path." }],
+        comments: [],
+        signals: null,
+        chapters: [
+          {
+            title: "The backfill command",
+            story: "A new CLI verb.",
+            note: "Limit counts distinct texts. --fresh can't run with the Worker up.",
+            paths: ["src/Cli/Backfill.cs", "src/Program.cs"],
+            minutes: 6,
+          },
+        ],
+        scene: null,
+        props: [],
+      },
+    };
+    const view = () => (
+      <PullsView
+        onReviewing={() => undefined}
+        inbox={synced([pull(7, "waiting", { firstRead })])}
+        now={NOW}
+        onSignIn={vi.fn()}
+        diff={() => Promise.resolve([backfill, program])}
+        iterations={noIterations}
+        yours={noYours}
+        open={null}
+        onOpened={() => undefined}
+        pushRead={() => Promise.reject(new Error("No read"))}
+        ask={() => Promise.reject(new Error("No answer"))}
+        lines={noLines}
+        threads={() => Promise.resolve([thread(4, "src/Program.cs", 41, "Register it by name?")])}
+        post={noPost}
+      />
+    );
+    // A window wide enough for the rail beside the tree (1280px or more).
+    const jsdomWindow = window.matchMedia;
+    window.matchMedia = windowOf(false);
+    onTestFinished(() => {
+      window.matchMedia = jsdomWindow;
+    });
+    const { unmount } = render(view());
+    fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+    const review = await screen.findByRole("region", { name: "Review !7" });
+    await screen.findByRole("article", { name: "src/Program.cs" });
+    let rail = screen.getByRole("complementary", { name: "Context" });
+    // The first file: Claude's why, the chapter's note as checks, and where its class is used.
+    expect(within(rail).getByRole("region", { name: "This file" }).textContent).toContain("the risky path");
+    const checks = within(rail).getAllByRole("checkbox");
+    expect(checks.map((c) => c.closest("label")?.textContent)).toEqual([
+      "Limit counts distinct texts.",
+      "--fresh can't run with the Worker up.",
+    ]);
+    expect(within(rail).getByRole("region", { name: "Used in this PR" }).textContent).toBe(
+      "Used in this PRProgram.cs:41",
+    );
+    expect(within(rail).queryByRole("region", { name: "Threads on this file" })).toBeNull();
+    fireEvent.click(checks[1] as HTMLElement);
+    // Focus in the next file moves the rail to it: no why, so the chapter's story, and its thread.
+    const diffs = screen.getByRole("region", { name: "Diffs" });
+    act(() => within(diffs).getByRole("article", { name: "src/Program.cs" }).focus());
+    expect(within(rail).getByRole("region", { name: "This file" }).textContent).toContain("A new CLI verb.");
+    const threads = within(rail).getByRole("region", { name: "Threads on this file" });
+    expect(threads.textContent).toContain("Register it by name?");
+    expect(within(rail).queryByRole("region", { name: "Used in this PR" })).toBeNull();
+    // ⌘\ hides the rail and shows it again.
+    fireEvent.keyDown(review, { key: "\\", metaKey: true });
+    expect(screen.queryByRole("complementary", { name: "Context" })).toBeNull();
+    fireEvent.keyDown(review, { key: "\\", ctrlKey: true });
+    rail = screen.getByRole("complementary", { name: "Context" });
+    // A Swedish Mac types \\ with ⌥⇧7, so ⌘⌥⇧\\ counts too.
+    fireEvent.keyDown(review, { key: "\\", code: "Digit7", metaKey: true, altKey: true, shiftKey: true });
+    expect(screen.queryByRole("complementary", { name: "Context" })).toBeNull();
+    fireEvent.keyDown(review, { key: "\\", metaKey: true });
+    // The tick is kept with the pull request's drafts, so a new window shows it ticked.
+    unmount();
+    render(view());
+    fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+    await screen.findByRole("article", { name: "src/Program.cs" });
+    rail = screen.getByRole("complementary", { name: "Context" });
+    expect(
+      within(rail)
+        .getAllByRole<HTMLInputElement>("checkbox")
+        .map((c) => c.checked),
+    ).toEqual([false, true]);
+  });
+
+  it("starts the context rail hidden where the diffs would be cramped, and ⌘\\ still shows it", async () => {
+    const wide = window.matchMedia;
+    // 960–1279px: wide enough for the tree, too narrow for the rail beside it as well.
+    window.matchMedia = (media: string) => windowOf(media.includes("1279px"))(media);
+    try {
+      render(
+        <PullsView
+          onReviewing={() => undefined}
+          inbox={synced([pull(7, "waiting")])}
+          now={NOW}
+          onSignIn={vi.fn()}
+          diff={() => Promise.resolve([changed])}
+          iterations={noIterations}
+          yours={noYours}
+          open={null}
+          onOpened={() => undefined}
+          pushRead={() => Promise.reject(new Error("No read"))}
+          ask={() => Promise.reject(new Error("No answer"))}
+          lines={noLines}
+          threads={noThreads}
+          post={noPost}
+        />,
+      );
+      fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+      const review = await screen.findByRole("region", { name: "Review !7" });
+      await screen.findByRole("article", { name: "src/pay.ts" });
+      expect(screen.queryByRole("complementary", { name: "Context" })).toBeNull();
+      fireEvent.keyDown(review, { key: "\\", metaKey: true });
+      expect(screen.getByRole("complementary", { name: "Context" })).toBeTruthy();
+    } finally {
+      window.matchMedia = wide;
+    }
   });
 
   it("keeps V to the chapter's files, and the open chapter in range when a new read has fewer", async () => {
