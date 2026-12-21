@@ -316,6 +316,25 @@ describe("SurfaceRenderer", () => {
       expect(screen.getByText("main")).toBeTruthy();
     });
 
+    it("refreshes the open surface alone: not from Previous, and not while it streams in", () => {
+      const dsl = (id: string) =>
+        `surface "${id}" title="Tree" wait=false feeds=["git.status"] { button "Refresh" on-click=refresh() }`;
+      const onHostAction = vi.fn();
+      const refresh = () => fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+      const previousSurface = parseAndValidateSurface(dsl("v1")).surface;
+      const { rerender } = render(<SurfaceRenderer dsl={dsl("v2")} streaming onHostAction={onHostAction} />);
+      refresh();
+      expect(onHostAction).not.toHaveBeenCalled();
+
+      rerender(<SurfaceRenderer dsl={dsl("v2")} previousSurface={previousSurface} onHostAction={onHostAction} />);
+      refresh();
+      expect(onHostAction.mock.calls).toEqual([["refresh", ["v2"]]]);
+
+      fireEvent.click(screen.getByRole("button", { name: "Previous" }));
+      refresh();
+      expect(onHostAction).toHaveBeenCalledTimes(1);
+    });
+
     it("shows the previous data in Previous", () => {
       render(<SurfaceRenderer surface={v2} data={data} previousSurface={v1} previousData={previousData} />);
       fireEvent.click(screen.getByRole("button", { name: "Previous" }));

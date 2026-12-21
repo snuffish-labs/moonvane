@@ -66,9 +66,19 @@ export async function gitStatus(cwd: string): Promise<GitStatus> {
 
 export type GitDiffStat = { files: number; added: number; removed: number };
 
+/** The last commit, or git's empty tree before the first one. Rejects in a folder without git. */
+async function lastCommit(cwd: string): Promise<string> {
+  await git(cwd, ["rev-parse", "--git-dir"]);
+  const id = await git(cwd, ["rev-parse", "--verify", "-q", "HEAD"]).catch(() =>
+    git(cwd, ["hash-object", "-t", "tree", "--stdin"], undefined, ""),
+  );
+  return id.trim();
+}
+
 /** What changed in tracked files since the last commit, staged or not. A binary file counts, but has no lines. */
 export async function gitDiffStat(cwd: string): Promise<GitDiffStat> {
-  const out = await git(cwd, ["diff", "--numstat", "--no-ext-diff", "HEAD"], { GIT_OPTIONAL_LOCKS: "0" });
+  const args = ["diff", "--numstat", "--no-ext-diff", "--no-relative", await lastCommit(cwd), "--"];
+  const out = await git(cwd, args, { GIT_OPTIONAL_LOCKS: "0" });
   const total: GitDiffStat = { files: 0, added: 0, removed: 0 };
   for (const line of out.split("\n").filter(Boolean)) {
     const [added, removed] = line.split("\t");

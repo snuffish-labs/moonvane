@@ -452,9 +452,11 @@ export function SurfaceRenderer({
 
   const handleHostAction = useCallback(
     (verb: HostActionVerb, args: JsonValue[]) => {
-      onHostAction?.(verb, args);
+      if (verb !== "refresh") onHostAction?.(verb, args);
+      // The host reads feeds only for the open surface: not while it streams in, nor for the revision Previous shows.
+      else if (summary && !streaming && state.draft.revView !== "previous") onHostAction?.(verb, [summary.id]);
     },
-    [onHostAction],
+    [onHostAction, summary, streaming, state.draft.revView],
   );
 
   const handleUnmodifiedKey = useCallback(

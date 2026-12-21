@@ -128,6 +128,32 @@ describe("gitDiffStat", () => {
   });
 });
 
+describe("gitDiffStat in an unusual folder", () => {
+  it("counts what is staged before the first commit", async () => {
+    const cwd = mkdtempSync(join(tmpdir(), "core-feeds-"));
+    git(cwd, "init", "-q");
+    writeFileSync(join(cwd, "first.txt"), "one\ntwo\n");
+    git(cwd, "add", "first.txt");
+    expect(await gitDiffStat(cwd)).toEqual({ files: 1, added: 2, removed: 0 });
+  });
+
+  it("covers the whole repository from a subfolder, whatever diff.relative says, and with a file named HEAD", async () => {
+    const root = repo();
+    git(root, "config", "diff.relative", "true");
+    const cwd = join(root, "sub");
+    mkdirSync(cwd);
+    writeFileSync(join(cwd, "HEAD"), "x\n");
+    writeFileSync(join(root, "a file.txt"), "two\n");
+    expect(await gitDiffStat(cwd)).toEqual({ files: 1, added: 1, removed: 1 });
+  });
+
+  it("says in one line that a folder isn't in a repository", async () => {
+    const cwd = mkdtempSync(join(tmpdir(), "core-feeds-"));
+    const error = await gitDiffStat(cwd).catch((err: Error) => err.message);
+    expect(error).toMatch(/^git rev-parse failed in .*not a git repository.*$/);
+  });
+});
+
 describe("SurfaceFeeds", () => {
   function setup() {
     const { clock, timers, tick } = fakeClock();
