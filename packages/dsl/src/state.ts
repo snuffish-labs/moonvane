@@ -12,9 +12,7 @@ import type {
 } from "./ast.js";
 import { expandMacros, type MacroSet, NO_MACROS } from "./macros.js";
 import { parseDsl } from "./parser.js";
-import { explicitNodeId, PRIMITIVE_SPECS, validateSurface, walkTree } from "./schema.js";
-
-const BLOCKED_KEYS: ReadonlySet<string> = new Set(["__proto__", "constructor", "prototype"]);
+import { BLOCKED_KEYS, explicitNodeId, PRIMITIVE_SPECS, sectionOwner, validateSurface, walkTree } from "./schema.js";
 
 /** Converts a literal or list `DslValue` into a plain JSON value. */
 export function dslValueToJson(val: DslValue): JsonValue {
@@ -371,6 +369,66 @@ function droppedIds(before: DslNode, after: DslNode): string[] {
   return [...idsIn(before)].filter((id) => !kept.has(id));
 }
 
+/** Whether `target` is in a section of `owner`, is the section itself, or is elsewhere; null when it isn't there. */
+function placeOf(
+  node: DslNode,
+  target: string,
+  owner: string,
+  inside = false,
+): "inside" | "section" | "outside" | null {
+  const isSection = sectionOwner(node) === owner;
+  if (node.id === target) return isSection ? "section" : inside ? "inside" : "outside";
+  for (const child of node.children) {
+    const place = placeOf(child, target, owner, inside || isSection);
+    if (place) return place;
+  }
+  return null;
+}
+
+/** Why the worker `owner` may not make `op`, or null when it stays in its own section and `$data`. */
+function whyOutside(surface: DslNode, op: PatchOp, owner: string): string | null {
+  if (op.op === "data" || op.op === "data-remove") {
+    return decodePointer(op.path)?.[0] === owner
+      ? null
+      : `'${owner}' may only change $data under /${owner}, not ${op.path}`;
+  }
+  const place = placeOf(surface, op.target, owner);
+  if (place === "outside") return `@${op.target} isn't in the section of '${owner}'`;
+  if (place !== "section") return null;
+  if (op.op === "replace" || op.op === "remove") {
+    return `'${owner}' can't ${op.op} its whole section @${op.target}: change what is inside it`;
+  }
+  return op.op === "set" && op.prop === "owner" ? `'${owner}' can't give its section @${op.target} away` : null;
+}
+
+function outOfSection(surface: DslNode, op: PatchOp, owner: string | null): Diagnostic | null {
+  const message = owner === null ? null : whyOutside(surface, op, owner);
+  if (message === null) return null;
+  const { line, col } = "span" in op ? op.span : { line: 1, col: 1 };
+  return { severity: "error", code: "not-your-section", message, line, col };
+}
+
+/** These set the `$ui`, the tokens or the recommendation of the whole surface, wherever they stand in it. */
+const SURFACE_WIDE: ReadonlySet<string> = new Set(["state", "tokens", "recommend"]);
+
+/** What a worker's `op` would put in its section that reaches past it. */
+function surfaceWideNodes(op: NodeOp, hit: DslNode, owner: string | null): Diagnostic[] {
+  if (owner === null || PRIMITIVE_SPECS[hit.kind]?.freeform) return [];
+  const found: Diagnostic[] = [];
+  for (const added of op.op === "append" ? op.nodes : op.op === "replace" ? [op.node] : []) {
+    walkTree(added, (n) => {
+      if (!SURFACE_WIDE.has(n.kind)) return;
+      const message = `'${owner}' can't add <${n.kind}>: it applies to the whole surface`;
+      found.push({ severity: "error", code: "not-your-section", message, line: n.span.line, col: n.span.col });
+    });
+  }
+  return found;
+}
+
+function dataOpOf(op: Exclude<PatchOp, NodeOp>): JsonPatchOp {
+  return op.op === "data" ? { op: "replace", path: op.path, value: op.value } : { op: "remove", path: op.path };
+}
+
 /** Checks a patched surface as an opened one, and that it is still the same surface: replies and patches name its id. */
 function validatePatched(
   patched: DslNode,
@@ -389,7 +447,8 @@ function validatePatched(
 /**
  * Applies a `SurfacePatch` immutably to both the surface AST and `$data` store. Each op must leave a valid surface; if
  * one doesn't, nothing is applied and `diagnostics` says why. No new node gets an automatic id from `retiredIds`: a
- * draft comment on the removed node would move to it.
+ * draft comment on the removed node would move to it. With an `owner`, ops may only reach that worker's sections and
+ * its own key in `$data`.
  */
 export function applySurfacePatch(
   surface: DslNode,
@@ -397,6 +456,7 @@ export function applySurfacePatch(
   patch: SurfacePatch,
   retiredIds: ReadonlySet<string> = new Set(),
   macros: MacroSet = NO_MACROS,
+  owner: string | null = null,
 ): ApplyPatchResult {
   const retired = new Set(retiredIds);
   let nextSurface = surface;
@@ -406,21 +466,21 @@ export function applySurfacePatch(
   const diagnostics: Diagnostic[] = [];
 
   for (const op of patch.ops) {
-    if (op.op === "data") {
-      nextData = applyJsonPatch(nextData, [{ op: "replace", path: op.path, value: op.value }]);
+    const refused = outOfSection(nextSurface, op, owner);
+    if (refused) {
+      diagnostics.push(refused);
+      continue;
+    }
+    if (op.op === "data" || op.op === "data-remove") {
+      nextData = applyJsonPatch(nextData, [dataOpOf(op)]);
       applied += 1;
       continue;
     }
-    if (op.op === "data-remove") {
-      nextData = applyJsonPatch(nextData, [{ op: "remove", path: op.path }]);
-      applied += 1;
-      continue;
-    }
-    const macroErrors: Diagnostic[] = [];
+    const opErrors: Diagnostic[] = [];
     const before = nextSurface;
     const res = updateNodeInTree(before, op.target, (hit) => {
       const expanded = expandOp(op, hit, macros, before, retired);
-      macroErrors.push(...expanded.diagnostics);
+      opErrors.push(...expanded.diagnostics, ...surfaceWideNodes(expanded.op, hit, owner));
       return applyNodeOp(hit, expanded.op);
     });
     if (!res.matched || !res.node) {
@@ -428,7 +488,7 @@ export function applySurfacePatch(
       continue;
     }
     const checked = validatePatched(res.node, surface.id, retired);
-    checked.diagnostics.unshift(...macroErrors);
+    checked.diagnostics.unshift(...opErrors);
     if (checked.diagnostics.length > 0) {
       // Go on from the surface before this op, so Claude hears what is wrong with every op at once.
       diagnostics.push(...checked.diagnostics);

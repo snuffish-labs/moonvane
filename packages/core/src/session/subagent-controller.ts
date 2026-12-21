@@ -75,7 +75,7 @@ export function subagentNoteText(s: SubagentInfo, text: string, pins: number[]):
   out.push(
     "",
     s.status === "running"
-      ? `The user cannot reach the subagent directly. If it should hear this, pass it on with SendMessage (to: "${s.name ?? s.id}"); otherwise act on it yourself.`
+      ? `The user cannot reach the subagent directly. If it should hear this, pass it on with SendMessage (to: "${(s.parentId === null && s.name) || s.id}"); otherwise act on it yourself.`
       : `The subagent has ${s.status === "completed" ? "finished" : s.status}; act on this yourself.`,
   );
   return out.join("\n");

@@ -20,6 +20,7 @@ import { ChartNode } from "./ChartNode.js";
 import { DiagramNode } from "./DiagramNode.js";
 import { ShikiCodeNode, SparklineNode, TableNode } from "./data-primitives.js";
 import { FramePins, pinHandlers } from "./FramePins.js";
+import { SectionWorker } from "./SectionWorker.js";
 import { SourceReviewContext } from "./source-review-context.js";
 import type { DiffMark, SurfaceStateApi } from "./state.js";
 
@@ -929,6 +930,7 @@ function CardNode({ node, ctx }: { node: DslNode; ctx: RenderCtx }) {
           <CommentPin nodeId={node.id} ctx={ctx} />
         </header>
       )}
+      <SectionWorker node={node} readOnly={ctx.readOnly} />
       <div className="kd-surf-card-body">{renderChildren(node.children, ctx)}</div>
     </section>
   );
@@ -967,6 +969,7 @@ function StackNode({ node, ctx }: { node: DslNode; ctx: RenderCtx }) {
   return (
     <div className={`kd-surf-${node.kind}`} data-wrap={wrap} {...nodeAttrs(node, ctx)}>
       {node.kind === "part" && <SourceHead node={node} ctx={ctx} />}
+      {node.kind === "part" && <SectionWorker node={node} readOnly={ctx.readOnly} />}
       {renderChildren(node.children, ctx)}
     </div>
   );
