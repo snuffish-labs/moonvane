@@ -144,6 +144,67 @@
   gap: var(--space-2);
 }
 
+.kd-stage-primary {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-height: 0;
+}
+
+/* Split with the expanded dock, the stage fills its pane and each side scrolls on its own, at its share of it. */
+.kd-stage[data-split] {
+  flex: 1 1 0;
+}
+.kd-stage[data-split] > .kd-stage-primary {
+  flex: var(--kd-split) 1 0;
+  overflow-y: auto;
+}
+.kd-stage[data-split] > .kd-stage-dock {
+  flex: calc(1 - var(--kd-split)) 1 0;
+  /* Only the dock's body gives way, so its header and tabs never spill past the stage at 85%. */
+  min-height: min-content;
+  padding-top: 0;
+  border-top: none;
+}
+.kd-stage[data-split] .kd-stage-dock-body {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+/* The divider lies in the gap between the primary surface and the dock, a hairline whose bar shows on hover and focus. */
+.kd-stage-divider {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 var(--space-2);
+  margin-block: calc(-1 * var(--space-2));
+  cursor: row-resize;
+  touch-action: none;
+}
+.kd-stage-divider::before {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  top: 50%;
+  border-top: var(--rule) solid var(--line);
+}
+.kd-stage-divider > span {
+  position: relative;
+  width: var(--space-12);
+  height: var(--focus-width);
+  border-radius: var(--radius-full);
+}
+.kd-stage-divider:hover > span,
+.kd-stage-divider:focus-visible > span {
+  background: var(--accent);
+}
+.kd-stage-divider:focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: calc(-1 * var(--focus-width));
+}
+
 .kd-stage-updating {
   display: inline-flex;
   align-items: center;
@@ -249,6 +310,23 @@
   .kd-session-stage-pane {
     flex: 1 1 auto;
     min-width: 0;
+    border-top: var(--rule) solid var(--line);
+  }
+  /* Too little height to split: the stage scrolls as one and the dock sits under the primary surface again. */
+  .kd-stage-divider {
+    display: none;
+  }
+  .kd-stage[data-split] {
+    flex: 0 1 auto;
+  }
+  .kd-stage[data-split] > .kd-stage-primary,
+  .kd-stage[data-split] .kd-stage-dock-body {
+    flex: none;
+    overflow-y: visible;
+  }
+  .kd-stage[data-split] > .kd-stage-dock {
+    flex: none;
+    padding-top: var(--space-3);
     border-top: var(--rule) solid var(--line);
   }
 }
