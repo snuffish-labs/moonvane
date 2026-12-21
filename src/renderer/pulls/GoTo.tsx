@@ -25,7 +25,7 @@ type Row = {
   detail: ReactNode;
   end?: ReactNode;
 };
-type Found = { group: string; rows: Row[]; none: string };
+type Found = { group: string; rows: Row[]; none: string; reading?: true };
 type FoundSymbol = DiffSymbol & { path: string };
 type Symbols = { list: FoundSymbol[]; errors: string[] } | null;
 
@@ -149,7 +149,7 @@ function lineFor(typed: string, file: FileDiff | undefined, whole: Whole): Found
   });
   if (shown.includes(wanted)) return to(wanted);
   if (gapsOf(file).length > 0 && whole.state !== "error") {
-    if (whole.state === "reading") return { group, rows: [], none: `Reading ${name}…` };
+    if (whole.state === "reading") return { group, rows: [], none: `Reading ${name}…`, reading: true };
     if (whole.length > 0) return to(Math.min(Math.max(wanted, 1), whole.length), `${name} has no line ${wanted}`);
   }
   if (shown.length === 0) return { group, rows: [], none: `The diff shows no lines of ${name} as it is now.` };
@@ -159,22 +159,22 @@ function lineFor(typed: string, file: FileDiff | undefined, whole: Whole): Found
 
 /** Reads `file` once `on`, and again when it is another file; one with no gaps is all in its diff. */
 function useWhole(on: boolean, file: FileDiff | undefined, lines: (blob: string) => Promise<string[]>): Whole {
-  const [whole, setWhole] = useState<Whole>({ state: "reading" });
+  // Kept with the blob it is of, so what one file's read said isn't taken for another's.
+  const [read, setRead] = useState<{ blob: string; whole: Whole } | null>(null);
   const blob = on && file && gapsOf(file).length > 0 ? file.blob : null;
   // biome-ignore lint/correctness/useExhaustiveDependencies: the blob names the file; `lines` is new on every draw.
   useEffect(() => {
     if (blob === null) return;
     let live = true;
-    setWhole({ state: "reading" });
     lines(blob).then(
-      (read) => live && setWhole({ state: "read", length: read.length }),
-      (err: unknown) => live && setWhole({ state: "error", message: errorText(err) }),
+      (all) => live && setRead({ blob, whole: { state: "read", length: all.length } }),
+      (err: unknown) => live && setRead({ blob, whole: { state: "error", message: errorText(err) } }),
     );
     return () => {
       live = false;
     };
   }, [blob]);
-  return whole;
+  return read !== null && read.blob === blob ? read.whole : { state: "reading" };
 }
 
 /** The files' symbols, read once `on`: each file whole, since a hunk alone doesn't say what is a method. */
@@ -289,18 +289,30 @@ export function GoTo(props: {
       : filesFor(typed, files, chapters, id);
   const { rows } = found;
   const picked = rows[Math.min(active, rows.length - 1)];
+  // ↵ on a hidden line before the file is read: it goes there once the read says the line is there.
+  const [early, setEarly] = useState<{ keep: boolean } | null>(null);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the read's end is why it goes; `go` is new on every draw.
+  useEffect(() => {
+    if (early === null || whole.state === "reading") return;
+    setEarly(null);
+    if (picked && whole.state === "read") go(picked.place, early.keep);
+  }, [early, whole.state]);
   const idOf = (row: Row) => `kd-goto-${rows.indexOf(row)}`;
   useActiveInView(picked && idOf(picked), rows.map((r) => r.id).join("\n"));
   const moved = usePointerMoved();
   const mac = isMac();
+  const enter = (keep: boolean) => {
+    if (picked) go(picked.place, keep);
+    else if (found.reading) setEarly({ keep });
+  };
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
     const step = e.key === "ArrowDown" ? 1 : e.key === "ArrowUp" ? -1 : 0;
     if (step !== 0 && rows.length > 0) {
       e.preventDefault();
       setActive((i) => (Math.min(i, rows.length - 1) + step + rows.length) % rows.length);
-    } else if (e.key === "Enter" && picked) {
+    } else if (e.key === "Enter") {
       e.preventDefault();
-      go(picked.place, e.metaKey || e.ctrlKey);
+      enter(e.metaKey || e.ctrlKey);
     }
   };
   return (
@@ -326,6 +338,7 @@ export function GoTo(props: {
             onChange={(e) => {
               setQuery(e.target.value);
               setActive(0);
+              setEarly(null);
             }}
             onKeyDown={onKeyDown}
           />

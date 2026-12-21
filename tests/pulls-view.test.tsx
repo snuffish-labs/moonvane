@@ -3330,6 +3330,21 @@ describe("going to a file, symbol or line of a review with ⌘P (RX8)", () => {
     expect(document.activeElement).toBe(screen.getByRole("combobox"));
   });
 
+  it("stays where the focus went while the gap was read", async () => {
+    let done: (lines: string[]) => void = () => undefined;
+    let reads = 0;
+    await start(() => (++reads === 1 ? Promise.resolve(["a", "b", "c"]) : new Promise((r) => (done = r))));
+    type(":1");
+    await screen.findByRole("option", { name: /Line 1 of pay.ts/ });
+    fireEvent.keyDown(screen.getByRole("combobox"), { key: "Enter" });
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("article", { name: "src/pay.ts" })));
+    const ask = document.querySelector(".kd-ask-input") as HTMLElement;
+    ask.focus();
+    done(["a", "b", "c"]);
+    expect(await screen.findByRole("button", { name: "Comment on line 1" })).toBeTruthy();
+    expect(document.activeElement).toBe(ask);
+  });
+
   it("says in the file why the gap that hides a line couldn't be read", async () => {
     let reads = 0;
     // The palette's own read works; the gap's fails.

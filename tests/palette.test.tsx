@@ -593,6 +593,29 @@ describe("the palette in a pull request's review (RX8)", () => {
     expect(screen.getByText("Type a line number of RetryWorker.ts.")).toBeTruthy();
   });
 
+  it("goes to a hidden line once the file is read when ↵ came first", async () => {
+    let done: (lines: string[]) => void = () => undefined;
+    const { onGo, box, type } = open(() => new Promise((resolve) => (done = resolve)));
+    type(":7");
+    expect(screen.getByText("Reading RetryWorker.ts…")).toBeTruthy();
+    fireEvent.keyDown(box, { key: "Enter", metaKey: true });
+    expect(onGo).not.toHaveBeenCalled();
+    done(whole);
+    await waitFor(() => expect(onGo).toHaveBeenCalledWith({ path: worker.path, line: 7 }, true));
+    expect(onGo).toHaveBeenCalledTimes(1);
+  });
+
+  it("doesn't take one file's failed read for another's", async () => {
+    const { box, type } = open(() => Promise.reject(new Error("offline")));
+    type(":7");
+    await screen.findByRole("alert");
+    type("policy");
+    fireEvent.keyDown(box, { key: "Enter", metaKey: true });
+    type(":1");
+    expect(rows()).toEqual([": Line 1 of policy.tssrc/payments/policy.ts"]);
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
   it("says why the file couldn't be read for a hidden line, and offers the nearest the diff shows", async () => {
     open(() => Promise.reject(new Error("offline"))).type(":900");
     expect((await screen.findByRole("alert")).textContent).toBe("Couldn't read src/payments/RetryWorker.ts: offline");
