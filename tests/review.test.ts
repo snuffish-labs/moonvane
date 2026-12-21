@@ -76,6 +76,19 @@ describe("Reviews", () => {
     expect(paths(await reviews.diff("1", "session"))).toEqual(["c.txt"]);
   });
 
+  it("marks the files the folder's .gitattributes call generated, in every scope", async () => {
+    const cwd = repo();
+    git(cwd, "switch", "-q", "-c", "feature");
+    writeFileSync(join(cwd, ".gitattributes"), "*.lock linguist-generated\n");
+    const reviews = new Reviews();
+    await reviews.track("1", cwd);
+    writeFileSync(join(cwd, "deps.lock"), "x\n");
+    const generated = (files: { path: string; generated?: boolean }[]) =>
+      files.filter((f) => f.generated).map((f) => f.path);
+    expect(generated(await reviews.diff("1", "session"))).toEqual(["deps.lock"]);
+    expect(generated(await reviews.diff("1", "branch"))).toEqual(["deps.lock"]);
+  });
+
   it("fails a diff, and only the diff, for a folder outside git", async () => {
     const reviews = new Reviews();
     await reviews.track("1", mkdtempSync(join(tmpdir(), "kladler-review-")));
