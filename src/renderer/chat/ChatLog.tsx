@@ -1,9 +1,11 @@
+import type { TurnInfo } from "@moonvane/core/protocol";
 import type { UIMessage } from "@tanstack/ai";
-import { Fragment, type ReactNode, type UIEvent, useEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, type UIEvent, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "../../ui/components/Button.js";
 import { Spark } from "../../ui/components/Spark.js";
+import { StatusRing } from "../../ui/components/StatusRing.js";
 import { ClaudeTurn } from "./ClaudeTurn.js";
-import { finalReplies, groupTurns, type ToolResults, toolResults, turnEnding } from "./turn.js";
+import { finalReplies, groupTurns, nowDoing, type ToolResults, type Turn, toolResults, turnEnding } from "./turn.js";
 import { SessionNote, UserMessage } from "./UserMessage.js";
 
 /** Text that stops changing this long is done; the turn is then wrapping up (hooks, bookkeeping). */
@@ -17,7 +19,7 @@ export function phaseOf(messages: readonly UIMessage[], results: ToolResults, qu
   const last = messages.at(-1);
   const part = last?.role === "assistant" ? last.parts.at(-1) : undefined;
   if (!part) return "Starting";
-  if (part.type === "tool-call") return results.has(part.id) ? "Thinking" : `Running ${part.name}`;
+  if (part.type === "tool-call") return results.has(part.id) ? "Thinking" : nowDoing(part);
   if (part.type === "text") return quietMs < QUIET_MS ? "Writing" : "Finishing up";
   return "Thinking";
 }
@@ -27,34 +29,60 @@ export function elapsed(secs: number): string {
   return secs < 60 ? `${secs}s` : `${Math.floor(secs / 60)}m ${String(secs % 60).padStart(2, "0")}s`;
 }
 
-/** The live status line: the Twinkle spinner, what Claude is doing, time since the turn started, and Stop. */
-interface WorkingProps {
-  messages: readonly UIMessage[];
-  results: ToolResults;
-  /** When the turn started, so a card answered mid-turn doesn't reset the time. */
-  since: number;
-  onStop: () => void;
-}
-
-function Working({ messages, results, since, onStop }: WorkingProps) {
+/** The time, ticking while the turn runs. */
+function useNow(): number {
   const [now, setNow] = useState(() => Date.now());
-  const [lastChange, setLastChange] = useState(now);
   useEffect(() => {
     const tick = setInterval(() => setNow(Date.now()), TICK_MS);
     return () => clearInterval(tick);
   }, []);
+  return now;
+}
+
+/** On top of Claude's side while it works: what it is doing. */
+function Now({ messages, results }: { messages: readonly UIMessage[]; results: ToolResults }) {
+  const now = useNow();
+  const [lastChange, setLastChange] = useState(now);
   // biome-ignore lint/correctness/useExhaustiveDependencies: any new output restarts the quiet timer.
   useEffect(() => setLastChange(Date.now()), [messages]);
-  const secs = Math.max(0, Math.floor((now - since) / 1000));
   return (
-    <div className="kd-working">
-      <Spark size={14} spinner="working" />
-      <span role="status">{phaseOf(messages, results, now - lastChange)}…</span>
-      {secs >= 2 && <span className="kd-working-time">{elapsed(secs)}</span>}
-      <span className="kd-working-stop">
-        <Button variant="secondary" kbd="Esc" onClick={onStop}>
-          Stop
-        </Button>
+    <p className="kd-turn-now" role="status">
+      {phaseOf(messages, results, now - lastChange)}
+    </p>
+  );
+}
+
+/** Under your words while Claude works: the chat's one spinner, the time since the turn started, and Stop. */
+function Working({ since, onStop }: { since: number; onStop: () => void }) {
+  const secs = Math.max(0, Math.floor((useNow() - since) / 1000));
+  return (
+    <div className="kd-turn-state">
+      <Spark size={16} spinner="working" />
+      <span className="kd-turn-state-text">
+        <strong>Working</strong>
+        {secs >= 2 && <span className="kd-turn-time">{elapsed(secs)}</span>}
+      </span>
+      <Button variant="secondary" kbd="Esc" onClick={onStop}>
+        Stop
+      </Button>
+    </div>
+  );
+}
+
+/** Under your words once the turn is over: how it ended, when and after how long. */
+function Ending({ info }: { info: TurnInfo }) {
+  const ending = turnEnding(info, Date.now());
+  if (!ending) return null;
+  return (
+    <div className="kd-turn-state">
+      {ending.end === "error" ? (
+        <span className="kd-tool-x">✗</span>
+      ) : (
+        <StatusRing state={ending.end === "done" ? "done" : "idle"} size={16} />
+      )}
+      <span className="kd-turn-state-text">
+        <strong>{ending.title}</strong>
+        <span className="kd-turn-time">{ending.detail}</span>
       </span>
     </div>
   );
@@ -64,7 +92,7 @@ interface ChatLogProps {
   messages: readonly UIMessage[];
   /** A turn is running. */
   busy: boolean;
-  /** The Working line shows: busy, and nothing (a card, a screen) is waiting on the user. */
+  /** Claude is at work: busy, and nothing (a card, a screen) is waiting on the user. */
   working: boolean;
   onStop: () => void;
   /** Rewinds to just before one of the user's messages; undefined while the chat can't be rewound. */
@@ -72,17 +100,17 @@ interface ChatLogProps {
   /** An empty chat's starter chips: a label, and what it puts in the message box. */
   starters: readonly (readonly [label: string, text: string])[];
   onStarter: (text: string) => void;
-  /** The session's cards waiting for an answer, after the newest message. */
+  /** The session's cards waiting for an answer, on Claude's side after the newest turn. */
   cards: ReactNode;
-  /** Messages sent while Claude works, waiting for the turn to end; they show after the Working line. */
+  /** Messages sent while Claude works, waiting for the turn to end; they stand on your side after the newest turn. */
   queued: readonly { id: string; text: string }[];
   /** Send now on a queued message: it goes into the running turn instead of after it. */
   onSendNow: (id: string) => void;
 }
 
 /**
- * The conversation, oldest first, then the cards, the Working line and the messages queued behind it. It follows new output only while the reader
- * is at the bottom; scrolling up to read unpins it.
+ * The conversation in two sides, a row per turn, oldest first: your words and how the turn goes on the left, what
+ * Claude did on the right. It follows new output only while the reader is at the bottom; scrolling up unpins it.
  */
 export function ChatLog(props: ChatLogProps) {
   const { messages, busy, working } = props;
@@ -94,15 +122,14 @@ export function ChatLog(props: ChatLogProps) {
   useEffect(() => {
     if (busy) setBusySince(Date.now());
   }, [busy]);
-  const running = turns.findLast((t) => t.info !== null && t.info.endedAt === undefined);
-  const since = running?.info?.startedAt ?? busySince;
+  const running = working ? (turns.findLast((t) => t.info && t.info.endedAt === undefined) ?? turns.at(-1)) : undefined;
   const end = useRef<HTMLDivElement>(null);
   const pinned = useRef(true);
   const onScroll = (e: UIEvent<HTMLDivElement>) => {
     const el = e.currentTarget;
     pinned.current = el.scrollHeight - el.scrollTop - el.clientHeight < PIN_SLACK;
   };
-  // biome-ignore lint/correctness/useExhaustiveDependencies: new output, cards or the Working line move the bottom.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: new output, cards or queued messages move the bottom.
   useEffect(() => {
     if (pinned.current) end.current?.scrollIntoView({ block: "end" });
   }, [messages, props.cards, working, props.queued]);
@@ -116,39 +143,58 @@ export function ChatLog(props: ChatLogProps) {
     return <SessionNote key={m.id} message={m} />;
   };
 
+  const row = (t: Turn) => {
+    const isRunning = t === running;
+    // Your messages sent into the running turn stand on your side too, though Claude read them midway.
+    const mine = t.rest.filter((m) => m.role === "user");
+    const claudes = t.rest.filter((m) => m.role !== "user");
+    return (
+      <div key={t.user?.id ?? "before"} className="kd-turn">
+        <div className="kd-turn-mine">
+          {t.user && <h3 className="kd-sr-only">You</h3>}
+          {t.user && message(t.user)}
+          {mine.map(message)}
+          {isRunning && <Working since={t.info?.startedAt ?? busySince} onStop={props.onStop} />}
+          {t.info && <Ending info={t.info} />}
+        </div>
+        <div className="kd-turn-claude">
+          {(isRunning || claudes.length > 0) && <h3 className="kd-sr-only">Claude</h3>}
+          {isRunning && <Now messages={messages} results={results} />}
+          {claudes.map(message)}
+        </div>
+      </div>
+    );
+  };
+
   return (
     <div className="kd-chat" aria-live="polite" onScroll={onScroll}>
-      {messages.length === 0 && !working && (
-        <div className="kd-starters">
-          {props.starters.map(([label, text]) => (
-            <Button key={text} variant="secondary" onClick={() => props.onStarter(text)}>
-              {label}
-            </Button>
+      {turns.map(row)}
+      {/* Its own row, so a card keeps what is typed in it when a new turn starts above. */}
+      <div className="kd-turn kd-turn-tail">
+        <div className="kd-turn-mine">
+          {props.queued.map((q) => (
+            <div key={q.id} className="kd-msg-queued">
+              <h3 className="kd-queued-label">Queued</h3>
+              <div className="kd-msg kd-msg-user">{q.text}</div>
+              <Button variant="secondary" onClick={() => props.onSendNow(q.id)}>
+                Send now
+              </Button>
+            </div>
           ))}
         </div>
-      )}
-      {turns.map((t) => {
-        const ending = t.info && turnEnding(t.info, Date.now());
-        return (
-          <Fragment key={t.user?.id ?? "before"}>
-            {t.user && message(t.user)}
-            {t.rest.map(message)}
-            {ending && <div className="kd-turn-end">{ending}</div>}
-          </Fragment>
-        );
-      })}
-      {props.cards}
-      {working && <Working messages={messages} results={results} since={since} onStop={props.onStop} />}
-      {props.queued.map((q) => (
-        <div key={q.id} className="kd-msg kd-msg-user kd-msg-queued" data-who="You · queued">
-          {q.text}
-          <span className="kd-send-now">
-            <Button variant="secondary" onClick={() => props.onSendNow(q.id)}>
-              Send now
-            </Button>
-          </span>
+        <div className="kd-turn-claude">
+          {messages.length === 0 && !working && (
+            <div className="kd-starters">
+              {props.starters.map(([label, text]) => (
+                <Button key={text} variant="secondary" onClick={() => props.onStarter(text)}>
+                  {label}
+                </Button>
+              ))}
+            </div>
+          )}
+          {props.cards}
         </div>
-      ))}
+      </div>
       <div ref={end} />
     </div>
   );

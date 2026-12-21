@@ -71,7 +71,6 @@ describe("turnBlocks", () => {
     const message = claude("m", [said("First"), read("a"), said("  "), ask, read("b"), read("c"), said("Second")]);
     const blocks = turnBlocks(message, false, new Set());
     expect(blocks.map((b) => b.kind)).toEqual(["text", "group", "text"]);
-    expect(blocks.filter((b) => b.kind === "text").map((b) => b.named)).toEqual([true, false]);
   });
 
   it("shows an empty thinking block only while it is the live part", () => {
@@ -129,23 +128,20 @@ describe("turnEnding", () => {
   it("says how the turn ended, after how long and when", () => {
     const startedAt = at(21, 10, 5);
     const endedAt = at(21, 10, 19);
-    expect(turnEnding({ startedAt, endedAt, end: "done" }, now)).toBe(`Done in 14 min · ${time(endedAt)}`);
-    expect(turnEnding({ startedAt, endedAt, end: "stopped" }, now)).toBe(
-      `You stopped it after 14 min · ${time(endedAt)}`,
-    );
-    expect(turnEnding({ startedAt, endedAt, end: "error" }, now)).toBe(
-      `Ended with an error after 14 min · ${time(endedAt)}`,
-    );
+    const ending = (end: "done" | "stopped" | "error") => turnEnding({ startedAt, endedAt, end }, now);
+    expect(ending("done")).toEqual({ end: "done", title: "Done in 14 min", detail: time(endedAt) });
+    expect(ending("stopped")).toMatchObject({ title: "You stopped it", detail: `${time(endedAt)}, after 14 min` });
+    expect(ending("error")).toMatchObject({ title: "Ended with an error", detail: `${time(endedAt)}, after 14 min` });
     expect(turnEnding({ startedAt }, now)).toBeNull();
   });
 
   it("writes short and long turns, and the day when it wasn't today", () => {
     const ended = (endedAt: number, ms: number) => turnEnding({ startedAt: endedAt - ms, endedAt, end: "done" }, now);
     const yesterday = at(20, 17, 6);
-    expect(ended(at(21, 9, 0), 40_000)).toContain("Done in 40 s · ");
-    expect(ended(at(21, 9, 0), 65 * 60_000)).toContain("Done in 1 h 5 min · ");
-    expect(ended(yesterday, 60_000)).toBe(`Done in 1 min · ${time(yesterday)} yesterday`);
-    expect(ended(at(3, 9, 0), 60_000)).toContain(
+    expect(ended(at(21, 9, 0), 40_000)?.title).toBe("Done in 40 s");
+    expect(ended(at(21, 9, 0), 65 * 60_000)?.title).toBe("Done in 1 h 5 min");
+    expect(ended(yesterday, 60_000)?.detail).toBe(`${time(yesterday)} yesterday`);
+    expect(ended(at(3, 9, 0), 60_000)?.detail).toContain(
       new Date(2026, 11, 3).toLocaleDateString([], { day: "numeric", month: "short" }),
     );
   });

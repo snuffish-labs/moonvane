@@ -284,14 +284,7 @@
   outline-offset: calc(-1 * var(--focus-width));
 }
 
-/* Claude's side of a turn: who said it, replies, thinking and tool lines. */
-.kd-msg[data-who]::before {
-  content: attr(data-who);
-  display: block;
-  margin-bottom: var(--space-1);
-  color: var(--fg-2);
-  font: 600 var(--text-xs) / var(--leading-xs) var(--font-mono);
-}
+/* Claude's side of a turn: replies, thinking and tool lines. */
 .kd-reply {
   display: flex;
   flex-direction: column;
@@ -380,7 +373,6 @@
   overflow-wrap: anywhere;
 }
 .kd-msg-user[data-command] {
-  color: var(--warning);
   font: 400 var(--text-sm) / var(--leading-sm) var(--font-mono);
 }
 /* A right-click outlines the message its menu is open on, in --pick; "Copied" under it is a line, not a review's note. */
@@ -391,6 +383,8 @@
 .kd-msg-user .kd-review-note,
 .kd-msg-user .kd-review-error {
   padding: 0;
+  /* Latte's --fg-2 and --error fall under 4.5:1 on --pick-surface. */
+  color: var(--fg);
   white-space: normal;
 }
 .kd-msg-user .kd-code-block {
@@ -482,10 +476,6 @@
   margin-top: var(--space-1);
   color: var(--error);
   font-size: var(--text-xs);
-}
-.kd-turn-end {
-  color: var(--fg-2);
-  font: 400 var(--text-xs) / var(--leading-xs) var(--font-mono);
 }
 .kd-notice {
   color: var(--fg-2);
@@ -625,15 +615,6 @@
   flex: 1;
   flex-direction: column;
   min-height: 0;
-}
-.kd-chat {
-  display: flex;
-  flex: 1;
-  min-height: 0;
-  flex-direction: column;
-  gap: var(--space-3);
-  padding: var(--space-3);
-  overflow-y: auto;
 }
 .kd-starters {
   display: flex;
@@ -778,16 +759,6 @@
   outline: var(--focus-width) solid var(--focus);
   outline-offset: var(--focus-offset);
 }
-/* A message sent while Claude works waits behind the turn; dimmed until it goes. */
-.kd-msg-queued {
-  color: var(--fg-2);
-}
-.kd-send-now {
-  display: flex;
-  justify-content: flex-end;
-  margin-top: var(--space-1);
-}
-
 /* The plan strip over the session view (board I · 1 A phase ends): the context meter at its right end. */
 .kd-plan-strip {
   display: flex;

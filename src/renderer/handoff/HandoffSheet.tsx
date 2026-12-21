@@ -57,7 +57,7 @@ function outlineOfDraft(d: Draft): HandoffOutline {
   };
 }
 
-/** The working line while Claude writes: the working spinner, as the chat's Working line has it, and the time so far. */
+/** The working line while Claude writes: the working spinner, as a running turn in the chat has it, and the time so far. */
 function Writing() {
   const [since] = useState(Date.now);
   const [now, setNow] = useState(since);

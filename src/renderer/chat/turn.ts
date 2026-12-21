@@ -1,7 +1,7 @@
 // How Claude's side of a turn reads: each tool call as one line, its status, and which text part is the turn's
 // final reply. Pure, so the chat column (0d4c2c) and the tests share it.
 
-import { STEERED_FLAG, TURN_FLAG, type TurnInfo } from "@moonvane/core/protocol";
+import { STEERED_FLAG, TURN_FLAG, type TurnEnd, type TurnInfo } from "@moonvane/core/protocol";
 import type { MessagePart, UIMessage } from "@tanstack/ai";
 
 export type ToolCall = Extract<MessagePart, { type: "tool-call" }>;
@@ -46,6 +46,11 @@ function toolInput(call: ToolCall): Record<string, unknown> {
 
 const text = (value: unknown) => (typeof value === "string" && value ? value : undefined);
 
+/** What a running call does, in Claude's own words where it gave some: `Running the tests`, else `Running Bash`. */
+export function nowDoing(call: ToolCall): string {
+  return text(toolInput(call).description) ?? `Running ${shortName(call.name)}`;
+}
+
 /** The black-box text of a call: its command, path or a short summary of its input. */
 function detail(input: Record<string, unknown>): string {
   const found = ["command", "file_path", "notebook_path", "url", "pattern"].map((k) => text(input[k])).find(Boolean);
@@ -74,7 +79,7 @@ export function finalReplies(messages: readonly UIMessage[], busy: boolean): Set
   const out = new Set<string>();
   let last: string | null = null;
   for (const m of messages) {
-    if (m.role === "user" && last) {
+    if (m.role === "user" && !m.metadata?.[STEERED_FLAG] && last) {
       out.add(last);
       last = null;
     }
@@ -92,7 +97,7 @@ const GROUP_MIN = 3;
 
 /** One thing Claude's side of a message shows, with `at`, its part's index. */
 export type Block =
-  | { kind: "text"; at: number; content: string; named: boolean; final: boolean }
+  | { kind: "text"; at: number; content: string; final: boolean }
   | { kind: "thinking"; at: number; content: string; live: boolean }
   | { kind: "tool"; at: number; call: ToolCall }
   | { kind: "group"; at: number; calls: ToolCall[] };
@@ -100,7 +105,7 @@ export type Block =
 /**
  * Claude's side of one message, in order. Runs of three or more calls fold into a group; a screen waiting for Send
  * stands alone, so a fold never hides it. The question card shows AskUserQuestion, so it gets no block, and parts
- * that show nothing don't split a run. Only the first text names Claude: a message is one turn.
+ * that show nothing don't split a run.
  */
 export function turnBlocks(message: UIMessage, live: boolean, replies: ReadonlySet<string>): Block[] {
   const out: Block[] = [];
@@ -120,8 +125,7 @@ export function turnBlocks(message: UIMessage, live: boolean, replies: ReadonlyS
       run.calls.push(part);
     } else if (part.type === "text" && part.content.trim()) {
       flush();
-      const named = !out.some((b) => b.kind === "text");
-      out.push({ kind: "text", at, content: part.content, named, final: replies.has(`${message.id}:${at}`) });
+      out.push({ kind: "text", at, content: part.content, final: replies.has(`${message.id}:${at}`) });
     } else if (part.type === "thinking" && (part.content.trim() || (live && at === lastIndex))) {
       flush();
       out.push({ kind: "thinking", at, content: part.content, live: live && at === lastIndex });
@@ -176,11 +180,14 @@ function clockTime(at: number, now: number): string {
   return `${time}, ${then.toLocaleDateString([], { day: "numeric", month: "short" })}`;
 }
 
-/** `Done in 14 min · 10:19`, or that you stopped it or it broke, and after how long; null while the turn runs. */
-export function turnEnding({ startedAt, endedAt, end }: TurnInfo, now: number): string | null {
+/** How a turn ended, in words and when: `Done in 14 min`, `10:19`; null while it runs. */
+export function turnEnding(
+  { startedAt, endedAt, end }: TurnInfo,
+  now: number,
+): { end: TurnEnd; title: string; detail: string } | null {
   if (endedAt === undefined || end === undefined) return null;
   const time = clockTime(endedAt, now);
   const took = lasted(endedAt - startedAt);
-  if (end === "done") return `Done in ${took} · ${time}`;
-  return `${end === "stopped" ? "You stopped it" : "Ended with an error"} after ${took} · ${time}`;
+  if (end === "done") return { end, title: `Done in ${took}`, detail: time };
+  return { end, title: end === "stopped" ? "You stopped it" : "Ended with an error", detail: `${time}, after ${took}` };
 }

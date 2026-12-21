@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { TURN_FLAG } from "@moonvane/core/protocol";
+import { STEERED_FLAG, TURN_FLAG } from "@moonvane/core/protocol";
 import type { MessagePart, UIMessage } from "@tanstack/ai";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -35,11 +35,17 @@ function log(props: Partial<Parameters<typeof ChatLog>[0]> = {}) {
   return { ...view, ...handlers };
 }
 
+/** Each row's two sides as text: yours, then Claude's. */
+const rows = () =>
+  [...document.querySelectorAll(".kd-turn")].map((row) => [...row.children].map((side) => side.textContent));
+
 describe("phaseOf", () => {
   it("says what Claude is doing from the newest part", () => {
     expect(phaseOf([you("u", "Go")], new Map(), 0)).toBe("Starting");
     expect(phaseOf([claude("a", [bash])], new Map(), 0)).toBe("Running Bash");
     expect(phaseOf([claude("a", [bash])], new Map([["b", "done"]]), 0)).toBe("Thinking");
+    const described: MessagePart = { ...bash, input: { command: "npm test", description: "Running the tests" } };
+    expect(phaseOf([claude("a", [described])], new Map(), 0)).toBe("Running the tests");
     expect(phaseOf([claude("a", [said("Hi")])], new Map(), 0)).toBe("Writing");
     expect(phaseOf([claude("a", [said("Hi")])], new Map(), 3000)).toBe("Finishing up");
   });
@@ -51,18 +57,16 @@ describe("phaseOf", () => {
 });
 
 describe("ChatLog", () => {
-  it("shows messages sent while Claude works after the Working line, until they go", () => {
-    const { rerender, container } = log({
+  it("shows messages sent while Claude works on your side after the running turn, until they go", () => {
+    const { rerender } = log({
       messages: [you("u", "Go"), claude("a", [said("On it")])],
       busy: true,
       working: true,
       queued: [{ id: "q1", text: "Also fix the tests" }],
     });
     const queued = screen.getByText("Also fix the tests");
-    expect(queued.getAttribute("data-who")).toBe("You · queued");
-    expect(container.querySelector(".kd-working")?.compareDocumentPosition(queued)).toBe(
-      Node.DOCUMENT_POSITION_FOLLOWING,
-    );
+    expect(queued.closest(".kd-turn-mine")?.textContent).toBe("QueuedAlso fix the testsSend now");
+    expect(screen.getByText("Working").compareDocumentPosition(queued)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     rerender(
       <ChatLog
         messages={[you("u", "Go"), claude("a", [said("On it")]), you("q1", "Also fix the tests")]}
@@ -107,14 +111,34 @@ describe("ChatLog", () => {
     expect(screen.queryByRole("button", { name: "Map this folder" })).toBeNull();
   });
 
-  it("shows each message by who sent it, then the cards", () => {
+  it("has a row per turn: your words on your side, what Claude did on its own, and the cards after them", () => {
     const notice: UIMessage = { id: "n", role: "system", parts: [said("Stopped.")], metadata: { vcNotice: true } };
-    const { container } = log({
-      messages: [you("u", "Go"), claude("a", [said("Done")]), notice],
+    log({
+      messages: [you("u", "Go"), claude("a", [said("Done")]), notice, you("u2", "More"), claude("a2", [said("Ok")])],
       cards: <div className="card">A question</div>,
       onRewind: undefined,
     });
-    expect(container.textContent).toBe("GoDonePreviewStopped.A question");
+    expect(rows()).toEqual([
+      ["YouGo", "ClaudeDonePreviewStopped."],
+      ["YouMore", "ClaudeOkPreview"],
+      ["", "A question"],
+    ]);
+  });
+
+  it("puts a message sent into the running turn on your side of that turn", () => {
+    const steered = { ...you("s", "Also this"), metadata: { [STEERED_FLAG]: true } };
+    log({ messages: [you("u", "Go"), claude("a", [said("Hm")]), steered, claude("a2", [said("Both")])] });
+    expect(rows()[0]).toEqual(["YouGoRewind to hereAlso thisRewind to here", "ClaudeHmBothPreview"]);
+  });
+
+  it("keeps what is typed in a card when a new turn starts", () => {
+    const cards = <input aria-label="Other" />;
+    const props = { busy: false, working: false, starters: [], queued: [], cards, onRewind: undefined };
+    const fns = { onSendNow: vi.fn(), onStop: vi.fn(), onStarter: vi.fn() };
+    const { rerender } = log({ ...props, messages: [you("u", "Go")] });
+    fireEvent.change(screen.getByLabelText("Other"), { target: { value: "half" } });
+    rerender(<ChatLog {...props} {...fns} messages={[you("u", "Go"), you("u2", "More")]} />);
+    expect((screen.getByLabelText("Other") as HTMLInputElement).value).toBe("half");
   });
 
   it("rewinds to a user message, and offers no Rewind when it can't", () => {
@@ -129,7 +153,9 @@ describe("ChatLog", () => {
 
   it("shows what Claude is doing and for how long while working, with Stop", () => {
     const { onStop } = log({ messages: [you("u", "Go"), claude("a", [bash])], busy: true, working: true });
-    expect(screen.getByRole("status").textContent).toBe("Running Bash…");
+    expect(screen.getByRole("status").textContent).toBe("Running Bash");
+    expect(screen.getByRole("status").closest(".kd-turn-claude")).toBeTruthy();
+    expect(rows()[0]?.[0]).toMatch(/^YouGo.*WorkingStop/);
     act(() => vi.advanceTimersByTime(3000));
     expect(screen.getByText("3s")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /Stop/ }));
@@ -142,17 +168,18 @@ describe("ChatLog", () => {
     expect(screen.getByText("4m 12s")).toBeTruthy();
   });
 
-  it("says under a finished turn how it ended, before the user's next message", () => {
+  it("says under your words how a finished turn ended", () => {
     const now = Date.now();
     const asked = {
       ...you("u", "Go"),
       metadata: { [TURN_FLAG]: { startedAt: now - 60_000, endedAt: now, end: "stopped" } },
     };
-    const { container } = log({ messages: [asked, claude("a", [said("Half")]), you("u2", "Next")] });
-    expect(container.textContent).toMatch(/Half.*You stopped it after 1 min · .*Next/);
+    log({ messages: [asked, claude("a", [said("Half")]), you("u2", "Next")], onRewind: undefined });
+    expect(rows()[0]?.[0]).toMatch(/^YouGoYou stopped it.*, after 1 min$/);
+    expect(rows()[1]?.[0]).toBe("YouNext");
   });
 
-  it("hides the Working line while a card waits on the user", () => {
+  it("stops saying it works while a card waits on the user", () => {
     log({ messages: [you("u", "Go")], busy: true, working: false });
     expect(screen.queryByRole("status")).toBeNull();
   });

@@ -113,7 +113,6 @@ export const UserMessage = memo(function UserMessage({
           { label: "Copy", onSelect: () => void copy(text, "your message") },
         ],
       ]}
-      data-who={surfaceMsg ? "Surface" : "You"}
       data-command={text.startsWith("! ") || undefined}
     >
       {images.length > 0 && (

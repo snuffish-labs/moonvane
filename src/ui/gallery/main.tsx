@@ -6,6 +6,7 @@ import "../tokens.css";
 import "../spark.css";
 import "../components.css";
 import "../../renderer/chat/chat.css";
+import "../../renderer/chat/turn.css";
 import "../../renderer/window/window.css";
 import "../../renderer/review/review.css";
 import "../../renderer/home/home.css";

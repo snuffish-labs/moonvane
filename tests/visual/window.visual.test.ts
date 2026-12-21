@@ -8,6 +8,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { PastAsk, Waiting } from "../../src/cards.js";
 import type { PastDecision, PastSession } from "../../src/ipc.js";
 import { type BridgeData, installBridge } from "./bridge.js";
+import { cartHello } from "./cart.js";
 
 /**
  * Opens the built main window (`npm run build`'s dist/renderer) in Chromium at 1440×900 with no session running and
@@ -648,6 +649,63 @@ describe("a surface in Needs you", () => {
     },
     60_000,
   );
+});
+
+describe("the chat in two sides", () => {
+  // The four widths the canvas draws: both sides from 540px, yours on top under it.
+  it.each([
+    [1200, 320],
+    [700, 217],
+    [560, 173.6],
+    [448, null],
+  ])("cuts and overlaps nothing in a chat %d wide", async (width, mine) => {
+    const page = await browser.newPage({
+      viewport: { width: 1440, height: 900 },
+      colorScheme: "dark",
+      reducedMotion: "reduce",
+      userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)",
+    });
+    const data: BridgeData = {
+      past,
+      sessions: [
+        { id: "1", title: "Cart total rounding", cwd: "/Users/me/work/shop-web", state: "running", startedAt: now },
+      ],
+      waiting: [],
+      inbox: { state: "signed-out" },
+      diffs: [],
+      said: { "1": [cartHello(now, true)] },
+    };
+    await page.addInitScript(installBridge, data);
+    await page.goto(url);
+    await page.evaluate("document.fonts.ready");
+    await page.keyboard.press("Meta+1");
+    await page.getByRole("button", { name: /Stop/ }).waitFor();
+    await page.addStyleTag({ content: `.kd-chat { flex-basis: auto; width: ${width}px; }` });
+    for (const mode of ["mocha", "latte"] as const) {
+      await page.emulateMedia({ colorScheme: mode === "mocha" ? "dark" : "light" });
+      await page.locator(".kd-chat").screenshot({ path: resolve(shots, `chat-${width}-${mode}.png`) });
+    }
+    const turns = await page.locator(".kd-turn").evaluateAll((rows) =>
+      rows.map((row) => {
+        const [mine, claude] = [...row.children].map((el) => ({
+          box: el.getBoundingClientRect().toJSON() as DOMRect,
+          cut: el.scrollWidth > el.clientWidth,
+        }));
+        return { mine, claude };
+      }),
+    );
+    expect(turns).toHaveLength(4);
+    for (const t of turns.slice(0, 3)) {
+      if (!t.mine || !t.claude) throw new Error("a turn lacks a side");
+      expect([t.mine.cut, t.claude.cut]).toEqual([false, false]);
+      if (mine === null) expect(t.claude.box.top).toBeGreaterThanOrEqual(t.mine.box.bottom);
+      else {
+        expect(t.mine.box.width).toBeCloseTo(mine, 0);
+        expect(t.claude.box.left).toBe(t.mine.box.right);
+      }
+    }
+    await page.close();
+  });
 });
 
 describe("a session that is starting", () => {

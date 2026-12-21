@@ -202,6 +202,7 @@
   --empty-picture: 144px; /* a view's empty picture, 3:2 */
   --empty-picture-sm: 96px; /* the sidebar's */
   --pr-picture: 320px; /* a teammate PR's picture on its Overview, 2:1 */
+  --chat-mine: clamp(168px, 31%, 320px); /* your side of the chat */
   --chat-min: 280px; /* a session's chat beside the stage */
   --stage-min: 300px; /* the stage beside it */
   --field-min: 200px; /* a surface's note field before its buttons wrap under it */
