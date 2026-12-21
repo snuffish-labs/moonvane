@@ -45,9 +45,12 @@ function mainCheckout(root: string): string {
       .replace(/^gitdir:\s*/, "")
       .trim(),
   );
-  const common = join(gitDir, "commondir");
+  const pointer = join(gitDir, "commondir");
   // A submodule's `.git` is a file too, but its git folder has no `commondir`.
-  return existsSync(common) ? dirname(resolve(gitDir, readFileSync(common, "utf8").trim())) : root;
+  if (!existsSync(pointer)) return root;
+  const common = resolve(gitDir, readFileSync(pointer, "utf8").trim());
+  // A bare repository has no checkout: Claude Code looks in the repository's folder itself.
+  return basename(common) === ".git" ? dirname(common) : common;
 }
 
 /**
@@ -62,8 +65,9 @@ function projectFiles(cwd: string): string[] {
   const root = [cwd, ...above].find((dir) => existsSync(join(dir, ".git")));
   // The home folder's `.claude` holds the user's own settings, which load without trust.
   const home = existsSync(homedir()) ? realpathSync(homedir()) : null;
-  for (const dir of above) {
-    const inRepo = root === undefined || dir === root || dir.startsWith(`${root}${sep}`);
+  const repoDepth = root === undefined ? above.length : [cwd, ...above].indexOf(root);
+  for (const [i, dir] of above.entries()) {
+    const inRepo = i < repoDepth;
     const files = inRepo ? [...ANCESTOR_FILES, ...REPO_FILES] : ANCESTOR_FILES;
     found.push(...files.filter((f) => dir !== home || !f.startsWith(".claude/")).map((f) => join(dir, f)));
   }
@@ -114,6 +118,8 @@ function mcpServersOf(mcp: unknown): FolderSettings["mcpServers"] {
 
 /** What trusting `folder` would load. Empty `files`: the folder has no project settings, so there is nothing to ask. */
 export function folderSettings(folder: string): FolderSettings {
+  // A past session's folder may be gone; its start says so.
+  if (!existsSync(folder)) return { files: [], hooks: [], mcpServers: [], unreadable: [] };
   // Claude Code climbs from the folder itself, not from a link to it.
   const cwd = realpathSync(folder);
   const files = projectFiles(cwd);

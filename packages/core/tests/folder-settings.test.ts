@@ -25,6 +25,10 @@ describe("folder-settings.ts folderSettings", () => {
     });
   });
 
+  it("has nothing for a folder that is gone", () => {
+    expect(folderSettings(join(folder({}), "gone")).files).toEqual([]);
+  });
+
   it("lists every hook command from both settings files, the MCP servers and the instruction files", () => {
     const dir = folder({
       ".claude/settings.json": JSON.stringify({
@@ -123,6 +127,11 @@ describe("folder-settings.ts parent folders", () => {
     git("commit", "-qm", "first");
     git("worktree", "add", "-q", "../lane");
     mkdirSync(join(top, "lane/.claude/skills"), { recursive: true });
+    git("clone", "-q", "--bare", ".", "../bare.git");
+    git("-C", "../bare.git", "worktree", "add", "-q", "../bare-lane");
+    mkdirSync(join(top, "bare.git/.claude/commands"), { recursive: true });
+    expect(folderSettings(join(top, "bare-lane")).files).toEqual(["../bare.git/.claude/commands"]);
+
     const s = folderSettings(join(top, "lane"));
     expect(s.files).toEqual([".claude/skills", "../main/.claude/settings.local.json", "../main/.claude/agents"]);
     expect(s.hooks.map((h) => h.command)).toEqual(["local"]);
