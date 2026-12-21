@@ -5,7 +5,17 @@ import { Button } from "../../ui/components/Button.js";
 import { Spark } from "../../ui/components/Spark.js";
 import { StatusRing } from "../../ui/components/StatusRing.js";
 import { ClaudeTurn } from "./ClaudeTurn.js";
-import { finalReplies, groupTurns, nowDoing, type ToolResults, type Turn, toolResults, turnEnding } from "./turn.js";
+import { ResultLine } from "./Markdown.js";
+import {
+  finalReplies,
+  groupTurns,
+  nowDoing,
+  type ToolResults,
+  type Turn,
+  toolResults,
+  turnEnding,
+  turnResult,
+} from "./turn.js";
 import { isYours, SessionNote, UserMessage } from "./UserMessage.js";
 
 /** Text that stops changing this long is done; the turn is then wrapping up (hooks, bookkeeping). */
@@ -138,10 +148,10 @@ export function ChatLog(props: ChatLogProps) {
     if (pinned.current) end.current?.scrollIntoView({ block: "end" });
   }, [messages, props.cards, working, props.queued]);
 
-  const message = (m: UIMessage) => {
+  const message = (m: UIMessage, result: string | null) => {
     if (m.role === "assistant") {
       const live = busy && m === messages.at(-1);
-      return <ClaudeTurn key={m.id} message={m} results={results} live={live} replies={replies} />;
+      return <ClaudeTurn key={m.id} message={m} results={results} live={live} replies={replies} result={result} />;
     }
     if (m.role === "user") return <UserMessage key={m.id} message={m} onRewind={props.onRewind} />;
     return <SessionNote key={m.id} message={m} />;
@@ -149,6 +159,7 @@ export function ChatLog(props: ChatLogProps) {
 
   const row = (t: Turn) => {
     const isRunning = t === running;
+    const result = turnResult(t);
     // Your messages sent into the running turn stand on your side too, though Claude read them midway.
     const mine = t.rest.filter(isYours);
     const claudes = t.rest.filter((m) => !isYours(m));
@@ -159,8 +170,8 @@ export function ChatLog(props: ChatLogProps) {
             {(t.user || mine.length > 0) && (
               <div className="kd-turn-words">
                 <h3 className="kd-sr-only">You</h3>
-                {t.user && message(t.user)}
-                {mine.map(message)}
+                {t.user && message(t.user, null)}
+                {mine.map((m) => message(m, null))}
               </div>
             )}
             {isRunning && <Working since={t.info?.startedAt ?? busySince} onStop={props.onStop} />}
@@ -170,7 +181,8 @@ export function ChatLog(props: ChatLogProps) {
         <div className="kd-turn-claude">
           {(isRunning || claudes.length > 0) && <h3 className="kd-sr-only">Claude</h3>}
           {isRunning && <Now messages={messages} results={results} />}
-          {claudes.map(message)}
+          {result && <ResultLine source={result.source} />}
+          {claudes.map((m) => message(m, result?.key ?? null))}
         </div>
       </div>
     );

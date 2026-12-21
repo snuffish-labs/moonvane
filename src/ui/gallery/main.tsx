@@ -6,6 +6,7 @@ import "../tokens.css";
 import "../spark.css";
 import "../components.css";
 import "../../renderer/chat/chat.css";
+import "../../renderer/chat/reading.css";
 import "../../renderer/chat/turn.css";
 import "../../renderer/chat/mine.css";
 import "../../renderer/window/window.css";
@@ -1183,7 +1184,7 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
       </div>
       <h2 className="gallery-caps">CLAUDE'S TURN</h2>
       <div className="gallery-chat">
-        <ClaudeTurn message={turn} results={turnResults} live replies={new Set(["turn:7"])} />
+        <ClaudeTurn message={turn} results={turnResults} live replies={new Set(["turn:7"])} result={null} />
       </div>
       <h2 className="gallery-caps">DSL SURFACES</h2>
       <div className="gallery-chat">

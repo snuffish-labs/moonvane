@@ -28,6 +28,51 @@ const asked = (id: string, text: string, startedAt: number, minutes: number | nu
   },
 });
 
+const ANSWER = `The order total is now rounded once, and the receipt lines always add up to it.
+
+The extra öre came from rounding VAT on every line and then adding up the rounded lines. I moved the rounding to the order, and share what's left over between the lines.
+
+## What changed
+
+- \`total.ts\` rounds the order's VAT once.
+- \`vat.ts\` has a new \`splitVat\` that shares it between the lines.
+- The receipt email and the refund screen read those lines.
+- Stripe amounts are untouched.
+
+\`\`\`diff
+ export function orderVat(lines: Line[]) {
+-  const each = lines.map((l) => round(vatOf(l)));
+-  return { vat: sum(each), lines: each };
++  const vat = round(sum(lines.map(vatOf)));
++  return { vat, lines: splitVat(vat, lines) };
+ }
+\`\`\`
+
+## How the leftover öre is shared
+
+Every line is rounded down first. The öre that are left go to the lines that lost the most.
+
+\`\`\`ts
+export function splitVat(vat: Ore, lines: Line[]) {
+  const exact = lines.map(vatOf);
+  const out = exact.map(Math.floor);
+  const left = vat - sum(out);
+  const first = byRemainder(exact).slice(0, left);
+  for (const i of first) out[i] += 1;
+  return out;
+}
+\`\`\`
+
+## Your three orders
+
+| Order | Lines | Before | Now | Charged |
+| --- | --: | --: | --: | --: |
+| 10482 | 3 | 279.29 | 279.28 | 279.28 |
+| 10517 | 2 | 259.71 | 259.70 | 259.70 |
+| 10533 | 4 | 279.92 | 279.90 | 279.90 |
+
+> Accounting reads the VAT per line.`;
+
 /** What the session says on connecting; `running` leaves the last turn four minutes in, with a test run going. */
 export function cartHello(now: number, running: boolean) {
   const steps = [
@@ -55,14 +100,7 @@ export function cartHello(now: number, running: boolean) {
           state: "input-complete",
         },
       ]
-    : [
-        ...steps,
-        ...run("npm test -- cart refund"),
-        ...run("npm test"),
-        said(
-          "The order total is now rounded once, and the receipt lines always add up to it.\n\nThe extra öre came from rounding VAT on every line and then adding up the rounded lines. I moved the rounding to the order, and share what's left over between the lines.\n\n### What changed\n\n- `total.ts` rounds the order's VAT once.\n- `vat.ts` has a new `splitVat` that shares it between the lines.\n- The receipt email and the refund screen read those lines.\n- Stripe amounts are untouched.",
-        ),
-      ];
+    : [...steps, ...run("npm test -- cart refund"), ...run("npm test"), said(ANSWER)];
   const messages: UIMessage[] = [
     asked("u1", "Why is the cart total one öre off on some orders?", now - 78 * MIN, 3),
     {

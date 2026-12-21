@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { STEERED_FLAG } from "@moonvane/core/protocol";
+import { STEERED_FLAG, TURN_FLAG } from "@moonvane/core/protocol";
 import type { MessagePart, UIMessage } from "@tanstack/ai";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
@@ -14,6 +14,7 @@ import {
   toolResults,
   turnBlocks,
   turnEnding,
+  turnResult,
 } from "../src/renderer/chat/turn.js";
 
 afterEach(cleanup);
@@ -166,11 +167,66 @@ describe("turnEnding", () => {
   });
 });
 
+describe("turnResult", () => {
+  const turn = (text: string, end: "done" | "stopped" | null = "done") => {
+    const info = { startedAt: 1, ...(end ? { endedAt: 2, end } : {}) };
+    const [t] = groupTurns([
+      { ...you("u", "Fix it"), metadata: { [TURN_FLAG]: info } },
+      claude("a", [said("Looking."), read("x"), said(text)]),
+    ]);
+    if (!t) throw new Error("no turn");
+    return turnResult(t);
+  };
+
+  it("is the last reply when it opens with a short paragraph", () => {
+    expect(turn("Fixed `round`.\n\nThe rest.")).toEqual({ key: "a:2", source: "Fixed `round`.\n\nThe rest." });
+    expect(turn("x".repeat(100))?.key).toBe("a:2");
+  });
+
+  it.each([
+    ["a long paragraph", `${"x".repeat(101)}\n\nMore.`],
+    ["a heading", "# Fixed\n\nMore."],
+    ["a list", "- Fixed\n- Tested"],
+    ["a sentence that introduces what follows", "Here is what I changed:\n\n- One"],
+  ])("is none when the reply opens with %s", (_, text) => {
+    expect(turn(text)).toBeNull();
+  });
+
+  it("is none while the turn runs, and when it was stopped", () => {
+    expect(turn("Fixed.", null)).toBeNull();
+    expect(turn("Fixed.", "stopped")).toBeNull();
+  });
+});
+
 describe("ClaudeTurn", () => {
+  it("tells a diff's added and removed lines apart", () => {
+    const message = claude("m", [said("```diff\n@@ -1 +1 @@\n-old\n+new\n same\n```")]);
+    const { container } = render(
+      <ClaudeTurn message={message} results={new Map()} live={false} replies={new Set()} result={null} />,
+    );
+    const lines = [...container.querySelectorAll(".kd-code-diff")];
+    expect(lines.map((l) => [l.getAttribute("data-kind"), l.textContent])).toEqual([
+      ["hunk", "@@ -1 +1 @@\n"],
+      ["del", "-old\n"],
+      ["add", "+new\n"],
+      [null, " same\n"],
+    ]);
+  });
+
+  it("leaves out the paragraph the result line shows", () => {
+    const message = claude("m", [said("Fixed it.\n\nThe rest.")]);
+    const { container } = render(
+      <ClaudeTurn message={message} results={new Map()} live={false} replies={new Set(["m:0"])} result="m:0" />,
+    );
+    expect(container.querySelector(".kd-md")?.textContent).toBe("The rest.");
+  });
+
   it("shows each call's status in words and its mark, failed ones as ✗", () => {
     const message = claude("m", [read("a"), read("b")]);
     const results = toolResults([message, claude("r", [result("a", "error")])]);
-    const { container } = render(<ClaudeTurn message={message} results={results} live replies={new Set()} />);
+    const { container } = render(
+      <ClaudeTurn message={message} results={results} live replies={new Set()} result={null} />,
+    );
     const lines = [...container.querySelectorAll(".kd-tool")];
     expect(lines.map((l) => l.getAttribute("data-status"))).toEqual(["error", "running"]);
     expect(lines[0]?.textContent).toBe("✗failed: Read · src/a.ts");
@@ -179,14 +235,18 @@ describe("ClaudeTurn", () => {
 
   it("an unanswered call is stopped, not running, once the turn has ended", () => {
     const message = claude("m", [read("a")]);
-    const { container } = render(<ClaudeTurn message={message} results={new Map()} live={false} replies={new Set()} />);
+    const { container } = render(
+      <ClaudeTurn message={message} results={new Map()} live={false} replies={new Set()} result={null} />,
+    );
     expect(container.querySelector(".kd-tool")?.getAttribute("data-status")).toBe("idle");
   });
 
   it("a group's summary shows the tally, failures and the call running now", () => {
     const message = claude("m", [read("a"), read("b"), call("c", "Bash", { command: "npm test" })]);
     const results = toolResults([claude("r", [result("a", "complete"), result("b", "error")])]);
-    const { container } = render(<ClaudeTurn message={message} results={results} live replies={new Set()} />);
+    const { container } = render(
+      <ClaudeTurn message={message} results={results} live replies={new Set()} result={null} />,
+    );
     const summary = container.querySelector(".kd-tools > summary")?.textContent;
     expect(summary).toContain("3 tool calls · Read 2, Bash · 1 failed");
     expect(container.querySelector(".kd-tools-now")?.textContent).toBe("Bash · npm test");
@@ -194,7 +254,7 @@ describe("ClaudeTurn", () => {
 
   it("gives the final reply a Preview of its Markdown", async () => {
     const message = claude("m", [said("Not yet"), said("# Done")]);
-    render(<ClaudeTurn message={message} results={new Map()} live={false} replies={new Set(["m:1"])} />);
+    render(<ClaudeTurn message={message} results={new Map()} live={false} replies={new Set(["m:1"])} result={null} />);
     expect(screen.getAllByRole("button", { name: "Preview" })).toHaveLength(1);
     fireEvent.click(screen.getByRole("button", { name: "Preview" }));
     const dialog = await screen.findByRole("dialog", { name: "File preview" });
@@ -204,11 +264,19 @@ describe("ClaudeTurn", () => {
   it("keeps the live thinking block open and folds it once Claude moves on", () => {
     const thinking: MessagePart = { type: "thinking", content: "Weighing it" };
     const { container, rerender } = render(
-      <ClaudeTurn message={claude("m", [thinking])} results={new Map()} live replies={new Set()} />,
+      <ClaudeTurn message={claude("m", [thinking])} results={new Map()} live replies={new Set()} result={null} />,
     );
     expect(container.querySelector("details.kd-think")?.hasAttribute("open")).toBe(true);
     expect(container.querySelector("summary")?.textContent).toBe("Thinking…");
-    rerender(<ClaudeTurn message={claude("m", [thinking, said("Ok")])} results={new Map()} live replies={new Set()} />);
+    rerender(
+      <ClaudeTurn
+        message={claude("m", [thinking, said("Ok")])}
+        results={new Map()}
+        live
+        replies={new Set()}
+        result={null}
+      />,
+    );
     expect(container.querySelector("details.kd-think")?.hasAttribute("open")).toBe(false);
     expect(container.querySelector("summary")?.textContent).toBe("Thought");
   });

@@ -937,7 +937,7 @@ Two sides* ([decision 0046](../decisions/0046-chat-in-two-sides.md)); tracking i
 - ✓ **CT3.** Everything of yours on your side: `! <cmd>` runs, images, replies from a surface
   ([#939](https://github.com/snuffish-labs/moonvane/issues/939)).
 
-- **CT4.** Claude's answer in reading size, with its result line on top
+- ✓ **CT4.** Claude's answer in reading size, with its result line on top
   ([#940](https://github.com/snuffish-labs/moonvane/issues/940)).
 
 - **CT5.** The receipt in place of tool lines
