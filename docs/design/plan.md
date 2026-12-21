@@ -891,7 +891,7 @@ reads itself, without a turn for Claude ([decision 0045](../decisions/0045-surfa
 
 - ✓ **LF1.** Live feeds in surfaces, with git status ([#914](https://github.com/snuffish-labs/moonvane/issues/914)).
 
-- **LF2.** Diff totals feed and a local refresh ([#915](https://github.com/snuffish-labs/moonvane/issues/915)).
+- ✓ **LF2.** Diff totals feed and a local refresh ([#915](https://github.com/snuffish-labs/moonvane/issues/915)).
 
 - **LF3.** Azure DevOps pull request checks feed ([#916](https://github.com/snuffish-labs/moonvane/issues/916)).
 

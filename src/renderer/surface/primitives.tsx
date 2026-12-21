@@ -23,7 +23,7 @@ import { FramePins, pinHandlers } from "./FramePins.js";
 import { SourceReviewContext } from "./source-review-context.js";
 import type { DiffMark, SurfaceStateApi } from "./state.js";
 
-export type HostActionVerb = "open-file" | "open-review" | "copy";
+export type HostActionVerb = "open-file" | "open-review" | "copy" | "refresh";
 
 export type RenderCtx = {
   surface: DslNode;
@@ -135,6 +135,7 @@ function runAction(action: DslValue | undefined, ctx: RenderCtx): void {
     ctx.onAgentAction(name, payload);
     return;
   }
+  if (action.name === "refresh") ctx.onHostAction("refresh", []);
   if (action.name === "open-file" || action.name === "open-review" || action.name === "copy") {
     const resolved = action.args.map((arg) => resolveValue(arg, scope) ?? null);
     ctx.onHostAction(action.name, resolved);
