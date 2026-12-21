@@ -3,6 +3,7 @@ import { SurfaceBroker } from "@moonvane/core";
 import { extractSurfaceSummary, parseAndValidateSurface } from "@moonvane/dsl";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import "./setup-ui-sdk.js";
 import { ChatColumn } from "../src/renderer/chat/ChatColumn.js";
 import { parseSurfaceChatMessage, UserMessage } from "../src/renderer/chat/UserMessage.js";
 import { dispatchHostAction } from "../src/renderer/session/host-actions.js";

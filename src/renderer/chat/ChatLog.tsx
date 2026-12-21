@@ -102,10 +102,6 @@ interface ChatLogProps {
   onStarter: (text: string) => void;
   /** The session's cards waiting for an answer, on Claude's side after the newest turn. */
   cards: ReactNode;
-  /** Messages sent while Claude works, waiting for the turn to end; they stand on your side after the newest turn. */
-  queued: readonly { id: string; text: string }[];
-  /** Send now on a queued message: it goes into the running turn instead of after it. */
-  onSendNow: (id: string) => void;
 }
 
 /**
@@ -129,10 +125,19 @@ export function ChatLog(props: ChatLogProps) {
     const el = e.currentTarget;
     pinned.current = el.scrollHeight - el.scrollTop - el.clientHeight < PIN_SLACK;
   };
-  // biome-ignore lint/correctness/useExhaustiveDependencies: new output, cards or queued messages move the bottom.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: new output or cards move the bottom.
   useEffect(() => {
     if (pinned.current) end.current?.scrollIntoView({ block: "end" });
-  }, [messages, props.cards, working, props.queued]);
+  }, [messages, props.cards, working]);
+  // What stands under the log (a queued message, a growing message box) takes its height from the log's bottom.
+  const log = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const resized = new ResizeObserver(() => {
+      if (pinned.current) end.current?.scrollIntoView({ block: "end" });
+    });
+    if (log.current) resized.observe(log.current);
+    return () => resized.disconnect();
+  }, []);
 
   const message = (m: UIMessage) => {
     if (m.role === "assistant") {
@@ -173,23 +178,11 @@ export function ChatLog(props: ChatLogProps) {
   };
 
   return (
-    <div className="kd-chat" aria-live="polite" onScroll={onScroll}>
+    <div ref={log} className="kd-chat" aria-live="polite" onScroll={onScroll}>
       {turns.map(row)}
       {/* Its own row, so a card keeps what is typed in it when a new turn starts above. */}
       <div className="kd-turn kd-turn-tail">
-        <div className="kd-turn-mine">
-          <div className="kd-turn-stick">
-            {props.queued.map((q) => (
-              <div key={q.id} className="kd-msg-queued">
-                <h3 className="kd-queued-label">Queued</h3>
-                <div className="kd-msg kd-msg-user">{q.text}</div>
-                <Button variant="secondary" onClick={() => props.onSendNow(q.id)}>
-                  Send now
-                </Button>
-              </div>
-            ))}
-          </div>
-        </div>
+        <div className="kd-turn-mine" />
         <div className="kd-turn-claude">
           {messages.length === 0 && !working && (
             <div className="kd-starters">

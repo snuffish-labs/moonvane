@@ -943,7 +943,7 @@ Two sides* ([decision 0046](../decisions/0046-chat-in-two-sides.md)); tracking i
 - **CT5.** The receipt in place of tool lines
   ([#941](https://github.com/snuffish-labs/moonvane/issues/941)).
 
-- **CT6.** The message box and queued messages on your side
+- ✓ **CT6.** The message box and queued messages on your side
   ([#942](https://github.com/snuffish-labs/moonvane/issues/942)).
 
 - **CT7.** What waits on you, and phase done, in a band over the message box

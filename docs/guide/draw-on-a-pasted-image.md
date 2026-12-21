@@ -3,7 +3,8 @@
 Mark up a screenshot for Claude inside MoonVane, without an image editor first. You need a session open and an image
 on the clipboard, or an image file to drop.
 
-1. Paste the image into the message box (⌘V), or drop it on the box. It waits above the box as a thumbnail.
+1. Paste the image into the message box (⌘V), or drop it on the box. It waits in the box, under your text, as a
+   thumbnail.
 2. Click the thumbnail. The image opens at full size with **Pen** (P) and **Arrow** (A).
 3. Drag on the image: Pen draws a free line, Arrow points from where you start to where you let go. ⌘Z or **Undo**
    takes back the last line.

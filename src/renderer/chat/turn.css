@@ -103,18 +103,6 @@
   outline-offset: var(--focus-offset);
 }
 
-/* A message sent while Claude works waits here until it goes. */
-.kd-msg-queued {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--space-1);
-}
-.kd-queued-label {
-  margin: 0;
-  font: 400 var(--text-sm) / var(--leading-sm) var(--font-ui);
-}
-
 /* What Claude is doing now, on top of its side. */
 .kd-turn-now {
   margin: 0;

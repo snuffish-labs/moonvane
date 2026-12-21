@@ -22,6 +22,8 @@ export interface ChatSlotProps {
   busy: boolean;
   working: boolean;
   live: boolean;
+  /** The session has ended. */
+  stopped: boolean;
   draft: string;
   setDraft: (text: string) => void;
   send: (text: string) => void;

@@ -13,7 +13,14 @@ afterEach(cleanup);
 const command = (name: string, description = ""): SlashCommandInfo => ({ name, description, argumentHint: "" });
 const commands = [command("review", "Review the diff"), command("compact"), command("code-review"), command("init")];
 
-function Box({ history = [], start = "", focus = 0 }: { history?: string[]; start?: string; focus?: number }) {
+interface BoxProps {
+  history?: string[];
+  start?: string;
+  focus?: number;
+  stopped?: boolean;
+  queued?: { id: string; text: string }[];
+}
+function Box({ history = [], start = "", focus = 0, stopped = false, queued = [] }: BoxProps) {
   const [value, setValue] = useState(start);
   const images = useAttachments(problem);
   return (
@@ -27,7 +34,10 @@ function Box({ history = [], start = "", focus = 0 }: { history?: string[]; star
       onChange={setValue}
       onSend={sent}
       onEscape={escaped}
-      disabled={false}
+      disabled={stopped}
+      stopped={stopped}
+      queued={queued}
+      onSendNow={sentNow}
       commands={commands}
       history={history}
     />
@@ -35,10 +45,12 @@ function Box({ history = [], start = "", focus = 0 }: { history?: string[]; star
 }
 const sent = vi.fn();
 const escaped = vi.fn();
+const sentNow = vi.fn();
 const problem = vi.fn();
 afterEach(() => {
   sent.mockReset();
   escaped.mockReset();
+  sentNow.mockReset();
   problem.mockReset();
 });
 
@@ -116,9 +128,51 @@ describe("Composer", () => {
     expect(box().selectionStart).toBe("draft".length);
   });
 
-  it("says when a ! line runs in the shell", () => {
+  it("sends with Send as with Enter, which is off when there is nothing to send, and keeps focus in the box", () => {
+    render(<Box />);
+    const send = screen.getByRole<HTMLButtonElement>("button", { name: /^Send/ });
+    expect(send.disabled).toBe(true);
+    type("  ");
+    expect(send.disabled).toBe(true);
+    type("Hello");
+    fireEvent.click(send);
+    expect(sent).toHaveBeenCalledWith("Hello");
+    expect(document.activeElement).toBe(box());
+  });
+
+  it("says in words when a ! line runs in the shell, and its button is Run", () => {
     render(<Box start="! ls" />);
-    expect(screen.getByText(/Shell mode/)).toBeTruthy();
+    expect(screen.getByText("Shell mode. Runs in the session folder, and Claude sees the output.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /^Send/ })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /^Run/ }));
+    expect(sent).toHaveBeenCalledWith("! ls");
+  });
+
+  it("stands queued messages over the box, oldest first, and Send now sends the right one", () => {
+    const queued = [
+      { id: "q1", text: "Also fix the tests" },
+      { id: "q2", text: "" },
+    ];
+    render(<Box queued={queued} />);
+    const rows = screen.getAllByRole("listitem");
+    expect(rows.map((r) => r.querySelector(".kd-queued-words")?.textContent)).toEqual([
+      "Also fix the tests",
+      "Pasted images",
+    ]);
+    expect(rows[1]?.compareDocumentPosition(box())).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    fireEvent.click(screen.getAllByRole("button", { name: "Send now" })[1] as HTMLElement);
+    expect(sentNow.mock.calls).toEqual([["q2"]]);
+  });
+
+  it("says when the session has stopped, and still shows a draft", () => {
+    const { unmount } = render(<Box stopped />);
+    expect(screen.getByText("This session has stopped. Resume it to write.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /^Send/ })).toBeNull();
+    unmount();
+    render(<Box stopped start="draft" />);
+    expect(screen.getByText("This session has stopped. Resume it to write.")).toBeTruthy();
+    expect(box().value).toBe("draft");
+    expect(box().disabled).toBe(true);
   });
   // The slash menu's keys need a real browser: tests/visual/gallery.visual.test.ts types in the gallery's box.
 });

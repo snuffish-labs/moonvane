@@ -27,6 +27,7 @@ import "../ui/spark.css";
 import "../ui/components.css";
 import "./chat/chat.css";
 import "./chat/turn.css";
+import "./chat/composer.css";
 import "./window/window.css";
 import "./needs-you/needs-you.css";
 import "./review/review.css";

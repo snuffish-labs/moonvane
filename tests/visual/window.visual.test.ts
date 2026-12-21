@@ -700,6 +700,10 @@ describe("the chat in two sides", () => {
       await page.emulateMedia({ colorScheme: mode === "mocha" ? "dark" : "light" });
       await page.locator(".kd-chat").screenshot({ path: resolve(shots, `chat-${width}-${mode}.png`) });
     }
+    // From the top, where no turn's side is stuck over its own answer.
+    await page.locator(".kd-chat").evaluate((el) => {
+      el.scrollTop = 0;
+    });
     const turns = await page.locator(".kd-turn").evaluateAll((rows) =>
       rows.map((row) => {
         const [mine, claude] = [...row.children].map((el) => ({
@@ -734,6 +738,69 @@ describe("the chat in two sides", () => {
     expect(await stopInViewAfterLongAnswer(page)).toBe(true);
     await page.close();
   });
+});
+
+describe("the message box on your side (CT6)", () => {
+  // The chat's width on the boards, forced on the column: the box and what stands over it follow it, not the window.
+  it.each([448, 700])(
+    "holds a queued message and its hints at %i, and keeps the newest output in view",
+    async (width) => {
+      const page = await browser.newPage({
+        viewport: { width: 1440, height: 900 },
+        colorScheme: "dark",
+        reducedMotion: "reduce",
+        userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)",
+      });
+      const data: BridgeData = {
+        past,
+        sessions: [
+          { id: "1", title: "Cart total rounding", cwd: "/Users/me/work/shop-web", state: "running", startedAt: now },
+        ],
+        waiting: [],
+        inbox: { state: "signed-out" },
+        diffs: [],
+        said: { "1": [cartHello(now, true)] },
+      };
+      await page.addInitScript(installBridge, data);
+      await page.goto(url);
+      await page.evaluate("document.fonts.ready");
+      await page.keyboard.press("Meta+1");
+      await page.getByRole("button", { name: /Stop/ }).waitFor();
+      await page.addStyleTag({ content: `.kd-column { flex: none; width: ${width}px; height: 784px; }` });
+      const box = page.getByRole("textbox", { name: "Message Claude" });
+      const shoot = async (name: string) => {
+        for (const mode of ["mocha", "latte"] as const) {
+          await page.emulateMedia({ colorScheme: mode === "mocha" ? "dark" : "light" });
+          await page
+            .locator(".kd-column")
+            .screenshot({ path: resolve(shots, `message-box-${name}-${width}-${mode}.png`) });
+        }
+      };
+      const fromBottom = () =>
+        page.locator(".kd-chat").evaluate((el) => Math.round(el.scrollHeight - el.scrollTop - el.clientHeight));
+      await expect.poll(fromBottom).toBe(0);
+      await box.fill("Check gift cards too, they skip the cart.");
+      await box.press("Enter");
+      await page.getByRole("button", { name: "Send now" }).waitFor();
+      await expect.poll(fromBottom).toBe(0);
+      await box.blur();
+      // One line at rest, as on the board.
+      expect((await box.boundingBox())?.height).toBeLessThan(30);
+      await shoot("queued");
+      expect(await page.locator(".kd-composer").evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(false);
+      await box.fill("! npm run lint");
+      await shoot("shell");
+      // The text scrolls once it is 160px tall, and the band never takes the chat's last output with it.
+      await box.fill("One more line\n".repeat(30));
+      expect((await box.boundingBox())?.height).toBe(160);
+      await expect.poll(fromBottom).toBe(0);
+      // It grows when the chat gets narrower too, not only as you type.
+      await box.fill("Check the gift cards too, they skip the cart today. ");
+      await page.addStyleTag({ content: ".kd-column { width: 300px !important; }" });
+      expect(await box.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(false);
+      await page.close();
+    },
+  );
 });
 
 describe("a session that is starting", () => {

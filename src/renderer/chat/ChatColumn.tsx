@@ -82,8 +82,6 @@ export function ChatColumn(
           messages={props.messages}
           busy={busy}
           working={props.working}
-          queued={props.queued}
-          onSendNow={props.sendQueuedNow}
           onStop={stop}
           onRewind={props.rewind}
           starters={props.starters}
@@ -136,6 +134,9 @@ export function ChatColumn(
           return busy;
         }}
         disabled={!props.live}
+        stopped={props.stopped}
+        queued={props.queued}
+        onSendNow={props.sendQueuedNow}
         commands={props.commands}
         history={props.history}
         attachments={props.attachments}
