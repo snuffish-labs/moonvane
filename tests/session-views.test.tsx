@@ -201,7 +201,7 @@ describe("SessionViews", () => {
 
   it("sends a started session its first message once the list shows it running, though main's start answered first", async () => {
     const views = new SessionViews();
-    // Main's answer to a start can reach the window before the list that shows the session running (issue #730).
+    // Main's answer to a start can reach the window before the list that shows the session running.
     const unlisted = views.sendFirst("1", "Fix the login");
     views.sync([info("1", "starting")]);
     const starting = views.sendFirst("1", "And the logout");

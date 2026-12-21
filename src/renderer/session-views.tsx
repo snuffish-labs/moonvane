@@ -207,7 +207,7 @@ export class SessionViews {
 
   /**
    * Sends session `id`, which main has just started, its first message. Main's answer to the start can reach the
-   * window before the list that shows the session running (issue #730), so the message waits for that list; it fails
+   * window before the list that shows the session running, so the message waits for that list; it fails
    * if the list shows the session stopped or archived first.
    */
   sendFirst(id: string, text: string): Promise<void> {
