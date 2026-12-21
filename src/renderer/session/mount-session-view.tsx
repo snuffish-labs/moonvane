@@ -173,8 +173,9 @@ function MountedSession({
     () => ({
       onReview: () => onReview(),
       onOpenFile: (path: string, line: number | null) => bridge().review.open(sessionId, path, line),
+      onRefresh: (id: string) => client.sendSurfaceRefresh(id),
     }),
-    [onReview, sessionId],
+    [onReview, sessionId, client],
   );
 
   const sourceReview = useSourceReview(

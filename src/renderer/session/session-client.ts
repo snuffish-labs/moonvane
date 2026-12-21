@@ -69,6 +69,7 @@ export type SessionOutboundMsg =
   | { type: "answer"; id: string; answer: CardAnswer }
   | { type: "surface-reply"; id: string; reply: string }
   | { type: "surface-action"; id: string; action: string; payload?: JsonValue; ui?: JsonObject }
+  | { type: "surface-refresh"; id: string }
   | { type: "interrupt" }
   | { type: "bash"; command: string }
   | { type: "rewind"; messageId: string }
@@ -416,6 +417,11 @@ export class SessionClient {
       ...(payload !== undefined ? { payload } : {}),
       ...(ui ? { ui } : {}),
     });
+  }
+
+  /** Asks the session host to read a surface's feeds now. */
+  sendSurfaceRefresh(id: string): void {
+    this.send({ type: "surface-refresh", id });
   }
 
   /** Directly feeds an inbound protocol message (useful for tests and local playback). */
