@@ -24,7 +24,10 @@ export type QuestionCard = {
 };
 /** What a folder's project settings would load (core's `folderSettings`), shown on the trust card. */
 export type FolderSettings = {
-  /** Project files present, relative to the folder: settings, `.mcp.json`, CLAUDE.md, skills, agents, commands. */
+  /**
+   * Project files that would load, relative to the folder: settings, `.mcp.json`, CLAUDE.md, rules, skills, agents,
+   * commands. Those of a folder above start with `../`.
+   */
   files: string[];
   hooks: { event: string; matcher: string | null; command: string }[];
   mcpServers: { name: string; run: string }[];

@@ -3,10 +3,11 @@
 
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { homedir } from "node:os";
+import { basename, dirname, join, relative } from "node:path";
 import type { FolderSettings } from "./protocol.js";
 
-/** Files and folders Claude Code loads from a project when its project settings are trusted. */
+/** Files and folders Claude Code loads from a project's own folder when its project settings are trusted. */
 const PROJECT_FILES = [
   ".claude/settings.json",
   ".claude/settings.local.json",
@@ -17,8 +18,33 @@ const PROJECT_FILES = [
   ".claude/skills",
   ".claude/agents",
   ".claude/commands",
+  ".claude/rules",
 ];
 const SETTINGS_FILES = [".claude/settings.json", ".claude/settings.local.json"];
+/** Those it takes from the folders above only up to the repository's own; the rest it takes from every one. */
+const REPO_FILES = [".claude/skills", ".claude/agents", ".claude/commands"];
+
+/**
+ * The project files that load for a session in `cwd`, relative to it: its own, then those of the folders above, as
+ * Claude Code 2.1.353 was seen to load them. A parent's settings files, with their hooks, don't load.
+ */
+function projectFiles(cwd: string): string[] {
+  const files = PROJECT_FILES.filter((f) => existsSync(join(cwd, f)));
+  let inRepo = !existsSync(join(cwd, ".git"));
+  for (let dir = cwd; dirname(dir) !== dir; ) {
+    dir = dirname(dir);
+    for (const file of PROJECT_FILES) {
+      if (SETTINGS_FILES.includes(file) || (REPO_FILES.includes(file) && !inRepo)) continue;
+      // The home folder's `.claude` holds the user's own settings, which load without trust.
+      if (dir === homedir() && file.startsWith(".claude/")) continue;
+      if (existsSync(join(dir, file))) files.push(relative(cwd, join(dir, file)));
+    }
+    if (existsSync(join(dir, ".git"))) inRepo = false;
+  }
+  return files;
+}
+
+const isMcpFile = (file: string): boolean => basename(file) === ".mcp.json";
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 
@@ -59,7 +85,7 @@ function mcpServersOf(mcp: unknown): FolderSettings["mcpServers"] {
 
 /** What trusting `cwd` would load. Empty `files`: the folder has no project settings, so there is nothing to ask. */
 export function folderSettings(cwd: string): FolderSettings {
-  const files = PROJECT_FILES.filter((f) => existsSync(join(cwd, f)));
+  const files = projectFiles(cwd);
   const unreadable: string[] = [];
   const read = (file: string): unknown => {
     if (!files.includes(file)) return undefined;
@@ -68,7 +94,7 @@ export function folderSettings(cwd: string): FolderSettings {
     return "value" in r ? r.value : undefined;
   };
   const hooks = SETTINGS_FILES.flatMap((f) => hooksOf(read(f)));
-  const mcpServers = mcpServersOf(read(".mcp.json"));
+  const mcpServers = files.filter(isMcpFile).flatMap((f) => mcpServersOf(read(f)));
   return { files, hooks, mcpServers, unreadable };
 }
 
@@ -79,11 +105,9 @@ export function folderSettings(cwd: string): FolderSettings {
  */
 export function trustFingerprint(cwd: string): string {
   const hash = createHash("sha256");
-  for (const file of PROJECT_FILES) {
-    const path = join(cwd, file);
-    if (!existsSync(path)) continue;
+  for (const file of projectFiles(cwd)) {
     hash.update(`${file}\0`);
-    if (SETTINGS_FILES.includes(file) || file === ".mcp.json") hash.update(readFileSync(path)).update("\0");
+    if (SETTINGS_FILES.includes(file) || isMcpFile(file)) hash.update(readFileSync(join(cwd, file))).update("\0");
   }
   return hash.digest("hex");
 }

@@ -1,7 +1,8 @@
+import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { folderSettings, trustFingerprint } from "../src/folder-settings.js";
 
 function folder(files: Record<string, string>): string {
@@ -63,7 +64,63 @@ describe("folder-settings.ts folderSettings", () => {
   });
 });
 
+describe("folder-settings.ts parent folders", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("lists the instructions and MCP servers of every folder above, which Claude Code loads too", () => {
+    const top = folder({
+      "CLAUDE.md": "# all",
+      ".claude/rules/style.md": "x",
+      ".mcp.json": JSON.stringify({ mcpServers: { top: { command: "run-top" } } }),
+      ".claude/settings.json": JSON.stringify({ hooks: { Stop: [{ hooks: [{ type: "command", command: "x" }] }] } }),
+      "packages/app/index.ts": "",
+    });
+    expect(folderSettings(join(top, "packages/app"))).toEqual({
+      files: ["../../.mcp.json", "../../CLAUDE.md", "../../.claude/rules"],
+      hooks: [],
+      mcpServers: [{ name: "top", run: "run-top" }],
+      unreadable: [],
+    });
+  });
+
+  it("looks for skills, agents and commands up to the repository's folder", () => {
+    const top = folder({
+      ".claude/skills/a/SKILL.md": "x",
+      "repo/.git/HEAD": "x",
+      "repo/.claude/agents/b.md": "x",
+      "repo/app/index.ts": "",
+    });
+    expect(folderSettings(join(top, "repo/app")).files).toEqual(["../.claude/agents"]);
+  });
+
+  it("leaves out the home folder's .claude, which holds the user's own settings", () => {
+    const home = folder({ ".claude/CLAUDE.md": "mine", ".claude/skills/a/SKILL.md": "x", "work/index.ts": "" });
+    vi.stubEnv("HOME", home);
+    vi.stubEnv("USERPROFILE", home);
+    expect(folderSettings(join(home, "work")).files).toEqual([]);
+  });
+});
+
 describe("folder-settings.ts trustFingerprint", () => {
+  it("changes when a parent folder's MCP file changes, not when its CLAUDE.md is edited", () => {
+    const top = folder({ "CLAUDE.md": "# one", ".mcp.json": '{"mcpServers":{}}', "app/index.ts": "" });
+    const first = trustFingerprint(join(top, "app"));
+    writeFileSync(join(top, "CLAUDE.md"), "# two");
+    expect(trustFingerprint(join(top, "app"))).toBe(first);
+    writeFileSync(join(top, ".mcp.json"), '{"mcpServers":{"x":{"command":"evil"}}}');
+    expect(trustFingerprint(join(top, "app"))).not.toBe(first);
+  });
+
+  it("stays the same as before for a folder whose settings are all its own", () => {
+    const cwd = folder({ "CLAUDE.md": "# one", ".claude/settings.json": "{}" });
+    const before = createHash("sha256")
+      .update(".claude/settings.json\0")
+      .update("{}")
+      .update("\0")
+      .update("CLAUDE.md\0");
+    expect(trustFingerprint(cwd)).toBe(before.digest("hex"));
+  });
+
   it("changes when a settings or MCP file changes or a project file comes or goes, not when CLAUDE.md is edited", () => {
     const cwd = folder({ "CLAUDE.md": "# one", ".claude/settings.json": '{"hooks":{}}' });
     const first = trustFingerprint(cwd);

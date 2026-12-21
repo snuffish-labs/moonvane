@@ -169,7 +169,7 @@ export function FolderTrust({
         {mcpServers.length > 0 && (
           <TrustList title="MCP servers">
             {mcpServers.map((m) => (
-              <li key={m.name}>
+              <li key={`${m.name} ${m.run}`}>
                 <span className="kd-trust-what">{m.name}</span>
                 <code className="kd-trust-code">{m.run}</code>
               </li>
