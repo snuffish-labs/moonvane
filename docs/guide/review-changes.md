@@ -36,7 +36,7 @@ Untracked files count, and your own staging is left alone ([decision 0009](../de
 
 1. Go through the file list. It counts how many you have viewed. Generated files, such as migrations and lock files,
    wait folded in the **Generated** group at its end and don't count
-   ([decision 0036](../decisions/0036-generated-files.md)).
+   ([decision 0037](../decisions/0037-generated-files.md)).
 2. Press V to mark a file viewed. It folds to its header.
 3. Switch between **Unified** and **Split** to read the diff one way or side by side.
 4. Press **Show _n_ unchanged lines** between hunks for more context.

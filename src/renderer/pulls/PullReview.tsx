@@ -546,7 +546,7 @@ export function PullReview({
   };
 
   const mac = isMac();
-  // Generated files leave the count (decision 0036): "n of m viewed" counts only the files to read.
+  // Generated files leave the count (decision 0037): "n of m viewed" counts only the files to read.
   const seen = listed.filter((f) => !isGenerated(f) && isViewed(viewed, f)).length;
   // Overview counts every file in the pull request, even while Files is narrowed to one chapter.
   const totalSeen = files.filter((f) => !isGenerated(f) && isViewed(viewed, f)).length;

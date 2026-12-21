@@ -17,7 +17,15 @@ import { Button } from "../../ui/components/Button.js";
 import { onSurfaceCommand, type SurfaceCommand } from "../session/surface-commands.js";
 import { type HostActionVerb, NodeView, type RenderCtx } from "./primitives.js";
 import { CommentEditorBar, SurfaceFooter, SurfaceHeader } from "./SurfaceToolbar.js";
-import { buildSurfaceReply, diffSurfaceSummary, revisedAs, type SurfaceStateApi, useSurfaceState } from "./state.js";
+import {
+  buildSurfaceReply,
+  type DiffSummary,
+  diffSurfaceSummary,
+  type Revised,
+  revisedAsOf,
+  type SurfaceStateApi,
+  useSurfaceState,
+} from "./state.js";
 import "./surface.css";
 
 export type SurfaceRendererProps = {
@@ -31,6 +39,8 @@ export type SurfaceRendererProps = {
   data?: JsonObject;
   /** Optional previous version of the surface to enable structural AST diff highlighting. */
   previousSurface?: DslNode | null;
+  /** The `$data` `previousSurface` last showed: Previous shows it, and Diff marks a node whose shown data changed. */
+  previousData?: JsonObject | undefined;
   /** The user's reply to `previousSurface`: its token changes carry over, and its comments and edits list above. */
   previousReply?: SurfaceReply | null;
   /** When set (not undefined), subscribes to palette/command-line `SURFACE_COMMAND` events for this session. */
@@ -123,14 +133,13 @@ function RevisionBanner({
   );
 }
 
-const REVISED: Record<"changed" | "removed" | "unchanged", { label: string; tone?: "ok" | "warn" }> = {
+const REVISED: Record<Revised, { label: string; tone?: "ok" | "warn" }> = {
   changed: { label: "Changed", tone: "ok" },
   removed: { label: "Removed", tone: "warn" },
   unchanged: { label: "Not changed" },
 };
 
-function RevisedBadge({ target, previous, current }: { target: string; previous: DslNode; current: DslNode }) {
-  const revised = revisedAs(target, previous, current);
+function RevisedBadge({ revised }: { revised: Revised | null }) {
   if (!revised) return null;
   const { label, tone } = REVISED[revised];
   return (
@@ -146,13 +155,12 @@ function RevisedBadge({ target, previous, current }: { target: string; previous:
  */
 function PreviousReplySummary({
   reply,
-  previous,
-  current,
+  revisedAs,
   state,
 }: {
   reply: SurfaceReply;
-  previous: DslNode | null;
-  current: DslNode;
+  /** What this revision did to the element a target names; null without a previous revision. */
+  revisedAs: ((target: string) => Revised | null) | null;
   state: SurfaceStateApi;
 }) {
   const carried = Object.entries(state.carriedTokens).filter(([name, value]) => state.draft.tokens[name] === value);
@@ -167,7 +175,7 @@ function PreviousReplySummary({
           <li key={`comment:${c.target}`}>
             <span className="kd-surf-mono">@{c.target}</span>
             <span className="kd-surf-carry-text">{c.note}</span>
-            {previous && <RevisedBadge target={c.target} previous={previous} current={current} />}
+            {revisedAs && <RevisedBadge revised={revisedAs(c.target)} />}
           </li>
         ))}
         {edits.map((e) => (
@@ -176,7 +184,7 @@ function PreviousReplySummary({
             <span className="kd-surf-carry-text">
               “{e.before}” to “{e.after}”
             </span>
-            {previous && <RevisedBadge target={e.target} previous={previous} current={current} />}
+            {revisedAs && <RevisedBadge revised={revisedAs(e.target)} />}
           </li>
         ))}
         {reply.note && (
@@ -289,6 +297,24 @@ function EmptySurfaceView({ streaming, diagnostics }: { streaming: boolean; diag
   );
 }
 
+// One object, so a revision without previous data doesn't recompute its diff on every render.
+const NO_DATA: JsonObject = {};
+
+function useDiffSummary(
+  previousSurface: DslNode | null,
+  previousData: JsonObject,
+  node: DslNode | null,
+  data: JsonObject,
+): DiffSummary {
+  return useMemo(
+    () =>
+      node
+        ? diffSurfaceSummary(previousSurface, node, previousData, data)
+        : { marks: new Map(), added: 0, changed: 0, removed: [] },
+    [previousSurface, node, previousData, data],
+  );
+}
+
 /** Renders a `@kladler/dsl` surface with local `$ui` interactivity, commenting, copy editing, and keyboard shortcuts. */
 export function SurfaceRenderer({
   surface,
@@ -296,6 +322,7 @@ export function SurfaceRenderer({
   streaming = false,
   data = {},
   previousSurface = null,
+  previousData = NO_DATA,
   previousReply = null,
   commandSessionId,
   onReply,
@@ -313,9 +340,10 @@ export function SurfaceRenderer({
   const summary = useMemo(() => (node ? extractSurfaceSummary(node) : null), [node]);
   // Read-only replay (History) shows the surface as it was sent, without the carried-over changes.
   const state = useSurfaceState(node, readOnly ? null : previousReply);
-  const diffSummary = useMemo(
-    () => (node ? diffSurfaceSummary(previousSurface, node) : { marks: new Map(), added: 0, changed: 0, removed: [] }),
-    [previousSurface, node],
+  const diffSummary = useDiffSummary(previousSurface, previousData, node, data);
+  const revisedAs = useMemo(
+    () => (previousReply && previousSurface && node ? revisedAsOf(previousSurface, previousData, node, data) : null),
+    [previousReply, previousSurface, previousData, node, data],
   );
   const flags = useMemo(() => (node ? scanSurfaceFlags(node) : { hasFrames: false, hasEditable: false }), [node]);
 
@@ -426,7 +454,7 @@ export function SurfaceRenderer({
   const ctx: RenderCtx = {
     surface: activeRoot,
     summary,
-    data,
+    data: viewingPrevious ? previousData : data,
     state,
     diffMarks: diffSummary.marks,
     onAgentAction: handleAgentAction,
@@ -460,7 +488,7 @@ export function SurfaceRenderer({
         diffSummary={diffSummary}
       />
       {previousReply && !effectiveReadOnly && (
-        <PreviousReplySummary reply={previousReply} previous={previousSurface} current={node} state={state} />
+        <PreviousReplySummary reply={previousReply} revisedAs={revisedAs} state={state} />
       )}
       {!streaming && resolved.diagnostics.length > 0 && (
         <div className="kd-surf-diag" role="alert">

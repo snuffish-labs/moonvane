@@ -121,13 +121,16 @@ broker.
   event instead, and the surface stays open without blocking. The chat shows a `surface-event` turn, and a detached
   `reply` block, as a compact pill (`parseSurfaceChatMessage` in `src/renderer/chat/UserMessage.tsx`) with the
   surface id and what was done; Details shows the raw text.
-- **Revisions.** When Claude opens a surface whose `replaces` names another id, `SurfaceBroker.open` adds the user's
-  last reply to the old one as `previousReply` on its `SurfaceSnapshotItem`. After `--resume`, `rehydrate` parses each
-  stored reply again from its `replyDsl`, so this works across restarts. A surface reopened under its own id carries
+- **Revisions.** When Claude opens a surface whose `replaces` names another id, `SurfaceBroker.open` adds the old
+  surface as `previousSurface`, the `$data` it last showed as `previousData` and the user's last reply to it as
+  `previousReply` on its `SurfaceSnapshotItem`. After `--resume`, `rehydrate` reads the old surface and its data from
+  the stored record, and parses each stored reply again from its `replyDsl`, so this works across restarts. Previous
+  shows the old surface with its own data. Diff compares each node's args and props with their `$data` bindings
+  resolved, a `when` by whether it shows, and a node inside `each` with the loop's data, so a node whose shown data changed is marked changed. A surface reopened under its own id carries
   no reply. `SurfaceRenderer` then starts the draft with that reply's token changes for tokens the new surface still
   declares at another value, and lists its comments, copy edits, note and carried token changes above the surface.
-  Each comment and edit shows what the revision did to its element or anything inside it: Changed, Removed or Not
-  changed. Reset tokens drops the carried token changes. History's read-only replay shows neither.
+  Each comment and edit shows what the revision did to its element, the data it shows or anything inside it: Changed,
+  Removed or Not changed. Reset tokens drops the carried token changes. History's read-only replay shows neither.
 - **Persistence.** `SessionHub` appends surface snapshots and outcomes to `~/.kladler/surfaces/<sessionId>.jsonl`
   (override with `KLADLER_SURFACES_DIR`, `packages/core/src/surfaces/history-store.ts`). Reopening a session rehydrates
   closed surface history; History (`src/renderer/history/HistoryView.tsx`) replays recorded surfaces in read-only mode.
