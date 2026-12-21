@@ -187,83 +187,85 @@ export function SessionView({
   );
 
   return (
-    <div ref={containerRef} className="kd-session-view" style={stageStyle}>
-      <div className="kd-session-chat">
-        {attachError && (
-          <p className="kd-stage-alert" role="alert">
-            {attachError}
-          </p>
-        )}
-        <ChatColumn
-          sessionId={sessionId}
-          inlineSurfaces={inlineSurfaces}
-          messages={snap.messages}
-          busy={snap.state.busy}
-          working={working}
-          live={live}
-          draft={draft}
-          setDraft={setDraft}
-          send={sendMessage}
-          stop={() => client.send({ type: "interrupt" })}
-          rewind={
-            live && !snap.state.busy
-              ? (m) => {
-                  client.send({ type: "rewind", messageId: m.id });
-                  setDraft(extractText(m));
-                }
-              : undefined
-          }
-          commands={snap.state.commands}
-          history={history}
-          queued={snap.queue.map((q) => ({ id: q.id, text: q.text }))}
-          sendQueuedNow={(id) => client.sendQueuedNow(id)}
-          attachments={attachments.attachments}
-          attach={(files) => void attachments.attach(files)}
-          removeAttachment={attachments.remove}
-          replaceAttachment={(id, file) => void attachments.replace(id, file)}
-          focusSignal={0}
-          starters={STARTERS}
-          cards={snap.state.cards}
-          answer={answerCard}
-          subagents={{
-            list: snap.state.subagents,
-            stop: live ? (id) => client.send({ type: "stop-subagent", id }) : undefined,
-            note: (id, text, pins) => client.send({ type: "subagent-note", id, text, pins }),
-            noteSent: snap.state.noteSent,
-            overlay: (children) => children,
-          }}
-          onReview={onReview}
-          handoff={handoff}
-          onOpenHandoff={onOpenHandoff}
-          askPhase={askPhase}
-          watchPhases={watchPhases}
-          onWriteHandoff={onWriteHandoff}
-          onItsOwn={onItsOwn}
-          onStop={onStop}
-          {...(onOpenFile ? { onOpenFile } : {})}
-        />
-      </div>
-
-      {showStage && (
-        <>
-          <button
-            type="button"
-            className="kd-session-splitter"
-            aria-label="Resize surface stage"
-            onPointerDown={startResize}
+    <div className="kd-session-view" style={stageStyle}>
+      <div ref={containerRef} className="kd-session-split">
+        <div className="kd-session-chat">
+          {attachError && (
+            <p className="kd-stage-alert" role="alert">
+              {attachError}
+            </p>
+          )}
+          <ChatColumn
+            sessionId={sessionId}
+            inlineSurfaces={inlineSurfaces}
+            messages={snap.messages}
+            busy={snap.state.busy}
+            working={working}
+            live={live}
+            draft={draft}
+            setDraft={setDraft}
+            send={sendMessage}
+            stop={() => client.send({ type: "interrupt" })}
+            rewind={
+              live && !snap.state.busy
+                ? (m) => {
+                    client.send({ type: "rewind", messageId: m.id });
+                    setDraft(extractText(m));
+                  }
+                : undefined
+            }
+            commands={snap.state.commands}
+            history={history}
+            queued={snap.queue.map((q) => ({ id: q.id, text: q.text }))}
+            sendQueuedNow={(id) => client.sendQueuedNow(id)}
+            attachments={attachments.attachments}
+            attach={(files) => void attachments.attach(files)}
+            removeAttachment={attachments.remove}
+            replaceAttachment={(id, file) => void attachments.replace(id, file)}
+            focusSignal={0}
+            starters={STARTERS}
+            cards={snap.state.cards}
+            answer={answerCard}
+            subagents={{
+              list: snap.state.subagents,
+              stop: live ? (id) => client.send({ type: "stop-subagent", id }) : undefined,
+              note: (id, text, pins) => client.send({ type: "subagent-note", id, text, pins }),
+              noteSent: snap.state.noteSent,
+              overlay: (children) => children,
+            }}
+            onReview={onReview}
+            handoff={handoff}
+            onOpenHandoff={onOpenHandoff}
+            askPhase={askPhase}
+            watchPhases={watchPhases}
+            onWriteHandoff={onWriteHandoff}
+            onItsOwn={onItsOwn}
+            onStop={onStop}
+            {...(onOpenFile ? { onOpenFile } : {})}
           />
-          <div className="kd-session-stage-pane">
-            <SurfaceStage
-              store={client.surfaces}
-              sessionId={sessionId}
-              onReply={(id, _reply, dslText) => client.sendSurfaceReply(id, dslText)}
-              onAction={(id, action, payload, ui) => client.sendSurfaceAction(id, action, payload, ui)}
-              hostActions={hostActions}
-              onClose={() => setStageHidden(true)}
+        </div>
+
+        {showStage && (
+          <>
+            <button
+              type="button"
+              className="kd-session-splitter"
+              aria-label="Resize surface stage"
+              onPointerDown={startResize}
             />
-          </div>
-        </>
-      )}
+            <div className="kd-session-stage-pane">
+              <SurfaceStage
+                store={client.surfaces}
+                sessionId={sessionId}
+                onReply={(id, _reply, dslText) => client.sendSurfaceReply(id, dslText)}
+                onAction={(id, action, payload, ui) => client.sendSurfaceAction(id, action, payload, ui)}
+                hostActions={hostActions}
+                onClose={() => setStageHidden(true)}
+              />
+            </div>
+          </>
+        )}
+      </div>
 
       {startingOverlay}
     </div>
