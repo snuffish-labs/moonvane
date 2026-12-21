@@ -207,7 +207,7 @@
   --ring-stroke: 1.5px; /* the status ring's, at every size */
   /* Strokes: an SVG line's width, in the drawing's own units */
   --stroke-1: 1.2px; /* the setup checklist's marks */
-  --stroke-2: 1.4px; /* an icon beside a line of text: plan, history, settings, handoff */
+  --stroke-2: 1.4px; /* an icon beside a line of text: plan, history, settings, handoff; the traffic lights' glyphs */
   --stroke-3: 1.5px; /* an icon in the title bar, sidebar or Home, and the empty and PR pictures' lines */
   --stroke-4: 3px; /* the empty pictures' bars */
 
