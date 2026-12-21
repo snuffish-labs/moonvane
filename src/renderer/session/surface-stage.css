@@ -315,6 +315,13 @@
   .kd-session-splitter {
     display: none;
   }
+  /* In half the height, inline surfaces above the chat scroll in at most half of it, not over the stage or the message box. */
+  .kd-session-chat > .kd-inline-surfaces {
+    flex: 0 1 auto;
+    min-height: 0;
+    max-height: 50%;
+    overflow-y: auto;
+  }
   /* Chat over stage, about half the height each, so a tall screen never squeezes the message box out. */
   .kd-session-stage-pane {
     flex: 1 1 0;
