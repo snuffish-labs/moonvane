@@ -148,7 +148,7 @@ Latte sits close to the thresholds. Any change to a Latte value is re-checked be
   - `--radius-2` 6px: cards, question cards, popovers, dialogs.
   - `--radius-full`: status pills, counts, dots and switches only.
 - **Rules:** `--rule` 1px for hairlines. Focus is a 2px `--focus` outline with a 2px offset.
-- **Layers:** a popover that opens inside a view, such as a surface's token inspector, sits at `--z-popover` over the view's own content.
+- **Layers:** a z-index is always a layer token, lowest first: `--z-raised` (1) lifts a part over its neighbours in the view, such as a pane divider, the Space leader's panel, a feedback note or the pull request walk over its diffs; `--z-overlay` (2) covers the whole view, such as key hints, the command line's lists and a pane's drop target; `--z-flyout` (5) is the sidebar's workspace slide-out; `--z-drop` (10) is the folder drop frame over the window; and a popover that opens inside a view, such as a surface's token inspector, sits at `--z-popover` (20) over the view's own content.
 
 ## The status ring
 
@@ -156,7 +156,7 @@ The one "needs me" mark. It appears at 12px in pills, 14px in session rows and q
 
 | State | Shape | Colour |
 | --- | --- | --- |
-| Idle | Hollow ring, 1.5px stroke | `--fg-2` |
+| Idle | Hollow ring, 1.5px stroke (`--ring-stroke`) | `--fg-2` |
 | Waiting | Filled disc | `--waiting` |
 | Working | The Spark, running the working spinner (below) | `--accent` |
 | Done | Hollow ring with a tick inside | `--done` |

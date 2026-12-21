@@ -204,6 +204,7 @@
   --gutter-number: 3ch; /* a surface code line's number */
   --gutter-sign: 1.2ch; /* its diff sign */
   --sparkline-stroke: 1.75px;
+  --ring-stroke: 1.5px; /* the status ring's, at every size */
 
   /* Shape */
   --radius-0: 0;
@@ -214,7 +215,11 @@
   --focus-width: 2px;
   --focus-offset: 2px;
 
-  /* Layers: what opens over a view's own content */
+  /* Layers, lowest first: what sits over a view's own content */
+  --z-raised: 1; /* over its neighbours in the view: a pane divider, the leader panel, a feedback note */
+  --z-overlay: 2; /* over the whole view: key hints, the command line's lists, a pane's drop target */
+  --z-flyout: 5; /* the sidebar's workspace slide-out */
+  --z-drop: 10; /* the folder drop frame over the window */
   --z-popover: 20;
 
   /* Motion: the one-shot fade when a state changes, and the Spark's spinners */
