@@ -250,7 +250,8 @@ describe("the Azure DevOps feature", () => {
     git(old, "worktree", "add", "--quiet", "--detach", `${old}-pr-1`);
     renameSync(join(elsewhere, "pull-clones"), join(profile, "pull-clones"));
     const tree = join(profile, "pull-clones", "shop", "r1-pr-1");
-    expect(() => git(tree, "rev-parse", "HEAD")).toThrow("not a git repository");
+    // Any failure: how git words it differs between versions.
+    expect(() => git(tree, "rev-parse", "HEAD")).toThrow();
     const starting = d.start();
     expect(children).toHaveLength(0);
     await starting;
