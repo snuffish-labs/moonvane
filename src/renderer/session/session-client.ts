@@ -12,6 +12,7 @@ import {
 } from "@moonvane/core/protocol";
 import type { JsonObject, JsonValue } from "@moonvane/dsl";
 import type { MessagePart, StreamChunk, UIMessage } from "@tanstack/ai";
+import { StreamProcessor } from "@tanstack/ai/client";
 import { SurfaceStore } from "./surface-store.js";
 import type { SessionSettings, SettingMsg } from "./types.js";
 
@@ -215,66 +216,6 @@ function newLocalId(prefix: string): string {
     : `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 }
 
-/** Adds a part to the assistant message at the end, or to a new one after anything else. */
-function pushPart(messages: readonly UIMessage[], part: MessagePart): UIMessage[] {
-  const last = messages[messages.length - 1];
-  if (last?.role === "assistant") return [...messages.slice(0, -1), { ...last, parts: [...last.parts, part] }];
-  return [...messages, { id: newLocalId("a"), role: "assistant", parts: [part], createdAt: new Date() }];
-}
-
-function appendPart(messages: readonly UIMessage[], kind: "text" | "thinking", delta: string): UIMessage[] {
-  const last = messages[messages.length - 1];
-  const tail = last?.role === "assistant" ? last.parts[last.parts.length - 1] : undefined;
-  if (!last || tail?.type !== kind) return pushPart(messages, { type: kind, content: delta } as MessagePart);
-  const parts = [...last.parts.slice(0, -1), { ...tail, content: tail.content + delta } as MessagePart];
-  return [...messages.slice(0, -1), { ...last, parts }];
-}
-
-/**
- * A tool call's start, arguments or result, put where the hub's transcript puts it, so the chat shows the call while it
- * runs and not only at the next snapshot. Null for any other chunk, or for a call the chat doesn't have.
- */
-function applyToolChunk(
-  messages: readonly UIMessage[],
-  chunk: StreamChunk & Record<string, unknown>,
-): UIMessage[] | null {
-  const id = chunk.toolCallId;
-  if (typeof id !== "string") return null;
-  // A message sent into the running turn can stand between a call and its result, so look past the last message.
-  const at = messages.findLastIndex((m) => m.parts.some((p) => p.type === "tool-call" && p.id === id));
-  const owner = messages[at];
-  if (chunk.type === "TOOL_CALL_START" && typeof chunk.toolCallName === "string") {
-    if (owner) return null;
-    return pushPart(messages, {
-      type: "tool-call",
-      id,
-      name: chunk.toolCallName,
-      arguments: "",
-      state: "awaiting-input",
-    });
-  }
-  if (!owner) return null;
-  if (chunk.type === "TOOL_CALL_ARGS" && typeof chunk.delta === "string") {
-    const { delta } = chunk;
-    const parts = owner.parts.map((p) =>
-      p.type === "tool-call" && p.id === id
-        ? { ...p, arguments: p.arguments + delta, state: "input-streaming" as const }
-        : p,
-    );
-    return messages.with(at, { ...owner, parts });
-  }
-  if (chunk.type === "TOOL_CALL_RESULT" && typeof chunk.content === "string") {
-    const result: MessagePart = {
-      type: "tool-result",
-      toolCallId: id,
-      content: chunk.content,
-      state: (chunk as { state?: unknown }).state === "output-error" ? "error" : "complete",
-    };
-    return messages.with(at, { ...owner, parts: [...owner.parts, result] });
-  }
-  return null;
-}
-
 function reduceHello(state: SessionClientState, msg: Record<string, unknown>): SessionClientState {
   const threadId = typeof msg.threadId === "string" ? msg.threadId : state.threadId;
   const auth = (typeof msg.auth === "string" ? msg.auth : state.auth) as SessionAuthState;
@@ -365,6 +306,8 @@ function reduceSessionEvent(state: SessionClientState, msg: Record<string, unkno
 export class SessionClient {
   readonly surfaces = new SurfaceStore({ streamCoalesceMs: 48 });
   private snap: SessionClientSnapshot = { state: INITIAL_CLIENT_STATE, messages: [], queue: [] };
+  /** Builds the chat from the live chunks as the hub's own transcript does, so a snapshot moves nothing. */
+  private chat = new StreamProcessor();
   private listeners = new Set<() => void>();
   private socket: SessionSocket | null = null;
   private outbox: { msg: SessionOutboundMsg; thread: string | null }[] = [];
@@ -472,6 +415,8 @@ export class SessionClient {
       const nextState = reduceSessionEvent(this.snap.state, msg);
       const messages = Array.isArray(msg.messages) ? (msg.messages as UIMessage[]) : this.snap.messages;
       this.running = nextState.busy;
+      this.chat = new StreamProcessor();
+      this.chat.setMessages([...messages]);
       this.snap = { ...this.snap, state: nextState, messages };
       this.emit();
       this.flushOutbox(nextState.threadId);
@@ -561,9 +506,14 @@ export class SessionClient {
     this.surfaces.applyChunk(chunk);
     const type = chunk.type;
     if (type === "MESSAGES_SNAPSHOT" && Array.isArray(chunk.messages)) {
-      this.snap = { ...this.snap, messages: chunk.messages as UIMessage[] };
-      this.emit();
+      this.setMessages(chunk.messages as UIMessage[]);
       return;
+    }
+    this.chat.processChunk(chunk);
+    // The chat shows a call's input once it is whole, so its pieces, thousands for a long file, draw nothing.
+    if (type !== "TOOL_CALL_ARGS" && this.chat.getMessages() !== this.snap.messages) {
+      this.snap = { ...this.snap, messages: this.chat.getMessages() };
+      this.emit();
     }
     if (type === "RUN_STARTED") {
       this.running = true;
@@ -576,23 +526,13 @@ export class SessionClient {
         this.snap = { ...this.snap, queue: this.snap.queue.slice(1) };
         this.dispatchChat(next.text, next.images);
       }
-      return;
     }
-    if (type === "TEXT_MESSAGE_CONTENT" && typeof chunk.delta === "string") {
-      this.snap = { ...this.snap, messages: appendPart(this.snap.messages, "text", chunk.delta) };
-      this.emit();
-      return;
-    }
-    if (type === "REASONING_MESSAGE_CONTENT" && typeof chunk.delta === "string") {
-      this.snap = { ...this.snap, messages: appendPart(this.snap.messages, "thinking", chunk.delta) };
-      this.emit();
-      return;
-    }
-    const messages = applyToolChunk(this.snap.messages, chunk);
-    if (messages) {
-      this.snap = { ...this.snap, messages };
-      this.emit();
-    }
+  }
+
+  private setMessages(messages: UIMessage[]): void {
+    this.chat.setMessages(messages);
+    this.snap = { ...this.snap, messages };
+    this.emit();
   }
 
   private dispatchChat(text: string, images: ImageInput[], now = false): void {
@@ -602,8 +542,7 @@ export class SessionClient {
     }));
     if (text.trim() || parts.length === 0) parts.push({ type: "text", content: text });
     const msg: UIMessage = { id: newLocalId("u"), role: "user", parts, createdAt: new Date() };
-    this.snap = { ...this.snap, messages: [...this.snap.messages, msg] };
-    this.emit();
+    this.setMessages([...this.chat.getMessages(), msg]);
     this.send({ type: "send", text, ...(images.length > 0 ? { images } : {}), ...(now ? { now: true } : {}) });
   }
 

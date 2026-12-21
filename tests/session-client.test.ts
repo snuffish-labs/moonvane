@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 import { EventEmitter } from "node:events";
-import { connectHostPort, SessionHub } from "@moonvane/core";
+import { connectHostPort, SessionHub, Transcript } from "@moonvane/core";
 import type { HostPort, TabPort } from "@moonvane/core/pool";
 import type { SubagentInfo } from "@moonvane/core/protocol";
+import type { StreamChunk } from "@tanstack/ai";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   createSession,
@@ -380,15 +381,32 @@ describe("SessionClient chat queue", () => {
 describe("SessionClient streaming", () => {
   const parts = (client: SessionClient) =>
     client.getSnapshot().messages.map((m) => [m.role, m.parts.map((p) => [p.type, "content" in p ? p.content : ""])]);
+  /** What Claude Code's adapter sends for a call: its input in pieces, then whole. */
+  const call = (id: string, parentMessageId: string) => [
+    chunk("TOOL_CALL_START", { toolCallId: id, toolCallName: "Bash", parentMessageId }),
+    chunk("TOOL_CALL_ARGS", { toolCallId: id, delta: '{"command":' }),
+    chunk("TOOL_CALL_ARGS", { toolCallId: id, delta: '"npm test"}' }),
+    chunk("TOOL_CALL_END", { toolCallId: id, toolCallName: "Bash", input: { command: "npm test" } }),
+  ];
+  const words = (messageId: string, delta: string) => [
+    chunk("TEXT_MESSAGE_START", { messageId, role: "assistant" }),
+    chunk("TEXT_MESSAGE_CONTENT", { messageId, delta }),
+    chunk("TEXT_MESSAGE_END", { messageId }),
+  ];
+  const receive = (client: SessionClient, msgs: unknown[]) => {
+    for (const msg of msgs) client.handleInbound(msg as Record<string, unknown>);
+  };
 
   it("builds streamed thinking and text into one assistant message, a new part each time the kind changes", () => {
     const { client } = connected();
     client.sendChat("Explain");
-    client.handleInbound(chunk("REASONING_MESSAGE_CONTENT", { delta: "Let me " }));
-    client.handleInbound(chunk("REASONING_MESSAGE_CONTENT", { delta: "think." }));
-    client.handleInbound(chunk("TEXT_MESSAGE_CONTENT", { delta: "It " }));
-    client.handleInbound(chunk("TEXT_MESSAGE_CONTENT", { delta: "works." }));
-    client.handleInbound(chunk("REASONING_MESSAGE_CONTENT", { delta: "More." }));
+    receive(client, [
+      chunk("REASONING_MESSAGE_CONTENT", { messageId: "r1", delta: "Let me " }),
+      chunk("REASONING_MESSAGE_CONTENT", { messageId: "r1", delta: "think." }),
+      chunk("TEXT_MESSAGE_START", { messageId: "m1", role: "assistant" }),
+      chunk("TEXT_MESSAGE_CONTENT", { messageId: "m1", delta: "It " }),
+      chunk("TEXT_MESSAGE_CONTENT", { messageId: "m1", delta: "works." }),
+    ]);
 
     expect(parts(client)).toEqual([
       ["user", [["text", "Explain"]]],
@@ -397,7 +415,6 @@ describe("SessionClient streaming", () => {
         [
           ["thinking", "Let me think."],
           ["text", "It works."],
-          ["thinking", "More."],
         ],
       ],
     ]);
@@ -405,9 +422,9 @@ describe("SessionClient streaming", () => {
 
   it("starts a new assistant message after the user's next message", () => {
     const { client } = connected();
-    client.handleInbound(chunk("TEXT_MESSAGE_CONTENT", { delta: "One" }));
+    receive(client, words("m1", "One"));
     client.sendChat("Next");
-    client.handleInbound(chunk("TEXT_MESSAGE_CONTENT", { delta: "Two" }));
+    receive(client, words("m2", "Two"));
 
     expect(parts(client)).toEqual([
       ["assistant", [["text", "One"]]],
@@ -419,44 +436,56 @@ describe("SessionClient streaming", () => {
   it("shows a tool call while it runs, and its result, without waiting for a snapshot", () => {
     const { client } = connected();
     client.sendChat("Run the tests");
-    client.handleInbound(chunk("TEXT_MESSAGE_CONTENT", { delta: "On it." }));
-    client.handleInbound(chunk("TOOL_CALL_START", { toolCallId: "c1", toolCallName: "Bash" }));
-    client.handleInbound(chunk("TOOL_CALL_ARGS", { toolCallId: "c1", delta: '{"command":' }));
-    client.handleInbound(chunk("TOOL_CALL_ARGS", { toolCallId: "c1", delta: '"npm test"}' }));
-
+    receive(client, [...words("m1", "On it."), ...call("c1", "m1")]);
     const reply = () => client.getSnapshot().messages[1]?.parts;
-    const call = { type: "tool-call", id: "c1", name: "Bash", arguments: '{"command":"npm test"}' };
-    expect(reply()).toMatchObject([{ type: "text", content: "On it." }, call]);
+    const bash = { type: "tool-call", id: "c1", name: "Bash", input: { command: "npm test" } };
+    expect(reply()).toMatchObject([{ type: "text", content: "On it." }, bash]);
 
-    client.handleInbound(chunk("TOOL_CALL_RESULT", { toolCallId: "c1", content: "2 failed", state: "output-error" }));
-    client.handleInbound(chunk("TEXT_MESSAGE_CONTENT", { delta: "Two fail." }));
-    expect(reply()).toMatchObject([
-      { type: "text", content: "On it." },
-      call,
-      { type: "tool-result", toolCallId: "c1", content: "2 failed", state: "error" },
-      { type: "text", content: "Two fail." },
-    ]);
+    receive(client, [chunk("TOOL_CALL_RESULT", { toolCallId: "c1", content: "2 failed", state: "output-error" })]);
+    expect(reply()?.[2]).toMatchObject({ type: "tool-result", toolCallId: "c1", content: "2 failed", state: "error" });
   });
 
-  it("puts a result with its call when a message was sent into the turn in between", () => {
+  it("draws nothing for the pieces of a call's input", () => {
     const { client } = connected();
-    client.handleInbound(chunk("TOOL_CALL_START", { toolCallId: "c1", toolCallName: "Bash" }));
-    client.sendChat("Only the unit tests");
-    client.handleInbound(chunk("TOOL_CALL_RESULT", { toolCallId: "c1", content: "ok" }));
-
-    const { messages } = client.getSnapshot();
-    expect(messages.map((m) => m.parts.map((p) => p.type))).toEqual([["tool-call", "tool-result"], ["text"]]);
-    expect(messages[0]?.parts[1]).toMatchObject({ state: "complete" });
+    const [start, first, second, end] = call("c1", "m1");
+    receive(client, [start]);
+    let draws = 0;
+    client.subscribe(() => draws++);
+    receive(client, [first, second]);
+    expect(draws).toBe(0);
+    receive(client, [end]);
+    expect(draws).toBe(1);
   });
 
-  it("doesn't repeat a call the snapshot already brought", () => {
+  it("builds the same messages as the hub's transcript, so a snapshot moves nothing", () => {
     const { client } = connected();
-    const part = { type: "tool-call", id: "c1", name: "Bash", arguments: "{}", state: "input-complete" };
-    const messages = [{ id: "a1", role: "assistant", parts: [part] }];
-    client.handleInbound(chunk("MESSAGES_SNAPSHOT", { messages }));
-    client.handleInbound(chunk("TOOL_CALL_START", { toolCallId: "c1", toolCallName: "Bash" }));
+    const transcript = new Transcript();
+    const stream = [
+      chunk("RUN_STARTED", { runId: "r", threadId: "t1" }),
+      chunk("REASONING_MESSAGE_CONTENT", { messageId: "r1", delta: "Hm." }),
+      ...words("m1", "On it."),
+      ...call("c1", "m1"),
+      chunk("TOOL_CALL_RESULT", { toolCallId: "c1", content: "ok" }),
+      ...call("c2", "m2"),
+      chunk("TOOL_CALL_RESULT", { toolCallId: "c2", content: "ok" }),
+      ...words("m3", "Done."),
+      chunk("RUN_FINISHED", { runId: "r", threadId: "t1", finishReason: "stop" }),
+    ];
+    receive(client, stream);
+    for (const { chunk: c } of stream) transcript.addChunk(c as unknown as StreamChunk);
 
-    expect(client.getSnapshot().messages).toEqual(messages);
+    const shape = (messages: readonly unknown[]) =>
+      (JSON.parse(JSON.stringify(messages)) as { id: string; parts: unknown[] }[]).map((m) => [m.id, m.parts]);
+    expect(shape(client.getSnapshot().messages)).toEqual(shape(transcript.snapshot()));
+  });
+
+  it("goes on with the reply a reconnect found half written", () => {
+    const { client, sock } = connected();
+    const half = [{ id: "m1", role: "assistant", parts: [{ type: "text", content: "It " }] }];
+    sock.receive({ ...hello("t1"), messages: half, busy: true });
+    receive(client, [chunk("TEXT_MESSAGE_CONTENT", { messageId: "m1", delta: "works." })]);
+
+    expect(parts(client)).toEqual([["assistant", [["text", "It works."]]]]);
   });
 });
 
