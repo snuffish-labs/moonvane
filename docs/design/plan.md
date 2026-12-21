@@ -853,7 +853,7 @@ Next ([#745](https://github.com/snuffish-labs/moonvane/issues/745)):
 
 - ✓ **RX11.** A context rail beside the diffs ([#750](https://github.com/snuffish-labs/moonvane/issues/750)).
 
-- **RX12.** A gutter + and line ranges for comments ([#751](https://github.com/snuffish-labs/moonvane/issues/751)).
+- ✓ **RX12.** A gutter + and line ranges for comments ([#751](https://github.com/snuffish-labs/moonvane/issues/751)).
 
 - ✓ **RX13.** Motions between changes and threads ([#752](https://github.com/snuffish-labs/moonvane/issues/752)).
 
@@ -879,7 +879,7 @@ a later session doesn't argue them again. Each step is one PR.
 - ✓ **DL1.** Record what each decision decided, and search it in History
   ([#883](https://github.com/snuffish-labs/moonvane/issues/883)).
 
-- **DL2.** Copy a past decision as a decision record ([#884](https://github.com/snuffish-labs/moonvane/issues/884)).
+- ✓ **DL2.** Copy a past decision as a decision record ([#884](https://github.com/snuffish-labs/moonvane/issues/884)).
 
 - **DL3.** Open a past decision from the palette in History
   ([#885](https://github.com/snuffish-labs/moonvane/issues/885)).

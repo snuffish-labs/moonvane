@@ -440,6 +440,21 @@
   opacity: 1;
 }
 
+/* Its line number starts one too, and a drag down the numbers picks a range: its numbers on --pick-surface, with the edge
+   a picked row has, so it doesn't rest on the fill alone. Stretched, to cover the whole height of a line that wraps. */
+.kd-review-row[data-at] .kd-diff-no {
+  cursor: pointer;
+}
+/* Outside the line: the numbers' fill would cover an inset edge. */
+.kd-review-row[data-range] .kd-diff-line {
+  box-shadow: calc(-2 * var(--rule)) 0 0 var(--pick);
+}
+.kd-review-row[data-range] .kd-diff-line .kd-diff-no {
+  align-self: stretch;
+  background: var(--pick-surface);
+  color: var(--fg);
+}
+
 /* A right-click outlines the line its menu is open on, in --pick, as CM2's rows are; it selects nothing. */
 .kd-review-lines[data-open] .kd-review-row[data-target] {
   outline: var(--focus-width) solid var(--pick);
