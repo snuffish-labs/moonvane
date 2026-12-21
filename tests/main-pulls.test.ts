@@ -1,6 +1,9 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { EventEmitter } from "node:events";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { AzureDevOps, signInFile } from "@moonvane/azure-devops";
 import type { Inbox, InboxPull } from "@moonvane/azure-devops/protocol";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ErrorBannerQueue } from "../src/error-banner.js";
@@ -135,7 +138,7 @@ describe("main-pulls pure edge parsers and inbox filters", () => {
 });
 
 describe("servePulls IPC handlers", () => {
-  function setupPulls() {
+  function setupPulls(real?: AzureDevOps) {
     const rawHandlers = new Map<string, (e: FakeEvent, ...args: unknown[]) => unknown>();
     const pageHandlers = new Map<string, (...args: unknown[]) => unknown>();
     const root = tempDir("kladler-main-pulls-");
@@ -178,7 +181,7 @@ describe("servePulls IPC handlers", () => {
       },
       fromPage: (e) => e.role === "page",
       fromPanel: (e) => e.role === "panel",
-      devOps: devOps as never,
+      devOps: real ?? (devOps as never),
       knownFolders,
       repoFileLink,
       repoCheckouts,
@@ -266,6 +269,64 @@ describe("servePulls IPC handlers", () => {
     expect(h.repoFileLink).toHaveBeenCalledWith("contoso/repo-1", "src/a.ts", 10);
     expect(h.openExternal).toHaveBeenCalledWith("antigravity://file/repo/src/a.ts:10");
     expect(h.invoke("pulls:repo-checkouts")).toEqual({ "contoso/repo-1": h.checkoutDir });
+  });
+
+  it("answers pulls:definitions from a real clone of the pull request, and only for a name", async () => {
+    const profile = tempDir("kladler-definitions-");
+    const clone = join(profile, "pull-clones", "contoso", "repo-1");
+    mkdirSync(clone, { recursive: true });
+    const git = (...args: string[]) =>
+      execFileSync("git", ["-C", clone, "-c", "user.name=T", "-c", "user.email=t@t", ...args], { encoding: "utf8" });
+    git("init", "--quiet");
+    writeFileSync(join(clone, "retry.ts"), "// How often\nexport function retry(n: number) {}\n");
+    writeFileSync(join(clone, "use.ts"), 'import { retry } from "./retry.js";\nretry(2);\n');
+    git("add", ".");
+    git("commit", "--quiet", "-m", "first");
+    const head = git("rev-parse", "HEAD").trim();
+    // Later work in the folder isn't the pull request's: the search reads the commit.
+    writeFileSync(join(clone, "retry.ts"), "");
+
+    const sync = Object.assign(new EventEmitter(), { postMessage: vi.fn(), kill: () => true });
+    const devOps = new AzureDevOps({
+      profile,
+      signIns: signInFile(join(profile, "devops.json"), {
+        isAsyncEncryptionAvailable: async () => true,
+        encryptStringAsync: async (s) => Buffer.from(s),
+        decryptStringAsync: async (b) => ({ shouldReEncrypt: false, result: b.toString() }),
+      }),
+      forkSync: () => sync as never,
+      forkHost: () => {
+        throw new Error("Claude reads nothing here");
+      },
+      readSettings: () => ({ readCode: false, neverRead: {} }),
+      fetch: async (url) =>
+        String(url).includes("/profiles/me")
+          ? Response.json({ id: "u-me", displayName: "Sam", emailAddress: "sam@shop.example", publicAlias: "sam" })
+          : Response.json({ value: [{ accountName: "contoso" }] }),
+      log: { info: () => undefined, warn: () => undefined, error: (_context, err) => String(err) },
+    });
+    const h = setupPulls(devOps);
+    const ask = { ...VALID_PULL_KEY, name: "retry", path: "use.ts" };
+    await expect(h.invoke("pulls:definitions", ask)).rejects.toThrow("isn't in the inbox any more");
+
+    await devOps.signIn({ kind: "token", token: "good" });
+    sync.emit("message", { type: "ready" });
+    await vi.waitFor(() => expect(sync.postMessage).toHaveBeenCalled());
+    sync.emit("message", { type: "synced", pulls: [samplePull({ head })], failures: [], trace: [] });
+    await vi.waitFor(() => expect(devOps.state().state).toBe("synced"));
+    expect(await h.invoke("pulls:definitions", ask)).toEqual({
+      state: "found",
+      files: [{ path: "retry.ts", at: [2], lines: ["// How often", "export function retry(n: number) {}"] }],
+      more: false,
+    });
+    expect(() => h.invoke("pulls:definitions", { ...ask, name: "--all" })).toThrow(/Only a name in the code/);
+
+    // The peek moved on to another name: the search before it stops.
+    const stale = h.invoke("pulls:definitions", ask);
+    const next = h.invoke("pulls:definitions", { ...ask, name: "nowhere" });
+    await expect(stale).rejects.toThrow("Another search took this one's place");
+    expect(await next).toEqual({ state: "found", files: [], more: false });
+    devOps.stop();
   });
 });
 

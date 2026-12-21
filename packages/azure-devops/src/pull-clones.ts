@@ -77,11 +77,15 @@ export function signedIn(auth: string, remote: string): NodeJS.ProcessEnv {
   };
 }
 
-const repoDir = (root: string, p: PullCheckout) => join(root, p.organization, p.repositoryId);
+/** A repository's clone; it is there once a pull request of it was checked out. */
+export const repoDir = (root: string, p: PullCheckout) => join(root, p.organization, p.repositoryId);
 /** The pull request's worktree for Claude's reads; it is there once a read has checked it out. */
 export const worktreeDir = (root: string, p: PullCheckout) =>
   join(root, p.organization, `${p.repositoryId}-pr-${p.id}`);
 const fixDir = (root: string, p: PullCheckout) => join(root, p.organization, `${p.repositoryId}-fix-${p.id}`);
+
+/** Where the clone keeps the tip of a pull request's branch, as last fetched. */
+export const pullRef = (p: PullCheckout) => `refs/kladler/pulls/${p.id}`;
 
 /** The repository's address in Azure DevOps. */
 export const remoteOf = (p: PullCheckout) =>
@@ -128,7 +132,7 @@ async function readFixState(root: string, p: PullCheckout, auth: string, remote:
   const tree = fixDir(root, p);
   if (!existsSync(tree)) return null;
   await fetchPull(root, p, auth, remote);
-  const ref = `refs/kladler/pulls/${p.id}`;
+  const ref = pullRef(p);
   const log = await git(tree, ["log", "--reverse", "--format=%s", `${ref}..HEAD`]);
   const behind = Number((await git(tree, ["rev-list", "--count", `HEAD..${ref}`])).trim());
   return { ahead: log.split("\n").filter(Boolean), behind };
@@ -167,7 +171,7 @@ export function bringInFix(root: string, p: PullCheckout, auth: string, remote =
     const tree = fixDir(root, p);
     if (!existsSync(tree)) throw new Error("No fix has started on this pull request");
     await fetchPull(root, p, auth, remote);
-    const ref = `refs/kladler/pulls/${p.id}`;
+    const ref = pullRef(p);
     try {
       await git(tree, ["merge", "--quiet", "--no-edit", ref]);
     } catch (err) {
@@ -191,7 +195,7 @@ async function fetchPull(root: string, p: PullCheckout, auth: string, remote: st
     await mkdir(repo, { recursive: true });
     await git(repo, ["init", "--quiet"]);
   }
-  const ref = `refs/kladler/pulls/${p.id}`;
+  const ref = pullRef(p);
   // Fetched by URL each time, so the clone keeps no remote and no sign-in.
   await git(repo, ["fetch", "--quiet", "--no-tags", remote, `+refs/heads/${p.source}:${ref}`], signedIn(auth, remote));
   // The tip unless the inbox's commit is still there: a force-push since the last sync leaves it behind.

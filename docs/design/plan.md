@@ -867,7 +867,10 @@ Bigger bets ([#754](https://github.com/snuffish-labs/moonvane/issues/754)):
 
 - ✓ **RX17.** Suggested changes as mini diffs ([#757](https://github.com/snuffish-labs/moonvane/issues/757)).
 
-- **RX18.** Peek a definition ([#758](https://github.com/snuffish-labs/moonvane/issues/758)).
+- **RX18.** Peek a definition ([#758](https://github.com/snuffish-labs/moonvane/issues/758)), in three parts: the search in the clone
+  ([#925](https://github.com/snuffish-labs/moonvane/issues/925)), the peek
+  ([#926](https://github.com/snuffish-labs/moonvane/issues/926)), and going to the definition and its uses
+  ([#927](https://github.com/snuffish-labs/moonvane/issues/927)).
 
 - ✓ **RX19.** Zen mode ([#759](https://github.com/snuffish-labs/moonvane/issues/759)).
 

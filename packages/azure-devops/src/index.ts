@@ -4,6 +4,7 @@
 
 export { signInFile, signInOf } from "./account.js";
 export { AzureDevOps } from "./azure-devops.js";
+export { definitionAskOf } from "./definitions.js";
 export { rangeOf } from "./diff.js";
 export { askOf } from "./first-reads.js";
 export { pullKeyOf } from "./inbox.js";
