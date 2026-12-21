@@ -591,6 +591,44 @@ describe("ReviewView", () => {
     expect(box.checked).toBe(true);
     fireEvent.keyDown(name, { key: "v" });
     expect(box.checked).toBe(false);
+    // The box takes no text, so the review's keys still work with the focus on it.
+    fireEvent.click(box);
+    fireEvent.keyDown(box, { key: "v" });
+    expect(box.checked).toBe(false);
+  });
+
+  it("goes back to a file's header when marking it viewed partway through folds it, and stays put otherwise", async () => {
+    // jsdom lays nothing out: the file's top is put above the pane's, as when the header is stuck mid-file.
+    const scrolled = vi.fn();
+    HTMLElement.prototype.scrollIntoView = scrolled;
+    try {
+      render(
+        <ReviewView
+          lines={noLines}
+          revert={noRevert}
+          open={noOpen}
+          sessionId={sid}
+          reviewed={done}
+          send={noSend}
+          diff={() => Promise.resolve([changed, { ...changed, path: "src/c.ts" }])}
+        />,
+      );
+      const pane = await screen.findByRole("region", { name: "Diffs" });
+      const at = (el: Element, top: number) =>
+        vi.spyOn(el, "getBoundingClientRect").mockReturnValue(new DOMRect(0, top));
+      at(pane, 80);
+      const inside = screen.getByRole("article", { name: "src/a.ts" });
+      const below = screen.getByRole("article", { name: "src/c.ts" });
+      at(inside, -600);
+      at(below, 300);
+      fireEvent.click(within(below).getByRole("checkbox", { name: "Viewed src/c.ts" }));
+      expect(scrolled).not.toHaveBeenCalled();
+      fireEvent.click(within(inside).getByRole("checkbox", { name: "Viewed src/a.ts" }));
+      expect(scrolled.mock.contexts).toEqual([inside]);
+      expect(scrolled).toHaveBeenCalledWith({ block: "start" });
+    } finally {
+      delete (HTMLElement.prototype as Partial<HTMLElement>).scrollIntoView;
+    }
   });
 
   it("goes to a file's top, focused, when its header's name is clicked", async () => {

@@ -9,6 +9,7 @@ import {
   type ReactNode,
   type RefObject,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -19,7 +20,7 @@ import { Comment } from "../../ui/components/Comment.js";
 import { Code, DiffLine } from "../../ui/components/Diff.js";
 import { EmptyState } from "../../ui/components/EmptyState.js";
 import { Kbd } from "../../ui/components/Kbd.js";
-import { isMac, modKey } from "../keys.js";
+import { isMac, modKey, typing } from "../keys.js";
 import { type DraftComment, reviewMessage, type Verdict } from "./comments.js";
 import { FileList } from "./FileList.js";
 import { type Gap, gapLines, gapsOf } from "./gaps.js";
@@ -49,8 +50,7 @@ function keyOf(e: KeyboardEvent): "viewed" | "filter" | Verdict | (typeof WALK)[
   const mod = e.metaKey || e.ctrlKey;
   if (mod && e.key === "Enter") return e.shiftKey ? "changes" : "approve";
   if (mod && !e.shiftKey && e.key.toLowerCase() === "p") return "filter";
-  const typing = (e.target as Element).closest("input, textarea") !== null;
-  if (typing || mod || e.altKey || e.shiftKey) return null;
+  if (typing(e.target) || mod || e.altKey || e.shiftKey) return null;
   return e.key.toLowerCase() === "v" ? "viewed" : (WALK[e.key] ?? null);
 }
 
@@ -468,7 +468,7 @@ function hangOf(text: string): string {
 /** W wraps or unwraps the file the focus is in; letters typed in a comment are text. */
 function isWrapKey(e: KeyboardEvent): boolean {
   if (e.metaKey || e.ctrlKey || e.altKey || e.key.toLowerCase() !== "w") return false;
-  return (e.target as Element).closest("input, textarea") === null;
+  return !typing(e.target);
 }
 
 /**
@@ -489,6 +489,21 @@ function useWrap(split: boolean, folded: boolean) {
       toggle();
     },
   };
+}
+
+/**
+ * Marking a file viewed partway through it folds it, and the pane would be left as far down as the file was long, past
+ * files not read yet: it goes back to the folded file's header instead.
+ */
+function useStayOnFold(article: RefObject<HTMLElement | null>, folded: boolean) {
+  const was = useRef(folded);
+  useLayoutEffect(() => {
+    const el = article.current;
+    const pane = el?.closest(".kd-review-diffs");
+    if (folded && !was.current && el && pane && el.getBoundingClientRect().top < pane.getBoundingClientRect().top)
+      el.scrollIntoView?.({ block: "start" });
+    was.current = folded;
+  }, [article, folded]);
 }
 
 /** One file's hunks, with the unchanged lines between them a click away; a viewed file folds to its header. */
@@ -528,6 +543,7 @@ export function FileDiffView(props: FileDiffProps) {
   const spotOf = (l: Line): Spot => ({ path: file.path, line: l.new ?? l.old ?? 0, removed: l.kind === "del" });
   const lineTarget = useLineTarget();
   const wrap = useWrap(split, folded);
+  useStayOnFold(article, folded);
 
   const openGap = (gap: Gap) => {
     setOpen((was) => new Set(was).add(gap.before));
