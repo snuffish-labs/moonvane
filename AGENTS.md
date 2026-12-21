@@ -115,15 +115,15 @@ Snuffish is often away for hours, so an agent that waits stalls the plan.
 ## Issues are the shared memory
 
 Sessions don't remember each other, and what a conversation knew is gone when it ends. GitHub issues on
-`snuffish/kladler` are where work lives between sessions: plans, progress, choices and what's left.
+`snuffish-labs/moonvane` are where work lives between sessions: plans, progress, choices and what's left.
 
 - **Plan into issues.** Work bigger than one PR (a canvas page, a feature, a batch of feedback) becomes a tracking
   issue with one sub-issue per step, not notes in a chat or a local file. Each step names its board, what to build,
   the tests that show it's done, the docs it updates and what it depends on. Link sub-issues with
-  `gh api -X POST repos/snuffish/kladler/issues/<tracking>/sub_issues -F sub_issue_id=<id>` (the issue's `id`, not
+  `gh api -X POST repos/snuffish-labs/moonvane/issues/<tracking>/sub_issues -F sub_issue_id=<id>` (the issue's `id`, not
   its number). `plan.md` lists the steps and links their issues; the issues hold the detail and the progress.
 - **Read them first.** Before you start, read the open tracking issue for your work, its sub-issues
-  (`gh api repos/snuffish/kladler/issues/<tracking>/sub_issues`) and their comments. They say what's done, what's
+  (`gh api repos/snuffish-labs/moonvane/issues/<tracking>/sub_issues`) and their comments. They say what's done, what's
   claimed and what the last session left.
 - **Write down what the next session needs.** Comment on the tracking issue when a lane starts, stops or hits a
   blocker, and on a step's issue when you leave it half done: what's done, what's next, the branch. Tick a step in
@@ -136,7 +136,7 @@ Sessions don't remember each other, and what a conversation knew is gone when it
 When there are more issues or plan steps than one agent should do in a row, one session plans the lanes and agents
 do the work. The planning session writes no code of its own.
 
-1. **List what's open.** Read the issues with the REST API (`gh api "repos/snuffish/kladler/issues?state=open"`);
+1. **List what's open.** Read the issues with the REST API (`gh api "repos/snuffish-labs/moonvane/issues?state=open"`);
    GraphQL is blocked in Claude Code sessions. Leave out pull requests, and look at each feedback screenshot, so the
    brief can say what is wrong.
 2. **Check the claims.** Skip an issue with `in progress` unless its claim is stale: an hour after the label went on,
