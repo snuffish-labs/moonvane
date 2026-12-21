@@ -74,7 +74,7 @@
   flex: none;
   fill: none;
   stroke: currentColor;
-  stroke-width: 1.5;
+  stroke-width: var(--stroke-3);
   stroke-linejoin: round;
 }
 .kd-home-error {
@@ -223,7 +223,7 @@
   margin-top: var(--space-1);
   fill: none;
   stroke: var(--fg-3);
-  stroke-width: 1.2;
+  stroke-width: var(--stroke-1);
 }
 .kd-setup-check[data-ok] svg {
   stroke: var(--success);

@@ -1,4 +1,4 @@
-// SessionHub: Klådler's native session hub combining CardBroker, SurfaceController, Transcript,
+// SessionHub: MoonVane's native session hub combining CardBroker, SurfaceController, Transcript,
 // AgentStatus, Tabs, SettingsController, and SubagentController over AG-UI StreamChunks.
 
 import { randomUUID } from "node:crypto";
@@ -101,7 +101,7 @@ export const MOONVANE_AUTO_ALLOWED_TOOLS: ReadonlySet<string> = new Set([...SURF
 const RUN_ID = /^[A-Za-z0-9_.:-]{1,100}$/;
 const TOKEN_REJECTED = /Not logged in|OAuth access token is invalid|OAuth token has (been revoked|expired)/i;
 const TOKEN_REJECTED_NOTICE =
-  "Claude rejected the token in ~/.claude/settings.api-key.json. Run `claude setup-token`, save the new token there, then restart Klådler.";
+  "Claude rejected the token in ~/.claude/settings.api-key.json. Run `claude setup-token`, save the new token there, then restart MoonVane.";
 
 function capChunk(chunk: StreamChunk): StreamChunk {
   if (chunk.type !== EventType.TOOL_CALL_RESULT) return chunk;
@@ -114,7 +114,7 @@ function isObject(v: unknown): v is Record<string, unknown> {
   return typeof v === "object" && v !== null && !Array.isArray(v);
 }
 
-/** Native Klådler session hub: owns cards, DSL surfaces, transcript, tabs, settings, and subagents. */
+/** Native MoonVane session hub: owns cards, DSL surfaces, transcript, tabs, settings, and subagents. */
 export class SessionHub {
   readonly cards: CardBroker;
   readonly surfaces: SurfaceController;

@@ -1,4 +1,4 @@
-// Klådler: an Electron window around native AG-UI + DSL sessions. The main process runs each session's host in a
+// MoonVane: an Electron window around native AG-UI + DSL sessions. The main process runs each session's host in a
 // utilityProcess in a project folder (src/sessions.ts), serves the renderer itself, and follows each session's cards
 // and surfaces over its process's port so that they reach the user as notifications while the window is hidden.
 
@@ -82,6 +82,7 @@ import {
   devOpsSyncPath,
   hasUserDataDirSwitch,
   KnownFolders,
+  moveKladlerProfile,
   PAGE_ORIGIN,
   PAGE_URL,
   pinnedUserDataDir,
@@ -99,16 +100,28 @@ const sessionHostPath = () => sessionHost(root, app.isPackaged ? process.resourc
 
 /** 1 MB a file, two old files kept: enough for a few days of the main process. */
 const LOG_BYTES = 1_000_000;
-// Pin the profile and log folders (Klådler on macOS despite the ASCII bundle name; kladler on Linux) unless an
-// explicit --user-data-dir isolates the launch.
+// Pin the profile and log folders (MoonVane on macOS, moonvane on Linux) unless an explicit --user-data-dir isolates
+// the launch, after moving Klådler's old folders to those names once (decision 0038).
 const explicitProfile = hasUserDataDirSwitch(process.argv, app.commandLine.hasSwitch("user-data-dir"));
+let profileMoves: { from: string; to: string }[] = [];
+try {
+  profileMoves = moveKladlerProfile(process.platform, app.getPath("appData"), app.getPath("home"), explicitProfile);
+} catch (err) {
+  dialog.showErrorBox(
+    "Couldn't move your Klådler profile",
+    `${err instanceof Error ? err.message : String(err)}\n\nMove the folder by hand, or quit what holds it open, and start again.`,
+  );
+  // Synchronous on purpose: going on would create an empty profile, and the next launch would no longer move the old.
+  process.exit(1);
+}
 const pinnedProfile = pinnedUserDataDir(process.platform, app.getPath("appData"), explicitProfile);
 if (pinnedProfile) app.setPath("userData", pinnedProfile);
 app.setAppLogsPath(
   appLogsDir(process.platform, app.getPath("home"), join(app.getPath("userData"), "logs"), explicitProfile),
 );
 const log = openLog(app.getPath("logs"), "main", LOG_BYTES);
-log.info(`Klådler ${app.getVersion()} started (${process.platform}, Electron ${process.versions.electron})`);
+log.info(`MoonVane ${app.getVersion()} started (${process.platform}, Electron ${process.versions.electron})`);
+for (const { from, to } of profileMoves) log.info(`Moved ${from} to ${to}`);
 
 /** Non-modal runtime error banners pushed to the main window (src/ipc.ts's ErrorsBridge; written in src/preload.cts too). */
 const ERRORS_CHANGED = "errors:changed";
@@ -142,7 +155,7 @@ const showFailure = (title: string, context: string) => shownWith(log, context, 
 for (const event of ["uncaughtException", "unhandledRejection"] as const) {
   process.on(event, (err: unknown) => {
     const id = log.error(event, err);
-    reportError("Klådler hit an error", withErrorId(err instanceof Error ? err.message : String(err), id));
+    reportError("MoonVane hit an error", withErrorId(err instanceof Error ? err.message : String(err), id));
   });
 }
 
@@ -195,7 +208,7 @@ function openFolderInSession(dir: string): void {
   if (!sessions) return;
   sessions
     .start(dir, null)
-    .then(() => showWindow(), showFailure("Klådler couldn't start a session", `starting a session in ${dir}`));
+    .then(() => showWindow(), showFailure("MoonVane couldn't start a session", `starting a session in ${dir}`));
 }
 
 const openFiles = createOpenFileQueue(openFolderInSession);
@@ -212,7 +225,7 @@ app.on("second-instance", (_e, argv, workingDirectory) => {
   const parsed = folderFromSecondInstance(argv, workingDirectory);
   if (!parsed) return;
   if ("error" in parsed) {
-    reportError("Klådler couldn't open the folder", parsed.error);
+    reportError("MoonVane couldn't open the folder", parsed.error);
     return;
   }
   openFiles.receive(parsed.dir);
@@ -245,14 +258,14 @@ async function refreshDockMenu(): Promise<void> {
   }
 }
 
-/** In the profile, beside the logs' folder: the sessions open when Klådler last ran and their workspaces (plan M2, M8). */
+/** In the profile, beside the logs' folder: the sessions open when MoonVane last ran and their workspaces (plan M2, M8). */
 const workspaceStore = new WorkspaceStore({
   file: join(app.getPath("userData"), "open-sessions.json"),
   onChange: (next) => win?.webContents.send(WORKSPACES_CHANGED, next),
   onSaveError: (err) => {
     const id = log.error("saving the open sessions", err);
     reportError(
-      "Klådler can't remember its sessions",
+      "MoonVane can't remember its sessions",
       withErrorId(`They won't come back on the next launch. ${err instanceof Error ? err.message : String(err)}`, id),
     );
   },
@@ -287,7 +300,7 @@ const plans = new Plans({
   onPhaseNext: (step) => win?.webContents.send(PHASE_NEXT, step),
   onRunError: (err) => {
     const id = log.error("following a plan run", err);
-    reportError("Klådler lost track of a plan run", withErrorId(err instanceof Error ? err.message : String(err), id));
+    reportError("MoonVane lost track of a plan run", withErrorId(err instanceof Error ? err.message : String(err), id));
   },
   log,
 });
@@ -313,7 +326,7 @@ function sessionLogOf(id: string): LineLog {
     if (failedOnce) return;
     failedOnce = true;
     reportError(
-      "Klådler can't write a session's log",
+      "MoonVane can't write a session's log",
       withErrorId(err instanceof Error ? err.message : String(err), errorId),
     );
   });
@@ -367,7 +380,7 @@ function sessionsFor(host: string, extra: string[]): Sessions {
       }
       return utilityProcess.fork(host, ["--pool"], {
         stdio: "pipe",
-        serviceName: "kladler session",
+        serviceName: "moonvane session",
         env: {
           ...process.env,
           MOONVANE_PAGE_ORIGIN: PAGE_ORIGIN,
@@ -390,12 +403,12 @@ function sessionsFor(host: string, extra: string[]): Sessions {
           ? `, and the processes it started (${also.join(", ")})`
           : ""
         : `; couldn't end the processes it started, so its Claude Code may still be running: ${also.message}`;
-      const said = `didn't exit within ${KILL_MS / 1000} s of stop, so Klådler sent the pool SIGKILL (pid ${pid})${started}`;
+      const said = `didn't exit within ${KILL_MS / 1000} s of stop, so MoonVane sent the pool SIGKILL (pid ${pid})${started}`;
       log.warn(`session ${id} ${said}`);
       sessionLogOf(id).warn(said);
     },
     onHung: (id) => {
-      const said = `didn't exit within ${KILL_MS / 1000} s of stop while sibling sessions are running, so Klådler detached it without killing the shared pool`;
+      const said = `didn't exit within ${KILL_MS / 1000} s of stop while sibling sessions are running, so MoonVane detached it without killing the shared pool`;
       log.warn(`session ${id} ${said}`);
       sessionLogOf(id).warn(said);
     },
@@ -461,7 +474,7 @@ let panel: BrowserWindow | null = null;
 /** Generation per session for transcript title reads, so a restart or newer read drops older results. */
 const describeGen = new Map<string, number>();
 
-/** Klådler's windows, page serving, context menus, link guards, tray, answer panel and app menu (src/main-windows.ts). */
+/** MoonVane's windows, page serving, context menus, link guards, tray, answer panel and app menu (src/main-windows.ts). */
 const windows = new MainWindows<BrowserWindow, Menu>({
   platform: process.platform,
   appName: app.name,
@@ -600,10 +613,10 @@ function fromPage(e: IpcMainEvent | IpcMainInvokeEvent, appUrl: string): boolean
   );
 }
 
-/** Answers `channel` for Klådler's page only: any other sender gets an error. */
+/** Answers `channel` for MoonVane's page only: any other sender gets an error. */
 function handle(channel: string, fn: (...args: unknown[]) => unknown): void {
   ipcMain.handle(channel, (e, ...args: unknown[]) => {
-    if (!fromPage(e, PAGE_URL)) throw new Error(`${channel} is only for Klådler's page`);
+    if (!fromPage(e, PAGE_URL)) throw new Error(`${channel} is only for MoonVane's page`);
     return fn(...args);
   });
 }
@@ -620,7 +633,7 @@ async function openFeedback(): Promise<void> {
   } catch (err) {
     const id = log.error("taking the window's screenshot for feedback", err);
     reportError(
-      "Klådler could not take a screenshot",
+      "MoonVane could not take a screenshot",
       withErrorId(err instanceof Error ? err.message : String(err), id),
     );
   }
@@ -628,7 +641,7 @@ async function openFeedback(): Promise<void> {
 
 /** The version, and in a build from a checkout (`npm start`) the commit it was built from. */
 async function versionText(): Promise<string> {
-  const version = `Klådler ${app.getVersion()}, ${process.platform} ${process.arch} ${release()}`;
+  const version = `MoonVane ${app.getVersion()}, ${process.platform} ${process.arch} ${release()}`;
   if (app.isPackaged) return version;
   // A build run outside a checkout, or without git, still sends its feedback; the text says why the commit is missing.
   const commit = await new Promise<string>((resolve) =>
@@ -645,7 +658,7 @@ const reviews = new Reviews();
 /** Every active `askHost` utilityProcess (handoffs, Ask phase N, PR reads and PR questions), killed on quit. */
 const readOnlyHosts = new HostRegistry();
 
-/** Forks a host module of Klådler's build in `cwd`, for one ask, passing the active Claude token over IPC. */
+/** Forks a host module of MoonVane's build in `cwd`, for one ask, passing the active Claude token over IPC. */
 function forkHost(path: string, name: string, cwd: string): HostProcess {
   if (!existsSync(path)) throw new Error(`${name} is not built: ${path} is missing. Run npm run vc:build.`);
   const child = readOnlyHosts.track(utilityProcess.fork(path, [], { stdio: "pipe", serviceName: name, cwd }));
@@ -742,7 +755,7 @@ app.on("browser-window-created", (_, w) => {
   w.webContents.on("did-finish-load", () => settingsStore.onWindowLoaded(w.webContents));
   settingsStore.reduceMotion(w.webContents);
 });
-// A finished turn is seen once any Klådler window is in front: the main one, Settings or the answer panel.
+// A finished turn is seen once any MoonVane window is in front: the main one, Settings or the answer panel.
 app.on("browser-window-focus", () => alerts.onAnyWindowFocused());
 app.on("activate", () => showWindow());
 app.on("will-quit", (e) => quitSequence.onWillQuit(e));
@@ -771,7 +784,7 @@ async function copyDiagnostics(): Promise<void> {
   } catch (err) {
     const id = log.error("copying diagnostics", err);
     reportError(
-      "Klådler could not copy diagnostics",
+      "MoonVane could not copy diagnostics",
       withErrorId(err instanceof Error ? err.message : String(err), id),
     );
   }
@@ -779,7 +792,7 @@ async function copyDiagnostics(): Promise<void> {
 
 let settingsWin: BrowserWindow | null = null;
 
-/** Klådler's settings, key map, Claude Code defaults and window look (src/main-settings.ts). */
+/** MoonVane's settings, key map, Claude Code defaults and window look (src/main-settings.ts). */
 const settingsStore = new MainSettings({
   settingsFile: join(app.getPath("userData"), "settings.json"),
   keysFile: join(app.getPath("userData"), "keys.json"),
@@ -949,14 +962,14 @@ app.whenReady().then(async () => {
       plans.load().catch((err: unknown) => {
         const id = log.error("reading plans.json", err);
         reportError(
-          "Klådler can't read its plan runs",
+          "MoonVane can't read its plan runs",
           withErrorId(err instanceof Error ? err.message : String(err), id),
         );
       }),
       needsYou.loadHistory(Date.now()).catch((err: unknown) => {
         const id = log.error("reading needs-you-history.json", err);
         reportError(
-          "Klådler can't read Needs you's history",
+          "MoonVane can't read Needs you's history",
           withErrorId(`${err instanceof Error ? err.message : String(err)}\n\nIt starts a new one.`, id),
         );
       }),
@@ -977,7 +990,7 @@ app.whenReady().then(async () => {
     const showFailures = (title: string, list: string[]) => {
       // Quitting stops the sessions still starting: that is no failure to show.
       if (list.length === 0 || quitting) return;
-      reportError(title, [...list, "Klådler won't try these again on the next launch."].join("\n\n"));
+      reportError(title, [...list, "MoonVane won't try these again on the next launch."].join("\n\n"));
     };
     // The window doesn't wait for the sessions coming back: they join its sidebar as each one is ready. With none
     // back (including a clean install) it opens on Home, so a session can be started from there.
@@ -1095,7 +1108,7 @@ app.whenReady().then(async () => {
     });
   } catch (err) {
     const id = log.error("starting vc", err);
-    reportError("Klådler could not start vc", withErrorId(err instanceof Error ? err.message : String(err), id), {
+    reportError("MoonVane could not start vc", withErrorId(err instanceof Error ? err.message : String(err), id), {
       fatal: true,
     });
     app.quit();

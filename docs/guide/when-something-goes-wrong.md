@@ -11,7 +11,7 @@ Home lists three checks at the foot of the sidebar (`src/setup-checks.ts`). Hove
 | --- | --- |
 | Claude Code not found | Install Claude Code, so `claude` is in `~/.local/bin` or on your `PATH`, or set `VC_CLAUDE` to it. |
 | Claude Code found, not signed in | Click the check to open Settings › Accounts and paste a token from `claude setup-token`, or fix `~/.claude/settings.api-key.json` as [below](#the-token-file-is-refused). |
-| Session host isn't built | Run `npm run core:build` in Klådler's folder, then start Klådler again. `npm start` builds it for you. |
+| Session host isn't built | Run `npm run core:build` in MoonVane's folder, then start MoonVane again. `npm start` builds it for you. |
 | Alerts: Dock badge (unsigned build) | Nothing to fix. macOS shows no notifications from an unsigned build; the Dock badge and a bounce stand in. |
 | Alerts: no notifications | Turn **Notifications** on in Settings › Needs you & alerts, or the system can't show them. |
 
@@ -31,8 +31,8 @@ wrong:
 ## A session refuses to run
 
 **Refusing to run: Claude Code is using an API key** or **would not use your subscription token** means Claude Code
-would bill something other than your subscription, so Klådler stops before any message goes out (core's
-`assertSubscription`). The message names the source. Klådler already drops `ANTHROPIC_API_KEY` and the cloud provider
+would bill something other than your subscription, so MoonVane stops before any message goes out (core's
+`assertSubscription`). The message names the source. MoonVane already drops `ANTHROPIC_API_KEY` and the cloud provider
 switches from the session's environment, so the source is in Claude Code itself, such as an `apiKeyHelper` in its
 settings. Remove it there, then start the session again.
 
@@ -42,7 +42,7 @@ The session's view shows why, with **Start again**:
 
 - **The end of the session's error output.** Its process ended before it was ready. Read its log, as
   [below](#find-the-logs) says.
-- **Session host didn't say it was ready within 60 s, so Klådler stopped it.** Press **Start again**; if it happens
+- **Session host didn't say it was ready within 60 s, so MoonVane stopped it.** Press **Start again**; if it happens
   again, read its log.
 - **Run `npm run core:build`.** The session host isn't built.
 
@@ -58,18 +58,18 @@ repository's root.
 An error dialog shows a six-character id. The same id is in the logs, with the error's full stack.
 
 1. Choose Help › Reveal logs, or Settings › Advanced › **Reveal logs**.
-2. Open `main.log` for Klådler itself, or `session-<id>.log` for one session's output.
+2. Open `main.log` for MoonVane itself, or `session-<id>.log` for one session's output.
 3. Search for the id.
 
-The logs are in `~/Library/Logs/Klådler` on macOS and `~/.config/kladler/logs` on Linux
+The logs are in `~/Library/Logs/MoonVane` on macOS and `~/.config/moonvane/logs` on Linux
 ([decision 0005](../decisions/0005-own-log-files.md)).
 
 ## Send feedback
 
-1. Press ⇧⌘F, or choose Help › Send feedback…. Klådler takes a picture of the window.
+1. Press ⇧⌘F, or choose Help › Send feedback…. MoonVane takes a picture of the window.
 2. Mark what is wrong on the picture, and write what happened.
-3. Send it. Klådler saves the report in the `feedback` folder of its [profile](../reference/profile.md), then files
-   it as an issue on `snuffish/kladler` with your own `gh` login
+3. Send it. MoonVane saves the report in the `feedback` folder of its [profile](../reference/profile.md), then files
+   it as an issue on `snuffish-labs/moonvane` with your own `gh` login
    ([decision 0014](../decisions/0014-feedback-goes-to-a-folder-and-an-issue.md)).
 
 Without `gh`, or when GitHub refuses, the report is still saved and the status bar says why. Your home folder shows

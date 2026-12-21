@@ -1,4 +1,4 @@
-// Klådler's minimal sandboxed preload for the menu-bar answer panel (panel.html).
+// MoonVane's minimal sandboxed preload for the menu-bar answer panel (panel.html).
 // Exposes only sessions list, Needs you queue/answer/open, and PR comments subscription.
 
 import electron = require("electron");

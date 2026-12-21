@@ -1,4 +1,4 @@
-// Markdown lint for Klådler's docs (decision 0015). The rules follow docs/style.md.
+// Markdown lint for MoonVane's docs (decision 0015). The rules follow docs/style.md.
 {
   "config": {
     "default": true,

@@ -12,7 +12,7 @@ const LOG_LINES = 60;
 export function diagnostics(versions: Versions, sessions: SessionInfo[], logsDir: string, mainLog: string): string {
   const tail = mainLog.trimEnd().split("\n").slice(-LOG_LINES);
   return [
-    `Klådler ${versions.app}`,
+    `MoonVane ${versions.app}`,
     `Electron ${versions.electron}, Chrome ${versions.chrome}, Node ${versions.node}`,
     versions.os,
     "",

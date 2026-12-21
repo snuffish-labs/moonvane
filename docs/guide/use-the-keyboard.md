@@ -1,6 +1,6 @@
 # Use the keyboard
 
-Move through Klådler without the mouse: open any view with Space, click anything with F and run commands with `:`.
+Move through MoonVane without the mouse: open any view with Space, click anything with F and run commands with `:`.
 These Vim-style keys are on by default ([decision 0016](../decisions/0016-vim-style-keys.md)); Settings › Vim turns
 them off. Every key is listed in [Keyboard shortcuts](../reference/keys.md). Keys are written for the Mac; on Linux,
 Ctrl stands in for ⌘.
@@ -60,7 +60,9 @@ Press `?`. The sheet opens on the tab for the view behind it. Type to search eve
 through the tabs. **Keyboard settings** opens Settings › Keyboard.
 
 In a teammate's pull request, the review's foot lists only the keys for what has the focus: a suggestion, a diff
-line's +, the walkthrough or the chapters. It ends with `?`, whose **Pull request review** tab lists them all.
+line's +, the walkthrough or the chapters. It ends with `?`, whose **Pull request review** tab lists them all, with
+the motions that move through the diffs: ]c to the next change, ]t to the next thread, ]f to the next file and the
+others in [Review a teammate's pull request](review-a-teammates-pr.md).
 
 ## Change the keys
 

@@ -1,4 +1,4 @@
-// Native Klådler SessionView: combines ChatColumn (with inline surfaces) and a resizable SurfaceStage pane.
+// Native MoonVane SessionView: combines ChatColumn (with inline surfaces) and a resizable SurfaceStage pane.
 
 import type { CardAnswer, ImageInput } from "@moonvane/core/protocol";
 import type { UIMessage } from "@tanstack/ai";
@@ -79,7 +79,7 @@ export type SessionViewProps = {
   startingOverlay?: ReactNode;
 };
 
-/** Native Klådler session view with resizable split between ChatColumn and SurfaceStage. */
+/** Native MoonVane session view with resizable split between ChatColumn and SurfaceStage. */
 export function SessionView({
   sessionId,
   client,

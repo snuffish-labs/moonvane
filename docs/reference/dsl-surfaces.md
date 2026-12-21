@@ -1,6 +1,6 @@
 # DSL surfaces
 
-The primitives, actions, AG-UI events, tools, storage files and reply format for Klådler's native DSL surfaces
+The primitives, actions, AG-UI events, tools, storage files and reply format for MoonVane's native DSL surfaces
 ([decision 0033](../decisions/0033-agui-dsl-surfaces.md)). Sources: `packages/dsl/src/schema.ts`,
 `packages/dsl/src/reply.ts`, `packages/core/src/surfaces/agui-events.ts`, `packages/core/src/surfaces/feature.ts` and
 `packages/core/src/surfaces/history-store.ts`.
@@ -36,7 +36,7 @@ Every primitive accepts the universal modifiers `id`, `gap` (`none`, `xs`, `sm`,
 | --- | --- | --- |
 | `text` | `role` (`title`, `heading`, `body`, `muted`, `mono`), `value` | Leaf. Supports double-click copy editing when `editable=true`. |
 | `badge` | `label`, `value` | Leaf. Compact status tag. |
-| `icon` | `name` | Leaf. Named glyph from Klådler's surface icon set. |
+| `icon` | `name` | Leaf. Named glyph from MoonVane's surface icon set. |
 | `button` | `label`, `icon`, `variant` (`primary`, `outline`, `ghost`, `danger`), `kbd`, `tooltip`, `disabled`, `on-click` | Leaf. Supports double-click label editing when `editable=true`. |
 | `input` | `bind`, `label`, `placeholder`, `multiline` | Leaf. Text field bound to `$ui.*`. |
 | `toggle` | `bind`, `label` | Leaf. Boolean switch bound to `$ui.*`. |
@@ -90,12 +90,12 @@ helpers `count()`, `empty()`, `contains()` and `lower()`. Variable roots are `$d
 
 | Tool | Role |
 | --- | --- |
-| `surface_open` | Parses and validates a `surface` block, emits `kladler.surface.open` and blocks when `wait` is true. |
-| `surface_patch` | Applies a `patch` block (`data /path = val`, `set @id.prop val`, `append @id { ... }`, `replace @id { ... }`, `remove @id`) and emits `kladler.surface.patch` and RFC-6902 `STATE_DELTA`. |
-| `surface_close` | Closes an open surface and emits `kladler.surface.close`. |
+| `surface_open` | Parses and validates a `surface` block, emits `moonvane.surface.open` and blocks when `wait` is true. |
+| `surface_patch` | Applies a `patch` block (`data /path = val`, `set @id.prop val`, `append @id { ... }`, `replace @id { ... }`, `remove @id`) and emits `moonvane.surface.patch` and RFC-6902 `STATE_DELTA`. |
+| `surface_close` | Closes an open surface and emits `moonvane.surface.close`. |
 
 Custom AG-UI event names live in `SURFACE_EVENT` (`packages/core/src/surfaces/agui-events.ts`):
-`kladler.surface.open`, `kladler.surface.patch`, `kladler.surface.close` and `kladler.surface.snapshot`. Replies and
+`moonvane.surface.open`, `moonvane.surface.patch`, `moonvane.surface.close` and `moonvane.surface.snapshot`. Replies and
 clicks go the other way as inbound `surface-reply` and `surface-action` messages (`packages/core/src/protocol.ts`),
 not as `CUSTOM` chunks; `SurfaceController.handleMessage` (`packages/core/src/surfaces/controller.ts`) hands them to the
 broker.
@@ -128,17 +128,24 @@ broker.
   shows the old surface with its own data. Diff compares each node's args and props with their `$data` bindings
   resolved, a `when` by whether it shows, and a node inside `each` with the loop's data, so a node whose shown data changed is marked changed. A node without
   an `id` gets one from its place under the surface (`billing-v1.frame-0`), so Diff matches it across revisions by
-  that place without the surface id, and a revision under a new surface id doesn't show it as removed and added. A surface reopened under its own id carries
+  that place without the surface id, and a revision under a new surface id doesn't show it as removed and added. Nor does it count the surface itself as
+  added. A surface reopened under its own id carries
   no reply. `SurfaceRenderer` then starts the draft with that reply's token changes for tokens the new surface still
   declares at another value, and lists its comments, copy edits, note and carried token changes above the surface.
   Each comment and edit shows what the revision did to its element, the data it shows or anything inside it: Changed,
-  Removed or Not changed. Reset tokens drops the carried token changes. History's read-only replay shows neither.
-- **Persistence.** `SessionHub` appends surface snapshots and outcomes to `~/.kladler/surfaces/<sessionId>.jsonl`
+  Removed or Not changed. A comment on an item inside `each` (`@row[1]`) compares that item: it's found in the new
+  data as a draft comment follows its item (see *Reply DSL*), and is Changed when its data or the node changed. An item
+  that can't be found is Changed while the new list has an item at its index, and Removed when it doesn't. Reset
+  tokens drops the carried token changes. History's read-only replay shows neither.
+- **Persistence.** `SessionHub` appends surface snapshots and outcomes to `~/.moonvane/surfaces/<sessionId>.jsonl`
   (override with `MOONVANE_SURFACES_DIR`, `packages/core/src/surfaces/history-store.ts`). Reopening a session rehydrates
   closed surface history; History (`src/renderer/history/HistoryView.tsx`) replays recorded surfaces in read-only mode.
 - **Reply DSL.** Blocking replies serialize with `serializeReply` (`packages/dsl/src/reply.ts`) into a `reply "<id>"`
   block carrying `pick`, `mix`, `field`, `edit @id "old" -> "new"`, `pin`, `comment @id "..."`,
-  `comment @id:start-end "..."`, `token --name "value"`, `action` and `note`. A comment target inside `each` adds
-  the item's `$index` after the id, such as `comment @snippet[1]:4-6 "..."`, so every item has its own target. The
-  index is the item's place in the data when the reply is sent. A revision's *Your reply to* list shows such a comment
-  without Changed or Not changed.
+  `comment @id:start-end "..."`, `token --name "value"`, `action` and `note`. A comment or copy edit target inside
+  `each` adds the item's `$index` after the id, such as `comment @snippet[1]:4-6 "..."` or
+  `edit @label[1] "Beta" -> "Gamma"`, so every item has its own target and an edit changes only its item. The index
+  is the item's place in the data when the reply is sent: when a `surface_patch` changes the data, a draft
+  comment or copy edit follows its item to its new index. The item is found at the same index if it's unchanged there, else as the
+  one equal item, else as the one item with the same `id` field. A comment or edit whose item can't be found that way moves
+  to *Detached comments and edits* above the surface, which the reply leaves out and Discard clears.

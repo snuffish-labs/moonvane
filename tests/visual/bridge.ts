@@ -29,7 +29,7 @@ export type BridgeData = {
   answer?: string;
   /** The plan each session runs a phase of, by session id. */
   plans?: Record<string, PlanView>;
-  /** The phase each session ended, with Klådler's checks, by session id. */
+  /** The phase each session ended, with MoonVane's checks, by session id. */
   phasesDone?: Record<string, PhaseDone>;
   /** History's plans run as phases; none without. */
   pastPlans?: PastPlan[];
@@ -191,7 +191,7 @@ export function installBridge(data: BridgeData): void {
       return () => {};
     },
     onWorkingSpinner: (fn) => {
-      fn("turn");
+      fn("orbit");
       return () => {};
     },
     onVimKeys: (fn) => {
@@ -276,7 +276,8 @@ export function installBridge(data: BridgeData): void {
       },
       send: refused,
       ask: () => {
-        if (data.feedbackShot) openFeedback?.(data.feedbackShot, "~/.config/kladler/feedback", "snuffish/kladler");
+        if (data.feedbackShot)
+          openFeedback?.(data.feedbackShot, "~/.config/moonvane/feedback", "snuffish-labs/moonvane");
       },
     },
   };

@@ -1,4 +1,4 @@
-// Claude Code Stop hook: an agent can't end its turn while Klådler's typecheck or lint fails on its changes.
+// Claude Code Stop hook: an agent can't end its turn while MoonVane's typecheck or lint fails on its changes.
 // Exit 2 hands the output back to the agent to fix; a second stop in a row is let through to avoid a loop.
 import { execFileSync, execSync } from "node:child_process";
 import { readFileSync } from "node:fs";

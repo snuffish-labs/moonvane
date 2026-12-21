@@ -109,13 +109,13 @@ export function parseAnswerArg(
   msg: unknown,
 ): { sessionId: string; answer: AnswerMsg | SurfaceReplyMsg } {
   const answer = answerMsgOf(msg) ?? surfaceReplyMsgOf(msg);
-  if (typeof sessionId !== "string" || !answer) throw new Error("Klådler got an answer it can't read.");
+  if (typeof sessionId !== "string" || !answer) throw new Error("MoonVane got an answer it can't read.");
   return { sessionId, answer };
 }
 
 /** A card id the page sent to `needs-you:undo`. */
 export function parseUndoCardId(cardId: unknown): string {
-  if (typeof cardId !== "string") throw new Error("Klådler got an undo it can't read.");
+  if (typeof cardId !== "string") throw new Error("MoonVane got an undo it can't read.");
   return cardId;
 }
 
@@ -163,7 +163,7 @@ export interface ServePullsDeps<HandleEvent> {
   openExternal: (url: string) => Promise<void>;
 }
 
-/** The PR inbox for Klådler's page; the pushes on `pulls:changed` follow. Each value is checked here, at the edge. */
+/** The PR inbox for MoonVane's page; the pushes on `pulls:changed` follow. Each value is checked here, at the edge. */
 export function servePulls<HandleEvent>(deps: ServePullsDeps<HandleEvent>): void {
   const { ipcMain, handle, fromPage, fromPanel, devOps, knownFolders, repoFileLink, repoCheckouts, openExternal } =
     deps;
@@ -179,7 +179,7 @@ export function servePulls<HandleEvent>(deps: ServePullsDeps<HandleEvent>): void
     return devOps.reReview(key, text);
   });
   ipcMain.handle(PULLS_COMMENTS, (e) => {
-    if (!fromPage(e) && !fromPanel(e)) throw new Error(`${PULLS_COMMENTS} is only for Klådler's page`);
+    if (!fromPage(e) && !fromPanel(e)) throw new Error(`${PULLS_COMMENTS} is only for MoonVane's page`);
     return devOps.comments();
   });
   handle(PULLS_SEEN, (value) => devOps.seen(pullKeyOf(value)));
@@ -271,7 +271,7 @@ export interface ServeUsageDeps {
   now?: () => number;
 }
 
-/** The Klådler settings and daily spend the main window reads; the Settings window owns the rest. */
+/** The MoonVane settings and daily spend the main window reads; the Settings window owns the rest. */
 export function serveUsage(deps: ServeUsageDeps): void {
   const { handle, settings, spend } = deps;
   const now = deps.now ?? (() => Date.now());
@@ -358,7 +358,7 @@ export function serveNeedsYou<HandleEvent extends FrameEvent>(deps: ServeNeedsYo
 
   const refuse = (e: HandleEvent, what: string): never => {
     log.warn(`refused ${what} to ${e.senderFrame?.url ?? "a frame that is gone"}`);
-    throw new Error(`Klådler refused ${what}: it may come only from its window.`);
+    throw new Error(`MoonVane refused ${what}: it may come only from its window.`);
   };
 
   ipcMain.handle(NEEDS_YOU_GET, (e) =>

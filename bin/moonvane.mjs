@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// `moonvane [folder]` CLI launcher (MM6c): resolves a folder against cwd and opens Klådler there.
+// `moonvane [folder]` CLI launcher (MM6c): resolves a folder against cwd and opens MoonVane there.
 
 import { spawn } from "node:child_process";
 import { homedir } from "node:os";

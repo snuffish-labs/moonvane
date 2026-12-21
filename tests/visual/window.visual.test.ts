@@ -407,7 +407,7 @@ describe("dragging a session", () => {
 describe("home's folder list", () => {
   it("keeps each folder on one line, as wide as the composer, with the full path on hover", async () => {
     const clone =
-      "/Users/me/Library/Application Support/Klådler/pull-clones/grutbildning/2c3e59ac-af1b-44a8-9e78-5715c2df44a6-pr-19574";
+      "/Users/me/Library/Application Support/MoonVane/pull-clones/grutbildning/2c3e59ac-af1b-44a8-9e78-5715c2df44a6-pr-19574";
     const folders: PastSession[] = [
       {
         sessionId: "0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a20",
@@ -627,7 +627,7 @@ describe("a session that is starting", () => {
     ["latte", "light", 1000],
     ["latte", "light", 700],
   ] as const)(
-    "lays the starting state over the whole session view in %s (%s) at %ipx, the view under it taking no keys until it lifts",
+    "lays the starting state over the whole session view and the plan strip in %s (%s) at %ipx, the view under it taking no keys until it lifts",
     async (mode, colorScheme, width) => {
       const page = await browser.newPage({
         viewport: { width, height: 700 },
@@ -658,16 +658,146 @@ describe("a session that is starting", () => {
       expect(Math.abs(over.x + over.width / 2 - (box.x + box.width / 2))).toBeLessThanOrEqual(1);
       expect(Math.abs(over.y + over.height / 2 - (box.y + box.height / 2))).toBeLessThanOrEqual(1);
       expect(await view.locator(".kd-session-split").evaluate((el: HTMLElement) => el.inert)).toBe(true);
+      // The plan strip above the view is outside it, so it has a scrim of its own: Hand off is under it and takes no
+      // click or focus until the session is ready.
+      const strip = page.getByRole("region", { name: "Plan", includeHidden: true });
+      const handOff = strip.locator("button", { hasText: "Hand off" });
+      const hit = () =>
+        handOff.evaluate((el: HTMLElement) => {
+          const r = el.getBoundingClientRect();
+          return el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+        });
+      expect(await strip.evaluate((el: HTMLElement) => el.inert)).toBe(true);
+      expect(await hit()).toBe(false);
+      const [stripScrim, viewScrim] = await Promise.all([
+        strip.evaluate((el) => getComputedStyle(el, "::after").backgroundColor),
+        view.locator(".kd-session-starting").evaluate((el) => getComputedStyle(el).backgroundColor),
+      ]);
+      expect(stripScrim).toBe(viewScrim);
       // Once Claude Code is ready, the starting state lifts and focus goes to the message box it kept from the keys.
       await page.evaluate('say({ type: "auth", auth: "subscription" })');
       await card.waitFor({ state: "detached" });
       await page.waitForFunction("document.activeElement?.matches(\"[data-session='1'] textarea\")");
+      expect(await strip.evaluate((el: HTMLElement) => el.inert)).toBe(false);
+      expect(await hit()).toBe(true);
       await page.addScriptTag({ content: axe.source });
       const results = (await page.evaluate("axe.run(document)")) as axe.AxeResults;
       const issues = results.violations.filter((v) => v.impact === "serious" || v.impact === "critical");
       await page.close();
       expect(errors).toEqual([]);
       expect(issues.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
+    },
+    60_000,
+  );
+
+  // A plan session, so the Plan pane shows beside the view, with a handoff main would write.
+  const planned: BridgeData = {
+    ...data,
+    plans: {
+      "1": {
+        file: "docs/plan.md",
+        path: "/Users/me/Projects/shop/web/docs/plan.md",
+        title: "Checkout rewrite",
+        phases: ["Map the cart", "Payment service", "Checkout UI"].map((name, i) => ({
+          number: i + 1,
+          name,
+          done: i < 1,
+        })),
+        current: 2,
+        handoffs: [{ number: 1, file: "/Users/me/Projects/shop/web/docs/handoffs/1-to-2.md", tokens: 318_000 }],
+        error: null,
+      },
+    },
+    handoff: {
+      file: "/Users/me/Projects/shop/web/docs/handoffs/2-to-3.md",
+      title: "Checkout rewrite",
+      from: 2,
+      to: 3,
+      outline: {
+        goal: "Rewrite checkout as three steps.",
+        done: "Added idempotency keys to PaymentGateway.",
+        decisions: [],
+        didntWork: [],
+        next: ["Build the Checkout UI step."],
+        readFirst: ["src/payments/gateway.ts"],
+        questions: [],
+      },
+      checks: {
+        branch: "checkout/payments",
+        commit: "a41c9e2",
+        uncommitted: 0,
+        tokens: 612_000,
+        tests: { command: "npm test", passed: true, count: 212, at: now - 60_000 },
+        pull: null,
+      },
+    },
+  };
+
+  it.each([
+    ["mocha", "dark"],
+    ["latte", "light"],
+  ] as const)(
+    "keeps the handoff sheet shut and the Plan pane under the scrim in %s (%s) until the session is ready",
+    async (mode, colorScheme) => {
+      const page = await browser.newPage({
+        viewport: { width: 1200, height: 700 },
+        colorScheme,
+        reducedMotion: "reduce",
+        userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)",
+      });
+      const errors: string[] = [];
+      page.on("pageerror", (e) => errors.push(e.message));
+      await page.addInitScript(installBridge, planned);
+      await page.goto(url);
+      await page.evaluate("document.fonts.ready");
+      await page.keyboard.press("Meta+1");
+      const view = page.locator("[data-session='1'] .kd-session-view");
+      const card = view.locator(".kd-starting");
+      await card.waitFor();
+      const pane = page.locator(".kd-plan-pane");
+      await pane.waitFor();
+      await page.screenshot({ path: resolve(shots, `window-session-starting-plan-${mode}.png`) });
+      // Each handoff the sheet asks main for, counted as it is asked, so a key that did nothing shows at once.
+      await page.evaluate(`{
+        window.handoffWrites = 0;
+        const write = window.moonvane.handoff.write;
+        window.moonvane.handoff.write = (id) => (window.handoffWrites++, write(id));
+      }`);
+      const writes = () => page.evaluate("window.handoffWrites");
+
+      // The Plan pane sits beside the view, outside it, so it has a scrim of its own and takes no clicks.
+      expect(await pane.evaluate((el: HTMLElement) => el.inert)).toBe(true);
+      const [paneScrim, viewScrim] = await Promise.all([
+        pane.evaluate((el) => getComputedStyle(el, "::after").backgroundColor),
+        view.locator(".kd-session-starting").evaluate((el) => getComputedStyle(el).backgroundColor),
+      ]);
+      expect(paneScrim).toBe(viewScrim);
+      // ⇧⌘H, a window key, opens no sheet while the session starts.
+      await page.keyboard.press("Meta+Shift+h");
+      expect(await writes()).toBe(0);
+      // Nor does Hand off in the menu of its row, the plan's, which is off.
+      await page
+        .getByRole("navigation", { name: "Sessions" })
+        .getByRole("button", { name: /Checkout rewrite/ })
+        .click({
+          button: "right",
+        });
+      const item = page.getByRole("menuitem", { name: /^Hand off/ });
+      expect(await item.getAttribute("aria-disabled")).toBe("true");
+      await item.click({ force: true });
+      expect(await writes()).toBe(0);
+      await page.keyboard.press("Escape");
+      await item.waitFor({ state: "detached" });
+
+      // Once Claude Code is ready, the pane takes clicks again and ⇧⌘H opens the sheet.
+      await page.evaluate('say({ type: "auth", auth: "subscription" })');
+      await card.waitFor({ state: "detached" });
+      expect(await pane.evaluate((el: HTMLElement) => el.inert)).toBe(false);
+      await page.keyboard.press("Meta+Shift+h");
+      await page.getByRole("dialog", { name: /Hand off/ }).waitFor();
+      expect(await writes()).toBe(1);
+      await page.close();
+      expect(errors).toEqual([]);
     },
     60_000,
   );

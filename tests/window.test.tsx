@@ -533,6 +533,21 @@ describe("a session row's right-click menu", () => {
     expect(actions.backToCli).toHaveBeenCalledExactlyOnceWith("a");
   });
 
+  it("has Hand off off for a session that is starting", () => {
+    const { actions } = menuWin({
+      rows: oneRowEach([entry("a", "kladler"), { ...entry("b", "dotfiles"), starting: true }]),
+    });
+    open("dotfiles");
+    const handOff = screen.getByRole("menuitem", { name: /^Hand off/ });
+    expect(handOff.getAttribute("aria-disabled")).toBe("true");
+    fireEvent.click(handOff);
+    expect(actions.handOff).not.toHaveBeenCalled();
+    fireEvent.pointerDown(document.body);
+    open("kladler");
+    choose("Hand off");
+    expect(actions.handOff).toHaveBeenCalledExactlyOnceWith("a");
+  });
+
   it("places the right-clicked session beside, below or as a tab of the shown one, as V, S and T do", async () => {
     const { onPanes } = menuWin();
     for (const [item, zone] of [

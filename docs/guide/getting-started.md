@@ -6,7 +6,7 @@ change reviewed. It takes about ten minutes. Keys are written for the Mac; on Li
 ## What you need
 
 - macOS or Linux, Node 22 (the version in `.nvmrc`) and git.
-- A clone of this repository: `git clone https://github.com/snuffish/kladler`.
+- A clone of this repository: `git clone https://github.com/snuffish-labs/moonvane`.
 - Claude Code installed, so `claude` is in `~/.local/bin` or on your `PATH`.
 - A folder to try it on: a small git repository you don't mind Claude editing.
 
@@ -15,14 +15,14 @@ change reviewed. It takes about ten minutes. Keys are written for the Mac; on Li
 Sessions use your Claude subscription, not an API key. Run `claude setup-token` in a terminal and copy the token it
 prints. Then either:
 
-- Open Klådler, open **Settings › Accounts** (⌘,), paste the token into **Subscription token**, and press **Save
-  token**. Klådler checks it with Claude Code and encrypts it with your system's keychain (`claude-token.json`).
+- Open MoonVane, open **Settings › Accounts** (⌘,), paste the token into **Subscription token**, and press **Save
+  token**. MoonVane checks it with Claude Code and encrypts it with your system's keychain (`claude-token.json`).
 - Or save it in `~/.claude/settings.api-key.json` as `{"env": {"CLAUDE_CODE_OAUTH_TOKEN": "<the token>"}}` and run
-  `chmod 600 ~/.claude/settings.api-key.json`. Klådler falls back to this file when no keychain token is saved.
+  `chmod 600 ~/.claude/settings.api-key.json`. MoonVane falls back to this file when no keychain token is saved.
 
 Claude Code never passes this token to the commands it runs.
 
-## 2. Build and start Klådler
+## 2. Build and start MoonVane
 
 From the repository root:
 
@@ -31,7 +31,7 @@ npm ci
 npm start
 ```
 
-`npm start` builds Klådler and its workspace packages first, so the first start takes longer. The first time, Klådler
+`npm start` builds MoonVane and its workspace packages first, so the first start takes longer. The first time, MoonVane
 asks for a project folder. Press Cancel: this tutorial starts from home instead.
 
 ![Home in Mocha: the message box with Choose folder, mode, model and Start, the folders from your Claude Code history, and the three setup checks at the foot of the sidebar](images/home.png#gh-dark-mode-only)
@@ -41,7 +41,7 @@ You should see **What should Claude work on?** with a message box, and three set
 Each check should show a tick:
 
 - **Claude Code found, signed in.** If it says "not found" or "not signed in", hover it for what to do.
-- **Session host ready.** If not, run `npm run core:build` and start Klådler again.
+- **Session host ready.** If not, run `npm run core:build` and start MoonVane again.
 - **Alerts.** An unsigned build on a Mac shows "Dock badge (unsigned build)" without a tick. That is expected: the
   Dock badge and a bounce stand in for notifications until the app is packaged.
 
@@ -52,7 +52,7 @@ Each check should show a tick:
 2. Type a small task that needs a command, for example: "Add a short CONTRIBUTING.md, then run the tests."
 3. Press **Start** (⌘↵).
 
-If the folder has its own hooks, MCP servers or project settings, Klådler shows what trusting it would load first.
+If the folder has its own hooks, MCP servers or project settings, MoonVane shows what trusting it would load first.
 Read it, then press **Trust and load** (⌘↵) or **User settings only**.
 
 A row for the session appears under `WORKSPACES` in the sidebar, and its chat opens across the window. When Claude opens
@@ -87,7 +87,7 @@ Once Claude has written the file:
 
 ## 6. Quit and come back
 
-Quit Klådler (⌘Q) and run `npm start` again. The sessions that were open come back where they were, conversation
+Quit MoonVane (⌘Q) and run `npm start` again. The sessions that were open come back where they were, conversation
 included, since each one resumes its Claude Code session.
 
 ## Where to go next

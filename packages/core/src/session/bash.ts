@@ -1,4 +1,4 @@
-// User `! <cmd>` shell command runner for Klådler sessions.
+// User `! <cmd>` shell command runner for MoonVane sessions.
 
 import { spawn } from "node:child_process";
 import type { BashResult } from "../protocol.js";

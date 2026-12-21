@@ -27,8 +27,8 @@ export async function readJsonFile(file: string): Promise<unknown> {
  * `mode`, the file gets exactly that mode.
  */
 export async function writeJsonAtomic(file: string, data: unknown, mode?: number): Promise<void> {
-  // Named for Klådler, since Claude Code's own settings folder is shared with other tools.
-  const tmp = `${file}.kladler.tmp`;
+  // Named for MoonVane, since Claude Code's own settings folder is shared with other tools.
+  const tmp = `${file}.moonvane.tmp`;
   await writeFile(tmp, `${JSON.stringify(data, null, 2)}\n`, mode === undefined ? {} : { mode });
   // writeFile's mode passes through the umask and leaves a leftover file's mode as it was.
   if (mode !== undefined) await chmod(tmp, mode);

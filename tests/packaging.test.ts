@@ -8,10 +8,11 @@ const root = resolve(import.meta.dirname, "..");
 const read = (...parts: string[]) => readFileSync(join(root, ...parts), "utf8");
 
 describe("packaging configuration and release gate", () => {
-  it("uses ASCII productName with Klådler display name, disables runAsNode, excludes sourcemaps, and stages core extraResources", () => {
+  it("uses the ASCII productName MoonVane with no separate display name, disables runAsNode, excludes sourcemaps, and stages core extraResources", () => {
     const builder = read("electron-builder.yml");
-    expect(builder).toMatch(/^productName:\s+Kladler$/m);
-    expect(builder).toMatch(/^\s+CFBundleDisplayName:\s+Klådler$/m);
+    expect(builder).toMatch(/^productName:\s+MoonVane$/m);
+    expect(builder).toMatch(/^appId:\s+com\.snuffish\.moonvane$/m);
+    expect(builder).not.toContain("CFBundleDisplayName");
     expect(builder).toMatch(/^\s+runAsNode:\s+false$/m);
     expect(builder).toContain("- dist/**");
     expect(builder).toContain('- "!dist/**/*.map"');
@@ -39,7 +40,7 @@ describe("packaging configuration and release gate", () => {
     expect(existsSync(join(root, "src", "preload-panel.cts"))).toBe(true);
   });
 
-  it("cleans dist before building, builds Klådler and core-deps before electron-builder, and keeps renderer-only deps out of dependencies", () => {
+  it("cleans dist before building, builds MoonVane and core-deps before electron-builder, and keeps renderer-only deps out of dependencies", () => {
     const pkg = JSON.parse(read("package.json")) as {
       scripts?: Record<string, string>;
       dependencies?: Record<string, string>;
@@ -60,10 +61,9 @@ describe("packaging configuration and release gate", () => {
     const workflow = read(".github", "workflows", "package.yml");
     // runAsNode: false disables ELECTRON_RUN_AS_NODE on the packaged binary.
     expect(workflow).not.toContain("ELECTRON_RUN_AS_NODE");
-    // macOS bundle uses ASCII Kladler.app (issue 566).
-    expect(workflow).toContain("release/mac-arm64/Kladler.app/Contents/MacOS/Kladler");
-    expect(workflow).toContain("release/mac-arm64/Kladler.app/Contents/Resources");
-    expect(workflow).not.toContain("Klådler.app");
+    // macOS bundle uses ASCII MoonVane.app (issue 566).
+    expect(workflow).toContain("release/mac-arm64/MoonVane.app/Contents/MacOS/MoonVane");
+    expect(workflow).toContain("release/mac-arm64/MoonVane.app/Contents/Resources");
     // Copies packaged output outside the repo once and runs all probes against the isolated copy.
     expect(workflow).toContain("ISOLATED_EXE");
     expect(workflow).toContain("ISOLATED_RES");
@@ -123,7 +123,7 @@ describe("packaging configuration and release gate", () => {
         encoding: "utf8",
       });
       expect(withCore.status).not.toBe(0);
-      expect(withCore.stderr).toContain("runs only as Klådler's utilityProcess");
+      expect(withCore.stderr).toContain("runs only as MoonVane's utilityProcess");
       expect(withCore.stderr).not.toContain("ERR_MODULE_NOT_FOUND");
     } finally {
       rmSync(stage, { recursive: true, force: true });

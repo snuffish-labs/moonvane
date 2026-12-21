@@ -1,4 +1,4 @@
-// Klådler's Claude subscription token: kept encrypted in the profile via Electron's `safeStorage`, falling back to
+// MoonVane's Claude subscription token: kept encrypted in the profile via Electron's `safeStorage`, falling back to
 // `~/.claude/settings.api-key.json`. Main holds it and never sends the token back to a page. No Electron import:
 // main passes `safeStorage` and `checkClaudeAccount` in, and tests pass fakes.
 
@@ -7,7 +7,7 @@ import { rm } from "node:fs/promises";
 import { AuthError, type ClaudeAccount, DEFAULT_TOKEN_FILE, loadToken } from "@moonvane/core/env";
 import { isObject, readJsonFile, writeJsonAtomic } from "@moonvane/core/json-file";
 
-/** Where Klådler's active Claude subscription token came from. */
+/** Where MoonVane's active Claude subscription token came from. */
 export type ClaudeTokenSource = "keychain" | "file";
 
 /** What Settings › Accounts shows for Claude: signed in (and via what), signed out, or why it failed. */
@@ -44,15 +44,20 @@ export function claudeTokenFile(file: string, crypt: TokenCrypt): TokenFile {
       const data = await readJsonFile(file);
       if (data === undefined) return null;
       if (!isObject(data) || typeof data.token !== "string") {
-        throw new Error(`${file} is not a Klådler Claude token file`);
+        throw new Error(`${file} is not a MoonVane Claude token file`);
       }
-      const { result } = await crypt.decryptStringAsync(Buffer.from(data.token, "base64"));
+      // The keychain key is named after the app, so a token kept before the rename to MoonVane may not decrypt.
+      const { result } = await crypt.decryptStringAsync(Buffer.from(data.token, "base64")).catch((err: unknown) => {
+        throw new Error(
+          `The saved Claude token can't be decrypted (${err instanceof Error ? err.message : String(err)}). Paste it again in Settings › Accounts.`,
+        );
+      });
       return claudeTokenOf(result);
     },
     async write(token: string): Promise<void> {
       if (!(await crypt.isAsyncEncryptionAvailable())) {
         throw new Error(
-          "This system has no keychain Klådler can keep a token in. Put the token in ~/.claude/settings.api-key.json (chmod 600) instead.",
+          "This system has no keychain MoonVane can keep a token in. Put the token in ~/.claude/settings.api-key.json (chmod 600) instead.",
         );
       }
       const encrypted = (await crypt.encryptStringAsync(token)).toString("base64");
@@ -74,7 +79,7 @@ const MISSING_TOKEN_MSG =
   "No Claude subscription token saved. Paste one from `claude setup-token` in Settings › Accounts, or put it in ~/.claude/settings.api-key.json.";
 
 /**
- * Owns Klådler's encrypted Claude subscription token (`claude-token.json`) with fallback to
+ * Owns MoonVane's encrypted Claude subscription token (`claude-token.json`) with fallback to
  * `~/.claude/settings.api-key.json`, keeping the decrypted token in memory for synchronous session/host starts.
  */
 export class ClaudeAccountStore {

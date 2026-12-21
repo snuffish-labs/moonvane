@@ -70,3 +70,18 @@ export function readSettles(key: string): PostSettle[] {
 export function writeSettles(key: string, settles: PostSettle[]): void {
   writeAll(SETTLES, isSettle, key, settles);
 }
+
+/** The context rail's ticked checks (RX11), kept with the drafts so a reload keeps them; each is its chapter and item. */
+const CHECKS = "kladler.pullChecks";
+
+const isText = (v: unknown): v is string => typeof v === "string";
+
+/** The checks ticked on one pull request; throws when they can't be read. */
+export function readChecks(key: string): string[] {
+  return readAll(CHECKS, isText)[key] ?? [];
+}
+
+/** Keeps the checks ticked on one pull request. Throws when the page's storage refuses them. */
+export function writeChecks(key: string, checks: string[]): void {
+  writeAll(CHECKS, isText, key, checks);
+}

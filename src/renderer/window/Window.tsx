@@ -52,6 +52,8 @@ export interface SessionEntry {
   done?: boolean;
   /** Its process isn't running, so its menu's Back to CLI is off. */
   stopped?: boolean;
+  /** Its view shows the starting state, so its menu's Hand off is off. */
+  starting?: boolean;
   /** On a plan's row (plan HO3a): its earlier phases' sessions, which have no row of their own. */
   earlierPhases?: readonly SessionEntry[];
 }
@@ -595,7 +597,7 @@ function Breadcrumb(props: {
 }
 
 /**
- * Klådler's window (plan step 2b, layout concept Queue; board App flows queue and session): the title bar with
+ * MoonVane's window (plan step 2b, layout concept Queue; board App flows queue and session): the title bar with
  * the breadcrumb, the ⌘K search, the waiting pill and the light or dark switch; the 240px sidebar of sessions with
  * ⌘1–9 and the usage at its foot; the selected session beside it, over the status bar.
  */
@@ -731,7 +733,7 @@ export function Window(props: WindowProps) {
     <div className="kd-window">
       <header className="kd-titlebar" data-inset={mac || undefined}>
         <TrafficLights mac={mac} onControl={props.onWindowControl} />
-        <span className="kd-titlebar-name">Klådler</span>
+        <span className="kd-titlebar-name">MoonVane</span>
         <Breadcrumb
           mac={mac}
           selected={selected}

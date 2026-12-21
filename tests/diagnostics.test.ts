@@ -11,14 +11,14 @@ describe("diagnostics", () => {
         { id: "1", cwd: "/work/a", state: "running", startedAt: 1 },
         { id: "2", cwd: "/work/b", state: "stopped", startedAt: 1, exitCode: 134, error: "out of memory\nat x" },
       ],
-      "/home/me/.config/kladler/logs",
+      "/home/me/.config/moonvane/logs",
       "",
     );
-    expect(text).toContain("Klådler 0.1.0\nElectron 45.0.0, Chrome 140.0, Node 22.20.0\nlinux x64 6.8.0\n");
+    expect(text).toContain("MoonVane 0.1.0\nElectron 45.0.0, Chrome 140.0, Node 22.20.0\nlinux x64 6.8.0\n");
     expect(text).toContain(
       "  1 running in /work/a\n  2 stopped in /work/b, exit code 134\n    out of memory\n    at x\n",
     );
-    expect(text).toContain("Logs: /home/me/.config/kladler/logs");
+    expect(text).toContain("Logs: /home/me/.config/moonvane/logs");
   });
 
   it("says when no session is open", () => {

@@ -38,6 +38,7 @@ function menu(live = true, over: Partial<SessionSettings> = {}) {
       onBackToCli={vi.fn()}
       backKey="⇧⌘E"
       onHandOff={vi.fn()}
+      starting={false}
       onRunPlan={vi.fn()}
     />,
   );
@@ -119,6 +120,7 @@ describe("the session menu", () => {
       backKey: "⇧⌘E",
       onHandOff: vi.fn(),
       onRunPlan: vi.fn(),
+      starting: false,
     };
     const { rerender } = render(<SessionMenu {...props} live />);
     fireEvent.click(screen.getByRole("button", { name: /Model, effort and mode/ }));
@@ -149,6 +151,7 @@ describe("the session menu", () => {
       backKey: "Ctrl⇧E",
       onHandOff,
       onRunPlan,
+      starting: false,
     };
     render(<SessionMenu {...props} mac={false} live={false} />);
     const trigger = screen.getByRole("button", { name: /Model, effort and mode/ });
@@ -172,6 +175,37 @@ describe("the session menu", () => {
     expect([onRename, onArchive, onHandOff, onRunPlan].map((f) => f.mock.calls.length)).toEqual([1, 1, 1, 1]);
   });
 
+  it("has Hand off off while the session starts, as ⇧⌘H is", () => {
+    const onHandOff = vi.fn();
+    const props = {
+      mac: true,
+      settings,
+      current: null,
+      context: null,
+      live: true,
+      change: vi.fn(),
+      onReset: vi.fn(),
+      onCompact: vi.fn(),
+      onRename: vi.fn(),
+      done: false,
+      onMarkDone: vi.fn(),
+      onArchive: vi.fn(),
+      onBackToCli: vi.fn(),
+      backKey: "⇧⌘E",
+      onHandOff,
+      onRunPlan: vi.fn(),
+    };
+    const { rerender } = render(<SessionMenu {...props} starting />);
+    fireEvent.click(screen.getByRole("button", { name: /Model, effort and mode/ }));
+    const handOff = screen.getByRole("button", { name: /^Hand off/ });
+    expect(handOff).toHaveProperty("disabled", true);
+    fireEvent.click(handOff);
+    expect(onHandOff).not.toHaveBeenCalled();
+    rerender(<SessionMenu {...props} starting={false} />);
+    fireEvent.click(screen.getByRole("button", { name: /^Hand off/ }));
+    expect(onHandOff).toHaveBeenCalledOnce();
+  });
+
   it("goes back to the CLI with the key the session's view binds, closing first, only while the session runs", () => {
     const onBackToCli = vi.fn();
     const props = {
@@ -190,6 +224,7 @@ describe("the session menu", () => {
       backKey: "⇧⌘E",
       onHandOff: vi.fn(),
       onRunPlan: vi.fn(),
+      starting: false,
     };
     const { rerender } = render(<SessionMenu {...props} live />);
     const trigger = screen.getByRole("button", { name: /Model, effort and mode/ });
@@ -226,6 +261,7 @@ describe("the session menu", () => {
       backKey: "⇧⌘E",
       onHandOff: vi.fn(),
       onRunPlan: vi.fn(),
+      starting: false,
     };
     const { rerender } = render(<SessionMenu {...props} done={false} />);
     const trigger = screen.getByRole("button", { name: /Model, effort and mode/ });
@@ -247,7 +283,7 @@ describe("the session menu", () => {
     expect(screen.getByText(/isn't running/)).toBeTruthy();
   });
 
-  it("resets to Claude Code's own model, effort and default mode, and keeps a mode Klådler doesn't set", () => {
+  it("resets to Claude Code's own model, effort and default mode, and keeps a mode MoonVane doesn't set", () => {
     const clear = [
       { type: "set-model", model: null },
       { type: "set-effort", effort: null },

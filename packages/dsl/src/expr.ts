@@ -1,4 +1,4 @@
-// Klådler DSL bounded expression evaluator: pure, non-Turing-complete queries over `$data` and `$ui`.
+// MoonVane DSL bounded expression evaluator: pure, non-Turing-complete queries over `$data` and `$ui`.
 
 import type { JsonObject, JsonValue, VarRoot } from "./ast.js";
 

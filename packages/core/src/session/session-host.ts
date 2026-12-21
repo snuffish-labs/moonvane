@@ -1,4 +1,4 @@
-// Klådler's native session host process (utilityProcess entrypoint).
+// MoonVane's native session host process (utilityProcess entrypoint).
 // Supports `--pool` for multiplexed sessions over transferred MessagePorts, or standalone single-session mode.
 
 import { existsSync } from "node:fs";
@@ -97,7 +97,7 @@ function createCompactHold(ask: (signal: AbortSignal) => Promise<boolean>) {
       void ask(asking.signal);
       return {
         decision: "block",
-        reason: "Klådler held this automatic compact once: the user can hand off to a fresh session instead.",
+        reason: "MoonVane held this automatic compact once: the user can hand off to a fresh session instead.",
       };
     },
     after: close,
@@ -115,11 +115,11 @@ function buildCombinedFeature(
     tools: [
       tool(
         "phase_done",
-        "Signal Klådler that the current plan phase is finished so Klådler can run its phase checks.",
+        "Signal MoonVane that the current plan phase is finished so MoonVane can run its phase checks.",
         {},
         async () => {
           onPhaseDone();
-          return { content: [{ type: "text", text: "Phase completion noted by Klådler." }] };
+          return { content: [{ type: "text", text: "Phase completion noted by MoonVane." }] };
         },
       ),
     ],
@@ -174,7 +174,7 @@ async function askFolderTrust(
   return hub.cards.askTrust(cwd, settings, () => onRemember(cwd, fp));
 }
 
-/** Runs one Klådler session over `opts.host`, reporting completion via `opts.onExit`. */
+/** Runs one MoonVane session over `opts.host`, reporting completion via `opts.onExit`. */
 export function runSession(opts: SessionRunOpts): Promise<void> {
   const errOut = opts.stderr ?? ((s: string) => process.stderr.write(s));
   const parentCtx = currentSessionContext();
@@ -199,7 +199,7 @@ function loadBootstrap(opts: SessionRunOpts, errOut: (s: string) => void): Sessi
       remembered: rememberedTrustOf(opts.trustedEnv),
     };
   } catch (err) {
-    errOut(`kladler: ${err instanceof Error ? err.message : String(err)}\n`);
+    errOut(`moonvane: ${err instanceof Error ? err.message : String(err)}\n`);
     opts.onExit(1);
     return null;
   }
@@ -304,7 +304,7 @@ async function runSessionInner(opts: SessionRunOpts, errOut: (s: string) => void
 
   const out = opts.stdout ?? ((s: string) => process.stdout.write(s));
   connectHostPort(hub, opts.host, () => compact.plan());
-  out(`Klådler session host ready in ${cwd}\n`);
+  out(`MoonVane session host ready in ${cwd}\n`);
 
   await hydrateHistory(hub, cwd, args);
 
@@ -344,7 +344,7 @@ function runStandalone(): void {
   const parentPort = proc.parentPort;
   const pageOrigin = proc.env.MOONVANE_PAGE_ORIGIN;
   if (!parentPort || !pageOrigin) {
-    process.stderr.write("kladler: the session host runs only inside Klådler.\n");
+    process.stderr.write("moonvane: the session host runs only inside MoonVane.\n");
     process.exit(1);
     return;
   }

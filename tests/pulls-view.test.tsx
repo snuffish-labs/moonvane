@@ -3,7 +3,7 @@
 import type { FirstRead, Inbox, InboxPull, PostOutcome, PullThread } from "@moonvane/azure-devops/protocol";
 import type { FileDiff } from "@moonvane/core";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { pullsCount, pullsStatus, pullsWords } from "../src/renderer/pulls/count.js";
 import { readOpened } from "../src/renderer/pulls/opened.js";
 import { nextToReview, PullsView, sourceOf } from "../src/renderer/pulls/PullsView.js";
@@ -684,7 +684,7 @@ describe("the pull request inbox", () => {
     expect(yours.textContent).toContain("1 of 2 files viewed");
   });
 
-  it("reads a pull request chapter by chapter: ⇧C, [ ] between chapters, ↵ narrows the files to one", async () => {
+  it("reads a pull request chapter by chapter: ⇧C, [[ ]] between chapters, ↵ narrows the files to one", async () => {
     const file = (path: string): FileDiff => ({ ...changed, path, hunks: [] });
     const firstRead: InboxPull["firstRead"] = {
       state: "read",
@@ -739,6 +739,14 @@ describe("the pull request inbox", () => {
         .map((b) => b.textContent),
     ).toEqual(["1The new clientAdds it.1 file5 min", "2Payments moveUses it.2 filesskim"]);
     expect(screen.getByRole("region", { name: "The new client" }).textContent).toContain("Chapter 1 of 2");
+    // ] alone only starts a motion (decision 0040): ]] is the next chapter, [[ the one before.
+    fireEvent.keyDown(review, { key: "]" });
+    expect(screen.getByRole("region", { name: "The new client" })).toBeTruthy();
+    fireEvent.keyDown(review, { key: "]" });
+    fireEvent.keyDown(review, { key: "[" });
+    fireEvent.keyDown(review, { key: "[" });
+    expect(screen.getByRole("region", { name: "The new client" })).toBeTruthy();
+    fireEvent.keyDown(review, { key: "]" });
     fireEvent.keyDown(review, { key: "]" });
     const open = screen.getByRole("region", { name: "Payments move" });
     expect(open.textContent).toContain("Check the ack.");
@@ -764,6 +772,141 @@ describe("the pull request inbox", () => {
     ).toEqual(["Mpay.ts+1−1", "Mlock.json+1−1"]);
     fireEvent.click(within(narrowed).getByRole("button", { name: "All files" }));
     expect(screen.getAllByRole("article")).toHaveLength(3);
+  });
+
+  it("shows in the header how many files are viewed and the minutes of the chapters not done", async () => {
+    const file = (path: string): FileDiff => ({ ...changed, path, hunks: [] });
+    const chapter = (title: string, paths: string[], minutes: number) => ({
+      title,
+      story: "",
+      note: "",
+      paths,
+      minutes,
+    });
+    const firstRead: InboxPull["firstRead"] = {
+      state: "read",
+      read: {
+        summary: "",
+        order: [],
+        comments: [],
+        signals: null,
+        chapters: [
+          chapter("The new client", ["client.ts"], 5),
+          chapter("Payments move", ["pay.ts", "package-lock.json"], 3),
+          chapter("Tests", ["pay.test.ts"], 0),
+          // No longer in the pull request's diff, so nothing in it is left to read.
+          chapter("Docs", ["README.md"], 2),
+        ],
+        scene: null,
+        props: [],
+      },
+    };
+    const view = (id: number, read: InboxPull["firstRead"]) => (
+      <PullsView
+        onReviewing={() => undefined}
+        inbox={synced([pull(id, "waiting", { firstRead: read })])}
+        now={NOW}
+        onSignIn={vi.fn()}
+        diff={() =>
+          Promise.resolve([file("client.ts"), file("pay.ts"), file("package-lock.json"), file("pay.test.ts")])
+        }
+        iterations={noIterations}
+        yours={noYours}
+        open={null}
+        onOpened={() => undefined}
+        pushRead={() => Promise.reject(new Error("No read"))}
+        ask={() => Promise.reject(new Error("No answer"))}
+        lines={noLines}
+        threads={noThreads}
+        post={noPost}
+      />
+    );
+    const { unmount } = render(view(41, firstRead));
+    fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+    const head = (await screen.findByRole("region", { name: "Review !41" })).querySelector("header") as HTMLElement;
+    // The generated lock file counts in neither: three files to read, and its chapter is done with pay.ts alone.
+    expect(await within(head).findByText("0 of 3 viewed · ~8 min left")).toBeTruthy();
+    fireEvent.click(screen.getByRole("checkbox", { name: "Viewed pay.ts" }));
+    expect(within(head).getByText("1 of 3 viewed · ~5 min left")).toBeTruthy();
+    // A skim chapter is no minutes, done or not.
+    fireEvent.click(screen.getByRole("checkbox", { name: "Viewed pay.test.ts" }));
+    expect(within(head).getByText("2 of 3 viewed · ~5 min left")).toBeTruthy();
+    unmount();
+    // Without a first read there are no chapters to time: the count alone.
+    render(view(42, null));
+    fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+    const bare = (await screen.findByRole("region", { name: "Review !42" })).querySelector("header") as HTMLElement;
+    expect(await within(bare).findByText("0 of 3 viewed")).toBeTruthy();
+  });
+
+  it("keeps a chapter's minutes for its files outside a range of pushes until they are viewed", async () => {
+    const file = (path: string): FileDiff => ({ ...changed, path, hunks: [] });
+    const chapter = (title: string, paths: string[], minutes: number) => ({
+      title,
+      story: "",
+      note: "",
+      paths,
+      minutes,
+    });
+    const firstRead: InboxPull["firstRead"] = {
+      state: "read",
+      read: {
+        summary: "",
+        order: [],
+        comments: [],
+        signals: null,
+        chapters: [chapter("The new client", ["client.ts"], 5), chapter("Payments move", ["pay.ts"], 3)],
+        scene: null,
+        props: [],
+      },
+    };
+    const push = (id: number) => ({
+      id,
+      author: "Anna L.",
+      created: "2026-12-16T11:00:00Z",
+      head: `c${id}0000000`,
+      commits: [],
+      files: 1,
+      paths: ["pay.ts"],
+      reviewed: id === 1,
+    });
+    render(
+      <PullsView
+        onReviewing={() => undefined}
+        inbox={synced([pull(43, "updated", { firstRead })])}
+        now={NOW}
+        onSignIn={vi.fn()}
+        diff={(_, range) => Promise.resolve(range ? [file("pay.ts")] : [file("client.ts"), file("pay.ts")])}
+        iterations={() => Promise.resolve([push(1), push(2)])}
+        yours={noYours}
+        open={null}
+        onOpened={() => undefined}
+        pushRead={() => Promise.reject(new Error("No read"))}
+        ask={() => Promise.reject(new Error("No answer"))}
+        lines={noLines}
+        threads={noThreads}
+        post={noPost}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+    const head = (await screen.findByRole("region", { name: "Review !43" })).querySelector("header") as HTMLElement;
+    expect(await within(head).findByText("0 of 2 viewed · ~8 min left")).toBeTruthy();
+    const openRange = async () => {
+      fireEvent.click(screen.getByRole("tab", { name: "Iterations · 2" }));
+      fireEvent.keyDown(screen.getByRole("region", { name: "Iterations tab" }), { key: "Enter" });
+      await within(screen.getByRole("navigation", { name: "Changed files" })).findByText("Iteration 1 → 2");
+    };
+    // client.ts is outside pushes 1 → 2, so it can't be viewed there, and its chapter's minutes stay.
+    await openRange();
+    expect(await within(head).findByText("0 of 1 viewed · ~8 min left")).toBeTruthy();
+    // Viewed in the whole diff, it counts as read in the range too.
+    fireEvent.click(
+      within(screen.getByRole("navigation", { name: "Changed files" })).getByRole("button", { name: "All files" }),
+    );
+    fireEvent.click((await screen.findAllByRole("checkbox", { name: "Viewed client.ts" }))[0] as HTMLElement);
+    expect(within(head).getByText("1 of 2 viewed · ~3 min left")).toBeTruthy();
+    await openRange();
+    expect(await within(head).findByText("0 of 1 viewed · ~3 min left")).toBeTruthy();
   });
 
   it("trees the walkthrough by chapter, then folder; a chapter's ring is done once its files are viewed", async () => {
@@ -863,6 +1006,159 @@ describe("the pull request inbox", () => {
     expect(screen.getByRole("navigation", { name: "Changed files" })).toBeTruthy();
   });
 
+  it("shows a context rail beside the diffs that follows the file in view; ⌘\\ hides it; ticks survive a reload", async () => {
+    const backfill: FileDiff = {
+      ...changed,
+      path: "src/Cli/Backfill.cs",
+      hunks: [
+        {
+          oldStart: 1,
+          oldLines: 0,
+          newStart: 1,
+          newLines: 1,
+          section: "",
+          lines: [{ kind: "add", new: 1, text: "public sealed class SensitiveAuditBackfill" }],
+        },
+      ],
+    };
+    const program: FileDiff = {
+      ...changed,
+      path: "src/Program.cs",
+      hunks: [
+        {
+          oldStart: 40,
+          oldLines: 0,
+          newStart: 41,
+          newLines: 1,
+          section: "",
+          lines: [{ kind: "add", new: 41, text: "app.Add<SensitiveAuditBackfill>();" }],
+        },
+      ],
+    };
+    const firstRead: InboxPull["firstRead"] = {
+      state: "read",
+      read: {
+        summary: "",
+        order: [{ path: "src/Cli/Backfill.cs", why: "--fresh deletes marks first, so it is the risky path." }],
+        comments: [],
+        signals: null,
+        chapters: [
+          {
+            title: "The backfill command",
+            story: "A new CLI verb.",
+            note: "Limit counts distinct texts. --fresh can't run with the Worker up.",
+            paths: ["src/Cli/Backfill.cs", "src/Program.cs"],
+            minutes: 6,
+          },
+        ],
+        scene: null,
+        props: [],
+      },
+    };
+    const view = () => (
+      <PullsView
+        onReviewing={() => undefined}
+        inbox={synced([pull(7, "waiting", { firstRead })])}
+        now={NOW}
+        onSignIn={vi.fn()}
+        diff={() => Promise.resolve([backfill, program])}
+        iterations={noIterations}
+        yours={noYours}
+        open={null}
+        onOpened={() => undefined}
+        pushRead={() => Promise.reject(new Error("No read"))}
+        ask={() => Promise.reject(new Error("No answer"))}
+        lines={noLines}
+        threads={() => Promise.resolve([thread(4, "src/Program.cs", 41, "Register it by name?")])}
+        post={noPost}
+      />
+    );
+    // A window wide enough for the rail beside the tree (1280px or more).
+    const jsdomWindow = window.matchMedia;
+    window.matchMedia = windowOf(false);
+    onTestFinished(() => {
+      window.matchMedia = jsdomWindow;
+    });
+    const { unmount } = render(view());
+    fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+    const review = await screen.findByRole("region", { name: "Review !7" });
+    await screen.findByRole("article", { name: "src/Program.cs" });
+    let rail = screen.getByRole("complementary", { name: "Context" });
+    // The first file: Claude's why, the chapter's note as checks, and where its class is used.
+    expect(within(rail).getByRole("region", { name: "This file" }).textContent).toContain("the risky path");
+    const checks = within(rail).getAllByRole("checkbox");
+    expect(checks.map((c) => c.closest("label")?.textContent)).toEqual([
+      "Limit counts distinct texts.",
+      "--fresh can't run with the Worker up.",
+    ]);
+    expect(within(rail).getByRole("region", { name: "Used in this PR" }).textContent).toBe(
+      "Used in this PRProgram.cs:41",
+    );
+    expect(within(rail).queryByRole("region", { name: "Threads on this file" })).toBeNull();
+    fireEvent.click(checks[1] as HTMLElement);
+    // Focus in the next file moves the rail to it: no why, so the chapter's story, and its thread.
+    const diffs = screen.getByRole("region", { name: "Diffs" });
+    act(() => within(diffs).getByRole("article", { name: "src/Program.cs" }).focus());
+    expect(within(rail).getByRole("region", { name: "This file" }).textContent).toContain("A new CLI verb.");
+    const threads = within(rail).getByRole("region", { name: "Threads on this file" });
+    expect(threads.textContent).toContain("Register it by name?");
+    expect(within(rail).queryByRole("region", { name: "Used in this PR" })).toBeNull();
+    // ⌘\ hides the rail and shows it again.
+    fireEvent.keyDown(review, { key: "\\", metaKey: true });
+    expect(screen.queryByRole("complementary", { name: "Context" })).toBeNull();
+    fireEvent.keyDown(review, { key: "\\", ctrlKey: true });
+    rail = screen.getByRole("complementary", { name: "Context" });
+    // A Swedish Mac types \\ with ⌥⇧7, so ⌘⌥⇧\\ counts too.
+    fireEvent.keyDown(review, { key: "\\", code: "Digit7", metaKey: true, altKey: true, shiftKey: true });
+    expect(screen.queryByRole("complementary", { name: "Context" })).toBeNull();
+    fireEvent.keyDown(review, { key: "\\", metaKey: true });
+    // The tick is kept with the pull request's drafts, so a new window shows it ticked.
+    unmount();
+    render(view());
+    fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+    await screen.findByRole("article", { name: "src/Program.cs" });
+    rail = screen.getByRole("complementary", { name: "Context" });
+    expect(
+      within(rail)
+        .getAllByRole<HTMLInputElement>("checkbox")
+        .map((c) => c.checked),
+    ).toEqual([false, true]);
+  });
+
+  it("starts the context rail hidden where the diffs would be cramped, and ⌘\\ still shows it", async () => {
+    const wide = window.matchMedia;
+    // 960–1279px: wide enough for the tree, too narrow for the rail beside it as well.
+    window.matchMedia = (media: string) => windowOf(media.includes("1279px"))(media);
+    try {
+      render(
+        <PullsView
+          onReviewing={() => undefined}
+          inbox={synced([pull(7, "waiting")])}
+          now={NOW}
+          onSignIn={vi.fn()}
+          diff={() => Promise.resolve([changed])}
+          iterations={noIterations}
+          yours={noYours}
+          open={null}
+          onOpened={() => undefined}
+          pushRead={() => Promise.reject(new Error("No read"))}
+          ask={() => Promise.reject(new Error("No answer"))}
+          lines={noLines}
+          threads={noThreads}
+          post={noPost}
+        />,
+      );
+      fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+      const review = await screen.findByRole("region", { name: "Review !7" });
+      await screen.findByRole("article", { name: "src/pay.ts" });
+      expect(screen.queryByRole("complementary", { name: "Context" })).toBeNull();
+      fireEvent.keyDown(review, { key: "\\", metaKey: true });
+      expect(screen.getByRole("complementary", { name: "Context" })).toBeTruthy();
+    } finally {
+      window.matchMedia = wide;
+    }
+  });
+
   it("keeps V to the chapter's files, and the open chapter in range when a new read has fewer", async () => {
     const file = (path: string): FileDiff => ({ ...changed, path, hunks: [] });
     const chapter = (title: string, paths: string[]) => ({ title, story: "", note: "", paths, minutes: 1 });
@@ -894,6 +1190,7 @@ describe("the pull request inbox", () => {
     const review = await screen.findByRole("region", { name: "Review !1" });
     await screen.findByRole("article", { name: "a.ts" });
     fireEvent.keyDown(review, { key: "C", shiftKey: true });
+    fireEvent.keyDown(review, { key: "]" });
     fireEvent.keyDown(review, { key: "]" });
     fireEvent.keyDown(review, { key: "Enter" });
     // Narrowed to Second: V marks its file, not the first one not viewed in the whole pull request.
@@ -1584,6 +1881,7 @@ describe("the pull request inbox", () => {
     // Narrow Files to Chapter 2 (0 viewed in Chapter 2 alone).
     fireEvent.keyDown(review, { key: "C", shiftKey: true });
     fireEvent.keyDown(review, { key: "]" });
+    fireEvent.keyDown(review, { key: "]" });
     fireEvent.keyDown(review, { key: "Enter" });
     await screen.findByRole("article", { name: "src/other.ts" });
     expect(screen.getByText("0 of 1 files viewed")).toBeTruthy();
@@ -1629,19 +1927,19 @@ describe("the pull request inbox", () => {
     expect(onReviewing).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
     await screen.findByRole("article", { name: "src/pay.ts" });
-    expect(onReviewing).toHaveBeenLastCalledWith({ id: 1, title: pull(1, "waiting").title, drafts: 0 });
+    expect(onReviewing).toHaveBeenLastCalledWith({ id: 1, title: pull(1, "waiting").title, drafts: 0, landed: null });
     fireEvent.click(screen.getByRole("button", { name: /^Add to my review/ }));
-    expect(onReviewing).toHaveBeenLastCalledWith({ id: 1, title: pull(1, "waiting").title, drafts: 1 });
+    expect(onReviewing).toHaveBeenLastCalledWith({ id: 1, title: pull(1, "waiting").title, drafts: 1, landed: null });
     fireEvent.click(screen.getByRole("button", { name: /^Pull requests/ }));
     expect(onReviewing).toHaveBeenLastCalledWith(null);
     expect(pullsWords(null, synced([pull(1, "waiting")]))).toEqual({ status: "1 assigned to you", crumb: null });
-    expect(pullsWords({ id: 1482, title: "Checkout retry", drafts: 3 }, synced([]))).toEqual({
+    expect(pullsWords({ id: 1482, title: "Checkout retry", drafts: 3, landed: null }, synced([]))).toEqual({
       status: "Reviewing !1482 · 3 comments drafted",
       crumb: "!1482 Checkout retry",
     });
-    expect(pullsWords({ id: 1482, title: "Checkout retry", drafts: 1 }, synced([])).status).toBe(
-      "Reviewing !1482 · 1 comment drafted",
-    );
+    expect(
+      pullsWords({ id: 1482, title: "Checkout retry", drafts: 1, landed: "change 3 of 9" }, synced([])).status,
+    ).toBe("Reviewing !1482 · 1 comment drafted · change 3 of 9");
   });
 
   it("finishes the review from one header button, whose ▾ opens it with a vote picked; nothing goes before Post", async () => {
@@ -2684,6 +2982,155 @@ describe("a pull request row's menu", () => {
       expect(openFile).toHaveBeenLastCalledWith("contoso/r-web-shop", "src/pay.ts", 10);
     } finally {
       (window as unknown as { moonvane?: unknown }).moonvane = prev;
+    }
+  });
+});
+
+describe("moving through a review by motions (RX13)", () => {
+  const hunk = (at: number, text: string) => ({
+    oldStart: at,
+    oldLines: 1,
+    newStart: at,
+    newLines: 1,
+    section: "",
+    lines: [
+      { kind: "del" as const, old: at, text: `old ${text}` },
+      { kind: "add" as const, new: at, text: `new ${text}` },
+    ],
+  });
+  const pay: FileDiff = { ...changed, hunks: [hunk(3, "pay"), hunk(20, "log")] };
+  const other: FileDiff = { ...changed, path: "src/b.ts", blob: "b3", hunks: [hunk(10, "b")] };
+  const firstRead: InboxPull["firstRead"] = {
+    state: "read",
+    read: {
+      summary: "Adds retries.",
+      order: [
+        { path: "src/pay.ts", why: "" },
+        { path: "src/b.ts", why: "" },
+      ],
+      comments: [{ path: "src/b.ts", line: 10, text: "Log this." }],
+      signals: { minutes: 5, likelyBugs: 0, testsAdded: false },
+      chapters: [],
+      scene: null,
+      props: [],
+    },
+  };
+  const open = async (wrap: boolean) => {
+    const onReviewing = vi.fn();
+    render(
+      <PullsView
+        onReviewing={onReviewing}
+        inbox={synced([pull(1301, "waiting", { firstRead })])}
+        now={NOW}
+        onSignIn={vi.fn()}
+        diff={() => Promise.resolve([pay, other])}
+        iterations={noIterations}
+        pushRead={() => Promise.reject(new Error("No read"))}
+        ask={() => Promise.reject(new Error("No answer"))}
+        lines={noLines}
+        threads={() => Promise.resolve([thread(7, "src/pay.ts", 20, "Why log here?")])}
+        post={noPost}
+        yours={noYours}
+        open={null}
+        onOpened={() => undefined}
+        wrap={wrap}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+    const review = await screen.findByRole("region", { name: "Review !1301" });
+    await screen.findByRole("region", { name: "Thread 7" });
+    const keys = (...typed: string[]) => {
+      for (const key of typed) fireEvent.keyDown(document.activeElement ?? review, { key });
+    };
+    const landed = () => (onReviewing.mock.lastCall?.[0] as { landed: string | null } | null)?.landed;
+    return { keys, landed };
+  };
+  const at = () => document.activeElement;
+  const head = (file: string, n: number) =>
+    screen.getByRole("article", { name: file }).querySelectorAll(".kd-review-hunk-head")[n];
+
+  it("goes to the next and previous change, file, thread and suggestion, and says where it landed", async () => {
+    const { keys, landed } = await open(false);
+    keys("]", "c");
+    expect(at()).toBe(head("src/pay.ts", 0));
+    expect(landed()).toBe("change 1 of 3");
+    keys("]", "c", "]", "c");
+    expect(at()).toBe(head("src/b.ts", 0));
+    expect(landed()).toBe("change 3 of 3");
+    // Without Wrap at the ends, the last stays where it is.
+    keys("]", "c");
+    expect(at()).toBe(head("src/b.ts", 0));
+    expect(landed()).toBe("No next change");
+    keys("[", "c");
+    expect(at()).toBe(head("src/pay.ts", 1));
+    keys("]", "f");
+    expect(at()).toBe(screen.getByRole("article", { name: "src/b.ts" }));
+    expect(landed()).toBe("file 2 of 2");
+    keys("[", "f");
+    expect(at()).toBe(screen.getByRole("article", { name: "src/pay.ts" }));
+    keys("]", "t");
+    expect(at()).toBe(screen.getByRole("region", { name: "Thread 7" }));
+    expect(landed()).toBe("thread 1 of 1");
+    keys("]", "s");
+    expect(at()?.closest("[data-suggestion]")).toBeTruthy();
+    expect(landed()).toBe("suggestion 1 of 1");
+    expect(at()?.closest(".kd-review-file")?.getAttribute("aria-label")).toBe("src/b.ts");
+  });
+
+  it("goes round the ends with Wrap at the ends, and to the top and bottom of the open file with gg and G", async () => {
+    const { keys, landed } = await open(true);
+    keys("[", "c");
+    expect(at()).toBe(head("src/b.ts", 0));
+    keys("]", "c");
+    expect(at()).toBe(head("src/pay.ts", 0));
+    expect(landed()).toBe("change 1 of 3");
+    keys("G");
+    expect(at()).toBe(screen.getByRole("button", { name: "Comment on line 20" }));
+    expect(landed()).toBe("Bottom of src/pay.ts");
+    keys("g", "g");
+    expect(at()).toBe(screen.getByRole("article", { name: "src/pay.ts" }));
+    expect(landed()).toBe("Top of src/pay.ts");
+  });
+
+  it("folds the change the focus is in with zc and opens it with zo", async () => {
+    const { keys, landed } = await open(false);
+    keys("]", "c", "]", "c");
+    const file = screen.getByRole("article", { name: "src/pay.ts" });
+    expect(file.textContent).toContain("new log");
+    keys("z", "c");
+    expect(file.textContent).not.toContain("new log");
+    expect(file.textContent).toContain("new pay");
+    expect(head("src/pay.ts", 1)?.textContent).toContain("hunk 2 of 2 · folded");
+    expect(at()).toBe(head("src/pay.ts", 1));
+    expect(landed()).toBe("change 2 of 3 folded");
+    // Its lines go, but the thread on line 20 stays, under the head.
+    expect(within(file).getByRole("region", { name: "Thread 7" })).toBeTruthy();
+    keys("z", "o");
+    expect(file.textContent).toContain("new log");
+    expect(landed()).toBe("change 2 of 3 unfolded");
+  });
+
+  it("keeps the keys of a motion from the window's own keys, such as f for hints", async () => {
+    const { keys } = await open(false);
+    const seen: string[] = [];
+    const reached = (e: KeyboardEvent) => seen.push(e.key);
+    window.addEventListener("keydown", reached);
+    try {
+      keys("]", "f");
+      expect(seen).toEqual([]);
+      // Option types the brackets on some Mac layouts, and Option or Shift pressed alone keeps the motion begun.
+      const on = document.activeElement ?? document.body;
+      fireEvent.keyDown(on, { key: "Alt", altKey: true });
+      fireEvent.keyDown(on, { key: "]", altKey: true });
+      fireEvent.keyDown(document.activeElement ?? on, { key: "Shift", shiftKey: true });
+      keys("c");
+      expect(document.activeElement?.classList.contains("kd-review-hunk-head")).toBe(true);
+      expect(seen).toEqual(["Alt", "Shift"]);
+      // A key that ends no motion is the window's as before.
+      keys("q");
+      expect(seen).toEqual(["Alt", "Shift", "q"]);
+    } finally {
+      window.removeEventListener("keydown", reached);
     }
   });
 });

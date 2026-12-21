@@ -1,4 +1,4 @@
-// Native Klådler session client: talks over MessagePort directly to a session host,
+// Native MoonVane session client: talks over MessagePort directly to a session host,
 // processing AG-UI StreamChunks into both chat messages and SurfaceStore without visual-companion.
 
 import {
@@ -550,7 +550,7 @@ export class SessionClient {
   }
 }
 
-/** Creates a native Klådler session client wired to main's `moonvane:session-port` bridge. */
+/** Creates a native MoonVane session client wired to main's `moonvane:session-port` bridge. */
 export function createSession(id?: string): SessionClient {
   return new SessionClient(() => dialSessionPort(id));
 }

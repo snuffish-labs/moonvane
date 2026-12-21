@@ -1,4 +1,4 @@
-// Klådler's window keys in one place (plan M2 S4): what the window answers to, and what the `?` sheet lists.
+// MoonVane's window keys in one place (plan M2 S4): what the window answers to, and what the `?` sheet lists.
 
 import type { KeyMap } from "../key-map.js";
 import { fuzzyScore } from "./fuzzy.js";
@@ -171,13 +171,21 @@ export function shortcutGroups(mac: boolean, session: readonly SessionKey[], key
         { keys: "↵", name: "Comment on the line, from its +; open the file, from the walkthrough" },
         { keys: modKey(mac, "L"), name: "Ask Claude about the pull request" },
         { keys: modKey(mac, "B"), name: "Hide or show the file tree" },
+        { keys: modKey(mac, "\\"), name: "Hide or show the context rail" },
         {
           keys: modKey(mac, "↵", true),
           name: `Finish review: your drafts, your vote and Post (${modKey(mac, "↵")} too)`,
         },
         { keys: "Esc", name: "Back to the pull requests" },
         { keys: "⇧C", name: "Show the chapters, or the files" },
-        { keys: "[ / ]", name: "Step through the chapters; in Threads, the filters" },
+        { keys: "]] / [[", name: "Next or previous chapter, in Chapters" },
+        { keys: "]c / [c", name: "Next or previous change, across the files" },
+        { keys: "]t / [t", name: "Next or previous thread" },
+        { keys: "]s / [s", name: "Next or previous suggestion of Claude's" },
+        { keys: "]f / [f", name: "Next or previous file" },
+        { keys: "gg / G", name: "Top or bottom of the file the focus is in" },
+        { keys: "zc / zo", name: "Fold or open the change the focus is in" },
+        { keys: "[ / ]", name: "Step through the filters, in Threads" },
         { keys: "↵", name: "In Chapters, read the chapter; in Overview, start with the riskiest file" },
         { keys: "J / K", name: "Move through the threads, or the pushes in Iterations" },
         { keys: "R", name: "Reply to the thread, in Threads" },

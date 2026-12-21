@@ -1,4 +1,4 @@
-// Klådler's Azure DevOps sign-in (plan M3, R1): a personal access token, kept encrypted in the profile, or the Azure
+// MoonVane's Azure DevOps sign-in (plan M3, R1): a personal access token, kept encrypted in the profile, or the Azure
 // CLI's own sign-in. Main holds it and never hands it to a page. No Electron import: main passes `safeStorage` and
 // `fetch` in, and tests fakes of both.
 
@@ -7,7 +7,7 @@ import { rm } from "node:fs/promises";
 import { isObject, readJsonFile, writeJsonAtomic } from "@moonvane/core/json-file";
 import { getJson, type Json, SignInRefused } from "./get.js";
 
-/** How Klådler signs in to Azure DevOps. */
+/** How MoonVane signs in to Azure DevOps. */
 export type DevOpsSignIn = { kind: "token"; token: string } | { kind: "cli" };
 
 /** Who the sign-in is, and the organizations it reaches. */
@@ -31,14 +31,21 @@ export function signInFile(file: string, crypt: Crypt) {
       const { kind, token } = data;
       if (kind === "cli") return { kind };
       if (kind === "token" && typeof token === "string") {
-        const { result } = await crypt.decryptStringAsync(Buffer.from(token, "base64"));
+        // The keychain key is named after the app, so a token kept before the rename to MoonVane may not decrypt.
+        const { result } = await crypt.decryptStringAsync(Buffer.from(token, "base64")).catch((err: unknown) => {
+          throw new Error(
+            `The saved Azure DevOps token can't be decrypted (${err instanceof Error ? err.message : String(err)}). Sign in again in Settings › Accounts.`,
+          );
+        });
         return { kind, token: result };
       }
       throw new Error(`${file} is not an Azure DevOps sign-in`);
     },
     async write(signIn: DevOpsSignIn): Promise<void> {
       if (signIn.kind === "token" && !(await crypt.isAsyncEncryptionAvailable())) {
-        throw new Error("This system has no keychain Klådler can keep a token in. Sign in with the Azure CLI instead.");
+        throw new Error(
+          "This system has no keychain MoonVane can keep a token in. Sign in with the Azure CLI instead.",
+        );
       }
       const data =
         signIn.kind === "token"
@@ -94,10 +101,10 @@ export async function cliToken(runAz: Run = run): Promise<string> {
     } catch (err) {
       if ((err as NodeJS.ErrnoException).code === "ENOENT") continue;
       const said = String((err as { stderr?: unknown }).stderr ?? "").trim();
-      throw new Error(`The Azure CLI has no sign-in Klådler can use. Run az login, then try again. ${said}`.trim());
+      throw new Error(`The Azure CLI has no sign-in MoonVane can use. Run az login, then try again. ${said}`.trim());
     }
   }
-  throw new Error("Klådler can't find the Azure CLI (az). Install it and run az login, or sign in with a token.");
+  throw new Error("MoonVane can't find the Azure CLI (az). Install it and run az login, or sign in with a token.");
 }
 
 /** The Authorization header for a sign-in. */

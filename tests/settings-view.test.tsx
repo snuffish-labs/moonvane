@@ -14,10 +14,10 @@ const rules = { allow: ["Bash(npm test)", "Read(./docs/**)"], ask: [], deny: ["B
 const snapshot: SettingsSnapshot = {
   ...DEFAULT_SETTINGS,
   claude: { model: null, defaultMode: "plan", rules },
-  file: "~/.config/kladler/settings.json",
+  file: "~/.config/moonvane/settings.json",
   launchAtLogin: false,
   keyMap: DEFAULT_KEY_MAP,
-  keysFile: "~/.config/kladler/keys.json",
+  keysFile: "~/.config/moonvane/keys.json",
 };
 
 const noOptOut: OptOut = {
@@ -98,10 +98,10 @@ describe("the Settings window", () => {
       "Keyboard",
       "Vim",
       "Advanced",
-      "Klådler · About",
+      "MoonVane · About",
     ]);
-    expect(screen.getByText("Saved as you change · ~/.config/kladler/settings.json")).toBeTruthy();
-    fireEvent.click(within(nav).getByRole("button", { name: "Klådler · About" }));
+    expect(screen.getByText("Saved as you change · ~/.config/moonvane/settings.json")).toBeTruthy();
+    fireEvent.click(within(nav).getByRole("button", { name: "MoonVane · About" }));
     expect(onAbout).toHaveBeenCalledOnce();
   });
 
@@ -152,8 +152,8 @@ describe("the Settings window", () => {
     fireEvent.click(within(screen.getByRole("radiogroup", { name: "Dock icon" })).getByText("Latte"));
     await waitFor(() => expect(onChange).toHaveBeenCalledWith("dockIcon", "latte"));
     const spinner = screen.getByRole("combobox", { name: "Working spinner" }) as HTMLSelectElement;
-    expect(spinner.value).toBe("turn");
-    expect([...spinner.options].map((o) => o.text)).toEqual(["Turn", "Twinkle", "Arc", "Orbit", "Still"]);
+    expect(spinner.value).toBe("orbit");
+    expect([...spinner.options].map((o) => o.text)).toEqual(["Moonlit orbit", "Turn", "Twinkle", "Arc", "Still"]);
     fireEvent.change(spinner, { target: { value: "arc" } });
     await waitFor(() => expect(onChange).toHaveBeenCalledWith("workingSpinner", "arc"));
   });
@@ -226,7 +226,7 @@ describe("the Settings window", () => {
     expect(screen.queryByRole("radiogroup")).toBeNull();
   });
 
-  it("picks what happens at a phase's end and when to suggest a handoff, saved in Klådler's own file", async () => {
+  it("picks what happens at a phase's end and when to suggest a handoff, saved in MoonVane's own file", async () => {
     const onChange = view();
     fireEvent.click(screen.getByRole("button", { name: "Sessions" }));
     expect(screen.getByText(`Saved as you change · ${snapshot.file}`)).toBeTruthy();
@@ -271,13 +271,13 @@ describe("the Settings window", () => {
     await waitFor(() => expect(onChange).toHaveBeenCalledWith("defaultMode", null));
   });
 
-  it("shows a value set outside Klådler without picking an option, and why Claude Code's file can't be read", () => {
+  it("shows a value set outside MoonVane without picking an option, and why Claude Code's file can't be read", () => {
     view(vi.fn(), {
       ...snapshot,
       claude: { model: "claude-opus-5-5", defaultMode: null, rules },
     });
     fireEvent.click(screen.getByRole("button", { name: "Sessions" }));
-    expect(screen.getByText("Set to “claude-opus-5-5” outside Klådler. A pick here replaces it.")).toBeTruthy();
+    expect(screen.getByText("Set to “claude-opus-5-5” outside MoonVane. A pick here replaces it.")).toBeTruthy();
     expect(checked("Opus")).toEqual([false]);
     cleanup();
     view(vi.fn(), { ...snapshot, claude: { error: "Unexpected end of JSON input" } });
@@ -377,7 +377,7 @@ describe("the Settings window", () => {
     const press = (key: string, over: object = {}) =>
       fireEvent.keyDown(document.activeElement ?? document.body, { key, ...over });
     fireEvent.click(screen.getByRole("button", { name: "Change hint key" }));
-    expect([screen.getByDisplayValue("Press a key"), screen.queryByText(/outside Klådler/)]).toEqual([
+    expect([screen.getByDisplayValue("Press a key"), screen.queryByText(/outside MoonVane/)]).toEqual([
       document.activeElement,
       null,
     ]);
@@ -398,7 +398,7 @@ describe("the Settings window", () => {
     press("j");
     expect((await screen.findByRole("alert")).textContent).toMatch(/j can't start the leader: J \/ K/);
     expect(onChange).toHaveBeenCalledTimes(2);
-    expect(screen.getByText("~/.config/kladler/keys.json")).not.toBeNull();
+    expect(screen.getByText("~/.config/moonvane/keys.json")).not.toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Open" }));
     fireEvent.click(screen.getByRole("button", { name: "Reset to defaults" }));
     await waitFor(() => expect(onAction.mock.calls).toEqual([["openKeyMap"], ["resetKeyMap"]]));

@@ -2,7 +2,7 @@ import { installStopHandlers, runInSessionContext, type SessionContext, type Sto
 import { lockFork } from "./lock.js";
 import { type HostMsg, type PoolHostMsg, poolMainMsgOf } from "./protocol.js";
 
-/** A port Klådler's main process hands a session for its window (Electron's MessagePortMain), or a test's stand-in. */
+/** A port MoonVane's main process hands a session for its window (Electron's MessagePortMain), or a test's stand-in. */
 export type TabPort = {
   postMessage(text: string): void;
   on(event: "message", fn: (e: { data: unknown }) => void): unknown;
@@ -349,7 +349,7 @@ export type RunPoolOpts = {
 };
 
 /**
- * Shared utilityProcess entrypoint (`--pool`): hosts every Klådler session on its own transferred `MessagePort`
+ * Shared utilityProcess entrypoint (`--pool`): hosts every MoonVane session on its own transferred `MessagePort`
  * while sharing one Node/V8 runtime across sessions (decision 0030).
  */
 export function runPool(opts: RunPoolOpts): void {
@@ -357,7 +357,7 @@ export function runPool(opts: RunPoolOpts): void {
   const parentPort = proc.parentPort;
   const { MOONVANE_PAGE_ORIGIN: pageOrigin, MOONVANE_LIVE_KEY: liveKey = "" } = proc.env;
   if (!parentPort || !pageOrigin) {
-    proc.stderr.write("vc: the session pool runs only inside Klådler.\n");
+    proc.stderr.write("vc: the session pool runs only inside MoonVane.\n");
     proc.exit(1);
     return;
   }

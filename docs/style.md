@@ -1,6 +1,6 @@
 # Writing style
 
-How Klådler's docs, PR descriptions and decision records are written. It writes down how the repository already
+How MoonVane's docs, PR descriptions and decision records are written. It writes down how the repository already
 reads, so following it should feel like copying the page next to yours. The [docs index](README.md) says where a page
 goes; this page says how it reads.
 

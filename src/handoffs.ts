@@ -1,5 +1,5 @@
-// Handoffs between phases (plan M4, HO1a; decision 0017): what Klådler checks itself, and the file in the repository's
-// `docs/handoffs/`, ignored through `.git/info/exclude` so Klådler never edits a file the user commits. No Electron
+// Handoffs between phases (plan M4, HO1a; decision 0017): what MoonVane checks itself, and the file in the repository's
+// `docs/handoffs/`, ignored through `.git/info/exclude` so MoonVane never edits a file the user commits. No Electron
 // import, and no dependency on `src/plans.ts` or `src/sessions.ts`.
 
 import { execFile } from "node:child_process";
@@ -86,7 +86,7 @@ export function contextTokens(transcript: string): number | null {
 }
 
 /**
- * Klådler's checks of the session's folder and its transcript (the file's text), done here, not asked of Claude. `yours`
+ * MoonVane's checks of the session's folder and its transcript (the file's text), done here, not asked of Claude. `yours`
  * is the user's own pull requests in Azure DevOps, null while signed out.
  */
 export async function handoffChecks(
