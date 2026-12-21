@@ -156,6 +156,8 @@ The window keeps one `SessionView` per session (`SessionViews`). A view mounts t
 then stays, hidden, so switching preserves surface UI state and drafts; a hidden view's hotkeys and alerts are off.
 Views the window doesn't show at first paint load on first use through React's `lazy`, and `scripts/bundle-budget.ts`
 holds the largest chunk to its budget ([decision 0021](decisions/0021-performance-budgets.md)).
+A started session's first message (`SessionViews.sendFirst`) waits until the window's list shows the session running:
+main sends that list before it answers the start, but a busy machine can deliver the answer first.
 
 **Native DSL surfaces.** Claude opens, patches and closes interactive views over AG-UI using `@kladler/dsl`
 ([DSL surfaces](reference/dsl-surfaces.md), [decision 0033](decisions/0033-agui-dsl-surfaces.md)). Stage and pane

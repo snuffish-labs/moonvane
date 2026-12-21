@@ -18,6 +18,8 @@ export type SurfaceSnapshotItem = {
   rev: number;
   surface: DslNode;
   previousSurface?: DslNode;
+  /** The `$data` `previousSurface` last showed, so Previous and Diff show and compare what that revision showed. */
+  previousData?: JsonObject;
   /** The user's last reply to the surface this one replaces, so a revision can show what it was asked to address. */
   previousReply?: SurfaceReply;
   summary: SurfaceSummary;
