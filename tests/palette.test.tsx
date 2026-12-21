@@ -520,20 +520,15 @@ describe("the palette in a pull request's review (RX8)", () => {
   ];
   const open = (lines: (blob: string) => Promise<string[]> = () => Promise.resolve(whole)) => {
     const onGo = vi.fn();
-    render(
-      <GoTo id={1482} files={files} chapters={chapters} current={worker} lines={lines} onGo={onGo} onClose={vi.fn()} />,
-    );
+    render(<GoTo files={files} chapters={chapters} current={worker} lines={lines} onGo={onGo} onClose={vi.fn()} />);
     const box = screen.getByRole("combobox");
     return { onGo, box, type: (value: string) => fireEvent.change(box, { target: { value } }) };
   };
-  const rows = () => screen.queryAllByRole("option").map((o) => o.textContent);
+  const rows = () => screen.queryAllByRole("option").map((o) => o.textContent?.replace(/\s+/g, " ").trim());
 
   it("lists only the pull request's files with folder, chapter and counts, and marks the letters matched", () => {
     const { onGo, box, type } = open();
-    expect(rows()).toEqual([
-      "M RetryWorker.tssrc/payments/ · 1 · The worker+2−1",
-      "A policy.tssrc/payments/ · 2 · Limits+1",
-    ]);
+    expect(rows()).toEqual(["M RetryWorker.ts src/payments · ch 1 +2−1", "A policy.ts src/payments · ch 2 +1"]);
     type("rw");
     expect(rows()).toHaveLength(1);
     expect([...document.querySelectorAll("mark")].map((m) => m.textContent)).toEqual(["R", "W"]);
@@ -548,7 +543,7 @@ describe("the palette in a pull request's review (RX8)", () => {
     expect(onGo).toHaveBeenLastCalledWith({ path: policy.path, line: null }, true);
     // A line now is one of the file ⌘↵ went to.
     type(":1");
-    expect(rows()).toEqual([": Line 1 of policy.tssrc/payments/policy.ts"]);
+    expect(rows()).toEqual([": Line 1 of policy.ts src/payments/policy.ts"]);
     type("zebra");
     expect(screen.getByText("No file matches “zebra”.")).toBeTruthy();
   });
@@ -559,10 +554,14 @@ describe("the palette in a pull request's review (RX8)", () => {
     await waitFor(() => expect(rows()).toHaveLength(3));
     // idle(), on an unchanged line, isn't one of them.
     expect(rows()).toEqual([
-      "function runsrc/payments/RetryWorker.ts:42changed",
-      "function stopsrc/payments/RetryWorker.ts:43new",
-      "type Policysrc/payments/policy.ts:1new",
+      "ƒ function run changed · src/payments/RetryWorker.ts:42",
+      "ƒ function stop new · src/payments/RetryWorker.ts:43",
+      "T type Policy new · src/payments/policy.ts:1",
     ]);
+    // Only a file’s mark has a status colour, so a delegate’s D doesn’t read as a deleted file.
+    expect(document.querySelector(".kd-goto-tag[data-tag]")).toBeNull();
+    // The mark is for the eye; a screen reader hears the kind.
+    expect(screen.getByRole("option", { name: /^function run changed/ })).toBeTruthy();
     type("@stop");
     fireEvent.keyDown(box, { key: "Enter" });
     expect(onGo).toHaveBeenCalledWith({ path: worker.path, line: 43 }, false);
@@ -571,7 +570,7 @@ describe("the palette in a pull request's review (RX8)", () => {
   it("says which file's symbols couldn't be read, and lists the others'", async () => {
     open(() => Promise.reject(new Error("offline"))).type("@");
     expect((await screen.findByRole("alert")).textContent).toContain("src/payments/RetryWorker.ts: offline");
-    expect(rows()).toEqual(["type Policysrc/payments/policy.ts:1new"]);
+    expect(rows()).toEqual(["T type Policy new · src/payments/policy.ts:1"]);
   });
 
   it("goes with :42 to line 42 of the open file, shown or hidden, or to its last line", async () => {
@@ -582,11 +581,11 @@ describe("the palette in a pull request's review (RX8)", () => {
     expect(onGo).toHaveBeenLastCalledWith({ path: worker.path, line: 42 }, false);
     // Hidden above the hunk: the file says the line is there.
     type(":7");
-    await waitFor(() => expect(rows()).toEqual([": Line 7 of RetryWorker.tssrc/payments/RetryWorker.ts"]));
+    await waitFor(() => expect(rows()).toEqual([": Line 7 of RetryWorker.ts src/payments/RetryWorker.ts"]));
     fireEvent.keyDown(box, { key: "Enter" });
     expect(onGo).toHaveBeenLastCalledWith({ path: worker.path, line: 7 }, false);
     type(":900");
-    expect(rows()[0]).toContain("Line 44 of RetryWorker.tsRetryWorker.ts has no line 900");
+    expect(rows()[0]).toContain("Line 44 of RetryWorker.ts RetryWorker.ts has no line 900");
     expect(lines).toHaveBeenCalledTimes(1);
     expect(lines).toHaveBeenCalledWith("blob src/payments/RetryWorker.ts");
     type(":x");
@@ -612,13 +611,13 @@ describe("the palette in a pull request's review (RX8)", () => {
     type("policy");
     fireEvent.keyDown(box, { key: "Enter", metaKey: true });
     type(":1");
-    expect(rows()).toEqual([": Line 1 of policy.tssrc/payments/policy.ts"]);
+    expect(rows()).toEqual([": Line 1 of policy.ts src/payments/policy.ts"]);
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
   it("says why the file couldn't be read for a hidden line, and offers the nearest the diff shows", async () => {
     open(() => Promise.reject(new Error("offline"))).type(":900");
     expect((await screen.findByRole("alert")).textContent).toBe("Couldn't read src/payments/RetryWorker.ts: offline");
-    expect(rows()[0]).toContain("Line 43 of RetryWorker.tsThe nearest the diff shows to line 900");
+    expect(rows()[0]).toContain("Line 43 of RetryWorker.ts The nearest the diff shows to line 900");
   });
 });

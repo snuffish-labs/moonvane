@@ -569,6 +569,64 @@ const pullDiffs: FileDiff[] = [
   file("docs/payments.md", "modified", 9, 2),
 ];
 
+/** The PRD-Range boards' file: !1482's webhook, with three added lines to comment on together. */
+const webhookDiffs: FileDiff[] = pullDiffs.map((f) =>
+  f.path === "src/webhooks/stripe.ts"
+    ? {
+        ...f,
+        hunks: [
+          {
+            oldStart: 18,
+            oldLines: 9,
+            newStart: 18,
+            newLines: 10,
+            section: "",
+            lines: [
+              line("context", "export async function onDeclined(event: DeclinedEvent) {", 18, 18),
+              line("context", "  const order = await orders.find(event.orderId)", 19, 19),
+              line("context", "  if (!order) return", 20, 20),
+              line("del", "  await psp.charge(order)", 21),
+              line("del", "  await markPaid(order)", 22),
+              line("add", '  await queue.add("retry", { orderId: order.id })', undefined, 21),
+              line("add", "  await markPending(order)", undefined, 22),
+              line("add", '  await audit.log("retry.queued", order.id)', undefined, 23),
+              line("context", "}", 23, 24),
+              line("context", "", 24, 25),
+              line("context", "export const handlers = { declined: onDeclined }", 25, 26),
+              line("context", "", 26, 27),
+            ],
+          },
+        ],
+      }
+    : f,
+);
+const rangeData: BridgeData = {
+  past,
+  sessions,
+  waiting: [],
+  inbox: {
+    state: "synced",
+    at: new Date(now - 60_000).toISOString(),
+    pulls: [chapteredPull, ...pulls.slice(1)],
+    failures: [],
+    error: null,
+  },
+  diffs: [],
+  pullDiffs: webhookDiffs,
+};
+/** Opens !1482's webhook in Split, where the PRD-Range boards draw it. */
+async function openWebhook(p: Page) {
+  await p.getByRole("button", { name: "Start review" }).click();
+  await p.getByRole("article", { name: "src/payments/PaymentRetryWorker.ts" }).waitFor();
+  await p.getByRole("button", { name: "Split" }).click();
+  await p.keyboard.press("Meta+p");
+  await p.keyboard.type("stripe");
+  await p.keyboard.press("Enter");
+  const webhook = p.getByRole("article", { name: "src/webhooks/stripe.ts" });
+  await webhook.locator(".kd-review-hunk[data-split]").getByText("markPending").waitFor();
+  return webhook;
+}
+
 /** The PRD-Iterations board's pushes: Anna opened the PR, then pushed three commits. */
 const boardPushes: PullIteration[] = [
   {
@@ -914,6 +972,49 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
         },
       ],
     },
+  },
+  {
+    board: "F-GoTo",
+    keys: ["Meta+Shift+p"],
+    open: async (p) => {
+      await p.getByRole("button", { name: "Start review" }).click();
+      await p.getByRole("article", { name: "src/payments/PaymentRetryWorker.ts" }).waitFor();
+      await p.keyboard.press("Meta+p");
+      await p.keyboard.type("retry");
+      await p
+        .getByRole("option", { name: /PaymentRetryWorker/ })
+        .first()
+        .waitFor();
+    },
+    data: rangeData,
+  },
+  {
+    board: "PRD-Range",
+    keys: ["Meta+Shift+p"],
+    open: async (p) => {
+      const webhook = await openWebhook(p);
+      const number = (n: number) =>
+        webhook.locator(`.kd-review-row[data-side="new"][data-at="${n}"] .kd-diff-no`).last();
+      await number(21).hover();
+      await p.mouse.down();
+      await number(23).hover();
+      await p.mouse.up();
+      await p.keyboard.type(
+        "These three belong together. Queue the retry in one place so a new event can't skip the log.",
+      );
+    },
+    data: rangeData,
+  },
+  {
+    board: "PRD-Range-keys",
+    keys: ["Meta+Shift+p"],
+    open: async (p) => {
+      const webhook = await openWebhook(p);
+      await webhook.locator('.kd-review-row[data-side="new"][data-at="21"] .kd-review-add').focus();
+      await p.keyboard.press("Shift+ArrowDown");
+      await p.keyboard.press("Shift+ArrowDown");
+    },
+    data: rangeData,
   },
   {
     board: "PRV-Chapters",
