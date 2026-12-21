@@ -71,6 +71,7 @@ function MountedSession({
   starting,
   visible,
   onReview,
+  cwd,
 }: {
   sessionId: string;
   client: SessionClient;
@@ -78,6 +79,7 @@ function MountedSession({
   starting: StartingSlot;
   visible: boolean;
   onReview: (path?: string) => void;
+  cwd: string | undefined;
 }) {
   const snap = useSyncExternalStore(client.subscribe, client.getSnapshot);
   const surfaceSnap = useSyncExternalStore(client.surfaces.subscribe, client.surfaces.getSnapshot);
@@ -266,6 +268,7 @@ function MountedSession({
                 <SurfaceStage
                   store={client.surfaces}
                   sessionId={sessionId}
+                  cwd={cwd}
                   onReply={(id, _reply, dslText) => client.sendSurfaceReply(id, dslText)}
                   onAction={(id, action, payload, ui) => client.sendSurfaceAction(id, action, payload, ui)}
                   hostActions={hostActions}
@@ -301,6 +304,8 @@ export function mountSessionView(
   chat: ChatSlot,
   starting: StartingSlot,
   onReview: (path?: string) => void = () => undefined,
+  /** The session's folder as main lists it: the session's own word for it has symlinks resolved, and main refuses that. */
+  cwd?: string,
 ): SessionViewHandle {
   const root = createRoot(el);
   const sessionId = el.dataset.session ?? "";
@@ -316,6 +321,7 @@ export function mountSessionView(
           starting={starting}
           visible={visible}
           onReview={onReview}
+          cwd={cwd}
         />
       </StrictMode>,
     );

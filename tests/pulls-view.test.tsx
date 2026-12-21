@@ -1948,7 +1948,14 @@ describe("the pull request inbox", () => {
     expect(foot()[0]).toBe("V viewed");
     expect(screen.queryByRole("button", { name: /^Add to my review/ })).toBeNull();
     act(() => screen.getByRole("button", { name: "Comment on line 3" }).focus());
-    expect(foot()).toEqual(["↵ comment", "V viewed", "N next suggestion", "CtrlL ask Claude", "? all keys"]);
+    expect(foot()).toEqual([
+      "↵ comment",
+      "⇧↑ ⇧↓ more lines",
+      "V viewed",
+      "N next suggestion",
+      "CtrlL ask Claude",
+      "? all keys",
+    ]);
     const walk = screen.getByRole("navigation", { name: "Changed files" });
     const row = within(walk).getByRole("button", { name: /pay\.ts/ });
     act(() => row.focus());
