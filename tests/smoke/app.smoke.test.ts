@@ -25,11 +25,17 @@ const {
 } = process.env;
 const env = { ...outside, HOME: home, XDG_CONFIG_HOME: join(home, ".config"), [DISABLE_FEEDBACK_ISSUE_ENV]: "1" };
 const isMac = process.platform === "darwin";
-const profileDir = isMac ? join(home, "Library", "Application Support", "Klådler") : join(home, ".config", "kladler");
-const profileDisplay = isMac ? "~/Library/Application Support/Klådler" : "~/.config/kladler";
-const logsSuffix = isMac ? /\/Library\/Logs\/Klådler$/ : /\/\.config\/kladler\/logs$/;
+const profileDir = isMac ? join(home, "Library", "Application Support", "MoonVane") : join(home, ".config", "moonvane");
+const oldProfileDir = isMac
+  ? join(home, "Library", "Application Support", "Klådler")
+  : join(home, ".config", "kladler");
+const profileDisplay = isMac ? "~/Library/Application Support/MoonVane" : "~/.config/moonvane";
+const logsSuffix = isMac ? /\/Library\/Logs\/MoonVane$/ : /\/\.config\/moonvane\/logs$/;
 
 beforeAll(async () => {
+  // A profile Klådler left, which the first launch moves to MoonVane's folder (decision 0038).
+  mkdirSync(oldProfileDir, { recursive: true });
+  writeFileSync(join(oldProfileDir, "from-kladler.txt"), "kept");
   mkdirSync(join(home, ".claude"));
   const token = { env: { CLAUDE_CODE_OAUTH_TOKEN: "smoke-test-placeholder-token" } };
   writeFileSync(join(home, ".claude", "settings.api-key.json"), JSON.stringify(token), { mode: 0o600 });
@@ -753,7 +759,9 @@ describe("the built app", () => {
 
   it("keeps its profile in its own folder, not loose in the parent config dir", async () => {
     expect(await app.evaluate(({ app }) => app.getPath("userData"))).toBe(profileDir);
-    if (!isMac) expect(readdirSync(join(home, ".config"))).toEqual(["kladler"]);
+    if (!isMac) expect(readdirSync(join(home, ".config"))).toEqual(["moonvane"]);
+    expect(existsSync(oldProfileDir)).toBe(false);
+    expect(readFileSync(join(profileDir, "from-kladler.txt"), "utf8")).toBe("kept");
     expect(readdirSync(profileDir)).toContain("Local Storage");
   });
 
@@ -761,6 +769,7 @@ describe("the built app", () => {
     const logs = await app.evaluate(({ app }) => app.getPath("logs"));
     expect(logs).toMatch(logsSuffix);
     expect(readFileSync(join(logs, "main.log"), "utf8")).toMatch(/ info Klådler [\d.]+ started /);
+    expect(readFileSync(join(logs, "main.log"), "utf8")).toContain(`Moved ${oldProfileDir} to ${profileDir}`);
     expect(readFileSync(join(logs, "session-1.log"), "utf8")).toContain(" info Klådler session host ready in ");
     const help = await app.evaluate(({ Menu }) =>
       Menu.getApplicationMenu()

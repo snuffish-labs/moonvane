@@ -86,8 +86,8 @@ describe("parseCliArgs", () => {
 });
 
 describe("launchCommand", () => {
-  it("uses Kladler.app binary on macOS when present, or open -a when only the bundle exists", () => {
-    const appBin = "/Applications/Kladler.app/Contents/MacOS/Kladler";
+  it("uses MoonVane.app binary on macOS when present, or open -a when only the bundle exists", () => {
+    const appBin = "/Applications/MoonVane.app/Contents/MacOS/MoonVane";
     expect(
       launchCommand({
         dir: "/work/repo",
@@ -102,7 +102,7 @@ describe("launchCommand", () => {
       args: ["--dir", "/work/repo", "--", "--continue"],
     });
 
-    const userBundle = "/Users/snuffish/Applications/Kladler.app";
+    const userBundle = "/Users/snuffish/Applications/MoonVane.app";
     expect(
       launchCommand({
         dir: "/work/repo",
@@ -157,7 +157,7 @@ describe("launchCommand", () => {
         packageRoot: "/repo",
         exists: () => false,
       }),
-    ).toThrow(/Could not find Kladler\.app or a local Electron binary/);
+    ).toThrow(/Could not find MoonVane\.app or a local Electron binary/);
   });
 });
 

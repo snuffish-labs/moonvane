@@ -464,8 +464,8 @@ settings through `readSettings()` at each read, and drops the queued first reads
 
 ## Logs and feedback
 
-**Logs.** Main writes one file per process in the logs folder (`~/Library/Logs/Klådler` on macOS,
-`~/.config/kladler/logs` on Linux): `main.log`, and `session-<id>.log` for each host's stdout and stderr. Only main
+**Logs.** Main writes one file per process in the logs folder (`~/Library/Logs/MoonVane` on macOS,
+`~/.config/moonvane/logs` on Linux): `main.log`, and `session-<id>.log` for each host's stdout and stderr. Only main
 writes them, so no two processes rotate one file. Each rotates before 1 MB and keeps two old files
 ([decision 0005](decisions/0005-own-log-files.md)). An error the user sees is logged with its stack under a
 six-character id and shown in a dismissible inline banner under the title bar (`ErrorBannerQueue` in
@@ -531,6 +531,6 @@ auto-update yet.
 
 - **Notifications on a Mac.** An unsigned build from `npm start` gets none: `Notification` fails with
   `UNErrorDomain` error 1, and the Dock badge and bounce stand in. The packaged app is ad-hoc signed as
-  `com.snuffish.kladler`, which should fix that; its notification buttons are not yet checked on a Mac.
+  `com.snuffish.moonvane`, which should fix that; its notification buttons are not yet checked on a Mac.
 
 - **Back to CLI** hands the session to a terminal; Klådler could pass `--return-to desktop` or its own target.
