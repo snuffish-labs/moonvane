@@ -16,7 +16,7 @@ with a check that the GitHub org, the npm scope and the `.dev` and `.app` domain
 ## Decision
 
 - **The name.** The app is MoonVane: a weathervane under the moon that points, calmly, to what needs you. Its
-  tagline is *A quiet desktop home for parallel coding sessions — always pointing to what needs you.* This replaces
+  tagline is *A quiet desktop home for parallel coding sessions, always pointing to what needs you.* This replaces
   the project's earlier rule that the name should read as Claude; the name no longer plays on any agent's.
 - **What stays.** The Spark icon, the Mocka look and every token in `DESIGN.md` stay as they are. Only the name, the
   wordmark and identifiers change. The `kd-*` CSS prefix stays too: renaming it is a visual diff with no change to
