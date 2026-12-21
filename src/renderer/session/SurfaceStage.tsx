@@ -151,6 +151,7 @@ function ActiveStageSurface({
         surface={active.surface}
         data={active.data}
         previousSurface={active.previousSurface ?? null}
+        previousData={active.previousData}
         previousReply={active.previousReply ?? null}
         commandSessionId={sessionId ?? null}
         onReply={(reply, dslText) => onReply(active.id, reply, dslText)}
@@ -233,6 +234,7 @@ function PinnedSurfaceDock({
             surface={activePinned.surface}
             data={activePinned.data}
             previousSurface={activePinned.previousSurface ?? null}
+            previousData={activePinned.previousData}
             previousReply={activePinned.previousReply ?? null}
             onReply={(reply, dslText) => onReply(activePinned.id, reply, dslText)}
             onAction={(name, payload, ui) => onAction(activePinned.id, name, payload, ui)}
@@ -563,6 +565,7 @@ export function InlineSurfaceList({
           surface={item.surface}
           data={item.data}
           previousSurface={item.previousSurface ?? null}
+          previousData={item.previousData}
           previousReply={item.previousReply ?? null}
           onReply={(reply, dslText) => onReply(item.id, reply, dslText)}
           onAction={(name, payload, ui) => onAction(item.id, name, payload, ui)}
