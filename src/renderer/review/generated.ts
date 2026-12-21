@@ -1,4 +1,4 @@
-// Which changed files are generated (plan RX4, decision 0036): the review folds them into a group of their own and
+// Which changed files are generated (plan RX4, decision 0037): the review folds them into a group of their own and
 // leaves them out of the viewed count, so "n of m viewed" counts only files someone reads line by line.
 
 import type { FileDiff } from "@kladler/core";

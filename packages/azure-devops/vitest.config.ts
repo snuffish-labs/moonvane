@@ -1,5 +1,6 @@
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vitest/config";
+import { coverage } from "../../vitest.coverage.ts";
 
 export default defineConfig({
   // Tests run @kladler/core from its source, so it needs no build first.
@@ -15,5 +16,6 @@ export default defineConfig({
   test: {
     include: ["tests/**/*.test.ts"],
     environment: "node",
+    coverage: coverage({ lines: 95, statements: 93, functions: 92, branches: 85 }),
   },
 });

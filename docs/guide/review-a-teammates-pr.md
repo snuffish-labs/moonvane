@@ -59,7 +59,7 @@ its files.
 
 1. Read each file and press V to mark it viewed. Generated files, such as migrations and lock files, wait folded in the
    **Generated** group at the end of the list, start folded in the diffs, and leave the viewed count
-   ([decision 0036](../decisions/0036-generated-files.md)).
+   ([decision 0037](../decisions/0037-generated-files.md)).
 2. Claude's suggested comments show under their lines as dashed drafts. Press N for the next one, then A to add it to
    your review, E to edit it first, or X to discard it.
 3. To write your own comment, press **+** beside a line. Teammates' threads show under their lines too.

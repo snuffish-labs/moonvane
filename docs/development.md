@@ -62,6 +62,7 @@ A PR is done when all of these hold. The PR template repeats them as a checklist
 | Dead code | [Knip](https://knip.dev) (`knip.json`) | Unused files, exports and dependencies |
 | Docs | `npm run lint:docs`, in a job of its own ([Docs check](#docs-check)) | Markdown that breaks the [style](style.md) rules, a link or `npm run` script that doesn't exist, a page its folder's index leaves out |
 | Tests | Vitest | Any failing test in Klådler, `packages/dsl`, `packages/core` or `packages/azure-devops` |
+| Coverage | Vitest with `--coverage` ([Coverage](#coverage)) | A suite whose lines, statements, functions or branches fall under the floors in its vitest config |
 | Build | `npm run build` | Any build error |
 | App launch | `npm run test:smoke` under xvfb ([App launch](#app-launch)) | Any failing smoke test |
 | Startup budget | `scripts/startup-budget.ts` ([Performance budgets](#performance-budgets)) | A startup time over its budget in `perf-budgets.json` |
@@ -97,6 +98,20 @@ It then launches the app again and measures it:
   and `dist/perf/startup.json`.
 - **Memory.** With the sessions back and idle, the resident memory of main, the window's renderer and the shared
   session host, from Electron's `app.getAppMetrics()`: `Memory:` in the log, and `dist/perf/memory.json`.
+
+### Coverage
+
+CI runs each suite's tests with `--coverage` and prints its summary. Each suite's `vitest.config.ts` sets floors for
+lines, statements, functions and branches, about a point under what its tests reached when they were set, and the step
+fails under any of them. `npm run check` doesn't measure coverage. Why, and how the floors move, is in
+[decision 0036](decisions/0036-test-coverage-floors.md). To see a suite's numbers locally:
+
+```sh
+npm test -- --coverage
+npm test -w @kladler/core -- --coverage
+```
+
+A PR that closes a gap may raise its suite's floors. One that has to lower a floor says why in its description.
 
 ### Performance budgets
 

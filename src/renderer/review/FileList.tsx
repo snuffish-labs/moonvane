@@ -21,7 +21,7 @@ function byFolder(files: FileDiff[]): [string, FileDiff[]][] {
 }
 
 /**
- * The generated files (decision 0036), folded at the end of a file list; opening it lists them as usual. `open` opens
+ * The generated files (decision 0037), folded at the end of a file list; opening it lists them as usual. `open` opens
  * it while the list is filtered, so a match inside it shows.
  */
 export function GeneratedGroup({ files, open, children }: { files: FileDiff[]; open?: boolean; children: ReactNode }) {
