@@ -627,7 +627,7 @@ describe("a session that is starting", () => {
     ["latte", "light", 1000],
     ["latte", "light", 700],
   ] as const)(
-    "lays the starting state over the whole session view in %s (%s) at %ipx, the view under it taking no keys until it lifts",
+    "lays the starting state over the whole session view and the plan strip in %s (%s) at %ipx, the view under it taking no keys until it lifts",
     async (mode, colorScheme, width) => {
       const page = await browser.newPage({
         viewport: { width, height: 700 },
@@ -658,10 +658,28 @@ describe("a session that is starting", () => {
       expect(Math.abs(over.x + over.width / 2 - (box.x + box.width / 2))).toBeLessThanOrEqual(1);
       expect(Math.abs(over.y + over.height / 2 - (box.y + box.height / 2))).toBeLessThanOrEqual(1);
       expect(await view.locator(".kd-session-split").evaluate((el: HTMLElement) => el.inert)).toBe(true);
+      // The plan strip above the view is outside it, so it has a scrim of its own: Hand off is under it and takes no
+      // click or focus until the session is ready.
+      const strip = page.getByRole("region", { name: "Plan", includeHidden: true });
+      const handOff = strip.locator("button", { hasText: "Hand off" });
+      const hit = () =>
+        handOff.evaluate((el: HTMLElement) => {
+          const r = el.getBoundingClientRect();
+          return el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+        });
+      expect(await strip.evaluate((el: HTMLElement) => el.inert)).toBe(true);
+      expect(await hit()).toBe(false);
+      const [stripScrim, viewScrim] = await Promise.all([
+        strip.evaluate((el) => getComputedStyle(el, "::after").backgroundColor),
+        view.locator(".kd-session-starting").evaluate((el) => getComputedStyle(el).backgroundColor),
+      ]);
+      expect(stripScrim).toBe(viewScrim);
       // Once Claude Code is ready, the starting state lifts and focus goes to the message box it kept from the keys.
       await page.evaluate('say({ type: "auth", auth: "subscription" })');
       await card.waitFor({ state: "detached" });
       await page.waitForFunction("document.activeElement?.matches(\"[data-session='1'] textarea\")");
+      expect(await strip.evaluate((el: HTMLElement) => el.inert)).toBe(false);
+      expect(await hit()).toBe(true);
       await page.addScriptTag({ content: axe.source });
       const results = (await page.evaluate("axe.run(document)")) as axe.AxeResults;
       const issues = results.violations.filter((v) => v.impact === "serious" || v.impact === "critical");

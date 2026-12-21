@@ -28,6 +28,8 @@ export interface SessionSnapshot extends SessionStatus {
   approval: string | null;
   /** For the session menu: the model, effort and mode in effect; null until the session reports them. */
   settings: SessionSettings | null;
+  /** Its view shows the starting state, so the plan strip over the view takes no clicks either. */
+  starting: boolean;
 }
 
 const same = (a: SessionSnapshot, b: SessionSnapshot) =>
@@ -38,7 +40,8 @@ const same = (a: SessionSnapshot, b: SessionSnapshot) =>
   a.unreachable === b.unreachable &&
   a.usage === b.usage &&
   a.approval === b.approval &&
-  a.settings === b.settings;
+  a.settings === b.settings &&
+  a.starting === b.starting;
 
 /** The session's next report of its settings, which it sends after every change, taken or not. */
 function nextSettings(session: Session, timeoutMs: number): Promise<SessionSettings | null> {
@@ -413,6 +416,7 @@ export class SessionViews {
         usage: session.getSnapshot().state.usage,
         approval: null,
         settings: null,
+        starting: true,
       },
       unsubscribe: () => undefined,
     };
@@ -442,6 +446,8 @@ export class SessionViews {
       usage: state.usage,
       approval: approval?.kind === "approval" ? approval.tool : null,
       settings: state.settings,
+      // As the view decides when to show its starting state.
+      starting: !state.started && state.cards.length === 0 && !state.stopped,
     };
   }
 
