@@ -78,7 +78,9 @@ export function signedIn(auth: string, remote: string): NodeJS.ProcessEnv {
 }
 
 const repoDir = (root: string, p: PullCheckout) => join(root, p.organization, p.repositoryId);
-const worktreeDir = (root: string, p: PullCheckout) => join(root, p.organization, `${p.repositoryId}-pr-${p.id}`);
+/** The pull request's worktree for Claude's reads; it is there once a read has checked it out. */
+export const worktreeDir = (root: string, p: PullCheckout) =>
+  join(root, p.organization, `${p.repositoryId}-pr-${p.id}`);
 const fixDir = (root: string, p: PullCheckout) => join(root, p.organization, `${p.repositoryId}-fix-${p.id}`);
 
 /** The repository's address in Azure DevOps. */

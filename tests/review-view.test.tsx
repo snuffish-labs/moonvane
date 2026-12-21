@@ -96,6 +96,70 @@ describe("ReviewView", () => {
     expect(screen.getByText(/1 of 2 viewed/)).toBeTruthy();
   });
 
+  it("folds generated files into a group at the end, starts their diffs folded, and leaves them out of the count", async () => {
+    const migration: FileDiff = {
+      ...changed,
+      path: "Data/Migrations/20261203180505_AddScan.cs",
+      status: "added",
+      added: 40,
+      hunks: [
+        {
+          oldStart: 0,
+          oldLines: 0,
+          newStart: 1,
+          newLines: 1,
+          section: "",
+          lines: [{ kind: "add", text: "x", new: 1 }],
+        },
+      ],
+    };
+    const lock: FileDiff = { ...changed, path: "web/yarn.lock", blob: "b2", added: 2, removed: 1 };
+    render(
+      <ReviewView
+        lines={noLines}
+        revert={noRevert}
+        open={noOpen}
+        sessionId={sid}
+        reviewed={done}
+        send={noSend}
+        diff={() => Promise.resolve([migration, changed, lock])}
+      />,
+    );
+    const files = await screen.findByRole("navigation", { name: "Changed files" });
+    const group = files.querySelector("details") as HTMLDetailsElement;
+    expect(group.querySelector("summary")?.textContent).toContain("Generated · 2 files · 44 lines");
+    expect(group.open).toBe(false);
+    expect(
+      within(files)
+        .getAllByRole("checkbox", { hidden: true })
+        .map((c) => c.getAttribute("aria-label")),
+    ).toEqual(["Viewed src/a.ts", "Viewed Data/Migrations/20261203180505_AddScan.cs", "Viewed web/yarn.lock"]);
+    // In the diffs too they come last, folded behind a quiet Show.
+    const articles = screen.getAllByRole("article").map((a) => a.getAttribute("aria-label"));
+    expect(articles).toEqual(["src/a.ts", "Data/Migrations/20261203180505_AddScan.cs", "web/yarn.lock"]);
+    const lockDiff = screen.getByRole("article", { name: "web/yarn.lock" });
+    expect(lockDiff.textContent).toContain("Generated · 3 lines");
+    expect(screen.getByRole("article", { name: "Data/Migrations/20261203180505_AddScan.cs" }).textContent).toContain(
+      "Generated · 1 line Show",
+    );
+    expect(lockDiff.textContent).not.toContain("new line");
+    fireEvent.click(within(lockDiff).getByRole("button", { name: "Show" }));
+    expect(lockDiff.textContent).toContain("new line");
+    expect(screen.getByText(/0 of 1 viewed/)).toBeTruthy();
+    // Marking one viewed still works, and still leaves the count alone.
+    fireEvent.click(within(group).getByRole("checkbox", { name: "Viewed web/yarn.lock", hidden: true }));
+    expect(screen.getByText(/0 of 1 viewed/)).toBeTruthy();
+    expect(lockDiff.textContent).not.toContain("new line");
+    // Filtering opens the group, so a match inside it shows.
+    fireEvent.change(within(files).getByRole("searchbox", { name: "Filter files" }), { target: { value: "lock" } });
+    expect(group.open).toBe(true);
+    fireEvent.change(within(files).getByRole("searchbox", { name: "Filter files" }), { target: { value: "" } });
+    expect(group.open).toBe(false);
+    // V walks the files to review first.
+    fireEvent.keyDown(screen.getByRole("region", { name: "Diffs" }), { key: "v" });
+    expect(screen.getByText(/1 of 1 viewed/)).toBeTruthy();
+  });
+
   it("keeps what was viewed per session: another session starts fresh, coming back finds it", async () => {
     const diff = () => Promise.resolve([changed]);
     const viewedBox = async () =>
