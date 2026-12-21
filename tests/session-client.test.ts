@@ -2,6 +2,7 @@
 import { EventEmitter } from "node:events";
 import { connectHostPort, SessionHub } from "@moonvane/core";
 import type { HostPort, TabPort } from "@moonvane/core/pool";
+import type { SubagentInfo } from "@moonvane/core/protocol";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   createSession,
@@ -321,6 +322,40 @@ function connected() {
 }
 
 const chunk = (type: string, extra: Record<string, unknown> = {}) => ({ type: "agui", chunk: { type, ...extra } });
+
+describe("SessionClient subagents", () => {
+  it("keeps one entry per agent, in the order they started, as the hub reports changes", () => {
+    const hub = new SessionHub({ context: { cwd: "/tmp/project", sessionId: null, forkOf: null } });
+    const { client, deliverPort } = pairWithHub(hub);
+    client.open();
+    deliverPort();
+
+    const agent = { id: "a", status: "running" } as SubagentInfo;
+    hub.setSubagent(agent);
+    hub.setSubagent({ ...agent, id: "b" });
+    hub.setSubagent({ ...agent, status: "completed" });
+    expect(client.getSnapshot().state.subagents.map((s) => [s.id, s.status])).toEqual([
+      ["a", "completed"],
+      ["b", "running"],
+    ]);
+  });
+});
+
+describe("SessionClient subagent notes", () => {
+  it("count up each time the hub says a note was sent", () => {
+    const hub = new SessionHub({ context: { cwd: "/tmp/project", sessionId: null, forkOf: null } });
+    hub.attachAgent(fakeAgent().agent);
+    const { client, deliverPort } = pairWithHub(hub);
+    client.open();
+    deliverPort();
+    hub.setSubagent({ id: "a", status: "running", description: "Find it", steps: [] } as unknown as SubagentInfo);
+
+    client.send({ type: "subagent-note", id: "a", text: "skip the tests", pins: [] });
+    expect(client.getSnapshot().state.noteSent).toEqual({ id: "a", n: 1 });
+    client.send({ type: "subagent-note", id: "a", text: "and the docs", pins: [] });
+    expect(client.getSnapshot().state.noteSent).toEqual({ id: "a", n: 2 });
+  });
+});
 
 describe("SessionClient chat queue", () => {
   it("a message sent during a turn waits, and goes out when the turn finishes or fails, one per turn", () => {

@@ -253,6 +253,11 @@ function Panel(props: {
   const list = slot.list;
   const now = useNow(list.some((s) => s.status === "running"));
   const current = list.find((s) => s.id === selected) ?? list.at(-1);
+  const shown = current?.id;
+  // Opened on no agent in particular, it stays on the first it shows: a newer one must not take a note being written.
+  useEffect(() => {
+    if (shown && shown !== selected) onSelect(shown);
+  }, [shown, selected, onSelect]);
   const [pins, setPins] = useState<Pins>({});
   const sent = slot.noteSent;
   useEffect(() => {
