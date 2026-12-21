@@ -600,7 +600,7 @@ export function PullReview({
           {pull.author.name}
         </span>
         <LensSwitch chapters={chapters !== null && tab === "files"} lens={lens} onLens={lensOf.setLens} />
-        {loaded.state === "ready" && <Progress files={files} chapters={chapters} viewed={viewed} />}
+        <Progress loaded={loaded} chapters={chapters} viewed={viewed} />
         <FinishReview
           drafts={sendable.length + settling.settles.length}
           mac={mac}
@@ -857,9 +857,10 @@ const readyOr = <T,>(read: Loading<T>, none: T) => (read.state === "ready" ? rea
  * How far through the review you are (plan RX9): a ring filled by the share of files viewed, then the count and, with
  * Claude's chapters, the minutes of those not done yet. Generated files count in neither (decision 0036).
  */
-function Progress(props: { files: FileDiff[]; chapters: Chapter[] | null; viewed: Viewed }) {
-  const { chapters, viewed } = props;
-  const files = props.files.filter((f) => !isGenerated(f));
+function Progress(props: { loaded: Loading<FileDiff[]>; chapters: Chapter[] | null; viewed: Viewed }) {
+  const { loaded, chapters, viewed } = props;
+  if (loaded.state !== "ready") return null;
+  const files = loaded.value.filter((f) => !isGenerated(f));
   const seen = files.filter((f) => isViewed(viewed, f)).length;
   // A chapter is done once every file of it to read is viewed; a "skim" chapter is 0 minutes anyway.
   const left = chapters
