@@ -177,6 +177,7 @@ const bridge: MoonVaneBridge = {
     openFile: (repoKey, path, line) => ipcRenderer.invoke("pulls:open-file", repoKey, path, line),
     onRepoCheckouts: (fn, onError) => subscribe("pulls:repo-checkouts-changed", "pulls:repo-checkouts", fn, onError),
   },
+  saveTemplate: (cwd, dsl) => ipcRenderer.invoke("surface:save-template", cwd, dsl),
   review: {
     diff: (sessionId, scope) => ipcRenderer.invoke("review:diff", sessionId, scope),
     changed: (sessionId) => ipcRenderer.invoke("review:changed", sessionId),

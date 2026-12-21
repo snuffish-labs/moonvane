@@ -132,6 +132,7 @@ sending to the page, which listens with `on`.
 | `feedback:open` | push | `feedback.onOpen(fn)` | Send feedback was asked for: the frozen window's picture and where it saves. |
 | `feedback:send` | ask | `feedback.send(report)` | Saves the feedback and files its issue. |
 | `feedback:ask` | tell | `feedback.ask()` | Asks for Send feedback from the page (Space f), as the Help menu does. |
+| `surface:save-template` | ask | `saveTemplate(cwd, dsl)` | Saves a surface as a new `.kdl` file in `.moonvane/surfaces/` of a folder main handed out, and resolves with its path there. Refuses source with an error, and never writes over a file. |
 
 ## Window and Settings
 
