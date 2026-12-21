@@ -104,9 +104,11 @@ still apply.
 - **Nodes already there** keep their ids, also when a patch moves them up or down, because comments, edits and later
   patches name them. `set @node.id` is an error.
 - **New nodes** get ids as on open: their `id=` (or the name of an `option` or `part`), else one from their place
-  (`steps.row-2`), with the next number that is free. An `id=` already in use is a `duplicate-id` error; one that an
-  earlier op of the patch removed is free again. Later ops of the same patch can target a new node.
-- **`replace`** gives the new node the old one's id unless it names its own. Replacing the surface itself can't change
+  (`steps.row-2`), with the next number that is free and that no removed node had, so a draft comment on a removed
+  node never moves to a new one. An `id=` already in use is a `duplicate-id` error; one whose node a patch removed can
+  be written again. Later ops of the same patch can target a new node.
+- **`replace`** gives the new node the old one's id unless it names its own, and what is inside it can get the ids
+  of what was at the same place in the old one. Replacing the surface itself can't change
   its id.
 
 The broker assigns the ids and `moonvane.surface.patch` carries the whole patched surface, so the renderer never works

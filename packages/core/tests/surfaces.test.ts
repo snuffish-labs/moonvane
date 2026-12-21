@@ -253,6 +253,19 @@ describe("SurfaceBroker", () => {
     expect(records.at(-1)?.surface).toEqual(surface);
   });
 
+  it("never gives a new node the automatic id of one an earlier patch removed", async () => {
+    const broker = new SurfaceBroker({ onChunk: () => undefined });
+    await broker.open({ dsl: 'surface "s" wait=false { list id="l" { row title="a"; row title="b" } }' });
+    const rowIds = () => broker.snapshot()[0]?.surface.children[0]?.children.map((c) => c.id);
+    broker.patch('patch "s" { remove @l.row-1 }');
+    broker.patch('patch "s" { append @l { row title="c" } }');
+    expect(rowIds()).toEqual(["l.row-0", "l.row-2"]);
+
+    broker.patch('patch "s" { replace @l { list {} } }');
+    broker.patch('patch "s" { append @l { row title="d" } }');
+    expect(rowIds()).toEqual(["l.row-3"]);
+  });
+
   it("integrates directly with pending-work settle() policies (interrupt keeps detached and subagent surfaces)", async () => {
     const broker = new SurfaceBroker({ onChunk: () => undefined });
     await broker.open({ dsl: LIVE_DSL });

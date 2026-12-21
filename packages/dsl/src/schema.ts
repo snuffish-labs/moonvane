@@ -234,6 +234,8 @@ type ValidateCtx = {
   diagnostics: Diagnostic[];
   /** Every id in use: those the tree came with, then each one assigned. */
   seenIds: Set<string>;
+  /** Ids of nodes a patch removed, which no automatic id may take. */
+  retiredIds: ReadonlySet<string>;
 };
 
 function addDiag(ctx: ValidateCtx, code: string, message: string, node: DslNode): void {
@@ -325,7 +327,7 @@ function assignId(ctx: ValidateCtx, node: DslNode, parentId: string, index: numb
   }
   const place = parentId ? `${parentId}.${node.kind}` : node.kind;
   let n = index;
-  while (ctx.seenIds.has(`${place}-${n}`)) n += 1;
+  while (ctx.seenIds.has(`${place}-${n}`) || ctx.retiredIds.has(`${place}-${n}`)) n += 1;
   const auto = `${place}-${n}`;
   ctx.seenIds.add(auto);
   return auto;
@@ -374,7 +376,7 @@ function validateNode(ctx: ValidateCtx, node: DslNode, parentId: string, index: 
   return { ...node, id, children };
 }
 
-function walkTree(node: DslNode, visit: (n: DslNode) => void): void {
+export function walkTree(node: DslNode, visit: (n: DslNode) => void): void {
   visit(node);
   for (const child of node.children) walkTree(child, visit);
 }
@@ -445,10 +447,10 @@ export function extractSurfaceSummary(surface: DslNode): SurfaceSummary {
 
 /**
  * Validates a surface AST against the v1 primitive catalog and gives each node without an id a deterministic one.
- * Nodes that have ids, as in a patched surface, keep them.
+ * Nodes that have ids, as in a patched surface, keep them, and no new one gets an automatic id from `retiredIds`.
  */
-export function validateSurface(root: DslNode): ValidateResult {
-  const ctx: ValidateCtx = { diagnostics: [], seenIds: new Set() };
+export function validateSurface(root: DslNode, retiredIds: ReadonlySet<string> = new Set()): ValidateResult {
+  const ctx: ValidateCtx = { diagnostics: [], seenIds: new Set(), retiredIds };
   if (root.kind !== "surface") {
     addDiag(ctx, "expected-surface", `Root node must be 'surface', found '${root.kind}'`, root);
     return { surface: null, summary: null, diagnostics: ctx.diagnostics, valid: false };
