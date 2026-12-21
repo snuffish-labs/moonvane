@@ -16,6 +16,7 @@ import { type CSSProperties, type MouseEvent, type ReactNode, useEffect, useStat
 import { Button } from "../../ui/components/Button.js";
 import { Kbd } from "../../ui/components/Kbd.js";
 import { ChartNode } from "./ChartNode.js";
+import { DiagramNode } from "./DiagramNode.js";
 import { ShikiCodeNode, SparklineNode, TableNode } from "./data-primitives.js";
 import type { DiffMark, SurfaceStateApi } from "./state.js";
 
@@ -31,6 +32,8 @@ export type RenderCtx = {
   onHostAction: (verb: HostActionVerb, args: JsonValue[]) => void;
   onAcceptRecommended: () => void;
   readOnly?: boolean;
+  /** True while Claude is still writing the surface, so its last line may be half there. */
+  streaming?: boolean;
   item?: JsonValue;
   index?: number;
   /** The `$index` of each enclosing `each` item, as `[0][2]`, so a comment inside a loop names its item. */
@@ -962,6 +965,15 @@ const NODE_RENDERERS: Record<string, NodeComponent> = {
   when: WhenNode,
   each: EachNode,
   table: ({ node, ctx }) => <TableNode node={node} ctx={ctx} scope={scopeOf(ctx)} attrs={nodeAttrs(node, ctx)} />,
+  diagram: ({ node, ctx }) => (
+    <DiagramNode
+      node={node}
+      scope={scopeOf(ctx)}
+      attrs={nodeAttrs(node, ctx)}
+      streaming={ctx.streaming ?? false}
+      pin={<CommentPin nodeId={node.id} ctx={ctx} />}
+    />
+  ),
   chart: ({ node, ctx }) => <ChartNode node={node} scope={scopeOf(ctx)} attrs={nodeAttrs(node, ctx)} />,
   sparkline: ({ node, ctx }) => <SparklineNode node={node} scope={scopeOf(ctx)} attrs={nodeAttrs(node, ctx)} />,
   disclosure: DisclosureNode,

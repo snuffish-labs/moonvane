@@ -48,6 +48,19 @@ afterAll(async () => {
 });
 
 describe("v1.1 DSL surfaces (interactive visual and axe)", () => {
+  it.each(["mocha", "latte"] as const)("fits each diagram label inside its node in %s", async (mode) => {
+    const { locator: surf, selector } = surfaceIn(mode, "Release flow");
+    await surf.scrollIntoViewIfNeeded();
+    const spill = await surf
+      .locator(".kd-surf-flow-node")
+      .evaluateAll((nodes: HTMLElement[]) =>
+        nodes.filter((n) => n.scrollWidth > n.clientWidth || n.scrollHeight > n.clientHeight).map((n) => n.textContent),
+      );
+    expect(spill).toEqual([]);
+    await expectNoSeriousAxe(selector);
+    await surf.screenshot({ path: resolve(shots, `surface-diagrams-${mode}.png`) });
+  });
+
   it.each(["mocha", "latte"] as const)("reads out the chart row under the pointer in %s", async (mode) => {
     const { locator: surf, selector } = surfaceIn(mode, "Build charts");
     const chart = surf.getByRole("figure", { name: "Builds a day" });

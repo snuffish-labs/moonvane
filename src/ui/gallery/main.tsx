@@ -1313,6 +1313,32 @@ export async function retry<T>(fn: () => Promise<T>, tries = 3): Promise<T> {
           `}
         />
         <SurfaceRenderer
+          dsl={`
+            surface "diagrams" title="Release flow" slot=stage wait=false {
+              diagram id="flow" label="How a pull request ships" """
+flowchart TD
+  pr([Pull request opened]) --> check{Checks pass?}
+  check -->|yes| review[Review by Claude and a teammate]
+  check -->|no| fix(Fix and push)
+  fix -.-> pr
+  review --> queue[Merge queue]
+  review -->|changes| fix
+  queue ==> main((main))
+  pr --> log[(History)]
+  main --> log
+"""
+              diagram label="A live action's round trip" """
+flowchart LR
+  ui[Surface] -->|emit| broker[Broker]
+  broker -->|turn| claude([Claude])
+  claude -->|surface_patch| broker
+  broker --> ui
+  claude -->|retry| claude
+"""
+            }
+          `}
+        />
+        <SurfaceRenderer
           previousSurface={GALLERY_PREV_REVISION}
           previousData={{ usage: [12, 19, 25, 22, 28] }}
           previousReply={GALLERY_PREV_REPLY}

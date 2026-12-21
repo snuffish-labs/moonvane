@@ -49,6 +49,7 @@ Every primitive accepts the universal modifiers `id`, `gap` (`none`, `xs`, `sm`,
 | `diff` | `file`, `lang`, `lines`, `value` | Leaf. Unified diff block with Shiki highlighting and line-range comments. Takes its body from `value=` the same way as `code`. |
 | `table` | `from`, `cols`, `sort`, `filter`, `empty`, `limit` | Leaf. Sortable, filterable table bound to `$data.*` arrays (capped at 500 rows). |
 | `disclosure` | `title`, `open` | Collapsible `<details>` section. |
+| `diagram` | `value`, `label` | Leaf. Flowchart in Mermaid's syntax ([decision 0042](../decisions/0042-own-flowchart.md)), from the positional string or `value=$data.*`: node shapes `[]`, `()`, `([])`, `(())`, `{}` and `[()]`; links `-->`, `---`, `-.->` and `==>`, with labels; chains and `&`. `subgraph`, styling and other Mermaid diagrams aren't supported: a static one fails validation, and a bound one shows the reason and its text. |
 | `chart` | `kind` (`bar`, `line`, `area`), `from`, `x`, `y`, `series`, `label` | Leaf. Chart over a `$data.*` array of objects (capped at 500 rows). `x` names the column under the axis; `y` names one column to plot, `series` up to three, all on one scale. Bars and areas start at zero, and a value that isn't a number leaves a gap. Pointing at a row reads out its numbers; *Show data* lists them all in a table. |
 | `sparkline` | `values`, `label`, `min`, `max`, `kind` (`line`, `bar`) | Leaf. Compact SVG trend line or bar chart over numeric arrays. |
 

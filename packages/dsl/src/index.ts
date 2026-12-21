@@ -19,6 +19,12 @@ export type {
   SurfaceSummary,
 } from "./ast.js";
 export { type EvalResult, type EvalScope, evalBoolExpr, evalExpr, resolveVarPath } from "./expr.js";
+export {
+  type Flowchart,
+  type FlowEdge,
+  type FlowNode,
+  parseFlowchart,
+} from "./flowchart.js";
 export { type LexResult, type Token, type TokenKind, tokenize } from "./lexer.js";
 export { parseDsl } from "./parser.js";
 export { parseReply, serializeReply } from "./reply.js";
