@@ -1,7 +1,7 @@
 import { BASH_FLAG, type BashResult, NOTICE_FLAG } from "@moonvane/core/protocol";
 import { parseReply } from "@moonvane/dsl";
 import type { UIMessage } from "@tanstack/ai";
-import { memo, useState } from "react";
+import { memo, useEffect, useRef, useState } from "react";
 import { Button } from "../../ui/components/Button.js";
 import { ContextMenu } from "../../ui/components/Menu.js";
 import { useNote } from "../review/menus.js";
@@ -66,6 +66,49 @@ function SurfaceChatPill({ parsed, raw }: { parsed: ParsedSurfaceChatMessage; ra
   );
 }
 
+/** The first paragraph, and how many more there are; a ``` block counts as one. */
+function firstParagraph(text: string): { first: string; more: number } {
+  const [lead, ...rest] = splitFences(text.trim());
+  // Words come first in the fold, so a message that opens with a long paste shows whole and scrolls on its side.
+  if (lead?.kind !== "text") return { first: text, more: 0 };
+  const paragraphs = (s: string) => s.split(/\n\s*\n/).filter((p) => p.trim());
+  const [first = "", ...others] = paragraphs(lead.text);
+  return {
+    first,
+    more: others.length + rest.reduce((n, s) => n + (s.kind === "code" ? 1 : paragraphs(s.text).length), 0),
+  };
+}
+
+/** The user's words, folded to the first lines of their first paragraph, so the turn's state under them stays near. */
+function FoldedText({ text }: { text: string }) {
+  const { first, more } = firstParagraph(text);
+  const [open, setOpen] = useState(false);
+  const [cut, setCut] = useState(false);
+  const words = useRef<HTMLDivElement>(null);
+  // Whether the clamp cuts anything depends on how wide the side is.
+  useEffect(() => {
+    const el = words.current;
+    if (!el || open) return;
+    const watch = new ResizeObserver(() => setCut(el.scrollHeight > el.clientHeight));
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, [open]);
+  let label = more > 0 ? `${more} more paragraph${more === 1 ? "" : "s"}` : "Show all";
+  if (open) label = "Show less";
+  return (
+    <>
+      <div ref={words} className="kd-ask" data-folded={(!open && !text.trimStart().startsWith("```")) || undefined}>
+        <UserText text={open ? text : first} />
+      </div>
+      {(open || more > 0 || cut) && (
+        <button type="button" className="kd-ask-more" aria-expanded={open} onClick={() => setOpen(!open)}>
+          {label}
+        </button>
+      )}
+    </>
+  );
+}
+
 /** The user's words stay as typed; only their ``` blocks show as code, in the code view. */
 function UserText({ text }: { text: string }) {
   return (
@@ -113,7 +156,6 @@ export const UserMessage = memo(function UserMessage({
           { label: "Copy", onSelect: () => void copy(text, "your message") },
         ],
       ]}
-      data-who={surfaceMsg ? "Surface" : "You"}
       data-command={text.startsWith("! ") || undefined}
     >
       {images.length > 0 && (
@@ -124,7 +166,7 @@ export const UserMessage = memo(function UserMessage({
           ))}
         </div>
       )}
-      {surfaceMsg ? <SurfaceChatPill parsed={surfaceMsg} raw={text} /> : <UserText text={text} />}
+      {surfaceMsg ? <SurfaceChatPill parsed={surfaceMsg} raw={text} /> : <FoldedText text={text} />}
       {rewind && (
         <span className="kd-rewind">
           <Button variant="secondary" onClick={rewind}>

@@ -10,6 +10,7 @@ import type { PastSession } from "../../src/ipc.js";
 import type { PastPlan } from "../../src/plans.js";
 import type { SessionInfo } from "../../src/sessions.js";
 import { type BridgeData, installBridge } from "./bridge.js";
+import { cartHello } from "./cart.js";
 import { settingsStub } from "./settings-bridge.js";
 
 /**
@@ -76,6 +77,14 @@ const sessions: SessionInfo[] = [
 
 /** The empty-state boards' one quiet session, Account header. */
 const quiet: SessionInfo[] = sessions.filter((s) => s.title === "Account header").map((s) => ({ ...s, id: "1" }));
+
+/** The CT boards' sessions: the one whose chat they draw first. */
+const cartSessions: SessionInfo[] = [
+  { title: "Cart total rounding", cwd: "/Users/me/work/shop-web" },
+  { title: "Fix sheet height", cwd: "/Users/me/Projects/visual-companion" },
+  { title: "Search filters", cwd: "/Users/me/work/shop-web" },
+  { title: "Docs screenshots", cwd: "/Users/me/Projects/moonvane" },
+].map((s, i) => ({ ...s, id: String(i + 1), state: "running", startedAt: now - HOUR }));
 
 /** The I-Phase board's sessions: a plan's phase 2 first. */
 const phaseSessions: SessionInfo[] = [
@@ -1300,6 +1309,19 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
       diffs: [],
       said: { "1": [nextHello] },
       plans: { "1": { ...phasePlan, current: 3 }, "5": phasePlan },
+    },
+  },
+  {
+    board: "CT-wide",
+    keys: ["Meta+1"],
+    open: (p) => p.getByText("Stripe amounts are untouched.").waitFor(),
+    data: {
+      past,
+      sessions: cartSessions,
+      waiting: [],
+      inbox: { state: "signed-out" },
+      diffs: [],
+      said: { "1": [cartHello(now, false)] },
     },
   },
   {
