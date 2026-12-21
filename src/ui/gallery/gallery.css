@@ -88,6 +88,9 @@ body {
   height: 480px;
   border: var(--rule) solid var(--line-control);
 }
+.gallery-session {
+  height: calc(var(--space-16) * 12);
+}
 .gallery-home {
   height: calc(var(--space-16) * 9);
   border: var(--rule) solid var(--line-control);
