@@ -1,24 +1,28 @@
 // Offline DSL authoring regression corpus and opt-in live Claude authoring eval harness (`npm run eval:dsl`).
 
 import { execFileSync } from "node:child_process";
-import { formatSurfaceDiagnostics, promptWithSubscription, SURFACE_PROMPT } from "@kladler/core";
+import { formatLiveAction, formatSurfaceDiagnostics, promptWithSubscription, SURFACE_PROMPT } from "@kladler/core";
 import {
   applySurfacePatch,
   type DslNode,
   extractSurfaceSummary,
   type JsonObject,
+  type JsonValue,
   parseAndValidateSurface,
   parsePatch,
   parseReply,
   type SurfaceReply,
+  type SurfaceSlot,
   serializeReply,
+  validateSurface,
 } from "@kladler/dsl";
 
 export type EvalTask = {
   id: string;
   prompt: string;
   requiredPrimitives: readonly string[];
-  expectedSlot?: "stage" | "inline" | "pane";
+  /** Every slot that is a sound choice for the task; any of them passes. */
+  expectedSlots?: readonly SurfaceSlot[];
   expectedWait?: boolean;
   expectedConfidence?: "high" | "medium" | "low";
   expectReplaces?: boolean;
@@ -34,6 +38,24 @@ export type MalformedCase = {
   dsl: string;
   expectedCode: string;
   expectedHintFragment: string;
+};
+
+/** An open surface, a live `emit(...)` click on it, and what Claude must do about it in one `patch` block. */
+export type LiveActionTask = {
+  id: string;
+  surfaceDsl: string;
+  data: JsonObject;
+  action: string;
+  payload?: JsonValue;
+  ui?: JsonObject;
+  prompt: string;
+  goldenPatch: string;
+};
+
+export type LiveActionScore = {
+  id: string;
+  passed: boolean;
+  reasons: string[];
 };
 
 export type EvalCaseScore = {
@@ -53,8 +75,10 @@ export type EvalCaseScore = {
 
 export type OfflineEvalReport = {
   taskScores: EvalCaseScore[];
+  actionScores: LiveActionScore[];
   malformedResults: { id: string; passed: boolean; codes: string[]; formatted: string }[];
   passedTasks: number;
+  passedActions: number;
   passedMalformed: number;
   allPassed: boolean;
 };
@@ -65,7 +89,7 @@ export const EVAL_TASKS: readonly EvalTask[] = [
     prompt:
       "Ask the user to pick between Token Bucket and Fixed Window rate limiting at medium confidence with pros, cons, and a recommendation.",
     requiredPrimitives: ["surface", "recommend", "options", "option", "text"],
-    expectedSlot: "stage",
+    expectedSlots: ["stage"],
     expectedWait: true,
     expectedConfidence: "medium",
     goldenDsl: `
@@ -88,7 +112,8 @@ export const EVAL_TASKS: readonly EvalTask[] = [
     prompt:
       "Show a high-confidence recommendation for enabling gzip compression on static assets without blocking the user.",
     requiredPrimitives: ["surface", "recommend", "options", "option"],
-    expectedSlot: "stage",
+    // A non-blocking default reads as well inline in the chat as on the stage; the prompt leaves placement to Claude.
+    expectedSlots: ["stage", "inline"],
     expectedWait: false,
     expectedConfidence: "high",
     goldenDsl: `
@@ -110,7 +135,7 @@ export const EVAL_TASKS: readonly EvalTask[] = [
     prompt:
       "Present two mixable Klådler-kit header mockups with swappable top/meta parts, editable copy, custom tokens, and a scoring matrix.",
     requiredPrimitives: ["surface", "recommend", "tokens", "options", "option", "frame", "part", "matrix"],
-    expectedSlot: "stage",
+    expectedSlots: ["stage"],
     expectedWait: true,
     expectedConfidence: "medium",
     goldenDsl: `
@@ -163,7 +188,7 @@ export const EVAL_TASKS: readonly EvalTask[] = [
     prompt:
       "Build a non-blocking live CI dashboard using sparklines, a filterable table bound to $ui.q, an each loop rendering list rows over $data.alerts, and a progress bar.",
     requiredPrimitives: ["surface", "state", "sparkline", "input", "table", "each", "row", "progress"],
-    expectedSlot: "stage",
+    expectedSlots: ["stage"],
     expectedWait: false,
     initialData: {
       done: 3,
@@ -200,7 +225,7 @@ export const EVAL_TASKS: readonly EvalTask[] = [
     prompt:
       "Create a blocking code review surface with a disclosure section containing Shiki-highlighted TypeScript code and a unified diff with line numbers enabled.",
     requiredPrimitives: ["surface", "disclosure", "code", "diff"],
-    expectedSlot: "stage",
+    expectedSlots: ["stage"],
     expectedWait: true,
     goldenDsl: `
       surface "retry-review" title="Retry helper review" slot=stage wait=true {
@@ -231,7 +256,7 @@ export async function retry(fn: () => Promise<void>, tries = 3) {
     prompt:
       "Author a blocking revision v2 mockup of a billing card for user review that replaces billing-v1, includes an editable card title, bar sparkline, and editable primary CTA button.",
     requiredPrimitives: ["surface", "frame", "card", "sparkline", "button"],
-    expectedSlot: "stage",
+    expectedSlots: ["stage"],
     expectedWait: true,
     expectReplaces: true,
     initialData: { usage: [12, 18, 26, 31] },
@@ -249,9 +274,9 @@ export async function retry(fn: () => Promise<void>, tries = 3) {
   {
     id: "inline-approval",
     prompt:
-      "Create an inline blocking approval surface for running a high-risk Bash command with Allow once and Deny actions.",
+      "Create an inline blocking approval surface for running a high-risk Bash command, shown in a `code` block, with Allow once and Deny actions.",
     requiredPrimitives: ["surface", "approval", "code", "button"],
-    expectedSlot: "inline",
+    expectedSlots: ["inline"],
     expectedWait: true,
     goldenDsl: `
       surface "approve-reset" title="Approve Bash" slot=inline wait=true {
@@ -271,7 +296,7 @@ export async function retry(fn: () => Promise<void>, tries = 3) {
     prompt:
       "Build a blocking configuration surface with state defaults, toggle, select, slider, and a conditional when block.",
     requiredPrimitives: ["surface", "state", "toggle", "select", "slider", "when"],
-    expectedSlot: "stage",
+    expectedSlots: ["stage"],
     expectedWait: true,
     goldenDsl: `
       surface "worker-config" title="Worker pool config" slot=stage wait=true {
@@ -289,6 +314,35 @@ export async function retry(fn: () => Promise<void>, tries = 3) {
       surfaceId: "worker-config",
       ui: { autoscale: true, region: "eu-north", concurrency: 8 },
     },
+  },
+];
+
+export const LIVE_ACTION_TASKS: readonly LiveActionTask[] = [
+  {
+    id: "surface-event-rerun",
+    surfaceDsl: `
+      surface "ci-run" title="Test run" slot=stage wait=false {
+        state { tab="all" }
+        vstack gap=sm {
+          tabs bind=$ui.tab items=["all", "failed"]
+          progress id="run-progress" value=$data.done max=$data.total label="Suites"
+          button id="rerun" "Re-run failed" variant=primary on-click=emit("rerun-failed", $data.failedCount)
+        }
+      }
+    `,
+    data: { done: 14, total: 16, failedCount: 2 },
+    action: "rerun-failed",
+    payload: 2,
+    ui: { tab: "failed" },
+    prompt:
+      "You restarted the 2 failed suites. Clear the failed count, say in the progress label that the 2 suites are re-running, and remove the Re-run failed button while they run.",
+    goldenPatch: `
+      patch "ci-run" {
+        data /failedCount = 0
+        set @run-progress.label "Re-running 2 failed suites"
+        remove @rerun
+      }
+    `,
   },
 ];
 
@@ -441,8 +495,8 @@ export function scoreSurfaceCandidate(task: EvalTask, candidateDsl: string, patc
   const confidenceMatch = task.expectedConfidence === undefined || summary.confidence === task.expectedConfidence;
   if (!confidenceMatch) reasons.push(`expected confidence=${task.expectedConfidence}, got ${summary.confidence}`);
 
-  const slotMatch = task.expectedSlot === undefined || summary.slot === task.expectedSlot;
-  if (!slotMatch) reasons.push(`expected slot=${task.expectedSlot}, got ${summary.slot}`);
+  const slotMatch = task.expectedSlots === undefined || task.expectedSlots.includes(summary.slot);
+  if (!slotMatch) reasons.push(`expected slot=${task.expectedSlots?.join("|")}, got ${summary.slot}`);
 
   const replacesMatch = !task.expectReplaces || Boolean(summary.replaces);
   if (!replacesMatch) reasons.push("expected replaces=... attribute on surface");
@@ -466,9 +520,44 @@ export function scoreSurfaceCandidate(task: EvalTask, candidateDsl: string, patc
   };
 }
 
+/** The `surface-event` line Claude reads when the user clicks the task's `emit(...)` button. */
+export function liveActionEvent(task: LiveActionTask): string {
+  const surface = parseAndValidateSurface(task.surfaceDsl).surface;
+  if (!surface?.id) throw new Error(`Live action task "${task.id}" has no valid surface.`);
+  return formatLiveAction(surface.id, task.action, task.payload, task.ui);
+}
+
+/**
+ * Scores Claude's answer to a `surface-event`: one `patch` block for the open surface whose every target exists,
+ * that changes the surface or its `$data`, and leaves a surface that still validates.
+ */
+export function scoreLiveActionCandidate(task: LiveActionTask, patchDsl: string): LiveActionScore {
+  const reasons: string[] = [];
+  const surface = parseAndValidateSurface(task.surfaceDsl).surface;
+  if (!surface) throw new Error(`Live action task "${task.id}" has no valid surface.`);
+  const parsed = parsePatch(patchDsl);
+  if (!parsed.patch || parsed.diagnostics.length > 0) {
+    reasons.push(`patch parse failed: ${formatSurfaceDiagnostics(parsed.diagnostics)}`);
+    return { id: task.id, passed: false, reasons };
+  }
+  if (parsed.patch.surfaceId !== surface.id) {
+    reasons.push(`patch targets "${parsed.patch.surfaceId}", expected "${surface.id}"`);
+  }
+  const applied = applySurfacePatch(surface, task.data, parsed.patch);
+  if (applied.missing.length > 0) reasons.push(`patch missing targets: ${applied.missing.join(", ")}`);
+  const changed =
+    JSON.stringify(applied.surface) !== JSON.stringify(surface) ||
+    JSON.stringify(applied.data) !== JSON.stringify(task.data);
+  if (!changed) reasons.push("patch changes nothing");
+  const revalidated = validateSurface(applied.surface);
+  if (!revalidated.valid) reasons.push(`patched surface invalid: ${formatSurfaceDiagnostics(revalidated.diagnostics)}`);
+  return { id: task.id, passed: reasons.length === 0, reasons };
+}
+
 /** Runs the deterministic offline regression suite over all golden archetypes and malformed edge cases. */
 export function runOfflineEval(): OfflineEvalReport {
   const taskScores = EVAL_TASKS.map((t) => scoreSurfaceCandidate(t, t.goldenDsl, t.goldenPatch));
+  const actionScores = LIVE_ACTION_TASKS.map((t) => scoreLiveActionCandidate(t, t.goldenPatch));
   const malformedResults = MALFORMED_CASES.map((c) => {
     const diagnostics = c.kind === "patch" ? parsePatch(c.dsl).diagnostics : parseAndValidateSurface(c.dsl).diagnostics;
     const codes = diagnostics.map((d) => d.code);
@@ -477,17 +566,23 @@ export function runOfflineEval(): OfflineEvalReport {
     return { id: c.id, passed, codes, formatted };
   });
   const passedTasks = taskScores.filter((s) => s.passed).length;
+  const passedActions = actionScores.filter((s) => s.passed).length;
   const passedMalformed = malformedResults.filter((m) => m.passed).length;
   return {
     taskScores,
+    actionScores,
     malformedResults,
     passedTasks,
+    passedActions,
     passedMalformed,
-    allPassed: passedTasks === taskScores.length && passedMalformed === malformedResults.length,
+    allPassed:
+      passedTasks === taskScores.length &&
+      passedActions === actionScores.length &&
+      passedMalformed === malformedResults.length,
   };
 }
 
-const SYSTEM_INSTRUCTIONS = `${SURFACE_PROMPT}\n\nRespond with only a single valid \`\`\`kdl surface block (and a second \`\`\`kdl patch block if requested).`;
+const SYSTEM_INSTRUCTIONS = `${SURFACE_PROMPT}\n\nRespond with only valid \`\`\`kdl blocks: a single surface block (and a second patch block if requested), or a single patch block when answering a \`surface-event\`.`;
 
 type LiveProvider = "api" | "sdk" | "cli";
 
@@ -533,7 +628,7 @@ async function generateWithAgentSdk(prompt: string, model: string): Promise<stri
 type CliOptions = {
   live: boolean;
   provider: LiveProvider | null;
-  model: string | undefined;
+  models: string[];
   minPass: number;
   taskId: string | undefined;
   verbose: boolean;
@@ -544,20 +639,56 @@ function flagValue(argv: readonly string[], name: string): string | undefined {
   return idx >= 0 ? argv[idx + 1] : undefined;
 }
 
-function parseCliArgs(argv: readonly string[]): CliOptions {
+function modelsOf(argv: readonly string[]): string[] {
+  const model = flagValue(argv, "--model");
+  const list = flagValue(argv, "--models");
+  if (list === undefined) return model === undefined ? [] : [model];
+  if (model !== undefined) throw new Error("Pass --model or --models, not both.");
+  const models = list
+    .split(",")
+    .map((m) => m.trim())
+    .filter((m) => m.length > 0);
+  if (models.length === 0) throw new Error("--models needs at least one model, such as --models sonnet,opus,haiku.");
+  return models;
+}
+
+/** Reads the eval's flags. `--models` runs the live eval once per model, so it turns the live eval on. */
+export function parseCliArgs(argv: readonly string[]): CliOptions {
   const sdk = argv.includes("--sdk");
   const cli = argv.includes("--cli");
-  const live = argv.includes("--live") || sdk || cli;
+  const live = argv.includes("--live") || sdk || cli || argv.includes("--models");
   const provider: LiveProvider | null = sdk ? "sdk" : cli ? "cli" : null;
   const minRaw = Number(flagValue(argv, "--min-pass") ?? "0.9");
   return {
     live,
     provider,
-    model: flagValue(argv, "--model"),
+    models: modelsOf(argv),
     minPass: Number.isFinite(minRaw) ? minRaw : 0.9,
     taskId: flagValue(argv, "--task"),
     verbose: argv.includes("--verbose"),
   };
+}
+
+type CaseResult = { id: string; passed: boolean; reasons: string[] };
+
+type ModelRun = { model: string; scores: readonly CaseResult[] };
+
+function passSummary(run: ModelRun): string {
+  const passed = run.scores.filter((s) => s.passed).length;
+  const total = run.scores.length;
+  return `${passed}/${total} (${total === 0 ? 0 : Math.round((passed / total) * 100)}%)`;
+}
+
+/** One Markdown table with a PASS or FAIL column per model and a pass-rate row, to compare tiers side by side. */
+export function formatModelTable(runs: readonly ModelRun[]): string {
+  const ids = runs[0]?.scores.map((s) => s.id) ?? [];
+  const lines = [`| Case | ${runs.map((r) => r.model).join(" | ")} |`, `| --- |${" --- |".repeat(runs.length)}`];
+  for (const id of ids) {
+    const cells = runs.map((r) => (r.scores.find((s) => s.id === id)?.passed ? "PASS" : "FAIL"));
+    lines.push(`| ${id} | ${cells.join(" | ")} |`);
+  }
+  lines.push(`| Passed | ${runs.map(passSummary).join(" | ")} |`);
+  return `${lines.join("\n")}\n`;
 }
 
 function resolveLiveProvider(explicit: LiveProvider | null): { provider: LiveProvider; apiKey: string } {
@@ -583,10 +714,13 @@ async function generateLiveResponse(
   return generateWithAnthropicApi(taskPrompt, model, apiKey);
 }
 
-async function runSingleLiveTask(
-  task: EvalTask,
-  opts: { provider: LiveProvider; model: string; apiKey: string; verbose: boolean },
-): Promise<EvalCaseScore> {
+type LiveRunOpts = { provider: LiveProvider; model: string; apiKey: string; verbose: boolean };
+
+function printFailedCandidate(id: string, raw: string, opts: LiveRunOpts): void {
+  if (opts.verbose) process.stdout.write(`--- ${id} candidate ---\n${raw.trim()}\n--- end ${id} ---\n`);
+}
+
+async function runSingleLiveTask(task: EvalTask, opts: LiveRunOpts): Promise<EvalCaseScore> {
   const taskPrompt = task.goldenPatch
     ? `${task.prompt} Also include a second \`patch\` block updating its $data or a node prop.`
     : task.prompt;
@@ -594,53 +728,77 @@ async function runSingleLiveTask(
   const surfaceDsl = extractDslBlock(raw, "surface");
   const patchDsl = task.goldenPatch ? extractDslBlock(raw, "patch") : undefined;
   const score = scoreSurfaceCandidate(task, surfaceDsl, patchDsl);
-  if (opts.verbose && !score.passed) {
-    process.stdout.write(`--- ${task.id} candidate ---\n${raw.trim()}\n--- end ${task.id} ---\n`);
-  }
+  if (!score.passed) printFailedCandidate(task.id, raw, opts);
   return score;
+}
+
+async function runSingleLiveAction(task: LiveActionTask, opts: LiveRunOpts): Promise<LiveActionScore> {
+  const prompt = [
+    `This surface is open, with $data ${JSON.stringify(task.data)}:`,
+    "```kdl",
+    task.surfaceDsl.trim(),
+    "```",
+    liveActionEvent(task),
+    `${task.prompt} Answer with a single \`patch\` block.`,
+  ].join("\n");
+  const raw = await generateLiveResponse(prompt, opts.provider, opts.model, opts.apiKey);
+  const score = scoreLiveActionCandidate(task, extractDslBlock(raw, "patch"));
+  if (!score.passed) printFailedCandidate(task.id, raw, opts);
+  return score;
+}
+
+async function runLiveModel(
+  tasks: readonly EvalTask[],
+  actions: readonly LiveActionTask[],
+  opts: LiveRunOpts,
+): Promise<ModelRun> {
+  const scores: CaseResult[] = [];
+  for (const task of tasks) scores.push(await runSingleLiveTask(task, opts));
+  for (const task of actions) scores.push(await runSingleLiveAction(task, opts));
+  for (const score of scores) {
+    const detail = score.reasons.length > 0 ? ` (${score.reasons.join("; ")})` : "";
+    process.stdout.write(`[${score.passed ? "PASS" : "FAIL"}] ${opts.model} ${score.id}${detail}\n`);
+  }
+  const run = { model: opts.model, scores };
+  process.stdout.write(`Live eval (${opts.provider}, ${opts.model}): ${passSummary(run)} passed.\n`);
+  return run;
 }
 
 async function runLiveEval(opts: CliOptions): Promise<void> {
   const { provider, apiKey } = resolveLiveProvider(opts.provider);
-  const model = opts.model ?? (provider === "api" ? "claude-sonnet-4-6" : "sonnet");
+  const models = opts.models.length > 0 ? opts.models : [provider === "api" ? "claude-sonnet-4-6" : "sonnet"];
   const tasks = opts.taskId ? EVAL_TASKS.filter((t) => t.id === opts.taskId) : EVAL_TASKS;
-  if (tasks.length === 0) {
+  const actions = opts.taskId ? LIVE_ACTION_TASKS.filter((t) => t.id === opts.taskId) : LIVE_ACTION_TASKS;
+  if (tasks.length + actions.length === 0) {
     process.stderr.write(`Unknown --task "${opts.taskId}".\n`);
     process.exit(1);
   }
-  let passed = 0;
-  for (const task of tasks) {
-    const score = await runSingleLiveTask(task, { provider, model, apiKey, verbose: opts.verbose });
-    if (score.passed) passed += 1;
-    const mark = score.passed ? "PASS" : "FAIL";
-    const detail = score.reasons.length > 0 ? ` (${score.reasons.join("; ")})` : "";
-    process.stdout.write(`[${mark}] ${task.id}${detail}\n`);
+  const runs: ModelRun[] = [];
+  for (const model of models) {
+    runs.push(await runLiveModel(tasks, actions, { provider, model, apiKey, verbose: opts.verbose }));
   }
-  const rate = passed / tasks.length;
+  if (runs.length > 1) process.stdout.write(formatModelTable(runs));
+  const belowMin = runs.filter((r) => r.scores.filter((s) => s.passed).length / r.scores.length < opts.minPass);
+  if (belowMin.length > 0) process.exit(1);
+}
+
+function runOfflineCli(): void {
+  const report = runOfflineEval();
+  const line = (kind: string, id: string, passed: boolean, detail: string): void => {
+    process.stdout.write(`[${passed ? "PASS" : "FAIL"}] ${kind}:${id}${detail}\n`);
+  };
+  const reasonsOf = (reasons: string[]): string => (reasons.length > 0 ? ` (${reasons.join("; ")})` : "");
+  for (const s of report.taskScores) line("task", s.id, s.passed, reasonsOf(s.reasons));
+  for (const s of report.actionScores) line("action", s.id, s.passed, reasonsOf(s.reasons));
+  for (const m of report.malformedResults) line("malformed", m.id, m.passed, ` [${m.codes.join(", ")}]`);
   process.stdout.write(
-    `Live eval (${provider}, ${model}): ${passed}/${tasks.length} passed (${Math.round(rate * 100)}%).\n`,
+    `Offline DSL eval: ${report.passedTasks}/${report.taskScores.length} tasks, ${report.passedActions}/${report.actionScores.length} live actions, ${report.passedMalformed}/${report.malformedResults.length} malformed cases passed.\n`,
   );
-  if (rate < opts.minPass) process.exit(1);
+  if (!report.allPassed) process.exit(1);
 }
 
 if (import.meta.main) {
   const opts = parseCliArgs(process.argv.slice(2));
-  if (opts.live) {
-    await runLiveEval(opts);
-  } else {
-    const report = runOfflineEval();
-    for (const s of report.taskScores) {
-      const mark = s.passed ? "PASS" : "FAIL";
-      const detail = s.reasons.length > 0 ? ` (${s.reasons.join("; ")})` : "";
-      process.stdout.write(`[${mark}] task:${s.id}${detail}\n`);
-    }
-    for (const m of report.malformedResults) {
-      const mark = m.passed ? "PASS" : "FAIL";
-      process.stdout.write(`[${mark}] malformed:${m.id} [${m.codes.join(", ")}]\n`);
-    }
-    process.stdout.write(
-      `Offline DSL eval: ${report.passedTasks}/${report.taskScores.length} tasks, ${report.passedMalformed}/${report.malformedResults.length} malformed cases passed.\n`,
-    );
-    if (!report.allPassed) process.exit(1);
-  }
+  if (opts.live) await runLiveEval(opts);
+  else runOfflineCli();
 }

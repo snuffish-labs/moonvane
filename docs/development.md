@@ -232,6 +232,29 @@ at. Commit the two files.
 chat or a post. GitHub doesn't read it from the repository: after changing it, upload it again in the repository's
 Settings › General › Social preview.
 
+## Check how Claude writes surfaces
+
+`npm run eval:dsl` scores the DSL that `SURFACE_PROMPT` (`packages/core/src/surfaces/prompt.ts`) teaches Claude to
+write. The corpus lives in `scripts/eval-dsl.ts`: surface tasks, `surface-event` live actions that Claude answers with
+one `patch` block, and malformed DSL whose diagnostics must name the fix. With no flags it checks each golden answer
+and spends no tokens; `tests/dsl-authoring-eval.test.ts` runs the same check in `npm test`.
+
+After a change to `SURFACE_PROMPT`, ask Claude itself:
+
+```sh
+npm run eval:dsl -- --sdk --models sonnet,opus,haiku
+```
+
+Each model answers every task, and the eval prints a PASS or FAIL line per task, a pass rate per model, and one
+Markdown table with a column per model. It exits with an error when a model passes fewer than `--min-pass` of the
+tasks (0.9 by default).
+
+- **`--sdk`** signs in with your Claude subscription and **`--cli`** runs the `claude` command. **`--live`**, or
+  `--models` on its own, calls the API when `ANTHROPIC_API_KEY` is set and uses the subscription otherwise. The API
+  needs full model ids in `--models`.
+- **`--model <name>`** runs one model instead of `--models`.
+- **`--task <id>`** runs one task, and **`--verbose`** prints each answer that fails.
+
 ## When the docs check is wrong
 
 Skip the line on purpose and say why:
