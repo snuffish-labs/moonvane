@@ -9,10 +9,16 @@ import type { FileDiff } from "@kladler/core";
  */
 const DECLARES =
   /\b(?:class|interface|enum|struct|record|type|function|def|func|fn)\s+([A-Za-z_$][\w$]*)|^(?:export\s+)?(?:const|let|var)\s+([A-Za-z_$][\w$]*)/g;
-// A comment's words ("let them retry") are prose, not code.
-const code = (text: string) => (/^\s*(?:\/\/|\/\*|\*|#)/.test(text) ? "" : text.replace(/\s\/\/.*$/, ""));
-// Shorter names (`i`, `id`, `ok`) match everywhere and say nothing.
+// A comment's or a string's words ("let them retry", "record created") are prose, not code.
+const code = (text: string) =>
+  /^\s*(?:\/\/|\/\*|\*|#)/.test(text)
+    ? ""
+    : text.replace(/\s\/\/.*$/, "").replace(/"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|`(?:[^`\\]|\\.)*`/g, '""');
+// Shorter names (`i`, `id`, `ok`) match everywhere and say nothing; so do the names every class or module has, and
+// Python's `__init__`-style ones.
 const SHORTEST = 3;
+const EVERYWHERE = new Set(["new", "constructor", "init", "main", "run", "get", "set", "Props", "State"]);
+const says = (name: string) => name.length >= SHORTEST && !EVERYWHERE.has(name) && !/^__\w+__$/.test(name);
 
 const added = (f: FileDiff) =>
   f.hunks.flatMap((h) => h.lines.filter((l) => l.kind === "add").map((l) => ({ ...l, text: code(l.text) })));
@@ -20,7 +26,7 @@ const added = (f: FileDiff) =>
 /** The names a file declares on its added lines, each once, in the order they come. */
 export function declaredIn(file: FileDiff): string[] {
   const names = added(file).flatMap((l) => [...l.text.matchAll(DECLARES)].map((m) => m[1] ?? m[2] ?? ""));
-  return [...new Set(names.filter((n) => n.length >= SHORTEST))];
+  return [...new Set(names.filter(says))];
 }
 
 export type Use = { name: string; path: string; line: number };

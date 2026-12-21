@@ -23,6 +23,10 @@ describe("declaredIn", () => {
       add("    var result = Load();", 6),
       add("  // let them retry, class Prose", 7),
       add("  retry(); // type Inline", 8),
+      // Names every module has, and a string's words, say nothing either.
+      add("    fn new() -> Self", 9),
+      add("    def __init__(self):", 10),
+      add('  log("record created");', 11),
       { kind: "del", text: "class OldName", old: 9 },
       { kind: "context", text: "class Kept", old: 10, new: 10 },
       add("class SensitiveAuditBackfill", 12),
