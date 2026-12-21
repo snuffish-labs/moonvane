@@ -253,6 +253,89 @@ describe("the built app", () => {
     expect(await list()).toHaveLength(1);
   }, 60_000);
 
+  it("submits the first prompt from the New session sheet to the new session over its MessagePort", async () => {
+    const page = await app.firstWindow();
+    const promptDir = join(home, "first-prompt-check");
+    mkdirSync(promptDir);
+    // Project settings hold agent startup at the trust card so SessionHub stays alive without a real claude binary.
+    writeFileSync(join(promptDir, "CLAUDE.md"), "# First prompt smoke\n");
+    await app.evaluate(({ dialog }, folder) => {
+      dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] });
+    }, promptDir);
+    const list = () =>
+      page.evaluate("new Promise((r) => { const off = kladler.sessions((l) => { off(); r(l); }); })") as Promise<
+        { id: string; cwd: string; state: string }[]
+      >;
+    const before = new Set((await list()).map((s) => s.id));
+
+    await page.evaluate(`(() => {
+      const wire = [];
+      window.__firstPromptWire = wire;
+      const origPost = MessagePort.prototype.postMessage;
+      window.__restorePost = () => { MessagePort.prototype.postMessage = origPost; };
+      const ports = new WeakMap();
+      MessagePort.prototype.postMessage = function(msg) {
+        const sid = ports.get(this);
+        if (sid && typeof msg === "string") wire.push({ dir: "out", sid, msg: JSON.parse(msg) });
+        return origPost.apply(this, arguments);
+      };
+      const onPort = (e) => {
+        if (e.data?.type !== "kladler:session-port" || !e.data.port || typeof e.data.sessionId !== "string") return;
+        const sid = e.data.sessionId;
+        ports.set(e.data.port, sid);
+        e.data.port.addEventListener("message", (m) => {
+          if (typeof m.data === "string") wire.push({ dir: "in", sid, msg: JSON.parse(m.data) });
+        });
+      };
+      window.__removePortWatch = () => window.removeEventListener("message", onPort);
+      window.addEventListener("message", onPort);
+    })()`);
+
+    let createdId: string | null = null;
+    try {
+      await page.getByRole("button", { name: /^New session/ }).click();
+      const sheet = page.getByRole("dialog", { name: "New session" });
+      await sheet.waitFor();
+      await sheet.getByRole("button", { name: /^Choose another folder/ }).click();
+      await sheet.getByLabel("First message").fill("Smoke test first prompt");
+      await sheet.getByRole("button", { name: /^Start/ }).click();
+      await sheet.waitFor({ state: "hidden" });
+
+      await expect
+        .poll(async () => {
+          const added = (await list()).find((s) => !before.has(s.id));
+          createdId = added?.id ?? null;
+          return added?.state ?? null;
+        })
+        .toBe("running");
+
+      // The first prompt must survive the async MessagePort handshake and flush right after hello.
+      await expect
+        .poll(
+          () =>
+            page.evaluate(
+              `(window.__firstPromptWire ?? []).filter((e) => e.sid === ${JSON.stringify(createdId)}).map((e) => e.dir + ":" + e.msg.type + (e.msg.text ? ":" + e.msg.text : ""))`,
+            ),
+          { timeout: 15_000 },
+        )
+        .toEqual(expect.arrayContaining(["in:hello", "out:send:Smoke test first prompt"]));
+
+      const events = (await page.evaluate(
+        `(window.__firstPromptWire ?? []).filter((e) => e.sid === ${JSON.stringify(createdId)})`,
+      )) as { dir: string; msg: { type: string; text?: string } }[];
+      const helloAt = events.findIndex((e) => e.dir === "in" && e.msg.type === "hello");
+      const sendAt = events.findIndex(
+        (e) => e.dir === "out" && e.msg.type === "send" && e.msg.text === "Smoke test first prompt",
+      );
+      expect(helloAt).toBeGreaterThanOrEqual(0);
+      expect(sendAt).toBeGreaterThan(helloAt);
+      expect(events.some((e) => e.dir === "in" && e.msg.type === "error")).toBe(false);
+    } finally {
+      await page.evaluate("window.__restorePost?.(); window.__removePortWatch?.();");
+      if (createdId) await page.evaluate(`kladler.archive(${JSON.stringify(createdId)})`);
+    }
+  }, 60_000);
+
   it("opens a clicked link in the browser, and refuses one opened unasked", async () => {
     const page = await app.firstWindow();
     const link = "https://example.com/smoke-clicked";
