@@ -3,16 +3,16 @@ import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("@anthropic-ai/claude-agent-sdk", () => {
-  throw new Error("@anthropic-ai/claude-agent-sdk must not be imported eagerly by lean @kladler/core subpaths");
+  throw new Error("@anthropic-ai/claude-agent-sdk must not be imported eagerly by lean @moonvane/core subpaths");
 });
 vi.mock("@tanstack/ai", () => {
-  throw new Error("@tanstack/ai must not be imported eagerly by lean @kladler/core subpaths");
+  throw new Error("@tanstack/ai must not be imported eagerly by lean @moonvane/core subpaths");
 });
 vi.mock("@tanstack/ai-claude-code", () => {
-  throw new Error("@tanstack/ai-claude-code must not be imported eagerly by lean @kladler/core subpaths");
+  throw new Error("@tanstack/ai-claude-code must not be imported eagerly by lean @moonvane/core subpaths");
 });
 vi.mock("@tanstack/ai-sandbox", () => {
-  throw new Error("@tanstack/ai-sandbox must not be imported eagerly by lean @kladler/core subpaths");
+  throw new Error("@tanstack/ai-sandbox must not be imported eagerly by lean @moonvane/core subpaths");
 });
 
 const LEAN_SUBPATHS = [
@@ -29,14 +29,14 @@ const LEAN_SUBPATHS = [
   "read-only",
 ] as const;
 
-describe("@kladler/core lean subpath isolation", () => {
+describe("@moonvane/core lean subpath isolation", () => {
   it("exports every lean subpath in package.json with both source and dist conditions", () => {
     const pkg = JSON.parse(readFileSync(join(import.meta.dirname, "..", "package.json"), "utf8")) as {
-      exports: Record<string, { "@kladler/source"?: string; default?: string }>;
+      exports: Record<string, { "@moonvane/source"?: string; default?: string }>;
     };
     for (const name of LEAN_SUBPATHS) {
       expect(pkg.exports[`./${name}`]).toEqual({
-        "@kladler/source": `./src/${name}.ts`,
+        "@moonvane/source": `./src/${name}.ts`,
         default: `./dist/${name}.js`,
       });
     }

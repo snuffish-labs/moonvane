@@ -59,7 +59,7 @@ describe("parseCliArgs", () => {
     expect(parseCliArgs([], base)).toEqual({ help: false, dir: null, extra: [] });
     expect(parseCliArgs(["--help"], base)).toEqual({ help: true, dir: null, extra: [] });
     expect(parseCliArgs(["-h"], base)).toEqual({ help: true, dir: null, extra: [] });
-    expect(CLI_USAGE).toContain("kladler [folder]");
+    expect(CLI_USAGE).toContain("moonvane [folder]");
     expect(parseCliArgs([".", "--", "--continue", "--model", "opus"], base)).toEqual({
       help: false,
       dir: realpathSync(base),
@@ -161,14 +161,14 @@ describe("launchCommand", () => {
   });
 });
 
-describe("bin/kladler.mjs", () => {
+describe("bin/moonvane.mjs", () => {
   it("is wired in package.json bin with a node shebang and executable permissions", () => {
     const repoRoot = resolve(import.meta.dirname, "..");
     const pkg = JSON.parse(readFileSync(join(repoRoot, "package.json"), "utf8")) as {
       bin?: Record<string, string>;
     };
-    expect(pkg.bin?.kladler).toBe("bin/kladler.mjs");
-    const binPath = join(repoRoot, "bin", "kladler.mjs");
+    expect(pkg.bin?.moonvane).toBe("bin/moonvane.mjs");
+    const binPath = join(repoRoot, "bin", "moonvane.mjs");
     const source = readFileSync(binPath, "utf8");
     expect(source.startsWith("#!/usr/bin/env node\n")).toBe(true);
     expect(source).toContain("../dist/cli-launch.js");

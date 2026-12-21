@@ -12,8 +12,8 @@ import type {
   PushRange,
   PushRead,
   ReadSignals,
-} from "@kladler/azure-devops/protocol";
-import type { FileDiff } from "@kladler/core";
+} from "@moonvane/azure-devops/protocol";
+import type { FileDiff } from "@moonvane/core";
 import { Radio, RadioGroup } from "@ui-sdk/react/radio";
 import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { Button } from "../../ui/components/Button.js";
@@ -508,7 +508,7 @@ export function PullsView({
   now: number;
   /** Opens Settings, where Accounts signs in. */
   onSignIn: () => void;
-  /** The bridge's `kladler.pulls.diff`, `lines`, `threads` and `post`, for Start review. */
+  /** The bridge's `moonvane.pulls.diff`, `lines`, `threads` and `post`, for Start review. */
   diff: (pull: Pick<InboxPull, "organization" | "repositoryId" | "id">, range?: PushRange) => Promise<FileDiff[]>;
   iterations: (pull: Pick<InboxPull, "organization" | "repositoryId" | "id">) => Promise<PullIteration[]>;
   pushRead: (pull: Pick<InboxPull, "organization" | "repositoryId" | "id">, range: PushRange) => Promise<PushRead>;

@@ -14,7 +14,7 @@ import {
   type SurfaceReply,
   type SurfaceSummary,
   serializeReply,
-} from "@kladler/dsl";
+} from "@moonvane/dsl";
 import type { StreamChunk } from "@tanstack/ai";
 import type { SurfaceOutcome, WaitingSurface } from "../protocol.js";
 import type { PendingAsker, PendingEvent, ScreenCancel } from "../session/pending-work.js";

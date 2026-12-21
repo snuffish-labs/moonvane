@@ -1,7 +1,7 @@
 // Offline DSL authoring regression corpus and opt-in live Claude authoring eval harness (`npm run eval:dsl`).
 
 import { execFileSync } from "node:child_process";
-import { formatLiveAction, formatSurfaceDiagnostics, promptWithSubscription, SURFACE_PROMPT } from "@kladler/core";
+import { formatLiveAction, formatSurfaceDiagnostics, promptWithSubscription, SURFACE_PROMPT } from "@moonvane/core";
 import {
   applySurfacePatch,
   type DslNode,
@@ -15,7 +15,7 @@ import {
   type SurfaceSlot,
   serializeReply,
   validateSurface,
-} from "@kladler/dsl";
+} from "@moonvane/dsl";
 
 export type EvalTask = {
   id: string;

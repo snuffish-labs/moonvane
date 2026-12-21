@@ -1,4 +1,4 @@
-import type { FileDiff, Hunk } from "@kladler/core";
+import type { FileDiff, Hunk } from "@moonvane/core";
 import { describe, expect, it } from "vitest";
 import { gapLines, gapsOf } from "../src/renderer/review/gaps.js";
 

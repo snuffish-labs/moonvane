@@ -4,8 +4,8 @@
 
 import { existsSync } from "node:fs";
 import { rm } from "node:fs/promises";
-import { AuthError, type ClaudeAccount, DEFAULT_TOKEN_FILE, loadToken } from "@kladler/core/env";
-import { isObject, readJsonFile, writeJsonAtomic } from "@kladler/core/json-file";
+import { AuthError, type ClaudeAccount, DEFAULT_TOKEN_FILE, loadToken } from "@moonvane/core/env";
+import { isObject, readJsonFile, writeJsonAtomic } from "@moonvane/core/json-file";
 
 /** Where Klådler's active Claude subscription token came from. */
 export type ClaudeTokenSource = "keychain" | "file";

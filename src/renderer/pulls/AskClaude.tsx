@@ -1,4 +1,4 @@
-import type { Answer, SuggestedComment } from "@kladler/azure-devops/protocol";
+import type { Answer, SuggestedComment } from "@moonvane/azure-devops/protocol";
 import { useState } from "react";
 import { Button } from "../../ui/components/Button.js";
 import { Kbd } from "../../ui/components/Kbd.js";
