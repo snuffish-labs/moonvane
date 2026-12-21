@@ -146,7 +146,7 @@ Latte sits close to the thresholds. Any change to a Latte value is re-checked be
   - `--radius-0` 0: the pane, the stage, the screen strip, the window edge.
   - `--radius-1` 4px: buttons, inputs, key chips, option rows.
   - `--radius-2` 6px: cards, question cards, popovers, dialogs.
-  - `--radius-full`: status pills, dots and switches only.
+  - `--radius-full`: status pills, counts, dots and switches only.
 - **Rules:** `--rule` 1px for hairlines. Focus is a 2px `--focus` outline with a 2px offset.
 
 ## The status ring
@@ -334,7 +334,8 @@ A card for an `AskUserQuestion` or an approval.
 
 - File row: viewed checkbox (filled `--done` when viewed), `A`/`M`/`D` in mono, name, `+n` `−n`. "changed" tag in the waiting pill style.
 - Comment thread: `--surface-raised`, 2px `--accent` left edge, author line in mono `--text-xs`.
-- A teammate's pull request's header (board V-PR): `!id` in mono `--fg-3`, the title bold, the author's avatar and name, then at the right a secondary Post with its key and, after `--space-3`, the four votes as one segmented control in `--fg`. No vote is ever shown picked there: a vote opens the Post sheet with it chosen.
+- A teammate's pull request's header (board V-PR): `!id` in mono `--fg-3`, the title bold, the author's avatar and name, then at the right **Finish review**, one primary split button ([decision 0035](docs/decisions/0035-finish-review.md)). Its main part holds the label, how many drafts it sends as a count (mono `--text-xs` weight 600, `--primary` on `--on-primary`, `--radius-full`, inline padding `--space-2`; none at 0) and its `⇧⌘↵` key chip. The ▾ part (inline padding `--space-2`) sits past a `--rule` `--primary-active` edge, the two sharing the button's `--radius-1` corners; it opens a [menu](#menu) of the four votes, under it and aligned to its right edge, `--space-1` below. No vote is ever shown picked there: a vote opens Finish review with it chosen. Below 960px the ▾ goes and the votes wait in the sheet.
+- Finish review (the sheet Finish review opens): a [dialog](#dialog) titled "Finish review · !id", then "Nothing goes to Azure DevOps until you post." in `--fg-2`. Under the label "n drafts", each comment, reply and resolve or won't fix is a row (1px `--line` edge, `--radius-1`, `--space-1` apart): its file:line in mono `--text-xs` `--fg-2` over its text in `--text-sm`, each cut to one line, then quiet Jump and Remove. Then the line on what goes, the votes as option rows, none picked unless picked from the ▾, and the primary send button saying what it posts ("Post 2 comments and vote").
 - The PR review below 960px (board F-Narrow-pr): one column. A bar above the diffs (`--space-2` `--space-4`, a `--line` rule under it) with the viewed count in mono `--fg-2` and secondary Files and Ask. The walkthrough opens over the diffs on `--surface`. The threads under lines and Ask Claude are sheets under the diffs: `--surface-raised`, a 1px `--line` edge, `--radius-2`, `--space-3` from the edges, at most half the height; the thread sheet's head is the first comment's avatar, author and `line n`, then "n of m threads ▴" in `--fg-2` at the right.
 - Teammate's thread on a pull request (board V-PR): a card on `--surface-raised` with a 1px `--line` edge and `--radius-2`; the author's avatar, the name in bold, then "in DevOps · 40m" in mono `--text-xs` `--fg-3`, the state as a pill at the end of that line; Reply under the text.
 - Chapter row (board PRV-Chapters): its number in a ring (the done ring once every file is viewed), the title in bold, the story under it in `--fg-2`, files and minutes ("skim") in mono at the end; the open one on `--surface-high`.
