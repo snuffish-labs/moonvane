@@ -48,12 +48,12 @@ the end of the [design base](../design/README.md#decisions-log) instead. How to 
 | [0039. Crescent Vane icon and Moonlit Orbit working spinner](0039-crescent-vane-and-moonlit-orbit.md) | Accepted | 2026-12-21 |
 | [0040. Review motions start with a bracket, so chapters move with a double one](0040-review-motions.md) | Accepted | 2026-12-21 |
 | [0041. Shiki colours every line in full, and leaves only very long lines plain](0041-shiki-no-time-limit.md) | Accepted | 2026-12-21 |
-| [0042. The pages every PR edits are shaped so parallel PRs merge cleanly](0042-merge-friendly-docs.md) | Accepted | 2026-12-21 |
 | [0042. Surfaces draw Mermaid flowcharts with our own small parser and layout](0042-own-flowchart.md) | Accepted | 2026-12-21 |
+| [0043. The pages every PR edits are shaped so parallel PRs merge cleanly](0043-merge-friendly-docs.md) | Accepted | 2026-12-21 |
 
 ## Adding a record
 
 Take the next number, copy the shape of the latest record (Status, Date, then Context, Decision and Consequences),
 add a row here, and link the record from the pages it changes. `npm run lint:docs` fails if a record is missing
 from this table, if two records share a number, or if a record is listed twice. When `main` already took your number,
-take the next free one ([0042](0042-merge-friendly-docs.md)).
+take the next free one ([0043](0043-merge-friendly-docs.md)).

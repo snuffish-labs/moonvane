@@ -2,7 +2,7 @@
 // has, or an `npm run` script no package.json defines; or when a folder's README.md leaves out a page beside it, so
 // an index can't fall behind; or on an em-dash or a filler word that docs/style.md rules out (decision 0015); or on
 // what makes parallel PRs collide: two decision records with one number, a record the index lists twice, or list
-// items with no blank line between them in the pages most PRs edit (decision 0042). Prints one line per problem.
+// items with no blank line between them in the pages most PRs edit (decision 0043). Prints one line per problem.
 
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, statSync } from "node:fs";

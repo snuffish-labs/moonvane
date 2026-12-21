@@ -115,7 +115,7 @@ Snuffish is often away for hours, so an agent that waits stalls the plan.
 ## Keeping parallel PRs mergeable
 
 Lanes run side by side, so every PR is built to merge into a `main` that moved while it waited
-([decision 0042](docs/decisions/0042-merge-friendly-docs.md)).
+([decision 0043](docs/decisions/0043-merge-friendly-docs.md)).
 
 - **A blank line between list items** in `docs/design/plan.md`, `docs/design/README.md` and `docs/architecture.md`,
   so a tick or an edit beside someone else's merges cleanly. `npm run lint:docs` fails on a missing one.

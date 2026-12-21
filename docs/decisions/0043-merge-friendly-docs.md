@@ -1,4 +1,4 @@
-# 0042. The pages every PR edits are shaped so parallel PRs merge cleanly
+# 0043. The pages every PR edits are shaped so parallel PRs merge cleanly
 
 - **Status:** Accepted
 - **Date:** 2026-12-21
@@ -14,7 +14,8 @@ the page's shape, not from two PRs wanting different things:
   neighbouring rows, or different sentences of one row, touched the same lines.
 - The plan's steps sat on touching lines, so ticking RX4 and RX5 in two PRs conflicted.
 - Two PRs each took the next decision number. This record was written as 0039, and another PR merged its own 0039
-  first. Their rows in the decisions index conflicted, while a clash of numbers itself would merge unseen.
+  first; redone as 0042, it lost that number the same way. Their rows in the decisions index conflicted, while a
+  clash of numbers itself would merge unseen.
 
 ## Decision
 
