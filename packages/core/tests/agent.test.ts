@@ -357,6 +357,25 @@ describe("agent.ts turns (AG-UI runs)", () => {
     expect(buildOptions(config()).perTaskStopAffordance).toBe(true);
   });
 
+  it("reports background tasks between turns, and that they stopped with Claude Code", async () => {
+    const started = {
+      type: "system",
+      subtype: "task_started",
+      task_id: "t1",
+      description: "Watch the build",
+      task_type: "local_bash",
+      is_backgrounded: true,
+    } as unknown as SDKMessage;
+    const q = scriptedQuery([[init("none"), result, started]]);
+    const seen: string[] = [];
+    const onBackgroundTasks = (tasks: { id: string; status: string }[]) =>
+      void seen.push(tasks.map((t) => `${t.id}:${t.status}`).join());
+    const agent = new Agent(config(), { ...events(), onBackgroundTasks }, q.fn);
+    await agent.start();
+    agent.send("a");
+    await vi.waitFor(() => expect(seen).toEqual(["t1:running", "t1:stopped"]));
+  });
+
   it("chunks carry the runId the browser made", async () => {
     const q = scriptedQuery([[init("none"), ...textTurn("m1", "one")]]);
     const ev = events();
