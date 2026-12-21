@@ -251,6 +251,7 @@ export function installBridge(data: BridgeData): void {
       lines: async () => data.pullLines ?? [],
       threads: async () => data.threads ?? [],
       iterations: async () => data.iterations ?? [],
+      definitions: refused,
       pushRead: async () => data.pushRead ?? refused(),
       ask: refused,
       post: refused,

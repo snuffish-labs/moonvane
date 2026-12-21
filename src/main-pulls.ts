@@ -4,6 +4,7 @@
 import {
   type AzureDevOps,
   askOf,
+  definitionAskOf,
   inboxRepos,
   postOf,
   pullKeyOf,
@@ -41,6 +42,7 @@ const FEEDBACK_ASK = "feedback:ask";
 const PULLS_GET = "pulls:get";
 const PULLS_DIFF = "pulls:diff";
 const PULLS_LINES = "pulls:lines";
+const PULLS_DEFINITIONS = "pulls:definitions";
 const PULLS_THREADS = "pulls:threads";
 const PULLS_FIX = "pulls:fix";
 const PULLS_REPLY = "pulls:reply";
@@ -141,6 +143,7 @@ export interface ServePullsDeps<HandleEvent> {
     | "state"
     | "diff"
     | "lines"
+    | "definitions"
     | "threads"
     | "fixState"
     | "push"
@@ -171,6 +174,7 @@ export function servePulls<HandleEvent>(deps: ServePullsDeps<HandleEvent>): void
   handle(PULLS_GET, () => devOps.state());
   handle(PULLS_DIFF, (value) => devOps.diff(pullKeyOf(value), rangeIn(value)));
   handle(PULLS_LINES, (blob) => devOps.lines(parseLinesBlob(blob)));
+  handle(PULLS_DEFINITIONS, (value) => devOps.definitions(pullKeyOf(value), definitionAskOf(value)));
   handle(PULLS_THREADS, (value) => devOps.threads(pullKeyOf(value)));
   handle(PULLS_FIX_STATE, (value) => devOps.fixState(pullKeyOf(value)));
   handle(PULLS_PUSH, (value) => devOps.push(pullKeyOf(value)));
