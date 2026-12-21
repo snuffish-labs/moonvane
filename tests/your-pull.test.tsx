@@ -277,7 +277,7 @@ describe("Your PR (plan M6, YP1)", () => {
   });
 
   it("says why a fix session couldn't start, and lets you try again", async () => {
-    const fix = vi.fn(() => Promise.reject(new Error("Klådler is not signed in to Azure DevOps")));
+    const fix = vi.fn(() => Promise.reject(new Error("MoonVane is not signed in to Azure DevOps")));
     open(synced([pull({ id: 1508 })]), undefined, { fix });
     const view = await screen.findByRole("region", { name: "Your PR !1508" });
     const card = await within(view).findByRole("listitem", { name: "Jonas B on AdminTable.tsx:48" });

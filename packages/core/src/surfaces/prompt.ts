@@ -41,7 +41,7 @@ export const SURFACE_PROMPT_EXAMPLES = {
 }`,
 } as const;
 
-export const SURFACE_PROMPT = `## Klådler Surfaces (DSL over AG-UI)
+export const SURFACE_PROMPT = `## MoonVane Surfaces (DSL over AG-UI)
 
 Use the \`surface_open\`, \`surface_patch\`, and \`surface_close\` tools to render interactive native UI surfaces beside the chat instead of walls of prose when asking the user to choose, review structured trade-offs, inspect live progress, or approve a mockup.
 

@@ -3,7 +3,7 @@
 Keep sessions that belong together side by side. Each row of the sidebar's WORKSPACES is a workspace: one session
 alone, a group of sessions as tabs in one pane, or a split of several panes
 ([decision 0026](../decisions/0026-workspaces.md)). Every session is in exactly one workspace, a new session gets a row
-of its own at the end, and Klådler keeps your workspaces across launches.
+of its own at the end, and MoonVane keeps your workspaces across launches.
 
 ![A workspace of three panes: checkout-ui beside payment-api over webhooks, webhooks outlined as the focused pane, and the sidebar's row for it with its map of panes](images/workspace.png#gh-dark-mode-only)
 ![A workspace of three panes: checkout-ui beside payment-api over webhooks, webhooks outlined as the focused pane, and the sidebar's row for it with its map of panes](images/workspace-latte.png#gh-light-mode-only)

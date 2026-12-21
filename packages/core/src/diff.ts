@@ -248,7 +248,7 @@ export function hunkOf(value: unknown): Hunk {
   const h = value as Partial<Record<keyof Hunk, unknown>> | null;
   const counts = [h?.oldStart, h?.oldLines, h?.newStart, h?.newLines];
   if (!counts.every((n) => Number.isSafeInteger(n) && (n as number) >= 0) || !Array.isArray(h?.lines))
-    throw new Error("Klådler got a hunk it can't read.");
+    throw new Error("MoonVane got a hunk it can't read.");
   const [oldStart, oldLines, newStart, newLines] = counts as number[];
   return {
     oldStart: oldStart ?? 0,
@@ -264,7 +264,7 @@ function lineOf(value: unknown): DiffLine {
   const l = value as Partial<Record<keyof DiffLine, unknown>> | null;
   const kind = (["context", "add", "del"] as const).find((k) => k === l?.kind);
   if (!kind || typeof l?.text !== "string" || l.text.includes("\n"))
-    throw new Error("Klådler got a hunk it can't read.");
+    throw new Error("MoonVane got a hunk it can't read.");
   return l.noNewline === true ? { kind, text: l.text, noNewline: true } : { kind, text: l.text };
 }
 

@@ -1,6 +1,6 @@
 # Architecture
 
-Klådler is an Electron app. Its main process runs every Claude Code session inside a shared `utilityProcess` host
+MoonVane is an Electron app. Its main process runs every Claude Code session inside a shared `utilityProcess` host
 ([decision 0002](decisions/0002-kladler-orchestrates.md), [decision 0030](decisions/0030-shared-session-host.md),
 [decision 0033](decisions/0033-agui-dsl-surfaces.md)), and owns the window, the chat, the native DSL surface stage, the
 Needs you queue and everything that talks to the operating system.
@@ -13,7 +13,7 @@ tested against the code: [IPC channels](reference/ipc.md), [settings](reference/
 
 ```mermaid
 flowchart LR
-  subgraph App["Klådler (Electron)"]
+  subgraph App["MoonVane (Electron)"]
     Main["Main process<br/>src/main.ts"]
     Win["Main window<br/>app://kladler"]
     Set["Settings window<br/>settings.html"]
@@ -36,7 +36,7 @@ flowchart LR
 | Process | Lives | Job |
 | --- | --- | --- |
 | Main | As long as the app | Windows, child processes, files, git, Azure DevOps writes and the OS. The only code that imports Electron's main APIs. |
-| Main window | Until quit; closing it on macOS only hides it | Draws Klådler's views and a native `SessionView` (chat + `SurfaceStage`) per session. Sends intents to main; never touches Node. |
+| Main window | Until quit; closing it on macOS only hides it | Draws MoonVane's views and a native `SessionView` (chat + `SurfaceStage`) per session. Sends intents to main; never touches Node. |
 | Settings window | While open | Reads and changes settings through its own narrow bridge. |
 | Answer panel | While open | The menu-bar panel that answers cards and surfaces while the main window is hidden. |
 | Session host | From the first session start until quit | Runs all open Claude Code sessions over isolated per-session ports through the Agent SDK, with AG-UI DSL surfaces and `phase_done`. Each Claude Code CLI runs as a child process. |
@@ -62,7 +62,7 @@ Each row is one concern, the files that own it, and the section below that expla
 | Review | `src/review.ts`; core's `diff.ts` | What Claude changed, from git snapshots. [Review](#review) |
 | Plan runs and handoffs | `src/plans.ts` (`Plans`), `src/handoffs.ts`, `src/phase-checks.ts`; core's `plan.ts`, `handoff.ts`, `read-only.ts` | Run a plan one phase per session, watch plan files, check each ended phase, write and start handoffs, and list past runs. [Plans and handoffs](#plans-and-handoffs) |
 | History | `src/sessions.ts` (`reopen`, `continueFrom`), `src/renderer/history`; core's `history.ts` | List, search, reopen and archive past sessions. [History](#history) |
-| Settings | `src/main-settings.ts`, `src/preload-settings.cts`, `src/settings.ts`, `src/claude-settings.ts`, `src/claude-token.ts`, `src/key-map.ts`, `src/renderer/settings` | Klådler's settings, Claude Code's settings, the encrypted Claude subscription token, the key map and per-window look. [Settings](#settings) |
+| Settings | `src/main-settings.ts`, `src/preload-settings.cts`, `src/settings.ts`, `src/claude-settings.ts`, `src/claude-token.ts`, `src/key-map.ts`, `src/renderer/settings` | MoonVane's settings, Claude Code's settings, the encrypted Claude subscription token, the key map and per-window look. [Settings](#settings) |
 | Spend | `src/spend.ts` | Dollars spent per day, for the usage popover. [Settings](#settings) |
 | Azure DevOps | `packages/azure-devops` (`AzureDevOps` in `azure-devops.ts`), `src/main.ts` (`devOps`), `src/main-pulls.ts` (`servePulls`) | Sign-in, sync, the PR inbox, each pull request's diffs, threads, posting and fix branch, and Claude's reads of it, by pull key; new reviewer comments on your own pull requests (`comments.ts`). [Azure DevOps](#azure-devops) |
 | PR clones | `packages/azure-devops/src/pull-clones.ts` | A local clone per teammate's repository; worktrees and fix branches. [PR clones](#pr-clones) |
@@ -149,7 +149,7 @@ page reload never ends the user's open cards or blocking surfaces.
 
 **The page.** The window loads `app://kladler/`, a standard, secure scheme that main serves from the renderer build
 (`dist/renderer`): `index.html` and `/assets/<name>` only, under `PAGE_CSP` (`frame-src 'self'`, with no loopback
-iframe exemptions). Klådler's renderer draws the chrome (title bar, sidebar, status bar), the chat, native DSL
+iframe exemptions). MoonVane's renderer draws the chrome (title bar, sidebar, status bar), the chat, native DSL
 surfaces (`SurfaceRenderer`, `SurfaceStage` and `ChatLog`-anchored inline surfaces), Needs you, Review, the PR views,
 History, the palette and the sheets. Inside each session it mounts `SessionView` (`src/renderer/session/SessionView.tsx`)
 with `ChatColumn` and `SurfaceStage`.
@@ -175,7 +175,7 @@ itself. A link of any other scheme isn't opened, and main logs it. Every window 
 links and images (`src/context-menu.ts` decides its items; main shows it): Cut, Copy, Paste and Select all, spelling
 suggestions, Open link, Copy link and Copy image. Open link takes the same path as a link the page opens, but a menu
 click is the ask, so it needs no earlier press. Send feedback cancels `contextmenu` on its screenshot, so a right-click
-doesn't interrupt marking. Every web permission is denied except copying text from Klådler's own pages.
+doesn't interrupt marking. Every web permission is denied except copying text from MoonVane's own pages.
 `backgroundThrottling` is off, so the page's timers and ports keep full speed while hidden.
 
 **Setup checks and defaults.** Home's three checks come from `src/setup-checks.ts`: Claude Code found (`MOONVANE_CLAUDE`,
@@ -230,7 +230,7 @@ narrow adapter from main:
   together, closing a card's notice when it leaves or enters the outbox, a comment's notice once its pull request is
   seen, and every notice on main-window focus or quit.
 - **Dock.** One waiting count (cards plus PR comments) drives the badge, the Dock icon and the Status ring. The Dock
-  icon shows the most urgent state: waiting, then done (a turn ended while no Klådler window was focused), then
+  icon shows the most urgent state: waiting, then done (a turn ended while no MoonVane window was focused), then
   working. The Dock bounces once when the waiting count moves from zero while the main window is out of sight.
 - **Menu bar.** The Spark shows the waiting count and a menu that answers a card as its notification would, or opens
   the answer panel. The panel gets only the queue and answering, and main pre-creates it at load only when Status ring
@@ -310,14 +310,14 @@ session, context tokens and handoff.
 
 Reopen sends only a Claude Code session id. Main takes the folder from Claude Code's own history, checks it exists,
 and resumes the session, or shows the one already resuming it. Continue in a new session starts a new one with
-`--fork <id>`, so the old conversation stays as it was. Archive hides a session in Klådler (`archivedSessions` in
+`--fork <id>`, so the old conversation stays as it was. Archive hides a session in MoonVane (`archivedSessions` in
 `settings.json`) and leaves Claude Code's transcript alone. Sessions other tools ran in folders of their own, such as
 claude-mem's observers, are left out ([decision 0019](decisions/0019-tool-sessions-left-out.md)).
 
 ## Settings
 
-`MainSettings` (`src/main-settings.ts`) owns Klådler's settings, key map, Claude Code defaults, project overrides and
-per-window look behind narrow Electron callbacks so tests exercise real files directly. Klådler's settings live in one
+`MainSettings` (`src/main-settings.ts`) owns MoonVane's settings, key map, Claude Code defaults, project overrides and
+per-window look behind narrow Electron callbacks so tests exercise real files directly. MoonVane's settings live in one
 `settings.json` in the profile, read at launch and replaced in one rename on every change. An unreadable file is shown
 in an inline error banner and the defaults hold. The Settings window (`settings.html`) reads and changes them through
 `moonvane.settings`; main answers only that window, checks each change (`changeOf`), and applies it to every window as
@@ -402,7 +402,7 @@ is the cards plus `comments()`. Opening the pull request marks them seen (`seen(
 
 ### PR clones
 
-Klådler keeps one git clone per teammate's repository in the profile ([decision 0012](decisions/0012-pr-clones.md))
+MoonVane keeps one git clone per teammate's repository in the profile ([decision 0012](decisions/0012-pr-clones.md))
 and fetches a pull request's source branch into it by URL. The sign-in goes to git in the environment
 (`GIT_CONFIG_*`), never on the command line or in the clone's config, with prompts off. Each pull request gets a
 detached worktree at the commit the inbox saw; worktrees of pull requests that left the inbox are removed.
@@ -482,7 +482,7 @@ general one waits for a second caller.
 
 ## Tests
 
-`npm test` runs Vitest. Klådler's integration tests start `@moonvane/core`'s real `SessionHub` and talk to it through
+`npm test` runs Vitest. MoonVane's integration tests start `@moonvane/core`'s real `SessionHub` and talk to it through
 the same port a host uses; `tests/needs-you.test.ts` answers a real `AskUserQuestion` card that way. Only what
 crosses a process or the network is faked. CI also launches the built app under Xvfb (`npm run test:smoke`), runs
 axe-core and screenshots over the component gallery (`npm run test:visual`), and holds startup, memory and bundle
@@ -492,7 +492,7 @@ size to their budgets. The full list is in [Development › What CI checks](deve
 
 `electron-builder.yml` builds an ad-hoc signed macOS app (zip) and a Linux AppImage
 ([decision 0003](decisions/0003-tech-stack.md)); the Package workflow builds both from `main` and checks that the
-packaged app starts the packaged session host. Klådler's code goes in `app.asar`, with its production dependencies in
+packaged app starts the packaged session host. MoonVane's code goes in `app.asar`, with its production dependencies in
 `app.asar/node_modules`. Those include the workspace packages main imports (`@moonvane/dsl`, `@moonvane/core` and
 `@moonvane/azure-devops`), which is why they are in the root `dependencies`, not `devDependencies`; the Package workflow
 checks that the packaged main loads all three. `@moonvane/core` and its production dependencies go beside `app.asar` in
@@ -506,4 +506,4 @@ auto-update yet.
 - **Notifications on a Mac.** An unsigned build from `npm start` gets none: `Notification` fails with
   `UNErrorDomain` error 1, and the Dock badge and bounce stand in. The packaged app is ad-hoc signed as
   `com.snuffish.moonvane`, which should fix that; its notification buttons are not yet checked on a Mac.
-- **Back to CLI** hands the session to a terminal; Klådler could pass `--return-to desktop` or its own target.
+- **Back to CLI** hands the session to a terminal; MoonVane could pass `--return-to desktop` or its own target.

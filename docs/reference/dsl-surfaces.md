@@ -1,6 +1,6 @@
 # DSL surfaces
 
-The primitives, actions, AG-UI events, tools, storage files and reply format for Klådler's native DSL surfaces
+The primitives, actions, AG-UI events, tools, storage files and reply format for MoonVane's native DSL surfaces
 ([decision 0033](../decisions/0033-agui-dsl-surfaces.md)). Sources: `packages/dsl/src/schema.ts`,
 `packages/dsl/src/reply.ts`, `packages/core/src/surfaces/agui-events.ts`, `packages/core/src/surfaces/feature.ts` and
 `packages/core/src/surfaces/history-store.ts`.
@@ -36,7 +36,7 @@ Every primitive accepts the universal modifiers `id`, `gap` (`none`, `xs`, `sm`,
 | --- | --- | --- |
 | `text` | `role` (`title`, `heading`, `body`, `muted`, `mono`), `value` | Leaf. Supports double-click copy editing when `editable=true`. |
 | `badge` | `label`, `value` | Leaf. Compact status tag. |
-| `icon` | `name` | Leaf. Named glyph from Klådler's surface icon set. |
+| `icon` | `name` | Leaf. Named glyph from MoonVane's surface icon set. |
 | `button` | `label`, `icon`, `variant` (`primary`, `outline`, `ghost`, `danger`), `kbd`, `tooltip`, `disabled`, `on-click` | Leaf. Supports double-click label editing when `editable=true`. |
 | `input` | `bind`, `label`, `placeholder`, `multiline` | Leaf. Text field bound to `$ui.*`. |
 | `toggle` | `bind`, `label` | Leaf. Boolean switch bound to `$ui.*`. |

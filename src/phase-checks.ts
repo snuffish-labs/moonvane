@@ -1,4 +1,4 @@
-// Klådler's own checks when a phase of a plan ends (plan M4, HO2c): read from the session's transcript, its git
+// MoonVane's own checks when a phase of a plan ends (plan M4, HO2c): read from the session's transcript, its git
 // folder and its pull request, not taken from Claude. No Electron import, so tests run them on real folders.
 
 import { execFile } from "node:child_process";
@@ -6,7 +6,7 @@ import type { Pull } from "@moonvane/azure-devops/protocol";
 import type { OpenPull, TestRun } from "@moonvane/core";
 
 /**
- * A phase that ended, with Klådler's checks: the plan file (its name) ticks it, the last test run, how many paths are uncommitted,
+ * A phase that ended, with MoonVane's checks: the plan file (its name) ticks it, the last test run, how many paths are uncommitted,
  * the pull request (null when nothing could tell), and the tokens the session's context holds.
  */
 export type PhaseDone = {

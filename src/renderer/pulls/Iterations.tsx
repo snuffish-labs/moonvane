@@ -35,7 +35,7 @@ export function usePushRead(read: (range: PushRange) => Promise<PushRead>, range
   return reading;
 }
 
-/** A range Claude can read: Klådler's copy of the branch is at the latest push, so only one that ends there. */
+/** A range Claude can read: MoonVane's copy of the branch is at the latest push, so only one that ends there. */
 const upToLatest = (range: PushRange | null, pushes: PullIteration[]) =>
   range && range.to === pushes.at(-1)?.id ? range : null;
 

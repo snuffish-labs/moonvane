@@ -6,8 +6,8 @@ import { join, resolve } from "node:path";
 export const CLI_USAGE = [
   "Usage: moonvane [folder] [-- <vc args...>]",
   "",
-  "Opens Klådler and starts a session in folder (for example: moonvane .).",
-  "With no folder, opens or focuses Klådler.",
+  "Opens MoonVane and starts a session in folder (for example: moonvane .).",
+  "With no folder, opens or focuses MoonVane.",
 ].join("\n");
 
 export interface ParsedCliArgs {
@@ -118,7 +118,7 @@ function macAppCommand(
 }
 
 /**
- * Resolves the executable and arguments to launch Klådler: an installed macOS `MoonVane.app` (binary directly so
+ * Resolves the executable and arguments to launch MoonVane: an installed macOS `MoonVane.app` (binary directly so
  * `--dir` reaches a running instance via `second-instance`, or `open -a` if only the bundle is present), else the
  * local Electron binary in the checkout.
  */

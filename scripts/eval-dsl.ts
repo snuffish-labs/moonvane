@@ -133,7 +133,7 @@ export const EVAL_TASKS: readonly EvalTask[] = [
   {
     id: "mixable-editable-mockup",
     prompt:
-      "Present two mixable Klådler-kit header mockups with swappable top/meta parts, editable copy, custom tokens, and a scoring matrix.",
+      "Present two mixable MoonVane-kit header mockups with swappable top/meta parts, editable copy, custom tokens, and a scoring matrix.",
     requiredPrimitives: ["surface", "recommend", "tokens", "options", "option", "frame", "part", "matrix"],
     expectedSlots: ["stage"],
     expectedWait: true,

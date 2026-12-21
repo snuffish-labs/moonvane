@@ -48,7 +48,7 @@ const LIST_MS = 15_000;
 
 /** The real sources: the settings cascade read in-process, and the model list from a Claude Code that sends nothing. */
 export function claudeSources(env: Record<string, string | undefined>): DefaultModelSources {
-  // Never a project's settings: Klådler's own folder isn't one the user trusted, and its hooks mustn't run for a label.
+  // Never a project's settings: MoonVane's own folder isn't one the user trusted, and its hooks mustn't run for a label.
   const cwd = homedir();
   return {
     env,

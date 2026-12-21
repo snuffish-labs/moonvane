@@ -1,4 +1,4 @@
-// Native mountSessionView: renders Klådler's SessionView + Starting overlay for one SessionClient into a stage node.
+// Native mountSessionView: renders MoonVane's SessionView + Starting overlay for one SessionClient into a stage node.
 
 import type { ImageInput } from "@moonvane/core/protocol";
 import type { UIMessage } from "@tanstack/ai";
@@ -243,7 +243,7 @@ function MountedSession({
   );
 }
 
-/** Mounts Klådler's native session view (ChatColumn + SurfaceStage + Starting overlay) into `el`. */
+/** Mounts MoonVane's native session view (ChatColumn + SurfaceStage + Starting overlay) into `el`. */
 export function mountSessionView(
   el: HTMLElement,
   client: SessionClient,

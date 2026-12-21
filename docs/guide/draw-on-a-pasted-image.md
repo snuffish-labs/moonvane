@@ -1,6 +1,6 @@
 # Draw on a pasted image
 
-Mark up a screenshot for Claude inside Klådler, without an image editor first. You need a session open and an image
+Mark up a screenshot for Claude inside MoonVane, without an image editor first. You need a session open and an image
 on the clipboard, or an image file to drop.
 
 1. Paste the image into the message box (⌘V), or drop it on the box. It waits above the box as a thumbnail.

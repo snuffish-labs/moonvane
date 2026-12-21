@@ -38,7 +38,7 @@ const run: Run = (file, args) =>
     });
   });
 
-/** The token of the GitHub CLI's sign-in (`gh auth login`); Klådler keeps none of its own. */
+/** The token of the GitHub CLI's sign-in (`gh auth login`); MoonVane keeps none of its own. */
 export async function ghToken(runGh: Run = run): Promise<string> {
   assertFilingAllowed();
   for (const gh of GH_PATHS) {
@@ -50,7 +50,7 @@ export async function ghToken(runGh: Run = run): Promise<string> {
       throw new Error(`The GitHub CLI has no sign-in. Run gh auth login, then send again. ${said}`.trim());
     }
   }
-  throw new Error("Klådler can't find the GitHub CLI (gh). Install it and run gh auth login to file issues.");
+  throw new Error("MoonVane can't find the GitHub CLI (gh). Install it and run gh auth login to file issues.");
 }
 
 /**

@@ -190,7 +190,7 @@ describe("sendFeedback", () => {
     return {
       dir,
       log,
-      deps: { dir, home, version: async () => "Klådler 1.0", diagnostics: async () => "", file, log },
+      deps: { dir, home, version: async () => "MoonVane 1.0", diagnostics: async () => "", file, log },
     };
   };
 
@@ -202,7 +202,7 @@ describe("sendFeedback", () => {
       folder: `~/feedback/${folder}`,
       issue: { number: 7, url: "https://github.com/o/r/issues/7" },
     });
-    expect(readFileSync(join(dir, folder ?? "", "feedback.md"), "utf8")).toContain("Klådler 1.0");
+    expect(readFileSync(join(dir, folder ?? "", "feedback.md"), "utf8")).toContain("MoonVane 1.0");
   });
 
   it("keeps the saved folder when filing fails, and says why with the error id", async () => {

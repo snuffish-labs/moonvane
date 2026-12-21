@@ -1,4 +1,4 @@
-// Klådler's minimal sandboxed preload for the Settings window (settings.html).
+// MoonVane's minimal sandboxed preload for the Settings window (settings.html).
 // Exposes only `window.moonvane.settings`, with no session, review, pulls, workspaces, or feedback surface.
 
 import electron = require("electron");

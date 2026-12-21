@@ -1,10 +1,10 @@
-// Klådler's on/off settings, in a module of their own so the Settings page can name them without settings.ts's fs.
+// MoonVane's on/off settings, in a module of their own so the Settings page can name them without settings.ts's fs.
 
 /**
- * `systemJump`: ⌥⌘J (Ctrl+Alt+J) brings Klådler forward on the next waiting card from any app. `notifications`: a card
+ * `systemJump`: ⌥⌘J (Ctrl+Alt+J) brings MoonVane forward on the next waiting card from any app. `notifications`: a card
  * that opens while the window is out of sight shows as a notification. `dockBadge`: the waiting count on the app icon. `statusRing`: the Spark in the menu bar.
  * `countScreens`: a screen that waits for the user's pick counts in Needs you, its badge and its alerts.
- * `readCode`: Claude reads the code of pull requests that wait on you (the first read, in Klådler's own clone).
+ * `readCode`: Claude reads the code of pull requests that wait on you (the first read, in MoonVane's own clone).
  * `vimKeys`: Space, f, :, j/k and gg/G act in normal mode (decision 0016). `modeChip`: the status bar's NORMAL, INSERT…
  * chip. `listWrap`: j on a list's last row goes to its first, k on its first to its last.
  */

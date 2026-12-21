@@ -1,4 +1,4 @@
-// Klådler's sessions (plan step 2a, decision 0031): each one is a vc session hosted through `SessionPool`, started,
+// MoonVane's sessions (plan step 2a, decision 0031): each one is a vc session hosted through `SessionPool`, started,
 // stopped and restarted here. Owns the single-parse `HostMsg` seam and stale-child guard; no Electron import, so tests
 // drive it directly.
 
@@ -164,7 +164,7 @@ export class Sessions {
   }
 
   /**
-   * Starts again the sessions `open` listed when Klådler last ran, without waiting for them: registers and spawns
+   * Starts again the sessions `open` listed when MoonVane last ran, without waiting for them: registers and spawns
    * every entry before emitting one `changed` event, answering at once with each one's id and folder and `ready`,
    * which resolves once it is ready and rejects as `start` does.
    */
@@ -401,7 +401,7 @@ export class Sessions {
       // keeps its process until that exits, so a restart waits for it rather than running two on one conversation.
       let late: string | null = null;
       const timer = setTimeout(() => {
-        late = `vc didn't say it was ready within ${READY_MS / 1000} s, so Klådler stopped it`;
+        late = `vc didn't say it was ready within ${READY_MS / 1000} s, so MoonVane stopped it`;
         entry.info = { ...entry.info, state: "stopped", error: late };
         // Stopped on purpose, so its exit keeps this error.
         entry.stopping = true;

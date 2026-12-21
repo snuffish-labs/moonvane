@@ -8,7 +8,7 @@ import { isMac, modKey } from "../keys.js";
 const errorText = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
 /**
- * Mounted while open. `draft` is Klådler's first take on the note; Azure DevOps mentions every one of `reviewers` ahead
+ * Mounted while open. `draft` is MoonVane's first take on the note; Azure DevOps mentions every one of `reviewers` ahead
  * of it, so each is told. ⌘↵ or Post sends it once; a failure keeps the text and says whether it went out.
  */
 export function ReReviewSheet(props: {
