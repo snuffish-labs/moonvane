@@ -41,7 +41,7 @@ import type { PhaseNext, WrittenHandoff } from "./handoffs.js";
 import type { KeyMap, KeyRow, VimKeys } from "./key-map.js";
 import type { PhaseDone } from "./phase-checks.js";
 import type { PastPlan, PlanView } from "./plans.js";
-import type { ReviewScope } from "./review.js";
+import type { ChangedFile, ReviewScope } from "./review.js";
 import type { SessionInfo } from "./sessions.js";
 import type { OpenAt, QueueOrder, Settings, WorkingSpinner } from "./settings.js";
 import type { SetupCheck } from "./setup-checks.js";
@@ -84,6 +84,8 @@ export type NeedsYouBridge = {
 export type ReviewBridge = {
   /** The session's changes in `scope`; rejects with git's message, for a folder outside git say. */
   diff(sessionId: string, scope: ReviewScope): Promise<FileDiff[]>;
+  /** The files the session has changed since it started, for a mockup's Review changes; rejects as `diff` does. */
+  changed(sessionId: string): Promise<ChangedFile[]>;
   /** The user sent a review: Since my review starts from the folder as it is now. */
   reviewed(sessionId: string): Promise<void>;
   /** A file's lines by its blob id (`FileDiff.blob`), for "show more lines". */

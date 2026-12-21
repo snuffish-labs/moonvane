@@ -143,7 +143,10 @@ broker.
   (override with `MOONVANE_SURFACES_DIR`, `packages/core/src/surfaces/history-store.ts`). Reopening a session rehydrates
   closed surface history; History (`src/renderer/history/HistoryView.tsx`) replays recorded surfaces in read-only mode.
 - **Source links.** `source="src/App.tsx:12"` on a `frame` or `part` names the file it mocks up, as a literal path. The
-  frame or part shows the file name at its top; a click opens it as `open-file` does. History only names it. When the
+  frame or part shows the file name at its top; a click opens it as `open-file` does. History only names it. Once
+  the session has changed that file, Review changes beside it opens Review on Whole session at the file's diff
+  (`src/renderer/session/source-review.ts`). The session's changed files are read for this (`review:changed`) when a
+  surface with a source opens or closes, and when a turn starts or ends. When the
   user edits copy, comments, mixes a part or changes a token, `sourcesOf` (`packages/dsl/src/source.ts`) adds a
   `source @id "path"` line to the reply for each node changed, with the nearest `source` at or above it. A mixed part
   names both the picked option's own and the one mixed in. A token change names each frame that has one, leaving out

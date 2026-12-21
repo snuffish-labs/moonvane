@@ -40,7 +40,7 @@ afterEach(() => {
 });
 
 /** A real client on a real hub, as the window's MessagePort joins them; only the agent and the shell are fakes. */
-async function mount(options: Partial<SessionHubOptions> = {}) {
+async function mount(options: Partial<SessionHubOptions> = {}, onReview?: (path?: string) => void) {
   const hub = new SessionHub({ context: { cwd: "/tmp/project", sessionId: null, forkOf: null }, ...options });
   const agent = {
     isClosed: false,
@@ -79,7 +79,7 @@ async function mount(options: Partial<SessionHubOptions> = {}) {
 
   const el = document.body.appendChild(document.createElement("div"));
   el.dataset.session = "s1";
-  const handle = await act(async () => mountSessionView(el, client, chat, starting));
+  const handle = await act(async () => mountSessionView(el, client, chat, starting, onReview));
   view = { handle, client, el };
   return { hub, agent, sent, handle };
 }
@@ -302,6 +302,32 @@ describe("the mounted session view's stage", () => {
     hide();
     open(hub, "ask", true);
     expect(stage()).not.toBeNull();
+  });
+
+  it("offers Review changes on a mockup whose file the session changed, reading again when a turn starts", async () => {
+    const changed = vi.fn(async (_id: string) => [] as { file: string; path: string }[]);
+    vi.stubGlobal("moonvane", { review: { changed } });
+    const onReview = vi.fn();
+    const { hub } = await mount({}, onReview);
+    open(hub, "notes", false);
+    expect(changed).not.toHaveBeenCalled();
+
+    open(
+      hub,
+      "mock",
+      true,
+      "stage",
+      'frame source="./src/Head.tsx:12" { part "meta" source="src/Meta.tsx" { text "3" } }',
+    );
+    await waitFor(() => expect(changed).toHaveBeenCalledWith("s1"));
+    expect(screen.queryByRole("button", { name: /^Review changes to/ })).toBeNull();
+
+    changed.mockResolvedValue([{ file: "/tmp/project/src/Head.tsx", path: "src/Head.tsx" }]);
+    send("Go");
+    fireEvent.click(await screen.findByRole("button", { name: "Review changes to ./src/Head.tsx" }));
+    expect(onReview).toHaveBeenCalledWith("src/Head.tsx");
+    expect(screen.queryByRole("button", { name: "Review changes to src/Meta.tsx" })).toBeNull();
+    vi.unstubAllGlobals();
   });
 
   it("comes back once hidden when a surface starts streaming in", async () => {

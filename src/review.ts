@@ -2,12 +2,14 @@
 // in time: the folder as the session found it, as it was when the latest turn started or the user last reviewed it, or
 // where its branch left main.
 
+import { join } from "node:path";
 import {
   blobLines,
   branchBase,
   diffSince,
   type FileDiff,
   type Hunk,
+  repoRoot,
   revertHunk,
   snapshot,
   withGenerated,
@@ -16,6 +18,9 @@ import { sessionEditorLink } from "./editor.js";
 
 /** This turn, Since my review, Whole session, or Branch vs main. */
 export type ReviewScope = "turn" | "review" | "session" | "branch";
+
+/** A file the session changed: its full path, and the path its diff goes by, which starts at the repository's root. */
+export type ChangedFile = { file: string; path: string };
 
 type Point = { tree: string } | { error: Error };
 
@@ -98,5 +103,14 @@ export class Reviews {
     const point = await (since ?? session.start);
     if ("error" in point) throw point.error;
     return withGenerated(session.cwd, await diffSince(session.cwd, point.tree));
+  }
+
+  /** The files session `id` has changed since it started, without their diffs. */
+  async changed(id: string): Promise<ChangedFile[]> {
+    const files = await this.diff(id, "session");
+    const session = this.sessions.get(id);
+    if (!session) throw new Error(`No session ${id} to review`);
+    const root = await repoRoot(session.cwd);
+    return files.map(({ path }) => ({ file: join(root, path), path }));
   }
 }
