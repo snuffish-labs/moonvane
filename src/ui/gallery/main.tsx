@@ -55,7 +55,7 @@ import { DEFAULT_SETTINGS, vimOf } from "../../settings.js";
 import { counter, move, panes, sync, type Workspace } from "../../workspaces.js";
 import { Button } from "../components/Button.js";
 import { Card } from "../components/Card.js";
-import { Comment, DraftComment } from "../components/Comment.js";
+import { Comment, DraftComment, FoldedDraft } from "../components/Comment.js";
 import { Code, DiffLine, FileRow } from "../components/Diff.js";
 import { Pane } from "../components/Pane.js";
 import { QuestionCard } from "../components/QuestionCard.js";
@@ -978,6 +978,7 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
         <DraftComment onAdd={() => undefined} onEdit={() => undefined} onDiscard={() => undefined}>
           Orbit covers 12 and 16px; 14px rows use Twinkle, as DESIGN.md says.
         </DraftComment>
+        <FoldedDraft text="Orbit covers 12 and 16px; 14px rows use Twinkle." onOpen={() => undefined} />
       </div>
       <h2 className="gallery-caps">LIMIT BANNER</h2>
       <LimitBanner

@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { MouseEvent, ReactNode } from "react";
 import { Button } from "./Button.js";
 import { Spark } from "./Spark.js";
 
@@ -27,7 +27,8 @@ export function DraftComment({ children, onAdd, onEdit, onDiscard }: DraftCommen
     <article className="kd-comment kd-draft">
       <header className="kd-draft-head">
         <Spark size={12} />
-        Suggested comment · draft, only you see it
+        Suggested comment
+        <span className="kd-draft-note">· draft, only you see it</span>
       </header>
       {children}
       <footer className="kd-draft-foot">
@@ -42,5 +43,16 @@ export function DraftComment({ children, onAdd, onEdit, onDiscard }: DraftCommen
         </Button>
       </footer>
     </article>
+  );
+}
+
+/** A draft comment folded to one line: that Claude suggests something, and the start of what. A click opens it. */
+export function FoldedDraft({ text, onOpen }: { text: string; onOpen: (e: MouseEvent<HTMLElement>) => void }) {
+  return (
+    <button type="button" className="kd-draft-folded" aria-expanded={false} onClick={onOpen}>
+      <Spark size={12} />
+      <b>Suggested comment</b>
+      <span className="kd-draft-start">{text}</span>
+    </button>
   );
 }
