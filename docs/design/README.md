@@ -28,7 +28,7 @@ Each item is a view, its canvas board, then what it must do. Canvas board names 
 
 - **New session sheet.** Board: *Start a session*. Project list (1–4), first message, mode, model. Trust prompt follows if the folder has hooks.
 
-- **Trust a folder.** Board: *Trust a new folder*. First session in a folder with project settings: list its hooks (with the commands), MCP servers and CLAUDE.md. "Trust and load" (⌘↵) or "My settings only". Optional "Remember for this folder".
+- **Trust a folder.** Board: *Trust a new folder*. First session in a folder with project settings: list its hooks (with the commands), MCP servers and CLAUDE.md. "Trust and load" (⌘↵) or "My settings only". Optional "Remember for this folder". A session continued or reopened from History asks the same way.
 
 - **Needs you.** Board: *Answer from the queue*. Filter chips (All, Questions, Approvals, Screens). Cards: questions, approvals, folder trust, screens, and in a plan session the first automatic compact held as "Hand off or compact?" (HO4d: Hand off opens the handoff sheet, Compact lets the next automatic compact run; under Approvals). One card open at a time; the rest collapse to a row. Answer is disabled until a pick. Answered cards collapse with Undo during an 8s outbox (Settings' Undo window: off, 5, 8 or 15s). Keys: J/K, 1–9, ⌘↵, S, ↵, U, ⇧R, /. Below everything that waits, **Earlier** lists what left the queue, newest first and narrowed by the same chips: what it asked, how it left (Answered, Approved, Denied, Dismissed, Expired) with the answer, the session and when; a row opens its session as History's Reopen does, and j/k, gg and G walk the rows. It is kept across launches for 30 days (issue #518; no board yet).
 

@@ -71,7 +71,7 @@ function rewindNext(target: Target<"rewind">, f: SwitchFacts): NextSession {
     // Nothing before the first message: a fresh session in the same folder.
     forkOf: at ? target.sessionId : null,
     resumeAt: at,
-    trusted: at ? true : (f.trustOf(f.here) ?? true),
+    trusted: f.runningTrusted,
     history: target.before,
     lock: "keep",
     notice: `Rewound to before “${quoted}”. The conversation after it stays in session ${short(target.sessionId)} (History).`,
@@ -81,11 +81,10 @@ function rewindNext(target: Target<"rewind">, f: SwitchFacts): NextSession {
 function forkNext(target: Target<"fork">, f: SwitchFacts): NextSession {
   if (target.sessionId === f.current) throw new Error("That is the session you are in.");
   if (!f.fork?.exists) throw new Error(`That session's folder no longer exists: ${f.fork?.cwd ?? "unknown"}`);
-  // As with `vc --fork`: Claude Code already ran in that folder, so its settings are trusted.
   return {
     cwd: f.fork.cwd,
     forkOf: target.sessionId,
-    trusted: true,
+    trusted: f.trustOf(f.fork.cwd) ?? null,
     history: f.fork.history,
     lock: { on: target.sessionId },
     notice: `Continuing session ${short(target.sessionId)} as a copy. Its original transcript is left as it was.`,
