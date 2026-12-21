@@ -91,6 +91,9 @@ body {
 .gallery-session {
   height: calc(var(--space-16) * 12);
 }
+.gallery-session-view {
+  height: 100%;
+}
 .gallery-home {
   height: calc(var(--space-16) * 9);
   border: var(--rule) solid var(--line-control);

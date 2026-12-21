@@ -2,9 +2,10 @@
 import { extractSurfaceSummary, parseAndValidateSurface } from "@moonvane/dsl";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import { ChatColumn } from "../src/renderer/chat/ChatColumn.js";
 import { parseSurfaceChatMessage, UserMessage } from "../src/renderer/chat/UserMessage.js";
 import { dispatchHostAction } from "../src/renderer/session/host-actions.js";
-import { SessionView } from "../src/renderer/session/SessionView.js";
+import { mountSessionView } from "../src/renderer/session/mount-session-view.js";
 import { InlineSurfaceList, SurfaceStage } from "../src/renderer/session/SurfaceStage.js";
 import { SessionClient, type SessionSocket } from "../src/renderer/session/session-client.js";
 import { dispatchSurfaceCommand } from "../src/renderer/session/surface-commands.js";
@@ -230,7 +231,7 @@ describe("dispatchHostAction", () => {
   });
 });
 
-describe("SurfaceStage, InlineSurfaceList, and SessionView", () => {
+describe("SurfaceStage, InlineSurfaceList, and the session view", () => {
   it("renders streaming previews and committed surfaces with reply and live actions", () => {
     const store = new SurfaceStore();
     const onReply = vi.fn();
@@ -271,7 +272,7 @@ describe("SurfaceStage, InlineSurfaceList, and SessionView", () => {
     expect(onReply.mock.calls[0]?.[2]).toContain('pick "top"');
   });
 
-  it("renders inline surfaces inside SessionView and sends surface-reply over SessionClient", () => {
+  it("renders inline surfaces inside the session view and sends surface-reply over SessionClient", async () => {
     const sent: string[] = [];
     const socket: SessionSocket = {
       readyState: 1,
@@ -305,19 +306,32 @@ describe("SurfaceStage, InlineSurfaceList, and SessionView", () => {
       chunk: { type: "CUSTOM", name: SURFACE_EVENTS.OPEN, value: inlineItem, timestamp: 1 },
     });
 
-    render(
-      <SessionView
-        sessionId="s1"
-        client={client}
-        onReview={() => undefined}
-        onOpenHandoff={() => undefined}
-        askPhase={async () => ""}
-        watchPhases={() => () => undefined}
-        onWriteHandoff={() => undefined}
-        onItsOwn={false}
-        onStop={() => undefined}
-      />,
+    const el = document.body.appendChild(document.createElement("div"));
+    el.dataset.session = "s1";
+    const view = await act(async () =>
+      mountSessionView(
+        el,
+        client,
+        (props) => (
+          <ChatColumn
+            {...props}
+            onReview={() => undefined}
+            handoff={undefined}
+            onOpenHandoff={() => undefined}
+            askPhase={async () => ""}
+            watchPhases={() => () => undefined}
+            onWriteHandoff={() => undefined}
+            onItsOwn={false}
+            onStop={() => undefined}
+          />
+        ),
+        () => null,
+      ),
     );
+    onTestFinished(() => {
+      act(() => view.unmount());
+      el.remove();
+    });
 
     fireEvent.click(screen.getByRole("button", { name: "Run tests" }));
     expect(sent.map((s) => JSON.parse(s))).toContainEqual({
