@@ -69,7 +69,7 @@ The logs are in `~/Library/Logs/MoonVane` on macOS and `~/.config/moonvane/logs`
 1. Press ⇧⌘F, or choose Help › Send feedback…. MoonVane takes a picture of the window.
 2. Mark what is wrong on the picture, and write what happened.
 3. Send it. MoonVane saves the report in the `feedback` folder of its [profile](../reference/profile.md), then files
-   it as an issue on `snuffish/kladler` with your own `gh` login
+   it as an issue on `snuffish-labs/moonvane` with your own `gh` login
    ([decision 0014](../decisions/0014-feedback-goes-to-a-folder-and-an-issue.md)).
 
 Without `gh`, or when GitHub refuses, the report is still saved and the status bar says why. Your home folder shows

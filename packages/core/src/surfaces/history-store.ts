@@ -60,9 +60,9 @@ export type SurfaceHistorySummary = {
   counts: Map<string, { screens: number; decisions: number }>;
 };
 
-/** Default directory for persisted per-session surface logs (`~/.kladler/surfaces`). */
+/** Default directory for persisted per-session surface logs (`~/.moonvane/surfaces`). */
 export function defaultSurfaceHistoryDir(): string {
-  return process.env.MOONVANE_SURFACES_DIR || join(homedir(), ".kladler", "surfaces");
+  return process.env.MOONVANE_SURFACES_DIR || join(homedir(), ".moonvane", "surfaces");
 }
 
 function sessionFile(sessionId: string, dir: string): string | null {

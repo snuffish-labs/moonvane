@@ -312,8 +312,8 @@ export function pinnedUserDataDir(
 }
 
 /**
- * Moves the profile and log folders Klådler used to MoonVane's names, once: each move happens only when the old
- * folder exists and the new one doesn't (decision 0038). Returns the moves it made. A move that fails throws, so the
+ * Moves the profile and log folders Klådler used, and its `~/.kladler` of saved screens, to MoonVane's names, once:
+ * each move happens only when the old folder exists and the new one doesn't (decision 0038). Returns the moves it made. A move that fails throws, so the
  * launch stops instead of starting on an empty profile.
  */
 export function moveKladlerProfile(
@@ -323,7 +323,7 @@ export function moveKladlerProfile(
   explicitUserDataDir: boolean,
 ): { from: string; to: string }[] {
   if (explicitUserDataDir) return [];
-  const moves =
+  const profile =
     platform === "darwin"
       ? [
           { from: join(appData, "Klådler"), to: join(appData, "MoonVane") },
@@ -332,6 +332,7 @@ export function moveKladlerProfile(
       : platform === "linux"
         ? [{ from: join(appData, "kladler"), to: join(appData, "moonvane") }]
         : [];
+  const moves = [...profile, { from: join(home, ".kladler"), to: join(home, ".moonvane") }];
   const due = moves.filter(({ from, to }) => existsSync(from) && !existsSync(to));
   for (const { from, to } of due) renameSync(from, to);
   return due;

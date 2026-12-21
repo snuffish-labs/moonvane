@@ -199,7 +199,7 @@ function loadBootstrap(opts: SessionRunOpts, errOut: (s: string) => void): Sessi
       remembered: rememberedTrustOf(opts.trustedEnv),
     };
   } catch (err) {
-    errOut(`kladler: ${err instanceof Error ? err.message : String(err)}\n`);
+    errOut(`moonvane: ${err instanceof Error ? err.message : String(err)}\n`);
     opts.onExit(1);
     return null;
   }
@@ -344,7 +344,7 @@ function runStandalone(): void {
   const parentPort = proc.parentPort;
   const pageOrigin = proc.env.MOONVANE_PAGE_ORIGIN;
   if (!parentPort || !pageOrigin) {
-    process.stderr.write("kladler: the session host runs only inside MoonVane.\n");
+    process.stderr.write("moonvane: the session host runs only inside MoonVane.\n");
     process.exit(1);
     return;
   }

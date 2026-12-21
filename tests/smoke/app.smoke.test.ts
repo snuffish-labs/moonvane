@@ -97,7 +97,7 @@ describe("the built app", () => {
         .filter((m) => m.type === "Utility")
         .map((m) => m.name),
     );
-    expect(utilities).toContain("kladler session");
+    expect(utilities).toContain("moonvane session");
   });
 
   it("gives the renderer page no Node: no require, no process", async () => {
@@ -205,7 +205,7 @@ describe("the built app", () => {
     warmSessionMs = performance.now() - t0;
     process.stdout.write(`Second session start (warm pool): ${Math.round(warmSessionMs)} ms\n`);
     const processes = () =>
-      app.evaluate(({ app }) => app.getAppMetrics().filter((m) => m.name === "kladler session").length);
+      app.evaluate(({ app }) => app.getAppMetrics().filter((m) => m.name === "moonvane session").length);
     expect(await processes()).toBe(1);
     expect(await list()).toMatchObject([
       { id: "1", state: "running" },
@@ -216,7 +216,7 @@ describe("the built app", () => {
       Math.max(
         ...app
           .getAppMetrics()
-          .filter((m) => m.name === "kladler session")
+          .filter((m) => m.name === "moonvane session")
           .map((m) => m.memory.workingSetSize),
       ),
     );
@@ -924,7 +924,7 @@ describe("the built app, launched again", () => {
       return {
         main: of(process.pid),
         renderer: of(window?.webContents.getOSProcessId()),
-        sessions: metrics.filter((m) => m.name === "kladler session").map((m) => m.memory.workingSetSize),
+        sessions: metrics.filter((m) => m.name === "moonvane session").map((m) => m.memory.workingSetSize),
       };
     });
     expect(kib.sessions).toHaveLength(1);
