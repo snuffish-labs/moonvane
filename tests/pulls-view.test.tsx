@@ -635,7 +635,7 @@ describe("the pull request inbox", () => {
     expect(within(walk).getByText("1 of 3 files viewed")).toBeTruthy();
   });
 
-  it("reads a pull request chapter by chapter: ⇧C, [ ] between chapters, ↵ narrows the files to one", async () => {
+  it("reads a pull request chapter by chapter: ⇧C, [[ ]] between chapters, ↵ narrows the files to one", async () => {
     const file = (path: string): FileDiff => ({ ...changed, path, hunks: [] });
     const firstRead: InboxPull["firstRead"] = {
       state: "read",
@@ -690,6 +690,14 @@ describe("the pull request inbox", () => {
         .map((b) => b.textContent),
     ).toEqual(["1The new clientAdds it.1 file5 min", "2Payments moveUses it.2 filesskim"]);
     expect(screen.getByRole("region", { name: "The new client" }).textContent).toContain("Chapter 1 of 2");
+    // ] alone only starts a motion (decision 0038): ]] is the next chapter, [[ the one before.
+    fireEvent.keyDown(review, { key: "]" });
+    expect(screen.getByRole("region", { name: "The new client" })).toBeTruthy();
+    fireEvent.keyDown(review, { key: "]" });
+    fireEvent.keyDown(review, { key: "[" });
+    fireEvent.keyDown(review, { key: "[" });
+    expect(screen.getByRole("region", { name: "The new client" })).toBeTruthy();
+    fireEvent.keyDown(review, { key: "]" });
     fireEvent.keyDown(review, { key: "]" });
     const open = screen.getByRole("region", { name: "Payments move" });
     expect(open.textContent).toContain("Check the ack.");
@@ -738,6 +746,7 @@ describe("the pull request inbox", () => {
     const review = await screen.findByRole("region", { name: "Review !1" });
     await screen.findByRole("article", { name: "a.ts" });
     fireEvent.keyDown(review, { key: "C", shiftKey: true });
+    fireEvent.keyDown(review, { key: "]" });
     fireEvent.keyDown(review, { key: "]" });
     fireEvent.keyDown(review, { key: "Enter" });
     // Narrowed to Second: V marks its file, not the first one not viewed in the whole pull request.
@@ -1427,6 +1436,7 @@ describe("the pull request inbox", () => {
     // Narrow Files to Chapter 2 (0 viewed in Chapter 2 alone).
     fireEvent.keyDown(review, { key: "C", shiftKey: true });
     fireEvent.keyDown(review, { key: "]" });
+    fireEvent.keyDown(review, { key: "]" });
     fireEvent.keyDown(review, { key: "Enter" });
     await screen.findByRole("article", { name: "src/other.ts" });
     expect(screen.getByText("0 of 1 files viewed")).toBeTruthy();
@@ -1472,19 +1482,19 @@ describe("the pull request inbox", () => {
     expect(onReviewing).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
     await screen.findByRole("article", { name: "src/pay.ts" });
-    expect(onReviewing).toHaveBeenLastCalledWith({ id: 1, title: pull(1, "waiting").title, drafts: 0 });
+    expect(onReviewing).toHaveBeenLastCalledWith({ id: 1, title: pull(1, "waiting").title, drafts: 0, landed: null });
     fireEvent.click(screen.getByRole("button", { name: /^Add to my review/ }));
-    expect(onReviewing).toHaveBeenLastCalledWith({ id: 1, title: pull(1, "waiting").title, drafts: 1 });
+    expect(onReviewing).toHaveBeenLastCalledWith({ id: 1, title: pull(1, "waiting").title, drafts: 1, landed: null });
     fireEvent.click(screen.getByRole("button", { name: /^Pull requests/ }));
     expect(onReviewing).toHaveBeenLastCalledWith(null);
     expect(pullsWords(null, synced([pull(1, "waiting")]))).toEqual({ status: "1 assigned to you", crumb: null });
-    expect(pullsWords({ id: 1482, title: "Checkout retry", drafts: 3 }, synced([]))).toEqual({
+    expect(pullsWords({ id: 1482, title: "Checkout retry", drafts: 3, landed: null }, synced([]))).toEqual({
       status: "Reviewing !1482 · 3 comments drafted",
       crumb: "!1482 Checkout retry",
     });
-    expect(pullsWords({ id: 1482, title: "Checkout retry", drafts: 1 }, synced([])).status).toBe(
-      "Reviewing !1482 · 1 comment drafted",
-    );
+    expect(
+      pullsWords({ id: 1482, title: "Checkout retry", drafts: 1, landed: "change 3 of 9" }, synced([])).status,
+    ).toBe("Reviewing !1482 · 1 comment drafted · change 3 of 9");
   });
 
   it("finishes the review from one header button, whose ▾ opens it with a vote picked; nothing goes before Post", async () => {
@@ -2527,6 +2537,144 @@ describe("a pull request row's menu", () => {
       expect(openFile).toHaveBeenLastCalledWith("contoso/r-web-shop", "src/pay.ts", 10);
     } finally {
       (window as unknown as { kladler?: unknown }).kladler = prev;
+    }
+  });
+});
+
+describe("moving through a review by motions (RX13)", () => {
+  const hunk = (at: number, text: string) => ({
+    oldStart: at,
+    oldLines: 1,
+    newStart: at,
+    newLines: 1,
+    section: "",
+    lines: [
+      { kind: "del" as const, old: at, text: `old ${text}` },
+      { kind: "add" as const, new: at, text: `new ${text}` },
+    ],
+  });
+  const pay: FileDiff = { ...changed, hunks: [hunk(3, "pay"), hunk(20, "log")] };
+  const other: FileDiff = { ...changed, path: "src/b.ts", blob: "b3", hunks: [hunk(10, "b")] };
+  const firstRead: InboxPull["firstRead"] = {
+    state: "read",
+    read: {
+      summary: "Adds retries.",
+      order: [
+        { path: "src/pay.ts", why: "" },
+        { path: "src/b.ts", why: "" },
+      ],
+      comments: [{ path: "src/b.ts", line: 10, text: "Log this." }],
+      signals: { minutes: 5, likelyBugs: 0, testsAdded: false },
+      chapters: [],
+      scene: null,
+      props: [],
+    },
+  };
+  const open = async (wrap: boolean) => {
+    const onReviewing = vi.fn();
+    render(
+      <PullsView
+        onReviewing={onReviewing}
+        inbox={synced([pull(1301, "waiting", { firstRead })])}
+        now={NOW}
+        onSignIn={vi.fn()}
+        diff={() => Promise.resolve([pay, other])}
+        iterations={noIterations}
+        pushRead={() => Promise.reject(new Error("No read"))}
+        ask={() => Promise.reject(new Error("No answer"))}
+        lines={noLines}
+        threads={() => Promise.resolve([thread(7, "src/pay.ts", 20, "Why log here?")])}
+        post={noPost}
+        yours={noYours}
+        open={null}
+        onOpened={() => undefined}
+        wrap={wrap}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+    const review = await screen.findByRole("region", { name: "Review !1301" });
+    await screen.findByRole("region", { name: "Thread 7" });
+    const keys = (...typed: string[]) => {
+      for (const key of typed) fireEvent.keyDown(document.activeElement ?? review, { key });
+    };
+    const landed = () => (onReviewing.mock.lastCall?.[0] as { landed: string | null } | null)?.landed;
+    return { keys, landed };
+  };
+  const at = () => document.activeElement;
+  const head = (file: string, n: number) =>
+    screen.getByRole("article", { name: file }).querySelectorAll(".kd-review-hunk-head")[n];
+
+  it("goes to the next and previous change, file, thread and suggestion, and says where it landed", async () => {
+    const { keys, landed } = await open(false);
+    keys("]", "c");
+    expect(at()).toBe(head("src/pay.ts", 0));
+    expect(landed()).toBe("change 1 of 3");
+    keys("]", "c", "]", "c");
+    expect(at()).toBe(head("src/b.ts", 0));
+    expect(landed()).toBe("change 3 of 3");
+    // Without Wrap at the ends, the last stays where it is.
+    keys("]", "c");
+    expect(at()).toBe(head("src/b.ts", 0));
+    expect(landed()).toBe("No next change");
+    keys("[", "c");
+    expect(at()).toBe(head("src/pay.ts", 1));
+    keys("]", "f");
+    expect(at()).toBe(screen.getByRole("article", { name: "src/b.ts" }));
+    expect(landed()).toBe("file 2 of 2");
+    keys("[", "f");
+    expect(at()).toBe(screen.getByRole("article", { name: "src/pay.ts" }));
+    keys("]", "t");
+    expect(at()).toBe(screen.getByRole("region", { name: "Thread 7" }));
+    expect(landed()).toBe("thread 1 of 1");
+    keys("]", "s");
+    expect(at()?.closest("[data-suggestion]")).toBeTruthy();
+    expect(landed()).toBe("suggestion 1 of 1");
+    expect(at()?.closest(".kd-review-file")?.getAttribute("aria-label")).toBe("src/b.ts");
+  });
+
+  it("goes round the ends with Wrap at the ends, and to the top and bottom of the open file with gg and G", async () => {
+    const { keys, landed } = await open(true);
+    keys("[", "c");
+    expect(at()).toBe(head("src/b.ts", 0));
+    keys("]", "c");
+    expect(at()).toBe(head("src/pay.ts", 0));
+    expect(landed()).toBe("change 1 of 3");
+    keys("G");
+    expect(at()).toBe(screen.getByRole("button", { name: "Comment on line 20" }));
+    expect(landed()).toBe("Bottom of src/pay.ts");
+    keys("g", "g");
+    expect(at()).toBe(screen.getByRole("article", { name: "src/pay.ts" }));
+    expect(landed()).toBe("Top of src/pay.ts");
+  });
+
+  it("folds the change the focus is in with zc and opens it with zo", async () => {
+    const { keys, landed } = await open(false);
+    keys("]", "c", "]", "c");
+    const file = screen.getByRole("article", { name: "src/pay.ts" });
+    expect(file.textContent).toContain("new log");
+    keys("z", "c");
+    expect(file.textContent).not.toContain("new log");
+    expect(file.textContent).toContain("new pay");
+    expect(head("src/pay.ts", 1)?.textContent).toContain("hunk 2 of 2 · folded");
+    expect(at()).toBe(head("src/pay.ts", 1));
+    expect(landed()).toBe("change 2 of 3 folded");
+    keys("z", "o");
+    expect(file.textContent).toContain("new log");
+    expect(landed()).toBe("change 2 of 3 unfolded");
+  });
+
+  it("keeps the keys of a motion from the window's own keys, such as f for hints", async () => {
+    const { keys } = await open(false);
+    const reached = vi.fn();
+    window.addEventListener("keydown", reached);
+    try {
+      keys("]", "f");
+      expect(reached).not.toHaveBeenCalled();
+      // A key that ends no motion is the window's as before.
+      keys("q");
+      expect(reached).toHaveBeenCalledTimes(1);
+    } finally {
+      window.removeEventListener("keydown", reached);
     }
   });
 });

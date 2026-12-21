@@ -918,6 +918,7 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
       await p.getByRole("article", { name: "src/payments/PaymentRetryWorker.ts" }).waitFor();
       await p.keyboard.press("Shift+C");
       await p.keyboard.press("]");
+      await p.keyboard.press("]");
       await p.getByText("Chapter 2 of 3").waitFor();
     },
     data: {

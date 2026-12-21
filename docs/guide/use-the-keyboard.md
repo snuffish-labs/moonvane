@@ -60,7 +60,9 @@ Press `?`. The sheet opens on the tab for the view behind it. Type to search eve
 through the tabs. **Keyboard settings** opens Settings › Keyboard.
 
 In a teammate's pull request, the review's foot lists only the keys for what has the focus: a suggestion, a diff
-line's +, the walkthrough or the chapters. It ends with `?`, whose **Pull request review** tab lists them all.
+line's +, the walkthrough or the chapters. It ends with `?`, whose **Pull request review** tab lists them all, with
+the motions that move through the diffs: ]c to the next change, ]t to the next thread, ]f to the next file and the
+others in [Review a teammate's pull request](review-a-teammates-pr.md).
 
 ## Change the keys
 
