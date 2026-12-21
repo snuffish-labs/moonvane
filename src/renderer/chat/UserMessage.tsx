@@ -69,6 +69,7 @@ function SurfaceChatPill({ parsed, raw }: { parsed: ParsedSurfaceChatMessage; ra
 /** The first paragraph, and how many more there are; a ``` block counts as one. */
 function firstParagraph(text: string): { first: string; more: number } {
   const [lead, ...rest] = splitFences(text.trim());
+  // Words come first in the fold, so a message that opens with a long paste shows whole and scrolls on its side.
   if (lead?.kind !== "text") return { first: text, more: 0 };
   const paragraphs = (s: string) => s.split(/\n\s*\n/).filter((p) => p.trim());
   const [first = "", ...others] = paragraphs(lead.text);
@@ -96,7 +97,7 @@ function FoldedText({ text }: { text: string }) {
   if (open) label = "Show less";
   return (
     <>
-      <div ref={words} className="kd-ask" data-folded={!open || undefined}>
+      <div ref={words} className="kd-ask" data-folded={(!open && !text.trimStart().startsWith("```")) || undefined}>
         <UserText text={open ? text : first} />
       </div>
       {(open || more > 0 || cut) && (

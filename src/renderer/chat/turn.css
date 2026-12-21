@@ -5,7 +5,7 @@
   flex-direction: column;
   min-height: 0;
   overflow-y: auto;
-  container: kd-chat / inline-size;
+  container: kd-chat / size;
 }
 .kd-turn {
   display: grid;
@@ -26,14 +26,39 @@
   background: var(--pick-surface);
   color: var(--fg);
 }
-/* Your side stays in view while a long answer scrolls, so how it goes and Stop do too. */
+/* Your side stays in view while a long answer scrolls, and never outgrows the chat, so how it goes and Stop show too. */
 .kd-turn-stick {
   position: sticky;
   top: 0;
   display: flex;
+  box-sizing: border-box;
+  max-height: 100cqh;
   flex-direction: column;
   gap: var(--space-4);
   padding: var(--space-6) var(--space-4) var(--space-6) var(--space-6);
+}
+/* Your words scroll once your side is full; the inset leaves room for a focus outline. */
+.kd-turn-words {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-height: 0;
+  margin: calc(-1 * var(--space-1));
+  padding: var(--space-1);
+  overflow-y: auto;
+}
+.kd-turn-words > * {
+  flex: none;
+}
+.kd-turn-stick > .kd-turn-state {
+  flex: none;
+}
+.kd-turn-tail .kd-turn-stick {
+  overflow-y: auto;
+}
+/* The Rewind row already parts them. */
+.kd-turn-words:has(> :last-child .kd-rewind) + .kd-turn-state {
+  margin-top: calc(-1 * var(--space-3));
 }
 .kd-turn-claude {
   gap: var(--space-3);
@@ -127,30 +152,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Opened, or in a low window, your side can be taller than the chat: then only how the turn goes stays in view. */
-.kd-turn-stick:has(.kd-ask-more[aria-expanded="true"]) {
-  position: static;
-  flex: 1;
-}
-.kd-turn-stick:has(.kd-ask-more[aria-expanded="true"]) > .kd-turn-state {
-  position: sticky;
-  top: 0;
-  padding-block: var(--space-4);
-  background: var(--pick-surface);
-}
-@media (max-height: 640px) {
-  .kd-turn-stick {
-    position: static;
-    flex: 1;
-  }
-  .kd-turn-stick > .kd-turn-state {
-    position: sticky;
-    top: 0;
-    padding-block: var(--space-4);
-    background: var(--pick-surface);
-  }
-}
-
 /* A container query can't read a token, so its 540px is written out. Your side moves on top. */
 @container kd-chat (max-width: 540px) {
   .kd-turn {
@@ -168,7 +169,6 @@
     z-index: var(--z-raised);
     top: 0;
   }
-  .kd-turn-mine:has(.kd-ask-more[aria-expanded="true"]),
   .kd-turn-tail > .kd-turn-mine {
     position: static;
   }
@@ -179,6 +179,7 @@
   .kd-turn-tail:not(:first-child) .kd-turn-stick {
     position: static;
     gap: var(--space-3);
+    max-height: 50cqh;
     padding: var(--space-3) var(--space-4);
   }
   .kd-turn-stick > .kd-turn-state {

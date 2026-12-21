@@ -637,17 +637,9 @@
 .kd-working-stop {
   margin-left: auto;
 }
-.kd-msg-user {
-  position: relative;
-}
-/* Shown on hover or focus, in the gap under the words it rewinds to; in a row of its own under a coarse pointer. */
+/* Shown on hover or focus, in a row of its own under the words it rewinds to; always shown under a coarse pointer. */
 .kd-rewind {
-  position: absolute;
-  z-index: var(--z-raised);
-  top: 100%;
-  left: 0;
-  border-radius: var(--radius-1);
-  background: var(--surface-raised);
+  display: block;
   opacity: 0;
   white-space: normal;
 }
@@ -657,9 +649,6 @@
 }
 @media (pointer: coarse) {
   .kd-rewind {
-    position: static;
-    display: inline-block;
-    margin-top: var(--space-2);
     opacity: 1;
   }
 }

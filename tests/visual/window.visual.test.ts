@@ -720,6 +720,18 @@ describe("the chat in two sides", () => {
       }
     }
     expect(await stopInViewAfterLongAnswer(page)).toBe(true);
+    // Opened, a message taller than the chat scrolls on your side, and Stop still shows.
+    await page
+      .locator(".kd-ask-more")
+      .last()
+      .evaluate((b: HTMLButtonElement) => b.click());
+    await page
+      .locator(".kd-ask")
+      .last()
+      .evaluate((ask) => {
+        ask.textContent = "More of the question. ".repeat(600);
+      });
+    expect(await stopInViewAfterLongAnswer(page)).toBe(true);
     await page.close();
   });
 });

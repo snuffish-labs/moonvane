@@ -152,9 +152,13 @@ export function ChatLog(props: ChatLogProps) {
       <div key={t.user?.id ?? "before"} className="kd-turn">
         <div className="kd-turn-mine">
           <div className="kd-turn-stick">
-            {t.user && <h3 className="kd-sr-only">You</h3>}
-            {t.user && message(t.user)}
-            {mine.map(message)}
+            {t.user && (
+              <div className="kd-turn-words">
+                <h3 className="kd-sr-only">You</h3>
+                {message(t.user)}
+                {mine.map(message)}
+              </div>
+            )}
             {isRunning && <Working since={t.info?.startedAt ?? busySince} onStop={props.onStop} />}
             {t.info && <Ending info={t.info} />}
           </div>
