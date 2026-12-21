@@ -200,8 +200,9 @@ An answer from the window waits in an outbox for the undo window (8 s by default
 (`answerMsgOf`) and sends it through `Sessions.send`. While an answer sits in the outbox, `NeedsYou.card` and
 `NeedsYou.answer` refuse direct answers to that card so a notification or menu-bar click can't send a second one. A
 card that closes takes its held answer with it. Quitting or archiving sends what is held and resolves `flush` as soon
-as those cards close, or after 3 s. With Screens to review off, surfaces are followed but left out of the queue, the
-badge and the alerts.
+as those cards close, or after 3 s. Quitting then waits for the settings writes those answers started: a trust card
+answered with "Remember for this folder" sends `trust` before its `card-closed`, so the folder is saved before the app
+stops. With Screens to review off, surfaces are followed but left out of the queue, the badge and the alerts.
 
 A card closes with its outcome: core's `CardBroker` reports the answer the session took, or why it was cancelled, and
 the host passes it on in `card-closed`, as `SurfaceBroker` does a surface's status and picks in `surface-closed`. When

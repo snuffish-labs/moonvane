@@ -170,7 +170,7 @@ describe("cards.ts CardBroker approvals", () => {
       } as never,
     );
     b.answer("id-2", { answers: { "Q?": "Yes" }, annotations: {} });
-    void b.askTrust("/w", { files: [], hooks: [], mcpServers: [], unreadable: [] });
+    void b.askTrust("/w", { files: [], hooks: [], mcpServers: [], unreadable: [] }, () => {});
     b.answer("id-3", { trusted: true });
     void b.askCompact();
     b.answer("id-4", { compact: false });
@@ -282,25 +282,40 @@ describe("cards.ts askTrust", () => {
   it("resolves with the answer; cancel means no", async () => {
     const { b } = broker();
     const settings = { files: ["CLAUDE.md"], hooks: [], mcpServers: [], unreadable: [] };
-    const yes = b.askTrust("/repo", settings);
+    const yes = b.askTrust("/repo", settings, () => {});
     expect(b.cards()).toEqual([{ id: "id-1", kind: "trust", cwd: "/repo", settings }]);
     b.answer("id-1", { trusted: true });
-    expect(await yes).toEqual({ trusted: true, remember: false });
-    const no = b.askTrust("/repo", settings);
+    expect(await yes).toBe(true);
+    const no = b.askTrust("/repo", settings, () => {});
     b.cancelAll("gone");
-    expect(await no).toEqual({ trusted: false, remember: false });
+    expect(await no).toBe(false);
   });
 
   it("passes on 'remember for this folder' only with a yes, and refuses a remember that isn't a boolean", async () => {
     const { b } = broker();
     const settings = { files: ["CLAUDE.md"], hooks: [], mcpServers: [], unreadable: [] };
-    const yes = b.askTrust("/repo", settings);
+    const remembered: string[] = [];
+    const yes = b.askTrust("/repo", settings, () => remembered.push("id-1"));
     expect(b.answer("id-1", { trusted: true, remember: "yes" } as never)).toBe(false);
     b.answer("id-1", { trusted: true, remember: true });
-    expect(await yes).toEqual({ trusted: true, remember: true });
-    const no = b.askTrust("/repo", settings);
+    expect(await yes).toBe(true);
+    const no = b.askTrust("/repo", settings, () => remembered.push("id-2"));
     b.answer("id-2", { trusted: false, remember: true });
-    expect(await no).toEqual({ trusted: false, remember: false });
+    expect(await no).toBe(false);
+    expect(remembered).toEqual(["id-1"]);
+  });
+
+  it("says a folder is remembered before its card closes, so a quit that waits for the card keeps it", () => {
+    const said: string[] = [];
+    const b = new CardBroker(
+      { onCard: () => {}, onClosed: (id) => said.push(`closed ${id}`) },
+      new Set(),
+      () => "id-1",
+    );
+    const settings = { files: ["CLAUDE.md"], hooks: [], mcpServers: [], unreadable: [] };
+    void b.askTrust("/repo", settings, () => said.push("remembered"));
+    b.answer("id-1", { trusted: true, remember: true });
+    expect(said).toEqual(["remembered", "closed id-1"]);
   });
 });
 
