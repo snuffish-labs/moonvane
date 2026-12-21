@@ -46,6 +46,10 @@ const pairs: (readonly [fg: string, bg: string, min: number])[] = [
   ["fg-2", "surface-high", TEXT],
   ["on-primary", "primary", TEXT],
   ...accents.flatMap((a) => [...page.map((bg) => [a, bg, TEXT] as const), ["on-primary", a, TEXT] as const]),
+  // Your side of the chat, with every accent; its lesser text is --fg too, since Latte's --fg-2 is 4.37:1 on red.
+  ...["pick-surface", ...accents.map((a) => a.replace("accent", "pick-surface"))].map(
+    (bg) => ["fg", bg, TEXT] as const,
+  ),
   // Diff line numbers on added and removed rows.
   ["fg-2", "done-surface", TEXT],
   ["fg-2", "error-surface", TEXT],

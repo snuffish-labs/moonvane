@@ -53,6 +53,7 @@ the end of the [design base](../design/README.md#decisions-log) instead. How to 
 | [0044. A past decision is copied as a record, not written to the repository](0044-copy-decision-records.md) | Accepted | 2026-12-21 |
 | [0045. Surfaces show live data from a fixed list of feeds](0045-surface-feeds.md) | Accepted | 2026-12-21 |
 | [0046. The chat has two sides, yours and Claude's](0046-chat-in-two-sides.md) | Accepted | 2026-12-21 |
+| [0047. A project's surface macros expand before a surface is checked](0047-surface-macros.md) | Accepted | 2026-12-21 |
 
 ## Adding a record
 

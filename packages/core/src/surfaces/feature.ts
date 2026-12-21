@@ -32,6 +32,10 @@ const REPAIR_HINTS: Readonly<Record<string, string>> = {
   "unexpected-children":
     "Leaf primitives (text, badge, button, table, code, diff, diagram, chart, sparkline, recommend, matrix) cannot contain `{ ... }` children.",
   "unterminated-string": 'Close every `"..."` or multiline `"""..."""` string literal.',
+  "macro-args": 'Name every value of a macro, as in `stat label="Open" value=$data.open`.',
+  "missing-macro-param": "Pass every param the macro's line in the prompt lists.",
+  "unknown-macro-param": "Pass only the params the macro's line in the prompt lists, and `id`.",
+  "macro-children": "Pass a macro's content through its params, or write the block out in primitives.",
   "duplicate-id": "Give each node a unique `id=` within the surface.",
 };
 

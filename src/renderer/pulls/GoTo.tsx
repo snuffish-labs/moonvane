@@ -2,6 +2,7 @@ import type { Chapter } from "@moonvane/azure-devops/protocol";
 import type { FileDiff } from "@moonvane/core";
 import { Dialog, DialogBackdrop, DialogContent } from "@ui-sdk/react/dialog";
 import { type KeyboardEvent, type ReactNode, useEffect, useState } from "react";
+import { Kbd } from "../../ui/components/Kbd.js";
 import { fuzzyMatch } from "../fuzzy.js";
 import { useActiveInView, usePointerMoved } from "../in-view.js";
 import { isMac, modKey, typing, windowKey } from "../keys.js";
@@ -19,8 +20,9 @@ export type Place = { path: string; line: number | null };
 type Row = {
   id: string;
   place: Place;
-  /** Before the label in mono: a file's A, M or D, a symbol's kind. */
+  /** Before the label in mono: a file's A, M or D, a symbol's mark; `says` reads a mark out. */
   tag: string;
+  says?: string;
   label: ReactNode;
   detail: ReactNode;
   end?: ReactNode;
@@ -28,6 +30,9 @@ type Row = {
 type Found = { group: string; rows: Row[]; none: string; reading?: true };
 type FoundSymbol = DiffSymbol & { path: string };
 type Symbols = { list: FoundSymbol[]; errors: string[] } | null;
+
+/** A symbol's mark, as the board draws it: ƒ for a function, else its kind's first letter. */
+const markOf = (kind: string) => (kind === "function" ? "ƒ" : kind.charAt(0).toUpperCase());
 
 const nameAt = (path: string) => path.lastIndexOf("/") + 1;
 
@@ -53,7 +58,7 @@ function Marked({ text, marks }: { text: string; marks: ReadonlySet<number> }) {
 }
 
 /** The files `query` matches by name, then by path, best first; in the review's order for an empty query. */
-function filesFor(query: string, files: readonly FileDiff[], chapters: readonly Chapter[] | null, id: number): Found {
+function filesFor(query: string, files: readonly FileDiff[], chapters: readonly Chapter[] | null): Found {
   // A path's parts are words of their own, so `pay/pol` finds payments/policy.ts.
   const words = query.replaceAll("/", " ");
   const rows = files
@@ -71,8 +76,8 @@ function filesFor(query: string, files: readonly FileDiff[], chapters: readonly 
         label: <Marked text={f.path.slice(at)} marks={marks} />,
         detail: (
           <>
-            <Marked text={f.path.slice(0, at)} marks={inPath} />
-            {chapter >= 0 && `${at > 0 ? " · " : ""}${chapter + 1} · ${chapters?.[chapter]?.title}`}
+            <Marked text={f.path.slice(0, Math.max(at - 1, 0))} marks={inPath} />
+            {chapter >= 0 && `${at > 0 ? " · " : ""}ch ${chapter + 1}`}
           </>
         ),
         end: (
@@ -87,7 +92,7 @@ function filesFor(query: string, files: readonly FileDiff[], chapters: readonly 
     .sort((a, b) => b.score - a.score)
     .map((m) => m.row);
   const none = query.trim() ? `No file matches “${query.trim()}”.` : "There are no files to go to yet.";
-  return { group: `Files in !${id}`, rows, none };
+  return { group: "Files in this PR", rows, none };
 }
 
 /** The symbols `query` matches by name, best first; in the review's order for an empty query. */
@@ -101,14 +106,10 @@ function symbolsFor(query: string, symbols: Symbols): Found {
       const row: Row = {
         id: `${s.path}:${s.line} ${s.name}`,
         place: { path: s.path, line: s.line },
-        tag: s.kind,
+        tag: markOf(s.kind),
+        says: s.kind,
         label: <Marked text={s.name} marks={match.marks[0] ?? new Set()} />,
-        detail: `${s.path}:${s.line}`,
-        end: (
-          <span className="kd-pill" data-state={s.state === "new" ? "done" : undefined}>
-            {s.state}
-          </span>
-        ),
+        detail: `${s.state} · ${s.path}:${s.line}`,
       };
       return [{ row, score: match.score }];
     })
@@ -258,7 +259,6 @@ export function useGoTo(props: {
  * `:`, a line of the open file. ↵ goes there and closes, ⌘↵ goes there and stays.
  */
 export function GoTo(props: {
-  id: number;
   files: readonly FileDiff[];
   chapters: readonly Chapter[] | null;
   /** The file in view, whose lines `:` goes to. */
@@ -267,7 +267,7 @@ export function GoTo(props: {
   onGo: (place: Place, keep: boolean) => void;
   onClose: () => void;
 }) {
-  const { id, files, chapters, current, lines, onGo, onClose } = props;
+  const { files, chapters, current, lines, onGo, onClose } = props;
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
   // A short file ⌘↵ went to may not scroll far enough up to be the one in view, so it is remembered.
@@ -286,7 +286,7 @@ export function GoTo(props: {
     ? symbolsFor(typed.slice(1), symbols)
     : forLine
       ? lineFor(typed.slice(1).trim(), file, whole)
-      : filesFor(typed, files, chapters, id);
+      : filesFor(typed, files, chapters);
   const { rows } = found;
   const picked = rows[Math.min(active, rows.length - 1)];
   // ↵ on a hidden line before the file is read: it goes there once the read says the line is there.
@@ -326,6 +326,10 @@ export function GoTo(props: {
         onKeyDown={(e: KeyboardEvent) => e.stopPropagation()}
       >
         <div className="kd-palette-search">
+          <svg className="kd-goto-icon" width={14} height={14} viewBox="0 0 16 16" aria-hidden="true">
+            <circle cx="7" cy="7" r="4.5" />
+            <path d="M10.5 10.5 14 14" />
+          </svg>
           <input
             className="kd-palette-find"
             role="combobox"
@@ -342,7 +346,9 @@ export function GoTo(props: {
             }}
             onKeyDown={onKeyDown}
           />
-          <span className="kd-palette-hint">@ symbols · : line</span>
+          <span className="kd-palette-hint">
+            <Kbd keys={modKey(mac, "P")} />
+          </span>
         </div>
         {forSymbols &&
           symbols?.errors.map((message) => (
@@ -373,20 +379,25 @@ export function GoTo(props: {
               onClick={(e) => go(row.place, e.metaKey || e.ctrlKey)}
               onMouseMove={(e) => moved(e) && setActive(rows.indexOf(row))}
             >
-              <span className="kd-palette-text">
-                <span className="kd-palette-label">
-                  <span className="kd-palette-tag">{row.tag} </span>
-                  {row.label}
-                </span>
-                <span className="kd-palette-detail">{row.detail}</span>
-              </span>
-              {row.end}
+              <span
+                className="kd-goto-tag"
+                data-tag={row.says ? undefined : row.tag}
+                aria-hidden={row.says !== undefined}
+              >
+                {row.tag}
+              </span>{" "}
+              {/* The spaces are for a screen reader, which would run the parts together. */}
+              {row.says && <span className="kd-sr-only">{row.says}</span>}{" "}
+              <span className="kd-palette-label kd-goto-label">{row.label}</span>{" "}
+              <span className="kd-goto-detail">{row.detail}</span> {row.end}
             </div>
           ))}
         </div>
         <p className="kd-palette-foot">
           <span>↵ open</span>
           <span>{modKey(mac, "↵")} open and stay here</span>
+          <span>@ symbols</span>
+          <span>: go to line</span>
           <span>Esc close</span>
         </p>
       </DialogContent>

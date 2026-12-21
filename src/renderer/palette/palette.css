@@ -131,6 +131,43 @@
   color: var(--fg-2);
   font-size: var(--text-sm);
 }
+/* The review's go-to palette (⌘P): one line a row, what it is on the left and where it is on the right in mono. */
+.kd-goto-icon {
+  flex: none;
+  margin-left: var(--space-3);
+  fill: none;
+  stroke: var(--fg-3);
+  stroke-width: var(--stroke-3);
+}
+.kd-goto-tag {
+  flex: none;
+  width: 2ch;
+  color: var(--fg-2);
+  font: 600 var(--text-xs) / var(--leading-xs) var(--font-mono);
+}
+.kd-goto-tag[data-tag="A"] {
+  color: var(--done);
+}
+.kd-goto-tag[data-tag="M"] {
+  color: var(--waiting);
+}
+.kd-goto-tag[data-tag="D"] {
+  color: var(--error);
+}
+/* The path beside it gives way first. */
+.kd-goto-label {
+  flex: 1 0 auto;
+  max-width: 100%;
+}
+.kd-goto-detail {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--fg-2);
+  font: var(--text-xs) / var(--leading-xs) var(--font-mono);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 /* The letters a search matched, underlined as a diff's changed words are, so they don't rest on colour alone. */
 .kd-palette-mark {
   background: none;
