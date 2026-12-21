@@ -92,6 +92,14 @@ export function appendSurfaceRecord(
   return true;
 }
 
+/** Whether `v` is a surface tree: a summary walks every node, so one bad record would fail them all. */
+function isNode(v: unknown): v is DslNode {
+  if (!v || typeof v !== "object") return false;
+  const n = v as Record<string, unknown>;
+  const props = typeof n.props === "object" && n.props !== null;
+  return props && Array.isArray(n.args) && Array.isArray(n.children) && n.children.every(isNode);
+}
+
 function isValidRecord(v: unknown): v is SurfaceHistoryRecord {
   if (!v || typeof v !== "object" || Array.isArray(v)) return false;
   const r = v as Record<string, unknown>;
@@ -100,8 +108,7 @@ function isValidRecord(v: unknown): v is SurfaceHistoryRecord {
     typeof r.id === "string" &&
     typeof r.title === "string" &&
     typeof r.ts === "number" &&
-    typeof r.surface === "object" &&
-    r.surface !== null
+    isNode(r.surface)
   );
 }
 

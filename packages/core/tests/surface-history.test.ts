@@ -65,7 +65,9 @@ describe("surface history persistence and rehydration", () => {
 
     await broker.open({ dsl: DASH_DSL, data: { done: 4 } });
 
-    // Append a torn line to ensure reader resilience.
+    // A record whose surface isn't a tree, and a torn line, to ensure reader resilience.
+    const bad = { sessionId: SESSION_A, id: "bad", title: "Bad", ts: 1, surface: { children: [{}] }, picks: ["a"] };
+    appendFileSync(join(dir, `${SESSION_A}.jsonl`), `${JSON.stringify(bad)}\n`, "utf8");
     appendFileSync(join(dir, `${SESSION_A}.jsonl`), '{"broken": ', "utf8");
 
     const records = readSurfaceRecords(SESSION_A, dir);
