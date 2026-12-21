@@ -39,25 +39,44 @@ const readOf = (p: Pull): FirstRead => ({
   props: [],
 });
 
-/** A read that ends when the test says so, and the pull requests it was asked for, in order. */
+/**
+ * A read that ends when the test says so, and the pull requests it was asked for, in order. Pass `changed` to
+ * `FirstReads`, so `end` can wait until the read it ends is kept on disk (or failed) and the next one has started.
+ */
 function reader() {
   const asked: Pull[] = [];
   const ends: Array<(fail?: string) => void> = [];
+  let handled: (() => void) | undefined;
   const read = (p: Pull) =>
     new Promise<FirstRead>((resolve, reject) => {
       asked.push(p);
       ends.push((fail) => (fail ? reject(new Error(fail)) : resolve(readOf(p))));
     });
-  return { asked, read, end: (fail?: string) => ends.shift()?.(fail) };
+  return {
+    asked,
+    read,
+    // The first change after a read ends is FirstReads saying it has kept it, or failed it.
+    changed: () => {
+      const done = handled;
+      handled = undefined;
+      done?.();
+    },
+    end: (fail?: string) =>
+      new Promise<void>((resolve) => {
+        const end = ends.shift();
+        if (!end) throw new Error("No read is running");
+        handled = resolve;
+        end(fail);
+      }),
+  };
 }
 
-const settle = () => new Promise((r) => setTimeout(r, 20));
 const file = () => join(mkdtempSync(join(tmpdir(), "first-reads-")), "first-reads.json");
 
 describe("Claude's first reads", () => {
   it("reads only what waits on you, one at a time, and says where each one is", async () => {
     const r = reader();
-    const reads = new FirstReads(file(), r.read, () => undefined);
+    const reads = new FirstReads(file(), r.read, r.changed);
     const waiting = pull(1);
     const updated = pull(2, { group: "updated" });
     reads.want(
@@ -69,8 +88,7 @@ describe("Claude's first reads", () => {
     expect(reads.stateOf(updated)).toEqual({ state: "queued" });
     expect(reads.stateOf(pull(3, { group: "reviewed" }))).toBeNull();
 
-    r.end();
-    await settle();
+    await r.end();
     expect(reads.stateOf(waiting)).toEqual({ state: "read", read: readOf(waiting) });
     expect(r.asked.map((p) => p.id)).toEqual([1, 2]);
   });
@@ -78,10 +96,9 @@ describe("Claude's first reads", () => {
   it("keeps a read per push across restarts, and reads again after a new push", async () => {
     const at = file();
     const r = reader();
-    const first = new FirstReads(at, r.read, () => undefined);
+    const first = new FirstReads(at, r.read, r.changed);
     first.want([pull(1)], []);
-    r.end();
-    await settle();
+    await r.end();
 
     const again = reader();
     const later = new FirstReads(at, again.read, () => undefined);
@@ -96,10 +113,9 @@ describe("Claude's first reads", () => {
 
   it("shows why a read failed and doesn't try that push again", async () => {
     const r = reader();
-    const reads = new FirstReads(file(), r.read, () => undefined);
+    const reads = new FirstReads(file(), r.read, r.changed);
     reads.want([pull(1)], []);
-    r.end("Claude is not signed in");
-    await settle();
+    await r.end("Claude is not signed in");
     expect(reads.stateOf(pull(1))).toEqual({ state: "failed", error: "Claude is not signed in" });
     reads.want([pull(1)], []);
     expect(r.asked).toHaveLength(1);
@@ -108,12 +124,10 @@ describe("Claude's first reads", () => {
   it("forgets reads of closed pull requests, except in organizations that failed to sync", async () => {
     const at = file();
     const r = reader();
-    const reads = new FirstReads(at, r.read, () => undefined);
+    const reads = new FirstReads(at, r.read, r.changed);
     reads.want([pull(1), pull(2, { organization: "ops" })], []);
-    r.end();
-    await settle();
-    r.end();
-    await settle();
+    await r.end();
+    await r.end();
     reads.want([], ["ops"]);
     expect(reads.stateOf(pull(1))).toBeNull();
     expect(reads.stateOf(pull(2, { organization: "ops" }))).toEqual({
@@ -126,44 +140,43 @@ describe("Claude's first reads", () => {
     const at = file();
     const r = reader();
     let changes = 0;
-    const reads = new FirstReads(at, r.read, () => changes++);
+    const reads = new FirstReads(at, r.read, () => {
+      changes++;
+      r.changed();
+    });
     reads.want([pull(1), pull(2)], []);
     const before = changes;
     reads.stop();
     // The inbox hears that pull request 2 is no longer queued.
     expect(changes).toBe(before + 1);
     expect(reads.stateOf(pull(2))).toBeNull();
-    r.end();
-    await settle();
+    await r.end();
     expect(r.asked.map((p) => p.id)).toEqual([1]);
     expect(Object.keys(JSON.parse(readFileSync(at, "utf8")))).toEqual(["shop/r1/1"]);
   });
 
   it("reads your own pull request once you open its review, next, and again at each push until sign-out (issue 584)", async () => {
     const r = reader();
-    const reads = new FirstReads(file(), r.read, () => undefined);
+    const reads = new FirstReads(file(), r.read, r.changed);
     const yours = pull(4, { group: "yours" });
     reads.want([pull(1), pull(2), yours], []);
     expect(reads.stateOf(yours)).toBeNull();
     reads.ask(yours);
     expect(reads.stateOf(yours)).toEqual({ state: "queued" });
-    // Each read starts once the one before is kept on disk, which can take a slow runner longer than `settle`.
-    r.end();
+    await r.end();
     // Ahead of pull request 2, which waited before you asked.
-    await vi.waitFor(() => expect(r.asked.map((p) => p.id)).toEqual([1, 4]));
-    r.end();
-    await vi.waitFor(() => expect(reads.stateOf(yours)).toEqual({ state: "read", read: readOf(yours) }));
+    expect(r.asked.map((p) => p.id)).toEqual([1, 4]);
+    await r.end();
+    expect(reads.stateOf(yours)).toEqual({ state: "read", read: readOf(yours) });
     // Asking again for a head already read reads nothing more.
     reads.ask(yours);
-    await vi.waitFor(() => expect(r.asked.map((p) => p.id)).toEqual([1, 4, 2]));
-    r.end();
-    await settle();
+    expect(r.asked.map((p) => p.id)).toEqual([1, 4, 2]);
+    await r.end();
 
     const pushed = pull(4, { group: "yours", head: "c2" });
     reads.want([pushed], []);
-    await vi.waitFor(() => expect(r.asked.map((p) => p.id)).toEqual([1, 4, 2, 4]));
-    r.end();
-    await settle();
+    expect(r.asked.map((p) => p.id)).toEqual([1, 4, 2, 4]);
+    await r.end();
     reads.stop();
     reads.want([pull(4, { group: "yours", head: "c3" })], []);
     expect(r.asked.map((p) => p.id)).toEqual([1, 4, 2, 4]);
@@ -172,12 +185,11 @@ describe("Claude's first reads", () => {
   it("doesn't keep a read that ends after its pull request may no longer be read", async () => {
     const at = file();
     const r = reader();
-    const reads = new FirstReads(at, r.read, () => undefined);
+    const reads = new FirstReads(at, r.read, r.changed);
     reads.want([pull(1), pull(2)], []);
     // Pull request 1's repo is opted out while Claude reads it.
     reads.want([pull(2)], []);
-    r.end();
-    await settle();
+    await r.end();
     expect(reads.stateOf(pull(1))).toBeNull();
     expect(r.asked.map((p) => p.id)).toEqual([1, 2]);
   });
