@@ -3381,7 +3381,7 @@ describe("going to a file, symbol or line of a review with ⌘P (RX8)", () => {
       props: [],
     },
   };
-  const start = async () => {
+  const start = async (lines: (blob: string) => Promise<string[]> = noLines) => {
     render(
       <PullsView
         onReviewing={() => undefined}
@@ -3395,7 +3395,7 @@ describe("going to a file, symbol or line of a review with ⌘P (RX8)", () => {
         onOpened={() => undefined}
         pushRead={() => Promise.reject(new Error("No read"))}
         ask={() => Promise.reject(new Error("No answer"))}
-        lines={noLines}
+        lines={lines}
         threads={noThreads}
         post={noPost}
       />,
@@ -3453,6 +3453,51 @@ describe("going to a file, symbol or line of a review with ⌘P (RX8)", () => {
     fireEvent.keyDown(line() as HTMLElement, { key: "v" });
     fireEvent.keyDown(screen.getByRole("article", { name: "src/queue.ts" }), { key: "v" });
     expect(line()).toBeNull();
+  });
+
+  it("opens the gap that hides the line :n names and lands on it; Ctrl↵ keeps the palette", async () => {
+    const file = Array.from({ length: 30 }, (_, i) => `line ${i + 1}`);
+    await start(() => Promise.resolve(file));
+    const plus = (line: number) => screen.queryByRole("button", { name: `Comment on line ${line}`, hidden: true });
+    expect(plus(1)).toBeNull();
+    type(":1");
+    await screen.findByRole("option", { name: /Line 1 of pay.ts/ });
+    fireEvent.keyDown(screen.getByRole("combobox"), { key: "Enter" });
+    await waitFor(() => expect(plus(1)).toBeTruthy());
+    expect(document.activeElement).toBe(plus(1));
+    expect(plus(30)).toBeNull();
+    type(":30");
+    await screen.findByRole("option", { name: /Line 30 of pay.ts/ });
+    fireEvent.keyDown(screen.getByRole("combobox"), { key: "Enter", ctrlKey: true });
+    await waitFor(() => expect(plus(30)).toBeTruthy());
+    expect(document.activeElement).toBe(screen.getByRole("combobox"));
+  });
+
+  it("stays where the focus went while the gap was read", async () => {
+    let done: (lines: string[]) => void = () => undefined;
+    let reads = 0;
+    await start(() => (++reads === 1 ? Promise.resolve(["a", "b", "c"]) : new Promise((r) => (done = r))));
+    type(":1");
+    await screen.findByRole("option", { name: /Line 1 of pay.ts/ });
+    fireEvent.keyDown(screen.getByRole("combobox"), { key: "Enter" });
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("article", { name: "src/pay.ts" })));
+    const ask = document.querySelector(".kd-ask-input") as HTMLElement;
+    ask.focus();
+    done(["a", "b", "c"]);
+    expect(await screen.findByRole("button", { name: "Comment on line 1" })).toBeTruthy();
+    expect(document.activeElement).toBe(ask);
+  });
+
+  it("says in the file why the gap that hides a line couldn't be read", async () => {
+    let reads = 0;
+    // The palette's own read works; the gap's fails.
+    await start(() => (++reads === 1 ? Promise.resolve(["a", "b", "c"]) : Promise.reject(new Error("offline"))));
+    type(":1");
+    await screen.findByRole("option", { name: /Line 1 of pay.ts/ });
+    fireEvent.keyDown(screen.getByRole("combobox"), { key: "Enter" });
+    const pay = screen.getByRole("article", { name: "src/pay.ts" });
+    expect((await within(pay).findByRole("alert")).textContent).toBe("offline");
+    expect(document.activeElement).toBe(pay);
   });
 
   it("says there are no files yet while the changes are read", async () => {
