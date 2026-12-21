@@ -54,19 +54,22 @@ its files.
 
 ## Read and comment
 
-![The Files tab: the file tree down the left, its first chapter open on its folder and file, two suggested comments as dashed drafts with Add to my review, Edit and Discard, then the first file's diff with a teammate's thread under its line](images/pr-review.png#gh-dark-mode-only)
-![The Files tab: the file tree down the left, its first chapter open on its folder and file, two suggested comments as dashed drafts with Add to my review, Edit and Discard, then the first file's diff with a teammate's thread under its line](images/pr-review-latte.png#gh-light-mode-only)
+![The Files tab: the file tree down the left, its first chapter open on its folder and file, two suggested comments as dashed drafts with Add to my review, Edit and Discard, then the first file's diff with a teammate's thread under its line, and the context rail on the right with Claude's read of the file, what to check and its thread](images/pr-review.png#gh-dark-mode-only)
+![The Files tab: the file tree down the left, its first chapter open on its folder and file, two suggested comments as dashed drafts with Add to my review, Edit and Discard, then the first file's diff with a teammate's thread under its line, and the context rail on the right with Claude's read of the file, what to check and its thread](images/pr-review-latte.png#gh-light-mode-only)
 
 1. Pick a file in the tree on the left to go to it. Claude's chapters come first, in the order to read them: click one to
    open it and see its files by folder. A chapter's ring fills once you've viewed all its files, and a dot marks a file
    Claude suggests a comment on. ⌘B hides the tree, so the diffs take the whole width, and shows it again.
-2. Read each file and press V to mark it viewed. Generated files, such as migrations and lock files, wait folded in the
+2. The rail on the right follows the file you're reading: why Claude put it where it is, what to check in its chapter
+   (tick each item as you go; the ticks stay, even after a restart), where the names it declares are used in the rest of the
+   pull request, and its threads. Click a use or a thread to go there. ⌘\\ hides the rail and shows it again.
+3. Read each file and press V to mark it viewed. Generated files, such as migrations and lock files, wait folded in the
    **Generated** group at the end of the list, start folded in the diffs, and leave the viewed count
    ([decision 0037](../decisions/0037-generated-files.md)).
-3. Claude's suggested comments show under their lines as dashed drafts. Press N for the next one, then A to add it to
+4. Claude's suggested comments show under their lines as dashed drafts. Press N for the next one, then A to add it to
    your review, E to edit it first, or X to discard it.
-4. To write your own comment, press **+** beside a line. Teammates' threads show under their lines too.
-5. Press ⌘L to ask Claude about the pull request. Claude answers from the code and may suggest a comment, which you
+5. To write your own comment, press **+** beside a line. Teammates' threads show under their lines too.
+6. Press ⌘L to ask Claude about the pull request. Claude answers from the code and may suggest a comment, which you
    can add as a draft.
 
 Your drafts stay in MoonVane until you post them, even after a restart. Nobody else sees them.
