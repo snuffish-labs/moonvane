@@ -16,7 +16,7 @@ or a default here differs from the code's.
 | `theme` | `system`, `mocha`, `latte` | `"system"` | Sets `nativeTheme.themeSource`, so every window, pane and DSL surface follows it. The main window's light or dark switch saves here too. |
 | `textSize` | `small`, `default`, `large`, or a whole percent from 75 to 150 | `"default"` | A zoom factor on every window, set as each page loads, so the chat, panes and DSL surfaces scale together. |
 | `dockIcon` | `auto`, `mocha`, `latte` | `"auto"` | The Dock icon's look: Auto matches the theme showing. |
-| `workingSpinner` | `turn`, `twinkle`, `arc`, `orbit`, `still` | `"turn"` | How a working session's Spark moves; the page sets it as `data-working-spinner` on its root. |
+| `workingSpinner` | `orbit`, `turn`, `twinkle`, `arc`, `still` | `"orbit"` | How a working session's Crescent Vane moves; the page sets it as `data-working-spinner` on its root. |
 | `reduceMotion` | `system`, `on` | `"system"` | On makes `prefers-reduced-motion: reduce` true in every window through Chromium's media emulation. |
 | `density` | `comfortable`, `compact` | `"comfortable"` | Compact sets `--density` to `--density-compact` for fine pointers, so every `--space-*` shrinks together. |
 | `codeFont` | `jetbrains-mono`, `system` | `"jetbrains-mono"` | System sets `--font-mono` to the system's monospace font. |

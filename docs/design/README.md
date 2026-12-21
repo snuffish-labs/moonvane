@@ -54,7 +54,7 @@ Canvas board names are in *italics*.
 
 ## Cross-cutting rules
 
-- **Motion:** see *Spark spinners* and *Motion spec*. Turn is the working spinner by default, and Settings can pick Twinkle, Arc, Orbit or still; at 16px and below the Spark is its fuller small cut; Breathe once at launch; Ripple once when a card arrives. Waiting never animates. The Dock icon never animates. Reduced motion shows the still Spark. Transform and opacity only. Enter ease-out, exit ease-in.
+- **Motion:** see *The Crescent Vane and its spinners* and *Motion spec*. Moonlit orbit (`orbit`) is the working spinner by default, and Settings can pick Turn, Twinkle, Arc or still; at 16px and below the Crescent Vane uses its fuller 16-grid cut; Breathe once at launch; Ripple once when a card arrives. Waiting never animates. The Dock icon never animates. Reduced motion shows the still Crescent Vane. Transform and opacity only. Enter ease-out, exit ease-in.
 - **Keyboard:** every action has a key and every button shows its key as a `<Kbd>` chip. Single letters work only where they are shown and never while typing; Esc leaves a text field, and the status bar says which mode the keys are in (page J). The full map is on *Motion spec and keyboard map* and the shortcuts sheet; rebinding lives in Settings › Keyboard.
 - **Answers:** no preselected options or votes. Answers wait in an 8s outbox so Undo can take them back. An `aria-live` region announces each answer.
 - **Claude's drafts:** anything Claude writes for someone else (PR comments, replies) is a draft marked as such and is posted only by you.
@@ -81,3 +81,4 @@ Canvas board names are in *italics*.
 | 2026-12-15 | vc, teammates' PRs and the DevOps area are packages in this repository, not runtime plugins; PRs and DevOps share one Azure DevOps package ([0007](../decisions/0007-features-are-packages.md)). |
 | 2026-12-16 | A session with nothing on its stage gives the chat the whole width; a strip keeps Open your app live (L) in reach, and the first screen brings the stage back (feedback [#271](https://github.com/snuffish-labs/moonvane/issues/271)). |
 | 2026-12-16 | Working spinner: Turn by default, and Twinkle, Arc and Orbit to pick in Settings; the Spark has a fuller cut for 16px and below ([#345](https://github.com/snuffish-labs/moonvane/issues/345)). |
+| 2026-12-21 | App icon: Crescent Vane (crescent moon cradling a NE vane dart), replacing the four-point star. Working spinner: Moonlit orbit (`orbit`) by default ([0039](../decisions/0039-crescent-vane-and-moonlit-orbit.md)). |

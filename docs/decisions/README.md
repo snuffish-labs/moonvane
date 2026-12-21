@@ -44,7 +44,8 @@ the end of the [design base](../design/README.md#decisions-log) instead. How to 
 | [0035. Finish review replaces Post and the votes in a pull request's header](0035-finish-review.md) | Accepted | 2026-12-21 |
 | [0036. CI measures test coverage and fails under a floor per suite](0036-test-coverage-floors.md) | Accepted | 2026-12-21 |
 | [0037. Generated files fold out of a review and leave its viewed count](0037-generated-files.md) | Accepted | 2026-12-21 |
-| [0038. Klådler is renamed MoonVane](0038-rename-to-moonvane.md) | Accepted | 2026-12-21 |
+| [0038. Klådler is renamed MoonVane](0038-rename-to-moonvane.md) | Accepted; its Spark icon clause superseded by 0039 | 2026-12-21 |
+| [0039. Crescent Vane icon and Moonlit Orbit working spinner](0039-crescent-vane-and-moonlit-orbit.md) | Accepted | 2026-12-21 |
 
 ## Adding a record
 

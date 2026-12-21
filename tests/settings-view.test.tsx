@@ -152,8 +152,8 @@ describe("the Settings window", () => {
     fireEvent.click(within(screen.getByRole("radiogroup", { name: "Dock icon" })).getByText("Latte"));
     await waitFor(() => expect(onChange).toHaveBeenCalledWith("dockIcon", "latte"));
     const spinner = screen.getByRole("combobox", { name: "Working spinner" }) as HTMLSelectElement;
-    expect(spinner.value).toBe("turn");
-    expect([...spinner.options].map((o) => o.text)).toEqual(["Turn", "Twinkle", "Arc", "Orbit", "Still"]);
+    expect(spinner.value).toBe("orbit");
+    expect([...spinner.options].map((o) => o.text)).toEqual(["Moonlit orbit", "Turn", "Twinkle", "Arc", "Still"]);
     fireEvent.change(spinner, { target: { value: "arc" } });
     await waitFor(() => expect(onChange).toHaveBeenCalledWith("workingSpinner", "arc"));
   });
