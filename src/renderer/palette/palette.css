@@ -3,12 +3,18 @@
   width: min(var(--palette), calc(100vw - 2 * var(--space-8)));
   margin-top: var(--space-16);
 }
-.kd-palette-find {
+.kd-palette-search {
+  display: flex;
   flex: none;
+  align-items: center;
+  border-bottom: var(--rule) solid var(--line);
+}
+.kd-palette-find {
+  flex: 1;
+  min-width: 0;
   height: var(--bar-h);
   padding: 0 var(--space-3);
   border: 0;
-  border-bottom: var(--rule) solid var(--line);
   border-radius: var(--radius-2) var(--radius-2) 0 0;
   background: none;
   color: var(--fg);
@@ -20,6 +26,14 @@
 }
 .kd-palette-find:focus-visible {
   outline: none;
+}
+/* What a prefix finds, as the board writes it at the search's end: quiet, since the search itself is the point. */
+.kd-palette-hint {
+  flex: none;
+  padding-right: var(--space-3);
+  color: var(--fg-3);
+  font-size: var(--text-xs);
+  line-height: var(--leading-xs);
 }
 .kd-palette-tabs {
   display: flex;
@@ -96,6 +110,12 @@
   line-height: var(--leading-sm);
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+/* A pull request's id, as Pull requests and the breadcrumb write it. */
+.kd-palette-tag {
+  color: var(--fg-2);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
 }
 .kd-palette-detail {
   overflow: hidden;
