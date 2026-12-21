@@ -372,3 +372,100 @@ describe("MainSettings", () => {
     expect(() => h.store.repoFileLink("contoso/r-web-shop", "app.ts", 1)).toThrow(/No local checkout is set/);
   });
 });
+
+describe("MainSettings launch at login", () => {
+  const loginItem = () => ({ get: vi.fn(() => true), set: vi.fn() });
+
+  it("takes only on or off", async () => {
+    const item = loginItem();
+    const h = harness({ loginItem: item });
+    for (const value of [true, "yes", null]) {
+      await expect(h.store.set("launchAtLogin", value)).rejects.toThrow(/launchAtLogin must be on or off/);
+    }
+    expect(item.set).not.toHaveBeenCalled();
+  });
+
+  it("refuses a development build, which would register the bare Electron binary", async () => {
+    const item = loginItem();
+    const h = harness({ loginItem: item, isPackaged: false });
+    await expect(h.store.set("launchAtLogin", "on")).rejects.toThrow(/only in the installed app/);
+    expect(item.set).not.toHaveBeenCalled();
+  });
+
+  it("writes and removes the autostart entry on Linux, and shows what the entry says", async () => {
+    const item = loginItem();
+    const h = harness({ loginItem: item, platform: "linux" });
+    const entry = join(h.home, ".config", "autostart", "kladler.desktop");
+    expect((await h.store.snapshot()).launchAtLogin).toBe(false);
+
+    await h.store.set("launchAtLogin", "on");
+    expect(readFileSync(entry, "utf8")).toContain('Exec="/usr/bin/moonvane"');
+    expect(h.snapshots.at(-1)?.launchAtLogin).toBe(true);
+
+    await h.store.set("launchAtLogin", "off");
+    expect(existsSync(entry)).toBe(false);
+    expect(h.snapshots.at(-1)?.launchAtLogin).toBe(false);
+    expect(item.get).not.toHaveBeenCalled();
+    expect(item.set).not.toHaveBeenCalled();
+  });
+
+  it("uses the system's login item elsewhere", async () => {
+    const h = harness();
+    await h.store.set("launchAtLogin", "on");
+    expect(h.snapshots.at(-1)?.launchAtLogin).toBe(true);
+    await h.store.set("launchAtLogin", "off");
+    expect(h.snapshots.at(-1)?.launchAtLogin).toBe(false);
+    expect(existsSync(join(h.home, ".config", "autostart"))).toBe(false);
+  });
+});
+
+describe("MainSettings key map watching", () => {
+  it("tells the window and Settings the keys each time keys.json is saved", async () => {
+    const h = harness();
+    await h.store.followKeyMap();
+    try {
+      writeFileSync(join(h.userData, "keys.json"), JSON.stringify({ leader: "," }));
+      await vi.waitFor(() => expect(h.vims.at(-1)?.keys.leader).toBe(","));
+      await vi.waitFor(() => expect(h.snapshots.at(-1)?.keyMap.leader).toBe(","));
+    } finally {
+      h.store.dispose();
+    }
+  });
+
+  it("says so when the key map can't be watched", async () => {
+    const keysFile = join(tempDir("kladler-no-keys-"), "gone", "keys.json");
+    const h = harness({ keysFile });
+    await h.store.followKeyMap();
+    expect(h.errors).toHaveLength(1);
+    expect(h.errors[0]?.title).toBe("MoonVane can't follow your key map");
+    expect(h.errors[0]?.detail).toMatch(/after a restart.*ENOENT.*Error id [0-9a-f]{6}/s);
+  });
+});
+
+describe("MainSettings Claude Code defaults and trust", () => {
+  it("says so when a trusted folder can't be remembered", async () => {
+    const blocker = join(tempDir("kladler-blocked-"), "file");
+    writeFileSync(blocker, "");
+    const h = harness({ settingsFile: join(blocker, "settings.json") });
+    h.store.rememberTrust("/tmp/repo", "fp-123");
+    await vi.waitFor(() => expect(h.errors).toHaveLength(1));
+    expect(h.errors[0]?.title).toBe("MoonVane could not remember this folder");
+    expect(h.errors[0]?.detail).toMatch(/asks again next time.*Error id [0-9a-f]{6}/s);
+    expect(h.store.current.trustedFolders).toEqual({});
+  });
+
+  it("reads the mode a session in a folder starts with, the project's own over the user's", async () => {
+    const h = harness();
+    const project = tempDir("kladler-mode-");
+    expect(await h.store.defaultMode(project)).toBeNull();
+
+    const write = (folder: string, mode: string) => {
+      mkdirSync(join(folder, ".claude"), { recursive: true });
+      writeFileSync(join(folder, ".claude", "settings.json"), JSON.stringify({ permissions: { defaultMode: mode } }));
+    };
+    write(h.home, "plan");
+    expect(await h.store.defaultMode(project)).toBe("plan");
+    write(project, "acceptEdits");
+    expect(await h.store.defaultMode(project)).toBe("acceptEdits");
+  });
+});
