@@ -83,3 +83,24 @@ describe("defined variables only", () => {
     expect(offenders).toEqual([]);
   });
 });
+
+// DESIGN.md's Layers: a raw z-index can't be compared with the others, so each layer is a token in tokens.css.
+function rawLayers(text: string): string[] {
+  return [...text.matchAll(/z-index:\s*([^;]+);/g)]
+    .map((m) => m[1] ?? "")
+    .filter((v) => !/^var\(--z-[\w-]+\)$/.test(v));
+}
+
+describe("layer tokens only", () => {
+  it("finds a z-index that isn't a layer token", () => {
+    expect(rawLayers(".a { z-index: 2; } .b { z-index: var(--z-popover); } .c { z-index: var(--x); }")).toEqual([
+      "2",
+      "var(--x)",
+    ]);
+  });
+
+  it("keeps every z-index on a layer token", () => {
+    const offenders = sources.flatMap((f) => rawLayers(f.text).map((v) => `${f.name}: ${v}`));
+    expect(offenders).toEqual([]);
+  });
+});
