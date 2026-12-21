@@ -18,7 +18,7 @@ the [canvas](https://claude.ai/artifact/2DCvcgvXvZVLH5dwLZvrEW). Tracking issue
 - **The chat is a list of turns.** Your words and how the turn went stand on the left, what Claude did on the right.
   Under 540px of chat your side moves on top.
 - **A turn says its result first.** The first paragraph of the last reply, when it is at most 100 characters, becomes
-  the turn's title. Claude isn't told to write one, so a longer one simply stays text.
+  the turn's title. Claude isn't told to write one, so a longer one stays text.
 - **Tool calls become a receipt:** what Claude changed, ran, asked and read, with results. Every step in order is one
   click away.
 - **What waits on you stands in a band over the message box**, not at the end of the log, so it is in view wherever you
