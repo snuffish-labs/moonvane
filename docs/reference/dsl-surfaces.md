@@ -141,9 +141,10 @@ broker.
   closed surface history; History (`src/renderer/history/HistoryView.tsx`) replays recorded surfaces in read-only mode.
 - **Reply DSL.** Blocking replies serialize with `serializeReply` (`packages/dsl/src/reply.ts`) into a `reply "<id>"`
   block carrying `pick`, `mix`, `field`, `edit @id "old" -> "new"`, `pin`, `comment @id "..."`,
-  `comment @id:start-end "..."`, `token --name "value"`, `action` and `note`. A comment target inside `each` adds
-  the item's `$index` after the id, such as `comment @snippet[1]:4-6 "..."`, so every item has its own target. The
-  index is the item's place in the data when the reply is sent: when a `surface_patch` changes the data, a draft
+  `comment @id:start-end "..."`, `token --name "value"`, `action` and `note`. A comment or copy edit target inside
+  `each` adds the item's `$index` after the id, such as `comment @snippet[1]:4-6 "..."` or
+  `edit @label[1] "Beta" -> "Gamma"`, so every item has its own target and an edit changes only its item. The index
+  is the item's place in the data when the reply is sent: when a `surface_patch` changes the data, a draft
   comment follows its item to its new index. The item is found at the same index if it's unchanged there, else as the
   one equal item, else as the one item with the same `id` field. A comment whose item can't be found that way moves to
   *Detached comments* above the surface, which the reply leaves out and Discard clears.
