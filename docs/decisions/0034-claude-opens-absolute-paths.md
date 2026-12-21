@@ -23,4 +23,6 @@ with "isn't a file in" the folder. Claude worked around it by opening the screen
 ## Consequences
 
 - A surface or a chat link can point at screenshots, logs or notes Claude keeps outside the repository.
+- A link in the chat can hold text Claude quoted from elsewhere, such as a pull request comment, so one click can open
+  any file in the editor. Opening only shows the file; Antigravity runs nothing from it.
 - A path that names no file, or a folder, fails with "isn't a file", and the surface shows it.
