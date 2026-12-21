@@ -1198,7 +1198,7 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
     board: "V-Review",
     // Account header, the board's session, then its Review tab.
     keys: ["Meta+3", "Meta+Shift+r"],
-    open: (p) => p.getByText("src/settings/AccountPage.tsx").first().waitFor(),
+    open: (p) => p.getByRole("article", { name: "src/settings/AccountPage.tsx" }).waitFor(),
     data: { past, sessions, waiting: [], inbox: { state: "signed-out" }, diffs },
   },
   {

@@ -74,8 +74,9 @@ function review(props: { open?: (...a: unknown[]) => Promise<void>; revert?: () 
 }
 
 describe("a file row's menu", () => {
+  const list = () => screen.findByRole("navigation", { name: "Changed files" });
   const rowOf = async (name: string) =>
-    (await screen.findByRole("checkbox", { name })).closest(".kd-file-menu") as HTMLElement;
+    (await within(await list()).findByRole("checkbox", { name })).closest(".kd-file-menu") as HTMLElement;
 
   it("has no top, and opens, copies the path and marks viewed for the file it is on", async () => {
     const open = vi.fn(done);
@@ -100,8 +101,12 @@ describe("a file row's menu", () => {
 
     rightClick(await rowOf("Viewed src/b.ts"));
     fireEvent.click(item("Mark viewed"));
-    expect((screen.getByRole("checkbox", { name: "Viewed src/b.ts" }) as HTMLInputElement).checked).toBe(true);
-    expect((screen.getByRole("checkbox", { name: "Viewed src/a.ts" }) as HTMLInputElement).checked).toBe(false);
+    expect(within(await list()).getByRole<HTMLInputElement>("checkbox", { name: "Viewed src/b.ts" }).checked).toBe(
+      true,
+    );
+    expect(within(await list()).getByRole<HTMLInputElement>("checkbox", { name: "Viewed src/a.ts" }).checked).toBe(
+      false,
+    );
     rightClick(await rowOf("Viewed src/b.ts"));
     expect(item("Mark not viewed")).toBeTruthy();
   });

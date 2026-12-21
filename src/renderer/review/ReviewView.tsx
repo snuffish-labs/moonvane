@@ -348,6 +348,7 @@ export function ReviewView(props: ReviewProps) {
                   key={f.path}
                   file={f}
                   folded={isViewed(viewed, f)}
+                  viewed={{ on: isViewed(viewed, f), changed: isChanged(viewed, f), onToggle: () => toggle(f) }}
                   comments={{
                     drafts: drafts.filter((d) => d.path === f.path),
                     writing: writing?.path === f.path ? writing : null,
@@ -759,24 +760,24 @@ function FileHeader(props: {
   return (
     <header className="kd-review-file-head">
       <div className="kd-review-file-what">
-      <h3 className="kd-review-file-name">
-        {/* The label is the path the crumbs show, so voice control finds the button by its words. */}
-        <button type="button" className="kd-review-file-path" aria-label={named} onClick={onTop}>
-          {file.oldPath && <span className="kd-review-crumb">{file.oldPath} →</span>}
-          {folders.map((f, i) => (
-            // biome-ignore lint/suspicious/noArrayIndexKey: a path's folders only change with the whole path.
-            <Fragment key={i}>
-              <span className="kd-review-crumb">{f}</span>
-              <span className="kd-review-crumb" aria-hidden="true">
-                ›
-              </span>
-            </Fragment>
-          ))}
-          <span className="kd-review-crumb-name">{name}</span>
-        </button>
-      </h3>
-      <FileState file={file} />
-      {viewed?.changed && <span className="kd-pill kd-file-changed">changed since you viewed it</span>}
+        <h3 className="kd-review-file-name">
+          {/* The label is the path the crumbs show, so voice control finds the button by its words. */}
+          <button type="button" className="kd-review-file-path" aria-label={named} onClick={onTop}>
+            {file.oldPath && <span className="kd-review-crumb">{file.oldPath} →</span>}
+            {folders.map((f, i) => (
+              // biome-ignore lint/suspicious/noArrayIndexKey: a path's folders only change with the whole path.
+              <Fragment key={i}>
+                <span className="kd-review-crumb">{f}</span>
+                <span className="kd-review-crumb" aria-hidden="true">
+                  ›
+                </span>
+              </Fragment>
+            ))}
+            <span className="kd-review-crumb-name">{name}</span>
+          </button>
+        </h3>
+        <FileState file={file} />
+        {viewed?.changed && <span className="kd-pill kd-file-changed">changed since you viewed it</span>}
       </div>
       {onOpen && (
         // The label starts with the words on the button, so voice control finds it by them.
@@ -802,7 +803,8 @@ function FileHeader(props: {
 const STATES: Record<FileDiff["status"], [string, "done" | "error" | undefined]> = {
   added: ["new file", "done"],
   deleted: ["deleted", "error"],
-  modified: ["changed", undefined],
+  // Not "changed": the file list says that of a file changed since you viewed it.
+  modified: ["modified", undefined],
   renamed: ["renamed", undefined],
 };
 
