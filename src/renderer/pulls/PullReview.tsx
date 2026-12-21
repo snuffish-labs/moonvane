@@ -30,7 +30,7 @@ import { type PullDraft, readDrafts, writeDrafts } from "./drafts.js";
 import { IterationsTab } from "./Iterations.js";
 import { AskSheet, NarrowBar, useNarrowReview, WalkSlot } from "./Narrow.js";
 import { OverviewTab } from "./Overview.js";
-import { PostSheet, type SheetSettle, VOTES } from "./PostSheet.js";
+import { FinishReview, PostSheet, type SheetSettle } from "./PostSheet.js";
 import { inReadOrder } from "./read-order.js";
 import { useSuggestions } from "./Suggestions.js";
 import { Walkthrough } from "./Walkthrough.js";
@@ -39,10 +39,11 @@ import { openWithError, placeOf, type ReviewTab, ThreadsTab, useRepoOpener, useS
 type Loading<T> = { state: "loading" } | { state: "error"; message: string } | { state: "ready"; value: T };
 type Ref = Pick<InboxPull, "organization" | "repositoryId" | "id">;
 
-/** ⌘↵ (Ctrl+Enter off the Mac) opens Post. */
+/** ⇧⌘↵, Finish review's key, opens it; so does ⌘↵, which opened Post before it (Ctrl for ⌘ off the Mac). */
+const isPostKey = (e: KeyboardEvent) => e.key === "Enter" && (e.metaKey || e.ctrlKey) && !e.altKey;
+/** ⌘B (Ctrl+B off the Mac) hides or shows the walkthrough. */
 const isTreeKey = (e: KeyboardEvent) =>
   e.key.toLowerCase() === "b" && (e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey;
-const isPostKey = (e: KeyboardEvent) => e.key === "Enter" && (e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey;
 /** ⌘L (Ctrl+L off the Mac) asks Claude about the pull request. */
 const isAskKey = (e: KeyboardEvent) =>
   e.key.toLowerCase() === "l" && (e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey;
@@ -352,8 +353,10 @@ export function PullReview({
   const [draftError, setDraftError] = useState<string | null>(null);
   const [writing, setWriteSpot] = useState<Spot | null>(null);
   const [replyTo, setReplyTo] = useState<number | null>(null);
-  // The Post sheet while open, with the vote picked in the header, if any.
+  // Finish review while open, with the vote picked from its ▾, if any.
   const [posting, setPosting] = useState<Posting | null>(null);
+  // A draft Finish review's Jump asked for, shown once Files draws it.
+  const [jumping, setJumping] = useState<PostComment | PostSettle | null>(null);
   // The review's tab (board PRD-Threads): the files, or every thread in one list.
   const { tab, setTab, show, ask: askClaude } = useTabs(goToFile);
   // Below 960px (board F-Narrow-pr): the walkthrough and Ask Claude open over the diffs instead of beside them.
@@ -387,7 +390,8 @@ export function PullReview({
   }, [readYours, organization, repositoryId, id, head]);
   // The box, its buttons and a draft's Discard go away when used; the review keeps the focus, so Esc and V still work.
   const refocus = () => root.current?.focus({ preventScroll: true });
-  const setDrafts = (next: PullDraft[]) => {
+  // Keeps the drafts without moving the focus, which stays in Finish review when it removes one.
+  const keepDrafts = (next: PullDraft[]) => {
     try {
       writeDrafts(key, next);
     } catch (err) {
@@ -395,6 +399,9 @@ export function PullReview({
       setDraftError(`Couldn't keep your drafts: ${errorText(err)}`);
     }
     setDraftsNow(next);
+  };
+  const setDrafts = (next: PullDraft[]) => {
+    keepDrafts(next);
     refocus();
   };
   const setWriting = (spot: Spot | null) => {
@@ -417,6 +424,11 @@ export function PullReview({
   const chapters = pull.firstRead?.state === "read" ? pull.firstRead.read.chapters : null;
   const lensOf = useChapters(chapters, files, () => refocus());
   const { lens, listed } = lensOf;
+  useEffect(() => {
+    if (tab !== "files" || lens !== "files" || jumping === null) return;
+    if (!goToDraft(jumping)) root.current?.focus({ preventScroll: true });
+    setJumping(null);
+  }, [tab, lens, jumping]);
   // Only the files shown count: a chapter's files alone after Read this chapter, so what the others hold goes above.
   const shown = shownSpots(listed, (f) => isViewed(viewed, f));
   const underOf = (t: PullThread) => {
@@ -517,7 +529,7 @@ export function PullReview({
   };
 
   const mac = isMac();
-  // Generated files leave the count (decision 0035): "n of m viewed" counts only the files to read.
+  // Generated files leave the count (decision 0036): "n of m viewed" counts only the files to read.
   const seen = listed.filter((f) => !isGenerated(f) && isViewed(viewed, f)).length;
   // Overview counts every file in the pull request, even while Files is narrowed to one chapter.
   const totalSeen = files.filter((f) => !isGenerated(f) && isViewed(viewed, f)).length;
@@ -606,12 +618,11 @@ export function PullReview({
           {pull.author.name}
         </span>
         <LensSwitch chapters={chapters !== null && tab === "files"} lens={lens} onLens={lensOf.setLens} />
-        <div className="kd-pull-post">
-          <Button variant="secondary" kbd={modKey(mac, "↵")} onClick={() => setPosting({ vote: null })}>
-            {postLabel(sendable.length)}
-          </Button>
-          <HeadVotes onVote={(vote) => setPosting({ vote })} />
-        </div>
+        <FinishReview
+          drafts={sendable.length + settling.settles.length}
+          mac={mac}
+          onFinish={(vote) => setPosting({ vote })}
+        />
       </header>
       <ReviewTabs tab={tab} onTab={setTab} files={files.length} threads={countOf(talk)} iterations={countOf(pushes)} />
       {tab === "iterations" && (
@@ -763,8 +774,15 @@ export function PullReview({
         setPosting={setPosting}
         post={(comments, settles, vote) => post({ organization, repositoryId, id }, comments, settles, vote)}
         setDrafts={setDrafts}
+        keepDrafts={keepDrafts}
         settles={settling.settles.map((s) => ({ ...s, where: whereSettled(all, s) }))}
         onSettled={(gone) => settling.set(settling.settles.filter((s) => !gone.some((g) => g.thread === s.thread)))}
+        onJump={(to) => {
+          setPosting(null);
+          lensOf.setLens("files");
+          setTab("files");
+          setJumping(to);
+        }}
         refocus={refocus}
         keys={keysOf(tab, chapters !== null, lens, mac)}
       />
@@ -820,7 +838,7 @@ function whereSettled(threads: PullThread[], s: PostSettle): string {
 /** The keys the Overview tab answers to (board PRD-Overview). */
 const overviewKeys = (mac: boolean): [string, string][] => [
   ["↵", "riskiest file"],
-  [modKey(mac, "↵"), "post"],
+  [modKey(mac, "↵", true), "finish review"],
   ["Esc", "pull requests"],
 ];
 
@@ -848,7 +866,7 @@ const threadKeys = (mac: boolean): [string, string][] => [
   ["↵", "Files"],
   ["R", "reply"],
   ["X", "resolve"],
-  [modKey(mac, "↵"), "post"],
+  [modKey(mac, "↵", true), "finish review"],
   ["Esc", "pull requests"],
 ];
 
@@ -920,11 +938,32 @@ function ReviewTabs(props: {
 
 /** Brings a file of the diffs into view and gives it the focus, so V marks it. */
 function goToFile(path: string) {
-  const file = [...document.querySelectorAll<HTMLElement>(".kd-review-file")].find(
-    (el) => el.getAttribute("aria-label") === path,
-  );
+  const file = labelled(document, ".kd-review-file", path);
   file?.scrollIntoView?.({ block: "start" });
   file?.focus({ preventScroll: true });
+}
+
+const labelled = (within: ParentNode | null | undefined, selector: string, label: string) =>
+  [...(within?.querySelectorAll<HTMLElement>(selector) ?? [])].find((el) => el.getAttribute("aria-label") === label);
+
+/**
+ * Brings a draft from Finish review into view (Jump): a reply or a thread state at its thread, a comment at its line
+ * with its file focused, so V marks it. One that waits above the files shows there. False when there is nothing to show.
+ */
+function goToDraft(to: PostComment | PostSettle): boolean {
+  const thread = to.thread === undefined ? undefined : labelled(document, ".kd-pull-thread", `Thread ${to.thread}`);
+  if (thread || !("path" in to)) {
+    thread?.scrollIntoView?.({ block: "center" });
+    return false;
+  }
+  const file = labelled(document, ".kd-review-file", to.path);
+  const line = labelled(file, ".kd-review-add", `Comment on line ${to.line}${to.removed ? ", removed" : ""}`);
+  // A comment whose line isn't drawn (its file viewed, or outside the chapter or pushes shown) waits in Your other
+  // drafts; a thread not under a shown line is drawn above the files, so the lookup above finds it there.
+  const other = document.querySelector<HTMLElement>('[aria-label="Your other drafts"]');
+  (line ?? other ?? file)?.scrollIntoView?.({ block: line ? "center" : "start" });
+  file?.focus({ preventScroll: true });
+  return file !== undefined;
 }
 
 /** The keys the review answers to, as its foot lists them; with chapters, theirs too. */
@@ -945,7 +984,7 @@ function keysFor(chapters: boolean, lens: "files" | "chapters", mac: boolean): [
     ["X", "discard"],
     ...(chapters ? lensKeys : []),
     [modKey(mac, "L"), "ask Claude"],
-    [modKey(mac, "↵"), "post"],
+    [modKey(mac, "↵", true), "finish review"],
     ["Esc", "pull requests"],
   ];
 }
@@ -958,12 +997,6 @@ const initials = (name: string) =>
     .slice(0, 2)
     .map((w) => w[0]?.toUpperCase())
     .join("");
-
-/** Post's label in the header: how many comments it sends. */
-function postLabel(n: number): string {
-  if (n === 0) return "Post your review";
-  return n === 1 ? "Post 1 comment" : `Post ${n} comments`;
-}
 
 /** Why Claude put each file where it is in its reading order, by path. */
 const whyOf = (pull: InboxPull) =>
@@ -1006,26 +1039,10 @@ function Tally({ left, drafts }: { left: number; drafts: number }) {
   );
 }
 
-/** The review's foot: the keys it answers to, and the Post sheet while open. */
+/** Finish review while open, with the vote picked from its ▾, if any. */
 type Posting = { vote: PostVote | null };
 
-/**
- * The votes in the header (board V-PR), as one segmented control. None is ever picked here: a vote opens the Post sheet
- * with it chosen, and only the sheet sends it.
- */
-function HeadVotes({ onVote }: { onVote: (vote: PostVote) => void }) {
-  return (
-    <fieldset className="kd-segmented kd-pull-votes">
-      <legend className="kd-sr-only">Your vote</legend>
-      {VOTES.map((v) => (
-        <button key={v.vote} type="button" className="kd-segment" onClick={() => onVote(v.vote)}>
-          {v.label}
-        </button>
-      ))}
-    </fieldset>
-  );
-}
-
+/** The review's foot: the keys it answers to, and Finish review while open. */
 function PostFoot({
   keys,
   settles,
@@ -1037,6 +1054,8 @@ function PostFoot({
   setPosting,
   post,
   setDrafts,
+  keepDrafts,
+  onJump,
   refocus,
 }: {
   pull: InboxPull;
@@ -1047,6 +1066,9 @@ function PostFoot({
   setPosting: (open: Posting | null) => void;
   post: (comments: PostComment[], settles: PostSettle[], vote: PostVote) => Promise<PostOutcome>;
   setDrafts: (next: PullDraft[]) => void;
+  /** Keeps the drafts without taking the focus out of the sheet. */
+  keepDrafts: (next: PullDraft[]) => void;
+  onJump: (to: PostComment | PostSettle) => void;
   refocus: () => void;
   keys: [string, string][];
   /** The thread states Post sends, and what to do with the ones that went. */
@@ -1075,6 +1097,9 @@ function PostFoot({
             setDrafts(drafts.filter((d) => !gone.includes(d)));
             if (settled.length > 0) onSettled(settled);
           }}
+          onJump={onJump}
+          onRemove={(d) => keepDrafts(drafts.filter((x) => x !== d))}
+          onRemoveSettle={(s) => onSettled([s])}
           onClose={() => {
             setPosting(null);
             refocus();

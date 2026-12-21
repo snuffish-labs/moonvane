@@ -45,7 +45,7 @@ export type FileDiff = {
   hunks: Hunk[];
   /**
    * What the repository's `.gitattributes` say of `linguist-generated`: true where set, false where unset, absent
-   * where nothing says, and the review's path rules decide ([decision 0035](../../../docs/decisions/0035-generated-files.md)).
+   * where nothing says, and the review's path rules decide ([decision 0036](../../../docs/decisions/0036-generated-files.md)).
    */
   generated?: boolean;
 };
