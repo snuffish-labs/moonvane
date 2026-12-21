@@ -419,6 +419,14 @@ export class SessionHub {
       client.send({ type: "error", message: AGENT_STOPPED });
       return;
     }
+    // "Send now" on a queued message: into the running turn. With no turn running it is an ordinary send.
+    if (msg.now === true && this.busy && this.agent.steer) {
+      const id = randomUUID();
+      this.agent.steer(checked.value, images.value, id);
+      this.transcript.addUser(checked.value, images.value, id);
+      this.broadcastSnapshot();
+      return;
+    }
     this.submit(checked.value, runId, images.value);
   }
 

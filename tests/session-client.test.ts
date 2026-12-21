@@ -104,13 +104,18 @@ function pairWithHub(hub: SessionHub): { client: SessionClient; deliverPort: () 
 
 function fakeAgent() {
   const sent: string[] = [];
+  const steered: string[] = [];
   return {
     sent,
+    steered,
     agent: {
       isClosed: false,
       sessionId: null,
       send: (text: string) => {
         sent.push(text);
+      },
+      steer: (text: string) => {
+        steered.push(text);
       },
       interrupt: async () => undefined,
       close: () => undefined,
@@ -251,6 +256,31 @@ describe("SessionClient against real SessionHub", () => {
       .messages.filter((m) => m.role === "user")
       .flatMap((m) => m.parts.filter((p) => p.type === "text").map((p) => p.content));
     expect(userTexts).toEqual(["Fix the top toolbar"]);
+  });
+
+  it("Send now takes a queued message out of the queue and into the running turn", () => {
+    const hub = new SessionHub({ context: { cwd: "/tmp/project", sessionId: null, forkOf: null } });
+    const { sent, steered, agent } = fakeAgent();
+    hub.attachAgent(agent);
+    const { client, deliverPort } = pairWithHub(hub);
+    client.open();
+    deliverPort();
+
+    client.sendChat("Fix the top toolbar");
+    client.handleInbound({ type: "agui", chunk: { type: "RUN_STARTED" } });
+    client.sendChat("Also the sidebar");
+    const queued = client.getSnapshot().queue;
+    expect(queued.map((q) => q.text)).toEqual(["Also the sidebar"]);
+
+    client.sendQueuedNow(queued[0]?.id ?? "");
+    expect(client.getSnapshot().queue).toEqual([]);
+    expect(sent).toEqual(["Fix the top toolbar"]);
+    expect(steered).toEqual(["Also the sidebar"]);
+    const userTexts = client
+      .getSnapshot()
+      .messages.filter((m) => m.role === "user")
+      .flatMap((m) => m.parts.filter((p) => p.type === "text").map((p) => p.content));
+    expect(userTexts).toEqual(["Fix the top toolbar", "Also the sidebar"]);
   });
 
   it("holds the first prompt until the agent attaches (e.g. after folder trust) and submits it once attached", () => {

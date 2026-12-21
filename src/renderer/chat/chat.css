@@ -777,6 +777,11 @@
 .kd-msg-queued {
   color: var(--fg-2);
 }
+.kd-send-now {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: var(--space-1);
+}
 
 /* The plan strip over the session view (board I · 1 A phase ends): the context meter at its right end. */
 .kd-plan-strip {
