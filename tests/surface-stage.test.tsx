@@ -593,4 +593,58 @@ describe("SurfaceStage, InlineSurfaceList, and SessionView", () => {
     });
     expect(pane.scrollTop).toBe(180);
   });
+
+  it("auto-docks slot=pane alongside primary stage and supports pin, unpin, collapse, and toggle-pin command", () => {
+    const store = new SurfaceStore();
+    const monitor = makeItem(
+      `surface "ci-pane" title="CI Monitor" slot=pane wait=false { text "4 of 5 checks" }`,
+      {},
+      10,
+    );
+    const decision = makeItem(
+      `surface "pick-1" title="Pick Cache" slot=stage wait=true { recommend "a" confidence=medium why="Fast" options { option "a" title="Redis" {} } }`,
+      {},
+      20,
+    );
+    store.applyChunk({ type: "CUSTOM", name: SURFACE_EVENTS.OPEN, value: monitor, timestamp: 1 });
+    store.applyChunk({ type: "CUSTOM", name: SURFACE_EVENTS.OPEN, value: decision, timestamp: 2 });
+
+    expect(store.getSnapshot().stage.map((s) => s.id)).toEqual(["pick-1"]);
+    expect(store.getSnapshot().pinned.map((s) => s.id)).toEqual(["ci-pane"]);
+    expect(store.getSnapshot().activeId).toBe("pick-1");
+
+    render(<SurfaceStage store={store} onReply={() => undefined} onAction={() => undefined} />);
+    expect(screen.getByText("Pick Cache")).toBeTruthy();
+    expect(screen.getByText("Pinned · CI Monitor")).toBeTruthy();
+    expect(screen.getByText("4 of 5 checks")).toBeTruthy();
+
+    // Collapse & expand the pinned dock without losing the primary decision surface.
+    fireEvent.click(screen.getByRole("button", { name: "Collapse" }));
+    expect(screen.queryByText("4 of 5 checks")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Expand" }));
+    expect(screen.getByText("4 of 5 checks")).toBeTruthy();
+
+    // Unpin moves the pane surface back to primary stage tabs.
+    fireEvent.click(screen.getByRole("button", { name: "Unpin" }));
+    expect(store.getSnapshot().pinned).toHaveLength(0);
+    expect(store.getSnapshot().stage.map((s) => s.id)).toEqual(["pick-1", "ci-pane"]);
+
+    // Pin button re-docks the active stage surface.
+    fireEvent.click(screen.getByRole("button", { name: "Pin" }));
+    expect(store.getSnapshot().pinned.map((s) => s.id)).toEqual(["ci-pane"]);
+
+    // Closing the last stage surface lets the pinned dock expand as the full stage.
+    act(() => {
+      store.applyChunk({
+        type: "CUSTOM",
+        name: SURFACE_EVENTS.CLOSE,
+        value: { id: "pick-1", status: "sent", picks: ["a"] },
+        timestamp: 3,
+      });
+    });
+    expect(store.getSnapshot().stage).toHaveLength(0);
+    expect(screen.queryByText("Pinned · CI Monitor")).toBeNull();
+    expect(screen.getByText("4 of 5 checks")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Unpin" })).toBeTruthy();
+  });
 });

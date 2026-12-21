@@ -50,6 +50,16 @@ function handleSessionSurfaceCommand(
     const next = snap.stage[(idx + 1) % snap.stage.length];
     if (next) client.surfaces.select(next.id);
     setStageHidden(false);
+  } else if (cmd.kind === "toggle-pin") {
+    const snap = client.surfaces.getSnapshot();
+    const targetId =
+      (snap.activeId && snap.stage.some((s) => s.id === snap.activeId) ? snap.activeId : snap.stage[0]?.id) ??
+      snap.activePinnedId ??
+      snap.pinned[0]?.id;
+    if (targetId) {
+      client.surfaces.togglePin(targetId);
+      setStageHidden(false);
+    }
   }
 }
 
@@ -93,7 +103,8 @@ export function SessionView({
   const [stageHidden, setStageHidden] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
 
-  const hasStageContent = surfaceSnap.stage.length > 0 || surfaceSnap.streaming !== null;
+  const hasStageContent =
+    surfaceSnap.stage.length > 0 || surfaceSnap.pinned.length > 0 || surfaceSnap.streaming !== null;
   const showStage = hasStageContent && !stageHidden;
 
   // Automatically reveal the stage when a new blocking surface or streaming preview arrives.

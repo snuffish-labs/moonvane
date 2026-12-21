@@ -213,6 +213,13 @@ export function paletteItems(c: PaletteContext): PaletteItem[] {
           "surface tab next",
         ),
         command(
+          "surface-pin",
+          "Pin or unpin active surface",
+          undefined,
+          () => dispatchSurfaceCommand({ kind: "toggle-pin" }, sessionId),
+          "surface pin unpin dock pane",
+        ),
+        command(
           "surface-comment",
           "Toggle surface comments",
           undefined,

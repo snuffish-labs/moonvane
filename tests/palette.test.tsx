@@ -156,6 +156,7 @@ describe("the palette", () => {
       ["Commands", "Show the Review tab", "", "⇧⌘R"],
       ["Commands", "Toggle surface stage", "", ""],
       ["Commands", "Switch to next open surface", "", ""],
+      ["Commands", "Pin or unpin active surface", "", ""],
       ["Commands", "Toggle surface comments", "", ""],
       ["Commands", "Switch surface revision view", "", ""],
       ["Commands", "Accept recommended surface option", "", "⇧R"],
