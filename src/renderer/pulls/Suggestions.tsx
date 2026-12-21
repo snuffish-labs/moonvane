@@ -1,7 +1,7 @@
 import type { InboxPull, SuggestedComment } from "@moonvane/azure-devops/protocol";
 import { type KeyboardEvent, type ReactNode, useEffect, useState } from "react";
 import { DraftComment } from "../../ui/components/Comment.js";
-import type { Spot } from "../review/ReviewView.js";
+import type { Spot } from "../review/comments.js";
 import { readHandled, suggestionKey, writeHandled } from "./handled-suggestions.js";
 
 const errorText = (err: unknown) => (err instanceof Error ? err.message : String(err));

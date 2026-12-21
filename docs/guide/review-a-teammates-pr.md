@@ -78,7 +78,9 @@ as *change 3 of 9*. At the last one they stop, unless **Wrap at the ends** is on
    ([decision 0037](../decisions/0037-generated-files.md)).
 4. Claude's suggested comments show under their lines as dashed drafts. Press N for the next one, then A to add it to
    your review, E to edit it first, or X to discard it.
-5. To write your own comment, press **+** beside a line. Teammates' threads show under their lines too.
+5. To write your own comment, press **+** beside a line, or its number. For several lines, drag down their numbers, or
+   select the code and press C; the range stays on one side, old lines or new. Teammates' threads show under their
+   lines too.
 6. Press ⌘L to ask Claude about the pull request. Claude answers from the code and may suggest a comment, which you
    can add as a draft.
 
