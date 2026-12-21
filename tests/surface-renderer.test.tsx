@@ -111,6 +111,70 @@ describe("SurfaceRenderer", () => {
     expect(dslText).toContain('comment @b-title "Keep it short"');
   });
 
+  describe("a matrix with Claude's starting scores", () => {
+    const dsl = MOCKUP_DSL.replace(
+      'criteria=["Clarity"] scale=5',
+      'criteria=["Clarity", "Density"] scale=5 scores=$data.scores',
+    );
+    const score = (label: string) => screen.getByLabelText(`Score ${label}`) as HTMLSelectElement;
+    const sentScores = (onReply: ReturnType<typeof vi.fn>) => {
+      fireEvent.click(screen.getByRole("button", { name: /Send/ }));
+      return onReply.mock.calls[0]![0].scores;
+    };
+
+    it("shows them, and sends only the ones the user changed", () => {
+      const onReply = vi.fn();
+      render(<SurfaceRenderer dsl={dsl} data={{ scores: { a: [4, 2], b: [3, 5] } }} onReply={onReply} />);
+      expect(score("Two-row header on Clarity").value).toBe("4");
+      expect(score("Single compact bar on Density").value).toBe("5");
+
+      fireEvent.change(score("Two-row header on Clarity"), { target: { value: "1" } });
+      fireEvent.change(score("Two-row header on Density"), { target: { value: "0" } });
+      fireEvent.change(score("Single compact bar on Clarity"), { target: { value: "2" } });
+      fireEvent.change(score("Single compact bar on Clarity"), { target: { value: "3" } });
+      expect(sentScores(onReply)).toEqual({ a: { Clarity: 1, Density: 0 } });
+    });
+
+    it("keeps the user's score and updates the rest when Claude patches the data", () => {
+      const onReply = vi.fn();
+      const { rerender } = render(<SurfaceRenderer dsl={dsl} data={{ scores: { a: [4, 2] } }} onReply={onReply} />);
+      fireEvent.change(score("Two-row header on Clarity"), { target: { value: "1" } });
+      rerender(<SurfaceRenderer dsl={dsl} data={{ scores: { a: [5, 3] } }} onReply={onReply} />);
+      expect(score("Two-row header on Clarity").value).toBe("1");
+      expect(score("Two-row header on Density").value).toBe("3");
+      expect(sentScores(onReply)).toEqual({ a: { Clarity: 1 } });
+    });
+
+    it("shows the previous revision's options and scores in Previous, and leaves the user's scores alone", () => {
+      const previous = parseAndValidateSurface(`surface "v1" title="Header" {
+        options { option "a" title="Old header" { text "A" } }
+        matrix criteria=["Clarity"] scale=5 scores=$data.scores
+      }`).surface;
+      render(
+        <SurfaceRenderer
+          dsl={dsl}
+          data={{ scores: { a: [2, 2] } }}
+          previousSurface={previous}
+          previousData={{ scores: { a: [4] } }}
+        />,
+      );
+      fireEvent.change(score("Two-row header on Clarity"), { target: { value: "1" } });
+
+      fireEvent.click(screen.getByRole("button", { name: "Previous" }));
+      expect(screen.getAllByLabelText(/^Score /)).toHaveLength(1);
+      expect(score("Old header on Clarity").value).toBe("4");
+      expect(score("Old header on Clarity").disabled).toBe(true);
+
+      fireEvent.click(screen.getByRole("button", { name: "Current" }));
+      expect(score("Two-row header on Clarity").value).toBe("1");
+    });
+
+    it("shows a score that is off the scale, not a number or missing as no score", () => {
+      render(<SurfaceRenderer dsl={dsl} data={{ scores: { a: [9, "high"], b: [2.5] } }} />);
+      for (const cell of screen.getAllByLabelText(/^Score /)) expect((cell as HTMLSelectElement).value).toBe("0");
+    });
+  });
+
   it("supports number keys 1-9 to pick and Accept recommended shortcut", () => {
     const onReply = vi.fn();
     render(<SurfaceRenderer dsl={MOCKUP_DSL} onReply={onReply} />);
@@ -840,5 +904,156 @@ const c = a + b;
     const dslText = onReply.mock.calls[0]?.[1] as string;
     expect(dslText).toContain('edit @hero-card "Old Card" -> "New Card"');
     expect(dslText).toContain('edit @cta "Save" -> "Publish"');
+  });
+});
+
+describe("surface controls and layout primitives", () => {
+  const node = (container: HTMLElement, id: string) => container.querySelector(`[data-node-id="${id}"]`) as HTMLElement;
+
+  it("writes toggle, select, slider, input and textarea back to $ui", () => {
+    const { container } = render(
+      <SurfaceRenderer
+        dsl={`surface "form" title="Form" wait=false {
+          state { on=false, env="dev", n=3, name="", note="" }
+          toggle bind=$ui.on label="Enabled"
+          select bind=$ui.env options=["dev", "prod"] label="Env"
+          slider bind=$ui.n min=1 max=9 step=2 label="Count"
+          input bind=$ui.name label="Name"
+          input bind=$ui.note multiline=true label="Note"
+          text id="echo-on" value=$ui.on
+          text id="echo-env" value=$ui.env
+          text id="echo-n" value=$ui.n
+          text id="echo-name" value=$ui.name
+          text id="echo-note" value=$ui.note
+        }`}
+      />,
+    );
+    const echo = (key: string) => node(container, `echo-${key}`).textContent;
+
+    fireEvent.click(screen.getByRole("checkbox", { name: "Enabled" }));
+    expect(echo("on")).toBe("true");
+    fireEvent.change(screen.getByRole("combobox", { name: "Env" }), { target: { value: "prod" } });
+    expect(echo("env")).toBe("prod");
+    fireEvent.change(screen.getByRole("slider"), { target: { value: "7" } });
+    expect(echo("n")).toBe("7");
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "vane" } });
+    expect(echo("name")).toBe("vane");
+    const note = screen.getByLabelText("Note");
+    expect(note.tagName).toBe("TEXTAREA");
+    fireEvent.change(note, { target: { value: "two\nlines" } });
+    expect(echo("note")).toBe("two\nlines");
+  });
+
+  it("leaves a control bound to $data showing the data, which only Claude changes", () => {
+    const onReply = vi.fn();
+    render(
+      <SurfaceRenderer
+        dsl={'surface "ro" title="RO" wait=true { toggle bind=$data.on label="Enabled" }'}
+        data={{ on: true }}
+        onReply={onReply}
+      />,
+    );
+    const box = screen.getByRole("checkbox", { name: "Enabled" }) as HTMLInputElement;
+    fireEvent.click(box);
+    expect(box.checked).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: /^Send/ }));
+    expect(onReply.mock.lastCall?.[0]).toEqual({ surfaceId: "ro" });
+  });
+
+  it("colours an approval by its risk", () => {
+    render(
+      <SurfaceRenderer
+        dsl={`surface "ok" title="OK" wait=false {
+          approval tool="Delete" risk=high { text "a" }
+          approval tool="Read" risk=low { text "b" }
+          approval tool="Edit" { text "c" }
+        }`}
+      />,
+    );
+    const tone = (tool: string, label: string) =>
+      within(screen.getByRole("region", { name: `Approve ${tool}` }))
+        .getByText(label)
+        .getAttribute("data-tone");
+    expect(tone("Delete", "high risk")).toBe("danger");
+    expect(tone("Read", "low risk")).toBe("ok");
+    expect(tone("Edit", "medium risk")).toBe("warn");
+  });
+
+  it("draws a known icon as its glyph and an unknown one as its name", () => {
+    const { container } = render(
+      <SurfaceRenderer dsl={'surface "i" title="I" wait=false { icon id="a" "check"\n icon id="b" name="rocket" }'} />,
+    );
+    expect(node(container, "a").textContent).toBe("✓");
+    expect(node(container, "b").textContent).toBe("rocket");
+  });
+
+  it("keeps a grid between 1 and 6 columns and a split between 15% and 85%", () => {
+    const { container } = render(
+      <SurfaceRenderer
+        dsl={`surface "l" title="L" wait=false {
+          grid id="none" cols=0 { text "a" }
+          grid id="many" cols=9 { text "b" }
+          grid id="unset" { text "c" }
+          split id="thin" ratio=0.05 { text "d"\n text "e" }
+          split id="wide" ratio=0.99 { text "f"\n text "g" }
+          split id="half" { text "h"\n text "i" }
+        }`}
+      />,
+    );
+    const columns = (id: string) => node(container, id).style.gridTemplateColumns;
+    expect(columns("none")).toBe("repeat(1, minmax(0px, 1fr))");
+    expect(columns("many")).toBe("repeat(6, minmax(0px, 1fr))");
+    expect(columns("unset")).toBe("repeat(2, minmax(0px, 1fr))");
+    expect(columns("thin")).toBe("15% minmax(0px, 1fr)");
+    expect(columns("wide")).toBe("85% minmax(0px, 1fr)");
+    expect(columns("half")).toBe("50% minmax(0px, 1fr)");
+  });
+
+  it("says why a list with no rows is empty", () => {
+    const { container } = render(
+      <SurfaceRenderer
+        dsl={'surface "e" title="E" wait=false { list id="named" empty="No runs yet" {}\n list id="plain" {} }'}
+      />,
+    );
+    expect(node(container, "named").textContent).toBe("No runs yet");
+    expect(node(container, "plain").textContent).toBe("Nothing to show");
+  });
+
+  it.each([
+    ["ms", ["5", "20", "9"], ["5", "9", "20"]],
+    ["-ms", ["5", "20", "9"], ["20", "9", "5"]],
+    ["-", ["5", "20", "9"], ["5", "20", "9"]],
+    ["", ["5", "20", "9"], ["5", "20", "9"]],
+  ])("sorts a table by the $ui sort spec '%s'", (sort, ms, shown) => {
+    render(
+      <SurfaceRenderer
+        dsl={`surface "t" title="T" wait=false {
+          state { sort="${sort}" }
+          table from=$data.rows cols=["ms"] sort=$ui.sort
+        }`}
+        data={{ rows: ms.map((n) => ({ ms: Number(n) })) }}
+      />,
+    );
+    expect(screen.getAllByRole("cell").map((td) => td.textContent)).toEqual(shown);
+  });
+
+  it("writes a header click back to the bound sort spec, descending with a leading minus", () => {
+    const { container } = render(
+      <SurfaceRenderer
+        dsl={`surface "t" title="T" wait=false {
+          state { sort="ms" }
+          table from=$data.rows cols=["ms"] sort=$ui.sort
+          text id="spec" value=$ui.sort
+        }`}
+        data={{ rows: [{ ms: 5 }, { ms: 20 }] }}
+      />,
+    );
+    const header = screen.getByRole("columnheader", { name: /ms/ });
+    fireEvent.click(within(header).getByRole("button"));
+    expect(node(container, "spec").textContent).toBe("-ms");
+    expect(header.getAttribute("aria-sort")).toBe("descending");
+    fireEvent.click(within(header).getByRole("button"));
+    expect(node(container, "spec").textContent).toBe("ms");
+    expect(header.getAttribute("aria-sort")).toBe("ascending");
   });
 });

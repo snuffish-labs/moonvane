@@ -745,6 +745,143 @@ describe("ReviewView", () => {
     }
   });
 
+  it("pins the class and method around the top line under the stuck header, each a link to its line", async () => {
+    const source = [
+      'import { queue } from "./queue";',
+      "",
+      "export class PaymentRetryWorker {",
+      "  async run(order: Order): Promise<void> {",
+      "    if (isRetryable(order.code)) {",
+      '      await queue.add("retry", { orderId: order.id });',
+      '      log("queued");',
+      "    }",
+      "  }",
+      "}",
+    ];
+    const ctx = (n: number, offset = 0) => ({
+      kind: "context" as const,
+      text: source[n - 1] ?? "",
+      old: n - offset,
+      new: n,
+    });
+    const worker: FileDiff = {
+      path: "src/worker.ts",
+      status: "modified",
+      binary: false,
+      added: 1,
+      removed: 0,
+      blob: "w1",
+      hunks: [
+        {
+          oldStart: 5,
+          oldLines: 4,
+          newStart: 5,
+          newLines: 5,
+          section: "",
+          lines: [ctx(5), ctx(6), { kind: "add", text: source[6] ?? "", new: 7 }, ctx(8, 1), ctx(9, 1)],
+        },
+      ],
+    };
+    // jsdom lays nothing out: the pane's top is 0, the header's foot 40, and line n's row runs down from there, line 6
+    // first below the header once the file's top has scrolled above the pane.
+    let fileTop = 10;
+    const rect = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      if (this.classList.contains("kd-review-file")) return new DOMRect(0, fileTop, 800, 400);
+      if (this.classList.contains("kd-review-file-head")) return new DOMRect(0, 0, 800, 40);
+      const line = this.dataset.line;
+      if (line !== undefined) return new DOMRect(0, 40 + (Number(line) - 6) * 22, 800, 22);
+      return new DOMRect(0, 0, 0, 0);
+    });
+    const scrolled = vi.fn();
+    HTMLElement.prototype.scrollIntoView = scrolled;
+    const lines = vi.fn(() => Promise.resolve(source));
+    try {
+      render(
+        <ReviewView
+          lines={lines}
+          revert={noRevert}
+          open={noOpen}
+          sessionId={sid}
+          reviewed={done}
+          send={noSend}
+          diff={() => Promise.resolve([worker])}
+        />,
+      );
+      const pane = await screen.findByRole("region", { name: "Diffs" });
+      const article = screen.getByRole("article", { name: "src/worker.ts" });
+      fireEvent.scroll(pane);
+      expect(within(article).queryByRole("navigation", { name: "Enclosing declarations" })).toBeNull();
+      expect(lines).not.toHaveBeenCalled();
+
+      fileTop = -100;
+      fireEvent.scroll(pane);
+      const around = await within(article).findByRole("navigation", { name: "Enclosing declarations" });
+      expect(lines).toHaveBeenCalledWith(sid, "w1");
+      expect(
+        within(around)
+          .getAllByRole("button")
+          .map((b) => b.textContent),
+      ).toEqual(["export class PaymentRetryWorker", "async run(…)"]);
+      expect(within(around).getByText("PaymentRetryWorker").className).toBe("kd-review-sticky-name");
+
+      // The class's line is in the gap above the hunk: the link opens it and goes to the line.
+      fireEvent.click(within(around).getByRole("button", { name: "export class PaymentRetryWorker" }));
+      await vi.waitFor(() => expect(scrolled).toHaveBeenCalledTimes(1));
+      expect((scrolled.mock.contexts[0] as HTMLElement).dataset.line).toBe("3");
+      expect(scrolled).toHaveBeenCalledWith({ block: "start" });
+
+      // Split view follows the new side.
+      fireEvent.click(screen.getByRole("button", { name: "Split" }));
+      fireEvent.scroll(pane);
+      const split = await within(article).findByRole("navigation", { name: "Enclosing declarations" });
+      fireEvent.click(within(split).getByRole("button", { name: "async run(…)" }));
+      expect((scrolled.mock.contexts[1] as HTMLElement).dataset.line).toBe("4");
+      expect(lines).toHaveBeenCalledTimes(1);
+    } finally {
+      rect.mockRestore();
+      delete (HTMLElement.prototype as Partial<HTMLElement>).scrollIntoView;
+    }
+  });
+
+  it("says why a file scrolled into couldn't be read for sticky scroll, and doesn't read it again on its own", async () => {
+    let fileTop = -100;
+    const rect = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      if (this.classList.contains("kd-review-file")) return new DOMRect(0, fileTop, 800, 400);
+      if (this.classList.contains("kd-review-file-head")) return new DOMRect(0, 0, 800, 40);
+      const line = this.dataset.line;
+      if (line !== undefined) return new DOMRect(0, 40 + (Number(line) - 4) * 22, 800, 22);
+      return new DOMRect(0, 0, 0, 0);
+    });
+    const lines = vi.fn(() => Promise.reject(new Error("git cat-file failed")));
+    try {
+      render(
+        <ReviewView
+          lines={lines}
+          revert={noRevert}
+          open={noOpen}
+          sessionId={sid}
+          reviewed={done}
+          send={noSend}
+          diff={() => Promise.resolve([changed])}
+        />,
+      );
+      const pane = await screen.findByRole("region", { name: "Diffs" });
+      fireEvent.scroll(pane);
+      expect((await screen.findByRole("alert")).textContent).toBe("git cat-file failed");
+      fileTop = 10;
+      fireEvent.scroll(pane);
+      fileTop = -100;
+      fireEvent.scroll(pane);
+      expect(lines).toHaveBeenCalledTimes(1);
+    } finally {
+      rect.mockRestore();
+    }
+  });
+
   it("finds files: a viewed count with a bar, a filter ⌘P focuses, by folder or not, and Hide viewed", async () => {
     const other: FileDiff = { ...changed, path: "tests/a.test.ts", added: 3, removed: 0 };
     render(

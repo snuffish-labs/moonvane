@@ -483,7 +483,7 @@ function TrafficLights({
         onClick={() => onControl?.("close")}
       >
         <svg className="kd-traffic-glyph" viewBox="0 0 10 10" aria-hidden="true">
-          <path d="M3 3l4 4M7 3 3 7" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
+          <path d="M3 3l4 4M7 3 3 7" fill="none" stroke="currentColor" strokeLinecap="round" />
         </svg>
       </button>
       <button
@@ -493,7 +493,7 @@ function TrafficLights({
         onClick={() => onControl?.("minimize")}
       >
         <svg className="kd-traffic-glyph" viewBox="0 0 10 10" aria-hidden="true">
-          <path d="M2.5 5h5" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
+          <path d="M2.5 5h5" fill="none" stroke="currentColor" strokeLinecap="round" />
         </svg>
       </button>
       <button

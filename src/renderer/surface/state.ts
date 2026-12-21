@@ -477,7 +477,8 @@ export type SurfaceStateApi = {
   setPick: (optionId: string) => void;
   setMixPart: (partName: string, optionId: string) => void;
   toggleCombined: () => void;
-  setScore: (choiceId: string, criterion: string, score: number) => void;
+  /** Sets the user's score for a cell; null drops it, so the cell shows Claude's score again and the reply leaves it out. */
+  setScore: (choiceId: string, criterion: string, score: number | null) => void;
   setEdit: (nodeId: string, before: string, after: string) => void;
   setComment: (nodeId: string, note: string) => void;
   setActiveCommentTarget: (nodeId: string | null) => void;
@@ -579,11 +580,13 @@ export function useSurfaceState(
     setDraft((prev) => ({ ...prev, showCombined: !prev.showCombined }));
   }, []);
 
-  const setScore = useCallback((choiceId: string, criterion: string, score: number) => {
-    setDraft((prev) => ({
-      ...prev,
-      scores: { ...prev.scores, [choiceId]: { ...(prev.scores[choiceId] ?? {}), [criterion]: score } },
-    }));
+  const setScore = useCallback((choiceId: string, criterion: string, score: number | null) => {
+    setDraft((prev) => {
+      const { [choiceId]: row = {}, ...others } = prev.scores;
+      const { [criterion]: _, ...rest } = row;
+      const next = score === null ? rest : { ...rest, [criterion]: score };
+      return { ...prev, scores: Object.keys(next).length > 0 ? { ...others, [choiceId]: next } : others };
+    });
   }, []);
 
   const setEdit = useCallback((nodeId: string, before: string, after: string) => {

@@ -25,7 +25,7 @@ import { type DraftComment, reviewMessage, type Verdict } from "./comments.js";
 import { FileList } from "./FileList.js";
 import { type Gap, gapLines, gapsOf } from "./gaps.js";
 import { generatedLast, isGenerated } from "./generated.js";
-import { useColours } from "./highlight.js";
+import { type EnclosingLine, languageOf, useColours } from "./highlight.js";
 import { errorText, LinesMenu, opener, useLineTarget, useNote } from "./menus.js";
 import { splitRows } from "./split.js";
 import { moveFocus } from "./walk.js";
@@ -530,6 +530,98 @@ function useStayOnFold(article: RefObject<HTMLElement | null>, folded: boolean) 
   }, [article, folded]);
 }
 
+/**
+ * The new side's line at the top of a file's lines while its header is stuck: the first one below the header and the
+ * sticky scroll line under it. Null while the file's own top is in sight.
+ */
+function topLineOf(article: HTMLElement, pane: Element): number | null {
+  const head = article.querySelector(".kd-review-file-head");
+  const file = article.getBoundingClientRect();
+  const paneTop = pane.getBoundingClientRect().top;
+  // Only the file under the pane's top has its rows measured: every drawn file listens as the diffs scroll.
+  if (!head || file.top >= paneTop || file.bottom <= paneTop) return null;
+  // jsdom has no stylesheet, so no row height: the line measured there is the one right under the header.
+  const stickyLine = Number.parseFloat(getComputedStyle(article).getPropertyValue("--diff-row")) || 0;
+  const below = head.getBoundingClientRect().bottom + stickyLine;
+  const rows = article.querySelectorAll<HTMLElement>(".kd-review-row[data-line]");
+  // Rows run down the file in order, so the first one reaching below the line is found by halving.
+  let lo = 0;
+  let hi = rows.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if ((rows[mid]?.getBoundingClientRect().bottom ?? 0) > below) hi = mid;
+    else lo = mid + 1;
+  }
+  const line = rows[lo]?.dataset.line;
+  return line === undefined ? null : Number(line);
+}
+
+/** `topLineOf` the file, measured again as the diffs scroll, while `on`. */
+function useTopLine(article: RefObject<HTMLElement | null>, on: boolean): number | null {
+  const [top, setTop] = useState<number | null>(null);
+  useEffect(() => {
+    const el = article.current;
+    const pane = el?.closest(".kd-review-diffs");
+    if (!on || !el || !pane) {
+      setTop(null);
+      return;
+    }
+    const measure = () => setTop(topLineOf(el, pane));
+    measure();
+    pane.addEventListener("scroll", measure, { passive: true });
+    return () => pane.removeEventListener("scroll", measure);
+  }, [article, on]);
+  return top;
+}
+
+/**
+ * Sticky scroll (RX14): the declarations around the top line while the file is drawn, not folded, and its header is
+ * stuck; and `goTo`, which brings a declaration's line under the header, opening the gap that holds it first. They are
+ * found in the whole file, read the first time the file is scrolled into, since its hunks leave out the declarations
+ * above them; a file with no grammar has none, and a file with no gaps is all in its hunks.
+ */
+function useStickyScroll(p: {
+  article: RefObject<HTMLElement | null>;
+  file: FileDiff;
+  on: { drawn: boolean; folded: boolean };
+  enclosingOf: (line: number) => EnclosingLine[];
+  /** Reads the file the first time it is scrolled into; a read that failed is tried again only from a gap's button. */
+  readWhole: () => void;
+  whole: Whole["state"];
+  openGap: (gap: Gap) => void;
+}) {
+  const { article, file, on, enclosingOf, readWhole, whole, openGap } = p;
+  const top = useTopLine(article, on.drawn && !on.folded);
+  const stuck = top !== null;
+  const reads = languageOf(file.path) !== null && gapsOf(file).length > 0;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: read when the file is scrolled into, not on every render.
+  useEffect(() => {
+    if (stuck && reads && whole === "unread") readWhole();
+  }, [stuck, reads]);
+  // The line a link goes to, while the gap that holds it opens.
+  const [goingTo, setGoingTo] = useState<number | null>(null);
+  const rowAt = (line: number) => article.current?.querySelector(`.kd-review-row[data-line="${line}"]`);
+  // After each render: the row is there once its gap's lines are drawn.
+  useLayoutEffect(() => {
+    const row = goingTo === null ? null : rowAt(goingTo);
+    if (!row) return;
+    row.scrollIntoView?.({ block: "start" });
+    setGoingTo(null);
+  });
+  const goTo = (line: number) => {
+    const row = rowAt(line);
+    if (row) {
+      row.scrollIntoView?.({ block: "start" });
+      return;
+    }
+    const gap = gapsOf(file).find((g) => g.from <= line && (g.to === null || line <= g.to));
+    if (!gap) return;
+    setGoingTo(line);
+    openGap(gap);
+  };
+  return { enclosing: top === null ? [] : enclosingOf(top), goTo };
+}
+
 /** One file's hunks, with the unchanged lines between them a click away; a viewed file folds to its header. */
 export function FileDiffView(props: FileDiffProps) {
   const {
@@ -569,9 +661,7 @@ export function FileDiffView(props: FileDiffProps) {
   const lineTarget = useLineTarget();
   const wrap = useWrap(split, folded);
   useStayOnFold(article, folded);
-
-  const openGap = (gap: Gap) => {
-    setOpen((was) => new Set(was).add(gap.before));
+  const readWhole = () => {
     if (whole.state !== "unread" && whole.state !== "error") return;
     setWhole({ state: "reading" });
     lines().then(
@@ -580,14 +670,32 @@ export function FileDiffView(props: FileDiffProps) {
     );
   };
 
+  const openGap = (gap: Gap) => {
+    setOpen((was) => new Set(was).add(gap.before));
+    readWhole();
+  };
+
+  const sticky = useStickyScroll({
+    article,
+    file,
+    on: { drawn, folded },
+    enclosingOf: colours.enclosingOf,
+    readWhole,
+    whole: whole.state,
+    openGap,
+  });
+
   /** One line: the + that comments on it, and the line. `side` picks the numbers a split diff shows. */
   const cell = (l: Line, side: "both" | "old" | "new", hunk: Hunk | undefined, commentable = true) => {
     const spot = spotOf(l);
+    const newNo = side === "old" ? undefined : l.new;
     return (
       <div
         className="kd-review-row"
         style={{ "--hang": hangOf(l.text) } as CSSProperties}
         ref={lineTarget.track({ line: l, side, hunk, commentable })}
+        // The new side's line, which the sticky scroll line follows.
+        data-line={newNo}
         data-target={lineTarget.isTarget(l, side) || undefined}
       >
         {comments && commentable ? (
@@ -605,7 +713,7 @@ export function FileDiffView(props: FileDiffProps) {
         <DiffLine
           kind={l.kind === "context" ? "ctx" : l.kind}
           oldNo={side === "new" ? undefined : l.old}
-          newNo={side === "old" ? undefined : l.new}
+          newNo={newNo}
           wholeFile={wholeFile}
         >
           {marked(colours.tokensOf(l), marks.get(l) ?? []).map((t, j) => {
@@ -692,6 +800,8 @@ export function FileDiffView(props: FileDiffProps) {
         {...(openAt ? { onOpen: openFile } : {})}
         wrap={wrap.button}
         {...(viewed ? { viewed } : {})}
+        enclosing={sticky.enclosing}
+        onGoTo={sticky.goTo}
       />
       {note}
       {!folded && file.binary && <p className="kd-review-note">Binary file, not shown.</p>}
@@ -797,8 +907,10 @@ function FileHeader(props: {
   onOpen?: () => void;
   wrap: { on: boolean; toggle: () => void } | null;
   viewed?: { on: boolean; changed: boolean; onToggle: () => void };
+  enclosing: EnclosingLine[];
+  onGoTo: (line: number) => void;
 }) {
-  const { file, onTop, onOpen, wrap, viewed } = props;
+  const { file, onTop, onOpen, wrap, viewed, enclosing, onGoTo } = props;
   const named = file.oldPath ? `${file.oldPath} → ${file.path}` : file.path;
   const folders = file.path.split("/");
   const name = folders.pop();
@@ -841,7 +953,35 @@ function FileHeader(props: {
           Viewed <Kbd keys="V" />
         </label>
       )}
+      {enclosing.length > 0 && <StickyScroll enclosing={enclosing} onGoTo={onGoTo} />}
     </header>
+  );
+}
+
+/** The declarations around the top line, outermost first, each a link to its line, the name it gives in --fg. */
+function StickyScroll({ enclosing, onGoTo }: { enclosing: EnclosingLine[]; onGoTo: (line: number) => void }) {
+  return (
+    <nav className="kd-review-sticky-scroll" aria-label="Enclosing declarations">
+      {enclosing.map((s, i) => {
+        const at = s.label.indexOf(s.name);
+        return (
+          <Fragment key={s.line}>
+            {i > 0 && <span aria-hidden="true">›</span>}
+            <button type="button" className="kd-review-sticky-link" onClick={() => onGoTo(s.line)}>
+              {at < 0 ? (
+                s.label
+              ) : (
+                <>
+                  {s.label.slice(0, at)}
+                  <span className="kd-review-sticky-name">{s.name}</span>
+                  {s.label.slice(at + s.name.length)}
+                </>
+              )}
+            </button>
+          </Fragment>
+        );
+      })}
+    </nav>
   );
 }
 

@@ -106,8 +106,11 @@ describe("layer tokens only", () => {
 });
 
 // DESIGN.md's Strokes: a line's width comes from the stroke scale in tokens.css, so icons and pictures stay alike.
+// An SVG attribute in TSX can't hold a var(), so a strokeWidth written as a literal there is always raw.
 function rawStrokes(text: string): string[] {
-  return [...text.matchAll(/stroke-width:\s*([^;]+);/g)].map((m) => m[1] ?? "").filter((v) => !v.includes("var(--"));
+  const css = [...text.matchAll(/stroke-width:\s*([^;]+);/g)].map((m) => m[1] ?? "");
+  const tsx = [...text.matchAll(/strokeWidth=(?:"([^"]*)"|\{\s*([\d.]+)\s*\})/g)].map((m) => m[1] ?? m[2] ?? "");
+  return [...css, ...tsx].filter((v) => !v.includes("var(--"));
 }
 
 describe("stroke tokens only", () => {
@@ -117,6 +120,12 @@ describe("stroke tokens only", () => {
         ".a { stroke-width: 1.4; } .b { stroke-width: var(--stroke-2); } .c { stroke-width: calc(var(--rule) * 2); }",
       ),
     ).toEqual(["1.4"]);
+  });
+
+  it("finds a strokeWidth attribute in TSX written as a literal, not one worked out from the drawing", () => {
+    expect(rawStrokes('<path strokeWidth="1.4" /><path strokeWidth={1.5} /><path strokeWidth={cut.stroke} />')).toEqual(
+      ["1.4", "1.5"],
+    );
   });
 
   it("keeps every stroke-width outside tokens.css on a token", () => {

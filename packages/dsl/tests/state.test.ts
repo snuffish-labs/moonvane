@@ -4,6 +4,7 @@ import {
   applySurfacePatch,
   applyUiAction,
   combineMixedOptions,
+  dslValueToJson,
   extractInitialUi,
   extractTokens,
   parseAndValidateSurface,
@@ -116,5 +117,98 @@ describe("state, patch, and mix reducers", () => {
     // Source option B stays untouched.
     const origB = surface!.children[0]!.children[1]!;
     expect(origB.children[1]!.children[0]!.args[0]).toEqual({ kind: "string", value: "B Meta" });
+  });
+});
+
+describe("patch diagnostics", () => {
+  it.each([
+    ["data step = 3", "invalid-patch-data"],
+    ["data /step", "invalid-patch-data"],
+    ['data-remove "step"', "invalid-patch-data-remove"],
+    ["remove s1", "invalid-patch-remove"],
+    ['set @s1 "done"', "invalid-patch-set"],
+    ["set @s1.badge", "invalid-patch-set"],
+    ["append @steps", "invalid-patch-append"],
+    ["replace @steps", "invalid-patch-replace"],
+    ["rename @s1", "unknown-patch-op"],
+  ])("rejects `%s` as %s and keeps the valid ops beside it", (statement, code) => {
+    const { patch, diagnostics } = parsePatch(`patch "p" {\n  data /ok = 1\n  ${statement}\n}`);
+    expect(diagnostics.map((d) => [d.code, d.line])).toEqual([[code, 3]]);
+    expect(patch?.ops).toEqual([{ op: "data", path: "/ok", value: 1 }]);
+  });
+
+  it("rejects a patch block with no surface id", () => {
+    const { patch, diagnostics } = parsePatch("patch { data /step = 1 }");
+    expect(patch).toBeNull();
+    expect(diagnostics.map((d) => d.code)).toEqual(["missing-patch-id"]);
+  });
+
+  it("takes a quoted pointer for data and data-remove", () => {
+    const { patch, diagnostics } = parsePatch('patch "p" { data "/a b" 1; data-remove "/old" }');
+    expect(diagnostics).toEqual([]);
+    expect(patch?.ops).toEqual([
+      { op: "data", path: "/a b", value: 1 },
+      { op: "data-remove", path: "/old" },
+    ]);
+  });
+});
+
+describe("JSON pointers into arrays", () => {
+  const data = { items: ["a", "b"], rows: [{ n: 1, tag: "x" }] };
+
+  it.each([
+    ["add", "/items/-", ["a", "b", "z"]],
+    ["add", "/items/1", ["a", "z", "b"]],
+    ["add", "/items/2", ["a", "b", "z"]],
+    ["replace", "/items/0", ["z", "b"]],
+    ["replace", "/items/-", ["a", "b"]],
+    ["replace", "/items/2", ["a", "b"]],
+    ["add", "/items/3", ["a", "b"]],
+    ["add", "/items/-1", ["a", "b"]],
+    ["replace", "/items/1.5", ["a", "b"]],
+    ["replace", "/items/x/y", ["a", "b"]],
+  ] as const)("%s %s gives %j", (op, path, items) => {
+    expect(applyJsonPatch(data, [{ op, path, value: "z" }]).items).toEqual(items);
+  });
+
+  it("writes and removes inside an array's element, and ignores an element that is not there", () => {
+    const set = (path: string) => applyJsonPatch(data, [{ op: "replace", path, value: 2 }]).rows;
+    expect(set("/rows/0/n")).toEqual([{ n: 2, tag: "x" }]);
+    expect(set("/rows/1/n")).toEqual(data.rows);
+
+    const remove = (path: string) => applyJsonPatch(data, [{ op: "remove", path }]);
+    expect(remove("/items/0").items).toEqual(["b"]);
+    expect(remove("/rows/0/tag").rows).toEqual([{ n: 1 }]);
+    for (const path of ["/items/2", "/items/-", "/items/-1", "/rows/1/n", "/rows/0/nope", "/nope/0"]) {
+      expect(remove(path), path).toEqual(data);
+    }
+    expect(data).toEqual({ items: ["a", "b"], rows: [{ n: 1, tag: "x" }] });
+  });
+
+  it("decodes ~0 and ~1, and ignores a path without a leading slash or one that would replace all of $data", () => {
+    const next = applyJsonPatch({}, [
+      { op: "add", path: "/a~1b/c~0d", value: 1 },
+      { op: "add", path: "loose", value: 1 },
+      { op: "replace", path: "", value: 1 },
+    ]);
+    expect(next).toEqual({ "a/b": { "c~d": 1 } });
+  });
+});
+
+describe("dslValueToJson", () => {
+  it.each([
+    [{ kind: "string", value: "s" }, "s"],
+    [{ kind: "ident", value: "ok" }, "ok"],
+    [{ kind: "number", value: 3 }, 3],
+    [{ kind: "boolean", value: false }, false],
+    [{ kind: "null" }, null],
+    [{ kind: "list", items: [{ kind: "number", value: 1 }, { kind: "null" }] }, [1, null]],
+    [{ kind: "pointer", segments: ["a", "0"] }, "/a/0"],
+    [{ kind: "var", root: "ui", path: ["tab", "id"] }, "$ui.tab.id"],
+    [{ kind: "ref", target: "s1" }, "@s1"],
+    [{ kind: "ref", target: "s1", prop: "badge" }, "@s1.badge"],
+    [{ kind: "call", name: "emit", args: [] }, "emit"],
+  ] as const)("turns %j into %j", (value, json) => {
+    expect(dslValueToJson(value as unknown as Parameters<typeof dslValueToJson>[0])).toEqual(json);
   });
 });
