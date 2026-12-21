@@ -2,7 +2,7 @@
 
 How the [design base](README.md) gets built, as a series of pull requests. Each one is mergeable on its own, leaves the app working, and meets the definition of done in [`../development.md`](../development.md): tests, screenshots in Mocha and Latte at 1440×900 compared with the canvas, and a `/design-review` pass. From phase 0a on, vc lives in this repository and every PR goes to `snuffish-labs/moonvane`.
 
-Every step that changes a view names its board (the README's view table), and is ticked only when the build matches
+Every step that changes a view names its board (the README's view list), and is ticked only when the build matches
 that board or the PR lists what is left. Steps ticked before 2026-12-16 were checked for behaviour, not look; the
 gaps found then are in the *Match the mockups* items under M1.
 
@@ -18,11 +18,17 @@ when Snuffish asks for it; until then it stays here, on the canvas and in the RE
 ### 1. Tokens and the Spark (`/ds-make`) ✓
 
 - ✓ `src/ui/tokens.css`: every role in `DESIGN.md` for Mocha and Latte, type scale (with `--text-3xl`), spacing, radii, `--code-*` syntax roles. Theme follows the system through `color-scheme`; the manual override is `nativeTheme.themeSource`, set from Settings in M2.
+
 - ✓ A contrast test in vitest over the pairs in `DESIGN.md`, so a Latte change that drops below AA fails CI.
+
 - ✓ A test that fails on hex or Catppuccin names used outside `tokens.css`, so rules stay on role tokens.
+
 - ✓ Figtree and JetBrains Mono bundled with `@fontsource`.
+
 - ✓ The Spark as one SVG component, the four spinners in CSS, reduced-motion fallback.
+
 - ✓ Icon assets: 1024 master, `.icns`, Latte appearance, menu-bar template image, Dock state variants.
+
 - ✓ Base components: button, card, question card, status pill, status ring, pane, session row, key chip, draft comment, diff line, file row.
 
 ### Phase 0: Klådler takes over orchestration
@@ -32,68 +38,90 @@ every test green. M1 builds on it.
 
 - ✓ **0a. One repository.** vc moves in as `packages/vc`; its CI (unit and end-to-end) runs here. No code changes.
   vc's history was left squashed (PR 10); it stays in the `snuffish/visual-companion` repository.
+
 - ✓ **0b. The core.** The SDK session and its billing checks, the transcript, cards, subagents, history and the
   session switch rules move to `packages/core`; vc's server uses them, so vc behaves exactly as before (PRs 24–35).
   The runner, switcher and settings stay in vc's Hub until 0d: the one session API is designed there, against its
   first real caller (Snuffish, 2026-12-15).
+
 - ✓ **0c. The feature contract.** vc's screens, compare, contracts, Live, surfaces, records, the mixed-pick gate and
   `/vc:*` skills register with a session as one `Feature`: MCP servers, hooks, a prompt append and a plugin folder.
   Written for vc only. Panes join the contract in 0d, when Klådler has a renderer to put them in. Features are
   packages in this repository, not runtime plugins ([decision 0007](../decisions/0007-features-are-packages.md)).
+
 - ✓ **0d. Klådler runs sessions.** The core gets one session API (agent, transcript, cards, settings and switching
   behind it), built for the `utilityProcess` that runs it. Main starts each session in a `utilityProcess` with the core and the vc feature;
   the renderer shows Klådler's chat and cards with vc's panes, which the feature contract gains here. `vc-protocol.ts` and the card socket retire, and so do vc's own server, browser app, `vc` command and `vc mcp`.
   Five PRs or more, each leaving the app working:
+
   - ✓ **0d1. A session host in a `utilityProcess`.** Main forks vc's session (server, Hub, core `Agent` with the vc
     feature) with `utilityProcess.fork` instead of spawning `bin/vc`. The window and cards work as before.
+
   - ✓ **0d2. Cards over a `MessagePort`.** The host posts core `Card`s to main and takes answers back on a port; the
     `CardWatcher` WebSocket and `vc-protocol.ts` retire.
+
   - ✓ **0d3. The session API.** The window's page reaches its session over a port from main (`MessageChannelMain`)
     instead of a WebSocket, carrying the Hub's own typed messages. Snuffish chose to reuse the Hub's protocol over a
     new core `Session` class (2026-12-15); one comes only if a second caller needs it.
+
   - ✓ **0d4. Klådler's renderer.** A React renderer with a typed preload bridge to the session; it shows the chat and
     cards (moved from vc's `web/chat`) and vc's panes, which join the feature contract. The window loads it instead
     of vc's URL. Screens keep their own loopback ports (decision 0002). Four PRs:
+
     - ✓ **0d4a. The page comes from Klådler** ([decision 0008](../decisions/0008-page-from-kladler.md)). The window loads vc's built page from Klådler's own `app://` scheme,
       with the same content security policy vc sends, instead of vc's loopback URL; vc's server keeps only screens,
       Live and `vc show`. The Live port today lets in only same-site frames from 127.0.0.1, so it learns to trust
       Klådler's page by a per-launch key that main puts on the page's own frame loads. Smoke test: the page's origin is `app://`, chat, a screen and Live still work.
+
     - ✓ **0d4b. Klådler's renderer root.** `src/renderer` is Klådler's own build, served on `app://kladler`; it mounts
       vc's session view, which `packages/vc` exports as `visual-companion/session-view`. The window keeps its native
       title bar until step 2 draws Klådler's chrome.
+
     - ✓ **0d4c. Chat and cards in Klådler.** The chat, composer and the approval, question and trust cards move from
       vc's `web/chat` into the renderer, on the base components from step 1. vc's view keeps its panes. Three PRs,
       each with Mocha and Latte screenshots and `/design-review`:
+
       - ✓ **0d4c1. Session state in the renderer.** The session's connection, its reduced state and the chat stream
         are one `Session` object outside React, which Klådler's renderer makes and owns, one per window, and hands to
         vc's view (`createSession`, `mountSessionView(el, session)`); vc's own page makes its own. The code stays in
         vc's web folder until 0d4c2 and 0d4c3 move the views that read it.
+
       - ✓ **0d4c2. The chat in Klådler.** The message list and composer (`⌘L`) render from Klådler beside vc's stage,
         on Mocka components; vc's view stops drawing its chat column. vc's chat is about 1,300 lines that must pass
         Klådler's stricter tsconfig, Biome and Knip as they move, so three PRs:
+
         - ✓ **0d4c2a. Messages.** A message, its markdown, code blocks, images, tool progress and notices as Klådler
           components in `src/renderer/chat`, with tests and gallery entries; nothing uses them in the window yet.
           Three PRs:
+
           - [x] **0d4c2a1. Chat text.** Claude's Markdown, code blocks with Preview and Copy, and the file preview
             dialog, on ui-sdk's Dialog and Tabs (decision 0004) and TanStack Markdown.
+
           - [x] **0d4c2a2. Claude's turn.** Claude's side of a message from the session's chat stream: replies
             (the final one with Preview), thinking, and tool lines with their status marks, three or more folded.
+
           - [x] **0d4c2a3. The user's message.** The user's text with its code blocks, pasted images and their viewer,
             `!` command output and notices.
+
         - ✓ **0d4c2b. The composer.** Text, pasted images, slash commands and `⌘L`, as a Klådler component, the same.
           Two PRs; `⌘L` comes with the chat column, which owns the window's keys:
+
           - [x] **0d4c2b1. The message box.** Enter to send, new lines, ``` blocks, the `/` command menu, `!` shell
             mode, and Arrow Up and Down through sent messages.
+
           - [x] **0d4c2b2. Pasted images.** Paste or drop images: scaled to Claude's limits, shown as removable
             thumbnails, sent with the next message.
+
         - ✓ **0d4c2c. The chat column.** Klådler renders the column from the window's `Session` (`useChat` on its chat
           stream) beside vc's stage, and vc's view drops its own; subagents stay in vc's view until 0d4d. vc still
           lays out the window until 0d4d (drawer, phone tabs, the screen's Send sharing the draft), so the column
           goes into vc's layout through one slot rather than beside it. Two PRs:
+
           - [x] **0d4c2c1. The chat log.** The message list from a session's messages (`ClaudeTurn`, `UserMessage`,
             `SessionNote`), following new output only while the reader is at the bottom, the Working line (the
             region's one Twinkle spinner, phase, elapsed time and Stop) and the empty chat's starter chips, as
             Klådler components with tests and gallery entries.
+
           - [x] **0d4c2c2. The chat slot.** vc's session view takes a `chat` render function from Klådler, typed in
             `session-view.api.d.ts`: vc hands it what it still owns (the draft and its setter, so the screen's Send
             and quotes keep working, `send`, busy and live state, slash commands, the attachments, the messages
@@ -102,45 +130,62 @@ every test green. M1 builds on it.
             for now, because the screen's Send and the strip's unread count read the same stream; it moves with
             the layout in 0d4d. vc's own `Rail` and chat components stay only for its browser page, and go with it
             in 0d5.
+
       - ✓ **0d4c3. Cards in Klådler.** Approval, question and trust cards render from Klådler on the step 1
         `Card` and `QuestionCard`, answered over the same session; vc's card views go. Two PRs:
+
         - [x] **0d4c3a. Approval and trust cards.** vc's chat slot hands Klådler the open cards as data and an
           `answer` function; Klådler's `Approval` and `FolderTrust` render them on `Card`. Question cards still
           render through vc's prompt, which the slot passes as a render function until 0d4c3b.
+
         - [x] **0d4c3b. The question card.** `QuestionCard` grows what `AskUserQuestion` needs (several questions in
           steps, an Other answer, option previews in a sandboxed frame) and renders in the chat; vc's question
           prompt and card views go from the slot.
+
     - **0d4d. Panes join the feature contract.** Moved into M1 steps 2 and 3 (Snuffish, 2026-12-16): the pane
       contract and the window's layout are built once, against the real window (title bar, sidebar, sessions) and
       step 3's one pane model, instead of first rebuilding today's chat-and-stage layout. Until then vc's session
       view lays out the window, with Klådler's chat and cards in its slot.
+
   - ✓ **0d5. vc retires as an app.** Its browser entry, `vc` command and `vc mcp` go; its end-to-end tests move to the
     renderer. Three steps, the tests first so nothing goes untested while the entry goes:
+
     - [x] **0d5a. Klådler starts the session host itself.** Main forks vc's session host module with its options
       (folder, ports, the page origin and Live key) instead of running `bin/vc` and reading its
       `Visual Companion: <url>` line. The `vc` launcher is left only for the terminal until 0d5c.
+
     - [x] **0d5b. vc's end-to-end tests drive Klådler's page.** The harness serves `dist/renderer` and hands the page
       its session through an in-process bridge to a Hub tab (as the session port does), not `/ws`. Tests of the
       chat and cards now meet Klådler's; the rest keep their checks. One PR per lane of tests if it runs long.
+
     - ✓ **0d5c. The browser app goes.** vc's browser entry (`main.tsx`, `index.html`), `/ws`, the `vc` command and
       its subcommands, `vc mcp`, its old `desktop/` shell and their tests and docs go. Decision 0002 already
       retires them; `docs/architecture.md` and vc's docs say so. Mostly deletions, so four PRs by what goes:
+
       - [x] **0d5c1. `vc mcp` goes.** Its MCP server, the MCP App card runtime and its build, and the inbox that
         handed its cards to a running vc through `vc show`'s route. First, because it uses that route.
+
       - [x] **0d5c2. The terminal subcommands go.** `vc show` (its `/api/show` route and run files), `vc doctor`,
         `vc decisions`, `vc why` and `vc check`, with their tests. The decision log and records they read stay:
         the session's own tools and panes use them.
+
       - ✓ **0d5c3. The browser page and the launcher go.** Two PRs, because the page's WebSocket is what vc's page
         tests and the docs screenshots still talk to:
+
         - [x] **0d5c3a. The launcher.** `bin/vc`, `install.sh`, `--open`, `--dev` and its reloads, and the old
           `desktop/` shell (it ran `bin/vc`), with the launcher in Klådler's packaging.
+
         - ✓ **0d5c3b. The page.** Three PRs, server first, so the page never loses its only way to a session:
+
           - [x] **0d5c3b1. The app port.** The app port, its page, assets and `/ws` go, and the host runs only with
             Klådler's port; the e2e harness and `docs:screenshots` serve `dist/renderer` themselves. Screen frames
             and Live keep their listeners.
+
           - [x] **0d5c3b2. The page's entry.** vc's `main.tsx`, `index.html` and app build, and the page's WebSocket
             fallback; vc's page tests give the session a fake socket instead of stubbing `WebSocket`.
+
           - [x] **0d5c3b3. vc's own chat.** The chat column and cards vc's view draws when Klådler passes no chat slot.
+
       - [x] **0d5c4. The docs.** vc's README, guide and architecture rewritten for a feature package of Klådler.
 
 ## M1 · Daily driver
@@ -156,32 +201,46 @@ mockup-vs-build side-by-side (rule 13 in `AGENTS.md`). The full list of gaps is 
 - ✓ **MM1. Title bar and status bar** (*Answer from the queue*, *Review a screen*): breadcrumb with status ring,
   ⌘K search field, waiting pill, theme toggle; status bar says what the session does, then model · effort · context
   (PR 174).
+
 - ✓ **MM2. Sidebar rows and the empty list** (*Answer from the queue*, *First run*): the session's title, not its
   folder; usage at the sidebar's foot; the dashed drop target (PR 184).
+
 - ✓ **MM3. Session view** (*Review a screen*): chat 360px beside the stage, docked inspector, the stage header, no
   floating vc toolbars, screens in the app theme (PRs 182, 192, 197, 200, 202, 205, 213; the whole chat with no
   screen, 284). Left: the board's Split ⌘\ waits on its Ideas item, and the stage title is the screen's own title,
   not the topic's name.
+
 - ✓ **MM4. New session sheet** (*Start a session*) and **home** (*First run*).
+
   - ✓ **MM4a. The sheet:** projects with session counts, Claude Code's modes, Cancel and the trust line (PR 186),
     and the model, passed at launch (PR 189).
+
   - ✓ **MM4b. Home's composer:** mode and model under the box, "Start here" on each folder, "Resume a CLI
     session" (⇧⌘O, opens History), and a folder dropped on home becomes its folder (PR 194).
+
   - ✓ **MM4c. Setup checks** at the sidebar's foot on home: Claude Code found and signed in, Visual Companion
     ready, how alerts arrive.
+
 - ✓ **MM5. Needs you** (*Answer from the queue*), **Review** (*Review changes*) and **Pull requests** (*Pull
   requests inbox*), one PR each (PRs 176, 173, 177). Gaps the data can't fill yet are each PR's Follow-ups.
+
 - ✓ **MM6. Settings** (*Settings · Appearance*, *Settings · Needs you*, page F settings boards).
+
   - [x] **MM6a. The frame:** each section's icon, the boards' order (Accounts after Permissions), "Saved as you
     change" with the file's path, and Klådler · About at the list's foot.
+
   - [x] **MM6b. Appearance:** Text size ✓ (a zoom on every window; Custom takes any percent from 75 to 150), Dock icon ✓ (Auto, Mocha, Latte), Reduce motion ✓ (System, On: Chromium can't force it off), Working spinner ✓ (Twinkle, Orbit, Still), Density ✓
     (Comfortable, Compact: `--density-compact`), Code font ✓ (JetBrains Mono, System), Accent ✓ (Catppuccin's seven).
+
   - [x] **MM6c. General:** Launch at login ✓, Open at launch ✓, the `kladler` command ✓ (`kladler .`, Dock folder drop,
     Dock "New session in ▸", and window-wide folder drop); updates and language wait for their features.
+
   - [x] **MM6d. Needs you & alerts and Accounts**: on/off rows drawn as the boards' switch ✓; then, as their boards, the rows whose features exist (what counts, the
     bounce, sound, quiet hours; what Claude can read per account). Left for features that don't exist yet: Done unseen,
     Work item text, Pipeline logs, Teammates' comments in Activity; Order, Sound and Quiet hours as select menus.
+
   - ✓ Visual Companion's section went with vc ([decision 0033](../decisions/0033-agui-dsl-surfaces.md)).
+
 - ✓ **MM7. Board renders and `npm run compare`**: the boards rendered to PNG in the repo (`docs/design/boards`), a
   script that shoots the build with the same example data and writes side-by-sides, uploaded by CI with each PR.
   Today it covers First, C-queue and V-PRs; boards that need a running session (C-session, C-new, V-Review) or the
@@ -192,17 +251,22 @@ mockup-vs-build side-by-side (rule 13 in `AGENTS.md`). The full list of gaps is 
 - ✓ **2a. The session manager.** One `utilityProcess` per session in the main process on top of phase 0, with start,
   stop and restart, feeding a shared state store, and the IPC the renderer needs to list, select and start sessions.
   Architecture doc updated for the session model.
+
 - ✓ **2b. The window's chrome.** Klådler's renderer draws the window around the session view. Three PRs, the first
   needing nothing from 2a:
+
   - ✓ **2b1. Title bar, sidebar and footer.** A hidden-inset title bar (the traffic lights inside its 40px bar on
     macOS), the 240px sidebar with `SESSIONS` and a three-line row per session (⌘1–9 select, Ctrl off a Mac), the
     selected session's view beside it and the footer. Until 2a, the one row is the window's own session, read from
     its state.
+
   - ✓ **2b2. Every session in the window.** A row for each session main runs (Starting and Stopped from its process,
     then its own state), each with its own vc `Session` (`createSession(id)`) and view, kept mounted and hidden
     while another shows, so switching keeps screens and chat as they were.
+
   - ✓ **2b3. The home composer.** "What should Claude work on?" with the folder chip, mode and model chips and Start
     (⌘↵); folders from the Claude Code history; shown whenever no session is open. Starts a session through 2a.
+
 - ✓ A screenshot script (Playwright against the built renderer, as vc's `scripts/screenshots.ts` does) for every view in Mocha and Latte at 1440×900, and an axe-core check of the same views in CI that fails on serious or critical issues.
   ✓ **2c:** `npm run test:visual` does this for the component gallery; each view of the renderer joins it as it lands.
   The Settings window joined it (each section), then the main window with no session running: home, Needs you,
@@ -215,18 +279,23 @@ mockup-vs-build side-by-side (rule 13 in `AGENTS.md`). The full list of gaps is 
 
 - ✓ 3a. vc's panes on Mocka role tokens: vc's web app imports `src/ui/tokens.css`, Figtree and JetBrains Mono, and
   maps ui-sdk's roles onto Mocka's. CSS only.
+
 - ✓ Screens Claude makes pick the tokens up (replaces the theme hook and embedded mode: vc's panes now render in
   Klådler's renderer). vc's `frame.css` imports `src/ui/tokens.css` and maps the frame's own names (`--bg-primary`,
   `--text-primary`, …) onto Mocka roles; a screen is Latte, and Mocha under the pane's Dark switch.
+
 - ✓ **3b. One pane model.** vc's `pane-view.ts` already decides which of its panes shows; this step hands the layout to
   Klådler. Two PRs; the contract and Klådler's own layout moved to the Ideas list (Snuffish, 2026-12-16):
+
   - ✓ **3b1. `⌘L` for the message box** (was ⌘K, which the palette takes in M2).
+
   - ✓ **3b4. Hidden sessions stay alive.** Each session view's hotkeys are scoped to it, so the window can keep every
     session's view mounted and switching no longer reloads a session's panes.
 
 ### 4. Needs you
 
 - ✓ Cross-session Needs you queue: one open card, answer, skip, `aria-live` announcements, ⌘0 and ⌘J.
+
 - ✓ Dock badge and one bounce.
   ✓ **4a:** the queue in main (`src/needs-you.ts`): every session's cards in arrival order, ⌘J's next card, answers
   routed to the card's session, the Dock badge from its length and one bounce when it fills. The renderer's queue
@@ -254,20 +323,28 @@ mockup-vs-build side-by-side (rule 13 in `AGENTS.md`). The full list of gaps is 
 - ✓ **6a. The diff.** `snapshot` and `diffSince` in main (`src/diff.ts`): any point in a session as a git tree, untracked files
   included and the user's index untouched, and the diff from it as files, hunks and numbered lines
   ([decision 0009](../decisions/0009-diff-snapshots.md)).
+
 - ✓ **6b. The Review tab.** Per session (⇧⌘R), on step 2's window and session manager.
+
   - ✓ **6b1. Diffs over IPC.** Main keeps each session's starting point and answers `moonvane.review.diff` for Whole
     session and Branch vs main.
+
   - ✓ **6b2. The view.** `ReviewView`: the file list with "n of m viewed" (a viewed file folds), a unified diff that
     scrolls sideways, the scope picker, and its loading, empty and git error states. The window mounts it on the
     selected session with ⇧⌘R once it shows several sessions.
+
   - ✓ **6b3. Syntax colours** in the diff's lines, by DESIGN.md's `--code-*` roles, read line by line without a
     library ([decision 0010](../decisions/0010-own-syntax-colours.md)).
+
   - ✓ **6b4. This turn.** The session's host posts `turn` when Claude starts one; main keeps the folder as it was
     then.
+
 - ✓ **6c. Comments.**
+
   - ✓ **6c1. Drafts and the verdict.** Line comments as drafts (the + beside a line); Approve (⌘↵) / Request changes
     (⇧⌘↵) sends them to the session as one message, and main keeps the folder as it is then for Since my review,
     now the default scope. `ReviewView` takes the session's `send`.
+
   - ✓ **6c2. From the chat.** The in-chat approval card's Review this turn opens this view scoped to This turn; drafts
     and viewed marks stay.
 
@@ -275,7 +352,9 @@ mockup-vs-build side-by-side (rule 13 in `AGENTS.md`). The full list of gaps is 
 
 - ✓ **7a.** One log file per process, rotated by size, and a "Reveal logs" menu item: main and vc so far
   ([decision 0005](../decisions/0005-own-log-files.md)). Each session's process has its own file since 7b.
+
 - ✓ **7a.** Errors that reach the user carry a short id that is also in the log.
+
 - ✓ **7b.** A session process that dies is shown as stopped with its last state, never lost silently. Open cards are settled
   the same way vc's pending work is today. Done: a died session stays listed as stopped with its exit code and the end
   of its stderr (2a), its cards leave Needs you, each session logs to `session-<id>.log`, and a restart resumes its
@@ -290,7 +369,9 @@ Asked for by Snuffish on 2026-12-16, to test the app by hand and send what they 
   marks with numbered notes, "What happened?", and the context Claude needs (the view, version and commit, sessions,
   the end of `main.log`) with the home folder as `~` and tokens taken out. Send saves a folder under
   `userData/feedback`: `feedback.md`, the marked `screenshot.png` and `context.txt`.
+
 - ✓ **F2. Pen and Arrow** marks, and ⌘Z.
+
 - ✓ **F3. The issue.** Send also files an issue in `snuffish-labs/moonvane` labelled `feedback` with the person's `gh`
   sign-in, its screenshot stored on the repository's `feedback` branch. Without `gh`, or when it fails, the folder is
   still saved and the status bar says why.
@@ -301,109 +382,164 @@ Built after M1 has been used for a while, in the order Snuffish misses them.
 
 - ✓ **Palette and history:** ⌘K across sessions, screens, decisions, commands and Settings rows; History (⌘Y) with
   search over titles, transcripts and screens, reopen and continue.
+
   - ✓ **H1.** History (⌘Y, at the sidebar's foot): Claude Code's past sessions in every project, searched by title,
     folder and transcript, and Reopen (in the window's session already going on with it, else a new one resuming
     it in its folder).
+
   - ✓ **P1.** The palette (⌘K): the cards that wait, the sessions and the window's commands, searched by every
     word, ↑ ↓ ↵.
+
   - ✓ **P2.** Every Settings row in the palette, opening Settings at that row.
+
   - ✓ **H2.** History, the rest: ✓ preview with summary and transcript match, the filters (✓ Sessions, with All mixing sessions, screens and records newest first, ✓ Screens with each session's count and a row per screen that reopens its session, ✓ Decisions with each session's count and a row per record that reopens its session,
     ✓ This project), ✓ Continue in a new session (⌘↵), ✓ Back to CLI (copies `claude --resume` for a terminal), ✓ Archive (hidden in History until restored; transcripts stay); ✓ screens and decisions in the palette (a "Screens and decisions" group whose rows reopen their session).
+
 - ✓ **Review, the rest:** ✓ viewed state per file and blob, kept per session while the window lives, with "changed"
   on a file Claude edits after you viewed it (the scopes came in M1 step 6); ✓ V marks a file viewed; ✓ show more
   lines (the unchanged lines between hunks, read by blob id over `moonvane.review.lines`); ✓ split diff (Unified/Split, comments stay on their side's line); ✓ revert one hunk (in a changed file, after asking; `moonvane.review.revert`).
+
 - **Settings:** the ⌘, window with search and the sections from the Settings map, plus Accounts. Klådler settings in
   one `settings.json`; Sessions and Permissions read and write Claude Code's own settings files. The `?` shortcuts
   sheet.
+
   - ✓ **S1.** Klådler's `settings.json`, the Settings window (⌘,) with its section list and search, and its first
     row: Appearance › Theme (System, Mocha, Latte).
+
   - ✓ **S2a.** Sessions: the default model and permission mode, read from and written to Claude Code's
     `~/.claude/settings.json` (its other keys and file mode kept).
+
   - ✓ **S2b.** Permissions: Claude Code's user rules (allowed without asking, always ask, never allowed), searchable,
     with Remove. Project rules and the default effort (Claude Code keeps it per model) are left for later.
+
   - ✓ **S3a.** The trust card's "Remember for this folder", kept in Klådler's settings with a fingerprint of the
     folder's settings ([decision 0011](../decisions/0011-remembered-trust.md)).
+
   - ✓ **S3b.** Permissions › Trusted folders: the remembered folders, with Forget.
+
   - ✓ **S4.** The `?` shortcuts sheet: the window's keys and the session view's (as the user bound them), by
     where they work, with search. Rebinding stays in vc's own sheet (the session's ⌨) until Settings › Keyboard.
+
   - **S5.** The other sections' rows as their features land (Needs you, Projects, Keyboard, Visual Companion,
     Advanced, Accounts).
+
     - ✓ **S5a.** Keyboard: ⌥⌘J from any app on or off, and the window's own keys listed and found by the search.
       Rebinding stays in the Ideas list.
+
     - ✓ **S5b.** Needs you & alerts: notifications, the badge on the app icon (and the Dock bounce), and the menu-bar
       status ring, each on or off.
+
     - ✓ **S5c.** Advanced: Reveal logs and Copy diagnostics, as Help's menu has them. Ports, export and import, flags
       and Reset wait for a need.
+
     - ✓ **S5d.** Projects: the folders Claude Code worked in, newest first, each with the model and mode it sets for
       itself and the file that sets them, found by the search.
+
     - ✓ **S5e.** Projects: change a project's model and mode, in its `.claude/settings.local.json`; Not set leaves it
       to the project's shared settings, then your defaults.
+
     - ✓ **S5f.** Visual Companion: the theme screens open in and how their options sit, vc's own preferences. The
       board's rows (docked or floating inspector, how many screens are kept, phone preview, decisions on screens)
       have no vc option behind them yet, and the phone layout retires (page G); each comes with the vc feature it
       sets. Projects' Accent, first message and Azure DevOps project wait the same way.
+
 - ✓ **Session menu:** model, effort, mode, compact, rename, archive; the subagents panel.
+
   - ✓ **SM1.** At the title bar's end, the shown session's model, effort and mode, changed from a popover; they apply
     from Claude's next reply, and a refused change snaps back.
+
   - ✓ **SM2.** Reset to my settings (Claude Code's own model and effort, and its `defaultMode` unless it is one
     Klådler doesn't set), Compact context (sends `/compact`, as the chat's slash menu does).
+
   - ✓ **SM3.** Rename (⌘R) and Archive (⌘⌫), kept by main: the name lasts across launches, and an archived session
     leaves the sidebar and the sessions a launch brings back, but History can reopen it. The View menu's Reload goes,
     since its ⌘R would win over the page's.
+
   - ✓ **SM4a.** Klådler's own subagents bar and panel on Mocka (⇧⌘A), from the session's subagents that vc's view
     hands the chat column: each agent's task, tool, time and tokens, Stop, and a note to Claude with pinned steps.
+
   - ✓ **SM4b.** Stop all (⌘. in the panel, where vc's own ⌘. Stop Claude is paused) and the bar's waiting count
     ("1 waiting"): an approval or question card says which subagent asked (`agent`, from the SDK's `agentID`), waits
     in the chat and Needs you like any other, and is denied when that subagent is stopped.
+
 - ✓ **Cost and usage:** tokens and spend per session and per day from the SDK's usage data; the usage popover, a
   warning threshold in Settings and the limit banner.
+
   - ✓ **U1.** The footer's 5-hour and weekly meters, read from every session's rate-limit reports (the latest
     window wins), opening a popover with reset times and each session's tokens and estimated spend.
+
   - ✓ **U2.** The limit banner, across the window under the title bar: at a refused window, sessions pause until it resets; reading, reviewing and answering
     still work.
+
   - ✓ **U3a.** The warning level in Settings › Needs you & alerts (Off, 50, 80 or 90%, default 80): a meter past it
     turns amber, as it does when the plan warns.
+
   - ✓ **U3b.** Spend per day, kept by main across launches (`spend.json`, a week), in the popover's By day.
+
 - ✓ **Needs you, the rest:** filters, the 8s outbox with Undo, ⇧⌘J; the menu-bar status ring with its answer panel.
+
   - ✓ **N1. The outbox.** An answer in Needs you waits 8s, folded to a Sending row with Undo (U), before it is sent;
     closing the window sends what is waiting.
+
   - ✓ **N2. Filters and keys.**
+
     - ✓ **N2a.** Chips All, Questions, Approvals (trust prompts count as approvals) with counts; J/K open the next
       and previous card, S skips round. The Screens chip comes when screens join the queue.
+
     - ✓ **N2b.** 1–9 picks an option in the open question (each shows its number), ⇧R the recommended one, ⌘↵
       answers from anywhere in the view; ↵ opens a focused folded row; / focuses the filters.
+
   - ✓ **N3. From anywhere.**
+
     - ✓ **N3a.** ⌥⌘J (Ctrl+Alt+J elsewhere), held system-wide, brings the window forward on the next waiting card;
       the `?` sheet lists it and Needs you's single keys.
+
     - ✓ **N3b.** The menu-bar status ring with a panel to answer while minimised.
+
       - ✓ **N3b1.** The menu-bar Spark with the count of waiting cards (beside it on macOS, in the tooltip
         elsewhere) and a menu: each card under its session with the answers one click gives (as its notification
         has), and Open in Needs you.
+
       - ✓ **N3b2.** The answer panel: the oldest card itself, answered in a small window under the Spark (a click
         on macOS, Answer in a panel in the menu elsewhere), with how many more wait and Open Klådler.
+
 - ✓ **Sessions that survive:** open sessions come back on launch, each resumed in place with `--resume`, kept in
   `open-sessions.json` in the profile; copy-diagnostics (Help menu: versions, sessions with their errors, the end of
   main's log).
+
 - **Keyboard flow** (canvas page *J · Keyboard flow*: *Space leader*, *Hints*, *Command line*;
   [decision 0016](../decisions/0016-vim-style-keys.md)): asked for by Snuffish on 2026-12-16, a Neovim user, to move
   through the window with only the keyboard. Every ⌘ key stays; these add a normal mode on top.
+
   - [x] **K1. Focus goes where you go.** Picking a view puts focus in it (the open card, the first or picked row,
     the message box); Esc leaves a text field for its view; the status bar's mode chip (NORMAL, INSERT).
+
   - [x] **K2. j/k lists.** j/k (and ↑ ↓), gg/G and ↵ in the sidebar, History and the pull request list.
+
   - [x] **K3. The Space leader.** The which-key panel at the view's foot, its keys, and h/l to focus the pane on the
     left or right.
+
   - [x] **K4. Hints.** f labels everything you can click in the window or the open sheet; vc's F (maximize) moves
     to Z.
+
     - [x] K4a. vc's maximize moves from F to Z.
+
     - [x] K4b. f shows hints.
+
   - [x] **K5. The command line.** : at the status bar, completing the palette's commands and sessions.
+
   - [x] **K6. Settings › Vim** (board *4 · Settings › Vim*, tracking issue
     [#332](https://github.com/snuffish-labs/moonvane/issues/332)).
+
     - [x] K6a. Vim keys on or off, the mode chip, hint letters and wrap at the ends
       ([#327](https://github.com/snuffish-labs/moonvane/issues/327)).
+
     - [x] K6b. A second way to leave a text field: jk, jj or Ctrl-[ ([#328](https://github.com/snuffish-labs/moonvane/issues/328)).
+
     - [x] K6c. The leader's panel after a pause ([#329](https://github.com/snuffish-labs/moonvane/issues/329)).
+
     - [x] K6d. h and l between panes without Space ([#330](https://github.com/snuffish-labs/moonvane/issues/330)).
+
     - [x] K6e. Rebind the leader, hint and command keys, and the key map file
       ([#331](https://github.com/snuffish-labs/moonvane/issues/331)); this is the rebinding idea below.
 
@@ -416,64 +552,97 @@ Post.
    ([decision 0007](../decisions/0007-features-are-packages.md); the app-area contract waits, as R3 says). Accounts (sign in with `az login` or a token kept with Electron `safeStorage`; pick orgs and repos); the
    PR inbox (⇧⌘P) with waiting on you, updated since your review and yours, with build and policy status; a PR opens
    in the same review view as step 6.
+
    - ✓ **R1.** Settings › Accounts signs in to Azure DevOps with a personal access token (kept by main, encrypted
      with `safeStorage`, never sent to a page) or the Azure CLI's own sign-in, and shows who you are, the
      organizations you can reach, and Sign out.
+
    - ✓ **R2.** `packages/azure-devops` and its sync process: main forks it with the sign-in and restarts it if it dies;
      it lists the open PRs where you review or are the author in every organization the sign-in reaches, every 5
      minutes, and Accounts says how the last sync went. Picking organizations and repos waits until the inbox shows
      them.
+
    - ✓ **R3.** The PR inbox (⇧⌘P, the sidebar's Pull requests with its count): waiting on you, updated since your
      review, yours, with build and policy status. The app-area contract planned here was never built; the PR
      inbox's main-side contract is the `AzureDevOps` class instead, from
      [Azure DevOps out of main](#azure-devops-out-of-main) ([decision 0027](../decisions/0027-azure-devops-class-and-core-helpers.md)).
+
      - ✓ **R3a.** The inbox's data for the window (`moonvane.pulls`): each synced pull request grouped as waiting on
        you, updated since your review (its branch moved after your vote, which main remembers), reviewed, or yours.
+
      - ✓ **R3b.** The inbox view, the sidebar's Pull requests entry and its count.
+
      - ✓ **R3c.** Build and policy status on each pull request (`checks`, from its policy evaluations).
+
    - ✓ **R4.** A PR opens in step 6's review view, its diff read from Azure DevOps.
+
      - ✓ **R4a.** The diff for the window (`moonvane.pulls.diff`, `moonvane.pulls.lines`): the latest iteration's
        files, their blobs cached in the profile, diffed as two git trees into the review view's `FileDiff`s.
+
      - ✓ **R4b.** Opening a PR from the inbox in the review view, read-only, with a link to it in Azure DevOps.
 2. ✓ **Claude's first read:** a read-only session on the PR branch writes a summary and a suggested file order.
    It runs in Klådler's own clone ([decision 0012](../decisions/0012-pr-clones.md)).
+
    - ✓ **F1.** The clone: one per repository in the profile, fetched with the Azure DevOps sign-in, and a worktree at the
      PR's source commit.
+
    - ✓ **F2.** The read-only session in that worktree, without the branch's project settings, asked for a summary and a
      file order it hands back as data. It runs on its own for each PR that waits on you, once per push, one at a time
      (Snuffish, 2026-12-16).
+
      - ✓ **F2a.** The read itself (`@moonvane/core` `firstRead`) and its process (`first-read-host`).
+
      - ✓ **F2b.** Main reads each waiting PR in turn, keeps the reads in the profile, and puts them in the inbox.
+
    - ✓ **F3.** The first read in the inbox's preview, and the review view's files in its suggested order.
 3. ✓ **Review and post:** draft comments only you see, teammates' threads inline and synced both ways, Post with a vote.
+
    - ✓ **T1.** Teammates' threads in the review view: each under the line it is on, the rest (the whole pull
      request, a file, a line the diff doesn't show) above the files, with its state.
+
    - ✓ **T2.** Your own draft comments on a pull request's lines (the + beside a line, as in a session's review), only
      you see them, kept per pull request in the window's own storage across reloads and launches. A draft written before
      the author's latest push waits above the files, since its line may hold other code now.
+
    - ✓ **T3.** Post: the drafts as new threads and replies, and a vote (Approve, Approve with suggestions, Wait for
      author, Reject; none preselected), sent to Azure DevOps only on Post.
+
      - ✓ **T3a.** Post… (⌘↵) in the review view: a sheet with the drafts written on the current push and a vote. Each
        draft goes out as a new thread on its line, then the vote; comments that didn't go out stay drafts.
+
      - ✓ **T3b.** Replies: a draft reply under a teammate's thread (Reply, ⌘↵ adds it), posted into that thread with
        the rest, whatever push it was written on.
+
    - ✓ **T4.** Claude's suggested comments from the first read as dashed drafts (A add, E edit, X discard, N next).
+
      - ✓ **T4a.** The first read also suggests comments on lines of the PR's files, kept with the read.
+
      - ✓ **T4b.** The review view shows them as dashed drafts only you see: A adds one to your drafts, E edits it first,
        X discards it, N goes to the next.
 4. ✓ **Chapters** (Snuffish, 2026-12-17; canvas page D board *5d*, PRV-Chapters; tracking issue [#455](https://github.com/snuffish-labs/moonvane/issues/455)): Claude's first read splits a pull request into chapters, and the review reads it one chapter at a time. The rest of page D stays an idea.
+
    - [x] **CH1.** The first read returns chapters (a title, a one-line story, what to check, its files, about how many minutes), every changed file in one; kept with the read ([#456](https://github.com/snuffish-labs/moonvane/issues/456)).
+
    - [x] **CH2.** The Chapters lens (⇧C) in the review view: the list beside the open chapter, [ ] between chapters, Read this chapter ↵ ([#457](https://github.com/snuffish-labs/moonvane/issues/457)).
 5. ✓ **Threads and Iterations tabs** (Snuffish, 2026-12-17; canvas page D boards *7* PRD-Threads and *8* PRD-Iterations; tracking issue [#460](https://github.com/snuffish-labs/moonvane/issues/460)): the review gets tabs Files, Threads and Iterations.
+
    - [x] **TT1.** The tab bar and the Threads tab: Open, Resolved, All and Mine; open, resolved and your drafts; the open thread with its lines and replies; Show in Files ↵; J/K, R.
+
    - [x] **TT2.** Resolve (X) and Won't fix, kept as drafts until Post, then sent after the comments and before the vote.
+
    - [x] **IT1.** The pull request's pushes for the window: who and when, the commits, files changed since the push before, and the one your vote was on.
+
    - [x] **IT2.** The Iterations tab: pushes newest first with FROM and TO (F, T), the picked push's commits, the files changed from FROM to TO and the threads on them.
+
    - [x] **IT3.** Open FROM → TO in Files (↵), or every change (A).
 6. ✓ **Claude's part** (Snuffish, 2026-12-17; page D boards *Overview*, *7*, *8* and V-PR's Ask Claude; tracking issue [#476](https://github.com/snuffish-labs/moonvane/issues/476)): Claude stays read-only, and anything it suggests is a draft only you see.
+
    - [x] **PC1.** "changed since": each thread knows the push it was written on, each push the files it changed.
+
    - [x] **PC2.** The Overview tab: Claude's first read and tags, where to look (its suggested comments), what changed by chapter, your review so far, Start with the riskiest file ↵, policies and reviewers.
+
    - [x] **PC3.** Claude's read of each push: what it changed, and whether it answers each open thread (Iterations; Threads with Turn into a reply), asked once per range.
+
    - [x] **PC4.** Ask Claude about this PR (⌘L): a read-only conversation in Klådler's clone at the walkthrough's foot; a comment it suggests can be added as your draft.
 
 ## M4 · Handoffs between phases
@@ -488,31 +657,49 @@ here they are HO, since H1 and H2 are History. Each step is one PR, and its issu
 first.
 
 - ✓ **HO0.** This section, decision 0017 and the glossary's words ([#293](https://github.com/snuffish-labs/moonvane/issues/293)).
+
 - ✓ **HO1 · Hand off by hand.** Usable on its own: any session can hand off to a fresh one.
+
   - ✓ **HO1a.** Write a handoff from a session: a fork of it fills the outline, Klådler adds its checks, and the file
     goes in `docs/handoffs/` ([#294](https://github.com/snuffish-labs/moonvane/issues/294)).
+
   - ✓ **HO1b.** The context meter in the session view's plan strip ([#295](https://github.com/snuffish-labs/moonvane/issues/295)).
     Hand off (⇧⌘H) joins the strip with HO1c, the sheet it opens, so it is never a dead control.
+
   - ✓ **HO1c.** The handoff sheet, opened by Hand off (⇧⌘H) on the strip and in the session menu: review, edit, Save
     only ([#296](https://github.com/snuffish-labs/moonvane/issues/296)). Start and the next session's settings come with HO1d.
+
   - ✓ **HO1d.** Start a fresh session from a handoff, with a link back ([#297](https://github.com/snuffish-labs/moonvane/issues/297)).
+
 - ✓ **HO2 · Plans and phases.**
+
   - ✓ **HO2a.** Read a plan's phases from `plan.md`, as a pure function ([#298](https://github.com/snuffish-labs/moonvane/issues/298)).
+
   - ✓ **HO2b.** Run a plan as phases: the plan strip and the Plan pane ([#299](https://github.com/snuffish-labs/moonvane/issues/299)).
     A done phase's row says Done; its session's tokens and its handoff link come with HO2c, which links handoffs to phases.
+
   - ✓ **HO2c.** Phase done: the `phase_done` tool, Klådler's checks and the card ([#300](https://github.com/snuffish-labs/moonvane/issues/300)).
     The note says what a fresh session starts with, not the board's "about 14k": Klådler can't know the handoff's size
     before it is written.
+
 - ✓ **HO3 · The chain.**
+
   - ✓ **HO3a.** One sidebar row per plan, moving to the newest phase ([#301](https://github.com/snuffish-labs/moonvane/issues/301)).
+
   - ✓ **HO3b.** Plans in History: the chain, its handoffs and tokens by phase ([#302](https://github.com/snuffish-labs/moonvane/issues/302)).
+
   - ✓ **HO3c.** Ask an earlier phase as a fork ([#303](https://github.com/snuffish-labs/moonvane/issues/303)).
     From the banner of a session started from a handoff; the Plan pane and History offer it with HO2b and HO3b.
+
 - ✓ **HO4 · Hands off on its own.**
+
   - ✓ **HO4a.** Settings › Sessions: what happens at a phase's end, the threshold, where handoffs are saved
     ([#304](https://github.com/snuffish-labs/moonvane/issues/304)).
+
   - ✓ **HO4b.** Start the next phase on its own, with Stop and Edit ([#305](https://github.com/snuffish-labs/moonvane/issues/305)).
+
   - ✓ **HO4c.** Suggest a handoff mid-phase past the threshold ([#306](https://github.com/snuffish-labs/moonvane/issues/306)).
+
   - ✓ **HO4d.** Hold the first auto-compact in a plan session: Hand off or compact? ([#307](https://github.com/snuffish-labs/moonvane/issues/307)).
 
 Left open, for the step that meets it: a plan here is `plan.md`'s headings (HO2a). Plan mode's plan and a GitHub issue
@@ -527,14 +714,19 @@ CI measures startup time, memory per session and the renderer's bundle size, eac
 Each step is one PR, and its issue's *Depends on* says what comes first.
 
 - ✓ **PB0.** This section, decision 0021 and the glossary's word ([#415](https://github.com/snuffish-labs/moonvane/issues/415)).
+
 - ✓ **PB1.** Startup budget from measured runs, with each run's numbers kept and shown in the job summary
   ([#416](https://github.com/snuffish-labs/moonvane/issues/416)).
+
 - ✓ **PB2.** Memory of main, the renderer and each session, with budgets
   ([#417](https://github.com/snuffish-labs/moonvane/issues/417)).
+
 - ✓ **PB3.** How startup and memory move over `main`'s last runs, reported in the job summary
   ([#418](https://github.com/snuffish-labs/moonvane/issues/418)).
+
 - ✓ **PB4.** A budget for the renderer's total JS and its largest chunk
   ([#419](https://github.com/snuffish-labs/moonvane/issues/419)).
+
 - ✓ **PB5.** The renderer's main chunk split under 500 kB, with PB4's budget lowered to match
   ([#420](https://github.com/snuffish-labs/moonvane/issues/420)).
 
@@ -549,25 +741,35 @@ sign-in, the threads and posting, and Klådler's clones. Nothing is pushed, post
 press for it. Each step is one PR, and its issue's *Depends on* says what comes first.
 
 - ✓ **YP0.** This section, decision 0023 and the glossary's words ([#466](https://github.com/snuffish-labs/moonvane/issues/466)).
+
 - ✓ **YP1.** The author view: a pull request from Yours opens it, with the reviewers' open threads as cards, Next
   comment (N), and the reviewers with their votes ([#467](https://github.com/snuffish-labs/moonvane/issues/467)).
   Read-only: each card opens its thread in Azure DevOps (↵) until YP2 and YP3 give it Reply and Fix.
+
 - ✓ **YP2.** Reply and Push back: a reply posted into the thread only on Reply, which can also resolve it
   ([#468](https://github.com/snuffish-labs/moonvane/issues/468)).
+
 - ✓ **YP3.** Fix in a session: a session in a worktree of Klådler's clone on the PR's branch, with the thread as its
   first message ([#469](https://github.com/snuffish-labs/moonvane/issues/469)).
+
 - ✓ **YP4.** Push: the commits the fix sessions made, sent to the PR's branch only on Push, never forced
   ([#470](https://github.com/snuffish-labs/moonvane/issues/470)).
+
 - ✓ **YP5.** Claude's next step for each thread (fix, one-line fix, answer, push back) and a draft reply, read-only
   ([#471](https://github.com/snuffish-labs/moonvane/issues/471)).
+
 - ✓ **YP6.** Fix it: a one-line fix in a session, and "done in session" on its card
   ([#472](https://github.com/snuffish-labs/moonvane/issues/472)).
+
 - ✓ **YP7.** Ask for re-review (⇧⌘R): a comment that names the reviewers and the threads that changed, posted only on
   Post ([#473](https://github.com/snuffish-labs/moonvane/issues/473)).
+
 - ✓ **YP8.** A new comment on your pull request lands in Needs you
   ([#474](https://github.com/snuffish-labs/moonvane/issues/474)).
+
 - ✓ **YP9.** One button per thread card, as the board draws it; R replies on any card, and a card's button opens its
   fix session once one runs. Asked for by Snuffish on 2026-12-17 ([#490](https://github.com/snuffish-labs/moonvane/issues/490)).
+
 - ✓ **YP10.** New reviewer comments count with the cards in Needs you's count, the Dock badge and icon and the menu bar,
   and alert by Settings › Needs you & alerts. Snuffish's call, 2026-12-17 ([#493](https://github.com/snuffish-labs/moonvane/issues/493)).
 
@@ -579,12 +781,16 @@ content-rendering audit in PR #519 (tracking issue [#521](https://github.com/snu
 coloured by Shiki from the whole file. Each step is one PR, and its issue's *Depends on* says what comes first.
 
 - ✓ **CV0.** This section, decision 0024 and the glossary's word ([#522](https://github.com/snuffish-labs/moonvane/issues/522)).
+
 - ✓ **CV1.** Shiki colours code; diffs are coloured from the whole file
   ([#523](https://github.com/snuffish-labs/moonvane/issues/523)).
+
 - ✓ **CV2.** The changed words inside a changed diff line are marked
   ([#524](https://github.com/snuffish-labs/moonvane/issues/524)).
+
 - ✓ **CV3.** One code view for every code block: chat, comments, plans, the Threads tab's lines and the preview
   ([#525](https://github.com/snuffish-labs/moonvane/issues/525)).
+
 - ✓ **CV4.** Markdown files open rendered, with Preview / Source
   ([#526](https://github.com/snuffish-labs/moonvane/issues/526)).
 
@@ -596,14 +802,19 @@ layouts of panes, each a stack of session tabs, shaped by dragging or with keys,
 the place of the Ideas list's split view. Each step is one PR.
 
 - ✓ **WS1.** The workspaces in main: moves, tabs and dividers, saved in `open-sessions.json` by place.
+
 - ✓ **WS2.** The sidebar's rows from workspaces: a plain row, a group that slides out (hover, j/k, l in, h or Esc out),
   a split with its pane map; `WORKSPACES`, ⌘1–9 per row.
+
 - ✓ **WS3.** The window shows the picked workspace's panes: tab strips, the focused pane's outline, dividers that drag
   and take arrow keys ([#574](https://github.com/snuffish-labs/moonvane/issues/574)).
+
 - ✓ **WS4.** Drag and drop: a tab, row or slide-out member onto a pane's side or middle, onto a row, or onto "its own
   row" ([#576](https://github.com/snuffish-labs/moonvane/issues/576)).
+
 - ✓ **WS5.** Keys: Space w with h/j/k/l, H/J/K/L, m and a direction, v, s, x and =; v, s and t in the list
   ([#578](https://github.com/snuffish-labs/moonvane/issues/578)).
+
 - ✓ **WS6.** The guide's page and pictures ([#580](https://github.com/snuffish-labs/moonvane/issues/580)).
 
 ## RX · PR review
@@ -616,32 +827,48 @@ what's focused. Each step is one PR, and its issue's *Depends on* says what come
 
 - ✓ **RX1.** A new or deleted file's lines get a gutter bar, not a row tint
   ([#737](https://github.com/snuffish-labs/moonvane/issues/737)).
+
 - ✓ **RX2.** Unified diff lines soft-wrap with a hanging indent, W toggles wrap per file, and the code size is settled
   ([#738](https://github.com/snuffish-labs/moonvane/issues/738)).
+
 - ✓ **RX3.** The file header sticks to the top of the diffs, with the path as a breadcrumb and Viewed (V)
   ([#739](https://github.com/snuffish-labs/moonvane/issues/739)).
+
 - ✓ **RX4.** Generated files fold out of the review ([#740](https://github.com/snuffish-labs/moonvane/issues/740)).
+
 - ✓ **RX5.** One Finish review button and a drafts tray take the header's votes' place
   ([#741](https://github.com/snuffish-labs/moonvane/issues/741)).
+
 - ✓ **RX6.** The foot shows the keys for what's focused ([#742](https://github.com/snuffish-labs/moonvane/issues/742)).
 
 Next ([#745](https://github.com/snuffish-labs/moonvane/issues/745)):
 
 - ✓ **RX7.** The file list as a tree by chapter and folder ([#746](https://github.com/snuffish-labs/moonvane/issues/746)).
+
 - ✓ **RX8.** Go to a file or symbol ([#747](https://github.com/snuffish-labs/moonvane/issues/747)).
+
 - ✓ **RX9.** Progress and time left in the header ([#748](https://github.com/snuffish-labs/moonvane/issues/748)).
+
 - ✓ **RX10.** Claude's suggestions folded at their line ([#749](https://github.com/snuffish-labs/moonvane/issues/749)).
+
 - ✓ **RX11.** A context rail beside the diffs ([#750](https://github.com/snuffish-labs/moonvane/issues/750)).
+
 - **RX12.** A gutter + and line ranges for comments ([#751](https://github.com/snuffish-labs/moonvane/issues/751)).
+
 - ✓ **RX13.** Motions between changes and threads ([#752](https://github.com/snuffish-labs/moonvane/issues/752)).
+
 - ✓ **RX14.** Sticky scroll: the enclosing scopes stay at the top ([#753](https://github.com/snuffish-labs/moonvane/issues/753)).
 
 Bigger bets ([#754](https://github.com/snuffish-labs/moonvane/issues/754)):
 
 - **RX15.** Ask about a selection, in a box under the lines ([#755](https://github.com/snuffish-labs/moonvane/issues/755)).
+
 - **RX16.** An overview ruler beside the diffs ([#756](https://github.com/snuffish-labs/moonvane/issues/756)).
+
 - **RX17.** Suggested changes as mini diffs ([#757](https://github.com/snuffish-labs/moonvane/issues/757)).
+
 - **RX18.** Peek a definition ([#758](https://github.com/snuffish-labs/moonvane/issues/758)).
+
 - **RX19.** Zen mode ([#759](https://github.com/snuffish-labs/moonvane/issues/759)).
 
 ## DL · Decision log
@@ -651,7 +878,9 @@ a later session doesn't argue them again. Each step is one PR.
 
 - ✓ **DL1.** Record what each decision decided, and search it in History
   ([#883](https://github.com/snuffish-labs/moonvane/issues/883)).
+
 - **DL2.** Copy a past decision as a decision record ([#884](https://github.com/snuffish-labs/moonvane/issues/884)).
+
 - **DL3.** Open a past decision from the palette in History
   ([#885](https://github.com/snuffish-labs/moonvane/issues/885)).
 
@@ -664,11 +893,15 @@ menu for app things. Each step is one PR.
 
 - ✓ **CM0.** Decide and design: the decision, DESIGN.md's *Menu*, the README row and the glossary
   ([#601](https://github.com/snuffish-labs/moonvane/issues/601)).
+
 - ✓ **CM1.** The native menu for text, links and images ([#602](https://github.com/snuffish-labs/moonvane/issues/602)).
+
 - ✓ **CM2.** The Menu component and the session row menu, B1 ([#603](https://github.com/snuffish-labs/moonvane/issues/603)).
   The component, the session rows, ⌥⌘N, the slide-out's members and the pane tabs.
+
 - ✓ **CM3.** Review: file rows, diff lines and code blocks ([#604](https://github.com/snuffish-labs/moonvane/issues/604)).
   The title-line and no-top tops, the review's file rows (B2), its diff lines (B3) and the chat's code blocks (B3).
+
 - ✓ **CM4.** The other lists ([#605](https://github.com/snuffish-labs/moonvane/issues/605)). History, pull request, Home and
   Needs you rows (B1, B2), then the subagents, the pull request threads (B3), your own messages and the Plan pane (B2).
 
@@ -682,10 +915,15 @@ edge and its reactions to the class's changes.
 
 - ✓ **AD1.** Core takes the JSON-file and git-diff helpers, and the packaged app gets the workspace packages
   ([#559](https://github.com/snuffish-labs/moonvane/issues/559)).
+
 - ✓ **AD2.** Move the Azure DevOps files into their package ([#560](https://github.com/snuffish-labs/moonvane/issues/560)).
+
 - ✓ **AD3.** The `AzureDevOps` class: lifetime, account and inbox ([#561](https://github.com/snuffish-labs/moonvane/issues/561)).
+
 - ✓ **AD4.** Operations on one pull request, by pull key ([#562](https://github.com/snuffish-labs/moonvane/issues/562)).
+
 - ✓ **AD5.** Claude's reads of pull requests through the class ([#563](https://github.com/snuffish-labs/moonvane/issues/563)).
+
 - ✓ **AD6.** New reviewer comments through the class ([#564](https://github.com/snuffish-labs/moonvane/issues/564)).
 
 ## MV · Rename to MoonVane
@@ -696,12 +934,18 @@ identifiers change, and the Spark and Mocka stay. One lane, in order; each step 
 changes last, in MV4.
 
 - ✓ **MV1.** Decide the rename ([#816](https://github.com/snuffish-labs/moonvane/issues/816)).
+
 - ✓ **MV2.** The packages, the CLI, the env vars and the preload bridge ([#817](https://github.com/snuffish-labs/moonvane/issues/817)).
+
 - ✓ **MV3.** Package as MoonVane and move the profile folder once ([#818](https://github.com/snuffish-labs/moonvane/issues/818)).
+
 - ✓ **MV4.** Say MoonVane in the app and the docs ([#819](https://github.com/snuffish-labs/moonvane/issues/819)).
+
 - ✓ **MV5.** Redraw the README's pictures ([#820](https://github.com/snuffish-labs/moonvane/issues/820)).
+
 - ✓ **MV6.** Rename the internal names that show outside the app: the session host's process, `~/.kladler`, temp
   files, log prefixes and event names ([#826](https://github.com/snuffish-labs/moonvane/issues/826)).
+
 - ✓ **MV7.** Make the demo play again and re-record it ([#830](https://github.com/snuffish-labs/moonvane/issues/830)).
 
 ## Docs
@@ -711,48 +955,71 @@ Snuffish on 2026-12-16. Each item is one PR.
 
 - ✓ D1. The docs index (`docs/README.md`), the style guide (`docs/style.md`), the glossary (`docs/glossary.md`), and
   the README and `architecture.md` intros brought in line with decision 0002.
+
 - ✓ D2. A docs check in `npm run check`: every relative link and `#anchor` in Markdown resolves, and every
   `npm run <script>` named in Markdown exists. Markdown lint (markdownlint-cli2, pinned) with a config that matches
   the style guide.
+
 - ✓ D3. Rule 9 in `AGENTS.md` says which page a change updates (IPC, settings, profile files, keys, visible behaviour),
   and the PR template asks for the page touched.
+
 - ✓ D4a. `docs/reference/ipc.md`: every IPC channel with its bridge method, and a test that it names exactly the
   channels `src/preload.cts` uses.
+
 - ✓ D4b. Reference out of `architecture.md`: `docs/reference/settings.md` and `profile.md`, leaving
   `architecture.md` to explain the processes.
+
 - ✓ D5a. `docs/reference/keys.md`: the window's keys, and a test that it matches `shortcutGroups` in
   `src/renderer/keys.ts`.
+
 - ✓ D5b. The settings page tested against `src/settings.ts`, and the profile page against the files `src/main.ts`
   names. (The IPC page is tested since D4a.)
+
 - ✓ D6a. A getting-started tutorial (`docs/guide/getting-started.md`): from a fresh clone to a reviewed change.
+
 - ✓ D6b. How-tos in `docs/guide/`: start a session, answer from Needs you, review Claude's changes.
+
 - ✓ D6c. Pictures in the guide, made by a script from the build (as vc's `docs:screenshots` does), so they can be
   made again when a view changes.
+
 - ✓ D7a. A decision index with each record's status (`docs/decisions/README.md`), and a docs check that a folder's
   README.md under `docs/` links every page beside it.
+
 - ✓ D7b. vc's old plans in `packages/vc/docs/plans` kept as history (vc's end-to-end tests point to them), with a
   README that says they describe the retired standalone vc.
+
 - ✓ D8. Prose lint in the docs check: em-dashes and the style guide's filler words fail it. Vale only if the list
   outgrows a few words.
+
 - ✓ D9. A makeover of the docs, asked for by Snuffish on 2026-12-17 ([#495](https://github.com/snuffish-labs/moonvane/issues/495)).
+
   - ✓ D9a. The README as the front door: what Klådler does, requirements, get started, install and a docs map
     ([#496](https://github.com/snuffish-labs/moonvane/issues/496)).
+
   - ✓ D9b. `architecture.md` rewritten: an overview, a diagram with every process, a *Pieces* table of one-line rows
     and a section per area for the detail ([#497](https://github.com/snuffish-labs/moonvane/issues/497)).
+
   - ✓ D9c. How-tos for teammates' PRs, your own PR and finding things; drift in the guide fixed
     ([#498](https://github.com/snuffish-labs/moonvane/issues/498)).
+
   - ✓ D9d. Pictures from the build in every how-to: `npm run docs:screenshots` copies the PR, plan, handoff and
     History boards too ([#502](https://github.com/snuffish-labs/moonvane/issues/502)).
+
   - ✓ D9e. Diagrams for the flows the how-tos describe: a card's path, the review scopes, phases and handoffs, and the
     loop on your own pull request ([#503](https://github.com/snuffish-labs/moonvane/issues/503)).
+
   - ✓ D9f. A how-to for the keyboard, and `keys.md`'s intro cut to reference
     ([#504](https://github.com/snuffish-labs/moonvane/issues/504)).
+
   - ✓ D9g. How-tos for settings and for when something goes wrong; the glossary sorted and filled in
     ([#505](https://github.com/snuffish-labs/moonvane/issues/505)).
+
   - ✓ D9h. `development.md` tightened: a life-cycle diagram, one-line CI rows, no plan-step ids
     ([#506](https://github.com/snuffish-labs/moonvane/issues/506)).
+
   - ✓ D9i. vc's architecture and guide rewritten for life inside Klådler
     ([#507](https://github.com/snuffish-labs/moonvane/issues/507)).
+
   - ✓ D9j. Settings' Appearance and Needs you & alerts in the settings how-to, and vc's guide pictures shot again
     inside Klådler with alt text that says what each shows ([#513](https://github.com/snuffish-labs/moonvane/issues/513)).
 
@@ -765,27 +1032,39 @@ Designed or discussed, not planned. Each stays out of the code until Snuffish mo
   and body layout. vc keeps its shell layout (rail, drawer, stage) until then.
 
 - **Visual PR review**, drawn on page *D · Review a teammate's PR* of the [canvas](https://claude.ai/artifact/BhWfXCvq4WshRJYSHwC6FC):
+
   - 1–4: the journey in depth (first read, walking a file with Ask Claude, posting, after the author pushes).
+
   - 5 · the lenses: change map (5a), flow step by step (5b), contracts and who relies on them (5c), test overlay (5e),
     draw a picture of a selection (5f). (Chapters, 5d, moved into M3 slice 4.)
+
   - 6a see it running: screens before and after; 6b noise filter; 6c prove it with a failing test; 6d review
     coverage before you post; 6e checked against the work item; 6f who knows this code; 6g suggest a split into
     stacked PRs; 6h a summary that follows your scroll.
+
 - **DevOps area,** drawn on page *E · DevOps*: My work, Sprint board, Work item with "Start with Claude", Activity,
   Pipelines (Claude reads a failed log), and Settings › Accounts beyond the PR inbox. It builds on M3 slice 1's
   sign-in. Page F adds the first-connect flow, its error and empty states, the stand-up summary, `#` in the palette
   (`!` for pull requests is built: [#721](https://github.com/snuffish-labs/moonvane/issues/721)), and the narrow window.
+
 - **More ways in:** dropping a folder on the Dock icon, "New session in ▸", ⌥⌘N ✓ (CM2), the `kladler` command.
   (Setup checks, the sidebar and home drop targets, ⇧⌘O and Back to CLI moved into MM2, MM4 and H2.)
+
 - **Dock and menu bar, the rest:** Dock icon states ✓ (waiting, done unseen, working, idle), the Dock menu with answer
   submenus. (⌥⌘J system-wide moved into M2 N3a.)
+
 - **Layout:** breakpoints (inspector sheet below 1200, rail below 960). (The docked inspector moved into MM3; split
   view moved into M8 as workspaces.)
+
 - **Keyboard rebinding** with conflict checks. The Vim keys (Space, f, :) move into K6e; the rest stay here.
+
 - **Update notice.** (About moved into MM6a.)
+
 - **Audit of what an agent was allowed to do:** every approval, permission rule and mode change per session, kept
   with History.
+
 - **Two machines:** whether settings and history sync between the Mac and Snuffish-PC, or stay per machine on purpose.
+
 - **Approve also pushes:** whether approving a review in Klådler pushes and updates the PR (a Settings choice, off by
   default).
 
