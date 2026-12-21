@@ -1,0 +1,205 @@
+// @vitest-environment jsdom
+import "./setup-ui-sdk.js";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { SessionSnapshot } from "../src/renderer/session-views.js";
+import { afterPhase, archive, markDone, scopeOf, stopOwn, viewName } from "../src/renderer/window/actions.js";
+import { HISTORY, NEEDS_YOU, PULLS } from "../src/renderer/window/Window.js";
+import type { SessionInfo } from "../src/sessions.js";
+
+const session: SessionInfo = {
+  id: "1",
+  cwd: "/work/shop",
+  state: "running",
+  title: "Payments",
+  startedAt: 0,
+};
+const FILE = "/work/shop/docs/handoffs/rewrite/1-to-2.md";
+
+/** The part of the preload's bridge these call. */
+function fakeBridge(fails?: unknown) {
+  const call = () => vi.fn(async () => (fails === undefined ? undefined : Promise.reject(fails)));
+  const bridge = { archive: call(), markDone: call(), plan: { stop: call() } };
+  vi.stubGlobal("moonvane", bridge);
+  return bridge;
+}
+
+function sheet(open: object | null = null) {
+  return { open, start: vi.fn(), edit: vi.fn() };
+}
+
+afterEach(() => vi.unstubAllGlobals());
+
+describe("afterPhase", () => {
+  const to = (open: object | null = null) => ({
+    views: { startedOnItsOwn: vi.fn() },
+    handOff: sheet(open),
+    started: vi.fn(),
+    notice: vi.fn(),
+  });
+
+  it("opens the handoff sheet for the session that ended the phase when it is to ask", () => {
+    const t = to();
+    afterPhase({ step: "ask", from: "1" }, t);
+    expect(t.handOff.start).toHaveBeenCalledWith("1");
+    expect(t.notice).not.toHaveBeenCalled();
+  });
+
+  it("leaves an open sheet alone when it is to ask, and says where to write the handoff instead", () => {
+    const t = to({});
+    afterPhase({ step: "ask", from: "1" }, t);
+    expect(t.handOff.start).not.toHaveBeenCalled();
+    expect(t.notice).toHaveBeenCalledWith(
+      "A phase is done. Close the open handoff sheet, then write its handoff from its card.",
+    );
+  });
+
+  it("opens a handoff already written when the next phase failed to start", () => {
+    const t = to();
+    afterPhase({ step: "failed", from: "1", error: "no claude", file: FILE }, t);
+    expect(t.handOff.edit).toHaveBeenCalledWith(FILE);
+    expect(t.notice).toHaveBeenCalledWith(
+      "Couldn't start the next phase on its own: no claude. Start it from the handoff sheet.",
+    );
+  });
+
+  it.each([
+    ["no handoff was written", null, null],
+    ["a sheet is already open", FILE, {}],
+  ])("points to the Phase done card when the start failed and %s", (_why, file, open) => {
+    const t = to(open);
+    afterPhase({ step: "failed", from: "1", error: "no claude", file }, t);
+    expect(t.handOff.edit).not.toHaveBeenCalled();
+    expect(t.notice).toHaveBeenCalledWith(
+      "Couldn't start the next phase on its own: no claude. The Phase done card can still write the handoff.",
+    );
+  });
+
+  it("shows the next phase's session, marked as started on its own, with its first message", () => {
+    const t = to();
+    afterPhase({ step: "started", from: "1", id: "2", message: "Go on" }, t);
+    expect(t.views.startedOnItsOwn).toHaveBeenCalledWith("2");
+    expect(t.started).toHaveBeenCalledWith("2", "Go on");
+    expect(t.notice).not.toHaveBeenCalled();
+  });
+});
+
+describe("stopOwn", () => {
+  const own = (file: string | null) =>
+    [{ info: { ...session, id: "2", ...(file ? { handoff: { file } } : {}) } }] as unknown as SessionSnapshot[];
+
+  it.each([
+    [FILE, `Stopped the next phase. Its handoff stays in ${FILE}.`],
+    [null, "Stopped the next phase. Its handoff stays."],
+  ])("stops the session and says where its handoff stays (%s)", async (file, said) => {
+    const bridge = fakeBridge();
+    const handOff = sheet();
+    const notice = vi.fn();
+    stopOwn("2", false, own(file), handOff, notice);
+    expect(bridge.plan.stop).toHaveBeenCalledWith("2");
+    await vi.waitFor(() => expect(notice).toHaveBeenCalledWith(said));
+    expect(handOff.edit).not.toHaveBeenCalled();
+  });
+
+  it("opens the handoff once the session has stopped, for Edit", async () => {
+    fakeBridge();
+    const handOff = sheet();
+    const notice = vi.fn();
+    stopOwn("2", true, own(FILE), handOff, notice);
+    expect(handOff.edit).not.toHaveBeenCalled();
+    await vi.waitFor(() => expect(handOff.edit).toHaveBeenCalledWith(FILE));
+    expect(notice).not.toHaveBeenCalled();
+  });
+
+  it("only says it stopped when Edit has no handoff to open", async () => {
+    fakeBridge();
+    const handOff = sheet();
+    const notice = vi.fn();
+    stopOwn("2", true, own(null), handOff, notice);
+    await vi.waitFor(() => expect(notice).toHaveBeenCalledWith("Stopped the next phase. Its handoff stays."));
+    expect(handOff.edit).not.toHaveBeenCalled();
+  });
+
+  it("stops nothing for Edit while a sheet is open, but Stop still stops", () => {
+    const bridge = fakeBridge();
+    const notice = vi.fn();
+    stopOwn("2", true, own(FILE), sheet({}), notice);
+    expect(bridge.plan.stop).not.toHaveBeenCalled();
+    expect(notice).toHaveBeenCalledWith("Close the open handoff sheet first, then Edit.");
+    stopOwn("2", false, own(FILE), sheet({}), notice);
+    expect(bridge.plan.stop).toHaveBeenCalledWith("2");
+  });
+
+  it("says why the session couldn't be stopped, and opens nothing", async () => {
+    fakeBridge(new Error("gone"));
+    const handOff = sheet();
+    const notice = vi.fn();
+    stopOwn("2", true, own(FILE), handOff, notice);
+    await vi.waitFor(() => expect(notice).toHaveBeenCalledWith("Couldn't stop the session: gone"));
+    expect(handOff.edit).not.toHaveBeenCalled();
+  });
+});
+
+describe("markDone and archive", () => {
+  it.each([
+    ["a session that isn't done", session, true],
+    ["a done session", { ...session, done: true as const }, false],
+  ])("flips %s, saying nothing when it works", async (_what, shown, next) => {
+    const bridge = fakeBridge();
+    const notice = vi.fn();
+    markDone(shown, notice);
+    expect(bridge.markDone).toHaveBeenCalledWith("1", next);
+    await Promise.resolve();
+    expect(notice).not.toHaveBeenCalled();
+  });
+
+  it("says which session couldn't be marked, and why", async () => {
+    fakeBridge(new Error("no such session"));
+    const notice = vi.fn();
+    markDone(session, notice);
+    await vi.waitFor(() => expect(notice).toHaveBeenCalledWith("Couldn't mark Payments: no such session"));
+  });
+
+  it("says History can reopen an archived session, with the platform's key", async () => {
+    const bridge = fakeBridge();
+    const notice = vi.fn();
+    archive(session, notice);
+    expect(bridge.archive).toHaveBeenCalledWith("1");
+    await vi.waitFor(() => expect(notice).toHaveBeenCalledWith("Archived Payments. History (CtrlY) can reopen it."));
+  });
+
+  it("says which session couldn't be archived, and why, also when the reason isn't an Error", async () => {
+    fakeBridge("busy");
+    const notice = vi.fn();
+    archive(session, notice);
+    await vi.waitFor(() => expect(notice).toHaveBeenCalledWith("Couldn't archive Payments: busy"));
+  });
+});
+
+describe("scopeOf", () => {
+  it.each([
+    [NEEDS_YOU, null, false, false, "Needs you"],
+    [PULLS, null, false, true, "Pull request review"],
+    [PULLS, null, false, false, "Everywhere"],
+    [null, null, false, false, "Everywhere"],
+    ["1", "1", false, false, "Session"],
+    ["1", "1", true, false, "Screen and changes"],
+    // A pull request left open behind a session doesn't take the session's keys.
+    ["1", "1", false, true, "Session"],
+  ])("selected %s, session %s, reviewing %s, pull %s gives %s", (selected, shown, reviewing, pull, scope) => {
+    expect(scopeOf(selected, shown, reviewing, pull)).toBe(scope);
+  });
+});
+
+describe("viewName", () => {
+  it.each([
+    [null, undefined, false, "Home"],
+    [NEEDS_YOU, undefined, false, "Needs you"],
+    [PULLS, undefined, false, "Pull requests"],
+    [HISTORY, undefined, false, "History"],
+    ["1", session, false, "Session · Payments"],
+    ["1", session, true, "Review · Payments"],
+    ["7", undefined, false, "Session · 7"],
+  ])("names %s for feedback", (selected, shown, reviewing, name) => {
+    expect(viewName(selected, shown, reviewing)).toBe(name);
+  });
+});
