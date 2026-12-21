@@ -30,7 +30,7 @@ settings are in [Settings › Vim](settings.md#vim).
 (`src/renderer/session/types.ts`): `1` to `9` picks an option, `⇧R` accepts the recommended option, `⌘↵` sends a
 blocking reply and `Esc` leaves comment or edit mode. The `?` sheet lists them under Session and Screen and changes,
 and `⌘K` and `:` expose active-surface commands (`:stage`, `:surface-next`, `:surface-comment`, `:surface-diff`,
-`:surface-accept`, `:surface-copy`).
+`:surface-accept`, `:surface-copy`). `⌘K` also has Pin or unpin active surface.
 
 ## Everywhere
 
