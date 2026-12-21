@@ -133,7 +133,7 @@ export const EVAL_TASKS: readonly EvalTask[] = [
   {
     id: "mixable-editable-mockup",
     prompt:
-      "Present two mixable MoonVane-kit header mockups with swappable top/meta parts, editable copy, custom tokens, and a scoring matrix that starts from your own scores in $data.scores.",
+      "Present two mixable MoonVane-kit header mockups with swappable top/meta parts, editable copy, custom tokens, a source file on each mockup, and a scoring matrix that starts from your own scores in $data.scores.",
     requiredPrimitives: ["surface", "recommend", "tokens", "options", "option", "frame", "part", "matrix"],
     expectedSlots: ["stage"],
     expectedWait: true,
@@ -145,7 +145,7 @@ export const EVAL_TASKS: readonly EvalTask[] = [
         tokens { --density "1" }
         options layout=columns mixable=true {
           option "tall" title="Two-row header" {
-            frame kit=kladler width=360 {
+            frame id="tall-frame" kit=kladler width=360 source="src/renderer/window/Sidebar.tsx" {
               part "top" {
                 bar {
                   text id="tall-title" "Workspaces" role=heading editable=true
@@ -159,7 +159,7 @@ export const EVAL_TASKS: readonly EvalTask[] = [
             }
           }
           option "compact" title="Single compact bar" recommended=true {
-            frame kit=kladler width=360 {
+            frame id="compact-frame" kit=kladler width=360 source="src/renderer/window/Sidebar.tsx:40" {
               part "top" {
                 bar density=compact {
                   text id="compact-title" "Workspaces" role=heading editable=true
@@ -167,7 +167,7 @@ export const EVAL_TASKS: readonly EvalTask[] = [
                   button id="compact-new" label="New" variant=primary editable=true
                 }
               }
-              part "meta" {
+              part "meta" source="src/renderer/window/Counts.tsx:8" {
                 badge "Compact" tone=ok
               }
             }
@@ -182,6 +182,10 @@ export const EVAL_TASKS: readonly EvalTask[] = [
       mix: { top: "compact", meta: "tall" },
       edits: [{ target: "compact-title", before: "Workspaces", after: "Sessions" }],
       tokens: { "--density": "0.9" },
+      sources: {
+        "compact-title": "src/renderer/window/Sidebar.tsx:40",
+        "tall-frame": "src/renderer/window/Sidebar.tsx",
+      },
     },
   },
   {
