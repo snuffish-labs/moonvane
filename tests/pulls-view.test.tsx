@@ -774,6 +774,141 @@ describe("the pull request inbox", () => {
     expect(screen.getAllByRole("article")).toHaveLength(3);
   });
 
+  it("shows in the header how many files are viewed and the minutes of the chapters not done", async () => {
+    const file = (path: string): FileDiff => ({ ...changed, path, hunks: [] });
+    const chapter = (title: string, paths: string[], minutes: number) => ({
+      title,
+      story: "",
+      note: "",
+      paths,
+      minutes,
+    });
+    const firstRead: InboxPull["firstRead"] = {
+      state: "read",
+      read: {
+        summary: "",
+        order: [],
+        comments: [],
+        signals: null,
+        chapters: [
+          chapter("The new client", ["client.ts"], 5),
+          chapter("Payments move", ["pay.ts", "package-lock.json"], 3),
+          chapter("Tests", ["pay.test.ts"], 0),
+          // No longer in the pull request's diff, so nothing in it is left to read.
+          chapter("Docs", ["README.md"], 2),
+        ],
+        scene: null,
+        props: [],
+      },
+    };
+    const view = (id: number, read: InboxPull["firstRead"]) => (
+      <PullsView
+        onReviewing={() => undefined}
+        inbox={synced([pull(id, "waiting", { firstRead: read })])}
+        now={NOW}
+        onSignIn={vi.fn()}
+        diff={() =>
+          Promise.resolve([file("client.ts"), file("pay.ts"), file("package-lock.json"), file("pay.test.ts")])
+        }
+        iterations={noIterations}
+        yours={noYours}
+        open={null}
+        onOpened={() => undefined}
+        pushRead={() => Promise.reject(new Error("No read"))}
+        ask={() => Promise.reject(new Error("No answer"))}
+        lines={noLines}
+        threads={noThreads}
+        post={noPost}
+      />
+    );
+    const { unmount } = render(view(41, firstRead));
+    fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+    const head = (await screen.findByRole("region", { name: "Review !41" })).querySelector("header") as HTMLElement;
+    // The generated lock file counts in neither: three files to read, and its chapter is done with pay.ts alone.
+    expect(await within(head).findByText("0 of 3 viewed · ~8 min left")).toBeTruthy();
+    fireEvent.click(screen.getByRole("checkbox", { name: "Viewed pay.ts" }));
+    expect(within(head).getByText("1 of 3 viewed · ~5 min left")).toBeTruthy();
+    // A skim chapter is no minutes, done or not.
+    fireEvent.click(screen.getByRole("checkbox", { name: "Viewed pay.test.ts" }));
+    expect(within(head).getByText("2 of 3 viewed · ~5 min left")).toBeTruthy();
+    unmount();
+    // Without a first read there are no chapters to time: the count alone.
+    render(view(42, null));
+    fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+    const bare = (await screen.findByRole("region", { name: "Review !42" })).querySelector("header") as HTMLElement;
+    expect(await within(bare).findByText("0 of 3 viewed")).toBeTruthy();
+  });
+
+  it("keeps a chapter's minutes for its files outside a range of pushes until they are viewed", async () => {
+    const file = (path: string): FileDiff => ({ ...changed, path, hunks: [] });
+    const chapter = (title: string, paths: string[], minutes: number) => ({
+      title,
+      story: "",
+      note: "",
+      paths,
+      minutes,
+    });
+    const firstRead: InboxPull["firstRead"] = {
+      state: "read",
+      read: {
+        summary: "",
+        order: [],
+        comments: [],
+        signals: null,
+        chapters: [chapter("The new client", ["client.ts"], 5), chapter("Payments move", ["pay.ts"], 3)],
+        scene: null,
+        props: [],
+      },
+    };
+    const push = (id: number) => ({
+      id,
+      author: "Anna L.",
+      created: "2026-12-16T11:00:00Z",
+      head: `c${id}0000000`,
+      commits: [],
+      files: 1,
+      paths: ["pay.ts"],
+      reviewed: id === 1,
+    });
+    render(
+      <PullsView
+        onReviewing={() => undefined}
+        inbox={synced([pull(43, "updated", { firstRead })])}
+        now={NOW}
+        onSignIn={vi.fn()}
+        diff={(_, range) => Promise.resolve(range ? [file("pay.ts")] : [file("client.ts"), file("pay.ts")])}
+        iterations={() => Promise.resolve([push(1), push(2)])}
+        yours={noYours}
+        open={null}
+        onOpened={() => undefined}
+        pushRead={() => Promise.reject(new Error("No read"))}
+        ask={() => Promise.reject(new Error("No answer"))}
+        lines={noLines}
+        threads={noThreads}
+        post={noPost}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+    const head = (await screen.findByRole("region", { name: "Review !43" })).querySelector("header") as HTMLElement;
+    expect(await within(head).findByText("0 of 2 viewed · ~8 min left")).toBeTruthy();
+    const openRange = async () => {
+      fireEvent.click(screen.getByRole("tab", { name: "Iterations · 2" }));
+      fireEvent.keyDown(screen.getByRole("region", { name: "Iterations tab" }), { key: "Enter" });
+      await within(screen.getByRole("navigation", { name: "Changed files" })).findByText("Iteration 1 → 2");
+    };
+    // client.ts is outside pushes 1 → 2, so it can't be viewed there, and its chapter's minutes stay.
+    await openRange();
+    expect(await within(head).findByText("0 of 1 viewed · ~8 min left")).toBeTruthy();
+    // Viewed in the whole diff, it counts as read in the range too.
+    fireEvent.click(
+      within(screen.getByRole("navigation", { name: "Changed files" })).getByRole("button", { name: "All files" }),
+    );
+    fireEvent.click((await screen.findAllByRole("checkbox", { name: "Viewed client.ts" }))[0] as HTMLElement);
+    expect(within(head).getByText("1 of 2 viewed · ~3 min left")).toBeTruthy();
+    await openRange();
+    expect(await within(head).findByText("0 of 1 viewed · ~3 min left")).toBeTruthy();
+  });
+
   it("trees the walkthrough by chapter, then folder; a chapter's ring is done once its files are viewed", async () => {
     const file = (path: string): FileDiff => ({ ...changed, path, hunks: [] });
     const firstRead: InboxPull["firstRead"] = {

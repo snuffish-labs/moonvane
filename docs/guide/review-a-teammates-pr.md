@@ -77,6 +77,9 @@ as *change 3 of 9*. At the last one they stop, unless **Wrap at the ends** is on
 6. Press ⌘L to ask Claude about the pull request. Claude answers from the code and may suggest a comment, which you
    can add as a draft.
 
+The header shows how far through you are: how many files you have viewed and, when Claude split the pull request into
+chapters, about how many minutes are left in the chapters you haven't finished.
+
 Your drafts stay in MoonVane until you post them, even after a restart. Nobody else sees them.
 
 The foot of the review lists the keys for what has the focus, at most six: a suggestion's A, E, X and N, a line's

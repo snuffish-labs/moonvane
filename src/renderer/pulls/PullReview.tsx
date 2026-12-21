@@ -1,5 +1,6 @@
 import type {
   Answer,
+  Chapter,
   InboxPull,
   PostComment,
   PostOutcome,
@@ -668,6 +669,7 @@ export function PullReview({
           {pull.author.name}
         </span>
         <LensSwitch chapters={chapters !== null && tab === "files"} lens={lens} onLens={lensOf.setLens} />
+        <Progress loaded={loaded} narrowed={range !== null} chapters={chapters} viewed={viewed} />
         <FinishReview
           drafts={sendable.length + settling.settles.length}
           mac={mac}
@@ -945,6 +947,47 @@ const threadKeys = (mac: boolean): [string, string][] => [
 
 /** What a read holds, or `none` until it is read (or when it can't be). */
 const readyOr = <T,>(read: Loading<T>, none: T) => (read.state === "ready" ? read.value : none);
+/**
+ * How far through the review you are (plan RX9): a ring filled by the share of files viewed, then the count and, with
+ * Claude's chapters, the minutes of those not done yet. Generated files count in neither (decision 0037).
+ */
+function Progress(props: {
+  loaded: Loading<FileDiff[]>;
+  narrowed: boolean;
+  chapters: Chapter[] | null;
+  viewed: Viewed;
+}) {
+  const { loaded, narrowed, chapters, viewed } = props;
+  if (loaded.state !== "ready") return null;
+  const files = loaded.value.filter((f) => !isGenerated(f));
+  const seen = files.filter((f) => isViewed(viewed, f)).length;
+  // A chapter is done once each of its files to read is viewed, as its ring in the walkthrough is. A file outside a
+  // range of pushes (Iterations' Open in Files) keeps its chapter's minutes until it was viewed in the whole diff;
+  // outside the whole diff (a later push dropped it) there is nothing left to read. A "skim" chapter is 0 minutes.
+  const read = (path: string) => {
+    const file = loaded.value.find((f) => f.path === path);
+    if (!file) return !narrowed || viewed.has(path) || isGenerated({ path });
+    return isGenerated(file) || isViewed(viewed, file);
+  };
+  const left = chapters?.filter((c) => !c.paths.every(read)).reduce((sum, c) => sum + c.minutes, 0);
+  return (
+    <span className="kd-pull-progress">
+      <svg className="kd-pull-progress-ring" width={16} height={16} viewBox="0 0 16 16" aria-hidden="true">
+        <circle cx="8" cy="8" r="6.25" />
+        <circle
+          cx="8"
+          cy="8"
+          r="6.25"
+          pathLength={100}
+          strokeDasharray={`${files.length === 0 ? 0 : (seen / files.length) * 100} 100`}
+          transform="rotate(-90 8 8)"
+        />
+      </svg>
+      {seen} of {files.length} viewed{left !== undefined && ` · ~${left} min left`}
+    </span>
+  );
+}
+
 /** How many a read holds, once it is read. */
 const countOf = (read: Loading<unknown[]>) => (read.state === "ready" ? read.value.length : null);
 /** The diff's range argument: none for every change. */
