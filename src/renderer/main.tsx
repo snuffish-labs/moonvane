@@ -49,7 +49,7 @@ import { drawMarks } from "./feedback/draw.js";
 import { FolderDrop } from "./home/FolderDrop.js";
 import { Home } from "./home/Home.js";
 import { SetupChecks } from "./home/SetupChecks.js";
-import { modKey, type ShortcutScope, shortcutGroups } from "./keys.js";
+import { type ShortcutScope, shortcutGroups } from "./keys.js";
 import { useLaunchView } from "./launch-view.js";
 import { type Filter, fits, landingCard, NeedsYou, nextCard } from "./needs-you/NeedsYou.js";
 import { useOutbox } from "./needs-you/outbox.js";
@@ -63,6 +63,7 @@ import { resetTo, SessionMenu } from "./session-menu/SessionMenu.js";
 import { type SessionSnapshot, SessionViews } from "./session-views.js";
 import { LimitBanner } from "./usage/LimitBanner.js";
 import { UsageMeters } from "./usage/UsageMeters.js";
+import { afterPhase, archive, errorText, markDone, scopeOf, stopOwn, viewName } from "./window/actions.js";
 import { type SessionDrag, useSessionDrag } from "./window/drag.js";
 import { ErrorBanner } from "./window/ErrorBanner.js";
 import { useStatusMessages } from "./window/messages.js";
@@ -450,14 +451,6 @@ function nameIn(sessions: readonly SessionSnapshot[], id: string): string {
   return s ? nameOf(s.info) : `Session ${id}`;
 }
 
-/** The `?` sheet's scope for the view behind it: its keys first. */
-function scopeOf(selected: string | null, session: string | null, reviewing: boolean, pull: boolean): ShortcutScope {
-  if (selected === NEEDS_YOU) return "Needs you";
-  if (selected === PULLS && pull) return "Pull request review";
-  if (session === null) return "Everywhere";
-  return reviewing ? "Screen and changes" : "Session";
-}
-
 /** The dialogs over the window: the `?` sheet and the ⌘K palette, one at a time. */
 type Overlay = "shortcuts" | "palette" | null;
 
@@ -503,8 +496,6 @@ function PaletteOverlay(props: {
     </Suspense>
   );
 }
-
-const errorText = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
 /**
  * A handoff for the handoff sheet: one main is writing from a session (HO1c), with the session's id, or one a session
@@ -623,81 +614,6 @@ function Renaming(props: { session: SessionInfo | null; onClose: () => void }) {
   );
 }
 
-/** Archive (⌘⌫): main ends the session and drops it from the list; the status bar says where it went. */
-function archive(session: SessionInfo, notice: (text: string) => void): void {
-  bridge()
-    .archive(session.id)
-    .then(
-      () => notice(`Archived ${nameOf(session)}. History (${modKey(mac, "Y")}) can reopen it.`),
-      (err: unknown) => notice(`Couldn't archive ${nameOf(session)}: ${errorText(err)}`),
-    );
-}
-
-/**
- * What follows a phase's end (HO4b): Ask opens the handoff sheet for the session that ended it; on its own, the next
- * phase's session shows with its first message sent and Stop and Edit on its banner; a failure goes to the status bar.
- */
-function afterPhase(
-  next: PhaseNext,
-  to: {
-    views: SessionViews;
-    handOff: ReturnType<typeof useHandOff>;
-    started: (id: string, message: string) => void;
-    notice: (text: string) => void;
-  },
-): void {
-  if (next.step === "ask") {
-    if (to.handOff.open)
-      to.notice("A phase is done. Close the open handoff sheet, then write its handoff from its card.");
-    else to.handOff.start(next.from);
-  } else if (next.step === "failed") {
-    // A handoff already written opens to start from, rather than the card writing a second one.
-    const file = to.handOff.open ? null : next.file;
-    if (file) to.handOff.edit(file);
-    to.notice(
-      `Couldn't start the next phase on its own: ${next.error}.${file ? " Start it from the handoff sheet." : " The Phase done card can still write the handoff."}`,
-    );
-  } else {
-    to.views.startedOnItsOwn(next.id);
-    to.started(next.id, next.message);
-  }
-}
-
-/**
- * Stop and Edit on the banner of a phase started on its own: Stop ends that session and keeps its handoff; Edit ends
- * it too and opens the handoff in the sheet, to change it and start again.
- */
-function stopOwn(
-  id: string,
-  edit: boolean,
-  sessions: readonly SessionSnapshot[],
-  handOff: ReturnType<typeof useHandOff>,
-  notice: (text: string) => void,
-): void {
-  const file = sessions.find((s) => s.info.id === id)?.info.handoff?.file;
-  // Edit opens the sheet after the session ends, so a sheet already open would leave neither.
-  if (edit && handOff.open) {
-    notice("Close the open handoff sheet first, then Edit.");
-    return;
-  }
-  bridge()
-    .plan.stop(id)
-    .then(
-      () => {
-        if (edit && file) handOff.edit(file);
-        else notice(`Stopped the next phase. Its handoff stays${file ? ` in ${file}` : ""}.`);
-      },
-      (err: unknown) => notice(`Couldn't stop the session: ${errorText(err)}`),
-    );
-}
-
-/** Mark done (⌘D) and Mark not done: the one the session isn't, so the same key undoes it. */
-function markDone(session: SessionInfo, notice: (text: string) => void): void {
-  bridge()
-    .markDone(session.id, !session.done)
-    .catch((err: unknown) => notice(`Couldn't mark ${nameOf(session)}: ${errorText(err)}`));
-}
-
 /** The session menu's Back to CLI: the session's view opens its confirmation, as its ⇧⌘E does. */
 function backToCli(views: SessionViews, id: string, notice: (text: string) => void): void {
   try {
@@ -710,15 +626,6 @@ function backToCli(views: SessionViews, id: string, notice: (text: string) => vo
 /** The key Back to CLI is bound to in the session's view, as the user bound it; null when unbound. */
 function backKey(): string | null {
   return sessionShortcuts().find((s) => s.name === "Back to CLI")?.keys ?? null;
-}
-
-/** Where the window is, for feedback: the view's name, and the session's when one is shown. */
-function viewName(selected: string | null, shown: SessionInfo | undefined, reviewing: boolean): string {
-  if (selected === null) return "Home";
-  if (selected === NEEDS_YOU) return "Needs you";
-  if (selected === PULLS) return "Pull requests";
-  if (selected === HISTORY) return "History";
-  return `${reviewing ? "Review" : "Session"} · ${shown ? nameOf(shown) : selected}`;
 }
 
 /** Help › Send feedback (⇧⌘F): the feedback view over the frozen window, while it is open. */

@@ -1,0 +1,112 @@
+// The window's rules that need no React: what follows a phase's end, what Mark done and Archive report, and what the
+// view shown is called. Here, not in the entry module, so tests can import them.
+
+import type { PhaseNext } from "../../handoffs.js";
+import type { SessionInfo } from "../../sessions.js";
+import { bridge } from "../bridge.js";
+import { isMac, modKey, type ShortcutScope } from "../keys.js";
+import type { SessionSnapshot, SessionViews } from "../session-views.js";
+import { nameOf } from "./sessions.js";
+import { HISTORY, NEEDS_YOU, PULLS } from "./Window.js";
+
+/** What these need of the handoff sheet's state (main.tsx's useHandOff). */
+type HandOff = { open: object | null; start: (id: string) => unknown; edit: (file: string) => unknown };
+
+export const errorText = (err: unknown) => (err instanceof Error ? err.message : String(err));
+
+/** The `?` sheet's scope for the view behind it: its keys first. */
+export function scopeOf(
+  selected: string | null,
+  session: string | null,
+  reviewing: boolean,
+  pull: boolean,
+): ShortcutScope {
+  if (selected === NEEDS_YOU) return "Needs you";
+  if (selected === PULLS && pull) return "Pull request review";
+  if (session === null) return "Everywhere";
+  return reviewing ? "Screen and changes" : "Session";
+}
+
+/** Archive (⌘⌫): main ends the session and drops it from the list; the status bar says where it went. */
+export function archive(session: SessionInfo, notice: (text: string) => void): void {
+  bridge()
+    .archive(session.id)
+    .then(
+      () => notice(`Archived ${nameOf(session)}. History (${modKey(isMac(), "Y")}) can reopen it.`),
+      (err: unknown) => notice(`Couldn't archive ${nameOf(session)}: ${errorText(err)}`),
+    );
+}
+
+/**
+ * What follows a phase's end (HO4b): Ask opens the handoff sheet for the session that ended it; on its own, the next
+ * phase's session shows with its first message sent and Stop and Edit on its banner; a failure goes to the status bar.
+ */
+export function afterPhase(
+  next: PhaseNext,
+  to: {
+    views: Pick<SessionViews, "startedOnItsOwn">;
+    handOff: HandOff;
+    started: (id: string, message: string) => void;
+    notice: (text: string) => void;
+  },
+): void {
+  if (next.step === "ask") {
+    if (to.handOff.open)
+      to.notice("A phase is done. Close the open handoff sheet, then write its handoff from its card.");
+    else to.handOff.start(next.from);
+  } else if (next.step === "failed") {
+    // A handoff already written opens to start from, rather than the card writing a second one.
+    const file = to.handOff.open ? null : next.file;
+    if (file) to.handOff.edit(file);
+    to.notice(
+      `Couldn't start the next phase on its own: ${next.error}.${file ? " Start it from the handoff sheet." : " The Phase done card can still write the handoff."}`,
+    );
+  } else {
+    to.views.startedOnItsOwn(next.id);
+    to.started(next.id, next.message);
+  }
+}
+
+/**
+ * Stop and Edit on the banner of a phase started on its own: Stop ends that session and keeps its handoff; Edit ends
+ * it too and opens the handoff in the sheet, to change it and start again.
+ */
+export function stopOwn(
+  id: string,
+  edit: boolean,
+  sessions: readonly SessionSnapshot[],
+  handOff: HandOff,
+  notice: (text: string) => void,
+): void {
+  const file = sessions.find((s) => s.info.id === id)?.info.handoff?.file;
+  // Edit opens the sheet after the session ends, so a sheet already open would leave neither.
+  if (edit && handOff.open) {
+    notice("Close the open handoff sheet first, then Edit.");
+    return;
+  }
+  bridge()
+    .plan.stop(id)
+    .then(
+      () => {
+        if (edit && file) handOff.edit(file);
+        else notice(`Stopped the next phase. Its handoff stays${file ? ` in ${file}` : ""}.`);
+      },
+      (err: unknown) => notice(`Couldn't stop the session: ${errorText(err)}`),
+    );
+}
+
+/** Mark done (⌘D) and Mark not done: the one the session isn't, so the same key undoes it. */
+export function markDone(session: SessionInfo, notice: (text: string) => void): void {
+  bridge()
+    .markDone(session.id, !session.done)
+    .catch((err: unknown) => notice(`Couldn't mark ${nameOf(session)}: ${errorText(err)}`));
+}
+
+/** Where the window is, for feedback: the view's name, and the session's when one is shown. */
+export function viewName(selected: string | null, shown: SessionInfo | undefined, reviewing: boolean): string {
+  if (selected === null) return "Home";
+  if (selected === NEEDS_YOU) return "Needs you";
+  if (selected === PULLS) return "Pull requests";
+  if (selected === HISTORY) return "History";
+  return `${reviewing ? "Review" : "Session"} · ${shown ? nameOf(shown) : selected}`;
+}
