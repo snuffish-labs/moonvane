@@ -1,6 +1,6 @@
 // The palette's items (plan M2 P1): what ⌘K can jump to or run, and the search over them.
 
-import type { Inbox } from "@kladler/azure-devops/protocol";
+import type { Inbox, InboxGroup } from "@kladler/azure-devops/protocol";
 import { summaryOf, type Waiting } from "../../cards.js";
 import { fuzzyScore } from "../fuzzy.js";
 import { modKey } from "../keys.js";
@@ -37,6 +37,9 @@ export interface PaletteItem {
   keys?: string;
   run: () => void;
 }
+
+/** The inbox's groups in the order Pull requests lists them. */
+const INBOX_ORDER: InboxGroup[] = ["waiting", "updated", "reviewed", "yours"];
 
 /** Typed first, it keeps the search to pull requests, as Azure DevOps writes their ids (`!1482`). */
 export const PULLS_PREFIX = "!";
@@ -204,7 +207,9 @@ export function paletteItems(c: PaletteContext): PaletteItem[] {
     detail: r.detail,
     run: () => c.reopen(r.sessionId),
   }));
-  const pulls = (c.inbox.state === "synced" ? c.inbox.pulls : []).map((p) => {
+  // The inbox's own order, so All's first five are the ones that want something from you.
+  const synced = c.inbox.state === "synced" ? c.inbox.pulls : [];
+  const pulls = INBOX_ORDER.flatMap((g) => synced.filter((p) => p.group === g)).map((p) => {
     const key = `${p.organization}/${p.id}`;
     return {
       id: `pull-${key}`,

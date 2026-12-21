@@ -41,7 +41,7 @@ function context(over: Partial<PaletteContext> = {}): PaletteContext {
   };
 }
 
-const pull = (id: number, title: string): InboxPull => ({
+const pull = (id: number, title: string, group: InboxPull["group"] = "waiting"): InboxPull => ({
   organization: "contoso",
   project: "Shop",
   projectId: "p-shop",
@@ -61,7 +61,7 @@ const pull = (id: number, title: string): InboxPull => ({
   url: `https://dev.azure.com/contoso/Shop/_git/web-shop/pullrequest/${id}`,
   me: "me",
   askedAs: "me",
-  group: "waiting",
+  group,
   firstRead: null,
   toWorkThrough: null,
 });
@@ -386,6 +386,17 @@ describe("the palette", () => {
     ]);
     pulls[0]?.run();
     expect(openPull).toHaveBeenCalledWith("contoso/1482");
+  });
+
+  it("lists pull requests in the inbox's order, the ones that wait on you first", () => {
+    const inbox = synced([
+      pull(1, "Mine", "yours"),
+      pull(2, "Seen", "reviewed"),
+      pull(3, "Moved", "updated"),
+      pull(4, "Asked", "waiting"),
+    ]);
+    const pulls = paletteItems(context({ inbox })).filter((i) => i.group === "Pull requests");
+    expect(pulls.map((i) => i.label)).toEqual(["Asked", "Moved", "Seen", "Mine"]);
   });
 
   it("finds pull requests by their id, and keeps to them after !", () => {
