@@ -387,7 +387,7 @@ describe("SurfaceController & SurfaceFeature", () => {
   });
 
   it("ships canonical SURFACE_PROMPT_EXAMPLES that all parse and validate with zero diagnostics", async () => {
-    const { parseAndValidateSurface, parsePatch } = await import("@kladler/dsl");
+    const { parseAndValidateSurface, parsePatch } = await import("@moonvane/dsl");
     const { SURFACE_PROMPT_EXAMPLES } = await import("../src/surfaces/prompt.js");
 
     for (const key of ["decision", "dashboard", "mockup"] as const) {

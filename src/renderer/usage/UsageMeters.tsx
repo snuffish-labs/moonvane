@@ -1,7 +1,7 @@
 // The sidebar foot's usage meters and the popover they open (plan M2 "Cost and usage", the Usage and limits view): the
 // plan's 5-hour and weekly windows with when they reset, and what each session has used.
 
-import type { RateLimit, UsageInfo } from "@kladler/core/protocol";
+import type { RateLimit, UsageInfo } from "@moonvane/core/protocol";
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@ui-sdk/react/popover";
 import { type CSSProperties, useEffect, useState } from "react";
 import type { DaySpend } from "../../spend.js";
@@ -54,7 +54,7 @@ function SpendByDay({ spendByDay, now }: { spendByDay: () => Promise<DaySpend[]>
 type UsageMetersProps = {
   sessions: readonly SessionUsage[];
   now: number;
-  /** The bridge's `kladler.spendByDay`. */
+  /** The bridge's `moonvane.spendByDay`. */
   spendByDay: () => Promise<DaySpend[]>;
   /** The use, in percent, at which a meter turns amber; null warns only when the plan does. */
   warnAt: number | null;

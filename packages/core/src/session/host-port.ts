@@ -97,16 +97,16 @@ export function connectHostPort(hub: SessionHub, port: HostPort, onPlan: () => v
   port.postMessage({ type: "ready" });
 }
 
-/** Parses `KLADLER_TRUSTED` JSON map of trusted folder -> settings fingerprint. */
+/** Parses `MOONVANE_TRUSTED` JSON map of trusted folder -> settings fingerprint. */
 export function rememberedTrustOf(env: string | undefined): Map<string, string> {
   if (env === undefined) return new Map();
   const data: unknown = JSON.parse(env);
   if (typeof data !== "object" || data === null || Array.isArray(data)) {
-    throw new Error("KLADLER_TRUSTED is not an object");
+    throw new Error("MOONVANE_TRUSTED is not an object");
   }
   const entries = Object.entries(data);
   if (entries.some(([, v]) => typeof v !== "string")) {
-    throw new Error("KLADLER_TRUSTED holds a fingerprint that isn't text");
+    throw new Error("MOONVANE_TRUSTED holds a fingerprint that isn't text");
   }
   return new Map(entries as [string, string][]);
 }

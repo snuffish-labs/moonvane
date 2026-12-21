@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { blobLines, cacheRepo } from "@kladler/core";
+import { blobLines, cacheRepo } from "@moonvane/core";
 import { describe, expect, it } from "vitest";
 import { pullDiff, rangeOf } from "../src/diff.js";
 

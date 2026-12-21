@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { extractSurfaceSummary, parseAndValidateSurface } from "@kladler/dsl";
+import { extractSurfaceSummary, parseAndValidateSurface } from "@moonvane/dsl";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { parseSurfaceChatMessage, UserMessage } from "../src/renderer/chat/UserMessage.js";

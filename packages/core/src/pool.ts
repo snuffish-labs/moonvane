@@ -355,7 +355,7 @@ export type RunPoolOpts = {
 export function runPool(opts: RunPoolOpts): void {
   const proc = opts.proc ?? (process as PoolProcess);
   const parentPort = proc.parentPort;
-  const { KLADLER_PAGE_ORIGIN: pageOrigin, KLADLER_LIVE_KEY: liveKey = "" } = proc.env;
+  const { MOONVANE_PAGE_ORIGIN: pageOrigin, MOONVANE_LIVE_KEY: liveKey = "" } = proc.env;
   if (!parentPort || !pageOrigin) {
     proc.stderr.write("vc: the session pool runs only inside Klådler.\n");
     proc.exit(1);
@@ -367,8 +367,8 @@ export function runPool(opts: RunPoolOpts): void {
     proc.exit(1);
     return;
   }
-  delete proc.env.KLADLER_LIVE_KEY;
-  delete proc.env.KLADLER_TRUSTED;
+  delete proc.env.MOONVANE_LIVE_KEY;
+  delete proc.env.MOONVANE_TRUSTED;
 
   const drain = attachPoolPort(parentPort, {
     pageOrigin,

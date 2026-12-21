@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-import type { Inbox, InboxPull } from "@kladler/azure-devops/protocol";
-import type { Card } from "@kladler/core/protocol";
+import type { Inbox, InboxPull } from "@moonvane/azure-devops/protocol";
+import type { Card } from "@moonvane/core/protocol";
 import { cleanup, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { HistoryBridge } from "../src/ipc.js";

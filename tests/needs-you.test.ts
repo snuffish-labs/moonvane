@@ -1,7 +1,7 @@
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { connectHostPort, SessionHub } from "@kladler/core";
+import { connectHostPort, SessionHub } from "@moonvane/core";
 import {
   type AnswerMsg,
   type Card,
@@ -9,7 +9,7 @@ import {
   hostMsgOf,
   type WaitingScreen,
   type WaitingSurface,
-} from "@kladler/core/protocol";
+} from "@moonvane/core/protocol";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { answerFor } from "../src/alerts.js";
 import { type Ask, type PastAsk, quickSurfaceReply, summaryOf, type Waiting } from "../src/cards.js";

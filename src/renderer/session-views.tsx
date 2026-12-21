@@ -1,4 +1,4 @@
-import type { UsageInfo } from "@kladler/core/protocol";
+import type { UsageInfo } from "@moonvane/core/protocol";
 import type { PhaseDone } from "../phase-checks.js";
 import type { SessionInfo } from "../sessions.js";
 import { bridge } from "./bridge.js";
