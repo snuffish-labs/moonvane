@@ -284,6 +284,30 @@ describe("SessionHub control messages", () => {
     ]);
   });
 
+  it("send refuses images or text over the caps back to the tab, and starts no turn", () => {
+    const { hub, tab, sent } = setup();
+    const { agent, calls } = fakeAgent();
+    hub.attachAgent(agent);
+    const png = { mimeType: "image/png", data: "iVBORw0KGgo=" };
+
+    hub.handle(tab, { type: "send", text: "look", images: Array(SESSION_CAPS.images + 1).fill(png) });
+    hub.handle(tab, { type: "send", text: "look", images: [{ mimeType: "image/svg+xml", data: "PHN2Zz4=" }] });
+    hub.handle(tab, { type: "send", text: "x".repeat(SESSION_CAPS.message + 1) });
+    hub.handle(tab, { type: "send", text: " " });
+
+    expect(errors(sent)).toEqual([
+      `at most ${SESSION_CAPS.images} images per message`,
+      "image 1 must be PNG, JPEG, GIF or WebP",
+      `message is longer than ${SESSION_CAPS.message} characters`,
+      "message is empty",
+    ]);
+    expect(calls.sent).toEqual([]);
+    expect(busyFlips(sent)).toEqual([]);
+
+    hub.handle(tab, { type: "send", images: [png] });
+    expect(calls.sent).toEqual([""]);
+  });
+
   it("send with now steers into the running turn, and starts a turn when none runs", () => {
     const { hub, tab } = setup();
     const { agent, calls } = fakeAgent();

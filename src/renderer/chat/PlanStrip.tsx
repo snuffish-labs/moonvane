@@ -25,9 +25,11 @@ export function PlanStrip(props: {
   /** Whether the Plan pane shows, which the plan file's button toggles. */
   pane: boolean;
   onPane: () => void;
+  /** While the session starts, the strip lies under the starting state's scrim and takes no clicks or focus. */
+  starting: boolean;
 }) {
   return (
-    <section aria-label="Plan" className="kd-plan-strip">
+    <section aria-label="Plan" className="kd-plan-strip" inert={props.starting}>
       {props.plan && <Phases plan={props.plan} pane={props.pane} onPane={props.onPane} />}
       {props.context && <ContextMeter context={props.context} warnAt={props.warnAt} />}
       <Button variant="secondary" kbd={modKey(props.mac, "H", true)} onClick={props.onHandOff}>
