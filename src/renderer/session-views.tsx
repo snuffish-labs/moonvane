@@ -371,6 +371,7 @@ export class SessionViews {
         // The name as it is now: a task Claude Code names later changes it.
         (props) => <Starting {...props} name={nameOf(view.snap.info)} retry={() => bridge().restart(id)} />,
         review,
+        view.snap.info.cwd,
       ),
     };
   }

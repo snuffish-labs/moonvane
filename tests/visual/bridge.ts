@@ -84,6 +84,7 @@ export function installBridge(data: BridgeData): void {
       return () => {};
     },
     start: refused,
+    saveTemplate: refused,
     toggleTheme: refused,
     controlWindow: refused,
     pathOf: () => "",

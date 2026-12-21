@@ -85,6 +85,10 @@
       "@moonvane/source": "./src/surfaces/history-store.ts",
       "default": "./dist/surfaces/history-store.js"
     },
+    "./surface-kit": {
+      "@moonvane/source": "./src/surfaces/kit.ts",
+      "default": "./dist/surfaces/kit.js"
+    },
     "./shell-quote": {
       "@moonvane/source": "./src/shell-quote.ts",
       "default": "./dist/shell-quote.js"
