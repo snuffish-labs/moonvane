@@ -17,8 +17,12 @@ describe("declaredIn", () => {
   it("finds the names declared on added lines, each once, and not on removed or context lines", () => {
     const backfill = file("Cli/Backfill.cs", [
       add("public sealed class SensitiveAuditBackfill", 3),
-      add("  const limitOption = Limit();", 4),
+      add("export const limitOption = Limit();", 4),
       add("  var id = 1;", 5),
+      // A local variable and a comment's words declare nothing another file could use.
+      add("    var result = Load();", 6),
+      add("  // let them retry, class Prose", 7),
+      add("  retry(); // type Inline", 8),
       { kind: "del", text: "class OldName", old: 9 },
       { kind: "context", text: "class Kept", old: 10, new: 10 },
       add("class SensitiveAuditBackfill", 12),

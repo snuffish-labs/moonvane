@@ -47,7 +47,9 @@ const isTreeKey = (e: KeyboardEvent) =>
   e.key.toLowerCase() === "b" && (e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey;
 /** ⌘L (Ctrl+L off the Mac) asks Claude about the pull request. */
 /** ⌘\ (Ctrl+\ off the Mac) hides or shows the context rail. */
-const isRailKey = (e: KeyboardEvent) => e.key === "\\" && (e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey;
+// Some layouts (Swedish, German) type \ with ⌥ or ⇧, so with ⌘ held those may come along; the key's place counts too.
+const isRailKey = (e: KeyboardEvent) =>
+  (e.metaKey || e.ctrlKey) && (e.key === "\\" || (e.code === "Backslash" && !e.altKey && !e.shiftKey));
 const isAskKey = (e: KeyboardEvent) =>
   e.key.toLowerCase() === "l" && (e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey;
 

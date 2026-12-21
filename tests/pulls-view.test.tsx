@@ -3,7 +3,7 @@
 import type { FirstRead, Inbox, InboxPull, PostOutcome, PullThread } from "@kladler/azure-devops/protocol";
 import type { FileDiff } from "@kladler/core";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { pullsCount, pullsStatus, pullsWords } from "../src/renderer/pulls/count.js";
 import { readOpened } from "../src/renderer/pulls/opened.js";
 import { nextToReview, PullsView, sourceOf } from "../src/renderer/pulls/PullsView.js";
@@ -917,6 +917,12 @@ describe("the pull request inbox", () => {
         post={noPost}
       />
     );
+    // A window wide enough for the rail beside the tree (1280px or more).
+    const jsdomWindow = window.matchMedia;
+    window.matchMedia = windowOf(false);
+    onTestFinished(() => {
+      window.matchMedia = jsdomWindow;
+    });
     const { unmount } = render(view());
     fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
     const review = await screen.findByRole("region", { name: "Review !7" });
@@ -941,11 +947,15 @@ describe("the pull request inbox", () => {
     const threads = within(rail).getByRole("region", { name: "Threads on this file" });
     expect(threads.textContent).toContain("Register it by name?");
     expect(within(rail).queryByRole("region", { name: "Used in this PR" })).toBeNull();
-    // ⌘\\ hides the rail and shows it again.
+    // ⌘\ hides the rail and shows it again.
     fireEvent.keyDown(review, { key: "\\", metaKey: true });
     expect(screen.queryByRole("complementary", { name: "Context" })).toBeNull();
     fireEvent.keyDown(review, { key: "\\", ctrlKey: true });
     rail = screen.getByRole("complementary", { name: "Context" });
+    // A Swedish Mac types \\ with ⌥⇧7, so ⌘⌥⇧\\ counts too.
+    fireEvent.keyDown(review, { key: "\\", code: "Digit7", metaKey: true, altKey: true, shiftKey: true });
+    expect(screen.queryByRole("complementary", { name: "Context" })).toBeNull();
+    fireEvent.keyDown(review, { key: "\\", metaKey: true });
     // The tick is kept with the pull request's drafts, so a new window shows it ticked.
     unmount();
     render(view());
@@ -957,6 +967,40 @@ describe("the pull request inbox", () => {
         .getAllByRole<HTMLInputElement>("checkbox")
         .map((c) => c.checked),
     ).toEqual([false, true]);
+  });
+
+  it("starts the context rail hidden where the diffs would be cramped, and ⌘\\ still shows it", async () => {
+    const wide = window.matchMedia;
+    // 960–1279px: wide enough for the tree, too narrow for the rail beside it as well.
+    window.matchMedia = (media: string) => windowOf(media.includes("1279px"))(media);
+    try {
+      render(
+        <PullsView
+          onReviewing={() => undefined}
+          inbox={synced([pull(7, "waiting")])}
+          now={NOW}
+          onSignIn={vi.fn()}
+          diff={() => Promise.resolve([changed])}
+          iterations={noIterations}
+          yours={noYours}
+          open={null}
+          onOpened={() => undefined}
+          pushRead={() => Promise.reject(new Error("No read"))}
+          ask={() => Promise.reject(new Error("No answer"))}
+          lines={noLines}
+          threads={noThreads}
+          post={noPost}
+        />,
+      );
+      fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+      const review = await screen.findByRole("region", { name: "Review !7" });
+      await screen.findByRole("article", { name: "src/pay.ts" });
+      expect(screen.queryByRole("complementary", { name: "Context" })).toBeNull();
+      fireEvent.keyDown(review, { key: "\\", metaKey: true });
+      expect(screen.getByRole("complementary", { name: "Context" })).toBeTruthy();
+    } finally {
+      window.matchMedia = wide;
+    }
   });
 
   it("keeps V to the chapter's files, and the open chapter in range when a new read has fewer", async () => {

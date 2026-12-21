@@ -61,7 +61,7 @@ its files.
    open it and see its files by folder. A chapter's ring fills once you've viewed all its files, and a dot marks a file
    Claude suggests a comment on. ⌘B hides the tree, so the diffs take the whole width, and shows it again.
 2. The rail on the right follows the file you're reading: why Claude put it where it is, what to check in its chapter
-   (tick each item as you go; the ticks stay until you post), where the names it declares are used in the rest of the
+   (tick each item as you go; the ticks stay, even after a restart), where the names it declares are used in the rest of the
    pull request, and its threads. Click a use or a thread to go there. ⌘\\ hides the rail and shows it again.
 3. Read each file and press V to mark it viewed. Generated files, such as migrations and lock files, wait folded in the
    **Generated** group at the end of the list, start folded in the diffs, and leave the viewed count

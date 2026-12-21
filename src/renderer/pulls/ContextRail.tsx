@@ -1,6 +1,6 @@
 import type { Chapter, InboxPull, PullThread } from "@kladler/azure-devops/protocol";
 import type { FileDiff } from "@kladler/core";
-import { type UIEvent, useState } from "react";
+import { type UIEvent, useEffect, useState } from "react";
 import { Spark } from "../../ui/components/Spark.js";
 import { ageOf } from "../window/sessions.js";
 import { readChecks, writeChecks } from "./drafts.js";
@@ -15,13 +15,20 @@ const checksOf = (note: string) =>
 
 const nameOf = (path: string) => path.slice(path.lastIndexOf("/") + 1);
 
+// Below this the sidebar, the tree and the rail leave the diffs too little room, so the rail starts hidden; ⌘\ still
+// shows it.
+const CRAMPED = "(max-width: 1279px)";
+
+/** Whether `inner`'s box shows any part inside `outer`'s. */
+const overlaps = (inner: DOMRect, outer: DOMRect) => inner.top < outer.bottom && inner.bottom > outer.top;
+
 /**
  * The rail's state (board V-PR, plan RX11): whether ⌘\ hid it, and the file it follows: the one the focus went to (a
- * pick in the tree, V's target), else the last whose top has passed a third of the way down the diffs as they scroll,
- * else the first of `files`.
+ * pick in the tree, V's target) while any of it shows, else the last whose top has passed a third of the way down the
+ * diffs as they scroll, else the first of `files`.
  */
 export function useRail(files: FileDiff[], narrow: boolean) {
-  const [hidden, setHidden] = useState(false);
+  const [hidden, setHidden] = useState(() => window.matchMedia(CRAMPED).matches);
   const [inView, setInView] = useState<string | null>(null);
   return {
     toggle: () => setHidden(!hidden),
@@ -29,6 +36,9 @@ export function useRail(files: FileDiff[], narrow: boolean) {
     file: hidden || narrow ? undefined : (files.find((f) => f.path === inView) ?? files[0]),
     onScroll: (e: UIEvent<HTMLElement>) => {
       const region = e.currentTarget.getBoundingClientRect();
+      // A short file picked near the end can't scroll up to the line, so the one before it would take its place.
+      const focused = document.activeElement?.closest<HTMLElement>(".kd-review-file");
+      if (focused && e.currentTarget.contains(focused) && overlaps(focused.getBoundingClientRect(), region)) return;
       const line = region.top + region.height / 3;
       const passed = [...e.currentTarget.querySelectorAll<HTMLElement>(".kd-review-file")].filter(
         (f) => f.getBoundingClientRect().top <= line,
@@ -44,14 +54,15 @@ export function useRail(files: FileDiff[], narrow: boolean) {
 
 /** The checks ticked on a pull request, kept with its drafts; a failure to keep them shows where the drafts' does. */
 export function useChecks(key: string, onError: (message: string) => void) {
-  const [ticked, setTicked] = useState<string[]>(() => {
+  const [ticked, setTicked] = useState<string[]>([]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: read again only for another pull request.
+  useEffect(() => {
     try {
-      return readChecks(key);
+      setTicked(readChecks(key));
     } catch (err) {
       onError(`Couldn't read your ticked checks: ${err instanceof Error ? err.message : String(err)}`);
-      return [];
     }
-  });
+  }, [key]);
   return {
     ticked,
     toggle: (check: string) => {

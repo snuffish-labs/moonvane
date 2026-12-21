@@ -3,17 +3,23 @@
 
 import type { FileDiff } from "@kladler/core";
 
-/** A word after a keyword that declares something, in the languages pull requests here are written in. */
+/**
+ * A word after a keyword that declares something, in the languages pull requests here are written in. A variable counts
+ * only at the top of a module (unindented, or exported), since a local one is used only where it is declared.
+ */
 const DECLARES =
-  /\b(?:class|interface|enum|struct|record|type|function|def|func|fn|const|let|var|val)\s+([A-Za-z_$][\w$]*)/g;
+  /\b(?:class|interface|enum|struct|record|type|function|def|func|fn)\s+([A-Za-z_$][\w$]*)|^(?:export\s+)?(?:const|let|var)\s+([A-Za-z_$][\w$]*)/g;
+// A comment's words ("let them retry") are prose, not code.
+const code = (text: string) => (/^\s*(?:\/\/|\/\*|\*|#)/.test(text) ? "" : text.replace(/\s\/\/.*$/, ""));
 // Shorter names (`i`, `id`, `ok`) match everywhere and say nothing.
 const SHORTEST = 3;
 
-const added = (f: FileDiff) => f.hunks.flatMap((h) => h.lines.filter((l) => l.kind === "add"));
+const added = (f: FileDiff) =>
+  f.hunks.flatMap((h) => h.lines.filter((l) => l.kind === "add").map((l) => ({ ...l, text: code(l.text) })));
 
 /** The names a file declares on its added lines, each once, in the order they come. */
 export function declaredIn(file: FileDiff): string[] {
-  const names = added(file).flatMap((l) => [...l.text.matchAll(DECLARES)].map((m) => m[1] ?? ""));
+  const names = added(file).flatMap((l) => [...l.text.matchAll(DECLARES)].map((m) => m[1] ?? m[2] ?? ""));
   return [...new Set(names.filter((n) => n.length >= SHORTEST))];
 }
 
