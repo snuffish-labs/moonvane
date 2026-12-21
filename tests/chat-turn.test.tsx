@@ -192,6 +192,12 @@ describe("turnResult", () => {
     expect(turn(text)).toBeNull();
   });
 
+  it("is none when the turn ended on a tool call, as at its turn limit", () => {
+    const user = { ...you("u", "Fix it"), metadata: { [TURN_FLAG]: { startedAt: 1, endedAt: 2, end: "done" } } };
+    const [t] = groupTurns([user, claude("a", [said("Let me look.")]), claude("b", [read("x")])]);
+    expect(t && turnResult(t)).toBeNull();
+  });
+
   it("is none while the turn runs, and when it was stopped", () => {
     expect(turn("Fixed.", null)).toBeNull();
     expect(turn("Fixed.", "stopped")).toBeNull();
@@ -218,7 +224,17 @@ describe("ClaudeTurn", () => {
     const { container } = render(
       <ClaudeTurn message={message} results={new Map()} live={false} replies={new Set(["m:0"])} result="m:0" />,
     );
-    expect(container.querySelector(".kd-md")?.textContent).toBe("The rest.");
+    expect(container.querySelector(".kd-md")?.innerHTML).toBe("<p>The rest.</p>");
+  });
+
+  it("keeps a code block's Wrap when the turn ends and the result line takes the first paragraph", () => {
+    const message = claude("m", [said("Fixed it.\n\n```ts\nconst a = 1;\n```")]);
+    const shared = { message, results: new Map(), live: false, replies: new Set<string>() };
+    const { rerender } = render(<ClaudeTurn {...shared} result={null} />);
+    fireEvent.click(screen.getByRole("button", { name: /Wrap/ }));
+    rerender(<ClaudeTurn {...shared} result="m:0" />);
+    expect(screen.queryByText("Fixed it.")).toBeNull();
+    expect(screen.getByRole("button", { name: /Wrap/ }).getAttribute("aria-pressed")).toBe("true");
   });
 
   it("shows each call's status in words and its mark, failed ones as ✗", () => {

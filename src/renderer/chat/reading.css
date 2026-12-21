@@ -13,6 +13,16 @@
 .kd-result code {
   font-family: var(--font-mono);
 }
+.kd-result a,
+.kd-result .kd-file-link {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: var(--space-half);
+}
+.kd-result a:focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: var(--focus-offset);
+}
 .kd-result .kd-link-error {
   margin: var(--space-1) 0 0;
 }
@@ -20,12 +30,9 @@
 .kd-read > .kd-md {
   font: 400 var(--text-md) / var(--leading-read) var(--font-ui);
 }
-.kd-read > .kd-md > * {
+/* Code and tables may be wider than text reads well, and a code block's preview opens in here too. */
+.kd-read > .kd-md > :is(p, ul, ol, blockquote, h1, h2, h3, h4, h5, h6) {
   max-width: var(--chat-text);
-}
-/* Code and tables may be wider than text reads well. */
-.kd-read > .kd-md > :is(.kd-code-block, table) {
-  max-width: 100%;
 }
 .kd-read > .kd-md > :is(p, ul, ol, blockquote, table, .kd-code-block) {
   margin-bottom: var(--space-3);

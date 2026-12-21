@@ -5,6 +5,7 @@ import { Dialog, DialogBackdrop, DialogContent } from "@ui-sdk/react/dialog";
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@ui-sdk/react/tabs";
 import {
   type AnchorHTMLAttributes,
+  Children,
   createContext,
   Fragment,
   type HTMLAttributes,
@@ -342,12 +343,18 @@ function FileRefButton({
   );
 }
 
-function Paragraph(props: HTMLAttributes<HTMLParagraphElement>) {
-  return (
-    <LinkErrors>
-      <p {...props} />
-    </LinkErrors>
-  );
+type BlockTag = "p" | "table" | "h1" | "h2" | "h3" | "h4" | "h5" | "h6";
+
+/** A block that says under itself why a link in it couldn't open. An empty one, as `withoutFirst` leaves, shows nothing. */
+function linkBlock(Tag: BlockTag) {
+  return function LinkBlock(props: HTMLAttributes<HTMLElement>) {
+    if (Children.count(props.children) === 0) return null;
+    return (
+      <LinkErrors>
+        <Tag {...props} />
+      </LinkErrors>
+    );
+  };
 }
 
 function ListItem({ children, ...rest }: LiHTMLAttributes<HTMLLIElement>) {
@@ -361,7 +368,14 @@ function ListItem({ children, ...rest }: LiHTMLAttributes<HTMLLIElement>) {
 const components = {
   a: ExternalLink,
   pre: CodeBlock,
-  p: Paragraph,
+  p: linkBlock("p"),
+  table: linkBlock("table"),
+  h1: linkBlock("h1"),
+  h2: linkBlock("h2"),
+  h3: linkBlock("h3"),
+  h4: linkBlock("h4"),
+  h5: linkBlock("h5"),
+  h6: linkBlock("h6"),
   li: ListItem,
   "kd-file-ref": FileRefButton,
 };
@@ -378,9 +392,12 @@ const COMMENT_WITH_LINKS: Readonly<ParseOptions> = Object.freeze({
   extensions: [...(COMMENT.extensions ?? []), fileRefsExtension],
 });
 
-/** A reply without its first block: the paragraph the result line already shows. */
+/**
+ * A reply without its first paragraph, which the result line shows. An empty one keeps its place, so the blocks after
+ * it aren't built anew when the turn ends, and a code preview you have open stays open.
+ */
 function withoutFirst(doc: MarkdownDocument): MarkdownDocument {
-  return { ...doc, children: doc.children.slice(1) };
+  return { ...doc, children: [{ type: "paragraph", children: [] }, ...doc.children.slice(1)] };
 }
 
 /**

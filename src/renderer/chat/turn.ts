@@ -165,15 +165,17 @@ export function groupTurns(messages: readonly UIMessage[]): Turn[] {
 
 /**
  * The reply whose first paragraph titles a turn that is done: its `<message id>:<part index>` and its text. Null while
- * the turn runs, when it was stopped or failed, and when its last reply opens with anything but a short paragraph.
+ * the turn runs, when it was stopped or failed, when it ended on a tool call instead of a reply, and when that reply
+ * opens with anything but a short paragraph.
  */
 export function turnResult(turn: Turn): { key: string; source: string } | null {
   if (turn.info?.end !== "done") return null;
   for (const m of turn.rest.toReversed()) {
     if (m.role !== "assistant") continue;
-    const at = m.parts.findLastIndex((p) => p.type === "text" && p.content.trim());
+    const at = m.parts.findLastIndex((p) => p.type === "tool-call" || (p.type === "text" && p.content.trim()));
     const part = m.parts[at];
-    if (part?.type !== "text") continue;
+    if (!part) continue;
+    if (part.type !== "text") return null;
     return opensWithResult(part.content) ? { key: `${m.id}:${at}`, source: part.content } : null;
   }
   return null;
