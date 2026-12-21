@@ -172,6 +172,7 @@ describe("mix parts, tokens and node ids", () => {
     ['mix Side bar="a"\n  score a.Ease of use=3', { mix: { "Side bar": "a" }, scores: { a: { "Ease of use": 3 } } }],
     ['token true "8px"', { tokens: { true: "8px" } }],
     ['comment @a.Side bar.text-0 "Say \\"hi\\""', { comments: [{ target: "a.Side bar.text-0", note: 'Say "hi"' }] }],
+    ['comment @a.Side x=y "Good"', { comments: [{ target: "a.Side x=y", note: "Good" }] }],
     [
       'edit @a.Side bar.text-0 "Old" -> "New"',
       { edits: [{ target: "a.Side bar.text-0", before: "Old", after: "New" }] },

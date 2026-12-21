@@ -258,7 +258,8 @@ function parseTokenStmt(node: DslNode, out: SurfaceReply, diagnostics: Diagnosti
 }
 
 function parseReplyEditOrComment(node: DslNode, out: SurfaceReply, diagnostics: Diagnostic[]): void {
-  const target = refTargetOf(node.args[0]);
+  // An id that lost its quotes can leave `x=y` behind as a prop.
+  const target = Object.keys(node.props).length === 0 ? refTargetOf(node.args[0]) : null;
   if (node.kind === "edit") {
     const before = textOf(node.args[1]);
     const after = textOf(node.args[2]);
