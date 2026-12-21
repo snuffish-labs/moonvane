@@ -62,6 +62,13 @@ describe("DSL authoring eval corpus", () => {
     expect(score.passed).toBe(false);
   });
 
+  it("fails a follow-up patch that would leave an invalid surface", () => {
+    const task = taskById(EVAL_TASKS, "decision-high-nonblocking");
+    const score = scoreSurfaceCandidate(task, task.goldenDsl, 'patch "asset-gzip" { set @asset-gzip.color "red" }');
+    expect(score.patchPassed).toBe(false);
+    expect(score.reasons).toEqual([expect.stringMatching(/^patched surface invalid: .*color/)]);
+  });
+
   it("accepts any sound slot for a task and rejects the others", () => {
     const highTask = taskById(EVAL_TASKS, "decision-high-nonblocking");
     const withSlot = (slot: string): string => `

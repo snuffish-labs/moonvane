@@ -41,6 +41,7 @@ import { inReadOrder } from "./read-order.js";
 import { useSuggestions } from "./Suggestions.js";
 import { openWithError, placeOf, type ReviewTab, ThreadsTab, useRepoOpener, useSettles, useTabs } from "./Threads.js";
 import { Walkthrough } from "./Walkthrough.js";
+import { useZen, ZenHead } from "./zen.js";
 
 type Loading<T> = { state: "loading" } | { state: "error"; message: string } | { state: "ready"; value: T };
 type Ref = Pick<InboxPull, "organization" | "repositoryId" | "id">;
@@ -382,6 +383,7 @@ export function PullReview({
   // Below 960px (board F-Narrow-pr): the walkthrough and Ask Claude open over the diffs instead of beside them.
   const narrow = useNarrowReview(askClaude);
   const asked = useAskTurns();
+  const zen = useZen(key, narrow.narrow, () => refocus());
   // Show in Files: below 960px, the thread comes forward in the sheet too.
   const showThread = (path: string, thread?: number) => {
     narrow.setSheet(thread ?? null);
@@ -399,8 +401,8 @@ export function PullReview({
   // Where the last motion landed (RX13), such as "change 3 of 9", for the status bar.
   const [landed, setLanded] = useState<string | null>(null);
   useEffect(
-    () => onReviewing({ id, title: pull.title, drafts: drafts.length, landed }),
-    [onReviewing, id, pull.title, drafts.length, landed],
+    () => onReviewing({ id, title: pull.title, drafts: drafts.length, landed, zen: zen.on }),
+    [onReviewing, id, pull.title, drafts.length, landed, zen.on],
   );
   useEffect(() => () => onReviewing(null), [onReviewing]);
   // Asked once per push: main reads a head only once, and the read shows when the inbox hands over the pull request.
@@ -560,11 +562,12 @@ export function PullReview({
     },
     { is: isPostKey, act: () => setPosting({ vote: null }) },
     { is: isRailKey, act: rail.toggle },
-    // Ask Claude's box sits at the tree's foot, so ⌘L shows the tree again before it takes the focus.
+    // Ask Claude's box sits at the tree's foot, so ⌘L shows the tree again, out of zen, before it takes the focus.
     {
       is: isAskKey,
       act: () => {
         setTreeHidden(false);
+        zen.leave();
         narrow.ask();
       },
     },
@@ -674,30 +677,52 @@ export function PullReview({
       className="kd-review kd-pull-review"
       aria-label={`Review !${pull.id}`}
       tabIndex={-1}
-      onKeyDown={motions.keys(suggestions.keys((e) => commentOnSelection(e, root.current, setWriting) || onTabKey(e)))}
+      onKeyDown={motions.keys(
+        suggestions.keys(zen.keys((e) => commentOnSelection(e, root.current, setWriting) || onTabKey(e))),
+      )}
       onFocus={(e) => setFocusOn(focusOf(e.target))}
     >
-      <header className="kd-review-bar kd-pull-head">
-        <Button variant="quiet" kbd="Esc" onClick={onBack}>
-          Pull requests
-        </Button>
-        <span className="kd-pull-id">!{pull.id}</span>
-        <h2 className="kd-pull-title">{pull.title}</h2>
-        <span className="kd-pull-author">
-          <span className="kd-pulls-avatar" aria-hidden="true">
-            {initials(pull.author.name)}
-          </span>
-          {pull.author.name}
-        </span>
-        <LensSwitch chapters={chapters !== null && tab === "files"} lens={lens} onLens={lensOf.setLens} />
-        <Progress loaded={loaded} narrowed={range !== null} chapters={chapters} viewed={viewed} />
-        <FinishReview
-          drafts={sendable.length + settling.settles.length}
-          mac={mac}
-          onFinish={(vote) => setPosting({ vote })}
-        />
-      </header>
-      <ReviewTabs tab={tab} onTab={setTab} files={files.length} threads={countOf(talk)} iterations={countOf(pushes)} />
+      <ZenHead
+        zen={zen.on}
+        id={id}
+        title={pull.title}
+        files={readyOr(loaded, null)}
+        viewed={viewed}
+        chapters={chapters}
+        at={lensOf.at}
+        onLeave={zen.toggle}
+      />
+      {zen.outside(
+        <>
+          <header className="kd-review-bar kd-pull-head">
+            <Button variant="quiet" kbd="Esc" onClick={onBack}>
+              Pull requests
+            </Button>
+            <span className="kd-pull-id">!{pull.id}</span>
+            <h2 className="kd-pull-title">{pull.title}</h2>
+            <span className="kd-pull-author">
+              <span className="kd-pulls-avatar" aria-hidden="true">
+                {initials(pull.author.name)}
+              </span>
+              {pull.author.name}
+            </span>
+            <LensSwitch chapters={chapters !== null && tab === "files"} lens={lens} onLens={lensOf.setLens} />
+            <Progress loaded={loaded} narrowed={range !== null} chapters={chapters} viewed={viewed} />
+            <FinishReview
+              drafts={sendable.length + settling.settles.length}
+              mac={mac}
+              onFinish={(vote) => setPosting({ vote })}
+            />
+          </header>
+          <ReviewTabs
+            tab={tab}
+            onTab={setTab}
+            files={files.length}
+            threads={countOf(talk)}
+            iterations={countOf(pushes)}
+          />
+        </>,
+      )}
       {tab === "iterations" && (
         <PushesTab
           pushes={pushes}
@@ -768,7 +793,7 @@ export function PullReview({
               }}
               onLeave={() => narrow.setWalkOpen(false)}
             >
-              {walk}
+              {zen.outside(walk)}
             </WalkSlot>
             <NarrowBar
               narrow={narrow.narrow}
@@ -821,18 +846,20 @@ export function PullReview({
                 />
               ))}
             </section>
-            <ContextRail
-              file={rail.file}
-              // The files shown, so every use it lists has a file to go to while Files reads one chapter.
-              files={listed}
-              firstRead={pull.firstRead}
-              threads={all}
-              now={now}
-              ticked={checks.ticked}
-              onTick={checks.toggle}
-              onGo={goToLine}
-              onThread={goToThread}
-            />
+            {zen.outside(
+              <ContextRail
+                file={rail.file}
+                // The files shown, so every use it lists has a file to go to while Files reads one chapter.
+                files={listed}
+                firstRead={pull.firstRead}
+                threads={all}
+                now={now}
+                ticked={checks.ticked}
+                onTick={checks.toggle}
+                onGo={goToLine}
+                onThread={goToThread}
+              />,
+            )}
             <ThreadSheet
               narrow={narrow.narrow}
               threads={all.filter((t) => underOf(t) !== undefined)}
@@ -874,7 +901,7 @@ export function PullReview({
           setJumping(to);
         }}
         refocus={refocus}
-        keys={keysOf(tab, chapters !== null, lens, focusOn, mac)}
+        keys={keysOf(tab, chapters !== null, lens, focusOn, mac, zen.on)}
       />
     </section>
   );
@@ -944,6 +971,19 @@ const ITERATION_KEYS: [string, string][] = [
 
 /** The keys the foot lists for the tab shown. */
 function keysOf(
+  tab: ReviewTab,
+  chapters: boolean,
+  lens: "files" | "chapters",
+  focus: FocusOn,
+  mac: boolean,
+  zen: boolean,
+): [string, string][] {
+  const keys = keysIn(tab, chapters, lens, focus, mac);
+  // In zen mode Esc leaves zen before it leaves the review.
+  return zen ? keys.map(([k, what]) => [k, k === "Esc" ? "leave zen" : what]) : keys;
+}
+
+function keysIn(
   tab: ReviewTab,
   chapters: boolean,
   lens: "files" | "chapters",

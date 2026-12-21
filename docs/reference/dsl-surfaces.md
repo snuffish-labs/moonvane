@@ -75,7 +75,7 @@ Action props (`on-click`) accept calls from `ACTION_VERBS` in `packages/dsl/src/
 
 | Action | Arguments | Effect |
 | --- | --- | --- |
-| `set` | `$ui.<key>`, value | Updates a client-owned `$ui` field. |
+| `set` | `$ui.<key>`, value | Updates a client-owned `$ui` field. A key starts with a letter or `_`; any other is rejected (`invalid-ui-key`), here and in `bind`. |
 | `toggle` | `$ui.<key>` | Flips a boolean `$ui` field. |
 | `emit` | `name`, optional payload | Sends an action back to Claude (immediately on non-blocking surfaces, or as the blocking reply). |
 | `open-file` | `"path"` or `"path:line"` | Opens the file in the user's editor through the host bridge: a relative path inside the session's folder, an absolute path anywhere on the disk. |
@@ -95,6 +95,24 @@ helpers `count()`, `empty()`, `contains()` and `lower()`. Variable roots are `$d
 | `surface_open` | Parses and validates a `surface` block, emits `moonvane.surface.open` and blocks when `wait` is true. |
 | `surface_patch` | Applies a `patch` block (`data /path = val`, `set @id.prop val`, `append @id { ... }`, `replace @id { ... }`, `remove @id`) and emits `moonvane.surface.patch` and RFC-6902 `STATE_DELTA`. |
 | `surface_close` | Closes an open surface and emits `moonvane.surface.close`. |
+
+A patched surface passes the same checks as an opened one, after each op but the `data` ones. If any op breaks it,
+`surface_patch` returns the diagnostics, with their lines in the patch, and changes nothing: not the surface, its `$data`,
+the session's log or what the user sees. An op whose target isn't there is skipped and named in the result, and the rest
+still apply.
+
+- **Nodes already there** keep their ids, also when a patch moves them up or down, because comments, edits and later
+  patches name them. `set @node.id` is an error.
+- **New nodes** get ids as on open: their `id=` (or the name of an `option` or `part`), else one from their place
+  (`steps.row-2`), with the next number that is free and that no removed node had, so a draft comment on a removed
+  node never moves to a new one. An `id=` already in use is a `duplicate-id` error; one whose node a patch removed can
+  be written again. Later ops of the same patch can target a new node.
+- **`replace`** gives the new node the old one's id unless it names its own, and what is inside it can get the ids
+  of what was at the same place in the old one. Replacing the surface itself can't change
+  its id.
+
+The broker assigns the ids and `moonvane.surface.patch` carries the whole patched surface, so the renderer never works
+them out for itself; `STATE_DELTA` carries only `$data`.
 
 Custom AG-UI event names live in `SURFACE_EVENT` (`packages/core/src/surfaces/agui-events.ts`):
 `moonvane.surface.open`, `moonvane.surface.patch`, `moonvane.surface.close` and `moonvane.surface.snapshot`. Replies and
@@ -160,7 +178,9 @@ broker.
   plain name does the same (`mix "Side bar" "a"`), a token name is quoted (`token "true" "8px"`), and a node id is
   quoted without its `@` after `edit`, `comment` and `source` (`comment "a.Side bar" "..."`). A surface can name an
   option, a part or an `id` anything, but a token name can't hold a space, so a `tokens` entry without exactly one
-  value is rejected (`invalid-token`). `parseReply` still reads the unquoted lines older replies stored. A comment or copy edit
+  value is rejected (`invalid-token`). `parseReply` still reads the unquoted lines older replies stored. Changed `$ui` values are
+  `ui { tab="all" }`. A nested one, such as what `set($ui.a.b, 1)` makes, gets its own line with each key quoted and the
+  value last: `ui "a" "b" 1`. A reply stored before that still gives the nested value as text. A comment or copy edit
   target inside `each` adds the item's `$index` after the id, such as `comment @snippet[1]:4-6 "..."` or
   `edit @label[1] "Beta" -> "Gamma"`, so every item has its own target and an edit changes only its item. The index
   is the item's place in the data when the reply is sent: when a `surface_patch` changes the data, a draft
