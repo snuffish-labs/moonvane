@@ -189,6 +189,13 @@ History keeps the data a surface last showed; a replay doesn't read feeds.
   `source @id "path"` line to the reply for each node changed, with the nearest `source` at or above it. A mixed part
   names both the picked option's own and the one mixed in. A token change names each frame that has one, leaving out
   options the user didn't pick. A new `source` alone doesn't count as a change in Diff.
+- **Project kit.** A project can keep its own tokens and templates in `.moonvane/surfaces/`, in the folder the session
+  runs in (`packages/core/src/surfaces/kit.ts`). `tokens.kdl` holds one or more `tokens { --name "value" }` blocks, and
+  every other `.kdl` file there is a template: one whole surface. A new session's prompt lists the tokens with their
+  values, and each template's file and title. Claude reads the file of a template it wants to start from. The prompt
+  takes at most 40 tokens and 20 templates, by file name, and says how many more there are. The kit is read once, when
+  the session starts, and only when the folder's project settings load: the trust card lists `.moonvane/surfaces`. A
+  token over 120 characters is listed without its value, for Claude to read in the file. A file with an error is left out, and a notice in the chat says why.
 - **Pins.** In Comment mode, a click anywhere on a `frame` drops a numbered pin and opens its note. ↵ or Done closes the
   note; Delete pin takes the pin away, and so does leaving its note empty. From the keyboard, ↵ on the frame drops a pin
   in its middle, and the arrow keys move the focused pin by 1%. The reply sends each as `pin @frame "note" x=40 y=12.5`:
