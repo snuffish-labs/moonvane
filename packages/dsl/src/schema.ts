@@ -60,7 +60,7 @@ export const PRIMITIVE_SPECS: Record<string, PrimitiveSpec> = {
   grid: { props: { cols: { type: "number" } } },
   split: { props: { ratio: { type: "number" } } },
   bar: { props: { pos: { type: "string", enum: ["top", "bottom"] } } },
-  card: { props: { title: { type: "string" }, subtitle: { type: "string" } } },
+  card: { props: { title: { type: "string" }, subtitle: { type: "string" }, owner: { type: "string" } } },
   tabs: { props: { bind: { type: "var" }, items: { type: "list" } }, leaf: true },
   popover: { props: { open: { type: "any" }, align: { type: "string", enum: ALIGNS } } },
   divider: { props: {}, leaf: true },
@@ -217,7 +217,7 @@ export const PRIMITIVE_SPECS: Record<string, PrimitiveSpec> = {
       cons: { type: "list" },
     },
   },
-  part: { props: { name: { type: "string" }, source: { type: "string" } } },
+  part: { props: { name: { type: "string" }, source: { type: "string" }, owner: { type: "string" } } },
   matrix: {
     props: { criteria: { type: "list" }, scale: { type: "number" }, scores: { type: "var" } },
     leaf: true,
@@ -379,6 +379,48 @@ function validateFeeds(ctx: ValidateCtx, node: DslNode): void {
   addDiag(ctx, "invalid-feed", `Prop 'feeds' must be a list of: ${FEED_NAMES.join(", ")}`, node);
 }
 
+/** The worker a `card` or `part` belongs to, by the `name` its Agent call gave it; null for any other node. */
+export const sectionOwner = (node: DslNode): string | null => asTextValue(node.props.owner);
+
+/** The workers a surface has sections for, each once. */
+export function sectionOwners(surface: DslNode): string[] {
+  const owners = new Set<string>();
+  walkTree(surface, (n) => {
+    const owner = sectionOwner(n);
+    if (owner !== null) owners.add(owner);
+  });
+  return [...owners];
+}
+
+/** Keys no `$data` or `$ui` path may hold. */
+export const BLOCKED_KEYS: ReadonlySet<string> = new Set(["__proto__", "constructor", "prototype"]);
+
+/** An owner is also the key of its worker's `$data`, so it has to work in `$data.<owner>` and not be a feed's. */
+const OWNER_NAME = /^[A-Za-z_][A-Za-z0-9_-]*$/;
+const RESERVED_OWNERS: ReadonlySet<string> = new Set([...FEED_NAMES.map((f) => f.split(".")[0] ?? f), ...BLOCKED_KEYS]);
+
+/** Each section has one owner written out, so what a worker may patch never depends on data or on a loop's item. */
+function validateOwners(ctx: ValidateCtx, node: DslNode, outer: string | null, inEach: boolean): void {
+  let owner = outer;
+  if (node.props.owner && !isParam(node.props.owner)) {
+    owner = sectionOwner(node);
+    if (outer !== null) {
+      addDiag(ctx, "nested-owner", `A section of '${outer}' can't hold another owner's section`, node);
+    } else if (inEach) {
+      addDiag(ctx, "invalid-owner", "Prop 'owner' can't be used inside <each>", node);
+    } else if (owner === null || !OWNER_NAME.test(owner) || RESERVED_OWNERS.has(owner)) {
+      const taken = [...RESERVED_OWNERS].join(", ");
+      addDiag(
+        ctx,
+        "invalid-owner",
+        `Prop 'owner' must be a subagent's name written out, of letters, digits, - and _, and not ${taken}`,
+        node,
+      );
+    }
+  }
+  for (const child of node.children) validateOwners(ctx, child, owner, inEach || node.kind === "each");
+}
+
 /** A token name can't hold a space: in `card gap "8px"` the name is `card`, and `gap` would become its value. */
 function validateToken(ctx: ValidateCtx, entry: DslNode): void {
   if (entry.args.length === 1) return;
@@ -517,6 +559,7 @@ export function validateSurface(root: DslNode, retiredIds: ReadonlySet<string> =
     if (n.id) ctx.seenIds.add(n.id);
   });
   const surface = validateNode(ctx, root, "", 0);
+  validateOwners(ctx, surface, null, false);
   const summary = extractSurfaceSummary(surface);
   return { surface, summary, diagnostics: ctx.diagnostics, valid: ctx.diagnostics.length === 0 };
 }

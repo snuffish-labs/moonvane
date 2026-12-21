@@ -36,6 +36,11 @@ const REPAIR_HINTS: Readonly<Record<string, string>> = {
   "missing-macro-param": "Pass every param the macro's line in the prompt lists.",
   "unknown-macro-param": "Pass only the params the macro's line in the prompt lists, and `id`.",
   "macro-children": "Pass a macro's content through its params, or write the block out in primitives.",
+  "invalid-owner":
+    'Write `owner="api"` on a `card` or `part`, with the `name` you give that subagent in its Agent call.',
+  "nested-owner": "Put each worker's section beside the others, not inside one.",
+  "not-your-section":
+    "Patch nodes inside the card or part with your name as `owner`, without adding `state`, `tokens` or `recommend`, and `$data` under your name, as in `data /<name>/done = 3`.",
   "duplicate-id": "Give each node a unique `id=` within the surface.",
 };
 
@@ -120,7 +125,7 @@ export function createSurfaceFeature(broker: SurfaceBroker, opts: SurfaceFeature
     {
       dsl: z.string().describe('A `patch "<id>" { data /k = v; set @node.prop val; ... }` block'),
     },
-    async (args) => formatPatchResult(broker.patch(args.dsl)),
+    async (args, extra) => formatPatchResult(broker.patch(args.dsl, opts.askerFor?.(extractToolUseId(extra)))),
   );
 
   const closeTool = tool(
@@ -129,7 +134,10 @@ export function createSurfaceFeature(broker: SurfaceBroker, opts: SurfaceFeature
     {
       id: z.string().describe("Surface id to close"),
     },
-    async (args) => {
+    async (args, extra) => {
+      if (broker.sharedWith(args.id, opts.askerFor?.(extractToolUseId(extra)))) {
+        return textResult(`"${args.id}" is a surface you share, so only the agent that opened it can close it.`, true);
+      }
       const closed = broker.close(args.id, "cancelled", "Closed by agent");
       return closed ? textResult(`Closed surface "${args.id}".`) : textResult(`No open surface "${args.id}".`, true);
     },

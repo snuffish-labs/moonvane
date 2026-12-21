@@ -18,6 +18,7 @@ import {
   parseReply,
   type SurfaceReply,
   type SurfaceSummary,
+  sectionOwners,
   serializeReply,
   surfaceFeeds,
 } from "@moonvane/dsl";
@@ -202,6 +203,17 @@ export class SurfaceBroker {
     this.history.set(entry.id, { surface: entry.surface, data: entry.data });
   }
 
+  /**
+   * The names with a section on the open surface `id`, when `asker` is a worker on it: a subagent that didn't open it.
+   * Null when `asker` may change all of it, as anyone may on a surface without sections.
+   */
+  sharedWith(id: string, asker: PendingAsker = MAIN_ASKER): string[] | null {
+    const entry = this.live.get(id);
+    if (!entry || asker.kind === "main" || askerKey(asker) === askerKey(entry.asker)) return null;
+    const owners = sectionOwners(entry.surface);
+    return owners.length > 0 ? owners : null;
+  }
+
   /** Validates and opens a surface; blocks until `reply()` when effective `wait` is true. */
   open(input: SurfaceOpenInput): Promise<SurfaceOpenResult> {
     const validated = parseAndValidateSurface(input.dsl, this.macros);
@@ -213,6 +225,10 @@ export class SurfaceBroker {
     const summary: SurfaceSummary =
       input.wait !== undefined ? { ...validated.summary, wait: input.wait } : validated.summary;
     const id = summary.id;
+    if (this.sharedWith(id, asker)) {
+      const message = `'${id}' is a surface you share: patch your own section, or open one under another id`;
+      return Promise.resolve({ ok: false, diagnostics: formatError("shared-surface", message) });
+    }
     const prevKey = input.replaces ?? summary.replaces ?? id;
     const { previousSurface, previousData, previousReply } = this.previousOf(prevKey, id);
     const prevRev = this.live.get(id)?.rev ?? (previousSurface ? 1 : 0);
@@ -255,8 +271,8 @@ export class SurfaceBroker {
     return Promise.resolve({ ok: true, status: "shown", id, rev });
   }
 
-  /** Parses and applies a `patch "<id>" { ... }` block to an open surface. */
-  patch(patchDsl: string): SurfacePatchResult {
+  /** Parses and applies a `patch "<id>" { ... }` block to an open surface; a worker on it reaches only its own section. */
+  patch(patchDsl: string, asker?: PendingAsker): SurfacePatchResult {
     const parsed = parsePatch(patchDsl);
     if (!parsed.patch || parsed.diagnostics.length > 0) {
       return { ok: false, diagnostics: parsed.diagnostics };
@@ -266,7 +282,14 @@ export class SurfaceBroker {
       return { ok: false, diagnostics: formatError("unknown-surface", `No open surface '${parsed.patch.surfaceId}'`) };
     }
 
-    const applied = applySurfacePatch(entry.surface, entry.data, parsed.patch, entry.retiredIds, this.macros);
+    const owners = this.sharedWith(entry.id, asker);
+    const owner = owners?.find((name) => name === asker?.name) ?? null;
+    if (owners && owner === null) {
+      const message = `You have no section on '${entry.id}': its sections belong to ${owners.join(", ")}`;
+      return { ok: false, diagnostics: formatError("not-your-section", message) };
+    }
+
+    const applied = applySurfacePatch(entry.surface, entry.data, parsed.patch, entry.retiredIds, this.macros, owner);
     if (applied.diagnostics.length > 0) return { ok: false, diagnostics: applied.diagnostics };
     entry.surface = applied.surface;
     entry.data = applied.data;

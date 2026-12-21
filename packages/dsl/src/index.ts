@@ -40,6 +40,8 @@ export {
   PRIMITIVE_NAMES,
   PRIMITIVE_SPECS,
   type PrimitiveSpec,
+  sectionOwner,
+  sectionOwners,
   surfaceFeeds,
   type ValidateResult,
   validateSurface,

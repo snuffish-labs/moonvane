@@ -1,5 +1,5 @@
-/** Who asked for a pending screen: the main thread or a subagent. */
-export type PendingAsker = { kind: "main" | "subagent"; id?: string; label?: string };
+/** Who asked for a pending screen: the main thread or a subagent. `name` is what its Agent call named it, if anything. */
+export type PendingAsker = { kind: "main" | "subagent"; id?: string; label?: string; name?: string };
 
 /** A session event that ends what the user has not answered yet: permission cards and waiting screens. */
 export type PendingEvent = "tab-lost" | "switch" | "interrupt" | "back-to-cli" | "stopped";

@@ -199,5 +199,5 @@ export function useSuggestions({ pull, pullKey, ready, isShown, onAdd, onError, 
     else if (!e.repeat) act(key, e.target as Element);
   };
 
-  return { inline, mark, above, keys, left: offered.length, paths: new Set(offered.map((c) => c.path)) };
+  return { inline, mark, above, keys, left: offered.length, offered, paths: new Set(offered.map((c) => c.path)) };
 }

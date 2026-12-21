@@ -54,6 +54,7 @@ the end of the [design base](../design/README.md#decisions-log) instead. How to 
 | [0045. Surfaces show live data from a fixed list of feeds](0045-surface-feeds.md) | Accepted | 2026-12-21 |
 | [0046. The chat has two sides, yours and Claude's](0046-chat-in-two-sides.md) | Accepted | 2026-12-21 |
 | [0047. A project's surface macros expand before a surface is checked](0047-surface-macros.md) | Accepted | 2026-12-21 |
+| [0048. Subagents share a surface through sections they own](0048-shared-surfaces.md) | Accepted | 2026-12-22 |
 
 ## Adding a record
 

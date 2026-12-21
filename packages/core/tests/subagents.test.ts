@@ -46,6 +46,14 @@ describe("server/agent/subagents.ts SubagentTracker", () => {
     });
   });
 
+  it("takes the name from the Agent call, also when a subagent made it", () => {
+    const { tr, last } = tracker();
+    tr.handle(started());
+    tr.handle(sub("assistant", [toolUse("toolu_n", "Agent", { name: "api", prompt: "Move the API" })]));
+    tr.handle(started({ task_id: "t2", tool_use_id: "toolu_n", parent_task_id: "t1" }));
+    expect(last()).toMatchObject({ id: "t2", parentId: "t1", name: "api" });
+  });
+
   it("ignores shell tasks, ambient tasks and task events for unknown ids", () => {
     const { tr, changes } = tracker();
     tr.handle(

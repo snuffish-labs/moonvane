@@ -313,7 +313,7 @@ export class SessionHub {
     if (!taskId) return { kind: "main" };
     const sub = this.status.subagent(taskId);
     const label = sub ? [sub.agentType, sub.description].filter(Boolean).join(" · ") || sub.name || taskId : taskId;
-    return { kind: "subagent", id: taskId, label };
+    return { kind: "subagent", id: taskId, label, ...(sub?.name ? { name: sub.name } : {}) };
   }
 
   notice(text: string): void {

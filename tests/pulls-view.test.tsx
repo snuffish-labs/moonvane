@@ -1104,6 +1104,9 @@ describe("the pull request inbox", () => {
     const threads = within(rail).getByRole("region", { name: "Threads on this file" });
     expect(threads.textContent).toContain("Register it by name?");
     expect(within(rail).queryByRole("region", { name: "Used in this PR" })).toBeNull();
+    // The overview ruler follows it too, hidden rail or not.
+    const marked = () => [...review.querySelectorAll(".kd-ruler [title]")].map((m) => m.getAttribute("title"));
+    expect(marked()).toEqual(["change 1 · line 41", "thread · line 41"]);
     // ⌘\ hides the rail and shows it again.
     fireEvent.keyDown(review, { key: "\\", metaKey: true });
     expect(screen.queryByRole("complementary", { name: "Context" })).toBeNull();

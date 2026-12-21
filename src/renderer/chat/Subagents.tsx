@@ -7,8 +7,9 @@ import { useEffect, useRef, useState } from "react";
 import { Button } from "../../ui/components/Button.js";
 import { Kbd } from "../../ui/components/Kbd.js";
 import { ContextMenu, type MenuAction } from "../../ui/components/Menu.js";
-import { type RingState, StatusRing } from "../../ui/components/StatusRing.js";
+import { StatusRing } from "../../ui/components/StatusRing.js";
 import { modKey, windowKey } from "../keys.js";
+import { AGENT_STATUS } from "../session/agent-status.js";
 import type { SubagentSlot } from "../session/types.js";
 import { elapsed } from "./ChatLog.js";
 import { ReplyMarkdown } from "./Markdown.js";
@@ -35,16 +36,9 @@ const tokens = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(n >= 10_000 ? 0
 /** `Explore · Find the auth code`, or just the description. */
 export const agentTitle = (s: SubagentInfo) => [s.agentType, s.description].filter(Boolean).join(" · ") || "Subagent";
 
-const STATUS: Record<SubagentInfo["status"], { word: string; ring: RingState }> = {
-  running: { word: "Running", ring: "working" },
-  completed: { word: "Done", ring: "done" },
-  failed: { word: "Failed", ring: "idle" },
-  stopped: { word: "Stopped", ring: "idle" },
-};
-
 /** `Running · 34s · 12 tools · 18k tokens`, with `background` when it runs beside the turn. */
 export function agentStats(s: SubagentInfo, now: number): string {
-  const parts = [STATUS[s.status].word];
+  const parts = [AGENT_STATUS[s.status].word];
   if (s.background) parts.push("background");
   parts.push(elapsed(Math.max(0, Math.floor(((s.endedAt ?? now) - s.startedAt) / 1000))));
   if (s.toolUses) parts.push(`${s.toolUses} tool${s.toolUses === 1 ? "" : "s"}`);
@@ -309,7 +303,7 @@ function Panel(props: {
                   aria-current={s.id === current?.id || undefined}
                   onClick={() => onSelect(s.id)}
                 >
-                  <StatusRing state={asking.has(s.id) ? "waiting" : STATUS[s.status].ring} size={12} />
+                  <StatusRing state={asking.has(s.id) ? "waiting" : AGENT_STATUS[s.status].ring} size={12} />
                   <span className="kd-agents-item-text">
                     <span className="kd-agents-item-name">{agentTitle(s)}</span>
                     <span className="kd-agent-meta">
