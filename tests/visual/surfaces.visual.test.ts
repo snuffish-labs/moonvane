@@ -153,6 +153,13 @@ describe("v1.1 DSL surfaces (interactive visual and axe)", () => {
       expect(await pill.getAttribute("aria-expanded")).toBe("true");
       expect(await session.getByText("npm run db:migrate").isVisible()).toBe(true);
 
+      // Pinned slot=pane dock renders alongside the primary stage decision and collapses cleanly.
+      const dock = session.getByRole("region", { name: "Pinned surface" });
+      expect(await dock.getByText("Pinned · Build Monitor").isVisible()).toBe(true);
+      await dock.getByRole("button", { name: "Collapse" }).click();
+      expect(await dock.getByRole("button", { name: "Expand" }).isVisible()).toBe(true);
+      await dock.getByRole("button", { name: "Expand" }).click();
+
       await expectNoSeriousAxe(sessionSelector);
       await session.screenshot({ path: resolve(shots, `surface-session-inline-${mode}.png`) });
     },

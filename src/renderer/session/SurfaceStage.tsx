@@ -85,18 +85,22 @@ function StageSwitcher({
 function ActiveStageSurface({
   active,
   patching,
+  pinned,
   sessionId,
   onReply,
   onAction,
   onHostAction,
+  onTogglePin,
   onClose,
 }: {
   active: SurfaceSnapshotItem;
   patching: boolean;
+  pinned: boolean;
   sessionId?: string | undefined;
   onReply: SurfaceCallbacks["onReply"];
   onAction: SurfaceCallbacks["onAction"];
   onHostAction: (verb: HostActionVerb, args: JsonValue[]) => void;
+  onTogglePin: () => void;
   onClose?: (() => void) | undefined;
 }) {
   return (
@@ -114,11 +118,16 @@ function ActiveStageSurface({
             </span>
           )}
         </span>
-        {onClose && (
-          <Button variant="quiet" onClick={onClose}>
-            Hide stage
+        <span className="kd-stage-meta-actions">
+          <Button variant="quiet" onClick={onTogglePin}>
+            {pinned ? "Unpin" : "Pin"}
           </Button>
-        )}
+          {onClose && (
+            <Button variant="quiet" onClick={onClose}>
+              Hide stage
+            </Button>
+          )}
+        </span>
       </div>
       <SurfaceRenderer
         key={active.id}
@@ -131,6 +140,83 @@ function ActiveStageSurface({
         onHostAction={onHostAction}
       />
     </>
+  );
+}
+
+function PinnedSurfaceDock({
+  pinned,
+  activePinned,
+  patching,
+  collapsed,
+  onToggleCollapse,
+  onSelect,
+  onUnpin,
+  onReply,
+  onAction,
+  onHostAction,
+}: {
+  pinned: readonly SurfaceSnapshotItem[];
+  activePinned: SurfaceSnapshotItem;
+  patching: boolean;
+  collapsed: boolean;
+  onToggleCollapse: () => void;
+  onSelect: (id: string) => void;
+  onUnpin: (id: string) => void;
+  onReply: SurfaceCallbacks["onReply"];
+  onAction: SurfaceCallbacks["onAction"];
+  onHostAction: (verb: HostActionVerb, args: JsonValue[]) => void;
+}) {
+  return (
+    <section className="kd-stage-dock" aria-label="Pinned surface">
+      <div className="kd-stage-dock-header">
+        <span className="kd-stage-meta-info">
+          <span className="kd-stage-dock-label">Pinned · {activePinned.summary.title || activePinned.id}</span>
+          {activePinned.rev > 1 && <span className="kd-stage-dock-rev">rev {activePinned.rev}</span>}
+          {patching && (
+            <span className="kd-stage-updating" role="status">
+              Updating…
+            </span>
+          )}
+        </span>
+        <span className="kd-stage-meta-actions">
+          <Button variant="quiet" onClick={() => onUnpin(activePinned.id)}>
+            Unpin
+          </Button>
+          <Button variant="quiet" aria-expanded={!collapsed} onClick={onToggleCollapse}>
+            {collapsed ? "Expand" : "Collapse"}
+          </Button>
+        </span>
+      </div>
+      {!collapsed && pinned.length > 1 && (
+        <div className="kd-stage-strip" role="tablist" aria-label="Pinned surfaces">
+          {pinned.map((s) => (
+            <button
+              key={s.id}
+              type="button"
+              role="tab"
+              aria-selected={s.id === activePinned.id}
+              className="kd-stage-tab"
+              onClick={() => onSelect(s.id)}
+            >
+              <span>{s.summary.title || s.id}</span>
+            </button>
+          ))}
+        </div>
+      )}
+      {!collapsed && (
+        <div className="kd-stage-dock-body">
+          <SurfaceRenderer
+            key={activePinned.id}
+            surface={activePinned.surface}
+            data={activePinned.data}
+            previousSurface={activePinned.previousSurface ?? null}
+            onReply={(reply, dslText) => onReply(activePinned.id, reply, dslText)}
+            onAction={(name, payload, ui) => onAction(activePinned.id, name, payload, ui)}
+            onHostAction={onHostAction}
+          />
+        </div>
+      )}
+    </section>
   );
 }
 
@@ -161,7 +247,8 @@ function resolveStageContent(snap: SurfaceStoreSnapshot) {
   const stageStreaming = snap.streaming && snap.streaming.slot !== "inline" ? snap.streaming : null;
   const viewingStreaming = stageStreaming !== null && (snap.activeId === STREAMING_TAB_ID || snap.stage.length === 0);
   const active = viewingStreaming ? null : (snap.stage.find((s) => s.id === snap.activeId) ?? snap.stage[0] ?? null);
-  return { stageStreaming, viewingStreaming, active };
+  const activePinned = snap.pinned.find((s) => s.id === snap.activePinnedId) ?? snap.pinned[0] ?? null;
+  return { stageStreaming, viewingStreaming, active, activePinned };
 }
 
 function useHandoffScrollPreserve(
@@ -194,10 +281,11 @@ function useHandoffScrollPreserve(
   }, [stageRef, viewingStreaming, streamingSurfaceId, activeSurfaceId]);
 }
 
-/** Main stage pane for a session's `stage` and `pane` surfaces plus progressive streaming previews. */
+/** Main stage pane for a session's `stage` surfaces, pinned `pane` dock, and progressive streaming previews. */
 export function SurfaceStage({ store, sessionId, onReply, onAction, hostActions, onClose }: SurfaceStageProps) {
   const snap = useSyncExternalStore(store.subscribe, store.getSnapshot);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [dockCollapsed, setDockCollapsed] = useState(false);
   const stageRef = useRef<HTMLElement>(null);
 
   const onHostAction = (verb: HostActionVerb, args: JsonValue[]) => {
@@ -205,17 +293,27 @@ export function SurfaceStage({ store, sessionId, onReply, onAction, hostActions,
     dispatchHostAction(verb, args, { ...hostActions, onError: setActionError });
   };
 
-  const { stageStreaming, viewingStreaming, active } = resolveStageContent(snap);
+  const { stageStreaming, viewingStreaming, active, activePinned } = resolveStageContent(snap);
+  const hasPrimary = Boolean((viewingStreaming && stageStreaming) || active);
   useHandoffScrollPreserve(stageRef, viewingStreaming, stageStreaming?.surfaceId ?? null, active?.id ?? null);
 
   return (
     <section ref={stageRef} className="kd-stage" aria-label="Surface stage">
-      <StageSwitcher
-        surfaces={snap.stage}
-        streaming={stageStreaming}
-        activeId={snap.activeId}
-        onSelect={(id) => store.select(id)}
-      />
+      {hasPrimary ? (
+        <StageSwitcher
+          surfaces={snap.stage}
+          streaming={stageStreaming}
+          activeId={snap.activeId}
+          onSelect={(id) => store.select(id)}
+        />
+      ) : (
+        <StageSwitcher
+          surfaces={snap.pinned}
+          streaming={null}
+          activeId={snap.activePinnedId}
+          onSelect={(id) => store.selectPinned(id)}
+        />
+      )}
 
       {actionError && (
         <p className="kd-stage-alert" role="alert">
@@ -229,10 +327,24 @@ export function SurfaceStage({ store, sessionId, onReply, onAction, hostActions,
         <ActiveStageSurface
           active={active}
           patching={snap.patchingIds.has(active.id)}
+          pinned={false}
           sessionId={sessionId}
           onReply={onReply}
           onAction={onAction}
           onHostAction={onHostAction}
+          onTogglePin={() => store.pin(active.id)}
+          onClose={onClose}
+        />
+      ) : activePinned ? (
+        <ActiveStageSurface
+          active={activePinned}
+          patching={snap.patchingIds.has(activePinned.id)}
+          pinned
+          sessionId={sessionId}
+          onReply={onReply}
+          onAction={onAction}
+          onHostAction={onHostAction}
+          onTogglePin={() => store.unpin(activePinned.id)}
           onClose={onClose}
         />
       ) : (
@@ -244,6 +356,21 @@ export function SurfaceStage({ store, sessionId, onReply, onAction, hostActions,
             </span>
           )}
         </div>
+      )}
+
+      {hasPrimary && activePinned && (
+        <PinnedSurfaceDock
+          pinned={snap.pinned}
+          activePinned={activePinned}
+          patching={snap.patchingIds.has(activePinned.id)}
+          collapsed={dockCollapsed}
+          onToggleCollapse={() => setDockCollapsed((v) => !v)}
+          onSelect={(id) => store.selectPinned(id)}
+          onUnpin={(id) => store.unpin(id)}
+          onReply={onReply}
+          onAction={onAction}
+          onHostAction={onHostAction}
+        />
       )}
     </section>
   );
