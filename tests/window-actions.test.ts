@@ -11,10 +11,7 @@ const session: SessionInfo = {
   cwd: "/work/shop",
   state: "running",
   title: "Payments",
-  task: null,
-  done: false,
-  exitCode: null,
-  error: null,
+  startedAt: 0,
 };
 const FILE = "/work/shop/docs/handoffs/rewrite/1-to-2.md";
 
@@ -144,12 +141,12 @@ describe("stopOwn", () => {
 
 describe("markDone and archive", () => {
   it.each([
-    [false, true],
-    [true, false],
-  ])("turns done %s into %s, saying nothing when it works", async (done, next) => {
+    ["a session that isn't done", session, true],
+    ["a done session", { ...session, done: true as const }, false],
+  ])("flips %s, saying nothing when it works", async (_what, shown, next) => {
     const bridge = fakeBridge();
     const notice = vi.fn();
-    markDone({ ...session, done }, notice);
+    markDone(shown, notice);
     expect(bridge.markDone).toHaveBeenCalledWith("1", next);
     await Promise.resolve();
     expect(notice).not.toHaveBeenCalled();
