@@ -22,14 +22,23 @@ function serializeJsonValue(val: JsonValue): string {
   return quoteString(JSON.stringify(val));
 }
 
-function appendReplyScores(lines: string[], scores: Readonly<Record<string, Record<string, number>>>): void {
-  const entries: string[] = [];
+type Scores = Record<string, Record<string, number>>;
+
+// The short form is one lexer ident split at its first dot, so only the criterion may hold more dots.
+const PLAIN_OPTION = /^[A-Za-z_][\w-]*$/;
+const PLAIN_CRITERION = /^[\w.-]+$/;
+
+function appendReplyScores(lines: string[], scores: Readonly<Scores>): void {
+  const plain: string[] = [];
+  const quoted: string[] = [];
   for (const [choice, criteria] of Object.entries(scores)) {
     for (const [criterion, score] of Object.entries(criteria)) {
-      entries.push(`${choice}.${criterion}=${score}`);
+      if (PLAIN_OPTION.test(choice) && PLAIN_CRITERION.test(criterion)) plain.push(`${choice}.${criterion}=${score}`);
+      else quoted.push(`  score ${quoteString(choice)} ${quoteString(criterion)} ${score}`);
     }
   }
-  if (entries.length > 0) lines.push(`  score ${entries.join(" ")}`);
+  if (plain.length > 0) lines.push(`  score ${plain.join(" ")}`);
+  lines.push(...quoted);
 }
 
 function appendAnnotations(lines: string[], reply: SurfaceReply): void {
@@ -87,27 +96,67 @@ function refTargetOf(val: DslValue | undefined): string | null {
   return textOf(val);
 }
 
+function addScore(scores: Scores, choice: string, criterion: string, score: number): void {
+  scores[choice] = { ...scores[choice], [criterion]: score };
+}
+
 function parseScoreStmt(node: DslNode, out: SurfaceReply, diagnostics: Diagnostic[]): void {
-  const scores: Record<string, Record<string, number>> = out.scores ?? {};
+  const scores: Scores = out.scores ?? {};
+  const invalid = (message: string): void => {
+    diagnostics.push({
+      severity: "error",
+      code: "invalid-reply-score",
+      message,
+      line: node.span.line,
+      col: node.span.col,
+    });
+  };
   for (const [key, val] of Object.entries(node.props)) {
     const dot = key.indexOf(".");
     if (dot <= 0 || dot >= key.length - 1 || val.kind !== "number") {
-      diagnostics.push({
-        severity: "error",
-        code: "invalid-reply-score",
-        message: `Invalid score entry '${key}'`,
-        line: node.span.line,
-        col: node.span.col,
-      });
+      invalid(`Invalid score entry '${key}'`);
       continue;
     }
-    const choice = key.slice(0, dot);
-    const criterion = key.slice(dot + 1);
-    const bucket = scores[choice] ?? {};
-    bucket[criterion] = val.value;
-    scores[choice] = bucket;
+    addScore(scores, key.slice(0, dot), key.slice(dot + 1), val.value);
+  }
+  if (node.args.length > 0) {
+    const [choice, criterion, score] = node.args;
+    if (
+      node.args.length === 3 &&
+      choice?.kind === "string" &&
+      criterion?.kind === "string" &&
+      score?.kind === "number"
+    ) {
+      addScore(scores, choice.value, criterion.value, score.value);
+    } else {
+      invalid('score requires option.criterion=n or "option" "criterion" n');
+    }
   }
   out.scores = scores;
+}
+
+/**
+ * Rewrites a `score` line stored before names were quoted (`score a.Ease of use=3 b.Cost=2`), or returns it unchanged
+ * when it reads more than one way: in `a.b.Ease of use` the option may be `a` or `a.b`. A dot after the first space, as
+ * in `a.Works with node.js`, is the criterion's, since an option id with both a space and a dot isn't worth guessing at.
+ */
+function requoteScoreLine(line: string): string {
+  const body = line.slice("  score ".length);
+  const entries = [...body.matchAll(/(.+?)=(-?\d+(?:\.\d+)?)(?: |$)/gy)];
+  if (entries.map(([entry]) => entry).join("") !== body) return line;
+  const scores: Scores = {};
+  for (const [, name = "", score] of entries) {
+    const dot = name.indexOf(".");
+    const choice = name.slice(0, dot);
+    const criterion = name.slice(dot + 1);
+    if (dot <= 0 || criterion === "") return line;
+    const plain = PLAIN_OPTION.test(choice) && PLAIN_CRITERION.test(criterion);
+    if (!plain && criterion.split(" ", 1)[0]?.includes(".")) return line;
+    addScore(scores, choice, criterion, Number(score));
+  }
+  const lines: string[] = [];
+  appendReplyScores(lines, scores);
+  return lines.join("\n");
 }
 
 function parseUiStmt(node: DslNode, out: SurfaceReply): void {
@@ -213,8 +262,20 @@ function applyReplyStatement(node: DslNode, out: SurfaceReply, diagnostics: Diag
   });
 }
 
+type ParsedReply = { reply: SurfaceReply | null; diagnostics: Diagnostic[] };
+
 /** Parses a `reply "<surface-id>" { ... }` DSL string back into a typed `SurfaceReply`. */
-export function parseReply(src: string): { reply: SurfaceReply | null; diagnostics: Diagnostic[] } {
+export function parseReply(src: string): ParsedReply {
+  const parsed = parseReplyBlock(src);
+  if (parsed.diagnostics.length === 0) return parsed;
+  const requoted = src.replace(/^ {2}score .+$/gm, requoteScoreLine);
+  if (requoted === src) return parsed;
+  const old = parseReplyBlock(requoted);
+  // Diagnostics from the rewritten text would point at lines the caller never sent.
+  return old.diagnostics.length === 0 ? old : parsed;
+}
+
+function parseReplyBlock(src: string): ParsedReply {
   const parsed = parseDsl(src, { streaming: false });
   const diagnostics = [...parsed.diagnostics];
   const root = parsed.nodes[0];

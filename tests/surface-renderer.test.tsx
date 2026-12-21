@@ -665,6 +665,48 @@ const c = a + b;
       expect(screen.queryByRole("region", { name: "Detached comments and edits" })).toBeNull();
     });
 
+    it("keeps both comments, and discards each alone, when two patches detach one target", () => {
+      const { onReply, rerender } = draftOnSecondRow([
+        { id: 1, name: "one" },
+        { id: 2, name: "two" },
+      ]);
+      rerender(
+        <SurfaceRenderer
+          surface={surface}
+          data={{
+            rows: [
+              { id: 1, name: "one" },
+              { id: 3, name: "three" },
+            ],
+          }}
+          onReply={onReply}
+        />,
+      );
+      fireEvent.click(screen.getByRole("button", { name: "Comment on row[1]" }));
+      fireEvent.change(screen.getByLabelText("Comment note for row[1]"), { target: { value: "Shorter" } });
+      rerender(
+        <SurfaceRenderer
+          surface={surface}
+          data={{
+            rows: [
+              { id: 1, name: "one" },
+              { id: 4, name: "four" },
+            ],
+          }}
+          onReply={onReply}
+        />,
+      );
+      const detached = screen.getByRole("region", { name: "Detached comments and edits" });
+      const shown = () =>
+        within(detached)
+          .getAllByRole("listitem")
+          .map((li) => li.textContent);
+      expect(shown()).toEqual([expect.stringContaining("@row[1]Rename it"), expect.stringContaining("@row[1]Shorter")]);
+
+      fireEvent.click(within(detached).getAllByRole("button", { name: "Discard" })[0] as HTMLElement);
+      expect(shown()).toEqual([expect.stringContaining("@row[1]Shorter")]);
+    });
+
     const commentOn = (target: string, note: string) => {
       fireEvent.click(screen.getByRole("button", { name: `Comment on ${target}` }));
       fireEvent.change(screen.getByLabelText(`Comment note for ${target}`), { target: { value: note } });
@@ -795,6 +837,52 @@ const c = a + b;
 
       fireEvent.click(within(detached).getByRole("button", { name: "Discard" }));
       expect(screen.queryByRole("region", { name: "Detached comments and edits" })).toBeNull();
+    });
+
+    it("keeps both edits, and discards each alone, when two patches detach one target", () => {
+      const { onReply, rerender } = editSecondRow([
+        { id: 1, name: "Alpha" },
+        { id: 2, name: "Beta" },
+      ]);
+      rerender(
+        <SurfaceRenderer
+          surface={surface}
+          data={{
+            rows: [
+              { id: 1, name: "Alpha" },
+              { id: 3, name: "Delta" },
+            ],
+          }}
+          onReply={onReply}
+        />,
+      );
+      fireEvent.doubleClick(screen.getByText("Delta"));
+      fireEvent.change(screen.getByLabelText("Edit label[1]"), { target: { value: "Epsilon" } });
+      fireEvent.keyDown(screen.getByLabelText("Edit label[1]"), { key: "Enter" });
+      rerender(
+        <SurfaceRenderer
+          surface={surface}
+          data={{
+            rows: [
+              { id: 1, name: "Alpha" },
+              { id: 4, name: "Zeta" },
+            ],
+          }}
+          onReply={onReply}
+        />,
+      );
+      const detached = screen.getByRole("region", { name: "Detached comments and edits" });
+      const shown = () =>
+        within(detached)
+          .getAllByRole("listitem")
+          .map((li) => li.textContent);
+      expect(shown()).toEqual([
+        expect.stringContaining("@label[1]“Beta” to “Gamma”"),
+        expect.stringContaining("@label[1]“Delta” to “Epsilon”"),
+      ]);
+
+      fireEvent.click(within(detached).getAllByRole("button", { name: "Discard" })[1] as HTMLElement);
+      expect(shown()).toEqual([expect.stringContaining("@label[1]“Beta” to “Gamma”")]);
     });
 
     it("keeps the item that stayed at its index, and detaches the other, when two land on one item", () => {

@@ -210,8 +210,8 @@ function PreviousReplySummary({
 
 /** Draft comments and copy edits whose item inside `each` a change to `$data` took away: shown so none goes silently. */
 function DetachedDrafts({ state }: { state: SurfaceStateApi }) {
-  const comments = Object.entries(state.draft.detached);
-  const edits = Object.entries(state.draft.detachedEdits);
+  const comments = state.draft.detached;
+  const edits = state.draft.detachedEdits;
   if (comments.length === 0 && edits.length === 0) return null;
   return (
     <section className="kd-surf-carry" aria-label="Detached comments and edits">
@@ -219,22 +219,22 @@ function DetachedDrafts({ state }: { state: SurfaceStateApi }) {
         Detached comments and edits: their item changed or is gone, so they aren't sent
       </span>
       <ul className="kd-surf-carry-list">
-        {comments.map(([target, note]) => (
-          <li key={`comment:${target}`}>
+        {comments.map(({ id, target, note }) => (
+          <li key={`comment:${id}`}>
             <span className="kd-surf-mono">@{target}</span>
             <span className="kd-surf-carry-text">{note}</span>
-            <Button variant="quiet" onClick={() => state.discardDetached("comment", target)}>
+            <Button variant="quiet" onClick={() => state.discardDetached("comment", id)}>
               Discard
             </Button>
           </li>
         ))}
-        {edits.map(([target, edit]) => (
-          <li key={`edit:${target}`}>
+        {edits.map(({ id, target, before, after }) => (
+          <li key={`edit:${id}`}>
             <span className="kd-surf-mono">@{target}</span>
             <span className="kd-surf-carry-text">
-              “{edit.before}” to “{edit.after}”
+              “{before}” to “{after}”
             </span>
-            <Button variant="quiet" onClick={() => state.discardDetached("edit", target)}>
+            <Button variant="quiet" onClick={() => state.discardDetached("edit", id)}>
               Discard
             </Button>
           </li>
