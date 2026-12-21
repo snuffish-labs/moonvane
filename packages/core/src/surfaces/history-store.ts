@@ -3,10 +3,17 @@
 import { appendFileSync, mkdirSync, readdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import type { DslNode, JsonObject, SurfaceReply, SurfaceSlot } from "@moonvane/dsl";
+import {
+  type DslNode,
+  extractSurfaceSummary,
+  type JsonObject,
+  type SurfaceReply,
+  type SurfaceSlot,
+} from "@moonvane/dsl";
 import { SESSION_ID } from "../history.js";
 import { readJsonl } from "../session-store.js";
 import type { SurfaceCloseStatus } from "./agui-events.js";
+import { type DecisionDetails, decisionDetails } from "./decision-details.js";
 
 export type SurfaceRecordStatus = "open" | SurfaceCloseStatus;
 
@@ -40,12 +47,13 @@ export type StoredSurfaceScreen = {
   replyDsl?: string;
 };
 
-export type StoredSurfaceDecision = {
+export type StoredSurfaceDecision = DecisionDetails & {
   sessionId: string;
   id: string;
   topic: string;
   date: string;
-  status: "active" | "superseded" | "revoked";
+  /** Superseded once a later answered surface of the session replaces it. */
+  status: "active" | "superseded";
   at: number;
   picks?: string[];
   replyDsl?: string;
@@ -111,12 +119,6 @@ function formatDate(ts: number): string {
   return new Date(ts).toISOString().slice(0, 10);
 }
 
-function decisionStatusOf(status: SurfaceRecordStatus): "active" | "superseded" | "revoked" {
-  if (status === "superseded") return "superseded";
-  if (status === "cancelled") return "revoked";
-  return "active";
-}
-
 function hasDecisionPayload(r: SurfaceHistoryRecord): boolean {
   if (r.reply) return true;
   if (r.replyDsl && r.replyDsl.trim().length > 0) return true;
@@ -154,15 +156,38 @@ function mergeSurfaceRecord(prev: SurfaceHistoryRecord | undefined, rec: Surface
   };
 }
 
-function collectLatestRecords(dir: string): Map<string, SurfaceHistoryRecord> {
-  const latestByKey = new Map<string, SurfaceHistoryRecord>();
+type CollectedRecords = {
+  /** Each surface as it was last recorded. */
+  latest: Map<string, SurfaceHistoryRecord>;
+  /** Each answered surface as it was when last answered: closing or reopening it later doesn't undo the decision. */
+  answered: Map<string, SurfaceHistoryRecord>;
+};
+
+const keyOf = (sessionId: string, surfaceId: string) => `${sessionId}::${surfaceId}`;
+
+function collectRecords(dir: string): CollectedRecords {
+  const latest = new Map<string, SurfaceHistoryRecord>();
+  const answered = new Map<string, SurfaceHistoryRecord>();
   for (const sessionId of listSessionFiles(dir)) {
     for (const rec of readSurfaceRecords(sessionId, dir)) {
-      const key = `${rec.sessionId}::${rec.id}`;
-      latestByKey.set(key, mergeSurfaceRecord(latestByKey.get(key), rec));
+      const key = keyOf(rec.sessionId, rec.id);
+      latest.set(key, mergeSurfaceRecord(latest.get(key), rec));
+      if (hasDecisionPayload(rec)) answered.set(key, rec);
     }
   }
-  return latestByKey;
+  return { latest, answered };
+}
+
+/** The keys of the answered surfaces a later answered one replaces. */
+function supersededKeys(answered: ReadonlyMap<string, SurfaceHistoryRecord>): Set<string> {
+  const keys = new Set<string>();
+  for (const rec of answered.values()) {
+    const { replaces } = extractSurfaceSummary(rec.surface);
+    const old =
+      replaces !== undefined && replaces !== rec.id ? answered.get(keyOf(rec.sessionId, replaces)) : undefined;
+    if (old && old.ts <= rec.ts) keys.add(keyOf(old.sessionId, old.id));
+  }
+  return keys;
 }
 
 function toStoredScreen(rec: SurfaceHistoryRecord): StoredSurfaceScreen {
@@ -180,13 +205,14 @@ function toStoredScreen(rec: SurfaceHistoryRecord): StoredSurfaceScreen {
   };
 }
 
-function toStoredDecision(rec: SurfaceHistoryRecord): StoredSurfaceDecision {
+function toStoredDecision(rec: SurfaceHistoryRecord, superseded: boolean): StoredSurfaceDecision {
   return {
+    ...decisionDetails(rec.surface, rec.picks ?? [], rec.replyDsl),
     sessionId: rec.sessionId,
     id: rec.id,
     topic: rec.title || rec.id,
     date: formatDate(rec.ts),
-    status: decisionStatusOf(rec.status),
+    status: superseded ? "superseded" : "active",
     at: rec.ts,
     ...(rec.picks ? { picks: rec.picks } : {}),
     ...(rec.replyDsl ? { replyDsl: rec.replyDsl } : {}),
@@ -202,13 +228,15 @@ export function summarizeSurfaceHistory(dir: string = defaultSurfaceHistoryDir()
   const decisions: StoredSurfaceDecision[] = [];
   const counts = new Map<string, { screens: number; decisions: number }>();
 
-  for (const rec of collectLatestRecords(dir).values()) {
+  const { latest, answered } = collectRecords(dir);
+  for (const rec of latest.values()) {
     screens.push(toStoredScreen(rec));
     bumpCount(counts, rec.sessionId, "screens");
-    if (hasDecisionPayload(rec)) {
-      decisions.push(toStoredDecision(rec));
-      bumpCount(counts, rec.sessionId, "decisions");
-    }
+  }
+  const superseded = supersededKeys(answered);
+  for (const [key, rec] of answered) {
+    decisions.push(toStoredDecision(rec, superseded.has(key)));
+    bumpCount(counts, rec.sessionId, "decisions");
   }
 
   screens.sort((a, b) => b.at - a.at);

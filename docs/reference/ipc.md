@@ -113,9 +113,9 @@ sending to the page, which listens with `on`.
 
 | Channel | Kind | Bridge | Does |
 | --- | --- | --- | --- |
-| `history:list` | ask | `history.list()` | Past Claude Code sessions. |
+| `history:list` | ask | `history.list()` | Past Claude Code sessions, each with its screen and decision counts and its repository. |
 | `history:screens` | ask | `history.screens()` | Screens past sessions made. |
-| `history:decisions` | ask | `history.decisions()` | Decision records past sessions wrote. |
+| `history:decisions` | ask | `history.decisions()` | The surfaces answered in past sessions, each with what was decided. |
 | `history:search` | ask | `history.search(query, ids)` | Sessions whose transcript holds a query. |
 | `history:preview` | ask | `history.preview(sessionId)` | One past session's preview. |
 | `history:archived` | ask | `history.archived()` | The past sessions archived in History. |

@@ -15,9 +15,9 @@ const SESSION_B = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee";
 
 const DECISION_DSL = `
 surface "rate-limit" title="Rate limiter" slot=stage {
-  recommend "bucket" confidence=medium why="Smooth bursts"
+  recommend "bucket" confidence=medium why="Smooth bursts" cost="One Redis key"
   options {
-    option "bucket" title="Token bucket" recommended=true
+    option "bucket" title="Token bucket" recommended=true pros=["Allows bursts"] cons=["Needs a clock"]
     option "window" title="Fixed window"
   }
 }
@@ -88,6 +88,60 @@ describe("surface history persistence and rehydration", () => {
       picks: ["bucket"],
     });
     expect(summary.decisions[0]?.replyDsl).toContain('pick "bucket"');
+  });
+
+  const recorder = (dir: string) => {
+    let now = 1_700_000_000_000;
+    return new SurfaceBroker(
+      { onChunk: () => undefined, onRecord: (rec) => void appendSurfaceRecord(SESSION_A, rec, dir) },
+      () => (now += 1000),
+    );
+  };
+
+  it("reads what a decision decided: picks and options by title, the recommendation, comments and note", async () => {
+    const dir = makeTempDir();
+    const broker = recorder(dir);
+    void broker.open({ dsl: DECISION_DSL });
+    broker.reply(
+      "rate-limit",
+      'reply "rate-limit" {\n  pick "window"\n  mix header="bucket"\n  comment @bucket "Mind the skew"\n  note "Ship it"\n}',
+    );
+    void broker.open({ dsl: 'surface "deploy" title="Deploy" wait=true { button "Go" on-click=emit("deploy-now") }' });
+    broker.reply("deploy", 'reply "deploy" { action "deploy-now" }');
+
+    const [deploy, limiter] = summarizeSurfaceHistory(dir).decisions;
+    expect(limiter).toMatchObject({
+      picked: ["Fixed window", "header: Token bucket"],
+      recommendation: { choice: "Token bucket", confidence: "medium", why: "Smooth bursts", cost: "One Redis key" },
+      options: [
+        { title: "Token bucket", pros: ["Allows bursts"], cons: ["Needs a clock"], picked: false },
+        { title: "Fixed window", pros: [], cons: [], picked: true },
+      ],
+      comments: ["Token bucket: Mind the skew"],
+      note: "Ship it",
+    });
+    expect(deploy).toMatchObject({ picked: ["deploy-now"], recommendation: null, options: [], comments: [], note: "" });
+  });
+
+  it("keeps a decision as it was answered when its surface closes or opens again, until a revision replaces it", async () => {
+    const dir = makeTempDir();
+    const broker = recorder(dir);
+    await broker.open({ dsl: DECISION_DSL, wait: false });
+    broker.reply("rate-limit", 'reply "rate-limit" { pick "bucket" }');
+    broker.close("rate-limit");
+    await broker.open({ dsl: 'surface "rate-limit" title="Other" wait=false { text "Reopened" }' });
+    const topics = () => summarizeSurfaceHistory(dir).decisions.map((d) => [d.topic, d.status, d.picked]);
+    expect(topics()).toEqual([["Rate limiter", "active", ["Token bucket"]]]);
+
+    void broker.open({
+      dsl: 'surface "rate-limit-v2" title="Limiter v2" replaces="rate-limit" wait=true { options { option "a" title="A" } }',
+    });
+    expect(topics()).toHaveLength(1);
+    broker.reply("rate-limit-v2", 'reply "rate-limit-v2" { pick "a" }');
+    expect(topics()).toEqual([
+      ["Limiter v2", "active", ["A"]],
+      ["Rate limiter", "superseded", ["Token bucket"]],
+    ]);
   });
 
   it("rehydrates SurfaceBroker history and lastReplies across restarts for replaces diffing", async () => {

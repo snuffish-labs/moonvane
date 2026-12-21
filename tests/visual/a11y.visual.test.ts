@@ -30,6 +30,7 @@ const past: PastSession[] = [
     gitBranch: "main",
     screens: 0,
     decisions: 0,
+    repository: "/Users/me/work/shop-web",
   },
 ];
 

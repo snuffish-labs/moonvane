@@ -203,6 +203,7 @@ const start: BridgeData = {
       gitBranch: "main",
       screens: 0,
       decisions: 0,
+      repository: FOLDER,
     },
   ],
   sessions: [],
