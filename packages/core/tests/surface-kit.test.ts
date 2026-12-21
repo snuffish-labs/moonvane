@@ -1,0 +1,99 @@
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import { folderSettings } from "../src/folder-settings.js";
+import { readSurfaceKit } from "../src/surfaces/kit.js";
+
+const dirs: string[] = [];
+afterEach(() => {
+  for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+});
+
+function project(files: Record<string, string>): string {
+  const cwd = mkdtempSync(join(tmpdir(), "kd-kit-"));
+  dirs.push(cwd);
+  mkdirSync(join(cwd, ".moonvane/surfaces"), { recursive: true });
+  for (const [name, text] of Object.entries(files)) writeFileSync(join(cwd, ".moonvane/surfaces", name), text);
+  return cwd;
+}
+
+describe("readSurfaceKit", () => {
+  it("lists the tokens with their values and each template by its file and title, not its content", () => {
+    const { prompt, problems } = readSurfaceKit(
+      project({
+        "tokens.kdl": 'tokens {\n  --brand "#0a7"\n  --gap "12px"\n}',
+        "release-gate.kdl": 'surface "gate" title="Release gate" wait=true { text "Secret detail" }',
+        "notes.md": "Not a surface",
+      }),
+    );
+    expect(problems).toEqual([]);
+    expect(prompt).toContain('- `--brand` "#0a7"\n- `--gap` "12px"');
+    expect(prompt).toContain('- `.moonvane/surfaces/release-gate.kdl`: "Release gate"');
+    expect(prompt).not.toContain("Secret detail");
+    expect(prompt).not.toContain("notes.md");
+  });
+
+  it("says nothing for a folder without a kit", () => {
+    const none = { prompt: null, problems: [] };
+    expect(readSurfaceKit(project({}))).toEqual(none);
+    expect(readSurfaceKit(join(tmpdir(), "kd-no-such-folder"))).toEqual(none);
+  });
+
+  it("leaves out a file it can't use, with its line, and keeps the others", () => {
+    const { prompt, problems } = readSurfaceKit(
+      project({
+        "tokens.kdl": 'tokens {\n  --gap 12 "px"\n}',
+        "broken.kdl": 'surface "x" title="X" {\n  nonsense "y"\n}',
+        "good.kdl": 'surface "good" title="Good" { text "Hi" }',
+      }),
+    );
+    expect(problems).toEqual([
+      expect.stringMatching(/^\.moonvane\/surfaces\/tokens\.kdl: 2:/),
+      expect.stringMatching(/^\.moonvane\/surfaces\/broken\.kdl: 2:/),
+    ]);
+    expect(prompt).toContain("good.kdl");
+    expect(prompt).not.toContain("broken.kdl");
+    expect(prompt).not.toContain("--gap");
+  });
+
+  it("names a long token without its value, since a cut one would be copied broken", () => {
+    const { prompt } = readSurfaceKit(project({ "tokens.kdl": `tokens { --shadow "${"0 1px 2px, ".repeat(20)}" }` }));
+    expect(prompt).toContain("- `--shadow`: long, so read it in `.moonvane/surfaces/tokens.kdl`");
+  });
+
+  it("asks for quotes around a value the DSL reads as a call", () => {
+    const { prompt, problems } = readSurfaceKit(project({ "tokens.kdl": "tokens {\n  --brand rgb(1, 2, 3)\n}" }));
+    expect(prompt).toBeNull();
+    expect(problems).toEqual([expect.stringMatching(/tokens\.kdl: 2:\d+ The value of --brand needs quotes/)]);
+  });
+
+  it("says when the folder can't be read, instead of stopping the session", () => {
+    const cwd = mkdtempSync(join(tmpdir(), "kd-kit-"));
+    dirs.push(cwd);
+    mkdirSync(join(cwd, ".moonvane"));
+    symlinkSync("surfaces", join(cwd, ".moonvane/surfaces"));
+    const problem = expect.stringMatching(/^\.moonvane\/surfaces: ELOOP/);
+    expect(readSurfaceKit(cwd)).toEqual({ prompt: null, problems: [problem] });
+    expect(folderSettings(cwd)).toMatchObject({ files: [".moonvane/surfaces"], unreadable: [problem] });
+  });
+
+  it("takes only a tokens block in tokens.kdl", () => {
+    const { prompt, problems } = readSurfaceKit(project({ "tokens.kdl": 'text "Hello"' }));
+    expect(prompt).toBeNull();
+    expect(problems).toEqual([expect.stringContaining("nothing else")]);
+  });
+
+  it("keeps the index short: at most 20 templates and 40 tokens, a long title cut, and how many more there are", () => {
+    const files: Record<string, string> = {
+      "tokens.kdl": `tokens {\n${Array.from({ length: 45 }, (_, i) => `  --t${i} "${i}px"`).join("\n")}\n}`,
+    };
+    for (let i = 10; i < 33; i++) files[`t${i}.kdl`] = `surface "t${i}" title="${"Long ".repeat(100)}" { text "Hi" }`;
+    const { prompt } = readSurfaceKit(project(files));
+    expect(prompt?.match(/surfaces\/t\d+\.kdl/g)).toHaveLength(20);
+    expect(prompt?.match(/^- `--t/gm)).toHaveLength(40);
+    expect(prompt).toContain("and 3 more");
+    expect(prompt).toContain("and 5 more");
+    expect(prompt?.length).toBeLessThan(6000);
+  });
+});

@@ -1,7 +1,8 @@
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { trustFingerprint } from "../src/folder-settings.js";
 import type { HostPort } from "../src/pool.js";
 import { runSession } from "../src/session/session-host.js";
 
@@ -12,6 +13,62 @@ afterEach(() => {
   if (claudeBefore === undefined) delete process.env.MOONVANE_CLAUDE;
   else process.env.MOONVANE_CLAUDE = claudeBefore;
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+});
+
+describe("a folder's surface kit", () => {
+  /** Runs a session in a folder with a kit; `heard` is what Claude Code was sent at its start. */
+  function sessionWithKit(trusted: boolean) {
+    const dir = mkdtempSync(join(tmpdir(), "kladler-host-"));
+    dirs.push(dir);
+    const project = join(dir, "project");
+    mkdirSync(join(project, ".moonvane/surfaces"), { recursive: true });
+    writeFileSync(join(project, ".moonvane/surfaces/gate.kdl"), 'surface "gate" title="Release gate" { text "Hi" }');
+    writeFileSync(join(project, ".moonvane/surfaces/broken.kdl"), "nonsense");
+    const cli = join(dir, "listening-claude.mjs");
+    writeFileSync(
+      cli,
+      `import { appendFileSync } from "node:fs";
+appendFileSync("heard", process.argv.join(" "));
+process.stdin.on("data", (d) => appendFileSync("heard", d));\n`,
+    );
+    process.env.MOONVANE_CLAUDE = cli;
+    const posted: unknown[] = [];
+    const stopped = new AbortController();
+    const done = runSession({
+      argv: [],
+      cwd: project,
+      pageOrigin: "app://kladler",
+      liveKey: "",
+      token: "test-token",
+      host: { postMessage: (msg) => posted.push(msg), on: () => undefined },
+      ...(trusted ? { trustedEnv: JSON.stringify({ [project]: trustFingerprint(project) }) } : {}),
+      stdout: () => undefined,
+      stderr: () => undefined,
+      installProcessHandlers: false,
+      signal: stopped.signal,
+      onExit: () => undefined,
+    });
+    const heard = () => (existsSync(join(project, "heard")) ? readFileSync(join(project, "heard"), "utf8") : "");
+    const stop = async () => {
+      stopped.abort();
+      await done;
+    };
+    return { posted, heard, stop };
+  }
+
+  it("goes into the prompt of a session in a folder the user trusts", async () => {
+    const { heard, stop } = sessionWithKit(true);
+    await vi.waitFor(() => expect(heard()).toContain("surfaces/gate.kdl"), { timeout: 10_000 });
+    expect(heard()).not.toContain("surfaces/broken.kdl");
+    await stop();
+  }, 20_000);
+
+  it("asks for trust first in a folder that has nothing else to trust", async () => {
+    const { posted, heard, stop } = sessionWithKit(false);
+    await vi.waitFor(() => expect(JSON.stringify(posted)).toContain('"files":[".moonvane/surfaces"]'));
+    expect(heard()).toBe("");
+    await stop();
+  }, 20_000);
 });
 
 describe("a session host's stop", () => {
