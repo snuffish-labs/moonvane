@@ -79,6 +79,6 @@ Canvas board names are in *italics*.
 | 2026-12-16 | Feedback from testing by hand is sent from inside the app: saved to a folder and filed as a GitHub issue ([0014](../decisions/0014-feedback-goes-to-a-folder-and-an-issue.md)). |
 | 2026-12-15 | The Contracts lens key moves from C to ⌥3, because C is Comment in the review views. |
 | 2026-12-15 | vc, teammates' PRs and the DevOps area are packages in this repository, not runtime plugins; PRs and DevOps share one Azure DevOps package ([0007](../decisions/0007-features-are-packages.md)). |
-| 2026-12-16 | A session with nothing on its stage gives the chat the whole width; a strip keeps Open your app live (L) in reach, and the first screen brings the stage back (feedback [#271](https://github.com/snuffish/kladler/issues/271)). |
-| 2026-12-16 | Working spinner: Turn by default, and Twinkle, Arc and Orbit to pick in Settings; the Spark has a fuller cut for 16px and below ([#345](https://github.com/snuffish/kladler/issues/345)). |
+| 2026-12-16 | A session with nothing on its stage gives the chat the whole width; a strip keeps Open your app live (L) in reach, and the first screen brings the stage back (feedback [#271](https://github.com/snuffish-labs/moonvane/issues/271)). |
+| 2026-12-16 | Working spinner: Turn by default, and Twinkle, Arc and Orbit to pick in Settings; the Spark has a fuller cut for 16px and below ([#345](https://github.com/snuffish-labs/moonvane/issues/345)). |
 | 2026-12-21 | App icon: Crescent Vane (crescent moon cradling a NE vane dart), replacing the four-point star. Working spinner: Moonlit orbit (`orbit`) by default ([0039](../decisions/0039-crescent-vane-and-moonlit-orbit.md)). |

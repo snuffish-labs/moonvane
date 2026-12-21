@@ -371,6 +371,15 @@ describe("shell.ts", () => {
       expect(readdirSync(appData)).toEqual(["moonvane"]);
     });
 
+    it("moves the saved screens in ~/.kladler to ~/.moonvane", () => {
+      const home = mkdtempSync(join(tmpdir(), "mv-home-"));
+      folder(join(home, ".kladler", "surfaces"), "s.jsonl");
+      expect(moveKladlerProfile("linux", join(home, ".config"), home, false)).toEqual([
+        { from: join(home, ".kladler"), to: join(home, ".moonvane") },
+      ]);
+      expect(readdirSync(join(home, ".moonvane", "surfaces"))).toEqual(["s.jsonl"]);
+    });
+
     it("leaves both folders alone when MoonVane's already exists", () => {
       const appData = mkdtempSync(join(tmpdir(), "mv-config-"));
       folder(join(appData, "kladler"), "old.json");

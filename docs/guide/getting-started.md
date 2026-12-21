@@ -6,7 +6,7 @@ change reviewed. It takes about ten minutes. Keys are written for the Mac; on Li
 ## What you need
 
 - macOS or Linux, Node 22 (the version in `.nvmrc`) and git.
-- A clone of this repository: `git clone https://github.com/snuffish/kladler`.
+- A clone of this repository: `git clone https://github.com/snuffish-labs/moonvane`.
 - Claude Code installed, so `claude` is in `~/.local/bin` or on your `PATH`.
 - A folder to try it on: a small git repository you don't mind Claude editing.
 

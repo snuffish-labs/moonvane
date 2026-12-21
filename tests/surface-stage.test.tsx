@@ -450,7 +450,7 @@ describe("SurfaceStage, InlineSurfaceList, and SessionView", () => {
     const { rerender } = render(<SurfaceStage store={store} onReply={() => undefined} onAction={() => undefined} />);
     expect(screen.getByText("Streaming surface preview…")).toBeTruthy();
 
-    // TOOL_CALL_END arrives before the MCP handler emits kladler.surface.open: preview must stay up!
+    // TOOL_CALL_END arrives before the MCP handler emits moonvane.surface.open: preview must stay up!
     act(() => {
       store.applyChunk({
         type: "TOOL_CALL_END",

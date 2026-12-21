@@ -144,7 +144,7 @@ export class SurfaceBroker {
     private now: () => number = Date.now,
   ) {}
 
-  /** All currently open surfaces for reconnecting tabs (`kladler.surface.snapshot`). */
+  /** All currently open surfaces for reconnecting tabs (`moonvane.surface.snapshot`). */
   snapshot(): SurfaceSnapshotItem[] {
     return [...this.live.values()].map(toSnapshotItem);
   }

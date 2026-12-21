@@ -84,7 +84,7 @@ async function indexPathFor(cwd: string): Promise<string> {
  * the index, so what the user has staged is untouched; the new blobs land in the repository's object store.
  */
 export async function snapshot(cwd: string): Promise<string> {
-  const dir = await mkdtemp(join(tmpdir(), "kladler-snapshot-"));
+  const dir = await mkdtemp(join(tmpdir(), "moonvane-snapshot-"));
   try {
     const index = join(dir, "index");
     try {
@@ -119,7 +119,7 @@ async function copyIndex(from: string, to: string): Promise<void> {
  * request becomes two trees this way (plan M3, R4), and the same diff as a session's.
  */
 export async function treeOf(repo: string, files: { path: string; blob: string }[]): Promise<string> {
-  const dir = await mkdtemp(join(tmpdir(), "kladler-tree-"));
+  const dir = await mkdtemp(join(tmpdir(), "moonvane-tree-"));
   try {
     const env = { GIT_INDEX_FILE: join(dir, "index") };
     const info = files.map((f) => `100644 ${f.blob}\t${f.path}`).join("\n");
@@ -207,7 +207,7 @@ export async function revertHunk(cwd: string, path: string, hunk: Hunk): Promise
   if (isAbsolute(path) || path.split("/").includes("..")) throw new Error(`Not a path in the repository: ${path}`);
   // Diff paths are from the repository's top, and the session's folder can be below it.
   const top = (await git(cwd, ["rev-parse", "--show-toplevel"])).trim();
-  const patch = join(await mkdtemp(join(tmpdir(), "kladler-revert-")), "hunk.patch");
+  const patch = join(await mkdtemp(join(tmpdir(), "moonvane-revert-")), "hunk.patch");
   try {
     await writeFile(patch, hunkPatch(path, hunk));
     await git(top, ["apply", "--reverse", "--whitespace=nowarn", patch]).catch((err: unknown) => {

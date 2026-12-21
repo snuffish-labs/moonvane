@@ -380,7 +380,7 @@ function sessionsFor(host: string, extra: string[]): Sessions {
       }
       return utilityProcess.fork(host, ["--pool"], {
         stdio: "pipe",
-        serviceName: "kladler session",
+        serviceName: "moonvane session",
         env: {
           ...process.env,
           MOONVANE_PAGE_ORIGIN: PAGE_ORIGIN,
