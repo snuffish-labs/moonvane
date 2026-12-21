@@ -521,8 +521,11 @@ export function PullsView({
   threads: (pull: Pick<InboxPull, "organization" | "repositoryId" | "id">) => Promise<PullThread[]>;
   /** What the author view of your own pull request does (plan M6). */
   yours: YoursActions;
-  /** A pull request to open from elsewhere (Needs you, YP8), by key, on one thread; null when none is asked. */
-  open: { key: string; thread: number } | null;
+  /**
+   * A pull request to open from elsewhere, by key: Needs you's (YP8) in the author view on one thread, the palette's
+   * (no thread) as ↵ on its row opens it. Null when none is asked.
+   */
+  open: { key: string; thread: number | null } | null;
   /** The asked pull request is open (or gone), so the request can be dropped. */
   onOpened: () => void;
   /** The teammate's pull request open in the review, for the window's breadcrumb and status bar. */
@@ -565,16 +568,24 @@ export function PullsView({
     review(p);
     setAsReviewer(true);
   };
-  // Needs you asked for a pull request: open it, on its thread, once.
+  // Needs you or the palette asked for a pull request: open it, once. Needs you's opens the author view on its thread;
+  // the palette's opens as ↵ on its row does, and no longer counts as new.
   const [startAt, setStartAt] = useState<number | null>(null);
   useEffect(() => {
     if (request === null) return;
+    const keys = inbox.state === "synced" ? inbox.pulls.map(keyOf) : [];
+    const p = inbox.state === "synced" ? inbox.pulls.find((x) => keyOf(x) === request.key) : undefined;
     setPicked(request.key);
     setReviewing(request.key);
-    setAsReviewer(false);
+    setAsReviewer(request.thread === null && p !== undefined && !opensAuthorView(p));
     setStartAt(request.thread);
+    if (request.thread === null && p) {
+      const next = readOpened().add(request.key);
+      setOpened(next);
+      writeOpened(next, keys);
+    }
     onOpened();
-  }, [request, onOpened]);
+  }, [request, onOpened, inbox]);
   // A sync that drops the pull request (merged, abandoned) ends its review for good: the inbox shows again.
   useEffect(() => {
     if (reviewing !== null && !reviewed) setReviewing(null);
