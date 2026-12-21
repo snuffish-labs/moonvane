@@ -476,6 +476,13 @@
 .kd-pull-head > .kd-button[data-variant="primary"] {
   margin-left: auto;
 }
+/* One row: a long title is cut short rather than pushing the progress and Finish review onto a second line. */
+.kd-pull-review .kd-pull-head {
+  flex-wrap: nowrap;
+}
+.kd-pull-review .kd-pull-head > :not(.kd-pull-title) {
+  flex-shrink: 0;
+}
 /* Finish review (decision 0035): one primary split button, its ▾ part past a rule in the pressed fill. */
 .kd-finish {
   display: flex;

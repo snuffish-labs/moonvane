@@ -653,7 +653,7 @@ export function PullReview({
           {pull.author.name}
         </span>
         <LensSwitch chapters={chapters !== null && tab === "files"} lens={lens} onLens={lensOf.setLens} />
-        <Progress loaded={loaded} chapters={chapters} viewed={viewed} />
+        <Progress loaded={loaded} narrowed={range !== null} chapters={chapters} viewed={viewed} />
         <FinishReview
           drafts={sendable.length + settling.settles.length}
           mac={mac}
@@ -930,21 +930,27 @@ const threadKeys = (mac: boolean): [string, string][] => [
 
 /** What a read holds, or `none` until it is read (or when it can't be). */
 const readyOr = <T,>(read: Loading<T>, none: T) => (read.state === "ready" ? read.value : none);
-/** How many a read holds, once it is read. */
 /**
  * How far through the review you are (plan RX9): a ring filled by the share of files viewed, then the count and, with
  * Claude's chapters, the minutes of those not done yet. Generated files count in neither (decision 0037).
  */
-function Progress(props: { loaded: Loading<FileDiff[]>; chapters: Chapter[] | null; viewed: Viewed }) {
-  const { loaded, chapters, viewed } = props;
+function Progress(props: {
+  loaded: Loading<FileDiff[]>;
+  narrowed: boolean;
+  chapters: Chapter[] | null;
+  viewed: Viewed;
+}) {
+  const { loaded, narrowed, chapters, viewed } = props;
   if (loaded.state !== "ready") return null;
   const files = loaded.value.filter((f) => !isGenerated(f));
   const seen = files.filter((f) => isViewed(viewed, f)).length;
-  // A chapter is done once each of its files to read is viewed; one outside the diff shown (Iterations' Open in Files
-  // narrows it to a range of pushes) is not, so its minutes stay. A "skim" chapter is 0 minutes anyway.
+  // A chapter is done once each of its files to read is viewed, as its ring in the walkthrough is. A file outside a
+  // range of pushes (Iterations' Open in Files) keeps its chapter's minutes until it was viewed in the whole diff;
+  // outside the whole diff (a later push dropped it) there is nothing left to read. A "skim" chapter is 0 minutes.
   const read = (path: string) => {
     const file = loaded.value.find((f) => f.path === path);
-    return file ? isGenerated(file) || isViewed(viewed, file) : isGenerated({ path });
+    if (!file) return !narrowed || viewed.has(path) || isGenerated({ path });
+    return isGenerated(file) || isViewed(viewed, file);
   };
   const left = chapters?.filter((c) => !c.paths.every(read)).reduce((sum, c) => sum + c.minutes, 0);
   return (
@@ -965,6 +971,7 @@ function Progress(props: { loaded: Loading<FileDiff[]>; chapters: Chapter[] | nu
   );
 }
 
+/** How many a read holds, once it is read. */
 const countOf = (read: Loading<unknown[]>) => (read.state === "ready" ? read.value.length : null);
 /** The diff's range argument: none for every change. */
 const rangeArgs = (range: PushRange | null): [] | [PushRange] => (range ? [range] : []);
