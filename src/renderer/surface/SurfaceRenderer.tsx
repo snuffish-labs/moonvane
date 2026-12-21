@@ -482,13 +482,13 @@ export function SurfaceRenderer({
   }
 
   const viewingPrevious = state.draft.revView === "previous" && previousSurface !== null;
-  const activeRoot = viewingPrevious ? previousSurface : node;
+  const shown = viewingPrevious
+    ? { surface: previousSurface, summary: extractSurfaceSummary(previousSurface), data: previousData }
+    : { surface: node, summary, data };
   const effectiveReadOnly = readOnly || viewingPrevious;
 
   const ctx: RenderCtx = {
-    surface: activeRoot,
-    summary,
-    data: viewingPrevious ? previousData : data,
+    ...shown,
     state,
     diffMarks: diffSummary.marks,
     onAgentAction: handleAgentAction,
@@ -540,7 +540,7 @@ export function SurfaceRenderer({
         </>
       )}
       <div className="kd-surf-body">
-        {activeRoot.children.map((child, idx) => (
+        {shown.surface.children.map((child, idx) => (
           <NodeView key={child.id ?? `${child.kind}-${idx}`} node={child} ctx={ctx} />
         ))}
       </div>
