@@ -54,6 +54,13 @@ describe("phaseOf", () => {
     expect(phaseOf([claude("a", [said("Hi")])], new Map(), 3000)).toBe("Finishing up");
   });
 
+  it("names the call still running when one beside it is done", () => {
+    const read: MessagePart = { ...bash, id: "r", name: "Read" };
+    const readDone: MessagePart = { type: "tool-result", toolCallId: "r", content: "ok", state: "complete" };
+    const results = new Map([["r", "done" as const]]);
+    expect(phaseOf([claude("a", [read, bash, readDone])], results, 0)).toBe("Running Bash");
+  });
+
   it("writes elapsed time as seconds, then minutes and seconds", () => {
     expect(elapsed(42)).toBe("42s");
     expect(elapsed(187)).toBe("3m 07s");

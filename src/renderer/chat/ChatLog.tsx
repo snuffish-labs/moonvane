@@ -19,7 +19,11 @@ export function phaseOf(messages: readonly UIMessage[], results: ToolResults, qu
   const last = messages.at(-1);
   const part = last?.role === "assistant" ? last.parts.at(-1) : undefined;
   if (!part) return "Starting";
-  if (part.type === "tool-call") return results.has(part.id) ? "Thinking" : nowDoing(part);
+  if (part.type === "tool-call" || part.type === "tool-result") {
+    // Calls run side by side, so one can still work after another's result is in.
+    const running = last?.parts.findLast((p) => p.type === "tool-call" && !results.has(p.id));
+    return running?.type === "tool-call" ? nowDoing(running) : "Thinking";
+  }
   if (part.type === "text") return quietMs < QUIET_MS ? "Writing" : "Finishing up";
   return "Thinking";
 }
