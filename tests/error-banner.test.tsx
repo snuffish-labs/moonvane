@@ -73,10 +73,10 @@ describe("ErrorBanner", () => {
     notify = push;
 
     // Buffered before the window mounts (e.g. corrupt settings.json at startup).
-    queue.push("Klådler could not read its settings", "Unexpected token\n\nError id 112233.");
+    queue.push("MoonVane could not read its settings", "Unexpected token\n\nError id 112233.");
 
     render(<ErrorBanner errors={bridge} />);
-    expect(screen.getByRole("alert").textContent).toContain("Klådler could not read its settings");
+    expect(screen.getByRole("alert").textContent).toContain("MoonVane could not read its settings");
     expect(screen.getByRole("alert").textContent).toContain("Error id 112233.");
 
     // A second runtime error arrives live after mount.
@@ -87,7 +87,7 @@ describe("ErrorBanner", () => {
     expect(alerts).toHaveLength(2);
 
     // Dismissing the first keeps the second visible.
-    fireEvent.click(screen.getByRole("button", { name: "Dismiss Klådler could not read its settings" }));
+    fireEvent.click(screen.getByRole("button", { name: "Dismiss MoonVane could not read its settings" }));
     expect(screen.getAllByRole("alert")).toHaveLength(1);
     expect(screen.getByRole("alert").textContent).toContain("A session stopped");
 

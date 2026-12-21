@@ -78,12 +78,12 @@ export function sortSurfaces(items: readonly SurfaceSnapshotItem[]): SurfaceSnap
   return [...items].sort((a, b) => confidenceRank(a) - confidenceRank(b) || a.openedAt - b.openedAt);
 }
 
-/** Whether a tool call name refers to Klådler's `surface_open` MCP tool. */
+/** Whether a tool call name refers to MoonVane's `surface_open` MCP tool. */
 export function isSurfaceOpenToolName(name: string): boolean {
   return name === "surface_open" || name.endsWith("__surface_open");
 }
 
-/** Whether a tool call name refers to Klådler's `surface_patch` MCP tool. */
+/** Whether a tool call name refers to MoonVane's `surface_patch` MCP tool. */
 export function isSurfacePatchToolName(name: string): boolean {
   return name === "surface_patch" || name.endsWith("__surface_patch");
 }

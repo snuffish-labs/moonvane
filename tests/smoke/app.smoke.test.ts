@@ -73,17 +73,17 @@ async function closeSettings(): Promise<void> {
 }
 
 describe("the built app", () => {
-  it("opens one window on Klådler's renderer, which shows the native session view", async () => {
+  it("opens one window on MoonVane's renderer, which shows the native session view", async () => {
     const page = await app.firstWindow();
     await page.waitForLoadState("domcontentloaded");
     expect(page.url()).toBe("app://kladler/");
-    expect(await page.title()).toBe("Klådler");
+    expect(await page.title()).toBe("MoonVane");
     await expect
       .poll(() => page.evaluate("document.querySelector('#root')?.childElementCount ?? 0"))
       .toBeGreaterThan(0);
   }, 60_000);
 
-  it("shows Klådler's native session view with its chat column", async () => {
+  it("shows MoonVane's native session view with its chat column", async () => {
     const page = await app.firstWindow();
     await expect
       .poll(() => page.evaluate("!!document.querySelector('.kd-session-view .kd-column .kd-chat')"))
@@ -175,7 +175,7 @@ describe("the built app", () => {
       "undefined",
       "function",
     ]);
-    await panel.getByRole("button", { name: "Open Klådler" }).click();
+    await panel.getByRole("button", { name: "Open MoonVane" }).click();
     const page = await app.firstWindow();
     await page.getByRole("heading", { name: "Needs you" }).waitFor();
     await expect(page.evaluate("window.moonvane.needsYou.open(null)")).rejects.toThrow(/refused opening the window/);
@@ -413,7 +413,7 @@ describe("the built app", () => {
     await expect(page.evaluate("moonvane.history.preview(42)")).rejects.toThrow(/must be a string/);
   });
 
-  it("archives a past session in Klådler's settings, by its id only", async () => {
+  it("archives a past session in MoonVane's settings, by its id only", async () => {
     const page = await app.firstWindow();
     const id = "0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a21";
     await expect(page.evaluate(`moonvane.history.archive("../x", true)`)).rejects.toThrow(/past session's id/);
@@ -516,7 +516,7 @@ describe("the built app", () => {
         "",
         "- None",
         "",
-        "## Checks (Klådler)",
+        "## Checks (MoonVane)",
         "",
         "- Branch: main",
         "- Last commit: none",
@@ -670,7 +670,7 @@ describe("the built app", () => {
     await expect.poll(primary).not.toBe(mauve);
     await settings.getByTitle("Mauve").click();
     await expect.poll(primary).toBe(mauve);
-    // Claude Code's defaults go to Claude Code's own file, not Klådler's.
+    // Claude Code's defaults go to Claude Code's own file, not MoonVane's.
     await settings.getByRole("button", { name: "Sessions" }).click();
     await settings.getByText("Plan only", { exact: true }).click();
     await expect.poll(() => readFileSync(claude, "utf8")).toContain('"defaultMode": "plan"');
@@ -725,7 +725,7 @@ describe("the built app", () => {
     await settings.getByRole("button", { name: "Advanced" }).click();
     await settings.getByRole("button", { name: "Copy diagnostics" }).click();
     await settings.getByText("Copied to the clipboard.").waitFor();
-    expect(await app.evaluate(({ clipboard }) => clipboard.readText())).toContain("Klådler");
+    expect(await app.evaluate(({ clipboard }) => clipboard.readText())).toContain("MoonVane");
     await settings.close();
   }, 30_000);
 
@@ -768,9 +768,9 @@ describe("the built app", () => {
   it("writes a main log and one log per session, and offers Help › Reveal logs", async () => {
     const logs = await app.evaluate(({ app }) => app.getPath("logs"));
     expect(logs).toMatch(logsSuffix);
-    expect(readFileSync(join(logs, "main.log"), "utf8")).toMatch(/ info Klådler [\d.]+ started /);
+    expect(readFileSync(join(logs, "main.log"), "utf8")).toMatch(/ info MoonVane [\d.]+ started /);
     expect(readFileSync(join(logs, "main.log"), "utf8")).toContain(`Moved ${oldProfileDir} to ${profileDir}`);
-    expect(readFileSync(join(logs, "session-1.log"), "utf8")).toContain(" info Klådler session host ready in ");
+    expect(readFileSync(join(logs, "session-1.log"), "utf8")).toContain(" info MoonVane session host ready in ");
     const help = await app.evaluate(({ Menu }) =>
       Menu.getApplicationMenu()
         ?.items.find((item) => item.role === "help")
@@ -788,10 +788,10 @@ describe("the built app", () => {
         ?.click();
     });
     const copied = () => app.evaluate(({ clipboard }) => clipboard.readText());
-    await expect.poll(copied).toMatch(/^Klådler [\d.]+\nElectron /);
+    await expect.poll(copied).toMatch(/^MoonVane [\d.]+\nElectron /);
     const text = await copied();
     expect(text).toContain(`  1 running in ${join(home, "project")}`);
-    expect(text).toMatch(/ info Klådler [\d.]+ started /);
+    expect(text).toMatch(/ info MoonVane [\d.]+ started /);
   });
 
   it("freezes the window for Help › Send feedback and saves a pinned note as a folder, home as ~", async () => {
@@ -831,7 +831,7 @@ describe("the built app", () => {
     const md = readFileSync(join(dir, folder, "feedback.md"), "utf8");
     expect(md).toMatch(
       new RegExp(
-        `The row is wrong\\n\\nView: .+\\nVersion: Klådler [\\d.]+, ${process.platform} .+, commit [0-9a-f]+\\n`,
+        `The row is wrong\\n\\nView: .+\\nVersion: MoonVane [\\d.]+, ${process.platform} .+, commit [0-9a-f]+\\n`,
       ),
     );
     expect(md).toMatch(/1\. Pin at \d+, \d+: This row/);

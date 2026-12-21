@@ -355,7 +355,7 @@ function createHarness(
 
   const windows = new MainWindows<FakeWindow, FakeMenu>({
     platform: overrides.platform ?? "darwin",
-    appName: "Klådler",
+    appName: "MoonVane",
     iconsDir: join(root, "assets", "icons"),
     preloads: {
       main: join(root, "dist", "preload.cjs"),
@@ -485,7 +485,7 @@ describe("servePage, servePageRequest, and applyLiveKeyHeader", () => {
     const root = tempDir("kladler-webdist-");
     const webDist = join(root, "renderer");
     mkdirSync(join(webDist, "assets", "highlight"), { recursive: true });
-    writeFileSync(join(webDist, "index.html"), "<!doctype html><title>Klådler</title>");
+    writeFileSync(join(webDist, "index.html"), "<!doctype html><title>MoonVane</title>");
     writeFileSync(join(webDist, "assets", "app.js"), "console.log('ok');");
     writeFileSync(join(webDist, "assets", "highlight", "ts.js"), "export default 1;");
     writeFileSync(join(root, "secret.txt"), "top-secret");
@@ -496,7 +496,7 @@ describe("servePage, servePageRequest, and applyLiveKeyHeader", () => {
     expect(indexRes.headers.get("Content-Type")).toBe("text/html; charset=utf-8");
     expect(indexRes.headers.get("Content-Security-Policy")).toBe(PAGE_CSP);
     expect(indexRes.headers.get("X-Content-Type-Options")).toBe("nosniff");
-    expect(await indexRes.text()).toContain("Klådler");
+    expect(await indexRes.text()).toContain("MoonVane");
 
     const assetRes = await servePageRequest(webDist, `${PAGE_ORIGIN}/assets/highlight/ts.js`, log);
     expect(assetRes.status).toBe(200);
@@ -523,7 +523,7 @@ describe("servePage, servePageRequest, and applyLiveKeyHeader", () => {
     const res = await servePageRequest(join(root, "missing"), PAGE_URL, log);
     expect(res.status).toBe(500);
     const text = await res.text();
-    expect(text).toContain("Klådler's renderer page could not be read");
+    expect(text).toContain("MoonVane's renderer page could not be read");
     expect(text).toMatch(/Error id [a-f0-9]+/i);
   });
 });
@@ -536,7 +536,7 @@ describe("main window creation, show/hide/close, jumpTo, and load errors", () =>
     expect(w.options).toMatchObject({
       width: 1400,
       height: 900,
-      title: "Klådler",
+      title: "MoonVane",
       show: false,
       titleBarStyle: "hiddenInset",
       trafficLightPosition: { x: 16, y: 14 },
@@ -623,7 +623,7 @@ describe("main window creation, show/hide/close, jumpTo, and load errors", () =>
     alive.windows.createWindow(PAGE_URL);
     await Promise.resolve();
     await Promise.resolve();
-    expect(alive.onError).toHaveBeenCalledWith("Klådler's window didn't load", expect.stringContaining("ERR_FAILED"));
+    expect(alive.onError).toHaveBeenCalledWith("MoonVane's window didn't load", expect.stringContaining("ERR_FAILED"));
 
     const closing = createHarness();
     const deferred: { reject: (err: Error) => void } = { reject: () => {} };
@@ -636,7 +636,7 @@ describe("main window creation, show/hide/close, jumpTo, and load errors", () =>
     slowWin.loadURL = () => loadPromise;
     const custom = new MainWindows<FakeWindow, FakeMenu>({
       platform: "linux",
-      appName: "Klådler",
+      appName: "MoonVane",
       iconsDir: join(closing.root, "icons"),
       preloads: { main: "p1", panel: "p2", settings: "p3" },
       jumpKey: "Alt+CommandOrControl+J",
@@ -717,7 +717,7 @@ describe("openLinksOnPress and context menus", () => {
     expect(h.openExternal).toHaveBeenCalledTimes(3);
     expect(h.openExternal).toHaveBeenLastCalledWith("https://docs.example/guide");
 
-    // will-frame-navigate ignores main frame and allows direct child loopback frame initiated by Klådler
+    // will-frame-navigate ignores main frame and allows direct child loopback frame initiated by MoonVane
     expect(
       w.emitWillFrameNavigate({
         url: "https://ignored.example",
@@ -767,7 +767,7 @@ describe("openLinksOnPress and context menus", () => {
     h.windows.openInBrowser("https://example.com", () => true);
     await Promise.resolve();
     await Promise.resolve();
-    expect(h.onError).toHaveBeenCalledWith("Klådler couldn't open the link", expect.stringContaining("no browser"));
+    expect(h.onError).toHaveBeenCalledWith("MoonVane couldn't open the link", expect.stringContaining("no browser"));
   });
 
   it("builds and dispatches context menu actions and skips empty menus", () => {
@@ -852,7 +852,7 @@ describe("tray, status ring, answer panel, and jump shortcut", () => {
     mac.windows.showTray(2, entries);
     const macTray = mac.createdTrays[0];
     expect(macTray?.title).toBe("2");
-    expect(macTray?.toolTip).toBe("Klådler · 2 waiting");
+    expect(macTray?.toolTip).toBe("MoonVane · 2 waiting");
     // macOS does not call setContextMenu; right-click pops the menu instead
     expect(macTray?.contextMenu).toBeNull();
     macTray?.emit("right-click");
@@ -862,7 +862,7 @@ describe("tray, status ring, answer panel, and jump shortcut", () => {
     expect(macItems[0]).toMatchObject({ label: "A & B — Allow bash?" });
     expect(macItems[1]).toMatchObject({ label: "PR #12 & review" });
 
-    // Trigger submenu actions: answerFromOutside, Open in Needs you, comment click, Open Klådler
+    // Trigger submenu actions: answerFromOutside, Open in Needs you, comment click, Open MoonVane
     const cardSubmenu = macItems[0] && "submenu" in macItems[0] ? (macItems[0].submenu ?? []) : [];
     const allowItem = cardSubmenu[0];
     if (allowItem && "click" in allowItem) allowItem.click?.();
@@ -892,7 +892,7 @@ describe("tray, status ring, answer panel, and jump shortcut", () => {
     const linuxTray = linux.createdTrays[0];
     expect(linuxTray?.icon.resizeHeight).toBe(22);
     expect(linuxTray?.title).toBe("");
-    expect(linuxTray?.toolTip).toBe("Klådler · nothing waits");
+    expect(linuxTray?.toolTip).toBe("MoonVane · nothing waits");
     expect(linuxTray?.contextMenu?.template[0]).toEqual({ label: "Nothing needs you", enabled: false });
 
     const escaped = trayMenuTemplate(entries, "linux", {
@@ -1055,7 +1055,7 @@ describe("openSettings, fromSettings, and setMenu", () => {
     const mac = createHarness({ platform: "darwin" });
     mac.windows.setMenu();
     const macMenu = mac.getAppMenu()?.template ?? [];
-    expect(macMenu[0]).toMatchObject({ label: "Klådler" });
+    expect(macMenu[0]).toMatchObject({ label: "MoonVane" });
     expect(macMenu[1]).toEqual({ role: "fileMenu" });
     expect(macMenu[2]).toEqual({ role: "editMenu" });
 
@@ -1084,7 +1084,7 @@ describe("openSettings, fromSettings, and setMenu", () => {
   it("builds the Linux File menu with Settings… and Quit instead of a macOS app menu", () => {
     const linuxTemplate = appMenuTemplate({
       platform: "linux",
-      appName: "Klådler",
+      appName: "MoonVane",
       openSettings: vi.fn(),
       revealLogs: vi.fn(),
       copyDiagnostics: vi.fn(),

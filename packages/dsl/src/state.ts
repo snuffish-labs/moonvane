@@ -1,4 +1,4 @@
-// Klådler DSL state, patch, and Mix-and-Match AST reducers.
+// MoonVane DSL state, patch, and Mix-and-Match AST reducers.
 
 import type {
   Diagnostic,

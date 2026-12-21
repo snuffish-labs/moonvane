@@ -163,16 +163,16 @@ describe("the handoff file", () => {
     });
   });
 
-  it("reads one written before Klådler checked tests and the pull request", () => {
+  it("reads one written before MoonVane checked tests and the pull request", () => {
     const old = handoffMarkdown(handoff).replace(/- Tests: .*\n- Pull request: .*\n/, "");
     expect(readHandoff(old).checks).toMatchObject({ tokens: 612_000, tests: null, pull: null });
   });
 
-  it("is Markdown with the outline's sections, then Klådler's checks", () => {
+  it("is Markdown with the outline's sections, then MoonVane's checks", () => {
     const md = handoffMarkdown(handoff);
     expect(md).toMatch(/^# Handoff 2 → 3 · Checkout rewrite\n/);
     expect(md).toContain("## Open questions\n\nNone.\n");
-    expect(md).toContain("## Klådler's checks\n\n- Branch: checkout/payments\n- Last commit: a41c9e2\n");
+    expect(md).toContain("## MoonVane's checks\n\n- Branch: checkout/payments\n- Last commit: a41c9e2\n");
   });
 
   it("says what is missing from a file that isn't a handoff", () => {

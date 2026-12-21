@@ -1,4 +1,4 @@
-// Klådler's window keys in one place (plan M2 S4): what the window answers to, and what the `?` sheet lists.
+// MoonVane's window keys in one place (plan M2 S4): what the window answers to, and what the `?` sheet lists.
 
 import type { KeyMap } from "../key-map.js";
 import { fuzzyScore } from "./fuzzy.js";

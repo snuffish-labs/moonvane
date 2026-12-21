@@ -247,7 +247,7 @@ describe("the session menu", () => {
     expect(screen.getByText(/isn't running/)).toBeTruthy();
   });
 
-  it("resets to Claude Code's own model, effort and default mode, and keeps a mode Klådler doesn't set", () => {
+  it("resets to Claude Code's own model, effort and default mode, and keeps a mode MoonVane doesn't set", () => {
     const clear = [
       { type: "set-model", model: null },
       { type: "set-effort", effort: null },

@@ -22,7 +22,7 @@ const done: PhaseDone = {
 const lines = () => screen.getAllByRole("listitem").map((li) => li.textContent);
 
 describe("the Phase done card", () => {
-  it("shows Klådler's checks and the tokens the session holds", () => {
+  it("shows MoonVane's checks and the tokens the session holds", () => {
     render(<PhaseDoneCard done={done} now={NOW} onWrite={vi.fn()} onKeep={vi.fn()} onCompact={vi.fn()} />);
     expect(screen.getByRole("region", { name: "Phase 2 · Payment service is done" })).toBeTruthy();
     expect(lines()).toEqual([

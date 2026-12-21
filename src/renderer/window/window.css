@@ -1,4 +1,4 @@
-/* Klådler's window (docs/design/README.md, "Sidebar"; canvas board "First run"). Role tokens only. */
+/* MoonVane's window (docs/design/README.md, "Sidebar"; canvas board "First run"). Role tokens only. */
 
 html,
 body,
@@ -42,7 +42,7 @@ body,
 .kd-titlebar[data-inset] {
   --titlebar-inset: calc(var(--space-4) + var(--space-16));
 }
-/* Off macOS Klådler draws the traffic lights inside the bar, matching macOS's 16px inset and sidebar alignment. */
+/* Off macOS MoonVane draws the traffic lights inside the bar, matching macOS's 16px inset and sidebar alignment. */
 .kd-titlebar:has(.kd-traffic) {
   --titlebar-inset: calc(var(--space-4) + 3 * var(--ring-sm) + 2 * var(--space-2) + var(--space-3));
   padding-left: var(--space-4);

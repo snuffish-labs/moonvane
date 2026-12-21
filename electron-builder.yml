@@ -1,4 +1,4 @@
-# Packaging (decision 0003): an ad-hoc signed macOS app and a Linux AppImage. `npm run package` builds Klådler,
+# Packaging (decision 0003): an ad-hoc signed macOS app and a Linux AppImage. `npm run package` builds MoonVane,
 # stages @moonvane/core's production dependencies (`npm run core:deps`), and runs electron-builder.
 appId: com.snuffish.moonvane
 # An ASCII productName keeps macOS's NFD vs NFC helper paths in step (issue 566, decision 0038).

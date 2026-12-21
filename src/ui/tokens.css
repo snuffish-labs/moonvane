@@ -192,7 +192,7 @@
   --dock-tile: 48px; /* Settings' Dock icon picks */
   --context-meter: 180px; /* the context meter over the session view */
   --handoff: 900px; /* the handoff sheet */
-  --handoff-checks: 300px; /* its column of Klådler's checks */
+  --handoff-checks: 300px; /* its column of MoonVane's checks */
   --plan-pane: 640px; /* the Plan pane beside a session's chat */
   --empty-picture: 144px; /* a view's empty picture, 3:2 */
   --empty-picture-sm: 96px; /* the sidebar's */

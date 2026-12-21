@@ -80,11 +80,11 @@ describe("Claude Code's defaults", () => {
     expect(JSON.parse(readFileSync(join(dir, "dotfiles.json"), "utf8"))).toEqual({ theme: "dark", model: "haiku" });
   });
 
-  it("check a change from the Settings window, leaving Klådler's own keys alone", () => {
+  it("check a change from the Settings window, leaving MoonVane's own keys alone", () => {
     expect(claudeChangeOf("model", "sonnet")).toEqual({ model: "sonnet" });
     expect(claudeChangeOf("defaultMode", null)).toEqual({ defaultMode: null });
     expect(() => claudeChangeOf("model", "gpt")).toThrow(/must be one of opus, sonnet, haiku/);
-    // Klådler never offers it: a session started in it would skip every approval card.
+    // MoonVane never offers it: a session started in it would skip every approval card.
     expect(() => claudeChangeOf("defaultMode", "bypassPermissions")).toThrow(/must be one of/);
     expect(claudeChangeOf("removeRule", { list: "deny", rule: "Bash(rm:*)" })).toEqual({
       removeRule: { list: "deny", rule: "Bash(rm:*)" },

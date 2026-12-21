@@ -1,4 +1,4 @@
-// Main-process controller for Klådler's settings, key map, Claude Code defaults and window look (plan M2, Settings).
+// Main-process controller for MoonVane's settings, key map, Claude Code defaults and window look (plan M2, Settings).
 // No Electron import: Electron APIs enter through narrow callbacks so unit tests exercise real files directly.
 
 import { existsSync } from "node:fs";
@@ -100,7 +100,7 @@ export interface MainSettingsDeps {
 }
 
 /**
- * Owns Klådler's settings.json, keys.json, Claude Code defaults/project overrides, serialized writes, and
+ * Owns MoonVane's settings.json, keys.json, Claude Code defaults/project overrides, serialized writes, and
  * per-window look/zoom/reduced-motion state.
  */
 export class MainSettings {
@@ -164,14 +164,14 @@ export class MainSettings {
     return done;
   }
 
-  /** Reads Klådler's settings at launch; an unreadable file is reported, and the defaults hold until the next change. */
+  /** Reads MoonVane's settings at launch; an unreadable file is reported, and the defaults hold until the next change. */
   async loadSettings(): Promise<void> {
     try {
       this.settings = await readSettings(this.settingsFile());
     } catch (err) {
       const id = this.deps.log.error("reading the settings", err);
       this.deps.onError(
-        "Klådler could not read its settings",
+        "MoonVane could not read its settings",
         withErrorId(
           `It uses the defaults, and saves over the file at your next change. ${err instanceof Error ? err.message : String(err)}`,
           id,
@@ -191,7 +191,7 @@ export class MainSettings {
       const id = this.deps.log.error("reading the key map", err);
       const keys = Object.values(this.keyMap).join(", ");
       this.deps.onError(
-        "Klådler could not use your key map",
+        "MoonVane could not use your key map",
         withErrorId(`It keeps ${keys}. ${err instanceof Error ? err.message : String(err)}`, id),
       );
     }
@@ -214,7 +214,7 @@ export class MainSettings {
     } catch (err) {
       const id = this.deps.log.error("watching the key map", err);
       this.deps.onError(
-        "Klådler can't follow your key map",
+        "MoonVane can't follow your key map",
         withErrorId(
           `Changes to keys.json show after a restart. ${err instanceof Error ? err.message : String(err)}`,
           id,
@@ -285,12 +285,12 @@ export class MainSettings {
     this.pendingFind = null;
   }
 
-  /** Writes Klådler's settings with `change`, and applies the theme, text size and ⌥⌘J. Call inside `inTurn`. */
+  /** Writes MoonVane's settings with `change`, and applies the theme, text size and ⌥⌘J. Call inside `inTurn`. */
   private async saveSettings(change: Partial<Settings>): Promise<void> {
     const next = { ...this.settings, ...change };
     // Turning ⌥⌘J on fails, unsaved, while another app holds it, so the switch doesn't say On for a dead key.
     if (change.systemJump === true && !this.deps.holdJump()) {
-      throw new Error("Another app holds this key, so Klådler can't take it. Free it there, then turn this on again.");
+      throw new Error("Another app holds this key, so MoonVane can't take it. Free it there, then turn this on again.");
     }
     await writeSettings(this.settingsFile(), next);
     this.settings = next;
@@ -401,7 +401,7 @@ export class MainSettings {
     }).catch((err: unknown) => {
       const id = this.deps.log.error(`remembering trust in ${cwd}`, err);
       this.deps.onError(
-        "Klådler could not remember this folder",
+        "MoonVane could not remember this folder",
         withErrorId(
           `It trusts it this time, and asks again next time. ${err instanceof Error ? err.message : String(err)}`,
           id,
@@ -484,7 +484,7 @@ export class MainSettings {
       typeof path !== "string" ||
       (line !== null && (typeof line !== "number" || !Number.isInteger(line)))
     ) {
-      throw new Error("Klådler got an open-in-editor request it can't read.");
+      throw new Error("MoonVane got an open-in-editor request it can't read.");
     }
     const checkout = Object.hasOwn(this.settings.repoCheckouts, repoKey)
       ? this.settings.repoCheckouts[repoKey]

@@ -39,7 +39,7 @@ const ACTIONS: { action: Action; label: string; note: string; button: string }[]
   {
     action: "revealLogs",
     label: "Logs",
-    note: "Klådler's log and each session's, in your file manager. An error's id points into them.",
+    note: "MoonVane's log and each session's, in your file manager. An error's id points into them.",
     button: "Reveal logs",
   },
   {
@@ -52,7 +52,7 @@ const ACTIONS: { action: Action; label: string; note: string; button: string }[]
 
 const actionsFor = (query: string) => ACTIONS.filter((a) => fuzzyMatches(query, `${a.label} ${a.note} ${a.button}`));
 
-/** Where a section's changes go: Claude Code's file or Klådler's settings.json. */
+/** Where a section's changes go: Claude Code's file or MoonVane's settings.json. */
 function savedWhere(s: Section, file: string): string {
   if (s.claude) return `Saved to Claude Code's ${CLAUDE_FILE}`;
   return `Saved as you change · ${file}`;
@@ -199,7 +199,7 @@ type Props = {
   projects: Projects;
   /** Sets or, with null, removes a project's own model or mode. */
   onSetProject: (path: string, key: ProjectKey, value: string | null) => Promise<void>;
-  /** Opens the system's About panel for Klådler. */
+  /** Opens the system's About panel for MoonVane. */
   onAbout: () => Promise<void>;
   mac: boolean;
   /** The search to open with: a row's label when the palette opened Settings at that row, else empty. */
@@ -256,7 +256,7 @@ export function SettingsView({
   }, [mac]);
 
   const q = query.trim().toLowerCase();
-  // Klådler's own keys: a session's chat, layout and screen keys are vc's, rebound in the session's own sheet.
+  // MoonVane's own keys: a session's chat, layout and screen keys are vc's, rebound in the session's own sheet.
   const keys = shortcutGroups(mac, [], settings.keyMap);
   // Searching looks through every section; otherwise only the chosen one shows.
   const sections = q
@@ -324,7 +324,7 @@ export function SettingsView({
         ))}
         <button type="button" className="kd-settings-about" onClick={() => void shownError(onAbout())}>
           <Spark size={16} />
-          Klådler · About
+          MoonVane · About
         </button>
       </nav>
       <main className="kd-settings-main">
@@ -400,7 +400,7 @@ function SettingRow({
   labelId?: string;
 }) {
   const value = "value" in current ? current.value : null;
-  // A value set outside Klådler, which it doesn't offer (a full model id, bypassPermissions): shown, not picked.
+  // A value set outside MoonVane, which it doesn't offer (a full model id, bypassPermissions): shown, not picked.
   const other = value !== null && !OWN_CONTROLS.includes(row.key) && !row.options.some((o) => o.value === value);
   return (
     <div className="kd-settings-row">
@@ -414,7 +414,7 @@ function SettingRow({
           )}
         </span>
         <span className="kd-settings-note">{noteText(row.note, mac)}</span>
-        {other && <span className="kd-settings-note">Set to “{value}” outside Klådler. A pick here replaces it.</span>}
+        {other && <span className="kd-settings-note">Set to “{value}” outside MoonVane. A pick here replaces it.</span>}
         {"error" in current && (
           <span className="kd-settings-note kd-settings-error">Can't read Claude Code's settings: {current.error}</span>
         )}
@@ -579,7 +579,7 @@ function TrustedFolders({ folders, onForget }: { folders: string[]; onForget: (c
       <div className="kd-settings-rows">
         <div className="kd-settings-row">
           <span className="kd-settings-note">
-            Kept by Klådler. A session in one of these loads its project settings without asking, until they change.
+            Kept by MoonVane. A session in one of these loads its project settings without asking, until they change.
           </span>
         </div>
         {folders.length === 0 && (
@@ -600,7 +600,7 @@ function TrustedFolders({ folders, onForget }: { folders: string[]; onForget: (c
   );
 }
 
-/** An option's label in the Sessions rows, for a value a project sets; a value Klådler doesn't offer shows as is. */
+/** An option's label in the Sessions rows, for a value a project sets; a value MoonVane doesn't offer shows as is. */
 function optionLabel(key: "model" | "defaultMode", value: string): string {
   const row = SECTIONS.flatMap((s) => s.groups.flatMap((g) => g.rows)).find((r) => r.key === key);
   return row?.options.find((o) => o.value === value)?.label ?? value;
@@ -688,7 +688,7 @@ function ProjectList({
   );
 }
 
-/** A project's own model and mode, as its local file sets them; that file is the only one Klådler writes. */
+/** A project's own model and mode, as its local file sets them; that file is the only one MoonVane writes. */
 function ProjectRows({
   project,
   overrides,
@@ -743,7 +743,7 @@ function Shortcuts({ groups }: { groups: ShortcutGroup[] }) {
       ))}
       {groups.length > 0 && (
         <p className="kd-settings-note">
-          These are Klådler's own keys. A session's chat, layout and screen keys are listed with ? in the window, and
+          These are MoonVane's own keys. A session's chat, layout and screen keys are listed with ? in the window, and
           rebound from the session's own shortcuts sheet.
         </p>
       )}

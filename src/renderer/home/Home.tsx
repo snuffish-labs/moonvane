@@ -125,7 +125,7 @@ export function Home(props: HomeProps) {
     <section className="kd-home" aria-label="Home" onDragOver={dragOver} onDrop={drop}>
       <div className="kd-home-column">
         <div className="kd-home-head">
-          <Spark size={56} label="Klådler" />
+          <Spark size={56} label="MoonVane" />
           <h1 className="kd-home-title">What should Claude work on?</h1>
           <p className="kd-home-lede">
             Describe a task and pick a folder. Questions, approvals and screens land in Needs you.

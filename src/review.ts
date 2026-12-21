@@ -1,4 +1,4 @@
-// Klådler: what Claude changed in each session, for the Review tab (plan step 6b). Each scope is a diff from a point
+// MoonVane: what Claude changed in each session, for the Review tab (plan step 6b). Each scope is a diff from a point
 // in time: the folder as the session found it, as it was when the latest turn started or the user last reviewed it, or
 // where its branch left main.
 

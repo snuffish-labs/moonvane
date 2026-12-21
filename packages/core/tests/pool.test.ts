@@ -457,12 +457,12 @@ describe("@moonvane/core/pool runPool", () => {
   it("exits 1 when parentPort or required env auth variables are missing", () => {
     const missingEnv = makeFakeProcess({}, makeParentPort().port);
     runPool({ runSession: async () => {}, proc: missingEnv.proc });
-    expect(missingEnv.stderrLines).toEqual(["vc: the session pool runs only inside Klådler.\n"]);
+    expect(missingEnv.stderrLines).toEqual(["vc: the session pool runs only inside MoonVane.\n"]);
     expect(missingEnv.exits).toEqual([1]);
 
     const missingPort = makeFakeProcess({ MOONVANE_PAGE_ORIGIN: "app://kladler", MOONVANE_LIVE_KEY: "secret" });
     runPool({ runSession: async () => {}, proc: missingPort.proc });
-    expect(missingPort.stderrLines).toEqual(["vc: the session pool runs only inside Klådler.\n"]);
+    expect(missingPort.stderrLines).toEqual(["vc: the session pool runs only inside MoonVane.\n"]);
     expect(missingPort.exits).toEqual([1]);
   });
 

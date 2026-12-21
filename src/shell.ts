@@ -1,4 +1,4 @@
-// Klådler: how the shell starts vc and treats the window. No Electron import here.
+// MoonVane: how the shell starts vc and treats the window. No Electron import here.
 
 import { existsSync, realpathSync, renameSync, statSync } from "node:fs";
 import { extname, isAbsolute, join, resolve } from "node:path";
@@ -16,7 +16,7 @@ export function coreHome(kladlerRoot: string, packagedResources: string | null):
     : resolve(kladlerRoot, "packages", "core");
 }
 
-/** Klådler's native session host module (utilityProcess entrypoint). */
+/** MoonVane's native session host module (utilityProcess entrypoint). */
 export function sessionHost(kladlerRoot: string, packagedResources: string | null): string {
   return join(coreHome(kladlerRoot, packagedResources), "dist", "session", "session-host.js");
 }
@@ -88,7 +88,7 @@ export class KnownFolders {
     // A dropped symlink is canonicalized via realpathSync before `hand`: match its real directory too.
     const real = realpathSync(path);
     if (this.handed.has(real) || this.running().includes(real)) return real;
-    throw new Error(`${path} isn't a folder you picked, dropped or worked in, so Klådler won't start Claude there.`);
+    throw new Error(`${path} isn't a folder you picked, dropped or worked in, so MoonVane won't start Claude there.`);
   }
 }
 
@@ -131,7 +131,7 @@ export function modeOf(mode: unknown): PermissionMode | null {
   return known;
 }
 
-/** Klådler serves vc's page itself on this origin (plan 0d4a); `app` is registered as a standard, secure scheme. */
+/** MoonVane serves vc's page itself on this origin (plan 0d4a); `app` is registered as a standard, secure scheme. */
 export const PAGE_ORIGIN = "app://kladler";
 export const PAGE_URL = `${PAGE_ORIGIN}/`;
 const SETTINGS_PATH = "/settings.html";
@@ -208,7 +208,7 @@ function isLoopbackHttp(url: string): boolean {
  * Whether a subframe navigation may proceed inside its frame (`will-frame-navigate`):
  * - `about:blank` / `about:srcdoc`, or a URL that stays in the window itself
  * - Same-origin navigation within an already loaded subframe
- * - A direct child frame of the main window loaded by Klådler's own page onto a loopback port (screens and Live)
+ * - A direct child frame of the main window loaded by MoonVane's own page onto a loopback port (screens and Live)
  * - Initial load of a nested iframe staying on its parent frame's origin
  * Off-origin external URLs, `file:`, and unauthorized `127.0.0.1:*` ports are refused.
  */
@@ -245,7 +245,7 @@ export function opensExternally(target: string): boolean {
 }
 
 /**
- * Whether a frame on `requestingUrl` gets a web permission: only Klådler's own pages, and only to copy text. vc's
+ * Whether a frame on `requestingUrl` gets a web permission: only MoonVane's own pages, and only to copy text. vc's
  * screens and the Live pane (loopback frames) and anything they embed get no camera, microphone, location,
  * notifications or any other.
  */

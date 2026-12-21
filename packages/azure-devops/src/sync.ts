@@ -11,7 +11,7 @@ type ParentPort = {
 };
 
 const port = (process as unknown as { parentPort?: ParentPort }).parentPort;
-if (!port) throw new Error("The Azure DevOps sync runs only as Klådler's utilityProcess");
+if (!port) throw new Error("The Azure DevOps sync runs only as MoonVane's utilityProcess");
 
 /** Sizes by pull request and push across syncs in this process; `syncPulls` drops closed PRs and older pushes. */
 const sizes = new Map<string, PullStats>();

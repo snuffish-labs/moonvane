@@ -1,4 +1,4 @@
-// Klådler DSL parser: error-recovering recursive descent parser supporting incremental streaming.
+// MoonVane DSL parser: error-recovering recursive descent parser supporting incremental streaming.
 
 import type { Diagnostic, DslNode, DslValue, ParseOptions, ParseResult } from "./ast.js";
 import { type Token, type TokenKind, tokenize } from "./lexer.js";
@@ -312,7 +312,7 @@ function parseStatement(p: ParserState, depth: number): DslNode | null {
   return node;
 }
 
-/** Parses a Klådler DSL document into AST nodes with error recovery and optional streaming mode. */
+/** Parses a MoonVane DSL document into AST nodes with error recovery and optional streaming mode. */
 export function parseDsl(src: string, options: ParseOptions = {}): ParseResult {
   const streaming = options.streaming ?? false;
   const lex = tokenize(src, streaming);

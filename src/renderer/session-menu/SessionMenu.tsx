@@ -64,7 +64,7 @@ export function menuLabel(s: SessionSettings, current: string | null, context: {
 
 /**
  * Reset to my settings: Claude Code's own model and effort, and its default mode (`defaultMode`, null when unset). A
- * mode Klådler doesn't set, such as bypassPermissions, stays as it is, and `kept` says so.
+ * mode MoonVane doesn't set, such as bypassPermissions, stays as it is, and `kept` says so.
  */
 export function resetTo(defaultMode: string | null): { msgs: SettingMsg[]; kept: string | null } {
   const msgs: SettingMsg[] = [
