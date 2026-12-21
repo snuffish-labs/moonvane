@@ -521,6 +521,48 @@ describe("SessionClient streaming", () => {
     ]);
   });
 
+  it("keeps writing above a message sent into the turn", () => {
+    const { client } = connected();
+    const messages = [
+      { id: "u1", role: "user", parts: [{ type: "text", content: "Fix it" }] },
+      { id: "hub-1", role: "assistant", parts: [{ type: "thinking", content: "Plan" }] },
+      { id: "u2", role: "user", parts: [{ type: "text", content: "And test it" }], metadata: { mvSteered: true } },
+    ];
+    receive(client, [
+      chunk("MESSAGES_SNAPSHOT", { messages }),
+      chunk("REASONING_MESSAGE_CONTENT", { messageId: "r1", delta: " A." }),
+      ...words("m1", "On it."),
+    ]);
+
+    expect(client.getSnapshot().messages.map((m) => m.id)).toEqual(["u1", "m1", "u2"]);
+    expect(parts(client)[1]?.[1]).toEqual([
+      ["thinking", "Plan A."],
+      ["text", "On it."],
+    ]);
+  });
+
+  it("starts a new message when Claude goes on by itself after a finished reply", () => {
+    const { client } = connected();
+    receive(client, [
+      ...words("m1", "Started it in the background."),
+      chunk("RUN_FINISHED", { runId: "r1" }),
+      chunk("RUN_STARTED", { runId: "r2" }),
+      chunk("REASONING_MESSAGE_CONTENT", { messageId: "r1", delta: "It ended." }),
+      ...words("m2", "It is done."),
+    ]);
+
+    expect(parts(client)).toEqual([
+      ["assistant", [["text", "Started it in the background."]]],
+      [
+        "assistant",
+        [
+          ["thinking", "It ended."],
+          ["text", "It is done."],
+        ],
+      ],
+    ]);
+  });
+
   it("goes on with the call a reconnect found half written", () => {
     const { client, sock } = connected();
     const half = { type: "tool-call", id: "c1", name: "Bash", arguments: '{"com', state: "input-streaming" };

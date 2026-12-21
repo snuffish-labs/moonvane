@@ -319,6 +319,8 @@ export class SessionClient {
   private timer: ReturnType<typeof setTimeout> | null = null;
   private failures = 0;
   private running = false;
+  /** Claude's last message when this run started, so the run's own words don't join it. */
+  private beforeRun: string | null = null;
 
   constructor(private dial: () => SessionSocket = dialSessionPort) {
     this.surfaces.subscribe(() => {
@@ -413,6 +415,7 @@ export class SessionClient {
       const nextState = reduceSessionEvent(this.snap.state, msg);
       const messages = Array.isArray(msg.messages) ? (msg.messages as UIMessage[]) : this.snap.messages;
       this.running = nextState.busy;
+      this.beforeRun = null;
       this.snap = { ...this.snap, state: nextState, messages };
       this.emit();
       this.flushOutbox(nextState.threadId);
@@ -508,6 +511,7 @@ export class SessionClient {
     }
     if (type === "RUN_STARTED") {
       this.running = true;
+      this.beforeRun = this.snap.messages.findLast((m) => m.role === "assistant")?.id ?? null;
       return;
     }
     if (type === "RUN_FINISHED" || type === "RUN_ERROR") {
@@ -519,7 +523,7 @@ export class SessionClient {
       }
       return;
     }
-    const messages = applyChatChunk(this.snap.messages, chunk);
+    const messages = applyChatChunk(this.snap.messages, chunk, this.beforeRun);
     if (messages !== this.snap.messages) {
       this.snap = { ...this.snap, messages };
       this.emit();
