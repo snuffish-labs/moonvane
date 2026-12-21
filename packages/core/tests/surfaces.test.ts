@@ -1,3 +1,4 @@
+import { parseMacros } from "@moonvane/dsl";
 import type { StreamChunk } from "@tanstack/ai";
 import { describe, expect, it, vi } from "vitest";
 import {
@@ -599,6 +600,21 @@ describe("surface tools", () => {
     expect(out.text).toContain("Invalid surface DSL");
     expect(out.text).toContain("[unknown-primitive]");
     expect(out.text).toContain("no raw HTML");
+  });
+
+  it("opens and patches with the project's macros, and shows only primitives", async () => {
+    const broker = new SurfaceBroker({ onChunk: () => undefined });
+    broker.useMacros(parseMacros('define "stat" params=["value"] { card { text $param.value } }').macros);
+    const call = await connectTools(broker);
+    await call("surface_open", { dsl: 'surface "m" { stat value=1 }' });
+    expect((await call("surface_patch", { dsl: 'patch "m" { append @m { stat value=2 } }' })).isError).toBe(false);
+    expect(broker.snapshot()[0]?.surface.children.map((n) => [n.kind, n.id])).toEqual([
+      ["card", "stat-1"],
+      ["card", "stat-2"],
+    ]);
+    const bad = await call("surface_patch", { dsl: 'patch "m" { append @m { stat val=2 } }' });
+    expect(bad.text).toContain("Macro 'stat' needs value=");
+    expect(bad.text).toContain("Pass every param");
   });
 
   it("answers a non-blocking open at once, passing its data on", async () => {

@@ -34,8 +34,28 @@ describe("readSurfaceKit", () => {
     expect(prompt).not.toContain("notes.md");
   });
 
+  it("lists each macro by its name and params, and lets templates use them", () => {
+    const macros = 'define "stat" params=["label", "value"] { card title=$param.label { text $param.value } }';
+    const gate = 'surface "gate" title="Gate" { stat label="Open" value=1 }';
+    const kit = readSurfaceKit(project({ "macros.kdl": macros, "gate.kdl": gate }));
+    expect(kit.problems).toEqual([]);
+    expect(kit.prompt).toContain("- `stat label= value=`");
+    expect(kit.prompt).toContain('gate.kdl`: "Gate"');
+    expect(kit.prompt).not.toContain("card title");
+    expect([...kit.macros.keys()]).toEqual(["stat"]);
+  });
+
+  it("uses none of the macros when one is wrong, and says where", () => {
+    const kit = readSurfaceKit(project({ "macros.kdl": 'define "ok" { text "x" }\ndefine "bad" { html "x" }' }));
+    expect(kit).toEqual({
+      macros: new Map(),
+      prompt: null,
+      problems: [".moonvane/surfaces/macros.kdl: 2:16 Unknown primitive 'html'"],
+    });
+  });
+
   it("says nothing for a folder without a kit", () => {
-    const none = { prompt: null, problems: [] };
+    const none = { macros: new Map(), prompt: null, problems: [] };
     expect(readSurfaceKit(project({}))).toEqual(none);
     expect(readSurfaceKit(join(tmpdir(), "kd-no-such-folder"))).toEqual(none);
   });
@@ -74,7 +94,7 @@ describe("readSurfaceKit", () => {
     mkdirSync(join(cwd, ".moonvane"));
     symlinkSync("surfaces", join(cwd, ".moonvane/surfaces"));
     const problem = expect.stringMatching(/^\.moonvane\/surfaces: ELOOP/);
-    expect(readSurfaceKit(cwd)).toEqual({ prompt: null, problems: [problem] });
+    expect(readSurfaceKit(cwd)).toEqual({ macros: new Map(), prompt: null, problems: [problem] });
     expect(folderSettings(cwd)).toMatchObject({ files: [".moonvane/surfaces"], unreadable: [problem] });
   });
 
@@ -115,6 +135,7 @@ describe("saveTemplate", () => {
     expect(saveTemplate(cwd, surface("Cache"))).toBe(".moonvane/surfaces/cache-2.kdl");
     expect(saveTemplate(cwd, surface("Cache"))).toBe(".moonvane/surfaces/cache-3.kdl");
     expect(saveTemplate(cwd, surface("Tokens"))).toBe(".moonvane/surfaces/tokens-2.kdl");
+    expect(saveTemplate(cwd, surface("Macros"))).toBe(".moonvane/surfaces/macros-2.kdl");
     expect(saveTemplate(cwd, surface("../../日本"))).toBe(".moonvane/surfaces/surface.kdl");
     expect(readFileSync(join(cwd, ".moonvane/surfaces/cache.kdl"), "utf8")).toBe("mine");
   });
