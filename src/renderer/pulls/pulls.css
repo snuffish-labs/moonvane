@@ -1055,6 +1055,125 @@
   font-size: var(--text-sm);
 }
 
+/* The peek (plan RX18): a name's definition over the diff, read only. */
+.kd-peek {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  width: var(--palette);
+  max-width: 100%;
+  max-height: calc(var(--menu-h) + var(--bar-h));
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: var(--rule) solid var(--line-pop);
+  border-radius: var(--radius-2);
+  background: var(--surface-raised);
+  color: var(--fg);
+  font: var(--text-sm) / var(--leading-sm) var(--font-ui);
+}
+.kd-peek-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--bar-h);
+  padding: 0 var(--space-1) 0 var(--space-3);
+  border-bottom: var(--rule) solid var(--line);
+}
+.kd-peek-where {
+  min-width: 0;
+  overflow: hidden;
+  font: var(--text-xs) / var(--leading-xs) var(--font-mono);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.kd-peek-head .kd-peek-where {
+  font-weight: 600;
+}
+.kd-peek-head .kd-pill {
+  flex: none;
+}
+.kd-peek-head .kd-pill:not([data-state]) {
+  background: var(--surface-high);
+  color: var(--fg-2);
+}
+.kd-peek > :is(.kd-review-note, .kd-review-error) {
+  padding: var(--space-3);
+}
+.kd-peek-head .kd-button {
+  flex: none;
+}
+.kd-peek-head .kd-button:last-child {
+  margin-left: auto;
+}
+.kd-peek-code {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  padding: var(--space-2) 0;
+  overflow: auto;
+}
+.kd-peek-line {
+  display: grid;
+  grid-template-columns: 5ch minmax(0, 1fr);
+  gap: var(--space-3);
+  padding-right: var(--space-3);
+  font: var(--text-sm) / var(--leading-base) var(--font-mono);
+}
+.kd-peek-line[data-at] {
+  background: var(--surface-high);
+}
+.kd-peek-no {
+  color: var(--fg-3);
+  text-align: right;
+}
+.kd-peek-line[data-at] .kd-peek-no {
+  color: var(--fg-2);
+}
+/* The window's stylesheet gives every code element a chip's fill and padding. */
+.kd-peek-text {
+  padding: 0;
+  background: none;
+  font: inherit;
+  white-space: pre;
+}
+.kd-peek-line .kd-peek-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.kd-peek-list {
+  margin: 0;
+  padding: var(--space-1);
+  overflow-y: auto;
+  list-style: none;
+}
+.kd-peek-pick {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-half);
+  width: 100%;
+  padding: var(--space-1) var(--space-2);
+  border: 0;
+  border-radius: var(--radius-1);
+  background: none;
+  color: var(--fg);
+  font: var(--text-sm) / var(--leading-sm) var(--font-mono);
+  text-align: left;
+  cursor: pointer;
+}
+.kd-peek-pick:hover {
+  background: var(--surface-high);
+}
+.kd-peek-pick .kd-peek-where {
+  color: var(--fg-2);
+}
+.kd-peek-pick .kd-peek-text {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 /* The review's tabs (board PRD-Threads): the picked one underlined in the accent. */
 .kd-pull-tabs {
   display: flex;

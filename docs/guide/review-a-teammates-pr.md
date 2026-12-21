@@ -78,16 +78,21 @@ as *change 3 of 9*. At the last one they stop, unless **Wrap at the ends** is on
    files, such as migrations and lock files, wait folded in the **Generated** group at the end of the list, start
    folded in the diffs, and leave the viewed count
    ([decision 0037](../decisions/0037-generated-files.md)).
-4. Claude's suggested comments show under their lines, folded to one line each, and a Spark in the gutter marks the
+4. To see what a call does without leaving the review, rest the pointer on its name: a peek shows the code around its
+   definition, with the file and line and whether the pull request adds it. From the keyboard, press g then d on a line;
+   press them again for the next name on it. If several declarations fit, pick one from the list. Esc closes the peek.
+   MoonVane searches its own copy of the pull request's code, which it fetches for Claude's first read, by name, so a
+   peek can miss a definition or list one from an unrelated class.
+5. Claude's suggested comments show under their lines, folded to one line each, and a Spark in the gutter marks the
    line. Press N to open the next one (the last one folds), or click one to open it. Then press A to add it to your
    review, E to edit it first, or X to discard it. Suggestions on lines the diff doesn't show wait above the files.
-5. To write your own comment, press **+** beside a line, or its number. For several lines, drag down their numbers, or
+6. To write your own comment, press **+** beside a line, or its number. For several lines, drag down their numbers, or
    select the code and press C, or press ⇧↓ or ⇧↑ from a line's **+** and then ↵; the range stays on
    one side, old lines or new. To suggest the code itself, press **Suggestion** (⌘G) on new lines and edit the lines
    it puts in the box; the change shows as a small diff, and posts as Azure DevOps' own suggestion, which the author
    applies with **Apply changes** and commits. Teammates' threads show under their lines too, with their suggested
    changes drawn the same way.
-6. Press ⌘L to ask Claude about the pull request. Claude answers from the code and may suggest a comment, which you
+7. Press ⌘L to ask Claude about the pull request. Claude answers from the code and may suggest a comment, which you
    can add as a draft.
 
 The header shows how far through you are: how many files you have viewed and, when Claude split the pull request into
