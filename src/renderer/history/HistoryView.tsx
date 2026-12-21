@@ -1,6 +1,6 @@
 import { SEARCH_MIN, type SessionMatch, type SessionPreview, type StoredSession } from "@moonvane/core/protocol";
 import { Radio, RadioGroup } from "@ui-sdk/react/radio";
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import type { HandoffBridge, HistoryBridge, PastDecision, PastScreen, PastSession } from "../../ipc.js";
 import { Button } from "../../ui/components/Button.js";
 import { ContextMenu, type MenuAction } from "../../ui/components/Menu.js";
@@ -21,7 +21,7 @@ export interface HistoryRow {
   snippet: string | null;
   /** Under Screens: the screen this row is, shown in `session`. */
   screen?: PastScreen;
-  /** Under Decisions: the decision record this row is, written in `session`. */
+  /** Under Decisions: the decision this row is, made in `session`. */
   decision?: PastDecision;
   /** Under Plans: the plan's header, or one of its phases, run in `session`. */
   plan?: PlanRow;
@@ -161,15 +161,33 @@ interface PreviewActions {
   archive: () => void;
 }
 
+/** A decision's answer: what was picked, by name, and what the user wrote with it. */
+function DecisionAnswer({ decision }: { decision: PastDecision }) {
+  const parts = [
+    { head: "Picked", lines: decision.picked },
+    { head: "Your note", lines: decision.note ? [decision.note] : [] },
+    { head: "Your comments", lines: decision.comments },
+  ];
+  return parts
+    .filter((p) => p.lines.length > 0)
+    .map((p) => (
+      <Fragment key={p.head}>
+        <h3 className="kd-history-preview-head">{p.head}</h3>
+        <p className="kd-history-preview-text">{p.lines.join("\n")}</p>
+      </Fragment>
+    ));
+}
+
 function SurfaceHistoryReplay({ row }: { row: HistoryRow }) {
   const source = row.decision ?? row.screen;
   if (!source || (!source.surface && !source.dsl && !source.replyDsl)) return null;
   return (
     <div className="kd-history-surface-replay">
-      {source.picks && source.picks.length > 0 && (
+      {row.decision && <DecisionAnswer decision={row.decision} />}
+      {row.screen?.picks && row.screen.picks.length > 0 && (
         <>
           <h3 className="kd-history-preview-head">Picked</h3>
-          <p className="kd-history-preview-text">{source.picks.join(", ")}</p>
+          <p className="kd-history-preview-text">{row.screen.picks.join(", ")}</p>
         </>
       )}
       {source.replyDsl && (
@@ -264,7 +282,7 @@ function PreviewPane(props: { row: HistoryRow; preview: Preview | null; now: num
 
 /**
  * What History lists: past sessions with their screens and decision records (All), only the sessions, only the screens,
- * only the records, the last shown session's folder's sessions, or the archived ones.
+ * only the decisions, what the last shown session's repository has of all three, or the archived sessions.
  */
 type Scope = "all" | "sessions" | "plans" | "screens" | "decisions" | "project" | "archived";
 
@@ -335,11 +353,11 @@ function useArchived(
 /** " · 3 screens", for a past session's line; nothing when there are none. */
 const countText = (n: number, one: string, many: string) => (n === 0 ? "" : ` · ${n} ${n === 1 ? one : many}`);
 
-/** Whether a past session belongs under a filter that narrows the unarchived ones. */
+/** Whether a past session belongs under a filter that narrows the unarchived ones; `project` is a repository. */
 const IN_SCOPE: Partial<Record<Scope, (s: PastSession, project: string | null) => boolean>> = {
   screens: (s) => s.screens > 0,
   decisions: (s) => s.decisions > 0,
-  project: (s, project) => s.cwd === project,
+  project: (s, project) => s.repository === project,
 };
 
 /**
@@ -361,9 +379,26 @@ export function screenRows(
 }
 
 /**
- * Decisions' rows: each decision record a past session in `sessions` wrote, newest first, those whose number, topic or
- * session's title holds `query` when there is one.
+ * Whether a decision holds every word of `query`: fuzzily in its names (topic, id, repository, session), as History's
+ * other rows match, or as written in what was decided and why, where fuzzy letters would match almost anything.
  */
+function decisionMatches(session: PastSession, decision: PastDecision, query: string): boolean {
+  const names = `${decision.topic} ${decision.id} ${folderName(session.repository)} ${session.title}`;
+  const { picked, recommendation: r, options, comments, note } = decision;
+  const said = [
+    ...picked,
+    r?.why,
+    r?.cost,
+    ...options.flatMap((o) => [o.title, ...o.pros, ...o.cons]),
+    ...comments,
+    note,
+  ]
+    .join("\n")
+    .toLowerCase();
+  return query.split(/\s+/).every((word) => said.includes(word) || fuzzyMatches(word, names));
+}
+
+/** Decisions' rows: each decision of a past session in `sessions`, newest first, those that match `query`. */
 export function decisionRows(
   sessions: readonly PastSession[],
   decisions: readonly PastDecision[],
@@ -373,7 +408,7 @@ export function decisionRows(
   const byId = new Map(sessions.map((s) => [s.sessionId, s]));
   return decisions.flatMap((decision) => {
     const session = byId.get(decision.sessionId);
-    if (!session || (q && !fuzzyMatches(q, `${decision.id} ${decision.topic} ${session.title}`))) return [];
+    if (!session || !decisionMatches(session, decision, q)) return [];
     return [{ session, snippet: null, decision }];
   });
 }
@@ -452,31 +487,25 @@ function listed(
   const live = (sessions ?? []).filter((s) => !archived?.has(s.sessionId));
   const offered = offeredScopes(live, archived, by.project, planRows(by.plans, live, "").length > 0);
   const scope = offered.has(by.chosen) ? by.chosen : "all";
+  // This project is All, narrowed to the repository.
+  const mixed = scope === "all" || scope === "project";
+  const pool =
+    scope === "archived"
+      ? (sessions ?? []).filter((s) => archived?.has(s.sessionId))
+      : live.filter((s) => IN_SCOPE[scope]?.(s, by.project) ?? true);
   if (scope === "plans") {
     const rows = planRows(by.plans, live, by.query).map(({ session, plan }) => ({ session, snippet: null, plan }));
     return { offered, scope, rows };
   }
-  const screens = scope === "all" || scope === "screens" ? screenRows(live, by.screens, by.query) : [];
-  const decisions = scope === "all" || scope === "decisions" ? decisionRows(live, by.decisions, by.query) : [];
+  const screens = mixed || scope === "screens" ? screenRows(pool, by.screens, by.query) : [];
+  const decisions = mixed || scope === "decisions" ? decisionRows(pool, by.decisions, by.query) : [];
   if (scope === "screens" || scope === "decisions") return { offered, scope, rows: [...screens, ...decisions] };
-  const keeps = IN_SCOPE[scope];
-  const pool =
-    scope === "archived"
-      ? (sessions ?? []).filter((s) => archived?.has(s.sessionId))
-      : live.filter((s) => keeps?.(s, by.project) ?? true);
   const rows = historyRows(pool, by.query, by.matches);
-  return { offered, scope, rows: scope === "all" ? newestFirst([...rows, ...screens, ...decisions]) : rows };
+  return { offered, scope, rows: mixed ? newestFirst([...rows, ...screens, ...decisions]) : rows };
 }
 
-/**
- * When a row's session ran, or its screen was shown or its record dated, in ms. A record arrives with any clone, so one
- * whose date doesn't parse goes by its session.
- */
-function rowTime({ session, screen, decision }: HistoryRow): number {
-  if (screen) return screen.at;
-  const dated = decision ? Date.parse(decision.date) : Number.NaN;
-  return Number.isNaN(dated) ? session.lastModified : dated;
-}
+/** When a row's session ran, its screen was shown or its decision was made, in ms. */
+const rowTime = ({ session, screen, decision }: HistoryRow) => (screen ?? decision)?.at ?? session.lastModified;
 
 /** The file of a handoff row that can start again: one History could read. */
 function handoffFile({ plan }: HistoryRow): string | null {
@@ -504,14 +533,14 @@ function rowMenu(act: PreviewActions & { copy: () => void }): MenuAction[][] {
   ];
 }
 
-/** A record's own line: the screen's name, or the decision's number and topic (and why it no longer holds). */
+/** A record's own line: the screen's name, or the decision's topic (and that it no longer holds). */
 function RecordName({ row }: { row: HistoryRow }) {
   const { screen, decision } = row;
   if (screen) return <span className="kd-history-name">{screenName(screen.file)}</span>;
   if (!decision) return null;
   return (
     <span className="kd-history-name">
-      {decision.id} {decision.topic}
+      {decision.topic}
       {decision.status !== "active" && ` (${decision.status})`}
     </span>
   );
@@ -529,8 +558,12 @@ function RowText({ row, now }: { row: HistoryRow; now: number }) {
     return (
       <>
         <RecordName row={row} />
+        {decision && decision.picked.length > 0 && (
+          <span className="kd-history-meta">Picked {decision.picked.join(", ")}</span>
+        )}
         <span className="kd-history-meta">
-          {session.title} · {folderName(session.cwd)} · {screen ? age(screen.at) : decision?.date}
+          {session.title} · {folderName(screen ? session.cwd : session.repository)} ·{" "}
+          {screen ? age(screen.at) : decision?.date}
         </span>
       </>
     );
@@ -598,9 +631,11 @@ export function HistoryView({
   const [archived, archive] = useArchived(history, setError);
   const [chosen, setScope] = useState<Scope>("all");
   const { screens, decisions, plans } = useRecords(history, setError);
+  // The shown session is itself in Claude Code's history once it has had a turn; until then only its own folder is known.
+  const repository = sessions?.find((s) => s.cwd === project)?.repository ?? project;
   const { offered, scope, rows } = listed(sessions, archived, {
     chosen,
-    project,
+    project: repository,
     query,
     matches,
     screens,
@@ -657,7 +692,7 @@ export function HistoryView({
           value={query}
           onChange={(e) => setQuery(e.target.value)}
         />
-        <ScopePicker scope={scope} offered={offered} project={project} onScope={setScope} />
+        <ScopePicker scope={scope} offered={offered} project={repository} onScope={setScope} />
         {error && (
           <p className="kd-history-error" role="alert">
             {error}

@@ -644,6 +644,17 @@ Bigger bets ([#754](https://github.com/snuffish-labs/moonvane/issues/754)):
 - **RX18.** Peek a definition ([#758](https://github.com/snuffish-labs/moonvane/issues/758)).
 - **RX19.** Zen mode ([#759](https://github.com/snuffish-labs/moonvane/issues/759)).
 
+## DL · Decision log
+
+Tracking issue [#716](https://github.com/snuffish-labs/moonvane/issues/716): past decisions in one searchable place, so
+a later session doesn't argue them again. Each step is one PR.
+
+- ✓ **DL1.** Record what each decision decided, and search it in History
+  ([#883](https://github.com/snuffish-labs/moonvane/issues/883)).
+- **DL2.** Copy a past decision as a decision record ([#884](https://github.com/snuffish-labs/moonvane/issues/884)).
+- **DL3.** Open a past decision from the palette in History
+  ([#885](https://github.com/snuffish-labs/moonvane/issues/885)).
+
 ## CM · Right-click menus
 
 Asked for by Snuffish on 2026-12-17 from the [right-click canvas](https://claude.ai/artifact/6hbczEiiGtReqkojTuvgra),

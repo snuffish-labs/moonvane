@@ -4,7 +4,7 @@ import type { FileDiff } from "@moonvane/core";
 import type { Card } from "@moonvane/core/protocol";
 import { cleanup, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { HistoryBridge } from "../src/ipc.js";
+import type { HistoryBridge, PastDecision } from "../src/ipc.js";
 import { findItems, type PaletteContext, paletteItems } from "../src/renderer/palette/items.js";
 import { Palette } from "../src/renderer/palette/Palette.js";
 import { pastRecords, usePastRecords } from "../src/renderer/palette/records.js";
@@ -219,6 +219,7 @@ describe("the palette", () => {
       gitBranch: null,
       screens: 1,
       decisions: 1,
+      repository: "/w/shop",
     };
     const records = pastRecords(
       [shop],
@@ -227,7 +228,7 @@ describe("the palette", () => {
         // A session Claude Code no longer lists can't be reopened, so its screen isn't offered.
         { sessionId: "gone", file: "lost.html", at: 3 },
       ],
-      [{ sessionId: "s-shop", id: "0004", topic: "Cart", date: "2026-12-10", status: "superseded" }],
+      [{ sessionId: "s-shop", id: "0004", topic: "Cart", status: "superseded" } as PastDecision],
     );
     const c = context({ records });
     const items = paletteItems(c).filter((i) => i.group === "Screens and decisions");
@@ -252,6 +253,7 @@ describe("the palette", () => {
       gitBranch: null,
       screens: 1,
       decisions: 0,
+      repository: "/w/shop",
     };
     const history = {
       list: vi.fn(async () => [shop]),
