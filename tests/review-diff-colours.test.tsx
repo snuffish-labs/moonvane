@@ -3,7 +3,7 @@
 import type { FileDiff } from "@moonvane/core";
 import { cleanup, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it } from "vitest";
-import { useColours } from "../src/renderer/review/highlight.js";
+import { colourLines, oldFileOf, useColours } from "../src/renderer/review/highlight.js";
 import { FileDiffView } from "../src/renderer/review/ReviewView.js";
 
 afterEach(cleanup);
@@ -45,14 +45,20 @@ const file: FileDiff = {
 
 const kinds = (row: Element | null | undefined) =>
   [...(row?.querySelectorAll(".kd-code") ?? [])].map((c) => `${c.getAttribute("data-kind")}:${c.textContent?.trim()}`);
+// Waits for the colouring itself, which a busy CPU slows, so `waitFor` only has to wait for React to paint it.
+const coloured = (lang: string, ...sides: string[][]) =>
+  Promise.all(sides.map((lines) => colourLines(lines.join("\n"), lang)));
+const hunkSide = (drop: "add" | "del") => file.hunks[0]?.lines.filter((l) => l.kind !== drop).map((l) => l.text) ?? [];
 const rowOf = (text: string) =>
   screen.getByText((_, el) => el?.classList.contains("kd-diff-code") === true && el.textContent === text);
 
 it("colours a diff from the whole file once it is read, so a comment opened above the hunk stays a comment", async () => {
   render(<FileDiffView file={file} folded={false} lines={() => Promise.resolve(NOW)} split={false} />);
   // From the hunk alone, `return` reads as a keyword.
+  await coloured("csharp", hunkSide("add"), hunkSide("del"));
   await waitFor(() => expect(kinds(rowOf("     * return to the start."))).toContain("keyword:return"));
   fireEvent.click(screen.getByRole("button", { name: "Show 4 unchanged lines" }));
+  await coloured("csharp", oldFileOf(NOW, file), NOW);
   // The changed word is marked, so the comment comes in pieces; every piece is comment.
   const roles = (text: string) => new Set(kinds(rowOf(text)).map((k) => k.split(":")[0]));
   await waitFor(() => expect(roles("     * return to the start.")).toEqual(new Set(["comment"])));
@@ -98,6 +104,7 @@ it("discards stale highlight results when switching files rapidly", async () => 
     { initialProps: { f: file, whole: NOW as readonly string[] | null } },
   );
   rerender({ f: fileB, whole: ["const answer = 99;"] });
+  await coloured("typescript", [], ["const answer = 99;"]);
   await waitFor(() => {
     const tokens = result.current.tokensOf({ kind: "add", text: "const answer = 99;", new: 1 });
     expect(tokens.some((t) => t.role === "number" && t.text === "99")).toBe(true);

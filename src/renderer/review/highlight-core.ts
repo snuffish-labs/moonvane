@@ -77,6 +77,9 @@ const THEME: ThemeRegistration = {
   ],
 };
 const ROLE_OF = new Map<string, CodeRole>(ROLES.map(([role]) => [`var(--code-${role})`, role]));
+// Shiki's per-line time limit stops a line partway on a busy CPU and leaves its rest plain (decision 0041), so the
+// limit is off and only a line this long (minified code) stays plain, the same on every machine.
+const MAX_LINE_LENGTH = 20_000;
 
 let highlighter: Promise<HighlighterCore> | null = null;
 const loading = new Map<string, Promise<void>>();
@@ -112,14 +115,21 @@ function tokenOf(t: { content: string; color?: string; fontStyle?: number }): To
 /** The text's lines as tokens with their roles; a token joins the one before it when its role and `decl` match. */
 export async function colourLinesDirect(code: string, lang: string): Promise<Token[][]> {
   const shiki = await grammarFor(lang);
-  return shiki.codeToTokensBase(code, { lang, theme: THEME.name ?? "" }).map((line) => {
-    const out: Token[] = [];
-    for (const t of line) {
-      const next = tokenOf(t);
-      const last = out.at(-1);
-      if (last && last.role === next.role && last.decl === next.decl) last.text += next.text;
-      else out.push(next);
-    }
-    return out;
-  });
+  return shiki
+    .codeToTokensBase(code, {
+      lang,
+      theme: THEME.name ?? "",
+      tokenizeTimeLimit: 0,
+      tokenizeMaxLineLength: MAX_LINE_LENGTH,
+    })
+    .map((line) => {
+      const out: Token[] = [];
+      for (const t of line) {
+        const next = tokenOf(t);
+        const last = out.at(-1);
+        if (last && last.role === next.role && last.decl === next.decl) last.text += next.text;
+        else out.push(next);
+      }
+      return out;
+    });
 }

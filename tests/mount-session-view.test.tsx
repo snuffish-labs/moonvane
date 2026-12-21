@@ -1,0 +1,273 @@
+// @vitest-environment jsdom
+import { EventEmitter } from "node:events";
+import { connectTab, SessionHub, type SessionHubOptions } from "@moonvane/core";
+import type { SubagentInfo } from "@moonvane/core/protocol";
+import { extractSurfaceSummary, parseAndValidateSurface } from "@moonvane/dsl";
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { ChatColumn } from "../src/renderer/chat/ChatColumn.js";
+import { mountSessionView } from "../src/renderer/session/mount-session-view.js";
+import { SessionClient, type SessionSocket } from "../src/renderer/session/session-client.js";
+import { SURFACE_EVENTS } from "../src/renderer/session/surface-store.js";
+import type { ChatSlot, SessionViewHandle, StartingSlot } from "../src/renderer/session/types.js";
+import { Starting } from "../src/renderer/window/Starting.js";
+import "./setup-ui-sdk.js";
+
+const chat: ChatSlot = (props) => (
+  <ChatColumn
+    {...props}
+    onReview={() => undefined}
+    handoff={undefined}
+    onOpenHandoff={() => undefined}
+    askPhase={() => Promise.reject(new Error("This session has no handoff"))}
+    watchPhases={() => () => undefined}
+    onWriteHandoff={() => undefined}
+    onItsOwn={false}
+    onStop={() => undefined}
+  />
+);
+const starting: StartingSlot = (props) => <Starting {...props} name="Session" retry={() => Promise.resolve()} />;
+
+let view: { handle: SessionViewHandle; client: SessionClient; el: HTMLElement } | null = null;
+
+afterEach(() => {
+  act(() => view?.handle.unmount());
+  view?.client.close();
+  view?.el.remove();
+  view = null;
+  cleanup();
+});
+
+/** A real client on a real hub, as the window's MessagePort joins them; only the agent and the shell are fakes. */
+async function mount(options: Partial<SessionHubOptions> = {}, prepare: (hub: SessionHub) => void = () => undefined) {
+  const hub = new SessionHub({ context: { cwd: "/tmp/project", sessionId: null, forkOf: null }, ...options });
+  const agent = {
+    isClosed: false,
+    sessionId: null,
+    send: vi.fn(),
+    steer: vi.fn(),
+    interrupt: vi.fn(async () => undefined),
+    stopTask: vi.fn(async () => undefined),
+    close: () => undefined,
+  };
+  hub.setAuth("subscription");
+  hub.attachAgent(agent);
+  prepare(hub);
+
+  const sent: unknown[] = [];
+  const tab = new EventEmitter();
+  const socket: SessionSocket = {
+    readyState: 1,
+    send: (text) => {
+      sent.push(JSON.parse(text));
+      tab.emit("message", { data: text });
+    },
+    close: () => undefined,
+    onopen: null,
+    onmessage: null,
+    onclose: null,
+    onerror: null,
+  };
+  const client = new SessionClient(() => socket);
+  client.open();
+  socket.onopen?.();
+  connectTab(hub, {
+    postMessage: (data) => socket.onmessage?.({ data }),
+    on: (event, fn) => tab.on(event, fn),
+    start: () => undefined,
+  });
+
+  const el = document.body.appendChild(document.createElement("div"));
+  el.dataset.session = "s1";
+  const handle = await act(async () => mountSessionView(el, client, chat, starting));
+  view = { handle, client, el };
+  return { hub, agent, sent, handle };
+}
+
+const box = () => screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Message Claude" });
+const type = (text: string) => fireEvent.change(box(), { target: { value: text } });
+const press = (target: Element | Window, key: string) => act(() => void fireEvent.keyDown(target, { key }));
+const chord = (target: Element | Window, key: string) =>
+  act(() => void fireEvent.keyDown(target, { key, ctrlKey: true }));
+const send = (text: string) => {
+  type(text);
+  press(box(), "Enter");
+};
+const click = (name: string | RegExp) => act(() => void fireEvent.click(screen.getByRole("button", { name })));
+
+const subagent: SubagentInfo = {
+  id: "task1",
+  toolUseId: "call1",
+  parentId: null,
+  description: "Find auth code",
+  agentType: "Explore",
+  prompt: "Look for the login flow",
+  status: "running",
+  background: false,
+  startedAt: 1_000,
+  endedAt: null,
+  tokens: 10,
+  toolUses: 1,
+  summary: null,
+  result: null,
+  steps: [{ kind: "text", text: "Searching the repo" }],
+  droppedSteps: 0,
+};
+
+describe("the mounted session view's message box", () => {
+  it("runs `! cmd` in the session's shell and clears the box", async () => {
+    const shell = vi.fn(async (command: string) => ({ command, output: "ok", exitCode: 0, timedOut: false }));
+    const { sent } = await mount({ shell });
+    await act(async () => send("  ! ls -la "));
+    expect(sent).toEqual([{ type: "bash", command: "ls -la" }]);
+    expect(shell).toHaveBeenCalledWith("ls -la", "/tmp/project", expect.anything());
+    expect(box().value).toBe("");
+  });
+
+  it("sends nothing for a bare `!`, and keeps it in the box", async () => {
+    const { sent } = await mount();
+    send("!  ");
+    expect(sent).toEqual([]);
+    expect(box().value).toBe("!  ");
+  });
+
+  it("sends a `!` line with an image to the chat, not the shell", async () => {
+    const { sent } = await mount();
+    const files = [new File(["png"], "shot.png", { type: "image/png" })];
+    fireEvent.paste(box(), { clipboardData: { files, getData: () => "" } });
+    await screen.findByRole("button", { name: "Remove pasted image 1" });
+    send("! ls");
+    expect(sent).toEqual([{ type: "send", text: "! ls", images: [{ mimeType: "image/png", data: btoa("png") }] }]);
+  });
+
+  it("steps back through sent messages, a repeat in a row counting once", async () => {
+    await mount();
+    for (const text of ["one", "two", "two"]) send(text);
+    press(box(), "ArrowUp");
+    expect(box().value).toBe("two");
+    press(box(), "ArrowUp");
+    expect(box().value).toBe("one");
+  });
+
+  it("rewinds to one of the user's messages and puts its text back in the box", async () => {
+    const onRewind = vi.fn(async () => undefined);
+    const { hub, agent, sent } = await mount({ onRewind });
+    send("Fix the toolbar");
+    const id = agent.send.mock.calls[0]?.[3];
+    act(() => hub.setBusy(false));
+    click("Rewind to here");
+    expect(sent.at(-1)).toEqual({ type: "rewind", messageId: id });
+    expect(onRewind).toHaveBeenCalledWith(id);
+    expect(box().value).toBe("Fix the toolbar");
+  });
+
+  it("sends a queued message into the running turn with Send now", async () => {
+    const { hub, agent } = await mount();
+    send("first");
+    act(() => hub.onAgentChunk({ type: "RUN_STARTED", threadId: "t", runId: "r" } as never));
+    send("second");
+    expect(agent.send).toHaveBeenCalledTimes(1);
+    click("Send now");
+    expect(agent.steer).toHaveBeenCalledWith("second", [], expect.any(String));
+    expect(screen.queryByRole("button", { name: "Send now" })).toBeNull();
+  });
+});
+
+describe("the mounted session view's keys", () => {
+  it("focus the message box with ⌘L, only while the view is shown", async () => {
+    const { handle } = await mount();
+    box().blur();
+    act(() => handle.show(false));
+    chord(window, "l");
+    expect(document.activeElement).not.toBe(box());
+    act(() => handle.show(true));
+    chord(window, "l");
+    expect(document.activeElement).toBe(box());
+  });
+
+  it("interrupt with ⌘. only while Claude works and the view is shown", async () => {
+    const { hub, agent, sent, handle } = await mount();
+    chord(window, ".");
+    act(() => hub.setBusy(true));
+    act(() => handle.show(false));
+    chord(window, ".");
+    expect(sent).toEqual([]);
+    act(() => handle.show(true));
+    chord(window, ".");
+    expect(sent).toEqual([{ type: "interrupt" }]);
+    expect(agent.interrupt).toHaveBeenCalledOnce();
+  });
+});
+
+describe("the mounted session view's subagents and cards", () => {
+  const running = (hub: SessionHub) => hub.setSubagent(subagent);
+
+  it("stops one agent from the bar, and sends a note about it with its pinned steps", async () => {
+    const { agent, sent } = await mount({}, running);
+    click("Stop Explore · Find auth code");
+    expect(agent.stopTask).toHaveBeenCalledWith("task1");
+    click(/1 agent running/);
+    click("Pin");
+    const note = screen.getByLabelText("Note to Claude about this agent");
+    fireEvent.change(note, { target: { value: "skip the tests" } });
+    chord(note, "Enter");
+    expect(sent.at(-1)).toEqual({ type: "subagent-note", id: "task1", text: "skip the tests", pins: [0] });
+    expect(agent.send.mock.calls[0]?.[0]).toContain("skip the tests");
+  });
+
+  it("stops the agents, not Claude's turn, with ⌘. in the panel", async () => {
+    const { hub, agent, sent } = await mount({}, running);
+    act(() => hub.setBusy(true));
+    click(/1 agent running/);
+    chord(screen.getByRole("dialog", { name: "Subagents" }), ".");
+    expect(sent).toEqual([{ type: "stop-subagent", id: "task1" }]);
+    expect(agent.interrupt).not.toHaveBeenCalled();
+  });
+
+  it("answers a card waiting in the chat", async () => {
+    const { hub, sent } = await mount();
+    let allowed: Promise<boolean> | undefined;
+    act(() => {
+      allowed = hub.cards.confirm("Bash", "ls");
+    });
+    click(/^Allow/);
+    await expect(allowed).resolves.toBe(true);
+    expect(sent).toEqual([{ type: "answer", id: expect.any(String), answer: { decision: "allow" } }]);
+    expect(screen.queryByRole("button", { name: /^Allow/ })).toBeNull();
+  });
+});
+
+describe("the mounted session view's stage", () => {
+  const open = (hub: SessionHub, id: string, wait: boolean) => {
+    const { surface } = parseAndValidateSurface(`surface "${id}" title="${id}" wait=${wait} { text "Body" }`);
+    if (!surface) throw new Error("Invalid test DSL");
+    const summary = extractSurfaceSummary(surface);
+    const value = { id, rev: 1, surface, summary, data: {}, asker: { kind: "main" }, openedAt: 1 };
+    act(() => hub.onAgentChunk({ type: "CUSTOM", name: SURFACE_EVENTS.OPEN, value, timestamp: 1 } as never));
+  };
+  const stage = () => screen.queryByRole("region", { name: "Surface stage" });
+  const hide = () => {
+    const shown = screen.getByRole("region", { name: "Surface stage" });
+    act(() => void fireEvent.click(within(shown).getByRole("button", { name: /^Hide stage/ })));
+    expect(stage()).toBeNull();
+  };
+
+  it("comes back once hidden when a surface waits for the user", async () => {
+    const { hub } = await mount();
+    open(hub, "notes", false);
+    hide();
+    open(hub, "ask", true);
+    expect(stage()).not.toBeNull();
+  });
+
+  it("comes back once hidden when a surface starts streaming in", async () => {
+    const { hub } = await mount();
+    open(hub, "notes", false);
+    hide();
+    act(() => {
+      hub.onAgentChunk({ type: "TOOL_CALL_START", toolCallId: "c", toolCallName: "surface_open" } as never);
+      hub.onAgentChunk({ type: "TOOL_CALL_ARGS", toolCallId: "c", delta: '{"dsl":"surface \\"live\\" {' } as never);
+    });
+    await waitFor(() => expect(stage()).not.toBeNull());
+  });
+});

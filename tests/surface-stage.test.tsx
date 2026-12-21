@@ -136,6 +136,78 @@ describe("SurfaceStore", () => {
   });
 });
 
+describe("SurfaceStore state snapshot and pinning", () => {
+  const surface = (id: string, slot: string, openedAt: number, data: Record<string, unknown> = {}) =>
+    makeItem(`surface "${id}" title="${id}" slot=${slot} wait=false { text "${id}" }`, data, openedAt);
+  const storeWith = (...items: ReturnType<typeof surface>[]) => {
+    const store = new SurfaceStore();
+    store.applyChunk({ type: "CUSTOM", name: SURFACE_EVENTS.SNAPSHOT, value: { surfaces: items }, timestamp: 1 });
+    return store;
+  };
+  const ids = (items: readonly { id: string }[]) => items.map((s) => s.id);
+
+  it("restores each surface's $data from a STATE_SNAPSHOT after a reconnect", () => {
+    const store = storeWith(surface("a", "stage", 1, { step: 1 }), surface("b", "stage", 2, { step: 1 }));
+    const listener = vi.fn();
+    store.subscribe(listener);
+    const dataOf = () => store.getSnapshot().open.map((s) => s.data);
+
+    const snapshot = { surfaces: { a: { step: 4 }, gone: { step: 9 } } };
+    expect(store.applyChunk({ type: "STATE_SNAPSHOT", snapshot })).toBe(true);
+    expect(dataOf()).toEqual([{ step: 4 }, { step: 1 }]);
+    expect(listener).toHaveBeenCalledTimes(1);
+
+    for (const other of [{ surfaces: { gone: {} } }, { surfaces: { a: 5 } }, { surfaces: null }, null]) {
+      expect(store.applyChunk({ type: "STATE_SNAPSHOT", snapshot: other })).toBe(false);
+    }
+    expect(dataOf()).toEqual([{ step: 4 }, { step: 1 }]);
+    expect(listener).toHaveBeenCalledTimes(1);
+  });
+
+  it("moves a surface to the pinned dock and back with togglePin, but never an inline one", () => {
+    const store = storeWith(surface("a", "stage", 1), surface("b", "stage", 2), surface("c", "inline", 3));
+    expect(store.getSnapshot().activeId).toBe("a");
+
+    store.togglePin("a");
+    expect(store.getSnapshot()).toMatchObject({ activeId: "b", activePinnedId: "a" });
+    expect(ids(store.getSnapshot().pinned)).toEqual(["a"]);
+    expect(ids(store.getSnapshot().stage)).toEqual(["b"]);
+
+    store.togglePin("a");
+    expect(store.getSnapshot()).toMatchObject({ activeId: "a", activePinnedId: null });
+    expect(ids(store.getSnapshot().stage)).toEqual(["a", "b"]);
+
+    const listener = vi.fn();
+    store.subscribe(listener);
+    store.togglePin("c");
+    expect(listener).not.toHaveBeenCalled();
+    expect(ids(store.getSnapshot().pinned)).toEqual([]);
+    expect(ids(store.getSnapshot().inline)).toEqual(["c"]);
+  });
+
+  it("focuses a docked surface with selectPinned, leaving the stage's focus alone", () => {
+    const store = storeWith(
+      surface("a", "pane", 1),
+      surface("b", "pane", 2),
+      surface("c", "stage", 3),
+      surface("d", "stage", 4),
+    );
+    store.select("d");
+    expect(store.getSnapshot().activePinnedId).toBe("a");
+    const listener = vi.fn();
+    store.subscribe(listener);
+
+    store.selectPinned("b");
+    expect(store.getSnapshot()).toMatchObject({ activePinnedId: "b", activeId: "d" });
+    store.selectPinned("b");
+    expect(listener).toHaveBeenCalledTimes(1);
+
+    // `select` of a docked id focuses it in the dock, not on the stage.
+    store.select("a");
+    expect(store.getSnapshot()).toMatchObject({ activePinnedId: "a", activeId: "d" });
+  });
+});
+
 describe("dispatchHostAction", () => {
   it("routes open-file, open-review, and copy safely and reports invalid arguments", () => {
     const openFile = vi.fn();

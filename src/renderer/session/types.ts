@@ -103,8 +103,6 @@ export function sessionShortcuts(
 ): SessionShortcut[] {
   const mod = mac ? "⌘" : "Ctrl+";
   return [
-    { group: "Chat", name: "Focus the message box", keys: `${mod}L` },
-    { group: "Chat", name: "Stop Claude", keys: `${mod}.` },
     { group: "Chat", name: "Scroll the chat to the top", keys: "G G" },
     { group: "Chat", name: "Scroll the chat to the end", keys: "G E" },
     { group: "Surface", name: "Pick option 1–9", keys: "1–9" },

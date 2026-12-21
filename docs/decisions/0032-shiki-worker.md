@@ -2,6 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-12-18
+- **Extended by:** [0041](0041-shiki-no-time-limit.md) (no per-line time limit)
 
 ## Context
 

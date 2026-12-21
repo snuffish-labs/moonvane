@@ -225,15 +225,25 @@ function idFieldOf(item: JsonValue | undefined): JsonValue | undefined {
   return item !== null && typeof item === "object" && !Array.isArray(item) ? item.id : undefined;
 }
 
+/** How an item was found in the new list, weakest last: at its own index, as the one equal item, by its `id` field. */
+type MatchRule = 0 | 1 | 2;
+
 /** Where an item is in the new list: the same index if it's still there, else the one equal item, else the one with its `id` field. */
-function matchItem(item: JsonValue, index: number, items: readonly JsonValue[]): number | null {
-  if (sameJson(items[index], item)) return index;
-  const only = (match: (x: JsonValue) => boolean): number | null => {
+function matchItem(
+  item: JsonValue,
+  index: number,
+  items: readonly JsonValue[],
+): { at: number; rule: MatchRule } | null {
+  if (sameJson(items[index], item)) return { at: index, rule: 0 };
+  const only = (match: (x: JsonValue) => boolean): number | undefined => {
     const hits = items.flatMap((x, i) => (match(x) ? [i] : []));
-    return hits.length === 1 ? (hits[0] ?? null) : null;
+    return hits.length === 1 ? hits[0] : undefined;
   };
+  const equal = only((x) => sameJson(x, item));
+  if (equal !== undefined) return { at: equal, rule: 1 };
   const id = idFieldOf(item);
-  return only((x) => sameJson(x, item)) ?? (id === undefined ? null : only((x) => sameJson(idFieldOf(x), id)));
+  const byId = id === undefined ? undefined : only((x) => sameJson(idFieldOf(x), id));
+  return byId === undefined ? null : { at: byId, rule: 2 };
 }
 
 const ITEM_TARGET = /^([^[:]+)((?:\[\d+\])+)(:.*)?$/;
@@ -248,12 +258,15 @@ function parseItemTarget(target: string): { id: string; indices: number[]; rest:
 
 type Shown = { surface: DslNode; data: JsonObject };
 
-type Followed = { found: true; at: number[]; was: JsonValue; now: JsonValue } | { found: false; atSameIndex: boolean };
+type Followed =
+  | { found: true; at: number[]; rule: MatchRule; was: JsonValue; now: JsonValue }
+  | { found: false; atSameIndex: boolean };
 
 /**
- * Follows the item an item path named in `before` into `after`, loop by loop: found at its new indexes, with its data
- * then and now, or not found (and whether `after` has an item at that index). Undefined when the path can't be read:
- * either surface lacks the node or its loops, or the index was past the end of `before`'s list.
+ * Follows the item an item path named in `before` into `after`, loop by loop: found at its new indexes, with the
+ * weakest rule any loop matched it by and its data then and now, or not found (and whether `after` has an item at that
+ * index). Undefined when the path can't be read: either surface lacks the node or its loops, or the index was past the
+ * end of `before`'s list.
  */
 function followItem(
   ids: { before: string; after: string },
@@ -267,6 +280,7 @@ function followItem(
   let scopeBefore: EvalScope = { data: before.data, ui: {} };
   let scopeAfter: EvalScope = { data: after.data, ui: {} };
   const at: number[] = [];
+  let rule: MatchRule = 0;
   let was: JsonValue = null;
   let now: JsonValue = null;
   for (const [level, index] of indices.entries()) {
@@ -275,57 +289,85 @@ function followItem(
     const item = loopBefore && loopItems(loopBefore, scopeBefore)[index];
     if (!loopAfter || item === undefined) return undefined;
     const items = loopItems(loopAfter, scopeAfter);
-    const i = matchItem(item, index, items);
-    if (i === null) return { found: false, atSameIndex: items[index] !== undefined };
+    const match = matchItem(item, index, items);
+    if (match === null) return { found: false, atSameIndex: items[index] !== undefined };
+    const i = match.at;
     at.push(i);
+    if (match.rule > rule) rule = match.rule;
     was = item;
     now = items[i] ?? null;
     scopeBefore = { ...scopeBefore, item: was, index };
     scopeAfter = { ...scopeAfter, item: now, index: i };
   }
-  return { found: true, at, was, now };
+  return { found: true, at, rule, was, now };
 }
 
 /**
  * Where a comment or copy edit target on an item inside `each` points after `$data` changed: the same item at its new
- * index, or null when the item is gone or can't be told apart from another. Any other target, or one whose node or
- * loops the surface no longer has, comes back as it was.
+ * index and the rule it was found by, or null when the item is gone or can't be told apart from another. Any other
+ * target, or one whose node or loops the surface no longer has, comes back as it was.
  */
-function remapItemTarget(target: string, before: Shown, after: Shown): string | null {
+function remapItemTarget(target: string, before: Shown, after: Shown): Remapped {
   const item = parseItemTarget(target);
-  if (!item) return target;
+  if (!item) return { target, rule: 0 };
   const followed = followItem({ before: item.id, after: item.id }, item.indices, before, after);
-  if (!followed) return target;
+  if (!followed) return { target, rule: 0 };
   if (!followed.found) return null;
-  return `${item.id}${followed.at.map((i) => `[${i}]`).join("")}${item.rest}`;
+  return { target: `${item.id}${followed.at.map((i) => `[${i}]`).join("")}${item.rest}`, rule: followed.rule };
 }
 
-/** Moves each entry keyed by a target onto where its item is now, or adds it to `detached` when the item is gone. */
+type Remapped = { target: string; rule: MatchRule } | null;
+
+/**
+ * Where each target's entry goes: its new target, or null to detach it. When two land on one target, the one found by
+ * the stronger rule keeps it and the other is detached; on a tie both are, since neither is surely that item.
+ */
+function placeTargets(targets: readonly string[], remap: (target: string) => Remapped): Record<string, string | null> {
+  const remapped = targets.map((target) => ({ target, next: remap(target) }));
+  const strongest = new Map<string, { rule: MatchRule; count: number }>();
+  for (const { next } of remapped) {
+    if (!next) continue;
+    const best = strongest.get(next.target);
+    if (!best || next.rule < best.rule) strongest.set(next.target, { rule: next.rule, count: 1 });
+    else if (next.rule === best.rule) best.count += 1;
+  }
+  const placed: Record<string, string | null> = {};
+  for (const { target, next } of remapped) {
+    const best = next && strongest.get(next.target);
+    placed[target] = next && best?.rule === next.rule && best.count === 1 ? next.target : null;
+  }
+  return placed;
+}
+
+/** Moves each entry keyed by a target onto where its item is now, or adds it to `detached`, as `placeTargets` says. */
 function remapTargets<T>(
   entries: Readonly<Record<string, T>>,
   detached: Readonly<Record<string, T>>,
-  remap: (target: string) => string | null,
-): { kept: Record<string, T>; detached: Record<string, T>; moved: boolean } {
+  remap: (target: string) => Remapped,
+): { kept: Record<string, T>; detached: Record<string, T>; placed: Record<string, string | null>; moved: boolean } {
+  const placed = placeTargets(Object.keys(entries), remap);
   const kept: Record<string, T> = {};
   const out: Record<string, T> = { ...detached };
   let moved = false;
   for (const [target, value] of Object.entries(entries)) {
-    const next = remap(target);
+    const next = placed[target] ?? null;
     if (next !== target) moved = true;
     if (next === null) out[target] = value;
     else kept[next] = value;
   }
-  return { kept, detached: out, moved };
+  return { kept, detached: out, placed, moved };
 }
 
 /** Keeps each draft comment and copy edit on an item inside `each` on that item after `$data` changed, or detaches it. */
 function remapItemDrafts(draft: SurfaceDraft, before: Shown, after: Shown): SurfaceDraft {
   const remap = (target: string) => remapItemTarget(target, before, after);
-  const active = draft.activeCommentTarget && remap(draft.activeCommentTarget);
   const comments = remapTargets(draft.comments, draft.detached, remap);
   const edits = remapTargets(draft.edits, draft.detachedEdits, remap);
+  const open = draft.activeCommentTarget;
+  // An open comment follows its own draft, so it closes rather than show the comment that kept its target.
+  const active = open && (open in comments.placed ? comments.placed[open] : remap(open)?.target);
   // The same draft when nothing moved, so React skips the render.
-  if (active === draft.activeCommentTarget && !comments.moved && !edits.moved) return draft;
+  if (active === open && !comments.moved && !edits.moved) return draft;
   return {
     ...draft,
     comments: comments.kept,

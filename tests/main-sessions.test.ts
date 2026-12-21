@@ -1,4 +1,5 @@
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { StoredSession } from "@moonvane/core/protocol";
@@ -18,6 +19,7 @@ import {
   serveSessions,
 } from "../src/main-sessions.js";
 import { FIND_MAX } from "../src/main-settings.js";
+import { Reviews } from "../src/review.js";
 import type { Sessions } from "../src/sessions.js";
 import { KnownFolders } from "../src/shell.js";
 
@@ -63,6 +65,7 @@ function createHarness(
     history?: StoredSession[];
     readDefaultModel?: () => Promise<string | null>;
     pickedFolder?: string | null;
+    reviews?: Reviews;
   } = {},
 ) {
   const root = tempDir("kladler-main-sessions-");
@@ -161,6 +164,11 @@ function createHarness(
   const readDefaultModel = vi.fn(overrides.readDefaultModel ?? (async () => "Opus · high"));
   const searchHistory = vi.fn(async () => []);
   const historyPreview = vi.fn(async () => ({ first: "hi", recent: [] }));
+  const surfaces = {
+    counts: new Map([["11111111-1111-1111-1111-111111111111", { screens: 2, decisions: 1 }]]),
+    decisions: [{ id: "a decision" }],
+    screens: [{ id: "a screen" }],
+  };
 
   let portSeq = 0;
   serveSessions<FakePort, FakeEvent, FakeEvent>({
@@ -202,7 +210,7 @@ function createHarness(
     first: overrides.first === undefined ? "1" : overrides.first,
     workspaceStore,
     knownFolders,
-    reviews,
+    reviews: overrides.reviews ?? reviews,
     plans,
     flushNeedsYou,
     pickFolder: async () => (overrides.pickedFolder === undefined ? repoB : overrides.pickedFolder),
@@ -224,6 +232,8 @@ function createHarness(
     searchHistory,
     historyPreview,
     readDefaultModel,
+    // Without this the handlers read the surface history in the real home folder.
+    readSurfaceHistory: () => surfaces as never,
   });
 
   const invoke = (channel: string, ...args: unknown[]) => {
@@ -259,6 +269,7 @@ function createHarness(
     readDefaultModel,
     searchHistory,
     historyPreview,
+    surfaces,
     createdPorts,
     callOrder,
     invoke,
@@ -389,19 +400,13 @@ describe("serveSessions IPC handlers", () => {
     expect(h.readDefaultModel).toHaveBeenCalledTimes(2);
   });
 
-  it("routes history, review, workspaces, and plan/handoff IPC handlers with edge validation", async () => {
+  it("routes history, review, workspaces, and window IPC handlers with edge validation", async () => {
     const h = createHarness();
-    const uuid = "11111111-1111-1111-1111-111111111111";
 
     const past = (await h.invoke("history:list")) as { sessionId: string; screens: number; decisions: number }[];
     expect(past).toHaveLength(1);
-    expect(past[0]?.screens).toBe(0);
-    expect(past[0]?.decisions).toBe(0);
-    expect(await h.invoke("history:decisions")).toEqual([]);
-    expect(await h.invoke("history:screens")).toEqual([]);
-    expect(await h.invoke("history:reopen", uuid)).toBe("3");
-    expect(await h.invoke("history:continue", uuid)).toBe("4");
-    await expect(h.invoke("history:reopen", "not-a-uuid")).rejects.toThrow(/Not a Claude Code session id/);
+    expect(past[0]?.screens).toBe(2);
+    expect(past[0]?.decisions).toBe(1);
 
     await h.invoke("review:diff", "1", "branch");
     expect(h.reviews.diff).toHaveBeenCalledWith("1", "branch");
@@ -413,15 +418,159 @@ describe("serveSessions IPC handlers", () => {
     expect(h.workspaceStore.activate).toHaveBeenCalledWith("1");
     expect(() => h.invoke("workspace:even", 42)).toThrow(/Even sizes takes a workspace/);
 
-    await h.invoke("plan:stop", "1");
-    expect(h.plans.stop).toHaveBeenCalledWith("1");
-    expect(await h.invoke("handoff:ask", uuid, "why?")).toBe("answer");
-    expect(h.plans.askPhase).toHaveBeenCalledWith(uuid, "why?");
-
     h.invoke("window:control", "close");
     h.invoke("window:control", "minimize");
     h.invoke("window:control", "maximize");
     expect(h.controlWindow.mock.calls).toEqual([["close"], ["minimize"], ["maximize"]]);
     expect(() => h.invoke("window:control", "fullscreen")).toThrow(/window control request/);
   });
+});
+
+const PAST = "11111111-1111-1111-1111-111111111111";
+
+describe("serveSessions History channels", () => {
+  it.each([
+    ["history:reopen", "reopen", "3"],
+    ["history:continue", "continueFrom", "4"],
+  ] as const)("%s starts from the past session, in the folder it ran in", async (channel, method, started) => {
+    const h = createHarness();
+    expect(await h.invoke(channel, PAST)).toBe(started);
+    expect(h.sessions[method]).toHaveBeenCalledWith(h.repoB, PAST);
+  });
+
+  it.each([
+    ["history:reopen", "reopen"],
+    ["history:continue", "continueFrom"],
+  ] as const)("%s refuses an id it can't use and a folder that is gone", async (channel, method) => {
+    const h = createHarness();
+    await expect(h.invoke(channel, "../../etc")).rejects.toThrow(/Not a Claude Code session id/);
+    await expect(h.invoke(channel, 7)).rejects.toThrow(/Not a Claude Code session id/);
+    await expect(h.invoke(channel, "22222222-2222-2222-2222-222222222222")).rejects.toThrow(/no longer in/);
+    rmSync(h.repoB, { recursive: true });
+    await expect(h.invoke(channel, PAST)).rejects.toThrow(/does not exist/);
+    expect(h.sessions[method]).not.toHaveBeenCalled();
+  });
+
+  it("searches the transcripts of the sessions the page names, and refuses a search it can't read", async () => {
+    const h = createHarness();
+    await h.invoke("history:search", { query: "login", ids: [PAST] });
+    expect(h.searchHistory).toHaveBeenCalledWith("login", [PAST]);
+    expect(() => h.invoke("history:search", { query: "login", ids: PAST })).toThrow(/history search/);
+    expect(() => h.invoke("history:search", { ids: [PAST] })).toThrow(/history search/);
+    expect(h.searchHistory).toHaveBeenCalledTimes(1);
+  });
+
+  it("hands the page the past decisions and screens", async () => {
+    const h = createHarness();
+    expect(await h.invoke("history:decisions")).toBe(h.surfaces.decisions);
+    expect(await h.invoke("history:screens")).toBe(h.surfaces.screens);
+  });
+});
+
+describe("serveSessions Review channels", () => {
+  const hunk = { oldStart: 1, oldLines: 1, newStart: 1, newLines: 1, lines: [{ kind: "add", text: "a" }] };
+
+  it("reads a file's lines only for a session id and a blob id that are strings", async () => {
+    const h = createHarness();
+    expect(await h.invoke("review:lines", "1", "abc")).toEqual(["a"]);
+    expect(h.reviews.lines).toHaveBeenCalledWith("1", "abc");
+    expect(() => h.invoke("review:lines", 1, "abc")).toThrow(/lines request/);
+    expect(() => h.invoke("review:lines", "1", null)).toThrow(/lines request/);
+    expect(h.reviews.lines).toHaveBeenCalledTimes(1);
+  });
+
+  it("reverts only a hunk it can read, in a session and at a path that are strings", async () => {
+    const h = createHarness();
+    await h.invoke("review:revert", "1", "a.txt", { ...hunk, extra: "dropped" });
+    expect(h.reviews.revert).toHaveBeenCalledWith("1", "a.txt", { ...hunk, section: "" });
+    expect(() => h.invoke("review:revert", 1, "a.txt", hunk)).toThrow(/revert request/);
+    expect(() => h.invoke("review:revert", "1", ["a.txt"], hunk)).toThrow(/revert request/);
+    expect(() => h.invoke("review:revert", "1", "a.txt", { ...hunk, lines: "a" })).toThrow(/hunk it can't read/);
+    expect(h.reviews.revert).toHaveBeenCalledTimes(1);
+  });
+
+  it("never reverts into a file outside the session's repository, or into its .git", async () => {
+    const reviews = new Reviews();
+    const h = createHarness({ reviews });
+    execFileSync("git", ["-C", h.repoA, "init", "-q"]);
+    const outside = join(h.repoB, "secret.txt");
+    writeFileSync(outside, "secret\n");
+    writeFileSync(join(h.repoA, "inside.txt"), "secret\n");
+    symlinkSync(h.repoB, join(h.repoA, "linked-dir"));
+    symlinkSync(outside, join(h.repoA, "linked-file"));
+    await reviews.track("1", h.repoA);
+
+    // Reverting this turns "secret" into "owned".
+    const owned = {
+      ...hunk,
+      lines: [
+        { kind: "del", text: "owned" },
+        { kind: "add", text: "secret" },
+      ],
+    };
+    for (const path of ["../repo-b/secret.txt", "sub/../../repo-b/secret.txt", outside]) {
+      await expect(h.invoke("review:revert", "1", path, owned)).rejects.toThrow(/Not a path in the repository/);
+    }
+    for (const [path, why] of [
+      ["linked-dir/secret.txt", /beyond a symbolic link/],
+      ["linked-file", /patch does not apply/],
+    ] as const) {
+      await expect(h.invoke("review:revert", "1", path, owned)).rejects.toThrow(why);
+    }
+    expect(readFileSync(outside, "utf8")).toBe("secret\n");
+
+    const config = join(h.repoA, ".git", "config");
+    const before = readFileSync(config, "utf8");
+    const planted = {
+      oldStart: 1,
+      oldLines: 2,
+      newStart: 1,
+      newLines: 1,
+      lines: [
+        { kind: "context", text: before.split("\n")[0] },
+        { kind: "del", text: "\tfsmonitor = touch owned" },
+      ],
+    };
+    await expect(h.invoke("review:revert", "1", ".git/config", planted)).rejects.toThrow(/invalid path/);
+    expect(readFileSync(config, "utf8")).toBe(before);
+
+    // The same hunk on a file in the repository lands, so the refusals above aren't a hunk that never applies.
+    await h.invoke("review:revert", "1", "inside.txt", owned);
+    expect(readFileSync(join(h.repoA, "inside.txt"), "utf8")).toBe("owned\n");
+  });
+
+  it("opens nothing for an open-in-editor request it can't read or that leads out of the folder", async () => {
+    const reviews = new Reviews();
+    const h = createHarness({ reviews });
+    await reviews.track("1", h.repoA);
+    expect(() => h.invoke("review:open", "1", "a.ts", "10")).toThrow(/open-in-editor/);
+    expect(() => h.invoke("review:open", "1", null, 10)).toThrow(/open-in-editor/);
+    expect(() => h.invoke("review:open", "1", "../repo-b/a.ts", 10)).toThrow(/isn't a file in/);
+    expect(() => h.invoke("review:open", "2", "a.ts", 10)).toThrow(/No session 2/);
+    expect(h.openExternal).not.toHaveBeenCalled();
+  });
+});
+
+describe("serveSessions Plans and Handoffs channels", () => {
+  it.each([
+    ["plan:run", "run", [{ text: "go" }]],
+    ["plan:get", "view", ["1"]],
+    ["phase:get", "phaseChecks", ["1"]],
+    ["plan:stop", "stop", ["1"]],
+    ["handoff:write", "writeHandoff", ["1"]],
+    ["handoff:save", "saveHandoff", ["h.md", { goal: "ship" }]],
+    ["handoff:start", "startHandoff", ["h.md", "plan", "opus"]],
+    ["handoff:read", "readHandoff", ["h.md"]],
+    ["handoff:ask", "askPhase", [PAST, "why?"]],
+    ["history:plans", "past", []],
+  ] as const)(
+    "%s hands its arguments to plans.%s and answers with what that returns",
+    async (channel, method, args) => {
+      const h = createHarness();
+      const answer = { from: method };
+      h.plans[method].mockReturnValue(answer as never);
+      expect(await h.invoke(channel, ...args)).toBe(answer);
+      expect(h.plans[method]).toHaveBeenCalledWith(...args);
+    },
+  );
 });

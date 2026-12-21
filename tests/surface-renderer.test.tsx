@@ -600,6 +600,66 @@ const c = a + b;
       fireEvent.click(within(detached).getByRole("button", { name: "Discard" }));
       expect(screen.queryByRole("region", { name: "Detached comments and edits" })).toBeNull();
     });
+
+    const commentOn = (target: string, note: string) => {
+      fireEvent.click(screen.getByRole("button", { name: `Comment on ${target}` }));
+      fireEvent.change(screen.getByLabelText(`Comment note for ${target}`), { target: { value: note } });
+    };
+
+    it("keeps the item that stayed at its index, and detaches the other, when two land on one item", () => {
+      const onReply = vi.fn();
+      const same = { id: 1, name: "one" };
+      const view = render(<SurfaceRenderer surface={surface} data={{ rows: [same, same] }} onReply={onReply} />);
+      fireEvent.click(screen.getByRole("button", { name: /^Comment/i }));
+      commentOn("row[0]", "First");
+      commentOn("row[1]", "Second");
+
+      view.rerender(<SurfaceRenderer surface={surface} data={{ rows: [same] }} onReply={onReply} />);
+      const detached = screen.getByRole("region", { name: "Detached comments and edits" });
+      expect(within(detached).getByRole("listitem").textContent).toContain("@row[1]Second");
+      expect(screen.queryByLabelText("Comment note for row[0]")).toBeNull();
+      fireEvent.click(screen.getByRole("button", { name: /^Send/i }));
+      expect(onReply.mock.calls[0]?.[0].comments).toEqual([{ target: "row[0]", note: "First" }]);
+    });
+
+    it("keeps the equal item over one matched by its id field when two land on one item", () => {
+      const onReply = vi.fn();
+      const rows = [
+        { id: 0, name: "zero" },
+        { id: 1, name: "one" },
+        { id: 1, name: "one, again" },
+      ];
+      const view = render(<SurfaceRenderer surface={surface} data={{ rows }} onReply={onReply} />);
+      fireEvent.click(screen.getByRole("button", { name: /^Comment/i }));
+      commentOn("row[2]", "By id");
+      commentOn("row[1]", "Equal");
+
+      view.rerender(<SurfaceRenderer surface={surface} data={{ rows: [{ id: 1, name: "one" }] }} onReply={onReply} />);
+      const detached = screen.getByRole("region", { name: "Detached comments and edits" });
+      expect(within(detached).getByRole("listitem").textContent).toContain("@row[2]By id");
+      fireEvent.click(screen.getByRole("button", { name: /^Send/i }));
+      expect(onReply.mock.calls[0]?.[0].comments).toEqual([{ target: "row[0]", note: "Equal" }]);
+    });
+
+    it("detaches both when two land on one item by the same rule", () => {
+      const onReply = vi.fn();
+      const same = { id: 1, name: "one" };
+      const rows = [{ id: 0, name: "zero" }, same, same];
+      const view = render(<SurfaceRenderer surface={surface} data={{ rows }} onReply={onReply} />);
+      fireEvent.click(screen.getByRole("button", { name: /^Comment/i }));
+      commentOn("row[1]", "First");
+      commentOn("row[2]", "Second");
+
+      view.rerender(<SurfaceRenderer surface={surface} data={{ rows: [same] }} onReply={onReply} />);
+      const detached = screen.getByRole("region", { name: "Detached comments and edits" });
+      expect(
+        within(detached)
+          .getAllByRole("listitem")
+          .map((li) => li.textContent),
+      ).toEqual([expect.stringContaining("@row[1]First"), expect.stringContaining("@row[2]Second")]);
+      fireEvent.click(screen.getByRole("button", { name: /^Send/i }));
+      expect(onReply.mock.calls[0]?.[0].comments).toBeUndefined();
+    });
   });
 
   it("keys a copy edit inside each by its item, so it changes that item alone", () => {
@@ -671,6 +731,23 @@ const c = a + b;
 
       fireEvent.click(within(detached).getByRole("button", { name: "Discard" }));
       expect(screen.queryByRole("region", { name: "Detached comments and edits" })).toBeNull();
+    });
+
+    it("keeps the item that stayed at its index, and detaches the other, when two land on one item", () => {
+      const onReply = vi.fn();
+      const same = { id: 1, name: "Beta" };
+      const view = render(<SurfaceRenderer surface={surface} data={{ rows: [same, same] }} onReply={onReply} />);
+      for (const [i, value] of ["Gamma", "Delta"].entries()) {
+        fireEvent.doubleClick(screen.getAllByText("Beta")[0] as HTMLElement);
+        fireEvent.change(screen.getByLabelText(`Edit label[${i}]`), { target: { value } });
+        fireEvent.keyDown(screen.getByLabelText(`Edit label[${i}]`), { key: "Enter" });
+      }
+
+      view.rerender(<SurfaceRenderer surface={surface} data={{ rows: [same] }} onReply={onReply} />);
+      const detached = screen.getByRole("region", { name: "Detached comments and edits" });
+      expect(within(detached).getByRole("listitem").textContent).toContain("@label[1]“Beta” to “Delta”");
+      fireEvent.click(screen.getByRole("button", { name: /^Send/i }));
+      expect(onReply.mock.calls[0]?.[0].edits).toEqual([{ target: "label[0]", before: "Beta", after: "Gamma" }]);
     });
   });
 
@@ -763,5 +840,156 @@ const c = a + b;
     const dslText = onReply.mock.calls[0]?.[1] as string;
     expect(dslText).toContain('edit @hero-card "Old Card" -> "New Card"');
     expect(dslText).toContain('edit @cta "Save" -> "Publish"');
+  });
+});
+
+describe("surface controls and layout primitives", () => {
+  const node = (container: HTMLElement, id: string) => container.querySelector(`[data-node-id="${id}"]`) as HTMLElement;
+
+  it("writes toggle, select, slider, input and textarea back to $ui", () => {
+    const { container } = render(
+      <SurfaceRenderer
+        dsl={`surface "form" title="Form" wait=false {
+          state { on=false, env="dev", n=3, name="", note="" }
+          toggle bind=$ui.on label="Enabled"
+          select bind=$ui.env options=["dev", "prod"] label="Env"
+          slider bind=$ui.n min=1 max=9 step=2 label="Count"
+          input bind=$ui.name label="Name"
+          input bind=$ui.note multiline=true label="Note"
+          text id="echo-on" value=$ui.on
+          text id="echo-env" value=$ui.env
+          text id="echo-n" value=$ui.n
+          text id="echo-name" value=$ui.name
+          text id="echo-note" value=$ui.note
+        }`}
+      />,
+    );
+    const echo = (key: string) => node(container, `echo-${key}`).textContent;
+
+    fireEvent.click(screen.getByRole("checkbox", { name: "Enabled" }));
+    expect(echo("on")).toBe("true");
+    fireEvent.change(screen.getByRole("combobox", { name: "Env" }), { target: { value: "prod" } });
+    expect(echo("env")).toBe("prod");
+    fireEvent.change(screen.getByRole("slider"), { target: { value: "7" } });
+    expect(echo("n")).toBe("7");
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "vane" } });
+    expect(echo("name")).toBe("vane");
+    const note = screen.getByLabelText("Note");
+    expect(note.tagName).toBe("TEXTAREA");
+    fireEvent.change(note, { target: { value: "two\nlines" } });
+    expect(echo("note")).toBe("two\nlines");
+  });
+
+  it("leaves a control bound to $data showing the data, which only Claude changes", () => {
+    const onReply = vi.fn();
+    render(
+      <SurfaceRenderer
+        dsl={'surface "ro" title="RO" wait=true { toggle bind=$data.on label="Enabled" }'}
+        data={{ on: true }}
+        onReply={onReply}
+      />,
+    );
+    const box = screen.getByRole("checkbox", { name: "Enabled" }) as HTMLInputElement;
+    fireEvent.click(box);
+    expect(box.checked).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: /^Send/ }));
+    expect(onReply.mock.lastCall?.[0]).toEqual({ surfaceId: "ro" });
+  });
+
+  it("colours an approval by its risk", () => {
+    render(
+      <SurfaceRenderer
+        dsl={`surface "ok" title="OK" wait=false {
+          approval tool="Delete" risk=high { text "a" }
+          approval tool="Read" risk=low { text "b" }
+          approval tool="Edit" { text "c" }
+        }`}
+      />,
+    );
+    const tone = (tool: string, label: string) =>
+      within(screen.getByRole("region", { name: `Approve ${tool}` }))
+        .getByText(label)
+        .getAttribute("data-tone");
+    expect(tone("Delete", "high risk")).toBe("danger");
+    expect(tone("Read", "low risk")).toBe("ok");
+    expect(tone("Edit", "medium risk")).toBe("warn");
+  });
+
+  it("draws a known icon as its glyph and an unknown one as its name", () => {
+    const { container } = render(
+      <SurfaceRenderer dsl={'surface "i" title="I" wait=false { icon id="a" "check"\n icon id="b" name="rocket" }'} />,
+    );
+    expect(node(container, "a").textContent).toBe("✓");
+    expect(node(container, "b").textContent).toBe("rocket");
+  });
+
+  it("keeps a grid between 1 and 6 columns and a split between 15% and 85%", () => {
+    const { container } = render(
+      <SurfaceRenderer
+        dsl={`surface "l" title="L" wait=false {
+          grid id="none" cols=0 { text "a" }
+          grid id="many" cols=9 { text "b" }
+          grid id="unset" { text "c" }
+          split id="thin" ratio=0.05 { text "d"\n text "e" }
+          split id="wide" ratio=0.99 { text "f"\n text "g" }
+          split id="half" { text "h"\n text "i" }
+        }`}
+      />,
+    );
+    const columns = (id: string) => node(container, id).style.gridTemplateColumns;
+    expect(columns("none")).toBe("repeat(1, minmax(0px, 1fr))");
+    expect(columns("many")).toBe("repeat(6, minmax(0px, 1fr))");
+    expect(columns("unset")).toBe("repeat(2, minmax(0px, 1fr))");
+    expect(columns("thin")).toBe("15% minmax(0px, 1fr)");
+    expect(columns("wide")).toBe("85% minmax(0px, 1fr)");
+    expect(columns("half")).toBe("50% minmax(0px, 1fr)");
+  });
+
+  it("says why a list with no rows is empty", () => {
+    const { container } = render(
+      <SurfaceRenderer
+        dsl={'surface "e" title="E" wait=false { list id="named" empty="No runs yet" {}\n list id="plain" {} }'}
+      />,
+    );
+    expect(node(container, "named").textContent).toBe("No runs yet");
+    expect(node(container, "plain").textContent).toBe("Nothing to show");
+  });
+
+  it.each([
+    ["ms", ["5", "20", "9"], ["5", "9", "20"]],
+    ["-ms", ["5", "20", "9"], ["20", "9", "5"]],
+    ["-", ["5", "20", "9"], ["5", "20", "9"]],
+    ["", ["5", "20", "9"], ["5", "20", "9"]],
+  ])("sorts a table by the $ui sort spec '%s'", (sort, ms, shown) => {
+    render(
+      <SurfaceRenderer
+        dsl={`surface "t" title="T" wait=false {
+          state { sort="${sort}" }
+          table from=$data.rows cols=["ms"] sort=$ui.sort
+        }`}
+        data={{ rows: ms.map((n) => ({ ms: Number(n) })) }}
+      />,
+    );
+    expect(screen.getAllByRole("cell").map((td) => td.textContent)).toEqual(shown);
+  });
+
+  it("writes a header click back to the bound sort spec, descending with a leading minus", () => {
+    const { container } = render(
+      <SurfaceRenderer
+        dsl={`surface "t" title="T" wait=false {
+          state { sort="ms" }
+          table from=$data.rows cols=["ms"] sort=$ui.sort
+          text id="spec" value=$ui.sort
+        }`}
+        data={{ rows: [{ ms: 5 }, { ms: 20 }] }}
+      />,
+    );
+    const header = screen.getByRole("columnheader", { name: /ms/ });
+    fireEvent.click(within(header).getByRole("button"));
+    expect(node(container, "spec").textContent).toBe("-ms");
+    expect(header.getAttribute("aria-sort")).toBe("descending");
+    fireEvent.click(within(header).getByRole("button"));
+    expect(node(container, "spec").textContent).toBe("ms");
+    expect(header.getAttribute("aria-sort")).toBe("ascending");
   });
 });
