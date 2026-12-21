@@ -144,6 +144,8 @@ describe("the status bar's earlier messages", () => {
       numbered: [],
       visited: [],
       records: [],
+      inbox: { state: "signed-out" },
+      openPull: vi.fn(),
       session: null,
       sessionName: () => "",
       openCard: vi.fn(),

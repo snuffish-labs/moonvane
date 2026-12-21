@@ -5,6 +5,7 @@ import type { FileDiff } from "@kladler/core";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { pullsCount, pullsStatus, pullsWords } from "../src/renderer/pulls/count.js";
+import { readOpened } from "../src/renderer/pulls/opened.js";
 import { nextToReview, PullsView, sourceOf } from "../src/renderer/pulls/PullsView.js";
 import { windowOf } from "./setup-ui-sdk.js";
 
@@ -135,6 +136,46 @@ const changed: FileDiff = {
 };
 
 describe("the pull request inbox", () => {
+  it("opens a pull request the palette asks for as ↵ on its row does, and drops the request", async () => {
+    const onOpened = vi.fn();
+    const props = {
+      onReviewing: () => undefined,
+      now: NOW,
+      onSignIn: vi.fn(),
+      diff: () => Promise.resolve([changed]),
+      iterations: noIterations,
+      yours: noYours,
+      onOpened,
+      pushRead: () => Promise.reject(new Error("No read")),
+      ask: () => Promise.reject(new Error("No answer")),
+      lines: noLines,
+      threads: noThreads,
+      post: noPost,
+    };
+    render(
+      <PullsView
+        {...props}
+        inbox={synced([pull(1, "waiting"), pull(2, "waiting")])}
+        open={{ key: "contoso/2", thread: null }}
+      />,
+    );
+    const review = screen.getByRole("region", { name: "Review !2" });
+    expect(await within(review).findByRole("article", { name: "src/pay.ts" })).toBeTruthy();
+    expect(onOpened).toHaveBeenCalled();
+    // Opened, so its row is no longer new.
+    expect([...readOpened()]).toEqual(["contoso/2"]);
+    // Your own one with no thread left to work through opens the review, not the author view, as ↵ does.
+    cleanup();
+    render(
+      <PullsView
+        {...props}
+        inbox={synced([pull(3, "yours", { askedAs: null, toWorkThrough: 0 })])}
+        open={{ key: "contoso/3", thread: null }}
+      />,
+    );
+    expect(await screen.findByRole("region", { name: "Review !3" })).toBeTruthy();
+  });
+
   it("groups the pull requests by what they want from you, and counts the ones that wait on you", () => {
     const inbox = synced([
       pull(4, "yours", { author: { id: "me", name: "Sam K" } }),

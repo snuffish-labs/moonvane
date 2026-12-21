@@ -606,6 +606,44 @@ the place of the Ideas list's split view. Each step is one PR.
   ([#578](https://github.com/snuffish/kladler/issues/578)).
 - ✓ **WS6.** The guide's page and pictures ([#580](https://github.com/snuffish/kladler/issues/580)).
 
+## RX · PR review
+
+Asked for by Snuffish on 2026-12-21 from the proposal [*PR review, IDE-grade*](https://claude.ai/artifact/4ZuuXYSbuATQNDnmMhrbwm):
+its quick wins (tracking issue [#736](https://github.com/snuffish/kladler/issues/736)), its Next column
+([#745](https://github.com/snuffish/kladler/issues/745)) and its Bigger bets
+([#754](https://github.com/snuffish/kladler/issues/754)). The quick wins make the diff read like an editor: no tinted walls, long lines wrap, the file stays named, generated files step aside, one Finish button and keys for
+what's focused. Each step is one PR, and its issue's *Depends on* says what comes first.
+
+- ✓ **RX1.** A new or deleted file's lines get a gutter bar, not a row tint
+  ([#737](https://github.com/snuffish/kladler/issues/737)).
+- **RX2.** Unified diff lines soft-wrap with a hanging indent, W toggles wrap per file, and the code size is settled
+  ([#738](https://github.com/snuffish/kladler/issues/738)).
+- **RX3.** The file header sticks to the top of the diffs, with the path as a breadcrumb and Viewed (V)
+  ([#739](https://github.com/snuffish/kladler/issues/739)).
+- **RX4.** Generated files fold out of the review ([#740](https://github.com/snuffish/kladler/issues/740)).
+- ✓ **RX5.** One Finish review button and a drafts tray take the header's votes' place
+  ([#741](https://github.com/snuffish/kladler/issues/741)).
+- **RX6.** The foot shows the keys for what's focused ([#742](https://github.com/snuffish/kladler/issues/742)).
+
+Next ([#745](https://github.com/snuffish/kladler/issues/745)):
+
+- **RX7.** The file list as a tree by chapter and folder ([#746](https://github.com/snuffish/kladler/issues/746)).
+- **RX8.** Go to a file or symbol ([#747](https://github.com/snuffish/kladler/issues/747)).
+- **RX9.** Progress and time left in the header ([#748](https://github.com/snuffish/kladler/issues/748)).
+- **RX10.** Claude's suggestions folded at their line ([#749](https://github.com/snuffish/kladler/issues/749)).
+- **RX11.** A context rail beside the diffs ([#750](https://github.com/snuffish/kladler/issues/750)).
+- **RX12.** A gutter + and line ranges for comments ([#751](https://github.com/snuffish/kladler/issues/751)).
+- **RX13.** Motions between changes and threads ([#752](https://github.com/snuffish/kladler/issues/752)).
+- **RX14.** Sticky scroll: the enclosing scopes stay at the top ([#753](https://github.com/snuffish/kladler/issues/753)).
+
+Bigger bets ([#754](https://github.com/snuffish/kladler/issues/754)):
+
+- **RX15.** Ask about a selection, in a box under the lines ([#755](https://github.com/snuffish/kladler/issues/755)).
+- **RX16.** An overview ruler beside the diffs ([#756](https://github.com/snuffish/kladler/issues/756)).
+- **RX17.** Suggested changes as mini diffs ([#757](https://github.com/snuffish/kladler/issues/757)).
+- **RX18.** Peek a definition ([#758](https://github.com/snuffish/kladler/issues/758)).
+- **RX19.** Zen mode ([#759](https://github.com/snuffish/kladler/issues/759)).
+
 ## CM · Right-click menus
 
 Asked for by Snuffish on 2026-12-17 from the [right-click canvas](https://claude.ai/artifact/6hbczEiiGtReqkojTuvgra),
@@ -708,8 +746,8 @@ Designed or discussed, not planned. Each stays out of the code until Snuffish mo
     stacked PRs; 6h a summary that follows your scroll.
 - **DevOps area,** drawn on page *E · DevOps*: My work, Sprint board, Work item with "Start with Claude", Activity,
   Pipelines (Claude reads a failed log), and Settings › Accounts beyond the PR inbox. It builds on M3 slice 1's
-  sign-in. Page F adds the first-connect flow, its error and empty states, the stand-up summary, `#` and `!` in the
-  palette, and the narrow window.
+  sign-in. Page F adds the first-connect flow, its error and empty states, the stand-up summary, `#` in the palette
+  (`!` for pull requests is built: [#721](https://github.com/snuffish/kladler/issues/721)), and the narrow window.
 - **More ways in:** dropping a folder on the Dock icon, "New session in ▸", ⌥⌘N ✓ (CM2), the `kladler` command.
   (Setup checks, the sidebar and home drop targets, ⇧⌘O and Back to CLI moved into MM2, MM4 and H2.)
 - **Dock and menu bar, the rest:** Dock icon states ✓ (waiting, done unseen, working, idle), the Dock menu with answer

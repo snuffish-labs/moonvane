@@ -3,7 +3,7 @@ import { Fragment, type KeyboardEvent, useState } from "react";
 import { Kbd } from "../../ui/components/Kbd.js";
 import { useActiveInView, usePointerMoved } from "../in-view.js";
 import { stepTabs } from "../tabs.js";
-import { findItems, type PaletteItem, type PaletteTab, paletteTabs, tabItems } from "./items.js";
+import { findItems, type PaletteItem, type PaletteTab, PULLS_PREFIX, paletteTabs, tabItems } from "./items.js";
 import "./palette.css";
 
 /**
@@ -26,6 +26,8 @@ export function Palette({ items, onClose }: { items: readonly PaletteItem[]; onC
     setActive(0);
   };
   const current = shown[Math.min(active, shown.length - 1)];
+  // Only offered once Azure DevOps has synced some, as the prefix finds nothing before.
+  const hasPulls = items.some((item) => item.group === "Pull requests");
   useActiveInView(current && `kd-palette-${current.id}`, shown.map((item) => item.id).join("\n"));
   const moved = usePointerMoved();
   const run = (item: PaletteItem) => {
@@ -57,21 +59,24 @@ export function Palette({ items, onClose }: { items: readonly PaletteItem[]; onC
     <Dialog open onOpenChange={(next) => !next && onClose()}>
       <DialogBackdrop className="kd-scrim" />
       <DialogContent className="kd-sheet kd-palette" aria-label="Palette" initialFocus=".kd-palette-find">
-        <input
-          className="kd-palette-find"
-          role="combobox"
-          aria-expanded="true"
-          aria-controls="kd-palette-list"
-          aria-activedescendant={current ? `kd-palette-${current.id}` : undefined}
-          aria-label="Jump to a card, a session, a command or a setting"
-          placeholder="Jump to a card, a session, a command or a setting"
-          value={query}
-          onChange={(e) => {
-            setQuery(e.target.value);
-            setActive(0);
-          }}
-          onKeyDown={onKeyDown}
-        />
+        <div className="kd-palette-search">
+          <input
+            className="kd-palette-find"
+            role="combobox"
+            aria-expanded="true"
+            aria-controls="kd-palette-list"
+            aria-activedescendant={current ? `kd-palette-${current.id}` : undefined}
+            aria-label="Jump to a card, a session, a command or a setting"
+            placeholder="Jump to a card, a session, a command or a setting"
+            value={query}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              setActive(0);
+            }}
+            onKeyDown={onKeyDown}
+          />
+          {hasPulls && <span className="kd-palette-hint">{PULLS_PREFIX} PRs</span>}
+        </div>
         <div className="kd-palette-tabs" role="tablist" aria-label="Show">
           {tabs.map(({ tab: t, count }) => (
             <button
@@ -119,7 +124,10 @@ export function Palette({ items, onClose }: { items: readonly PaletteItem[]; onC
                       onMouseMove={(e) => moved(e) && setActive(shown.indexOf(item))}
                     >
                       <span className="kd-palette-text">
-                        <span className="kd-palette-label">{item.label}</span>
+                        <span className="kd-palette-label">
+                          {item.tag && <span className="kd-palette-tag">{item.tag} </span>}
+                          {item.label}
+                        </span>
                         {item.detail && <span className="kd-palette-detail">{item.detail}</span>}
                       </span>
                       {item.keys && <Kbd keys={item.keys} />}
