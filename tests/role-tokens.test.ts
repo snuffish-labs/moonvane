@@ -8,11 +8,35 @@ import { describe, expect, it } from "vitest";
 const src = fileURLToPath(new URL("../src", import.meta.url));
 const allowed = join(src, "ui", "tokens.css");
 
+const sources = readdirSync(src, { recursive: true, encoding: "utf8" })
+  .filter((f) => /\.(css|tsx?)$/.test(f))
+  .map((f) => ({ name: relative(src, join(src, f)), text: readFileSync(join(src, f), "utf8") }));
+
 const literal = /#(?:[0-9a-f]{8}|[0-9a-f]{6}|[0-9a-f]{3,4})\b|\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch)\(|--ctp-/gi;
 
 function colourLiterals(text: string): string[] {
   return [...text.matchAll(literal)].map((m) => m[0]);
 }
+
+// A variable is defined by a declaration in CSS (`--x:`), a quoted name in TS (`{ "--x": 1 }`, `setProperty("--x")`)
+// or a template's fixed prefix (`--pane-${side}`), which stands for every name that starts with it.
+function definedVariables(texts: string[]): { names: Set<string>; prefixes: string[] } {
+  const names = new Set<string>();
+  const prefixes: string[] = [];
+  for (const text of texts) {
+    for (const m of text.matchAll(/(--[\w-]+)\s*:|["'](--[\w-]+)["']/g)) names.add(m[1] ?? m[2] ?? "");
+    for (const m of text.matchAll(/`(--[\w-]+)\$\{/g)) prefixes.push(m[1] ?? "");
+  }
+  return { names, prefixes };
+}
+
+// `var(--code-${role})` names no single variable; only a full name is checked.
+function usedVariables(text: string): string[] {
+  return [...text.matchAll(/var\(\s*(--[\w-]+)(\$\{)?/g)].flatMap((m) => (m[2] || !m[1] ? [] : [m[1]]));
+}
+
+// Set by ui-sdk's popup positioning on the popup element, not by our code.
+const library = new Set(["--anchor-width", "--available-height"]);
 
 describe("role tokens only", () => {
   it("finds hex, colour functions and Catppuccin variables, and leaves role tokens alone", () => {
@@ -25,10 +49,37 @@ describe("role tokens only", () => {
   });
 
   it("keeps colour literals out of every source file but tokens.css", () => {
-    const offenders = readdirSync(src, { recursive: true, encoding: "utf8" })
-      .map((f) => join(src, f))
-      .filter((f) => /\.(css|tsx?)$/.test(f) && f !== allowed)
-      .flatMap((f) => colourLiterals(readFileSync(f, "utf8")).map((hit) => `${relative(src, f)}: ${hit}`));
+    const offenders = sources
+      .filter((f) => join(src, f.name) !== allowed)
+      .flatMap((f) => colourLiterals(f.text).map((hit) => `${f.name}: ${hit}`));
+    expect(offenders).toEqual([]);
+  });
+});
+
+describe("defined variables only", () => {
+  it("reads definitions from CSS, quoted names and template prefixes, and uses from var()", () => {
+    const defined = definedVariables([
+      ".a { --gap: 4px; }",
+      'style={{ "--used": "40%" }}',
+      "el.style.setProperty(`--pane-${side}`, v)",
+    ]);
+    expect([...defined.names]).toEqual(["--gap", "--used"]);
+    expect(defined.prefixes).toEqual(["--pane-"]);
+    expect(usedVariables("gap: var(--gap); width: var( --pane-w ); color: `var(--code-${role})`")).toEqual([
+      "--gap",
+      "--pane-w",
+    ]);
+  });
+
+  it("uses no variable that nothing defines, so a misspelt token fails here instead of styling nothing", () => {
+    const defined = definedVariables(sources.map((f) => f.text));
+    const known = (name: string) =>
+      defined.names.has(name) || library.has(name) || defined.prefixes.some((p) => name.startsWith(p));
+    const offenders = sources.flatMap((f) =>
+      usedVariables(f.text)
+        .filter((name) => !known(name))
+        .map((name) => `${f.name}: ${name}`),
+    );
     expect(offenders).toEqual([]);
   });
 });
