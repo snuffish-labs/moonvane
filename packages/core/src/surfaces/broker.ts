@@ -11,6 +11,8 @@ import {
   type JsonObject,
   type JsonPatchOp,
   type JsonValue,
+  type MacroSet,
+  NO_MACROS,
   parseAndValidateSurface,
   parsePatch,
   parseReply,
@@ -146,11 +148,17 @@ export class SurfaceBroker {
   /** Each surface's last tree and `$data`, so a revision can show and diff what the one it replaces showed. */
   private history = new Map<string, { surface: DslNode; data: JsonObject }>();
   private lastReplies = new Map<string, SurfaceReply>();
+  private macros: MacroSet = NO_MACROS;
 
   constructor(
     private events: SurfaceBrokerEvents,
     private now: () => number = Date.now,
   ) {}
+
+  /** Lets surfaces and patches from now on use the project's macros. */
+  useMacros(macros: MacroSet): void {
+    this.macros = macros;
+  }
 
   /** All currently open surfaces for reconnecting tabs (`moonvane.surface.snapshot`). */
   snapshot(): SurfaceSnapshotItem[] {
@@ -196,7 +204,7 @@ export class SurfaceBroker {
 
   /** Validates and opens a surface; blocks until `reply()` when effective `wait` is true. */
   open(input: SurfaceOpenInput): Promise<SurfaceOpenResult> {
-    const validated = parseAndValidateSurface(input.dsl);
+    const validated = parseAndValidateSurface(input.dsl, this.macros);
     if (!validated.valid || !validated.surface || !validated.summary) {
       return Promise.resolve({ ok: false, diagnostics: validated.diagnostics });
     }
@@ -258,7 +266,7 @@ export class SurfaceBroker {
       return { ok: false, diagnostics: formatError("unknown-surface", `No open surface '${parsed.patch.surfaceId}'`) };
     }
 
-    const applied = applySurfacePatch(entry.surface, entry.data, parsed.patch, entry.retiredIds);
+    const applied = applySurfacePatch(entry.surface, entry.data, parsed.patch, entry.retiredIds, this.macros);
     if (applied.diagnostics.length > 0) return { ok: false, diagnostics: applied.diagnostics };
     entry.surface = applied.surface;
     entry.data = applied.data;

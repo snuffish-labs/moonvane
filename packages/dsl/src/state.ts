@@ -10,6 +10,7 @@ import type {
   PatchOp,
   SurfacePatch,
 } from "./ast.js";
+import { expandMacros, type MacroSet, NO_MACROS } from "./macros.js";
 import { parseDsl } from "./parser.js";
 import { explicitNodeId, validateSurface, walkTree } from "./schema.js";
 
@@ -321,8 +322,10 @@ export type ApplyPatchResult = {
   retiredIds: ReadonlySet<string>;
 };
 
+type NodeOp = Exclude<PatchOp, { op: "data" | "data-remove" }>;
+
 /** `set` and `append` give the node their own span, so a diagnostic about it points into the patch Claude just wrote. */
-function applyNodeOp(hit: DslNode, op: Exclude<PatchOp, { op: "data" | "data-remove" }>): DslNode | null {
+function applyNodeOp(hit: DslNode, op: NodeOp): DslNode | null {
   if (op.op === "set") return { ...hit, props: { ...hit.props, [op.prop]: op.value }, span: op.span };
   if (op.op === "append") return { ...hit, children: [...hit.children, ...op.nodes], span: op.span };
   if (op.op === "replace") {
@@ -330,6 +333,19 @@ function applyNodeOp(hit: DslNode, op: Exclude<PatchOp, { op: "data" | "data-rem
     return explicitNodeId(op.node) === null && hit.id !== undefined ? { ...op.node, id: hit.id } : op.node;
   }
   return null;
+}
+
+/** Expands the macro calls an op brings in. A call that replaces a node takes over its id, as any other node does. */
+function expandOp(op: NodeOp, macros: MacroSet, taken: Iterable<string>): { op: NodeOp; diagnostics: Diagnostic[] } {
+  if (op.op === "append") {
+    const { nodes, diagnostics } = expandMacros(op.nodes, macros, taken);
+    return { op: { ...op, nodes }, diagnostics };
+  }
+  if (op.op !== "replace") return { op, diagnostics: [] };
+  const id: DslValue = { kind: "string", value: op.target };
+  const call = macros.has(op.node.kind) ? { ...op.node, props: { id, ...op.node.props } } : op.node;
+  const { nodes, diagnostics } = expandMacros([call], macros, taken);
+  return { op: { ...op, node: nodes[0] ?? op.node }, diagnostics };
 }
 
 function idsIn(surface: DslNode): Set<string> {
@@ -370,6 +386,7 @@ export function applySurfacePatch(
   data: JsonObject,
   patch: SurfacePatch,
   retiredIds: ReadonlySet<string> = new Set(),
+  macros: MacroSet = NO_MACROS,
 ): ApplyPatchResult {
   const retired = new Set(retiredIds);
   let nextSurface = surface;
@@ -389,12 +406,14 @@ export function applySurfacePatch(
       applied += 1;
       continue;
     }
-    const res = updateNodeInTree(nextSurface, op.target, (hit) => applyNodeOp(hit, op));
+    const expanded = expandOp(op, macros, [...idsIn(nextSurface), ...retired]);
+    const res = updateNodeInTree(nextSurface, op.target, (hit) => applyNodeOp(hit, expanded.op));
     if (!res.matched || !res.node) {
       missing.push(op.target);
       continue;
     }
     const checked = validatePatched(res.node, surface.id, retired);
+    checked.diagnostics.unshift(...expanded.diagnostics);
     if (checked.diagnostics.length > 0) {
       // Go on from the surface before this op, so Claude hears what is wrong with every op at once.
       diagnostics.push(...checked.diagnostics);

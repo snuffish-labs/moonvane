@@ -2,7 +2,6 @@
 
 import type { Confidence, Diagnostic, DslNode, DslValue, SurfaceSlot, SurfaceSummary } from "./ast.js";
 import { parseFlowchart } from "./flowchart.js";
-import { parseDsl } from "./parser.js";
 
 const SPACING = ["none", "xs", "sm", "md", "lg"] as const;
 const TONES = ["neutral", "accent", "ok", "warn", "danger"] as const;
@@ -249,11 +248,14 @@ function addDiag(ctx: ValidateCtx, code: string, message: string, node: DslNode)
   ctx.diagnostics.push({ severity: "error", code, message, line: node.span.line, col: node.span.col });
 }
 
-function asTextValue(v: DslValue | undefined): string | null {
+export function asTextValue(v: DslValue | undefined): string | null {
   if (!v) return null;
   if (v.kind === "string" || v.kind === "ident") return v.value;
   return null;
 }
+
+/** A macro's own param, while its definition is checked: what a call puts there is checked with the call. */
+export const isParam = (val: DslValue | undefined): boolean => val?.kind === "var" && val.root === "param";
 
 function validateActionCall(ctx: ValidateCtx, val: DslValue, node: DslNode): void {
   if (val.kind !== "call") {
@@ -269,7 +271,7 @@ function validateActionCall(ctx: ValidateCtx, val: DslValue, node: DslNode): voi
   }
   if (val.name === "set" || val.name === "toggle") {
     const target = val.args[0];
-    if (!target || target.kind !== "var" || target.root !== "ui") {
+    if (!isParam(target) && (target?.kind !== "var" || target.root !== "ui")) {
       addDiag(ctx, "invalid-action-target", `${val.name}() may only mutate $ui.* state`, node);
     }
     if (val.name === "set" && val.args.length < 2) {
@@ -296,6 +298,7 @@ function validateProp(ctx: ValidateCtx, node: DslNode, key: string, val: DslValu
     addDiag(ctx, "unknown-prop", `Unknown prop '${key}' on <${node.kind}>`, node);
     return;
   }
+  if (isParam(val)) return;
   if (rule.type === "action") {
     validateActionCall(ctx, val, node);
     return;
@@ -346,7 +349,7 @@ function assignId(ctx: ValidateCtx, node: DslNode, parentId: string, index: numb
 /** A `source` is a path written out: the reply names it without the data or loop item a binding would need. */
 function validateSource(ctx: ValidateCtx, node: DslNode, spec: PrimitiveSpec): void {
   const source = node.props.source;
-  if (!spec.props.source || !source) return;
+  if (!spec.props.source || !source || isParam(source)) return;
   if (source.kind === "var" || asTextValue(source)?.trim() === "") {
     addDiag(ctx, "invalid-source", `Prop 'source' on <${node.kind}> must be a path like "src/App.tsx:12"`, node);
   }
@@ -387,6 +390,13 @@ function validateToken(ctx: ValidateCtx, entry: DslNode): void {
   );
 }
 
+function validateCondition(ctx: ValidateCtx, node: DslNode): void {
+  if (node.kind !== "when") return;
+  const exprs = [node.args[0], node.props.expr];
+  if (exprs.some((expr) => asTextValue(expr) || isParam(expr))) return;
+  addDiag(ctx, "missing-expr", "<when> requires a condition expression", node);
+}
+
 function validateNode(ctx: ValidateCtx, node: DslNode, parentId: string, index: number): DslNode {
   const spec = PRIMITIVE_SPECS[node.kind];
   if (!spec) {
@@ -405,9 +415,7 @@ function validateNode(ctx: ValidateCtx, node: DslNode, parentId: string, index: 
     addDiag(ctx, "unexpected-children", `<${node.kind}> cannot have child blocks`, node);
   }
 
-  if (node.kind === "when" && !asTextValue(node.args[0]) && !asTextValue(node.props.expr)) {
-    addDiag(ctx, "missing-expr", "<when> requires a condition expression", node);
-  }
+  validateCondition(ctx, node);
 
   const diagram = node.kind === "diagram" ? (node.args[0] ?? node.props.value) : undefined;
   if (diagram?.kind === "string") {
@@ -511,37 +519,4 @@ export function validateSurface(root: DslNode, retiredIds: ReadonlySet<string> =
   const surface = validateNode(ctx, root, "", 0);
   const summary = extractSurfaceSummary(surface);
   return { surface, summary, diagnostics: ctx.diagnostics, valid: ctx.diagnostics.length === 0 };
-}
-
-/** Parses and validates a complete surface DSL string in strict mode. */
-export function parseAndValidateSurface(src: string): ValidateResult {
-  const parsed = parseDsl(src, { streaming: false });
-  if (parsed.nodes.length === 0) {
-    const diagnostics: Diagnostic[] = [
-      ...parsed.diagnostics,
-      ...(parsed.diagnostics.length === 0
-        ? [{ severity: "error" as const, code: "empty-surface", message: "Empty DSL surface", line: 1, col: 1 }]
-        : []),
-    ];
-    return { surface: null, summary: null, diagnostics, valid: false };
-  }
-  const root = parsed.nodes[0];
-  if (!root) {
-    return { surface: null, summary: null, diagnostics: parsed.diagnostics, valid: false };
-  }
-  const res = validateSurface(root);
-  const diagnostics = [...parsed.diagnostics, ...res.diagnostics];
-  if (parsed.nodes.length > 1) {
-    const extra = parsed.nodes[1];
-    if (extra) {
-      diagnostics.push({
-        severity: "error",
-        code: "multiple-roots",
-        message: "A surface document may contain only one top-level surface block",
-        line: extra.span.line,
-        col: extra.span.col,
-      });
-    }
-  }
-  return { surface: res.surface, summary: res.summary, diagnostics, valid: diagnostics.length === 0 };
 }

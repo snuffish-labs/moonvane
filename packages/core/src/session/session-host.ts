@@ -319,6 +319,7 @@ async function runSessionInner(opts: SessionRunOpts, errOut: (s: string) => void
 
   const kit = trusted ? readSurfaceKit(cwd) : null;
   for (const problem of kit?.problems ?? []) hub.notice(`Claude won't see a surface file of this folder. ${problem}`);
+  if (kit) hub.surfaces.broker.useMacros(kit.macros);
   const surfaceFeature = createSurfaceFeature(hub.surfaces.broker, {
     ...(kit?.prompt ? { extraPrompt: kit.prompt } : {}),
     askerFor: (toolUseId) => hub.askerFor(toolUseId),

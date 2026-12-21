@@ -142,6 +142,34 @@ A surface with `feeds=["<name>"]` shows live data that MoonVane reads itself, wi
 
 History keeps the data a surface last showed; a replay doesn't read feeds.
 
+## Macros
+
+A project can name a piece of a surface it uses often, in `.moonvane/surfaces/macros.kdl`, and Claude then writes that
+name instead of the whole piece ([decision 0047](../decisions/0047-surface-macros.md)):
+
+```kdl
+define "stat" params=["label", "value", "tone"] {
+  card title=$param.label {
+    text id="value" $param.value role=title
+    badge $param.label tone=$param.tone
+  }
+}
+```
+
+In a surface or a patch, `stat label="Open" value=$data.open tone=ok` becomes that card.
+
+- **Only primitives.** A block holds one outer node, made of primitives and other macros. A macro can't have a
+  primitive's name, or call itself. Calls may add up to 2000 nodes to a surface.
+- **Params.** `$param.<name>` stands where a whole value does: an argument, a prop, an item in a list or an argument of
+  an action. It can't stand inside a string. Every call names all the params, and has no children. When a param is a
+  binding, `$param.row.title` reads further into it.
+- **Ids.** The outer node gets the call's `id`, or `stat-1`, `stat-2` and so on without one. An `id` inside the block goes
+  under it: `stat-1.value`. An `option` or `part` keeps its name, so picks and mixes use the name in the block.
+- **After opening.** `packages/dsl/src/macros.ts` expands the calls before the surface is checked, so replies, Diff,
+  History, Copy DSL and later patches see only primitives. `replace @stat-1 { stat ... }` keeps the id. A wrong value is an error at the call.
+- **While Claude writes.** The streaming preview shows a call as `<stat>` until the surface opens.
+- An error in `macros.kdl` leaves all its macros out, and a notice in the chat says which line it is on.
+
 ## Slots, persistence and replies
 
 - **Slots.** `stage` and `pane` surfaces render in `SurfaceStage` beside the chat (`src/renderer/session/SurfaceStage.tsx`).
@@ -199,11 +227,11 @@ History keeps the data a surface last showed; a replay doesn't read feeds.
   `source @id "path"` line to the reply for each node changed, with the nearest `source` at or above it. A mixed part
   names both the picked option's own and the one mixed in. A token change names each frame that has one, leaving out
   options the user didn't pick. A new `source` alone doesn't count as a change in Diff.
-- **Project kit.** A project can keep its own tokens and templates in `.moonvane/surfaces/`, in the folder the session
-  runs in (`packages/core/src/surfaces/kit.ts`). `tokens.kdl` holds one or more `tokens { --name "value" }` blocks, and
-  every other `.kdl` file there is a template: one whole surface. A new session's prompt lists the tokens with their
-  values, and each template's file and title. Claude reads the file of a template it wants to start from. The prompt
-  takes at most 40 tokens and 20 templates, by file name, and says how many more there are. The kit is read once, when
+- **Project kit.** A project can keep its own tokens, [macros](#macros) and templates in `.moonvane/surfaces/`, in the folder the session
+  runs in (`packages/core/src/surfaces/kit.ts`). `tokens.kdl` holds one or more `tokens { --name "value" }` blocks,
+  `macros.kdl` holds the macros, and every other `.kdl` file there is a template: one whole surface. A new session's prompt lists the tokens with their
+  values, each macro's name and params, and each template's file and title. Claude reads the file of a template it wants to start from. The prompt
+  takes at most 40 tokens, 40 macros and 20 templates, by file name, and says how many more there are. The kit is read once, when
   the session starts, and only when the folder's project settings load: the trust card lists `.moonvane/surfaces`. A
   token over 120 characters is listed without its value, for Claude to read in the file. A file with an error is left out, and a notice in the chat says why.
 - **Pins.** In Comment mode, a click anywhere on a `frame` drops a numbered pin and opens its note. ↵ or Done closes the
