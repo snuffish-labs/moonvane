@@ -68,6 +68,7 @@ type LiveEntry = {
   dsl: string;
   surface: DslNode;
   previousSurface?: DslNode;
+  previousReply?: SurfaceReply;
   summary: SurfaceSummary;
   data: JsonObject;
   asker: PendingAsker;
@@ -106,6 +107,7 @@ function toSnapshotItem(entry: LiveEntry): SurfaceSnapshotItem {
     rev: entry.rev,
     surface: entry.surface,
     ...(entry.previousSurface ? { previousSurface: entry.previousSurface } : {}),
+    ...(entry.previousReply ? { previousReply: entry.previousReply } : {}),
     summary: entry.summary,
     data: entry.data,
     asker: entry.asker,
@@ -155,11 +157,22 @@ export class SurfaceBroker {
   }
 
   /** Restores prior surfaces and replies (e.g. on `--resume`) so `replaces` diffing and carry-over survive restarts. */
-  rehydrate(records: readonly Pick<SurfaceHistoryRecord, "id" | "surface" | "reply">[]): void {
+  rehydrate(records: readonly Pick<SurfaceHistoryRecord, "id" | "surface" | "replyDsl">[]): void {
     for (const rec of records) {
       this.history.set(rec.id, rec.surface);
-      if (rec.reply) this.lastReplies.set(rec.id, rec.reply);
+      // The reply goes to the renderer as `previousReply`, so it is parsed again from its DSL, not trusted from disk.
+      const parsed = rec.replyDsl ? parseReply(rec.replyDsl) : null;
+      if (parsed?.reply && parsed.diagnostics.length === 0) this.lastReplies.set(rec.id, parsed.reply);
     }
+  }
+
+  /** The surface `id` revises (`prevKey`), and the user's last reply to it. */
+  private previousOf(prevKey: string, id: string): { previousSurface?: DslNode; previousReply?: SurfaceReply } {
+    const previousSurface = this.live.get(prevKey)?.surface ?? this.history.get(prevKey);
+    if (!previousSurface) return {};
+    // Only a revision under a new id carries the reply over: one reopened under its own id would bring it back each time.
+    const previousReply = prevKey !== id ? this.lastReplies.get(prevKey) : undefined;
+    return previousReply ? { previousSurface, previousReply } : { previousSurface };
   }
 
   /** Validates and opens a surface; blocks until `reply()` when effective `wait` is true. */
@@ -174,7 +187,7 @@ export class SurfaceBroker {
       input.wait !== undefined ? { ...validated.summary, wait: input.wait } : validated.summary;
     const id = summary.id;
     const prevKey = input.replaces ?? summary.replaces ?? id;
-    const previousSurface = this.live.get(prevKey)?.surface ?? this.history.get(prevKey);
+    const { previousSurface, previousReply } = this.previousOf(prevKey, id);
     const prevRev = this.live.get(id)?.rev ?? (previousSurface ? 1 : 0);
     const rev = prevRev + 1;
 
@@ -191,6 +204,7 @@ export class SurfaceBroker {
       dsl: input.dsl,
       surface: validated.surface,
       ...(previousSurface ? { previousSurface } : {}),
+      ...(previousReply ? { previousReply } : {}),
       summary,
       data: input.data ? { ...input.data } : {},
       asker,
