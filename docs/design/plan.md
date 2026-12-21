@@ -1,6 +1,6 @@
 # Build plan
 
-How the [design base](README.md) gets built, as a series of pull requests. Each one is mergeable on its own, leaves the app working, and meets the definition of done in [`../development.md`](../development.md): tests, screenshots in Mocha and Latte at 1440×900 compared with the canvas, and a `/design-review` pass. From phase 0a on, vc lives in this repository and every PR goes to `snuffish/kladler`.
+How the [design base](README.md) gets built, as a series of pull requests. Each one is mergeable on its own, leaves the app working, and meets the definition of done in [`../development.md`](../development.md): tests, screenshots in Mocha and Latte at 1440×900 compared with the canvas, and a `/design-review` pass. From phase 0a on, vc lives in this repository and every PR goes to `snuffish-labs/moonvane`.
 
 Every step that changes a view names its board (the README's view table), and is ticked only when the build matches
 that board or the PR lists what is left. Steps ticked before 2026-12-16 were checked for behaviour, not look; the
@@ -291,7 +291,7 @@ Asked for by Snuffish on 2026-12-16, to test the app by hand and send what they 
   the end of `main.log`) with the home folder as `~` and tokens taken out. Send saves a folder under
   `userData/feedback`: `feedback.md`, the marked `screenshot.png` and `context.txt`.
 - ✓ **F2. Pen and Arrow** marks, and ⌘Z.
-- ✓ **F3. The issue.** Send also files an issue in `snuffish/kladler` labelled `feedback` with the person's `gh`
+- ✓ **F3. The issue.** Send also files an issue in `snuffish-labs/moonvane` labelled `feedback` with the person's `gh`
   sign-in, its screenshot stored on the repository's `feedback` branch. Without `gh`, or when it fails, the folder is
   still saved and the status bar says why.
 
@@ -398,14 +398,14 @@ Built after M1 has been used for a while, in the order Snuffish misses them.
     - [x] K4b. f shows hints.
   - [x] **K5. The command line.** : at the status bar, completing the palette's commands and sessions.
   - [x] **K6. Settings › Vim** (board *4 · Settings › Vim*, tracking issue
-    [#332](https://github.com/snuffish/kladler/issues/332)).
+    [#332](https://github.com/snuffish-labs/moonvane/issues/332)).
     - [x] K6a. Vim keys on or off, the mode chip, hint letters and wrap at the ends
-      ([#327](https://github.com/snuffish/kladler/issues/327)).
-    - [x] K6b. A second way to leave a text field: jk, jj or Ctrl-[ ([#328](https://github.com/snuffish/kladler/issues/328)).
-    - [x] K6c. The leader's panel after a pause ([#329](https://github.com/snuffish/kladler/issues/329)).
-    - [x] K6d. h and l between panes without Space ([#330](https://github.com/snuffish/kladler/issues/330)).
+      ([#327](https://github.com/snuffish-labs/moonvane/issues/327)).
+    - [x] K6b. A second way to leave a text field: jk, jj or Ctrl-[ ([#328](https://github.com/snuffish-labs/moonvane/issues/328)).
+    - [x] K6c. The leader's panel after a pause ([#329](https://github.com/snuffish-labs/moonvane/issues/329)).
+    - [x] K6d. h and l between panes without Space ([#330](https://github.com/snuffish-labs/moonvane/issues/330)).
     - [x] K6e. Rebind the leader, hint and command keys, and the key map file
-      ([#331](https://github.com/snuffish/kladler/issues/331)); this is the rebinding idea below.
+      ([#331](https://github.com/snuffish-labs/moonvane/issues/331)); this is the rebinding idea below.
 
 ## M3 · Teammates' pull requests (Azure DevOps)
 
@@ -461,16 +461,16 @@ Post.
      - ✓ **T4a.** The first read also suggests comments on lines of the PR's files, kept with the read.
      - ✓ **T4b.** The review view shows them as dashed drafts only you see: A adds one to your drafts, E edits it first,
        X discards it, N goes to the next.
-4. ✓ **Chapters** (Snuffish, 2026-12-17; canvas page D board *5d*, PRV-Chapters; tracking issue [#455](https://github.com/snuffish/kladler/issues/455)): Claude's first read splits a pull request into chapters, and the review reads it one chapter at a time. The rest of page D stays an idea.
-   - [x] **CH1.** The first read returns chapters (a title, a one-line story, what to check, its files, about how many minutes), every changed file in one; kept with the read ([#456](https://github.com/snuffish/kladler/issues/456)).
-   - [x] **CH2.** The Chapters lens (⇧C) in the review view: the list beside the open chapter, [ ] between chapters, Read this chapter ↵ ([#457](https://github.com/snuffish/kladler/issues/457)).
-5. ✓ **Threads and Iterations tabs** (Snuffish, 2026-12-17; canvas page D boards *7* PRD-Threads and *8* PRD-Iterations; tracking issue [#460](https://github.com/snuffish/kladler/issues/460)): the review gets tabs Files, Threads and Iterations.
+4. ✓ **Chapters** (Snuffish, 2026-12-17; canvas page D board *5d*, PRV-Chapters; tracking issue [#455](https://github.com/snuffish-labs/moonvane/issues/455)): Claude's first read splits a pull request into chapters, and the review reads it one chapter at a time. The rest of page D stays an idea.
+   - [x] **CH1.** The first read returns chapters (a title, a one-line story, what to check, its files, about how many minutes), every changed file in one; kept with the read ([#456](https://github.com/snuffish-labs/moonvane/issues/456)).
+   - [x] **CH2.** The Chapters lens (⇧C) in the review view: the list beside the open chapter, [ ] between chapters, Read this chapter ↵ ([#457](https://github.com/snuffish-labs/moonvane/issues/457)).
+5. ✓ **Threads and Iterations tabs** (Snuffish, 2026-12-17; canvas page D boards *7* PRD-Threads and *8* PRD-Iterations; tracking issue [#460](https://github.com/snuffish-labs/moonvane/issues/460)): the review gets tabs Files, Threads and Iterations.
    - [x] **TT1.** The tab bar and the Threads tab: Open, Resolved, All and Mine; open, resolved and your drafts; the open thread with its lines and replies; Show in Files ↵; J/K, R.
    - [x] **TT2.** Resolve (X) and Won't fix, kept as drafts until Post, then sent after the comments and before the vote.
    - [x] **IT1.** The pull request's pushes for the window: who and when, the commits, files changed since the push before, and the one your vote was on.
    - [x] **IT2.** The Iterations tab: pushes newest first with FROM and TO (F, T), the picked push's commits, the files changed from FROM to TO and the threads on them.
    - [x] **IT3.** Open FROM → TO in Files (↵), or every change (A).
-6. ✓ **Claude's part** (Snuffish, 2026-12-17; page D boards *Overview*, *7*, *8* and V-PR's Ask Claude; tracking issue [#476](https://github.com/snuffish/kladler/issues/476)): Claude stays read-only, and anything it suggests is a draft only you see.
+6. ✓ **Claude's part** (Snuffish, 2026-12-17; page D boards *Overview*, *7*, *8* and V-PR's Ask Claude; tracking issue [#476](https://github.com/snuffish-labs/moonvane/issues/476)): Claude stays read-only, and anything it suggests is a draft only you see.
    - [x] **PC1.** "changed since": each thread knows the push it was written on, each push the files it changed.
    - [x] **PC2.** The Overview tab: Claude's first read and tags, where to look (its suggested comments), what changed by chapter, your review so far, Start with the riskiest file ↵, policies and reviewers.
    - [x] **PC3.** Claude's read of each push: what it changed, and whether it answers each open thread (Iterations; Threads with Turn into a reply), asked once per range.
@@ -478,7 +478,7 @@ Post.
 
 ## M4 · Handoffs between phases
 
-Moved out of [Ideas](#ideas) on 2026-12-16, when Snuffish asked for it to be planned (tracking issue [#292](https://github.com/snuffish/kladler/issues/292),
+Moved out of [Ideas](#ideas) on 2026-12-16, when Snuffish asked for it to be planned (tracking issue [#292](https://github.com/snuffish-labs/moonvane/issues/292),
 [decision 0017](../decisions/0017-handoffs-between-phases.md)). Drawn on page *I · Handoffs between phases* of the
 [canvas](https://claude.ai/artifact/BhWfXCvq4WshRJYSHwC6FC), boards *Overview* and *1–4*. A long plan runs as a chain
 of lean sessions: at a phase's end Claude writes a handoff (goal, done, decisions and why, what didn't work, next
@@ -487,33 +487,33 @@ the next phase starts as a fresh session with the handoff as its first message. 
 here they are HO, since H1 and H2 are History. Each step is one PR, and its issue's *Depends on* says what comes
 first.
 
-- ✓ **HO0.** This section, decision 0017 and the glossary's words ([#293](https://github.com/snuffish/kladler/issues/293)).
+- ✓ **HO0.** This section, decision 0017 and the glossary's words ([#293](https://github.com/snuffish-labs/moonvane/issues/293)).
 - ✓ **HO1 · Hand off by hand.** Usable on its own: any session can hand off to a fresh one.
   - ✓ **HO1a.** Write a handoff from a session: a fork of it fills the outline, Klådler adds its checks, and the file
-    goes in `docs/handoffs/` ([#294](https://github.com/snuffish/kladler/issues/294)).
-  - ✓ **HO1b.** The context meter in the session view's plan strip ([#295](https://github.com/snuffish/kladler/issues/295)).
+    goes in `docs/handoffs/` ([#294](https://github.com/snuffish-labs/moonvane/issues/294)).
+  - ✓ **HO1b.** The context meter in the session view's plan strip ([#295](https://github.com/snuffish-labs/moonvane/issues/295)).
     Hand off (⇧⌘H) joins the strip with HO1c, the sheet it opens, so it is never a dead control.
   - ✓ **HO1c.** The handoff sheet, opened by Hand off (⇧⌘H) on the strip and in the session menu: review, edit, Save
-    only ([#296](https://github.com/snuffish/kladler/issues/296)). Start and the next session's settings come with HO1d.
-  - ✓ **HO1d.** Start a fresh session from a handoff, with a link back ([#297](https://github.com/snuffish/kladler/issues/297)).
+    only ([#296](https://github.com/snuffish-labs/moonvane/issues/296)). Start and the next session's settings come with HO1d.
+  - ✓ **HO1d.** Start a fresh session from a handoff, with a link back ([#297](https://github.com/snuffish-labs/moonvane/issues/297)).
 - ✓ **HO2 · Plans and phases.**
-  - ✓ **HO2a.** Read a plan's phases from `plan.md`, as a pure function ([#298](https://github.com/snuffish/kladler/issues/298)).
-  - ✓ **HO2b.** Run a plan as phases: the plan strip and the Plan pane ([#299](https://github.com/snuffish/kladler/issues/299)).
+  - ✓ **HO2a.** Read a plan's phases from `plan.md`, as a pure function ([#298](https://github.com/snuffish-labs/moonvane/issues/298)).
+  - ✓ **HO2b.** Run a plan as phases: the plan strip and the Plan pane ([#299](https://github.com/snuffish-labs/moonvane/issues/299)).
     A done phase's row says Done; its session's tokens and its handoff link come with HO2c, which links handoffs to phases.
-  - ✓ **HO2c.** Phase done: the `phase_done` tool, Klådler's checks and the card ([#300](https://github.com/snuffish/kladler/issues/300)).
+  - ✓ **HO2c.** Phase done: the `phase_done` tool, Klådler's checks and the card ([#300](https://github.com/snuffish-labs/moonvane/issues/300)).
     The note says what a fresh session starts with, not the board's "about 14k": Klådler can't know the handoff's size
     before it is written.
 - ✓ **HO3 · The chain.**
-  - ✓ **HO3a.** One sidebar row per plan, moving to the newest phase ([#301](https://github.com/snuffish/kladler/issues/301)).
-  - ✓ **HO3b.** Plans in History: the chain, its handoffs and tokens by phase ([#302](https://github.com/snuffish/kladler/issues/302)).
-  - ✓ **HO3c.** Ask an earlier phase as a fork ([#303](https://github.com/snuffish/kladler/issues/303)).
+  - ✓ **HO3a.** One sidebar row per plan, moving to the newest phase ([#301](https://github.com/snuffish-labs/moonvane/issues/301)).
+  - ✓ **HO3b.** Plans in History: the chain, its handoffs and tokens by phase ([#302](https://github.com/snuffish-labs/moonvane/issues/302)).
+  - ✓ **HO3c.** Ask an earlier phase as a fork ([#303](https://github.com/snuffish-labs/moonvane/issues/303)).
     From the banner of a session started from a handoff; the Plan pane and History offer it with HO2b and HO3b.
 - ✓ **HO4 · Hands off on its own.**
   - ✓ **HO4a.** Settings › Sessions: what happens at a phase's end, the threshold, where handoffs are saved
-    ([#304](https://github.com/snuffish/kladler/issues/304)).
-  - ✓ **HO4b.** Start the next phase on its own, with Stop and Edit ([#305](https://github.com/snuffish/kladler/issues/305)).
-  - ✓ **HO4c.** Suggest a handoff mid-phase past the threshold ([#306](https://github.com/snuffish/kladler/issues/306)).
-  - ✓ **HO4d.** Hold the first auto-compact in a plan session: Hand off or compact? ([#307](https://github.com/snuffish/kladler/issues/307)).
+    ([#304](https://github.com/snuffish-labs/moonvane/issues/304)).
+  - ✓ **HO4b.** Start the next phase on its own, with Stop and Edit ([#305](https://github.com/snuffish-labs/moonvane/issues/305)).
+  - ✓ **HO4c.** Suggest a handoff mid-phase past the threshold ([#306](https://github.com/snuffish-labs/moonvane/issues/306)).
+  - ✓ **HO4d.** Hold the first auto-compact in a plan session: Hand off or compact? ([#307](https://github.com/snuffish-labs/moonvane/issues/307)).
 
 Left open, for the step that meets it: a plan here is `plan.md`'s headings (HO2a). Plan mode's plan and a GitHub issue
 checklist are follow-ups.
@@ -521,72 +521,72 @@ checklist are follow-ups.
 ## M5 · Performance budgets
 
 Moved out of [Ideas](#ideas) on 2026-12-16, when Snuffish chose it after the health audit (tracking issue
-[#421](https://github.com/snuffish/kladler/issues/421), [decision 0021](../decisions/0021-performance-budgets.md)).
+[#421](https://github.com/snuffish-labs/moonvane/issues/421), [decision 0021](../decisions/0021-performance-budgets.md)).
 CI measures startup time, memory per session and the renderer's bundle size, each against a budget in
 `perf-budgets.json`, and a number over its budget fails the build. Runs on `main` also report how the numbers move.
 Each step is one PR, and its issue's *Depends on* says what comes first.
 
-- ✓ **PB0.** This section, decision 0021 and the glossary's word ([#415](https://github.com/snuffish/kladler/issues/415)).
+- ✓ **PB0.** This section, decision 0021 and the glossary's word ([#415](https://github.com/snuffish-labs/moonvane/issues/415)).
 - ✓ **PB1.** Startup budget from measured runs, with each run's numbers kept and shown in the job summary
-  ([#416](https://github.com/snuffish/kladler/issues/416)).
+  ([#416](https://github.com/snuffish-labs/moonvane/issues/416)).
 - ✓ **PB2.** Memory of main, the renderer and each session, with budgets
-  ([#417](https://github.com/snuffish/kladler/issues/417)).
+  ([#417](https://github.com/snuffish-labs/moonvane/issues/417)).
 - ✓ **PB3.** How startup and memory move over `main`'s last runs, reported in the job summary
-  ([#418](https://github.com/snuffish/kladler/issues/418)).
+  ([#418](https://github.com/snuffish-labs/moonvane/issues/418)).
 - ✓ **PB4.** A budget for the renderer's total JS and its largest chunk
-  ([#419](https://github.com/snuffish/kladler/issues/419)).
+  ([#419](https://github.com/snuffish-labs/moonvane/issues/419)).
 - ✓ **PB5.** The renderer's main chunk split under 500 kB, with PB4's budget lowered to match
-  ([#420](https://github.com/snuffish/kladler/issues/420)).
+  ([#420](https://github.com/snuffish-labs/moonvane/issues/420)).
 
 ## M6 · Your own PR
 
 Moved out of [Ideas](#ideas) on 2026-12-17, when Snuffish chose it (tracking issue
-[#465](https://github.com/snuffish/kladler/issues/465), [decision 0023](../decisions/0023-fixes-on-your-own-pr.md)).
+[#465](https://github.com/snuffish-labs/moonvane/issues/465), [decision 0023](../decisions/0023-fixes-on-your-own-pr.md)).
 Drawn on page *F · Missing flows* of the canvas, board *1 · Your own PR*. The author side of a pull request in Azure
 DevOps: each reviewer's thread gets a next step, a fix runs in a session on the PR's branch with the thread as its
 first message, Claude drafts the replies, and you ask for a new look. It builds on M3: the inbox's Yours group, the
 sign-in, the threads and posting, and Klådler's clones. Nothing is pushed, posted or sent to Azure DevOps until you
 press for it. Each step is one PR, and its issue's *Depends on* says what comes first.
 
-- ✓ **YP0.** This section, decision 0023 and the glossary's words ([#466](https://github.com/snuffish/kladler/issues/466)).
+- ✓ **YP0.** This section, decision 0023 and the glossary's words ([#466](https://github.com/snuffish-labs/moonvane/issues/466)).
 - ✓ **YP1.** The author view: a pull request from Yours opens it, with the reviewers' open threads as cards, Next
-  comment (N), and the reviewers with their votes ([#467](https://github.com/snuffish/kladler/issues/467)).
+  comment (N), and the reviewers with their votes ([#467](https://github.com/snuffish-labs/moonvane/issues/467)).
   Read-only: each card opens its thread in Azure DevOps (↵) until YP2 and YP3 give it Reply and Fix.
 - ✓ **YP2.** Reply and Push back: a reply posted into the thread only on Reply, which can also resolve it
-  ([#468](https://github.com/snuffish/kladler/issues/468)).
+  ([#468](https://github.com/snuffish-labs/moonvane/issues/468)).
 - ✓ **YP3.** Fix in a session: a session in a worktree of Klådler's clone on the PR's branch, with the thread as its
-  first message ([#469](https://github.com/snuffish/kladler/issues/469)).
+  first message ([#469](https://github.com/snuffish-labs/moonvane/issues/469)).
 - ✓ **YP4.** Push: the commits the fix sessions made, sent to the PR's branch only on Push, never forced
-  ([#470](https://github.com/snuffish/kladler/issues/470)).
+  ([#470](https://github.com/snuffish-labs/moonvane/issues/470)).
 - ✓ **YP5.** Claude's next step for each thread (fix, one-line fix, answer, push back) and a draft reply, read-only
-  ([#471](https://github.com/snuffish/kladler/issues/471)).
+  ([#471](https://github.com/snuffish-labs/moonvane/issues/471)).
 - ✓ **YP6.** Fix it: a one-line fix in a session, and "done in session" on its card
-  ([#472](https://github.com/snuffish/kladler/issues/472)).
+  ([#472](https://github.com/snuffish-labs/moonvane/issues/472)).
 - ✓ **YP7.** Ask for re-review (⇧⌘R): a comment that names the reviewers and the threads that changed, posted only on
-  Post ([#473](https://github.com/snuffish/kladler/issues/473)).
+  Post ([#473](https://github.com/snuffish-labs/moonvane/issues/473)).
 - ✓ **YP8.** A new comment on your pull request lands in Needs you
-  ([#474](https://github.com/snuffish/kladler/issues/474)).
+  ([#474](https://github.com/snuffish-labs/moonvane/issues/474)).
 - ✓ **YP9.** One button per thread card, as the board draws it; R replies on any card, and a card's button opens its
-  fix session once one runs. Asked for by Snuffish on 2026-12-17 ([#490](https://github.com/snuffish/kladler/issues/490)).
+  fix session once one runs. Asked for by Snuffish on 2026-12-17 ([#490](https://github.com/snuffish-labs/moonvane/issues/490)).
 - ✓ **YP10.** New reviewer comments count with the cards in Needs you's count, the Dock badge and icon and the menu bar,
-  and alert by Settings › Needs you & alerts. Snuffish's call, 2026-12-17 ([#493](https://github.com/snuffish/kladler/issues/493)).
+  and alert by Settings › Needs you & alerts. Snuffish's call, 2026-12-17 ([#493](https://github.com/snuffish-labs/moonvane/issues/493)).
 
 ## M7 · Code view
 
 Chosen by Snuffish on 2026-12-17 from the [code-presentation canvas](https://claude.ai/artifact/6wA6yANtF5tQoXeaXfSob6), boards A, D and E, after the
-content-rendering audit in PR #519 (tracking issue [#521](https://github.com/snuffish/kladler/issues/521),
+content-rendering audit in PR #519 (tracking issue [#521](https://github.com/snuffish-labs/moonvane/issues/521),
 [decision 0024](../decisions/0024-shiki-code-view.md)). Every code block, snippet and file is shown in one code view,
 coloured by Shiki from the whole file. Each step is one PR, and its issue's *Depends on* says what comes first.
 
-- ✓ **CV0.** This section, decision 0024 and the glossary's word ([#522](https://github.com/snuffish/kladler/issues/522)).
+- ✓ **CV0.** This section, decision 0024 and the glossary's word ([#522](https://github.com/snuffish-labs/moonvane/issues/522)).
 - ✓ **CV1.** Shiki colours code; diffs are coloured from the whole file
-  ([#523](https://github.com/snuffish/kladler/issues/523)).
+  ([#523](https://github.com/snuffish-labs/moonvane/issues/523)).
 - ✓ **CV2.** The changed words inside a changed diff line are marked
-  ([#524](https://github.com/snuffish/kladler/issues/524)).
+  ([#524](https://github.com/snuffish-labs/moonvane/issues/524)).
 - ✓ **CV3.** One code view for every code block: chat, comments, plans, the Threads tab's lines and the preview
-  ([#525](https://github.com/snuffish/kladler/issues/525)).
+  ([#525](https://github.com/snuffish-labs/moonvane/issues/525)).
 - ✓ **CV4.** Markdown files open rendered, with Preview / Source
-  ([#526](https://github.com/snuffish/kladler/issues/526)).
+  ([#526](https://github.com/snuffish-labs/moonvane/issues/526)).
 
 ## M8 · Workspaces
 
@@ -599,99 +599,99 @@ the place of the Ideas list's split view. Each step is one PR.
 - ✓ **WS2.** The sidebar's rows from workspaces: a plain row, a group that slides out (hover, j/k, l in, h or Esc out),
   a split with its pane map; `WORKSPACES`, ⌘1–9 per row.
 - ✓ **WS3.** The window shows the picked workspace's panes: tab strips, the focused pane's outline, dividers that drag
-  and take arrow keys ([#574](https://github.com/snuffish/kladler/issues/574)).
+  and take arrow keys ([#574](https://github.com/snuffish-labs/moonvane/issues/574)).
 - ✓ **WS4.** Drag and drop: a tab, row or slide-out member onto a pane's side or middle, onto a row, or onto "its own
-  row" ([#576](https://github.com/snuffish/kladler/issues/576)).
+  row" ([#576](https://github.com/snuffish-labs/moonvane/issues/576)).
 - ✓ **WS5.** Keys: Space w with h/j/k/l, H/J/K/L, m and a direction, v, s, x and =; v, s and t in the list
-  ([#578](https://github.com/snuffish/kladler/issues/578)).
-- ✓ **WS6.** The guide's page and pictures ([#580](https://github.com/snuffish/kladler/issues/580)).
+  ([#578](https://github.com/snuffish-labs/moonvane/issues/578)).
+- ✓ **WS6.** The guide's page and pictures ([#580](https://github.com/snuffish-labs/moonvane/issues/580)).
 
 ## RX · PR review
 
 Asked for by Snuffish on 2026-12-21 from the proposal [*PR review, IDE-grade*](https://claude.ai/artifact/4ZuuXYSbuATQNDnmMhrbwm):
-its quick wins (tracking issue [#736](https://github.com/snuffish/kladler/issues/736)), its Next column
-([#745](https://github.com/snuffish/kladler/issues/745)) and its Bigger bets
-([#754](https://github.com/snuffish/kladler/issues/754)). The quick wins make the diff read like an editor: no tinted walls, long lines wrap, the file stays named, generated files step aside, one Finish button and keys for
+its quick wins (tracking issue [#736](https://github.com/snuffish-labs/moonvane/issues/736)), its Next column
+([#745](https://github.com/snuffish-labs/moonvane/issues/745)) and its Bigger bets
+([#754](https://github.com/snuffish-labs/moonvane/issues/754)). The quick wins make the diff read like an editor: no tinted walls, long lines wrap, the file stays named, generated files step aside, one Finish button and keys for
 what's focused. Each step is one PR, and its issue's *Depends on* says what comes first.
 
 - ✓ **RX1.** A new or deleted file's lines get a gutter bar, not a row tint
-  ([#737](https://github.com/snuffish/kladler/issues/737)).
+  ([#737](https://github.com/snuffish-labs/moonvane/issues/737)).
 - **RX2.** Unified diff lines soft-wrap with a hanging indent, W toggles wrap per file, and the code size is settled
-  ([#738](https://github.com/snuffish/kladler/issues/738)).
+  ([#738](https://github.com/snuffish-labs/moonvane/issues/738)).
 - **RX3.** The file header sticks to the top of the diffs, with the path as a breadcrumb and Viewed (V)
-  ([#739](https://github.com/snuffish/kladler/issues/739)).
-- ✓ **RX4.** Generated files fold out of the review ([#740](https://github.com/snuffish/kladler/issues/740)).
+  ([#739](https://github.com/snuffish-labs/moonvane/issues/739)).
+- ✓ **RX4.** Generated files fold out of the review ([#740](https://github.com/snuffish-labs/moonvane/issues/740)).
 - ✓ **RX5.** One Finish review button and a drafts tray take the header's votes' place
-  ([#741](https://github.com/snuffish/kladler/issues/741)).
-- ✓ **RX6.** The foot shows the keys for what's focused ([#742](https://github.com/snuffish/kladler/issues/742)).
+  ([#741](https://github.com/snuffish-labs/moonvane/issues/741)).
+- ✓ **RX6.** The foot shows the keys for what's focused ([#742](https://github.com/snuffish-labs/moonvane/issues/742)).
 
-Next ([#745](https://github.com/snuffish/kladler/issues/745)):
+Next ([#745](https://github.com/snuffish-labs/moonvane/issues/745)):
 
-- ✓ **RX7.** The file list as a tree by chapter and folder ([#746](https://github.com/snuffish/kladler/issues/746)).
-- **RX8.** Go to a file or symbol ([#747](https://github.com/snuffish/kladler/issues/747)).
-- **RX9.** Progress and time left in the header ([#748](https://github.com/snuffish/kladler/issues/748)).
-- **RX10.** Claude's suggestions folded at their line ([#749](https://github.com/snuffish/kladler/issues/749)).
-- **RX11.** A context rail beside the diffs ([#750](https://github.com/snuffish/kladler/issues/750)).
-- **RX12.** A gutter + and line ranges for comments ([#751](https://github.com/snuffish/kladler/issues/751)).
-- **RX13.** Motions between changes and threads ([#752](https://github.com/snuffish/kladler/issues/752)).
-- **RX14.** Sticky scroll: the enclosing scopes stay at the top ([#753](https://github.com/snuffish/kladler/issues/753)).
+- ✓ **RX7.** The file list as a tree by chapter and folder ([#746](https://github.com/snuffish-labs/moonvane/issues/746)).
+- **RX8.** Go to a file or symbol ([#747](https://github.com/snuffish-labs/moonvane/issues/747)).
+- **RX9.** Progress and time left in the header ([#748](https://github.com/snuffish-labs/moonvane/issues/748)).
+- **RX10.** Claude's suggestions folded at their line ([#749](https://github.com/snuffish-labs/moonvane/issues/749)).
+- **RX11.** A context rail beside the diffs ([#750](https://github.com/snuffish-labs/moonvane/issues/750)).
+- **RX12.** A gutter + and line ranges for comments ([#751](https://github.com/snuffish-labs/moonvane/issues/751)).
+- **RX13.** Motions between changes and threads ([#752](https://github.com/snuffish-labs/moonvane/issues/752)).
+- **RX14.** Sticky scroll: the enclosing scopes stay at the top ([#753](https://github.com/snuffish-labs/moonvane/issues/753)).
 
-Bigger bets ([#754](https://github.com/snuffish/kladler/issues/754)):
+Bigger bets ([#754](https://github.com/snuffish-labs/moonvane/issues/754)):
 
-- **RX15.** Ask about a selection, in a box under the lines ([#755](https://github.com/snuffish/kladler/issues/755)).
-- **RX16.** An overview ruler beside the diffs ([#756](https://github.com/snuffish/kladler/issues/756)).
-- **RX17.** Suggested changes as mini diffs ([#757](https://github.com/snuffish/kladler/issues/757)).
-- **RX18.** Peek a definition ([#758](https://github.com/snuffish/kladler/issues/758)).
-- **RX19.** Zen mode ([#759](https://github.com/snuffish/kladler/issues/759)).
+- **RX15.** Ask about a selection, in a box under the lines ([#755](https://github.com/snuffish-labs/moonvane/issues/755)).
+- **RX16.** An overview ruler beside the diffs ([#756](https://github.com/snuffish-labs/moonvane/issues/756)).
+- **RX17.** Suggested changes as mini diffs ([#757](https://github.com/snuffish-labs/moonvane/issues/757)).
+- **RX18.** Peek a definition ([#758](https://github.com/snuffish-labs/moonvane/issues/758)).
+- **RX19.** Zen mode ([#759](https://github.com/snuffish-labs/moonvane/issues/759)).
 
 ## CM · Right-click menus
 
 Asked for by Snuffish on 2026-12-17 from the [right-click canvas](https://claude.ai/artifact/6hbczEiiGtReqkojTuvgra),
 boards *B1–B5* ([decision 0029](../decisions/0029-right-click-menus.md)); tracking issue
-[#600](https://github.com/snuffish/kladler/issues/600). Native menus for text fields, links and images, and a Mocka
+[#600](https://github.com/snuffish-labs/moonvane/issues/600). Native menus for text fields, links and images, and a Mocka
 menu for app things. Each step is one PR.
 
 - ✓ **CM0.** Decide and design: the decision, DESIGN.md's *Menu*, the README row and the glossary
-  ([#601](https://github.com/snuffish/kladler/issues/601)).
-- ✓ **CM1.** The native menu for text, links and images ([#602](https://github.com/snuffish/kladler/issues/602)).
-- ✓ **CM2.** The Menu component and the session row menu, B1 ([#603](https://github.com/snuffish/kladler/issues/603)).
+  ([#601](https://github.com/snuffish-labs/moonvane/issues/601)).
+- ✓ **CM1.** The native menu for text, links and images ([#602](https://github.com/snuffish-labs/moonvane/issues/602)).
+- ✓ **CM2.** The Menu component and the session row menu, B1 ([#603](https://github.com/snuffish-labs/moonvane/issues/603)).
   The component, the session rows, ⌥⌘N, the slide-out's members and the pane tabs.
-- ✓ **CM3.** Review: file rows, diff lines and code blocks ([#604](https://github.com/snuffish/kladler/issues/604)).
+- ✓ **CM3.** Review: file rows, diff lines and code blocks ([#604](https://github.com/snuffish-labs/moonvane/issues/604)).
   The title-line and no-top tops, the review's file rows (B2), its diff lines (B3) and the chat's code blocks (B3).
-- ✓ **CM4.** The other lists ([#605](https://github.com/snuffish/kladler/issues/605)). History, pull request, Home and
+- ✓ **CM4.** The other lists ([#605](https://github.com/snuffish-labs/moonvane/issues/605)). History, pull request, Home and
   Needs you rows (B1, B2), then the subagents, the pull request threads (B3), your own messages and the Plan pane (B2).
 
 ## Azure DevOps out of main
 
 From an architecture review on 2026-12-17 ([decision 0027](../decisions/0027-azure-devops-class-and-core-helpers.md),
-tracking issue [#565](https://github.com/snuffish/kladler/issues/565)). The PR inbox's state and orchestration move
+tracking issue [#565](https://github.com/snuffish-labs/moonvane/issues/565)). The PR inbox's state and orchestration move
 out of `src/main.ts` into one `AzureDevOps` class in `packages/azure-devops`, which main holds and passes everything
 that needs Electron. One lane, in order; each step is one PR. Done on 2026-12-17: main keeps only the parsing at the
 edge and its reactions to the class's changes.
 
 - ✓ **AD1.** Core takes the JSON-file and git-diff helpers, and the packaged app gets the workspace packages
-  ([#559](https://github.com/snuffish/kladler/issues/559)).
-- ✓ **AD2.** Move the Azure DevOps files into their package ([#560](https://github.com/snuffish/kladler/issues/560)).
-- ✓ **AD3.** The `AzureDevOps` class: lifetime, account and inbox ([#561](https://github.com/snuffish/kladler/issues/561)).
-- ✓ **AD4.** Operations on one pull request, by pull key ([#562](https://github.com/snuffish/kladler/issues/562)).
-- ✓ **AD5.** Claude's reads of pull requests through the class ([#563](https://github.com/snuffish/kladler/issues/563)).
-- ✓ **AD6.** New reviewer comments through the class ([#564](https://github.com/snuffish/kladler/issues/564)).
+  ([#559](https://github.com/snuffish-labs/moonvane/issues/559)).
+- ✓ **AD2.** Move the Azure DevOps files into their package ([#560](https://github.com/snuffish-labs/moonvane/issues/560)).
+- ✓ **AD3.** The `AzureDevOps` class: lifetime, account and inbox ([#561](https://github.com/snuffish-labs/moonvane/issues/561)).
+- ✓ **AD4.** Operations on one pull request, by pull key ([#562](https://github.com/snuffish-labs/moonvane/issues/562)).
+- ✓ **AD5.** Claude's reads of pull requests through the class ([#563](https://github.com/snuffish-labs/moonvane/issues/563)).
+- ✓ **AD6.** New reviewer comments through the class ([#564](https://github.com/snuffish-labs/moonvane/issues/564)).
 
 ## MV · Rename to MoonVane
 
-Asked for by Snuffish on 2026-12-21 in tracking issue [#808](https://github.com/snuffish/kladler/issues/808)
+Asked for by Snuffish on 2026-12-21 in tracking issue [#808](https://github.com/snuffish-labs/moonvane/issues/808)
 ([decision 0038](../decisions/0038-rename-to-moonvane.md)). Klådler becomes MoonVane: the name, the wordmark and the
 identifiers change, and the Spark and Mocka stay. One lane, in order; each step is one PR. The name on screen
 changes last, in MV4.
 
-- ✓ **MV1.** Decide the rename ([#816](https://github.com/snuffish/kladler/issues/816)).
-- ✓ **MV2.** The packages, the CLI, the env vars and the preload bridge ([#817](https://github.com/snuffish/kladler/issues/817)).
-- ✓ **MV3.** Package as MoonVane and move the profile folder once ([#818](https://github.com/snuffish/kladler/issues/818)).
-- ✓ **MV4.** Say MoonVane in the app and the docs ([#819](https://github.com/snuffish/kladler/issues/819)).
-- ✓ **MV5.** Redraw the README's pictures ([#820](https://github.com/snuffish/kladler/issues/820)).
-- **MV6.** Rename the internal identifiers that still say `kladler`: the page origin, the AG-UI event names, the DSL's
-  kit and the stored drafts' keys ([#826](https://github.com/snuffish/kladler/issues/826)).
-- **MV7.** Make the demo play again and re-record it ([#830](https://github.com/snuffish/kladler/issues/830)).
+- ✓ **MV1.** Decide the rename ([#816](https://github.com/snuffish-labs/moonvane/issues/816)).
+- ✓ **MV2.** The packages, the CLI, the env vars and the preload bridge ([#817](https://github.com/snuffish-labs/moonvane/issues/817)).
+- ✓ **MV3.** Package as MoonVane and move the profile folder once ([#818](https://github.com/snuffish-labs/moonvane/issues/818)).
+- ✓ **MV4.** Say MoonVane in the app and the docs ([#819](https://github.com/snuffish-labs/moonvane/issues/819)).
+- ✓ **MV5.** Redraw the README's pictures ([#820](https://github.com/snuffish-labs/moonvane/issues/820)).
+- ✓ **MV6.** Rename the internal names that show outside the app: the session host's process, `~/.kladler`, temp
+  files, log prefixes and event names ([#826](https://github.com/snuffish-labs/moonvane/issues/826)).
+- **MV7.** Make the demo play again and re-record it ([#830](https://github.com/snuffish-labs/moonvane/issues/830)).
 
 ## Docs
 
@@ -723,27 +723,27 @@ Snuffish on 2026-12-16. Each item is one PR.
   README that says they describe the retired standalone vc.
 - ✓ D8. Prose lint in the docs check: em-dashes and the style guide's filler words fail it. Vale only if the list
   outgrows a few words.
-- ✓ D9. A makeover of the docs, asked for by Snuffish on 2026-12-17 ([#495](https://github.com/snuffish/kladler/issues/495)).
+- ✓ D9. A makeover of the docs, asked for by Snuffish on 2026-12-17 ([#495](https://github.com/snuffish-labs/moonvane/issues/495)).
   - ✓ D9a. The README as the front door: what Klådler does, requirements, get started, install and a docs map
-    ([#496](https://github.com/snuffish/kladler/issues/496)).
+    ([#496](https://github.com/snuffish-labs/moonvane/issues/496)).
   - ✓ D9b. `architecture.md` rewritten: an overview, a diagram with every process, a *Pieces* table of one-line rows
-    and a section per area for the detail ([#497](https://github.com/snuffish/kladler/issues/497)).
+    and a section per area for the detail ([#497](https://github.com/snuffish-labs/moonvane/issues/497)).
   - ✓ D9c. How-tos for teammates' PRs, your own PR and finding things; drift in the guide fixed
-    ([#498](https://github.com/snuffish/kladler/issues/498)).
+    ([#498](https://github.com/snuffish-labs/moonvane/issues/498)).
   - ✓ D9d. Pictures from the build in every how-to: `npm run docs:screenshots` copies the PR, plan, handoff and
-    History boards too ([#502](https://github.com/snuffish/kladler/issues/502)).
+    History boards too ([#502](https://github.com/snuffish-labs/moonvane/issues/502)).
   - ✓ D9e. Diagrams for the flows the how-tos describe: a card's path, the review scopes, phases and handoffs, and the
-    loop on your own pull request ([#503](https://github.com/snuffish/kladler/issues/503)).
+    loop on your own pull request ([#503](https://github.com/snuffish-labs/moonvane/issues/503)).
   - ✓ D9f. A how-to for the keyboard, and `keys.md`'s intro cut to reference
-    ([#504](https://github.com/snuffish/kladler/issues/504)).
+    ([#504](https://github.com/snuffish-labs/moonvane/issues/504)).
   - ✓ D9g. How-tos for settings and for when something goes wrong; the glossary sorted and filled in
-    ([#505](https://github.com/snuffish/kladler/issues/505)).
+    ([#505](https://github.com/snuffish-labs/moonvane/issues/505)).
   - ✓ D9h. `development.md` tightened: a life-cycle diagram, one-line CI rows, no plan-step ids
-    ([#506](https://github.com/snuffish/kladler/issues/506)).
+    ([#506](https://github.com/snuffish-labs/moonvane/issues/506)).
   - ✓ D9i. vc's architecture and guide rewritten for life inside Klådler
-    ([#507](https://github.com/snuffish/kladler/issues/507)).
+    ([#507](https://github.com/snuffish-labs/moonvane/issues/507)).
   - ✓ D9j. Settings' Appearance and Needs you & alerts in the settings how-to, and vc's guide pictures shot again
-    inside Klådler with alt text that says what each shows ([#513](https://github.com/snuffish/kladler/issues/513)).
+    inside Klådler with alt text that says what each shows ([#513](https://github.com/snuffish-labs/moonvane/issues/513)).
 
 ## Ideas
 
@@ -763,7 +763,7 @@ Designed or discussed, not planned. Each stays out of the code until Snuffish mo
 - **DevOps area,** drawn on page *E · DevOps*: My work, Sprint board, Work item with "Start with Claude", Activity,
   Pipelines (Claude reads a failed log), and Settings › Accounts beyond the PR inbox. It builds on M3 slice 1's
   sign-in. Page F adds the first-connect flow, its error and empty states, the stand-up summary, `#` in the palette
-  (`!` for pull requests is built: [#721](https://github.com/snuffish/kladler/issues/721)), and the narrow window.
+  (`!` for pull requests is built: [#721](https://github.com/snuffish-labs/moonvane/issues/721)), and the narrow window.
 - **More ways in:** dropping a folder on the Dock icon, "New session in ▸", ⌥⌘N ✓ (CM2), the `kladler` command.
   (Setup checks, the sidebar and home drop targets, ⇧⌘O and Back to CLI moved into MM2, MM4 and H2.)
 - **Dock and menu bar, the rest:** Dock icon states ✓ (waiting, done unseen, working, idle), the Dock menu with answer

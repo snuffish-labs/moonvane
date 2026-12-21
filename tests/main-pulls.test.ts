@@ -392,7 +392,7 @@ describe("serveFeedback IPC handlers", () => {
     const pageHandlers = new Map<string, (...args: unknown[]) => unknown>();
     const openFeedback = vi.fn();
     const send = vi.fn(async () => ({ folder: "/tmp/fb", issue: null, error: null }));
-    const file = vi.fn(async () => ({ number: 1, url: "https://github.com/snuffish/kladler/issues/1" }));
+    const file = vi.fn(async () => ({ number: 1, url: "https://github.com/snuffish-labs/moonvane/issues/1" }));
     const version = async () => "MoonVane 0.1.0";
     const diagnostics = async () => "diag";
 

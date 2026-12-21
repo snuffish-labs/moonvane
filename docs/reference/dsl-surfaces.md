@@ -90,12 +90,12 @@ helpers `count()`, `empty()`, `contains()` and `lower()`. Variable roots are `$d
 
 | Tool | Role |
 | --- | --- |
-| `surface_open` | Parses and validates a `surface` block, emits `kladler.surface.open` and blocks when `wait` is true. |
-| `surface_patch` | Applies a `patch` block (`data /path = val`, `set @id.prop val`, `append @id { ... }`, `replace @id { ... }`, `remove @id`) and emits `kladler.surface.patch` and RFC-6902 `STATE_DELTA`. |
-| `surface_close` | Closes an open surface and emits `kladler.surface.close`. |
+| `surface_open` | Parses and validates a `surface` block, emits `moonvane.surface.open` and blocks when `wait` is true. |
+| `surface_patch` | Applies a `patch` block (`data /path = val`, `set @id.prop val`, `append @id { ... }`, `replace @id { ... }`, `remove @id`) and emits `moonvane.surface.patch` and RFC-6902 `STATE_DELTA`. |
+| `surface_close` | Closes an open surface and emits `moonvane.surface.close`. |
 
 Custom AG-UI event names live in `SURFACE_EVENT` (`packages/core/src/surfaces/agui-events.ts`):
-`kladler.surface.open`, `kladler.surface.patch`, `kladler.surface.close` and `kladler.surface.snapshot`. Replies and
+`moonvane.surface.open`, `moonvane.surface.patch`, `moonvane.surface.close` and `moonvane.surface.snapshot`. Replies and
 clicks go the other way as inbound `surface-reply` and `surface-action` messages (`packages/core/src/protocol.ts`),
 not as `CUSTOM` chunks; `SurfaceController.handleMessage` (`packages/core/src/surfaces/controller.ts`) hands them to the
 broker.
@@ -133,7 +133,7 @@ broker.
   declares at another value, and lists its comments, copy edits, note and carried token changes above the surface.
   Each comment and edit shows what the revision did to its element, the data it shows or anything inside it: Changed,
   Removed or Not changed. Reset tokens drops the carried token changes. History's read-only replay shows neither.
-- **Persistence.** `SessionHub` appends surface snapshots and outcomes to `~/.kladler/surfaces/<sessionId>.jsonl`
+- **Persistence.** `SessionHub` appends surface snapshots and outcomes to `~/.moonvane/surfaces/<sessionId>.jsonl`
   (override with `MOONVANE_SURFACES_DIR`, `packages/core/src/surfaces/history-store.ts`). Reopening a session rehydrates
   closed surface history; History (`src/renderer/history/HistoryView.tsx`) replays recorded surfaces in read-only mode.
 - **Reply DSL.** Blocking replies serialize with `serializeReply` (`packages/dsl/src/reply.ts`) into a `reply "<id>"`
