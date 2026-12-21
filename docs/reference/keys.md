@@ -89,6 +89,8 @@ and `⌘K` and `:` expose active-surface commands (`:stage`, `:surface-next`, `:
 | ⌘⌫ | Archive the session |
 | ↵ | Send the message |
 | ↑ ↓ | Step through messages you sent |
+| ⌘L | Focus the message box |
+| ⌘. | Stop Claude |
 
 ## Screen and changes
 

@@ -146,6 +146,8 @@ export function shortcutGroups(mac: boolean, session: readonly SessionKey[], key
         { keys: modKey(mac, "⌫"), name: "Archive the session" },
         { keys: "↵", name: "Send the message" },
         { keys: "↑ ↓", name: "Step through messages you sent" },
+        { keys: modKey(mac, "L"), name: "Focus the message box" },
+        { keys: modKey(mac, "."), name: "Stop Claude" },
         ...of(SESSION_GROUPS),
       ],
     },
