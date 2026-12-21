@@ -20,7 +20,7 @@ way to HTML or scripts ([0033](0033-agui-dsl-surfaces.md)).
   code sample would then need quoting rules of its own.
 - **Every param is required, and a call has no children.** Defaults and slots can come when a project needs them.
 - **Ids come from the call**, so two calls never clash and a comment on one names it.
-- **A macro that calls itself is an error, and calls stop at 2000 nodes.** Macros that can't call themselves always end,
+- **A macro that calls itself is an error, and calls stop at 2000 nodes and list items.** Macros that can't call themselves always end,
   so there is no separate limit on depth.
 
 ## Consequences

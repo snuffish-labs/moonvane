@@ -159,10 +159,11 @@ define "stat" params=["label", "value", "tone"] {
 In a surface or a patch, `stat label="Open" value=$data.open tone=ok` becomes that card.
 
 - **Only primitives.** A block holds one outer node, made of primitives and other macros. A macro can't have a
-  primitive's name, or call itself. Calls may add up to 2000 nodes to a surface.
+  primitive's name, or call itself. Calls may add up to 2000 nodes and list items to a surface.
 - **Params.** `$param.<name>` stands where a whole value does: an argument, a prop, an item in a list or an argument of
   an action. It can't stand inside a string. Every call names all the params, and has no children. When a param is a
-  binding, `$param.row.title` reads further into it.
+  binding, `$param.row.title` reads further into it. A param the block uses inside an `each` of its own can't be the
+  caller's `$item` or `$index`, which would name the wrong item there.
 - **Ids.** The outer node gets the call's `id`, or `stat-1`, `stat-2` and so on without one. An `id` inside the block goes
   under it: `stat-1.value`. An `option` or `part` keeps its name, so picks and mixes use the name in the block.
 - **After opening.** `packages/dsl/src/macros.ts` expands the calls before the surface is checked, so replies, Diff,

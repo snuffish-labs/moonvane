@@ -137,14 +137,68 @@ describe("macros", () => {
     );
   });
 
+  it("refuses a value that params repeat until it is too large", () => {
+    const levels = Array.from(
+      { length: 30 },
+      (_, i) => `define "m${i + 1}" params=["x"] { m${i} x=[$param.x, $param.x] }`,
+    );
+    const { diagnostics } = parseMacros(`define "m0" params=["x"] { text $param.x }\n${levels.join("\n")}`);
+    expect(diagnostics[0]?.code).toBe("macro-too-large");
+  });
+
+  it("refuses the caller's $item where the macro has a loop of its own, which would read the wrong item", () => {
+    const macros = macrosOf(`define "rows" params=["label", "items"] {
+      vstack { text $param.label; each $param.items { text $item.name } }
+    }\ndefine "titled" params=["label", "items"] { each $param.items { text $param.label } }`);
+    expect(errorsOf("each $data.g { rows label=$item.name items=$item.rows }", macros)).toEqual([]);
+    expect(errorsOf("each $data.g { titled label=$item.name items=$item.rows }", macros)).toEqual([
+      "2 invalid-macro-param",
+    ]);
+    expect(errorsOf("titled label=$data.name items=$data.rows", macros)).toEqual([]);
+  });
+
+  it("numbers a call past an id the same block writes out", () => {
+    const macros = macrosOf('define "dot" { text "x" }\ndefine "pair" { hstack { card id="dot-1"; dot } }');
+    expect(ids(open("pair", macros))).toEqual(["s", "pair-1", "pair-1.dot-1", "pair-1.dot-2"]);
+  });
+
+  const patchWith = (surface: DslNode, macros: MacroSet, dsl: string) => {
+    const { patch, diagnostics } = parsePatch(`patch "s" {\n${dsl}\n}`);
+    if (!patch) throw new Error(JSON.stringify(diagnostics));
+    return applySurfacePatch(surface, {}, patch, new Set(), macros);
+  };
+
+  it("keeps every id when a call is replaced with the same one", () => {
+    const macros = macrosOf(`${STAT}\ndefine "pair" params=["a"] {
+      hstack { stat label="A" value=$param.a; stat label="B" value=2 }
+    }\ndefine "alias" params=["a"] { pair a=$param.a }`);
+    const surface = open("pair a=1", macros);
+    const again = patchWith(surface, macros, "replace @pair-1 { pair a=2 }");
+    expect(again.diagnostics).toEqual([]);
+    expect(ids(again.surface)).toEqual(ids(surface));
+    expect(patchWith(surface, macros, "replace @pair-1 { alias a=2 }").surface.children[0]?.id).toBe("pair-1");
+  });
+
+  it("gives an option or part that replaces another the name in the macro", () => {
+    const macros = macrosOf(`define "choice" params=["name"] { option $param.name { text "x" } }
+      define "top" { part "top" { text "new" } }`);
+    const surface = open('options { option "a" { part "top" { text "old" } }\n option "b" }', macros);
+    expect(ids(patchWith(surface, macros, 'replace @a { choice name="c" }').surface)).toContain("c");
+    const part = patchWith(surface, macros, "replace @a.top { top }").surface;
+    expect(part.children[0]?.children[0]?.children[0]?.id).toBe("a.top");
+  });
+
+  it("takes a state key named as a macro in a patch", () => {
+    const macros = macrosOf(STAT);
+    const res = patchWith(open('state id="st" { tab="a" }', macros), macros, 'append @st { stat="all" }');
+    expect(res.diagnostics).toEqual([]);
+    expect(res.surface.children[0]?.children.map((n) => n.kind)).toEqual(["tab", "stat"]);
+  });
+
   it("lets a patch append and replace with calls, and never gives out an id twice", () => {
     const macros = macrosOf(STAT);
     const surface = open('stat label="A" value=1\nstat label="B" value=2', macros);
-    const patched = (dsl: string) => {
-      const { patch, diagnostics } = parsePatch(`patch "s" {\n${dsl}\n}`);
-      if (!patch) throw new Error(JSON.stringify(diagnostics));
-      return applySurfacePatch(surface, {}, patch, new Set(), macros);
-    };
+    const patched = (dsl: string) => patchWith(surface, macros, dsl);
     const res = patched(
       'remove @stat-1\nappend @s { stat label="C" value=3 }\nreplace @stat-2 { stat label="B2" value=4 }',
     );

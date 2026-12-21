@@ -12,7 +12,7 @@ import type {
 } from "./ast.js";
 import { expandMacros, type MacroSet, NO_MACROS } from "./macros.js";
 import { parseDsl } from "./parser.js";
-import { explicitNodeId, validateSurface, walkTree } from "./schema.js";
+import { explicitNodeId, PRIMITIVE_SPECS, validateSurface, walkTree } from "./schema.js";
 
 const BLOCKED_KEYS: ReadonlySet<string> = new Set(["__proto__", "constructor", "prototype"]);
 
@@ -335,17 +335,27 @@ function applyNodeOp(hit: DslNode, op: NodeOp): DslNode | null {
   return null;
 }
 
-/** Expands the macro calls an op brings in. A call that replaces a node takes over its id, as any other node does. */
-function expandOp(op: NodeOp, macros: MacroSet, taken: Iterable<string>): { op: NodeOp; diagnostics: Diagnostic[] } {
-  if (op.op === "append") {
-    const { nodes, diagnostics } = expandMacros(op.nodes, macros, taken);
+/** Expands the macro calls that `op` puts in `hit`, or in its place. */
+function expandOp(
+  op: NodeOp,
+  hit: DslNode,
+  macros: MacroSet,
+  surface: DslNode,
+  retired: ReadonlySet<string>,
+): { op: NodeOp; diagnostics: Diagnostic[] } {
+  // What goes in a `state` or `tokens` block is names and values, which may be called what a macro is.
+  if (op.op === "append" && !PRIMITIVE_SPECS[hit.kind]?.freeform) {
+    const { nodes, diagnostics } = expandMacros(op.nodes, macros, [...idsIn(surface), ...retired]);
     return { op: { ...op, nodes }, diagnostics };
   }
-  if (op.op !== "replace") return { op, diagnostics: [] };
-  const id: DslValue = { kind: "string", value: op.target };
-  const call = macros.has(op.node.kind) ? { ...op.node, props: { id, ...op.node.props } } : op.node;
-  const { nodes, diagnostics } = expandMacros([call], macros, taken);
-  return { op: { ...op, node: nodes[0] ?? op.node }, diagnostics };
+  if (op.op === "replace") {
+    // The ids in the old node are free again, so the same call gets the same ids inside it.
+    const old = idsIn(hit);
+    const others = [...idsIn(surface)].filter((id) => !old.has(id));
+    const { nodes, diagnostics } = expandMacros([op.node], macros, [...others, ...retired], hit.id);
+    return { op: { ...op, node: nodes[0] ?? op.node }, diagnostics };
+  }
+  return { op, diagnostics: [] };
 }
 
 function idsIn(surface: DslNode): Set<string> {
@@ -406,14 +416,19 @@ export function applySurfacePatch(
       applied += 1;
       continue;
     }
-    const expanded = expandOp(op, macros, [...idsIn(nextSurface), ...retired]);
-    const res = updateNodeInTree(nextSurface, op.target, (hit) => applyNodeOp(hit, expanded.op));
+    const macroErrors: Diagnostic[] = [];
+    const before = nextSurface;
+    const res = updateNodeInTree(before, op.target, (hit) => {
+      const expanded = expandOp(op, hit, macros, before, retired);
+      macroErrors.push(...expanded.diagnostics);
+      return applyNodeOp(hit, expanded.op);
+    });
     if (!res.matched || !res.node) {
       missing.push(op.target);
       continue;
     }
     const checked = validatePatched(res.node, surface.id, retired);
-    checked.diagnostics.unshift(...expanded.diagnostics);
+    checked.diagnostics.unshift(...macroErrors);
     if (checked.diagnostics.length > 0) {
       // Go on from the surface before this op, so Claude hears what is wrong with every op at once.
       diagnostics.push(...checked.diagnostics);

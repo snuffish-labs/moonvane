@@ -30,39 +30,61 @@ type ExpandCtx = {
   diagnostics: Diagnostic[];
   /** Ids no call may get by itself. */
   taken: Set<string>;
-  nodes: number;
+  /** The nodes made so far, and the values in lists and actions that params repeated. */
+  size: number;
 };
 
-type MacroArgs = ReadonlyMap<string, DslValue>;
+/** One call being filled in: its values, the id its own ids go under, and where it is in the source. */
+type Fill = { macro: string; args: ReadonlyMap<string, DslValue>; id: string; span: Span | null };
 
-function fillValue(ctx: ExpandCtx, val: DslValue, args: MacroArgs, span: Span): DslValue {
-  if (val.kind === "list") return { ...val, items: val.items.map((v) => fillValue(ctx, v, args, span)) };
-  if (val.kind === "call") return { ...val, args: val.args.map((v) => fillValue(ctx, v, args, span)) };
+const NULL_VALUE: DslValue = { kind: "null" };
+
+function valuesIn(val: DslValue): DslValue[] {
+  if (val.kind === "list") return [val, ...val.items.flatMap(valuesIn)];
+  if (val.kind === "call") return [val, ...val.args.flatMap(valuesIn)];
+  return [val];
+}
+
+const isLoopVar = (val: DslValue): boolean => val.kind === "var" && (val.root === "item" || val.root === "index");
+
+function fillValue(ctx: ExpandCtx, val: DslValue, fill: Fill, at: Span, inEach: boolean): DslValue {
+  if (val.kind === "list") return { ...val, items: val.items.map((v) => fillValue(ctx, v, fill, at, inEach)) };
+  if (val.kind === "call") return { ...val, args: val.args.map((v) => fillValue(ctx, v, fill, at, inEach)) };
   if (val.kind !== "var" || val.root !== "param") return val;
   const [name = "", ...path] = val.path;
-  const arg = args.get(name);
-  if (!arg) return val;
+  const arg = fill.args.get(name);
+  if (!arg || ctx.size > MAX_EXPANDED_NODES) return NULL_VALUE;
+  const fail = (message: string): DslValue => {
+    report(ctx.diagnostics, "invalid-macro-param", message, at);
+    return NULL_VALUE;
+  };
+  const values = valuesIn(arg);
+  ctx.size += values.length - 1;
+  if (inEach && values.some(isLoopVar)) {
+    return fail(`'${name}' can't be $item or $index: '${fill.macro}' uses it in an each of its own, with other items`);
+  }
   if (path.length === 0) return arg;
   if (arg.kind === "var") return { ...arg, path: [...arg.path, ...path] };
-  const wanted = `$param.${val.path.join(".")}`;
-  report(ctx.diagnostics, "invalid-macro-param", `'${name}' must be a binding like $data.x: ${wanted} reads it`, span);
-  return { kind: "null" };
+  return fail(`'${name}' must be a binding like $data.x: '${fill.macro}' reads $param.${val.path.join(".")}`);
 }
 
 /** The macro's body with the call's values in it, and its ids under the call's, so two calls never share one. */
-function fillNode(ctx: ExpandCtx, node: DslNode, args: MacroArgs, id: string, span: Span | null): DslNode {
-  ctx.nodes += 1;
-  const at = span ?? node.span;
+function fillNode(ctx: ExpandCtx, node: DslNode, fill: Fill, inEach = false): DslNode {
+  ctx.size += 1;
+  const at = fill.span ?? node.span;
   const props = Object.fromEntries(
-    Object.entries(node.props).map(([key, val]) => [key, fillValue(ctx, val, args, at)]),
+    Object.entries(node.props).map(([key, val]) => [key, fillValue(ctx, val, fill, at, inEach)]),
   );
   const own = asTextValue(props.id);
-  if (own) props.id = { kind: "string", value: `${id}.${own}` };
+  if (own) {
+    props.id = { kind: "string", value: `${fill.id}.${own}` };
+    ctx.taken.add(`${fill.id}.${own}`);
+  }
   return {
     ...node,
-    args: node.args.map((val) => fillValue(ctx, val, args, at)),
+    args: node.args.map((val) => fillValue(ctx, val, fill, at, inEach)),
     props,
-    children: node.children.map((child) => fillNode(ctx, child, args, id, span)),
+    children: node.children.map((child) => fillNode(ctx, child, fill, inEach || node.kind === "each")),
     span: at,
   };
 }
@@ -91,66 +113,73 @@ function checkCall(ctx: ExpandCtx, call: DslNode, macro: Macro, stack: readonly 
 /** Stands in for a call that can't be expanded, so the surface's check doesn't also call it an unknown primitive. */
 const failed = (call: DslNode): DslNode => ({ kind: "vstack", args: [], props: {}, children: [], span: call.span });
 
-function openCall(
-  ctx: ExpandCtx,
-  call: DslNode,
-  macro: Macro,
-  scope: string,
-  stack: readonly string[],
-  span: Span | null,
-): DslNode {
-  if (!checkCall(ctx, call, macro, stack) || ctx.nodes > MAX_EXPANDED_NODES) return failed(call);
+type Place = {
+  /** The id of the call this one is inside, or "". */
+  scope: string;
+  /** The macros this call is inside. */
+  stack: readonly string[];
+  /** The id of the node a patch replaces with this call: `applySurfacePatch` gives it to the result. */
+  carriedId?: string | undefined;
+};
+
+function autoId(ctx: ExpandCtx, name: string, scope: string): string {
+  const base = `${scope ? `${scope}.` : ""}${name}`;
+  let n = 1;
+  while (ctx.taken.has(`${base}-${n}`)) n += 1;
+  return `${base}-${n}`;
+}
+
+function openCall(ctx: ExpandCtx, call: DslNode, macro: Macro, place: Place, span: Span | null): DslNode {
+  if (!checkCall(ctx, call, macro, place.stack) || ctx.size > MAX_EXPANDED_NODES) return failed(call);
   const given = asTextValue(call.props.id);
-  let id = given ?? "";
-  for (let n = 1; !id; n += 1) {
-    const auto = `${scope ? `${scope}.` : ""}${macro.name}-${n}`;
-    if (!ctx.taken.has(auto)) id = auto;
-  }
+  const id = given ?? place.carriedId ?? autoId(ctx, macro.name, place.scope);
   ctx.taken.add(id);
-  const root = fillNode(ctx, macro.body, new Map(Object.entries(call.props)), id, span);
-  if (ctx.nodes > MAX_EXPANDED_NODES) {
-    report(ctx.diagnostics, "macro-too-large", `Macros make more than ${MAX_EXPANDED_NODES} nodes here`, call.span);
+  const args = new Map(Object.entries(call.props));
+  const root = fillNode(ctx, macro.body, { macro: macro.name, args, id, span });
+  if (ctx.size > MAX_EXPANDED_NODES) {
+    const message = `Macros make more than ${MAX_EXPANDED_NODES} nodes and list items here`;
+    report(ctx.diagnostics, "macro-too-large", message, call.span);
     return failed(call);
   }
   // An option or a part keeps the name the body gives it: picks, mixes and `recommend` use it.
-  if (given || (!ctx.macros.has(root.kind) && explicitNodeId(root) === null)) {
-    root.props.id = { kind: "string", value: id };
-  }
-  return expandNode(ctx, root, id, [...stack, macro.name]);
+  const unnamed = !place.carriedId && !ctx.macros.has(root.kind) && explicitNodeId(root) === null;
+  if (given || unnamed) root.props.id = { kind: "string", value: id };
+  const carriedId = given ? undefined : place.carriedId;
+  return expandNode(ctx, root, { scope: id, stack: [...place.stack, macro.name], carriedId });
 }
 
-function expandNode(ctx: ExpandCtx, node: DslNode, scope: string, stack: readonly string[]): DslNode {
+function expandNode(ctx: ExpandCtx, node: DslNode, place: Place): DslNode {
   const macro = ctx.macros.get(node.kind);
-  if (macro) return openCall(ctx, node, macro, scope, stack, node.span);
+  if (macro) return openCall(ctx, node, macro, place, node.span);
   // The children of `state` and `tokens` are names and values, which may be called what a macro is.
   if (PRIMITIVE_SPECS[node.kind]?.freeform) return node;
-  return { ...node, children: node.children.map((child) => expandNode(ctx, child, scope, stack)) };
+  const inside: Place = { scope: place.scope, stack: place.stack };
+  return { ...node, children: node.children.map((child) => expandNode(ctx, child, inside)) };
 }
 
 /**
  * Replaces each macro call in `nodes` with the macro's body. What comes out has the call's place in the source, so an
- * error in it points at what Claude wrote. A call without an id gets one that is not in `takenIds`.
+ * error in it points at what Claude wrote. A call without an id gets one that is not in `takenIds`; one that replaces
+ * a node passes that node's id as `carriedId`, for the ids inside it.
  */
 export function expandMacros(
   nodes: readonly DslNode[],
   macros: MacroSet,
   takenIds: Iterable<string> = [],
+  carriedId?: string,
 ): { nodes: DslNode[]; diagnostics: Diagnostic[] } {
   if (macros.size === 0) return { nodes: [...nodes], diagnostics: [] };
-  const ctx: ExpandCtx = { macros, diagnostics: [], taken: new Set(takenIds), nodes: 0 };
+  const ctx: ExpandCtx = { macros, diagnostics: [], taken: new Set(takenIds), size: 0 };
   for (const node of nodes) {
     walkTree(node, (n) => {
       const id = explicitNodeId(n);
       if (id) ctx.taken.add(id);
     });
   }
-  return { nodes: nodes.map((node) => expandNode(ctx, node, "", [])), diagnostics: ctx.diagnostics };
-}
-
-function valuesIn(val: DslValue): DslValue[] {
-  if (val.kind === "list") return [val, ...val.items.flatMap(valuesIn)];
-  if (val.kind === "call") return [val, ...val.args.flatMap(valuesIn)];
-  return [val];
+  return {
+    nodes: nodes.map((node) => expandNode(ctx, node, { scope: "", stack: [], carriedId })),
+    diagnostics: ctx.diagnostics,
+  };
 }
 
 function checkParamUse(body: DslNode, params: readonly string[], diagnostics: Diagnostic[]): void {
@@ -204,13 +233,13 @@ function readMacro(node: DslNode, macros: MacroSet, diagnostics: Diagnostic[]): 
 
 /** Opens a macro with its own params still in it, and checks the result as part of a surface. */
 function checkMacro(macro: Macro, macros: MacroSet, diagnostics: Diagnostic[]): void {
-  const ctx: ExpandCtx = { macros, diagnostics, taken: new Set(), nodes: 0 };
+  const ctx: ExpandCtx = { macros, diagnostics, taken: new Set(), size: 0 };
   const { span } = macro.body;
   const props = Object.fromEntries(
     macro.params.map((name): [string, DslValue] => [name, { kind: "var", root: "param", path: [name] }]),
   );
   const call: DslNode = { kind: macro.name, args: [], props, children: [], span };
-  const opened = openCall(ctx, call, macro, "", [], null);
+  const opened = openCall(ctx, call, macro, { scope: "", stack: [] }, null);
   // Which feeds there are is up to the surface that calls it, so a refresh() is fine here.
   const feeds: DslValue = { kind: "list", items: FEED_NAMES.map((value) => ({ kind: "string", value })) };
   const surface: DslNode = { kind: "surface", args: [], props: { feeds }, children: [opened], span };
