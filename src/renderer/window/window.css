@@ -26,7 +26,7 @@ body,
   font: var(--text-base) / var(--leading-base) var(--font-ui);
 }
 
-/* The window is moved by its title bar: the system's own bar is hidden (hiddenInset on macOS). */
+/* The window is moved by its title bar: the system's own bar is hidden (hiddenInset on macOS, frameless elsewhere). */
 .kd-titlebar {
   --titlebar-inset: var(--space-4);
   grid-area: title;
@@ -42,8 +42,77 @@ body,
 .kd-titlebar[data-inset] {
   --titlebar-inset: calc(var(--space-4) + var(--space-16));
 }
-.kd-titlebar button {
+/* Off macOS Klådler draws the traffic lights inside the bar, matching macOS's 16px inset and sidebar alignment. */
+.kd-titlebar:has(.kd-traffic) {
+  --titlebar-inset: calc(var(--space-4) + 3 * var(--ring-sm) + 2 * var(--space-2) + var(--space-3));
+  padding-left: var(--space-4);
+}
+.kd-titlebar button,
+.kd-traffic {
   -webkit-app-region: no-drag;
+}
+.kd-traffic {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-inline-size: 0;
+}
+.kd-traffic-btn {
+  position: relative;
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  width: var(--ring-sm);
+  height: var(--ring-sm);
+  padding: 0;
+  border: var(--rule) solid transparent;
+  border-radius: var(--radius-full);
+  color: var(--traffic-glyph);
+  cursor: pointer;
+}
+/* Expand hit target into the surrounding gap without moving the 12px dots or their focus outlines. */
+.kd-traffic-btn::after {
+  content: "";
+  position: absolute;
+  inset: calc(-1 * var(--space-1));
+}
+.kd-traffic-glyph {
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+}
+.kd-traffic:hover .kd-traffic-glyph,
+.kd-traffic:focus-within .kd-traffic-glyph {
+  opacity: 1;
+}
+.kd-traffic-close {
+  border-color: var(--traffic-close-edge);
+  background: var(--traffic-close);
+}
+.kd-traffic-close:active {
+  background: var(--traffic-close-edge);
+}
+.kd-traffic-minimize {
+  border-color: var(--traffic-minimize-edge);
+  background: var(--traffic-minimize);
+}
+.kd-traffic-minimize:active {
+  background: var(--traffic-minimize-edge);
+}
+.kd-traffic-maximize {
+  border-color: var(--traffic-maximize-edge);
+  background: var(--traffic-maximize);
+}
+.kd-traffic-maximize:active {
+  background: var(--traffic-maximize-edge);
+}
+.kd-traffic[data-unfocused]:not(:hover):not(:focus-within) .kd-traffic-btn {
+  border-color: var(--traffic-idle-edge);
+  background: var(--traffic-idle);
 }
 /* As wide as the sidebar under it, so the breadcrumb starts over the selected view. */
 .kd-titlebar-name {

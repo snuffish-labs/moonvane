@@ -127,6 +127,7 @@ const bridge: KladlerBridge = {
   },
   openSettings: (find) => ipcRenderer.invoke("settings:open", find),
   toggleTheme: () => ipcRenderer.invoke("theme:toggle"),
+  controlWindow: (action) => ipcRenderer.invoke("window:control", action),
   history: {
     list: () => ipcRenderer.invoke("history:list"),
     screens: () => ipcRenderer.invoke("history:screens"),

@@ -6,6 +6,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { TrayEntry } from "./alerts.js";
 import { type ContextParams, contextMenuFor } from "./context-menu.js";
+import type { WindowControlAction } from "./ipc.js";
 import { type Log, shownWith, withErrorId } from "./log.js";
 import {
   onWindowClose,
@@ -56,6 +57,7 @@ export interface WindowCreationOptions {
   title?: string;
   show: boolean;
   frame?: boolean;
+  autoHideMenuBar?: boolean;
   resizable?: boolean;
   skipTaskbar?: boolean;
   alwaysOnTop?: boolean;
@@ -122,10 +124,15 @@ export interface WindowHandle {
   loadURL(url: string): Promise<void>;
   isDestroyed(): boolean;
   isMinimized(): boolean;
+  isMaximized(): boolean;
+  minimize(): void;
+  maximize(): void;
+  unmaximize(): void;
   restore(): void;
   show(): void;
   hide(): void;
   focus(): void;
+  close(): void;
   destroy(): void;
   getBounds(): WindowRect;
   setPosition(x: number, y: number): void;
@@ -521,10 +528,11 @@ export class MainWindows<Win extends WindowHandle = WindowHandle, MenuHandle = u
       height: 900,
       title: "Klådler",
       show: false,
-      // Klådler draws its own title bar (plan step 2b); on macOS the traffic lights sit inside its 40px bar.
+      // Klådler draws its own title bar (plan step 2b): on macOS the native traffic lights sit inside its 40px bar;
+      // elsewhere the window is frameless with its menu bar hidden so Klådler draws the same bar and traffic lights.
       ...(this.deps.platform === "darwin"
         ? { titleBarStyle: "hiddenInset" as const, trafficLightPosition: { x: 16, y: 14 } }
-        : {}),
+        : { frame: false, autoHideMenuBar: true }),
       webPreferences: {
         preload: this.deps.preloads.main,
         contextIsolation: true,
@@ -556,6 +564,23 @@ export class MainWindows<Win extends WindowHandle = WindowHandle, MenuHandle = u
     this.notifyWindows();
     this.loadWindow(w, url, "Klådler's window didn't load", "loading the window's page");
     return w;
+  }
+
+  /** Runs a window-chrome action on the main window for platforms where Klådler draws the traffic lights. */
+  controlMainWindow(action: WindowControlAction): void {
+    if (!this.main || this.main.isDestroyed()) return;
+    switch (action) {
+      case "close":
+        this.main.close();
+        break;
+      case "minimize":
+        this.main.minimize();
+        break;
+      case "maximize":
+        if (this.main.isMaximized()) this.main.unmaximize();
+        else this.main.maximize();
+        break;
+    }
   }
 
   showWindow(): void {

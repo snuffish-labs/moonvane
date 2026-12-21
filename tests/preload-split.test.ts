@@ -118,6 +118,7 @@ const PRIVILEGED_TOP_KEYS = [
   "openAt",
   "openSettings",
   "toggleTheme",
+  "controlWindow",
   "claudeDefaultMode",
   "claudeDefaultModel",
   "history",

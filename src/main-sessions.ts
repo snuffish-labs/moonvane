@@ -8,7 +8,7 @@ import { buildSdkEnv, loadToken } from "@kladler/core/env";
 import { historyPreview, listHistory, recentFolders, SESSION_ID, searchHistory } from "@kladler/core/history";
 import type { StoredSession } from "@kladler/core/protocol";
 import { summarizeSurfaceHistory } from "@kladler/core/surface-history";
-import type { PastDecision, PastScreen, PastSession } from "./ipc.js";
+import type { PastDecision, PastScreen, PastSession, WindowControlAction } from "./ipc.js";
 import type { Log } from "./log.js";
 import { FIND_MAX } from "./main-settings.js";
 import type { Plans } from "./plans.js";
@@ -56,9 +56,10 @@ const HISTORY_PREVIEW = "history:preview";
 const HISTORY_ARCHIVED = "history:archived";
 const HISTORY_ARCHIVE = "history:archive";
 const HISTORY_PLANS = "history:plans";
-/** The palette's Open Settings and the title bar's light/dark toggle. */
+/** The palette's Open Settings, the title bar's light/dark toggle and window controls. */
 const SETTINGS_OPEN = "settings:open";
 const THEME_TOGGLE = "theme:toggle";
+const WINDOW_CONTROL = "window:control";
 /** The Review tab's diffs (src/ipc.ts's ReviewBridge). */
 const REVIEW_DIFF = "review:diff";
 const REVIEW_DONE = "review:done";
@@ -150,6 +151,11 @@ export function parseReviewOpenArg(
   return { sessionId, path, line: parsedLine };
 }
 
+function parseWindowControl(action: unknown): WindowControlAction {
+  if (action === "close" || action === "minimize" || action === "maximize") return action;
+  throw new Error("Klådler got a window control request it can't read.");
+}
+
 /** The folders past sessions ran in that still exist: git can't find the repository of a deleted one. */
 export function foldersOf(past: readonly StoredSession[], exists: (path: string) => boolean = existsSync): string[] {
   return past.map((s) => s.cwd).filter((cwd) => exists(cwd));
@@ -192,6 +198,7 @@ export interface MainSessionsDeps<
   flushNeedsYou: (sessionId: string) => Promise<void>;
   pickFolder: () => Promise<string | null>;
   openSettings: (find?: string) => void;
+  controlWindow: (action: WindowControlAction) => void;
   openExternal: (url: string) => Promise<void>;
   settings: {
     openAt: () => OpenAt;
@@ -249,6 +256,7 @@ export function serveSessions<
     flushNeedsYou,
     pickFolder,
     openSettings,
+    controlWindow,
     openExternal,
     settings,
     sessionHostPath,
@@ -396,6 +404,7 @@ export function serveSessions<
   handle(SETUP_CHECKS, currentSetupChecks);
   handle(SETTINGS_OPEN, (find) => openSettings(parseSettingsFind(find)));
   handle(THEME_TOGGLE, () => settings.toggleTheme());
+  handle(WINDOW_CONTROL, (action) => controlWindow(parseWindowControl(action)));
   // The session menu's Reset: read each time, since the CLI or Settings may have changed the files.
   handle(CLAUDE_MODE, (cwd) => settings.defaultMode(knownFolders.check(cwd, home)));
   handle(CLAUDE_MODEL, () => {
