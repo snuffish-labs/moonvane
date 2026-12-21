@@ -757,6 +757,16 @@ describe("a session that is starting", () => {
       const pane = page.locator(".kd-plan-pane");
       await pane.waitFor();
       await page.screenshot({ path: resolve(shots, `window-session-starting-plan-${mode}.png`) });
+      // Beside the pane the view is narrower than the card's own width, so the card keeps the view's inset either side.
+      const [box, over, inset] = await Promise.all([
+        view.boundingBox(),
+        card.boundingBox(),
+        // --space-6, resolved: the card's padding is the same token.
+        card.evaluate((el) => Number.parseFloat(getComputedStyle(el).paddingLeft)),
+      ]);
+      if (!box || !over) throw new Error("the starting session view isn't shown");
+      expect(over.x - box.x).toBeCloseTo(inset, 0);
+      expect(box.x + box.width - (over.x + over.width)).toBeCloseTo(inset, 0);
       // Each handoff the sheet asks main for, counted as it is asked, so a key that did nothing shows at once.
       await page.evaluate(`{
         window.handoffWrites = 0;
