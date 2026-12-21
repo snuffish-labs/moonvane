@@ -874,7 +874,10 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
     keys: ["Meta+Shift+p"],
     open: async (p) => {
       await p.getByRole("button", { name: "Start review" }).click();
-      await p.getByText("Nit: name it enqueueRetry so it reads as a side effect.").waitFor();
+      await p
+        .getByRole("region", { name: "Thread 7" })
+        .getByText("Nit: name it enqueueRetry so it reads as a side effect.")
+        .waitFor();
     },
     data: {
       past,
