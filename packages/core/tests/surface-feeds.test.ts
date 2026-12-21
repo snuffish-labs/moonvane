@@ -75,7 +75,7 @@ describe("gitStatus", () => {
     writeFileSync(join(cwd, "a file.txt"), "ours\n");
     git(cwd, "commit", "-qam", "ours");
     git(cwd, "checkout", "-q", "--detach");
-    expect(() => execFileSync("git", ["-C", cwd, "merge", "-q", "other"], { stdio: "ignore" })).toThrow();
+    expect(() => git(cwd, "merge", "-q", "other")).toThrow();
     rmSync(join(cwd, "b.txt"));
 
     expect(await gitStatus(cwd)).toEqual({
