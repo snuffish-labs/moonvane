@@ -8,7 +8,9 @@ import {
   buildOptions,
   modelOptions,
   type QueryFn,
+  rateLimitReading,
   settingSourcesFor,
+  sumModelUsage,
   type UsageUpdate,
 } from "../src/agent.js";
 import { buildSdkEnv, STRIPPED_CREDENTIALS } from "../src/env.js";
@@ -64,7 +66,11 @@ function fakeQuery(opts: {
       accountInfo: async () => opts.account ?? { tokenSource: "CLAUDE_CODE_OAUTH_TOKEN", apiProvider: "firstParty" },
       interrupt: async () => {
         calls.interrupted++;
+        if (opts.refuse) throw new Error("refused");
         return undefined;
+      },
+      stopTask: async (taskId: string) => {
+        calls.control.push(["stopTask", taskId]);
       },
       close: () => {
         calls.closed = true;
@@ -523,5 +529,139 @@ describe("agent.ts session controls", () => {
     const plain = buildOptions(config({ model: null, effort: null }));
     expect(plain).not.toHaveProperty("model");
     expect(plain).not.toHaveProperty("effort");
+  });
+});
+
+describe("agent.ts usage readings", () => {
+  it("reads a rate limit's utilization of 1 or less as a fraction, anything above as a percentage", () => {
+    const read = (utilization: number) => rateLimitReading({ status: "allowed", utilization }).utilization;
+    expect(read(0.42)).toBe(42);
+    expect(read(1)).toBe(100);
+    expect(read(63.6)).toBe(64);
+    expect(read(0)).toBe(0);
+  });
+
+  it("keeps the window, status and reset time, and calls an unnamed window 'plan'", () => {
+    expect(rateLimitReading({ status: "allowed_warning", rateLimitType: "five_hour", resetsAt: 1_800 })).toEqual({
+      window: "five_hour",
+      utilization: null,
+      resetsAt: 1_800,
+      status: "allowed_warning",
+    });
+    expect(rateLimitReading({ status: "rejected" })).toMatchObject({ window: "plan", resetsAt: null });
+  });
+
+  it("adds up the tokens of every model the session used", () => {
+    const usage = (n: number) => ({
+      inputTokens: n,
+      outputTokens: n * 2,
+      cacheReadInputTokens: n * 3,
+      cacheCreationInputTokens: n * 4,
+    });
+    const models = { opus: usage(10), haiku: usage(1), idle: {} };
+    expect(sumModelUsage(models as unknown as Parameters<typeof sumModelUsage>[0])).toEqual({
+      input: 11,
+      output: 22,
+      cacheRead: 33,
+      cacheWrite: 44,
+    });
+    expect(sumModelUsage(undefined)).toEqual({ input: 0, output: 0, cacheRead: 0, cacheWrite: 0 });
+  });
+
+  it("reports the model at init, each rate limit, and cost, tokens and turn count with every result", async () => {
+    const message = (m: object) => m as unknown as SDKMessage;
+    const turnEnd = (cost: number, ms: number) =>
+      message({
+        ...result,
+        total_cost_usd: cost,
+        duration_ms: ms,
+        modelUsage: { opus: { inputTokens: 5, outputTokens: 7 } },
+      });
+    const q = scriptedQuery([
+      [
+        message({ ...init("none"), model: "claude-opus-5-5" }),
+        message({ type: "rate_limit_event", rate_limit_info: { status: "allowed", utilization: 0.5 } }),
+        turnEnd(0.25, 900),
+      ],
+      [turnEnd(0.75, 400)],
+    ]);
+    const usage: UsageUpdate[] = [];
+    const agent = new Agent(config(), { ...events(), onUsage: (u) => usage.push(u) }, q.fn);
+    await agent.start();
+    agent.send("a");
+    agent.send("b");
+    await vi.waitFor(() => expect(usage.filter((u) => u.fields?.turns)).toHaveLength(2));
+
+    expect(usage).toContainEqual({ fields: { model: "claude-opus-5-5" } });
+    expect(usage).toContainEqual({
+      rateLimit: { window: "plan", utilization: 50, resetsAt: null, status: "allowed" },
+    });
+    const tokens = { input: 5, output: 7, cacheRead: 0, cacheWrite: 0 };
+    expect(usage.filter((u) => u.fields?.turns).map((u) => u.fields)).toEqual([
+      { costUsd: 0.25, tokens, turns: 1, lastTurnMs: 900 },
+      { costUsd: 0.75, tokens, turns: 2, lastTurnMs: 400 },
+    ]);
+  });
+
+  it("reads the context again after a result, as the turn filled it further", async () => {
+    let asked = 0;
+    const q = scriptedQuery([[init("none"), { ...result, modelUsage: {} } as SDKMessage]]);
+    const fn: QueryFn = (params) =>
+      Object.assign(q.fn(params), {
+        getContextUsage: async () => ({ model: "m", totalTokens: ++asked, rawMaxTokens: 100, percentage: asked }),
+      });
+    const usage: UsageUpdate[] = [];
+    const agent = new Agent(config(), { ...events(), onUsage: (u) => usage.push(u) }, fn);
+    await agent.start();
+    agent.send("a");
+    await vi.waitFor(() => expect(usage.flatMap((u) => u.fields?.context?.tokens ?? [])).toEqual([1, 2]));
+  });
+});
+
+describe("agent.ts interrupt, stopTask and append", () => {
+  async function started(opts: Parameters<typeof fakeQuery>[0] = {}) {
+    const { fn, calls } = fakeQuery(opts);
+    const ev = events();
+    const agent = new Agent(config(), ev, fn);
+    await agent.start();
+    return { agent, calls, ev };
+  }
+
+  it("a CLI that refuses the interrupt does not fail the Stop", async () => {
+    const { agent, calls } = await started({ refuse: true });
+    agent.send("hello");
+    await expect(agent.interrupt()).resolves.toBeUndefined();
+    expect(calls.interrupted).toBe(1);
+  });
+
+  it("asks nothing of a closed session, even one closed mid-turn", async () => {
+    const { agent, calls } = await started();
+    agent.send("hello");
+    agent.close();
+    await agent.interrupt();
+    expect(calls.interrupted).toBe(0);
+  });
+
+  it("stops the one task by its id, and says so when Claude Code has stopped", async () => {
+    const { agent, calls } = await started();
+    await agent.stopTask("task-7");
+    expect(calls.control).toEqual([["stopTask", "task-7"]]);
+    agent.close();
+    await expect(agent.stopTask("task-8")).rejects.toThrow(/stopped/);
+    expect(calls.control).toHaveLength(1);
+  });
+
+  it("appends a message that asks for no answer: no run, not busy, under the given uuid", async () => {
+    const { agent, calls, ev } = await started();
+    agent.append("! ls output", "11111111-2222-3333-4444-555555555555");
+    await vi.waitFor(() => expect(calls.inputs).toHaveLength(1));
+    expect(calls.inputs[0]).toMatchObject({
+      message: { role: "user", content: "! ls output" },
+      shouldQuery: false,
+      uuid: "11111111-2222-3333-4444-555555555555",
+    });
+    expect(ev.log.filter((l) => l.startsWith("busy:") || l.startsWith("chunk:"))).toEqual([]);
+    agent.close();
+    expect(() => agent.append("late")).toThrow(/stopped/);
   });
 });
