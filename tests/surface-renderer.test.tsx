@@ -172,6 +172,65 @@ describe("SurfaceRenderer", () => {
     expect(container.querySelector('[data-node-id="t2"]')?.getAttribute("data-diff")).toBe("added");
   });
 
+  describe("a revision whose bound $data changed", () => {
+    const v1 = parseAndValidateSurface(`surface "snip" title="Snip" wait=true {
+      code id="changed" lang=ts value=$data.changed
+      code id="same" lang=ts value=$data.same
+      each in=$data.rows { text id="row" $item.name }
+    }`).surface!;
+    const v2 = parseAndValidateSurface(`surface "snip-v2" title="Snip" replaces="snip" wait=true {
+      code id="changed" lang=ts value=$data.changed
+      code id="same" lang=ts value=$data.same
+      each in=$data.rows { text id="row" $item.name }
+    }`).surface!;
+    const previousData = { changed: "const a = 1;", same: "const b = 2;", rows: [{ name: "one" }] };
+    const data = { changed: "const a = 2;", same: "const b = 2;", rows: [{ name: "uno" }] };
+
+    it("marks a node changed in Diff when the data it shows changed, and not when it didn't", () => {
+      const { container } = render(
+        <SurfaceRenderer surface={v2} data={data} previousSurface={v1} previousData={previousData} />,
+      );
+      fireEvent.click(screen.getByRole("button", { name: "Diff" }));
+      const diffOf = (id: string) => container.querySelector(`[data-node-id="${id}"]`)?.getAttribute("data-diff");
+      expect(diffOf("changed")).toBe("changed");
+      expect(diffOf("same")).toBeNull();
+      expect(diffOf("row")).toBe("changed");
+    });
+
+    it("shows the previous data in Previous", () => {
+      render(<SurfaceRenderer surface={v2} data={data} previousSurface={v1} previousData={previousData} />);
+      fireEvent.click(screen.getByRole("button", { name: "Previous" }));
+      expect(screen.getByText("one")).toBeTruthy();
+      expect(screen.queryByText("uno")).toBeNull();
+    });
+
+    it("says Changed for a comment on a node whose data changed", () => {
+      const previousReply = {
+        surfaceId: "snip",
+        comments: [
+          { target: "changed:1", note: "Bump it" },
+          { target: "same", note: "Fine" },
+        ],
+      };
+      render(
+        <SurfaceRenderer
+          surface={v2}
+          data={data}
+          previousSurface={v1}
+          previousData={previousData}
+          previousReply={previousReply}
+          onReply={vi.fn()}
+        />,
+      );
+      const summary = screen.getByRole("region", { name: "Your reply to snip" });
+      expect(
+        within(summary)
+          .getAllByRole("listitem")
+          .map((li) => li.textContent),
+      ).toEqual(["@changed:1Bump itChanged", "@sameFineNot changed"]);
+    });
+  });
+
   describe("a revision with the user's reply to the surface it replaces", () => {
     const v1 = parseAndValidateSurface(`surface "card" title="Card" wait=true {
       tokens {

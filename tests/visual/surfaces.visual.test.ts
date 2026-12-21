@@ -114,6 +114,8 @@ describe("v1.1 DSL surfaces (interactive visual and axe)", () => {
       // Switch to Diff mode and check diff banner + removed-node listing + axe contrast.
       await surf.getByRole("button", { name: "Diff" }).click();
       expect(await surf.getByText(/Removed:.*@legacy-beta/).isVisible()).toBe(true);
+      // The sparkline's markup is the same in both revisions; only its bound $data.usage changed.
+      expect(await surf.locator('[data-node-id="usage-spark"]').getAttribute("data-diff")).toBe("changed");
       await expectNoSeriousAxe(selector);
       await surf.screenshot({ path: resolve(shots, `surface-rev-diff-${mode}.png`) });
 
