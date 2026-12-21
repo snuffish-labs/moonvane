@@ -18,12 +18,13 @@ export interface Outcome {
 /** Past this many pairs of lines an edit isn't compared while the chat draws, and has no count. */
 const MOST_PAIRS = 250_000;
 
-/** A text's lines; the line break that ends the last one doesn't start another. */
-const linesOf = (text: string) => (text === "" ? [] : text.replace(/\n$/, "").split("\n"));
+/** How many lines a whole file has; the line break that ends the last one doesn't start another. */
+const fileLines = (text: string) => (text === "" ? 0 : text.replace(/\n$/, "").split("\n").length);
 
+/** The lines two pieces of a file don't share. A piece can start or end inside a line, so its edges count as lines. */
 function changedLines(before: string, after: string): Lines | null {
-  const a = linesOf(before);
-  const b = linesOf(after);
+  const a = before.split("\n");
+  const b = after.split("\n");
   if (a.length * b.length > MOST_PAIRS) return null;
   const { keptA, keptB } = commonWords(a, b);
   return { added: b.length - keptB.size, removed: a.length - keptA.size };
@@ -44,7 +45,8 @@ function editLines(edit: unknown): Lines | null {
   const { old_string, new_string, replace_all } = (edit ?? {}) as Record<string, unknown>;
   // How many places a replace-all hit isn't in its input.
   if (typeof old_string !== "string" || typeof new_string !== "string" || replace_all === true) return null;
-  return changedLines(old_string, new_string);
+  // Nothing replaced is a new file.
+  return old_string === "" ? { added: fileLines(new_string), removed: 0 } : changedLines(old_string, new_string);
 }
 
 function countLines(call: ToolCall, output: string): Lines | null {
@@ -53,7 +55,7 @@ function countLines(call: ToolCall, output: string): Lines | null {
   if (call.name === "MultiEdit") return allLines(Array.isArray(input.edits) ? input.edits.map(editLines) : []);
   // Written over a file that was there, how many lines it had isn't known.
   const fresh = call.name === "Write" && /^File created/.test(output);
-  return fresh && typeof input.content === "string" ? { added: linesOf(input.content).length, removed: 0 } : null;
+  return fresh && typeof input.content === "string" ? { added: fileLines(input.content), removed: 0 } : null;
 }
 
 /** An edit is compared once, not on every piece of text that streams in after it. */

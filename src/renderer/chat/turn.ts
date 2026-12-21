@@ -7,18 +7,24 @@ import { opensWithResult } from "./markdown-profiles.js";
 
 export type ToolCall = Extract<MessagePart, { type: "tool-call" }>;
 export type ToolStatus = "running" | "done" | "error" | "idle";
-export type ToolResults = ReadonlyMap<string, "done" | "error">;
+export type ToolResults = ReadonlyMap<string, "done" | "error" | "idle">;
 
 /** The main thread's subagent calls: Agent, and Task on older CLIs. */
 export const AGENT_TOOLS = new Set(["Agent", "Task"]);
 const MAX_DETAIL = 120;
 
-/** Tool-call id → whether its result came back clean or as an error. */
+/** What the Claude Code adapter answers for a tool that hadn't when its run ended. */
+const UNANSWERED = JSON.stringify({ status: "interrupted" });
+
+/** Tool-call id → whether its result came back clean or as an error, or never came before the run ended (idle). */
 export function toolResults(messages: readonly UIMessage[]): ToolResults {
-  const out = new Map<string, "done" | "error">();
+  const out = new Map<string, "done" | "error" | "idle">();
   for (const m of messages) {
-    for (const p of m.parts)
-      if (p.type === "tool-result") out.set(p.toolCallId, p.state === "error" ? "error" : "done");
+    for (const p of m.parts) {
+      if (p.type !== "tool-result") continue;
+      const answered = p.content !== UNANSWERED;
+      out.set(p.toolCallId, p.state === "error" ? "error" : answered ? "done" : "idle");
+    }
   }
   return out;
 }

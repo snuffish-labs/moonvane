@@ -546,8 +546,8 @@ describe("SessionHub agent events", () => {
     } as StreamChunk);
 
     const chunk = sent.find((m) => m.type === "agui")?.chunk as { content: string };
-    expect(chunk.content).toHaveLength(SESSION_CAPS.value + 1);
-    expect(chunk.content).toMatch(/^Exit code 1\nx+…x+\nTests {2}1 failed$/);
+    expect(chunk.content).toHaveLength(SESSION_CAPS.value + 3);
+    expect(chunk.content).toMatch(/^Exit code 1\nx+\n…\nx+\nTests {2}1 failed$/);
   });
 
   it("a failed turn leaves a notice that says why, and none for a stop or when the agent stopped", () => {

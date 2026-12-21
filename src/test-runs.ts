@@ -10,34 +10,59 @@ const TEST_COMMAND =
 
 export const isTestCommand = (command: string) => TEST_COMMAND.test(command);
 
-/** The lines a runner ends with; lines for one file or one test don't match. */
+/** The line a run ends with; lines for one file or one test don't match. */
 const SUMMARY = [
   // vitest: `Tests  1 failed | 816 passed (817)`, jest: `Tests:       1 failed, 2 passed, 3 total`
   /^\s*Tests:?\s+(.*)$/,
-  // cargo, a line for each crate: `test result: FAILED. 1 passed; 1 failed; 0 ignored`
-  /^test result: (.*)$/,
   // pytest: `1 failed, 1 passed in 0.02s`, between = signs without -q
   /^(?:=+ )?(\d+ [a-z]+(?:, \d+ [a-z]+)*) in \d/,
-  // Playwright, a line each: `  1 failed`, `  3 passed (5.1s)`
-  /^\s+(\d+ (?:failed|passed))(?: \([\d.]+m?s?\))?$/,
 ];
+/** cargo, a line for each crate and its docs: `test result: FAILED. 1 passed; 1 failed; 0 ignored` */
+const CARGO = /^test result: (.*)$/;
+/** Playwright, a line each: `  1 failed`, `  3 passed (5.1s)` */
+const PLAYWRIGHT = /^\s+(\d+ (?:failed|passed))(?: \([\d.]+m?s?\))?$/;
 /** node --test, a line each: `# pass 1`, `ℹ fail 0` */
 const NODE = /^[#ℹ] (pass|fail) (\d+)$/;
+/** What went wrong outside the tests themselves: a file that didn't load, an error between them. */
+const TROUBLE = /^\s*(?:Test Files|Test Suites:|Errors)\s+[1-9]\d* (?:failed|errors?)|\b[1-9]\d* errors?\b.* in \d/;
+/** The line the session puts where it cut a long output. */
+const CUT = /^…$/;
 
-/** A summary line in the words `n passed, n failed`; "" for any other line. */
-function summaryOf(line: string): string {
-  const node = NODE.exec(line);
-  if (node) return `${node[2]} ${node[1]}ed`;
-  return SUMMARY.map((re) => re.exec(line)?.[1]).find(Boolean) ?? "";
+export type TestCounts = { passed: number; failed: number };
+
+const numberIn = (text: string, word: string) => Number(new RegExp(`(\\d+) ${word}`).exec(text)?.[1] ?? 0);
+
+function countsIn(texts: readonly string[]): TestCounts {
+  const sum = (word: string) => texts.reduce((n, text) => n + numberIn(text, word), 0);
+  return { passed: sum("passed"), failed: sum("failed") };
 }
 
-/** How many tests passed and failed, over all the summaries in `output`; null when it holds none. */
-export function testCounts(output: string): { passed: number; failed: number } | null {
+/** The runs in `lines`, each as the texts of its summary. */
+function runsIn(lines: readonly string[]): string[][] {
+  const texts = (re: RegExp) => lines.flatMap((line) => re.exec(line)?.[1] ?? []);
+  const cargo = texts(CARGO);
+  const node = lines.flatMap((line) => {
+    const [, word, n] = NODE.exec(line) ?? [];
+    return word ? [`${n} ${word}ed`] : [];
+  });
+  const pairs = [texts(PLAYWRIGHT), node].filter((own) => own.length > 0);
+  // More than one of a word is more than one run.
+  const split = pairs.flatMap((own) => (own.filter((t) => t.includes("passed")).length > 1 ? [own, own] : [own]));
+  return [...SUMMARY.flatMap(texts).map((text) => [text]), ...(cargo.length > 0 ? [cargo] : []), ...split];
+}
+
+/**
+ * How many tests passed and failed, from what one test run printed. Null when the output doesn't say for sure: no
+ * summary MoonVane knows, more than one run (a retry, several packages), cargo's lines with some cut away, or no
+ * failed test beside something else that went wrong.
+ */
+export function testCounts(output: string): TestCounts | null {
   // biome-ignore lint/suspicious/noControlCharactersInRegex: runners colour their output with escape codes.
   const lines = output.replace(/\x1b\[[\d;]*m/g, "").split(/\r?\n/);
-  const found = lines.map(summaryOf).join("\n");
-  const total = (word: string) =>
-    [...found.matchAll(new RegExp(`(\\d+) ${word}`, "g"))].reduce((sum, match) => sum + Number(match[1]), 0);
-  if (!/\d+ (?:passed|failed)/.test(found)) return null;
-  return { passed: total("passed"), failed: total("failed") };
+  const [run, another] = runsIn(lines);
+  if (!run || another) return null;
+  if (lines.some((l) => CUT.test(l)) && lines.some((l) => CARGO.test(l))) return null;
+  const counts = countsIn(run);
+  if (counts.passed + counts.failed === 0) return null;
+  return counts.failed === 0 && lines.some((l) => TROUBLE.test(l)) ? null : counts;
 }

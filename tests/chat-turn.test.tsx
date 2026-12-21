@@ -227,6 +227,12 @@ describe("outcomeOf", () => {
     });
   });
 
+  it("counts a piece inside a line as that line, and a blank line as one", () => {
+    expect(edited("Edit", { old_string: ", extra", new_string: "" })).toEqual({ added: 1, removed: 1 });
+    expect(edited("Edit", { old_string: "foo();", new_string: "foo();\n" })).toEqual({ added: 1, removed: 0 });
+    expect(edited("Edit", { old_string: "", new_string: "a\nb\n" })).toEqual({ added: 2, removed: 0 });
+  });
+
   it("has no count where the input doesn't say: a file written over, a replace-all, an edit that failed", () => {
     expect(edited("Write", { content: "a" }, "The file /w/a.ts has been updated successfully.")).toBeNull();
     expect(edited("Edit", { old_string: "a", new_string: "b", replace_all: true })).toBeNull();
@@ -412,6 +418,19 @@ describe("ClaudeTurn", () => {
       "✓Edited/w/vat.ts+2−1done",
       "✓Rannpm test212 passed",
     ]);
+  });
+
+  it("says a call the run ended on was stopped, though the adapter answers for it", () => {
+    const edit = call("e", "Edit", { file_path: "/w/vat.ts", old_string: "a", new_string: "b" });
+    const made: MessagePart = {
+      type: "tool-result",
+      toolCallId: "e",
+      content: '{"status":"interrupted"}',
+      state: "complete",
+    };
+    const message = claude("m", [edit, made]);
+    expect(rowsOf(turnOf(message, toolResults([message])))).toEqual(["vat.tsstopped"]);
+    expect(screen.getByText("Changed nothing")).toBeTruthy();
   });
 
   it("opens every step in order, and folds it again", () => {

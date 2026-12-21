@@ -46,6 +46,12 @@ describe("testCounts", () => {
     ["a line for one file", " ✓ tests/cart.test.ts (4 tests) 12ms\n ✓ cart 4 passed"],
     ["prose", "All 212 passed, as far as I can see."],
     ["nothing", ""],
+    ["a retry, which prints two summaries", " Tests  1 failed | 211 passed (212)\n Tests  212 passed (212)"],
+    ["node --test over two packages", "# pass 1\n# fail 1\n# pass 4\n# fail 0"],
+    ["cargo with crates cut away", "test result: ok. 3 passed; 0 failed\n…\ntest result: ok. 1 passed; 0 failed"],
+    ["a file that didn't load", " Test Files  1 failed | 30 passed (31)\n      Tests  212 passed (212)"],
+    ["a suite that didn't load", "Test Suites: 1 failed, 2 passed, 3 total\nTests:       9 passed, 9 total"],
+    ["an error between tests", "3 passed, 1 error in 0.10s"],
   ])("has no count for %s", (_, output) => {
     expect(testCounts(output)).toBeNull();
   });
