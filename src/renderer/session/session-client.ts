@@ -307,7 +307,7 @@ function reduceSessionEvent(state: SessionClientState, msg: Record<string, unkno
 
 /** Native session client owning one session's transport, AG-UI chat messages, cards, and `SurfaceStore`. */
 export class SessionClient {
-  readonly surfaces = new SurfaceStore();
+  readonly surfaces = new SurfaceStore({ streamCoalesceMs: 48 });
   private snap: SessionClientSnapshot = { state: INITIAL_CLIENT_STATE, messages: [], queue: [] };
   private listeners = new Set<() => void>();
   private socket: SessionSocket | null = null;
@@ -384,6 +384,7 @@ export class SessionClient {
 
   /** Sends a live `emit(...)` action from a surface back to the session host. */
   sendSurfaceAction(id: string, action: string, payload?: JsonValue, ui?: JsonObject): void {
+    this.surfaces.markActionPending(id, action);
     this.send({
       type: "surface-action",
       id,
@@ -411,7 +412,13 @@ export class SessionClient {
       this.handleAguiChunk(msg.chunk as StreamChunk & Record<string, unknown>);
       return;
     }
-    if (msg.type === "stopped") this.running = false;
+    if (msg.type === "stopped") {
+      this.running = false;
+      this.surfaces.clearPendingActions();
+    }
+    if (msg.type === "error") {
+      this.surfaces.clearPendingActions();
+    }
     const nextState = reduceSessionEvent(this.snap.state, msg);
     if (nextState !== this.snap.state) {
       this.snap = { ...this.snap, state: nextState };

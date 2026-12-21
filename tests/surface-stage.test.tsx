@@ -2,6 +2,7 @@
 import { extractSurfaceSummary, parseAndValidateSurface } from "@kladler/dsl";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { parseSurfaceChatMessage, UserMessage } from "../src/renderer/chat/UserMessage.js";
 import { dispatchHostAction } from "../src/renderer/session/host-actions.js";
 import { SessionView } from "../src/renderer/session/SessionView.js";
 import { InlineSurfaceList, SurfaceStage } from "../src/renderer/session/SurfaceStage.js";
@@ -11,10 +12,12 @@ import {
   extractPartialDataArg,
   extractPartialDslArg,
   extractStreamingHeader,
+  extractStreamingPatchTarget,
   STREAMING_TAB_ID,
   SURFACE_EVENTS,
   SurfaceStore,
 } from "../src/renderer/session/surface-store.js";
+import { SurfaceRenderer } from "../src/renderer/surface/SurfaceRenderer.js";
 
 afterEach(cleanup);
 
@@ -429,5 +432,318 @@ describe("SurfaceStage, InlineSurfaceList, and SessionView", () => {
       expect.objectContaining({ pick: ["a"] }),
       expect.stringContaining('pick "a"'),
     );
+  });
+
+  it("holds streaming preview in committing state across TOOL_CALL_END until OPEN or TOOL_CALL_RESULT", () => {
+    const store = new SurfaceStore();
+    store.applyChunk({
+      type: "TOOL_CALL_START",
+      toolCallId: "tc-commit",
+      toolCallName: "mcp__kladler_ui__surface_open",
+    });
+    store.applyChunk({
+      type: "TOOL_CALL_ARGS",
+      toolCallId: "tc-commit",
+      delta: '{"dsl":"surface \\"s-commit\\" title=\\"Plan\\" slot=stage { text \\"Draft',
+    });
+
+    const { rerender } = render(<SurfaceStage store={store} onReply={() => undefined} onAction={() => undefined} />);
+    expect(screen.getByText("Streaming surface preview…")).toBeTruthy();
+
+    // TOOL_CALL_END arrives before the MCP handler emits kladler.surface.open: preview must stay up!
+    act(() => {
+      store.applyChunk({
+        type: "TOOL_CALL_END",
+        toolCallId: "tc-commit",
+        toolCallName: "mcp__kladler_ui__surface_open",
+        input: { dsl: 'surface "s-commit" title="Plan" slot=stage { text "Final draft" }' },
+      });
+    });
+    expect(store.getSnapshot().streaming?.committing).toBe(true);
+    rerender(<SurfaceStage store={store} onReply={() => undefined} onAction={() => undefined} />);
+    expect(screen.getByText("Committing surface…")).toBeTruthy();
+    expect(screen.getByText("Final draft")).toBeTruthy();
+
+    // If the MCP call fails validation and never emits OPEN, TOOL_CALL_RESULT clears the preview cleanly.
+    act(() => {
+      store.applyChunk({ type: "TOOL_CALL_RESULT", toolCallId: "tc-commit", content: "Invalid surface DSL" });
+    });
+    expect(store.getSnapshot().streaming).toBeNull();
+  });
+
+  it("coalesces rapid TOOL_CALL_ARGS deltas when streamCoalesceMs > 0 and flushes immediately on TOOL_CALL_END", () => {
+    vi.useFakeTimers();
+    try {
+      const store = new SurfaceStore({ streamCoalesceMs: 50 });
+      const onChange = vi.fn();
+      store.subscribe(onChange);
+
+      store.applyChunk({ type: "TOOL_CALL_START", toolCallId: "tc-fast", toolCallName: "surface_open" });
+      store.applyChunk({
+        type: "TOOL_CALL_ARGS",
+        toolCallId: "tc-fast",
+        delta: '{"dsl":"surface \\"f1\\" title=\\"Fast\\" { text \\"A',
+      });
+      // First preview commits immediately (no initial delay).
+      expect(onChange).toHaveBeenCalledTimes(1);
+      expect(store.getSnapshot().streaming?.dsl).toContain('text "A');
+
+      // Rapid subsequent deltas coalesce into a single scheduled commit.
+      store.applyChunk({ type: "TOOL_CALL_ARGS", toolCallId: "tc-fast", delta: "B" });
+      store.applyChunk({ type: "TOOL_CALL_ARGS", toolCallId: "tc-fast", delta: "C" });
+      expect(onChange).toHaveBeenCalledTimes(1);
+
+      vi.advanceTimersByTime(50);
+      expect(onChange).toHaveBeenCalledTimes(2);
+      expect(store.getSnapshot().streaming?.dsl).toContain('text "ABC');
+
+      // Another delta followed by TOOL_CALL_END flushes synchronously without waiting for the timer.
+      store.applyChunk({ type: "TOOL_CALL_ARGS", toolCallId: "tc-fast", delta: 'D\\" }"}' });
+      expect(onChange).toHaveBeenCalledTimes(2);
+      store.applyChunk({ type: "TOOL_CALL_END", toolCallId: "tc-fast", toolCallName: "surface_open" });
+      expect(onChange).toHaveBeenCalledTimes(3);
+      expect(store.getSnapshot().streaming?.committing).toBe(true);
+      expect(store.getSnapshot().streaming?.dsl).toContain('text "ABCD"');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("shows an Updating indicator while surface_patch streams and clears it on PATCH or RUN_FINISHED", () => {
+    expect(extractStreamingPatchTarget('patch "ci-dash" {\n  data /done = 4')).toBe("ci-dash");
+
+    const store = new SurfaceStore();
+    const item = makeItem(`surface "ci-dash" title="CI" slot=stage wait=false { text "Running" }`);
+    store.applyChunk({ type: "CUSTOM", name: SURFACE_EVENTS.OPEN, value: item, timestamp: 1 });
+
+    render(<SurfaceStage store={store} onReply={() => undefined} onAction={() => undefined} />);
+    expect(screen.queryByText("Updating…")).toBeNull();
+
+    act(() => {
+      store.applyChunk({ type: "TOOL_CALL_START", toolCallId: "tp-1", toolCallName: "mcp__kladler_ui__surface_patch" });
+      store.applyChunk({
+        type: "TOOL_CALL_ARGS",
+        toolCallId: "tp-1",
+        delta: '{"dsl":"patch \\"ci-dash\\" {\\n  data /done = 3',
+      });
+    });
+    expect(store.getSnapshot().patchingIds.has("ci-dash")).toBe(true);
+    expect(screen.getByText("Updating…")).toBeTruthy();
+
+    act(() => {
+      store.applyChunk({
+        type: "CUSTOM",
+        name: SURFACE_EVENTS.PATCH,
+        value: { id: "ci-dash", rev: 2, surface: item.surface, summary: item.summary, data: { done: 3 } },
+        timestamp: 2,
+      });
+    });
+    expect(store.getSnapshot().patchingIds.size).toBe(0);
+    expect(screen.queryByText("Updating…")).toBeNull();
+
+    // Dangling patch call also clears on RUN_FINISHED.
+    act(() => {
+      store.applyChunk({ type: "TOOL_CALL_START", toolCallId: "tp-2", toolCallName: "surface_patch" });
+      store.applyChunk({
+        type: "TOOL_CALL_END",
+        toolCallId: "tp-2",
+        toolCallName: "surface_patch",
+        input: { dsl: 'patch "ci-dash" { data /done = 4 }' },
+      });
+    });
+    expect(store.getSnapshot().patchingIds.has("ci-dash")).toBe(true);
+    act(() => {
+      store.applyChunk({ type: "RUN_FINISHED", runId: "r1" });
+    });
+    expect(store.getSnapshot().patchingIds.size).toBe(0);
+  });
+
+  it("stabilizes streaming SurfaceRenderer before root parses and preserves scroll across handoff", () => {
+    // Before the first token arrives, streaming renders calm status instead of alert diagnostics.
+    const { rerender } = render(<SurfaceRenderer dsl="   " streaming />);
+    expect(screen.getByText("Building surface…")).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
+
+    // Once parsed, holds the last valid AST if a mid-token slice temporarily fails to produce a root.
+    rerender(<SurfaceRenderer dsl='surface "s1" title="Live Plan" { text "Step one" }' streaming />);
+    expect(screen.getByText("Step one")).toBeTruthy();
+    rerender(<SurfaceRenderer dsl="   " streaming />);
+    expect(screen.getByText("Step one")).toBeTruthy();
+    cleanup();
+
+    // Scroll position on parent stage pane is preserved across streaming -> committed handoff for the same surface id.
+    const store = new SurfaceStore();
+    store.applyChunk({ type: "TOOL_CALL_START", toolCallId: "ts-scroll", toolCallName: "surface_open" });
+    store.applyChunk({
+      type: "TOOL_CALL_ARGS",
+      toolCallId: "ts-scroll",
+      delta: '{"dsl":"surface \\"scroll-1\\" title=\\"Long\\" slot=stage { text \\"Body\\" }"}',
+    });
+    const { container } = render(
+      <div className="kd-session-stage-pane">
+        <SurfaceStage store={store} onReply={() => undefined} onAction={() => undefined} />
+      </div>,
+    );
+    const pane = container.firstElementChild as HTMLDivElement;
+    pane.scrollTop = 180;
+    fireEvent.scroll(pane);
+
+    const committed = makeItem(`surface "scroll-1" title="Long" slot=stage wait=false { text "Final body" }`);
+    act(() => {
+      store.applyChunk({ type: "CUSTOM", name: SURFACE_EVENTS.OPEN, value: committed, timestamp: 10 });
+    });
+    expect(pane.scrollTop).toBe(180);
+  });
+
+  it("auto-docks slot=pane alongside primary stage and supports pin, unpin, collapse, and toggle-pin command", () => {
+    const store = new SurfaceStore();
+    const monitor = makeItem(
+      `surface "ci-pane" title="CI Monitor" slot=pane wait=false { text "4 of 5 checks" }`,
+      {},
+      10,
+    );
+    const decision = makeItem(
+      `surface "pick-1" title="Pick Cache" slot=stage wait=true { recommend "a" confidence=medium why="Fast" options { option "a" title="Redis" {} } }`,
+      {},
+      20,
+    );
+    store.applyChunk({ type: "CUSTOM", name: SURFACE_EVENTS.OPEN, value: monitor, timestamp: 1 });
+    store.applyChunk({ type: "CUSTOM", name: SURFACE_EVENTS.OPEN, value: decision, timestamp: 2 });
+
+    expect(store.getSnapshot().stage.map((s) => s.id)).toEqual(["pick-1"]);
+    expect(store.getSnapshot().pinned.map((s) => s.id)).toEqual(["ci-pane"]);
+    expect(store.getSnapshot().activeId).toBe("pick-1");
+
+    render(<SurfaceStage store={store} onReply={() => undefined} onAction={() => undefined} />);
+    expect(screen.getByText("Pick Cache")).toBeTruthy();
+    expect(screen.getByText("Pinned · CI Monitor")).toBeTruthy();
+    expect(screen.getByText("4 of 5 checks")).toBeTruthy();
+
+    // Collapse & expand the pinned dock without losing the primary decision surface.
+    fireEvent.click(screen.getByRole("button", { name: "Collapse" }));
+    expect(screen.queryByText("4 of 5 checks")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Expand" }));
+    expect(screen.getByText("4 of 5 checks")).toBeTruthy();
+
+    // Unpin moves the pane surface back to primary stage tabs.
+    fireEvent.click(screen.getByRole("button", { name: "Unpin" }));
+    expect(store.getSnapshot().pinned).toHaveLength(0);
+    expect(store.getSnapshot().stage.map((s) => s.id)).toEqual(["pick-1", "ci-pane"]);
+
+    // Pin button re-docks the active stage surface.
+    fireEvent.click(screen.getByRole("button", { name: "Pin" }));
+    expect(store.getSnapshot().pinned.map((s) => s.id)).toEqual(["ci-pane"]);
+
+    // Closing the last stage surface lets the pinned dock expand as the full stage.
+    act(() => {
+      store.applyChunk({
+        type: "CUSTOM",
+        name: SURFACE_EVENTS.CLOSE,
+        value: { id: "pick-1", status: "sent", picks: ["a"] },
+        timestamp: 3,
+      });
+    });
+    expect(store.getSnapshot().stage).toHaveLength(0);
+    expect(screen.queryByText("Pinned · CI Monitor")).toBeNull();
+    expect(screen.getByText("4 of 5 checks")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Unpin" })).toBeTruthy();
+  });
+
+  it("shows Running <action> status during a live emit turn and clears it on PATCH, RUN_FINISHED, or error", () => {
+    const sent: string[] = [];
+    const socket: SessionSocket = {
+      readyState: 1,
+      send: (text) => sent.push(text),
+      close: () => undefined,
+      onopen: null,
+      onmessage: null,
+      onclose: null,
+      onerror: null,
+    };
+    const client = new SessionClient(() => socket);
+    client.open();
+    socket.onopen?.();
+
+    const item = makeItem(`
+      surface "ci-live" title="CI Health" slot=stage wait=false {
+        button label="Re-run failed" on-click=emit("rerun-failed")
+      }
+    `);
+    client.handleInbound({
+      type: "chunk",
+      chunk: { type: "CUSTOM", name: SURFACE_EVENTS.OPEN, value: item, timestamp: 1 },
+    });
+
+    render(
+      <SurfaceStage
+        store={client.surfaces}
+        onReply={() => undefined}
+        onAction={(id, action, payload, ui) => client.sendSurfaceAction(id, action, payload, ui)}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Re-run failed" }));
+    expect(screen.getByText("Running rerun-failed…")).toBeTruthy();
+
+    // Clears on PATCH.
+    act(() => {
+      client.handleInbound({
+        type: "chunk",
+        chunk: {
+          type: "CUSTOM",
+          name: SURFACE_EVENTS.PATCH,
+          value: { id: "ci-live", rev: 2, surface: item.surface, summary: item.summary, data: {} },
+          timestamp: 2,
+        },
+      });
+    });
+    expect(screen.queryByText("Running rerun-failed…")).toBeNull();
+
+    // Also clears if the host replies with an error (e.g. stopped agent).
+    act(() => {
+      client.sendSurfaceAction("ci-live", "refresh");
+    });
+    expect(screen.getByText("Running refresh…")).toBeTruthy();
+    act(() => {
+      client.handleInbound({ type: "error", message: "Claude Code has stopped." });
+    });
+    expect(screen.queryByText("Running refresh…")).toBeNull();
+  });
+
+  it("renders surface-event and detached reply messages as compact expandable pills in UserMessage", () => {
+    const eventText = 'surface-event "ci-dash" { action "rerun-failed" ui={"q":"auth"} }';
+    expect(parseSurfaceChatMessage(eventText)).toEqual({
+      kind: "action",
+      surfaceId: "ci-dash",
+      summary: "Action: rerun-failed",
+    });
+
+    const replyText = 'reply "rate-limit" {\n  pick "bucket"\n  note "Use 60 rpm"\n}';
+    expect(parseSurfaceChatMessage(replyText)).toEqual({
+      kind: "reply",
+      surfaceId: "rate-limit",
+      summary: "Picked: bucket · Use 60 rpm",
+    });
+    expect(parseSurfaceChatMessage("Normal user prompt")).toBeNull();
+
+    render(
+      <>
+        <UserMessage
+          message={{ id: "m1", role: "user", parts: [{ type: "text", content: eventText }], createdAt: new Date() }}
+        />
+        <UserMessage
+          message={{ id: "m2", role: "user", parts: [{ type: "text", content: replyText }], createdAt: new Date() }}
+        />
+      </>,
+    );
+
+    const actionPill = screen.getByRole("button", { name: /ci-dash.*Action: rerun-failed/i });
+    expect(actionPill.getAttribute("aria-expanded")).toBe("false");
+    expect(screen.queryByText(eventText)).toBeNull();
+    fireEvent.click(actionPill);
+    expect(actionPill.getAttribute("aria-expanded")).toBe("true");
+    expect(screen.getByText(eventText)).toBeTruthy();
+
+    expect(screen.getByRole("button", { name: /rate-limit.*Picked: bucket · Use 60 rpm/i })).toBeTruthy();
   });
 });

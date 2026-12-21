@@ -181,7 +181,12 @@ describe("SurfaceController & SurfaceFeature", () => {
     const hub: HubCore<SurfaceHubMsg> = {
       opts: {},
       clock: { setTimeout, clearTimeout: () => undefined, now: () => 1000 },
-      agent: () => null,
+      agent: () => ({
+        send: () => undefined,
+        interrupt: async () => undefined,
+        close: () => undefined,
+        sessionId: "s1",
+      }),
       busy: () => false,
       stopped: () => false,
       broadcast,
@@ -353,5 +358,23 @@ describe("SurfaceController & SurfaceFeature", () => {
     expect(out).toContain("Hints:");
     expect(out.match(/no raw HTML/g)?.length).toBe(1);
     expect(out).toContain("surface_patch");
+  });
+
+  it("reports AGENT_STOPPED instead of throwing when a live surface action arrives without a running agent", async () => {
+    const { SessionHub } = await import("../src/index.js");
+    const hub = new SessionHub({
+      context: { cwd: "/tmp", sessionId: "s-guard", forkOf: null },
+    });
+    await hub.surfaces.broker.open({
+      dsl: `surface "dash" title="Live" slot=stage wait=false { button label="Refresh" on-click=emit("refresh") }`,
+      wait: false,
+    });
+    const received: unknown[] = [];
+    const client = { send: (msg: unknown) => received.push(msg) };
+    const handled = hub.surfaces.handleMessage({ type: "surface-action", id: "dash", action: "refresh" }, client);
+    expect(handled).toBe(true);
+    expect(received).toContainEqual(
+      expect.objectContaining({ type: "error", message: expect.stringMatching(/stopped/i) }),
+    );
   });
 });

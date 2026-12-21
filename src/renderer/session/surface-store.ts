@@ -21,6 +21,8 @@ export type StreamingSurfacePreview = {
   surfaceId: string | null;
   title: string | null;
   slot: "stage" | "inline" | "pane";
+  /** True after TOOL_CALL_END while waiting for the MCP tool to emit `kladler.surface.open`. */
+  committing: boolean;
 };
 
 export type ClosedSurfaceRecord = {
@@ -38,16 +40,26 @@ export type ClosedSurfaceRecord = {
 export type SurfaceStoreSnapshot = {
   /** All currently open surfaces, ordered by confidence (low -> medium -> unmarked -> high) then oldest first. */
   open: readonly SurfaceSnapshotItem[];
-  /** Open stage/pane surfaces (everything with slot !== "inline"). */
+  /** Open primary stage surfaces (non-inline, not pinned). */
   stage: readonly SurfaceSnapshotItem[];
+  /** Open pinned surfaces (`slot === "pane"` by default, plus user-pinned stage surfaces). */
+  pinned: readonly SurfaceSnapshotItem[];
+  /** Currently selected pinned surface id when one or more pinned surfaces are open. */
+  activePinnedId: string | null;
+  /** Set of currently open surface ids docked in the pinned pane. */
+  pinnedIds: ReadonlySet<string>;
   /** Open inline surfaces rendered inside the chat flow (slot === "inline"). */
   inline: readonly SurfaceSnapshotItem[];
   /** Closed inline surfaces shown as collapsible answered pills in the chat flow, oldest first. */
   inlineHistory: readonly ClosedSurfaceRecord[];
   /** Currently selected stage surface id, `STREAMING_TAB_ID`, or null when none is open. */
   activeId: string | null;
-  /** Live progressive DSL preview while a `surface_open` tool call is streaming its args. */
+  /** Live progressive DSL preview while a `surface_open` tool call is streaming or committing. */
   streaming: StreamingSurfacePreview | null;
+  /** Surface ids currently receiving an in-flight `surface_patch` tool call. */
+  patchingIds: ReadonlySet<string>;
+  /** Surface ids currently running a live `emit(...)` action turn (`surfaceId -> actionName`). */
+  pendingActions: ReadonlyMap<string, string>;
   /** Recent closed surfaces in this session, newest first. */
   history: readonly ClosedSurfaceRecord[];
   /** Number of open blocking surfaces waiting on the user. */
@@ -69,6 +81,18 @@ export function sortSurfaces(items: readonly SurfaceSnapshotItem[]): SurfaceSnap
 /** Whether a tool call name refers to Klådler's `surface_open` MCP tool. */
 export function isSurfaceOpenToolName(name: string): boolean {
   return name === "surface_open" || name.endsWith("__surface_open");
+}
+
+/** Whether a tool call name refers to Klådler's `surface_patch` MCP tool. */
+export function isSurfacePatchToolName(name: string): boolean {
+  return name === "surface_patch" || name.endsWith("__surface_patch");
+}
+
+/** Extracts the target surface id from a partial `patch "<id>"` DSL block. */
+export function extractStreamingPatchTarget(dsl: string): string | null {
+  const header = dsl.split("{", 1)[0] ?? "";
+  const match = /\bpatch\s+"([^"]+)"/.exec(header);
+  return match?.[1] ?? null;
 }
 
 function decodeEscape(raw: string, pos: number): { char: string; next: number } | null {
@@ -214,32 +238,94 @@ function isSnapshotItem(v: unknown): v is SurfaceSnapshotItem {
   return isObject(v) && typeof v.id === "string" && isObject(v.surface) && isObject(v.summary);
 }
 
+function isSurfacePinned(
+  item: SurfaceSnapshotItem,
+  userPinned: ReadonlySet<string>,
+  userUnpinned: ReadonlySet<string>,
+): boolean {
+  if (item.summary.slot === "inline") return false;
+  if (userPinned.has(item.id)) return true;
+  if (userUnpinned.has(item.id)) return false;
+  return item.summary.slot === "pane";
+}
+
+function partitionOpenSurfaces(
+  ordered: readonly SurfaceSnapshotItem[],
+  userPinned: ReadonlySet<string>,
+  userUnpinned: ReadonlySet<string>,
+) {
+  const inline: SurfaceSnapshotItem[] = [];
+  const pinned: SurfaceSnapshotItem[] = [];
+  const stage: SurfaceSnapshotItem[] = [];
+  const pinnedIds = new Set<string>();
+  for (const s of ordered) {
+    if (s.summary.slot === "inline") {
+      inline.push(s);
+    } else if (isSurfacePinned(s, userPinned, userUnpinned)) {
+      pinned.push(s);
+      pinnedIds.add(s.id);
+    } else {
+      stage.push(s);
+    }
+  }
+  return { inline, pinned, stage, pinnedIds };
+}
+
 function buildSnapshot(
   open: SurfaceSnapshotItem[],
   activeId: string | null,
+  activePinnedId: string | null,
   streaming: StreamingSurfacePreview | null,
+  patchingIds: ReadonlySet<string>,
+  pendingActions: ReadonlyMap<string, string>,
+  userPinned: ReadonlySet<string>,
+  userUnpinned: ReadonlySet<string>,
   history: ClosedSurfaceRecord[],
 ): SurfaceStoreSnapshot {
   const ordered = sortSurfaces(open);
-  const stage = ordered.filter((s) => s.summary.slot !== "inline");
-  const inline = ordered.filter((s) => s.summary.slot === "inline");
+  const { inline, pinned, stage, pinnedIds } = partitionOpenSurfaces(ordered, userPinned, userUnpinned);
   const hasStreamingStage = streaming !== null && streaming.slot !== "inline";
-  let resolvedActive: string | null = null;
-  if (activeId === STREAMING_TAB_ID && hasStreamingStage) resolvedActive = STREAMING_TAB_ID;
-  else if (activeId && stage.some((s) => s.id === activeId)) resolvedActive = activeId;
-  else resolvedActive = stage[0]?.id ?? (hasStreamingStage ? STREAMING_TAB_ID : null);
-  const waitingCount = ordered.filter((s) => s.summary.wait).length;
-  const inlineHistory = history.filter((h) => h.slot === "inline").reverse();
+  const resolvedActive =
+    activeId === STREAMING_TAB_ID && hasStreamingStage
+      ? STREAMING_TAB_ID
+      : activeId && stage.some((s) => s.id === activeId)
+        ? activeId
+        : (stage[0]?.id ?? (hasStreamingStage ? STREAMING_TAB_ID : null));
+  const resolvedPinned =
+    activePinnedId && pinned.some((s) => s.id === activePinnedId) ? activePinnedId : (pinned[0]?.id ?? null);
   return {
     open: ordered,
     stage,
+    pinned,
+    activePinnedId: resolvedPinned,
+    pinnedIds,
     inline,
-    inlineHistory,
+    inlineHistory: history.filter((h) => h.slot === "inline").reverse(),
     activeId: resolvedActive,
     streaming,
+    patchingIds,
+    pendingActions,
     history,
-    waitingCount,
+    waitingCount: ordered.filter((s) => s.summary.wait).length,
   };
+}
+
+export type SurfaceStoreOptions = {
+  /** Minimum interval (ms) between consecutive `TOOL_CALL_ARGS` preview commits; 0 commits every delta immediately. */
+  streamCoalesceMs?: number;
+};
+
+type PatchingCall = { raw: string; targetId: string | null };
+
+function extractFinalInputDsl(
+  chunk: Record<string, unknown>,
+  fallbackRaw: string,
+): { dsl: string | null; data: JsonObject } {
+  const input = isObject(chunk.input) ? chunk.input : null;
+  if (input && typeof input.dsl === "string") {
+    return { dsl: input.dsl, data: isObject(input.data) ? (input.data as JsonObject) : {} };
+  }
+  return { dsl: extractPartialDslArg(fallbackRaw), data: extractPartialDataArg(fallbackRaw) };
 }
 
 /**
@@ -247,9 +333,30 @@ function buildSnapshot(
  * Consumes AG-UI `StreamChunk`s directly (surface CUSTOM events, STATE_DELTA, and streaming TOOL_CALL_ARGS).
  */
 export class SurfaceStore {
-  private snap: SurfaceStoreSnapshot = buildSnapshot([], null, null, []);
+  private snap: SurfaceStoreSnapshot = buildSnapshot(
+    [],
+    null,
+    null,
+    null,
+    new Set(),
+    new Map(),
+    new Set(),
+    new Set(),
+    [],
+  );
   private listeners = new Set<() => void>();
   private streamingCalls = new Map<string, string>();
+  private patchingCalls = new Map<string, PatchingCall>();
+  private pendingActionMap = new Map<string, string>();
+  private userPinnedIds = new Set<string>();
+  private userUnpinnedIds = new Set<string>();
+  private coalesceMs: number;
+  private pendingStreaming: StreamingSurfacePreview | null = null;
+  private coalesceTimer: ReturnType<typeof setTimeout> | null = null;
+
+  constructor(opts: SurfaceStoreOptions = {}) {
+    this.coalesceMs = opts.streamCoalesceMs ?? 0;
+  }
 
   subscribe = (fn: () => void): (() => void) => {
     this.listeners.add(fn);
@@ -258,16 +365,94 @@ export class SurfaceStore {
 
   getSnapshot = (): SurfaceStoreSnapshot => this.snap;
 
-  /** Selects which open stage surface is displayed. */
+  /** Marks a live `emit(...)` action in flight for `id` until a patch/open/close/run-end clears it. */
+  markActionPending(id: string, action: string): void {
+    if (!id || !action) return;
+    this.pendingActionMap.set(id, action);
+    this.commit(
+      [...this.snap.open],
+      this.snap.activeId,
+      this.snap.activePinnedId,
+      this.snap.streaming,
+      this.snap.patchingIds,
+      [...this.snap.history],
+    );
+  }
+
+  /** Clears pending live action indicators for `id` (or all surfaces when omitted). */
+  clearPendingActions(id?: string): void {
+    const changed = id ? this.pendingActionMap.delete(id) : this.pendingActionMap.size > 0;
+    if (!id) this.pendingActionMap.clear();
+    if (!changed) return;
+    this.commit(
+      [...this.snap.open],
+      this.snap.activeId,
+      this.snap.activePinnedId,
+      this.snap.streaming,
+      this.snap.patchingIds,
+      [...this.snap.history],
+    );
+  }
+
+  /** Selects which open stage (or pinned) surface is focused. */
   select(id: string | null): void {
+    if (id && this.snap.pinnedIds.has(id)) {
+      this.selectPinned(id);
+      return;
+    }
     if (id === this.snap.activeId) return;
-    this.commit([...this.snap.open], id, this.snap.streaming, [...this.snap.history]);
+    this.commit([...this.snap.open], id, this.snap.activePinnedId, this.snap.streaming, this.snap.patchingIds, [
+      ...this.snap.history,
+    ]);
+  }
+
+  /** Selects which open pinned dock surface is focused. */
+  selectPinned(id: string | null): void {
+    if (id === this.snap.activePinnedId) return;
+    this.commit([...this.snap.open], this.snap.activeId, id, this.snap.streaming, this.snap.patchingIds, [
+      ...this.snap.history,
+    ]);
+  }
+
+  /** Pins an open non-inline surface into the persistent pinned dock. */
+  pin(id: string): void {
+    const item = this.snap.open.find((s) => s.id === id);
+    if (!item || item.summary.slot === "inline") return;
+    this.userUnpinnedIds.delete(id);
+    this.userPinnedIds.add(id);
+    const nextActive = this.snap.activeId === id ? null : this.snap.activeId;
+    this.commit([...this.snap.open], nextActive, id, this.snap.streaming, this.snap.patchingIds, [
+      ...this.snap.history,
+    ]);
+  }
+
+  /** Unpins a docked surface back into the primary stage tabs. */
+  unpin(id: string): void {
+    const item = this.snap.open.find((s) => s.id === id);
+    if (!item || item.summary.slot === "inline") return;
+    this.userPinnedIds.delete(id);
+    this.userUnpinnedIds.add(id);
+    const nextPinned = this.snap.activePinnedId === id ? null : this.snap.activePinnedId;
+    this.commit([...this.snap.open], id, nextPinned, this.snap.streaming, this.snap.patchingIds, [
+      ...this.snap.history,
+    ]);
+  }
+
+  /** Toggles pinned state for an open non-inline surface. */
+  togglePin(id: string): void {
+    if (this.snap.pinnedIds.has(id)) this.unpin(id);
+    else this.pin(id);
   }
 
   /** Clears all open surfaces, streaming previews, and history (e.g. on thread switch). */
   reset(): void {
+    this.clearCoalesceTimer();
     this.streamingCalls.clear();
-    this.commit([], null, null, []);
+    this.patchingCalls.clear();
+    this.pendingActionMap.clear();
+    this.userPinnedIds.clear();
+    this.userUnpinnedIds.clear();
+    this.commit([], null, null, null, new Set(), []);
   }
 
   /** Applies an AG-UI `StreamChunk`; returns true if the surface store state changed. */
@@ -278,16 +463,43 @@ export class SurfaceStore {
     if (chunk.type === "STATE_SNAPSHOT") return this.applyStateSnapshot(chunk.snapshot);
     if (chunk.type === "TOOL_CALL_START") return this.applyToolStart(chunk);
     if (chunk.type === "TOOL_CALL_ARGS") return this.applyToolArgs(chunk);
-    if (chunk.type === "TOOL_CALL_END" || chunk.type === "TOOL_CALL_RESULT") return this.applyToolEnd(chunk);
+    if (chunk.type === "TOOL_CALL_END") return this.applyToolEnd(chunk);
+    if (chunk.type === "TOOL_CALL_RESULT") return this.applyToolResult(chunk);
+    if (chunk.type === "RUN_FINISHED" || chunk.type === "RUN_ERROR") return this.clearInFlight();
     return false;
+  }
+
+  private clearCoalesceTimer(): void {
+    if (this.coalesceTimer !== null) {
+      clearTimeout(this.coalesceTimer);
+      this.coalesceTimer = null;
+    }
+    this.pendingStreaming = null;
+  }
+
+  private buildPatchingIds(): Set<string> {
+    const ids = new Set<string>();
+    for (const entry of this.patchingCalls.values()) {
+      if (entry.targetId) ids.add(entry.targetId);
+    }
+    return ids;
+  }
+
+  private clearPatchingForTarget(targetId: string): void {
+    for (const [callId, entry] of this.patchingCalls) {
+      if (entry.targetId === targetId) this.patchingCalls.delete(callId);
+    }
   }
 
   private applyCustom(chunk: Record<string, unknown>): boolean {
     const name = chunk.name;
     const value = chunk.value;
     if (name === SURFACE_EVENTS.SNAPSHOT && isObject(value) && Array.isArray(value.surfaces)) {
+      this.clearCoalesceTimer();
       const valid = value.surfaces.filter(isSnapshotItem);
-      this.commit(valid, this.snap.activeId, null, [...this.snap.history]);
+      this.commit(valid, this.snap.activeId, this.snap.activePinnedId, null, this.buildPatchingIds(), [
+        ...this.snap.history,
+      ]);
       return true;
     }
     if (name === SURFACE_EVENTS.OPEN && isSnapshotItem(value)) {
@@ -305,18 +517,24 @@ export class SurfaceStore {
   private applyOpen(item: SurfaceSnapshotItem): boolean {
     const existing = this.snap.open.some((s) => s.id === item.id);
     const next = existing ? this.snap.open.map((s) => (s.id === item.id ? item : s)) : [...this.snap.open, item];
+    const pinned = isSurfacePinned(item, this.userPinnedIds, this.userUnpinnedIds);
     const wasViewingStreaming = this.snap.activeId === STREAMING_TAB_ID;
     const nextActive =
-      item.summary.slot !== "inline" && (!this.snap.activeId || existing || wasViewingStreaming)
+      !pinned &&
+      item.summary.slot !== "inline" &&
+      (!this.snap.activeId || existing || wasViewingStreaming || item.summary.wait)
         ? item.id
         : this.snap.activeId;
+    const nextPinned = pinned ? item.id : this.snap.activePinnedId;
     const matchesStreaming =
       this.snap.streaming !== null && (!this.snap.streaming.surfaceId || this.snap.streaming.surfaceId === item.id);
     if (matchesStreaming && this.snap.streaming) {
+      this.clearCoalesceTimer();
       this.streamingCalls.delete(this.snap.streaming.toolCallId);
     }
     const nextStreaming = matchesStreaming ? null : this.snap.streaming;
-    this.commit(next, nextActive, nextStreaming, [...this.snap.history]);
+    this.pendingActionMap.delete(item.id);
+    this.commit(next, nextActive, nextPinned, nextStreaming, this.buildPatchingIds(), [...this.snap.history]);
     return true;
   }
 
@@ -335,7 +553,11 @@ export class SurfaceStore {
     };
     const next = this.snap.open.slice();
     next[idx] = updated;
-    this.commit(next, this.snap.activeId, this.snap.streaming, [...this.snap.history]);
+    this.clearPatchingForTarget(id);
+    this.pendingActionMap.delete(id);
+    this.commit(next, this.snap.activeId, this.snap.activePinnedId, this.snap.streaming, this.buildPatchingIds(), [
+      ...this.snap.history,
+    ]);
     return true;
   }
 
@@ -362,7 +584,12 @@ export class SurfaceStore {
     };
     const history = [record, ...this.snap.history].slice(0, MAX_HISTORY);
     const nextActive = this.snap.activeId === id ? null : this.snap.activeId;
-    this.commit(next, nextActive, this.snap.streaming, history);
+    const nextPinned = this.snap.activePinnedId === id ? null : this.snap.activePinnedId;
+    this.userPinnedIds.delete(id);
+    this.userUnpinnedIds.delete(id);
+    this.clearPatchingForTarget(id);
+    this.pendingActionMap.delete(id);
+    this.commit(next, nextActive, nextPinned, this.snap.streaming, this.buildPatchingIds(), history);
     return true;
   }
 
@@ -384,7 +611,9 @@ export class SurfaceStore {
       return s;
     });
     if (!changed) return false;
-    this.commit(next, this.snap.activeId, this.snap.streaming, [...this.snap.history]);
+    this.commit(next, this.snap.activeId, this.snap.activePinnedId, this.snap.streaming, this.snap.patchingIds, [
+      ...this.snap.history,
+    ]);
     return true;
   }
 
@@ -401,52 +630,173 @@ export class SurfaceStore {
       return s;
     });
     if (!changed) return false;
-    this.commit(next, this.snap.activeId, this.snap.streaming, [...this.snap.history]);
+    this.commit(next, this.snap.activeId, this.snap.activePinnedId, this.snap.streaming, this.snap.patchingIds, [
+      ...this.snap.history,
+    ]);
     return true;
   }
 
   private applyToolStart(chunk: Record<string, unknown>): boolean {
     const id = typeof chunk.toolCallId === "string" ? chunk.toolCallId : "";
     const name = typeof chunk.toolCallName === "string" ? chunk.toolCallName : "";
-    if (!id || !isSurfaceOpenToolName(name)) return false;
-    this.streamingCalls.set(id, "");
+    if (!id) return false;
+    if (isSurfaceOpenToolName(name)) this.streamingCalls.set(id, "");
+    else if (isSurfacePatchToolName(name)) this.patchingCalls.set(id, { raw: "", targetId: null });
     return false;
+  }
+
+  private scheduleStreamingPreview(preview: StreamingSurfacePreview): boolean {
+    const isFirstForCall = this.snap.streaming?.toolCallId !== preview.toolCallId;
+    if (this.coalesceMs <= 0 || isFirstForCall) {
+      this.clearCoalesceTimer();
+      this.commit([...this.snap.open], this.snap.activeId, this.snap.activePinnedId, preview, this.snap.patchingIds, [
+        ...this.snap.history,
+      ]);
+      return true;
+    }
+    this.pendingStreaming = preview;
+    if (this.coalesceTimer === null) {
+      this.coalesceTimer = setTimeout(() => {
+        const latest = this.pendingStreaming;
+        this.coalesceTimer = null;
+        this.pendingStreaming = null;
+        if (!latest || !this.streamingCalls.has(latest.toolCallId)) return;
+        this.commit([...this.snap.open], this.snap.activeId, this.snap.activePinnedId, latest, this.snap.patchingIds, [
+          ...this.snap.history,
+        ]);
+      }, this.coalesceMs);
+    }
+    return false;
+  }
+
+  private applyPatchArgs(id: string, delta: string): boolean {
+    const entry = this.patchingCalls.get(id);
+    if (!entry) return false;
+    entry.raw += delta;
+    if (entry.targetId) return false;
+    const partialDsl = extractPartialDslArg(entry.raw);
+    const targetId = partialDsl ? extractStreamingPatchTarget(partialDsl) : null;
+    if (!targetId) return false;
+    entry.targetId = targetId;
+    this.commit(
+      [...this.snap.open],
+      this.snap.activeId,
+      this.snap.activePinnedId,
+      this.snap.streaming,
+      this.buildPatchingIds(),
+      [...this.snap.history],
+    );
+    return true;
   }
 
   private applyToolArgs(chunk: Record<string, unknown>): boolean {
     const id = typeof chunk.toolCallId === "string" ? chunk.toolCallId : "";
     const delta = typeof chunk.delta === "string" ? chunk.delta : "";
-    if (!id || !this.streamingCalls.has(id) || !delta) return false;
+    if (!id || !delta) return false;
+    if (this.patchingCalls.has(id)) return this.applyPatchArgs(id, delta);
+    if (!this.streamingCalls.has(id)) return false;
     const raw = (this.streamingCalls.get(id) ?? "") + delta;
     this.streamingCalls.set(id, raw);
     const dsl = extractPartialDslArg(raw);
     if (!dsl) return false;
     const data = extractPartialDataArg(raw);
     const header = extractStreamingHeader(dsl);
-    this.commit([...this.snap.open], this.snap.activeId, { toolCallId: id, dsl, data, ...header }, [
+    return this.scheduleStreamingPreview({ toolCallId: id, dsl, data, ...header, committing: false });
+  }
+
+  private applyToolEnd(chunk: Record<string, unknown>): boolean {
+    const id = typeof chunk.toolCallId === "string" ? chunk.toolCallId : "";
+    if (!id) return false;
+    const patchEntry = this.patchingCalls.get(id);
+    if (patchEntry) {
+      if (!patchEntry.targetId) {
+        const { dsl } = extractFinalInputDsl(chunk, patchEntry.raw);
+        patchEntry.targetId = dsl ? extractStreamingPatchTarget(dsl) : null;
+        if (patchEntry.targetId) {
+          this.commit(
+            [...this.snap.open],
+            this.snap.activeId,
+            this.snap.activePinnedId,
+            this.snap.streaming,
+            this.buildPatchingIds(),
+            [...this.snap.history],
+          );
+          return true;
+        }
+      }
+      return false;
+    }
+    if (!this.streamingCalls.has(id)) return false;
+    this.clearCoalesceTimer();
+    const { dsl, data } = extractFinalInputDsl(chunk, this.streamingCalls.get(id) ?? "");
+    if (!dsl) return false;
+    const header = extractStreamingHeader(dsl);
+    const preview: StreamingSurfacePreview = { toolCallId: id, dsl, data, ...header, committing: true };
+    this.commit([...this.snap.open], this.snap.activeId, this.snap.activePinnedId, preview, this.snap.patchingIds, [
       ...this.snap.history,
     ]);
     return true;
   }
 
-  private applyToolEnd(chunk: Record<string, unknown>): boolean {
+  private applyToolResult(chunk: Record<string, unknown>): boolean {
     const id = typeof chunk.toolCallId === "string" ? chunk.toolCallId : "";
-    if (!id || !this.streamingCalls.has(id)) return false;
-    this.streamingCalls.delete(id);
-    if (this.snap.streaming?.toolCallId === id) {
-      this.commit([...this.snap.open], this.snap.activeId, null, [...this.snap.history]);
-      return true;
+    if (!id) return false;
+    let changed = false;
+    if (this.patchingCalls.delete(id)) changed = true;
+    if (this.streamingCalls.delete(id) && this.snap.streaming?.toolCallId === id) {
+      this.clearCoalesceTimer();
+      changed = true;
     }
-    return false;
+    if (!changed) return false;
+    const nextStreaming = this.snap.streaming?.toolCallId === id ? null : this.snap.streaming;
+    this.commit(
+      [...this.snap.open],
+      this.snap.activeId,
+      this.snap.activePinnedId,
+      nextStreaming,
+      this.buildPatchingIds(),
+      [...this.snap.history],
+    );
+    return true;
+  }
+
+  private clearInFlight(): boolean {
+    const hadState =
+      this.snap.streaming !== null ||
+      this.snap.patchingIds.size > 0 ||
+      this.pendingActionMap.size > 0 ||
+      this.streamingCalls.size > 0 ||
+      this.patchingCalls.size > 0;
+    this.clearCoalesceTimer();
+    this.streamingCalls.clear();
+    this.patchingCalls.clear();
+    this.pendingActionMap.clear();
+    if (!hadState) return false;
+    this.commit([...this.snap.open], this.snap.activeId, this.snap.activePinnedId, null, new Set(), [
+      ...this.snap.history,
+    ]);
+    return true;
   }
 
   private commit(
     open: SurfaceSnapshotItem[],
     activeId: string | null,
+    activePinnedId: string | null,
     streaming: StreamingSurfacePreview | null,
+    patchingIds: ReadonlySet<string>,
     history: ClosedSurfaceRecord[],
   ): void {
-    this.snap = buildSnapshot(open, activeId, streaming, history);
+    this.snap = buildSnapshot(
+      open,
+      activeId,
+      activePinnedId,
+      streaming,
+      patchingIds,
+      new Map(this.pendingActionMap),
+      this.userPinnedIds,
+      this.userUnpinnedIds,
+      history,
+    );
     for (const fn of this.listeners) fn();
   }
 }
