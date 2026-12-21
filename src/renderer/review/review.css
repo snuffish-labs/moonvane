@@ -218,6 +218,10 @@
   padding: var(--space-2) var(--space-3);
   background: var(--surface);
 }
+/* A rule under it, so a line pinned beneath it doesn't run into it; a folded file's header has the file's edge there. */
+.kd-review-file-head:not(:last-child) {
+  border-bottom: 1px solid var(--line);
+}
 /* What a key walks to or the focus lands on comes to rest under the stuck header, not behind it. */
 .kd-review-file-head ~ *,
 .kd-review-file-head ~ * * {
