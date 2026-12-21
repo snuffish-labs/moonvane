@@ -790,14 +790,7 @@ export function PullReview({
                   }}
                   {...(openInCheckout ? { onOpen: (line: number | null) => openInCheckout(f.path, line) } : {})}
                   split={split}
-                  head={
-                    <FileHead
-                      file={f}
-                      viewed={isViewed(viewed, f)}
-                      changed={isChanged(viewed, f)}
-                      onToggle={() => toggle(f)}
-                    />
-                  }
+                  viewed={{ on: isViewed(viewed, f), changed: isChanged(viewed, f), onToggle: () => toggle(f) }}
                 />
               ))}
             </section>
@@ -1150,24 +1143,6 @@ const whyOf = (pull: InboxPull) =>
   new Map(pull.firstRead?.state === "read" ? pull.firstRead.read.order.map((o) => [o.path, o.why]) : []);
 
 const nameOf = (path: string) => path.slice(path.lastIndexOf("/") + 1);
-
-/** A file's header after its name (board V-PR): what it adds and removes, and Viewed (V). */
-function FileHead(props: { file: FileDiff; viewed: boolean; changed: boolean; onToggle: () => void }) {
-  const { file, viewed, changed, onToggle } = props;
-  return (
-    <>
-      {changed && <span className="kd-pill kd-file-changed">changed since you viewed it</span>}
-      <span className="kd-pull-counts">
-        {file.added > 0 && <span data-kind="add">+{file.added}</span>}
-        {file.removed > 0 && <span data-kind="del">−{file.removed}</span>}
-      </span>
-      <label className="kd-pull-viewed">
-        <input type="checkbox" aria-label={`Viewed ${file.path}`} checked={viewed} onChange={onToggle} />
-        Viewed <Kbd keys="V" />
-      </label>
-    </>
-  );
-}
 
 /** Under the diffs (board V-PR): how many of Claude's suggestions are left, and what your review holds so far. */
 function Tally({ left, drafts }: { left: number; drafts: number }) {
