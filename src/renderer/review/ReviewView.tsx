@@ -234,7 +234,10 @@ export function ReviewView(props: ReviewProps) {
 
   // V: the file the focus is in, else the first one not viewed yet, so pressing it again walks down the list.
   const markWithKey = (target: Element) => {
-    const path = target.closest(".kd-review-file")?.getAttribute("aria-label");
+    const inFile = target.closest(".kd-review-file");
+    // A Viewed box in the file list belongs to its own row, which Space ticks: V there would mark some other file.
+    if (!inFile && target instanceof HTMLInputElement) return;
+    const path = inFile?.getAttribute("aria-label");
     const file = files.find((f) => f.path === path) ?? files.find((f) => !isViewed(viewed, f));
     if (file) toggle(file);
   };
@@ -497,11 +500,24 @@ function useWrap(split: boolean, folded: boolean) {
  */
 function useStayOnFold(article: RefObject<HTMLElement | null>, folded: boolean) {
   const was = useRef(folded);
-  useLayoutEffect(() => {
+  // Whether the pane's top was inside the file, measured as the diffs scroll: once it folds, a file that was wholly
+  // above the pane looks the same as one that was being read.
+  const reading = useRef(false);
+  useEffect(() => {
     const el = article.current;
     const pane = el?.closest(".kd-review-diffs");
-    if (folded && !was.current && el && pane && el.getBoundingClientRect().top < pane.getBoundingClientRect().top)
-      el.scrollIntoView?.({ block: "start" });
+    if (!el || !pane) return;
+    const measure = () => {
+      const top = pane.getBoundingClientRect().top;
+      const file = el.getBoundingClientRect();
+      reading.current = file.top < top && file.bottom > top;
+    };
+    measure();
+    pane.addEventListener("scroll", measure, { passive: true });
+    return () => pane.removeEventListener("scroll", measure);
+  }, [article]);
+  useLayoutEffect(() => {
+    if (folded && !was.current && reading.current) article.current?.scrollIntoView?.({ block: "start" });
     was.current = folded;
   }, [article, folded]);
 }

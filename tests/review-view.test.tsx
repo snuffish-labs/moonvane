@@ -598,7 +598,8 @@ describe("ReviewView", () => {
   });
 
   it("goes back to a file's header when marking it viewed partway through folds it, and stays put otherwise", async () => {
-    // jsdom lays nothing out: the file's top is put above the pane's, as when the header is stuck mid-file.
+    // jsdom lays nothing out: a.ts runs across the pane's top, as when its header is stuck mid-file; b.ts is wholly
+    // above the pane, and c.ts below its top.
     const scrolled = vi.fn();
     HTMLElement.prototype.scrollIntoView = scrolled;
     try {
@@ -610,18 +611,22 @@ describe("ReviewView", () => {
           sessionId={sid}
           reviewed={done}
           send={noSend}
-          diff={() => Promise.resolve([changed, { ...changed, path: "src/c.ts" }])}
+          diff={() => Promise.resolve([{ ...changed, path: "src/b.ts" }, changed, { ...changed, path: "src/c.ts" }])}
         />,
       );
       const pane = await screen.findByRole("region", { name: "Diffs" });
-      const at = (el: Element, top: number) =>
-        vi.spyOn(el, "getBoundingClientRect").mockReturnValue(new DOMRect(0, top));
-      at(pane, 80);
+      const at = (el: Element, top: number, height: number) =>
+        vi.spyOn(el, "getBoundingClientRect").mockReturnValue(new DOMRect(0, top, 800, height));
+      at(pane, 80, 800);
+      const above = screen.getByRole("article", { name: "src/b.ts" });
       const inside = screen.getByRole("article", { name: "src/a.ts" });
       const below = screen.getByRole("article", { name: "src/c.ts" });
-      at(inside, -600);
-      at(below, 300);
+      at(above, -900, 300);
+      at(inside, -600, 1000);
+      at(below, 400, 300);
+      fireEvent.scroll(pane);
       fireEvent.click(within(below).getByRole("checkbox", { name: "Viewed src/c.ts" }));
+      fireEvent.click(await listBox("src/b.ts"));
       expect(scrolled).not.toHaveBeenCalled();
       fireEvent.click(within(inside).getByRole("checkbox", { name: "Viewed src/a.ts" }));
       expect(scrolled.mock.contexts).toEqual([inside]);
@@ -629,6 +634,25 @@ describe("ReviewView", () => {
     } finally {
       delete (HTMLElement.prototype as Partial<HTMLElement>).scrollIntoView;
     }
+  });
+
+  it("leaves V alone on a file list's Viewed box, which Space ticks for its own file", async () => {
+    render(
+      <ReviewView
+        lines={noLines}
+        revert={noRevert}
+        open={noOpen}
+        sessionId={sid}
+        reviewed={done}
+        send={noSend}
+        diff={() => Promise.resolve([changed, { ...changed, path: "src/c.ts" }])}
+      />,
+    );
+    const box = await listBox("src/c.ts");
+    box.focus();
+    fireEvent.keyDown(box, { key: "v" });
+    expect((await listBox("src/a.ts")).checked).toBe(false);
+    expect(box.checked).toBe(false);
   });
 
   it("goes to a file's top, focused, when its header's name is clicked", async () => {
