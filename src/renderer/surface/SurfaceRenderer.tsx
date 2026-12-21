@@ -51,7 +51,7 @@ export type SurfaceRendererProps = {
   onReply?: (reply: SurfaceReply, dslText: string) => void;
   /** Called immediately when a live `emit("name", payload)` action fires. */
   onAction?: (name: string, payload: JsonValue | undefined, ui: JsonObject) => void;
-  /** Called when an allow-listed host action (`open-file`, `open-review`, `copy`) fires. */
+  /** Called when an allow-listed host action (`open-file`, `open-review`, `copy`, `refresh`) fires. */
   onHostAction?: (verb: HostActionVerb, args: JsonValue[]) => void;
   /** Read-only replay mode (e.g. HistoryView): hides reply footer and editing/commenting tools. */
   readOnly?: boolean;

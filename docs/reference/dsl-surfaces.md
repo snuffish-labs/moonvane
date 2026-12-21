@@ -81,6 +81,7 @@ Action props (`on-click`) accept calls from `ACTION_VERBS` in `packages/dsl/src/
 | `open-file` | `"path"` or `"path:line"` | Opens the file in the user's editor through the host bridge: a relative path inside the session's folder, an absolute path anywhere on the disk. |
 | `open-review` | `"turn"` or `"session"` | Switches the session to the Review tab. |
 | `copy` | `"text"` | Copies the string to the clipboard. |
+| `refresh` | | Reads the surface's [feeds](#feeds) now, with no turn for Claude. On a surface without feeds it is a `refresh-without-feeds` error. |
 
 `when` expressions (`packages/dsl/src/expr.ts`) support `==`, `!=`, `<`, `<=`, `>`, `>=`, `&&`, `||`, `!`, and the
 helpers `count()`, `empty()`, `contains()` and `lower()`. Variable roots are `$data.*` (agent-owned), `$ui.*`
@@ -116,9 +117,9 @@ them out for itself; `STATE_DELTA` carries only `$data`.
 
 Custom AG-UI event names live in `SURFACE_EVENT` (`packages/core/src/surfaces/agui-events.ts`):
 `moonvane.surface.open`, `moonvane.surface.patch`, `moonvane.surface.close` and `moonvane.surface.snapshot`. Replies and
-clicks go the other way as inbound `surface-reply` and `surface-action` messages (`packages/core/src/protocol.ts`),
+clicks go the other way as inbound `surface-reply`, `surface-action` and `surface-refresh` messages (`packages/core/src/protocol.ts`),
 not as `CUSTOM` chunks; `SurfaceController.handleMessage` (`packages/core/src/surfaces/controller.ts`) hands them to the
-broker.
+broker, and a refresh to the surface's feeds.
 
 ## Feeds
 
@@ -128,9 +129,11 @@ A surface with `feeds=["<name>"]` shows live data that MoonVane reads itself, wi
 | Feed | `$data` | Value |
 | --- | --- | --- |
 | `git.status` | `$data.git.status` | `branch` (null on a detached HEAD), `changed` (the number of changed files) and `files`, the first 200 as `{ id, path, state }`. `path` is from the session's folder, absolute for a file outside it; `id` is the same path, so a comment on a file follows it when its state changes; `state` is `modified`, `added`, `deleted`, `renamed`, `untracked` or `conflicted`. |
+| `git.diffStat` | `$data.git.diffStat` | `files`, `added` and `removed`: the changed tracked files and their lines since the last commit, staged or not. A new file counts once it is staged; a binary file has no lines. |
 
 - **When it reads.** `SurfaceFeeds` (`packages/core/src/surfaces/feeds.ts`) reads when the surface opens, then 3 seconds
   after each read, in the session's folder. It stops when the surface closes or a patch takes the feed out of `feeds`.
+  `refresh()` reads at once.
 - **What it sends.** Only a value other than the one the surface holds, so it also puts back what a patch wrote over, as a `STATE_DELTA` to `/surfaces/<id>/git/status`. The surface's `rev`
   stays, and so does `Running <action>…`.
 - **When a read fails,** as in a folder without git, the value is `{ error }`, and it tries again.

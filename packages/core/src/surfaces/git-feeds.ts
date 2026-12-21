@@ -1,4 +1,4 @@
-// The `git.status` feed: the branch and the changed files of a session's folder, as surfaces show them.
+// The git feeds: the branch, the changed files and the diff totals of a session's folder, as surfaces show them.
 
 import { join } from "node:path";
 import { git } from "../diff.js";
@@ -62,4 +62,19 @@ export async function gitStatus(cwd: string): Promise<GitStatus> {
     if (entry.startsWith("2 ")) i += 1;
   }
   return { branch, changed: files.length, files: files.slice(0, MAX_FILES).map(listed) };
+}
+
+export type GitDiffStat = { files: number; added: number; removed: number };
+
+/** What changed in tracked files since the last commit, staged or not. A binary file counts, but has no lines. */
+export async function gitDiffStat(cwd: string): Promise<GitDiffStat> {
+  const out = await git(cwd, ["diff", "--numstat", "--no-ext-diff", "HEAD"], { GIT_OPTIONAL_LOCKS: "0" });
+  const total: GitDiffStat = { files: 0, added: 0, removed: 0 };
+  for (const line of out.split("\n").filter(Boolean)) {
+    const [added, removed] = line.split("\t");
+    total.files += 1;
+    total.added += Number(added) || 0;
+    total.removed += Number(removed) || 0;
+  }
+  return total;
 }

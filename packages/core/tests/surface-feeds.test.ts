@@ -6,7 +6,7 @@ import type { FeedName, JsonValue } from "@moonvane/dsl";
 import { describe, expect, it, vi } from "vitest";
 import { SessionHub, type SessionServerMsg } from "../src/session/hub.js";
 import { FEED_INTERVAL_MS, SurfaceFeeds } from "../src/surfaces/feeds.js";
-import { gitStatus } from "../src/surfaces/git-status.js";
+import { gitDiffStat, gitStatus } from "../src/surfaces/git-feeds.js";
 
 function git(cwd: string, ...args: string[]): void {
   execFileSync("git", ["-C", cwd, "-c", "user.name=t", "-c", "user.email=t@example.com", ...args]);
@@ -115,6 +115,19 @@ describe("gitStatus", () => {
   });
 });
 
+describe("gitDiffStat", () => {
+  it("adds up staged and unstaged lines since the last commit, and counts a binary file without lines", async () => {
+    const cwd = repo();
+    expect(await gitDiffStat(cwd)).toEqual({ files: 0, added: 0, removed: 0 });
+    writeFileSync(join(cwd, "a file.txt"), "two\nthree\n");
+    writeFileSync(join(cwd, "staged.txt"), "staged\n");
+    writeFileSync(join(cwd, "image.bin"), Buffer.from([0, 1, 2]));
+    git(cwd, "add", "staged.txt", "image.bin");
+    writeFileSync(join(cwd, "new.txt"), "not staged\n");
+    expect(await gitDiffStat(cwd)).toEqual({ files: 3, added: 3, removed: 1 });
+  });
+});
+
 describe("SurfaceFeeds", () => {
   function setup() {
     const { clock, timers, tick } = fakeClock();
@@ -219,6 +232,28 @@ describe("a surface with feeds in a session", () => {
 
     expect(broker.patch('patch "tree" { set @tree.feeds [] }')).toMatchObject({ ok: true, missing: [] });
     expect(timers.size).toBe(0);
+  });
+
+  it("reads the feeds at once when the user asks, without a turn, and says when a surface has none", async () => {
+    const cwd = repo();
+    const { clock, timers } = fakeClock();
+    const hub = new SessionHub({ context: { cwd, sessionId: "s-1", forkOf: null }, clock });
+    const sent: SessionServerMsg[] = [];
+    const tab = { send: (m: SessionServerMsg) => void sent.push(m) };
+    hub.connect(tab);
+    await hub.surfaces.broker.open({ dsl: DSL.replace('git.status"]', 'git.diffStat"]') });
+    await hub.surfaces.broker.open({ dsl: 'surface "plain" wait=false { text "x" }' });
+    await vi.waitFor(() => expect(timers.size).toBe(1));
+
+    writeFileSync(join(cwd, "a file.txt"), "two\n");
+    sent.length = 0;
+    hub.handle(tab, { type: "surface-refresh", id: "tree" });
+    const stat = { files: 1, added: 1, removed: 1 };
+    await vi.waitFor(() => expect(hub.surfaces.broker.snapshot()[0]?.data).toEqual({ git: { diffStat: stat } }));
+    expect(sent.map((m) => m.type)).toEqual(["chunk"]);
+
+    hub.handle(tab, { type: "surface-refresh", id: "plain" });
+    expect(sent.at(-1)).toEqual({ type: "error", message: "No live data on surface 'plain'" });
   });
 
   it("stops when a blocking surface is answered", async () => {

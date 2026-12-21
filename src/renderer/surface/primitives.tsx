@@ -22,7 +22,7 @@ import { ShikiCodeNode, SparklineNode, TableNode } from "./data-primitives.js";
 import { SourceReviewContext } from "./source-review-context.js";
 import type { DiffMark, SurfaceStateApi } from "./state.js";
 
-export type HostActionVerb = "open-file" | "open-review" | "copy";
+export type HostActionVerb = "open-file" | "open-review" | "copy" | "refresh";
 
 export type RenderCtx = {
   surface: DslNode;
@@ -134,6 +134,8 @@ function runAction(action: DslValue | undefined, ctx: RenderCtx): void {
     ctx.onAgentAction(name, payload);
     return;
   }
+  // The host knows a surface by its id, which no argument of the call gives.
+  if (action.name === "refresh") ctx.onHostAction("refresh", [ctx.summary.id]);
   if (action.name === "open-file" || action.name === "open-review" || action.name === "copy") {
     const resolved = action.args.map((arg) => resolveValue(arg, scope) ?? null);
     ctx.onHostAction(action.name, resolved);

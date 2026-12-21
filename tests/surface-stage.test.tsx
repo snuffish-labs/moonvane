@@ -289,7 +289,7 @@ describe("SurfaceStage, InlineSurfaceList, and the session view", () => {
     expect(onReply.mock.calls[0]?.[2]).toContain('pick "top"');
   });
 
-  it("renders inline surfaces inside the session view and sends surface-reply over SessionClient", async () => {
+  it("renders inline surfaces inside the session view and sends its clicks over SessionClient", async () => {
     const sent: string[] = [];
     const socket: SessionSocket = {
       readyState: 1,
@@ -314,8 +314,9 @@ describe("SurfaceStage, InlineSurfaceList, and the session view", () => {
     });
 
     const inlineItem = makeItem(`
-      surface "inline-check" title="Quick Check" slot=inline wait=false {
+      surface "inline-check" title="Quick Check" slot=inline wait=false feeds=["git.diffStat"] {
         button label="Run tests" on-click=emit("run-tests", "unit")
+        button label="Refresh" on-click=refresh()
       }
     `);
     client.handleInbound({
@@ -358,6 +359,9 @@ describe("SurfaceStage, InlineSurfaceList, and the session view", () => {
       payload: "unit",
       ui: {},
     });
+
+    fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+    expect(JSON.parse(sent.at(-1) ?? "")).toEqual({ type: "surface-refresh", id: "inline-check" });
   });
 
   it("renders nothing for InlineSurfaceList when no inline surfaces exist", () => {
