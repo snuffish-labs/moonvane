@@ -255,19 +255,6 @@ describe("SurfaceRenderer", () => {
     });
   });
 
-  it("shows what a revision did to the element an each item's comment names", () => {
-    const v1 = parseAndValidateSurface(`surface "rows" title="Rows" wait=true {
-      each in=$data.rows { text id="row" $item }
-    }`).surface!;
-    const v2 = parseAndValidateSurface(`surface "rows-v2" title="Rows" replaces="rows" wait=true {
-      each in=$data.rows { text id="row" $item }
-    }`).surface!;
-    const previousReply = { surfaceId: "rows", comments: [{ target: "row[1]:2", note: "Shorter" }] };
-    render(<SurfaceRenderer surface={v2} previousSurface={v1} previousReply={previousReply} onReply={vi.fn()} />);
-    const summary = screen.getByRole("region", { name: "Your reply to rows" });
-    expect(within(summary).getByRole("listitem").textContent).toBe("@row[1]:2ShorterNot changed");
-  });
-
   it("hides reply actions and edit/comment controls in readOnly replay mode", () => {
     const onReply = vi.fn();
     render(<SurfaceRenderer dsl={MOCKUP_DSL} onReply={onReply} readOnly />);

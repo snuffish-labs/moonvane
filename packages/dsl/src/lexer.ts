@@ -44,8 +44,7 @@ const isDigit = (ch: string): boolean => ch >= "0" && ch <= "9";
 
 const isIdentCont = (ch: string): boolean => isIdentStart(ch) || isDigit(ch) || ch === "-" || ch === ".";
 
-// `:` starts a code line range (`@snippet:4-6`), `[n]` names an `each` item (`@snippet[1]`).
-const isRefCont = (ch: string): boolean => isIdentCont(ch) || ch === ":" || ch === "[" || ch === "]";
+const isRefCont = (ch: string): boolean => isIdentCont(ch) || ch === ":";
 
 const isPointerCont = (ch: string): boolean =>
   isIdentStart(ch) || isDigit(ch) || ch === "-" || ch === "/" || ch === "~" || ch === ".";
@@ -219,12 +218,33 @@ function readNumber(s: LexState): Token {
   return { kind: "number", value: out, line: startLine, col: startCol, endLine: s.line, endCol: s.col };
 }
 
-function readPrefixed(s: LexState, kind: "var" | "ref" | "pointer", pred: (ch: string) => boolean): Token {
+function readPrefixed(s: LexState, kind: "var" | "pointer", pred: (ch: string) => boolean): Token {
   const startLine = s.line;
   const startCol = s.col;
   let out = advance(s);
   while (s.pos < s.src.length && pred(peek(s))) out += advance(s);
   return { kind, value: out, line: startLine, col: startCol, endLine: s.line, endCol: s.col };
+}
+
+/** Length of an `each` item index such as `[12]` at the cursor, or 0; a bare `]` still closes a list like `[@a, @b]`. */
+function itemIndexLength(s: LexState): number {
+  if (peek(s) !== "[") return 0;
+  let len = 1;
+  while (isDigit(peek(s, len))) len += 1;
+  return len > 1 && peek(s, len) === "]" ? len + 1 : 0;
+}
+
+// A ref names a node (`@snippet`), an `each` item of it (`@snippet[1]`) and a code line range (`@snippet[1]:4-6`).
+function readRef(s: LexState): Token {
+  const startLine = s.line;
+  const startCol = s.col;
+  let out = advance(s);
+  for (;;) {
+    const take = s.pos < s.src.length && isRefCont(peek(s)) ? 1 : itemIndexLength(s);
+    if (take === 0) break;
+    for (let i = 0; i < take; i += 1) out += advance(s);
+  }
+  return { kind: "ref", value: out, line: startLine, col: startCol, endLine: s.line, endCol: s.col };
 }
 
 function readIdent(s: LexState): Token {
@@ -243,7 +263,7 @@ function readCompoundToken(s: LexState, ch: string): Token | null {
   if (ch === '"') return readString(s);
   if (isDigit(ch) || (ch === "-" && isDigit(peek(s, 1)))) return readNumber(s);
   if (ch === "$") return readPrefixed(s, "var", isIdentCont);
-  if (ch === "@") return readPrefixed(s, "ref", isRefCont);
+  if (ch === "@") return readRef(s);
   if (ch === "/") return readPrefixed(s, "pointer", isPointerCont);
   if (isIdentStart(ch) || (ch === "-" && peek(s, 1) === "-" && isIdentStart(peek(s, 2)))) return readIdent(s);
   return null;

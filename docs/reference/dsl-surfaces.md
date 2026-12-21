@@ -134,4 +134,6 @@ broker.
 - **Reply DSL.** Blocking replies serialize with `serializeReply` (`packages/dsl/src/reply.ts`) into a `reply "<id>"`
   block carrying `pick`, `mix`, `field`, `edit @id "old" -> "new"`, `pin`, `comment @id "..."`,
   `comment @id:start-end "..."`, `token --name "value"`, `action` and `note`. A comment target inside `each` adds
-  the item's `$index` after the id, such as `comment @snippet[1]:4-6 "..."`, so every item has its own target.
+  the item's `$index` after the id, such as `comment @snippet[1]:4-6 "..."`, so every item has its own target. The
+  index is the item's place in the data when the reply is sent. A revision's *Your reply to* list shows such a comment
+  without Changed or Not changed.
