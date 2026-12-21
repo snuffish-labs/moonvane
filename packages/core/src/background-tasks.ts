@@ -88,7 +88,9 @@ export class BackgroundTaskTracker {
   private changed(): void {
     const all = [...this.byId.values()];
     for (const t of all) if (!t.background && !isLive(t.status)) this.byId.delete(t.id);
-    const ended = all.filter((t) => t.background && !isLive(t.status));
+    const ended = all
+      .filter((t) => t.background && !isLive(t.status))
+      .sort((a, b) => (a.endedAt ?? "").localeCompare(b.endedAt ?? ""));
     for (const t of ended.slice(0, -ENDED_KEPT)) this.byId.delete(t.id);
     const shown = [...this.byId.values()].filter((t) => t.background);
     this.onChange(shown.map(({ run: _run, background: _background, listed: _listed, ...task }) => task));
@@ -151,7 +153,12 @@ export class BackgroundTaskTracker {
   private onList(entries: readonly TaskEvent[]): void {
     const live = new Set<string>();
     for (const e of entries) {
-      if (!e.task_id || e.ambient) continue;
+      if (!e.task_id) continue;
+      if (e.ambient) {
+        // It still runs, but isn't activity any more.
+        this.byId.delete(e.task_id);
+        continue;
+      }
       live.add(e.task_id);
       const before = this.byId.get(e.task_id);
       const t = before && (e.run_id ?? "") <= before.run ? before : this.add(e.task_id, e);

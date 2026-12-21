@@ -69,6 +69,8 @@ describe("BackgroundTaskTracker", () => {
     start({ task_id: "new" });
     list({ ...shell, task_id: "a" });
     expect(statuses()).toEqual(["a:running", "b:stopped", "new:running"]);
+    list({ ...shell, task_id: "a", ambient: true });
+    expect(statuses()).toEqual(["b:stopped", "new:running"]);
   });
 
   it("doesn't bring back an ended task that is still in the list, and keeps a paused one", () => {
@@ -98,7 +100,7 @@ describe("BackgroundTaskTracker", () => {
   });
 
   it("keeps every running task and the last 20 that ended, and stops them all with Claude Code", () => {
-    const { tr, start, send, statuses } = tracker();
+    const { tr, start, send, later, statuses } = tracker();
     start({ task_id: "long" });
     for (let i = 1; i <= 25; i++) {
       start({ task_id: `e${i}` });
@@ -106,6 +108,10 @@ describe("BackgroundTaskTracker", () => {
     }
     expect(statuses()).toHaveLength(21);
     expect(statuses().slice(0, 2)).toEqual(["long:running", "e6:completed"]);
+    later();
+    send("task_notification", { task_id: "long", status: "failed", summary: "Exit code 1" });
+    expect(statuses()).toHaveLength(20);
+    expect(statuses().slice(0, 2)).toEqual(["long:failed", "e7:completed"]);
     start({ task_id: "last" });
     tr.stopAll();
     expect(statuses().filter((s) => s.endsWith("stopped"))).toEqual(["last:stopped"]);
