@@ -160,7 +160,9 @@ broker.
   plain name does the same (`mix "Side bar" "a"`), a token name is quoted (`token "true" "8px"`), and a node id is
   quoted without its `@` after `edit`, `comment` and `source` (`comment "a.Side bar" "..."`). A surface can name an
   option, a part or an `id` anything, but a token name can't hold a space, so a `tokens` entry without exactly one
-  value is rejected (`invalid-token`). `parseReply` still reads the unquoted lines older replies stored. A comment or copy edit
+  value is rejected (`invalid-token`). `parseReply` still reads the unquoted lines older replies stored. Changed `$ui` values are
+  `ui { tab="all" }`. A nested one, such as what `set($ui.a.b, 1)` makes, gets its own line with each key quoted and the
+  value last: `ui "a" "b" 1`. A reply stored before that still gives the nested value as text. A comment or copy edit
   target inside `each` adds the item's `$index` after the id, such as `comment @snippet[1]:4-6 "..."` or
   `edit @label[1] "Beta" -> "Gamma"`, so every item has its own target and an edit changes only its item. The index
   is the item's place in the data when the reply is sent: when a `surface_patch` changes the data, a draft

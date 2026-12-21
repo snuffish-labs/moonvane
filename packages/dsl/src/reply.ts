@@ -2,7 +2,7 @@
 
 import type { Diagnostic, DslNode, DslValue, JsonObject, JsonValue, SurfaceReply } from "./ast.js";
 import { parseDsl } from "./parser.js";
-import { dslValueToJson } from "./state.js";
+import { applyUiAction, dslValueToJson } from "./state.js";
 
 function quoteString(value: string): string {
   const escaped = value
@@ -73,6 +73,28 @@ function appendAnnotations(lines: string[], reply: SurfaceReply): void {
   }
 }
 
+function isJsonObject(val: JsonValue): val is JsonObject {
+  return val !== null && typeof val === "object" && !Array.isArray(val);
+}
+
+// One line per nested value, its keys quoted: `$ui.sizes.2x` is a valid path, but `2x` can't be a bare name.
+function appendNestedUi(lines: string[], path: string, val: JsonValue): void {
+  if (!isJsonObject(val)) {
+    lines.push(`  ui ${path} ${serializeJsonValue(val)}`);
+    return;
+  }
+  for (const [key, inner] of Object.entries(val)) appendNestedUi(lines, `${path} ${quoteString(key)}`, inner);
+}
+
+function appendReplyUi(lines: string[], ui: JsonObject): void {
+  const entries = Object.entries(ui);
+  const flat = entries.filter(([, val]) => !isJsonObject(val));
+  if (flat.length > 0) lines.push(`  ui { ${flat.map(([k, v]) => `${k}=${serializeJsonValue(v)}`).join(", ")} }`);
+  for (const [key, val] of entries) {
+    if (isJsonObject(val)) appendNestedUi(lines, quoteString(key), val);
+  }
+}
+
 /** Serializes structured user intent into a compact, human- and agent-readable DSL reply block. */
 export function serializeReply(reply: SurfaceReply): string {
   const lines: string[] = [`reply ${quoteString(reply.surfaceId)} {`];
@@ -85,13 +107,7 @@ export function serializeReply(reply: SurfaceReply): string {
   if (reply.mix) appendReplyMix(lines, reply.mix);
   if (reply.scores) appendReplyScores(lines, reply.scores);
   appendAnnotations(lines, reply);
-  if (reply.ui && Object.keys(reply.ui).length > 0) {
-    lines.push(
-      `  ui { ${Object.entries(reply.ui)
-        .map(([k, v]) => `${k}=${serializeJsonValue(v)}`)
-        .join(", ")} }`,
-    );
-  }
+  if (reply.ui) appendReplyUi(lines, reply.ui);
   if (reply.note) lines.push(`  note ${quoteString(reply.note)}`);
 
   lines.push("}");
@@ -194,7 +210,33 @@ function requoteOldLines(src: string): string {
     );
 }
 
-function parseUiStmt(node: DslNode, out: SurfaceReply): void {
+function parseNestedUi(node: DslNode, out: SurfaceReply, diagnostics: Diagnostic[]): void {
+  const path = node.args.slice(0, -1).flatMap((arg) => (arg.kind === "string" ? [arg.value] : []));
+  const value = node.args.at(-1);
+  const readWhole =
+    path.length === node.args.length - 1 && node.children.length === 0 && Object.keys(node.props).length === 0;
+  if (!value || path.length === 0 || !readWhole) {
+    diagnostics.push({
+      severity: "error",
+      code: "invalid-reply-ui",
+      message: 'ui requires { key=value } or "key" "nested key" value',
+      line: node.span.line,
+      col: node.span.col,
+    });
+    return;
+  }
+  out.ui = applyUiAction(out.ui ?? {}, {
+    kind: "call",
+    name: "set",
+    args: [{ kind: "var", root: "ui", path }, value],
+  });
+}
+
+function parseUiStmt(node: DslNode, out: SurfaceReply, diagnostics: Diagnostic[]): void {
+  if (node.args.length > 0) {
+    parseNestedUi(node, out, diagnostics);
+    return;
+  }
   const ui: JsonObject = out.ui ?? {};
   for (const child of node.children) {
     const val = child.args[0];
