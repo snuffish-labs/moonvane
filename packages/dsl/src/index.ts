@@ -39,6 +39,7 @@ export {
   type ValidateResult,
   validateSurface,
 } from "./schema.js";
+export { type PathLine, sourcesOf, splitPathLine } from "./source.js";
 export {
   type ApplyPatchResult,
   applyJsonPatch,

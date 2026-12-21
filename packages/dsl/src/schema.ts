@@ -49,6 +49,7 @@ export const PRIMITIVE_SPECS: Record<string, PrimitiveSpec> = {
       kit: { type: "string", enum: ["kladler", "wireframe", "minimal"] },
       width: { type: "scalar" },
       theme: { type: "string", enum: ["auto", "light", "dark"] },
+      source: { type: "string" },
     },
   },
   vstack: { props: {} },
@@ -212,7 +213,7 @@ export const PRIMITIVE_SPECS: Record<string, PrimitiveSpec> = {
       cons: { type: "list" },
     },
   },
-  part: { props: { name: { type: "string" } } },
+  part: { props: { name: { type: "string" }, source: { type: "string" } } },
   matrix: {
     props: { criteria: { type: "list" }, scale: { type: "number" }, scores: { type: "var" } },
     leaf: true,
@@ -323,6 +324,15 @@ function assignId(ctx: ValidateCtx, node: DslNode, parentId: string, index: numb
   return auto;
 }
 
+/** A `source` is a path written out: the reply names it without the data or loop item a binding would need. */
+function validateSource(ctx: ValidateCtx, node: DslNode, spec: PrimitiveSpec): void {
+  const source = node.props.source;
+  if (!spec.props.source || !source) return;
+  if (source.kind === "var" || asTextValue(source)?.trim() === "") {
+    addDiag(ctx, "invalid-source", `Prop 'source' on <${node.kind}> must be a path like "src/App.tsx:12"`, node);
+  }
+}
+
 function validateNode(ctx: ValidateCtx, node: DslNode, parentId: string, index: number): DslNode {
   const spec = PRIMITIVE_SPECS[node.kind];
   if (!spec) {
@@ -334,6 +344,7 @@ function validateNode(ctx: ValidateCtx, node: DslNode, parentId: string, index: 
   for (const [key, val] of Object.entries(node.props)) {
     validateProp(ctx, node, key, val, spec);
   }
+  validateSource(ctx, node, spec);
 
   if (spec.leaf && node.children.length > 0) {
     addDiag(ctx, "unexpected-children", `<${node.kind}> cannot have child blocks`, node);
