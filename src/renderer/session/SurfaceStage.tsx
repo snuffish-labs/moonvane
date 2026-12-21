@@ -2,7 +2,7 @@
 
 import type { SurfaceSnapshotItem } from "@kladler/core";
 import type { JsonObject, JsonValue, SurfaceReply } from "@kladler/dsl";
-import { useState, useSyncExternalStore } from "react";
+import { useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Button } from "../../ui/components/Button.js";
 import type { HostActionVerb } from "../surface/primitives.js";
 import { SurfaceRenderer } from "../surface/SurfaceRenderer.js";
@@ -75,7 +75,7 @@ function StageSwitcher({
           onClick={() => onSelect(STREAMING_TAB_ID)}
         >
           <span>{streaming.title || streaming.surfaceId || "Streaming…"}</span>
-          <span className="kd-surf-badge">live</span>
+          <span className="kd-surf-badge">{streaming.committing ? "saving" : "live"}</span>
         </button>
       )}
     </div>
@@ -84,6 +84,7 @@ function StageSwitcher({
 
 function ActiveStageSurface({
   active,
+  patching,
   sessionId,
   onReply,
   onAction,
@@ -91,6 +92,7 @@ function ActiveStageSurface({
   onClose,
 }: {
   active: SurfaceSnapshotItem;
+  patching: boolean;
   sessionId?: string | undefined;
   onReply: SurfaceCallbacks["onReply"];
   onAction: SurfaceCallbacks["onAction"];
@@ -100,10 +102,17 @@ function ActiveStageSurface({
   return (
     <>
       <div className="kd-stage-meta">
-        <span>
-          {formatAsker(active)}
-          {active.summary.confidence ? ` · ${active.summary.confidence} confidence` : ""}
-          {active.rev > 1 ? ` · rev ${active.rev}` : ""}
+        <span className="kd-stage-meta-info">
+          <span>
+            {formatAsker(active)}
+            {active.summary.confidence ? ` · ${active.summary.confidence} confidence` : ""}
+            {active.rev > 1 ? ` · rev ${active.rev}` : ""}
+          </span>
+          {patching && (
+            <span className="kd-stage-updating" role="status">
+              Updating…
+            </span>
+          )}
         </span>
         {onClose && (
           <Button variant="quiet" onClick={onClose}>
@@ -135,7 +144,7 @@ function StreamingStagePreview({
   return (
     <>
       <div className="kd-stage-streaming" role="status">
-        <span>Streaming surface preview…</span>
+        <span>{streaming.committing ? "Committing surface…" : "Streaming surface preview…"}</span>
       </div>
       <SurfaceRenderer
         key={streaming.surfaceId ?? streaming.toolCallId}
@@ -155,10 +164,41 @@ function resolveStageContent(snap: SurfaceStoreSnapshot) {
   return { stageStreaming, viewingStreaming, active };
 }
 
+function useHandoffScrollPreserve(
+  stageRef: React.RefObject<HTMLElement | null>,
+  viewingStreaming: boolean,
+  streamingSurfaceId: string | null,
+  activeSurfaceId: string | null,
+): void {
+  const lastViewRef = useRef<{ kind: "streaming" | "active" | "empty"; id: string | null; scrollTop: number }>({
+    kind: "empty",
+    id: null,
+    scrollTop: 0,
+  });
+
+  useLayoutEffect(() => {
+    const pane = stageRef.current?.parentElement ?? null;
+    const prev = lastViewRef.current;
+    const nextKind = viewingStreaming ? "streaming" : activeSurfaceId ? "active" : "empty";
+    const nextId = viewingStreaming ? streamingSurfaceId : activeSurfaceId;
+    if (pane && prev.kind === "streaming" && nextKind === "active" && prev.id && prev.id === nextId) {
+      pane.scrollTop = prev.scrollTop;
+    }
+    lastViewRef.current = { kind: nextKind, id: nextId, scrollTop: pane?.scrollTop ?? 0 };
+    if (!pane || !viewingStreaming) return;
+    const onScroll = () => {
+      lastViewRef.current.scrollTop = pane.scrollTop;
+    };
+    pane.addEventListener("scroll", onScroll, { passive: true });
+    return () => pane.removeEventListener("scroll", onScroll);
+  }, [stageRef, viewingStreaming, streamingSurfaceId, activeSurfaceId]);
+}
+
 /** Main stage pane for a session's `stage` and `pane` surfaces plus progressive streaming previews. */
 export function SurfaceStage({ store, sessionId, onReply, onAction, hostActions, onClose }: SurfaceStageProps) {
   const snap = useSyncExternalStore(store.subscribe, store.getSnapshot);
   const [actionError, setActionError] = useState<string | null>(null);
+  const stageRef = useRef<HTMLElement>(null);
 
   const onHostAction = (verb: HostActionVerb, args: JsonValue[]) => {
     setActionError(null);
@@ -166,9 +206,10 @@ export function SurfaceStage({ store, sessionId, onReply, onAction, hostActions,
   };
 
   const { stageStreaming, viewingStreaming, active } = resolveStageContent(snap);
+  useHandoffScrollPreserve(stageRef, viewingStreaming, stageStreaming?.surfaceId ?? null, active?.id ?? null);
 
   return (
-    <section className="kd-stage" aria-label="Surface stage">
+    <section ref={stageRef} className="kd-stage" aria-label="Surface stage">
       <StageSwitcher
         surfaces={snap.stage}
         streaming={stageStreaming}
@@ -187,6 +228,7 @@ export function SurfaceStage({ store, sessionId, onReply, onAction, hostActions,
       ) : active ? (
         <ActiveStageSurface
           active={active}
+          patching={snap.patchingIds.has(active.id)}
           sessionId={sessionId}
           onReply={onReply}
           onAction={onAction}
