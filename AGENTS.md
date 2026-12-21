@@ -51,7 +51,7 @@ for the full life cycle of a change.
     `sandbox` and a typed preload bridge, never Node. Keep logic in pure modules that tests can import.
 12. **Look before you report.** After a visible change, screenshot it in Mocha and Latte and look at it. Unit tests
     don't catch wrapping, spacing or inherited text styles.
-13. **Build what the board shows.** A UI change names its canvas board (the README's view table lists them) and
+13. **Build what the board shows.** A UI change names its canvas board (the README's view list names them) and
     matches it: layout, spacing, type, colours and every element on it. The canvas wins on how a view looks; the
     README wins on what it does. Put a mockup-vs-build side-by-side in Mocha and Latte in the PR, and list each
     difference that is left under *Follow-ups* with why. A view that works but doesn't look like its board isn't
@@ -61,7 +61,7 @@ for the full life cycle of a change.
 
 | When you change | Update |
 | --- | --- |
-| A process, an IPC channel, a file in the profile, a setting | `docs/architecture.md` (its *Pieces* table); a channel also in `docs/reference/ipc.md`, a setting in `settings.md`, a profile file in `profile.md` (tests compare all three with the code) |
+| A process, an IPC channel, a file in the profile, a setting | `docs/architecture.md` (its *Pieces* list); a channel also in `docs/reference/ipc.md`, a setting in `settings.md`, a profile file in `profile.md` (tests compare all three with the code) |
 | What a view does, or a new view | `docs/design/README.md`, after the canvas; the guide page for that view |
 | A key the window answers to | `docs/reference/keys.md` (a test compares it with `src/renderer/keys.ts`) |
 | How a view the guide pictures looks (`SHOTS` in `scripts/docs-screenshots.ts` lists them) | The guide's pictures: `npm run docs:screenshots` |
@@ -111,6 +111,22 @@ Snuffish is often away for hours, so an agent that waits stalls the plan.
   when nothing is running any more.
 - **Status page, if your setup has one.** In a Claude Project with a Project status page, refresh it after you open or
   merge a PR or change `plan.md`. Without one, skip this.
+
+## Keeping parallel PRs mergeable
+
+Lanes run side by side, so every PR is built to merge into a `main` that moved while it waited
+([decision 0042](docs/decisions/0042-merge-friendly-docs.md)).
+
+- **A blank line between list items** in `docs/design/plan.md`, `docs/design/README.md` and `docs/architecture.md`,
+  so a tick or an edit beside someone else's merges cleanly. `npm run lint:docs` fails on a missing one.
+- **Add, don't rewrite, in shared pages.** Change only the item your step is about; don't rewrap, reorder or
+  reformat the rest of a shared page.
+- **Decision numbers can clash.** Take the next free number when you write a record. If `main` took it first,
+  `npm run lint:docs` says so after you merge `main` in: renumber your record, its row and its links to the next free
+  one. The decisions index merges by union, so both rows stay; drop a row that ends up there twice.
+- **Merge `main` in as soon as it moves**, not only when GitHub says the PR conflicts, and run `npm run check` again.
+- **Lanes own folders.** Plan lanes so two never edit the same source files, as
+  [*Working through several issues*](#working-through-several-issues) says.
 
 ## Issues are the shared memory
 
