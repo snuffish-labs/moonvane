@@ -206,9 +206,10 @@ export class CardBroker {
         if (!isObj(answer) || typeof answer.trusted !== "boolean") return null;
         if (answer.remember !== undefined && typeof answer.remember !== "boolean") return null;
         const taken = { trusted: answer.trusted, remember: answer.trusted && answer.remember === true };
-        // Before the card closes: quitting waits for the card, then for the settings write this starts in main.
-        if (taken.remember) onRemember();
+        // Resolved first, so the session starts even if telling main fails. Remembered before the card closes: quitting
+        // waits for the card, then for the settings write this starts in main.
         resolve(taken.trusted);
+        if (taken.remember) onRemember();
         return taken;
       };
       this.open(card, settle, () => resolve(false));
