@@ -1,0 +1,247 @@
+import { mkdirSync } from "node:fs";
+import { resolve } from "node:path";
+import type { InboxPull } from "@moonvane/azure-devops/protocol";
+import type { FileDiff, DiffLine as Line } from "@moonvane/core";
+import axe from "axe-core";
+import { type Browser, chromium, type Page } from "playwright-core";
+import { preview } from "vite";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { type BridgeData, installBridge } from "./bridge.js";
+
+/**
+ * A teammate's pull request's diffs in the built window, measured in Chromium: what jsdom, which lays nothing out, can't
+ * tell. Screenshots go to dist/screenshots.
+ */
+const root = resolve(import.meta.dirname, "..", "..");
+const shots = resolve(root, "dist", "screenshots");
+let server: Awaited<ReturnType<typeof preview>>;
+let browser: Browser;
+let url: string;
+
+beforeAll(async () => {
+  server = await preview({
+    configFile: resolve(root, "vite.renderer.config.ts"),
+    preview: { port: 4178, strictPort: false },
+  });
+  const local = server.resolvedUrls?.local[0];
+  if (!local) throw new Error("vite preview printed no local URL");
+  url = new URL("index.html", local).href;
+  browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
+  mkdirSync(shots, { recursive: true });
+}, 60_000);
+
+afterAll(async () => {
+  await browser?.close();
+  await new Promise<void>((done, fail) => (server ? server.httpServer.close((e) => (e ? fail(e) : done())) : done()));
+});
+
+const LONG = `  const message = "${"a line that runs far past the pane's right edge, ".repeat(6)}";`;
+const context = (from: number, to: number): Line[] =>
+  Array.from({ length: to - from + 1 }, (_, i) => ({
+    kind: "context",
+    text: `  step${from + i}();`,
+    old: from + i,
+    new: from + i,
+  }));
+const hunk = (start: number, lines: Line[]) => ({
+  oldStart: start,
+  oldLines: lines.filter((l) => l.kind !== "add").length,
+  newStart: start,
+  newLines: lines.filter((l) => l.kind !== "del").length,
+  section: "",
+  lines,
+});
+const file = (path: string, hunks: FileDiff["hunks"]): FileDiff => ({
+  path,
+  status: "modified",
+  binary: false,
+  added: 1,
+  removed: 1,
+  blob: `blob-${path}`,
+  hunks,
+});
+const WIDE = "src/wide.ts";
+/** The whole of wide.ts, for the gaps between its hunks and the class its lines sit in. */
+const wholeWide = ["export class Messages {", ...Array.from({ length: 99 }, (_, i) => `  step${i + 2}();`)];
+const files = [
+  file(WIDE, [
+    hunk(10, [
+      ...context(10, 12),
+      { kind: "del", text: "  const message = old;", old: 13 },
+      { kind: "add", text: LONG, new: 13 },
+      ...context(14, 40),
+    ]),
+    hunk(60, [...context(60, 62), { kind: "add", text: "  last();", new: 63 }, ...context(64, 90)]),
+  ]),
+  file("src/narrow.ts", [hunk(1, context(1, 40))]),
+];
+const pull: InboxPull = {
+  id: 7,
+  title: "Say the whole message",
+  organization: "contoso",
+  project: "web",
+  projectId: "p-web",
+  repository: "web-shop",
+  repositoryId: "r-web-shop",
+  author: { id: "anna", name: "Anna L." },
+  created: new Date().toISOString(),
+  draft: false,
+  source: "feature/message",
+  target: "main",
+  head: "abc123",
+  reviewers: [{ id: "me", name: "You", vote: 0, required: false }],
+  stats: { files: 2, added: 2, removed: 2 },
+  checks: { build: "passed", policies: { passed: 1, required: 1 }, list: [] },
+  url: "https://dev.azure.com/contoso/web/_git/web-shop/pullrequest/7",
+  me: "me",
+  askedAs: "me",
+  group: "waiting",
+  toWorkThrough: null,
+  firstRead: {
+    state: "read",
+    read: {
+      summary: "Says the whole message.",
+      order: [],
+      comments: [{ path: WIDE, line: 15, text: "Could this step wait until the message is said? ".repeat(6) }],
+      signals: { minutes: 5, likelyBugs: 0, testsAdded: false },
+      chapters: null,
+      scene: null,
+      props: [],
+    },
+  },
+};
+const data: BridgeData = {
+  past: [],
+  sessions: [],
+  waiting: [],
+  inbox: { state: "synced", at: new Date().toISOString(), pulls: [pull], failures: [], error: null },
+  diffs: [],
+  pullDiffs: files,
+  pullLines: wholeWide,
+  threads: [
+    {
+      id: 1,
+      status: "active",
+      path: WIDE,
+      line: 13,
+      removed: false,
+      iteration: null,
+      comments: [
+        {
+          id: 1,
+          author: "Jonas B.",
+          text: "Does the whole message have to be on one line? ".repeat(6),
+          published: new Date().toISOString(),
+        },
+      ],
+    },
+  ],
+};
+
+async function openReview(colorScheme: "dark" | "light", errors: string[]): Promise<Page> {
+  const page = await browser.newPage({
+    viewport: { width: 1440, height: 900 },
+    colorScheme,
+    reducedMotion: "reduce",
+    userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)",
+  });
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.addInitScript(installBridge, data);
+  await page.goto(url);
+  await page.evaluate("document.fonts.ready");
+  await page.keyboard.press("Meta+Shift+p");
+  await page.getByRole("button", { name: "Start review" }).click();
+  await page.getByRole("article", { name: WIDE }).getByText("step11();").waitFor();
+  return page;
+}
+
+/** What of a file's lines doesn't fit: whether they scroll the diffs, how the rows line up, and what is out of sight. */
+function layout(page: Page) {
+  return page.getByRole("article", { name: WIDE }).evaluate((article) => {
+    const diffs = article.closest(".kd-review-diffs") as HTMLElement;
+    const lines = article.querySelector(".kd-review-lines") as HTMLElement;
+    const box = article.getBoundingClientRect();
+    const all = (selector: string) => [...article.querySelectorAll<HTMLElement>(selector)];
+    const rows = all(".kd-review-row");
+    // Each part that isn't code, by its class: the file's edge must hold it, whatever its lines scrolled to.
+    const framed = all(
+      ".kd-review-file-head, .kd-review-sticky-scroll, .kd-review-hunk-head, .kd-review-hunk-count, .kd-review-gap, .kd-review-box, .kd-pull-thread, .kd-review-suggestion",
+    );
+    const cut = framed.filter((el) => {
+      const r = el.getBoundingClientRect();
+      return r.left < box.left - 0.5 || r.right > box.right + 0.5;
+    });
+    return {
+      diffsScroll: diffs.scrollWidth > diffs.clientWidth,
+      linesScroll: lines.scrollWidth > lines.clientWidth,
+      numbersAt: new Set(rows.map((r) => Math.round(r.querySelector(".kd-diff-no")?.getBoundingClientRect().left ?? 0)))
+        .size,
+      rowWidths: new Set(rows.map((r) => Math.round(r.getBoundingClientRect().width))).size,
+      framed: new Set(framed.map((el) => el.classList[0])).size,
+      cut: cut.map((el) => el.className),
+    };
+  });
+}
+
+describe.each([
+  ["mocha", "dark"],
+  ["latte", "light"],
+] as const)("a file with a long line in %s", (mode, colorScheme) => {
+  it("scrolls sideways inside its own box with Wrap off, its frame and notes staying put", async () => {
+    const errors: string[] = [];
+    const page = await openReview(colorScheme, errors);
+    const wide = page.getByRole("article", { name: WIDE });
+    const lines = wide.locator(".kd-review-lines");
+    const wrap = wide.getByRole("button", { name: /^Wrap/ });
+    await wrap.click();
+    // Every kind of thing under a line: Jonas's thread, Claude's suggestion and a comment being written.
+    await wide.getByRole("button", { name: "Comment on line 16", exact: true }).click();
+    const inside = { diffsScroll: false, linesScroll: true, numbersAt: 1, rowWidths: 1, framed: 7, cut: [] };
+    expect(await layout(page)).toEqual(inside);
+    await page.screenshot({ path: resolve(shots, `review-unwrapped-${mode}.png`) });
+
+    await lines.evaluate((el) => {
+      el.scrollLeft = el.scrollWidth;
+    });
+    expect(await layout(page)).toEqual(inside);
+    await page.screenshot({ path: resolve(shots, `review-unwrapped-scrolled-${mode}.png`) });
+    await page.addScriptTag({ content: axe.source });
+    // A string script: tests typecheck without the DOM lib's window.axe.
+    const results = (await page.evaluate("axe.run(document)")) as axe.AxeResults;
+    const issues = results.violations.filter((v) => v.impact === "serious" || v.impact === "critical");
+    expect(issues.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
+
+    // Further down, the header still sticks to the diffs' top, with the class around the top line under it.
+    await wide.getByRole("button", { name: "Show 19 unchanged lines" }).click();
+    await wide.getByText("step50();").waitFor();
+    await page.locator(".kd-review-diffs").evaluate((el) => {
+      el.scrollTop = 700;
+    });
+    await wide.getByRole("navigation", { name: "Enclosing declarations" }).waitFor();
+    expect(await layout(page)).toEqual({ ...inside, framed: 8 });
+    const stuck = await wide.evaluate((article) => {
+      const top = (el: Element | null) => el?.getBoundingClientRect().top;
+      return top(article.querySelector(".kd-review-file-head")) === top(article.closest(".kd-review-diffs"));
+    });
+    expect(stuck).toBe(true);
+    await page.screenshot({ path: resolve(shots, `review-unwrapped-stuck-${mode}.png`) });
+
+    // A line gone to rests under the header and the class line, not behind them, though a box between them scrolls too.
+    const gap = await wide.evaluate((article) => {
+      const row = article.querySelector('.kd-review-row[data-line="45"]') as HTMLElement;
+      row.scrollIntoView({ block: "start" });
+      const head = article.querySelector(".kd-review-file-head")?.getBoundingClientRect().bottom ?? 0;
+      return Math.round(row.getBoundingClientRect().top - head);
+    });
+    // The class line's 22px, which starts on the header's own 1px rule.
+    expect(gap).toBe(21);
+
+    // Wrapped again, and split, nothing scrolls sideways.
+    await wrap.click();
+    expect(await layout(page)).toMatchObject({ diffsScroll: false, linesScroll: false, numbersAt: 1, cut: [] });
+    await page.getByRole("button", { name: "Split" }).click();
+    expect(await layout(page)).toMatchObject({ diffsScroll: false, linesScroll: false, cut: [] });
+    await page.close();
+    expect(errors).toEqual([]);
+  }, 60_000);
+});

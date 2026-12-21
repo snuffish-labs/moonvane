@@ -761,7 +761,7 @@ export function FileDiffView(props: FileDiffProps) {
           // biome-ignore lint/suspicious/noArrayIndexKey: see above.
           <div key={`${key} ${i}`}>
             {cell(l, "both", hunk)}
-            {notes(l)}
+            <div className="kd-review-span">{notes(l)}</div>
           </div>
         ));
 
@@ -858,8 +858,12 @@ export function FileDiffView(props: FileDiffProps) {
                 </p>
               )}
               {shut?.has(i) ? (
-                // biome-ignore lint/suspicious/noArrayIndexKey: a line's place in its hunk is its identity.
-                h.lines.map((l, j) => <Fragment key={j}>{notes(l)}</Fragment>)
+                h.lines.map((l, j) => (
+                  // biome-ignore lint/suspicious/noArrayIndexKey: a line's place in its hunk is its identity.
+                  <div key={j} className="kd-review-span">
+                    {notes(l)}
+                  </div>
+                ))
               ) : drawn ? (
                 rows(h.lines, "line", h)
               ) : (

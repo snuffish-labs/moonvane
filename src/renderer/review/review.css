@@ -225,19 +225,16 @@
   border: 1px solid var(--line);
   border-radius: var(--radius-1);
 }
-/* The header stays at the top of the diffs while any of its file shows, and the next file's header pushes it out; in a
-   file wider than the pane it stays at the pane's left too, so its name and Viewed stay in sight. It sticks at the
-   pane's edge, not inside the diffs' padding (--space-4, above), or lines would show above it. */
+/* The header stays at the top of the diffs while any of its file shows, and the next file's header pushes it out. It
+   sticks at the pane's edge, not inside the diffs' padding (--space-4, above), or lines would show above it. */
 .kd-review-file-head {
   position: sticky;
   top: calc(-1 * var(--space-4));
-  left: 0;
   z-index: var(--z-raised);
   box-sizing: border-box;
   display: flex;
   align-items: center;
   gap: var(--space-3);
-  max-width: 100cqi;
   min-height: var(--file-head);
   padding: var(--space-2) var(--space-3);
   background: var(--surface);
@@ -382,13 +379,24 @@
   outline-offset: calc(var(--focus-offset) * -1);
 }
 
-/* Long lines scroll the diffs sideways; every file and row is as wide as the longest line, so the backgrounds line up. */
 .kd-review-diffs {
+  container-type: inline-size;
+}
+/* Unwrapped, a file's lines scroll sideways inside the file, under its header: every hunk and row is as wide as the
+   longest line, so the backgrounds line up. Only code scrolls: the hunk heads, gaps, errors and what shows under a line
+   keep to the box's width and its left edge. */
+.kd-review-file:not([data-wrap]) > .kd-review-lines {
   display: grid;
-  grid-template-columns: minmax(100%, max-content);
-  align-content: start;
+  grid-template-columns: minmax(max-content, 1fr);
   overflow-x: auto;
   container-type: inline-size;
+}
+.kd-review-file:not([data-wrap]) .kd-review-hunk > :is(.kd-review-hunk-head, .kd-review-gap, .kd-review-error),
+.kd-review-file:not([data-wrap]) .kd-review-span:not(:empty) {
+  position: sticky;
+  left: 0;
+  box-sizing: border-box;
+  width: 100cqi;
 }
 .kd-review-hunk .kd-diff-line {
   grid-template-columns: 4ch 4ch 2ch max-content;
@@ -396,14 +404,7 @@
 /* Wrap (unified, on unless W turns it off): a long line wraps at the pane's width, its wrapped part 4ch past the line's
    own indentation (--hang, set per row) so it reads as the same line; the numbers and sign stay on its first row.
    `hanging` indents only the wrapped part, so a tab still stops where it would unwrapped, and the hang never takes
-   more than 40% of the pane. A wrapped file never widens the diffs (contain), and stays the pane's width and in view
-   while an unwrapped file beside it scrolls sideways. */
-.kd-review-file[data-wrap] {
-  position: sticky;
-  left: 0;
-  max-width: 100cqi;
-  contain: inline-size;
-}
+   more than 40% of the pane. */
 .kd-review-file[data-wrap] .kd-diff-line {
   grid-template-columns: 4ch 4ch 2ch minmax(0, 1fr);
   align-items: start;
@@ -423,6 +424,7 @@
   flex: 1;
 }
 .kd-review-add {
+  flex: none;
   width: 2ch;
   padding: 0;
   border: 0;
