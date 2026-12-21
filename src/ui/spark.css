@@ -1,14 +1,13 @@
 /*
- * The Spark and its spinners (DESIGN.md, "The Spark and its spinners").
+ * MoonVane's Crescent Vane and its spinners (DESIGN.md, "The Crescent Vane and its spinners").
  * Transform and opacity only, the fastest cycle 1.2s, nothing flashes. Every animation sits inside
- * prefers-reduced-motion: no-preference, so reduced motion gets the still Spark with no overrides.
+ * prefers-reduced-motion: no-preference, so reduced motion gets the still Crescent Vane with no overrides.
  *
- * Groups that move are drawn without a transform attribute and turn about the view box centre. The four
- * Twinkle petals carry a rotate() attribute, and a CSS transform-origin on such an element shifts it, so
- * they keep transform-origin 0 0 and only ever animate opacity.
+ * Groups that move are drawn without a transform attribute and turn about the view box centre; the vane
+ * pivots around its hub at (53%, 47%).
  *
  * data-spinner="working" follows Settings › Working spinner, set as data-working-spinner on the root; with
- * none set (a page that doesn't read the setting), it is Turn, the default.
+ * none set (a page that doesn't read the setting), it is Moonlit Orbit (`orbit`), the default.
  */
 
 .kd-spark {
@@ -17,11 +16,24 @@
   overflow: visible;
   vertical-align: middle;
 }
-.kd-spark-star,
-.kd-spark-petal {
+.kd-spark-star {
   fill: var(--accent);
 }
 .kd-spark-moon {
+  fill: var(--spark-moon);
+}
+.kd-spark-orbit path {
+  fill: none;
+  stroke: var(--spark-moon);
+  stroke-linecap: round;
+}
+.kd-spark-orbit circle {
+  fill: var(--spark-moon);
+}
+.kd-spark-petal {
+  fill: var(--accent);
+}
+.kd-spark-petal:nth-child(even) {
   fill: var(--spark-moon);
 }
 .kd-spark-arc path {
@@ -38,35 +50,69 @@
   transform-box: view-box;
   transform-origin: center;
 }
-.kd-spark .kd-spark-petal {
-  transform-origin: 0 0;
+.kd-spark .kd-spark-vane {
+  transform-box: view-box;
+  transform-origin: 53% 47%;
 }
+.kd-spark .kd-spark-orbit,
 .kd-spark .kd-spark-petals,
 .kd-spark .kd-spark-arc {
   display: none;
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  /* Turn: the star turns, the moon holds. Four points, so the shape comes round every 1.2s. */
-  :is(
-      .kd-spark[data-spinner="turn"],
-      :root:not([data-working-spinner]) .kd-spark[data-spinner="working"],
-      :root[data-working-spinner="turn"] .kd-spark[data-spinner="working"]
-    )
-    .kd-spark-turn {
-    animation: kd-turn var(--spin-turn) linear infinite;
+  /* Breathe: gentle rising scale and slow vane tilt at launch and while a session starts. */
+  .kd-spark[data-spinner="breathe"] .kd-spark-body {
+    animation: kd-breathe var(--spin-breathe) cubic-bezier(0.45, 0, 0.55, 1) infinite;
   }
 
-  /* Twinkle: a point at a time lights over the dimmed star; the moon circles once per two cycles. */
+  /* Ripple is one-shot: two rings leave the Crescent Vane and fade as the vane catches a gust. */
+  .kd-spark[data-spinner="ripple"] {
+    & .kd-spark-mark {
+      transform: scale(0.76);
+    }
+    & .kd-spark-ring {
+      animation: kd-ripple var(--spin-ripple) cubic-bezier(0.2, 0, 0, 1) 1 both;
+    }
+    & .kd-spark-ring + .kd-spark-ring {
+      animation-delay: calc(var(--spin-ripple) * 0.35);
+    }
+    & .kd-spark-vane {
+      animation: kd-gust var(--spin-ripple) cubic-bezier(0.3, 0, 0.2, 1) 1 both;
+    }
+  }
+
+  /* Moonlit Orbit (default): the Crescent Vane holds poised inside a turning moonlight arc and leading pip. */
+  :is(
+    .kd-spark[data-spinner="orbit"],
+    :root:not([data-working-spinner]) .kd-spark[data-spinner="working"],
+    :root[data-working-spinner="orbit"] .kd-spark[data-spinner="working"]
+  ) {
+    & .kd-spark-mark {
+      transform: scale(0.62);
+    }
+    & .kd-spark-orbit {
+      display: inline;
+      animation: kd-turn var(--spin-orbit) linear infinite;
+    }
+  }
+
+  /* Turn: the vane gently catches the wind around its pivot while the crescent anchors steady. */
+  :is(.kd-spark[data-spinner="turn"], :root[data-working-spinner="turn"] .kd-spark[data-spinner="working"])
+    .kd-spark-vane {
+    animation: kd-breeze var(--spin-turn) cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+  }
+
+  /* Twinkle: four cardinal compass ticks illuminate sequentially around the still Crescent Vane. */
   :is(.kd-spark[data-spinner="twinkle"], :root[data-working-spinner="twinkle"] .kd-spark[data-spinner="working"]) {
-    & .kd-spark-still {
-      opacity: 0.35;
+    & .kd-spark-mark {
+      transform: scale(0.62);
     }
     & .kd-spark-petals {
       display: inline;
     }
     & .kd-spark-petal {
-      opacity: 0;
+      opacity: 0.22;
       animation: kd-twinkle var(--spin-twinkle) ease-in-out infinite;
     }
     & .kd-spark-petal:nth-child(2) {
@@ -78,54 +124,30 @@
     & .kd-spark-petal:nth-child(4) {
       animation-delay: calc(var(--spin-twinkle) * 0.75);
     }
-    & .kd-spark-orbit {
-      animation: kd-turn calc(var(--spin-twinkle) * 2) linear infinite;
-    }
   }
 
-  /* Arc: a smaller still star inside a quarter arc that turns; the arc stands in for the moon. */
+  /* Arc: the Crescent Vane holds at .58 inside a quarter arc in --accent that turns around it. */
   :is(.kd-spark[data-spinner="arc"], :root[data-working-spinner="arc"] .kd-spark[data-spinner="working"]) {
-    & .kd-spark-turn {
-      transform: scale(0.55);
+    & .kd-spark-mark {
+      transform: scale(0.58);
     }
     & .kd-spark-arc {
       display: inline;
       animation: kd-turn var(--spin-orbit) linear infinite;
     }
-    & .kd-spark-orbit {
-      display: none;
-    }
-  }
-
-  /* Orbit: the star holds, the moon circles. */
-  :is(.kd-spark[data-spinner="orbit"], :root[data-working-spinner="orbit"] .kd-spark[data-spinner="working"])
-    .kd-spark-orbit {
-    animation: kd-turn var(--spin-orbit) linear infinite;
-  }
-
-  .kd-spark[data-spinner="breathe"] .kd-spark-body {
-    animation: kd-breathe var(--spin-breathe) cubic-bezier(0.45, 0, 0.55, 1) infinite;
-  }
-
-  /* Ripple is one-shot: two rings leave the Spark and fade. */
-  .kd-spark[data-spinner="ripple"] .kd-spark-ring {
-    animation: kd-ripple var(--spin-ripple) cubic-bezier(0.2, 0, 0, 1) 1 both;
-  }
-  .kd-spark[data-spinner="ripple"] .kd-spark-ring + .kd-spark-ring {
-    animation-delay: calc(var(--spin-ripple) * 0.35);
   }
 }
 
 @keyframes kd-twinkle {
   0%,
   100% {
-    opacity: 0;
+    opacity: 0.22;
   }
-  20% {
+  22% {
     opacity: 1;
   }
-  45% {
-    opacity: 0;
+  48% {
+    opacity: 0.22;
   }
 }
 @keyframes kd-turn {
@@ -133,22 +155,55 @@
     transform: rotate(360deg);
   }
 }
+@keyframes kd-breeze {
+  0%,
+  100% {
+    transform: rotate(0deg);
+  }
+  22% {
+    transform: rotate(-22deg);
+  }
+  48% {
+    transform: rotate(16deg);
+  }
+  72% {
+    transform: rotate(-10deg);
+  }
+  88% {
+    transform: rotate(8deg);
+  }
+}
 @keyframes kd-breathe {
   0%,
   100% {
-    transform: scale(0.82) rotate(0deg);
+    transform: scale(0.86) rotate(-6deg);
   }
   50% {
-    transform: scale(1) rotate(45deg);
+    transform: scale(1) rotate(8deg);
   }
 }
 @keyframes kd-ripple {
   0% {
-    transform: scale(0.35);
+    transform: scale(0.45);
     opacity: 0.9;
   }
   100% {
-    transform: scale(1);
+    transform: scale(1.04);
     opacity: 0;
+  }
+}
+@keyframes kd-gust {
+  0%,
+  100% {
+    transform: rotate(0deg);
+  }
+  25% {
+    transform: rotate(18deg);
+  }
+  55% {
+    transform: rotate(-8deg);
+  }
+  80% {
+    transform: rotate(4deg);
   }
 }

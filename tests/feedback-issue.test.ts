@@ -51,8 +51,8 @@ const parts = {
   png: Buffer.from("png bytes"),
   more: [],
 };
-const R = "/repos/snuffish/kladler";
-const issue = { number: 12, html_url: "https://github.com/snuffish/kladler/issues/12" };
+const R = "/repos/snuffish-labs/moonvane";
+const issue = { number: 12, html_url: "https://github.com/snuffish-labs/moonvane/issues/12" };
 
 describe("fileIssue", () => {
   it("makes the feedback branch from the default branch, stores the screenshot there and files a labelled issue", async () => {
@@ -63,7 +63,7 @@ describe("fileIssue", () => {
       [`PUT ${R}/contents/feedback/2026-12-16-14-26-01/screenshot.png`]: {},
       [`POST ${R}/issues`]: issue,
     });
-    expect(await fileIssue(api, "snuffish/kladler", "tok", parts)).toEqual({ number: 12, url: issue.html_url });
+    expect(await fileIssue(api, "snuffish-labs/moonvane", "tok", parts)).toEqual({ number: 12, url: issue.html_url });
     expect(seen.map((s) => `${s.method} ${s.path}`)).toEqual([
       `GET ${R}/git/ref/heads/feedback`,
       `GET ${R}`,
@@ -80,7 +80,7 @@ describe("fileIssue", () => {
     expect(filed?.labels).toEqual(["feedback"]);
     expect(filed?.body).toBe(
       [
-        "![The window with the marks](https://github.com/snuffish/kladler/blob/feedback/feedback/2026-12-16-14-26-01/screenshot.png?raw=true)",
+        "![The window with the marks](https://github.com/snuffish-labs/moonvane/blob/feedback/feedback/2026-12-16-14-26-01/screenshot.png?raw=true)",
         "",
         "# Feedback\n\n1. Pin at 10, 20: here",
         "<details><summary>context.txt</summary>",
@@ -103,7 +103,7 @@ describe("fileIssue", () => {
       [`POST ${R}/issues`]: issue,
     });
     const more = [Buffer.from("second"), Buffer.from("third")];
-    await fileIssue(api, "snuffish/kladler", "tok", { ...parts, context: "", more });
+    await fileIssue(api, "snuffish-labs/moonvane", "tok", { ...parts, context: "", more });
     expect(seen.map((s) => `${s.method} ${s.path}`)).toEqual([
       `GET ${R}/git/ref/heads/feedback`,
       `PUT ${dir}/screenshot.png`,
@@ -112,7 +112,7 @@ describe("fileIssue", () => {
       `POST ${R}/issues`,
     ]);
     expect(seen[3]?.body).toMatchObject({ content: Buffer.from("third").toString("base64") });
-    const raw = "https://github.com/snuffish/kladler/blob/feedback/feedback/2026-12-16-14-26-01";
+    const raw = "https://github.com/snuffish-labs/moonvane/blob/feedback/feedback/2026-12-16-14-26-01";
     expect(String(seen[4]?.body?.body).split("\n\n")[0]).toBe(
       [
         `![The window with the marks](${raw}/screenshot.png?raw=true)`,
@@ -124,7 +124,7 @@ describe("fileIssue", () => {
 
   it("uses the feedback branch when it is there, and says what GitHub refused", async () => {
     const { api, seen } = await fakeGitHub({ [`GET ${R}/git/ref/heads/feedback`]: { object: { sha: "f00" } } });
-    await expect(fileIssue(api, "snuffish/kladler", "tok", { ...parts, context: "" })).rejects.toThrow(
+    await expect(fileIssue(api, "snuffish-labs/moonvane", "tok", { ...parts, context: "" })).rejects.toThrow(
       `GitHub said 404 to PUT /contents/feedback/2026-12-16-14-26-01/screenshot.png`,
     );
     expect(seen.map((s) => s.method)).toEqual(["GET", "PUT"]);
@@ -133,7 +133,7 @@ describe("fileIssue", () => {
   it("refuses to call the GitHub API when MOONVANE_DISABLE_FEEDBACK_ISSUE is set", async () => {
     process.env[DISABLE_FEEDBACK_ISSUE_ENV] = "1";
     const { api, seen } = await fakeGitHub({ [`POST ${R}/issues`]: issue });
-    await expect(fileIssue(api, "snuffish/kladler", "tok", parts)).rejects.toThrow(
+    await expect(fileIssue(api, "snuffish-labs/moonvane", "tok", parts)).rejects.toThrow(
       `Filing feedback issues is disabled (${DISABLE_FEEDBACK_ISSUE_ENV}).`,
     );
     expect(seen).toEqual([]);
@@ -190,7 +190,7 @@ describe("sendFeedback", () => {
     return {
       dir,
       log,
-      deps: { dir, home, version: async () => "Klådler 1.0", diagnostics: async () => "", file, log },
+      deps: { dir, home, version: async () => "MoonVane 1.0", diagnostics: async () => "", file, log },
     };
   };
 
@@ -202,7 +202,7 @@ describe("sendFeedback", () => {
       folder: `~/feedback/${folder}`,
       issue: { number: 7, url: "https://github.com/o/r/issues/7" },
     });
-    expect(readFileSync(join(dir, folder ?? "", "feedback.md"), "utf8")).toContain("Klådler 1.0");
+    expect(readFileSync(join(dir, folder ?? "", "feedback.md"), "utf8")).toContain("MoonVane 1.0");
   });
 
   it("keeps the saved folder when filing fails, and says why with the error id", async () => {

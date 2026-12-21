@@ -1,4 +1,4 @@
-/* Klådler's Review tab (plan step 6b2). Role tokens only (DESIGN.md, Diff and review). */
+/* MoonVane's Review tab (plan step 6b2). Role tokens only (DESIGN.md, Diff and review). */
 
 .kd-review {
   display: flex;
@@ -232,7 +232,7 @@
   position: sticky;
   top: calc(-1 * var(--space-4));
   left: 0;
-  z-index: 1;
+  z-index: var(--z-raised);
   box-sizing: border-box;
   display: flex;
   align-items: center;

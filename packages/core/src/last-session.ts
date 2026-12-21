@@ -71,9 +71,9 @@ export type ContinueTarget = {
  */
 export function continueTarget(last: LastSession | null, cwd: string, force: boolean): ContinueTarget {
   if (!last)
-    throw new Error("There is no earlier vc session for this repository. Start one in Klådler without --continue.");
+    throw new Error("There is no earlier vc session for this repository. Start one in MoonVane without --continue.");
   if (last.cwd !== cwd) {
-    throw new Error(`The last vc session ran in ${last.cwd}, not here. Open that folder in Klådler with --continue.`);
+    throw new Error(`The last vc session ran in ${last.cwd}, not here. Open that folder in MoonVane with --continue.`);
   }
   if (last.handedOver && !force) {
     return {
@@ -88,7 +88,7 @@ export function continueTarget(last: LastSession | null, cwd: string, force: boo
 }
 
 /**
- * What `--resume <id>` resumes: that session in place, as Klådler restarts a session whose process ended (plan 7b).
+ * What `--resume <id>` resumes: that session in place, as MoonVane restarts a session whose process ended (plan 7b).
  * Another session of the folder may have been stored since, so the stored trust answer and hand-over count only when
  * they are this session's.
  */
@@ -99,5 +99,5 @@ export function resumeTarget(sessionId: string, last: LastSession | null, cwd: s
 
 /** The line vc prints when it stops, so the session can be picked up again. */
 export function resumeLine(sessionId: string, cwd: string): string {
-  return `\nTo continue this session, at Klådler's repository root: npm start -- --dir ${shellQuote(cwd)} -- --continue\n  (or in a terminal: claude --resume ${sessionId})\n`;
+  return `\nTo continue this session, at MoonVane's repository root: npm start -- --dir ${shellQuote(cwd)} -- --continue\n  (or in a terminal: claude --resume ${sessionId})\n`;
 }

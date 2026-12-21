@@ -1,4 +1,4 @@
-// Native Klådler React primitives for rendering validated `@moonvane/dsl` AST nodes.
+// Native MoonVane React primitives for rendering validated `@moonvane/dsl` AST nodes.
 
 import {
   combineMixedOptions,
@@ -132,9 +132,14 @@ function runAction(action: DslValue | undefined, ctx: RenderCtx): void {
   }
 }
 
+/** What a comment or copy edit on this node names: its id, and inside `each` its item, such as `snippet[1]`. */
+export function itemTargetOf(id: string | undefined, ctx: RenderCtx): string | undefined {
+  return id ? `${id}${ctx.itemPath ?? ""}` : undefined;
+}
+
 function CommentPin({ nodeId: id, ctx }: { nodeId: string | undefined; ctx: RenderCtx }) {
-  if (!id) return null;
-  const nodeId = `${id}${ctx.itemPath ?? ""}`;
+  const nodeId = itemTargetOf(id, ctx);
+  if (!nodeId) return null;
   const note = ctx.state.draft.comments[nodeId];
   const isCommentMode = ctx.state.draft.mode === "comment";
   if (!note && !isCommentMode) return null;
@@ -253,7 +258,7 @@ function TextNode({ node, ctx }: { node: DslNode; ctx: RenderCtx }) {
   const role = strOf(node.props.role) ?? "body";
   const baseVal = node.props.value ? resolveValue(node.props.value, scope) : resolveValue(node.args[0], scope);
   const original = baseVal === undefined || baseVal === null ? "" : String(baseVal);
-  const id = node.id;
+  const id = itemTargetOf(node.id, ctx);
   const edited = id ? ctx.state.draft.edits[id]?.after : undefined;
   const display = edited ?? original;
   const editable = boolOf(node.props.editable) && !ctx.readOnly && Boolean(id);
@@ -289,7 +294,7 @@ function TextNode({ node, ctx }: { node: DslNode; ctx: RenderCtx }) {
       ) : (
         display
       )}
-      <CommentPin nodeId={id} ctx={ctx} />
+      <CommentPin nodeId={node.id} ctx={ctx} />
     </span>
   );
 }
@@ -302,7 +307,7 @@ function resolveButtonVariant(raw: string): "primary" | "quiet" | "secondary" {
 
 function readButtonMeta(node: DslNode, ctx: RenderCtx) {
   const scope = scopeOf(ctx);
-  const id = node.id;
+  const id = itemTargetOf(node.id, ctx);
   const originalLabel = resolvedStrOf(node.props.label, scope) ?? resolvedStrOf(node.args[0], scope) ?? "";
   const label = (id ? ctx.state.draft.edits[id]?.after : undefined) ?? originalLabel;
   const iconName = resolvedStrOf(node.props.icon, scope);
@@ -377,7 +382,7 @@ function ButtonNode({ node, ctx }: { node: DslNode; ctx: RenderCtx }) {
         )}
         {pending ? `${m.label}…` : m.label}
       </Button>
-      <CommentPin nodeId={m.id} ctx={ctx} />
+      <CommentPin nodeId={node.id} ctx={ctx} />
     </span>
   );
 }
@@ -801,7 +806,7 @@ function CodeOrDiffNode({ node, ctx }: { node: DslNode; ctx: RenderCtx }) {
 
 function CardNode({ node, ctx }: { node: DslNode; ctx: RenderCtx }) {
   const scope = scopeOf(ctx);
-  const id = node.id;
+  const id = itemTargetOf(node.id, ctx);
   const originalTitle = resolvedStrOf(node.props.title, scope) ?? resolvedStrOf(node.args[0], scope);
   const title = (id ? ctx.state.draft.edits[id]?.after : undefined) ?? originalTitle;
   const subtitle = resolvedStrOf(node.props.subtitle, scope);
@@ -838,7 +843,7 @@ function CardNode({ node, ctx }: { node: DslNode; ctx: RenderCtx }) {
             )
           )}
           {subtitle && <span className="kd-surf-muted">{subtitle}</span>}
-          <CommentPin nodeId={id} ctx={ctx} />
+          <CommentPin nodeId={node.id} ctx={ctx} />
         </header>
       )}
       <div className="kd-surf-card-body">{renderChildren(node.children, ctx)}</div>
@@ -1008,7 +1013,7 @@ const NODE_RENDERERS: Record<string, NodeComponent> = {
   },
 };
 
-/** Renders any validated v1 DSL node recursively into native Klådler UI elements. */
+/** Renders any validated v1 DSL node recursively into native MoonVane UI elements. */
 export function NodeView({ node, ctx }: { node: DslNode; ctx: RenderCtx }) {
   const Renderer = NODE_RENDERERS[node.kind];
   if (Renderer) return <Renderer node={node} ctx={ctx} />;

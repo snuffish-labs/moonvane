@@ -1,5 +1,5 @@
-// Claude Code's own defaults, shown in Klådler's Settings (plan M2, S2): read from and written to Claude Code's user
-// settings file (~/.claude/settings.json), never copied, so the CLI and Klådler always agree. Only the keys Klådler
+// Claude Code's own defaults, shown in MoonVane's Settings (plan M2, S2): read from and written to Claude Code's user
+// settings file (~/.claude/settings.json), never copied, so the CLI and MoonVane always agree. Only the keys MoonVane
 // shows are touched; everything else in the file stays as it was. No Electron import.
 
 import { mkdir, realpath, stat } from "node:fs/promises";
@@ -17,7 +17,7 @@ export type RuleList = (typeof RULE_LISTS)[number];
 export type ClaudeDefaults = {
   /** `model`: an alias, a full model id set elsewhere, or null for Claude Code's own default. */
   model: string | null;
-  /** `permissions.defaultMode`: as the file has it, which may be a mode Klådler doesn't offer; null when unset. */
+  /** `permissions.defaultMode`: as the file has it, which may be a mode MoonVane doesn't offer; null when unset. */
   defaultMode: string | null;
   /** `permissions.allow`, `.ask` and `.deny`: rules like `Bash(npm test)`, in the file's order. */
   rules: Record<RuleList, string[]>;

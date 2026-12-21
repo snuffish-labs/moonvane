@@ -118,7 +118,7 @@ body {
   flex: none;
   fill: none;
   stroke: currentcolor;
-  stroke-width: 1.4;
+  stroke-width: var(--stroke-2);
 }
 /* At the foot of the list, as the boards draw it: the Spark and the About panel. */
 .kd-settings-about {

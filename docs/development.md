@@ -61,7 +61,7 @@ A PR is done when all of these hold. The PR template repeats them as a checklist
 | Lint and format | [Biome](https://biomejs.dev) (`biome.json`) | Formatting drift, `any`, `!` in `src/`, floating promises, `console.log`, focused or skipped tests, unused imports, high cognitive complexity |
 | Dead code | [Knip](https://knip.dev) (`knip.json`) | Unused files, exports and dependencies |
 | Docs | `npm run lint:docs`, in a job of its own ([Docs check](#docs-check)) | Markdown that breaks the [style](style.md) rules, a link or `npm run` script that doesn't exist, a page its folder's index leaves out |
-| Tests | Vitest | Any failing test in Klådler, `packages/dsl`, `packages/core` or `packages/azure-devops` |
+| Tests | Vitest | Any failing test in MoonVane, `packages/dsl`, `packages/core` or `packages/azure-devops` |
 | Coverage | Vitest with `--coverage` ([Coverage](#coverage)) | A suite whose lines, statements, functions or branches fall under the floors in its vitest config |
 | Build | `npm run build` | Any build error |
 | App launch | `npm run test:smoke` under xvfb ([App launch](#app-launch)) | Any failing smoke test |
@@ -70,25 +70,27 @@ A PR is done when all of these hold. The PR template repeats them as a checklist
 | Bundle budget | `scripts/bundle-budget.ts` ([Performance budgets](#performance-budgets)) | The renderer's JS over its budget in `perf-budgets.json` |
 | Performance trend | `scripts/perf-trend.ts`, on pushes to `main` only ([Performance budgets](#performance-budgets)) | Nothing: a trend only reports |
 | Visual and accessibility | `npm run test:visual` ([Visual and accessibility checks](#visual-and-accessibility-checks)) | A serious or critical axe issue, or a view that throws a page error |
-| Dependencies | `npm audit --omit=dev` | A high-severity advisory in what Klådler or `@moonvane/core` ships |
+| Dependencies | `npm audit --omit=dev` | A high-severity advisory in what MoonVane or `@moonvane/core` ships |
 | Packaged app | The Package workflow, not a required check ([The Package workflow](#the-package-workflow)) | A packaged app whose main can't load the workspace packages, or that can't load the session host, the Azure DevOps sync or the read-only host, misses an icon, packs the workspace packages' sources, or quits within 20 s of a start with a fresh profile |
 | PR size | The `pr-size` job in `.github/workflows/ci.yml` | More than 1000 changed lines (lockfiles and Markdown excluded) without a `Large PR:` line in the description |
 
-CI runs these as parallel jobs: the docs check and Klådler's checks (including `@moonvane/dsl`, `@moonvane/core` and
+CI runs these as parallel jobs: the docs check and MoonVane's checks (including `@moonvane/dsl`, `@moonvane/core` and
 `@moonvane/azure-devops`). One job, `check`, gathers their results, and it is the status branch protection requires. A
 pull request that only changes prose (`docs/` apart from `docs/design/boards/` and `docs/reference/`, and Markdown at
 the root or a package's root) skips the builds and tests (`scripts/ci-scope.ts`); `check` still reports. Anything else,
 the workflow included, runs them all. A push to `main` always runs everything. A newer push to a pull request cancels
 its older run; runs on `main` are never cancelled, so every merge is checked.
 
-Branch protection also requires a pull request to be up to date with `main` before it merges, so two pull requests
-that pass on their own can't break `main` together. When one falls behind, auto-merge waits: merge `main` in (or
-`gh api -X PUT repos/snuffish/kladler/pulls/<n>/update-branch`) and its CI runs again.
+`main` has a merge queue, so two pull requests that pass on their own can't break `main` together. Auto-merge
+(`gh pr merge --auto --squash`) puts a green pull request in the queue; the queue runs the whole workflow
+(`merge_group`) on the pull request on top of the latest `main` and the PRs ahead of it, and squash-merges it when
+`check` passes. A pull request doesn't need to be up to date with `main` to join the queue. One that conflicts with
+`main` still has to merge `main` in and resolve it first; one that fails in the queue leaves it, and has to be queued again once fixed.
 
 ### App launch
 
 `npm run test:smoke` (`tests/smoke/app.smoke.test.ts`) has Playwright start the built Electron app with `@moonvane/core`'s
-session host. Among its checks: the window opens on Klådler's renderer (`app://kladler/`), which mounts the native
+session host. Among its checks: the window opens on MoonVane's renderer (`app://kladler/`), which mounts the native
 session view, the page can't reach Node, and a clicked external link reaches the browser while an unasked `window.open`
 doesn't.
 
@@ -128,7 +130,7 @@ one is over its budget. Why budgets fail the build and trends don't is in
   largest chunk in `dist/renderer/assets`. Shiki and its grammars, in `dist/renderer/assets/highlight`, load only
   when code is first coloured, so they have a budget of their own.
 - **Performance trend.** On pushes to `main` only, `scripts/perf-trend.ts` downloads the `perf` artifacts of `main`'s
-  last 10 finished runs (the Klådler job reads Actions for this). It writes each startup and memory number, its median
+  last 10 finished runs (the MoonVane job reads Actions for this). It writes each startup and memory number, its median
   over those runs and this run's change in per cent to the job summary. The step can't fail the job.
 
 CI uploads `dist/perf` as the `perf` artifact, so each run keeps its numbers. To check the bundle locally after
@@ -195,7 +197,7 @@ packages only their `package.json` and `dist`: they are linked folders, which el
 then verifies the packaged modules with `node` against the isolated copy:
 
 - `@moonvane/core`'s session host, the Azure DevOps sync and Claude's read-only host (`read-only-host`) each load from
-  the isolated resources folder, and stop with the line that says they run only inside Klådler.
+  the isolated resources folder, and stop with the line that says they run only inside MoonVane.
 - Every workspace package entry main imports values from (`@moonvane/dsl`, `@moonvane/core` and its lean subpaths `cwd`,
   `default-model`, `diff`, `env`, `handoff`, `history`, `host-ask`, `json-file`, `plan`, `protocol`, `read-only`, plus
   `@moonvane/azure-devops` and its `protocol` subpath) resolves and imports from an extracted copy of `app.asar`.
@@ -203,7 +205,7 @@ then verifies the packaged modules with `node` against the isolated copy:
 Last, it starts the isolated packaged app itself with an empty profile (`--user-data-dir`) and an empty folder
 (`--dir`), on Linux under xvfb. The app must still run 20 s later and write `main.log`. When it has quit, the step
 prints its output, `main.log` and, on macOS, the newest crash report, whose stack says where it died
-([issue 566](https://github.com/snuffish/kladler/issues/566)).
+([issue 566](https://github.com/snuffish-labs/moonvane/issues/566)).
 
 Its macOS job sometimes ends as cancelled after about 15 minutes with no step run, and the annotation "The job was not
 acquired by Runner of type hosted even after multiple attempts": GitHub had no macOS arm64 runner free. Nothing in the

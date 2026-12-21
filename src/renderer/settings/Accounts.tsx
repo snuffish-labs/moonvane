@@ -273,7 +273,7 @@ export function Accounts({ claude, devOps }: { claude: ClaudeAccountBridge; devO
             <>
               <div className="kd-settings-row">
                 <span className="kd-settings-note">
-                  Sign in to see your teammates' pull requests. Klådler only reads; nothing reaches Azure DevOps unless
+                  Sign in to see your teammates' pull requests. MoonVane only reads; nothing reaches Azure DevOps unless
                   you post it.
                 </span>
               </div>
@@ -310,7 +310,7 @@ export function Accounts({ claude, devOps }: { claude: ClaudeAccountBridge; devO
                 <div className="kd-settings-text">
                   <span className="kd-settings-label">Azure CLI</span>
                   <span className="kd-settings-note">
-                    The account you signed in to with az login. Klådler asks it for a fresh token each time.
+                    The account you signed in to with az login. MoonVane asks it for a fresh token each time.
                   </span>
                 </div>
                 <Button variant="secondary" disabled={busy} onClick={() => act(() => devOps.signIn({ kind: "cli" }))}>
@@ -349,7 +349,7 @@ function SyncRow({ sync }: { sync: DevOpsSyncNote | null }) {
     <div className="kd-settings-row">
       <div className="kd-settings-text">
         <span className="kd-settings-label">Pull requests</span>
-        {sync === null && <span className="kd-settings-note">Not synced yet. Klådler syncs every 5 minutes.</span>}
+        {sync === null && <span className="kd-settings-note">Not synced yet. MoonVane syncs every 5 minutes.</span>}
         {sync && "error" in sync && <span className="kd-settings-note kd-settings-error">{sync.error}</span>}
         {sync && "at" in sync && (
           <span className="kd-settings-note">
@@ -492,7 +492,7 @@ export function HowItIsSent({
           <div className="kd-settings-text">
             <span className="kd-settings-label">Where it goes</span>
             <span className="kd-settings-note">
-              Your Claude account, under its data terms. Nothing is stored by Klådler beyond this computer.
+              Your Claude account, under its data terms. Nothing is stored by MoonVane beyond this computer.
             </span>
           </div>
           <a className="kd-button" data-variant="secondary" href={DATA_TERMS} target="_blank" rel="noreferrer">

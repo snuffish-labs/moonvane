@@ -1,14 +1,14 @@
-# ![Klådler: a desktop home for your Claude Code sessions. The Spark, a soft four-point star with its moon, in a band of small stars; under the name, the Working, Needs you and Done marks](assets/readme/banner.png#gh-dark-mode-only)![Klådler: a desktop home for your Claude Code sessions. The Spark, a soft four-point star with its moon, in a band of small stars; under the name, the Working, Needs you and Done marks](assets/readme/banner-latte.png#gh-light-mode-only)
+# ![MoonVane: a desktop home for your Claude Code sessions. The Crescent Vane, a crescent moon cradling a directional vane inside a moonlight orbit, in a band of small stars; under the name, the Working, Needs you and Done marks](assets/readme/banner.png#gh-dark-mode-only)![MoonVane: a desktop home for your Claude Code sessions. The Crescent Vane, a crescent moon cradling a directional vane inside a moonlight orbit, in a band of small stars; under the name, the Working, Needs you and Done marks](assets/readme/banner-latte.png#gh-light-mode-only)
 
-Klådler is a desktop app for running many Claude Code sessions at once. Each session works in a folder of its own,
+MoonVane is a desktop app for running many Claude Code sessions at once. Each session works in a folder of its own,
 and everything that waits on you, from every session, lands in one queue that you answer from the keyboard. You read
 what Claude changed in a review page like a pull request's, and you review your team's Azure DevOps pull requests in
 the same window, with Claude's help.
 
-It uses the Claude Code you already have, signed in to your subscription. Klådler adds what a terminal can't give
+It uses the Claude Code you already have, signed in to your subscription. MoonVane adds what a terminal can't give
 you: many sessions in view at once, one place to answer them all, and a diff to review before you accept a change.
 
-![Klådler, one session from start to finish: a task typed on home and started, Claude reading files, a question in Needs you answered with 2, the edits and tests, then the diff in the Review tab](assets/readme/demo.webp#gh-dark-mode-only)![Klådler, one session from start to finish: a task typed on home and started, Claude reading files, a question in Needs you answered with 2, the edits and tests, then the diff in the Review tab](assets/readme/demo-latte.webp#gh-light-mode-only)
+![MoonVane, one session from start to finish: a task typed on home and started, Claude reading files, a question in Needs you answered with 2, the edits and tests, then the diff in the Review tab](assets/readme/demo.webp#gh-dark-mode-only)![MoonVane, one session from start to finish: a task typed on home and started, Claude reading files, a question in Needs you answered with 2, the edits and tests, then the diff in the Review tab](assets/readme/demo-latte.webp#gh-light-mode-only)
 
 ## What it does
 
@@ -20,7 +20,7 @@ you: many sessions in view at once, one place to answer them all, and a diff to 
 - **Review Claude's changes.** Each session has a Review tab: this turn, since your last review, the whole session or
   the branch against `main`. Mark files viewed, comment on a line, and send the comments back to Claude as one message.
 - **DSL surfaces.** Claude renders native interactive surfaces beside the chat through the AG-UI surface DSL:
-  decision cards, live dashboards, reviews and annotated mockups styled with Klådler's own tokens, with no iframes.
+  decision cards, live dashboards, reviews and annotated mockups styled with MoonVane's own tokens, with no iframes.
 - **Plans as phases.** Run a plan file one phase per session. Each phase ends with a handoff you can read and edit,
   and the next phase starts fresh from it instead of from a compacted context.
 - **Teammates' pull requests.** Sign in to Azure DevOps and the inbox lists the pull requests that wait on you.
@@ -39,7 +39,7 @@ signed in to a Claude subscription. There is no Windows build.
 1. Clone this repository.
 2. Make a token for your subscription with `claude setup-token`, and save it in `~/.claude/settings.api-key.json` as
    `{"env": {"CLAUDE_CODE_OAUTH_TOKEN": "<the token>"}}`. Run `chmod 600` on the file.
-3. Install and start Klådler from the repository root:
+3. Install and start MoonVane from the repository root:
 
    ```sh
    npm ci
@@ -51,7 +51,7 @@ signed in to a Claude subscription. There is no Windows build.
 [Getting started](docs/guide/getting-started.md) walks through a whole session in about ten minutes: a question
 answered, a file changed and the change reviewed.
 
-`npm start` builds Klådler and its workspace packages before it opens the window, so it never runs an old build. To
+`npm start` builds MoonVane and its workspace packages before it opens the window, so it never runs an old build. To
 open on a project, pass its folder; arguments after a second `--` go to each session host:
 
 ```sh
@@ -87,17 +87,17 @@ On macOS, open an ad-hoc signed app the first time with right-click and Open. A 
 
 | To | Read |
 | --- | --- |
-| Learn Klådler from scratch | [Getting started](docs/guide/getting-started.md) |
+| Learn MoonVane from scratch | [Getting started](docs/guide/getting-started.md) |
 | Do one task, such as review a pull request or run a plan | [The how-to guides](docs/README.md#by-kind) |
-| Look up a key, a setting or a file Klådler keeps | [Keyboard shortcuts](docs/reference/keys.md), [settings](docs/reference/settings.md), [profile folder](docs/reference/profile.md) |
+| Look up a key, a setting or a file MoonVane keeps | [Keyboard shortcuts](docs/reference/keys.md), [settings](docs/reference/settings.md), [profile folder](docs/reference/profile.md) |
 | Understand how the app is put together | [Architecture](docs/architecture.md) and the [decision records](docs/decisions/README.md) |
-| Change Klådler | [AGENTS.md](AGENTS.md), then [Development](docs/development.md) |
+| Change MoonVane | [AGENTS.md](AGENTS.md), then [Development](docs/development.md) |
 
 Every page is listed in the [docs index](docs/README.md).
 
 ## Develop
 
-Klådler is an Electron app in TypeScript and React, in one npm workspace with the surface DSL
+MoonVane is an Electron app in TypeScript and React, in one npm workspace with the surface DSL
 ([`packages/dsl`](packages/dsl)), the session core ([`packages/core`](packages/core)) and the Azure DevOps sync
 ([`packages/azure-devops`](packages/azure-devops)).
 
@@ -107,6 +107,6 @@ npm run format   # fix formatting and import order
 npm run demo     # make the demo loop above again (needs ffmpeg)
 ```
 
-Claude agents build most of Klådler, one step of the [build plan](docs/design/plan.md) per pull request. The rules
+Claude agents build most of MoonVane, one step of the [build plan](docs/design/plan.md) per pull request. The rules
 every change follows are in [AGENTS.md](AGENTS.md); how a change gets to `main`, and what CI checks, is in
 [Development](docs/development.md).

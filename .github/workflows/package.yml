@@ -41,11 +41,11 @@ jobs:
         include:
           - os: macos-latest
             target: --mac
-            exe: release/mac-arm64/Kladler.app/Contents/MacOS/Kladler
-            resources: release/mac-arm64/Kladler.app/Contents/Resources
+            exe: release/mac-arm64/MoonVane.app/Contents/MacOS/MoonVane
+            resources: release/mac-arm64/MoonVane.app/Contents/Resources
           - os: ubuntu-latest
             target: --linux
-            exe: release/linux-unpacked/kladler
+            exe: release/linux-unpacked/moonvane
             resources: release/linux-unpacked/resources
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
@@ -97,15 +97,15 @@ jobs:
           cd "$home/project"
           out=$(HOME="$home" node "$ISOLATED_RES/core/node_modules/@moonvane/core/dist/session/session-host.js" 2>&1 || true)
           echo "$out"
-          # Outside Klådler the host refuses to start; reaching that line proves its packaged dependencies load.
-          grep -q 'runs only inside Klådler' <<< "$out"
+          # Outside MoonVane the host refuses to start; reaching that line proves its packaged dependencies load.
+          grep -q 'runs only inside MoonVane' <<< "$out"
       # The Azure DevOps sync is packaged beside core; running from the isolated copy proves @moonvane/core is staged.
       - name: Packaged Azure DevOps sync loads
         shell: bash
         run: |
           out=$(node "$ISOLATED_RES/azure-devops/dist/sync.js" 2>&1 || true)
           echo "$out"
-          grep -q "runs only as Klådler's utilityProcess" <<< "$out"
+          grep -q "runs only as MoonVane's utilityProcess" <<< "$out"
       # Main imports the workspace packages from app.asar's node_modules; extract the asar outside the checkout and
       # import every entry with Node so nothing can resolve from the repo's node_modules.
       - name: Packaged main loads the workspace packages
@@ -153,7 +153,7 @@ jobs:
         run: |
           out=$(node "$ISOLATED_RES/core/node_modules/@moonvane/core/dist/read-only-host.js" 2>&1 || true)
           echo "$out"
-          grep -q "read-only host runs only as Klådler's utilityProcess" <<< "$out"
+          grep -q "read-only host runs only as MoonVane's utilityProcess" <<< "$out"
       # The packaged main itself, run from the isolated copy with a fresh profile and folder (issue 566): it must
       # still run 20 s later and write main.log into the isolated profile. A crash prints macOS crash reports.
       - name: Packaged app starts with a fresh profile
@@ -198,7 +198,7 @@ jobs:
           exit 1
       - uses: actions/upload-artifact@v7
         with:
-          name: kladler-${{ runner.os }}
+          name: moonvane-${{ runner.os }}
           path: |
             release/*.zip
             release/*.AppImage

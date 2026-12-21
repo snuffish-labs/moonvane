@@ -1,5 +1,5 @@
-// Klådler's renderer (plan 0d4b). It draws the window's chrome (step 2b: title bar, sidebar, status bar), Needs you
-// (4b), and every session main runs (2a), each shown with vc's session view and Klådler's own chat column in vc's
+// MoonVane's renderer (plan 0d4b). It draws the window's chrome (step 2b: title bar, sidebar, status bar), Needs you
+// (4b), and every session main runs (2a), each shown with vc's session view and MoonVane's own chat column in vc's
 // chat slot (0d4c2c2).
 
 import type { RecentFolder } from "@moonvane/core/protocol";
@@ -404,6 +404,7 @@ function useRows(sessions: readonly SessionSnapshot[], now: number): SessionEntr
       path: shortPath(s.info.cwd),
       done: s.info.done === true,
       stopped: s.info.state !== "running",
+      starting: s.starting,
     })),
     plans,
   );
@@ -530,6 +531,7 @@ function PlanSide(props: {
   onScreens: () => void;
   onReview: () => void;
   onOpenHandoff: (file: string) => void;
+  starting: boolean;
 }) {
   const { plan, open, context, ...rest } = props;
   return plan && open ? <PlanPane plan={plan} tokens={context?.tokens ?? null} {...rest} /> : null;
@@ -993,7 +995,8 @@ function App({ views }: { views: SessionViews }) {
   const onRename = () => shown && rename(shown.info.id);
   const onArchive = () => shown && archive(shown.info, setNotice);
   const onMarkDone = () => shown && markDone(shown.info, setNotice);
-  const onHandOff = () => shown && handOff.start(shown.info.id);
+  // A session that is starting has nothing to hand off yet; its Hand off buttons are off or under the scrim.
+  const onHandOff = () => shown && !shown.starting && handOff.start(shown.info.id);
   // A banner's Open reaches the sheet as it is at that moment, not as it was when the window subscribed.
   const viewHandoff = useRef(handOff.view);
   viewHandoff.current = handOff.view;
@@ -1026,7 +1029,7 @@ function App({ views }: { views: SessionViews }) {
       const { msgs, kept } = resetTo(await bridge().claudeDefaultMode(cwd));
       await views.configureInTurn(id, msgs);
       setNotice(
-        kept ? `Reset, but your default mode, ${kept}, isn't one Klådler sets; the mode stays as it was.` : null,
+        kept ? `Reset, but your default mode, ${kept}, isn't one MoonVane sets; the mode stays as it was.` : null,
       );
     } catch (err) {
       setNotice(`Couldn't reset the session: ${errorText(err)}`);
@@ -1127,6 +1130,7 @@ function App({ views }: { views: SessionViews }) {
             onBackToCli={() => backToCli(views, shown.info.id, setNotice)}
             backKey={backKey()}
             onHandOff={onHandOff}
+            starting={shown.starting}
             onRunPlan={() => runPlan(shown.info.cwd, started, setNotice)}
           />
         )
@@ -1157,6 +1161,7 @@ function App({ views }: { views: SessionViews }) {
             open={openPull}
             onOpened={() => setOpenPull(null)}
             onReviewing={setPullOpen}
+            wrap={vim.listWrap}
             yours={{
               fix: async (pull, thread, oneLine) => {
                 const id = await bridge().start(await bridge().pulls.fix(pull));
@@ -1303,6 +1308,7 @@ function App({ views }: { views: SessionViews }) {
           onHandOff={onHandOff}
           pane={planPane}
           onPane={() => setPlanPane(!planPane)}
+          starting={Boolean(shown?.starting)}
         />
         <div className="kd-window-body">
           <StageArea
@@ -1328,6 +1334,7 @@ function App({ views }: { views: SessionViews }) {
             onScreens={() => setPlanPane(false)}
             onReview={() => setReviewing(true)}
             onOpenHandoff={(file) => viewHandoff.current(file)}
+            starting={Boolean(shown?.starting)}
           />
         </div>
       </div>
@@ -1341,7 +1348,7 @@ function App({ views }: { views: SessionViews }) {
 }
 
 const root = document.getElementById("root");
-if (!root) throw new Error("Klådler's page has no #root");
+if (!root) throw new Error("MoonVane's page has no #root");
 const views = new SessionViews();
 bridge().sessions((list) => views.sync(list));
 createRoot(root).render(

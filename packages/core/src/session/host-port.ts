@@ -46,7 +46,7 @@ export function connectTab(hub: SessionHub, port: TabPort): void {
     try {
       parsed = JSON.parse(text);
     } catch {
-      writeStderr(`kladler: ignored non-JSON message from window: ${text.slice(0, 200)}\n`);
+      writeStderr(`moonvane: ignored non-JSON message from window: ${text.slice(0, 200)}\n`);
       return;
     }
     try {
@@ -92,7 +92,7 @@ export function connectHostPort(hub: SessionHub, port: HostPort, onPlan: () => v
       onPlan();
       return;
     }
-    writeStderr(`kladler: ignored unexpected host message: ${JSON.stringify(e.data).slice(0, 200)}\n`);
+    writeStderr(`moonvane: ignored unexpected host message: ${JSON.stringify(e.data).slice(0, 200)}\n`);
   });
   port.postMessage({ type: "ready" });
 }

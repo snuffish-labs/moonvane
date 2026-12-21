@@ -1,6 +1,6 @@
 # Review a teammate's pull request
 
-Review an Azure DevOps pull request in Klådler, with Claude's first read to start from. Claude reads the code and
+Review an Azure DevOps pull request in MoonVane, with Claude's first read to start from. Claude reads the code and
 drafts; only you post. You need an Azure DevOps account and a pull request that asks for your review.
 
 ## Sign in once
@@ -9,7 +9,7 @@ drafts; only you post. You need an Azure DevOps account and a pull request that 
 2. Sign in with a personal access token, or with the Azure CLI if `az` is signed in on this computer.
 
 A token needs Code (Read & write) to post your review, and Identity (Read) to find pull requests that ask one of your
-teams. Klådler keeps the token encrypted with your system's keychain, and refuses to keep it
+teams. MoonVane keeps the token encrypted with your system's keychain, and refuses to keep it
 without one. It syncs your pull requests then, and every 5 minutes after.
 
 ## Pick a pull request
@@ -30,7 +30,7 @@ review** on that row (**Work through comments**, with **Start review** beside it
 right-click does not pick the row, so the preview stays on the one you picked. Esc in a review brings you back to its row, where J and K go
 on.
 
-Claude reads each pull request that waits on you in the background, in a clone Klådler keeps for itself. Until the
+Claude reads each pull request that waits on you in the background, in a clone MoonVane keeps for itself. Until the
 read is done, the preview says it is queued or reading. Settings › Accounts can turn this off, for every repository or
 for one.
 
@@ -46,33 +46,44 @@ The review has four tabs. Tab and ⇧Tab step through them, unless you are typin
 | Iterations | The pushes, newest first, and what changed between two of them. |
 
 When Claude split the pull request into chapters, press ⇧C on Files for the chapters. Each chapter tells what it
-does, what to check and how long it takes. [ and ] move between chapters, and **Read this chapter** (↵) shows only
+does, what to check and how long it takes. ]] and [[ move between chapters, and **Read this chapter** (↵) shows only
 its files.
+
+On Files, Vim's motions move through the diffs: ]c and [c go to the next or previous change, ]t and [t to a thread, ]s
+and [s to one of Claude's suggestions, and ]f and [f to a file. gg and G go to the top and bottom of the file you are
+in, and zc folds the change you are in to its header (zo opens it again). The status bar says where you landed, such
+as *change 3 of 9*. At the last one they stop, unless **Wrap at the ends** is on in Settings › Vim.
 
 ![Chapters on the Files tab: Claude's reading order in three chapters with their files and minutes, chapter 2 open on the right with what to read carefully, its three files to tick off and Read this chapter](images/pr-chapters.png#gh-dark-mode-only)
 ![Chapters on the Files tab: Claude's reading order in three chapters with their files and minutes, chapter 2 open on the right with what to read carefully, its three files to tick off and Read this chapter](images/pr-chapters-latte.png#gh-light-mode-only)
 
 ## Read and comment
 
-![The Files tab: the file tree down the left, its first chapter open on its folder and file, two suggested comments as dashed drafts with Add to my review, Edit and Discard, then the first file's diff with a teammate's thread under its line](images/pr-review.png#gh-dark-mode-only)
-![The Files tab: the file tree down the left, its first chapter open on its folder and file, two suggested comments as dashed drafts with Add to my review, Edit and Discard, then the first file's diff with a teammate's thread under its line](images/pr-review-latte.png#gh-light-mode-only)
+![The Files tab: the file tree down the left, its first chapter open on its folder and file, two suggested comments as dashed drafts with Add to my review, Edit and Discard, then the first file's diff with a teammate's thread under its line, and the context rail on the right with Claude's read of the file, what to check and its thread](images/pr-review.png#gh-dark-mode-only)
+![The Files tab: the file tree down the left, its first chapter open on its folder and file, two suggested comments as dashed drafts with Add to my review, Edit and Discard, then the first file's diff with a teammate's thread under its line, and the context rail on the right with Claude's read of the file, what to check and its thread](images/pr-review-latte.png#gh-light-mode-only)
 
 1. Pick a file in the tree on the left to go to it. Claude's chapters come first, in the order to read them: click one to
    open it and see its files by folder. A chapter's ring fills once you've viewed all its files, and a dot marks a file
    Claude suggests a comment on. ⌘B hides the tree, so the diffs take the whole width, and shows it again.
-2. Read each file and press V, or tick **Viewed** in its header, to mark it viewed. The header stays at the top of the
+2. The rail on the right follows the file you're reading: why Claude put it where it is, what to check in its chapter
+   (tick each item as you go; the ticks stay, even after a restart), where the names it declares are used in the rest of the
+   pull request, and its threads. Click a use or a thread to go there. ⌘\\ hides the rail and shows it again.
+3. Read each file and press V, or tick **Viewed** in its header, to mark it viewed. The header stays at the top of the
    diffs while you read the file; press its name to go back to the file's top. Under it, a line names the class and
    method you are in; press one to go to where it starts. Long lines wrap at the pane's edge; W in a file, or its
    **Wrap**, unwraps it. Generated files, such as migrations and lock files, wait folded in the **Generated** group at
    the end of the list, start folded in the diffs, and leave the viewed count
    ([decision 0037](../decisions/0037-generated-files.md)).
-3. Claude's suggested comments show under their lines as dashed drafts. Press N for the next one, then A to add it to
+4. Claude's suggested comments show under their lines as dashed drafts. Press N for the next one, then A to add it to
    your review, E to edit it first, or X to discard it.
-4. To write your own comment, press **+** beside a line. Teammates' threads show under their lines too.
-5. Press ⌘L to ask Claude about the pull request. Claude answers from the code and may suggest a comment, which you
+5. To write your own comment, press **+** beside a line. Teammates' threads show under their lines too.
+6. Press ⌘L to ask Claude about the pull request. Claude answers from the code and may suggest a comment, which you
    can add as a draft.
 
-Your drafts stay in Klådler until you post them, even after a restart. Nobody else sees them.
+The header shows how far through you are: how many files you have viewed and, when Claude split the pull request into
+chapters, about how many minutes are left in the chapters you haven't finished.
+
+Your drafts stay in MoonVane until you post them, even after a restart. Nobody else sees them.
 
 The foot of the review lists the keys for what has the focus, at most six: a suggestion's A, E, X and N, a line's
 ↵ to comment, the walkthrough's ↵ and V. Press `?` for every key the review answers to.
@@ -112,6 +123,6 @@ pushes to compare, then ↵ to read only those changes in Files. On this tab, A 
 3. Pick a vote: **Approve**, **Approve with suggestions**, **Wait for author** or **Reject**. None is picked for you.
 4. Press **Post** (⌘↵). It says what it sends, such as **Post 2 comments and vote**.
 
-Klådler posts your comments, then the threads you settled, then your vote. If something fails, it stops there and
+MoonVane posts your comments, then the threads you settled, then your vote. If something fails, it stops there and
 keeps what didn't go out as drafts, so you can post again. **Open in Azure DevOps** opens the pull request in your
 browser.

@@ -59,7 +59,7 @@ export type NewSessionProps = {
 
 /**
  * The ⌘N sheet (plan step 5, board C-new): pick a project, from the recent ones (1–4) or any folder (⌘O), write the
- * first message if you like, pick a mode and a model, and start (⌘↵). Klådler's window mounts it and owns ⌘N.
+ * first message if you like, pick a mode and a model, and start (⌘↵). MoonVane's window mounts it and owns ⌘N.
  */
 export function NewSessionSheet({
   open,

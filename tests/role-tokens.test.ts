@@ -83,3 +83,71 @@ describe("defined variables only", () => {
     expect(offenders).toEqual([]);
   });
 });
+
+// DESIGN.md's Layers: a raw z-index can't be compared with the others, so each layer is a token in tokens.css.
+function rawLayers(text: string): string[] {
+  return [...text.matchAll(/z-index:\s*([^;]+);/g)]
+    .map((m) => m[1] ?? "")
+    .filter((v) => !/^var\(--z-[\w-]+\)$/.test(v));
+}
+
+describe("layer tokens only", () => {
+  it("finds a z-index that isn't a layer token", () => {
+    expect(rawLayers(".a { z-index: 2; } .b { z-index: var(--z-popover); } .c { z-index: var(--x); }")).toEqual([
+      "2",
+      "var(--x)",
+    ]);
+  });
+
+  it("keeps every z-index on a layer token", () => {
+    const offenders = sources.flatMap((f) => rawLayers(f.text).map((v) => `${f.name}: ${v}`));
+    expect(offenders).toEqual([]);
+  });
+});
+
+// DESIGN.md's Strokes: a line's width comes from the stroke scale in tokens.css, so icons and pictures stay alike.
+function rawStrokes(text: string): string[] {
+  return [...text.matchAll(/stroke-width:\s*([^;]+);/g)].map((m) => m[1] ?? "").filter((v) => !v.includes("var(--"));
+}
+
+describe("stroke tokens only", () => {
+  it("finds a stroke-width that uses no token", () => {
+    expect(
+      rawStrokes(
+        ".a { stroke-width: 1.4; } .b { stroke-width: var(--stroke-2); } .c { stroke-width: calc(var(--rule) * 2); }",
+      ),
+    ).toEqual(["1.4"]);
+  });
+
+  it("keeps every stroke-width outside tokens.css on a token", () => {
+    const offenders = sources
+      .filter((f) => join(src, f.name) !== allowed)
+      .flatMap((f) => rawStrokes(f.text).map((v) => `${f.name}: ${v}`));
+    expect(offenders).toEqual([]);
+  });
+});
+
+// A weight fonts.ts doesn't load renders as a neighbouring one, so the design's weight silently isn't the one shown.
+function weights(text: string): string[] {
+  return [...text.matchAll(/font(?:-weight)?:\s*(\d{3})\b/g)].map((m) => m[1] ?? "");
+}
+
+describe("loaded font weights only", () => {
+  it("reads weights from font-weight and the font shorthand", () => {
+    expect(weights("font-weight: 600; font: 500 var(--text-sm) / 1 var(--font-ui); font-size: 400px;")).toEqual([
+      "600",
+      "500",
+    ]);
+  });
+
+  it("uses only the Figtree weights fonts.ts loads", () => {
+    const fonts = readFileSync(join(src, "ui", "fonts.ts"), "utf8");
+    const loaded = new Set([...fonts.matchAll(/@fontsource\/figtree\/(\d{3})\.css/g)].map((m) => m[1]));
+    const offenders = sources.flatMap((f) =>
+      weights(f.text)
+        .filter((w) => !loaded.has(w))
+        .map((w) => `${f.name}: ${w}`),
+    );
+    expect(offenders).toEqual([]);
+  });
+});

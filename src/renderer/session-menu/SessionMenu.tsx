@@ -64,7 +64,7 @@ export function menuLabel(s: SessionSettings, current: string | null, context: {
 
 /**
  * Reset to my settings: Claude Code's own model and effort, and its default mode (`defaultMode`, null when unset). A
- * mode Klådler doesn't set, such as bypassPermissions, stays as it is, and `kept` says so.
+ * mode MoonVane doesn't set, such as bypassPermissions, stays as it is, and `kept` says so.
  */
 export function resetTo(defaultMode: string | null): { msgs: SettingMsg[]; kept: string | null } {
   const msgs: SettingMsg[] = [
@@ -142,6 +142,8 @@ export function SessionMenu(props: {
   backKey: string | null;
   /** Opens the handoff sheet; the window's ⇧⌘H does the same. */
   onHandOff: () => void;
+  /** While the session starts it has nothing to hand off, so Hand off is off, as ⇧⌘H is. */
+  starting: boolean;
   /** Run as phases: a new session in this one's folder on its plan's first phase not done. */
   onRunPlan: () => void;
 }) {
@@ -207,7 +209,12 @@ export function SessionMenu(props: {
           </Button>
         </div>
         <div className="kd-session-menu-actions">
-          <Button variant="quiet" kbd={modKey(mac, "H", true)} onClick={closing(props.onHandOff)}>
+          <Button
+            variant="quiet"
+            kbd={modKey(mac, "H", true)}
+            disabled={props.starting}
+            onClick={closing(props.onHandOff)}
+          >
             Hand off…
           </Button>
           <Button variant="quiet" onClick={closing(props.onRunPlan)}>

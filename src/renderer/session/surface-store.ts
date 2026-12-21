@@ -6,10 +6,10 @@ import { applyJsonPatch, type JsonObject, type JsonPatchOp } from "@moonvane/dsl
 import type { StreamChunk } from "@tanstack/ai";
 
 export const SURFACE_EVENTS = {
-  OPEN: "kladler.surface.open",
-  PATCH: "kladler.surface.patch",
-  CLOSE: "kladler.surface.close",
-  SNAPSHOT: "kladler.surface.snapshot",
+  OPEN: "moonvane.surface.open",
+  PATCH: "moonvane.surface.patch",
+  CLOSE: "moonvane.surface.close",
+  SNAPSHOT: "moonvane.surface.snapshot",
 } as const;
 
 export const STREAMING_TAB_ID = "__streaming__";
@@ -21,7 +21,7 @@ export type StreamingSurfacePreview = {
   surfaceId: string | null;
   title: string | null;
   slot: "stage" | "inline" | "pane";
-  /** True after TOOL_CALL_END while waiting for the MCP tool to emit `kladler.surface.open`. */
+  /** True after TOOL_CALL_END while waiting for the MCP tool to emit `moonvane.surface.open`. */
   committing: boolean;
 };
 
@@ -78,12 +78,12 @@ export function sortSurfaces(items: readonly SurfaceSnapshotItem[]): SurfaceSnap
   return [...items].sort((a, b) => confidenceRank(a) - confidenceRank(b) || a.openedAt - b.openedAt);
 }
 
-/** Whether a tool call name refers to Klådler's `surface_open` MCP tool. */
+/** Whether a tool call name refers to MoonVane's `surface_open` MCP tool. */
 export function isSurfaceOpenToolName(name: string): boolean {
   return name === "surface_open" || name.endsWith("__surface_open");
 }
 
-/** Whether a tool call name refers to Klådler's `surface_patch` MCP tool. */
+/** Whether a tool call name refers to MoonVane's `surface_patch` MCP tool. */
 export function isSurfacePatchToolName(name: string): boolean {
   return name === "surface_patch" || name.endsWith("__surface_patch");
 }

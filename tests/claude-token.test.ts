@@ -54,11 +54,20 @@ describe("claudeTokenFile", () => {
     expect(await store.read()).toBeNull();
   });
 
+  it("asks for the token again when the keychain can't decrypt it", async () => {
+    const file = join(tempDir(), "claude-token.json");
+    writeFileSync(file, JSON.stringify({ token: Buffer.from("kept under another app's key").toString("base64") }));
+    const store = claudeTokenFile(file, fakeCrypt(true));
+    await expect(store.read()).rejects.toThrow(
+      "The saved Claude token can't be decrypted (decryption failed). Paste it again in Settings › Accounts.",
+    );
+  });
+
   it("rejects a malformed token file", async () => {
     const file = join(tempDir(), "claude-token.json");
     writeFileSync(file, JSON.stringify({ wrong: true }));
     const store = claudeTokenFile(file, fakeCrypt(true));
-    await expect(store.read()).rejects.toThrow(/not a Klådler Claude token file/);
+    await expect(store.read()).rejects.toThrow(/not a MoonVane Claude token file/);
   });
 });
 

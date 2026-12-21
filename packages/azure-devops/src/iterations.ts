@@ -25,7 +25,7 @@ const list = (data: Json, key: string) => (Array.isArray(data[key]) ? (data[key]
 const subjectOf = (comment: unknown) => (typeof comment === "string" ? (comment.split("\n")[0] ?? "") : "");
 
 /**
- * Whether `to` is the pull request's latest push (plan M3 PC3): Klådler's worktree holds only the latest, so Claude can
+ * Whether `to` is the pull request's latest push (plan M3 PC3): MoonVane's worktree holds only the latest, so Claude can
  * read no other.
  */
 export async function isLatestPush(ref: PullRef, to: number, auth: string, fetcher: typeof fetch) {

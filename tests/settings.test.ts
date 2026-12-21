@@ -14,7 +14,7 @@ import {
 
 const file = () => join(mkdtempSync(join(tmpdir(), "settings-")), "settings.json");
 
-describe("Klådler's settings", () => {
+describe("MoonVane's settings", () => {
   it("are the defaults before anything is saved", async () => {
     expect(await readSettings(file())).toEqual(DEFAULT_SETTINGS);
   });
@@ -58,14 +58,14 @@ describe("Klådler's settings", () => {
     expect(await readSettings(f)).toEqual(DEFAULT_SETTINGS);
   });
 
-  it("refuse a file that isn't Klådler's settings", async () => {
+  it("refuse a file that isn't MoonVane's settings", async () => {
     const f = file();
     for (const [content, error] of [
       ["{", /JSON/],
       ["[]", /is not an object/],
       ['{"theme":"dracula"}', /must be one of system, mocha, latte/],
       ['{"dockBounce":"twice"}', /Dock bounce must be one of never, once, until-seen/],
-      ['{"workingSpinner":"spin"}', /working spinner must be one of turn, twinkle, arc, orbit, still/],
+      ['{"workingSpinner":"spin"}', /working spinner must be one of orbit, turn, twinkle, arc, still/],
       ['{"accent":"yellow"}', /Accent must be one of mauve, pink, blue, teal, green, peach, red/],
       ['{"codeFont":"fira"}', /Code font must be one of jetbrains-mono, system/],
       ['{"density":"cosy"}', /Density must be one of comfortable, compact/],

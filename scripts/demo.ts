@@ -11,6 +11,7 @@ import { preview } from "vite";
 import type { Waiting } from "../src/cards.ts";
 import type { MoonVaneBridge } from "../src/ipc.ts";
 import type { SessionInfo } from "../src/sessions.ts";
+import type { Workspace } from "../src/workspaces.ts";
 import { type BridgeData, installBridge } from "../tests/visual/bridge.ts";
 
 const root = resolve(import.meta.dirname, "..");
@@ -28,6 +29,14 @@ function liveBridge(folder: string): void {
   let waiting: Waiting[] = [];
   const onList = new Set<(l: SessionInfo[]) => void>();
   const onQueue = new Set<(w: Waiting[], s: Waiting[]) => void>();
+  const onWorkspaces = new Set<(w: Workspace[]) => void>();
+  // One sidebar row per session, as a launch with no saved workspaces gives.
+  const rows = (): Workspace[] =>
+    list.map((s) => ({
+      id: `w${s.id}`,
+      root: { kind: "pane", id: `p${s.id}`, tabs: [s.id], active: s.id },
+      focus: s.id,
+    }));
   const ports = new Map<string, MessagePort>();
   k.pickFolder = async () => folder;
   k.sessions = (fn) => {
@@ -35,9 +44,15 @@ function liveBridge(folder: string): void {
     fn(list);
     return () => onList.delete(fn);
   };
+  k.workspaces.on = (fn) => {
+    onWorkspaces.add(fn);
+    fn(rows());
+    return () => onWorkspaces.delete(fn);
+  };
   k.start = async (cwd) => {
     list = [{ id: "1", cwd, task: "Dark mode switch in Settings", state: "running", startedAt: Date.now() }];
     for (const fn of onList) fn(list);
+    for (const fn of onWorkspaces) fn(rows());
     return "1";
   };
   k.connect = (id) => {

@@ -1,4 +1,4 @@
-// Klådler DSL schema: v1 primitive catalog, AST validator, deterministic ID assignment, and surface summary.
+// MoonVane DSL schema: v1 primitive catalog, AST validator, deterministic ID assignment, and surface summary.
 
 import type { Confidence, Diagnostic, DslNode, DslValue, SurfaceSlot, SurfaceSummary } from "./ast.js";
 import { parseDsl } from "./parser.js";
@@ -155,7 +155,7 @@ export const PRIMITIVE_SPECS: Record<string, PrimitiveSpec> = {
     leaf: true,
   },
 
-  // Klådler workflow & reactivity
+  // MoonVane workflow & reactivity
   surface: {
     props: {
       title: { type: "string" },

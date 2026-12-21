@@ -123,7 +123,7 @@ export function docProblems(root: string, files: readonly string[], packageFiles
     return [
       ...linkProblems(root, file, markdown, idsOf),
       ...scriptProblems(file, markdown, scripts),
-      // vc's docs follow vc's own style until its code moves into Klådler's core, as in .markdownlint-cli2.jsonc.
+      // vc's docs follow vc's own style until its code moves into MoonVane's core, as in .markdownlint-cli2.jsonc.
       ...(file.startsWith("packages/vc/") ? [] : proseProblems(file, markdown)),
     ];
   });

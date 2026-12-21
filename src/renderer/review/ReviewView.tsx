@@ -1,4 +1,4 @@
-// Klådler's Review tab (plan step 6b2, 6c): what Claude changed in one session, as a file list and a unified diff, with
+// MoonVane's Review tab (plan step 6b2, 6c): what Claude changed in one session, as a file list and a unified diff, with
 // line comments that Approve or Request changes sends to the session as one message.
 
 import type { FileDiff, Hunk, DiffLine as Line } from "@moonvane/core";
@@ -409,9 +409,14 @@ type FileDiffProps = {
   revert?: (hunk: Hunk) => Promise<void>;
   /** Old and new side by side instead of one column. */
   split: boolean;
+  /**
+   * The hunks folded to their head, by their place in the file (zc in a pull request's review): their lines go, and
+   * what shows under them (threads, drafts, suggestions) stays, under the head.
+   */
+  shut?: ReadonlySet<number> | undefined;
   /** Whether the file is marked viewed, and its header's Viewed box; none where a diff isn't reviewed. */
   viewed?: { on: boolean; changed: boolean; onToggle: () => void };
-  /** Opens the file in Antigravity at a line (null: its top); none where Klådler has no folder for it. */
+  /** Opens the file in Antigravity at a line (null: its top); none where MoonVane has no folder for it. */
   onOpen?: (line: number | null) => Promise<void>;
   /** macOS: shortcuts show ⌘; elsewhere Ctrl. Defaults to the current platform. */
   mac?: boolean;
@@ -628,6 +633,7 @@ export function FileDiffView(props: FileDiffProps) {
     lines,
     revert,
     split,
+    shut,
     viewed,
     onOpen,
     mac = isMac(),
@@ -839,6 +845,7 @@ export function FileDiffView(props: FileDiffProps) {
                 {revertable && <RevertHunk hunk={h} reverting={reverting} onChange={setReverting} revert={revert} />}
                 <span className="kd-review-hunk-count">
                   hunk {i + 1} of {file.hunks.length}
+                  {shut?.has(i) && " · folded"}
                 </span>
               </div>
               {reverting?.hunk === h && reverting.state === "error" && (
@@ -846,7 +853,10 @@ export function FileDiffView(props: FileDiffProps) {
                   {reverting.message}
                 </p>
               )}
-              {drawn ? (
+              {shut?.has(i) ? (
+                // biome-ignore lint/suspicious/noArrayIndexKey: a line's place in its hunk is its identity.
+                h.lines.map((l, j) => <Fragment key={j}>{notes(l)}</Fragment>)
+              ) : drawn ? (
                 rows(h.lines, "line", h)
               ) : (
                 // The rows, plain and unseen, until they are drawn: a wrapped line takes the height it will take, so the

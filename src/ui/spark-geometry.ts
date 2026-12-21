@@ -1,22 +1,43 @@
-// The Spark on a 100 grid (DESIGN.md), and its small cut on a 16 grid for 16px and below.
+// The Crescent Vane on a 100 grid (DESIGN.md), and its fuller small cut on a 16 grid for 16px and below.
 
-/** The soft four-point star. */
-export const SPARK_PATH = "M50 14 C53 38 62 47 86 50 C62 53 53 62 50 86 C47 62 38 53 14 50 C38 47 47 38 50 14 Z";
+/** The crescent moon cradling the directional vane, on the 100 grid. */
+export const CRESCENT_PATH = "M37.2 20.4 A34 34 0 1 0 79.6 62.8 A30 30 0 1 1 37.2 20.4 Z";
 
-/** One of the star's points, pointing up; Twinkle draws it four times, turned by 90°. */
-export const PETAL_PATH = "M50 10 C55 30 62 42 50 54 C38 42 45 30 50 10 Z";
+/** The NE directional vane dart nestled inside the crescent, on the 100 grid. */
+export const VANE_PATH = "M86 14 L54 30 L63 37 L70 46 Z";
 
-/** The moon at the star's top right. */
-export const MOON = { cx: 77, cy: 23, r: 6 } as const;
+/** The central pivot jewel anchoring the crescent and vane on the 100 grid. */
+export const PIVOT = { cx: 53, cy: 47, r: 4.5 } as const;
+
+/** Moonlit Orbit's quarter arc and leading satellite pip on the 100 grid. */
+export const ORBIT_ARC_PATH = "M50 11 A39 39 0 0 1 89 50";
+export const ORBIT_PIP = { cx: 89, cy: 50, r: 4.5 } as const;
+
+/** Twinkle's four cardinal compass ticks around the mark on the 100 grid. */
+export const CARDINAL_TICKS = [
+  { x: 46.5, y: 7, width: 7, height: 13, rx: 3.5 },
+  { x: 80, y: 46.5, width: 13, height: 7, rx: 3.5 },
+  { x: 46.5, y: 80, width: 7, height: 13, rx: 3.5 },
+  { x: 7, y: 46.5, width: 13, height: 7, rx: 3.5 },
+] as const;
 
 /**
- * The small Spark. Scaled down, the 100-grid star's points are under a pixel wide at 12–14px and blur into a "+",
- * so here they are fuller (about 2px across at the waist) and the moon is half again as big.
+ * The small Crescent Vane on a 16 grid for 16px and below (12px pills, 14px rows, 16px menu bar): a fuller crescent
+ * spine and bolder vane dart with the sub-pixel pivot omitted so the silhouette stays sharp at small sizes.
  */
-export const SMALL_SPARK_PATH = "M8 1.5 Q9 7 14.5 8 Q9 9 8 14.5 Q7 9 1.5 8 Q7 7 8 1.5 Z";
+export const SMALL_CRESCENT_PATH = "M6.6 3 A5.7 5.7 0 1 0 13 9.4 A4.6 4.6 0 1 1 6.6 3 Z";
 
-/** One point of the small star, cut at its waists so the four tile the star exactly. */
-export const SMALL_PETAL_PATH = "M8 1.5 Q8.5 4.25 10.125 5.875 L8 8 L5.875 5.875 Q7.5 4.25 8 1.5 Z";
+/** The bolder NE vane dart on the 16 grid. */
+export const SMALL_VANE_PATH = "M14.2 1.8 L8 5 L9.6 6.4 L11 8 Z";
 
-/** Its moon turns within the 16 grid, so Orbit never draws outside the box. */
-export const SMALL_MOON = { cx: 12.5, cy: 3.5, r: 1.5 } as const;
+/** Moonlit Orbit's quarter arc and leading pip kept strictly inside the 16 grid. */
+export const SMALL_ORBIT_ARC_PATH = "M8 1.5 A6.5 6.5 0 0 1 14.5 8";
+export const SMALL_ORBIT_PIP = { cx: 14.5, cy: 8, r: 1.2 } as const;
+
+/** Twinkle's four cardinal ticks on the 16 grid. */
+export const SMALL_CARDINAL_TICKS = [
+  { x: 7.2, y: 1, width: 1.6, height: 2.8, rx: 0.8 },
+  { x: 12.2, y: 7.2, width: 2.8, height: 1.6, rx: 0.8 },
+  { x: 7.2, y: 12.2, width: 1.6, height: 2.8, rx: 0.8 },
+  { x: 1, y: 7.2, width: 2.8, height: 1.6, rx: 0.8 },
+] as const;

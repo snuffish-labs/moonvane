@@ -192,7 +192,7 @@
   --dock-tile: 48px; /* Settings' Dock icon picks */
   --context-meter: 180px; /* the context meter over the session view */
   --handoff: 900px; /* the handoff sheet */
-  --handoff-checks: 300px; /* its column of Klådler's checks */
+  --handoff-checks: 300px; /* its column of MoonVane's checks */
   --plan-pane: 640px; /* the Plan pane beside a session's chat */
   --empty-picture: 144px; /* a view's empty picture, 3:2 */
   --empty-picture-sm: 96px; /* the sidebar's */
@@ -204,6 +204,12 @@
   --gutter-number: 3ch; /* a surface code line's number */
   --gutter-sign: 1.2ch; /* its diff sign */
   --sparkline-stroke: 1.75px;
+  --ring-stroke: 1.5px; /* the status ring's, at every size */
+  /* Strokes: an SVG line's width, in the drawing's own units */
+  --stroke-1: 1.2px; /* the setup checklist's marks */
+  --stroke-2: 1.4px; /* an icon beside a line of text: plan, history, settings, handoff */
+  --stroke-3: 1.5px; /* an icon in the title bar, sidebar or Home, and the empty and PR pictures' lines */
+  --stroke-4: 3px; /* the empty pictures' bars */
 
   /* Shape */
   --radius-0: 0;
@@ -214,14 +220,18 @@
   --focus-width: 2px;
   --focus-offset: 2px;
 
-  /* Layers: what opens over a view's own content */
+  /* Layers, lowest first: what sits over a view's own content */
+  --z-raised: 1; /* over its neighbours in the view: a pane divider, the leader panel, a feedback note */
+  --z-overlay: 2; /* over the whole view: key hints, the command line's lists, a pane's drop target */
+  --z-flyout: 5; /* the sidebar's workspace slide-out */
+  --z-drop: 10; /* the folder drop frame over the window */
   --z-popover: 20;
 
-  /* Motion: the one-shot fade when a state changes, and the Spark's spinners */
+  /* Motion: the one-shot fade when a state changes, and the Crescent Vane's spinners */
   --motion-state: 200ms;
-  --spin-turn: 4.8s;
+  --spin-turn: 2.8s;
   --spin-twinkle: 1.6s;
-  --spin-orbit: 1.6s;
+  --spin-orbit: 1.8s;
   --spin-breathe: 3.2s;
   --spin-ripple: 1.2s;
 }

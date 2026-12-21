@@ -261,6 +261,41 @@ describe("SurfaceRenderer", () => {
     });
   });
 
+  it("says Changed or Not changed for a comment on an item inside each by that item's data", () => {
+    const v1 = parseAndValidateSurface(`surface "rows" title="Rows" wait=true {
+      each in=$data.rows { text id="row" $item.name }
+    }`).surface!;
+    const v2 = parseAndValidateSurface(`surface "rows-v2" title="Rows" replaces="rows" wait=true {
+      each in=$data.rows { text id="row" $item.name }
+    }`).surface!;
+    const previousData = { rows: [{ name: "one" }, { name: "two" }, { name: "three" }] };
+    const data = { rows: [{ name: "one" }, { name: "deux" }] };
+    const previousReply = {
+      surfaceId: "rows",
+      comments: [
+        { target: "row[0]", note: "Fine" },
+        { target: "row[1]", note: "Translate it" },
+        { target: "row[2]", note: "Drop it" },
+      ],
+    };
+    render(
+      <SurfaceRenderer
+        surface={v2}
+        data={data}
+        previousSurface={v1}
+        previousData={previousData}
+        previousReply={previousReply}
+        onReply={vi.fn()}
+      />,
+    );
+    const summary = screen.getByRole("region", { name: "Your reply to rows" });
+    expect(
+      within(summary)
+        .getAllByRole("listitem")
+        .map((li) => li.textContent),
+    ).toEqual(["@row[0]FineNot changed", "@row[1]Translate itChanged", "@row[2]Drop itRemoved"]);
+  });
+
   describe("a revision with the user's reply to the surface it replaces", () => {
     const v1 = parseAndValidateSurface(`surface "card" title="Card" wait=true {
       tokens {
@@ -503,6 +538,142 @@ const c = a + b;
     expect(onReply.mock.calls[0]?.[1]).toContain('comment @snippet[1] "Wrong file"');
   });
 
+  describe("a draft comment on an item inside each when a patch changes the data", () => {
+    const surface = parseAndValidateSurface(`surface "rows" title="Rows" wait=true {
+      each in=$data.rows { text id="row" $item.name }
+    }`).surface!;
+    const draftOnSecondRow = (rows: { id: number; name: string }[]) => {
+      const onReply = vi.fn();
+      const view = render(<SurfaceRenderer surface={surface} data={{ rows }} onReply={onReply} />);
+      fireEvent.click(screen.getByRole("button", { name: /^Comment/i }));
+      fireEvent.click(screen.getByRole("button", { name: "Comment on row[1]" }));
+      fireEvent.change(screen.getByLabelText("Comment note for row[1]"), { target: { value: "Rename it" } });
+      return { onReply, rerender: view.rerender };
+    };
+
+    it("follows its item to the item's new index", () => {
+      const { onReply, rerender } = draftOnSecondRow([
+        { id: 1, name: "one" },
+        { id: 2, name: "two" },
+      ]);
+      const rows = [
+        { id: 0, name: "zero" },
+        { id: 1, name: "one" },
+        { id: 2, name: "two" },
+      ];
+      rerender(<SurfaceRenderer surface={surface} data={{ rows }} onReply={onReply} />);
+      fireEvent.click(screen.getByRole("button", { name: /^Send/i }));
+      expect(onReply.mock.calls[0]?.[0].comments).toEqual([{ target: "row[2]", note: "Rename it" }]);
+    });
+
+    it("follows an item whose fields changed by its id field", () => {
+      const { onReply, rerender } = draftOnSecondRow([
+        { id: 1, name: "one" },
+        { id: 2, name: "two" },
+      ]);
+      const rows = [
+        { id: 2, name: "two, renamed" },
+        { id: 1, name: "one" },
+      ];
+      rerender(<SurfaceRenderer surface={surface} data={{ rows }} onReply={onReply} />);
+      fireEvent.click(screen.getByRole("button", { name: /^Send/i }));
+      expect(onReply.mock.calls[0]?.[0].comments).toEqual([{ target: "row[0]", note: "Rename it" }]);
+    });
+
+    it("shows the comment as detached, and leaves it out of the reply, when its item is gone", () => {
+      const { onReply, rerender } = draftOnSecondRow([
+        { id: 1, name: "one" },
+        { id: 2, name: "two" },
+      ]);
+      const rows = [
+        { id: 1, name: "one" },
+        { id: 3, name: "three" },
+      ];
+      rerender(<SurfaceRenderer surface={surface} data={{ rows }} onReply={onReply} />);
+      const detached = screen.getByRole("region", { name: "Detached comments and edits" });
+      expect(within(detached).getByRole("listitem").textContent).toContain("@row[1]Rename it");
+      expect(screen.queryByLabelText("Comment note for row[1]")).toBeNull();
+
+      fireEvent.click(screen.getByRole("button", { name: /^Send/i }));
+      expect(onReply.mock.calls[0]?.[0].comments).toBeUndefined();
+
+      fireEvent.click(within(detached).getByRole("button", { name: "Discard" }));
+      expect(screen.queryByRole("region", { name: "Detached comments and edits" })).toBeNull();
+    });
+  });
+
+  it("keys a copy edit inside each by its item, so it changes that item alone", () => {
+    const onReply = vi.fn();
+    const dsl = `
+      surface "labels" title="Labels" wait=true {
+        each in=$data.labels { text id="label" $item editable=true }
+      }
+    `;
+    render(<SurfaceRenderer dsl={dsl} data={{ labels: ["Alpha", "Beta"] }} onReply={onReply} />);
+    fireEvent.doubleClick(screen.getByText("Beta"));
+    fireEvent.change(screen.getByLabelText("Edit label[1]"), { target: { value: "Gamma" } });
+    fireEvent.keyDown(screen.getByLabelText("Edit label[1]"), { key: "Enter" });
+
+    expect(screen.getByText("Alpha")).toBeTruthy();
+    expect(screen.getByText("Gamma")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /^Send/i }));
+    expect(onReply.mock.calls[0]?.[0].edits).toEqual([{ target: "label[1]", before: "Beta", after: "Gamma" }]);
+    expect(onReply.mock.calls[0]?.[1]).toContain('edit @label[1] "Beta" -> "Gamma"');
+  });
+
+  describe("a draft copy edit on an item inside each when a patch changes the data", () => {
+    const surface = parseAndValidateSurface(`surface "labels" title="Labels" wait=true {
+      each in=$data.rows { text id="label" $item.name editable=true }
+    }`).surface!;
+    const editSecondRow = (rows: { id: number; name: string }[]) => {
+      const onReply = vi.fn();
+      const view = render(<SurfaceRenderer surface={surface} data={{ rows }} onReply={onReply} />);
+      fireEvent.doubleClick(screen.getByText("Beta"));
+      fireEvent.change(screen.getByLabelText("Edit label[1]"), { target: { value: "Gamma" } });
+      fireEvent.keyDown(screen.getByLabelText("Edit label[1]"), { key: "Enter" });
+      return { onReply, rerender: view.rerender };
+    };
+
+    it("follows its item to the item's new index", () => {
+      const { onReply, rerender } = editSecondRow([
+        { id: 1, name: "Alpha" },
+        { id: 2, name: "Beta" },
+      ]);
+      const rows = [
+        { id: 0, name: "Zero" },
+        { id: 1, name: "Alpha" },
+        { id: 2, name: "Beta" },
+      ];
+      rerender(<SurfaceRenderer surface={surface} data={{ rows }} onReply={onReply} />);
+      expect(screen.getByText("Alpha")).toBeTruthy();
+      expect(screen.getByText("Gamma")).toBeTruthy();
+      expect(screen.queryByText("Beta")).toBeNull();
+      fireEvent.click(screen.getByRole("button", { name: /^Send/i }));
+      expect(onReply.mock.calls[0]?.[0].edits).toEqual([{ target: "label[2]", before: "Beta", after: "Gamma" }]);
+    });
+
+    it("shows the edit as detached, and leaves it out of the reply, when its item is gone", () => {
+      const { onReply, rerender } = editSecondRow([
+        { id: 1, name: "Alpha" },
+        { id: 2, name: "Beta" },
+      ]);
+      const rows = [
+        { id: 1, name: "Alpha" },
+        { id: 3, name: "Delta" },
+      ];
+      rerender(<SurfaceRenderer surface={surface} data={{ rows }} onReply={onReply} />);
+      const detached = screen.getByRole("region", { name: "Detached comments and edits" });
+      expect(within(detached).getByRole("listitem").textContent).toContain("@label[1]“Beta” to “Gamma”");
+      expect(screen.getByText("Delta")).toBeTruthy();
+
+      fireEvent.click(screen.getByRole("button", { name: /^Send/i }));
+      expect(onReply.mock.calls[0]?.[0].edits).toBeUndefined();
+
+      fireEvent.click(within(detached).getByRole("button", { name: "Discard" }));
+      expect(screen.queryByRole("region", { name: "Detached comments and edits" })).toBeNull();
+    });
+  });
+
   it("names an item inside nested each loops by both indexes", () => {
     const dsl = `
       surface "groups" title="Groups" wait=true {
@@ -542,6 +713,17 @@ const c = a + b;
 
     fireEvent.click(screen.getByRole("button", { name: "Current" }));
     expect(screen.getByText("Added copy")).toBeTruthy();
+  });
+
+  it("doesn't count the surface as added when a revision changes its id", () => {
+    const v1 = parseAndValidateSurface('surface "s" title="S" { text id="keep" "Same" }').surface!;
+    const v2 = parseAndValidateSurface('surface "s-v2" title="S" { text id="keep" "Same"\n text id="fresh" "New" }')
+      .surface!;
+
+    render(<SurfaceRenderer surface={v2} previousSurface={v1} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Diff" }));
+    expect(screen.getByText(/\+1 added · 0 changed · -0 removed/)).toBeTruthy();
   });
 
   it("supports double-click inline editing on text, button, and card plus disclosure and sparkline primitives", () => {

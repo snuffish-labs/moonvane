@@ -11,7 +11,7 @@ import {
 import { type MouseEvent, useMemo, useState } from "react";
 import { Code } from "../../ui/components/Diff.js";
 import { grammarOfFence, languageOf, type Token, useColouredText } from "../review/highlight.js";
-import type { RenderCtx } from "./primitives.js";
+import { itemTargetOf, type RenderCtx } from "./primitives.js";
 
 const MAX_TABLE_ROWS = 500;
 
@@ -341,7 +341,7 @@ export function ShikiCodeNode({
   );
   const grammar = resolveGrammar(lang, file);
   const { lines: coloured } = useColouredText(highlightInput, grammar);
-  const target = node.id ? `${node.id}${ctx.itemPath ?? ""}` : undefined;
+  const target = itemTargetOf(node.id, ctx);
   const canCommentLines = !ctx.readOnly && Boolean(target) && ctx.state.draft.mode === "comment";
 
   const handleLineClick = (lineNum: number, e: MouseEvent<HTMLButtonElement>) => {

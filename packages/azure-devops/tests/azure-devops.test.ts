@@ -453,7 +453,7 @@ describe("operations on one pull request", () => {
     const { d, signIns } = await syncedWith([yourPull(1)]);
     await signIns.clear();
     for (const [name, op] of Object.entries(operations(d, keyOf(1))))
-      await expect(op(), name).rejects.toThrow("Klådler is not signed in to Azure DevOps");
+      await expect(op(), name).rejects.toThrow("MoonVane is not signed in to Azure DevOps");
   });
 
   it("says how much of a post went out when a later write fails, and syncs after it", async () => {

@@ -1,6 +1,6 @@
 # Settings
 
-Klådler's own settings, kept in `settings.json` in its [profile folder](profile.md). Claude Code's settings stay in
+MoonVane's own settings, kept in `settings.json` in its [profile folder](profile.md). Claude Code's settings stay in
 Claude Code's files; the Settings window shows some of them too, listed at the end. `src/settings.ts` reads and checks
 the file (`readSettings`), writes it in one rename (`writeSettings`) and checks each change the window sends
 (`changeOf`). A key that is missing takes its default; a value that isn't allowed stops the read with an error, which
@@ -16,7 +16,7 @@ or a default here differs from the code's.
 | `theme` | `system`, `mocha`, `latte` | `"system"` | Sets `nativeTheme.themeSource`, so every window, pane and DSL surface follows it. The main window's light or dark switch saves here too. |
 | `textSize` | `small`, `default`, `large`, or a whole percent from 75 to 150 | `"default"` | A zoom factor on every window, set as each page loads, so the chat, panes and DSL surfaces scale together. |
 | `dockIcon` | `auto`, `mocha`, `latte` | `"auto"` | The Dock icon's look: Auto matches the theme showing. |
-| `workingSpinner` | `turn`, `twinkle`, `arc`, `orbit`, `still` | `"turn"` | How a working session's Spark moves; the page sets it as `data-working-spinner` on its root. |
+| `workingSpinner` | `orbit`, `turn`, `twinkle`, `arc`, `still` | `"orbit"` | How a working session's Crescent Vane moves; the page sets it as `data-working-spinner` on its root. |
 | `reduceMotion` | `system`, `on` | `"system"` | On makes `prefers-reduced-motion: reduce` true in every window through Chromium's media emulation. |
 | `density` | `comfortable`, `compact` | `"comfortable"` | Compact sets `--density` to `--density-compact` for fine pointers, so every `--space-*` shrinks together. |
 | `codeFont` | `jetbrains-mono`, `system` | `"jetbrains-mono"` | System sets `--font-mono` to the system's monospace font. |
@@ -63,7 +63,7 @@ Handoffs are always saved in the repository's `docs/handoffs/`, which git ignore
 
 | Key | Values | Default | Does |
 | --- | --- | --- | --- |
-| `systemJump` | `true`, `false` | `true` | ⌥⌘J (Ctrl+Alt+J) brings Klådler forward on the next waiting card from any app. Main registers or lets go of the global shortcut as this changes. |
+| `systemJump` | `true`, `false` | `true` | ⌥⌘J (Ctrl+Alt+J) brings MoonVane forward on the next waiting card from any app. Main registers or lets go of the global shortcut as this changes. |
 
 The window's own keys are on the [keyboard shortcuts](keys.md) page.
 
@@ -89,7 +89,7 @@ Settings › Vim's Leader key, Command line and Hint key rows, and Your key map,
 | Key | Values | Default | Does |
 | --- | --- | --- | --- |
 | `trustedFolders` | folder path to the fingerprint of its project settings | `{}` | Folders trusted for good from the trust card ([decision 0011](../decisions/0011-remembered-trust.md)). A session skips the card while the fingerprint matches. The window can only forget one (`forgetFolder`). |
-| `readCode` | `true`, `false` | `true` | Claude reads the code of pull requests that wait on you, in Klådler's own clone. |
+| `readCode` | `true`, `false` | `true` | Claude reads the code of pull requests that wait on you, in MoonVane's own clone. |
 | `neverRead` | `organization/repository id` to the repository's name | `{}` | Azure DevOps repositories Claude never reads. The window takes one off with `readAgain`. |
 | `repoCheckouts` | `organization/repository id` to local checkout folder path | `{}` | Local checkout folders for Azure DevOps repositories, so pull request file paths open in Antigravity ([decision 0025](../decisions/0025-open-files-in-antigravity.md)). Picked in Settings › Accounts and cleared with `clearRepoCheckout`. |
 
@@ -98,7 +98,7 @@ The Azure DevOps sign-in is kept in `devops.json`, not here; see the [profile fo
 ## Claude Code's settings in the window
 
 The Sessions, Permissions and Projects sections also show Claude Code's own settings; under Sessions those rows carry a
-`~/.claude` chip. Klådler reads them each time
+`~/.claude` chip. MoonVane reads them each time
 and writes them in place, keeping every other key and the file's mode, and never over a file that doesn't parse.
 
 | File | Keys | Changed from Settings |

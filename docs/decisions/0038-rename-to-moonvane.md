@@ -34,13 +34,19 @@ with a check that the GitHub org, the npm scope and the `.dev` and `.app` domain
   folder) to the new name when the new one doesn't exist yet. It is a move, not a copy, so no stale twin is left to
   confuse a later launch. A move that fails is shown and the launch stops, rather than starting with an empty profile
   that would hide the user's sessions and sign-ins.
+- **Some internal names keep `kladler`.** The page origin `app://kladler` and the renderer's `kladler.*` storage keys
+  stay, because a new origin or new keys would drop saved review and pull request drafts, and nobody sees them. The
+  MCP servers `kladler_ui` and `kladler-phase` stay, so tool approvals and allow lists that name their tools keep
+  working, and so does the DSL's `kit=kladler`, which saved screens and Claude's prompt use. The `refs/kladler/pulls`
+  refs in pull request clones and the Linux autostart file `kladler.desktop` stay as well. What shows outside the app
+  moves (MV6): the session host's process name, `~/.kladler` (saved screens, moved once like the profile), temp
+  file names, log prefixes and the AG-UI event names.
 - **Tokens may need pasting again.** Electron's `safeStorage` keys its secret in the keychain by the app's name, so a
   token encrypted by Klådler may not decrypt under MoonVane. A token that no longer decrypts (`claude-token.json`,
-  `devops.json`) reads as signed out, with a line that asks for it again; it never fails quietly.
-- **The repository keeps its name for now.** Renaming `snuffish/kladler` or moving it to a `moonvane` org is
-  Snuffish's to do, as are the org, domains and npm scope in #808. GitHub redirects a renamed repository, so nothing
-  breaks in between; the step that changes the app's words also changes Send feedback's repository if the rename has
-  happened by then.
+  `devops.json`) shows in Settings › Accounts as an error that asks for it again; it never fails quietly.
+- **The repository moves.** Snuffish moved `snuffish/kladler` to `snuffish-labs/moonvane` on 2026-12-21. GitHub
+  redirects the old name, so old links and clones keep working; Send feedback and the docs name the new one. The
+  domains and the npm scope in #808 are Snuffish's to claim.
 - **Five steps, in order.** This record (MV1), then the packages, CLI, env vars and bridge (MV2), packaging and the
   profile move (MV3), the words in the app and the docs (MV4) and the README's pictures (MV5). Each is one PR and
   passes `npm run check` on its own. [`plan.md`](../design/plan.md) lists them with their issues.

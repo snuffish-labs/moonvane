@@ -14,7 +14,7 @@ export type Row = {
 };
 
 /**
- * `claude`: the section's rows live in Claude Code's own settings file, not Klådler's. `rules`: lists Claude Code's
+ * `claude`: the section's rows live in Claude Code's own settings file, not MoonVane's. `rules`: lists Claude Code's
  * permission rules. `keys`: lists the window's shortcuts. `advanced`: shows troubleshooting actions. `accounts`: Azure
  * DevOps sign-in. `projects`: folders Claude Code worked in. `keyMap`: Your key map's Open and Reset to defaults.
  */
@@ -60,14 +60,14 @@ export const SECTIONS: Section[] = [
           {
             key: "openAt",
             label: "Open at launch",
-            note: "What the window shows when Klådler starts.",
+            note: "What the window shows when MoonVane starts.",
             options: [
               { value: "home", label: "Home" },
               { value: "last", label: "Last session" },
               { value: "needs-you", label: "Needs you" },
             ],
           },
-          { key: "launchAtLogin", label: "Launch at login", note: "Opens Klådler when you log in.", options: ON_OFF },
+          { key: "launchAtLogin", label: "Launch at login", note: "Opens MoonVane when you log in.", options: ON_OFF },
         ],
       },
     ],
@@ -92,7 +92,7 @@ export const SECTIONS: Section[] = [
           {
             key: "accent",
             label: "Accent",
-            note: "Buttons, picks and the Spark. Waiting stays peach in every accent.",
+            note: "Buttons, picks and the Crescent Vane. Waiting stays peach in every accent.",
             options: ACCENT_OPTIONS,
           },
           {
@@ -146,19 +146,19 @@ export const SECTIONS: Section[] = [
           {
             key: "workingSpinner",
             label: "Working spinner",
-            note: "How the Spark moves while a session works.",
+            note: "How the Crescent Vane moves while a session works.",
             options: [
+              { value: "orbit", label: "Moonlit orbit" },
               { value: "turn", label: "Turn" },
               { value: "twinkle", label: "Twinkle" },
               { value: "arc", label: "Arc" },
-              { value: "orbit", label: "Orbit" },
               { value: "still", label: "Still" },
             ],
           },
           {
             key: "reduceMotion",
             label: "Reduce motion",
-            note: "Still Spark, no sheen. System follows your computer's setting; On stills every window.",
+            note: "Still Crescent Vane, no sheen. System follows your computer's setting; On stills every window.",
             options: [
               { value: "system", label: "System" },
               { value: "on", label: "On" },
@@ -218,7 +218,7 @@ export const SECTIONS: Section[] = [
           {
             key: "handoffAt",
             label: "Suggest a handoff at",
-            note: "How full a plan session's context gets before the meter turns peach and Klådler suggests handing off.",
+            note: "How full a plan session's context gets before the meter turns peach and MoonVane suggests handing off.",
             options: [
               { value: "50", label: "50%" },
               { value: "60", label: "60%" },
@@ -259,7 +259,7 @@ export const SECTIONS: Section[] = [
           {
             key: "dockBadge",
             label: "Badge on the app icon",
-            note: "How many cards wait, on Klådler's icon.",
+            note: "How many cards wait, on MoonVane's icon.",
             options: ON_OFF,
           },
           {
@@ -275,13 +275,13 @@ export const SECTIONS: Section[] = [
           {
             key: "notifications",
             label: "Notifications",
-            note: "A card that opens while Klådler is out of sight shows as a notification, its answers as buttons.",
+            note: "A card that opens while MoonVane is out of sight shows as a notification, its answers as buttons.",
             options: ON_OFF,
           },
           {
             key: "sound",
             label: "Sound",
-            note: "A soft chime for waiting items only, while Klådler is out of sight.",
+            note: "A soft chime for waiting items only, while MoonVane is out of sight.",
             options: [
               { value: "off", label: "Off" },
               { value: "chime", label: "Chime" },
@@ -348,7 +348,7 @@ export const SECTIONS: Section[] = [
           {
             key: "readCode",
             label: "Code in PRs and branches",
-            note: "Needed for Claude's first read of the pull requests that wait on you. Off: Klådler doesn't clone or read them, and forgets the reads it kept.",
+            note: "Needed for Claude's first read of the pull requests that wait on you. Off: MoonVane doesn't clone or read them, and forgets the reads it kept.",
             options: ON_OFF,
           },
         ],
@@ -367,7 +367,7 @@ export const SECTIONS: Section[] = [
           {
             key: "systemJump",
             label: "Next waiting card from any app",
-            note: "Brings Klådler forward on the next card that waits, even from another app. Off leaves the key to other apps.",
+            note: "Brings MoonVane forward on the next card that waits, even from another app. Off leaves the key to other apps.",
             options: ON_OFF,
           },
         ],
