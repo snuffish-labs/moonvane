@@ -183,6 +183,16 @@ describe("patched surfaces are checked as opened ones", () => {
     ]);
   });
 
+  it("reaches a node by an automatic or part id, which has dots", () => {
+    const surface = open('list id="l" { row title="a"; row title="b" }\noption "a" { part "top" {} }');
+    const res = apply(
+      surface,
+      'remove @l.row-0\nreplace @l.row-1 { card title="c" }\nappend @a.top { text "d" }\nset @a.top.source "x.ts"',
+    );
+    expect(res).toMatchObject({ applied: 4, missing: [], diagnostics: [] });
+    expect(idsOf(res.surface)).toEqual(["s", "l", "l.row-1", "a", "a.top", "a.top.text-0"]);
+  });
+
   it("frees a removed node's id for a node added after it", () => {
     const res = apply(
       open('list id="l" { row id="r" title="old" }'),

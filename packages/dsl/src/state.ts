@@ -221,7 +221,9 @@ function parseNodePatchOp(node: DslNode, diagnostics: Diagnostic[]): PatchOp | n
   if (!ref || ref.kind !== "ref") {
     return patchError(diagnostics, node, `invalid-patch-${node.kind}`, `${node.kind} requires a @target reference`);
   }
-  if (node.kind === "remove") return { op: "remove", target: ref.target };
+  // The parser reads the last part of a dotted id (`@list.row-2`) as a prop, but only `set` takes one.
+  const target = ref.prop ? `${ref.target}.${ref.prop}` : ref.target;
+  if (node.kind === "remove") return { op: "remove", target };
   if (node.kind === "set") {
     const val = node.args[1];
     if (ref.prop === "id") {
@@ -238,12 +240,12 @@ function parseNodePatchOp(node: DslNode, diagnostics: Diagnostic[]): PatchOp | n
   }
   if (node.kind === "append") {
     return node.children.length > 0
-      ? { op: "append", target: ref.target, nodes: node.children, span: node.span }
+      ? { op: "append", target, nodes: node.children, span: node.span }
       : patchError(diagnostics, node, "invalid-patch-append", "append requires @target { ... }");
   }
   const replacement = node.children[0];
   return replacement
-    ? { op: "replace", target: ref.target, node: replacement }
+    ? { op: "replace", target, node: replacement }
     : patchError(diagnostics, node, "invalid-patch-replace", "replace requires @target { <node> }");
 }
 
