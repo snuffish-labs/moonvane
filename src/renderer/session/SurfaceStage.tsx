@@ -2,7 +2,15 @@
 
 import type { SurfaceSnapshotItem } from "@kladler/core";
 import type { JsonObject, JsonValue, SurfaceReply } from "@kladler/dsl";
-import { useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import {
+  type CSSProperties,
+  type KeyboardEvent,
+  type PointerEvent,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { Button } from "../../ui/components/Button.js";
 import type { HostActionVerb } from "../surface/primitives.js";
 import { SurfaceRenderer } from "../surface/SurfaceRenderer.js";
@@ -153,6 +161,7 @@ function ActiveStageSurface({
 }
 
 function PinnedSurfaceDock({
+  dockRef,
   pinned,
   activePinned,
   patching,
@@ -165,6 +174,7 @@ function PinnedSurfaceDock({
   onAction,
   onHostAction,
 }: {
+  dockRef: React.RefObject<HTMLElement | null>;
   pinned: readonly SurfaceSnapshotItem[];
   activePinned: SurfaceSnapshotItem;
   patching: boolean;
@@ -179,7 +189,7 @@ function PinnedSurfaceDock({
 }) {
   const activity = surfaceActivityLabel(pendingAction, patching);
   return (
-    <section className="kd-stage-dock" aria-label="Pinned surface">
+    <section ref={dockRef} className="kd-stage-dock" aria-label="Pinned surface">
       <div className="kd-stage-dock-header">
         <span className="kd-stage-meta-info">
           <span className="kd-stage-dock-label">Pinned · {activePinned.summary.title || activePinned.id}</span>
@@ -260,11 +270,80 @@ function resolveStageContent(snap: SurfaceStoreSnapshot) {
   const viewingStreaming = stageStreaming !== null && (snap.activeId === STREAMING_TAB_ID || snap.stage.length === 0);
   const active = viewingStreaming ? null : (snap.stage.find((s) => s.id === snap.activeId) ?? snap.stage[0] ?? null);
   const activePinned = snap.pinned.find((s) => s.id === snap.activePinnedId) ?? snap.pinned[0] ?? null;
-  return { stageStreaming, viewingStreaming, active, activePinned };
+  const hasPrimary = Boolean((viewingStreaming && stageStreaming) || active);
+  return { stageStreaming, viewingStreaming, active, activePinned, hasPrimary };
+}
+
+/** The primary surface's share of a stage split with the expanded dock, as DESIGN.md's dividers keep it. */
+const SPLIT_MIN = 0.15;
+const SPLIT_MAX = 0.85;
+const SPLIT_STEP = 0.05;
+const clampSplit = (r: number) => Math.round(Math.min(SPLIT_MAX, Math.max(SPLIT_MIN, r)) * 100) / 100;
+
+/** The divider between the primary surface and the expanded pinned dock: dragged, or moved with ↑ and ↓. */
+function DockDivider({
+  ratio,
+  primaryRef,
+  dockRef,
+  onResize,
+}: {
+  ratio: number;
+  primaryRef: React.RefObject<HTMLElement | null>;
+  dockRef: React.RefObject<HTMLElement | null>;
+  onResize: (ratio: number) => void;
+}) {
+  // Where the pointer is between the primary surface's top and the dock's foot; null while they have no height.
+  const ratioAt = (clientY: number): number | null => {
+    const primary = primaryRef.current?.getBoundingClientRect();
+    const dock = dockRef.current?.getBoundingClientRect();
+    if (!primary || !dock || dock.bottom <= primary.top) return null;
+    return (clientY - primary.top) / (dock.bottom - primary.top);
+  };
+  const key = (e: KeyboardEvent) => {
+    if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
+    e.preventDefault();
+    onResize(clampSplit(ratio + (e.key === "ArrowDown" ? SPLIT_STEP : -SPLIT_STEP)));
+  };
+  const move = (e: PointerEvent<HTMLElement>) => {
+    const r = e.currentTarget.hasPointerCapture(e.pointerId) ? ratioAt(e.clientY) : null;
+    if (r !== null) onResize(clampSplit(r));
+  };
+  return (
+    // biome-ignore lint/a11y/useSemanticElements: an <hr> takes no focus or keys; a focusable separator is ARIA's splitter.
+    <div
+      className="kd-stage-divider"
+      role="separator"
+      tabIndex={0}
+      aria-orientation="horizontal"
+      aria-label="Resize pinned surface. Arrow keys move it."
+      aria-valuenow={Math.round(ratio * 100)}
+      aria-valuemin={SPLIT_MIN * 100}
+      aria-valuemax={SPLIT_MAX * 100}
+      onKeyDown={key}
+      onPointerDown={(e) => {
+        e.preventDefault();
+        e.currentTarget.setPointerCapture(e.pointerId);
+      }}
+      onPointerMove={move}
+      onPointerUp={(e) => {
+        move(e);
+        if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
+      }}
+    >
+      <span />
+    </div>
+  );
+}
+
+/** Split with the dock, the primary surface scrolls on its own; otherwise the whole stage pane scrolls. */
+function scrollPaneOf(stage: HTMLElement | null, primary: HTMLElement | null, split: boolean): HTMLElement | null {
+  return split ? primary : (stage?.parentElement ?? null);
 }
 
 function useHandoffScrollPreserve(
   stageRef: React.RefObject<HTMLElement | null>,
+  primaryRef: React.RefObject<HTMLElement | null>,
+  split: boolean,
   viewingStreaming: boolean,
   streamingSurfaceId: string | null,
   activeSurfaceId: string | null,
@@ -276,7 +355,7 @@ function useHandoffScrollPreserve(
   });
 
   useLayoutEffect(() => {
-    const pane = stageRef.current?.parentElement ?? null;
+    const pane = scrollPaneOf(stageRef.current, primaryRef.current, split);
     const prev = lastViewRef.current;
     const nextKind = viewingStreaming ? "streaming" : activeSurfaceId ? "active" : "empty";
     const nextId = viewingStreaming ? streamingSurfaceId : activeSurfaceId;
@@ -290,7 +369,20 @@ function useHandoffScrollPreserve(
     };
     pane.addEventListener("scroll", onScroll, { passive: true });
     return () => pane.removeEventListener("scroll", onScroll);
-  }, [stageRef, viewingStreaming, streamingSurfaceId, activeSurfaceId]);
+  }, [stageRef, primaryRef, split, viewingStreaming, streamingSurfaceId, activeSurfaceId]);
+}
+
+function EmptyStage({ last }: { last: SurfaceStoreSnapshot["history"][number] | undefined }) {
+  return (
+    <div className="kd-stage-empty">
+      <span>No active surface. When Claude opens a decision, mockup, or live dashboard, it renders here.</span>
+      {last && (
+        <span>
+          Last closed: {last.title} ({last.status})
+        </span>
+      )}
+    </div>
+  );
 }
 
 /** Main stage pane for a session's `stage` surfaces, pinned `pane` dock, and progressive streaming previews. */
@@ -298,19 +390,35 @@ export function SurfaceStage({ store, sessionId, onReply, onAction, hostActions,
   const snap = useSyncExternalStore(store.subscribe, store.getSnapshot);
   const [actionError, setActionError] = useState<string | null>(null);
   const [dockCollapsed, setDockCollapsed] = useState(false);
+  const [split, setSplit] = useState(0.5);
   const stageRef = useRef<HTMLElement>(null);
+  const primaryRef = useRef<HTMLDivElement>(null);
+  const dockRef = useRef<HTMLElement>(null);
 
   const onHostAction = (verb: HostActionVerb, args: JsonValue[]) => {
     setActionError(null);
     dispatchHostAction(verb, args, { ...hostActions, onError: setActionError });
   };
 
-  const { stageStreaming, viewingStreaming, active, activePinned } = resolveStageContent(snap);
-  const hasPrimary = Boolean((viewingStreaming && stageStreaming) || active);
-  useHandoffScrollPreserve(stageRef, viewingStreaming, stageStreaming?.surfaceId ?? null, active?.id ?? null);
+  const { stageStreaming, viewingStreaming, active, activePinned, hasPrimary } = resolveStageContent(snap);
+  const splitWithDock = hasPrimary && activePinned !== null && !dockCollapsed;
+  useHandoffScrollPreserve(
+    stageRef,
+    primaryRef,
+    splitWithDock,
+    viewingStreaming,
+    stageStreaming?.surfaceId ?? null,
+    active?.id ?? null,
+  );
 
   return (
-    <section ref={stageRef} className="kd-stage" aria-label="Surface stage">
+    <section
+      ref={stageRef}
+      className="kd-stage"
+      aria-label="Surface stage"
+      data-split={splitWithDock || undefined}
+      style={{ "--kd-split": split } as CSSProperties}
+    >
       {hasPrimary ? (
         <StageSwitcher
           surfaces={snap.stage}
@@ -333,47 +441,45 @@ export function SurfaceStage({ store, sessionId, onReply, onAction, hostActions,
         </p>
       )}
 
-      {viewingStreaming && stageStreaming ? (
-        <StreamingStagePreview streaming={stageStreaming} onHostAction={onHostAction} />
-      ) : active ? (
-        <ActiveStageSurface
-          active={active}
-          patching={snap.patchingIds.has(active.id)}
-          pendingAction={snap.pendingActions.get(active.id)}
-          pinned={false}
-          sessionId={sessionId}
-          onReply={onReply}
-          onAction={onAction}
-          onHostAction={onHostAction}
-          onTogglePin={() => store.pin(active.id)}
-          onClose={onClose}
-        />
-      ) : activePinned ? (
-        <ActiveStageSurface
-          active={activePinned}
-          patching={snap.patchingIds.has(activePinned.id)}
-          pendingAction={snap.pendingActions.get(activePinned.id)}
-          pinned
-          sessionId={sessionId}
-          onReply={onReply}
-          onAction={onAction}
-          onHostAction={onHostAction}
-          onTogglePin={() => store.unpin(activePinned.id)}
-          onClose={onClose}
-        />
-      ) : (
-        <div className="kd-stage-empty">
-          <span>No active surface. When Claude opens a decision, mockup, or live dashboard, it renders here.</span>
-          {snap.history[0] && (
-            <span>
-              Last closed: {snap.history[0].title} ({snap.history[0].status})
-            </span>
-          )}
-        </div>
-      )}
+      <div ref={primaryRef} className="kd-stage-primary">
+        {viewingStreaming && stageStreaming ? (
+          <StreamingStagePreview streaming={stageStreaming} onHostAction={onHostAction} />
+        ) : active ? (
+          <ActiveStageSurface
+            active={active}
+            patching={snap.patchingIds.has(active.id)}
+            pendingAction={snap.pendingActions.get(active.id)}
+            pinned={false}
+            sessionId={sessionId}
+            onReply={onReply}
+            onAction={onAction}
+            onHostAction={onHostAction}
+            onTogglePin={() => store.pin(active.id)}
+            onClose={onClose}
+          />
+        ) : activePinned ? (
+          <ActiveStageSurface
+            active={activePinned}
+            patching={snap.patchingIds.has(activePinned.id)}
+            pendingAction={snap.pendingActions.get(activePinned.id)}
+            pinned
+            sessionId={sessionId}
+            onReply={onReply}
+            onAction={onAction}
+            onHostAction={onHostAction}
+            onTogglePin={() => store.unpin(activePinned.id)}
+            onClose={onClose}
+          />
+        ) : (
+          <EmptyStage last={snap.history[0]} />
+        )}
+      </div>
+
+      {splitWithDock && <DockDivider ratio={split} primaryRef={primaryRef} dockRef={dockRef} onResize={setSplit} />}
 
       {hasPrimary && activePinned && (
         <PinnedSurfaceDock
+          dockRef={dockRef}
           pinned={snap.pinned}
           activePinned={activePinned}
           patching={snap.patchingIds.has(activePinned.id)}
