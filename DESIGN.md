@@ -437,6 +437,7 @@ A card for an `AskUserQuestion` or an approval.
 - Tabs inside a dialog are a segmented control: a 1px `--line-control` edge, `--radius-1`, tabs `--text-sm` in `--fg-2`, the selected one filled `--surface-high` in `--fg` weight 600.
 - A list the keys move through while focus stays in a field (the palette, the `:` line, the slash command menu) marks the highlighted row with a `--surface-high` fill and a two-rule `--pick` edge on its left, so it shows in Latte too, and scrolls the least way that keeps that row in sight.
 - The palette's pull request rows start with the id (`!1482`) in mono `--text-xs` `--fg-2` before the title, as Pull requests and the breadcrumb write it (board F *6*). Once there are any, the search's end says what its prefix finds (`! PRs`) in `--text-xs` `--fg-3`, as the placeholder is.
+- In a pull request's review (⌘P), the palette's rows start with the file's A, M or D, or a symbol's kind, as the id above; the letters the search matched are `--accent` weight 600 and underlined; and the row ends with the file's +n −n in `--done` and `--error`, or a pill, `new` (done) or `changed` (plain). Its search's end says `@ symbols · : line`, and a foot over a `--line` hairline lists its keys in mono `--text-xs` `--fg-3`.
 - A list in a dialog that can outgrow it, such as the shortcuts sheet's, scrolls on its own below the dialog's fixed top, and draws its scrollbar always: `--space-2` wide, a `--line-control` thumb with `--radius-1`, so a long list shows there is more below.
 
 ## App icon and Dock

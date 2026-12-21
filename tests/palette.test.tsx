@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import type { Inbox, InboxPull } from "@moonvane/azure-devops/protocol";
+import type { FileDiff } from "@moonvane/core";
 import type { Card } from "@moonvane/core/protocol";
 import { cleanup, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -7,6 +8,7 @@ import type { HistoryBridge } from "../src/ipc.js";
 import { findItems, type PaletteContext, paletteItems } from "../src/renderer/palette/items.js";
 import { Palette } from "../src/renderer/palette/Palette.js";
 import { pastRecords, usePastRecords } from "../src/renderer/palette/records.js";
+import { GoTo } from "../src/renderer/pulls/GoTo.js";
 import { HISTORY, NEEDS_YOU } from "../src/renderer/window/Window.js";
 import "./setup-ui-sdk.js";
 
@@ -467,5 +469,113 @@ describe("the palette", () => {
     ]);
     screenGroup[0]?.run();
     expect(openSurface).toHaveBeenCalledWith("2", "rate-limit");
+  });
+});
+
+describe("the palette in a pull request's review (RX8)", () => {
+  type Line = FileDiff["hunks"][number]["lines"][number];
+  const file = (path: string, status: FileDiff["status"], newStart: number, lines: Line[]): FileDiff => ({
+    path,
+    status,
+    binary: false,
+    added: lines.filter((l) => l.kind === "add").length,
+    removed: lines.filter((l) => l.kind === "del").length,
+    blob: `blob ${path}`,
+    hunks: [
+      {
+        oldStart: status === "added" ? 0 : newStart,
+        oldLines: lines.filter((l) => l.kind !== "add").length,
+        newStart,
+        newLines: lines.filter((l) => l.kind !== "del").length,
+        section: "",
+        lines,
+      },
+    ],
+  });
+  const worker = file("src/payments/RetryWorker.ts", "modified", 41, [
+    { kind: "context", old: 41, new: 41, text: "  idle() {}" },
+    { kind: "del", old: 42, text: "  run() {}" },
+    { kind: "add", new: 42, text: "  async run(order: Order) {}" },
+    { kind: "add", new: 43, text: "  private stop(): void {}" },
+  ]);
+  const policy = file("src/payments/policy.ts", "added", 1, [
+    { kind: "add", new: 1, text: "export type Policy = { tries: number };" },
+  ]);
+  const files = [worker, policy];
+  const chapters = [
+    { title: "The worker", story: "", note: "", paths: [worker.path], minutes: 5 },
+    { title: "Limits", story: "", note: "", paths: [policy.path], minutes: 1 },
+  ];
+  // The worker's file now: the class around the hunk, which the diff leaves out.
+  const whole = [
+    "class RetryWorker {",
+    ...Array.from({ length: 39 }, () => ""),
+    "  idle() {}",
+    "  async run(order: Order) {}",
+    "  private stop(): void {}",
+    "}",
+  ];
+  const open = (lines: (blob: string) => Promise<string[]> = () => Promise.resolve(whole)) => {
+    const onGo = vi.fn();
+    render(
+      <GoTo id={1482} files={files} chapters={chapters} current={worker} lines={lines} onGo={onGo} onClose={vi.fn()} />,
+    );
+    const box = screen.getByRole("combobox");
+    return { onGo, box, type: (value: string) => fireEvent.change(box, { target: { value } }) };
+  };
+  const rows = () => screen.queryAllByRole("option").map((o) => o.textContent);
+
+  it("lists only the pull request's files with folder, chapter and counts, and marks the letters matched", () => {
+    const { onGo, box, type } = open();
+    expect(rows()).toEqual([
+      "M RetryWorker.tssrc/payments/ · 1 · The worker+2−1",
+      "A policy.tssrc/payments/ · 2 · Limits+1",
+    ]);
+    type("rw");
+    expect(rows()).toHaveLength(1);
+    expect([...document.querySelectorAll("mark")].map((m) => m.textContent)).toEqual(["R", "W"]);
+    // A path finds a file too, marked in its folder and its name.
+    type("pay/pol");
+    expect([...document.querySelectorAll("mark")].map((m) => m.textContent)).toEqual(["pol", "pay"]);
+    fireEvent.keyDown(box, { key: "Enter" });
+    expect(onGo).toHaveBeenLastCalledWith({ path: policy.path, line: null }, false);
+    type("");
+    fireEvent.keyDown(box, { key: "ArrowDown" });
+    fireEvent.keyDown(box, { key: "Enter", metaKey: true });
+    expect(onGo).toHaveBeenLastCalledWith({ path: policy.path, line: null }, true);
+    type("zebra");
+    expect(screen.getByText("No file matches “zebra”.")).toBeTruthy();
+  });
+
+  it("lists after @ the symbols declared on added lines, with their kind, state and line", async () => {
+    const { onGo, box, type } = open();
+    type("@");
+    await waitFor(() => expect(rows()).toHaveLength(3));
+    // idle(), on an unchanged line, isn't one of them.
+    expect(rows()).toEqual([
+      "function runsrc/payments/RetryWorker.ts:42changed",
+      "function stopsrc/payments/RetryWorker.ts:43new",
+      "type Policysrc/payments/policy.ts:1new",
+    ]);
+    type("@stop");
+    fireEvent.keyDown(box, { key: "Enter" });
+    expect(onGo).toHaveBeenCalledWith({ path: worker.path, line: 43 }, false);
+  });
+
+  it("says which file's symbols couldn't be read, and lists the others'", async () => {
+    open(() => Promise.reject(new Error("offline"))).type("@");
+    expect((await screen.findByRole("alert")).textContent).toContain("src/payments/RetryWorker.ts: offline");
+    expect(rows()).toEqual(["type Policysrc/payments/policy.ts:1new"]);
+  });
+
+  it("goes with :42 to line 42 of the open file, or the nearest line the diff shows", () => {
+    const { onGo, box, type } = open();
+    type(":42");
+    fireEvent.keyDown(box, { key: "Enter" });
+    expect(onGo).toHaveBeenLastCalledWith({ path: worker.path, line: 42 }, false);
+    type(":900");
+    expect(rows()[0]).toContain("Line 43 of RetryWorker.tsThe nearest the diff shows to line 900");
+    type(":x");
+    expect(screen.getByText("Type a line number of RetryWorker.ts.")).toBeTruthy();
   });
 });

@@ -171,6 +171,10 @@ export function shortcutGroups(mac: boolean, session: readonly SessionKey[], key
         { keys: "E", name: "Edit the suggestion before you add it" },
         { keys: "X", name: "Discard the suggestion; in Threads, resolve the thread" },
         { keys: "↵", name: "Comment on the line, from its +; open the file, from the walkthrough" },
+        {
+          keys: modKey(mac, "P"),
+          name: "Go to a file of the pull request, a symbol it adds or changes (@), or a line of the open file (:)",
+        },
         { keys: modKey(mac, "L"), name: "Ask Claude about the pull request" },
         { keys: modKey(mac, "B"), name: "Hide or show the file tree" },
         { keys: modKey(mac, "\\"), name: "Hide or show the context rail" },

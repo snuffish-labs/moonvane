@@ -14,6 +14,8 @@ function wordStart(text: string, at: number): boolean {
   return /\p{Ll}/u.test(before) && /\p{Lu}/u.test(here);
 }
 
+type Match = { score: number; marks: number[] };
+
 /** Whether `lower` holds every letter of `word` in order, anywhere. */
 function inOrder(word: string, lower: string): boolean {
   let at = -1;
@@ -34,24 +36,26 @@ function letterScore(text: string, at: number, run: boolean): number | null {
 /**
  * How well `word` (lower case) matches `text`, or null when it doesn't. Every letter of the word must appear in order,
  * each one next to the letter before it or at the start of a word, so `startsess` and `stse` find "Start a session"
- * but `dot` doesn't find "keyboard shortcuts". Runs, word starts and the text's start score more.
+ * but `dot` doesn't find "keyboard shortcuts". Runs, word starts and the text's start score more. `marks` is where in
+ * the text the letters matched.
  */
-function wordScore(word: string, text: string): number | null {
+function matchWord(word: string, text: string): Match | null {
   const lower = text.toLowerCase();
   // Most texts don't hold the letters in order at all; skip the search for those.
   if (!inOrder(word, lower)) return null;
-  const memo = new Map<number, number | null>();
+  const memo = new Map<number, Match | null>();
   // The best score for word[j..], with the letter before it matched just before text[i].
-  const best = (j: number, i: number): number | null => {
-    if (j === word.length) return 0;
+  const best = (j: number, i: number): Match | null => {
+    if (j === word.length) return { score: 0, marks: [] };
     const key = j * (lower.length + 1) + i;
     const known = memo.get(key);
     if (known !== undefined) return known;
-    let top: number | null = null;
+    let top: Match | null = null;
     for (let k = lower.indexOf(word.charAt(j), i); k !== -1; k = lower.indexOf(word.charAt(j), k + 1)) {
       const here = letterScore(text, k, j > 0 && k === i);
       const rest = here === null ? null : best(j + 1, k + 1);
-      if (here !== null && rest !== null) top = Math.max(top ?? 0, here + rest);
+      if (here !== null && rest !== null && here + rest.score > (top?.score ?? 0))
+        top = { score: here + rest.score, marks: [k, ...rest.marks] };
     }
     memo.set(key, top);
     return top;
@@ -61,21 +65,32 @@ function wordScore(word: string, text: string): number | null {
 
 /**
  * How well `query` matches `fields`, or null when it doesn't: each of its words must match one field (see
- * wordScore), and a match in an earlier field counts for more, so a label beats a detail line. An empty query
- * matches everything with 0.
+ * matchWord), and a match in an earlier field counts for more, so a label beats a detail line. An empty query
+ * matches everything with 0. `marks` is where in each field its letters matched.
  */
-export function fuzzyScore(query: string, fields: readonly string[]): number | null {
+export function fuzzyMatch(
+  query: string,
+  fields: readonly string[],
+): { score: number; marks: ReadonlySet<number>[] } | null {
   let total = 0;
+  const marks = fields.map(() => new Set<number>());
   for (const word of query.toLowerCase().split(/\s+/).filter(Boolean)) {
-    let top: number | null = null;
+    let top: { score: number; field: number; marks: number[] } | null = null;
     for (const [i, field] of fields.entries()) {
-      const score = wordScore(word, field);
-      if (score !== null && (top === null || score * (fields.length - i) > top)) top = score * (fields.length - i);
+      const match = matchWord(word, field);
+      const score = (match?.score ?? 0) * (fields.length - i);
+      if (match && (top === null || score > top.score)) top = { score, field: i, marks: match.marks };
     }
     if (top === null) return null;
-    total += top;
+    total += top.score;
+    for (const at of top.marks) marks[top.field]?.add(at);
   }
-  return total;
+  return { score: total, marks };
+}
+
+/** How well `query` matches `fields` alone (see fuzzyMatch), or null when it doesn't. */
+export function fuzzyScore(query: string, fields: readonly string[]): number | null {
+  return fuzzyMatch(query, fields)?.score ?? null;
 }
 
 /** Whether `query` fuzzy-matches `text`, for lists that keep their own order. */
