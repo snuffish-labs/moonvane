@@ -20,8 +20,10 @@ import { Kbd } from "../../ui/components/Kbd.js";
 import { Spark } from "../../ui/components/Spark.js";
 import { CommentMarkdown, type OpenFileHandler } from "../chat/Markdown.js";
 import { isMac, modKey, typing } from "../keys.js";
+import { lastLine, linesOf, type Spot } from "../review/comments.js";
 import { generatedLast, isGenerated } from "../review/generated.js";
-import { FileDiffView, isChanged, isViewed, type Spot, type Viewed } from "../review/ReviewView.js";
+import { FileDiffView, isChanged, isViewed, type Viewed } from "../review/ReviewView.js";
+import { backToWriting, commentOnSelection } from "../review/range.js";
 import { stepTabs } from "../tabs.js";
 import { ageOf } from "../window/sessions.js";
 import { AskClaude, useAskTurns } from "./AskClaude.js";
@@ -108,7 +110,7 @@ function whereOf(t: PullThread): string | null {
 /** Why a draft waits above the files: its line after a push, or its thread not shown. */
 function otherDraftWhere(d: PullDraft, head: string | null): string {
   if (d.thread !== undefined) return "Reply in a thread that isn't shown: deleted, or the comments couldn't be read";
-  return `${d.path}, line ${d.line}${d.head !== head ? " · written before the latest push" : ""}`;
+  return `${d.path}, ${d.end === undefined ? "line" : "lines"} ${linesOf(d)}${d.head !== head ? " · written before the latest push" : ""}`;
 }
 
 /** Your draft replies in a thread, and the box being written in it (T3b). */
@@ -425,6 +427,7 @@ export function PullReview({
     refocus();
   };
   const setWriting = (spot: Spot | null) => {
+    if (spot !== null && backToWriting(root.current)) return;
     setWriteSpot(spot);
     if (spot === null) refocus();
   };
@@ -486,7 +489,7 @@ export function PullReview({
   const inlineDraft = (d: PullDraft) =>
     d.thread === undefined &&
     d.head === head &&
-    shown.get(spotKey(d.path, d.line, d.removed)) === spotKey(d.path, d.line, d.removed);
+    shown.get(spotKey(d.path, lastLine(d), d.removed)) === spotKey(d.path, lastLine(d), d.removed);
   // A reply shows in its thread; one whose thread isn't shown (deleted in Azure DevOps, or the threads couldn't be
   // read) waits above the files, and Post leaves it out rather than fail on it.
   const strayReply = (d: PullDraft) =>
@@ -668,7 +671,7 @@ export function PullReview({
       className="kd-review kd-pull-review"
       aria-label={`Review !${pull.id}`}
       tabIndex={-1}
-      onKeyDown={motions.keys(suggestions.keys(onTabKey))}
+      onKeyDown={motions.keys(suggestions.keys((e) => commentOnSelection(e, root.current, setWriting) || onTabKey(e)))}
       onFocus={(e) => setFocusOn(focusOf(e.target))}
     >
       <header className="kd-review-bar kd-pull-head">
@@ -1110,7 +1113,7 @@ function goToDraft(to: PostComment | PostSettle): boolean {
     return false;
   }
   const file = labelled(document, ".kd-review-file", to.path);
-  const line = labelled(file, ".kd-review-add", `Comment on line ${to.line}${to.removed ? ", removed" : ""}`);
+  const line = labelled(file, ".kd-review-add", `Comment on line ${lastLine(to)}${to.removed ? ", removed" : ""}`);
   // A comment whose line isn't drawn (its file viewed, or outside the chapter or pushes shown) waits in Your other
   // drafts; a thread not under a shown line is drawn above the files, so the lookup above finds it there.
   const other = document.querySelector<HTMLElement>('[aria-label="Your other drafts"]');

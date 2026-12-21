@@ -853,7 +853,7 @@ Next ([#745](https://github.com/snuffish-labs/moonvane/issues/745)):
 
 - ✓ **RX11.** A context rail beside the diffs ([#750](https://github.com/snuffish-labs/moonvane/issues/750)).
 
-- **RX12.** A gutter + and line ranges for comments ([#751](https://github.com/snuffish-labs/moonvane/issues/751)).
+- ✓ **RX12.** A gutter + and line ranges for comments ([#751](https://github.com/snuffish-labs/moonvane/issues/751)).
 
 - ✓ **RX13.** Motions between changes and threads ([#752](https://github.com/snuffish-labs/moonvane/issues/752)).
 
