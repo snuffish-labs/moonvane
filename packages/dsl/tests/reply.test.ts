@@ -87,6 +87,10 @@ describe("nested ui state", () => {
     roundTrip({ sizes: { "2x": 2, "-1": null, true: "on" } });
   });
 
+  it("round-trips numbers JavaScript prints with an exponent", () => {
+    roundTrip({ n: 1e-7, a: { b: -2.5e-8, c: 1e21 } });
+  });
+
   it("keeps text that looks like an object as text", () => {
     roundTrip({ a: "{}", b: { c: '{"d":1}' } });
   });
