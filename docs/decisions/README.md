@@ -51,6 +51,7 @@ the end of the [design base](../design/README.md#decisions-log) instead. How to 
 | [0042. Surfaces draw Mermaid flowcharts with our own small parser and layout](0042-own-flowchart.md) | Accepted | 2026-12-21 |
 | [0043. The pages every PR edits are shaped so parallel PRs merge cleanly](0043-merge-friendly-docs.md) | Accepted | 2026-12-21 |
 | [0044. A past decision is copied as a record, not written to the repository](0044-copy-decision-records.md) | Accepted | 2026-12-21 |
+| [0045. Surfaces show live data from a fixed list of feeds](0045-surface-feeds.md) | Accepted | 2026-12-21 |
 
 ## Adding a record
 

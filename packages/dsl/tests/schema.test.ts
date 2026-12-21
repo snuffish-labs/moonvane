@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { PRIMITIVE_NAMES, parseAndValidateSurface } from "../src/index.js";
+import { PRIMITIVE_NAMES, parseAndValidateSurface, surfaceFeeds } from "../src/index.js";
 
 describe("parseAndValidateSurface", () => {
   it("validates a rich multi-option mockup surface and extracts its Needs-you summary", () => {
@@ -158,5 +158,21 @@ describe("parseAndValidateSurface", () => {
     expect(PRIMITIVE_NAMES).toContain("sparkline");
     expect(PRIMITIVE_NAMES).toContain("chart");
     expect(PRIMITIVE_NAMES).toContain("diagram");
+  });
+});
+
+describe("feeds", () => {
+  const open = (props: string) => parseAndValidateSurface(`surface "tree" title="Tree" ${props} { text "x" }`);
+
+  it("reads the feeds a surface asks for, each once", () => {
+    const res = open('feeds=["git.status", "git.status"]');
+    expect(res.diagnostics).toEqual([]);
+    expect(res.surface && surfaceFeeds(res.surface)).toEqual(["git.status"]);
+  });
+
+  it("refuses a feed that isn't there and one the surface doesn't write out", () => {
+    for (const feeds of ['feeds=["git.status", "rm -rf"]', "feeds=[$data.name]", "feeds=$data.feeds"]) {
+      expect(open(feeds).diagnostics.map((d) => d.code)).toEqual(["invalid-feed"]);
+    }
   });
 });

@@ -6,14 +6,17 @@ import {
   type Diagnostic,
   type DslNode,
   extractSurfaceSummary,
+  type FeedName,
   type JsonObject,
   type JsonPatchOp,
+  type JsonValue,
   parseAndValidateSurface,
   parsePatch,
   parseReply,
   type SurfaceReply,
   type SurfaceSummary,
   serializeReply,
+  surfaceFeeds,
 } from "@moonvane/dsl";
 import type { StreamChunk } from "@tanstack/ai";
 import type { SurfaceOutcome, WaitingSurface } from "../protocol.js";
@@ -58,6 +61,8 @@ export type SurfaceBrokerEvents = {
   onDetachedReply?: (id: string, reply: SurfaceReply, replyDsl: string) => void;
   /** Emitted when the user triggers a live `emit(...)` action on an open surface. */
   onLiveAction?: (id: string, action: string, payload: unknown, ui?: Record<string, unknown>) => void;
+  /** Emitted with the feeds a surface shows when it opens or is patched, and with none when it closes. */
+  onFeeds?: (id: string, feeds: readonly FeedName[]) => void;
   /** Emitted when a surface snapshot/outcome should be persisted to session history. */
   onRecord?: (record: Omit<SurfaceHistoryRecord, "sessionId">) => void;
 };
@@ -230,6 +235,7 @@ export class SurfaceBroker {
     this.remember(entry);
 
     this.events.onChunk(surfaceOpenChunk(toSnapshotItem(entry), entry.openedAt));
+    this.events.onFeeds?.(id, surfaceFeeds(entry.surface));
     if (entry.waiting) {
       this.events.onWaiting?.(toWaitingSurface(entry));
       return new Promise<SurfaceOpenResult>((resolve) => {
@@ -275,6 +281,7 @@ export class SurfaceBroker {
         ts,
       ),
     );
+    this.events.onFeeds?.(entry.id, surfaceFeeds(entry.surface));
     return { ok: true, id: entry.id, rev: entry.rev, applied: applied.applied, missing: applied.missing };
   }
 
@@ -294,6 +301,22 @@ export class SurfaceBroker {
       ),
     );
     return true;
+  }
+
+  /**
+   * Puts a feed's new value in an open surface's `$data`, at the feed's name (`git.status` is `/git/status`). Only a
+   * state delta goes out: a surface patch would tell the renderer that Claude handled the action it waits on.
+   */
+  feed(id: string, name: FeedName, value: JsonValue): void {
+    const entry = this.live.get(id);
+    if (!entry) return;
+    const path = `/${name.replaceAll(".", "/")}`;
+    entry.data = applyJsonPatch(entry.data, [{ op: "add", path, value }]);
+    this.remember(entry);
+    const surfaceKey = id.replaceAll("~", "~0").replaceAll("/", "~1");
+    this.events.onChunk(
+      surfaceStateDeltaChunk([{ op: "add", path: `/surfaces/${surfaceKey}${path}`, value }], this.now()),
+    );
   }
 
   /** Closes an open surface explicitly (`surface_close` tool or user dismiss). */
@@ -338,6 +361,7 @@ export class SurfaceBroker {
     if (entry.waiting) {
       const resolve = entry.resolve;
       this.live.delete(id);
+      this.events.onFeeds?.(id, []);
       const outcome: SurfaceOutcome =
         actionName !== undefined ? { status: "sent", picks, action: actionName } : { status: "sent", picks };
       this.events.onChunk(
@@ -422,6 +446,7 @@ export class SurfaceBroker {
     const entry = this.live.get(id);
     if (!entry) return;
     this.live.delete(id);
+    this.events.onFeeds?.(id, []);
     this.emitRecord(entry, status, { picks });
     this.events.onChunk(surfaceCloseChunk({ id, status, picks }, this.now()));
     if (entry.waiting) {

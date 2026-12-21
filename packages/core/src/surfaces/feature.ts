@@ -26,6 +26,8 @@ const REPAIR_HINTS: Readonly<Record<string, string>> = {
   "invalid-enum": "Pick one of the listed enum values without extra punctuation.",
   "invalid-action": 'Use an action call like `toggle($ui.open)`, `set($ui.tab, "all")`, or `emit("name")`.',
   "invalid-action-target": "Only `$ui.*` state is mutable from UI actions; update `$data.*` via `surface_patch`.",
+  "invalid-feed":
+    'Write the feeds out, as in `feeds=["git.status"]`; other live data goes in `$data` with `surface_patch`.',
   "unexpected-children":
     "Leaf primitives (text, badge, button, table, code, diff, diagram, chart, sparkline, recommend, matrix) cannot contain `{ ... }` children.",
   "unterminated-string": 'Close every `"..."` or multiline `"""..."""` string literal.',

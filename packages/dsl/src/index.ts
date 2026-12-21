@@ -32,10 +32,13 @@ export {
   ACTION_VERBS,
   type ActionVerb,
   extractSurfaceSummary,
+  FEED_NAMES,
+  type FeedName,
   PRIMITIVE_NAMES,
   PRIMITIVE_SPECS,
   type PrimitiveSpec,
   parseAndValidateSurface,
+  surfaceFeeds,
   type ValidateResult,
   validateSurface,
 } from "./schema.js";
