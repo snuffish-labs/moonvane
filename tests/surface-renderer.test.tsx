@@ -1257,6 +1257,23 @@ describe("a mockup linked to its source", () => {
 describe("surface controls and layout primitives", () => {
   const node = (container: HTMLElement, id: string) => container.querySelector(`[data-node-id="${id}"]`) as HTMLElement;
 
+  it("writes a control bound to a nested $ui path there, and keeps its siblings", () => {
+    const { container } = render(
+      <SurfaceRenderer
+        dsl={`surface "form" title="Form" {
+          toggle bind=$ui.show.done label="Done"
+          input bind=$ui.show.name label="Name"
+          text id="echo-name" value=$ui.show.name
+        }`}
+      />,
+    );
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "vane" } });
+    const done = screen.getByRole<HTMLInputElement>("checkbox", { name: "Done" });
+    fireEvent.click(done);
+    expect(done.checked).toBe(true);
+    expect(node(container, "echo-name").textContent).toBe("vane");
+  });
+
   it("writes toggle, select, slider, input and textarea back to $ui", () => {
     const { container } = render(
       <SurfaceRenderer
