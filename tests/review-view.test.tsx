@@ -237,7 +237,11 @@ describe("suggesting a change (RX17)", () => {
       name: "Suggested change",
     });
     // Shown without the indentation every line shares.
-    expect(rowsOf(writing)).toEqual(["del −add(scan);", "del −add(report);", "add +for (const v of all) add(v);"]);
+    expect(rowsOf(writing)).toEqual([
+      "del −Out: add(scan);",
+      "del −Out: add(report);",
+      "add +In: for (const v of all) add(v);",
+    ]);
     fireEvent.keyDown(box, { key: "Enter", metaKey: true });
     // The draft shows its words, and the change as the same mini diff instead of the block.
     const draft = screen.getByRole("figure", { name: "Suggested change" });

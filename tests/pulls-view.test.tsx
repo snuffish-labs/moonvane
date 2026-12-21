@@ -2498,9 +2498,9 @@ describe("the pull request inbox", () => {
     const said = await screen.findByRole("region", { name: "Thread 1" });
     const diff = within(said).getByRole("figure", { name: "Suggested change" });
     expect([...diff.querySelectorAll(".kd-suggested-line")].map((l) => l.textContent)).toEqual([
-      "−retry(() => pay(card))",
-      "−log(card)",
-      "+retry(() => { log(card); pay(card); })",
+      "−Out: retry(() => pay(card))",
+      "−Out: log(card)",
+      "+In: retry(() => { log(card); pay(card); })",
     ]);
     expect(said.textContent).toContain("Log inside:");
     expect(said.textContent).not.toContain("```");

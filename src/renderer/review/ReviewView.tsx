@@ -1221,6 +1221,8 @@ export function SuggestedChange(props: {
         <span className="kd-suggested-sign" aria-hidden="true">
           {kind === "del" ? "−" : "+"}
         </span>
+        {/* The tint and the sign say it to the eye only. */}
+        <span className="kd-sr-only">{kind === "del" ? "Out: " : "In: "}</span>
         {text}
       </div>
     );
