@@ -140,6 +140,14 @@ const asked: UIMessage = {
     },
   ],
 };
+const finished: UIMessage = {
+  id: "finished",
+  role: "user",
+  parts: [{ type: "text", content: "Give the Live frame its own origin" }],
+  metadata: {
+    mvTurn: { startedAt: Date.UTC(2026, 11, 21, 9, 5), endedAt: Date.UTC(2026, 11, 21, 9, 19), end: "done" },
+  },
+};
 const command: UIMessage = { id: "cmd", role: "user", parts: [{ type: "text", content: "! npm run lint" }] };
 const output: UIMessage = {
   id: "out",
@@ -149,10 +157,10 @@ const output: UIMessage = {
     vcBash: { command: "npm run lint", output: "src/shell.ts:12 unused import", exitCode: 1, timedOut: false },
   },
 };
-const stopped: UIMessage = {
+const failed: UIMessage = {
   id: "stop",
   role: "system",
-  parts: [{ type: "text", content: "Stopped." }],
+  parts: [{ type: "text", content: "The turn ended with an error: Overloaded" }],
   metadata: { vcNotice: true },
 };
 
@@ -1052,7 +1060,7 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
         <UserMessage message={asked} />
         <UserMessage message={command} />
         <SessionNote message={output} />
-        <SessionNote message={stopped} />
+        <SessionNote message={failed} />
       </div>
       <h2 className="gallery-caps">CHAT LOG</h2>
       <div className="gallery-chat">
@@ -1074,7 +1082,7 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
         <ChatLog
           queued={[{ id: "q1", text: "Also keep the old route working" }]}
           onSendNow={() => undefined}
-          messages={[command, { ...turn, id: "running", parts: turn.parts.slice(0, 4) }]}
+          messages={[finished, turn, command, { ...turn, id: "running", parts: turn.parts.slice(0, 4) }]}
           busy
           working
           onStop={() => undefined}

@@ -148,6 +148,12 @@ the page itself (`KnownFolders` in `src/shell.ts`): one from the folder picker, 
 one from History or a session's own. Any other path is refused, even one that exists, so a compromised page can't
 point Claude at an arbitrary folder.
 
+**Turns.** `SessionHub` writes when a turn started and how it ended (done, stopped or an error) on the user's message
+that asked for it (`TURN_FLAG` in `@moonvane/core/protocol`), so every tab, a rewind and a window opened later read the
+same. When Claude Code goes on by itself, the last turn runs again and the time it lay still isn't counted. A resumed
+session's turns get theirs from the times in Claude Code's transcript (`toUIMessages` in core's `history.ts`); one
+without times gets none.
+
 ### The session port
 
 The page talks to a session over a `MessageChannelMain` port, not a socket. The page asks with `moonvane.connect(id)`;

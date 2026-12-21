@@ -385,7 +385,7 @@ A card for an `AskUserQuestion` or an approval.
 - Thinking: a fold in `--text-sm` `--fg-2`, the summary in italics ("Thinking…" open while it streams, "Thought" after), the text behind a `--line` hairline.
 - The user's message: `You` as the who line, their text as typed (line breaks kept), only their ``` blocks as code blocks. A `! <cmd>` message is mono `--text-sm` in `--warning`. Pasted images are thumbnails with a `--line` edge that open the image viewer, a dialog sized to the image.
 - A `! <cmd>` result: mono `--text-xs` `--fg-2` on `--surface`, 1px `--line` edge, `--radius-1`; "(no output)" when empty. A failure adds its reason (exit code, stopped, did not finish) in `--error`, and the edge turns `--error`.
-- Notices ("Stopped.") are centred `--text-xs` in `--fg-2`.
+- Notices (why a turn ended with an error) are centred `--text-xs` in `--fg-2`.
 - Tool lines: mono `--text-xs` in `--fg-2`, `tool · detail` cut at 120 characters, after a 12px mark: the done or idle ring, the still Spark while running (the Working line holds the region's one spinner), `✗` and `--error` text when it failed. Three or more calls in a row fold into `n tool calls · Read 2, Bash`, with failures and the running call in the summary.
 
 ### Chat log
@@ -393,7 +393,8 @@ A card for an `AskUserQuestion` or an approval.
 - The conversation, oldest first, `--space-3` between messages and around them, then the session's cards, then the Working line. It follows new output only while the reader is within 48px of the bottom.
 - An empty chat offers starter chips as secondary buttons.
 - The user's message has Rewind (secondary, `--surface-raised`) at its top right on hover or focus, always under a coarse pointer.
-- The Working line: the 14px working Spark (the chat's one spinner), the phase ("Running Bash…", "Writing…") and elapsed time in mono `--text-xs` `--fg-2`, and Stop (secondary, `Esc`) at the right.
+- The Working line: the 14px working Spark (the chat's one spinner), the phase ("Running Bash…", "Writing…") and the time since the turn started in mono `--text-xs` `--fg-2`, and Stop (secondary, `Esc`) at the right.
+- Under a finished turn, how it ended in mono `--text-xs` `--fg-2`: `Done in 14 min · 10:19`, "You stopped it" or "Ended with an error" with after how long. The time says "yesterday" or the date when it wasn't today; a wait before Claude Code went on by itself doesn't count. Left out where the times aren't known.
 - A message sent while Claude works shows under the Working line as `You · queued`, its text in `--fg-2`, with Send now (secondary) under it at the right, `--space-1` below the text.
 
 ### Empty state

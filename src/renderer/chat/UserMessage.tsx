@@ -146,7 +146,7 @@ function commandProblem(result: BashResult): string {
 
 /**
  * A message from the session rather than a person: a `! <cmd>` result (empty output says so, a failure its exit
- * code) or a notice such as "Stopped.". Anything else shows nothing.
+ * code) or a notice such as why the turn ended with an error. Anything else shows nothing.
  */
 export const SessionNote = memo(function SessionNote({ message }: { message: UIMessage }) {
   const result = message.metadata?.[BASH_FLAG] as BashResult | undefined;

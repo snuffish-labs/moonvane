@@ -1,10 +1,11 @@
 import { EventEmitter } from "node:events";
 import type { PermissionResult } from "@anthropic-ai/claude-agent-sdk";
 import { EventType, type StreamChunk, type UIMessage } from "@tanstack/ai";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { STOPPED_CODE } from "../src/agui.js";
+import type { Clock } from "../src/lifecycle.js";
 import type { HostPort, TabPort } from "../src/pool.js";
-import type { HostMsg, ModelOption, SubagentInfo } from "../src/protocol.js";
+import { type HostMsg, type ModelOption, STEERED_FLAG, type SubagentInfo, TURN_FLAG } from "../src/protocol.js";
 import type { ShellFn } from "../src/session/bash.js";
 import { SESSION_CAPS } from "../src/session/caps.js";
 import { connectHostPort } from "../src/session/host-port.js";
@@ -194,6 +195,123 @@ function hangingShell() {
 }
 
 const flush = () => new Promise((r) => setImmediate(r));
+
+describe("SessionHub turns", () => {
+  const MIN = 60_000;
+  const run = (type: string, code?: string) =>
+    ({
+      type,
+      runId: "r",
+      threadId: "t",
+      message: "",
+      timestamp: 0,
+      ...(code ? { code } : {}),
+    }) as unknown as StreamChunk;
+
+  /** A hub on a clock the test sets, and each user message's turn as the tabs last heard of it. */
+  function clocked() {
+    let now = 0;
+    const { hub, tab, sent } = setup({ clock: { now: () => now, setTimeout, clearTimeout } as unknown as Clock });
+    const { agent } = fakeAgent();
+    hub.attachAgent(agent);
+    const turns = () => {
+      const snap = sent.findLast((m) => m.type === "agui" && m.chunk.type === EventType.MESSAGES_SNAPSHOT);
+      const chunk = (snap as unknown as { chunk: { messages: UIMessage[] } }).chunk;
+      return chunk.messages.filter((m) => m.role === "user").map((m) => m.metadata?.[TURN_FLAG]);
+    };
+    const at = (minutes: number, chunk: StreamChunk) => {
+      now = minutes * MIN;
+      hub.onAgentChunk(chunk);
+    };
+    return { hub, tab, sent, turns, at };
+  }
+
+  it("keeps when a turn started and how it ended: done, stopped or an error", () => {
+    const { hub, tab, turns, at } = clocked();
+    hub.handle(tab, { type: "send", text: "one" });
+    expect(turns()).toEqual([{ startedAt: 0 }]);
+    at(2, run("RUN_FINISHED"));
+    hub.handle(tab, { type: "send", text: "two" });
+    at(3, run("RUN_ERROR", STOPPED_CODE));
+    hub.handle(tab, { type: "send", text: "three" });
+    at(7, run("RUN_ERROR"));
+    expect(turns()).toEqual([
+      { startedAt: 0, endedAt: 2 * MIN, end: "done" },
+      { startedAt: 2 * MIN, endedAt: 3 * MIN, end: "stopped" },
+      { startedAt: 3 * MIN, endedAt: 7 * MIN, end: "error" },
+    ]);
+  });
+
+  it("starts a turn sent during another when that one ends", () => {
+    const { hub, tab, turns, at } = clocked();
+    hub.handle(tab, { type: "send", text: "one" });
+    hub.handle(tab, { type: "send", text: "two" });
+    expect(turns()).toEqual([{ startedAt: 0 }, undefined]);
+    at(4, run("RUN_FINISHED"));
+    expect(turns()).toEqual([{ startedAt: 0, endedAt: 4 * MIN, end: "done" }, { startedAt: 4 * MIN }]);
+  });
+
+  it("goes on with the last turn when Claude Code continues by itself, without the wait between", () => {
+    const { hub, tab, turns, at } = clocked();
+    hub.handle(tab, { type: "send", text: "one" });
+    at(2, run("RUN_FINISHED"));
+    at(60, run("RUN_STARTED"));
+    expect(turns()).toEqual([{ startedAt: 58 * MIN }]);
+    at(61, run("RUN_FINISHED"));
+    expect(turns()).toEqual([{ startedAt: 58 * MIN, endedAt: 61 * MIN, end: "done" }]);
+  });
+
+  it("puts what Claude Code does by itself after a ! command in that command's turn, where its words land", async () => {
+    const { hub, tab, turns, at } = clocked();
+    hub.handle(tab, { type: "send", text: "one" });
+    at(2, run("RUN_FINISHED"));
+    hub.setBusy(false);
+    hub.handle(tab, { type: "bash", command: "true" });
+    await vi.waitFor(() => expect(turns()).toHaveLength(2));
+    at(60, run("RUN_STARTED"));
+    at(61, run("RUN_FINISHED"));
+    expect(turns()).toEqual([
+      { startedAt: 0, endedAt: 2 * MIN, end: "done" },
+      { startedAt: 60 * MIN, endedAt: 61 * MIN, end: "done" },
+    ]);
+  });
+
+  it("gives a message that never got its turn no ending when Claude Code exits", () => {
+    const { hub, tab, turns, at } = clocked();
+    hub.handle(tab, { type: "send", text: "one" });
+    hub.handle(tab, { type: "send", text: "two" });
+    at(3, run("RUN_ERROR", "agent_stopped"));
+    at(3, run("RUN_ERROR", "agent_stopped"));
+    expect(turns()).toEqual([{ startedAt: 0, endedAt: 3 * MIN, end: "error" }, undefined]);
+  });
+
+  it("tells a tab the turn ended before the chunk that makes it send its next queued message", () => {
+    const { hub, tab, sent, at } = clocked();
+    hub.handle(tab, { type: "send", text: "one" });
+    sent.length = 0;
+    at(1, run("RUN_FINISHED"));
+    expect(sent.flatMap((m) => (m.type === "agui" ? [m.chunk.type] : []))).toEqual([
+      EventType.MESSAGES_SNAPSHOT,
+      EventType.RUN_FINISHED,
+    ]);
+  });
+
+  it("gives a tab that connects later the same turns, and marks a message sent into a running one", () => {
+    const { hub, tab, at } = clocked();
+    hub.handle(tab, { type: "send", text: "one" });
+    hub.setBusy(true);
+    hub.handle(tab, { type: "send", text: "also this", now: true });
+    at(1, run("RUN_FINISHED"));
+    const late: SessionServerMsg[] = [];
+    hub.connect({ send: (m) => void late.push(m) });
+    const hello = late.find((m) => m.type === "hello");
+    const users = hello?.type === "hello" ? hello.messages.filter((m) => m.role === "user") : [];
+    expect(users.map((m) => m.metadata)).toEqual([
+      { [TURN_FLAG]: { startedAt: 0, endedAt: MIN, end: "done" } },
+      { [STEERED_FLAG]: true },
+    ]);
+  });
+});
 
 describe("SessionHub control messages", () => {
   it("refuses a message that is not an object with a type, and names a type it does not know", () => {
@@ -432,7 +550,7 @@ describe("SessionHub agent events", () => {
     expect(chunk.content.endsWith("…")).toBe(true);
   });
 
-  it("a failed turn leaves a notice that says why, Stopped. for a stop, and none when the agent stopped", () => {
+  it("a failed turn leaves a notice that says why, and none for a stop or when the agent stopped", () => {
     const runError = (message: string, code?: string) =>
       ({ type: EventType.RUN_ERROR, message, timestamp: 0, ...(code ? { code } : {}) }) as StreamChunk;
 
@@ -446,7 +564,7 @@ describe("SessionHub agent events", () => {
 
     const stopped = setup();
     stopped.hub.onAgentChunk(runError("", STOPPED_CODE));
-    expect(notices(stopped.sent)).toEqual(["Stopped."]);
+    expect(notices(stopped.sent)).toEqual([]);
 
     const gone = setup();
     gone.hub.onAgentChunk(runError("closed", "agent_stopped"));
