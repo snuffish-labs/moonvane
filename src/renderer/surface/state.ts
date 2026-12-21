@@ -79,7 +79,7 @@ function shownWhen(node: DslNode, data: JsonObject): boolean | null {
 
 /**
  * Fingerprints each node with an id for revision diffs, by itself (`own`) and with all inside it (`subtree`): its kind,
- * args and props with `$data` bindings resolved, whether a `when` shows, and the data of the `each` loops around it, so
+ * args and props (but `source`) with `$data` bindings resolved, whether a `when` shows, and the data of the `each` loops around it, so
  * a node whose shown data changed between revisions counts as changed. Keys `out` by `matchKey` with the surface's id.
  * Returns the root's subtree print.
  */
@@ -93,7 +93,8 @@ function printNodes(
   const props: Record<string, JsonValue> = {};
   for (const key of Object.keys(node.props).sort()) {
     const val = node.props[key];
-    if (val) props[key] = shownValue(val, data);
+    // A `source` line moves as the code does; the mockup it links is the same.
+    if (val && key !== "source") props[key] = shownValue(val, data);
   }
   const args = node.args.map((arg) => shownValue(arg, data));
   const own = JSON.stringify([node.kind, args, props, shownWhen(node, data), loops]);

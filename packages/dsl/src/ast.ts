@@ -108,6 +108,8 @@ export type SurfaceReply = {
   edits?: { target: string; before: string; after: string }[];
   comments?: { target: string; note: string }[];
   tokens?: Record<string, string>;
+  /** The source file behind each node the reply edits, comments on, mixes or restyles, as its `source` prop says. */
+  sources?: Record<string, string>;
   ui?: JsonObject;
   note?: string;
 };

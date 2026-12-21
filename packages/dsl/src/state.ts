@@ -359,7 +359,7 @@ function partNameOf(node: DslNode): string | null {
   return prop && (prop.kind === "string" || prop.kind === "ident") ? prop.value : null;
 }
 
-function collectOptions(surface: DslNode): Map<string, DslNode> {
+export function collectOptions(surface: DslNode): Map<string, DslNode> {
   const options = new Map<string, DslNode>();
   const visit = (n: DslNode): void => {
     if (n.kind === "option") {
@@ -373,7 +373,7 @@ function collectOptions(surface: DslNode): Map<string, DslNode> {
   return options;
 }
 
-function findPartInOption(option: DslNode, name: string): DslNode | null {
+export function findPartInOption(option: DslNode, name: string): DslNode | null {
   if (option.kind === "part" && partNameOf(option) === name) return option;
   for (const child of option.children) {
     const hit = findPartInOption(child, name);
