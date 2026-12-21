@@ -12,7 +12,7 @@ import {
 } from "@moonvane/core/protocol";
 import type { JsonObject, JsonValue } from "@moonvane/dsl";
 import type { MessagePart, StreamChunk, UIMessage } from "@tanstack/ai";
-import { StreamProcessor } from "@tanstack/ai/client";
+import { applyChatChunk } from "./chat-chunks.js";
 import { SurfaceStore } from "./surface-store.js";
 import type { SessionSettings, SettingMsg } from "./types.js";
 
@@ -306,8 +306,6 @@ function reduceSessionEvent(state: SessionClientState, msg: Record<string, unkno
 export class SessionClient {
   readonly surfaces = new SurfaceStore({ streamCoalesceMs: 48 });
   private snap: SessionClientSnapshot = { state: INITIAL_CLIENT_STATE, messages: [], queue: [] };
-  /** Builds the chat from the live chunks as the hub's own transcript does, so a snapshot moves nothing. */
-  private chat = new StreamProcessor();
   private listeners = new Set<() => void>();
   private socket: SessionSocket | null = null;
   private outbox: { msg: SessionOutboundMsg; thread: string | null }[] = [];
@@ -415,8 +413,6 @@ export class SessionClient {
       const nextState = reduceSessionEvent(this.snap.state, msg);
       const messages = Array.isArray(msg.messages) ? (msg.messages as UIMessage[]) : this.snap.messages;
       this.running = nextState.busy;
-      this.chat = new StreamProcessor();
-      this.chat.setMessages([...messages]);
       this.snap = { ...this.snap, state: nextState, messages };
       this.emit();
       this.flushOutbox(nextState.threadId);
@@ -506,14 +502,9 @@ export class SessionClient {
     this.surfaces.applyChunk(chunk);
     const type = chunk.type;
     if (type === "MESSAGES_SNAPSHOT" && Array.isArray(chunk.messages)) {
-      this.setMessages(chunk.messages as UIMessage[]);
-      return;
-    }
-    this.chat.processChunk(chunk);
-    // The chat shows a call's input once it is whole, so its pieces, thousands for a long file, draw nothing.
-    if (type !== "TOOL_CALL_ARGS" && this.chat.getMessages() !== this.snap.messages) {
-      this.snap = { ...this.snap, messages: this.chat.getMessages() };
+      this.snap = { ...this.snap, messages: chunk.messages as UIMessage[] };
       this.emit();
+      return;
     }
     if (type === "RUN_STARTED") {
       this.running = true;
@@ -526,13 +517,13 @@ export class SessionClient {
         this.snap = { ...this.snap, queue: this.snap.queue.slice(1) };
         this.dispatchChat(next.text, next.images);
       }
+      return;
     }
-  }
-
-  private setMessages(messages: UIMessage[]): void {
-    this.chat.setMessages(messages);
-    this.snap = { ...this.snap, messages };
-    this.emit();
+    const messages = applyChatChunk(this.snap.messages, chunk);
+    if (messages !== this.snap.messages) {
+      this.snap = { ...this.snap, messages };
+      this.emit();
+    }
   }
 
   private dispatchChat(text: string, images: ImageInput[], now = false): void {
@@ -542,7 +533,8 @@ export class SessionClient {
     }));
     if (text.trim() || parts.length === 0) parts.push({ type: "text", content: text });
     const msg: UIMessage = { id: newLocalId("u"), role: "user", parts, createdAt: new Date() };
-    this.setMessages([...this.chat.getMessages(), msg]);
+    this.snap = { ...this.snap, messages: [...this.snap.messages, msg] };
+    this.emit();
     this.send({ type: "send", text, ...(images.length > 0 ? { images } : {}), ...(now ? { now: true } : {}) });
   }
 
