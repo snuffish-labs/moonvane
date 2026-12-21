@@ -376,6 +376,7 @@ export class SessionClient {
 
   /** Sends a live `emit(...)` action from a surface back to the session host. */
   sendSurfaceAction(id: string, action: string, payload?: JsonValue, ui?: JsonObject): void {
+    this.surfaces.markActionPending(id, action);
     this.send({
       type: "surface-action",
       id,
@@ -399,6 +400,9 @@ export class SessionClient {
     if ((msg.type === "agui" || msg.type === "chunk") && isObject(msg.chunk)) {
       this.handleAguiChunk(msg.chunk as StreamChunk & Record<string, unknown>);
       return;
+    }
+    if (msg.type === "error") {
+      this.surfaces.clearPendingActions();
     }
     const nextState = reduceSessionEvent(this.snap.state, msg);
     if (nextState !== this.snap.state) {

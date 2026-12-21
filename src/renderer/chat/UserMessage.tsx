@@ -1,6 +1,7 @@
 import { BASH_FLAG, type BashResult, NOTICE_FLAG } from "@kladler/core/protocol";
+import { parseReply } from "@kladler/dsl";
 import type { UIMessage } from "@tanstack/ai";
-import { memo } from "react";
+import { memo, useState } from "react";
 import { Button } from "../../ui/components/Button.js";
 import { ContextMenu } from "../../ui/components/Menu.js";
 import { useNote } from "../review/menus.js";
@@ -9,6 +10,58 @@ import { ImageView } from "./ImageView.js";
 import { CodeBlock } from "./Markdown.js";
 
 const textOf = (m: UIMessage) => m.parts.map((p) => (p.type === "text" ? p.content : "")).join("");
+
+export type ParsedSurfaceChatMessage = {
+  kind: "action" | "reply";
+  surfaceId: string;
+  summary: string;
+};
+
+const SURFACE_EVENT_RE = /^surface-event\s+"([^"]+)"\s*\{\s*action\s+"([^"]+)"/;
+
+/** Recognizes compact `surface-event` and detached `reply` DSL turns submitted to Claude. */
+export function parseSurfaceChatMessage(text: string): ParsedSurfaceChatMessage | null {
+  const trimmed = text.trim();
+  const eventMatch = SURFACE_EVENT_RE.exec(trimmed);
+  if (eventMatch) {
+    const [, surfaceId = "", action = ""] = eventMatch;
+    return { kind: "action", surfaceId, summary: `Action: ${action}` };
+  }
+  if (!trimmed.startsWith('reply "')) return null;
+  const parsed = parseReply(trimmed);
+  if (!parsed.reply || parsed.diagnostics.length > 0) return null;
+  const r = parsed.reply;
+  const parts: string[] = [];
+  if (r.pick?.length) parts.push(`Picked: ${r.pick.join(", ")}`);
+  if (r.action) parts.push(`Action: ${r.action.name}`);
+  if (r.edits?.length) parts.push(`${r.edits.length} edit${r.edits.length === 1 ? "" : "s"}`);
+  if (r.comments?.length) parts.push(`${r.comments.length} comment${r.comments.length === 1 ? "" : "s"}`);
+  if (r.note) parts.push(r.note);
+  return {
+    kind: "reply",
+    surfaceId: r.surfaceId,
+    summary: parts.length > 0 ? parts.join(" · ") : "Submitted reply",
+  };
+}
+
+function SurfaceChatPill({ parsed, raw }: { parsed: ParsedSurfaceChatMessage; raw: string }) {
+  const [expanded, setExpanded] = useState(false);
+  return (
+    <div className="kd-surface-msg">
+      <button
+        type="button"
+        className="kd-surface-msg-pill"
+        aria-expanded={expanded}
+        onClick={() => setExpanded((v) => !v)}
+      >
+        <span className="kd-surface-msg-id">{parsed.surfaceId}</span>
+        <span className="kd-surface-msg-summary">{parsed.summary}</span>
+        <span className="kd-surface-msg-toggle">{expanded ? "Hide" : "Details"}</span>
+      </button>
+      {expanded && <pre className="kd-surface-msg-raw">{raw}</pre>}
+    </div>
+  );
+}
 
 /** The user's words stay as typed; only their ``` blocks show as code, in the code view. */
 function UserText({ text }: { text: string }) {
@@ -44,6 +97,7 @@ export const UserMessage = memo(function UserMessage({
     p.type === "image" && p.source.type === "data" ? [`data:${p.source.mimeType};base64,${p.source.value}`] : [],
   );
   const text = textOf(message);
+  const surfaceMsg = images.length === 0 ? parseSurfaceChatMessage(text) : null;
   const { note, copy } = useNote();
   const rewind = onRewind ? () => onRewind(message) : undefined;
   return (
@@ -56,7 +110,7 @@ export const UserMessage = memo(function UserMessage({
           { label: "Copy", onSelect: () => void copy(text, "your message") },
         ],
       ]}
-      data-who="You"
+      data-who={surfaceMsg ? "Surface" : "You"}
       data-command={text.startsWith("! ") || undefined}
     >
       {images.length > 0 && (
@@ -67,7 +121,7 @@ export const UserMessage = memo(function UserMessage({
           ))}
         </div>
       )}
-      <UserText text={text} />
+      {surfaceMsg ? <SurfaceChatPill parsed={surfaceMsg} raw={text} /> : <UserText text={text} />}
       {rewind && (
         <span className="kd-rewind">
           <Button variant="secondary" onClick={rewind}>

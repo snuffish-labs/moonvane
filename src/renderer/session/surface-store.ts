@@ -58,6 +58,8 @@ export type SurfaceStoreSnapshot = {
   streaming: StreamingSurfacePreview | null;
   /** Surface ids currently receiving an in-flight `surface_patch` tool call. */
   patchingIds: ReadonlySet<string>;
+  /** Surface ids currently running a live `emit(...)` action turn (`surfaceId -> actionName`). */
+  pendingActions: ReadonlyMap<string, string>;
   /** Recent closed surfaces in this session, newest first. */
   history: readonly ClosedSurfaceRecord[];
   /** Number of open blocking surfaces waiting on the user. */
@@ -275,6 +277,7 @@ function buildSnapshot(
   activePinnedId: string | null,
   streaming: StreamingSurfacePreview | null,
   patchingIds: ReadonlySet<string>,
+  pendingActions: ReadonlyMap<string, string>,
   userPinned: ReadonlySet<string>,
   userUnpinned: ReadonlySet<string>,
   history: ClosedSurfaceRecord[],
@@ -301,6 +304,7 @@ function buildSnapshot(
     activeId: resolvedActive,
     streaming,
     patchingIds,
+    pendingActions,
     history,
     waitingCount: ordered.filter((s) => s.summary.wait).length,
   };
@@ -329,10 +333,21 @@ function extractFinalInputDsl(
  * Consumes AG-UI `StreamChunk`s directly (surface CUSTOM events, STATE_DELTA, and streaming TOOL_CALL_ARGS).
  */
 export class SurfaceStore {
-  private snap: SurfaceStoreSnapshot = buildSnapshot([], null, null, null, new Set(), new Set(), new Set(), []);
+  private snap: SurfaceStoreSnapshot = buildSnapshot(
+    [],
+    null,
+    null,
+    null,
+    new Set(),
+    new Map(),
+    new Set(),
+    new Set(),
+    [],
+  );
   private listeners = new Set<() => void>();
   private streamingCalls = new Map<string, string>();
   private patchingCalls = new Map<string, PatchingCall>();
+  private pendingActionMap = new Map<string, string>();
   private userPinnedIds = new Set<string>();
   private userUnpinnedIds = new Set<string>();
   private coalesceMs: number;
@@ -349,6 +364,35 @@ export class SurfaceStore {
   };
 
   getSnapshot = (): SurfaceStoreSnapshot => this.snap;
+
+  /** Marks a live `emit(...)` action in flight for `id` until a patch/open/close/run-end clears it. */
+  markActionPending(id: string, action: string): void {
+    if (!id || !action) return;
+    this.pendingActionMap.set(id, action);
+    this.commit(
+      [...this.snap.open],
+      this.snap.activeId,
+      this.snap.activePinnedId,
+      this.snap.streaming,
+      this.snap.patchingIds,
+      [...this.snap.history],
+    );
+  }
+
+  /** Clears pending live action indicators for `id` (or all surfaces when omitted). */
+  clearPendingActions(id?: string): void {
+    const changed = id ? this.pendingActionMap.delete(id) : this.pendingActionMap.size > 0;
+    if (!id) this.pendingActionMap.clear();
+    if (!changed) return;
+    this.commit(
+      [...this.snap.open],
+      this.snap.activeId,
+      this.snap.activePinnedId,
+      this.snap.streaming,
+      this.snap.patchingIds,
+      [...this.snap.history],
+    );
+  }
 
   /** Selects which open stage (or pinned) surface is focused. */
   select(id: string | null): void {
@@ -405,6 +449,7 @@ export class SurfaceStore {
     this.clearCoalesceTimer();
     this.streamingCalls.clear();
     this.patchingCalls.clear();
+    this.pendingActionMap.clear();
     this.userPinnedIds.clear();
     this.userUnpinnedIds.clear();
     this.commit([], null, null, null, new Set(), []);
@@ -488,6 +533,7 @@ export class SurfaceStore {
       this.streamingCalls.delete(this.snap.streaming.toolCallId);
     }
     const nextStreaming = matchesStreaming ? null : this.snap.streaming;
+    this.pendingActionMap.delete(item.id);
     this.commit(next, nextActive, nextPinned, nextStreaming, this.buildPatchingIds(), [...this.snap.history]);
     return true;
   }
@@ -508,6 +554,7 @@ export class SurfaceStore {
     const next = this.snap.open.slice();
     next[idx] = updated;
     this.clearPatchingForTarget(id);
+    this.pendingActionMap.delete(id);
     this.commit(next, this.snap.activeId, this.snap.activePinnedId, this.snap.streaming, this.buildPatchingIds(), [
       ...this.snap.history,
     ]);
@@ -541,6 +588,7 @@ export class SurfaceStore {
     this.userPinnedIds.delete(id);
     this.userUnpinnedIds.delete(id);
     this.clearPatchingForTarget(id);
+    this.pendingActionMap.delete(id);
     this.commit(next, nextActive, nextPinned, this.snap.streaming, this.buildPatchingIds(), history);
     return true;
   }
@@ -716,11 +764,13 @@ export class SurfaceStore {
     const hadState =
       this.snap.streaming !== null ||
       this.snap.patchingIds.size > 0 ||
+      this.pendingActionMap.size > 0 ||
       this.streamingCalls.size > 0 ||
       this.patchingCalls.size > 0;
     this.clearCoalesceTimer();
     this.streamingCalls.clear();
     this.patchingCalls.clear();
+    this.pendingActionMap.clear();
     if (!hadState) return false;
     this.commit([...this.snap.open], this.snap.activeId, this.snap.activePinnedId, null, new Set(), [
       ...this.snap.history,
@@ -742,6 +792,7 @@ export class SurfaceStore {
       activePinnedId,
       streaming,
       patchingIds,
+      new Map(this.pendingActionMap),
       this.userPinnedIds,
       this.userUnpinnedIds,
       history,
