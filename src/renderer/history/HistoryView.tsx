@@ -1,4 +1,4 @@
-import { SEARCH_MIN, type SessionMatch, type SessionPreview, type StoredSession } from "@kladler/core/protocol";
+import { SEARCH_MIN, type SessionMatch, type SessionPreview, type StoredSession } from "@moonvane/core/protocol";
 import { Radio, RadioGroup } from "@ui-sdk/react/radio";
 import { useEffect, useRef, useState } from "react";
 import type { HandoffBridge, HistoryBridge, PastDecision, PastScreen, PastSession } from "../../ipc.js";

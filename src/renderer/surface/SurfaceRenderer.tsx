@@ -1,4 +1,4 @@
-// SurfaceRenderer: native React renderer for `@kladler/dsl` surfaces (streaming or committed).
+// SurfaceRenderer: native React renderer for `@moonvane/dsl` surfaces (streaming or committed).
 
 import {
   type Diagnostic,
@@ -11,7 +11,7 @@ import {
   type SurfaceReply,
   serializeReply,
   validateSurface,
-} from "@kladler/dsl";
+} from "@moonvane/dsl";
 import { type KeyboardEvent, useCallback, useDeferredValue, useEffect, useMemo, useState } from "react";
 import { Button } from "../../ui/components/Button.js";
 import { onSurfaceCommand, type SurfaceCommand } from "../session/surface-commands.js";
@@ -335,7 +335,7 @@ function useDiffSummary(
   );
 }
 
-/** Renders a `@kladler/dsl` surface with local `$ui` interactivity, commenting, copy editing, and keyboard shortcuts. */
+/** Renders a `@moonvane/dsl` surface with local `$ui` interactivity, commenting, copy editing, and keyboard shortcuts. */
 export function SurfaceRenderer({
   surface,
   dsl,

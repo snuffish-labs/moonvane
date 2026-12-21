@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import "./setup-ui-sdk.js";
-import type { RecentFolder } from "@kladler/core/protocol";
+import type { RecentFolder } from "@moonvane/core/protocol";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { NewSessionSheet } from "../src/renderer/new-session/NewSessionSheet.js";

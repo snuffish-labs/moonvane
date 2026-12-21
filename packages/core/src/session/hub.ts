@@ -96,7 +96,7 @@ export type SessionHubOptions = {
 
 export const PHASE_DONE_TOOL = "mcp__kladler-phase__phase_done";
 
-export const KLADLER_AUTO_ALLOWED_TOOLS: ReadonlySet<string> = new Set([...SURFACE_MCP_TOOLS, PHASE_DONE_TOOL]);
+export const MOONVANE_AUTO_ALLOWED_TOOLS: ReadonlySet<string> = new Set([...SURFACE_MCP_TOOLS, PHASE_DONE_TOOL]);
 
 const RUN_ID = /^[A-Za-z0-9_.:-]{1,100}$/;
 const TOKEN_REJECTED = /Not logged in|OAuth access token is invalid|OAuth token has (been revoked|expired)/i;
@@ -149,7 +149,7 @@ export class SessionHub {
         onCard: (card) => this.broadcast({ type: "card", card }),
         onClosed: (id, outcome) => this.broadcast({ type: "card-closed", id, ...(outcome ? { outcome } : {}) }),
       },
-      KLADLER_AUTO_ALLOWED_TOOLS,
+      MOONVANE_AUTO_ALLOWED_TOOLS,
     );
     const core: HubCore<SessionServerMsg, SessionHubOptions, SessionAgent> = {
       opts: this.opts,

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { parseAndValidateSurface } from "@kladler/dsl";
+import { parseAndValidateSurface } from "@moonvane/dsl";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SurfaceRenderer } from "../src/renderer/surface/SurfaceRenderer.js";

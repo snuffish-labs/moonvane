@@ -1,5 +1,5 @@
 {
-  "name": "kladler",
+  "name": "moonvane",
   "productName": "Klådler",
   "version": "0.1.0",
   "private": true,
@@ -7,34 +7,34 @@
   "description": "Klådler: a desktop workspace for Claude Code with native AG-UI + DSL surfaces and notifications.",
   "main": "dist/main.js",
   "bin": {
-    "kladler": "bin/kladler.mjs"
+    "moonvane": "bin/moonvane.mjs"
   },
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "lint": "biome ci . && knip && npm run lint:docs",
     "lint:docs": "markdownlint-cli2 && node --experimental-strip-types --no-warnings scripts/check-docs.ts",
     "format": "biome check --write .",
-    "build": "node -e \"import('node:fs').then(fs=>fs.rmSync('dist',{recursive:true,force:true}))\" && npm run dsl:build && npm run core:build && npm run build -w @kladler/azure-devops && tsc -p tsconfig.build.json && vite build --config vite.renderer.config.ts",
+    "build": "node -e \"import('node:fs').then(fs=>fs.rmSync('dist',{recursive:true,force:true}))\" && npm run dsl:build && npm run core:build && npm run build -w @moonvane/azure-devops && tsc -p tsconfig.build.json && vite build --config vite.renderer.config.ts",
     "test": "vitest run",
     "test:smoke": "vitest run --config vitest.smoke.config.ts",
     "test:visual": "vitest run --config vitest.visual.config.ts",
     "docs:screenshots": "npm run build && npm run compare && vitest run --config vitest.visual.config.ts tests/visual/settings.visual.test.ts && node --experimental-strip-types --no-warnings scripts/docs-screenshots.ts",
     "demo": "npm run build && node --experimental-strip-types --no-warnings scripts/demo.ts",
     "compare": "vitest run --config vitest.visual.config.ts tests/visual/compare.visual.test.ts",
-    "check": "npm run typecheck && npm run lint && npm test && npm run typecheck -w @kladler/dsl && npm test -w @kladler/dsl && npm run typecheck -w @kladler/core && npm test -w @kladler/core && npm run typecheck -w @kladler/azure-devops && npm test -w @kladler/azure-devops",
+    "check": "npm run typecheck && npm run lint && npm test && npm run typecheck -w @moonvane/dsl && npm test -w @moonvane/dsl && npm run typecheck -w @moonvane/core && npm test -w @moonvane/core && npm run typecheck -w @moonvane/azure-devops && npm test -w @moonvane/azure-devops",
     "start": "npm run build && electron .",
     "package": "npm run build && npm run core:deps && electron-builder",
     "gallery": "vite build",
     "icons": "node --experimental-strip-types --no-warnings scripts/icons.ts",
     "core:deps": "node scripts/core-deps.mjs",
-    "core:build": "npm run dsl:build && npm run build -w @kladler/core",
-    "dsl:build": "npm run build -w @kladler/dsl",
+    "core:build": "npm run dsl:build && npm run build -w @moonvane/core",
+    "dsl:build": "npm run build -w @moonvane/dsl",
     "eval:dsl": "node --experimental-strip-types --no-warnings scripts/eval-dsl.ts"
   },
   "dependencies": {
-    "@kladler/azure-devops": "0.1.0",
-    "@kladler/core": "0.1.0",
-    "@kladler/dsl": "0.1.0"
+    "@moonvane/azure-devops": "0.1.0",
+    "@moonvane/core": "0.1.0",
+    "@moonvane/dsl": "0.1.0"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.11",

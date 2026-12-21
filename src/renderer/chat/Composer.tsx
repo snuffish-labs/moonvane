@@ -1,4 +1,4 @@
-import type { SlashCommandInfo } from "@kladler/core/protocol";
+import type { SlashCommandInfo } from "@moonvane/core/protocol";
 import {
   type TriggerDefinition,
   TriggerMenu,

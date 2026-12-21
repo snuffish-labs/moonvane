@@ -1,8 +1,8 @@
 // AG-UI surface state store: tracks committed surfaces, RFC-6902 $data updates,
 // and progressive DSL previews while `surface_open` tool arguments stream in.
 
-import type { SurfaceCloseStatus, SurfaceSnapshotItem } from "@kladler/core";
-import { applyJsonPatch, type JsonObject, type JsonPatchOp } from "@kladler/dsl";
+import type { SurfaceCloseStatus, SurfaceSnapshotItem } from "@moonvane/core";
+import { applyJsonPatch, type JsonObject, type JsonPatchOp } from "@moonvane/dsl";
 import type { StreamChunk } from "@tanstack/ai";
 
 export const SURFACE_EVENTS = {

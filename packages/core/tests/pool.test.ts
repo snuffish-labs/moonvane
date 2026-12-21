@@ -130,7 +130,7 @@ afterEach(() => {
   for (const dir of tempDirs.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 
-describe("@kladler/core/pool invokeInContext", () => {
+describe("@moonvane/core/pool invokeInContext", () => {
   it("runs directly when ctx is undefined and scopes ALS when ctx is given", () => {
     let ran = false;
     invokeInContext(undefined, () => {
@@ -175,7 +175,7 @@ describe("@kladler/core/pool invokeInContext", () => {
   });
 });
 
-describe("@kladler/core/pool trackTabPorts", () => {
+describe("@moonvane/core/pool trackTabPorts", () => {
   it("tracks transferred tabs, routes callbacks through SessionContext, closes open tabs, and closes late tabs", () => {
     const raw = makeHostPort();
     const openTab = makeTabPort();
@@ -229,7 +229,7 @@ describe("@kladler/core/pool trackTabPorts", () => {
   });
 });
 
-describe("@kladler/core/pool createLockTracker", () => {
+describe("@moonvane/core/pool createLockTracker", () => {
   it("tracks acquired fork locks and releases individual and remaining locks cleanly", () => {
     const root = mkdtempSync(join(tmpdir(), "core-pool-lock-"));
     tempDirs.push(root);
@@ -252,7 +252,7 @@ describe("@kladler/core/pool createLockTracker", () => {
   });
 });
 
-describe("@kladler/core/pool attachPoolPort", () => {
+describe("@moonvane/core/pool attachPoolPort", () => {
   it("waits past SessionPool's 5 s KILL_MS before force-finishing a hung stop and aborting cleanup", async () => {
     expect(POOL_STOP_MS).toBeGreaterThan(5_000);
     vi.useFakeTimers();
@@ -453,14 +453,14 @@ describe("@kladler/core/pool attachPoolPort", () => {
   });
 });
 
-describe("@kladler/core/pool runPool", () => {
+describe("@moonvane/core/pool runPool", () => {
   it("exits 1 when parentPort or required env auth variables are missing", () => {
     const missingEnv = makeFakeProcess({}, makeParentPort().port);
     runPool({ runSession: async () => {}, proc: missingEnv.proc });
     expect(missingEnv.stderrLines).toEqual(["vc: the session pool runs only inside Klådler.\n"]);
     expect(missingEnv.exits).toEqual([1]);
 
-    const missingPort = makeFakeProcess({ KLADLER_PAGE_ORIGIN: "app://kladler", KLADLER_LIVE_KEY: "secret" });
+    const missingPort = makeFakeProcess({ MOONVANE_PAGE_ORIGIN: "app://kladler", MOONVANE_LIVE_KEY: "secret" });
     runPool({ runSession: async () => {}, proc: missingPort.proc });
     expect(missingPort.stderrLines).toEqual(["vc: the session pool runs only inside Klådler.\n"]);
     expect(missingPort.exits).toEqual([1]);
@@ -468,7 +468,7 @@ describe("@kladler/core/pool runPool", () => {
 
   it("exits 1 when preflight reports a startup error", () => {
     const parent = makeParentPort();
-    const fake = makeFakeProcess({ KLADLER_PAGE_ORIGIN: "app://kladler", KLADLER_LIVE_KEY: "secret" }, parent.port);
+    const fake = makeFakeProcess({ MOONVANE_PAGE_ORIGIN: "app://kladler", MOONVANE_LIVE_KEY: "secret" }, parent.port);
     runPool({
       runSession: async () => {},
       preflight: () => "missing dist/runtime",
@@ -476,7 +476,7 @@ describe("@kladler/core/pool runPool", () => {
     });
     expect(fake.stderrLines).toEqual(["missing dist/runtime\n"]);
     expect(fake.exits).toEqual([1]);
-    expect(fake.proc.env.KLADLER_LIVE_KEY).toBe("secret");
+    expect(fake.proc.env.MOONVANE_LIVE_KEY).toBe("secret");
   });
 
   it("strips secret env vars, attaches parentPort, and wires stop handlers for clean and crash drain", () => {
@@ -484,9 +484,9 @@ describe("@kladler/core/pool runPool", () => {
     const sessionPort = makeHostPort();
     const fake = makeFakeProcess(
       {
-        KLADLER_PAGE_ORIGIN: "app://kladler",
-        KLADLER_LIVE_KEY: "secret-key",
-        KLADLER_TRUSTED: '{"/repo":"fp"}',
+        MOONVANE_PAGE_ORIGIN: "app://kladler",
+        MOONVANE_LIVE_KEY: "secret-key",
+        MOONVANE_TRUSTED: '{"/repo":"fp"}',
       },
       parent.port,
     );
@@ -501,8 +501,8 @@ describe("@kladler/core/pool runPool", () => {
       proc: fake.proc,
     });
 
-    expect(fake.proc.env.KLADLER_LIVE_KEY).toBeUndefined();
-    expect(fake.proc.env.KLADLER_TRUSTED).toBeUndefined();
+    expect(fake.proc.env.MOONVANE_LIVE_KEY).toBeUndefined();
+    expect(fake.proc.env.MOONVANE_TRUSTED).toBeUndefined();
 
     parent.send({ type: "spawn", id: "s1", cwd: "/repo", args: [], trusted: "" }, [sessionPort.port]);
     expect(seen).toEqual([{ pageOrigin: "app://kladler", liveKey: "secret-key" }]);
