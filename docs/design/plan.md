@@ -606,6 +606,12 @@ the place of the Ideas list's split view. Each step is one PR.
   ([#578](https://github.com/snuffish/kladler/issues/578)).
 - ✓ **WS6.** The guide's page and pictures ([#580](https://github.com/snuffish/kladler/issues/580)).
 
+## RX · PR review quick wins
+
+Tracking issue [#736](https://github.com/snuffish/kladler/issues/736).
+
+- ✓ **RX4.** Fold generated files out of the review ([#740](https://github.com/snuffish/kladler/issues/740)).
+
 ## CM · Right-click menus
 
 Asked for by Snuffish on 2026-12-17 from the [right-click canvas](https://claude.ai/artifact/6hbczEiiGtReqkojTuvgra),
