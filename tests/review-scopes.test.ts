@@ -1,0 +1,106 @@
+import { describe, expect, it } from "vitest";
+import { colourLines } from "../src/renderer/review/highlight.js";
+import { scopesAt } from "../src/renderer/review/scopes.js";
+
+/** The declarations around the line that holds `marker`, as the sticky line names them, with their line numbers. */
+async function around(code: string, lang: string, marker: string) {
+  const lines = await colourLines(code, lang);
+  const at = code.split("\n").findIndex((l) => l.includes(marker));
+  return scopesAt(lines, at).map((s) => `${s.at + 1} ${s.label}`);
+}
+
+const csharp = `namespace Audit.Cli;
+
+public sealed class SensitiveAuditBackfillCommand : Command
+{
+    public SensitiveAuditBackfillCommand(IScanner scanner)
+    {
+        var limitOption = OperationCommandOptions.Limit("Maximum distinct texts");
+        Options.Add(limitOption);
+        if (dryRun)
+        {
+            Log("dry run");
+        }
+    }
+
+    private sealed class Batch
+    {
+        public int Size() => 50;
+        public void Run()
+        {
+            Scan();
+        }
+    }
+}`;
+
+const typescript = `import { queue } from "./queue";
+
+export class PaymentRetryWorker {
+  async run(order: Order): Promise<void> {
+    if (isRetryable(order.code)) {
+      await queue.add("retry", { orderId: order.id });
+    }
+  }
+}
+
+export function retryAfter(attempt: number): number {
+  const later = (n: number) => {
+    return n * 2;
+  };
+  return later(attempt);
+}`;
+
+const python = `import time
+
+class Worker(Base):
+    def run(self, order):
+        if is_retryable(order.code):
+            self.queue.add("retry")
+
+    def wait(self):
+
+        time.sleep(1)
+
+def top(x):
+    return go(x)`;
+
+describe("the scopes around a line", () => {
+  it("finds C#'s class and constructor, past a statement that calls a method and a block of its own", async () => {
+    expect(await around(csharp, "csharp", 'Log("dry run")')).toEqual([
+      "3 public sealed class SensitiveAuditBackfillCommand : Command",
+      "5 public SensitiveAuditBackfillCommand(…)",
+    ]);
+  });
+
+  it("finds a method in a class nested in a class, not the sibling before it", async () => {
+    expect(await around(csharp, "csharp", "Scan();")).toEqual([
+      "3 public sealed class SensitiveAuditBackfillCommand : Command",
+      "15 private sealed class Batch",
+      "18 public void Run()",
+    ]);
+  });
+
+  it("finds TypeScript's class and method, and a function and the arrow function inside it", async () => {
+    expect(await around(typescript, "typescript", "queue.add")).toEqual([
+      "3 export class PaymentRetryWorker",
+      "4 async run(…)",
+    ]);
+    expect(await around(typescript, "typescript", "return n * 2")).toEqual([
+      "11 export function retryAfter(…)",
+      "12 const later = (…)",
+    ]);
+  });
+
+  it("finds Python's class and method by indentation, and a blank line belongs to the code after it", async () => {
+    expect(await around(python, "python", "self.queue")).toEqual(["3 class Worker(…)", "4 def run(…)"]);
+    const lines = await colourLines(python, "python");
+    expect(scopesAt(lines, 8).map((s) => s.label)).toEqual(["class Worker(…)", "def wait(…)"]);
+  });
+
+  it("finds nothing at the top level, or for a file with no grammar", async () => {
+    expect(await around(typescript, "typescript", "export class PaymentRetryWorker")).toEqual([]);
+    expect(await around(python, "python", "import time")).toEqual([]);
+    const plain = typescript.split("\n").map((text) => [{ text }]);
+    expect(scopesAt(plain, 5)).toEqual([]);
+  });
+});
