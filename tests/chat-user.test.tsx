@@ -1,11 +1,11 @@
 // @vitest-environment jsdom
 import { BASH_FLAG, type BashResult, NOTICE_FLAG } from "@moonvane/core/protocol";
 import type { MessagePart, UIMessage } from "@tanstack/ai";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import "./setup-ui-sdk.js";
 import { splitFences } from "../src/renderer/chat/fences.js";
-import { SessionNote, UserMessage } from "../src/renderer/chat/UserMessage.js";
+import { SessionNote, SurfaceTitles, surfaceTitles, UserMessage } from "../src/renderer/chat/UserMessage.js";
 
 afterEach(cleanup);
 
@@ -38,14 +38,43 @@ describe("UserMessage", () => {
   it("keeps the user's text as typed, with no Markdown", () => {
     const { container } = render(<UserMessage message={you([{ type: "text", content: "**not bold** <b>x</b>" }])} />);
     expect(container.querySelector("strong, b")).toBeNull();
-    expect(container.textContent).toBe("**not bold** <b>x</b>");
+    expect(container.querySelector(".kd-said")?.textContent).toBe("**not bold** <b>x</b>");
   });
 
   it("shows their ``` blocks in the code view, with Copy and Open", () => {
     render(<UserMessage message={you([{ type: "text", content: "Fix:\n```ts\nlet a;\n```" }])} />);
     fireEvent.click(screen.getByRole("button", { name: "1 more paragraph" }));
-    expect(screen.getByRole("button", { name: "Copy" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: /^Open/ })).toBeTruthy();
+    const code = within(screen.getByRole("region", { name: "ts, 1 line" }));
+    expect(code.getByRole("button", { name: "Copy" })).toBeTruthy();
+    expect(code.getByRole("button", { name: /^Open/ })).toBeTruthy();
+  });
+
+  it("has Rewind to here, where it can, and Copy as buttons the keyboard reaches", async () => {
+    const writeText = vi.fn(() => Promise.resolve());
+    vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
+    const message = you([{ type: "text", content: "Fix it" }]);
+    const onRewind = vi.fn();
+    const { rerender } = render(<UserMessage message={message} onRewind={onRewind} />);
+    const rewind = screen.getByRole("button", { name: "Rewind to here" });
+    rewind.focus();
+    expect(document.activeElement).toBe(rewind);
+    fireEvent.click(rewind);
+    expect(onRewind).toHaveBeenCalledExactlyOnceWith(message);
+    const copy = screen.getByRole("button", { name: "Copy" });
+    copy.focus();
+    expect(document.activeElement).toBe(copy);
+    fireEvent.click(copy);
+    expect(writeText).toHaveBeenCalledExactlyOnceWith("Fix it");
+    expect((await screen.findByRole("status")).textContent).toBe("Copied your message");
+    rerender(<UserMessage message={message} />);
+    expect(screen.queryByRole("button", { name: "Rewind to here" })).toBeNull();
+    vi.unstubAllGlobals();
+  });
+
+  it("offers no Copy on a message that is only a picture", () => {
+    const image: MessagePart = { type: "image", source: { type: "data", mimeType: "image/png", value: "AAAA" } };
+    render(<UserMessage message={you([image])} />);
+    expect(screen.queryByRole("button", { name: "Copy" })).toBeNull();
   });
 
   it("marks a ! command", () => {
@@ -56,11 +85,72 @@ describe("UserMessage", () => {
   it("opens a pasted image full size and closes it again", async () => {
     const image: MessagePart = { type: "image", source: { type: "data", mimeType: "image/png", value: "AAAA" } };
     render(<UserMessage message={you([image, { type: "text", content: "This one" }])} />);
-    fireEvent.click(screen.getByRole("button", { name: "View Image 1" }));
+    const thumb = screen.getByRole("button", { name: "View Image 1" });
+    expect(screen.getByText("This one").compareDocumentPosition(thumb)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    fireEvent.click(thumb);
     const viewer = await screen.findByRole("dialog", { name: "Image 1" });
     expect(viewer.querySelector("img")?.getAttribute("src")).toBe("data:image/png;base64,AAAA");
     fireEvent.click(screen.getByRole("button", { name: /Close/ }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+});
+
+describe("a reply from a surface", () => {
+  let opens = 0;
+  const open = (title: string, state: "complete" | "error" = "complete"): UIMessage => {
+    const id = `open-${++opens}`;
+    const dsl = `surface "receipt" title="${title}" {}`;
+    return {
+      id,
+      role: "assistant",
+      parts: [
+        {
+          type: "tool-call",
+          id,
+          name: "mcp__moonvane__surface_open",
+          arguments: JSON.stringify({ dsl }),
+          state: "input-complete",
+        },
+        { type: "tool-result", toolCallId: id, content: "", state },
+      ],
+    };
+  };
+  const reply = (content: string, after: UIMessage[] = []) => {
+    const message = you([{ type: "text", content }]);
+    const messages = [open("Receipt, before and after"), open("Broken", "error"), message, ...after];
+    return (
+      <SurfaceTitles.Provider value={surfaceTitles(messages)}>
+        <UserMessage message={message} />
+      </SurfaceTitles.Provider>
+    );
+  };
+
+  it("keeps the title its surface had when you replied", () => {
+    render(reply('reply "receipt" { note "Ship it" }', [open("Cache strategy")]));
+    expect(screen.getByText("Your note on Receipt, before and after")).toBeTruthy();
+  });
+
+  it("says what you wrote and on which surface, with all Claude got behind Details", () => {
+    const raw = 'reply "receipt" {\n  note "After is right. Ship it."\n}';
+    render(reply(raw));
+    expect(screen.getByText("Your note on Receipt, before and after")).toBeTruthy();
+    expect(screen.getByText("After is right. Ship it.")).toBeTruthy();
+    const details = screen.getByRole("button", { name: "Details" });
+    expect(document.body.textContent).not.toContain(raw);
+    fireEvent.click(details);
+    expect(document.body.textContent).toContain(raw);
+    fireEvent.click(screen.getByRole("button", { name: "Hide details" }));
+    expect(document.body.textContent).not.toContain(raw);
+  });
+
+  it.each([
+    ['reply "opt" {\n  pick "bucket"\n  note "Use 60 rpm"\n}', "Your pick on opt", "bucket\nUse 60 rpm"],
+    ['surface-event "ci" { action "rerun-failed" ui={"q":"auth"} }', "Your action on ci", "rerun-failed"],
+    ['reply "opt" {\n  pin @f "Tighter" x=10 y=20\n  note "Bolder"\n}', "Your reply on opt", "1 pin\nBolder"],
+  ])("names a surface it knows no title for by its id: %s", (raw, on, words) => {
+    const { container } = render(reply(raw));
+    expect(screen.getByText(on)).toBeTruthy();
+    expect(container.querySelector(".kd-said")?.textContent).toBe(words);
   });
 });
 
@@ -75,7 +165,7 @@ describe("SessionNote", () => {
 
   it("says why a command failed", () => {
     const cases: [Partial<BashResult>, string][] = [
-      [{ exitCode: 2 }, "exit code 2"],
+      [{ exitCode: 2 }, "✗ exit code 2"],
       [{ exitCode: null }, "did not run to the end"],
       [{ exitCode: null, timedOut: true }, "stopped after 2 minutes"],
     ];

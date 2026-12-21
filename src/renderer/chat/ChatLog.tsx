@@ -6,7 +6,7 @@ import { Spark } from "../../ui/components/Spark.js";
 import { StatusRing } from "../../ui/components/StatusRing.js";
 import { ClaudeTurn } from "./ClaudeTurn.js";
 import { finalReplies, groupTurns, nowDoing, type ToolResults, type Turn, toolResults, turnEnding } from "./turn.js";
-import { SessionNote, UserMessage } from "./UserMessage.js";
+import { isYours, SessionNote, UserMessage } from "./UserMessage.js";
 
 /** Text that stops changing this long is done; the turn is then wrapping up (hooks, bookkeeping). */
 const QUIET_MS = 2500;
@@ -19,7 +19,11 @@ export function phaseOf(messages: readonly UIMessage[], results: ToolResults, qu
   const last = messages.at(-1);
   const part = last?.role === "assistant" ? last.parts.at(-1) : undefined;
   if (!part) return "Starting";
-  if (part.type === "tool-call") return results.has(part.id) ? "Thinking" : nowDoing(part);
+  if (part.type === "tool-call" || part.type === "tool-result") {
+    // Calls run side by side, so one can still work after another's result is in.
+    const running = last?.parts.findLast((p) => p.type === "tool-call" && !results.has(p.id));
+    return running?.type === "tool-call" ? nowDoing(running) : "Thinking";
+  }
   if (part.type === "text") return quietMs < QUIET_MS ? "Writing" : "Finishing up";
   return "Thinking";
 }
@@ -146,16 +150,16 @@ export function ChatLog(props: ChatLogProps) {
   const row = (t: Turn) => {
     const isRunning = t === running;
     // Your messages sent into the running turn stand on your side too, though Claude read them midway.
-    const mine = t.rest.filter((m) => m.role === "user");
-    const claudes = t.rest.filter((m) => m.role !== "user");
+    const mine = t.rest.filter(isYours);
+    const claudes = t.rest.filter((m) => !isYours(m));
     return (
       <div key={t.user?.id ?? "before"} className="kd-turn">
         <div className="kd-turn-mine">
           <div className="kd-turn-stick">
-            {t.user && (
+            {(t.user || mine.length > 0) && (
               <div className="kd-turn-words">
                 <h3 className="kd-sr-only">You</h3>
-                {message(t.user)}
+                {t.user && message(t.user)}
                 {mine.map(message)}
               </div>
             )}

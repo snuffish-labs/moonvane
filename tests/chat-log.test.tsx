@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { STEERED_FLAG, TURN_FLAG } from "@moonvane/core/protocol";
+import { BASH_FLAG, STEERED_FLAG, TURN_FLAG } from "@moonvane/core/protocol";
 import type { MessagePart, UIMessage } from "@tanstack/ai";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -35,9 +35,13 @@ function log(props: Partial<Parameters<typeof ChatLog>[0]> = {}) {
   return { ...view, ...handlers };
 }
 
-/** Each row's two sides as text: yours, then Claude's. */
-const rows = () =>
-  [...document.querySelectorAll(".kd-turn")].map((row) => [...row.children].map((side) => side.textContent));
+const withoutActions = (side: Element) => {
+  const copy = side.cloneNode(true) as Element;
+  for (const actions of copy.querySelectorAll(".kd-mine-actions")) actions.remove();
+  return copy.textContent;
+};
+/** Each row's two sides as text, without Rewind and Copy: yours, then Claude's. */
+const rows = () => [...document.querySelectorAll(".kd-turn")].map((row) => [...row.children].map(withoutActions));
 
 describe("phaseOf", () => {
   it("says what Claude is doing from the newest part", () => {
@@ -48,6 +52,13 @@ describe("phaseOf", () => {
     expect(phaseOf([claude("a", [described])], new Map(), 0)).toBe("Running the tests");
     expect(phaseOf([claude("a", [said("Hi")])], new Map(), 0)).toBe("Writing");
     expect(phaseOf([claude("a", [said("Hi")])], new Map(), 3000)).toBe("Finishing up");
+  });
+
+  it("names the call still running when one beside it is done", () => {
+    const read: MessagePart = { ...bash, id: "r", name: "Read" };
+    const readDone: MessagePart = { type: "tool-result", toolCallId: "r", content: "ok", state: "complete" };
+    const results = new Map([["r", "done" as const]]);
+    expect(phaseOf([claude("a", [read, bash, readDone])], results, 0)).toBe("Running Bash");
   });
 
   it("writes elapsed time as seconds, then minutes and seconds", () => {
@@ -128,7 +139,18 @@ describe("ChatLog", () => {
   it("puts a message sent into the running turn on your side of that turn", () => {
     const steered = { ...you("s", "Also this"), metadata: { [STEERED_FLAG]: true } };
     log({ messages: [you("u", "Go"), claude("a", [said("Hm")]), steered, claude("a2", [said("Both")])] });
-    expect(rows()[0]).toEqual(["YouGoRewind to hereAlso thisRewind to here", "ClaudeHmBothPreview"]);
+    expect(rows()[0]).toEqual(["YouGoAlso this", "ClaudeHmBothPreview"]);
+  });
+
+  it("puts what a ! command printed under it on your side", () => {
+    const result = { command: "ls", output: "a.txt", exitCode: 0, timedOut: false };
+    const printed: UIMessage = { id: "b", role: "system", parts: [said("a.txt")], metadata: { [BASH_FLAG]: result } };
+    log({ messages: [you("u", "! ls"), printed] });
+    expect(rows()[0]).toEqual(["You! lsa.txt", ""]);
+    cleanup();
+    // A trimmed log can start with the output alone.
+    log({ messages: [printed] });
+    expect(rows()[0]).toEqual(["Youa.txt", ""]);
   });
 
   it("folds your message to its first paragraph, and opens the rest", () => {

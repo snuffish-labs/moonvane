@@ -84,6 +84,37 @@ export function cartHello(now: number, running: boolean) {
     ),
     { id: "a3", role: "assistant", parts: last },
   ];
+  return hello(messages, running);
+}
+
+/** What the session says on connecting for the board of your side: your words, a failed command and a reply. */
+export function yoursHello(...more: UIMessage[]) {
+  const mine = (id: string, text: string): UIMessage => ({ id, role: "user", parts: [said(text)] });
+  return hello([
+    mine("u1", "Fix it properly now. Round once, on the order, not on every line."),
+    mine("u2", "! npm run lint"),
+    printed("o2", "src/cart/vat.ts:12\n'round' is never used", 1),
+    {
+      id: "a2",
+      role: "assistant",
+      parts: call("mcp__moonvane__surface_open", {
+        dsl: 'surface "receipt" title="Receipt, before and after" {}',
+      }),
+    },
+    mine("u3", 'reply "receipt" {\n  note "After is right. Ship it."\n}'),
+    ...more,
+  ]);
+}
+
+/** What a `! <cmd>` printed. */
+export const printed = (id: string, output: string, exitCode: number): UIMessage => ({
+  id,
+  role: "system",
+  parts: [said(output)],
+  metadata: { vcBash: { command: "npm run lint", output, exitCode, timedOut: false } },
+});
+
+function hello(messages: UIMessage[], busy = false) {
   return {
     type: "hello",
     context: { cwd: "/Users/me/work/shop-web", forkOf: null, sessionId: null },
@@ -92,7 +123,7 @@ export function cartHello(now: number, running: boolean) {
     messages,
     cards: [],
     openScreens: [],
-    busy: running,
+    busy,
     handover: null,
     stopped: false,
   };
