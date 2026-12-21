@@ -1,4 +1,4 @@
-import { type KeyboardEvent, useRef, useState } from "react";
+import { type KeyboardEvent, useEffect, useRef, useState } from "react";
 import { typing } from "../keys.js";
 
 /** What a pull request's review moves to by key (plan RX13, decision 0038). */
@@ -24,6 +24,9 @@ const MOTIONS: Record<string, Motion> = {
   zc: { to: "fold", open: false },
   zo: { to: "fold", open: true },
 };
+
+/** Keys that only change the next one. */
+const MODIFIERS = new Set(["Shift", "Alt", "Meta", "Control"]);
 
 /** The keys that start a motion of two. */
 const PREFIXES = new Set(["]", "[", "g", "z"]);
@@ -81,7 +84,7 @@ function end(diffs: HTMLElement, to: "top" | "bottom"): string | null {
     return `Top of ${path}`;
   }
   // Its last line, from that line's +; a file whose rows aren't drawn yet ends at its last hunk's head.
-  const last = [...file.querySelectorAll<HTMLElement>(".kd-review-add, .kd-review-hunk-head")].at(-1) ?? file;
+  const last = [...file.querySelectorAll<HTMLElement>("button.kd-review-add, .kd-review-hunk-head")].at(-1) ?? file;
   last.focus();
   return `Bottom of ${path}`;
 }
@@ -104,6 +107,13 @@ function fold(diffs: HTMLElement, open: boolean, onFold: (f: Fold) => void): str
   return `change ${heads.indexOf(head) + 1} of ${heads.length} ${open ? "unfolded" : "folded"}`;
 }
 
+/** A key no motion reads: with ⌘ or Ctrl, typed in a field, or in a sheet over the review, which keeps its keys. */
+function notMotion(e: KeyboardEvent): boolean {
+  // Some Mac layouts (Swerty) type [ and ] with Option.
+  const other = e.metaKey || e.ctrlKey || (e.altKey && !"[]".includes(e.key));
+  return other || typing(e.target) || (e.target as Element).closest('[role="dialog"]') !== null;
+}
+
 /**
  * The review's motions, read from its keys on Files: in the files, the moves and folds over the diffs; in Chapters,
  * ]] and [[. `keys` puts them before the review's other keys, which get every key that ends no motion; `shut` is the
@@ -111,6 +121,8 @@ function fold(diffs: HTMLElement, open: boolean, onFold: (f: Fold) => void): str
  */
 export function useMotions(props: {
   diffs: () => HTMLElement | null;
+  /** Which diff is loaded: another push range or head has other hunks, so the folds start over. */
+  diff: string;
   /** Whether the review shows its Files tab, where the motions act; elsewhere, as in Threads, [ and ] are not theirs. */
   onFiles: boolean;
   lens: "files" | "chapters";
@@ -120,6 +132,8 @@ export function useMotions(props: {
 }) {
   const pending = useRef("");
   const [shut, setShut] = useState<ReadonlyMap<string, ReadonlySet<number>>>(new Map());
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a new diff is why the folds start over.
+  useEffect(() => setShut(new Map()), [props.diff]);
   const onFold = ({ path, hunk, open }: Fold) => {
     const next = new Set(shut.get(path));
     if (open) next.delete(hunk);
@@ -138,7 +152,9 @@ export function useMotions(props: {
     return end(diffs, motion.to);
   };
   const onKey = (e: KeyboardEvent): boolean => {
-    if (!props.onFiles || e.metaKey || e.ctrlKey || e.altKey || typing(e.target)) {
+    // Shift for G, or Option for a bracket, pressed alone keeps the motion begun.
+    if (MODIFIERS.has(e.key)) return false;
+    if (!props.onFiles || notMotion(e)) {
       pending.current = "";
       return false;
     }

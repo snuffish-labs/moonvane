@@ -432,6 +432,7 @@ export function PullReview({
   const { lens, listed } = lensOf;
   const motions = useMotions({
     diffs: () => root.current?.querySelector(".kd-review-diffs") ?? null,
+    diff: `${key}@${head} ${rangeKey(range)}`,
     onFiles: tab === "files",
     lens,
     wrap,

@@ -2658,6 +2658,8 @@ describe("moving through a review by motions (RX13)", () => {
     expect(head("src/pay.ts", 1)?.textContent).toContain("hunk 2 of 2 · folded");
     expect(at()).toBe(head("src/pay.ts", 1));
     expect(landed()).toBe("change 2 of 3 folded");
+    // Its lines go, but the thread on line 20 stays, under the head.
+    expect(within(file).getByRole("region", { name: "Thread 7" })).toBeTruthy();
     keys("z", "o");
     expect(file.textContent).toContain("new log");
     expect(landed()).toBe("change 2 of 3 unfolded");
@@ -2665,14 +2667,23 @@ describe("moving through a review by motions (RX13)", () => {
 
   it("keeps the keys of a motion from the window's own keys, such as f for hints", async () => {
     const { keys } = await open(false);
-    const reached = vi.fn();
+    const seen: string[] = [];
+    const reached = (e: KeyboardEvent) => seen.push(e.key);
     window.addEventListener("keydown", reached);
     try {
       keys("]", "f");
-      expect(reached).not.toHaveBeenCalled();
+      expect(seen).toEqual([]);
+      // Option types the brackets on some Mac layouts, and Option or Shift pressed alone keeps the motion begun.
+      const on = document.activeElement ?? document.body;
+      fireEvent.keyDown(on, { key: "Alt", altKey: true });
+      fireEvent.keyDown(on, { key: "]", altKey: true });
+      fireEvent.keyDown(document.activeElement ?? on, { key: "Shift", shiftKey: true });
+      keys("c");
+      expect(document.activeElement?.classList.contains("kd-review-hunk-head")).toBe(true);
+      expect(seen).toEqual(["Alt", "Shift"]);
       // A key that ends no motion is the window's as before.
       keys("q");
-      expect(reached).toHaveBeenCalledTimes(1);
+      expect(seen).toEqual(["Alt", "Shift", "q"]);
     } finally {
       window.removeEventListener("keydown", reached);
     }

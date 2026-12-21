@@ -402,7 +402,10 @@ type FileDiffProps = {
   revert?: (hunk: Hunk) => Promise<void>;
   /** Old and new side by side instead of one column. */
   split: boolean;
-  /** The hunks folded to their head, by their place in the file (zc in a pull request's review). */
+  /**
+   * The hunks folded to their head, by their place in the file (zc in a pull request's review): their lines go, and
+   * what shows under them (threads, drafts, suggestions) stays, under the head.
+   */
   shut?: ReadonlySet<number> | undefined;
   /** What else the file's header holds after its name, such as a pull request's counts and Viewed. */
   head?: ReactNode;
@@ -658,7 +661,10 @@ export function FileDiffView(props: FileDiffProps) {
                   {reverting.message}
                 </p>
               )}
-              {shut?.has(i) ? null : drawn ? (
+              {shut?.has(i) ? (
+                // biome-ignore lint/suspicious/noArrayIndexKey: a line's place in its hunk is its identity.
+                h.lines.map((l, j) => <Fragment key={j}>{notes(l)}</Fragment>)
+              ) : drawn ? (
                 rows(h.lines, "line", h)
               ) : (
                 // Holds the rows' height until they are drawn, so the scrollbar and jumps stay where they will be.
