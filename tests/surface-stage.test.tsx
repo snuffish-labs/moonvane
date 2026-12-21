@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { SurfaceBroker } from "@moonvane/core";
 import { extractSurfaceSummary, parseAndValidateSurface } from "@moonvane/dsl";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
@@ -165,22 +166,22 @@ describe("SurfaceStore state snapshot and pinning", () => {
     expect(listener).toHaveBeenCalledTimes(1);
   });
 
-  it("moves a surface to the pinned dock and back with togglePin, but never an inline one", () => {
+  it("moves a surface to the pinned dock and back, but never an inline one", () => {
     const store = storeWith(surface("a", "stage", 1), surface("b", "stage", 2), surface("c", "inline", 3));
     expect(store.getSnapshot().activeId).toBe("a");
 
-    store.togglePin("a");
+    store.pin("a");
     expect(store.getSnapshot()).toMatchObject({ activeId: "b", activePinnedId: "a" });
     expect(ids(store.getSnapshot().pinned)).toEqual(["a"]);
     expect(ids(store.getSnapshot().stage)).toEqual(["b"]);
 
-    store.togglePin("a");
+    store.unpin("a");
     expect(store.getSnapshot()).toMatchObject({ activeId: "a", activePinnedId: null });
     expect(ids(store.getSnapshot().stage)).toEqual(["a", "b"]);
 
     const listener = vi.fn();
     store.subscribe(listener);
-    store.togglePin("c");
+    store.pin("c");
     expect(listener).not.toHaveBeenCalled();
     expect(ids(store.getSnapshot().pinned)).toEqual([]);
     expect(ids(store.getSnapshot().inline)).toEqual(["c"]);
@@ -427,6 +428,28 @@ describe("SurfaceStage, InlineSurfaceList, and the session view", () => {
     rerender(<SurfaceStage store={store} onReply={() => undefined} onAction={() => undefined} />);
     expect(screen.getByText("Only failures shown")).toBeTruthy();
     expect(screen.getByText(/rev 2/)).toBeTruthy();
+  });
+
+  it("shows a patch's new nodes under the ids main gave them, while another surface streams", async () => {
+    const store = new SurfaceStore();
+    // Each chunk crosses the process as JSON.
+    const broker = new SurfaceBroker({ onChunk: (c) => store.applyChunk(JSON.parse(JSON.stringify(c))) });
+    await broker.open({ dsl: 'surface "s" title="S" wait=false { vstack id="v" { text id="old" "a"; text "b" } }' });
+    store.applyChunk({ type: "TOOL_CALL_START", toolCallId: "tc", toolCallName: "surface_open" });
+    store.applyChunk({ type: "TOOL_CALL_ARGS", toolCallId: "tc", delta: '{"dsl":"surface \\"next\\" { text \\"Dra' });
+
+    broker.patch('patch "s" { remove @old; append @v { text id="named" "c"; text "d" } }');
+    const shown = store.getSnapshot().open[0]?.surface;
+    expect(shown).toEqual(broker.snapshot()[0]?.surface);
+    expect(store.getSnapshot().streaming?.surfaceId).toBe("next");
+
+    expect(broker.patch('patch "s" { set @named.tone loud }').ok).toBe(false);
+    expect(store.getSnapshot().open[0]).toMatchObject({ rev: 2, surface: shown });
+
+    if (!shown) throw new Error("the store has no surface");
+    render(<SurfaceRenderer surface={shown} />);
+    const idOf = (text: string) => screen.getByText(text).closest("[data-node-id]")?.getAttribute("data-node-id");
+    expect([idOf("b"), idOf("c"), idOf("d")]).toEqual(["v.text-1", "named", "v.text-2"]);
   });
 
   it("collapses answered inline surfaces into an expandable decision pill", () => {
@@ -684,7 +707,7 @@ describe("SurfaceStage, InlineSurfaceList, and the session view", () => {
     expect(pane.scrollTop).toBe(180);
   });
 
-  it("auto-docks slot=pane alongside primary stage and supports pin, unpin, collapse, and toggle-pin command", () => {
+  it("auto-docks slot=pane alongside primary stage and supports pin, unpin and collapse", () => {
     const store = new SurfaceStore();
     const monitor = makeItem(
       `surface "ci-pane" title="CI Monitor" slot=pane wait=false { text "4 of 5 checks" }`,
