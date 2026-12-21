@@ -438,12 +438,6 @@ export class SurfaceStore {
     ]);
   }
 
-  /** Toggles pinned state for an open non-inline surface. */
-  togglePin(id: string): void {
-    if (this.snap.pinnedIds.has(id)) this.unpin(id);
-    else this.pin(id);
-  }
-
   /** Clears all open surfaces, streaming previews, and history (e.g. on thread switch). */
   reset(): void {
     this.clearCoalesceTimer();

@@ -109,8 +109,9 @@ broker.
   pills once resolved.
 - **Pinned dock.** A `slot=pane` surface docks in `PinnedSurfaceDock`, under the primary stage surface, so a monitor
   stays in view while Claude asks something else. With no stage surface open, the pinned surface takes the whole
-  stage. Pin, in a stage surface's header, docks it; Unpin moves it back to the stage tabs, and the ⌘K command Pin or
-  unpin active surface does either. `SurfaceStore` (`src/renderer/session/surface-store.ts`) remembers the user's
+  stage. Pin, in a stage surface's header, docks it; Unpin moves it back to the stage tabs. In ⌘K,
+  Pin active surface docks the surface the stage shows and Unpin pinned surface moves back the one the dock shows, so
+  each works while both are open. `SurfaceStore` (`src/renderer/session/surface-store.ts`) remembers the user's
   choice for as long as the surface is open. Collapse folds the dock to its header. While it is expanded, a divider
   between the two drags, or moves a twentieth with ↑ and ↓ when focused, and stays between 15% and 85%; the stage
   and the dock then scroll on their own. In a session view narrower than 780px the divider goes and the stage scrolls

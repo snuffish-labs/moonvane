@@ -49,16 +49,16 @@ function handleSessionSurfaceCommand(
     const next = snap.stage[(idx + 1) % snap.stage.length];
     if (next) client.surfaces.select(next.id);
     setStageHidden(false);
-  } else if (cmd.kind === "toggle-pin") {
-    const snap = client.surfaces.getSnapshot();
-    const targetId =
-      (snap.activeId && snap.stage.some((s) => s.id === snap.activeId) ? snap.activeId : snap.stage[0]?.id) ??
-      snap.activePinnedId ??
-      snap.pinned[0]?.id;
-    if (targetId) {
-      client.surfaces.togglePin(targetId);
-      setStageHidden(false);
-    }
+  } else if (cmd.kind === "pin") {
+    const { activeId } = client.surfaces.getSnapshot();
+    if (!activeId) return;
+    client.surfaces.pin(activeId);
+    setStageHidden(false);
+  } else if (cmd.kind === "unpin") {
+    const { activePinnedId } = client.surfaces.getSnapshot();
+    if (!activePinnedId) return;
+    client.surfaces.unpin(activePinnedId);
+    setStageHidden(false);
   }
 }
 
