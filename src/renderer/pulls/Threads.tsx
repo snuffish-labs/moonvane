@@ -1,5 +1,5 @@
-import type { PostSettle, PullIteration, PullThread, PushRange, PushRead } from "@kladler/azure-devops/protocol";
-import type { FileDiff } from "@kladler/core";
+import type { PostSettle, PullIteration, PullThread, PushRange, PushRead } from "@moonvane/azure-devops/protocol";
+import type { FileDiff } from "@moonvane/core";
 import { type KeyboardEvent, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "../../ui/components/Button.js";
 import { Code, DiffLine } from "../../ui/components/Diff.js";

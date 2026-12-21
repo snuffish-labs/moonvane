@@ -1,7 +1,7 @@
 // How big a pull request is, as the inbox's rows show it (board V-PRs: "+312 −48 · 9 files"): the latest iteration's
 // changed files, and their lines added and removed from Azure DevOps's own line diff.
 
-import { isObject } from "@kladler/core/json-file";
+import { isObject } from "@moonvane/core/json-file";
 import { type IterationChange, iterationChanges, latestIteration, type PullRef, postJson, repoUrl } from "./get.js";
 import type { PullStats } from "./protocol.js";
 

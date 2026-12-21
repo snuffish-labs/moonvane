@@ -1,12 +1,12 @@
 {
-  "name": "@kladler/dsl",
+  "name": "@moonvane/dsl",
   "version": "0.1.0",
   "private": true,
   "type": "module",
   "description": "Klådler's surface DSL: streaming parser, 28-primitive validator, bounded expressions, AST patches/mixing, and reply codec.",
   "exports": {
     ".": {
-      "@kladler/source": "./src/index.ts",
+      "@moonvane/source": "./src/index.ts",
       "default": "./dist/index.js"
     }
   },

@@ -1,7 +1,7 @@
 // The menu-bar answer panel's page (plan M2, N3b2): a third entry of Klådler's renderer build, served as
 // app://kladler/panel.html.
 
-import type { NewComment } from "@kladler/azure-devops/protocol";
+import type { NewComment } from "@moonvane/azure-devops/protocol";
 import { StrictMode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import "../../ui/fonts.js";

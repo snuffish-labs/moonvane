@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { EventEmitter } from "node:events";
-import { connectHostPort, SessionHub } from "@kladler/core";
-import type { HostPort, TabPort } from "@kladler/core/pool";
+import { connectHostPort, SessionHub } from "@moonvane/core";
+import type { HostPort, TabPort } from "@moonvane/core/pool";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   createSession,
@@ -439,7 +439,7 @@ describe("dialSessionPort", () => {
 
   function setupBridge() {
     connects.length = 0;
-    (window as { kladler?: unknown }).kladler = { connect: (id?: string) => void connects.push(id) };
+    (window as { moonvane?: unknown }).moonvane = { connect: (id?: string) => void connects.push(id) };
   }
 
   /** What the preload does with main's port. jsdom's window.postMessage sets neither source nor origin, so dispatch. */
@@ -448,7 +448,7 @@ describe("dialSessionPort", () => {
     channels.push(ch);
     window.dispatchEvent(
       new MessageEvent("message", {
-        data: { type: "kladler:session-port", sessionId, port: ch.port1 },
+        data: { type: "moonvane:session-port", sessionId, port: ch.port1 },
         origin,
         source: window,
       }),
@@ -473,7 +473,7 @@ describe("dialSessionPort", () => {
       ch.port1.close();
       ch.port2.close();
     }
-    delete (window as { kladler?: unknown }).kladler;
+    delete (window as { moonvane?: unknown }).moonvane;
   });
 
   it("asks main for each session's port and hands each port to the socket that asked for it", async () => {
@@ -573,7 +573,7 @@ describe("dialSessionPort", () => {
     await Promise.resolve();
     window.dispatchEvent(
       new MessageEvent("message", {
-        data: { type: "kladler:session-port", sessionId: "a", port: null },
+        data: { type: "moonvane:session-port", sessionId: "a", port: null },
         origin: location.origin,
         source: window,
       }),

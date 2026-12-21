@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import "./setup-ui-sdk.js";
-import { EMPTY_USAGE, type UsageInfo } from "@kladler/core/protocol";
+import { EMPTY_USAGE, type UsageInfo } from "@moonvane/core/protocol";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { LimitBanner } from "../src/renderer/usage/LimitBanner.js";

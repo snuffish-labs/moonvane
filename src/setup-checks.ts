@@ -19,18 +19,18 @@ export type SetupFacts = {
   exists: (path: string) => boolean;
   /** Reads the subscription token the sessions use, or throws why it can't. */
   loadToken: () => unknown;
-  /** Klådler's session host module (`@kladler/core/dist/session/session-host.js`). */
+  /** Klådler's session host module (`@moonvane/core/dist/session/session-host.js`). */
   sessionHost: string;
   notifications: boolean;
   notificationsSupported: boolean;
   dockBadge: boolean;
 };
 
-/** The Claude Code that sessions run: KLADLER_CLAUDE, VC_CLAUDE, ~/.local/bin/claude, then PATH. */
+/** The Claude Code that sessions run: MOONVANE_CLAUDE, VC_CLAUDE, ~/.local/bin/claude, then PATH. */
 function claudeFound({ env, home, exists }: SetupFacts): boolean {
   const onPath = (name: string) =>
     (env.PATH ?? "").split(delimiter).some((dir) => dir !== "" && exists(join(dir, name)));
-  const override = env.KLADLER_CLAUDE ?? env.VC_CLAUDE;
+  const override = env.MOONVANE_CLAUDE ?? env.VC_CLAUDE;
   if (override) return override.includes(sep) ? exists(override) : onPath(override);
   return exists(join(home, ".local", "bin", "claude")) || onPath("claude");
 }
@@ -40,7 +40,7 @@ function claudeCheck(facts: SetupFacts): SetupCheck {
     return {
       ok: false,
       label: "Claude Code not found",
-      detail: "Install Claude Code (it goes in ~/.local/bin), or point KLADLER_CLAUDE at it.",
+      detail: "Install Claude Code (it goes in ~/.local/bin), or point MOONVANE_CLAUDE at it.",
     };
   }
   try {

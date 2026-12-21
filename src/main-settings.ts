@@ -3,10 +3,10 @@
 
 import { existsSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
-import { inboxRepos, neverReadChange } from "@kladler/azure-devops";
-import type { InboxPull } from "@kladler/azure-devops/protocol";
-import { recentFolders } from "@kladler/core/history";
-import type { StoredSession } from "@kladler/core/protocol";
+import { inboxRepos, neverReadChange } from "@moonvane/azure-devops";
+import type { InboxPull } from "@moonvane/azure-devops/protocol";
+import { recentFolders } from "@moonvane/core/history";
+import type { StoredSession } from "@moonvane/core/protocol";
 import {
   claudeChangeOf,
   readClaudeDefaults,

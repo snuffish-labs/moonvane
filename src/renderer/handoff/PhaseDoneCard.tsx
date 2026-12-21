@@ -107,7 +107,7 @@ export function PhaseDoneCard(props: {
  * ends. Keep going here and Compact instead put this phase's card away; the next phase brings its own.
  */
 export function PhaseDoneFor(props: {
-  /** Main's checks of the session's phases (`kladler.plan.onPhaseDone`); returns an unsubscribe. */
+  /** Main's checks of the session's phases (`moonvane.plan.onPhaseDone`); returns an unsubscribe. */
   watch: (fn: (done: PhaseDone | null) => void) => () => void;
   onWrite: () => void;
   onCompact: () => void;

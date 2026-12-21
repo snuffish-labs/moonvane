@@ -4,7 +4,7 @@
 // again for that push until Klådler restarts. No Electron import: main passes in how one pull request is read.
 
 import { rename } from "node:fs/promises";
-import { isObject, readJsonFile, writeJsonAtomic } from "@kladler/core/json-file";
+import { isObject, readJsonFile, writeJsonAtomic } from "@moonvane/core/json-file";
 import { type FirstRead, firstReadOf } from "./first-read.js";
 import type { GroupedPull as Grouped } from "./inbox.js";
 import type { FirstReadState, Pull } from "./protocol.js";

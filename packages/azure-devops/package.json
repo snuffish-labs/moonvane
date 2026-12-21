@@ -1,16 +1,16 @@
 {
-  "name": "@kladler/azure-devops",
+  "name": "@moonvane/azure-devops",
   "version": "0.1.0",
   "private": true,
   "type": "module",
   "description": "Klådler's Azure DevOps feature: the sign-in, the sync process and the PR inbox, reviews and fixes main runs.",
   "exports": {
     ".": {
-      "@kladler/source": "./src/index.ts",
+      "@moonvane/source": "./src/index.ts",
       "default": "./dist/index.js"
     },
     "./protocol": {
-      "@kladler/source": "./src/protocol.ts",
+      "@moonvane/source": "./src/protocol.ts",
       "default": "./dist/protocol.js"
     }
   },
@@ -20,6 +20,6 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@kladler/core": "0.1.0"
+    "@moonvane/core": "0.1.0"
   }
 }

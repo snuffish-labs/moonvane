@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import type { PullThread } from "@kladler/azure-devops/protocol";
+import type { PullThread } from "@moonvane/azure-devops/protocol";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { ComponentProps } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";

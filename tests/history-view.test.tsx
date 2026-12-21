@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import type { SessionMatch, StoredSession } from "@kladler/core/protocol";
+import type { SessionMatch, StoredSession } from "@moonvane/core/protocol";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { HistoryBridge, PastDecision, PastScreen, PastSession } from "../src/ipc.js";

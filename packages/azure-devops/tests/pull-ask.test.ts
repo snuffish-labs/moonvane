@@ -1,4 +1,4 @@
-import { type ReadQuery, runReadOnly } from "@kladler/core/read-only";
+import { type ReadQuery, runReadOnly } from "@moonvane/core/read-only";
 import { describe, expect, it } from "vitest";
 import {
   answerOf,

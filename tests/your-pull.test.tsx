@@ -9,8 +9,8 @@ import type {
   PostReply,
   PullThread,
   ThreadSuggestion,
-} from "@kladler/azure-devops/protocol";
-import type { FileDiff } from "@kladler/core";
+} from "@moonvane/azure-devops/protocol";
+import type { FileDiff } from "@moonvane/core";
 import { fixMessage } from "../src/renderer/pulls/fix-message.js";
 import { PullsView } from "../src/renderer/pulls/PullsView.js";
 import { reReviewDraft } from "../src/renderer/pulls/re-review.js";
@@ -642,9 +642,9 @@ describe("opening your own pull request sees its comments (plan M6, YP8)", () =>
 
   it("opens Your PR card places, comment path:line links, and Files headers in Antigravity when a checkout is mapped", async () => {
     const openFile = vi.fn(async () => undefined);
-    const prev = (window as unknown as { kladler?: unknown }).kladler;
+    const prev = (window as unknown as { moonvane?: unknown }).moonvane;
     const stubCheckouts = (checkouts: Record<string, string>) => {
-      (window as unknown as { kladler?: unknown }).kladler = {
+      (window as unknown as { moonvane?: unknown }).moonvane = {
         pulls: {
           openFile,
           onRepoCheckouts: (fn: (map: Record<string, string>) => void) => {
@@ -687,7 +687,7 @@ describe("opening your own pull request sees its comments (plan M6, YP8)", () =>
       fireEvent.click(await screen.findByRole("button", { name: "Open in Antigravity: src/AdminTable.tsx" }));
       expect(openFile).toHaveBeenLastCalledWith("contoso/r-web-shop", "src/AdminTable.tsx", 48);
     } finally {
-      (window as unknown as { kladler?: unknown }).kladler = prev;
+      (window as unknown as { moonvane?: unknown }).moonvane = prev;
     }
   });
 });

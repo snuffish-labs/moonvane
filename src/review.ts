@@ -11,7 +11,7 @@ import {
   revertHunk,
   snapshot,
   withGenerated,
-} from "@kladler/core/diff";
+} from "@moonvane/core/diff";
 import { sessionEditorLink } from "./editor.js";
 
 /** This turn, Since my review, Whole session, or Branch vs main. */

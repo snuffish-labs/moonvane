@@ -2,17 +2,17 @@
 
 import { realpathSync, statSync } from "node:fs";
 import { extname, isAbsolute, join, resolve } from "node:path";
-import { PERMISSION_MODES, type PermissionMode } from "@kladler/core/protocol";
+import { PERMISSION_MODES, type PermissionMode } from "@moonvane/core/protocol";
 import { MODELS } from "./claude-settings.js";
 import type { SessionStart } from "./sessions.js";
 
 /**
- * `@kladler/core`'s built package folder: in a packaged app, staged under `resources/core/node_modules/@kladler/core`;
+ * `@moonvane/core`'s built package folder: in a packaged app, staged under `resources/core/node_modules/@moonvane/core`;
  * else this repository's `packages/core` (`npm run core:build`).
  */
 export function coreHome(kladlerRoot: string, packagedResources: string | null): string {
   return packagedResources
-    ? join(packagedResources, "core", "node_modules", "@kladler", "core")
+    ? join(packagedResources, "core", "node_modules", "@moonvane", "core")
     : resolve(kladlerRoot, "packages", "core");
 }
 
@@ -30,7 +30,7 @@ export function devOpsSyncPath(kladlerRoot: string, packagedResources: string | 
 }
 
 /**
- * Claude's read-only host process: in a packaged app, inside the staged `@kladler/core` package; else this
+ * Claude's read-only host process: in a packaged app, inside the staged `@moonvane/core` package; else this
  * repository's build of core (`npm run core:build`).
  */
 export function readOnlyHost(kladlerRoot: string, packagedResources: string | null): string {

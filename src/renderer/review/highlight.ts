@@ -1,7 +1,7 @@
 // Syntax colours from Shiki (decisions 0024, 0032): dispatches tokenization to a Web Worker with an in-memory LRU
 // cache, hunk-first progressive highlighting for diffs, and debounced updates for streaming blocks.
 
-import type { FileDiff, DiffLine as Line } from "@kladler/core";
+import type { FileDiff, DiffLine as Line } from "@moonvane/core";
 import { useEffect, useRef, useState } from "react";
 import type { WorkerRequest, WorkerResponse } from "./highlight.worker.js";
 import { grammarOfFence, languageOf, type Token } from "./highlight-lang.js";

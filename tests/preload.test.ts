@@ -3,7 +3,7 @@ import { stripTypeScriptTypes } from "node:module";
 import { resolve } from "node:path";
 import { runInThisContext } from "node:vm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { KladlerBridge } from "../src/ipc.js";
+import type { MoonVaneBridge } from "../src/ipc.js";
 
 type Listener = (event: unknown, ...args: unknown[]) => void;
 
@@ -41,7 +41,7 @@ function loadPreload() {
   const pending = new Map<string, Deferred[]>();
   const invokeCalls: { channel: string; args: unknown[] }[] = [];
   let exposedName: string | null = null;
-  let bridge: KladlerBridge | null = null;
+  let bridge: MoonVaneBridge | null = null;
 
   const electron = {
     ipcRenderer: {
@@ -67,7 +67,7 @@ function loadPreload() {
       send: vi.fn(),
     },
     contextBridge: {
-      exposeInMainWorld(name: string, api: KladlerBridge) {
+      exposeInMainWorld(name: string, api: MoonVaneBridge) {
         exposedName = name;
         bridge = api;
       },
@@ -86,7 +86,7 @@ function loadPreload() {
 
   return {
     exposedName,
-    bridge: bridge as KladlerBridge,
+    bridge: bridge as MoonVaneBridge,
     invokeCalls,
     emit(channel: string, ...args: unknown[]) {
       for (const listener of [...(listeners.get(channel) ?? [])]) {
@@ -119,8 +119,8 @@ afterEach(() => {
 });
 
 describe("preload subscribe helpers", () => {
-  it("exposes the bridge on window.kladler and requires only electron", () => {
-    expect(env.exposedName).toBe("kladler");
+  it("exposes the bridge on window.moonvane and requires only electron", () => {
+    expect(env.exposedName).toBe("moonvane");
     expect(env.bridge).toBeDefined();
   });
 
@@ -129,73 +129,73 @@ describe("preload subscribe helpers", () => {
       name: "sessions",
       pushChannel: "sessions:changed",
       getChannel: "sessions:list",
-      start: (b: KladlerBridge, fn: (v: unknown) => void) => b.sessions(fn as never),
+      start: (b: MoonVaneBridge, fn: (v: unknown) => void) => b.sessions(fn as never),
     },
     {
       name: "needsYou.onEarlier",
       pushChannel: "needs-you:earlier",
       getChannel: "needs-you:earlier-get",
-      start: (b: KladlerBridge, fn: (v: unknown) => void) => b.needsYou.onEarlier(fn as never),
+      start: (b: MoonVaneBridge, fn: (v: unknown) => void) => b.needsYou.onEarlier(fn as never),
     },
     {
       name: "errors.onChange",
       pushChannel: "errors:changed",
       getChannel: "errors:get",
-      start: (b: KladlerBridge, fn: (v: unknown) => void) => b.errors.onChange(fn as never),
+      start: (b: MoonVaneBridge, fn: (v: unknown) => void) => b.errors.onChange(fn as never),
     },
     {
       name: "settings.onChange",
       pushChannel: "settings:changed",
       getChannel: "settings:get",
-      start: (b: KladlerBridge, fn: (v: unknown) => void) => b.settings.onChange(fn as never),
+      start: (b: MoonVaneBridge, fn: (v: unknown) => void) => b.settings.onChange(fn as never),
     },
     {
       name: "workspaces.on",
       pushChannel: "workspaces:changed",
       getChannel: "workspaces:list",
-      start: (b: KladlerBridge, fn: (v: unknown) => void, onError: (err: Error) => void) =>
+      start: (b: MoonVaneBridge, fn: (v: unknown) => void, onError: (err: Error) => void) =>
         b.workspaces.on(fn as never, onError),
     },
     {
       name: "pulls.onChange",
       pushChannel: "pulls:changed",
       getChannel: "pulls:get",
-      start: (b: KladlerBridge, fn: (v: unknown) => void, onError: (err: Error) => void) =>
+      start: (b: MoonVaneBridge, fn: (v: unknown) => void, onError: (err: Error) => void) =>
         b.pulls.onChange(fn as never, onError),
     },
     {
       name: "pulls.onComments",
       pushChannel: "pulls:comments-changed",
       getChannel: "pulls:comments",
-      start: (b: KladlerBridge, fn: (v: unknown) => void, onError: (err: Error) => void) =>
+      start: (b: MoonVaneBridge, fn: (v: unknown) => void, onError: (err: Error) => void) =>
         b.pulls.onComments(fn as never, onError),
     },
     {
       name: "onUsageWarning",
       pushChannel: "usage:warning-changed",
       getChannel: "usage:warning",
-      start: (b: KladlerBridge, fn: (v: unknown) => void, onError: (err: Error) => void) =>
+      start: (b: MoonVaneBridge, fn: (v: unknown) => void, onError: (err: Error) => void) =>
         b.onUsageWarning(fn as never, onError),
     },
     {
       name: "onHandoffAt",
       pushChannel: "handoff:at-changed",
       getChannel: "handoff:at",
-      start: (b: KladlerBridge, fn: (v: unknown) => void, onError: (err: Error) => void) =>
+      start: (b: MoonVaneBridge, fn: (v: unknown) => void, onError: (err: Error) => void) =>
         b.onHandoffAt(fn as never, onError),
     },
     {
       name: "onWorkingSpinner",
       pushChannel: "look:spinner-changed",
       getChannel: "look:spinner",
-      start: (b: KladlerBridge, fn: (v: unknown) => void, onError: (err: Error) => void) =>
+      start: (b: MoonVaneBridge, fn: (v: unknown) => void, onError: (err: Error) => void) =>
         b.onWorkingSpinner(fn as never, onError),
     },
     {
       name: "onVimKeys",
       pushChannel: "keys:vim-changed",
       getChannel: "keys:vim",
-      start: (b: KladlerBridge, fn: (v: unknown) => void, onError: (err: Error) => void) =>
+      start: (b: MoonVaneBridge, fn: (v: unknown) => void, onError: (err: Error) => void) =>
         b.onVimKeys(fn as never, onError),
     },
   ])("$name ignores a stale initial reply once a push arrives", async ({ pushChannel, getChannel, start }) => {
@@ -243,13 +243,13 @@ describe("preload subscribe helpers", () => {
       name: "plan.watch",
       pushChannel: "plan:changed",
       getChannel: "plan:get",
-      start: (b: KladlerBridge, id: string, fn: (v: unknown) => void) => b.plan.watch(id, fn as never),
+      start: (b: MoonVaneBridge, id: string, fn: (v: unknown) => void) => b.plan.watch(id, fn as never),
     },
     {
       name: "plan.onPhaseDone",
       pushChannel: "phase:done",
       getChannel: "phase:get",
-      start: (b: KladlerBridge, id: string, fn: (v: unknown) => void) => b.plan.onPhaseDone(id, fn as never),
+      start: (b: MoonVaneBridge, id: string, fn: (v: unknown) => void) => b.plan.onPhaseDone(id, fn as never),
     },
   ])(
     "$name ignores pushes for other sessions without suppressing the initial reply, and suppresses stale replies on a matching push",
@@ -432,21 +432,21 @@ describe("preload session:port forwarding", () => {
       const fresh = loadPreload();
       fresh.emitWithEvent("session:port", { ports: [fakePort] }, { sessionId: "2" });
       expect(postMessage).toHaveBeenLastCalledWith(
-        { type: "kladler:session-port", sessionId: "2", port: fakePort },
+        { type: "moonvane:session-port", sessionId: "2", port: fakePort },
         "app://kladler",
         [fakePort],
       );
 
       fresh.emitWithEvent("session:port", { ports: [] }, { sessionId: "2" });
       expect(postMessage).toHaveBeenLastCalledWith(
-        { type: "kladler:session-port", sessionId: "2", port: null },
+        { type: "moonvane:session-port", sessionId: "2", port: null },
         "app://kladler",
       );
 
       // Missing or invalid metadata safely normalizes sessionId to null.
       fresh.emitWithEvent("session:port", { ports: [] }, null);
       expect(postMessage).toHaveBeenLastCalledWith(
-        { type: "kladler:session-port", sessionId: null, port: null },
+        { type: "moonvane:session-port", sessionId: null, port: null },
         "app://kladler",
       );
     } finally {

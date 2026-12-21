@@ -1,6 +1,6 @@
 // Allow-listed host action dispatcher for DSL surfaces: open-file, open-review, and copy.
 
-import type { JsonValue } from "@kladler/dsl";
+import type { JsonValue } from "@moonvane/dsl";
 import type { HostActionVerb } from "../surface/primitives.js";
 
 export type HostActionHandlers = {
