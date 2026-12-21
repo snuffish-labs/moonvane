@@ -82,15 +82,17 @@ export function NarrowBar(props: {
   );
 }
 
-/** The walkthrough: beside the diffs, or below 960px over them while open. */
+/** The walkthrough: beside the diffs unless ⌘B hid it, or below 960px over them while open. */
 export function WalkSlot(props: {
   narrow: boolean;
   open: boolean;
+  /** ⌘B hid it beside the diffs; below 960px Files opens it instead. */
+  hidden: boolean;
   onClose: () => void;
   onLeave: () => void;
   children: ReactNode;
 }) {
-  if (!props.narrow) return props.children;
+  if (!props.narrow) return props.hidden ? null : props.children;
   if (!props.open) return null;
   return (
     <WalkOver onClose={props.onClose} onLeave={props.onLeave}>

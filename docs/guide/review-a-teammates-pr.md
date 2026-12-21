@@ -41,7 +41,7 @@ The review has four tabs. Tab and ⇧Tab step through them, unless you are typin
 | Tab | Shows |
 | --- | --- |
 | Overview | Claude's first read, where to look, what changed by chapter, a picture of what the pull request does, your review so far, policies and reviewers. **Start with the riskiest file** (↵) opens it. |
-| Files | Every changed file, in the order Claude suggests. |
+| Files | Every changed file as a tree, under Claude's chapters and then by folder. |
 | Threads | Every comment thread: open, resolved and your drafts. |
 | Iterations | The pushes, newest first, and what changed between two of them. |
 
@@ -54,16 +54,19 @@ its files.
 
 ## Read and comment
 
-![The Files tab: Claude's suggested order down the left, two suggested comments as dashed drafts with Add to my review, Edit and Discard, then the first file's diff with a teammate's thread under its line](images/pr-review.png#gh-dark-mode-only)
-![The Files tab: Claude's suggested order down the left, two suggested comments as dashed drafts with Add to my review, Edit and Discard, then the first file's diff with a teammate's thread under its line](images/pr-review-latte.png#gh-light-mode-only)
+![The Files tab: the file tree down the left, its first chapter open on its folder and file, two suggested comments as dashed drafts with Add to my review, Edit and Discard, then the first file's diff with a teammate's thread under its line](images/pr-review.png#gh-dark-mode-only)
+![The Files tab: the file tree down the left, its first chapter open on its folder and file, two suggested comments as dashed drafts with Add to my review, Edit and Discard, then the first file's diff with a teammate's thread under its line](images/pr-review-latte.png#gh-light-mode-only)
 
-1. Read each file and press V to mark it viewed. Long lines wrap at the pane's edge; W in a file, or its **Wrap**,
+1. Pick a file in the tree on the left to go to it. Claude's chapters come first, in the order to read them: click one to
+   open it and see its files by folder. A chapter's ring fills once you've viewed all its files, and a dot marks a file
+   Claude suggests a comment on. ⌘B hides the tree, so the diffs take the whole width, and shows it again.
+2. Read each file and press V to mark it viewed. Long lines wrap at the pane's edge; W in a file, or its **Wrap**,
    unwraps it. Generated files, such as migrations and lock files, wait folded in the **Generated** group at the end of
    the list, start folded in the diffs, and leave the viewed count ([decision 0037](../decisions/0037-generated-files.md)).
-2. Claude's suggested comments show under their lines as dashed drafts. Press N for the next one, then A to add it to
+3. Claude's suggested comments show under their lines as dashed drafts. Press N for the next one, then A to add it to
    your review, E to edit it first, or X to discard it.
-3. To write your own comment, press **+** beside a line. Teammates' threads show under their lines too.
-4. Press ⌘L to ask Claude about the pull request. Claude answers from the code and may suggest a comment, which you
+4. To write your own comment, press **+** beside a line. Teammates' threads show under their lines too.
+5. Press ⌘L to ask Claude about the pull request. Claude answers from the code and may suggest a comment, which you
    can add as a draft.
 
 Your drafts stay in Klådler until you post them, even after a restart. Nobody else sees them.
