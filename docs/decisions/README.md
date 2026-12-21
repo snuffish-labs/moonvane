@@ -42,6 +42,7 @@ the end of the [design base](../design/README.md#decisions-log) instead. How to 
 | [0033. Replace Visual Companion with native AG-UI + DSL surfaces](0033-agui-dsl-surfaces.md) | Accepted | 2026-12-19 |
 | [0034. A file Claude names by its absolute path opens wherever it is](0034-claude-opens-absolute-paths.md) | Accepted | 2026-12-21 |
 | [0035. Finish review replaces Post and the votes in a pull request's header](0035-finish-review.md) | Accepted | 2026-12-21 |
+| [0036. CI measures test coverage and fails under a floor per suite](0036-test-coverage-floors.md) | Accepted | 2026-12-21 |
 
 ## Adding a record
 
