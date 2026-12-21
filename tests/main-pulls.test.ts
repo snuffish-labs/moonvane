@@ -1,7 +1,7 @@
 import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { Inbox, InboxPull } from "@kladler/azure-devops/protocol";
+import type { Inbox, InboxPull } from "@moonvane/azure-devops/protocol";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ErrorBannerQueue } from "../src/error-banner.js";
 import { openLog } from "../src/log.js";

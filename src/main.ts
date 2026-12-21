@@ -9,12 +9,12 @@ import { homedir, release } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
-import { AzureDevOps, signInFile } from "@kladler/azure-devops";
-import type { InboxPull } from "@kladler/azure-devops/protocol";
-import { buildSdkEnv, checkClaudeAccount } from "@kladler/core/env";
-import { listHistory, recentFolders, sessionTitle } from "@kladler/core/history";
-import { askHost, type Host, type HostProcess } from "@kladler/core/host-ask";
-import type { HostMsg } from "@kladler/core/protocol";
+import { AzureDevOps, signInFile } from "@moonvane/azure-devops";
+import type { InboxPull } from "@moonvane/azure-devops/protocol";
+import { buildSdkEnv, checkClaudeAccount } from "@moonvane/core/env";
+import { listHistory, recentFolders, sessionTitle } from "@moonvane/core/history";
+import { askHost, type Host, type HostProcess } from "@moonvane/core/host-ask";
+import type { HostMsg } from "@moonvane/core/protocol";
 import {
   app,
   BrowserWindow,
@@ -182,12 +182,12 @@ let quitting = false;
 const gotSingleInstanceLock = app.requestSingleInstanceLock();
 if (!gotSingleInstanceLock) app.quit();
 
-/** `--dir <path>` or KLADLER_DIR. Everything after `--` goes to vc. */
+/** `--dir <path>` or MOONVANE_DIR. Everything after `--` goes to vc. */
 function projectDir(argv: string[]): string | null {
-  return dirFromArgv(argv, process.env.KLADLER_DIR);
+  return dirFromArgv(argv, process.env.MOONVANE_DIR);
 }
 
-/** Starts a session in `dir` from an OS entry point (Dock drop, Dock menu, or `kladler .` second instance). */
+/** Starts a session in `dir` from an OS entry point (Dock drop, Dock menu, or `moonvane .` second instance). */
 function openFolderInSession(dir: string): void {
   knownFolders.hand([dir]);
   if (process.platform === "darwin") app.focus({ steal: true });
@@ -370,7 +370,7 @@ function sessionsFor(host: string, extra: string[]): Sessions {
         serviceName: "kladler session",
         env: {
           ...process.env,
-          KLADLER_PAGE_ORIGIN: PAGE_ORIGIN,
+          MOONVANE_PAGE_ORIGIN: PAGE_ORIGIN,
         },
       });
     },

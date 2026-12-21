@@ -1,6 +1,6 @@
 // The palette's items (plan M2 P1): what ⌘K can jump to or run, and the search over them.
 
-import type { Inbox, InboxGroup } from "@kladler/azure-devops/protocol";
+import type { Inbox, InboxGroup } from "@moonvane/azure-devops/protocol";
 import { summaryOf, type Waiting } from "../../cards.js";
 import { fuzzyScore } from "../fuzzy.js";
 import { modKey } from "../keys.js";

@@ -1,5 +1,5 @@
 # Packaging (decision 0003): an ad-hoc signed macOS app and a Linux AppImage. `npm run package` builds Klådler,
-# stages @kladler/core's production dependencies (`npm run core:deps`), and runs electron-builder.
+# stages @moonvane/core's production dependencies (`npm run core:deps`), and runs electron-builder.
 appId: com.snuffish.kladler
 # ASCII productName avoids macOS NFD vs NFC helper path mismatch in Electron (issue 566); CFBundleDisplayName keeps Klådler.
 productName: Kladler
@@ -16,18 +16,18 @@ files:
   # Core's Agent SDK brings Claude Code for this platform, but main runs the user's own `claude`; core ships its copy.
   - "!node_modules/@anthropic-ai/claude-agent-sdk-*{,/**}"
   # The workspace packages are linked folders, which electron-builder packs whole; main needs only their build.
-  - "!node_modules/@kladler/*/{src,tests,tsconfig*.json,vitest.config.ts}{,/**}"
+  - "!node_modules/@moonvane/*/{src,tests,tsconfig*.json,vitest.config.ts}{,/**}"
 asar: true
 # Session and read-only hosts run from outside the asar, in a utilityProcess that main forks (plan 0d1).
 extraResources:
-  # @kladler/core, @kladler/dsl, and their production dependencies, staged from the workspace lockfile by `npm run core:deps`.
+  # @moonvane/core, @moonvane/dsl, and their production dependencies, staged from the workspace lockfile by `npm run core:deps`.
   - from: core-deps/node_modules
     to: core/node_modules
     filter:
       - "**/*"
       # The Agent SDK installs Claude Code for glibc and musl on Linux; the AppImage needs only glibc.
       - "!@anthropic-ai/claude-agent-sdk-linux-*-musl/**"
-  # The Azure DevOps sync, another utilityProcess (plan M3, R2). Its files import @kladler/core/json-file, so core's
+  # The Azure DevOps sync, another utilityProcess (plan M3, R2). Its files import @moonvane/core/json-file, so core's
   # built package is staged beside it below.
   - from: packages/azure-devops
     to: azure-devops
@@ -36,7 +36,7 @@ extraResources:
       - "!dist/**/*.map"
       - package.json
   - from: packages/core
-    to: azure-devops/node_modules/@kladler/core
+    to: azure-devops/node_modules/@moonvane/core
     filter:
       - dist/**
       - "!dist/**/*.map"

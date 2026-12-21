@@ -10,9 +10,9 @@ import {
   rangeOf,
   readReply,
   signInOf,
-} from "@kladler/azure-devops";
-import type { Inbox, InboxPull } from "@kladler/azure-devops/protocol";
-import { type AnswerMsg, answerMsgOf, type SurfaceReplyMsg, surfaceReplyMsgOf } from "@kladler/core/protocol";
+} from "@moonvane/azure-devops";
+import type { Inbox, InboxPull } from "@moonvane/azure-devops/protocol";
+import { type AnswerMsg, answerMsgOf, type SurfaceReplyMsg, surfaceReplyMsgOf } from "@moonvane/core/protocol";
 import { type ClaudeAccountStore, claudeTokenOf } from "./claude-token.js";
 import type { ErrorBannerQueue } from "./error-banner.js";
 import { FEEDBACK_REPO, fileIssue, ghToken, type IssueParts, sendFeedback } from "./feedback-issue.js";

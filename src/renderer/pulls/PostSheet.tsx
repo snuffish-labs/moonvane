@@ -1,7 +1,7 @@
 // Finish review (plan M3 slice 3, T3; RX5): your draft comments on a teammate's pull request and your vote, sent to
 // Azure DevOps in one go. Nothing reaches Azure DevOps before Post, and no vote is picked for you.
 
-import type { PostComment, PostOutcome, PostSettle, PostVote } from "@kladler/azure-devops/protocol";
+import type { PostComment, PostOutcome, PostSettle, PostVote } from "@moonvane/azure-devops/protocol";
 import { Dialog, DialogBackdrop, DialogContent } from "@ui-sdk/react/dialog";
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "@ui-sdk/react/menu";
 import { Radio, RadioGroup } from "@ui-sdk/react/radio";

@@ -64,7 +64,7 @@ function parseHostArgs(argv: readonly string[]): ParsedArgs {
 }
 
 function claudePath(env = process.env): string {
-  if (env.KLADLER_CLAUDE) return env.KLADLER_CLAUDE;
+  if (env.MOONVANE_CLAUDE) return env.MOONVANE_CLAUDE;
   if (env.VC_CLAUDE) return env.VC_CLAUDE;
   const local = join(homedir(), ".local", "bin", "claude");
   return existsSync(local) ? local : "claude";
@@ -342,14 +342,14 @@ async function runSessionInner(opts: SessionRunOpts, errOut: (s: string) => void
 function runStandalone(): void {
   const proc = process as NodeJS.Process & { parentPort?: HostPort };
   const parentPort = proc.parentPort;
-  const pageOrigin = proc.env.KLADLER_PAGE_ORIGIN;
+  const pageOrigin = proc.env.MOONVANE_PAGE_ORIGIN;
   if (!parentPort || !pageOrigin) {
     process.stderr.write("kladler: the session host runs only inside Klådler.\n");
     process.exit(1);
     return;
   }
-  const trustedEnv = proc.env.KLADLER_TRUSTED;
-  delete proc.env.KLADLER_TRUSTED;
+  const trustedEnv = proc.env.MOONVANE_TRUSTED;
+  delete proc.env.MOONVANE_TRUSTED;
   const tracked = trackTabPorts(parentPort);
   let stopFn: ((reason: string, exitCode?: number) => void) | null = null;
   installStopHandlers(process, (reason) => {

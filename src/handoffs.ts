@@ -5,7 +5,7 @@
 import { execFile } from "node:child_process";
 import { appendFile, mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join, relative } from "node:path";
-import type { Pull } from "@kladler/azure-devops/protocol";
+import type { Pull } from "@moonvane/azure-devops/protocol";
 import {
   askAnswerOf,
   type Handoff,
@@ -14,9 +14,9 @@ import {
   handoffMarkdown,
   outlineOf,
   readHandoff,
-} from "@kladler/core/handoff";
-import type { PermissionMode } from "@kladler/core/protocol";
-import { readOnlyReplyOf } from "@kladler/core/read-only";
+} from "@moonvane/core/handoff";
+import type { PermissionMode } from "@moonvane/core/protocol";
+import { readOnlyReplyOf } from "@moonvane/core/read-only";
 import { lastTestRun, openPull } from "./phase-checks.js";
 
 /** A handoff as it was saved, with the file's absolute path. */

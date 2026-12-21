@@ -1,6 +1,6 @@
 // AG-UI StreamChunk constructors and type guards for Klådler DSL surfaces.
 
-import type { DslNode, JsonObject, JsonPatchOp, SurfaceReply, SurfaceSummary } from "@kladler/dsl";
+import type { DslNode, JsonObject, JsonPatchOp, SurfaceReply, SurfaceSummary } from "@moonvane/dsl";
 import type { StreamChunk } from "@tanstack/ai";
 import type { PendingAsker } from "../session/pending-work.js";
 

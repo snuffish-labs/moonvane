@@ -1,4 +1,4 @@
-// Native Klådler React primitives for rendering validated `@kladler/dsl` AST nodes.
+// Native Klådler React primitives for rendering validated `@moonvane/dsl` AST nodes.
 
 import {
   combineMixedOptions,
@@ -11,7 +11,7 @@ import {
   type JsonValue,
   resolveVarPath,
   type SurfaceSummary,
-} from "@kladler/dsl";
+} from "@moonvane/dsl";
 import { type CSSProperties, type MouseEvent, type ReactNode, useEffect, useState } from "react";
 import { Button } from "../../ui/components/Button.js";
 import { Kbd } from "../../ui/components/Kbd.js";

@@ -2,12 +2,12 @@
 // No Electron import: Electron APIs enter through narrow callbacks so unit tests exercise every handler directly.
 
 import { existsSync } from "node:fs";
-import { claudeSources, defaultModel } from "@kladler/core/default-model";
-import { hunkOf } from "@kladler/core/diff";
-import { buildSdkEnv, loadToken } from "@kladler/core/env";
-import { historyPreview, listHistory, recentFolders, SESSION_ID, searchHistory } from "@kladler/core/history";
-import type { StoredSession } from "@kladler/core/protocol";
-import { summarizeSurfaceHistory } from "@kladler/core/surface-history";
+import { claudeSources, defaultModel } from "@moonvane/core/default-model";
+import { hunkOf } from "@moonvane/core/diff";
+import { buildSdkEnv, loadToken } from "@moonvane/core/env";
+import { historyPreview, listHistory, recentFolders, SESSION_ID, searchHistory } from "@moonvane/core/history";
+import type { StoredSession } from "@moonvane/core/protocol";
+import { summarizeSurfaceHistory } from "@moonvane/core/surface-history";
 import type { PastDecision, PastScreen, PastSession, WindowControlAction } from "./ipc.js";
 import type { Log } from "./log.js";
 import { FIND_MAX } from "./main-settings.js";

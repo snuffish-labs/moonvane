@@ -1,7 +1,7 @@
 // Which words changed inside a changed line (plan CV2, board D): a removed line and the added line that replaces it
 // are compared word by word, and the words not in both are marked.
 
-import type { DiffLine as Line } from "@kladler/core";
+import type { DiffLine as Line } from "@moonvane/core";
 import type { Token } from "./highlight.js";
 
 /** Characters `from` up to `to` of a line. */

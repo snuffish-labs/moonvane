@@ -130,7 +130,7 @@ describe("fileIssue", () => {
     expect(seen.map((s) => s.method)).toEqual(["GET", "PUT"]);
   });
 
-  it("refuses to call the GitHub API when KLADLER_DISABLE_FEEDBACK_ISSUE is set", async () => {
+  it("refuses to call the GitHub API when MOONVANE_DISABLE_FEEDBACK_ISSUE is set", async () => {
     process.env[DISABLE_FEEDBACK_ISSUE_ENV] = "1";
     const { api, seen } = await fakeGitHub({ [`POST ${R}/issues`]: issue });
     await expect(fileIssue(api, "snuffish/kladler", "tok", parts)).rejects.toThrow(
@@ -163,7 +163,7 @@ describe("ghToken", () => {
     await expect(ghToken(missing)).rejects.toThrow("can't find the GitHub CLI (gh)");
   });
 
-  it("refuses to invoke gh when KLADLER_DISABLE_FEEDBACK_ISSUE is set", async () => {
+  it("refuses to invoke gh when MOONVANE_DISABLE_FEEDBACK_ISSUE is set", async () => {
     process.env[DISABLE_FEEDBACK_ISSUE_ENV] = "1";
     const runGh = vi.fn(async () => "gho_should_not_be_read");
     await expect(ghToken(runGh)).rejects.toThrow(`Filing feedback issues is disabled (${DISABLE_FEEDBACK_ISSUE_ENV}).`);
@@ -214,7 +214,7 @@ describe("sendFeedback", () => {
     expect(sent.issue).toEqual({ error: `gh is not signed in (error id ${id})` });
   });
 
-  it("saves the folder without calling file() when KLADLER_DISABLE_FEEDBACK_ISSUE is set", async () => {
+  it("saves the folder without calling file() when MOONVANE_DISABLE_FEEDBACK_ISSUE is set", async () => {
     process.env[DISABLE_FEEDBACK_ISSUE_ENV] = "1";
     const file = vi.fn(async () => ({ number: 99, url: "https://github.com/o/r/issues/99" }));
     const { dir, deps } = setup(file);
@@ -223,7 +223,7 @@ describe("sendFeedback", () => {
     expect(readdirSync(dir)).toHaveLength(1);
     expect(sent.issue).toEqual({
       error: expect.stringMatching(
-        /^Filing feedback issues is disabled \(KLADLER_DISABLE_FEEDBACK_ISSUE\)\. \(error id [0-9a-f]{6}\)$/,
+        /^Filing feedback issues is disabled \(MOONVANE_DISABLE_FEEDBACK_ISSUE\)\. \(error id [0-9a-f]{6}\)$/,
       ),
     });
   });

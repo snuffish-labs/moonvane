@@ -1,4 +1,4 @@
-import type { InboxPull, PullThread } from "@kladler/azure-devops/protocol";
+import type { InboxPull, PullThread } from "@moonvane/azure-devops/protocol";
 
 const quote = (text: string) =>
   text

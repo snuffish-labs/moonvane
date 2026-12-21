@@ -1,4 +1,4 @@
-// @kladler/dsl public API: pure TypeScript DSL parser, validator, expressions, state/patch reducers, and reply codec.
+// @moonvane/dsl public API: pure TypeScript DSL parser, validator, expressions, state/patch reducers, and reply codec.
 
 export type {
   Confidence,
