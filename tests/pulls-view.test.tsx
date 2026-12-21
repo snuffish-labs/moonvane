@@ -767,6 +767,8 @@ describe("the pull request inbox", () => {
           chapter("The new client", ["client.ts"], 5),
           chapter("Payments move", ["pay.ts", "package-lock.json"], 3),
           chapter("Tests", ["pay.test.ts"], 0),
+          // Not in the diff shown, so it can't be viewed there and its minutes stay.
+          chapter("Docs", ["README.md"], 2),
         ],
         scene: null,
         props: [],
@@ -796,12 +798,12 @@ describe("the pull request inbox", () => {
     fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
     const head = (await screen.findByRole("region", { name: "Review !41" })).querySelector("header") as HTMLElement;
     // The generated lock file counts in neither: three files to read, and its chapter is done with pay.ts alone.
-    expect(await within(head).findByText("0 of 3 viewed · ~8 min left")).toBeTruthy();
+    expect(await within(head).findByText("0 of 3 viewed · ~10 min left")).toBeTruthy();
     fireEvent.click(screen.getByRole("checkbox", { name: "Viewed pay.ts" }));
-    expect(within(head).getByText("1 of 3 viewed · ~5 min left")).toBeTruthy();
+    expect(within(head).getByText("1 of 3 viewed · ~7 min left")).toBeTruthy();
     // A skim chapter is no minutes, done or not.
     fireEvent.click(screen.getByRole("checkbox", { name: "Viewed pay.test.ts" }));
-    expect(within(head).getByText("2 of 3 viewed · ~5 min left")).toBeTruthy();
+    expect(within(head).getByText("2 of 3 viewed · ~7 min left")).toBeTruthy();
     unmount();
     // Without a first read there are no chapters to time: the count alone.
     render(view(42, null));

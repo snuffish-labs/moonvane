@@ -862,10 +862,13 @@ function Progress(props: { loaded: Loading<FileDiff[]>; chapters: Chapter[] | nu
   if (loaded.state !== "ready") return null;
   const files = loaded.value.filter((f) => !isGenerated(f));
   const seen = files.filter((f) => isViewed(viewed, f)).length;
-  // A chapter is done once every file of it to read is viewed; a "skim" chapter is 0 minutes anyway.
-  const left = chapters
-    ?.filter((c) => !files.every((f) => !c.paths.includes(f.path) || isViewed(viewed, f)))
-    .reduce((sum, c) => sum + c.minutes, 0);
+  // A chapter is done once each of its files to read is viewed; one outside the diff shown (Iterations' Open in Files
+  // narrows it to a range of pushes) is not, so its minutes stay. A "skim" chapter is 0 minutes anyway.
+  const read = (path: string) => {
+    const file = loaded.value.find((f) => f.path === path);
+    return file ? isGenerated(file) || isViewed(viewed, file) : isGenerated({ path });
+  };
+  const left = chapters?.filter((c) => !c.paths.every(read)).reduce((sum, c) => sum + c.minutes, 0);
   return (
     <span className="kd-pull-progress">
       <svg className="kd-pull-progress-ring" width={16} height={16} viewBox="0 0 16 16" aria-hidden="true">
