@@ -133,7 +133,7 @@ function runAction(action: DslValue | undefined, ctx: RenderCtx): void {
 }
 
 /** What a comment or copy edit on this node names: its id, and inside `each` its item, such as `snippet[1]`. */
-function itemTargetOf(id: string | undefined, ctx: RenderCtx): string | undefined {
+export function itemTargetOf(id: string | undefined, ctx: RenderCtx): string | undefined {
   return id ? `${id}${ctx.itemPath ?? ""}` : undefined;
 }
 

@@ -39,6 +39,8 @@ export type SurfaceDraft = {
   comments: Record<string, string>;
   /** Comments on an item inside `each` that a change to `$data` took away; listed, not sent. */
   detached: Record<string, string>;
+  /** Copy edits on an item inside `each` that a change to `$data` took away; listed, not sent. */
+  detachedEdits: Record<string, { before: string; after: string }>;
   tokens: Record<string, string>;
   mode: SurfaceMode;
   note: string;
@@ -124,10 +126,11 @@ export function diffSurfaceSummary(
   let changed = 0;
   for (const [key, print] of after) {
     const prev = before.get(key);
-    if (prev === undefined) {
+    // The root is the surface itself, whose id a revision may change; it isn't something the revision added.
+    if (prev === undefined && print.kind !== "surface") {
       marks.set(print.id, "added");
       added += 1;
-    } else if (prev.own !== print.own) {
+    } else if (prev !== undefined && prev.own !== print.own) {
       marks.set(print.id, "changed");
       changed += 1;
     }
@@ -284,9 +287,9 @@ function followItem(
 }
 
 /**
- * Where a comment target on an item inside `each` points after `$data` changed: the same item at its new index, or
- * null when the item is gone or can't be told apart from another. Any other target, or one whose node or loops the
- * surface no longer has, comes back as it was.
+ * Where a comment or copy edit target on an item inside `each` points after `$data` changed: the same item at its new
+ * index, or null when the item is gone or can't be told apart from another. Any other target, or one whose node or
+ * loops the surface no longer has, comes back as it was.
  */
 function remapItemTarget(target: string, before: Shown, after: Shown): string | null {
   const item = parseItemTarget(target);
@@ -297,21 +300,40 @@ function remapItemTarget(target: string, before: Shown, after: Shown): string | 
   return `${item.id}${followed.at.map((i) => `[${i}]`).join("")}${item.rest}`;
 }
 
-/** Keeps each draft comment on an item inside `each` on that item after `$data` changed, or detaches it. */
-function remapComments(draft: SurfaceDraft, before: Shown, after: Shown): SurfaceDraft {
-  const comments: Record<string, string> = {};
-  const detached: Record<string, string> = { ...draft.detached };
-  const active = draft.activeCommentTarget && remapItemTarget(draft.activeCommentTarget, before, after);
-  let moved = active !== draft.activeCommentTarget;
-  for (const [target, note] of Object.entries(draft.comments)) {
-    const next = remapItemTarget(target, before, after);
+/** Moves each entry keyed by a target onto where its item is now, or adds it to `detached` when the item is gone. */
+function remapTargets<T>(
+  entries: Readonly<Record<string, T>>,
+  detached: Readonly<Record<string, T>>,
+  remap: (target: string) => string | null,
+): { kept: Record<string, T>; detached: Record<string, T>; moved: boolean } {
+  const kept: Record<string, T> = {};
+  const out: Record<string, T> = { ...detached };
+  let moved = false;
+  for (const [target, value] of Object.entries(entries)) {
+    const next = remap(target);
     if (next !== target) moved = true;
-    if (next === null) detached[target] = note;
-    else comments[next] = note;
+    if (next === null) out[target] = value;
+    else kept[next] = value;
   }
+  return { kept, detached: out, moved };
+}
+
+/** Keeps each draft comment and copy edit on an item inside `each` on that item after `$data` changed, or detaches it. */
+function remapItemDrafts(draft: SurfaceDraft, before: Shown, after: Shown): SurfaceDraft {
+  const remap = (target: string) => remapItemTarget(target, before, after);
+  const active = draft.activeCommentTarget && remap(draft.activeCommentTarget);
+  const comments = remapTargets(draft.comments, draft.detached, remap);
+  const edits = remapTargets(draft.edits, draft.detachedEdits, remap);
   // The same draft when nothing moved, so React skips the render.
-  if (!moved) return draft;
-  return { ...draft, comments, detached, activeCommentTarget: active ?? null };
+  if (active === draft.activeCommentTarget && !comments.moved && !edits.moved) return draft;
+  return {
+    ...draft,
+    comments: comments.kept,
+    detached: comments.detached,
+    edits: edits.kept,
+    detachedEdits: edits.detached,
+    activeCommentTarget: active ?? null,
+  };
 }
 
 function changedTokensOf(
@@ -377,6 +399,7 @@ function makeInitialDraft(ui: JsonObject, tokens: Record<string, string>): Surfa
     edits: {},
     comments: {},
     detached: {},
+    detachedEdits: {},
     tokens: { ...tokens },
     mode: "interact",
     note: "",
@@ -416,7 +439,7 @@ export type SurfaceStateApi = {
   setEdit: (nodeId: string, before: string, after: string) => void;
   setComment: (nodeId: string, note: string) => void;
   setActiveCommentTarget: (nodeId: string | null) => void;
-  discardDetached: (target: string) => void;
+  discardDetached: (kind: "comment" | "edit", target: string) => void;
   setToken: (name: string, value: string) => void;
   resetTokens: () => void;
   setMode: (mode: SurfaceMode) => void;
@@ -442,7 +465,7 @@ function mergeDefaults<T extends Record<string, unknown>>(current: T, prevInitia
 /**
  * Manages all interactive `$ui` and draft reply state for a single rendered DSL surface. With `previousReply`, the
  * user's reply to the revision this one replaces, the draft starts with the token changes that still apply. When
- * `data` changes under the same surface id, a draft comment on an item inside `each` follows its item.
+ * `data` changes under the same surface id, a draft comment or copy edit on an item inside `each` follows its item.
  */
 export function useSurfaceState(
   surface: DslNode | null,
@@ -481,7 +504,7 @@ export function useSurfaceState(
     const { surface: shown, data: shownData } = shownRef.current;
     shownRef.current = { surface, data };
     if (!shown || !surface || shown.id !== surface.id || shownData === data) return;
-    setDraft((cur) => remapComments(cur, { surface: shown, data: shownData }, { surface, data }));
+    setDraft((cur) => remapItemDrafts(cur, { surface: shown, data: shownData }, { surface, data }));
   }, [surface, data]);
 
   const setUiKey = useCallback((path: readonly string[], value: JsonValue) => {
@@ -538,8 +561,12 @@ export function useSurfaceState(
     setDraft((prev) => ({ ...prev, activeCommentTarget: nodeId }));
   }, []);
 
-  const discardDetached = useCallback((target: string) => {
+  const discardDetached = useCallback((kind: "comment" | "edit", target: string) => {
     setDraft((prev) => {
+      if (kind === "edit") {
+        const { [target]: _, ...detachedEdits } = prev.detachedEdits;
+        return { ...prev, detachedEdits };
+      }
       const { [target]: _, ...detached } = prev.detached;
       return { ...prev, detached };
     });
