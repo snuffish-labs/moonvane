@@ -1209,15 +1209,22 @@ export function SuggestedChange(props: {
   after: readonly string[];
   note?: string | undefined;
 }) {
-  const row = (kind: "del" | "add", text: string, i: number) => (
-    // Lines can repeat, so a line's place is its identity.
-    <div key={`${kind}${i}`} className="kd-suggested-line" data-kind={kind}>
-      <span className="kd-suggested-sign" aria-hidden="true">
-        {kind === "del" ? "−" : "+"}
-      </span>
-      {text}
-    </div>
-  );
+  // The lines lose the indentation they all share, as the board draws them, so a deep method's lines don't wrap.
+  const all = [...(props.before ?? []), ...props.after].filter((l) => l.trim() !== "");
+  const shared = Math.min(...all.map((l) => /^[ \t]*/.exec(l)?.[0].length ?? 0));
+  const cut = Number.isFinite(shared) ? shared : 0;
+  const row = (kind: "del" | "add", line: string, i: number) => {
+    const text = line.slice(cut);
+    return (
+      // Lines can repeat, so a line's place is its identity.
+      <div key={`${kind}${i}`} className="kd-suggested-line" data-kind={kind}>
+        <span className="kd-suggested-sign" aria-hidden="true">
+          {kind === "del" ? "−" : "+"}
+        </span>
+        {text}
+      </div>
+    );
+  };
   return (
     <figure className="kd-suggested" aria-label="Suggested change">
       <figcaption className="kd-suggested-head">

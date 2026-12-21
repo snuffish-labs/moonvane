@@ -194,8 +194,8 @@ describe("suggesting a change (RX17)", () => {
         section: "",
         lines: [
           { kind: "context", text: "keep", old: 20, new: 20 },
-          { kind: "add", text: "add(scan);", new: 21 },
-          { kind: "add", text: "add(report);", new: 22 },
+          { kind: "add", text: "    add(scan);", new: 21 },
+          { kind: "add", text: "    add(report);", new: 22 },
         ],
       },
     ],
@@ -224,18 +224,19 @@ describe("suggesting a change (RX17)", () => {
       [...document.querySelectorAll<HTMLElement>(".kd-diff-code")]
         .find((el) => el.textContent === text)
         ?.closest(".kd-review-row") as HTMLElement;
-    fireEvent.mouseDown(at("add(scan);").querySelector(".kd-diff-no:not(:empty)") as HTMLElement);
-    fireEvent.mouseOver(at("add(report);").querySelector(".kd-diff-no:not(:empty)") as HTMLElement);
+    fireEvent.mouseDown(at("    add(scan);").querySelector(".kd-diff-no:not(:empty)") as HTMLElement);
+    fireEvent.mouseOver(at("    add(report);").querySelector(".kd-diff-no:not(:empty)") as HTMLElement);
     fireEvent.mouseUp(window);
     const box = screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Comment on src/a.ts lines 21–22" });
     fireEvent.change(box, { target: { value: "One loop:" } });
     box.setSelectionRange(9, 9);
     fireEvent.keyDown(box, { key: "g", metaKey: true });
-    expect(box.value).toBe("One loop:\n```suggestion\nadd(scan);\nadd(report);\n```\n");
-    fireEvent.change(box, { target: { value: "One loop:\n```suggestion\nfor (const v of all) add(v);\n```\n" } });
+    expect(box.value).toBe("One loop:\n```suggestion\n    add(scan);\n    add(report);\n```\n");
+    fireEvent.change(box, { target: { value: "One loop:\n```suggestion\n    for (const v of all) add(v);\n```\n" } });
     const writing = within(box.closest(".kd-review-box") as HTMLElement).getByRole("figure", {
       name: "Suggested change",
     });
+    // Shown without the indentation every line shares.
     expect(rowsOf(writing)).toEqual(["del −add(scan);", "del −add(report);", "add +for (const v of all) add(v);"]);
     fireEvent.keyDown(box, { key: "Enter", metaKey: true });
     // The draft shows its words, and the change as the same mini diff instead of the block.
@@ -244,7 +245,7 @@ describe("suggesting a change (RX17)", () => {
     expect(draft.parentElement?.textContent).not.toContain("```");
     fireEvent.click(screen.getByRole("button", { name: /^Request changes/ }));
     expect(send.mock.calls[0]?.[0]).toContain(
-      "`src/a.ts:21–22`: One loop:\n\n  Before:\n  ```\n  add(scan);\n  add(report);\n  ```\n  After:\n  ```\n  for (const v of all) add(v);\n  ```",
+      "`src/a.ts:21–22`: One loop:\n\n  Before:\n  ```\n      add(scan);\n      add(report);\n  ```\n  After:\n  ```\n      for (const v of all) add(v);\n  ```",
     );
   });
 
