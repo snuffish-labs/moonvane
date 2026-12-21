@@ -15,16 +15,18 @@ interface DiffLineProps {
   kind: "add" | "del" | "ctx";
   oldNo?: number | undefined;
   newNo?: number | undefined;
+  /** The line is in a file that is all added or all removed: a bar in the gutter marks it, not a row tint. */
+  wholeFile?: boolean;
   children: ReactNode;
 }
 
 const signs = { add: ["+", "added"], del: ["−", "removed"], ctx: [" ", ""] } as const;
 
 /** A 22px mono row. Added and removed lines say so in words for screen readers, not only by colour. */
-export function DiffLine({ kind, oldNo, newNo, children }: DiffLineProps) {
+export function DiffLine({ kind, oldNo, newNo, wholeFile, children }: DiffLineProps) {
   const [sign, word] = signs[kind];
   return (
-    <div className="kd-diff-line" data-kind={kind}>
+    <div className="kd-diff-line" data-kind={kind} data-whole-file={wholeFile || undefined}>
       <span className="kd-diff-no">{oldNo}</span>
       <span className="kd-diff-no">{newNo}</span>
       <span className="kd-diff-sign" aria-hidden="true">

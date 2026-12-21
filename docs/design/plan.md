@@ -606,6 +606,24 @@ the place of the Ideas list's split view. Each step is one PR.
   ([#578](https://github.com/snuffish/kladler/issues/578)).
 - ✓ **WS6.** The guide's page and pictures ([#580](https://github.com/snuffish/kladler/issues/580)).
 
+## RX · PR review quick wins
+
+Asked for by Snuffish on 2026-12-21 from the proposal [*PR review, IDE-grade*](https://claude.ai/artifact/4ZuuXYSbuATQNDnmMhrbwm),
+its quick wins (tracking issue [#736](https://github.com/snuffish/kladler/issues/736)). The diff reads like an editor:
+no tinted walls, long lines wrap, the file stays named, generated files step aside, one Finish button and keys for
+what's focused. Each step is one PR, and its issue's *Depends on* says what comes first.
+
+- ✓ **RX1.** A new or deleted file's lines get a gutter bar, not a row tint
+  ([#737](https://github.com/snuffish/kladler/issues/737)).
+- **RX2.** Unified diff lines soft-wrap with a hanging indent, W toggles wrap per file, and the code size is settled
+  ([#738](https://github.com/snuffish/kladler/issues/738)).
+- **RX3.** The file header sticks to the top of the diffs, with the path as a breadcrumb and Viewed (V)
+  ([#739](https://github.com/snuffish/kladler/issues/739)).
+- **RX4.** Generated files fold out of the review ([#740](https://github.com/snuffish/kladler/issues/740)).
+- **RX5.** One Finish review button and a drafts tray take the header's votes' place
+  ([#741](https://github.com/snuffish/kladler/issues/741)).
+- **RX6.** The foot shows the keys for what's focused ([#742](https://github.com/snuffish/kladler/issues/742)).
+
 ## CM · Right-click menus
 
 Asked for by Snuffish on 2026-12-17 from the [right-click canvas](https://claude.ai/artifact/6hbczEiiGtReqkojTuvgra),
