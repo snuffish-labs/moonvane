@@ -200,6 +200,10 @@ describe.each([
     expect(await layout(page)).toEqual(inside);
     await page.screenshot({ path: resolve(shots, `review-unwrapped-${mode}.png`) });
 
+    // → scrolls the lines from the file itself, where ]f leaves the focus.
+    await wide.focus();
+    await page.keyboard.press("ArrowRight");
+    expect(await lines.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0);
     await lines.evaluate((el) => {
       el.scrollLeft = el.scrollWidth;
     });
