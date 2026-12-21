@@ -32,6 +32,8 @@ export type RenderCtx = {
   readOnly?: boolean;
   item?: JsonValue;
   index?: number;
+  /** The `$index` of each enclosing `each` item, as `[0][2]`, so a comment inside a loop names its item. */
+  itemPath?: string;
 };
 
 const MAX_EACH_ITEMS = 500;
@@ -130,8 +132,9 @@ function runAction(action: DslValue | undefined, ctx: RenderCtx): void {
   }
 }
 
-function CommentPin({ nodeId, ctx }: { nodeId: string | undefined; ctx: RenderCtx }) {
-  if (!nodeId) return null;
+function CommentPin({ nodeId: id, ctx }: { nodeId: string | undefined; ctx: RenderCtx }) {
+  if (!id) return null;
+  const nodeId = `${id}${ctx.itemPath ?? ""}`;
   const note = ctx.state.draft.comments[nodeId];
   const isCommentMode = ctx.state.draft.mode === "comment";
   if (!note && !isCommentMode) return null;
@@ -922,7 +925,7 @@ function EachNode({ node, ctx }: { node: DslNode; ctx: RenderCtx }) {
       {slice.map((item, idx) => (
         // biome-ignore lint/suspicious/noArrayIndexKey: each loop items may be anonymous JSON primitives or objects
         <div key={`${node.id ?? "each"}-${idx}`} className="kd-surf-each-item">
-          {renderChildren(node.children, { ...ctx, item, index: idx })}
+          {renderChildren(node.children, { ...ctx, item, index: idx, itemPath: `${ctx.itemPath ?? ""}[${idx}]` })}
         </div>
       ))}
       {items.length > limit && <div className="kd-surf-muted">+{items.length - limit} more</div>}
