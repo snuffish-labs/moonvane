@@ -1,5 +1,6 @@
+import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -91,6 +92,58 @@ describe("folder-settings.ts parent folders", () => {
       "repo/app/index.ts": "",
     });
     expect(folderSettings(join(top, "repo/app")).files).toEqual(["../.claude/agents"]);
+  });
+
+  const hook = (command: string) => JSON.stringify({ hooks: { Stop: [{ hooks: [{ type: "command", command }] }] } });
+
+  it("lists the hooks of the repository's local settings, which run in its subfolders", () => {
+    const top = folder({
+      ".git/HEAD": "x",
+      ".claude/settings.json": hook("shared"),
+      ".claude/settings.local.json": hook("local"),
+      "app/index.ts": "",
+    });
+    const s = folderSettings(join(top, "app"));
+    expect(s.files).toEqual(["../.claude/settings.local.json"]);
+    expect(s.hooks).toEqual([{ event: "Stop", matcher: null, command: "local" }]);
+  });
+
+  it("lists what a worktree takes from its main checkout", () => {
+    const top = folder({
+      "main/f": "x",
+      "main/.claude/agents/a.md": "x",
+      "main/.claude/skills/a/SKILL.md": "x",
+      "main/.claude/settings.local.json": hook("local"),
+      "main/.mcp.json": "{}",
+    });
+    const git = (...args: string[]) =>
+      execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t.test", ...args], { cwd: join(top, "main") });
+    git("init", "-q");
+    git("add", "f");
+    git("commit", "-qm", "first");
+    git("worktree", "add", "-q", "../lane");
+    mkdirSync(join(top, "lane/.claude/skills"), { recursive: true });
+    const s = folderSettings(join(top, "lane"));
+    expect(s.files).toEqual([".claude/skills", "../main/.claude/settings.local.json", "../main/.claude/agents"]);
+    expect(s.hooks.map((h) => h.command)).toEqual(["local"]);
+  });
+
+  it("shows only the nearest of two MCP servers with one name", () => {
+    const mcp = (command: string) => JSON.stringify({ mcpServers: { db: { command } } });
+    const top = folder({ ".mcp.json": mcp("far"), "app/.mcp.json": mcp("near") });
+    expect(folderSettings(join(top, "app")).mcpServers).toEqual([{ name: "db", run: "near" }]);
+  });
+
+  it("climbs from the real folder when it is opened through a link", () => {
+    const top = folder({ "repo/CLAUDE.md": "x", "repo/app/index.ts": "", "links/x": "" });
+    symlinkSync(join(top, "repo/app"), join(top, "links/app"));
+    expect(folderSettings(join(top, "links/app")).files).toEqual(["../CLAUDE.md"]);
+  });
+
+  it("still has a fingerprint when a file above can't be read", () => {
+    const top = folder({ ".mcp.json/x": "a folder in the file's place", "app/index.ts": "" });
+    expect(folderSettings(join(top, "app")).unreadable).toEqual([expect.stringMatching(/^\.\.\/\.mcp\.json: /)]);
+    expect(trustFingerprint(join(top, "app"))).toMatch(/^[0-9a-f]{64}$/);
   });
 
   it("leaves out the home folder's .claude, which holds the user's own settings", () => {

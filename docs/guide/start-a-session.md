@@ -57,4 +57,5 @@ settings change ([decision 0011](../decisions/0011-remembered-trust.md)). Settin
 you trust, with Forget. Reopening or continuing a session from History asks the same way.
 
 The card also lists what Claude Code loads from the folders above, such as `../../CLAUDE.md` when you start in a
-subfolder of a repository. If one of them has an `.mcp.json`, its servers are listed with their commands.
+subfolder of a repository. If one of them has an `.mcp.json`, its servers are listed with their
+commands, and so are the hooks in the repository's own `.claude/settings.local.json`.

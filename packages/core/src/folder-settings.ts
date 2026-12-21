@@ -2,9 +2,9 @@
 // commands, the MCP servers and the instruction files. The trust card shows this, so "Trust" is an informed yes.
 
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { homedir } from "node:os";
-import { basename, dirname, join, relative } from "node:path";
+import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import type { FolderSettings } from "./protocol.js";
 
 /** Files and folders Claude Code loads from a project's own folder when its project settings are trusted. */
@@ -20,31 +20,60 @@ const PROJECT_FILES = [
   ".claude/commands",
   ".claude/rules",
 ];
-const SETTINGS_FILES = [".claude/settings.json", ".claude/settings.local.json"];
+const LOCAL_SETTINGS = ".claude/settings.local.json";
+const SETTINGS_FILES = [".claude/settings.json", LOCAL_SETTINGS];
 /** Those it takes from the folders above only up to the repository's own; the rest it takes from every one. */
 const REPO_FILES = [".claude/skills", ".claude/agents", ".claude/commands"];
+const ANCESTOR_FILES = PROJECT_FILES.filter((f) => !SETTINGS_FILES.includes(f) && !REPO_FILES.includes(f));
 
-/**
- * The project files that load for a session in `cwd`, relative to it: its own, then those of the folders above, as
- * Claude Code 2.1.353 was seen to load them. A parent's settings files, with their hooks, don't load.
- */
-function projectFiles(cwd: string): string[] {
-  const files = PROJECT_FILES.filter((f) => existsSync(join(cwd, f)));
-  let inRepo = !existsSync(join(cwd, ".git"));
-  for (let dir = cwd; dirname(dir) !== dir; ) {
-    dir = dirname(dir);
-    for (const file of PROJECT_FILES) {
-      if (SETTINGS_FILES.includes(file) || (REPO_FILES.includes(file) && !inRepo)) continue;
-      // The home folder's `.claude` holds the user's own settings, which load without trust.
-      if (dir === homedir() && file.startsWith(".claude/")) continue;
-      if (existsSync(join(dir, file))) files.push(relative(cwd, join(dir, file)));
-    }
-    if (existsSync(join(dir, ".git"))) inRepo = false;
-  }
-  return files;
+const isSettingsFile = (file: string): boolean => SETTINGS_FILES.some((f) => file === f || file.endsWith(`/${f}`));
+const isMcpFile = (file: string): boolean => basename(file) === ".mcp.json";
+
+/** The folders above `dir`, nearest first. */
+function foldersAbove(dir: string): string[] {
+  const up = dirname(dir);
+  return up === dir ? [] : [up, ...foldersAbove(up)];
 }
 
-const isMcpFile = (file: string): boolean => basename(file) === ".mcp.json";
+/** The checkout a git worktree was made from, or `root` itself when it isn't one. */
+function mainCheckout(root: string): string {
+  const git = join(root, ".git");
+  if (!statSync(git).isFile()) return root;
+  const gitDir = resolve(
+    root,
+    readFileSync(git, "utf8")
+      .replace(/^gitdir:\s*/, "")
+      .trim(),
+  );
+  const common = join(gitDir, "commondir");
+  // A submodule's `.git` is a file too, but its git folder has no `commondir`.
+  return existsSync(common) ? dirname(resolve(gitDir, readFileSync(common, "utf8").trim())) : root;
+}
+
+/**
+ * The project files that load for a session in `cwd` (a real path), relative to it, nearest first. Found by running
+ * Claude Code 2.1.353 on folders with each file: besides `cwd`'s own it takes instructions, rules and MCP servers from
+ * every folder above, skills, agents and commands up to the repository's folder, and local settings, with their hooks,
+ * from the repository's main checkout. A worktree without skills, agents or commands takes the main checkout's.
+ */
+function projectFiles(cwd: string): string[] {
+  const found = PROJECT_FILES.map((f) => join(cwd, f));
+  const above = foldersAbove(cwd);
+  const root = [cwd, ...above].find((dir) => existsSync(join(dir, ".git")));
+  // The home folder's `.claude` holds the user's own settings, which load without trust.
+  const home = existsSync(homedir()) ? realpathSync(homedir()) : null;
+  for (const dir of above) {
+    const inRepo = root === undefined || dir === root || dir.startsWith(`${root}${sep}`);
+    const files = inRepo ? [...ANCESTOR_FILES, ...REPO_FILES] : ANCESTOR_FILES;
+    found.push(...files.filter((f) => dir !== home || !f.startsWith(".claude/")).map((f) => join(dir, f)));
+  }
+  if (root !== undefined) {
+    const main = mainCheckout(root);
+    const missing = main === root ? [] : REPO_FILES.filter((f) => !existsSync(join(root, f)));
+    if (main !== home) found.push(...[LOCAL_SETTINGS, ...missing].map((f) => join(main, f)));
+  }
+  return [...new Set(found)].filter((path) => existsSync(path)).map((path) => relative(cwd, path).split(sep).join("/"));
+}
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 
@@ -83,18 +112,23 @@ function mcpServersOf(mcp: unknown): FolderSettings["mcpServers"] {
   });
 }
 
-/** What trusting `cwd` would load. Empty `files`: the folder has no project settings, so there is nothing to ask. */
-export function folderSettings(cwd: string): FolderSettings {
+/** What trusting `folder` would load. Empty `files`: the folder has no project settings, so there is nothing to ask. */
+export function folderSettings(folder: string): FolderSettings {
+  // Claude Code climbs from the folder itself, not from a link to it.
+  const cwd = realpathSync(folder);
   const files = projectFiles(cwd);
   const unreadable: string[] = [];
   const read = (file: string): unknown => {
-    if (!files.includes(file)) return undefined;
     const r = readJson(cwd, file);
     if ("error" in r) unreadable.push(r.error);
     return "value" in r ? r.value : undefined;
   };
-  const hooks = SETTINGS_FILES.flatMap((f) => hooksOf(read(f)));
-  const mcpServers = files.filter(isMcpFile).flatMap((f) => mcpServersOf(read(f)));
+  const hooks = files.filter(isSettingsFile).flatMap((f) => hooksOf(read(f)));
+  // Of two servers with one name, the nearest folder's is the one that starts.
+  const mcpServers = files
+    .filter(isMcpFile)
+    .flatMap((f) => mcpServersOf(read(f)))
+    .filter((server, i, all) => all.findIndex((s) => s.name === server.name) === i);
   return { files, hooks, mcpServers, unreadable };
 }
 
@@ -103,11 +137,21 @@ export function folderSettings(cwd: string): FolderSettings {
  * ones that run or allow things (settings with hooks and permissions, MCP servers). Any change there asks again;
  * editing CLAUDE.md does not.
  */
-export function trustFingerprint(cwd: string): string {
+export function trustFingerprint(folder: string): string {
+  const cwd = realpathSync(folder);
   const hash = createHash("sha256");
   for (const file of projectFiles(cwd)) {
     hash.update(`${file}\0`);
-    if (SETTINGS_FILES.includes(file) || isMcpFile(file)) hash.update(readFileSync(join(cwd, file))).update("\0");
+    if (isSettingsFile(file) || isMcpFile(file)) hash.update(bytesOf(join(cwd, file))).update("\0");
   }
   return hash.digest("hex");
+}
+
+/** A file's bytes, or why it can't be read: the card names such a file, so it must not stop the card from showing. */
+function bytesOf(path: string): Buffer | string {
+  try {
+    return readFileSync(path);
+  } catch (err) {
+    return err instanceof Error ? err.message : String(err);
+  }
 }

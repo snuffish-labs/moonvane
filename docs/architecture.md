@@ -359,8 +359,9 @@ that doesn't parse is never written over. A change to a project is written only 
 never a path the window names. Trusted folders ([decision 0011](decisions/0011-remembered-trust.md)) go to each host
 as `MOONVANE_TRUSTED`; the host skips the trust card while the folder's fingerprint matches. A session continued from
 a past one (`--fork`) or resumed asks like a new one, since the past one may have run without the folder's settings.
-The card and the fingerprint cover what Claude Code loads from the folders above too (`folderSettings`): their
-instructions, rules and `.mcp.json`, and skills, agents and commands up to the repository's folder.
+The card and the fingerprint cover what Claude Code loads from other folders too (`folderSettings`): instructions,
+rules and `.mcp.json` from every folder above, skills, agents and commands up to the repository's folder, and
+`.claude/settings.local.json`, with its hooks, from the repository's main checkout, also in a worktree.
 
 The key map lives in `keys.json` ([decision 0022](decisions/0022-key-map-file.md)), checked against the keys the window
 and built-in views already hold; a file that can't be used is shown in an inline error banner. Spend is kept per local day in
