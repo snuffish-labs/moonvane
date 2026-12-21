@@ -4,8 +4,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { FeedName, JsonValue } from "@moonvane/dsl";
 import { describe, expect, it, vi } from "vitest";
+import type { HostPort } from "../src/pool.js";
+import type { HostMsg } from "../src/protocol.js";
+import { connectHostPort } from "../src/session/host-port.js";
 import { SessionHub, type SessionServerMsg } from "../src/session/hub.js";
-import { FEED_INTERVAL_MS, SurfaceFeeds } from "../src/surfaces/feeds.js";
+import { FEED_INTERVAL_MS, MAIN_FEED_MS, SurfaceFeeds } from "../src/surfaces/feeds.js";
 import { gitDiffStat, gitStatus } from "../src/surfaces/git-feeds.js";
 
 function git(cwd: string, ...args: string[]): void {
@@ -30,7 +33,7 @@ function fakeClock() {
   const clock = {
     now: () => 0,
     setTimeout: (fn: () => void, ms: number) => {
-      expect(ms).toBe(FEED_INTERVAL_MS);
+      expect([FEED_INTERVAL_MS, MAIN_FEED_MS]).toContain(ms);
       timers.set(next, fn);
       return next++;
     },
@@ -291,5 +294,37 @@ describe("a surface with feeds in a session", () => {
     hub.surfaces.broker.reply("tree", 'reply "tree" { note "ok" }');
     await answer;
     expect(timers.size).toBe(0);
+  });
+
+  it("asks main for the pull request checks, and says when main doesn't answer", async () => {
+    const { clock, timers, tick } = fakeClock();
+    const asked: HostMsg[] = [];
+    let fromMain: (data: unknown) => void = () => undefined;
+    const port: HostPort = {
+      postMessage: (msg) => void asked.push(msg),
+      on: (_event, fn) => {
+        fromMain = (data) => fn({ data });
+      },
+      start: () => undefined,
+    };
+    const hub = new SessionHub({
+      context: { cwd: "/tmp", sessionId: "s-1", forkOf: null },
+      clock,
+      onHostMsg: (msg) => port.postMessage(msg),
+    });
+    connectHostPort(hub, port, () => undefined);
+    const asks = () => asked.filter((m) => m.type === "feed");
+    const data = () => hub.surfaces.broker.snapshot()[0]?.data;
+
+    await hub.surfaces.broker.open({ dsl: DSL.replace('git.status"]', 'azdo.prChecks"]') });
+    expect(asks()).toEqual([{ type: "feed", name: "azdo.prChecks" }]);
+    fromMain({ type: "feed", name: "azdo.prChecks", value: { build: "running" } });
+    await vi.waitFor(() => expect(data()).toEqual({ azdo: { prChecks: { build: "running" } } }));
+
+    await vi.waitFor(() => expect(timers.size).toBe(1));
+    tick();
+    expect(asks()).toHaveLength(2);
+    tick();
+    await vi.waitFor(() => expect(data()).toEqual({ azdo: { prChecks: { error: "MoonVane didn't answer in time" } } }));
   });
 });

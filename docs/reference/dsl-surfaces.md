@@ -130,6 +130,7 @@ A surface with `feeds=["<name>"]` shows live data that MoonVane reads itself, wi
 | --- | --- | --- |
 | `git.status` | `$data.git.status` | `branch` (null on a detached HEAD), `changed` (the number of changed files) and `files`, the first 200 as `{ id, path, state }`. `path` is from the session's folder, absolute for a file outside it; `id` is the same path, so a comment on a file follows it when its state changes; `state` is `modified`, `added`, `deleted`, `renamed`, `untracked` or `conflicted`. |
 | `git.diffStat` | `$data.git.diffStat` | `files`, `added` and `removed`: the changed tracked files and their lines since the last commit, staged or not. A new file counts once it is staged; a binary file has no lines. |
+| `azdo.prChecks` | `$data.azdo.prChecks` | The checks of the Azure DevOps pull request open from the session's branch, among those in the PR inbox: `pull` (`{ id, title, url }`, or null when there is none), `build` (`passed`, `failed`, `running` or `none`), how many blocking policies `passed` of those `required`, `list` as `{ id, name, state, blocking }`, `at` (the last sync, ISO) and `syncError` (why a later sync failed, or null). |
 
 - **When it reads.** `SurfaceFeeds` (`packages/core/src/surfaces/feeds.ts`) reads when the surface opens, then 3 seconds
   after each read, in the session's folder. It stops when the surface closes or a patch takes the feed out of `feeds`.
@@ -139,6 +140,10 @@ A surface with `feeds=["<name>"]` shows live data that MoonVane reads itself, wi
 - **When a read fails,** as in a folder without git, the value is `{ error }`, and it tries again.
 - **Revisions.** Diff, and *Changed* on a carried-over comment, leave out what a feed read since the last revision.
 - `feeds` is a list written out. A name that isn't in the table, or a `$data` binding, is an `invalid-feed` error.
+- **Who reads.** The session host runs the git feeds. Main reads `azdo.prChecks` (`src/pull-checks.ts`), because the
+  account lives there: the host sends a `feed` message and main answers with the value, from the inbox's last sync. So
+  it is as fresh as the PR inbox, and a surface never makes Azure DevOps answer more often. No answer in 10 seconds is
+  an error.
 
 History keeps the data a surface last showed; a replay doesn't read feeds.
 

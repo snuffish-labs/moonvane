@@ -3,6 +3,7 @@
 
 import type { FeedName, JsonValue } from "@moonvane/dsl";
 import type { Clock } from "../lifecycle.js";
+import type { FeedMsg, MainFeed } from "../protocol.js";
 import { gitDiffStat, gitStatus } from "./git-feeds.js";
 
 /** How long after one read of the feeds the next one starts. */
@@ -10,13 +11,47 @@ export const FEED_INTERVAL_MS = 3000;
 
 export type ReadFeed = (name: FeedName) => Promise<JsonValue>;
 
-const READERS: Record<FeedName, (cwd: string) => Promise<JsonValue>> = {
+/** How long main has to answer for a feed only it can read. */
+export const MAIN_FEED_MS = 10_000;
+
+/** Asks main for the feeds only it can read, and hands each answer to the read that waits for it. */
+export class MainFeeds {
+  private waiting = new Map<MainFeed, (value: JsonValue) => void>();
+
+  constructor(
+    private ask: (name: MainFeed) => void,
+    private clock: Clock,
+  ) {}
+
+  read(name: MainFeed): Promise<JsonValue> {
+    return new Promise((resolve, reject) => {
+      const timer = this.clock.setTimeout(() => {
+        this.waiting.delete(name);
+        reject(new Error("MoonVane didn't answer in time"));
+      }, MAIN_FEED_MS);
+      this.waiting.set(name, (value) => {
+        this.clock.clearTimeout(timer);
+        this.waiting.delete(name);
+        resolve(value);
+      });
+      this.ask(name);
+    });
+  }
+
+  answer(msg: FeedMsg): void {
+    // Main sends plain data over its port, so what it holds is JSON.
+    this.waiting.get(msg.name)?.(msg.value as JsonValue);
+  }
+}
+
+const READERS: Record<FeedName, (cwd: string, main: MainFeeds) => Promise<JsonValue>> = {
   "git.status": gitStatus,
   "git.diffStat": gitDiffStat,
+  "azdo.prChecks": (_cwd, main) => main.read("azdo.prChecks"),
 };
 
-export function readFeed(name: FeedName, cwd: string): Promise<JsonValue> {
-  return READERS[name](cwd);
+export function readFeed(name: FeedName, cwd: string, main: MainFeeds): Promise<JsonValue> {
+  return READERS[name](cwd, main);
 }
 
 export type SurfaceFeedsOptions = {

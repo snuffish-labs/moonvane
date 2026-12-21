@@ -75,7 +75,12 @@ export type HostMsg =
   /** Blocking DSL surfaces waiting for the user's reply across sessions. */
   | { type: "surfaces"; surfaces: WaitingSurface[] }
   | { type: "surface"; surface: WaitingSurface }
-  | { type: "surface-closed"; id: string; outcome?: SurfaceOutcome };
+  | { type: "surface-closed"; id: string; outcome?: SurfaceOutcome }
+  /** An open surface shows a feed that only main can read; it answers with a `FeedMsg`. */
+  | { type: "feed"; name: MainFeed };
+
+/** The feeds main reads: the Azure DevOps account and its synced pull requests live there. */
+export type MainFeed = "azdo.prChecks";
 
 /**
  * A vc screen waiting for the user's pick, as Needs you lists it (board G-Needs): its file, who asked ("Main", or
@@ -111,9 +116,11 @@ export type SurfaceOutcome = {
 /**
  * What MoonVane's main process sends a session host: an answer, a surface reply, a new tab of the session for the
  * window (plan 0d3), whose MessagePort travels with the message and then carries the Hub's own messages as JSON text,
- * or `plan` once the session runs a phase of a plan, so it holds its first automatic compact (plan HO4d).
+ * what a feed reads, or `plan` once the session runs a phase of a plan, so it holds its first automatic compact (plan HO4d).
  */
-export type MainMsg = AnswerMsg | SurfaceReplyMsg | { type: "tab" } | { type: "plan" };
+export type MainMsg = AnswerMsg | SurfaceReplyMsg | FeedMsg | { type: "tab" } | { type: "plan" };
+/** What a feed main reads shows now, as the session host asked. */
+export type FeedMsg = { type: "feed"; name: MainFeed; value: Record<string, unknown> };
 /** An answer to an open card, from a notification. */
 export type AnswerMsg = { type: "answer"; id: string; answer: CardAnswer };
 /** A serialized `@moonvane/dsl` reply block sent back to resolve an open blocking surface. */
@@ -141,6 +148,11 @@ export type PoolHostMsg =
 /** A turn's spend, in dollars: a positive, finite number, or not a message at all. */
 function spentOf(usd: unknown): HostMsg | null {
   return typeof usd === "number" && Number.isFinite(usd) && usd > 0 ? { type: "spent", usd } : null;
+}
+
+function trustOf(m: Record<string, unknown>): HostMsg | null {
+  if (typeof m.cwd !== "string" || typeof m.fingerprint !== "string") return null;
+  return { type: "trust", cwd: m.cwd, fingerprint: m.fingerprint };
 }
 
 const CONFIDENCES: readonly unknown[] = ["high", "medium", "low", null];
@@ -275,10 +287,9 @@ export function hostMsgOf(data: unknown): HostMsg | null {
   if (t === "surfaces" || t === "surface" || t === "surface-closed") return surfaceMsgOf(m);
   if (SIMPLE_HOST_TYPES.has(t)) return { type: t as "ready" | "turn" | "idle" | "phase-done" };
   if (t === "session" && typeof m.id === "string") return { type: "session", id: m.id };
+  if (t === "feed") return m.name === "azdo.prChecks" ? { type: "feed", name: m.name } : null;
   if (t === "spent") return spentOf(m.usd);
-  if (t === "trust" && typeof m.cwd === "string" && typeof m.fingerprint === "string") {
-    return { type: "trust", cwd: m.cwd, fingerprint: m.fingerprint };
-  }
+  if (t === "trust") return trustOf(m);
   return null;
 }
 
@@ -322,6 +333,15 @@ export function surfaceRefreshMsgOf(data: unknown): SurfaceRefreshMsg | null {
   if (typeof data !== "object" || data === null) return null;
   const m = data as Record<string, unknown>;
   return m.type === "surface-refresh" && typeof m.id === "string" ? { type: "surface-refresh", id: m.id } : null;
+}
+
+/** A feed's value from main, checked where it enters; null for anything else. */
+export function feedMsgOf(data: unknown): FeedMsg | null {
+  if (typeof data !== "object" || data === null) return null;
+  const { type, name, value } = data as Record<string, unknown>;
+  if (type !== "feed" || name !== "azdo.prChecks") return null;
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
+  return { type, name, value: value as FeedMsg["value"] };
 }
 
 /** A control message from main to the shared session pool, checked where it enters vc; null for anything else. */

@@ -3,7 +3,7 @@
 
 import { writeStderr } from "../lifecycle.js";
 import type { HostPort, TabPort } from "../pool.js";
-import { answerMsgOf, type HostMsg, surfaceReplyMsgOf } from "../protocol.js";
+import { answerMsgOf, feedMsgOf, type HostMsg, surfaceReplyMsgOf } from "../protocol.js";
 import { SESSION_CAPS } from "./caps.js";
 import type { SessionHub, SessionServerMsg } from "./hub.js";
 import type { SessionClient } from "./hub-core.js";
@@ -62,7 +62,7 @@ export function connectTab(hub: SessionHub, port: TabPort): void {
 
 /**
  * Attaches Electron main as a host client on `hub`: forwards open cards, waiting DSL surfaces, turn/session events,
- * and spend deltas to main, and routes inbound tab ports, `AnswerMsg`, `SurfaceReplyMsg`, and `plan` messages.
+ * and spend deltas to main, and routes inbound tab ports, `AnswerMsg`, `SurfaceReplyMsg`, `FeedMsg`, and `plan` messages.
  */
 export function connectHostPort(hub: SessionHub, port: HostPort, onPlan: () => void): void {
   let reported = 0;
@@ -86,6 +86,11 @@ export function connectHostPort(hub: SessionHub, port: HostPort, onPlan: () => v
     const msg = answerMsgOf(e.data) ?? surfaceReplyMsgOf(e.data);
     if (msg) {
       hub.handle(client, msg);
+      return;
+    }
+    const feed = feedMsgOf(e.data);
+    if (feed) {
+      hub.mainFeeds.answer(feed);
       return;
     }
     if (isPlan(e.data)) {

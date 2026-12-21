@@ -65,6 +65,7 @@ function repo(remote: string | null): string {
 
 const pull = {
   id: 48,
+  organization: "acme",
   source: "checkout",
   repository: "shop web",
   url: "https://dev.azure.com/acme/shop/pr/48",
@@ -75,6 +76,17 @@ describe("the open pull request", () => {
     const cwd = repo("https://dev.azure.com/acme/shop/_git/shop%20web");
     expect(await openPull(cwd, "checkout", [pull])).toEqual({ number: 48, url: pull.url });
     expect(await openPull(cwd, "receipts", [pull])).toBe("none");
+  });
+
+  it("is found by an ssh address too, and never in a repository or organization whose name only looks alike", async () => {
+    const found = { number: 48, url: pull.url };
+    expect(await openPull(repo("git@ssh.dev.azure.com:v3/acme/shop/shop%20web"), "checkout", [pull])).toEqual(found);
+    expect(await openPull(repo("https://acme.visualstudio.com/shop/_git/shop%20web"), "checkout", [pull])).toEqual(
+      found,
+    );
+    for (const other of ["acme/shop/_git/shop%20web%202", "acme2/shop/_git/shop%20web"]) {
+      expect(await openPull(repo(`https://dev.azure.com/${other}`), "checkout", [pull])).toBe("none");
+    }
   });
 
   it("can't tell while signed out of Azure DevOps, or without a remote it knows", async () => {

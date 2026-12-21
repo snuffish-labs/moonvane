@@ -100,6 +100,24 @@ function run(cwd: string, file: string, args: string[]): Promise<{ out: string; 
   });
 }
 
+/** The address `cwd`'s repository is fetched from; empty when it has none. */
+export async function originOf(cwd: string): Promise<string> {
+  return (await run(cwd, "git", ["remote", "get-url", "origin"]).catch(() => null))?.out.trim() ?? "";
+}
+
+export const isAzureDevOps = (remote: string): boolean => /dev\.azure\.com|visualstudio\.com/.test(remote);
+
+/** The one of `pulls` open from `branch` of the Azure DevOps repository at `remote`, an https or an ssh address. */
+export function pullFrom<P extends Pull>(remote: string, branch: string, pulls: readonly P[]): P | undefined {
+  const address = remote.toLowerCase().replace(/\/+$/, "");
+  // An organization is a folder of dev.azure.com or a subdomain of visualstudio.com, always a whole part.
+  const parts = address.split(/[/:@.]/);
+  const isRepository = (p: Pull) =>
+    address.endsWith(`/${encodeURIComponent(p.repository).toLowerCase()}`) &&
+    parts.includes(p.organization.toLowerCase());
+  return pulls.find((p) => p.source === branch && isRepository(p));
+}
+
 /**
  * The pull request open from `branch`: one of the user's own in Azure DevOps (`yours`, null while signed out) for
  * this repository, else GitHub's through `gh`. Null when neither can tell (no remote it knows, signed out, `gh`
@@ -110,10 +128,10 @@ export async function openPull(
   branch: string,
   yours: readonly Pull[] | null,
 ): Promise<OpenPull | "none" | null> {
-  const remote = (await run(cwd, "git", ["remote", "get-url", "origin"]).catch(() => null))?.out.trim() ?? "";
-  if (/dev\.azure\.com|visualstudio\.com/.test(remote)) {
+  const remote = await originOf(cwd);
+  if (isAzureDevOps(remote)) {
     if (!yours) return null;
-    const pull = yours.find((p) => p.source === branch && remote.includes(`/_git/${encodeURIComponent(p.repository)}`));
+    const pull = pullFrom(remote, branch, yours);
     return pull ? { number: pull.id, url: pull.url } : "none";
   }
   if (!remote.includes("github.com")) return null;
