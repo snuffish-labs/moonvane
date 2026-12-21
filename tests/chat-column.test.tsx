@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import type { SubagentInfo } from "@kladler/core/protocol";
+import type { SubagentInfo } from "@moonvane/core/protocol";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ChatSlotProps } from "../src/renderer/session/types.js";
@@ -197,8 +197,8 @@ describe("ChatColumn", () => {
 
   it("opens path:line links in Claude's reply via bridge().review.open using the stage's data-session and surfaces errors", async () => {
     const open = vi.fn().mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error("Antigravity not found"));
-    const prev = (window as unknown as { kladler?: unknown }).kladler;
-    (window as unknown as { kladler?: unknown }).kladler = { review: { open } };
+    const prev = (window as unknown as { moonvane?: unknown }).moonvane;
+    (window as unknown as { moonvane?: unknown }).moonvane = { review: { open } };
     try {
       render(
         <div data-session="sess-7">
@@ -251,7 +251,7 @@ describe("ChatColumn", () => {
       expect(open).toHaveBeenCalledWith("sess-7", "README.md", 5);
       expect((await screen.findByRole("alert")).textContent).toContain("Antigravity not found");
     } finally {
-      (window as unknown as { kladler?: unknown }).kladler = prev;
+      (window as unknown as { moonvane?: unknown }).moonvane = prev;
     }
   });
 });

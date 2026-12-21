@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { Pull } from "@kladler/azure-devops/protocol";
+import type { Pull } from "@moonvane/azure-devops/protocol";
 import { describe, expect, it } from "vitest";
 import { lastTestRun, openPull } from "../src/phase-checks.js";
 

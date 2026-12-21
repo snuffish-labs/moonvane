@@ -1,5 +1,5 @@
-import type { Chapter } from "@kladler/azure-devops/protocol";
-import type { FileDiff } from "@kladler/core";
+import type { Chapter } from "@moonvane/azure-devops/protocol";
+import type { FileDiff } from "@moonvane/core";
 import { type KeyboardEvent, useState } from "react";
 import { Button } from "../../ui/components/Button.js";
 import { Kbd } from "../../ui/components/Kbd.js";

@@ -7,7 +7,7 @@ import {
   type EvalScope,
   type JsonValue,
   resolveVarPath,
-} from "@kladler/dsl";
+} from "@moonvane/dsl";
 import { type MouseEvent, useMemo, useState } from "react";
 import { Code } from "../../ui/components/Diff.js";
 import { grammarOfFence, languageOf, type Token, useColouredText } from "../review/highlight.js";

@@ -1,6 +1,6 @@
 // Klådler's core: the Claude Code session itself, without vc or a window (plan phase 0b). Exports grow as vc's
-// orchestration moves in. Page-safe shapes are also in `@kladler/core/protocol`. The profile's JSON-file helpers are
-// only in `@kladler/core/json-file`, so a module the window also imports doesn't pull this whole index into its bundle.
+// orchestration moves in. Page-safe shapes are also in `@moonvane/core/protocol`. The profile's JSON-file helpers are
+// only in `@moonvane/core/json-file`, so a module the window also imports doesn't pull this whole index into its bundle.
 
 export {
   Agent,
@@ -134,7 +134,7 @@ export { readOnlyReplyOf, runReadOnly } from "./read-only.js";
 export { connectHostPort, connectTab, rememberedTrustOf } from "./session/host-port.js";
 export {
   type AuthState,
-  KLADLER_AUTO_ALLOWED_TOOLS,
+  MOONVANE_AUTO_ALLOWED_TOOLS,
   PHASE_DONE_TOOL,
   type SessionAgentLike,
   type SessionContext,

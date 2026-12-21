@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import type { ApprovalCard, QuestionCard } from "@kladler/core/protocol";
+import type { ApprovalCard, QuestionCard } from "@moonvane/core/protocol";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Approval, CompactHold, FolderTrust, Question } from "../src/renderer/chat/Cards.js";

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import type { Card, SubagentInfo } from "@kladler/core/protocol";
+import type { Card, SubagentInfo } from "@moonvane/core/protocol";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";

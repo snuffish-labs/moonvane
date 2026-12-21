@@ -1,7 +1,7 @@
 // The subagents bar and panel (plan M2 SM4, docs/design/README.md "Subagents"): what each agent Claude started is
 // doing, from the session's own reports, with Stop and a note to Claude about one agent.
 
-import type { Card, SubagentInfo, SubagentStep } from "@kladler/core/protocol";
+import type { Card, SubagentInfo, SubagentStep } from "@moonvane/core/protocol";
 import { Dialog, DialogBackdrop, DialogContent } from "@ui-sdk/react/dialog";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "../../ui/components/Button.js";

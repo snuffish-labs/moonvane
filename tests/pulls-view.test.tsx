@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
-import type { FirstRead, Inbox, InboxPull, PostOutcome, PullThread } from "@kladler/azure-devops/protocol";
-import type { FileDiff } from "@kladler/core";
+import type { FirstRead, Inbox, InboxPull, PostOutcome, PullThread } from "@moonvane/azure-devops/protocol";
+import type { FileDiff } from "@moonvane/core";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { pullsCount, pullsStatus, pullsWords } from "../src/renderer/pulls/count.js";
@@ -2629,9 +2629,9 @@ describe("a pull request row's menu", () => {
 
   it("opens PR diff file headers, Threads, and comment path:line links in Antigravity only when a repo checkout is mapped", async () => {
     const openFile = vi.fn(async () => undefined);
-    const prev = (window as unknown as { kladler?: unknown }).kladler;
+    const prev = (window as unknown as { moonvane?: unknown }).moonvane;
     const renderPr = (checkouts: Record<string, string>) => {
-      (window as unknown as { kladler?: unknown }).kladler = {
+      (window as unknown as { moonvane?: unknown }).moonvane = {
         pulls: {
           openFile,
           onRepoCheckouts: (fn: (map: Record<string, string>) => void) => {
@@ -2683,7 +2683,7 @@ describe("a pull request row's menu", () => {
       fireEvent.click(await screen.findByRole("button", { name: "Open in Antigravity: src/pay.ts" }));
       expect(openFile).toHaveBeenLastCalledWith("contoso/r-web-shop", "src/pay.ts", 10);
     } finally {
-      (window as unknown as { kladler?: unknown }).kladler = prev;
+      (window as unknown as { moonvane?: unknown }).moonvane = prev;
     }
   });
 });

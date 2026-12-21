@@ -4,9 +4,9 @@
 
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { blobLines, cacheRepo, withGenerated } from "@kladler/core/diff";
-import { askHost, type Host, type HostProcess } from "@kladler/core/host-ask";
-import { type ReadOnlyRequest, readOnlyReplyOf } from "@kladler/core/read-only";
+import { blobLines, cacheRepo, withGenerated } from "@moonvane/core/diff";
+import { askHost, type Host, type HostProcess } from "@moonvane/core/host-ask";
+import { type ReadOnlyRequest, readOnlyReplyOf } from "@moonvane/core/read-only";
 import { authHeader, type DevOpsSignIn, type signInFile, whoAmI } from "./account.js";
 import {
   addedComments,

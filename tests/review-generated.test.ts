@@ -1,4 +1,4 @@
-import type { FileDiff } from "@kladler/core";
+import type { FileDiff } from "@moonvane/core";
 import { describe, expect, it } from "vitest";
 import { generatedLast, isGenerated } from "../src/renderer/review/generated.js";
 

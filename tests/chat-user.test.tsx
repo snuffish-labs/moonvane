@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { BASH_FLAG, type BashResult, NOTICE_FLAG } from "@kladler/core/protocol";
+import { BASH_FLAG, type BashResult, NOTICE_FLAG } from "@moonvane/core/protocol";
 import type { MessagePart, UIMessage } from "@tanstack/ai";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";

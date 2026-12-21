@@ -2,8 +2,8 @@
 // folder and its pull request, not taken from Claude. No Electron import, so tests run them on real folders.
 
 import { execFile } from "node:child_process";
-import type { Pull } from "@kladler/azure-devops/protocol";
-import type { OpenPull, TestRun } from "@kladler/core";
+import type { Pull } from "@moonvane/azure-devops/protocol";
+import type { OpenPull, TestRun } from "@moonvane/core";
 
 /**
  * A phase that ended, with Klådler's checks: the plan file (its name) ticks it, the last test run, how many paths are uncommitted,

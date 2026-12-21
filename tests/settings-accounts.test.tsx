@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import type { DevOpsState } from "@kladler/azure-devops/protocol";
+import type { DevOpsState } from "@moonvane/azure-devops/protocol";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ClaudeAccountState } from "../src/claude-token.js";
