@@ -49,7 +49,6 @@ and `⌘K` and `:` expose active-surface commands (`:stage`, `:surface-next`, `:
 | ⌘, | Open Settings |
 | ? | Show keyboard shortcuts |
 | ⇥ / ⇧⇥ | Step through the tabs: the palette, the shortcuts sheet, the pull requests and a pull request's review |
-| [ / ] | Step through the filters in a pull request's Threads tab |
 | ⇧F10 / Menu | Open the right-click menu for the focused row |
 | Esc | Leave the text field |
 | J / K | Move through the list: the sidebar, History, pull requests |
@@ -99,6 +98,31 @@ and `⌘K` and `:` expose active-surface commands (`:stage`, `:surface-next`, `:
 | W | Wrap the file's diff lines, or unwrap them |
 | ⌘↵ | Approve the changes |
 | ⇧⌘↵ | Request changes |
+
+## Pull request review
+
+A teammate's pull request. Its foot lists up to six keys for what has the focus (a suggestion, a diff line's +, the
+walkthrough, the chapters), ending with `?`, which opens this list.
+
+| Keys | Does |
+| --- | --- |
+| V | Mark the file viewed: the one the focus is in, else the next not viewed |
+| N | Go to Claude's next suggestion |
+| A | Add the suggestion to your review |
+| E | Edit the suggestion before you add it |
+| X | Discard the suggestion; in Threads, resolve the thread |
+| ↵ | Comment on the line, from its +; open the file, from the walkthrough |
+| ⌘L | Ask Claude about the pull request |
+| ⇧⌘↵ | Finish review: your drafts, your vote and Post (⌘↵ too) |
+| Esc | Back to the pull requests |
+| ⇧C | Show the chapters, or the files |
+| [ / ] | Step through the chapters; in Threads, the filters |
+| ↵ | In Chapters, read the chapter; in Overview, start with the riskiest file |
+| J / K | Move through the threads, or the pushes in Iterations |
+| R | Reply to the thread, in Threads |
+| ↵ | Show the thread in Files, in Threads; open the pushes in Files, in Iterations |
+| F / T | Pick the pushes to compare from and to, in Iterations |
+| A | Show every change again, in Iterations |
 
 ## After Space
 

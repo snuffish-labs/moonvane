@@ -348,6 +348,12 @@ export function PullReview({
   const [replyTo, setReplyTo] = useState<number | null>(null);
   // Finish review while open, with the vote picked from its ▾, if any.
   const [posting, setPosting] = useState<Posting | null>(null);
+  // What has the focus, for the keys the foot lists on Files.
+  const [focusOn, setFocusOn] = useState<FocusOn>("diffs");
+  // A card that A or X took away leaves the focus on the page, and no focus event says so: checked after each draw.
+  useEffect(() => {
+    if (focusOn !== "diffs" && !root.current?.contains(document.activeElement)) setFocusOn("diffs");
+  });
   // A draft Finish review's Jump asked for, shown once Files draws it.
   const [jumping, setJumping] = useState<PostComment | PostSettle | null>(null);
   // The review's tab (board PRD-Threads): the files, or every thread in one list.
@@ -505,7 +511,10 @@ export function PullReview({
     }
     if (e.key.toLowerCase() !== "v") return;
     e.preventDefault();
-    const path = (e.target as Element).closest(".kd-review-file")?.getAttribute("aria-label");
+    // The file the focus is in, or the walkthrough's row it is on.
+    const at = e.target as Element;
+    const path =
+      at.closest(".kd-review-file")?.getAttribute("aria-label") ?? at.closest("[data-path]")?.getAttribute("data-path");
     const file = listed.find((f) => f.path === path) ?? listed.find((f) => !isViewed(viewed, f));
     if (file) toggle(file);
   };
@@ -582,6 +591,7 @@ export function PullReview({
       aria-label={`Review !${pull.id}`}
       tabIndex={-1}
       onKeyDown={suggestions.keys(onTabKey)}
+      onFocus={(e) => setFocusOn(focusOf(e.target))}
     >
       <header className="kd-review-bar kd-pull-head">
         <Button variant="quiet" kbd="Esc" onClick={onBack}>
@@ -752,7 +762,7 @@ export function PullReview({
           setJumping(to);
         }}
         refocus={refocus}
-        keys={keysOf(tab, chapters !== null, lens, mac)}
+        keys={keysOf(tab, chapters !== null, lens, focusOn, mac)}
       />
     </section>
   );
@@ -821,10 +831,16 @@ const ITERATION_KEYS: [string, string][] = [
 ];
 
 /** The keys the foot lists for the tab shown. */
-function keysOf(tab: ReviewTab, chapters: boolean, lens: "files" | "chapters", mac: boolean): [string, string][] {
+function keysOf(
+  tab: ReviewTab,
+  chapters: boolean,
+  lens: "files" | "chapters",
+  focus: FocusOn,
+  mac: boolean,
+): [string, string][] {
   if (tab === "overview") return overviewKeys(mac);
   if (tab === "threads") return threadKeys(mac);
-  return tab === "iterations" ? ITERATION_KEYS : keysFor(chapters, lens, mac);
+  return tab === "iterations" ? ITERATION_KEYS : keysFor(chapters, lens, focus, mac);
 }
 
 /** The keys the Threads tab answers to (board PRD-Threads). */
@@ -934,27 +950,44 @@ function goToDraft(to: PostComment | PostSettle): boolean {
   return file !== undefined;
 }
 
-/** The keys the review answers to, as its foot lists them; with chapters, theirs too. */
-function keysFor(chapters: boolean, lens: "files" | "chapters", mac: boolean): [string, string][] {
-  const lensKeys: [string, string][] =
-    lens === "chapters"
-      ? [
-          ["[ ]", "chapter"],
-          ["↵", "read chapter"],
-          ["⇧C", "files"],
-        ]
-      : [["⇧C", "chapters"]];
-  return [
-    ["V", "viewed"],
-    ["N", "next suggestion"],
-    ["A", "add"],
-    ["E", "edit"],
-    ["X", "discard"],
-    ...(chapters ? lensKeys : []),
-    [modKey(mac, "L"), "ask Claude"],
-    [modKey(mac, "↵", true), "finish review"],
-    ["Esc", "pull requests"],
-  ];
+/** Where the focus is on Files, which picks the keys the foot lists (board V-PR, RX6). */
+type FocusOn = "suggestion" | "line" | "files" | "diffs";
+
+function focusOf(target: EventTarget): FocusOn {
+  if (!(target instanceof Element) || typing(target)) return "diffs";
+  if (target.closest("[data-suggestion]")) return "suggestion";
+  if (target.closest(".kd-review-add")) return "line";
+  return target.closest(".kd-pull-walk") ? "files" : "diffs";
+}
+
+const ALL_KEYS: [string, string] = ["?", "all keys"];
+
+/** At most six keys for what has the focus on Files, ending with `?`, whose sheet lists them all. */
+function keysFor(chapters: boolean, lens: "files" | "chapters", focus: FocusOn, mac: boolean): [string, string][] {
+  if (lens === "chapters") return [["[ ]", "chapter"], ["↵", "read chapter"], ["⇧C", "files"], ALL_KEYS];
+  const keys: Record<FocusOn, [string, string][]> = {
+    suggestion: [
+      ["A", "add"],
+      ["E", "edit"],
+      ["X", "discard"],
+      ["N", "next"],
+    ],
+    line: [
+      ["↵", "comment"],
+      ["V", "viewed"],
+      ["N", "next suggestion"],
+      [modKey(mac, "L"), "ask Claude"],
+    ],
+    files: [["↵", "open"], ["V", "viewed"], ...(chapters ? [["⇧C", "chapters"] as [string, string]] : [])],
+    diffs: [
+      ["V", "viewed"],
+      ["N", "next suggestion"],
+      [modKey(mac, "L"), "ask Claude"],
+      [modKey(mac, "↵", true), "finish review"],
+      ["Esc", "pull requests"],
+    ],
+  };
+  return [...keys[focus], ALL_KEYS];
 }
 
 /** "AL" for Anna Lind: the first letters of the first two words. */
@@ -1013,6 +1046,7 @@ function Walkthrough(props: {
               type="button"
               className="kd-pull-walk-row"
               title={f.path}
+              data-path={f.path}
               onClick={() => {
                 goToFile(f.path);
                 onPicked();

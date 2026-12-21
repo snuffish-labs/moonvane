@@ -341,19 +341,20 @@ export function ShikiCodeNode({
   );
   const grammar = resolveGrammar(lang, file);
   const { lines: coloured } = useColouredText(highlightInput, grammar);
-  const canCommentLines = !ctx.readOnly && Boolean(node.id) && ctx.state.draft.mode === "comment";
+  const target = node.id ? `${node.id}${ctx.itemPath ?? ""}` : undefined;
+  const canCommentLines = !ctx.readOnly && Boolean(target) && ctx.state.draft.mode === "comment";
 
   const handleLineClick = (lineNum: number, e: MouseEvent<HTMLButtonElement>) => {
-    if (!node.id || ctx.readOnly) return;
+    if (!target || ctx.readOnly) return;
     e.stopPropagation();
     if (e.shiftKey && anchorLine !== null && anchorLine !== lineNum) {
       const start = Math.min(anchorLine, lineNum);
       const end = Math.max(anchorLine, lineNum);
-      ctx.state.setActiveCommentTarget(`${node.id}:${start}-${end}`);
+      ctx.state.setActiveCommentTarget(`${target}:${start}-${end}`);
       return;
     }
     setAnchorLine(lineNum);
-    ctx.state.setActiveCommentTarget(`${node.id}:${lineNum}`);
+    ctx.state.setActiveCommentTarget(`${target}:${lineNum}`);
   };
 
   return (
@@ -369,7 +370,7 @@ export function ShikiCodeNode({
         <code>
           {rawLines.map((raw, i) => {
             const lineNum = i + 1;
-            const commentKey = lineCommentMatch(ctx.state.draft.comments, node.id, lineNum);
+            const commentKey = lineCommentMatch(ctx.state.draft.comments, target, lineNum);
             const fallbackText = diffPrefixOf(raw, isDiff) ? raw.slice(1) : raw;
             return (
               <CodeLineRow
