@@ -1,4 +1,5 @@
 import { type DragEvent, type ReactNode, useEffect, useRef, useState } from "react";
+import type { WindowControlAction } from "../../ipc.js";
 import type { VimKeys } from "../../key-map.js";
 import type { VimSettings } from "../../settings.js";
 import { Button } from "../../ui/components/Button.js";
@@ -119,6 +120,8 @@ interface WindowProps {
   onReview: (open: boolean) => void;
   /** The title bar's light or dark switch. */
   onTheme: () => void;
+  /** The title bar's traffic-light controls off macOS (close, minimise, maximise). */
+  onWindowControl?: (action: WindowControlAction) => void;
   /** ⌘, and Space ,: Settings. */
   onSettings: () => void;
   /** Settings › Vim: whether the Vim-style keys act, the mode chip shows, the hints' letters, lists that wrap. */
@@ -443,6 +446,68 @@ function DragHint({ drag }: { drag: SessionDrag }) {
   return <span className="kd-titlebar-drag">Drop on a pane's edge to split it, or in its middle to add a tab</span>;
 }
 
+/** Mac-style traffic lights drawn inside the title bar off macOS, where the OS frame is hidden. */
+function TrafficLights({
+  mac,
+  onControl,
+}: {
+  mac: boolean;
+  onControl?: ((action: WindowControlAction) => void) | undefined;
+}) {
+  const [focused, setFocused] = useState(() => (typeof document === "undefined" ? true : document.hasFocus()));
+  useEffect(() => {
+    if (mac) return;
+    const onFocus = () => setFocused(true);
+    const onBlur = () => setFocused(false);
+    window.addEventListener("focus", onFocus);
+    window.addEventListener("blur", onBlur);
+    return () => {
+      window.removeEventListener("focus", onFocus);
+      window.removeEventListener("blur", onBlur);
+    };
+  }, [mac]);
+  if (mac) return null;
+  return (
+    <fieldset
+      className="kd-traffic"
+      aria-label="Window controls"
+      data-no-hints=""
+      data-unfocused={!focused || undefined}
+    >
+      <button
+        type="button"
+        className="kd-traffic-btn kd-traffic-close"
+        aria-label="Close window"
+        onClick={() => onControl?.("close")}
+      >
+        <svg className="kd-traffic-glyph" viewBox="0 0 10 10" aria-hidden="true">
+          <path d="M3 3l4 4M7 3 3 7" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
+        </svg>
+      </button>
+      <button
+        type="button"
+        className="kd-traffic-btn kd-traffic-minimize"
+        aria-label="Minimize window"
+        onClick={() => onControl?.("minimize")}
+      >
+        <svg className="kd-traffic-glyph" viewBox="0 0 10 10" aria-hidden="true">
+          <path d="M2.5 5h5" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
+        </svg>
+      </button>
+      <button
+        type="button"
+        className="kd-traffic-btn kd-traffic-maximize"
+        aria-label="Maximize window"
+        onClick={() => onControl?.("maximize")}
+      >
+        <svg className="kd-traffic-glyph" viewBox="0 0 10 10" aria-hidden="true">
+          <path d="M2.5 4.2v3.3h3.3zM7.5 5.8V2.5H4.2z" fill="currentColor" />
+        </svg>
+      </button>
+    </fieldset>
+  );
+}
+
 /** The sidebar's SESSIONS while there are none (board First): where a dropped folder starts one. */
 function NoSessions({ onDropFolder }: { onDropFolder: (folder: File) => void }) {
   const [over, setOver] = useState(false);
@@ -665,6 +730,7 @@ export function Window(props: WindowProps) {
   return (
     <div className="kd-window">
       <header className="kd-titlebar" data-inset={mac || undefined}>
+        <TrafficLights mac={mac} onControl={props.onWindowControl} />
         <span className="kd-titlebar-name">Klådler</span>
         <Breadcrumb
           mac={mac}

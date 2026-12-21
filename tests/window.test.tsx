@@ -428,12 +428,29 @@ describe("the window", () => {
     expect(screen.queryByRole("region", { name: "No sessions yet" })).toBeNull();
   });
 
-  it("leaves room for the traffic lights only on a Mac", () => {
+  it("leaves room for native traffic lights on a Mac and draws Mac-style traffic lights elsewhere", () => {
     win(true, []);
     expect(document.querySelector(".kd-titlebar")?.hasAttribute("data-inset")).toBe(true);
+    expect(screen.queryByRole("group", { name: "Window controls" })).toBeNull();
     cleanup();
-    win(false, []);
-    expect(document.querySelector(".kd-titlebar")?.hasAttribute("data-inset")).toBe(false);
+
+    const onWindowControl = vi.fn();
+    win(false, [], vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), { onWindowControl });
+    const bar = document.querySelector(".kd-titlebar");
+    expect(bar?.hasAttribute("data-inset")).toBe(false);
+    const controls = screen.getByRole("group", { name: "Window controls" });
+    expect(controls.hasAttribute("data-no-hints")).toBe(true);
+    expect(controls.hasAttribute("data-unfocused")).toBe(false);
+
+    fireEvent.click(screen.getByRole("button", { name: "Close window" }));
+    fireEvent.click(screen.getByRole("button", { name: "Minimize window" }));
+    fireEvent.click(screen.getByRole("button", { name: "Maximize window" }));
+    expect(onWindowControl.mock.calls).toEqual([["close"], ["minimize"], ["maximize"]]);
+
+    fireEvent.blur(window);
+    expect(controls.hasAttribute("data-unfocused")).toBe(true);
+    fireEvent.focus(window);
+    expect(controls.hasAttribute("data-unfocused")).toBe(false);
   });
 });
 
@@ -1042,6 +1059,19 @@ describe("hints", () => {
     const at = [...document.querySelectorAll<HTMLElement>("button, a[href]")].filter((b) => !b.closest("[hidden]"));
     press(labels()[at.indexOf(row)] ?? "");
     expect(onSelect).toHaveBeenCalledWith("a");
+  });
+
+  it("skips the non-Mac traffic-light controls so pressing f then a never closes the window", () => {
+    const onWindowControl = vi.fn();
+    const onPalette = vi.fn();
+    win(false, [], vi.fn(), vi.fn(), vi.fn(), vi.fn(), onPalette, vi.fn(), vi.fn(), {
+      review: null,
+      onWindowControl,
+    });
+    press("f", screen.getByRole("main"));
+    press("a");
+    expect(onWindowControl).not.toHaveBeenCalled();
+    expect(onPalette).toHaveBeenCalledOnce();
   });
 
   it("gives two letters each past 26, narrows as you type, and Backspace takes a letter back", () => {
