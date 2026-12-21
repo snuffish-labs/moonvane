@@ -1,4 +1,4 @@
-// Klådler: the shared, browser-safe card and Needs you data types and `summaryOf`. Main, the renderer, the answer
+// MoonVane: the shared, browser-safe card and Needs you data types and `summaryOf`. Main, the renderer, the answer
 // panel and IPC all import these without pulling Node or Electron into the browser bundle.
 
 import type { Card, WaitingScreen, WaitingSurface } from "@moonvane/core/protocol";

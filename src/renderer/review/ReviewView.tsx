@@ -1,4 +1,4 @@
-// Klådler's Review tab (plan step 6b2, 6c): what Claude changed in one session, as a file list and a unified diff, with
+// MoonVane's Review tab (plan step 6b2, 6c): what Claude changed in one session, as a file list and a unified diff, with
 // line comments that Approve or Request changes sends to the session as one message.
 
 import type { FileDiff, Hunk, DiffLine as Line } from "@moonvane/core";
@@ -406,7 +406,7 @@ type FileDiffProps = {
   split: boolean;
   /** What else the file's header holds after its name, such as a pull request's counts and Viewed. */
   head?: ReactNode;
-  /** Opens the file in Antigravity at a line (null: its top); none where Klådler has no folder for it. */
+  /** Opens the file in Antigravity at a line (null: its top); none where MoonVane has no folder for it. */
   onOpen?: (line: number | null) => Promise<void>;
   /** macOS: shortcuts show ⌘; elsewhere Ctrl. Defaults to the current platform. */
   mac?: boolean;

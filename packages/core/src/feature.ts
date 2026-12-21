@@ -1,4 +1,4 @@
-// The feature contract (plan phase 0c, decision 0002): what a feature such as vc gives a session. Klådler merges
+// The feature contract (plan phase 0c, decision 0002): what a feature such as vc gives a session. MoonVane merges
 // it into the session's `query()` options. Written for vc, its only feature; it grows when a second one needs more.
 import type { McpSdkServerConfigWithInstance, Options } from "@anthropic-ai/claude-agent-sdk";
 

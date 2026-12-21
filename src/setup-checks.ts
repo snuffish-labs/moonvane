@@ -19,7 +19,7 @@ export type SetupFacts = {
   exists: (path: string) => boolean;
   /** Reads the subscription token the sessions use, or throws why it can't. */
   loadToken: () => unknown;
-  /** Klådler's session host module (`@moonvane/core/dist/session/session-host.js`). */
+  /** MoonVane's session host module (`@moonvane/core/dist/session/session-host.js`). */
   sessionHost: string;
   notifications: boolean;
   notificationsSupported: boolean;
@@ -76,6 +76,6 @@ function alertsCheck({ platform, packaged, notifications, notificationsSupported
 export function setupChecks(facts: SetupFacts): SetupCheck[] {
   const host = facts.exists(facts.sessionHost)
     ? { ok: true, label: "Session host ready", detail: null }
-    : { ok: false, label: "Session host isn't built", detail: "Run npm run core:build in Klådler's folder." };
+    : { ok: false, label: "Session host isn't built", detail: "Run npm run core:build in MoonVane's folder." };
   return [claudeCheck(facts), host, alertsCheck(facts)];
 }

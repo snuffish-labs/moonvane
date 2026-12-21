@@ -203,8 +203,8 @@ describe("servePulls IPC handlers", () => {
     const h = setupPulls();
     expect(h.invokeRaw("pulls:comments", makeEvent("page"))).toEqual([]);
     expect(h.invokeRaw("pulls:comments", makeEvent("panel"))).toEqual([]);
-    expect(() => h.invokeRaw("pulls:comments", makeEvent("settings"))).toThrow(/only for Klådler's page/);
-    expect(() => h.invokeRaw("pulls:comments", makeEvent("other"))).toThrow(/only for Klådler's page/);
+    expect(() => h.invokeRaw("pulls:comments", makeEvent("settings"))).toThrow(/only for MoonVane's page/);
+    expect(() => h.invokeRaw("pulls:comments", makeEvent("other"))).toThrow(/only for MoonVane's page/);
   });
 
   it("validates payloads at the edge and hands pulls:fix checkout to KnownFolders", async () => {
@@ -393,7 +393,7 @@ describe("serveFeedback IPC handlers", () => {
     const openFeedback = vi.fn();
     const send = vi.fn(async () => ({ folder: "/tmp/fb", issue: null, error: null }));
     const file = vi.fn(async () => ({ number: 1, url: "https://github.com/snuffish/kladler/issues/1" }));
-    const version = async () => "Klådler 0.1.0";
+    const version = async () => "MoonVane 0.1.0";
     const diagnostics = async () => "diag";
 
     serveFeedback<FakeEvent>({
@@ -485,21 +485,23 @@ describe("serveNeedsYou IPC handlers", () => {
       sending: h.needsYou.sending,
       order: "least-sure",
     });
-    expect(() => h.invoke("needs-you:get", makeEvent("other"))).toThrow(/Klådler refused the Needs you queue/);
-    expect(() => h.invoke("needs-you:get", makeEvent("settings", null))).toThrow(/Klådler refused the Needs you queue/);
+    expect(() => h.invoke("needs-you:get", makeEvent("other"))).toThrow(/MoonVane refused the Needs you queue/);
+    expect(() => h.invoke("needs-you:get", makeEvent("settings", null))).toThrow(
+      /MoonVane refused the Needs you queue/,
+    );
 
     // needs-you:answer — page and panel only
     expect(h.invoke("needs-you:answer", makeEvent("page"), "1", VALID_ANSWER)).toBe(true);
     expect(h.invoke("needs-you:answer", makeEvent("panel"), "1", VALID_ANSWER)).toBe(true);
     expect(() => h.invoke("needs-you:answer", makeEvent("other"), "1", VALID_ANSWER)).toThrow(
-      /Klådler refused an answer/,
+      /MoonVane refused an answer/,
     );
     expect(() => h.invoke("needs-you:answer", makeEvent("page"), 99, VALID_ANSWER)).toThrow(/answer it can't read/);
 
     // needs-you:hold — page only
     expect(h.invoke("needs-you:hold", makeEvent("page"), "1", VALID_ANSWER)).toBe(true);
     expect(() => h.invoke("needs-you:hold", makeEvent("panel"), "1", VALID_ANSWER)).toThrow(
-      /Klådler refused an answer/,
+      /MoonVane refused an answer/,
     );
     expect(() => h.invoke("needs-you:hold", makeEvent("page"), "1", null)).toThrow(/answer it can't read/);
 

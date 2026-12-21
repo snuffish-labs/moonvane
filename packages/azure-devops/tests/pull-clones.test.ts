@@ -48,7 +48,7 @@ const pull = (head: string | null): PullCheckout => ({
   head,
 });
 
-describe("Klådler's clones of teammates' pull requests", () => {
+describe("MoonVane's clones of teammates' pull requests", () => {
   it("checks a pull request's commit out in a worktree, and follows the branch when it moves", async () => {
     const origin = teammate();
     const root = mkdtempSync(join(tmpdir(), "kd-clones-"));

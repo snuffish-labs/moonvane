@@ -4,10 +4,10 @@ import { DEFAULT_SETTINGS } from "../../src/settings.js";
 const settings: SettingsSnapshot = {
   ...DEFAULT_SETTINGS,
   trustedFolders: { "/home/me/Projects/shop-api": "fingerprint" },
-  file: "~/.config/kladler/settings.json",
+  file: "~/.config/moonvane/settings.json",
   launchAtLogin: false,
   keyMap: { leader: "Space", hints: "f", command: ":" },
-  keysFile: "~/.config/kladler/keys.json",
+  keysFile: "~/.config/moonvane/keys.json",
   claude: {
     model: "opus",
     defaultMode: "plan",

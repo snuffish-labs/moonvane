@@ -386,7 +386,7 @@ function Banner({ title, action, children }: { title: string; action?: ReactNode
   );
 }
 
-const isSignInError = (error: string) => /refused the sign-in|has no sign-in Klådler can use/i.test(error);
+const isSignInError = (error: string) => /refused the sign-in|has no sign-in MoonVane can use/i.test(error);
 
 function FailedBanner({ inbox, onSignIn }: { inbox: Extract<Inbox, { state: "failed" }>; onSignIn: () => void }) {
   if (inbox.signInRefused || isSignInError(inbox.error)) {

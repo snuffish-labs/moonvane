@@ -20,7 +20,7 @@ describe("docProblems", () => {
     const root = repo({
       "package.json": pkg,
       "README.md":
-        "See [the guide](docs/guide.md#run-it-from-source) and [why](#why-klådler-1).\n\n## Why Klådler\n\n## Why Klådler\n",
+        "See [the guide](docs/guide.md#run-it-from-source) and [why](#why-moonvane-1).\n\n## Why MoonVane\n\n## Why MoonVane\n",
       "docs/guide.md": "# Guide\n\n## Run `it` from source\n\nRun `npm run build`, then [up](../README.md).\n",
     });
     expect(docProblems(root, ["README.md", "docs/guide.md"], ["package.json"])).toEqual([]);

@@ -31,8 +31,8 @@ import {
 describe("shell.ts", () => {
   it("finds core and its session host in a packaged app's resources, else in this repository", () => {
     expect(coreHome("/p/kladler", null)).toBe("/p/kladler/packages/core");
-    expect(coreHome("/p/kladler", "/Applications/Klådler.app/Contents/Resources")).toBe(
-      "/Applications/Klådler.app/Contents/Resources/core/node_modules/@moonvane/core",
+    expect(coreHome("/p/kladler", "/Applications/MoonVane.app/Contents/Resources")).toBe(
+      "/Applications/MoonVane.app/Contents/Resources/core/node_modules/@moonvane/core",
     );
     expect(sessionHost("/p/kladler", null)).toBe("/p/kladler/packages/core/dist/session/session-host.js");
     expect(sessionHost("/p/kladler", "/R")).toBe("/R/core/node_modules/@moonvane/core/dist/session/session-host.js");
@@ -161,7 +161,7 @@ describe("shell.ts", () => {
 
   it("keeps subframes on their own origin and refuses unasked external, file: or cross-port navigations", () => {
     const staysIn = (u: string) => staysInWindow(u, PAGE_URL);
-    // Initial screen and Live iframe loads from Klådler's page (with or without initiator on first mount).
+    // Initial screen and Live iframe loads from MoonVane's page (with or without initiator on first mount).
     expect(
       staysInSubframe({
         target: "http://127.0.0.1:5100/cap/secret/1/",
@@ -182,7 +182,7 @@ describe("shell.ts", () => {
         staysIn,
       }),
     ).toBe(true);
-    // Switching a direct child iframe to another loopback port when initiated by Klådler's own page.
+    // Switching a direct child iframe to another loopback port when initiated by MoonVane's own page.
     expect(
       staysInSubframe({
         target: "http://127.0.0.1:5201/",
@@ -250,7 +250,7 @@ describe("shell.ts", () => {
     ).toBe(false);
   });
 
-  it("gives web permissions only to Klådler's own pages, and only to copy text", () => {
+  it("gives web permissions only to MoonVane's own pages, and only to copy text", () => {
     expect(allowsPermission("clipboard-sanitized-write", PAGE_URL)).toBe(true);
     expect(allowsPermission("clipboard-sanitized-write", "app://kladler/settings.html")).toBe(true);
     // vc's screens and the Live pane are loopback frames: they get nothing, not even the clipboard.

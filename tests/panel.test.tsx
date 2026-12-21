@@ -67,11 +67,11 @@ describe("the menu-bar answer panel", () => {
 
   it("opens the window on the card it shows, or on Needs you when nothing waits", () => {
     const { onOpen } = panel([approval("a")]);
-    fireEvent.click(screen.getByRole("button", { name: "Open Klådler" }));
+    fireEvent.click(screen.getByRole("button", { name: "Open MoonVane" }));
     cleanup();
     const empty = panel([]);
     expect(screen.getByText("Nothing needs you.")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Open Klådler" }));
+    fireEvent.click(screen.getByRole("button", { name: "Open MoonVane" }));
     expect([onOpen.mock.calls, empty.onOpen.mock.calls]).toEqual([[["a"]], [[null]]]);
   });
 

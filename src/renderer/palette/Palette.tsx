@@ -9,7 +9,7 @@ import "./palette.css";
 /**
  * The palette (⌘K, plan M2 P1): a search over the queue, the sessions and the window's commands. ↑ and ↓ move, ↵ runs
  * the highlighted item and closes; Tab and ⇧Tab switch between All and one group. All lists only each group's newest
- * until something is typed; then only the tabs with matches stay, each with its count. Klådler's window mounts it while
+ * until something is typed; then only the tabs with matches stay, each with its count. MoonVane's window mounts it while
  * open, so each open starts empty on All.
  */
 export function Palette({ items, onClose }: { items: readonly PaletteItem[]; onClose: () => void }) {

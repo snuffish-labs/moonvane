@@ -1,4 +1,4 @@
-// Klådler: the Needs you queue (plan step 4) and its Earlier history (issue 518). Every card and waiting screen
+// MoonVane: the Needs you queue (plan step 4) and its Earlier history (issue 518). Every card and waiting screen
 // across all sessions, in the order Settings asks for, plus the asks that left kept in needs-you-history.json.
 // Driven by parsed `HostMsg`s from `Sessions`; no Electron import, so Vitest runs it in plain Node.
 
@@ -181,7 +181,7 @@ export class NeedsYou {
   private flushWaiters = new Set<FlushWaiter>();
   /** Asks that left the queue, newest first, kept in `history.file`. */
   private earlierAsks: PastAsk[] = [];
-  /** Asks from this run whose session had no Claude Code session yet, by Klådler's session id. */
+  /** Asks from this run whose session had no Claude Code session yet, by MoonVane's session id. */
   private unopened = new Map<PastAsk, string>();
   private saveQueue: Promise<void> = Promise.resolve();
 

@@ -49,7 +49,7 @@ export type CardOutcome = { answer: CardAnswer } | { cancelled: string };
 export type ScreenOutcome = { status: "sent" | "superseded" | "cancelled"; choices: string[] };
 
 /**
- * What a session host tells Klådler's main process over its port (plan 0d2): the open cards as they change,
+ * What a session host tells MoonVane's main process over its port (plan 0d2): the open cards as they change,
  * `ready` once it listens and takes the window's tabs (plan 0d5a), and the Claude Code session it runs once that has
  * an id, so main can resume it after the process dies (plan 7b), and `turn` when Claude starts a turn, so main can
  * keep the folder as it was for the Review tab's This turn (plan 6b4).
@@ -109,7 +109,7 @@ export type SurfaceOutcome = {
 };
 
 /**
- * What Klådler's main process sends a session host: an answer, a surface reply, a new tab of the session for the
+ * What MoonVane's main process sends a session host: an answer, a surface reply, a new tab of the session for the
  * window (plan 0d3), whose MessagePort travels with the message and then carries the Hub's own messages as JSON text,
  * or `plan` once the session runs a phase of a plan, so it holds its first automatic compact (plan HO4d).
  */

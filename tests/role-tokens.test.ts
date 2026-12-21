@@ -84,6 +84,27 @@ describe("defined variables only", () => {
   });
 });
 
+// DESIGN.md's Layers: a raw z-index can't be compared with the others, so each layer is a token in tokens.css.
+function rawLayers(text: string): string[] {
+  return [...text.matchAll(/z-index:\s*([^;]+);/g)]
+    .map((m) => m[1] ?? "")
+    .filter((v) => !/^var\(--z-[\w-]+\)$/.test(v));
+}
+
+describe("layer tokens only", () => {
+  it("finds a z-index that isn't a layer token", () => {
+    expect(rawLayers(".a { z-index: 2; } .b { z-index: var(--z-popover); } .c { z-index: var(--x); }")).toEqual([
+      "2",
+      "var(--x)",
+    ]);
+  });
+
+  it("keeps every z-index on a layer token", () => {
+    const offenders = sources.flatMap((f) => rawLayers(f.text).map((v) => `${f.name}: ${v}`));
+    expect(offenders).toEqual([]);
+  });
+});
+
 // A weight fonts.ts doesn't load renders as a neighbouring one, so the design's weight silently isn't the one shown.
 function weights(text: string): string[] {
   return [...text.matchAll(/font(?:-weight)?:\s*(\d{3})\b/g)].map((m) => m[1] ?? "");

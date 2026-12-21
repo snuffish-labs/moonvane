@@ -1,6 +1,6 @@
 # Change settings
 
-Make Klådler look and behave your way: its theme, what new sessions start with, and how cards reach you. Every
+Make MoonVane look and behave your way: its theme, what new sessions start with, and how cards reach you. Every
 change saves as you make it. Each setting, with its values and default, is in the
 [settings reference](../reference/settings.md).
 

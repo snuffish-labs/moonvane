@@ -51,7 +51,7 @@ function sheet(pending: Promise<WrittenHandoff>, over: Partial<Parameters<typeof
 }
 
 describe("HandoffSheet", () => {
-  it("shows Claude writing with the working spinner and the time so far, then the handoff and Klådler's checks", async () => {
+  it("shows Claude writing with the working spinner and the time so far, then the handoff and MoonVane's checks", async () => {
     vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
     let done: (h: WrittenHandoff) => void = () => undefined;
     sheet(new Promise((resolve) => (done = resolve)));
@@ -67,7 +67,7 @@ describe("HandoffSheet", () => {
       "value",
       "Cart summary component\nPayment step",
     );
-    const checks = screen.getByRole("complementary", { name: "Klådler checks and adds" });
+    const checks = screen.getByRole("complementary", { name: "MoonVane checks and adds" });
     expect([...checks.querySelectorAll("dl > div")].map((r) => r.textContent)).toEqual([
       "Branchcheckout/payments",
       "Last commita41c9e2",
