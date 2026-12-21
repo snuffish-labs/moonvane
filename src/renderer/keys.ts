@@ -158,6 +158,7 @@ export function shortcutGroups(mac: boolean, session: readonly SessionKey[], key
         { keys: "V", name: "Mark the file viewed" },
         { keys: "C", name: "Comment on the lines selected in the diff, or picked from a line's +" },
         { keys: "⇧↑ / ⇧↓", name: "Pick more lines to comment on, from a line's +" },
+        { keys: modKey(mac, "G"), name: "Suggest a change to the new lines, in a comment box" },
         { keys: "W", name: "Wrap the file's diff lines, or unwrap them" },
         { keys: modKey(mac, "↵"), name: "Approve the changes" },
         { keys: modKey(mac, "↵", true), name: "Request changes" },
@@ -174,6 +175,7 @@ export function shortcutGroups(mac: boolean, session: readonly SessionKey[], key
         { keys: "X", name: "Discard the suggestion; in Threads, resolve the thread" },
         { keys: "C", name: "Comment on the lines selected in the diff, or picked from a line's +" },
         { keys: "⇧↑ / ⇧↓", name: "Pick more lines to comment on, from a line's +" },
+        { keys: modKey(mac, "G"), name: "Suggest a change to the new lines, in a comment box" },
         { keys: "↵", name: "Comment on the line, from its +; open the file, from the walkthrough" },
         {
           keys: modKey(mac, "P"),

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { reviewMessage } from "../src/renderer/review/comments.js";
+import { reviewMessage, suggestionBlock, suggestionOf } from "../src/renderer/review/comments.js";
 
 describe("reviewMessage", () => {
   it("asks for changes with each comment under its file and line", () => {
@@ -34,6 +34,33 @@ describe("reviewMessage", () => {
     );
     expect(reviewMessage("approve", "Whole session", [{ path: "a.md", line: 1, removed: false, text: "Nice." }])).toBe(
       "I reviewed your changes (Whole session) and approve them.\n\nA few notes:\n\n- `a.md:1`: Nice.",
+    );
+  });
+});
+
+describe("suggested changes (RX17)", () => {
+  it("reads the block Azure DevOps applies back out of a comment, with the words around it", () => {
+    const text = `One loop does it:\n${suggestionBlock(["for (const v of verbs) add(v);", ""])}\nThen drop the rest.`;
+    expect(suggestionOf(text)).toEqual({
+      prose: "One loop does it:\n\nThen drop the rest.",
+      after: ["for (const v of verbs) add(v);", ""],
+    });
+    expect(suggestionOf("Wrapped by a browser:\r\n```suggestion\r\nx\r\n```")?.after).toEqual(["x"]);
+    expect(suggestionOf("```suggestion\n```")).toEqual({ prose: "", after: [] });
+    expect(suggestionOf("```ts\nx\n```")).toBeNull();
+  });
+
+  it("tells Claude a suggested change as the lines before and after", () => {
+    const text = `Register them in a loop.\n${suggestionBlock(["for (const v of verbs) add(v);"])}`;
+    expect(
+      reviewMessage("changes", "This turn", [
+        { path: "src/a.ts", line: 21, end: 22, removed: false, text, before: ["add(scan);", "add(report);"] },
+      ]),
+    ).toBe(
+      "I reviewed your changes (This turn). Please make these changes:\n\n" +
+        "- `src/a.ts:21–22`: Register them in a loop.\n\n" +
+        "  Before:\n  ```\n  add(scan);\n  add(report);\n  ```\n" +
+        "  After:\n  ```\n  for (const v of verbs) add(v);\n  ```",
     );
   });
 });
