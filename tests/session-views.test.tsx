@@ -199,6 +199,35 @@ describe("SessionViews", () => {
     expect(() => views.send("2", "Hello")).toThrow("isn't running");
   });
 
+  it("sends a started session its first message once the list shows it running, though main's start answered first", async () => {
+    const views = new SessionViews();
+    // Main's answer to a start can reach the window before the list that shows the session running (issue #730).
+    const unlisted = views.sendFirst("1", "Fix the login");
+    views.sync([info("1", "starting")]);
+    const starting = views.sendFirst("1", "And the logout");
+    expect(sent).toEqual([]);
+    views.sync([info("1", "running")]);
+    await Promise.all([unlisted, starting]);
+    expect(sent).toEqual([
+      { id: "1", type: "send", text: "Fix the login" },
+      { id: "1", type: "send", text: "And the logout" },
+    ]);
+    await views.sendFirst("1", "Thanks");
+    expect(sent).toHaveLength(3);
+  });
+
+  it("fails a first message when its session stops or leaves the list before it runs", async () => {
+    const views = new SessionViews();
+    views.sync([info("1", "starting"), info("2", "starting")]);
+    const stopped = views.sendFirst("1", "Hello");
+    const archived = views.sendFirst("2", "Hello");
+    views.sync([info("1", "stopped")]);
+    await expect(stopped).rejects.toThrow("The session isn't running");
+    await expect(archived).rejects.toThrow("The session was archived");
+    await expect(views.sendFirst("1", "Hello")).rejects.toThrow("The session isn't running");
+    expect(sent).toEqual([]);
+  });
+
   it("makes several changes in turn, and stops at the first the session doesn't take", async () => {
     const views = new SessionViews();
     views.sync([info("1", "running")]);

@@ -118,10 +118,13 @@ export class SessionViews {
   private places: readonly ViewPlace[] = [];
   private bundle: ViewBundle | null = null;
   private loading = false;
+  /** First messages for started sessions this list doesn't show running yet (`sendFirst`). */
+  private firsts: { id: string; text: string; sent: () => void; failed: (err: Error) => void }[] = [];
 
   /** Follows main's list of sessions. */
   sync(list: readonly SessionInfo[]): void {
     const ids = new Set(list.map((info) => info.id));
+    const archived = new Set<string>();
     for (const [id, view] of this.views) {
       if (ids.has(id)) continue;
       view.mounted?.handle.unmount();
@@ -129,6 +132,7 @@ export class SessionViews {
       view.unsubscribe();
       view.session.close();
       this.views.delete(id);
+      archived.add(id);
     }
     for (const info of list) {
       const known = this.views.get(info.id);
@@ -141,6 +145,7 @@ export class SessionViews {
       }
       view.snap = this.snapOf(view, info);
     }
+    this.sendFirsts(archived);
     this.place();
     this.emit();
   }
@@ -198,6 +203,31 @@ export class SessionViews {
     // A stopped session has no connection to queue on, so the message would vanish.
     if (view.snap.info.state !== "running") throw new Error("The session isn't running");
     view.session.send({ type: "send", text });
+  }
+
+  /**
+   * Sends session `id`, which main has just started, its first message. Main's answer to the start can reach the
+   * window before the list that shows the session running (issue #730), so the message waits for that list; it fails
+   * if the list shows the session stopped or archived first.
+   */
+  sendFirst(id: string, text: string): Promise<void> {
+    return new Promise((sent, failed) => {
+      this.firsts.push({ id, text, sent, failed });
+      this.sendFirsts(new Set());
+    });
+  }
+
+  private sendFirsts(archived: ReadonlySet<string>): void {
+    this.firsts = this.firsts.filter((first) => {
+      const view = this.views.get(first.id);
+      if (archived.has(first.id)) first.failed(new Error("The session was archived"));
+      else if (view?.snap.info.state === "stopped") first.failed(new Error("The session isn't running"));
+      else if (view?.snap.info.state === "running") {
+        view.session.send({ type: "send", text: first.text });
+        first.sent();
+      } else return true;
+      return false;
+    });
   }
 
   /** Opens session `id`'s Back to CLI confirmation, as its view's ⇧⌘E does; its view must be drawn. */

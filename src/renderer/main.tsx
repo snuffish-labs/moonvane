@@ -950,11 +950,10 @@ function App({ views }: { views: SessionViews }) {
   const started = (id: string, firstMessage: string) => {
     setStarting(false);
     setPicked(id);
-    try {
-      if (firstMessage) views.send(id, firstMessage);
-    } catch (err) {
+    if (!firstMessage) return;
+    views.sendFirst(id, firstMessage).catch((err: unknown) => {
       setNotice(`The first message wasn't sent: ${errorText(err)}`);
-    }
+    });
   };
   const host = useRef<HTMLDivElement>(null);
   useEffect(() => {
