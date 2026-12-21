@@ -9,10 +9,18 @@ export const VOTES = { approve: 10, suggestions: 5, wait: -5, reject: -10 } as c
 export type PostVote = keyof typeof VOTES;
 
 /**
- * A draft comment on one line: the new side's number, or the old side's for a removed line. With `thread`, it is a
- * reply in that teammate's thread instead (T3b), and its path and line only say where the thread is.
+ * A draft comment on one line, or with `end` on every line from `line` to it: the new side's numbers, or the old
+ * side's for removed lines. With `thread`, it is a reply in that teammate's thread instead (T3b), and its path and line
+ * only say where the thread is.
  */
-export type PostComment = { path: string; line: number; removed: boolean; text: string; thread?: number };
+export type PostComment = {
+  path: string;
+  line: number;
+  end?: number;
+  removed: boolean;
+  text: string;
+  thread?: number;
+};
 
 /** A teammate's thread to settle on Post (plan M3 TT2): resolved, or won't fix. */
 export type PostSettle = { thread: number; status: "fixed" | "wontFix" };
@@ -38,10 +46,11 @@ export class PostError extends Error {
 /** Azure DevOps' thread status for a new comment that wants an answer. */
 const ACTIVE = 1;
 
-/** A new thread on the comment's line; a removed line is on the left (old) side. */
+/** A new thread on the comment's lines; removed lines are on the left (old) side. */
 function threadOf(c: PostComment) {
-  const at = { line: c.line, offset: 1 };
-  const side = c.removed ? { leftFileStart: at, leftFileEnd: at } : { rightFileStart: at, rightFileEnd: at };
+  const start = { line: c.line, offset: 1 };
+  const end = { line: c.end ?? c.line, offset: 1 };
+  const side = c.removed ? { leftFileStart: start, leftFileEnd: end } : { rightFileStart: start, rightFileEnd: end };
   return {
     comments: [{ parentCommentId: 0, content: c.text.trim(), commentType: 1 }],
     status: ACTIVE,
@@ -156,7 +165,7 @@ function settleOf(s: unknown): PostSettle {
 
 /** One comment to post, checked: a reply needs its thread and text; a new thread needs its file, line and side too. */
 function commentOf(c: unknown): PostComment {
-  const { path, line, removed, text, thread } = (typeof c === "object" && c !== null ? c : {}) as Record<
+  const { path, line, end, removed, text, thread } = (typeof c === "object" && c !== null ? c : {}) as Record<
     string,
     unknown
   >;
@@ -173,9 +182,16 @@ function commentOf(c: unknown): PostComment {
       thread: thread as number,
     };
   }
-  if (!(said && where && path !== "" && (line as number) > 0))
+  const range = end === undefined || (Number.isInteger(end) && (end as number) > (line as number));
+  if (!(said && where && range && path !== "" && (line as number) > 0))
     throw new Error("A comment to post needs its file, line, side and text");
-  return { path: path as string, line: line as number, removed: removed as boolean, text: text as string };
+  return {
+    path: path as string,
+    line: line as number,
+    ...(end === undefined ? {} : { end: end as number }),
+    removed: removed as boolean,
+    text: text as string,
+  };
 }
 
 /** Your reply in a reviewer's thread on your own pull request (plan M6, YP2), and whether it resolves the thread. */

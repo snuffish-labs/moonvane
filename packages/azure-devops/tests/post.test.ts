@@ -50,6 +50,25 @@ describe("posting a review", () => {
     expect(asked[2]?.body).toEqual({ vote: 5 });
   });
 
+  it("posts a range from its first line to its last, on the side of its lines", async () => {
+    const asked: Asked[] = [];
+    const { comments: ranges } = postOf({
+      settles: [],
+      vote: "approve",
+      comments: [
+        { path: "src/pay.ts", line: 21, end: 23, removed: false, text: "Pull this out." },
+        { path: "src/old.ts", line: 3, end: 4, removed: true, text: "Keep these." },
+      ],
+    });
+    await postReview(ref, "me-1", ranges, [], "approve", "Bearer t", devOps(asked));
+    expect(asked[0]?.body).toMatchObject({
+      threadContext: { rightFileStart: { line: 21, offset: 1 }, rightFileEnd: { line: 23, offset: 1 } },
+    });
+    expect(asked[1]?.body).toMatchObject({
+      threadContext: { leftFileStart: { line: 3, offset: 1 }, leftFileEnd: { line: 4, offset: 1 } },
+    });
+  });
+
   it("posts a reply into its teammate's thread, in order with new threads, and counts it as posted", async () => {
     const asked: Asked[] = [];
     const reply = { path: "", line: 0, removed: false, text: " Agreed, done. ", thread: 41 };
@@ -175,6 +194,8 @@ describe("a Post from the window", () => {
     for (const bad of [
       { ...good, line: 0 },
       { ...good, line: 1.5 },
+      { ...good, end: good.line },
+      { ...good, end: "9" },
       { ...good, path: "" },
       { ...good, text: "  " },
       { ...good, removed: "no" },
