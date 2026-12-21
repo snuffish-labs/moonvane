@@ -86,13 +86,14 @@ jobs:
         # An explicit bash adds pipefail, so the script's exit code fails the step through tee.
         shell: bash
         run: node --experimental-strip-types --no-warnings scripts/bundle-budget.ts | tee -a "$GITHUB_STEP_SUMMARY"
-      - run: npm test
+      # Each suite runs with coverage and fails under its floors in its vitest config (decision 0035).
+      - run: npm test -- --coverage
       - name: DSL typecheck and tests
-        run: npm run typecheck -w @kladler/dsl && npm test -w @kladler/dsl
+        run: npm run typecheck -w @kladler/dsl && npm test -w @kladler/dsl -- --coverage
       - name: Core typecheck, tests and build
-        run: npm run typecheck -w @kladler/core && npm test -w @kladler/core && npm run core:build
+        run: npm run typecheck -w @kladler/core && npm test -w @kladler/core -- --coverage && npm run core:build
       - name: Azure DevOps typecheck and tests
-        run: npm run typecheck -w @kladler/azure-devops && npm test -w @kladler/azure-devops
+        run: npm run typecheck -w @kladler/azure-devops && npm test -w @kladler/azure-devops -- --coverage
       # The job skips Electron's binary for speed; the smoke test is the one step that launches the real app.
       - name: Launch the built app (smoke test)
         run: |
