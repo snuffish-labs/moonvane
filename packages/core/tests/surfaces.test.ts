@@ -163,6 +163,23 @@ describe("SurfaceBroker", () => {
     expect(damaged.snapshot()[0]).not.toHaveProperty("previousReply");
   });
 
+  it("hands a revision the $data the surface it replaces last showed, also after a --resume", async () => {
+    const records: Parameters<SurfaceBroker["rehydrate"]>[0][number][] = [];
+    const broker = new SurfaceBroker({ onChunk: () => undefined, onRecord: (rec) => records.push(rec) });
+    await broker.open({ dsl: 'surface "snip" wait=false { code id="c" value=$data.src }', data: { src: "a" } });
+    broker.patchData("snip", [{ op: "replace", path: "/src", value: "b" }]);
+    broker.close("snip");
+
+    const v2 = 'surface "snip-v2" replaces="snip" wait=false { code id="c" value=$data.src }';
+    await broker.open({ dsl: v2, data: { src: "c" } });
+    expect(broker.snapshot()[0]).toMatchObject({ id: "snip-v2", previousData: { src: "b" }, data: { src: "c" } });
+
+    const resumed = new SurfaceBroker({ onChunk: () => undefined });
+    resumed.rehydrate(records);
+    await resumed.open({ dsl: v2 });
+    expect(resumed.snapshot()[0]?.previousData).toEqual({ src: "b" });
+  });
+
   it("applies surgical DSL patches and JSON Patch data updates emitting STATE_DELTA + surface.patch", async () => {
     const chunks: StreamChunk[] = [];
     const broker = new SurfaceBroker({ onChunk: (c) => chunks.push(c) }, () => 5000);

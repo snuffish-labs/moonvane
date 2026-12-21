@@ -68,6 +68,7 @@ type LiveEntry = {
   dsl: string;
   surface: DslNode;
   previousSurface?: DslNode;
+  previousData?: JsonObject;
   previousReply?: SurfaceReply;
   summary: SurfaceSummary;
   data: JsonObject;
@@ -107,6 +108,7 @@ function toSnapshotItem(entry: LiveEntry): SurfaceSnapshotItem {
     rev: entry.rev,
     surface: entry.surface,
     ...(entry.previousSurface ? { previousSurface: entry.previousSurface } : {}),
+    ...(entry.previousData ? { previousData: entry.previousData } : {}),
     ...(entry.previousReply ? { previousReply: entry.previousReply } : {}),
     summary: entry.summary,
     data: entry.data,
@@ -133,7 +135,8 @@ function formatError(code: string, message: string): Diagnostic[] {
  */
 export class SurfaceBroker {
   private live = new Map<string, LiveEntry>();
-  private history = new Map<string, DslNode>();
+  /** Each surface's last tree and `$data`, so a revision can show and diff what the one it replaces showed. */
+  private history = new Map<string, { surface: DslNode; data: JsonObject }>();
   private lastReplies = new Map<string, SurfaceReply>();
 
   constructor(
@@ -157,22 +160,30 @@ export class SurfaceBroker {
   }
 
   /** Restores prior surfaces and replies (e.g. on `--resume`) so `replaces` diffing and carry-over survive restarts. */
-  rehydrate(records: readonly Pick<SurfaceHistoryRecord, "id" | "surface" | "replyDsl">[]): void {
+  rehydrate(records: readonly Pick<SurfaceHistoryRecord, "id" | "surface" | "data" | "replyDsl">[]): void {
     for (const rec of records) {
-      this.history.set(rec.id, rec.surface);
+      this.history.set(rec.id, { surface: rec.surface, data: rec.data });
       // The reply goes to the renderer as `previousReply`, so it is parsed again from its DSL, not trusted from disk.
       const parsed = rec.replyDsl ? parseReply(rec.replyDsl) : null;
       if (parsed?.reply && parsed.diagnostics.length === 0) this.lastReplies.set(rec.id, parsed.reply);
     }
   }
 
-  /** The surface `id` revises (`prevKey`), and the user's last reply to it. */
-  private previousOf(prevKey: string, id: string): { previousSurface?: DslNode; previousReply?: SurfaceReply } {
-    const previousSurface = this.live.get(prevKey)?.surface ?? this.history.get(prevKey);
-    if (!previousSurface) return {};
+  /** The surface `id` revises (`prevKey`), the `$data` it showed, and the user's last reply to it. */
+  private previousOf(
+    prevKey: string,
+    id: string,
+  ): { previousSurface?: DslNode; previousData?: JsonObject; previousReply?: SurfaceReply } {
+    const previous = this.history.get(prevKey);
+    if (!previous) return {};
+    const shown = { previousSurface: previous.surface, previousData: previous.data };
     // Only a revision under a new id carries the reply over: one reopened under its own id would bring it back each time.
     const previousReply = prevKey !== id ? this.lastReplies.get(prevKey) : undefined;
-    return previousReply ? { previousSurface, previousReply } : { previousSurface };
+    return previousReply ? { ...shown, previousReply } : shown;
+  }
+
+  private remember(entry: LiveEntry): void {
+    this.history.set(entry.id, { surface: entry.surface, data: entry.data });
   }
 
   /** Validates and opens a surface; blocks until `reply()` when effective `wait` is true. */
@@ -187,7 +198,7 @@ export class SurfaceBroker {
       input.wait !== undefined ? { ...validated.summary, wait: input.wait } : validated.summary;
     const id = summary.id;
     const prevKey = input.replaces ?? summary.replaces ?? id;
-    const { previousSurface, previousReply } = this.previousOf(prevKey, id);
+    const { previousSurface, previousData, previousReply } = this.previousOf(prevKey, id);
     const prevRev = this.live.get(id)?.rev ?? (previousSurface ? 1 : 0);
     const rev = prevRev + 1;
 
@@ -204,6 +215,7 @@ export class SurfaceBroker {
       dsl: input.dsl,
       surface: validated.surface,
       ...(previousSurface ? { previousSurface } : {}),
+      ...(previousData ? { previousData } : {}),
       ...(previousReply ? { previousReply } : {}),
       summary,
       data: input.data ? { ...input.data } : {},
@@ -212,7 +224,7 @@ export class SurfaceBroker {
       waiting: summary.wait,
     };
     this.live.set(id, entry);
-    this.history.set(id, entry.surface);
+    this.remember(entry);
 
     this.events.onChunk(surfaceOpenChunk(toSnapshotItem(entry), entry.openedAt));
     if (entry.waiting) {
@@ -241,7 +253,7 @@ export class SurfaceBroker {
     entry.data = applied.data;
     entry.summary = { ...extractSurfaceSummary(entry.surface), wait: entry.waiting };
     entry.rev += 1;
-    this.history.set(entry.id, entry.surface);
+    this.remember(entry);
 
     const ts = this.now();
     const deltaOps: JsonPatchOp[] = [];
@@ -267,6 +279,7 @@ export class SurfaceBroker {
     if (!entry) return false;
     entry.data = applyJsonPatch(entry.data, ops);
     entry.rev += 1;
+    this.remember(entry);
     const ts = this.now();
     this.events.onChunk(surfaceStateDeltaChunk([...ops], ts));
     this.events.onChunk(
