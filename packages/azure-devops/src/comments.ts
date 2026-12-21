@@ -3,7 +3,7 @@
 // Electron import, so tests use real files.
 
 import { rename } from "node:fs/promises";
-import { isObject, readJsonFile, writeJsonAtomic } from "@kladler/core/json-file";
+import { isObject, readJsonFile, writeJsonAtomic } from "@moonvane/core/json-file";
 import type { Pull } from "./protocol.js";
 import type { PullThread } from "./threads.js";
 

@@ -1,7 +1,7 @@
 // The banner across the window when the plan refuses a usage window (plan M2 "Cost and usage" U2): sessions pause
 // until it resets, and what still works is said, so a paused session doesn't read as a broken app.
 
-import type { UsageInfo } from "@kladler/core/protocol";
+import type { UsageInfo } from "@moonvane/core/protocol";
 import { limitReached, resetsIn } from "./usage.js";
 
 /** "14:30", or "Fri 14:30" when it isn't today, in the user's own clock. */

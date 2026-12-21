@@ -89,11 +89,11 @@ jobs:
       # Each suite runs with coverage and fails under its floors in its vitest config (decision 0036).
       - run: npm test -- --coverage
       - name: DSL typecheck and tests
-        run: npm run typecheck -w @kladler/dsl && npm test -w @kladler/dsl -- --coverage
+        run: npm run typecheck -w @moonvane/dsl && npm test -w @moonvane/dsl -- --coverage
       - name: Core typecheck, tests and build
-        run: npm run typecheck -w @kladler/core && npm test -w @kladler/core -- --coverage && npm run core:build
+        run: npm run typecheck -w @moonvane/core && npm test -w @moonvane/core -- --coverage && npm run core:build
       - name: Azure DevOps typecheck and tests
-        run: npm run typecheck -w @kladler/azure-devops && npm test -w @kladler/azure-devops -- --coverage
+        run: npm run typecheck -w @moonvane/azure-devops && npm test -w @moonvane/azure-devops -- --coverage
       # The job skips Electron's binary for speed; the smoke test is the one step that launches the real app.
       - name: Launch the built app (smoke test)
         run: |
@@ -131,7 +131,7 @@ jobs:
       - name: Dependency audit
         run: |
           npm audit --omit=dev --audit-level=high --workspaces=false
-          npm audit --omit=dev --audit-level=high --workspace @kladler/core
+          npm audit --omit=dev --audit-level=high --workspace @moonvane/core
       - name: Upload the screenshots
         if: always()
         uses: actions/upload-artifact@v7

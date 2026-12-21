@@ -4,7 +4,7 @@ import { EventEmitter } from "node:events";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { HostProcess } from "@kladler/core";
+import type { HostProcess } from "@moonvane/core";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { type Crypt, signInFile } from "../src/account.js";
 import { AzureDevOps } from "../src/azure-devops.js";

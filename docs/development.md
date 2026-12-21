@@ -70,12 +70,12 @@ A PR is done when all of these hold. The PR template repeats them as a checklist
 | Bundle budget | `scripts/bundle-budget.ts` ([Performance budgets](#performance-budgets)) | The renderer's JS over its budget in `perf-budgets.json` |
 | Performance trend | `scripts/perf-trend.ts`, on pushes to `main` only ([Performance budgets](#performance-budgets)) | Nothing: a trend only reports |
 | Visual and accessibility | `npm run test:visual` ([Visual and accessibility checks](#visual-and-accessibility-checks)) | A serious or critical axe issue, or a view that throws a page error |
-| Dependencies | `npm audit --omit=dev` | A high-severity advisory in what Klådler or `@kladler/core` ships |
+| Dependencies | `npm audit --omit=dev` | A high-severity advisory in what Klådler or `@moonvane/core` ships |
 | Packaged app | The Package workflow, not a required check ([The Package workflow](#the-package-workflow)) | A packaged app whose main can't load the workspace packages, or that can't load the session host, the Azure DevOps sync or the read-only host, misses an icon, packs the workspace packages' sources, or quits within 20 s of a start with a fresh profile |
 | PR size | The `pr-size` job in `.github/workflows/ci.yml` | More than 1000 changed lines (lockfiles and Markdown excluded) without a `Large PR:` line in the description |
 
-CI runs these as parallel jobs: the docs check and Klådler's checks (including `@kladler/dsl`, `@kladler/core` and
-`@kladler/azure-devops`). One job, `check`, gathers their results, and it is the status branch protection requires. A
+CI runs these as parallel jobs: the docs check and Klådler's checks (including `@moonvane/dsl`, `@moonvane/core` and
+`@moonvane/azure-devops`). One job, `check`, gathers their results, and it is the status branch protection requires. A
 pull request that only changes prose (`docs/` apart from `docs/design/boards/` and `docs/reference/`, and Markdown at
 the root or a package's root) skips the builds and tests (`scripts/ci-scope.ts`); `check` still reports. Anything else,
 the workflow included, runs them all. A push to `main` always runs everything. A newer push to a pull request cancels
@@ -87,7 +87,7 @@ that pass on their own can't break `main` together. When one falls behind, auto-
 
 ### App launch
 
-`npm run test:smoke` (`tests/smoke/app.smoke.test.ts`) has Playwright start the built Electron app with `@kladler/core`'s
+`npm run test:smoke` (`tests/smoke/app.smoke.test.ts`) has Playwright start the built Electron app with `@moonvane/core`'s
 session host. Among its checks: the window opens on Klådler's renderer (`app://kladler/`), which mounts the native
 session view, the page can't reach Node, and a clicked external link reaches the browser while an unasked `window.open`
 doesn't.
@@ -108,7 +108,7 @@ fails under any of them. `npm run check` doesn't measure coverage. Why, and how 
 
 ```sh
 npm test -- --coverage
-npm test -w @kladler/core -- --coverage
+npm test -w @moonvane/core -- --coverage
 ```
 
 A PR that closes a gap may raise its suite's floors. One that has to lower a floor says why in its description.
@@ -194,11 +194,11 @@ packages only their `package.json` and `dist`: they are linked folders, which el
 `electron-builder.yml` leaves the rest out by name. Because the packaged app disables the `runAsNode` fuse, the workflow
 then verifies the packaged modules with `node` against the isolated copy:
 
-- `@kladler/core`'s session host, the Azure DevOps sync and Claude's read-only host (`read-only-host`) each load from
+- `@moonvane/core`'s session host, the Azure DevOps sync and Claude's read-only host (`read-only-host`) each load from
   the isolated resources folder, and stop with the line that says they run only inside Klådler.
-- Every workspace package entry main imports values from (`@kladler/dsl`, `@kladler/core` and its lean subpaths `cwd`,
+- Every workspace package entry main imports values from (`@moonvane/dsl`, `@moonvane/core` and its lean subpaths `cwd`,
   `default-model`, `diff`, `env`, `handoff`, `history`, `host-ask`, `json-file`, `plan`, `protocol`, `read-only`, plus
-  `@kladler/azure-devops` and its `protocol` subpath) resolves and imports from an extracted copy of `app.asar`.
+  `@moonvane/azure-devops` and its `protocol` subpath) resolves and imports from an extracted copy of `app.asar`.
 
 Last, it starts the isolated packaged app itself with an empty profile (`--user-data-dir`) and an empty folder
 (`--dir`), on Linux under xvfb. The app must still run 20 s later and write `main.log`. When it has quit, the step

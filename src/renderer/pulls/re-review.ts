@@ -1,4 +1,4 @@
-import type { PullThread } from "@kladler/azure-devops/protocol";
+import type { PullThread } from "@moonvane/azure-devops/protocol";
 
 /** Where a thread is, in words: its file and line, its file, or the whole pull request. */
 const whereOf = (t: PullThread) =>

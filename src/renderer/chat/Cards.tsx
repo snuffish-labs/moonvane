@@ -8,7 +8,7 @@ import type {
   QuestionCard,
   TrustAnswer,
   TrustCard,
-} from "@kladler/core/protocol";
+} from "@moonvane/core/protocol";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Button } from "../../ui/components/Button.js";
 import { Card } from "../../ui/components/Card.js";

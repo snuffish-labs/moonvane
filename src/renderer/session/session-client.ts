@@ -9,8 +9,8 @@ import {
   type SlashCommandInfo,
   type SubagentInfo,
   type UsageInfo,
-} from "@kladler/core/protocol";
-import type { JsonObject, JsonValue } from "@kladler/dsl";
+} from "@moonvane/core/protocol";
+import type { JsonObject, JsonValue } from "@moonvane/dsl";
 import type { MessagePart, StreamChunk, UIMessage } from "@tanstack/ai";
 import { SurfaceStore } from "./surface-store.js";
 import type { SessionSettings, SettingMsg } from "./types.js";
@@ -82,7 +82,7 @@ const MIN_RECONNECT_MS = 500;
 const MAX_RECONNECT_MS = 30_000;
 /** Outbound messages kept until hello arrives; past this, new ones surface an error rather than piling up. */
 const OUTBOX_MAX = 100;
-const PORT_MESSAGE = "kladler:session-port";
+const PORT_MESSAGE = "moonvane:session-port";
 
 function droppedNotice(reason: "session-changed" | "outbox-full", count: number): string {
   const n = count === 1 ? "A message" : `${count} messages`;
@@ -145,10 +145,10 @@ function onPortReply(e: MessageEvent): void {
   stopListeningIfIdle();
 }
 
-/** Dials a session's `MessagePort` through `window.kladler.connect(id)`. */
+/** Dials a session's `MessagePort` through `window.moonvane.connect(id)`. */
 export function dialSessionPort(id?: string): SessionSocket {
-  const bridge = (window as { kladler?: { connect(sessionId?: string): void } }).kladler;
-  if (!bridge) throw new Error("SessionClient requires window.kladler.connect");
+  const bridge = (window as { moonvane?: { connect(sessionId?: string): void } }).moonvane;
+  if (!bridge) throw new Error("SessionClient requires window.moonvane.connect");
   let port: MessagePort | null = null;
   let state = 0;
   const end = (): void => {
@@ -385,7 +385,7 @@ export class SessionClient {
     this.dispatchChat(queued.text, queued.images, this.running);
   }
 
-  /** Sends a serialized `@kladler/dsl` surface reply back to the session host. */
+  /** Sends a serialized `@moonvane/dsl` surface reply back to the session host. */
   sendSurfaceReply(id: string, reply: string): void {
     this.send({ type: "surface-reply", id, reply });
   }
@@ -550,7 +550,7 @@ export class SessionClient {
   }
 }
 
-/** Creates a native Klådler session client wired to main's `kladler:session-port` bridge. */
+/** Creates a native Klådler session client wired to main's `moonvane:session-port` bridge. */
 export function createSession(id?: string): SessionClient {
   return new SessionClient(() => dialSessionPort(id));
 }

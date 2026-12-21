@@ -1,6 +1,6 @@
 // Native Klådler SessionView: combines ChatColumn (with inline surfaces) and a resizable SurfaceStage pane.
 
-import type { CardAnswer, ImageInput } from "@kladler/core/protocol";
+import type { CardAnswer, ImageInput } from "@moonvane/core/protocol";
 import type { UIMessage } from "@tanstack/ai";
 import {
   type CSSProperties,

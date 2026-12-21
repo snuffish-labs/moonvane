@@ -1,96 +1,96 @@
 {
-  "name": "@kladler/core",
+  "name": "@moonvane/core",
   "version": "0.1.0",
   "private": true,
   "type": "module",
   "description": "Klådler's core: Claude Code sessions and AG-UI DSL surface host on the Agent SDK.",
   "exports": {
     ".": {
-      "@kladler/source": "./src/index.ts",
+      "@moonvane/source": "./src/index.ts",
       "default": "./dist/index.js"
     },
     "./cwd": {
-      "@kladler/source": "./src/cwd.ts",
+      "@moonvane/source": "./src/cwd.ts",
       "default": "./dist/cwd.js"
     },
     "./default-model": {
-      "@kladler/source": "./src/default-model.ts",
+      "@moonvane/source": "./src/default-model.ts",
       "default": "./dist/default-model.js"
     },
     "./diff": {
-      "@kladler/source": "./src/diff.ts",
+      "@moonvane/source": "./src/diff.ts",
       "default": "./dist/diff.js"
     },
     "./env": {
-      "@kladler/source": "./src/env.ts",
+      "@moonvane/source": "./src/env.ts",
       "default": "./dist/env.js"
     },
     "./handoff": {
-      "@kladler/source": "./src/handoff.ts",
+      "@moonvane/source": "./src/handoff.ts",
       "default": "./dist/handoff.js"
     },
     "./history": {
-      "@kladler/source": "./src/history.ts",
+      "@moonvane/source": "./src/history.ts",
       "default": "./dist/history.js"
     },
     "./host-ask": {
-      "@kladler/source": "./src/host-ask.ts",
+      "@moonvane/source": "./src/host-ask.ts",
       "default": "./dist/host-ask.js"
     },
     "./json-file": {
-      "@kladler/source": "./src/json-file.ts",
+      "@moonvane/source": "./src/json-file.ts",
       "default": "./dist/json-file.js"
     },
     "./last-session": {
-      "@kladler/source": "./src/last-session.ts",
+      "@moonvane/source": "./src/last-session.ts",
       "default": "./dist/last-session.js"
     },
     "./lifecycle": {
-      "@kladler/source": "./src/lifecycle.ts",
+      "@moonvane/source": "./src/lifecycle.ts",
       "default": "./dist/lifecycle.js"
     },
     "./lock": {
-      "@kladler/source": "./src/lock.ts",
+      "@moonvane/source": "./src/lock.ts",
       "default": "./dist/lock.js"
     },
     "./plan": {
-      "@kladler/source": "./src/plan.ts",
+      "@moonvane/source": "./src/plan.ts",
       "default": "./dist/plan.js"
     },
     "./pool": {
-      "@kladler/source": "./src/pool.ts",
+      "@moonvane/source": "./src/pool.ts",
       "default": "./dist/pool.js"
     },
     "./process": {
-      "@kladler/source": "./src/process.ts",
+      "@moonvane/source": "./src/process.ts",
       "default": "./dist/process.js"
     },
     "./protocol": {
-      "@kladler/source": "./src/protocol.ts",
+      "@moonvane/source": "./src/protocol.ts",
       "default": "./dist/protocol.js"
     },
     "./read-only": {
-      "@kladler/source": "./src/read-only.ts",
+      "@moonvane/source": "./src/read-only.ts",
       "default": "./dist/read-only.js"
     },
     "./session-runtime": {
-      "@kladler/source": "./src/session-runtime.ts",
+      "@moonvane/source": "./src/session-runtime.ts",
       "default": "./dist/session-runtime.js"
     },
     "./session-store": {
-      "@kladler/source": "./src/session-store.ts",
+      "@moonvane/source": "./src/session-store.ts",
       "default": "./dist/session-store.js"
     },
     "./surface-history": {
-      "@kladler/source": "./src/surfaces/history-store.ts",
+      "@moonvane/source": "./src/surfaces/history-store.ts",
       "default": "./dist/surfaces/history-store.js"
     },
     "./shell-quote": {
-      "@kladler/source": "./src/shell-quote.ts",
+      "@moonvane/source": "./src/shell-quote.ts",
       "default": "./dist/shell-quote.js"
     },
     "./tabs": {
-      "@kladler/source": "./src/tabs.ts",
+      "@moonvane/source": "./src/tabs.ts",
       "default": "./dist/tabs.js"
     }
   },
@@ -101,7 +101,7 @@
   },
   "dependencies": {
     "@anthropic-ai/claude-agent-sdk": "^0.3.352",
-    "@kladler/dsl": "0.1.0",
+    "@moonvane/dsl": "0.1.0",
     "@tanstack/ai": "^1.15.0",
     "@tanstack/ai-claude-code": "^1.4.0",
     "@tanstack/ai-sandbox": "^1.7.3",
