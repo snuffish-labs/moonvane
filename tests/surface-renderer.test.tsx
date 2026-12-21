@@ -271,6 +271,43 @@ const c = a + b;
     expect(onReply.mock.calls[0]?.[1]).toContain('comment @snip:1-3 "Simplify sum"');
   });
 
+  it("renders a code body bound to $data and keeps its line-range comments", () => {
+    const onReply = vi.fn();
+    const dsl = `
+      surface "bound-snip" title="Review" slot=stage wait=true {
+        code id="snip" lang=ts value=$data.source
+        diff id="change" file="src/a.ts" value=$data.patch
+      }
+    `;
+    const { container } = render(
+      <SurfaceRenderer
+        dsl={dsl}
+        data={{ source: "const a = 1;\nconst b = 2;", patch: "-const a = 1;\n+const a = 2;" }}
+        onReply={onReply}
+      />,
+    );
+
+    const [code, diff] = container.querySelectorAll(".kd-surf-pre");
+    expect(code?.textContent).toContain("const a = 1;");
+    expect(code?.textContent).toContain("const b = 2;");
+    expect(diff?.textContent).toContain("const a = 2;");
+
+    fireEvent.click(screen.getByRole("button", { name: /^Comment/i }));
+    fireEvent.click(screen.getAllByRole("button", { name: "Comment on line 2" })[0] as HTMLElement);
+    fireEvent.change(screen.getByLabelText("Comment note for snip:2"), { target: { value: "Name it total" } });
+    fireEvent.click(screen.getByRole("button", { name: /^Send/i }));
+
+    expect(onReply.mock.calls[0]?.[1]).toContain('comment @snip:2 "Name it total"');
+  });
+
+  it("shows a list or object bound to a code body as its JSON", () => {
+    const dsl = 'surface "bound-json" title="Bound" { code id="cfg" lang=json value=$data.config }';
+    const { container } = render(<SurfaceRenderer dsl={dsl} data={{ config: { retries: 3, tags: ["a"] } }} />);
+    const lines = [...container.querySelectorAll(".kd-surf-pre")].map((pre) => pre.textContent ?? "").join("");
+    expect(lines).toContain('"retries": 3');
+    expect(lines).not.toContain("[object Object]");
+  });
+
   it("switches between Previous, Current, and Diff views and lists removed nodes", () => {
     const v1 = parseAndValidateSurface('surface "s" title="S" { text id="keep" "Old"\n text id="gone" "Removed copy" }')
       .surface!;

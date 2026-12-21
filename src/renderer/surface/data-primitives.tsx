@@ -301,7 +301,19 @@ function CodeLineRow({
   );
 }
 
-/** Shiki Web Worker syntax-highlighted `code` and `diff` primitive with optional line numbers and line-range comments. */
+function codeBodyOf(node: DslNode, scope: EvalScope): string {
+  const positional = strOf(node.args[0], scope);
+  if (positional !== undefined) return positional;
+  const bound = resolveVal(node.props.value, scope);
+  if (bound === undefined || bound === null) return "";
+  // A list or object bound by mistake shows as its JSON, so the user sees the data rather than `[object Object]`.
+  return typeof bound === "string" ? bound : JSON.stringify(bound, null, 2);
+}
+
+/**
+ * Shiki Web Worker syntax-highlighted `code` and `diff` primitive with optional line numbers and line-range comments.
+ * The body is the positional string, or else `value=` (often `$data.*`), so Claude can bind code it already holds.
+ */
 export function ShikiCodeNode({
   node,
   ctx,
@@ -318,7 +330,7 @@ export function ShikiCodeNode({
   const file = strOf(node.props.file, scope);
   const lang = strOf(node.props.lang, scope);
   const showLines = node.props.lines ? Boolean(resolveVal(node.props.lines, scope)) : true;
-  const body = strOf(node.args[0], scope) ?? "";
+  const body = codeBodyOf(node, scope);
   const isDiff = node.kind === "diff";
   const [anchorLine, setAnchorLine] = useState<number | null>(null);
 
