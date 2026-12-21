@@ -60,6 +60,128 @@ const renamed: FileDiff = {
   hunks: [],
 };
 
+describe("commenting on several lines (RX12)", () => {
+  type Line = FileDiff["hunks"][number]["lines"][number];
+  const lines: Line[] = [
+    { kind: "context", text: "keep", old: 20, new: 20 },
+    { kind: "del", text: "old one", old: 21 },
+    { kind: "del", text: "old two", old: 22 },
+    { kind: "add", text: "new one", new: 21 },
+    { kind: "add", text: "new two", new: 22 },
+    { kind: "add", text: "new three", new: 23 },
+  ];
+  const longer: FileDiff = {
+    ...changed,
+    hunks: [{ oldStart: 20, oldLines: 3, newStart: 20, newLines: 4, section: "", lines }],
+  };
+  const start = async (send = noSend) => {
+    render(
+      <ReviewView
+        lines={noLines}
+        revert={noRevert}
+        open={noOpen}
+        sessionId={sid}
+        reviewed={done}
+        send={send}
+        diff={() => Promise.resolve([longer])}
+        mac
+      />,
+    );
+    return screen.findByRole("article", { name: "src/a.ts" });
+  };
+  // Syntax colours split a line's text, so it is found by its whole code.
+  const code = (text: string) =>
+    [...document.querySelectorAll<HTMLElement>(".kd-diff-code")].find((el) => el.textContent === text) as HTMLElement;
+  const row = (text: string) => code(text).closest(".kd-review-row") as HTMLElement;
+  const number = (text: string) => row(text).querySelector(".kd-diff-no:not(:empty)") as HTMLElement;
+  const picked = () => [...document.querySelectorAll("[data-range] .kd-diff-code")].map((el) => el.textContent);
+  const drag = (from: string, over: string[]) => {
+    fireEvent.mouseDown(number(from));
+    for (const text of over) fireEvent.mouseOver(number(text));
+  };
+  /** Selects from a line to the start of another, as a triple click's selection ends, which leaves that one out. */
+  const select = (from: string, before: string) => {
+    const range = document.createRange();
+    range.setStart(code(from), 0);
+    range.setEnd(code(before), 0);
+    window.getSelection()?.removeAllRanges();
+    window.getSelection()?.addRange(range);
+  };
+
+  it("opens a box for the lines dragged over, up or down, and sends them as one range", async () => {
+    const send = vi.fn();
+    const file = await start(send);
+    drag("new three", ["new two", "new one"]);
+    expect(picked()).toEqual(["new one", "new two", "new three"]);
+    fireEvent.mouseUp(window);
+    const box = within(file).getByRole("textbox", { name: "Comment on src/a.ts lines 21–23" });
+    // The box sits under the range's last line, and its lines stay marked while it is open.
+    expect(row("new three").parentElement?.contains(box)).toBe(true);
+    expect(box.closest(".kd-review-box")?.textContent).toContain("lines 21–23");
+    expect(picked()).toHaveLength(3);
+    fireEvent.change(box, { target: { value: "Pull this out" } });
+    fireEvent.keyDown(box, { key: "Enter", metaKey: true });
+    expect(picked()).toEqual([]);
+    expect(row("new three").parentElement?.textContent).toContain("lines 21–23");
+    fireEvent.click(screen.getByRole("button", { name: /^Request changes/ }));
+    expect(send.mock.calls[0]?.[0]).toContain("`src/a.ts:21–23`: Pull this out");
+  });
+
+  it("comments on one line from a click on its number", async () => {
+    await start();
+    drag("new two", []);
+    fireEvent.mouseUp(window);
+    expect(screen.getByRole("textbox", { name: "Comment on src/a.ts line 22" })).toBeTruthy();
+  });
+
+  it("goes back to a comment half written instead of dropping it for another line", async () => {
+    const file = await start();
+    drag("new two", []);
+    fireEvent.mouseUp(window);
+    const box = screen.getByRole("textbox", { name: "Comment on src/a.ts line 22" });
+    fireEvent.change(box, { target: { value: "Half a thou" } });
+    file.focus();
+    drag("new one", []);
+    fireEvent.mouseUp(window);
+    fireEvent.click(screen.getByRole("button", { name: "Comment on line 23" }));
+    select("new one", "new three");
+    fireEvent.keyDown(file, { key: "c" });
+    expect(screen.getByRole("textbox", { name: /^Comment on/ })).toBe(box);
+    expect((box as HTMLTextAreaElement).value).toBe("Half a thou");
+    expect(document.activeElement).toBe(box);
+  });
+
+  it("leaves a Control-click on a number to the line's menu", async () => {
+    await start();
+    fireEvent.mouseDown(number("new two"), { ctrlKey: true });
+    expect(picked()).toEqual([]);
+    fireEvent.mouseUp(window);
+    expect(screen.queryByRole("textbox", { name: /^Comment on/ })).toBeNull();
+  });
+
+  it("keeps a range on the side it started on", async () => {
+    await start();
+    drag("old one", ["old two", "new three"]);
+    expect(picked()).toEqual(["old one", "old two"]);
+    fireEvent.mouseUp(window);
+    expect(screen.getByRole("textbox", { name: "Comment on src/a.ts lines 21–22" })).toBeTruthy();
+    expect(picked()).toEqual(["old one", "old two"]);
+  });
+
+  it("comments on the lines selected with C: the new ones when an added line is among them", async () => {
+    const file = await start();
+    fireEvent.keyDown(file, { key: "c" });
+    expect(screen.queryByRole("textbox", { name: /^Comment on/ })).toBeNull();
+    select("old two", "new three");
+    fireEvent.keyDown(file, { key: "c" });
+    fireEvent.keyDown(screen.getByRole("textbox", { name: "Comment on src/a.ts lines 21–22" }), { key: "Escape" });
+    select("old one", "new one");
+    fireEvent.keyDown(file, { key: "c" });
+    expect(screen.getByRole("textbox", { name: "Comment on src/a.ts lines 21–22" })).toBeTruthy();
+    expect(picked()).toEqual(["old one", "old two"]);
+  });
+});
+
 describe("ReviewView", () => {
   it("lists the changed files and shows each one's lines, saying what was added and removed", async () => {
     render(

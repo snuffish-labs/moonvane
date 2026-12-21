@@ -8,6 +8,7 @@ import { Radio, RadioGroup } from "@ui-sdk/react/radio";
 import { type FormEvent, type KeyboardEvent, useEffect, useRef, useState } from "react";
 import { Button } from "../../ui/components/Button.js";
 import { isMac, modKey } from "../keys.js";
+import { linesOf } from "../review/comments.js";
 
 const errorText = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
@@ -21,7 +22,7 @@ const VOTES: { vote: PostVote; label: string; note: string }[] = [
 
 /** Where a comment goes: its line, or the thread it replies in (on a line, a file or the whole pull request). */
 function whereOf(c: PostComment): string {
-  const line = c.line > 0 ? `${c.path}:${c.line}${c.removed ? " (removed)" : ""}` : c.path;
+  const line = c.line > 0 ? `${c.path}:${linesOf(c)}${c.removed ? " (removed)" : ""}` : c.path;
   if (c.thread === undefined) return line;
   return line ? `reply in ${line}` : "reply on the pull request";
 }
@@ -129,9 +130,10 @@ export function PostSheet<C extends PostComment>(props: {
     setPosting(true);
     setError(null);
     post(
-      left.map(({ path, line, removed, text, thread }) => ({
+      left.map(({ path, line, end, removed, text, thread }) => ({
         path,
         line,
+        ...(end === undefined ? {} : { end }),
         removed,
         text,
         ...(thread === undefined ? {} : { thread }),
@@ -213,7 +215,7 @@ export function PostSheet<C extends PostComment>(props: {
                 <ul className="kd-post-drafts" aria-labelledby="kd-post-drafts">
                   {left.map((c) => (
                     <Draft
-                      key={`${c.thread}:${c.path}:${c.line}:${c.removed}:${c.text}`}
+                      key={`${c.thread}:${c.path}:${linesOf(c)}:${c.removed}:${c.text}`}
                       where={whereOf(c)}
                       text={c.text}
                       busy={posting}
