@@ -8,6 +8,7 @@ import { isMac, modKey, typing, windowKey } from "../keys.js";
 import { STATUS } from "../review/FileList.js";
 import { gapsOf } from "../review/gaps.js";
 import { isGenerated } from "../review/generated.js";
+import { errorText } from "../review/menus.js";
 import { type DiffSymbol, symbolsOf } from "../review/symbols.js";
 import type { ReviewTab } from "./Threads.js";
 import "../palette/palette.css";
@@ -119,24 +120,61 @@ function symbolsFor(query: string, symbols: Symbols): Found {
   return { group, rows, none };
 }
 
-/** The line typed after `:` in the open file, or the nearest one the diff shows when it leaves that line out. */
-function lineFor(typed: string, file: FileDiff | undefined): Found {
+/** The open file's lines now, read once `:` is typed: they say whether a line the diff hides is there. */
+type Whole = { state: "reading" } | { state: "read"; length: number } | { state: "error"; message: string };
+
+/**
+ * The line typed after `:` in the open file; past the file's end its last line, and the nearest line the diff shows
+ * where the file couldn't be read.
+ */
+function lineFor(typed: string, file: FileDiff | undefined, whole: Whole): Found {
   const group = "Go to line";
   if (!file) return { group, rows: [], none: "No file is open." };
   const name = file.path.slice(nameAt(file.path));
   if (!/^\d+$/.test(typed)) return { group, rows: [], none: `Type a line number of ${name}.` };
   const wanted = Number(typed);
   const shown = file.hunks.flatMap((h) => h.lines.flatMap((l) => (l.kind !== "del" && l.new ? [l.new] : [])));
+  const to = (line: number, why?: string): Found => ({
+    group,
+    rows: [
+      {
+        id: "line",
+        place: { path: file.path, line },
+        tag: ":",
+        label: `Line ${line} of ${name}`,
+        detail: line === wanted ? file.path : `${why} · ${file.path}`,
+      },
+    ],
+    none: "",
+  });
+  if (shown.includes(wanted)) return to(wanted);
+  if (gapsOf(file).length > 0 && whole.state !== "error") {
+    if (whole.state === "reading") return { group, rows: [], none: `Reading ${name}…` };
+    if (whole.length > 0) return to(Math.min(Math.max(wanted, 1), whole.length), `${name} has no line ${wanted}`);
+  }
   if (shown.length === 0) return { group, rows: [], none: `The diff shows no lines of ${name} as it is now.` };
-  const line = shown.reduce((best, n) => (Math.abs(n - wanted) < Math.abs(best - wanted) ? n : best));
-  const row: Row = {
-    id: "line",
-    place: { path: file.path, line },
-    tag: ":",
-    label: `Line ${line} of ${name}`,
-    detail: line === wanted ? file.path : `The nearest the diff shows to line ${wanted} · ${file.path}`,
-  };
-  return { group, rows: [row], none: "" };
+  const nearest = shown.reduce((best, n) => (Math.abs(n - wanted) < Math.abs(best - wanted) ? n : best));
+  return to(nearest, `The nearest the diff shows to line ${wanted}`);
+}
+
+/** Reads `file` once `on`, and again when it is another file; one with no gaps is all in its diff. */
+function useWhole(on: boolean, file: FileDiff | undefined, lines: (blob: string) => Promise<string[]>): Whole {
+  const [whole, setWhole] = useState<Whole>({ state: "reading" });
+  const blob = on && file && gapsOf(file).length > 0 ? file.blob : null;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the blob names the file; `lines` is new on every draw.
+  useEffect(() => {
+    if (blob === null) return;
+    let live = true;
+    setWhole({ state: "reading" });
+    lines(blob).then(
+      (read) => live && setWhole({ state: "read", length: read.length }),
+      (err: unknown) => live && setWhole({ state: "error", message: errorText(err) }),
+    );
+    return () => {
+      live = false;
+    };
+  }, [blob]);
+  return whole;
 }
 
 /** The files' symbols, read once `on`: each file whole, since a hunk alone doesn't say what is a method. */
@@ -241,10 +279,13 @@ export function GoTo(props: {
   const typed = query.trimStart();
   const forSymbols = typed.startsWith("@");
   const symbols = useSymbols(forSymbols, files, lines);
+  const forLine = typed.startsWith(":");
+  const file = files.find((f) => f.path === stayed) ?? current;
+  const whole = useWhole(forLine, file, lines);
   const found = forSymbols
     ? symbolsFor(typed.slice(1), symbols)
-    : typed.startsWith(":")
-      ? lineFor(typed.slice(1).trim(), files.find((f) => f.path === stayed) ?? current)
+    : forLine
+      ? lineFor(typed.slice(1).trim(), file, whole)
       : filesFor(typed, files, chapters, id);
   const { rows } = found;
   const picked = rows[Math.min(active, rows.length - 1)];
@@ -296,6 +337,11 @@ export function GoTo(props: {
               Couldn't read the symbols of {message}
             </p>
           ))}
+        {forLine && whole.state === "error" && (
+          <p className="kd-review-error" role="alert">
+            Couldn't read {file?.path}: {whole.message}
+          </p>
+        )}
         <div className="kd-palette-group" aria-hidden="true">
           {found.group}
         </div>

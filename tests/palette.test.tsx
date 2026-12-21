@@ -574,14 +574,28 @@ describe("the palette in a pull request's review (RX8)", () => {
     expect(rows()).toEqual(["type Policysrc/payments/policy.ts:1new"]);
   });
 
-  it("goes with :42 to line 42 of the open file, or the nearest line the diff shows", () => {
-    const { onGo, box, type } = open();
+  it("goes with :42 to line 42 of the open file, shown or hidden, or to its last line", async () => {
+    const lines = vi.fn(() => Promise.resolve(whole));
+    const { onGo, box, type } = open(lines);
     type(":42");
     fireEvent.keyDown(box, { key: "Enter" });
     expect(onGo).toHaveBeenLastCalledWith({ path: worker.path, line: 42 }, false);
+    // Hidden above the hunk: the file says the line is there.
+    type(":7");
+    await waitFor(() => expect(rows()).toEqual([": Line 7 of RetryWorker.tssrc/payments/RetryWorker.ts"]));
+    fireEvent.keyDown(box, { key: "Enter" });
+    expect(onGo).toHaveBeenLastCalledWith({ path: worker.path, line: 7 }, false);
     type(":900");
-    expect(rows()[0]).toContain("Line 43 of RetryWorker.tsThe nearest the diff shows to line 900");
+    expect(rows()[0]).toContain("Line 44 of RetryWorker.tsRetryWorker.ts has no line 900");
+    expect(lines).toHaveBeenCalledTimes(1);
+    expect(lines).toHaveBeenCalledWith("blob src/payments/RetryWorker.ts");
     type(":x");
     expect(screen.getByText("Type a line number of RetryWorker.ts.")).toBeTruthy();
+  });
+
+  it("says why the file couldn't be read for a hidden line, and offers the nearest the diff shows", async () => {
+    open(() => Promise.reject(new Error("offline"))).type(":900");
+    expect((await screen.findByRole("alert")).textContent).toBe("Couldn't read src/payments/RetryWorker.ts: offline");
+    expect(rows()[0]).toContain("Line 43 of RetryWorker.tsThe nearest the diff shows to line 900");
   });
 });

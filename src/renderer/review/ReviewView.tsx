@@ -7,8 +7,10 @@ import {
   Fragment,
   type KeyboardEvent,
   type ReactNode,
+  type Ref,
   type RefObject,
   useEffect,
+  useImperativeHandle,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -426,7 +428,11 @@ type FileComments = {
   onDiscard: (draft: DraftComment) => void;
 };
 
+/** What a review asks of a file's diff: `goTo` a line of the file now, opening the gap that hides it. */
+export type FileDiffHandle = { goTo: (line: number, land: (row: HTMLElement) => void) => void };
+
 type FileDiffProps = {
+  ref?: Ref<FileDiffHandle>;
   file: FileDiff;
   folded: boolean;
   comments?: FileComments;
@@ -609,9 +615,8 @@ function useTopLine(article: RefObject<HTMLElement | null>, on: boolean): number
 
 /**
  * Sticky scroll (RX14): the declarations around the top line while the file is drawn, not folded, and its header is
- * stuck; and `goTo`, which brings a declaration's line under the header, opening the gap that holds it first. They are
- * found in the whole file, read the first time the file is scrolled into, since its hunks leave out the declarations
- * above them; a file with no grammar has none, and a file with no gaps is all in its hunks.
+ * stuck. They are found in the whole file, read the first time the file is scrolled into, since its hunks leave out the
+ * declarations above them; a file with no grammar has none, and a file with no gaps is all in its hunks.
  */
 function useStickyScroll(p: {
   article: RefObject<HTMLElement | null>;
@@ -621,9 +626,8 @@ function useStickyScroll(p: {
   /** Reads the file the first time it is scrolled into; a read that failed is tried again only from a gap's button. */
   readWhole: () => void;
   whole: Whole["state"];
-  openGap: (gap: Gap) => void;
-}) {
-  const { article, file, on, enclosingOf, readWhole, whole, openGap } = p;
+}): EnclosingLine[] {
+  const { article, file, on, enclosingOf, readWhole, whole } = p;
   const top = useTopLine(article, on.drawn && !on.folded);
   const stuck = top !== null;
   const reads = languageOf(file.path) !== null && gapsOf(file).length > 0;
@@ -631,33 +635,46 @@ function useStickyScroll(p: {
   useEffect(() => {
     if (stuck && reads && whole === "unread") readWhole();
   }, [stuck, reads]);
-  // The line a link goes to, while the gap that holds it opens.
-  const [goingTo, setGoingTo] = useState<number | null>(null);
-  const rowAt = (line: number) => article.current?.querySelector(`.kd-review-row[data-line="${line}"]`);
+  return top === null ? [] : enclosingOf(top);
+}
+
+/**
+ * Goes to a line of the file now: `land` gets its row, once the gap that holds the line is open and drawn. A gap that
+ * can't be read says so in the file, and nothing lands.
+ */
+function useGoToLine(
+  article: RefObject<HTMLElement | null>,
+  file: FileDiff,
+  whole: Whole["state"],
+  openGap: (gap: Gap) => void,
+) {
+  const [going, setGoing] = useState<{ line: number; land: (row: HTMLElement) => void } | null>(null);
+  const rowAt = (line: number) => article.current?.querySelector<HTMLElement>(`.kd-review-row[data-line="${line}"]`);
   // After each render: the row is there once its gap's lines are drawn.
   useLayoutEffect(() => {
-    const row = goingTo === null ? null : rowAt(goingTo);
-    if (!row) return;
-    row.scrollIntoView?.({ block: "start" });
-    setGoingTo(null);
+    if (going === null) return;
+    const row = rowAt(going.line);
+    if (row) going.land(row);
+    // Given up on once the read ends without the line, so a later read doesn't jump there.
+    if (row || whole === "read" || whole === "error") setGoing(null);
   });
-  const goTo = (line: number) => {
+  return (line: number, land: (row: HTMLElement) => void) => {
     const row = rowAt(line);
     if (row) {
-      row.scrollIntoView?.({ block: "start" });
+      land(row);
       return;
     }
     const gap = gapsOf(file).find((g) => g.from <= line && (g.to === null || line <= g.to));
     if (!gap) return;
-    setGoingTo(line);
+    setGoing({ line, land });
     openGap(gap);
   };
-  return { enclosing: top === null ? [] : enclosingOf(top), goTo };
 }
 
 /** One file's hunks, with the unchanged lines between them a click away; a viewed file folds to its header. */
 export function FileDiffView(props: FileDiffProps) {
   const {
+    ref,
     file,
     folded,
     comments,
@@ -710,14 +727,16 @@ export function FileDiffView(props: FileDiffProps) {
     readWhole();
   };
 
-  const sticky = useStickyScroll({
+  const goTo = useGoToLine(article, file, whole.state, openGap);
+  useImperativeHandle(ref, () => ({ goTo }));
+
+  const enclosing = useStickyScroll({
     article,
     file,
     on: { drawn, folded },
     enclosingOf: colours.enclosingOf,
     readWhole,
     whole: whole.state,
-    openGap,
   });
 
   /** One line: the + that comments on it, and the line. `side` picks the numbers a split diff shows. */
@@ -838,8 +857,8 @@ export function FileDiffView(props: FileDiffProps) {
         {...(openAt ? { onOpen: openFile } : {})}
         wrap={wrap.button}
         {...(viewed ? { viewed } : {})}
-        enclosing={sticky.enclosing}
-        onGoTo={sticky.goTo}
+        enclosing={enclosing}
+        onGoTo={(line) => goTo(line, (row) => row.scrollIntoView?.({ block: "start" }))}
       />
       {note}
       {!folded && file.binary && <p className="kd-review-note">Binary file, not shown.</p>}
