@@ -37,6 +37,8 @@ export type BridgeData = {
   pastPlans?: PastPlan[];
   /** A teammate's pull request's changes, for any one opened; without them, opening one is refused. */
   pullDiffs?: FileDiff[];
+  /** Every file's lines in a teammate's pull request, for the gaps between hunks; empty without. */
+  pullLines?: string[];
   /** Teammates' threads on any pull request opened; none without. */
   threads?: PullThread[];
   /** Claude's next steps on your own pull request; none without. */
@@ -158,6 +160,7 @@ export function installBridge(data: BridgeData): void {
     },
     review: {
       diff: async () => diffs,
+      changed: async () => [],
       reviewed: async () => {},
       lines: async () => [],
       revert: refused,
@@ -244,7 +247,7 @@ export function installBridge(data: BridgeData): void {
         return () => {};
       },
       diff: async () => data.pullDiffs ?? refused(),
-      lines: async () => [],
+      lines: async () => data.pullLines ?? [],
       threads: async () => data.threads ?? [],
       iterations: async () => data.iterations ?? [],
       pushRead: async () => data.pushRead ?? refused(),

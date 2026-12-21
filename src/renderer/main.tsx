@@ -18,6 +18,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import { createRoot } from "react-dom/client";
+import type { ReviewAsk } from "./review/ReviewView.js";
 import { type SettingMsg, sessionShortcuts } from "./session/types.js";
 import "@ui-sdk/core/web.css";
 import "../ui/fonts.js";
@@ -104,6 +105,10 @@ const reviewRevert = bridge().review.revert;
 const reviewOpen = bridge().review.open;
 const spendByDay = bridge().spendByDay;
 const appErrors = bridge().errors;
+
+/** What a session asked its Review tab to show, until that view has switched. */
+type AskReview = { id: string; ask: ReviewAsk } | null;
+const askOf = (asked: AskReview, session: string): ReviewAsk | null => (asked?.id === session ? asked.ask : null);
 
 function useNow(): number {
   const [now, setNow] = useState(Date.now);
@@ -783,15 +788,15 @@ function App({ views }: { views: SessionViews }) {
   const [reviewing, setReviewing] = useState(false);
   // The teammate's pull request open in Pull requests' review, for the breadcrumb and the status bar.
   const [pullOpen, setPullOpen] = useState<Reviewing | null>(null);
-  // The session whose chat asked for its Review tab on This turn, until that view has switched.
-  const [askTurn, setAskTurn] = useState<string | null>(null);
-  const turnShown = useCallback(() => setAskTurn(null), []);
+  // The session that asked for its Review tab, on This turn or at a file, until that view has switched.
+  const [askReview, setAskReview] = useState<AskReview>(null);
+  const askShown = useCallback(() => setAskReview(null), []);
   useEffect(
     () =>
-      views.onReview((id) => {
+      views.onReview((id, path) => {
         setPicked(id);
         setReviewing(true);
-        setAskTurn(id);
+        setAskReview({ id, ask: path === undefined ? "turn" : { path } });
       }),
     [views, setPicked],
   );
@@ -1147,8 +1152,8 @@ function App({ views }: { views: SessionViews }) {
               lines={reviewLines}
               revert={reviewRevert}
               open={reviewOpen}
-              askTurn={askTurn === session}
-              onTurnShown={turnShown}
+              ask={askOf(askReview, session)}
+              onAskShown={askShown}
               approvalWaiting={sessions.find((s) => s.info.id === session)?.approval ?? null}
             />
           </Suspense>

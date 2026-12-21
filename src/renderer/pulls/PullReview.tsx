@@ -523,6 +523,7 @@ export function PullReview({
     isShown: (path, line) => shown.get(spotKey(path, line, false)) === spotKey(path, line, false),
     onAdd: (c) => setDrafts([...drafts, { path: c.path, line: c.line, removed: false, text: c.text, head }]),
     onError: setDraftError,
+    refocus,
   });
   const openMarkdownFile = openWithError(openInCheckout, setDraftError);
   const notesAt = (spot: Spot) => (

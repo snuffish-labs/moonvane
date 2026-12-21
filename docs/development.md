@@ -152,6 +152,9 @@ CI builds the component gallery (`npm run gallery`) and runs `npm run test:visua
   axe over each.
 - **The main window.** At 1440×900, with a typed stub of main's bridge: each view in Mocha and Latte, and axe over
   each. A view that calls the bridge in a way the stub lacks throws a page error, which fails the check.
+- **The review's layout.** At 1440×900, a teammate's pull request with a line too long for its file
+  (`tests/visual/review.visual.test.ts`): with Wrap off it scrolls inside the file and nothing else moves, in Mocha
+  and Latte, and axe over it.
 - **Compare.** The side-by-sides below.
 
 The screenshots go to `dist/screenshots`, which CI uploads as the `screenshots` artifact with each PR.

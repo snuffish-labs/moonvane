@@ -44,6 +44,7 @@ import { SURFACE_EVENTS } from "../../renderer/session/surface-store.js";
 import { RenameSheet } from "../../renderer/session-menu/RenameSheet.js";
 import { SessionMenu } from "../../renderer/session-menu/SessionMenu.js";
 import { SurfaceRenderer } from "../../renderer/surface/SurfaceRenderer.js";
+import { SourceReviewContext } from "../../renderer/surface/source-review-context.js";
 import { LimitBanner } from "../../renderer/usage/LimitBanner.js";
 import { type SessionUsage, UsageMeters } from "../../renderer/usage/UsageMeters.js";
 import { useSessionDrag } from "../../renderer/window/drag.js";
@@ -1168,10 +1169,11 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
       </div>
       <h2 className="gallery-caps">DSL SURFACES</h2>
       <div className="gallery-chat">
-        <SurfaceRenderer
-          data={{ scores: { a: [4, 2], b: [3, 5] } }}
-          onHostAction={() => undefined}
-          dsl={`
+        <SourceReviewContext.Provider value={reviewOfSidebar}>
+          <SurfaceRenderer
+            data={{ scores: { a: [4, 2], b: [3, 5] } }}
+            onHostAction={() => undefined}
+            dsl={`
             surface "sidebar-header" title="Sidebar Header" slot=stage wait=true {
               recommend "b" confidence=medium why="Matches Review density and avoids a second toolbar row." cost="Hides workspace count until hover."
               state { filter="all", menuOpen=false }
@@ -1216,7 +1218,8 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
               matrix criteria=["Clarity", "Density"] scale=5 scores=$data.scores
             }
           `}
-        />
+          />
+        </SourceReviewContext.Provider>
         <SurfaceRenderer
           data={{ step: 3, total: 5 }}
           dsl={`
@@ -1380,6 +1383,9 @@ flowchart LR
     </section>
   );
 }
+
+/** The Sidebar mockup's file as if the session had changed it, so its Review changes shows. */
+const reviewOfSidebar = (source: string) => (source.includes("Sidebar.tsx") ? () => undefined : null);
 
 const GALLERY_PREV_REVISION = parseAndValidateSurface(`
   surface "billing-v1" title="Usage card revision" slot=stage wait=true {

@@ -11,6 +11,7 @@ import type {
   SurfacePatch,
 } from "./ast.js";
 import { parseDsl } from "./parser.js";
+import { explicitNodeId, validateSurface, walkTree } from "./schema.js";
 
 const BLOCKED_KEYS: ReadonlySet<string> = new Set(["__proto__", "constructor", "prototype"]);
 
@@ -220,21 +221,31 @@ function parseNodePatchOp(node: DslNode, diagnostics: Diagnostic[]): PatchOp | n
   if (!ref || ref.kind !== "ref") {
     return patchError(diagnostics, node, `invalid-patch-${node.kind}`, `${node.kind} requires a @target reference`);
   }
-  if (node.kind === "remove") return { op: "remove", target: ref.target };
+  // The parser reads the last part of a dotted id (`@list.row-2`) as a prop, but only `set` takes one.
+  const target = ref.prop ? `${ref.target}.${ref.prop}` : ref.target;
+  if (node.kind === "remove") return { op: "remove", target };
   if (node.kind === "set") {
     const val = node.args[1];
+    if (ref.prop === "id") {
+      return patchError(
+        diagnostics,
+        node,
+        "invalid-patch-set",
+        "set can't change a node's id; replace the node instead",
+      );
+    }
     return ref.prop && val
-      ? { op: "set", target: ref.target, prop: ref.prop, value: val }
+      ? { op: "set", target: ref.target, prop: ref.prop, value: val, span: node.span }
       : patchError(diagnostics, node, "invalid-patch-set", "set requires @node.prop and a value");
   }
   if (node.kind === "append") {
     return node.children.length > 0
-      ? { op: "append", target: ref.target, nodes: node.children }
+      ? { op: "append", target, nodes: node.children, span: node.span }
       : patchError(diagnostics, node, "invalid-patch-append", "append requires @target { ... }");
   }
   const replacement = node.children[0];
   return replacement
-    ? { op: "replace", target: ref.target, node: replacement }
+    ? { op: "replace", target, node: replacement }
     : patchError(diagnostics, node, "invalid-patch-replace", "replace requires @target { <node> }");
 }
 
@@ -304,24 +315,68 @@ export type ApplyPatchResult = {
   data: JsonObject;
   applied: number;
   missing: string[];
+  /** Why the patch would break the surface. When there are any, nothing was applied. */
+  diagnostics: Diagnostic[];
+  /** The ids patches have dropped from the surface so far, to pass to the surface's next patch. */
+  retiredIds: ReadonlySet<string>;
 };
 
+/** `set` and `append` give the node their own span, so a diagnostic about it points into the patch Claude just wrote. */
 function applyNodeOp(hit: DslNode, op: Exclude<PatchOp, { op: "data" | "data-remove" }>): DslNode | null {
-  if (op.op === "set") return { ...hit, props: { ...hit.props, [op.prop]: op.value } };
-  if (op.op === "append") return { ...hit, children: [...hit.children, ...op.nodes] };
+  if (op.op === "set") return { ...hit, props: { ...hit.props, [op.prop]: op.value }, span: op.span };
+  if (op.op === "append") return { ...hit, children: [...hit.children, ...op.nodes], span: op.span };
   if (op.op === "replace") {
-    const id = op.node.id ?? hit.id;
-    return id !== undefined ? { ...op.node, id } : { ...op.node };
+    // Without an id of its own the new node takes over the old one's, so what names that node still reaches it.
+    return explicitNodeId(op.node) === null && hit.id !== undefined ? { ...op.node, id: hit.id } : op.node;
   }
   return null;
 }
 
-/** Applies a `SurfacePatch` immutably to both the surface AST and `$data` store. */
-export function applySurfacePatch(surface: DslNode, data: JsonObject, patch: SurfacePatch): ApplyPatchResult {
+function idsIn(surface: DslNode): Set<string> {
+  const ids = new Set<string>();
+  walkTree(surface, (n) => {
+    if (n.id) ids.add(n.id);
+  });
+  return ids;
+}
+
+function droppedIds(before: DslNode, after: DslNode): string[] {
+  const kept = idsIn(after);
+  return [...idsIn(before)].filter((id) => !kept.has(id));
+}
+
+/** Checks a patched surface as an opened one, and that it is still the same surface: replies and patches name its id. */
+function validatePatched(
+  patched: DslNode,
+  id: string | undefined,
+  retiredIds: ReadonlySet<string>,
+): { surface: DslNode; diagnostics: Diagnostic[] } {
+  const { surface, diagnostics } = validateSurface(patched, retiredIds);
+  if (surface && surface.id !== id) {
+    const message = `A patch can't change the surface's id from '${id}' to '${surface.id}'`;
+    const { line, col } = patched.span;
+    diagnostics.push({ severity: "error", code: "changed-surface-id", message, line, col });
+  }
+  return { surface: surface ?? patched, diagnostics };
+}
+
+/**
+ * Applies a `SurfacePatch` immutably to both the surface AST and `$data` store. Each op must leave a valid surface; if
+ * one doesn't, nothing is applied and `diagnostics` says why. No new node gets an automatic id from `retiredIds`: a
+ * draft comment on the removed node would move to it.
+ */
+export function applySurfacePatch(
+  surface: DslNode,
+  data: JsonObject,
+  patch: SurfacePatch,
+  retiredIds: ReadonlySet<string> = new Set(),
+): ApplyPatchResult {
+  const retired = new Set(retiredIds);
   let nextSurface = surface;
   let nextData = data;
   let applied = 0;
   const missing: string[] = [];
+  const diagnostics: Diagnostic[] = [];
 
   for (const op of patch.ops) {
     if (op.op === "data") {
@@ -335,15 +390,23 @@ export function applySurfacePatch(surface: DslNode, data: JsonObject, patch: Sur
       continue;
     }
     const res = updateNodeInTree(nextSurface, op.target, (hit) => applyNodeOp(hit, op));
-    if (res.matched && res.node) {
-      nextSurface = res.node;
-      applied += 1;
-    } else {
+    if (!res.matched || !res.node) {
       missing.push(op.target);
+      continue;
     }
+    const checked = validatePatched(res.node, surface.id, retired);
+    if (checked.diagnostics.length > 0) {
+      // Go on from the surface before this op, so Claude hears what is wrong with every op at once.
+      diagnostics.push(...checked.diagnostics);
+      continue;
+    }
+    for (const id of droppedIds(nextSurface, checked.surface)) retired.add(id);
+    nextSurface = checked.surface;
+    applied += 1;
   }
 
-  return { surface: nextSurface, data: nextData, applied, missing };
+  if (diagnostics.length > 0) return { surface, data, applied: 0, missing: [], diagnostics, retiredIds };
+  return { surface: nextSurface, data: nextData, applied, missing, diagnostics, retiredIds: retired };
 }
 
 function optionIdOf(node: DslNode): string | null {

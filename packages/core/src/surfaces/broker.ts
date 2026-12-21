@@ -72,6 +72,8 @@ type LiveEntry = {
   previousReply?: SurfaceReply;
   summary: SurfaceSummary;
   data: JsonObject;
+  /** Ids of nodes patches removed, so no new node gets one and with it the user's draft comment. */
+  retiredIds: ReadonlySet<string>;
   asker: PendingAsker;
   openedAt: number;
   waiting: boolean;
@@ -219,6 +221,7 @@ export class SurfaceBroker {
       ...(previousReply ? { previousReply } : {}),
       summary,
       data: input.data ? { ...input.data } : {},
+      retiredIds: new Set(),
       asker,
       openedAt: this.now(),
       waiting: summary.wait,
@@ -248,9 +251,11 @@ export class SurfaceBroker {
       return { ok: false, diagnostics: formatError("unknown-surface", `No open surface '${parsed.patch.surfaceId}'`) };
     }
 
-    const applied = applySurfacePatch(entry.surface, entry.data, parsed.patch);
+    const applied = applySurfacePatch(entry.surface, entry.data, parsed.patch, entry.retiredIds);
+    if (applied.diagnostics.length > 0) return { ok: false, diagnostics: applied.diagnostics };
     entry.surface = applied.surface;
     entry.data = applied.data;
+    entry.retiredIds = applied.retiredIds;
     entry.summary = { ...extractSurfaceSummary(entry.surface), wait: entry.waiting };
     entry.rev += 1;
     this.remember(entry);

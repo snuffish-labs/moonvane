@@ -232,7 +232,10 @@ export type ValidateResult = {
 
 type ValidateCtx = {
   diagnostics: Diagnostic[];
+  /** Every id in use: those the tree came with, then each one assigned. */
   seenIds: Set<string>;
+  /** Ids of nodes a patch removed, which no automatic id may take. */
+  retiredIds: ReadonlySet<string>;
 };
 
 function addDiag(ctx: ValidateCtx, code: string, message: string, node: DslNode): void {
@@ -299,7 +302,8 @@ function validateProp(ctx: ValidateCtx, node: DslNode, key: string, val: DslValu
   }
 }
 
-function explicitNodeId(node: DslNode): string | null {
+/** The id a node is written with: its `id=`, or the name of a `surface`, `option` or `part`. */
+export function explicitNodeId(node: DslNode): string | null {
   const propId = asTextValue(node.props.id);
   if (propId) return propId;
   if (node.kind === "surface" || node.kind === "option" || node.kind === "part") {
@@ -309,6 +313,8 @@ function explicitNodeId(node: DslNode): string | null {
 }
 
 function assignId(ctx: ValidateCtx, node: DslNode, parentId: string, index: number): string {
+  // A patched surface's older nodes keep their ids wherever they move: comments, edits and later patches name them.
+  if (node.id) return node.id;
   const explicit = explicitNodeId(node);
   if (explicit) {
     // Scope `part` names to their parent option so multiple options can share `part "top"`.
@@ -319,7 +325,10 @@ function assignId(ctx: ValidateCtx, node: DslNode, parentId: string, index: numb
     ctx.seenIds.add(full);
     return full;
   }
-  const auto = parentId ? `${parentId}.${node.kind}-${index}` : `${node.kind}-${index}`;
+  const place = parentId ? `${parentId}.${node.kind}` : node.kind;
+  let n = index;
+  while (ctx.seenIds.has(`${place}-${n}`) || ctx.retiredIds.has(`${place}-${n}`)) n += 1;
+  const auto = `${place}-${n}`;
   ctx.seenIds.add(auto);
   return auto;
 }
@@ -331,6 +340,17 @@ function validateSource(ctx: ValidateCtx, node: DslNode, spec: PrimitiveSpec): v
   if (source.kind === "var" || asTextValue(source)?.trim() === "") {
     addDiag(ctx, "invalid-source", `Prop 'source' on <${node.kind}> must be a path like "src/App.tsx:12"`, node);
   }
+}
+
+/** A token name can't hold a space: in `card gap "8px"` the name is `card`, and `gap` would become its value. */
+function validateToken(ctx: ValidateCtx, entry: DslNode): void {
+  if (entry.args.length === 1) return;
+  addDiag(
+    ctx,
+    "invalid-token",
+    `Token '${entry.kind}' needs one value, as in --gap "8px": a name has no spaces, and a value with spaces or units is quoted`,
+    entry,
+  );
 }
 
 function validateNode(ctx: ValidateCtx, node: DslNode, parentId: string, index: number): DslNode {
@@ -360,6 +380,10 @@ function validateNode(ctx: ValidateCtx, node: DslNode, parentId: string, index: 
     if ("error" in parsed) addDiag(ctx, "invalid-diagram", `Can't draw this diagram: ${parsed.error}`, node);
   }
 
+  if (node.kind === "tokens") {
+    for (const entry of node.children) validateToken(ctx, entry);
+  }
+
   const children = spec.freeform
     ? node.children.map((c) => ({ ...c }))
     : node.children.map((c, i) => validateNode(ctx, c, id, i));
@@ -367,7 +391,7 @@ function validateNode(ctx: ValidateCtx, node: DslNode, parentId: string, index: 
   return { ...node, id, children };
 }
 
-function walkTree(node: DslNode, visit: (n: DslNode) => void): void {
+export function walkTree(node: DslNode, visit: (n: DslNode) => void): void {
   visit(node);
   for (const child of node.children) walkTree(child, visit);
 }
@@ -436,13 +460,19 @@ export function extractSurfaceSummary(surface: DslNode): SurfaceSummary {
   };
 }
 
-/** Validates a parsed surface AST against the v1 primitive catalog and assigns deterministic node IDs. */
-export function validateSurface(root: DslNode): ValidateResult {
-  const ctx: ValidateCtx = { diagnostics: [], seenIds: new Set() };
+/**
+ * Validates a surface AST against the v1 primitive catalog and gives each node without an id a deterministic one.
+ * Nodes that have ids, as in a patched surface, keep them, and no new one gets an automatic id from `retiredIds`.
+ */
+export function validateSurface(root: DslNode, retiredIds: ReadonlySet<string> = new Set()): ValidateResult {
+  const ctx: ValidateCtx = { diagnostics: [], seenIds: new Set(), retiredIds };
   if (root.kind !== "surface") {
     addDiag(ctx, "expected-surface", `Root node must be 'surface', found '${root.kind}'`, root);
     return { surface: null, summary: null, diagnostics: ctx.diagnostics, valid: false };
   }
+  walkTree(root, (n) => {
+    if (n.id) ctx.seenIds.add(n.id);
+  });
   const surface = validateNode(ctx, root, "", 0);
   const summary = extractSurfaceSummary(surface);
   return { surface, summary, diagnostics: ctx.diagnostics, valid: ctx.diagnostics.length === 0 };
