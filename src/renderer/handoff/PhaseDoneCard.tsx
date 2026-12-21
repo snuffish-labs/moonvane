@@ -1,5 +1,5 @@
 // The Phase done card in a plan session's chat (plan M4 HO2c, board I · 1 A phase ends): the phase the plan file now
-// ticks, Klådler's own checks of it, and the way on: Write the handoff (⌘↵), Keep going here, or Compact instead.
+// ticks, MoonVane's own checks of it, and the way on: Write the handoff (⌘↵), Keep going here, or Compact instead.
 
 import { useEffect, useRef, useState } from "react";
 import type { PhaseDone } from "../../phase-checks.js";
@@ -34,7 +34,7 @@ function gitLines(uncommitted: number, pull: PhaseDone["pull"]): Line[] {
   return lines;
 }
 
-/** Each check as a line: whether it passed, and what Klådler found. A check that couldn't run has no line. */
+/** Each check as a line: whether it passed, and what MoonVane found. A check that couldn't run has no line. */
 function checksOf(done: PhaseDone, now: number): Line[] {
   return [
     { ok: done.ticked, text: `${done.file} ${done.ticked ? "ticks" : "doesn't tick"} phase ${done.phase}` },
@@ -70,7 +70,7 @@ export function PhaseDoneCard(props: {
       <header className="kd-phase-done-head">
         <StatusRing state="done" size={14} />
         <h3 className="kd-phase-done-title">{title}</h3>
-        <span className="kd-phase-done-by">checked by Klådler</span>
+        <span className="kd-phase-done-by">checked by MoonVane</span>
       </header>
       <ul className="kd-phase-done-checks">
         {checksOf(done, now).map((c) => (
@@ -107,7 +107,7 @@ export function PhaseDoneCard(props: {
  * ends. Keep going here and Compact instead put this phase's card away; the next phase brings its own.
  */
 export function PhaseDoneFor(props: {
-  /** Main's checks of the session's phases (`kladler.plan.onPhaseDone`); returns an unsubscribe. */
+  /** Main's checks of the session's phases (`moonvane.plan.onPhaseDone`); returns an unsubscribe. */
   watch: (fn: (done: PhaseDone | null) => void) => () => void;
   onWrite: () => void;
   onCompact: () => void;

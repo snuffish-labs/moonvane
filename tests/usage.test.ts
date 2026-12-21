@@ -1,4 +1,4 @@
-import { EMPTY_USAGE, type RateLimit, type UsageInfo } from "@kladler/core/protocol";
+import { EMPTY_USAGE, type RateLimit, type UsageInfo } from "@moonvane/core/protocol";
 import { describe, expect, it } from "vitest";
 import { limitReached, meterStatus, planReading, resetsIn, tokenCount } from "../src/renderer/usage/usage.js";
 

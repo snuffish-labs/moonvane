@@ -1,11 +1,11 @@
-// Handoffs between phases (plan M4, HO1a; decision 0017): what Klådler checks itself, and the file in the repository's
-// `docs/handoffs/`, ignored through `.git/info/exclude` so Klådler never edits a file the user commits. No Electron
+// Handoffs between phases (plan M4, HO1a; decision 0017): what MoonVane checks itself, and the file in the repository's
+// `docs/handoffs/`, ignored through `.git/info/exclude` so MoonVane never edits a file the user commits. No Electron
 // import, and no dependency on `src/plans.ts` or `src/sessions.ts`.
 
 import { execFile } from "node:child_process";
 import { appendFile, mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join, relative } from "node:path";
-import type { Pull } from "@kladler/azure-devops/protocol";
+import type { Pull } from "@moonvane/azure-devops/protocol";
 import {
   askAnswerOf,
   type Handoff,
@@ -14,9 +14,9 @@ import {
   handoffMarkdown,
   outlineOf,
   readHandoff,
-} from "@kladler/core/handoff";
-import type { PermissionMode } from "@kladler/core/protocol";
-import { readOnlyReplyOf } from "@kladler/core/read-only";
+} from "@moonvane/core/handoff";
+import type { PermissionMode } from "@moonvane/core/protocol";
+import { readOnlyReplyOf } from "@moonvane/core/read-only";
 import { lastTestRun, openPull } from "./phase-checks.js";
 
 /** A handoff as it was saved, with the file's absolute path. */
@@ -86,7 +86,7 @@ export function contextTokens(transcript: string): number | null {
 }
 
 /**
- * Klådler's checks of the session's folder and its transcript (the file's text), done here, not asked of Claude. `yours`
+ * MoonVane's checks of the session's folder and its transcript (the file's text), done here, not asked of Claude. `yours`
  * is the user's own pull requests in Azure DevOps, null while signed out.
  */
 export async function handoffChecks(

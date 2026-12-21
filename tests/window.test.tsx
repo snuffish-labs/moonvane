@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { EMPTY_USAGE } from "@kladler/core/protocol";
+import { EMPTY_USAGE } from "@moonvane/core/protocol";
 import { act, cleanup, createEvent, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { type ReactNode, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";

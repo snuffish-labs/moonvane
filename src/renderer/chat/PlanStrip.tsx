@@ -2,7 +2,7 @@
 // tick where Claude Code compacts on its own, and Hand off (⇧⌘H, HO1c); for a session that runs a plan's phase, the plan
 // file and a chip per phase (HO2b).
 
-import type { UsageInfo } from "@kladler/core/protocol";
+import type { UsageInfo } from "@moonvane/core/protocol";
 import type { CSSProperties } from "react";
 import type { PlanView } from "../../plans.js";
 import { Button } from "../../ui/components/Button.js";
@@ -25,9 +25,11 @@ export function PlanStrip(props: {
   /** Whether the Plan pane shows, which the plan file's button toggles. */
   pane: boolean;
   onPane: () => void;
+  /** While the session starts, the strip lies under the starting state's scrim and takes no clicks or focus. */
+  starting: boolean;
 }) {
   return (
-    <section aria-label="Plan" className="kd-plan-strip">
+    <section aria-label="Plan" className="kd-plan-strip" inert={props.starting}>
       {props.plan && <Phases plan={props.plan} pane={props.pane} onPane={props.onPane} />}
       {props.context && <ContextMeter context={props.context} warnAt={props.warnAt} />}
       <Button variant="secondary" kbd={modKey(props.mac, "H", true)} onClick={props.onHandOff}>

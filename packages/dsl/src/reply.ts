@@ -1,4 +1,4 @@
-// Klådler DSL reply codec: serializes and parses compact `reply "<surface-id>" { ... }` intent blocks.
+// MoonVane DSL reply codec: serializes and parses compact `reply "<surface-id>" { ... }` intent blocks.
 
 import type { Diagnostic, DslNode, DslValue, JsonObject, JsonValue, SurfaceReply } from "./ast.js";
 import { parseDsl } from "./parser.js";

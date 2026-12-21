@@ -1,7 +1,7 @@
 // Offline DSL authoring regression corpus and opt-in live Claude authoring eval harness (`npm run eval:dsl`).
 
 import { execFileSync } from "node:child_process";
-import { formatLiveAction, formatSurfaceDiagnostics, promptWithSubscription, SURFACE_PROMPT } from "@kladler/core";
+import { formatLiveAction, formatSurfaceDiagnostics, promptWithSubscription, SURFACE_PROMPT } from "@moonvane/core";
 import {
   applySurfacePatch,
   type DslNode,
@@ -15,7 +15,7 @@ import {
   type SurfaceSlot,
   serializeReply,
   validateSurface,
-} from "@kladler/dsl";
+} from "@moonvane/dsl";
 
 export type EvalTask = {
   id: string;
@@ -133,7 +133,7 @@ export const EVAL_TASKS: readonly EvalTask[] = [
   {
     id: "mixable-editable-mockup",
     prompt:
-      "Present two mixable Klådler-kit header mockups with swappable top/meta parts, editable copy, custom tokens, and a scoring matrix.",
+      "Present two mixable MoonVane-kit header mockups with swappable top/meta parts, editable copy, custom tokens, and a scoring matrix.",
     requiredPrimitives: ["surface", "recommend", "tokens", "options", "option", "frame", "part", "matrix"],
     expectedSlots: ["stage"],
     expectedWait: true,

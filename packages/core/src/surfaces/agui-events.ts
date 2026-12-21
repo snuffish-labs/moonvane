@@ -1,6 +1,6 @@
-// AG-UI StreamChunk constructors and type guards for Klådler DSL surfaces.
+// AG-UI StreamChunk constructors and type guards for MoonVane DSL surfaces.
 
-import type { DslNode, JsonObject, JsonPatchOp, SurfaceReply, SurfaceSummary } from "@kladler/dsl";
+import type { DslNode, JsonObject, JsonPatchOp, SurfaceReply, SurfaceSummary } from "@moonvane/dsl";
 import type { StreamChunk } from "@tanstack/ai";
 import type { PendingAsker } from "../session/pending-work.js";
 
@@ -77,7 +77,7 @@ export function surfaceStateDeltaChunk(delta: JsonPatchOp[], timestamp = Date.no
 
 const SURFACE_EVENT_NAMES: ReadonlySet<string> = new Set(Object.values(SURFACE_EVENT));
 
-/** Type guard identifying Klådler DSL surface CUSTOM chunks on an AG-UI stream. */
+/** Type guard identifying MoonVane DSL surface CUSTOM chunks on an AG-UI stream. */
 export function isSurfaceChunk(chunk: StreamChunk): chunk is StreamChunk & SurfaceCustomChunk {
   return chunk.type === "CUSTOM" && SURFACE_EVENT_NAMES.has(chunk.name);
 }

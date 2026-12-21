@@ -2,7 +2,7 @@
 // the status bar. A change applies from Claude's next reply; the menu shows what the session reports in effect, so a
 // refused change snaps back.
 
-import { EFFORT_LEVELS, type EffortLevel, PERMISSION_MODES } from "@kladler/core/protocol";
+import { EFFORT_LEVELS, type EffortLevel, PERMISSION_MODES } from "@moonvane/core/protocol";
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@ui-sdk/react/popover";
 import { Radio, RadioGroup } from "@ui-sdk/react/radio";
 import { useState } from "react";
@@ -64,7 +64,7 @@ export function menuLabel(s: SessionSettings, current: string | null, context: {
 
 /**
  * Reset to my settings: Claude Code's own model and effort, and its default mode (`defaultMode`, null when unset). A
- * mode Klådler doesn't set, such as bypassPermissions, stays as it is, and `kept` says so.
+ * mode MoonVane doesn't set, such as bypassPermissions, stays as it is, and `kept` says so.
  */
 export function resetTo(defaultMode: string | null): { msgs: SettingMsg[]; kept: string | null } {
   const msgs: SettingMsg[] = [

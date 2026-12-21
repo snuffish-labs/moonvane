@@ -5,6 +5,7 @@ import {
   type DslNode,
   type DslValue,
   dslValueToJson,
+  type EvalScope,
   evalBoolExpr,
   extractInitialUi,
   extractTokens,
@@ -12,7 +13,7 @@ import {
   type JsonValue,
   resolveVarPath,
   type SurfaceReply,
-} from "@kladler/dsl";
+} from "@moonvane/dsl";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 export type SurfaceMode = "interact" | "comment" | "edit";
@@ -36,6 +37,8 @@ export type SurfaceDraft = {
   scores: Record<string, Record<string, number>>;
   edits: Record<string, { before: string; after: string }>;
   comments: Record<string, string>;
+  /** Comments on an item inside `each` that a change to `$data` took away; listed, not sent. */
+  detached: Record<string, string>;
   tokens: Record<string, string>;
   mode: SurfaceMode;
   note: string;
@@ -52,7 +55,15 @@ function shownValue(val: DslValue, data: JsonObject): JsonValue {
   return dslValueToJson(val);
 }
 
-type NodePrint = { kind: string; own: string; subtree: string };
+type NodePrint = { id: string; kind: string; own: string; subtree: string };
+
+/**
+ * The key that matches a node across revisions: its id, but an id-less node's automatic id starts with the surface id,
+ * which a revision may change, so that prefix is dropped and the node is matched by its place in the tree.
+ */
+function matchKey(id: string, surfaceId: string | undefined): string {
+  return surfaceId !== undefined && id.startsWith(`${surfaceId}.`) ? id.slice(surfaceId.length) : id;
+}
 
 /** Whether a `when` block shows its children with this data; null for any other node. */
 function shownWhen(node: DslNode, data: JsonObject): boolean | null {
@@ -64,9 +75,16 @@ function shownWhen(node: DslNode, data: JsonObject): boolean | null {
 /**
  * Fingerprints each node with an id for revision diffs, by itself (`own`) and with all inside it (`subtree`): its kind,
  * args and props with `$data` bindings resolved, whether a `when` shows, and the data of the `each` loops around it, so
- * a node whose shown data changed between revisions counts as changed. Returns the root's subtree print.
+ * a node whose shown data changed between revisions counts as changed. Keys `out` by `matchKey` with the surface's id.
+ * Returns the root's subtree print.
  */
-function printNodes(node: DslNode, data: JsonObject, loops: readonly JsonValue[], out: Map<string, NodePrint>): string {
+function printNodes(
+  node: DslNode,
+  data: JsonObject,
+  loops: readonly JsonValue[],
+  out: Map<string, NodePrint>,
+  surfaceId: string | undefined,
+): string {
   const props: Record<string, JsonValue> = {};
   for (const key of Object.keys(node.props).sort()) {
     const val = node.props[key];
@@ -74,13 +92,13 @@ function printNodes(node: DslNode, data: JsonObject, loops: readonly JsonValue[]
   }
   const args = node.args.map((arg) => shownValue(arg, data));
   const own = JSON.stringify([node.kind, args, props, shownWhen(node, data), loops]);
-  const print: NodePrint = { kind: node.kind, own, subtree: own };
+  const print: NodePrint = { id: node.id ?? "", kind: node.kind, own, subtree: own };
   // Set before the children so the map keeps document order.
-  if (node.id) out.set(node.id, print);
+  if (node.id) out.set(matchKey(node.id, surfaceId), print);
   const source = node.props.in ?? node.props.from ?? node.args[0];
   const inner = node.kind === "each" && source ? [...loops, shownValue(source, data)] : loops;
   // Joined, not stringified again: escaping each level's prints anew would grow them exponentially with depth.
-  const children = node.children.map((child) => printNodes(child, data, inner, out));
+  const children = node.children.map((child) => printNodes(child, data, inner, out, surfaceId));
   print.subtree = `(${own}${children.join("")})`;
   return print.subtree;
 }
@@ -98,25 +116,25 @@ export function diffSurfaceSummary(
   const marks = new Map<string, DiffMark>();
   if (!previous) return { marks, added: 0, changed: 0, removed: [] };
   const before = new Map<string, NodePrint>();
-  printNodes(previous, previousData, [], before);
+  printNodes(previous, previousData, [], before, previous.id);
   const after = new Map<string, NodePrint>();
-  printNodes(current, data, [], after);
+  printNodes(current, data, [], after, current.id);
 
   let added = 0;
   let changed = 0;
-  for (const [id, print] of after) {
-    const prev = before.get(id);
+  for (const [key, print] of after) {
+    const prev = before.get(key);
     if (prev === undefined) {
-      marks.set(id, "added");
+      marks.set(print.id, "added");
       added += 1;
     } else if (prev.own !== print.own) {
-      marks.set(id, "changed");
+      marks.set(print.id, "changed");
       changed += 1;
     }
   }
   const removed: { id: string; kind: string }[] = [];
-  for (const [id, { kind }] of before) {
-    if (!after.has(id) && kind !== "surface") removed.push({ id, kind });
+  for (const [key, { id, kind }] of before) {
+    if (!after.has(key) && kind !== "surface") removed.push({ id, kind });
   }
   return { marks, added, changed, removed };
 }
@@ -136,17 +154,164 @@ export function revisedAsOf(
   data: JsonObject,
 ): (target: string) => Revised | null {
   const before = new Map<string, NodePrint>();
-  const previousRoot = printNodes(previous, previousData, [], before);
+  const previousRoot = printNodes(previous, previousData, [], before, previous.id);
   const after = new Map<string, NodePrint>();
-  const currentRoot = printNodes(current, data, [], after);
-  return (target) => {
-    const id = target.split(":")[0] ?? target;
-    const was = id === previous.id ? previousRoot : before.get(id)?.subtree;
+  const currentRoot = printNodes(current, data, [], after, current.id);
+  const revisedNode = (id: string): Revised | null => {
+    const key = matchKey(id, previous.id);
+    const was = id === previous.id ? previousRoot : before.get(key)?.subtree;
     if (was === undefined) return null;
-    const now = id === previous.id ? currentRoot : after.get(id)?.subtree;
+    const now = id === previous.id ? currentRoot : after.get(key)?.subtree;
     if (now === undefined) return "removed";
     return was === now ? "unchanged" : "changed";
   };
+  return (target) => {
+    const item = parseItemTarget(target);
+    if (!item) return revisedNode(target.split(":")[0] ?? target);
+    const revised = revisedItem(item, { surface: previous, data: previousData }, { surface: current, data });
+    return revised === undefined ? revisedNode(item.id) : revised;
+  };
+}
+
+/**
+ * What a revision did to one item inside `each` that a comment named (`row[1]`): its node gone, or the item's data or
+ * the node's own args, props and children changed. The item is followed as a draft comment is, and one that can't be
+ * found counts as changed while the new list has an item at its index, else as removed. Undefined when the item path
+ * can't be read, so the caller compares the whole node.
+ */
+function revisedItem(item: { id: string; indices: number[] }, before: Shown, after: Shown): Revised | null | undefined {
+  const key = matchKey(item.id, before.surface.id);
+  const afterId = key === item.id ? item.id : `${after.surface.id}${key}`;
+  const was = findInLoops(before.surface, item.id)?.node;
+  if (!was) return null;
+  const now = findInLoops(after.surface, afterId)?.node;
+  if (!now) return "removed";
+  const followed = followItem({ before: item.id, after: afterId }, item.indices, before, after);
+  if (!followed) return undefined;
+  if (!followed.found) return followed.atSameIndex ? "changed" : "removed";
+  const shape = (node: DslNode, shown: Shown) => printNodes(node, shown.data, [], new Map(), shown.surface.id);
+  return sameJson(followed.was, followed.now) && shape(was, before) === shape(now, after) ? "unchanged" : "changed";
+}
+
+/** The node with this id and the `each` loops around it, outermost first; null when the surface has no such node. */
+function findInLoops(
+  node: DslNode,
+  id: string,
+  outer: readonly DslNode[] = [],
+): { node: DslNode; loops: DslNode[] } | null {
+  if (node.id === id) return { node, loops: [...outer] };
+  const inner = node.kind === "each" ? [...outer, node] : outer;
+  for (const child of node.children) {
+    const found = findInLoops(child, id, inner);
+    if (found) return found;
+  }
+  return null;
+}
+
+function loopItems(loop: DslNode, scope: EvalScope): JsonValue[] {
+  const source = loop.props.in ?? loop.props.from ?? loop.args[0];
+  if (!source) return [];
+  const value = source.kind === "var" ? resolveVarPath(scope, source.root, source.path) : dslValueToJson(source);
+  return Array.isArray(value) ? value : [];
+}
+
+const sameJson = (a: JsonValue | undefined, b: JsonValue | undefined): boolean =>
+  JSON.stringify(a) === JSON.stringify(b);
+
+function idFieldOf(item: JsonValue | undefined): JsonValue | undefined {
+  return item !== null && typeof item === "object" && !Array.isArray(item) ? item.id : undefined;
+}
+
+/** Where an item is in the new list: the same index if it's still there, else the one equal item, else the one with its `id` field. */
+function matchItem(item: JsonValue, index: number, items: readonly JsonValue[]): number | null {
+  if (sameJson(items[index], item)) return index;
+  const only = (match: (x: JsonValue) => boolean): number | null => {
+    const hits = items.flatMap((x, i) => (match(x) ? [i] : []));
+    return hits.length === 1 ? (hits[0] ?? null) : null;
+  };
+  const id = idFieldOf(item);
+  return only((x) => sameJson(x, item)) ?? (id === undefined ? null : only((x) => sameJson(idFieldOf(x), id)));
+}
+
+const ITEM_TARGET = /^([^[:]+)((?:\[\d+\])+)(:.*)?$/;
+
+/** A target on an item inside `each` (`row[1]`, `row[1]:4-6`) split into its id, its indexes and the rest. */
+function parseItemTarget(target: string): { id: string; indices: number[]; rest: string } | null {
+  const parsed = ITEM_TARGET.exec(target);
+  if (!parsed) return null;
+  const [, id = "", path = "", rest = ""] = parsed;
+  return { id, indices: [...path.matchAll(/\d+/g)].map((m) => Number(m[0])), rest };
+}
+
+type Shown = { surface: DslNode; data: JsonObject };
+
+type Followed = { found: true; at: number[]; was: JsonValue; now: JsonValue } | { found: false; atSameIndex: boolean };
+
+/**
+ * Follows the item an item path named in `before` into `after`, loop by loop: found at its new indexes, with its data
+ * then and now, or not found (and whether `after` has an item at that index). Undefined when the path can't be read:
+ * either surface lacks the node or its loops, or the index was past the end of `before`'s list.
+ */
+function followItem(
+  ids: { before: string; after: string },
+  indices: readonly number[],
+  before: Shown,
+  after: Shown,
+): Followed | undefined {
+  const loopsBefore = findInLoops(before.surface, ids.before)?.loops;
+  const loopsAfter = findInLoops(after.surface, ids.after)?.loops;
+  if (loopsBefore?.length !== indices.length || loopsAfter?.length !== indices.length) return undefined;
+  let scopeBefore: EvalScope = { data: before.data, ui: {} };
+  let scopeAfter: EvalScope = { data: after.data, ui: {} };
+  const at: number[] = [];
+  let was: JsonValue = null;
+  let now: JsonValue = null;
+  for (const [level, index] of indices.entries()) {
+    const loopBefore = loopsBefore[level];
+    const loopAfter = loopsAfter[level];
+    const item = loopBefore && loopItems(loopBefore, scopeBefore)[index];
+    if (!loopAfter || item === undefined) return undefined;
+    const items = loopItems(loopAfter, scopeAfter);
+    const i = matchItem(item, index, items);
+    if (i === null) return { found: false, atSameIndex: items[index] !== undefined };
+    at.push(i);
+    was = item;
+    now = items[i] ?? null;
+    scopeBefore = { ...scopeBefore, item: was, index };
+    scopeAfter = { ...scopeAfter, item: now, index: i };
+  }
+  return { found: true, at, was, now };
+}
+
+/**
+ * Where a comment target on an item inside `each` points after `$data` changed: the same item at its new index, or
+ * null when the item is gone or can't be told apart from another. Any other target, or one whose node or loops the
+ * surface no longer has, comes back as it was.
+ */
+function remapItemTarget(target: string, before: Shown, after: Shown): string | null {
+  const item = parseItemTarget(target);
+  if (!item) return target;
+  const followed = followItem({ before: item.id, after: item.id }, item.indices, before, after);
+  if (!followed) return target;
+  if (!followed.found) return null;
+  return `${item.id}${followed.at.map((i) => `[${i}]`).join("")}${item.rest}`;
+}
+
+/** Keeps each draft comment on an item inside `each` on that item after `$data` changed, or detaches it. */
+function remapComments(draft: SurfaceDraft, before: Shown, after: Shown): SurfaceDraft {
+  const comments: Record<string, string> = {};
+  const detached: Record<string, string> = { ...draft.detached };
+  const active = draft.activeCommentTarget && remapItemTarget(draft.activeCommentTarget, before, after);
+  let moved = active !== draft.activeCommentTarget;
+  for (const [target, note] of Object.entries(draft.comments)) {
+    const next = remapItemTarget(target, before, after);
+    if (next !== target) moved = true;
+    if (next === null) detached[target] = note;
+    else comments[next] = note;
+  }
+  // The same draft when nothing moved, so React skips the render.
+  if (!moved) return draft;
+  return { ...draft, comments, detached, activeCommentTarget: active ?? null };
 }
 
 function changedTokensOf(
@@ -211,6 +376,7 @@ function makeInitialDraft(ui: JsonObject, tokens: Record<string, string>): Surfa
     scores: {},
     edits: {},
     comments: {},
+    detached: {},
     tokens: { ...tokens },
     mode: "interact",
     note: "",
@@ -250,6 +416,7 @@ export type SurfaceStateApi = {
   setEdit: (nodeId: string, before: string, after: string) => void;
   setComment: (nodeId: string, note: string) => void;
   setActiveCommentTarget: (nodeId: string | null) => void;
+  discardDetached: (target: string) => void;
   setToken: (name: string, value: string) => void;
   resetTokens: () => void;
   setMode: (mode: SurfaceMode) => void;
@@ -274,9 +441,14 @@ function mergeDefaults<T extends Record<string, unknown>>(current: T, prevInitia
 
 /**
  * Manages all interactive `$ui` and draft reply state for a single rendered DSL surface. With `previousReply`, the
- * user's reply to the revision this one replaces, the draft starts with the token changes that still apply.
+ * user's reply to the revision this one replaces, the draft starts with the token changes that still apply. When
+ * `data` changes under the same surface id, a draft comment on an item inside `each` follows its item.
  */
-export function useSurfaceState(surface: DslNode | null, previousReply: SurfaceReply | null = null): SurfaceStateApi {
+export function useSurfaceState(
+  surface: DslNode | null,
+  previousReply: SurfaceReply | null,
+  data: JsonObject,
+): SurfaceStateApi {
   const surfaceId = surface?.id ?? null;
   const initialUi = useMemo(() => (surface ? extractInitialUi(surface) : {}), [surface]);
   const initialTokens = useMemo(() => (surface ? extractTokens(surface) : {}), [surface]);
@@ -303,6 +475,14 @@ export function useSurfaceState(surface: DslNode | null, previousReply: SurfaceR
     }
     setDraft(makeInitialDraft(initialUi, { ...initialTokens, ...carriedTokens }));
   }, [surfaceId, initialUi, initialTokens, carriedTokens]);
+
+  const shownRef = useRef({ surface, data });
+  useEffect(() => {
+    const { surface: shown, data: shownData } = shownRef.current;
+    shownRef.current = { surface, data };
+    if (!shown || !surface || shown.id !== surface.id || shownData === data) return;
+    setDraft((cur) => remapComments(cur, { surface: shown, data: shownData }, { surface, data }));
+  }, [surface, data]);
 
   const setUiKey = useCallback((path: readonly string[], value: JsonValue) => {
     const key = path[0];
@@ -358,6 +538,13 @@ export function useSurfaceState(surface: DslNode | null, previousReply: SurfaceR
     setDraft((prev) => ({ ...prev, activeCommentTarget: nodeId }));
   }, []);
 
+  const discardDetached = useCallback((target: string) => {
+    setDraft((prev) => {
+      const { [target]: _, ...detached } = prev.detached;
+      return { ...prev, detached };
+    });
+  }, []);
+
   const setToken = useCallback((name: string, value: string) => {
     setDraft((prev) => ({ ...prev, tokens: { ...prev.tokens, [name]: value } }));
   }, []);
@@ -401,6 +588,7 @@ export function useSurfaceState(surface: DslNode | null, previousReply: SurfaceR
     setEdit,
     setComment,
     setActiveCommentTarget,
+    discardDetached,
     setToken,
     resetTokens,
     setMode,

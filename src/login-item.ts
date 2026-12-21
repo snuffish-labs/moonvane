@@ -10,7 +10,7 @@ export function autostartEntry(exec: string): string {
   return [
     "[Desktop Entry]",
     "Type=Application",
-    "Name=Klådler",
+    "Name=MoonVane",
     `Exec=${quoted}`,
     "X-GNOME-Autostart-enabled=true",
     "",

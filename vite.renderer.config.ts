@@ -2,7 +2,7 @@ import { resolve } from "node:path";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 
-// Klådler's renderer (src/renderer) to dist/renderer, which main serves on app://kladler.
+// MoonVane's renderer (src/renderer) to dist/renderer, which main serves on app://kladler.
 export default defineConfig({
   root: "src/renderer",
   base: "/",

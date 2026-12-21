@@ -1,4 +1,4 @@
-// The Settings window's page (plan M2): a second entry of Klådler's renderer build, served as app://kladler/settings.html.
+// The Settings window's page (plan M2): a second entry of MoonVane's renderer build, served as app://kladler/settings.html.
 
 import { StrictMode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";

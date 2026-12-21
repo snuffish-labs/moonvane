@@ -1,7 +1,7 @@
 // Claude's first read of a pull request (plan M3, F2; decision 0012): builds a ReadOnlyRequest for the PR's worktree
 // and checks the structured output into a FirstRead. Browser-safe: no Node or Agent SDK runtime imports.
 
-import type { ReadOnlyRequest } from "@kladler/core/read-only";
+import type { ReadOnlyRequest } from "@moonvane/core/read-only";
 
 /** What Claude is told about the pull request; the files are read from the worktree it runs in. */
 export type FirstReadAsk = {
@@ -26,7 +26,7 @@ export type ReadSignals = { minutes: number; likelyBugs: number; testsAdded: boo
  */
 export type Chapter = { title: string; story: string; note: string; paths: string[]; minutes: number };
 
-/** The kit the Overview's picture is drawn from (DESIGN.md › PR picture): Claude picks words, Klådler draws them. */
+/** The kit the Overview's picture is drawn from (DESIGN.md › PR picture): Claude picks words, MoonVane draws them. */
 const SCENES = [
   "guard",
   "scope",

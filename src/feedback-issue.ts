@@ -9,11 +9,11 @@ import type { Log } from "./log.js";
 /** Where feedback is filed, and the label and branch it uses there. */
 export const FEEDBACK_REPO = "snuffish/kladler";
 /** Setting this env var disables invoking `gh` or hitting the GitHub API when sending feedback (e.g. in smoke tests). */
-export const DISABLE_FEEDBACK_ISSUE_ENV = "KLADLER_DISABLE_FEEDBACK_ISSUE";
+export const DISABLE_FEEDBACK_ISSUE_ENV = "MOONVANE_DISABLE_FEEDBACK_ISSUE";
 const LABEL = "feedback";
 const BRANCH = "feedback";
 
-/** True when `KLADLER_DISABLE_FEEDBACK_ISSUE` is set to a truthy value so feedback never touches `gh` or GitHub. */
+/** True when `MOONVANE_DISABLE_FEEDBACK_ISSUE` is set to a truthy value so feedback never touches `gh` or GitHub. */
 function filingDisabled(env: NodeJS.ProcessEnv = process.env): boolean {
   const value = env[DISABLE_FEEDBACK_ISSUE_ENV]?.trim().toLowerCase();
   return value !== undefined && value !== "" && value !== "0" && value !== "false";
@@ -38,7 +38,7 @@ const run: Run = (file, args) =>
     });
   });
 
-/** The token of the GitHub CLI's sign-in (`gh auth login`); Klådler keeps none of its own. */
+/** The token of the GitHub CLI's sign-in (`gh auth login`); MoonVane keeps none of its own. */
 export async function ghToken(runGh: Run = run): Promise<string> {
   assertFilingAllowed();
   for (const gh of GH_PATHS) {
@@ -50,7 +50,7 @@ export async function ghToken(runGh: Run = run): Promise<string> {
       throw new Error(`The GitHub CLI has no sign-in. Run gh auth login, then send again. ${said}`.trim());
     }
   }
-  throw new Error("Klådler can't find the GitHub CLI (gh). Install it and run gh auth login to file issues.");
+  throw new Error("MoonVane can't find the GitHub CLI (gh). Install it and run gh auth login to file issues.");
 }
 
 /**

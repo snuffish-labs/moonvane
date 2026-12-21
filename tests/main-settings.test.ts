@@ -62,7 +62,7 @@ function fakeLookTarget(): LookTarget & {
 function harness(overrides: Partial<MainSettingsDeps> = {}) {
   const root = tempDir("kladler-main-settings-");
   const home = join(root, "home");
-  const userData = join(home, ".config", "kladler");
+  const userData = join(home, ".config", "moonvane");
   const appData = join(home, ".config");
   const logs = join(userData, "logs");
   mkdirSync(userData, { recursive: true });
@@ -96,7 +96,7 @@ function harness(overrides: Partial<MainSettingsDeps> = {}) {
     appData,
     platform: "darwin",
     isPackaged: true,
-    linuxExecPath: "/usr/bin/kladler",
+    linuxExecPath: "/usr/bin/moonvane",
     log: openLog(logs, "main", 100_000),
     onError: (title, detail) => errors.push({ title, detail }),
     setThemeSource: (source) => themeSources.push(source),
@@ -170,7 +170,7 @@ describe("MainSettings", () => {
     expect(h.store.current.theme).toBe("system");
     expect(h.themeSources).toEqual(["system"]);
     expect(h.errors).toHaveLength(1);
-    expect(h.errors[0]?.title).toBe("Klådler could not read its settings");
+    expect(h.errors[0]?.title).toBe("MoonVane could not read its settings");
     expect(h.errors[0]?.detail).toMatch(/Error id [0-9a-f]{6}/);
 
     writeFileSync(join(h.userData, "settings.json"), JSON.stringify({ theme: "latte", textSize: "large" }));
@@ -235,7 +235,7 @@ describe("MainSettings", () => {
     await h.store.loadKeyMap();
 
     expect(h.errors).toHaveLength(1);
-    expect(h.errors[0]?.title).toBe("Klådler could not use your key map");
+    expect(h.errors[0]?.title).toBe("MoonVane could not use your key map");
     await expect(h.store.set("leaderKey", ",")).rejects.toThrow(/Fix keys\.json or reset it first/);
 
     await h.store.set("resetKeys", null);
@@ -293,8 +293,8 @@ describe("MainSettings", () => {
     expect(h.store.takePendingFind()).toBeNull();
 
     const snap = await h.store.snapshot();
-    expect(snap.file).toBe("~/.config/kladler/settings.json");
-    expect(snap.keysFile).toBe("~/.config/kladler/keys.json");
+    expect(snap.file).toBe("~/.config/moonvane/settings.json");
+    expect(snap.keysFile).toBe("~/.config/moonvane/keys.json");
 
     const updated = await h.store.setProject({ path: projectDir, key: "model", value: "sonnet" });
     expect(updated).toHaveLength(1);

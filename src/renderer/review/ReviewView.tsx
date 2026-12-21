@@ -1,7 +1,7 @@
-// Klådler's Review tab (plan step 6b2, 6c): what Claude changed in one session, as a file list and a unified diff, with
+// MoonVane's Review tab (plan step 6b2, 6c): what Claude changed in one session, as a file list and a unified diff, with
 // line comments that Approve or Request changes sends to the session as one message.
 
-import type { FileDiff, Hunk, DiffLine as Line } from "@kladler/core";
+import type { FileDiff, Hunk, DiffLine as Line } from "@moonvane/core";
 import {
   type CSSProperties,
   Fragment,
@@ -101,17 +101,17 @@ type Loaded = { state: "loading" } | { state: "error"; message: string } | { sta
 
 type ReviewProps = {
   sessionId: string;
-  /** The bridge's `kladler.review.diff`. */
+  /** The bridge's `moonvane.review.diff`. */
   diff: (sessionId: string, scope: ReviewScope) => Promise<FileDiff[]>;
-  /** The bridge's `kladler.review.reviewed`: Since my review starts again from now. */
+  /** The bridge's `moonvane.review.reviewed`: Since my review starts again from now. */
   reviewed: (sessionId: string) => Promise<void>;
   /** Sends a message to the session, as the message box does. */
   send: (text: string) => void;
-  /** The bridge's `kladler.review.lines`: a file's lines by blob id, for the unchanged lines between hunks. */
+  /** The bridge's `moonvane.review.lines`: a file's lines by blob id, for the unchanged lines between hunks. */
   lines: (sessionId: string, blob: string) => Promise<string[]>;
-  /** The bridge's `kladler.review.revert`: takes one hunk back out of the file. */
+  /** The bridge's `moonvane.review.revert`: takes one hunk back out of the file. */
   revert: (sessionId: string, path: string, hunk: Hunk) => Promise<void>;
-  /** The bridge's `kladler.review.open`: opens a file in Antigravity, at a line. */
+  /** The bridge's `moonvane.review.open`: opens a file in Antigravity, at a line. */
   open: (sessionId: string, path: string, line: number | null) => Promise<void>;
   /** The chat's approval card asked for This turn; `onTurnShown` says the view switched, so it asks only once. */
   askTurn?: boolean;
@@ -406,7 +406,7 @@ type FileDiffProps = {
   split: boolean;
   /** What else the file's header holds after its name, such as a pull request's counts and Viewed. */
   head?: ReactNode;
-  /** Opens the file in Antigravity at a line (null: its top); none where Klådler has no folder for it. */
+  /** Opens the file in Antigravity at a line (null: its top); none where MoonVane has no folder for it. */
   onOpen?: (line: number | null) => Promise<void>;
   /** macOS: shortcuts show ⌘; elsewhere Ctrl. Defaults to the current platform. */
   mac?: boolean;

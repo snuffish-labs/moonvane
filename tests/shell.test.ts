@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
@@ -12,6 +12,7 @@ import {
   KnownFolders,
   modelOf,
   modeOf,
+  moveKladlerProfile,
   onWindowClose,
   opensExternally,
   PAGE_CSP,
@@ -30,11 +31,11 @@ import {
 describe("shell.ts", () => {
   it("finds core and its session host in a packaged app's resources, else in this repository", () => {
     expect(coreHome("/p/kladler", null)).toBe("/p/kladler/packages/core");
-    expect(coreHome("/p/kladler", "/Applications/Klådler.app/Contents/Resources")).toBe(
-      "/Applications/Klådler.app/Contents/Resources/core/node_modules/@kladler/core",
+    expect(coreHome("/p/kladler", "/Applications/MoonVane.app/Contents/Resources")).toBe(
+      "/Applications/MoonVane.app/Contents/Resources/core/node_modules/@moonvane/core",
     );
     expect(sessionHost("/p/kladler", null)).toBe("/p/kladler/packages/core/dist/session/session-host.js");
-    expect(sessionHost("/p/kladler", "/R")).toBe("/R/core/node_modules/@kladler/core/dist/session/session-host.js");
+    expect(sessionHost("/p/kladler", "/R")).toBe("/R/core/node_modules/@moonvane/core/dist/session/session-host.js");
   });
 
   it("finds the Azure DevOps sync in a packaged app's resources, else in this repository's build", () => {
@@ -44,7 +45,7 @@ describe("shell.ts", () => {
 
   it("finds Claude's read-only host in the staged core package when packaged, else in this repository's build", () => {
     expect(readOnlyHost("/p/kladler", null)).toBe("/p/kladler/packages/core/dist/read-only-host.js");
-    expect(readOnlyHost("/p/kladler", "/R")).toBe("/R/core/node_modules/@kladler/core/dist/read-only-host.js");
+    expect(readOnlyHost("/p/kladler", "/R")).toBe("/R/core/node_modules/@moonvane/core/dist/read-only-host.js");
   });
 
   it("takes the project folder from where npm start ran, and refuses one that is missing or a file", () => {
@@ -160,7 +161,7 @@ describe("shell.ts", () => {
 
   it("keeps subframes on their own origin and refuses unasked external, file: or cross-port navigations", () => {
     const staysIn = (u: string) => staysInWindow(u, PAGE_URL);
-    // Initial screen and Live iframe loads from Klådler's page (with or without initiator on first mount).
+    // Initial screen and Live iframe loads from MoonVane's page (with or without initiator on first mount).
     expect(
       staysInSubframe({
         target: "http://127.0.0.1:5100/cap/secret/1/",
@@ -181,7 +182,7 @@ describe("shell.ts", () => {
         staysIn,
       }),
     ).toBe(true);
-    // Switching a direct child iframe to another loopback port when initiated by Klådler's own page.
+    // Switching a direct child iframe to another loopback port when initiated by MoonVane's own page.
     expect(
       staysInSubframe({
         target: "http://127.0.0.1:5201/",
@@ -249,7 +250,7 @@ describe("shell.ts", () => {
     ).toBe(false);
   });
 
-  it("gives web permissions only to Klådler's own pages, and only to copy text", () => {
+  it("gives web permissions only to MoonVane's own pages, and only to copy text", () => {
     expect(allowsPermission("clipboard-sanitized-write", PAGE_URL)).toBe(true);
     expect(allowsPermission("clipboard-sanitized-write", "app://kladler/settings.html")).toBe(true);
     // vc's screens and the Live pane are loopback frames: they get nothing, not even the clipboard.
@@ -318,25 +319,84 @@ describe("shell.ts", () => {
     expect(onWindowClose("linux", false)).toBe("quit");
   });
 
-  it("pins macOS profile and logs to Klådler and Linux profile to kladler, unless --user-data-dir overrides", () => {
-    // Normal launches keep the existing Klådler profile and logs on macOS despite ASCII productName: Kladler.
+  it("pins macOS profile and logs to MoonVane and Linux profile to moonvane, unless --user-data-dir overrides", () => {
     expect(pinnedUserDataDir("darwin", "/Users/u/Library/Application Support", false)).toBe(
-      "/Users/u/Library/Application Support/Klådler",
+      "/Users/u/Library/Application Support/MoonVane",
     );
-    expect(appLogsDir("darwin", "/Users/u", "/Users/u/Library/Application Support/Klådler/logs", false)).toBe(
-      "/Users/u/Library/Logs/Klådler",
+    expect(appLogsDir("darwin", "/Users/u", "/Users/u/Library/Application Support/MoonVane/logs", false)).toBe(
+      "/Users/u/Library/Logs/MoonVane",
     );
     // Linux keeps an ASCII folder under appData and logs inside userData.
-    expect(pinnedUserDataDir("linux", "/home/u/.config", false)).toBe("/home/u/.config/kladler");
-    expect(appLogsDir("linux", "/home/u", "/home/u/.config/kladler/logs", false)).toBe("/home/u/.config/kladler/logs");
+    expect(pinnedUserDataDir("linux", "/home/u/.config", false)).toBe("/home/u/.config/moonvane");
+    expect(appLogsDir("linux", "/home/u", "/home/u/.config/moonvane/logs", false)).toBe(
+      "/home/u/.config/moonvane/logs",
+    );
     // Other platforms keep Electron's userData and put logs inside it.
     expect(pinnedUserDataDir("win32", "C:/AppData", false)).toBeNull();
-    expect(appLogsDir("win32", "C:/Users/u", "C:/AppData/Kladler/logs", false)).toBe("C:/AppData/Kladler/logs");
+    expect(appLogsDir("win32", "C:/Users/u", "C:/AppData/MoonVane/logs", false)).toBe("C:/AppData/MoonVane/logs");
     // Explicit --user-data-dir stays isolated on both macOS and Linux (including logs on macOS).
     expect(pinnedUserDataDir("darwin", "/Users/u/Library/Application Support", true)).toBeNull();
     expect(appLogsDir("darwin", "/Users/u", "/tmp/fresh/logs", true)).toBe("/tmp/fresh/logs");
     expect(pinnedUserDataDir("linux", "/home/u/.config", true)).toBeNull();
     expect(appLogsDir("linux", "/home/u", "/tmp/fresh/logs", true)).toBe("/tmp/fresh/logs");
+  });
+
+  describe("moveKladlerProfile", () => {
+    const folder = (path: string, file = "settings.json") => {
+      mkdirSync(path, { recursive: true });
+      writeFileSync(join(path, file), "{}");
+    };
+
+    it("moves Klådler's macOS profile and logs to MoonVane's names", () => {
+      const home = mkdtempSync(join(tmpdir(), "mv-home-"));
+      const appData = join(home, "Library", "Application Support");
+      folder(join(appData, "Klådler"));
+      folder(join(home, "Library", "Logs", "Klådler"), "main.log");
+      expect(moveKladlerProfile("darwin", appData, home, false)).toEqual([
+        { from: join(appData, "Klådler"), to: join(appData, "MoonVane") },
+        { from: join(home, "Library", "Logs", "Klådler"), to: join(home, "Library", "Logs", "MoonVane") },
+      ]);
+      expect(readdirSync(appData)).toEqual(["MoonVane"]);
+      expect(readdirSync(join(appData, "MoonVane"))).toEqual(["settings.json"]);
+      expect(readdirSync(join(home, "Library", "Logs"))).toEqual(["MoonVane"]);
+    });
+
+    it("moves the Linux profile, and does nothing a second time", () => {
+      const appData = mkdtempSync(join(tmpdir(), "mv-config-"));
+      folder(join(appData, "kladler"));
+      expect(moveKladlerProfile("linux", appData, "/unused", false)).toEqual([
+        { from: join(appData, "kladler"), to: join(appData, "moonvane") },
+      ]);
+      expect(moveKladlerProfile("linux", appData, "/unused", false)).toEqual([]);
+      expect(readdirSync(appData)).toEqual(["moonvane"]);
+    });
+
+    it("leaves both folders alone when MoonVane's already exists", () => {
+      const appData = mkdtempSync(join(tmpdir(), "mv-config-"));
+      folder(join(appData, "kladler"), "old.json");
+      folder(join(appData, "moonvane"), "new.json");
+      expect(moveKladlerProfile("linux", appData, "/unused", false)).toEqual([]);
+      expect(readdirSync(join(appData, "moonvane"))).toEqual(["new.json"]);
+      expect(readdirSync(join(appData, "kladler"))).toEqual(["old.json"]);
+    });
+
+    it("does nothing with no old profile, under --user-data-dir, or on other systems", () => {
+      const appData = mkdtempSync(join(tmpdir(), "mv-config-"));
+      expect(moveKladlerProfile("linux", appData, "/unused", false)).toEqual([]);
+      folder(join(appData, "kladler"));
+      expect(moveKladlerProfile("linux", appData, "/unused", true)).toEqual([]);
+      expect(moveKladlerProfile("win32", appData, "/unused", false)).toEqual([]);
+      expect(readdirSync(appData)).toEqual(["kladler"]);
+    });
+
+    it("throws when a move fails, leaving the old profile in place", () => {
+      const appData = mkdtempSync(join(tmpdir(), "mv-config-"));
+      folder(join(appData, "kladler"));
+      // A dangling link isn't there to existsSync, but a folder can't be renamed over it.
+      symlinkSync(join(appData, "nowhere"), join(appData, "moonvane"));
+      expect(() => moveKladlerProfile("linux", appData, "/unused", false)).toThrow();
+      expect(readdirSync(join(appData, "kladler"))).toEqual(["settings.json"]);
+    });
   });
 
   it("detects --user-data-dir from Chromium switch or argv before --, ignoring vc args after --", () => {

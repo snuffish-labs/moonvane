@@ -1,8 +1,8 @@
-// Klådler: OS alerts, Dock badge and icon state, quiet hours, and Status ring entries for Needs you (cards and
+// MoonVane: OS alerts, Dock badge and icon state, quiet hours, and Status ring entries for Needs you (cards and
 // reviewer PR comments). No Electron import here: main injects a narrow OS adapter so Vitest drives it directly.
 
-import type { NewComment } from "@kladler/azure-devops/protocol";
-import type { AnswerMsg, SurfaceReplyMsg } from "@kladler/core/protocol";
+import type { NewComment } from "@moonvane/azure-devops/protocol";
+import type { AnswerMsg, SurfaceReplyMsg } from "@moonvane/core/protocol";
 import { type Ask, quickSurfaceReply, type Waiting } from "./cards.js";
 import type { SessionInfo } from "./sessions.js";
 import type { DockIcon, QuietHours, Settings } from "./settings.js";
@@ -293,7 +293,7 @@ export class Alerts {
   /** A session's turn started or ended, for the Dock icon. */
   onTurn(sessionId: string, started: boolean): void {
     if (started) this.working.add(sessionId);
-    // Green until any Klådler window is looked at; a turn that ends in front of the user needs no signal.
+    // Green until any MoonVane window is looked at; a turn that ends in front of the user needs no signal.
     else if (this.working.delete(sessionId) && !this.host.isAnyWindowFocused()) this.doneUnseen = true;
     this.applyDock();
   }
@@ -312,7 +312,7 @@ export class Alerts {
     this.clearNotices();
   }
 
-  /** A finished turn is seen once any Klådler window is in front: the main one, Settings or the answer panel. */
+  /** A finished turn is seen once any MoonVane window is in front: the main one, Settings or the answer panel. */
   onAnyWindowFocused(): void {
     this.doneUnseen = false;
     this.applyDock();

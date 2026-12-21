@@ -2,8 +2,8 @@
 // session (HO1a), you edit it, and Save only writes your edits over the file. Start (HO1d) saves them too, then starts
 // the next session from the handoff with the model and mode picked under Next session.
 
-import type { HandoffChecks, HandoffOutline } from "@kladler/core";
-import type { PermissionMode } from "@kladler/core/protocol";
+import type { HandoffChecks, HandoffOutline } from "@moonvane/core";
+import type { PermissionMode } from "@moonvane/core/protocol";
 import { Dialog, DialogBackdrop, DialogContent } from "@ui-sdk/react/dialog";
 import { type KeyboardEvent, type ReactNode, useEffect, useState } from "react";
 import type { WrittenHandoff } from "../../handoffs.js";
@@ -166,7 +166,7 @@ function Checks({ handoff, children }: { handoff: WrittenHandoff; children: Reac
   return (
     <aside className="kd-handoff-side" aria-labelledby="kd-handoff-checks">
       <h3 id="kd-handoff-checks" className="kd-handoff-caps">
-        Klådler checks and adds
+        MoonVane checks and adds
       </h3>
       <dl className="kd-handoff-checks">
         {rows.map(([name, value]) => (

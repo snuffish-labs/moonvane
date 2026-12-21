@@ -4,7 +4,7 @@ import { expect, it } from "vitest";
 
 const read = (...path: string[]) => readFileSync(resolve(import.meta.dirname, "..", ...path), "utf8");
 
-// Someone backing up, resetting or debugging Klådler reads the page; it must name what main keeps in the profile.
+// Someone backing up, resetting or debugging MoonVane reads the page; it must name what main keeps in the profile.
 it("lists every file and folder main keeps in the profile", () => {
   const main = read("src", "main.ts");
   // The Azure DevOps class gets the profile folder from main and keeps its own files there.

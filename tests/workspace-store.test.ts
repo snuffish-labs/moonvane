@@ -4,7 +4,7 @@ import * as fsPromises from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PassThrough } from "node:stream";
-import type { MainMsg } from "@kladler/core/protocol";
+import type { MainMsg } from "@moonvane/core/protocol";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { type OpenSession, type SessionProcess, Sessions } from "../src/sessions.js";
 import { WorkspaceStore } from "../src/workspace-store.js";

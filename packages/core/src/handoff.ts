@@ -1,5 +1,5 @@
 // A handoff between phases (plan M4, HO1a; decision 0017): a read-only fork of the ending session fills a fixed
-// outline as data, Klådler adds what it checks itself, and the whole is kept as Markdown in the repository, where
+// outline as data, MoonVane adds what it checks itself, and the whole is kept as Markdown in the repository, where
 // the next session reads it.
 
 import type { ReadOnlyRequest } from "./read-only.js";
@@ -20,7 +20,7 @@ export type TestRun = { command: string; passed: boolean; count: number | null; 
 /** A pull request open from the session's branch. */
 export type OpenPull = { number: number; url: string };
 
-/** What Klådler checks itself instead of taking Claude's word for it; null where git has none (no commit, detached). */
+/** What MoonVane checks itself instead of taking Claude's word for it; null where git has none (no commit, detached). */
 export type HandoffChecks = {
   branch: string | null;
   commit: string | null;
@@ -145,7 +145,7 @@ const SECTIONS = [
   ["readFirst", "Read first"],
   ["questions", "Open questions"],
 ] as const;
-const CHECKS = "Klådler's checks";
+const CHECKS = "MoonVane's checks";
 const NONE = "None.";
 const TITLE = /^# Handoff (\d+) → (\d+) · (.+)$/;
 
@@ -236,7 +236,7 @@ export function readHandoff(markdown: string): Handoff {
     if (hit === undefined) throw new Error(`Not a handoff: its checks don't say "${label}"`);
     return hit;
   };
-  // Handoffs written before Klådler checked tests and the pull request don't say them.
+  // Handoffs written before MoonVane checked tests and the pull request don't say them.
   const tests = said("Tests");
   const pull = said("Pull request");
   const orNull = (v: string) => (v === "none" || v === "unknown" ? null : v);

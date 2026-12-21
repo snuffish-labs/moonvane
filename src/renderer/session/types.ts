@@ -1,13 +1,13 @@
-// Shared native Klådler session view & shortcut types (replacing visual-companion/session-view).
+// Shared native MoonVane session view & shortcut types (replacing visual-companion/session-view).
 
-import type { Card, CardAnswer, EffortLevel, ModelOption, SubagentInfo, UsageInfo } from "@kladler/core/protocol";
+import type { Card, CardAnswer, EffortLevel, ModelOption, SubagentInfo, UsageInfo } from "@moonvane/core/protocol";
 import type { UIMessage } from "@tanstack/ai";
 import type { ReactNode } from "react";
 
 /** A pasted image waiting to go with the next message. */
 export type SlotAttachment = { id: string; mimeType: string; data: string };
 
-/** The session's subagents, for Klådler's bar and panel. */
+/** The session's subagents, for MoonVane's bar and panel. */
 export interface SubagentSlot {
   list: readonly SubagentInfo[];
   stop: ((id: string) => void) | undefined;
@@ -16,7 +16,7 @@ export interface SubagentSlot {
   overlay: (children: ReactNode) => ReactNode;
 }
 
-/** Props passed to Klådler's ChatColumn. */
+/** Props passed to MoonVane's ChatColumn. */
 export interface ChatSlotProps {
   messages: readonly UIMessage[];
   busy: boolean;
@@ -90,14 +90,14 @@ export interface SessionViewHandle {
   unmount(): void;
 }
 
-/** One row in Klådler's `?` shortcuts sheet. */
+/** One row in MoonVane's `?` shortcuts sheet. */
 export interface SessionShortcut {
   group: string;
   name: string;
   keys: string;
 }
 
-/** Session-scoped keyboard shortcuts shown in Klådler's `?` cheat sheet. */
+/** Session-scoped keyboard shortcuts shown in MoonVane's `?` cheat sheet. */
 export function sessionShortcuts(
   mac = typeof navigator !== "undefined" && /Mac/i.test(navigator.platform),
 ): SessionShortcut[] {

@@ -2,7 +2,7 @@
 // never orphans Claude CLI children, and coordinates Electron's `before-quit`/`will-quit` sequence so held answers,
 // session pool drain, open-sessions.json/settings persistence and session logs finish within bounded timeouts.
 
-import type { HostProcess } from "@kladler/core/host-ask";
+import type { HostProcess } from "@moonvane/core/host-ask";
 
 /**
  * Tracks every live `askHost` utilityProcess (handoffs, Ask phase N, PR reads and PR questions) so quitting terminates

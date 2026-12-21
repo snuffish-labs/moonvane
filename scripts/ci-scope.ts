@@ -1,6 +1,6 @@
 // Decides whether a pull request needs CI's builds and tests (.github/workflows/ci.yml). Reads the changed paths, one
 // per line, on stdin and prints `true` or `false`. Only prose skips them: everything else, the workflow included, runs
-// all of CI, because Klådler's page, vc and core build and test each other.
+// all of CI, because MoonVane's page, vc and core build and test each other.
 
 import { readFileSync } from "node:fs";
 

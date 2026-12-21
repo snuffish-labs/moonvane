@@ -1,10 +1,10 @@
 // Claude's first read of teammates' pull requests (plan M3, F2b): each one waiting on you is read on its own, one at
 // a time, once per push, and the reads are kept in first-reads.json in the profile. Your own pull request is read the
 // same way once you open its review. A read that failed is not tried
-// again for that push until Klådler restarts. No Electron import: main passes in how one pull request is read.
+// again for that push until MoonVane restarts. No Electron import: main passes in how one pull request is read.
 
 import { rename } from "node:fs/promises";
-import { isObject, readJsonFile, writeJsonAtomic } from "@kladler/core/json-file";
+import { isObject, readJsonFile, writeJsonAtomic } from "@moonvane/core/json-file";
 import { type FirstRead, firstReadOf } from "./first-read.js";
 import type { GroupedPull as Grouped } from "./inbox.js";
 import type { FirstReadState, Pull } from "./protocol.js";
@@ -117,7 +117,7 @@ export class FirstReads {
 
   /**
    * You opened the review of your own pull request `pull`, one Claude may read: it is read next, unless its head is read
-   * already, and again at each push while Klådler runs.
+   * already, and again at each push while MoonVane runs.
    */
   ask(pull: Grouped): void {
     this.#asked.add(pullKey(pull));

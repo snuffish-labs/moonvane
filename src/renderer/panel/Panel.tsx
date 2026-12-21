@@ -1,5 +1,5 @@
-import type { NewComment } from "@kladler/azure-devops/protocol";
-import type { CardAnswer } from "@kladler/core/protocol";
+import type { NewComment } from "@moonvane/azure-devops/protocol";
+import type { CardAnswer } from "@moonvane/core/protocol";
 import { useRef, useState } from "react";
 import { quickSurfaceReply, type Waiting } from "../../cards.js";
 import { Button } from "../../ui/components/Button.js";
@@ -149,7 +149,7 @@ export function Panel(props: {
             </Button>
           )}
           <Button variant="secondary" onClick={() => onOpen(current?.card.id ?? null)}>
-            Open Klådler
+            Open MoonVane
           </Button>
         </span>
       </footer>

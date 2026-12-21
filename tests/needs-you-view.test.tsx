@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import type { NewComment } from "@kladler/azure-devops/protocol";
+import type { NewComment } from "@moonvane/azure-devops/protocol";
 import { act, cleanup, fireEvent, render, renderHook, screen } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -448,9 +448,9 @@ describe("the window's side of the outbox", () => {
     const gone = outbox(null);
     await act(async () => gone.hook.result.current.put(trust, { trusted: true }));
     expect(gone.onFailure).toHaveBeenCalledWith("Not sent: the card in session 1 was already answered or closed.");
-    const refused = outbox(new Error("Klådler got an answer it can't read."));
+    const refused = outbox(new Error("MoonVane got an answer it can't read."));
     await act(async () => refused.hook.result.current.put(trust, { trusted: true }));
-    expect(refused.hook.result.current.said).toBe("Not sent: Klådler got an answer it can't read.");
+    expect(refused.hook.result.current.said).toBe("Not sent: MoonVane got an answer it can't read.");
   });
 
   it("takes an answer back, or says it is too late", async () => {

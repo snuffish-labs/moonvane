@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { parseAndValidateSurface } from "@kladler/dsl";
+import { parseAndValidateSurface } from "@moonvane/dsl";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SurfaceRenderer } from "../src/renderer/surface/SurfaceRenderer.js";
@@ -172,6 +172,33 @@ describe("SurfaceRenderer", () => {
     expect(container.querySelector('[data-node-id="t2"]')?.getAttribute("data-diff")).toBe("added");
   });
 
+  it("matches nodes without an id by their place in the tree when the revision has a new surface id", () => {
+    const v1 = parseAndValidateSurface(`surface "plan-v1" title="Plan" {
+      frame { text "Same copy"\n text "Old copy" }
+    }`).surface!;
+    const v2 = parseAndValidateSurface(`surface "plan-v2" title="Plan" replaces="plan-v1" {
+      frame { text "Same copy"\n text "New copy" }
+    }`).surface!;
+
+    const { container } = render(<SurfaceRenderer surface={v2} previousSurface={v1} />);
+    fireEvent.click(screen.getByRole("button", { name: "Diff" }));
+    const diffOf = (id: string) => container.querySelector(`[data-node-id="${id}"]`)?.getAttribute("data-diff");
+    expect(diffOf("plan-v2.frame-0")).toBeNull();
+    expect(diffOf("plan-v2.frame-0.text-0")).toBeNull();
+    expect(diffOf("plan-v2.frame-0.text-1")).toBe("changed");
+    expect(screen.queryByText(/Removed:/)).toBeNull();
+  });
+
+  it("says what a revision with a new surface id did to a commented node without an id", () => {
+    const v1 = parseAndValidateSurface('surface "plan-v1" title="Plan" { text "Same copy" }').surface!;
+    const v2 = parseAndValidateSurface('surface "plan-v2" title="Plan" replaces="plan-v1" { text "Same copy" }')
+      .surface!;
+    const previousReply = { surfaceId: "plan-v1", comments: [{ target: "plan-v1.text-0", note: "Keep it" }] };
+    render(<SurfaceRenderer surface={v2} previousSurface={v1} previousReply={previousReply} onReply={vi.fn()} />);
+    const summary = screen.getByRole("region", { name: "Your reply to plan-v1" });
+    expect(within(summary).getByRole("listitem").textContent).toBe("@plan-v1.text-0Keep itNot changed");
+  });
+
   describe("a revision whose bound $data changed", () => {
     const v1 = parseAndValidateSurface(`surface "snip" title="Snip" wait=true {
       code id="changed" lang=ts value=$data.changed
@@ -232,6 +259,41 @@ describe("SurfaceRenderer", () => {
           .map((li) => li.textContent),
       ).toEqual(["@changed:1Bump itChanged", "@sameFineNot changed", "@alertsFix the errorsChanged"]);
     });
+  });
+
+  it("says Changed or Not changed for a comment on an item inside each by that item's data", () => {
+    const v1 = parseAndValidateSurface(`surface "rows" title="Rows" wait=true {
+      each in=$data.rows { text id="row" $item.name }
+    }`).surface!;
+    const v2 = parseAndValidateSurface(`surface "rows-v2" title="Rows" replaces="rows" wait=true {
+      each in=$data.rows { text id="row" $item.name }
+    }`).surface!;
+    const previousData = { rows: [{ name: "one" }, { name: "two" }, { name: "three" }] };
+    const data = { rows: [{ name: "one" }, { name: "deux" }] };
+    const previousReply = {
+      surfaceId: "rows",
+      comments: [
+        { target: "row[0]", note: "Fine" },
+        { target: "row[1]", note: "Translate it" },
+        { target: "row[2]", note: "Drop it" },
+      ],
+    };
+    render(
+      <SurfaceRenderer
+        surface={v2}
+        data={data}
+        previousSurface={v1}
+        previousData={previousData}
+        previousReply={previousReply}
+        onReply={vi.fn()}
+      />,
+    );
+    const summary = screen.getByRole("region", { name: "Your reply to rows" });
+    expect(
+      within(summary)
+        .getAllByRole("listitem")
+        .map((li) => li.textContent),
+    ).toEqual(["@row[0]FineNot changed", "@row[1]Translate itChanged", "@row[2]Drop itRemoved"]);
   });
 
   describe("a revision with the user's reply to the surface it replaces", () => {
@@ -474,6 +536,70 @@ const c = a + b;
       { target: "snippet[0]:2", note: "Name it total" },
     ]);
     expect(onReply.mock.calls[0]?.[1]).toContain('comment @snippet[1] "Wrong file"');
+  });
+
+  describe("a draft comment on an item inside each when a patch changes the data", () => {
+    const surface = parseAndValidateSurface(`surface "rows" title="Rows" wait=true {
+      each in=$data.rows { text id="row" $item.name }
+    }`).surface!;
+    const draftOnSecondRow = (rows: { id: number; name: string }[]) => {
+      const onReply = vi.fn();
+      const view = render(<SurfaceRenderer surface={surface} data={{ rows }} onReply={onReply} />);
+      fireEvent.click(screen.getByRole("button", { name: /^Comment/i }));
+      fireEvent.click(screen.getByRole("button", { name: "Comment on row[1]" }));
+      fireEvent.change(screen.getByLabelText("Comment note for row[1]"), { target: { value: "Rename it" } });
+      return { onReply, rerender: view.rerender };
+    };
+
+    it("follows its item to the item's new index", () => {
+      const { onReply, rerender } = draftOnSecondRow([
+        { id: 1, name: "one" },
+        { id: 2, name: "two" },
+      ]);
+      const rows = [
+        { id: 0, name: "zero" },
+        { id: 1, name: "one" },
+        { id: 2, name: "two" },
+      ];
+      rerender(<SurfaceRenderer surface={surface} data={{ rows }} onReply={onReply} />);
+      fireEvent.click(screen.getByRole("button", { name: /^Send/i }));
+      expect(onReply.mock.calls[0]?.[0].comments).toEqual([{ target: "row[2]", note: "Rename it" }]);
+    });
+
+    it("follows an item whose fields changed by its id field", () => {
+      const { onReply, rerender } = draftOnSecondRow([
+        { id: 1, name: "one" },
+        { id: 2, name: "two" },
+      ]);
+      const rows = [
+        { id: 2, name: "two, renamed" },
+        { id: 1, name: "one" },
+      ];
+      rerender(<SurfaceRenderer surface={surface} data={{ rows }} onReply={onReply} />);
+      fireEvent.click(screen.getByRole("button", { name: /^Send/i }));
+      expect(onReply.mock.calls[0]?.[0].comments).toEqual([{ target: "row[0]", note: "Rename it" }]);
+    });
+
+    it("shows the comment as detached, and leaves it out of the reply, when its item is gone", () => {
+      const { onReply, rerender } = draftOnSecondRow([
+        { id: 1, name: "one" },
+        { id: 2, name: "two" },
+      ]);
+      const rows = [
+        { id: 1, name: "one" },
+        { id: 3, name: "three" },
+      ];
+      rerender(<SurfaceRenderer surface={surface} data={{ rows }} onReply={onReply} />);
+      const detached = screen.getByRole("region", { name: "Detached comments" });
+      expect(within(detached).getByRole("listitem").textContent).toContain("@row[1]Rename it");
+      expect(screen.queryByLabelText("Comment note for row[1]")).toBeNull();
+
+      fireEvent.click(screen.getByRole("button", { name: /^Send/i }));
+      expect(onReply.mock.calls[0]?.[0].comments).toBeUndefined();
+
+      fireEvent.click(within(detached).getByRole("button", { name: "Discard" }));
+      expect(screen.queryByRole("region", { name: "Detached comments" })).toBeNull();
+    });
   });
 
   it("names an item inside nested each loops by both indexes", () => {

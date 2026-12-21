@@ -1,7 +1,7 @@
 // Your draft comments on teammates' pull requests (plan M3 T2), kept in the page's own storage so a reload or a quit
 // loses none (docs/design/README.md: drafts are never lost). Only you see them until Post sends them.
 
-import type { PostSettle } from "@kladler/azure-devops/protocol";
+import type { PostSettle } from "@moonvane/azure-devops/protocol";
 import type { DraftComment } from "../review/comments.js";
 
 /**
@@ -69,4 +69,19 @@ export function readSettles(key: string): PostSettle[] {
 /** Keeps the thread states waiting for Post on one pull request. Throws when the page's storage refuses them. */
 export function writeSettles(key: string, settles: PostSettle[]): void {
   writeAll(SETTLES, isSettle, key, settles);
+}
+
+/** The context rail's ticked checks (RX11), kept with the drafts so a reload keeps them; each is its chapter and item. */
+const CHECKS = "kladler.pullChecks";
+
+const isText = (v: unknown): v is string => typeof v === "string";
+
+/** The checks ticked on one pull request; throws when they can't be read. */
+export function readChecks(key: string): string[] {
+  return readAll(CHECKS, isText)[key] ?? [];
+}
+
+/** Keeps the checks ticked on one pull request. Throws when the page's storage refuses them. */
+export function writeChecks(key: string, checks: string[]): void {
+  writeAll(CHECKS, isText, key, checks);
 }

@@ -255,7 +255,7 @@ mockup-vs-build side-by-side (rule 13 in `AGENTS.md`). The full list of gaps is 
   included and the user's index untouched, and the diff from it as files, hunks and numbered lines
   ([decision 0009](../decisions/0009-diff-snapshots.md)).
 - ✓ **6b. The Review tab.** Per session (⇧⌘R), on step 2's window and session manager.
-  - ✓ **6b1. Diffs over IPC.** Main keeps each session's starting point and answers `kladler.review.diff` for Whole
+  - ✓ **6b1. Diffs over IPC.** Main keeps each session's starting point and answers `moonvane.review.diff` for Whole
     session and Branch vs main.
   - ✓ **6b2. The view.** `ReviewView`: the file list with "n of m viewed" (a viewed file folds), a unified diff that
     scrolls sideways, the scope picker, and its loading, empty and git error states. The window mounts it on the
@@ -311,7 +311,7 @@ Built after M1 has been used for a while, in the order Snuffish misses them.
     ✓ This project), ✓ Continue in a new session (⌘↵), ✓ Back to CLI (copies `claude --resume` for a terminal), ✓ Archive (hidden in History until restored; transcripts stay); ✓ screens and decisions in the palette (a "Screens and decisions" group whose rows reopen their session).
 - ✓ **Review, the rest:** ✓ viewed state per file and blob, kept per session while the window lives, with "changed"
   on a file Claude edits after you viewed it (the scopes came in M1 step 6); ✓ V marks a file viewed; ✓ show more
-  lines (the unchanged lines between hunks, read by blob id over `kladler.review.lines`); ✓ split diff (Unified/Split, comments stay on their side's line); ✓ revert one hunk (in a changed file, after asking; `kladler.review.revert`).
+  lines (the unchanged lines between hunks, read by blob id over `moonvane.review.lines`); ✓ split diff (Unified/Split, comments stay on their side's line); ✓ revert one hunk (in a changed file, after asking; `moonvane.review.revert`).
 - **Settings:** the ⌘, window with search and the sections from the Settings map, plus Accounts. Klådler settings in
   one `settings.json`; Sessions and Permissions read and write Claude Code's own settings files. The `?` shortcuts
   sheet.
@@ -427,12 +427,12 @@ Post.
      review, yours, with build and policy status. The app-area contract planned here was never built; the PR
      inbox's main-side contract is the `AzureDevOps` class instead, from
      [Azure DevOps out of main](#azure-devops-out-of-main) ([decision 0027](../decisions/0027-azure-devops-class-and-core-helpers.md)).
-     - ✓ **R3a.** The inbox's data for the window (`kladler.pulls`): each synced pull request grouped as waiting on
+     - ✓ **R3a.** The inbox's data for the window (`moonvane.pulls`): each synced pull request grouped as waiting on
        you, updated since your review (its branch moved after your vote, which main remembers), reviewed, or yours.
      - ✓ **R3b.** The inbox view, the sidebar's Pull requests entry and its count.
      - ✓ **R3c.** Build and policy status on each pull request (`checks`, from its policy evaluations).
    - ✓ **R4.** A PR opens in step 6's review view, its diff read from Azure DevOps.
-     - ✓ **R4a.** The diff for the window (`kladler.pulls.diff`, `kladler.pulls.lines`): the latest iteration's
+     - ✓ **R4a.** The diff for the window (`moonvane.pulls.diff`, `moonvane.pulls.lines`): the latest iteration's
        files, their blobs cached in the profile, diffed as two git trees into the review view's `FileDiff`s.
      - ✓ **R4b.** Opening a PR from the inbox in the review view, read-only, with a link to it in Azure DevOps.
 2. ✓ **Claude's first read:** a read-only session on the PR branch writes a summary and a suggested file order.
@@ -442,7 +442,7 @@ Post.
    - ✓ **F2.** The read-only session in that worktree, without the branch's project settings, asked for a summary and a
      file order it hands back as data. It runs on its own for each PR that waits on you, once per push, one at a time
      (Snuffish, 2026-12-16).
-     - ✓ **F2a.** The read itself (`@kladler/core` `firstRead`) and its process (`first-read-host`).
+     - ✓ **F2a.** The read itself (`@moonvane/core` `firstRead`) and its process (`first-read-host`).
      - ✓ **F2b.** Main reads each waiting PR in turn, keeps the reads in the profile, and puts them in the inbox.
    - ✓ **F3.** The first read in the inbox's preview, and the review view's files in its suggested order.
 3. ✓ **Review and post:** draft comments only you see, teammates' threads inline and synced both ways, Post with a vote.
@@ -627,11 +627,11 @@ what's focused. Each step is one PR, and its issue's *Depends on* says what come
 
 Next ([#745](https://github.com/snuffish/kladler/issues/745)):
 
-- **RX7.** The file list as a tree by chapter and folder ([#746](https://github.com/snuffish/kladler/issues/746)).
+- ✓ **RX7.** The file list as a tree by chapter and folder ([#746](https://github.com/snuffish/kladler/issues/746)).
 - **RX8.** Go to a file or symbol ([#747](https://github.com/snuffish/kladler/issues/747)).
 - ✓ **RX9.** Progress and time left in the header ([#748](https://github.com/snuffish/kladler/issues/748)).
 - **RX10.** Claude's suggestions folded at their line ([#749](https://github.com/snuffish/kladler/issues/749)).
-- **RX11.** A context rail beside the diffs ([#750](https://github.com/snuffish/kladler/issues/750)).
+- ✓ **RX11.** A context rail beside the diffs ([#750](https://github.com/snuffish/kladler/issues/750)).
 - **RX12.** A gutter + and line ranges for comments ([#751](https://github.com/snuffish/kladler/issues/751)).
 - **RX13.** Motions between changes and threads ([#752](https://github.com/snuffish/kladler/issues/752)).
 - **RX14.** Sticky scroll: the enclosing scopes stay at the top ([#753](https://github.com/snuffish/kladler/issues/753)).
@@ -676,6 +676,22 @@ edge and its reactions to the class's changes.
 - ✓ **AD4.** Operations on one pull request, by pull key ([#562](https://github.com/snuffish/kladler/issues/562)).
 - ✓ **AD5.** Claude's reads of pull requests through the class ([#563](https://github.com/snuffish/kladler/issues/563)).
 - ✓ **AD6.** New reviewer comments through the class ([#564](https://github.com/snuffish/kladler/issues/564)).
+
+## MV · Rename to MoonVane
+
+Asked for by Snuffish on 2026-12-21 in tracking issue [#808](https://github.com/snuffish/kladler/issues/808)
+([decision 0038](../decisions/0038-rename-to-moonvane.md)). Klådler becomes MoonVane: the name, the wordmark and the
+identifiers change, and the Spark and Mocka stay. One lane, in order; each step is one PR. The name on screen
+changes last, in MV4.
+
+- ✓ **MV1.** Decide the rename ([#816](https://github.com/snuffish/kladler/issues/816)).
+- ✓ **MV2.** The packages, the CLI, the env vars and the preload bridge ([#817](https://github.com/snuffish/kladler/issues/817)).
+- ✓ **MV3.** Package as MoonVane and move the profile folder once ([#818](https://github.com/snuffish/kladler/issues/818)).
+- ✓ **MV4.** Say MoonVane in the app and the docs ([#819](https://github.com/snuffish/kladler/issues/819)).
+- ✓ **MV5.** Redraw the README's pictures ([#820](https://github.com/snuffish/kladler/issues/820)).
+- **MV6.** Rename the internal identifiers that still say `kladler`: the page origin, the AG-UI event names, the DSL's
+  kit and the stored drafts' keys ([#826](https://github.com/snuffish/kladler/issues/826)).
+- **MV7.** Make the demo play again and re-record it ([#830](https://github.com/snuffish/kladler/issues/830)).
 
 ## Docs
 
