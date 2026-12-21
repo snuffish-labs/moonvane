@@ -1,9 +1,20 @@
 import { EventEmitter } from "node:events";
+import type { PermissionResult } from "@anthropic-ai/claude-agent-sdk";
+import { EventType, type StreamChunk, type UIMessage } from "@tanstack/ai";
 import { describe, expect, it } from "vitest";
+import { STOPPED_CODE } from "../src/agui.js";
 import type { HostPort, TabPort } from "../src/pool.js";
-import type { HostMsg } from "../src/protocol.js";
+import type { HostMsg, ModelOption, SubagentInfo } from "../src/protocol.js";
+import type { ShellFn } from "../src/session/bash.js";
+import { SESSION_CAPS } from "../src/session/caps.js";
 import { connectHostPort } from "../src/session/host-port.js";
-import { SessionHub } from "../src/session/hub.js";
+import {
+  type SessionAgentLike,
+  SessionHub,
+  type SessionHubOptions,
+  type SessionServerMsg,
+} from "../src/session/hub.js";
+import { AGENT_STOPPED, type SessionControl } from "../src/session/hub-core.js";
 import { SURFACE_EVENT } from "../src/surfaces/agui-events.js";
 
 function makeHostPort() {
@@ -75,5 +86,415 @@ describe("SessionHub + connectHostPort + DSL surfaces", () => {
     const result = await pending;
     expect(result.ok && result.status === "sent" ? result.replyDsl : "").toContain('pick "b"');
     expect(host.sent.some((m) => m.type === "surface-closed" && m.id === "layout")).toBe(true);
+  });
+});
+
+const CONTEXT = { cwd: "/tmp/project", sessionId: "s-1", forkOf: null };
+
+const MODELS: ModelOption[] = [
+  { value: "opus", displayName: "Opus", description: "", resolvedModel: "claude-opus", efforts: ["low", "high"] },
+];
+
+function fakeAgent(over: Partial<SessionAgentLike> = {}) {
+  const calls = {
+    sent: [] as string[],
+    steered: [] as string[],
+    appended: [] as string[],
+    interrupts: 0,
+    stopped: [] as string[],
+    control: [] as [string, unknown][],
+  };
+  const control: SessionControl = {
+    setModel: async (m) => void calls.control.push(["model", m]),
+    setMode: async (m) => {
+      calls.control.push(["mode", m]);
+      return m;
+    },
+    setEffort: async (e) => void calls.control.push(["effort", e]),
+    models: async () => MODELS,
+  };
+  const agent: SessionAgentLike = {
+    sessionId: "s-1",
+    control,
+    send: (text) => void calls.sent.push(text),
+    steer: (text) => void calls.steered.push(text),
+    append: (text) => void calls.appended.push(text),
+    interrupt: async () => {
+      calls.interrupts++;
+    },
+    stopTask: async (id) => void calls.stopped.push(id),
+    close: () => undefined,
+    ...over,
+  };
+  return { agent, calls };
+}
+
+function setup(opts: Partial<SessionHubOptions> = {}) {
+  const hub = new SessionHub({ context: { ...CONTEXT }, ...opts });
+  const sent: SessionServerMsg[] = [];
+  const tab = { send: (m: SessionServerMsg) => void sent.push(m) };
+  hub.connect(tab);
+  sent.length = 0;
+  return { hub, tab, sent };
+}
+
+const errors = (sent: SessionServerMsg[]) => sent.flatMap((m) => (m.type === "error" ? [m.message] : []));
+
+/** The notices in the last snapshot the tabs got. */
+function notices(sent: SessionServerMsg[]): string[] {
+  const snap = sent.findLast((m) => m.type === "agui" && m.chunk.type === EventType.MESSAGES_SNAPSHOT);
+  if (snap?.type !== "agui" || snap.chunk.type !== EventType.MESSAGES_SNAPSHOT) return [];
+  // The hub snapshots its transcript, which holds UIMessages.
+  const messages = snap.chunk.messages as unknown as UIMessage[];
+  return messages
+    .filter((m) => m.role === "system")
+    .flatMap((m) => m.parts.flatMap((p) => (p.type === "text" ? [p.content] : [])));
+}
+
+const busyFlips = (sent: SessionServerMsg[]) => sent.flatMap((m) => (m.type === "busy" ? [m.busy] : []));
+
+const askBash = (hub: SessionHub) =>
+  hub.cards.canUseTool("Bash", { command: "ls" }, {
+    signal: new AbortController().signal,
+    toolUseID: "c1",
+  } as never) as Promise<PermissionResult>;
+
+const subagent = (over: Partial<SubagentInfo> = {}): SubagentInfo => ({
+  id: "task-1",
+  toolUseId: "call-1",
+  parentId: null,
+  description: "Find the auth code",
+  agentType: "Explore",
+  prompt: null,
+  status: "running",
+  background: false,
+  startedAt: 0,
+  endedAt: null,
+  tokens: null,
+  toolUses: 0,
+  summary: null,
+  result: null,
+  steps: [
+    { kind: "text", text: "Looking in src" },
+    { kind: "tool", id: "t1", name: "Grep", detail: "login", status: "done" },
+  ],
+  droppedSteps: 0,
+  ...over,
+});
+
+/** A `!` command that runs until it is aborted. */
+function hangingShell() {
+  const runs: { command: string; cwd: string; signal: AbortSignal }[] = [];
+  const shell: ShellFn = (command, cwd, signal) =>
+    new Promise((resolve) => {
+      runs.push({ command, cwd, signal });
+      signal.addEventListener("abort", () => resolve({ command, output: "", exitCode: null, timedOut: false }));
+    });
+  return { shell, runs };
+}
+
+const flush = () => new Promise((r) => setImmediate(r));
+
+describe("SessionHub control messages", () => {
+  it("refuses a message that is not an object with a type, and names a type it does not know", () => {
+    const { hub, tab, sent } = setup();
+    hub.handle(tab, "send");
+    hub.handle(tab, { text: "hi" });
+    hub.handle(tab, { type: "launch" });
+    expect(errors(sent)).toEqual(["Invalid message", "Invalid message", "Unknown message type 'launch'"]);
+  });
+
+  it("interrupt denies the open cards and stops Claude's turn", async () => {
+    const { hub, tab, sent } = setup();
+    const { agent, calls } = fakeAgent();
+    hub.attachAgent(agent);
+    const card = askBash(hub);
+
+    hub.handle(tab, { type: "interrupt" });
+
+    expect(await card).toEqual({ behavior: "deny", message: "The user stopped the turn." });
+    expect(sent.some((m) => m.type === "card-closed")).toBe(true);
+    expect(calls.interrupts).toBe(1);
+  });
+
+  it("interrupt during a `!` command aborts the command and leaves Claude and the cards alone", async () => {
+    const { shell, runs } = hangingShell();
+    const { hub, tab, sent } = setup({ shell });
+    const { agent, calls } = fakeAgent();
+    hub.attachAgent(agent);
+    hub.handle(tab, { type: "bash", command: "sleep 60" });
+    const card = askBash(hub);
+
+    hub.handle(tab, { type: "interrupt" });
+    await flush();
+
+    expect(runs[0]?.signal.aborted).toBe(true);
+    expect(calls.interrupts).toBe(0);
+    expect(hub.cards.cards()).toHaveLength(1);
+    expect(busyFlips(sent)).toEqual([true, false]);
+    hub.cards.cancelAll("done");
+    await card;
+  });
+
+  it("bash runs the command in the session's folder and hands its output to Claude without starting a turn", async () => {
+    const shell: ShellFn = async (command) => ({ command, output: "a.txt\n", exitCode: 0, timedOut: false });
+    const seen: string[] = [];
+    const { hub, tab, sent } = setup({
+      shell: (command, cwd, signal) => {
+        seen.push(cwd);
+        return shell(command, cwd, signal);
+      },
+    });
+    const { agent, calls } = fakeAgent();
+    hub.attachAgent(agent);
+
+    hub.handle(tab, { type: "bash", command: "  ls  " });
+    await flush();
+
+    expect(seen).toEqual(["/tmp/project"]);
+    expect(calls.appended).toEqual(["User ran `! ls` (exit 0).\na.txt\n"]);
+    expect(calls.sent).toEqual([]);
+    expect(busyFlips(sent)).toEqual([true, false]);
+  });
+
+  it("bash is refused before Claude Code starts, once it stopped, during a turn, and reports a shell that fails", async () => {
+    const { hub, tab, sent } = setup({
+      shell: async () => {
+        throw new Error("spawn /bin/zsh ENOENT");
+      },
+    });
+    hub.handle(tab, { type: "bash", command: "ls" });
+
+    hub.attachAgent(fakeAgent({ isClosed: true }).agent);
+    hub.handle(tab, { type: "bash", command: "ls" });
+
+    const { agent } = fakeAgent();
+    hub.attachAgent(agent);
+    hub.handle(tab, { type: "bash", command: "ls" });
+    await flush();
+
+    hub.handle(tab, { type: "send", text: "hello" });
+    hub.handle(tab, { type: "bash", command: "ls" });
+
+    expect(errors(sent)).toEqual([
+      "Claude Code has not started yet.",
+      AGENT_STOPPED,
+      "spawn /bin/zsh ENOENT",
+      "Wait for Claude to finish, or stop the turn, before running a command.",
+    ]);
+  });
+
+  it("send with now steers into the running turn, and starts a turn when none runs", () => {
+    const { hub, tab } = setup();
+    const { agent, calls } = fakeAgent();
+    hub.attachAgent(agent);
+
+    hub.handle(tab, { type: "send", text: "first", now: true });
+    hub.handle(tab, { type: "send", text: "also this", now: true });
+
+    expect(calls.sent).toEqual(["first"]);
+    expect(calls.steered).toEqual(["also this"]);
+  });
+
+  it("rewind asks for the cut at the message, sends a failure back to the tab, and ignores a message without an id", async () => {
+    const asked: string[] = [];
+    const { hub, tab, sent } = setup({
+      onRewind: async (id) => {
+        asked.push(id);
+        if (id === "gone") throw new Error("That message is not in the saved session, so it cannot be rewound to.");
+      },
+    });
+
+    hub.handle(tab, { type: "rewind", messageId: "m-1" });
+    hub.handle(tab, { type: "rewind", messageId: "gone" });
+    hub.handle(tab, { type: "rewind", messageId: 7 });
+    await flush();
+
+    expect(asked).toEqual(["m-1", "gone"]);
+    expect(errors(sent)).toEqual(["That message is not in the saved session, so it cannot be rewound to."]);
+  });
+
+  it("stop-subagent stops that subagent's task, and refuses one the session does not have", async () => {
+    const { hub, tab, sent } = setup();
+    const { agent, calls } = fakeAgent();
+    hub.attachAgent(agent);
+    hub.setSubagent(subagent());
+
+    hub.handle(tab, { type: "stop-subagent", id: "task-1" });
+    hub.handle(tab, { type: "stop-subagent", id: "task-9" });
+    hub.handle(tab, { type: "stop-subagent" });
+    await flush();
+
+    expect(calls.stopped).toEqual(["task-1"]);
+    expect(errors(sent)).toEqual(["No such subagent."]);
+  });
+
+  it("subagent-note starts a turn about the subagent with the pinned steps, and confirms it to the tab", () => {
+    const { hub, tab, sent } = setup();
+    const { agent, calls } = fakeAgent();
+    hub.attachAgent(agent);
+    hub.setSubagent(subagent());
+
+    hub.handle(tab, { type: "subagent-note", id: "task-1", text: "Look in lib too", pins: [1, "0"] });
+    hub.handle(tab, { type: "subagent-note", id: "task-1" });
+
+    expect(calls.sent).toHaveLength(1);
+    expect(calls.sent[0]).toContain("About subagent Explore · Find the auth code (task task-1): Look in lib too");
+    expect(calls.sent[0]).toContain("> Grep · login (done)");
+    expect(calls.sent[0]).not.toContain("Looking in src");
+    expect(sent).toContainEqual({ type: "subagent-note-sent", id: "task-1" });
+    expect(errors(sent)).toEqual([]);
+  });
+
+  it("set-model, set-effort and set-mode switch the running query and tell every tab the value in effect", async () => {
+    const { hub, tab, sent } = setup();
+    const { agent, calls } = fakeAgent();
+    hub.attachAgent(agent);
+    await flush();
+
+    hub.handle(tab, { type: "set-model", model: "opus" });
+    await flush();
+    hub.handle(tab, { type: "set-effort", effort: "high" });
+    await flush();
+    hub.handle(tab, { type: "set-mode", mode: "plan" });
+    await flush();
+    hub.handle(tab, { type: "set-model", model: null });
+    await flush();
+
+    expect(calls.control).toEqual([
+      ["model", "opus"],
+      ["effort", "high"],
+      ["mode", "plan"],
+      ["model", null],
+    ]);
+    const last = sent.findLast((m) => m.type === "session-settings");
+    expect(last?.type === "session-settings" ? last.settings : null).toMatchObject({
+      model: null,
+      effort: "high",
+      mode: "plan",
+    });
+  });
+
+  it("drops a setting of the wrong type, and sends a refused one back as an error", async () => {
+    const { hub, tab, sent } = setup();
+    const { agent, calls } = fakeAgent();
+    hub.attachAgent(agent);
+    await flush();
+
+    hub.handle(tab, { type: "set-model", model: 4 });
+    hub.handle(tab, { type: "set-effort", effort: false });
+    hub.handle(tab, { type: "set-mode" });
+    hub.handle(tab, { type: "set-mode", mode: "bypassPermissions" });
+    await flush();
+
+    expect(calls.control).toEqual([]);
+    expect(errors(sent)).toEqual(["mode must be one of: default, acceptEdits, plan, auto"]);
+  });
+});
+
+describe("SessionHub agent events", () => {
+  it("cuts a long tool result before it reaches the tabs", () => {
+    const { hub, sent } = setup();
+    hub.onAgentChunk({
+      type: EventType.TOOL_CALL_RESULT,
+      toolCallId: "t1",
+      messageId: "m1",
+      content: "x".repeat(SESSION_CAPS.value + 10),
+      timestamp: 0,
+    } as StreamChunk);
+
+    const chunk = sent.find((m) => m.type === "agui")?.chunk as { content: string };
+    expect(chunk.content).toHaveLength(SESSION_CAPS.value + 1);
+    expect(chunk.content.endsWith("…")).toBe(true);
+  });
+
+  it("a failed turn leaves a notice that says why, Stopped. for a stop, and none when the agent stopped", () => {
+    const runError = (message: string, code?: string) =>
+      ({ type: EventType.RUN_ERROR, message, timestamp: 0, ...(code ? { code } : {}) }) as StreamChunk;
+
+    const failed = setup();
+    failed.hub.onAgentChunk(runError("Overloaded"));
+    expect(notices(failed.sent)).toEqual(["The turn ended with an error: Overloaded"]);
+
+    const blank = setup();
+    blank.hub.onAgentChunk(runError("  "));
+    expect(notices(blank.sent)).toEqual(["The turn ended with an error."]);
+
+    const stopped = setup();
+    stopped.hub.onAgentChunk(runError("", STOPPED_CODE));
+    expect(notices(stopped.sent)).toEqual(["Stopped."]);
+
+    const gone = setup();
+    gone.hub.onAgentChunk(runError("closed", "agent_stopped"));
+    expect(notices(gone.sent)).toEqual([]);
+  });
+
+  it("a rejected token marks sign-in failed and says how to get a new one", () => {
+    const { hub, sent } = setup();
+    hub.onAgentChunk({
+      type: EventType.RUN_ERROR,
+      message: "Not logged in · Please run /login",
+      timestamp: 0,
+    } as StreamChunk);
+
+    const auth = sent.find((m) => m.type === "auth");
+    expect(auth).toMatchObject({ type: "auth", auth: "failed" });
+    expect(notices(sent)[0]).toContain("Run `claude setup-token`");
+  });
+
+  it("when Claude Code exits, the cards are denied, the turn ends and the tabs learn why", async () => {
+    const { hub, tab, sent } = setup();
+    const { agent } = fakeAgent();
+    hub.attachAgent(agent);
+    hub.handle(tab, { type: "send", text: "hello" });
+    const card = askBash(hub);
+
+    hub.onAgentExit(new Error("exit code 1"));
+
+    expect(await card).toEqual({ behavior: "deny", message: "The app stopped." });
+    expect(hub.isStopped).toBe(true);
+    expect(busyFlips(sent)).toEqual([true, false]);
+    expect(sent).toContainEqual({ type: "stopped", resumable: false });
+    expect(notices(sent)).toEqual(["Claude Code stopped: exit code 1"]);
+  });
+
+  it("reset denies the cards, starts a new thread with the given history and holds sends for the next agent", async () => {
+    const { hub, tab, sent } = setup();
+    const old = fakeAgent();
+    hub.attachAgent(old.agent);
+    const card = askBash(hub);
+    const thread = hub.threadId;
+    const history: UIMessage[] = [{ id: "u1", role: "user", parts: [{ type: "text", content: "earlier" }] }];
+
+    hub.reset({ ...CONTEXT, sessionId: "s-2" }, history);
+
+    expect(await card).toEqual({ behavior: "deny", message: "The user switched to another session." });
+    const hello = sent.findLast((m) => m.type === "hello");
+    expect(hello).toMatchObject({ type: "hello", stopped: false, busy: false, context: { sessionId: "s-2" } });
+    expect(hello?.type === "hello" ? hello.threadId : thread).not.toBe(thread);
+    expect(hello?.type === "hello" ? hello.messages.map((m) => m.id) : []).toEqual(["u1"]);
+
+    hub.handle(tab, { type: "send", text: "next" });
+    const next = fakeAgent();
+    hub.attachAgent(next.agent);
+    expect(old.calls.sent).toEqual([]);
+    expect(next.calls.sent).toEqual(["next"]);
+  });
+
+  it("a `!` command's output from before a reset reaches neither the new transcript nor the old agent", async () => {
+    const { shell, runs } = hangingShell();
+    const { hub, tab, sent } = setup({ shell });
+    const { agent, calls } = fakeAgent();
+    hub.attachAgent(agent);
+    hub.handle(tab, { type: "bash", command: "make" });
+
+    hub.reset({ ...CONTEXT, sessionId: "s-2" });
+    sent.length = 0;
+    hub.handle(tab, { type: "interrupt" });
+    await flush();
+
+    expect(runs[0]?.signal.aborted).toBe(true);
+    expect(calls.appended).toEqual([]);
+    expect(sent).toEqual([]);
   });
 });

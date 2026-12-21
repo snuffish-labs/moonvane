@@ -197,6 +197,13 @@
   --empty-picture: 144px; /* a view's empty picture, 3:2 */
   --empty-picture-sm: 96px; /* the sidebar's */
   --pr-picture: 320px; /* a teammate PR's picture on its Overview, 2:1 */
+  --chat-min: 280px; /* a session's chat beside the stage */
+  --stage-min: 300px; /* the stage beside it */
+  --field-min: 200px; /* a surface's note field before its buttons wrap under it */
+  --option-min: 260px; /* a surface's option column */
+  --gutter-number: 3ch; /* a surface code line's number */
+  --gutter-sign: 1.2ch; /* its diff sign */
+  --sparkline-stroke: 1.75px;
 
   /* Shape */
   --radius-0: 0;
@@ -206,6 +213,9 @@
   --rule: 1px;
   --focus-width: 2px;
   --focus-offset: 2px;
+
+  /* Layers: what opens over a view's own content */
+  --z-popover: 20;
 
   /* Motion: the one-shot fade when a state changes, and the Spark's spinners */
   --motion-state: 200ms;
