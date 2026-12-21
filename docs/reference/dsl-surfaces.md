@@ -150,4 +150,4 @@ broker.
   one equal item, else as the one item with the same `id` field. When two comments or two edits land on one item, the one found by the earlier rule
   keeps it; when both were found by the same rule, neither does. A comment or edit whose item can't be found that way,
   or that loses its item to another, moves to *Detached comments and edits* above the surface, which the reply leaves
-  out and Discard clears.
+  out and Discard clears one at a time. Each stays listed, even when later patches detach others from the same target.
