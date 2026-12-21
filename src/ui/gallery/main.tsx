@@ -766,6 +766,7 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
           onBackToCli={() => undefined}
           backKey="⇧⌘E"
           onHandOff={() => undefined}
+          starting={false}
           onRunPlan={() => undefined}
         />
         <GalleryRename />

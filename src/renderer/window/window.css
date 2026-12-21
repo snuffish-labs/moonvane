@@ -1169,6 +1169,17 @@ body,
   inset: 0 0 calc(-1 * var(--rule));
   background: var(--scrim);
 }
+/* So does the Plan pane beside the view. */
+.kd-plan-pane[inert] {
+  position: relative;
+}
+.kd-plan-pane[inert]::after {
+  content: "";
+  position: absolute;
+  /* Left over the pane's rule too, as the strip's covers its own. */
+  inset: 0 0 0 calc(-1 * var(--rule));
+  background: var(--scrim);
+}
 .kd-starting {
   display: flex;
   flex-direction: column;
