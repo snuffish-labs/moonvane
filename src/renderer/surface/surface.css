@@ -1078,6 +1078,97 @@
   cursor: pointer;
 }
 
+/* Diagram */
+.kd-surf-flow {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+  margin: 0;
+  font-size: var(--text-sm);
+}
+.kd-surf-flow-scroll {
+  overflow-x: auto;
+}
+.kd-surf-flow-canvas {
+  position: relative;
+  margin-inline: auto;
+}
+.kd-surf-flow-links {
+  position: absolute;
+  inset: 0;
+}
+.kd-surf-flow-link {
+  fill: none;
+  stroke: var(--fg-3);
+  stroke-width: var(--stroke-3);
+}
+.kd-surf-flow-link[data-line="dotted"] {
+  stroke-dasharray: 2 4;
+}
+.kd-surf-flow-link[data-line="thick"] {
+  stroke-width: var(--stroke-4);
+}
+.kd-surf-flow-arrow {
+  fill: var(--fg-3);
+}
+.kd-surf-flow-node {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  padding-inline: var(--space-3);
+  border: var(--rule) solid var(--line-control);
+  background: var(--surface-raised);
+  color: var(--fg);
+  text-align: center;
+  white-space: pre-line;
+  transform: translate(-50%, -50%);
+}
+.kd-surf-flow-node[data-shape="round"] {
+  border-radius: var(--radius-2);
+}
+.kd-surf-flow-node[data-shape="pill"],
+.kd-surf-flow-node[data-shape="circle"] {
+  border-radius: var(--radius-full);
+}
+.kd-surf-flow-node[data-shape="store"] {
+  border-block-width: var(--stroke-4);
+}
+/* A diamond is two clipped layers, since a border can't follow a clip. */
+.kd-surf-flow-node[data-shape="diamond"] {
+  border: none;
+  background: var(--line-control);
+  clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
+}
+.kd-surf-flow-node[data-shape="diamond"]::before {
+  position: absolute;
+  inset: var(--rule);
+  background: var(--surface-raised);
+  clip-path: inherit;
+  content: "";
+}
+.kd-surf-flow-node > span {
+  position: relative;
+}
+.kd-surf-flow-node[data-shape="diamond"] > span {
+  max-width: 67%;
+}
+.kd-surf-flow-label {
+  position: absolute;
+  padding-inline: var(--space-1);
+  background: var(--surface);
+  color: var(--fg-2);
+  font-size: var(--text-xs);
+  white-space: pre;
+  transform: translate(-50%, -50%);
+}
+.kd-surf-flow-source {
+  margin: 0;
+  overflow-x: auto;
+  font-family: var(--font-mono);
+}
+
 /* Direct manipulation hover affordances */
 .kd-surf[data-mode="edit"] [data-editable="true"],
 .kd-surf [data-editable="true"]:hover {

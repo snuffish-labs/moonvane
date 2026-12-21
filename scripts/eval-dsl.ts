@@ -222,6 +222,26 @@ export const EVAL_TASKS: readonly EvalTask[] = [
     `,
   },
   {
+    id: "architecture-diagram",
+    prompt:
+      "Show a non-blocking diagram of how a request goes from the client through an API to a cache, and to the database when the cache misses, so I can comment on it.",
+    requiredPrimitives: ["surface", "diagram"],
+    expectedSlots: ["stage", "inline", "pane"],
+    expectedWait: false,
+    goldenDsl: `
+      surface "request-path" title="Request path" slot=stage wait=false {
+        diagram id="path" label="How a request is answered" """
+flowchart LR
+  client([Client]) --> api[API]
+  api --> cache{In cache?}
+  cache -->|yes| client
+  cache -->|no| db[(Database)]
+  db --> api
+"""
+      }
+    `,
+  },
+  {
     id: "build-history-charts",
     prompt:
       "Show a non-blocking chart of the passed and failed builds per day held in $data.builds, with both columns on one scale.",
