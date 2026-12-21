@@ -14,6 +14,7 @@ import {
 import { Button } from "../../ui/components/Button.js";
 import { StatusPill } from "../../ui/components/StatusPill.js";
 import { CopyDslButton } from "../surface/CopyDslButton.js";
+import { OpenSurfaceButton } from "../surface/OpenSurfaceButton.js";
 import type { HostActionVerb } from "../surface/primitives.js";
 import { SaveTemplateButton } from "../surface/SaveTemplateButton.js";
 import { SurfaceRenderer } from "../surface/SurfaceRenderer.js";
@@ -41,6 +42,8 @@ export type SurfaceStageProps = SurfaceCallbacks & {
   sessionId?: string;
   /** The session's folder, whose kit Save as template adds to; left out until the session says it. */
   cwd?: string | undefined;
+  /** Starts a session in the same folder with this first message, which has Claude show the surface there. */
+  onReopen?: ((message: string) => Promise<void>) | undefined;
   /** Optional close callback when the user hides the stage pane. */
   onClose?: () => void;
 };
@@ -108,6 +111,7 @@ function ActiveStageSurface({
   pinned,
   sessionId,
   cwd,
+  onReopen,
   onReply,
   onAction,
   onHostAction,
@@ -120,6 +124,7 @@ function ActiveStageSurface({
   pinned: boolean;
   sessionId?: string | undefined;
   cwd?: string | undefined;
+  onReopen?: ((message: string) => Promise<void>) | undefined;
   onReply: SurfaceCallbacks["onReply"];
   onAction: SurfaceCallbacks["onAction"];
   onHostAction: (verb: HostActionVerb, args: JsonValue[]) => void;
@@ -166,6 +171,15 @@ function ActiveStageSurface({
         onHostAction={onHostAction}
       />
       <div key={`reuse ${active.id}`} className="kd-stage-reuse">
+        {onReopen && (
+          <OpenSurfaceButton
+            label="Open in a new session"
+            variant="quiet"
+            surface={active.surface}
+            data={active.data}
+            open={onReopen}
+          />
+        )}
         <CopyDslButton surface={active.surface} data={active.data} />
         {cwd && <SaveTemplateButton cwd={cwd} surface={active.surface} data={active.data} />}
       </div>
@@ -407,7 +421,16 @@ function EmptyStage({ last }: { last: SurfaceStoreSnapshot["history"][number] | 
 }
 
 /** Main stage pane for a session's `stage` surfaces, pinned `pane` dock, and progressive streaming previews. */
-export function SurfaceStage({ store, sessionId, cwd, onReply, onAction, hostActions, onClose }: SurfaceStageProps) {
+export function SurfaceStage({
+  store,
+  sessionId,
+  cwd,
+  onReopen,
+  onReply,
+  onAction,
+  hostActions,
+  onClose,
+}: SurfaceStageProps) {
   const snap = useSyncExternalStore(store.subscribe, store.getSnapshot);
   const [actionError, setActionError] = useState<string | null>(null);
   const [dockCollapsed, setDockCollapsed] = useState(false);
@@ -473,6 +496,7 @@ export function SurfaceStage({ store, sessionId, cwd, onReply, onAction, hostAct
             pinned={false}
             sessionId={sessionId}
             cwd={cwd}
+            onReopen={onReopen}
             onReply={onReply}
             onAction={onAction}
             onHostAction={onHostAction}
@@ -487,6 +511,7 @@ export function SurfaceStage({ store, sessionId, cwd, onReply, onAction, hostAct
             pinned
             sessionId={sessionId}
             cwd={cwd}
+            onReopen={onReopen}
             onReply={onReply}
             onAction={onAction}
             onHostAction={onHostAction}

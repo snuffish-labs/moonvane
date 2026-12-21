@@ -449,6 +449,8 @@ export function previewDoc(html: string): string {
 
 /** The image types Claude takes. */
 export const IMAGE_TYPES = ["image/png", "image/jpeg", "image/gif", "image/webp"] as const;
+/** The most characters one message may have; a longer one is refused. */
+export const MESSAGE_CHARS = 20_000;
 /** What one message may carry in pasted images; the page checks before sending, the session again on arrival. */
 export const IMAGE_CAPS = {
   /** Pasted images per message. */

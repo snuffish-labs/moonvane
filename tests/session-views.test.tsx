@@ -15,6 +15,7 @@ const mounts = vi.hoisted(() => ({
   /** Each view's way to its Review tab, by session: a mockup's Review changes gives the file. */
   reviews: new Map<string, (path?: string) => void>(),
   folders: new Map<string, string>(),
+  reopens: new Map<string, (message: string) => Promise<void>>(),
   live: [] as string[],
   log: [] as string[],
   visible: new Map<string, boolean>(),
@@ -42,6 +43,7 @@ vi.mock("../src/renderer/session/session-client.js", () => ({
       id,
       open: () => calls.open++,
       close: () => calls.close++,
+      sendChat: (text: string) => sent.push({ id, type: "chat", text }),
       send: (m: Record<string, unknown>) => {
         sent.push({ id, ...m });
         if (m.type === "send") return;
@@ -67,9 +69,11 @@ vi.mock("../src/renderer/session/mount-session-view.js", () => ({
     _starting: unknown,
     onReview: (path?: string) => void,
     cwd: string,
+    onReopenSurface: (message: string) => Promise<void>,
   ) {
     mounts.reviews.set(session.id, onReview);
     mounts.folders.set(session.id, cwd);
+    mounts.reopens.set(session.id, onReopenSurface);
     mounts.chats.set(session.id, chat);
     mounts.live.push(session.id);
     mounts.log.push(`mount ${session.id}`);
@@ -205,6 +209,10 @@ describe("SessionViews", () => {
     views.send("1", "Looks good");
     expect(sent).toEqual([{ id: "1", type: "send", text: "Looks good" }]);
     expect(() => views.send("2", "Hello")).toThrow("isn't running");
+    // As the message box sends, so a running turn queues it.
+    views.sendChat("1", "Show this");
+    expect(sent.at(-1)).toEqual({ id: "1", type: "chat", text: "Show this" });
+    expect(() => views.sendChat("2", "Hello")).toThrow("isn't running");
   });
 
   it("sends a started session its first message once the list shows it running, though main's start answered first", async () => {
@@ -295,6 +303,19 @@ describe("SessionViews", () => {
       ["2", undefined],
       ["2", "src/a.ts"],
     ]);
+  });
+
+  it("passes on a stage's surface to open in a new session, with the session's folder", async () => {
+    const views = new SessionViews();
+    views.attach(document.createElement("main"));
+    const session = info("1", "running");
+    views.sync([session]);
+    const asked: string[][] = [];
+    views.onReopenSurface(async (cwd, message) => void asked.push([cwd, message]));
+    views.show("1");
+    await flush();
+    await mounts.reopens.get("1")?.("Show this");
+    expect(asked).toEqual([[session.cwd, "Show this"]]);
   });
 
   it("only calls show() on views whose visibility changed when switching across many mounted sessions", async () => {
