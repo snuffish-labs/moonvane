@@ -689,4 +689,116 @@ describe("a session that is starting", () => {
     },
     60_000,
   );
+
+  // A plan session, so the Plan pane shows beside the view, with a handoff main would write.
+  const planned: BridgeData = {
+    ...data,
+    plans: {
+      "1": {
+        file: "docs/plan.md",
+        path: "/Users/me/Projects/shop/web/docs/plan.md",
+        title: "Checkout rewrite",
+        phases: ["Map the cart", "Payment service", "Checkout UI"].map((name, i) => ({
+          number: i + 1,
+          name,
+          done: i < 1,
+        })),
+        current: 2,
+        handoffs: [{ number: 1, file: "/Users/me/Projects/shop/web/docs/handoffs/1-to-2.md", tokens: 318_000 }],
+        error: null,
+      },
+    },
+    handoff: {
+      file: "/Users/me/Projects/shop/web/docs/handoffs/2-to-3.md",
+      title: "Checkout rewrite",
+      from: 2,
+      to: 3,
+      outline: {
+        goal: "Rewrite checkout as three steps.",
+        done: "Added idempotency keys to PaymentGateway.",
+        decisions: [],
+        didntWork: [],
+        next: ["Build the Checkout UI step."],
+        readFirst: ["src/payments/gateway.ts"],
+        questions: [],
+      },
+      checks: {
+        branch: "checkout/payments",
+        commit: "a41c9e2",
+        uncommitted: 0,
+        tokens: 612_000,
+        tests: { command: "npm test", passed: true, count: 212, at: now - 60_000 },
+        pull: null,
+      },
+    },
+  };
+
+  it.each([
+    ["mocha", "dark"],
+    ["latte", "light"],
+  ] as const)(
+    "keeps the handoff sheet shut and the Plan pane under the scrim in %s (%s) until the session is ready",
+    async (mode, colorScheme) => {
+      const page = await browser.newPage({
+        viewport: { width: 1200, height: 700 },
+        colorScheme,
+        reducedMotion: "reduce",
+        userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)",
+      });
+      const errors: string[] = [];
+      page.on("pageerror", (e) => errors.push(e.message));
+      await page.addInitScript(installBridge, planned);
+      await page.goto(url);
+      await page.evaluate("document.fonts.ready");
+      await page.keyboard.press("Meta+1");
+      const view = page.locator("[data-session='1'] .kd-session-view");
+      const card = view.locator(".kd-starting");
+      await card.waitFor();
+      const pane = page.locator(".kd-plan-pane");
+      await pane.waitFor();
+      await page.screenshot({ path: resolve(shots, `window-session-starting-plan-${mode}.png`) });
+      // Each handoff the sheet asks main for, counted as it is asked, so a key that did nothing shows at once.
+      await page.evaluate(`{
+        window.handoffWrites = 0;
+        const write = window.moonvane.handoff.write;
+        window.moonvane.handoff.write = (id) => (window.handoffWrites++, write(id));
+      }`);
+      const writes = () => page.evaluate("window.handoffWrites");
+
+      // The Plan pane sits beside the view, outside it, so it has a scrim of its own and takes no clicks.
+      expect(await pane.evaluate((el: HTMLElement) => el.inert)).toBe(true);
+      const [paneScrim, viewScrim] = await Promise.all([
+        pane.evaluate((el) => getComputedStyle(el, "::after").backgroundColor),
+        view.locator(".kd-session-starting").evaluate((el) => getComputedStyle(el).backgroundColor),
+      ]);
+      expect(paneScrim).toBe(viewScrim);
+      // ⇧⌘H, a window key, opens no sheet while the session starts.
+      await page.keyboard.press("Meta+Shift+h");
+      expect(await writes()).toBe(0);
+      // Nor does Hand off in the menu of its row, the plan's, which is off.
+      await page
+        .getByRole("navigation", { name: "Sessions" })
+        .getByRole("button", { name: /Checkout rewrite/ })
+        .click({
+          button: "right",
+        });
+      const item = page.getByRole("menuitem", { name: /^Hand off/ });
+      expect(await item.getAttribute("aria-disabled")).toBe("true");
+      await item.click({ force: true });
+      expect(await writes()).toBe(0);
+      await page.keyboard.press("Escape");
+      await item.waitFor({ state: "detached" });
+
+      // Once Claude Code is ready, the pane takes clicks again and ⇧⌘H opens the sheet.
+      await page.evaluate('say({ type: "auth", auth: "subscription" })');
+      await card.waitFor({ state: "detached" });
+      expect(await pane.evaluate((el: HTMLElement) => el.inert)).toBe(false);
+      await page.keyboard.press("Meta+Shift+h");
+      await page.getByRole("dialog", { name: /Hand off/ }).waitFor();
+      expect(await writes()).toBe(1);
+      await page.close();
+      expect(errors).toEqual([]);
+    },
+    60_000,
+  );
 });

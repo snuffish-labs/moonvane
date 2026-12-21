@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { MOON, SPARK_PATH } from "../spark-geometry.js";
+import { CRESCENT_PATH, PIVOT, VANE_PATH } from "../spark-geometry.js";
 
 /**
  * calm: Needs you with nothing waiting. sessions: the sidebar with no sessions yet. pulls: Pull requests with none
@@ -7,17 +7,18 @@ import { MOON, SPARK_PATH } from "../spark-geometry.js";
  */
 type Scene = "calm" | "sessions" | "pulls" | "signed-out" | "same" | "back";
 
-/** Two branches meeting under the Spark. */
+/** Two branches meeting under the Crescent Vane. */
 const BRANCHES = "M30 72C30 56 60 60 60 46M90 72C90 56 60 60 60 46";
 
-/** The Spark, on a halo unless it is 0, centred on (cx, cy) of the picture's 120 × 80 grid and scaled from its own 100 grid. */
+/** The Crescent Vane, on a halo unless it is 0, centred on (cx, cy) of the picture's 120 × 80 grid and scaled from its own 100 grid. */
 function Spark({ cx, cy, scale, halo }: { cx: number; cy: number; scale: number; halo: number }) {
   return (
     <>
       {halo > 0 && <circle className="kd-empty-halo" cx={cx} cy={cy} r={halo} />}
       <g transform={`translate(${cx - 50 * scale} ${cy - 50 * scale}) scale(${scale})`}>
-        <path className="kd-spark-star" d={SPARK_PATH} />
-        <circle className="kd-spark-moon" cx={MOON.cx} cy={MOON.cy} r={MOON.r} />
+        <path className="kd-spark-star" d={CRESCENT_PATH} />
+        <path className="kd-spark-moon" d={VANE_PATH} />
+        <circle className="kd-spark-star" cx={PIVOT.cx} cy={PIVOT.cy} r={PIVOT.r} />
       </g>
     </>
   );

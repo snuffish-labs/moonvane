@@ -205,6 +205,11 @@
   --gutter-sign: 1.2ch; /* its diff sign */
   --sparkline-stroke: 1.75px;
   --ring-stroke: 1.5px; /* the status ring's, at every size */
+  /* Strokes: an SVG line's width, in the drawing's own units */
+  --stroke-1: 1.2px; /* the setup checklist's marks */
+  --stroke-2: 1.4px; /* an icon beside a line of text: plan, history, settings, handoff */
+  --stroke-3: 1.5px; /* an icon in the title bar, sidebar or Home, and the empty and PR pictures' lines */
+  --stroke-4: 3px; /* the empty pictures' bars */
 
   /* Shape */
   --radius-0: 0;
@@ -222,11 +227,11 @@
   --z-drop: 10; /* the folder drop frame over the window */
   --z-popover: 20;
 
-  /* Motion: the one-shot fade when a state changes, and the Spark's spinners */
+  /* Motion: the one-shot fade when a state changes, and the Crescent Vane's spinners */
   --motion-state: 200ms;
-  --spin-turn: 4.8s;
+  --spin-turn: 2.8s;
   --spin-twinkle: 1.6s;
-  --spin-orbit: 1.6s;
+  --spin-orbit: 1.8s;
   --spin-breathe: 3.2s;
   --spin-ripple: 1.2s;
 }

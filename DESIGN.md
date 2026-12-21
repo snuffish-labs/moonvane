@@ -147,6 +147,7 @@ Latte sits close to the thresholds. Any change to a Latte value is re-checked be
   - `--radius-1` 4px: buttons, inputs, key chips, option rows.
   - `--radius-2` 6px: cards, question cards, popovers, dialogs.
   - `--radius-full`: status pills, counts, dots and switches only.
+- **Strokes:** an SVG line's `stroke-width` is always a stroke token, in the drawing's own units: `--stroke-1` 1.2 for the setup checklist's marks, `--stroke-2` 1.4 for an icon beside a line of text (a plan, History, Settings, a handoff), `--stroke-3` 1.5 for an icon in the title bar, sidebar or Home and the lines of the empty and PR pictures, and `--stroke-4` 3 for the empty pictures' bars. The status ring has its own `--ring-stroke` (1.5px) and a sparkline `--sparkline-stroke` (1.75px).
 - **Rules:** `--rule` 1px for hairlines. Focus is a 2px `--focus` outline with a 2px offset.
 - **Layers:** a z-index is always a layer token, lowest first: `--z-raised` (1) lifts a part over its neighbours in the view, such as a pane divider, the Space leader's panel, a feedback note or the pull request walk over its diffs; `--z-overlay` (2) covers the whole view, such as key hints, the command line's lists and a pane's drop target; `--z-flyout` (5) is the sidebar's workspace slide-out; `--z-drop` (10) is the folder drop frame over the window; and a popover that opens inside a view, such as a surface's token inspector, sits at `--z-popover` (20) over the view's own content.
 
@@ -163,22 +164,22 @@ The one "needs me" mark. It appears at 12px in pills, 14px in session rows and q
 
 Errors are not a ring: they are `✗` plus text. Waiting never animates, so anything moving can be ignored. A one-shot 200ms fade when a state changes is allowed.
 
-## The Spark and its spinners
+## The Crescent Vane and its spinners
 
-The Spark (a soft four-point star with a small moon at its top right) is the app icon, the working mark and the brand. Path on a 100 grid: `M50 14 C53 38 62 47 86 50 C62 53 53 62 50 86 C47 62 38 53 14 50 C38 47 47 38 50 14 Z`; moon at (77, 23), r 6. Star in `--accent`, moon in `--spark-moon` (Catppuccin sky). In code: `<Spark size spinner label>` in `src/ui/components/Spark.tsx`, styles in `src/ui/spark.css`, durations in `--spin-*`.
+The **Crescent Vane** (a crescent moon cradling a directional northeast vane dart, with a central pivot jewel; [decision 0039](docs/decisions/0039-crescent-vane-and-moonlit-orbit.md)) is MoonVane's app icon, working mark and brand. On a 100 grid: crescent `M37.2 20.4 A34 34 0 1 0 79.6 62.8 A30 30 0 1 1 37.2 20.4 Z`, vane `M86 14 L54 30 L63 37 L70 46 Z`, pivot at (53, 47), r 4.5. Crescent and pivot in `--accent`, vane in `--spark-moon` (Catppuccin sky). In code: `<Spark size spinner label>` in `src/ui/components/Spark.tsx`, styles in `src/ui/spark.css`, durations in `--spin-*`.
 
-At 16px and below the Spark is drawn on a 16 grid instead, with fuller points and a bigger moon: scaled down, the 100-grid points are under a pixel wide and blur into a faint "+". Path `M8 1.5 Q9 7 14.5 8 Q9 9 8 14.5 Q7 9 1.5 8 Q7 7 8 1.5 Z`, about 2px across at the waist; moon at (12.5, 3.5), r 1.5, so Orbit stays inside the box.
+At 16px and below the Crescent Vane is drawn on a 16 grid instead, with a fuller crescent spine, a bolder vane dart and the sub-pixel pivot omitted so the silhouette stays sharp at 12–16px. Crescent `M6.6 3 A5.7 5.7 0 1 0 13 9.4 A4.6 4.6 0 1 1 6.6 3 Z`; vane `M14.2 1.8 L8 5 L9.6 6.4 L11 8 Z`.
 
 | Spinner | Motion | Where |
 | --- | --- | --- |
-| **Turn** | The star turns, the moon holds. One turn per `--spin-turn` (4.8s); four points, so the shape comes round every 1.2s. | The working spinner by default: chat "Working" line, session rows, status bar, pills, the starting state, the handoff sheet while Claude writes |
-| Twinkle | A point at a time lights to full over the star at .35, the moon circles once per two cycles. 1.6s cycle. | Working, when picked |
-| Arc | The star shrinks to .55 and holds; a quarter arc in `--accent` turns around it in place of the moon. 1.6s cycle. | Working, when picked |
-| Orbit | The Spark holds still, the moon circles. 1.6s cycle. | Working, when picked; the menu bar (frames swapped by the main process) |
-| Breathe | Scale .82 → 1 and a 45° turn, 3.2s. | Once at launch and while a session starts |
-| Ripple | Two rings leave the Spark and fade. One-shot, 1.2s. | A card just arrived in Needs you |
+| **Moonlit orbit** (`orbit`) | The Crescent Vane scales to .62 and holds poised at centre; a quarter arc and leading satellite pip in `--spark-moon` turn smoothly around it. `--spin-orbit` (1.8s) cycle. | The working spinner by default: chat "Working" line, session rows, status bar, pills, the starting state, the handoff sheet while Claude writes |
+| Turn | The crescent holds steady while the directional vane gently sways on its pivot (`-22° → +16° → -10° → +8° → 0°`). `--spin-turn` (2.8s) cycle. | Working, when picked |
+| Twinkle | The Crescent Vane scales to .62 and holds; four cardinal compass ticks light sequentially in opacity waves around it. `--spin-twinkle` (1.6s) cycle. | Working, when picked |
+| Arc | The Crescent Vane scales to .58 and holds; a quarter arc in `--accent` turns around it. `--spin-orbit` (1.8s) cycle. | Working, when picked |
+| Breathe | Scale .86 → 1 with a slow `-6° → +8°` tilt, `--spin-breathe` (3.2s). | Once at launch and while a session starts |
+| Ripple | Two rings in `--spark-moon` leave the mark and fade as the vane catches a single gust. One-shot, `--spin-ripple` (1.2s). | A card just arrived in Needs you |
 
-Settings › Appearance › Working spinner picks Turn, Twinkle, Arc, Orbit or the still Spark; every working mark follows it (`spinner="working"`). Rules: transform and opacity only; the fastest cycle is 1.2s; nothing flashes. One spinner per region. `prefers-reduced-motion` shows the still Spark, which still reads as working: the star in `--accent` is a different shape from every other state's ring. The Dock icon never animates.
+Settings › Appearance › Working spinner picks Moonlit orbit, Turn, Twinkle, Arc or the still Crescent Vane; every working mark follows it (`spinner="working"`). Rules: transform and opacity only; the fastest cycle is 1.2s; nothing flashes. One spinner per region. `prefers-reduced-motion` shows the still Crescent Vane, which still reads as working: its crescent-and-vane silhouette in `--accent` and `--spark-moon` is a different shape from every other state's ring. The Dock icon never animates.
 
 ## Base components
 
@@ -388,7 +389,7 @@ A card for an `AskUserQuestion` or an approval.
   the view, centred, `--space-3` apart, with `--space-12` above and below. `<EmptyState scene line>` in
   `src/ui/components/EmptyState.tsx`; the sidebar's no sessions yet uses its `<EmptyPicture>` alone.
 - The picture is the still Spark on a `--pick-surface` halo in an abstract scene drawn on a 120 × 80 grid:
-  `--line-frame` strokes, 1.5 units wide with round ends. Never a letter, never the "å". It is decorative
+  `--line-frame` strokes, 1.5 units wide (`--stroke-3`) with round ends. Never a letter, never the "å". It is decorative
   (`aria-hidden`): the line says what it means. It never moves, since an empty view is waiting.
 - The line is `--text-base` in `--fg-2`. The action is a secondary button with its key chip (New session, ⌘N).
 - Scenes: *calm*, the Spark over still water (Needs you with nothing waiting); *sessions*, the Spark over three idle
