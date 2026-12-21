@@ -21,12 +21,13 @@ import { Code, DiffLine } from "../../ui/components/Diff.js";
 import { EmptyState } from "../../ui/components/EmptyState.js";
 import { Kbd } from "../../ui/components/Kbd.js";
 import { isMac, modKey, typing } from "../keys.js";
-import { type DraftComment, reviewMessage, type Verdict } from "./comments.js";
+import { type DraftComment, isEnd, lastLine, linesOf, reviewMessage, type Spot, type Verdict } from "./comments.js";
 import { FileList } from "./FileList.js";
 import { type Gap, gapLines, gapsOf } from "./gaps.js";
 import { generatedLast, isGenerated } from "./generated.js";
 import { type EnclosingLine, languageOf, useColours } from "./highlight.js";
 import { errorText, LinesMenu, opener, useLineTarget, useNote } from "./menus.js";
+import { backToWriting, commentOnSelection, useDragRange } from "./range.js";
 import { splitRows } from "./split.js";
 import { moveFocus } from "./walk.js";
 import { marked, marksOf } from "./word-diff.js";
@@ -72,6 +73,7 @@ const isDraft = (v: unknown): v is DraftComment => {
   return (
     typeof d.path === "string" &&
     typeof d.line === "number" &&
+    isEnd(d.end, d.line) &&
     typeof d.removed === "boolean" &&
     typeof d.text === "string"
   );
@@ -129,10 +131,8 @@ type ReviewProps = {
   mac?: boolean;
 };
 
-/** Where a comment goes: a file's line, on the new side unless the line was removed. */
-export type Spot = { path: string; line: number; removed: boolean };
-
-const same = (a: Spot, b: Spot) => a.path === b.path && a.line === b.line && a.removed === b.removed;
+/** Whether a comment shows under the line at `spot`: the last one it covers. */
+const under = (c: Spot, spot: Spot) => c.path === spot.path && lastLine(c) === spot.line && c.removed === spot.removed;
 
 /** Each file marked viewed, with its blob then: a file Claude edits again gets a new blob and comes back. */
 export type Viewed = ReadonlyMap<string, string | null>;
@@ -273,7 +273,11 @@ export function ReviewView(props: ReviewProps) {
     if (file || loaded.state === "error" || loaded.round === round) setGoTo(null);
   }, [goTo, loaded, scope, round]);
 
+  const write = (spot: Spot | null) => {
+    if (spot === null || !backToWriting(diffs.current)) setWriting(spot);
+  };
   const onKeyDown = (e: KeyboardEvent) => {
+    if (commentOnSelection(e, diffs.current, write)) return;
     const key = keyOf(e);
     if (!key) return;
     e.preventDefault();
@@ -384,7 +388,7 @@ export function ReviewView(props: ReviewProps) {
                   comments={{
                     drafts: drafts.filter((d) => d.path === f.path),
                     writing: writing?.path === f.path ? writing : null,
-                    onWrite: setWriting,
+                    onWrite: write,
                     onAdd: (d) => {
                       setDrafts([...drafts, d]);
                       setWriting(null);
@@ -691,6 +695,7 @@ export function FileDiffView(props: FileDiffProps) {
   const lineTarget = useLineTarget();
   const wrap = useWrap(split, folded);
   useStayOnFold(article, folded);
+  const range = useDragRange(article, comments);
   const readWhole = () => {
     if (whole.state !== "unread" && whole.state !== "error") return;
     setWhole({ state: "reading" });
@@ -724,6 +729,7 @@ export function FileDiffView(props: FileDiffProps) {
         className="kd-review-row"
         style={{ "--hang": hangOf(l.text) } as CSSProperties}
         ref={lineTarget.track({ line: l, side, hunk, commentable })}
+        {...range.row(l, side, spot, commentable)}
         // The new side's line, which the sticky scroll line follows.
         data-line={newNo}
         data-target={lineTarget.isTarget(l, side) || undefined}
@@ -821,6 +827,7 @@ export function FileDiffView(props: FileDiffProps) {
       tabIndex={-1}
       data-wrap={wrap.data}
       onKeyDown={wrap.onKeyDown}
+      onMouseDown={range.onMouseDown}
     >
       <FileHeader
         file={file}
@@ -1043,9 +1050,10 @@ function Drafts({ comments, spot, mac }: { comments: FileComments; spot: Spot; m
   return (
     <>
       {drafts
-        .filter((d) => same(d, spot))
+        .filter((d) => under(d, spot))
         .map((d) => (
           <Comment key={d.text} author="You" when="draft">
+            <RangeLines at={d} />
             <p className="kd-review-comment">{d.text}</p>
             <span>
               <Button variant="quiet" onClick={() => onDiscard(d)}>
@@ -1054,12 +1062,16 @@ function Drafts({ comments, spot, mac }: { comments: FileComments; spot: Spot; m
             </span>
           </Comment>
         ))}
-      {writing && same(writing, spot) && (
-        <CommentBox spot={spot} mac={mac} onAdd={onAdd} onCancel={() => onWrite(null)} />
+      {writing && under(writing, spot) && (
+        <CommentBox spot={writing} mac={mac} onAdd={onAdd} onCancel={() => onWrite(null)} />
       )}
     </>
   );
 }
+
+/** Which lines a comment on a range covers; a comment on one line sits under it, so it says nothing. */
+const RangeLines = ({ at }: { at: Spot }) =>
+  at.end !== undefined && <p className="kd-review-thread-where">lines {linesOf(at)}</p>;
 
 /** A hunk's Revert: asks once, then takes the hunk out of the file. */
 function RevertHunk({
@@ -1117,9 +1129,11 @@ function CommentBox({
   };
   return (
     <div className="kd-comment kd-review-box">
+      <RangeLines at={spot} />
       <textarea
         className="kd-review-input"
-        aria-label={`Comment on ${spot.path} line ${spot.line}`}
+        data-writing=""
+        aria-label={`Comment on ${spot.path} ${spot.end === undefined ? "line" : "lines"} ${linesOf(spot)}`}
         // biome-ignore lint/a11y/noAutofocus: the box opens because the user asked to write in it.
         autoFocus
         value={text}
