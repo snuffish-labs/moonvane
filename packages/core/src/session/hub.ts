@@ -331,6 +331,8 @@ export class SessionHub {
       const ended = this.openTurns.shift();
       if (ended === undefined) return;
       this.transcript.endTurn(ended, now, endOf(chunk));
+      // Claude Code is gone, so the turns still waiting never run.
+      if ((chunk as { code?: string }).code === "agent_stopped") this.openTurns = [];
       const next = this.openTurns[0];
       if (next !== undefined) this.transcript.startTurn(next, now);
     } else return;

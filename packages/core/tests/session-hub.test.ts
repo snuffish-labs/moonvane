@@ -1,7 +1,7 @@
 import { EventEmitter } from "node:events";
 import type { PermissionResult } from "@anthropic-ai/claude-agent-sdk";
 import { EventType, type StreamChunk, type UIMessage } from "@tanstack/ai";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { STOPPED_CODE } from "../src/agui.js";
 import type { Clock } from "../src/lifecycle.js";
 import type { HostPort, TabPort } from "../src/pool.js";
@@ -259,6 +259,30 @@ describe("SessionHub turns", () => {
     expect(turns()).toEqual([{ startedAt: 58 * MIN }]);
     at(61, run("RUN_FINISHED"));
     expect(turns()).toEqual([{ startedAt: 58 * MIN, endedAt: 61 * MIN, end: "done" }]);
+  });
+
+  it("puts what Claude Code does by itself after a ! command in that command's turn, where its words land", async () => {
+    const { hub, tab, turns, at } = clocked();
+    hub.handle(tab, { type: "send", text: "one" });
+    at(2, run("RUN_FINISHED"));
+    hub.setBusy(false);
+    hub.handle(tab, { type: "bash", command: "true" });
+    await vi.waitFor(() => expect(turns()).toHaveLength(2));
+    at(60, run("RUN_STARTED"));
+    at(61, run("RUN_FINISHED"));
+    expect(turns()).toEqual([
+      { startedAt: 0, endedAt: 2 * MIN, end: "done" },
+      { startedAt: 60 * MIN, endedAt: 61 * MIN, end: "done" },
+    ]);
+  });
+
+  it("gives a message that never got its turn no ending when Claude Code exits", () => {
+    const { hub, tab, turns, at } = clocked();
+    hub.handle(tab, { type: "send", text: "one" });
+    hub.handle(tab, { type: "send", text: "two" });
+    at(3, run("RUN_ERROR", "agent_stopped"));
+    at(3, run("RUN_ERROR", "agent_stopped"));
+    expect(turns()).toEqual([{ startedAt: 0, endedAt: 3 * MIN, end: "error" }, undefined]);
   });
 
   it("tells a tab the turn ended before the chunk that makes it send its next queued message", () => {

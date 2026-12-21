@@ -10,6 +10,7 @@ import {
   SEARCH_MIN,
   type SessionMatch,
   type SessionPreview,
+  STEERED_FLAG,
   type StoredSession,
   TURN_FLAG,
   type TurnEnd,
@@ -167,34 +168,66 @@ function assistantPart(b: Block): MessagePart | null {
 /** The model Claude Code names on the messages it writes itself, such as an API error. */
 const SYNTHETIC = "<synthetic>";
 
-/** When a stored entry was written. The SDK hands `timestamp` over but leaves it out of its types. */
+/** The one line Claude Code writes as Claude that isn't about something going wrong. */
+const NO_RESPONSE = "No response requested.";
+
+/** What the SDK hands over with a stored entry but leaves out of its types. */
+type StoredFacts = { timestamp?: unknown; isCompactSummary?: unknown; isQueuedCommand?: unknown };
+
 function writtenAt(m: SessionMessage): number | null {
-  const at = Date.parse(String((m as { timestamp?: unknown }).timestamp));
+  const at = Date.parse(String((m as StoredFacts).timestamp));
   return Number.isNaN(at) ? null : at;
+}
+
+/** `wake`: something that may make Claude Code go on by itself, such as a finished background task. */
+type EntryKind = "work" | "wake" | "stopped" | "error" | "nothing";
+
+/** What a user entry without words of the user's says about the turn. */
+function userEntryKind(blocks: Block[]): EntryKind {
+  if (blocks.some((b) => typeof b.text === "string" && INTERRUPTED.test(b.text.trim()))) return "stopped";
+  return blocks.some((b) => b.type === "tool_result") ? "work" : "wake";
+}
+
+/** Claude Code writes an API error, a used-up limit and a failed login as Claude's words, under its own model name. */
+function assistantEntryKind(m: SessionMessage, blocks: Block[]): EntryKind {
+  if ((m.message as { model?: unknown } | undefined)?.model !== SYNTHETIC) return "work";
+  return blocks.some((b) => b.text === NO_RESPONSE) ? "nothing" : "error";
 }
 
 /** How each stored turn went, read from the times of its entries; a turn with an entry without a time gets none. */
 class StoredTurns {
-  private turn: { message: UIMessage; startedAt: number; last: number; end: TurnEnd } | null = null;
+  private turn: { message: UIMessage; startedAt: number; last: number; wokenAt: number | null; end: TurnEnd } | null =
+    null;
 
-  /** `message` is the user's and starts a turn; a `! <cmd>` run asks Claude nothing, so it starts none. */
-  start(message: UIMessage, at: number | null): void {
+  /**
+   * A user's message starts a turn, unless it was sent into the running one. A `! <cmd>` run asks Claude nothing, and
+   * a compacted turn's start is gone.
+   */
+  user(message: UIMessage, at: number | null, m: SessionMessage): void {
+    if ((m as StoredFacts).isQueuedCommand) {
+      message.metadata = { [STEERED_FLAG]: true };
+      this.entry(at, "work");
+      return;
+    }
     this.close();
     const first = message.parts[0];
     const bash = first?.type === "text" && first.content.startsWith("! ");
-    this.turn = at === null || bash ? null : { message, startedAt: at, last: at, end: "done" };
+    if (at === null || bash || (m as StoredFacts).isCompactSummary) return;
+    this.turn = { message, startedAt: at, last: at, wokenAt: null, end: "done" };
   }
 
-  /** An entry of the open turn. `resumes`: Claude Code itself went on after a wait, which doesn't count as work. */
-  entry(at: number | null, how: EntryKind | null): void {
-    if (!this.turn || !how) return;
-    if (at === null || at < this.turn.last) {
-      this.turn = null;
-      return;
+  entry(at: number | null, kind: EntryKind): void {
+    const t = this.turn;
+    if (!t || kind === "nothing") return;
+    if (at === null || at < t.last) this.turn = null;
+    else if (kind === "wake") t.wokenAt = at;
+    else {
+      // The time Claude Code lay still before it went on by itself isn't work.
+      if (t.wokenAt !== null) t.startedAt += t.wokenAt - t.last;
+      t.wokenAt = null;
+      t.last = at;
+      t.end = kind === "work" ? "done" : kind;
     }
-    if (how.resumes) this.turn.startedAt += at - this.turn.last;
-    this.turn.last = at;
-    this.turn.end = how.end ?? "done";
   }
 
   close(): void {
@@ -203,20 +236,6 @@ class StoredTurns {
     if (!t || t.last === t.startedAt) return;
     t.message.metadata = { [TURN_FLAG]: { startedAt: t.startedAt, endedAt: t.last, end: t.end } satisfies TurnInfo };
   }
-}
-
-type EntryKind = { resumes?: boolean; end?: TurnEnd };
-
-/** What a user entry without words of the user's says about the turn: they stopped it, a tool answered, or a wake-up. */
-function userEntryKind(blocks: Block[]): EntryKind {
-  if (blocks.some((b) => typeof b.text === "string" && INTERRUPTED.test(b.text.trim()))) return { end: "stopped" };
-  return { resumes: !blocks.some((b) => b.type === "tool_result") };
-}
-
-/** What Claude's entry says about the turn; null for a line Claude Code wrote itself that isn't an API error. */
-function assistantEntryKind(m: SessionMessage, blocks: Block[]): EntryKind | null {
-  if ((m.message as { model?: unknown } | undefined)?.model !== SYNTHETIC) return {};
-  return blocks.some((b) => typeof b.text === "string" && b.text.startsWith("API Error")) ? { end: "error" } : null;
 }
 
 /**
@@ -237,7 +256,7 @@ export function toUIMessages(msgs: SessionMessage[], limit = MESSAGE_LIMIT): UIM
       if (parts.length) {
         const message: UIMessage = { id: m.uuid, role: "user", parts };
         out.push(message);
-        turns.start(message, at);
+        turns.user(message, at, m);
         open = null;
       } else turns.entry(at, userEntryKind(blocks));
     } else if (m.type === "assistant") {

@@ -14,7 +14,7 @@ import {
   sessionTitle,
   toUIMessages,
 } from "../src/history.js";
-import { TURN_FLAG, type TurnInfo } from "../src/protocol.js";
+import { STEERED_FLAG, TURN_FLAG, type TurnInfo } from "../src/protocol.js";
 
 const tempDir = () => mkdtempSync(join(tmpdir(), "core-history-"));
 
@@ -80,10 +80,41 @@ describe("history.ts", () => {
       expect(JSON.stringify(toUIMessages(msgs))).not.toContain("interrupted");
     });
 
-    it("say it broke when the last entry is Claude Code's API error", () => {
-      const broke = at("10:03:00", msg("assistant", "a1", text("API Error: 529 overloaded_error")));
-      (broke.message as { model?: string }).model = "<synthetic>";
-      expect(turnOf([asked, broke])).toMatchObject({ endedAt: ms("10:03:00"), end: "error" });
+    it.each(["API Error: 529 overloaded_error", "You've hit your limit · resets 3pm"])(
+      "say it broke when the last entry is Claude Code's own: %s",
+      (line) => {
+        const broke = at("10:03:00", msg("assistant", "a1", text(line)));
+        (broke.message as { model?: string }).model = "<synthetic>";
+        expect(turnOf([asked, broke])).toMatchObject({ endedAt: ms("10:03:00"), end: "error" });
+      },
+    );
+
+    it("stay as they were when only a slash command ran afterwards", () => {
+      const stopped = [
+        asked,
+        at("10:02:00", msg("user", "x", text("[Request interrupted by user]"))),
+        at("11:00:00", msg("user", "c", "<command-name>/cost</command-name>")),
+        at("11:00:00", msg("user", "o", "<local-command-stdout>$1</local-command-stdout>")),
+      ];
+      expect(turnOf(stopped)).toEqual({ startedAt: ms("10:00:00"), endedAt: ms("10:02:00"), end: "stopped" });
+    });
+
+    it("run on past a message sent into the turn, which is marked as one", () => {
+      const steered = { ...at("10:03:00", msg("user", "s", "Also the tests")), isQueuedCommand: true };
+      const last = at("10:10:00", msg("assistant", "a2", text("Both done")));
+      const users = toUIMessages([asked, steered, last]).filter((m) => m.role === "user");
+      expect(users.map((m) => m.metadata)).toEqual([
+        { [TURN_FLAG]: { startedAt: ms("10:00:00"), endedAt: ms("10:10:00"), end: "done" } },
+        { [STEERED_FLAG]: true },
+      ]);
+    });
+
+    it("are left out when compacting took the turn's start", () => {
+      const summary = {
+        ...at("10:40:00", msg("user", "s", "This session is being continued")),
+        isCompactSummary: true,
+      };
+      expect(turnOf([summary, at("10:45:00", msg("assistant", "a1", text("Done")))])).toBeUndefined();
     });
 
     it("don't count the wait before Claude Code went on by itself", () => {

@@ -58,13 +58,16 @@ export class Transcript {
     this.flag(id, TURN_FLAG, { startedAt: at } satisfies TurnInfo);
   }
 
-  /** Claude Code goes on without a new message: the newest turn runs again. Its message's id, or null without one. */
+  /**
+   * Claude Code goes on without a new message: the turn at the end of the chat, where its words land, runs again. That
+   * is a `! <cmd>` run's when one came after Claude's last turn. Its message's id, or null without one.
+   */
   resumeTurn(at: number): string | null {
-    const last = this.proc.getMessages().findLast((m) => m.metadata?.[TURN_FLAG]);
-    const info = last?.metadata?.[TURN_FLAG] as TurnInfo | undefined;
-    if (!last || !info) return null;
-    const { startedAt, endedAt } = info;
-    this.startTurn(last.id, endedAt === undefined ? startedAt : at - (endedAt - startedAt));
+    const last = this.proc.getMessages().findLast((m) => m.role === "user" && !m.metadata?.[STEERED_FLAG]);
+    if (!last) return null;
+    const info = last.metadata?.[TURN_FLAG] as TurnInfo | undefined;
+    const worked = info?.endedAt === undefined ? 0 : info.endedAt - info.startedAt;
+    this.startTurn(last.id, at - worked);
     return last.id;
   }
 
