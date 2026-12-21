@@ -604,6 +604,18 @@ describe("the window's normal mode", () => {
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "first row" }));
   });
 
+  it("keeps focus on the view when Esc comes before the view draws its message box", async () => {
+    const { rerender } = render(shown("a", null));
+    rerender(shown("b", null));
+    const main = screen.getByRole("main");
+    expect(document.activeElement).toBe(main);
+    fireEvent.keyDown(main, { key: "Escape" });
+    rerender(shown("b", <textarea data-view-focus aria-label="Message Claude" />));
+    await act(() => Promise.resolve());
+    expect(document.activeElement).toBe(main);
+    expect(mode()).toBe("NORMAL");
+  });
+
   it("puts focus in the shown session's pane, not a quiet pane beside it", () => {
     const { rerender } = render(shown("a", null));
     rerender(
