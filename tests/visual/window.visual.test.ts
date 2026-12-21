@@ -537,6 +537,10 @@ describe("a surface in Needs you", () => {
           { id: "b", title: "Path B: merge as pilot, uploads as follow-up" },
           { id: "a", title: "Path A: build uploads in this PR" },
           { id: "f", title: "Adjust to Friday's decision" },
+          {
+            id: "u",
+            title: "Merge feature/uploads-pilot-behind-the-flag-for-the-reviewers-who-asked-for-it-on-friday",
+          },
         ],
         openedAt: now - 3 * 60_000,
       },
@@ -578,7 +582,7 @@ describe("a surface in Needs you", () => {
           };
         }),
       );
-      expect(rows).toEqual(Array(3).fill({ inside: true, onTitleLine: true }));
+      expect(rows).toEqual(Array(4).fill({ inside: true, onTitleLine: true }));
       expect(await spilledButtons(page)).toEqual([]);
       await page.addScriptTag({ content: axe.source });
       const results = (await page.evaluate("axe.run(document)")) as axe.AxeResults;
