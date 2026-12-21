@@ -172,6 +172,68 @@ describe("SurfaceRenderer", () => {
     expect(container.querySelector('[data-node-id="t2"]')?.getAttribute("data-diff")).toBe("added");
   });
 
+  describe("a revision whose bound $data changed", () => {
+    const v1 = parseAndValidateSurface(`surface "snip" title="Snip" wait=true {
+      code id="changed" lang=ts value=$data.changed
+      code id="same" lang=ts value=$data.same
+      each in=$data.rows { text id="row" $item.name }
+      vstack id="alerts" { when "$data.errors > 0" { text "Has errors" } }
+    }`).surface!;
+    const v2 = parseAndValidateSurface(`surface "snip-v2" title="Snip" replaces="snip" wait=true {
+      code id="changed" lang=ts value=$data.changed
+      code id="same" lang=ts value=$data.same
+      each in=$data.rows { text id="row" $item.name }
+      vstack id="alerts" { when "$data.errors > 0" { text "Has errors" } }
+    }`).surface!;
+    const previousData = { changed: "const a = 1;", same: "const b = 2;", rows: [{ name: "one" }], errors: 3 };
+    const data = { changed: "const a = 2;", same: "const b = 2;", rows: [{ name: "uno" }], errors: 0 };
+
+    it("marks a node changed in Diff when the data it shows changed, and not when it didn't", () => {
+      const { container } = render(
+        <SurfaceRenderer surface={v2} data={data} previousSurface={v1} previousData={previousData} />,
+      );
+      fireEvent.click(screen.getByRole("button", { name: "Diff" }));
+      const diffOf = (id: string) => container.querySelector(`[data-node-id="${id}"]`)?.getAttribute("data-diff");
+      expect(diffOf("changed")).toBe("changed");
+      expect(diffOf("same")).toBeNull();
+      expect(diffOf("row")).toBe("changed");
+    });
+
+    it("shows the previous data in Previous", () => {
+      render(<SurfaceRenderer surface={v2} data={data} previousSurface={v1} previousData={previousData} />);
+      fireEvent.click(screen.getByRole("button", { name: "Previous" }));
+      expect(screen.getByText("one")).toBeTruthy();
+      expect(screen.queryByText("uno")).toBeNull();
+    });
+
+    it("says Changed for a comment on a node whose data changed", () => {
+      const previousReply = {
+        surfaceId: "snip",
+        comments: [
+          { target: "changed:1", note: "Bump it" },
+          { target: "same", note: "Fine" },
+          { target: "alerts", note: "Fix the errors" },
+        ],
+      };
+      render(
+        <SurfaceRenderer
+          surface={v2}
+          data={data}
+          previousSurface={v1}
+          previousData={previousData}
+          previousReply={previousReply}
+          onReply={vi.fn()}
+        />,
+      );
+      const summary = screen.getByRole("region", { name: "Your reply to snip" });
+      expect(
+        within(summary)
+          .getAllByRole("listitem")
+          .map((li) => li.textContent),
+      ).toEqual(["@changed:1Bump itChanged", "@sameFineNot changed", "@alertsFix the errorsChanged"]);
+    });
+  });
+
   describe("a revision with the user's reply to the surface it replaces", () => {
     const v1 = parseAndValidateSurface(`surface "card" title="Card" wait=true {
       tokens {
@@ -381,6 +443,50 @@ const c = a + b;
     fireEvent.click(screen.getByRole("button", { name: /^Send/i }));
 
     expect(onReply.mock.calls[0]?.[1]).toContain('comment @snip:2 "Name it total"');
+  });
+
+  it("gives each item inside each its own comment target, for the node and its lines", () => {
+    const onReply = vi.fn();
+    const dsl = `
+      surface "files" title="Files" slot=stage wait=true {
+        each in=$data.files {
+          code id="snippet" file=$item.path value=$item.body
+        }
+      }
+    `;
+    const files = [
+      { path: "src/a.ts", body: "const a = 1;\nconst b = 2;" },
+      { path: "src/b.ts", body: "const c = 3;\nconst d = 4;" },
+    ];
+    render(<SurfaceRenderer dsl={dsl} data={{ files }} onReply={onReply} />);
+
+    fireEvent.click(screen.getByRole("button", { name: /^Comment/i }));
+    const [, secondPin] = screen.getAllByRole("button", { name: /^Comment on snippet/ });
+    fireEvent.click(secondPin as HTMLElement);
+    fireEvent.change(screen.getByLabelText("Comment note for snippet[1]"), { target: { value: "Wrong file" } });
+    const [firstLine2] = screen.getAllByRole("button", { name: "Comment on line 2" });
+    fireEvent.click(firstLine2 as HTMLElement);
+    fireEvent.change(screen.getByLabelText("Comment note for snippet[0]:2"), { target: { value: "Name it total" } });
+    fireEvent.click(screen.getByRole("button", { name: /^Send/i }));
+
+    expect(onReply.mock.calls[0]?.[0].comments).toEqual([
+      { target: "snippet[1]", note: "Wrong file" },
+      { target: "snippet[0]:2", note: "Name it total" },
+    ]);
+    expect(onReply.mock.calls[0]?.[1]).toContain('comment @snippet[1] "Wrong file"');
+  });
+
+  it("names an item inside nested each loops by both indexes", () => {
+    const dsl = `
+      surface "groups" title="Groups" wait=true {
+        each in=$data.groups { each in=$item { text id="name" $item } }
+      }
+    `;
+    render(<SurfaceRenderer dsl={dsl} data={{ groups: [["a"], ["b", "c"]] }} onReply={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: /^Comment/i }));
+    expect(
+      screen.getAllByRole("button", { name: /^Comment on name/ }).map((b) => b.getAttribute("aria-label")),
+    ).toEqual(["Comment on name[0][0]", "Comment on name[1][0]", "Comment on name[1][1]"]);
   });
 
   it("shows a list or object bound to a code body as its JSON", () => {

@@ -450,8 +450,9 @@ function nameIn(sessions: readonly SessionSnapshot[], id: string): string {
 }
 
 /** The `?` sheet's scope for the view behind it: its keys first. */
-function scopeOf(selected: string | null, session: string | null, reviewing: boolean): ShortcutScope {
+function scopeOf(selected: string | null, session: string | null, reviewing: boolean, pull: boolean): ShortcutScope {
   if (selected === NEEDS_YOU) return "Needs you";
+  if (selected === PULLS && pull) return "Pull request review";
   if (session === null) return "Everywhere";
   return reviewing ? "Screen and changes" : "Session";
 }
@@ -950,11 +951,10 @@ function App({ views }: { views: SessionViews }) {
   const started = (id: string, firstMessage: string) => {
     setStarting(false);
     setPicked(id);
-    try {
-      if (firstMessage) views.send(id, firstMessage);
-    } catch (err) {
+    if (!firstMessage) return;
+    views.sendFirst(id, firstMessage).catch((err: unknown) => {
       setNotice(`The first message wasn't sent: ${errorText(err)}`);
-    }
+    });
   };
   const host = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -1257,7 +1257,7 @@ function App({ views }: { views: SessionViews }) {
       <Overlays
         open={overlay}
         keys={vim.keys}
-        scope={scopeOf(selected, session, reviewing)}
+        scope={scopeOf(selected, session, reviewing, pullOpen !== null)}
         onClose={() => setOverlay(null)}
         onError={setNotice}
         palette={{

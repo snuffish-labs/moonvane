@@ -1283,6 +1283,7 @@ export async function retry<T>(fn: () => Promise<T>, tries = 3): Promise<T> {
         />
         <SurfaceRenderer
           previousSurface={GALLERY_PREV_REVISION}
+          previousData={{ usage: [12, 19, 25, 22, 28] }}
           previousReply={GALLERY_PREV_REPLY}
           data={{ usage: [12, 19, 25, 22, 34, 41] }}
           dsl={`
@@ -1323,10 +1324,11 @@ const GALLERY_PREV_REVISION = parseAndValidateSurface(`
   surface "billing-v1" title="Usage card revision" slot=stage wait=true {
     frame kit=kladler width=360 {
       card id="usage-card" title="Usage" subtitle="Synced 5m ago" editable=true {
-        badge id="legacy-beta" "Beta" tone=warn
         text id="usage-note" "Double-click to edit copy." role=muted editable=true
+        sparkline id="usage-spark" values=$data.usage label="Requests (k)" kind=bar
         hstack gap=sm {
           button id="usage-cta" label="Configure cap" variant=primary editable=true on-click=emit("set-cap")
+          badge id="legacy-beta" "Beta" tone=warn
         }
       }
     }
@@ -1469,19 +1471,22 @@ function GalleryNativeSession() {
     return c;
   });
 
+  // The window gives a session view its height; the gallery has to, or the stacked chat and stage collapse.
   return (
-    <SessionView
-      sessionId="gallery-s1"
-      client={client}
-      onReview={() => undefined}
-      onOpenHandoff={() => undefined}
-      askPhase={async () => ""}
-      watchPhases={() => () => undefined}
-      onWriteHandoff={() => undefined}
-      onItsOwn={false}
-      onStop={() => undefined}
-      onOpenFile={() => undefined}
-    />
+    <div className="gallery-session">
+      <SessionView
+        sessionId="gallery-s1"
+        client={client}
+        onReview={() => undefined}
+        onOpenHandoff={() => undefined}
+        askPhase={async () => ""}
+        watchPhases={() => () => undefined}
+        onWriteHandoff={() => undefined}
+        onItsOwn={false}
+        onStop={() => undefined}
+        onOpenFile={() => undefined}
+      />
+    </div>
   );
 }
 

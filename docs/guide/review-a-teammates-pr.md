@@ -59,7 +59,7 @@ its files.
 
 1. Read each file and press V to mark it viewed. Generated files, such as migrations and lock files, wait folded in the
    **Generated** group at the end of the list, start folded in the diffs, and leave the viewed count
-   ([decision 0036](../decisions/0036-generated-files.md)).
+   ([decision 0037](../decisions/0037-generated-files.md)).
 2. Claude's suggested comments show under their lines as dashed drafts. Press N for the next one, then A to add it to
    your review, E to edit it first, or X to discard it.
 3. To write your own comment, press **+** beside a line. Teammates' threads show under their lines too.
@@ -70,6 +70,9 @@ The header shows how far through you are: how many files you have viewed and, wh
 chapters, about how many minutes are left in the chapters you haven't finished.
 
 Your drafts stay in Klådler until you post them, even after a restart. Nobody else sees them.
+
+The foot of the review lists the keys for what has the focus, at most six: a suggestion's A, E, X and N, a line's
+↵ to comment, the walkthrough's ↵ and V. Press `?` for every key the review answers to.
 
 ## Settle threads
 

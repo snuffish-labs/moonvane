@@ -1,5 +1,6 @@
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vitest/config";
+import { coverage } from "./vitest.coverage.ts";
 
 export default defineConfig({
   // vc's source (in the needs-you tests) runs @kladler/core from its source too, so it needs no build first.
@@ -23,5 +24,6 @@ export default defineConfig({
     // built gallery and a Chromium (`npm run test:visual`).
     exclude: ["tests/smoke/**", "tests/visual/**"],
     environment: "node",
+    coverage: coverage({ lines: 81, statements: 79, functions: 75, branches: 78 }),
   },
 });

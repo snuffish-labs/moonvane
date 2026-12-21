@@ -114,6 +114,8 @@ describe("v1.1 DSL surfaces (interactive visual and axe)", () => {
       // Switch to Diff mode and check diff banner + removed-node listing + axe contrast.
       await surf.getByRole("button", { name: "Diff" }).click();
       expect(await surf.getByText(/Removed:.*@legacy-beta/).isVisible()).toBe(true);
+      // The sparkline's markup is the same in both revisions; only its bound $data.usage changed.
+      expect(await surf.locator('[data-node-id="usage-spark"]').getAttribute("data-diff")).toBe("changed");
       await expectNoSeriousAxe(selector);
       await surf.screenshot({ path: resolve(shots, `surface-rev-diff-${mode}.png`) });
 
@@ -162,6 +164,46 @@ describe("v1.1 DSL surfaces (interactive visual and axe)", () => {
 
       await expectNoSeriousAxe(sessionSelector);
       await session.screenshot({ path: resolve(shots, `surface-session-inline-${mode}.png`) });
+    },
+    30_000,
+  );
+
+  it.each(["mocha", "latte"] as const)(
+    "stacks the chat over the stage below the session view's 780px and puts them side by side above it in %s",
+    async (mode) => {
+      const session = page.locator(`[data-theme="${mode}"] .kd-session-view`);
+      const chat = session.locator(".kd-session-chat");
+      const stage = session.locator(".kd-session-stage-pane");
+      const before = await session.getAttribute("style");
+      // Out of the gallery's half-page column, so the view is as wide as each case sets it.
+      const sizeTo = (width: number) =>
+        session.evaluate((el: HTMLElement, w) => {
+          Object.assign(el.style, {
+            position: "fixed",
+            left: "0",
+            top: "0",
+            zIndex: "1",
+            width: `${w}px`,
+            height: "640px",
+          });
+        }, width);
+
+      await sizeTo(700);
+      const [chatNarrow, stageNarrow] = await Promise.all([chat.boundingBox(), stage.boundingBox()]);
+      expect(chatNarrow?.width).toBe(700);
+      expect(stageNarrow?.width).toBe(700);
+      expect(stageNarrow?.y).toBe((chatNarrow?.y ?? 0) + (chatNarrow?.height ?? 0));
+      expect(await session.locator(".kd-session-splitter").isVisible()).toBe(false);
+      await session.screenshot({ path: resolve(shots, `session-700-${mode}.png`) });
+
+      await sizeTo(1000);
+      const [chatWide, stageWide] = await Promise.all([chat.boundingBox(), stage.boundingBox()]);
+      expect(stageWide?.y).toBe(chatWide?.y);
+      expect(stageWide?.x).toBeGreaterThan((chatWide?.x ?? 0) + (chatWide?.width ?? 0));
+      expect(await session.locator(".kd-session-splitter").isVisible()).toBe(true);
+      await session.screenshot({ path: resolve(shots, `session-1000-${mode}.png`) });
+
+      await session.evaluate((el: HTMLElement, style) => el.setAttribute("style", style ?? ""), before);
     },
     30_000,
   );
