@@ -865,7 +865,7 @@ Bigger bets ([#754](https://github.com/snuffish-labs/moonvane/issues/754)):
 
 - ✓ **RX16.** An overview ruler beside the diffs ([#756](https://github.com/snuffish-labs/moonvane/issues/756)).
 
-- **RX17.** Suggested changes as mini diffs ([#757](https://github.com/snuffish-labs/moonvane/issues/757)).
+- ✓ **RX17.** Suggested changes as mini diffs ([#757](https://github.com/snuffish-labs/moonvane/issues/757)).
 
 - **RX18.** Peek a definition ([#758](https://github.com/snuffish-labs/moonvane/issues/758)).
 
@@ -895,7 +895,7 @@ reads itself, without a turn for Claude ([decision 0045](../decisions/0045-surfa
 
 - ✓ **LF3.** Azure DevOps pull request checks feed ([#916](https://github.com/snuffish-labs/moonvane/issues/916)).
 
-- **LF4.** Background task feed ([#917](https://github.com/snuffish-labs/moonvane/issues/917)).
+- ✓ **LF4.** Background task feed ([#917](https://github.com/snuffish-labs/moonvane/issues/917)).
 
 ## CM · Right-click menus
 
@@ -928,7 +928,7 @@ Two sides* ([decision 0046](../decisions/0046-chat-in-two-sides.md)); tracking i
 - ✓ **CT0.** Decide and plan: decision 0046, this section, the glossary's words and the board renders
   ([#936](https://github.com/snuffish-labs/moonvane/issues/936)).
 
-- **CT1.** Know when each turn started and how it ended
+- ✓ **CT1.** Know when each turn started and how it ended
   ([#937](https://github.com/snuffish-labs/moonvane/issues/937)).
 
 - **CT2.** Lay the chat out in two sides

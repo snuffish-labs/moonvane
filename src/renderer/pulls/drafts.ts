@@ -2,7 +2,7 @@
 // loses none (docs/design/README.md: drafts are never lost). Only you see them until Post sends them.
 
 import type { PostSettle } from "@moonvane/azure-devops/protocol";
-import { type DraftComment, isEnd } from "../review/comments.js";
+import { type DraftComment, isBefore, isEnd } from "../review/comments.js";
 
 /**
  * A draft with the source commit it was written on: after a push its line may hold other code. With `thread`, it is a
@@ -21,6 +21,7 @@ const isDraft = (v: unknown): v is PullDraft => {
     isEnd(d.end, d.line) &&
     typeof d.removed === "boolean" &&
     typeof d.text === "string" &&
+    isBefore(d.before) &&
     (typeof d.head === "string" || d.head === null) &&
     (d.thread === undefined || typeof d.thread === "number")
   );

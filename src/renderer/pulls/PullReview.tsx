@@ -20,9 +20,16 @@ import { Kbd } from "../../ui/components/Kbd.js";
 import { Spark } from "../../ui/components/Spark.js";
 import { CommentMarkdown, type OpenFileHandler } from "../chat/Markdown.js";
 import { isMac, modKey, typing } from "../keys.js";
-import { lastLine, linesOf, type Spot } from "../review/comments.js";
+import { lastLine, linesOf, type Spot, suggestionOf } from "../review/comments.js";
 import { generatedLast, isGenerated } from "../review/generated.js";
-import { type FileDiffHandle, FileDiffView, isChanged, isViewed, type Viewed } from "../review/ReviewView.js";
+import {
+  type FileDiffHandle,
+  FileDiffView,
+  isChanged,
+  isViewed,
+  SuggestedChange,
+  type Viewed,
+} from "../review/ReviewView.js";
 import { WithRuler } from "../review/Ruler.js";
 import { backToWriting, commentOnSelection } from "../review/range.js";
 import type { RulerNote } from "../review/ruler-marks.js";
@@ -183,12 +190,15 @@ function Thread({
   thread,
   now,
   where,
+  before = null,
   replies,
   onOpenFile,
 }: {
   thread: PullThread;
   now: number;
   where?: string | null;
+  /** The lines the thread is on as the diff shows them, for a suggested change in it; null where they aren't known. */
+  before?: string[] | null;
   replies: Replies;
   onOpenFile?: OpenFileHandler | undefined;
 }) {
@@ -212,7 +222,7 @@ function Thread({
               </span>
             )}
           </header>
-          <CommentMarkdown source={c.text} onOpenFile={onOpenFile} />
+          <SaidText text={c.text} before={before} onOpenFile={onOpenFile} />
         </article>
       ))}
       {replies.drafts.map((d) => (
@@ -235,6 +245,18 @@ function Thread({
         </span>
       )}
     </section>
+  );
+}
+
+/** A teammate's comment, with a suggested change in it as a mini diff, as your own drafts show one (RX17). */
+function SaidText(props: { text: string; before: string[] | null; onOpenFile?: OpenFileHandler | undefined }) {
+  const suggested = suggestionOf(props.text);
+  if (!suggested) return <CommentMarkdown source={props.text} onOpenFile={props.onOpenFile} />;
+  return (
+    <>
+      {suggested.prose && <CommentMarkdown source={suggested.prose} onOpenFile={props.onOpenFile} />}
+      <SuggestedChange before={props.before} after={suggested.after} />
+    </>
   );
 }
 
@@ -538,13 +560,20 @@ export function PullReview({
     ...drafts.filter((d) => d.thread === undefined && d.head === head).map((d) => ({ ...d, kind: "draft" as const })),
   ];
   const openMarkdownFile = openWithError(openInCheckout, setDraftError);
-  const notesAt = (spot: Spot) => (
+  const notesAt = (spot: Spot, linesAt: (from: number, to: number) => string[] | null) => (
     <>
       {narrow
         .inline(all)
         .filter((t) => underOf(t) === spotKey(spot.path, spot.line, spot.removed))
         .map((t) => (
-          <Thread key={t.id} thread={t} now={now} replies={repliesOf(t)} onOpenFile={openMarkdownFile} />
+          <Thread
+            key={t.id}
+            thread={t}
+            now={now}
+            before={t.line && !t.removed ? linesAt(t.from ?? t.line, t.line) : null}
+            replies={repliesOf(t)}
+            onOpenFile={openMarkdownFile}
+          />
         ))}
       {suggestions.inline(spot)}
     </>
@@ -851,6 +880,7 @@ export function PullReview({
                         setWriteSpot(null);
                       },
                       onDiscard: (d) => setDrafts(drafts.filter((x) => x !== d)),
+                      suggestedNote: "the author can apply it in Azure DevOps",
                     }}
                     {...(openInCheckout ? { onOpen: (line: number | null) => openInCheckout(f.path, line) } : {})}
                     split={split}

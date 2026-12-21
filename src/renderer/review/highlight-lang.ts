@@ -3,8 +3,9 @@
 
 import type { CodeRole } from "../../ui/components/Diff.js";
 
-/** A run of text with its colour role; `decl` marks the name a declaration gives (a class's, a method's). */
-export type Token = { text: string; role?: CodeRole; decl?: true };
+/** A run of text with its colour role; `decl` marks the name a declaration gives (a class's, a method's), or `maybe`
+ * one the C# grammar scopes alike in a call. */
+export type Token = { text: string; role?: CodeRole; decl?: true | "maybe" };
 
 const EXTENSIONS: Record<string, string> = {
   ts: "typescript",

@@ -126,6 +126,7 @@ export {
   EMPTY_USAGE,
   NOTICE_FLAG,
   SEARCH_MIN,
+  STEERED_FLAG,
   surfaceActionMsgOf,
   surfaceReplyMsgOf,
 } from "./protocol.js";

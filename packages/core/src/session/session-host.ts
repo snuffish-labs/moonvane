@@ -256,6 +256,7 @@ function createSessionAgent(
       onCommands: (commands) => hub.setCommands(commands),
       onSubagent: (subagent) => hub.setSubagent(subagent),
       onSubagentCall: (toolUseId, taskId) => hub.recordSubagentCall(toolUseId, taskId),
+      onBackgroundTasks: (tasks) => hub.setBackgroundTasks(tasks),
     },
   );
 }

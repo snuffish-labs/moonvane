@@ -148,6 +148,12 @@ the page itself (`KnownFolders` in `src/shell.ts`): one from the folder picker, 
 one from History or a session's own. Any other path is refused, even one that exists, so a compromised page can't
 point Claude at an arbitrary folder.
 
+**Turns.** `SessionHub` writes when a turn started and how it ended (done, stopped or an error) on the user's message
+that asked for it (`TURN_FLAG` in `@moonvane/core/protocol`), so every tab, a rewind and a window opened later read the
+same. When Claude Code goes on by itself, the last turn runs again and the time it lay still isn't counted. A resumed
+session's turns get theirs from the times in Claude Code's transcript (`toUIMessages` in core's `history.ts`); one
+without times gets none.
+
 ### The session port
 
 The page talks to a session over a `MessageChannelMain` port, not a socket. The page asks with `moonvane.connect(id)`;
@@ -186,7 +192,7 @@ answered pills once resolved. `SessionHub` appends surface snapshots and outcome
 `~/.moonvane/surfaces/<sessionId>.jsonl` so reopening a session or inspecting History replays past surfaces natively. A
 surface can name feeds, such as `git.status`, that the session host reads on a timer and pushes into its data without a
 turn for Claude ([decision 0045](decisions/0045-surface-feeds.md)). For `azdo.prChecks` it asks main, which answers from
-the PR inbox.
+the PR inbox. `process.task` shows the background tasks Claude Code reports to the session host.
 
 **Isolation.** Every window has `contextIsolation`, `sandbox` and no Node; the preload (`src/preload.cts`) exposes a
 typed bridge, and main answers each channel only for the frame and page it belongs to. Top-level navigation stays on

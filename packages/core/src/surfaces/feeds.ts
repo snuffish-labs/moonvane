@@ -2,6 +2,7 @@
 // with no turn for Claude ([decision 0045](../../../../docs/decisions/0045-surface-feeds.md)).
 
 import type { FeedName, JsonValue } from "@moonvane/dsl";
+import type { BackgroundTask } from "../background-tasks.js";
 import type { Clock } from "../lifecycle.js";
 import type { FeedMsg, MainFeed } from "../protocol.js";
 import { gitDiffStat, gitStatus } from "./git-feeds.js";
@@ -47,14 +48,21 @@ export class MainFeeds {
   }
 }
 
-const READERS: Record<FeedName, (cwd: string, main: MainFeeds) => Promise<JsonValue>> = {
-  "git.status": gitStatus,
-  "git.diffStat": gitDiffStat,
-  "azdo.prChecks": (_cwd, main) => main.read("azdo.prChecks"),
+/** Where the feeds read from: the session's folder, main, and what Claude Code says runs in the background. */
+type FeedSources = { cwd: string; main: MainFeeds; tasks: readonly BackgroundTask[] };
+
+const READERS: Record<FeedName, (from: FeedSources) => Promise<JsonValue>> = {
+  "git.status": ({ cwd }) => gitStatus(cwd),
+  "git.diffStat": ({ cwd }) => gitDiffStat(cwd),
+  "azdo.prChecks": ({ main }) => main.read("azdo.prChecks"),
+  "process.task": async ({ tasks }) => ({
+    running: tasks.filter((t) => t.status === "running").length,
+    tasks: [...tasks],
+  }),
 };
 
-export function readFeed(name: FeedName, cwd: string, main: MainFeeds): Promise<JsonValue> {
-  return READERS[name](cwd, main);
+export function readFeed(name: FeedName, from: FeedSources): Promise<JsonValue> {
+  return READERS[name](from);
 }
 
 export type SurfaceFeedsOptions = {

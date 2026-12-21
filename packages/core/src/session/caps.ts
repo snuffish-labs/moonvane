@@ -1,12 +1,12 @@
 // Input validation caps for chat text, tool results, and pasted images.
 
-import { IMAGE_CAPS, IMAGE_TYPES, type ImageInput } from "../protocol.js";
+import { IMAGE_CAPS, IMAGE_TYPES, type ImageInput, MESSAGE_CHARS } from "../protocol.js";
 
 export const SESSION_CAPS = {
   /** Max size of one JSON frame over a renderer tab port (5 MB, covering pasted images). */
   tabMessage: 5_000_000,
   /** Max size of a single chat message or bash output. */
-  message: 20_000,
+  message: MESSAGE_CHARS,
   /** Max size of a single tool result broadcast to tabs. */
   value: 20_000,
   images: IMAGE_CAPS.images,

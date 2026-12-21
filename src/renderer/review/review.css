@@ -523,6 +523,47 @@
   font-size: var(--text-sm);
   white-space: pre-wrap;
 }
+/* A suggested change (RX17): a mini diff under the comment's words, its lines tinted and signed as the diff's are. */
+.kd-suggested {
+  margin: 0;
+  border: var(--rule) solid var(--line);
+  border-radius: var(--radius-1);
+  overflow: hidden;
+  font: var(--text-sm) / var(--leading-sm) var(--font-mono);
+}
+.kd-suggested-head {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-half) var(--space-2);
+  border-bottom: var(--rule) solid var(--line);
+  color: var(--fg-2);
+  font: 600 var(--text-xs) / var(--leading-xs) var(--font-ui);
+}
+.kd-suggested-head span + span {
+  font-weight: 400;
+}
+.kd-suggested-line {
+  padding: 0 var(--space-2);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.kd-suggested-line[data-kind="del"] {
+  background: var(--error-surface);
+}
+.kd-suggested-line[data-kind="add"] {
+  background: var(--done-surface);
+}
+.kd-suggested-sign {
+  display: inline-block;
+  width: 2ch;
+}
+[data-kind="del"] > .kd-suggested-sign {
+  color: var(--error);
+}
+[data-kind="add"] > .kd-suggested-sign {
+  color: var(--done);
+}
 .kd-review-box-actions {
   display: flex;
   justify-content: flex-end;

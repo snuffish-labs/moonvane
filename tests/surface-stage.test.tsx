@@ -824,6 +824,34 @@ describe("SurfaceStage, InlineSurfaceList, and the session view", () => {
     expect((await screen.findByRole("alert")).textContent).toBe("Couldn't save the template: The disk is full");
   });
 
+  it("asks for one new session that shows the surface, fenced past any backticks in it", async () => {
+    const store = new SurfaceStore();
+    const item = makeItem('surface "s" wait=false { text "Run ```npm test``` for $data.n" }', { n: 2 });
+    store.applyChunk({ type: "CUSTOM", name: SURFACE_EVENTS.OPEN, value: item, timestamp: 1 });
+    let started = () => {};
+    const onReopen = vi.fn((_message: string) => new Promise<void>((done) => (started = done)));
+    render(<SurfaceStage store={store} onReopen={onReopen} onReply={() => undefined} onAction={() => undefined} />);
+    const open = () => screen.getByRole("button", { name: "Open in a new session" });
+    fireEvent.click(open());
+    fireEvent.click(open());
+    await act(async () => started());
+    expect(onReopen).toHaveBeenCalledTimes(1);
+    const message = onReopen.mock.calls[0]?.[0];
+    expect(message).toContain("pass that along");
+    expect(message).toMatch(/\n````kdl\n# \$data: \{"n":2\}\nsurface "s" [\s\S]*\n````$/);
+  });
+
+  it("says a surface is too large to open in a new session, and starts none", async () => {
+    const store = new SurfaceStore();
+    const item = makeItem('surface "s" wait=false { text "Big" }', { rows: "x".repeat(20_000) });
+    store.applyChunk({ type: "CUSTOM", name: SURFACE_EVENTS.OPEN, value: item, timestamp: 1 });
+    const onReopen = vi.fn(async () => {});
+    render(<SurfaceStage store={store} onReopen={onReopen} onReply={() => undefined} onAction={() => undefined} />);
+    fireEvent.click(screen.getByRole("button", { name: "Open in a new session" }));
+    expect((await screen.findByRole("alert")).textContent).toMatch(/too large for one message\. Save it as a template/);
+    expect(onReopen).not.toHaveBeenCalled();
+  });
+
   describe("the divider between the primary surface and the expanded pinned dock", () => {
     function docked() {
       const store = new SurfaceStore();

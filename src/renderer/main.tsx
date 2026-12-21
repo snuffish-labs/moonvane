@@ -355,13 +355,22 @@ function useSelected(
   return [selected, setPicked];
 }
 
-/** History's "This project": the folder of the session shown last, while it is still in the window. */
-function useLastFolder(selected: string | null, sessions: readonly SessionSnapshot[]): string | null {
+/**
+ * The session shown last, while it is still in the window: its folder is History's "This project", and while it runs, a
+ * past surface can be opened in it.
+ */
+function useLastSession(selected: string | null, views: SessionViews, show: (id: string) => void) {
   const [last, setLast] = useState<string | null>(null);
   useEffect(() => {
     if (selected !== null && !ownView(selected)) setLast(selected);
   }, [selected]);
-  return sessions.find((s) => s.info.id === last)?.info.cwd ?? null;
+  const info = views.getSnapshot().find((s) => s.info.id === last)?.info;
+  if (!info) return { folder: null, running: undefined };
+  const open = async (message: string) => {
+    views.sendChat(info.id, message);
+    show(info.id);
+  };
+  return { folder: info.cwd, running: info.state === "running" ? { name: nameOf(info), open } : undefined };
 }
 
 /** The sessions shown, most recent first, so the palette can offer the one shown before this one first. */
@@ -776,7 +785,7 @@ function App({ views }: { views: SessionViews }) {
       }),
     [setShown, setNotice],
   );
-  const project = useLastFolder(selected, sessions);
+  const last = useLastSession(selected, views, setPicked);
   const visited = useVisited(selected);
   const queue = useQueue();
   const earlier = useEarlier();
@@ -917,6 +926,9 @@ function App({ views }: { views: SessionViews }) {
   const startHandoff = useRef(handOff.start);
   startHandoff.current = handOff.start;
   useEffect(() => views.onWriteHandoff((id) => startHandoff.current(id)), [views]);
+  const reopenSurface = useRef<(cwd: string, message: string) => Promise<void>>(async () => undefined);
+  reopenSurface.current = async (cwd, message) => started(await bridge().start(cwd), message);
+  useEffect(() => views.onReopenSurface((cwd, message) => reopenSurface.current(cwd, message)), [views]);
   // What follows a phase's end (HO4b), with the window as it is when main decides it.
   const phaseNext = useRef<(next: PhaseNext) => void>(() => undefined);
   phaseNext.current = (next) => afterPhase(next, { views, handOff, started, notice: setNotice });
@@ -1102,7 +1114,9 @@ function App({ views }: { views: SessionViews }) {
             handoff={bridge().handoff}
             mac={mac}
             now={now}
-            project={project}
+            project={last.folder}
+            last={last.running}
+            start={(cwd) => bridge().start(cwd)}
             onReopened={(id, message) => (message ? started(id, message) : setPicked(id))}
           />
         </Suspense>

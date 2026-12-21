@@ -10,7 +10,11 @@ import {
   SEARCH_MIN,
   type SessionMatch,
   type SessionPreview,
+  STEERED_FLAG,
   type StoredSession,
+  TURN_FLAG,
+  type TurnEnd,
+  type TurnInfo,
 } from "./protocol.js";
 
 /** Sessions the History panel lists, and the messages a preview or a switch loads. */
@@ -124,6 +128,9 @@ function resultText(content: unknown): string {
 const blocksOf = (content: unknown): Block[] =>
   typeof content === "string" ? [{ type: "text", text: content }] : Array.isArray(content) ? (content as Block[]) : [];
 
+/** What Claude Code writes as the user's message when they stop a turn. */
+const INTERRUPTED = /^\[Request interrupted by user[^\]]*\]$/;
+
 /** One block of a user entry as a part; a tool result goes to `open`, the assistant message that made the call. */
 function userPart(b: Block, open: UIMessage | null): MessagePart | null {
   if (b.type === "tool_result") {
@@ -139,6 +146,7 @@ function userPart(b: Block, open: UIMessage | null): MessagePart | null {
   if (b.type !== "text" || typeof b.text !== "string") return null;
   const bash = BASH_INPUT.exec(b.text);
   if (bash) return { type: "text", content: `! ${unescapeTags(bash[1] ?? "")}` };
+  if (INTERRUPTED.test(b.text.trim())) return null;
   return b.text.trim() && !HARNESS.test(b.text) ? { type: "text", content: b.text } : null;
 }
 
@@ -157,6 +165,79 @@ function assistantPart(b: Block): MessagePart | null {
   };
 }
 
+/** The model Claude Code names on the messages it writes itself, such as an API error. */
+const SYNTHETIC = "<synthetic>";
+
+/** The one line Claude Code writes as Claude that isn't about something going wrong. */
+const NO_RESPONSE = "No response requested.";
+
+/** What the SDK hands over with a stored entry but leaves out of its types. */
+type StoredFacts = { timestamp?: unknown; isCompactSummary?: unknown; isQueuedCommand?: unknown };
+
+function writtenAt(m: SessionMessage): number | null {
+  const at = Date.parse(String((m as StoredFacts).timestamp));
+  return Number.isNaN(at) ? null : at;
+}
+
+/** `wake`: something that may make Claude Code go on by itself, such as a finished background task. */
+type EntryKind = "work" | "wake" | "stopped" | "error" | "nothing";
+
+/** What a user entry without words of the user's says about the turn. */
+function userEntryKind(blocks: Block[]): EntryKind {
+  if (blocks.some((b) => typeof b.text === "string" && INTERRUPTED.test(b.text.trim()))) return "stopped";
+  return blocks.some((b) => b.type === "tool_result") ? "work" : "wake";
+}
+
+/** Claude Code writes an API error, a used-up limit and a failed login as Claude's words, under its own model name. */
+function assistantEntryKind(m: SessionMessage, blocks: Block[]): EntryKind {
+  if ((m.message as { model?: unknown } | undefined)?.model !== SYNTHETIC) return "work";
+  return blocks.some((b) => b.text === NO_RESPONSE) ? "nothing" : "error";
+}
+
+/** How each stored turn went, read from the times of its entries; a turn with an entry without a time gets none. */
+class StoredTurns {
+  private turn: { message: UIMessage; startedAt: number; last: number; wokenAt: number | null; end: TurnEnd } | null =
+    null;
+
+  /**
+   * A user's message starts a turn, unless it was sent into the running one. A `! <cmd>` run asks Claude nothing, and
+   * a compacted turn's start is gone.
+   */
+  user(message: UIMessage, at: number | null, m: SessionMessage): void {
+    if ((m as StoredFacts).isQueuedCommand) {
+      message.metadata = { [STEERED_FLAG]: true };
+      this.entry(at, "work");
+      return;
+    }
+    this.close();
+    const first = message.parts[0];
+    const bash = first?.type === "text" && first.content.startsWith("! ");
+    if (at === null || bash || (m as StoredFacts).isCompactSummary) return;
+    this.turn = { message, startedAt: at, last: at, wokenAt: null, end: "done" };
+  }
+
+  entry(at: number | null, kind: EntryKind): void {
+    const t = this.turn;
+    if (!t || kind === "nothing") return;
+    if (at === null || at < t.last) this.turn = null;
+    else if (kind === "wake") t.wokenAt = at;
+    else {
+      // The time Claude Code lay still before it went on by itself isn't work.
+      if (t.wokenAt !== null) t.startedAt += t.wokenAt - t.last;
+      t.wokenAt = null;
+      t.last = at;
+      t.end = kind === "work" ? "done" : kind;
+    }
+  }
+
+  close(): void {
+    const t = this.turn;
+    this.turn = null;
+    if (!t || t.last === t.startedAt) return;
+    t.message.metadata = { [TURN_FLAG]: { startedAt: t.startedAt, endedAt: t.last, end: t.end } satisfies TurnInfo };
+  }
+}
+
 /**
  * A stored session as the chat's UIMessages: user text, Claude's text, thinking and tool calls with
  * their results. Subagent turns and harness wrappers are left out; images become "[image]";
@@ -165,23 +246,29 @@ function assistantPart(b: Block): MessagePart | null {
 export function toUIMessages(msgs: SessionMessage[], limit = MESSAGE_LIMIT): UIMessage[] {
   const out: UIMessage[] = [];
   let open: UIMessage | null = null;
+  const turns = new StoredTurns();
   for (const m of msgs) {
     if (m.parent_tool_use_id) continue;
+    const at = writtenAt(m);
     const blocks = blocksOf((m.message as { content?: unknown } | undefined)?.content);
     if (m.type === "user") {
       const parts = blocks.flatMap((b) => userPart(b, open) ?? []);
       if (parts.length) {
-        out.push({ id: m.uuid, role: "user", parts });
+        const message: UIMessage = { id: m.uuid, role: "user", parts };
+        out.push(message);
+        turns.user(message, at, m);
         open = null;
-      }
+      } else turns.entry(at, userEntryKind(blocks));
     } else if (m.type === "assistant") {
       if (!open) {
         open = { id: m.uuid, role: "assistant", parts: [] };
         out.push(open);
       }
       open.parts.push(...blocks.flatMap((b) => assistantPart(b) ?? []));
+      turns.entry(at, assistantEntryKind(m, blocks));
     }
   }
+  turns.close();
   const all = out.filter((m) => m.parts.length > 0);
   return all.length > limit ? all.slice(all.length - limit) : all;
 }
