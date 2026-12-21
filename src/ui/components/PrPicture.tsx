@@ -1,16 +1,17 @@
 import type { FirstRead, PictureProp, Scene } from "@moonvane/azure-devops/protocol";
 import type { ReactNode } from "react";
-import { MOON, SPARK_PATH } from "../spark-geometry.js";
+import { CRESCENT_PATH, PIVOT, VANE_PATH } from "../spark-geometry.js";
 
 type Spot = PictureProp["spot"];
 
-/** The still Spark on its halo at the top centre of the 240 × 120 grid, as every scene has it. */
+/** The still Crescent Vane on its halo at the top centre of the 240 × 120 grid, as every scene has it. */
 const TOP = (
   <>
     <circle className="kd-empty-halo" cx={120} cy={24} r={16} />
     <g transform="translate(105 9) scale(0.3)">
-      <path className="kd-spark-star" d={SPARK_PATH} />
-      <circle className="kd-spark-moon" cx={MOON.cx} cy={MOON.cy} r={MOON.r} />
+      <path className="kd-spark-star" d={CRESCENT_PATH} />
+      <path className="kd-spark-moon" d={VANE_PATH} />
+      <circle className="kd-spark-star" cx={PIVOT.cx} cy={PIVOT.cy} r={PIVOT.r} />
     </g>
   </>
 );

@@ -222,11 +222,11 @@
   --z-drop: 10; /* the folder drop frame over the window */
   --z-popover: 20;
 
-  /* Motion: the one-shot fade when a state changes, and the Spark's spinners */
+  /* Motion: the one-shot fade when a state changes, and the Crescent Vane's spinners */
   --motion-state: 200ms;
-  --spin-turn: 4.8s;
+  --spin-turn: 2.8s;
   --spin-twinkle: 1.6s;
-  --spin-orbit: 1.6s;
+  --spin-orbit: 1.8s;
   --spin-breathe: 3.2s;
   --spin-ripple: 1.2s;
 }

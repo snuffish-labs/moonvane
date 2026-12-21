@@ -243,10 +243,10 @@ function GalleryComposer({ start }: { start: string }) {
 
 const spinners: { spinner: Spinner; name: string; use: string }[] = [
   { spinner: "none", name: "Still", use: "Icon, idle" },
-  { spinner: "turn", name: "Turn", use: "Working" },
+  { spinner: "orbit", name: "Moonlit orbit", use: "Working" },
+  { spinner: "turn", name: "Turn", use: "Working, picked" },
   { spinner: "twinkle", name: "Twinkle", use: "Working, picked" },
   { spinner: "arc", name: "Arc", use: "Working, picked" },
-  { spinner: "orbit", name: "Orbit", use: "Working, picked" },
   { spinner: "breathe", name: "Breathe", use: "Launch" },
   { spinner: "ripple", name: "Ripple", use: "Card arrived" },
 ];

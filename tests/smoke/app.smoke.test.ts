@@ -626,8 +626,8 @@ describe("the built app", () => {
     await settings.getByText("Large", { exact: true }).click();
     await expect.poll(() => readFileSync(file, "utf8")).toContain('"textSize": "large"');
     // The working spinner reaches the main window as an attribute its Sparks follow.
-    await settings.getByRole("combobox", { name: "Working spinner" }).selectOption("orbit");
-    await expect.poll(() => page.evaluate("document.documentElement.dataset.workingSpinner")).toBe("orbit");
+    await settings.getByRole("combobox", { name: "Working spinner" }).selectOption("turn");
+    await expect.poll(() => page.evaluate("document.documentElement.dataset.workingSpinner")).toBe("turn");
     expect(
       new Set(
         await app.evaluate(({ BrowserWindow }) =>
