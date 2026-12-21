@@ -47,6 +47,7 @@ the end of the [design base](../design/README.md#decisions-log) instead. How to 
 | [0038. Klådler is renamed MoonVane](0038-rename-to-moonvane.md) | Accepted; its Spark icon clause superseded by 0039 | 2026-12-21 |
 | [0039. Crescent Vane icon and Moonlit Orbit working spinner](0039-crescent-vane-and-moonlit-orbit.md) | Accepted | 2026-12-21 |
 | [0040. Review motions start with a bracket, so chapters move with a double one](0040-review-motions.md) | Accepted | 2026-12-21 |
+| [0041. Shiki colours every line in full, and leaves only very long lines plain](0041-shiki-no-time-limit.md) | Accepted | 2026-12-21 |
 
 ## Adding a record
 
