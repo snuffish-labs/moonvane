@@ -27,7 +27,7 @@ const REPAIR_HINTS: Readonly<Record<string, string>> = {
   "invalid-action": 'Use an action call like `toggle($ui.open)`, `set($ui.tab, "all")`, or `emit("name")`.',
   "invalid-action-target": "Only `$ui.*` state is mutable from UI actions; update `$data.*` via `surface_patch`.",
   "unexpected-children":
-    "Leaf primitives (text, badge, button, table, code, diff, sparkline, recommend, matrix) cannot contain `{ ... }` children.",
+    "Leaf primitives (text, badge, button, table, code, diff, chart, sparkline, recommend, matrix) cannot contain `{ ... }` children.",
   "unterminated-string": 'Close every `"..."` or multiline `"""..."""` string literal.',
   "duplicate-id": "Give each node a unique `id=` within the surface.",
 };

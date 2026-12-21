@@ -144,6 +144,17 @@ export const PRIMITIVE_SPECS: Record<string, PrimitiveSpec> = {
       open: { type: "any" },
     },
   },
+  chart: {
+    props: {
+      kind: { type: "string", enum: ["bar", "line", "area"] },
+      from: { type: "var" },
+      x: { type: "string" },
+      y: { type: "string" },
+      series: { type: "list" },
+      label: { type: "string" },
+    },
+    leaf: true,
+  },
   sparkline: {
     props: {
       values: { type: "any" },
