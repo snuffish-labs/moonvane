@@ -2,7 +2,16 @@
 // in time: the folder as the session found it, as it was when the latest turn started or the user last reviewed it, or
 // where its branch left main.
 
-import { blobLines, branchBase, diffSince, type FileDiff, type Hunk, revertHunk, snapshot } from "@kladler/core/diff";
+import {
+  blobLines,
+  branchBase,
+  diffSince,
+  type FileDiff,
+  type Hunk,
+  revertHunk,
+  snapshot,
+  withGenerated,
+} from "@kladler/core/diff";
 import { sessionEditorLink } from "./editor.js";
 
 /** This turn, Since my review, Whole session, or Branch vs main. */
@@ -82,11 +91,12 @@ export class Reviews {
   async diff(id: string, scope: ReviewScope): Promise<FileDiff[]> {
     const session = this.sessions.get(id);
     if (!session) throw new Error(`No session ${id} to review`);
-    if (scope === "branch") return diffSince(session.cwd, await branchBase(session.cwd));
+    if (scope === "branch")
+      return withGenerated(session.cwd, await diffSince(session.cwd, await branchBase(session.cwd)));
     // Before its first turn or review, This turn and Since my review are everything since the session started.
     const since = { turn: session.turn, review: session.review, session: undefined }[scope];
     const point = await (since ?? session.start);
     if ("error" in point) throw point.error;
-    return diffSince(session.cwd, point.tree);
+    return withGenerated(session.cwd, await diffSince(session.cwd, point.tree));
   }
 }

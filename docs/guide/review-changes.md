@@ -34,7 +34,9 @@ Untracked files count, and your own staging is left alone ([decision 0009](../de
 
 ## Read the files
 
-1. Go through the file list. It counts how many you have viewed.
+1. Go through the file list. It counts how many you have viewed. Generated files, such as migrations and lock files,
+   wait folded in the **Generated** group at its end and don't count
+   ([decision 0037](../decisions/0037-generated-files.md)).
 2. Press V to mark a file viewed. It folds to its header.
 3. Switch between **Unified** and **Split** to read the diff one way or side by side.
 4. Press **Show _n_ unchanged lines** between hunks for more context.
@@ -44,7 +46,7 @@ Untracked files count, and your own staging is left alone ([decision 0009](../de
    and, where its hunk can be reverted, **Revert this change…**, which asks as **Revert hunk** does. With text selected
    in the diff, a right-click gives the system's menu, so its Copy copies the selection.
 
-A file with more than 1,000 changed lines, such as a generated migration, starts folded as _Large diff_. Press
+A file with more than 1,000 changed lines starts folded as _Large diff_, and a generated file as _Generated_. Press
 **Show** to read it.
 
 ## Comment and send
