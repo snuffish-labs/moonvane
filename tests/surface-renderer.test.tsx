@@ -442,6 +442,50 @@ const c = a + b;
     expect(onReply.mock.calls[0]?.[1]).toContain('comment @snip:2 "Name it total"');
   });
 
+  it("gives each item inside each its own comment target, for the node and its lines", () => {
+    const onReply = vi.fn();
+    const dsl = `
+      surface "files" title="Files" slot=stage wait=true {
+        each in=$data.files {
+          code id="snippet" file=$item.path value=$item.body
+        }
+      }
+    `;
+    const files = [
+      { path: "src/a.ts", body: "const a = 1;\nconst b = 2;" },
+      { path: "src/b.ts", body: "const c = 3;\nconst d = 4;" },
+    ];
+    render(<SurfaceRenderer dsl={dsl} data={{ files }} onReply={onReply} />);
+
+    fireEvent.click(screen.getByRole("button", { name: /^Comment/i }));
+    const [, secondPin] = screen.getAllByRole("button", { name: /^Comment on snippet/ });
+    fireEvent.click(secondPin as HTMLElement);
+    fireEvent.change(screen.getByLabelText("Comment note for snippet[1]"), { target: { value: "Wrong file" } });
+    const [firstLine2] = screen.getAllByRole("button", { name: "Comment on line 2" });
+    fireEvent.click(firstLine2 as HTMLElement);
+    fireEvent.change(screen.getByLabelText("Comment note for snippet[0]:2"), { target: { value: "Name it total" } });
+    fireEvent.click(screen.getByRole("button", { name: /^Send/i }));
+
+    expect(onReply.mock.calls[0]?.[0].comments).toEqual([
+      { target: "snippet[1]", note: "Wrong file" },
+      { target: "snippet[0]:2", note: "Name it total" },
+    ]);
+    expect(onReply.mock.calls[0]?.[1]).toContain('comment @snippet[1] "Wrong file"');
+  });
+
+  it("names an item inside nested each loops by both indexes", () => {
+    const dsl = `
+      surface "groups" title="Groups" wait=true {
+        each in=$data.groups { each in=$item { text id="name" $item } }
+      }
+    `;
+    render(<SurfaceRenderer dsl={dsl} data={{ groups: [["a"], ["b", "c"]] }} onReply={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: /^Comment/i }));
+    expect(
+      screen.getAllByRole("button", { name: /^Comment on name/ }).map((b) => b.getAttribute("aria-label")),
+    ).toEqual(["Comment on name[0][0]", "Comment on name[1][0]", "Comment on name[1][1]"]);
+  });
+
   it("shows a list or object bound to a code body as its JSON", () => {
     const dsl = 'surface "bound-json" title="Bound" { code id="cfg" lang=json value=$data.config }';
     const { container } = render(<SurfaceRenderer dsl={dsl} data={{ config: { retries: 3, tags: ["a"] } }} />);
