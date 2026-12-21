@@ -627,7 +627,7 @@ what's focused. Each step is one PR, and its issue's *Depends on* says what come
 
 Next ([#745](https://github.com/snuffish/kladler/issues/745)):
 
-- **RX7.** The file list as a tree by chapter and folder ([#746](https://github.com/snuffish/kladler/issues/746)).
+- ✓ **RX7.** The file list as a tree by chapter and folder ([#746](https://github.com/snuffish/kladler/issues/746)).
 - **RX8.** Go to a file or symbol ([#747](https://github.com/snuffish/kladler/issues/747)).
 - **RX9.** Progress and time left in the header ([#748](https://github.com/snuffish/kladler/issues/748)).
 - **RX10.** Claude's suggestions folded at their line ([#749](https://github.com/snuffish/kladler/issues/749)).
@@ -676,6 +676,19 @@ edge and its reactions to the class's changes.
 - ✓ **AD4.** Operations on one pull request, by pull key ([#562](https://github.com/snuffish/kladler/issues/562)).
 - ✓ **AD5.** Claude's reads of pull requests through the class ([#563](https://github.com/snuffish/kladler/issues/563)).
 - ✓ **AD6.** New reviewer comments through the class ([#564](https://github.com/snuffish/kladler/issues/564)).
+
+## MV · Rename to MoonVane
+
+Asked for by Snuffish on 2026-12-21 in tracking issue [#808](https://github.com/snuffish/kladler/issues/808)
+([decision 0038](../decisions/0038-rename-to-moonvane.md)). Klådler becomes MoonVane: the name, the wordmark and the
+identifiers change, and the Spark and Mocka stay. One lane, in order; each step is one PR. The name on screen
+changes last, in MV4.
+
+- ✓ **MV1.** Decide the rename ([#816](https://github.com/snuffish/kladler/issues/816)).
+- **MV2.** The packages, the CLI, the env vars and the preload bridge ([#817](https://github.com/snuffish/kladler/issues/817)).
+- **MV3.** Package as MoonVane and move the profile folder once ([#818](https://github.com/snuffish/kladler/issues/818)).
+- **MV4.** Say MoonVane in the app and the docs ([#819](https://github.com/snuffish/kladler/issues/819)).
+- **MV5.** Redraw the README's pictures ([#820](https://github.com/snuffish/kladler/issues/820)).
 
 ## Docs
 

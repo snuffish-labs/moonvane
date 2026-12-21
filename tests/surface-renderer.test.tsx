@@ -172,6 +172,33 @@ describe("SurfaceRenderer", () => {
     expect(container.querySelector('[data-node-id="t2"]')?.getAttribute("data-diff")).toBe("added");
   });
 
+  it("matches nodes without an id by their place in the tree when the revision has a new surface id", () => {
+    const v1 = parseAndValidateSurface(`surface "plan-v1" title="Plan" {
+      frame { text "Same copy"\n text "Old copy" }
+    }`).surface!;
+    const v2 = parseAndValidateSurface(`surface "plan-v2" title="Plan" replaces="plan-v1" {
+      frame { text "Same copy"\n text "New copy" }
+    }`).surface!;
+
+    const { container } = render(<SurfaceRenderer surface={v2} previousSurface={v1} />);
+    fireEvent.click(screen.getByRole("button", { name: "Diff" }));
+    const diffOf = (id: string) => container.querySelector(`[data-node-id="${id}"]`)?.getAttribute("data-diff");
+    expect(diffOf("plan-v2.frame-0")).toBeNull();
+    expect(diffOf("plan-v2.frame-0.text-0")).toBeNull();
+    expect(diffOf("plan-v2.frame-0.text-1")).toBe("changed");
+    expect(screen.queryByText(/Removed:/)).toBeNull();
+  });
+
+  it("says what a revision with a new surface id did to a commented node without an id", () => {
+    const v1 = parseAndValidateSurface('surface "plan-v1" title="Plan" { text "Same copy" }').surface!;
+    const v2 = parseAndValidateSurface('surface "plan-v2" title="Plan" replaces="plan-v1" { text "Same copy" }')
+      .surface!;
+    const previousReply = { surfaceId: "plan-v1", comments: [{ target: "plan-v1.text-0", note: "Keep it" }] };
+    render(<SurfaceRenderer surface={v2} previousSurface={v1} previousReply={previousReply} onReply={vi.fn()} />);
+    const summary = screen.getByRole("region", { name: "Your reply to plan-v1" });
+    expect(within(summary).getByRole("listitem").textContent).toBe("@plan-v1.text-0Keep itNot changed");
+  });
+
   describe("a revision whose bound $data changed", () => {
     const v1 = parseAndValidateSurface(`surface "snip" title="Snip" wait=true {
       code id="changed" lang=ts value=$data.changed

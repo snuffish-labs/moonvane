@@ -126,7 +126,9 @@ broker.
   `previousReply` on its `SurfaceSnapshotItem`. After `--resume`, `rehydrate` reads the old surface and its data from
   the stored record, and parses each stored reply again from its `replyDsl`, so this works across restarts. Previous
   shows the old surface with its own data. Diff compares each node's args and props with their `$data` bindings
-  resolved, a `when` by whether it shows, and a node inside `each` with the loop's data, so a node whose shown data changed is marked changed. A surface reopened under its own id carries
+  resolved, a `when` by whether it shows, and a node inside `each` with the loop's data, so a node whose shown data changed is marked changed. A node without
+  an `id` gets one from its place under the surface (`billing-v1.frame-0`), so Diff matches it across revisions by
+  that place without the surface id, and a revision under a new surface id doesn't show it as removed and added. A surface reopened under its own id carries
   no reply. `SurfaceRenderer` then starts the draft with that reply's token changes for tokens the new surface still
   declares at another value, and lists its comments, copy edits, note and carried token changes above the surface.
   Each comment and edit shows what the revision did to its element, the data it shows or anything inside it: Changed,
