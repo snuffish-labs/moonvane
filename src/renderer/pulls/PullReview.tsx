@@ -1,5 +1,6 @@
 import type {
   Answer,
+  Chapter,
   InboxPull,
   PostComment,
   PostOutcome,
@@ -599,6 +600,7 @@ export function PullReview({
           {pull.author.name}
         </span>
         <LensSwitch chapters={chapters !== null && tab === "files"} lens={lens} onLens={lensOf.setLens} />
+        {loaded.state === "ready" && <Progress files={files} chapters={chapters} viewed={viewed} />}
         <FinishReview
           drafts={sendable.length + settling.settles.length}
           mac={mac}
@@ -851,6 +853,36 @@ const threadKeys = (mac: boolean): [string, string][] => [
 /** What a read holds, or `none` until it is read (or when it can't be). */
 const readyOr = <T,>(read: Loading<T>, none: T) => (read.state === "ready" ? read.value : none);
 /** How many a read holds, once it is read. */
+/**
+ * How far through the review you are (plan RX9): a ring filled by the share of files viewed, then the count and, with
+ * Claude's chapters, the minutes of those not done yet. Generated files count in neither (decision 0036).
+ */
+function Progress(props: { files: FileDiff[]; chapters: Chapter[] | null; viewed: Viewed }) {
+  const { chapters, viewed } = props;
+  const files = props.files.filter((f) => !isGenerated(f));
+  const seen = files.filter((f) => isViewed(viewed, f)).length;
+  // A chapter is done once every file of it to read is viewed; a "skim" chapter is 0 minutes anyway.
+  const left = chapters
+    ?.filter((c) => !files.every((f) => !c.paths.includes(f.path) || isViewed(viewed, f)))
+    .reduce((sum, c) => sum + c.minutes, 0);
+  return (
+    <span className="kd-pull-progress">
+      <svg className="kd-pull-progress-ring" width={16} height={16} viewBox="0 0 16 16" aria-hidden="true">
+        <circle cx="8" cy="8" r="6.25" />
+        <circle
+          cx="8"
+          cy="8"
+          r="6.25"
+          pathLength={100}
+          strokeDasharray={`${files.length === 0 ? 0 : (seen / files.length) * 100} 100`}
+          transform="rotate(-90 8 8)"
+        />
+      </svg>
+      {seen} of {files.length} viewed{left !== undefined && ` · ~${left} min left`}
+    </span>
+  );
+}
+
 const countOf = (read: Loading<unknown[]>) => (read.state === "ready" ? read.value.length : null);
 /** The diff's range argument: none for every change. */
 const rangeArgs = (range: PushRange | null): [] | [PushRange] => (range ? [range] : []);

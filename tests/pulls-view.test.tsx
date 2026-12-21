@@ -747,6 +747,69 @@ describe("the pull request inbox", () => {
     expect(screen.getAllByRole("article")).toHaveLength(3);
   });
 
+  it("shows in the header how many files are viewed and the minutes of the chapters not done", async () => {
+    const file = (path: string): FileDiff => ({ ...changed, path, hunks: [] });
+    const chapter = (title: string, paths: string[], minutes: number) => ({
+      title,
+      story: "",
+      note: "",
+      paths,
+      minutes,
+    });
+    const firstRead: InboxPull["firstRead"] = {
+      state: "read",
+      read: {
+        summary: "",
+        order: [],
+        comments: [],
+        signals: null,
+        chapters: [
+          chapter("The new client", ["client.ts"], 5),
+          chapter("Payments move", ["pay.ts", "package-lock.json"], 3),
+          chapter("Tests", ["pay.test.ts"], 0),
+        ],
+        scene: null,
+        props: [],
+      },
+    };
+    const view = (id: number, read: InboxPull["firstRead"]) => (
+      <PullsView
+        onReviewing={() => undefined}
+        inbox={synced([pull(id, "waiting", { firstRead: read })])}
+        now={NOW}
+        onSignIn={vi.fn()}
+        diff={() =>
+          Promise.resolve([file("client.ts"), file("pay.ts"), file("package-lock.json"), file("pay.test.ts")])
+        }
+        iterations={noIterations}
+        yours={noYours}
+        open={null}
+        onOpened={() => undefined}
+        pushRead={() => Promise.reject(new Error("No read"))}
+        ask={() => Promise.reject(new Error("No answer"))}
+        lines={noLines}
+        threads={noThreads}
+        post={noPost}
+      />
+    );
+    const { unmount } = render(view(41, firstRead));
+    fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+    const head = (await screen.findByRole("region", { name: "Review !41" })).querySelector("header") as HTMLElement;
+    // The generated lock file counts in neither: three files to read, and its chapter is done with pay.ts alone.
+    expect(await within(head).findByText("0 of 3 viewed · ~8 min left")).toBeTruthy();
+    fireEvent.click(screen.getByRole("checkbox", { name: "Viewed pay.ts" }));
+    expect(within(head).getByText("1 of 3 viewed · ~5 min left")).toBeTruthy();
+    // A skim chapter is no minutes, done or not.
+    fireEvent.click(screen.getByRole("checkbox", { name: "Viewed pay.test.ts" }));
+    expect(within(head).getByText("2 of 3 viewed · ~5 min left")).toBeTruthy();
+    unmount();
+    // Without a first read there are no chapters to time: the count alone.
+    render(view(42, null));
+    fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+    const bare = (await screen.findByRole("region", { name: "Review !42" })).querySelector("header") as HTMLElement;
+    expect(await within(bare).findByText("0 of 3 viewed")).toBeTruthy();
+  });
+
   it("keeps V to the chapter's files, and the open chapter in range when a new read has fewer", async () => {
     const file = (path: string): FileDiff => ({ ...changed, path, hunks: [] });
     const chapter = (title: string, paths: string[]) => ({ title, story: "", note: "", paths, minutes: 1 });

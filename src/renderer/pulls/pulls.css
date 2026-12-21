@@ -497,6 +497,28 @@
   color: var(--primary);
   font: 600 var(--text-xs) / var(--leading-xs) var(--font-mono);
 }
+/* Progress (plan RX9): the ring is a drawing of the words beside it, so it says nothing to a screen reader. */
+.kd-pull-progress {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-2);
+  margin-left: auto;
+  color: var(--fg-2);
+  font: var(--text-sm) / var(--leading-sm) var(--font-mono);
+}
+.kd-pull-progress + .kd-finish {
+  margin-left: 0;
+}
+.kd-pull-progress-ring {
+  flex: none;
+  fill: none;
+  stroke: var(--line);
+  stroke-width: 1.5;
+}
+.kd-pull-progress-ring circle + circle {
+  stroke: var(--done);
+}
 .kd-pull-id {
   color: var(--fg-3);
   font: var(--text-sm) / var(--leading-sm) var(--font-mono);
@@ -1470,6 +1492,7 @@
     padding: var(--space-4);
   }
   .kd-pull-review .kd-finish-votes,
+  .kd-pull-review .kd-pull-progress,
   .kd-pull-review .kd-pull-head .kd-pull-author {
     display: none;
   }

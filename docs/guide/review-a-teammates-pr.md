@@ -66,6 +66,9 @@ its files.
 4. Press ⌘L to ask Claude about the pull request. Claude answers from the code and may suggest a comment, which you
    can add as a draft.
 
+The header shows how far through you are: how many files you have viewed and, when Claude split the pull request into
+chapters, about how many minutes are left in the chapters you haven't finished.
+
 Your drafts stay in Klådler until you post them, even after a restart. Nobody else sees them.
 
 ## Settle threads
