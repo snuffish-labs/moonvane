@@ -10,8 +10,8 @@ import type {
   PushRange,
   PushRead,
   ThreadStatus,
-} from "@kladler/azure-devops/protocol";
-import type { FileDiff } from "@kladler/core";
+} from "@moonvane/azure-devops/protocol";
+import type { FileDiff } from "@moonvane/core";
 import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { Button } from "../../ui/components/Button.js";
 import { Comment } from "../../ui/components/Comment.js";
@@ -318,24 +318,24 @@ export function PullReview({
   now: number;
   /** When the inbox last synced, ISO: each sync reads the threads again. */
   syncedAt: string;
-  /** The bridge's `kladler.pulls.diff`. */
+  /** The bridge's `moonvane.pulls.diff`. */
   diff: (pull: Ref, range?: PushRange) => Promise<FileDiff[]>;
-  /** The bridge's `kladler.pulls.iterations`: the pull request's pushes. */
+  /** The bridge's `moonvane.pulls.iterations`: the pull request's pushes. */
   iterations: (pull: Ref) => Promise<PullIteration[]>;
-  /** The bridge's `kladler.pulls.pushRead`: Claude's read of a push against another. */
+  /** The bridge's `moonvane.pulls.pushRead`: Claude's read of a push against another. */
   pushRead: (pull: Ref, range: PushRange) => Promise<PushRead>;
-  /** The bridge's `kladler.pulls.ask`: Claude's read-only answer to a question about the pull request. */
+  /** The bridge's `moonvane.pulls.ask`: Claude's read-only answer to a question about the pull request. */
   ask: (pull: Ref, question: string, history: { question: string; answer: string }[]) => Promise<Answer>;
-  /** The bridge's `kladler.pulls.lines`: a file's lines by blob id, for the unchanged lines between hunks. */
+  /** The bridge's `moonvane.pulls.lines`: a file's lines by blob id, for the unchanged lines between hunks. */
   lines: (blob: string) => Promise<string[]>;
-  /** The bridge's `kladler.pulls.threads`: teammates' comment threads. */
+  /** The bridge's `moonvane.pulls.threads`: teammates' comment threads. */
   threads: (pull: Ref) => Promise<PullThread[]>;
-  /** The bridge's `kladler.pulls.post`: your comments and vote to Azure DevOps. */
+  /** The bridge's `moonvane.pulls.post`: your comments and vote to Azure DevOps. */
   post: (pull: Ref, comments: PostComment[], settles: PostSettle[], vote: PostVote) => Promise<PostOutcome>;
   /** Tells the window what is open and how many drafts it has, for its breadcrumb and status bar; null once closed. */
   onReviewing: (r: Reviewing | null) => void;
   /**
-   * The bridge's `kladler.pulls.read`, for your own pull request only: no sync reads it, so the review asks for its
+   * The bridge's `moonvane.pulls.read`, for your own pull request only: no sync reads it, so the review asks for its
    * first read and chapters (issue 584).
    */
   readYours: ((pull: Ref) => Promise<void>) | undefined;

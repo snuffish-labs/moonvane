@@ -1,7 +1,7 @@
 // SurfaceStage & InlineSurfaceList: renders a session's open DSL surfaces (committed or streaming).
 
-import type { SurfaceSnapshotItem } from "@kladler/core";
-import type { JsonObject, JsonValue, SurfaceReply } from "@kladler/dsl";
+import type { SurfaceSnapshotItem } from "@moonvane/core";
+import type { JsonObject, JsonValue, SurfaceReply } from "@moonvane/dsl";
 import {
   type CSSProperties,
   type KeyboardEvent,

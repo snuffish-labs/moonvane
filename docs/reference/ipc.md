@@ -1,7 +1,7 @@
 # IPC channels
 
 Every channel between Klådler's pages and the main process. The page reaches them only through the preload's bridge,
-`window.kladler` (`src/preload.cts`, typed in `src/ipc.ts`); main answers in `src/main.ts`. Anything that arrives is
+`window.moonvane` (`src/preload.cts`, typed in `src/ipc.ts`); main answers in `src/main.ts`. Anything that arrives is
 checked there, once ([AGENTS.md](../../AGENTS.md#how-to-shape-code), *Parse at the edges*).
 
 `tests/ipc-reference.test.ts` fails when a channel in `src/preload.cts` is missing here, or one here is gone from it,

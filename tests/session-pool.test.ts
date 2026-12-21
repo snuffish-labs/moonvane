@@ -1,7 +1,7 @@
 import { execFile, spawn } from "node:child_process";
 import { EventEmitter } from "node:events";
 import { PassThrough } from "node:stream";
-import type { PoolMainMsg } from "@kladler/core/protocol";
+import type { PoolMainMsg } from "@moonvane/core/protocol";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { KILL_MS, type KillTree, type PoolPort, type PoolProcess, SessionPool } from "../src/session-pool.js";
 

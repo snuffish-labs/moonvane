@@ -1,4 +1,4 @@
-import { PREVIEW_SANDBOX, previewDoc } from "@kladler/core/protocol";
+import { PREVIEW_SANDBOX, previewDoc } from "@moonvane/core/protocol";
 import { type KeyboardEvent, useEffect, useId, useRef, useState } from "react";
 import { Button } from "./Button.js";
 import { Kbd } from "./Kbd.js";

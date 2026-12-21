@@ -1,4 +1,4 @@
-// Klådler: what the preload gives the page (`window.kladler`). Types only: the sandboxed preload is CommonJS and can
+// Klådler: what the preload gives the page (`window.moonvane`). Types only: the sandboxed preload is CommonJS and can
 // import nothing at run time, so the channel names are written in preload.cts and main.ts alike.
 
 import type {
@@ -20,8 +20,8 @@ import type {
   PushRange,
   PushRead,
   ThreadSuggestion,
-} from "@kladler/azure-devops/protocol";
-import type { FileDiff, HandoffOutline, Hunk } from "@kladler/core";
+} from "@moonvane/azure-devops/protocol";
+import type { FileDiff, HandoffOutline, Hunk } from "@moonvane/core";
 import type {
   AnswerMsg,
   PermissionMode,
@@ -30,8 +30,8 @@ import type {
   SessionPreview,
   StoredSession,
   SurfaceReplyMsg,
-} from "@kladler/core/protocol";
-import type { DslNode, JsonObject } from "@kladler/dsl";
+} from "@moonvane/core/protocol";
+import type { DslNode, JsonObject } from "@moonvane/dsl";
 import type { PastAsk, Waiting } from "./cards.js";
 import type { ClaudeDefaults, ProjectOverrides, RuleList } from "./claude-settings.js";
 import type { ClaudeAccountState } from "./claude-token.js";
@@ -347,9 +347,9 @@ export type ErrorsBridge = {
 /** Window chrome actions sent by Klådler's own traffic-light controls off macOS. */
 export type WindowControlAction = "close" | "minimize" | "maximize";
 
-export type KladlerBridge = {
+export type MoonVaneBridge = {
   /** Asks main for a port to a session, the first one when `id` is left out; it arrives as a window message
-   * (`kladler:session-port`). */
+   * (`moonvane:session-port`). */
   connect(id?: string): void;
   /** Calls `fn` with the sessions now, then after each change, until the returned function is called (plan step 2a). */
   sessions(fn: (list: SessionInfo[]) => void): () => void;

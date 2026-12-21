@@ -31,10 +31,10 @@ describe("shell.ts", () => {
   it("finds core and its session host in a packaged app's resources, else in this repository", () => {
     expect(coreHome("/p/kladler", null)).toBe("/p/kladler/packages/core");
     expect(coreHome("/p/kladler", "/Applications/Klådler.app/Contents/Resources")).toBe(
-      "/Applications/Klådler.app/Contents/Resources/core/node_modules/@kladler/core",
+      "/Applications/Klådler.app/Contents/Resources/core/node_modules/@moonvane/core",
     );
     expect(sessionHost("/p/kladler", null)).toBe("/p/kladler/packages/core/dist/session/session-host.js");
-    expect(sessionHost("/p/kladler", "/R")).toBe("/R/core/node_modules/@kladler/core/dist/session/session-host.js");
+    expect(sessionHost("/p/kladler", "/R")).toBe("/R/core/node_modules/@moonvane/core/dist/session/session-host.js");
   });
 
   it("finds the Azure DevOps sync in a packaged app's resources, else in this repository's build", () => {
@@ -44,7 +44,7 @@ describe("shell.ts", () => {
 
   it("finds Claude's read-only host in the staged core package when packaged, else in this repository's build", () => {
     expect(readOnlyHost("/p/kladler", null)).toBe("/p/kladler/packages/core/dist/read-only-host.js");
-    expect(readOnlyHost("/p/kladler", "/R")).toBe("/R/core/node_modules/@kladler/core/dist/read-only-host.js");
+    expect(readOnlyHost("/p/kladler", "/R")).toBe("/R/core/node_modules/@moonvane/core/dist/read-only-host.js");
   });
 
   it("takes the project folder from where npm start ran, and refuses one that is missing or a file", () => {

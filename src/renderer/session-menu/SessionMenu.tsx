@@ -2,7 +2,7 @@
 // the status bar. A change applies from Claude's next reply; the menu shows what the session reports in effect, so a
 // refused change snaps back.
 
-import { EFFORT_LEVELS, type EffortLevel, PERMISSION_MODES } from "@kladler/core/protocol";
+import { EFFORT_LEVELS, type EffortLevel, PERMISSION_MODES } from "@moonvane/core/protocol";
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@ui-sdk/react/popover";
 import { Radio, RadioGroup } from "@ui-sdk/react/radio";
 import { useState } from "react";

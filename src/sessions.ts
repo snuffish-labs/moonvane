@@ -2,7 +2,7 @@
 // stopped and restarted here. Owns the single-parse `HostMsg` seam and stale-child guard; no Electron import, so tests
 // drive it directly.
 
-import { type HostMsg, hostMsgOf, type MainMsg, type PermissionMode } from "@kladler/core/protocol";
+import { type HostMsg, hostMsgOf, type MainMsg, type PermissionMode } from "@moonvane/core/protocol";
 import type { HandoffLink } from "./handoffs.js";
 
 /** A session as saved in `open-sessions.json` and passed to `Sessions.bringBack` on the next launch. */

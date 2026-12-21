@@ -5,11 +5,11 @@
 import { execFileSync } from "node:child_process";
 import { mkdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import type { FileDiff } from "@kladler/core";
+import type { FileDiff } from "@moonvane/core";
 import { type Browser, chromium, type Page } from "playwright-core";
 import { preview } from "vite";
 import type { Waiting } from "../src/cards.ts";
-import type { KladlerBridge } from "../src/ipc.ts";
+import type { MoonVaneBridge } from "../src/ipc.ts";
 import type { SessionInfo } from "../src/sessions.ts";
 import { type BridgeData, installBridge } from "../tests/visual/bridge.ts";
 
@@ -23,7 +23,7 @@ const TASK = "Add a dark mode switch to Settings";
  * the script changes as the session goes on (`demo.queue`, `demo.say`), and makes Start and the folder picker work.
  */
 function liveBridge(folder: string): void {
-  const k = (globalThis as unknown as { kladler: KladlerBridge }).kladler;
+  const k = (globalThis as unknown as { moonvane: MoonVaneBridge }).moonvane;
   let list: SessionInfo[] = [];
   let waiting: Waiting[] = [];
   const onList = new Set<(l: SessionInfo[]) => void>();
@@ -43,7 +43,7 @@ function liveBridge(folder: string): void {
   k.connect = (id) => {
     const { port1, port2 } = new MessageChannel();
     ports.set(id ?? "1", port1);
-    window.postMessage({ type: "kladler:session-port", port: port2 }, location.origin, [port2]);
+    window.postMessage({ type: "moonvane:session-port", port: port2 }, location.origin, [port2]);
   };
   const queue = (w: Waiting[]) => {
     waiting = w;

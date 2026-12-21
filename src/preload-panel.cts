@@ -3,7 +3,7 @@
 
 import electron = require("electron");
 
-import type { KladlerBridge, NeedsYouBridge, PullsBridge } from "./ipc.js";
+import type { MoonVaneBridge, NeedsYouBridge, PullsBridge } from "./ipc.js";
 
 const { ipcRenderer } = electron;
 
@@ -62,7 +62,7 @@ function subscribe(
   };
 }
 
-type PanelBridge = Pick<KladlerBridge, "sessions"> & {
+type PanelBridge = Pick<MoonVaneBridge, "sessions"> & {
   needsYou: Pick<NeedsYouBridge, "onQueue" | "answer" | "open">;
   pulls: Pick<PullsBridge, "onComments">;
 };
@@ -86,4 +86,4 @@ const bridge: PanelBridge = {
     onComments: (fn, onError) => subscribe("pulls:comments-changed", "pulls:comments", fn, onError),
   },
 };
-electron.contextBridge.exposeInMainWorld("kladler", bridge);
+electron.contextBridge.exposeInMainWorld("moonvane", bridge);

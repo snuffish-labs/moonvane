@@ -1,9 +1,9 @@
 // Klådler's minimal sandboxed preload for the Settings window (settings.html).
-// Exposes only `window.kladler.settings`, with no session, review, pulls, workspaces, or feedback surface.
+// Exposes only `window.moonvane.settings`, with no session, review, pulls, workspaces, or feedback surface.
 
 import electron = require("electron");
 
-import type { KladlerBridge } from "./ipc.js";
+import type { MoonVaneBridge } from "./ipc.js";
 
 const { ipcRenderer } = electron;
 
@@ -29,7 +29,7 @@ function subscribe<T>(pushChannel: string, getChannel: string, fn: (value: T) =>
   };
 }
 
-const bridge: Pick<KladlerBridge, "settings"> = {
+const bridge: Pick<MoonVaneBridge, "settings"> = {
   settings: {
     onChange: (fn) => subscribe("settings:changed", "settings:get", fn),
     onFind(fn) {
@@ -78,4 +78,4 @@ const bridge: Pick<KladlerBridge, "settings"> = {
     },
   },
 };
-electron.contextBridge.exposeInMainWorld("kladler", bridge);
+electron.contextBridge.exposeInMainWorld("moonvane", bridge);

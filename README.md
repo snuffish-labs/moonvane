@@ -59,12 +59,12 @@ npm start -- --dir ~/Projects/my-app
 npm start -- --dir ~/Projects/my-app -- --continue
 ```
 
-To open a folder from any terminal, link the `kladler` command (`npm link`) after `npm run build` and run it with a
+To open a folder from any terminal, link the `moonvane` command (`npm link`) after `npm run build` and run it with a
 folder path:
 
 ```sh
-kladler .
-kladler ~/Projects/my-app -- --continue
+moonvane .
+moonvane ~/Projects/my-app -- --continue
 ```
 
 You can also drop a folder onto the window (at any time, even with sessions open), onto the macOS Dock icon, or pick a

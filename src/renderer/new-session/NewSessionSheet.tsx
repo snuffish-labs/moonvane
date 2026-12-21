@@ -1,4 +1,4 @@
-import type { PermissionMode, RecentFolder } from "@kladler/core/protocol";
+import type { PermissionMode, RecentFolder } from "@moonvane/core/protocol";
 import { Dialog, DialogBackdrop, DialogContent } from "@ui-sdk/react/dialog";
 import { Radio, RadioGroup } from "@ui-sdk/react/radio";
 import { type KeyboardEvent, useState } from "react";
@@ -41,11 +41,11 @@ const count = (n: number) => (n === 1 ? "1 session" : `${n} sessions`);
 
 export type NewSessionProps = {
   open: boolean;
-  /** Folders Claude Code worked in, newest first (`kladler.recentFolders()`). */
+  /** Folders Claude Code worked in, newest first (`moonvane.recentFolders()`). */
   recent: RecentFolder[];
-  /** The model a session starts on without a pick, in words (`kladler.claudeDefaultModel()`); null while unknown. */
+  /** The model a session starts on without a pick, in words (`moonvane.claudeDefaultModel()`); null while unknown. */
   defaultModel: string | null;
-  /** The system's folder picker (`kladler.pickFolder()`); null when the user cancels. */
+  /** The system's folder picker (`moonvane.pickFolder()`); null when the user cancels. */
   pickFolder: () => Promise<string | null>;
   /**
    * Starts the session, in `mode` or (null) the user's default, on `model` or (null) theirs; a rejection is shown in

@@ -1,12 +1,12 @@
-// Pure CLI argument parsing and launch command resolution for `kladler [folder]` (MM6c). No Electron import here.
+// Pure CLI argument parsing and launch command resolution for `moonvane [folder]` (MM6c). No Electron import here.
 
 import { existsSync, realpathSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
 
 export const CLI_USAGE = [
-  "Usage: kladler [folder] [-- <vc args...>]",
+  "Usage: moonvane [folder] [-- <vc args...>]",
   "",
-  "Opens Klådler and starts a session in folder (for example: kladler .).",
+  "Opens Klådler and starts a session in folder (for example: moonvane .).",
   "With no folder, opens or focuses Klådler.",
 ].join("\n");
 
@@ -47,7 +47,7 @@ function resolveDirectory(rawDir: string, cwd: string): string {
   return realpathSync(resolved);
 }
 
-/** Extracts `--dir <path>` or `--dir=<path>` before `--`, falling back to `envDir` (e.g. `KLADLER_DIR`). */
+/** Extracts `--dir <path>` or `--dir=<path>` before `--`, falling back to `envDir` (e.g. `MOONVANE_DIR`). */
 export function dirFromArgv(argv: readonly string[], envDir?: string | null): string | null {
   let found: string | null = null;
   for (let i = 0; i < argv.length; i++) {
@@ -83,7 +83,7 @@ function scanOwnArgs(own: readonly string[]): { rawDir: string | null; flags: st
 }
 
 /**
- * Parses `kladler [folder] [-- <vc args...>]` against `cwd`, validating that any folder exists and is a directory,
+ * Parses `moonvane [folder] [-- <vc args...>]` against `cwd`, validating that any folder exists and is a directory,
  * and returning its canonical real path alongside forwarded arguments.
  */
 export function parseCliArgs(argv: readonly string[], cwd: string): ParsedCliArgs {

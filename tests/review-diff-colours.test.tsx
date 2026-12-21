@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import type { FileDiff } from "@kladler/core";
+import type { FileDiff } from "@moonvane/core";
 import { cleanup, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it } from "vitest";
 import { useColours } from "../src/renderer/review/highlight.js";

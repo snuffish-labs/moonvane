@@ -2,8 +2,8 @@
 // workspaces, atomic writes to open-sessions.json, and batched launch restore. No Electron import, so tests run
 // against real temp folders.
 
-import { SESSION_ID } from "@kladler/core/history";
-import { readJsonFile, writeJsonAtomic } from "@kladler/core/json-file";
+import { SESSION_ID } from "@moonvane/core/history";
+import { readJsonFile, writeJsonAtomic } from "@moonvane/core/json-file";
 import type { HandoffLink } from "./handoffs.js";
 import type { OpenSession, Sessions } from "./sessions.js";
 import { modelOf, modeOf, projectFolder } from "./shell.js";

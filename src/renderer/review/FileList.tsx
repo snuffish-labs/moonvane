@@ -1,4 +1,4 @@
-import type { FileDiff } from "@kladler/core";
+import type { FileDiff } from "@moonvane/core";
 import { type ReactNode, type RefObject, useState } from "react";
 import { FileRow } from "../../ui/components/Diff.js";
 import { Kbd } from "../../ui/components/Kbd.js";
@@ -44,7 +44,7 @@ type Props = {
   isViewed: (f: FileDiff) => boolean;
   isChanged: (f: FileDiff) => boolean;
   onToggleViewed: (f: FileDiff) => void;
-  /** Opens the file in the editor, as the bridge's `kladler.review.open` does. */
+  /** Opens the file in the editor, as the bridge's `moonvane.review.open` does. */
   onOpen: (f: FileDiff) => Promise<void>;
   /** The filter box, which ⌘P focuses. */
   filter: RefObject<HTMLInputElement | null>;
