@@ -1,6 +1,6 @@
 # DSL surfaces
 
-The primitives, actions, AG-UI events, tools, storage files and reply format for Klådler's native DSL surfaces
+The primitives, actions, AG-UI events, tools, storage files and reply format for MoonVane's native DSL surfaces
 ([decision 0033](../decisions/0033-agui-dsl-surfaces.md)). Sources: `packages/dsl/src/schema.ts`,
 `packages/dsl/src/reply.ts`, `packages/core/src/surfaces/agui-events.ts`, `packages/core/src/surfaces/feature.ts` and
 `packages/core/src/surfaces/history-store.ts`.
@@ -36,7 +36,7 @@ Every primitive accepts the universal modifiers `id`, `gap` (`none`, `xs`, `sm`,
 | --- | --- | --- |
 | `text` | `role` (`title`, `heading`, `body`, `muted`, `mono`), `value` | Leaf. Supports double-click copy editing when `editable=true`. |
 | `badge` | `label`, `value` | Leaf. Compact status tag. |
-| `icon` | `name` | Leaf. Named glyph from Klådler's surface icon set. |
+| `icon` | `name` | Leaf. Named glyph from MoonVane's surface icon set. |
 | `button` | `label`, `icon`, `variant` (`primary`, `outline`, `ghost`, `danger`), `kbd`, `tooltip`, `disabled`, `on-click` | Leaf. Supports double-click label editing when `editable=true`. |
 | `input` | `bind`, `label`, `placeholder`, `multiline` | Leaf. Text field bound to `$ui.*`. |
 | `toggle` | `bind`, `label` | Leaf. Boolean switch bound to `$ui.*`. |
@@ -132,7 +132,10 @@ broker.
   no reply. `SurfaceRenderer` then starts the draft with that reply's token changes for tokens the new surface still
   declares at another value, and lists its comments, copy edits, note and carried token changes above the surface.
   Each comment and edit shows what the revision did to its element, the data it shows or anything inside it: Changed,
-  Removed or Not changed. Reset tokens drops the carried token changes. History's read-only replay shows neither.
+  Removed or Not changed. A comment on an item inside `each` (`@row[1]`) compares that item: it's found in the new
+  data as a draft comment follows its item (see *Reply DSL*), and is Changed when its data or the node changed. An item
+  that can't be found is Changed while the new list has an item at its index, and Removed when it doesn't. Reset
+  tokens drops the carried token changes. History's read-only replay shows neither.
 - **Persistence.** `SessionHub` appends surface snapshots and outcomes to `~/.kladler/surfaces/<sessionId>.jsonl`
   (override with `MOONVANE_SURFACES_DIR`, `packages/core/src/surfaces/history-store.ts`). Reopening a session rehydrates
   closed surface history; History (`src/renderer/history/HistoryView.tsx`) replays recorded surfaces in read-only mode.
@@ -140,5 +143,7 @@ broker.
   block carrying `pick`, `mix`, `field`, `edit @id "old" -> "new"`, `pin`, `comment @id "..."`,
   `comment @id:start-end "..."`, `token --name "value"`, `action` and `note`. A comment target inside `each` adds
   the item's `$index` after the id, such as `comment @snippet[1]:4-6 "..."`, so every item has its own target. The
-  index is the item's place in the data when the reply is sent. A revision's *Your reply to* list shows such a comment
-  without Changed or Not changed.
+  index is the item's place in the data when the reply is sent: when a `surface_patch` changes the data, a draft
+  comment follows its item to its new index. The item is found at the same index if it's unchanged there, else as the
+  one equal item, else as the one item with the same `id` field. A comment whose item can't be found that way moves to
+  *Detached comments* above the surface, which the reply leaves out and Discard clears.

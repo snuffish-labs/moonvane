@@ -1,4 +1,4 @@
-// Klådler's preload for its page. A sandboxed preload is CommonJS and can require only Electron, so the channel
+// MoonVane's preload for its page. A sandboxed preload is CommonJS and can require only Electron, so the channel
 // names are written here and in main.ts alike; the smoke test fails if they differ. The bridge's type is src/ipc.ts.
 
 import electron = require("electron");

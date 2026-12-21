@@ -14,7 +14,7 @@ import {
 
 const file = () => join(mkdtempSync(join(tmpdir(), "settings-")), "settings.json");
 
-describe("Klådler's settings", () => {
+describe("MoonVane's settings", () => {
   it("are the defaults before anything is saved", async () => {
     expect(await readSettings(file())).toEqual(DEFAULT_SETTINGS);
   });
@@ -58,7 +58,7 @@ describe("Klådler's settings", () => {
     expect(await readSettings(f)).toEqual(DEFAULT_SETTINGS);
   });
 
-  it("refuse a file that isn't Klådler's settings", async () => {
+  it("refuse a file that isn't MoonVane's settings", async () => {
     const f = file();
     for (const [content, error] of [
       ["{", /JSON/],

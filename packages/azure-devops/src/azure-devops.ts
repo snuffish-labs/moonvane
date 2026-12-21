@@ -77,7 +77,7 @@ const unread = (failures: SyncFailure[]) => failures.filter((f) => !f.partial).m
 const NO_READING = "Settings › Accounts has Claude read no code in this repository";
 
 /** Whether a sync error came from Azure DevOps refusing the sign-in or an expired CLI login. */
-const isSignInRefused = (error: string) => /refused the sign-in|has no sign-in Klådler can use/i.test(error);
+const isSignInRefused = (error: string) => /refused the sign-in|has no sign-in MoonVane can use/i.test(error);
 
 export class AzureDevOps {
   private readonly sync: DevOpsSync;
@@ -91,12 +91,12 @@ export class AzureDevOps {
   private readonly listeners: Change[] = [];
   /** What you voted on and its head then, for the inbox's groups and the push your vote was on. */
   private readonly seenFile: string;
-  /** Where Klådler's clones of teammates' repositories and their PR worktrees live (decision 0012). */
+  /** Where MoonVane's clones of teammates' repositories and their PR worktrees live (decision 0012). */
   private readonly clones: string;
   private readonly firstReads: FirstReads;
   /** Claude's next steps on your own pull requests, by head and the threads' comments: a read each, so ask once. */
   private readonly nextSteps = new Map<string, Promise<ThreadSuggestion[]>>();
-  /** Claude's reads of pushes, by pull request, head and range, while Klådler runs: one costs a read, so ask once. */
+  /** Claude's reads of pushes, by pull request, head and range, while MoonVane runs: one costs a read, so ask once. */
   private readonly pushReads = new Map<string, Promise<PushRead>>();
   /** The reviewers' comments you have seen on each of your own pull requests. */
   private readonly commentsFile: string;
@@ -357,7 +357,7 @@ export class AzureDevOps {
   }
 
   /**
-   * Claude's next step for each reviewer's open thread on your own pull request (plan M6 YP5), read-only in Klådler's
+   * Claude's next step for each reviewer's open thread on your own pull request (plan M6 YP5), read-only in MoonVane's
    * worktree of the PR like the first read. Asked again when the branch moves or a thread gets a comment.
    */
   async suggest(key: PullKey): Promise<ThreadSuggestion[]> {
@@ -401,7 +401,7 @@ export class AzureDevOps {
 
   /**
    * Claude's read of one push against an earlier one (plan M3 PC3): what it changed and whether it answers each open
-   * thread. Like the first read, it reads only in Klådler's worktree.
+   * thread. Like the first read, it reads only in MoonVane's worktree.
    */
   async readPush(key: PullKey, range: PushRange): Promise<PushRead> {
     const pull = this.pull(key);
@@ -420,7 +420,7 @@ export class AzureDevOps {
   }
 
   /**
-   * Claude's answer to a question about a pull request in the inbox (plan M3 PC4), read-only in Klådler's worktree like
+   * Claude's answer to a question about a pull request in the inbox (plan M3 PC4), read-only in MoonVane's worktree like
    * the first read, with the questions asked before it in this review.
    */
   async ask(key: PullKey, question: string, history: QuestionAsk["history"]): Promise<Answer> {
@@ -442,7 +442,7 @@ export class AzureDevOps {
   private async askPush(found: InboxPull, range: PushRange): Promise<PushRead> {
     const { pull, auth } = await this.signed(found);
     if (!(await isLatestPush(pull, range.to, auth, this.deps.fetch)))
-      throw new Error("Claude reads only the latest push: Klådler's copy of the branch is at that one");
+      throw new Error("Claude reads only the latest push: MoonVane's copy of the branch is at that one");
     const { cwd, files } = await this.worktree(pull, range, auth);
     const threads = (await pullThreads(pull, auth, this.deps.fetch)).filter(
       (t) => t.status === "active" || t.status === "pending",
@@ -463,7 +463,7 @@ export class AzureDevOps {
     return this.askRead(pushReadRequest(cwd, ask), (output) => pushReadOf(output, ask));
   }
 
-  /** Checks the pull request out in Klådler's clone, lists its changed files, and asks Claude for a first read. */
+  /** Checks the pull request out in MoonVane's clone, lists its changed files, and asks Claude for a first read. */
   private async firstRead(pull: GroupedPull): Promise<FirstRead> {
     const { auth } = await this.signed(pull);
     const { cwd, files } = await this.worktree(pull, null, auth);
@@ -487,7 +487,7 @@ export class AzureDevOps {
     return askHost(host, request, (value) => parse(readOnlyReplyOf(value).structuredOutput));
   }
 
-  /** The pull request checked out in Klådler's worktree, and its changed files: all, or those of the pushes in `range`. */
+  /** The pull request checked out in MoonVane's worktree, and its changed files: all, or those of the pushes in `range`. */
   private async worktree(pull: GroupedPull, range: PushRange | null, auth: string) {
     const cwd = await checkoutPull(this.clones, pull, auth);
     const files = await pullDiff(pull, range, auth, this.deps.fetch, await this.blobs());
@@ -574,7 +574,7 @@ export class AzureDevOps {
     this.tell(added);
   }
 
-  /** A pull request the window names, found in the inbox: the window can only ask for one Klådler synced. */
+  /** A pull request the window names, found in the inbox: the window can only ask for one MoonVane synced. */
   private pull(key: PullKey): InboxPull {
     const inbox = this.state();
     const pull =
@@ -609,7 +609,7 @@ export class AzureDevOps {
 
   private async auth(): Promise<string> {
     const signIn = await this.deps.signIns.read();
-    if (!signIn) throw new Error("Klådler is not signed in to Azure DevOps");
+    if (!signIn) throw new Error("MoonVane is not signed in to Azure DevOps");
     return authHeader(signIn);
   }
 

@@ -12,7 +12,7 @@ type ParentPort = {
 };
 
 const port = (process as unknown as { parentPort?: ParentPort }).parentPort;
-if (!port) throw new Error("Claude's read-only host runs only as Klådler's utilityProcess");
+if (!port) throw new Error("Claude's read-only host runs only as MoonVane's utilityProcess");
 
 /** Checks the request where it enters the child process. */
 function requestOf(data: unknown): ReadOnlyRequest {

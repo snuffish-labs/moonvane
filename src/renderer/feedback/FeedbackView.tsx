@@ -61,7 +61,7 @@ export type FeedbackViewProps = {
 
 /**
  * Send feedback (plan step 8, board *Send feedback*): the frozen window with Pin, Box, Pen and Arrow marks, each with a numbered
- * note, "What happened?", and what Klådler adds for Claude. Mounted while open, so each open starts empty.
+ * note, "What happened?", and what MoonVane adds for Claude. Mounted while open, so each open starts empty.
  */
 export function FeedbackView(props: FeedbackViewProps) {
   const { mac, shot, view, folder } = props;
@@ -326,7 +326,7 @@ export function FeedbackView(props: FeedbackViewProps) {
                 <Include label="The view" value={view} on={add.view} set={(on) => setAdd({ ...add, view: on })} />
                 <Include
                   label="Version"
-                  value="Klådler's version and commit, and the system"
+                  value="MoonVane's version and commit, and the system"
                   on={add.version}
                   set={(on) => setAdd({ ...add, version: on })}
                 />

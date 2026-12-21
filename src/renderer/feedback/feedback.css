@@ -133,7 +133,7 @@
   position: absolute;
   top: calc(100% + var(--space-3));
   left: 0;
-  z-index: 1;
+  z-index: var(--z-raised);
   display: flex;
   flex-direction: column;
   gap: var(--space-2);

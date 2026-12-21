@@ -1,6 +1,6 @@
-# Working on Klådler
+# Working on MoonVane
 
-Klådler is built mostly by Claude agents, one plan step at a time. These rules exist so the result stays small,
+MoonVane is built mostly by Claude agents, one plan step at a time. These rules exist so the result stays small,
 tested and on-design. Read them before you change anything, and read [`docs/development.md`](docs/development.md)
 for the full life cycle of a change.
 
@@ -14,16 +14,16 @@ for the full life cycle of a change.
 
 ## Commands
 
-- `npm run check` runs typecheck, lint (Biome, Knip and docs) and tests for Klådler, `@moonvane/dsl`, `@moonvane/core`
+- `npm run check` runs typecheck, lint (Biome, Knip and docs) and tests for MoonVane, `@moonvane/dsl`, `@moonvane/core`
   and `@moonvane/azure-devops`. Run it before you push.
 - `npm run format` fixes formatting and import order. Never hand-format. In Claude Code the repo's hooks
   (`.claude/settings.json`) format each file you edit and stop you from ending a turn while typecheck or lint fails.
   Edits made through Bash skip the format hook; run `npm run format` before you push.
 - `npm run test:smoke` launches the built app (`npm run build`) and checks the window. On Linux without a display, run
   it under `xvfb-run -a`.
-- Klådler and its packages (`packages/dsl`, `packages/core`, `packages/azure-devops`) are one npm workspace: `npm ci`
-  at the root installs all of them, and `npm test` runs Klådler's tests against `@moonvane/core`'s real `SessionHub`.
-- `npm start -- --dir <folder>` builds Klådler and its workspace packages, then runs the app.
+- MoonVane and its packages (`packages/dsl`, `packages/core`, `packages/azure-devops`) are one npm workspace: `npm ci`
+  at the root installs all of them, and `npm test` runs MoonVane's tests against `@moonvane/core`'s real `SessionHub`.
+- `npm start -- --dir <folder>` builds MoonVane and its workspace packages, then runs the app.
 
 ## Rules
 
@@ -66,7 +66,7 @@ for the full life cycle of a change.
 | A key the window answers to | `docs/reference/keys.md` (a test compares it with `src/renderer/keys.ts`) |
 | How a view the guide pictures looks (`SHOTS` in `scripts/docs-screenshots.ts` lists them) | The guide's pictures: `npm run docs:screenshots` |
 | A token, a component or how something looks | `DESIGN.md` |
-| How to run, build or install Klådler | `README.md` |
+| How to run, build or install MoonVane | `README.md` |
 | CI, the life cycle of a change, a check | `docs/development.md` |
 | A choice someone could reasonably question | A new record in `docs/decisions/`, and a row in its `README.md` |
 | A plan step, finished | Tick it in `docs/design/plan.md` |
@@ -156,8 +156,8 @@ do the work. The planning session writes no code of its own.
    agent starts, so two lanes never race for one.
 7. **Brief each lane in full.** The agent knows only its brief: the issue numbers, the screenshot paths, the files
    the other lanes own, its branch names, and the steps from [*Pull requests*](#pull-requests) (draft PR,
-   `Fixes #N`, `npm run check`, `/code-review`, then ready and auto-merge). Turn auto-merge on while CI still runs:
-   once every check has passed, GitHub refuses it as "in clean status", and the PR then waits for Snuffish.
+   `Fixes #N`, `npm run check`, `/code-review`, then ready and auto-merge). `gh pr merge --auto --squash` puts the PR in
+   `main`'s merge queue, before or after its checks pass.
 8. **Watch, don't redo.** The planning session follows the PRs, gives Snuffish each link, and hands queued work on as
    lanes finish. A lane fixes its own CI; the planning session steps in only when a lane stops.
 
@@ -182,8 +182,9 @@ a sentence about another PR. An earlier part of a multi-part step writes `Part o
 says `Fixes #N`.
 
 **Merging is yours, not Snuffish's.** When `npm run check` passes and `/code-review` is done, mark the PR ready and
-turn on squash auto-merge; it merges by itself once CI is green. Keep it mergeable: when `main` moves, merge it in,
-fix conflicts and failures yourself. A PR waits for Snuffish instead (ready, no auto-merge, and say so in the
+turn on squash auto-merge (`gh pr merge --auto --squash`); the merge queue tests it on top of the latest `main` and
+merges it when `check` is green. It doesn't need to be up to date to queue. Keep it mergeable: when it conflicts with
+`main`, or fails in the queue, merge `main` in, fix it yourself and queue it again. A PR waits for Snuffish instead (ready, no auto-merge, and say so in the
 thread) when it changes repository settings (including CI permissions and secrets) or acts on a decision only
 Snuffish can make (see *Keeping work moving*). Security and signing changes auto-merge like the rest, so their PR description says plainly what they
 change (the window's isolation, IPC checks, permissions Claude gets, signing).

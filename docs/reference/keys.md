@@ -1,6 +1,6 @@
 # Keyboard shortcuts
 
-Every key Klådler's window answers to, from `shortcutGroups` in `src/renderer/keys.ts`, the same list the window's
+Every key MoonVane's window answers to, from `shortcutGroups` in `src/renderer/keys.ts`, the same list the window's
 `?` sheet shows. How to use them is in [Use the keyboard](../guide/use-the-keyboard.md).
 
 Keys are written for the Mac; on Linux, Ctrl stands in for ⌘, and ⌥⌘J is Ctrl+Alt+J. `:` and `?` work however your

@@ -26,7 +26,7 @@ export type ReadSignals = { minutes: number; likelyBugs: number; testsAdded: boo
  */
 export type Chapter = { title: string; story: string; note: string; paths: string[]; minutes: number };
 
-/** The kit the Overview's picture is drawn from (DESIGN.md › PR picture): Claude picks words, Klådler draws them. */
+/** The kit the Overview's picture is drawn from (DESIGN.md › PR picture): Claude picks words, MoonVane draws them. */
 const SCENES = [
   "guard",
   "scope",

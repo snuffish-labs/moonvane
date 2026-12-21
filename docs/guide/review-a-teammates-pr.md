@@ -1,6 +1,6 @@
 # Review a teammate's pull request
 
-Review an Azure DevOps pull request in Klådler, with Claude's first read to start from. Claude reads the code and
+Review an Azure DevOps pull request in MoonVane, with Claude's first read to start from. Claude reads the code and
 drafts; only you post. You need an Azure DevOps account and a pull request that asks for your review.
 
 ## Sign in once
@@ -9,7 +9,7 @@ drafts; only you post. You need an Azure DevOps account and a pull request that 
 2. Sign in with a personal access token, or with the Azure CLI if `az` is signed in on this computer.
 
 A token needs Code (Read & write) to post your review, and Identity (Read) to find pull requests that ask one of your
-teams. Klådler keeps the token encrypted with your system's keychain, and refuses to keep it
+teams. MoonVane keeps the token encrypted with your system's keychain, and refuses to keep it
 without one. It syncs your pull requests then, and every 5 minutes after.
 
 ## Pick a pull request
@@ -30,7 +30,7 @@ review** on that row (**Work through comments**, with **Start review** beside it
 right-click does not pick the row, so the preview stays on the one you picked. Esc in a review brings you back to its row, where J and K go
 on.
 
-Claude reads each pull request that waits on you in the background, in a clone Klådler keeps for itself. Until the
+Claude reads each pull request that waits on you in the background, in a clone MoonVane keeps for itself. Until the
 read is done, the preview says it is queued or reading. Settings › Accounts can turn this off, for every repository or
 for one.
 
@@ -69,7 +69,7 @@ its files.
 5. Press ⌘L to ask Claude about the pull request. Claude answers from the code and may suggest a comment, which you
    can add as a draft.
 
-Your drafts stay in Klådler until you post them, even after a restart. Nobody else sees them.
+Your drafts stay in MoonVane until you post them, even after a restart. Nobody else sees them.
 
 The foot of the review lists the keys for what has the focus, at most six: a suggestion's A, E, X and N, a line's
 ↵ to comment, the walkthrough's ↵ and V. Press `?` for every key the review answers to.
@@ -109,6 +109,6 @@ pushes to compare, then ↵ to read only those changes in Files. On this tab, A 
 3. Pick a vote: **Approve**, **Approve with suggestions**, **Wait for author** or **Reject**. None is picked for you.
 4. Press **Post** (⌘↵). It says what it sends, such as **Post 2 comments and vote**.
 
-Klådler posts your comments, then the threads you settled, then your vote. If something fails, it stops there and
+MoonVane posts your comments, then the threads you settled, then your vote. If something fails, it stops there and
 keeps what didn't go out as drafts, so you can post again. **Open in Azure DevOps** opens the pull request in your
 browser.

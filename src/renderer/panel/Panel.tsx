@@ -149,7 +149,7 @@ export function Panel(props: {
             </Button>
           )}
           <Button variant="secondary" onClick={() => onOpen(current?.card.id ?? null)}>
-            Open Klådler
+            Open MoonVane
           </Button>
         </span>
       </footer>

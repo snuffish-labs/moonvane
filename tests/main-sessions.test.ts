@@ -345,7 +345,7 @@ describe("serveSessions IPC handlers", () => {
     const h = createHarness();
     expect(h.invokeRaw("sessions:list", makeEvent("page"))).toHaveLength(1);
     expect(h.invokeRaw("sessions:list", makeEvent("panel"))).toHaveLength(1);
-    expect(() => h.invokeRaw("sessions:list", makeEvent("other"))).toThrow(/only for Klådler's page/);
+    expect(() => h.invokeRaw("sessions:list", makeEvent("other"))).toThrow(/only for MoonVane's page/);
 
     await h.invoke("session:archive", "1");
     expect(h.callOrder).toEqual(["flush:1", "archive:1"]);

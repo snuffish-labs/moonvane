@@ -26,7 +26,7 @@ function appIcon(look: Look): string {
   const spark = 5.6; // Spark units to px: the star spans about 70% of the body.
   const at = 512 - 50 * spark;
   return `<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
-  <title>Klådler</title>
+  <title>MoonVane</title>
   <defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1">
     <stop offset="0" stop-color="${look.base}"/><stop offset="1" stop-color="${look.mantle}"/>
   </linearGradient></defs>
