@@ -1,5 +1,5 @@
 // A page of every component in both modes, for screenshots and /design-review. Not shipped in the app.
-import { StrictMode, useState } from "react";
+import { StrictMode, useCallback, useState } from "react";
 import { createRoot } from "react-dom/client";
 import "../fonts.js";
 import "../tokens.css";
@@ -21,6 +21,7 @@ import { extractSurfaceSummary, parseAndValidateSurface } from "@moonvane/dsl";
 import type { MessagePart, UIMessage } from "@tanstack/ai";
 import { DEFAULT_KEY_MAP } from "../../key-map.js";
 import { Approval, FolderTrust, Question } from "../../renderer/chat/Cards.js";
+import { ChatColumn } from "../../renderer/chat/ChatColumn.js";
 import { ChatLog } from "../../renderer/chat/ChatLog.js";
 import { ClaudeTurn } from "../../renderer/chat/ClaudeTurn.js";
 import { Composer } from "../../renderer/chat/Composer.js";
@@ -37,7 +38,7 @@ import { pullsCount } from "../../renderer/pulls/count.js";
 import { PullReview } from "../../renderer/pulls/PullReview.js";
 import { PullsView } from "../../renderer/pulls/PullsView.js";
 import { ReviewView } from "../../renderer/review/ReviewView.js";
-import { SessionView } from "../../renderer/session/SessionView.js";
+import { mountSessionView } from "../../renderer/session/mount-session-view.js";
 import { SessionClient } from "../../renderer/session/session-client.js";
 import { SURFACE_EVENTS } from "../../renderer/session/surface-store.js";
 import { RenameSheet } from "../../renderer/session-menu/RenameSheet.js";
@@ -1528,23 +1529,43 @@ function GalleryNativeSession() {
     return c;
   });
 
-  // The window gives a session view its height; the gallery has to, or the stacked chat and stage collapse.
-  return (
-    <div className="gallery-session">
-      <SessionView
-        sessionId="gallery-s1"
-        client={client}
-        onReview={() => undefined}
-        onOpenHandoff={() => undefined}
-        askPhase={async () => ""}
-        watchPhases={() => () => undefined}
-        onWriteHandoff={() => undefined}
-        onItsOwn={false}
-        onStop={() => undefined}
-        onOpenFile={() => undefined}
-      />
-    </div>
+  const mount = useCallback(
+    (el: HTMLDivElement) => {
+      // The view has its own React root, so it gets a fresh node each time StrictMode attaches this one.
+      const view = el.appendChild(document.createElement("div"));
+      view.className = "gallery-session-view";
+      view.dataset.session = "gallery-s1";
+      const handle = mountSessionView(
+        view,
+        client,
+        (props) => (
+          <ChatColumn
+            {...props}
+            onReview={() => undefined}
+            handoff={undefined}
+            onOpenHandoff={() => undefined}
+            askPhase={async () => ""}
+            watchPhases={() => () => undefined}
+            onWriteHandoff={() => undefined}
+            onItsOwn={false}
+            onStop={() => undefined}
+            onOpenFile={() => undefined}
+          />
+        ),
+        // The hello above is signed in, so the view never shows its starting state.
+        () => null,
+      );
+      return () => {
+        // Unmounting one root while another is committing is an error, so wait for the commit to end.
+        queueMicrotask(handle.unmount);
+        view.remove();
+      };
+    },
+    [client],
   );
+
+  // The window gives a session view its height; the gallery has to, or the stacked chat and stage collapse.
+  return <div className="gallery-session" ref={mount} />;
 }
 
 const root = document.getElementById("root");
