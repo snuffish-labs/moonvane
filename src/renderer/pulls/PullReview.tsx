@@ -19,6 +19,8 @@ import { Kbd } from "../../ui/components/Kbd.js";
 import { Spark } from "../../ui/components/Spark.js";
 import { CommentMarkdown, type OpenFileHandler } from "../chat/Markdown.js";
 import { isMac, modKey, typing } from "../keys.js";
+import { GeneratedGroup } from "../review/FileList.js";
+import { generatedLast, isGenerated } from "../review/generated.js";
 import { FileDiffView, isChanged, isViewed, type Spot, type Viewed } from "../review/ReviewView.js";
 import { stepTabs } from "../tabs.js";
 import { ageOf } from "../window/sessions.js";
@@ -419,7 +421,7 @@ export function PullReview({
   // Teammates write between pushes too, so the threads are read again on every sync.
   const talk = useLoad(() => threads({ organization, repositoryId, id }), `${key}@${head} ${syncedAt}`);
 
-  const files = loaded.state === "ready" ? inReadOrder(loaded.value, pull.firstRead) : [];
+  const files = loaded.state === "ready" ? generatedLast(inReadOrder(loaded.value, pull.firstRead)) : [];
   const chapters = pull.firstRead?.state === "read" ? pull.firstRead.read.chapters : null;
   const lensOf = useChapters(chapters, files, () => refocus());
   const { lens, listed } = lensOf;
@@ -526,9 +528,10 @@ export function PullReview({
   };
 
   const mac = isMac();
-  const seen = listed.filter((f) => isViewed(viewed, f)).length;
+  // Generated files leave the count (decision 0037): "n of m viewed" counts only the files to read.
+  const seen = listed.filter((f) => !isGenerated(f) && isViewed(viewed, f)).length;
   // Overview counts every file in the pull request, even while Files is narrowed to one chapter.
-  const totalSeen = files.filter((f) => isViewed(viewed, f)).length;
+  const totalSeen = files.filter((f) => !isGenerated(f) && isViewed(viewed, f)).length;
   // What has no line in the diff (your other drafts, Claude's other suggestions, threads on the whole pull request):
   // at the top of the diffs, so the walkthrough and the files stay where they are.
   const aboveFiles = (
@@ -687,7 +690,7 @@ export function PullReview({
             <NarrowBar
               narrow={narrow.narrow}
               seen={seen}
-              files={listed.length}
+              files={listed.filter((f) => !isGenerated(f)).length}
               onFiles={() => narrow.setWalkOpen(true)}
               onAsk={narrow.ask}
             />
@@ -1006,8 +1009,8 @@ const whyOf = (pull: InboxPull) =>
 const nameOf = (path: string) => path.slice(path.lastIndexOf("/") + 1);
 
 /**
- * The review's left column (board V-PR): the files in Claude's suggested order, each with why it comes there, and how
- * many you have viewed. A click goes to the file.
+ * The review's left column (board V-PR): the files in Claude's suggested order, each with why it comes there, the
+ * generated ones folded at the end, and how many you have viewed. A click goes to the file.
  */
 function Walkthrough(props: {
   pull: InboxPull;
@@ -1025,6 +1028,28 @@ function Walkthrough(props: {
   const { pull, files, seen, split, onSplit, narrowed, onPicked, ask } = props;
   const read = pull.firstRead?.state === "read" ? pull.firstRead.read : null;
   const why = new Map(read?.order.map((o) => [o.path, o.why]));
+  const toReview = files.filter((f) => !isGenerated(f));
+  const generated = files.filter(isGenerated);
+  const row = (f: FileDiff, i: number) => (
+    <li key={f.path}>
+      <button
+        type="button"
+        className="kd-pull-walk-row"
+        title={f.path}
+        data-path={f.path}
+        onClick={() => {
+          goToFile(f.path);
+          onPicked();
+        }}
+      >
+        <span className="kd-pull-walk-n">{i + 1}</span>
+        <span className="kd-pull-walk-text">
+          <span className="kd-pull-walk-name">{nameOf(f.path)}</span>
+          {why.get(f.path) && <span className="kd-pull-walk-why">{why.get(f.path)}</span>}
+        </span>
+      </button>
+    </li>
+  );
   return (
     <nav className="kd-pull-walk" aria-label="Changed files">
       <h3 className="kd-pull-walk-head">
@@ -1039,30 +1064,14 @@ function Walkthrough(props: {
           </Button>
         </p>
       )}
-      <ol className="kd-pull-walk-list">
-        {files.map((f, i) => (
-          <li key={f.path}>
-            <button
-              type="button"
-              className="kd-pull-walk-row"
-              title={f.path}
-              data-path={f.path}
-              onClick={() => {
-                goToFile(f.path);
-                onPicked();
-              }}
-            >
-              <span className="kd-pull-walk-n">{i + 1}</span>
-              <span className="kd-pull-walk-text">
-                <span className="kd-pull-walk-name">{nameOf(f.path)}</span>
-                {why.get(f.path) && <span className="kd-pull-walk-why">{why.get(f.path)}</span>}
-              </span>
-            </button>
-          </li>
-        ))}
-      </ol>
+      <ol className="kd-pull-walk-list">{toReview.map(row)}</ol>
+      <GeneratedGroup files={generated}>
+        <ol className="kd-pull-walk-list" start={toReview.length + 1}>
+          {generated.map((f, i) => row(f, toReview.length + i))}
+        </ol>
+      </GeneratedGroup>
       <p className="kd-pull-walk-count">
-        {seen} of {files.length} files viewed
+        {seen} of {toReview.length} files viewed
       </p>
       <span className="kd-pull-walk-foot">
         <fieldset className="kd-review-scopes">

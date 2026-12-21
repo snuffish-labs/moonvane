@@ -59,8 +59,10 @@ its files.
 
 1. Read each file and press V, or tick **Viewed** in its header, to mark it viewed. The header stays at the top of the
    diffs while you read the file; press its name to go back to the file's top. Under it, a line names the class and
-   method you are in; press one to go to where it starts. Long lines wrap at the pane's edge; W in a file, or its **Wrap**,
-   unwraps it.
+   method you are in; press one to go to where it starts. Long lines wrap at the pane's edge; W in a file, or its
+   **Wrap**, unwraps it. Generated files, such as migrations and lock files, wait folded in the **Generated** group at
+   the end of the list, start folded in the diffs, and leave the viewed count
+   ([decision 0037](../decisions/0037-generated-files.md)).
 2. Claude's suggested comments show under their lines as dashed drafts. Press N for the next one, then A to add it to
    your review, E to edit it first, or X to discard it.
 3. To write your own comment, press **+** beside a line. Teammates' threads show under their lines too.

@@ -888,7 +888,8 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
         error: null,
       },
       diffs: [],
-      pullDiffs,
+      // The board's walkthrough ends with the Generated group (plan RX4).
+      pullDiffs: [...pullDiffs, file("package-lock.json", "modified", 214, 37)],
       threads: [
         {
           id: 7,
