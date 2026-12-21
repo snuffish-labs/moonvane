@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { SessionSettings } from "../src/renderer/session/types.js";
 import "./setup-ui-sdk.js";
@@ -131,7 +131,7 @@ describe("the session menu", () => {
     expect([onReset.mock.calls.length, onCompact.mock.calls.length]).toEqual([1, 1]);
   });
 
-  it("hands off, runs a plan, renames and archives from its buttons, with their keys, closing first, also while stopped", () => {
+  it("hands off, runs a plan, renames and archives from its buttons, with their keys, closing first, also while stopped", async () => {
     const onRename = vi.fn();
     const onArchive = vi.fn();
     const onHandOff = vi.fn();
@@ -159,7 +159,8 @@ describe("the session menu", () => {
     const rename = screen.getByRole("button", { name: /^Rename/ });
     expect(rename.textContent).toBe("RenameCtrlR");
     fireEvent.click(rename);
-    expect(screen.queryByRole("button", { name: /^Rename/ })).toBeNull();
+    // ui-sdk unmounts a popover its open prop closes a microtask later, once focus has gone back to the trigger.
+    await waitFor(() => expect(screen.queryByRole("button", { name: /^Rename/ })).toBeNull());
     fireEvent.click(trigger);
     const archive = screen.getByRole("button", { name: /^Archive/ });
     expect(archive.textContent).toBe("ArchiveCtrl⌫");
@@ -168,10 +169,10 @@ describe("the session menu", () => {
     const handOff = screen.getByRole("button", { name: /^Hand off/ });
     expect(handOff.textContent).toBe("Hand off…Ctrl⇧H");
     fireEvent.click(handOff);
-    expect(screen.queryByRole("button", { name: /^Hand off/ })).toBeNull();
+    await waitFor(() => expect(screen.queryByRole("button", { name: /^Hand off/ })).toBeNull());
     fireEvent.click(trigger);
     fireEvent.click(screen.getByRole("button", { name: "Run as phases…" }));
-    expect(screen.queryByRole("button", { name: "Run as phases…" })).toBeNull();
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Run as phases…" })).toBeNull());
     expect([onRename, onArchive, onHandOff, onRunPlan].map((f) => f.mock.calls.length)).toEqual([1, 1, 1, 1]);
   });
 
@@ -206,7 +207,7 @@ describe("the session menu", () => {
     expect(onHandOff).toHaveBeenCalledOnce();
   });
 
-  it("goes back to the CLI with the key the session's view binds, closing first, only while the session runs", () => {
+  it("goes back to the CLI with the key the session's view binds, closing first, only while the session runs", async () => {
     const onBackToCli = vi.fn();
     const props = {
       mac: true,
@@ -233,7 +234,7 @@ describe("the session menu", () => {
     expect(back.textContent).toBe("Back to CLI⇧⌘E");
     expect(back.lastElementChild?.textContent).toBe("⇧⌘E");
     fireEvent.click(back);
-    expect(screen.queryByRole("button", { name: /^Back to CLI/ })).toBeNull();
+    await waitFor(() => expect(screen.queryByRole("button", { name: /^Back to CLI/ })).toBeNull());
     expect(onBackToCli).toHaveBeenCalledTimes(1);
     // A key the user unbound shows no chip.
     rerender(<SessionMenu {...props} live backKey={null} />);
@@ -243,7 +244,7 @@ describe("the session menu", () => {
     expect(screen.getByRole("button", { name: /^Back to CLI/ })).toHaveProperty("disabled", true);
   });
 
-  it("marks the session done, or not done once it is, with its key, closing first", () => {
+  it("marks the session done, or not done once it is, with its key, closing first", async () => {
     const onMarkDone = vi.fn();
     const props = {
       mac: true,
@@ -269,7 +270,7 @@ describe("the session menu", () => {
     const mark = screen.getByRole("button", { name: /^Mark done/ });
     expect(mark.textContent).toBe("Mark done⌘D");
     fireEvent.click(mark);
-    expect(screen.queryByRole("button", { name: /^Mark done/ })).toBeNull();
+    await waitFor(() => expect(screen.queryByRole("button", { name: /^Mark done/ })).toBeNull());
     rerender(<SessionMenu {...props} done />);
     fireEvent.click(trigger);
     fireEvent.click(screen.getByRole("button", { name: /^Mark not done/ }));

@@ -23,10 +23,13 @@ A key that both acts at once and starts a motion would make `]c` step a chapter 
 - **The keys of a motion are the review's alone.** The window's hint key `f` and the lists' `gg` never see them.
 - **The motions wrap at the ends as Settings › Vim's Wrap at the ends says** for the lists; off, they stop and the status
   bar says there is no next one. The status bar says where a motion landed, such as `change 3 of 9`.
+- **Zen mode is `⇧Z`, and `Space z` in the leader panel** (plan step RX19, issue 759, added 2026-12-21). `z` alone
+  would make every `zc` and `zo` wait for a second key or toggle zen first, and `⇧⌘F` is Send feedback. `⇧Z` is free in
+  the review, needs no ⌘, and reads as the same letter. Esc leaves zen before
+  it leaves the review.
 
 ## Consequences
 
 - `[` and `]` in Chapters now take two presses; the chips say so.
-- `z` alone stays free for now, but the zen mode the proposal sketches as a later bet can't be `z` once `zc` and `zo`
-  fold: it needs a key of its own when it comes.
+- `z` alone stays a prefix: zen mode has `⇧Z` instead of the proposal's `z`, and its chips say so.
 - The session's own review keeps `[` and `]` for its files: these motions are the pull request review's only.

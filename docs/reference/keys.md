@@ -121,7 +121,7 @@ walkthrough, the chapters), ending with `?`, which opens this list.
 | ⌘B | Hide or show the file tree |
 | ⌘\ | Hide or show the context rail |
 | ⇧⌘↵ | Finish review: your drafts, your vote and Post (⌘↵ too) |
-| Esc | Back to the pull requests |
+| Esc | Back to the pull requests; in zen mode, out of it first |
 | ⇧C | Show the chapters, or the files |
 | ]] / [[ | Next or previous chapter, in Chapters |
 | ]c / [c | Next or previous change, across the files |
@@ -130,6 +130,7 @@ walkthrough, the chapters), ending with `?`, which opens this list.
 | ]f / [f | Next or previous file |
 | gg / G | Top or bottom of the file the focus is in |
 | zc / zo | Fold or open the change the focus is in |
+| ⇧Z | Zen mode: hide the sidebar, the file tree and the context rail, or show them again |
 | [ / ] | Step through the filters, in Threads |
 | ↵ | In Chapters, read the chapter; in Overview, start with the riskiest file |
 | J / K | Move through the threads, or the pushes in Iterations |
@@ -155,6 +156,7 @@ walkthrough, the chapters), ending with `?`, which opens this list.
 | H | Focus the pane on the left |
 | L | Focus the pane on the right |
 | W | Pane keys |
+| Z | Zen mode |
 | T | Light or dark |
 | , | Settings |
 | : | Command line |
