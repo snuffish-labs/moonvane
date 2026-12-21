@@ -606,10 +606,11 @@ the place of the Ideas list's split view. Each step is one PR.
   ([#578](https://github.com/snuffish/kladler/issues/578)).
 - ✓ **WS6.** The guide's page and pictures ([#580](https://github.com/snuffish/kladler/issues/580)).
 
-## RX · PR review quick wins
+## RX · PR review
 
-Asked for by Snuffish on 2026-12-21 from the proposal [*PR review, IDE-grade*](https://claude.ai/artifact/4ZuuXYSbuATQNDnmMhrbwm),
-its quick wins (tracking issue [#736](https://github.com/snuffish/kladler/issues/736)). The diff reads like an editor:
+Asked for by Snuffish on 2026-12-21 from the proposal [*PR review, IDE-grade*](https://claude.ai/artifact/4ZuuXYSbuATQNDnmMhrbwm):
+its quick wins (tracking issue [#736](https://github.com/snuffish/kladler/issues/736)), then its Next column (tracking
+issue [#745](https://github.com/snuffish/kladler/issues/745)). The diff reads like an editor:
 no tinted walls, long lines wrap, the file stays named, generated files step aside, one Finish button and keys for
 what's focused. Each step is one PR, and its issue's *Depends on* says what comes first.
 
@@ -623,6 +624,17 @@ what's focused. Each step is one PR, and its issue's *Depends on* says what come
 - **RX5.** One Finish review button and a drafts tray take the header's votes' place
   ([#741](https://github.com/snuffish/kladler/issues/741)).
 - **RX6.** The foot shows the keys for what's focused ([#742](https://github.com/snuffish/kladler/issues/742)).
+
+Next ([#745](https://github.com/snuffish/kladler/issues/745)):
+
+- **RX7.** The file list as a tree by chapter and folder ([#746](https://github.com/snuffish/kladler/issues/746)).
+- **RX8.** Go to a file or symbol ([#747](https://github.com/snuffish/kladler/issues/747)).
+- **RX9.** Progress and time left in the header ([#748](https://github.com/snuffish/kladler/issues/748)).
+- **RX10.** Claude's suggestions folded at their line ([#749](https://github.com/snuffish/kladler/issues/749)).
+- **RX11.** A context rail beside the diffs ([#750](https://github.com/snuffish/kladler/issues/750)).
+- **RX12.** A gutter + and line ranges for comments ([#751](https://github.com/snuffish/kladler/issues/751)).
+- **RX13.** Motions between changes and threads ([#752](https://github.com/snuffish/kladler/issues/752)).
+- **RX14.** Sticky scroll: the enclosing scopes stay at the top ([#753](https://github.com/snuffish/kladler/issues/753)).
 
 ## CM · Right-click menus
 
