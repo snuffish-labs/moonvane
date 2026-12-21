@@ -160,6 +160,7 @@ export {
   surfaceStateDeltaChunk,
 } from "./surfaces/agui-events.js";
 export {
+  formatLiveAction,
   SurfaceBroker,
   type SurfaceBrokerEvents,
   type SurfaceOpenInput,
