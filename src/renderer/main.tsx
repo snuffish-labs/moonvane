@@ -1303,6 +1303,7 @@ function App({ views }: { views: SessionViews }) {
           onHandOff={onHandOff}
           pane={planPane}
           onPane={() => setPlanPane(!planPane)}
+          starting={Boolean(shown?.starting)}
         />
         <div className="kd-window-body">
           <StageArea

@@ -9,7 +9,16 @@ describe("PlanStrip", () => {
   it("opens the handoff sheet from Hand off, which shows its key", () => {
     const onHandOff = vi.fn();
     render(
-      <PlanStrip warnAt={null} mac={false} plan={null} onHandOff={onHandOff} context={null} pane onPane={vi.fn()} />,
+      <PlanStrip
+        starting={false}
+        warnAt={null}
+        mac={false}
+        plan={null}
+        onHandOff={onHandOff}
+        context={null}
+        pane
+        onPane={vi.fn()}
+      />,
     );
     const button = screen.getByRole("button", { name: /^Hand off/ });
     expect(button.textContent).toBe("Hand offCtrl⇧H");
@@ -20,6 +29,7 @@ describe("PlanStrip", () => {
   it("shows the session's context in thousands and percent, with a tick where it compacts", () => {
     render(
       <PlanStrip
+        starting={false}
         warnAt={null}
         mac
         plan={null}
@@ -41,6 +51,7 @@ describe("PlanStrip", () => {
     const strip = (percent: number) =>
       render(
         <PlanStrip
+          starting={false}
           warnAt={60}
           mac
           plan={null}
@@ -62,6 +73,7 @@ describe("PlanStrip", () => {
   it("has no tick when Claude Code won't compact on its own", () => {
     render(
       <PlanStrip
+        starting={false}
         warnAt={null}
         mac
         plan={null}
@@ -78,7 +90,18 @@ describe("PlanStrip", () => {
   });
 
   it("shows no meter before the session has read its context", () => {
-    render(<PlanStrip warnAt={null} mac plan={null} onHandOff={vi.fn()} context={null} pane onPane={vi.fn()} />);
+    render(
+      <PlanStrip
+        starting={false}
+        warnAt={null}
+        mac
+        plan={null}
+        onHandOff={vi.fn()}
+        context={null}
+        pane
+        onPane={vi.fn()}
+      />,
+    );
     expect(screen.getByRole("region", { name: "Plan" })).toBeTruthy();
     expect(screen.queryByRole("meter")).toBeNull();
   });
@@ -97,7 +120,18 @@ describe("PlanStrip", () => {
       handoffs: [],
       error: null,
     };
-    render(<PlanStrip warnAt={null} mac plan={plan} onHandOff={vi.fn()} context={null} pane onPane={vi.fn()} />);
+    render(
+      <PlanStrip
+        starting={false}
+        warnAt={null}
+        mac
+        plan={plan}
+        onHandOff={vi.fn()}
+        context={null}
+        pane
+        onPane={vi.fn()}
+      />,
+    );
     expect(screen.getByRole("region", { name: "Plan" }).textContent).toMatch(/^Plan docs\/plan\.md/);
     const phases = within(screen.getByRole("list", { name: "Phases" })).getAllByRole("listitem");
     expect(phases.map((p) => p.textContent)).toEqual(["✓ done, 1Map the cart", "2Payment service", "3Checkout UI"]);
@@ -115,7 +149,18 @@ describe("PlanStrip", () => {
       handoffs: [],
       error: "The plan has no phases: no heading has checkboxes under it",
     };
-    render(<PlanStrip warnAt={null} mac plan={plan} onHandOff={vi.fn()} context={null} pane onPane={vi.fn()} />);
+    render(
+      <PlanStrip
+        starting={false}
+        warnAt={null}
+        mac
+        plan={plan}
+        onHandOff={vi.fn()}
+        context={null}
+        pane
+        onPane={vi.fn()}
+      />,
+    );
     expect(screen.getByText(/^Can't read the plan: The plan has no phases/)).toBeTruthy();
     expect(screen.getAllByRole("listitem")).toHaveLength(1);
   });
@@ -131,7 +176,18 @@ describe("PlanStrip", () => {
       handoffs: [],
       error: null,
     };
-    render(<PlanStrip warnAt={null} mac plan={plan} onHandOff={vi.fn()} context={null} pane={false} onPane={onPane} />);
+    render(
+      <PlanStrip
+        starting={false}
+        warnAt={null}
+        mac
+        plan={plan}
+        onHandOff={vi.fn()}
+        context={null}
+        pane={false}
+        onPane={onPane}
+      />,
+    );
     const button = screen.getByRole("button", { name: "Plan docs/plan.md" });
     expect(button.getAttribute("aria-pressed")).toBe("false");
     fireEvent.click(button);
