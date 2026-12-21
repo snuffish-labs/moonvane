@@ -344,6 +344,9 @@ export type ErrorsBridge = {
   dismiss(id: string): Promise<void>;
 };
 
+/** Window chrome actions sent by Klådler's own traffic-light controls off macOS. */
+export type WindowControlAction = "close" | "minimize" | "maximize";
+
 export type KladlerBridge = {
   /** Asks main for a port to a session, the first one when `id` is left out; it arrives as a window message
    * (`kladler:session-port`). */
@@ -384,6 +387,8 @@ export type KladlerBridge = {
   openSettings(find?: string): Promise<void>;
   /** The title bar's switch: the other of Mocha and Latte from the one showing, kept as Settings' Theme. */
   toggleTheme(): Promise<void>;
+  /** Closes, minimises or toggles maximise on the main window (for platforms where Klådler draws the traffic lights). */
+  controlWindow(action: WindowControlAction): Promise<void>;
   /**
    * The mode Claude Code starts a session in `cwd` with (its project's settings, then the user's), or null when none
    * sets one: what the session menu's Reset goes back to.

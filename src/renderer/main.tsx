@@ -120,6 +120,13 @@ function switchTheme(notice: (message: string) => void): void {
     .catch((err: unknown) => notice(`Couldn't switch light or dark: ${errorText(err)}`));
 }
 
+/** The title bar's traffic-light controls off macOS (close, minimise, maximise). */
+function controlWindow(action: "close" | "minimize" | "maximize", notice: (message: string) => void): void {
+  bridge()
+    .controlWindow(action)
+    .catch((err: unknown) => notice(`Couldn't ${action} the window: ${errorText(err)}`));
+}
+
 /** A folder dropped on the sidebar's "No sessions yet": a session starts there, and shows once it runs. */
 function startDropped(folder: File, started: (id: string) => void, notice: (message: string) => void): void {
   const path = bridge().pathOf(folder);
@@ -1074,6 +1081,7 @@ function App({ views }: { views: SessionViews }) {
       review={session === null ? null : reviewing}
       onReview={setReviewing}
       onTheme={() => switchTheme(setNotice)}
+      onWindowControl={(action) => controlWindow(action, setNotice)}
       onSettings={() => void openSettings()}
       vim={vim}
       onFeedback={() => bridge().feedback.ask()}

@@ -141,6 +141,7 @@ sending to the page, which listens with `on`.
 | `errors:dismiss` | ask | `errors.dismiss(id)` | Dismisses one runtime error banner by id. |
 | `settings:open` | ask | `openSettings(find)` | Opens the Settings window, searching for a row when given one, or on the section a find names (the shortcuts sheet's Keyboard settings button sends "Keyboard"). |
 | `theme:toggle` | ask | `toggleTheme()` | Flips the theme to the one not showing and saves it. |
+| `window:control` | ask | `controlWindow(action)` | Closes, minimises or toggles maximise on the main window, for platforms where Klådler draws the traffic lights. |
 | `settings:get` | ask | `settings.onChange(fn)` | The settings, once. Settings window only. |
 | `settings:changed` | push | `settings.onChange(fn)` | The settings again after each change. |
 | `settings:find` | push | `settings.onFind(fn)` | A search is waiting for the Settings page. |

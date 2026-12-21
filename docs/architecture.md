@@ -181,8 +181,10 @@ settings change (`setup:checks-changed`). The model a session starts on without 
 which asks a Claude Code that sends nothing, in the home folder with user settings only, so no project's hooks run. The
 session menu changes a session's model, effort and mode through `SessionHub`'s messages on the session port.
 
-**Frame.** On macOS the system title bar is hidden and the traffic lights sit in the renderer's title bar. Linux keeps
-its system frame.
+**Frame.** On macOS the system title bar is hidden (`hiddenInset`) and the native traffic lights sit in the renderer's
+40px title bar. Elsewhere the main window is frameless (`frame: false`, `autoHideMenuBar: true`) and draws matching
+Mac-style traffic-light controls inside the same title bar, calling `window:control` to close, minimise or toggle
+maximise.
 
 ## Needs you
 
