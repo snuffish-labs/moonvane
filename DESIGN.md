@@ -358,6 +358,7 @@ A card for an `AskUserQuestion` or an approval.
 - An empty chat offers starter chips as secondary buttons.
 - The user's message has Rewind (secondary, `--surface-raised`) at its top right on hover or focus, always under a coarse pointer.
 - The Working line: the 14px working Spark (the chat's one spinner), the phase ("Running Bash…", "Writing…") and elapsed time in mono `--text-xs` `--fg-2`, and Stop (secondary, `Esc`) at the right.
+- A message sent while Claude works shows under the Working line as `You · queued`, its text in `--fg-2`, with Send now (secondary) under it at the right, `--space-1` below the text.
 
 ### Empty state
 

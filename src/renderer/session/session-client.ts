@@ -65,7 +65,7 @@ export type SessionClientSnapshot = {
 
 export type SessionOutboundMsg =
   | SettingMsg
-  | { type: "send"; text: string; images?: ImageInput[] }
+  | { type: "send"; text: string; images?: ImageInput[]; now?: true }
   | { type: "answer"; id: string; answer: CardAnswer }
   | { type: "surface-reply"; id: string; reply: string }
   | { type: "surface-action"; id: string; action: string; payload?: JsonValue; ui?: JsonObject }
@@ -377,6 +377,14 @@ export class SessionClient {
     this.dispatchChat(text, images);
   }
 
+  /** Sends a queued message into the running turn now, instead of after it; with no turn running, sends it as usual. */
+  sendQueuedNow(id: string): void {
+    const queued = this.snap.queue.find((q) => q.id === id);
+    if (!queued) return;
+    this.snap = { ...this.snap, queue: this.snap.queue.filter((q) => q.id !== id) };
+    this.dispatchChat(queued.text, queued.images, this.running);
+  }
+
   /** Sends a serialized `@kladler/dsl` surface reply back to the session host. */
   sendSurfaceReply(id: string, reply: string): void {
     this.send({ type: "surface-reply", id, reply });
@@ -520,7 +528,7 @@ export class SessionClient {
     }
   }
 
-  private dispatchChat(text: string, images: ImageInput[]): void {
+  private dispatchChat(text: string, images: ImageInput[], now = false): void {
     const parts: MessagePart[] = images.map((img) => ({
       type: "image",
       source: { type: "data", value: img.data, mimeType: img.mimeType },
@@ -529,7 +537,7 @@ export class SessionClient {
     const msg: UIMessage = { id: newLocalId("u"), role: "user", parts, createdAt: new Date() };
     this.snap = { ...this.snap, messages: [...this.snap.messages, msg] };
     this.emit();
-    this.send({ type: "send", text, ...(images.length > 0 ? { images } : {}) });
+    this.send({ type: "send", text, ...(images.length > 0 ? { images } : {}), ...(now ? { now: true } : {}) });
   }
 
   private patchState(patch: Partial<SessionClientState>): void {

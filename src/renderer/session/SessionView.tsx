@@ -216,6 +216,7 @@ export function SessionView({
           commands={snap.state.commands}
           history={history}
           queued={snap.queue.map((q) => ({ id: q.id, text: q.text }))}
+          sendQueuedNow={(id) => client.sendQueuedNow(id)}
           attachments={attachments.attachments}
           attach={(files) => void attachments.attach(files)}
           removeAttachment={attachments.remove}

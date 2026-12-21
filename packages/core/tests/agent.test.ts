@@ -90,14 +90,14 @@ function fakeQuery(opts: {
 
 /** Fake Query: after each user message arrives, replays that turn's messages. */
 function scriptedQuery(turns: SDKMessage[][]) {
-  const calls = { closed: false, interrupted: 0, inputs: 0 };
+  const calls = { closed: false, interrupted: 0, inputs: [] as SDKUserMessage[] };
   const fn: QueryFn = ({ prompt }) => {
     const it = prompt[Symbol.asyncIterator]();
     async function* gen(): AsyncGenerator<SDKMessage, void> {
       for (const msgs of turns) {
         const next = await it.next();
         if (next.done) return;
-        calls.inputs++;
+        calls.inputs.push(next.value);
         for (const m of msgs) yield m;
       }
     }
@@ -257,6 +257,24 @@ describe("agent.ts turns (AG-UI runs)", () => {
     expect(started[0]).not.toBe(started[1]);
     const types: string[] = ev.chunks.map((c) => c.type);
     expect(types.indexOf("RUN_FINISHED")).toBeLessThan(types.lastIndexOf("RUN_STARTED"));
+  });
+
+  it("a steered message goes into the running turn with priority next and opens no run of its own", async () => {
+    const [reply, done] = textTurn("m1", "one");
+    if (!reply || !done) throw new Error("textTurn gives a reply and a result");
+    const q = scriptedQuery([[init("none")], [reply, done]]);
+    const ev = events();
+    const agent = new Agent(config(), ev, q.fn);
+    await agent.start();
+    agent.send("a");
+    agent.steer("also b");
+    await vi.waitFor(() => expect(runIds(ev.chunks, "RUN_FINISHED")).toHaveLength(1));
+    expect(runIds(ev.chunks, "RUN_STARTED")).toHaveLength(1);
+    expect(q.calls.inputs.map((m) => [m.message.content, m.priority])).toEqual([
+      ["a", undefined],
+      ["also b", "next"],
+    ]);
+    expect(ev.log.filter((l) => l.startsWith("busy:"))).toEqual(["busy:true", "busy:false"]);
   });
 
   it("output with no turn waiting gets a run of its own: a stray result first, or a turn the CLI started", async () => {
