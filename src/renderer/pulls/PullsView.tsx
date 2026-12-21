@@ -503,6 +503,7 @@ export function PullsView({
   open: request,
   onOpened,
   onReviewing,
+  wrap = false,
 }: {
   inbox: Inbox;
   now: number;
@@ -536,6 +537,8 @@ export function PullsView({
     settles: PostSettle[],
     vote: PostVote,
   ) => Promise<PostOutcome>;
+  /** Settings › Vim's Wrap at the ends, for the review's motions. */
+  wrap?: boolean;
 }) {
   // The row the preview shows: the one last picked, else the first.
   const [picked, setPicked] = useState<string | null>(null);
@@ -644,6 +647,7 @@ export function PullsView({
         onReviewing={onReviewing}
         readYours={readerOf(reviewed, yours)}
         onBack={() => setReviewing(null)}
+        wrap={wrap}
       />
     );
   return (

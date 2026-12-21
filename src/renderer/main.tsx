@@ -1161,6 +1161,7 @@ function App({ views }: { views: SessionViews }) {
             open={openPull}
             onOpened={() => setOpenPull(null)}
             onReviewing={setPullOpen}
+            wrap={vim.listWrap}
             yours={{
               fix: async (pull, thread, oneLine) => {
                 const id = await bridge().start(await bridge().pulls.fix(pull));

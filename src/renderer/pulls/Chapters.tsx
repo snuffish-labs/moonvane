@@ -75,10 +75,10 @@ export function Chapters(props: {
             <span className="kd-pulls-caps">
               Chapter {at + 1} of {chapters.length}
             </span>
-            <Button variant="secondary" kbd="[" disabled={at === 0} onClick={() => onAt(at - 1)}>
+            <Button variant="secondary" kbd="[[" disabled={at === 0} onClick={() => onAt(at - 1)}>
               Previous chapter
             </Button>
-            <Button variant="secondary" kbd="]" disabled={at === chapters.length - 1} onClick={() => onAt(at + 1)}>
+            <Button variant="secondary" kbd="]]" disabled={at === chapters.length - 1} onClick={() => onAt(at + 1)}>
               Next chapter
             </Button>
           </header>
@@ -132,17 +132,15 @@ export function Chapters(props: {
   );
 }
 
-type ChapterKey = "lens" | "previous" | "next" | "read";
+type ChapterKey = "lens" | "read";
 
-/** What a key does in a review with chapters: ⇧C switches lens; in Chapters, [ and ] move and ↵ reads the open one. */
+/** What a key does in a review with chapters: ⇧C switches lens; in Chapters, ↵ reads the open one ([[ and ]] are motions). */
 function chapterKeyOf(e: KeyboardEvent, inChapters: boolean): ChapterKey | null {
   const target = e.target as Element;
   // Letters typed in a box are text, and ↵ on a button is that button's.
   if (target.closest("input, textarea, [contenteditable]") || e.metaKey || e.ctrlKey || e.altKey) return null;
   if (e.shiftKey) return e.key === "C" ? "lens" : null;
   if (!inChapters) return null;
-  if (e.key === "[") return "previous";
-  if (e.key === "]") return "next";
   return e.key === "Enter" && !target.closest("button, a") ? "read" : null;
 }
 
@@ -167,20 +165,16 @@ export function useChapters<F extends { path: string }>(chapters: Chapter[] | nu
     const key = chapters ? chapterKeyOf(e, lens === "chapters") : null;
     if (key === null) return false;
     e.preventDefault();
-    const last = (chapters?.length ?? 1) - 1;
-    const act: Record<ChapterKey, () => void> = {
-      lens: () => setLens(lens === "files" ? "chapters" : "files"),
-      previous: () => setAt(Math.max(0, at - 1)),
-      next: () => setAt(Math.min(last, at + 1)),
-      read: () => read(at),
-    };
-    act[key]();
+    if (key === "lens") setLens(lens === "files" ? "chapters" : "files");
+    else read(at);
     return true;
   };
+  // ]] and [[ (decision 0040): the next or previous chapter, stopping at the ends as its buttons do.
+  const step = (by: 1 | -1) => setAt(Math.min(Math.max(0, at + by), (chapters?.length ?? 1) - 1));
   const chapter = reading
     ? { label: `Chapter ${(only ?? 0) + 1}: ${reading.title}`, onAll: () => setOnly(null) }
     : null;
-  return { lens, setLens, at, setAt, read, listed, chapter, onKey };
+  return { lens, setLens, at, setAt, step, read, listed, chapter, onKey };
 }
 
 /** The review header's switch between the files and the chapters, while the read has chapters. */
