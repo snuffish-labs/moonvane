@@ -79,7 +79,7 @@ export function continueTarget(last: LastSession | null, cwd: string, force: boo
     return {
       sessionId: last.sessionId,
       cwd,
-      trusted: true,
+      trusted: last.trusted,
       fork: true,
       note: `Session ${last.sessionId.slice(0, 8)} was handed to the terminal, so vc continues it as a copy. Use --force to resume it in place once the terminal is closed.`,
     };

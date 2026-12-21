@@ -51,7 +51,7 @@ export type SurfaceRendererProps = {
   onReply?: (reply: SurfaceReply, dslText: string) => void;
   /** Called immediately when a live `emit("name", payload)` action fires. */
   onAction?: (name: string, payload: JsonValue | undefined, ui: JsonObject) => void;
-  /** Called when an allow-listed host action (`open-file`, `open-review`, `copy`) fires. */
+  /** Called when an allow-listed host action (`open-file`, `open-review`, `copy`, `refresh`) fires. */
   onHostAction?: (verb: HostActionVerb, args: JsonValue[]) => void;
   /** Read-only replay mode (e.g. HistoryView): hides reply footer and editing/commenting tools. */
   readOnly?: boolean;
@@ -463,9 +463,11 @@ export function SurfaceRenderer({
 
   const handleHostAction = useCallback(
     (verb: HostActionVerb, args: JsonValue[]) => {
-      onHostAction?.(verb, args);
+      if (verb !== "refresh") onHostAction?.(verb, args);
+      // The host reads feeds only for the open surface: not while it streams in, nor for the revision Previous shows.
+      else if (summary && !streaming && state.draft.revView !== "previous") onHostAction?.(verb, [summary.id]);
     },
-    [onHostAction],
+    [onHostAction, summary, streaming, state.draft.revView],
   );
 
   const handleUnmodifiedKey = useCallback(

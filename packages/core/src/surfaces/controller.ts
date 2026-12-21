@@ -6,6 +6,7 @@ import {
   type SurfaceActionMsg,
   type SurfaceReplyMsg,
   surfaceActionMsgOf,
+  surfaceRefreshMsgOf,
   surfaceReplyMsgOf,
 } from "../protocol.js";
 import { AGENT_STOPPED, type HubCore, replyError, type SessionClient } from "../session/hub-core.js";
@@ -33,9 +34,10 @@ export type SurfaceControllerOpts = {
  */
 export class SurfaceController {
   readonly broker: SurfaceBroker;
+  private feeds: SurfaceFeeds;
 
   constructor(private opts: SurfaceControllerOpts) {
-    const feeds = new SurfaceFeeds({
+    this.feeds = new SurfaceFeeds({
       read: opts.readFeed,
       push: (id, name, value) => this.broker.feed(id, name, value),
       clock: opts.hub.clock,
@@ -49,7 +51,7 @@ export class SurfaceController {
         onLiveAction: (id, action, payload, ui) => {
           this.submitIfLive(formatLiveAction(id, action, payload, ui));
         },
-        onFeeds: (id, names) => feeds.watch(id, names),
+        onFeeds: (id, names) => this.feeds.watch(id, names),
         ...(opts.onRecord ? { onRecord: opts.onRecord } : {}),
       },
       opts.now,
@@ -78,7 +80,14 @@ export class SurfaceController {
     this.opts.onHostMsg?.({ type: "surfaces", surfaces: this.broker.waitingSurfaces() });
   }
 
-  /** Handles an inbound `surface-reply` or `surface-action` message from a tab or main; returns true if handled. */
+  /** What stops a live action, or null once the broker has it. */
+  private runAction(msg: SurfaceActionMsg): string | null {
+    if (!this.canSubmit()) return AGENT_STOPPED;
+    const ok = this.broker.action(msg.id, msg.action, msg.payload, msg.ui);
+    return ok ? null : `No open surface '${msg.id}'`;
+  }
+
+  /** Handles an inbound surface reply, action or refresh from a tab or main; returns true if handled. */
   handleMessage(raw: unknown, client?: SessionClient<SurfaceHubMsg>): boolean {
     const replyMsg: SurfaceReplyMsg | null = surfaceReplyMsgOf(raw);
     if (replyMsg) {
@@ -86,14 +95,16 @@ export class SurfaceController {
       if (!res.ok && client) replyError(client, res.error);
       return true;
     }
-    const actionMsg: SurfaceActionMsg | null = surfaceActionMsgOf(raw);
+    const actionMsg = surfaceActionMsgOf(raw);
     if (actionMsg) {
-      if (!this.canSubmit()) {
-        if (client) replyError(client, AGENT_STOPPED);
-        return true;
-      }
-      const ok = this.broker.action(actionMsg.id, actionMsg.action, actionMsg.payload, actionMsg.ui);
-      if (!ok && client) replyError(client, `No open surface '${actionMsg.id}'`);
+      const error = this.runAction(actionMsg);
+      if (error && client) replyError(client, error);
+      return true;
+    }
+    const refreshMsg = surfaceRefreshMsgOf(raw);
+    if (refreshMsg) {
+      if (!this.feeds.refresh(refreshMsg.id) && client)
+        replyError(client, `No live data on surface '${refreshMsg.id}'`);
       return true;
     }
     return false;

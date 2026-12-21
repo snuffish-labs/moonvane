@@ -53,5 +53,6 @@ do.
 | Step | One item of the [build plan](design/plan.md). One PR does one step, or one named part of it. |
 | Sticky scroll | The line under a file's stuck header in a review that names the class and method around the top line, each a link to where it starts. |
 | Surface | An interactive native view Claude opens over AG-UI using `@moonvane/dsl` ([DSL surfaces](reference/dsl-surfaces.md)). |
+| Surface kit | A project's own surface tokens and templates, in its `.moonvane/surfaces/` ([DSL surfaces](reference/dsl-surfaces.md)). |
 | Workspace | One row of the sidebar: a layout of panes, side by side or one above the other, each a stack of session tabs. One session alone is a workspace too. Kept across launches ([decision 0026](decisions/0026-workspaces.md)). |
 | Your PR | The author view of a pull request you opened: the reviewers' threads, each with a next step, and the reviewers' votes. |

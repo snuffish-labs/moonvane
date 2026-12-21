@@ -126,6 +126,8 @@ export type SurfaceActionMsg = {
   payload?: unknown;
   ui?: Record<string, unknown>;
 };
+/** A `refresh()` click: the session host reads the surface's feeds now, and Claude gets no turn. */
+export type SurfaceRefreshMsg = { type: "surface-refresh"; id: string };
 
 /** Control messages main sends to the shared session pool process (`--pool`, decision 0030). */
 export type PoolMainMsg =
@@ -313,6 +315,13 @@ export function surfaceActionMsgOf(data: unknown): SurfaceActionMsg | null {
     ...(m.payload !== undefined ? { payload: m.payload } : {}),
     ...(ui ? { ui } : {}),
   };
+}
+
+/** A request to read a surface's feeds now, checked where it enters; null for anything else. */
+export function surfaceRefreshMsgOf(data: unknown): SurfaceRefreshMsg | null {
+  if (typeof data !== "object" || data === null) return null;
+  const m = data as Record<string, unknown>;
+  return m.type === "surface-refresh" && typeof m.id === "string" ? { type: "surface-refresh", id: m.id } : null;
 }
 
 /** A control message from main to the shared session pool, checked where it enters vc; null for anything else. */

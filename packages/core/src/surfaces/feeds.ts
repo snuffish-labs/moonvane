@@ -3,7 +3,7 @@
 
 import type { FeedName, JsonValue } from "@moonvane/dsl";
 import type { Clock } from "../lifecycle.js";
-import { gitStatus } from "./git-status.js";
+import { gitDiffStat, gitStatus } from "./git-feeds.js";
 
 /** How long after one read of the feeds the next one starts. */
 export const FEED_INTERVAL_MS = 3000;
@@ -12,6 +12,7 @@ export type ReadFeed = (name: FeedName) => Promise<JsonValue>;
 
 const READERS: Record<FeedName, (cwd: string) => Promise<JsonValue>> = {
   "git.status": gitStatus,
+  "git.diffStat": gitDiffStat,
 };
 
 export function readFeed(name: FeedName, cwd: string): Promise<JsonValue> {
@@ -43,6 +44,13 @@ export class SurfaceFeeds {
     }
     this.watched.set(id, names);
     if (names.some((name) => !before?.includes(name))) void this.readAll();
+  }
+
+  /** Reads the feeds now, for a surface whose user asked; false when `id` shows none. */
+  refresh(id: string): boolean {
+    if (!this.watched.has(id)) return false;
+    void this.readAll();
+    return true;
   }
 
   private clearTimer(): void {
