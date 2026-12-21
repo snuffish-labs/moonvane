@@ -37,7 +37,7 @@ describe("profile JSON files", () => {
     const f = join(dir, "a.json");
     writeFileSync(f, '{"kept":true}');
     // A folder in the temporary file's place makes the write fail before the rename.
-    mkdirSync(`${f}.kladler.tmp`);
+    mkdirSync(`${f}.moonvane.tmp`);
     await expect(writeJsonAtomic(f, { kept: false })).rejects.toThrow();
     expect(await readJsonFile(f)).toEqual({ kept: true });
   });

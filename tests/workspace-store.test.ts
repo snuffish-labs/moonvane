@@ -128,7 +128,7 @@ describe("WorkspaceStore", () => {
     expect(draw(store.list())).toEqual(["([2 3*] | [1*]) @1"]);
     // One atomic write for the whole restored batch, not N+1 writes overwriting disk with single rows.
     expect(renameSpy).toHaveBeenCalledTimes(1);
-    expect(existsSync(`${file}.kladler.tmp`)).toBe(false);
+    expect(existsSync(`${file}.moonvane.tmp`)).toBe(false);
     expect(JSON.parse(readFileSync(file, "utf8"))).toEqual({ sessions: savedSessions, workspaces: savedWorkspaces });
 
     for (const f of forked) f.proc.ready();

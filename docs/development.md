@@ -205,7 +205,7 @@ then verifies the packaged modules with `node` against the isolated copy:
 Last, it starts the isolated packaged app itself with an empty profile (`--user-data-dir`) and an empty folder
 (`--dir`), on Linux under xvfb. The app must still run 20 s later and write `main.log`. When it has quit, the step
 prints its output, `main.log` and, on macOS, the newest crash report, whose stack says where it died
-([issue 566](https://github.com/snuffish/kladler/issues/566)).
+([issue 566](https://github.com/snuffish-labs/moonvane/issues/566)).
 
 Its macOS job sometimes ends as cancelled after about 15 minutes with no step run, and the annotation "The job was not
 acquired by Runner of type hosted even after multiple attempts": GitHub had no macOS arm64 runner free. Nothing in the
