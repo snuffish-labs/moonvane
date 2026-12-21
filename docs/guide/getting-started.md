@@ -56,8 +56,9 @@ If the folder has its own hooks, MCP servers or project settings, MoonVane shows
 Read it, then press **Trust and load** (⌘↵) or **User settings only**.
 
 A row for the session appears under `WORKSPACES` in the sidebar, and its chat opens across the window. When Claude opens
-a DSL surface, the stage opens beside the chat. The status bar at the bottom says what the session is doing. Click it,
-or press Space then E, to see what it said before. Right-click a code block in Claude's reply for **Copy**, **Wrap**
+a DSL surface, the stage opens beside the chat. **Hide stage** closes it, and **Show stage** over the chat opens it
+again. The status bar at the bottom says what the session is doing. Click it, or press Space then E, to see what it
+said before. Right-click a code block in Claude's reply for **Copy**, **Wrap**
 and **Open**, the same as the buttons on its header. Right-click one of your own messages for **Rewind to here** and
 **Copy**; the copy says "Copied" under the message, or why it failed. While Claude's agents run, right-click the strip
 above the message box, or an agent in the panel it opens, for **Open** and **Stop**.
