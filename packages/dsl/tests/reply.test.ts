@@ -67,11 +67,56 @@ describe("reply codec", () => {
   });
 });
 
+describe("scores", () => {
+  it("quotes only the names that need it, and keeps the short form for plain ones", () => {
+    const scores = { a: { Clarity: 5, "Ease of use": 3 }, "v1.2": { Clarity: 4 } };
+    const dsl = serializeReply({ surfaceId: "x", scores });
+    expect(dsl).toBe('reply "x" {\n  score a.Clarity=5\n  score "a" "Ease of use" 3\n  score "v1.2" "Clarity" 4\n}');
+    expect(parseReply(dsl)).toEqual({ reply: { surfaceId: "x", scores }, diagnostics: [] });
+  });
+
+  it.each([
+    ["a", "Ease of use"],
+    ["a", "v1.2"],
+    ["a", "Cost=value"],
+    ["a", 'The "wow" factor'],
+    ["a", "Path C:\\new"],
+    ["a", "C# {support}, #1"],
+    ["a", "Qualité\nperçue"],
+    ["layout.compact", "Clarity"],
+    ["a=b", "Clarity"],
+    ["2", "Clarity"],
+    ["option one", "Ease of use"],
+  ])("round-trips option %j scored on %j", (option, criterion) => {
+    const reply: SurfaceReply = { surfaceId: "x", scores: { [option]: { [criterion]: 3 } } };
+    expect(parseReply(serializeReply(reply))).toEqual({ reply, diagnostics: [] });
+  });
+
+  it.each([
+    ["a.Ease of use=3 a.Cost=2 b.Ease of use=4", { a: { "Ease of use": 3, Cost: 2 }, b: { "Ease of use": 4 } }],
+    ["a.C# support=3", { a: { "C# support": 3 } }],
+    ["a.Works with node.js=3", { a: { "Works with node.js": 3 } }],
+    ["a.Cost=value=3", { a: { "Cost=value": 3 } }],
+    ["a.v1.2=5 a.Ease of use=3", { a: { "v1.2": 5, "Ease of use": 3 } }],
+  ])("reads the unquoted line `score %s` that older replies stored", (line, scores) => {
+    const { reply, diagnostics } = parseReply(`reply "x" {\n  score ${line}\n  note "Go"\n}`);
+    expect(diagnostics).toEqual([]);
+    expect(reply).toEqual({ surfaceId: "x", scores, note: "Go" });
+  });
+
+  it("reports an old unquoted line whose option can't be told from its criterion", () => {
+    const { diagnostics } = parseReply('reply "x" {\n  score a.b.Ease of use=3\n}');
+    expect(diagnostics.map((d) => d.code)).toContain("invalid-reply-score");
+  });
+});
+
 describe("malformed reply statements", () => {
   it.each([
     ["score a=4", "invalid-reply-score"],
     ["score a.=4", "invalid-reply-score"],
     ['score a.fit="high"', "invalid-reply-score"],
+    ['score "a" "Ease of use"', "invalid-reply-score"],
+    ['score "a" "Ease of use" "high"', "invalid-reply-score"],
     ["action", "invalid-reply-action"],
     ['edit @t "only before"', "invalid-reply-edit"],
     ["comment @t", "invalid-reply-comment"],
