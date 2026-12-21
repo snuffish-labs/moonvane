@@ -2,12 +2,13 @@
 import { EMPTY_USAGE } from "@moonvane/core/protocol";
 import { act, cleanup, createEvent, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { type ReactNode, useState } from "react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { DEFAULT_KEY_MAP, type VimKeys } from "../src/key-map.js";
 import type { PlanView } from "../src/plans.js";
 import { OPEN_SUBAGENTS } from "../src/renderer/chat/Subagents.js";
 import { FolderDrop } from "../src/renderer/home/FolderDrop.js";
 import { Home } from "../src/renderer/home/Home.js";
+import { TOGGLE_ZEN } from "../src/renderer/pulls/count.js";
 import type { SessionState } from "../src/renderer/session/types.js";
 import { useSessionDrag, zoneAt } from "../src/renderer/window/drag.js";
 import { Drops, Panes } from "../src/renderer/window/Panes.js";
@@ -103,6 +104,7 @@ function win(
   render(
     <Window
       pullsCrumb={null}
+      zen={null}
       mac={mac}
       rows={oneRowEach(sessions)}
       waiting={2}
@@ -145,6 +147,7 @@ function shown(selected: string, view: ReactNode, vim = VIM) {
   return (
     <Window
       pullsCrumb={null}
+      zen={null}
       mac={true}
       rows={oneRowEach([entry("a", "kladler"), entry("b", "dotfiles")])}
       waiting={0}
@@ -792,6 +795,7 @@ describe("the Space leader", () => {
     render(
       <Window
         pullsCrumb={null}
+        zen={null}
         mac={true}
         rows={oneRowEach([entry("a", "kladler"), entry("b", "dotfiles")])}
         waiting={0}
@@ -999,7 +1003,32 @@ describe("the Space leader", () => {
       .getAllByRole("listitem")
       .filter((r) => r.getAttribute("aria-disabled") === "true")
       .map((r) => r.textContent?.slice(0, 1));
-    expect(off).toEqual(["r", "a", "m", "w"]);
+    expect(off).toEqual(["r", "a", "m", "w", "z"]);
+  });
+
+  it("asks the open pull request's review for zen mode, which hides the sidebar, and does nothing while none is open", () => {
+    const zen = vi.fn();
+    window.addEventListener(TOGGLE_ZEN, zen);
+    onTestFinished(() => window.removeEventListener(TOGGLE_ZEN, zen));
+    leaderWin(null, { selected: PULLS, review: null });
+    press(" ", screen.getByRole("main"));
+    press("z");
+    expect(zen).not.toHaveBeenCalled();
+    cleanup();
+    leaderWin(null, { selected: PULLS, review: null, zen: false });
+    expect(document.querySelector(".kd-window")?.getAttribute("data-zen")).toBe("false");
+    press(" ", screen.getByRole("main"));
+    expect(
+      within(panel() as HTMLElement)
+        .getByText("Zen mode")
+        .closest("li")
+        ?.hasAttribute("aria-disabled"),
+    ).toBe(false);
+    press("z");
+    expect(zen).toHaveBeenCalledOnce();
+    cleanup();
+    leaderWin(null, { selected: PULLS, review: null, zen: true });
+    expect(document.querySelector(".kd-window")?.getAttribute("data-zen")).toBe("true");
   });
 });
 
@@ -1016,6 +1045,7 @@ describe("hints", () => {
     render(
       <Window
         pullsCrumb={null}
+        zen={null}
         mac={true}
         rows={oneRowEach([entry("a", "kladler")])}
         waiting={0}
@@ -1168,6 +1198,7 @@ describe("the command line", () => {
     const win = (sessions: SessionEntry[]) => (
       <Window
         pullsCrumb={null}
+        zen={null}
         mac={true}
         rows={oneRowEach(sessions)}
         waiting={0}
@@ -2258,6 +2289,7 @@ describe("window-wide folder drop", () => {
       <FolderDrop disabled={opts.disabled ?? false} onDropFolder={onDropFolder}>
         <Window
           pullsCrumb={null}
+          zen={null}
           mac={true}
           rows={oneRowEach(opts.sessions)}
           waiting={0}

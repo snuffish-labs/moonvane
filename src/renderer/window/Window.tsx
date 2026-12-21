@@ -19,6 +19,7 @@ import {
   typing,
   windowKey,
 } from "../keys.js";
+import { TOGGLE_ZEN } from "../pulls/count.js";
 import { dispatchSurfaceCommand } from "../session/surface-commands.js";
 import { CommandLine, type LineCommand, useCommandLine } from "./command-line.js";
 import type { SessionDrag } from "./drag.js";
@@ -104,6 +105,8 @@ interface WindowProps {
   pullsStatus: string | null;
   /** The breadcrumb's words while a teammate's pull request is open in Pull requests (board V-PR): "!1482 Title". */
   pullsCrumb: string | null;
+  /** Whether the open pull request's review is in zen mode, which hides the sidebar; null while none is open. */
+  zen: boolean | null;
   /** A session's id, NEEDS_YOU, PULLS or HISTORY. */
   selected: string | null;
   onSelect: (id: string) => void;
@@ -211,7 +214,7 @@ function keyAction(key: string, p: KeyProps): (() => void) | undefined {
 const LEADER_AS: Record<string, string> = { n: "0", j: "j", p: "⇧p", y: "y", o: "⇧n", s: "n", r: "⇧r" };
 
 type LeaderProps = KeyProps &
-  Pick<WindowProps, "onTheme" | "onSettings" | "onFeedback" | "onShortcuts"> & {
+  Pick<WindowProps, "onTheme" | "onSettings" | "onFeedback" | "onShortcuts" | "zen"> & {
     onCommandLine: () => void;
     onMessages: () => void;
   };
@@ -221,6 +224,7 @@ function leaderAction(key: string, p: LeaderProps, main: HTMLElement | null): ((
   const as = /^[1-9]$/.test(key) ? key : LEADER_AS[key];
   if (as) return keyAction(as, p);
   if (key === "a" && p.review !== null) return () => window.dispatchEvent(new Event(OPEN_SUBAGENTS));
+  if (key === "z" && p.zen !== null) return () => window.dispatchEvent(new Event(TOGGLE_ZEN));
   if (key === "m" && main) return () => focusMessageBox(main);
   if ((key === "h" || key === "l") && main) return () => focusPane(main, key === "h" ? -1 : 1);
   const rest: Record<string, (() => void) | undefined> = {
@@ -266,10 +270,11 @@ function leaderPanelOf(
   mac: boolean,
   session: boolean,
   panes: boolean,
+  review: boolean,
 ): { title: string; groups: LeaderGroup[] } {
   if (typed === "w") return { title: "Panes", groups: paneGroups(typed) };
   if (typed === "wm") return { title: "Into which pane?", groups: paneGroups(typed) };
-  return { title: "What next?", groups: leaderGroups(mac, session, panes) };
+  return { title: "What next?", groups: leaderGroups(mac, session, panes, review) };
 }
 
 /** What the command line runs (board *Command line*): the palette's commands, by name, and `session <name>`. */
@@ -653,6 +658,7 @@ export function Window(props: WindowProps) {
     onSettings,
     onFeedback,
     onShortcuts,
+    zen: props.zen,
     onCommandLine: openCommand,
     onMessages: openMessages,
   };
@@ -730,7 +736,7 @@ export function Window(props: WindowProps) {
   const shown = all.find((s) => s.id === selected);
   const chip = [command && "command", leader && "space", hints && "hints"].find(Boolean) || mode;
   return (
-    <div className="kd-window">
+    <div className="kd-window" data-zen={props.zen === true}>
       <header className="kd-titlebar" data-inset={mac || undefined}>
         <TrafficLights mac={mac} onControl={props.onWindowControl} />
         <span className="kd-titlebar-name">MoonVane</span>
@@ -853,7 +859,7 @@ export function Window(props: WindowProps) {
         <LeaderPanel
           leader={vim.keys.leader}
           typed={typedKeys}
-          {...leaderPanelOf(typedKeys, mac, review !== null, paneSession !== null)}
+          {...leaderPanelOf(typedKeys, mac, review !== null, paneSession !== null, props.zen !== null)}
           onClose={closeLeader}
         />
       )}

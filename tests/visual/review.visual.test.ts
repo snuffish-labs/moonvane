@@ -324,6 +324,12 @@ describe.each([
     await page.mouse.move(x, box.y, { steps: 8 });
     await page.mouse.up();
     expect((await ruler(page)).band?.from).toBe(0);
+    // Zen mode hides the panels around the diffs, not the ruler, which moves out to the window's edge with them.
+    await page.keyboard.press("Shift+Z");
+    await page.getByRole("button", { name: "Leave zen" }).waitFor();
+    const zen = await strip.boundingBox();
+    expect((zen?.x ?? 0) + (zen?.width ?? 0)).toBe(page.viewportSize()?.width);
+    await page.screenshot({ path: resolve(shots, `review-ruler-zen-${mode}.png`) });
     expect(await page.locator(".kd-review-diffs").evaluate((el) => el.scrollTop)).toBeLessThan(40);
     await page.close();
     expect(errors).toEqual([]);

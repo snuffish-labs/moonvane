@@ -869,7 +869,7 @@ Bigger bets ([#754](https://github.com/snuffish-labs/moonvane/issues/754)):
 
 - **RX18.** Peek a definition ([#758](https://github.com/snuffish-labs/moonvane/issues/758)).
 
-- **RX19.** Zen mode ([#759](https://github.com/snuffish-labs/moonvane/issues/759)).
+- ✓ **RX19.** Zen mode ([#759](https://github.com/snuffish-labs/moonvane/issues/759)).
 
 ## DL · Decision log
 

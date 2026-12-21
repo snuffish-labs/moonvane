@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
-import { parseReply, type SurfaceReply, serializeReply } from "../src/index.js";
+import { type JsonObject, parseReply, type SurfaceReply, serializeReply } from "../src/index.js";
 
 describe("reply codec", () => {
   it("round-trips a full structured SurfaceReply with escapes, edits, comments, scores, tokens, and ui state", () => {
@@ -65,6 +65,44 @@ describe("reply codec", () => {
     expect(parsed.diagnostics).toEqual([]);
     expect(parsed.reply?.comments).toEqual(comments);
   });
+});
+
+describe("nested ui state", () => {
+  const roundTrip = (ui: JsonObject): void => {
+    expect(parseReply(serializeReply({ surfaceId: "x", ui }))).toEqual({
+      reply: { surfaceId: "x", ui },
+      diagnostics: [],
+    });
+  };
+
+  it("writes each nested value on its own line, and keeps the short form for the rest", () => {
+    const ui = { a: { b: 1, c: { d: ["x", true] } }, tab: "all" };
+    expect(serializeReply({ surfaceId: "x", ui })).toBe(
+      'reply "x" {\n  ui { tab="all" }\n  ui "a" "b" 1\n  ui "a" "c" "d" ["x", true]\n}',
+    );
+    roundTrip(ui);
+  });
+
+  it("round-trips nested keys that no bare name can hold", () => {
+    roundTrip({ sizes: { "2x": 2, "-1": null, true: "on" } });
+  });
+
+  it("round-trips numbers JavaScript prints with an exponent", () => {
+    roundTrip({ n: 1e-7, a: { b: -2.5e-8, c: 1e21 } });
+  });
+
+  it("keeps text that looks like an object as text", () => {
+    roundTrip({ a: "{}", b: { c: '{"d":1}' } });
+  });
+
+  it.each(['ui "a"', "ui a 1", 'ui "a" "b" 1 { c=2 }', 'ui "a" "b" c=1'])(
+    "rejects a line it can't read whole: %s",
+    (line) => {
+      const { reply, diagnostics } = parseReply(`reply "x" {\n  ${line}\n}`);
+      expect(diagnostics.map((d) => d.code)).toEqual(["invalid-reply-ui"]);
+      expect(reply?.ui).toBeUndefined();
+    },
+  );
 });
 
 describe("scores", () => {
