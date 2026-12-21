@@ -602,6 +602,25 @@ const c = a + b;
     });
   });
 
+  it("keys a copy edit inside each by its item, so it changes that item alone", () => {
+    const onReply = vi.fn();
+    const dsl = `
+      surface "labels" title="Labels" wait=true {
+        each in=$data.labels { text id="label" $item editable=true }
+      }
+    `;
+    render(<SurfaceRenderer dsl={dsl} data={{ labels: ["Alpha", "Beta"] }} onReply={onReply} />);
+    fireEvent.doubleClick(screen.getByText("Beta"));
+    fireEvent.change(screen.getByLabelText("Edit label[1]"), { target: { value: "Gamma" } });
+    fireEvent.keyDown(screen.getByLabelText("Edit label[1]"), { key: "Enter" });
+
+    expect(screen.getByText("Alpha")).toBeTruthy();
+    expect(screen.getByText("Gamma")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /^Send/i }));
+    expect(onReply.mock.calls[0]?.[0].edits).toEqual([{ target: "label[1]", before: "Beta", after: "Gamma" }]);
+    expect(onReply.mock.calls[0]?.[1]).toContain('edit @label[1] "Beta" -> "Gamma"');
+  });
+
   it("names an item inside nested each loops by both indexes", () => {
     const dsl = `
       surface "groups" title="Groups" wait=true {
