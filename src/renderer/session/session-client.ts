@@ -296,7 +296,7 @@ function reduceSessionEvent(state: SessionClientState, msg: Record<string, unkno
 
 /** Native session client owning one session's transport, AG-UI chat messages, cards, and `SurfaceStore`. */
 export class SessionClient {
-  readonly surfaces = new SurfaceStore();
+  readonly surfaces = new SurfaceStore({ streamCoalesceMs: 48 });
   private snap: SessionClientSnapshot = { state: INITIAL_CLIENT_STATE, messages: [], queue: [] };
   private listeners = new Set<() => void>();
   private socket: SessionSocket | null = null;

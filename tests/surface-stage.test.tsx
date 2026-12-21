@@ -11,10 +11,12 @@ import {
   extractPartialDataArg,
   extractPartialDslArg,
   extractStreamingHeader,
+  extractStreamingPatchTarget,
   STREAMING_TAB_ID,
   SURFACE_EVENTS,
   SurfaceStore,
 } from "../src/renderer/session/surface-store.js";
+import { SurfaceRenderer } from "../src/renderer/surface/SurfaceRenderer.js";
 
 afterEach(cleanup);
 
@@ -429,5 +431,166 @@ describe("SurfaceStage, InlineSurfaceList, and SessionView", () => {
       expect.objectContaining({ pick: ["a"] }),
       expect.stringContaining('pick "a"'),
     );
+  });
+
+  it("holds streaming preview in committing state across TOOL_CALL_END until OPEN or TOOL_CALL_RESULT", () => {
+    const store = new SurfaceStore();
+    store.applyChunk({
+      type: "TOOL_CALL_START",
+      toolCallId: "tc-commit",
+      toolCallName: "mcp__kladler_ui__surface_open",
+    });
+    store.applyChunk({
+      type: "TOOL_CALL_ARGS",
+      toolCallId: "tc-commit",
+      delta: '{"dsl":"surface \\"s-commit\\" title=\\"Plan\\" slot=stage { text \\"Draft',
+    });
+
+    const { rerender } = render(<SurfaceStage store={store} onReply={() => undefined} onAction={() => undefined} />);
+    expect(screen.getByText("Streaming surface preview…")).toBeTruthy();
+
+    // TOOL_CALL_END arrives before the MCP handler emits kladler.surface.open: preview must stay up!
+    act(() => {
+      store.applyChunk({
+        type: "TOOL_CALL_END",
+        toolCallId: "tc-commit",
+        toolCallName: "mcp__kladler_ui__surface_open",
+        input: { dsl: 'surface "s-commit" title="Plan" slot=stage { text "Final draft" }' },
+      });
+    });
+    expect(store.getSnapshot().streaming?.committing).toBe(true);
+    rerender(<SurfaceStage store={store} onReply={() => undefined} onAction={() => undefined} />);
+    expect(screen.getByText("Committing surface…")).toBeTruthy();
+    expect(screen.getByText("Final draft")).toBeTruthy();
+
+    // If the MCP call fails validation and never emits OPEN, TOOL_CALL_RESULT clears the preview cleanly.
+    act(() => {
+      store.applyChunk({ type: "TOOL_CALL_RESULT", toolCallId: "tc-commit", content: "Invalid surface DSL" });
+    });
+    expect(store.getSnapshot().streaming).toBeNull();
+  });
+
+  it("coalesces rapid TOOL_CALL_ARGS deltas when streamCoalesceMs > 0 and flushes immediately on TOOL_CALL_END", () => {
+    vi.useFakeTimers();
+    try {
+      const store = new SurfaceStore({ streamCoalesceMs: 50 });
+      const onChange = vi.fn();
+      store.subscribe(onChange);
+
+      store.applyChunk({ type: "TOOL_CALL_START", toolCallId: "tc-fast", toolCallName: "surface_open" });
+      store.applyChunk({
+        type: "TOOL_CALL_ARGS",
+        toolCallId: "tc-fast",
+        delta: '{"dsl":"surface \\"f1\\" title=\\"Fast\\" { text \\"A',
+      });
+      // First preview commits immediately (no initial delay).
+      expect(onChange).toHaveBeenCalledTimes(1);
+      expect(store.getSnapshot().streaming?.dsl).toContain('text "A');
+
+      // Rapid subsequent deltas coalesce into a single scheduled commit.
+      store.applyChunk({ type: "TOOL_CALL_ARGS", toolCallId: "tc-fast", delta: "B" });
+      store.applyChunk({ type: "TOOL_CALL_ARGS", toolCallId: "tc-fast", delta: "C" });
+      expect(onChange).toHaveBeenCalledTimes(1);
+
+      vi.advanceTimersByTime(50);
+      expect(onChange).toHaveBeenCalledTimes(2);
+      expect(store.getSnapshot().streaming?.dsl).toContain('text "ABC');
+
+      // Another delta followed by TOOL_CALL_END flushes synchronously without waiting for the timer.
+      store.applyChunk({ type: "TOOL_CALL_ARGS", toolCallId: "tc-fast", delta: 'D\\" }"}' });
+      expect(onChange).toHaveBeenCalledTimes(2);
+      store.applyChunk({ type: "TOOL_CALL_END", toolCallId: "tc-fast", toolCallName: "surface_open" });
+      expect(onChange).toHaveBeenCalledTimes(3);
+      expect(store.getSnapshot().streaming?.committing).toBe(true);
+      expect(store.getSnapshot().streaming?.dsl).toContain('text "ABCD"');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("shows an Updating indicator while surface_patch streams and clears it on PATCH or RUN_FINISHED", () => {
+    expect(extractStreamingPatchTarget('patch "ci-dash" {\n  data /done = 4')).toBe("ci-dash");
+
+    const store = new SurfaceStore();
+    const item = makeItem(`surface "ci-dash" title="CI" slot=stage wait=false { text "Running" }`);
+    store.applyChunk({ type: "CUSTOM", name: SURFACE_EVENTS.OPEN, value: item, timestamp: 1 });
+
+    render(<SurfaceStage store={store} onReply={() => undefined} onAction={() => undefined} />);
+    expect(screen.queryByText("Updating…")).toBeNull();
+
+    act(() => {
+      store.applyChunk({ type: "TOOL_CALL_START", toolCallId: "tp-1", toolCallName: "mcp__kladler_ui__surface_patch" });
+      store.applyChunk({
+        type: "TOOL_CALL_ARGS",
+        toolCallId: "tp-1",
+        delta: '{"dsl":"patch \\"ci-dash\\" {\\n  data /done = 3',
+      });
+    });
+    expect(store.getSnapshot().patchingIds.has("ci-dash")).toBe(true);
+    expect(screen.getByText("Updating…")).toBeTruthy();
+
+    act(() => {
+      store.applyChunk({
+        type: "CUSTOM",
+        name: SURFACE_EVENTS.PATCH,
+        value: { id: "ci-dash", rev: 2, surface: item.surface, summary: item.summary, data: { done: 3 } },
+        timestamp: 2,
+      });
+    });
+    expect(store.getSnapshot().patchingIds.size).toBe(0);
+    expect(screen.queryByText("Updating…")).toBeNull();
+
+    // Dangling patch call also clears on RUN_FINISHED.
+    act(() => {
+      store.applyChunk({ type: "TOOL_CALL_START", toolCallId: "tp-2", toolCallName: "surface_patch" });
+      store.applyChunk({
+        type: "TOOL_CALL_END",
+        toolCallId: "tp-2",
+        toolCallName: "surface_patch",
+        input: { dsl: 'patch "ci-dash" { data /done = 4 }' },
+      });
+    });
+    expect(store.getSnapshot().patchingIds.has("ci-dash")).toBe(true);
+    act(() => {
+      store.applyChunk({ type: "RUN_FINISHED", runId: "r1" });
+    });
+    expect(store.getSnapshot().patchingIds.size).toBe(0);
+  });
+
+  it("stabilizes streaming SurfaceRenderer before root parses and preserves scroll across handoff", () => {
+    // Before the first token arrives, streaming renders calm status instead of alert diagnostics.
+    const { rerender } = render(<SurfaceRenderer dsl="   " streaming />);
+    expect(screen.getByText("Building surface…")).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
+
+    // Once parsed, holds the last valid AST if a mid-token slice temporarily fails to produce a root.
+    rerender(<SurfaceRenderer dsl='surface "s1" title="Live Plan" { text "Step one" }' streaming />);
+    expect(screen.getByText("Step one")).toBeTruthy();
+    rerender(<SurfaceRenderer dsl="   " streaming />);
+    expect(screen.getByText("Step one")).toBeTruthy();
+    cleanup();
+
+    // Scroll position on parent stage pane is preserved across streaming -> committed handoff for the same surface id.
+    const store = new SurfaceStore();
+    store.applyChunk({ type: "TOOL_CALL_START", toolCallId: "ts-scroll", toolCallName: "surface_open" });
+    store.applyChunk({
+      type: "TOOL_CALL_ARGS",
+      toolCallId: "ts-scroll",
+      delta: '{"dsl":"surface \\"scroll-1\\" title=\\"Long\\" slot=stage { text \\"Body\\" }"}',
+    });
+    const { container } = render(
+      <div className="kd-session-stage-pane">
+        <SurfaceStage store={store} onReply={() => undefined} onAction={() => undefined} />
+      </div>,
+    );
+    const pane = container.firstElementChild as HTMLDivElement;
+    pane.scrollTop = 180;
+    fireEvent.scroll(pane);
+
+    const committed = makeItem(`surface "scroll-1" title="Long" slot=stage wait=false { text "Final body" }`);
+    act(() => {
+      store.applyChunk({ type: "CUSTOM", name: SURFACE_EVENTS.OPEN, value: committed, timestamp: 10 });
+    });
+    expect(pane.scrollTop).toBe(180);
   });
 });

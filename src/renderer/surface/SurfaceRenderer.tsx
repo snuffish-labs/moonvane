@@ -12,7 +12,7 @@ import {
   serializeReply,
   validateSurface,
 } from "@kladler/dsl";
-import { type KeyboardEvent, useCallback, useEffect, useMemo } from "react";
+import { type KeyboardEvent, useCallback, useDeferredValue, useEffect, useMemo, useState } from "react";
 import { onSurfaceCommand, type SurfaceCommand } from "../session/surface-commands.js";
 import { type HostActionVerb, NodeView, type RenderCtx } from "./primitives.js";
 import { CommentEditorBar, SurfaceFooter, SurfaceHeader } from "./SurfaceToolbar.js";
@@ -177,6 +177,38 @@ function isPlainSurfaceKey(e: KeyboardEvent<HTMLElement>): boolean {
   return !isTypingTarget(e.target) && !e.metaKey && !e.ctrlKey && !e.altKey;
 }
 
+function useStableStreamingNode(node: DslNode | null, streaming: boolean): DslNode | null {
+  const [lastGood, setLastGood] = useState<DslNode | null>(null);
+  if (streaming && node && node !== lastGood) setLastGood(node);
+  if (!streaming && lastGood !== null) setLastGood(null);
+  return streaming ? (node ?? lastGood) : node;
+}
+
+function EmptySurfaceView({ streaming, diagnostics }: { streaming: boolean; diagnostics: readonly Diagnostic[] }) {
+  if (streaming) {
+    return (
+      <section className="kd-surf" aria-label="Surface preview">
+        <div className="kd-surf-meta" role="status">
+          Building surface…
+        </div>
+      </section>
+    );
+  }
+  return (
+    <section className="kd-surf" aria-label="Surface diagnostics">
+      <div className="kd-surf-diag" role="alert">
+        {diagnostics.length > 0
+          ? diagnostics.map((d) => (
+              <div key={`${d.code}:${d.line}:${d.col}:${d.message}`}>
+                {d.line}:{d.col} — {d.message}
+              </div>
+            ))
+          : "Waiting for surface…"}
+      </div>
+    </section>
+  );
+}
+
 /** Renders a `@kladler/dsl` surface with local `$ui` interactivity, commenting, copy editing, and keyboard shortcuts. */
 export function SurfaceRenderer({
   surface,
@@ -190,8 +222,13 @@ export function SurfaceRenderer({
   onHostAction,
   readOnly = false,
 }: SurfaceRendererProps) {
-  const resolved = useMemo(() => resolveSurfaceInput(surface, dsl, streaming), [surface, dsl, streaming]);
-  const node = resolved.node;
+  const deferredDsl = useDeferredValue(dsl);
+  const effectiveDsl = streaming ? deferredDsl : dsl;
+  const resolved = useMemo(
+    () => resolveSurfaceInput(surface, effectiveDsl, streaming),
+    [surface, effectiveDsl, streaming],
+  );
+  const node = useStableStreamingNode(resolved.node, streaming);
   const summary = useMemo(() => (node ? extractSurfaceSummary(node) : null), [node]);
   const state = useSurfaceState(node);
   const diffSummary = useMemo(
@@ -297,19 +334,7 @@ export function SurfaceRenderer({
   );
 
   if (!node || !summary) {
-    return (
-      <section className="kd-surf" aria-label="Surface diagnostics">
-        <div className="kd-surf-diag" role="alert">
-          {resolved.diagnostics.length > 0
-            ? resolved.diagnostics.map((d) => (
-                <div key={`${d.code}:${d.line}:${d.col}:${d.message}`}>
-                  {d.line}:{d.col} — {d.message}
-                </div>
-              ))
-            : "Waiting for surface…"}
-        </div>
-      </section>
-    );
+    return <EmptySurfaceView streaming={streaming} diagnostics={resolved.diagnostics} />;
   }
 
   const viewingPrevious = state.draft.revView === "previous" && previousSurface !== null;
