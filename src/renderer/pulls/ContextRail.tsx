@@ -1,7 +1,8 @@
 import type { Chapter, InboxPull, PullThread } from "@moonvane/azure-devops/protocol";
 import type { FileDiff } from "@moonvane/core";
-import { type UIEvent, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { Spark } from "../../ui/components/Spark.js";
+import { useFileInView } from "../review/in-view.js";
 import { ageOf } from "../window/sessions.js";
 import { readChecks, writeChecks } from "./drafts.js";
 import { usedIn } from "./used-in.js";
@@ -19,39 +20,20 @@ const nameOf = (path: string) => path.slice(path.lastIndexOf("/") + 1);
 // shows it.
 const CRAMPED = "(max-width: 1279px)";
 
-/** Whether `inner`'s box shows any part inside `outer`'s. */
-const overlaps = (inner: DOMRect, outer: DOMRect) => inner.top < outer.bottom && inner.bottom > outer.top;
-
-/**
- * The rail's state (board V-PR, plan RX11): whether ⌘\ hid it, and the file it follows: the one the focus went to (a
- * pick in the tree, V's target) while any of it shows, else the last whose top has passed a third of the way down the
- * diffs as they scroll, else the first of `files`.
- */
+/** The rail's state (board V-PR, plan RX11): whether ⌘\ hid it, and the file it follows, the one in view. */
 export function useRail(files: FileDiff[], narrow: boolean) {
   const [hidden, setHidden] = useState(() => window.matchMedia(CRAMPED).matches);
-  const [inView, setInView] = useState<string | null>(null);
-  const current = files.find((f) => f.path === inView) ?? files[0];
+  const inView = useFileInView(files);
   return {
     toggle: () => setHidden(!hidden),
     /** The file in view, whether the rail shows or not. */
-    current,
+    current: inView.file,
     /** The file it follows; none while it is hidden or the window is narrow. */
-    file: hidden || narrow ? undefined : current,
-    onScroll: (e: UIEvent<HTMLElement>) => {
-      const region = e.currentTarget.getBoundingClientRect();
-      // A short file picked near the end can't scroll up to the line, so the one before it would take its place.
-      const focused = document.activeElement?.closest<HTMLElement>(".kd-review-file");
-      if (focused && e.currentTarget.contains(focused) && overlaps(focused.getBoundingClientRect(), region)) return;
-      const line = region.top + region.height / 3;
-      const passed = [...e.currentTarget.querySelectorAll<HTMLElement>(".kd-review-file")].filter(
-        (f) => f.getBoundingClientRect().top <= line,
-      );
-      setInView(passed.at(-1)?.getAttribute("aria-label") ?? null);
-    },
-    onFocus: (e: { target: EventTarget }) => {
-      const file = e.target instanceof Element ? e.target.closest(".kd-review-file") : null;
-      if (file) setInView(file.getAttribute("aria-label"));
-    },
+    file: hidden || narrow ? undefined : inView.file,
+    whole: inView.whole,
+    onRead: inView.onRead,
+    onScroll: inView.onScroll,
+    onFocus: inView.onFocus,
   };
 }
 

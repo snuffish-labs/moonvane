@@ -38,7 +38,9 @@ import { FileList } from "./FileList.js";
 import { type Gap, gapLines, gapsIn, gapsOf } from "./gaps.js";
 import { generatedLast, isGenerated } from "./generated.js";
 import { type EnclosingLine, languageOf, useColours } from "./highlight.js";
+import { useFileInView } from "./in-view.js";
 import { errorText, LinesMenu, opener, useLineTarget, useNote } from "./menus.js";
+import { WithRuler } from "./Ruler.js";
 import { backToWriting, commentOnSelection, usePickRange } from "./range.js";
 import { splitRows } from "./split.js";
 import { moveFocus } from "./walk.js";
@@ -264,6 +266,8 @@ export function ReviewView(props: ReviewProps) {
   // In the file list's order: the generated files come last, so V and [ ] reach them after the rest.
   const files = loaded.state === "ready" ? generatedLast(loaded.files) : [];
 
+  const inView = useFileInView(files);
+
   // V: the file the focus is in, else the first one not viewed yet, so pressing it again walks down the list.
   const markWithKey = (target: Element) => {
     const inFile = target.closest(".kd-review-file");
@@ -390,32 +394,43 @@ export function ReviewView(props: ReviewProps) {
             mac={mac}
           />
           <div className="kd-review-main">
-            {/* biome-ignore lint/a11y/noNoninteractiveTabindex: a scrolling region must take focus to scroll by keys. */}
-            <section ref={diffs} className="kd-review-diffs" aria-label="Diffs" tabIndex={0} data-view-focus>
-              {files.map((f) => (
-                <FileDiffView
-                  key={f.path}
-                  file={f}
-                  folded={isViewed(viewed, f)}
-                  viewed={{ on: isViewed(viewed, f), changed: isChanged(viewed, f), onToggle: () => toggle(f) }}
-                  comments={{
-                    drafts: drafts.filter((d) => d.path === f.path),
-                    writing: writing?.path === f.path ? writing : null,
-                    onWrite: write,
-                    onAdd: (d) => {
-                      setDrafts([...drafts, d]);
-                      setWriting(null);
-                    },
-                    onDiscard: (d) => setDrafts(drafts.filter((x) => x !== d)),
-                  }}
-                  lines={() => lines(sessionId, f.blob ?? "")}
-                  revert={(h) => revert(sessionId, f.path, h).then(() => setRound((n) => n + 1))}
-                  onOpen={(line) => open(sessionId, f.path, line)}
-                  split={split}
-                  mac={mac}
-                />
-              ))}
-            </section>
+            <WithRuler file={inView.file} notes={drafts.map((d) => ({ ...d, kind: "draft" }))} whole={inView.whole}>
+              <section
+                ref={diffs}
+                className="kd-review-diffs"
+                aria-label="Diffs"
+                // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrolling region must take focus to scroll by keys.
+                tabIndex={0}
+                data-view-focus
+                onScroll={inView.onScroll}
+                onFocus={inView.onFocus}
+              >
+                {files.map((f) => (
+                  <FileDiffView
+                    key={f.path}
+                    file={f}
+                    folded={isViewed(viewed, f)}
+                    viewed={{ on: isViewed(viewed, f), changed: isChanged(viewed, f), onToggle: () => toggle(f) }}
+                    comments={{
+                      drafts: drafts.filter((d) => d.path === f.path),
+                      writing: writing?.path === f.path ? writing : null,
+                      onWrite: write,
+                      onAdd: (d) => {
+                        setDrafts([...drafts, d]);
+                        setWriting(null);
+                      },
+                      onDiscard: (d) => setDrafts(drafts.filter((x) => x !== d)),
+                    }}
+                    lines={() => lines(sessionId, f.blob ?? "")}
+                    onRead={(count) => inView.onRead(f, count)}
+                    revert={(h) => revert(sessionId, f.path, h).then(() => setRound((n) => n + 1))}
+                    onOpen={(line) => open(sessionId, f.path, line)}
+                    split={split}
+                    mac={mac}
+                  />
+                ))}
+              </section>
+            </WithRuler>
             <footer className="kd-review-legend">
               {legendOf(mac).map(([keys, what]) => (
                 <span key={what}>
@@ -460,6 +475,8 @@ type FileDiffProps = {
   keepDrawn?: boolean;
   /** The file's lines now, read when a gap is first opened. */
   lines: () => Promise<string[]>;
+  /** Told how many lines the file has, once they are read. */
+  onRead?: (count: number) => void;
   /** Takes one hunk back out of the file; the diff reads again once it is done. None for a read-only diff. */
   revert?: (hunk: Hunk) => Promise<void>;
   /** Old and new side by side instead of one column. */
@@ -774,6 +791,7 @@ export function FileDiffView(props: FileDiffProps) {
     markAt,
     keepDrawn = false,
     lines,
+    onRead,
     revert,
     split,
     shut,
@@ -809,7 +827,10 @@ export function FileDiffView(props: FileDiffProps) {
     if (whole.state !== "unread" && whole.state !== "error") return;
     setWhole({ state: "reading" });
     lines().then(
-      (read) => setWhole({ state: "read", lines: read }),
+      (read) => {
+        setWhole({ state: "read", lines: read });
+        onRead?.(read.length);
+      },
       (err: unknown) => setWhole({ state: "error", message: errorText(err) }),
     );
   };
@@ -919,6 +940,7 @@ export function FileDiffView(props: FileDiffProps) {
         key={`gap ${before}`}
         type="button"
         className="kd-review-gap"
+        data-line={gap.from}
         disabled={open.has(before) && whole.state === "reading"}
         onClick={() => openGap(gap)}
       >
@@ -989,7 +1011,11 @@ export function FileDiffView(props: FileDiffProps) {
           {file.hunks.map((h, i) => (
             <div key={`${h.oldStart},${h.newStart}`} className="kd-review-hunk" data-split={split || undefined}>
               {gapView(i)}
-              <div className="kd-review-hunk-head" tabIndex={-1}>
+              <div
+                className="kd-review-hunk-head"
+                tabIndex={-1}
+                data-line={file.status === "deleted" ? h.oldStart : h.newStart}
+              >
                 <span className="kd-review-hunk-range">
                   @@ −{h.oldStart},{h.oldLines} +{h.newStart},{h.newLines} @@ {h.section}
                 </span>
@@ -1017,7 +1043,7 @@ export function FileDiffView(props: FileDiffProps) {
                 // The rows, plain and unseen, until they are drawn: a wrapped line takes the height it will take, so the
                 // scrollbar and jumps stay where they will be.
                 <div className="kd-review-rows-later" aria-hidden="true" inert>
-                  {!large && laterRows(h.lines, split)}
+                  {!large && laterRows(h.lines, split, file.status === "deleted")}
                 </div>
               )}
             </div>
@@ -1047,22 +1073,27 @@ function AddButton({ on, onWrite }: { on: Spot; onWrite: (spot: Spot) => void })
 }
 
 /** A line before it is drawn: its text alone, where its drawn row puts it, so it takes the height it will take. */
-const later = (l: Line) => (
-  <div className="kd-review-later" style={{ "--hang": hangOf(l.text) } as CSSProperties}>
+const later = (l: Line, deleted: boolean) => (
+  <div
+    className="kd-review-later"
+    style={{ "--hang": hangOf(l.text) } as CSSProperties}
+    // The line along the file, which the overview ruler scrolls to.
+    data-line={deleted ? l.old : l.new}
+  >
     <span className="kd-review-add" />
     <code className="kd-diff-code">{l.text}</code>
   </div>
 );
 
 /** A hunk's lines before they are drawn, unified or in the split's pairs. */
-function laterRows(ls: readonly Line[], split: boolean) {
+function laterRows(ls: readonly Line[], split: boolean, deleted: boolean) {
   // biome-ignore lint/suspicious/noArrayIndexKey: lines only change when the whole list is replaced.
-  if (!split) return ls.map((l, i) => <Fragment key={i}>{later(l)}</Fragment>);
+  if (!split) return ls.map((l, i) => <Fragment key={i}>{later(l, deleted)}</Fragment>);
   return splitRows(ls).map((r, i) => (
     // biome-ignore lint/suspicious/noArrayIndexKey: lines only change when the whole list is replaced.
     <Fragment key={i}>
-      {r.left ? later(r.left) : <div className="kd-review-empty" />}
-      {r.right ? later(r.right) : <div className="kd-review-empty" />}
+      {r.left ? later(r.left, deleted) : <div className="kd-review-empty" />}
+      {r.right ? later(r.right, deleted) : <div className="kd-review-empty" />}
     </Fragment>
   ));
 }
