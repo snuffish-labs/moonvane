@@ -1,4 +1,4 @@
-// Coverage runs only when asked for (`--coverage`, as CI does; decision 0035), so `npm test` stays as fast as it was.
+// Coverage runs only when asked for (`--coverage`, as CI does; decision 0036), so `npm test` stays as fast as it was.
 export function coverage(thresholds: { lines: number; statements: number; functions: number; branches: number }) {
   return {
     provider: "v8" as const,

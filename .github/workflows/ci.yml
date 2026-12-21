@@ -86,7 +86,7 @@ jobs:
         # An explicit bash adds pipefail, so the script's exit code fails the step through tee.
         shell: bash
         run: node --experimental-strip-types --no-warnings scripts/bundle-budget.ts | tee -a "$GITHUB_STEP_SUMMARY"
-      # Each suite runs with coverage and fails under its floors in its vitest config (decision 0035).
+      # Each suite runs with coverage and fails under its floors in its vitest config (decision 0036).
       - run: npm test -- --coverage
       - name: DSL typecheck and tests
         run: npm run typecheck -w @kladler/dsl && npm test -w @kladler/dsl -- --coverage

@@ -1,4 +1,4 @@
-# 0035. CI measures test coverage and fails under a floor per suite
+# 0036. CI measures test coverage and fails under a floor per suite
 
 - **Status:** Accepted
 - **Date:** 2026-12-21

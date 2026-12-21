@@ -104,7 +104,7 @@ It then launches the app again and measures it:
 CI runs each suite's tests with `--coverage` and prints its summary. Each suite's `vitest.config.ts` sets floors for
 lines, statements, functions and branches, about a point under what its tests reached when they were set, and the step
 fails under any of them. `npm run check` doesn't measure coverage. Why, and how the floors move, is in
-[decision 0035](decisions/0035-test-coverage-floors.md). To see a suite's numbers locally:
+[decision 0036](decisions/0036-test-coverage-floors.md). To see a suite's numbers locally:
 
 ```sh
 npm test -- --coverage

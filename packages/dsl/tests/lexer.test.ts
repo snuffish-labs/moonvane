@@ -39,6 +39,23 @@ describe("tokenize", () => {
     ]);
   });
 
+  it("reads an each item index into a ref, and still closes a list of refs", () => {
+    const res = tokenize("comment @snippet[0][2]:4-6\nfocus=[@a, @b]");
+    expect(res.diagnostics).toEqual([]);
+    const pairs = res.tokens.filter((t) => t.kind !== "newline" && t.kind !== "eof").map((t) => [t.kind, t.value]);
+    expect(pairs).toEqual([
+      ["ident", "comment"],
+      ["ref", "@snippet[0][2]:4-6"],
+      ["ident", "focus"],
+      ["equals", "="],
+      ["lbracket", "["],
+      ["ref", "@a"],
+      ["comma", ","],
+      ["ref", "@b"],
+      ["rbracket", "]"],
+    ]);
+  });
+
   it("supports triple-quoted multiline strings for code and diff snippets", () => {
     const src = 'code lang=ts """\nconst x = "hi";\nreturn x;\n"""';
     const res = tokenize(src);
