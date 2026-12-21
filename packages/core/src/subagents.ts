@@ -71,7 +71,7 @@ export class SubagentTracker {
   private early = new Map<string, SubagentStep[]>();
   /** Tool calls a subagent made before its task_started told us its task id, by its Agent call. */
   private earlyCalls = new Map<string, string[]>();
-  /** The `name` the main thread gave each Agent call, by its tool_use id (SendMessage reaches it by that name). */
+  /** The `name` each Agent call gave its subagent, by its tool_use id (SendMessage reaches it by that name). */
   private names = new Map<string, string>();
 
   constructor(
@@ -104,9 +104,11 @@ export class SubagentTracker {
     const content = (msg as { message?: { content?: unknown } }).message?.content;
     if (!parent) {
       if (msg.type === "user") this.onMainResults(content);
-      else this.onMainCalls(content);
-    } else if (msg.type === "assistant") this.onSubagentCalls(parent, content, (msg as { agent_id?: string }).agent_id);
-    else this.onSubagentResults(parent, content);
+      else this.noteNames(content);
+    } else if (msg.type === "assistant") {
+      this.noteNames(content);
+      this.onSubagentCalls(parent, content, (msg as { agent_id?: string }).agent_id);
+    } else this.onSubagentResults(parent, content);
   }
 
   /** A subagent's own tool calls and text, under its Agent call `parent`. */
@@ -224,8 +226,8 @@ export class SubagentTracker {
       if (st.kind === "tool" && st.status === "running") st.status = status === "completed" ? "done" : "error";
   }
 
-  /** The main thread's Agent calls: the `name` it gave the subagent, kept for task_started (or set now). */
-  private onMainCalls(content: unknown): void {
+  /** The `name` each Agent call gives its subagent, kept for task_started (or set now). */
+  private noteNames(content: unknown): void {
     for (const b of blocks(content)) {
       if (b.type !== "tool_use" || !b.id || (b.name !== "Agent" && b.name !== "Task")) continue;
       const name = (b.input as { name?: unknown } | undefined)?.name;

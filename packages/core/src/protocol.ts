@@ -409,7 +409,7 @@ export type SubagentInfo = {
   description: string;
   /** subagent_type, e.g. Explore or general-purpose. */
   agentType: string | null;
-  /** The `name` the main thread gave it in the Agent call, if any: SendMessage reaches it by that name. */
+  /** The `name` its Agent call gave it, if any: SendMessage reaches it by that name from the thread that started it. */
   name?: string;
   prompt: string | null;
   status: SubagentStatus;

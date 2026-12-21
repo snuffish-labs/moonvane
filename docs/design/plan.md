@@ -863,7 +863,7 @@ Bigger bets ([#754](https://github.com/snuffish-labs/moonvane/issues/754)):
 
 - **RX15.** Ask about a selection, in a box under the lines ([#755](https://github.com/snuffish-labs/moonvane/issues/755)).
 
-- **RX16.** An overview ruler beside the diffs ([#756](https://github.com/snuffish-labs/moonvane/issues/756)).
+- ✓ **RX16.** An overview ruler beside the diffs ([#756](https://github.com/snuffish-labs/moonvane/issues/756)).
 
 - ✓ **RX17.** Suggested changes as mini diffs ([#757](https://github.com/snuffish-labs/moonvane/issues/757)).
 
@@ -934,7 +934,7 @@ Two sides* ([decision 0046](../decisions/0046-chat-in-two-sides.md)); tracking i
 - ✓ **CT2.** Lay the chat out in two sides
   ([#938](https://github.com/snuffish-labs/moonvane/issues/938)).
 
-- **CT3.** Everything of yours on your side: `! <cmd>` runs, images, replies from a surface
+- ✓ **CT3.** Everything of yours on your side: `! <cmd>` runs, images, replies from a surface
   ([#939](https://github.com/snuffish-labs/moonvane/issues/939)).
 
 - **CT4.** Claude's answer in reading size, with its result line on top

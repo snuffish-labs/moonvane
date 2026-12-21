@@ -267,6 +267,71 @@ describe("SurfaceBroker", () => {
     expect(rowIds()).toEqual(["l.row-3"]);
   });
 
+  describe("a surface shared by subagents", () => {
+    const SHARED = `
+surface "mig" title="Migration" wait=false {
+  text id="intro" "Two parts"
+  card id="api" title="API" owner="api" { list id="api-steps" { row id="a1" title="Routes" } }
+  card id="web" title="Web" owner="web" { text id="w1" "Queued" }
+}`;
+    const worker = (name: string) => ({ kind: "subagent" as const, id: `task-${name}`, name });
+
+    async function openShared() {
+      const chunks: StreamChunk[] = [];
+      const broker = new SurfaceBroker({ onChunk: (c) => chunks.push(c) });
+      await broker.open({ dsl: SHARED });
+      chunks.length = 0;
+      return { broker, chunks };
+    }
+    const codes = (res: { ok: boolean; diagnostics?: { code: string }[] }) => res.diagnostics?.map((d) => d.code);
+
+    it("keeps what each worker patches in its own section, in whatever order they report", async () => {
+      const { broker } = await openShared();
+      const patches = [
+        ["api", 'patch "mig" { append @api-steps { row id="a2" title="Jobs" }; data /api/done = 1 }'],
+        ["web", 'patch "mig" { set @w1.role muted; set @web.tone ok; data /web/done = 5 }'],
+        ["api", 'patch "mig" { set @a2.badge "done"; data /api/done = 2 }'],
+      ] as const;
+      for (const [name, dsl] of patches) expect(broker.patch(dsl, worker(name)).ok).toBe(true);
+
+      const [item] = broker.snapshot();
+      expect(item?.data).toEqual({ api: { done: 2 }, web: { done: 5 } });
+      expect(item?.rev).toBe(4);
+      const [, api, web] = item?.surface.children ?? [];
+      expect(api?.children[0]?.children.map((n) => n.id)).toEqual(["a1", "a2"]);
+      expect(web?.props.tone).toEqual({ kind: "ident", value: "ok" });
+    });
+
+    it("refuses a worker's patch outside its section whole, and lets the opener patch everything", async () => {
+      const { broker, chunks } = await openShared();
+      const before = broker.snapshot();
+      const refused = broker.patch(
+        'patch "mig" { set @a1.badge "done"; set @w1.role muted; data /web/done = 1 }',
+        worker("api"),
+      );
+      expect(codes(refused)).toEqual(["not-your-section", "not-your-section"]);
+      const stranger = broker.patch('patch "mig" { data /api/done = 1 }', { kind: "subagent", id: "t9" });
+      expect(codes(stranger)).toEqual(["not-your-section"]);
+      expect(broker.snapshot()).toEqual(before);
+      expect(chunks).toEqual([]);
+
+      expect(broker.patch('patch "mig" { remove @web; set @intro.role muted }').ok).toBe(true);
+    });
+
+    it("doesn't let a worker replace the shared surface by opening its id", async () => {
+      const { broker } = await openShared();
+      const res = await broker.open({ dsl: 'surface "mig" wait=false { text "mine" }', asker: worker("api") });
+      expect(codes(res as { ok: boolean })).toEqual(["shared-surface"]);
+      expect(broker.snapshot()[0]?.summary.title).toBe("Migration");
+    });
+
+    it("lets a subagent change all of a surface that has no sections, as before", async () => {
+      const broker = new SurfaceBroker({ onChunk: () => undefined });
+      await broker.open({ dsl: LIVE_DSL });
+      expect(broker.patch('patch "build-progress" { set @s1.badge "done" }', worker("api")).ok).toBe(true);
+    });
+  });
+
   it("integrates directly with pending-work settle() policies (interrupt keeps detached and subagent surfaces)", async () => {
     const broker = new SurfaceBroker({ onChunk: () => undefined });
     await broker.open({ dsl: LIVE_DSL });
@@ -491,13 +556,14 @@ describe("SurfaceController & SurfaceFeature", () => {
       steps: [],
       droppedSteps: 0,
     };
-    hub.setSubagent(baseSubagent);
+    hub.setSubagent({ ...baseSubagent, name: "auth" });
     hub.recordSubagentCall("tool-abc", "task-42");
 
     expect(hub.askerFor("tool-abc")).toEqual({
       kind: "subagent",
       id: "task-42",
       label: "Explore · Inspect auth flow",
+      name: "auth",
     });
     expect(hub.askerFor("unknown-tool")).toEqual({ kind: "main" });
 
@@ -510,6 +576,9 @@ describe("SurfaceController & SurfaceFeature", () => {
       asker: hub.askerFor("tool-abc"),
     });
     expect(hub.surfaces.broker.waitingSurfaces()[0]?.asker).toBe("Subagent · Explore · Inspect auth flow");
+    await hub.surfaces.broker.open({
+      dsl: 'surface "shared" wait=false { card id="a" owner="auth" { text "x" }; card id="b" owner="ui" { text "y" } }',
+    });
 
     hub.setSubagent({
       ...baseSubagent,
@@ -518,7 +587,7 @@ describe("SurfaceController & SurfaceFeature", () => {
     });
 
     expect(await waitingPromise).toMatchObject({ ok: true, status: "cancelled", id: "sub-q" });
-    expect(hub.surfaces.broker.snapshot().map((s) => s.id)).toEqual(["sub-dash"]);
+    expect(hub.surfaces.broker.snapshot().map((s) => s.id)).toEqual(["sub-dash", "shared"]);
   });
 
   it("formats validation diagnostics with deduplicated actionable repair hints", () => {
@@ -689,6 +758,26 @@ describe("surface tools", () => {
       text: 'No open surface "build-progress".',
       isError: true,
     });
+  });
+
+  it("holds a worker to its section, and leaves closing the shared surface to who opened it", async () => {
+    const broker = new SurfaceBroker({ onChunk: () => undefined });
+    const askerFor = (toolUseId: string | undefined) =>
+      toolUseId ? { kind: "subagent" as const, id: "t1", name: "api" } : { kind: "main" as const };
+    const call = await connectTools(broker, { askerFor });
+    const asWorker = { "claudecode/toolUseId": "toolu_sub" };
+    await call("surface_open", {
+      dsl: 'surface "mig" wait=false { card id="a" owner="api" { text id="t" "x" }; text id="u" "y" }',
+    });
+
+    expect((await call("surface_patch", { dsl: 'patch "mig" { set @t.role muted }' }, asWorker)).isError).toBe(false);
+    const outside = await call("surface_patch", { dsl: 'patch "mig" { set @u.role muted }' }, asWorker);
+    expect(outside.isError).toBe(true);
+    expect(outside.text).toContain("@u isn't in the section of 'api'");
+    expect(outside.text).toContain("Patch nodes inside the card or part");
+    expect((await call("surface_close", { id: "mig" }, asWorker)).isError).toBe(true);
+    expect(broker.snapshot()).toHaveLength(1);
+    expect((await call("surface_close", { id: "mig" })).isError).toBe(false);
   });
 
   it("names the subagent that asked from the tool use id in the call's _meta", async () => {

@@ -1225,6 +1225,140 @@ describe("ReviewView", () => {
     }
   });
 
+  it("marks each hunk and draft on the overview ruler, and scrolls to the line a press or a drag is on", async () => {
+    const ctx = (n: number) => ({ kind: "context" as const, text: `line ${n}`, old: n, new: n });
+    const hunk = (start: number) => ({
+      oldStart: start,
+      oldLines: 1,
+      newStart: start,
+      newLines: 2,
+      section: "",
+      lines: [ctx(start), { kind: "add" as const, text: "added", new: start + 1 }],
+    });
+    const long: FileDiff = { ...changed, hunks: [hunk(20), hunk(99)] };
+    localStorage.setItem(
+      "kladler.reviewDrafts",
+      JSON.stringify({ [sid]: [{ path: "src/a.ts", line: 20, removed: false, text: "Why?" }] }),
+    );
+    // jsdom lays nothing out: the pane shows 100px, each line is 10px tall, and the strip is 1px per line.
+    let scrollTop = 0;
+    const rect = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      if (this.classList.contains("kd-review-file")) return new DOMRect(0, -scrollTop, 800, 1000);
+      const { line } = this.dataset;
+      if (line !== undefined) return new DOMRect(0, (Number(line) - 1) * 10 - scrollTop, 800, 10);
+      if (this.matches(".kd-review-diffs, .kd-ruler")) return new DOMRect(0, 0, 800, 100);
+      return new DOMRect(0, 0, 0, 0);
+    });
+    try {
+      const { container } = render(
+        <ReviewView
+          lines={noLines}
+          revert={noRevert}
+          open={noOpen}
+          sessionId={sid}
+          reviewed={done}
+          send={noSend}
+          diff={() => Promise.resolve([long])}
+        />,
+      );
+      const pane = await screen.findByRole("region", { name: "Diffs" });
+      Object.defineProperty(pane, "scrollTop", { get: () => scrollTop, set: (v: number) => (scrollTop = v) });
+      const strip = container.querySelector(".kd-ruler") as HTMLElement;
+      // jsdom knows no pointer to capture.
+      strip.setPointerCapture = () => {};
+      expect([...strip.querySelectorAll("[title]")].map((m) => m.getAttribute("title"))).toEqual([
+        "change 1 · line 21",
+        "change 2 · line 100",
+        "your draft · line 20",
+      ]);
+
+      // Line 100's row is at 990: it can't reach the middle, since the pane stops at the file's end.
+      fireEvent.pointerDown(strip, { clientY: 99.5, button: 0 });
+      expect(scrollTop).toBe(900);
+      fireEvent.pointerUp(strip);
+      // Line 21, in the middle of the 100px.
+      fireEvent.pointerDown(strip, { clientY: 20.5, button: 0 });
+      expect(scrollTop).toBe(155);
+      // Let go, a move scrolls nothing; held, it does.
+      fireEvent.pointerUp(strip);
+      fireEvent.pointerMove(strip, { clientY: 60 });
+      expect(scrollTop).toBe(155);
+      fireEvent.pointerDown(strip, { clientY: 98.5, button: 0 });
+      fireEvent.pointerMove(strip, { clientY: 0 });
+      expect(scrollTop).toBe(0);
+
+      // Between the hunks, where no line of the file is in the pane (as in a long deletion), the band stays.
+      const band = () =>
+        (strip.querySelector(".kd-ruler-band") as HTMLElement | null)?.style.getPropertyValue("--from");
+      scrollTop = 500;
+      fireEvent.scroll(pane);
+      expect(band()).toBe("21%");
+    } finally {
+      rect.mockRestore();
+    }
+  });
+
+  it("keeps the overview ruler on a short file while it is pressed, not on the file after it", async () => {
+    // jsdom lays nothing out: a 1000px file, one of 20px and one of 300px, in a pane that shows 100px.
+    const tops: Record<string, [number, number]> = { "a.ts": [0, 1000], "b.ts": [1000, 20], "c.ts": [1020, 300] };
+    let scrollTop = 0;
+    const rect = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      const [top, height] = tops[this.closest(".kd-review-file")?.getAttribute("aria-label") ?? ""] ?? [0, 0];
+      if (height > 0) return new DOMRect(0, top - scrollTop, 800, this.dataset.line ? 10 : height);
+      if (this.matches(".kd-review-diffs, .kd-ruler")) return new DOMRect(0, 0, 800, 100);
+      return new DOMRect(0, 0, 0, 0);
+    });
+    try {
+      const at = (path: string, line: number): FileDiff => ({
+        ...changed,
+        path,
+        blob: path,
+        hunks: [
+          {
+            oldStart: line,
+            oldLines: 0,
+            newStart: line,
+            newLines: 1,
+            section: "",
+            lines: [{ kind: "add", text: "x", new: line }],
+          },
+        ],
+      });
+      const { container } = render(
+        <ReviewView
+          lines={noLines}
+          revert={noRevert}
+          open={noOpen}
+          sessionId={sid}
+          reviewed={done}
+          send={noSend}
+          diff={() => Promise.resolve([at("a.ts", 1), at("b.ts", 2), at("c.ts", 3)])}
+        />,
+      );
+      const pane = await screen.findByRole("region", { name: "Diffs" });
+      Object.defineProperty(pane, "scrollTop", { get: () => scrollTop, set: (v: number) => (scrollTop = v) });
+      const strip = container.querySelector(".kd-ruler") as HTMLElement;
+      strip.setPointerCapture = () => {};
+      const marks = () => [...strip.querySelectorAll("[title]")].map((m) => m.getAttribute("title"));
+      scrollTop = 980;
+      fireEvent.scroll(pane);
+      expect(marks()).toEqual(["change 1 · line 2"]);
+      for (const clientY of [0, 99]) {
+        fireEvent.pointerDown(strip, { clientY, button: 0 });
+        fireEvent.pointerMove(strip, { clientY: 99 - clientY });
+        fireEvent.scroll(pane);
+        expect(marks()).toEqual(["change 1 · line 2"]);
+        fireEvent.pointerUp(strip);
+      }
+    } finally {
+      rect.mockRestore();
+    }
+  });
+
   it("says why a file scrolled into couldn't be read for sticky scroll, and doesn't read it again on its own", async () => {
     let fileTop = -100;
     const rect = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (

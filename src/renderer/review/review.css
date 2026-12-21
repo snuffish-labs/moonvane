@@ -212,6 +212,63 @@
   flex-direction: column;
   min-width: 0;
 }
+/* The diffs and the overview ruler at their right (RX16). */
+.kd-review-ruled {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+.kd-ruler {
+  position: relative;
+  flex: none;
+  box-sizing: border-box;
+  width: var(--ruler);
+  border-left: var(--rule) solid var(--line);
+  background: var(--surface-raised);
+  cursor: pointer;
+  touch-action: none;
+}
+/* Placed by line number: --from and --size are shares of the file's length. A mark of one line in a long file is still
+   tall enough to see and hover, and one at the end stays inside the strip. */
+.kd-ruler-mark,
+.kd-ruler-band {
+  position: absolute;
+  top: min(var(--from), 100% - var(--space-1));
+  height: max(var(--size), var(--space-1));
+}
+.kd-ruler-band {
+  right: 0;
+  left: 0;
+  box-sizing: border-box;
+  /* The fill stays faint so the marks on it read; its ends say where the pane starts and stops. */
+  border-block: var(--rule) solid var(--line-control);
+  background: color-mix(in srgb, var(--fg) 16%, transparent);
+}
+/* Three lanes, so a line's marks never hide each other: changed hunks at the left, then threads, then what waits on you
+   (suggestions and drafts). */
+.kd-ruler-mark {
+  left: 0;
+  width: var(--space-1);
+  background: var(--done);
+}
+.kd-ruler-mark[data-kind="del"] {
+  background: var(--error);
+}
+.kd-ruler-mark[data-kind="both"] {
+  background: linear-gradient(to right, var(--error) 50%, var(--done) 50%);
+}
+.kd-ruler-mark:is([data-kind="thread"], [data-kind="suggestion"], [data-kind="draft"]) {
+  right: 0;
+  left: auto;
+  width: calc((var(--ruler) - var(--space-1) - 2 * var(--rule)) / 2);
+  background: var(--accent);
+}
+.kd-ruler-mark[data-kind="thread"] {
+  right: calc((var(--ruler) - var(--space-1) - 2 * var(--rule)) / 2);
+  background: var(--working);
+}
+
 .kd-review-diffs {
   flex: 1;
   min-width: 0;

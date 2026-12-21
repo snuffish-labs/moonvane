@@ -30,7 +30,9 @@ import {
   SuggestedChange,
   type Viewed,
 } from "../review/ReviewView.js";
+import { WithRuler } from "../review/Ruler.js";
 import { backToWriting, commentOnSelection } from "../review/range.js";
+import type { RulerNote } from "../review/ruler-marks.js";
 import { stepTabs } from "../tabs.js";
 import { ageOf } from "../window/sessions.js";
 import { AskClaude, useAskTurns } from "./AskClaude.js";
@@ -554,6 +556,14 @@ export function PullReview({
     onError: setDraftError,
     refocus,
   });
+  // A thread on the whole file, or a draft whose lines are an earlier push's, has no place along the file.
+  const rulerNotes: RulerNote[] = [
+    ...all.flatMap((t) =>
+      t.path && t.line ? [{ kind: "thread" as const, path: t.path, line: t.line, removed: t.removed }] : [],
+    ),
+    ...suggestions.offered.map((c) => ({ kind: "suggestion" as const, path: c.path, line: c.line, removed: false })),
+    ...drafts.filter((d) => d.thread === undefined && d.head === head).map((d) => ({ ...d, kind: "draft" as const })),
+  ];
   const openMarkdownFile = openWithError(openInCheckout, setDraftError);
   const notesAt = (spot: Spot, linesAt: (from: number, to: number) => string[] | null) => (
     <>
@@ -836,51 +846,54 @@ export function PullReview({
               onFiles={() => narrow.setWalkOpen(true)}
               onAsk={narrow.ask}
             />
-            <section
-              className="kd-review-diffs"
-              aria-label="Diffs"
-              // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrolling region must take focus to scroll by keys.
-              tabIndex={0}
-              onScroll={rail.onScroll}
-              onFocus={rail.onFocus}
-            >
-              {aboveFiles}
-              {listed.map((f) => (
-                <FileDiffView
-                  key={f.path}
-                  ref={(view) => {
-                    if (view) diffViews.current.set(f.path, view);
-                    else diffViews.current.delete(f.path);
-                  }}
-                  file={f}
-                  folded={isFolded(f)}
-                  shut={motions.shut.get(f.path)}
-                  lines={() => lines(f.blob ?? "")}
-                  notesAt={notesAt}
-                  markAt={suggestions.mark}
-                  keepDrawn={
-                    goTo.at === f.path ||
-                    suggestions.paths.has(f.path) ||
-                    narrow.inline(all).some((t) => t.path === f.path && underOf(t) !== undefined) ||
-                    drafts.some((d) => d.path === f.path && inlineDraft(d))
-                  }
-                  comments={{
-                    drafts: drafts.filter((d) => d.path === f.path && inlineDraft(d)),
-                    writing: writing?.path === f.path ? writing : null,
-                    onWrite: setWriting,
-                    onAdd: (d) => {
-                      setDrafts([...drafts, { ...d, head }]);
-                      setWriteSpot(null);
-                    },
-                    onDiscard: (d) => setDrafts(drafts.filter((x) => x !== d)),
-                    suggestedNote: "the author can apply it in Azure DevOps",
-                  }}
-                  {...(openInCheckout ? { onOpen: (line: number | null) => openInCheckout(f.path, line) } : {})}
-                  split={split}
-                  viewed={{ on: isViewed(viewed, f), changed: isChanged(viewed, f), onToggle: () => toggle(f) }}
-                />
-              ))}
-            </section>
+            <WithRuler file={rail.current} notes={rulerNotes} whole={rail.whole}>
+              <section
+                className="kd-review-diffs"
+                aria-label="Diffs"
+                // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrolling region must take focus to scroll by keys.
+                tabIndex={0}
+                onScroll={rail.onScroll}
+                onFocus={rail.onFocus}
+              >
+                {aboveFiles}
+                {listed.map((f) => (
+                  <FileDiffView
+                    key={f.path}
+                    ref={(view) => {
+                      if (view) diffViews.current.set(f.path, view);
+                      else diffViews.current.delete(f.path);
+                    }}
+                    file={f}
+                    folded={isFolded(f)}
+                    shut={motions.shut.get(f.path)}
+                    lines={() => lines(f.blob ?? "")}
+                    onRead={(count) => rail.onRead(f, count)}
+                    notesAt={notesAt}
+                    markAt={suggestions.mark}
+                    keepDrawn={
+                      goTo.at === f.path ||
+                      suggestions.paths.has(f.path) ||
+                      narrow.inline(all).some((t) => t.path === f.path && underOf(t) !== undefined) ||
+                      drafts.some((d) => d.path === f.path && inlineDraft(d))
+                    }
+                    comments={{
+                      drafts: drafts.filter((d) => d.path === f.path && inlineDraft(d)),
+                      writing: writing?.path === f.path ? writing : null,
+                      onWrite: setWriting,
+                      onAdd: (d) => {
+                        setDrafts([...drafts, { ...d, head }]);
+                        setWriteSpot(null);
+                      },
+                      onDiscard: (d) => setDrafts(drafts.filter((x) => x !== d)),
+                      suggestedNote: "the author can apply it in Azure DevOps",
+                    }}
+                    {...(openInCheckout ? { onOpen: (line: number | null) => openInCheckout(f.path, line) } : {})}
+                    split={split}
+                    viewed={{ on: isViewed(viewed, f), changed: isChanged(viewed, f), onToggle: () => toggle(f) }}
+                  />
+                ))}
+              </section>
+            </WithRuler>
             {zen.outside(
               <ContextRail
                 file={rail.file}
