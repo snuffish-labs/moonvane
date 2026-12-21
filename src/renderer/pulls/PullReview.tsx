@@ -871,7 +871,7 @@ const readyOr = <T,>(read: Loading<T>, none: T) => (read.state === "ready" ? rea
 /** How many a read holds, once it is read. */
 /**
  * How far through the review you are (plan RX9): a ring filled by the share of files viewed, then the count and, with
- * Claude's chapters, the minutes of those not done yet. Generated files count in neither (decision 0036).
+ * Claude's chapters, the minutes of those not done yet. Generated files count in neither (decision 0037).
  */
 function Progress(props: { loaded: Loading<FileDiff[]>; chapters: Chapter[] | null; viewed: Viewed }) {
   const { loaded, chapters, viewed } = props;
