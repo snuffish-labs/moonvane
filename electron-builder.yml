@@ -1,8 +1,8 @@
 # Packaging (decision 0003): an ad-hoc signed macOS app and a Linux AppImage. `npm run package` builds Klådler,
 # stages @moonvane/core's production dependencies (`npm run core:deps`), and runs electron-builder.
-appId: com.snuffish.kladler
-# ASCII productName avoids macOS NFD vs NFC helper path mismatch in Electron (issue 566); CFBundleDisplayName keeps Klådler.
-productName: Kladler
+appId: com.snuffish.moonvane
+# An ASCII productName keeps macOS's NFD vs NFC helper paths in step (issue 566, decision 0038).
+productName: MoonVane
 directories:
   output: release
 files:
@@ -52,8 +52,6 @@ electronFuses:
 mac:
   category: public.app-category.developer-tools
   icon: assets/icons/icon.icns
-  extendInfo:
-    CFBundleDisplayName: Klådler
   # "-" is an ad-hoc signature: free, enough for notifications and a stable bundle id; macOS warns on first open.
   identity: "-"
   hardenedRuntime: false
@@ -61,7 +59,7 @@ mac:
 linux:
   category: Development
   # Ties the running window to the AppImage's .desktop entry.
-  executableName: kladler
+  executableName: moonvane
   icon: assets/icons/icon.png
   target: [AppImage]
 # No auto-update yet (decision 0003), so nothing is published.

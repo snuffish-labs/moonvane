@@ -61,7 +61,7 @@ An error dialog shows a six-character id. The same id is in the logs, with the e
 2. Open `main.log` for Klådler itself, or `session-<id>.log` for one session's output.
 3. Search for the id.
 
-The logs are in `~/Library/Logs/Klådler` on macOS and `~/.config/kladler/logs` on Linux
+The logs are in `~/Library/Logs/MoonVane` on macOS and `~/.config/moonvane/logs` on Linux
 ([decision 0005](../decisions/0005-own-log-files.md)).
 
 ## Send feedback

@@ -46,7 +46,12 @@ export function claudeTokenFile(file: string, crypt: TokenCrypt): TokenFile {
       if (!isObject(data) || typeof data.token !== "string") {
         throw new Error(`${file} is not a Klådler Claude token file`);
       }
-      const { result } = await crypt.decryptStringAsync(Buffer.from(data.token, "base64"));
+      // The keychain key is named after the app, so a token kept before the rename to MoonVane may not decrypt.
+      const { result } = await crypt.decryptStringAsync(Buffer.from(data.token, "base64")).catch((err: unknown) => {
+        throw new Error(
+          `The saved Claude token can't be decrypted (${err instanceof Error ? err.message : String(err)}). Paste it again in Settings › Accounts.`,
+        );
+      });
       return claudeTokenOf(result);
     },
     async write(token: string): Promise<void> {

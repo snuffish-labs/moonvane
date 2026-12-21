@@ -36,7 +36,7 @@ with a check that the GitHub org, the npm scope and the `.dev` and `.app` domain
   that would hide the user's sessions and sign-ins.
 - **Tokens may need pasting again.** Electron's `safeStorage` keys its secret in the keychain by the app's name, so a
   token encrypted by Klådler may not decrypt under MoonVane. A token that no longer decrypts (`claude-token.json`,
-  `devops.json`) reads as signed out, with a line that asks for it again; it never fails quietly.
+  `devops.json`) shows in Settings › Accounts as an error that asks for it again; it never fails quietly.
 - **The repository keeps its name for now.** Renaming `snuffish/kladler` or moving it to a `moonvane` org is
   Snuffish's to do, as are the org, domains and npm scope in #808. GitHub redirects a renamed repository, so nothing
   breaks in between; the step that changes the app's words also changes Send feedback's repository if the rename has
