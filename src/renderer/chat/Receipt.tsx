@@ -1,0 +1,124 @@
+import { Fragment } from "react";
+import { Spark } from "../../ui/components/Spark.js";
+import { StatusRing } from "../../ui/components/StatusRing.js";
+import { FileRefButton, LinkErrors, ReplyMarkdown } from "./Markdown.js";
+import type { ToolCall, ToolStatus } from "./turn.js";
+import { type Group, type Row, type Step, stepDetail, stepVerb } from "./turn-steps.js";
+
+const STATUS_WORD: Record<ToolStatus, string> = { running: "running", done: "done", error: "failed", idle: "stopped" };
+
+/** A call's mark. Running shows the still Spark: the turn's Working, under your words, carries the one spinner. */
+function Mark({ status }: { status: ToolStatus }) {
+  if (status === "running") return <Spark size={12} />;
+  if (status === "idle") return <StatusRing state="idle" size={12} />;
+  return (
+    <span className="kd-receipt-mark" data-status={status} aria-hidden="true">
+      {status === "error" ? "✗" : "✓"}
+    </span>
+  );
+}
+
+/** How a call went, in words where it didn't end well; a screen reader hears the rest too. */
+function Outcome({ status, failed }: { status: ToolStatus; failed: number }) {
+  const again = failed > 0 && status !== "error";
+  return (
+    <>
+      {(status === "error" || status === "idle") && <span data-status={status}>{STATUS_WORD[status]}</span>}
+      {(status === "done" || status === "running") && <span className="kd-sr-only">{STATUS_WORD[status]}</span>}
+      {again && <span data-status="error">{failed} failed</span>}
+    </>
+  );
+}
+
+function GroupRow({ row, marked }: { row: Row; marked: boolean }) {
+  return (
+    <li className="kd-receipt-row">
+      {marked && <Mark status={row.status} />}
+      <span className="kd-receipt-label" title={row.label}>
+        {row.path ? <FileRefButton path={row.path}>{row.label}</FileRefButton> : row.label}
+      </span>
+      <Outcome status={row.status} failed={row.failed} />
+    </li>
+  );
+}
+
+/** What the turn did, on top of Claude's answer: what it changed, ran, asked and read. */
+export function Receipt({ groups, onMore }: { groups: Group[]; onMore: () => void }) {
+  return (
+    <div className="kd-receipt">
+      <div className="kd-receipt-groups">
+        {groups.map((g) => (
+          <section key={g.kind} className="kd-receipt-group" data-kind={g.kind}>
+            <h4 className="kd-receipt-head">
+              {g.head}
+              {g.aside && <span className="kd-receipt-aside">{g.aside}</span>}
+            </h4>
+            <LinkErrors>
+              {g.names && <p className="kd-receipt-names">{g.names}</p>}
+              {g.rows.length > 0 && (
+                <ul>
+                  {g.rows.map((row) => (
+                    <GroupRow key={row.key} row={row} marked={g.kind !== "changed" || row.status !== "done"} />
+                  ))}
+                </ul>
+              )}
+            </LinkErrors>
+            {g.more > 0 && (
+              <button type="button" className="kd-receipt-more" onClick={onMore}>
+                {g.more} more
+              </button>
+            )}
+          </section>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function StepRow({ step, status }: { step: Step; status: (call: ToolCall) => ToolStatus }) {
+  if (step.kind !== "call") {
+    const thought = step.kind === "thinking";
+    return (
+      <li className="kd-step" data-kind={step.kind}>
+        <strong>{thought ? "Thought" : "Said"}</strong>
+        {thought ? <p>{step.text}</p> : <ReplyMarkdown source={step.text} />}
+      </li>
+    );
+  }
+  const now = status(step.call);
+  return (
+    <li className="kd-step">
+      <Mark status={now} />
+      <span className="kd-step-verb">{stepVerb(step.call, now)}</span>
+      <span className="kd-step-detail">{stepDetail(step.call)}</span>
+      <Outcome status={now} failed={0} />
+    </li>
+  );
+}
+
+/** Opens and folds every step of the turn: each call, thought and remark, in the order they happened. */
+export function Steps(props: {
+  steps: Step[];
+  status: (call: ToolCall) => ToolStatus;
+  open: boolean;
+  onOpen: (open: boolean) => void;
+}) {
+  const { steps, status, open, onOpen } = props;
+  const n = steps.length;
+  const label = n === 1 ? "Show the step" : `All ${n} steps, in order`;
+  const fold = n === 1 ? "Fold the step" : `Fold the ${n} steps`;
+  return (
+    <Fragment>
+      <button type="button" className="kd-steps-toggle" aria-expanded={open} onClick={() => onOpen(!open)}>
+        {open ? fold : label}
+      </button>
+      {open && (
+        <ol className="kd-steps">
+          {steps.map((step) => (
+            <StepRow key={step.key} step={step} status={status} />
+          ))}
+        </ol>
+      )}
+    </Fragment>
+  );
+}

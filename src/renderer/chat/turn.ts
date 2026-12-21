@@ -1,5 +1,5 @@
-// How Claude's side of a turn reads: each tool call as one line, its status, and which text part is the turn's
-// final reply. Pure, so the chat column (0d4c2c) and the tests share it.
+// The conversation in turns, and how each went: a call's status and what it was on, the turn's result and its ending.
+// Pure, so the chat log, the receipt and the tests share it.
 
 import { STEERED_FLAG, TURN_FLAG, type TurnEnd, type TurnInfo } from "@moonvane/core/protocol";
 import type { MessagePart, UIMessage } from "@tanstack/ai";
@@ -9,10 +9,8 @@ export type ToolCall = Extract<MessagePart, { type: "tool-call" }>;
 export type ToolStatus = "running" | "done" | "error" | "idle";
 export type ToolResults = ReadonlyMap<string, "done" | "error">;
 
-/** vc's screen tool: its line says the screen waits for the user's Send. */
-export const SHOW_SCREEN = "mcp__vc__show_screen";
 /** The main thread's subagent calls: Agent, and Task on older CLIs. */
-const AGENT_TOOLS = new Set(["Agent", "Task"]);
+export const AGENT_TOOLS = new Set(["Agent", "Task"]);
 const MAX_DETAIL = 120;
 
 /** Tool-call id → whether its result came back clean or as an error. */
@@ -34,7 +32,7 @@ export function toolStatus(call: ToolCall, results: ToolResults, live: boolean):
   return live ? "running" : "idle";
 }
 
-function toolInput(call: ToolCall): Record<string, unknown> {
+export function toolInput(call: ToolCall): Record<string, unknown> {
   if (call.input && typeof call.input === "object") return call.input as Record<string, unknown>;
   try {
     const parsed: unknown = JSON.parse(call.arguments || "{}");
@@ -55,90 +53,24 @@ export function nowDoing(call: ToolCall): string {
   return own ? cut(own) : `Running ${shortName(call.name)}`;
 }
 
-/** The black-box text of a call: its command, path or a short summary of its input. */
-function detail(input: Record<string, unknown>): string {
-  const found = ["command", "file_path", "notebook_path", "url", "pattern"].map((k) => text(input[k])).find(Boolean);
-  return found ?? JSON.stringify(input);
-}
-
-/** `tool · detail`, the detail cut at 120 characters. */
-export function toolLine(call: ToolCall): string {
-  // Half an input says nothing yet, and a screen isn't up until its call is whole.
-  if (call.state === "awaiting-input" || call.state === "input-streaming") return call.name;
+/**
+ * What a call was on, cut at 120 characters: its command, path, pattern or question, what a subagent was asked, else
+ * its input. Its tool's name while the input is still coming in.
+ */
+export function toolDetail(call: ToolCall): string {
+  // Half an input says nothing yet.
+  if (call.state === "awaiting-input" || call.state === "input-streaming") return shortName(call.name);
   const input = toolInput(call);
-  if (call.name === SHOW_SCREEN) return `show_screen · ${String(input.file ?? "")} · waiting for Send`;
-  if (AGENT_TOOLS.has(call.name) && text(input.description)) {
-    return [call.name, text(input.subagent_type), text(input.description)].filter(Boolean).join(" · ");
-  }
-  return `${call.name} · ${cut(detail(input))}`;
+  const keys = AGENT_TOOLS.has(call.name)
+    ? ["description"]
+    : ["command", "file_path", "notebook_path", "url", "pattern", "query"];
+  const found = keys.map((k) => text(input[k])).find(Boolean);
+  if (found) return cut(found);
+  return Object.keys(input).length > 0 ? cut(JSON.stringify(input)) : shortName(call.name);
 }
 
-/** `mcp__server__tool` → `tool`, for a group's tally. */
+/** `mcp__server__tool` → `tool`. */
 export const shortName = (name: string) => name.replace(/^mcp__.+?__/, "");
-
-/**
- * `<message id>:<part index>` of each turn's final reply: the last non-empty assistant text before the next user
- * message. A turn still running (`busy`, the last one) has none yet.
- */
-export function finalReplies(messages: readonly UIMessage[], busy: boolean): Set<string> {
-  const out = new Set<string>();
-  let last: string | null = null;
-  for (const m of messages) {
-    if (m.role === "user" && !m.metadata?.[STEERED_FLAG] && last) {
-      out.add(last);
-      last = null;
-    }
-    if (m.role !== "assistant") continue;
-    m.parts.forEach((p, i) => {
-      if (p.type === "text" && p.content.trim()) last = `${m.id}:${i}`;
-    });
-  }
-  if (last && !busy) out.add(last);
-  return out;
-}
-
-/** Runs of this many tool calls or more fold into one group. */
-const GROUP_MIN = 3;
-
-/** One thing Claude's side of a message shows, with `at`, its part's index. */
-export type Block =
-  | { kind: "text"; at: number; content: string; final: boolean }
-  | { kind: "thinking"; at: number; content: string; live: boolean }
-  | { kind: "tool"; at: number; call: ToolCall }
-  | { kind: "group"; at: number; calls: ToolCall[] };
-
-/**
- * Claude's side of one message, in order. Runs of three or more calls fold into a group; a screen waiting for Send
- * stands alone, so a fold never hides it. The question card shows AskUserQuestion, so it gets no block, and parts
- * that show nothing don't split a run.
- */
-export function turnBlocks(message: UIMessage, live: boolean, replies: ReadonlySet<string>): Block[] {
-  const out: Block[] = [];
-  let run: { at: number; calls: ToolCall[] } | null = null;
-  const flush = () => {
-    if (run && run.calls.length >= GROUP_MIN) out.push({ kind: "group", at: run.at, calls: run.calls });
-    else if (run) for (const call of run.calls) out.push({ kind: "tool", at: run.at, call });
-    run = null;
-  };
-  const lastIndex = message.parts.length - 1;
-  message.parts.forEach((part, at) => {
-    if (part.type === "tool-call" && part.name === SHOW_SCREEN) {
-      flush();
-      out.push({ kind: "tool", at, call: part });
-    } else if (part.type === "tool-call" && part.name !== "AskUserQuestion") {
-      run ??= { at, calls: [] };
-      run.calls.push(part);
-    } else if (part.type === "text" && part.content.trim()) {
-      flush();
-      out.push({ kind: "text", at, content: part.content, final: replies.has(`${message.id}:${at}`) });
-    } else if (part.type === "thinking" && (part.content.trim() || (live && at === lastIndex))) {
-      flush();
-      out.push({ kind: "thinking", at, content: part.content, live: live && at === lastIndex });
-    }
-  });
-  flush();
-  return out;
-}
 
 /** One turn: the user's message, everything until their next one, and how it went. */
 export interface Turn {
