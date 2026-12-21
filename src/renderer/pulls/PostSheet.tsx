@@ -77,7 +77,14 @@ export function FinishReview(props: { drafts: number; mac: boolean; onFinish: (v
         <MenuTrigger className="kd-button kd-finish-votes" data-variant="primary" aria-label="Finish with a vote">
           ▾
         </MenuTrigger>
-        <MenuContent className="kd-ctx" aria-label="Your vote" align="end" sideOffset={4}>
+        {/* The menu sits inside the review, whose Esc goes back to the inbox and whose single keys act. */}
+        <MenuContent
+          className="kd-ctx"
+          aria-label="Your vote"
+          align="end"
+          sideOffset={4}
+          onKeyDown={(e) => e.stopPropagation()}
+        >
           {VOTES.map((v) => (
             <MenuItem key={v.vote} className="kd-ctx-item" value={v.vote} onSelect={() => onFinish(v.vote)}>
               <span className="kd-ctx-label">{v.label}</span>
@@ -262,7 +269,7 @@ function Draft(props: { where: string; text: string; busy: boolean; onJump: () =
   return (
     <li className="kd-post-draft">
       <span className="kd-post-draft-text">
-        <code className="kd-post-where">{where}</code>
+        <span className="kd-post-where">{where}</span>
         <span className="kd-post-draft-said">{text}</span>
       </span>
       <Button variant="quiet" disabled={busy} onClick={onJump}>

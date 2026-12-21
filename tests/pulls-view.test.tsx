@@ -1466,6 +1466,11 @@ describe("the pull request inbox", () => {
       await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     }
     expect(post).not.toHaveBeenCalled();
+    // Esc closes the menu, not the review.
+    fireEvent.click(screen.getByRole("button", { name: "Finish with a vote" }));
+    fireEvent.keyDown(await screen.findByRole("menu", { name: "Your vote" }), { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+    expect(screen.getByRole("region", { name: "Review !1" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Finish with a vote" }));
     fireEvent.click(await screen.findByRole("menuitem", { name: "Wait for author" }));
     const sheet = await screen.findByRole("dialog", { name: "Finish review of !1" });
