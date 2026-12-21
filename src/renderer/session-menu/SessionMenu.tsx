@@ -142,6 +142,8 @@ export function SessionMenu(props: {
   backKey: string | null;
   /** Opens the handoff sheet; the window's ⇧⌘H does the same. */
   onHandOff: () => void;
+  /** While the session starts it has nothing to hand off, so Hand off is off, as ⇧⌘H is. */
+  starting: boolean;
   /** Run as phases: a new session in this one's folder on its plan's first phase not done. */
   onRunPlan: () => void;
 }) {
@@ -207,7 +209,12 @@ export function SessionMenu(props: {
           </Button>
         </div>
         <div className="kd-session-menu-actions">
-          <Button variant="quiet" kbd={modKey(mac, "H", true)} onClick={closing(props.onHandOff)}>
+          <Button
+            variant="quiet"
+            kbd={modKey(mac, "H", true)}
+            disabled={props.starting}
+            onClick={closing(props.onHandOff)}
+          >
             Hand off…
           </Button>
           <Button variant="quiet" onClick={closing(props.onRunPlan)}>

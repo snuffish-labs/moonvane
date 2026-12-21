@@ -19,10 +19,10 @@ Under **Appearance**:
 
 - **Theme** follows the system, or stays on Mocha (dark) or Latte (light). The moon at the top right of the main
   window, or Space then T, switches between them too.
-- **Accent** swaps the brand colour, mauve by default, which the Spark and the main buttons wear.
+- **Accent** swaps the brand colour, mauve by default, which the Crescent Vane and the main buttons wear.
 - **Density**, **Text size** and **Code font** change how much fits on screen.
 - **Dock icon** follows the theme, or stays on one look.
-- **Working spinner** picks how a working session's Spark moves; Still keeps it still.
+- **Working spinner** picks how a working session's Crescent Vane moves; Still keeps it still.
 - **Reduce motion** follows the system, or turns motion down in every window.
 
 ## Set what new sessions start with

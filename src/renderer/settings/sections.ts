@@ -92,7 +92,7 @@ export const SECTIONS: Section[] = [
           {
             key: "accent",
             label: "Accent",
-            note: "Buttons, picks and the Spark. Waiting stays peach in every accent.",
+            note: "Buttons, picks and the Crescent Vane. Waiting stays peach in every accent.",
             options: ACCENT_OPTIONS,
           },
           {
@@ -146,19 +146,19 @@ export const SECTIONS: Section[] = [
           {
             key: "workingSpinner",
             label: "Working spinner",
-            note: "How the Spark moves while a session works.",
+            note: "How the Crescent Vane moves while a session works.",
             options: [
+              { value: "orbit", label: "Moonlit orbit" },
               { value: "turn", label: "Turn" },
               { value: "twinkle", label: "Twinkle" },
               { value: "arc", label: "Arc" },
-              { value: "orbit", label: "Orbit" },
               { value: "still", label: "Still" },
             ],
           },
           {
             key: "reduceMotion",
             label: "Reduce motion",
-            note: "Still Spark, no sheen. System follows your computer's setting; On stills every window.",
+            note: "Still Crescent Vane, no sheen. System follows your computer's setting; On stills every window.",
             options: [
               { value: "system", label: "System" },
               { value: "on", label: "On" },

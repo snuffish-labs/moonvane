@@ -739,7 +739,7 @@ describe("the pull request inbox", () => {
         .map((b) => b.textContent),
     ).toEqual(["1The new clientAdds it.1 file5 min", "2Payments moveUses it.2 filesskim"]);
     expect(screen.getByRole("region", { name: "The new client" }).textContent).toContain("Chapter 1 of 2");
-    // ] alone only starts a motion (decision 0039): ]] is the next chapter, [[ the one before.
+    // ] alone only starts a motion (decision 0040): ]] is the next chapter, [[ the one before.
     fireEvent.keyDown(review, { key: "]" });
     expect(screen.getByRole("region", { name: "The new client" })).toBeTruthy();
     fireEvent.keyDown(review, { key: "]" });

@@ -54,12 +54,14 @@ export function PlanPane(props: {
   onScreens: () => void;
   onReview: () => void;
   onOpenHandoff: (file: string) => void;
+  /** While the session starts, the pane lies under the starting state's scrim and takes no clicks or focus. */
+  starting: boolean;
 }) {
   const { plan, tokens } = props;
   const phases = `${plan.phases.length} ${plan.phases.length === 1 ? "phase" : "phases"}`;
   return (
     // Named apart from the strip, which is the Plan region too.
-    <section className="kd-plan-pane" aria-label="Plan pane">
+    <section className="kd-plan-pane" aria-label="Plan pane" inert={props.starting}>
       <header className="kd-plan-pane-head">
         <h2 className="kd-plan-pane-title">Plan</h2>
         <span className="kd-plan-pane-sub">{plan.title ? `${plan.title} · ${phases}` : phases}</span>

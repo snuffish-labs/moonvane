@@ -1,4 +1,4 @@
-# 0039. Review motions start with a bracket, so chapters move with a double one
+# 0040. Review motions start with a bracket, so chapters move with a double one
 
 - **Status:** Accepted
 - **Date:** 2026-12-21

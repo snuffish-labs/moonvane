@@ -128,7 +128,8 @@ broker.
   shows the old surface with its own data. Diff compares each node's args and props with their `$data` bindings
   resolved, a `when` by whether it shows, and a node inside `each` with the loop's data, so a node whose shown data changed is marked changed. A node without
   an `id` gets one from its place under the surface (`billing-v1.frame-0`), so Diff matches it across revisions by
-  that place without the surface id, and a revision under a new surface id doesn't show it as removed and added. A surface reopened under its own id carries
+  that place without the surface id, and a revision under a new surface id doesn't show it as removed and added. Nor does it count the surface itself as
+  added. A surface reopened under its own id carries
   no reply. `SurfaceRenderer` then starts the draft with that reply's token changes for tokens the new surface still
   declares at another value, and lists its comments, copy edits, note and carried token changes above the surface.
   Each comment and edit shows what the revision did to its element, the data it shows or anything inside it: Changed,
@@ -145,6 +146,6 @@ broker.
   `each` adds the item's `$index` after the id, such as `comment @snippet[1]:4-6 "..."` or
   `edit @label[1] "Beta" -> "Gamma"`, so every item has its own target and an edit changes only its item. The index
   is the item's place in the data when the reply is sent: when a `surface_patch` changes the data, a draft
-  comment follows its item to its new index. The item is found at the same index if it's unchanged there, else as the
-  one equal item, else as the one item with the same `id` field. A comment whose item can't be found that way moves to
-  *Detached comments* above the surface, which the reply leaves out and Discard clears.
+  comment or copy edit follows its item to its new index. The item is found at the same index if it's unchanged there, else as the
+  one equal item, else as the one item with the same `id` field. A comment or edit whose item can't be found that way moves
+  to *Detached comments and edits* above the surface, which the reply leaves out and Discard clears.
