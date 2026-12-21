@@ -415,6 +415,49 @@ describe("SessionClient streaming", () => {
       ["assistant", [["text", "Two"]]],
     ]);
   });
+
+  it("shows a tool call while it runs, and its result, without waiting for a snapshot", () => {
+    const { client } = connected();
+    client.sendChat("Run the tests");
+    client.handleInbound(chunk("TEXT_MESSAGE_CONTENT", { delta: "On it." }));
+    client.handleInbound(chunk("TOOL_CALL_START", { toolCallId: "c1", toolCallName: "Bash" }));
+    client.handleInbound(chunk("TOOL_CALL_ARGS", { toolCallId: "c1", delta: '{"command":' }));
+    client.handleInbound(chunk("TOOL_CALL_ARGS", { toolCallId: "c1", delta: '"npm test"}' }));
+
+    const reply = () => client.getSnapshot().messages[1]?.parts;
+    const call = { type: "tool-call", id: "c1", name: "Bash", arguments: '{"command":"npm test"}' };
+    expect(reply()).toMatchObject([{ type: "text", content: "On it." }, call]);
+
+    client.handleInbound(chunk("TOOL_CALL_RESULT", { toolCallId: "c1", content: "2 failed", state: "output-error" }));
+    client.handleInbound(chunk("TEXT_MESSAGE_CONTENT", { delta: "Two fail." }));
+    expect(reply()).toMatchObject([
+      { type: "text", content: "On it." },
+      call,
+      { type: "tool-result", toolCallId: "c1", content: "2 failed", state: "error" },
+      { type: "text", content: "Two fail." },
+    ]);
+  });
+
+  it("puts a result with its call when a message was sent into the turn in between", () => {
+    const { client } = connected();
+    client.handleInbound(chunk("TOOL_CALL_START", { toolCallId: "c1", toolCallName: "Bash" }));
+    client.sendChat("Only the unit tests");
+    client.handleInbound(chunk("TOOL_CALL_RESULT", { toolCallId: "c1", content: "ok" }));
+
+    const { messages } = client.getSnapshot();
+    expect(messages.map((m) => m.parts.map((p) => p.type))).toEqual([["tool-call", "tool-result"], ["text"]]);
+    expect(messages[0]?.parts[1]).toMatchObject({ state: "complete" });
+  });
+
+  it("doesn't repeat a call the snapshot already brought", () => {
+    const { client } = connected();
+    const part = { type: "tool-call", id: "c1", name: "Bash", arguments: "{}", state: "input-complete" };
+    const messages = [{ id: "a1", role: "assistant", parts: [part] }];
+    client.handleInbound(chunk("MESSAGES_SNAPSHOT", { messages }));
+    client.handleInbound(chunk("TOOL_CALL_START", { toolCallId: "c1", toolCallName: "Bash" }));
+
+    expect(client.getSnapshot().messages).toEqual(messages);
+  });
 });
 
 describe("SessionClient reconnect", () => {

@@ -215,25 +215,64 @@ function newLocalId(prefix: string): string {
     : `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 }
 
+/** Adds a part to the assistant message at the end, or to a new one after anything else. */
+function pushPart(messages: readonly UIMessage[], part: MessagePart): UIMessage[] {
+  const last = messages[messages.length - 1];
+  if (last?.role === "assistant") return [...messages.slice(0, -1), { ...last, parts: [...last.parts, part] }];
+  return [...messages, { id: newLocalId("a"), role: "assistant", parts: [part], createdAt: new Date() }];
+}
+
 function appendPart(messages: readonly UIMessage[], kind: "text" | "thinking", delta: string): UIMessage[] {
   const last = messages[messages.length - 1];
-  if (last && last.role === "assistant") {
-    const parts = last.parts.slice();
-    const tail = parts[parts.length - 1];
-    if (tail && tail.type === kind) {
-      parts[parts.length - 1] = { ...tail, content: tail.content + delta } as MessagePart;
-    } else {
-      parts.push({ type: kind, content: delta } as MessagePart);
-    }
-    return [...messages.slice(0, -1), { ...last, parts }];
+  const tail = last?.role === "assistant" ? last.parts[last.parts.length - 1] : undefined;
+  if (!last || tail?.type !== kind) return pushPart(messages, { type: kind, content: delta } as MessagePart);
+  const parts = [...last.parts.slice(0, -1), { ...tail, content: tail.content + delta } as MessagePart];
+  return [...messages.slice(0, -1), { ...last, parts }];
+}
+
+/**
+ * A tool call's start, arguments or result, put where the hub's transcript puts it, so the chat shows the call while it
+ * runs and not only at the next snapshot. Null for any other chunk, or for a call the chat doesn't have.
+ */
+function applyToolChunk(
+  messages: readonly UIMessage[],
+  chunk: StreamChunk & Record<string, unknown>,
+): UIMessage[] | null {
+  const id = chunk.toolCallId;
+  if (typeof id !== "string") return null;
+  // A message sent into the running turn can stand between a call and its result, so look past the last message.
+  const at = messages.findLastIndex((m) => m.parts.some((p) => p.type === "tool-call" && p.id === id));
+  const owner = messages[at];
+  if (chunk.type === "TOOL_CALL_START" && typeof chunk.toolCallName === "string") {
+    if (owner) return null;
+    return pushPart(messages, {
+      type: "tool-call",
+      id,
+      name: chunk.toolCallName,
+      arguments: "",
+      state: "awaiting-input",
+    });
   }
-  const msg: UIMessage = {
-    id: newLocalId("a"),
-    role: "assistant",
-    parts: [{ type: kind, content: delta } as MessagePart],
-    createdAt: new Date(),
-  };
-  return [...messages, msg];
+  if (!owner) return null;
+  if (chunk.type === "TOOL_CALL_ARGS" && typeof chunk.delta === "string") {
+    const { delta } = chunk;
+    const parts = owner.parts.map((p) =>
+      p.type === "tool-call" && p.id === id
+        ? { ...p, arguments: p.arguments + delta, state: "input-streaming" as const }
+        : p,
+    );
+    return messages.with(at, { ...owner, parts });
+  }
+  if (chunk.type === "TOOL_CALL_RESULT" && typeof chunk.content === "string") {
+    const result: MessagePart = {
+      type: "tool-result",
+      toolCallId: id,
+      content: chunk.content,
+      state: (chunk as { state?: unknown }).state === "output-error" ? "error" : "complete",
+    };
+    return messages.with(at, { ...owner, parts: [...owner.parts, result] });
+  }
+  return null;
 }
 
 function reduceHello(state: SessionClientState, msg: Record<string, unknown>): SessionClientState {
@@ -546,6 +585,12 @@ export class SessionClient {
     }
     if (type === "REASONING_MESSAGE_CONTENT" && typeof chunk.delta === "string") {
       this.snap = { ...this.snap, messages: appendPart(this.snap.messages, "thinking", chunk.delta) };
+      this.emit();
+      return;
+    }
+    const messages = applyToolChunk(this.snap.messages, chunk);
+    if (messages) {
+      this.snap = { ...this.snap, messages };
       this.emit();
     }
   }
