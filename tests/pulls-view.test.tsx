@@ -1512,16 +1512,15 @@ describe("the pull request inbox", () => {
     expect(screen.queryByRole("button", { name: /^Add to my review/ })).toBeNull();
     act(() => screen.getByRole("button", { name: "Comment on line 3" }).focus());
     expect(foot()).toEqual(["↵ comment", "V viewed", "N next suggestion", "CtrlL ask Claude", "? all keys"]);
-    const row = within(screen.getByRole("navigation", { name: "Changed files" })).getByRole("button", {
-      name: /pay\.ts/,
-    });
+    const walk = screen.getByRole("navigation", { name: "Changed files" });
+    const row = within(walk).getByRole("button", { name: /pay\.ts/ });
     act(() => row.focus());
     expect(foot()).toEqual(["↵ open", "V viewed", "? all keys"]);
     // V there marks the row's file.
-    const viewed = screen.getByRole("checkbox", { name: "Viewed src/pay.ts" }) as HTMLInputElement;
-    expect(viewed.checked).toBe(false);
+    const viewed = () => within(walk).getByRole<HTMLInputElement>("checkbox", { name: "Viewed src/pay.ts" });
+    expect(viewed().checked).toBe(false);
     fireEvent.keyDown(row, { key: "v" });
-    expect((screen.getByRole("checkbox", { name: "Viewed src/pay.ts" }) as HTMLInputElement).checked).toBe(true);
+    expect(viewed().checked).toBe(true);
     expect(document.body.textContent).not.toContain("⌘");
   });
 
