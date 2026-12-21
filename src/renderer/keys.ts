@@ -16,7 +16,7 @@ export interface ShortcutGroup {
 }
 
 /** A view's scope, which the `?` sheet opens on; After Space is a tab of its own that no view opens on. */
-export type ShortcutScope = "Everywhere" | "Needs you" | "Session" | "Screen and changes";
+export type ShortcutScope = "Everywhere" | "Needs you" | "Session" | "Screen and changes" | "Pull request review";
 
 /** A session key from vc's view, as `sessionShortcuts()` gives it. */
 export interface SessionKey extends Shortcut {
@@ -106,7 +106,6 @@ export function shortcutGroups(mac: boolean, session: readonly SessionKey[], key
           keys: "⇥ / ⇧⇥",
           name: "Step through the tabs: the palette, the shortcuts sheet, the pull requests and a pull request's review",
         },
-        { keys: "[ / ]", name: "Step through the filters in a pull request's Threads tab" },
         { keys: "⇧F10 / Menu", name: "Open the right-click menu for the focused row" },
         { keys: "Esc", name: "Leave the text field" },
         { keys: "J / K", name: "Move through the list: the sidebar, History, pull requests" },
@@ -158,6 +157,32 @@ export function shortcutGroups(mac: boolean, session: readonly SessionKey[], key
         { keys: "W", name: "Wrap the file's diff lines, or unwrap them" },
         { keys: modKey(mac, "↵"), name: "Approve the changes" },
         { keys: modKey(mac, "↵", true), name: "Request changes" },
+      ],
+    },
+    {
+      // A teammate's pull request (board V-PR): the foot lists the keys for what has the focus, this lists them all.
+      title: "Pull request review",
+      rows: [
+        { keys: "V", name: "Mark the file viewed: the one the focus is in, else the next not viewed" },
+        { keys: "N", name: "Go to Claude's next suggestion" },
+        { keys: "A", name: "Add the suggestion to your review" },
+        { keys: "E", name: "Edit the suggestion before you add it" },
+        { keys: "X", name: "Discard the suggestion; in Threads, resolve the thread" },
+        { keys: "↵", name: "Comment on the line, from its +; open the file, from the walkthrough" },
+        { keys: modKey(mac, "L"), name: "Ask Claude about the pull request" },
+        {
+          keys: modKey(mac, "↵", true),
+          name: `Finish review: your drafts, your vote and Post (${modKey(mac, "↵")} too)`,
+        },
+        { keys: "Esc", name: "Back to the pull requests" },
+        { keys: "⇧C", name: "Show the chapters, or the files" },
+        { keys: "[ / ]", name: "Step through the chapters; in Threads, the filters" },
+        { keys: "↵", name: "In Chapters, read the chapter; in Overview, start with the riskiest file" },
+        { keys: "J / K", name: "Move through the threads, or the pushes in Iterations" },
+        { keys: "R", name: "Reply to the thread, in Threads" },
+        { keys: "↵", name: "Show the thread in Files, in Threads; open the pushes in Files, in Iterations" },
+        { keys: "F / T", name: "Pick the pushes to compare from and to, in Iterations" },
+        { keys: "A", name: "Show every change again, in Iterations" },
       ],
     },
     {
