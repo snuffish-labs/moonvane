@@ -671,9 +671,9 @@ export function useSurfaceState(
   }, [surface, data]);
 
   const setUiKey = useCallback((path: readonly string[], value: JsonValue) => {
-    const key = path[0];
-    if (!key) return;
-    setDraft((prev) => ({ ...prev, ui: { ...prev.ui, [key]: value } }));
+    if (path.length === 0) return;
+    const op = { op: "replace", path: `/${path.join("/")}`, value } as const;
+    setDraft((prev) => ({ ...prev, ui: applyJsonPatch(prev.ui, [op]) }));
   }, []);
 
   const runUiCall = useCallback((action: Extract<DslValue, { kind: "call" }>) => {
