@@ -1,6 +1,6 @@
 // Allow-listed host action dispatcher for DSL surfaces: open-file, open-review, and copy.
 
-import type { JsonValue } from "@moonvane/dsl";
+import { type JsonValue, splitPathLine } from "@moonvane/dsl";
 import type { HostActionVerb } from "../surface/primitives.js";
 
 export type HostActionHandlers = {
@@ -37,12 +37,13 @@ function runOpenFile(args: JsonValue[], handlers: HostActionHandlers): void {
     return;
   }
   const rawLine = args[1];
-  const line = typeof rawLine === "number" && Number.isInteger(rawLine) && rawLine > 0 ? rawLine : null;
+  const named = splitPathLine(rawPath);
+  const line = typeof rawLine === "number" && Number.isInteger(rawLine) && rawLine > 0 ? rawLine : named.line;
   if (!handlers.onOpenFile) {
     handlers.onError?.(`Cannot open ${rawPath}: editor action is unavailable`);
     return;
   }
-  handleResult(handlers.onOpenFile(rawPath, line), `Couldn't open ${rawPath}`, handlers.onError);
+  handleResult(handlers.onOpenFile(named.path, line), `Couldn't open ${rawPath}`, handlers.onError);
 }
 
 function runCopy(args: JsonValue[], handlers: HostActionHandlers): void {

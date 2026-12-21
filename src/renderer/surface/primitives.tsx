@@ -11,6 +11,7 @@ import {
   type JsonValue,
   resolveVarPath,
   type SurfaceSummary,
+  splitPathLine,
 } from "@moonvane/dsl";
 import { type CSSProperties, type MouseEvent, type ReactNode, useEffect, useState } from "react";
 import { Button } from "../../ui/components/Button.js";
@@ -31,6 +32,8 @@ export type RenderCtx = {
   onAgentAction: (name: string, payload: JsonValue | undefined) => void;
   onHostAction: (verb: HostActionVerb, args: JsonValue[]) => void;
   onAcceptRecommended: () => void;
+  /** Opens the file a frame or part names as its `source`; none where the host can't open files, such as History. */
+  onOpenSource: ((source: string) => void) | undefined;
   readOnly?: boolean;
   /** True while Claude is still writing the surface, so its last line may be half there. */
   streaming?: boolean;
@@ -169,6 +172,36 @@ function renderChildren(nodes: readonly DslNode[], ctx: RenderCtx): ReactNode {
   return nodes.map((child, idx) => <NodeView key={child.id ?? `${child.kind}-${idx}`} node={child} ctx={ctx} />);
 }
 
+/** The file a frame or part mocks up, as its head: opens it in the editor, or only names it where nothing can. */
+function SourceHead({ node, ctx }: { node: DslNode; ctx: RenderCtx }) {
+  const source = strOf(node.props.source);
+  if (!source) return null;
+  const { path, line } = splitPathLine(source);
+  const name = `${path.split("/").at(-1)}${line === null ? "" : `:${line}`}`;
+  // While Claude is still writing it, the path may be half there.
+  const open = ctx.streaming ? undefined : ctx.onOpenSource;
+  return (
+    <div className="kd-surf-source">
+      {open ? (
+        <button
+          type="button"
+          className="kd-surf-source-link"
+          aria-label={`Open ${source} in Antigravity`}
+          title={`Open ${source} in Antigravity`}
+          onClick={(e: MouseEvent) => {
+            e.stopPropagation();
+            open(source);
+          }}
+        >
+          {name}
+        </button>
+      ) : (
+        <span title={source}>{name}</span>
+      )}
+    </div>
+  );
+}
+
 function FrameNode({ node, ctx }: { node: DslNode; ctx: RenderCtx }) {
   const kit = strOf(node.props.kit) ?? "kladler";
   const rawWidth = node.props.width;
@@ -185,6 +218,7 @@ function FrameNode({ node, ctx }: { node: DslNode; ctx: RenderCtx }) {
 
   return (
     <div className="kd-surf-frame" data-kit={kit} data-theme={dataTheme} style={style} {...nodeAttrs(node, ctx)}>
+      <SourceHead node={node} ctx={ctx} />
       <CommentPin nodeId={node.id} ctx={ctx} />
       {renderChildren(node.children, ctx)}
     </div>
@@ -902,6 +936,7 @@ function StackNode({ node, ctx }: { node: DslNode; ctx: RenderCtx }) {
   const wrap = node.kind === "hstack" && boolOf(node.props.wrap) ? "true" : undefined;
   return (
     <div className={`kd-surf-${node.kind}`} data-wrap={wrap} {...nodeAttrs(node, ctx)}>
+      {node.kind === "part" && <SourceHead node={node} ctx={ctx} />}
       {renderChildren(node.children, ctx)}
     </div>
   );

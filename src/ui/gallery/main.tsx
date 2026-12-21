@@ -1169,6 +1169,7 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
       <div className="gallery-chat">
         <SurfaceRenderer
           data={{ scores: { a: [4, 2], b: [3, 5] } }}
+          onHostAction={() => undefined}
           dsl={`
             surface "sidebar-header" title="Sidebar Header" slot=stage wait=true {
               recommend "b" confidence=medium why="Matches Review density and avoids a second toolbar row." cost="Hides workspace count until hover."
@@ -1184,7 +1185,7 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
                         button icon=plus variant=primary label="New"
                       }
                     }
-                    part "meta" {
+                    part "meta" source="src/renderer/window/Counts.tsx" {
                       hstack gap=sm pad=xs surface=sunken {
                         badge "3 active" tone=accent
                         badge "1 waiting" tone=warn
@@ -1193,7 +1194,7 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
                   }
                 }
                 option "b" title="Single compact bar" recommended=true pros=["Compact chrome"] cons=["Needs popover for extras"] {
-                  frame kit=kladler width=360 {
+                  frame kit=kladler width=360 source="src/renderer/window/Sidebar.tsx:40" {
                     part "top" {
                       bar density=compact {
                         text "Workspaces" role=heading editable=true
