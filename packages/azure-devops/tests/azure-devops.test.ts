@@ -478,8 +478,17 @@ describe("operations on one pull request", () => {
 
   it("says how much of a post went out when a later write fails, and syncs after it", async () => {
     let threads = 0;
+    const text = "one\n";
+    const blob = createHash("sha1").update(`blob ${text.length}\0${text}`).digest("hex");
     const failsSecond = (async (url: string | URL | Request, init?: RequestInit) => {
+      const at = String(url);
+      if (at.includes("/iterations?")) return Response.json({ value: [{ id: 1 }] });
+      if (at.includes("/iterations/1/changes"))
+        return Response.json({ changeEntries: [{ changeType: "add", item: { path: "/a.ts", objectId: blob } }] });
+      if (at.includes("/blobs/")) return new Response(text);
       if (init?.method !== "POST") return devOpsFetch(url, init);
+      // The thread covers its line to the end, so Azure DevOps marks it.
+      expect(JSON.parse(String(init.body)).threadContext.rightFileEnd).toEqual({ line: 1, offset: 4 });
       threads++;
       return threads === 1 ? Response.json({}) : new Response("", { status: 500, statusText: "Server Error" });
     }) as typeof fetch;
