@@ -461,6 +461,7 @@
   flex: 1;
   min-width: 0;
   min-height: var(--diff-row);
+  /* 10ch and 6ch are the drawn row's gutters (.kd-diff-line's columns): change them together. */
   padding: 0 var(--space-2) 0 10ch;
   font: 400 var(--text-base) / var(--diff-row) var(--font-mono);
 }
