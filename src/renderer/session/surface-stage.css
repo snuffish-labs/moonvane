@@ -25,14 +25,14 @@
 
 .kd-session-chat {
   flex: 1 1 0;
-  min-width: 280px;
+  min-width: var(--chat-min);
   min-height: 0;
   display: flex;
   flex-direction: column;
 }
 
 .kd-session-splitter {
-  flex: 0 0 6px;
+  flex: 0 0 var(--space-2);
   cursor: col-resize;
   background: transparent;
   border: none;
@@ -46,8 +46,8 @@
 }
 
 .kd-session-stage-pane {
-  flex: 0 0 var(--kd-stage-width, 52%);
-  min-width: 300px;
+  flex: 0 0 var(--kd-stage-width);
+  min-width: var(--stage-min);
   min-height: 0;
   display: flex;
   flex-direction: column;
@@ -211,17 +211,6 @@
 .kd-stage-divider:focus-visible {
   outline: var(--focus-width) solid var(--focus);
   outline-offset: calc(-1 * var(--focus-width));
-}
-
-.kd-stage-updating {
-  display: inline-flex;
-  align-items: center;
-  padding: 0 var(--space-2);
-  border-radius: var(--radius-1);
-  background: var(--working-surface);
-  color: var(--working);
-  font-size: var(--text-xs);
-  font-weight: 600;
 }
 
 .kd-stage-streaming {
