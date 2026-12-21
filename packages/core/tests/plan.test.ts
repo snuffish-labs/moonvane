@@ -99,13 +99,12 @@ describe("readPlan", () => {
   it("reads this repository's own plan, whose ticks are ✓ as often as [x]", () => {
     const plan = readPlan(readFileSync(new URL("../../../docs/design/plan.md", import.meta.url), "utf8"));
     expect(plan.title).toBe("Build plan");
-    // Most ticked headings are milestones (##) since M8 joined them, so the milestones are the phases. What is open
-    // under one changes with every tick, so only whether something is open is checked.
+    // Most ticked headings are milestones (##) since M8 joined them, so the milestones are the phases. M0 and M1
+    // are finished, so they stay as they are while later milestones change with every tick.
     expect(plan.phases.slice(0, 2)).toMatchObject([
       { number: 1, name: "M0 · Foundation", done: true, open: [] },
-      { number: 2, name: "M1 · Daily driver", done: false },
+      { number: 2, name: "M1 · Daily driver", done: true, open: [] },
     ]);
-    expect(plan.phases[1]?.open.length).toBeGreaterThan(0);
     expect(plan.phases.map((p) => p.name)).toContain("M4 · Handoffs between phases");
   });
 
