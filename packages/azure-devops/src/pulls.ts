@@ -113,6 +113,7 @@ export function checksOf(evaluations: Json[]): Checks {
     build,
     policies: { passed: blocking.filter((e) => e.status === "approved").length, required: blocking.length },
     list: applying.map((e) => ({
+      id: typeof e.config.id === "number" ? String(e.config.id) : policyName(e.config),
       name: policyName(e.config),
       state: policyState(e.status),
       blocking: e.config.isBlocking === true,

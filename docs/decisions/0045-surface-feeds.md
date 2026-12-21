@@ -13,7 +13,7 @@ working tree, went stale as soon as Claude stopped, and keeping it fresh cost a 
 
 - **A surface names feeds from a fixed list**, `feeds=["git.status"]`. The names are in `@moonvane/dsl`, so the same
   check runs on open and on patch. A surface can't pass a command, a path or an argument.
-- **A feed only reads**, and only in the session's own folder.
+- **A feed only reads**, and only in the session's own folder or what MoonVane has already synced for it.
 - **A feed's name is its place in `$data`**: `git.status` fills `$data.git.status`. The surface needs no binding of its
   own, and a feed that fails says so in the same place, as `error`.
 - **The session host reads on a timer**, 3 seconds after the last read ended, and only while a surface shows the feed.
