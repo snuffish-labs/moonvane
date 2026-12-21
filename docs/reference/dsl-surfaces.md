@@ -18,7 +18,7 @@ Every primitive accepts the universal modifiers `id`, `gap` (`none`, `xs`, `sm`,
 
 | Primitive | Props | Notes |
 | --- | --- | --- |
-| `frame` | `kit` (`kladler`, `wireframe`, `minimal`), `width`, `theme` (`auto`, `light`, `dark`) | Device or mockup container; toolbar adds Fit/360/768/1280 viewport and Mocha/Latte toggles. |
+| `frame` | `kit` (`kladler`, `wireframe`, `minimal`), `width`, `theme` (`auto`, `light`, `dark`), `source` | Device or mockup container; toolbar adds Fit/360/768/1280 viewport and Mocha/Latte toggles. `source` links it to the code it mocks up (see [Source links](#slots-persistence-and-replies)). |
 | `vstack` | | Vertical stack. |
 | `hstack` | `wrap` | Horizontal stack. |
 | `grid` | `cols` | Multi-column CSS grid (clamped to 1 to 6 columns). |
@@ -65,7 +65,7 @@ Every primitive accepts the universal modifiers `id`, `gap` (`none`, `xs`, `sm`,
 | `recommend` | `choice`, `confidence` (`high`, `medium`, `low`), `why`, `cost` | Leaf. Recommendation banner; `⇧R` accepts the recommended choice on blocking surfaces. |
 | `options` | `layout` (`rows`, `columns`), `mixable`, `multi` | Choice group with `1` to `9` hotkeys and optional `part` mixing. |
 | `option` | `title`, `recommended`, `pros`, `cons` | Single option inside `options`. |
-| `part` | `name` | Named region inside an `option` that can be mixed across options when `mixable=true`. |
+| `part` | `name`, `source` | Named region inside an `option` that can be mixed across options when `mixable=true`. `source` names its file when that isn't the frame's. |
 | `matrix` | `criteria`, `scale`, `scores` | Leaf. Criteria rating table across options. `scores` binds `$data.*` to Claude's starting scores, `{ [optionId]: number[] }` in criteria order; `scale` runs from 2 to 10, and a score that isn't a whole number from 1 to `scale` shows as `—`. The reply carries only the scores the user changed, with 0 for one they cleared. |
 | `approval` | `tool`, `risk` (`low`, `medium`, `high`) | Approval framing container for tool confirmation surfaces. |
 
@@ -142,9 +142,14 @@ broker.
 - **Persistence.** `SessionHub` appends surface snapshots and outcomes to `~/.moonvane/surfaces/<sessionId>.jsonl`
   (override with `MOONVANE_SURFACES_DIR`, `packages/core/src/surfaces/history-store.ts`). Reopening a session rehydrates
   closed surface history; History (`src/renderer/history/HistoryView.tsx`) replays recorded surfaces in read-only mode.
+- **Source links.** `source="src/App.tsx:12"` on a `frame` or `part` names the file it mocks up, as a literal path. The
+  frame or part shows the file name at its top; a click opens it as `open-file` does. History only names it. When the
+  user edits copy, comments, mixes a part or changes a token, `sourcesOf` (`packages/dsl/src/source.ts`) adds a
+  `source @id "path"` line to the reply for each node changed, with the nearest `source` at or above it. A token
+  change names every frame that has one, since tokens restyle them all.
 - **Reply DSL.** Blocking replies serialize with `serializeReply` (`packages/dsl/src/reply.ts`) into a `reply "<id>"`
   block carrying `pick`, `mix`, `field`, `edit @id "old" -> "new"`, `pin`, `comment @id "..."`,
-  `comment @id:start-end "..."`, `token --name "value"`, `action` and `note`. Matrix scores are
+  `comment @id:start-end "..."`, `token --name "value"`, `source @id "path"`, `action` and `note`. Matrix scores are
   `score option.criterion=n`. When the option or criterion isn't a plain name, such as one with a space or an option
   id with a dot, that score gets its own line with both quoted: `score "a" "Ease of use" 3`. A comment or copy edit
   target inside `each` adds the item's `$index` after the id, such as `comment @snippet[1]:4-6 "..."` or

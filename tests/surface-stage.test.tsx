@@ -219,6 +219,9 @@ describe("dispatchHostAction", () => {
     dispatchHostAction("open-file", ["src/app.ts", 42], handlers);
     expect(openFile).toHaveBeenCalledWith("src/app.ts", 42);
 
+    dispatchHostAction("open-file", ["src/app.ts:42"], handlers);
+    expect(openFile).toHaveBeenLastCalledWith("src/app.ts", 42);
+
     dispatchHostAction("open-review", [], handlers);
     expect(review).toHaveBeenCalledTimes(1);
 

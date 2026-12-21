@@ -995,6 +995,43 @@ const c = a + b;
   });
 });
 
+describe("a mockup linked to its source", () => {
+  const dsl = `
+    surface "head" title="Head" slot=stage wait=true {
+      frame source="src/window/Head.tsx:12" {
+        text id="title" "Head" editable=true
+        part "meta" source="src/window/Meta.tsx" { text "3 active" }
+      }
+    }
+  `;
+
+  it("opens the file a frame or part names", () => {
+    const onHostAction = vi.fn();
+    render(<SurfaceRenderer dsl={dsl} onHostAction={onHostAction} />);
+    const link = screen.getByRole("button", { name: "Open src/window/Head.tsx:12 in Antigravity" });
+    expect(link.textContent).toBe("Head.tsx:12");
+    fireEvent.click(link);
+    expect(onHostAction).toHaveBeenLastCalledWith("open-file", ["src/window/Head.tsx:12"]);
+    fireEvent.click(screen.getByRole("button", { name: "Open src/window/Meta.tsx in Antigravity" }));
+    expect(onHostAction).toHaveBeenLastCalledWith("open-file", ["src/window/Meta.tsx"]);
+  });
+
+  it("only names the file where nothing can open it, as in History", () => {
+    render(<SurfaceRenderer dsl={dsl} readOnly />);
+    expect(screen.getByText("Head.tsx:12")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Antigravity/ })).toBeNull();
+  });
+
+  it("sends the file behind an edit with the reply", () => {
+    const onReply = vi.fn();
+    render(<SurfaceRenderer dsl={dsl} onReply={onReply} />);
+    fireEvent.doubleClick(screen.getByText("Head", { selector: "[data-editable]" }));
+    fireEvent.change(screen.getByLabelText("Edit title"), { target: { value: "Sidebar" } });
+    fireEvent.keyDown(screen.getByRole("region", { name: "Head" }), { key: "Enter", metaKey: true });
+    expect(onReply.mock.calls[0]?.[1]).toContain('source @title "src/window/Head.tsx:12"');
+  });
+});
+
 describe("surface controls and layout primitives", () => {
   const node = (container: HTMLElement, id: string) => container.querySelector(`[data-node-id="${id}"]`) as HTMLElement;
 

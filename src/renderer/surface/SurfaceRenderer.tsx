@@ -10,6 +10,7 @@ import {
   parseDsl,
   type SurfaceReply,
   serializeReply,
+  sourcesOf,
   validateSurface,
 } from "@moonvane/dsl";
 import { type KeyboardEvent, useCallback, useDeferredValue, useEffect, useMemo, useState } from "react";
@@ -331,6 +332,17 @@ function EmptySurfaceView({ streaming, diagnostics }: { streaming: boolean; diag
   );
 }
 
+/** Adds the source file behind each node the reply changes, so Claude edits that file without guessing. */
+function withSources(surface: DslNode | null, reply: SurfaceReply): SurfaceReply {
+  const sources = surface ? sourcesOf(surface, reply) : {};
+  return Object.keys(sources).length > 0 ? { ...reply, sources } : reply;
+}
+
+/** Opens a frame's or part's `source`; undefined where the host takes no actions, so its file is only named. */
+function sourceOpener(onHostAction: SurfaceRendererProps["onHostAction"]): RenderCtx["onOpenSource"] {
+  return onHostAction && ((source) => onHostAction("open-file", [source]));
+}
+
 // One object, so a revision without previous data doesn't recompute its diff on every render.
 const NO_DATA: JsonObject = {};
 
@@ -385,10 +397,13 @@ export function SurfaceRenderer({
     (overridePicks?: string[], explicitAction?: { name: string; input?: string }) => {
       if (!summary || readOnly) return;
       const draft = overridePicks ? { ...state.draft, picks: overridePicks } : state.draft;
-      const reply = buildSurfaceReply(summary.id, draft, state.initialUi, state.initialTokens, explicitAction);
+      const reply = withSources(
+        node,
+        buildSurfaceReply(summary.id, draft, state.initialUi, state.initialTokens, explicitAction),
+      );
       onReply?.(reply, serializeReply(reply));
     },
-    [summary, readOnly, state.draft, state.initialUi, state.initialTokens, onReply],
+    [node, summary, readOnly, state.draft, state.initialUi, state.initialTokens, onReply],
   );
 
   const acceptRecommended = useCallback(() => {
@@ -399,14 +414,14 @@ export function SurfaceRenderer({
 
   const copyReply = useCallback(() => {
     if (!summary || readOnly) return;
-    const reply = buildSurfaceReply(summary.id, state.draft, state.initialUi, state.initialTokens);
+    const reply = withSources(node, buildSurfaceReply(summary.id, state.draft, state.initialUi, state.initialTokens));
     const dslText = serializeReply(reply);
     if (onHostAction) {
       onHostAction("copy", [dslText]);
     } else if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
       void navigator.clipboard.writeText(dslText);
     }
-  }, [summary, readOnly, state.draft, state.initialUi, state.initialTokens, onHostAction]);
+  }, [node, summary, readOnly, state.draft, state.initialUi, state.initialTokens, onHostAction]);
 
   useSurfaceCommandTarget({
     commandSessionId,
@@ -493,6 +508,7 @@ export function SurfaceRenderer({
     diffMarks: diffSummary.marks,
     onAgentAction: handleAgentAction,
     onHostAction: handleHostAction,
+    onOpenSource: sourceOpener(onHostAction),
     onAcceptRecommended: acceptRecommended,
     readOnly: effectiveReadOnly,
     streaming: streaming && resolved.incomplete,
