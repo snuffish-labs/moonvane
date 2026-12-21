@@ -2462,7 +2462,10 @@ describe("the pull request inbox", () => {
     fireEvent.keyDown(box, { key: "a" });
     expect(screen.queryByText(/draft comment ·/)).toBeNull();
     box.remove();
+    // With none current, A opens the first folded one, to read; then it adds it.
     fireEvent.keyDown(review, { key: "a" });
+    expect(screen.getByText("Your review: 0 comments drafted")).toBeTruthy();
+    fireEvent.keyDown(document.activeElement ?? review, { key: "a" });
     expect(screen.getByText("Your review: 1 comment drafted")).toBeTruthy();
     expect(within(file).getByText("Retry declined cards too?").closest(".kd-review-suggestion")).toBeNull();
     expect(screen.getAllByText("Suggested comment")).toHaveLength(1);

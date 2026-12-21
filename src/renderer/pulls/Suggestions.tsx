@@ -1,5 +1,5 @@
 import type { InboxPull, SuggestedComment } from "@moonvane/azure-devops/protocol";
-import { type KeyboardEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type KeyboardEvent, type ReactNode, useEffect, useLayoutEffect, useState } from "react";
 import { DraftComment, FoldedDraft } from "../../ui/components/Comment.js";
 import { Spark } from "../../ui/components/Spark.js";
 import type { Spot } from "../review/ReviewView.js";
@@ -40,12 +40,11 @@ export function useSuggestions({ pull, pullKey, ready, isShown, onAdd, onError }
     }
   }, [at]);
 
-  const currentCard = useRef<HTMLElement>(null);
   // The focus brought the folded line into view; the card it unfolds to is taller.
   // biome-ignore lint/correctness/useExhaustiveDependencies: another current suggestion is why it scrolls.
   useLayoutEffect(() => {
     // In braces: Chromium's returns a promise, which React would take for the effect's cleanup.
-    currentCard.current?.scrollIntoView?.({ block: "nearest" });
+    document.activeElement?.closest("[data-suggestion]")?.scrollIntoView?.({ block: "nearest" });
   }, [current]);
 
   const offered =
@@ -80,7 +79,6 @@ export function useSuggestions({ pull, pullKey, ready, isShown, onAdd, onError }
       <section
         key={key}
         aria-label={`Claude's suggestion on line ${c.line}`}
-        ref={current === key ? currentCard : undefined}
         className="kd-review-suggestion"
         data-suggestion={key}
         data-current={current === key}
@@ -165,11 +163,15 @@ export function useSuggestions({ pull, pullKey, ready, isShown, onAdd, onError }
   const keys = (inner: (e: KeyboardEvent) => void) => (e: KeyboardEvent) => {
     const key = e.key.toLowerCase();
     const action = ACTIONS[key];
-    const c = offered[Math.max(indexOf(e.target as Element), 0)];
+    const place = indexOf(e.target as Element);
+    const c = offered[Math.max(place, 0)];
+    // With none current, A and X would take the first: while that one is folded they open it, so nothing is added or
+    // discarded for good before you could read it.
+    const unread = place === -1 && c !== undefined && isShown(c.path, c.line) && key !== "e";
     // Letters typed in a box (your own comment, Post's sheet) are text, not keys.
     const typing = (e.target as Element).closest("input, textarea, [contenteditable]") !== null;
     const plain = !(typing || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey);
-    if (plain && c && key === "n") next(e.target as Element);
+    if (plain && c && (key === "n" || (action && unread))) next(e.target as Element);
     else if (plain && c && action) action(c);
     else return inner(e);
     e.preventDefault();
