@@ -605,6 +605,11 @@
 .kd-review-sticky-link:hover .kd-review-sticky-name {
   text-decoration: underline;
 }
+/* Inside the edge: the line clips what runs past it. */
+.kd-review-sticky-link:focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: calc(var(--focus-offset) * -1);
+}
 /* A line a sticky scroll link goes to comes to rest under the sticky scroll line, not behind it. */
 .kd-review-file-head ~ * .kd-review-row {
   scroll-margin-top: calc(var(--file-head) + var(--diff-row));
