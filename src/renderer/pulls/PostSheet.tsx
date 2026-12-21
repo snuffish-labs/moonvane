@@ -5,7 +5,7 @@ import type { PostComment, PostOutcome, PostSettle, PostVote } from "@kladler/az
 import { Dialog, DialogBackdrop, DialogContent } from "@ui-sdk/react/dialog";
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "@ui-sdk/react/menu";
 import { Radio, RadioGroup } from "@ui-sdk/react/radio";
-import { type FormEvent, type KeyboardEvent, useState } from "react";
+import { type FormEvent, type KeyboardEvent, useEffect, useRef, useState } from "react";
 import { Button } from "../../ui/components/Button.js";
 import { isMac, modKey } from "../keys.js";
 
@@ -167,11 +167,26 @@ export function PostSheet<C extends PostComment>(props: {
       send();
     }
   };
+  // Remove unmounts the button that had the focus: it goes to the next draft's Remove, else the vote.
+  const form = useRef<HTMLFormElement>(null);
+  const [removedAt, setRemovedAt] = useState<number | null>(null);
+  useEffect(() => {
+    if (removedAt === null) return;
+    const rows = form.current?.querySelectorAll(".kd-post-draft") ?? [];
+    const row = rows[Math.min(removedAt, rows.length - 1)];
+    (
+      row?.querySelector<HTMLElement>("button:last-of-type") ??
+      form.current?.querySelector<HTMLElement>('[role="radio"]')
+    )?.focus();
+    setRemovedAt(null);
+  }, [removedAt]);
   const remove = (c: C) => {
+    setRemovedAt(left.indexOf(c));
     setLeft(left.filter((x) => x !== c));
     onRemove(c);
   };
   const removeSettle = (s: SheetSettle) => {
+    setRemovedAt(left.length + leftSettles.indexOf(s));
     setLeftSettles(leftSettles.filter((x) => x !== s));
     onRemoveSettle(s);
   };
@@ -181,7 +196,7 @@ export function PostSheet<C extends PostComment>(props: {
     <Dialog open onOpenChange={(next) => !next && !posting && onClose()}>
       <DialogBackdrop className="kd-scrim" />
       <DialogContent className="kd-sheet" aria-label={`Finish review of !${pull.id}`} onKeyDown={onKeyDown}>
-        <form onSubmit={submit}>
+        <form ref={form} onSubmit={submit}>
           <header className="kd-sheet-bar">
             <h2 className="kd-sheet-title">Finish review · !{pull.id}</h2>
             <Button variant="quiet" kbd="Esc" disabled={posting} onClick={onClose}>

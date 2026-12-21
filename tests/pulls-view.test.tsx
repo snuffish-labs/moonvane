@@ -881,12 +881,21 @@ describe("the pull request inbox", () => {
     // Kept like a draft: nothing went to Azure DevOps yet.
     expect(post).not.toHaveBeenCalled();
     fireEvent.keyDown(tab, { key: "Enter", metaKey: true });
+    const first = await screen.findByRole("dialog", { name: "Finish review of !1" });
+    expect(within(first).getByRole("listitem").textContent).toBe("Thread on pay.ts:3Resolve this threadJumpRemove");
+    // Jump shows the thread in Files.
+    const scrolled = vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(() => undefined);
+    fireEvent.click(within(first).getByRole("button", { name: "Jump" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(scrolled.mock.contexts.at(-1)).toBe(screen.getByRole("region", { name: "Thread 2" }));
+    scrolled.mockRestore();
+    fireEvent.keyDown(screen.getByRole("region", { name: "Review !1" }), { key: "Enter", metaKey: true });
     const sheet = await screen.findByRole("dialog", { name: "Finish review of !1" });
-    expect(within(sheet).getByRole("listitem").textContent).toBe("Thread on pay.ts:3Resolve this threadJumpRemove");
     fireEvent.click(within(sheet).getByRole("radio", { name: /^ApproveThe changes/ }));
     fireEvent.click(within(sheet).getByRole("button", { name: /^Post 1 thread and vote/ }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(post).toHaveBeenCalledWith(expect.anything(), [], [{ thread: 2, status: "fixed" }], "approve");
+    fireEvent.click(screen.getByRole("tab", { name: "Threads · 1" }));
     expect(screen.getByRole("region", { name: "Threads tab" }).textContent).not.toContain("Resolved when you post.");
   });
 
@@ -2292,6 +2301,10 @@ describe("posting a review", () => {
       within(within(sheet).getAllByRole("listitem")[0] as HTMLElement).getByRole("button", { name: "Remove" }),
     );
     expect(rows()).toEqual(["src/pay.ts:3SecondJumpRemove"]);
+    // The focus stays in the sheet, on the next draft's Remove.
+    expect(document.activeElement).toBe(
+      within(within(sheet).getByRole("listitem")).getByRole("button", { name: "Remove" }),
+    );
     expect(within(sheet).getByRole("button", { name: /^Post 1 comment and vote/ })).toBeTruthy();
     // Gone from the review, not only from the sheet, which stays open.
     expect(screen.getByRole("dialog", { name: "Finish review of !1" })).toBe(sheet);

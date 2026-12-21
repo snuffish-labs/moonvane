@@ -933,6 +933,8 @@ function goToDraft(to: PostComment | PostSettle): boolean {
   }
   const file = labelled(document, ".kd-review-file", to.path);
   const line = labelled(file, ".kd-review-add", `Comment on line ${to.line}${to.removed ? ", removed" : ""}`);
+  // A comment whose line isn't drawn (its file viewed, or outside the chapter or pushes shown) waits in Your other
+  // drafts; a thread not under a shown line is drawn above the files, so the lookup above finds it there.
   const other = document.querySelector<HTMLElement>('[aria-label="Your other drafts"]');
   (line ?? other ?? file)?.scrollIntoView?.({ block: line ? "center" : "start" });
   file?.focus({ preventScroll: true });
