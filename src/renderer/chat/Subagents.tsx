@@ -270,9 +270,10 @@ function Panel(props: {
         className="kd-sheet kd-agents"
         aria-label="Subagents"
         onKeyDown={(e) => {
-          // Only in the panel: on the session view, vc's ⌘. stops Claude's whole turn.
+          // Stopped here: on the window, the session view takes ⌘. as "stop Claude's whole turn".
           if (windowKey(e.nativeEvent, mac) !== "." || !onStopAll) return;
           e.preventDefault();
+          e.stopPropagation();
           onStopAll();
         }}
       >
