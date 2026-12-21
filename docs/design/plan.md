@@ -884,6 +884,19 @@ a later session doesn't argue them again. Each step is one PR.
 - **DL3.** Open a past decision from the palette in History
   ([#885](https://github.com/snuffish-labs/moonvane/issues/885)).
 
+## LF · Live feeds
+
+Tracking issue [#712](https://github.com/snuffish-labs/moonvane/issues/712): an open surface shows live data that MoonVane
+reads itself, without a turn for Claude ([decision 0045](../decisions/0045-surface-feeds.md)). Each step is one PR.
+
+- ✓ **LF1.** Live feeds in surfaces, with git status ([#914](https://github.com/snuffish-labs/moonvane/issues/914)).
+
+- **LF2.** Diff totals feed and a local refresh ([#915](https://github.com/snuffish-labs/moonvane/issues/915)).
+
+- **LF3.** Azure DevOps pull request checks feed ([#916](https://github.com/snuffish-labs/moonvane/issues/916)).
+
+- **LF4.** Background task feed ([#917](https://github.com/snuffish-labs/moonvane/issues/917)).
+
 ## CM · Right-click menus
 
 Asked for by Snuffish on 2026-12-17 from the [right-click canvas](https://claude.ai/artifact/6hbczEiiGtReqkojTuvgra),

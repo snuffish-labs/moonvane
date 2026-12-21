@@ -75,6 +75,11 @@ describe("sourcesOf", () => {
     });
   });
 
+  it("gives a pin its frame's source", () => {
+    const pins = [{ target: "frame-a", x: 10, y: 10, note: "Tighter" }];
+    expect(sourcesOf(MOCKUP, reply({ pins }))).toEqual({ "frame-a": "src/Head.tsx:12" });
+  });
+
   it("names the mixed-in part's file, and the picked option's own part it goes into", () => {
     expect(sourcesOf(MOCKUP, reply({ mix: { top: "b", meta: "a" } }))).toEqual({ "frame-a.meta": "src/Meta.tsx" });
     expect(sourcesOf(MOCKUP, reply({ pick: ["a"], mix: { top: "b" } }))).toEqual({ "frame-a.top": "src/Head.tsx:12" });

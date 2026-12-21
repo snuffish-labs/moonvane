@@ -23,7 +23,7 @@ While you review a pull request, press ⌘P and type:
 | --- | --- |
 | Part of a file's name or path, such as `worker` or `pay/pol` | That file |
 | `@`, then part of a name | A function, class or type the pull request adds or changes |
-| `:` and a number, such as `:42` | That line of the file in view, or the nearest line the diff shows |
+| `:` and a number, such as `:42` | That line of the file in view, opening the unchanged lines that hide it, or the file's last line |
 
 ↵ goes there and closes the palette. ⌘↵ goes there and keeps it open, to look at several places in a row. ⌘P does
 nothing while you type in a text field: press Esc first.

@@ -17,7 +17,7 @@ import { type KeyboardEvent, useCallback, useDeferredValue, useEffect, useMemo, 
 import { Button } from "../../ui/components/Button.js";
 import { onSurfaceCommand, type SurfaceCommand } from "../session/surface-commands.js";
 import { type HostActionVerb, NodeView, type RenderCtx } from "./primitives.js";
-import { CommentEditorBar, SurfaceFooter, SurfaceHeader } from "./SurfaceToolbar.js";
+import { CommentEditorBar, PinEditorBar, SurfaceFooter, SurfaceHeader } from "./SurfaceToolbar.js";
 import {
   buildSurfaceReply,
   type DiffSummary,
@@ -26,6 +26,7 @@ import {
   revisedAsOf,
   type SurfaceStateApi,
   useSurfaceState,
+  withCurrentFeeds,
 } from "./state.js";
 import "./surface.css";
 
@@ -151,7 +152,7 @@ function RevisedBadge({ revised }: { revised: Revised | null }) {
 }
 
 /**
- * The comments, copy edits, note and token changes of the user's reply to the previous revision, each comment and edit
+ * The comments, pins, copy edits, note and token changes of the user's reply to the previous revision, each comment and edit
  * with what this revision did to its element, so the user can check Claude addressed them without scrolling back.
  */
 function PreviousReplySummary({
@@ -166,8 +167,9 @@ function PreviousReplySummary({
 }) {
   const carried = Object.entries(state.carriedTokens).filter(([name, value]) => state.draft.tokens[name] === value);
   const comments = reply.comments ?? [];
+  const pins = reply.pins ?? [];
   const edits = reply.edits ?? [];
-  if (comments.length === 0 && edits.length === 0 && !reply.note && carried.length === 0) return null;
+  if (comments.length + pins.length + edits.length + carried.length === 0 && !reply.note) return null;
   return (
     <section className="kd-surf-carry" aria-label={`Your reply to ${reply.surfaceId}`}>
       <span className="kd-surf-carry-head">Your reply to {reply.surfaceId}</span>
@@ -177,6 +179,16 @@ function PreviousReplySummary({
             <span className="kd-surf-mono">@{c.target}</span>
             <span className="kd-surf-carry-text">{c.note}</span>
             {revisedAs && <RevisedBadge revised={revisedAs(c.target)} />}
+          </li>
+        ))}
+        {pins.map((p, i) => (
+          // biome-ignore lint/suspicious/noArrayIndexKey: a sent reply's pins never move, and a pin is its number.
+          <li key={`pin:${i}`}>
+            <span className="kd-surf-mono">
+              Pin {i + 1} @{p.target}
+            </span>
+            <span className="kd-surf-carry-text">{p.note}</span>
+            {revisedAs && <RevisedBadge revised={revisedAs(p.target)} />}
           </li>
         ))}
         {edits.map((e) => (
@@ -386,10 +398,14 @@ export function SurfaceRenderer({
   const summary = useMemo(() => (node ? extractSurfaceSummary(node) : null), [node]);
   // Read-only replay (History) shows the surface as it was sent, without the carried-over changes.
   const state = useSurfaceState(node, readOnly ? null : previousReply, data);
-  const diffSummary = useDiffSummary(previousSurface, previousData, node, data);
+  const comparedData = useMemo(
+    () => (previousSurface && node ? withCurrentFeeds(previousData, node, data) : previousData),
+    [previousSurface, previousData, node, data],
+  );
+  const diffSummary = useDiffSummary(previousSurface, comparedData, node, data);
   const revisedAs = useMemo(
-    () => (previousReply && previousSurface && node ? revisedAsOf(previousSurface, previousData, node, data) : null),
-    [previousReply, previousSurface, previousData, node, data],
+    () => (previousReply && previousSurface && node ? revisedAsOf(previousSurface, comparedData, node, data) : null),
+    [previousReply, previousSurface, comparedData, node, data],
   );
   const flags = useMemo(() => (node ? scanSurfaceFlags(node) : { hasFrames: false, hasEditable: false }), [node]);
 
@@ -554,6 +570,7 @@ export function SurfaceRenderer({
         <>
           <DetachedDrafts state={state} />
           <CommentEditorBar state={state} />
+          <PinEditorBar state={state} />
         </>
       )}
       <div className="kd-surf-body">

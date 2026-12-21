@@ -13,6 +13,10 @@ const ALIGNS = ["start", "center", "end", "stretch"] as const;
 export const ACTION_VERBS = ["set", "toggle", "emit", "open-file", "open-review", "copy"] as const;
 export type ActionVerb = (typeof ACTION_VERBS)[number];
 
+/** The live host data a surface may ask for in `feeds=[...]`; `git.status` fills `$data.git.status`. */
+export const FEED_NAMES = ["git.status"] as const;
+export type FeedName = (typeof FEED_NAMES)[number];
+
 const ACTION_VERB_SET: ReadonlySet<string> = new Set(ACTION_VERBS);
 
 type PropType = "string" | "number" | "boolean" | "var" | "list" | "action" | "scalar" | "any";
@@ -176,6 +180,7 @@ export const PRIMITIVE_SPECS: Record<string, PrimitiveSpec> = {
       slot: { type: "string", enum: ["stage", "inline", "pane"] },
       wait: { type: "boolean" },
       replaces: { type: "string" },
+      feeds: { type: "list" },
     },
   },
   state: { props: {}, freeform: true },
@@ -342,6 +347,30 @@ function validateSource(ctx: ValidateCtx, node: DslNode, spec: PrimitiveSpec): v
   }
 }
 
+function isFeedName(name: string | null): name is FeedName {
+  return FEED_NAMES.some((f) => f === name);
+}
+
+/** The feeds a surface asks for, each once. */
+export function surfaceFeeds(surface: DslNode): FeedName[] {
+  const feeds = surface.props.feeds;
+  if (feeds?.kind !== "list") return [];
+  return [...new Set(feeds.items.map(asTextValue).filter(isFeedName))];
+}
+
+/** Where in `$data` a feed's value goes: its own name, so `git.status` is `/git/status`. */
+export function feedPointer(name: FeedName): string {
+  return `/${name.replaceAll(".", "/")}`;
+}
+
+/** Feeds are a fixed list written out, so a surface can never name a command or a feed that isn't there. */
+function validateFeeds(ctx: ValidateCtx, node: DslNode): void {
+  const feeds = node.kind === "surface" ? node.props.feeds : undefined;
+  if (!feeds) return;
+  if (feeds.kind === "list" && feeds.items.every((f) => isFeedName(asTextValue(f)))) return;
+  addDiag(ctx, "invalid-feed", `Prop 'feeds' must be a list of: ${FEED_NAMES.join(", ")}`, node);
+}
+
 /** A token name can't hold a space: in `card gap "8px"` the name is `card`, and `gap` would become its value. */
 function validateToken(ctx: ValidateCtx, entry: DslNode): void {
   if (entry.args.length === 1) return;
@@ -365,6 +394,7 @@ function validateNode(ctx: ValidateCtx, node: DslNode, parentId: string, index: 
     validateProp(ctx, node, key, val, spec);
   }
   validateSource(ctx, node, spec);
+  validateFeeds(ctx, node);
 
   if (spec.leaf && node.children.length > 0) {
     addDiag(ctx, "unexpected-children", `<${node.kind}> cannot have child blocks`, node);

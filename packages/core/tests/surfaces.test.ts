@@ -316,7 +316,12 @@ describe("SurfaceController & SurfaceFeature", () => {
       threadId: () => "t1",
     };
 
-    const controller = new SurfaceController({ hub, onHostMsg: (m) => hostMsgs.push(m), now: () => 1000 });
+    const controller = new SurfaceController({
+      hub,
+      onHostMsg: (m) => hostMsgs.push(m),
+      readFeed: async () => null,
+      now: () => 1000,
+    });
     await controller.broker.open({ dsl: LIVE_DSL, data: { step: 1, total: 2 } });
 
     const tabMsgs: SurfaceHubMsg[] = [];
@@ -367,7 +372,12 @@ describe("SurfaceController & SurfaceFeature", () => {
       setAuth: () => undefined,
       threadId: () => "t1",
     };
-    const controller = new SurfaceController({ hub, onHostMsg: (m) => hostMsgs.push(m), now: () => 1000 });
+    const controller = new SurfaceController({
+      hub,
+      onHostMsg: (m) => hostMsgs.push(m),
+      readFeed: async () => null,
+      now: () => 1000,
+    });
     const pending = controller.broker.open({
       dsl: `surface "mock" title="Mockup" slot=stage wait=true { button "Activate" on-click=emit("activate") }`,
     });
