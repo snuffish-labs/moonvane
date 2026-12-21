@@ -4,7 +4,7 @@ import axe from "axe-core";
 import { type Browser, chromium, type Page } from "playwright-core";
 import { preview } from "vite";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import type { PastAsk } from "../../src/cards.js";
+import type { PastAsk, Waiting } from "../../src/cards.js";
 import type { PastSession } from "../../src/ipc.js";
 import { type BridgeData, installBridge } from "./bridge.js";
 
@@ -107,11 +107,13 @@ describe.each([
     const data: BridgeData = { past, sessions: [], waiting: [], inbox: { state: "signed-out" }, diffs: [] };
     await page.addInitScript(installBridge, data);
     const issues: string[] = [];
+    const spilled: string[] = [];
     for (const view of VIEWS) {
       await page.goto(url);
       await page.evaluate("document.fonts.ready");
       for (const key of view.keys) await page.keyboard.press(key);
       await view.open(page);
+      spilled.push(...(await spilledButtons(page)).map((b) => `${view.name}: ${b}`));
       await page.screenshot({ path: resolve(shots, `window-${view.name}-${mode}.png`) });
       await page.addScriptTag({ content: axe.source });
       // A string script: tests typecheck without the DOM lib's window.axe.
@@ -127,8 +129,21 @@ describe.each([
     await page.close();
     expect(errors).toEqual([]);
     expect(issues).toEqual([]);
+    expect(spilled).toEqual([]);
   }, 90_000);
 });
+
+/**
+ * Each shown button whose content doesn't fit in it, by its text: a button's height is fixed, so a label too long
+ * for it spills out (issue 717).
+ */
+function spilledButtons(page: Page): Promise<string[]> {
+  return page.$$eval(".kd-button", (buttons) =>
+    buttons
+      .filter((b) => b.clientWidth > 0 && (b.scrollWidth > b.clientWidth + 1 || b.scrollHeight > b.clientHeight + 1))
+      .map((b) => b.textContent ?? ""),
+  );
+}
 
 /** The board Workspace · A's split: checkout-ui beside payment-api over webhooks, each saying one line on connecting. */
 function splitData(): BridgeData {
@@ -493,6 +508,82 @@ describe("Needs you's Earlier list", () => {
       await list.waitFor();
       expect(await list.getByRole("button").count()).toBe(5);
       await page.screenshot({ path: resolve(shots, `window-needs-you-earlier-${mode}.png`) });
+      await page.addScriptTag({ content: axe.source });
+      const results = (await page.evaluate("axe.run(document)")) as axe.AxeResults;
+      const issues = results.violations.filter((v) => v.impact === "serious" || v.impact === "critical");
+      await page.close();
+      expect(errors).toEqual([]);
+      expect(issues.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
+    },
+    60_000,
+  );
+});
+
+describe("a surface in Needs you", () => {
+  // The choices issue 717's screenshot showed, at the width it was taken.
+  const waiting: Waiting[] = [
+    {
+      sessionId: "1",
+      since: now - 3 * 60_000,
+      card: {
+        kind: "surface",
+        id: "pr",
+        title: "PR !19654 – reviewer feedback",
+        slot: "stage",
+        asker: "Main",
+        confidence: "medium",
+        recommended: "b",
+        choices: [
+          { id: "b", title: "Path B: merge as pilot, uploads as follow-up" },
+          { id: "a", title: "Path A: build uploads in this PR" },
+          { id: "f", title: "Adjust to Friday's decision" },
+          {
+            id: "u",
+            title: "Merge feature/uploads-pilot-behind-the-flag-for-the-reviewers-who-asked-for-it-on-friday",
+          },
+        ],
+        openedAt: now - 3 * 60_000,
+      },
+    },
+  ];
+
+  it.each([
+    ["mocha", "dark"],
+    ["latte", "light"],
+  ] as const)(
+    "lists long choices as rows, each with its key at the end of its title's line, in %s",
+    async (mode, colorScheme) => {
+      const page = await browser.newPage({
+        viewport: { width: 980, height: 700 },
+        colorScheme,
+        reducedMotion: "reduce",
+        userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)",
+      });
+      const errors: string[] = [];
+      page.on("pageerror", (e) => errors.push(e.message));
+      const data: BridgeData = { past, sessions: [], waiting, inbox: { state: "signed-out" }, diffs: [] };
+      await page.addInitScript(installBridge, data);
+      await page.goto(url);
+      await page.evaluate("document.fonts.ready");
+      await page.keyboard.press("Meta+0");
+      const card = page.getByRole("region", { name: "PR !19654 – reviewer feedback" });
+      await card.waitFor();
+      await page.screenshot({ path: resolve(shots, `window-needs-you-surface-${mode}.png`) });
+      // Each key chip sits inside its row, level with the title's first line, at the row's right.
+      const rows = await card.locator(".kd-choice").evaluateAll((all) =>
+        all.map((row) => {
+          const box = row.getBoundingClientRect();
+          const title = row.querySelector(".kd-option-label")?.getBoundingClientRect();
+          const key = row.querySelector(".kd-kbd")?.getBoundingClientRect();
+          if (!title || !key) return null;
+          return {
+            inside: key.left >= box.left && key.right <= box.right && key.bottom <= box.bottom,
+            onTitleLine: key.top < title.top + 24 && key.left >= title.right,
+          };
+        }),
+      );
+      expect(rows).toEqual(Array(4).fill({ inside: true, onTitleLine: true }));
+      expect(await spilledButtons(page)).toEqual([]);
       await page.addScriptTag({ content: axe.source });
       const results = (await page.evaluate("axe.run(document)")) as axe.AxeResults;
       const issues = results.violations.filter((v) => v.impact === "serious" || v.impact === "critical");

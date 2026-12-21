@@ -3,7 +3,7 @@ import type { NewComment } from "@kladler/azure-devops/protocol";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import "./setup-ui-sdk.js";
-import type { Waiting } from "../src/cards.js";
+import { quickSurfaceReply, type Waiting } from "../src/cards.js";
 import { Panel, type PanelSession } from "../src/renderer/panel/Panel.js";
 
 afterEach(cleanup);
@@ -104,6 +104,33 @@ describe("the menu-bar answer panel", () => {
     // Skip wraps back to the screen card.
     fireEvent.click(screen.getByRole("button", { name: "Skip" }));
     expect(screen.getByText(/A screen waits for your pick: layout\.html/)).toBeTruthy();
+  });
+
+  it("lists a surface's choices as rows, the recommended one saying so under its title", () => {
+    const surface: Waiting = {
+      sessionId: "1",
+      since: 0,
+      card: {
+        kind: "surface",
+        id: "pr",
+        title: "Reviewer feedback",
+        slot: "stage",
+        asker: "Main",
+        confidence: null,
+        recommended: "b",
+        choices: [
+          { id: "a", title: "Path A: build uploads in this PR" },
+          { id: "b", title: "Path B: merge as pilot, uploads as follow-up" },
+        ],
+        openedAt: 0,
+      },
+    };
+    const { answer } = panel([surface]);
+    expect(
+      screen.getByRole("button", { name: /^Path B: merge as pilot, uploads as follow-up\s*Recommended$/ }),
+    ).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Path A: build uploads in this PR" }));
+    expect(answer).toHaveBeenCalledExactlyOnceWith(surface, { surfaceReply: quickSurfaceReply("pr", "a") });
   });
 
   it("shows waiting PR comments instead of 'Nothing needs you' and opens Needs you on click", () => {
