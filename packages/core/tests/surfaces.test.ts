@@ -9,6 +9,7 @@ import {
   SURFACE_PROMPT,
   SURFACE_SERVER_NAME,
   SurfaceBroker,
+  type SurfaceBrokerEvents,
   SurfaceController,
   type SurfaceHubMsg,
 } from "../src/index.js";
@@ -16,6 +17,8 @@ import { type HostMsg, hostMsgOf, surfaceActionMsgOf, surfaceReplyMsgOf } from "
 import type { HubCore, SessionClient } from "../src/session/hub-core.js";
 import { settle } from "../src/session/pending-work.js";
 import { Transcript } from "../src/transcript.js";
+
+type SurfaceRecord = Parameters<NonNullable<SurfaceBrokerEvents["onRecord"]>>[0];
 
 const OPTION_DSL = `
 surface "auth-flow" title="Auth Flow" slot=stage {
@@ -207,6 +210,47 @@ describe("SurfaceBroker", () => {
 
     expect(broker.patchData("build-progress", [{ op: "replace", path: "/step", value: 3 }])).toBe(true);
     expect(broker.snapshot()[0]?.data).toEqual({ step: 3, total: 3 });
+  });
+
+  it("rejects a patch that breaks the surface and leaves the surface, its history and the renderer as they were", async () => {
+    const chunks: StreamChunk[] = [];
+    const records: SurfaceRecord[] = [];
+    const broker = new SurfaceBroker({ onChunk: (c) => chunks.push(c), onRecord: (r) => records.push(r) });
+    await broker.open({ dsl: LIVE_DSL, data: { step: 1, total: 3 } });
+    const before = structuredClone(broker.snapshot());
+    const sent = chunks.length;
+    const logged = records.length;
+
+    const res = broker.patch('patch "build-progress" {\n  data /step = 2\n  append @steps { div "x" }\n}');
+    expect(res).toEqual({
+      ok: false,
+      diagnostics: [expect.objectContaining({ code: "unknown-primitive", line: 3 })],
+    });
+    expect(broker.snapshot()).toEqual(before);
+    expect(chunks).toHaveLength(sent);
+    expect(records).toHaveLength(logged);
+
+    broker.close("build-progress");
+    expect(records.at(-1)).toMatchObject({ rev: 1, surface: before[0]?.surface, data: { step: 1, total: 3 } });
+  });
+
+  it("sends the renderer, a reconnecting tab and the history log the same ids for nodes a patch added", async () => {
+    const chunks: StreamChunk[] = [];
+    const records: SurfaceRecord[] = [];
+    const broker = new SurfaceBroker({ onChunk: (c) => chunks.push(c), onRecord: (r) => records.push(r) });
+    await broker.open({ dsl: LIVE_DSL });
+
+    const added = broker.patch('patch "build-progress" { append @steps { row id="s2" { text "Linking" } } }');
+    expect(added).toMatchObject({ ok: true, applied: 1, missing: [] });
+    const later = broker.patch('patch "build-progress" { set @s2.badge "done" }');
+    expect(later).toMatchObject({ ok: true, applied: 1, missing: [] });
+    broker.patchData("build-progress", [{ op: "replace", path: "/step", value: 2 }]);
+
+    const surface = broker.snapshot()[0]?.surface;
+    expect(surface?.children[1]?.children[1]).toMatchObject({ id: "s2", children: [{ id: "s2.text-0" }] });
+    expect(chunks.at(-1)).toMatchObject({ name: SURFACE_EVENT.PATCH, value: { surface } });
+    broker.close("build-progress");
+    expect(records.at(-1)?.surface).toEqual(surface);
   });
 
   it("integrates directly with pending-work settle() policies (interrupt keeps detached and subagent surfaces)", async () => {
@@ -588,7 +632,7 @@ describe("surface tools", () => {
     });
     const invalid = await call("surface_patch", { dsl: 'surface "build-progress" {}' });
     expect(invalid.isError).toBe(true);
-    expect(invalid.text).toContain("Invalid patch DSL:");
+    expect(invalid.text).toContain("Invalid patch DSL — nothing was applied, fix and retry:");
     expect(invalid.text).toContain("[expected-patch]");
   });
 

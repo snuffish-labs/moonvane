@@ -88,8 +88,8 @@ export type JsonPatchOp =
 export type PatchOp =
   | { op: "data"; path: string; value: JsonValue }
   | { op: "data-remove"; path: string }
-  | { op: "set"; target: string; prop: string; value: DslValue }
-  | { op: "append"; target: string; nodes: DslNode[] }
+  | { op: "set"; target: string; prop: string; value: DslValue; span: Span }
+  | { op: "append"; target: string; nodes: DslNode[]; span: Span }
   | { op: "replace"; target: string; node: DslNode }
   | { op: "remove"; target: string };
 

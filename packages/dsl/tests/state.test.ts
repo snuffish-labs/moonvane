@@ -4,11 +4,13 @@ import {
   applySurfacePatch,
   applyUiAction,
   combineMixedOptions,
+  type DslNode,
   dslValueToJson,
   extractInitialUi,
   extractTokens,
   parseAndValidateSurface,
   parsePatch,
+  sourcesOf,
 } from "../src/index.js";
 
 describe("state, patch, and mix reducers", () => {
@@ -88,7 +90,7 @@ describe("state, patch, and mix reducers", () => {
     expect(applied.missing).toEqual(["ghost"]);
 
     const list = applied.surface.children[0]!;
-    expect(list.children.map((c) => c.id ?? c.props.id)).toEqual(["s1", { kind: "string", value: "s3" }]);
+    expect(list.children.map((c) => c.id)).toEqual(["s1", "s3"]);
     expect(list.children[0]!.props.badge).toEqual({ kind: "string", value: "done" });
     expect(list.children[0]!.props.tone).toEqual({ kind: "ident", value: "ok" });
   });
@@ -120,6 +122,106 @@ describe("state, patch, and mix reducers", () => {
   });
 });
 
+describe("patched surfaces are checked as opened ones", () => {
+  const open = (body: string) => {
+    const { surface, diagnostics } = parseAndValidateSurface(`surface "s" {\n${body}\n}`);
+    expect(diagnostics).toEqual([]);
+    return surface!;
+  };
+  const apply = (surface: DslNode, ops: string) => {
+    const { patch, diagnostics } = parsePatch(`patch "s" {\n${ops}\n}`);
+    expect(diagnostics).toEqual([]);
+    return applySurfacePatch(surface, { step: 1 }, patch!);
+  };
+  const idsOf = (node: DslNode): (string | undefined)[] => [node.id, ...node.children.flatMap(idsOf)];
+
+  it("gives appended nodes ids at every level, so replies and later patches reach them", () => {
+    const first = apply(
+      open('vstack id="v" {}'),
+      'append @v { frame id="f" source="src/App.tsx:1" { text "Hi"; option "a" { part "top" {} } } }',
+    );
+    expect(first.diagnostics).toEqual([]);
+    expect(idsOf(first.surface)).toEqual(["s", "v", "f", "f.text-0", "a", "a.top"]);
+    expect(sourcesOf(first.surface, { surfaceId: "s", comments: [{ target: "f.text-0", note: "?" }] })).toEqual({
+      "f.text-0": "src/App.tsx:1",
+    });
+
+    const second = apply(first.surface, 'set @f.source "src/New.tsx"');
+    expect(second).toMatchObject({ applied: 1, missing: [] });
+  });
+
+  it("lets a later op of the same patch target a node an earlier one added", () => {
+    const res = apply(open('list id="l" {}'), 'append @l { row id="r" title="New" }\nset @r.badge "done"');
+    expect(res).toMatchObject({ applied: 2, missing: [], diagnostics: [] });
+    expect(res.surface.children[0]!.children[0]!.props.badge).toEqual({ kind: "string", value: "done" });
+  });
+
+  it("keeps every existing id when nodes move up, and gives a new node one that is free", () => {
+    const surface = open('vstack id="v" { text id="gone" "a"; text "b"; text "c" }');
+    const res = apply(surface, 'remove @gone\nappend @v { text "d" }');
+    expect(idsOf(res.surface)).toEqual(["s", "v", "v.text-1", "v.text-2", "v.text-3"]);
+    expect(res.surface.children[0]!.children.map((c) => c.args[0])).toMatchObject([
+      { value: "b" },
+      { value: "c" },
+      { value: "d" },
+    ]);
+  });
+
+  it("gives a new node an id that no existing node after it has", () => {
+    const surface = open('list id="l" { text id="x" "a"; text id="l.text-0" "b" }\ntext id="x.text-0" "c"');
+    const res = apply(surface, 'replace @x { vstack { text "new" } }');
+    expect(idsOf(res.surface)).toEqual(["s", "l", "x", "x.text-1", "l.text-0", "x.text-0"]);
+  });
+
+  it("keeps the replaced node's id, unless the new node names its own", () => {
+    const surface = open('row id="r" title="a"\noptions id="o" { option "a" { part "top" {} } }');
+    expect(idsOf(apply(surface, 'replace @r { card title="b" }').surface)[1]).toBe("r");
+    expect(idsOf(apply(surface, 'replace @r { card id="c" }').surface)[1]).toBe("c");
+    expect(idsOf(apply(surface, 'replace @a { option "b" { part "top" {} } }').surface).slice(3)).toEqual([
+      "b",
+      "b.top",
+    ]);
+  });
+
+  it("frees a removed node's id for a node added after it", () => {
+    const res = apply(
+      open('list id="l" { row id="r" title="old" }'),
+      'remove @r\nappend @l { row id="r" title="new" }',
+    );
+    expect(res.diagnostics).toEqual([]);
+    expect(idsOf(res.surface)).toEqual(["s", "l", "r"]);
+  });
+
+  it.each([
+    ["an id in use after the new node", 'replace @x { row id="y" }', "duplicate-id"],
+    ["an id in use before the new node", 'append @l { row id="x" }', "duplicate-id"],
+    ["an unknown primitive", "append @l { div }", "unknown-primitive"],
+    ["an unknown prop on a new node", "append @l { row colour=red }", "unknown-prop"],
+    ["an unknown prop", 'set @x.colour "red"', "unknown-prop"],
+    ["a value outside the enum", "set @x.tone loud", "invalid-enum"],
+    ["a bound source", "set @f.source $data.file", "invalid-source"],
+    ["children on a leaf", 'append @t { text "b" }', "unexpected-children"],
+    ["a root that is no surface", 'replace @s { text "b" }', "expected-surface"],
+    ["another surface id", 'replace @s { surface "other" {} }', "changed-surface-id"],
+  ])("rejects %s at its line in the patch and changes nothing", (_, op, code) => {
+    const surface = open('\n\n\nlist id="l" { row id="x"; row id="y" }\nframe id="f" {}\ntext id="t" "a"');
+    const before = structuredClone(surface);
+    const res = apply(surface, `data /step = 2\n${op}\nset @y.badge "done"`);
+    expect(res.diagnostics.map((d) => [d.code, d.line])).toEqual([[code, 3]]);
+    expect(res).toMatchObject({ data: { step: 1 }, applied: 0, missing: [] });
+    expect(res.surface).toBe(surface);
+    expect(surface).toEqual(before);
+  });
+
+  it("reports what is wrong with every op, not just the first", () => {
+    const res = apply(open('row id="x"'), 'set @x.tone loud\nset @x.colour "red"');
+    expect(res.diagnostics.map((d) => [d.code, d.line])).toEqual([
+      ["invalid-enum", 2],
+      ["unknown-prop", 3],
+    ]);
+  });
+});
+
 describe("patch diagnostics", () => {
   it.each([
     ["data step = 3", "invalid-patch-data"],
@@ -128,6 +230,7 @@ describe("patch diagnostics", () => {
     ["remove s1", "invalid-patch-remove"],
     ['set @s1 "done"', "invalid-patch-set"],
     ["set @s1.badge", "invalid-patch-set"],
+    ['set @s1.id "s2"', "invalid-patch-set"],
     ["append @steps", "invalid-patch-append"],
     ["replace @steps", "invalid-patch-replace"],
     ["rename @s1", "unknown-patch-op"],

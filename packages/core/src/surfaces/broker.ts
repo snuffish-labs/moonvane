@@ -249,6 +249,7 @@ export class SurfaceBroker {
     }
 
     const applied = applySurfacePatch(entry.surface, entry.data, parsed.patch);
+    if (applied.diagnostics.length > 0) return { ok: false, diagnostics: applied.diagnostics };
     entry.surface = applied.surface;
     entry.data = applied.data;
     entry.summary = { ...extractSurfaceSummary(entry.surface), wait: entry.waiting };

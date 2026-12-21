@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { SurfaceBroker } from "@moonvane/core";
 import { extractSurfaceSummary, parseAndValidateSurface } from "@moonvane/dsl";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
@@ -427,6 +428,28 @@ describe("SurfaceStage, InlineSurfaceList, and the session view", () => {
     rerender(<SurfaceStage store={store} onReply={() => undefined} onAction={() => undefined} />);
     expect(screen.getByText("Only failures shown")).toBeTruthy();
     expect(screen.getByText(/rev 2/)).toBeTruthy();
+  });
+
+  it("shows a patch's new nodes under the ids main gave them, while another surface streams", async () => {
+    const store = new SurfaceStore();
+    // Each chunk crosses the process as JSON.
+    const broker = new SurfaceBroker({ onChunk: (c) => store.applyChunk(JSON.parse(JSON.stringify(c))) });
+    await broker.open({ dsl: 'surface "s" title="S" wait=false { vstack id="v" { text id="old" "a"; text "b" } }' });
+    store.applyChunk({ type: "TOOL_CALL_START", toolCallId: "tc", toolCallName: "surface_open" });
+    store.applyChunk({ type: "TOOL_CALL_ARGS", toolCallId: "tc", delta: '{"dsl":"surface \\"next\\" { text \\"Dra' });
+
+    broker.patch('patch "s" { remove @old; append @v { text id="named" "c"; text "d" } }');
+    const shown = store.getSnapshot().open[0]?.surface;
+    expect(shown).toEqual(broker.snapshot()[0]?.surface);
+    expect(store.getSnapshot().streaming?.surfaceId).toBe("next");
+
+    expect(broker.patch('patch "s" { set @named.tone loud }').ok).toBe(false);
+    expect(store.getSnapshot().open[0]).toMatchObject({ rev: 2, surface: shown });
+
+    if (!shown) throw new Error("the store has no surface");
+    render(<SurfaceRenderer surface={shown} />);
+    const idOf = (text: string) => screen.getByText(text).closest("[data-node-id]")?.getAttribute("data-node-id");
+    expect([idOf("b"), idOf("c"), idOf("d")]).toEqual(["v.text-1", "named", "v.text-2"]);
   });
 
   it("collapses answered inline surfaces into an expandable decision pill", () => {

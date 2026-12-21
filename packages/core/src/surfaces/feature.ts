@@ -58,7 +58,10 @@ function formatOpenResult(res: SurfaceOpenResult): ToolTextResult {
 
 function formatPatchResult(res: SurfacePatchResult): ToolTextResult {
   if (!res.ok) {
-    return textResult(`Invalid patch DSL:\n${formatSurfaceDiagnostics(res.diagnostics)}`, true);
+    return textResult(
+      `Invalid patch DSL — nothing was applied, fix and retry:\n${formatSurfaceDiagnostics(res.diagnostics)}`,
+      true,
+    );
   }
   const missing = res.missing.length > 0 ? ` Missing targets: ${res.missing.join(", ")}.` : "";
   return textResult(`Patched "${res.id}" (rev ${res.rev}, ${res.applied} ops applied).${missing}`);
