@@ -19,7 +19,6 @@ import { Kbd } from "../../ui/components/Kbd.js";
 import { Spark } from "../../ui/components/Spark.js";
 import { CommentMarkdown, type OpenFileHandler } from "../chat/Markdown.js";
 import { isMac, modKey, typing } from "../keys.js";
-import { GeneratedGroup } from "../review/FileList.js";
 import { generatedLast, isGenerated } from "../review/generated.js";
 import { FileDiffView, isChanged, isViewed, type Spot, type Viewed } from "../review/ReviewView.js";
 import { stepTabs } from "../tabs.js";
@@ -34,12 +33,15 @@ import { OverviewTab } from "./Overview.js";
 import { PostSheet, type SheetSettle, VOTES } from "./PostSheet.js";
 import { inReadOrder } from "./read-order.js";
 import { useSuggestions } from "./Suggestions.js";
+import { Walkthrough } from "./Walkthrough.js";
 import { openWithError, placeOf, type ReviewTab, ThreadsTab, useRepoOpener, useSettles, useTabs } from "./Threads.js";
 
 type Loading<T> = { state: "loading" } | { state: "error"; message: string } | { state: "ready"; value: T };
 type Ref = Pick<InboxPull, "organization" | "repositoryId" | "id">;
 
 /** ⌘↵ (Ctrl+Enter off the Mac) opens Post. */
+const isTreeKey = (e: KeyboardEvent) =>
+  e.key.toLowerCase() === "b" && (e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey;
 const isPostKey = (e: KeyboardEvent) => e.key === "Enter" && (e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey;
 /** ⌘L (Ctrl+L off the Mac) asks Claude about the pull request. */
 const isAskKey = (e: KeyboardEvent) =>
@@ -340,6 +342,8 @@ export function PullReview({
   const { organization, repositoryId, id, head } = pull;
   const openInCheckout = useRepoOpener(`${organization}/${repositoryId}`, openFile);
   const [split, setSplit] = useState(false);
+  // ⌘B: the walkthrough hides, so the diffs take its width.
+  const [treeHidden, setTreeHidden] = useState(false);
   const [viewed, setViewedNow] = useState<Viewed>(() => viewedByPull.get(key) ?? NONE);
   // Review changes unmounts the button that had focus: take it here, so Esc and V work at once.
   const root = useRef<HTMLElement>(null);
@@ -481,6 +485,11 @@ export function PullReview({
 
   // V: as in a session's review, the file the focus is in, else the first one not viewed yet. Escape: the inbox.
   const onKeyDown = (e: KeyboardEvent) => {
+    if (isTreeKey(e)) {
+      e.preventDefault();
+      setTreeHidden(!treeHidden);
+      return;
+    }
     if (isPostKey(e) || isAskKey(e)) {
       e.preventDefault();
       if (isPostKey(e)) setPosting({ vote: null });
@@ -559,11 +568,20 @@ export function PullReview({
     <Walkthrough
       pull={pull}
       files={listed}
+      chapters={chapters}
+      at={lensOf.at}
+      onAt={lensOf.setAt}
+      isViewed={(f) => isViewed(viewed, f)}
+      onToggle={toggle}
+      suggested={suggestions.paths}
       seen={seen}
       split={split}
       onSplit={setSplit}
       narrowed={narrowedBy(lensOf.chapter, range, pull.target, () => setRange(null))}
-      onPicked={() => narrow.setWalkOpen(false)}
+      onPick={(path) => {
+        goToFile(path);
+        narrow.setWalkOpen(false);
+      }}
       ask={narrow.wide(askBox)}
     />
   );
@@ -656,17 +674,20 @@ export function PullReview({
       {tab === "files" && lens === "files" && files.length > 0 && (
         <>
           <div className="kd-review-body">
-            <WalkSlot
-              narrow={narrow.narrow}
-              open={narrow.walkOpen}
-              onClose={() => {
-                narrow.setWalkOpen(false);
-                refocus();
-              }}
-              onLeave={() => narrow.setWalkOpen(false)}
-            >
-              {walk}
-            </WalkSlot>
+            {/* Below 960px the walkthrough is already a sheet that Files opens. */}
+            {(narrow.narrow || !treeHidden) && (
+              <WalkSlot
+                narrow={narrow.narrow}
+                open={narrow.walkOpen}
+                onClose={() => {
+                  narrow.setWalkOpen(false);
+                  refocus();
+                }}
+                onLeave={() => narrow.setWalkOpen(false)}
+              >
+                {walk}
+              </WalkSlot>
+            )}
             <NarrowBar
               narrow={narrow.narrow}
               seen={seen}
@@ -949,94 +970,6 @@ const whyOf = (pull: InboxPull) =>
   new Map(pull.firstRead?.state === "read" ? pull.firstRead.read.order.map((o) => [o.path, o.why]) : []);
 
 const nameOf = (path: string) => path.slice(path.lastIndexOf("/") + 1);
-
-/**
- * The review's left column (board V-PR): the files in Claude's suggested order, each with why it comes there, the
- * generated ones folded at the end, and how many you have viewed. A click goes to the file.
- */
-function Walkthrough(props: {
-  pull: InboxPull;
-  files: FileDiff[];
-  seen: number;
-  split: boolean;
-  onSplit: (split: boolean) => void;
-  /** What narrowed the files (a chapter, two pushes), and the way back to all of them. */
-  narrowed: { label: string; onAll: () => void } | null;
-  /** After a click on a file, once it has gone there: below 960px the walkthrough closes. */
-  onPicked: () => void;
-  /** Ask Claude about this PR, at the column's foot; below 960px it is a sheet of its own. */
-  ask: ReactNode;
-}) {
-  const { pull, files, seen, split, onSplit, narrowed, onPicked, ask } = props;
-  const read = pull.firstRead?.state === "read" ? pull.firstRead.read : null;
-  const why = new Map(read?.order.map((o) => [o.path, o.why]));
-  const toReview = files.filter((f) => !isGenerated(f));
-  const generated = files.filter(isGenerated);
-  const row = (f: FileDiff, i: number) => (
-    <li key={f.path}>
-      <button
-        type="button"
-        className="kd-pull-walk-row"
-        title={f.path}
-        onClick={() => {
-          goToFile(f.path);
-          onPicked();
-        }}
-      >
-        <span className="kd-pull-walk-n">{i + 1}</span>
-        <span className="kd-pull-walk-text">
-          <span className="kd-pull-walk-name">{nameOf(f.path)}</span>
-          {why.get(f.path) && <span className="kd-pull-walk-why">{why.get(f.path)}</span>}
-        </span>
-      </button>
-    </li>
-  );
-  return (
-    <nav className="kd-pull-walk" aria-label="Changed files">
-      <h3 className="kd-pull-walk-head">
-        {read && <Spark size={12} />}
-        {read ? "Suggested order" : "Files"}
-      </h3>
-      {narrowed && (
-        <p className="kd-pull-walk-chapter">
-          {narrowed.label}
-          <Button variant="quiet" onClick={narrowed.onAll}>
-            All files
-          </Button>
-        </p>
-      )}
-      <ol className="kd-pull-walk-list">{toReview.map(row)}</ol>
-      <GeneratedGroup files={generated}>
-        <ol className="kd-pull-walk-list" start={toReview.length + 1}>
-          {generated.map((f, i) => row(f, toReview.length + i))}
-        </ol>
-      </GeneratedGroup>
-      <p className="kd-pull-walk-count">
-        {seen} of {toReview.length} files viewed
-      </p>
-      <span className="kd-pull-walk-foot">
-        <fieldset className="kd-review-scopes">
-          <legend className="kd-sr-only">Layout</legend>
-          {([false, true] as const).map((on) => (
-            <button
-              key={String(on)}
-              type="button"
-              aria-pressed={split === on}
-              className="kd-review-scope"
-              onClick={() => onSplit(on)}
-            >
-              {on ? "Split" : "Unified"}
-            </button>
-          ))}
-        </fieldset>
-        <a className="kd-button" data-variant="quiet" href={pull.url} target="_blank" rel="noreferrer">
-          Open in Azure DevOps ↗
-        </a>
-      </span>
-      {ask}
-    </nav>
-  );
-}
 
 /** A file's header after its name (board V-PR): what it adds and removes, and Viewed (V). */
 function FileHead(props: { file: FileDiff; viewed: boolean; changed: boolean; onToggle: () => void }) {
