@@ -3,6 +3,6 @@ import { coverage } from "../../vitest.coverage.ts";
 
 export default defineConfig({
   test: {
-    coverage: coverage({ lines: 74, statements: 73, functions: 72, branches: 67 }),
+    coverage: coverage({ lines: 83, statements: 81, functions: 80, branches: 74 }),
   },
 });
