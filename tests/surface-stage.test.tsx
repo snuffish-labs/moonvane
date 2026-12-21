@@ -2,6 +2,7 @@
 import { extractSurfaceSummary, parseAndValidateSurface } from "@kladler/dsl";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { parseSurfaceChatMessage, UserMessage } from "../src/renderer/chat/UserMessage.js";
 import { dispatchHostAction } from "../src/renderer/session/host-actions.js";
 import { SessionView } from "../src/renderer/session/SessionView.js";
 import { InlineSurfaceList, SurfaceStage } from "../src/renderer/session/SurfaceStage.js";
@@ -646,5 +647,103 @@ describe("SurfaceStage, InlineSurfaceList, and SessionView", () => {
     expect(screen.queryByText("Pinned · CI Monitor")).toBeNull();
     expect(screen.getByText("4 of 5 checks")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Unpin" })).toBeTruthy();
+  });
+
+  it("shows Running <action> status during a live emit turn and clears it on PATCH, RUN_FINISHED, or error", () => {
+    const sent: string[] = [];
+    const socket: SessionSocket = {
+      readyState: 1,
+      send: (text) => sent.push(text),
+      close: () => undefined,
+      onopen: null,
+      onmessage: null,
+      onclose: null,
+      onerror: null,
+    };
+    const client = new SessionClient(() => socket);
+    client.open();
+    socket.onopen?.();
+
+    const item = makeItem(`
+      surface "ci-live" title="CI Health" slot=stage wait=false {
+        button label="Re-run failed" on-click=emit("rerun-failed")
+      }
+    `);
+    client.handleInbound({
+      type: "chunk",
+      chunk: { type: "CUSTOM", name: SURFACE_EVENTS.OPEN, value: item, timestamp: 1 },
+    });
+
+    render(
+      <SurfaceStage
+        store={client.surfaces}
+        onReply={() => undefined}
+        onAction={(id, action, payload, ui) => client.sendSurfaceAction(id, action, payload, ui)}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Re-run failed" }));
+    expect(screen.getByText("Running rerun-failed…")).toBeTruthy();
+
+    // Clears on PATCH.
+    act(() => {
+      client.handleInbound({
+        type: "chunk",
+        chunk: {
+          type: "CUSTOM",
+          name: SURFACE_EVENTS.PATCH,
+          value: { id: "ci-live", rev: 2, surface: item.surface, summary: item.summary, data: {} },
+          timestamp: 2,
+        },
+      });
+    });
+    expect(screen.queryByText("Running rerun-failed…")).toBeNull();
+
+    // Also clears if the host replies with an error (e.g. stopped agent).
+    act(() => {
+      client.sendSurfaceAction("ci-live", "refresh");
+    });
+    expect(screen.getByText("Running refresh…")).toBeTruthy();
+    act(() => {
+      client.handleInbound({ type: "error", message: "Claude Code has stopped." });
+    });
+    expect(screen.queryByText("Running refresh…")).toBeNull();
+  });
+
+  it("renders surface-event and detached reply messages as compact expandable pills in UserMessage", () => {
+    const eventText = 'surface-event "ci-dash" { action "rerun-failed" ui={"q":"auth"} }';
+    expect(parseSurfaceChatMessage(eventText)).toEqual({
+      kind: "action",
+      surfaceId: "ci-dash",
+      summary: "Action: rerun-failed",
+    });
+
+    const replyText = 'reply "rate-limit" {\n  pick "bucket"\n  note "Use 60 rpm"\n}';
+    expect(parseSurfaceChatMessage(replyText)).toEqual({
+      kind: "reply",
+      surfaceId: "rate-limit",
+      summary: "Picked: bucket · Use 60 rpm",
+    });
+    expect(parseSurfaceChatMessage("Normal user prompt")).toBeNull();
+
+    render(
+      <>
+        <UserMessage
+          message={{ id: "m1", role: "user", parts: [{ type: "text", content: eventText }], createdAt: new Date() }}
+        />
+        <UserMessage
+          message={{ id: "m2", role: "user", parts: [{ type: "text", content: replyText }], createdAt: new Date() }}
+        />
+      </>,
+    );
+
+    const actionPill = screen.getByRole("button", { name: /ci-dash.*Action: rerun-failed/i });
+    expect(actionPill.getAttribute("aria-expanded")).toBe("false");
+    expect(screen.queryByText(eventText)).toBeNull();
+    fireEvent.click(actionPill);
+    expect(actionPill.getAttribute("aria-expanded")).toBe("true");
+    expect(screen.getByText(eventText)).toBeTruthy();
+
+    expect(screen.getByRole("button", { name: /rate-limit.*Picked: bucket · Use 60 rpm/i })).toBeTruthy();
   });
 });

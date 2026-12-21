@@ -82,9 +82,16 @@ function StageSwitcher({
   );
 }
 
+function surfaceActivityLabel(pendingAction: string | undefined, patching: boolean): string | null {
+  if (patching) return "Updating…";
+  if (pendingAction) return `Running ${pendingAction}…`;
+  return null;
+}
+
 function ActiveStageSurface({
   active,
   patching,
+  pendingAction,
   pinned,
   sessionId,
   onReply,
@@ -95,6 +102,7 @@ function ActiveStageSurface({
 }: {
   active: SurfaceSnapshotItem;
   patching: boolean;
+  pendingAction?: string | undefined;
   pinned: boolean;
   sessionId?: string | undefined;
   onReply: SurfaceCallbacks["onReply"];
@@ -103,6 +111,7 @@ function ActiveStageSurface({
   onTogglePin: () => void;
   onClose?: (() => void) | undefined;
 }) {
+  const activity = surfaceActivityLabel(pendingAction, patching);
   return (
     <>
       <div className="kd-stage-meta">
@@ -112,9 +121,9 @@ function ActiveStageSurface({
             {active.summary.confidence ? ` · ${active.summary.confidence} confidence` : ""}
             {active.rev > 1 ? ` · rev ${active.rev}` : ""}
           </span>
-          {patching && (
+          {activity && (
             <span className="kd-stage-updating" role="status">
-              Updating…
+              {activity}
             </span>
           )}
         </span>
@@ -147,6 +156,7 @@ function PinnedSurfaceDock({
   pinned,
   activePinned,
   patching,
+  pendingAction,
   collapsed,
   onToggleCollapse,
   onSelect,
@@ -158,6 +168,7 @@ function PinnedSurfaceDock({
   pinned: readonly SurfaceSnapshotItem[];
   activePinned: SurfaceSnapshotItem;
   patching: boolean;
+  pendingAction?: string | undefined;
   collapsed: boolean;
   onToggleCollapse: () => void;
   onSelect: (id: string) => void;
@@ -166,15 +177,16 @@ function PinnedSurfaceDock({
   onAction: SurfaceCallbacks["onAction"];
   onHostAction: (verb: HostActionVerb, args: JsonValue[]) => void;
 }) {
+  const activity = surfaceActivityLabel(pendingAction, patching);
   return (
     <section className="kd-stage-dock" aria-label="Pinned surface">
       <div className="kd-stage-dock-header">
         <span className="kd-stage-meta-info">
           <span className="kd-stage-dock-label">Pinned · {activePinned.summary.title || activePinned.id}</span>
           {activePinned.rev > 1 && <span className="kd-stage-dock-rev">rev {activePinned.rev}</span>}
-          {patching && (
+          {activity && (
             <span className="kd-stage-updating" role="status">
-              Updating…
+              {activity}
             </span>
           )}
         </span>
@@ -327,6 +339,7 @@ export function SurfaceStage({ store, sessionId, onReply, onAction, hostActions,
         <ActiveStageSurface
           active={active}
           patching={snap.patchingIds.has(active.id)}
+          pendingAction={snap.pendingActions.get(active.id)}
           pinned={false}
           sessionId={sessionId}
           onReply={onReply}
@@ -339,6 +352,7 @@ export function SurfaceStage({ store, sessionId, onReply, onAction, hostActions,
         <ActiveStageSurface
           active={activePinned}
           patching={snap.patchingIds.has(activePinned.id)}
+          pendingAction={snap.pendingActions.get(activePinned.id)}
           pinned
           sessionId={sessionId}
           onReply={onReply}
@@ -363,6 +377,7 @@ export function SurfaceStage({ store, sessionId, onReply, onAction, hostActions,
           pinned={snap.pinned}
           activePinned={activePinned}
           patching={snap.patchingIds.has(activePinned.id)}
+          pendingAction={snap.pendingActions.get(activePinned.id)}
           collapsed={dockCollapsed}
           onToggleCollapse={() => setDockCollapsed((v) => !v)}
           onSelect={(id) => store.selectPinned(id)}

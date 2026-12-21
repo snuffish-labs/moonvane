@@ -82,5 +82,6 @@ Editable mockup:
 ${SURFACE_PROMPT_EXAMPLES.mockup}
 \`\`\`
 
-### Replies
-Blocking calls resolve with a compact \`reply "<id>" { pick ...; mix ...; edit @id "old" -> "new"; comment @id "..."; token --k "v"; note "..." }\` block. Follow every pick, edit, mix, and comment directly.`;
+### Replies & Live Actions
+- Blocking calls resolve with a compact \`reply "<id>" { pick ...; mix ...; edit @id "old" -> "new"; comment @id "..."; token --k "v"; note "..." }\` block. Follow every pick, edit, mix, and comment directly.
+- Live \`emit("name", payload?)\` clicks on open surfaces arrive as \`surface-event "<id>" { action "<name>" payload=... ui=... }\`; handle the action and update the open surface in place with \`surface_patch\`.`;

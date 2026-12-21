@@ -8,8 +8,7 @@ import {
   surfaceActionMsgOf,
   surfaceReplyMsgOf,
 } from "../protocol.js";
-import type { HubCore, SessionClient } from "../session/hub-core.js";
-import { replyError } from "../session/hub-core.js";
+import { AGENT_STOPPED, type HubCore, replyError, type SessionClient } from "../session/hub-core.js";
 import { type SurfaceSnapshotItem, surfaceSnapshotChunk } from "./agui-events.js";
 import { SurfaceBroker } from "./broker.js";
 
@@ -46,14 +45,24 @@ export class SurfaceController {
         onChunk: (chunk) => this.opts.hub.broadcast({ type: "chunk", chunk }),
         onWaiting: (surface) => this.opts.onHostMsg?.({ type: "surface", surface }),
         onWaitingClosed: (id, outcome) => this.opts.onHostMsg?.({ type: "surface-closed", id, outcome }),
-        onDetachedReply: (_id, _reply, replyDsl) => this.opts.hub.submit(replyDsl),
+        onDetachedReply: (_id, _reply, replyDsl) => this.submitIfLive(replyDsl),
         onLiveAction: (id, action, payload, ui) => {
-          this.opts.hub.submit(formatLiveActionMessage(id, action, payload, ui));
+          this.submitIfLive(formatLiveActionMessage(id, action, payload, ui));
         },
         ...(opts.onRecord ? { onRecord: opts.onRecord } : {}),
       },
       opts.now,
     );
+  }
+
+  private canSubmit(): boolean {
+    const agent = this.opts.hub.agent();
+    return !this.opts.hub.stopped() && agent !== null && !agent.isClosed;
+  }
+
+  private submitIfLive(text: string): void {
+    if (!this.canSubmit()) return;
+    this.opts.hub.submit(text);
   }
 
   /** Sends a snapshot of all currently open surfaces to a newly attached renderer tab. */
@@ -78,6 +87,10 @@ export class SurfaceController {
     }
     const actionMsg: SurfaceActionMsg | null = surfaceActionMsgOf(raw);
     if (actionMsg) {
+      if (!this.canSubmit()) {
+        if (client) replyError(client, AGENT_STOPPED);
+        return true;
+      }
       const ok = this.broker.action(actionMsg.id, actionMsg.action, actionMsg.payload, actionMsg.ui);
       if (!ok && client) replyError(client, `No open surface '${actionMsg.id}'`);
       return true;
