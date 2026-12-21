@@ -36,7 +36,6 @@ function isTab(data: unknown): boolean {
 /** Attaches one Electron renderer window tab to `hub` over a transferred `MessagePort`. */
 export function connectTab(hub: SessionHub, port: TabPort): void {
   const client: SessionClient<SessionServerMsg> = { send: (msg) => port.postMessage(JSON.stringify(msg)) };
-  hub.connect(client);
   port.on("message", (e) => {
     const text = String(e.data);
     if (text.length > SESSION_CAPS.tabMessage) {
@@ -58,6 +57,7 @@ export function connectTab(hub: SessionHub, port: TabPort): void {
   });
   port.on("close", () => hub.disconnect(client));
   port.start();
+  hub.connect(client);
 }
 
 /**

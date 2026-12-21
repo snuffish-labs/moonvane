@@ -78,7 +78,18 @@ export type SessionOutboundMsg =
 const SOCKET_OPEN = 1;
 const SOCKET_CLOSED = 3;
 const UNREACHABLE_AFTER = 5;
+const MIN_RECONNECT_MS = 500;
+const MAX_RECONNECT_MS = 30_000;
+/** Outbound messages kept until hello arrives; past this, new ones surface an error rather than piling up. */
+const OUTBOX_MAX = 100;
 const PORT_MESSAGE = "kladler:session-port";
+
+function droppedNotice(reason: "session-changed" | "outbox-full", count: number): string {
+  const n = count === 1 ? "A message" : `${count} messages`;
+  return reason === "session-changed"
+    ? `${n} typed while offline ${count === 1 ? "was" : "were"} not sent: the session changed in another tab.`
+    : `${n} could not be queued while offline. Wait for the connection, then send again.`;
+}
 
 export const INITIAL_CLIENT_STATE: SessionClientState = {
   connected: false,
@@ -300,6 +311,15 @@ export class SessionClient {
   private snap: SessionClientSnapshot = { state: INITIAL_CLIENT_STATE, messages: [], queue: [] };
   private listeners = new Set<() => void>();
   private socket: SessionSocket | null = null;
+  private outbox: { msg: SessionOutboundMsg; thread: string | null }[] = [];
+  /** Thread of the last hello; null until the first one arrives. */
+  private thread: string | null = null;
+  /** Ready once the current socket's hello has arrived: until then outbound messages wait in `outbox`. */
+  private ready = false;
+  /** Explicit close(): never auto-reconnect until open() is called again. */
+  private closed = false;
+  private delay = MIN_RECONNECT_MS;
+  private timer: ReturnType<typeof setTimeout> | null = null;
   private failures = 0;
   private running = false;
 
@@ -320,40 +340,28 @@ export class SessionClient {
   getSnapshot = (): SessionClientSnapshot => this.snap;
 
   open(): void {
-    this.close();
-    const sock = this.dial();
-    this.socket = sock;
-    sock.onopen = () => {
-      this.failures = 0;
-      this.patchState({ connected: true, unreachable: false });
-    };
-    sock.onmessage = (e) => {
-      if (typeof e.data !== "string") return;
-      try {
-        const parsed = JSON.parse(e.data) as unknown;
-        if (isObject(parsed)) this.handleInbound(parsed);
-      } catch {
-        // Ignore malformed frames from a closing transport.
-      }
-    };
-    sock.onclose = () => {
-      if (this.socket !== sock) return;
-      this.failures += 1;
-      this.patchState({ connected: false, unreachable: this.failures >= UNREACHABLE_AFTER });
-    };
+    this.teardown();
+    this.closed = false;
+    this.delay = MIN_RECONNECT_MS;
+    this.connect();
   }
 
   close(): void {
-    const sock = this.socket;
-    this.socket = null;
-    sock?.close();
+    this.closed = true;
+    this.teardown();
     if (this.snap.state.connected) this.patchState({ connected: false });
   }
 
   send(msg: SessionOutboundMsg): void {
-    if (this.socket?.readyState === SOCKET_OPEN) {
+    if (this.ready && this.socket?.readyState === SOCKET_OPEN) {
       this.socket.send(JSON.stringify(msg));
+      return;
     }
+    if (this.outbox.length >= OUTBOX_MAX) {
+      this.patchState({ error: droppedNotice("outbox-full", 1) });
+      return;
+    }
+    this.outbox.push({ msg, thread: this.thread });
   }
 
   /** Sends a user chat message, queuing locally if a turn is currently running. */
@@ -392,14 +400,21 @@ export class SessionClient {
       if (typeof msg.threadId === "string" && msg.threadId !== this.snap.state.threadId) {
         this.surfaces.reset();
       }
+      const nextState = reduceSessionEvent(this.snap.state, msg);
       const messages = Array.isArray(msg.messages) ? (msg.messages as UIMessage[]) : this.snap.messages;
-      this.snap = { ...this.snap, state: reduceSessionEvent(this.snap.state, msg), messages };
+      this.running = nextState.busy;
+      this.snap = { ...this.snap, state: nextState, messages };
       this.emit();
+      this.flushOutbox(nextState.threadId);
       return;
     }
     if ((msg.type === "agui" || msg.type === "chunk") && isObject(msg.chunk)) {
       this.handleAguiChunk(msg.chunk as StreamChunk & Record<string, unknown>);
       return;
+    }
+    if (msg.type === "stopped") {
+      this.running = false;
+      this.surfaces.clearPendingActions();
     }
     if (msg.type === "error") {
       this.surfaces.clearPendingActions();
@@ -409,6 +424,68 @@ export class SessionClient {
       this.snap = { ...this.snap, state: nextState };
       this.emit();
     }
+  }
+
+  private connect(): void {
+    if (this.closed) return;
+    const sock = this.dial();
+    this.socket = sock;
+    let opened = false;
+    sock.onopen = () => {
+      if (this.socket !== sock) return;
+      opened = true;
+      this.delay = MIN_RECONNECT_MS;
+      this.failures = 0;
+      this.patchState({ connected: true, unreachable: false });
+    };
+    sock.onmessage = (e) => {
+      if (this.socket !== sock || typeof e.data !== "string") return;
+      try {
+        const parsed = JSON.parse(e.data) as unknown;
+        if (isObject(parsed)) this.handleInbound(parsed);
+      } catch {
+        // Ignore malformed frames from a closing transport.
+      }
+    };
+    sock.onclose = () => {
+      if (this.socket !== sock) return;
+      this.socket = null;
+      this.ready = false;
+      if (!opened) this.failures += 1;
+      this.patchState({ connected: false, unreachable: this.failures >= UNREACHABLE_AFTER });
+      if (this.closed || this.snap.state.stopped) return;
+      const wait = Math.round(this.delay * (0.75 + Math.random() * 0.5));
+      this.delay = Math.min(this.delay * 2, MAX_RECONNECT_MS);
+      this.timer = setTimeout(() => {
+        this.timer = null;
+        this.connect();
+      }, wait);
+    };
+    sock.onerror = () => sock.close();
+  }
+
+  private teardown(): void {
+    if (this.timer) {
+      clearTimeout(this.timer);
+      this.timer = null;
+    }
+    this.ready = false;
+    const sock = this.socket;
+    this.socket = null;
+    sock?.close();
+  }
+
+  private flushOutbox(threadId: string): void {
+    this.thread = threadId;
+    this.ready = true;
+    const sock = this.socket;
+    if (!sock || sock.readyState !== SOCKET_OPEN) return;
+    const queued = this.outbox.splice(0);
+    const stale = queued.filter((q) => q.thread !== null && q.thread !== threadId);
+    for (const q of queued) {
+      if (!stale.includes(q) && sock.readyState === SOCKET_OPEN) sock.send(JSON.stringify(q.msg));
+    }
+    if (stale.length > 0) this.patchState({ error: droppedNotice("session-changed", stale.length) });
   }
 
   private handleAguiChunk(chunk: StreamChunk & Record<string, unknown>): void {
