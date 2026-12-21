@@ -225,6 +225,8 @@ describe("SessionViews", () => {
     await expect(stopped).rejects.toThrow("The session isn't running");
     await expect(archived).rejects.toThrow("The session was archived");
     await expect(views.sendFirst("1", "Hello")).rejects.toThrow("The session isn't running");
+    // Its list and its removal both came before main's answer to the start.
+    await expect(views.sendFirst("2", "Hello")).rejects.toThrow("The session was archived");
     expect(sent).toEqual([]);
   });
 
