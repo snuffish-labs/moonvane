@@ -100,6 +100,46 @@ function run(cwd: string, file: string, args: string[]): Promise<{ out: string; 
   });
 }
 
+/** The address `cwd`'s repository is fetched from; empty when it has none. */
+export async function originOf(cwd: string): Promise<string> {
+  return (await run(cwd, "git", ["remote", "get-url", "origin"]).catch(() => null))?.out.trim() ?? "";
+}
+
+type AzureRepo = Pick<Pull, "organization" | "project" | "repository">;
+
+/**
+ * The Azure DevOps repository at `remote`, in lower case, as its names ignore case; null when it isn't one. The four
+ * addresses it gives: dev.azure.com and the older visualstudio.com, each over https and ssh. An https address leaves
+ * the project out when the repository has its name.
+ */
+export function azureRepoOf(remote: string): AzureRepo | null {
+  const address = remote.toLowerCase().replace(/\/+$/, "");
+  const match =
+    /^https:\/\/(?:[^/@]*@)?dev\.azure\.com\/([^/]+)\/(?:([^/]+)\/)?_git\/([^/]+)$/.exec(address) ??
+    /^https:\/\/(?:[^/@]*@)?([^/.]+)\.visualstudio\.com\/(?:defaultcollection\/)?(?:([^/]+)\/)?_git\/([^/]+)$/.exec(
+      address,
+    ) ??
+    /@(?:vs-)?ssh\.(?:dev\.azure|visualstudio)\.com(?::|:22\/)v3\/([^/]+)\/([^/]+)\/([^/]+)$/.exec(address);
+  if (!match) return null;
+  const [, organization = "", project, repository = ""] = match;
+  return {
+    organization: decodeURIComponent(organization),
+    project: decodeURIComponent(project ?? repository),
+    repository: decodeURIComponent(repository),
+  };
+}
+
+/** Those of `pulls` open from `branch` of `repo`: one branch can have several, each to another target. */
+export function pullsFrom<P extends Pull>(repo: AzureRepo, branch: string, pulls: readonly P[]): P[] {
+  return pulls.filter(
+    (p) =>
+      p.source === branch &&
+      p.organization.toLowerCase() === repo.organization &&
+      p.project.toLowerCase() === repo.project &&
+      p.repository.toLowerCase() === repo.repository,
+  );
+}
+
 /**
  * The pull request open from `branch`: one of the user's own in Azure DevOps (`yours`, null while signed out) for
  * this repository, else GitHub's through `gh`. Null when neither can tell (no remote it knows, signed out, `gh`
@@ -110,10 +150,11 @@ export async function openPull(
   branch: string,
   yours: readonly Pull[] | null,
 ): Promise<OpenPull | "none" | null> {
-  const remote = (await run(cwd, "git", ["remote", "get-url", "origin"]).catch(() => null))?.out.trim() ?? "";
-  if (/dev\.azure\.com|visualstudio\.com/.test(remote)) {
+  const remote = await originOf(cwd);
+  const azure = azureRepoOf(remote);
+  if (azure) {
     if (!yours) return null;
-    const pull = yours.find((p) => p.source === branch && remote.includes(`/_git/${encodeURIComponent(p.repository)}`));
+    const [pull] = pullsFrom(azure, branch, yours);
     return pull ? { number: pull.id, url: pull.url } : "none";
   }
   if (!remote.includes("github.com")) return null;

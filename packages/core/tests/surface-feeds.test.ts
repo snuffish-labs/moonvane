@@ -4,8 +4,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { FeedName, JsonValue } from "@moonvane/dsl";
 import { describe, expect, it, vi } from "vitest";
+import type { HostPort } from "../src/pool.js";
+import type { HostMsg } from "../src/protocol.js";
+import { connectHostPort } from "../src/session/host-port.js";
 import { SessionHub, type SessionServerMsg } from "../src/session/hub.js";
-import { FEED_INTERVAL_MS, SurfaceFeeds } from "../src/surfaces/feeds.js";
+import { FEED_INTERVAL_MS, MAIN_FEED_MS, SurfaceFeeds } from "../src/surfaces/feeds.js";
 import { gitDiffStat, gitStatus } from "../src/surfaces/git-feeds.js";
 
 function git(cwd: string, ...args: string[]): void {
@@ -30,7 +33,7 @@ function fakeClock() {
   const clock = {
     now: () => 0,
     setTimeout: (fn: () => void, ms: number) => {
-      expect(ms).toBe(FEED_INTERVAL_MS);
+      expect([FEED_INTERVAL_MS, MAIN_FEED_MS]).toContain(ms);
       timers.set(next, fn);
       return next++;
     },
@@ -198,6 +201,19 @@ describe("SurfaceFeeds", () => {
     expect(push).toHaveBeenCalledTimes(1);
   });
 
+  it("keeps reading one feed while another waits for its answer", async () => {
+    const { feeds, read, timers, tick } = setup();
+    read.mockImplementation((name) => (name === "azdo.prChecks" ? new Promise(() => undefined) : Promise.resolve({})));
+    const reads = () => read.mock.calls.filter(([name]) => name === "git.status").length;
+    feeds.watch("one", ["azdo.prChecks", "git.status"]);
+    await vi.waitFor(() => expect(timers.size).toBe(1));
+    tick();
+    await vi.waitFor(() => expect(timers.size).toBe(1));
+    expect(reads()).toBe(2);
+    feeds.refresh("one");
+    expect(reads()).toBe(3);
+  });
+
   it("shows a read that fails as the feed's error and reads again", async () => {
     const { feeds, read, push, timers, tick } = setup();
     read.mockRejectedValueOnce(new Error("not a git repository"));
@@ -291,5 +307,46 @@ describe("a surface with feeds in a session", () => {
     hub.surfaces.broker.reply("tree", 'reply "tree" { note "ok" }');
     await answer;
     expect(timers.size).toBe(0);
+  });
+
+  it("asks main for the pull request checks, and says when main doesn't answer", async () => {
+    const { clock, timers, tick } = fakeClock();
+    const asked: HostMsg[] = [];
+    let fromMain: (data: unknown) => void = () => undefined;
+    const port: HostPort = {
+      postMessage: (msg) => void asked.push(msg),
+      on: (_event, fn) => {
+        fromMain = (data) => fn({ data });
+      },
+      start: () => undefined,
+    };
+    const hub = new SessionHub({
+      context: { cwd: "/tmp", sessionId: "s-1", forkOf: null },
+      clock,
+      onHostMsg: (msg) => port.postMessage(msg),
+    });
+    connectHostPort(hub, port, () => undefined);
+    const asks = () => asked.filter((m) => m.type === "feed");
+    const data = () => hub.surfaces.broker.snapshot()[0]?.data;
+
+    await hub.surfaces.broker.open({ dsl: DSL.replace('git.status"]', 'azdo.prChecks"]') });
+    expect(asks()).toEqual([{ type: "feed", ask: 1, name: "azdo.prChecks" }]);
+    fromMain({ type: "feed", ask: 1, value: { pulls: [] } });
+    await vi.waitFor(() => expect(data()).toEqual({ azdo: { prChecks: { pulls: [] } } }));
+
+    await vi.waitFor(() => expect(timers.size).toBe(1));
+    tick();
+    expect(asks()).toHaveLength(2);
+    tick();
+    const late = { azdo: { prChecks: { error: "MoonVane didn't answer in time" } } };
+    await vi.waitFor(() => expect(data()).toEqual(late));
+
+    // The answer to the ask it gave up on isn't the answer to the next one.
+    await vi.waitFor(() => expect(timers.size).toBe(1));
+    tick();
+    expect(asks()).toHaveLength(3);
+    fromMain({ type: "feed", ask: 2, value: { pulls: ["old"] } });
+    fromMain({ type: "feed", ask: 3, value: { pulls: ["new"] } });
+    await vi.waitFor(() => expect(data()).toEqual({ azdo: { prChecks: { pulls: ["new"] } } }));
   });
 });

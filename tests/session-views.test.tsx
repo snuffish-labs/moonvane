@@ -14,6 +14,7 @@ const mounts = vi.hoisted(() => ({
   chats: new Map<string, (props: object) => { props: { onReview: () => void } }>(),
   /** Each view's way to its Review tab, by session: a mockup's Review changes gives the file. */
   reviews: new Map<string, (path?: string) => void>(),
+  folders: new Map<string, string>(),
   live: [] as string[],
   log: [] as string[],
   visible: new Map<string, boolean>(),
@@ -65,8 +66,10 @@ vi.mock("../src/renderer/session/mount-session-view.js", () => ({
     chat: (props: object) => { props: { onReview: () => void } },
     _starting: unknown,
     onReview: (path?: string) => void,
+    cwd: string,
   ) {
     mounts.reviews.set(session.id, onReview);
+    mounts.folders.set(session.id, cwd);
     mounts.chats.set(session.id, chat);
     mounts.live.push(session.id);
     mounts.log.push(`mount ${session.id}`);
@@ -286,6 +289,8 @@ describe("SessionViews", () => {
     await flush();
     mounts.chats.get("2")?.({}).props.onReview();
     mounts.reviews.get("2")?.("src/a.ts");
+    // Save as template sends main this folder, which main knows the session by.
+    expect(mounts.folders.get("2")).toBe(info("2", "running").cwd);
     expect(asked).toEqual([
       ["2", undefined],
       ["2", "src/a.ts"],

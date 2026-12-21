@@ -49,8 +49,11 @@ export type Vote = 10 | 5 | 0 | -5 | -10;
 
 export type Reviewer = { id: string; name: string; vote: Vote; required: boolean };
 
-/** One branch policy that applies to a pull request, by the name Azure DevOps gives it, and where it stands. */
-export type Policy = { name: string; state: "passed" | "failed" | "running"; blocking: boolean };
+/**
+ * One branch policy that applies to a pull request, by the name Azure DevOps gives it, and where it stands. Two can
+ * share a name, never an `id`.
+ */
+export type Policy = { id: string; name: string; state: "passed" | "failed" | "running"; blocking: boolean };
 
 /**
  * A pull request's build and branch policies: the build policies' outcome together (none when the branch has no build

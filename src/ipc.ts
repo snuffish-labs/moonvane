@@ -395,6 +395,8 @@ export type MoonVaneBridge = {
   claudeDefaultModel(): Promise<string | null>;
   needsYou: NeedsYouBridge;
   history: HistoryBridge;
+  /** Saves a surface's source as a template in the kit of `cwd`, a folder main handed out; resolves with its path there. */
+  saveTemplate(cwd: string, dsl: string): Promise<string>;
   review: ReviewBridge;
   handoff: HandoffBridge;
   plan: PlanBridge;

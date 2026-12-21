@@ -57,7 +57,8 @@ A file with more than 1,000 changed lines starts folded as _Large diff_, and a g
 ## Comment and send
 
 1. Press **+** beside a line, or its number, and write a comment. For several lines, drag down their numbers, or select
-   the code and press C; hidden lines between them open. **Add comment** (⌘↵) keeps it as a draft; Esc cancels.
+   the code and press C; hidden lines between them open. With the keyboard, go to a line's **+** with Tab, press
+   ⇧↓ or ⇧↑ to pick more lines, then ↵. **Add comment** (⌘↵) keeps it as a draft; Esc cancels.
 2. Press **Request changes** (⇧⌘↵) to send every draft to Claude as one message, or **Approve** (⌘↵) when it looks
    right. Either one moves **Since my review** to now.
 

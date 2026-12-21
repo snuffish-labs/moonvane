@@ -27,6 +27,7 @@ export {
 } from "./flowchart.js";
 export { type LexResult, type Token, type TokenKind, tokenize } from "./lexer.js";
 export { parseDsl } from "./parser.js";
+export { printSurface } from "./print.js";
 export { parseReply, serializeReply } from "./reply.js";
 export {
   ACTION_VERBS,

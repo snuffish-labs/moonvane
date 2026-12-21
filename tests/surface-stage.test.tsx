@@ -778,6 +778,52 @@ describe("SurfaceStage, InlineSurfaceList, and the session view", () => {
     expect(screen.getByRole("button", { name: "Unpin" })).toBeTruthy();
   });
 
+  it("copies the shown surface's DSL with its data, and says when it couldn't", async () => {
+    const store = new SurfaceStore();
+    const item = makeItem(`surface "checks" wait=false { text $data.note }`, { note: "4 of 5" });
+    store.applyChunk({ type: "CUSTOM", name: SURFACE_EVENTS.OPEN, value: item, timestamp: 1 });
+    render(<SurfaceStage store={store} onReply={() => undefined} onAction={() => undefined} />);
+    const writeText = vi.fn(async (_text: string) => {});
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    fireEvent.click(screen.getByRole("button", { name: "Copy DSL" }));
+    expect((await screen.findByRole("status")).textContent).toBe("Copied.");
+    expect(writeText).toHaveBeenCalledWith(
+      '# $data: {"note":"4 of 5"}\nsurface "checks" wait=false {\n  text $data.note\n}\n',
+    );
+    writeText.mockRejectedValueOnce(new Error("The clipboard is busy"));
+    fireEvent.click(screen.getByRole("button", { name: "Copy DSL" }));
+    expect((await screen.findByRole("alert")).textContent).toBe("Couldn't copy the DSL: The clipboard is busy");
+  });
+
+  it("saves the shown surface as a template in the session's folder, and says when it couldn't", async () => {
+    const store = new SurfaceStore();
+    const item = makeItem(`surface "checks" wait=false { text "Hi" }`);
+    store.applyChunk({ type: "CUSTOM", name: SURFACE_EVENTS.OPEN, value: item, timestamp: 1 });
+    const saveTemplate = vi.fn(async (_cwd: string, _dsl: string) => ".moonvane/surfaces/checks.kdl");
+    vi.stubGlobal("moonvane", { saveTemplate });
+    onTestFinished(() => void vi.unstubAllGlobals());
+    const stage = (cwd?: string) => (
+      <SurfaceStage store={store} cwd={cwd} onReply={() => undefined} onAction={() => undefined} />
+    );
+    const { rerender } = render(stage());
+    expect(screen.queryByRole("button", { name: "Save as template" })).toBeNull();
+    rerender(stage("/work/api"));
+    fireEvent.click(screen.getByRole("button", { name: "Save as template" }));
+    expect((await screen.findByRole("status")).textContent).toBe("Saved as .moonvane/surfaces/checks.kdl.");
+    expect(saveTemplate).toHaveBeenCalledWith("/work/api", 'surface "checks" wait=false {\n  text "Hi"\n}\n');
+    // A second click while it saves would write a second file.
+    let saved = (_path: string) => {};
+    saveTemplate.mockImplementationOnce(() => new Promise((done) => (saved = done)));
+    fireEvent.click(screen.getByRole("button", { name: "Save as template" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save as template" }));
+    expect(saveTemplate).toHaveBeenCalledTimes(2);
+    await act(async () => saved(".moonvane/surfaces/checks-2.kdl"));
+    expect(screen.getByRole("status").textContent).toBe("Saved as .moonvane/surfaces/checks-2.kdl.");
+    saveTemplate.mockRejectedValueOnce(new Error("The disk is full"));
+    fireEvent.click(screen.getByRole("button", { name: "Save as template" }));
+    expect((await screen.findByRole("alert")).textContent).toBe("Couldn't save the template: The disk is full");
+  });
+
   describe("the divider between the primary surface and the expanded pinned dock", () => {
     function docked() {
       const store = new SurfaceStore();

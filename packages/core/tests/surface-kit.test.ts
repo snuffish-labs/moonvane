@@ -1,9 +1,9 @@
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { folderSettings } from "../src/folder-settings.js";
-import { readSurfaceKit } from "../src/surfaces/kit.js";
+import { readSurfaceKit, saveTemplate } from "../src/surfaces/kit.js";
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -95,5 +95,33 @@ describe("readSurfaceKit", () => {
     expect(prompt).toContain("and 3 more");
     expect(prompt).toContain("and 5 more");
     expect(prompt?.length).toBeLessThan(6000);
+  });
+});
+
+describe("saveTemplate", () => {
+  const surface = (title: string) => `surface "s" title=${JSON.stringify(title)} { text "Hi" }`;
+
+  it("saves a surface as a template the next session's prompt lists", () => {
+    const cwd = mkdtempSync(join(tmpdir(), "kd-kit-"));
+    dirs.push(cwd);
+    const path = saveTemplate(cwd, surface("Välj en cache: Redis?"));
+    expect(path).toBe(".moonvane/surfaces/valj-en-cache-redis.kdl");
+    expect(readFileSync(join(cwd, path), "utf8")).toBe(surface("Välj en cache: Redis?"));
+    expect(readSurfaceKit(cwd).prompt).toContain(`\`${path}\`: "Välj en cache: Redis?"`);
+  });
+
+  it("never writes over a file or takes the tokens' name", () => {
+    const cwd = project({ "cache.kdl": "mine" });
+    expect(saveTemplate(cwd, surface("Cache"))).toBe(".moonvane/surfaces/cache-2.kdl");
+    expect(saveTemplate(cwd, surface("Cache"))).toBe(".moonvane/surfaces/cache-3.kdl");
+    expect(saveTemplate(cwd, surface("Tokens"))).toBe(".moonvane/surfaces/tokens-2.kdl");
+    expect(saveTemplate(cwd, surface("../../日本"))).toBe(".moonvane/surfaces/surface.kdl");
+    expect(readFileSync(join(cwd, ".moonvane/surfaces/cache.kdl"), "utf8")).toBe("mine");
+  });
+
+  it("refuses source with an error", () => {
+    const cwd = project({});
+    expect(() => saveTemplate(cwd, 'surface "s" { bogus "x" }')).toThrow(/1:\d+ Unknown primitive/);
+    expect(() => saveTemplate(cwd, "")).toThrow();
   });
 });

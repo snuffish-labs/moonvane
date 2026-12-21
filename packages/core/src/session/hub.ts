@@ -19,7 +19,7 @@ import {
 } from "../protocol.js";
 import { SurfaceController } from "../surfaces/controller.js";
 import { SURFACE_MCP_TOOLS } from "../surfaces/feature.js";
-import { readFeed } from "../surfaces/feeds.js";
+import { MainFeeds, readFeed } from "../surfaces/feeds.js";
 import type { SurfaceHistoryRecord } from "../surfaces/history-store.js";
 import { Tabs } from "../tabs.js";
 import { Transcript } from "../transcript.js";
@@ -119,6 +119,8 @@ function isObject(v: unknown): v is Record<string, unknown> {
 export class SessionHub {
   readonly cards: CardBroker;
   readonly surfaces: SurfaceController;
+  /** The surface feeds that Electron main reads. */
+  readonly mainFeeds: MainFeeds;
   threadId: string;
   private tabs: Tabs<SessionServerMsg>;
   private transcript = new Transcript();
@@ -169,11 +171,12 @@ export class SessionHub {
       setAuth: (a, err) => this.setAuth(a, err),
       threadId: () => this.threadId,
     };
+    this.mainFeeds = new MainFeeds((ask, name) => this.opts.onHostMsg?.({ type: "feed", ask, name }), this.clock);
     this.surfaces = new SurfaceController({
       hub: core,
       ...(opts.onHostMsg ? { onHostMsg: opts.onHostMsg } : {}),
       onRecord: (rec) => this.recordSurface(rec),
-      readFeed: (name) => readFeed(name, this.opts.context.cwd),
+      readFeed: (name) => readFeed(name, this.opts.context.cwd, this.mainFeeds),
       now: () => this.clock.now(),
     });
     this.settings = new SettingsController(core, opts.settings);

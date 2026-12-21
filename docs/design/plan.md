@@ -893,7 +893,7 @@ reads itself, without a turn for Claude ([decision 0045](../decisions/0045-surfa
 
 - ✓ **LF2.** Diff totals feed and a local refresh ([#915](https://github.com/snuffish-labs/moonvane/issues/915)).
 
-- **LF3.** Azure DevOps pull request checks feed ([#916](https://github.com/snuffish-labs/moonvane/issues/916)).
+- ✓ **LF3.** Azure DevOps pull request checks feed ([#916](https://github.com/snuffish-labs/moonvane/issues/916)).
 
 - **LF4.** Background task feed ([#917](https://github.com/snuffish-labs/moonvane/issues/917)).
 
@@ -917,6 +917,52 @@ menu for app things. Each step is one PR.
 
 - ✓ **CM4.** The other lists ([#605](https://github.com/snuffish-labs/moonvane/issues/605)). History, pull request, Home and
   Needs you rows (B1, B2), then the subagents, the pull request threads (B3), your own messages and the Plan pane (B2).
+
+## CT · Chat in two sides
+
+Chosen by Snuffish on 2026-12-21 from the [canvas](https://claude.ai/artifact/2DCvcgvXvZVLH5dwLZvrEW) *MoonVane chat,
+Two sides* ([decision 0046](../decisions/0046-chat-in-two-sides.md)); tracking issue
+[#935](https://github.com/snuffish-labs/moonvane/issues/935). Renders of its boards are the `CT-*` files in
+[boards](boards/README.md). CT0 to CT2 go in order, and each issue's *Depends on* says the rest.
+
+- ✓ **CT0.** Decide and plan: decision 0046, this section, the glossary's words and the board renders
+  ([#936](https://github.com/snuffish-labs/moonvane/issues/936)).
+
+- **CT1.** Know when each turn started and how it ended
+  ([#937](https://github.com/snuffish-labs/moonvane/issues/937)).
+
+- **CT2.** Lay the chat out in two sides
+  ([#938](https://github.com/snuffish-labs/moonvane/issues/938)).
+
+- **CT3.** Everything of yours on your side: `! <cmd>` runs, images, replies from a surface
+  ([#939](https://github.com/snuffish-labs/moonvane/issues/939)).
+
+- **CT4.** Claude's answer in reading size, with its result line on top
+  ([#940](https://github.com/snuffish-labs/moonvane/issues/940)).
+
+- **CT5.** The receipt in place of tool lines
+  ([#941](https://github.com/snuffish-labs/moonvane/issues/941)).
+
+- **CT6.** The message box and queued messages on your side
+  ([#942](https://github.com/snuffish-labs/moonvane/issues/942)).
+
+- **CT7.** What waits on you, and phase done, in a band over the message box
+  ([#943](https://github.com/snuffish-labs/moonvane/issues/943)).
+
+- **CT8.** Older turns fold, and coming back lands on the newest
+  ([#944](https://github.com/snuffish-labs/moonvane/issues/944)).
+
+- **CT9.** An error and a stop show in the turn they ended
+  ([#945](https://github.com/snuffish-labs/moonvane/issues/945)).
+
+- **CT10.** The empty session as a sky
+  ([#946](https://github.com/snuffish-labs/moonvane/issues/946)).
+
+- **CT11.** The motion
+  ([#947](https://github.com/snuffish-labs/moonvane/issues/947)).
+
+- **CT12.** The whole chat against its boards, and new pictures in the guide
+  ([#948](https://github.com/snuffish-labs/moonvane/issues/948)).
 
 ## Azure DevOps out of main
 

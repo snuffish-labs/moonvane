@@ -82,8 +82,8 @@ as *change 3 of 9*. At the last one they stop, unless **Wrap at the ends** is on
    line. Press N to open the next one (the last one folds), or click one to open it. Then press A to add it to your
    review, E to edit it first, or X to discard it. Suggestions on lines the diff doesn't show wait above the files.
 5. To write your own comment, press **+** beside a line, or its number. For several lines, drag down their numbers, or
-   select the code and press C; the range stays on one side, old lines or new. Teammates' threads show under their
-   lines too.
+   select the code and press C, or press ⇧↓ or ⇧↑ from a line's **+** and then ↵; the range stays on
+   one side, old lines or new. Teammates' threads show under their lines too.
 6. Press ⌘L to ask Claude about the pull request. Claude answers from the code and may suggest a comment, which you
    can add as a draft.
 

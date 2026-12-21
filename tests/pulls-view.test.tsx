@@ -308,9 +308,9 @@ describe("the pull request inbox", () => {
             build: "failed",
             policies: { passed: 1, required: 2 },
             list: [
-              { name: "CI", state: "failed", blocking: true },
-              { name: "Work item linking", state: "passed", blocking: true },
-              { name: "Comment requirements", state: "running", blocking: false },
+              { id: "CI", name: "CI", state: "failed", blocking: true },
+              { id: "Work item linking", name: "Work item linking", state: "passed", blocking: true },
+              { id: "Comment requirements", name: "Comment requirements", state: "running", blocking: false },
             ],
           },
         }),
@@ -1951,7 +1951,14 @@ describe("the pull request inbox", () => {
     expect(foot()[0]).toBe("V viewed");
     expect(screen.queryByRole("button", { name: /^Add to my review/ })).toBeNull();
     act(() => screen.getByRole("button", { name: "Comment on line 3" }).focus());
-    expect(foot()).toEqual(["↵ comment", "V viewed", "N next suggestion", "CtrlL ask Claude", "? all keys"]);
+    expect(foot()).toEqual([
+      "↵ comment",
+      "⇧↑ ⇧↓ more lines",
+      "V viewed",
+      "N next suggestion",
+      "CtrlL ask Claude",
+      "? all keys",
+    ]);
     const walk = screen.getByRole("navigation", { name: "Changed files" });
     const row = within(walk).getByRole("button", { name: /pay\.ts/ });
     act(() => row.focus());
