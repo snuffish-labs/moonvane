@@ -13,6 +13,7 @@ const settings: SessionSettings = {
   model: null,
   effort: null,
   mode: "default",
+  readOnly: false,
   models: [
     { value: "default", displayName: "Opus 5.5", description: "", resolvedModel: null, efforts: ["low", "high"] },
     { value: "sonnet", displayName: "Sonnet 5.5", description: "", resolvedModel: null, efforts: ["low"] },
@@ -61,6 +62,15 @@ describe("the session menu", () => {
     const modes = screen.getByRole("radiogroup", { name: "Mode" });
     expect(within(modes).queryByRole("radio", { checked: true })).toBeNull();
     expect(screen.getByText(/Your Claude Code settings choose the mode/)).toBeTruthy();
+  });
+
+  it("won't change a read-only session's mode, and says why", () => {
+    expect(menuLabel({ ...settings, mode: "dontAsk", readOnly: true }, null, null)).toBe("Opus 5.5 · Read-only");
+    const change = menu(true, { mode: "dontAsk", readOnly: true });
+    const mode = screen.getByRole("radiogroup", { name: "Mode" });
+    fireEvent.click(within(mode).getByText("Accept edits"));
+    expect(change).not.toHaveBeenCalled();
+    expect(screen.getByText("Read-only: a teammate's pull request")).toBeTruthy();
   });
 
   it("under Default with no Default row, offers the running model's efforts, as vc allows them", () => {
@@ -289,9 +299,10 @@ describe("the session menu", () => {
       { type: "set-model", model: null },
       { type: "set-effort", effort: null },
     ];
-    expect(resetTo("plan")).toEqual({ msgs: [...clear, { type: "set-mode", mode: "plan" }], kept: null });
-    expect(resetTo(null)).toEqual({ msgs: [...clear, { type: "set-mode", mode: "default" }], kept: null });
-    expect(resetTo("bypassPermissions")).toEqual({ msgs: clear, kept: "bypassPermissions" });
+    expect(resetTo("plan", false)).toEqual({ msgs: [...clear, { type: "set-mode", mode: "plan" }], kept: null });
+    expect(resetTo(null, false)).toEqual({ msgs: [...clear, { type: "set-mode", mode: "default" }], kept: null });
+    expect(resetTo("bypassPermissions", false)).toEqual({ msgs: clear, kept: "bypassPermissions" });
+    expect(resetTo("plan", true)).toEqual({ msgs: clear, kept: null });
   });
 });
 

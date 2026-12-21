@@ -534,6 +534,34 @@ describe("SessionHub control messages", () => {
   });
 });
 
+describe("SessionHub of a read-only session", () => {
+  it("refuses a change of mode and a `! <cmd>` run with the reason, and still takes a model and a message", async () => {
+    const ran: string[] = [];
+    const shell: ShellFn = async (command) => {
+      ran.push(command);
+      return { command, output: "", exitCode: 0, timedOut: false };
+    };
+    const { hub, tab, sent } = setup({ shell, settings: { mode: "acceptEdits", readOnly: true } });
+    const { agent, calls } = fakeAgent();
+    hub.attachAgent(agent);
+    await flush();
+    expect(hub.sessionSettings()).toMatchObject({ mode: "dontAsk", readOnly: true });
+
+    hub.handle(tab, { type: "set-mode", mode: "acceptEdits" });
+    hub.handle(tab, { type: "bash", command: "touch x" });
+    hub.handle(tab, { type: "set-model", model: "opus" });
+    hub.handle(tab, { type: "send", text: "What does this change?" });
+    await flush();
+
+    const reason = "Read-only: a teammate's pull request";
+    expect(errors(sent)).toEqual([reason, reason]);
+    expect(ran).toEqual([]);
+    expect(calls.control).toEqual([["model", "opus"]]);
+    expect(calls.sent).toEqual(["What does this change?"]);
+    expect(hub.sessionSettings().mode).toBe("dontAsk");
+  });
+});
+
 describe("SessionHub agent events", () => {
   it("cuts a long tool result before it reaches the tabs", () => {
     const { hub, sent } = setup();

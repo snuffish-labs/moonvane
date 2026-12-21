@@ -60,7 +60,7 @@ Each item is a view, its canvas board, then what it must do. Canvas board names 
 
 - **Subagents.** Board: *Subagents*. A bar in the chat ("3 agents running · 1 waiting", ⇧⌘A) opens a panel: each agent's task, current tool, time, tokens, Stop or Review. Stop all ⌘. . An agent's question shows in Needs you under its session.
 
-- **Session menu.** Board: *Session menu*. From the session header: model, effort, mode (applies from the next reply; "Reset to my settings"), Compact context, Hand off… (⇧⌘H), Run as phases… (a new session in this folder on its plan's next phase), Rename (⌘R), Mark done or Mark not done (⌘D), Back to CLI (⇧⌘E), Archive (⌘⌫).
+- **Session menu.** Board: *Session menu*. From the session header: model, effort, mode (applies from the next reply; "Reset to my settings"), Compact context, Hand off… (⇧⌘H), Run as phases… (a new session in this folder on its plan's next phase), Rename (⌘R), Mark done or Mark not done (⌘D), Back to CLI (⇧⌘E), Archive (⌘⌫). A read-only session's mode can't change: the row is off and says *Read-only: a teammate's pull request*.
 
 - **Usage and limits.** Board: *Usage and limits*. Footer meters open a popover: 5-hour and weekly bars with reset times, use by session, warning threshold. At the limit a banner says sessions pause and when they resume; reading, reviewing and answering still work.
 

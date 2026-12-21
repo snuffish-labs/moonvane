@@ -2,6 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-12-16
+- **Amended by:** [0050. A teammate's pull request review is a read-only session](0050-review-is-a-read-only-session.md)
 
 ## Context
 

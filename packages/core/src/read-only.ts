@@ -35,6 +35,18 @@ export type ReadOnlyConfig = {
 
 /** Only tools that read: nothing in the folder runs and nothing changes. */
 const READ_TOOLS = ["Read", "Grep", "Glob"];
+
+/** What keeps Claude read-only, in a one-shot query and in a read-only session alike. */
+export const READ_ONLY_OPTIONS = {
+  // Neither the folder's settings nor the user's: no hook, MCP server or allow rule runs here.
+  settingSources: [],
+  // MCP servers also come from outside the settings, such as the account's connectors.
+  strictMcpConfig: true,
+  tools: READ_TOOLS,
+  allowedTools: READ_TOOLS,
+  // Anything not allowed above is refused, never asked.
+  permissionMode: "dontAsk",
+} satisfies Options;
 const DEFAULT_MAX_TURNS = 20;
 
 function optionsFor(request: ReadOnlyRequest, cfg: ReadOnlyConfig, abortController: AbortController): Options {
@@ -46,12 +58,7 @@ function optionsFor(request: ReadOnlyRequest, cfg: ReadOnlyConfig, abortControll
     ...(request.forkSession === undefined ? {} : { forkSession: request.forkSession }),
     // Not a session of its own: nothing in History, nothing to resume.
     persistSession: false,
-    // Neither the folder's settings nor the user's: no hook, MCP server or allow rule runs here.
-    settingSources: [],
-    tools: READ_TOOLS,
-    allowedTools: READ_TOOLS,
-    // Anything not allowed above is refused, never asked: nobody is there to answer.
-    permissionMode: "dontAsk",
+    ...READ_ONLY_OPTIONS,
     maxTurns: request.maxTurns ?? DEFAULT_MAX_TURNS,
     systemPrompt: { type: "preset", preset: "claude_code" },
     ...(request.schema === undefined ? {} : { outputFormat: { type: "json_schema", schema: request.schema } }),

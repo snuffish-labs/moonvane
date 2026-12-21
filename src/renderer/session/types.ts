@@ -65,6 +65,8 @@ export type SessionSettings = {
   effort: EffortLevel | null;
   mode: string | null;
   models: ModelOption[];
+  /** The session only reads, for good: its mode can't change. */
+  readOnly: boolean;
 };
 
 export type SettingMsg =

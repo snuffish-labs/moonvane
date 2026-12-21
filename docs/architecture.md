@@ -88,7 +88,7 @@ Each item is one concern, the files that own it, and the section below that expl
 
 - **Surface DSL.** `packages/dsl` (`@moonvane/dsl`). Indentation-based DSL lexer, parser, typed AST, schema validator, patch engine and reply serializer. [Core and features](#core-and-features)
 
-- **Core.** `packages/core` (`@moonvane/core`). The Claude Code session host, `SessionHub`, AG-UI surface broker/feature, Agent SDK bridge and read-only host. [Core and features](#core-and-features)
+- **Core.** `packages/core` (`@moonvane/core`). The Claude Code session host, `SessionHub`, AG-UI surface broker/feature, Agent SDK bridge, read-only host (one query) and read-only sessions (`readOnlyOptionsFor` in `agent.ts`, `session/read-only-mark.ts`). [Core and features](#core-and-features)
 
 - **Feature contract.** `packages/core/src/feature.ts`, `packages/core/src/surfaces/feature.ts`. What a feature adds to a session (in-process MCP tools, hooks and system prompt). [Core and features](#core-and-features)
 
@@ -123,6 +123,14 @@ closing quits.
 
 **Resuming.** Each host tells main which Claude Code session it runs. A restart forks the host with
 `--resume <id>`, so the conversation goes on, after a crash too, and the window reconnects by itself.
+
+**Read-only sessions.** Started with `--read-only`, a session has Read, Grep and Glob only, for a teammate's branch
+([decision 0050](decisions/0050-review-is-a-read-only-session.md)). `buildOptions` in core's `agent.ts` then leaves out
+the folder's and the user's settings, every MCP server, MoonVane's own feature and `canUseTool`, so a call it may not
+make is refused, never asked. `SessionHub` refuses `set-mode` and `bash` with the reason, and the host skips the trust
+card. The host marks the Claude Code session in `~/.moonvane/read-only/` before it tells main the id, and a `--resume` or
+`--fork` of a marked session is read-only without the flag. A session that ended before it had an id has no mark, so
+whoever starts it again must pass the flag again.
 
 **Bringing sessions back.** `WorkspaceStore` (`src/workspace-store.ts`) keeps the open sessions in `open-sessions.json`:
 folder, Claude Code session, mode, model, a name the user gave and whether it is marked done. The file is replaced in

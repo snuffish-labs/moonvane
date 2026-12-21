@@ -874,6 +874,23 @@ Bigger bets ([#754](https://github.com/snuffish-labs/moonvane/issues/754)):
 
 - ✓ **RX19.** Zen mode ([#759](https://github.com/snuffish-labs/moonvane/issues/759)).
 
+## RS · PR reviews as sessions
+
+Asked for by Snuffish on 2026-12-21 in tracking issue [#785](https://github.com/snuffish-labs/moonvane/issues/785): the
+review of a pull request becomes a session, with a row, a place in a workspace and a Claude that remembers it
+([decision 0050](../decisions/0050-review-is-a-read-only-session.md)). In order; each step is one PR.
+
+- ✓ **RS1.** A read-only session that lasts ([#786](https://github.com/snuffish-labs/moonvane/issues/786)).
+
+- **RS2.** Start review opens a review session ([#787](https://github.com/snuffish-labs/moonvane/issues/787)).
+
+- **RS3.** Ask Claude talks to the review session ([#788](https://github.com/snuffish-labs/moonvane/issues/788)).
+
+- **RS4.** Pushes and the end of a pull request reach the session
+  ([#789](https://github.com/snuffish-labs/moonvane/issues/789)).
+
+- **RS5.** Your own PR as one session ([#790](https://github.com/snuffish-labs/moonvane/issues/790)).
+
 ## DL · Decision log
 
 Tracking issue [#716](https://github.com/snuffish-labs/moonvane/issues/716): past decisions in one searchable place, so
