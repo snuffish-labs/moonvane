@@ -208,7 +208,7 @@ describe("ChatColumn", () => {
               {
                 id: "a1",
                 role: "assistant",
-                parts: [{ type: "text", content: "Updated `src/main.ts:42` and README.md:5." }],
+                parts: [{ type: "text", content: "Updated `src/main.ts:42` and README.md:5.\n\nTests pass." }],
               },
             ]}
             busy={false}
@@ -251,7 +251,9 @@ describe("ChatColumn", () => {
       const second = screen.getByRole("button", { name: "Open README.md line 5 in Antigravity" });
       fireEvent.click(second);
       expect(open).toHaveBeenCalledWith("sess-7", "README.md", 5);
-      expect((await screen.findByRole("alert")).textContent).toContain("Antigravity not found");
+      const alert = await screen.findByRole("alert");
+      expect(alert.textContent).toBe("Couldn't open README.md in Antigravity: Antigravity not found");
+      expect(alert.previousElementSibling?.contains(second)).toBe(true);
     } finally {
       (window as unknown as { moonvane?: unknown }).moonvane = prev;
     }

@@ -3,6 +3,7 @@
 
 import type {
   Answer,
+  Definitions,
   DevOpsSignIn,
   DevOpsState,
   FixState,
@@ -430,6 +431,15 @@ export type PullsBridge = {
   diff(pull: Pick<Pull, "organization" | "repositoryId" | "id">, range?: PushRange): Promise<FileDiff[]>;
   /** A file's lines by the blob id one of those diffs gave, for "show more lines". */
   lines(blob: string): Promise<string[]>;
+  /**
+   * Where `name`, read in the file at `path`, may be declared in a pull request's code (RX18): searched in MoonVane's
+   * clone at the pull request's commit, without running or fetching anything. A new search rejects the one before.
+   */
+  definitions(
+    pull: Pick<Pull, "organization" | "repositoryId" | "id">,
+    name: string,
+    path: string,
+  ): Promise<Definitions>;
   /**
    * Your own pull request's source branch checked out for a fix session (plan M6, YP3; decision 0023): a worktree of
    * MoonVane's clone on a local branch, with no remote. Resolves with its folder; rejects for a pull request that isn't

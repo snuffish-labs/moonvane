@@ -86,16 +86,19 @@ function Thinking({ text, live }: { text: string; live: boolean }) {
 /** Claude's text. The turn's final reply gets Preview under it: its Markdown, large in the file preview. */
 function Reply({
   block,
+  titled,
   onOpenFile,
 }: {
   block: Extract<Block, { kind: "text" }>;
+  /** Its first paragraph is the turn's result line. */
+  titled: boolean;
   onOpenFile?: OpenFileHandler | undefined;
 }) {
   const [open, setOpen] = useState(false);
   const [everOpened, setEverOpened] = useState(false);
   const body = (
-    <div className="kd-msg">
-      <ReplyMarkdown source={block.content} onOpenFile={onOpenFile} />
+    <div className="kd-msg kd-read">
+      <ReplyMarkdown source={block.content} titled={titled} onOpenFile={onOpenFile} />
     </div>
   );
   if (!block.final) return body;
@@ -125,6 +128,8 @@ interface ClaudeTurnProps {
   live: boolean;
   /** The turns' final replies (`finalReplies`): each gets Preview under it. */
   replies: ReadonlySet<string>;
+  /** The text whose first paragraph is the turn's result line (`turnResult`), so it isn't repeated here. */
+  result: string | null;
   /** Opens a `path:line` reference in Antigravity when known directly (else inherited from FileLinkContext). */
   onOpenFile?: OpenFileHandler | undefined;
 }
@@ -133,7 +138,7 @@ function samePart(part: UIMessage["parts"][number], at: number, prev: ClaudeTurn
   if (part.type === "tool-call") return prev.results.get(part.id) === next.results.get(part.id);
   if (part.type === "text" && part.content.trim()) {
     const key = `${prev.message.id}:${at}`;
-    return prev.replies.has(key) === next.replies.has(key);
+    return prev.replies.has(key) === next.replies.has(key) && (prev.result === key) === (next.result === key);
   }
   return true;
 }
@@ -144,7 +149,8 @@ function sameTurn(prev: ClaudeTurnProps, next: ClaudeTurnProps): boolean {
 }
 
 /** Claude's side of one message: replies, thinking and tool calls in order (`turnBlocks`). */
-export const ClaudeTurn = memo(function ClaudeTurn({ message, results, live, replies, onOpenFile }: ClaudeTurnProps) {
+export const ClaudeTurn = memo(function ClaudeTurn(props: ClaudeTurnProps) {
+  const { message, results, live, replies, result, onOpenFile } = props;
   const status = (call: ToolCall) => toolStatus(call, results, live);
   return (
     <>
@@ -157,7 +163,14 @@ export const ClaudeTurn = memo(function ClaudeTurn({ message, results, live, rep
           case "thinking":
             return <Thinking key={`t${block.at}`} text={block.content} live={block.live} />;
           default:
-            return <Reply key={`r${block.at}`} block={block} onOpenFile={onOpenFile} />;
+            return (
+              <Reply
+                key={`r${block.at}`}
+                block={block}
+                titled={result === `${message.id}:${block.at}`}
+                onOpenFile={onOpenFile}
+              />
+            );
         }
       })}
     </>

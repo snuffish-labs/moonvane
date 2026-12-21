@@ -76,7 +76,7 @@ Each item is one concern, the files that own it, and the section below that expl
 
 - **Azure DevOps.** `packages/azure-devops` (`AzureDevOps` in `azure-devops.ts`), `src/main.ts` (`devOps`), `src/main-pulls.ts` (`servePulls`). Sign-in, sync, the PR inbox, each pull request's diffs, threads, posting and fix branch, and Claude's reads of it, by pull key; new reviewer comments on your own pull requests (`comments.ts`). [Azure DevOps](#azure-devops)
 
-- **PR clones.** `packages/azure-devops/src/pull-clones.ts`. A local clone per teammate's repository; worktrees and fix branches. [PR clones](#pr-clones)
+- **PR clones.** `packages/azure-devops/src/pull-clones.ts`, `definitions.ts`. A local clone per teammate's repository; worktrees and fix branches; where a name is declared. [PR clones](#pr-clones)
 
 - **Claude on pull requests.** `packages/azure-devops` (`AzureDevOps`, `first-read.ts`, `pull-ask.ts`, `first-reads.ts`); core's `host-ask.ts`, `read-only.ts`. First reads, questions, push reads and next steps. [Claude on pull requests](#claude-on-pull-requests)
 
@@ -452,6 +452,13 @@ Your own pull request also gets a worktree on a local branch named for its sourc
 starts a session ([decision 0023](decisions/0023-fixes-on-your-own-pr.md)). The clone has no remote, so nothing there
 can push by itself. Push is the only way out: main fetches the branch again, refuses when Azure DevOps has commits the
 fix branch lacks (Bring them in merges them first, undoing a conflict), and pushes without force.
+
+Where a name is declared is searched in the clone too (`definitions.ts`,
+[decision 0049](decisions/0049-search-the-clone-for-definitions.md)): `git grep` over the pull request's commit, from
+git's objects rather than a worktree, so no symlink is followed and no path leaves the clone. The code is a teammate's,
+so nothing of it runs: git gets an argument list and no shell, with hooks off and no fetching, and the name as fixed
+text. Main keeps the lines that look like declarations and sends at most 12 files; the window, which has the grammars,
+picks among them. A search ends after 10 seconds, or when the next one starts.
 
 ### Claude on pull requests
 

@@ -133,6 +133,15 @@ export type DevOpsState =
 
 /** How the last sync of pull requests went (plan M3, R2): when, how many, and organizations that failed; or why it
  * couldn't run at all. */
+/** A file with lines that may declare a name: its text at the pull request's commit, and those lines' numbers. */
+export type FoundFile = { path: string; lines: string[]; at: number[] };
+
+/**
+ * Where a name may be declared in a pull request's code (plan RX18), the likeliest file first; `more` when there were
+ * too many to send. `no-clone`: MoonVane has no copy of the pull request's commit yet.
+ */
+export type Definitions = { state: "found"; files: FoundFile[]; more: boolean } | { state: "no-clone" };
+
 export type DevOpsSyncNote = { at: string; pulls: number; failures: SyncFailure[] } | { error: string };
 
 /**

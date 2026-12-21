@@ -1,0 +1,114 @@
+/* Claude's answer in the chat (DESIGN.md "Chat text"): larger than Markdown elsewhere, with its result on top. */
+.kd-result {
+  max-width: var(--chat-text);
+}
+.kd-result > h4 {
+  margin: 0;
+  color: var(--fg);
+  font: 700 var(--text-lead) / var(--leading-lead) var(--font-ui);
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+.kd-result code {
+  font-family: var(--font-mono);
+}
+.kd-result a,
+.kd-result .kd-file-link {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: var(--space-half);
+}
+.kd-result a:focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: var(--focus-offset);
+}
+.kd-result .kd-link-error {
+  margin: var(--space-1) 0 0;
+}
+
+.kd-read > .kd-md {
+  font: 400 var(--text-md) / var(--leading-read) var(--font-ui);
+}
+/* Code and tables may be wider than text reads well. */
+.kd-read > .kd-md > :is(p, ul, ol, blockquote, h1, h2, h3, h4, h5, h6) {
+  max-width: var(--chat-text);
+}
+.kd-read > .kd-md > :is(p, ul, ol, blockquote, table, .kd-code-block) {
+  margin-bottom: var(--space-3);
+}
+.kd-read > .kd-md > :last-child {
+  margin-bottom: 0;
+}
+.kd-read > .kd-md > :is(h1, h2, h3, h4, h5, h6) {
+  margin: var(--space-4) 0 var(--space-2);
+  font-weight: 700;
+}
+.kd-read > .kd-md > :first-child {
+  margin-top: 0;
+}
+.kd-read > .kd-md > :is(h1, h2) {
+  font-size: var(--text-lg);
+}
+.kd-read > .kd-md > h3 {
+  font-size: var(--text-md);
+}
+.kd-read > .kd-md > ul {
+  padding-left: var(--space-4);
+}
+.kd-read > .kd-md li {
+  margin: var(--space-1) 0;
+}
+.kd-read > .kd-md li::marker {
+  color: var(--accent);
+}
+.kd-read > .kd-md blockquote {
+  padding-left: var(--space-4);
+  border-left: var(--focus-width) solid var(--line-frame);
+}
+.kd-read > .kd-md :is(th, td) {
+  padding: var(--space-2) var(--space-4) var(--space-2) 0;
+  border: 0;
+  border-top: var(--rule) solid var(--line);
+  font-size: var(--text-base);
+  font-variant-numeric: tabular-nums;
+}
+.kd-read > .kd-md th {
+  border-top: 0;
+  color: var(--fg-2);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+.kd-read .kd-code-block {
+  border: 0;
+  border-radius: var(--radius-2);
+  background: var(--surface-sunken);
+}
+.kd-read .kd-code-head {
+  padding: var(--space-1) var(--space-1) var(--space-1) var(--space-4);
+  border-bottom: 0;
+  background: none;
+}
+.kd-read .kd-code-prose {
+  padding: var(--space-1) var(--space-4) var(--space-3);
+}
+.kd-read .kd-code-block pre.kd-code-body {
+  padding: var(--space-1) var(--space-4) var(--space-3);
+  line-height: var(--leading-read);
+}
+.kd-read .kd-code-diff {
+  margin: 0 calc(-1 * var(--space-4));
+  padding: 0 var(--space-4);
+}
+
+/* The chat's own width, as in turn.css: a wide chat, and one with your side on top. */
+@container kd-chat (min-width: 960px) {
+  .kd-result > h4 {
+    font-size: var(--text-3xl);
+  }
+}
+@container kd-chat (max-width: 540px) {
+  .kd-result > h4 {
+    font-size: var(--text-2xl);
+  }
+}

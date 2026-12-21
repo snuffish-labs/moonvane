@@ -3,6 +3,7 @@
 
 import { STEERED_FLAG, TURN_FLAG, type TurnEnd, type TurnInfo } from "@moonvane/core/protocol";
 import type { MessagePart, UIMessage } from "@tanstack/ai";
+import { opensWithResult } from "./markdown-profiles.js";
 
 export type ToolCall = Extract<MessagePart, { type: "tool-call" }>;
 export type ToolStatus = "running" | "done" | "error" | "idle";
@@ -160,6 +161,24 @@ export function groupTurns(messages: readonly UIMessage[]): Turn[] {
     else out.push({ user: null, rest: [m], info: null });
   }
   return out;
+}
+
+/**
+ * The reply whose first paragraph titles a turn that is done: its `<message id>:<part index>` and its text. Null while
+ * the turn runs, when it was stopped or failed, when it ended on a tool call instead of a reply, and when that reply
+ * opens with anything but a short paragraph.
+ */
+export function turnResult(turn: Turn): { key: string; source: string } | null {
+  if (turn.info?.end !== "done") return null;
+  for (const m of turn.rest.toReversed()) {
+    if (m.role !== "assistant") continue;
+    const at = m.parts.findLastIndex((p) => p.type === "tool-call" || (p.type === "text" && p.content.trim()));
+    const part = m.parts[at];
+    if (!part) continue;
+    if (part.type !== "text") return null;
+    return opensWithResult(part.content) ? { key: `${m.id}:${at}`, source: part.content } : null;
+  }
+  return null;
 }
 
 const MINUTE = 60_000;

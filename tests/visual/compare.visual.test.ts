@@ -1314,7 +1314,14 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
   {
     board: "CT-wide",
     keys: ["Meta+1"],
-    open: (p) => p.getByText("Stripe amounts are untouched.").waitFor(),
+    open: async (p) => {
+      await p.getByText("Stripe amounts are untouched.").waitFor();
+      // The board shows the newest turn from its start.
+      await p
+        .locator(".kd-turn")
+        .nth(2)
+        .evaluate((turn) => turn.scrollIntoView());
+    },
     data: {
       past,
       sessions: cartSessions,

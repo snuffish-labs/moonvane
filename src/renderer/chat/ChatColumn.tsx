@@ -42,7 +42,6 @@ export function ChatColumn(
   const titles = useMemo(() => surfaceTitles(messages), [messages]);
   // Remounting the block for each Ask phase N starts it on an empty question.
   const [asking, setAsking] = useState<number | null>(null);
-  const [openError, setOpenError] = useState<string | null>(null);
   const [stageSession, setStageSession] = useState<string | null>(null);
   const columnRef = useRef<HTMLDivElement>(null);
 
@@ -53,17 +52,9 @@ export function ChatColumn(
 
   const resolvedSession = sessionId ?? stageSession;
   const handleOpenFile = useMemo<OpenFileHandler | undefined>(() => {
-    const run = (path: string, work: Promise<void> | void) => {
-      setOpenError(null);
-      if (work && typeof work.catch === "function") {
-        work.catch((err: unknown) =>
-          setOpenError(`Couldn't open ${path} in Antigravity: ${err instanceof Error ? err.message : String(err)}`),
-        );
-      }
-    };
-    if (onOpenFile) return (path, line) => run(path, onOpenFile(path, line));
+    if (onOpenFile) return onOpenFile;
     if (resolvedSession && typeof window !== "undefined" && typeof bridge()?.review?.open === "function") {
-      return (path, line) => run(path, bridge().review.open(resolvedSession, path, line));
+      return (path, line) => bridge().review.open(resolvedSession, path, line);
     }
     return undefined;
   }, [onOpenFile, resolvedSession]);
@@ -124,11 +115,6 @@ export function ChatColumn(
         />
       )}
       <Subagents slot={props.subagents} cards={props.cards} />
-      {openError && (
-        <p className="kd-open-error" role="alert">
-          {openError}
-        </p>
-      )}
       <Composer
         value={props.draft}
         onChange={props.setDraft}

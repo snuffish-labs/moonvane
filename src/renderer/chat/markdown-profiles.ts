@@ -168,6 +168,21 @@ function blockText(node: BlockNode): string[] {
   }
 }
 
+const RESULT_MAX = 100;
+
+/**
+ * Whether a reply opens with a sentence short enough to title its turn. One that ends in a colon introduces what
+ * follows, so it stays there.
+ */
+export function opensWithResult(source: string): boolean {
+  // A paragraph ends at the first blank line, so the rest, which can be long, isn't parsed.
+  const [head = ""] = source.trimStart().split(/\n[ \t]*\n/, 1);
+  const first = parseMarkdown(head, REPLY).children[0];
+  if (first?.type !== "paragraph") return false;
+  const text = inlineText(first.children).trim();
+  return text.length > 0 && text.length <= RESULT_MAX && !text.endsWith(":");
+}
+
 /** A comment as one line of plain text, for a list row that shows its start: no Markdown marks or folds. */
 export function commentPreview(source: string): string {
   return parseMarkdown(source, COMMENT).children.flatMap(blockText).join(" ").replace(/\s+/g, " ").trim();

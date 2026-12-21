@@ -667,6 +667,48 @@ async function stopInViewAfterLongAnswer(page: Page): Promise<boolean> {
 }
 
 describe("the chat in two sides", () => {
+  it.each([
+    [1200, "28px"],
+    [700, "24px"],
+    [448, "21px"],
+  ])("sets a finished answer for reading in a chat %d wide, its result at %s", async (width, size) => {
+    const page = await browser.newPage({
+      viewport: { width: 1440, height: 1900 },
+      colorScheme: "dark",
+      reducedMotion: "reduce",
+      userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)",
+    });
+    const data: BridgeData = {
+      past,
+      sessions: [
+        { id: "1", title: "Cart total rounding", cwd: "/Users/me/work/shop-web", state: "running", startedAt: now },
+      ],
+      waiting: [],
+      inbox: { state: "signed-out" },
+      diffs: [],
+      said: { "1": [cartHello(now, false)] },
+    };
+    await page.addInitScript(installBridge, data);
+    await page.goto(url);
+    await page.evaluate("document.fonts.ready");
+    await page.keyboard.press("Meta+1");
+    await page.addStyleTag({ content: `.kd-chat { flex-basis: auto; width: ${width}px; }` });
+    const answer = page.locator(".kd-turn").nth(2).locator(".kd-turn-claude");
+    await answer.locator('.kd-code[data-kind="keyword"]').first().waitFor();
+    for (const mode of ["mocha", "latte"] as const) {
+      await page.emulateMedia({ colorScheme: mode === "mocha" ? "dark" : "light" });
+      await answer.screenshot({ path: resolve(shots, `answer-${width}-${mode}.png`) });
+    }
+    expect(await answer.locator(".kd-result > h4").evaluate((el) => getComputedStyle(el).fontSize)).toBe(size);
+    const wide = await answer.evaluate((side) => ({
+      cut: side.scrollWidth > side.clientWidth,
+      text: Math.max(...[...side.querySelectorAll(".kd-read p")].map((p) => p.getBoundingClientRect().width)),
+    }));
+    expect(wide.cut).toBe(false);
+    expect(wide.text).toBeLessThanOrEqual(680);
+    await page.close();
+  });
+
   // The four widths the canvas draws: both sides from 540px, yours on top under it.
   it.each([
     [1200, 320],
