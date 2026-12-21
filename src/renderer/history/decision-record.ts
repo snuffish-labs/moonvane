@@ -4,12 +4,12 @@
 import type { PastDecision } from "../../ipc.js";
 
 /**
- * Text from Claude or the user as one line of Markdown that can't become anything else: no new block, link, image or
- * HTML. Paired backticks stay, so code still reads as code; inside them nothing needs an escape.
+ * Text from Claude or the user as one line of Markdown that can't become anything else: no new block, link, image,
+ * HTML or emphasis. Paired backticks stay, so code still reads as code; inside them nothing needs an escape.
  */
 function inline(text: string): string {
   const line = text.replace(/\s+/g, " ").trim();
-  const plain = (s: string) => s.replace(/[\\`*<[\]]/g, "\\$&");
+  const plain = (s: string) => s.replace(/[\\`*_<[\]]/g, "\\$&");
   const parts = line.split("`");
   // An odd count, or two backticks together, isn't plain code spans: escape them all.
   if (parts.length % 2 === 0 || parts.slice(1, -1).includes("")) return plain(line);

@@ -101,7 +101,7 @@ None recorded.
       ...limiter,
       topic: "Limiter\n\n## Status\nRejected",
       note: "![x](http://evil.example/p.png) <img src=x> a \\`<b>`",
-      comments: ["`one` <i> `", "``<script>``"],
+      comments: ["`one` <i> `", "``<script>``", "*a* _b_"],
     };
     const record = decisionRecord(hostile, "S\r\n# Not a heading");
     expect(record.split("\n").filter((l) => /^\s*#/.test(l))).toEqual([
@@ -114,5 +114,6 @@ None recorded.
     expect(record).toContain("- Note: !\\[x\\](http://evil.example/p.png) \\<img src=x> a \\\\`<b>`\n");
     expect(record).toContain("- Comment: \\`one\\` \\<i> \\`\n");
     expect(record).toContain("- Comment: \\`\\`\\<script>\\`\\`\n");
+    expect(record).toContain("- Comment: \\*a\\* \\_b\\_\n");
   });
 });
