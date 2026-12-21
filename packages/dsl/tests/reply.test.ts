@@ -110,6 +110,80 @@ describe("scores", () => {
   });
 });
 
+const ODD_NAMES = [
+  "Side bar",
+  'The "wow" part',
+  "C:\\new",
+  "a=b",
+  "Färg",
+  "2col",
+  "Top\nbar",
+  "C# {x}, y; z",
+  "->x",
+  "-x",
+  "",
+];
+// A node id may already start with a digit or a dash after its `@`, and an empty one names no node.
+const ODD_IDS = ODD_NAMES.filter((n) => !["2col", "-x", ""].includes(n));
+
+describe("mix parts, tokens and node ids", () => {
+  it("quotes only the names that need it, and keeps the short form for plain ones", () => {
+    const reply: SurfaceReply = {
+      surfaceId: "x",
+      mix: { top: "b", "Side bar": "a", "nav.main": "b" },
+      comments: [{ target: "a.top", note: "Good" }],
+      tokens: { "--gap": "4px", "card gap": "8px" },
+    };
+    const dsl = serializeReply(reply);
+    expect(dsl).toBe(
+      'reply "x" {\n  mix top="b" nav.main="b"\n  mix "Side bar" "a"\n  comment @a.top "Good"\n' +
+        '  token --gap "4px"\n  token "card gap" "8px"\n}',
+    );
+    expect(parseReply(dsl)).toEqual({ reply, diagnostics: [] });
+  });
+
+  it.each(ODD_NAMES)("round-trips a mix part named %j", (name) => {
+    const reply: SurfaceReply = { surfaceId: "x", mix: { [name]: "a" } };
+    expect(parseReply(serializeReply(reply))).toEqual({ reply, diagnostics: [] });
+  });
+
+  it.each([...ODD_NAMES, "true"])("round-trips a token named %j", (name) => {
+    const reply: SurfaceReply = { surfaceId: "x", tokens: { [name]: "8px" } };
+    expect(parseReply(serializeReply(reply))).toEqual({ reply, diagnostics: [] });
+  });
+
+  it.each(ODD_IDS)("round-trips an edit and a comment inside a part named %j", (name) => {
+    const target = `a.${name}.text-0`;
+    const reply: SurfaceReply = {
+      surfaceId: "x",
+      edits: [{ target, before: "Old", after: "New" }],
+      comments: [{ target, note: "Good" }],
+    };
+    expect(parseReply(serializeReply(reply))).toEqual({ reply, diagnostics: [] });
+  });
+
+  it.each<[string, Partial<SurfaceReply>]>([
+    ['mix Side bar="a" top="b"', { mix: { "Side bar": "a", top: "b" } }],
+    ['mix top="b" The "wow" part="a \\"b\\""', { mix: { top: "b", 'The "wow" part': 'a "b"' } }],
+    ['mix C# nav="a"', { mix: { "C# nav": "a" } }],
+    ['mix #1="a"', { mix: { "#1": "a" } }],
+    ['mix Färg="a"', { mix: { Färg: "a" } }],
+    ['mix a=b="a"', { mix: { "a=b": "a" } }],
+    ['mix Side bar="a"\n  score a.Ease of use=3', { mix: { "Side bar": "a" }, scores: { a: { "Ease of use": 3 } } }],
+    ['token true "8px"', { tokens: { true: "8px" } }],
+    ['comment @a.Side bar.text-0 "Say \\"hi\\""', { comments: [{ target: "a.Side bar.text-0", note: 'Say "hi"' }] }],
+    [
+      'edit @a.Side bar.text-0 "Old" -> "New"',
+      { edits: [{ target: "a.Side bar.text-0", before: "Old", after: "New" }] },
+    ],
+  ])("reads the unquoted line `%s` that older replies stored", (line, read) => {
+    expect(parseReply(`reply "x" {\n  ${line}\n  note "Go"\n}`)).toEqual({
+      reply: { surfaceId: "x", ...read, note: "Go" },
+      diagnostics: [],
+    });
+  });
+});
+
 describe("malformed reply statements", () => {
   it.each([
     ["score a=4", "invalid-reply-score"],
@@ -120,6 +194,10 @@ describe("malformed reply statements", () => {
     ["action", "invalid-reply-action"],
     ['edit @t "only before"', "invalid-reply-edit"],
     ["comment @t", "invalid-reply-comment"],
+    ['mix "Side bar"', "invalid-reply-mix"],
+    ["mix top=4", "invalid-reply-mix"],
+    ["mix", "invalid-reply-mix"],
+    ["token --gap", "invalid-reply-token"],
     ["shrug", "unknown-reply-stmt"],
   ])("reports `%s` as %s and keeps none of it", (statement, code) => {
     const { reply, diagnostics } = parseReply(`reply "s" {\n  ${statement}\n}`);
@@ -128,6 +206,8 @@ describe("malformed reply statements", () => {
     expect(reply?.edits).toBeUndefined();
     expect(reply?.comments).toBeUndefined();
     expect(reply?.scores ?? {}).toEqual({});
+    expect(reply?.mix ?? {}).toEqual({});
+    expect(reply?.tokens).toBeUndefined();
   });
 
   it("keeps the good scores on a line with a bad one", () => {

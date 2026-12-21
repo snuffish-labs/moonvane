@@ -333,6 +333,17 @@ function validateSource(ctx: ValidateCtx, node: DslNode, spec: PrimitiveSpec): v
   }
 }
 
+/** A token name can't hold a space: in `card gap "8px"` the name is `card`, and `gap` would become its value. */
+function validateToken(ctx: ValidateCtx, entry: DslNode): void {
+  if (entry.args.length === 1) return;
+  addDiag(
+    ctx,
+    "invalid-token",
+    `Token '${entry.kind}' needs one value, as in --gap "8px": a name has no spaces, and a value with spaces or units is quoted`,
+    entry,
+  );
+}
+
 function validateNode(ctx: ValidateCtx, node: DslNode, parentId: string, index: number): DslNode {
   const spec = PRIMITIVE_SPECS[node.kind];
   if (!spec) {
@@ -358,6 +369,10 @@ function validateNode(ctx: ValidateCtx, node: DslNode, parentId: string, index: 
   if (diagram?.kind === "string") {
     const parsed = parseFlowchart(diagram.value);
     if ("error" in parsed) addDiag(ctx, "invalid-diagram", `Can't draw this diagram: ${parsed.error}`, node);
+  }
+
+  if (node.kind === "tokens") {
+    for (const entry of node.children) validateToken(ctx, entry);
   }
 
   const children = spec.freeform

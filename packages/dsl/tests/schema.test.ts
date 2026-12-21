@@ -88,6 +88,20 @@ describe("parseAndValidateSurface", () => {
     expect(codes).toContain("unknown-action");
   });
 
+  it.each(['card gap "8px"', 'card gap="8px"', "--radius 6px"])(
+    "rejects the token entry `%s`, whose name or value has a space or unit outside quotes",
+    (entry) => {
+      const res = parseAndValidateSurface(`surface "s" { tokens { ${entry} } }`);
+      expect(res.valid).toBe(false);
+    },
+  );
+
+  it("names the fault of a token whose name has a space, and lets a part have one", () => {
+    const res = parseAndValidateSurface('surface "s" {\n  part "Side bar" {}\n  tokens { card gap "8px" }\n}');
+    expect(res.diagnostics.map((d) => [d.code, d.line])).toEqual([["invalid-token", 3]]);
+    expect(res.summary?.parts).toEqual(["Side bar"]);
+  });
+
   it("blocks set() and toggle() from mutating agent-owned $data state", () => {
     const res = parseAndValidateSurface(`
       surface "guard" {

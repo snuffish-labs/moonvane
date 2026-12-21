@@ -29,6 +29,21 @@ const PLAIN_OPTION = /^[A-Za-z_][\w-]*$/;
 const PLAIN_CRITERION = /^[\w.-]+$/;
 // What the lexer reads whole after `@`: an id, then an `each` item's indexes and a code line range.
 const PLAIN_REF = /^[\w.:-]+(?:\[\d+\])*[\w.:-]*$/;
+// One lexer ident the parser keeps as a name: a bare `true`, `false` or `null` is read as that value.
+const PLAIN_NAME = /^(?!(?:true|false|null)$)(?:--)?[A-Za-z_][\w.-]*$/;
+
+function refOf(target: string): string {
+  return PLAIN_REF.test(target) ? `@${target}` : quoteString(target);
+}
+
+function appendReplyMix(lines: string[], mix: Readonly<Record<string, string>>): void {
+  const entries = Object.entries(mix);
+  const plain = entries.filter(([part]) => PLAIN_NAME.test(part));
+  if (plain.length > 0) lines.push(`  mix ${plain.map(([part, opt]) => `${part}=${quoteString(opt)}`).join(" ")}`);
+  for (const [part, opt] of entries) {
+    if (!PLAIN_NAME.test(part)) lines.push(`  mix ${quoteString(part)} ${quoteString(opt)}`);
+  }
+}
 
 function appendReplyScores(lines: string[], scores: Readonly<Scores>): void {
   const plain: string[] = [];
@@ -45,16 +60,16 @@ function appendReplyScores(lines: string[], scores: Readonly<Scores>): void {
 
 function appendAnnotations(lines: string[], reply: SurfaceReply): void {
   for (const edit of reply.edits ?? []) {
-    lines.push(`  edit @${edit.target} ${quoteString(edit.before)} -> ${quoteString(edit.after)}`);
+    lines.push(`  edit ${refOf(edit.target)} ${quoteString(edit.before)} -> ${quoteString(edit.after)}`);
   }
   for (const comment of reply.comments ?? []) {
-    lines.push(`  comment @${comment.target} ${quoteString(comment.note)}`);
+    lines.push(`  comment ${refOf(comment.target)} ${quoteString(comment.note)}`);
   }
   for (const [name, value] of Object.entries(reply.tokens ?? {})) {
-    lines.push(`  token ${name} ${quoteString(value)}`);
+    lines.push(`  token ${PLAIN_NAME.test(name) ? name : quoteString(name)} ${quoteString(value)}`);
   }
   for (const [target, source] of Object.entries(reply.sources ?? {})) {
-    lines.push(`  source ${PLAIN_REF.test(target) ? `@${target}` : quoteString(target)} ${quoteString(source)}`);
+    lines.push(`  source ${refOf(target)} ${quoteString(source)}`);
   }
 }
 
@@ -67,13 +82,7 @@ export function serializeReply(reply: SurfaceReply): string {
     const input = reply.action.input !== undefined ? ` input=${quoteString(reply.action.input)}` : "";
     lines.push(`  action ${quoteString(reply.action.name)}${input}`);
   }
-  if (reply.mix && Object.keys(reply.mix).length > 0) {
-    lines.push(
-      `  mix ${Object.entries(reply.mix)
-        .map(([part, opt]) => `${part}=${quoteString(opt)}`)
-        .join(" ")}`,
-    );
-  }
+  if (reply.mix) appendReplyMix(lines, reply.mix);
   if (reply.scores) appendReplyScores(lines, reply.scores);
   appendAnnotations(lines, reply);
   if (reply.ui && Object.keys(reply.ui).length > 0) {
@@ -164,6 +173,27 @@ function requoteScoreLine(line: string): string {
   return lines.join("\n");
 }
 
+/** Rewrites a `mix` line stored before names were quoted (`mix Side bar="a" top="b"`). */
+function requoteMixLine(line: string): string {
+  const body = line.slice("  mix ".length);
+  const entries = [...body.matchAll(/(.+?)=("(?:[^"\\]|\\.)*")(?: |$)/gy)];
+  if (entries.map(([entry]) => entry).join("") !== body) return line;
+  return entries.map(([, part = "", opt]) => `  mix ${quoteString(part)} ${opt}`).join("\n");
+}
+
+// An `edit`, `comment` or `token` line stored before names were quoted: its name runs up to the quoted text at the end.
+const OLD_NAMED_LINE = /^ {2}(edit @|comment @|token )([^"\n].*?) ("(?:[^"\\\n]|\\.)*"(?: -> "(?:[^"\\\n]|\\.)*")?)$/gm;
+
+function requoteOldLines(src: string): string {
+  return src
+    .replace(/^ {2}score .+$/gm, requoteScoreLine)
+    .replace(/^ {2}mix .+$/gm, requoteMixLine)
+    .replace(
+      OLD_NAMED_LINE,
+      (_, head: string, name: string, text: string) => `  ${head.split(" ", 1)[0]} ${quoteString(name)} ${text}`,
+    );
+}
+
 function parseUiStmt(node: DslNode, out: SurfaceReply): void {
   const ui: JsonObject = out.ui ?? {};
   for (const child of node.children) {
@@ -189,13 +219,42 @@ function parseActionStmt(node: DslNode, out: SurfaceReply, diagnostics: Diagnost
   out.action = input !== undefined ? { name, input } : { name };
 }
 
-function parseMixStmt(node: DslNode, out: SurfaceReply): void {
-  const mix: Record<string, string> = out.mix ?? {};
-  for (const [part, val] of Object.entries(node.props)) {
-    const opt = textOf(val);
-    if (opt) mix[part] = opt;
+function parseMixStmt(node: DslNode, out: SurfaceReply, diagnostics: Diagnostic[]): void {
+  const [name, option] = node.args;
+  const picks = Object.entries(node.props).map(([part, val]) => [part, textOf(val)] as const);
+  if (node.args.length === 2 && name?.kind === "string") picks.push([name.value, textOf(option)]);
+  const mix: Record<string, string> = {};
+  for (const [part, opt] of picks) {
+    if (opt !== null) mix[part] = opt;
   }
-  out.mix = mix;
+  // A name that lost its quotes leaves its other words behind as args.
+  const readWhole = node.args.length === 0 || (node.args.length === 2 && name?.kind === "string");
+  if (!readWhole || picks.length === 0 || picks.some(([, opt]) => opt === null)) {
+    diagnostics.push({
+      severity: "error",
+      code: "invalid-reply-mix",
+      message: 'mix requires part="option" or "part" "option"',
+      line: node.span.line,
+      col: node.span.col,
+    });
+  }
+  out.mix = { ...out.mix, ...mix };
+}
+
+function parseTokenStmt(node: DslNode, out: SurfaceReply, diagnostics: Diagnostic[]): void {
+  const name = textOf(node.args[0]);
+  const value = textOf(node.args[1]);
+  if (node.args.length !== 2 || name === null || value === null) {
+    diagnostics.push({
+      severity: "error",
+      code: "invalid-reply-token",
+      message: 'token requires a name and a "value"',
+      line: node.span.line,
+      col: node.span.col,
+    });
+    return;
+  }
+  out.tokens = { ...out.tokens, [name]: value };
 }
 
 function parseReplyEditOrComment(node: DslNode, out: SurfaceReply, diagnostics: Diagnostic[]): void {
@@ -203,7 +262,7 @@ function parseReplyEditOrComment(node: DslNode, out: SurfaceReply, diagnostics: 
   if (node.kind === "edit") {
     const before = textOf(node.args[1]);
     const after = textOf(node.args[2]);
-    if (!target || before === null || after === null) {
+    if (node.args.length !== 3 || !target || before === null || after === null) {
       diagnostics.push({
         severity: "error",
         code: "invalid-reply-edit",
@@ -217,7 +276,7 @@ function parseReplyEditOrComment(node: DslNode, out: SurfaceReply, diagnostics: 
     return;
   }
   const note = textOf(node.args[1]);
-  if (!target || note === null) {
+  if (node.args.length !== 2 || !target || note === null) {
     diagnostics.push({
       severity: "error",
       code: "invalid-reply-comment",
@@ -256,11 +315,7 @@ const REPLY_HANDLERS: Record<string, (node: DslNode, out: SurfaceReply, diagnost
   score: parseScoreStmt,
   edit: parseReplyEditOrComment,
   comment: parseReplyEditOrComment,
-  token: (node, out) => {
-    const name = textOf(node.args[0]);
-    const val = textOf(node.args[1]);
-    if (name && val !== null) out.tokens = { ...(out.tokens ?? {}), [name]: val };
-  },
+  token: parseTokenStmt,
   source: parseSourceStmt,
   ui: parseUiStmt,
   note: (node, out) => {
@@ -290,7 +345,7 @@ type ParsedReply = { reply: SurfaceReply | null; diagnostics: Diagnostic[] };
 export function parseReply(src: string): ParsedReply {
   const parsed = parseReplyBlock(src);
   if (parsed.diagnostics.length === 0) return parsed;
-  const requoted = src.replace(/^ {2}score .+$/gm, requoteScoreLine);
+  const requoted = requoteOldLines(src);
   if (requoted === src) return parsed;
   const old = parseReplyBlock(requoted);
   // Diagnostics from the rewritten text would point at lines the caller never sent.
