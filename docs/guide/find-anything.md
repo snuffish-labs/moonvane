@@ -28,8 +28,8 @@ While you review a pull request, press ⌘P and type:
 ↵ goes there and closes the palette. ⌘↵ goes there and keeps it open, to look at several places in a row. ⌘P does
 nothing while you type in a text field: press Esc first.
 
-Symbols come from the code's colours, which tell declarations apart in C#, TypeScript, JavaScript and Python. In other
-languages the list may be short or empty.
+Symbols are found in C#, Razor, TypeScript, JavaScript, Python, PowerShell and SQL (what a script creates or alters). In
+other languages the list may be short or empty, or name something that isn't a declaration.
 
 ## Go there without the palette
 
