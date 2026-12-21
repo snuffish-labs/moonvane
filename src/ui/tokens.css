@@ -74,6 +74,11 @@
   --primary-red-active: light-dark(#ac001a, #ca6683);
   --pick-surface-red: light-dark(#ebd1db, #402f42);
 
+  /* Chart series, in this order. They stay apart for colour-blind readers even where lines cross. */
+  --series-1: light-dark(#8839ef, #cba6f7);
+  --series-2: light-dark(#c72c00, #fab387);
+  --series-3: light-dark(#00747b, #94e2d5);
+
   /* States. Each -surface is the state mixed into base. */
   --waiting: light-dark(#9f5200, #fab387);
   --waiting-surface: light-dark(#ede3d7, #41363c);
@@ -204,6 +209,9 @@
   --gutter-number: 3ch; /* a surface code line's number */
   --gutter-sign: 1.2ch; /* its diff sign */
   --sparkline-stroke: 1.75px;
+  --chart-h: 160px; /* a chart's plot */
+  --chart-bar: 24px; /* its widest bar */
+  --chart-gap: 2px; /* between its bars */
   --ring-stroke: 1.5px; /* the status ring's, at every size */
   /* Strokes: an SVG line's width, in the drawing's own units */
   --stroke-1: 1.2px; /* the setup checklist's marks */

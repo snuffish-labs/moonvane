@@ -50,7 +50,9 @@ const pairs: (readonly [fg: string, bg: string, min: number])[] = [
   ["fg-2", "done-surface", TEXT],
   ["fg-2", "error-surface", TEXT],
   ...states.map((s) => [s, `${s}-surface`, TEXT] as const),
-  ...["line-control", "focus"].flatMap((fg) => page.map((bg) => [fg, bg, UI] as const)),
+  ...["line-control", "focus", "series-1", "series-2", "series-3"].flatMap((fg) =>
+    page.map((bg) => [fg, bg, UI] as const),
+  ),
   ...code.flatMap((fg) =>
     ["surface", "surface-raised", "done-surface", "error-surface"].map((bg) => [fg, bg, TEXT] as const),
   ),
