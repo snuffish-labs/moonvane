@@ -1,8 +1,9 @@
-// Post (plan M3 slice 3, T3): your draft comments on a teammate's pull request and your vote, sent to Azure DevOps in
-// one go. Nothing reaches Azure DevOps before Post, and no vote is picked for you.
+// Finish review (plan M3 slice 3, T3; RX5): your draft comments on a teammate's pull request and your vote, sent to
+// Azure DevOps in one go. Nothing reaches Azure DevOps before Post, and no vote is picked for you.
 
 import type { PostComment, PostOutcome, PostSettle, PostVote } from "@kladler/azure-devops/protocol";
 import { Dialog, DialogBackdrop, DialogContent } from "@ui-sdk/react/dialog";
+import { Menu, MenuContent, MenuItem, MenuTrigger } from "@ui-sdk/react/menu";
 import { Radio, RadioGroup } from "@ui-sdk/react/radio";
 import { type FormEvent, type KeyboardEvent, useState } from "react";
 import { Button } from "../../ui/components/Button.js";
@@ -11,7 +12,7 @@ import { isMac, modKey } from "../keys.js";
 const errorText = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
 /** The votes, in Azure DevOps' words, from the kindest. */
-export const VOTES: { vote: PostVote; label: string; note: string }[] = [
+const VOTES: { vote: PostVote; label: string; note: string }[] = [
   { vote: "approve", label: "Approve", note: "The changes can go in as they are." },
   { vote: "suggestions", label: "Approve with suggestions", note: "They can go in; your comments are worth a look." },
   { vote: "wait", label: "Wait for author", note: "The author should answer your comments first." },
@@ -46,23 +47,69 @@ const staying = (n: number) =>
 /** A thread state to post, with where its thread is, as the sheet lists it. */
 export type SheetSettle = PostSettle & { where: string };
 
+const counted = (n: number, what: string) => `${n} ${what}${n === 1 ? "" : "s"}`;
+
+/** What the send button does: "Post 2 comments and vote", the threads you settled counted too. */
+function sendLabel(comments: number, threads: number): string {
+  const parts = [comments > 0 ? counted(comments, "comment") : "", threads > 0 ? counted(threads, "thread") : ""];
+  const what = parts.filter(Boolean).join(", ");
+  return what ? `Post ${what} and vote` : "Post your vote";
+}
+
 /**
- * Mounted while open, with `picked` the vote chosen in the review's header, if any. `comments` are the drafts Post sends, as they were when it opened, and `settles` the threads you
- * resolved or marked won't fix; `older` counts the other drafts (from an earlier push, or replies in a thread not
- * shown), which stay. `onPosted` gets the comments and states that went out, whether or not the post finished, so
- * they stop being drafts.
+ * The header's Finish review (board V-PR, decision 0035): one primary split button with how many drafts it sends and
+ * its key. The button opens the sheet with no vote picked; its ▾ lists the four votes, each opening it with that one.
+ */
+export function FinishReview(props: { drafts: number; mac: boolean; onFinish: (vote: PostVote | null) => void }) {
+  const { drafts, mac, onFinish } = props;
+  return (
+    <div className="kd-finish">
+      <Button variant="primary" kbd={modKey(mac, "↵", true)} onClick={() => onFinish(null)}>
+        Finish review
+        {drafts > 0 && (
+          <span className="kd-finish-count">
+            {drafts}
+            <span className="kd-sr-only"> {drafts === 1 ? "draft" : "drafts"}</span>
+          </span>
+        )}
+      </Button>
+      <Menu>
+        <MenuTrigger className="kd-button kd-finish-votes" data-variant="primary" aria-label="Finish with a vote">
+          ▾
+        </MenuTrigger>
+        <MenuContent className="kd-ctx" aria-label="Your vote" align="end" sideOffset={4}>
+          {VOTES.map((v) => (
+            <MenuItem key={v.vote} className="kd-ctx-item" value={v.vote} onSelect={() => onFinish(v.vote)}>
+              <span className="kd-ctx-label">{v.label}</span>
+            </MenuItem>
+          ))}
+        </MenuContent>
+      </Menu>
+    </div>
+  );
+}
+
+/**
+ * Finish review, mounted while open, with `picked` the vote chosen from Finish review's ▾, if any. `comments` are the
+ * drafts Post sends, as they were when it opened, and `settles` the threads you resolved or marked won't fix; `older`
+ * counts the other drafts (from an earlier push, or replies in a thread not shown), which stay. Each listed draft has
+ * Jump, which closes the sheet and shows it (`onJump`), and Remove, which drops it from the review (`onRemove`).
+ * `onPosted` gets the comments and states that went out, whether or not the post finished, so they stop being drafts.
  */
 export function PostSheet<C extends PostComment>(props: {
-  pull: { id: number; title: string };
+  pull: { id: number };
   picked: PostVote | null;
   comments: C[];
   settles: SheetSettle[];
   older: number;
   post: (comments: PostComment[], settles: PostSettle[], vote: PostVote) => Promise<PostOutcome>;
   onPosted: (posted: C[], settled: SheetSettle[]) => void;
+  onJump: (to: C | SheetSettle) => void;
+  onRemove: (draft: C) => void;
+  onRemoveSettle: (settle: SheetSettle) => void;
   onClose: () => void;
 }) {
-  const { pull, picked, comments, settles, older, post, onPosted, onClose } = props;
+  const { pull, picked, comments, settles, older, post, onPosted, onJump, onRemove, onRemoveSettle, onClose } = props;
   const [vote, setVote] = useState<PostVote | null>(picked);
   const [posting, setPosting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -113,21 +160,58 @@ export function PostSheet<C extends PostComment>(props: {
       send();
     }
   };
+  const remove = (c: C) => {
+    setLeft(left.filter((x) => x !== c));
+    onRemove(c);
+  };
+  const removeSettle = (s: SheetSettle) => {
+    setLeftSettles(leftSettles.filter((x) => x !== s));
+    onRemoveSettle(s);
+  };
+  const listed = left.length + leftSettles.length;
 
   return (
     <Dialog open onOpenChange={(next) => !next && !posting && onClose()}>
       <DialogBackdrop className="kd-scrim" />
-      <DialogContent className="kd-sheet" aria-label={`Post your review of !${pull.id}`} onKeyDown={onKeyDown}>
+      <DialogContent className="kd-sheet" aria-label={`Finish review of !${pull.id}`} onKeyDown={onKeyDown}>
         <form onSubmit={submit}>
           <header className="kd-sheet-bar">
-            <h2 className="kd-sheet-title">
-              Post your review of !{pull.id} {pull.title}
-            </h2>
+            <h2 className="kd-sheet-title">Finish review · !{pull.id}</h2>
             <Button variant="quiet" kbd="Esc" disabled={posting} onClick={onClose}>
               Cancel
             </Button>
           </header>
           <div className="kd-sheet-body">
+            <p className="kd-sheet-note">Nothing goes to Azure DevOps until you post.</p>
+            {listed > 0 && (
+              <>
+                <span className="kd-sheet-label" id="kd-post-drafts">
+                  {counted(listed, "draft")}
+                </span>
+                <ul className="kd-post-drafts" aria-labelledby="kd-post-drafts">
+                  {left.map((c) => (
+                    <Draft
+                      key={`${c.thread}:${c.path}:${c.line}:${c.removed}:${c.text}`}
+                      where={whereOf(c)}
+                      text={c.text}
+                      busy={posting}
+                      onJump={() => onJump(c)}
+                      onRemove={() => remove(c)}
+                    />
+                  ))}
+                  {leftSettles.map((s) => (
+                    <Draft
+                      key={s.thread}
+                      where={`Thread on ${s.where}`}
+                      text={s.status === "fixed" ? "Resolve this thread" : "Mark this thread won't fix"}
+                      busy={posting}
+                      onJump={() => onJump(s)}
+                      onRemove={() => removeSettle(s)}
+                    />
+                  ))}
+                </ul>
+              </>
+            )}
             <p className="kd-sheet-note">
               {left.length === 0
                 ? "Your vote goes to Azure DevOps, with no comments."
@@ -135,21 +219,6 @@ export function PostSheet<C extends PostComment>(props: {
               {leftSettles.length > 0 && ` ${settling(leftSettles.length)}.`}
               {older > 0 && ` ${staying(older)}.`}
             </p>
-            {left.length + leftSettles.length > 0 && (
-              <ul className="kd-post-comments">
-                {left.map((c) => (
-                  <li key={`${c.thread}:${c.path}:${c.line}:${c.removed}:${c.text}`}>
-                    <code className="kd-post-where">{whereOf(c)}</code> {c.text}
-                  </li>
-                ))}
-                {leftSettles.map((s) => (
-                  <li key={s.thread}>
-                    <code className="kd-post-where">{s.where}</code>{" "}
-                    {s.status === "fixed" ? "Resolve this thread" : "Mark this thread won't fix"}
-                  </li>
-                ))}
-              </ul>
-            )}
             <span className="kd-sheet-label" id="kd-post-vote">
               Your vote
             </span>
@@ -178,11 +247,30 @@ export function PostSheet<C extends PostComment>(props: {
           </div>
           <footer className="kd-sheet-actions">
             <Button variant="primary" type="submit" kbd={modKey(isMac(), "↵")} disabled={vote === null || posting}>
-              {posting ? "Posting…" : "Post"}
+              {posting ? "Posting…" : sendLabel(left.length, leftSettles.length)}
             </Button>
           </footer>
         </form>
       </DialogContent>
     </Dialog>
+  );
+}
+
+/** One draft in Finish review: where it goes and what it says on one line, then Jump and Remove. */
+function Draft(props: { where: string; text: string; busy: boolean; onJump: () => void; onRemove: () => void }) {
+  const { where, text, busy, onJump, onRemove } = props;
+  return (
+    <li className="kd-post-draft">
+      <span className="kd-post-draft-text">
+        <code className="kd-post-where">{where}</code>
+        <span className="kd-post-draft-said">{text}</span>
+      </span>
+      <Button variant="quiet" disabled={busy} onClick={onJump}>
+        Jump
+      </Button>
+      <Button variant="quiet" disabled={busy} onClick={onRemove}>
+        Remove
+      </Button>
+    </li>
   );
 }

@@ -881,10 +881,10 @@ describe("the pull request inbox", () => {
     // Kept like a draft: nothing went to Azure DevOps yet.
     expect(post).not.toHaveBeenCalled();
     fireEvent.keyDown(tab, { key: "Enter", metaKey: true });
-    const sheet = await screen.findByRole("dialog", { name: "Post your review of !1" });
-    expect(sheet.textContent).toContain("pay.ts:3 Resolve this thread");
+    const sheet = await screen.findByRole("dialog", { name: "Finish review of !1" });
+    expect(within(sheet).getByRole("listitem").textContent).toBe("Thread on pay.ts:3Resolve this threadJumpRemove");
     fireEvent.click(within(sheet).getByRole("radio", { name: /^ApproveThe changes/ }));
-    fireEvent.click(within(sheet).getByRole("button", { name: /^Post/ }));
+    fireEvent.click(within(sheet).getByRole("button", { name: /^Post 1 thread and vote/ }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(post).toHaveBeenCalledWith(expect.anything(), [], [{ thread: 2, status: "fixed" }], "approve");
     expect(screen.getByRole("region", { name: "Threads tab" }).textContent).not.toContain("Resolved when you post.");
@@ -1299,7 +1299,7 @@ describe("the pull request inbox", () => {
     expect(tally()).toBe("Claude has 2 suggestions in this PR · N next suggestionYour review: 0 comments drafted");
     fireEvent.click(screen.getAllByRole("button", { name: /^Add to my review/ })[0] as HTMLElement);
     expect(tally()).toBe("Claude has 1 suggestion in this PR · N next suggestionYour review: 1 comment drafted");
-    expect(screen.getByRole("button", { name: /^Post 1 comment/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^Finish review/ }).textContent).toBe("Finish review1 draftCtrl⇧↵");
     const keys = [...document.querySelectorAll(".kd-pull-keys > span")].map((k) => k.textContent);
     expect(keys).toEqual([
       "V viewed",
@@ -1308,7 +1308,7 @@ describe("the pull request inbox", () => {
       "E edit",
       "X discard",
       "CtrlL ask Claude",
-      "Ctrl↵ post",
+      "Ctrl⇧↵ finish review",
       "Esc pull requests",
     ]);
     expect(document.body.textContent).not.toContain("⌘");
@@ -1420,7 +1420,7 @@ describe("the pull request inbox", () => {
     );
   });
 
-  it("votes from the header only open Post with that vote picked; nothing goes before Post", async () => {
+  it("finishes the review from one header button, whose ▾ opens it with a vote picked; nothing goes before Post", async () => {
     const post = vi.fn((..._: unknown[]) =>
       Promise.resolve<PostOutcome>({ posted: 0, settled: 0, error: null, unsure: false }),
     );
@@ -1444,27 +1444,55 @@ describe("the pull request inbox", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
     await screen.findByRole("article", { name: "src/pay.ts" });
-    const votes = screen.getByRole("group", { name: "Your vote" });
-    expect(
-      within(votes)
-        .getAllByRole("button")
-        .map((b) => b.textContent),
-    ).toEqual(["Approve", "Approve with suggestions", "Wait for author", "Reject"]);
-    fireEvent.click(within(votes).getByRole("button", { name: "Wait for author" }));
-    const sheet = await screen.findByRole("dialog", { name: "Post your review of !1" });
-    expect(
-      within(sheet)
-        .getByRole("radio", { name: /^Wait for author/ })
-        .getAttribute("aria-checked"),
-    ).toBe("true");
+    // One button where Post and the four votes were.
+    expect(screen.queryByRole("button", { name: "Approve" })).toBeNull();
+    expect(screen.getByRole("button", { name: /^Finish review/ }).textContent).toBe("Finish reviewCtrl⇧↵");
+    const labels = ["Approve", "Approve with suggestions", "Wait for author", "Reject"];
+    for (const label of labels) {
+      fireEvent.click(screen.getByRole("button", { name: "Finish with a vote" }));
+      const menu = await screen.findByRole("menu", { name: "Your vote" });
+      expect(
+        within(menu)
+          .getAllByRole("menuitem")
+          .map((i) => i.textContent),
+      ).toEqual(labels);
+      fireEvent.click(within(menu).getByRole("menuitem", { name: label }));
+      const sheet = await screen.findByRole("dialog", { name: "Finish review of !1" });
+      const picked = within(sheet)
+        .getAllByRole("radio")
+        .filter((r) => r.getAttribute("aria-checked") === "true");
+      expect(picked.map((r) => r.closest("label")?.querySelector(".kd-post-vote-label")?.textContent)).toEqual([label]);
+      fireEvent.click(within(sheet).getByRole("button", { name: /^Cancel/ }));
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    }
     expect(post).not.toHaveBeenCalled();
-    fireEvent.click(within(sheet).getByRole("button", { name: /^Post/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Finish with a vote" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Wait for author" }));
+    const sheet = await screen.findByRole("dialog", { name: "Finish review of !1" });
+    fireEvent.click(within(sheet).getByRole("button", { name: /^Post your vote/ }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(post).toHaveBeenCalledWith(expect.anything(), [], [], "wait");
-    // Post itself still picks no vote for you.
-    fireEvent.click(screen.getByRole("button", { name: /^Post your review/ }));
-    const again = await screen.findByRole("dialog", { name: "Post your review of !1" });
-    expect(within(again).getByRole("button", { name: /^Post/ }).hasAttribute("disabled")).toBe(true);
+    // The button itself picks no vote for you, and nor does ⇧⌘↵.
+    fireEvent.click(screen.getByRole("button", { name: /^Finish review/ }));
+    const again = await screen.findByRole("dialog", { name: "Finish review of !1" });
+    expect(
+      within(again)
+        .getByRole("button", { name: /^Post your vote/ })
+        .hasAttribute("disabled"),
+    ).toBe(true);
+    fireEvent.keyDown(again, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    fireEvent.keyDown(screen.getByRole("region", { name: "Review !1" }), {
+      key: "Enter",
+      ctrlKey: true,
+      shiftKey: true,
+    });
+    const keyed = await screen.findByRole("dialog", { name: "Finish review of !1" });
+    expect(
+      within(keyed)
+        .getAllByRole("radio")
+        .some((r) => r.getAttribute("aria-checked") === "true"),
+    ).toBe(false);
   });
 
   it("below 960px shows one column: the files and Ask Claude open over the diffs, and the threads sit in a sheet", async () => {
@@ -2080,7 +2108,7 @@ describe("posting a review", () => {
     fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
     await screen.findByRole("article", { name: "src/pay.ts" });
     fireEvent.keyDown(screen.getByRole("region", { name: "Review !1" }), { key: "Enter", metaKey: true });
-    return screen.findByRole("dialog", { name: "Post your review of !1" });
+    return screen.findByRole("dialog", { name: "Finish review of !1" });
   };
 
   it("sends this push's drafts with the vote you pick, none picked for you, and drops them once posted", async () => {
@@ -2099,7 +2127,7 @@ describe("posting a review", () => {
         .getAllByRole("radio")
         .some((r) => r.getAttribute("aria-checked") === "true"),
     ).toBe(false);
-    const send = within(sheet).getByRole("button", { name: /^Post/ });
+    const send = within(sheet).getByRole("button", { name: /^Post 1 comment and vote/ });
     expect((send as HTMLButtonElement).disabled).toBe(true);
 
     fireEvent.click(within(sheet).getByRole("radio", { name: /^Wait for author/ }));
@@ -2146,7 +2174,7 @@ describe("posting a review", () => {
     saved([{ line: 3, text: "Kept", head: "abc" }]);
     const sheet = await open(() => Promise.reject(new Error("Sign in to Azure DevOps first")));
     fireEvent.click(within(sheet).getByRole("radio", { name: /^Reject/ }));
-    fireEvent.click(within(sheet).getByRole("button", { name: /^Post/ }));
+    fireEvent.click(within(sheet).getByRole("button", { name: /^Post 1 comment and vote/ }));
     expect((await within(sheet).findByRole("alert")).textContent).toBe(
       "Nothing was posted: Sign in to Azure DevOps first",
     );
@@ -2190,11 +2218,11 @@ describe("posting a review", () => {
     expect(document.activeElement).toBe(screen.getByRole("region", { name: "Review !1" }));
 
     fireEvent.keyDown(screen.getByRole("region", { name: "Review !1" }), { key: "Enter", metaKey: true });
-    const sheet = await screen.findByRole("dialog", { name: "Post your review of !1" });
+    const sheet = await screen.findByRole("dialog", { name: "Finish review of !1" });
     expect(sheet.textContent).toContain("1 comment goes to Azure DevOps as replies in their threads, then your vote.");
     expect(sheet.textContent).toContain("reply on the pull request");
     fireEvent.click(within(sheet).getByRole("radio", { name: /^ApproveThe changes/ }));
-    fireEvent.click(within(sheet).getByRole("button", { name: /^Post/ }));
+    fireEvent.click(within(sheet).getByRole("button", { name: /^Post 1 comment and vote/ }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(post).toHaveBeenCalledWith(
       { organization: "contoso", repositoryId: "r-web-shop", id: 1 },
@@ -2237,10 +2265,85 @@ describe("posting a review", () => {
     const others = await screen.findByRole("region", { name: "Your other drafts" });
     expect(others.textContent).toContain("Reply in a thread that isn't shown");
     fireEvent.keyDown(screen.getByRole("region", { name: "Review !1" }), { key: "Enter", metaKey: true });
-    const sheet = await screen.findByRole("dialog", { name: "Post your review of !1" });
+    const sheet = await screen.findByRole("dialog", { name: "Finish review of !1" });
     expect(sheet.textContent).toContain(
       "Your vote goes to Azure DevOps, with no comments. 1 other draft stays, above the files.",
     );
+  });
+
+  it("lists every draft it sends at its top, and Remove drops one from the review", async () => {
+    saved([
+      { line: 3, text: "First", head: "abc" },
+      { line: 3, text: "Second", head: "abc" },
+    ]);
+    const sheet = await open(noPost);
+    expect(within(sheet).getByText("2 drafts")).toBeTruthy();
+    const rows = () =>
+      within(sheet)
+        .getAllByRole("listitem")
+        .map((r) => r.textContent);
+    expect(rows()).toEqual(["src/pay.ts:3FirstJumpRemove", "src/pay.ts:3SecondJumpRemove"]);
+    fireEvent.click(
+      within(within(sheet).getAllByRole("listitem")[0] as HTMLElement).getByRole("button", { name: "Remove" }),
+    );
+    expect(rows()).toEqual(["src/pay.ts:3SecondJumpRemove"]);
+    expect(within(sheet).getByRole("button", { name: /^Post 1 comment and vote/ })).toBeTruthy();
+    // Gone from the review, not only from the sheet, which stays open.
+    expect(screen.getByRole("dialog", { name: "Finish review of !1" })).toBe(sheet);
+    expect(screen.getByText("Your review: 1 comment drafted")).toBeTruthy();
+    expect(JSON.parse(localStorage.getItem("kladler.pullDrafts") ?? "{}")[key]).toEqual([
+      { path: "src/pay.ts", line: 3, removed: false, text: "Second", head: "abc" },
+    ]);
+  });
+
+  it("Jump closes the sheet and shows the draft at its line in Files, with its file focused", async () => {
+    // A pull request of its own: viewed marks last while the page does, and a viewed file shows no lines.
+    localStorage.setItem(
+      "kladler.pullDrafts",
+      JSON.stringify({
+        "contoso/r-web-shop/8": [{ path: "src/pay.ts", line: 3, removed: false, text: "Log the retry", head: "abc" }],
+      }),
+    );
+    const seen: Element[] = [];
+    const scrolled = vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(function (this: Element) {
+      seen.push(this);
+    });
+    render(
+      <PullsView
+        onReviewing={() => undefined}
+        inbox={synced([pull(8, "waiting")])}
+        now={NOW}
+        onSignIn={vi.fn()}
+        diff={() => Promise.resolve([changed])}
+        iterations={noIterations}
+        yours={noYours}
+        open={null}
+        onOpened={() => undefined}
+        pushRead={() => Promise.reject(new Error("No read"))}
+        ask={() => Promise.reject(new Error("No answer"))}
+        lines={noLines}
+        threads={noThreads}
+        post={noPost}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+    await screen.findByRole("article", { name: "src/pay.ts" });
+    // From another tab: Jump goes back to Files.
+    fireEvent.click(screen.getByRole("tab", { name: "Overview" }));
+    fireEvent.keyDown(screen.getByRole("region", { name: "Review !8" }), {
+      key: "Enter",
+      metaKey: true,
+      shiftKey: true,
+    });
+    const sheet = await screen.findByRole("dialog", { name: "Finish review of !8" });
+    fireEvent.click(within(sheet).getByRole("button", { name: "Jump" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(screen.getByRole("tab", { name: /^Files/ }).getAttribute("aria-selected")).toBe("true");
+    expect(seen.at(-1)?.getAttribute("aria-label")).toBe("Comment on line 3");
+    expect(scrolled.mock.lastCall).toEqual([{ block: "center" }]);
+    expect(document.activeElement).toBe(screen.getByRole("article", { name: "src/pay.ts" }));
+    expect(screen.getByText("Log the retry")).toBeTruthy();
+    scrolled.mockRestore();
   });
 });
 
