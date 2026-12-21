@@ -166,22 +166,22 @@ describe("SurfaceStore state snapshot and pinning", () => {
     expect(listener).toHaveBeenCalledTimes(1);
   });
 
-  it("moves a surface to the pinned dock and back with togglePin, but never an inline one", () => {
+  it("moves a surface to the pinned dock and back, but never an inline one", () => {
     const store = storeWith(surface("a", "stage", 1), surface("b", "stage", 2), surface("c", "inline", 3));
     expect(store.getSnapshot().activeId).toBe("a");
 
-    store.togglePin("a");
+    store.pin("a");
     expect(store.getSnapshot()).toMatchObject({ activeId: "b", activePinnedId: "a" });
     expect(ids(store.getSnapshot().pinned)).toEqual(["a"]);
     expect(ids(store.getSnapshot().stage)).toEqual(["b"]);
 
-    store.togglePin("a");
+    store.unpin("a");
     expect(store.getSnapshot()).toMatchObject({ activeId: "a", activePinnedId: null });
     expect(ids(store.getSnapshot().stage)).toEqual(["a", "b"]);
 
     const listener = vi.fn();
     store.subscribe(listener);
-    store.togglePin("c");
+    store.pin("c");
     expect(listener).not.toHaveBeenCalled();
     expect(ids(store.getSnapshot().pinned)).toEqual([]);
     expect(ids(store.getSnapshot().inline)).toEqual(["c"]);
@@ -707,7 +707,7 @@ describe("SurfaceStage, InlineSurfaceList, and the session view", () => {
     expect(pane.scrollTop).toBe(180);
   });
 
-  it("auto-docks slot=pane alongside primary stage and supports pin, unpin, collapse, and toggle-pin command", () => {
+  it("auto-docks slot=pane alongside primary stage and supports pin, unpin and collapse", () => {
     const store = new SurfaceStore();
     const monitor = makeItem(
       `surface "ci-pane" title="CI Monitor" slot=pane wait=false { text "4 of 5 checks" }`,

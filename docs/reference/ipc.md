@@ -64,6 +64,7 @@ sending to the page, which listens with `on`.
 | Channel | Kind | Bridge | Does |
 | --- | --- | --- | --- |
 | `review:diff` | ask | `review.diff(sessionId, scope)` | A session's changes in one scope. |
+| `review:changed` | ask | `review.changed(sessionId)` | The files a session has changed since it started, without their diffs, for a mockup's Review changes. |
 | `review:done` | ask | `review.reviewed(sessionId)` | Moves Since my review to now. |
 | `review:lines` | ask | `review.lines(sessionId, blob)` | A file's lines, for the unchanged lines between hunks. |
 | `review:revert` | ask | `review.revert(sessionId, path, hunk)` | Takes one hunk back out of a file. |

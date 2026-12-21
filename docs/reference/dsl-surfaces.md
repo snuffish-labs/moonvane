@@ -59,7 +59,7 @@ Every primitive accepts the universal modifiers `id`, `gap` (`none`, `xs`, `sm`,
 | --- | --- | --- |
 | `surface` | `title`, `slot` (`stage`, `inline`, `pane`), `wait`, `replaces` | Root node. `replaces` links to a previous surface id to enable the `Previous`, `Current` and `Diff` switcher, and carries over the user's last reply to it (see [Revisions](#slots-persistence-and-replies)). |
 | `state` | freeform key/value pairs | Declares default `$ui.*` state owned by the renderer. |
-| `tokens` | freeform `--token "value"` entries | Scoped Mocka CSS variable overrides on the surface root. |
+| `tokens` | freeform `--token "value"` entries, one value each | Scoped Mocka CSS variable overrides on the surface root. |
 | `when` | `expr` | Renders children when `expr` evaluates truthy against `$data`, `$ui`, `$item` and `$index`. |
 | `each` | `in`, `from`, `empty`, `limit` | Repeats children over an array (capped at 500 items), binding `$item` and `$index` per iteration. A comment on a node inside it names the item by its `$index`: `@id[1]`, or `@id[0][2]` inside nested loops. |
 | `recommend` | `choice`, `confidence` (`high`, `medium`, `low`), `why`, `cost` | Leaf. Recommendation banner; `⇧R` accepts the recommended choice on blocking surfaces. |
@@ -127,8 +127,9 @@ broker.
   pills once resolved.
 - **Pinned dock.** A `slot=pane` surface docks in `PinnedSurfaceDock`, under the primary stage surface, so a monitor
   stays in view while Claude asks something else. With no stage surface open, the pinned surface takes the whole
-  stage. Pin, in a stage surface's header, docks it; Unpin moves it back to the stage tabs, and the ⌘K command Pin or
-  unpin active surface does either. `SurfaceStore` (`src/renderer/session/surface-store.ts`) remembers the user's
+  stage. Pin, in a stage surface's header, docks it; Unpin moves it back to the stage tabs. In ⌘K,
+  Pin active surface docks the surface the stage shows and Unpin pinned surface moves back the one the dock shows, so
+  each works while both are open. `SurfaceStore` (`src/renderer/session/surface-store.ts`) remembers the user's
   choice for as long as the surface is open. Collapse folds the dock to its header. While it is expanded, a divider
   between the two drags, or moves a twentieth with ↑ and ↓ when focused, and stays between 15% and 85%; the stage
   and the dock then scroll on their own. In a session view narrower than 780px the divider goes and the stage scrolls
@@ -161,7 +162,10 @@ broker.
   (override with `MOONVANE_SURFACES_DIR`, `packages/core/src/surfaces/history-store.ts`). Reopening a session rehydrates
   closed surface history; History (`src/renderer/history/HistoryView.tsx`) replays recorded surfaces in read-only mode.
 - **Source links.** `source="src/App.tsx:12"` on a `frame` or `part` names the file it mocks up, as a literal path. The
-  frame or part shows the file name at its top; a click opens it as `open-file` does. History only names it. When the
+  frame or part shows the file name at its top; a click opens it as `open-file` does. History only names it. Once
+  the session has changed that file, Review changes beside it opens Review on Whole session at the file's diff
+  (`src/renderer/session/source-review.ts`). The session's changed files are read for this (`review:changed`) when a
+  surface with a source opens or closes, and when a turn starts or ends. When the
   user edits copy, comments, mixes a part or changes a token, `sourcesOf` (`packages/dsl/src/source.ts`) adds a
   `source @id "path"` line to the reply for each node changed, with the nearest `source` at or above it. A mixed part
   names both the picked option's own and the one mixed in. A token change names each frame that has one, leaving out
@@ -170,7 +174,11 @@ broker.
   block carrying `pick`, `mix`, `field`, `edit @id "old" -> "new"`, `pin`, `comment @id "..."`,
   `comment @id:start-end "..."`, `token --name "value"`, `source @id "path"`, `action` and `note`. Matrix scores are
   `score option.criterion=n`. When the option or criterion isn't a plain name, such as one with a space or an option
-  id with a dot, that score gets its own line with both quoted: `score "a" "Ease of use" 3`. A comment or copy edit
+  id with a dot, that score gets its own line with both quoted: `score "a" "Ease of use" 3`. A mix part that isn't a
+  plain name does the same (`mix "Side bar" "a"`), a token name is quoted (`token "true" "8px"`), and a node id is
+  quoted without its `@` after `edit`, `comment` and `source` (`comment "a.Side bar" "..."`). A surface can name an
+  option, a part or an `id` anything, but a token name can't hold a space, so a `tokens` entry without exactly one
+  value is rejected (`invalid-token`). `parseReply` still reads the unquoted lines older replies stored. A comment or copy edit
   target inside `each` adds the item's `$index` after the id, such as `comment @snippet[1]:4-6 "..."` or
   `edit @label[1] "Beta" -> "Gamma"`, so every item has its own target and an edit changes only its item. The index
   is the item's place in the data when the reply is sent: when a `surface_patch` changes the data, a draft

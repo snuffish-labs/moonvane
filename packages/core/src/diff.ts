@@ -166,11 +166,16 @@ export async function diffSince(cwd: string, base: string): Promise<FileDiff[]> 
   );
 }
 
+/** The top of `cwd`'s repository, where a diff's paths start. */
+export async function repoRoot(cwd: string): Promise<string> {
+  return join(cwd, (await git(cwd, ["rev-parse", "--show-cdup"])).trim());
+}
+
 /** `files` with what the `.gitattributes` in `cwd`'s repository say of `linguist-generated`, where they say anything. */
 export async function withGenerated(cwd: string, files: FileDiff[]): Promise<FileDiff[]> {
   if (files.length === 0) return files;
   // A diff's paths start at the repository's root, and check-attr reads paths from the folder it runs in.
-  const root = join(cwd, (await git(cwd, ["rev-parse", "--show-cdup"])).trim());
+  const root = await repoRoot(cwd);
   const paths = files.map((f) => `${f.path}\0`).join("");
   const out = (await git(root, ["check-attr", "-z", "--stdin", "linguist-generated"], undefined, paths)).split("\0");
   const said = new Map<string, boolean>();

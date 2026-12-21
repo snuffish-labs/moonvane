@@ -12,6 +12,8 @@ const reply = vi.hoisted(() => ({
 }));
 const mounts = vi.hoisted(() => ({
   chats: new Map<string, (props: object) => { props: { onReview: () => void } }>(),
+  /** Each view's way to its Review tab, by session: a mockup's Review changes gives the file. */
+  reviews: new Map<string, (path?: string) => void>(),
   live: [] as string[],
   log: [] as string[],
   visible: new Map<string, boolean>(),
@@ -61,7 +63,10 @@ vi.mock("../src/renderer/session/mount-session-view.js", () => ({
     _el: HTMLElement,
     session: { id: string },
     chat: (props: object) => { props: { onReview: () => void } },
+    _starting: unknown,
+    onReview: (path?: string) => void,
   ) {
+    mounts.reviews.set(session.id, onReview);
     mounts.chats.set(session.id, chat);
     mounts.live.push(session.id);
     mounts.log.push(`mount ${session.id}`);
@@ -275,12 +280,16 @@ describe("SessionViews", () => {
     const views = new SessionViews();
     views.attach(document.createElement("main"));
     views.sync([info("1", "running"), info("2", "running")]);
-    const asked: string[] = [];
-    views.onReview((id) => asked.push(id));
+    const asked: (string | undefined)[][] = [];
+    views.onReview((id, path) => asked.push([id, path]));
     views.show("2");
     await flush();
     mounts.chats.get("2")?.({}).props.onReview();
-    expect(asked).toEqual(["2"]);
+    mounts.reviews.get("2")?.("src/a.ts");
+    expect(asked).toEqual([
+      ["2", undefined],
+      ["2", "src/a.ts"],
+    ]);
   });
 
   it("only calls show() on views whose visibility changed when switching across many mounted sessions", async () => {

@@ -158,6 +158,7 @@ export function installBridge(data: BridgeData): void {
     },
     review: {
       diff: async () => diffs,
+      changed: async () => [],
       reviewed: async () => {},
       lines: async () => [],
       revert: refused,
