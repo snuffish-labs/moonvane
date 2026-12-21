@@ -86,4 +86,33 @@ describe("docProblems", () => {
       'docs/run.md:7: "simply" is filler (docs/style.md)',
     ]);
   });
+
+  it("reports two decision records with one number, and a record the index lists twice", () => {
+    const root = repo({
+      "package.json": pkg,
+      "docs/decisions/README.md":
+        "# Decisions\n\n| [0001](0001-a.md) |\n| [0002](0002-b.md) |\n| [0002](0002-c.md) |\n| [0001](0001-a.md) |\n\nSee [0001](0001-a.md).\n",
+      "docs/decisions/0001-a.md": "# 0001\n",
+      "docs/decisions/0002-b.md": "# 0002\n",
+      "docs/decisions/0002-c.md": "# 0002\n",
+    });
+    const files = [
+      "docs/decisions/README.md",
+      "docs/decisions/0001-a.md",
+      "docs/decisions/0002-b.md",
+      "docs/decisions/0002-c.md",
+    ];
+    expect(docProblems(root, files, ["package.json"])).toEqual([
+      "docs/decisions: 0002-b.md and 0002-c.md share 0002; renumber the newer one",
+      "docs/decisions/README.md: lists 0001-a.md more than once",
+    ]);
+  });
+
+  it("reports a list item with no blank line before it in a page most PRs edit, outside code", () => {
+    const plan = "# Plan\n\n## M1\n\n- ✓ one\n  more of one\n- two\n\n- three\n\n```md\n- a\n- b\n```\n";
+    const root = repo({ "package.json": pkg, "docs/design/plan.md": plan, "docs/other.md": plan });
+    expect(docProblems(root, ["docs/design/plan.md", "docs/other.md"], ["package.json"])).toEqual([
+      "docs/design/plan.md:7: put a blank line before this item, so an edit beside it merges cleanly",
+    ]);
+  });
 });

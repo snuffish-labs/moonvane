@@ -45,9 +45,11 @@ the end of the [design base](../design/README.md#decisions-log) instead. How to 
 | [0036. CI measures test coverage and fails under a floor per suite](0036-test-coverage-floors.md) | Accepted | 2026-12-21 |
 | [0037. Generated files fold out of a review and leave its viewed count](0037-generated-files.md) | Accepted | 2026-12-21 |
 | [0038. Klådler is renamed MoonVane](0038-rename-to-moonvane.md) | Accepted | 2026-12-21 |
+| [0039. The pages every PR edits are shaped so parallel PRs merge cleanly](0039-merge-friendly-docs.md) | Accepted | 2026-12-21 |
 
 ## Adding a record
 
 Take the next number, copy the shape of the latest record (Status, Date, then Context, Decision and Consequences),
 add a row here, and link the record from the pages it changes. `npm run lint:docs` fails if a record is missing
-from this table.
+from this table, if two records share a number, or if a record is listed twice. When `main` already took your number,
+take the next free one ([0039](0039-merge-friendly-docs.md)).

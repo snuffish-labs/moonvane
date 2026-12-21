@@ -36,6 +36,8 @@ flowchart TD
    side-by-side, against the board and `DESIGN.md`. Say in the PR what each found and what you changed.
 8. **Mark it ready and turn on auto-merge.** GitHub squash-merges it once the `check` job is green; nothing merges
    red, since `main` is protected. The agent keeps it mergeable: it merges `main` in and fixes conflicts and failures.
+   The shared pages are shaped so that this rarely conflicts, and the docs check catches a clash of decision numbers
+   ([*Keeping parallel PRs mergeable*](../AGENTS.md#keeping-parallel-prs-mergeable)).
    Snuffish merges by hand only the exceptions in `AGENTS.md`: repository settings (CI permissions and secrets
    included) or a decision not made yet.
 

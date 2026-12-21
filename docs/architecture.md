@@ -48,31 +48,50 @@ and Electron ends them when the app quits.
 
 ## Pieces
 
-Each row is one concern, the files that own it, and the section below that explains it.
+Each item is one concern, the files that own it, and the section below that explains it. A blank line parts the
+items, so two PRs that change neighbouring pieces merge cleanly ([decision 0039](decisions/0039-merge-friendly-docs.md)).
 
-| Part | Files | Job |
-| --- | --- | --- |
-| Sessions | `src/sessions.ts`, `src/session-pool.ts`, `src/workspace-store.ts`, `src/shell.ts` | Start, stop, restart and bring back session hosts in a shared `utilityProcess`. [Sessions](#sessions) |
-| Workspaces | `src/workspaces.ts`, `src/workspace-store.ts` | The sidebar's rows: each a layout of panes and tabs, kept across launches. [Sessions](#sessions) |
-| Session port | `src/main-sessions.ts` (`serveSessions`), `src/preload.cts`; `packages/core/src/session/host-port.ts` | Connect the window to a session's host and serve session, workspace, folder, history, review, plan and handoff IPC. [The session port](#the-session-port) |
-| Page | `src/renderer`, `src/main-windows.ts` (`servePage`) | Draw the window: chrome, chat, native DSL surfaces (`src/renderer/surface`, `src/renderer/session`), views and sheets. [The window](#the-window) |
-| Window | `src/main-windows.ts` (`createWindow`), `src/preload.cts`, `src/preload-settings.cts`, `src/preload-panel.cts`, `src/shell.ts`, `src/context-menu.ts` | Isolation, per-window minimal preloads, navigation and permission rules for every window, tray and Answer panel, Settings window, app menu and the native right-click menu. [The window](#the-window) |
-| Cards and Needs you | `src/needs-you.ts`, `src/cards.ts` | One queue of every session's cards and blocking DSL surfaces; answers, undo and the Earlier list. [Needs you](#needs-you) |
-| Notifications | `src/alerts.ts`, `src/settings.ts`, `src/preload-panel.cts` | Notifications, quiet hours, the Dock badge and icon, and the menu-bar ring and answer panel. [Alerts](#alerts) |
-| Review | `src/review.ts`; core's `diff.ts` | What Claude changed, from git snapshots. [Review](#review) |
-| Plan runs and handoffs | `src/plans.ts` (`Plans`), `src/handoffs.ts`, `src/phase-checks.ts`; core's `plan.ts`, `handoff.ts`, `read-only.ts` | Run a plan one phase per session, watch plan files, check each ended phase, write and start handoffs, and list past runs. [Plans and handoffs](#plans-and-handoffs) |
-| History | `src/sessions.ts` (`reopen`, `continueFrom`), `src/renderer/history`; core's `history.ts` | List, search, reopen and archive past sessions. [History](#history) |
-| Settings | `src/main-settings.ts`, `src/preload-settings.cts`, `src/settings.ts`, `src/claude-settings.ts`, `src/claude-token.ts`, `src/key-map.ts`, `src/renderer/settings` | Klådler's settings, Claude Code's settings, the encrypted Claude subscription token, the key map and per-window look. [Settings](#settings) |
-| Spend | `src/spend.ts` | Dollars spent per day, for the usage popover. [Settings](#settings) |
-| Azure DevOps | `packages/azure-devops` (`AzureDevOps` in `azure-devops.ts`), `src/main.ts` (`devOps`), `src/main-pulls.ts` (`servePulls`) | Sign-in, sync, the PR inbox, each pull request's diffs, threads, posting and fix branch, and Claude's reads of it, by pull key; new reviewer comments on your own pull requests (`comments.ts`). [Azure DevOps](#azure-devops) |
-| PR clones | `packages/azure-devops/src/pull-clones.ts` | A local clone per teammate's repository; worktrees and fix branches. [PR clones](#pr-clones) |
-| Claude on pull requests | `packages/azure-devops` (`AzureDevOps`, `first-read.ts`, `pull-ask.ts`, `first-reads.ts`); core's `host-ask.ts`, `read-only.ts` | First reads, questions, push reads and next steps. [Claude on pull requests](#claude-on-pull-requests) |
-| Logs | `src/log.ts`, `src/diagnostics.ts`, `src/error-banner.ts` | One log per process, error ids, non-modal runtime error banners and Copy diagnostics. [Logs and feedback](#logs-and-feedback) |
-| Feedback | `src/feedback.ts`, `src/feedback-issue.ts`, `src/renderer/feedback` | Marked-up screenshots saved and filed as issues. [Logs and feedback](#logs-and-feedback) |
-| App IPC | `src/main-pulls.ts` (`servePulls`, `serveDevOps`, `serveClaudeAccount`, `serveUsage`, `serveErrors`, `serveFeedback`, `serveNeedsYou`, `serveSettings`) | Main-process IPC handlers and edge payload checks for pull requests, Azure DevOps and Claude accounts, usage, error banners, feedback, Needs you and Settings. [Azure DevOps](#azure-devops) |
-| Surface DSL | `packages/dsl` (`@moonvane/dsl`) | Indentation-based DSL lexer, parser, typed AST, schema validator, patch engine and reply serializer. [Core and features](#core-and-features) |
-| Core | `packages/core` (`@moonvane/core`) | The Claude Code session host, `SessionHub`, AG-UI surface broker/feature, Agent SDK bridge and read-only host. [Core and features](#core-and-features) |
-| Feature contract | `packages/core/src/feature.ts`, `packages/core/src/surfaces/feature.ts` | What a feature adds to a session (in-process MCP tools, hooks and system prompt). [Core and features](#core-and-features) |
+- **Sessions.** `src/sessions.ts`, `src/session-pool.ts`, `src/workspace-store.ts`, `src/shell.ts`. Start, stop, restart and bring back session hosts in a shared `utilityProcess`. [Sessions](#sessions)
+
+- **Workspaces.** `src/workspaces.ts`, `src/workspace-store.ts`. The sidebar's rows: each a layout of panes and tabs, kept across launches. [Sessions](#sessions)
+
+- **Session port.** `src/main-sessions.ts` (`serveSessions`), `src/preload.cts`; `packages/core/src/session/host-port.ts`. Connect the window to a session's host and serve session, workspace, folder, history, review, plan and handoff IPC. [The session port](#the-session-port)
+
+- **Page.** `src/renderer`, `src/main-windows.ts` (`servePage`). Draw the window: chrome, chat, native DSL surfaces (`src/renderer/surface`, `src/renderer/session`), views and sheets. [The window](#the-window)
+
+- **Window.** `src/main-windows.ts` (`createWindow`), `src/preload.cts`, `src/preload-settings.cts`, `src/preload-panel.cts`, `src/shell.ts`, `src/context-menu.ts`. Isolation, per-window minimal preloads, navigation and permission rules for every window, tray and Answer panel, Settings window, app menu and the native right-click menu. [The window](#the-window)
+
+- **Cards and Needs you.** `src/needs-you.ts`, `src/cards.ts`. One queue of every session's cards and blocking DSL surfaces; answers, undo and the Earlier list. [Needs you](#needs-you)
+
+- **Notifications.** `src/alerts.ts`, `src/settings.ts`, `src/preload-panel.cts`. Notifications, quiet hours, the Dock badge and icon, and the menu-bar ring and answer panel. [Alerts](#alerts)
+
+- **Review.** `src/review.ts`; core's `diff.ts`. What Claude changed, from git snapshots. [Review](#review)
+
+- **Plan runs and handoffs.** `src/plans.ts` (`Plans`), `src/handoffs.ts`, `src/phase-checks.ts`; core's `plan.ts`, `handoff.ts`, `read-only.ts`. Run a plan one phase per session, watch plan files, check each ended phase, write and start handoffs, and list past runs. [Plans and handoffs](#plans-and-handoffs)
+
+- **History.** `src/sessions.ts` (`reopen`, `continueFrom`), `src/renderer/history`; core's `history.ts`. List, search, reopen and archive past sessions. [History](#history)
+
+- **Settings.** `src/main-settings.ts`, `src/preload-settings.cts`, `src/settings.ts`, `src/claude-settings.ts`, `src/claude-token.ts`, `src/key-map.ts`, `src/renderer/settings`. Klådler's settings, Claude Code's settings, the encrypted Claude subscription token, the key map and per-window look. [Settings](#settings)
+
+- **Spend.** `src/spend.ts`. Dollars spent per day, for the usage popover. [Settings](#settings)
+
+- **Azure DevOps.** `packages/azure-devops` (`AzureDevOps` in `azure-devops.ts`), `src/main.ts` (`devOps`), `src/main-pulls.ts` (`servePulls`). Sign-in, sync, the PR inbox, each pull request's diffs, threads, posting and fix branch, and Claude's reads of it, by pull key; new reviewer comments on your own pull requests (`comments.ts`). [Azure DevOps](#azure-devops)
+
+- **PR clones.** `packages/azure-devops/src/pull-clones.ts`. A local clone per teammate's repository; worktrees and fix branches. [PR clones](#pr-clones)
+
+- **Claude on pull requests.** `packages/azure-devops` (`AzureDevOps`, `first-read.ts`, `pull-ask.ts`, `first-reads.ts`); core's `host-ask.ts`, `read-only.ts`. First reads, questions, push reads and next steps. [Claude on pull requests](#claude-on-pull-requests)
+
+- **Logs.** `src/log.ts`, `src/diagnostics.ts`, `src/error-banner.ts`. One log per process, error ids, non-modal runtime error banners and Copy diagnostics. [Logs and feedback](#logs-and-feedback)
+
+- **Feedback.** `src/feedback.ts`, `src/feedback-issue.ts`, `src/renderer/feedback`. Marked-up screenshots saved and filed as issues. [Logs and feedback](#logs-and-feedback)
+
+- **App IPC.** `src/main-pulls.ts` (`servePulls`, `serveDevOps`, `serveClaudeAccount`, `serveUsage`, `serveErrors`, `serveFeedback`, `serveNeedsYou`, `serveSettings`). Main-process IPC handlers and edge payload checks for pull requests, Azure DevOps and Claude accounts, usage, error banners, feedback, Needs you and Settings. [Azure DevOps](#azure-devops)
+
+- **Surface DSL.** `packages/dsl` (`@moonvane/dsl`). Indentation-based DSL lexer, parser, typed AST, schema validator, patch engine and reply serializer. [Core and features](#core-and-features)
+
+- **Core.** `packages/core` (`@moonvane/core`). The Claude Code session host, `SessionHub`, AG-UI surface broker/feature, Agent SDK bridge and read-only host. [Core and features](#core-and-features)
+
+- **Feature contract.** `packages/core/src/feature.ts`, `packages/core/src/surfaces/feature.ts`. What a feature adds to a session (in-process MCP tools, hooks and system prompt). [Core and features](#core-and-features)
 
 ## Sessions
 
@@ -229,14 +248,18 @@ narrow adapter from main:
   most four. Clicking opens the window (or Needs you for a PR comment); `Alerts` tracks card and comment notifications
   together, closing a card's notice when it leaves or enters the outbox, a comment's notice once its pull request is
   seen, and every notice on main-window focus or quit.
+
 - **Dock.** One waiting count (cards plus PR comments) drives the badge, the Dock icon and the Status ring. The Dock
   icon shows the most urgent state: waiting, then done (a turn ended while no Klådler window was focused), then
   working. The Dock bounces once when the waiting count moves from zero while the main window is out of sight.
+
 - **Menu bar.** The Spark shows the waiting count and a menu that answers a card as its notification would, or opens
   the answer panel. The panel gets only the queue and answering, and main pre-creates it at load only when Status ring
   is on.
+
 - **Sound and quiet hours.** The chime plays in place of the system sound when Settings says so; it is made with Web
   Audio, with no sound file. Inside quiet hours (`QUIET_HOURS` in `src/settings.ts`) only the badge changes.
+
 - **⌥⌘J.** Held system-wide with `globalShortcut` while it is on in Settings › Keyboard; it brings the window forward
   on the next card.
 
@@ -429,10 +452,13 @@ settings through `readSettings()` at each read, and drops the queued first reads
   in `first-reads.json`; a failed one isn't tried again for that head until a restart. No sync reads your own pull
   requests: opening the review of one asks for its read (`pulls:read`), next in line, and it is read again at each
   push until sign-out or a restart.
+
 - **Ask Claude about this PR.** One query that answers from the code and may suggest a comment on a line. The window
   shows the suggestion as a draft only you see.
+
 - **Read a push.** What a push changed against an earlier one, and whether it answers each open thread, with a reply
   you could post. Kept in memory per pull request and range.
+
 - **Next steps on your pull request.** A step per reviewer thread (fix, one-line, answer or push back), with a draft
   reply for the last two. Asked again when the head or a thread's comment count changes.
 
@@ -506,4 +532,5 @@ auto-update yet.
 - **Notifications on a Mac.** An unsigned build from `npm start` gets none: `Notification` fails with
   `UNErrorDomain` error 1, and the Dock badge and bounce stand in. The packaged app is ad-hoc signed as
   `com.snuffish.kladler`, which should fix that; its notification buttons are not yet checked on a Mac.
+
 - **Back to CLI** hands the session to a terminal; Klådler could pass `--return-to desktop` or its own target.

@@ -1,7 +1,8 @@
 // Fails when the docs point at something that isn't there: a relative link to a missing file, a `#heading` no page
 // has, or an `npm run` script no package.json defines; or when a folder's README.md leaves out a page beside it, so
-// an index can't fall behind; or on an em-dash or a filler word that docs/style.md rules out (decision 0015). Prints
-// one line per problem.
+// an index can't fall behind; or on an em-dash or a filler word that docs/style.md rules out (decision 0015); or on
+// what makes parallel PRs collide: two decision records with one number, a record the index lists twice, or list
+// items with no blank line between them in the pages most PRs edit (decision 0039). Prints one line per problem.
 
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, statSync } from "node:fs";
@@ -109,6 +110,42 @@ function indexProblems(root: string, files: readonly string[]): string[] {
     });
 }
 
+/** Two PRs can each take the next free number, and a union merge of the index can leave a row in twice. */
+function decisionProblems(root: string, files: readonly string[]): string[] {
+  const byNumber = new Map<string, string[]>();
+  for (const file of files) {
+    const number = /^docs\/decisions\/(\d{4})-/.exec(file)?.[1];
+    if (number) byNumber.set(number, [...(byNumber.get(number) ?? []), basename(file)]);
+  }
+  const shared = [...byNumber]
+    .filter(([, pages]) => pages.length > 1)
+    .map(([number, pages]) => `docs/decisions: ${pages.join(" and ")} share ${number}; renumber the newer one`);
+  if (!files.includes("docs/decisions/README.md")) return shared;
+  const counts = new Map<string, number>();
+  const rows = withoutCode(readFileSync(join(root, "docs/decisions/README.md"), "utf8")).match(/^\|.*$/gm) ?? [];
+  for (const row of rows) {
+    const page = /\]\((\d{4}-[^)#\s]+\.md)\)/.exec(row)?.[1];
+    if (page) counts.set(page, (counts.get(page) ?? 0) + 1);
+  }
+  const twice = [...counts]
+    .filter(([, count]) => count > 1)
+    .map(([page]) => `docs/decisions/README.md: lists ${page} more than once`);
+  return [...shared, ...twice];
+}
+
+/** The pages most PRs edit: plan ticks, the design base's views and architecture's pieces. */
+const SHARED_LISTS = new Set(["docs/design/plan.md", "docs/design/README.md", "docs/architecture.md"]);
+
+/** Git can't merge edits to touching lines, so edits to neighbouring items conflict unless a blank line parts them. */
+function listProblems(file: string, markdown: string): string[] {
+  const lines = withoutFences(markdown).split("\n");
+  return lines.flatMap((line, i) =>
+    i > 0 && /^\s*[-*+] /.test(line) && (lines[i - 1] ?? "").trim() !== ""
+      ? [`${file}:${i + 1}: put a blank line before this item, so an edit beside it merges cleanly`]
+      : [],
+  );
+}
+
 /** Problems in `files` (Markdown, relative to `root`), checked against the scripts in `packageFiles`. */
 export function docProblems(root: string, files: readonly string[], packageFiles: readonly string[]): string[] {
   const scripts = scriptNames(root, packageFiles);
@@ -125,9 +162,10 @@ export function docProblems(root: string, files: readonly string[], packageFiles
       ...scriptProblems(file, markdown, scripts),
       // vc's docs follow vc's own style until its code moves into Klådler's core, as in .markdownlint-cli2.jsonc.
       ...(file.startsWith("packages/vc/") ? [] : proseProblems(file, markdown)),
+      ...(SHARED_LISTS.has(file) ? listProblems(file, markdown) : []),
     ];
   });
-  return [...pageProblems, ...indexProblems(root, files)];
+  return [...pageProblems, ...indexProblems(root, files), ...decisionProblems(root, files)];
 }
 
 if (import.meta.main) {
