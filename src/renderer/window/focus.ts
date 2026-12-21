@@ -31,7 +31,8 @@ const idle = (main: HTMLElement) =>
 
 /**
  * Moves focus into the shown view whenever `shown` changes: its target, or the main region until a target that is
- * drawn late (rows read from disk) appears. A focus the user moves meanwhile wins, and so does an open sheet.
+ * drawn late (rows read from disk, a session's message box) appears. A focus the user moves meanwhile wins, and so do
+ * an open sheet and an Esc pressed meanwhile.
  */
 export function useViewFocus(main: RefObject<HTMLElement | null>, shown: string): void {
   // biome-ignore lint/correctness/useExhaustiveDependencies: `shown` is the trigger: focus moves each time the view changes.
@@ -44,15 +45,20 @@ export function useViewFocus(main: RefObject<HTMLElement | null>, shown: string)
     const late = new MutationObserver(() => {
       const found = targetIn(region);
       if (!found) return;
-      late.disconnect();
+      stop();
       if (idle(region)) found.focus();
     });
-    late.observe(region, { childList: true, subtree: true, attributes: true, attributeFilter: ["hidden"] });
-    const stop = setTimeout(() => late.disconnect(), LATE_MS);
-    return () => {
+    // Esc before the target is drawn means stay in normal mode: a message box drawn after it would type the next `?`.
+    const onEsc = (e: KeyboardEvent) => e.key === "Escape" && stop();
+    const timer = setTimeout(() => stop(), LATE_MS);
+    const stop = () => {
       late.disconnect();
-      clearTimeout(stop);
+      clearTimeout(timer);
+      window.removeEventListener("keydown", onEsc);
     };
+    late.observe(region, { childList: true, subtree: true, attributes: true, attributeFilter: ["hidden"] });
+    window.addEventListener("keydown", onEsc);
+    return stop;
   }, [main, shown]);
 }
 
