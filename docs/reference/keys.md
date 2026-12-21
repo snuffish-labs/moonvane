@@ -96,6 +96,7 @@ and `⌘K` and `:` expose active-surface commands (`:stage`, `:surface-next`, `:
 | Keys | Does |
 | --- | --- |
 | V | Mark the file viewed |
+| W | Wrap the file's diff lines, or unwrap them |
 | ⌘↵ | Approve the changes |
 | ⇧⌘↵ | Request changes |
 

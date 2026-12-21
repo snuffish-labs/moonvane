@@ -36,7 +36,8 @@ Untracked files count, and your own staging is left alone ([decision 0009](../de
 
 1. Go through the file list. It counts how many you have viewed.
 2. Press V to mark a file viewed. It folds to its header.
-3. Switch between **Unified** and **Split** to read the diff one way or side by side.
+3. Switch between **Unified** and **Split** to read the diff one way or side by side. Long lines wrap at the pane's
+   edge; press W in a file, or its **Wrap**, to unwrap it and scroll sideways instead.
 4. Press **Show _n_ unchanged lines** between hunks for more context.
 5. Press **Open in Antigravity** on a file's header to open it in Antigravity at its first change.
 6. Right-click a file in the list, or focus it and press ⇧F10, for **Open in editor**, **Copy path** and **Mark
