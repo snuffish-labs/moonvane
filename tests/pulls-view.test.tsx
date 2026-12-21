@@ -1362,6 +1362,10 @@ describe("the pull request inbox", () => {
     ]);
     act(() => screen.getByRole("button", { name: /^Add to my review/ }).focus());
     expect(foot()).toEqual(["A add", "E edit", "X discard", "N next", "? all keys"]);
+    // X takes the card away with the focus in it: the foot goes back to the diffs' keys.
+    fireEvent.keyDown(screen.getByRole("button", { name: /^Add to my review/ }), { key: "x" });
+    expect(foot()[0]).toBe("V viewed");
+    expect(screen.queryByRole("button", { name: /^Add to my review/ })).toBeNull();
     act(() => screen.getByRole("button", { name: "Comment on line 3" }).focus());
     expect(foot()).toEqual(["↵ comment", "V viewed", "N next suggestion", "CtrlL ask Claude", "? all keys"]);
     const row = within(screen.getByRole("navigation", { name: "Changed files" })).getByRole("button", {

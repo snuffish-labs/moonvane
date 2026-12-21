@@ -350,6 +350,10 @@ export function PullReview({
   const [posting, setPosting] = useState<Posting | null>(null);
   // What has the focus, for the keys the foot lists on Files.
   const [focusOn, setFocusOn] = useState<FocusOn>("diffs");
+  // A card that A or X took away leaves the focus on the page, and no focus event says so: checked after each draw.
+  useEffect(() => {
+    if (focusOn !== "diffs" && !root.current?.contains(document.activeElement)) setFocusOn("diffs");
+  });
   // A draft Finish review's Jump asked for, shown once Files draws it.
   const [jumping, setJumping] = useState<PostComment | PostSettle | null>(null);
   // The review's tab (board PRD-Threads): the files, or every thread in one list.
