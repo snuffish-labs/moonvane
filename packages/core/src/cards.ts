@@ -195,20 +195,23 @@ export class CardBroker {
   }
 
   /**
-   * Bare start: ask once before project hooks and settings load, showing what they are. Cancel counts as "no".
-   * `remember`: the user asked not to be asked again for this folder while its settings stay the same.
+   * Bare start: ask once before project hooks and settings load, showing what they are, and resolve with whether the
+   * folder is trusted. Cancel counts as "no". `onRemember`: the user asked not to be asked again for this folder while
+   * its settings stay the same.
    */
-  askTrust(cwd: string, settings: FolderSettings): Promise<{ trusted: boolean; remember: boolean }> {
+  askTrust(cwd: string, settings: FolderSettings, onRemember: () => void): Promise<boolean> {
     const card: TrustCard = { id: this.newId(), kind: "trust", cwd, settings };
     return new Promise((resolve) => {
       const settle = (answer: unknown): CardAnswer | null => {
         if (!isObj(answer) || typeof answer.trusted !== "boolean") return null;
         if (answer.remember !== undefined && typeof answer.remember !== "boolean") return null;
         const taken = { trusted: answer.trusted, remember: answer.trusted && answer.remember === true };
-        resolve(taken);
+        // Before the card closes: quitting waits for the card, then for the settings write this starts in main.
+        if (taken.remember) onRemember();
+        resolve(taken.trusted);
         return taken;
       };
-      this.open(card, settle, () => resolve({ trusted: false, remember: false }));
+      this.open(card, settle, () => resolve(false));
     });
   }
 
