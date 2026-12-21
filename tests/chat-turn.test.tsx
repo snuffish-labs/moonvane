@@ -82,9 +82,18 @@ describe("turnParts", () => {
     });
   });
 
-  it("keeps an earlier text of several lines, and one with no step after it, in the open", () => {
-    const parts = [said("One.\n\nTwo."), read("x"), said("All good."), said("The tests passed too.")];
-    expect(keys([claude("a", parts)]).shown).toEqual(["text a:0", "text a:2", "text a:3"]);
+  it.each([
+    ["of several lines", [said("One.\n\nTwo."), read("x"), said("Done.")]],
+    ["that is long", [said("x".repeat(201)), read("x"), said("Done.")]],
+    ["that leads up to a question", [said("Two ways to go."), call("q", "AskUserQuestion", {}), said("Done.")]],
+    ["with no call right after it", [said("All good."), { type: "thinking", content: "Hm" } as const, said("Done.")]],
+  ])("keeps an earlier text %s in the open", (_, parts) => {
+    expect(keys([claude("a", parts)]).shown).toContain("text a:0");
+  });
+
+  it("keeps the answer in the open when Claude Code goes on by itself after it", () => {
+    const resumed = claude("b", [read("x"), said("The build finished too.")]);
+    expect(keys([claude("a", [said("All 212 tests pass.")]), resumed]).shown).toEqual(["text a:0", "text b:1"]);
   });
 
   it("keeps the session's notes between the texts", () => {
@@ -125,6 +134,19 @@ describe("receiptGroups", () => {
     ]);
   });
 
+  it("tells files apart by as many folders as it takes", () => {
+    const calls = [edit("1", "/w/core/src/index.ts"), edit("2", "/w/dsl/src/index.ts")];
+    expect(receiptGroups(calls, done)[0]?.rows.map((r) => r.label)).toEqual(["core/src/index.ts", "dsl/src/index.ts"]);
+  });
+
+  it("counts as changed only what an edit went through on", () => {
+    const calls = [edit("1", "/w/vat.ts"), call("2", "Edit", {})];
+    const head = (status: (c: ToolCall) => "done" | "error" | "running") => receiptGroups(calls, status)[0]?.head;
+    expect(head((c) => (c.id === "1" ? "done" : "running"))).toBe("Changed 1 file");
+    expect(head(() => "running")).toBe("Changing 2 files");
+    expect(head(() => "error")).toBe("Changed nothing");
+  });
+
   it("says an edit failed even when the next one of that file went well", () => {
     const calls = [edit("1", "/w/vat.ts"), edit("2", "/w/vat.ts")];
     const [changed] = receiptGroups(calls, (c) => (c.id === "1" ? "error" : "done"));
@@ -153,7 +175,7 @@ describe("receiptGroups", () => {
   });
 
   it("puts tools it doesn't know under Ran, by short name", () => {
-    const unknown = call("1", "mcp__tracker__create_issue", {});
+    const unknown = call("1", "mcp__tracker__create_issue", { title: "Fix VAT" });
     const [ran] = receiptGroups([unknown, bash("ls")], done);
     expect([ran?.head, ran?.rows[0]?.label]).toEqual(["Ran 2 tools", "create_issue"]);
   });
@@ -162,7 +184,7 @@ describe("receiptGroups", () => {
     const search = (id: string) => call(id, "Grep", { pattern: "round" });
     const calls = [...["a", "b", "c", "d", "e"].map(read), read("a"), search("s1"), search("s2")];
     const [group] = receiptGroups(calls, (c) => (c.id === "e" ? "error" : "done"));
-    expect(group).toMatchObject({ head: "Read 5 files", aside: "2 searches", names: "a.ts, b.ts, c.ts and 1 more" });
+    expect(group).toMatchObject({ head: "Read 4 files", aside: "2 searches", names: "a.ts, b.ts, c.ts and 1 more" });
     expect(group?.rows.map((r) => r.label)).toEqual(["e.ts"]);
     expect(receiptGroups([search("s1")], done)).toMatchObject([{ head: "Made 1 search", names: "round" }]);
   });

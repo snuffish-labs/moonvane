@@ -127,7 +127,8 @@ export function ChatLog(props: ChatLogProps) {
   useEffect(() => {
     if (busy) setBusySince(Date.now());
   }, [busy]);
-  const running = working ? (turns.findLast((t) => t.info && t.info.endedAt === undefined) ?? turns.at(-1)) : undefined;
+  // A surface reply can add a turn while the one before it still runs.
+  const live = busy ? (turns.findLast((t) => t.info && t.info.endedAt === undefined) ?? turns.at(-1)) : undefined;
   const end = useRef<HTMLDivElement>(null);
   const pinned = useRef(true);
   const onScroll = (e: UIEvent<HTMLDivElement>) => {
@@ -147,7 +148,7 @@ export function ChatLog(props: ChatLogProps) {
     );
 
   const row = (t: Turn) => {
-    const isRunning = t === running;
+    const isRunning = working && t === live;
     const result = turnResult(t);
     // Your messages sent into the running turn stand on your side too, though Claude read them midway.
     const mine = t.rest.filter(isYours);
@@ -172,12 +173,7 @@ export function ChatLog(props: ChatLogProps) {
           {isRunning && <Now messages={messages} results={results} />}
           {result && <ResultLine source={result.source} />}
           {claudes.length > 0 && (
-            <ClaudeTurn
-              messages={claudes}
-              results={results}
-              live={busy && t === turns.at(-1)}
-              result={result?.key ?? null}
-            />
+            <ClaudeTurn messages={claudes} results={results} live={t === live} result={result?.key ?? null} />
           )}
         </div>
       </div>

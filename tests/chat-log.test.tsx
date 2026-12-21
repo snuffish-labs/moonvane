@@ -228,6 +228,13 @@ describe("ChatLog", () => {
     expect(screen.queryByRole("status")).toBeNull();
   });
 
+  it("keeps a turn's calls running when a surface reply adds a turn after it", () => {
+    const u1 = { ...you("u1", "Go"), metadata: { [TURN_FLAG]: { startedAt: 1 } } };
+    log({ messages: [u1, claude("a1", [bash]), you("u2", 'reply "cart" {}')], busy: true, working: true });
+    expect(screen.getByText("Running 1 command")).toBeTruthy();
+    expect(screen.queryByText("stopped")).toBeNull();
+  });
+
   it("skips re-rendering earlier completed ClaudeTurns while the newest message streams", () => {
     const u1 = you("u1", "First");
     const a1 = claude("a1", [said("First reply")]);
