@@ -5,6 +5,7 @@ import {
   type DslNode,
   type DslValue,
   dslValueToJson,
+  type EvalScope,
   evalBoolExpr,
   extractInitialUi,
   extractTokens,
@@ -36,6 +37,8 @@ export type SurfaceDraft = {
   scores: Record<string, Record<string, number>>;
   edits: Record<string, { before: string; after: string }>;
   comments: Record<string, string>;
+  /** Comments on an item inside `each` that a change to `$data` took away; listed, not sent. */
+  detached: Record<string, string>;
   tokens: Record<string, string>;
   mode: SurfaceMode;
   note: string;
@@ -165,6 +168,100 @@ export function revisedAsOf(
   };
 }
 
+/** The `each` loops around the node with this id, outermost first; null when the surface has no such node. */
+function loopsAround(node: DslNode, id: string, outer: readonly DslNode[] = []): DslNode[] | null {
+  if (node.id === id) return [...outer];
+  const inner = node.kind === "each" ? [...outer, node] : outer;
+  for (const child of node.children) {
+    const found = loopsAround(child, id, inner);
+    if (found) return found;
+  }
+  return null;
+}
+
+function loopItems(loop: DslNode, scope: EvalScope): JsonValue[] {
+  const source = loop.props.in ?? loop.props.from ?? loop.args[0];
+  if (!source) return [];
+  const value = source.kind === "var" ? resolveVarPath(scope, source.root, source.path) : dslValueToJson(source);
+  return Array.isArray(value) ? value : [];
+}
+
+const sameJson = (a: JsonValue | undefined, b: JsonValue | undefined): boolean =>
+  JSON.stringify(a) === JSON.stringify(b);
+
+function idFieldOf(item: JsonValue | undefined): JsonValue | undefined {
+  return item !== null && typeof item === "object" && !Array.isArray(item) ? item.id : undefined;
+}
+
+/** Where an item is in the new list: the same index if it's still there, else the one equal item, else the one with its `id` field. */
+function matchItem(item: JsonValue, index: number, items: readonly JsonValue[]): number | null {
+  if (sameJson(items[index], item)) return index;
+  const only = (match: (x: JsonValue) => boolean): number | null => {
+    const hits = items.flatMap((x, i) => (match(x) ? [i] : []));
+    return hits.length === 1 ? (hits[0] ?? null) : null;
+  };
+  const id = idFieldOf(item);
+  return only((x) => sameJson(x, item)) ?? (id === undefined ? null : only((x) => sameJson(idFieldOf(x), id)));
+}
+
+const ITEM_TARGET = /^([^[:]+)((?:\[\d+\])+)(:.*)?$/;
+
+/**
+ * Where a comment target on an item inside `each` (`row[1]`, `row[1]:4-6`) points after `$data` changed: the same
+ * item at its new index, or null when the item is gone or can't be told apart from another. A target outside any loop,
+ * or whose node or loops the surface no longer has, comes back as it was.
+ */
+function remapItemTarget(
+  target: string,
+  before: { surface: DslNode; data: JsonObject },
+  after: { surface: DslNode; data: JsonObject },
+): string | null {
+  const parsed = ITEM_TARGET.exec(target);
+  if (!parsed) return target;
+  const [, id = "", path = "", rest = ""] = parsed;
+  const indices = [...path.matchAll(/\d+/g)].map((m) => Number(m[0]));
+  const loopsBefore = loopsAround(before.surface, id);
+  const loopsAfter = loopsAround(after.surface, id);
+  if (loopsBefore?.length !== indices.length || loopsAfter?.length !== indices.length) return target;
+  let scopeBefore: EvalScope = { data: before.data, ui: {} };
+  let scopeAfter: EvalScope = { data: after.data, ui: {} };
+  const moved: number[] = [];
+  for (const [level, index] of indices.entries()) {
+    const loopBefore = loopsBefore[level];
+    const loopAfter = loopsAfter[level];
+    const item = loopBefore && loopItems(loopBefore, scopeBefore)[index];
+    if (!loopAfter || item === undefined) return target;
+    const now = loopItems(loopAfter, scopeAfter);
+    const at = matchItem(item, index, now);
+    if (at === null) return null;
+    moved.push(at);
+    scopeBefore = { ...scopeBefore, item, index };
+    scopeAfter = { ...scopeAfter, item: now[at] ?? null, index: at };
+  }
+  return `${id}${moved.map((i) => `[${i}]`).join("")}${rest}`;
+}
+
+/** Keeps each draft comment on an item inside `each` on that item after `$data` changed, or detaches it. */
+function remapComments(
+  draft: SurfaceDraft,
+  before: { surface: DslNode; data: JsonObject },
+  after: { surface: DslNode; data: JsonObject },
+): SurfaceDraft {
+  const comments: Record<string, string> = {};
+  const detached: Record<string, string> = { ...draft.detached };
+  const active = draft.activeCommentTarget && remapItemTarget(draft.activeCommentTarget, before, after);
+  let moved = active !== draft.activeCommentTarget;
+  for (const [target, note] of Object.entries(draft.comments)) {
+    const next = remapItemTarget(target, before, after);
+    if (next !== target) moved = true;
+    if (next === null) detached[target] = note;
+    else comments[next] = note;
+  }
+  // The same draft when nothing moved, so React skips the render.
+  if (!moved) return draft;
+  return { ...draft, comments, detached, activeCommentTarget: active ?? null };
+}
+
 function changedTokensOf(
   current: Readonly<Record<string, string>>,
   initial: Readonly<Record<string, string>>,
@@ -227,6 +324,7 @@ function makeInitialDraft(ui: JsonObject, tokens: Record<string, string>): Surfa
     scores: {},
     edits: {},
     comments: {},
+    detached: {},
     tokens: { ...tokens },
     mode: "interact",
     note: "",
@@ -266,6 +364,7 @@ export type SurfaceStateApi = {
   setEdit: (nodeId: string, before: string, after: string) => void;
   setComment: (nodeId: string, note: string) => void;
   setActiveCommentTarget: (nodeId: string | null) => void;
+  discardDetached: (target: string) => void;
   setToken: (name: string, value: string) => void;
   resetTokens: () => void;
   setMode: (mode: SurfaceMode) => void;
@@ -290,9 +389,14 @@ function mergeDefaults<T extends Record<string, unknown>>(current: T, prevInitia
 
 /**
  * Manages all interactive `$ui` and draft reply state for a single rendered DSL surface. With `previousReply`, the
- * user's reply to the revision this one replaces, the draft starts with the token changes that still apply.
+ * user's reply to the revision this one replaces, the draft starts with the token changes that still apply. When
+ * `data` changes under the same surface id, a draft comment on an item inside `each` follows its item.
  */
-export function useSurfaceState(surface: DslNode | null, previousReply: SurfaceReply | null = null): SurfaceStateApi {
+export function useSurfaceState(
+  surface: DslNode | null,
+  previousReply: SurfaceReply | null,
+  data: JsonObject,
+): SurfaceStateApi {
   const surfaceId = surface?.id ?? null;
   const initialUi = useMemo(() => (surface ? extractInitialUi(surface) : {}), [surface]);
   const initialTokens = useMemo(() => (surface ? extractTokens(surface) : {}), [surface]);
@@ -319,6 +423,14 @@ export function useSurfaceState(surface: DslNode | null, previousReply: SurfaceR
     }
     setDraft(makeInitialDraft(initialUi, { ...initialTokens, ...carriedTokens }));
   }, [surfaceId, initialUi, initialTokens, carriedTokens]);
+
+  const shownRef = useRef({ surface, data });
+  useEffect(() => {
+    const { surface: shown, data: shownData } = shownRef.current;
+    shownRef.current = { surface, data };
+    if (!shown || !surface || shown.id !== surface.id || shownData === data) return;
+    setDraft((cur) => remapComments(cur, { surface: shown, data: shownData }, { surface, data }));
+  }, [surface, data]);
 
   const setUiKey = useCallback((path: readonly string[], value: JsonValue) => {
     const key = path[0];
@@ -374,6 +486,13 @@ export function useSurfaceState(surface: DslNode | null, previousReply: SurfaceR
     setDraft((prev) => ({ ...prev, activeCommentTarget: nodeId }));
   }, []);
 
+  const discardDetached = useCallback((target: string) => {
+    setDraft((prev) => {
+      const { [target]: _, ...detached } = prev.detached;
+      return { ...prev, detached };
+    });
+  }, []);
+
   const setToken = useCallback((name: string, value: string) => {
     setDraft((prev) => ({ ...prev, tokens: { ...prev.tokens, [name]: value } }));
   }, []);
@@ -417,6 +536,7 @@ export function useSurfaceState(surface: DslNode | null, previousReply: SurfaceR
     setEdit,
     setComment,
     setActiveCommentTarget,
+    discardDetached,
     setToken,
     resetTokens,
     setMode,
