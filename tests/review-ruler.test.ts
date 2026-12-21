@@ -92,5 +92,7 @@ describe("the overview ruler's marks", () => {
     // A thread past the last hunk keeps its place before the file is read.
     const thread = rulerMarks(changed, [{ kind: "thread", path: "src/a.ts", line: 320, removed: false }]);
     expect(lengthOf(changed, null, thread)).toBe(320);
+    // Once it is read, one a push left past the end doesn't stretch it.
+    expect(lengthOf(changed, 250, thread)).toBe(250);
   });
 });

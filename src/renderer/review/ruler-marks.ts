@@ -43,10 +43,12 @@ function alongOf(file: FileDiff): (line: number, removed: boolean) => number {
 
 /** How many lines long a file is: `whole` once it is read, else as far as its hunks and marks reach. */
 export function lengthOf(file: FileDiff, whole: number | null, marks: readonly RulerMark[]): number {
+  // A thread from before a push can be on a line the file no longer has.
+  if (whole !== null) return Math.max(1, whole);
   const ends = file.hunks.map((h) =>
     file.status === "deleted" ? h.oldStart + h.oldLines - 1 : h.newStart + h.newLines - 1,
   );
-  return Math.max(1, whole ?? 0, ...ends, ...marks.map((m) => m.to));
+  return Math.max(1, ...ends, ...marks.map((m) => m.to));
 }
 
 /** A mark per hunk, over its first to its last changed line, then one per note on the file. */

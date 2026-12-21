@@ -55,15 +55,21 @@ function placesOf(pane: HTMLElement, file: FileDiff) {
   };
 }
 
-/** The lines of `file` in sight; null when none is, as when the file is folded. */
+/**
+ * The lines of `file` in sight; null when the file is folded or starts below the pane. Removed lines and what shows
+ * under a line have no line of their own now, so while they fill the pane it is the last line above them.
+ */
 function inSight(pane: HTMLElement, file: FileDiff, length: number): Span | null {
   const at = placesOf(pane, file);
   if (!at) return null;
   const { places, top, bottom } = at;
   const rect = (i: number) => places[i]?.getBoundingClientRect() ?? new DOMRect();
-  const first = firstOf(places.length, (i) => rect(i).bottom > top);
   const after = firstOf(places.length, (i) => rect(i).top >= bottom);
-  if (first >= after) return null;
+  if (after === 0) return null;
+  const first = Math.min(
+    after - 1,
+    firstOf(places.length, (i) => rect(i).bottom > top),
+  );
   // The last place in sight reaches to the next one's line: a gap holds more than one.
   const to = after === places.length ? length : lineAt(places[after]) - 1;
   // Until the file is read, the gap at its end starts past the length known.

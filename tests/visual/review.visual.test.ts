@@ -263,6 +263,10 @@ function ruler(page: Page) {
       band: share(strip.querySelector(".kd-ruler-band")),
       marks: marks.map((m) => m.title),
       last: share(marks[1] ?? null),
+      // No thread shares its width with a suggestion, so neither hides the other on one line.
+      apart:
+        (marks[2]?.getBoundingClientRect().right ?? Number.NaN) <=
+        (marks[3]?.getBoundingClientRect().left ?? Number.NaN),
       inside: marks.every((m) => {
         const r = m.getBoundingClientRect();
         return r.left >= box.left && r.right <= box.right && r.top >= box.top - 0.5 && r.bottom <= box.bottom + 0.5;
@@ -289,6 +293,7 @@ describe.each([
       "Claude's suggestion · line 15",
     ]);
     expect(start.inside).toBe(true);
+    expect(start.apart).toBe(true);
     expect(start.band?.from).toBe(0);
     await page.screenshot({ path: resolve(shots, `review-ruler-${mode}.png`) });
 

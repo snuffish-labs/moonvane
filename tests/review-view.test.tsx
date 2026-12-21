@@ -1030,6 +1030,13 @@ describe("ReviewView", () => {
       fireEvent.pointerDown(strip, { clientY: 98.5, button: 0 });
       fireEvent.pointerMove(strip, { clientY: 0 });
       expect(scrollTop).toBe(0);
+
+      // Between the hunks, where no line of the file is in the pane (as in a long deletion), the band stays.
+      const band = () =>
+        (strip.querySelector(".kd-ruler-band") as HTMLElement | null)?.style.getPropertyValue("--from");
+      scrollTop = 500;
+      fireEvent.scroll(pane);
+      expect(band()).toBe("21%");
     } finally {
       rect.mockRestore();
     }
