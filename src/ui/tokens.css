@@ -161,6 +161,7 @@
   --ring-lg: 16px; /* menu bar */
   --pill-h: 20px;
   --diff-row: 22px;
+  --diff-bar: 3px; /* the gutter bar on an added or deleted file's lines */
   --rail: 44px;
   --sidebar: 240px;
   --pane-map: 38px; /* a workspace row's map of its panes */
