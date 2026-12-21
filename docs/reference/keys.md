@@ -114,6 +114,7 @@ walkthrough, the chapters), ending with `?`, which opens this list.
 | E | Edit the suggestion before you add it |
 | X | Discard the suggestion; in Threads, resolve the thread |
 | ↵ | Comment on the line, from its +; open the file, from the walkthrough |
+| ⌘P | Go to a file of the pull request, a symbol it adds or changes (@), or a line of the open file (:) |
 | ⌘L | Ask Claude about the pull request |
 | ⌘B | Hide or show the file tree |
 | ⌘\ | Hide or show the context rail |
