@@ -1,11 +1,12 @@
 import { mkdirSync } from "node:fs";
 import { resolve } from "node:path";
+import { parseAndValidateSurface } from "@moonvane/dsl";
 import axe from "axe-core";
 import { type Browser, chromium, type Page } from "playwright-core";
 import { preview } from "vite";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { PastAsk, Waiting } from "../../src/cards.js";
-import type { PastSession } from "../../src/ipc.js";
+import type { PastDecision, PastSession } from "../../src/ipc.js";
 import { type BridgeData, installBridge } from "./bridge.js";
 
 /**
@@ -28,7 +29,8 @@ const past: PastSession[] = [
     lastModified: now - 2 * 3_600_000,
     gitBranch: "main",
     screens: 0,
-    decisions: 0,
+    decisions: 1,
+    repository: "/Users/me/Projects/shop",
   },
   {
     sessionId: "0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a22",
@@ -38,6 +40,43 @@ const past: PastSession[] = [
     gitBranch: null,
     screens: 0,
     decisions: 0,
+    repository: "/Users/me/dotfiles",
+  },
+];
+
+const LIMITER = `surface "rate-limit" title="Rate limiter for the export API" slot=stage {
+  recommend "bucket" confidence=medium why="Exports come in bursts" cost="One Redis key per user"
+  options {
+    option "bucket" title="Token bucket" recommended=true pros=["Allows short bursts"] cons=["Needs a shared clock"]
+    option "window" title="Fixed window" pros=["One counter"] cons=["Doubles the load at the edge"]
+  }
+}`;
+const limiter = parseAndValidateSurface(LIMITER).surface;
+if (!limiter) throw new Error("The example decision's surface doesn't parse");
+const decisions: PastDecision[] = [
+  {
+    sessionId: "0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a21",
+    id: "rate-limit",
+    topic: "Rate limiter for the export API",
+    date: new Date(now).toISOString().slice(0, 10),
+    at: now - 3 * 3_600_000,
+    status: "active",
+    picked: ["Token bucket"],
+    recommendation: {
+      choice: "Token bucket",
+      confidence: "medium",
+      why: "Exports come in bursts",
+      cost: "One Redis key per user",
+    },
+    options: [
+      { title: "Token bucket", pros: ["Allows short bursts"], cons: ["Needs a shared clock"], picked: true },
+      { title: "Fixed window", pros: ["One counter"], cons: ["Doubles the load at the edge"], picked: false },
+    ],
+    comments: ["Fixed window: Too spiky at midnight"],
+    note: "Keep the limit in config",
+    dsl: LIMITER,
+    surface: limiter,
+    data: {},
   },
 ];
 
@@ -51,6 +90,14 @@ const VIEWS: { name: string; keys: string[]; open: (page: Page) => Promise<void>
     open: (p) => p.getByRole("heading", { name: "Pull requests" }).waitFor(),
   },
   { name: "history", keys: ["Meta+y"], open: (p) => p.getByRole("heading", { name: "History" }).waitFor() },
+  {
+    name: "history-decision",
+    keys: ["Meta+y"],
+    open: async (p) => {
+      await p.getByText("Decisions", { exact: true }).click();
+      await p.getByRole("heading", { name: "Your note" }).waitFor();
+    },
+  },
   { name: "palette", keys: ["Meta+k"], open: (p) => p.getByRole("dialog").waitFor() },
   // Home puts focus in its message box, where ? is typed: Esc leaves the box first (decision 0016).
   { name: "shortcuts", keys: ["Escape", "?"], open: (p) => p.getByRole("dialog").waitFor() },
@@ -104,7 +151,14 @@ describe.each([
     });
     const errors: string[] = [];
     page.on("pageerror", (e) => errors.push(e.message));
-    const data: BridgeData = { past, sessions: [], waiting: [], inbox: { state: "signed-out" }, diffs: [] };
+    const data: BridgeData = {
+      past,
+      decisions: JSON.stringify(decisions),
+      sessions: [],
+      waiting: [],
+      inbox: { state: "signed-out" },
+      diffs: [],
+    };
     await page.addInitScript(installBridge, data);
     const issues: string[] = [];
     const spilled: string[] = [];
@@ -417,6 +471,7 @@ describe("home's folder list", () => {
         gitBranch: null,
         screens: 0,
         decisions: 0,
+        repository: clone,
       },
       ...past,
     ];

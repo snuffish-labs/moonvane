@@ -1,4 +1,4 @@
-// Native mountSessionView: renders MoonVane's SessionView + Starting overlay for one SessionClient into a stage node.
+// Native mountSessionView: renders MoonVane's session view + Starting overlay for one SessionClient into a stage node.
 
 import type { ImageInput } from "@moonvane/core/protocol";
 import type { UIMessage } from "@tanstack/ai";
@@ -8,6 +8,7 @@ import { bridge } from "../bridge.js";
 import { useAttachments } from "../chat/images.js";
 import { InlineSurfaceList, SurfaceStage } from "./SurfaceStage.js";
 import type { SessionClient } from "./session-client.js";
+import { onSurfaceCommand, type SurfaceCommand } from "./surface-commands.js";
 import type { ChatSlot, SessionViewHandle, StartingSlot } from "./types.js";
 import "./surface-stage.css";
 
@@ -30,6 +31,35 @@ function formatContextLine(client: SessionClient): string {
   if (ctx.forkOf) return `${ctx.cwd} · fork of ${ctx.forkOf.slice(0, 8)}`;
   if (ctx.sessionId) return `${ctx.cwd} · session ${ctx.sessionId.slice(0, 8)}`;
   return `${ctx.cwd} · new session`;
+}
+
+function handleSessionSurfaceCommand(
+  cmd: SurfaceCommand,
+  client: SessionClient,
+  setStageHidden: (update: boolean | ((prev: boolean) => boolean)) => void,
+): void {
+  if (cmd.kind === "toggle-stage") {
+    setStageHidden((prev) => !prev);
+  } else if (cmd.kind === "show-stage") {
+    setStageHidden(false);
+  } else if (cmd.kind === "next-surface") {
+    const snap = client.surfaces.getSnapshot();
+    if (snap.stage.length === 0) return;
+    const idx = snap.stage.findIndex((s) => s.id === snap.activeId);
+    const next = snap.stage[(idx + 1) % snap.stage.length];
+    if (next) client.surfaces.select(next.id);
+    setStageHidden(false);
+  } else if (cmd.kind === "toggle-pin") {
+    const snap = client.surfaces.getSnapshot();
+    const targetId =
+      (snap.activeId && snap.stage.some((s) => s.id === snap.activeId) ? snap.activeId : snap.stage[0]?.id) ??
+      snap.activePinnedId ??
+      snap.pinned[0]?.id;
+    if (targetId) {
+      client.surfaces.togglePin(targetId);
+      setStageHidden(false);
+    }
+  }
 }
 
 function MountedSession({
@@ -57,12 +87,18 @@ function MountedSession({
   const [focusSignal, setFocusSignal] = useState(0);
   const containerRef = useRef<HTMLDivElement>(null);
 
-  const hasStageContent = surfaceSnap.stage.length > 0 || surfaceSnap.streaming !== null;
+  const hasStageContent =
+    surfaceSnap.stage.length > 0 || surfaceSnap.pinned.length > 0 || surfaceSnap.streaming !== null;
   const showStage = hasStageContent && !stageHidden;
 
   useEffect(() => {
     if (surfaceSnap.waitingCount > 0 || surfaceSnap.streaming !== null) setStageHidden(false);
   }, [surfaceSnap.waitingCount, surfaceSnap.streaming]);
+
+  useEffect(
+    () => onSurfaceCommand(sessionId, (cmd) => handleSessionSurfaceCommand(cmd, client, setStageHidden)),
+    [sessionId, client],
+  );
 
   // Focus composer on Mod+L and interrupt on Mod+. when this session view is visible.
   useEffect(() => {
@@ -156,18 +192,20 @@ function MountedSession({
       {/* inert: no clicks, focus or keys reach the chat or the stage until Claude Code is ready. */}
       <div ref={containerRef} className="kd-session-split" inert={showStarting}>
         <div className="kd-session-chat">
-          <InlineSurfaceList
-            store={client.surfaces}
-            onReply={(id, _reply, dslText) => client.sendSurfaceReply(id, dslText)}
-            onAction={(id, action, payload, ui) => client.sendSurfaceAction(id, action, payload, ui)}
-            hostActions={hostActions}
-          />
           {attachError && (
             <p className="kd-stage-alert" role="alert">
               {attachError}
             </p>
           )}
           {chat({
+            inlineSurfaces: (
+              <InlineSurfaceList
+                store={client.surfaces}
+                onReply={(id, _reply, dslText) => client.sendSurfaceReply(id, dslText)}
+                onAction={(id, action, payload, ui) => client.sendSurfaceAction(id, action, payload, ui)}
+                hostActions={hostActions}
+              />
+            ),
             messages: snap.messages,
             busy: snap.state.busy,
             working,
@@ -216,6 +254,7 @@ function MountedSession({
             <div className="kd-session-stage-pane">
               <SurfaceStage
                 store={client.surfaces}
+                sessionId={sessionId}
                 onReply={(id, _reply, dslText) => client.sendSurfaceReply(id, dslText)}
                 onAction={(id, action, payload, ui) => client.sendSurfaceAction(id, action, payload, ui)}
                 hostActions={hostActions}
