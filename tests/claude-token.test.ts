@@ -1,7 +1,7 @@
 import { mkdtempSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { AuthError, type ClaudeAccount } from "@kladler/core/env";
+import { AuthError, type ClaudeAccount } from "@moonvane/core/env";
 import { describe, expect, it, vi } from "vitest";
 import { ClaudeAccountStore, claudeTokenFile, claudeTokenOf, type TokenCrypt } from "../src/claude-token.js";
 

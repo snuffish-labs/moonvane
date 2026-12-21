@@ -1,4 +1,4 @@
-import type { DiffLine } from "@kladler/core";
+import type { DiffLine } from "@moonvane/core";
 import { describe, expect, it } from "vitest";
 import { splitRows } from "../src/renderer/review/split.js";
 

@@ -3,7 +3,7 @@
 // reviewer's thread (plan M6 YP5). Builds ReadOnlyRequests and checks their structured output. Browser-safe: no Node
 // or Agent SDK runtime imports.
 
-import type { ReadOnlyRequest } from "@kladler/core/read-only";
+import type { ReadOnlyRequest } from "@moonvane/core/read-only";
 import { type FirstReadAsk, READ_MAX_TURNS, READ_TIMEOUT_MS, type SuggestedComment } from "./first-read.js";
 
 /** An open thread as Claude is told it: where it is and what was said, oldest first. */

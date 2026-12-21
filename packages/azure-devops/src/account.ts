@@ -4,7 +4,7 @@
 
 import { execFile } from "node:child_process";
 import { rm } from "node:fs/promises";
-import { isObject, readJsonFile, writeJsonAtomic } from "@kladler/core/json-file";
+import { isObject, readJsonFile, writeJsonAtomic } from "@moonvane/core/json-file";
 import { getJson, type Json, SignInRefused } from "./get.js";
 
 /** How Klådler signs in to Azure DevOps. */

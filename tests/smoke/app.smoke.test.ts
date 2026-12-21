@@ -110,7 +110,7 @@ describe("the built app", () => {
     page.on("websocket", (ws) => sockets.push(ws.url()));
     // Listens beside the page's own socket: the first thing the session sends any tab is its hello.
     await page.addInitScript(`addEventListener("message", (e) => {
-      if (e.data?.type !== "kladler:session-port" || !e.data.port) return;
+      if (e.data?.type !== "moonvane:session-port" || !e.data.port) return;
       e.data.port.addEventListener("message", (m) => (window.sessionFirst ??= JSON.parse(m.data).type));
     })`);
     await page.reload();
@@ -122,10 +122,10 @@ describe("the built app", () => {
     const page = await app.firstWindow();
     // A string script: tests typecheck without the DOM lib. A new session's first card asks whether to trust the folder's settings.
     const got = await page.evaluate(`new Promise((resolve) => {
-      const off = window.kladler.needsYou.onQueue(async (queue) => {
+      const off = window.moonvane.needsYou.onQueue(async (queue) => {
         off();
-        const next = await window.kladler.needsYou.next();
-        const answered = await window.kladler.needsYou.answer("nowhere", { type: "answer", id: "gone", answer: { decision: "allow" } });
+        const next = await window.moonvane.needsYou.next();
+        const answered = await window.moonvane.needsYou.answer("nowhere", { type: "answer", id: "gone", answer: { decision: "allow" } });
         resolve({ queue, next, answered });
       });
     })`);
@@ -137,7 +137,7 @@ describe("the built app", () => {
     expect(queue.map((w) => w.card.kind)).toEqual(["trust"]);
     expect(next).toEqual({ sessionId: queue[0]?.sessionId, cardId: queue[0]?.card.id });
     expect(answered).toBe(false);
-    await expect(page.evaluate(`window.kladler.needsYou.answer("s", { type: "nonsense" })`)).rejects.toThrow(
+    await expect(page.evaluate(`window.moonvane.needsYou.answer("s", { type: "nonsense" })`)).rejects.toThrow(
       /can't read/,
     );
   });
@@ -164,7 +164,7 @@ describe("the built app", () => {
     const panelErrors: string[] = [];
     panel.on("pageerror", (err) => panelErrors.push(err.message));
     await panel.getByRole("region", { name: "Load this folder's settings?" }).waitFor();
-    expect(await panel.evaluate("[typeof require, typeof process, typeof window.kladler.needsYou.answer]")).toEqual([
+    expect(await panel.evaluate("[typeof require, typeof process, typeof window.moonvane.needsYou.answer]")).toEqual([
       "undefined",
       "undefined",
       "function",
@@ -172,30 +172,30 @@ describe("the built app", () => {
     await panel.getByRole("button", { name: "Open Klådler" }).click();
     const page = await app.firstWindow();
     await page.getByRole("heading", { name: "Needs you" }).waitFor();
-    await expect(page.evaluate("window.kladler.needsYou.open(null)")).rejects.toThrow(/refused opening the window/);
+    await expect(page.evaluate("window.moonvane.needsYou.open(null)")).rejects.toThrow(/refused opening the window/);
     expect(panelErrors).toEqual([]);
   });
 
   it("lists the sessions to the page, starts another one in the shared host process and stops it", async () => {
     const page = await app.firstWindow();
-    const list = () => page.evaluate("new Promise((r) => { const off = kladler.sessions((l) => { off(); r(l); }); })");
+    const list = () => page.evaluate("new Promise((r) => { const off = moonvane.sessions((l) => { off(); r(l); }); })");
     expect(await list()).toMatchObject([{ id: "1", cwd: join(home, "project"), state: "running" }]);
     const other = join(home, "other");
     mkdirSync(other);
     // Main starts Claude only in a folder it handed the page: here, the one the picker returns.
-    await expect(page.evaluate(`kladler.start(${JSON.stringify(other)})`)).rejects.toThrow(
+    await expect(page.evaluate(`moonvane.start(${JSON.stringify(other)})`)).rejects.toThrow(
       /isn't a folder you picked, dropped or worked in/,
     );
     await app.evaluate(({ dialog }, folder) => {
       dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] });
     }, other);
-    expect(await page.evaluate("kladler.pickFolder()")).toBe(other);
+    expect(await page.evaluate("moonvane.pickFolder()")).toBe(other);
     // The mode is checked where it enters main: the sheet never offers bypassPermissions.
-    await expect(page.evaluate(`kladler.start(${JSON.stringify(other)}, "bypassPermissions")`)).rejects.toThrow(
+    await expect(page.evaluate(`moonvane.start(${JSON.stringify(other)}, "bypassPermissions")`)).rejects.toThrow(
       /must be one of/,
     );
     const t0 = performance.now();
-    expect(await page.evaluate(`kladler.start(${JSON.stringify(other)}, "plan")`)).toBe("2");
+    expect(await page.evaluate(`moonvane.start(${JSON.stringify(other)}, "plan")`)).toBe("2");
     warmSessionMs = performance.now() - t0;
     process.stdout.write(`Second session start (warm pool): ${Math.round(warmSessionMs)} ms\n`);
     const processes = () =>
@@ -219,12 +219,12 @@ describe("the built app", () => {
     process.stdout.write(`Two-session pool memory: ${Math.round(multiSessionBytes / 1_000_000)} MB\n`);
     // Workspaces split/move: move session 2 beside session 1 in a row split, resize, even, then move back to its own row.
     const workspaces = () =>
-      page.evaluate("new Promise((r) => { const off = kladler.workspaces.on((w) => { off(); r(w); }); })");
+      page.evaluate("new Promise((r) => { const off = moonvane.workspaces.on((w) => { off(); r(w); }); })");
     try {
       const beforeWs = (await workspaces()) as { id: string; root: { kind: string; id: string } }[];
       const pane1 = beforeWs[0]?.root.id;
       if (!pane1) throw new Error("Expected workspace 1 root pane");
-      await page.evaluate(`kladler.workspaces.move("2", { pane: ${JSON.stringify(pane1)}, zone: "right" })`);
+      await page.evaluate(`moonvane.workspaces.move("2", { pane: ${JSON.stringify(pane1)}, zone: "right" })`);
       await page.keyboard.press("ControlOrMeta+1");
       await expect.poll(() => page.evaluate("document.querySelectorAll('.kd-workspace-pane').length")).toBe(2);
       const splitWs = (await workspaces()) as { id: string; root: { kind: string; id: string; dir?: string } }[];
@@ -234,21 +234,21 @@ describe("the built app", () => {
       const splitId = splitWs[0]?.root.id;
       const rowId = splitWs[0]?.id;
       if (splitId && rowId) {
-        await page.evaluate(`kladler.workspaces.resize(${JSON.stringify(splitId)}, 0.4)`);
-        await page.evaluate(`kladler.workspaces.even(${JSON.stringify(rowId)})`);
+        await page.evaluate(`moonvane.workspaces.resize(${JSON.stringify(splitId)}, 0.4)`);
+        await page.evaluate(`moonvane.workspaces.even(${JSON.stringify(rowId)})`);
       }
-      await page.evaluate(`kladler.workspaces.move("2", "own")`);
+      await page.evaluate(`moonvane.workspaces.move("2", "own")`);
       await expect.poll(async () => ((await workspaces()) as unknown[]).length).toBe(2);
     } finally {
-      await page.evaluate(`kladler.stop("2")`);
+      await page.evaluate(`moonvane.stop("2")`);
     }
     expect(await list()).toMatchObject([
       { state: "running" },
       { id: "2", state: "stopped", exitCode: expect.any(Number) },
     ]);
     expect(await processes()).toBe(1);
-    await page.evaluate(`kladler.archive("2")`);
-    await page.evaluate(`kladler.rename("1", "Fix the login")`);
+    await page.evaluate(`moonvane.archive("2")`);
+    await page.evaluate(`moonvane.rename("1", "Fix the login")`);
     expect(await list()).toMatchObject([{ id: "1", title: "Fix the login" }]);
     expect(await list()).toHaveLength(1);
   }, 60_000);
@@ -263,7 +263,7 @@ describe("the built app", () => {
       dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] });
     }, promptDir);
     const list = () =>
-      page.evaluate("new Promise((r) => { const off = kladler.sessions((l) => { off(); r(l); }); })") as Promise<
+      page.evaluate("new Promise((r) => { const off = moonvane.sessions((l) => { off(); r(l); }); })") as Promise<
         { id: string; cwd: string; state: string }[]
       >;
     const before = new Set((await list()).map((s) => s.id));
@@ -280,7 +280,7 @@ describe("the built app", () => {
         return origPost.apply(this, arguments);
       };
       const onPort = (e) => {
-        if (e.data?.type !== "kladler:session-port" || !e.data.port || typeof e.data.sessionId !== "string") return;
+        if (e.data?.type !== "moonvane:session-port" || !e.data.port || typeof e.data.sessionId !== "string") return;
         const sid = e.data.sessionId;
         ports.set(e.data.port, sid);
         e.data.port.addEventListener("message", (m) => {
@@ -332,7 +332,7 @@ describe("the built app", () => {
       expect(events.some((e) => e.dir === "in" && e.msg.type === "error")).toBe(false);
     } finally {
       await page.evaluate("window.__restorePost?.(); window.__removePortWatch?.();");
-      if (createdId) await page.evaluate(`kladler.archive(${JSON.stringify(createdId)})`);
+      if (createdId) await page.evaluate(`moonvane.archive(${JSON.stringify(createdId)})`);
     }
   }, 60_000);
 
@@ -388,40 +388,40 @@ describe("the built app", () => {
       },
       join(home, "picked"),
     );
-    expect(await page.evaluate("kladler.pickFolder()")).toBe(join(home, "picked"));
+    expect(await page.evaluate("moonvane.pickFolder()")).toBe(join(home, "picked"));
     // This profile's Claude Code has no history yet.
-    expect(await page.evaluate("kladler.recentFolders()")).toEqual([]);
+    expect(await page.evaluate("moonvane.recentFolders()")).toEqual([]);
   });
 
-  it("lists History with surface counts, loading @kladler/core's history module from its build", async () => {
+  it("lists History with surface counts, loading @moonvane/core's history module from its build", async () => {
     const page = await app.firstWindow();
     // This profile's Claude Code has no history yet; a missing core build would reject here.
-    expect(await page.evaluate("kladler.history.list()")).toEqual([]);
-    expect(await page.evaluate("kladler.history.screens()")).toEqual([]);
-    expect(await page.evaluate("kladler.history.decisions()")).toEqual([]);
+    expect(await page.evaluate("moonvane.history.list()")).toEqual([]);
+    expect(await page.evaluate("moonvane.history.screens()")).toEqual([]);
+    expect(await page.evaluate("moonvane.history.decisions()")).toEqual([]);
   });
 
   it("previews only a past session's id, refusing a path", async () => {
     const page = await app.firstWindow();
-    await expect(page.evaluate(`kladler.history.preview("../../etc/passwd")`)).rejects.toThrow(/not a session id/);
-    await expect(page.evaluate("kladler.history.preview(42)")).rejects.toThrow(/must be a string/);
+    await expect(page.evaluate(`moonvane.history.preview("../../etc/passwd")`)).rejects.toThrow(/not a session id/);
+    await expect(page.evaluate("moonvane.history.preview(42)")).rejects.toThrow(/must be a string/);
   });
 
   it("archives a past session in Klådler's settings, by its id only", async () => {
     const page = await app.firstWindow();
     const id = "0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a21";
-    await expect(page.evaluate(`kladler.history.archive("../x", true)`)).rejects.toThrow(/past session's id/);
-    expect(await page.evaluate(`kladler.history.archive("${id}", true)`)).toEqual([id]);
+    await expect(page.evaluate(`moonvane.history.archive("../x", true)`)).rejects.toThrow(/past session's id/);
+    expect(await page.evaluate(`moonvane.history.archive("${id}", true)`)).toEqual([id]);
     const file = join(profileDir, "settings.json");
     expect(JSON.parse(readFileSync(file, "utf8")).archivedSessions).toEqual([id]);
-    expect(await page.evaluate(`kladler.history.archive("${id}", false)`)).toEqual([]);
-    expect(await page.evaluate("kladler.history.archived()")).toEqual([]);
+    expect(await page.evaluate(`moonvane.history.archive("${id}", false)`)).toEqual([]);
+    expect(await page.evaluate("moonvane.history.archived()")).toEqual([]);
   });
 
   it("answers the Review tab's diff over the bridge, with git's own error for a folder outside git", async () => {
     const page = await app.firstWindow();
-    await expect(page.evaluate(`window.kladler.review.diff("1", "session")`)).rejects.toThrow(/not a git repository/);
-    await expect(page.evaluate(`window.kladler.review.diff("1", "everything")`)).rejects.toThrow(/can't read/);
+    await expect(page.evaluate(`window.moonvane.review.diff("1", "session")`)).rejects.toThrow(/not a git repository/);
+    await expect(page.evaluate(`window.moonvane.review.diff("1", "everything")`)).rejects.toThrow(/can't read/);
   });
 
   it("renders a real git diff in the Review tab without errors", async () => {
@@ -440,12 +440,12 @@ describe("the built app", () => {
     await app.evaluate(({ dialog }, folder) => {
       dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] });
     }, repo);
-    expect(await page.evaluate("kladler.pickFolder()")).toBe(repo);
-    const id = (await page.evaluate(`kladler.start(${JSON.stringify(repo)}, "plan")`)) as string;
+    expect(await page.evaluate("moonvane.pickFolder()")).toBe(repo);
+    const id = (await page.evaluate(`moonvane.start(${JSON.stringify(repo)}, "plan")`)) as string;
     try {
       // Wait for Reviews' start snapshot of the clean commit before modifying hello.txt.
       await expect
-        .poll(() => page.evaluate(`window.kladler.review.diff(${JSON.stringify(id)}, "session")`))
+        .poll(() => page.evaluate(`window.moonvane.review.diff(${JSON.stringify(id)}, "session")`))
         .toEqual([]);
       writeFileSync(join(repo, "hello.txt"), "line one\nline two\n");
       await page
@@ -460,8 +460,8 @@ describe("the built app", () => {
       await page.locator(".kd-crumb-back").click({ timeout: 5_000 });
     } finally {
       page.off("pageerror", onError);
-      await page.evaluate(`kladler.stop(${JSON.stringify(id)})`);
-      await page.evaluate(`kladler.archive(${JSON.stringify(id)})`);
+      await page.evaluate(`moonvane.stop(${JSON.stringify(id)})`);
+      await page.evaluate(`moonvane.archive(${JSON.stringify(id)})`);
     }
   }, 30_000);
 
@@ -524,8 +524,8 @@ describe("the built app", () => {
     await app.evaluate(({ dialog }, folder) => {
       dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] });
     }, planRepo);
-    expect(await page.evaluate("kladler.pickFolder()")).toBe(planRepo);
-    const run = (await page.evaluate(`kladler.plan.run(${JSON.stringify(planRepo)}, "plan")`)) as {
+    expect(await page.evaluate("moonvane.pickFolder()")).toBe(planRepo);
+    const run = (await page.evaluate(`moonvane.plan.run(${JSON.stringify(planRepo)}, "plan")`)) as {
       id: string;
       message: string;
     };
@@ -535,7 +535,7 @@ describe("the built app", () => {
       await page.getByText("Smoke Plan · 2 phases").waitFor({ timeout: 5_000 });
       await page.getByRole("region", { name: "Plan pane" }).getByText("Setup").waitFor({ timeout: 5_000 });
       // Main refuses to read arbitrary handoff paths it didn't write or start from.
-      await expect(page.evaluate(`kladler.handoff.read(${JSON.stringify(handoffFile)})`)).rejects.toThrow(
+      await expect(page.evaluate(`moonvane.handoff.read(${JSON.stringify(handoffFile)})`)).rejects.toThrow(
         /reads only handoffs it wrote or started from/,
       );
       // Opening Review from the Plan pane switches cleanly without page errors.
@@ -547,21 +547,23 @@ describe("the built app", () => {
       expect(errors).toEqual([]);
     } finally {
       page.off("pageerror", onError);
-      await page.evaluate(`kladler.stop(${JSON.stringify(run.id)})`);
-      await page.evaluate(`kladler.archive(${JSON.stringify(run.id)})`);
+      await page.evaluate(`moonvane.stop(${JSON.stringify(run.id)})`);
+      await page.evaluate(`moonvane.archive(${JSON.stringify(run.id)})`);
     }
   }, 30_000);
 
   it("posts a review only for a pull request in the inbox", async () => {
     const page = await app.firstWindow();
     const pull = `{ organization: "shop", repositoryId: "r1", id: 7 }`;
-    await expect(page.evaluate(`kladler.pulls.post(${pull}, [], [], "approve")`)).rejects.toThrow(/isn't in the inbox/);
+    await expect(page.evaluate(`moonvane.pulls.post(${pull}, [], [], "approve")`)).rejects.toThrow(
+      /isn't in the inbox/,
+    );
   });
 
   it("opens Settings from the menu, saves the theme to settings.json and applies it to the app", async () => {
     const page = await app.firstWindow();
     // The main window's page can't change settings: only the Settings window's own page can.
-    await expect(page.evaluate(`kladler.settings.set("theme", "mocha")`)).rejects.toThrow(
+    await expect(page.evaluate(`moonvane.settings.set("theme", "mocha")`)).rejects.toThrow(
       /only for the Settings window/,
     );
     // A rule from the CLI, for the Permissions section to list and remove.
@@ -668,18 +670,18 @@ describe("the built app", () => {
     await expect.poll(() => readFileSync(claude, "utf8")).toContain('"defaultMode": "plan"');
     expect(readFileSync(file, "utf8")).not.toContain("defaultMode");
     // The session menu's Reset reads the same mode back from Claude Code's file.
-    expect(await page.evaluate(`kladler.claudeDefaultMode(${JSON.stringify(join(home, "project"))})`)).toBe("plan");
+    expect(await page.evaluate(`moonvane.claudeDefaultMode(${JSON.stringify(join(home, "project"))})`)).toBe("plan");
     await settings.getByRole("button", { name: "Permissions" }).click();
     await settings.getByRole("button", { name: "Remove Bash(npm test)" }).click();
     await expect
       .poll(() => JSON.parse(readFileSync(claude, "utf8")).permissions)
       .toEqual({ allow: [], defaultMode: "plan" });
     // Projects reads Claude Code's history in main, for the Settings window only.
-    await expect(page.evaluate("kladler.settings.projects()")).rejects.toThrow(/only for the Settings window/);
+    await expect(page.evaluate("moonvane.settings.projects()")).rejects.toThrow(/only for the Settings window/);
     await settings.getByRole("button", { name: "Projects" }).click();
     await settings.getByText(/^Projects · \d+$/).waitFor();
     // A project's own mode goes to its local file; the window can't name a folder that isn't a project.
-    await expect(settings.evaluate(`kladler.settings.setProject("${home}", "model", "opus")`)).rejects.toThrow(
+    await expect(settings.evaluate(`moonvane.settings.setProject("${home}", "model", "opus")`)).rejects.toThrow(
       /not one of your projects/,
     );
     await settings.getByRole("button", { name: "Change past-project" }).click();
@@ -711,8 +713,8 @@ describe("the built app", () => {
     await settings.getByText("Until seen", { exact: true }).click();
     await expect.poll(() => readFileSync(file, "utf8")).toContain('"dockBounce": "until-seen"');
     // Advanced copies the same diagnostics as Help's menu; the main window's page can't ask for them.
-    await expect(page.evaluate("kladler.settings.copyDiagnostics()")).rejects.toThrow(/only for the Settings window/);
-    await expect(page.evaluate("kladler.settings.about()")).rejects.toThrow(/only for the Settings window/);
+    await expect(page.evaluate("moonvane.settings.copyDiagnostics()")).rejects.toThrow(/only for the Settings window/);
+    await expect(page.evaluate("moonvane.settings.about()")).rejects.toThrow(/only for the Settings window/);
     await app.evaluate(({ clipboard }) => clipboard.writeText(""));
     await settings.getByRole("button", { name: "Advanced" }).click();
     await settings.getByRole("button", { name: "Copy diagnostics" }).click();
@@ -739,13 +741,13 @@ describe("the built app", () => {
     await closeSettings();
     const page = await app.firstWindow();
     const opened = app.waitForEvent("window");
-    await page.evaluate(`kladler.openSettings("Permission mode")`);
+    await page.evaluate(`moonvane.openSettings("Permission mode")`);
     const settings = await opened;
     const search = settings.getByRole("searchbox", { name: "Search settings" });
     await expect.poll(() => search.inputValue()).toBe("Permission mode");
-    await page.evaluate(`kladler.openSettings("Theme")`);
+    await page.evaluate(`moonvane.openSettings("Theme")`);
     await expect.poll(() => search.inputValue()).toBe("Theme");
-    await expect(page.evaluate(`kladler.openSettings(42)`)).rejects.toThrow(/short string/);
+    await expect(page.evaluate(`moonvane.openSettings(42)`)).rejects.toThrow(/short string/);
     await settings.close();
   });
 
@@ -834,12 +836,12 @@ describe("the built app, launched again", () => {
   it("remembers a trusted folder when its card asks to, from the outbox even when the app quits first", async () => {
     const page = await app.firstWindow();
     const held = await page.evaluate(`new Promise((resolve) => {
-      const off = window.kladler.needsYou.onQueue(async (queue) => {
+      const off = window.moonvane.needsYou.onQueue(async (queue) => {
         const trust = queue.find((w) => w.card.kind === "trust");
         if (!trust) return;
         off();
         const answer = { type: "answer", id: trust.card.id, answer: { trusted: true, remember: true } };
-        resolve(await window.kladler.needsYou.hold(trust.sessionId, answer));
+        resolve(await window.moonvane.needsYou.hold(trust.sessionId, answer));
       });
     })`);
     expect(held).toBe(8000);
@@ -873,7 +875,7 @@ describe("the built app, launched again", () => {
       );
     await expect.poll(shown, { timeout: 30_000, interval: 10 }).toBe(true);
     const windowShown = performance.now() - launched;
-    const list = () => page.evaluate("new Promise((r) => { const off = kladler.sessions((l) => { off(); r(l); }); })");
+    const list = () => page.evaluate("new Promise((r) => { const off = moonvane.sessions((l) => { off(); r(l); }); })");
     await expect
       .poll(list, { timeout: 30_000, interval: 10 })
       .toMatchObject([{ id: "1", cwd: join(home, "project"), state: "running", title: "Fix the login" }]);
@@ -892,7 +894,7 @@ describe("the built app, launched again", () => {
     writeFileSync(join(root, "dist", "perf", "startup.json"), `${JSON.stringify(startup, null, 2)}\n`);
     // The folder was remembered as trusted: its session starts without a trust card.
     const queue = await page.evaluate(
-      "new Promise((r) => { const off = kladler.needsYou.onQueue((q) => { off(); r(q); }); })",
+      "new Promise((r) => { const off = moonvane.needsYou.onQueue((q) => { off(); r(q); }); })",
     );
     expect(queue).toEqual([]);
     // Open at launch is Home: the composer shows though a session came back.

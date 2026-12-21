@@ -3,11 +3,11 @@
 
 import electron = require("electron");
 
-import type { KladlerBridge } from "./ipc.js";
+import type { MoonVaneBridge } from "./ipc.js";
 
 const { ipcRenderer, webUtils } = electron;
 
-type PullKey = Parameters<KladlerBridge["pulls"]["fix"]>[0];
+type PullKey = Parameters<MoonVaneBridge["pulls"]["fix"]>[0];
 
 const pullKey = ({ organization, repositoryId, id }: PullKey): PullKey => ({ organization, repositoryId, id });
 
@@ -70,7 +70,7 @@ function subscribe(
   };
 }
 
-const bridge: KladlerBridge = {
+const bridge: MoonVaneBridge = {
   connect: (id) => ipcRenderer.send("session:connect", id),
   sessions: (fn) => subscribe("sessions:changed", "sessions:list", fn),
   start: (cwd, mode, model) => ipcRenderer.invoke("session:start", { cwd, mode: mode ?? null, model: model ?? null }),
@@ -270,7 +270,7 @@ const bridge: KladlerBridge = {
     },
   },
 };
-electron.contextBridge.exposeInMainWorld("kladler", bridge);
+electron.contextBridge.exposeInMainWorld("moonvane", bridge);
 
 // No port means main refused; the page then counts a failed connect and tries again.
 ipcRenderer.on("session:port", (e, meta: unknown) => {
@@ -280,6 +280,6 @@ ipcRenderer.on("session:port", (e, meta: unknown) => {
       ? (meta as { sessionId: string }).sessionId
       : null;
   // To this page's origin only: vc's screens run in frames on other loopback ports.
-  if (port) window.postMessage({ type: "kladler:session-port", sessionId, port }, location.origin, [port]);
-  else window.postMessage({ type: "kladler:session-port", sessionId, port: null }, location.origin);
+  if (port) window.postMessage({ type: "moonvane:session-port", sessionId, port }, location.origin, [port]);
+  else window.postMessage({ type: "moonvane:session-port", sessionId, port: null }, location.origin);
 });

@@ -12,7 +12,7 @@ import {
   type JsonValue,
   resolveVarPath,
   type SurfaceReply,
-} from "@kladler/dsl";
+} from "@moonvane/dsl";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 export type SurfaceMode = "interact" | "comment" | "edit";

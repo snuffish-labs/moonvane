@@ -1,5 +1,5 @@
 import { EventEmitter } from "node:events";
-import type { HostProcess } from "@kladler/core/host-ask";
+import type { HostProcess } from "@moonvane/core/host-ask";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { HostRegistry, type QuitDeps, QuitSequence } from "../src/quit.js";
 

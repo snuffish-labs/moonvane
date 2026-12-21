@@ -31,11 +31,11 @@ const projects: Project[] = [
   },
 ];
 
-/** Main's side of `window.kladler` for the Settings page: these answers, and nothing changes. */
+/** Main's side of `window.moonvane` for the Settings page: these answers, and nothing changes. */
 export const settingsStub = `(() => {
   const settings = ${JSON.stringify(settings)};
   const projects = ${JSON.stringify(projects)}.map((p) => ({ ...p, lastUsed: Date.now() - 3600000, sessions: 1 }));
-  window.kladler = {
+  window.moonvane = {
     settings: {
       onChange(fn) { fn(settings); return () => {}; },
       onFind() { return () => {}; },

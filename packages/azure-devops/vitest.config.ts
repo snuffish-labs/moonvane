@@ -3,12 +3,12 @@ import { defineConfig } from "vitest/config";
 import { coverage } from "../../vitest.coverage.ts";
 
 export default defineConfig({
-  // Tests run @kladler/core from its source, so it needs no build first.
+  // Tests run @moonvane/core from its source, so it needs no build first.
   resolve: {
     alias: [
-      { find: /^@kladler\/core$/, replacement: fileURLToPath(new URL("../core/src/index.ts", import.meta.url)) },
+      { find: /^@moonvane\/core$/, replacement: fileURLToPath(new URL("../core/src/index.ts", import.meta.url)) },
       {
-        find: /^@kladler\/core\/json-file$/,
+        find: /^@moonvane\/core\/json-file$/,
         replacement: fileURLToPath(new URL("../core/src/json-file.ts", import.meta.url)),
       },
     ],

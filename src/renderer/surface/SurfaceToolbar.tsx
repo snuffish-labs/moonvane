@@ -1,6 +1,6 @@
 // Surface header toolbar, token inspector, node comment bar, and footer actions.
 
-import type { SurfaceSummary } from "@kladler/dsl";
+import type { SurfaceSummary } from "@moonvane/dsl";
 import { useState } from "react";
 import { Button } from "../../ui/components/Button.js";
 import type { FrameThemeOverride, SurfaceStateApi, ViewportPreset } from "./state.js";

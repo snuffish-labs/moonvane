@@ -1,7 +1,7 @@
 // Teammates' comment threads on a pull request (plan M3 slice 3, T1), read from Azure DevOps for the review view.
 // No Electron import: main passes `fetch` in.
 
-import { isObject } from "@kladler/core/json-file";
+import { isObject } from "@moonvane/core/json-file";
 import { getJson, type Json, latestIteration, type PullRef, pullUrl } from "./get.js";
 
 /** Azure DevOps's thread states, in its own words. */

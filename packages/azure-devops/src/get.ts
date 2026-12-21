@@ -2,7 +2,7 @@
 // timeout, refused sign-in and error handling, pull request URLs, iterations and paginated change entries.
 // No Electron import: callers pass `fetch` in.
 
-import { isObject } from "@kladler/core/json-file";
+import { isObject } from "@moonvane/core/json-file";
 import type { Pull } from "./protocol.js";
 
 export type Json = Record<string, unknown>;

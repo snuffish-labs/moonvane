@@ -1,7 +1,7 @@
 // SurfaceFeature: Klådler's in-process MCP server (`kladler_ui`) and Feature definition for DSL surfaces.
 
 import { createSdkMcpServer, tool } from "@anthropic-ai/claude-agent-sdk";
-import type { Diagnostic, JsonObject } from "@kladler/dsl";
+import type { Diagnostic, JsonObject } from "@moonvane/dsl";
 import { z } from "zod";
 import type { Feature } from "../feature.js";
 import type { PendingAsker } from "../session/pending-work.js";
@@ -79,7 +79,7 @@ function extractToolUseId(extra: unknown): string | undefined {
   return typeof metaId === "string" && metaId ? metaId : undefined;
 }
 
-/** Creates the `@kladler/core` `Feature` that equips a Claude Code session with DSL surfaces over AG-UI. */
+/** Creates the `@moonvane/core` `Feature` that equips a Claude Code session with DSL surfaces over AG-UI. */
 export function createSurfaceFeature(broker: SurfaceBroker, opts: SurfaceFeatureOptions = {}): Feature {
   const openTool = tool(
     "surface_open",

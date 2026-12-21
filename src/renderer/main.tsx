@@ -2,7 +2,7 @@
 // (4b), and every session main runs (2a), each shown with vc's session view and Klådler's own chat column in vc's
 // chat slot (0d4c2c2).
 
-import type { RecentFolder } from "@kladler/core/protocol";
+import type { RecentFolder } from "@moonvane/core/protocol";
 import {
   type ComponentProps,
   lazy,
@@ -32,7 +32,7 @@ import "./home/home.css";
 import "./usage/usage.css";
 import "./session-menu/session-menu.css";
 import "./handoff/handoff.css";
-import type { Inbox, NewComment } from "@kladler/azure-devops/protocol";
+import type { Inbox, NewComment } from "@moonvane/azure-devops/protocol";
 import type { PastAsk, Waiting } from "../cards.js";
 import type { PhaseNext, WrittenHandoff } from "../handoffs.js";
 import { DEFAULT_KEY_MAP, type KeyMap, type VimKeys } from "../key-map.js";
@@ -1303,6 +1303,7 @@ function App({ views }: { views: SessionViews }) {
           onHandOff={onHandOff}
           pane={planPane}
           onPane={() => setPlanPane(!planPane)}
+          starting={Boolean(shown?.starting)}
         />
         <div className="kd-window-body">
           <StageArea

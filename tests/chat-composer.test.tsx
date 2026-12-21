@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import type { SlashCommandInfo } from "@kladler/core/protocol";
+import type { SlashCommandInfo } from "@moonvane/core/protocol";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";

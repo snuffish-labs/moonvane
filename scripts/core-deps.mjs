@@ -1,6 +1,6 @@
-// Stages @kladler/core's production dependencies in core-deps/ for packaging. In the workspace they are hoisted into
+// Stages @moonvane/core's production dependencies in core-deps/ for packaging. In the workspace they are hoisted into
 // the root node_modules with every dev tool, so the packaged app gets a clean install from the same lockfile instead.
-// Needs @kladler/dsl and @kladler/core built (`npm run core:build` builds both).
+// Needs @moonvane/dsl and @moonvane/core built (`npm run core:build` builds both).
 import { execFileSync } from "node:child_process";
 import { copyFileSync, cpSync, mkdirSync, rmSync } from "node:fs";
 
@@ -16,10 +16,10 @@ for (const file of [
 ]) {
   copyFileSync(file, `${out}/${file}`);
 }
-execFileSync("npm", ["ci", "--omit=dev", "--workspace", "@kladler/core"], { cwd: out, stdio: "inherit" });
+execFileSync("npm", ["ci", "--omit=dev", "--workspace", "@moonvane/core"], { cwd: out, stdio: "inherit" });
 // The install links workspace packages to their workspace folders; packaged core gets their built output instead.
 for (const pkg of ["core", "dsl"]) {
-  const dest = `${out}/node_modules/@kladler/${pkg}`;
+  const dest = `${out}/node_modules/@moonvane/${pkg}`;
   rmSync(dest, { recursive: true, force: true });
   cpSync(`packages/${pkg}/package.json`, `${dest}/package.json`);
   cpSync(`packages/${pkg}/dist`, `${dest}/dist`, { recursive: true });

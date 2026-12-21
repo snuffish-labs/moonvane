@@ -1,6 +1,6 @@
 // Native mountSessionView: renders Klådler's SessionView + Starting overlay for one SessionClient into a stage node.
 
-import type { ImageInput } from "@kladler/core/protocol";
+import type { ImageInput } from "@moonvane/core/protocol";
 import type { UIMessage } from "@tanstack/ai";
 import { StrictMode, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { createRoot } from "react-dom/client";
