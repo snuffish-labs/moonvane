@@ -27,6 +27,8 @@ type Scores = Record<string, Record<string, number>>;
 // The short form is one lexer ident split at its first dot, so only the criterion may hold more dots.
 const PLAIN_OPTION = /^[A-Za-z_][\w-]*$/;
 const PLAIN_CRITERION = /^[\w.-]+$/;
+// What the lexer reads whole after `@`: an id, then an `each` item's indexes and a code line range.
+const PLAIN_REF = /^[\w.:-]+(?:\[\d+\])*[\w.:-]*$/;
 
 function appendReplyScores(lines: string[], scores: Readonly<Scores>): void {
   const plain: string[] = [];
@@ -50,6 +52,9 @@ function appendAnnotations(lines: string[], reply: SurfaceReply): void {
   }
   for (const [name, value] of Object.entries(reply.tokens ?? {})) {
     lines.push(`  token ${name} ${quoteString(value)}`);
+  }
+  for (const [target, source] of Object.entries(reply.sources ?? {})) {
+    lines.push(`  source ${PLAIN_REF.test(target) ? `@${target}` : quoteString(target)} ${quoteString(source)}`);
   }
 }
 
@@ -225,6 +230,22 @@ function parseReplyEditOrComment(node: DslNode, out: SurfaceReply, diagnostics: 
   out.comments = [...(out.comments ?? []), { target, note }];
 }
 
+function parseSourceStmt(node: DslNode, out: SurfaceReply, diagnostics: Diagnostic[]): void {
+  const target = refTargetOf(node.args[0]);
+  const source = textOf(node.args[1]);
+  if (!target || source === null) {
+    diagnostics.push({
+      severity: "error",
+      code: "invalid-reply-source",
+      message: 'source requires @target "path"',
+      line: node.span.line,
+      col: node.span.col,
+    });
+    return;
+  }
+  out.sources = { ...(out.sources ?? {}), [target]: source };
+}
+
 const REPLY_HANDLERS: Record<string, (node: DslNode, out: SurfaceReply, diagnostics: Diagnostic[]) => void> = {
   pick: (node, out) => {
     const picks = node.args.map(textOf).filter((s): s is string => s !== null);
@@ -240,6 +261,7 @@ const REPLY_HANDLERS: Record<string, (node: DslNode, out: SurfaceReply, diagnost
     const val = textOf(node.args[1]);
     if (name && val !== null) out.tokens = { ...(out.tokens ?? {}), [name]: val };
   },
+  source: parseSourceStmt,
   ui: parseUiStmt,
   note: (node, out) => {
     const note = textOf(node.args[0]);

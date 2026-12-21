@@ -172,6 +172,38 @@
   border-style: dashed;
 }
 
+.kd-surf-source {
+  display: flex;
+  padding: var(--space-1) var(--space-2);
+  color: var(--fg-2);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+}
+.kd-surf-frame > .kd-surf-source {
+  background: var(--surface-high);
+}
+.kd-surf-source-link {
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-1);
+  background: none;
+  color: inherit;
+  font: inherit;
+  overflow-wrap: anywhere;
+  text-align: start;
+  text-decoration: underline;
+  text-underline-offset: var(--space-half);
+  cursor: pointer;
+}
+.kd-surf-source-link:hover {
+  color: var(--accent);
+}
+.kd-surf-source-link:focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: var(--focus-offset);
+}
+
 .kd-surf-card {
   display: flex;
   flex-direction: column;
