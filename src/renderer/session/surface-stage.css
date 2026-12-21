@@ -119,6 +119,13 @@
   gap: var(--space-1);
 }
 
+.kd-stage-reuse {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
+}
+
 .kd-stage-dock {
   display: flex;
   flex-direction: column;

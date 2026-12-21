@@ -13,7 +13,9 @@ import {
 } from "react";
 import { Button } from "../../ui/components/Button.js";
 import { StatusPill } from "../../ui/components/StatusPill.js";
+import { CopyDslButton } from "../surface/CopyDslButton.js";
 import type { HostActionVerb } from "../surface/primitives.js";
+import { SaveTemplateButton } from "../surface/SaveTemplateButton.js";
 import { SurfaceRenderer } from "../surface/SurfaceRenderer.js";
 import { dispatchHostAction, type HostActionHandlers } from "./host-actions.js";
 import {
@@ -37,6 +39,8 @@ export type SurfaceStageProps = SurfaceCallbacks & {
   store: SurfaceStore;
   /** Session id for routing palette / command-line surface actions. */
   sessionId?: string;
+  /** The session's folder, whose kit Save as template adds to; left out until the session says it. */
+  cwd?: string | undefined;
   /** Optional close callback when the user hides the stage pane. */
   onClose?: () => void;
 };
@@ -103,6 +107,7 @@ function ActiveStageSurface({
   pendingAction,
   pinned,
   sessionId,
+  cwd,
   onReply,
   onAction,
   onHostAction,
@@ -114,6 +119,7 @@ function ActiveStageSurface({
   pendingAction?: string | undefined;
   pinned: boolean;
   sessionId?: string | undefined;
+  cwd?: string | undefined;
   onReply: SurfaceCallbacks["onReply"];
   onAction: SurfaceCallbacks["onAction"];
   onHostAction: (verb: HostActionVerb, args: JsonValue[]) => void;
@@ -159,6 +165,10 @@ function ActiveStageSurface({
         onAction={(name, payload, ui) => onAction(active.id, name, payload, ui)}
         onHostAction={onHostAction}
       />
+      <div key={`reuse ${active.id}`} className="kd-stage-reuse">
+        <CopyDslButton surface={active.surface} data={active.data} />
+        {cwd && <SaveTemplateButton cwd={cwd} surface={active.surface} data={active.data} />}
+      </div>
     </>
   );
 }
@@ -397,7 +407,7 @@ function EmptyStage({ last }: { last: SurfaceStoreSnapshot["history"][number] | 
 }
 
 /** Main stage pane for a session's `stage` surfaces, pinned `pane` dock, and progressive streaming previews. */
-export function SurfaceStage({ store, sessionId, onReply, onAction, hostActions, onClose }: SurfaceStageProps) {
+export function SurfaceStage({ store, sessionId, cwd, onReply, onAction, hostActions, onClose }: SurfaceStageProps) {
   const snap = useSyncExternalStore(store.subscribe, store.getSnapshot);
   const [actionError, setActionError] = useState<string | null>(null);
   const [dockCollapsed, setDockCollapsed] = useState(false);
@@ -462,6 +472,7 @@ export function SurfaceStage({ store, sessionId, onReply, onAction, hostActions,
             pendingAction={snap.pendingActions.get(active.id)}
             pinned={false}
             sessionId={sessionId}
+            cwd={cwd}
             onReply={onReply}
             onAction={onAction}
             onHostAction={onHostAction}
@@ -475,6 +486,7 @@ export function SurfaceStage({ store, sessionId, onReply, onAction, hostActions,
             pendingAction={snap.pendingActions.get(activePinned.id)}
             pinned
             sessionId={sessionId}
+            cwd={cwd}
             onReply={onReply}
             onAction={onAction}
             onHostAction={onHostAction}

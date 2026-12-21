@@ -1,11 +1,15 @@
 import { SEARCH_MIN, type SessionMatch, type SessionPreview, type StoredSession } from "@moonvane/core/protocol";
+import type { DslNode, JsonObject } from "@moonvane/dsl";
 import { Radio, RadioGroup } from "@ui-sdk/react/radio";
 import { Fragment, useEffect, useRef, useState } from "react";
 import type { HandoffBridge, HistoryBridge, PastDecision, PastScreen, PastSession } from "../../ipc.js";
 import { Button } from "../../ui/components/Button.js";
 import { ContextMenu, type MenuAction } from "../../ui/components/Menu.js";
+import { copyText, type Report, ReportButton } from "../../ui/components/ReportButton.js";
 import { fuzzyMatches } from "../fuzzy.js";
 import { modKey } from "../keys.js";
+import { CopyDslButton } from "../surface/CopyDslButton.js";
+import { SaveTemplateButton } from "../surface/SaveTemplateButton.js";
 import { SurfaceRenderer } from "../surface/SurfaceRenderer.js";
 import { ageOf, folderName, shortPath } from "../window/sessions.js";
 import "./history.css";
@@ -125,39 +129,17 @@ const shellWord = (s: string) => `'${s.replaceAll("'", "'\\''")}'`;
 export const cliCommand = (session: StoredSession) =>
   `cd ${shellWord(session.cwd)} && claude --resume ${session.sessionId}`;
 
-/** What a copy button says once it has tried: where to paste it, or why it didn't copy. */
-type CopySaid = { text: string; failed: boolean };
-
 /** Copies the command that resumes the session in a terminal, and says whether it worked. */
-const copyCliCommand = (session: StoredSession): Promise<CopySaid> =>
-  navigator.clipboard.writeText(cliCommand(session)).then(
-    () => ({ text: "Copied. Paste it in a terminal to go on there.", failed: false }),
-    (err: unknown) => ({ text: `Couldn't copy the command: ${errorText(err)}`, failed: true }),
-  );
+const copyCliCommand = (session: StoredSession): Promise<Report> =>
+  copyText(cliCommand(session), "Copied. Paste it in a terminal to go on there.", "the command");
 
 /** Copies a past decision as a Markdown decision record, and says whether it worked. */
-const copyRecord = (decision: PastDecision, session: StoredSession): Promise<CopySaid> =>
-  navigator.clipboard.writeText(decisionRecord(decision, session.title)).then(
-    () => ({ text: "Copied. Paste it where your repository keeps its decisions.", failed: false }),
-    (err: unknown) => ({ text: `Couldn't copy the decision record: ${errorText(err)}`, failed: true }),
+const copyRecord = (decision: PastDecision, session: StoredSession): Promise<Report> =>
+  copyText(
+    decisionRecord(decision, session.title),
+    "Copied. Paste it where your repository keeps its decisions.",
+    "the decision record",
   );
-
-/** A button that copies something, and says beside itself whether it worked. */
-function CopyButton(props: { label: string; variant: "quiet" | "secondary"; copy: () => Promise<CopySaid> }) {
-  const [said, setSaid] = useState<CopySaid | null>(null);
-  return (
-    <>
-      <Button variant={props.variant} onClick={() => void props.copy().then(setSaid)}>
-        {props.label}
-      </Button>
-      {said && (
-        <span className={said.failed ? "kd-history-error" : "kd-history-note"} role={said.failed ? "alert" : "status"}>
-          {said.text}
-        </span>
-      )}
-    </>
-  );
-}
 
 /** What the preview's buttons do to its session; `busy` while one is reopening or continuing. */
 interface PreviewActions {
@@ -186,9 +168,19 @@ function DecisionAnswer({ decision, session }: { decision: PastDecision; session
           </Fragment>
         ))}
       <div className="kd-history-actions">
-        <CopyButton label="Copy as decision record" variant="secondary" copy={() => copyRecord(decision, session)} />
+        <ReportButton label="Copy as decision record" variant="secondary" run={() => copyRecord(decision, session)} />
       </div>
     </>
+  );
+}
+
+/** What a past surface can be used for again. */
+function SurfaceActions(props: { cwd: string; surface: DslNode; data: JsonObject }) {
+  return (
+    <div className="kd-history-actions">
+      <CopyDslButton surface={props.surface} data={props.data} />
+      <SaveTemplateButton {...props} />
+    </div>
   );
 }
 
@@ -219,6 +211,9 @@ function SurfaceHistoryReplay({ row }: { row: HistoryRow }) {
             data={source.data ?? {}}
             readOnly
           />
+          {source.surface && (
+            <SurfaceActions key={rowKey(row)} cwd={row.session.cwd} surface={source.surface} data={source.data ?? {}} />
+          )}
         </>
       )}
     </div>
@@ -251,7 +246,7 @@ function PreviewPane(props: { row: HistoryRow; preview: Preview | null; now: num
         >
           Continue in a new session
         </Button>
-        <CopyButton key={session.sessionId} label="Back to CLI" variant="quiet" copy={() => copyCliCommand(session)} />
+        <ReportButton key={session.sessionId} label="Back to CLI" variant="quiet" run={() => copyCliCommand(session)} />
         <span className="kd-history-actions-gap" />
         <Button variant="quiet" onClick={act.archive}>
           {act.archived ? "Restore" : "Archive"}
@@ -630,7 +625,7 @@ export function HistoryView({
   const [error, setError] = useState<string | null>(null);
   const [reopening, setReopening] = useState<string | null>(null);
   // What a row menu's Back to CLI says: the preview's button says it beside itself, but the row may not be the shown one.
-  const [copied, setCopied] = useState<CopySaid | null>(null);
+  const [copied, setCopied] = useState<Report | null>(null);
   useEffect(() => {
     if (!copied || copied.failed) return;
     const timer = setTimeout(() => setCopied(null), 1500);

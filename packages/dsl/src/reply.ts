@@ -2,17 +2,8 @@
 
 import type { Diagnostic, DslNode, DslValue, JsonObject, JsonValue, SurfaceReply } from "./ast.js";
 import { parseDsl } from "./parser.js";
+import { quoteString } from "./print.js";
 import { applyUiAction, dslValueToJson } from "./state.js";
-
-function quoteString(value: string): string {
-  const escaped = value
-    .replaceAll("\\", "\\\\")
-    .replaceAll('"', '\\"')
-    .replaceAll("\n", "\\n")
-    .replaceAll("\r", "\\r")
-    .replaceAll("\t", "\\t");
-  return `"${escaped}"`;
-}
 
 function serializeJsonValue(val: JsonValue): string {
   if (typeof val === "string") return quoteString(val);

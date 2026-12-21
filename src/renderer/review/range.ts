@@ -1,12 +1,14 @@
-// Commenting on several lines (plan RX12): a drag down the line numbers, or C on selected lines. Rows say in the page
+// Commenting on several lines (plan RX12): a drag down the line numbers, ⇧↑ and ⇧↓ from a line's +, or C on selected
+// lines. Rows say in the page
 // which line they take a comment on (`data-side`, `data-at`), so both read a range from the rows alone.
 
 import type { DiffLine as Line } from "@moonvane/core";
-import { type KeyboardEvent, type MouseEvent, type RefObject, useEffect, useState } from "react";
+import { type FocusEvent, type KeyboardEvent, type MouseEvent, type RefObject, useEffect, useState } from "react";
 import { typing } from "../keys.js";
 import { lastLine, type Spot } from "./comments.js";
 
 const ROW = ".kd-review-row[data-at]";
+const PLUS = "button.kd-review-add";
 
 /** The line a row takes a comment on; null for a row that takes none, such as a split diff's old side of a kept line. */
 function spotOfRow(row: HTMLElement | null | undefined): Spot | null {
@@ -22,6 +24,8 @@ function between(a: Spot, b: Spot): Spot {
   return { path: a.path, line, removed: a.removed, ...(end > line ? { end } : {}) };
 }
 
+const same = (a: Spot, b: Spot) => a.line === b.line && a.removed === b.removed;
+
 const rowAt = (target: EventTarget | null) => (target instanceof Element ? target.closest<HTMLElement>(ROW) : null);
 
 /** Whether a line is in `range`, on the range's side; `side` is the one a split diff's cell shows. */
@@ -32,11 +36,59 @@ function inRange(l: Line, side: "both" | "old" | "new", range: Spot | null): boo
 }
 
 /**
- * Picks lines of one file with the mouse: from the number (or the +) pressed to the line of the same side it is let go
- * on, then writes a comment there. `row` is what a row says in the page: the line it takes a comment on, if any, and
- * whether it is in the range being picked or written on.
+ * The lines ⇧↑ and ⇧↓ pick: from the + that had the focus to the one of the same side they move it to. They stay picked
+ * while the focus does.
  */
-export function useDragRange(
+function useKeyRange(article: RefObject<HTMLElement | null>) {
+  const [keyed, setKeyed] = useState<{ from: Spot; to: Spot } | null>(null);
+  const grow = (e: KeyboardEvent, step: 1 | -1) => {
+    const row = (e.target as Element).closest(PLUS) && rowAt(e.target);
+    const at = spotOfRow(row);
+    if (!row || !at) return;
+    // Kept from selecting the text it passes.
+    e.preventDefault();
+    const side = [...(article.current?.querySelectorAll<HTMLElement>(ROW) ?? [])].filter(
+      (r) => r.dataset.side === row.dataset.side,
+    );
+    const next = side[side.indexOf(row) + step];
+    const to = spotOfRow(next);
+    if (!to) return;
+    // C comments on what is selected before what is picked here.
+    window.getSelection()?.removeAllRanges();
+    setKeyed({ from: keyed?.from ?? at, to });
+    next?.querySelector<HTMLElement>(PLUS)?.focus();
+  };
+  return {
+    range: keyed && !same(keyed.from, keyed.to) ? between(keyed.from, keyed.to) : null,
+    /** The end the focus is on, whose + writes on the whole range. */
+    to: keyed?.to,
+    clear: () => setKeyed(null),
+    onKeyDown: (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.shiftKey && (e.key === "ArrowDown" || e.key === "ArrowUp")) grow(e, e.key === "ArrowDown" ? 1 : -1);
+      else if (e.key === "Escape" && keyed) {
+        // Lets the lines go, and leaves the review open.
+        e.preventDefault();
+        e.stopPropagation();
+        setKeyed(null);
+      }
+    },
+    onFocus: (e: FocusEvent) => {
+      const at = e.target.closest(PLUS) ? spotOfRow(rowAt(e.target)) : null;
+      setKeyed((was) => (was && at && same(was.to, at) ? was : null));
+    },
+    onBlur: (e: FocusEvent) => {
+      if (!article.current?.contains(e.relatedTarget)) setKeyed(null);
+    },
+  };
+}
+
+/**
+ * Picks lines of one file: with the mouse, from the number (or the +) pressed to the line of the same side it is let go
+ * on, where it writes a comment; or with the keys, whose + writes it. `row` is what a row says in the page: the line it
+ * takes a comment on, if any, and whether it is in the range being picked or written on.
+ */
+export function usePickRange(
   article: RefObject<HTMLElement | null>,
   comments: { writing: Spot | null; onWrite: (spot: Spot) => void } | undefined,
 ) {
@@ -60,8 +112,16 @@ export function useDragRange(
       window.removeEventListener("mouseup", up);
     };
   }, [article, drag, write]);
-  const range = drag ? between(drag.from, drag.to) : (comments?.writing ?? null);
+  const keys = useKeyRange(article);
+  const range = drag ? between(drag.from, drag.to) : (keys.range ?? comments?.writing ?? null);
   return {
+    /** The range picked with the keys, or the one being written on; a drag's shows once it is let go. */
+    settled: keys.range ?? comments?.writing ?? null,
+    /** What the + of `spot` comments on: the range picked with the keys from the end the focus is on, else its line. */
+    of: (spot: Spot): Spot => (keys.range && keys.to && same(keys.to, spot) ? keys.range : spot),
+    onKeyDown: write && keys.onKeyDown,
+    onFocus: keys.onFocus,
+    onBlur: keys.onBlur,
     row: (l: Line, side: "both" | "old" | "new", spot: Spot, commentable: boolean) => ({
       "data-range": inRange(l, side, range) || undefined,
       ...(write && commentable ? { "data-side": spot.removed ? "old" : "new", "data-at": spot.line } : {}),
@@ -74,6 +134,9 @@ export function useDragRange(
       if (!from) return;
       // A drag from a number would select the code it passes.
       e.preventDefault();
+      // The + that holds the lines picked with the keys writes on them all, by its click.
+      if (keys.range && keys.to && same(keys.to, from) && (e.target as Element).closest(PLUS)) return;
+      keys.clear();
       setDrag({ from, to: from });
     },
   };
@@ -121,12 +184,20 @@ function selectedRange(diffs: HTMLElement): Spot | null {
   return first && last ? between(first, last) : null;
 }
 
-/** C: a comment on the lines selected in `diffs`. False when the key isn't C or nothing there is selected. */
+/**
+ * C: a comment on the lines selected in `diffs`, or with none, what the + in focus comments on. False when the key isn't
+ * C or there is neither.
+ */
 export function commentOnSelection(e: KeyboardEvent, diffs: HTMLElement | null, write: (spot: Spot) => void): boolean {
   if (e.key !== "c" || e.metaKey || e.ctrlKey || e.altKey || typing(e.target)) return false;
   const range = diffs && selectedRange(diffs);
-  if (!range) return false;
+  const plus = (e.target as Element).closest<HTMLElement>(PLUS);
+  if (!range && !plus) return false;
   e.preventDefault();
+  if (!range) {
+    plus?.click();
+    return true;
+  }
   window.getSelection()?.removeAllRanges();
   write(range);
   return true;
