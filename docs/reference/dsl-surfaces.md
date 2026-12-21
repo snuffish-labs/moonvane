@@ -45,8 +45,8 @@ Every primitive accepts the universal modifiers `id`, `gap` (`none`, `xs`, `sm`,
 | `progress` | `value`, `max`, `label` | Leaf. Progress bar. |
 | `list` | `empty` | Vertical list container with empty fallback text. |
 | `row` | `title`, `subtitle`, `icon`, `badge`, `kbd`, `on-click` | List row; clickable when `on-click` is set. |
-| `code` | `lang`, `file`, `lines` | Leaf. Shiki-highlighted code block; `lines=true` enables click and Shift-click line-range comments (`@id:start-end`). |
-| `diff` | `file`, `lang`, `lines` | Leaf. Unified diff block with Shiki highlighting and line-range comments. |
+| `code` | `lang`, `file`, `lines`, `value` | Leaf. Shiki-highlighted code block; `lines=true` enables click and Shift-click line-range comments (`@id:start-end`). The body is the positional `"""..."""` string, or `value=$data.*` (or `$ui.*`, `$item.*`) when there is none. |
+| `diff` | `file`, `lang`, `lines`, `value` | Leaf. Unified diff block with Shiki highlighting and line-range comments. Takes its body from `value=` the same way as `code`. |
 | `table` | `from`, `cols`, `sort`, `filter`, `empty`, `limit` | Leaf. Sortable, filterable table bound to `$data.*` arrays (capped at 500 rows). |
 | `disclosure` | `title`, `open` | Collapsible `<details>` section. |
 | `sparkline` | `values`, `label`, `min`, `max`, `kind` (`line`, `bar`) | Leaf. Compact SVG trend line or bar chart over numeric arrays. |

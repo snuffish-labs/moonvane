@@ -301,7 +301,10 @@ function CodeLineRow({
   );
 }
 
-/** Shiki Web Worker syntax-highlighted `code` and `diff` primitive with optional line numbers and line-range comments. */
+/**
+ * Shiki Web Worker syntax-highlighted `code` and `diff` primitive with optional line numbers and line-range comments.
+ * The body is the positional string, or else `value=` (often `$data.*`), so Claude can bind code it already holds.
+ */
 export function ShikiCodeNode({
   node,
   ctx,
@@ -318,7 +321,7 @@ export function ShikiCodeNode({
   const file = strOf(node.props.file, scope);
   const lang = strOf(node.props.lang, scope);
   const showLines = node.props.lines ? Boolean(resolveVal(node.props.lines, scope)) : true;
-  const body = strOf(node.args[0], scope) ?? "";
+  const body = strOf(node.args[0] ?? node.props.value, scope) ?? "";
   const isDiff = node.kind === "diff";
   const [anchorLine, setAnchorLine] = useState<number | null>(null);
 
