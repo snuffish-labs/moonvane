@@ -59,6 +59,9 @@ function addError(p: ParserState, code: string, message: string, tok: Token): vo
   p.diagnostics.push({ severity: "error", code, message, line: tok.line, col: tok.col });
 }
 
+// `state` declares a `$ui` key and a reply writes it as `key=value`, so it must be able to start an ident.
+const UI_KEY = /^(?:--)?[A-Za-z_]/;
+
 function parseVarToken(p: ParserState, tok: Token): DslValue {
   const raw = tok.value.slice(1);
   const segments = raw.split(".").filter(Boolean);
@@ -69,6 +72,10 @@ function parseVarToken(p: ParserState, tok: Token): DslValue {
       addError(p, "invalid-var-root", `Variable $${raw} must start with $data, $ui, $item, or $index`, tok);
     }
     return { kind: "var", root: "data", path: segments };
+  }
+  const key = segments[1];
+  if (root === "ui" && key !== undefined && !UI_KEY.test(key) && !p.streaming) {
+    addError(p, "invalid-ui-key", `The key in $${raw} must start with a letter or _, as in $ui.tab`, tok);
   }
   return { kind: "var", root, path: segments.slice(1) };
 }
