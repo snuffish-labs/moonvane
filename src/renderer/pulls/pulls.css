@@ -1646,6 +1646,18 @@
 .kd-tour-pick:is(:hover, [aria-current]) .kd-tour-mark {
   color: var(--fg);
 }
+.kd-tour-mark[data-kind="changed"] {
+  color: var(--fg);
+}
+.kd-tour-dot {
+  width: var(--space-2);
+  height: var(--space-2);
+  border-radius: var(--radius-full);
+  background: var(--accent);
+}
+.kd-tour-mark[data-kind="read"] {
+  color: var(--done);
+}
 .kd-tour-mark rect {
   fill: currentColor;
 }
@@ -1737,6 +1749,85 @@
 }
 .kd-tour-foot > :last-child {
   margin-left: auto;
+}
+/* Where the review stands (board E, States): across the tab's whole width, over its padding. */
+.kd-overview-state {
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+  margin: calc(var(--space-4) * -1) calc(var(--space-6) * -1) 0;
+  padding: var(--space-3) var(--space-6);
+  border-bottom: var(--rule) solid var(--line);
+  background: var(--surface-raised);
+  line-height: var(--leading-base);
+}
+.kd-overview[data-columns] .kd-overview-state {
+  margin: calc(var(--space-6) * -1) calc(var(--space-8) * -1) 0;
+  padding-inline: var(--space-8);
+}
+.kd-overview-state[data-tone="error"] {
+  background: var(--error-surface);
+}
+.kd-overview-state[data-tone="new"] {
+  background: var(--pick-surface);
+}
+.kd-overview-state + .kd-overview-state {
+  margin-top: calc(var(--space-3) * -1);
+}
+.kd-overview-state[data-tone="done"] {
+  background: var(--done-surface);
+}
+.kd-overview-state > div {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.kd-overview-state p {
+  max-width: var(--chat-text);
+  margin: 0;
+}
+:is(.kd-overview-files, .kd-overview-drafts) > ul {
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  list-style: none;
+}
+:is(.kd-overview-files, .kd-overview-drafts) button {
+  display: flex;
+  gap: var(--space-4);
+  width: 100%;
+  padding: var(--space-2);
+  border: 0;
+  border-bottom: var(--rule) solid var(--line);
+  background: none;
+  color: var(--fg);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+:is(.kd-overview-files, .kd-overview-drafts) button:is(:hover, [aria-current]) {
+  background: var(--surface-high);
+}
+.kd-overview-files code {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  background: none;
+  font: var(--text-sm) / var(--leading-sm) var(--font-mono);
+  overflow-wrap: anywhere;
+}
+.kd-overview-drafts button {
+  flex-direction: column;
+  gap: var(--space-1);
+  font-size: var(--text-md);
+  line-height: var(--leading-base);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.kd-overview-drafts code {
+  padding: 0;
+  background: none;
+  color: var(--fg-2);
+  font: var(--text-sm) / var(--leading-sm) var(--font-mono);
 }
 .kd-overview-boxes {
   display: grid;

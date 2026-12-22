@@ -135,8 +135,8 @@ const reviewOpen = bridge().review.open;
 const spendByDay = bridge().spendByDay;
 const appErrors = bridge().errors;
 /** What a pull request's review asks of main, in Pull requests and in a review session. */
-const { diff, iterations, pushRead, lines, definitions, threads, post } = bridge().pulls;
-const pullCalls = { diff, iterations, pushRead, lines, definitions, threads, post };
+const { diff, iterations, pushRead, lines, definitions, threads, post, readAgain } = bridge().pulls;
+const pullCalls = { diff, iterations, pushRead, lines, definitions, threads, post, readAgain };
 
 /** What a session asked its Review tab to show, until that view has switched. */
 type AskReview = { id: string; ask: ReviewAsk } | null;

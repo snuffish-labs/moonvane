@@ -709,6 +709,13 @@ export class AzureDevOps {
     if (this.mayRead(pull)) this.firstReads.ask(pull);
   }
 
+  /** You pressed Read again after Claude's first read of the pull request failed: it is read next. */
+  readAgain(key: PullKey): void {
+    const pull = this.pull(key);
+    if (!this.mayRead(pull)) throw new Error(NO_READING);
+    this.firstReads.again(pull);
+  }
+
   /** Queues the first reads of what waits on you; reads of what Claude may no longer read are forgotten. */
   private wantReads(inbox: Extract<Held, { state: "synced" }>): void {
     this.firstReads.want(this.readable(inbox.pulls), unread(inbox.failures));

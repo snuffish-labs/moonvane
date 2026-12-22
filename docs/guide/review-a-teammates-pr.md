@@ -52,6 +52,11 @@ right, opens the file with the first likely bug; once you have viewed a file, it
 before it wrote walkthroughs shows where to look and what changed by chapter instead, and ↵ starts with the riskiest
 file.
 
+A note at the top says when something needs you to know it. While Claude is still reading, or if its read failed, you get
+the files biggest first instead of the walkthrough, and **Read again** (R) has Claude try once more. After a new push,
+the note says who pushed and which steps to look at again, and **Show only what's new** (N) opens just those changes.
+Once you have viewed every file, it lists your comments to read through. Nothing is posted before you finish the review.
+
 When Claude split the pull request into chapters, press ⇧C on Files for the chapters. Each chapter tells what it
 does, what to check and how long it takes. ]] and [[ move between chapters, and **Read this chapter** (↵) shows only
 its files.

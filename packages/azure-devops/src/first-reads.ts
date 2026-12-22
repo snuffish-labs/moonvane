@@ -1,7 +1,7 @@
 // Claude's first read of teammates' pull requests (plan M3, F2b): each one waiting on you is read on its own, one at
 // a time, once per push, and the reads are kept in first-reads.json in the profile. Your own pull request is read the
 // same way once you open its review. A read that failed is not tried
-// again for that push until MoonVane restarts. No Electron import: main passes in how one pull request is read.
+// again for that push until you ask, or MoonVane restarts. No Electron import: main passes in how one pull request is read.
 
 import { rename } from "node:fs/promises";
 import { isObject, readJsonFile, writeJsonAtomic } from "@moonvane/core/json-file";
@@ -56,7 +56,10 @@ export class FirstReads {
   #reading: { key: string; head: string } | null = null;
   /** The pull requests the last `want` named: a read that ends for one no longer named is not kept. */
   #named = new Set<string>();
-  /** Your own pull requests whose review you opened: read like those waiting on you, at each push, until sign-out. */
+  /**
+   * Your own pull requests whose review you opened, and any you had read again: read like those waiting on you, at each
+   * push, until sign-out.
+   */
   readonly #asked = new Set<string>();
 
   /** `read` reads one pull request at its head; `changed` is called whenever a pull request's state changes. */
@@ -93,10 +96,12 @@ export class FirstReads {
       if (!open.has(key) && !failedOrgs.some((org) => key.startsWith(`${org}/`))) delete this.#kept[key];
     }
     const due = (p: Grouped) => p.head !== null && !this.#settled(p);
-    // Your own pull requests are read only once you open their review (issue 584), and ahead of the rest, as you wait.
+    const asked = (p: Grouped) => this.#asked.has(pullKey(p));
+    // Your own pull requests are read only once you open their review (issue 584). What you asked for goes ahead of the
+    // rest, as you wait.
     this.#queue = [
-      ...pulls.filter((p) => p.group === "yours" && this.#asked.has(pullKey(p)) && due(p)),
-      ...pulls.filter((p) => (p.group === "waiting" || p.group === "updated") && due(p)),
+      ...pulls.filter((p) => asked(p) && due(p)),
+      ...pulls.filter((p) => (p.group === "waiting" || p.group === "updated") && !asked(p) && due(p)),
     ];
     this.#changed();
     this.#next();
@@ -109,6 +114,16 @@ export class FirstReads {
   ask(pull: Grouped): void {
     this.#asked.add(pullKey(pull));
     if (pull.head === null || this.#settled(pull) || this.#queue.some((q) => pullKey(q) === pullKey(pull))) return;
+    this.#queue.unshift(pull);
+    this.#changed();
+    this.#next();
+  }
+
+  /** Read again, for a pull request whose read failed: it is read next. */
+  again(pull: Grouped): void {
+    if (this.#failed.get(pullKey(pull))?.head !== pull.head) return;
+    this.#failed.delete(pullKey(pull));
+    this.#asked.add(pullKey(pull));
     this.#queue.unshift(pull);
     this.#changed();
     this.#next();

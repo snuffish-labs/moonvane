@@ -169,6 +169,7 @@ const bridge: MoonVaneBridge = {
     onComments: (fn, onError) => subscribe("pulls:comments-changed", "pulls:comments", fn, onError),
     seen: (pull) => ipcRenderer.invoke("pulls:seen", pullKey(pull)),
     read: (pull) => ipcRenderer.invoke("pulls:read", pullKey(pull)),
+    readAgain: (pull) => ipcRenderer.invoke("pulls:read-again", pullKey(pull)),
     reply: (pull, reply) => ipcRenderer.invoke("pulls:reply", { ...pullKey(pull), ...reply }),
     own: (pull) => ipcRenderer.invoke("pulls:own", pullKey(pull)),
     review: (pull) => ipcRenderer.invoke("pulls:review", pullKey(pull)),

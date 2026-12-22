@@ -465,10 +465,14 @@ A card for an `AskUserQuestion` in Needs you and the menu-bar panel. In the chat
 - The right column is `--option-min` wide on `--surface-raised`, in this order: files viewed (the count `--text-xl`, 600)
   over the review's progress bar and the minutes left, the tab's one primary button with its file under it, Details,
   Your review, Policies (whether it's ready in 600, then a ring and a name each, with *not met* or *waiting* in words) and
-  Reviewers. An empty section is left out. Finish review in the header is secondary until every file is viewed.
+  Reviewers. An empty section is left out. Finish review in the header is secondary here, and once every file is viewed it is the column's primary button.
 - From 2040px of its own width, room for three code columns, the tab opens every step at once in at most three columns
   (each at least `--dialog` wide, `--space-8` apart) and puts the description beside the summary. The step the keys act
   on has its ring filled and its top hairline in `--primary`, and only it shows the key chips.
+- Where the review stands is one note across the top of the tab, a 600 title over a line of text with its button at the
+  right: `--surface-raised` while Claude reads, `--error-surface` when that failed, `--pick-surface` for a new push and
+  `--done-surface` once every file is viewed. A step says *read* with the done ring, or *changed since you looked* with a
+  dot in `--accent`. Files and drafts are rows under a hairline, the picked one `--surface-high`.
 - What to look at is three bars and words, never colour alone: *likely bug* fills three in `--error`, *worth asking* two
   in `--waiting`. On `--surface-high` both take `--fg`, since the tones fall under AA there. The open step repeats it in
   a box on `--error-surface` or `--waiting-surface`.

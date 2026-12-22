@@ -48,10 +48,10 @@ import { IterationsTab } from "./Iterations.js";
 import { useMotions } from "./motions.js";
 import { AskSheet, NarrowBar, useNarrowReview, WalkSlot } from "./Narrow.js";
 import { OverviewTab } from "./Overview.js";
-import { startOf } from "./OverviewSide.js";
 import { usePeek } from "./Peek.js";
 import { FinishReview, PostSheet, type SheetSettle } from "./PostSheet.js";
 import { progressOf } from "./progress.js";
+import { type Pushed, pushedSince } from "./pushed.js";
 import { AskBox, changedOnly, useAskedComments, useAskPlaces, useChanged, useQuestion } from "./ReviewChat.js";
 import { inReadOrder } from "./read-order.js";
 import { useSuggestions } from "./Suggestions.js";
@@ -87,6 +87,16 @@ const errorText = (err: unknown) => (err instanceof Error ? err.message : String
 /** Pull request ids repeat across organizations and repositories, so viewed marks are kept by all three. */
 // Kept while the page lives, so going back to the inbox and opening the pull request again keeps them.
 const viewedByPull = new Map<string, Viewed>();
+/** The head each review first opened at in this window: what was pushed after it is new to you. */
+const openedAt = new Map<string, string | null>();
+function useOpenedAt(key: string, head: string | null): string | null {
+  const [opened] = useState(() => {
+    const at = openedAt.has(key) ? (openedAt.get(key) ?? null) : head;
+    openedAt.set(key, at);
+    return at;
+  });
+  return opened;
+}
 const NONE: Viewed = new Map();
 
 /** A thread's state as Azure DevOps names it; the resolved ones are the quiet ones. */
@@ -350,6 +360,7 @@ export function PullReview({
   post,
   onReviewing,
   readYours,
+  readAgain,
   onBack,
   openFile,
   active = true,
@@ -384,6 +395,8 @@ export function PullReview({
    * first read and chapters (issue 584).
    */
   readYours: ((pull: Ref) => Promise<void>) | undefined;
+  /** The bridge's `moonvane.pulls.readAgain`, for a first read that failed. */
+  readAgain?: ((pull: Ref) => Promise<void>) | undefined;
   /** Back to the inbox. */
   onBack: () => void;
   /** Optional override for opening a file in Antigravity (otherwise wired from configured repo checkouts). */
@@ -399,6 +412,7 @@ export function PullReview({
   const [split, setSplit] = useState(false);
   // ⌘B: the walkthrough hides, so the diffs take its width.
   const [treeHidden, setTreeHidden] = useState(false);
+  const opened = useOpenedAt(key, head);
   const [viewed, setViewedNow] = useState<Viewed>(() => viewedByPull.get(key) ?? NONE);
   // Review changes unmounts the button that had focus: take it here, so Esc and V work at once.
   const root = useRef<HTMLElement>(null);
@@ -524,7 +538,18 @@ export function PullReview({
     if (!goToDraft(root.current, jumping)) root.current?.focus({ preventScroll: true });
     setJumping(null);
   }, [tab, lens, jumping]);
-  const [step, setStep] = useStep(head);
+  const openPushes = (r: PushRange | null) => {
+    setRange(r);
+    lensOf.showAll();
+    setTab("files");
+  };
+  const pushed = pushedSince(readyOr(pushes, []), opened);
+  const [step, setStep] = useStep(pull, pushed);
+  const jumpToDraft = (to: PostComment | PostSettle) => {
+    lensOf.setLens("files");
+    setTab("files");
+    setJumping(to);
+  };
   const diffViews = useRef(new Map<string, FileDiffHandle>());
   const jump = useRef<Place | null>(null);
   // ⌘P: the palette over this pull request. The file it went to stays open and drawn there, even one marked viewed.
@@ -833,7 +858,6 @@ export function PullReview({
             <LensSwitch chapters={chapters !== null && tab === "files"} lens={lens} onLens={lensOf.setLens} />
             <HeadEnd
               onOverview={tab === "overview"}
-              left={startOf(pull, files, viewed) !== undefined}
               progress={<Progress loaded={loaded} narrowed={range !== null} chapters={chapters} viewed={viewed} />}
               drafts={sendable.length + settling.settles.length}
               mac={mac}
@@ -857,10 +881,7 @@ export function PullReview({
           threads={all}
           changes={(r) => diff({ organization, repositoryId, id }, r)}
           pushRead={(r) => pushRead({ organization, repositoryId, id }, r)}
-          onOpen={(r) => {
-            setRange(r);
-            setTab("files");
-          }}
+          onOpen={openPushes}
         />
       )}
       {tab === "overview" && (
@@ -868,7 +889,8 @@ export function PullReview({
           pull={pull}
           files={files}
           viewed={viewed}
-          drafts={drafts.length}
+          drafts={sendable}
+          older={drafts.length - sendable.length}
           now={now}
           step={step}
           onStep={setStep}
@@ -881,6 +903,11 @@ export function PullReview({
           }
           mac={mac}
           onShow={(path, line) => goTo.to({ path, line: line ?? null })}
+          onJump={jumpToDraft}
+          readAgain={readAgain}
+          pushed={pushed}
+          onNew={openPushes}
+          onFinish={() => setPosting({ vote: null })}
         />
       )}
       {tab === "threads" && (
@@ -1046,14 +1073,12 @@ export function PullReview({
         onSettled={(gone) => settling.set(settling.settles.filter((s) => !gone.some((g) => g.thread === s.thread)))}
         onJump={(to) => {
           setPosting(null);
-          lensOf.setLens("files");
-          setTab("files");
-          setJumping(to);
+          jumpToDraft(to);
         }}
         refocus={refocus}
         keys={keysOf(
           tab,
-          { chapters: chapters !== null, steps: hasSteps(pull), ask: claude !== undefined },
+          { chapters: chapters !== null, stepped: steppedIn(pull), ask: claude !== undefined },
           lens,
           focusOn,
           mac,
@@ -1109,26 +1134,42 @@ function whereSettled(threads: PullThread[], s: PostSettle): string {
   return t ? placeOf(t.path, t.line) : `thread ${s.thread}`;
 }
 
-/** The walkthrough's open step (plan WO3), kept while another tab is shown; a new push has other steps. */
-function useStep(head: string | null): [number, (at: number) => void] {
-  const [step, setStep] = useState({ head, at: 0 });
-  return [step.head === head ? step.at : 0, (at) => setStep({ head, at })];
+/**
+ * The walkthrough's open step (plan WO3), kept while another tab is shown; a new push has other steps. Until you go to
+ * one, it is the first about what was pushed since you looked, else the first.
+ */
+function useStep(pull: InboxPull, pushed: Pushed | null): [number, (at: number) => void] {
+  const { head } = pull;
+  const [step, setStep] = useState<{ head: string | null; at: number } | null>(null);
+  const steps = (pull.firstRead?.state === "read" && pull.firstRead.read.walk?.steps) || [];
+  const first = Math.max(
+    0,
+    steps.findIndex((s) => pushed?.paths.has(s.path)),
+  );
+  return [step?.head === head ? step.at : first, (at) => setStep({ head, at })];
 }
 
 /** Whether a draft is a comment on this file as this push has it. */
 const isOn = (d: PullDraft, path: string, head: string | null) =>
   d.path === path && d.thread === undefined && d.head === head;
 
-const hasSteps = (pull: InboxPull) => pull.firstRead?.state === "read" && pull.firstRead.read.walk !== null;
+/** What Overview steps through: the walkthrough, the files while Claude hasn't read them, or nothing. */
+type Stepped = "steps" | "files" | "failed" | null;
+function steppedIn(pull: InboxPull): Stepped {
+  if (pull.firstRead?.state === "failed") return "failed";
+  if (pull.firstRead?.state !== "read") return "files";
+  return pull.firstRead.read.walk && "steps";
+}
 
 /** The keys the Overview tab answers to (board PRD-Overview). */
-const overviewKeys = (mac: boolean, steps: boolean): [string, string][] => [
-  ...(steps
+const overviewKeys = (mac: boolean, stepped: Stepped): [string, string][] => [
+  ...(stepped
     ? ([
-        ["J K", "step"],
+        ["J K", stepped === "steps" ? "step" : "file"],
         ["↵", "Files"],
-        ["C", "comment"],
+        ...(stepped === "steps" ? ([["C", "comment"]] satisfies [string, string][]) : []),
         ["S", "start"],
+        ...(stepped === "failed" ? ([["R", "read again"]] satisfies [string, string][]) : []),
       ] satisfies [string, string][])
     : ([["↵", "riskiest file"]] satisfies [string, string][])),
   [modKey(mac, "↵", true), "finish review"],
@@ -1148,7 +1189,7 @@ const ITERATION_KEYS: [string, string][] = [
 /** The keys the foot lists for the tab shown. */
 function keysOf(
   tab: ReviewTab,
-  has: { chapters: boolean; steps: boolean; ask: boolean },
+  has: { chapters: boolean; stepped: Stepped; ask: boolean },
   lens: "files" | "chapters",
   focus: FocusOn,
   mac: boolean,
@@ -1161,12 +1202,12 @@ function keysOf(
 
 function keysIn(
   tab: ReviewTab,
-  has: { chapters: boolean; steps: boolean; ask: boolean },
+  has: { chapters: boolean; stepped: Stepped; ask: boolean },
   lens: "files" | "chapters",
   focus: FocusOn,
   mac: boolean,
 ): [string, string][] {
-  if (tab === "overview") return overviewKeys(mac, has.steps);
+  if (tab === "overview") return overviewKeys(mac, has.stepped);
   if (tab === "threads") return threadKeys(mac);
   return tab === "iterations" ? ITERATION_KEYS : keysFor(has, lens, focus, mac);
 }
@@ -1218,17 +1259,16 @@ const readyOr = <T,>(read: Loading<T>, none: T) => (read.state === "ready" ? rea
  */
 function HeadEnd(props: {
   onOverview: boolean;
-  left: boolean;
   progress: ReactNode;
   drafts: number;
   mac: boolean;
   onFinish: (vote: PostVote | null) => void;
 }) {
-  const { onOverview, left, progress, ...finish } = props;
+  const { onOverview, progress, ...finish } = props;
   return (
     <>
       {!onOverview && progress}
-      <FinishReview {...finish} variant={onOverview && left ? "secondary" : "primary"} />
+      <FinishReview {...finish} variant={onOverview ? "secondary" : "primary"} />
     </>
   );
 }

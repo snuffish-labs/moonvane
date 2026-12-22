@@ -183,6 +183,24 @@ describe("Claude's first reads", () => {
     expect(r.asked.map((p) => p.id)).toEqual([1, 4, 2, 4]);
   });
 
+  it("reads a pull request again only when its read failed, also after a sync", async () => {
+    const r = reader();
+    const reads = new FirstReads(file(), r.read, r.changed);
+    // Reviewed by now, so no sync would read it on its own.
+    const failed = pull(1, { group: "reviewed" });
+    reads.want([pull(1), pull(2)], []);
+    await r.end("It took too long");
+    await r.end();
+    reads.again(pull(2));
+    expect(r.asked.map((p) => p.id)).toEqual([1, 2]);
+    reads.want([failed, pull(2), pull(3)], []);
+    reads.again(failed);
+    expect(reads.stateOf(failed)).toEqual({ state: "queued" });
+    reads.want([failed, pull(2), pull(3)], []);
+    await r.end();
+    expect(r.asked.map((p) => p.id)).toEqual([1, 2, 3, 1]);
+  });
+
   it("doesn't keep a read that ends after its pull request may no longer be read", async () => {
     const at = file();
     const r = reader();

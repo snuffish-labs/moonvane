@@ -486,6 +486,7 @@ export function PullsView({
   pushRead,
   lines,
   definitions,
+  readAgain,
   threads,
   post,
   yours,
@@ -505,6 +506,8 @@ export function PullsView({
   iterations: (pull: Pick<InboxPull, "organization" | "repositoryId" | "id">) => Promise<PullIteration[]>;
   pushRead: (pull: Pick<InboxPull, "organization" | "repositoryId" | "id">, range: PushRange) => Promise<PushRead>;
   lines: (blob: string) => Promise<string[]>;
+  /** The bridge's `moonvane.pulls.readAgain`, for a first read that failed. */
+  readAgain?: (pull: Pick<InboxPull, "organization" | "repositoryId" | "id">) => Promise<void>;
   /** The bridge's `moonvane.pulls.definitions`, for the review's peek. */
   definitions?: (
     pull: Pick<InboxPull, "organization" | "repositoryId" | "id">,
@@ -645,6 +648,7 @@ export function PullsView({
         pushRead={pushRead}
         lines={lines}
         definitions={definitions}
+        readAgain={readAgain}
         threads={threads}
         post={post}
         onReviewing={onReviewing}
