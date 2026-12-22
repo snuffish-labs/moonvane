@@ -10,17 +10,14 @@ import {
   type StateChoice,
   type WorkItemDetails,
 } from "@moonvane/azure-devops/protocol";
-import { Dialog, DialogBackdrop, DialogContent } from "@ui-sdk/react/dialog";
 import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "@ui-sdk/react/menu";
 import { type KeyboardEvent, type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
 import type { ItemsBridge } from "../../../shared/ipc.js";
-import { Button } from "../../../ui/components/Button.js";
 import { Kbd } from "../../../ui/components/Kbd.js";
-import { StatusRing } from "../../../ui/components/StatusRing.js";
-import { isMac, modKey } from "../../keys.js";
 import { errorText } from "../../window/actions.js";
 import { sprintOf } from "../groups.js";
-import { Named, peopleOf, sendKey } from "./Reply.js";
+import { Named, peopleOf } from "./Reply.js";
+import { SendFrame } from "./SendFrame.js";
 import "./move.css";
 
 /** Where an item can go, or why nothing can be picked. */
@@ -364,95 +361,58 @@ function MoveSheet(props: SheetProps) {
   const mentions = mentionsIn(said, peopleOf(item, "error" in item.comments ? [] : item.comments));
   const moving = useMoving(props, said ? { text: said, mentions } : null);
   const { asks, answer, busy, over, send } = moving;
-  // Send takes the focus with it when it is disabled or goes; the keys must keep acting in the dialog.
-  const body = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (busy || over) body.current?.focus();
-  }, [busy, over]);
-  // The page behind it has keys of its own.
-  const onKeyDown = (e: KeyboardEvent) => {
-    e.stopPropagation();
-    if (!sendKey(e)) return;
-    e.preventDefault();
-    if (!e.repeat) send();
-  };
-
-  const title = `Move #${item.id} to ${to.name}`;
-  const wrong = answer && saidOf(answer, to);
   const stays = openTasks(item, to);
   return (
-    <Dialog open onOpenChange={(next) => !next && !busy && onClose("unsent")}>
-      <DialogBackdrop className="kd-scrim" />
-      <DialogContent finalFocus="none" className="kd-sheet kd-send" aria-label={title} onKeyDown={onKeyDown}>
-        <header className="kd-sheet-bar">
-          <h2 className="kd-sheet-title">{title}</h2>
-          <Button variant="quiet" kbd="Esc" disabled={busy} onClick={() => onClose("unsent")}>
-            Close
-          </Button>
-        </header>
-        <div className="kd-sheet-body" ref={body} tabIndex={-1}>
-          {wrong && (
-            <div className="kd-move-wrong" role="alert">
-              <b>
-                <StatusRing state="error" size={14} />
-                {wrong.head}
-              </b>
-              <p>{wrong.why}</p>
-            </div>
-          )}
-          <dl className="kd-send-facts">
-            <dt>Item</dt>
+    <SendFrame
+      title={`Move #${item.id} to ${to.name}`}
+      wrong={answer && saidOf(answer, to)}
+      {...{ busy, over }}
+      note="This is everything that is sent, as you."
+      send={sends(1 + asks.length + (said ? 1 : 0), busy, answer)}
+      disabled={moving.missing}
+      onSend={send}
+      onClose={() => onClose("unsent")}
+    >
+      <dl className="kd-send-facts">
+        <dt>Item</dt>
+        <dd>
+          #{item.id} {item.title}
+        </dd>
+        <dt>{to.what === "state" ? "State" : "Sprint"}</dt>
+        <dd className="kd-move-state">
+          <del>{calledOf(to.what, to.from)}</del> to <strong>{to.name}</strong>
+        </dd>
+        {asks.map((asked) => (
+          <div key={asked.field} className="kd-move-asked">
+            <dt>{asked.name}</dt>
             <dd>
-              #{item.id} {item.title}
-            </dd>
-            <dt>{to.what === "state" ? "State" : "Sprint"}</dt>
-            <dd className="kd-move-state">
-              <del>{calledOf(to.what, to.from)}</del> to <strong>{to.name}</strong>
-            </dd>
-            {asks.map((asked) => (
-              <div key={asked.field} className="kd-move-asked">
-                <dt>{asked.name}</dt>
-                <dd>
-                  <Asked
-                    asked={asked}
-                    value={moving.filled[asked.field] ?? ""}
-                    disabled={busy || over}
-                    onValue={(value) => moving.fill(asked.field, value)}
-                  />
-                </dd>
-              </div>
-            ))}
-            <dt>Comment</dt>
-            <dd>
-              <textarea
-                className="kd-move-field"
-                rows={3}
-                aria-label="Comment"
-                placeholder={moving.wantsComment ? "Needed, @ to name someone" : "Optional, @ to name someone"}
-                value={text}
+              <Asked
+                asked={asked}
+                value={moving.filled[asked.field] ?? ""}
                 disabled={busy || over}
-                onChange={(e) => onText(e.target.value)}
+                onValue={(value) => moving.fill(asked.field, value)}
               />
             </dd>
-            <dt>Mentions</dt>
-            <dd>
-              <Named mentions={mentions} />
-            </dd>
-          </dl>
-          {stays && <p className="kd-move-stays">{stays}</p>}
-        </div>
-        {!over && (
-          <footer className="kd-sheet-actions">
-            <p className="kd-sheet-note">This is everything that is sent, as you.</p>
-            <Button variant="secondary" disabled={busy} onClick={() => onClose("unsent")}>
-              Cancel
-            </Button>
-            <Button variant="primary" kbd={modKey(isMac(), "↵")} disabled={busy || moving.missing} onClick={send}>
-              {sends(1 + asks.length + (said ? 1 : 0), busy, answer)}
-            </Button>
-          </footer>
-        )}
-      </DialogContent>
-    </Dialog>
+          </div>
+        ))}
+        <dt>Comment</dt>
+        <dd>
+          <textarea
+            className="kd-move-field"
+            rows={3}
+            aria-label="Comment"
+            placeholder={moving.wantsComment ? "Needed, @ to name someone" : "Optional, @ to name someone"}
+            value={text}
+            disabled={busy || over}
+            onChange={(e) => onText(e.target.value)}
+          />
+        </dd>
+        <dt>Mentions</dt>
+        <dd>
+          <Named mentions={mentions} />
+        </dd>
+      </dl>
+      {stays && <p className="kd-move-stays">{stays}</p>}
+    </SendFrame>
   );
 }

@@ -10,7 +10,6 @@ import {
   type Sent,
   type WorkItemDetails,
 } from "@moonvane/azure-devops/protocol";
-import { Dialog, DialogBackdrop, DialogContent } from "@ui-sdk/react/dialog";
 import { type KeyboardEvent, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import type { ItemsBridge } from "../../../shared/ipc.js";
@@ -20,6 +19,7 @@ import { Spark } from "../../../ui/components/Spark.js";
 import { isMac, modKey, typing } from "../../keys.js";
 import { errorText } from "../../window/actions.js";
 import { isOurs } from "../ours.js";
+import { SendFrame, sendKey } from "./SendFrame.js";
 import "./reply.css";
 
 /** Claude's part in a draft: what it goes by, and the last comment it knew. */
@@ -47,9 +47,6 @@ export function peopleOf(item: WorkItemDetails, comments: readonly ItemComment[]
     p?.id ? [{ id: p.id, name: p.name }] : [],
   );
 }
-
-export const sendKey = (e: Pick<KeyboardEvent, "key" | "metaKey" | "ctrlKey">) =>
-  e.key === "Enter" && (e.metaKey || e.ctrlKey);
 
 /** The page's keys for the reply: R or E to write, D for Claude's draft, and ⌘↵ to post what shows. */
 function useKeys(root: RefObject<HTMLElement | null>, keys: Record<"r" | "e" | "d" | "post", (() => void) | null>) {
@@ -377,11 +374,6 @@ function SendSheet(
   const [busy, setBusy] = useState(false);
   // Nothing more can come of this sheet: Send goes, and Close is left.
   const over = answer?.state === "arrived" || (answer?.state === "refused" && answer.mayNot !== null);
-  // Send takes the focus with it when it is disabled or goes; the keys must keep acting in the dialog.
-  const body = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (busy || over) body.current?.focus();
-  }, [busy, over]);
   const gone = useRef(false);
   useEffect(() => {
     gone.current = false;
@@ -418,59 +410,34 @@ function SendSheet(
       },
     );
   };
-  // The page behind it has keys of its own.
-  const onKeyDown = (e: KeyboardEvent) => {
-    e.stopPropagation();
-    if (!sendKey(e)) return;
-    e.preventDefault();
-    // Held down, the press that opened the sheet would send it unread.
-    if (!e.repeat) send();
-  };
-
-  const title = `Comment on #${item.id}`;
   return (
-    <Dialog open onOpenChange={(next) => !next && !busy && onClose("unsent")}>
-      <DialogBackdrop className="kd-scrim" />
-      <DialogContent finalFocus="none" className="kd-sheet kd-send" aria-label={title} onKeyDown={onKeyDown}>
-        <header className="kd-sheet-bar">
-          <h2 className="kd-sheet-title">{title}</h2>
-          <Button variant="quiet" kbd="Esc" disabled={busy} onClick={() => onClose("unsent")}>
-            Close
-          </Button>
-        </header>
-        <div className="kd-sheet-body" ref={body} tabIndex={-1}>
-          <dl className="kd-send-facts">
-            <dt>Item</dt>
-            <dd>
-              #{item.id} {item.title}
-            </dd>
-            <dt>Comment</dt>
-            <dd>
-              <Marked text={text} mentions={mentions} />
-            </dd>
-            <dt>Mentions</dt>
-            <dd>
-              <Named mentions={mentions} />
-            </dd>
-          </dl>
-          {answer && (
-            <p className="kd-sheet-note kd-sheet-error" role="alert">
-              {saidOf(answer)}
-            </p>
-          )}
-        </div>
-        {!over && (
-          <footer className="kd-sheet-actions">
-            <p className="kd-sheet-note">This is everything that is sent, as you.</p>
-            <Button variant="secondary" disabled={busy} onClick={() => onClose("unsent")}>
-              Cancel
-            </Button>
-            <Button variant="primary" kbd={modKey(isMac(), "↵")} disabled={busy} onClick={send}>
-              {busy ? "Sending…" : answer ? "Try again" : "Send"}
-            </Button>
-          </footer>
-        )}
-      </DialogContent>
-    </Dialog>
+    <SendFrame
+      title={`Comment on #${item.id}`}
+      {...{ busy, over }}
+      note="This is everything that is sent, as you."
+      send={busy ? "Sending…" : answer ? "Try again" : "Send"}
+      onSend={send}
+      onClose={() => onClose("unsent")}
+    >
+      <dl className="kd-send-facts">
+        <dt>Item</dt>
+        <dd>
+          #{item.id} {item.title}
+        </dd>
+        <dt>Comment</dt>
+        <dd>
+          <Marked text={text} mentions={mentions} />
+        </dd>
+        <dt>Mentions</dt>
+        <dd>
+          <Named mentions={mentions} />
+        </dd>
+      </dl>
+      {answer && (
+        <p className="kd-sheet-note kd-sheet-error" role="alert">
+          {saidOf(answer)}
+        </p>
+      )}
+    </SendFrame>
   );
 }
