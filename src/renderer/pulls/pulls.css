@@ -521,8 +521,10 @@
 }
 .kd-finish > .kd-finish-votes {
   padding: 0 var(--space-2);
-  border-left-color: var(--primary-active);
   border-radius: 0 var(--radius-1) var(--radius-1) 0;
+}
+.kd-finish > .kd-finish-votes[data-variant="primary"] {
+  border-left-color: var(--primary-active);
 }
 .kd-finish-count {
   padding: 0 var(--space-2);
@@ -1694,7 +1696,7 @@
   flex-direction: column;
   align-items: flex-start;
   gap: var(--space-2);
-  width: var(--pr-preview);
+  width: var(--option-min);
   padding: var(--space-4);
   box-sizing: border-box;
   border-left: var(--rule) solid var(--line);
@@ -1704,15 +1706,24 @@
 .kd-overview-side > .kd-pulls-caps {
   margin-top: var(--space-3);
 }
-.kd-overview-side > .kd-button {
-  align-self: stretch;
-}
 .kd-overview-line {
   margin: 0;
   font-size: var(--text-sm);
 }
-.kd-overview-foot {
-  margin-top: auto;
+.kd-overview-progress {
+  display: flex;
+  flex-direction: column;
+  align-self: stretch;
+  gap: var(--space-2);
+}
+.kd-overview-progress > p {
+  margin: 0;
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+.kd-overview-progress b {
+  font-size: var(--text-xl);
+  line-height: var(--leading-xl);
 }
 /* Claude's read of a push, and its note on a thread (boards PRD-Iterations, PRD-Threads): read only, so solid. */
 .kd-push-note {

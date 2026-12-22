@@ -140,6 +140,7 @@ walkthrough, the chapters), ending with `?`, which opens this list.
 | [ / ] | Step through the filters, in Threads |
 | ↵ | In Chapters, read the chapter; in Overview, open the step in Files |
 | J / K | Move through the threads, the pushes in Iterations, or the steps in Overview |
+| S | Start with the riskiest file, or go on where you left off, in Overview |
 | R | Reply to the thread, in Threads |
 | ↵ | Show the thread in Files, in Threads; open the pushes in Files, in Iterations |
 | F / T | Pick the pushes to compare from and to, in Iterations |

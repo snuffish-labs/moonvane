@@ -206,6 +206,7 @@ export function shortcutGroups(mac: boolean, session: readonly SessionKey[], key
         { keys: "[ / ]", name: "Step through the filters, in Threads" },
         { keys: "↵", name: "In Chapters, read the chapter; in Overview, open the step in Files" },
         { keys: "J / K", name: "Move through the threads, the pushes in Iterations, or the steps in Overview" },
+        { keys: "S", name: "Start with the riskiest file, or go on where you left off, in Overview" },
         { keys: "R", name: "Reply to the thread, in Threads" },
         { keys: "↵", name: "Show the thread in Files, in Threads; open the pushes in Files, in Iterations" },
         { keys: "F / T", name: "Pick the pushes to compare from and to, in Iterations" },

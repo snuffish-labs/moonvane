@@ -1804,7 +1804,8 @@ describe("the pull request inbox", () => {
       "What changedPayments retry1 file+1−1",
     );
     const yours = within(overview).getByRole("complementary", { name: "Your review" });
-    expect(yours.textContent).toContain("0 of 1 files viewed0 comments draftedNo vote yet");
+    expect(yours.textContent).toContain("0 of 1 files viewed~5 of 5 min left");
+    expect(yours.textContent).toContain("Your reviewNo vote yet");
     // ↵ on a fold in the description opens the fold.
     const fold = within(overview).getByText("How to test");
     expect(fireEvent.keyDown(fold, { key: "Enter" })).toBe(true);

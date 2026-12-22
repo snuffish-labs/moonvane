@@ -461,6 +461,10 @@ A card for an `AskUserQuestion` in Needs you and the menu-bar panel. In the chat
   summary*), and the steps come under a hairline: a list `--option-min` wide and the open step beside it, one column in
   a narrow review. A row has the step's number in a `--space-6` ring, its title, its file in `--fg-2` mono and what to
   look at. The open row is `--surface-high` with a `--line-control` border, its ring filled `--primary`.
+- The right column is `--option-min` wide on `--surface-raised`, in this order: files viewed (the count `--text-xl`, 600)
+  over the review's progress bar and the minutes left, the tab's one primary button with its file under it, Details,
+  Your review, Policies (whether it's ready in 600, then a ring and a name each, with *not met* or *waiting* in words) and
+  Reviewers. An empty section is left out. Finish review in the header is secondary until every file is viewed.
 - What to look at is three bars and words, never colour alone: *likely bug* fills three in `--error`, *worth asking* two
   in `--waiting`. On `--surface-high` both take `--fg`, since the tones fall under AA there. The open step repeats it in
   a box on `--error-surface` or `--waiting-surface`.

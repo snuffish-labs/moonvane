@@ -84,7 +84,10 @@ const pull: InboxPull = {
       order: [{ path: "docs/pay.md", why: "" }],
       comments: [{ path: "src/pay.ts", line: 3, text: "Can this charge twice?" }],
       signals: null,
-      chapters: null,
+      chapters: [
+        { title: "Pay", story: "", note: "", paths: ["src/pay.ts"], minutes: 10 },
+        { title: "Docs", story: "", note: "", paths: ["docs/pay.md"], minutes: 5 },
+      ],
       scene: null,
       props: [],
       walk: { lead: "Declined cards are tried again.", steps },
@@ -93,19 +96,24 @@ const pull: InboxPull = {
 };
 
 beforeEach(() => localStorage.clear());
+// What was viewed is kept per pull request while the window is open, so each test gets its own.
+let lastId = 0;
 afterEach(cleanup);
 
-async function open(
-  read: (blob: string) => Promise<string[]> = () => Promise.resolve(FILE),
-  pushes: PullIteration[] = [],
-) {
+type Setup = {
+  read?: (blob: string) => Promise<string[]>;
+  pushes?: PullIteration[];
+  diff?: FileDiff[];
+  over?: Partial<InboxPull>;
+};
+async function open({ read = () => Promise.resolve(FILE), pushes = [], diff = [pay, docs], over = {} }: Setup = {}) {
   const lines = vi.fn(read);
   render(
     <PullReview
-      pull={pull}
+      pull={{ ...pull, id: ++lastId, ...over }}
       now={NOW}
       syncedAt="2026-12-22T12:00:00Z"
-      diff={(_, range) => Promise.resolve(range ? [docs] : [pay, docs])}
+      diff={(_, range) => Promise.resolve(range ? [docs] : diff)}
       iterations={() => Promise.resolve(pushes)}
       pushRead={() => Promise.reject(new Error("No read"))}
       ask={() => Promise.reject(new Error("No answer"))}
@@ -124,6 +132,58 @@ async function open(
 
 const press = (key: string) => fireEvent.keyDown(document.activeElement ?? document.body, { key });
 const step = (no: number) => screen.getByRole("article", { name: `Step ${no}` });
+
+describe("Overview's right column", () => {
+  const side = () => screen.getByRole("complementary", { name: "Your review" });
+
+  it("counts files and minutes as the header does, leaves generated files out and says so", async () => {
+    await open({ diff: [pay, docs, { ...pay, path: "package-lock.json" }] });
+    expect(side().textContent).toContain("0 of 2 files viewed~15 of 15 min left1 generated file isn't counted");
+    fireEvent.click(screen.getByRole("tab", { name: "Files · 3" }));
+    expect(document.querySelector(".kd-pull-head")?.textContent).toContain("0 of 2 viewed · ~15 min left");
+    fireEvent.keyDown(screen.getByRole("article", { name: "docs/pay.md" }), { key: "v" });
+    fireEvent.click(screen.getByRole("tab", { name: "Overview" }));
+    expect(side().textContent).toContain("1 of 2 files viewed~10 of 15 min left");
+  });
+
+  it("starts with S at the walkthrough's likely bug, then goes on where you left off", async () => {
+    await open();
+    expect(within(side()).getByRole("button", { name: /^Start with the riskiest file/ })).toBeTruthy();
+    press("s");
+    await waitFor(() => expect(document.activeElement?.getAttribute("aria-label")).toBe("src/pay.ts"));
+    press("v");
+    fireEvent.click(screen.getByRole("tab", { name: "Overview" }));
+    expect(within(side()).getByRole("button", { name: /^Continue where you left off/ })).toBeTruthy();
+    press("s");
+    await waitFor(() => expect(document.activeElement?.getAttribute("aria-label")).toBe("docs/pay.md"));
+  });
+
+  it("has one primary action: Finish review only once every file is viewed", async () => {
+    await open({ diff: [pay] });
+    const primary = () =>
+      screen.getAllByRole("button").filter((b) => b.dataset.variant === "primary" && !b.getAttribute("aria-label"));
+    expect(primary().map((b) => b.textContent)).toEqual(["Start with the riskiest fileS"]);
+    press("s");
+    await waitFor(() => expect(document.activeElement?.getAttribute("aria-label")).toBe("src/pay.ts"));
+    press("v");
+    fireEvent.click(screen.getByRole("tab", { name: "Overview" }));
+    expect(primary().map((b) => b.textContent)).toEqual([expect.stringContaining("Finish review")]);
+  });
+
+  it("says whether it's ready, and names a policy that is not met or waits", async () => {
+    const policy = (name: string, state: "passed" | "failed" | "running") => ({
+      id: name,
+      name,
+      state,
+      blocking: true,
+    });
+    const list = [policy("Build", "failed"), policy("Comments resolved", "running"), policy("Work item", "passed")];
+    await open({ over: { checks: { build: "failed", policies: { passed: 1, required: 3 }, list }, reviewers: [] } });
+    expect(side().textContent).toContain("PoliciesThe build failedBuild, not metComments resolved, waitingWork item");
+    expect(side().textContent).not.toContain("Reviewers");
+    expect(side().textContent).not.toContain("drafted");
+  });
+});
 
 describe("the walkthrough in Overview", () => {
   it("opens on the first step, with the real lines, Claude's note under its line and what to look at", async () => {
@@ -171,7 +231,7 @@ describe("the walkthrough in Overview", () => {
   });
 
   it("says so when the file can't be read", async () => {
-    await open(() => Promise.reject(new Error("no such blob")));
+    await open({ read: () => Promise.reject(new Error("no such blob")) });
     press("j");
     expect((await within(step(2)).findByRole("alert")).textContent).toBe("Couldn't read src/pay.ts: no such blob");
   });
@@ -226,7 +286,7 @@ describe("the walkthrough in Overview", () => {
       paths: ["docs/pay.md"],
       reviewed: false,
     });
-    await open(undefined, [push(1), push(2)]);
+    await open({ pushes: [push(1), push(2)] });
     fireEvent.click(await screen.findByRole("tab", { name: "Iterations · 2" }));
     fireEvent.keyDown(screen.getByRole("navigation", { name: "Pushes" }), { key: "Enter" });
     await waitFor(() => expect(screen.queryByRole("article", { name: "src/pay.ts" })).toBeNull());
