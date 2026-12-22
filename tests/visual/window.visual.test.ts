@@ -4,8 +4,8 @@ import type {
   Inbox,
   InboxPull,
   SprintCategory,
+  SprintFound,
   SprintName,
-  SprintRead,
   StateCategory,
   WorkItemRow,
 } from "@moonvane/azure-devops/protocol";
@@ -183,7 +183,7 @@ const sprintName = (n: number, start: string, finish: string, when: SprintName["
 });
 const inNow = sprintName(51, "2027-01-11", "2027-01-22", "current");
 
-const sprint: Exclude<SprintRead, { refused: string }> = {
+const sprint: SprintFound = {
   team: { organization: "shop", projectId: "p1", project: "shop", id: "t1", name: "Payments" },
   sprints: [
     sprintName(50, "2026-12-28", "2027-01-08", "past"),

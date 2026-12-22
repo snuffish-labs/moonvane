@@ -22,6 +22,7 @@ import type { PullKey } from "../src/inbox.js";
 import {
   type Discussions,
   type Inbox,
+  type KnownItem,
   type NewComment,
   newsOf,
   type Pull,
@@ -1363,6 +1364,18 @@ it("says when Azure DevOps refuses the sign-in for the sprint, and fails for the
   await expect(d.sprint(team, null)).rejects.toThrow(/503/);
 });
 
+it("says when there is no network to read the sprint with", async () => {
+  let online = true;
+  const fetcher = (async (url: string | URL | Request, init?: RequestInit) => {
+    if (online) return devOpsFetch(url, init);
+    throw new TypeError("fetch failed", { cause: Object.assign(new Error("no DNS"), { code: "ENOTFOUND" }) });
+  }) as typeof fetch;
+  const { d } = await syncedWith([], fetcher);
+  const team = { organization: "shop", projectId: "p1", project: "Payments", id: "t1", name: "Checkout" };
+  online = false;
+  expect(await d.sprint(team, null)).toEqual({ offline: "MoonVane can't reach Azure DevOps" });
+});
+
 it("gives no sprint read with a sign-in that has changed since", async () => {
   let answer: (res: Response) => void = () => {};
   const fetcher = (async (url: string | URL | Request, init?: RequestInit) =>
@@ -1497,7 +1510,7 @@ describe("a work item you open", () => {
     const { d } = await opened();
     expect(d.knownItem(KEY)).toBeNull();
     expect((await d.item(KEY)).title).toBe("Read 1");
-    expect(d.knownItem(KEY)?.title).toBe("Read 1");
+    expect(d.knownItem(KEY)?.item.title).toBe("Read 1");
     const late = d.item(KEY);
     await d.signOut();
     expect(d.knownItem(KEY)).toBeNull();
@@ -1519,7 +1532,7 @@ describe("a work item you open", () => {
     await d.item(KEY);
     answer(Response.json({ comments: [] }));
     expect((await older).title).toBe("Read 1");
-    expect(d.knownItem(KEY)?.title).toBe("Read 2");
+    expect(d.knownItem(KEY)?.item.title).toBe("Read 2");
   });
 
   it("knows who you are anew after you sign in as someone else while one is read", async () => {
@@ -1650,6 +1663,9 @@ describe("your work items", () => {
   });
 
   describe("kept in the profile", () => {
+    const withoutSprints = (async (url: string | URL | Request, init?: RequestInit) =>
+      String(url).includes("/iterations?") ? Response.json({ value: [] }) : devOpsFetch(url, init)) as typeof fetch;
+
     /** Azure DevOps, which a test can take off the network or have refuse the sign-in. */
     function network() {
       const net: { state: "up" | "down" | "refusing"; id: string } = { state: "up", id: "me" };
@@ -1658,13 +1674,15 @@ describe("your work items", () => {
           throw new TypeError("fetch failed", { cause: Object.assign(new Error("no DNS"), { code: "ENOTFOUND" }) });
         }
         if (net.state === "refusing") return new Response("", { status: 401 });
-        if (!String(url).includes("/profiles/me")) return devOpsFetch(url, init);
+        if (!String(url).includes("/profiles/me")) return withoutSprints(url, init);
         return Response.json({ id: net.id, displayName: "Sam", emailAddress: "", publicAlias: "sam" });
       }) as typeof fetch;
       return { net, get };
     }
 
-    /** One launch that read item 20, then a second one in the same profile, started as `change` says. */
+    const TEAM = { organization: "shop", projectId: "p1", project: "Payments", id: "t1", name: "Checkout" };
+
+    /** One launch that read item 20 and the team's sprint, then a second one in the same profile, started as `change` says. */
     async function relaunched(change: (net: ReturnType<typeof network>["net"], file: string) => void) {
       const { net, get } = network();
       const first = devOps(get);
@@ -1674,7 +1692,8 @@ describe("your work items", () => {
       await vi.waitFor(() => expect(child.work).toHaveLength(1));
       child.reply({ type: "worked", items: [item(20)], failures: [], answered: true, wait: 0 });
       const work = first.d.workState();
-      await vi.waitFor(() => expect(existsSync(file)).toBe(true));
+      await first.d.sprint(TEAM, null);
+      await vi.waitFor(() => expect(JSON.parse(readFileSync(file, "utf8")).sprint).toBeTruthy());
       first.d.stop();
       change(net, file);
       const next = devOps(get, undefined, first.profile);
@@ -1710,6 +1729,60 @@ describe("your work items", () => {
       );
     });
 
+    it("come with the followed team's sprint, until Sign out", async () => {
+      const { d } = await relaunched((net) => {
+        net.state = "down";
+      });
+      expect(d.knownSprint(TEAM)).toEqual({
+        at: expect.any(String),
+        read: { team: TEAM, sprints: [], sprint: null },
+      });
+      expect(d.knownSprint({ ...TEAM, id: "t2" })).toBeNull();
+      await d.signOut();
+      expect(d.knownSprint(TEAM)).toBeNull();
+    });
+
+    it("come with the last 50 items you opened, which a new token keeps and Sign out forgets", async () => {
+      const opened = (id: number) => ({ organization: "shop", id });
+      const { net, get } = network();
+      const reading = (async (url: string | URL | Request, init?: RequestInit) => {
+        const id = /workitems\/(\d+)\?/.exec(String(url))?.[1];
+        if (!id || net.state !== "up") return get(url, init);
+        const person = { id: "me", displayName: "Sam" };
+        const fields = { "System.TeamProject": "Payments", "System.WorkItemType": "Task", "System.State": "Active" };
+        const more = { "System.Title": `Item ${id}`, "System.CreatedBy": person, "System.IterationPath": "Payments" };
+        return Response.json({ id: Number(id), rev: 1, fields: { ...fields, ...more } });
+      }) as typeof fetch;
+      const first = devOps(reading);
+      const file = join(first.profile, "devops-work.json");
+      await first.d.signIn({ kind: "token", token: "good" });
+      const child = await first.asked();
+      await vi.waitFor(() => expect(child.work).toHaveLength(1));
+      // One opened before your work was read is kept with it.
+      for (let id = 1; id <= 51; id++) await first.d.item(opened(id));
+      child.reply({ type: "worked", items: [item(20)], failures: [], answered: true, wait: 0 });
+      // Opened again, so it is no longer the oldest.
+      await first.d.item(opened(2));
+      const kept = () => JSON.parse(readFileSync(file, "utf8")).opened.map((k: KnownItem) => k.item.id);
+      await vi.waitFor(() => expect(kept().at(-1)).toBe(2));
+      expect(kept()).toHaveLength(50);
+      expect(kept()).not.toContain(1);
+      first.d.stop();
+
+      net.state = "down";
+      const { d } = devOps(reading, undefined, first.profile);
+      await d.start();
+      expect(d.knownItem(opened(2))).toEqual({
+        at: expect.any(String),
+        item: expect.objectContaining({ title: "Item 2" }),
+      });
+      net.state = "up";
+      await d.signIn({ kind: "token", token: "good" });
+      expect(d.knownItem(opened(2))?.item.title).toBe("Item 2");
+      await d.signOut();
+      expect(d.knownItem(opened(2))).toBeNull();
+    });
+
     it("stay when the sign-in has run out, and when the same person signs in again", async () => {
       const { d, children, net, work, told } = await relaunched((n) => {
         n.state = "refusing";
@@ -1734,6 +1807,7 @@ describe("your work items", () => {
       await other.d.signIn({ kind: "token", token: "good" });
       expect(existsSync(other.file)).toBe(false);
       expect(other.d.workState()).toEqual({ state: "syncing" });
+      expect(other.d.knownSprint(TEAM)).toBeNull();
     });
 
     it("go when the kept sign-in turns out to be someone else's", async () => {
@@ -1744,6 +1818,38 @@ describe("your work items", () => {
       children[0]?.reply({ type: "ready" });
       await vi.waitFor(() => expect(d.workState()).toEqual({ state: "syncing" }));
       await vi.waitFor(() => expect(existsSync(file)).toBe(false));
+    });
+
+    it("don't take along an item that was on its way when the sign-in became someone else's", async () => {
+      let answer: (() => void) | undefined;
+      const { net, get } = network();
+      const first = devOps((async (url: string | URL | Request, init?: RequestInit) => {
+        if (!String(url).includes("/workitems/9?")) return get(url, init);
+        await new Promise<void>((resolve) => {
+          answer = resolve;
+        });
+        const about = { "System.TeamProject": "Payments", "System.WorkItemType": "Task", "System.State": "Active" };
+        const more = { "System.Title": "Sam's", "System.CreatedBy": { id: "me", displayName: "Sam" } };
+        return Response.json({ id: 9, rev: 1, fields: { ...about, ...more, "System.IterationPath": "Payments" } });
+      }) as typeof fetch);
+      const file = join(first.profile, "devops-work.json");
+      await first.d.signIn({ kind: "token", token: "good" });
+      const child = await first.asked();
+      await vi.waitFor(() => expect(child.work).toHaveLength(1));
+      child.reply({ type: "worked", items: [item(20)], failures: [], answered: true, wait: 0 });
+      const key = { organization: "shop", id: 9 };
+      const reading = first.d.item(key);
+      await vi.waitFor(() => expect(answer).toBeDefined());
+      net.id = "ana";
+      first.d.readWorkNow();
+      await vi.waitFor(() => expect(child.work).toHaveLength(2));
+      answer?.();
+      expect((await reading).title).toBe("Sam's");
+      expect(first.d.knownItem(key)).toBeNull();
+      child.reply({ type: "worked", items: [item(21)], failures: [], answered: true, wait: 0 });
+      await vi.waitFor(() =>
+        expect(JSON.parse(readFileSync(file, "utf8"))).toMatchObject({ account: "ana", opened: [] }),
+      );
     });
 
     it("are never kept as someone else's when the sign-in changed while they were read", async () => {

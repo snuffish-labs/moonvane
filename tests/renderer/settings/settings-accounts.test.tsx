@@ -189,6 +189,41 @@ describe("Settings › Accounts", () => {
     expect(await screen.findByText("Sam Lind")).toBeTruthy();
   });
 
+  it("takes a new token in place of one that ran out, without a sign-out", async () => {
+    const bridge = devOps(
+      { state: "error", via: "token", error: "Azure DevOps refused the sign-in" },
+      async () => signedIn,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Replace token" }));
+    fireEvent.change(screen.getByLabelText("Organization"), { target: { value: "shop" } });
+    fireEvent.change(screen.getByLabelText("Personal access token"), { target: { value: "new" } });
+    expect(screen.getByRole("link", { name: /Make a token/ })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+    expect(await screen.findByText("Sam Lind")).toBeTruthy();
+    expect(bridge.signIn).toHaveBeenCalledWith({ kind: "token", token: "new", organization: "shop" });
+    expect(bridge.signOut).not.toHaveBeenCalled();
+    expect(screen.queryByLabelText("Personal access token")).toBeNull();
+  });
+
+  it("drops what a refused new token said when its rows close", async () => {
+    devOps({ state: "error", via: "token", error: "It ran out" }, () => Promise.reject(new Error("Wrong token")));
+    fireEvent.click(await screen.findByRole("button", { name: "Replace token" }));
+    fireEvent.change(screen.getByLabelText("Organization"), { target: { value: "shop" } });
+    fireEvent.change(screen.getByLabelText("Personal access token"), { target: { value: "bad" } });
+    fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+    expect((await screen.findByRole("alert")).textContent).toBe("Wrong token");
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("offers a new token when the sign-in ran out while Settings stood open", async () => {
+    const bridge = devOps(signedIn);
+    await screen.findByText("Sam Lind");
+    bridge.account.mockResolvedValue({ state: "error", via: "token", error: "It ran out" });
+    fireEvent.focus(window);
+    expect(await screen.findByRole("button", { name: "Replace token" })).toBeTruthy();
+  });
+
   it("says how the last sync of pull requests went, organization failures included", async () => {
     devOps({
       ...signedIn,

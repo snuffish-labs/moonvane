@@ -2,7 +2,7 @@ import { existsSync, mkdtempSync, readdirSync, statSync, writeFileSync } from "n
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it } from "vitest";
-import type { WorkItemRow } from "../src/protocol.js";
+import type { KnownItem, WorkItemRow } from "../src/protocol.js";
 import { type WorkCopy, workCopyFile } from "../src/work-copy.js";
 
 const item: WorkItemRow = {
@@ -17,7 +17,61 @@ const item: WorkItemRow = {
   changed: "2026-01-20T08:00:00Z",
   url: "https://dev.azure.com/shop/Payments/_workitems/edit/9012",
 };
-const copy: WorkCopy = { account: "me", at: "2026-01-20T09:12:00.000Z", items: [item], failures: [] };
+const at = "2026-01-20T09:12:00.000Z";
+const work = {
+  id: 1,
+  type: "Story",
+  title: "Cards",
+  state: "New",
+  category: "proposed" as const,
+  changed: at,
+  url: "",
+};
+const name = { id: "s1", name: "Sprint 1", path: "shop", start: null, finish: null, when: "current" as const };
+const task = { ...work, id: 2, assigned: { name: "Ana", me: false }, blocked: false };
+const sprint = {
+  at,
+  read: {
+    team: { organization: "shop", projectId: "p1", project: "Payments", id: "t1", name: "Checkout" },
+    sprints: [name],
+    sprint: {
+      ...name,
+      days: null,
+      stillBefore: "2026-01-15",
+      items: [{ ...work, assigned: null, blocked: false, tasks: [task], epic: null }],
+    },
+  },
+};
+const near = { organization: "shop", id: 9, type: "Task", title: "Near", state: "New", category: null, assigned: null };
+const html = { format: "html", text: "Words" } as const;
+const opened: KnownItem = {
+  at,
+  item: {
+    ...near,
+    project: "Payments",
+    rev: 2,
+    sprint: "Payments",
+    createdBy: { name: "Ana", you: true },
+    description: html,
+    criteria: null,
+    steps: null,
+    severity: null,
+    foundIn: null,
+    remaining: 2,
+    related: { parent: { ...near, criteria: html }, children: [], beside: [near] },
+    comments: [{ id: 1, author: { name: "Sam" }, text: html, created: at, edited: false, mentionsYou: true }],
+    branches: ["feature/9"],
+    pulls: [
+      { id: 1, title: "Retry", status: "active", approvals: 1, reviewers: 2, url: "" },
+      { id: 2, error: "404" },
+    ],
+    morePulls: 0,
+    attachments: [{ name: "a.png", size: null, url: "" }],
+    failed: null,
+    url: "",
+  },
+};
+const copy: WorkCopy = { account: "me", at, items: [item], failures: [], sprint, opened: [opened] };
 
 function file() {
   const dir = mkdtempSync(join(tmpdir(), "kd-copy-"));
@@ -32,7 +86,31 @@ it("gives back what was written, readable by this user only", async () => {
   expect(statSync(path).mode & 0o777).toBe(0o600);
 });
 
+it("reads a copy from before sprints were kept", async () => {
+  const { path } = file();
+  writeFileSync(path, JSON.stringify({ ...copy, sprint: undefined }));
+  expect(await workCopyFile(path).read()).toEqual({ ...copy, sprint: null });
+});
+
+it("leaves out an opened item that isn't whole, and keeps the others", async () => {
+  const { path } = file();
+  const { pulls: _, ...cut } = opened.item;
+  const comments = [{ ...(Array.isArray(opened.item.comments) ? opened.item.comments[0] : {}), author: null }];
+  const some = [
+    { at, item: cut },
+    { at, item: { ...opened.item, comments } },
+    { at: "today", item: opened.item },
+    opened,
+  ];
+  writeFileSync(path, JSON.stringify({ ...copy, opened: some }));
+  expect(await workCopyFile(path).read()).toEqual(copy);
+  // One from before opened items were kept.
+  writeFileSync(path, JSON.stringify({ ...copy, opened: undefined }));
+  expect(await workCopyFile(path).read()).toEqual({ ...copy, opened: [] });
+});
+
 it.each([
+  ["a sprint without its team", JSON.stringify({ ...copy, sprint: { at, read: { ...sprint.read, team: null } } })],
   ["half a file", '{"account":"me","items":[{'],
   ["no list", JSON.stringify({ ...copy, items: null })],
   ["an item without a title", JSON.stringify({ ...copy, items: [{ ...item, title: undefined }] })],

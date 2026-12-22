@@ -9,7 +9,7 @@ import type {
   Team,
   TokenRights,
 } from "@moonvane/azure-devops/protocol";
-import { useCallback, useEffect, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useState } from "react";
 import type { ClaudeAccountState } from "../../main/settings/claude-token.js";
 import type { ClaudeAccountBridge, DevOpsBridge, SettingsBridge } from "../../shared/ipc.js";
 import { Button } from "../../ui/components/Button.js";
@@ -205,6 +205,112 @@ function ClaudeAccountSection({ claude }: { claude: ClaudeAccountBridge }) {
 const followedWith = (state: DevOpsState | null, team: Team | null) =>
   state?.state === "signed-in" && team && state.account.organizations.includes(team.organization) ? team : null;
 
+/** The rows a token is typed in, to sign in or in place of one that no longer works. */
+function TokenRows(props: {
+  organization: string;
+  onOrganization: (name: string) => void;
+  busy: boolean;
+  onSignIn: (token: string) => void;
+}) {
+  const { organization, onOrganization, busy, onSignIn } = props;
+  const [token, setToken] = useState("");
+  return (
+    <>
+      <div className="kd-settings-row">
+        <div className="kd-settings-text">
+          <label className="kd-settings-label" htmlFor="kd-devops-organization">
+            Organization
+          </label>
+          <span className="kd-settings-note">Its name, as in dev.azure.com/name.</span>
+        </div>
+        <input
+          id="kd-devops-organization"
+          form="kd-devops-sign-in"
+          className="kd-settings-token"
+          autoComplete="off"
+          spellCheck={false}
+          value={organization}
+          onChange={(e) => onOrganization(e.target.value)}
+        />
+      </div>
+      <form
+        id="kd-devops-sign-in"
+        className="kd-settings-row"
+        onSubmit={(e) => {
+          e.preventDefault();
+          onSignIn(token);
+        }}
+      >
+        <div className="kd-settings-text">
+          <label className="kd-settings-label" htmlFor="kd-devops-token">
+            Personal access token
+          </label>
+          <span className="kd-settings-note">
+            Made for that organization, with the rights below. Your system's keychain encrypts it.
+          </span>
+        </div>
+        <input
+          id="kd-devops-token"
+          className="kd-settings-token"
+          type="password"
+          autoComplete="off"
+          spellCheck={false}
+          value={token}
+          onChange={(e) => setToken(e.target.value)}
+        />
+        <Button variant="primary" type="submit" disabled={busy || token.trim() === "" || organization.trim() === ""}>
+          Sign in
+        </Button>
+      </form>
+    </>
+  );
+}
+
+/** A kept sign-in that no longer works. `children` take a new token in its place, which keeps what was read. */
+function Failed(props: {
+  state: Extract<DevOpsState, { state: "error" }>;
+  busy: boolean;
+  onAsk: () => void;
+  onSignOut: () => void;
+  /** Opens or closes the rows for a new token. */
+  onReplace: () => void;
+  children: ReactNode;
+}) {
+  const { state, busy, onAsk, onSignOut, onReplace, children } = props;
+  const [replacing, setReplacing] = useState(false);
+  return (
+    <>
+      <div className="kd-settings-row">
+        <div className="kd-settings-text">
+          <span className="kd-settings-label">
+            {state.via ? `Can't sign in with ${VIA[state.via]}` : "Can't read the kept sign-in"}
+          </span>
+          <span className="kd-settings-note kd-settings-error">{state.error}</span>
+        </div>
+        <Button variant="secondary" disabled={busy} onClick={onAsk}>
+          Try again
+        </Button>
+        <Button variant="secondary" disabled={busy} onClick={onSignOut}>
+          Sign out
+        </Button>
+        {state.via === "token" && (
+          <Button
+            variant={replacing ? "secondary" : "primary"}
+            disabled={busy}
+            onClick={() => {
+              onReplace();
+              setReplacing((open) => !open);
+            }}
+          >
+            {replacing ? "Cancel" : "Replace token"}
+          </Button>
+        )}
+      </div>
+      {replacing && children}
+    </>
+  );
+}
+
 export function Accounts({
   claude,
   devOps,
@@ -220,34 +326,59 @@ export function Accounts({
   // null while Azure DevOps is asked who the sign-in is.
   const [state, setState] = useState<DevOpsState | null>(null);
   const [organization, setOrganization] = useState("");
-  const [token, setToken] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [picking, setPicking] = useState(false);
 
+  const account = useCallback(
+    () =>
+      devOps.account().catch(
+        (err: unknown): DevOpsState => ({
+          state: "error",
+          via: null,
+          error: err instanceof Error ? err.message : String(err),
+        }),
+      ),
+    [devOps],
+  );
   const ask = useCallback(() => {
     setState(null);
-    devOps
-      .account()
-      .then(setState, (err: unknown) =>
-        setState({ state: "error", via: null, error: err instanceof Error ? err.message : String(err) }),
-      );
-  }, [devOps]);
+    setError(null);
+    void account().then(setState);
+  }, [account]);
   useEffect(ask, [ask]);
+  const signedIn = state?.state === "signed-in";
+  // DevOps' Sign in brings an open Settings forward: a sign-in that ran out since then shows, with what to do.
+  useEffect(() => {
+    if (!signedIn || busy) return;
+    let current = true;
+    const onFocus = () => void account().then((next) => current && setState(next));
+    window.addEventListener("focus", onFocus);
+    return () => {
+      current = false;
+      window.removeEventListener("focus", onFocus);
+    };
+  }, [signedIn, busy, account]);
 
   const act = (work: () => Promise<DevOpsState>) => {
     setBusy(true);
     setError(null);
     work()
-      .then((next) => {
-        setState(next);
-        setToken("");
-      })
+      .then(setState)
       .catch((err: unknown) => setError(err instanceof Error ? err.message : String(err)))
       .finally(() => setBusy(false));
   };
   const followed = followedWith(state, team);
   const signOut = () => act(() => devOps.signOut().then(() => ({ state: "signed-out" }) as const));
+
+  const tokenRows = (
+    <TokenRows
+      organization={organization}
+      onOrganization={setOrganization}
+      busy={busy}
+      onSignIn={(token) => act(() => devOps.signIn({ kind: "token", token, organization }))}
+    />
+  );
 
   return (
     <>
@@ -294,20 +425,9 @@ export function Accounts({
             <TeamRow team={followed} picking={picking} onChange={() => setPicking((open) => !open)} />
           )}
           {state?.state === "error" && (
-            <div className="kd-settings-row">
-              <div className="kd-settings-text">
-                <span className="kd-settings-label">
-                  {state.via ? `Can't sign in with ${VIA[state.via]}` : "Can't read the kept sign-in"}
-                </span>
-                <span className="kd-settings-note kd-settings-error">{state.error}</span>
-              </div>
-              <Button variant="secondary" disabled={busy} onClick={ask}>
-                Try again
-              </Button>
-              <Button variant="secondary" disabled={busy} onClick={signOut}>
-                Sign out
-              </Button>
-            </div>
+            <Failed state={state} busy={busy} onAsk={ask} onSignOut={signOut} onReplace={() => setError(null)}>
+              {tokenRows}
+            </Failed>
           )}
           {state?.state === "signed-out" && (
             <>
@@ -317,56 +437,7 @@ export function Accounts({
                   DevOps unless you post it.
                 </span>
               </div>
-              <div className="kd-settings-row">
-                <div className="kd-settings-text">
-                  <label className="kd-settings-label" htmlFor="kd-devops-organization">
-                    Organization
-                  </label>
-                  <span className="kd-settings-note">Its name, as in dev.azure.com/name.</span>
-                </div>
-                <input
-                  id="kd-devops-organization"
-                  form="kd-devops-sign-in"
-                  className="kd-settings-token"
-                  autoComplete="off"
-                  spellCheck={false}
-                  value={organization}
-                  onChange={(e) => setOrganization(e.target.value)}
-                />
-              </div>
-              <form
-                id="kd-devops-sign-in"
-                className="kd-settings-row"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  act(() => devOps.signIn({ kind: "token", token, organization }));
-                }}
-              >
-                <div className="kd-settings-text">
-                  <label className="kd-settings-label" htmlFor="kd-devops-token">
-                    Personal access token
-                  </label>
-                  <span className="kd-settings-note">
-                    Made for that organization, with the rights below. Your system's keychain encrypts it.
-                  </span>
-                </div>
-                <input
-                  id="kd-devops-token"
-                  className="kd-settings-token"
-                  type="password"
-                  autoComplete="off"
-                  spellCheck={false}
-                  value={token}
-                  onChange={(e) => setToken(e.target.value)}
-                />
-                <Button
-                  variant="primary"
-                  type="submit"
-                  disabled={busy || token.trim() === "" || organization.trim() === ""}
-                >
-                  Sign in
-                </Button>
-              </form>
+              {tokenRows}
               <div className="kd-settings-row">
                 <div className="kd-settings-text">
                   <span className="kd-settings-label">Azure CLI</span>
@@ -425,7 +496,8 @@ const RIGHT_STATE: Record<RightState, string> = { has: "âœ“ Has it", missing: "â
 function TokenNeeds({ state, typed }: { state: DevOpsState | null; typed: string }) {
   const signedIn = state?.state === "signed-in" ? state : null;
   const rights = signedIn?.rights ?? null;
-  if (state?.state !== "signed-out" && !rights) return null;
+  const asked = state?.state === "signed-out" || (state?.state === "error" && state.via === "token");
+  if (!asked && !rights) return null;
   const organization = signedIn?.account.organizations[0] ?? typed;
   // Only reading is tried, so nothing is said about writing until a post.
   const stateOf = (right: keyof TokenRights) => {

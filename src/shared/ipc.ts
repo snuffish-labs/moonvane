@@ -10,6 +10,8 @@ import type {
   FoundItem,
   Inbox,
   InboxRepo,
+  KnownItem,
+  KnownSprint,
   MergeAsk,
   MergeState,
   NewComment,
@@ -465,6 +467,8 @@ export type SprintBridge = {
   onTeam(fn: (team: Team | null) => void, onError: (err: Error) => void): () => void;
   /** Asks Azure DevOps for a sprint of the followed team, by its id; null for the current one. */
   read(id: string | null): Promise<SprintRead>;
+  /** The followed team's current sprint as it was last read, to show at once; null when it wasn't. */
+  known(): Promise<KnownSprint | null>;
   /** The teams you can follow, yours first in each organization. */
   teams(): Promise<TeamChoices>;
   /** Follows a team, as Settings › Accounts' Your team does. */
@@ -493,8 +497,8 @@ export type DiscussionsBridge = {
 
 /** One work item's page in the main window (plan DO4). */
 export type ItemsBridge = {
-  /** The item as it was last read since sign-in, to show at once; null when it wasn't. */
-  known(item: WorkItemKey): Promise<WorkItemDetails | null>;
+  /** The item as it was last read, maybe before this launch, and when, to show at once; null when it wasn't. */
+  known(item: WorkItemKey): Promise<KnownItem | null>;
   /** The item read now; rejects with why it couldn't be. */
   read(item: WorkItemKey): Promise<WorkItemDetails>;
   /** A picture in an item's text as a data URL; rejects for one that isn't an attachment in its organization. */

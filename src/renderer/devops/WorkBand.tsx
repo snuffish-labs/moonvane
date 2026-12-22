@@ -14,7 +14,7 @@ const mac = isMac();
 type Synced = Extract<Work, { state: "synced" }>;
 
 /** `at 09:12`, or `Mon 19 Jan, 09:12` when it wasn't today: a copy can be days old. */
-function when(iso: string, now: number): string {
+export function when(iso: string, now: number): string {
   const at = new Date(iso);
   const time = at.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
   if (at.toDateString() === new Date(now).toDateString()) return `at ${time}`;
