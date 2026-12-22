@@ -98,6 +98,7 @@ function show(
     read,
     start: vi.fn(),
     organizations: vi.fn(),
+    comment: vi.fn(),
     picture: () => Promise.reject(new Error("none")),
   };
   render(

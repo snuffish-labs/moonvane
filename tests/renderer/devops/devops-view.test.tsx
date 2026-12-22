@@ -98,7 +98,14 @@ function View(props: Omit<ComponentProps<typeof DevOpsView>, "open" | "onOpen" |
   return <DevOpsView {...props} open={open} onOpen={setOpen} at={at} onAt={setAt} />;
 }
 
-const ITEMS = { known: async () => null, read: never, start: vi.fn(), picture: vi.fn(), organizations: vi.fn() };
+const ITEMS = {
+  known: async () => null,
+  read: never,
+  start: vi.fn(),
+  picture: vi.fn(),
+  organizations: vi.fn(),
+  comment: vi.fn(),
+};
 
 function show(
   work: Work,
@@ -110,7 +117,14 @@ function show(
   const onReadNow = vi.fn();
   const onSignIn = vi.fn();
   const claude = { sessions, onStart: vi.fn(), onSession: vi.fn() };
-  const items = { known: async () => null, read, start: vi.fn(), picture: vi.fn(), organizations: vi.fn() };
+  const items = {
+    known: async () => null,
+    read,
+    start: vi.fn(),
+    picture: vi.fn(),
+    organizations: vi.fn(),
+    comment: vi.fn(),
+  };
   render(
     <View
       work={work}
@@ -250,6 +264,7 @@ function showBeside(work: Work) {
     start: vi.fn(),
     picture: vi.fn(),
     organizations: vi.fn(),
+    comment: vi.fn(),
   };
   const view = (now: Work) => (
     <View work={now} now={NOW} items={items} {...OTHERS} onReadNow={vi.fn()} onSignIn={vi.fn()} />

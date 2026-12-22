@@ -38,7 +38,7 @@ const parts =
 
 const failed = parts<{ error: string }>({ error: text });
 const rich = parts<RichText>({ format: (v) => v === "html" || v === "markdown", text });
-const person = parts<WorkItemPerson>({ name: text, avatar: optional(text), you: optional(flag) });
+const person = parts<WorkItemPerson>({ name: text, id: optional(text), avatar: optional(text), you: optional(flag) });
 const CATEGORIES: unknown[] = ["proposed", "inProgress", "resolved", "finished", null] satisfies NearItem["category"][];
 const NEAR = {
   organization: text,
@@ -102,6 +102,7 @@ const details = parts<WorkItemDetails>({
   morePulls: count,
   attachments: list(parts<WorkItemDetails["attachments"][number]>({ name: text, size: orNull(count), url: text })),
   failed: orNull(text),
+  readOnly: optional(flag),
   url: text,
 });
 

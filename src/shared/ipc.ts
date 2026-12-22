@@ -25,7 +25,9 @@ import type {
   PullThread,
   PushRange,
   PushRead,
+  ReplyTo,
   SearchRead,
+  Sent,
   SetAside,
   SprintRead,
   Team,
@@ -510,6 +512,11 @@ export type ItemsBridge = {
   organizations(): Promise<string[]>;
   /** What a session from an item of the project starts with. */
   start(project: Pick<SessionItem, "organization" | "project">): Promise<ItemStart>;
+  /**
+   * Adds the comment to the discussion of an item read before, as you: only Send on the sheet that shows it may. Rejects
+   * when nothing was sent.
+   */
+  comment(item: WorkItemKey, reply: ReplyTo): Promise<Sent>;
 };
 
 /**
