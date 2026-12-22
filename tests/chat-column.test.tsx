@@ -268,19 +268,24 @@ describe("ChatColumn", () => {
       expect(askPhase).toHaveBeenCalledWith("Which error kinds can confirm() throw?");
       await screen.findByText("Three: card_declined, requires_action and network.");
       expect(screen.getByText("a fork · session 2 stays as it was")).toBeTruthy();
+      const turns = document.querySelectorAll(".kd-chat > .kd-turn");
+      const asked = screen.getByRole("region", { name: "Answer from phase 2" });
+      expect([...turns].indexOf(asked)).toBe(turns.length - 2);
+      expect(asked.querySelector(".kd-turn-mine")?.textContent).toContain("Which error kinds can confirm() throw?");
+      expect(asked.querySelector(".kd-turn-claude")?.textContent).toContain("Three: card_declined");
       fireEvent.click(screen.getByRole("button", { name: "Add to this chat" }));
       expect(send).toHaveBeenCalledWith(
         "I asked phase 2's session: Which error kinds can confirm() throw?\n\n" +
           "Phase 2 answered: Three: card_declined, requires_action and network.",
       );
-      expect(screen.queryByRole("group", { name: "Answer from phase 2" })).toBeNull();
+      expect(screen.queryByRole("region", { name: "Answer from phase 2" })).toBeNull();
     });
 
     it("drops the answer on Dismiss without sending anything", async () => {
       const { send } = column({ handoff, askPhase: async () => "Only network." });
       ask("Which is retried?");
       fireEvent.click(await screen.findByRole("button", { name: "Dismiss" }));
-      expect(screen.queryByRole("group", { name: "Answer from phase 2" })).toBeNull();
+      expect(screen.queryByRole("region", { name: "Answer from phase 2" })).toBeNull();
       expect(send).not.toHaveBeenCalled();
     });
 

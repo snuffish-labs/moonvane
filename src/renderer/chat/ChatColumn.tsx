@@ -35,9 +35,9 @@ export function ChatColumn(
     watchWaits: (fn: (since: ReadonlyMap<string, number>) => void) => () => void;
     /** The Phase done card's Write the handoff: the handoff sheet, as Hand off (⇧⌘H) opens it. */
     onWriteHandoff: () => void;
-    /** Started on its own at a phase's end (HO4b): the banner offers Stop and Edit. */
+    /** Started on its own at a phase's end (HO4b): the strip offers Stop and Edit. */
     onItsOwn: boolean;
-    /** Stop, or with `edit` Edit, on that banner. */
+    /** Stop, or with `edit` Edit, on that strip. */
     onStop: (edit: boolean) => void;
     /** Optional session id for opening `path:line` links in Antigravity (otherwise read from `[data-session]`). */
     sessionId?: string;
@@ -53,7 +53,7 @@ export function ChatColumn(
   const { phase, putAway } = usePhaseDone(props.watchPhases);
   const [oldest] = props.cards;
   const since = oldest && waits.get(oldest.id);
-  // Remounting the block for each Ask phase N starts it on an empty question.
+  // Remounting the turn for each Ask phase N starts it on an empty question.
   const [asking, setAsking] = useState<number | null>(null);
   const [stageSession, setStageSession] = useState<string | null>(null);
   // How many messages went straight in: one that waits in the queue goes in by itself, whatever you are reading then.
@@ -108,19 +108,22 @@ export function ChatColumn(
               onRewind={props.rewind}
               waiting={busy && !props.working ? { since, what: waitsFor(oldest) } : null}
               cards={props.inlineSurfaces}
+              asked={
+                handoff &&
+                asking !== null && (
+                  <AskPhase
+                    key={asking}
+                    phase={handoff.phase}
+                    ask={props.askPhase}
+                    add={send}
+                    onClose={() => setAsking(null)}
+                  />
+                )
+              }
             />
           </Subagents>
         </SurfaceTitles.Provider>
       </FileLinkContext.Provider>
-      {handoff && asking !== null && (
-        <AskPhase
-          key={asking}
-          phase={handoff.phase}
-          ask={props.askPhase}
-          add={props.send}
-          onClose={() => setAsking(null)}
-        />
-      )}
       <WaitingBand
         cards={props.cards}
         since={since}
