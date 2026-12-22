@@ -9,6 +9,7 @@ import type {
   PullThread,
   PushRead,
   SprintFound,
+  StandUp,
   ThreadSuggestion,
   Work,
   WorkItemDetails,
@@ -43,6 +44,8 @@ export type BridgeData = {
   builds?: Builds;
   /** The discussions that concern you; signed out without them. */
   discussions?: Discussions;
+  /** What Claude writes for the stand-up; refused without it. */
+  standUp?: StandUp;
   /** The followed team's sprint; no team without it. */
   sprint?: SprintFound;
   sprintLooks?: Settings["sprintLooks"];
@@ -340,6 +343,7 @@ export function installBridge(data: BridgeData): void {
         return () => {};
       },
       readNow: refused,
+      standUp: async () => data.standUp ?? refused(),
     },
     builds: {
       onChange: (fn) => {

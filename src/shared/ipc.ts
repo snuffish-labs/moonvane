@@ -32,6 +32,7 @@ import type {
   Sent,
   SetAside,
   SprintRead,
+  StandUp,
   Team,
   TeamChoices,
   ThreadSuggestion,
@@ -487,6 +488,8 @@ export type SprintBridge = {
 
 /** Your open work items for the main window (plan DO2); main answers only MoonVane's page. */
 export type WorkBridge = {
+  /** Asks Claude for your stand-up since the last working day (plan DO20); rejects with why it couldn't be written. */
+  standUp(): Promise<StandUp>;
   /** Calls `fn` with them now and after each read, `onError` if main can't be asked; returns an unsubscribe. */
   onChange(fn: (work: Work) => void, onError: (err: Error) => void): () => void;
   /** Reads them now, unless a read is on its way; `onChange` gives the answer. */

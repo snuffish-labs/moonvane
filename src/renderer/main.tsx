@@ -1781,6 +1781,7 @@ function App({ views }: { views: SessionViews }) {
               discussions={discussions}
               onSetAside={setAside}
               now={now}
+              onStandUp={bridge().work.standUp}
               sprint={bridge().sprint}
               search={bridge().search}
               onWords={setTabWords}

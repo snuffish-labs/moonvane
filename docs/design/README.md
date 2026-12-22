@@ -70,7 +70,7 @@ Each item is a view, its canvas board, then what it must do. Canvas board names 
 
 - **Connect DevOps.** Board: Page F: *2 · Connect DevOps the first time*. First sign-in from Settings › Accounts or an empty DevOps view: sign in with Entra ID, pick org, project and team, choose what syncs and what Claude can read, then land on My work.
 
-- **Stand-up.** Board: Page F: *4 · Stand-up summary*. A sheet with Yesterday, Today and Blocked, written from your sessions, PRs and work items; edit it and Copy (⌘C) to paste into Teams or the stand-up board. Claude never posts it.
+- **Stand-up.** Board: *stand-up* in the [DevOps mockups](https://claude.ai/artifact/WgXd2CiYwLHHCsYAwRtj6G). U or Stand-up on *My work* opens a sheet with three parts, *Since Friday* (the last working day, from 09:00), *Today* and *In the way*, written by Claude from your work items, pull requests and sessions. Edit it (E) and Copy (C) it to where your team talks. When nothing changed and nothing is open it says so, without asking Claude. MoonVane and Claude never post it.
 
 - **Subagents.** Board: *Subagents*. Each has a row under Asked in the receipt of the turn that started it: its task, what it does now or came to, its time, whether it waits for you, and Stop while it runs, also when it goes on after the turn. One that runs without a row there, such as one another agent started, is counted over the message box ("1 more subagent running"). A row, or ⇧⌘A, opens a panel: each agent's task, current tool, time, tokens, Stop or Review. Stop all ⌘. . An agent's question shows in Needs you under its session.
 
