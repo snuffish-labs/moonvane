@@ -11,6 +11,7 @@ import { FoldRow } from "./FoldRow.js";
 import { useFolding } from "./folding.js";
 import { useLogPlace } from "./log-place.js";
 import { ResultLine } from "./Markdown.js";
+import { useTurnEnd } from "./motion.js";
 import {
   elapsed,
   groupTurns,
@@ -99,9 +100,10 @@ function WaitsForYou({ since, what }: { since: number | undefined; what: string 
 /** Under your words once the turn is over: how it ended, when and after how long. */
 function Ending({ info }: { info: TurnInfo }) {
   const ending = turnEnding(info, Date.now());
+  const line = useTurnEnd(ending !== null);
   if (!ending) return null;
   return (
-    <div className="kd-turn-state">
+    <div ref={line} className="kd-turn-state">
       <StatusRing state={ending.end === "stopped" ? "idle" : ending.end} size={16} />
       <span className="kd-turn-state-text">
         <strong>{ending.title}</strong>
