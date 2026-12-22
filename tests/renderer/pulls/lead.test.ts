@@ -101,6 +101,15 @@ describe("the sentence over the pull requests", () => {
     expect(lead(mine(1, { draft: true })).sub).toBe("Only your drafts are left.");
   });
 
+  it("says that dependency updates are left, also when something is ready to merge", () => {
+    const bot = (id: number) => pull(id, { author: { id: "bot", name: "Renovate" } });
+    expect(lead(bot(1), bot(2))).toEqual({
+      lead: "You're done. Nothing here needs you.",
+      sub: "2 dependency updates are left to review.",
+    });
+    expect(lead(mine(1), bot(2)).sub).toBe("1 dependency update is left to review.");
+  });
+
   it("takes the topic a title starts with, and only one that reads as a noun", () => {
     expect(topicOf("Order history: load more")).toBe("order history");
     expect(topicOf("API keys: rotate them")).toBe("API keys");
@@ -112,6 +121,24 @@ describe("the sentence over the pull requests", () => {
 });
 
 describe("a folded group's line", () => {
+  it("says which updates go in one go, and how many failed", () => {
+    const bot = (id: number, over: Partial<InboxPull> = {}) =>
+      pull(id, { author: { id: "bot", name: "Renovate" }, ...over });
+    const list = [{ id: "ci", name: "CI", state: "failed" as const, about: "build" as const, blocking: true }];
+    const failed: Partial<InboxPull> = {
+      checks: { build: "failed", policies: { passed: 0, required: 1 }, list },
+    };
+    const fold = (...pulls: InboxPull[]) => foldOf("deps", byNext(pulls, NOW), NOW);
+    expect(fold(bot(1), bot(2))).toEqual({
+      title: "2 dependency updates",
+      note: "All passed and can be reviewed in one go",
+    });
+    expect(fold(bot(1), bot(2), bot(3, failed)).note).toBe(
+      "2 passed and can be reviewed in one go, 1 failed its build",
+    );
+    expect(fold(bot(1)).note).toBe("Each stands by itself");
+  });
+
   it("names your oldest among those that wait for others, or the oldest draft", () => {
     const entries = byNext([pull(1), mine(2, { created: ago(3) }), mine(3, { created: ago(9) })], NOW);
     expect(foldOf("others", entries, NOW)).toEqual({

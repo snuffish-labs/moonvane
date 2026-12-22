@@ -5,8 +5,8 @@ import type { InboxPull } from "@moonvane/azure-devops/protocol";
 import { type KeyboardEvent, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { typing } from "../keys.js";
 import { stepTabs } from "../tabs.js";
-import type { NextGroup, NextPull } from "./next.js";
-import { canFold, type Folds, foldKey, keyOf, type Line, linesOf, type Room, unfolded } from "./PullList.js";
+import { keyOf, type NextGroup, type NextPull } from "./next.js";
+import { canFold, type Folds, foldKey, type Line, linesOf, type Room, unfolded } from "./PullList.js";
 
 /** The list's tabs (board PL-list): every pull request, those to review now, or your own. */
 export const TABS = [
@@ -38,7 +38,7 @@ const useWide = () =>
     () => window.matchMedia(WIDE).matches,
   );
 
-type Act = "review" | "open" | "close" | "fold" | "unfold" | "next";
+type Act = "review" | "together" | "open" | "close" | "fold" | "unfold" | "next";
 
 /** What a key does in the list on the line `at`, or null when it isn't the list's. `can`: what L and H may do there. */
 function listKey(e: KeyboardEvent, at: Line | undefined, can: { l: Act | null; h: Act | null }): Act | null {
@@ -48,15 +48,18 @@ function listKey(e: KeyboardEvent, at: Line | undefined, can: { l: Act | null; h
   if (e.key === "l" || e.key === "h") return can[e.key];
   // A click on a row opens it in place, so ↵ can't be the click that a button makes of it.
   const onRow = e.target instanceof Element && e.target.closest(".kd-list-title") !== null;
-  return e.key === "Enter" && onRow && at?.pull ? "review" : null;
+  if (e.key !== "Enter" || !onRow) return null;
+  return at?.together ? "together" : at?.pull ? "review" : null;
 }
 
 /** What L and H do on a line: open a row and close it, then fold its group. `opened`: null beside the list too. */
 function canDo(at: Line | undefined, opened: string | null, room: Room): { l: Act | null; h: Act | null } {
   if (!at) return { l: null, h: null };
+  const fold = canFold(at.group, room.only) ? "fold" : null;
+  if (at.together) return { l: null, h: fold };
   if (!at.pull) return { l: "unfold", h: null };
   if (opened === at.key) return { l: null, h: "close" };
-  return { l: room.wide ? null : "open", h: canFold(at.group, room.only) ? "fold" : null };
+  return { l: room.wide ? null : "open", h: fold };
 }
 
 /** `row`: the pull request to pick and open as the view opens, by key. */
@@ -99,9 +102,9 @@ export function usePullLines(entries: NextPull[], row: string | null) {
     setMoved((n) => n + 1);
   };
   const fold = (group: NextGroup, folded: boolean) => {
-    const first = listed.find((e) => e.group === group)?.pull;
-    goTo(folded || !first ? foldKey(group) : keyOf(first));
-    setFolds({ ...folds, [group]: folded });
+    const after = { ...folds, [group]: folded };
+    goTo(linesOf(listed, after, room).find((l) => l.group === group)?.key ?? foldKey(group));
+    setFolds(after);
   };
   const toNext = () => {
     const keys = entries.filter((e) => e.group === "review").map((e) => keyOf(e.pull));
@@ -128,7 +131,11 @@ export function usePullLines(entries: NextPull[], row: string | null) {
     fold: () => at && fold(at.group, true),
     unfold: () => at && fold(at.group, false),
   };
-  const onKeyDown = (e: KeyboardEvent, onReview: (pull: InboxPull) => void) => {
+  const onKeyDown = (
+    e: KeyboardEvent,
+    onReview: (pull: InboxPull) => void,
+    onTogether: (pulls: InboxPull[]) => void,
+  ) => {
     if (typing(e.target)) return;
     const values = TABS.map((t) => t.value);
     if (stepTabs(e, values, shown, setTab)) return setMoved((n) => n + 1);
@@ -136,6 +143,7 @@ export function usePullLines(entries: NextPull[], row: string | null) {
     if (!act) return;
     e.preventDefault();
     if (act === "review") at?.pull && onReview(at.pull);
+    else if (act === "together") at?.together && onTogether(at.together);
     else run[act]();
   };
   return { tab, setTab, listed, at, room, wide, folds, fold, pick, opened, toggle, view, onKeyDown };

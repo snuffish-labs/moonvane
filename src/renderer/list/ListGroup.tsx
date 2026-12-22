@@ -13,6 +13,7 @@ import {
   useId,
   useRef,
 } from "react";
+import { Button } from "../../ui/components/Button.js";
 import { ContextMenu } from "../../ui/components/Menu.js";
 import "./list.css";
 
@@ -154,6 +155,45 @@ export function ListFold(props: {
           <span className="kd-list-note">{note}</span>
         </span>
       </div>
+    </li>
+  );
+}
+
+/** Rows to take in one go: a line that says so, with its button, over the rows as one block. */
+export function ListTogether(props: {
+  title: string;
+  /** What the button does, which the line does too. */
+  action: string;
+  picked: boolean;
+  onFocus: () => void;
+  onOpen: () => void;
+  /** The `ListRow`s it takes. */
+  children: ReactNode;
+}) {
+  const { title, action, picked, onFocus, onOpen, children } = props;
+  const id = useId();
+  return (
+    <li data-open="" data-picked={picked || undefined}>
+      <div className="kd-list-row kd-list-together">
+        <span className="kd-list-name">
+          <button
+            type="button"
+            className="kd-list-title"
+            aria-describedby={id}
+            aria-current={picked || undefined}
+            tabIndex={picked ? 0 : -1}
+            data-view-focus={picked || undefined}
+            onFocus={onFocus}
+            onClick={onOpen}
+          >
+            {title}
+          </button>
+        </span>
+        <Button id={id} variant="primary" tabIndex={-1} {...(picked ? { kbd: "↵" } : {})} onClick={onOpen}>
+          {action}
+        </Button>
+      </div>
+      <ul className="kd-list-within">{children}</ul>
     </li>
   );
 }

@@ -1,5 +1,5 @@
 // The PL-* boards' pull requests: five to review, three of yours that need you, one to merge, six that wait for
-// others and two drafts. All made up.
+// others, five dependency updates and two drafts. All made up.
 
 import type { InboxPull, Reviewer, Vote } from "@moonvane/azure-devops/protocol";
 
@@ -10,6 +10,7 @@ const PEOPLE = {
   sara: "Sara K.",
   mikael: "Mikael R.",
   elif: "Elif D.",
+  bot: "Renovate",
 } as const;
 type Person = keyof typeof PEOPLE;
 
@@ -106,6 +107,7 @@ const ROWS: Row[] = [
     by: "anna",
     repository: "shop-api",
     source: "al/payout-csv",
+    over: { target: "al/payout-read-model" },
     group: "waiting",
     votes: { me: 0, sara: 0 },
     read: {
@@ -195,8 +197,9 @@ const ROWS: Row[] = [
     id: 1463,
     title: "Alert on-call when the retry queue stands still",
     by: "me",
-    repository: "infra",
+    repository: "shop-api",
     source: "feature/retry-alert",
+    over: { target: "feature/retry-settings" },
     group: "yours",
     votes: { sara: 0, jonas: 0 },
     age: 3 * DAY,
@@ -267,6 +270,27 @@ const ROWS: Row[] = [
     age: 12 * DAY,
     over: { draft: true },
   },
+  ...(
+    [
+      ["vite", "7.4", "shop-web"],
+      ["zod", "4.3", "shop-api"],
+      ["postcss", "8.6", "admin"],
+      ["pg", "8.18", "shop-api"],
+      ["sharp", "0.36", "shop-web"],
+    ] as const
+  ).map(
+    ([name, version, repository], i): Row => ({
+      id: 1486 + i,
+      title: `Update ${name} to ${version}`,
+      by: "bot",
+      repository,
+      source: `renovate/${name}`,
+      group: "waiting",
+      votes: { me: 0 },
+      age: DAY,
+      ...(name === "sharp" ? { build: "failed" as const } : {}),
+    }),
+  ),
 ];
 
 /** The same list while Claude reads the first of them (board PL-reading), with the others in line. */
