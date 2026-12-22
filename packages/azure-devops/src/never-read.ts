@@ -30,6 +30,7 @@ export function neverReadChange(
   neverRead: Record<string, string>,
 ): { neverRead: Record<string, string> } {
   const repo = inboxRepos(from).find((r) => r.key === key);
-  if (!repo) throw new Error(`${String(key)} is not a repository of your pull requests or failed builds`);
+  if (!repo)
+    throw new Error(`${String(key)} is not a repository of your pull requests, failed builds or opened work items`);
   return { neverRead: { ...neverRead, [repo.key]: repo.name } };
 }

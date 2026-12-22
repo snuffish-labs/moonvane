@@ -47,6 +47,8 @@ export const TASK = details(9108, {
     {
       id: 1493,
       repositoryId: "r1",
+      repository: "web",
+      project: "Payments",
       title: "Retry",
       status: "active",
       head: "c1",

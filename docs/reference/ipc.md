@@ -91,6 +91,7 @@ sending to the page, which listens with `on`.
 | `builds:changed` | push | `builds.onChange(fn, onError)` | Them again after each read and each cause Claude finds, or why the read failed. |
 | `item:known` | ask | `items.known(item)` | One work item as last read, maybe before this launch, and when; or null. |
 | `item:read` | ask | `items.read(item)` | One work item with its discussion, tasks, code and attachments, read now. |
+| `item:check` | ask | `items.check(item, ask)` | Has Claude hold an opened item's criteria against an open pull request it links, and gives what it found of each. The same asked again joins the one that runs. |
 | `item:organizations` | ask | `items.organizations()` | The organizations the sign-in reaches, where the palette looks for an item by its number. |
 | `search:find` | ask | `search.find(search)` | The items of the project of the team you follow, newest or last moved first: the open ones, or done ones too, or every item with the words in its title or number. The first 200, and the numbers of the rest. Null until you follow a team; when the sign-in is refused, why. The next one ends the one before. |
 | `search:more` | ask | `search.more(project, ids)` | The items with these numbers, at most 200. |
@@ -196,7 +197,7 @@ sending to the page, which listens with `on`.
 | `settings:take-find` | ask | `settings.onFind(fn)` | Takes that search. |
 | `settings:set` | ask | `settings.set`, `removeRule`, `forgetFolder`, `neverRead`, `readAgain`, `follow`, `clearRepoCheckout`, `resetKeyMap` | Changes one setting; main checks each change. Settings › Vim's `leaderKey`, `hintKey` and `commandKey` rebind a key in `keys.json`, and `resetKeys` puts it back to its defaults. |
 | `settings:open-keys` | ask | `settings.openKeyMap()` | Opens `keys.json` in the system's editor, writing the keys as they are first when there is no file. |
-| `settings:repos` | ask | `settings.repos()` | The repositories of the inbox's pull requests and your failed builds, for Accounts' per-repo opt out and local checkouts. |
+| `settings:repos` | ask | `settings.repos()` | The repositories of the inbox's pull requests, your failed builds and the pull requests that the work items you opened link, for Accounts' per-repo opt out and local checkouts. |
 | `settings:pick-repo-checkout` | ask | `settings.pickRepoCheckout(key)` | Opens the system folder picker to set the local checkout folder for an Azure DevOps repository; null when canceled. |
 | `settings:projects` | ask | `settings.projects()` | Folders Claude Code worked in, with their own model and mode. |
 | `settings:set-project` | ask | `settings.setProject(path, key, value)` | Sets a project's own model or mode. |

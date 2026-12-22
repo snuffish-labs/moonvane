@@ -472,13 +472,13 @@ export class MainSettings {
     });
   }
 
-  /** Checks that `key` names a repository of your pull requests or failed builds, or one that already has a configured local checkout. */
+  /** Checks that `key` names a repository of your pull requests, failed builds or opened work items, or one that already has a configured local checkout. */
   checkRepoKey(key: unknown): string {
     if (typeof key !== "string" || key.trim() === "") throw new Error("A repository key must be a non-empty string");
     const known =
       Object.hasOwn(this.settings.repoCheckouts, key) ||
       inboxRepos(this.deps.repositories()).some((r) => r.key === key);
-    if (!known) throw new Error(`${key} is not a repository of your pull requests or failed builds`);
+    if (!known) throw new Error(`${key} is not a repository of your pull requests, failed builds or opened work items`);
     return key;
   }
 

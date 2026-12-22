@@ -86,7 +86,14 @@ function View(props: {
   const { discussions, onReadNow, onSetAside = () => {} } = props;
   const [open, setOpen] = useState<readonly OpenItem[]>([]);
   const [at, setAt] = useState(DEVOPS_START);
-  const items = { known: async () => null, read: never, start: vi.fn(), picture: vi.fn(), organizations: vi.fn() };
+  const items = {
+    known: async () => null,
+    read: never,
+    start: vi.fn(),
+    picture: vi.fn(),
+    organizations: vi.fn(),
+    check: vi.fn(),
+  };
   return (
     <DevOpsView
       {...{ discussions, open, at, items, onReadNow, onSetAside }}

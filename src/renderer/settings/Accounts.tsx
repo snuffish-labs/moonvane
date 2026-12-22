@@ -710,7 +710,8 @@ export function HowItIsSent({
         {adding?.length === 0 && (
           <div className="kd-settings-row">
             <span className="kd-settings-note">
-              No other repo has an open pull request for you. Repos show here once the inbox has synced them.
+              No other repo has an open pull request for you, or one on a work item you opened. Repos show here once
+              MoonVane has read them.
             </span>
           </div>
         )}
