@@ -20,7 +20,9 @@ import { type Crypt, signInFile } from "../src/account.js";
 import { AzureDevOps } from "../src/azure-devops.js";
 import type { PullKey } from "../src/inbox.js";
 import {
+  type Builds,
   type Discussions,
+  type FailedBuild,
   type Inbox,
   type KnownItem,
   type NewComment,
@@ -40,9 +42,16 @@ class FakeChild extends EventEmitter {
   work: unknown[] = [];
   /** The requests for your discussions, which go beside both. */
   discussions: unknown[] = [];
+  /** And those for your failed builds. */
+  builds: unknown[] = [];
   postMessage(msg: unknown) {
     const { type } = msg as { type?: string };
-    (type === "work" ? this.work : type === "discussions" ? this.discussions : this.sent).push(msg);
+    const beside: Partial<Record<string, unknown[]>> = {
+      work: this.work,
+      discussions: this.discussions,
+      builds: this.builds,
+    };
+    (beside[String(type)] ?? this.sent).push(msg);
   }
   kill() {
     return true;
@@ -2168,5 +2177,64 @@ describe("your discussions", () => {
     d.readDiscussionsNow();
     expect(d.discussionsState()).toEqual({ state: "syncing" });
     await vi.waitFor(() => expect(child.discussions).toHaveLength(2));
+  });
+});
+
+describe("your failed builds", () => {
+  const build = (id: number, organization = "shop"): FailedBuild => ({
+    organization,
+    project: "Payments",
+    id,
+    pipeline: "web",
+    branch: "feature/9052-mask-logs",
+    pull: null,
+    commit: "a".repeat(40),
+    finished: `2026-12-${id}T09:00:00Z`,
+    url: `https://dev.azure.com/${organization}/p1/_build/results?buildId=${id}`,
+    step: null,
+  });
+  const failure = (organization: string) => ({ organization, error: "503", partial: false });
+  const ids = (b: Builds) => (b.state === "synced" ? b.items.map((i) => i.id) : b.state);
+
+  async function reading(fetcher?: typeof fetch) {
+    const t = devOps(fetcher);
+    const told: (number[] | string)[] = [];
+    t.d.onBuilds((builds) => told.push(ids(builds)));
+    await t.d.signIn({ kind: "token", token: "good" });
+    const child = await t.asked();
+    await vi.waitFor(() => expect(child.builds).toHaveLength(1));
+    return { ...t, child, told };
+  }
+
+  it("stop waiting once a read doesn't find them, and go at Sign out", async () => {
+    const { d, child, told } = await reading();
+    child.reply({ type: "built", items: [build(20)], failures: [], answered: true, wait: 0 });
+    child.reply({ type: "built", items: [], failures: [], answered: true, wait: 0 });
+    await d.signOut();
+    expect(told).toEqual(["syncing", [20], [], "signed-out"]);
+  });
+
+  it("stay for an organization that fails later, and say why a first read failed", async () => {
+    const { d, child } = await reading();
+    child.reply({ type: "built", items: [], failures: [failure("shop")], answered: false, wait: 0 });
+    expect(d.buildsState()).toMatchObject({ state: "failed", error: "503" });
+    d.readBuildsNow();
+    expect(d.buildsState()).toEqual({ state: "syncing" });
+    child.reply({ type: "built", items: [build(20), build(18, "club")], failures: [], answered: true, wait: 0 });
+    child.reply({ type: "built", items: [build(19)], failures: [failure("club")], answered: true, wait: 0 });
+    expect(ids(d.buildsState())).toEqual([19, 18]);
+  });
+
+  it("go as soon as any read finds someone else signed in", async () => {
+    let id = "me";
+    const { d, child } = await reading((async (url: string | URL | Request, init?: RequestInit) =>
+      String(url).includes("/profiles/me")
+        ? Response.json({ id, displayName: "Sam", emailAddress: "", publicAlias: "sam" })
+        : devOpsFetch(url, init)) as typeof fetch);
+    child.reply({ type: "built", items: [build(20)], failures: [], answered: true, wait: 0 });
+    id = "ana";
+    d.readWorkNow();
+    child.reply({ type: "worked", items: [], failures: [], answered: true, wait: 0 });
+    await vi.waitFor(() => expect(d.buildsState()).toEqual({ state: "syncing" }));
   });
 });

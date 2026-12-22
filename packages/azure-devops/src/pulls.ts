@@ -24,12 +24,13 @@ import { pullStats } from "./stats.js";
 const API = "api-version=7.1";
 const VOTES: readonly Vote[] = [10, 5, 0, -5, -10];
 
-const text = (v: unknown, what: string): string => {
+export const text = (v: unknown, what: string): string => {
   if (typeof v !== "string") throw new Error(`Azure DevOps sent ${what} without text`);
   return v;
 };
 
-async function list(url: string, auth: string, get: typeof fetch): Promise<Json[]> {
+/** A GET whose answer is a list. */
+export async function listed(url: string, auth: string, get: typeof fetch): Promise<Json[]> {
   const data = await getJson(url, auth, get);
   if (!Array.isArray(data.value)) throw new Error(`Azure DevOps sent no list for ${url}`);
   return data.value.filter(isObject);
@@ -140,7 +141,7 @@ async function pullChecks(base: string, projectId: string, id: number, auth: str
   const artifact = encodeURIComponent(`vstfs:///CodeReview/CodeReviewId/${projectId}/${id}`);
   const url = `${base}/${encodeURIComponent(projectId)}/_apis/policy/evaluations?artifactId=${artifact}&api-version=7.1-preview.1`;
   try {
-    return checksOf(await list(url, auth, get));
+    return checksOf(await listed(url, auth, get));
   } catch (err) {
     return { error: err instanceof Error ? err.message : String(err) };
   }
@@ -209,7 +210,7 @@ async function whoIn(org: string, base: string, auth: string, get: typeof fetch)
   const id = text(user.id, "your identity");
   const vssps = `https://vssps.dev.azure.com/${encodeURIComponent(org)}/_apis/identities`;
   try {
-    const [self] = await list(
+    const [self] = await listed(
       `${vssps}?identityIds=${encodeURIComponent(id)}&queryMembership=Direct&${API}`,
       auth,
       get,
@@ -222,7 +223,7 @@ async function whoIn(org: string, base: string, auth: string, get: typeof fetch)
         .slice(i, i + DESCRIPTORS_PER_ASK)
         .map(encodeURIComponent)
         .join(",");
-      for (const g of await list(`${vssps}?descriptors=${descriptors}&${API}`, auth, get)) {
+      for (const g of await listed(`${vssps}?descriptors=${descriptors}&${API}`, auth, get)) {
         if (typeof g.id === "string") groups.push(g.id);
       }
     }
@@ -236,7 +237,7 @@ async function whoIn(org: string, base: string, auth: string, get: typeof fetch)
 async function activePulls(at: string, auth: string, get: typeof fetch): Promise<Json[]> {
   const all: Json[] = [];
   for (let skip = 0; ; skip += PAGE) {
-    const page = await list(`${at}?searchCriteria.status=active&$top=${PAGE}&$skip=${skip}&${API}`, auth, get);
+    const page = await listed(`${at}?searchCriteria.status=active&$top=${PAGE}&$skip=${skip}&${API}`, auth, get);
     all.push(...page);
     if (page.length < PAGE) return all;
   }
@@ -279,7 +280,7 @@ async function organizationPulls(
     });
   }
   const groups = new Set(me.groups);
-  const projects = await list(`${base}/_apis/projects?stateFilter=wellFormed&$top=1000&${API}`, req.auth, get);
+  const projects = await listed(`${base}/_apis/projects?stateFilter=wellFormed&$top=1000&${API}`, req.auth, get);
   const found = new Map<string, Omit<Pull, "checks" | "stats" | "comments" | "about">>();
   let read = 0;
   for (const project of projects) {
@@ -376,7 +377,7 @@ export async function syncPulls(
 export function requestOf(data: unknown): SyncRequest {
   if (
     isObject(data) &&
-    (data.type === "sync" || data.type === "work" || data.type === "discussions") &&
+    (data.type === "sync" || data.type === "work" || data.type === "discussions" || data.type === "builds") &&
     typeof data.auth === "string"
   ) {
     const orgs = data.organizations;

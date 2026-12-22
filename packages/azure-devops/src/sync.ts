@@ -1,6 +1,7 @@
 // The Azure DevOps sync process (plan M3, R2; decision 0007): main forks it as a utilityProcess and asks for each
 // sync over its parent port, so a hung request stalls this process, never the window.
 
+import { type KnownSteps, readBuilds } from "./builds.js";
 import { nothingKnown, readDiscussions } from "./discussions.js";
 import type { PullStats, SyncReply } from "./protocol.js";
 import { requestOf, syncPulls } from "./pulls.js";
@@ -22,6 +23,8 @@ const sizes = new Map<string, PullStats>();
 const states = new Map<string, Promise<States>>();
 
 const discussions = nothingKnown();
+/** The failed steps read before, with their logs. */
+const steps: KnownSteps = new Map();
 
 // Main asks for each kind again only after its answer, so two of a kind never overlap. A request that isn't one is
 // main's bug: it throws, the process dies, and main logs that and starts another.
@@ -36,6 +39,10 @@ port.on("message", ({ data }) => {
   else if (req.type === "discussions")
     void readDiscussions(req.organizations, req.auth, heed.get, discussions, states).then((read) =>
       port.postMessage({ type: "discussed", ...read, wait: heed.wait() }),
+    );
+  else if (req.type === "builds")
+    void readBuilds(req.organizations, req.auth, heed.get, steps).then((read) =>
+      port.postMessage({ type: "built", ...read, wait: heed.wait() }),
     );
   else
     void syncPulls(req, heed.get, sizes, (step) => port.postMessage({ type: "progress", ...step })).then((read) =>
