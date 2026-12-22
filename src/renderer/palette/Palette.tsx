@@ -3,19 +3,31 @@ import { Fragment, type KeyboardEvent, useState } from "react";
 import { Kbd } from "../../ui/components/Kbd.js";
 import { useActiveInView, usePointerMoved } from "../in-view.js";
 import { stepTabs } from "../tabs.js";
-import { findItems, type PaletteItem, type PaletteTab, PULLS_PREFIX, paletteTabs, tabItems } from "./items.js";
+import {
+  findItems,
+  ITEMS_PREFIX,
+  type PaletteItem,
+  type PaletteTab,
+  PULLS_PREFIX,
+  paletteTabs,
+  tabItems,
+} from "./items.js";
+import { type LookUp, useNumbered } from "./numbered.js";
 import "./palette.css";
 
 /**
  * The palette (⌘K, plan M2 P1): a search over the queue, the sessions and the window's commands. ↑ and ↓ move, ↵ runs
  * the highlighted item and closes; Tab and ⇧Tab switch between All and one group. All lists only each group's newest
  * until something is typed; then only the tabs with matches stay, each with its count. MoonVane's window mounts it while
- * open, so each open starts empty on All.
+ * open, so each open starts empty on All. `lookUp` reads a work item by the number typed after `#`.
  */
-export function Palette({ items, onClose }: { items: readonly PaletteItem[]; onClose: () => void }) {
+export function Palette(props: { items: readonly PaletteItem[]; lookUp: LookUp; onClose: () => void }) {
+  const { lookUp, onClose } = props;
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
   const [picked, setPicked] = useState<PaletteTab>("All");
+  const numbered = useNumbered(query, props.items, lookUp);
+  const items = [...props.items, ...numbered.items];
   const found = findItems(items, query);
   const tabs = paletteTabs(found, query);
   // A picked tab whose matches are all gone shows All, and comes back when its matches do.
@@ -27,7 +39,10 @@ export function Palette({ items, onClose }: { items: readonly PaletteItem[]; onC
   };
   const current = shown[Math.min(active, shown.length - 1)];
   // Only offered once Azure DevOps has synced some, as the prefix finds nothing before.
-  const hasPulls = items.some((item) => item.group === "Pull requests");
+  const prefixes = [
+    ...(items.some((item) => item.group === "Work items") ? [`${ITEMS_PREFIX} items`] : []),
+    ...(items.some((item) => item.group === "Pull requests") ? [`${PULLS_PREFIX} PRs`] : []),
+  ];
   useActiveInView(current && `kd-palette-${current.id}`, shown.map((item) => item.id).join("\n"));
   const moved = usePointerMoved();
   const run = (item: PaletteItem) => {
@@ -75,7 +90,11 @@ export function Palette({ items, onClose }: { items: readonly PaletteItem[]; onC
             }}
             onKeyDown={onKeyDown}
           />
-          {hasPulls && <span className="kd-palette-hint">{PULLS_PREFIX} PRs</span>}
+          {prefixes.map((prefix) => (
+            <span key={prefix} className="kd-palette-hint">
+              {prefix}
+            </span>
+          ))}
         </div>
         <div className="kd-palette-tabs" role="tablist" aria-label="Show">
           {tabs.map(({ tab: t, count }) => (
@@ -97,9 +116,9 @@ export function Palette({ items, onClose }: { items: readonly PaletteItem[]; onC
         </div>
         <div id="kd-palette-list" className="kd-palette-list" role="listbox" aria-label="Results">
           {shown.length === 0 && (
-            <p className="kd-palette-note">
-              {query.trim() ? `Nothing matches “${query.trim()}”` : "Nothing here yet"}
-              {tab !== "All" && ` in ${tab}`}.
+            <p className="kd-palette-note" role="status">
+              {numbered.note ??
+                `${query.trim() ? `Nothing matches “${query.trim()}”` : "Nothing here yet"}${tab === "All" ? "" : ` in ${tab}`}.`}
             </p>
           )}
           {[...new Set(shown.map((item) => item.group))].map((group) => {

@@ -41,7 +41,7 @@ import "./home/home.css";
 import "./usage/usage.css";
 import "./session-menu/session-menu.css";
 import "./handoff/handoff.css";
-import type { Inbox, InboxPull, NewComment, Work } from "@moonvane/azure-devops/protocol";
+import type { Inbox, InboxPull, NewComment, Team, Work } from "@moonvane/azure-devops/protocol";
 import type { PhaseNext, WrittenHandoff } from "../main/plans/handoffs.js";
 import type { PlanView } from "../main/plans/plans.js";
 import type { ReviewPull, SessionInfo } from "../main/sessions/sessions.js";
@@ -56,6 +56,7 @@ import { PlanPane } from "./chat/PlanPane.js";
 import { PlanStrip } from "./chat/PlanStrip.js";
 import { chime } from "./chime.js";
 import { workCount, workWords } from "./devops/groups.js";
+import type { OpenItem } from "./devops/item/WorkItemPage.js";
 import { useOpenItems } from "./devops/open-items.js";
 import { drawMarks } from "./feedback/draw.js";
 import { FolderDrop } from "./home/FolderDrop.js";
@@ -66,6 +67,7 @@ import { useLaunchView } from "./launch-view.js";
 import { type Filter, fits, landingCard, NeedsYou, nextCard } from "./needs-you/NeedsYou.js";
 import { useOutbox } from "./needs-you/outbox.js";
 import { type PaletteContext, paletteItems } from "./palette/items.js";
+import { type LookUp, lookUpItem } from "./palette/numbered.js";
 import { usePastRecords } from "./palette/records.js";
 import { ReadAvatar } from "./pulls/Avatar.js";
 import { pullsCount, pullsWords, type Reviewing } from "./pulls/count.js";
@@ -571,6 +573,19 @@ function Overlays(props: {
   return null;
 }
 
+/** Reads a work item by its number, where your work and the team you follow are. */
+function useLookUp(work: Work, open: PaletteContext["openItem"]): LookUp {
+  const [team, setTeam] = useState<Team | null>(null);
+  useEffect(() => bridge().settings.onChange((settings) => setTeam(settings.team)), []);
+  const organizations = new Set(work.state === "synced" ? work.items.map((i) => i.organization) : []);
+  if (team && work.state !== "signed-out") organizations.add(team.organization);
+  const where = [...organizations].join("/");
+  return useCallback(
+    (id) => lookUpItem(id, where.split("/").filter(Boolean), bridge().items.read, open),
+    [where, open],
+  );
+}
+
 /** The palette, with past sessions' screens and records read as it opens. */
 function PaletteOverlay(props: {
   palette: Omit<PaletteContext, "records">;
@@ -579,9 +594,10 @@ function PaletteOverlay(props: {
   onError: (message: string) => void;
 }) {
   const records = usePastRecords(bridge().history, props.folder, props.onError);
+  const lookUp = useLookUp(props.palette.work, props.palette.openItem);
   return (
     <Suspense fallback={null}>
-      <Palette items={paletteItems({ ...props.palette, records })} onClose={props.onClose} />
+      <Palette items={paletteItems({ ...props.palette, records })} lookUp={lookUp} onClose={props.onClose} />
     </Suspense>
   );
 }
@@ -1295,6 +1311,14 @@ function App({ views }: { views: SessionViews }) {
   jump.current = land;
   useEffect(() => bridge().needsYou.onJump((id) => jump.current(id)), []);
   useEffect(() => bridge().needsYou.onChime(chime), []);
+  // From the palette: over what is open in DevOps, so Esc goes to My work.
+  const openItem = useCallback(
+    ({ organization, id, title }: OpenItem) => {
+      setWorkOpen([{ organization, id, title }]);
+      setPicked(DEVOPS);
+    },
+    [setWorkOpen, setPicked],
+  );
   const homeDraft = useHomeDraft();
   // Every way to a new session: home, on `folder` or on the one it has.
   const openHome = (folder?: string) => {
@@ -1734,6 +1758,8 @@ function App({ views }: { views: SessionViews }) {
             setOpenPull({ key, thread: null });
             setPicked(PULLS);
           },
+          work,
+          openItem,
           openCard: (item) => {
             setOpenCard(item.card.id);
             setPicked(NEEDS_YOU);

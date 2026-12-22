@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
-import type { Inbox, InboxPull } from "@moonvane/azure-devops/protocol";
+import type { Inbox, InboxPull, Work, WorkItemRow } from "@moonvane/azure-devops/protocol";
 import type { FileDiff } from "@moonvane/core";
 import type { Card } from "@moonvane/core/protocol";
 import { cleanup, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { findItems, type PaletteContext, paletteItems } from "../../../src/renderer/palette/items.js";
+import { findItems, type PaletteContext, paletteItems, workItem } from "../../../src/renderer/palette/items.js";
+import { lookUpItem } from "../../../src/renderer/palette/numbered.js";
 import { Palette } from "../../../src/renderer/palette/Palette.js";
 import { pastRecords, usePastRecords } from "../../../src/renderer/palette/records.js";
 import { GoTo } from "../../../src/renderer/pulls/GoTo.js";
@@ -31,6 +32,8 @@ function context(over: Partial<PaletteContext> = {}): PaletteContext {
     records: [],
     inbox: { state: "signed-out" },
     openPull: vi.fn(),
+    work: { state: "signed-out" },
+    openItem: vi.fn(),
     reopen: vi.fn(),
     openDecision: vi.fn(),
     openCard: vi.fn(),
@@ -118,6 +121,7 @@ const synced = (pulls: InboxPull[]): Inbox => ({
 });
 
 const options = () => screen.getAllByRole("option").map((o) => o.querySelector(".kd-palette-label")?.textContent);
+const noItem = async () => ({ items: [], note: null });
 const find = () => screen.getByRole("combobox", { name: "Jump to a card, a session, a command or a setting" });
 
 describe("the palette", () => {
@@ -170,7 +174,7 @@ describe("the palette", () => {
       label: `screen ${i}`,
       detail: "Old session",
     }));
-    render(<Palette items={paletteItems(context({ records }))} onClose={vi.fn()} />);
+    render(<Palette items={paletteItems(context({ records }))} lookUp={noItem} onClose={vi.fn()} />);
     const tab = () => screen.getByRole("tab", { selected: true }).textContent;
     expect(tab()).toBe("All");
     expect(options().filter((o) => o?.startsWith("screen"))).toHaveLength(5);
@@ -195,7 +199,7 @@ describe("the palette", () => {
   });
 
   it("offers only the tabs with matches once something is typed, each with its count, and All for a picked tab with none", () => {
-    render(<Palette items={paletteItems(context())} onClose={vi.fn()} />);
+    render(<Palette items={paletteItems(context())} lookUp={noItem} onClose={vi.fn()} />);
     const tabs = () => screen.getAllByRole("tab").map((t) => t.textContent);
     const tab = () => screen.getByRole("tab", { selected: true }).textContent;
     expect(tabs()).toEqual(["All", "Needs you", "Sessions", "Screens and decisions", "Commands", "Settings"]);
@@ -421,7 +425,7 @@ describe("the palette", () => {
   it("moves with ↑ and ↓, runs the highlighted item with ↵ and closes", async () => {
     const c = context();
     const onClose = vi.fn();
-    render(<Palette items={paletteItems(c)} onClose={onClose} />);
+    render(<Palette items={paletteItems(c)} lookUp={noItem} onClose={onClose} />);
     await waitFor(() => expect(document.activeElement).toBe(find()));
     fireEvent.change(find(), { target: { value: "show" } });
     expect(options()).toEqual([
@@ -451,7 +455,7 @@ describe("the palette", () => {
       seen.push(this.id);
     });
     const seen: string[] = [];
-    render(<Palette items={paletteItems(context())} onClose={vi.fn()} />);
+    render(<Palette items={paletteItems(context())} lookUp={noItem} onClose={vi.fn()} />);
     await waitFor(() => expect(document.activeElement).toBe(find()));
     fireEvent.change(find(), { target: { value: "show" } });
     fireEvent.keyDown(find(), { key: "ArrowDown" });
@@ -473,7 +477,7 @@ describe("the palette", () => {
 
   it("says when nothing matches, and a click runs an item", () => {
     const c = context();
-    render(<Palette items={paletteItems(c)} onClose={vi.fn()} />);
+    render(<Palette items={paletteItems(c)} lookUp={noItem} onClose={vi.fn()} />);
     fireEvent.change(find(), { target: { value: "zebra" } });
     expect(screen.getByText("Nothing matches “zebra”.")).toBeTruthy();
     fireEvent.change(find(), { target: { value: "kladler" } });
@@ -523,12 +527,16 @@ describe("the palette", () => {
   });
 
   it("shows a pull request's id before its title, and says what ! finds once there are pull requests", () => {
-    const { unmount } = render(<Palette items={paletteItems(context())} onClose={vi.fn()} />);
+    const { unmount } = render(<Palette items={paletteItems(context())} lookUp={noItem} onClose={vi.fn()} />);
     expect(screen.queryByText("! PRs")).toBeNull();
     expect(screen.getAllByRole("tab").map((t) => t.textContent)).not.toContain("Pull requests");
     unmount();
     render(
-      <Palette items={paletteItems(context({ inbox: synced([pull(1482, "Retry payments")]) }))} onClose={vi.fn()} />,
+      <Palette
+        items={paletteItems(context({ inbox: synced([pull(1482, "Retry payments")]) }))}
+        lookUp={noItem}
+        onClose={vi.fn()}
+      />,
     );
     expect(screen.getByText("! PRs")).toBeTruthy();
     expect(screen.getAllByRole("tab").map((t) => t.textContent)).toContain("Pull requests");
@@ -725,5 +733,67 @@ describe("the palette in a pull request's review (RX8)", () => {
     open(() => Promise.reject(new Error("offline"))).type(":900");
     expect((await screen.findByRole("alert")).textContent).toBe("Couldn't read src/payments/RetryWorker.ts: offline");
     expect(rows()[0]).toContain("Line 43 of RetryWorker.ts The nearest the diff shows to line 900");
+  });
+});
+
+describe("work items in the palette", () => {
+  const row = (id: number, title: string): WorkItemRow => ({
+    organization: "shop",
+    project: "Payments",
+    id,
+    type: "Bug",
+    title,
+    state: "Active",
+    category: "inProgress",
+    sprint: "Payments",
+    changed: "2026-12-16T10:00:00Z",
+    url: `https://dev.azure.com/shop/Payments/_workitems/edit/${id}`,
+  });
+  const work = (items: WorkItemRow[]): Work => ({
+    state: "synced",
+    at: "2026-12-16T11:58:00Z",
+    items,
+    failures: [],
+    error: null,
+    signInRefused: false,
+    offline: false,
+    next: null,
+  });
+
+  it("finds yours by words, and keeps to them after #", () => {
+    const openItem = vi.fn();
+    const items = paletteItems(
+      context({ openItem, work: work([row(9012, "Retry payments"), row(9052, "Settings leak")]) }),
+    );
+    expect(findItems(items, "retry").map((i) => [i.tag, i.label, i.detail])).toEqual([
+      ["#9012", "Retry payments", "Bug · Active · You"],
+    ]);
+    expect(findItems(items, "#set").map((i) => i.label)).toEqual(["Settings leak"]);
+    expect(findItems(items, "#90").map((i) => i.tag)).toEqual(["#9012", "#9052"]);
+    findItems(items, "#9012")[0]?.run();
+    expect(openItem).toHaveBeenCalledWith(expect.objectContaining({ id: 9012 }));
+  });
+
+  it("asks Azure DevOps for a number it doesn't have, once typing rests", async () => {
+    const items = paletteItems(context({ work: work([row(9012, "Retry payments")]) }));
+    const lookUp = vi.fn(async (id: number) => ({ items: [workItem(row(id, "Export refunds"), vi.fn())], note: null }));
+    render(<Palette items={items} lookUp={lookUp} onClose={vi.fn()} />);
+    expect(screen.getByText("# items")).toBeTruthy();
+    for (const value of ["#9012", "#89", "#8977"]) fireEvent.change(find(), { target: { value } });
+    expect(screen.getByRole("status").textContent).toBe("Looking for #8977…");
+    await screen.findByRole("option");
+    expect(options()).toEqual(["#8977 Export refunds"]);
+    expect(lookUp.mock.calls).toEqual([[8977]]);
+  });
+
+  it("says when a number doesn't exist, or why it couldn't be read", async () => {
+    const answers = (error: string) => () => Promise.reject(new Error(error));
+    const missing = await lookUpItem(1, ["shop", "club"], answers("Azure DevOps answered 404 Not Found"), vi.fn());
+    expect(missing).toEqual({ items: [], note: "There is no #1 in shop or club." });
+    const failed = await lookUpItem(1, ["shop"], answers("MoonVane can't reach Azure DevOps"), vi.fn());
+    expect(failed.note).toBe("Couldn't read #1. MoonVane can't reach Azure DevOps");
+    render(<Palette items={[]} lookUp={async () => missing} onClose={vi.fn()} />);
+    fireEvent.change(find(), { target: { value: "#1" } });
+    expect(await screen.findByText("There is no #1 in shop or club.")).toBeTruthy();
   });
 });
