@@ -457,6 +457,8 @@ describe("SessionHub control messages", () => {
     expect(calls.appended).toEqual(["User ran `! ls` (exit 0).\na.txt\n"]);
     expect(calls.sent).toEqual([]);
     expect(busyFlips(sent)).toEqual([true, false]);
+    const snap = sent.findLast((m) => m.type === "agui" && m.chunk.type === EventType.MESSAGES_SNAPSHOT);
+    expect(JSON.stringify(snap)).toContain("a.txt");
   });
 
   it("bash is refused before Claude Code starts, once it stopped, during a turn, and reports a shell that fails", async () => {
@@ -552,6 +554,7 @@ describe("SessionHub control messages", () => {
       const { agent } = fakeAgent({
         send: (text, _run, _images, id) => keep(text, id),
         steer: (text, _images, id) => keep(text, id),
+        append: (text, id) => keep(text, id),
       });
       hub.attachAgent(agent);
       hub.handle(tab, { type: "send", text: "first" });
@@ -610,12 +613,26 @@ describe("SessionHub control messages", () => {
       const { hub, tab, chunk, rewind } = running({ shell: () => new Promise(() => undefined) });
       chunk(EventType.RUN_FINISHED);
       hub.setBusy(false);
+      await hub.surfaces.broker.open({ dsl: 'surface "before" wait=false { text "x" }' });
       hub.handle(tab, { type: "bash", command: "sleep 9" });
       hub.handle(tab, { type: "send", text: "also this", now: true });
       await hub.surfaces.broker.open({ dsl: PLAN });
       chunk(EventType.TOOL_CALL_RESULT);
 
-      expect(rewind("also this")).toEqual([]);
+      expect(rewind("also this")).toEqual(["before"]);
+    });
+
+    it("are those at the command, for a `!` command", async () => {
+      const shell: ShellFn = async (command) => ({ command, output: "", exitCode: 0, timedOut: false });
+      const { hub, tab, chunk, rewind } = running({ shell });
+      chunk(EventType.RUN_FINISHED);
+      hub.setBusy(false);
+      await hub.surfaces.broker.open({ dsl: PLAN });
+      hub.handle(tab, { type: "bash", command: "ls" });
+      await flush();
+      await hub.surfaces.broker.open({ dsl: 'surface "after" wait=false { text "x" }' });
+
+      expect(rewind("User ran `! ls` (exit 0).")).toEqual(["plan"]);
     });
 
     it("stay as Claude read them when another message is sent into the turn right after", async () => {
@@ -842,6 +859,14 @@ describe("SessionHub agent events", () => {
     hub.attachAgent(next.agent);
     expect(old.calls.sent).toEqual([]);
     expect(next.calls.sent).toEqual(["next"]);
+  });
+
+  it("reset keeps the stage for a resume as it was, before it closes the surfaces", async () => {
+    const onStage = vi.fn<NonNullable<SessionHubOptions["onStage"]>>();
+    const { hub } = setup({ onStage });
+    await hub.surfaces.broker.open({ dsl: 'surface "plan" wait=false { text "x" }' });
+    hub.reset({ ...CONTEXT, sessionId: "s-2" });
+    expect(onStage.mock.calls.map(([id, stage]) => [id, stage.map((s) => s.id)])).toEqual([["s-1", ["plan"]]]);
   });
 
   it("a `!` command's output from before a reset reaches neither the new transcript nor the old agent", async () => {

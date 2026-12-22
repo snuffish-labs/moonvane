@@ -126,6 +126,52 @@ describe("SurfaceBroker", () => {
     expect(await second).toMatchObject({ ok: true, status: "cancelled" });
   });
 
+  it("keeps what two subagents ask at the same time apart", async () => {
+    const broker = new SurfaceBroker({ onChunk: () => undefined });
+    for (const id of ["t1", "t2"])
+      void broker.open({ dsl: `surface "${id}-ask" wait=true { text "Which?" }`, asker: { kind: "subagent", id } });
+    expect(broker.waitingSurfaces().map((s) => s.id)).toEqual(["t1-ask", "t2-ask"]);
+  });
+
+  it("says which action a surface was answered with, and no action for a pick", async () => {
+    const chunks: StreamChunk[] = [];
+    const records: SurfaceRecord[] = [];
+    const closed = vi.fn();
+    const broker = new SurfaceBroker({
+      onChunk: (c) => chunks.push(c),
+      onRecord: (r) => records.push(r),
+      onWaitingClosed: closed,
+    });
+    void broker.open({ dsl: 'surface "go" wait=true { button "Go" on-click=emit("deploy") }' });
+    broker.reply("go", 'reply "go" { action "deploy" }');
+    void broker.open({ dsl: OPTION_DSL });
+    broker.reply("auth-flow", 'reply "auth-flow" { pick "b" }');
+
+    const answers = [
+      { status: "sent", picks: [], action: "deploy" },
+      { status: "sent", picks: ["b"] },
+    ];
+    expect(closed.mock.calls.map(([, outcome]) => outcome)).toStrictEqual(answers);
+    const values = chunks.flatMap((c) => (isSurfaceChunk(c) && c.name === SURFACE_EVENT.CLOSE ? [c.value] : []));
+    expect(values).toStrictEqual([
+      { id: "go", ...answers[0] },
+      { id: "auth-flow", ...answers[1] },
+    ]);
+    const sent = records.filter((r) => r.status === "sent");
+    expect(sent.map((r) => ["action" in r, r.action])).toEqual([
+      [true, "deploy"],
+      [false, undefined],
+    ]);
+  });
+
+  it("refuses a reply it can only partly read, and keeps waiting for one", async () => {
+    const broker = new SurfaceBroker({ onChunk: () => undefined });
+    void broker.open({ dsl: OPTION_DSL });
+    const ack = broker.reply("auth-flow", 'reply "auth-flow" { pick "b"; bogus "x" }');
+    expect(ack).toMatchObject({ ok: false, error: expect.stringContaining("bogus") });
+    expect(broker.waitingSurfaces().map((s) => s.id)).toEqual(["auth-flow"]);
+  });
+
   it("hands a revision the user's last reply to the surface it replaces, also after a --resume", async () => {
     const chunks: StreamChunk[] = [];
     const records: Parameters<SurfaceBroker["rehydrate"]>[0][number][] = [];
