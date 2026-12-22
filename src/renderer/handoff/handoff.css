@@ -196,6 +196,20 @@
   color: var(--fg-2);
   font: var(--text-xs) / var(--leading-xs) var(--font-mono);
 }
+/* While a card waits in a short or narrow chat, one line, so the card has room; Open shows the rest. */
+@container kd-column (max-height: 480px) or (max-width: 540px) {
+  .kd-column[data-waiting] .kd-handoff-banner {
+    padding-block: var(--space-1);
+  }
+  .kd-column[data-waiting] .kd-handoff-banner-text > b {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .kd-column[data-waiting] .kd-handoff-banner-text > span {
+    display: none;
+  }
+}
 
 /* Ask phase N (board I · 3): the question to an earlier phase's fork and its answer, dashed as a draft is. */
 .kd-handoff-ask {
