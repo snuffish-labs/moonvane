@@ -44,6 +44,7 @@ import {
   postReview,
 } from "./post.js";
 import type {
+  Builds,
   Definitions,
   DevOpsState,
   DevOpsSyncNote,
@@ -96,7 +97,15 @@ import { heeding } from "./retry-after.js";
 import { tokenRights } from "./rights.js";
 import { findWork, type moreOf, moreWork } from "./search.js";
 import { readSprint, readTeams } from "./sprint.js";
-import { type Asked, DevOpsSync, type Discussed, type SyncChild, type Synced, type Worked } from "./sync-child.js";
+import {
+  type Asked,
+  type Built,
+  DevOpsSync,
+  type Discussed,
+  type SyncChild,
+  type Synced,
+  type Worked,
+} from "./sync-child.js";
 import { pullThreads } from "./threads.js";
 import { type ViewedFile, ViewedFiles, viewedKey } from "./viewed.js";
 import { type WorkCopy, workCopyFile } from "./work-copy.js";
@@ -189,6 +198,11 @@ export class AzureDevOps {
   /** Whose they are, once read. */
   private discussionsOf: string | null = null;
   private readonly discussionListeners: ((discussions: Discussions, added: Discussion[]) => void)[] = [];
+  /** The failed builds on your own branches (plan DO17). */
+  private builds: Builds = { state: "signed-out" };
+  /** Whose they are. */
+  private buildsOf: string | null = null;
+  private readonly buildListeners: ((builds: Builds) => void)[] = [];
   /** Which mentions in them are new since the first read. */
   private readonly mentions: MentionNotes;
   /** Why this launch had no copy to show, said beside a read that fails before any good one. */
@@ -272,10 +286,12 @@ export class AzureDevOps {
       synced: (result) => this.synced(result),
       worked: (result) => this.worked(result),
       discussed: (result) => this.discussed(result),
+      built: (result) => this.built(result),
       failed: (error, what, next) => {
         deps.log.warn(`azure devops: ${error}`);
         if (what.includes("work")) this.setWork(this.workFailed(error, next));
         if (what.includes("discussions")) this.setDiscussions(this.discussionsFailed(error, next));
+        if (what.includes("builds")) this.setBuilds(this.buildsFailed(error, next));
         if (!what.includes("sync")) return;
         this.lastSync = { error };
         this.set(this.failed(error), false);
@@ -320,6 +336,7 @@ export class AzureDevOps {
       this.items.set(itemAt(known.item), { ...known, account: this.workOf, read: 0 });
     this.setWork(copy ? shown(copy) : { state: "syncing" });
     this.setDiscussions({ state: "syncing" });
+    this.setBuilds({ state: "syncing" });
     this.sync.start();
   }
 
@@ -477,6 +494,8 @@ export class AzureDevOps {
     this.set(next, false);
     this.discussionsOf = null;
     this.setDiscussions(next);
+    this.buildsOf = null;
+    this.setBuilds(next);
     this.firstReads.stop();
   }
 
@@ -549,6 +568,22 @@ export class AzureDevOps {
     if (this.discussions.state === "failed") this.setDiscussions({ state: "syncing" });
     if (this.discussions.state !== "signed-out" && !this.sync.running) this.sync.start();
     else void this.sync.sync("discussions");
+  }
+
+  buildsState(): Builds {
+    return this.builds;
+  }
+
+  /** `fn` gets the failed builds on your branches after each read, and when a read fails. */
+  onBuilds(fn: (builds: Builds) => void): void {
+    this.buildListeners.push(fn);
+  }
+
+  /** You pressed Try again: your builds are read now, unless a read is on its way. */
+  readBuildsNow(): void {
+    if (this.builds.state === "failed") this.setBuilds({ state: "syncing" });
+    if (this.builds.state !== "signed-out" && !this.sync.running) this.sync.start();
+    else void this.sync.sync("builds");
   }
 
   /** A work item as it was last read, to show while it is read again; null when it wasn't yet. */
@@ -1383,6 +1418,36 @@ export class AzureDevOps {
     return { state: "failed", ...troubleOf(error, next) };
   }
 
+  private setBuilds(next: Builds): void {
+    this.builds = next;
+    for (const fn of this.buildListeners) fn(next);
+  }
+
+  private built({ items, failures, answered, at, next }: Built): void {
+    // As for work items: asked as someone else, these aren't yours.
+    if (this.me === null || this.askedAs.get("builds") !== this.me) {
+      void this.sync.sync("builds");
+      return;
+    }
+    this.deps.log.info(`azure devops: ${items.length} failed builds on your branches`);
+    for (const f of failures) this.deps.log.warn(`azure devops: builds in ${f.organization}: ${f.error}`);
+    const [failure] = failures;
+    if (failure && !answered) {
+      this.setBuilds(this.buildsFailed(failure.error, next));
+      return;
+    }
+    this.buildsOf = this.me;
+    const last = this.builds.state === "synced" ? this.builds.items : [];
+    const kept = last.filter((b) => failures.some((f) => !f.partial && f.organization === b.organization));
+    const all = [...items, ...kept].sort((a, b) => b.finished.localeCompare(a.finished));
+    this.setBuilds({ state: "synced", at: at.toISOString(), items: all, failures, ...NO_TROUBLE });
+  }
+
+  private buildsFailed(error: string, next: Date | null): Builds {
+    if (this.builds.state === "synced") return { ...this.builds, ...troubleOf(error, next) };
+    return { state: "failed", ...troubleOf(error, next) };
+  }
+
   /** Each sync's request, asked afresh: a CLI token lasts about an hour, and organizations come and go. */
   private async request(what: Asked) {
     const turn = this.turn;
@@ -1401,6 +1466,10 @@ export class AzureDevOps {
       if (this.discussionsOf !== null && this.discussionsOf !== id) {
         this.discussionsOf = null;
         this.setDiscussions({ state: "syncing" });
+      }
+      if (this.buildsOf !== null && this.buildsOf !== id) {
+        this.buildsOf = null;
+        this.setBuilds({ state: "syncing" });
       }
       if (this.workOf !== null && this.workOf !== id) await this.dropWork({ state: "syncing" });
     }

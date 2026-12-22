@@ -52,7 +52,7 @@ export type { DevOpsAccount, DevOpsSignIn };
 
 /** Main asks for one read, of the pull requests, your work items or your discussions: how to sign in, and where to look. */
 export type SyncRequest = {
-  type: "sync" | "work" | "discussions";
+  type: "sync" | "work" | "discussions" | "builds";
   /** The Authorization header; main makes a fresh one each time, since the Azure CLI's lasts about an hour. */
   auth: string;
   organizations: string[];
@@ -176,7 +176,8 @@ export type SyncReply =
       /** How long Azure DevOps asks to be left alone from now, in milliseconds. */
       wait: number;
     }
-  | { type: "discussed"; items: ReadDiscussion[]; failures: SyncFailure[]; answered: boolean; wait: number };
+  | { type: "discussed"; items: ReadDiscussion[]; failures: SyncFailure[]; answered: boolean; wait: number }
+  | { type: "built"; items: FailedBuild[]; failures: SyncFailure[]; answered: boolean; wait: number };
 
 /** What a state means, whatever the team calls it. Completed and Removed items aren't listed. */
 export type StateCategory = "proposed" | "inProgress" | "resolved";
@@ -260,6 +261,30 @@ export type Discussion = ReadDiscussion & {
 
 /** The ones written in last first. */
 export type Discussions = Kept<Discussion>;
+
+/** The step a build failed in. `log`: the lines around its errors, and `cut` when there are more. `page`: what its address adds to the build's. */
+export type FailedStep = { name: string; log: string; cut: boolean; page: string };
+
+/** A failed build on a branch of your own (plan DO17), the latest of its pipeline there. */
+export type FailedBuild = {
+  organization: string;
+  project: string;
+  id: number;
+  pipeline: string;
+  branch: string;
+  /** Your open pull request it ran for, or null. */
+  pull: number | null;
+  commit: string;
+  /** ISO time. */
+  finished: string;
+  /** The build's page in Azure DevOps. */
+  url: string;
+  /** Null when no step failed, such as for a pipeline that couldn't start; else why the step couldn't be read. */
+  step: FailedStep | { error: string } | null;
+};
+
+/** The last to fail first. */
+export type Builds = Kept<FailedBuild>;
 
 /** Whether a token has a right; `unknown` when Azure DevOps couldn't be asked. */
 export type RightState = "has" | "missing" | "unknown";

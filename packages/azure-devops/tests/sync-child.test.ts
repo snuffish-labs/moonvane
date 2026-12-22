@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SyncRequest } from "../src/protocol.js";
 import {
   type Asked,
+  type Built,
   DevOpsSync,
   type Discussed,
   SYNC_EVERY,
@@ -37,6 +38,7 @@ function sync(ask: (what: Asked) => Promise<SyncRequest> = async (what) => askin
   const synced: Synced[] = [];
   const worked: Worked[] = [];
   const discussed: Discussed[] = [];
+  const built: Built[] = [];
   const failed: string[] = [];
   const s = new DevOpsSync(
     () => {
@@ -49,10 +51,11 @@ function sync(ask: (what: Asked) => Promise<SyncRequest> = async (what) => askin
       synced: (r) => synced.push(r),
       worked: (r) => worked.push(r),
       discussed: (r) => discussed.push(r),
+      built: (r) => built.push(r),
       failed: (e) => failed.push(e),
     },
   );
-  return { s, children, synced, worked, discussed, failed };
+  return { s, children, synced, worked, discussed, built, failed };
 }
 
 beforeEach(() => vi.useFakeTimers());
@@ -64,11 +67,11 @@ describe("the Azure DevOps sync", () => {
     s.start();
     const child = children[0] as FakeChild;
     child.reply({ type: "ready" });
-    await vi.waitFor(() => expect(child.sent).toEqual([req, asking("work"), asking("discussions")]));
+    await vi.waitFor(() => expect(child.sent).toEqual([req, asking("work"), asking("discussions"), asking("builds")]));
     child.reply({ type: "synced", pulls: [], failures: [], trace: [], wait: 0 });
     expect(synced).toHaveLength(1);
     await vi.advanceTimersByTimeAsync(SYNC_EVERY);
-    expect(child.sent.slice(3)).toEqual([req]);
+    expect(child.sent.slice(4)).toEqual([req]);
   });
 
   it("asks for the work items again after their own answer, however long the pull requests take", async () => {
@@ -76,11 +79,11 @@ describe("the Azure DevOps sync", () => {
     s.start();
     const child = children[0] as FakeChild;
     child.reply({ type: "ready" });
-    await vi.waitFor(() => expect(child.sent).toHaveLength(3));
+    await vi.waitFor(() => expect(child.sent).toHaveLength(4));
     child.reply({ type: "worked", items: [], failures: [], answered: true, wait: 0 });
     expect(worked).toHaveLength(1);
     await vi.advanceTimersByTimeAsync(SYNC_EVERY);
-    expect(child.sent.slice(3)).toEqual([asking("work")]);
+    expect(child.sent.slice(4)).toEqual([asking("work")]);
   });
 
   it("asks for the discussions again after their own answer", async () => {
@@ -88,11 +91,11 @@ describe("the Azure DevOps sync", () => {
     s.start();
     const child = children[0] as FakeChild;
     child.reply({ type: "ready" });
-    await vi.waitFor(() => expect(child.sent).toHaveLength(3));
+    await vi.waitFor(() => expect(child.sent).toHaveLength(4));
     child.reply({ type: "discussed", items: [], failures: [], answered: true, wait: 0 });
     expect(discussed[0]?.next.getTime()).toBe(Date.now() + SYNC_EVERY);
     await vi.advanceTimersByTimeAsync(SYNC_EVERY);
-    expect(child.sent.slice(3)).toEqual([asking("discussions")]);
+    expect(child.sent.slice(4)).toEqual([asking("discussions")]);
   });
 
   describe("when Azure DevOps asks it to wait", () => {
@@ -101,7 +104,7 @@ describe("the Azure DevOps sync", () => {
       t.s.start();
       const child = t.children[0] as FakeChild;
       child.reply({ type: "ready" });
-      await vi.waitFor(() => expect(child.sent).toHaveLength(3));
+      await vi.waitFor(() => expect(child.sent).toHaveLength(4));
       const failures = [{ organization: "shop", error: "503", partial: false }];
       return { ...t, child, failures };
     };
@@ -111,9 +114,9 @@ describe("the Azure DevOps sync", () => {
       child.reply({ type: "worked", items: [], failures, answered: false, wait: 40_000 });
       expect(worked[0]?.next.getTime()).toBe(Date.now() + 40_000);
       await vi.advanceTimersByTimeAsync(39_000);
-      expect(child.sent).toHaveLength(3);
+      expect(child.sent).toHaveLength(4);
       await vi.advanceTimersByTimeAsync(1_000);
-      expect(child.sent.slice(3)).toEqual([asking("work")]);
+      expect(child.sent.slice(4)).toEqual([asking("work")]);
     });
 
     it("waits longer than it would have, for everything it reads", async () => {
@@ -121,9 +124,9 @@ describe("the Azure DevOps sync", () => {
       child.reply({ type: "synced", pulls: [], failures: [], trace: [], wait: 0 });
       child.reply({ type: "worked", items: [], failures: [], answered: true, wait: SYNC_EVERY * 2 });
       await vi.advanceTimersByTimeAsync(SYNC_EVERY * 2 - 1);
-      expect(child.sent).toHaveLength(3);
+      expect(child.sent).toHaveLength(4);
       await vi.advanceTimersByTimeAsync(1);
-      expect(child.sent.slice(3)).toEqual([asking("work"), req]);
+      expect(child.sent.slice(4)).toEqual([asking("work"), req]);
     });
 
     it("waits five minutes as ever when only some of it failed, and never less than half a minute", async () => {
@@ -145,14 +148,14 @@ describe("the Azure DevOps sync", () => {
       await vi.advanceTimersByTimeAsync(SYNC_EVERY - 10_001);
       expect(second.sent).toEqual([]);
       await vi.advanceTimersByTimeAsync(1);
-      expect(second.sent).toHaveLength(3);
+      expect(second.sent).toHaveLength(4);
 
       second.reply({ type: "worked", items: [], failures: [], answered: true, wait: SYNC_EVERY });
       s.stop();
       s.start();
       const third = children[2] as FakeChild;
       third.reply({ type: "ready" });
-      await vi.waitFor(() => expect(third.sent).toHaveLength(3));
+      await vi.waitFor(() => expect(third.sent).toHaveLength(4));
     });
 
     it("waits with a read asked for while one was on its way, too", async () => {
@@ -160,16 +163,16 @@ describe("the Azure DevOps sync", () => {
       await s.sync("work");
       child.reply({ type: "worked", items: [], failures: [], answered: true, wait: 40_000 });
       await vi.advanceTimersByTimeAsync(39_999);
-      expect(child.sent).toHaveLength(3);
-      await vi.advanceTimersByTimeAsync(1);
       expect(child.sent).toHaveLength(4);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(child.sent).toHaveLength(5);
     });
 
     it("still reads at once when you ask", async () => {
       const { s, child, failures } = await started();
       child.reply({ type: "worked", items: [], failures, answered: false, wait: 40_000 });
       await s.sync("work");
-      expect(child.sent.slice(3)).toEqual([asking("work")]);
+      expect(child.sent.slice(4)).toEqual([asking("work")]);
     });
   });
 
@@ -241,7 +244,13 @@ describe("the Azure DevOps sync", () => {
         throw new Error("The Azure DevOps sync is not built");
       },
       async () => req,
-      { synced: () => undefined, worked: () => undefined, discussed: () => undefined, failed: (e) => failed.push(e) },
+      {
+        synced: () => undefined,
+        worked: () => undefined,
+        discussed: () => undefined,
+        built: () => undefined,
+        failed: (e) => failed.push(e),
+      },
     );
     expect(() => s.start()).not.toThrow();
     expect(failed).toEqual(["The Azure DevOps sync is not built"]);
