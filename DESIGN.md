@@ -392,6 +392,10 @@ of the [DevOps mockups](https://claude.ai/artifact/WgXd2CiYwLHHCsYAwRtj6G)). In 
 - **Quiet when all is well.** Only what asks something of you has a colour: a passed build is a tick in `--fg`, a
   failed one the error ring, a running one a half-filled ring in `--working`. Votes are one ring each: ticked, crossed,
   on hold, or empty.
+- **Open row.** It keeps its place, and it and its body are one block with a 1px `--line-control` outline. The body
+  stands on the list's columns: what it does and its buttons under the title, what is new or in the way under the
+  second column, and a line per vote, policy and link under the last ones. One main button.
+- **Beside the list.** From 2000px the picked item has a panel on the right instead, and no row opens.
 - **Folded group.** One line with a chevron, what it holds in weight 600 and what matters in it in `--text-sm`
   `--fg-2`. Folded groups share one tile at the list's end.
 - **Roomy.** A list that sets it, such as DevOps's *My work*, wraps a long title to a second line instead of cutting it,

@@ -19,8 +19,8 @@ use one. It syncs your pull requests then, and every 5 minutes after.
 Press ⇧⌘P, or **Pull requests** in the sidebar. The list is in the order to take it, and each row says why it stands
 there:
 
-![The pull requests: a sentence that says what to review next, then the groups Review now, Yours, needs you, and Yours, ready to merge, each row with why it stands there, its build and its votes, two folded groups, and the picked pull request on the right](images/pr-inbox.png#gh-dark-mode-only)
-![The pull requests: a sentence that says what to review next, then the groups Review now, Yours, needs you, and Yours, ready to merge, each row with why it stands there, its build and its votes, two folded groups, and the picked pull request on the right](images/pr-inbox-latte.png#gh-light-mode-only)
+![The pull requests: a sentence that says what to review next, then the groups Review now, Yours, needs you, and Yours, ready to merge, each row with why it stands there, its build and its votes, two folded groups, and the first pull request open under its row](images/pr-inbox.png#gh-dark-mode-only)
+![The pull requests: a sentence that says what to review next, then the groups Review now, Yours, needs you, and Yours, ready to merge, each row with why it stands there, its build and its votes, two folded groups, and the first pull request open under its row](images/pr-inbox-latte.png#gh-light-mode-only)
 
 - **Review now.** New pushes since your vote come first, then those where only your vote is missing, then the ones that
   have waited longest, then those that ask your team.
@@ -30,17 +30,19 @@ there:
 - **Your drafts.**
 
 The sentence on top names the one to review next, and how many of your own need you. When the list is long, the last two
-groups are folded to a line each: click one or press L to open it, and H to fold it again.
+groups are folded to a line each: click one or press L to open it, and H on a closed row to fold it again.
+
+The first pull request is open in its place: what it does, what is new or in the way, who has voted and which policies
+are left. Click another row, or press L on it, to open that one instead, and H to close it. In a wide window (from 2000
+pixels) the picked pull request stands beside the list, with the order Claude would read its files in.
 
 Tab and ⇧Tab step through **Everything**, **To review** and **Yours**. Move with J and K, or go to the next one to
-review with N. The preview on the right follows, showing Claude's first read, the reviewers and the policies. Press
-**Start review** (↵). Right-click a row, or focus it and press ⇧F10, for **Start
-review** on that row (**Work through comments**, with **Start review** beside it, on your own pull request). A
-right-click does not pick the row, so the preview stays on the one you picked. Esc in a review brings you back to its row, where J and K go
-on.
+review with N, which opens it too. Press **Start review** (↵). Right-click a row, or focus it and press ⇧F10, for **Start
+review** on that row (**Work through comments**, with **Start review** beside it, on your own pull request). Esc in a
+review brings you back to its row, where J and K go on.
 
 Claude reads each pull request that waits on you in the background, in a clone MoonVane keeps for itself. Until the
-read is done, the preview says it is queued or reading. Settings › Accounts can turn this off, for every repository or
+read is done, the open row says so, and you can start without it. Settings › Accounts can turn this off, for every repository or
 for one.
 
 ## Find your way in

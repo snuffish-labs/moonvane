@@ -30,6 +30,10 @@ type Row = {
   /** Milliseconds since it was opened. */
   age: number;
   build?: "passed" | "failed" | "running";
+  /** What the author wrote, and the work item it links. */
+  about?: { description: string; item?: { id: number; title: string } };
+  /** Claude's first read of a teammate's: what it does, how long a review takes, and the file to start with. */
+  read?: { lead: string; minutes: number; first: { path: string; why: string } };
   over?: Partial<InboxPull>;
 };
 
@@ -42,6 +46,12 @@ const ROWS: Row[] = [
     source: "mr/order-scroll",
     group: "updated",
     votes: { elif: 10, me: -5 },
+    read: {
+      lead: "The order history loads 20 orders at a time as you scroll, instead of every order at once.",
+      minutes: 18,
+      first: { path: "OrderList.tsx", why: "It decides when the next page loads." },
+    },
+    about: { description: "", item: { id: 9033, title: "Order history is slow for shops with many orders" } },
     age: 2 * DAY,
   },
   {
@@ -52,6 +62,12 @@ const ROWS: Row[] = [
     source: "feature/retry-cards",
     group: "waiting",
     votes: { jonas: 5, me: 0 },
+    read: {
+      lead: "Cards declined for a temporary reason are tried again before the order is cancelled.",
+      minutes: 28,
+      first: { path: "PaymentRetryWorker.ts", why: "It charges the card." },
+    },
+    about: { description: "", item: { id: 9012, title: "Retry declined card payments" } },
     age: 2 * HOUR,
   },
   {
@@ -93,6 +109,10 @@ const ROWS: Row[] = [
     source: "feature/keep-cart",
     group: "yours",
     votes: { anna: 10, jonas: 10 },
+    about: {
+      description: "A customer whose session expires gets their cart back after signing in again.",
+      item: { id: 9018, title: "Customers lose their cart overnight" },
+    },
     age: 5 * DAY,
     over: { conflicts: true },
   },
@@ -218,7 +238,7 @@ const ROWS: Row[] = [
 
 /** The pull requests of the PL-* boards, as a sync at `now` hands them over. */
 export const pullList = (now: number): InboxPull[] =>
-  ROWS.map(({ id, title, by, repository, source, group, votes, age, build = "passed", over }) => ({
+  ROWS.map(({ id, title, by, repository, source, group, votes, age, build = "passed", about, read, over }) => ({
     organization: "contoso",
     project: "web",
     projectId: "p-web",
@@ -236,7 +256,7 @@ export const pullList = (now: number): InboxPull[] =>
     reviewers: voted(votes),
     stats: { files: 7, added: 140, removed: 61 },
     tags: [],
-    about: { description: "", workItems: [], titlesError: null },
+    about: { description: about?.description ?? "", workItems: about?.item ? [about.item] : [], titlesError: null },
     checks: {
       build,
       policies: { passed: build === "passed" ? 1 : 0, required: 1 },
@@ -246,7 +266,19 @@ export const pullList = (now: number): InboxPull[] =>
     me: "me",
     askedAs: group === "yours" ? null : "me",
     group,
-    firstRead: null,
+    firstRead: read
+      ? {
+          state: "read",
+          read: {
+            summary: read.lead,
+            order: [read.first],
+            comments: [],
+            signals: { minutes: read.minutes, likelyBugs: 0, testsAdded: true },
+            chapters: null,
+            walk: null,
+          },
+        }
+      : null,
     comments: { open: 0, yours: { answered: 0, all: 0 } },
     toWorkThrough: group === "yours" ? 0 : null,
     ...over,

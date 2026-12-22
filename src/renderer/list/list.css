@@ -11,7 +11,8 @@
   gap: var(--space-1);
 }
 .kd-list-head,
-.kd-list-row {
+.kd-list-row,
+.kd-list-body {
   display: grid;
   grid-template-columns: var(--kd-list-columns);
   align-items: center;
@@ -116,10 +117,28 @@
   outline-offset: calc(var(--focus-width) * -1);
 }
 /* A right-click outlines the row its menu is open on, in --pick; it doesn't pick the row. */
-.kd-list-row[data-open] .kd-list-title::after {
+.kd-list-row[data-open] > .kd-list-name > .kd-list-title::after {
   border-radius: var(--radius-1);
   outline: var(--focus-width) solid var(--pick);
   outline-offset: calc(var(--focus-width) * -1);
+}
+/* An open row and its body are one block, which the focus outlines as a whole. */
+.kd-list-rows > [data-open] {
+  border-radius: var(--radius-1);
+  outline: var(--rule) solid var(--line-control);
+}
+.kd-list-rows > [data-open]:has(> .kd-list-row .kd-list-title:focus) {
+  outline: var(--focus-width) solid var(--focus);
+}
+.kd-list-rows > [data-open] > .kd-list-row {
+  background: none;
+}
+.kd-list-rows > [data-open] > .kd-list-row .kd-list-title:focus::after {
+  outline: none;
+}
+.kd-list-body {
+  align-items: start;
+  padding: var(--space-1) var(--space-2) var(--space-3);
 }
 .kd-list-number {
   flex: none;
@@ -191,6 +210,7 @@
   margin-left: var(--space-half);
 }
 @container (max-width: 900px) {
+  .kd-list-body,
   .kd-list-head,
   .kd-list-row:not(.kd-list-fold) {
     grid-template-columns: var(--kd-list-narrow);
@@ -200,6 +220,7 @@
   }
 }
 @container (min-width: 1500px) {
+  .kd-list-body,
   .kd-list-head,
   .kd-list-row:not(.kd-list-fold) {
     grid-template-columns: var(--kd-list-ultra);

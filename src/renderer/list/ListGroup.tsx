@@ -3,7 +3,16 @@
 // than its title and cells, so a pull request's row and a work item's fit alike.
 
 import { ChevronRight } from "lucide-react";
-import { type ComponentProps, createContext, type MouseEvent, type ReactNode, useContext, useId, useRef } from "react";
+import {
+  type ComponentProps,
+  createContext,
+  type MouseEvent,
+  type ReactElement,
+  type ReactNode,
+  useContext,
+  useId,
+  useRef,
+} from "react";
 import { ContextMenu } from "../../ui/components/Menu.js";
 import "./list.css";
 
@@ -47,6 +56,11 @@ export function GroupedList(props: {
   );
 }
 
+/** Says that a line opens, and whether it is open. */
+export const Chevron = ({ open }: { open: boolean }) => (
+  <ChevronRight className="kd-list-chevron" data-open={open || undefined} aria-hidden="true" />
+);
+
 const shown = (c: Column) => ({
   "data-numeric": c.numeric,
   "data-wide-only": c.wideOnly,
@@ -70,9 +84,7 @@ export function ListGroup(props: {
   return (
     <section className="kd-list-group" aria-labelledby={id}>
       <div className="kd-list-head">
-        <span className="kd-list-mark">
-          {onFold ? <ChevronRight className="kd-list-chevron" data-open="" aria-hidden="true" /> : icon}
-        </span>
+        <span className="kd-list-mark">{onFold ? <Chevron open /> : icon}</span>
         <h2 id={id} className="kd-list-caps">
           {onFold ? (
             <button type="button" aria-expanded="true" onClick={onFold}>
@@ -110,7 +122,7 @@ export function ListFold(props: {
   return (
     <li>
       <div className="kd-list-row kd-list-fold">
-        <ChevronRight className="kd-list-chevron" aria-hidden="true" />
+        <Chevron open={false} />
         <span className="kd-list-name">
           <button
             type="button"
@@ -143,15 +155,18 @@ export function ListRow(props: {
   columns: readonly Column[];
   /** Undefined for a column the row has nothing for: in the first one, the title takes its room. */
   cells: readonly ReactNode[];
+  /** What shows under the row on the list's columns while it is open, and null while it is closed. */
+  body?: ReactElement | null;
   /** Its right-click menu. */
   menu?: Pick<ComponentProps<typeof ContextMenu>, "top" | "groups">;
 }) {
-  const { icon, title, number, picked, onFocus, onOpen, columns, cells, menu } = props;
+  const { icon, title, number, picked, onFocus, onOpen, columns, cells, body, menu } = props;
   const id = useId();
   const focus = {
     // Its name is the title; the number and the cells follow it, for who hears the row instead of seeing it.
     "aria-describedby": [`${id}n`, ...cells.map((_, i) => `${id}${i}`)].join(" "),
     "aria-current": picked || undefined,
+    "aria-expanded": body === undefined ? undefined : body !== null,
     tabIndex: picked ? 0 : -1,
     "data-view-focus": picked || undefined,
     onFocus,
@@ -194,7 +209,7 @@ export function ListRow(props: {
     </>
   );
   return (
-    <li data-picked={picked || undefined}>
+    <li data-picked={picked || undefined} data-open={body ? "" : undefined}>
       {menu ? (
         <ContextMenu className="kd-list-row" {...menu}>
           {row}
@@ -202,6 +217,7 @@ export function ListRow(props: {
       ) : (
         <div className="kd-list-row">{row}</div>
       )}
+      {body && <div className="kd-list-body">{body}</div>}
     </li>
   );
 }

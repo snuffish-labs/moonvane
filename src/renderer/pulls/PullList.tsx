@@ -3,10 +3,10 @@
 
 import type { InboxPull, Vote } from "@moonvane/azure-devops/protocol";
 import { Check, X } from "lucide-react";
-import type { ReactNode } from "react";
+import type { ReactElement, ReactNode } from "react";
 import type { MenuAction } from "../../ui/components/Menu.js";
 import { type RingState, StatusRing } from "../../ui/components/StatusRing.js";
-import { type Column, GroupedList, ListFold, ListFolds, ListGroup, ListRow } from "../list/ListGroup.js";
+import { Chevron, type Column, GroupedList, ListFold, ListFolds, ListGroup, ListRow } from "../list/ListGroup.js";
 import { ageOf } from "../window/sessions.js";
 import { Avatar } from "./Avatar.js";
 import { foldOf, leadOf } from "./lead.js";
@@ -15,11 +15,11 @@ import "./pull-list.css";
 
 const COLUMNS: readonly Column[] = [
   { name: "Author", width: "80px", narrow: "var(--control-sm)", ultra: "120px", quiet: true },
-  { name: "Why", width: "minmax(0, 260px)", narrow: "minmax(0, 220px)", ultra: "300px" },
+  { name: "Why", width: "minmax(0, 320px)", narrow: "minmax(0, 220px)", ultra: "300px" },
   { name: "Repository", width: "110px", ultraOnly: true },
-  { name: "Build", width: "34px" },
-  { name: "Votes", width: "52px" },
-  { name: "Age", width: "28px", numeric: true, wideOnly: true },
+  { name: "Build", width: "60px", narrow: "34px" },
+  { name: "Votes", width: "96px", narrow: "52px" },
+  { name: "Age", width: "40px", numeric: true, wideOnly: true },
 ];
 
 /** The groups that need nothing from you, so they may be folded. */
@@ -41,11 +41,14 @@ export const keyOf = (p: InboxPull) => `${p.organization}/${p.id}`;
 /** Whether a group can be folded: `only` is a tab that lists one kind, where nothing is in the way. */
 export const canFold = (group: NextGroup, only: boolean) => !only && folding(group);
 
+/** What makes room for every group: a tab that lists one kind (`only`), or a window wide enough to show others' too. */
+export type Room = { only: boolean; wide: boolean };
+
 /** Whether a group is folded: as you left it, else when the list is long and something in it needs you more. */
-function isFolded(group: NextGroup, entries: NextPull[], folds: Folds, only: boolean): boolean {
-  if (only || !folding(group)) return false;
+function isFolded(group: NextGroup, entries: NextPull[], folds: Folds, room: Room): boolean {
+  if (room.only || !folding(group)) return false;
   const needed = entries.some((e) => !folding(e.group));
-  return folds[group] ?? (entries.length > SHORT && (needed || group === "drafts"));
+  return folds[group] ?? (entries.length > SHORT && (group === "drafts" || (needed && !room.wide)));
 }
 
 /** The folds that make sure the pull request with `key` shows. */
@@ -58,8 +61,8 @@ export function unfolded(entries: NextPull[], key: string | null): Folds {
 export type Line = { key: string; group: NextGroup; pull: InboxPull | null };
 
 /** The lines as the list draws them: the open groups' rows, then the folded groups. */
-export function linesOf(entries: NextPull[], folds: Folds, only: boolean): Line[] {
-  const folded = (group: NextGroup) => isFolded(group, entries, folds, only);
+export function linesOf(entries: NextPull[], folds: Folds, room: Room): Line[] {
+  const folded = (group: NextGroup) => isFolded(group, entries, folds, room);
   return [
     ...entries.filter((e) => !folded(e.group)).map((e) => ({ key: keyOf(e.pull), group: e.group, pull: e.pull })),
     ...NEXT_GROUPS.filter((g) => folded(g.group) && entries.some((e) => e.group === g.group)).map((g) => ({
@@ -70,7 +73,7 @@ export function linesOf(entries: NextPull[], folds: Folds, only: boolean): Line[
   ];
 }
 
-const VOTES: Record<Vote, string> = {
+export const VOTES: Record<Vote, string> = {
   10: "approved",
   5: "approved with suggestions",
   0: "no vote yet",
@@ -79,7 +82,7 @@ const VOTES: Record<Vote, string> = {
 };
 
 /** A vote's mark: ticked, crossed, on hold, or an empty ring until there is one. */
-function VoteMark({ vote }: { vote: Vote }) {
+export function VoteMark({ vote }: { vote: Vote }) {
   if (vote > 0) return <StatusRing state="done" size={14} />;
   if (vote === -10) return <StatusRing state="error" size={14} />;
   if (vote === 0) return <StatusRing state="idle" size={14} />;
@@ -171,16 +174,21 @@ export function PullList(props: {
   onPick: (key: string) => void;
   folds: Folds;
   onFold: (group: NextGroup, folded: boolean) => void;
-  /** A tab that lists one kind is shown, so nothing is folded away. */
-  only: boolean;
+  room: Room;
+  /** The pull request open in place, by key; undefined where the picked one stands beside the list instead. */
+  opened: string | null | undefined;
+  /** A click on a row: opens it in place, or closes it. */
+  onOpen: (key: string) => void;
+  /** The open row's body. */
+  body: (entry: NextPull) => ReactElement;
   menu: (entry: NextPull) => readonly (readonly MenuAction[])[];
 }) {
-  const { entries, toReview, now, picked, onPick, folds, onFold, only, menu } = props;
+  const { entries, toReview, now, picked, onPick, folds, onFold, room, opened, onOpen, body, menu } = props;
   const { lead, sub } = leadOf(entries, toReview);
   const groups = NEXT_GROUPS.map((g) => ({ ...g, rows: entries.filter((e) => e.group === g.group) })).filter(
     (g) => g.rows.length > 0,
   );
-  const folded = groups.filter((g) => isFolded(g.group, entries, folds, only));
+  const folded = groups.filter((g) => isFolded(g.group, entries, folds, room));
   const open = groups.filter((g) => !folded.includes(g));
   const cells = ({ pull, group, reason }: NextPull): ReactNode[] => [
     // In a group of only your own, saying so on every row is noise.
@@ -205,7 +213,7 @@ export function PullList(props: {
             count={rows.length}
             heads={at === 0 ? COLUMNS : null}
             icon={(group === "review" || group === "stuck") && <StatusRing state="waiting" size={12} />}
-            {...(canFold(group, only) ? { onFold: () => onFold(group, true) } : {})}
+            {...(canFold(group, room.only) ? { onFold: () => onFold(group, true) } : {})}
           >
             {rows.map((entry) => {
               const p = entry.pull;
@@ -213,14 +221,15 @@ export function PullList(props: {
               return (
                 <ListRow
                   key={key}
-                  icon={null}
+                  icon={opened !== undefined && <Chevron open={key === opened} />}
                   title={p.title}
                   number={`!${p.id}`}
                   picked={key === picked}
                   onFocus={() => onPick(key)}
-                  onOpen={() => onPick(key)}
+                  onOpen={() => onOpen(key)}
                   columns={COLUMNS}
                   cells={cells(entry)}
+                  {...(opened === undefined ? {} : { body: key === opened ? body(entry) : null })}
                   menu={{
                     top: {
                       kind: "header",

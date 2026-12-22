@@ -1,0 +1,143 @@
+// Where you are in the pull request inbox (plans PL2 and PL3): the shown tab, the picked line, the folded groups, the
+// pull request open in place, and the keys that move among them. Kept while a review is open over the list.
+
+import type { InboxPull } from "@moonvane/azure-devops/protocol";
+import { type KeyboardEvent, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { typing } from "../keys.js";
+import { stepTabs } from "../tabs.js";
+import type { NextGroup, NextPull } from "./next.js";
+import { canFold, type Folds, foldKey, keyOf, type Line, linesOf, type Room, unfolded } from "./PullList.js";
+
+/** The list's tabs (board PL-list): every pull request, those to review now, or your own. */
+export const TABS = [
+  { value: "everything", label: "Everything", none: "", fits: () => true },
+  {
+    value: "review",
+    label: "To review",
+    none: "Nothing waits for your review.",
+    fits: (e: NextPull) => e.group === "review",
+  },
+  {
+    value: "yours",
+    label: "Yours",
+    none: "You have no pull request open.",
+    fits: (e: NextPull) => e.pull.group === "yours",
+  },
+] as const;
+export type PullTab = (typeof TABS)[number]["value"];
+
+/** From here the picked pull request has room beside the list. */
+const WIDE = "(min-width: 2000px)";
+const useWide = () =>
+  useSyncExternalStore(
+    (changed) => {
+      const wide = window.matchMedia(WIDE);
+      wide.addEventListener("change", changed);
+      return () => wide.removeEventListener("change", changed);
+    },
+    () => window.matchMedia(WIDE).matches,
+  );
+
+type Act = "review" | "open" | "close" | "fold" | "unfold" | "next";
+
+/** What a key does in the list on the line `at`, or null when it isn't the list's. `can`: what L and H may do there. */
+function listKey(e: KeyboardEvent, at: Line | undefined, can: { l: Act | null; h: Act | null }): Act | null {
+  if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return null;
+  if (e.key === "n") return "next";
+  // Where these have nothing to do, the window may take them to the next pane.
+  if (e.key === "l" || e.key === "h") return can[e.key];
+  // A click on a row opens it in place, so ↵ can't be the click that a button makes of it.
+  const onRow = e.target instanceof Element && e.target.closest(".kd-list-title") !== null;
+  return e.key === "Enter" && onRow && at?.pull ? "review" : null;
+}
+
+/** What L and H do on a line: open a row and close it, then fold its group. `opened`: null beside the list too. */
+function canDo(at: Line | undefined, opened: string | null, room: Room): { l: Act | null; h: Act | null } {
+  if (!at) return { l: null, h: null };
+  if (!at.pull) return { l: "unfold", h: null };
+  if (opened === at.key) return { l: null, h: "close" };
+  return { l: room.wide ? null : "open", h: canFold(at.group, room.only) ? "fold" : null };
+}
+
+/** `row`: the pull request to pick and open as the view opens, by key. */
+export function usePullLines(entries: NextPull[], row: string | null) {
+  const [shown, setTab] = useState<PullTab>("everything");
+  const tab = TABS.find((t) => t.value === shown) ?? TABS[0];
+  const listed = entries.filter(tab.fits);
+  const wide = useWide();
+  const room = { only: shown !== "everything", wide };
+  const [picked, setPicked] = useState(row);
+  const [folded, setFolds] = useState<Folds>({});
+  // A group that holds the picked pull request stays open, also when a sync moves it there or makes the list long.
+  const folds = { ...unfolded(entries, picked), ...folded };
+  const rows = linesOf(listed, folds, room);
+  // A sync can take the picked line away or fold it in: then the first line is the one.
+  const at = rows.find((l) => l.key === picked) ?? rows[0];
+  // Something is open until you close it, so what to do next is said at once: what you opened, else the first line.
+  const [chosen, setOpened] = useState<string | null | undefined>(row ?? undefined);
+  const first = rows[0]?.pull ? rows[0].key : null;
+  const opened = chosen === null || rows.some((l) => l.key === chosen) ? (chosen ?? null) : first;
+  const pick = (key: string) => {
+    setPicked(key);
+    setFolds({ ...folds, ...unfolded(entries, key) });
+    // A sync that puts another one first doesn't open that instead. With none open yet, the first one still will.
+    if (opened !== null) setOpened(opened);
+  };
+  // A tab, a fold and N can draw the focused line anew, and an open row that closes can have held the focus, so focus goes to the picked one, or to the view while the tab
+  // lists none, where the next ⇥ still reaches it.
+  const view = useRef<HTMLElement>(null);
+  const [moved, setMoved] = useState(0);
+  useEffect(() => {
+    if (moved === 0) return;
+    const line = view.current?.querySelector<HTMLElement>("[data-view-focus]");
+    (line ?? view.current)?.focus();
+    // With what it opened under it.
+    line?.closest("li")?.scrollIntoView?.({ block: "nearest" });
+  }, [moved]);
+  const goTo = (key: string) => {
+    pick(key);
+    setMoved((n) => n + 1);
+  };
+  const fold = (group: NextGroup, folded: boolean) => {
+    const first = listed.find((e) => e.group === group)?.pull;
+    goTo(folded || !first ? foldKey(group) : keyOf(first));
+    setFolds({ ...folds, [group]: folded });
+  };
+  const toNext = () => {
+    const keys = entries.filter((e) => e.group === "review").map((e) => keyOf(e.pull));
+    // From another line it is the first.
+    const next = keys[(keys.indexOf(at?.key ?? "") + 1) % keys.length];
+    if (next === undefined) return;
+    if (shown === "yours") setTab("everything");
+    goTo(next);
+    setOpened(next);
+  };
+  /** Opens a row in place, or closes the open one with null, and shows it whole. Beside the list, none opens. */
+  const show = (key: string | null) => {
+    setOpened(key);
+    setMoved((n) => n + 1);
+  };
+  const toggle = (key: string) => {
+    pick(key);
+    if (!wide) show(key === opened ? null : key);
+  };
+  const run = {
+    next: toNext,
+    open: () => at && show(at.key),
+    close: () => show(null),
+    fold: () => at && fold(at.group, true),
+    unfold: () => at && fold(at.group, false),
+  };
+  const onKeyDown = (e: KeyboardEvent, onReview: (pull: InboxPull) => void) => {
+    if (typing(e.target)) return;
+    const values = TABS.map((t) => t.value);
+    if (stepTabs(e, values, shown, setTab)) return setMoved((n) => n + 1);
+    const act = listKey(e, at, canDo(at, wide ? null : opened, room));
+    if (!act) return;
+    e.preventDefault();
+    if (act === "review") at?.pull && onReview(at.pull);
+    else run[act]();
+  };
+  return { tab, setTab, listed, at, room, wide, folds, fold, pick, opened, toggle, view, onKeyDown };
+}
+export type PullLines = ReturnType<typeof usePullLines>;

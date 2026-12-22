@@ -1,0 +1,171 @@
+// An open pull request (plan PL3): under its row on the list's columns, or beside the list in a wide window.
+
+import type { InboxPull, WorkItem } from "@moonvane/azure-devops/protocol";
+import { BookOpen, Check, ExternalLink, GitBranch } from "lucide-react";
+import { Button } from "../../ui/components/Button.js";
+import { StatusRing } from "../../ui/components/StatusRing.js";
+import { Avatar } from "./Avatar.js";
+import { newsOf, policyLines, readLine, reviewersOf, saysOf } from "./detail.js";
+import { type NextPull, shortName } from "./next.js";
+import { VOTES, VoteMark } from "./PullList.js";
+
+/**
+ * Whether ↵ opens your own pull request's author view: unless its threads were read and none is left to work through
+ * (issue 586), when ↵ starts the review a teammate's pull request gets.
+ */
+export const opensAuthorView = (pull: InboxPull) => pull.group === "yours" && pull.toWorkThrough !== 0;
+
+type Acts = { onReview: () => void; onSelfReview: () => void };
+
+/** What it does, in a sentence, and what to do about it. `picked`: its row has the keys, so ↵ is its main button's. */
+function Says({ pull, picked, onReview, onSelfReview }: { pull: InboxPull; picked: boolean } & Acts) {
+  const { by, text } = saysOf(pull);
+  const line = readLine(pull.firstRead);
+  const failed = pull.firstRead?.state === "failed";
+  return (
+    <div className="kd-pull-says">
+      {by === "author" && pull.group !== "yours" && (
+        <h3 className="kd-pulls-caps">{shortName(pull.author.name)} writes</h3>
+      )}
+      <p className="kd-pull-does">{text}</p>
+      <span className="kd-pulls-actions">
+        <Button variant="primary" {...(picked ? { kbd: "↵" } : {})} onClick={onReview}>
+          {opensAuthorView(pull) ? "Work through comments" : "Start review"}
+        </Button>
+        {opensAuthorView(pull) && (
+          <Button variant="secondary" onClick={onSelfReview}>
+            Start review
+          </Button>
+        )}
+      </span>
+      {line && <p className={failed ? "kd-pulls-error" : "kd-pulls-note"}>{line}</p>}
+    </div>
+  );
+}
+
+function News({ entry }: { entry: NextPull }) {
+  const { heading, what, more } = newsOf(entry);
+  return (
+    <div className="kd-pull-news">
+      <h3 className="kd-pulls-caps">{heading}</h3>
+      <p className="kd-pull-what">{what}</p>
+      {more && <p className="kd-pulls-note">{more}</p>}
+    </div>
+  );
+}
+
+/** A linked work item in Azure DevOps; its number alone when its title couldn't be read. */
+function WorkItemLink({ pull, item }: { pull: InboxPull; item: WorkItem }) {
+  const project = `https://dev.azure.com/${encodeURIComponent(pull.organization)}/${encodeURIComponent(pull.project)}`;
+  const words = `#${item.id}${item.title ? ` ${item.title}` : ""}`;
+  return (
+    <a href={`${project}/_workitems/edit/${item.id}`} target="_blank" rel="noreferrer" title={words}>
+      {words}
+    </a>
+  );
+}
+
+/** Who has voted, what the policies say, and where it is, a line each; its branch where there is room. */
+function Facts({ pull, branch }: { pull: InboxPull; branch: boolean }) {
+  const items = "error" in pull.about ? [] : pull.about.workItems;
+  return (
+    <ul className="kd-pull-facts">
+      {reviewersOf(pull).map((r) => (
+        <li key={r.id}>
+          <Avatar name={r.name} avatar={r.avatar} />
+          <span className="kd-pull-fact">
+            {r.called}
+            {r.required && ", required"}
+          </span>
+          <span className="kd-pull-voted">{VOTES[r.vote]}</span>
+          <VoteMark vote={r.vote} />
+        </li>
+      ))}
+      {policyLines(pull.checks).map(({ id, state, text }) => (
+        <li key={id} data-tone={state === "failed" ? "error" : undefined}>
+          {state === "passed" ? (
+            <Check aria-hidden="true" />
+          ) : (
+            <StatusRing state={state === "failed" ? "error" : "idle"} size={14} />
+          )}
+          <span className="kd-pull-fact">{text}</span>
+        </li>
+      ))}
+      {"error" in pull.stats && (
+        <li data-tone="error">
+          <StatusRing state="error" size={14} />
+          <span className="kd-pull-fact">Couldn't count the changes: {pull.stats.error}</span>
+        </li>
+      )}
+      {items.map((item) => (
+        <li key={item.id}>
+          <BookOpen aria-hidden="true" />
+          <WorkItemLink pull={pull} item={item} />
+        </li>
+      ))}
+      {branch && (
+        <li>
+          <GitBranch aria-hidden="true" />
+          <span className="kd-pull-branch" title={pull.source}>
+            {pull.source}
+          </span>
+          into {pull.target}, {pull.repository}
+        </li>
+      )}
+      <li>
+        <ExternalLink aria-hidden="true" />
+        <a href={pull.url} target="_blank" rel="noreferrer">
+          Open in Azure DevOps
+        </a>
+      </li>
+    </ul>
+  );
+}
+
+/** The open row's body, on the list's columns. */
+export function PullBody({ entry, picked, ...acts }: { entry: NextPull; picked: boolean } & Acts) {
+  return (
+    <>
+      <Says pull={entry.pull} picked={picked} {...acts} />
+      <News entry={entry} />
+      <Facts pull={entry.pull} branch={false} />
+    </>
+  );
+}
+
+/** The picked pull request beside the list, with Claude's reading order, which there is room for. */
+export function PullPanel({ entry, picked, ...acts }: { entry: NextPull; picked: boolean } & Acts) {
+  const { pull } = entry;
+  const order = pull.firstRead?.state === "read" ? pull.firstRead.read.order : [];
+  return (
+    <aside className="kd-pull-panel" aria-label={pull.title}>
+      <header className="kd-pull-panel-head">
+        <Avatar name={pull.author.name} avatar={pull.author.avatar} />
+        <h2>{pull.title}</h2>
+        <span className="kd-list-number">!{pull.id}</span>
+      </header>
+      <div className="kd-pull-panel-main">
+        <Says pull={pull} picked={picked} {...acts} />
+        <div className="kd-pull-panel-columns">
+          <div className="kd-pull-panel-story">
+            <News entry={entry} />
+            {order.length > 0 && (
+              <>
+                <h3 className="kd-pulls-caps">Read in this order</h3>
+                <ol className="kd-pulls-order" aria-label="Read in this order">
+                  {order.map((o) => (
+                    <li key={o.path}>
+                      <span className="kd-pulls-order-path">{o.path}</span>
+                      <span className="kd-pulls-note">{o.why}</span>
+                    </li>
+                  ))}
+                </ol>
+              </>
+            )}
+          </div>
+          <Facts pull={pull} branch />
+        </div>
+      </div>
+    </aside>
+  );
+}

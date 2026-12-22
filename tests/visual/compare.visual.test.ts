@@ -1103,6 +1103,17 @@ const newSession: BridgeData = (() => {
   };
 })();
 
+const listData: BridgeData = {
+  past,
+  sessions,
+  waiting: [],
+  inbox: { state: "synced", at: new Date(now - 60_000).toISOString(), pulls: pullList(now), failures: [], error: null },
+  diffs: [],
+};
+/** Opens the reader's own pull request that conflicts, as the PL-own boards draw it. */
+const openOwn = (p: Page) =>
+  p.getByRole("button", { name: "Checkout: keep the cart when the session expires" }).click();
+
 /** Each board the main window can show today, the keys that open its view, and the data it is drawn with. */
 const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<void>; data: BridgeData }[] = [
   {
@@ -1193,20 +1204,9 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
     board: "PL-list",
     keys: ["Meta+Shift+p"],
     open: (p) => p.getByRole("heading", { name: /^Review Mikael/ }).waitFor(),
-    data: {
-      past,
-      sessions,
-      waiting: [],
-      inbox: {
-        state: "synced",
-        at: new Date(now - 60_000).toISOString(),
-        pulls: pullList(now),
-        failures: [],
-        error: null,
-      },
-      diffs: [],
-    },
+    data: listData,
   },
+  { board: "PL-own", keys: ["Meta+Shift+p"], open: openOwn, data: listData },
   {
     board: "V-PR",
     keys: ["Meta+Shift+p"],
@@ -1694,15 +1694,23 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
 ];
 
 /** The board's render and the build's shot side by side, labelled, drawn by the browser so it needs no image tool. */
-async function sideBySide(page: Page, title: string, board: Buffer, build: Buffer, path: string, width = 1440) {
+async function sideBySide(
+  page: Page,
+  title: string,
+  board: Buffer,
+  build: Buffer,
+  path: string,
+  width = 1440,
+  height = 900,
+) {
   const img = (png: Buffer) => `data:image/png;base64,${png.toString("base64")}`;
-  await page.setViewportSize({ width: 2 * width + 24, height: 900 + 56 });
+  await page.setViewportSize({ width: 2 * width + 24, height: height + 56 });
   await page.setContent(`<body style="margin:0;background:#333;color:#fff;font:600 24px system-ui">
     <div style="display:flex;gap:24px">
       <figure style="margin:0"><figcaption style="padding:12px">MOCKUP · ${title}</figcaption>
-        <img src="${img(board)}" width="${width}" height="900"></figure>
+        <img src="${img(board)}" width="${width}" height="${height}"></figure>
       <figure style="margin:0"><figcaption style="padding:12px">BUILD · ${title}</figcaption>
-        <img src="${img(build)}" width="${width}" height="900"></figure>
+        <img src="${img(build)}" width="${width}" height="${height}"></figure>
     </div></body>`);
   await page.screenshot({ path });
 }
@@ -2061,6 +2069,40 @@ describe("the narrow review beside its board", () => {
     await page.close();
     expect(errors).toEqual([]);
   }, 60_000);
+});
+
+// The canvas draws the list's other widths in one theme each.
+describe("an open pull request at other widths beside its board", () => {
+  it.each([
+    { board: "PL-own-narrow", mode: "latte", width: 900, height: 1000 },
+    { board: "PL-own-ultrawide", mode: "mocha", width: 3440, height: 1440 },
+  ] as const)(
+    "writes $board in $mode",
+    async ({ board, mode, width, height }) => {
+      const page = await browser.newPage({
+        viewport: { width, height },
+        colorScheme: mode === "mocha" ? "dark" : "light",
+        reducedMotion: "reduce",
+        userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)",
+      });
+      await page.addInitScript(installBridge, listData);
+      await page.goto(url);
+      await windowReady(page);
+      await page.keyboard.press("Meta+Shift+p");
+      await openOwn(page);
+      // Beside the list where there is room, else under its row.
+      const beside = page.getByRole("complementary", { name: "Checkout: keep the cart when the session expires" });
+      expect([await beside.count(), await page.locator(".kd-list-body").count()]).toEqual(
+        width > 2000 ? [1, 0] : [0, 1],
+      );
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+      const build = await page.screenshot({ path: resolve(out, "build", `${board}-${mode}.png`) });
+      const render = readFileSync(resolve(boards, `${board}-${mode}.png`));
+      await sideBySide(page, `${board} · ${mode}`, render, build, resolve(out, `${board}-${mode}.png`), width, height);
+      await page.close();
+    },
+    60_000,
+  );
 });
 
 describe("the chat in a narrow window beside its board", () => {
