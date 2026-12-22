@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, realpathSync, utimesSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Pull } from "@moonvane/azure-devops/protocol";
@@ -355,6 +355,45 @@ describe("Plans", () => {
       await after.sync([]);
     });
 
+    it.each([
+      ["no list", {}, /is not a list of plan runs/],
+      ["a run without a folder", [{ file: "/p/plan.md", phases: [] }], /no plan file, folder or phases/],
+      [
+        "a phase whose session is no Claude Code session",
+        [{ file: "/p/plan.md", cwd: "/p", phases: [{ phase: 1, session: "../etc" }] }],
+        /a phase of \/p\/plan\.md has no number or session/,
+      ],
+    ])("says what is wrong with a plans.json that holds %s", async (_, saved, wrong) => {
+      const h = makeHarness();
+      writeFileSync(h.profile, JSON.stringify(saved));
+      await expect(h.plans.load()).rejects.toThrow(wrong);
+    });
+
+    it("says so when the runs can't be saved", async () => {
+      const h = makeHarness();
+      const onRunError = vi.fn();
+      const blocker = join(h.root, "blocker");
+      writeFileSync(blocker, "");
+      const plans = h.makePlans({ file: join(blocker, "plans.json"), onRunError });
+      const run = await plans.run({ cwd: h.cwd });
+      await plans.sync([{ id: run?.id ?? "", claude: CLAUDE }]);
+      expect(onRunError).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ code: expect.any(String) }));
+      await plans.sync([]);
+    });
+
+    it("says on the strip that the plan's folder is gone when a session comes back to it", async () => {
+      const h = makeHarness();
+      await h.plans.run({ cwd: h.cwd });
+      await h.learn("1", CLAUDE);
+      await h.cleanup();
+      rmSync(join(h.cwd, "docs"), { recursive: true });
+      const after = h.makePlans();
+      await after.load();
+      await after.sync([{ id: "2", claude: CLAUDE }]);
+      expect(after.view("2")).toMatchObject({ current: 2, phases: [], error: expect.stringContaining("ENOENT") });
+      await after.sync([]);
+    });
+
     it("refuses non-string ids on view, phaseChecks and stop", async () => {
       const h = makeHarness();
       expect(h.plans.view("1")).toBeNull();
@@ -657,6 +696,66 @@ describe("Plans", () => {
       expect(reloaded.view(again.id)).toBeNull();
       expect(again.message).not.toContain("Do phase 3");
       await reloaded.sync([]);
+    });
+
+    it("still starts from a handoff, outside the run, when the plan file can't be read any more", async () => {
+      const h = makeHarness();
+      await h.plans.run({ cwd: h.cwd });
+      await h.learn("1", CLAUDE);
+      const { file } = await h.plans.writeHandoff("1");
+      await h.cleanup();
+      writeFileSync(h.plan, "# Just notes\n");
+      const started = await h.plans.startHandoff(file, null, null);
+      expect(started.message).not.toContain("Do phase");
+      expect(h.plans.view(started.id)).toBeNull();
+      expect(h.live.has(started.id)).toBe(true);
+    });
+
+    it("keeps the open checkboxes it last read when the plan file is gone as a handoff is written", async () => {
+      const h = makeHarness();
+      await h.plans.run({ cwd: h.cwd });
+      await h.learn("1", CLAUDE);
+      rmSync(h.plan);
+      // Before the watcher's turn comes, so what was last read is the plan as it was.
+      expect((await h.plans.writeHandoff("1")).outline.next.slice(0, 2)).toEqual(["Cart", "Pay"]);
+      await h.cleanup();
+    });
+
+    it("says why History can't show a handoff whose file is gone, beside the phase that wrote it", async () => {
+      const h = makeHarness();
+      await h.plans.run({ cwd: h.cwd });
+      await h.learn("1", CLAUDE);
+      const { file } = await h.plans.writeHandoff("1");
+      rmSync(file);
+      expect((await h.plans.past())[0]?.ran[0]).toMatchObject({
+        number: 2,
+        handoff: { file, error: expect.stringContaining("ENOENT") },
+      });
+      await h.cleanup();
+    });
+
+    it("refuses a handoff file, and a question, that aren't text", async () => {
+      const h = makeHarness();
+      await expect(h.plans.startHandoff(42, null, null)).rejects.toThrow(
+        "MoonVane starts only from handoffs it wrote.",
+      );
+      await expect(h.plans.askPhase(CLAUDE, 42)).rejects.toThrow("Ask phase N needs a question.");
+    });
+
+    it("passes on why a session couldn't be asked", async () => {
+      const h = makeHarness({ ask: () => Promise.reject(new Error("Claude Code closed")) });
+      await h.plans.run({ cwd: h.cwd });
+      await h.learn("1", CLAUDE);
+      await expect(h.plans.askPhase(CLAUDE, "Why?")).rejects.toThrow("Claude Code closed");
+      await expect(h.plans.writeHandoff("1")).rejects.toThrow("Claude Code closed");
+      await h.cleanup();
+    });
+
+    it("says it isn't ready before the sessions are, and asks none it doesn't know", async () => {
+      const h = makeHarness();
+      const early = h.makePlans({ sessions: () => null });
+      await expect(early.writeHandoff("1")).rejects.toThrow("Sessions are not ready yet");
+      await expect(early.askPhase(CLAUDE, "Why?")).rejects.toThrow("asks only sessions from a plan run or handoff");
     });
 
     it("won't hand off a read-only session, whose next session could write", async () => {

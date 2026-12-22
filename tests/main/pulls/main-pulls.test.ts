@@ -755,7 +755,7 @@ describe("serveSettings IPC handlers", () => {
       ipcMain: { handle: (ch, fn) => void handlers.set(ch, fn) },
       fromSettings: (e) => e.role === "settings",
       settingsStore: settingsStore as never,
-      syncedPulls: () => [pull],
+      repositories: () => [pull],
       revealLogs,
       showAbout,
       writeDiagnostics,

@@ -1,9 +1,9 @@
 // MoonVane's minimal sandboxed preload for the menu-bar answer panel (panel.html).
-// Exposes only sessions list, Needs you queue/answer/open, and the PR comments and discussions subscriptions.
+// Exposes only sessions list, Needs you queue/answer/open, and the PR comments, discussions and failed builds subscriptions.
 
 import electron = require("electron");
 
-import type { DiscussionsBridge, MoonVaneBridge, NeedsYouBridge, PullsBridge } from "../shared/ipc.js";
+import type { BuildsBridge, DiscussionsBridge, MoonVaneBridge, NeedsYouBridge, PullsBridge } from "../shared/ipc.js";
 
 const { ipcRenderer } = electron;
 
@@ -66,6 +66,7 @@ type PanelBridge = Pick<MoonVaneBridge, "sessions"> & {
   needsYou: Pick<NeedsYouBridge, "onQueue" | "answer" | "open">;
   pulls: Pick<PullsBridge, "onComments">;
   discussions: Pick<DiscussionsBridge, "onChange">;
+  builds: BuildsBridge;
 };
 
 const bridge: PanelBridge = {
@@ -88,6 +89,9 @@ const bridge: PanelBridge = {
   },
   discussions: {
     onChange: (fn, onError) => subscribe("discussions:changed", "discussions:get", fn, onError),
+  },
+  builds: {
+    onChange: (fn, onError) => subscribe("builds:changed", "builds:get", fn, onError),
   },
 };
 electron.contextBridge.exposeInMainWorld("moonvane", bridge);

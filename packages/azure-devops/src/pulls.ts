@@ -49,7 +49,7 @@ function reviewerOf(organization: string, r: Json): Reviewer {
 }
 
 /** Text that is safe as one folder name: the clones folder joins the organization and repository id into a path. */
-function segment(v: unknown, what: string): string {
+export function segment(v: unknown, what: string): string {
   const s = text(v, what);
   if (!/^\w[\w.-]*$/.test(s))
     throw new Error(`Azure DevOps sent ${what} that isn't a safe folder name: ${JSON.stringify(s)}`);
@@ -57,7 +57,7 @@ function segment(v: unknown, what: string): string {
 }
 
 /** A commit id, or null when there is none yet; it goes to git as an argument, so nothing else may pass. */
-function commitOf(v: unknown): string | null {
+export function commitOf(v: unknown): string | null {
   if (v === undefined || v === null) return null;
   if (typeof v !== "string" || !/^[0-9a-f]{40,64}$/.test(v)) {
     throw new Error(`Azure DevOps sent a commit id that isn't one: ${JSON.stringify(v)}`);
@@ -78,7 +78,7 @@ function isBranchName(name: string): boolean {
   return name.split("/").every((part) => !part.startsWith(".") && !part.endsWith(".lock"));
 }
 
-function branch(ref: unknown): string {
+export function branch(ref: unknown): string {
   const name = text(ref, "a branch").replace(/^refs\/heads\//, "");
   if (!isBranchName(name)) throw new Error(`Azure DevOps sent a branch name git doesn't take: ${JSON.stringify(name)}`);
   return name;

@@ -7,6 +7,7 @@ import type { FirstRead } from "./first-read.js";
 import type { ItemComment, NearItem, WorkItemPerson } from "./item.js";
 
 export type { NewComment } from "./comments.js";
+export type { CriteriaCheck, CriterionCheck } from "./criteria.js";
 export type { PushRange } from "./diff.js";
 export type { PullEnd } from "./ends.js";
 export type {

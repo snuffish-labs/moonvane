@@ -22,6 +22,7 @@ describe("the key map", () => {
     for (const [content, error] of [
       ['{"leader":"j"}', /j can't start the leader: J \/ K, which move through lists and cards has it/],
       ['{"hints":"Z"}', /Z can't start hints: vc's Z \(maximize the screen\) has it/],
+      ['{"hints":"o"}', /o can't start hints: Needs you's O/],
       ['{"command":"F"}', /f can't start hints: the command line has it/],
       ['{"leader":"ab"}', /"leader" must be Space or one key, not "ab"/],
       ['{"leader":" "}', /"leader" must be Space or one key/],

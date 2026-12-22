@@ -125,6 +125,12 @@ describe("MoonVane's clones of teammates' pull requests", () => {
     writeFileSync(join(root, "shop", ".DS_Store"), "");
     await pruneCheckouts(root, [pull(null)]);
     expect(existsSync(tree)).toBe(true);
+    // One taken into use after the removing began stays too.
+    const inUse: string[] = [];
+    const pruning = pruneCheckouts(root, [], () => inUse);
+    inUse.push(tree);
+    await pruning;
+    expect(existsSync(tree)).toBe(true);
     await pruneCheckouts(root, []);
     expect(existsSync(tree)).toBe(false);
     expect(existsSync(join(root, "shop", "r1", ".git"))).toBe(true);

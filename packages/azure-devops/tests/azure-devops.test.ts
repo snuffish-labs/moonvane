@@ -543,6 +543,42 @@ describe("the Azure DevOps feature", () => {
     expect(await d.account()).toEqual({ state: "signed-out" });
   });
 
+  it("says which sign-in failed and why when Azure DevOps refuses the one it kept, or it can't be read", async () => {
+    const { d, signIns } = devOps();
+    await signIns.write({ kind: "token", token: "revoked" });
+    expect(await d.account()).toEqual({
+      state: "error",
+      via: "token",
+      error: expect.stringMatching(/refused the sign-in/),
+    });
+    signIns.read = () => Promise.reject(new Error("The keychain is locked"));
+    expect(await d.account()).toEqual({ state: "error", via: null, error: "The keychain is locked" });
+  });
+
+  it("lists the teams of every organization the sign-in reaches", async () => {
+    const accounts = { value: [{ accountName: "shop" }, { accountName: "bank" }] };
+    const { d } = devOps((async (url: string | URL | Request, init?: RequestInit) => {
+      const at = new URL(String(url));
+      const [, organization] = at.pathname.split("/");
+      if (at.pathname.endsWith("/_apis/accounts")) return Response.json(accounts);
+      if (!at.pathname.endsWith("/_apis/teams")) return devOpsFetch(url, init);
+      if (new Headers(init?.headers).get("Authorization") !== basic("good")) return new Response("", { status: 401 });
+      if (at.searchParams.has("$mine")) return Response.json({ value: [] });
+      return Response.json({
+        value: [{ id: `t-${organization}`, name: `${organization} team`, projectId: "p1", projectName: "Payments" }],
+      });
+    }) as typeof fetch);
+    await expect(d.teams()).rejects.toThrow();
+    await d.signIn({ kind: "token", token: "good" });
+    expect(await d.teams()).toMatchObject({
+      teams: [
+        { organization: "bank", name: "bank team" },
+        { organization: "shop", name: "shop team" },
+      ],
+      failures: [],
+    });
+  });
+
   it("doesn't keep a sign-in Azure DevOps refuses", async () => {
     const { d, signIns, states } = devOps();
     await signIns.write({ kind: "token", token: "good" });
@@ -1769,6 +1805,171 @@ describe("a work item you open", () => {
     expect(await d.avatar(ANA)).toMatch(/^data:image\/png/);
     const src = "https://dev.azure.com/shop/_apis/wit/attachments/00000000-0000-4000-8000-000000000001";
     expect(await d.itemPicture("shop", src)).toMatch(/^data:image\/png/);
+  });
+});
+
+describe("Claude's check of an item's acceptance criteria", () => {
+  const KEY = { organization: "shop", id: 9012 };
+  const CRITERIA = ["Never charged twice", "One email", "Works offline"];
+
+  /** Item 9012 open with !7 linked, whose branch is a real one. Its pull request is in nobody's inbox. */
+  async function linked({
+    status = "active",
+    branch = "feature",
+    reading = { readCode: true, neverRead: {} } as Reading,
+  } = {}) {
+    const { head } = origin();
+    const person = { id: "me" };
+    const repository = { id: "r1", name: "web", project: { id: "p1", name: "Payments" } };
+    const seven = {
+      ...{ title: "Retry", status, repository, sourceRefName: `refs/heads/${branch}`, reviewers: [] },
+      lastMergeSourceCommit: { commitId: head },
+    };
+    const guid = (n: number) => `00000000-0000-4000-8000-00000000000${n}`;
+    const link = { rel: "ArtifactLink", url: `vstfs:///Git/PullRequestId/${guid(1)}%2F${guid(2)}%2F7` };
+    const fields = {
+      "System.TeamProject": "Payments",
+      "System.WorkItemType": "Story",
+      "System.Title": "Retry",
+      "System.State": "Active",
+      "System.IterationPath": "Payments",
+    };
+    const reads = readsFetch(() => []);
+    const answers: [string, () => unknown][] = [
+      ["/pullRequests/7?", () => seven],
+      ["/profiles/me", () => ({ ...person, displayName: "Sam", publicAlias: "sam" })],
+      ["/connectionData", () => ({ authenticatedUser: { id: "me" } })],
+      ["/comments?", () => ({ comments: [] })],
+      ["/workitemtypes?", () => ({ value: [] })],
+      ["/workitems/9012?", () => ({ rev: 1, fields, relations: [link] })],
+    ];
+    const fetcher = (async (url: string | URL | Request, init?: RequestInit) => {
+      const answer = answers.find(([part]) => String(url).includes(part))?.[1];
+      return answer ? Response.json(answer()) : reads(url, init);
+    }) as typeof fetch;
+    const t = await syncedWith([], fetcher, reading);
+    await t.d.item(KEY);
+    return { ...t, head, person, reading, tree: join(t.profile, "pull-clones", "shop", "r1-pr-7") };
+  }
+  const answer = (criteria: unknown[]) => ({ type: "done", result: "", structuredOutput: { criteria } });
+
+  it("reads the branch once, trusts met only with a file that is there, and keeps what it found with the item", async () => {
+    const { d, hosts, head, tree, child } = await linked();
+    const check = d.checkCriteria(KEY, 7, CRITERIA);
+    const same = d.checkCriteria(KEY, 7, CRITERIA);
+    await vi.waitFor(() => expect(hosts).toHaveLength(1));
+    expect(hosts[0]?.child.sent[0]).toMatchObject({ cwd: tree, prompt: expect.stringContaining("2. One email") });
+    // A sync removes the worktrees of pull requests outside the inbox, but not this one while it is read.
+    child.reply(synced([]));
+    await new Promise((done) => setTimeout(done, 100));
+    expect(existsSync(tree)).toBe(true);
+    hosts[0]?.child.reply(
+      answer([
+        { number: 2, state: "met", path: "gone.txt", note: "Sends it." },
+        { number: 1, state: "met", path: "a.txt", note: " Holds a key. " },
+      ]),
+    );
+    const found = await check;
+    expect(await same).toBe(found);
+    expect(found).toMatchObject({
+      pull: 7,
+      head,
+      criteria: [
+        { criterion: "Never charged twice", state: "met", path: "a.txt", note: "Holds a key." },
+        { criterion: "One email", state: "unclear", path: null, note: "Sends it." },
+        { criterion: "Works offline", state: "unclear", path: null },
+      ],
+    });
+    // The next read of the item leaves it there.
+    await d.item(KEY);
+    expect(d.knownItem(KEY)?.check).toEqual(found);
+    await d.signOut();
+    expect(d.knownItem(KEY)).toBeNull();
+  });
+
+  it("says so when Claude fails, and can be asked again", async () => {
+    const { d, hosts } = await linked();
+    const check = d.checkCriteria(KEY, 7, CRITERIA);
+    await vi.waitFor(() => expect(hosts).toHaveLength(1));
+    hosts[0]?.child.reply({ type: "failed", error: "out of usage" });
+    await expect(check).rejects.toThrow("out of usage");
+    expect(d.knownItem(KEY)?.check).toBeUndefined();
+    void d.checkCriteria(KEY, 7, CRITERIA).catch(() => undefined);
+    await vi.waitFor(() => expect(hosts).toHaveLength(2));
+  });
+
+  it("keeps nothing it found for an account that signed out meanwhile", async () => {
+    const { d, hosts } = await linked();
+    const check = d.checkCriteria(KEY, 7, CRITERIA);
+    await vi.waitFor(() => expect(hosts).toHaveLength(1));
+    await d.signOut();
+    hosts[0]?.child.reply(answer([]));
+    await expect(check).rejects.toThrow("sign-in changed");
+  });
+
+  it("keeps nothing for someone else who the Azure CLI signed in meanwhile", async () => {
+    const { d, hosts, person, child } = await linked();
+    const check = d.checkCriteria(KEY, 7, CRITERIA);
+    await vi.waitFor(() => expect(hosts).toHaveLength(1));
+    child.reply({ type: "worked", items: [], failures: [], answered: true, wait: 0 });
+    person.id = "ana";
+    d.readWorkNow();
+    await vi.waitFor(() => expect(child.work).toHaveLength(2));
+    hosts[0]?.child.reply(answer([]));
+    await expect(check).rejects.toThrow("sign-in changed");
+  });
+
+  it("reads other criteria beside a running check, whose worktree stays until the last one ends", async () => {
+    const { d, hosts, tree, child } = await linked();
+    const first = d.checkCriteria(KEY, 7, CRITERIA);
+    const second = d.checkCriteria(KEY, 7, ["Has a test"]);
+    await vi.waitFor(() => expect(hosts).toHaveLength(2));
+    const asked = (text: string) => hosts.find((h) => JSON.stringify(h.child.sent[0]).includes(text));
+    asked("One email")?.child.reply(answer([]));
+    expect((await first).criteria).toHaveLength(3);
+    child.reply(synced([]));
+    await new Promise((done) => setTimeout(done, 100));
+    expect(existsSync(tree)).toBe(true);
+    asked("Has a test")?.child.reply(answer([{ number: 1, state: "met", path: "a.txt", note: "" }]));
+    expect((await second).criteria).toMatchObject([{ criterion: "Has a test", state: "met" }]);
+  });
+
+  it("keeps nothing of a commit that was replaced while Claude read", async () => {
+    const { d, hosts, tree } = await linked();
+    const check = d.checkCriteria(KEY, 7, CRITERIA);
+    await vi.waitFor(() => expect(hosts).toHaveLength(1));
+    git(tree, "commit", "--quiet", "--allow-empty", "-m", "pushed");
+    hosts[0]?.child.reply(answer([]));
+    await expect(check).rejects.toThrow("got new commits");
+    expect(d.knownItem(KEY)?.check).toBeUndefined();
+  });
+
+  it("forgets what it found, and what it is finding, in a repository you opt out", async () => {
+    const { d, hosts, reading } = await linked();
+    const check = d.checkCriteria(KEY, 7, CRITERIA);
+    await vi.waitFor(() => expect(hosts).toHaveLength(1));
+    hosts[0]?.child.reply(answer([]));
+    await check;
+    expect(d.knownItem(KEY)?.check).toBeDefined();
+    const again = d.checkCriteria(KEY, 7, CRITERIA);
+    await vi.waitFor(() => expect(hosts).toHaveLength(2));
+    reading.neverRead = { "shop/r1": "web" };
+    d.readSettingsChanged();
+    expect(d.knownItem(KEY)?.check).toBeUndefined();
+    hosts[1]?.child.reply(answer([]));
+    await expect(again).rejects.toThrow("has Claude read no code");
+    expect(d.knownItem(KEY)?.check).toBeUndefined();
+  });
+
+  it("reads nothing where Settings says no, for a closed pull request, or for one the item doesn't link", async () => {
+    const off = await linked({ reading: { readCode: true, neverRead: { "shop/r1": "web" } } });
+    await expect(off.d.checkCriteria(KEY, 7, CRITERIA)).rejects.toThrow("has Claude read no code");
+    const closed = await linked({ status: "completed" });
+    await expect(closed.d.checkCriteria(KEY, 7, CRITERIA)).rejects.toThrow("isn't open any more");
+    await expect(closed.d.checkCriteria(KEY, 8, CRITERIA)).rejects.toThrow("isn't among");
+    const odd = await linked({ branch: "x:refs/heads/y" });
+    await expect(odd.d.checkCriteria(KEY, 7, CRITERIA)).rejects.toThrow("a branch name git doesn't take");
+    expect([...off.hosts, ...closed.hosts, ...odd.hosts]).toEqual([]);
   });
 });
 

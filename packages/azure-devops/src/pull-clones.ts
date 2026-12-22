@@ -300,6 +300,9 @@ async function fetchPull(root: string, p: PullCheckout, auth: string, remote: st
   return { repo, commit };
 }
 
+/** The commit a worktree is at. */
+export const headOf = async (tree: string) => (await git(tree, ["rev-parse", "HEAD"])).trim();
+
 /** The names of the folders in `dir`, without the .DS_Store files Finder leaves beside them. */
 const folders = async (dir: string) =>
   (await readdir(dir, { withFileTypes: true })).filter((d) => d.isDirectory()).map((d) => d.name);
@@ -329,10 +332,14 @@ export async function repairCheckouts(root: string): Promise<void> {
 
 /**
  * Removes the worktrees of pull requests no longer in the inbox, but for the `inUse` folders, where a review session
- * runs; the clones stay for the next ones.
+ * or a check of criteria runs, asked for right before each is removed; the clones stay for the next ones.
  */
-export async function pruneCheckouts(root: string, open: PullCheckout[], inUse: readonly string[] = []): Promise<void> {
-  const keep = new Set([...open.map((p) => worktreeDir(root, p)), ...inUse]);
+export async function pruneCheckouts(
+  root: string,
+  open: PullCheckout[],
+  inUse: () => readonly string[] = () => [],
+): Promise<void> {
+  const keep = new Set(open.map((p) => worktreeDir(root, p)));
   if (!existsSync(root)) return;
   for (const org of await folders(root)) {
     for (const name of await folders(join(root, org))) {
@@ -340,7 +347,9 @@ export async function pruneCheckouts(root: string, open: PullCheckout[], inUse: 
       const tree = join(root, org, name);
       if (match?.[1] && !keep.has(tree)) {
         const repo = join(root, org, match[1]);
-        await inRepo(repo, () => git(repo, ["worktree", "remove", "--force", tree]));
+        await inRepo(repo, async () => {
+          if (!inUse().includes(tree)) await git(repo, ["worktree", "remove", "--force", tree]);
+        });
       }
     }
   }

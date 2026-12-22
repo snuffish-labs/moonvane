@@ -66,8 +66,10 @@ const full: WorkItemDetails = {
   pulls: [
     {
       id: 1493,
+      repositoryId: "r1",
       title: "Retry cards",
       status: "active",
+      head: "c1",
       approvals: 1,
       reviewers: 2,
       url: "https://dev.azure.com/p/1493",

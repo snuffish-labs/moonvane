@@ -70,6 +70,7 @@ and `⌘K` and `:` expose active-surface commands (`:stage`, `:surface-next`, `:
 | ↵ | Deny, from the note |
 | J / K | Open the next or previous card |
 | S | Skip to the next card |
+| O | Open the log of the open failed build |
 | 1–9 | Pick a question's option |
 | ⇧R | Pick the recommended option |
 | U | Undo the last answer while it waits to send |

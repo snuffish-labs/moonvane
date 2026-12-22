@@ -1,4 +1,5 @@
 import type {
+  Builds,
   Definitions,
   Discussions,
   Inbox,
@@ -37,6 +38,8 @@ export type BridgeData = {
   inbox: Inbox;
   /** Your open work items; signed out when left out. */
   work?: Work;
+  /** The failed builds on your branches; signed out without them. */
+  builds?: Builds;
   /** The discussions that concern you; signed out without them. */
   discussions?: Discussions;
   /** The followed team's sprint; no team without it. */
@@ -332,6 +335,12 @@ export function installBridge(data: BridgeData): void {
         return () => {};
       },
       readNow: refused,
+    },
+    builds: {
+      onChange: (fn) => {
+        fn(data.builds ?? { state: "signed-out" });
+        return () => {};
+      },
     },
     discussions: {
       onChange: (fn) => {

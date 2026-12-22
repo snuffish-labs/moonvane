@@ -232,7 +232,8 @@ describe("one work item", () => {
         1493: {
           title: "Retry cards",
           status: "active",
-          repository: { name: "shop-api", project: { name: "Payments" } },
+          repository: { id: "r1", name: "shop-api", project: { name: "Payments" } },
+          lastMergeSourceCommit: { commitId: "c1".repeat(20) },
           reviewers: [{ vote: 10 }, { vote: 0 }, { vote: 10, isContainer: true }],
         },
       },
@@ -248,8 +249,10 @@ describe("one work item", () => {
     expect(item.pulls).toEqual([
       {
         id: 1493,
+        repositoryId: "r1",
         title: "Retry cards",
         status: "active",
+        head: "c1".repeat(20),
         approvals: 1,
         reviewers: 2,
         url: `${BASE}/Payments/_git/shop-api/pullrequest/1493`,

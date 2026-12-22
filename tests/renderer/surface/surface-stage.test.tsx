@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { SurfaceBroker } from "@moonvane/core";
 import { extractSurfaceSummary, parseAndValidateSurface } from "@moonvane/dsl";
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import "../../helpers/setup-ui-sdk.js";
 import { ChatColumn } from "../../../src/renderer/chat/ChatColumn.js";
@@ -893,6 +893,63 @@ describe("SurfaceStage, InlineSurfaceList, and the session view", () => {
     expect(screen.queryByText("Pinned · CI Monitor")).toBeNull();
     expect(screen.getByText("4 of 5 checks")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Unpin" })).toBeTruthy();
+  });
+
+  it("switches between pinned surfaces, docked under the stage and alone on it", () => {
+    const store = new SurfaceStore();
+    const open = (id: string, slot: string, at: number) =>
+      store.applyChunk({
+        type: "CUSTOM",
+        name: SURFACE_EVENTS.OPEN,
+        value: makeItem(`surface "${id}" title="${id}" slot=${slot} wait=false { text "${id} body" }`, {}, at),
+        timestamp: at,
+      });
+    open("Checks", "pane", 1);
+    open("Logs", "pane", 2);
+    open("Plan", "stage", 3);
+    render(<SurfaceStage store={store} onReply={() => undefined} onAction={() => undefined} />);
+    const tabs = (list: string) =>
+      within(screen.getByRole("tablist", { name: list }))
+        .getAllByRole("tab")
+        .map((t) => [t.textContent, t.getAttribute("aria-selected")]);
+    const pinned = "Pinned surfaces";
+    const go = (to: string) => fireEvent.click(screen.getByRole("tab", { name: to }));
+
+    go("Checks");
+    expect(tabs(pinned)).toEqual([
+      ["Checks", "true"],
+      ["Logs", "false"],
+    ]);
+    go("Logs");
+    expect(tabs(pinned)).toEqual([
+      ["Checks", "false"],
+      ["Logs", "true"],
+    ]);
+    expect(screen.getByText("Pinned · Logs")).toBeTruthy();
+    expect(screen.getByText("Logs body")).toBeTruthy();
+    expect(screen.queryByText("Checks body")).toBeNull();
+    // The one on the stage stays.
+    expect(screen.getByText("Plan body")).toBeTruthy();
+
+    // With the stage empty, the same tabs switch what fills it, and Unpin puts the shown one on the stage.
+    act(() => {
+      store.applyChunk({
+        type: "CUSTOM",
+        name: SURFACE_EVENTS.CLOSE,
+        value: { id: "Plan", status: "sent" },
+        timestamp: 4,
+      });
+    });
+    expect(screen.queryByRole("tablist", { name: pinned })).toBeNull();
+    go("Checks");
+    expect(tabs("Open surfaces")).toEqual([
+      ["Checks", "true"],
+      ["Logs", "false"],
+    ]);
+    expect(screen.getByText("Checks body")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Unpin" }));
+    expect(store.getSnapshot().stage.map((s) => s.id)).toEqual(["Checks"]);
+    expect(screen.getByText("Pinned · Logs")).toBeTruthy();
   });
 
   it("copies the shown surface's DSL with its data, and says when it couldn't", async () => {
