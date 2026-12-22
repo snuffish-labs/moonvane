@@ -25,7 +25,7 @@ Every primitive accepts the universal modifiers `id`, `gap` (`none`, `xs`, `sm`,
 | `split` | `ratio` | Two-column split container. |
 | `bar` | `pos` (`top`, `bottom`) | Toolbar strip inside a frame or card. |
 | `card` | `title`, `subtitle`, `owner` | Titled surface box; supports double-click title editing when `editable=true`. `owner` makes it a subagent's [section](#shared-surfaces). |
-| `tabs` | `bind`, `items` | Leaf. Bound to a `$ui.*` variable. |
+| `tabs` | `bind`, `items` | Leaf. Bound to a `$ui.*` variable. The arrow keys, Home and End move between them. |
 | `popover` | `open`, `align` | Conditional overlay panel. |
 | `divider` | | Leaf. Horizontal rule. |
 | `spacer` | | Leaf. Flexible gap inside `hstack` or `bar`. |
@@ -38,11 +38,11 @@ Every primitive accepts the universal modifiers `id`, `gap` (`none`, `xs`, `sm`,
 | `badge` | `label`, `value` | Leaf. Compact status tag. |
 | `icon` | `name` | Leaf. An icon from [Lucide](https://lucide.dev/icons), as are `button`'s and `row`'s `icon`. `packages/dsl/src/icons.ts` lists the names, which Claude is told; any other name shows a plain dot. |
 | `button` | `label`, `icon`, `variant` (`primary`, `outline`, `ghost`, `danger`), `kbd`, `tooltip`, `disabled`, `on-click`, `href` | Leaf. Supports double-click label editing when `editable=true`. `href` opens a web page (see [Links](#links)). |
-| `input` | `bind`, `label`, `placeholder`, `multiline` | Leaf. Text field bound to `$ui.*`. |
+| `input` | `bind`, `label`, `placeholder`, `multiline` | Leaf. Text field bound to `$ui.*`. One line with a `label` that starts with Filter, Find or Search has a magnifier. |
 | `toggle` | `bind`, `label` | Leaf. Boolean switch bound to `$ui.*`. |
 | `select` | `bind`, `label`, `options` | Leaf. Select dropdown bound to `$ui.*`. |
 | `slider` | `bind`, `label`, `min`, `max`, `step` | Leaf. Numeric range bound to `$ui.*`. |
-| `progress` | `value`, `max`, `label` | Leaf. Progress bar. |
+| `progress` | `value`, `max`, `label` | Leaf. Says `3 of 8` over the bar. A whole `value` of a whole `max` up to 12 is drawn as steps; a finished one is green with a check. |
 | `list` | `empty` | Vertical list container with empty fallback text. |
 | `row` | `title`, `subtitle`, `icon`, `badge`, `kbd`, `on-click`, `href` | List row; clickable when `on-click` or `href` is set. `href` opens a web page (see [Links](#links)). A `list` whose rows all have `icon="help-circle"` and neither `on-click` nor `href` is drawn as numbered questions; what the user answers comes back as a comment on the row. Not in a `frame` or `each`. |
 | `code` | `lang`, `file`, `lines`, `value` | Leaf. Shiki-highlighted code block; click and Shift-click on line numbers comment on a range (`@id:start-end`); `lines=false` hides them. One line alone has none, and in a shell language it reads as a command. The body is the positional `"""..."""` string, or `value=$data.*` (or `$ui.*`, `$item.*`) when there is none. |
