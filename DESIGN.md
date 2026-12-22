@@ -476,6 +476,8 @@ Something moves in the chat only when Claude or you did something, once, and nev
 | A count or a result in the receipt changes | The new words fade in 4px up in place of the old | `--motion-state` (200ms) |
 | Something comes to wait on you, or a phase is done | The band slides out of the message box, then stands still. The next card takes its place without a move | `--motion-band` (320ms) |
 | You answer the last one | The button presses in, and the band slides back into the message box | `--motion-step` (250ms) |
+| The turn ends | The done ring, or the error's, comes in for the Spark and the words beside it fade in 4px up. The result line, or the error's band, opens downwards from the line that said what Claude was doing, and the receipt moves down with its edge, unless the log follows its end and so keeps the receipt where it was | `--motion-band` (320ms), the ring `--motion-step` |
+| You stop Claude | Stop presses in, the idle ring comes in for the Spark, and the text stays where it was cut | `--motion-step` (250ms) |
 | You send while Claude works | The queued message slides out of the message box | `--motion-band` (320ms) |
 
 ### What waits on you

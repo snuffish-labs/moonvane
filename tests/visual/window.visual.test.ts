@@ -1879,9 +1879,53 @@ describe("what moves in the chat (CT11)", () => {
     await page.close();
   }, 60_000);
 
-  it("is nothing at all with reduced motion", async () => {
+  /** Claude's turn ends, told as the session tells it: that it isn't busy first, then the messages. */
+  async function end(page: Page) {
+    const { messages } = cartHello(now, false);
+    for (const msg of [
+      { type: "busy", busy: false },
+      { type: "agui", chunk: { type: "MESSAGES_SNAPSHOT", messages } },
+    ])
+      await page.evaluate(`window.say(${JSON.stringify(msg)})`);
+    await page.getByText("Done in 14 min").waitFor();
+  }
+
+  it("is nothing at all with reduced motion, also when the turn ends", async () => {
     const { page, moves, moving } = await chat(false, "reduce");
+    await end(page);
     expect([await moves(), await moving()]).toEqual([0, []]);
+    await page.close();
+  }, 60_000);
+
+  it("is nothing of the receipt when the turn ends in a log that follows its end", async () => {
+    const { page } = await chat(false, "no-preference");
+    await page.addStyleTag({ content: ":root { --motion-band: 60000ms; }" });
+    await end(page);
+    const under = page.locator(".kd-result + *").last();
+    expect(await under.evaluate((el) => el.getAnimations().length)).toBe(0);
+    await page.close();
+  }, 60_000);
+
+  it("is the turn's end, with the receipt under the result line from its first frame to its last", async () => {
+    const { page } = await chat(false, "no-preference");
+    // Tall enough for the whole log, so it doesn't scroll.
+    await page.setViewportSize({ width: 1440, height: 3000 });
+    await page.addStyleTag({ content: ":root { --motion-band: 60000ms; }" });
+    await end(page);
+    const gaps = await page
+      .locator(".kd-result")
+      .last()
+      .evaluate((result) => {
+        const under = result.nextElementSibling;
+        const moves = [result, under].flatMap((el) => el?.getAnimations() ?? []);
+        return [0, 30_000, 59_999].map((at) => {
+          for (const move of moves) move.currentTime = at;
+          const cut = Number.parseFloat(getComputedStyle(result).clipPath.split(" ")[2] ?? "0");
+          const edge = result.getBoundingClientRect().bottom - cut;
+          return Math.round((under?.getBoundingClientRect().top ?? 0) - edge);
+        });
+      });
+    expect(gaps).toEqual([12, 12, 12]);
     await page.close();
   }, 60_000);
 });

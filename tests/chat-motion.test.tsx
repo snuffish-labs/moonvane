@@ -1,9 +1,11 @@
 // @vitest-environment jsdom
-import type { ApprovalCard, SubagentInfo } from "@moonvane/core/protocol";
+import { type ApprovalCard, type SubagentInfo, TURN_FLAG, type TurnInfo } from "@moonvane/core/protocol";
+import type { UIMessage } from "@tanstack/ai";
 import { cleanup, render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AskedRows } from "../src/renderer/chat/AskedRows.js";
 import { AgentsContext } from "../src/renderer/chat/agents.js";
+import { ChatLog } from "../src/renderer/chat/ChatLog.js";
 import { Receipt } from "../src/renderer/chat/Receipt.js";
 import type { Group, Row } from "../src/renderer/chat/turn-steps.js";
 import { WaitingBand } from "../src/renderer/chat/WaitingBand.js";
@@ -57,6 +59,7 @@ describe("what moves in the chat", () => {
     cleanup();
     Element.prototype.animate = animate;
     vi.unstubAllGlobals();
+    vi.restoreAllMocks();
   });
 
   const receipt = (group: Group, { live = true, waiting = false, opened = true } = {}) => (
@@ -169,5 +172,104 @@ describe("what moves in the chat", () => {
     frame();
     expect(container.textContent).toBe("");
     expect(moved).toEqual([]);
+  });
+
+  describe("when a turn ends", () => {
+    const said = (id: string, role: "user" | "assistant", content: string): UIMessage => ({
+      id,
+      role,
+      parts: [{ type: "text", content }],
+    });
+    const turn = (info: Partial<TurnInfo>, { opened = true, waiting = false } = {}) => {
+      const you = { ...said("u", "user", "Go"), metadata: { [TURN_FLAG]: { startedAt: 0, ...info } } };
+      const runs = info.endedAt === undefined;
+      return (
+        <div data-opened={opened ? "" : undefined} data-waiting={waiting ? "" : undefined}>
+          <ChatLog
+            messages={[you, said("a", "assistant", "All tests pass.\n\nI fixed the rounding.")]}
+            busy={runs}
+            working={runs}
+            waiting={null}
+            cards={null}
+            onStop={() => undefined}
+            onRewind={undefined}
+          />
+        </div>
+      );
+    };
+    const names = () => moved.map((el) => el.getAttribute("class"));
+
+    /** Everything is this tall, and the line that says what Claude is doing 24px. */
+    const tall = (height: number) => {
+      vi.spyOn(Element.prototype, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 500, height));
+      vi.spyOn(window, "getComputedStyle").mockReturnValue({
+        getPropertyValue: (name: string) => ({ "--text-xl": "1.25rem", "--leading-xl": "1.2" })[name] ?? "",
+        fontSize: "16px",
+      } as CSSStyleDeclaration);
+    };
+
+    it("is its ring and words, and the result line that opens over the rest", () => {
+      tall(90);
+      const { rerender } = render(turn({}));
+      moved = [];
+      rerender(turn({ endedAt: 60_000, end: "done" }));
+      frame();
+      expect(names()).toEqual(["kd-ring", "kd-turn-state-text", "kd-result", "kd-reply"]);
+      moved = [];
+      rerender(turn({ endedAt: 60_000, end: "done" }));
+      frame();
+      expect(moved).toEqual([]);
+    });
+
+    it("leaves the rest where it is when the result line is no taller than what it replaces", () => {
+      tall(24);
+      const { rerender } = render(turn({}));
+      moved = [];
+      rerender(turn({ endedAt: 60_000, end: "done" }));
+      frame();
+      expect(names()).toEqual(["kd-ring", "kd-turn-state-text", "kd-result"]);
+    });
+
+    it("leaves the rest where it is when the log follows its end, or the result line is out of view above", () => {
+      tall(90);
+      const { rerender, container } = render(turn({}));
+      const log = container.querySelector(".kd-chat") as HTMLElement;
+      moved = [];
+      rerender(turn({ endedAt: 60_000, end: "done" }));
+      log.scrollTop += 78;
+      frame();
+      expect(names()).toEqual(["kd-ring", "kd-turn-state-text", "kd-result"]);
+      cleanup();
+      const above = render(turn({}));
+      tall(0);
+      moved = [];
+      above.rerender(turn({ endedAt: 60_000, end: "done" }));
+      frame();
+      expect(names()).toEqual(["kd-ring", "kd-turn-state-text"]);
+    });
+
+    it("is the error's band, and only the ring and words when you stop an answer", () => {
+      tall(90);
+      const { rerender } = render(turn({}));
+      moved = [];
+      rerender(turn({ endedAt: 60_000, end: "error", error: "API Error: 529 overloaded_error" }));
+      frame();
+      expect(names().slice(0, 3)).toEqual(["kd-ring", "kd-turn-state-text", "kd-ended-error"]);
+      cleanup();
+      const stopped = render(turn({}));
+      moved = [];
+      stopped.rerender(turn({ endedAt: 60_000, end: "stopped", answered: true }));
+      frame();
+      expect(names()).toEqual(["kd-ring", "kd-turn-state-text"]);
+    });
+
+    it("is nothing for a turn that was over already, while a card waits, in a chat that just opened", () => {
+      const over = { endedAt: 60_000, end: "done" } as const;
+      render(turn(over));
+      render(turn({}, { waiting: true })).rerender(turn(over, { waiting: true }));
+      render(turn({}, { opened: false })).rerender(turn(over, { opened: false }));
+      frame();
+      expect(moved).toEqual([]);
+    });
   });
 });
