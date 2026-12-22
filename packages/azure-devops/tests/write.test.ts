@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { mentionsIn } from "../src/mentions.js";
-import { postComment, replyToOf, type SentBefore } from "../src/write.js";
+import { statesFrom } from "../src/moves.js";
+import { type Move, moveOf, postComment, postMove, replyToOf, type SentBefore } from "../src/write.js";
 
 const ANNA = "00000000-0000-4000-8000-000000000008";
 const YOU = "00000000-0000-4000-8000-000000000009";
@@ -233,4 +234,217 @@ it("takes from the window only a text and people who can be named", () => {
     { draft: "d", text: "@Anna L. yes", mentions: [{ id: ANNA, name: "Anna L." }] },
   ])
     expect(() => replyToOf(bad)).toThrow();
+});
+
+describe("a move", () => {
+  const MOVED = { ...ITEM, type: "User Story", state: "Active" };
+  const move = (more: Partial<Move> = {}): Move => ({
+    ...{ rev: 23, from: "Active", to: "Resolved", comment: null, filled: [] },
+    ...more,
+  });
+  type Rev = { state: string; by: string; history?: string | undefined };
+
+  const fieldsOf = ({ state, by, history }: Rev) => ({
+    "System.State": state,
+    "System.ChangedBy": { id: by },
+    ...(history && { "System.History": history }),
+  });
+
+  /** An item at revision 23. `answer` stands in for Azure DevOps on each move; by default it goes by the revision. */
+  function board(answer?: (save: () => void) => Response) {
+    const revs = new Map<number, Rev>([[23, { state: "Active", by: ANNA }]]);
+    const patches: { url: string; type: string | null; body: { path: string; value: unknown }[] }[] = [];
+    const last = () => Math.max(...revs.keys());
+    const change = (rev: Rev) => revs.set(last() + 1, rev);
+    let down = false;
+    const patched = (url: string, init: RequestInit) => {
+      const body = JSON.parse(String(init.body)) as { path: string; value: string }[];
+      patches.push({ url, type: new Headers(init.headers).get("content-type"), body });
+      const value = (path: string) => body.find((op) => op.path === path)?.value;
+      const save = () => {
+        change({ state: String(value("/fields/System.State")), by: YOU, history: value("/fields/System.History") });
+      };
+      if (Number(value("/rev")) !== last()) return Response.json({ message: "Old" }, { status: 412 });
+      if (answer) return answer(save);
+      save();
+      return Response.json({ rev: last() });
+    };
+    const get = (async (url: string, init?: RequestInit) => {
+      if (init?.method === "PATCH") return patched(url, init);
+      if (down) throw new TypeError("fetch failed");
+      if (url.includes("/fields/")) return Response.json({ name: "Resolved Reason", allowedValues: ["Fixed", 2] });
+      const asked = /revisions\/(\d+)/.exec(url)?.[1];
+      const rev = revs.get(asked ? Number(asked) : last());
+      if (!rev) return Response.json({ message: "No such revision" }, { status: 404 });
+      return Response.json({ rev: last(), fields: fieldsOf(rev) });
+    }) as typeof fetch;
+    return { get, patches, change, goDown: () => (down = true) };
+  }
+  const post = (get: typeof fetch, moved = move(), before: Move[] = []) =>
+    postMove({ item: MOVED, you: YOU, auth: "Basic x", get }, moved, before);
+  const lost = () => {
+    throw new TypeError("fetch failed");
+  };
+
+  it("goes out as one change, at the revision you saw, with your comment", async () => {
+    const { get, patches } = board();
+    const comment = { text: "In < test", mentions: [] };
+    const filled = [{ field: "Shop.Reason", value: "Fixed" }];
+    expect(await post(get, move({ comment, filled }))).toEqual({ state: "sent" });
+    expect(patches).toEqual([
+      {
+        url: "https://dev.azure.com/shop/_apis/wit/workitems/9012?api-version=7.1",
+        type: "application/json-patch+json",
+        body: [
+          { op: "test", path: "/rev", value: 23 },
+          { op: "add", path: "/fields/System.State", value: "Resolved" },
+          { op: "add", path: "/fields/Shop.Reason", value: "Fixed" },
+          { op: "add", path: "/fields/System.History", value: "<div>In &lt; test</div>" },
+        ],
+      },
+    ]);
+  });
+
+  it("goes once more when only something else in the item changed", async () => {
+    const { get, patches, change } = board();
+    change({ state: "Active", by: ANNA });
+    expect(await post(get)).toEqual({ state: "sent" });
+    expect(patches.map(({ body }) => body[0]?.value)).toEqual([23, 24]);
+  });
+
+  it("isn't sent when someone has moved the item since, also to the same state", async () => {
+    for (const now of ["Closed", "Resolved"]) {
+      const { get, patches, change } = board();
+      change({ state: now, by: ANNA });
+      expect(await post(get)).toEqual({ state: "changed", now });
+      expect(patches).toHaveLength(1);
+    }
+  });
+
+  it("says in Azure DevOps's words what a rule wants, and what it can be", async () => {
+    const { get, patches } = board(() =>
+      Response.json(
+        {
+          message: "TF401320: Rule Error for field Resolved Reason.",
+          customProperties: {
+            RuleValidationErrors: [
+              { fieldReferenceName: "Shop.Reason", fieldStatusFlags: "required, hasValues, invalidEmpty" },
+              { fieldReferenceName: "Shop.Hours", fieldStatusFlags: "required, hasValues" },
+            ],
+          },
+        },
+        { status: 400 },
+      ),
+    );
+    expect(await post(get)).toEqual({
+      state: "refused",
+      error: "TF401320: Rule Error for field Resolved Reason.",
+      mayNot: null,
+      asks: [{ field: "Shop.Reason", name: "Resolved Reason", values: ["Fixed", "2"] }],
+    });
+    expect(patches).toHaveLength(1);
+  });
+
+  it("is found when no answer came but it arrived, and else can be sent again without counting twice", async () => {
+    const arrived = board((save) => {
+      save();
+      return lost();
+    });
+    expect(await post(arrived.get)).toEqual({ state: "sent" });
+
+    let late = () => {};
+    const { get, patches } = board((save) => {
+      late = save;
+      return lost();
+    });
+    expect(await post(get)).toEqual({ state: "unsure", error: "fetch failed", tries: [move()] });
+    late();
+    expect(await post(get, move(), [move()])).toEqual({ state: "sent" });
+    // Changed meanwhile, it isn't what arrived.
+    const changed = move({ comment: { text: "In test", mentions: [] } });
+    expect(await post(get, changed, [move()])).toEqual({ state: "arrived" });
+    expect(patches).toHaveLength(1);
+  });
+
+  it("isn't taken for sent when you made the same move elsewhere, without your comment or what you filled in", async () => {
+    const more = [
+      { comment: { text: "In test", mentions: [] } },
+      { filled: [{ field: "Shop.Reason", value: "Fixed" }] },
+    ];
+    for (const with_ of more) {
+      const { get, change } = board();
+      change({ state: "Resolved", by: YOU });
+      expect(await post(get, move(with_))).toEqual({ state: "changed", now: "Resolved" });
+    }
+  });
+
+  it("asks again when the item changed and you filled something in, since that may be what changed", async () => {
+    const { get, patches, change } = board();
+    change({ state: "Active", by: ANNA });
+    const filled = [{ field: "Shop.Reason", value: "Fixed" }];
+    expect(await post(get, move({ filled }))).toEqual({ state: "changed", now: "Active" });
+    expect(patches).toHaveLength(1);
+  });
+
+  it("says why it was refused, also when the item can't be read after it", async () => {
+    const { get, goDown } = board(() => {
+      goDown();
+      return Response.json({ message: "Not now" }, { status: 400 });
+    });
+    expect(await post(get)).toEqual({ state: "refused", error: "Not now", mayNot: null, asks: [] });
+  });
+
+  it("sends nothing when an earlier try can't be looked for", async () => {
+    const { get, patches, goDown } = board();
+    goDown();
+    await expect(post(get, move(), [move()])).rejects.toThrow("fetch failed");
+    expect(patches).toEqual([]);
+  });
+
+  it("says when the sign-in may read but not write", async () => {
+    for (const [status, mayNot] of Object.entries({ 401: "any", 403: "item" })) {
+      const { get } = board(() => new Response("", { status: Number(status) }));
+      expect(await post(get)).toMatchObject({ state: "refused", mayNot, asks: [] });
+    }
+  });
+
+  it("is taken from the window only when it is whole and sets nothing the sheet doesn't show", () => {
+    const comment = { text: "In test", mentions: [] };
+    const filled = [{ field: "Custom.5c8dd4e6-42b3-4f8a-a1bc-0123456789ab", value: "Fixed" }];
+    expect(moveOf({ ...move({ comment, filled }), more: 1 })).toEqual(move({ comment, filled }));
+    for (const bad of [
+      null,
+      { ...move(), rev: "23" },
+      { ...move(), to: "Active" },
+      { ...move(), comment: { text: " ", mentions: [] } },
+      { ...move(), comment: undefined },
+      { ...move(), filled: [{ field: "System.State", value: "Closed" }] },
+      { ...move(), filled: [{ field: "Shop/Reason", value: "Fixed" }] },
+      { ...move(), filled: [{ field: "Shop.Reason", value: "" }] },
+    ])
+      expect(() => moveOf(bad)).toThrow();
+  });
+});
+
+it("knows where an item can go from its state, in the process's order", async () => {
+  const states = [
+    { name: "New", category: "Proposed" },
+    { name: "Active", category: "InProgress" },
+    { name: "Resolved", category: "Resolved" },
+    { name: "Closed", category: "Completed" },
+  ];
+  const transitions = { Active: [{ to: "Closed" }, { to: "New" }] };
+  const urls: string[] = [];
+  const get = (async (url: string) => {
+    urls.push(url);
+    return Response.json({ states, transitions });
+  }) as typeof fetch;
+  const story = { ...ITEM, type: "User Story", state: "Active" };
+  expect(await statesFrom(story, "Basic x", get)).toEqual([
+    { name: "New", category: "proposed" },
+    { name: "Active", category: "inProgress" },
+    { name: "Closed", category: "finished" },
+  ]);
+  expect(urls).toEqual(["https://dev.azure.com/shop/Pay%20ments/_apis/wit/workitemtypes/User%20Story?api-version=7.1"]);
+  await expect(statesFrom({ ...story, state: "Gone" }, "Basic x", get)).rejects.toThrow("Gone can go");
 });

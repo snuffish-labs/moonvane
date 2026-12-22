@@ -119,6 +119,8 @@ const ITEMS = {
   picture: vi.fn(),
   organizations: vi.fn(),
   comment: vi.fn(),
+  states: vi.fn(),
+  move: vi.fn(),
   check: vi.fn(),
   history: vi.fn(),
 };
@@ -143,6 +145,8 @@ function show(
     picture: vi.fn(),
     organizations: vi.fn(),
     comment: vi.fn(),
+    states: vi.fn(),
+    move: vi.fn(),
     check: vi.fn(),
     history: vi.fn(),
   };
@@ -291,6 +295,8 @@ function showBeside(work: Work) {
     picture: vi.fn(),
     organizations: vi.fn(),
     comment: vi.fn(),
+    states: vi.fn(),
+    move: vi.fn(),
     check: vi.fn(),
     history: vi.fn(),
   };

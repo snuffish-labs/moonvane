@@ -103,6 +103,8 @@ sending to the page, which listens with `on`.
 | `item:start` | ask | `items.start(project)` | What a session from a work item of the project, or a build of one of its repositories, starts with: the repository's local checkout in Settings for a build, the folder the last one started in for an item, or null, and whether Claude may read discussions. |
 | `item:picture` | ask | `items.picture(organization, src)` | A picture in an item's text as a data URL. Refused for anything but an attachment in that organization, so the sign-in goes nowhere else. |
 | `item:comment` | ask | `items.comment(item, reply)` | Adds a comment to the discussion of an item read before, as you, and says whether it arrived. A write to Azure DevOps: only Send on the sheet that shows it. |
+| `item:states` | ask | `items.states(item)` | The states an item read before can go to, and the one it is in, in the order the team's process has them. |
+| `item:move` | ask | `items.move(item, move)` | Moves an item read before to another state, as you, and says whether Azure DevOps took it or which fields it wants. A write to Azure DevOps: only Send on the sheet that shows it. |
 
 ## Review and pull requests
 

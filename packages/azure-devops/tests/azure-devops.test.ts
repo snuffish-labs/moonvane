@@ -1714,6 +1714,70 @@ describe("a work item you open", () => {
     expect(posts).toBe(2);
   });
 
+  it("is moved once it was opened, and one you may not move can still get your comment", async () => {
+    const patches: unknown[] = [];
+    const { d } = await opened([
+      [
+        "/_apis/wit/workitems/9012?api-version",
+        () => {
+          patches.push("sent");
+          return new Response("", { status: 403 });
+        },
+      ],
+      [
+        "/workitemtypes/Task?",
+        () =>
+          Response.json({
+            states: [{ name: "Doing", category: "InProgress" }],
+            transitions: { Doing: [{ to: "Doing" }] },
+          }),
+      ],
+    ]);
+    const move = { rev: 1, from: "Doing", to: "Done", comment: null, filled: [] };
+    await expect(d.move(KEY, move)).rejects.toThrow(/#9012/);
+    await expect(d.itemStates(KEY)).rejects.toThrow(/#9012/);
+    await d.item(KEY);
+    expect(await d.itemStates(KEY)).toEqual([{ name: "Doing", category: "inProgress" }]);
+    const sent = d.move(KEY, move);
+    await expect(d.comment(KEY, { draft: "d", text: "Yes", mentions: [] })).rejects.toThrow("already on its way");
+    expect(await sent).toMatchObject({ state: "refused", mayNot: "item" });
+    expect(patches).toEqual(["sent"]);
+    expect(d.knownItem(KEY)?.item.readOnly).toBeUndefined();
+  });
+
+  it("isn't moved again when no answer came but the first try arrived", async () => {
+    let patches = 0;
+    let there = false;
+    const { d, asked } = await opened([
+      [
+        "/_apis/wit/workitems/9012?api-version",
+        () => {
+          patches++;
+          throw new TypeError("fetch failed");
+        },
+      ],
+      [
+        "/revisions/2?",
+        () =>
+          there
+            ? Response.json({ rev: 2, fields: { "System.State": "Done", "System.ChangedBy": { id: "me" } } })
+            : new Response("", { status: 503 }),
+      ],
+    ]);
+    await d.item(KEY);
+    const child = await asked();
+    await vi.waitFor(() => expect(child.work).toHaveLength(1));
+    child.reply({ type: "worked", items: [], failures: [], answered: true, wait: 0 });
+    const move = { rev: 1, from: "Doing", to: "Done", comment: null, filled: [] };
+    expect((await d.move(KEY, move)).state).toBe("unsure");
+    // Not known yet, so nothing more is sent.
+    expect((await d.move(KEY, move)).state).toBe("unsure");
+    there = true;
+    expect(await d.move(KEY, move)).toEqual({ state: "sent" });
+    expect(patches).toBe(1);
+    await vi.waitFor(() => expect(child.work).toHaveLength(2));
+  });
+
   it("gets a comment once also when a sheet that was left open sends it again, and your discussions are read", async () => {
     let posts = 0;
     const { d, asked } = await opened([

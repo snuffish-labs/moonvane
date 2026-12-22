@@ -14,6 +14,7 @@ import {
   beforeOf,
   criteriaToCheck,
   moreOf,
+  moveOf,
   type PullSession,
   pictureOf,
   replyToOf,
@@ -212,6 +213,8 @@ const ITEM_HISTORY = "item:history";
 const ITEM_ORGANIZATIONS = "item:organizations";
 const ITEM_PICTURE = "item:picture";
 const ITEM_COMMENT = "item:comment";
+const ITEM_STATES = "item:states";
+const ITEM_MOVE = "item:move";
 
 /** All items (src/shared/ipc.ts's SearchBridge; written in src/preload/preload.cts too). */
 const SEARCH_FIND = "search:find";
@@ -1244,6 +1247,8 @@ app.whenReady().then(async () => {
       return devOps.itemPicture(organization, src);
     });
     handle(ITEM_COMMENT, (ask) => devOps.comment(workItemKeyOf(ask), replyToOf(ask)));
+    handle(ITEM_STATES, (key) => devOps.itemStates(workItemKeyOf(key)));
+    handle(ITEM_MOVE, (ask) => devOps.move(workItemKeyOf(ask), moveOf(ask)));
     servePulls({
       ipcMain: ipc,
       handle,

@@ -110,6 +110,8 @@ function show(
     start: vi.fn(),
     organizations: vi.fn(),
     comment: vi.fn(),
+    states: vi.fn(),
+    move: vi.fn(),
     check: vi.fn((_: unknown, __: unknown) => new Promise<CriteriaCheck>(() => {})),
     history: vi.fn((_: unknown, __: number | null) => new Promise<ItemHistory>(() => {})),
     picture: () => Promise.reject(new Error("none")),

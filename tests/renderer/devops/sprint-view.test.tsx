@@ -160,6 +160,8 @@ async function show(...answers: (SprintRead | Error)[]) {
     picture: vi.fn(),
     organizations: vi.fn(),
     comment: vi.fn(),
+    states: vi.fn(),
+    move: vi.fn(),
     check: vi.fn(),
     history: vi.fn(),
   };
