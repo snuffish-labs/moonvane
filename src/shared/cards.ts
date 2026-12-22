@@ -1,7 +1,7 @@
 // MoonVane: the shared, browser-safe card and Needs you data types and `summaryOf`. Main, the renderer, the answer
 // panel and IPC all import these without pulling Node or Electron into the browser bundle.
 
-import type { ReviewPush } from "@moonvane/azure-devops/protocol";
+import type { Discussion, Discussions, ReviewPush } from "@moonvane/azure-devops/protocol";
 import type { Card, WaitingScreen, WaitingSurface } from "@moonvane/core/protocol";
 
 /** A vc screen waiting for the user's pick, as Needs you holds it beside the cards. */
@@ -58,6 +58,13 @@ export function summaryOf(card: Ask): string {
   if (card.kind === "compact") return "Hand off or compact?";
   return card.questions[0]?.question ?? "Question";
 }
+
+/** The mentions on work items that Needs you lists (plan DO8): those written after MoonVane first read them. */
+export const newMentions = (read: Discussions): Discussion[] =>
+  read.state === "synced" ? read.items.filter((d) => d.mention === "new") : [];
+
+/** A mention's id among Needs you's cards, by which a notice, the menu bar or the panel opens it. */
+export const mentionId = (d: Discussion) => `mention:${d.organization}/${d.id}/${d.comment.id}`;
 
 /** A push to the pull request a review session is for, which waits for you to open the session. */
 export type WaitingPush = { sessionId: string; name: string; push: ReviewPush };
