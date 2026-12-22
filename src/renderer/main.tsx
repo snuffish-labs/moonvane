@@ -562,6 +562,19 @@ function PlanSide(props: {
   return plan && open ? <PlanPane plan={plan} tokens={context?.tokens ?? null} {...rest} /> : null;
 }
 
+/**
+ * The plan strip over the stage. A review session has no plan and no Hand off, so none; in a workspace laid out in
+ * panes its bar stays, empty, so a click in the review doesn't move the panes from under the pointer.
+ */
+function StageStrip({
+  review,
+  split,
+  ...strip
+}: { review: boolean; split: boolean } & ComponentProps<typeof PlanStrip>) {
+  if (!review) return <PlanStrip {...strip} />;
+  return split ? <div className="kd-plan-strip" /> : null;
+}
+
 /** The plan session `id` runs a phase of, kept up to date as its plan file changes; null when it runs none. */
 function usePlan(id: string | undefined): PlanView | null {
   const [plan, setPlan] = useState<{ id: string; view: PlanView | null } | null>(null);
@@ -1335,7 +1348,9 @@ function App({ views }: { views: SessionViews }) {
       />
       {/* The shown session's view mounts in the stage; its Review tab and Needs you hide it. */}
       <div className="kd-window-session" hidden={session === null || reviewing}>
-        <PlanStrip
+        <StageStrip
+          review={pullShown}
+          split={stage !== null}
           mac={mac}
           plan={plan}
           context={shown?.usage.context}

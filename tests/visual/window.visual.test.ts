@@ -539,6 +539,8 @@ describe("a review session", () => {
   };
   const row = (page: Page) => page.locator(".kd-sidebar .kd-session", { hasText: "!1482" });
   const start = async (page: Page) => {
+    // The window's keys act once its first effects have run, which its row being drawn shows.
+    await page.locator(".kd-sidebar .kd-session").first().waitFor();
     await page.keyboard.press("Meta+Shift+p");
     await page.getByRole("button", { name: /!1482/ }).click();
     await page.keyboard.press("Enter");
@@ -584,9 +586,11 @@ describe("a review session", () => {
     await review.waitFor();
     await page.keyboard.press("Meta+p");
     expect(await page.getByRole("dialog").count()).toBe(0);
-    // A click in the quiet review shows it, as a click in any pane does.
+    // A click in the quiet review shows it, as a click in any pane does, and moves nothing under the pointer.
+    const top = (await review.boundingBox())?.y;
     await review.getByText("!1482", { exact: true }).click();
     await page.locator('.kd-workspace-pane[data-focused][aria-label^="!1482"]').waitFor();
+    expect((await review.boundingBox())?.y).toBe(top);
     await page.keyboard.press("Meta+p");
     await page.getByRole("dialog").waitFor();
     await page.close();
@@ -601,6 +605,7 @@ describe("a review session", () => {
     const items = await page.getByRole("menuitem").allTextContents();
     expect(items.map((t) => t.replace(/[⌘⌫D›]+$/, ""))).toEqual(["Mark done", "Place in this workspace", "Archive"]);
     await page.keyboard.press("Escape");
+    expect(await page.getByRole("button", { name: "Hand off" }).count()).toBe(0);
     // The stub refuses to start, rename and hand off, which the status bar would say.
     for (const key of ["Meta+Alt+n", "Meta+r", "Meta+Shift+h", "Meta+Shift+r"]) await page.keyboard.press(key);
     expect(await page.getByRole("dialog").count()).toBe(0);

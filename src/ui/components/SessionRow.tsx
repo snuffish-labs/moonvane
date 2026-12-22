@@ -11,7 +11,7 @@ interface SessionRowProps {
   path: string;
   /** A plan's row (plan HO3a): its name starts with the plan strip's link icon. */
   plan?: boolean;
-  /** A review session's row (RS2): its name starts with the pull request's icon. */
+  /** A review session's row (RS2): its name starts with the pull request's icon, and how far it is shows whole. */
   pull?: boolean;
   selected: boolean;
   /** The row's shortcut for the first nine rows: "⌘1" on a Mac, "Ctrl1" elsewhere, packed as vc's key chips are. */
@@ -57,8 +57,8 @@ export function SessionRow(props: SessionRowProps) {
         {name}
       </span>
       {kbd && <Kbd keys={kbd} />}
-      <span className="kd-session-status">
-        {status} · {age}
+      <span className="kd-session-status" data-wrap={pull || undefined}>
+        {pull ? status : `${status} · ${age}`}
       </span>
       <span className="kd-session-path">{path}</span>
     </button>
