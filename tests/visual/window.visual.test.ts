@@ -3,7 +3,7 @@ import { resolve } from "node:path";
 import type { Card } from "@moonvane/core/protocol";
 import { parseAndValidateSurface } from "@moonvane/dsl";
 import axe from "axe-core";
-import { type Browser, chromium, type Page } from "playwright-core";
+import { type Browser, chromium, type Locator, type Page } from "playwright-core";
 import { preview } from "vite";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { PastAsk, Waiting } from "../../src/cards.js";
@@ -852,6 +852,77 @@ describe("the message box on your side (CT6)", () => {
       await box.fill("Check the gift cards too, they skip the cart today. ");
       await page.addStyleTag({ content: ".kd-column { width: 300px !important; }" });
       expect(await box.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(false);
+      await page.close();
+    },
+  );
+});
+
+describe("the message box in a short chat (issue 981)", () => {
+  const card: Card = {
+    id: "c",
+    kind: "approval",
+    tool: "Bash",
+    detail: "npm run build && \\\n".repeat(60),
+    rule: null,
+  };
+  it.each([
+    [448, "nothing"],
+    [700, "nothing"],
+    [448, "an approval"],
+    [700, "an approval"],
+  ] as const)(
+    "keeps Send in sight at %i by 350 with %s waiting, queued messages and a long draft",
+    async (width, waits) => {
+      const page = await browser.newPage({
+        viewport: { width: 1440, height: 900 },
+        colorScheme: "dark",
+        reducedMotion: "reduce",
+        userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)",
+      });
+      const cards = waits === "nothing" ? [] : [card];
+      const data: BridgeData = {
+        past,
+        sessions: [
+          { id: "1", title: "Cart total rounding", cwd: "/Users/me/work/shop-web", state: "running", startedAt: now },
+        ],
+        waiting: cards.map((c) => ({ sessionId: "1", since: now - 5 * 60_000, card: c })),
+        inbox: { state: "signed-out" },
+        diffs: [],
+        said: { "1": [{ ...cartHello(now, true), cards }] },
+      };
+      await page.addInitScript(installBridge, data);
+      await page.goto(url);
+      await page.evaluate("document.fonts.ready");
+      await page.keyboard.press("Meta+1");
+      const box = page.getByRole("textbox", { name: "Message Claude" });
+      const queued = page.getByRole("list", { name: "Queued messages" });
+      for (const [i, text] of ["Check gift cards too.", "Then run the refund tests.", "Say what changed."].entries()) {
+        await box.fill(text);
+        await box.press("Enter");
+        await queued.getByRole("listitem").nth(i).waitFor();
+      }
+      await page.addStyleTag({ content: `.kd-column { flex: none; width: ${width}px; height: 350px; }` });
+      await box.fill(Array.from({ length: 10 }, (_, i) => `Line ${i + 1} of the draft`).join("\n"));
+      for (const mode of ["mocha", "latte"] as const) {
+        await page.emulateMedia({ colorScheme: mode === "mocha" ? "dark" : "light" });
+        const name = `message-box-short-${waits.replaceAll(" ", "-")}-${width}-${mode}.png`;
+        await page.locator(".kd-column").screenshot({ path: resolve(shots, name) });
+      }
+      const bottom = async (at: Locator) => {
+        const b = await at.boundingBox();
+        return (b?.y ?? 0) + (b?.height ?? 0);
+      };
+      const column = await bottom(page.locator(".kd-column"));
+      const frame = await bottom(page.locator(".kd-composer-frame"));
+      expect(await bottom(page.locator(".kd-composer"))).toBeLessThanOrEqual(column);
+      expect(frame).toBeLessThan(column);
+      expect(await bottom(page.getByRole("button", { name: /^Send ?↵/ }))).toBeLessThan(frame);
+      expect(await bottom(box)).toBeLessThan(frame);
+      const [text, list] = await Promise.all([box.boundingBox(), queued.boundingBox()]);
+      // The queued messages give way before the text loses a line.
+      if (waits === "nothing") expect(text?.height).toBeCloseTo(160, 0);
+      else expect(list?.height ?? 0).toBeCloseTo(0, 0);
+      expect(text?.height).toBeGreaterThan(20);
       await page.close();
     },
   );
