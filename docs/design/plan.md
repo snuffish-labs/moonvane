@@ -1065,6 +1065,57 @@ Asked for by Snuffish on 2026-12-22 ([decision 0056](../decisions/0056-src-by-pr
 - **SL3.** The renderer's constants split out of `key-map.ts` and `feedback.ts`, and a test for what the renderer may
   import ([#1085](https://github.com/snuffish-labs/moonvane/issues/1085)).
 
+## TL · Surfaces in tiles
+
+Chosen by Snuffish on 2026-12-22 from [three looks](https://claude.ai/artifact/E6qBbMJW8jAt91kUWUKG9u)
+([decision 0057](../decisions/0057-surfaces-in-tiles.md)); tracking issue
+[#1109](https://github.com/snuffish-labs/moonvane/issues/1109). The boards are `docs/design/boards/TL-*`. Each step
+is one PR with before and after pictures. TL14 comes right after TL1; TL11 to TL13 add to the DSL and come after the
+look.
+
+- ✓ **TL0.** Decide and plan the Tiles look for surfaces
+  ([#1095](https://github.com/snuffish-labs/moonvane/issues/1095)).
+
+- **TL1.** Build the shared system for surfaces: tiles, icons, header and stage frame
+  ([#1096](https://github.com/snuffish-labs/moonvane/issues/1096)).
+
+- **TL2.** Redraw lists, rows, badges and text in surfaces
+  ([#1097](https://github.com/snuffish-labs/moonvane/issues/1097)).
+
+- **TL3.** Let a surface's open questions take an answer
+  ([#1098](https://github.com/snuffish-labs/moonvane/issues/1098)).
+
+- **TL4.** Give surface tables columns that fit their data
+  ([#1099](https://github.com/snuffish-labs/moonvane/issues/1099)).
+
+- **TL5.** Redraw code, diffs and folder trees in surfaces
+  ([#1100](https://github.com/snuffish-labs/moonvane/issues/1100)).
+
+- **TL6.** Redraw controls and progress in surfaces
+  ([#1101](https://github.com/snuffish-labs/moonvane/issues/1101)).
+
+- **TL7.** Redraw cards and layout in surfaces ([#1102](https://github.com/snuffish-labs/moonvane/issues/1102)).
+
+- **TL8.** Redraw decisions and approvals in surfaces
+  ([#1103](https://github.com/snuffish-labs/moonvane/issues/1103)).
+
+- **TL9.** Redraw charts, sparklines and diagrams in surfaces
+  ([#1104](https://github.com/snuffish-labs/moonvane/issues/1104)).
+
+- **TL10.** Draw every state of a surface, and redo the guide's pictures
+  ([#1105](https://github.com/snuffish-labs/moonvane/issues/1105)).
+
+- **TL11.** Let Claude recommend an answer to a surface question
+  ([#1106](https://github.com/snuffish-labs/moonvane/issues/1106)).
+
+- **TL12.** Mark moved, new and removed files in a surface's folder tree
+  ([#1107](https://github.com/snuffish-labs/moonvane/issues/1107)).
+
+- **TL13.** Say why a surface's table has no data ([#1108](https://github.com/snuffish-labs/moonvane/issues/1108)).
+
+- **TL14.** Maximize a pane, the stage or the plan's phases
+  ([#1110](https://github.com/snuffish-labs/moonvane/issues/1110)).
+
 ## Docs
 
 From [decision 0015](../decisions/0015-docs-structure-and-checks.md). A track beside the milestones, asked for by
