@@ -71,6 +71,8 @@ function samplePull(overrides: Partial<InboxPull> = {}): InboxPull {
     reviewers: [],
     checks: { build: "passed", policies: { passed: 1, required: 1 }, list: [] },
     stats: { files: 1, added: 5, removed: 2 },
+    tags: [],
+    about: { description: "", workItems: [], titlesError: null },
     url: "https://dev.azure.com/contoso/proj/_git/web/pullrequest/42",
     me: "u-me",
     askedAs: "u-me",

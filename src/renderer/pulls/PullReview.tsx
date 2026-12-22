@@ -851,7 +851,7 @@ export function PullReview({
         />
       )}
       {tab === "overview" && (
-        <OverviewTab pull={pull} files={files} viewed={totalSeen} drafts={drafts.length} onShow={show} />
+        <OverviewTab pull={pull} files={files} viewed={totalSeen} drafts={drafts.length} now={now} onShow={show} />
       )}
       {tab === "threads" && (
         <ThreadsTab

@@ -72,6 +72,15 @@ export type Checks =
 /** A pull request's size: its latest iteration's changed files and lines, or why Azure DevOps wouldn't say. */
 export type PullStats = { files: number; added: number; removed: number } | { error: string };
 
+/** A work item a pull request links; `title` is null when Azure DevOps wouldn't give it. */
+export type WorkItem = { id: number; title: string | null };
+
+/**
+ * What the author says about a pull request: the whole description (empty when there is none) and its linked work
+ * items, with why their titles couldn't be read; or why Azure DevOps wouldn't say.
+ */
+export type PullAbout = { description: string; workItems: WorkItem[]; titlesError: string | null } | { error: string };
+
 /** One open pull request where you review or are the author. */
 export type Pull = {
   organization: string;
@@ -93,6 +102,9 @@ export type Pull = {
   reviewers: Reviewer[];
   checks: Checks;
   stats: PullStats;
+  /** Its tags in Azure DevOps, by name. */
+  tags: string[];
+  about: PullAbout;
   /** The PR's page in Azure DevOps. */
   url: string;
   /**

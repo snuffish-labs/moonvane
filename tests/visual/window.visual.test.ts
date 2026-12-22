@@ -483,6 +483,8 @@ describe("a review session", () => {
     head: "abc123".padEnd(40, "0"),
     reviewers: [],
     stats: { files: 2, added: 2, removed: 0 },
+    tags: [],
+    about: { description: "", workItems: [], titlesError: null },
     checks: { build: "passed", policies: { passed: 0, required: 0 }, list: [] },
     url: "https://dev.azure.com/contoso/web/_git/web-shop/pullrequest/1482",
     me: "me",
