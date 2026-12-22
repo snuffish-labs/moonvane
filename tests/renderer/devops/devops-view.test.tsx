@@ -52,7 +52,7 @@ function View(props: Omit<ComponentProps<typeof DevOpsView>, "open" | "onOpen">)
 function show(work: Work, read: (key: WorkItemKey) => Promise<WorkItemDetails> = () => new Promise(() => {})) {
   const onReadNow = vi.fn();
   const onSignIn = vi.fn();
-  const items = { known: async () => null, read, start: vi.fn(), picture: vi.fn(), organizations: vi.fn() };
+  const items = { known: async () => null, read, start: vi.fn(), organizations: vi.fn(), picture: vi.fn() };
   render(<View work={work} now={NOW} items={items} onReadNow={onReadNow} onSignIn={onSignIn} />);
   return { onReadNow, onSignIn };
 }

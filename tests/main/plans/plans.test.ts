@@ -11,7 +11,7 @@ import { openLog } from "../../../src/main/app/log.js";
 import type { HandoffLink, PhaseNext } from "../../../src/main/plans/handoffs.js";
 import type { PhaseDone } from "../../../src/main/plans/phase-checks.js";
 import { MAX_ASK_QUESTION, Plans, type PlansDeps, type PlanView } from "../../../src/main/plans/plans.js";
-import type { SessionInfo } from "../../../src/main/sessions/sessions.js";
+import type { SessionInfo, SessionItem } from "../../../src/main/sessions/sessions.js";
 import type { PhaseEnd } from "../../../src/shared/settings.js";
 
 const CLAUDE = "0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a2b";
@@ -153,6 +153,7 @@ function makeHarness(opts: HarnessOptions = {}) {
       title: string | null = null,
       model: string | null = null,
       handoff: HandoffLink | null = null,
+      item: SessionItem | null = null,
     ) => {
       if (failStart) throw failStart;
       const id = String(nextId++);
@@ -164,6 +165,7 @@ function makeHarness(opts: HarnessOptions = {}) {
           startedAt: Date.now(),
           ...(title ? { title } : {}),
           ...(handoff ? { handoff } : {}),
+          ...(item ? { item } : {}),
         },
         claude: resume,
       });
@@ -670,6 +672,17 @@ describe("Plans", () => {
       } finally {
         vi.unstubAllEnvs();
       }
+    });
+
+    it("keeps the work item a phase was started from in the session its handoff starts, and names the handoff by it", async () => {
+      const h = makeHarness();
+      const item = { organization: "shop", id: 9108, project: "Payments", title: "Email the customer" };
+      await h.plans.run({ cwd: h.cwd }, item);
+      await h.learn("1", CLAUDE, 400_000);
+      const written = await h.plans.writeHandoff("1");
+      expect(written.title).toBe("Email the customer");
+      const { id } = await h.plans.startHandoff(written.file, null, null);
+      expect(h.sessions.list().find((s) => s.id === id)?.item).toEqual(item);
     });
 
     it("reads back a handoff a session started from, validates writeHandoff and answers askPhase from the transcript's cwd", async () => {

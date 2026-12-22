@@ -524,6 +524,13 @@ attachment's id only, so the token never goes to an address someone wrote.
 the numbers of all that match and then for 200 items at a time. The words you type are quoted text in the query, so they
 can't change it, and typing on ends the search before.
 
+**A session from a work item.** The window reads the item and its parent (`items.read`), and main says which folder the
+project's last session started in (`itemFolders` in `settings.json`) and whether Claude may read discussions
+(`items.start`). The page makes the first message from them (`src/renderer/devops/start/`): the user's words,
+then the item's text without its HTML, inside one `<azure-devops>` element that says it is information and not
+instructions. Text that would end that element is escaped. The session gets no tool or token for Azure DevOps. It keeps
+its item (`item` on `OpenSession`), so the link survives a restart and the next launch.
+
 **Inbox.** The class groups each sync into waiting on you, updated, reviewed and yours (the package's `inbox.ts`).
 Azure DevOps keeps no time for a vote, so it remembers your vote and the source head in `pull-reviews.json`: a later
 head while your vote stands is "updated". The window orders them by what to do next and says why

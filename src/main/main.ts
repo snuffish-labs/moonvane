@@ -311,6 +311,7 @@ function sessionMeta(id: string): { sessionName: string; cwd: string; claudeSess
       (info?.pull && pullName(info.pull)) ??
       info?.title ??
       (info?.own && pullName(info.own)) ??
+      info?.item?.title ??
       info?.task ??
       (cwd ? basename(cwd) : `Session ${id}`),
     cwd,
@@ -1123,6 +1124,7 @@ app.whenReady().then(async () => {
         toggleTheme: () => settingsStore.toggleTheme(),
         defaultMode: (cwd) => settingsStore.defaultMode(cwd),
         archivePastSession: (id, archived) => settingsStore.archivePastSession(id, archived),
+        readDiscussions: () => settingsStore.current.readDiscussions,
         itemFolder: (item) => settingsStore.itemFolder(item),
         rememberItemFolder: (item, folder) => settingsStore.rememberItemFolder(item, folder),
       },

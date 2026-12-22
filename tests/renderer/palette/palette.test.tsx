@@ -40,6 +40,7 @@ function context(over: Partial<PaletteContext> = {}): PaletteContext {
     openPull: vi.fn(),
     work: { state: "signed-out" },
     openItem: vi.fn(),
+    startItem: vi.fn(),
     reopen: vi.fn(),
     openDecision: vi.fn(),
     openCard: vi.fn(),
@@ -181,9 +182,7 @@ describe("the palette", () => {
       label: `screen ${i}`,
       detail: "Old session",
     }));
-    render(
-      <Palette items={paletteItems(context({ records }))} devOps={noDevOps} openItem={vi.fn()} onClose={vi.fn()} />,
-    );
+    render(<Palette items={paletteItems(context({ records }))} devOps={noDevOps} acts={context()} onClose={vi.fn()} />);
     const tab = () => screen.getByRole("tab", { selected: true }).textContent;
     expect(tab()).toBe("All");
     expect(options().filter((o) => o?.startsWith("screen"))).toHaveLength(5);
@@ -208,7 +207,7 @@ describe("the palette", () => {
   });
 
   it("offers only the tabs with matches once something is typed, each with its count, and All for a picked tab with none", () => {
-    render(<Palette items={paletteItems(context())} devOps={noDevOps} openItem={vi.fn()} onClose={vi.fn()} />);
+    render(<Palette items={paletteItems(context())} devOps={noDevOps} acts={context()} onClose={vi.fn()} />);
     const tabs = () => screen.getAllByRole("tab").map((t) => t.textContent);
     const tab = () => screen.getByRole("tab", { selected: true }).textContent;
     expect(tabs()).toEqual(["All", "Needs you", "Sessions", "Screens and decisions", "Commands", "Settings"]);
@@ -434,7 +433,7 @@ describe("the palette", () => {
   it("moves with ↑ and ↓, runs the highlighted item with ↵ and closes", async () => {
     const c = context();
     const onClose = vi.fn();
-    render(<Palette items={paletteItems(c)} devOps={noDevOps} openItem={vi.fn()} onClose={onClose} />);
+    render(<Palette items={paletteItems(c)} devOps={noDevOps} acts={context()} onClose={onClose} />);
     await waitFor(() => expect(document.activeElement).toBe(find()));
     fireEvent.change(find(), { target: { value: "show" } });
     expect(options()).toEqual([
@@ -464,7 +463,7 @@ describe("the palette", () => {
       seen.push(this.id);
     });
     const seen: string[] = [];
-    render(<Palette items={paletteItems(context())} devOps={noDevOps} openItem={vi.fn()} onClose={vi.fn()} />);
+    render(<Palette items={paletteItems(context())} devOps={noDevOps} acts={context()} onClose={vi.fn()} />);
     await waitFor(() => expect(document.activeElement).toBe(find()));
     fireEvent.change(find(), { target: { value: "show" } });
     fireEvent.keyDown(find(), { key: "ArrowDown" });
@@ -486,7 +485,7 @@ describe("the palette", () => {
 
   it("says when nothing matches, and a click runs an item", () => {
     const c = context();
-    render(<Palette items={paletteItems(c)} devOps={noDevOps} openItem={vi.fn()} onClose={vi.fn()} />);
+    render(<Palette items={paletteItems(c)} devOps={noDevOps} acts={context()} onClose={vi.fn()} />);
     fireEvent.change(find(), { target: { value: "zebra" } });
     expect(screen.getByText("Nothing matches “zebra”.")).toBeTruthy();
     fireEvent.change(find(), { target: { value: "kladler" } });
@@ -537,7 +536,7 @@ describe("the palette", () => {
 
   it("shows a pull request's id before its title, and says what ! finds once there are pull requests", () => {
     const { unmount } = render(
-      <Palette items={paletteItems(context())} devOps={noDevOps} openItem={vi.fn()} onClose={vi.fn()} />,
+      <Palette items={paletteItems(context())} devOps={noDevOps} acts={context()} onClose={vi.fn()} />,
     );
     expect(screen.queryByText("! PRs")).toBeNull();
     expect(screen.getAllByRole("tab").map((t) => t.textContent)).not.toContain("Pull requests");
@@ -546,7 +545,7 @@ describe("the palette", () => {
       <Palette
         items={paletteItems(context({ inbox: synced([pull(1482, "Retry payments")]) }))}
         devOps={noDevOps}
-        openItem={vi.fn()}
+        acts={context()}
         onClose={vi.fn()}
       />,
     );
@@ -803,7 +802,7 @@ describe("work items in the palette", () => {
   it("asks Azure DevOps for a number it doesn't have, once typing rests", async () => {
     const devOps = azure({ shop: row(8977, "Export refunds") });
     const openItem = vi.fn();
-    render(<Palette items={mine()} devOps={devOps} openItem={openItem} onClose={vi.fn()} />);
+    render(<Palette items={mine()} devOps={devOps} acts={context({ openItem })} onClose={vi.fn()} />);
     expect(screen.getByText("# items")).toBeTruthy();
     for (const value of ["#9012", "#89", "#8977"]) type(value);
     expect(screen.getByRole("status").textContent).toBe("Looking for #8977…");
@@ -817,9 +816,33 @@ describe("work items in the palette", () => {
     expect(openItem).toHaveBeenCalledWith(expect.objectContaining({ id: 8977 }));
   });
 
+  it("starts a session from a work item with Ctrl+↵", () => {
+    const [openItem, startItem, onClose] = [vi.fn(), vi.fn(), vi.fn()];
+    const c = context({ openItem, startItem, work: work([row(9012, "Retry payments")]) });
+    render(<Palette items={paletteItems(c)} devOps={noDevOps} acts={c} onClose={onClose} />);
+    type("#90");
+    expect(screen.getByText("start with Claude")).toBeTruthy();
+    fireEvent.keyDown(find(), { key: "Enter", ctrlKey: true });
+    expect(startItem).toHaveBeenCalledWith(expect.objectContaining({ id: 9012 }));
+    expect(onClose).toHaveBeenCalled();
+    expect(openItem).not.toHaveBeenCalled();
+  });
+
+  it("asks once for a number, however often the window draws", async () => {
+    const devOps = azure({ shop: row(8977, "Export refunds") });
+    const palette = () => <Palette items={mine()} devOps={devOps} acts={context()} onClose={vi.fn()} />;
+    const { rerender } = render(palette());
+    type("#8977");
+    rerender(palette());
+    await screen.findByText("Export refunds");
+    rerender(palette());
+    await new Promise((r) => setTimeout(r, 300));
+    expect(devOps.read).toHaveBeenCalledTimes(1);
+  });
+
   it("puts the item with the number typed before yours that only starts with it", async () => {
     const devOps = azure({ shop: row(901, "Export refunds") });
-    render(<Palette items={mine()} devOps={devOps} openItem={vi.fn()} onClose={vi.fn()} />);
+    render(<Palette items={mine()} devOps={devOps} acts={context()} onClose={vi.fn()} />);
     type("#901");
     expect(options()).toEqual(["Retry payments"]);
     expect(screen.getByRole("status").textContent).toBe("Looking for #901…");
@@ -829,14 +852,14 @@ describe("work items in the palette", () => {
 
   it("shows an item as soon as its organization answers", async () => {
     const devOps = azure({ club: new Promise<never>(() => {}), shop: row(8977, "Export refunds") });
-    render(<Palette items={mine()} devOps={devOps} openItem={vi.fn()} onClose={vi.fn()} />);
+    render(<Palette items={mine()} devOps={devOps} acts={context()} onClose={vi.fn()} />);
     type("#8977");
     await waitFor(() => expect(options()).toEqual(["Export refunds"]));
   });
 
   it("says when a number doesn't exist, or why it couldn't be read, also beside what it found", async () => {
     const show = (devOps: ReturnType<typeof azure>) =>
-      render(<Palette items={mine()} devOps={devOps} openItem={vi.fn()} onClose={vi.fn()} />);
+      render(<Palette items={mine()} devOps={devOps} acts={context()} onClose={vi.fn()} />);
     const { unmount } = show(azure({ shop: null, club: null }));
     type("#901");
     expect(await screen.findByText("There is no #901 in shop or club.")).toBeTruthy();
@@ -848,7 +871,7 @@ describe("work items in the palette", () => {
     expect(options()).toEqual(["Export refunds"]);
     failing.unmount();
     const signedOut = { ...noDevOps, organizations: () => Promise.reject(new Error("Sign in to Azure DevOps")) };
-    render(<Palette items={[]} devOps={signedOut} openItem={vi.fn()} onClose={vi.fn()} />);
+    render(<Palette items={[]} devOps={signedOut} acts={context()} onClose={vi.fn()} />);
     type("#1");
     expect(await screen.findByText("Couldn't look for #1. Sign in to Azure DevOps")).toBeTruthy();
   });

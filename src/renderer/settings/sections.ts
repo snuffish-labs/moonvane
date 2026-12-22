@@ -351,6 +351,12 @@ export const SECTIONS: Section[] = [
             note: "Needed for Claude's first read of the pull requests that wait on you. Off: MoonVane doesn't clone or read them, and forgets the reads it kept.",
             options: ON_OFF,
           },
+          {
+            key: "readDiscussions",
+            label: "Discussions",
+            note: "What people wrote under a work item, for the sessions you start from it. Claude never writes to Azure DevOps.",
+            options: ON_OFF,
+          },
         ],
       },
     ],

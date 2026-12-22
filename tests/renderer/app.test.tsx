@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import type { Work } from "@moonvane/azure-devops/protocol";
 import "../helpers/setup-ui-sdk.js";
 import { extractSurfaceSummary, parseAndValidateSurface } from "@moonvane/dsl";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
@@ -11,6 +12,7 @@ import type { Waiting } from "../../src/shared/cards.js";
 import type { MoonVaneBridge } from "../../src/shared/ipc.js";
 import type { Workspace } from "../../src/shared/workspaces.js";
 import { type BridgeData, installBridge } from "../visual/bridge.js";
+import { TASK } from "./devops/work-item-details.js";
 
 // The window as `src/renderer/main.tsx` puts it together, on the visual checks' stub of main's bridge.
 
@@ -144,6 +146,21 @@ async function queueIn(w: Awaited<ReturnType<typeof open>>) {
   await screen.findByRole("list", { name: "Queued messages" });
 }
 const two = [info("a"), info("b")];
+const { organization, project, id, type, title: name, sprint, url } = TASK;
+const at = "2026-01-20T09:12:00Z";
+/** My work with one item that isn't started. */
+const withTask: Work = {
+  state: "synced",
+  at,
+  items: [
+    { organization, project, id, type, title: name, state: "New", sprint, url, category: "proposed", changed: at },
+  ],
+  failures: [],
+  error: null,
+  signInRefused: false,
+  offline: false,
+  next: null,
+};
 const refused = () => Promise.reject(new Error("main said no"));
 
 describe("starting a session", () => {
@@ -161,7 +178,7 @@ describe("starting a session", () => {
     fireEvent.change(message, { target: { value: "Fix the login" } });
     expect(start).not.toHaveBeenCalled();
     await act(async () => void fireEvent.keyDown(message, { key: "Enter" }));
-    expect(start).toHaveBeenCalledWith("/work/a", undefined, undefined);
+    expect(start).toHaveBeenCalledWith("/work/a", undefined, undefined, undefined);
 
     await w.list([...two, info("c", { state: "starting" })]);
     expect(front()).toBe("Session c");
@@ -171,6 +188,58 @@ describe("starting a session", () => {
     // The next one starts blank.
     await press("n", { ctrlKey: true });
     expect(within(await newSession()).getByRole<HTMLTextAreaElement>("textbox").value).toBe("");
+  });
+
+  it("starts a session from a work item in the palette, with the item and what Claude reads of it", async () => {
+    const start = vi.fn(async () => "c");
+    const w = await open(
+      { sessions: two, work: withTask },
+      { start, items: { read: async () => TASK, start: async () => ({ folder: "/work/shop", discussions: true }) } },
+    );
+    await press("k", { ctrlKey: true });
+    const search = await screen.findByRole("combobox");
+    fireEvent.change(search, { target: { value: "#9108" } });
+    await act(async () => void fireEvent.keyDown(search, { key: "Enter", ctrlKey: true }));
+    expect(await title()).toBe("Start #9108 in shop?");
+    expect(screen.getByText("from #9108")).toBeTruthy();
+    await act(async () => void fireEvent.keyDown(within(await newSession()).getByRole("textbox"), { key: "Enter" }));
+    expect(start).toHaveBeenCalledWith("/work/shop", undefined, undefined, { organization, id, project, title: name });
+    await w.list([...two, info("c")]);
+    await waitFor(() => expect(w.heard.at(-1)?.[1].text).toContain("Which language?"));
+  });
+
+  it("says when a work item is read too late to start from, and doesn't keep saying that it is being read", async () => {
+    let give = (_: typeof TASK) => {};
+    const read = () => new Promise<typeof TASK>((resolve) => (give = resolve));
+    const items = {
+      read,
+      start: async () => ({ folder: "/work/shop", discussions: true }),
+      organizations: async () => [],
+    };
+    const start = vi.fn(() => new Promise<string>(() => undefined));
+    await open({ sessions: two, work: withTask }, { start, items });
+    const pickTask = async () => {
+      await press("k", { ctrlKey: true });
+      const search = await screen.findByRole("combobox", { name: /^Jump to/ });
+      fireEvent.change(search, { target: { value: "#9108" } });
+      await act(async () => void fireEvent.keyDown(search, { key: "Enter", ctrlKey: true }));
+    };
+    await pickTask();
+    await waitFor(() => expect(status()).toContain("Reading #9108"));
+    await act(async () => void fireEvent.click(row("Session b")));
+    await act(async () => give(TASK));
+    await waitFor(() => expect(status()).not.toContain("Reading #9108"));
+    expect(front()).toBe("Session b");
+
+    await press("n", { ctrlKey: true });
+    const message = within(await newSession()).getByRole<HTMLTextAreaElement>("textbox");
+    fireEvent.change(message, { target: { value: "Fix the login" } });
+    await act(async () => void fireEvent.keyDown(message, { key: "Enter" }));
+    await pickTask();
+    await waitFor(() => expect(status()).toContain("Reading #9108"));
+    await act(async () => give(TASK));
+    await waitFor(() => expect(status()).toContain("A session is starting. Start from #9108 again"));
+    expect(message.value).toBe("Fix the login");
   });
 
   it("keeps what is written on home while another session is looked at, and moves it to a dropped folder", async () => {
