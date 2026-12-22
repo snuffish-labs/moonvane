@@ -236,6 +236,27 @@ describe("what your own need", () => {
   });
 });
 
+it("says how far you are in one you have started, and stays in its place", () => {
+  const viewed = { seen: 6, files: 21 };
+  expect(said(pull(1, "updated", { viewed }))).toEqual(["1 review: New push, 6 of 21 read"]);
+  const last = [vote("You", 0), vote("Jonas", 10)];
+  expect(said(pull(1, "waiting", { viewed, reviewers: last }))).toEqual(["1 review: Your vote is left, 6 of 21 read"]);
+});
+
+it("keeps the order when Claude's reads come in, whatever they found", () => {
+  const read = (likelyBugs: number) => ({
+    summary: "",
+    order: [],
+    comments: [],
+    signals: { minutes: 5, likelyBugs, testsAdded: false },
+    chapters: null,
+    walk: null,
+  });
+  const before = [1, 2, 3].map((id) => pull(id, "waiting", { created: ago(id * DAY) }));
+  const after = before.map((p, i) => ({ ...p, firstRead: { state: "read" as const, read: read(2 - i) } }));
+  expect(byNext(after, NOW).map((e) => e.pull.id)).toEqual(byNext(before, NOW).map((e) => e.pull.id));
+});
+
 it("orders none, and sixty the same way whatever order they came in", () => {
   expect(byNext([], NOW)).toEqual([]);
   const groups = ["waiting", "updated", "reviewed", "yours"] as const;

@@ -400,8 +400,8 @@ of the [DevOps mockups](https://claude.ai/artifact/WgXd2CiYwLHHCsYAwRtj6G)). In 
   `--fg-2`. Folded groups share one tile at the list's end.
 - **Roomy.** A list that sets it, such as DevOps's *My work*, wraps a long title to a second line instead of cutting it,
   has `--space-6` between groups, and column names in `--text-sm`.
-- **Width.** Under 900px of list a person is their picture alone, and the age goes. From 1500px the columns are wider
-  and extra ones, such as the repository, come in.
+- **Width.** Under 1040px of list a person is their picture alone, and the age and what Claude read go, so the reason keeps its room. From 1500px the
+  columns are wider and extra ones, such as the repository, come in.
 
 ### Menu
 

@@ -106,6 +106,20 @@ describe("what is new or in the way", () => {
     });
   });
 
+  it("says Claude's read is on its way until it has one", () => {
+    expect(news(pull({ firstRead: { state: "reading" } }))).toMatchObject({
+      heading: "Claude's first read",
+      what: "Claude is reading this pull request",
+    });
+    expect(news(pull({ firstRead: { state: "queued" } }))?.what).toBe("Claude reads this after the ones before it");
+    // A push comes first: it is what is new, and it is why there is no read yet.
+    expect(news(pull({ group: "updated", firstRead: { state: "queued" } }))).toEqual({
+      heading: "New since your review",
+      what: "Mikael has pushed",
+      more: "Claude reads this after the ones before it.",
+    });
+  });
+
   it("names what stops your own, and how it gets out of the way", () => {
     expect(news(mine({ conflicts: true }))?.more).toBe(
       "What changed in main clashes with yours, and Azure DevOps can't merge the two by itself.",

@@ -222,6 +222,15 @@ describe("the pull request inbox", () => {
     expect(await screen.findByRole("region", { name: "Review !3" })).toBeTruthy();
   });
 
+  it.each([
+    ["waiting", "Go on reviewing"],
+    ["reviewed", "Start review"],
+  ] as const)("goes on with a review you started, until you have voted (%s)", (group, name) => {
+    const reviewers = [{ id: "me", name: "Sam K", vote: group === "reviewed" ? 10 : 0, required: true }] as const;
+    view(synced([pull(1, group, { viewed: { seen: 3, files: 3 }, reviewers: [...reviewers] })]));
+    expect(screen.getByRole("button", { name: new RegExp(`^${name}`) })).toBeTruthy();
+  });
+
   it("groups the pull requests by what to do next, with the reason on each row, and counts them the same way", () => {
     const me = { author: { id: "me", name: "Sam K" }, askedAs: null };
     const inbox = synced([

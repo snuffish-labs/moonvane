@@ -66,6 +66,19 @@ describe("the sentence over the pull requests", () => {
     expect(lead(pull(1, { created: ago(0) })).sub).toBe("It was just opened.");
   });
 
+  it("says how long the first one takes, or how far Claude is with it", () => {
+    const signals = { minutes: 6, likelyBugs: 0, testsAdded: true };
+    const read = { summary: "", order: [], comments: [], signals, chapters: null, walk: null };
+    expect(lead(pull(1, { firstRead: { state: "read", read } })).sub).toBe(
+      "It has waited 2 days. About 6 min to read.",
+    );
+    const reading = pull(1, { created: ago(3), firstRead: { state: "reading" } });
+    expect(lead(reading).sub).toBe("It has waited 3 days. Claude is reading it now.");
+    expect(lead(reading, pull(2, { firstRead: { state: "queued" } })).sub).toBe(
+      "It has waited 3 days. Claude is reading it now, and has 1 more in line.",
+    );
+  });
+
   it("turns to your own when nothing waits for your review", () => {
     expect(lead(mine(1, { conflicts: true }), mine(2), mine(3, { draft: true }))).toEqual({
       lead: "One of your three needs you.",

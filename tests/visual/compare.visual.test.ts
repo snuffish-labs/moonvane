@@ -16,7 +16,7 @@ import type { Waiting } from "../../src/shared/cards.js";
 import type { PastSession } from "../../src/shared/ipc.js";
 import { type BridgeData, installBridge, windowReady } from "./bridge.js";
 import { cartFolder, cartHello, phaseHello as cartPhaseHello, endedHello, scrolledHello, yoursHello } from "./cart.js";
-import { pullList } from "./pull-list-data.js";
+import { pullList, readingList } from "./pull-list-data.js";
 import { settingsStub } from "./settings-bridge.js";
 
 /**
@@ -1205,6 +1205,21 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
     keys: ["Meta+Shift+p"],
     open: (p) => p.getByRole("heading", { name: /^Review Mikael/ }).waitFor(),
     data: listData,
+  },
+  {
+    board: "PL-reading",
+    keys: ["Meta+Shift+p"],
+    open: (p) => p.getByRole("heading", { name: /^Review Anna/ }).waitFor(),
+    data: {
+      ...listData,
+      inbox: {
+        state: "synced",
+        at: new Date(now - 60_000).toISOString(),
+        pulls: readingList(now),
+        failures: [],
+        error: null,
+      },
+    },
   },
   { board: "PL-own", keys: ["Meta+Shift+p"], open: openOwn, data: listData },
   {

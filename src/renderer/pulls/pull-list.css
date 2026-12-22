@@ -39,6 +39,55 @@
   vertical-align: middle;
   stroke-width: var(--stroke-4);
 }
+.kd-pull-why > .kd-pull-progress-ring {
+  margin-right: var(--space-1);
+  vertical-align: middle;
+}
+.kd-pull-to-read {
+  display: grid;
+  gap: var(--space-half);
+  color: var(--fg);
+  font: var(--text-xs) / var(--leading-xs) var(--font-mono);
+  white-space: nowrap;
+}
+/* How much changed, neutral: a large one isn't wrong. */
+.kd-pull-size {
+  height: var(--space-half);
+  border-radius: var(--radius-full);
+  background: var(--fg-2);
+}
+.kd-pull-found {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  white-space: nowrap;
+}
+.kd-pull-found[data-kind] {
+  color: var(--fg);
+}
+.kd-pull-bars {
+  flex: none;
+  fill: currentcolor;
+}
+.kd-pull-bars[data-kind="bug"] {
+  color: var(--error);
+}
+.kd-pull-bars[data-kind="ask"] {
+  color: var(--warning);
+}
+.kd-pull-bars[data-kind="ask"] > :last-child {
+  fill: none;
+  stroke: currentcolor;
+}
+.kd-pull-look {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  margin: 0;
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+  overflow-wrap: anywhere;
+}
 .kd-pull-votes {
   display: flex;
   align-items: center;
@@ -79,8 +128,11 @@
 .kd-list-body > .kd-pull-says {
   grid-column: 2 / 4;
 }
+.kd-list-body > .kd-pull-news {
+  grid-column: 4 / 7;
+}
 .kd-list-body > .kd-pull-facts {
-  grid-column: 5 / -1;
+  grid-column: 7 / -1;
 }
 .kd-pull-does,
 .kd-pull-what {
@@ -139,9 +191,17 @@
 .kd-pull-branch {
   font: var(--text-xs) / var(--leading-xs) var(--font-mono);
 }
+/* A long vote wraps before a name does. */
+.kd-pull-facts > li:has(.kd-pull-voted) > .kd-pull-fact {
+  flex: none;
+  max-width: 60%;
+}
 .kd-pull-fact {
+  overflow-wrap: break-word;
+}
+/* A name beside its vote breaks between words only; a policy or an error has the line to itself and breaks anywhere. */
+.kd-pull-fact:last-child {
   min-width: 0;
-  overflow-wrap: anywhere;
 }
 .kd-pull-voted {
   margin-left: auto;
