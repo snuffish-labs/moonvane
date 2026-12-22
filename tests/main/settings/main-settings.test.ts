@@ -256,7 +256,7 @@ describe("MainSettings", () => {
 
   it("tells the main window how each team's sprints show after a change", async () => {
     const h = harness();
-    const look = { group: "person", mine: false, done: true, bugsOnly: false };
+    const look = { mode: "items", group: "person", boardGroup: "item", mine: false, done: true, bugsOnly: false };
     await h.store.set("sprintLook", { team: "shop/t1", look });
     await h.store.set("theme", "mocha");
     expect(h.sprintLooks).toEqual([{ "shop/t1": look }]);

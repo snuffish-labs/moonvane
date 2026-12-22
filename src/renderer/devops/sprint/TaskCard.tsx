@@ -1,0 +1,57 @@
+// A task of a sprint, under its item in the list and on the board: its state, title and number, and who has it.
+
+import type { SprintWork } from "@moonvane/azure-devops/protocol";
+import { Avatar } from "../../pulls/Avatar.js";
+import { StateRing } from "../StateRing.js";
+import { ItemMark, useStartKey } from "../with-claude.js";
+
+export function Person({ person }: { person: NonNullable<SprintWork["assigned"]> }) {
+  return (
+    <span className="kd-sprint-person" data-me={person.me || undefined} title={person.name}>
+      <Avatar name={person.name} avatar={person.avatar} />
+      <span className="kd-sr-only">{person.name}</span>
+    </span>
+  );
+}
+
+export const Blocked = () => <span className="kd-sprint-blocked">✗ Blocked</span>;
+
+/** `picked` and `onFocus` only on the board, whose tasks J and K go through. */
+export function TaskCard(props: {
+  organization: string;
+  task: SprintWork;
+  onOpen: () => void;
+  picked?: boolean;
+  onFocus?: () => void;
+}) {
+  const { organization, task, onOpen, picked, onFocus } = props;
+  const key = { organization, id: task.id };
+  const startKey = useStartKey();
+  return (
+    <li className="kd-sprint-task" data-me={task.assigned?.me || undefined} data-picked={picked || undefined}>
+      <ItemMark item={key}>
+        <StateRing category={task.category} size={14} />
+      </ItemMark>
+      <div>
+        <button
+          type="button"
+          className="kd-list-title"
+          tabIndex={picked ? 0 : -1}
+          aria-current={picked || undefined}
+          data-view-focus={picked || undefined}
+          onFocus={onFocus}
+          onClick={onOpen}
+          onKeyDown={startKey(key)}
+        >
+          {task.title}
+        </button>
+        {/* biome-ignore lint/a11y/noStaticElementInteractions lint/a11y/useKeyWithClickEvents: the title is the control, by key too; who has it stands over its cover for the tooltip, and hands its click on. */}
+        <span className="kd-sprint-task-foot" onClick={onOpen}>
+          <span className="kd-list-number">#{task.id}</span>
+          {task.blocked && <Blocked />}
+          {task.assigned && <Person person={task.assigned} />}
+        </span>
+      </div>
+    </li>
+  );
+}

@@ -82,8 +82,19 @@ export const USAGE_WARNINGS = [50, 80, 90] as const;
 /** What a sprint's items are grouped by; progress is what stands still, moves and is done. */
 export const SPRINT_GROUPS = ["progress", "person", "epic", "type"] as const;
 export type SprintGroup = (typeof SPRINT_GROUPS)[number];
-/** How a team's sprints show: DevOps' View menu. */
-export type SprintLook = { group: SprintGroup; mine: boolean; done: boolean; bugsOnly: boolean };
+/** The current sprint as a list of its items, or as the team's taskboard. */
+export const SPRINT_MODES = ["items", "board"] as const;
+export const BOARD_GROUPS = ["item", "person", "nothing"] as const;
+export type BoardGroup = (typeof BOARD_GROUPS)[number];
+/** How a team's sprints show: DevOps' View menu and its Items or Board. */
+export type SprintLook = {
+  mode: (typeof SPRINT_MODES)[number];
+  group: SprintGroup;
+  boardGroup: BoardGroup;
+  mine: boolean;
+  done: boolean;
+  bugsOnly: boolean;
+};
 
 export type Settings = {
   /** System follows the OS; Mocha and Latte pin the whole app, vc's panes and screens included. */
@@ -460,12 +471,16 @@ function teamOf(value: unknown): Team {
 }
 
 function sprintLookOf(value: unknown): SprintLook {
-  const { group, mine, done, bugsOnly } = isObject(value) ? value : {};
+  // One kept before the board came has no mode, nor what the board is grouped by.
+  const { mode = "items", group, boardGroup = "item", mine, done, bugsOnly } = isObject(value) ? value : {};
+  const shown = SPRINT_MODES.find((m) => m === mode);
   const known = SPRINT_GROUPS.find((g) => g === group);
-  if (!known || typeof mine !== "boolean" || typeof done !== "boolean" || typeof bugsOnly !== "boolean") {
-    throw new Error("How a sprint shows must have what it is grouped by, and mine, done and bugsOnly as true or false");
-  }
-  return { group: known, mine, done, bugsOnly };
+  const board = BOARD_GROUPS.find((g) => g === boardGroup);
+  if (!shown || !known || !board)
+    throw new Error("How a sprint shows must have its mode and what its items and its board are grouped by");
+  if (typeof mine !== "boolean" || typeof done !== "boolean" || typeof bugsOnly !== "boolean")
+    throw new Error("How a sprint shows must have mine, done and bugsOnly as true or false");
+  return { mode: shown, group: known, boardGroup: board, mine, done, bugsOnly };
 }
 
 function sprintLooksOf(value: unknown, file: string): Record<string, SprintLook> {

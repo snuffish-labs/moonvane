@@ -18,8 +18,12 @@ import { DevOpsView } from "../../../src/renderer/devops/DevOpsView.js";
 import type { OpenItem } from "../../../src/renderer/devops/item/WorkItemPage.js";
 import { DEVOPS_START } from "../../../src/renderer/devops/place.js";
 import type { Settings, SprintLook } from "../../../src/shared/settings.js";
+import { windowOf } from "../../helpers/setup-ui-sdk.js";
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 // jsdom has none, and an opened menu scrolls to its first item.
 Element.prototype.scrollIntoView = () => {};
 
@@ -513,4 +517,115 @@ it("shows the sprint read before when Azure DevOps can't be reached, with when t
   expect(screen.getByRole("button", { name: "Item 1" })).toBeTruthy();
   expect(screen.getByRole("status").textContent).toContain("You are offline. This is what was read at ");
   expect(screen.getByText("read 3h ago")).toBeTruthy();
+});
+
+/** Two items with tasks, one without, and a task on its own, on a board of the team's own. */
+const boardSprint = () => {
+  const on = (column: string, id: number, over: Partial<SprintWork> = {}) =>
+    work(id, 0, { title: `Task ${id}`, column, ...over });
+  return sprint({
+    columns: [
+      { name: "Ready", done: false },
+      { name: "Building", done: false },
+      { name: "Test", done: false },
+      { name: "Released", done: true },
+    ],
+    items: [
+      item(1, 0, {
+        tasks: [on("Ready", 11, { assigned: ANA }), on("Test", 12, { assigned: SAM }), on("Released", 13, finished)],
+      }),
+      item(2, 0),
+      // A task whose item isn't in the sprint can still have tasks of its own there.
+      item(3, 0, { title: "Alone", column: "Ready", assigned: SAM, tasks: [on("Building", 31)] }),
+      item(4, 0, { tasks: [on("Ready", 41)] }),
+    ],
+  });
+};
+const column = (name: string) => screen.getByRole("region", { name });
+const tasksIn = (name: string) =>
+  within(column(name))
+    .queryAllByRole("button")
+    .map((b) => b.textContent);
+const press = (key: string) =>
+  act(async () => void fireEvent.keyDown(document.activeElement ?? document.body, { key }));
+
+it("shows the sprint as the team's board with B, and as its items again", async () => {
+  const { look } = await show(readOf(boardSprint()));
+  await press("b");
+  expect(look).toHaveBeenLastCalledWith("shop/t1", expect.objectContaining({ mode: "board" }));
+  expect(screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent)).toEqual([
+    "Ready 3",
+    "Building 1",
+    "Test 1",
+  ]);
+  expect(tasksIn("Ready")).toEqual(["Task 11", "Task 41", "Alone"]);
+  expect(column("Building").textContent).toContain("#3 AloneTask 31");
+  expect(column("Ready").textContent).toMatch(/#1 Item 1.*#4 Item 4.*No item/);
+  expect(screen.getByText("One item has no tasks, so it shows only under Items.")).toBeTruthy();
+  await press("b");
+  expect(screen.queryByRole("region", { name: "Ready" })).toBeNull();
+  expect(screen.getByRole("button", { name: "Item 2" })).toBeTruthy();
+});
+
+it("goes from column to column with L and H, past an empty one", async () => {
+  await show(readOf(boardSprint()));
+  await press("b");
+  const task = (name: string) => screen.getByRole("button", { name });
+  expect(document.activeElement).toBe(task("Task 11"));
+  await pick("menuitemcheckbox", "Only mine");
+  task("Alone").focus();
+  await press("l");
+  expect(document.activeElement).toBe(task("Task 12"));
+  await press("l");
+  expect(document.activeElement).toBe(task("Task 12"));
+  await press("h");
+  expect(document.activeElement).toBe(task("Alone"));
+});
+
+it("starts a session from a task on the board with S, and names the board's own keys at its foot", async () => {
+  const { onStart } = await show(readOf(boardSprint()));
+  expect(screen.getByText("open, close here")).toBeTruthy();
+  await press("b");
+  expect(screen.queryByText("open, close here")).toBeNull();
+  expect(screen.getByText("next column, previous")).toBeTruthy();
+  await press("s");
+  expect(onStart).toHaveBeenLastCalledWith({ organization: TEAM.organization, id: 11 });
+});
+
+it("unfolds what is done, opens a task's page, and comes back to the task", async () => {
+  await show(readOf(boardSprint()));
+  await press("b");
+  fireEvent.click(screen.getByRole("button", { name: "Released 1, show them" }));
+  expect(tasksIn("Released")).toEqual(["Task 13"]);
+  expect(document.activeElement).toBe(screen.getByRole("button", { name: "Task 13" }));
+  fireEvent.click(screen.getByRole("button", { name: "Task 12" }));
+  expect(screen.queryByRole("region", { name: "Released" })).toBeNull();
+  fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
+  expect(tasksIn("Released")).toEqual(["Task 13"]);
+  expect(document.activeElement).toBe(screen.getByRole("button", { name: "Task 12" }));
+});
+
+it("shows only your tasks on the board, and groups them by person or not at all", async () => {
+  await show(readOf(boardSprint()));
+  await press("b");
+  await pick("menuitemradio", "Person");
+  expect(column("Ready").textContent).toMatch(/Sam Nord.*Alone.*Ana Lind.*Task 11.*Nobody.*Task 41/);
+  await pick("menuitemradio", "Nothing");
+  expect(screen.getByRole("button", { name: /Not grouped/ })).toBeTruthy();
+  expect(tasksIn("Ready")).toEqual(["Task 11", "Alone", "Task 41"]);
+  // Nothing on the board is hidden by what the list hides.
+  expect(screen.queryByRole("menuitemcheckbox", { name: "Bugs only", hidden: true })).toBeNull();
+  await pick("menuitemcheckbox", "Only mine");
+  // An empty column stays, and says so.
+  expect(within(column("Building")).getByText("Nothing here")).toBeTruthy();
+  expect(tasksIn("Ready")).toEqual(["Alone"]);
+  expect(tasksIn("Test")).toEqual(["Task 12"]);
+});
+
+it("shows every column beside the others in an ultrawide window, what is done too", async () => {
+  vi.stubGlobal("matchMedia", windowOf(true));
+  await show(readOf(boardSprint()));
+  await press("b");
+  expect(tasksIn("Released")).toEqual(["Task 13"]);
+  expect(screen.queryByRole("button", { name: "Released 1, show them" })).toBeNull();
 });

@@ -417,6 +417,11 @@ of the [DevOps mockups](https://claude.ai/artifact/WgXd2CiYwLHHCsYAwRtj6G)). In 
   `--fg-2`. Folded groups share one tile at the list's end.
 - **Row that opens in place** (board *sprint-no-hours*). A 14px chevron before the icon turns 90°, and what the row holds
   lies under it. An open row and its body are one block, and focus goes round both.
+- **Board of tasks** (boards *sprint-board*, *sprint-board-scrum* and *sprint-board-custom*, `src/renderer/devops/sprint/Board.tsx`).
+  Each column is a `--surface-raised` `--radius-3` tile, `--space-3` apart, with its name in `--text-sm` weight 600 and its
+  count in mono, and scrolls by itself. A task is as under a row that opens in place, below its item in `--text-xs`
+  `--fg-2` on one line. The columns between the first and what is done stack, at least 160px each; what is done folds to a
+  `--rail`-wide tile with its name standing on end. From 2200px all stand side by side.
 - **Tasks.** Pieces in a 124px strip, 8px high and `--space-half` apart, the finished ones first: `--fg-3` done,
   `--working` resolved, half `--working` in progress, `--surface-high` with a `--line-control` edge not started. The
   [state rings](#work-item-page) say the same. Progress in general is a 6px `--fg-3` bar on `--surface-high`.

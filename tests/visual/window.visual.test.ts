@@ -117,6 +117,15 @@ const VIEWS: { name: string; keys: string[]; open: (page: Page) => Promise<void>
       await p.getByRole("region", { name: "Doing" }).waitFor();
     },
   },
+  {
+    name: "devops-board",
+    keys: ["Meta+Shift+d"],
+    open: async (p) => {
+      await p.getByRole("tab", { name: "Sprint" }).click();
+      await p.getByText("Board", { exact: true }).click();
+      await p.getByRole("region", { name: "In review" }).waitFor();
+    },
+  },
   { name: "history", keys: ["Meta+y"], open: (p) => p.getByRole("heading", { name: "History" }).waitFor() },
   {
     name: "history-decision",
@@ -195,7 +204,12 @@ const sprint: SprintFound = {
     ...inNow,
     days: { gone: 5, all: 10 },
     stillBefore: new Date(now - 3 * 24 * 3_600_000).toISOString().slice(0, 10),
-    columns: [],
+    columns: [
+      { name: "New", done: false },
+      { name: "Active", done: false },
+      { name: "In review", done: false },
+      { name: "Closed", done: true },
+    ],
     items: [
       {
         ...sprintWork(9055, "Alert on-call when the retry queue stands still", "inProgress", 6, "Anna Lind"),
@@ -210,7 +224,7 @@ const sprint: SprintFound = {
           sprintWork(9033, "Ask before a card is saved", "inProgress", 0, "Anna Lind"),
           sprintWork(9034, "Remove a saved card", "resolved", 0, "Sam Nord"),
           sprintWork(9035, "Say when a card has expired", "proposed", 2, null),
-        ],
+        ].map((t) => ({ ...t, column: t.state })),
       },
       {
         ...sprintWork(9001, "Upgrade to Node 22 in every pipeline", "finished", 2, "Anna Lind"),

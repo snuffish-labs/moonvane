@@ -78,6 +78,11 @@ close them. **Mine** shows only the items you have, or have a task of.
 Press **V** to group the items by person, epic or type instead, and to hide the done ones or show only bugs. MoonVane
 remembers what you pick for each team.
 
+Press **B** to see the sprint as a board, in the columns of your team's own taskboard, or one for each state when the
+team made none. J and K go through a column, H and L to the one beside it, and ↵ opens the task. What is done waits in
+a narrow column until you open it. **V** groups the tasks by item or person, or not at all. The board only shows where
+the tasks are: you can't move them yet, and items without tasks show only under **Items**.
+
 Press **[** for the sprint before and **]** for the one after, or pick any of them in the menu on the sprint's name. A
 past sprint says how many of its items were finished. A coming one says which items aren't ready: they have no tasks yet,
 or nothing says when they are done.

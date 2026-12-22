@@ -28,8 +28,8 @@ import {
   sprintReadAt,
   sprintWords,
 } from "./sprint/SprintTab.js";
-import { useSprint } from "./sprint/useSprint.js";
-import { FIRST_LOOK, viewKey } from "./sprint/ViewMenu.js";
+import { type SprintState, useSprint } from "./sprint/useSprint.js";
+import { FIRST_LOOK, modeKey, viewKey } from "./sprint/ViewMenu.js";
 import { TypeIcon } from "./TypeIcon.js";
 import { Threads } from "./threads/Threads.js";
 import { threadWords, waitingCount } from "./threads/words.js";
@@ -227,26 +227,33 @@ function Body(props: Actions & { read: Read; what: string; empty: ReactNode; chi
   return children;
 }
 
-const LISTS: readonly DevOpsTab[] = ["work", "sprint", "all"];
-const FOOT: readonly (readonly [readonly string[], string, (readonly DevOpsTab[])?])[] = [
+const LISTS: readonly Keys[] = ["work", "sprint", "board", "all"];
+/** Whose keys the foot names: a tab's, or those of the sprint's board. */
+type Keys = DevOpsTab | "board";
+const FOOT: readonly (readonly [readonly string[], string, (readonly Keys[])?])[] = [
   [["J", "K"], "next, previous"],
   [["L", "H"], "open, close here", ["sprint"]],
-  [["[", "]"], "sprint before, after", ["sprint"]],
+  [["L", "H"], "next column, previous", ["board"]],
+  [["[", "]"], "sprint before, after", ["sprint", "board"]],
   [["N"], "next that waits", ["threads"]],
   [["PgUp", "PgDn"], "scroll the discussion", ["threads"]],
   [["X"], "not now, put back", ["threads"]],
   [["↵"], "open"],
   [["/"], "find", ["all"]],
-  [["V"], "group, filter", ["sprint"]],
+  [["V"], "group, filter", ["sprint", "board"]],
   [["V"], "order, done", ["all"]],
   [["S"], "start with Claude", LISTS],
 ];
 
-/** The tab's keys, at its foot. */
-function Foot({ tab }: { tab: DevOpsTab }) {
+function footOf(shown: DevOpsTab, { read }: SprintState, look: SprintLook): Keys {
+  return shown === "sprint" && read?.sprint?.when === "current" && look.mode === "board" ? "board" : shown;
+}
+
+/** The keys that act where you are, at the view's foot. */
+function Foot({ on }: { on: Keys }) {
   return (
     <footer className="kd-work-foot">
-      {FOOT.filter(([, , only]) => !only || only.includes(tab)).map(([keys, what]) => (
+      {FOOT.filter(([, , only]) => !only || only.includes(on)).map(([keys, what]) => (
         <span key={what}>
           {keys.map((k) => (
             <Kbd key={k} keys={k} />
@@ -503,7 +510,8 @@ export function DevOpsView(
   const view = useRef<HTMLElement>(null);
   const ownKey = useCallback(
     (e: KeyboardEvent) =>
-      shown === "sprint" && (sprintKey(e, state, goTo) || (view.current !== null && viewKey(e, view.current))),
+      shown === "sprint" &&
+      (sprintKey(e, state, goTo) || (view.current !== null && (viewKey(e, view.current) || modeKey(e, view.current)))),
     [shown, state, goTo],
   );
   useViewKeys(view, { readable, item, tab, onTab: setTab, readNow, ownKey });
@@ -599,7 +607,7 @@ export function DevOpsView(
           )}
         </div>
       </Claude>
-      {readable && <Foot tab={shown} />}
+      {readable && <Foot on={footOf(shown, state, look)} />}
     </section>
   );
 }
