@@ -80,7 +80,9 @@ as *change 3 of 9*. At the last one they stop, unless **Wrap at the ends** is on
    ([decision 0037](../decisions/0037-generated-files.md)).
 4. To see what a call does without leaving the review, rest the pointer on its name: a peek shows the code around its
    definition, with the file and line and whether the pull request adds it. From the keyboard, press g then d on a line;
-   press them again for the next name on it. If several declarations fit, pick one from the list. Esc closes the peek.
+   press them again for the next name on it. If several declarations fit, pick one from the list. Press ↵ to go
+   to the definition; a file outside the pull request opens in the peek. Press ⇧↵ to list where the pull request uses
+   the name, and pick a line to go there. Esc closes the peek.
    MoonVane searches its own copy of the pull request's code, which it fetches for Claude's first read, by name, so a
    peek can miss a definition or list one from an unrelated class.
 5. Claude's suggested comments show under their lines, folded to one line each, and a Spark in the gutter marks the

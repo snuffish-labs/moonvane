@@ -1,11 +1,15 @@
 import type { Definitions, InboxPull } from "@moonvane/azure-devops/protocol";
-import type { FileDiff } from "@moonvane/core";
+import type { DiffLine, FileDiff } from "@moonvane/core";
 import { Popover, PopoverContent } from "@ui-sdk/react/popover";
-import { type KeyboardEvent, type MouseEvent, useEffect, useRef, useState } from "react";
+import { type KeyboardEvent, type MouseEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Button } from "../../ui/components/Button.js";
 import { Code } from "../../ui/components/Diff.js";
+import { typing } from "../keys.js";
 import { type Definition, definitionsOf } from "../review/definition.js";
+import { useNear } from "../review/near.js";
+import type { Place } from "./GoTo.js";
 import { markedUnder, type NamePlace, namesByFocus, namesSelected, namesUnder, type Pointer } from "./name-at.js";
+import { type Use, usesOf } from "./used-in.js";
 
 /** How long the pointer rests on a name before the peek opens, and how long it may be off both before it closes. */
 const REST_MS = 400;
@@ -13,6 +17,8 @@ const LEAVE_MS = 300;
 /** The lines the peek shows around a declaration: its comment above, and the start of its body. */
 const ABOVE = 3;
 const BELOW = 9;
+/** A whole file is drawn this many lines at a time, those near the ones in sight: a long one can't stall the window. */
+const BLOCK = 100;
 
 type Answer =
   | { state: "looking" }
@@ -20,12 +26,52 @@ type Answer =
   | { state: "no-clone" }
   | { state: "found"; all: Definition[]; more: boolean };
 
-type Peek = { place: NamePlace; by: "pointer" | "keys"; answer: Answer };
+type Asked = { place: NamePlace; by: "pointer" | "keys"; answer: Answer };
+
+/** What it shows: the declaration (or the list to pick one from), its whole file, or the name's uses. */
+type Peek = Asked & { picked: Definition | null; view: "around" | "whole" | "uses" };
 
 type Ref = Pick<InboxPull, "organization" | "repositoryId" | "id">;
 
+/** The declaration a peek is about: the one picked, or the only one. */
+function shownIn({ answer, picked }: Peek): Definition | null {
+  const all = answer.state === "found" ? answer.all : [];
+  return picked ?? (all.length === 1 ? (all[0] ?? null) : null);
+}
+
+const textAt = ({ lines }: Definition, line: number) =>
+  lines[line - 1]
+    ?.map((t) => t.text)
+    .join("")
+    .trimEnd();
+
+/** Uses that aren't a declaration, by text: Files may show an earlier push, where it is on another line. */
+function withoutDeclared(uses: readonly Use[], answer: Answer): Use[] {
+  const all = answer.state === "found" ? answer.all : [];
+  return uses.filter((u) => !all.some((d) => d.path === u.path && textAt(d, d.line) === u.text.trimEnd()));
+}
+
+/** Whether the diff shows the file a definition is in, as it is there: not another push's, nor one with no lines drawn. */
+function showsIt(files: readonly FileDiff[], at: Definition): boolean {
+  const hunks = files.find((f) => f.path === at.path && f.status !== "deleted")?.hunks ?? [];
+  const same = (l: DiffLine) => l.kind === "del" || (l.new !== undefined && textAt(at, l.new) === l.text.trimEnd());
+  return hunks.length > 0 && hunks.every((h) => h.lines.every(same));
+}
+
+/** What answers ↵ itself: a button, a link, a field, a menu, or a sheet over the review. */
+const CONTROL = 'button, a, summary, select, [role="button"], [role^="menu"], [role="dialog"]:not(.kd-peek)';
+const answersEnter = (target: EventTarget) =>
+  typing(target) || (target instanceof Element && target.closest(CONTROL) !== null);
+
 /** Whether an answer is worth opening for a pointer that only rested on a name. */
 const says = (a: Answer) => a.state !== "found" || a.all.length > 0;
+
+/** What had the focus in the peek can go away when the answer comes: the peek takes it then, so its keys go on. */
+function useKeptFocus(on: boolean) {
+  useEffect(() => {
+    if (on && document.activeElement === document.body) document.querySelector<HTMLElement>(".kd-peek")?.focus();
+  });
+}
 
 /**
  * Peeking at a definition from the diff (plan RX18): resting the pointer on a function's or a type's name, or gd, which
@@ -36,10 +82,17 @@ export function usePeek(props: {
   find: ((pull: Ref, name: string, path: string) => Promise<Definitions>) | undefined;
   /** The files the diff shows, which say whether the pull request adds a line. */
   files: readonly FileDiff[];
+  /** Whether Files compares two pushes, so the uses are those pushes' alone. */
+  narrowed: boolean;
+  /** Goes to a line of a file the diff shows. */
+  go: (place: Place) => void;
 }) {
-  const { pull, find, files } = props;
+  const { pull, find, files, narrowed, go } = props;
+  const where = narrowed ? "in these pushes" : "in this PR";
   const [peek, setPeek] = useState<Peek | null>(null);
   const [open, setOpen] = useState(false);
+  // Closed by going to a line, which takes the focus: the peek doesn't give it back then.
+  const [went, setWent] = useState(false);
   // Where the pointer last moved; none once the focus moved after it, so gd reads what you used last.
   const pointer = useRef<Pointer | null>(null);
   // The names gd goes through while the peek is open.
@@ -71,8 +124,11 @@ export function usePeek(props: {
     stopTimers();
     hide();
   };
-  const show = (next: Peek) => {
-    setPeek(next);
+  const show = (next: Asked) => {
+    // The answer to what the peek already is about leaves the uses open, which may be being read.
+    const answered = next.answer.state !== "looking";
+    setPeek((was) => ({ ...next, picked: null, view: answered && was?.place === next.place ? was.view : "around" }));
+    setWent(false);
     setOpen(true);
   };
   const answerFor = async (search: NonNullable<typeof find>, place: NamePlace): Promise<Answer> => {
@@ -92,18 +148,22 @@ export function usePeek(props: {
     saidNoClone.current = true;
     return first;
   };
-  const lookAt = async (place: NamePlace, by: Peek["by"]) => {
+  const lookAt = async (place: NamePlace, by: Peek["by"], names: NamePlace[]) => {
     if (!find) return;
     stopTimers();
     asked.current += 1;
     const mine = asked.current;
     if (by === "keys") show({ place, by, answer: { state: "looking" } });
     const answer = await answerFor(find, place);
-    if (asked.current === mine && (by === "keys" || wanted(place, answer))) show({ place, by, answer });
+    if (asked.current !== mine || (by === "pointer" && !wanted(place, answer))) return;
+    // Once a peek the pointer opened is used, gd goes on along its line.
+    if (by === "pointer") turn.current = { names, at: 0 };
+    show({ place, by, answer });
   };
   const rest = () => {
-    const place = pointer.current && markedUnder(pointer.current);
-    if (place && !(open && peek?.place.name === place.name)) void lookAt(place, "pointer");
+    if (!pointer.current) return;
+    const place = markedUnder(pointer.current);
+    if (place && !(open && peek?.place.name === place.name)) void lookAt(place, "pointer", namesUnder(pointer.current));
   };
   const inPeek = (target: EventTarget) => target instanceof Element && target.closest(".kd-peek") !== null;
   const leaveSoon = () => {
@@ -136,8 +196,43 @@ export function usePeek(props: {
     if (!place) return "No name to look up here";
     // A peek the pointer opened didn't take the focus, and an open one takes it no more by itself.
     if (open) document.querySelector<HTMLElement>(".kd-peek")?.focus();
-    void lookAt(place, "keys");
+    void lookAt(place, "keys", turn.current.names);
     return null;
+  };
+  const leaveFor = (place: Place) => {
+    setWent(true);
+    close();
+    go(place);
+  };
+  /** Shows something else in the peek, which is used from here on: it takes the focus and stays until it is closed. */
+  const turnTo = (to: Partial<Peek>) => {
+    if (!peek) return;
+    stopTimers();
+    document.querySelector<HTMLElement>(".kd-peek")?.focus();
+    setPeek({ ...peek, by: "keys", ...to });
+  };
+  const { name, path } = peek?.place ?? {};
+  const uses = useMemo(() => (name && path ? usesOf(name, path, files) : []), [name, path, files]);
+  const shown = peek && shownIn(peek);
+  const used = peek ? withoutDeclared(uses, peek.answer) : [];
+  // While the search runs the declaration counts as a use; when it was the only one, there is no list to go on showing.
+  const view = peek?.view === "uses" && used.length === 0 ? "around" : peek?.view;
+  useKeptFocus(open && peek?.by === "keys");
+  const goToDefinition = () => {
+    if (!shown) return;
+    if (showsIt(files, shown)) leaveFor({ path: shown.path, line: shown.line });
+    else turnTo({ view: "whole" });
+  };
+  const toggleUses = () => {
+    if (used.length > 0) turnTo({ view: view === "uses" ? "around" : "uses" });
+  };
+  /** ↵ and ⇧↵ do what the peek's foot says; a held ↵ that picked a declaration doesn't go on to it. */
+  const onEnter = (e: KeyboardEvent) => {
+    if (e.repeat || e.metaKey || e.ctrlKey || e.altKey || answersEnter(e.target)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (e.shiftKey) toggleUses();
+    else goToDefinition();
   };
   return {
     lookUp,
@@ -155,6 +250,7 @@ export function usePeek(props: {
     },
     /** Esc closes an open peek and nothing else: caught on its way in, before a box where you write drops its text. */
     onKeyDownCapture: (e: KeyboardEvent) => {
+      if (open && e.key === "Enter") onEnter(e);
       if (!open || e.key !== "Escape") return;
       e.preventDefault();
       e.stopPropagation();
@@ -175,13 +271,24 @@ export function usePeek(props: {
             aria-label={`Definition of ${peek.place.name}`}
             // A pointer resting on a name leaves the focus where you type or read.
             initialFocus={peek.by === "keys" ? "content" : "none"}
+            finalFocus={went ? "none" : "trigger"}
           >
             <PeekBody
-              key={`${peek.place.name} ${peek.answer.state}`}
-              name={peek.place.name}
-              answer={peek.answer}
+              peek={{ ...peek, view: view ?? "around" }}
               files={files}
+              uses={used}
+              where={where}
+              // The pressed button goes away: the peek takes the focus, so its keys and Tab go on from there.
+              onPick={(picked) => turnTo({ picked, view: "around" })}
+              onUse={leaveFor}
               onClose={close}
+            />
+            <Foot
+              onGo={shown && view !== "whole" ? goToDefinition : null}
+              uses={used.length}
+              where={where}
+              listed={view === "uses"}
+              onUses={toggleUses}
             />
           </PopoverContent>
         )}
@@ -193,16 +300,20 @@ export function usePeek(props: {
 const addedLine = (files: readonly FileDiff[], { path, line }: Definition) =>
   files.some((f) => f.path === path && f.hunks.some((h) => h.lines.some((l) => l.kind === "add" && l.new === line)));
 
-function PeekBody(props: { name: string; answer: Answer; files: readonly FileDiff[]; onClose: () => void }) {
-  const { name, answer, files, onClose } = props;
+function PeekBody(props: {
+  peek: Peek;
+  files: readonly FileDiff[];
+  uses: readonly Use[];
+  where: string;
+  onPick: (d: Definition | null) => void;
+  onUse: (to: Place) => void;
+  onClose: () => void;
+}) {
+  const { peek, files, uses, where, onPick, onUse, onClose } = props;
+  const { answer, picked, view } = peek;
+  const { name } = peek.place;
   const all = answer.state === "found" ? answer.all : [];
-  const [picked, setPicked] = useState<Definition | null>(null);
-  const pick = (to: Definition | null, from: HTMLElement) => {
-    // The pressed button goes away: the peek takes the focus, so its keys and Tab go on from there.
-    from.closest<HTMLElement>(".kd-peek")?.focus();
-    setPicked(to);
-  };
-  const shown = picked ?? (all.length === 1 ? all[0] : undefined);
+  const shown = shownIn(peek);
   return (
     <>
       <header className="kd-peek-head">
@@ -215,7 +326,7 @@ function PeekBody(props: { name: string; answer: Answer; files: readonly FileDif
           </span>
         )}
         {picked && (
-          <Button variant="quiet" onClick={(e) => pick(null, e.currentTarget)}>
+          <Button variant="quiet" onClick={() => onPick(null)}>
             All {all.length}
           </Button>
         )}
@@ -223,9 +334,37 @@ function PeekBody(props: { name: string; answer: Answer; files: readonly FileDif
           Close
         </Button>
       </header>
-      {shown ? <Around at={shown} /> : <Candidates name={name} all={all} onPick={pick} />}
+      {view === "uses" ? (
+        <Uses name={name} where={where} uses={uses} onUse={onUse} />
+      ) : !shown ? (
+        <Candidates name={name} all={all} onPick={onPick} />
+      ) : view === "whole" ? (
+        <WholeFile key={`${shown.path}:${shown.line}`} at={shown} />
+      ) : (
+        <Around at={shown} />
+      )}
       <Note name={name} answer={answer} />
     </>
+  );
+}
+
+/** What the peek leads to: the definition, unless it shows its whole file already (`onGo` null), and the uses. */
+function Foot(props: { onGo: (() => void) | null; uses: number; where: string; listed: boolean; onUses: () => void }) {
+  const { onGo, uses, where, listed, onUses } = props;
+  if (!onGo && uses === 0) return null;
+  return (
+    <footer className="kd-peek-foot">
+      {onGo && (
+        <Button variant="quiet" kbd="↵" onClick={onGo}>
+          Go to definition
+        </Button>
+      )}
+      {uses > 0 && (
+        <Button variant="quiet" kbd="⇧↵" aria-pressed={listed} onClick={onUses}>
+          {uses} {uses === 1 ? "use" : "uses"} {where}
+        </Button>
+      )}
+    </footer>
   );
 }
 
@@ -256,17 +395,13 @@ function noteOf(name: string, answer: Exclude<Answer, { state: "error" }>): stri
   return `No declaration of ${name} found in this pull request's code. ${missed}`.trim();
 }
 
-function Candidates(props: {
-  name: string;
-  all: readonly Definition[];
-  onPick: (d: Definition, from: HTMLElement) => void;
-}) {
+function Candidates(props: { name: string; all: readonly Definition[]; onPick: (d: Definition) => void }) {
   if (props.all.length === 0) return null;
   return (
     <ul className="kd-peek-list" aria-label={`Declarations of ${props.name}`}>
       {props.all.map((d) => (
         <li key={`${d.path}:${d.line}`}>
-          <button type="button" className="kd-peek-pick" onClick={(e) => props.onPick(d, e.currentTarget)}>
+          <button type="button" className="kd-peek-pick" onClick={() => props.onPick(d)}>
             <span className="kd-peek-where">
               {d.path}:{d.line}
             </span>
@@ -280,24 +415,87 @@ function Candidates(props: {
   );
 }
 
+/** The pull request's added lines that use the name, each a way to its line in the diff. */
+function Uses(props: { name: string; where: string; uses: readonly Use[]; onUse: (to: Place) => void }) {
+  return (
+    <ul className="kd-peek-list" aria-label={`Uses of ${props.name} ${props.where}`}>
+      {props.uses.map(({ path, line, text }) => (
+        <li key={`${path}:${line}`}>
+          <button type="button" className="kd-peek-pick" onClick={() => props.onUse({ path, line })}>
+            <span className="kd-peek-where">
+              {path}:{line}
+            </span>
+            <code className="kd-peek-text">{text.trim()}</code>
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+type Lines = Definition["lines"];
+
+/** Lines of code with their numbers from `first` on, the declaration's marked. */
+const CodeLines = ({ lines, first, at }: { lines: Lines; first: number; at: number }) =>
+  lines
+    .map((line, i) => ({ line, no: first + i }))
+    .map(({ line, no }) => (
+      <span key={no} className="kd-peek-line" data-at={no === at || undefined}>
+        <span className="kd-peek-no">{no}</span>
+        <code className="kd-peek-text">
+          <Tokens line={line} />
+        </code>
+      </span>
+    ));
+
 /** The code around a declaration, with its line marked. */
 function Around({ at }: { at: Definition }) {
   const first = Math.max(1, at.line - ABOVE);
   return (
     // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrolling region must take focus to scroll by keys.
     <pre className="kd-peek-code" tabIndex={0}>
-      {at.lines
-        .slice(first - 1, at.line + BELOW)
-        .map((line, i) => ({ line, no: first + i }))
-        .map(({ line, no }) => (
-          <span key={no} className="kd-peek-line" data-at={no === at.line || undefined}>
-            <span className="kd-peek-no">{no}</span>
-            <code className="kd-peek-text">
-              <Tokens line={line} />
-            </code>
-          </span>
-        ))}
+      <CodeLines lines={at.lines.slice(first - 1, at.line + BELOW)} first={first} at={at.line} />
     </pre>
+  );
+}
+
+/** A declaration's whole file, for one the diff doesn't show, opened at the declaration. */
+function WholeFile({ at }: { at: Definition }) {
+  const box = useRef<HTMLPreElement>(null);
+  // Only the box scrolls: scrollIntoView would move the diffs behind the peek too.
+  useLayoutEffect(() => {
+    const row = box.current?.querySelector("[data-at]");
+    if (!box.current || !row) return;
+    const above = row.getBoundingClientRect().top - box.current.getBoundingClientRect().top;
+    box.current.scrollTop += above - box.current.clientHeight / 3;
+  }, []);
+  const starts = Array.from({ length: Math.ceil(at.lines.length / BLOCK) }, (_, i) => i * BLOCK);
+  return (
+    // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrolling region must take focus to scroll by keys.
+    <pre ref={box} className="kd-peek-code" tabIndex={0}>
+      {starts.map((from) => (
+        <Block key={from} lines={at.lines.slice(from, from + BLOCK)} first={from + 1} at={at.line} />
+      ))}
+    </pre>
+  );
+}
+
+/** Some lines of a whole file: until they come near, their text alone, which wraps the same and so holds their height. */
+function Block({ lines, first, at }: { lines: Lines; first: number; at: number }) {
+  const block = useRef<HTMLSpanElement>(null);
+  const near = useNear(block, ".kd-peek-code");
+  const drawn = near || (at >= first && at < first + lines.length);
+  return (
+    <span ref={block} className="kd-peek-block">
+      {drawn ? (
+        <CodeLines lines={lines} first={first} at={at} />
+      ) : (
+        <span className="kd-peek-line">
+          <span />
+          <code className="kd-peek-text">{lines.map((l) => l.map((t) => t.text).join("")).join("\n")}</code>
+        </span>
+      )}
+    </span>
   );
 }
 

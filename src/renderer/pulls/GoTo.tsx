@@ -243,6 +243,8 @@ export function useGoTo(props: {
     setGoing({ place, keep });
   };
   return {
+    /** Goes to a place as the palette does, for what else leads to one, such as the peek. */
+    to: (place: Place) => onGo(place, false),
     /** The file it last went to, by path. */
     at,
     /** Whether a file folds: one marked viewed does, but not while this is where it went. */
