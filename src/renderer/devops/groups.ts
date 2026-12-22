@@ -1,5 +1,9 @@
-import type { Work, WorkItemRow } from "@moonvane/azure-devops/protocol";
+import type { Discussions, Work, WorkItemRow } from "@moonvane/azure-devops/protocol";
 import type { OpenItem } from "./item/WorkItemPage.js";
+import { threadWords } from "./threads/words.js";
+
+/** The view's tabs. */
+export type DevOpsTab = "mine" | "threads";
 
 /** An item that nobody has changed for this long is asked about apart from the rest. */
 const UNTOUCHED = 30 * 24 * 60 * 60_000;
@@ -37,9 +41,15 @@ export function sprintOf(item: WorkItemRow): string | null {
 export const workCount = (work: Work): number => (work.state === "synced" ? work.items.length : 0);
 
 /** The status bar's words while DevOps shows, and the breadcrumb's while an item is open in it. */
-export function workWords(work: Work, open: readonly OpenItem[]): { status: string; crumb: string | null } {
+export function workWords(
+  work: Work,
+  open: readonly OpenItem[],
+  tab: DevOpsTab,
+  discussions: Discussions,
+): { status: string; crumb: string | null } {
   const item = open.at(-1);
   if (item) return { status: `#${item.id}`, crumb: `#${item.id} ${item.title}` };
+  if (tab === "threads") return threadWords(discussions);
   if (work.state !== "synced") return { status: "Nothing read yet", crumb: null };
   return { status: work.items.length === 1 ? "1 open item" : `${work.items.length} open items`, crumb: null };
 }

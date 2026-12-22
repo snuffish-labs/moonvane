@@ -41,7 +41,7 @@ import "./home/home.css";
 import "./usage/usage.css";
 import "./session-menu/session-menu.css";
 import "./handoff/handoff.css";
-import type { Inbox, InboxPull, NewComment, Work } from "@moonvane/azure-devops/protocol";
+import type { Discussions, Inbox, InboxPull, NewComment, Work } from "@moonvane/azure-devops/protocol";
 import type { PhaseNext, WrittenHandoff } from "../main/plans/handoffs.js";
 import type { PlanView } from "../main/plans/plans.js";
 import type { ReviewPull, SessionInfo } from "../main/sessions/sessions.js";
@@ -55,7 +55,7 @@ import { bridge } from "./bridge.js";
 import { PlanPane } from "./chat/PlanPane.js";
 import { PlanStrip } from "./chat/PlanStrip.js";
 import { chime } from "./chime.js";
-import { workCount, workWords } from "./devops/groups.js";
+import { type DevOpsTab, workCount, workWords } from "./devops/groups.js";
 import { useOpenItems } from "./devops/open-items.js";
 import { drawMarks } from "./feedback/draw.js";
 import { FolderDrop } from "./home/FolderDrop.js";
@@ -256,6 +256,17 @@ function useWork(onError: (message: string) => void): Work {
     [onError],
   );
   return work;
+}
+
+/** The discussions on work items that concern you (plan DO8), which main pushes again after each read. */
+function useDiscussions(onError: (message: string) => void): Discussions {
+  const [discussions, setDiscussions] = useState<Discussions>({ state: "syncing" });
+  useEffect(
+    () =>
+      bridge().discussions.onChange(setDiscussions, (err) => onError(`Couldn't read your discussions: ${err.message}`)),
+    [onError],
+  );
+  return discussions;
 }
 
 /** New reviewer comments on your own pull requests (plan M6, YP8), which main pushes again after each sync. */
@@ -1200,7 +1211,9 @@ function App({ views }: { views: SessionViews }) {
   const inbox = useInbox(setNotice);
   const work = useWork(setNotice);
   const [workOpen, setWorkOpen] = useOpenItems(work);
-  const workSays = workWords(work, workOpen);
+  const discussions = useDiscussions(setNotice);
+  const [devOpsTab, setDevOpsTab] = useState<DevOpsTab>("mine");
+  const workSays = workWords(work, workOpen, devOpsTab, discussions);
   const [reviewTab, setReviewTab] = useState(false);
   const setReviewing = useCallback(
     (open: boolean) => {
@@ -1589,15 +1602,18 @@ function App({ views }: { views: SessionViews }) {
           <ReadAvatar value={{ read: bridge().pulls.avatar, inbox }}>
             <DevOpsView
               work={work}
+              discussions={discussions}
+              tab={devOpsTab}
+              onTab={setDevOpsTab}
               now={now}
               items={bridge().items}
               open={workOpen}
               onOpen={setWorkOpen}
               onSignIn={openSettings}
               onReadNow={() =>
-                void bridge()
-                  .work.readNow()
-                  .catch((err: unknown) => setNotice(`Couldn't read your work items: ${errorText(err)}`))
+                void (devOpsTab === "mine" ? bridge().work : bridge().discussions)
+                  .readNow()
+                  .catch((err: unknown) => setNotice(`Couldn't read from Azure DevOps: ${errorText(err)}`))
               }
             />
           </ReadAvatar>

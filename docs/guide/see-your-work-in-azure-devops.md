@@ -31,7 +31,19 @@ shows what its parent item has to make true, and the tasks beside it.
 Click a task or the item it is part of to open that one. **Esc** goes back to where you came from. ⌘R reads the
 item again. To change anything, press **Open in Azure DevOps**.
 
+## See who waits for whom
+
+Press ⇥ in DevOps, or click **Threads**. It lists the discussions that mention you, and those on your own open items:
+
+- **Waits for you.** Someone mentioned you, and you haven't written since. The tab counts these.
+- **You wait for others.** You wrote last, and asked something or named someone.
+- **Quiet.** Nobody waits for anybody. These are folded to one line.
+
+J and K move through the list and show the whole discussion beside it, with what waits for you marked. N goes to the next
+one that waits for you, PgUp and PgDn scroll the discussion, and ↵ opens the item. Azure DevOps remembers a mention for 30
+days; after that, only discussions on your own items show here.
+
 ## When it can't be read
 
-MoonVane reads your work every 5 minutes. When a read fails, the last items stay and a strip above them says why.
+MoonVane reads your work and your discussions every 5 minutes. When a read fails, the last ones stay and a strip above them says why.
 Press **Try again** (⌘R), or **Sign in again** when Azure DevOps no longer takes your sign-in.

@@ -1,11 +1,18 @@
 // @vitest-environment jsdom
 
-import type { Work, WorkItemDetails, WorkItemKey, WorkItemRow, WorkTrouble } from "@moonvane/azure-devops/protocol";
+import type {
+  Discussions,
+  Work,
+  WorkItemDetails,
+  WorkItemKey,
+  WorkItemRow,
+  WorkTrouble,
+} from "@moonvane/azure-devops/protocol";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { type ComponentProps, useState } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 import { DevOpsView } from "../../../src/renderer/devops/DevOpsView.js";
-import { groupWork, headline, workWords } from "../../../src/renderer/devops/groups.js";
+import { type DevOpsTab, groupWork, headline, workWords } from "../../../src/renderer/devops/groups.js";
 import type { OpenItem } from "../../../src/renderer/devops/item/WorkItemPage.js";
 
 afterEach(cleanup);
@@ -44,16 +51,20 @@ const read = (
   }) as Work;
 
 /** The view as the window shows it, which keeps the open item. */
-function View(props: Omit<ComponentProps<typeof DevOpsView>, "open" | "onOpen">) {
+function View(props: Omit<ComponentProps<typeof DevOpsView>, "open" | "onOpen" | "tab" | "onTab">) {
   const [open, setOpen] = useState<readonly OpenItem[]>([]);
-  return <DevOpsView {...props} open={open} onOpen={setOpen} />;
+  const [tab, setTab] = useState<DevOpsTab>("mine");
+  return <DevOpsView {...props} open={open} onOpen={setOpen} tab={tab} onTab={setTab} />;
 }
 
 function show(work: Work, read: (key: WorkItemKey) => Promise<WorkItemDetails> = () => new Promise(() => {})) {
   const onReadNow = vi.fn();
   const onSignIn = vi.fn();
   const items = { known: async () => null, read, picture: vi.fn() };
-  render(<View work={work} now={NOW} items={items} onReadNow={onReadNow} onSignIn={onSignIn} />);
+  const discussions: Discussions = { state: "syncing" };
+  render(
+    <View work={work} discussions={discussions} now={NOW} items={items} onReadNow={onReadNow} onSignIn={onSignIn} />,
+  );
   return { onReadNow, onSignIn };
 }
 
@@ -92,9 +103,18 @@ it("is named by the open item in the breadcrumb and status bar", () => {
     { organization: "shop", id: 8801, title: "Fewer lost orders" },
     { organization: "shop", id: 9012, title: "Retry" },
   ];
-  expect(workWords(read([item(1, 1)]), [])).toEqual({ status: "1 open item", crumb: null });
-  expect(workWords(read([item(1, 1)]), open)).toEqual({ status: "#9012", crumb: "#9012 Retry" });
-  expect(workWords({ state: "signed-out" }, [])).toEqual({ status: "Nothing read yet", crumb: null });
+  expect(workWords(read([item(1, 1)]), [], "mine", { state: "syncing" })).toEqual({
+    status: "1 open item",
+    crumb: null,
+  });
+  expect(workWords(read([item(1, 1)]), open, "mine", { state: "syncing" })).toEqual({
+    status: "#9012",
+    crumb: "#9012 Retry",
+  });
+  expect(workWords({ state: "signed-out" }, [], "mine", { state: "syncing" })).toEqual({
+    status: "Nothing read yet",
+    crumb: null,
+  });
 });
 
 it("keeps one row in the Tab order: the one last moved to", () => {
@@ -150,7 +170,7 @@ it("goes back from an item's parent to the item, then to the list", async () => 
 
 it("says each state of its own: reading, nothing yours, no sign-in", () => {
   show({ state: "syncing" });
-  expect(screen.getByText("Reading your work from Azure DevOps…")).toBeTruthy();
+  expect(screen.getByText("Reading your work items from Azure DevOps…")).toBeTruthy();
   cleanup();
   show(read([]));
   expect(screen.getByText("Nothing in Azure DevOps is yours right now.")).toBeTruthy();

@@ -155,9 +155,12 @@ walkthrough, the chapters), ending with `?`, which opens this list.
 | Keys | Does |
 | --- | --- |
 | ↵ | Open the work item |
+| ⇥ / ⇧⇥ | Step between My work and Threads |
+| N | Go to the next discussion that waits for you, in Threads |
+| PgUp / PgDn | Scroll the picked discussion, in Threads |
 | Esc | Leave the work item for what it was opened from |
 | D | Show or hide a work item's details, in a narrow window |
-| ⌘R | Read your work, or the open work item, from Azure DevOps again |
+| ⌘R | Read your work, your discussions or the open work item from Azure DevOps again |
 
 ## After Space
 

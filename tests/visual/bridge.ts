@@ -1,5 +1,6 @@
 import type {
   Definitions,
+  Discussions,
   Inbox,
   NewComment,
   PullIteration,
@@ -34,6 +35,8 @@ export type BridgeData = {
   inbox: Inbox;
   /** Your open work items; signed out when left out. */
   work?: Work;
+  /** The discussions that concern you; signed out without them. */
+  discussions?: Discussions;
   /** Work items as their pages show them, by number. */
   items?: Record<number, WorkItemDetails>;
   /** Reviewers' new comments on your own pull requests; none without it. */
@@ -310,7 +313,13 @@ export function installBridge(data: BridgeData): void {
       },
       readNow: refused,
     },
-    discussions: { onChange: () => () => {}, readNow: refused },
+    discussions: {
+      onChange: (fn) => {
+        fn(data.discussions ?? { state: "signed-out" });
+        return () => {};
+      },
+      readNow: refused,
+    },
     items: {
       known: async () => null,
       read: async ({ id }) => data.items?.[id] ?? refused(),

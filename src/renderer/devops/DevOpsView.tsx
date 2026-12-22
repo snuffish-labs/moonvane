@@ -1,17 +1,21 @@
 // DevOps (⇧⌘D, plan DO2): your open work items in Azure DevOps, by what they need from you (board my-work). Nothing
 // here writes to Azure DevOps; a row opens the item's page.
 
-import type { Work, WorkItemRow } from "@moonvane/azure-devops/protocol";
-import { useEffect, useRef, useState } from "react";
+import type { Discussions, Work, WorkItemRow } from "@moonvane/azure-devops/protocol";
+import { type KeyboardEvent as KeyPress, type ReactNode, useEffect, useRef, useState } from "react";
 import type { ItemsBridge } from "../../shared/ipc.js";
 import { Button } from "../../ui/components/Button.js";
 import { EmptyState } from "../../ui/components/EmptyState.js";
-import { modKey } from "../keys.js";
+import { Kbd } from "../../ui/components/Kbd.js";
+import { modKey, typing } from "../keys.js";
 import { type Column, GroupedList, ListGroup, ListRow } from "../list/ListGroup.js";
+import { stepTabs } from "../tabs.js";
 import { ageOf } from "../window/sessions.js";
-import { groupWork, headline, sprintOf } from "./groups.js";
+import { type DevOpsTab, groupWork, headline, sprintOf } from "./groups.js";
 import { type OpenItem, WorkItemPage } from "./item/WorkItemPage.js";
 import { TypeIcon } from "./TypeIcon.js";
+import { Threads } from "./threads/Threads.js";
+import { waitingCount } from "./threads/words.js";
 import "./devops.css";
 
 const mac = navigator.userAgent.includes("Macintosh");
@@ -31,19 +35,22 @@ function agoSince(iso: string, now: number): string {
   return age === "now" ? "just now" : `${age} ago`;
 }
 
-function readWhen(work: Work, now: number): string | null {
-  if (work.state === "signed-out") return null;
-  if (work.state === "syncing") return "reading…";
-  if (work.state === "failed") return "not read";
-  return `${work.error ? "read" : "synced"} ${agoSince(work.at, now)}`;
+/** What a tab shows, as it was last read. */
+type Read = Work | Discussions;
+
+function readWhen(read: Read, now: number): string | null {
+  if (read.state === "signed-out") return null;
+  if (read.state === "syncing") return "reading…";
+  if (read.state === "failed") return "not read";
+  return `${read.error ? "read" : "synced"} ${agoSince(read.at, now)}`;
 }
 
-function Head({ work, now }: { work: Work; now: number }) {
+function Head({ work, read, now }: { work: Work; read: Read; now: number }) {
   const last = work.state === "synced" ? work.items[0] : undefined;
   return (
     <header className="kd-work-head">
       <h1 className="kd-work-title">DevOps</h1>
-      <span className="kd-work-read">{readWhen(work, now)}</span>
+      <span className="kd-work-read">{readWhen(read, now)}</span>
       {last && (
         <a
           className="kd-button"
@@ -77,19 +84,21 @@ function Fix({ refused, onReadNow, onSignIn }: Actions & { refused: boolean }) {
 }
 
 /** Why the latest read failed, or an organization in it, over the items read before. */
-function ReadErrors({ work, ...actions }: Actions & { work: Extract<Work, { state: "synced" }> }) {
-  const errors = work.error
+function ReadErrors({ read, tab, ...actions }: Actions & { read: Read; tab: DevOpsTab }) {
+  if (read.state !== "synced") return null;
+  const [all, some] = tab === "mine" ? ["work", "of your items"] : ["discussions", "discussions"];
+  const errors = read.error
     ? [
         {
-          what: "Couldn't read your work again, so this is from before.",
-          error: work.error,
-          refused: work.signInRefused,
+          what: `Couldn't read your ${all} again, so this is from before.`,
+          error: read.error,
+          refused: read.signInRefused,
         },
       ]
-    : work.failures.map((f) => ({
+    : read.failures.map((f) => ({
         what: f.partial
-          ? `Left out some of your items in ${f.organization}.`
-          : `Couldn't read ${f.organization}, so its items are from before or missing.`,
+          ? `Left out some ${some} in ${f.organization}.`
+          : `Couldn't read ${f.organization}, so its ${tab === "mine" ? "items" : "discussions"} are from before or missing.`,
         error: f.error,
         refused: false,
       }));
@@ -104,10 +113,10 @@ function ReadErrors({ work, ...actions }: Actions & { work: Extract<Work, { stat
 }
 
 /** The rows' places while the first read is on its way; nothing moves. */
-function Reading() {
+function Reading({ what }: { what: string }) {
   return (
     <div className="kd-work-page">
-      <p className="kd-work-note">Reading your work from Azure DevOps…</p>
+      <p className="kd-work-note">Reading {what} from Azure DevOps…</p>
       {[2, 5].map((rows) => (
         <div key={rows} className="kd-work-bones" aria-hidden="true">
           {Array.from({ length: rows }, (_, i) => (
@@ -165,42 +174,53 @@ function MyWork(props: Rows & { items: readonly WorkItemRow[]; now: number }) {
   );
 }
 
-/** What the view shows for the read as it is now. */
-function Body({ work, now, rows, ...actions }: Actions & { work: Work; now: number; rows: Rows }) {
-  if (work.state === "signed-out")
+/** What a tab shows for its read as it is now: its page once there is something on it. */
+function Body(props: Actions & { read: Read; what: string; empty: string; children: ReactNode }) {
+  const { read, what, empty, children, ...actions } = props;
+  if (read.state === "signed-out")
     return (
-      <EmptyState scene="signed-out" line="Sign in to Azure DevOps to see your work items here.">
+      <EmptyState scene="signed-out" line={`Sign in to Azure DevOps to see ${what} here.`}>
         <Button variant="secondary" kbd={modKey(mac, ",")} onClick={() => actions.onSignIn()}>
           Open Settings
         </Button>
       </EmptyState>
     );
-  if (work.state === "syncing") return <Reading />;
-  if (work.state === "failed")
+  if (read.state === "syncing") return <Reading what={what} />;
+  if (read.state === "failed")
     return (
-      <EmptyState scene="signed-out" line={`Couldn't read your work, and nothing was read before. ${work.error}`}>
-        <Fix refused={work.signInRefused} {...actions} />
+      <EmptyState scene="signed-out" line={`Couldn't read ${what}, and nothing was read before. ${read.error}`}>
+        <Fix refused={read.signInRefused} {...actions} />
       </EmptyState>
     );
-  if (work.items.length === 0 && work.failures.length === 0)
-    return <EmptyState scene="calm" line="Nothing in Azure DevOps is yours right now." />;
-  return <MyWork items={work.items} now={now} {...rows} />;
+  if (read.items.length === 0 && read.failures.length === 0) return <EmptyState scene="calm" line={empty} />;
+  return children;
 }
+
+/** Focuses the row last moved to, or the view when it has none. */
+const toRow = (view: HTMLElement | null) => (view?.querySelector<HTMLElement>("[data-view-focus]") ?? view)?.focus();
+
+const TABS: readonly DevOpsTab[] = ["mine", "threads"];
+const TAB_NAMES: Record<DevOpsTab, string> = { mine: "My work", threads: "Threads" };
 
 export function DevOpsView(
   props: Actions & {
     work: Work;
+    discussions: Discussions;
     now: number;
     items: ItemsBridge;
+    tab: DevOpsTab;
+    onTab: (tab: DevOpsTab) => void;
     /** The item whose page shows in place of the list, last, after those it was opened from. */
     open: readonly OpenItem[];
     onOpen: (open: readonly OpenItem[]) => void;
   },
 ) {
-  const { work, now, items, open, onOpen, onReadNow, onSignIn } = props;
+  const { work, discussions, now, items, tab, onTab, open, onOpen, onReadNow, onSignIn } = props;
   const [picked, onPick] = useState<string | null>(null);
+  const [thread, onPickThread] = useState<string | null>(null);
   const item = open.at(-1);
-  const readable = work.state !== "signed-out";
+  const read = tab === "mine" ? work : discussions;
+  const readable = read.state !== "signed-out";
   // On the window: with no row to focus, the focus is outside this view. An open item has the key for itself.
   useEffect(() => {
     if (!readable || item) return;
@@ -212,43 +232,96 @@ export function DevOpsView(
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [readable, item, onReadNow]);
-  // The page that had focus is gone, so focus goes back to the row it was opened from.
+  // The page that had focus is gone, so focus goes back to the row it was opened from; so too for a tab stepped to,
+  // or to the view while the tab has no row, where the next ⇥ still reaches it.
   const view = useRef<HTMLElement>(null);
+  const [stepped, setStepped] = useState(0);
   const wasOpen = useRef(false);
   useEffect(() => {
-    if (wasOpen.current && !item) view.current?.querySelector<HTMLElement>("[data-view-focus]")?.focus();
+    if (wasOpen.current && !item) toRow(view.current);
     wasOpen.current = item !== undefined;
   }, [item]);
+  useEffect(() => {
+    if (stepped > 0) toRow(view.current);
+  }, [stepped]);
+  // The view itself has the focus while it has no row, so ⇥ works there too; the first row takes it over.
+  const hasRows = read.state === "synced" && read.items.length > 0;
+  useEffect(() => {
+    if (hasRows && document.activeElement === view.current) toRow(view.current);
+  }, [hasRows]);
+  const pickTab = (next: DevOpsTab) => {
+    onTab(next);
+    setStepped((n) => n + 1);
+  };
+  const onKeyDown = (e: KeyPress) => {
+    if (!typing(e.target)) stepTabs(e, TABS, tab, pickTab);
+  };
   const from = open.at(-2);
   if (item)
     return (
       <WorkItemPage
         key={`${item.organization}/${item.id}`}
         item={item}
-        from={from ? `#${from.id}` : "My work"}
+        from={from ? `#${from.id}` : TAB_NAMES[tab]}
         items={items}
         now={now}
         onBack={() => onOpen(open.slice(0, -1))}
         onOpen={(next) => onOpen([...open, next])}
       />
     );
+  const actions = { onReadNow, onSignIn };
+  const waits = waitingCount(discussions);
+  const counts = { mine: work.state === "synced" ? work.items.length : null, threads: waits > 0 ? waits : null };
+  const openRow = (next: OpenItem) => onOpen([next]);
   return (
-    <section ref={view} className="kd-work" aria-label="DevOps" tabIndex={-1}>
-      <Head work={work} now={now} />
-      <div className="kd-work-tabs" role="tablist" aria-label="DevOps">
-        <button type="button" role="tab" aria-selected="true">
-          My work{work.state === "synced" && `, ${work.items.length}`}
-        </button>
+    // biome-ignore lint/a11y/noStaticElementInteractions: ⇥ steps the tabs from anywhere in the view.
+    <section
+      ref={view}
+      className="kd-work"
+      aria-label="DevOps"
+      tabIndex={-1}
+      data-view-focus={hasRows ? undefined : ""}
+      onKeyDown={onKeyDown}
+    >
+      <Head work={work} read={read} now={now} />
+      <div className="kd-work-tabs">
+        <div role="tablist" aria-label="DevOps">
+          {TABS.map((t) => (
+            <button key={t} type="button" role="tab" aria-selected={t === tab} onClick={() => pickTab(t)}>
+              {TAB_NAMES[t]}
+              {counts[t] !== null && `, ${counts[t]}`}
+            </button>
+          ))}
+        </div>
+        <Kbd keys="⇥" />
       </div>
-      {work.state === "synced" && <ReadErrors work={work} onReadNow={onReadNow} onSignIn={onSignIn} />}
-      <div className="kd-work-main" role="tabpanel" aria-label="My work">
-        <Body
-          work={work}
-          now={now}
-          rows={{ picked, onPick, onOpen: (next) => onOpen([next]) }}
-          onReadNow={onReadNow}
-          onSignIn={onSignIn}
-        />
+      <ReadErrors read={read} tab={tab} {...actions} />
+      <div className="kd-work-main" role="tabpanel" aria-label={TAB_NAMES[tab]}>
+        {tab === "mine" ? (
+          <Body read={work} what="your work items" empty="Nothing in Azure DevOps is yours right now." {...actions}>
+            {work.state === "synced" && (
+              <MyWork items={work.items} now={now} picked={picked} onPick={onPick} onOpen={openRow} />
+            )}
+          </Body>
+        ) : (
+          <Body
+            read={discussions}
+            what="your discussions"
+            empty="No discussion mentions you, and none is on your items."
+            {...actions}
+          >
+            {discussions.state === "synced" && (
+              <Threads
+                threads={discussions.items}
+                now={now}
+                items={items}
+                picked={thread}
+                onPick={onPickThread}
+                onOpen={openRow}
+              />
+            )}
+          </Body>
+        )}
       </div>
     </section>
   );
