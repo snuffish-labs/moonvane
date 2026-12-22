@@ -88,6 +88,7 @@ import {
   pruneCheckouts,
   pullOfWorktree,
   pushFix,
+  readyToSolve,
   repairCheckouts,
   type Unpushed,
   unpushed,
@@ -991,6 +992,13 @@ export class AzureDevOps {
       return cwd;
     };
     return { pull, cwd: fixDir(this.clones, pull), checkout };
+  }
+
+  /** Your own pull request's branch made ready for its session to merge the target; the ref that has the target. */
+  async target(key: PullKey): Promise<string> {
+    const { pull, auth } = await this.yours(key);
+    if (!this.mayRead(pull)) throw new Error(NO_READING);
+    return readyToSolve(this.clones, pull, auth);
   }
 
   async fixState(key: PullKey) {

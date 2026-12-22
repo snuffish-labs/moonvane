@@ -1271,6 +1271,19 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
     data: listData,
   },
   {
+    board: "PL-yours",
+    keys: ["Meta+Shift+p"],
+    open: async (p) => {
+      await p
+        .getByRole("radiogroup", { name: "Show" })
+        .getByText(/^Yours/)
+        .click();
+      await p.getByRole("button", { name: "Account header: split layout" }).click();
+      await p.getByRole("button", { name: /^Draft answers/ }).waitFor();
+    },
+    data: listData,
+  },
+  {
     board: "PL-view",
     keys: ["Meta+Shift+p"],
     open: async (p) => {

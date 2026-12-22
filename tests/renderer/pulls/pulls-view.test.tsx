@@ -109,6 +109,8 @@ const view = (inbox: Inbox, onSignIn = vi.fn(), onTogether = vi.fn()) => {
     <PullsView
       merge={noMerge}
       onMergeFailed={() => undefined}
+      startStep={() => undefined}
+      starting={[]}
       onReviewing={() => undefined}
       inbox={inbox}
       now={NOW}
@@ -173,6 +175,8 @@ describe("the pull request inbox", () => {
     post: noPost,
     merge: noMerge,
     onMergeFailed: () => undefined,
+    startStep: () => undefined,
+    starting: [],
   });
 
   it("opens a pull request as its session, from Start review and from the palette", async () => {
@@ -211,6 +215,8 @@ describe("the pull request inbox", () => {
       post: noPost,
       merge: noMerge,
       onMergeFailed: () => undefined,
+      startStep: () => undefined,
+      starting: [],
     };
     render(
       <PullsView
@@ -654,6 +660,66 @@ describe("the pull request inbox", () => {
     expect(scrolled.mock.contexts).toEqual([screen.getByRole("button", { name: "Change 2" }).closest("li")]);
   });
 
+  describe("the next step on your own (PL7)", () => {
+    const stuck = (id: number, over: Partial<InboxPull>) => pull(id, "yours", { toWorkThrough: 0, ...over });
+    const conflict = stuck(4, { conflicts: true });
+    const show = (inbox: Inbox, starting: string[] = []) => {
+      const startStep = vi.fn();
+      render(<PullsView {...props()} inbox={inbox} startStep={startStep} starting={starting} />);
+      return { startStep };
+    };
+    const title = (name: string) => screen.getByRole("button", { name });
+    const rowOf = (name: string) => within(title(name).closest(".kd-list-row") as HTMLElement);
+
+    it("starts Claude on S and from the row's button", () => {
+      const { startStep } = show(synced([pull(1, "waiting"), conflict]));
+      act(() => title("Change 4").focus());
+      fireEvent.keyDown(title("Change 4"), { key: "s" });
+      expect(startStep).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ id: 4 }), "solve");
+      fireEvent.click(rowOf("Change 4").getByRole("button", { name: /^Solve with Claude/ }));
+      expect(startStep).toHaveBeenCalledTimes(2);
+    });
+
+    it("isn't asked twice while its session is on its way", () => {
+      const { startStep } = show(synced([pull(1, "waiting"), conflict]), ["contoso/4"]);
+      expect(rowOf("Change 4").getByText("Starting Claude…")).toBeTruthy();
+      act(() => title("Change 4").focus());
+      fireEvent.keyDown(title("Change 4"), { key: "s" });
+      expect(startStep).not.toHaveBeenCalled();
+    });
+
+    it("is the open row's main button, with the ways in beside it", () => {
+      const { startStep } = show(synced([stuck(4, { toWorkThrough: 2 })]));
+      const main = bodyOf("Change 4").getByRole("button", { name: /^Draft answers/ });
+      expect(main.dataset.variant).toBe("primary");
+      expect(bodyOf("Change 4").getByRole("button", { name: /^Work through comments/ }).dataset.variant).toBe(
+        "secondary",
+      );
+      fireEvent.click(main);
+      expect(startStep).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ id: 4 }), "answers");
+    });
+
+    it("does nothing on S on a row without a step: a teammate's, or one that waits for its reviewers", () => {
+      const { startStep } = show(synced([pull(1, "waiting"), pull(2, "waiting", { conflicts: true }), stuck(4, {})]));
+      for (const name of ["Change 1", "Change 2", "Change 4"]) {
+        act(() => title(name).focus());
+        fireEvent.keyDown(title(name), { key: "s" });
+      }
+      expect(startStep).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ["When you're online", { error: "No network", offline: true }],
+      ["When synced", { kept: true as const }],
+    ])("says %s in the button's place while Claude couldn't get at it", (words, more) => {
+      const { startStep } = show(synced([pull(1, "waiting"), conflict], more));
+      expect(rowOf("Change 4").getByText(words)).toBeTruthy();
+      act(() => title("Change 4").focus());
+      fireEvent.keyDown(title("Change 4"), { key: "s" });
+      expect(startStep).not.toHaveBeenCalled();
+    });
+  });
+
   describe("merging your own that is ready", () => {
     const ready = (over: Partial<InboxPull> = {}) =>
       pull(4, "yours", {
@@ -786,7 +852,7 @@ describe("the pull request inbox", () => {
     expect(screen.getByRole("region", { name: "Review !2" })).toBeTruthy();
   });
 
-  it("has one main button on an open row: the review, or your own comments while some are left", () => {
+  it("has one main button on an open row: the review, or what Claude does about what is in the way of yours", () => {
     const me = { author: { id: "me", name: "Sam K" }, askedAs: null };
     view(
       synced([
@@ -804,10 +870,14 @@ describe("the pull request inbox", () => {
     };
     expect(buttons("Change 1")).toEqual([["Start review↵", "primary"]]);
     expect(buttons("Change 2")).toEqual([
-      ["Work through comments↵", "primary"],
+      ["Draft answersS", "primary"],
+      ["Work through comments↵", "secondary"],
       ["Start review", "secondary"],
     ]);
-    expect(buttons("Change 3")).toEqual([["Start review↵", "primary"]]);
+    expect(buttons("Change 3")).toEqual([
+      ["Solve with ClaudeS", "primary"],
+      ["Start review↵", "secondary"],
+    ]);
   });
 
   it("keeps the same one open when a sync puts another first", () => {
@@ -1080,6 +1150,8 @@ describe("the pull request inbox", () => {
       <PullsView
         merge={noMerge}
         onMergeFailed={() => undefined}
+        startStep={() => undefined}
+        starting={[]}
         onReviewing={() => undefined}
         inbox={inbox}
         now={NOW}
@@ -1118,6 +1190,8 @@ describe("the pull request inbox", () => {
       <PullsView
         merge={noMerge}
         onMergeFailed={() => undefined}
+        startStep={() => undefined}
+        starting={[]}
         onReviewing={() => undefined}
         inbox={synced([pull(1, "waiting"), pull(2, "waiting")])}
         now={NOW}
@@ -1139,6 +1213,8 @@ describe("the pull request inbox", () => {
       <PullsView
         merge={noMerge}
         onMergeFailed={() => undefined}
+        startStep={() => undefined}
+        starting={[]}
         onReviewing={() => undefined}
         inbox={synced([pull(1, "waiting"), pull(2, "waiting", { head: "def" })])}
         now={NOW}
@@ -1182,6 +1258,8 @@ describe("the pull request inbox", () => {
       <PullsView
         merge={noMerge}
         onMergeFailed={() => undefined}
+        startStep={() => undefined}
+        starting={[]}
         onReviewing={() => undefined}
         inbox={inbox(null)}
         now={NOW}
@@ -1207,6 +1285,8 @@ describe("the pull request inbox", () => {
         <PullsView
           merge={noMerge}
           onMergeFailed={() => undefined}
+          startStep={() => undefined}
+          starting={[]}
           onReviewing={() => undefined}
           inbox={inbox(firstRead)}
           now={NOW}
@@ -1256,6 +1336,8 @@ describe("the pull request inbox", () => {
       <PullsView
         merge={noMerge}
         onMergeFailed={() => undefined}
+        startStep={() => undefined}
+        starting={[]}
         onReviewing={() => undefined}
         inbox={synced([pull(1, "waiting", { firstRead })])}
         now={NOW}
@@ -1305,6 +1387,8 @@ describe("the pull request inbox", () => {
       <PullsView
         merge={noMerge}
         onMergeFailed={() => undefined}
+        startStep={() => undefined}
+        starting={[]}
         onReviewing={() => undefined}
         inbox={synced([pull(1, "waiting")])}
         now={NOW}
@@ -1369,6 +1453,8 @@ describe("the pull request inbox", () => {
       <PullsView
         merge={noMerge}
         onMergeFailed={() => undefined}
+        startStep={() => undefined}
+        starting={[]}
         onReviewing={() => undefined}
         inbox={synced([pull(1, "waiting", { firstRead })])}
         now={NOW}
@@ -1461,6 +1547,8 @@ describe("the pull request inbox", () => {
       <PullsView
         merge={noMerge}
         onMergeFailed={() => undefined}
+        startStep={() => undefined}
+        starting={[]}
         onReviewing={() => undefined}
         inbox={synced([pull(id, "waiting", { firstRead: read })])}
         now={NOW}
@@ -1513,6 +1601,8 @@ describe("the pull request inbox", () => {
         <PullsView
           merge={noMerge}
           onMergeFailed={() => undefined}
+          startStep={() => undefined}
+          starting={[]}
           onReviewing={() => undefined}
           inbox={synced([pull(43, "waiting"), pull(44, "waiting")])}
           now={NOW}
@@ -1587,6 +1677,8 @@ describe("the pull request inbox", () => {
       <PullsView
         merge={noMerge}
         onMergeFailed={() => undefined}
+        startStep={() => undefined}
+        starting={[]}
         onReviewing={() => undefined}
         inbox={synced([pull(43, "updated", { firstRead })])}
         now={NOW}
@@ -1651,6 +1743,8 @@ describe("the pull request inbox", () => {
       <PullsView
         merge={noMerge}
         onMergeFailed={() => undefined}
+        startStep={() => undefined}
+        starting={[]}
         onReviewing={() => undefined}
         inbox={synced([pull(7, "waiting", { firstRead })])}
         now={NOW}
@@ -1770,6 +1864,8 @@ describe("the pull request inbox", () => {
       <PullsView
         merge={noMerge}
         onMergeFailed={() => undefined}
+        startStep={() => undefined}
+        starting={[]}
         onReviewing={() => undefined}
         inbox={synced([pull(7, "waiting", { firstRead })])}
         now={NOW}
@@ -1850,6 +1946,8 @@ describe("the pull request inbox", () => {
         <PullsView
           merge={noMerge}
           onMergeFailed={() => undefined}
+          startStep={() => undefined}
+          starting={[]}
           onReviewing={() => undefined}
           inbox={synced([pull(7, "waiting")])}
           now={NOW}
@@ -1894,6 +1992,8 @@ describe("the pull request inbox", () => {
       <PullsView
         merge={noMerge}
         onMergeFailed={() => undefined}
+        startStep={() => undefined}
+        starting={[]}
         onReviewing={onReviewing}
         inbox={synced([pull(759, "waiting", { firstRead })])}
         now={NOW}
@@ -1978,6 +2078,8 @@ describe("the pull request inbox", () => {
       <PullsView
         merge={noMerge}
         onMergeFailed={() => undefined}
+        startStep={() => undefined}
+        starting={[]}
         onReviewing={onBack}
         inbox={synced([pull(760, "waiting")])}
         now={NOW}
@@ -2017,6 +2119,8 @@ describe("the pull request inbox", () => {
       <PullsView
         merge={noMerge}
         onMergeFailed={() => undefined}
+        startStep={() => undefined}
+        starting={[]}
         onReviewing={() => undefined}
         inbox={synced([pull(1, "waiting", { firstRead })])}
         now={NOW}
@@ -2067,6 +2171,8 @@ describe("the pull request inbox", () => {
       <PullsView
         merge={noMerge}
         onMergeFailed={() => undefined}
+        startStep={() => undefined}
+        starting={[]}
         onReviewing={() => undefined}
         inbox={synced([pull(1, "waiting")])}
         now={NOW}
@@ -2129,6 +2235,8 @@ describe("the pull request inbox", () => {
       <PullsView
         merge={noMerge}
         onMergeFailed={() => undefined}
+        startStep={() => undefined}
+        starting={[]}
         onReviewing={() => undefined}
         inbox={synced([pull(1, "waiting")])}
         now={NOW}
@@ -2204,6 +2312,8 @@ describe("the pull request inbox", () => {
       <PullsView
         merge={noMerge}
         onMergeFailed={() => undefined}
+        startStep={() => undefined}
+        starting={[]}
         onReviewing={() => undefined}
         inbox={synced([pull(1, "waiting")])}
         now={NOW}
@@ -2258,6 +2368,8 @@ describe("the pull request inbox", () => {
       <PullsView
         merge={noMerge}
         onMergeFailed={() => undefined}
+        startStep={() => undefined}
+        starting={[]}
         onReviewing={() => undefined}
         inbox={synced([pull(1, "waiting")])}
         now={NOW}
@@ -2339,6 +2451,8 @@ describe("the pull request inbox", () => {
       <PullsView
         merge={noMerge}
         onMergeFailed={() => undefined}
+        startStep={() => undefined}
+        starting={[]}
         onReviewing={() => undefined}
         inbox={synced([pull(1, "updated")])}
         now={NOW}
@@ -2429,6 +2543,8 @@ describe("the pull request inbox", () => {
       <PullsView
         merge={noMerge}
         onMergeFailed={() => undefined}
+        startStep={() => undefined}
+        starting={[]}
         onReviewing={() => undefined}
         inbox={synced([pull(1, "updated")])}
         now={NOW}
@@ -2504,6 +2620,8 @@ describe("the pull request inbox", () => {
       <PullsView
         merge={noMerge}
         onMergeFailed={() => undefined}
+        startStep={() => undefined}
+        starting={[]}
         onReviewing={() => undefined}
         inbox={synced([pull(1, "waiting", { firstRead, about })])}
         now={NOW}
@@ -2563,6 +2681,8 @@ describe("the pull request inbox", () => {
       <PullsView
         merge={noMerge}
         onMergeFailed={() => undefined}
+        startStep={() => undefined}
+        starting={[]}
         onReviewing={() => undefined}
         inbox={synced([pull(21, "waiting", { firstRead })])}
         now={NOW}
@@ -2639,6 +2759,8 @@ describe("the pull request inbox", () => {
       <PullsView
         merge={noMerge}
         onMergeFailed={() => undefined}
+        startStep={() => undefined}
+        starting={[]}
         onReviewing={() => undefined}
         inbox={synced([pull(99, "waiting", { firstRead })])}
         now={NOW}
@@ -2692,6 +2814,8 @@ describe("the pull request inbox", () => {
       <PullsView
         merge={noMerge}
         onMergeFailed={() => undefined}
+        startStep={() => undefined}
+        starting={[]}
         onReviewing={onReviewing}
         inbox={synced([pull(1, "waiting", { firstRead })])}
         now={NOW}
@@ -2761,6 +2885,8 @@ describe("the pull request inbox", () => {
       <PullsView
         merge={noMerge}
         onMergeFailed={() => undefined}
+        startStep={() => undefined}
+        starting={[]}
         onReviewing={() => undefined}
         inbox={synced([pull(1, "waiting")])}
         now={NOW}
@@ -2853,6 +2979,8 @@ describe("the pull request inbox", () => {
         <PullsView
           merge={noMerge}
           onMergeFailed={() => undefined}
+          startStep={() => undefined}
+          starting={[]}
           onReviewing={() => undefined}
           inbox={synced([pull(1, "waiting")])}
           now={NOW}
@@ -2930,6 +3058,8 @@ describe("the pull request inbox", () => {
       <PullsView
         merge={noMerge}
         onMergeFailed={() => undefined}
+        startStep={() => undefined}
+        starting={[]}
         onReviewing={() => undefined}
         inbox={synced([pull(1, "waiting")])}
         now={NOW}
@@ -2954,6 +3084,8 @@ describe("the pull request inbox", () => {
       <PullsView
         merge={noMerge}
         onMergeFailed={() => undefined}
+        startStep={() => undefined}
+        starting={[]}
         onReviewing={() => undefined}
         inbox={synced([pull(3, "waiting")])}
         now={NOW}
@@ -2976,6 +3108,8 @@ describe("the pull request inbox", () => {
       <PullsView
         merge={noMerge}
         onMergeFailed={() => undefined}
+        startStep={() => undefined}
+        starting={[]}
         onReviewing={() => undefined}
         inbox={synced([pull(3, "waiting"), pull(1, "waiting")])}
         now={NOW}
@@ -3010,6 +3144,8 @@ describe("the pull request inbox", () => {
       <PullsView
         merge={noMerge}
         onMergeFailed={() => undefined}
+        startStep={() => undefined}
+        starting={[]}
         onReviewing={() => undefined}
         inbox={synced([pull(1, "waiting")])}
         now={NOW}
@@ -3051,6 +3187,8 @@ describe("the pull request inbox", () => {
       <PullsView
         merge={noMerge}
         onMergeFailed={() => undefined}
+        startStep={() => undefined}
+        starting={[]}
         onReviewing={() => undefined}
         inbox={synced([pull(1, "waiting")])}
         now={NOW}
@@ -3111,6 +3249,8 @@ describe("the pull request inbox", () => {
       post: noPost,
       merge: noMerge,
       onMergeFailed: () => undefined,
+      startStep: () => undefined,
+      starting: [],
       yours: noYours,
       open: null,
       onOpened: () => undefined,
@@ -3151,6 +3291,8 @@ describe("the pull request inbox", () => {
       <PullsView
         merge={noMerge}
         onMergeFailed={() => undefined}
+        startStep={() => undefined}
+        starting={[]}
         onReviewing={() => undefined}
         inbox={synced([pull(17, "waiting")])}
         now={NOW}
@@ -3185,6 +3327,8 @@ describe("the pull request inbox", () => {
       <PullsView
         merge={noMerge}
         onMergeFailed={() => undefined}
+        startStep={() => undefined}
+        starting={[]}
         onReviewing={() => undefined}
         inbox={synced([pull(1, "waiting")], { at })}
         now={NOW}
@@ -3218,6 +3362,8 @@ describe("the pull request inbox", () => {
       <PullsView
         merge={noMerge}
         onMergeFailed={() => undefined}
+        startStep={() => undefined}
+        starting={[]}
         onReviewing={() => undefined}
         inbox={synced([pull(1, "waiting")])}
         now={NOW}
@@ -3246,6 +3392,8 @@ describe("the pull request inbox", () => {
       <PullsView
         merge={noMerge}
         onMergeFailed={() => undefined}
+        startStep={() => undefined}
+        starting={[]}
         onReviewing={() => undefined}
         inbox={synced([pull(1, "waiting")])}
         now={NOW}
@@ -3306,6 +3454,8 @@ describe("the pull request inbox", () => {
       <PullsView
         merge={noMerge}
         onMergeFailed={() => undefined}
+        startStep={() => undefined}
+        starting={[]}
         onReviewing={() => undefined}
         inbox={inbox}
         now={NOW}
@@ -3381,6 +3531,8 @@ describe("the pull request inbox", () => {
       <PullsView
         merge={noMerge}
         onMergeFailed={() => undefined}
+        startStep={() => undefined}
+        starting={[]}
         onReviewing={() => undefined}
         inbox={synced([pull(33, "waiting", { firstRead: { state: "read", read } })])}
         now={NOW}
@@ -3459,6 +3611,8 @@ describe("the pull request inbox", () => {
       <PullsView
         merge={noMerge}
         onMergeFailed={() => undefined}
+        startStep={() => undefined}
+        starting={[]}
         onReviewing={() => undefined}
         inbox={synced([pull(33, "waiting", { firstRead: { state: "read", read } })])}
         now={NOW}
@@ -3538,6 +3692,8 @@ describe("the pull request inbox", () => {
       <PullsView
         merge={noMerge}
         onMergeFailed={() => undefined}
+        startStep={() => undefined}
+        starting={[]}
         onReviewing={() => undefined}
         inbox={synced([pull(32, "waiting", { firstRead: { state: "read", read } })])}
         now={NOW}
@@ -3571,6 +3727,8 @@ describe("the pull request inbox", () => {
       <PullsView
         merge={noMerge}
         onMergeFailed={() => undefined}
+        startStep={() => undefined}
+        starting={[]}
         onReviewing={() => undefined}
         inbox={synced([pull(5, "waiting")])}
         now={NOW}
@@ -3608,6 +3766,8 @@ describe("the pull request inbox", () => {
       post: noPost,
       merge: noMerge,
       onMergeFailed: () => undefined,
+      startStep: () => undefined,
+      starting: [],
       yours: noYours,
       open: null,
       onOpened: () => undefined,
@@ -3652,6 +3812,8 @@ describe("the pull request inbox", () => {
       <PullsView
         merge={noMerge}
         onMergeFailed={() => undefined}
+        startStep={() => undefined}
+        starting={[]}
         onReviewing={onReviewing}
         inbox={synced([pull(1201, "waiting")])}
         now={NOW}
@@ -3696,6 +3858,8 @@ describe("the pull request inbox", () => {
       <PullsView
         merge={noMerge}
         onMergeFailed={() => undefined}
+        startStep={() => undefined}
+        starting={[]}
         onReviewing={() => undefined}
         inbox={synced([pull(1, "waiting")])}
         now={NOW}
@@ -3729,6 +3893,8 @@ describe("posting a review", () => {
       <PullsView
         merge={noMerge}
         onMergeFailed={() => undefined}
+        startStep={() => undefined}
+        starting={[]}
         onReviewing={() => undefined}
         inbox={synced([pull(1, "waiting")])}
         now={NOW}
@@ -3853,6 +4019,8 @@ describe("posting a review", () => {
       <PullsView
         merge={noMerge}
         onMergeFailed={() => undefined}
+        startStep={() => undefined}
+        starting={[]}
         onReviewing={() => undefined}
         inbox={synced([pull(1, "waiting")])}
         now={NOW}
@@ -3910,6 +4078,8 @@ describe("posting a review", () => {
       <PullsView
         merge={noMerge}
         onMergeFailed={() => undefined}
+        startStep={() => undefined}
+        starting={[]}
         onReviewing={() => undefined}
         inbox={synced([pull(1, "waiting")])}
         now={NOW}
@@ -3981,6 +4151,8 @@ describe("posting a review", () => {
       <PullsView
         merge={noMerge}
         onMergeFailed={() => undefined}
+        startStep={() => undefined}
+        starting={[]}
         onReviewing={() => undefined}
         inbox={synced([pull(8, "waiting")])}
         now={NOW}
@@ -4049,10 +4221,11 @@ describe("a pull request row's menu", () => {
     expect(item("Start review").textContent).toBe("Start review↵");
   });
 
-  it("offers Work through comments for your own pull request, with Start review beside it", async () => {
+  it("offers the next step and Work through comments for your own pull request, with Start review beside it", async () => {
     view(synced([pull(4, "yours", { toWorkThrough: 2 })]));
     rightClick(rowOf(4) as Element);
     expect(screen.getAllByRole("menuitem").map((i) => i.textContent)).toEqual([
+      "Draft answersS",
       "Work through comments↵",
       "Start review",
     ]);
@@ -4083,6 +4256,8 @@ describe("a pull request row's menu", () => {
         <PullsView
           merge={noMerge}
           onMergeFailed={() => undefined}
+          startStep={() => undefined}
+          starting={[]}
           onReviewing={() => undefined}
           inbox={synced([pull(10, "waiting")])}
           now={NOW}
@@ -4168,6 +4343,8 @@ describe("going to a file, symbol or line of a review with ⌘P (RX8)", () => {
       <PullsView
         merge={noMerge}
         onMergeFailed={() => undefined}
+        startStep={() => undefined}
+        starting={[]}
         onReviewing={() => undefined}
         inbox={synced([pull(801, "waiting", { firstRead })])}
         now={NOW}
@@ -4333,6 +4510,8 @@ describe("moving through a review by motions (RX13)", () => {
       <PullsView
         merge={noMerge}
         onMergeFailed={() => undefined}
+        startStep={() => undefined}
+        starting={[]}
         onReviewing={onReviewing}
         inbox={synced([pull(1301, "waiting", { firstRead })])}
         now={NOW}
@@ -4494,6 +4673,8 @@ describe("peeking at a definition (RX18)", () => {
       <PullsView
         merge={noMerge}
         onMergeFailed={() => undefined}
+        startStep={() => undefined}
+        starting={[]}
         onReviewing={onReviewing}
         inbox={synced([pull(1801, "waiting")])}
         now={NOW}

@@ -74,6 +74,8 @@ import { pullsCount, pullsWords, type Reviewing } from "./pulls/count.js";
 import { onDrafts } from "./pulls/drafts.js";
 import { forget, spent } from "./pulls/ended.js";
 import { fixMessage } from "./pulls/fix-message.js";
+import { keyOf } from "./pulls/next.js";
+import type { OwnStep } from "./pulls/own-step.js";
 import type { OpenAt } from "./pulls/PullsView.js";
 import { samePull } from "./pulls/same-pull.js";
 import { useTogether } from "./pulls/together.js";
@@ -1066,6 +1068,41 @@ async function openOwn(
   }
 }
 
+/**
+ * The next step on your own pull request, from the list (plan PL7): its session shows at once, and is told when what
+ * Claude can't get by itself has been read.
+ */
+async function tellStep(
+  pull: InboxPull,
+  step: OwnStep,
+  views: SessionViews,
+  showChat: (session: string) => void,
+  notice: (text: string) => void,
+): Promise<void> {
+  try {
+    const id = await ownSession(pull);
+    if (id === null) throw new Error(`Settings › Accounts has Claude read no code in ${pull.repository}`);
+    showChat(id);
+    const { stepMessage } = await import("./pulls/own-step.js");
+    await views.sendWhenRunning(id, await stepMessage(pull, step, bridge().pulls));
+  } catch (err) {
+    notice(`Claude wasn't asked about !${pull.id}: ${errorText(err)}`);
+  }
+}
+
+/** `starting`: the pull requests whose session wasn't told yet, by key; it is kept here since the list has gone by then. */
+function useStartStep(views: SessionViews, showChat: (session: string) => void, notice: (text: string) => void) {
+  const [starting, setStarting] = useState<readonly string[]>([]);
+  const startStep = (pull: InboxPull, step: OwnStep) => {
+    const key = keyOf(pull);
+    setStarting((all) => [...all, key]);
+    void tellStep(pull, step, views, showChat, notice).finally(() =>
+      setStarting((all) => all.filter((k) => k !== key)),
+    );
+  };
+  return { starting, startStep };
+}
+
 /** What the author view of your own pull request does: a fix goes to its session, which `showChat` then shows. */
 function yoursActions(
   views: SessionViews,
@@ -1526,6 +1563,7 @@ function App({ views }: { views: SessionViews }) {
     setReviewing(false);
     setPicked(id);
   };
+  const steps = useStartStep(views, showChat, setNotice);
   const yours = yoursActions(views, sessions, showChat, setNotice);
   const openPullSession = (pull: InboxPull, at: OpenAt) => {
     if (pull.group !== "yours") return startReview(pull, sessions, setPicked, setNotice);
@@ -1661,6 +1699,7 @@ function App({ views }: { views: SessionViews }) {
               merge={merge}
               onMergeFailed={setNotice}
               startReview={openPullSession}
+              {...steps}
               row={pullRow}
               open={openPull}
               onOpened={() => setOpenPull(null)}

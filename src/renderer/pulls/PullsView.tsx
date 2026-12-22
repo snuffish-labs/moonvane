@@ -25,12 +25,14 @@ import type { Reviewing } from "./count.js";
 import { findLead } from "./find.js";
 import { leadOf } from "./lead.js";
 import { MergeDialog, type MergePull } from "./MergeDialog.js";
+import { type NextStep, StepInRow } from "./NextStep.js";
 import { byNext, keyOf, type NextPull } from "./next.js";
+import { type OwnStep, STEPS, stepOf } from "./own-step.js";
 import { opensAuthorView, PullBody, PullPanel } from "./PullDetail.js";
 import { PullList } from "./PullList.js";
 import { PullReview } from "./PullReview.js";
 import { type PullLines, TABS, usePullLines } from "./pull-lines.js";
-import { MergeStep, mergeOf, type OnMerge, sentKey } from "./ready.js";
+import { mergeOf, sentKey } from "./ready.js";
 import { SyncState } from "./SyncState.js";
 import { syncWords } from "./sync-words.js";
 import { LeftOut, ViewMenu } from "./ViewMenu.js";
@@ -44,6 +46,7 @@ const FOOT: readonly [keys: readonly string[], what: string][] = [
   [["L", "H"], "open, close here"],
   [["↵"], "review"],
   [["N"], "next to review"],
+  [["S"], "start with Claude"],
   [["⇥"], "switch list"],
   [["V"], "group, sort, filter"],
   [["/"], "find"],
@@ -65,14 +68,23 @@ const FIND_FOOT: typeof FOOT = [
 const FAILED_FOOT: typeof FOOT = [[["R"], "try again"]];
 
 /** The group of board B1 for a row: what the open row's primary button and its Start review beside it do. */
-function rowMenu(pull: InboxPull, picked: boolean, act: { onReview: () => void; onSelfReview: () => void }) {
+function rowMenu(
+  pull: InboxPull,
+  picked: boolean,
+  act: { onReview: () => void; onSelfReview: () => void; step: NextStep },
+) {
   // Enter starts the review of the picked row only; a right-click doesn't pick.
   const first: MenuAction = {
     label: opensAuthorView(pull) ? "Work through comments" : "Start review",
     ...(picked ? { keys: "↵" } : {}),
     onSelect: act.onReview,
   };
-  return [[first, ...(opensAuthorView(pull) ? [{ label: "Start review", onSelect: act.onSelfReview }] : [])]];
+  const { step } = act;
+  const next =
+    step !== null && typeof step !== "string"
+      ? [{ label: step.label, ...(picked ? { keys: step.kbd } : {}), onSelect: step.run }]
+      : [];
+  return [[...next, first, ...(opensAuthorView(pull) ? [{ label: "Start review", onSelect: act.onSelfReview }] : [])]];
 }
 
 /** What asks for Claude's first read of the review's pull request: a sync reads a teammate's, the review your own. */
@@ -247,9 +259,24 @@ function InboxList(props: {
   onTogether: (pulls: InboxPull[]) => void;
   merge: Merge;
   onMergeFailed: (why: string) => void;
+  startStep: (pull: InboxPull, step: OwnStep) => void;
+  starting: readonly string[];
 }) {
-  const { inbox, now, list, lines, onSignIn, onSyncNow, onReview, onSelfReview, onTogether, merge, onMergeFailed } =
-    props;
+  const {
+    inbox,
+    now,
+    list,
+    lines,
+    onSignIn,
+    onSyncNow,
+    onReview,
+    onSelfReview,
+    onTogether,
+    merge,
+    onMergeFailed,
+    startStep,
+    starting,
+  } = props;
   const { all, listed, find, viewing, at, opened, wide } = lines;
   const finding = find.words.length > 0;
   const foot = footOf(inbox, lines);
@@ -266,18 +293,33 @@ function InboxList(props: {
   const [merging, setMerging] = useState<MergePull | null>(null);
   // Azure DevOps has these: the list shows them until a sync drops them.
   const [sent, setSent] = useState<readonly string[]>([]);
-  const onMergeOf = (e: NextPull): OnMerge => {
+  const claudeStep = (e: NextPull): NextStep => {
+    const step = stepOf(e);
+    if (!step) return null;
+    if (inbox.state !== "synced" || inbox.kept) return "When synced";
+    if (inbox.offline) return "When you're online";
+    const key = keyOf(e.pull);
+    if (starting.includes(key)) return "Starting Claude…";
+    const run = () => {
+      onPick(key);
+      startStep(e.pull, step);
+    };
+    return { ...STEPS[step], kbd: "S", run };
+  };
+  const nextStep = (e: NextPull): NextStep => {
     const ready = mergeOf(e, inbox, sent);
-    if (ready === null || typeof ready === "string") return ready;
-    return () => {
+    if (ready === null) return claudeStep(e);
+    if (typeof ready === "string") return ready;
+    const run = () => {
       onPick(keyOf(e.pull));
       setMerging(ready);
     };
+    return { label: "Merge…", kbd: "M", note: "Asks before it merges.", run };
   };
   const acts = (e: NextPull) => ({
     onReview: () => onReview(e.pull),
     onSelfReview: () => onSelfReview(e.pull),
-    onMerge: onMergeOf(e),
+    step: nextStep(e),
   });
   useEffect(() => {
     if (!focused.current || focused.current.isConnected || document.activeElement !== document.body) return;
@@ -294,11 +336,11 @@ function InboxList(props: {
       onKeyDown={(e) => {
         if (all.length === 0) return;
         const entry = listed.find((x) => isPicked(x.pull));
-        const onMerge = entry ? onMergeOf(entry) : null;
+        const step = entry ? nextStep(entry) : null;
         lines.onKeyDown(e, {
           review: onReview,
           together: onTogether,
-          merge: typeof onMerge === "function" ? onMerge : null,
+          step: typeof step === "string" ? null : step,
         });
       }}
     >
@@ -332,8 +374,8 @@ function InboxList(props: {
             body={(e) => <PullBody entry={e} picked={isPicked(e.pull)} {...acts(e)} />}
             // Once it is open, its body has the button.
             step={(e) => {
-              const onMerge = onMergeOf(e);
-              return onMerge && (wide || keyOf(e.pull) !== opened) ? <MergeStep onMerge={onMerge} /> : null;
+              const step = nextStep(e);
+              return step && (wide || keyOf(e.pull) !== opened) ? <StepInRow step={step} /> : null;
             }}
             menu={(e) => rowMenu(e.pull, isPicked(e.pull), acts(e))}
           >
@@ -381,6 +423,8 @@ export function PullsView({
   post,
   merge,
   onMergeFailed,
+  startStep,
+  starting,
   yours,
   startReview,
   row = null,
@@ -440,6 +484,10 @@ export function PullsView({
   merge: Merge;
   /** Why a merge failed, when this view was left before Azure DevOps answered. */
   onMergeFailed: (why: string) => void;
+  /** Has Claude start on what is in the way of your own pull request, in its session. */
+  startStep: (pull: InboxPull, step: OwnStep) => void;
+  /** Those whose session wasn't told yet, by key: until then a second press would ask twice. */
+  starting: readonly string[];
   /** Settings › Vim's Wrap at the ends, for the review's motions. */
   wrap?: boolean;
 }) {
@@ -547,6 +595,8 @@ export function PullsView({
       onSelfReview={(p) => show(p, { asReviewer: true, thread: null })}
       merge={merge}
       onMergeFailed={onMergeFailed}
+      startStep={startStep}
+      starting={starting}
     />
   );
 }

@@ -1,0 +1,109 @@
+import type { InboxPull, PullThread } from "@moonvane/azure-devops/protocol";
+import { describe, expect, it } from "vitest";
+import { byNext } from "../../../src/renderer/pulls/next.js";
+import { type OwnStep, stepMessage, stepOf } from "../../../src/renderer/pulls/own-step.js";
+
+const NOW = Date.parse("2026-12-16T12:00:00Z");
+
+const pull = (over: Partial<InboxPull> = {}): InboxPull => ({
+  organization: "contoso",
+  project: "Shop",
+  projectId: "p",
+  repository: "web",
+  repositoryId: "r",
+  id: 7,
+  title: "Keep the cart",
+  author: { id: "me", name: "Sam K" },
+  created: "2026-12-14T12:00:00Z",
+  draft: false,
+  source: "feature/cart",
+  target: "main",
+  head: "abc",
+  conflicts: false,
+  comments: { open: 0, yours: { answered: 0, all: 0 } },
+  reviewers: [{ id: "anna", name: "Anna L", vote: 0, required: false }],
+  stats: { files: 1, added: 1, removed: 0 },
+  tags: [],
+  about: { description: "", workItems: [], titlesError: null },
+  checks: { build: "none", policies: { passed: 0, required: 0 }, list: [] },
+  url: "https://dev.azure.com/contoso/Shop/_git/web/pullrequest/7",
+  me: "me",
+  askedAs: null,
+  group: "yours",
+  firstRead: null,
+  toWorkThrough: 0,
+  ...over,
+});
+const failed = pull({
+  checks: {
+    build: "failed",
+    policies: { passed: 0, required: 1 },
+    list: [{ id: "ci", name: "web-ci", about: "build", state: "failed", blocking: true }],
+  },
+});
+const thread = (id: number, author: string, text: string, over: Partial<PullThread> = {}): PullThread => ({
+  id,
+  status: "active",
+  path: "src/cart.ts",
+  line: 12,
+  removed: false,
+  from: 12,
+  iteration: null,
+  comments: [{ id: 1, author, text, published: "2026-12-15T12:00:00Z" }],
+  ...over,
+});
+
+const stepFor = (p: InboxPull) => byNext([p], NOW).map(stepOf)[0];
+const told = (p: InboxPull, step: OwnStep, threads: PullThread[] = []) =>
+  stepMessage(p, step, {
+    target: () => Promise.resolve("refs/kladler/targets/7"),
+    threads: () => Promise.resolve(threads),
+  });
+
+describe("what Claude can do about your own pull request", () => {
+  it("is about the first thing in its way, and nothing a person has to do", () => {
+    expect(stepFor(pull({ conflicts: true, toWorkThrough: 2 }))).toBe("solve");
+    expect(stepFor(failed)).toBe("cause");
+    expect(stepFor(pull({ toWorkThrough: 2 }))).toBe("answers");
+    expect(stepFor(pull({ reviewers: [] }))).toBeNull();
+    expect(stepFor(pull())).toBeNull();
+    expect(stepFor(pull({ conflicts: true, draft: true }))).toBe("solve");
+  });
+
+  it("is nothing on a teammate's, whose branch isn't yours", () => {
+    expect(stepFor(pull({ group: "waiting", askedAs: "me", source: "renovate/x", conflicts: true }))).toBeNull();
+  });
+});
+
+describe("what Claude is told", () => {
+  it("merges the target from where it was fetched, and leaves the push to you", async () => {
+    const text = await told(pull({ conflicts: true }), "solve");
+    expect(text).toContain('!7 "Keep the cart" (feature/cart → main) conflicts with main');
+    expect(text).toContain("`refs/kladler/targets/7`");
+    expect(text).toContain("Don't push");
+  });
+
+  it("names the build that failed and where its log is, and asks before a change", async () => {
+    const text = await told(failed, "cause");
+    expect(text).toContain('The build "web-ci" failed');
+    expect(text).toContain("https://dev.azure.com/contoso/Shop/_git/web/pullrequest/7");
+    expect(text).toContain("before you change anything");
+    expect(text).toContain("Don't push");
+  });
+
+  it("quotes the reviewers' open threads, not settled ones or your own notes, and sends nothing", async () => {
+    const text = await told(pull({ toWorkThrough: 1 }), "answers", [
+      thread(1, "Anna L", "Why is the name read twice?"),
+      thread(2, "Anna L", "Typo", { status: "fixed" }),
+      thread(3, "Sam K", "Look here first"),
+    ]);
+    expect(text).toContain("Anna L on src/cart.ts, line 12:\n> Why is the name read twice?");
+    expect(text).not.toContain("Typo");
+    expect(text).not.toContain("Look here first");
+    expect(text).toContain("don't write in Azure DevOps");
+  });
+
+  it("asks nothing when the comments were settled since the list was read", async () => {
+    await expect(told(pull({ toWorkThrough: 1 }), "answers", [])).rejects.toThrow("waits for an answer any more");
+  });
+});

@@ -714,6 +714,8 @@ function WindowSample() {
             iterations={() => Promise.resolve([])}
             merge={() => Promise.reject(new Error("no merge in the gallery"))}
             onMergeFailed={() => undefined}
+            startStep={() => undefined}
+            starting={[]}
             open={null}
             onOpened={() => undefined}
             yours={{

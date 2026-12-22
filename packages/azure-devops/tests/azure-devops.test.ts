@@ -180,6 +180,7 @@ const yoursOnly = (d: AzureDevOps, key: PullKey) => ({
   reReview: () => d.reReview(key, "Another look?"),
   fixState: () => d.fixState(key),
   push: () => d.push(key),
+  target: () => d.target(key),
   bringIn: () => d.bringIn(key),
   merge: () => d.merge(key, { head: "a".repeat(40), squash: true, deleteBranch: true, closeTasks: false }),
   seen: () => d.seen(key),

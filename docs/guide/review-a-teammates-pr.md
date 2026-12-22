@@ -26,6 +26,7 @@ there:
   have waited longest, then those that ask your team. One that builds on another stands right under it, with
   **Review !n first**: its branch starts from the other one's.
 - **Yours, needs you.** A conflict, a failed build, comments to answer, a vote against, or no reviewers.
+  [Have Claude start on it](#have-claude-start-on-your-own) from here.
 - **Yours, ready to merge.** Approved, with every policy passed and no conflict. [Merge it](#merge-your-own) from here.
 - **Waiting for others.** You have voted, or someone else has something to fix or a vote to cast.
 - **Dependency updates.** What Renovate and Dependabot opened. Those that passed can be reviewed in one go: **Review n
@@ -63,6 +64,19 @@ review brings you back to its row, where J and K go on.
 Claude reads each pull request that waits on you in the background, in a clone MoonVane keeps for itself. Until the
 read is done, the open row says so, and you can start without it. Settings › Accounts can turn this off, for every repository or
 for one.
+
+## Have Claude start on your own
+
+When something is in the way of one of your own that Claude can work on, its row has a button for it. Press it, or S:
+
+- **Solve with Claude** merges the branch you target into yours and solves the conflicts. Claude asks you where the two
+  want different things.
+- **Find the cause** looks for why the build failed, and says so before it changes anything. Claude can't read the
+  build's log in Azure DevOps, so it runs what the build runs.
+- **Draft answers** writes an answer to each open comment, for you to read and send.
+
+MoonVane shows the pull request's session and tells Claude what to do there. Nothing is pushed or sent: that stays with
+you, as [work through comments on your pull request](work-through-comments-on-your-pr.md) says.
 
 ## Merge your own
 

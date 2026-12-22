@@ -394,6 +394,7 @@ describe("preload pullKey unpacking", () => {
     const keyOnly: [string, () => unknown][] = [
       ["pulls:fix-state", () => env.bridge.pulls.fixState(fullPull as never)],
       ["pulls:push", () => env.bridge.pulls.push(fullPull as never)],
+      ["pulls:target", () => env.bridge.pulls.target(fullPull as never)],
       ["pulls:bring-in", () => env.bridge.pulls.bringIn(fullPull as never)],
       ["pulls:suggest", () => env.bridge.pulls.suggest(fullPull as never)],
       ["pulls:seen", () => env.bridge.pulls.seen(fullPull as never)],

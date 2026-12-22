@@ -194,6 +194,7 @@ const bridge: MoonVaneBridge = {
     definitions: (pull, name, path) => ipcRenderer.invoke("pulls:definitions", { ...pullKey(pull), name, path }),
     fixState: (pull) => ipcRenderer.invoke("pulls:fix-state", pullKey(pull)),
     push: (pull) => ipcRenderer.invoke("pulls:push", pullKey(pull)),
+    target: (pull) => ipcRenderer.invoke("pulls:target", pullKey(pull)),
     bringIn: (pull) => ipcRenderer.invoke("pulls:bring-in", pullKey(pull)),
     askReReview: (pull, text) => ipcRenderer.invoke("pulls:re-review", { ...pullKey(pull), text }),
     merge: (pull, ask) => ipcRenderer.invoke("pulls:merge", { ...pullKey(pull), ...ask }),

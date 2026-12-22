@@ -1222,7 +1222,7 @@ PL10 and PL11 (the data behind it). PL7 comes after those, and PL12 last.
 - ✓ **PL6.** Find, group, sort and filter the pull requests
   ([#1149](https://github.com/snuffish-labs/moonvane/issues/1149)).
 
-- **PL7.** Start the next step on your own pull request from the list
+- ✓ **PL7.** Start the next step on your own pull request from the list
   ([#1150](https://github.com/snuffish-labs/moonvane/issues/1150)).
 
 - ✓ **PL8.** Remember which files of a pull request you have viewed

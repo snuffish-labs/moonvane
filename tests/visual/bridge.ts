@@ -369,6 +369,7 @@ export function installBridge(data: BridgeData): void {
       reply: refused,
       fixState: async () => null,
       push: refused,
+      target: refused,
       bringIn: refused,
       merge: refused,
       askReReview: refused,

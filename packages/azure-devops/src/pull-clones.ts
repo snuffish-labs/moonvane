@@ -116,6 +116,9 @@ export const fixDir = (root: string, p: Named) => join(root, p.organization, `${
 /** Where the clone keeps the tip of a pull request's branch, as last fetched. */
 export const pullRef = (p: Named) => `refs/kladler/pulls/${p.id}`;
 
+/** Where the clone keeps the tip of the branch a pull request goes into, as last fetched. */
+const targetRef = (p: Named) => `refs/kladler/targets/${p.id}`;
+
 /** The repository's address in Azure DevOps. */
 export const remoteOf = (p: PullCheckout) =>
   `https://dev.azure.com/${[p.organization, p.project].map(encodeURIComponent).join("/")}/_git/${encodeURIComponent(p.repository)}`;
@@ -171,7 +174,8 @@ async function readFixState(root: string, p: PullCheckout, auth: string, remote:
   if (!existsSync(tree)) return null;
   await fetchPull(root, p, auth, remote);
   const ref = pullRef(p);
-  const log = await git(tree, ["log", "--reverse", "--format=%s", `${ref}..HEAD`]);
+  // A target branch merged in to solve a conflict is one commit here, not all that came with it.
+  const log = await git(tree, ["log", "--reverse", "--first-parent", "--format=%s", `${ref}..HEAD`]);
   const behind = Number((await git(tree, ["rev-list", "--count", `HEAD..${ref}`])).trim());
   return { ahead: log.split("\n").filter(Boolean), behind };
 }
@@ -213,7 +217,7 @@ export function unpushed(root: string, p: Named): Promise<Unpushed> {
   return inRepo(repoDir(root, p), async () => {
     const tree = fixDir(root, p);
     if (!existsSync(tree)) return { commits: 0, files: 0 };
-    const commits = Number(await git(tree, ["rev-list", "--count", `${pullRef(p)}..HEAD`]));
+    const commits = Number(await git(tree, ["rev-list", "--count", "--first-parent", `${pullRef(p)}..HEAD`]));
     const changed = await git(tree, ["status", "--porcelain", "--untracked-files=all"]);
     return { commits, files: changed.split("\n").filter(Boolean).length };
   });
@@ -245,16 +249,46 @@ export function bringInFix(root: string, p: PullCheckout, auth: string, remote =
   });
 }
 
-/** The pull request's source branch fetched into the clone (made on first use): the clone, and the commit to use. */
-async function fetchPull(root: string, p: PullCheckout, auth: string, remote: string) {
+/**
+ * Readies your own pull request's branch for its session to merge the target into: the target fetched, since the fix
+ * worktree has no remote to fetch it from (decision 0023), and commits pushed from elsewhere brought in, which a push
+ * would be refused without. Returns the ref that has the target. Rejects when the branch here holds the target already:
+ * then only a push is left.
+ */
+export async function readyToSolve(
+  root: string,
+  p: PullCheckout & Pick<Pull, "target">,
+  auth: string,
+  remote = remoteOf(p),
+): Promise<string> {
+  const ref = targetRef(p);
+  await inRepo(repoDir(root, p), () => fetchBranch(root, p, p.target, ref, auth, remote));
+  const state = await fixState(root, p, auth, remote);
+  // Its first checkout is still to come, and starts from what is on Azure DevOps.
+  if (!state) return ref;
+  if (state.behind > 0) await bringInFix(root, p, auth, remote);
+  const left = await inRepo(repoDir(root, p), () => git(fixDir(root, p), ["rev-list", "--count", `HEAD..${ref}`]));
+  if (left.trim() === "0")
+    throw new Error(`${p.target} is already merged into your branch here. Push it from the pull request`);
+  return ref;
+}
+
+/** A branch fetched to `ref` in the clone (made on first use); returns the clone. */
+async function fetchBranch(root: string, p: Named, branch: string, ref: string, auth: string, remote: string) {
   const repo = repoDir(root, p);
   if (!existsSync(join(repo, ".git"))) {
     await mkdir(repo, { recursive: true });
     await git(repo, ["init", "--quiet"]);
   }
-  const ref = pullRef(p);
   // Fetched by URL each time, so the clone keeps no remote and no sign-in.
-  await git(repo, ["fetch", "--quiet", "--no-tags", remote, `+refs/heads/${p.source}:${ref}`], signedIn(auth, remote));
+  await git(repo, ["fetch", "--quiet", "--no-tags", remote, `+refs/heads/${branch}:${ref}`], signedIn(auth, remote));
+  return repo;
+}
+
+/** The pull request's source branch fetched into the clone: the clone, and the commit to use. */
+async function fetchPull(root: string, p: PullCheckout, auth: string, remote: string) {
+  const ref = pullRef(p);
+  const repo = await fetchBranch(root, p, p.source, ref, auth, remote);
   // The tip unless the inbox's commit is still there: a force-push since the last sync leaves it behind.
   const seen =
     p.head &&

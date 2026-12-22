@@ -8,8 +8,16 @@ const quote = (text: string) =>
     .join("\n");
 
 /** Where a thread is, in words: its file and line, its file, or the whole pull request. */
-const whereOf = (t: PullThread) =>
+const whereOf = (t: Pick<PullThread, "path" | "line">) =>
   t.path === null ? "the whole pull request" : t.line ? `${t.path}, line ${t.line}` : t.path;
+
+/** Every comment of a thread, quoted, with who wrote it and where it stands. */
+export function saidIn({ comments: [first, ...rest], ...thread }: PullThread): string[] {
+  return [
+    first ? `${first.author} on ${whereOf(thread)}:\n${quote(first.text)}` : `A thread on ${whereOf(thread)}.`,
+    ...rest.map((c) => `${c.author} replied:\n${quote(c.text)}`),
+  ];
+}
 
 /**
  * The first message of a fix session (plan M6, YP3): the pull request, the thread with every comment in it, and what
@@ -21,14 +29,9 @@ export function fixMessage(
   thread: PullThread,
   oneLine = false,
 ): string {
-  const [first, ...rest] = thread.comments;
-  const said = [
-    first ? `${first.author} on ${whereOf(thread)}:\n${quote(first.text)}` : `A thread on ${whereOf(thread)}.`,
-    ...rest.map((c) => `${c.author} replied:\n${quote(c.text)}`),
-  ];
   return [
     `Fix a reviewer's comment on my pull request !${pull.id} "${pull.title}" (${pull.source} → ${pull.target}).`,
-    ...said,
+    ...saidIn(thread),
     oneLine
       ? "It is a one-line change: make just that change, nothing around it, and commit it with a message that says " +
         "what it fixes. Don't push and don't reply in Azure DevOps."

@@ -15,6 +15,7 @@ import { CommentMarkdown, type OpenFileHandler } from "../chat/Markdown.js";
 import { isMac, modKey } from "../keys.js";
 import { FileDiffView } from "../review/ReviewView.js";
 import { Avatar } from "./Avatar.js";
+import { isOpen } from "./open-threads.js";
 import { ReReviewSheet } from "./ReReviewSheet.js";
 import { reReviewDraft } from "./re-review.js";
 import { openWithError, useRepoOpener } from "./Threads.js";
@@ -27,9 +28,6 @@ const isReReviewKey = (e: KeyboardEvent) =>
   e.key.toLowerCase() === "r" && e.shiftKey && (e.metaKey || e.ctrlKey) && !e.altKey;
 type Ref = Pick<InboxPull, "organization" | "repositoryId" | "id">;
 type Loading = { state: "loading" } | { state: "error"; message: string } | { state: "ready"; threads: PullThread[] };
-
-/** The threads still waiting on someone; the rest (resolved, won't fix, closed, by design) are settled. */
-const isOpen = (t: PullThread) => t.status === "active" || t.status === "pending";
 
 /** Where a thread is: its file and line, its file, or the whole pull request. */
 const placeOf = (t: PullThread) =>

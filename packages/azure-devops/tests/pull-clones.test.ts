@@ -24,6 +24,7 @@ import {
   pruneCheckouts,
   pullOfWorktree,
   pushFix,
+  readyToSolve,
   remoteOf,
   repairCheckouts,
   signedIn,
@@ -344,6 +345,30 @@ describe("pushing the fixes (plan M6, YP4)", () => {
     await expect(bringInFix(root, pull(null), "t", bare)).rejects.toThrow("conflict with the fixes");
     expect(git(tree, "rev-parse", "HEAD")).toBe(fixed);
     expect(git(tree, "status", "--porcelain")).toBe("");
+  });
+
+  it("readies the branch to merge its target, which then counts as one commit, and says when it is merged", async () => {
+    const { bare, push } = azure();
+    const mate = mkdtempSync(join(tmpdir(), "kd-mate-"));
+    execFileSync("git", ["clone", "--quiet", "-b", "main", bare, mate]);
+    commitIn(mate, "a.txt", "theirs\n");
+    commitIn(mate, "c.txt", "more of theirs\n");
+    git(mate, "push", "--quiet", bare, "main");
+    const root = mkdtempSync(join(tmpdir(), "kd-clones-"));
+    const own = { ...pull(null), target: "main" };
+    const ref = await readyToSolve(root, own, "t", bare);
+    const tree = await checkoutFix(root, own, "t", bare);
+    // Pushed from another machine while its session runs: solved without it, the push would be refused.
+    push("elsewhere\n");
+    expect(await readyToSolve(root, own, "t", bare)).toBe(ref);
+    expect(readFileSync(join(tree, "b.txt"), "utf8")).toBe("elsewhere\n");
+    expect(() => git(tree, "merge", "--quiet", ref)).toThrow();
+    commitIn(tree, "a.txt", "both\n");
+    expect(await fixState(root, own, "t", bare)).toEqual({ ahead: ["both"], behind: 0 });
+    expect(await unpushed(root, own)).toEqual({ commits: 1, files: 0 });
+    await expect(readyToSolve(root, own, "t", bare)).rejects.toThrow("main is already merged into your branch here");
+    await pushFix(root, own, "t", bare);
+    expect(git(bare, "merge-base", "--is-ancestor", "main", "feature/pay")).toBe("");
   });
 
   it("scopes HTTP authorization headers to the remote origin and omits them for file/local remotes", () => {
