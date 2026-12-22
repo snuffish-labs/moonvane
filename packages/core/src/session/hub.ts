@@ -358,6 +358,14 @@ export class SessionHub {
     if (error) this.notice(`Claude Code stopped: ${error.message}`);
   }
 
+  /** The user message `id` and the chat before it, for a rewind. Throws when the chat can't be cut there now. */
+  rewindTarget(id: string): NonNullable<ReturnType<Transcript["rewindTo"]>> {
+    if (this.busy) throw new Error("Claude is still working. Stop the turn, then rewind.");
+    const target = this.transcript.rewindTo(id);
+    if (!target) throw new Error("That message is no longer in the chat.");
+    return target;
+  }
+
   /** Resets the hub for a fresh or rewound session. */
   reset(context: SessionContext, history: UIMessage[] = []): void {
     settle("switch", this.cards, this.surfaces.broker);
@@ -401,7 +409,10 @@ export class SessionHub {
         return true;
       case "rewind":
         if (typeof msg.messageId === "string" && this.opts.onRewind) {
-          void this.opts.onRewind(msg.messageId).catch((e) => replyError(client, e));
+          // In the chat, where the user clicked: a tab doesn't show an error message.
+          void this.opts
+            .onRewind(msg.messageId)
+            .catch((e) => this.notice(`Couldn't rewind: ${e instanceof Error ? e.message : String(e)}`));
         }
         return true;
       case "stop-subagent":

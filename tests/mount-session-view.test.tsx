@@ -161,6 +161,17 @@ describe("the mounted session view's message box", () => {
     expect(box().value).toBe("Fix the toolbar");
   });
 
+  it("rewinds to a click on a surface without putting its DSL in the box", async () => {
+    const onRewind = vi.fn(async () => undefined);
+    const { hub, agent } = await mount({ onRewind });
+    act(() => hub.submit('surface-event "random-stage" { action "another-fact" ui={"tab":"fact"} }'));
+    act(() => hub.setBusy(false));
+    type("Half a thought");
+    click("Rewind to here");
+    expect(onRewind).toHaveBeenCalledWith(agent.send.mock.calls[0]?.[3]);
+    expect(box().value).toBe("Half a thought");
+  });
+
   it("sends a queued message into the running turn with Send now", async () => {
     const { hub, agent } = await mount();
     send("first");

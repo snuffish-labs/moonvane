@@ -7,6 +7,7 @@ import { createRoot } from "react-dom/client";
 import { Button } from "../../ui/components/Button.js";
 import { bridge } from "../bridge.js";
 import { useAttachments } from "../chat/images.js";
+import { parseSurfaceChatMessage } from "../chat/UserMessage.js";
 import { type SurfaceWorkers, SurfaceWorkersContext } from "../surface/SectionWorker.js";
 import { SourceReviewContext } from "../surface/source-review-context.js";
 import { InlineSurfaceList, SurfaceStage } from "./SurfaceStage.js";
@@ -253,7 +254,9 @@ function MountedSession({
                   live && !snap.state.busy
                     ? (m) => {
                         client.send({ type: "rewind", messageId: m.id });
-                        setDraft(extractText(m));
+                        const text = extractText(m);
+                        // A click or reply on a surface is DSL the user never wrote, so there is nothing to edit.
+                        if (!parseSurfaceChatMessage(text)) setDraft(text);
                       }
                     : undefined,
                 commands: snap.state.commands,

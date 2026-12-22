@@ -1,0 +1,216 @@
+import { EventEmitter } from "node:events";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import type { UIMessage } from "@tanstack/ai";
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
+import type { HostPort } from "../src/pool.js";
+import type { HostMsg } from "../src/protocol.js";
+import { runSession } from "../src/session/session-host.js";
+
+// Before the imports above run: core reads the home folder as it loads.
+const before = vi.hoisted(() => {
+  const { HOME, MOONVANE_CLAUDE } = process.env;
+  process.env.HOME = `${process.env.TMPDIR ?? "/tmp"}/moonvane-rewind-${process.pid}`;
+  return { HOME, MOONVANE_CLAUDE };
+});
+const home = process.env.HOME ?? "";
+const dir = mkdtempSync(join(tmpdir(), "moonvane-rewind-"));
+const project = join(dir, "project");
+
+/**
+ * A Claude Code CLI that keeps its conversation in a transcript as the real one does: a fork copies the entries up to
+ * its cut under a new id, and every message gets an answer. "hang" is never answered.
+ */
+const CLI = `import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { randomUUID } from "node:crypto";
+import { createInterface } from "node:readline";
+const argv = process.argv.slice(2);
+const value = (flag) => argv.find((a) => a.startsWith(flag + "="))?.slice(flag.length + 1) ?? (argv.includes(flag) ? argv[argv.indexOf(flag) + 1] : undefined);
+const folder = process.env.HOME + "/.claude/projects/" + process.cwd().replace(/[^a-zA-Z0-9]/g, "-");
+mkdirSync(folder, { recursive: true });
+const from = value("--resume");
+const at = value("--resume-session-at");
+const id = from && !argv.includes("--fork-session") ? from : randomUUID();
+appendFileSync(process.env.HOME + "/starts", JSON.stringify({ from, at, model: value("--model") }) + "\\n");
+let entries = from ? readFileSync(folder + "/" + from + ".jsonl", "utf8").trim().split("\\n").map((l) => JSON.parse(l)) : [];
+if (at) entries = entries.slice(0, entries.findIndex((e) => e.uuid === at) + 1);
+const say = (m) => console.log(JSON.stringify(m));
+const keep = (type, uuid, message) => {
+  entries.push({ type, uuid, parentUuid: entries.at(-1)?.uuid ?? null, isSidechain: false, cwd: process.cwd(), timestamp: new Date().toISOString(), message });
+  writeFileSync(folder + "/" + id + ".jsonl", entries.map((e) => JSON.stringify({ ...e, sessionId: id })).join("\\n") + "\\n");
+};
+createInterface({ input: process.stdin }).on("line", (line) => {
+  const m = JSON.parse(line);
+  if (m.type === "control_request" && m.request.subtype === "get_context_usage") {
+    say({ type: "control_response", response: { subtype: "error", request_id: m.request_id, error: "unknown" } });
+  } else if (m.type === "control_request") {
+    const models = [{ value: "sonnet", displayName: "Sonnet", description: "" }];
+    const response = { commands: [], models, account: { tokenSource: "CLAUDE_CODE_OAUTH_TOKEN" } };
+    say({ type: "control_response", response: { subtype: "success", request_id: m.request_id, response } });
+  } else if (m.type === "user") {
+    say({ type: "system", subtype: "init", apiKeySource: "none", session_id: id, model: "opus" });
+    keep("user", m.uuid, m.message);
+    if (m.message.content === "hang") return;
+    const message = { id: randomUUID(), role: "assistant", model: "opus", content: [{ type: "text", text: "Answer to " + m.message.content }] };
+    const uuid = randomUUID();
+    keep("assistant", uuid, message);
+    say({ type: "assistant", uuid, message, parent_tool_use_id: null, session_id: id });
+    say({ type: "result", subtype: "success", result: "", session_id: id, total_cost_usd: 0, duration_ms: 1, usage: {}, modelUsage: {} });
+  }
+});
+`;
+
+type Start = { from?: string; at?: string; model?: string };
+const starts = (): Start[] =>
+  existsSync(join(home, "starts"))
+    ? readFileSync(join(home, "starts"), "utf8")
+        .trim()
+        .split("\n")
+        .map((l) => JSON.parse(l) as Start)
+    : [];
+
+type Shown = { type: string; messages?: UIMessage[]; chunk?: { type: string; messages?: UIMessage[] } };
+
+function session() {
+  const main = new EventEmitter();
+  const tab = new EventEmitter();
+  const stopped = new AbortController();
+  const posted: HostMsg[] = [];
+  const shown: Shown[] = [];
+  const host: HostPort = { postMessage: (msg) => posted.push(msg), on: (e, fn) => main.on(e, fn) };
+  const done = runSession({
+    argv: [],
+    cwd: project,
+    pageOrigin: "app://kladler",
+    liveKey: "",
+    token: "test-token",
+    host,
+    stdout: () => undefined,
+    stderr: () => undefined,
+    installProcessHandlers: false,
+    signal: stopped.signal,
+    onExit: () => undefined,
+  });
+  const tabPort = {
+    postMessage: (text: string) => shown.push(JSON.parse(text) as Shown),
+    on: (e: string, fn: (...a: never[]) => void) => tab.on(e, fn as never),
+    start: () => undefined,
+  };
+  main.emit("message", { data: { type: "tab" }, ports: [tabPort] });
+  const send = (msg: object) => tab.emit("message", { data: JSON.stringify(msg) });
+  /** The chat, as the last full copy a tab got shows it. */
+  const messages = (): UIMessage[] => {
+    const copy = shown.findLast((m) => m.messages || m.chunk?.messages);
+    return copy?.messages ?? copy?.chunk?.messages ?? [];
+  };
+  const words = () =>
+    messages()
+      .map((m) => m.parts.map((p) => (p.type === "text" ? p.content : "")).join(""))
+      .filter(Boolean);
+  const wait = (check: () => void) => vi.waitFor(check, { timeout: 10_000 });
+  return {
+    posted,
+    shown,
+    words,
+    send,
+    wait,
+    ids: () => posted.flatMap((m) => (m.type === "session" ? [m.id] : [])),
+    turn: async (text: string) => {
+      const idle = () => posted.filter((m) => m.type === "idle").length;
+      const next = idle() + 1;
+      send({ type: "send", text });
+      await wait(() => expect(idle()).toBe(next));
+    },
+    rewind: (text: string) => {
+      const target = messages().findLast(
+        (m) => m.role === "user" && m.parts.some((p) => "content" in p && p.content === text),
+      );
+      send({ type: "rewind", messageId: target?.id });
+    },
+    stop: async () => {
+      stopped.abort();
+      await done;
+    },
+  };
+}
+
+beforeEach(() => {
+  for (const d of [home, project]) rmSync(d, { recursive: true, force: true });
+  for (const d of [home, project]) mkdirSync(d, { recursive: true });
+  process.env.MOONVANE_CLAUDE = join(dir, "claude.mjs");
+  writeFileSync(process.env.MOONVANE_CLAUDE, CLI);
+});
+
+afterAll(() => {
+  for (const [name, value] of Object.entries(before)) {
+    if (value === undefined) delete process.env[name];
+    else process.env[name] = value;
+  }
+  for (const d of [home, dir]) rmSync(d, { recursive: true, force: true });
+});
+
+describe("a rewind", () => {
+  it("cuts the chat and Claude's conversation before the message, and goes on from there with the same model", async () => {
+    const s = session();
+    for (const text of ["one", "two", "three"]) await s.turn(text);
+    s.send({ type: "set-model", model: "sonnet" });
+    await s.wait(() => expect(JSON.stringify(s.shown.at(-1))).toContain('"model":"sonnet"'));
+
+    s.rewind("two");
+    // The second click of a double click.
+    s.rewind("two");
+    await s.wait(() => expect(starts()).toHaveLength(2));
+    const [first] = s.ids();
+    expect(starts()[1]).toMatchObject({ from: first, at: expect.any(String), model: "sonnet" });
+    expect(s.words()).toEqual(["one", "Answer to one", expect.stringMatching(/^Rewound to before “two”\./)]);
+
+    await s.turn("instead");
+    expect(s.words().slice(-2)).toEqual(["instead", "Answer to instead"]);
+    // The rewound-away Claude Code ended, and that isn't the session's end.
+    expect(s.shown.some((m) => m.type === "stopped")).toBe(false);
+    const now = s.ids().at(-1);
+    expect(now).not.toBe(first);
+    const saved = readFileSync(
+      join(home, ".claude/projects", project.replace(/[^a-zA-Z0-9]/g, "-"), `${now}.jsonl`),
+      "utf8",
+    );
+    expect(saved).toContain("instead");
+    expect(saved).not.toContain("three");
+    await s.stop();
+  }, 30_000);
+
+  it("can go further back before anything new is sent, and to an empty chat before the first message", async () => {
+    const s = session();
+    // The same words twice, so a search by place in the uncut conversation would find the wrong one.
+    for (const text of ["one", "again", "again"]) await s.turn(text);
+    const [first] = s.ids();
+    s.rewind("again");
+    await s.wait(() => expect(starts()).toHaveLength(2));
+    await s.wait(() => expect(s.words().at(-1)).toContain("Rewound"));
+    s.rewind("again");
+    await s.wait(() => expect(starts()).toHaveLength(3));
+    expect(starts()[2]?.from).toBe(first);
+    expect(s.words()).toEqual(["one", "Answer to one", expect.stringContaining("Rewound")]);
+
+    s.rewind("one");
+    await s.wait(() => expect(starts()).toHaveLength(4));
+    expect(starts()[3]?.from).toBeUndefined();
+    expect(s.words()).toEqual([expect.stringContaining("Rewound")]);
+    await s.stop();
+  }, 30_000);
+
+  it("leaves the chat as it is and says why while Claude works", async () => {
+    const s = session();
+    await s.turn("one");
+    s.send({ type: "send", text: "hang" });
+    await s.wait(() => expect(s.words()).toContain("hang"));
+    s.rewind("one");
+    await s.wait(() =>
+      expect(s.words().at(-1)).toBe("Couldn't rewind: Claude is still working. Stop the turn, then rewind."),
+    );
+    expect(s.words().slice(0, 3)).toEqual(["one", "Answer to one", "hang"]);
+    expect(starts()).toHaveLength(1);
+    await s.stop();
+  }, 30_000);
+});
