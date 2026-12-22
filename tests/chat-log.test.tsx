@@ -9,12 +9,12 @@ import {
 } from "@moonvane/core/protocol";
 import type { MessagePart, UIMessage } from "@tanstack/ai";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import "./setup-ui-sdk.js";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { AgentsContext } from "../src/renderer/chat/agents.js";
 import { ChatLog, phaseOf } from "../src/renderer/chat/ChatLog.js";
 import { elapsed } from "../src/renderer/chat/turn.js";
 import * as receiptMod from "../src/renderer/chat/turn-steps.js";
+import { windowOf } from "./setup-ui-sdk.js";
 
 beforeEach(() => vi.useFakeTimers({ toFake: ["setInterval", "Date"] }));
 afterEach(() => {
@@ -753,6 +753,27 @@ describe("older turns", () => {
     expect(landings).toEqual(["u2"]);
     expect(jump()).toBeNull();
     expect(document.activeElement).toBe(document.querySelector(".kd-chat"));
+  });
+
+  it("glide to the newest turn's start on Jump to latest, in a scroll of the log's own", () => {
+    const { scrollTo, landings, tops } = layout({ u1: [0, 500], u2: [900, 2000] });
+    vi.stubGlobal("matchMedia", windowOf(true));
+    const glide = vi.fn();
+    Element.prototype.scrollBy = glide;
+    const again = chat({ messages: [first, answer, asked("u2", "Fix it"), answer2], busy: true, working: true });
+    document.body.dataset.opened = "";
+    onTestFinished(() => {
+      delete document.body.dataset.opened;
+      Reflect.deleteProperty(Element.prototype, "scrollBy");
+      vi.unstubAllGlobals();
+    });
+    scrollTo(100);
+    again({ messages: [first, answer, second, answer2], busy: false, working: false });
+    landings.length = 0;
+    tops.u2 = [900, 2000];
+    fireEvent.click(screen.getByRole("button", { name: "Jump to latest" }));
+    expect(glide).toHaveBeenCalledWith({ top: expect.any(Number), behavior: "smooth" });
+    expect(landings).toEqual([]);
   });
 
   it("keep the log at its end when you open a session that waits on you, or come back to it", () => {

@@ -13,8 +13,8 @@
 .kd-band-slot:has(.kd-deny-note) {
   min-height: calc(2 * var(--space-12));
 }
-/* The copy that slides back into the message box once the band is gone. */
-.kd-band-slot[data-leaving] {
+/* The copy that slides back into the message box once the band, or the strip over older turns, is gone. */
+:is(.kd-band-slot, .kd-missed-slot)[data-leaving] {
   position: absolute;
   right: 0;
   left: 0;
