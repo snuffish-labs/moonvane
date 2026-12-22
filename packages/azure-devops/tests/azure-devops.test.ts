@@ -20,6 +20,8 @@ import { type Crypt, signInFile } from "../src/account.js";
 import { AzureDevOps } from "../src/azure-devops.js";
 import type { PullKey } from "../src/inbox.js";
 import {
+  type Discussion,
+  type Discussions,
   type Inbox,
   type NewComment,
   newsOf,
@@ -35,8 +37,11 @@ class FakeChild extends EventEmitter {
   sent: unknown[] = [];
   /** The requests for your work items, which go beside the pull requests'. */
   work: unknown[] = [];
+  /** The requests for your discussions, which go beside both. */
+  discussions: unknown[] = [];
   postMessage(msg: unknown) {
-    ((msg as { type?: string }).type === "work" ? this.work : this.sent).push(msg);
+    const { type } = msg as { type?: string };
+    (type === "work" ? this.work : type === "discussions" ? this.discussions : this.sent).push(msg);
   }
   kill() {
     return true;
@@ -1798,5 +1803,79 @@ describe("a search of all items", () => {
     await vi.waitFor(() => expect(query).toHaveBeenCalledTimes(2));
     await d.signOut();
     await expect(second).rejects.toThrow("Ended");
+  });
+});
+
+describe("your discussions", () => {
+  const discussion = (id: number, organization = "shop"): Discussion => ({
+    organization,
+    project: "Payments",
+    id,
+    type: "Task",
+    title: `Item ${id}`,
+    comments: [],
+    waits: "you",
+    with: { name: "Anna L." },
+    comment: { id: 1, author: { name: "Anna L." }, text: "Now?", created: `2026-12-${id}T09:00:00Z` },
+    url: `https://dev.azure.com/${organization}/Payments/_workitems/edit/${id}`,
+  });
+  const failure = (organization: string) => ({ organization, error: "503", partial: false });
+  const ids = (d: Discussions) => (d.state === "synced" ? d.items.map((i) => i.id) : d.state);
+
+  async function reading() {
+    const t = devOps();
+    const told: Discussions["state"][] = [];
+    t.d.onDiscussions((discussions) => told.push(discussions.state));
+    await t.d.signIn({ kind: "token", token: "good" });
+    const child = await t.asked();
+    await vi.waitFor(() => expect(child.discussions).toHaveLength(1));
+    return { ...t, child, told };
+  }
+
+  it("come on their own, and go at Sign out", async () => {
+    const { d, child, told } = await reading();
+    expect(child.discussions[0]).toEqual({ type: "discussions", auth: basic("good"), organizations: ["shop"] });
+    child.reply({ type: "discussed", items: [discussion(20)], failures: [], answered: true, wait: 0 });
+    expect(ids(d.discussionsState())).toEqual([20]);
+    await d.signOut();
+    expect(told).toEqual(["syncing", "synced", "signed-out"]);
+  });
+
+  it("stay when an organization, or the whole read, fails later", async () => {
+    const { d, child } = await reading();
+    const items = [discussion(20), discussion(18, "club")];
+    child.reply({ type: "discussed", items, failures: [], answered: true, wait: 0 });
+    child.reply({
+      type: "discussed",
+      items: [discussion(19)],
+      failures: [failure("club")],
+      answered: true,
+      wait: 0,
+    });
+    expect(ids(d.discussionsState())).toEqual([19, 18]);
+    child.reply({ type: "discussed", items: [], failures: [failure("shop")], answered: false, wait: 0 });
+    expect(ids(d.discussionsState())).toEqual([19, 18]);
+    expect(d.discussionsState()).toMatchObject({ error: "503" });
+  });
+
+  it("stay when Azure DevOps leaves some out, and are the new ones where it sent both", async () => {
+    const { d, child } = await reading();
+    const items = [discussion(20), discussion(18)];
+    child.reply({ type: "discussed", items, failures: [], answered: true, wait: 0 });
+    const failures = [{ ...failure("shop"), partial: true }];
+    const newer = { ...discussion(18), title: "Renamed" };
+    child.reply({ type: "discussed", items: [newer], failures, answered: true, wait: 0 });
+    expect(d.discussionsState()).toMatchObject({ items: [{ id: 20 }, { id: 18, title: "Renamed" }] });
+    child.reply({ type: "discussed", items: [newer], failures: [], answered: true, wait: 0 });
+    expect(ids(d.discussionsState())).toEqual([18]);
+  });
+
+  it("say why the first read failed, and are read again on Try again", async () => {
+    const { d, child } = await reading();
+    child.reply({ type: "discussed", items: [], failures: [failure("shop")], answered: false, wait: 0 });
+    expect(d.discussionsState()).toMatchObject({ state: "failed", error: "503" });
+    d.readDiscussionsNow();
+    expect(d.discussionsState()).toEqual({ state: "syncing" });
+    await vi.waitFor(() => expect(child.discussions).toHaveLength(2));
   });
 });

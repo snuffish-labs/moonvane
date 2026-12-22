@@ -47,6 +47,7 @@ import type {
   DevOpsSyncNote,
   FoundItem,
   FoundWork,
+  Discussions,
   Inbox,
   InboxPull,
   NewComment,
@@ -55,6 +56,7 @@ import type {
   Team,
   TeamChoices,
   Work,
+  WorkTrouble,
 } from "./protocol.js";
 import {
   type AskThread,
@@ -88,7 +90,7 @@ import { heeding } from "./retry-after.js";
 import { tokenRights } from "./rights.js";
 import { findWork, type moreOf, moreWork } from "./search.js";
 import { readTeams } from "./sprint.js";
-import { type Asked, DevOpsSync, type SyncChild, type Synced, type Worked } from "./sync-child.js";
+import { type Asked, DevOpsSync, type Discussed, type SyncChild, type Synced, type Worked } from "./sync-child.js";
 import { pullThreads } from "./threads.js";
 import { type ViewedFile, ViewedFiles, viewedKey } from "./viewed.js";
 import { type WorkCopy, workCopyFile } from "./work-copy.js";
@@ -130,6 +132,14 @@ const shown = ({ at, items, failures }: WorkCopy): Work => ({ state: "synced", a
 /** Whether a sync error came from Azure DevOps refusing the sign-in or an expired CLI login. */
 const isSignInRefused = (error: string) => /refused the sign-in|has no sign-in MoonVane can use/i.test(error);
 
+/** What a failed read says beside the last good one. */
+const troubleOf = (error: string, next: Date | null): WorkTrouble => ({
+  error,
+  signInRefused: isSignInRefused(error),
+  offline: error === new Unreachable().message,
+  next: next?.toISOString() ?? null,
+});
+
 const forEveryOrganization = (signIn: DevOpsSignIn) => signIn.kind === "token" && signIn.organization === undefined;
 
 export class AzureDevOps {
@@ -155,8 +165,11 @@ export class AzureDevOps {
   private readonly workCopy: ReturnType<typeof workCopyFile>;
   /** The id of the account `work` was read as; null until there is any. */
   private workOf: string | null = null;
-  /** The id of the account the read on its way was asked as. */
-  private workAsked: string | null = null;
+  /** The id of the account each read on its way was asked as. */
+  private readonly askedAs = new Map<Asked, string>();
+  /** The discussions that concern you (plan DO8). */
+  private discussions: Discussions = { state: "signed-out" };
+  private readonly discussionListeners: ((discussions: Discussions) => void)[] = [];
   /** Why this launch had no copy to show, said beside a read that fails before any good one. */
   private copyLost: string | null = null;
   /** The items opened since sign-in as last read, by `itemAt`, each with which read it came from. */
@@ -236,9 +249,11 @@ export class AzureDevOps {
     this.sync = new DevOpsSync(deps.forkSync, (what) => this.request(what), {
       synced: (result) => this.synced(result),
       worked: (result) => this.worked(result),
+      discussed: (result) => this.discussed(result),
       failed: (error, what, next) => {
         deps.log.warn(`azure devops: ${error}`);
         if (what.includes("work")) this.setWork(this.workFailed(error, next));
+        if (what.includes("discussions")) this.setDiscussions(this.discussionsFailed(error, next));
         if (!what.includes("sync")) return;
         this.lastSync = { error };
         this.set(this.failed(error), false);
@@ -278,6 +293,7 @@ export class AzureDevOps {
     this.set(kept ? { ...kept, state: "synced", error: null, kept: true } : { state: "syncing" }, false);
     this.workOf = copy?.account ?? null;
     this.setWork(copy ? shown(copy) : { state: "syncing" });
+    this.setDiscussions({ state: "syncing" });
     this.sync.start();
   }
 
@@ -387,6 +403,7 @@ export class AzureDevOps {
     this.nextSteps.clear();
     this.pushReads.clear();
     this.set(next, false);
+    this.setDiscussions(next);
     this.firstReads.stop();
   }
 
@@ -443,6 +460,22 @@ export class AzureDevOps {
     // A process that couldn't be started is tried again; it reads everything once it is ready.
     if (this.work.state !== "signed-out" && !this.sync.running) this.sync.start();
     else void this.sync.sync("work");
+  }
+
+  discussionsState(): Discussions {
+    return this.discussions;
+  }
+
+  /** `fn` gets your discussions after each read, and when a read fails. */
+  onDiscussions(fn: (discussions: Discussions) => void): void {
+    this.discussionListeners.push(fn);
+  }
+
+  /** You pressed Try again: your discussions are read now, unless a read is on its way. */
+  readDiscussionsNow(): void {
+    if (this.discussions.state === "failed") this.setDiscussions({ state: "syncing" });
+    if (this.discussions.state !== "signed-out" && !this.sync.running) this.sync.start();
+    else void this.sync.sync("discussions");
   }
 
   /** A work item as it was last read, to show while it is read again; null when it wasn't yet. */
@@ -1177,7 +1210,7 @@ export class AzureDevOps {
 
   private worked({ items, failures, answered, at, next }: Worked): void {
     // The Azure CLI was signed in as someone else meanwhile: these aren't theirs.
-    if (this.me === null || this.workAsked !== this.me) {
+    if (this.me === null || this.askedAs.get("work") !== this.me) {
       void this.sync.sync("work");
       return;
     }
@@ -1200,14 +1233,42 @@ export class AzureDevOps {
 
   /** A failed read keeps the last good items and says why beside them. */
   private workFailed(error: string, next: Date | null): Work {
-    const trouble = {
-      error,
-      signInRefused: isSignInRefused(error),
-      offline: error === new Unreachable().message,
-      next: next?.toISOString() ?? null,
-    };
-    if (this.work.state === "synced") return { ...this.work, ...trouble };
-    return { state: "failed", ...trouble, error: this.copyLost ? `${error}. ${this.copyLost}` : error };
+    if (this.work.state === "synced") return { ...this.work, ...troubleOf(error, next) };
+    return { state: "failed", ...troubleOf(error, next), error: this.copyLost ? `${error}. ${this.copyLost}` : error };
+  }
+
+  private setDiscussions(next: Discussions): void {
+    this.discussions = next;
+    for (const fn of this.discussionListeners) fn(next);
+  }
+
+  private discussed({ items, failures, answered, at, next }: Discussed): void {
+    // As for work items: asked as someone else, these aren't yours.
+    if (this.me === null || this.askedAs.get("discussions") !== this.me) {
+      void this.sync.sync("discussions");
+      return;
+    }
+    this.deps.log.info(`azure devops: ${items.length} discussions`);
+    for (const f of failures) this.deps.log.warn(`azure devops: discussions in ${f.organization}: ${f.error}`);
+    const [failure] = failures;
+    if (failure && !answered) {
+      this.setDiscussions(this.discussionsFailed(failure.error, next));
+      return;
+    }
+    const last = this.discussions.state === "synced" ? this.discussions.items : [];
+    // Also after a part of one failed: which discussions that left out isn't known.
+    const kept = last.filter(
+      (d) =>
+        failures.some((f) => f.organization === d.organization) &&
+        !items.some((i) => i.organization === d.organization && i.id === d.id),
+    );
+    const all = [...items, ...kept].sort((a, b) => b.comment.created.localeCompare(a.comment.created));
+    this.setDiscussions({ state: "synced", at: at.toISOString(), items: all, failures, ...NO_TROUBLE });
+  }
+
+  private discussionsFailed(error: string, next: Date | null): Discussions {
+    if (this.discussions.state === "synced") return { ...this.discussions, ...troubleOf(error, next) };
+    return { state: "failed", ...troubleOf(error, next) };
   }
 
   /** Each sync's request, asked afresh: a CLI token lasts about an hour, and organizations come and go. */
@@ -1220,8 +1281,11 @@ export class AzureDevOps {
       if (this.turn === turn) this.sync.hold(heed.wait());
     });
     this.me = id;
-    if (what === "work") this.workAsked = id;
+    const before = this.askedAs.get(what);
+    this.askedAs.set(what, id);
     if (this.turn === turn) {
+      // What the account before read isn't this one's to see.
+      if (what === "discussions" && before !== undefined && before !== id) this.setDiscussions({ state: "syncing" });
       this.syncAuth = auth;
       // The Azure CLI may be signed in as someone else since the copy was written.
       if (this.workOf !== null && this.workOf !== id) await this.dropWork({ state: "syncing" });

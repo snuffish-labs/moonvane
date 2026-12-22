@@ -39,6 +39,7 @@ export type ItemComment = {
   /** ISO time. */
   created: string;
   edited: boolean;
+  mentionsYou?: true;
 };
 
 export type ItemPull =
@@ -110,6 +111,9 @@ export function pictureOf(value: unknown): { organization: string; src: string }
   }
   throw new Error("A picture is named by its organization and address");
 }
+
+/** What reading comments needs. */
+type CommentReader = Pick<Reader, "organization" | "auth" | "get" | "you">;
 
 export function personOf(
   { organization, you }: Pick<Reader, "organization" | "you">,
@@ -209,7 +213,14 @@ function withNames(text: string, rendered: unknown): string {
   return text.replace(/@<([\da-f-]{36})>/gi, (_, id: string) => `@${names.get(id.toLowerCase()) ?? "someone"}`);
 }
 
-function commentOf(r: Reader, c: Json): ItemComment | null {
+/** Whether a comment names `you`: by a link in HTML, by the id alone in Markdown. */
+const mentions = (text: string, you: string | null) =>
+  you !== null &&
+  [...text.matchAll(/data-vss-mention="version:2\.0,([\da-f-]{36})"|@<([\da-f-]{36})>/gi)].some(
+    ([, html, markdown]) => (html ?? markdown)?.toLowerCase() === you.toLowerCase(),
+  );
+
+function commentOf(r: CommentReader, c: Json): ItemComment | null {
   if (c.isDeleted === true || typeof c.id !== "number" || typeof c.text !== "string") return null;
   const created = typeof c.createdDate === "string" ? c.createdDate : "";
   return {
@@ -221,26 +232,24 @@ function commentOf(r: Reader, c: Json): ItemComment | null {
         : { format: "html", text: c.text },
     created,
     edited: typeof c.modifiedDate === "string" && c.modifiedDate !== created,
+    ...(mentions(c.text, r.you) && { mentionsYou: true }),
   };
 }
 
-async function commentsOf(project: string, id: number, r: Reader): Promise<WorkItemDetails["comments"]> {
+/** An item's comments, oldest first. */
+export async function commentsOf(project: string, id: number, r: CommentReader): Promise<ItemComment[]> {
   const base = `${orgUrl(r.organization)}/${encodeURIComponent(project)}/_apis/wit/workItems/${id}/comments`;
   const comments: ItemComment[] = [];
-  try {
-    for (let next = ""; ; ) {
-      const url = `${base}?$top=${PAGE}&order=asc&$expand=renderedText${next}&${COMMENTS_API}`;
-      const page = await getJson(url, r.auth, r.get);
-      if (!Array.isArray(page.comments)) throw new Error("Azure DevOps sent no comments");
-      for (const c of page.comments.filter(isObject)) {
-        const comment = commentOf(r, c);
-        if (comment) comments.push(comment);
-      }
-      if (!isText(page.continuationToken)) return comments;
-      next = `&continuationToken=${encodeURIComponent(page.continuationToken)}`;
+  for (let next = ""; ; ) {
+    const url = `${base}?$top=${PAGE}&order=asc&$expand=renderedText${next}&${COMMENTS_API}`;
+    const page = await getJson(url, r.auth, r.get);
+    if (!Array.isArray(page.comments)) throw new Error("Azure DevOps sent no comments");
+    for (const c of page.comments.filter(isObject)) {
+      const comment = commentOf(r, c);
+      if (comment) comments.push(comment);
     }
-  } catch (err) {
-    return { error: reason(err) };
+    if (!isText(page.continuationToken)) return comments;
+    next = `&continuationToken=${encodeURIComponent(page.continuationToken)}`;
   }
 }
 
@@ -349,7 +358,7 @@ export async function readItem(
   const [near, related, comments, pulls] = await Promise.all([
     nearOf(id, fields, r),
     relatedOf(item, id, r),
-    commentsOf(project, id, r),
+    commentsOf(project, id, r).catch((err: unknown) => ({ error: reason(err) })),
     Promise.all(read.map((link) => pullOf(link, r))),
   ]);
   const severity = fields["Microsoft.VSTS.Common.Severity"];

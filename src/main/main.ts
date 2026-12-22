@@ -179,6 +179,11 @@ const WORK_GET = "work:get";
 const WORK_CHANGED = "work:changed";
 const WORK_READ = "work:read";
 
+/** The discussions that concern you (src/shared/ipc.ts's DiscussionsBridge; written in src/preload/preload.cts too). */
+const DISCUSSIONS_GET = "discussions:get";
+const DISCUSSIONS_CHANGED = "discussions:changed";
+const DISCUSSIONS_READ = "discussions:read";
+
 /** One work item's page (src/shared/ipc.ts's ItemsBridge; written in src/preload/preload.cts too). */
 const ITEM_KNOWN = "item:known";
 const ITEM_READ = "item:read";
@@ -961,6 +966,7 @@ devOps.onChange((inbox, added) => {
   }
 });
 devOps.onWork((work) => win?.webContents.send(WORK_CHANGED, work));
+devOps.onDiscussions((discussions) => win?.webContents.send(DISCUSSIONS_CHANGED, discussions));
 
 const setMenu = (): void => windows.setMenu();
 
@@ -1169,6 +1175,8 @@ app.whenReady().then(async () => {
     });
     handle(WORK_GET, () => devOps.workState());
     handle(WORK_READ, () => devOps.readWorkNow());
+    handle(DISCUSSIONS_GET, () => devOps.discussionsState());
+    handle(DISCUSSIONS_READ, () => devOps.readDiscussionsNow());
     handle(ITEM_KNOWN, (item) => devOps.knownItem(workItemKeyOf(item)));
     handle(ITEM_READ, (item) => devOps.item(workItemKeyOf(item)));
     handle(SEARCH_FIND, (words) => devOps.findItems(String(words)));
