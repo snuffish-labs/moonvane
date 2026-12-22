@@ -5,6 +5,7 @@ import type { UIMessage } from "@tanstack/ai";
 import type { RingState } from "../../ui/components/StatusRing.js";
 import { endedTitle } from "./EndedEarly.js";
 import { splitFences } from "./fences.js";
+import type { News } from "./Missed.js";
 import { openingText } from "./markdown-profiles.js";
 import { clock, lasted, stoppedBeforeAnswer, type Turn, toolResults } from "./turn.js";
 import { filesChanged, turnParts } from "./turn-steps.js";
@@ -77,5 +78,19 @@ export function foldedTurn(turn: Turn & { user: UIMessage }, surface: string | u
     title: outcomeTitle(turn, reply),
     facts: facts.filter(Boolean).join(", "),
     when: ended === null ? null : clock(ended, now),
+  };
+}
+
+/** What the newest turn says to a reader who is among the older ones: how it ended, or what it waits for you with. */
+export function newsOf(turn: Turn, waits: string | undefined, surfaces: ReadonlyMap<string, string>): News | null {
+  if (waits !== undefined) return { ring: "waiting", what: "Waiting for you", detail: waits };
+  const { user } = turn;
+  if (!user) return null;
+  const { ring, title, when } = foldedTurn({ ...turn, user }, surfaces.get(user.id), Date.now());
+  const ended = { stopped: "You stopped it", error: "Ended with an error", done: "Done" }[turn.info?.end ?? "done"];
+  return {
+    ring: ring ?? "idle",
+    what: [ended, when?.time].filter(Boolean).join(" "),
+    detail: title === ended ? "" : title,
   };
 }

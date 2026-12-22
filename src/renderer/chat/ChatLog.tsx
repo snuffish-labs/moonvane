@@ -8,9 +8,11 @@ import { AgentsContext } from "./agents.js";
 import { ClaudeTurn } from "./ClaudeTurn.js";
 import { EndedEarly, endedEarly } from "./EndedEarly.js";
 import { FoldRow } from "./FoldRow.js";
+import { newsOf } from "./folded.js";
 import { useFolding } from "./folding.js";
 import { useLogPlace } from "./log-place.js";
 import { ResultLine } from "./Markdown.js";
+import { Missed } from "./Missed.js";
 import {
   elapsed,
   groupTurns,
@@ -123,6 +125,8 @@ interface ChatLogProps {
   /** How many messages you have sent that didn't wait in the queue. */
   sent: number;
   onStop: () => void;
+  /** Whether the strip over the message box shows. */
+  onMissed: (missed: boolean) => void;
   /** Rewinds to just before one of the user's messages; undefined while the chat can't be rewound. */
   onRewind: ((message: UIMessage) => void) | undefined;
   /** What the running turn waits for you with, and since when; null while nothing does. */
@@ -157,10 +161,13 @@ export function ChatLog(props: ChatLogProps) {
     messages,
     cards: props.cards,
     working,
+    state: `${newest?.user?.id} ${busy && working} ${props.waiting !== null}`,
   });
   const must = turns.filter((t) => t === newest || t === live || asksOn(t)).map(idOf);
   const folding = useFolding({ log: place.log, must, sent: props.sent, pinned: place.pinned });
-  const { onScroll } = place;
+  const { onScroll, missed } = place;
+  const { onMissed } = props;
+  useEffect(() => onMissed(missed), [missed, onMissed]);
   // Opening an older turn puts more under you, or less, without a scroll.
   useLayoutEffect(() => {
     if (folding.opened > 0) onScroll();
@@ -175,6 +182,7 @@ export function ChatLog(props: ChatLogProps) {
       <SessionNote key={m.id} message={m} />
     );
 
+  const refOf = (t: Turn) => (t === newest ? place.newest : undefined);
   const row = (t: Turn) => {
     const isRunning = working && t === live;
     const result = turnResult(t);
@@ -182,7 +190,7 @@ export function ChatLog(props: ChatLogProps) {
     const mine = t.rest.filter(isYours);
     const claudes = t.rest.filter((m) => !isYours(m));
     return (
-      <div className="kd-turn" data-turn={idOf(t)}>
+      <div ref={refOf(t)} className="kd-turn" data-turn={idOf(t)}>
         <div className="kd-turn-mine">
           <div className="kd-turn-stick">
             {(t.user || mine.length > 0) && (
@@ -219,31 +227,40 @@ export function ChatLog(props: ChatLogProps) {
   /** An older turn has its row, folded or not; the newest, one that still runs and a trimmed log's first have none. */
   const folds = (t: Turn): t is Turn & { user: UIMessage } => t.user !== null && !must.includes(t.user.id);
 
+  const jump = () => {
+    place.land();
+    // The button goes, and the arrow keys go on from here.
+    place.log.current?.focus({ preventScroll: true });
+  };
+
   return (
-    <div ref={place.log} className="kd-chat" aria-live="polite" onScroll={place.onScroll}>
-      {turns.map((t) => {
-        const stands = !folds(t) || folding.stands(t.user.id);
-        return (
-          <Fragment key={idOf(t)}>
-            {folds(t) && (
-              <FoldRow
-                turn={t}
-                surface={surfaces.get(t.user.id)}
-                open={stands}
-                today={today}
-                onToggle={folding.toggle}
-              />
-            )}
-            {stands && row(t)}
-          </Fragment>
-        );
-      })}
-      {/* Its own row, so a card keeps what is typed in it when a new turn starts above. */}
-      <div className="kd-turn kd-turn-tail">
-        <div className="kd-turn-mine" />
-        <div className="kd-turn-claude">{props.cards}</div>
+    <>
+      <div ref={place.log} className="kd-chat" tabIndex={-1} aria-live="polite" onScroll={place.onScroll}>
+        {turns.map((t) => {
+          const stands = !folds(t) || folding.stands(t.user.id);
+          return (
+            <Fragment key={idOf(t)}>
+              {folds(t) && (
+                <FoldRow
+                  turn={t}
+                  surface={surfaces.get(t.user.id)}
+                  open={stands}
+                  today={today}
+                  onToggle={folding.toggle}
+                />
+              )}
+              {stands && row(t)}
+            </Fragment>
+          );
+        })}
+        {/* Its own row, so a card keeps what is typed in it when a new turn starts above. */}
+        <div className="kd-turn kd-turn-tail">
+          <div className="kd-turn-mine" />
+          <div className="kd-turn-claude">{props.cards}</div>
+        </div>
+        <div ref={place.end} />
       </div>
-      <div ref={place.end} />
-    </div>
+      <Missed news={missed && newest ? newsOf(newest, props.waiting?.what, surfaces) : null} onJump={jump} />
+    </>
   );
 }

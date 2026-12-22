@@ -35,6 +35,7 @@ function log(props: Partial<Parameters<typeof ChatLog>[0]> = {}) {
       busy={false}
       working={false}
       sent={0}
+      onMissed={() => undefined}
       waiting={null}
       cards={null}
       {...handlers}
@@ -143,6 +144,7 @@ describe("ChatLog", () => {
       busy: false,
       working: false,
       sent: 0,
+      onMissed: () => undefined,
       waiting: null,
       cards,
       onRewind: undefined,
@@ -380,6 +382,7 @@ describe("ChatLog", () => {
         busy
         working
         sent={0}
+        onMissed={() => undefined}
         waiting={null}
         cards={null}
         onStop={vi.fn()}
@@ -459,10 +462,19 @@ describe("older turns", () => {
   const folds = () => [...document.querySelectorAll<HTMLElement>(".kd-fold")];
   const names = () => folds().map((f) => f.textContent?.replace(/\s[AP]M/, "").trim());
 
-  /** Where the turns lie in a log 600px tall, whose place a test sets. */
+  /** Where the turns lie in a log 600px tall, whose place and height a test sets; `resize` is its observer's word. */
   function layout(tops: Record<string, [number, number]>) {
     const box = { top: 0, scrollHeight: 2000, clientHeight: 600 };
+    const resizes = new Set<() => void>();
     const landings: string[] = [];
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(private fn: () => void) {}
+        observe = (el: Element) => el.classList.contains("kd-chat") && resizes.add(this.fn);
+        disconnect = () => resizes.delete(this.fn);
+      },
+    );
     vi.spyOn(Element.prototype, "clientHeight", "get").mockImplementation(() => box.clientHeight);
     vi.spyOn(Element.prototype, "scrollHeight", "get").mockImplementation(() => box.scrollHeight);
     vi.spyOn(Element.prototype, "scrollTop", "get").mockImplementation(() => box.top);
@@ -479,17 +491,25 @@ describe("older turns", () => {
       box.top = top;
       fireEvent.scroll(document.querySelector(".kd-chat") as Element);
     };
-    return { scrollTo, landings };
+    const resize = (height: number) => {
+      box.clientHeight = height;
+      act(() => {
+        for (const fn of resizes) fn();
+      });
+    };
+    return { scrollTo, resize, landings, tops };
   }
   beforeEach(() => vi.setSystemTime(at(10, 0)));
   afterEach(() => {
     vi.restoreAllMocks();
+    vi.unstubAllGlobals();
   });
 
   const base = {
     busy: false,
     working: false,
     sent: 0,
+    onMissed: () => undefined,
     waiting: null,
     cards: null,
     onStop: vi.fn(),
@@ -631,6 +651,58 @@ describe("older turns", () => {
     screen.getAllByRole("button", { name: "Copy" }).at(-1)?.focus();
     again({ messages: [first, answer, second, answer2, you("u3", "Next")], sent: 2 });
     expect(screen.getByText("Fix it", { selector: ".kd-said *" })).toBeTruthy();
+  });
+
+  it("let you land on the newest turn's start when you open the session and come back to it", () => {
+    const { resize, scrollTo, landings } = layout({ u1: [-50, 0], u2: [0, 1400] });
+    const again = chat({ messages: [first, answer, second, answer2] });
+    expect(landings).toEqual(["u2"]);
+    resize(0);
+    again({ messages: [first, answer, second, claude("a2", [said("Fixed.")])] });
+    resize(600);
+    expect(landings).toEqual(["u2", "u2"]);
+    // Scrolled up, with nothing new since, you go on where you were.
+    scrollTo(200);
+    resize(0);
+    resize(600);
+    expect(landings).toHaveLength(2);
+  });
+
+  it("follow on at the bottom when you come back while Claude works", () => {
+    const { resize, landings } = layout({ u1: [0, 1400] });
+    chat({ messages: [asked("u1", "Go")], busy: true, working: true });
+    resize(0);
+    resize(600);
+    expect(landings).toEqual(["end", "end"]);
+  });
+
+  it("keep your place when the newest turn ends or waits, and say so in a strip with the way there", () => {
+    const { scrollTo, landings, tops } = layout({ u1: [0, 500], u2: [900, 2000] });
+    const running = { messages: [first, answer, asked("u2", "Fix it"), answer2], busy: true };
+    const again = chat({ ...running, working: true });
+    scrollTo(100);
+    landings.length = 0;
+    const jump = () => screen.queryByRole("button", { name: "Jump to latest" });
+    again({ working: false, waiting: { since: undefined, what: "to run a command" } });
+    expect(document.querySelector(".kd-missed")?.textContent).toMatch(/^Waiting for you to run a command/);
+    again({ working: true });
+    expect(jump()).toBeNull();
+    again({ messages: [first, answer, second, answer2], busy: false, working: false });
+    expect(document.querySelector(".kd-missed")?.textContent).toMatch(/^Done 09:15.* Fixed now\./);
+    expect(landings).toEqual([]);
+    tops.u2 = [0, 1100];
+    fireEvent.click(jump() as HTMLElement);
+    expect(landings).toEqual(["u2"]);
+    expect(jump()).toBeNull();
+    expect(document.activeElement).toBe(document.querySelector(".kd-chat"));
+  });
+
+  it("say nothing of an end that you see", () => {
+    const { scrollTo } = layout({ u1: [0, 100], u2: [100, 2000] });
+    const again = chat({ messages: [first, answer, asked("u2", "Fix it"), answer2], busy: true, working: true });
+    scrollTo(100);
+    again({ messages: [first, answer, second, answer2], busy: false, working: false });
+    expect(screen.queryByRole("button", { name: "Jump to latest" })).toBeNull();
   });
 
   it("cost nothing while the newest streams, and never draw their answers, in a session of 400 turns", () => {

@@ -1,11 +1,31 @@
-// Where the chat's log is scrolled: at the bottom, following what comes, or wherever you have scrolled it.
+// Where the chat's log is scrolled: at the bottom, following what comes; at the newest turn's start, where you land
+// when you come back; or wherever you have scrolled it.
 
-import { useCallback, useEffect, useRef } from "react";
+import { type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 /** How close to the bottom, in pixels, still counts as reading the newest output. */
 const PIN_SLACK = 48;
 
 const atBottom = (log: Element) => log.scrollHeight - log.scrollTop - log.clientHeight < PIN_SLACK;
+
+/** Whether the newest turn is still under what you read. A hidden log is read by nobody. */
+function isBelow(turn: Element | null, log: Element | null): boolean {
+  if (!turn || !log || log.clientHeight === 0) return false;
+  return turn.getBoundingClientRect().top > log.getBoundingClientRect().bottom - PIN_SLACK;
+}
+
+/** How tall the folded rows right over the newest turn are: two at most, and less than a third of the log. */
+function rowsOver(turn: Element, log: Element): number {
+  let over = 0;
+  let row = turn.previousElementSibling;
+  for (let i = 0; i < 2 && row?.getAttribute("aria-expanded") === "false"; i++) {
+    const height = turn.getBoundingClientRect().top - row.getBoundingClientRect().top;
+    if (height > log.clientHeight / 3) break;
+    over = height;
+    row = row.previousElementSibling;
+  }
+  return over;
+}
 
 interface PlaceProps {
   /** An empty session scrolls as one, message box and all, so following the log's end would take the box out of view. */
@@ -14,32 +34,71 @@ interface PlaceProps {
   /** What else moves the bottom when it changes. */
   cards: unknown;
   working: boolean;
+  /** Changes when a turn ends or waits on you, or the next one starts. */
+  state: string;
 }
 
-/** The log's scrolling: it follows new output while the reader is at the bottom; scrolling up unpins it. */
-export function useLogPlace({ follows, messages, cards, working }: PlaceProps) {
+/** The log's scrolling. `missed`: the newest turn ended, or waits, under the older ones you are reading. */
+export function useLogPlace({ follows, messages, cards, working, state }: PlaceProps) {
   const log = useRef<HTMLDivElement>(null);
   const end = useRef<HTMLDivElement>(null);
+  const newest = useRef<HTMLDivElement>(null);
   const pinned = useRef(true);
+  const now = useRef({ messages, working });
+  now.current = { messages, working };
+  const [missed, setMissed] = useState(false);
 
   const onScroll = useCallback(() => {
-    if (log.current) pinned.current = atBottom(log.current);
+    // A scroll just before you switch away is told of once the log is hidden, where every place is its bottom.
+    if (!log.current?.clientHeight) return;
+    pinned.current = atBottom(log.current);
+    if (!isBelow(newest.current, log.current)) setMissed(false);
   }, []);
 
+  const land = useCallback(() => {
+    if (!newest.current || !log.current) return;
+    newest.current.scrollIntoView({ block: "start" });
+    log.current.scrollTop -= rowsOver(newest.current, log.current);
+    onScroll();
+  }, [onScroll]);
+
+  const landed = useRef(false);
   // biome-ignore lint/correctness/useExhaustiveDependencies: new output or cards move the bottom.
   useEffect(() => {
-    if (follows && pinned.current) end.current?.scrollIntoView({ block: "end" });
+    if (!follows) return;
+    const first = !landed.current && messages.length > 0;
+    if (first) landed.current = true;
+    if (first && !working) land();
+    else if (pinned.current) end.current?.scrollIntoView({ block: "end" });
   }, [messages, cards, working]);
 
-  // What stands under the log (a queued message, a growing message box) takes its height from the log's bottom.
+  // What stands under the log (a queued message, a growing message box) takes its height from the log's bottom. A
+  // session you switch away from is hidden, so its log has no height until you come back.
   useEffect(() => {
     if (!follows) return;
+    let left: readonly unknown[] | null = null;
+    const comeBack = (seen: readonly unknown[]) => {
+      if (pinned.current && now.current.working) end.current?.scrollIntoView({ block: "end" });
+      // Scrolled up in a session where nothing has happened since, you go on where you were.
+      else if (pinned.current || seen !== now.current.messages) land();
+    };
     const resized = new ResizeObserver(() => {
-      if (pinned.current) end.current?.scrollIntoView({ block: "end" });
+      if (log.current?.clientHeight === 0) left ??= now.current.messages;
+      else if (left) {
+        comeBack(left);
+        left = null;
+      } else if (pinned.current) end.current?.scrollIntoView({ block: "end" });
     });
     if (log.current) resized.observe(log.current);
     return () => resized.disconnect();
-  }, [follows]);
+  }, [follows, land]);
 
-  return { log, end, pinned, onScroll };
+  const was = useRef(state);
+  useLayoutEffect(() => {
+    if (was.current === state) return;
+    was.current = state;
+    setMissed(!working && isBelow(newest.current, log.current));
+  }, [state, working]);
+
+  return { log, end, newest, pinned: pinned as RefObject<boolean>, missed, onScroll, land };
 }

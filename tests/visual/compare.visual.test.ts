@@ -10,7 +10,7 @@ import type { PastSession } from "../../src/ipc.js";
 import type { PastPlan } from "../../src/plans.js";
 import type { SessionInfo } from "../../src/sessions.js";
 import { type BridgeData, installBridge } from "./bridge.js";
-import { cartFolder, cartHello, endedHello, yoursHello } from "./cart.js";
+import { cartFolder, cartHello, endedHello, scrolledHello, yoursHello } from "./cart.js";
 import { settingsStub } from "./settings-bridge.js";
 
 /**
@@ -1317,11 +1317,7 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
   {
     board: "CT-wide",
     keys: ["Meta+1"],
-    open: async (p) => {
-      await p.getByText("Stripe amounts are untouched.").waitFor();
-      // The board shows the newest turn from its start, under the older ones' rows.
-      await p.locator(".kd-chat").evaluate((log) => log.scrollTo(0, 0));
-    },
+    open: (p) => p.getByText("Stripe amounts are untouched.").waitFor(),
     data: {
       past,
       sessions: cartSessions,
@@ -1535,11 +1531,29 @@ describe("the empty session beside its board", () => {
 });
 
 // These boards are the chat alone, 700 wide, Mocha beside Latte. The narrow build has no board of its own.
-describe("a turn that ended early beside its board", () => {
-  it.each(["error", "stopped"] as const)(
-    "writes CT-state-%s",
-    async (end) => {
+describe("the chat's states beside their boards", () => {
+  it.each([
+    { state: "error", said: endedHello(now, "error"), open: (p: Page) => p.getByText("Ended with an error").waitFor() },
+    { state: "stopped", said: endedHello(now, "stopped"), open: (p: Page) => p.getByText("You stopped it").waitFor() },
+    {
+      // Claude finishes while an older turn is open and in view.
+      state: "scrolled",
+      said: scrolledHello(now, true),
+      open: async (p: Page) => {
+        await p.addStyleTag({ content: ".kd-column { flex: none; width: 700px; height: 784px; }" });
+        const older = p.getByRole("button", { name: /^Do shipping and discounts/ });
+        await older.click();
+        await p.locator(".kd-chat").evaluate((log) => log.scrollTo(0, 80));
+        await p.evaluate(`window.say(${JSON.stringify(scrolledHello(now, false))})`);
+        await p.getByRole("button", { name: "Jump to latest" }).waitFor();
+      },
+    },
+  ])(
+    "writes CT-state-$state",
+    async ({ state, said, open }) => {
       const page = await browser.newPage({
+        // The boards write the time as 16:44.
+        locale: "en-GB",
         viewport: { width: 1440, height: 900 },
         reducedMotion: "reduce",
         userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)",
@@ -1552,14 +1566,13 @@ describe("a turn that ended early beside its board", () => {
         waiting: [],
         inbox: { state: "signed-out" },
         diffs: [],
-        said: { "1": [endedHello(now, end)] },
+        said: { "1": [said] },
       };
       await page.addInitScript(installBridge, data);
       await page.goto(url);
       await page.evaluate("document.fonts.ready");
       await page.keyboard.press("Meta+1");
-      await page.getByText(end === "error" ? "Ended with an error" : "You stopped it").waitFor();
-      await page.locator(".kd-chat").evaluate((log) => log.scrollTo(0, 0));
+      await open(page);
       const shots: Buffer[] = [];
       for (const width of [700, 448]) {
         await page.addStyleTag({ content: `.kd-column { flex: none; width: ${width}px; height: 784px; }` });
@@ -1571,12 +1584,12 @@ describe("a turn that ended early beside its board", () => {
       const img = (png: Buffer) => `<img src="data:image/png;base64,${png.toString("base64")}">`;
       const row = (title: string, images: string) =>
         `<h1 style="font-size:24px;margin:12px">${title}</h1><div style="display:flex;gap:24px">${images}</div>`;
-      const board = readFileSync(resolve(boards, `CT-state-${end}.png`));
+      const board = readFileSync(resolve(boards, `CT-state-${state}.png`));
       const built = shots.map(img);
       await page.setContent(`<body style="margin:0;background:#333;color:#fff;font:600 24px system-ui">
-        ${row(`MOCKUP · ${end}`, img(board))}${row("BUILD", built.slice(0, 2).join(""))}
+        ${row(`MOCKUP · ${state}`, img(board))}${row("BUILD", built.slice(0, 2).join(""))}
         ${row("BUILD, narrow", built.slice(2).join(""))}</body>`);
-      await page.screenshot({ path: resolve(out, `CT-state-${end}.png`), fullPage: true });
+      await page.screenshot({ path: resolve(out, `CT-state-${state}.png`), fullPage: true });
       await page.close();
       expect(errors).toEqual([]);
     },

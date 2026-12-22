@@ -136,6 +136,7 @@ describe("an empty session", () => {
 
   it("leaves the scroll to the reader until the first message, then follows the log's end", async () => {
     const scrolled = vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(() => undefined);
+    const height = vi.spyOn(Element.prototype, "clientHeight", "get").mockReturnValue(600);
     const resizes = new Set<() => void>();
     vi.stubGlobal(
       "ResizeObserver",
@@ -149,6 +150,7 @@ describe("an empty session", () => {
     );
     onTestFinished(() => {
       scrolled.mockRestore();
+      height.mockRestore();
       vi.unstubAllGlobals();
     });
     const resize = () => {
