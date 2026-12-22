@@ -15,17 +15,17 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { HostProcess } from "@moonvane/core";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { type Crypt, signInFile } from "../src/account.js";
 import { AzureDevOps } from "../src/azure-devops.js";
 import type { PullKey } from "../src/inbox.js";
 import {
-  type Discussion,
   type Discussions,
   type Inbox,
   type NewComment,
   newsOf,
   type Pull,
+  type ReadDiscussion,
   type Team,
   type Work,
   type WorkItemRow,
@@ -1807,7 +1807,7 @@ describe("a search of all items", () => {
 });
 
 describe("your discussions", () => {
-  const discussion = (id: number, organization = "shop"): Discussion => ({
+  const discussion = (id: number, organization = "shop"): ReadDiscussion => ({
     organization,
     project: "Payments",
     id,
@@ -1881,6 +1881,38 @@ describe("your discussions", () => {
     await d.post(keyOf(1), { comments: [], settles: [], vote: "approve" }).catch(() => undefined);
     await vi.waitFor(() => expect(child.sent).toHaveLength(2));
     expect(d.discussionsState()).toEqual({ state: "syncing" });
+  });
+
+  it("say which mention was written after the first read, also one that failed, once", async () => {
+    vi.useFakeTimers({ now: new Date("2026-12-19T09:00:00Z"), toFake: ["Date"] });
+    onTestFinished(() => void vi.useRealTimers());
+    const { d, child } = await reading();
+    const added: number[][] = [];
+    d.onDiscussions((_, news) => added.push(news.map((n) => n.id)));
+    const mentioned = (id: number): ReadDiscussion => {
+      const { comment, ...rest } = discussion(id);
+      const said = {
+        id: 1,
+        author: comment.author,
+        created: comment.created,
+        edited: false,
+        mentionsYou: true,
+      } as const;
+      return { ...rest, comment, comments: [{ ...said, text: { format: "markdown", text: "@Sam Now?" } }] };
+    };
+    const answer = (...items: ReadDiscussion[]) =>
+      child.reply({ type: "discussed", items, failures: [], answered: true, wait: 0 });
+    child.reply({ type: "discussed", items: [], failures: [failure("shop")], answered: false, wait: 0 });
+    answer(mentioned(18));
+    answer(mentioned(20), mentioned(18));
+    answer(mentioned(20), mentioned(18));
+    expect(added).toEqual([[], [], [20], []]);
+    expect(d.discussionsState()).toMatchObject({
+      items: [
+        { id: 20, mention: "new" },
+        { id: 18, mention: "old" },
+      ],
+    });
   });
 
   it("say why the first read failed, and are read again on Try again", async () => {

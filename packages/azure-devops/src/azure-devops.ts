@@ -30,6 +30,7 @@ import { type GroupedPull, groupPulls, type PullKey, readSeen, reviewedHead, wri
 import { itemPicture, type KnownToItems, readItem, type WorkItemDetails, type WorkItemKey } from "./item.js";
 import { isLatestPush, pullIterations, pushesSince } from "./iterations.js";
 import { KeptInbox } from "./kept-inbox.js";
+import { MentionNotes } from "./mention-notes.js";
 import { type MergeAsk, type MergeState, mergePull } from "./merge.js";
 import { readable } from "./never-read.js";
 import {
@@ -45,6 +46,7 @@ import type {
   Definitions,
   DevOpsState,
   DevOpsSyncNote,
+  Discussion,
   Discussions,
   FoundItem,
   FoundWork,
@@ -171,7 +173,9 @@ export class AzureDevOps {
   private discussions: Discussions = { state: "signed-out" };
   /** Whose they are, once read. */
   private discussionsOf: string | null = null;
-  private readonly discussionListeners: ((discussions: Discussions) => void)[] = [];
+  private readonly discussionListeners: ((discussions: Discussions, added: Discussion[]) => void)[] = [];
+  /** Which mentions in them are new since the first read. */
+  private readonly mentions: MentionNotes;
   /** Why this launch had no copy to show, said beside a read that fails before any good one. */
   private copyLost: string | null = null;
   /** The items opened since sign-in as last read, by `itemAt`, each with which read it came from. */
@@ -214,8 +218,8 @@ export class AzureDevOps {
   constructor(
     private readonly deps: {
       /**
-       * The profile folder, where pull-reviews.json, pull-comments.json, pull-viewed.json, pull-list.json, first-reads.json,
-       * pull-blobs and pull-clones are kept.
+       * The profile folder, where pull-reviews.json, pull-comments.json, pull-viewed.json, pull-list.json,
+       * first-reads.json, devops-mentions.json, pull-blobs and pull-clones are kept.
        */
       profile: string;
       signIns: SignInStore;
@@ -236,6 +240,7 @@ export class AzureDevOps {
     this.clones = join(deps.profile, "pull-clones");
     this.keptInbox = new KeptInbox(join(deps.profile, "pull-list.json"));
     this.workCopy = workCopyFile(join(deps.profile, "devops-work.json"));
+    this.mentions = new MentionNotes(join(deps.profile, "devops-mentions.json"));
     this.viewed = new ViewedFiles(join(deps.profile, "pull-viewed.json"));
     this.firstReads = new FirstReads(
       join(deps.profile, "first-reads.json"),
@@ -274,6 +279,7 @@ export class AzureDevOps {
       this.deps.log.error("reading pull-ends.json", err);
     }
     await this.viewed.load().catch((err: unknown) => this.deps.log.error("reading pull-viewed.json", err));
+    await this.mentions.load().catch((err: unknown) => this.deps.log.error("reading devops-mentions.json", err));
     // Before the first sync: until it, no pull request can be opened, and nothing else touches the clones.
     await repairCheckouts(this.clones).catch((err: unknown) => this.deps.log.error("repairing PR worktrees", err));
     const signIn = await this.deps.signIns.read().catch(() => undefined);
@@ -469,8 +475,8 @@ export class AzureDevOps {
     return this.discussions;
   }
 
-  /** `fn` gets your discussions after each read, and when a read fails. */
-  onDiscussions(fn: (discussions: Discussions) => void): void {
+  /** `fn` gets your discussions after each read, and when a read fails; `added` are those a read just found you mentioned in. */
+  onDiscussions(fn: (discussions: Discussions, added: Discussion[]) => void): void {
     this.discussionListeners.push(fn);
   }
 
@@ -1240,18 +1246,20 @@ export class AzureDevOps {
     return { state: "failed", ...troubleOf(error, next), error: this.copyLost ? `${error}. ${this.copyLost}` : error };
   }
 
-  private setDiscussions(next: Discussions): void {
+  private readonly unkept = (err: unknown) => void this.deps.log.error("writing devops-mentions.json", err);
+
+  private setDiscussions(next: Discussions, added: Discussion[] = []): void {
     this.discussions = next;
-    for (const fn of this.discussionListeners) fn(next);
+    for (const fn of this.discussionListeners) fn(next, added);
   }
 
-  private discussed({ items, failures, answered, at, next }: Discussed): void {
+  private discussed({ items: read, failures, answered, at, next }: Discussed): void {
     // As for work items: asked as someone else, these aren't yours.
     if (this.me === null || this.askedAs.get("discussions") !== this.me) {
       void this.sync.sync("discussions");
       return;
     }
-    this.deps.log.info(`azure devops: ${items.length} discussions`);
+    this.deps.log.info(`azure devops: ${read.length} discussions`);
     for (const f of failures) this.deps.log.warn(`azure devops: discussions in ${f.organization}: ${f.error}`);
     const [failure] = failures;
     if (failure && !answered) {
@@ -1259,11 +1267,13 @@ export class AzureDevOps {
       return;
     }
     this.discussionsOf = this.me;
+    const { items, added, written } = this.mentions.read(read);
+    written.catch(this.unkept);
     const last = this.discussions.state === "synced" ? this.discussions.items : [];
     // Where only a part failed, the reader has put the ones it knew back itself.
     const kept = last.filter((d) => failures.some((f) => !f.partial && f.organization === d.organization));
     const all = [...items, ...kept].sort((a, b) => b.comment.created.localeCompare(a.comment.created));
-    this.setDiscussions({ state: "synced", at: at.toISOString(), items: all, failures, ...NO_TROUBLE });
+    this.setDiscussions({ state: "synced", at: at.toISOString(), items: all, failures, ...NO_TROUBLE }, added);
   }
 
   private discussionsFailed(error: string, next: Date | null): Discussions {
@@ -1282,6 +1292,7 @@ export class AzureDevOps {
     });
     this.me = id;
     this.askedAs.set(what, id);
+    if (what === "discussions") this.mentions.ask(id, organizations, new Date()).catch(this.unkept);
     if (this.turn === turn) {
       this.syncAuth = auth;
       // The Azure CLI may be signed in as someone else since these were read.
