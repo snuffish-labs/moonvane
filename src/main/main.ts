@@ -895,6 +895,7 @@ const settingsStore = new MainSettings({
     vimKeys: (vim) => win?.webContents.send(VIM_CHANGED, vim),
     team: (team) => win?.webContents.send("sprint:team-changed", team),
     sprintLooks: (looks) => win?.webContents.send("sprint:looks-changed", looks),
+    keptItems: (kept) => win?.webContents.send("work:kept-changed", kept),
     repoCheckouts: (checkouts) => win?.webContents.send("pulls:repo-checkouts-changed", checkouts),
   },
   onSettingsChanged: () => {

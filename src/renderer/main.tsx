@@ -1786,6 +1786,7 @@ function App({ views }: { views: SessionViews }) {
               onSetAside={setAside}
               now={now}
               onStandUp={bridge().work.standUp}
+              keeping={bridge().work}
               builds={builds}
               onFix={startFix}
               sprint={bridge().sprint}

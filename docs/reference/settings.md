@@ -96,6 +96,7 @@ Settings › Vim's Leader key, Command line and Hint key rows, and Your key map,
 | `repoCheckouts` | `organization/repository id` to local checkout folder path | `{}` | Local checkout folders for Azure DevOps repositories, so pull request file paths open in Antigravity ([decision 0025](../decisions/0025-open-files-in-antigravity.md)). Picked in Settings › Accounts and cleared with `clearRepoCheckout`. |
 | `team` | `organization`, `projectId`, `project`, `id` and `name` of a team, or `null` | `null` | The Azure DevOps team whose sprint you follow. Picked in Settings › Accounts. |
 | `sprintLooks` | `organization/team id` to `mode` (`items` or `board`), `group` (`progress`, `person`, `epic` or `type`), `boardGroup` (`item`, `person` or `nothing`), `mine`, `done` and `bugsOnly` | `{}` | How each team's sprints show. Picked in DevOps, with Items or Board over a sprint (B) and in its View menu (V). |
+| `keptItems` | `organization/item number` to when the item had last changed | `{}` | Old work items you said are still yours. Each stays out of *Untouched for over a month* until it changes. Kept in DevOps, on My work (Y). |
 
 The Azure DevOps sign-in is kept in `devops.json`, not here; see the [profile folder](profile.md).
 

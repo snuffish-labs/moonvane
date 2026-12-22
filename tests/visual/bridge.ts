@@ -347,6 +347,11 @@ export function installBridge(data: BridgeData): void {
       },
       readNow: refused,
       standUp: async () => data.standUp ?? refused(),
+      onKept: (fn) => {
+        fn({});
+        return () => {};
+      },
+      keep: refused,
     },
     builds: {
       onChange: (fn) => {

@@ -11,9 +11,18 @@ import type {
   Work,
   WorkItemRow,
 } from "@moonvane/azure-devops/protocol";
-import { type ReactNode, type RefObject, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import {
+  type ComponentProps,
+  type ReactNode,
+  type RefObject,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { buildId } from "../../shared/cards.js";
-import type { ItemsBridge, SearchBridge, SprintBridge } from "../../shared/ipc.js";
+import type { ItemsBridge, SearchBridge, SprintBridge, WorkBridge } from "../../shared/ipc.js";
 import type { Settings, SprintLook } from "../../shared/settings.js";
 import { Button } from "../../ui/components/Button.js";
 import { EmptyState } from "../../ui/components/EmptyState.js";
@@ -29,7 +38,9 @@ import {
   type Failed,
   groupWork,
   headline,
+  keyOf,
   NEEDS,
+  OLD,
   sessionFor,
   sprintOf,
   type TabWords,
@@ -37,6 +48,7 @@ import {
 } from "./groups.js";
 import type { Drafting } from "./item/Reply.js";
 import { type OpenItem, WorkItemBeside, WorkItemPage } from "./item/WorkItemPage.js";
+import { OldRow } from "./OldRow.js";
 import { type DevOpsAt, type DevOpsTab, threadKey } from "./place.js";
 import { Reading } from "./Reading.js";
 import { StandUpSheet } from "./StandUpSheet.js";
@@ -71,7 +83,6 @@ const COLUMNS: readonly Column[] = [
   { name: "Moved", width: "64px", numeric: true },
 ];
 
-const keyOf = (i: WorkItemRow) => `${i.organization}/${i.id}`;
 const failedKey = ({ item, builds }: Failed) => (item ? keyOf(item) : buildId(builds[0]));
 const keysOf = (g: WorkGroup) => [...g.failed.map(failedKey), ...g.items.map(keyOf)];
 
@@ -143,13 +154,19 @@ type Rows = {
   items: ItemsBridge;
   /** The failed builds on your branches. */
   builds: readonly ExplainedBuild[];
-  /** The row whose build is open in place. */
+  /** The old items you kept. */
+  kept: Settings["keptItems"];
+  onKeep: (item: WorkItemRow) => void;
+  /** The row that is open in place: its failed build, or what is asked of an old item. */
   unfolded: string | null;
   onUnfold: (key: string | null) => void;
   onFix: OnFix;
 };
 /** Prepares a session that fixes the build, for the item it is for. */
 type OnFix = (build: ExplainedBuild, step: FailedStep, item: WorkItemRow | null) => void;
+
+/** Whether a row of `groups` opens in place. */
+const unfoldable = (groups: readonly WorkGroup[]) => groups.some((g) => g.title === NEEDS || g.title === OLD);
 
 const WIDE = "(min-width: 2000px)";
 
@@ -165,11 +182,11 @@ const useWide = () => useSyncExternalStore(onWide, () => window.matchMedia(WIDE)
 const openOf = ({ organization, id, title }: WorkItemRow): OpenItem => ({ organization, id, title });
 
 export function MyWork(props: Rows & { mine: readonly WorkItemRow[]; readAt: string; now: number }) {
-  const { mine, readAt, items, now, picked, onPick, onOpen, builds, unfolded, onUnfold, onFix } = props;
+  const { mine, readAt, items, now, picked, onPick, onOpen, builds, kept, onKeep, unfolded, onUnfold, onFix } = props;
   const { sessions } = useClaude();
   const startKey = useStartKey();
   const wide = useWide();
-  const groups = groupWork(mine, now, sessions, builds);
+  const groups = groupWork(mine, now, sessions, builds, kept);
   const rows = groups.flatMap(keysOf);
   const shownKey = rows.find((key) => key === picked) ?? rows[0];
   const shown = mine.find((i) => keyOf(i) === shownKey);
@@ -186,6 +203,17 @@ export function MyWork(props: Rows & { mine: readonly WorkItemRow[]; readAt: str
       split.current?.querySelector<HTMLElement>("[data-view-focus]")?.focus({ preventScroll: true });
   }, [order]);
   const [last] = mine;
+  /** What a row that opens in place needs. */
+  const unfolds = (key: string) => ({
+    picked: key === shownKey,
+    open: key === unfolded,
+    onPick: () => onPick(key),
+    onToggle: (open: boolean) => {
+      onPick(key);
+      if (open) onUnfold(key);
+      else if (key === unfolded) onUnfold(null);
+    },
+  });
   const failedRow = (key: string, { item, builds }: Failed) => (
     <FailedRow
       key={key}
@@ -194,14 +222,7 @@ export function MyWork(props: Rows & { mine: readonly WorkItemRow[]; readAt: str
       now={now}
       columns={COLUMNS}
       cells={[item && sprintOf(item), ageSince(builds[0].finished, now)]}
-      picked={key === shownKey}
-      open={key === unfolded}
-      onPick={() => onPick(key)}
-      onToggle={(open) => {
-        onPick(key);
-        if (open) onUnfold(key);
-        else if (key === unfolded) onUnfold(null);
-      }}
+      {...unfolds(key)}
       onOpen={() => {
         onPick(key);
         if (item) onOpen(openOf(item));
@@ -211,6 +232,26 @@ export function MyWork(props: Rows & { mine: readonly WorkItemRow[]; readAt: str
         if (step) onFix(build, step, item);
       }}
       onStart={(e) => item && startKey(item)(e)}
+    />
+  );
+  const openItem = (i: WorkItemRow) => {
+    onPick(keyOf(i));
+    onOpen(openOf(i));
+  };
+  const oldRow = (i: WorkItemRow) => (
+    <OldRow
+      key={keyOf(i)}
+      item={i}
+      now={now}
+      columns={COLUMNS}
+      cells={[i.state, sprintOf(i)]}
+      {...unfolds(keyOf(i))}
+      onOpen={() => openItem(i)}
+      onKeep={() => {
+        onUnfold(null);
+        onKeep(i);
+      }}
+      onStart={startKey(i)}
     />
   );
   const list = (
@@ -223,7 +264,7 @@ export function MyWork(props: Rows & { mine: readonly WorkItemRow[]; readAt: str
           </p>
         )}
       </div>
-      <GroupedList columns={COLUMNS} {...(builds.length > 0 ? { mark: MARK } : {})} roomy>
+      <GroupedList columns={COLUMNS} {...(unfoldable(groups) ? { mark: MARK } : {})} roomy>
         {groups.map((g, at) => (
           <ListGroup
             key={g.title}
@@ -239,7 +280,8 @@ export function MyWork(props: Rows & { mine: readonly WorkItemRow[]; readAt: str
             }
           >
             {g.failed.map((f) => failedRow(failedKey(f), f))}
-            {g.items.map((i) => {
+            {g.title === OLD && g.items.map(oldRow)}
+            {(g.title === OLD ? [] : g.items).map((i) => {
               const session = sessionFor(i, sessions);
               return (
                 <ListRow
@@ -253,10 +295,7 @@ export function MyWork(props: Rows & { mine: readonly WorkItemRow[]; readAt: str
                   }
                   title={i.title}
                   number={`#${i.id}`}
-                  onOpen={() => {
-                    onPick(keyOf(i));
-                    onOpen(openOf(i));
-                  }}
+                  onOpen={() => openItem(i)}
                   picked={keyOf(i) === shownKey}
                   onFocus={() => onPick(keyOf(i))}
                   onKeyDown={startKey(i)}
@@ -316,12 +355,12 @@ function Body(props: Actions & { read: Read; what: string; empty: ReactNode; chi
   return children;
 }
 
-const LISTS: readonly Keys[] = ["work", "failed", "sprint", "board", "all"];
-/** Whose keys the foot names: a tab's, those of the sprint's board, or those of My work with a failed build in it. */
-type Keys = DevOpsTab | "board" | "failed";
+const LISTS: readonly Keys[] = ["work", "opens", "sprint", "board", "all"];
+/** Whose keys the foot names: a tab's, those of the sprint's board, or those of My work with a row that opens in place. */
+type Keys = DevOpsTab | "board" | "opens";
 const FOOT: readonly (readonly [readonly string[], string, (readonly Keys[])?])[] = [
   [["J", "K"], "next, previous"],
-  [["L", "H"], "open, close here", ["sprint", "failed"]],
+  [["L", "H"], "open, close here", ["sprint", "opens"]],
   [["L", "H"], "next column, previous", ["board"]],
   [["[", "]"], "sprint before, after", ["sprint", "board"]],
   [["N"], "next that waits", ["threads"]],
@@ -335,9 +374,20 @@ const FOOT: readonly (readonly [readonly string[], string, (readonly Keys[])?])[
   [["S"], "start with Claude", LISTS],
 ];
 
-function footOf(shown: DevOpsTab, { read }: SprintState, look: SprintLook, failed: boolean): Keys {
-  if (shown === "work" && failed) return "failed";
+function footOf(shown: DevOpsTab, { read }: SprintState, look: SprintLook, opens: boolean): Keys {
+  if (shown === "work" && opens) return "opens";
   return shown === "sprint" && read?.sprint?.when === "current" && look.mode === "board" ? "board" : shown;
+}
+
+/** Whether My work has a row that opens in place. */
+function opensIn(
+  props: Pick<ComponentProps<typeof DevOpsView>, "work" | "now" | "claude" | "builds">,
+  kept: Rows["kept"] | null,
+) {
+  const { work, now, claude, builds } = props;
+  return (
+    work.state === "synced" && kept !== null && unfoldable(groupWork(work.items, now, claude.sessions, builds, kept))
+  );
 }
 
 /** The keys that act where you are, at the view's foot. */
@@ -477,7 +527,8 @@ function Tabs(props: { work: Work; discussions: Discussions; shown: DevOpsTab; o
 /** The page of a tab that shows what the sync read: your work, or the discussions. */
 function ReadPage(
   props: Actions &
-    Rows & {
+    Omit<Rows, "kept"> & {
+      kept: Rows["kept"] | null;
       shown: DevOpsTab;
       work: Work;
       discussions: Discussions;
@@ -489,7 +540,7 @@ function ReadPage(
       draftingTo: (key: string) => Drafting;
     },
 ) {
-  const { shown, work, discussions, thread, onPickThread, onSetAside, onTab, draftingTo, ...rest } = props;
+  const { shown, work, discussions, thread, onPickThread, onSetAside, onTab, draftingTo, kept, ...rest } = props;
   const { onReadNow, onSignIn, ...rows } = rest;
   const actions = { onReadNow, onSignIn };
   if (shown === "threads")
@@ -531,7 +582,8 @@ function ReadPage(
       }
       {...actions}
     >
-      {work.state === "synced" && <MyWork mine={work.items} readAt={work.at} {...rows} />}
+      {/* Without what you kept, a row would stand in the wrong group first, and the wrong one be picked. */}
+      {work.state === "synced" && kept && <MyWork mine={work.items} readAt={work.at} kept={kept} {...rows} />}
     </Body>
   );
 }
@@ -588,6 +640,24 @@ function useLook(sprint: SprintBridge, team: Team | null, onError: (message: str
   return { look: looks[key] ?? FIRST_LOOK, onLook };
 }
 
+/** The old items you kept, null until main has said which, and what keeps one. */
+function useKept(keeping: Pick<WorkBridge, "onKept" | "keep">, onError: (message: string) => void) {
+  const [kept, setKept] = useState<Settings["keptItems"] | null>(null);
+  useEffect(
+    () =>
+      keeping.onKept(setKept, (err) => {
+        setKept({});
+        onError(`Couldn't read which old items you kept: ${err.message}`);
+      }),
+    [keeping, onError],
+  );
+  const onKeep = ({ organization, id, changed }: WorkItemRow) =>
+    void keeping
+      .keep({ organization, id, changed })
+      .catch((err: unknown) => onError(`Couldn't keep #${id}: ${errorText(err)}`));
+  return { kept, onKeep };
+}
+
 export function DevOpsView(
   props: Actions & {
     work: Work;
@@ -597,6 +667,7 @@ export function DevOpsView(
     now: number;
     /** Asks Claude for your stand-up. */
     onStandUp: () => Promise<StandUp>;
+    keeping: Pick<WorkBridge, "onKept" | "keep">;
     builds: readonly ExplainedBuild[];
     onFix: OnFix;
     sprint: SprintBridge;
@@ -659,6 +730,8 @@ export function DevOpsView(
   );
   useViewKeys(view, { readable, item, tab, onTab: setTab, readNow, ownKey });
   useRowFocus(view, tab, item);
+  const keep = useKept(props.keeping, onError);
+  const knowsKept = keep.kept !== null;
   const hasRows = synced.state === "synced" && synced.items.length > 0;
   // The rows come after the focus did, or after a button that is gone took it with it.
   // biome-ignore lint/correctness/useExhaustiveDependencies: a read brings the rows, and takes away Try again.
@@ -666,7 +739,7 @@ export function DevOpsView(
     const at = document.activeElement;
     if (at !== view.current && at !== document.body) return;
     view.current?.querySelector<HTMLElement>("[data-view-focus]")?.focus({ preventScroll: true });
-  }, [state, hasRows, reads.all.search]);
+  }, [state, hasRows, knowsKept, reads.all.search]);
   const { look, onLook } = useLook(sprint, team, onError);
   const follow = (to: Team) =>
     void sprint.follow(to).catch((err: unknown) => onError(`Couldn't follow ${to.name}: ${errorText(err)}`));
@@ -750,7 +823,7 @@ export function DevOpsView(
           {!read && (
             <ReadPage
               {...{ shown, work, discussions, now, items, picked, onPick, thread, onPickThread, onSetAside }}
-              {...{ builds, unfolded, onUnfold, onFix: props.onFix, draftingTo }}
+              {...{ builds, ...keep, unfolded, onUnfold, onFix: props.onFix, draftingTo }}
               onOpen={(...next) => onOpen(next)}
               onTab={setTab}
               {...actions}
@@ -759,7 +832,7 @@ export function DevOpsView(
         </div>
       </Claude>
       {standUp.sheet}
-      {readable && <Foot on={footOf(shown, state, look, builds.length > 0)} />}
+      {readable && <Foot on={footOf(shown, state, look, opensIn(props, keep.kept))} />}
     </section>
   );
 }

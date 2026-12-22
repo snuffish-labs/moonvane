@@ -77,6 +77,7 @@ function harness(overrides: Partial<MainSettingsDeps> = {}) {
   const vims: VimKeys[] = [];
   const teams: unknown[] = [];
   const sprintLooks: unknown[] = [];
+  const keptItems: unknown[] = [];
   const repoCheckouts: Record<string, string>[] = [];
   const target = fakeLookTarget();
   let dark = true;
@@ -116,6 +117,7 @@ function harness(overrides: Partial<MainSettingsDeps> = {}) {
       vimKeys: (v) => vims.push(v),
       team: (t) => teams.push(t),
       sprintLooks: (l) => sprintLooks.push(l),
+      keptItems: (k) => keptItems.push(k),
       repoCheckouts: (c) => repoCheckouts.push(c),
     },
     onSettingsChanged,
@@ -148,6 +150,7 @@ function harness(overrides: Partial<MainSettingsDeps> = {}) {
     vims,
     teams,
     sprintLooks,
+    keptItems,
     repoCheckouts,
     onSettingsChanged,
     onQueueSettingsChanged,
@@ -262,6 +265,13 @@ describe("MainSettings", () => {
     await h.store.set("sprintLook", { team: "shop/t1", look });
     await h.store.set("theme", "mocha");
     expect(h.sprintLooks).toEqual([{ "shop/t1": look }]);
+  });
+
+  it("tells the main window which old work items you kept after a change", async () => {
+    const h = harness();
+    await h.store.set("keepItem", { organization: "shop", id: 7, changed: "2026-10-01T08:00:00Z" });
+    await h.store.set("theme", "mocha");
+    expect(h.keptItems).toEqual([{ "shop/7": "2026-10-01T08:00:00Z" }]);
   });
 
   it("protects a broken keys.json from rebind overwrites until resetKeys restores defaults", async () => {

@@ -84,6 +84,9 @@ sending to the page, which listens with `on`.
 | `work:changed` | push | `work.onChange(fn, onError)` | Them again after each read, or why it failed. |
 | `work:read` | ask | `work.readNow()` | Reads them now, unless a read is on its way. |
 | `work:stand-up` | ask | `work.standUp()` | Your stand-up since the last workday, written by Claude; its text is null when nothing is there. |
+| `work:kept` | ask | `work.onKept(fn, onError)` | The old items you said are still yours, with when each had last changed, once. |
+| `work:kept-changed` | push | `work.onKept(fn, onError)` | Them again after a change. |
+| `work:keep` | ask | `work.keep(item)` | Keeps an old item until it changes. Kept in the settings; nothing goes to Azure DevOps. |
 | `discussions:get` | ask | `discussions.onChange(fn, onError)` | The discussions on work items that concern you, once. |
 | `discussions:changed` | push | `discussions.onChange(fn, onError)` | Them again after each read, or why it failed. |
 | `discussions:read` | ask | `discussions.readNow()` | Reads them now, unless a read is on its way. |

@@ -41,6 +41,7 @@ import type {
   Work,
   WorkItemDetails,
   WorkItemKey,
+  WorkItemRow,
   WorkSearch,
 } from "@moonvane/azure-devops/protocol";
 import type { FileDiff, HandoffOutline, Hunk, StoredSurfaceDecision } from "@moonvane/core";
@@ -495,6 +496,10 @@ export type WorkBridge = {
   onChange(fn: (work: Work) => void, onError: (err: Error) => void): () => void;
   /** Reads them now, unless a read is on its way; `onChange` gives the answer. */
   readNow(): Promise<void>;
+  /** Calls `fn` with the old items you kept now and after each change; returns an unsubscribe. */
+  onKept(fn: (kept: Settings["keptItems"]) => void, onError: (err: Error) => void): () => void;
+  /** An old item is still yours, until it changes (plan DO21): kept in the profile only; `onKept` gives it back. */
+  keep(item: Pick<WorkItemRow, "organization" | "id" | "changed">): Promise<void>;
 };
 
 /** The discussions that concern you for the main window (plan DO8); main answers only MoonVane's page. */

@@ -132,6 +132,7 @@ function View(props: {
       claude={{ sessions: [], onStart: () => {}, onSession: () => {} }}
       onWords={() => {}}
       onStandUp={never}
+      keeping={{ onKept: () => () => {}, keep: never }}
       builds={[]}
       onFix={() => {}}
       onError={() => {}}

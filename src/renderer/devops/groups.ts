@@ -1,4 +1,5 @@
 import type { ExplainedBuild, Work, WorkItemKey, WorkItemRow } from "@moonvane/azure-devops/protocol";
+import type { Settings } from "../../shared/settings.js";
 import type { SessionEntry } from "../window/Window.js";
 import type { OpenItem } from "./item/WorkItemPage.js";
 
@@ -39,24 +40,30 @@ function failedOf(
 }
 
 export const NEEDS = "Needs you";
+export const OLD = "Untouched for over a month";
+
+/** An item in a map or a list of rows. */
+export const keyOf = (i: WorkItemKey) => `${i.organization}/${i.id}`;
 
 /** `failed` are the rows of Needs you, and `items` those of the other groups. */
 export type WorkGroup = { title: string; items: WorkItemRow[]; failed: Failed[] };
 
 /**
  * Your open items by what they need from you, whatever each team calls its states: those whose build failed first, then
- * those with a session open, which may be fixing it. Empty groups are left out.
+ * those with a session open, which may be fixing it. An old one you kept as it is now stands among the others. Empty
+ * groups are left out.
  */
 export function groupWork(
   all: readonly WorkItemRow[],
   now: number,
   sessions: readonly SessionEntry[],
   builds: readonly ExplainedBuild[],
+  kept: Settings["keptItems"],
 ): WorkGroup[] {
   const claude = all.filter((i) => sessionFor(i, sessions));
   const failed = failedOf(all, sessions, builds);
   const items = all.filter((i) => !claude.includes(i) && !failed.some((f) => f.item === i));
-  const untouched = (i: WorkItemRow) => now - Date.parse(i.changed) > UNTOUCHED;
+  const untouched = (i: WorkItemRow) => now - Date.parse(i.changed) > UNTOUCHED && kept[keyOf(i)] !== i.changed;
   const fresh = (category: WorkItemRow["category"]) => items.filter((i) => i.category === category && !untouched(i));
   return [
     { title: NEEDS, items: [], failed },
@@ -64,7 +71,7 @@ export function groupWork(
     { title: "In progress", items: fresh("inProgress") },
     { title: "Next", items: fresh("proposed") },
     { title: "Waiting for others", items: fresh("resolved") },
-    { title: "Untouched for over a month", items: items.filter(untouched) },
+    { title: OLD, items: items.filter(untouched) },
   ]
     .map((g) => ({ failed: [], ...g }))
     .filter((g) => g.items.length + g.failed.length > 0);
