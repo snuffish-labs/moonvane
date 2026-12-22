@@ -152,6 +152,7 @@ describe("the status bar's earlier messages", () => {
       openCard: vi.fn(),
       select: vi.fn(),
       reopen: vi.fn(),
+      openDecision: vi.fn(),
       newSession: vi.fn(),
       next: vi.fn(),
       review: vi.fn(),

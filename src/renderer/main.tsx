@@ -43,6 +43,7 @@ import "./handoff/handoff.css";
 import type { Inbox, NewComment } from "@moonvane/azure-devops/protocol";
 import type { PastAsk, Waiting } from "../cards.js";
 import type { PhaseNext, WrittenHandoff } from "../handoffs.js";
+import type { PastDecision } from "../ipc.js";
 import { DEFAULT_KEY_MAP, type KeyMap, type VimKeys } from "../key-map.js";
 import type { PlanView } from "../plans.js";
 import type { SessionInfo } from "../sessions.js";
@@ -483,6 +484,8 @@ function Overlays(props: {
   scope: ShortcutScope;
   onClose: () => void;
   palette: Omit<PaletteContext, "records">;
+  /** The last shown session's folder: the palette lists its repository's decisions first. */
+  folder: string | null;
   onError: (message: string) => void;
 }) {
   const { open, scope, onClose, palette, onError } = props;
@@ -501,17 +504,19 @@ function Overlays(props: {
         />
       </Suspense>
     );
-  if (open === "palette") return <PaletteOverlay palette={palette} onClose={onClose} onError={onError} />;
+  if (open === "palette")
+    return <PaletteOverlay palette={palette} folder={props.folder} onClose={onClose} onError={onError} />;
   return null;
 }
 
 /** The palette, with past sessions' screens and records read as it opens. */
 function PaletteOverlay(props: {
   palette: Omit<PaletteContext, "records">;
+  folder: string | null;
   onClose: () => void;
   onError: (message: string) => void;
 }) {
-  const records = usePastRecords(bridge().history, props.onError);
+  const records = usePastRecords(bridge().history, props.folder, props.onError);
   return (
     <Suspense fallback={null}>
       <Palette items={paletteItems({ ...props.palette, records })} onClose={props.onClose} />
@@ -826,6 +831,12 @@ function App({ views }: { views: SessionViews }) {
   useWorkingSpinner(setNotice);
   const inbox = useInbox(setNotice);
   const comments = useNewComments(setNotice);
+  // The decision History opens on from the palette. Each ask counts up, so an open History starts over on it.
+  const [openDecision, setOpenDecision] = useState<{ ask: number; decision: PastDecision | null }>({
+    ask: 0,
+    decision: null,
+  });
+  const decisionOpened = useCallback(() => setOpenDecision((d) => (d.decision ? { ...d, decision: null } : d)), []);
   // A pull request to open, until Pull requests opens it: Needs you's in the author view on one thread, or the
   // palette's as the inbox's ↵ opens it (no thread).
   const [openPull, setOpenPull] = useState<{ key: string; thread: number | null } | null>(null);
@@ -1121,6 +1132,9 @@ function App({ views }: { views: SessionViews }) {
       {selected === HISTORY && (
         <Suspense fallback={null}>
           <HistoryView
+            key={openDecision.ask}
+            decision={openDecision.decision}
+            onOpened={decisionOpened}
             history={bridge().history}
             handoff={bridge().handoff}
             mac={mac}
@@ -1203,6 +1217,7 @@ function App({ views }: { views: SessionViews }) {
         scope={scopeOf(selected, session, reviewing, pullOpen !== null)}
         onClose={() => setOverlay(null)}
         onError={setNotice}
+        folder={last.folder}
         palette={{
           mac,
           queue: queue.waiting,
@@ -1229,6 +1244,10 @@ function App({ views }: { views: SessionViews }) {
           },
           select: setPicked,
           reopen,
+          openDecision: (decision) => {
+            setOpenDecision((d) => ({ ask: d.ask + 1, decision }));
+            setPicked(HISTORY);
+          },
           newSession: () => setStarting(true),
           next,
           review: () => setReviewing(true),

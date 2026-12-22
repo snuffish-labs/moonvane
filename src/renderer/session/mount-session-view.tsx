@@ -234,11 +234,6 @@ function MountedSession({
                   </Button>
                 </div>
               )}
-              {attachError && (
-                <p className="kd-stage-alert" role="alert">
-                  {attachError}
-                </p>
-              )}
               {chat({
                 inlineSurfaces: (
                   <InlineSurfaceList
@@ -269,14 +264,24 @@ function MountedSession({
                         attachments.restore(imagesOf(m));
                       }
                     : undefined,
+                errors: [attachError, snap.state.error].filter((e) => e !== null),
                 commands: snap.state.commands,
                 history,
                 queued: snap.queue.map((q) => ({ id: q.id, text: q.text })),
                 sendQueuedNow: (id) => client.sendQueuedNow(id),
                 attachments: attachments.attachments,
-                attach: (files) => void attachments.attach(files),
-                removeAttachment: attachments.remove,
-                replaceAttachment: (id, file) => void attachments.replace(id, file),
+                attach: (files) => {
+                  setAttachError(null);
+                  void attachments.attach(files);
+                },
+                removeAttachment: (id) => {
+                  setAttachError(null);
+                  attachments.remove(id);
+                },
+                replaceAttachment: (id, file) => {
+                  setAttachError(null);
+                  void attachments.replace(id, file);
+                },
                 focusSignal,
                 starters: STARTERS,
                 cards: snap.state.cards,

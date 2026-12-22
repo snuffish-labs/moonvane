@@ -2,6 +2,7 @@
 
 import type { Inbox, InboxGroup } from "@moonvane/azure-devops/protocol";
 import { summaryOf, type Waiting } from "../../cards.js";
+import type { PastDecision } from "../../ipc.js";
 import { fuzzyScore } from "../fuzzy.js";
 import { modKey } from "../keys.js";
 import { dispatchSurfaceCommand } from "../session/surface-commands.js";
@@ -33,6 +34,8 @@ export interface PaletteItem {
   detail?: string;
   /** Other words that find the item, not shown. */
   keywords?: string;
+  /** Lower-case prose that finds the item by its words as written, not shown: what a decision decided and why. */
+  text?: string;
   /** The item's own key chip, when it has one. */
   keys?: string;
   run: () => void;
@@ -45,7 +48,22 @@ const INBOX_ORDER: InboxGroup[] = ["waiting", "updated", "reviewed", "yours"];
 export const PULLS_PREFIX = "!";
 
 /**
- * The items whose tag, label, keywords or detail fuzzy-match `query` (see fuzzyScore), best first: each group ranked
+ * How well `query` finds an item, or null when it doesn't: each word fuzzily in its tag, label, keywords or detail (see
+ * fuzzyScore), or as written in its text, which adds nothing to the score, so a name beats prose.
+ */
+function itemScore(item: PaletteItem, query: string): number | null {
+  const fields = [[item.tag, item.label, item.keywords].filter(Boolean).join(" "), item.detail ?? ""];
+  let total = 0;
+  for (const word of query.toLowerCase().split(/\s+/).filter(Boolean)) {
+    const score = fuzzyScore(word, fields) ?? (item.text?.includes(word) ? 0 : null);
+    if (score === null) return null;
+    total += score;
+  }
+  return total;
+}
+
+/**
+ * The items `query` finds (see itemScore), best first: each group ranked
  * by score, and the groups by their best match. Ties keep the items' and the groups' own order, so an empty query
  * lists everything in group order. A query that starts with `!` finds only pull requests, by the rest of it.
  */
@@ -54,8 +72,7 @@ export function findItems(items: readonly PaletteItem[], query: string): Palette
   const words = pullsOnly ? query.trimStart().slice(PULLS_PREFIX.length) : query;
   const scored = items.flatMap((item) => {
     if (pullsOnly && item.group !== "Pull requests") return [];
-    const label = [item.tag, item.label, item.keywords].filter(Boolean).join(" ");
-    const score = fuzzyScore(words, [label, item.detail ?? ""]);
+    const score = itemScore(item, words);
     return score === null ? [] : [{ item, score }];
   });
   const groups = PALETTE_GROUPS.map((g) => scored.filter((s) => s.item.group === g).sort((a, b) => b.score - a.score));
@@ -134,10 +151,12 @@ export interface PaletteContext {
   inbox: Inbox;
   /** Opens a pull request, by `organization/id`, as the inbox's ↵ does. */
   openPull(key: string): void;
-  /** Past sessions' screens and decision records. */
+  /** Past sessions' screens and decisions. */
   records: readonly PastRecord[];
   /** Goes on with a past session, as History's Reopen does. */
   reopen(sessionId: string): void;
+  /** Opens History on a past decision. */
+  openDecision(decision: PastDecision): void;
   openCard(item: Waiting): void;
   select(id: string): void;
   newSession(): void;
@@ -205,7 +224,8 @@ export function paletteItems(c: PaletteContext): PaletteItem[] {
     group: "Screens and decisions" as const,
     label: r.label,
     detail: r.detail,
-    run: () => c.reopen(r.sessionId),
+    ...(r.text ? { text: r.text } : {}),
+    run: () => (r.decision ? c.openDecision(r.decision) : c.reopen(r.sessionId)),
   }));
   // The inbox's own order, so All's first five are the ones that want something from you.
   const synced = c.inbox.state === "synced" ? c.inbox.pulls : [];
