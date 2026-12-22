@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AskedRows } from "../src/renderer/chat/AskedRows.js";
 import { AgentsContext } from "../src/renderer/chat/agents.js";
 import { ChatLog } from "../src/renderer/chat/ChatLog.js";
+import { slideOut } from "../src/renderer/chat/motion.js";
 import { Receipt } from "../src/renderer/chat/Receipt.js";
 import type { Group, Row } from "../src/renderer/chat/turn-steps.js";
 import { WaitingBand } from "../src/renderer/chat/WaitingBand.js";
@@ -272,6 +273,117 @@ describe("what moves in the chat", () => {
       render(turn({}, { opened: false })).rerender(turn(over, { opened: false }));
       frame();
       expect(moved).toEqual([]);
+    });
+  });
+
+  describe("when your next message goes in", () => {
+    const you = (id: string, content: string): UIMessage => ({
+      id,
+      role: "user",
+      parts: [{ type: "text", content }],
+      metadata: { [TURN_FLAG]: { startedAt: 0, endedAt: 60_000, end: "done" } },
+    });
+    const chat = (sent: number, ...messages: UIMessage[]) => (
+      <div className="kd-column" data-opened="">
+        <ChatLog
+          messages={messages}
+          busy={false}
+          working={false}
+          sent={sent}
+          onMissed={() => undefined}
+          waiting={null}
+          cards={null}
+          onStop={() => undefined}
+          onRewind={undefined}
+        />
+      </div>
+    );
+    const turnOf = (id: string) => document.querySelector(`[data-turn="${id}"]`);
+    /** Where each turn is; a row is 40px tall, and the log 600px. */
+    const at = (tops: Record<string, [number, number]>) =>
+      vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+        const [top, bottom] = tops[(this as HTMLElement).dataset.turn ?? ""] ?? [
+          0,
+          this.matches(".kd-fold") ? 40 : 600,
+        ];
+        return new DOMRect(0, top, 100, bottom - top);
+      });
+
+    it("is the finished turn, closing to its row over the log, and the new one rising with its edge", () => {
+      at({ a: [-200, 500], b: [40, 90] });
+      const { container, rerender } = render(chat(0, you("a", "Go")));
+      const old = turnOf("a");
+      moved = [];
+      rerender(chat(1, you("a", "Go"), you("b", "Next")));
+      frame();
+      const ghost = container.querySelector<HTMLElement>("[data-leaving]");
+      expect(ghost?.firstChild).toBe(old);
+      expect([ghost?.inert, ghost?.hasAttribute("aria-live")]).toEqual([true, false]);
+      expect(moved.slice(0, 2)).toEqual([old, turnOf("b")]);
+      end[0]?.();
+      expect(container.querySelector("[data-leaving]")).toBeNull();
+    });
+
+    it("goes on when a card starts to wait, and is nothing in a chat that is gone", () => {
+      at({ a: [-200, 500], b: [40, 90] });
+      const { container, rerender, unmount } = render(chat(0, you("a", "Go")));
+      rerender(chat(1, you("a", "Go"), you("b", "Next")));
+      frame();
+      const column = container.querySelector(".kd-column");
+      if (!column) throw new Error("No column");
+      const slot = column.appendChild(document.createElement("div"));
+      slideOut(slot);
+      expect(column.querySelector(".kd-chat[data-leaving]")).toBeTruthy();
+      unmount();
+      const gone = render(chat(0, you("a", "Go")));
+      gone.rerender(chat(1, you("a", "Go"), you("b", "Next")));
+      gone.unmount();
+      moved = [];
+      frame();
+      expect(moved).toEqual([]);
+    });
+
+    it("is nothing for an older turn that folds later, once its subagent is done", () => {
+      at({ a: [-200, 500], b: [40, 80], c: [80, 140] });
+      const agent = { id: "s", toolUseId: "agent", steps: [], startedAt: 0 } as unknown as SubagentInfo;
+      const asked = {
+        id: "a1",
+        role: "assistant",
+        parts: [{ type: "tool-call", id: "agent", name: "Agent", arguments: "{}", state: "input-complete" }],
+      } as unknown as UIMessage;
+      const within = (status: SubagentInfo["status"], sent: number, ...more: UIMessage[]) => (
+        <AgentsContext.Provider
+          value={{ list: [{ ...agent, status }], asking: new Set(), stop: undefined, open: () => undefined }}
+        >
+          {chat(sent, you("a", "Go"), asked, ...more)}
+        </AgentsContext.Provider>
+      );
+      const [b, c] = [you("b", "Next"), you("c", "Last")];
+      const { rerender } = render(within("running", 0));
+      rerender(within("running", 1, b));
+      rerender(within("running", 2, b, c));
+      frame();
+      expect(turnOf("a")).toBeTruthy();
+      moved = [];
+      rerender(within("completed", 2, b, c));
+      frame();
+      expect(turnOf("a")).toBeNull();
+      expect(moved).toEqual([]);
+    });
+
+    it("is nothing when the finished turn was out of view, or with reduced motion", () => {
+      at({ a: [-700, -100], b: [40, 90] });
+      const { container, rerender } = render(chat(0, you("a", "Go")));
+      moved = [];
+      rerender(chat(1, you("a", "Go"), you("b", "Next")));
+      frame();
+      expect([container.querySelector("[data-leaving]"), moved]).toEqual([null, []]);
+      cleanup();
+      at({ a: [-200, 500], b: [40, 90] });
+      vi.stubGlobal("matchMedia", windowOf(false));
+      render(chat(0, you("a", "Go"))).rerender(chat(1, you("a", "Go"), you("b", "Next")));
+      frame();
+      expect([container.querySelector("[data-leaving]"), moved]).toEqual([null, []]);
     });
   });
 });

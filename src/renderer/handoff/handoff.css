@@ -166,19 +166,17 @@
   color: var(--fg-2);
   font: var(--text-xs) / var(--leading-xs) var(--font-mono);
 }
-/* The banner at the top of a session started from a handoff (board I · 3). */
+/* The strip over the chat of a session started from a handoff, across both sides. */
 .kd-handoff-banner {
   display: flex;
   flex: none;
   align-items: center;
-  gap: var(--space-3);
-  margin: var(--space-3) var(--space-3) 0;
-  padding: var(--space-2) var(--space-3);
-  border: var(--rule) solid var(--line);
-  border-radius: var(--radius-2);
+  gap: var(--space-2) var(--space-3);
+  padding: var(--space-2) var(--space-4) var(--space-2) var(--space-6);
+  border-bottom: var(--rule) solid var(--line);
   background: var(--surface);
 }
-.kd-handoff-banner-icon {
+.kd-handoff-icon {
   flex: none;
   stroke: var(--accent);
   stroke-width: var(--stroke-2);
@@ -196,10 +194,20 @@
   color: var(--fg-2);
   font: var(--text-xs) / var(--leading-xs) var(--font-mono);
 }
+.kd-handoff-banner-actions,
+.kd-phase-ask-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
 /* While a card waits in a short or narrow chat, one line, so the card has room; Open shows the rest. */
 @container kd-column (max-height: 480px) or (max-width: 540px) {
   .kd-column[data-waiting] .kd-handoff-banner {
+    flex-wrap: nowrap;
     padding-block: var(--space-1);
+  }
+  .kd-column[data-waiting] .kd-handoff-banner-text {
+    flex-basis: 0;
   }
   .kd-column[data-waiting] .kd-handoff-banner-text > b {
     overflow: hidden;
@@ -211,69 +219,77 @@
   }
 }
 
-/* Ask phase N (board I · 3): the question to an earlier phase's fork and its answer, dashed as a draft is. */
-.kd-handoff-ask {
+/* Ask phase N, a turn of its own at the chat's end: your question, and what the earlier phase's fork answers. */
+.kd-phase-ask :is(p, h3) {
+  margin: 0;
+}
+.kd-phase-ask-to {
   display: flex;
-  flex: none;
-  flex-direction: column;
+  align-items: flex-start;
   gap: var(--space-2);
-  min-width: 0;
-  margin: 0 var(--space-3) var(--space-3);
-  padding: var(--space-3);
-  border: var(--rule) dashed var(--line-control);
-  border-radius: var(--radius-2);
+  font: 400 var(--text-sm) / var(--leading-base) var(--font-ui);
 }
-.kd-handoff-ask-head {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
+.kd-phase-ask-to > svg {
+  stroke: var(--fg);
 }
-.kd-handoff-ask-head b {
-  flex: 1;
-  font-size: var(--text-sm);
-  line-height: var(--leading-sm);
+.kd-phase-ask .kd-phase-ask-words {
+  min-height: 0;
+  overflow-y: auto;
+  font: 600 var(--text-md) / var(--leading-base) var(--font-ui);
+  overflow-wrap: anywhere;
 }
-.kd-handoff-ask-head span {
+.kd-phase-ask-from {
+  font-size: var(--text-base);
+}
+.kd-phase-ask-from > span,
+.kd-phase-ask .kd-turn-claude > [role="status"] {
   color: var(--fg-2);
-  font: var(--text-xs) / var(--leading-xs) var(--font-mono);
+  font: 400 var(--text-sm) / var(--leading-base) var(--font-ui);
 }
-.kd-handoff-ask-icon {
-  flex: none;
-  stroke: var(--fg-2);
-  stroke-width: var(--stroke-2);
+.kd-phase-ask-from > span {
+  margin-left: var(--space-1);
 }
-.kd-handoff-ask-form {
+.kd-phase-ask-form {
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
 }
-.kd-handoff-ask-input {
+.kd-phase-ask-input {
+  box-sizing: border-box;
+  width: 100%;
   height: var(--control-md);
   padding: 0 var(--space-2);
   border: var(--rule) solid var(--line-control);
   border-radius: var(--radius-1);
-  background: var(--surface);
+  background: var(--surface-raised);
   color: var(--fg);
   font: inherit;
   font-size: var(--text-sm);
 }
-.kd-handoff-ask-input:focus-visible {
+.kd-phase-ask-input:focus-visible {
   outline: var(--focus-width) solid var(--focus);
   outline-offset: var(--focus-offset);
 }
-.kd-handoff-ask-line {
-  margin: 0;
-  font-size: var(--text-sm);
-  line-height: var(--leading-sm);
-  white-space: pre-wrap;
+/* In History's preview there are no two sides to join, so the turn is a block of its own. */
+.kd-history-preview > .kd-phase-ask {
+  grid-template-columns: minmax(0, 1fr);
+  border: var(--rule) solid var(--line);
+  border-radius: var(--radius-2);
+  overflow: clip;
 }
-.kd-handoff-ask-line > span,
-.kd-handoff-ask-wait {
-  color: var(--fg-2);
+.kd-history-preview > .kd-phase-ask :is(.kd-turn-stick, .kd-turn-claude) {
+  padding: var(--space-4);
 }
-.kd-handoff-ask-actions {
-  display: flex;
-  gap: var(--space-2);
+/* A container query can't read a token, so its 540px is written out, as in turn.css. */
+@container kd-column (max-width: 540px) {
+  .kd-handoff-banner {
+    flex-wrap: wrap;
+    padding-inline: var(--space-4);
+  }
+  /* Four buttons take a line of their own instead of squeezing the words. */
+  .kd-handoff-banner-text {
+    flex-basis: var(--chat-mine);
+  }
 }
 
 /* Phase done, in the band over the message box (DESIGN.md "Phase done"): what waits on you, on the done surface. */
