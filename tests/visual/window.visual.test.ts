@@ -542,7 +542,7 @@ describe("a review session", () => {
     // The window's keys act once its first effects have run, which its row being drawn shows.
     await page.locator(".kd-sidebar .kd-session").first().waitFor();
     await page.keyboard.press("Meta+Shift+p");
-    await page.getByRole("button", { name: /!1482/ }).click();
+    await page.locator(".kd-pulls-row", { hasText: "!1482" }).click();
     await page.keyboard.press("Enter");
     await page.getByRole("region", { name: "Review !1482" }).waitFor();
   };
