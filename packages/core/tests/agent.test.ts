@@ -203,11 +203,15 @@ describe("agent.ts read-only session", () => {
       settingSources: [],
       strictMcpConfig: true,
       permissionMode: "dontAsk",
-      systemPrompt: { type: "preset", preset: "claude_code" },
+      // Only how to cite a line: nothing of the feature's prompt.
+      systemPrompt: {
+        type: "preset",
+        preset: "claude_code",
+        append: expect.stringMatching(/^When you point at code,/),
+      },
       resume: "11111111-2222-3333-4444-555555555555",
       model: "opus",
     });
-    expect(o.systemPrompt).not.toHaveProperty("append");
     for (const k of ["canUseTool", "mcpServers", "hooks", "plugins", "persistSession"]) expect(o).not.toHaveProperty(k);
   });
 });

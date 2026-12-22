@@ -78,6 +78,8 @@ export function useNarrowReview(
   root: RefObject<HTMLElement | null>,
   focusAsk: () => void,
   written: { asking: boolean; replying: number | null },
+  /** Ask Claude is a session's conversation, whose sheet also shows in a wider review while the rail doesn't. */
+  session: boolean,
 ) {
   const [walkOpen, setWalkOpen] = useState(false);
   const [askOpen, setAskOpen] = useState(false);
@@ -86,7 +88,9 @@ export function useNarrowReview(
   const [sheetOpen, setSheetOpen] = useState(false);
   const { room, small } = useRoom(root, (to, at) => {
     setWalkOpen(false);
-    setAskOpen((was) => to !== "wide" && (was || written.asking || at?.closest(".kd-ask") != null));
+    // The sheet closes when the box goes back beside the diffs; a session's stays open for when the rail goes.
+    const asking = written.asking || at?.closest(".kd-ask") != null;
+    setAskOpen((was) => (session ? was || (asking && to !== "wide") : asking && to === "narrow"));
     if (to !== "narrow" || written.replying === null) return;
     setSheet(written.replying);
     setSheetOpen(true);
@@ -108,7 +112,7 @@ export function useNarrowReview(
     setSheetOpen,
     /** `beside`: Ask Claude has a place beside the diffs, so no sheet opens. */
     ask: (beside: boolean) => {
-      setAskOpen(!beside);
+      setAskOpen(session ? !beside : narrow);
       focusAsk();
     },
     /** The threads drawn under their lines: none while narrow, when they sit in the sheet instead. */

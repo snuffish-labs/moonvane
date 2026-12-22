@@ -339,12 +339,51 @@ describe("Ask Claude in a review session", () => {
     expect(chat().getByText("package.json:1–2")).toBeTruthy();
     fireEvent.click(chat().getByRole("button", { name: "Remove the lines from the question" }));
     expect(chat().queryByText("package.json:1–2")).toBeNull();
+    // The review still hears its keys.
+    expect(document.activeElement).toBe(box());
     select();
     ask("Why this name?");
     expect(agent.send.mock.calls[0]?.[0]).toBe("About `package.json`, lines 1–2:\n\nWhy this name?");
     // The chat shows the lines as a way back to them, and the question in your words.
     expect(chat().getByText("Why this name?")).toBeTruthy();
-    expect(chat().getByRole("button", { name: "package.json:1–2" })).toBeTruthy();
+    fireEvent.click(chat().getByRole("button", { name: "Open package.json line 1 in Files" }));
+    await waitFor(() => expect(diffs.contains(document.activeElement)).toBe(true));
+  });
+
+  it("asks about the lines picked with the keys, and not about a comment being written", async () => {
+    const { claude } = running();
+    await open({ claude });
+    const file = within(screen.getByRole("article", { name: "package.json" }));
+    const plus = (line: number) => file.getByRole("button", { name: new RegExp(`line ${line}$`) });
+    plus(2).focus();
+    fireEvent.keyDown(plus(2), { key: "ArrowDown", shiftKey: true });
+    fireEvent.pointerDown(box());
+    expect(chat().getByText("package.json:2–3")).toBeTruthy();
+    fireEvent.click(chat().getByRole("button", { name: "Remove the lines from the question" }));
+    fireEvent.click(plus(1));
+    fireEvent.pointerDown(box());
+    expect(chat().queryByText(/^package.json:/)).toBeNull();
+  });
+
+  it("shows lines the pull request removed without a way to them, since Files numbers the new ones", async () => {
+    const text = "About `package.json`, removed lines 4–6:\n\nWhy did these go?";
+    const { claude } = running([{ id: "u", role: "user", parts: [{ type: "text", content: text }] }]);
+    await open({ claude });
+    expect(chat().getByText("package.json:4–6, removed")).toBeTruthy();
+    expect(chat().queryByRole("button", { name: /^Open package.json/ })).toBeNull();
+  });
+
+  it("says that Claude isn't working, and keeps what waits, when its process dies mid-answer", async () => {
+    const { claude, starts } = running();
+    const view = await open({ claude });
+    ask("Is it safe?");
+    starts();
+    ask("And fast?");
+    view.rerender(<Box {...base(1)} claude={claude} stopped="It crashed" />);
+    expect(chat().queryByText(/^Claude is reading/)).toBeNull();
+    expect(chat().queryByRole("button", { name: "Stop" })).toBeNull();
+    expect(chat().getByText("Not sent: Claude isn't running")).toBeTruthy();
+    expect(chat().getByRole<HTMLButtonElement>("button", { name: "Send now" }).disabled).toBe(true);
   });
 
   it("moves to a sheet with what you typed when ⌘\\ hides the rail, and Esc closes it", async () => {

@@ -1598,19 +1598,9 @@
   overflow-wrap: anywhere;
 }
 .kd-ask-about {
-  max-width: 100%;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--accent);
+  color: var(--fg-2);
   font: var(--text-xs) / var(--leading-xs) var(--font-mono);
-  text-align: left;
   overflow-wrap: anywhere;
-  cursor: pointer;
-}
-.kd-ask-about:focus-visible {
-  outline: var(--focus-width) solid var(--focus);
-  outline-offset: var(--focus-offset);
 }
 .kd-ask-queued {
   display: flex;

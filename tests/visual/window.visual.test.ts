@@ -664,6 +664,10 @@ describe("a review session", () => {
       await page.setViewportSize({ width: 900, height: 680 });
       expect(await chat.getByRole("textbox").inputValue()).toBe("And the refund?");
       await page.screenshot({ path: resolve(shots, `review-chat-narrow-${theme}.png`) });
+      // Wide again with the rail still hidden: the box stays, with the focus and what is typed.
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await page.keyboard.type(" Is it safe?");
+      expect(await chat.getByRole("textbox").inputValue()).toBe("And the refund? Is it safe?");
       await page.close();
       expect(errors).toEqual([]);
     },

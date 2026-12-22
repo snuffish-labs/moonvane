@@ -184,13 +184,19 @@ function selectedRange(diffs: HTMLElement): Spot | null {
   return first && last ? between(first, last) : null;
 }
 
-/** The lines `review` has selected in its diffs, or picked with ⇧↑ and ⇧↓ or for a comment; null with none. */
+/** The lines selected in the diffs of `review`, or picked with ⇧↑ and ⇧↓ from the + in focus; null with none. */
 export function selectedLines(review: Element | null): Spot | null {
   const diffs = review?.querySelector<HTMLElement>(".kd-review-diffs");
   if (!diffs) return null;
-  const picked = [...diffs.querySelectorAll<HTMLElement>(`${ROW}[data-range]`)].map(spotOfRow);
-  const [first, last] = [picked.at(0), picked.at(-1)];
-  return selectedRange(diffs) ?? (first && last ? between(first, last) : null);
+  const selected = selectedRange(diffs);
+  if (selected) return selected;
+  // Only while a + holds the focus: other marked rows are a comment being written, which isn't asked about.
+  const plus = document.activeElement?.closest(PLUS);
+  const file = plus?.closest(".kd-review-file");
+  if (!file || !diffs.contains(file) || !plus?.closest("[data-range]")) return null;
+  const rows = [...file.querySelectorAll<HTMLElement>(`${ROW}[data-range]`)].map(spotOfRow);
+  const [first, last] = [rows.at(0), rows.at(-1)];
+  return first && last ? between(first, last) : null;
 }
 
 /**

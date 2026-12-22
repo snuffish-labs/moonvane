@@ -73,6 +73,12 @@ const isRailKey = (e: KeyboardEvent) =>
 const isAskKey = (e: KeyboardEvent) =>
   e.key.toLowerCase() === "l" && (e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey;
 
+/** Why Files has no such file, for a link to one. */
+const notShown = (state: string, range: PushRange | null) => {
+  if (state !== "ready") return "the changes haven't been read";
+  return range ? "the pushes shown in Files don't change it" : "this pull request doesn't change it";
+};
+
 /** The Files tab with no files to walk (none, or not read): Ask Claude shows on its own. */
 const askAlone = (box: ReactNode, tab: string, lens: string, files: number, state: string) =>
   tab === "files" && lens === "files" && files === 0 && state !== "loading" ? box : null;
@@ -424,7 +430,12 @@ export function PullReview({
   // beside them.
   const asked = useAskTurns();
   const question = useQuestion();
-  const narrow = useNarrowReview(root, askClaude, { asking: asked.text + question.text !== "", replying: replyTo });
+  const narrow = useNarrowReview(
+    root,
+    askClaude,
+    { asking: asked.text + question.text !== "", replying: replyTo },
+    claude !== undefined,
+  );
   const zen = useZen(key, narrow.small, active, () => refocus());
   // Show in Files: in a narrow review, the thread comes forward in the sheet too.
   const showThread = (path: string, thread?: number) => {
@@ -627,7 +638,10 @@ export function PullReview({
     rail,
     narrow,
     onAbout: question.setAbout,
-    leaveZen: zen.leave,
+    showFiles: () => {
+      zen.leave();
+      lensOf.setLens("files");
+    },
     showTree: () => setTreeHidden(false),
   });
   // V: as in a session's review, the file the focus is in, else the first one not viewed yet. Escape: the inbox.
@@ -730,7 +744,7 @@ export function PullReview({
       claude={claude}
       stopped={stopped}
       question={question}
-      onGo={changedOnly(files, goTo.to)}
+      onGo={changedOnly(files, notShown(loaded.state, range), goTo.to)}
       ask={(q, history) => ask({ organization, repositoryId, id }, q, history)}
       onDraft={(c) => setDrafts([...drafts, { path: c.path, line: c.line, removed: false, text: c.text, head }])}
       conversation={asked}

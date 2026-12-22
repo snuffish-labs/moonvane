@@ -24,8 +24,6 @@ export function useRail(files: FileDiff[], room: { narrow: boolean; cramped: boo
   const inView = useFileInView(files);
   return {
     toggle: () => setPicked(!hidden),
-    /** Whether there is room for it and ⌘\ didn't hide it. */
-    shown: !hidden && !room.narrow,
     /** The file in view, whether the rail shows or not. */
     current: inView.file,
     /** The file it follows; none while it is hidden or the review is narrow. */

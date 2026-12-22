@@ -196,7 +196,6 @@ export function firstReadContext(pull: { id: number; title: string; source: stri
     "",
     `I'm reviewing this pull request, from ${pull.source} into ${pull.target}. The working folder is its source branch.`,
     GIVEN,
-    "When you point at code, write its path from the repository's root and the line, as src/app.ts:12, so I can go there.",
     "",
     "Summary:",
     read.summary,

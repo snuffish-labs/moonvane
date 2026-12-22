@@ -16,7 +16,14 @@ import {
 import { Button } from "../../ui/components/Button.js";
 import { Kbd } from "../../ui/components/Kbd.js";
 import { Spark } from "../../ui/components/Spark.js";
-import { FilePlaceContext, type OpenFileHandler, ReplyMarkdown } from "../chat/Markdown.js";
+import {
+  FileLinkContext,
+  FilePlaceContext,
+  FileRefButton,
+  LinkErrors,
+  type OpenFileHandler,
+  ReplyMarkdown,
+} from "../chat/Markdown.js";
 import { groupTurns, type Turn, toolInput, toolResults, toolStatus } from "../chat/turn.js";
 import { turnParts } from "../chat/turn-steps.js";
 import { SessionNote } from "../chat/UserMessage.js";
@@ -48,25 +55,28 @@ export function useAskPlaces(props: {
   narrow: ReturnType<typeof useNarrowReview>;
   /** The lines selected in the diffs as it opens. */
   onAbout: (lines: Spot) => void;
-  leaveZen: () => void;
+  /** Shows the files with what stands beside them, out of zen mode and Chapters. */
+  showFiles: () => void;
   /** Shows the walkthrough, whose foot holds the one-shot box. */
   showTree: () => void;
 }) {
-  const { root, claude, rail, narrow, onAbout, leaveZen, showTree } = props;
+  const { root, claude, rail, narrow, onAbout, showFiles, showTree } = props;
+  // Without a file in view the rail shows nothing, so the conversation needs its sheet there too.
+  const railShown = rail.file !== undefined;
   const open = () => {
     const lines = selectedLines(root.current);
     if (lines) onAbout(lines);
     if (!claude) showTree();
-    leaveZen();
-    narrow.ask(rail.shown);
+    showFiles();
+    narrow.ask(railShown);
   };
   return {
-    inSheet: narrow.askOpen && (narrow.narrow || (claude !== undefined && rail.file === undefined)),
+    inSheet: narrow.askOpen && (narrow.narrow || (claude !== undefined && !railShown)),
     open,
     /** At the walkthrough's foot: the one-shot box, or while no rail shows the conversation, a way to it. */
     atFoot: (box: ReactNode): ReactNode => {
       if (!claude) return box;
-      if (rail.shown) return null;
+      if (railShown) return null;
       return (
         <span>
           <Button variant="secondary" kbd={modKey(isMac(), "L")} onClick={open}>
@@ -90,16 +100,16 @@ export function useAskPlaces(props: {
       rail.toggle();
       // Its box moves between the rail and the sheet, and the focus goes with it.
       const asking = claude && !narrow.narrow && document.activeElement?.closest(".kd-ask");
-      if (asking) narrow.ask(!rail.shown);
+      if (asking) narrow.ask(!railShown && rail.current !== undefined);
     },
   };
 }
 
-/** Goes to a line Claude cites, in a file the pull request changes: Files shows no other. */
+/** Goes to a line Claude cites in a file Files shows; `missing` says why it shows no other. */
 export const changedOnly =
-  (files: readonly { path: string }[], go: (place: Place) => void): OpenFileHandler =>
+  (files: readonly { path: string }[], missing: string, go: (place: Place) => void): OpenFileHandler =>
   (path, line) => {
-    if (!files.some((f) => f.path === path)) throw new Error("this pull request doesn't change it");
+    if (!files.some((f) => f.path === path)) throw new Error(missing);
     go({ path, line });
   };
 
@@ -120,36 +130,45 @@ function doingNow(turn: Turn): string {
   return "Claude is reading the branch.";
 }
 
-/** One question, with the lines it is about as a link back to them. */
-function Question({ message, onGo }: { message: UIMessage; onGo: OpenFileHandler }) {
+/** One question, with the lines it is about as a link back to them; the diffs' old lines have no place to go to. */
+function Question({ message }: { message: UIMessage }) {
   const { about, question } = questionOf(textOf(message));
+  const lines = about && `${nameOf(about.path)}:${linesOf(about)}`;
   return (
     <div className="kd-ask-asked">
       {about && (
-        <button type="button" className="kd-ask-about" title={about.path} onClick={() => onGo(about.path, about.line)}>
-          {nameOf(about.path)}:{linesOf(about)}
-        </button>
+        <span className="kd-ask-about" title={about.path}>
+          <LinkErrors>
+            {about.removed ? (
+              `${lines}, removed`
+            ) : (
+              <FileRefButton path={about.path} line={String(about.line)}>
+                {lines}
+              </FileRefButton>
+            )}
+          </LinkErrors>
+        </span>
       )}
       <p className="kd-ask-question">{question}</p>
     </div>
   );
 }
 
-type AskedProps = { turn: Turn; live: boolean; onGo: OpenFileHandler };
+type AskedProps = { turn: Turn; live: boolean };
 
 /** One turn: the question, then what Claude wrote, what it is doing, or why it ended early. */
 const AskedTurn = memo(function AskedTurn(props: AskedProps) {
-  const { turn, live, onGo } = props;
+  const { turn, live } = props;
   const { shown } = turnParts(turn.rest, turn.info?.error);
   const last = turn.rest.at(-1)?.parts.at(-1);
   return (
     <li>
-      {turn.user && <Question message={turn.user} onGo={onGo} />}
+      {turn.user && <Question message={turn.user} />}
       {shown.map((s) => {
-        if (s.kind === "text") return <ReplyMarkdown key={s.key} source={s.text} onOpenFile={onGo} />;
+        if (s.kind === "text") return <ReplyMarkdown key={s.key} source={s.text} />;
         if (s.kind !== "note") return null;
         // A question sent into the running turn stands where Claude read it.
-        if (s.message.role === "user") return <Question key={s.key} message={s.message} onGo={onGo} />;
+        if (s.message.role === "user") return <Question key={s.key} message={s.message} />;
         return <SessionNote key={s.key} message={s.message} />;
       })}
       {live && last?.type !== "text" && <p className="kd-pulls-note">{doingNow(turn)}</p>}
@@ -167,7 +186,6 @@ const AskedTurn = memo(function AskedTurn(props: AskedProps) {
 function sameAsked(prev: AskedProps, next: AskedProps): boolean {
   return (
     prev.live === next.live &&
-    prev.onGo === next.onGo &&
     prev.turn.user === next.turn.user &&
     prev.turn.info === next.turn.info &&
     prev.turn.rest.length === next.turn.rest.length &&
@@ -176,7 +194,7 @@ function sameAsked(prev: AskedProps, next: AskedProps): boolean {
 }
 
 /** The conversation, kept at its end as an answer streams in unless you scrolled up. */
-function Turns({ turns, busy, onGo }: { turns: Turn[]; busy: boolean; onGo: OpenFileHandler }) {
+function Turns({ turns, busy }: { turns: Turn[]; busy: boolean }) {
   const list = useRef<HTMLOListElement>(null);
   const atEnd = useRef(true);
   useLayoutEffect(() => {
@@ -192,7 +210,7 @@ function Turns({ turns, busy, onGo }: { turns: Turn[]; busy: boolean; onGo: Open
       }}
     >
       {turns.map((t, i) => (
-        <AskedTurn key={t.user?.id ?? t.rest[0]?.id} turn={t} live={busy && i === turns.length - 1} onGo={onGo} />
+        <AskedTurn key={t.user?.id ?? t.rest[0]?.id} turn={t} live={busy && i === turns.length - 1} />
       ))}
     </ol>
   );
@@ -216,6 +234,14 @@ function ReviewChat(props: ReviewChatProps) {
   const asked = messages.filter((m) => m.role !== "user" || !isFirstReadContext(textOf(m)));
   const turns = groupTurns(asked);
   const error = state.error ?? state.authError;
+  // A process that died mid-answer never said that it was done.
+  const busy = state.busy && !stopped;
+  const box = useRef<HTMLInputElement>(null);
+  // The buttons that go away when used leave the focus here, so the review still hears its keys.
+  const then = (act: () => void) => () => {
+    act();
+    box.current?.focus();
+  };
 
   const send = () => {
     const question = written.trim();
@@ -226,73 +252,82 @@ function ReviewChat(props: ReviewChatProps) {
   };
 
   return (
-    <FilePlaceContext.Provider value="Files">
-      <section className="kd-ask" aria-label="Ask Claude">
-        <Turns turns={turns} busy={state.busy} onGo={onGo} />
-        {queue.map((q) => (
-          <div key={q.id} className="kd-ask-queued">
-            <p className="kd-ask-question">{questionOf(q.text).question}</p>
-            <span className="kd-pulls-note">Goes in when Claude finishes</span>
-            <Button variant="secondary" onClick={() => claude.sendQueuedNow(q.id)}>
-              Send now
-            </Button>
-          </div>
-        ))}
-        {error && (
-          <p className="kd-pulls-error" role="alert">
-            {error}
-          </p>
-        )}
-        {state.busy && (
-          <span>
-            <Button variant="secondary" onClick={() => claude.send({ type: "interrupt" })}>
-              Stop
-            </Button>
-          </span>
-        )}
-        {about && (
-          <span className="kd-ask-lines">
+    <FileLinkContext.Provider value={onGo}>
+      <FilePlaceContext.Provider value="Files">
+        <section className="kd-ask" aria-label="Ask Claude">
+          <Turns turns={turns} busy={busy} />
+          {queue.map((q) => (
+            <div key={q.id} className="kd-ask-queued">
+              <p className="kd-ask-question">{questionOf(q.text).question}</p>
+              <span className="kd-pulls-note">
+                {stopped ? "Not sent: Claude isn't running" : "Goes in when Claude finishes"}
+              </span>
+              <Button variant="secondary" disabled={stopped} onClick={then(() => claude.sendQueuedNow(q.id))}>
+                Send now
+              </Button>
+            </div>
+          ))}
+          {error && (
+            <p className="kd-pulls-error" role="alert">
+              {error}
+            </p>
+          )}
+          {busy && (
             <span>
-              About{" "}
-              <code title={about.path}>
-                {nameOf(about.path)}:{linesOf(about)}
-              </code>
+              <Button variant="secondary" onClick={then(() => claude.send({ type: "interrupt" }))}>
+                Stop
+              </Button>
             </span>
-            <Button variant="quiet" aria-label="Remove the lines from the question" onClick={() => setAbout(null)}>
-              Remove
-            </Button>
-          </span>
-        )}
-        <label
-          className="kd-ask-box"
-          // Before the press lets the selection in the diffs go.
-          onPointerDown={(e) => {
-            const lines = selectedLines(e.currentTarget.closest(".kd-pull-review"));
-            if (lines) setAbout(lines);
-          }}
-        >
-          <input
-            className="kd-ask-input"
-            aria-label="Ask Claude about this PR"
-            placeholder="Ask Claude about this PR…"
-            value={written}
-            disabled={stopped}
-            onChange={(e) => setText(e.target.value)}
-            onKeyDown={(e) => {
-              // The review's own ⌘ keys still act; its letters (V, A, E, X, N) are typed here.
-              if (!e.metaKey && !e.ctrlKey) e.stopPropagation();
-              if (e.key === "Escape") e.currentTarget.blur();
-              if (e.key === "Enter" && !e.nativeEvent.isComposing) {
-                e.preventDefault();
-                e.stopPropagation();
-                send();
-              }
+          )}
+          {about && (
+            <span className="kd-ask-lines">
+              <span>
+                About{" "}
+                <code title={about.path}>
+                  {nameOf(about.path)}:{linesOf(about)}
+                </code>
+              </span>
+              <Button
+                variant="quiet"
+                aria-label="Remove the lines from the question"
+                onClick={then(() => setAbout(null))}
+              >
+                Remove
+              </Button>
+            </span>
+          )}
+          <label
+            className="kd-ask-box"
+            // Before the press lets the selection in the diffs go.
+            onPointerDown={(e) => {
+              const lines = selectedLines(e.currentTarget.closest(".kd-pull-review"));
+              if (lines) setAbout(lines);
             }}
-          />
-          <Kbd keys={modKey(isMac(), "L")} />
-        </label>
-      </section>
-    </FilePlaceContext.Provider>
+          >
+            <input
+              ref={box}
+              className="kd-ask-input"
+              aria-label="Ask Claude about this PR"
+              placeholder="Ask Claude about this PR…"
+              value={written}
+              disabled={stopped}
+              onChange={(e) => setText(e.target.value)}
+              onKeyDown={(e) => {
+                // The review's own ⌘ keys still act; its letters (V, A, E, X, N) are typed here.
+                if (!e.metaKey && !e.ctrlKey) e.stopPropagation();
+                if (e.key === "Escape") e.currentTarget.blur();
+                if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  send();
+                }
+              }}
+            />
+            <Kbd keys={modKey(isMac(), "L")} />
+          </label>
+        </section>
+      </FilePlaceContext.Provider>
+    </FileLinkContext.Provider>
   );
 }
 
