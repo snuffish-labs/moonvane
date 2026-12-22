@@ -62,8 +62,8 @@ function setup() {
       isTeammates: () => false,
       mayRead: () => true,
       reviewContext: () => null,
-      headOf: () => null,
-      newPush: async () => null,
+      branchOf: () => null,
+      branchNews: async () => null,
     },
   );
   return {
@@ -139,8 +139,8 @@ describe("Sessions wired to SessionPool", () => {
         isTeammates: () => false,
         mayRead: () => true,
         reviewContext: () => null,
-        headOf: () => null,
-        newPush: async () => null,
+        branchOf: () => null,
+        branchNews: async () => null,
       },
     );
 
@@ -191,8 +191,8 @@ describe("Sessions wired to SessionPool", () => {
         isTeammates: () => false,
         mayRead: () => true,
         reviewContext: () => null,
-        headOf: () => null,
-        newPush: async () => null,
+        branchOf: () => null,
+        branchNews: async () => null,
       },
     );
 
@@ -226,8 +226,8 @@ describe("Sessions wired to SessionPool", () => {
         isTeammates: () => false,
         mayRead: () => true,
         reviewContext: () => null,
-        headOf: () => null,
-        newPush: async () => null,
+        branchOf: () => null,
+        branchNews: async () => null,
       },
     );
 
@@ -378,8 +378,8 @@ describe("Sessions", () => {
         isTeammates: () => false,
         mayRead: () => true,
         reviewContext: () => null,
-        headOf: () => null,
-        newPush: async () => null,
+        branchOf: () => null,
+        branchNews: async () => null,
       },
     );
     await expect(sessions.start("/work/a", null)).rejects.toThrow("vc is not built");
@@ -733,8 +733,8 @@ describe("Sessions", () => {
         isTeammates: () => false,
         mayRead: () => true,
         reviewContext: () => null,
-        headOf: () => null,
-        newPush: async () => null,
+        branchOf: () => null,
+        branchNews: async () => null,
       },
     );
     expect(sessions.bringBack([])).toEqual([]);

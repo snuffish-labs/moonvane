@@ -1,5 +1,6 @@
+import type { ReviewPush } from "@moonvane/azure-devops/protocol";
 import type { PlanView } from "../../plans.js";
-import type { ReviewPull, SessionInfo, SessionPush } from "../../sessions.js";
+import type { ReviewPull, SessionInfo } from "../../sessions.js";
 import type { RingState } from "../../ui/components/StatusRing.js";
 import { boxes, dividers, type Workspace } from "../../workspaces.js";
 import type { Reviewing } from "../pulls/count.js";
@@ -54,7 +55,7 @@ export function nameOf(info: Pick<SessionInfo, "cwd" | "title" | "task" | "pull"
 }
 
 /** What a push that waits for you did: "push 3 answers 2 of 4 threads". */
-export function pushWords({ iteration, answered, threads }: SessionPush): string {
+export function pushWords({ iteration, answered, threads }: ReviewPush): string {
   if (answered === null) return `push ${iteration} came, and Claude couldn't read it`;
   return threads === 0
     ? `push ${iteration} came`

@@ -2,10 +2,11 @@
 // workspaces, atomic writes to open-sessions.json, and batched launch restore. No Electron import, so tests run
 // against real temp folders.
 
+import type { ReviewPush } from "@moonvane/azure-devops/protocol";
 import { SESSION_ID } from "@moonvane/core/history";
 import { isObject, readJsonFile, writeJsonAtomic } from "@moonvane/core/json-file";
 import type { HandoffLink } from "./handoffs.js";
-import type { OpenSession, ReviewPull, SessionPush, Sessions } from "./sessions.js";
+import type { OpenSession, ReviewPull, Sessions } from "./sessions.js";
 import { modelOf, modeOf, projectFolder } from "./shell.js";
 import {
   activate,
@@ -292,7 +293,7 @@ function pullOf(value: unknown, file: string): ReviewPull | null {
 }
 
 /** The push that waits for you to open a review session; null for none. */
-function pushOf(value: unknown, file: string): SessionPush | null {
+function pushOf(value: unknown, file: string): ReviewPush | null {
   if (value === null) return null;
   const { iteration, answered, threads } = isObject(value) ? value : {};
   if (

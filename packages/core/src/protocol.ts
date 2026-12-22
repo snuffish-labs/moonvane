@@ -62,6 +62,8 @@ export type HostMsg =
   | { type: "card"; card: Card }
   | { type: "card-closed"; id: string; outcome?: CardOutcome }
   | { type: "ready" }
+  /** Claude Code has the `ContextMsg` with this id: a restart brings it back with the conversation. */
+  | { type: "told"; id: string }
   /** The Claude Code session a restart goes on with; null after a rewind to before the first message. */
   | { type: "session"; id: string | null }
   | { type: "turn" }
@@ -124,7 +126,7 @@ export type SurfaceOutcome = {
  */
 export type MainMsg = AnswerMsg | SurfaceReplyMsg | FeedMsg | ContextMsg | { type: "tab" } | { type: "plan" };
 /** What Claude should know before its first turn: it joins the conversation, and Claude isn't asked to answer it. */
-export type ContextMsg = { type: "context"; text: string };
+export type ContextMsg = { type: "context"; id: string; text: string };
 /** What a feed main reads shows now, for the session host's `ask`. */
 export type FeedMsg = { type: "feed"; ask: number; value: Record<string, unknown> };
 /** An answer to an open card, from a notification. */
@@ -154,6 +156,11 @@ export type PoolHostMsg =
 /** A turn's spend, in dollars: a positive, finite number, or not a message at all. */
 function spentOf(usd: unknown): HostMsg | null {
   return typeof usd === "number" && Number.isFinite(usd) && usd > 0 ? { type: "spent", usd } : null;
+}
+
+function namedOf(type: "session" | "told", id: unknown): HostMsg | null {
+  if (typeof id === "string") return { type, id };
+  return type === "session" && id === null ? { type, id } : null;
 }
 
 function feedAskOf(m: Record<string, unknown>): HostMsg | null {
@@ -297,7 +304,7 @@ export function hostMsgOf(data: unknown): HostMsg | null {
   if (t === "screens" || t === "screen" || t === "screen-closed") return screenMsgOf(m);
   if (t === "surfaces" || t === "surface" || t === "surface-closed") return surfaceMsgOf(m);
   if (SIMPLE_HOST_TYPES.has(t)) return { type: t as "ready" | "turn" | "idle" | "phase-done" };
-  if (t === "session" && (m.id === null || typeof m.id === "string")) return { type: "session", id: m.id };
+  if (t === "session" || t === "told") return namedOf(t, m.id);
   if (t === "spent") return spentOf(m.usd);
   if (t === "trust") return trustOf(m);
   return feedAskOf(m);
@@ -357,8 +364,8 @@ export function feedMsgOf(data: unknown): FeedMsg | null {
 /** What main has a session know, checked where it enters the host; null for anything else. */
 export function contextMsgOf(data: unknown): ContextMsg | null {
   if (typeof data !== "object" || data === null) return null;
-  const { type, text } = data as Record<string, unknown>;
-  return type === "context" && typeof text === "string" ? { type, text } : null;
+  const { type, id, text } = data as Record<string, unknown>;
+  return type === "context" && typeof id === "string" && typeof text === "string" ? { type, id, text } : null;
 }
 
 /** A control message from main to the shared session pool, checked where it enters vc; null for anything else. */

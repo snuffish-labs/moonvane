@@ -97,8 +97,8 @@ function harness(file = join(tempDir(), "open-sessions.json")) {
       isTeammates: () => false,
       mayRead: () => true,
       reviewContext: () => null,
-      headOf: () => null,
-      newPush: async () => null,
+      branchOf: () => null,
+      branchNews: async () => null,
     },
   );
 

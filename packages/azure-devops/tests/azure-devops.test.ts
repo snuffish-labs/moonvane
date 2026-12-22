@@ -9,7 +9,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { type Crypt, signInFile } from "../src/account.js";
 import { AzureDevOps } from "../src/azure-devops.js";
 import type { PullKey } from "../src/inbox.js";
-import { type Inbox, type NewComment, type Pull, pushOf } from "../src/protocol.js";
+import { type Inbox, type NewComment, newsOf, type Pull } from "../src/protocol.js";
 import type { SyncChild } from "../src/sync-child.js";
 
 /** Stands in for the sync's or a read-only host's utilityProcess: records what is asked, and lets a test answer or end it. */
@@ -807,7 +807,7 @@ describe("Claude's reads of a pull request", () => {
       const head = git(dir, "rev-parse", "feature");
       const sync = async () => {
         t.child.reply(synced([{ ...yourPull(1), head }]));
-        await vi.waitFor(() => expect(t.d.headOf(keyOf(1))).toBe(head));
+        await vi.waitFor(() => expect(t.d.branchOf(keyOf(1))?.head).toBe(head));
       };
       return { ...t, before, head, tree, sync, pushes };
     }
@@ -818,10 +818,10 @@ describe("Claude's reads of a pull request", () => {
       const { d, hosts, before, head, tree, sync, pushes } = await pushed();
       await sync();
       // Azure DevOps lists the push a moment after the branch moved: nothing to tell yet.
-      expect(await d.newPush(keyOf(1), before)).toBeNull();
+      expect(await d.branchNews(keyOf(1), before)).toBeNull();
       expect(existsSync(tree)).toBe(false);
       pushes.push({ id: 2, sourceRefCommit: { commitId: head } });
-      const told = d.newPush(keyOf(1), before);
+      const told = d.branchNews(keyOf(1), before);
       await vi.waitFor(() => expect(readsOf(hosts)).toHaveLength(1));
       expect(git(tree, "rev-parse", "HEAD")).toBe(head);
       const [read] = readsOf(hosts);
@@ -829,23 +829,48 @@ describe("Claude's reads of a pull request", () => {
       const threads = [{ thread: 5, answered: "yes", note: "It says two now.", reply: "" }];
       read?.child.reply({ type: "done", result: "", structuredOutput: { summary: "Counts to two.", threads } });
       const push = await told;
-      expect(push).toMatchObject({ iteration: 2, head, answered: 1, threads: 1 });
-      expect(pushOf(push?.text ?? "")).toEqual({
-        iteration: 2,
+      expect(push).toMatchObject({ head, push: { iteration: 2, answered: 1, threads: 1 } });
+      expect(newsOf(push?.text ?? "")).toEqual({
+        title: "Push 2 came",
         said: "Counts to two.\n\nThe open threads:\n\n- a.txt:1, answered: It says two now.",
       });
+    });
+
+    it("counts only the threads Claude judged, and says which it didn't", async () => {
+      const { d, hosts, before, head, sync, pushes } = await pushed();
+      await sync();
+      pushes.push({ id: 2, sourceRefCommit: { commitId: head } });
+      const told = d.branchNews(keyOf(1), before);
+      await vi.waitFor(() => expect(readsOf(hosts)).toHaveLength(1));
+      readsOf(hosts)[0]?.child.reply({ type: "done", result: "", structuredOutput: { summary: "Two.", threads: [] } });
+      const news = await told;
+      expect(news?.push).toEqual({ iteration: 2, answered: 0, threads: 0 });
+      expect(news?.text).toContain("- a.txt:1, which Claude didn't check");
+    });
+
+    it("moves the worktree for a review with no known commit, and reads nothing", async () => {
+      const { d, hosts, head, tree, sync } = await pushed();
+      await sync();
+      const news = await d.branchNews(keyOf(1), null);
+      expect(git(tree, "rev-parse", "HEAD")).toBe(head);
+      expect(news).toMatchObject({ head, push: null });
+      expect(newsOf(news?.text ?? "")).toEqual({
+        title: "Review opened again",
+        said: "The code may have changed since the messages above.",
+      });
+      expect(readsOf(hosts)).toEqual([]);
     });
 
     it("still tells of one Claude couldn't read, and says why", async () => {
       const { d, hosts, before, head, sync, pushes } = await pushed();
       await sync();
       pushes.push({ id: 2, sourceRefCommit: { commitId: head } });
-      const told = d.newPush(keyOf(1), before);
+      const told = d.branchNews(keyOf(1), before);
       await vi.waitFor(() => expect(readsOf(hosts)).toHaveLength(1));
       readsOf(hosts)[0]?.child.reply({ type: "failed", error: "Out of tokens" });
       const push = await told;
-      expect(push).toMatchObject({ iteration: 2, head, answered: null });
-      expect(pushOf(push?.text ?? "")?.said).toMatch(/weren't summarised: .*error id 1/);
+      expect(push).toMatchObject({ head, push: { iteration: 2, answered: null } });
+      expect(newsOf(push?.text ?? "")?.said).toMatch(/weren't summarised: .*error id 1/);
     });
   });
 

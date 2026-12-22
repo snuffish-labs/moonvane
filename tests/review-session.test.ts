@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
-import type { NewPush } from "../packages/azure-devops/src/protocol.js";
+import type { BranchNews } from "../packages/azure-devops/src/protocol.js";
 import { attachPoolPort } from "../packages/core/src/pool.js";
 import { markReadOnly } from "../packages/core/src/session/read-only-mark.js";
 import { runSession } from "../packages/core/src/session/session-host.js";
@@ -100,14 +100,14 @@ class Port extends EventEmitter implements PoolPort {
 
 const pushFailed = vi.fn();
 
-/** What the inbox has of the pull request's branch, and what came to it since a commit; a test answers `newPush`. */
-const noPushes = () => ({
-  head: null as string | null,
-  newPush: vi.fn(async (_since: string): Promise<NewPush | null> => null),
+/** Where the inbox has the pull request's branch, and the news a test gives of it. */
+const branchAt = (head: string | null, syncedAt = "1") => ({
+  at: head === null ? null : { head, syncedAt },
+  news: vi.fn(async (_since: string | null): Promise<BranchNews | null> => null),
 });
 
 /** MoonVane's sessions as main runs them, with core's real session host in this process in place of Electron's. */
-function launch(reading = { on: true }, read: { text: string | null } = { text: null }, pushes = noPushes()) {
+function launch(reading = { on: true }, read: { text: string | null } = { text: null }, branch = branchAt(null)) {
   const pool = new SessionPool({
     fork: () => {
       const main = new EventEmitter();
@@ -140,8 +140,8 @@ function launch(reading = { on: true }, read: { text: string | null } = { text: 
       isTeammates: (cwd) => cwd === tree || cwd === `${tree}-moved`,
       mayRead: () => reading.on,
       reviewContext: () => read.text,
-      headOf: () => pushes.head,
-      newPush: (_pull, since) => pushes.newPush(since),
+      branchOf: () => branch.at,
+      branchNews: (_pull, since) => branch.news(since),
     },
   );
   const quit = async () => {
@@ -329,77 +329,135 @@ describe("a review session", () => {
   });
 
   describe("when a push comes", () => {
-    const push = { iteration: 3, head: "c2", answered: 2, threads: 4, text: "Push 3 to !7 came in" };
-    const waiting = { iteration: 3, answered: 2, threads: 4 };
+    const push = { iteration: 3, answered: 2, threads: 4 };
+    const news = { head: "c2", text: "Push 3 to !7 came in", push };
+    const opened = { head: "c1", text: "The review of !7 is open again", push: null };
 
-    /** A running review whose Claude knows the first read, with the branch at c1. */
+    /** A running review whose Claude knows the first read and the branch at c1. */
     async function reviewing() {
-      const pushes = { ...noPushes(), head: "c1" };
+      const branch = branchAt("c1");
       const read = { text: "!7 Take card payments" };
-      const { sessions, store, quit } = launch({ on: true }, read, pushes);
+      branch.news.mockResolvedValueOnce(opened);
+      const { sessions, store, quit } = launch({ on: true }, read, branch);
       const { id, ready } = sessions.review(tree, pull, async () => undefined);
       await ready;
       await vi.waitFor(() => expect(sessions.claudeSession(id)).toBe(TOLD), { timeout: 10_000 });
-      return { sessions, store, quit, id, pushes, read };
+      await vi.waitFor(() => expect(sessions.open()).toMatchObject([{ head: "c1" }]));
+      expect(told()).toEqual([{ text: read.text, asked: false }]);
+      branch.news.mockClear();
+      const pushed = (head: string, syncedAt: string) => {
+        branch.at = { head, syncedAt };
+        sessions.tellPushes();
+      };
+      return { sessions, store, quit, id, branch, read, pushed };
     }
 
     it("reads it as work, tells Claude once without asking anything, and waits for you to open it", async () => {
-      const { sessions, quit, id, pushes } = await reviewing();
-      sessions.tellPushes();
-      expect(pushes.newPush).not.toHaveBeenCalled();
+      const { sessions, quit, id, branch, pushed } = await reviewing();
+      pushed("c1", "2");
+      expect(branch.news).not.toHaveBeenCalled();
       sessions.markDone(id, true);
-      let answer = (_: NewPush | null) => {};
-      pushes.newPush.mockImplementation(() => new Promise((done) => (answer = done)));
-      pushes.head = "c2";
+      let answer = (_: BranchNews | null) => {};
+      branch.news.mockImplementation(() => new Promise((done) => (answer = done)));
+      pushed("c2", "3");
       sessions.tellPushes();
-      sessions.tellPushes();
-      expect(pushes.newPush.mock.calls).toEqual([["c1"]]);
+      expect(branch.news.mock.calls).toEqual([["c1"]]);
       expect(sessions.list()).toMatchObject([{ readingPush: true, done: true }]);
-      answer(push);
-      await vi.waitFor(() => expect(sessions.list()).toMatchObject([{ push: waiting }]));
+      answer(news);
+      await vi.waitFor(() => expect(sessions.list()).toMatchObject([{ push }]));
       // It isn't done any more, and Claude has read it.
       expect(sessions.list()[0]).not.toHaveProperty("done");
       expect(sessions.list()[0]).not.toHaveProperty("readingPush");
-      await vi.waitFor(() => expect(told().slice(1)).toEqual([{ text: push.text, asked: false }]));
-      sessions.tellPushes();
-      expect(pushes.newPush).toHaveBeenCalledTimes(1);
+      await vi.waitFor(() => expect(told().slice(1)).toEqual([{ text: news.text, asked: false }]));
+      pushed("c2", "4");
+      expect(branch.news).toHaveBeenCalledTimes(1);
       sessions.seePush(id);
       expect(sessions.list()[0]).not.toHaveProperty("push");
       await quit();
     });
 
+    it("takes the branch as it is while the conversation hasn't begun, with nothing said", async () => {
+      const branch = branchAt("c1");
+      branch.news.mockResolvedValueOnce(opened).mockResolvedValueOnce({ ...opened, head: "c2" });
+      const { sessions, quit } = launch({ on: true }, { text: null }, branch);
+      await sessions.review(tree, pull, async () => undefined).ready;
+      await vi.waitFor(() => expect(sessions.open()).toMatchObject([{ head: "c1" }]));
+      branch.at = { head: "c2", syncedAt: "2" };
+      sessions.tellPushes();
+      await vi.waitFor(() => expect(sessions.open()).toMatchObject([{ head: "c2", push: null }]));
+      expect(branch.news.mock.calls).toEqual([[null], [null]]);
+      expect(told()).toEqual([]);
+      await quit();
+    });
+
+    it("tells a conversation brought back from History that the code may have changed, and needs nothing of you", async () => {
+      const branch = branchAt("c1");
+      branch.news.mockResolvedValue(opened);
+      const { sessions, quit } = launch({ on: true }, { text: null }, branch);
+      await sessions.review(tree, pull, async () => undefined, PAST).ready;
+      await vi.waitFor(() => expect(told()).toEqual([{ text: opened.text, asked: false }]), { timeout: 10_000 });
+      await vi.waitFor(() => expect(sessions.open()).toMatchObject([{ head: "c1", push: null }]));
+      await quit();
+    });
+
     it("tells of one that came while MoonVane was closed, and one unopened still waits after a launch", async () => {
       const first = await reviewing();
-      first.pushes.newPush.mockResolvedValue(push);
-      first.pushes.head = "c2";
-      first.sessions.tellPushes();
-      await vi.waitFor(() => expect(first.sessions.list()).toMatchObject([{ push: waiting }]));
+      first.branch.news.mockResolvedValue(news);
+      first.pushed("c2", "2");
+      await vi.waitFor(() => expect(first.sessions.list()).toMatchObject([{ push }]));
       await first.quit();
 
-      const pushes = { ...noPushes(), head: "c2" };
-      const next = launch({ on: true }, first.read, pushes);
+      const branch = branchAt("c2");
+      const next = launch({ on: true }, first.read, branch);
       await (await next.store.restore(next.sessions, { dir: null, baseDir: dir })).failures;
-      expect(next.sessions.list()).toMatchObject([{ push: waiting }]);
-      expect(pushes.newPush).not.toHaveBeenCalled();
-      pushes.newPush.mockResolvedValue({ ...push, iteration: 4, head: "c3" });
-      pushes.head = "c3";
+      expect(next.sessions.list()).toMatchObject([{ push }]);
+      expect(branch.news).not.toHaveBeenCalled();
+      branch.news.mockResolvedValue({ ...news, head: "c3", push: { ...push, iteration: 4 } });
+      branch.at = { head: "c3", syncedAt: "2" };
       next.sessions.tellPushes();
       await vi.waitFor(() => expect(next.sessions.list()).toMatchObject([{ push: { iteration: 4 } }]));
-      expect(pushes.newPush.mock.calls).toEqual([["c2"]]);
+      expect(branch.news.mock.calls).toEqual([["c2"]]);
       await next.quit();
     });
 
-    it("asks again at the next sync when it couldn't be fetched, and says so", async () => {
-      const { sessions, quit, id, pushes } = await reviewing();
-      pushes.newPush.mockRejectedValueOnce(new Error("git fetch failed"));
-      pushes.head = "c2";
+    it("asks again once per sync while it can't be fetched, and says so once", async () => {
+      const { sessions, quit, id, branch, pushed } = await reviewing();
+      branch.news.mockRejectedValue(new Error("git fetch failed"));
+      const settled = (calls: number) =>
+        vi.waitFor(() => {
+          expect(branch.news).toHaveBeenCalledTimes(calls);
+          expect(sessions.list()[0]).not.toHaveProperty("readingPush");
+        });
+      pushed("c2", "2");
+      await settled(1);
       sessions.tellPushes();
-      await vi.waitFor(() => expect(pushFailed.mock.calls).toMatchObject([[{ id }, { message: "git fetch failed" }]]));
+      expect(branch.news).toHaveBeenCalledTimes(1);
+      pushed("c2", "3");
+      await settled(2);
+      expect(pushFailed.mock.calls).toMatchObject([[{ id }, { message: "git fetch failed" }]]);
       expect(sessions.list()[0]).not.toHaveProperty("push");
-      pushes.newPush.mockResolvedValue(push);
-      sessions.tellPushes();
-      await vi.waitFor(() => expect(sessions.list()).toMatchObject([{ push: waiting }]));
-      expect(pushes.newPush.mock.calls).toEqual([["c1"], ["c1"]]);
+      branch.news.mockResolvedValue(news);
+      pushed("c2", "4");
+      await vi.waitFor(() => expect(sessions.list()).toMatchObject([{ push }]));
+      expect(branch.news.mock.calls).toEqual([["c1"], ["c1"], ["c1"]]);
+      await quit();
+    });
+
+    it("tells of it again after a restart when Claude Code never got it", async () => {
+      const { sessions, quit, id, branch, pushed } = await reviewing();
+      // Refused at its start, that Claude Code ends, but not the session.
+      writeFileSync(join(home, "claude.mjs"), CLI.replace("CLAUDE_CODE_OAUTH_TOKEN", "none"));
+      await sessions.restart(id);
+      await expectReadOnlyStart(2);
+      branch.news.mockResolvedValue(news);
+      pushed("c2", "2");
+      await new Promise((done) => setTimeout(done, 500));
+      expect(sessions.list()[0]).not.toHaveProperty("push");
+      expect(sessions.open()).toMatchObject([{ head: "c1" }]);
+      writeFileSync(join(home, "claude.mjs"), CLI);
+      await sessions.restart(id);
+      await vi.waitFor(() => expect(sessions.list()).toMatchObject([{ push }]), { timeout: 10_000 });
+      await vi.waitFor(() => expect(told().at(-1)).toEqual({ text: news.text, asked: false }));
       await quit();
     });
   });

@@ -8,6 +8,7 @@ describe("protocol edge parsers", () => {
     expect(hostMsgOf({ type: "ready" })).toEqual({ type: "ready" });
     expect(hostMsgOf({ type: "session", id: "abc" })).toEqual({ type: "session", id: "abc" });
     expect(hostMsgOf({ type: "session", id: null })).toEqual({ type: "session", id: null });
+    expect(hostMsgOf({ type: "told", id: "c2" })).toEqual({ type: "told", id: "c2" });
     expect(hostMsgOf({ type: "turn" })).toEqual({ type: "turn" });
     expect(hostMsgOf({ type: "idle" })).toEqual({ type: "idle" });
     expect(hostMsgOf({ type: "phase-done" })).toEqual({ type: "phase-done" });
@@ -42,6 +43,7 @@ describe("protocol edge parsers", () => {
       "ready",
       { type: "unknown" },
       { type: "session", id: 1 },
+      { type: "told" },
       { type: "spent", usd: 0 },
       { type: "spent", usd: Number.NaN },
       { type: "spent", usd: -1 },

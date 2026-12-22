@@ -23,17 +23,18 @@ export type ThreadNote = { thread: number; answered: "yes" | "no" | "partly"; no
 /** Claude's read of one push (board PRD-Iterations, PRD-Threads): what it changed, and its note on each open thread. */
 export type PushRead = { summary: string; threads: ThreadNote[] };
 
-/** A push that came to a pull request under review, as its session is told it. */
-export type NewPush = {
-  iteration: number;
-  /** The branch's commit at the push, which the worktree is at. */
+/** What a review session hasn't been told yet of its pull request's branch, once the worktree is at it. */
+export type BranchNews = {
+  /** The commit the worktree is at. */
   head: string;
-  /** How many of the open threads it answers; null when Claude couldn't read it. */
-  answered: number | null;
-  threads: number;
   /** What the session's conversation gets. */
   text: string;
+  /** The push that came; null for a review opened again, whose conversation may be older than the branch. */
+  push: ReviewPush | null;
 };
+
+/** A push to a pull request under review: how many of the open threads Claude judged it answers; null when it couldn't read it. */
+export type ReviewPush = { iteration: number; answered: number | null; threads: number };
 
 /** One question to Claude about a pull request (plan M3 PC4), with the ones asked before it in this review. */
 export type QuestionAsk = Pick<FirstReadAsk, "title" | "author" | "source" | "target" | "files"> & {
@@ -133,12 +134,12 @@ export function pushReadOf(output: unknown, ask: PushReadAsk): PushRead {
 
 const ANSWERED = { yes: "answered", partly: "partly answered", no: "not answered" } as const;
 
-/** What a review session is told of a push: the line `pushOf` knows it by, then Claude's read of it as Markdown. */
+/** What a review session is told of a push: the line `newsOf` knows it by, then Claude's read of it as Markdown. */
 export function pushContext(id: number, iteration: number, read: PushRead, threads: AskThread[]): string {
   const notes = threads.map((t) => {
     const where = t.path ? `${t.path}${t.line ? `:${t.line}` : ""}` : "The whole pull request";
     const said = read.threads.find((n) => n.thread === t.id);
-    return `- ${where}, ${said ? `${ANSWERED[said.answered]}: ${said.note}` : "not answered"}`;
+    return `- ${where}, ${said ? `${ANSWERED[said.answered]}: ${said.note}` : "which Claude didn't check"}`;
   });
   return [
     `${pushCame(id, iteration)}\n\n${read.summary}`,
@@ -150,13 +151,19 @@ export function pushContext(id: number, iteration: number, read: PushRead, threa
 export const unreadPushContext = (id: number, iteration: number, why: string) =>
   `${pushCame(id, iteration)}\n\nIts changes weren't summarised: ${why}`;
 
+/** What a review session is told when it opens again, after pushes it may not know of. */
+export const reopenedContext = (id: number) =>
+  `The review of !${id} is open again, and the working folder is at its latest push.\n\nThe code may have changed since the messages above.`;
+
 const pushCame = (id: number, iteration: number) =>
   `Push ${iteration} to !${id} came in, and the working folder is at it now.`;
 
-/** The push a message in a review session tells of, and what it says of it; null for any other message. */
-export function pushOf(text: string): { iteration: number; said: string } | null {
-  const match = /^Push (\d+) to !\d+ came in, and the working folder is at it now\.\n\n/.exec(text);
-  return match && { iteration: Number(match[1]), said: text.slice(match[0].length) };
+/** The news a message in a review session tells of its pull request, as a title and what it says; null for any other. */
+export function newsOf(text: string): { title: string; said: string } | null {
+  const push = /^Push (\d+) to !\d+ came in, and the working folder is at it now\.\n\n/.exec(text);
+  if (push) return { title: `Push ${push[1]} came`, said: text.slice(push[0].length) };
+  const reopened = /^The review of !\d+ is open again, and the working folder is at its latest push\.\n\n/.exec(text);
+  return reopened && { title: "Review opened again", said: text.slice(reopened[0].length) };
 }
 
 const ANSWER_SCHEMA = {

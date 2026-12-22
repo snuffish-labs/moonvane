@@ -1,7 +1,7 @@
 // Ask Claude in a review session (RS3): the session's own conversation beside the review, in the context rail while it
 // shows, else in a sheet under the diffs. Each question is a turn, so Claude remembers the ones before it.
 
-import { isFirstReadContext, pushOf } from "@moonvane/azure-devops/protocol";
+import { isFirstReadContext, newsOf } from "@moonvane/azure-devops/protocol";
 import type { FileDiff } from "@moonvane/core";
 import { SUGGEST_COMMENT_TOOL } from "@moonvane/core/protocol";
 import type { UIMessage } from "@tanstack/ai";
@@ -173,20 +173,20 @@ function doingNow(turn: Turn): string {
   return "Claude is reading the branch.";
 }
 
-/** A push that came to the pull request, and Claude's read of it. */
-function Push({ iteration, said }: NonNullable<ReturnType<typeof pushOf>>) {
+/** What the session was told of its pull request, such as a push that came and Claude's read of it. */
+function News({ title, said }: NonNullable<ReturnType<typeof newsOf>>) {
   return (
     <>
-      <p className="kd-ask-question">Push {iteration} came</p>
+      <p className="kd-ask-question">{title}</p>
       <ReplyMarkdown source={said} />
     </>
   );
 }
 
-/** What stands as a message of yours: a question, or a push the session was told of. */
+/** What stands as a message of yours: a question, or news of the pull request. */
 function Asked({ message }: { message: UIMessage }) {
-  const push = pushOf(textOf(message));
-  return push ? <Push {...push} /> : <Question message={message} />;
+  const news = newsOf(textOf(message));
+  return news ? <News {...news} /> : <Question message={message} />;
 }
 
 /** One question, with the lines it is about as a link back to them; the diffs' old lines have no place to go to. */

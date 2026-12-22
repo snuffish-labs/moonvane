@@ -49,13 +49,14 @@ import {
   type Answer,
   type AskThread,
   answerOf,
-  type NewPush,
+  type BranchNews,
   type PushRead,
   pushContext,
   pushReadOf,
   pushReadRequest,
   type QuestionAsk,
   questionReadRequest,
+  reopenedContext,
   suggestionsOf,
   type ThreadSuggestion,
   threadsReadRequest,
@@ -92,6 +93,9 @@ type Change = (inbox: Inbox, added: NewComment[] | null) => void;
 /** Organizations whose pull requests didn't come at all: what was known of them is kept. */
 const unread = (failures: SyncFailure[]) => failures.filter((f) => !f.partial).map((f) => f.organization);
 
+/** Claude's read of a push, and the open threads it was asked about. */
+type ReadPush = { read: PushRead; threads: AskThread[] };
+
 const NO_READING = "Settings › Accounts has Claude read no code in this repository";
 
 /** Whether a sync error came from Azure DevOps refusing the sign-in or an expired CLI login. */
@@ -121,7 +125,7 @@ export class AzureDevOps {
   /** Claude's next steps on your own pull requests, by head and the threads' comments: a read each, so ask once. */
   private readonly nextSteps = new Map<string, Promise<ThreadSuggestion[]>>();
   /** Claude's reads of pushes, by pull request, head and range, while MoonVane runs: one costs a read, so ask once. */
-  private readonly pushReads = new Map<string, Promise<PushRead>>();
+  private readonly pushReads = new Map<string, Promise<ReadPush>>();
   /** The reviewers' comments you have seen on each of your own pull requests. */
   private readonly commentsFile: string;
   /** New reviewer comments on your own pull requests (plan M6, YP8), as of the last sync; Needs you lists them. */
@@ -425,33 +429,37 @@ export class AzureDevOps {
     return pull?.firstRead?.state === "read" ? firstReadContext(pull, pull.firstRead.read) : null;
   }
 
-  /** The commit of the pull request's branch as the inbox has it; null when it has none. */
-  headOf(key: PullKey): string | null {
-    return this.find(key)?.head ?? null;
+  /** Where a pull request's branch is, as of the last good sync; null while the inbox doesn't say. */
+  branchOf(key: PullKey): { head: string; syncedAt: string } | null {
+    const head = this.find(key)?.head;
+    return head && this.inbox.state === "synced" ? { head, syncedAt: this.inbox.at } : null;
   }
 
   /**
-   * The push that brought a pull request under review from the commit `since` to where the inbox has it, with Claude's
-   * read of it, once the worktree is at it. Null when there is nothing to tell yet: the next sync asks again.
+   * What a review session should know of its pull request's branch, whose last known commit is `since`: Claude's read of
+   * the pushes from there, or for null only that the worktree is at the branch now. The worktree moves first. Null when
+   * there is nothing to tell yet: the next sync asks again.
    */
-  async newPush(key: PullKey, since: string): Promise<NewPush | null> {
+  async branchNews(key: PullKey, since: string | null): Promise<BranchNews | null> {
     const turn = this.turn;
     const { pull, auth } = await this.signed(key);
-    if (!pull.head) return null;
-    const range = await pushesSince(pull, since, pull.head, auth, this.deps.fetch);
-    if (!range) return null;
+    const { id, head } = pull;
+    if (!head) return null;
+    const range = since === null ? null : await pushesSince(pull, since, head, auth, this.deps.fetch);
+    if (since !== null && !range) return null;
     await checkoutPull(this.clones, pull, auth);
-    const push = { iteration: range.to, head: pull.head };
+    if (!range) return { head, text: reopenedContext(id), push: null };
+    const iteration = range.to;
     try {
-      const read = await this.readPush(key, range);
-      const threads = await this.openThreads(pull, auth);
+      const { read, threads } = await this.pushRead(key, range);
       if (this.turn !== turn) return null;
       const answered = read.threads.filter((t) => t.answered === "yes").length;
-      return { ...push, answered, threads: threads.length, text: pushContext(pull.id, range.to, read, threads) };
+      const text = pushContext(id, iteration, read, threads);
+      return { head, text, push: { iteration, answered, threads: read.threads.length } };
     } catch (err) {
       if (this.turn !== turn) return null;
-      const why = this.deps.log.error(`Claude's read of push ${range.to} to pull request ${pull.id}`, err);
-      return { ...push, answered: null, threads: 0, text: unreadPushContext(pull.id, range.to, why) };
+      const why = this.deps.log.error(`Claude's read of push ${iteration} to pull request ${id}`, err);
+      return { head, text: unreadPushContext(id, iteration, why), push: { iteration, answered: null, threads: 0 } };
     }
   }
 
@@ -542,6 +550,10 @@ export class AzureDevOps {
    * thread. Like the first read, it reads only in MoonVane's worktree.
    */
   async readPush(key: PullKey, range: PushRange): Promise<PushRead> {
+    return (await this.pushRead(key, range)).read;
+  }
+
+  private async pushRead(key: PullKey, range: PushRange): Promise<ReadPush> {
     const pull = this.pull(key);
     if (!this.mayRead(pull)) throw new Error(NO_READING);
     // Nothing is awaited before the read is kept, so two asks at once share one read.
@@ -577,7 +589,7 @@ export class AzureDevOps {
     return this.askRead(questionReadRequest(cwd, ask), (output) => answerOf(output, ask));
   }
 
-  private async askPush(found: InboxPull, range: PushRange): Promise<PushRead> {
+  private async askPush(found: InboxPull, range: PushRange): Promise<ReadPush> {
     const { pull, auth } = await this.signed(found);
     if (!(await isLatestPush(pull, range.to, auth, this.deps.fetch)))
       throw new Error("Claude reads only the latest push: MoonVane's copy of the branch is at that one");
@@ -590,7 +602,8 @@ export class AzureDevOps {
       files,
       threads: await this.openThreads(pull, auth),
     };
-    return this.askRead(pushReadRequest(cwd, ask), (output) => pushReadOf(output, ask));
+    const read = await this.askRead(pushReadRequest(cwd, ask), (output) => pushReadOf(output, ask));
+    return { read, threads: ask.threads };
   }
 
   /** Checks the pull request out in MoonVane's clone, lists its changed files, and asks Claude for a first read. */
