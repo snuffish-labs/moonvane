@@ -1116,6 +1116,84 @@ look.
 - ✓ **TL14.** Maximize a pane, the stage or the plan's phases
   ([#1110](https://github.com/snuffish-labs/moonvane/issues/1110)).
 
+## DO · DevOps
+
+Your Azure DevOps work in MoonVane: my work, sprints, items, discussions, and sessions started from them. Snuffish
+approved the [mockups](https://claude.ai/artifact/WgXd2CiYwLHHCsYAwRtj6G) and the
+[build plan](https://claude.ai/artifact/QQ7MJqhvEzSVb81PvjdFDj) on 2026-12-22
+([decision 0059](../decisions/0059-devops-sends-only-from-a-sheet.md)); tracking issue [#1119](https://github.com/snuffish-labs/moonvane/issues/1119). The
+mockups are the boards, and each issue names its own. DO1 comes first, then DO2. After them the sprint (DO3), the item
+page (DO4) and what is around it (DO5) can run side by side.
+
+Read only:
+
+- **DO1.** Sign in to Azure DevOps with a token for one organization
+  ([#1120](https://github.com/snuffish-labs/moonvane/issues/1120)).
+
+- **DO2.** Show my work from Azure DevOps
+  ([#1121](https://github.com/snuffish-labs/moonvane/issues/1121)).
+
+- **DO3.** Show the sprint as a list, with a team picker
+  ([#1122](https://github.com/snuffish-labs/moonvane/issues/1122)).
+
+- **DO4.** Open a work item in MoonVane
+  ([#1123](https://github.com/snuffish-labs/moonvane/issues/1123)).
+
+- **DO5.** Keep a copy of my work for offline
+  ([#1124](https://github.com/snuffish-labs/moonvane/issues/1124)).
+
+- **DO6.** Browse other sprints, and group and filter a sprint
+  ([#1125](https://github.com/snuffish-labs/moonvane/issues/1125)).
+
+- **DO7.** Show the sprint as a board
+  ([#1126](https://github.com/snuffish-labs/moonvane/issues/1126)).
+
+- **DO8.** Show discussions that wait for me
+  ([#1127](https://github.com/snuffish-labs/moonvane/issues/1127)).
+
+- **DO9.** Search all items, and open one by number in ⌘K
+  ([#1128](https://github.com/snuffish-labs/moonvane/issues/1128)).
+
+- **DO10.** Start a session from a work item
+  ([#1129](https://github.com/snuffish-labs/moonvane/issues/1129)).
+
+Sending, always after an approval:
+
+- **DO11.** Reply to a discussion from MoonVane
+  ([#1130](https://github.com/snuffish-labs/moonvane/issues/1130)).
+
+- **DO12.** Move a work item from its page and the board
+  ([#1131](https://github.com/snuffish-labs/moonvane/issues/1131)).
+
+- **DO13.** Edit a work item's text, and see its history
+  ([#1132](https://github.com/snuffish-labs/moonvane/issues/1132)).
+
+- **DO14.** Hold approved changes while offline
+  ([#1133](https://github.com/snuffish-labs/moonvane/issues/1133)).
+
+With Claude:
+
+- **DO15.** Let Claude draft replies and sum up long discussions
+  ([#1134](https://github.com/snuffish-labs/moonvane/issues/1134)).
+
+- **DO16.** Link a pull request and move its task when it opens or is merged
+  ([#1135](https://github.com/snuffish-labs/moonvane/issues/1135)).
+
+- **DO17.** Offer to fix a failed build on my branch
+  ([#1136](https://github.com/snuffish-labs/moonvane/issues/1136)).
+
+- **DO18.** Check acceptance criteria against the pull request
+  ([#1137](https://github.com/snuffish-labs/moonvane/issues/1137)).
+
+- **DO19.** Break a story into tasks with Claude
+  ([#1138](https://github.com/snuffish-labs/moonvane/issues/1138)).
+
+- **DO20.** Write a stand-up summary
+  ([#1139](https://github.com/snuffish-labs/moonvane/issues/1139)).
+
+- **DO21.** Point out my tasks that nobody has touched
+  ([#1140](https://github.com/snuffish-labs/moonvane/issues/1140)).
+
 ## Docs
 
 From [decision 0015](../decisions/0015-docs-structure-and-checks.md). A track beside the milestones, asked for by
@@ -1209,11 +1287,6 @@ Designed or discussed, not planned. Each stays out of the code until Snuffish mo
   - 6a see it running: screens before and after; 6b noise filter; 6c prove it with a failing test; 6d review
     coverage before you post; 6e checked against the work item; 6f who knows this code; 6g suggest a split into
     stacked PRs; 6h a summary that follows your scroll.
-
-- **DevOps area,** drawn on page *E · DevOps*: My work, Sprint board, Work item with "Start with Claude", Activity,
-  Pipelines (Claude reads a failed log), and Settings › Accounts beyond the PR inbox. It builds on M3 slice 1's
-  sign-in. Page F adds the first-connect flow, its error and empty states, the stand-up summary, `#` in the palette
-  (`!` for pull requests is built: [#721](https://github.com/snuffish-labs/moonvane/issues/721)), and the narrow window.
 
 - **More ways in:** dropping a folder on the Dock icon, "New session in ▸", ⌥⌘N ✓ (CM2), the `kladler` command.
   (Setup checks, the sidebar and home drop targets, ⇧⌘O and Back to CLI moved into MM2, MM4 and H2.)
