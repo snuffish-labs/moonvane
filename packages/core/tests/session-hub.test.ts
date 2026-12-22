@@ -466,8 +466,8 @@ describe("SessionHub control messages", () => {
   describe("the surfaces a rewind brings back", () => {
     const PLAN = 'surface "plan" wait=false { text "x" }';
     /** A running turn, and the messages sent since with the ids the agent got for them. */
-    function running() {
-      const { hub, tab } = setup();
+    function running(opts: Partial<SessionHubOptions> = {}) {
+      const { hub, tab } = setup(opts);
       const ids = new Map<string, string>();
       const keep = (text: string, id = "") => void ids.set(text, id);
       const { agent } = fakeAgent({
@@ -476,7 +476,14 @@ describe("SessionHub control messages", () => {
       });
       hub.attachAgent(agent);
       hub.handle(tab, { type: "send", text: "first" });
-      const chunk = (type: EventType) => hub.onAgentChunk({ type, timestamp: 1 } as StreamChunk);
+      const chunk = (type: EventType, toolCallId = "c1") =>
+        hub.onAgentChunk({
+          type,
+          toolCallId,
+          toolCallName: "surface_open",
+          content: "",
+          timestamp: 1,
+        } as unknown as StreamChunk);
       const rewind = (text: string) => {
         hub.reset({ ...CONTEXT });
         hub.surfaces.broker.rewindTo(ids.get(text) ?? "", new Map());
@@ -506,15 +513,30 @@ describe("SessionHub control messages", () => {
 
     it("are those the tool calls under way opened, for a message sent into the turn", async () => {
       const { hub, tab, chunk, rewind } = running();
+      chunk(EventType.TOOL_CALL_START, "a");
+      chunk(EventType.TOOL_CALL_START, "b");
       hub.handle(tab, { type: "send", text: "also this", now: true });
+      chunk(EventType.TOOL_CALL_RESULT, "a");
+      hub.handle(tab, { type: "send", text: "and that", now: true });
       await hub.surfaces.broker.open({ dsl: PLAN });
-      chunk(EventType.TOOL_CALL_RESULT);
-      chunk(EventType.TEXT_MESSAGE_START);
+      chunk(EventType.TOOL_CALL_RESULT, "b");
       await hub.surfaces.broker.open({ dsl: 'surface "after" wait=false { text "x" }' });
-      chunk(EventType.TOOL_CALL_RESULT);
+      chunk(EventType.TOOL_CALL_RESULT, "c");
       chunk(EventType.RUN_FINISHED);
 
       expect(rewind("also this")).toEqual(["plan"]);
+    });
+
+    it("are those at the send, for a message sent while only a command runs", async () => {
+      const { hub, tab, chunk, rewind } = running({ shell: () => new Promise(() => undefined) });
+      chunk(EventType.RUN_FINISHED);
+      hub.setBusy(false);
+      hub.handle(tab, { type: "bash", command: "sleep 9" });
+      hub.handle(tab, { type: "send", text: "also this", now: true });
+      await hub.surfaces.broker.open({ dsl: PLAN });
+      chunk(EventType.TOOL_CALL_RESULT);
+
+      expect(rewind("also this")).toEqual([]);
     });
 
     it("stay as Claude read them when another message is sent into the turn right after", async () => {
