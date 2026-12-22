@@ -49,12 +49,19 @@ const isSprintWork = (v: unknown): boolean =>
   typeof v.category === "string" &&
   Object.hasOwn(SPRINT_CATEGORIES, v.category) &&
   hasTexts(v, ["type", "title", "state", "changed", "url"]) &&
+  (v.column === null || typeof v.column === "string") &&
   (v.assigned === null || (isObject(v.assigned) && hasTexts(v.assigned, ["name"])));
 
 const isSprintItem = (v: unknown): boolean =>
   isObject(v) && isSprintWork(v) && Array.isArray(v.tasks) && v.tasks.every(isSprintWork);
 
 const isSprintName = (v: unknown): boolean => isObject(v) && hasTexts(v, ["id", "name", "path", "when"]);
+
+const isColumn = (v: unknown): boolean => isObject(v) && hasTexts(v, ["name"]) && typeof v.done === "boolean";
+
+/** A sprint kept before MoonVane read the team's taskboard. */
+const isWithoutBoard = (v: unknown): boolean =>
+  isObject(v) && isObject(v.read) && isObject(v.read.sprint) && v.read.sprint.columns === undefined;
 
 function isKnownSprint(v: unknown): v is KnownSprint {
   if (!isObject(v) || !isTime(v.at) || !isObject(v.read)) return false;
@@ -66,6 +73,8 @@ function isKnownSprint(v: unknown): v is KnownSprint {
     isObject(sprint) &&
     isSprintName(sprint) &&
     typeof sprint.stillBefore === "string" &&
+    Array.isArray(sprint.columns) &&
+    sprint.columns.every(isColumn) &&
     Array.isArray(sprint.items) &&
     sprint.items.every(isSprintItem)
   );
@@ -73,8 +82,9 @@ function isKnownSprint(v: unknown): v is KnownSprint {
 
 function copyOf(data: unknown): WorkCopy {
   if (isObject(data)) {
-    // A copy from before sprints were kept has none.
-    const { account, at, items, failures, sprint = null } = data;
+    const { account, at, items, failures } = data;
+    // A copy from before sprints were kept has none, and one without the board is read again.
+    const sprint = data.sprint === undefined || isWithoutBoard(data.sprint) ? null : data.sprint;
     const rows = Array.isArray(items) && items.every(isRow) ? items : null;
     const failed = Array.isArray(failures) && failures.every(isFailure) ? failures : null;
     if (typeof account === "string" && isTime(at) && rows && failed && (sprint === null || isKnownSprint(sprint)))

@@ -22,6 +22,7 @@ const work = (id: number, day: number, category: SprintCategory = "inProgress", 
   assigned: { name: "Ana", me },
   changed: jan(day),
   blocked: false,
+  column: null,
   url: "",
 });
 const item = (id: number, day: number, category?: SprintCategory, tasks: SprintWork[] = []): SprintItem => ({
