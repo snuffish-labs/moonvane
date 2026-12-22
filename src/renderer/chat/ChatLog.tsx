@@ -23,7 +23,7 @@ import {
   turnEnding,
   turnResult,
 } from "./turn.js";
-import { isYours, SessionNote, SurfaceTitles, UserMessage } from "./UserMessage.js";
+import { isYours, parseSurfaceChatMessage, SessionNote, SurfaceTitles, textOf, UserMessage } from "./UserMessage.js";
 import { useWaited } from "./WaitingBand.js";
 
 /** Text that stops changing this long is done; the turn is then wrapping up (hooks, bookkeeping). */
@@ -158,15 +158,23 @@ export function ChatLog(props: ChatLogProps) {
   );
   const asksOn = (t: Turn) =>
     running.size > 0 && t.rest.some((m) => m.parts.some((p) => p.type === "tool-call" && running.has(p.id)));
+  const surfaces = useContext(SurfaceTitles);
+  const waits = props.waiting?.what;
+  const news = useMemo(
+    () => (newest && !working ? newsOf(newest, waits, surfaces) : null),
+    [newest, working, waits, surfaces],
+  );
   const place = useLogPlace({
     follows: messages.length > 0 || working,
     messages,
     cards: props.cards,
     working,
-    state: `${newest?.user?.id} ${busy && working} ${props.waiting !== null}`,
+    waits: props.waiting !== null,
+    news: news && `${newest?.user?.id} ${news.what}`,
   });
   const must = turns.filter((t) => t === newest || t === live || asksOn(t)).map(idOf);
-  const folding = useFolding({ log: place.log, must, sent: props.sent, pinned: place.pinned });
+  const replied = Boolean(newest?.user && parseSurfaceChatMessage(textOf(newest.user)));
+  const folding = useFolding({ log: place.log, must, sent: props.sent, replied, pinned: place.pinned });
   const { onScroll, missed } = place;
   const { onMissed } = props;
   useEffect(() => onMissed(missed), [missed, onMissed]);
@@ -174,7 +182,6 @@ export function ChatLog(props: ChatLogProps) {
   useLayoutEffect(() => {
     if (folding.opened > 0) onScroll();
   }, [folding.opened, onScroll]);
-  const surfaces = useContext(SurfaceTitles);
   const today = new Date().toDateString();
 
   const yours = (m: UIMessage) =>
@@ -263,7 +270,7 @@ export function ChatLog(props: ChatLogProps) {
         </div>
         <div ref={place.end} />
       </div>
-      <Missed news={missed && newest ? newsOf(newest, props.waiting?.what, surfaces) : null} onJump={jump} />
+      <Missed news={missed ? news : null} onJump={jump} />
     </>
   );
 }

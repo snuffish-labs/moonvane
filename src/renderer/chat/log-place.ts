@@ -34,18 +34,20 @@ interface PlaceProps {
   /** What else moves the bottom when it changes. */
   cards: unknown;
   working: boolean;
-  /** Changes when a turn ends or waits on you, or the next one starts. */
-  state: string;
+  /** The newest turn waits on you, perhaps with a surface at the log's end. */
+  waits: boolean;
+  /** Which turn ended or waits on you, and how; null while the newest one runs or its end isn't known. */
+  news: string | null;
 }
 
 /** The log's scrolling. `missed`: the newest turn ended, or waits, under the older ones you are reading. */
-export function useLogPlace({ follows, messages, cards, working, state }: PlaceProps) {
+export function useLogPlace({ follows, messages, cards, working, waits, news }: PlaceProps) {
   const log = useRef<HTMLDivElement>(null);
   const end = useRef<HTMLDivElement>(null);
   const newest = useRef<HTMLDivElement>(null);
   const pinned = useRef(true);
-  const now = useRef({ messages, working });
-  now.current = { messages, working };
+  const now = useRef({ messages, working, waits });
+  now.current = { messages, working, waits };
   const [missed, setMissed] = useState(false);
 
   const onScroll = useCallback(() => {
@@ -68,7 +70,7 @@ export function useLogPlace({ follows, messages, cards, working, state }: PlaceP
     if (!follows) return;
     const first = !landed.current && messages.length > 0;
     if (first) landed.current = true;
-    if (first && !working) land();
+    if (first && !working && !waits) land();
     else if (pinned.current) end.current?.scrollIntoView({ block: "end" });
   }, [messages, cards, working]);
 
@@ -78,9 +80,11 @@ export function useLogPlace({ follows, messages, cards, working, state }: PlaceP
     if (!follows) return;
     let left: readonly unknown[] | null = null;
     const comeBack = (seen: readonly unknown[]) => {
-      if (pinned.current && now.current.working) end.current?.scrollIntoView({ block: "end" });
+      const { messages, working, waits } = now.current;
       // Scrolled up in a session where nothing has happened since, you go on where you were.
-      else if (pinned.current || seen !== now.current.messages) land();
+      if (!pinned.current && seen === messages) return;
+      if (waits || (pinned.current && working)) end.current?.scrollIntoView({ block: "end" });
+      else land();
     };
     const resized = new ResizeObserver(() => {
       if (log.current?.clientHeight === 0) left ??= now.current.messages;
@@ -93,12 +97,12 @@ export function useLogPlace({ follows, messages, cards, working, state }: PlaceP
     return () => resized.disconnect();
   }, [follows, land]);
 
-  const was = useRef(state);
+  const was = useRef(news);
   useLayoutEffect(() => {
-    if (was.current === state) return;
-    was.current = state;
-    setMissed(!working && isBelow(newest.current, log.current));
-  }, [state, working]);
+    if (was.current === news) return;
+    was.current = news;
+    setMissed(news !== null && isBelow(newest.current, log.current));
+  }, [news]);
 
   return { log, end, newest, pinned: pinned as RefObject<boolean>, missed, onScroll, land };
 }

@@ -51,15 +51,24 @@ function outcomeTitle(turn: Turn, reply: string): string {
   return cut(openingText(reply)) || (end === "done" ? "Done" : "No answer");
 }
 
+/** What came of a `! <cmd>` that Claude had no part in. */
+function commandOutcome(rest: readonly UIMessage[]): Pick<FoldedTurn, "ring" | "title" | "facts"> {
+  const ran = rest.find((m) => m.metadata?.[BASH_FLAG])?.metadata?.[BASH_FLAG] as BashResult | undefined;
+  // A reopened session doesn't know how its commands ended.
+  if (!ran) return { ring: null, title: "You ran a command", facts: "" };
+  const problem = commandProblem(ran);
+  if (problem) return { ring: "error", title: "Your command failed", facts: problem };
+  return { ring: "done", title: "Your command ran", facts: "" };
+}
+
 /** The row of a turn: your words, what came of it, its facts and when. `surface` is the title of what you replied on. */
 export function foldedTurn(turn: Turn & { user: UIMessage }, surface: string | undefined, now: number): FoldedTurn {
   const { user, rest, info } = turn;
   const words = yourWords(user, surface);
-  const ran = rest.find((m) => m.metadata?.[BASH_FLAG])?.metadata?.[BASH_FLAG] as BashResult | undefined;
-  if (ran) {
-    const problem = commandProblem(ran);
-    const title = problem ? "Your command failed" : "Your command ran";
-    return { words, command: true, ring: problem ? "error" : "done", title, facts: problem, when: null };
+  const command = textOf(user).startsWith("! ");
+  // Claude can go on by itself after a command, in the command's turn, which is then told as one of Claude's.
+  if (command && !info && !rest.some((m) => m.role === "assistant")) {
+    return { words, command, ...commandOutcome(rest), when: null };
   }
   const { steps, shown } = turnParts(rest, info?.error);
   const reply = shown.findLast((s) => s.kind === "text")?.text ?? "";
@@ -73,7 +82,7 @@ export function foldedTurn(turn: Turn & { user: UIMessage }, surface: string | u
   ];
   return {
     words,
-    command: false,
+    command,
     ring: info?.end === "stopped" ? "idle" : (info?.end ?? null),
     title: outcomeTitle(turn, reply),
     facts: facts.filter(Boolean).join(", "),
@@ -81,15 +90,21 @@ export function foldedTurn(turn: Turn & { user: UIMessage }, surface: string | u
   };
 }
 
-/** What the newest turn says to a reader who is among the older ones: how it ended, or what it waits for you with. */
+/**
+ * What the newest turn says to a reader who is among the older ones: how it ended, or what it waits for you with. Null
+ * while neither is known, as before it starts.
+ */
 export function newsOf(turn: Turn, waits: string | undefined, surfaces: ReadonlyMap<string, string>): News | null {
   if (waits !== undefined) return { ring: "waiting", what: "Waiting for you", detail: waits };
-  const { user } = turn;
+  const { user, info } = turn;
   if (!user) return null;
-  const { ring, title, when } = foldedTurn({ ...turn, user }, surfaces.get(user.id), Date.now());
-  const ended = { stopped: "You stopped it", error: "Ended with an error", done: "Done" }[turn.info?.end ?? "done"];
+  const { ring, title, facts, when } = foldedTurn({ ...turn, user }, surfaces.get(user.id), Date.now());
+  if (ring === null) return null;
+  // Only a command of yours ends without a turn of Claude's.
+  if (!info?.end) return { ring, what: title, detail: facts };
+  const ended = { stopped: "You stopped it", error: "Ended with an error", done: "Done" }[info.end];
   return {
-    ring: ring ?? "idle",
+    ring,
     what: [ended, when?.time].filter(Boolean).join(" "),
     detail: title === ended ? "" : title,
   };

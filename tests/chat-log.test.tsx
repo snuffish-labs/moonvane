@@ -577,6 +577,21 @@ describe("older turns", () => {
       "! ls. Your command failed. exit code 1.",
     ],
     [
+      "what Claude did by itself after a ! command",
+      [
+        asked("u", "! ls", {}),
+        {
+          id: "o",
+          role: "system",
+          parts: [],
+          metadata: { [BASH_FLAG]: { command: "ls", output: "", exitCode: 1, timedOut: false } },
+        },
+        claude("a", [...read("r"), said("The folder is gone.")]),
+      ],
+      "! ls. The folder is gone. 1 step, 3 min. 09:15",
+    ],
+    ["a ! command of a reopened session", [you("u", "! ls")], "! ls. You ran a command."],
+    [
       "a reply from a surface",
       [you("u", 'reply "receipt" {\n  note "Ship it"\n}'), claude("a", [said("Shipped")])],
       "Your note on receipt: Ship it. Shipped.",
@@ -589,6 +604,7 @@ describe("older turns", () => {
   ])("say %s", (_what, messages, name) => {
     chat({ messages: [...messages, you("next", "Next")] });
     expect(names()).toEqual([name]);
+    expect(document.querySelector(".kd-fold-mine")?.hasAttribute("data-command")).toBe(name.startsWith("! "));
   });
 
   it("open in place from their row, stay open as the chat goes on, and fold again", () => {
@@ -639,6 +655,48 @@ describe("older turns", () => {
     landings.length = 0;
     own({ ...sending, sent: 1 });
     expect(folds()[0]?.getAttribute("aria-expanded")).toBe("false");
+    expect(landings).toEqual(["end"]);
+  });
+
+  it("fold, and the log goes to your words, when you reply on a surface", () => {
+    const { scrollTo, landings } = layout({ u1: [-300, 900] });
+    const again = chat({ messages: [first, answer] });
+    scrollTo(300);
+    landings.length = 0;
+    again({ messages: [first, answer, you("u2", 'surface-event "cart" { action "refresh" }')] });
+    expect(folds()[0]?.getAttribute("aria-expanded")).toBe("false");
+    expect(landings).toEqual(["end"]);
+  });
+
+  it("leave the log to go to the message you send when they are out of view", () => {
+    const { scrollTo, landings } = layout({ u1: [-900, -100] });
+    const again = chat({ messages: [first, answer] });
+    scrollTo(300);
+    landings.length = 0;
+    again({ messages: [first, answer, second], sent: 1 });
+    expect(landings).toEqual(["end"]);
+  });
+
+  it("leave the log to go to the message you send when a subagent keeps them open", () => {
+    const { scrollTo, landings } = layout({ u1: [-300, 900] });
+    const agent = {
+      id: "a",
+      toolUseId: "agent",
+      steps: [],
+      startedAt: 0,
+      status: "running",
+    } as unknown as SubagentInfo;
+    const running = [first, claude("a1", [{ ...bash, id: "agent", name: "Agent" }])];
+    const within = (messages: UIMessage[], sent: number) => (
+      <AgentsContext.Provider value={{ list: [agent], asking: new Set(), stop: undefined, open: () => undefined }}>
+        <ChatLog {...base} messages={messages} sent={sent} />
+      </AgentsContext.Provider>
+    );
+    const { rerender } = render(within(running, 0));
+    scrollTo(300);
+    landings.length = 0;
+    rerender(within([...running, second], 1));
+    expect(folds()).toEqual([]);
     expect(landings).toEqual(["end"]);
   });
 
@@ -695,6 +753,51 @@ describe("older turns", () => {
     expect(landings).toEqual(["u2"]);
     expect(jump()).toBeNull();
     expect(document.activeElement).toBe(document.querySelector(".kd-chat"));
+  });
+
+  it("keep the log at its end when you open a session that waits on you, or come back to it", () => {
+    const { resize, landings } = layout({ u1: [-50, 0], u2: [0, 1400] });
+    const waiting = { since: undefined, what: "to pick" };
+    const again = chat({ messages: [first, answer, asked("u2", "Fix it")], busy: true, waiting });
+    expect(landings).toEqual(["end"]);
+    resize(0);
+    again({ messages: [first, answer, asked("u2", "Fix it"), answer2] });
+    landings.length = 0;
+    resize(600);
+    expect(landings).toEqual(["end"]);
+  });
+
+  it("say how your ! command ended in the strip, and nothing before it has", () => {
+    const { scrollTo } = layout({ u1: [0, 500], u2: [900, 2000] });
+    const strip = () => document.querySelector(".kd-missed")?.textContent;
+    const missed = vi.fn();
+    const again = chat({ messages: [first, answer], onMissed: missed });
+    scrollTo(100);
+    const ran = [first, answer, you("u2", "! ls")];
+    again({ messages: ran });
+    expect(strip()).toBeUndefined();
+    again({ messages: ran, busy: true, working: true });
+    const metadata = { [BASH_FLAG]: { command: "ls", output: "", exitCode: 1, timedOut: false } };
+    const printed: UIMessage = { id: "o", role: "system", parts: [], metadata };
+    again({ messages: [...ran, printed], busy: true, working: true });
+    expect(strip()).toBeUndefined();
+    expect(missed).not.toHaveBeenCalledWith(true);
+    again({ messages: [...ran, printed] });
+    expect(strip()).toMatch(/^Your command failed exit code 1/);
+  });
+
+  it("say nothing in the strip of a turn that hasn't started, or whose end isn't known", () => {
+    const { scrollTo } = layout({ u1: [0, 500], u2: [900, 2000] });
+    const again = chat({ messages: [first, answer] });
+    scrollTo(100);
+    const started = { metadata: { [TURN_FLAG]: { startedAt: at(9, 59) } } };
+    for (const turn of [you("u2", "Fix it"), { ...you("u2", "Fix it"), ...started }]) {
+      again({ messages: [first, answer, turn] });
+      expect(document.querySelector(".kd-missed")).toBeNull();
+      again({ messages: [first, answer, turn], busy: true, working: true });
+      again({ messages: [first, answer, turn] });
+      expect(document.querySelector(".kd-missed")).toBeNull();
+    }
   });
 
   it("say nothing of an end that you see", () => {
