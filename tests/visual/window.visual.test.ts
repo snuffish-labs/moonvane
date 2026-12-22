@@ -619,6 +619,82 @@ describe("the session of your own pull request", () => {
     },
     30_000,
   );
+
+  it.each(["dark", "light"] as const)(
+    "needs you for a reviewer's comment, and says what an ended one never pushed (%s)",
+    async (mode) => {
+      const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, colorScheme: mode });
+      const errors: string[] = [];
+      page.on("pageerror", (err) => errors.push(err.message));
+      const about = { organization, repositoryId, repository, source, id, title };
+      const over = { ...about, id: 1490, title: "Sort the orders by date", source: "feature/sort" };
+      const base = { cwd, state: "running" as const, startedAt: now };
+      const hello = (session: string) => ({
+        type: "hello",
+        context: { cwd, forkOf: null, sessionId: null },
+        auth: "subscription",
+        threadId: session,
+        messages: [],
+      });
+      await page.addInitScript(installBridge, {
+        past: [],
+        sessions: [
+          { ...base, id: "1", cwd: "/Users/me/Projects/shop" },
+          { ...base, id: "2", own: about },
+          { ...base, id: "3", own: over, ended: "completed", unpushed: { commits: 2, files: 0 } },
+        ],
+        own: { ...base, id: "2", own: about },
+        waiting: [],
+        inbox: { state: "synced", at: new Date(now).toISOString(), pulls: [yours], failures: [], error: null },
+        comments: [
+          {
+            ...{ organization, repositoryId, pull: id, title, thread: 2, comment: 1, author: "Jonas B." },
+            ...{ text: "Could support roles see this?", path: "src/admin/AdminTable.tsx", line: 12 },
+            published: new Date(now).toISOString(),
+          },
+        ],
+        diffs: [],
+        threads: [thread(1, 48, "Amount gets clipped at 1280px."), thread(2, 12, "Could support roles see this?")],
+        said: { "1": [hello("1")], "2": [hello("2")], "3": [hello("3")] },
+      } satisfies BridgeData);
+      await page.goto(url);
+      const row = (name: string) => page.locator(".kd-sidebar .kd-session", { hasText: name });
+      await row("!1507").getByText("Needs you · 1 new comment").waitFor();
+      await row("!1490").getByText("Completed · 2 commits not pushed").waitFor();
+      await row("!1507").click();
+      const author = page.getByRole("region", { name: "Your PR !1507" });
+      const current = author.locator('[aria-current="true"]');
+      await current.getByText("Could support roles see this?").waitFor();
+      // Picked again after you moved on, it is back on the comment.
+      await author.focus();
+      await page.keyboard.press("k");
+      await current.getByText("Amount gets clipped at 1280px.").waitFor();
+      await row("!1507").click();
+      await current.getByText("Could support roles see this?").waitFor();
+      // A review you left for the chat comes back as it was, not the author view.
+      await page.locator(".kd-sidebar-entry", { hasText: "Pull requests" }).click();
+      await page.getByRole("button", { name: /^Start review/ }).click();
+      const review = page.getByRole("region", { name: "Review !1507", exact: true });
+      await review.waitFor();
+      await review.focus();
+      await page.keyboard.press("ControlOrMeta+l");
+      await page.keyboard.type("And on a phone");
+      await page.locator(".kd-crumb-back").click();
+      await review.waitFor({ state: "hidden" });
+      await row("!1507").click();
+      await review.waitFor();
+      expect(await review.getByRole("textbox", { name: "Ask Claude about this PR" }).inputValue()).toBe(
+        "And on a phone",
+      );
+      await row("!1490").click();
+      await page.getByRole("button", { name: "Pull request", exact: true }).click();
+      await page.getByText(/^Its session: 2 commits not pushed/).waitFor();
+      await page.screenshot({ path: resolve(shots, `own-pull-ended-${mode}.png`) });
+      await page.close();
+      expect(errors).toEqual([]);
+    },
+    30_000,
+  );
 });
 
 describe("a review session", () => {

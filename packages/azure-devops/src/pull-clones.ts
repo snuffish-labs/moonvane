@@ -16,6 +16,9 @@ export type PullCheckout = Pick<
   "organization" | "project" | "repository" | "repositoryId" | "id" | "source" | "head"
 >;
 
+/** What names a pull request's folders in the clones. */
+type Named = Pick<PullCheckout, "organization" | "repositoryId" | "id">;
+
 const MAX_OUTPUT = 16 * 1024 * 1024;
 /** Caps a hung git fetch/push/merge so one stalled remote can't wedge sync or first reads forever. */
 const GIT_TIMEOUT_MS = 120_000;
@@ -79,7 +82,7 @@ export function signedIn(auth: string, remote: string): NodeJS.ProcessEnv {
 }
 
 /** A repository's clone; it is there once a pull request of it was checked out. */
-export const repoDir = (root: string, p: PullCheckout) => join(root, p.organization, p.repositoryId);
+export const repoDir = (root: string, p: Named) => join(root, p.organization, p.repositoryId);
 /** The pull request's worktree for Claude's reads; it is there once a read has checked it out. */
 export const worktreeDir = (root: string, p: PullCheckout) =>
   join(root, p.organization, `${p.repositoryId}-pr-${p.id}`);
@@ -108,10 +111,10 @@ export function inPullWorktree(root: string, path: string): boolean {
 }
 
 /** Your own pull request's worktree, where its session commits; it is there once it was checked out. */
-export const fixDir = (root: string, p: PullCheckout) => join(root, p.organization, `${p.repositoryId}-fix-${p.id}`);
+export const fixDir = (root: string, p: Named) => join(root, p.organization, `${p.repositoryId}-fix-${p.id}`);
 
 /** Where the clone keeps the tip of a pull request's branch, as last fetched. */
-export const pullRef = (p: PullCheckout) => `refs/kladler/pulls/${p.id}`;
+export const pullRef = (p: Named) => `refs/kladler/pulls/${p.id}`;
 
 /** The repository's address in Azure DevOps. */
 export const remoteOf = (p: PullCheckout) =>
@@ -193,7 +196,26 @@ export function pushFix(root: string, p: PullCheckout, auth: string, remote = re
       throw new Error(
         `${p.source} moved on Azure DevOps since: ${state.behind === 1 ? "1 new commit" : `${state.behind} new commits`}. Bring them in before pushing`,
       );
-    await git(fixDir(root, p), ["push", "--quiet", remote, `HEAD:refs/heads/${p.source}`], signedIn(auth, remote));
+    const tree = fixDir(root, p);
+    // The session can commit while this runs, and that isn't pushed.
+    const head = (await git(tree, ["rev-parse", "HEAD"])).trim();
+    await git(tree, ["push", "--quiet", remote, `${head}:refs/heads/${p.source}`], signedIn(auth, remote));
+    // Azure DevOps has them now, and nothing may fetch the branch again before the pull request ends.
+    await git(tree, ["update-ref", pullRef(p), head]);
+  });
+}
+
+/** What the worktree of your own pull request holds that was never pushed: commits, and files changed since. */
+export type Unpushed = { commits: number; files: number };
+
+/** What was never pushed, told from the clone alone: once a pull request ended, its branch may be gone. */
+export function unpushed(root: string, p: Named): Promise<Unpushed> {
+  return inRepo(repoDir(root, p), async () => {
+    const tree = fixDir(root, p);
+    if (!existsSync(tree)) return { commits: 0, files: 0 };
+    const commits = Number(await git(tree, ["rev-list", "--count", `${pullRef(p)}..HEAD`]));
+    const changed = await git(tree, ["status", "--porcelain", "--untracked-files=all"]);
+    return { commits, files: changed.split("\n").filter(Boolean).length };
   });
 }
 

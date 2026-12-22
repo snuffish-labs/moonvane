@@ -37,5 +37,7 @@ Opening your own pull request shows the one session that works on it, and starts
 - A session you had in that worktree, such as a fix from before this, becomes the pull request's when you open it.
 - With code reading off, Fix in a session is refused. Until now it started a session all the same.
 - A card can't tell which of several fixes a running turn is on, so every card you sent says how the session is going.
+- When its pull request ends, the session says so and stays until you archive it. A review is archived by itself, but
+  this one can hold work: commits you never pushed, another branch, a stash, or a message you are typing.
 - ⌘L in the review of your own pull request talks to its session, as in a teammate's review. The one-shot question that
   answered without a session is gone, so a review that has none, such as where Claude reads no code, can't ask.

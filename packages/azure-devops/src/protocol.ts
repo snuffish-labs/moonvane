@@ -33,7 +33,7 @@ export type {
   ThreadsAsk,
 } from "./pull-ask.js";
 export { NEXT_STEPS, newsOf } from "./pull-ask.js";
-export type { FixState } from "./pull-clones.js";
+export type { FixState, Unpushed } from "./pull-clones.js";
 export type { PullThread, ThreadStatus } from "./threads.js";
 export type { DevOpsAccount, DevOpsSignIn };
 

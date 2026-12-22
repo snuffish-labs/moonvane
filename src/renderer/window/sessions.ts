@@ -1,10 +1,11 @@
-import type { PullEnd } from "@moonvane/azure-devops/protocol";
+import type { NewComment, PullEnd, Unpushed } from "@moonvane/azure-devops/protocol";
 import { pushWords, type WaitingPush } from "../../cards.js";
 import type { PlanView } from "../../plans.js";
 import type { ReviewPull, SessionInfo } from "../../sessions.js";
 import type { RingState } from "../../ui/components/StatusRing.js";
 import { boxes, dividers, type Workspace } from "../../workspaces.js";
 import type { Reviewing } from "../pulls/count.js";
+import { samePull } from "../pulls/same-pull.js";
 import type { SessionState } from "../session/types.js";
 import type { SessionEntry, WorkspaceEntry } from "./Window.js";
 
@@ -51,6 +52,41 @@ const ENDED: Record<PullEnd, string> = {
   left: "Not asked any more · drafts not sent",
 };
 
+const counted = (n: number, what: string) => (n === 1 ? `1 ${what}` : `${n} ${what}s`);
+
+/** What the session of your own pull request never pushed, in words; null for nothing. */
+export function unpushedWords(left: Unpushed | null): string | null {
+  if (left === null) return "couldn't read what it hasn't pushed";
+  const parts = [
+    left.commits > 0 ? `${counted(left.commits, "commit")} not pushed` : null,
+    left.files > 0 ? `${counted(left.files, "changed file")} not committed` : null,
+  ].filter((w) => w !== null);
+  return parts.length > 0 ? parts.join(", ") : null;
+}
+
+/** What the row says once the session's pull request ended: your own is only here for what it never sent, or while shown. */
+function endedWords(info: Pick<SessionInfo, "ended" | "own" | "unpushed">): string | null {
+  if (!info.ended) return null;
+  if (!info.own) return ENDED[info.ended];
+  const left = unpushedWords(info.unpushed ?? null);
+  return [info.ended === "completed" ? "Completed" : "Abandoned", left].filter((w) => w !== null).join(" · ");
+}
+
+/** The reviewers' comments on your own pull request you haven't seen. */
+export const commentsOn = (own: ReviewPull, comments: readonly NewComment[]) =>
+  comments.filter((c) => samePull({ ...c, id: c.pull }, own));
+
+/**
+ * The row of your own pull request's session: where it works, and the reviewers' comments you haven't seen, which wait
+ * for you unless the session itself does.
+ */
+export function ownRow(row: SessionEntry, own: ReviewPull, comments: readonly NewComment[]): SessionEntry {
+  const there: SessionEntry = { ...row, own: true, path: branchPath(own) };
+  const n = commentsOn(own, comments).length;
+  if (n === 0 || row.ring === "waiting") return there;
+  return { ...there, ring: "waiting", status: `Needs you · ${counted(n, "new comment")}` };
+}
+
 /** The folder's own name, which names a session the user hasn't renamed. */
 export function folderName(cwd: string): string {
   return cwd.split("/").filter(Boolean).at(-1) ?? cwd;
@@ -72,12 +108,13 @@ export function nameOf(info: Pick<SessionInfo, "cwd" | "title" | "task" | "pull"
  * haven't opened waits for you, whatever the session does. A review whose pull request ended is only here for drafts.
  */
 export function rowStatus(
-  info: Pick<SessionInfo, "state" | "done" | "push" | "readingPush" | "ended">,
+  info: Pick<SessionInfo, "state" | "done" | "push" | "readingPush" | "ended" | "own" | "unpushed">,
   state: SessionState,
 ): SessionStatus {
   if (info.push) return { ring: "waiting", status: `Needs you · ${pushWords(info.push)}` };
-  const over = info.ended && { ring: "idle" as const, status: ENDED[info.ended] };
-  if (info.state === "stopped") return over ?? { ring: "idle", status: "Stopped" };
+  const ended = endedWords(info);
+  const over = ended !== null && { ring: "idle" as const, status: ended };
+  if (info.state === "stopped") return over || { ring: "idle", status: "Stopped" };
   if (info.state === "starting") return { ring: "idle", status: "Starting" };
   const status = statusOf(state);
   if (status.status !== "Idle") return status;

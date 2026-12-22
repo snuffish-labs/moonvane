@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import type { NewComment } from "@moonvane/azure-devops/protocol";
 import { EMPTY_USAGE } from "@moonvane/core/protocol";
 import { act, cleanup, createEvent, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { type ReactNode, useState } from "react";
@@ -17,6 +18,7 @@ import {
   folderName,
   nameOf,
   oneRowEach,
+  ownRow,
   pick,
   planRows,
   reviewRow,
@@ -1693,6 +1695,33 @@ describe("a row from main's process state", () => {
     expect(rowStatus(over, idle)).toEqual({ ring: "idle", status: "Completed · drafts not sent" });
     expect(rowStatus({ ...over, state: "stopped" }, idle).status).toBe("Completed · drafts not sent");
     expect(rowStatus(over, { ...idle, busy: true })).toEqual({ ring: "working", status: "Working" });
+  });
+
+  it("says how your own pull request ended, and what its session never pushed", () => {
+    const own = { organization: "o", repositoryId: "r", id: 7, title: "Pay", repository: "web", source: "feature/pay" };
+    const over = { state: "running" as const, ended: "completed" as const, own };
+    expect(rowStatus({ ...over, unpushed: { commits: 0, files: 0 } }, idle).status).toBe("Completed");
+    expect(rowStatus({ ...over, unpushed: { commits: 1, files: 2 } }, idle).status).toBe(
+      "Completed · 1 commit not pushed, 2 changed files not committed",
+    );
+    expect(rowStatus({ ...over, unpushed: null }, idle).status).toBe("Completed · couldn't read what it hasn't pushed");
+  });
+
+  it("needs you for a reviewer's new comment on your own pull request, unless the session itself waits", () => {
+    const own = { organization: "o", repositoryId: "r", id: 7, title: "Pay", repository: "web", source: "feature/pay" };
+    const comment = (pull: number): NewComment => ({
+      ...{ organization: "o", repositoryId: "r", pull, title: "Pay", thread: 3, comment: 1, author: "Jonas" },
+      ...{ text: "Why?", path: null, line: null, published: "2026-12-16T10:00:00Z" },
+    });
+    const row = entry("1", "pay");
+    expect(ownRow(row, own, [comment(8)])).toEqual({ ...row, own: true, path: "web @ feature/pay" });
+    expect(ownRow({ ...row, ring: "working" }, own, [comment(7)])).toMatchObject({
+      ring: "waiting",
+      status: "Needs you · 1 new comment",
+    });
+    expect(ownRow(row, own, [comment(7), comment(7)]).status).toBe("Needs you · 2 new comments");
+    const asks = { ...row, ring: "waiting" as const, status: "Approval" };
+    expect(ownRow(asks, own, [comment(7)]).status).toBe("Approval");
   });
 
   it("works while Claude reads a push, then needs you until you open it, whatever the session does", () => {

@@ -1,6 +1,7 @@
 import type {
   Definitions,
   Inbox,
+  NewComment,
   PullIteration,
   PullThread,
   PushRead,
@@ -28,6 +29,8 @@ export type BridgeData = {
   sessions: SessionInfo[];
   waiting: Waiting[];
   inbox: Inbox;
+  /** Reviewers' new comments on your own pull requests; none without it. */
+  comments?: NewComment[];
   diffs: FileDiff[];
   /** History's preview of every past session; a question about Safari without it. */
   preview?: SessionPreview;
@@ -301,7 +304,7 @@ export function installBridge(data: BridgeData): void {
       askReReview: refused,
       suggest: async () => data.suggestions ?? [],
       onComments: (fn) => {
-        fn([]);
+        fn(data.comments ?? []);
         return () => {};
       },
       seen: async () => undefined,

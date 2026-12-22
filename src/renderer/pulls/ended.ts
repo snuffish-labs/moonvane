@@ -44,7 +44,8 @@ export function forget(pull: Pull): void {
 
 /**
  * The reviews to archive by themselves: their pull requests ended, nothing of yours was left unsent, and Claude isn't
- * in the middle of an answer.
+ * in the middle of an answer. Your own pull request's session never goes by itself: it can hold work on other branches,
+ * or a message you are typing.
  */
 export const spent = (sessions: readonly { info: SessionInfo; ring: RingState }[]) =>
   sessions.flatMap(({ info, ring }) =>

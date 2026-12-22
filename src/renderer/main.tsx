@@ -97,10 +97,11 @@ import { type PaneIntent, placeKey } from "./window/pane-keys.js";
 import type { RowActions } from "./window/row-menu.js";
 import {
   ageOf,
-  branchPath,
+  commentsOn,
   folderName,
   nameOf,
   oneRowEach,
+  ownRow,
   pick,
   planRows,
   reviewRow,
@@ -479,6 +480,7 @@ function useRows(
   sessions: readonly SessionSnapshot[],
   now: number,
   reviews: ReadonlyMap<string, Reviewing>,
+  comments: readonly NewComment[],
 ): SessionEntry[] {
   const plans = usePlans(sessions.map((s) => s.info.id));
   return planRows(
@@ -495,7 +497,7 @@ function useRows(
         starting: s.starting,
       };
       if (s.info.pull) return reviewRow(row, s.info.pull, reviews.get(s.info.id));
-      return s.info.own ? { ...row, path: branchPath(s.info.own) } : row;
+      return s.info.own ? ownRow(row, s.info.own, comments) : row;
     }),
     plans,
   );
@@ -911,7 +913,12 @@ function usePullShown(
  * The session whose own pull request opened, and how. It stands `over` the chat, or is kept behind it: a review is as
  * you left it when you come back from answering Claude in the chat.
  */
-type OwnOpen = OpenAt & { session: string; over: boolean };
+type OwnOpen = OpenAt & {
+  session: string;
+  over: boolean;
+  /** Counts the opens, so asking for another thread draws the author view anew, on it. */
+  times: number;
+};
 
 /** Your own pull request, over the chat of the session that works on it, until another session or view shows. */
 function useOwnPull(selected: string | null) {
@@ -921,11 +928,19 @@ function useOwnPull(selected: string | null) {
   /** The breadcrumb's Pull request: the review if that is where you were, else the author view. */
   const back = (session: string) =>
     setOwnPull((open) => ({
-      ...{ session, thread: null, over: true },
+      ...{ session, thread: null, over: true, times: open?.times ?? 0 },
       asReviewer: open?.session === session && open.asReviewer,
     }));
-  const openOwnPull = (session: string, at: OpenAt) => setOwnPull({ session, ...at, over: true });
+  const openOwnPull = (session: string, at: OpenAt) =>
+    setOwnPull((open) => ({ session, ...at, over: true, times: (open?.times ?? 0) + 1 }));
   return { ownPull, toChat, back, openOwnPull };
+}
+
+/** The thread of the first new comment session `id`'s row says it needs you for; null for any other row. */
+function commentedThread(sessions: readonly SessionSnapshot[], id: string, comments: readonly NewComment[]) {
+  const s = sessions.find((one) => one.info.id === id);
+  if (!s?.info.own || s.ring === "waiting") return null;
+  return commentsOn(s.info.own, comments)[0]?.thread ?? null;
 }
 
 /** The session of your own pull request, started if it has none; null when Settings has Claude read no code there. */
@@ -1050,7 +1065,7 @@ function OwnPullOver({
   notice: (text: string) => void;
 } & Omit<
   ComponentProps<typeof OwnPull>,
-  "id" | "pull" | "shown" | "asReviewer" | "thread" | "claude" | "stopped" | "onStart"
+  "id" | "pull" | "shown" | "asReviewer" | "thread" | "times" | "claude" | "stopped" | "ended" | "unpushed" | "onStart"
 >) {
   const box = useRef<HTMLDivElement>(null);
   const over = open?.over ?? false;
@@ -1078,8 +1093,11 @@ function OwnPullOver({
             shown={open.over}
             asReviewer={open.asReviewer}
             thread={open.thread}
+            times={open.times}
             claude={views.client(open.session)}
             stopped={info.state === "stopped" ? (info.error ?? "") : null}
+            ended={info.ended}
+            unpushed={info.unpushed ?? null}
             onStart={start}
           />
         </ReadAvatar>
@@ -1094,12 +1112,14 @@ function App({ views }: { views: SessionViews }) {
   const [notice, setNotice, messages] = useStatusMessages();
   const now = useNow();
   const [reviews, onReviewing] = useReviews();
-  const entries = useRows(sessions, now, reviews);
+  const comments = useNewComments(setNotice);
+  const entries = useRows(sessions, now, reviews, comments);
   const { rows, resizeTo } = useWorkspaceRows(entries, setNotice);
   const [selected, setShown] = useSelected(sessions, entries, setNotice);
   // Read when a session is picked, so picking stays one function while the sessions change.
   const known = useRef(sessions);
   known.current = sessions;
+  const { ownPull, toChat, back, openOwnPull } = useOwnPull(selected);
   // A session picked anywhere (a row, ⌘1–9, Needs you, the palette) is the one its workspace shows and focuses.
   const setPicked = useCallback(
     (id: string) =>
@@ -1124,7 +1144,6 @@ function App({ views }: { views: SessionViews }) {
   useEffect(() => views.onContinue(async (past) => setPicked(await bridge().history.reopen(past))), [views, setPicked]);
   const inbox = useInbox(setNotice);
   const [reviewTab, setReviewTab] = useState(false);
-  const { ownPull, toChat, back, openOwnPull } = useOwnPull(selected);
   const setReviewing = useCallback(
     (open: boolean) => {
       toChat();
@@ -1157,7 +1176,6 @@ function App({ views }: { views: SessionViews }) {
   const warnAt = useUsageWarning(setNotice);
   const vim = useVimKeys(setNotice);
   useWorkingSpinner(setNotice);
-  const comments = useNewComments(setNotice);
   const pushes = waitingPushes(sessions.map((s) => s.info));
   // The decision History opens on from the palette. Each ask counts up, so an open History starts over on it.
   const [openDecision, setOpenDecision] = useState<{ ask: number; decision: PastDecision | null }>({
@@ -1255,13 +1273,17 @@ function App({ views }: { views: SessionViews }) {
   useEndedReviews(sessions, setNotice);
   // With its drafts gone, an ended review is archived as any other is.
   const discardReview = (id: string) => {
-    const pull = infoOf(id)?.pull;
+    const info = infoOf(id);
+    const pull = info?.pull ?? info?.own;
     if (!pull) return;
     try {
       forget(pull);
     } catch (err) {
       setNotice(`Couldn't discard the drafts: ${errorText(err)}`);
+      return;
     }
+    // Your own doesn't go by itself.
+    if (info?.own) archive(info, setNotice);
   };
   const [renaming, setRenaming] = useState<SessionInfo | null>(null);
   // A row's menu acts on the session it was opened on, shown or not; the keys act on the shown one.
@@ -1362,6 +1384,18 @@ function App({ views }: { views: SessionViews }) {
     };
     return openOwn(pull, show, setNotice);
   };
+  // A row that needs you for a reviewer's comment opens on it, not on its chat. A review you left there comes back as it
+  // was, with what you were typing; it lists the comment too.
+  const pickRow = (id: string) => {
+    const thread = commentedThread(sessions, id, comments);
+    setPicked(id);
+    if (thread === null) return;
+    if (ownPull?.session !== id || !ownPull.asReviewer) return openOwnPull(id, { asReviewer: false, thread });
+    back(id);
+    const own = infoOf(id)?.own;
+    if (own)
+      yours.seen(own).catch((err: unknown) => setNotice(`Needs you may still list its comments: ${errorText(err)}`));
+  };
   const backToPulls = ({ organization, id }: ReviewPull) => {
     setPullRow(`${organization}/${id}`);
     setPicked(PULLS);
@@ -1377,7 +1411,7 @@ function App({ views }: { views: SessionViews }) {
       pullsCrumb={pullWords.crumb}
       zen={pullWords.zen}
       selected={selected}
-      onSelect={setPicked}
+      onSelect={pickRow}
       onNext={() => next()}
       onNew={() => {
         setNotice(null);
@@ -1552,6 +1586,8 @@ function App({ views }: { views: SessionViews }) {
         inbox={inbox}
         now={now}
         yours={yours}
+        onDiscard={discardReview}
+        onArchive={rowActions.archive}
         onReviewing={onReviewing}
         onBack={backToPulls}
         wrap={vim.listWrap}

@@ -3,7 +3,7 @@
 // drive it directly.
 
 import { existsSync } from "node:fs";
-import type { BranchNews, Pull, PullEnd, ReviewPush } from "@moonvane/azure-devops/protocol";
+import type { BranchNews, Pull, PullEnd, ReviewPush, Unpushed } from "@moonvane/azure-devops/protocol";
 import { type HostMsg, hostMsgOf, type MainMsg, type PermissionMode } from "@moonvane/core/protocol";
 import { isMarkedReadOnly } from "@moonvane/core/read-only";
 import type { HandoffLink } from "./handoffs.js";
@@ -71,6 +71,8 @@ export type SessionInfo = {
   readingPush?: true;
   /** How that pull request ended, once a sync no longer had it. */
   ended?: PullEnd;
+  /** What its session never pushed, once your own pull request ended; null when that couldn't be read. */
+  unpushed?: Unpushed | null;
 };
 
 /** How a session's process starts: going on with `resume`, or from a copy of `from`, in `mode` (null: the default). */
@@ -546,22 +548,34 @@ export class Sessions {
   }
 
   /**
-   * Notes on each review how its pull request ended, as `endOf` says, once per sync (`syncedAt`). The window then
-   * archives it, or asks first when it holds drafts that never went out.
+   * Notes on each pull request's session how the pull request ended, as `endOf` says, once per sync (`syncedAt`), and
+   * what your own never pushed (`unpushed`). The window then archives a review, unless something in it never went out.
    */
-  noteEnds(syncedAt: string, endOf: (pull: ReviewPull) => Promise<PullEnd | "unsure" | null>): void {
+  noteEnds(
+    syncedAt: string,
+    endOf: (pull: ReviewPull) => Promise<PullEnd | "unsure" | null>,
+    unpushed: (pull: ReviewPull) => Promise<Unpushed | null>,
+  ): void {
     for (const entry of this.entries.values()) {
-      const { pull, id } = entry.info;
-      if (!pull || entry.endAsked === syncedAt) continue;
+      const { pull, own, id } = entry.info;
+      const about = pull ?? own;
+      if (!about || entry.endAsked === syncedAt) continue;
       entry.endAsked = syncedAt;
-      void endOf(pull).then((end) => {
-        const { ended, ...info } = entry.info;
+      const asked = async () => {
+        const end = await endOf(about);
+        if (!own || end === "unsure" || end === null) return { end };
+        // Your own can't stop asking you: Azure DevOps has it open, and the inbox will too.
+        return end === "left" ? { end: null } : { end, unpushed: await unpushed(own) };
+      };
+      void asked().then(({ end, ...left }) => {
+        const { ended, unpushed: before, ...info } = entry.info;
         // A later sync asked again meanwhile: its answer counts.
         if (entry.endAsked !== syncedAt || this.entries.get(id) !== entry) return;
-        if (end === "unsure" || end === (ended ?? null)) return;
+        if (end === "unsure") return;
+        if (end === (ended ?? null) && JSON.stringify(before) === JSON.stringify(left.unpushed)) return;
         // A push to it is no longer anything to look at.
         const { push: _, ...over } = info;
-        entry.info = end ? { ...over, ended: end } : info;
+        entry.info = end ? { ...over, ...left, ended: end } : info;
         this.changed();
       });
     }

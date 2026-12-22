@@ -145,6 +145,7 @@ export function WorkspaceRow({
           path={only.path}
           plan={only.earlierPhases !== undefined}
           pull={only.pull === true}
+          own={only.own === true}
           selected={current}
           {...(kbd ? { kbd } : {})}
           onSelect={() => onSelect(only.id)}
@@ -239,7 +240,7 @@ export function WorkspaceRow({
                 {s.pull && <PullIcon />}
                 {s.name}
               </span>
-              <span className="kd-session-status" data-wrap={s.pull}>
+              <span className="kd-session-status" data-wrap={s.pull || s.own}>
                 {s.pull ? s.status : `${s.status} · ${s.age}`}
               </span>
               <span className="kd-session-path">{s.path}</span>

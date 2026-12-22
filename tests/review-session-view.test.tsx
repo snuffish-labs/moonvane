@@ -243,6 +243,18 @@ describe("a review session's view", () => {
     expect(spent([{ ...over, ring: "idle" }])).toEqual([over.info]);
   });
 
+  it("never lets your own pull request's session go by itself", () => {
+    const info = {
+      id: "1",
+      cwd: "/c",
+      state: "running" as const,
+      startedAt: 0,
+      own: pull(1),
+      ended: "completed" as const,
+    };
+    expect(spent([{ ring: "idle", info: { ...info, unpushed: { commits: 0, files: 0 } } }])).toEqual([]);
+  });
+
   it("keeps a review whose drafts can't be read, and says so", () => {
     localStorage.setItem("kladler.pullDrafts", "{");
     render(<Box {...base(1)} inbox={synced([])} ended="abandoned" />);
@@ -819,13 +831,16 @@ describe("Ask Claude in a review session", () => {
 
   it("talks to the session of your own pull request, which also edits, asks you and can stop", async () => {
     const { claude, agent, starts, say, card } = running();
-    const { ended: _ended, onDiscard: _discard, shown: _shown, onStart, ...rest } = base(1);
+    const { onStart, ...rest } = base(1);
     const nope = () => Promise.reject(new Error("not part of this test"));
     const fixState = vi.fn(async () => ({ ahead: ["Widen the column"], behind: 0 }));
-    const own = (stopped: string | null) => (
+    const onArchive = vi.fn();
+    const own = (stopped: string | null, over: Partial<ComponentProps<typeof OwnPull>> = {}) => (
       <OwnPull
         {...rest}
-        shown
+        unpushed={null}
+        times={1}
+        onArchive={onArchive}
         inbox={synced([{ ...pull(1), group: "yours" }])}
         claude={claude}
         stopped={stopped}
@@ -840,6 +855,7 @@ describe("Ask Claude in a review session", () => {
           ringOf: () => null,
           onOpenSession: vi.fn(),
         }}
+        {...over}
       />
     );
     const view = render(own(null));
@@ -864,5 +880,11 @@ describe("Ask Claude in a review session", () => {
     expect(screen.getByText(/Out of memory/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Start again" }));
     expect(onStart).toHaveBeenCalledWith(expect.objectContaining({ id: 1 }));
+    // Completed: what its session never pushed, and where that is.
+    view.rerender(own(null, { inbox: synced([]), ended: "completed", unpushed: { commits: 2, files: 1 } }));
+    expect(screen.getByText(/^It was completed/)).toBeTruthy();
+    expect(screen.getByText(/2 commits not pushed, 1 changed file not committed/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /^Archive/ }));
+    expect(onArchive).toHaveBeenCalledWith("1");
   });
 });
