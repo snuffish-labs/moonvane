@@ -752,7 +752,6 @@ describe("Claude's reads of a pull request", () => {
     const reads = {
       suggest: () => d.suggest(keyOf(1)),
       readPush: () => d.readPush(keyOf(2), { from: 1, to: 2 }),
-      ask: () => d.ask(keyOf(2), "Why?", []),
     };
     reading.readCode = false;
     d.readSettingsChanged();
@@ -974,29 +973,6 @@ describe("Claude's reads of a pull request", () => {
     const freshPush = { summary: "Fresh read.", threads: [] };
     t.hosts[3]?.child.reply({ type: "done", result: "", structuredOutput: freshPush });
     expect(await secondPush).toEqual(freshPush);
-  });
-
-  it("answers a question through the unified read-only host and rejects host failures", async () => {
-    const { head } = origin();
-    const { d, hosts } = await syncedWith(
-      [{ ...pull(1), head }],
-      readsFetch(() => []),
-      { readCode: true, neverRead: {} },
-    );
-    await vi.waitFor(() => expect(hosts).toHaveLength(1));
-    hosts[0]?.child.reply({ type: "done", result: "", structuredOutput: aRead });
-    const asked = d.ask(keyOf(1), "Is this safe?", []);
-    await vi.waitFor(() => expect(hosts).toHaveLength(2));
-    expect(hosts[1]?.child.sent[0]).toMatchObject({
-      what: "Claude's answer",
-      prompt: expect.stringContaining("Question: Is this safe?"),
-    });
-    hosts[1]?.child.reply({ type: "done", result: "", structuredOutput: { answer: "  Yes.  ", comment: null } });
-    expect(await asked).toEqual({ answer: "Yes.", comment: null });
-    const failed = d.ask(keyOf(1), "And now?", []);
-    await vi.waitFor(() => expect(hosts).toHaveLength(3));
-    hosts[2]?.child.reply({ type: "failed", error: "Claude's answer stopped: error_max_turns" });
-    await expect(failed).rejects.toThrow("Claude's answer stopped: error_max_turns");
   });
 });
 

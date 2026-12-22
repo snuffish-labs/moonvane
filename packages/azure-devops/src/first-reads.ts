@@ -14,19 +14,6 @@ type Kept = Record<string, { head: string; read: FirstRead }>;
 
 const pullKey = (p: Pull) => `${p.organization}/${p.repositoryId}/${p.id}`;
 
-/** The window's question to Claude (plan M3 PC4), checked where it enters main: the question and the ones before it. */
-export function askOf(value: unknown): { question: string; history: { question: string; answer: string }[] } {
-  const { question, history } = isObject(value) ? value : {};
-  if (typeof question !== "string" || question.trim() === "") throw new Error("A question to Claude needs words");
-  const before = Array.isArray(history) ? history : [];
-  const kept = before.filter(
-    (h): h is { question: string; answer: string } =>
-      isObject(h) && typeof h.question === "string" && typeof h.answer === "string",
-  );
-  if (kept.length !== before.length) throw new Error("A question's history is questions and answers");
-  return { question: question.trim(), history: kept.map(({ question, answer }) => ({ question, answer })) };
-}
-
 async function quarantine(file: string, reason: string): Promise<Kept> {
   console.warn(`azure devops: quarantining corrupt ${file}: ${reason}`);
   await rename(file, `${file}.corrupt`).catch(() => undefined);

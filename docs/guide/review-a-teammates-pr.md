@@ -106,7 +106,8 @@ as *change 3 of 9*. At the last one they stop, unless **Wrap at the ends** is on
    select them (or pick them with ⇧↓ from a line's **+**) and press ⌘L: a box opens under the last one. Its answer can
    become your comment on those lines with **Turn into comment** (C); **Ask more** (⌘L) goes on, and Esc closes the box.
    Press ⌘L on the same lines to see it again. Click a `file:line` in an answer to go to that line. A comment Claude suggests shows as a draft at its line, with the
-   same keys as in step 5.
+   same keys as in step 5. Where **Settings › Accounts** has Claude read no code, there is no one to ask, so ⌘L does
+   nothing.
 
 The header shows how far through you are: how many files you have viewed and, when Claude split the pull request into
 chapters, about how many minutes are left in the chapters you haven't finished.

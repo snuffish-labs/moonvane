@@ -29,11 +29,7 @@ import { isMac, modKey, typing } from "../keys.js";
 import { type DraftComment, lastLine, linesOf, type Spot } from "../review/comments.js";
 import type { SessionClient } from "../session/session-client.js";
 import { questionOf, questionText } from "./question.js";
-import { AskedTurn, nameOf, QueuedQuestion, textOf } from "./ReviewChat.js";
-
-/** ⌘L (Ctrl+L off the Mac) asks Claude: about the lines picked, else about the pull request. */
-export const isAskKey = (e: KeyboardEvent) =>
-  e.key.toLowerCase() === "l" && (e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey;
+import { AskedTurn, isAskKey, nameOf, QueuedQuestion, textOf } from "./ReviewChat.js";
 
 type LinesAt = (from: number, to: number) => string[] | null;
 

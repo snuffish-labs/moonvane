@@ -515,6 +515,26 @@ describe("the session of your own pull request", () => {
         waiting: [],
         inbox: { state: "synced", at: new Date(now).toISOString(), pulls: [yours], failures: [], error: null },
         diffs: [],
+        pullDiffs: [
+          {
+            path: "src/admin/AdminTable.tsx",
+            status: "modified",
+            binary: false,
+            added: 1,
+            removed: 0,
+            blob: "admin",
+            hunks: [
+              {
+                oldStart: 48,
+                oldLines: 0,
+                newStart: 48,
+                newLines: 1,
+                section: "",
+                lines: [{ kind: "add", new: 48, text: "const width = 96;" }],
+              },
+            ],
+          },
+        ],
         threads: [thread(1, 48, "Amount gets clipped at 1280px."), thread(2, 12, "Could support roles see this?")],
         own: {
           id: "2",
@@ -570,6 +590,21 @@ describe("the session of your own pull request", () => {
       await row.click();
       await page.getByRole("button", { name: "Pull request", exact: true }).waitFor();
       expect(await author.count()).toBe(0);
+      // Read as a reviewer would, it asks the same session (⌘L).
+      await page.locator(".kd-sidebar-entry", { hasText: "Pull requests" }).click();
+      await page.getByRole("button", { name: /^Start review/ }).click();
+      const review = page.getByRole("region", { name: "Review !1507", exact: true });
+      await review.getByRole("article").first().waitFor();
+      expect(await rows.count()).toBe(2);
+      await review.focus();
+      await page.keyboard.press("ControlOrMeta+l");
+      await page.keyboard.type("Why is the amount cut?");
+      await page.screenshot({ path: resolve(shots, `own-pull-review-${mode}.png`) });
+      await page.keyboard.press("Enter");
+      await page.waitForFunction(() => {
+        const heard = (window as unknown as { heard: [string, { type: string }][] }).heard;
+        return heard.some(([to, msg]) => to === "2" && JSON.stringify(msg).includes("Why is the amount cut?"));
+      });
       await page.close();
       expect(errors).toEqual([]);
     },

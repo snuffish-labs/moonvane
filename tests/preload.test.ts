@@ -407,13 +407,6 @@ describe("preload pullKey unpacking", () => {
     void env.bridge.pulls.reply(fullPull as never, reply as never);
     expect(env.invokeCalls.at(-1)).toEqual({ channel: "pulls:reply", args: [{ ...key, ...reply }] });
 
-    const history = [{ question: "why?", answer: "because" }];
-    void env.bridge.pulls.ask(fullPull as never, "what?", history);
-    expect(env.invokeCalls.at(-1)).toEqual({
-      channel: "pulls:ask",
-      args: [{ ...key, question: "what?", history }],
-    });
-
     void env.bridge.pulls.pushRead(fullPull as never, range);
     expect(env.invokeCalls.at(-1)).toEqual({ channel: "pulls:push-read", args: [{ ...key, range }] });
 

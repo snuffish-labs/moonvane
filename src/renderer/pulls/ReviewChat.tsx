@@ -6,7 +6,7 @@ import type { FileDiff } from "@moonvane/core";
 import { SUGGEST_COMMENT_TOOL } from "@moonvane/core/protocol";
 import type { UIMessage } from "@tanstack/ai";
 import {
-  type ComponentProps,
+  type KeyboardEvent,
   memo,
   type ReactNode,
   type RefObject,
@@ -33,12 +33,15 @@ import { isMac, modKey } from "../keys.js";
 import { linesOf, type Spot } from "../review/comments.js";
 import { selectedLines } from "../review/range.js";
 import type { SessionClient } from "../session/session-client.js";
-import { AskClaude } from "./AskClaude.js";
 import type { useRail } from "./ContextRail.js";
 import type { Place } from "./GoTo.js";
 import { type AskedComment, suggestionKey } from "./handled-suggestions.js";
 import type { useNarrowReview } from "./Narrow.js";
 import { questionOf, questionText } from "./question.js";
+
+/** ⌘L (Ctrl+L off the Mac) asks Claude: about the lines picked, else about the pull request. */
+export const isAskKey = (e: KeyboardEvent) =>
+  e.key.toLowerCase() === "l" && (e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey;
 
 /** The question being written and the lines it is about, kept by the review while the chat moves or closes. */
 export function useQuestion() {
@@ -47,47 +50,39 @@ export function useQuestion() {
   return { text, setText, about, setAbout };
 }
 
-/**
- * Where Ask Claude shows: a session's conversation in the context rail while that shows, else in the sheet, which also
- * holds the one-shot box in a narrow review.
- */
+/** Where Ask Claude shows: in the context rail while that shows, else in the sheet; nowhere without a session to ask. */
 export function useAskPlaces(props: {
   root: RefObject<HTMLElement | null>;
   claude: SessionClient | undefined;
   rail: ReturnType<typeof useRail>;
   narrow: ReturnType<typeof useNarrowReview>;
-  /** Lines are picked in the diffs as it opens: a session is asked about them in a box under them. */
+  /** Lines are picked in the diffs as it opens: it is asked about them in a box under them. */
   onLines: (lines: Spot) => void;
   /** Shows the files with what stands beside them, out of zen mode and Chapters. */
   showFiles: () => void;
-  /** Shows the walkthrough, whose foot holds the one-shot box. */
-  showTree: () => void;
 }) {
-  const { root, claude, rail, narrow, onLines, showFiles, showTree } = props;
+  const { root, claude, rail, narrow, onLines, showFiles } = props;
   // Without a file in view the rail shows nothing, so the conversation needs its sheet there too.
   const railShown = rail.file !== undefined;
   const open = () => {
     const lines = selectedLines(root.current);
-    if (lines && claude) return onLines(lines);
-    if (!claude) showTree();
+    if (lines) return onLines(lines);
     showFiles();
     narrow.ask(railShown);
   };
   return {
-    inSheet: narrow.askOpen && (narrow.narrow || (claude !== undefined && !railShown)),
-    open,
-    /** At the walkthrough's foot: the one-shot box, or while no rail shows the conversation, a way to it. */
-    atFoot: (box: ReactNode): ReactNode => {
-      if (!claude) return box;
-      if (railShown) return null;
-      return (
-        <span>
-          <Button variant="secondary" kbd={modKey(isMac(), "L")} onClick={open}>
-            Ask Claude
-          </Button>
-        </span>
-      );
-    },
+    inSheet: claude !== undefined && narrow.askOpen && (narrow.narrow || !railShown),
+    open: claude && open,
+    /** ⌘L, while there is a session to ask. */
+    keys: claude ? [{ is: isAskKey, act: open }] : [],
+    /** At the walkthrough's foot, while no rail shows the conversation: a way to it. */
+    atFoot: claude && !railShown && (
+      <span>
+        <Button variant="secondary" kbd={modKey(isMac(), "L")} onClick={open}>
+          Ask Claude
+        </Button>
+      </span>
+    ),
     /** In the context rail: the session's conversation, a section among the file's. */
     inRail: (box: ReactNode): ReactNode =>
       claude && (
@@ -162,7 +157,7 @@ export function useChanged(files: readonly FileDiff[] | null, whole: boolean): R
 
 const text = (value: unknown) => (typeof value === "string" ? value : "");
 
-/** What Claude does until it writes: a review session has only Read, Grep and Glob. */
+/** What Claude does until it writes: a review session only reads, your own pull request's also edits and runs commands. */
 function doingNow(turn: Turn): string {
   const results = toolResults(turn.rest);
   const calls = turn.rest.flatMap((m) => m.parts.filter((p) => p.type === "tool-call"));
@@ -170,6 +165,7 @@ function doingNow(turn: Turn): string {
   const { file_path, pattern } = call ? toolInput(call) : {};
   if (call?.name === "Read" && text(file_path)) return `Claude is reading ${nameOf(text(file_path))}.`;
   if (call && text(pattern)) return `Claude is searching for ${text(pattern)}.`;
+  if (call && !["Read", "Grep", "Glob"].includes(call.name)) return "Claude is working on the branch.";
   return "Claude is reading the branch.";
 }
 
@@ -320,7 +316,7 @@ type ReviewChatProps = {
   changed: ReadonlySet<string> | null;
 };
 
-/** Ask Claude in a review session: the conversation, then the box (⌘L), whose question carries the lines selected. */
+/** Ask Claude: the session's conversation, then the box (⌘L), whose question carries the lines selected. */
 function ReviewChat(props: ReviewChatProps) {
   const { claude, stopped, onGo } = props;
   const { text: written, setText, about, setAbout } = props.question;
@@ -359,6 +355,7 @@ function ReviewChat(props: ReviewChatProps) {
               onSend={then(() => claude.sendQueuedNow(q.id))}
             />
           ))}
+          {state.cards.length > 0 && <p className="kd-pulls-note">Claude waits for your answer in the session.</p>}
           {error && (
             <p className="kd-pulls-error" role="alert">
               {error}
@@ -423,15 +420,7 @@ function ReviewChat(props: ReviewChatProps) {
   );
 }
 
-/** Ask Claude: the session's conversation, or without a session a box that answers one question at a time. */
-export function AskBox({
-  claude,
-  stopped,
-  question,
-  onGo,
-  changed,
-  ...oneShot
-}: Omit<ReviewChatProps, "claude"> & { claude: SessionClient | undefined } & ComponentProps<typeof AskClaude>) {
-  if (claude) return <ReviewChat claude={claude} stopped={stopped} question={question} onGo={onGo} changed={changed} />;
-  return <AskClaude {...oneShot} />;
+/** Ask Claude, where there is a session to ask; nothing without one. */
+export function AskBox({ claude, ...rest }: Omit<ReviewChatProps, "claude"> & { claude: SessionClient | undefined }) {
+  return claude ? <ReviewChat {...rest} claude={claude} /> : null;
 }

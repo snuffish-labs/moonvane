@@ -2,7 +2,6 @@
 // import nothing at run time, so the channel names are written in preload.cts and main.ts alike.
 
 import type {
-  Answer,
   Definitions,
   DevOpsSignIn,
   DevOpsState,
@@ -509,15 +508,6 @@ export type PullsBridge = {
    * Read-only, asked once per range while MoonVane runs; rejects with why, or when Settings has Claude read no code.
    */
   pushRead(pull: Pick<Pull, "organization" | "repositoryId" | "id">, range: PushRange): Promise<PushRead>;
-  /**
-   * Asks Claude about a pull request in the inbox (PC4), read-only, with the questions asked before in this review:
-   * its answer, and a comment it suggests, which the window offers as a draft. Rejects with why.
-   */
-  ask(
-    pull: Pick<Pull, "organization" | "repositoryId" | "id">,
-    question: string,
-    history: { question: string; answer: string }[],
-  ): Promise<Answer>;
   /**
    * Posts your review of a pull request in the inbox (slice 3, T3): each comment as a thread on its line, then the
    * threads you resolved or marked won't fix (TT2), then the vote. Resolves with how many comments and states went out

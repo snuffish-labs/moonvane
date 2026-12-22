@@ -1,10 +1,11 @@
-import type { Inbox } from "@moonvane/azure-devops/protocol";
+import type { Inbox, InboxPull } from "@moonvane/azure-devops/protocol";
 import { type ComponentProps, useCallback } from "react";
 import type { ReviewPull } from "../../sessions.js";
+import type { SessionClient } from "../session/session-client.js";
 import type { Reviewing } from "./count.js";
 import { PullReview } from "./PullReview.js";
 import { Banner } from "./PullsView.js";
-import { Missing, unread, usePull } from "./ReviewSession.js";
+import { Missing, NotRunning, unread, usePull } from "./ReviewSession.js";
 import { YourPull, type YoursActions } from "./YourPull.js";
 
 const GONE = "It isn't in your inbox any more: it was completed or abandoned. Its session is still here.";
@@ -20,6 +21,9 @@ export function OwnPull({
   asReviewer,
   thread,
   yours,
+  claude,
+  stopped,
+  onStart,
   onReviewing,
   onBack,
   ...calls
@@ -31,6 +35,11 @@ export function OwnPull({
   /** The thread Needs you asked for; null for the first card. */
   thread: number | null;
   yours: YoursActions;
+  claude: SessionClient;
+  /** Why its session stopped, empty when nothing says why; null while it runs or starts. */
+  stopped: string | null;
+  /** Opens the pull request again, which starts the stopped session. */
+  onStart: (pull: InboxPull) => void;
   onReviewing: (id: string, r: Reviewing | null) => void;
   onBack: (pull: ReviewPull) => void;
 } & Omit<
@@ -50,11 +59,14 @@ export function OwnPull({
   return (
     <div className="kd-pull-session">
       {why !== null && <Banner title="This pull request may be out of date">{why}</Banner>}
+      {asReviewer && stopped !== null && <NotRunning why={stopped} onStart={() => onStart(read.pull)} />}
       {asReviewer ? (
         <PullReview
           {...calls}
           pull={read.pull}
           syncedAt={read.at}
+          claude={claude}
+          stopped={stopped !== null}
           onReviewing={reviewing}
           readYours={yours.read}
           onBack={back}

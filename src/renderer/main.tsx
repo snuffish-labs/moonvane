@@ -135,8 +135,8 @@ const reviewOpen = bridge().review.open;
 const spendByDay = bridge().spendByDay;
 const appErrors = bridge().errors;
 /** What a pull request's review asks of main, in Pull requests and in a review session. */
-const { diff, iterations, pushRead, ask, lines, definitions, threads, post } = bridge().pulls;
-const pullCalls = { diff, iterations, pushRead, ask, lines, definitions, threads, post };
+const { diff, iterations, pushRead, lines, definitions, threads, post } = bridge().pulls;
+const pullCalls = { diff, iterations, pushRead, lines, definitions, threads, post };
 
 /** What a session asked its Review tab to show, until that view has switched. */
 type AskReview = { id: string; ask: ReviewAsk } | null;
@@ -1027,17 +1027,40 @@ function Reviews({
 /** Your own pull request over the chat of the session that works on it, while it is `open` there. */
 function OwnPullOver({
   open,
+  views,
+  sessions,
+  notice,
   ...rest
-}: { open: (OwnOpen & { pull: ReviewPull }) | null } & Omit<
-  ComponentProps<typeof OwnPull>,
-  "id" | "pull" | "asReviewer" | "thread"
->) {
+}: {
+  open: (OwnOpen & { pull: ReviewPull }) | null;
+  views: SessionViews;
+  sessions: readonly SessionSnapshot[];
+  notice: (text: string) => void;
+} & Omit<ComponentProps<typeof OwnPull>, "id" | "pull" | "asReviewer" | "thread" | "claude" | "stopped" | "onStart">) {
   if (!open) return null;
+  const info = sessions.find((s) => s.info.id === open.session)?.info;
+  const start = (pull: InboxPull) => {
+    ownSession(pull).then(
+      (id) =>
+        id ??
+        notice(`Settings › Accounts has Claude read no code in ${pull.repository}, so its session stays stopped.`),
+      (err: unknown) => notice(`Couldn't start the session of !${pull.id}: ${errorText(err)}`),
+    );
+  };
   return (
     <div key={open.session} className="kd-window-review">
       <Suspense fallback={null}>
         <ReadAvatar value={{ read: bridge().pulls.avatar, inbox: rest.inbox }}>
-          <OwnPull {...rest} id={open.session} pull={open.pull} asReviewer={open.asReviewer} thread={open.thread} />
+          <OwnPull
+            {...rest}
+            id={open.session}
+            pull={open.pull}
+            asReviewer={open.asReviewer}
+            thread={open.thread}
+            claude={views.client(open.session)}
+            stopped={info?.state === "stopped" ? (info.error ?? "") : null}
+            onStart={start}
+          />
         </ReadAvatar>
       </Suspense>
     </div>
@@ -1502,6 +1525,9 @@ function App({ views }: { views: SessionViews }) {
       <OwnPullOver
         {...pullCalls}
         open={ownShown}
+        views={views}
+        sessions={sessions}
+        notice={setNotice}
         inbox={inbox}
         now={now}
         yours={yours}

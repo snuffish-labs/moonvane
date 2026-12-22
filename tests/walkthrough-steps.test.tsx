@@ -114,7 +114,6 @@ async function open({ read = () => Promise.resolve(FILE), pushes = [], diff = [p
       diff={(_, range) => Promise.resolve(range ? [docs] : diff)}
       iterations={() => Promise.resolve(pushes)}
       pushRead={() => Promise.reject(new Error("No read"))}
-      ask={() => Promise.reject(new Error("No answer"))}
       lines={lines}
       threads={() => Promise.resolve([])}
       post={() => Promise.reject(new Error("No post"))}

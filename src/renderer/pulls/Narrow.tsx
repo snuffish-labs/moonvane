@@ -78,8 +78,6 @@ export function useNarrowReview(
   root: RefObject<HTMLElement | null>,
   focusAsk: () => void,
   written: { asking: boolean; replying: number | null },
-  /** Ask Claude is a session's conversation, whose sheet also shows in a wider review while the rail doesn't. */
-  session: boolean,
 ) {
   const [walkOpen, setWalkOpen] = useState(false);
   const [askOpen, setAskOpen] = useState(false);
@@ -88,9 +86,9 @@ export function useNarrowReview(
   const [sheetOpen, setSheetOpen] = useState(false);
   const { room, small } = useRoom(root, (to, at) => {
     setWalkOpen(false);
-    // The sheet closes when the box goes back beside the diffs; a session's stays open for when the rail goes.
+    // Once open, the sheet stays so for when the rail goes.
     const asking = written.asking || at?.closest(".kd-ask") != null;
-    setAskOpen((was) => (session ? was || (asking && to !== "wide") : asking && to === "narrow"));
+    setAskOpen((was) => was || (asking && to !== "wide"));
     if (to !== "narrow" || written.replying === null) return;
     setSheet(written.replying);
     setSheetOpen(true);
@@ -112,7 +110,7 @@ export function useNarrowReview(
     setSheetOpen,
     /** `beside`: Ask Claude has a place beside the diffs, so no sheet opens. */
     ask: (beside: boolean) => {
-      setAskOpen(session ? !beside : narrow);
+      setAskOpen(!beside);
       focusAsk();
     },
     /** The threads drawn under their lines: none while narrow, when they sit in the sheet instead. */
@@ -136,7 +134,8 @@ export function NarrowBar(props: {
   seen: number;
   files: number;
   onFiles: () => void;
-  onAsk: () => void;
+  /** Opens Ask Claude; undefined without a session to ask. */
+  onAsk: (() => void) | undefined;
   mac?: boolean;
 }) {
   if (!props.narrow) return null;
@@ -149,9 +148,11 @@ export function NarrowBar(props: {
       <Button variant="secondary" onClick={props.onFiles}>
         Files
       </Button>
-      <Button variant="secondary" kbd={modKey(mac, "L")} onClick={props.onAsk}>
-        Ask
-      </Button>
+      {props.onAsk && (
+        <Button variant="secondary" kbd={modKey(mac, "L")} onClick={props.onAsk}>
+          Ask
+        </Button>
+      )}
     </div>
   );
 }

@@ -3,7 +3,6 @@
 
 import {
   type AzureDevOps,
-  askOf,
   avatarRefOf,
   definitionAskOf,
   inboxRepos,
@@ -58,7 +57,6 @@ const PULLS_SEEN = "pulls:seen";
 const PULLS_READ = "pulls:read";
 const PULLS_ITERATIONS = "pulls:iterations";
 const PULLS_PUSH_READ = "pulls:push-read";
-const PULLS_ASK = "pulls:ask";
 const PULLS_POST = "pulls:post";
 
 /** The Needs you queue's invoke channels (src/ipc.ts's NeedsYouBridge; written in src/preload.cts too). */
@@ -161,7 +159,6 @@ export interface ServePullsDeps<HandleEvent> {
     | "review"
     | "iterations"
     | "readPush"
-    | "ask"
     | "post"
   >;
   /** Shows or starts the read-only session of a pull request `devOps.review` found; its id. */
@@ -224,11 +221,6 @@ export function servePulls<HandleEvent>(deps: ServePullsDeps<HandleEvent>): void
   handle(PULLS_PUSH_READ, (value) => {
     const { key, range } = parsePushReadArg(value);
     return devOps.readPush(key, range);
-  });
-  handle(PULLS_ASK, (value) => {
-    const key = pullKeyOf(value);
-    const { question, history } = askOf(value);
-    return devOps.ask(key, question, history);
   });
   handle(PULLS_POST, async (value) => {
     const key = pullKeyOf(value);

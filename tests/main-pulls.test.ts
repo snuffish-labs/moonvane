@@ -165,7 +165,6 @@ describe("servePulls IPC handlers", () => {
       review: vi.fn<() => { cwd: string } | null>(() => ({ cwd: checkoutDir })),
       iterations: vi.fn(async () => []),
       readPush: vi.fn(async () => ({ summary: "ok", threads: [] })),
-      ask: vi.fn(async () => ({ answer: "yes", suggestion: null })),
       post: vi.fn<() => Promise<PostOutcome>>(async () => ({ posted: 1, settled: 0, error: null, unsure: false })),
     };
     const repoFileLink = vi.fn(() => "antigravity://file/repo/src/a.ts:10");
@@ -280,10 +279,6 @@ describe("servePulls IPC handlers", () => {
     await h.invoke("pulls:push-read", { ...VALID_PULL_KEY, range: { from: 1, to: 2 } });
     expect(h.devOps.readPush).toHaveBeenCalledWith(VALID_PULL_KEY, { from: 1, to: 2 });
     expect(() => h.invoke("pulls:push-read", VALID_PULL_KEY)).toThrow(/reads a push against another one/);
-
-    await h.invoke("pulls:ask", { ...VALID_PULL_KEY, question: "Why?", history: [] });
-    expect(h.devOps.ask).toHaveBeenCalledWith(VALID_PULL_KEY, "Why?", []);
-    expect(() => h.invoke("pulls:ask", { ...VALID_PULL_KEY, question: "" })).toThrow(/needs words/);
 
     await h.invoke("pulls:reply", { ...VALID_PULL_KEY, thread: 7, text: "Fixed", resolve: true });
     expect(h.devOps.reply).toHaveBeenCalledWith(VALID_PULL_KEY, { thread: 7, text: "Fixed", resolve: true });

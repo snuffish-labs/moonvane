@@ -7,7 +7,6 @@ export { avatarRefOf } from "./avatar.js";
 export { AzureDevOps, type PullSession } from "./azure-devops.js";
 export { definitionAskOf } from "./definitions.js";
 export { rangeOf } from "./diff.js";
-export { askOf } from "./first-reads.js";
 export { pullKeyOf } from "./inbox.js";
 export { inboxRepos, neverReadChange } from "./never-read.js";
 export { postOf, readReply } from "./post.js";

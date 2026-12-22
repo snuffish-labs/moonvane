@@ -47,16 +47,12 @@ import type {
   SyncFailure,
 } from "./protocol.js";
 import {
-  type Answer,
   type AskThread,
-  answerOf,
   type BranchNews,
   type PushRead,
   pushContext,
   pushReadOf,
   pushReadRequest,
-  type QuestionAsk,
-  questionReadRequest,
   reopenedContext,
   suggestionsOf,
   type ThreadSuggestion,
@@ -641,26 +637,6 @@ export class AzureDevOps {
       if (this.pushReads.get(at) === read) this.pushReads.delete(at);
     });
     return read;
-  }
-
-  /**
-   * Claude's answer to a question about a pull request in the inbox (plan M3 PC4), read-only in MoonVane's worktree like
-   * the first read, with the questions asked before it in this review.
-   */
-  async ask(key: PullKey, question: string, history: QuestionAsk["history"]): Promise<Answer> {
-    const { pull, auth } = await this.signed(key);
-    if (!this.mayRead(pull)) throw new Error(NO_READING);
-    const { cwd, files } = await this.worktree(pull, null, auth);
-    const ask = {
-      title: pull.title,
-      author: pull.author.name,
-      source: pull.source,
-      target: pull.target,
-      files,
-      history,
-      question,
-    };
-    return this.askRead(questionReadRequest(cwd, ask), (output) => answerOf(output, ask));
   }
 
   private async askPush(found: InboxPull, range: PushRange): Promise<ReadPush> {
