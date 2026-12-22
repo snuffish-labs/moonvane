@@ -22,14 +22,18 @@ import { Kbd } from "../../ui/components/Kbd.js";
 import type { MenuAction } from "../../ui/components/Menu.js";
 import { modKey } from "../keys.js";
 import type { Reviewing } from "./count.js";
+import { findLead } from "./find.js";
+import { leadOf } from "./lead.js";
 import { MergeDialog, type MergePull } from "./MergeDialog.js";
 import { byNext, keyOf, type NextPull } from "./next.js";
 import { opensAuthorView, PullBody, PullPanel } from "./PullDetail.js";
 import { PullList } from "./PullList.js";
 import { PullReview } from "./PullReview.js";
-import { type PullLines, type PullTab, TABS, usePullLines } from "./pull-lines.js";
+import { type PullLines, TABS, usePullLines } from "./pull-lines.js";
 import { MergeStep, mergeOf, type OnMerge, sentKey } from "./ready.js";
 import { syncWords } from "./sync-words.js";
+import { LeftOut, ViewMenu } from "./ViewMenu.js";
+import { PLAIN, peopleIn, repositoriesIn } from "./view.js";
 import { YourPull, type YoursActions } from "./YourPull.js";
 import "./pulls.css";
 
@@ -42,6 +46,20 @@ const FOOT: readonly [keys: readonly string[], what: string][] = [
   [["↵"], "review"],
   [["N"], "next to review"],
   [["⇥"], "switch list"],
+  [["V"], "group, sort, filter"],
+  [["/"], "find"],
+];
+/** While the View menu is open, where the keys are its. */
+const VIEW_FOOT: typeof FOOT = [
+  [["↑", "↓"], "next, previous"],
+  [["↵"], "pick"],
+  [["Esc"], "close"],
+];
+/** While you look for something, where the keys are the Find box's. */
+const FIND_FOOT: typeof FOOT = [
+  [["Esc"], "clear"],
+  [["↑", "↓"], "next, previous"],
+  [["↵"], "open"],
 ];
 
 /** The group of board B1 for a row: what the open row's primary button and its Start review beside it do. */
@@ -70,12 +88,12 @@ export function sourceOf(pulls: InboxPull[]): string | null {
   return projects.length === 1 ? (projects[0] ?? null) : `${projects.length} projects`;
 }
 
-/** "Azure DevOps · contoso/web · synced 2m ago", as the head's right side says it. */
+/** "synced 2m ago", as the head says it, with where from on hover. */
 function SyncLine({ inbox, now }: { inbox: Extract<Inbox, { state: "synced" }>; now: number }) {
   const source = sourceOf(inbox.pulls);
   return (
-    <p className="kd-pulls-sync">
-      Azure DevOps{source && ` · ${source}`} · {syncWords(inbox, now)}
+    <p className="kd-pulls-sync" title={`Azure DevOps${source ? ` · ${source}` : ""}`}>
+      {syncWords(inbox, now)}
     </p>
   );
 }
@@ -151,9 +169,53 @@ function SyncErrors({ inbox, onSignIn }: { inbox: Extract<Inbox, { state: "synce
   );
 }
 
+/** Looks through every pull request of the shown tab, also those in a folded group (board PL-find). */
+function Find({ find }: { find: PullLines["find"] }) {
+  return (
+    <label className="kd-pulls-find">
+      <input
+        ref={find.box}
+        aria-label="Find a pull request"
+        placeholder="Find"
+        spellCheck={false}
+        value={find.query}
+        onChange={(e) => find.setQuery(e.target.value)}
+        onKeyDown={find.onKeyDown}
+      />
+      <Kbd keys={find.query ? "Esc" : "/"} />
+    </label>
+  );
+}
+
+/** Where the list would be when it has none to show: nothing found, all left out by the view, or an empty tab. */
+function NoRows({ tab, find, viewing }: PullLines) {
+  if (find.of === 0 && viewing.hides > 0)
+    return (
+      <EmptyState scene="same" line={`The view leaves out every pull request here, ${viewing.hides} in all.`}>
+        <Button variant="secondary" onClick={() => viewing.bringBack(PLAIN)}>
+          Show them
+        </Button>
+      </EmptyState>
+    );
+  if (find.words.length === 0 || find.of === 0) return <p className="kd-pulls-note">{tab.none}</p>;
+  const under = tab.value === "everything" ? "No open pull request" : `No pull request under ${tab.label}`;
+  const where = viewing.hides > 0 ? `${under} that the view shows` : under;
+  return (
+    <EmptyState
+      scene="same"
+      line={`${where} matches “${find.query.trim()}”. Titles, numbers, people, branches and tasks were searched.`}
+    >
+      <Button variant="secondary" kbd="Esc" onClick={find.clear}>
+        Clear
+      </Button>
+    </EmptyState>
+  );
+}
+
 /** The view's head (board PL-list): the title, the tabs with how many each lists, and where the list comes from. */
-function Head(props: { inbox: Inbox; entries: NextPull[]; now: number; tab: PullTab; onTab: (tab: PullTab) => void }) {
-  const { inbox, entries, now, tab, onTab } = props;
+function Head(props: { inbox: Inbox; now: number; lines: PullLines }) {
+  const { inbox, now, lines } = props;
+  const { all, entries, viewing } = lines;
   return (
     <header className="kd-pulls-head">
       <h1 className="kd-pulls-title">Pull requests</h1>
@@ -162,8 +224,8 @@ function Head(props: { inbox: Inbox; entries: NextPull[]; now: number; tab: Pull
           <RadioGroup
             className="kd-segmented"
             aria-label="Show"
-            value={tab}
-            onValueChange={(v) => onTab(TABS.find((t) => t.value === v)?.value ?? "everything")}
+            value={lines.tab.value}
+            onValueChange={(v) => lines.setTab(TABS.find((t) => t.value === v)?.value ?? "everything")}
           >
             {TABS.map((t) => (
               // biome-ignore lint/a11y/noLabelWithoutControl: ui-sdk's Radio renders the control this label names.
@@ -174,16 +236,32 @@ function Head(props: { inbox: Inbox; entries: NextPull[]; now: number; tab: Pull
             ))}
           </RadioGroup>
           <SyncLine inbox={inbox} now={now} />
+          <Find find={lines.find} />
+          <ViewMenu
+            view={viewing.view}
+            onView={viewing.set}
+            open={viewing.open}
+            onOpen={viewing.setOpen}
+            repositories={repositoriesIn(all)}
+            people={peopleIn(all)}
+          />
         </>
       )}
     </header>
   );
 }
 
-function Foot() {
+/** The keys that act now. */
+function footOf({ viewing, find, listed }: PullLines): typeof FOOT {
+  if (viewing.open) return VIEW_FOOT;
+  if (find.words.length === 0) return FOOT;
+  return listed.length > 0 ? FIND_FOOT : FIND_FOOT.slice(0, 1);
+}
+
+function Foot({ keys: foot }: { keys: typeof FOOT }) {
   return (
     <footer className="kd-pulls-foot">
-      {FOOT.map(([keys, what]) => (
+      {foot.map(([keys, what]) => (
         <span key={what}>
           {keys.map((k) => (
             <Kbd key={k} keys={k} />
@@ -231,7 +309,6 @@ type Merge = (pull: Pick<InboxPull, "organization" | "repositoryId" | "id">, ask
 /** The inbox itself: its head, the list with what stands over it, the picked one beside it when wide, and its keys. */
 function InboxList(props: {
   inbox: Inbox;
-  entries: NextPull[];
   now: number;
   list: RefObject<HTMLDivElement | null>;
   lines: PullLines;
@@ -242,9 +319,11 @@ function InboxList(props: {
   merge: Merge;
   onMergeFailed: (why: string) => void;
 }) {
-  const { inbox, entries, now, list, lines, onSignIn, onReview, onSelfReview, onTogether, merge, onMergeFailed } =
-    props;
-  const { tab, listed, at, opened, wide } = lines;
+  const { inbox, now, list, lines, onSignIn, onReview, onSelfReview, onTogether, merge, onMergeFailed } = props;
+  const { all, listed, find, viewing, at, opened, wide } = lines;
+  const finding = find.words.length > 0;
+  const chips = <LeftOut view={viewing.view} onView={viewing.bringBack} />;
+  const left = all.filter((a) => !lines.ordered.some((e) => e.pull === a.pull));
   const isPicked = (p: InboxPull) => keyOf(p) === at?.key;
   // A sync can move the focused row to another group, which draws it anew: put the focus back on the picked row.
   const focused = useRef<Element | null>(null);
@@ -276,7 +355,7 @@ function InboxList(props: {
   const beside = listed.find((e) => e.pull === (at?.pull ?? listed[0]?.pull));
   return (
     <section
-      ref={lines.view}
+      ref={lines.region}
       className="kd-pulls"
       aria-label="Pull requests"
       tabIndex={-1}
@@ -284,17 +363,28 @@ function InboxList(props: {
         if (inbox.state !== "synced") return;
         const entry = listed.find((x) => isPicked(x.pull));
         const onMerge = entry ? onMergeOf(entry) : null;
-        lines.onKeyDown(e, onReview, onTogether, typeof onMerge === "function" ? onMerge : null);
+        lines.onKeyDown(e, {
+          review: onReview,
+          together: onTogether,
+          merge: typeof onMerge === "function" ? onMerge : null,
+        });
       }}
     >
-      <Head inbox={inbox} entries={entries} now={now} tab={tab.value} onTab={lines.setTab} />
+      <Head inbox={inbox} now={now} lines={lines} />
       <div ref={list} className="kd-pulls-main">
         <SyncState inbox={inbox} onSignIn={onSignIn} />
-        {entries.length > 0 && listed.length === 0 && <p className="kd-pulls-note">{tab.none}</p>}
+        {all.length > 0 && listed.length === 0 && (
+          <>
+            {chips}
+            <NoRows {...lines} />
+          </>
+        )}
         {listed.length > 0 && (
           <PullList
-            entries={listed}
-            toReview={tab.value === "yours" ? entries.filter((e) => e.group === "review").length : 0}
+            sections={lines.sections}
+            by={viewing.view.group}
+            lead={finding ? findLead(lines.ordered, find.of, find.query) : leadOf(lines.ordered, left)}
+            words={find.words}
             now={now}
             picked={at?.key ?? null}
             onPick={onPick}
@@ -314,11 +404,13 @@ function InboxList(props: {
               return onMerge && (wide || keyOf(e.pull) !== opened) ? <MergeStep onMerge={onMerge} /> : null;
             }}
             menu={(e) => rowMenu(e.pull, isPicked(e.pull), acts(e))}
-          />
+          >
+            {chips}
+          </PullList>
         )}
       </div>
       {wide && beside && <PullPanel entry={beside} picked={isPicked(beside.pull)} {...acts(beside)} />}
-      {listed.length > 0 && <Foot />}
+      {(listed.length > 0 || finding) && <Foot keys={footOf(lines)} />}
       {merging && (
         <MergeDialog
           pull={merging}
@@ -510,7 +602,6 @@ export function PullsView({
   return (
     <InboxList
       inbox={inbox}
-      entries={entries}
       now={now}
       list={list}
       lines={inList}

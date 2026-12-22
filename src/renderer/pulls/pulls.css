@@ -61,6 +61,35 @@
   color: var(--fg-2);
   font: var(--text-xs) / var(--leading-xs) var(--font-mono);
 }
+.kd-pulls-find {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  box-sizing: border-box;
+  width: 200px;
+  height: var(--control-md);
+  padding: 0 var(--space-2) 0 var(--space-3);
+  border: var(--rule) solid var(--line-control);
+  border-radius: var(--radius-1);
+  background: var(--surface-raised);
+}
+.kd-pulls-find:focus-within {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: var(--focus-offset);
+}
+.kd-pulls-find input {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: var(--fg);
+  font: var(--text-sm) / var(--leading-sm) var(--font-ui);
+}
+.kd-pulls-find input::placeholder {
+  color: var(--fg-2);
+}
 .kd-pulls-main {
   display: flex;
   flex-direction: column;
@@ -69,6 +98,15 @@
   padding: var(--space-4);
   box-sizing: border-box;
   overflow-y: auto;
+}
+.kd-pulls-main > .kd-empty {
+  margin: auto;
+}
+/* ↵ in the Find box opens the picked row, so it wears the focus outline meanwhile. */
+.kd-pulls-head:has(.kd-pulls-find input:focus) + .kd-pulls-main [data-picked] > .kd-list-row .kd-list-title::after {
+  border-radius: var(--radius-1);
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: calc(var(--focus-width) * -1);
 }
 /* The keys the list answers to, across the view. */
 .kd-pulls-foot {
@@ -2054,6 +2092,9 @@
 @media (max-width: 959px) {
   .kd-pulls-head {
     flex-wrap: wrap;
+  }
+  .kd-pulls-find {
+    width: 120px;
   }
   .kd-yours-body {
     flex-direction: column;

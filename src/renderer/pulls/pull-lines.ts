@@ -5,8 +5,10 @@ import type { InboxPull } from "@moonvane/azure-devops/protocol";
 import { type KeyboardEvent, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { typing } from "../keys.js";
 import { stepTabs } from "../tabs.js";
+import { foundIn, wordsOf } from "./find.js";
 import { keyOf, type NextGroup, type NextPull } from "./next.js";
 import { canFold, type Folds, foldKey, type Line, linesOf, type Room, unfolded } from "./PullList.js";
+import { inView, readView, sectionsOf, type View, writeView } from "./view.js";
 
 /** The list's tabs (board PL-list): every pull request, those to review now, or your own. */
 export const TABS = [
@@ -38,15 +40,30 @@ const useWide = () =>
     () => window.matchMedia(WIDE).matches,
   );
 
-type Act = "review" | "together" | "merge" | "open" | "close" | "fold" | "unfold" | "next";
+type Act = "review" | "together" | "merge" | "open" | "close" | "fold" | "unfold" | "next" | "find" | "clear" | "view";
 
-/** A row's open menu has keys of its own, and they reach the list too. */
+/** What a key does wherever you are in the list. Some keyboards need Shift for a `/`. */
+function findKey(e: KeyboardEvent, finding: boolean): Act | null {
+  if (e.metaKey || e.ctrlKey) return null;
+  if (e.key === "/") return "find";
+  return finding && e.key === "Escape" ? "clear" : null;
+}
+
+/** What the keys do that the view does; `merge` is null while the picked line has nothing to merge. */
+type LineActs = {
+  review: (pull: InboxPull) => void;
+  together: (pulls: InboxPull[]) => void;
+  merge: (() => void) | null;
+};
+
+/** An open menu, a row's or View's, has keys of its own, and they reach the list too. */
 const inMenu = (target: EventTarget) => target instanceof Element && target.closest('[role="menu"]') !== null;
 
 /** What a key does in the list on the line `at`, or null when it isn't the list's. `can`: what L, H and M may do there. */
 function listKey(e: KeyboardEvent, at: Line | undefined, can: Record<"l" | "h" | "m", Act | null>): Act | null {
   if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return null;
   if (e.key === "n") return "next";
+  if (e.key === "v") return "view";
   // Where these have nothing to do, the window may take them to the next pane.
   if (e.key === "l" || e.key === "h" || e.key === "m") return can[e.key];
   // A click on a row opens it in place, so ↵ can't be the click that a button makes of it.
@@ -66,12 +83,23 @@ function canDo(at: Line | undefined, opened: string | null, room: Room): { l: Ac
 }
 
 /** `row`: the pull request to pick and open as the view opens, by key. */
-export function usePullLines(entries: NextPull[], row: string | null) {
+export function usePullLines(all: NextPull[], row: string | null) {
+  const [view, setView] = useState(readView);
+  const [viewOpen, setViewOpen] = useState(false);
+  const entries = inView(all, view);
   const [shown, setTab] = useState<PullTab>("everything");
   const tab = TABS.find((t) => t.value === shown) ?? TABS[0];
-  const listed = entries.filter(tab.fits);
+  const inTab = entries.filter(tab.fits);
+  const [query, setText] = useState("");
+  const words = wordsOf(query);
+  const finding = words.length > 0;
+  const ordered = finding ? foundIn(inTab, words) : inTab;
+  const sections = sectionsOf(ordered, view);
+  const listed = sections.flatMap((s) => s.rows);
   const wide = useWide();
-  const room = { only: shown !== "everything", wide };
+  // What is found shows wherever it stands, so no group is folded meanwhile.
+  const mixed = view.group !== "next";
+  const room = { only: shown !== "everything" || finding || mixed, wide, mixed };
   const [picked, setPicked] = useState(row);
   const [folded, setFolds] = useState<Folds>({});
   // A group that holds the picked pull request stays open, also when a sync moves it there or makes the list long.
@@ -80,23 +108,27 @@ export function usePullLines(entries: NextPull[], row: string | null) {
   // A sync can take the picked line away or fold it in: then the first line is the one.
   const at = rows.find((l) => l.key === picked) ?? rows[0];
   // Something is open until you close it, so what to do next is said at once: what you opened, else the first line.
-  const [chosen, setOpened] = useState<string | null | undefined>(row ?? undefined);
+  const [chosen, setChosen] = useState<string | null | undefined>(row ?? undefined);
+  // Among what was found nothing is open until you open it, and clearing it brings the list back as it was.
+  const [foundOpen, setFoundOpen] = useState<string | null>(null);
+  const setOpened = finding ? setFoundOpen : setChosen;
   const first = rows[0]?.pull ? rows[0].key : null;
-  const opened = chosen === null || rows.some((l) => l.key === chosen) ? (chosen ?? null) : first;
+  const inPlace = chosen === null || rows.some((l) => l.key === chosen) ? (chosen ?? null) : first;
+  const opened = finding ? (rows.find((l) => l.key === foundOpen)?.key ?? null) : inPlace;
   const pick = (key: string) => {
     setPicked(key);
     setFolds({ ...folds, ...unfolded(entries, key) });
     // A sync that puts another one first doesn't open that instead. With none open yet, the first one still will.
     if (opened !== null) setOpened(opened);
   };
-  // A tab, a fold and N can draw the focused line anew, and an open row that closes can have held the focus, so focus goes to the picked one, or to the view while the tab
-  // lists none, where the next ⇥ still reaches it.
-  const view = useRef<HTMLElement>(null);
+  // A tab, a fold and N can draw the focused line anew, and an open row that closes can have held the focus, so focus
+  // goes to the picked one, or to the view while the tab lists none, where the next ⇥ still reaches it.
+  const region = useRef<HTMLElement>(null);
   const [moved, setMoved] = useState(0);
   useEffect(() => {
     if (moved === 0) return;
-    const line = view.current?.querySelector<HTMLElement>("[data-view-focus]");
-    (line ?? view.current)?.focus();
+    const line = region.current?.querySelector<HTMLElement>("[data-view-focus]");
+    (line ?? region.current)?.focus();
     // With what it opened under it.
     line?.closest("li")?.scrollIntoView?.({ block: "nearest" });
   }, [moved]);
@@ -110,11 +142,11 @@ export function usePullLines(entries: NextPull[], row: string | null) {
     setFolds(after);
   };
   const toNext = () => {
-    const keys = entries.filter((e) => e.group === "review").map((e) => keyOf(e.pull));
+    const keys = (finding ? ordered : entries).filter((e) => e.group === "review").map((e) => keyOf(e.pull));
     // From another line it is the first.
     const next = keys[(keys.indexOf(at?.key ?? "") + 1) % keys.length];
     if (next === undefined) return;
-    if (shown === "yours") setTab("everything");
+    if (shown === "yours" && !finding) setTab("everything");
     goTo(next);
     setOpened(next);
   };
@@ -127,7 +159,54 @@ export function usePullLines(entries: NextPull[], row: string | null) {
     pick(key);
     if (!wide) show(key === opened ? null : key);
   };
+  const box = useRef<HTMLInputElement>(null);
+  // Looking moves the pick and unfolds what it lands in, so where you were is kept until you stop looking.
+  const before = useRef({ picked, folded });
+  const setQuery = (text: string) => {
+    if (!finding) before.current = { picked, folded };
+    if (finding && wordsOf(text).length === 0) {
+      setPicked(before.current.picked);
+      setFolds(before.current.folded);
+      setFoundOpen(null);
+    }
+    setText(text);
+  };
+  const clear = () => {
+    setQuery("");
+    setMoved((n) => n + 1);
+  };
+  /** Picks the line `by` lines on, while the focus stays in the Find box. */
+  const step = (by: number) => {
+    const to = at && rows[rows.indexOf(at) + by];
+    if (!to) return;
+    pick(to.key);
+    const lines = region.current?.querySelectorAll(".kd-list-title");
+    lines?.[rows.indexOf(to)]?.closest("li")?.scrollIntoView?.({ block: "nearest" });
+  };
+  const openFound = () => {
+    if (at) goTo(at.key);
+    if (at?.pull) setOpened(at.key);
+  };
+  const boxKeys: Record<string, () => void> = {
+    ArrowDown: () => step(1),
+    ArrowUp: () => step(-1),
+    Enter: openFound,
+    Escape: clear,
+  };
+  /** The Find box's keys: they move among what it found without leaving it, until ↵ opens one. */
+  const onFindKey = (e: KeyboardEvent) => {
+    const act = boxKeys[e.key];
+    if (!act || e.nativeEvent.isComposing) return;
+    e.preventDefault();
+    act();
+  };
   const run = {
+    find: () => {
+      box.current?.focus();
+      box.current?.select();
+    },
+    clear,
+    view: () => setViewOpen(true),
     next: toNext,
     open: () => at && show(at.key),
     close: () => show(null),
@@ -136,27 +215,60 @@ export function usePullLines(entries: NextPull[], row: string | null) {
   };
   /** Puts the focus back on the picked line, as after a dialog. */
   const refocus = () => setMoved((n) => n + 1);
-  /** `onMerge`: null while the picked line has nothing to merge. */
-  const onKeyDown = (
-    e: KeyboardEvent,
-    onReview: (pull: InboxPull) => void,
-    onTogether: (pulls: InboxPull[]) => void,
-    onMerge: (() => void) | null,
-  ) => {
+  const can = canDo(at, wide ? null : opened, room);
+  const onKeyDown = (e: KeyboardEvent, on: LineActs) => {
     if (typing(e.target) || inMenu(e.target)) return;
     const values = TABS.map((t) => t.value);
     if (stepTabs(e, values, shown, setTab)) return setMoved((n) => n + 1);
-    const act = listKey(e, at, { ...canDo(at, wide ? null : opened, room), m: onMerge && "merge" });
+    const act = findKey(e, finding) ?? listKey(e, at, { ...can, m: on.merge && "merge" });
     if (!act) return;
     e.preventDefault();
     const all = {
       ...run,
-      review: () => at?.pull && onReview(at.pull),
-      together: () => at?.together && onTogether(at.together),
-      merge: () => onMerge?.(),
+      review: () => at?.pull && on.review(at.pull),
+      together: () => at?.together && on.together(at.together),
+      merge: () => on.merge?.(),
     };
     all[act]();
   };
-  return { tab, setTab, listed, at, room, wide, folds, fold, pick, opened, toggle, view, refocus, onKeyDown };
+  const find = { box, query, setQuery, words, of: inTab.length, clear, onKeyDown: onFindKey };
+  const viewing = {
+    view,
+    set: (next: View) => {
+      writeView(next);
+      setView(next);
+    },
+    /** The same from a chip, which goes away with what it brings back, and the focus with it. */
+    bringBack: (next: View) => {
+      viewing.set(next);
+      setMoved((n) => n + 1);
+    },
+    open: viewOpen,
+    setOpen: setViewOpen,
+    /** How many of the shown tab it leaves out. */
+    hides: all.filter(tab.fits).length - inTab.length,
+  };
+  return {
+    tab,
+    setTab,
+    all,
+    entries,
+    ordered,
+    sections,
+    viewing,
+    listed,
+    find,
+    at,
+    room,
+    wide,
+    folds,
+    fold,
+    pick,
+    opened,
+    toggle,
+    region,
+    refocus,
+    onKeyDown,
+  };
 }
 export type PullLines = ReturnType<typeof usePullLines>;

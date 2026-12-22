@@ -286,10 +286,10 @@ describe("the pull request inbox", () => {
     expect(groups()).toEqual(["Review now, 2"]);
     fireEvent.click(screen.getByRole("radio", { name: "Everything" }));
     expect(groups()).toEqual(all);
-    expect(screen.getByText("Azure DevOps · contoso/Shop · synced 2m ago")).toBeTruthy();
+    expect(screen.getByText("synced 2m ago")).toBeTruthy();
     cleanup();
     view(synced([], { at: "2026-12-16T11:59:40Z" }));
-    expect(screen.getByText("Azure DevOps · synced just now")).toBeTruthy();
+    expect(screen.getByText("synced just now")).toBeTruthy();
     // Two to review, one that conflicts and one to merge.
     expect(pullsCount(inbox)).toBe(4);
     expect(pullsCount({ state: "signed-out" })).toBe(0);
@@ -302,10 +302,10 @@ describe("the pull request inbox", () => {
     const at = new Date(2026, 11, 15, 17, 42).toISOString();
     const time = new Date(at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
     view(synced([pull(1, "waiting")], { at, kept: true }));
-    expect(screen.getByText(`Azure DevOps · contoso/Shop · from ${time} yesterday, reading now`)).toBeTruthy();
+    expect(screen.getByText(`from ${time} yesterday, reading now`)).toBeTruthy();
     cleanup();
     view(synced([pull(1, "waiting")], { at, kept: true, error: "getaddrinfo ENOTFOUND dev.azure.com" }));
-    expect(screen.getByText(`Azure DevOps · contoso/Shop · from ${time} yesterday`)).toBeTruthy();
+    expect(screen.getByText(`from ${time} yesterday`)).toBeTruthy();
     expect(screen.getByRole("button", { name: /Change 1/ })).toBeTruthy();
   });
 
@@ -377,6 +377,127 @@ describe("the pull request inbox", () => {
     act(() => line.focus());
     fireEvent.keyDown(line, { key: "h" });
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "3 dependency updates" }));
+  });
+
+  it("finds pull requests with /, also folded ones, and Esc brings the list back as it was", () => {
+    view(synced([...long(), pull(8, "reviewed", { title: "Mask card data" })]));
+    const row = (name: string) => screen.queryByRole("button", { name });
+    const box = screen.getByRole<HTMLInputElement>("textbox", { name: "Find a pull request" });
+    const type = (value: string) => fireEvent.change(box, { target: { value } });
+    act(() => row("Change 7")?.focus());
+    fireEvent.keyDown(row("Change 7") as Element, { key: "/" });
+    expect(document.activeElement).toBe(box);
+    expect(row("Mask card data")).toBeNull();
+    type("CARD");
+    expect(screen.getByRole("status").textContent).toBe("1 of 8 matches “CARD”It is Anna's.");
+    expect(row("Mask card data")?.querySelector("mark")?.textContent).toBe("card");
+    expect(row("Mask card data")?.getAttribute("aria-expanded")).toBe("false");
+    expect(row("Change 7")).toBeNull();
+    fireEvent.keyDown(box, { key: "Escape" });
+    expect(box.value).toBe("");
+    expect(document.activeElement).toBe(row("Change 7"));
+    expect(row("Change 7")?.getAttribute("aria-expanded")).toBe("true");
+    expect(row("5 waiting for others")).toBeTruthy();
+  });
+
+  it("groups by person and leaves out what you choose in View, and keeps it for the next start", async () => {
+    const click = (el: Element) => act(async () => void fireEvent.click(el));
+    const press = (el: Element, key: string) => act(async () => void fireEvent.keyDown(el, { key }));
+    const menu = () => screen.findByRole("menu", { name: "View" });
+    const sara = { author: { id: "sara", name: "Sara K" }, repository: "shop-api", repositoryId: "r-shop-api" };
+    const pulls = [...long(), pull(8, "waiting", sara), pull(9, "reviewed", sara)];
+    const headings = () => screen.getAllByRole("heading", { name: /, \d+$/ }).map((h) => h.textContent);
+    const row = (name: string) => screen.queryByRole("button", { name });
+    view(synced(pulls));
+    await press(row("Change 7") as Element, "v");
+    await click(within(await menu()).getByRole("menuitemradio", { name: "Person" }));
+    await click(screen.getByRole("menuitemcheckbox", { name: "Drafts" }));
+    await press(await menu(), "Escape");
+    expect(headings()).toEqual(["Anna, 6", "Sara, 2"]);
+    // Nothing is folded, and only your draft is gone.
+    expect(row("Change 9")).toBeTruthy();
+    expect(row("Change 6")).toBeNull();
+    cleanup();
+    view(synced(pulls));
+    expect(headings()).toEqual(["Anna, 6", "Sara, 2"]);
+    await click(screen.getByRole("button", { name: "No drafts" }));
+    // The chip is gone, and the list still takes the keys.
+    expect(document.activeElement).toBe(row("Change 7"));
+    expect(row("Change 6")).toBeTruthy();
+    // ⌫ in the menu has everything back.
+    await click(screen.getByRole("button", { name: /^Group by person/ }));
+    await click(await screen.findByRole("menuitem", { name: /^Only one repository/ }));
+    await click(await screen.findByRole("menuitem", { name: "shop-api" }));
+    expect(row("Change 7")).toBeNull();
+    expect(screen.getByRole("radio", { name: "To review, 1" })).toBeTruthy();
+    await click(screen.getByRole("button", { name: /^Group by person/ }));
+    await press(await menu(), "Backspace");
+    await press(await menu(), "Escape");
+    expect(headings()[0]).toBe("Review now, 3");
+  });
+
+  it("leaves the menu its own keys, and goes back to where you were after a search that moved", async () => {
+    view(synced(long()));
+    const box = screen.getByRole<HTMLInputElement>("textbox", { name: "Find a pull request" });
+    const row = (name: string) => screen.queryByRole("button", { name });
+    act(() => row("Change 1")?.focus());
+    fireEvent.change(box, { target: { value: "change" } });
+    for (let i = 0; i < 3; i++) fireEvent.keyDown(box, { key: "ArrowDown" });
+    await act(async () => void fireEvent.click(screen.getByRole("button", { name: /^Group by/ })));
+    const menu = await screen.findByRole("menu", { name: "View" });
+    await act(async () => void fireEvent.keyDown(menu, { key: "n" }));
+    await act(async () => void fireEvent.keyDown(menu, { key: "Escape" }));
+    expect(box.value).toBe("change");
+    fireEvent.keyDown(box, { key: "Escape" });
+    expect(document.activeElement).toBe(row("Change 1"));
+    expect(row("4 waiting for others")).toBeTruthy();
+  });
+
+  it("says so when the view leaves out everything, as when the one repository has none open now", () => {
+    localStorage.setItem(
+      "moonvane.pullView",
+      JSON.stringify({ repository: { id: "contoso/r-old", name: "old-shop" } }),
+    );
+    view(synced([pull(1, "waiting"), pull(2, "waiting")]));
+    expect(screen.getByRole("button", { name: "Only old-shop" })).toBeTruthy();
+    expect(screen.getByText("The view leaves out every pull request here, 2 in all.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Show them" }));
+    expect(screen.getByRole("button", { name: "Change 1" })).toBeTruthy();
+  });
+
+  it("moves among what it found from the box, and ↵ opens the picked one", () => {
+    view(synced(long()));
+    const box = screen.getByRole("textbox", { name: "Find a pull request" });
+    act(() => box.focus());
+    fireEvent.change(box, { target: { value: "change" } });
+    const picked = () => screen.getAllByRole("button").find((b) => b.getAttribute("aria-current"))?.textContent;
+    expect(picked()).toBe("Change 7");
+    fireEvent.keyDown(box, { key: "ArrowDown" });
+    fireEvent.keyDown(box, { key: "ArrowDown" });
+    fireEvent.keyDown(box, { key: "ArrowUp" });
+    expect(picked()).toBe("Change 1");
+    expect(document.activeElement).toBe(box);
+    fireEvent.keyDown(box, { key: "Enter" });
+    const row = screen.getByRole("button", { name: "Change 1" });
+    expect(document.activeElement).toBe(row);
+    expect(row.getAttribute("aria-expanded")).toBe("true");
+    // From a row Esc clears it too, and N goes on among those found.
+    fireEvent.change(box, { target: { value: "!7" } });
+    fireEvent.keyDown(screen.getByRole("button", { name: "Change 7" }), { key: "n" });
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Change 7" }));
+    fireEvent.keyDown(document.activeElement as Element, { key: "Escape" });
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+
+  it("says what it searched when nothing matches, and Clear brings the list back", () => {
+    view(synced(long()));
+    const box = screen.getByRole("textbox", { name: "Find a pull request" });
+    fireEvent.change(box, { target: { value: "refund policy" } });
+    expect(screen.getByText(/^No open pull request matches “refund policy”\. Titles, numbers, people/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("radio", { name: /^To review/ }));
+    expect(screen.getByText(/^No pull request under To review matches/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /^Clear/ }));
+    expect(screen.getByRole("button", { name: "Change 1" })).toBeTruthy();
   });
 
   it("folds what needs nothing from you in a long list, and L, H and a click open and fold it", () => {

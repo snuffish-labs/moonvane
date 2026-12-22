@@ -18,7 +18,7 @@ import { Button } from "../../ui/components/Button.js";
 import { Kbd } from "../../ui/components/Kbd.js";
 import { Spark, type Spinner } from "../../ui/components/Spark.js";
 import { fuzzyMatches } from "../fuzzy.js";
-import { findShortcuts, type ShortcutGroup, shortcutGroups } from "../keys.js";
+import { findShortcuts, type ShortcutGroup, shortcutGroups } from "../shortcuts/groups.js";
 import { ageOf, shortPath } from "../window/sessions.js";
 import { AccentSwatches } from "./AccentSwatches.js";
 import { HowItIsSent, LocalCheckouts, type OptOut } from "./Accounts.js";

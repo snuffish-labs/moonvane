@@ -1,6 +1,6 @@
 # Keyboard shortcuts
 
-Every key MoonVane's window answers to, from `shortcutGroups` in `src/renderer/keys.ts`, the same list the window's
+Every key MoonVane's window answers to, from `shortcutGroups` in `src/renderer/shortcuts/groups.ts`, the same list the window's
 `?` sheet shows. How to use them is in [Use the keyboard](../guide/use-the-keyboard.md).
 
 Keys are written for the Mac; on Linux, Ctrl stands in for ⌘, and ⌥⌘J is Ctrl+Alt+J. `:` and `?` work however your
@@ -81,6 +81,8 @@ and `⌘K` and `:` expose active-surface commands (`:stage`, `:surface-next`, `:
 | --- | --- |
 | ↵ | Start the review, or work through the comments on your own |
 | N | Go to the next one to review |
+| V | Open View: group, sort, and what to leave out; ⌫ in it has everything back |
+| / | Find a pull request; ↑ and ↓ move among them, ↵ opens one, Esc clears |
 | M | Merge your own that is ready, once you confirm it |
 | L / H | Open the row or folded group, or close the row, then fold its group |
 

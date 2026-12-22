@@ -44,6 +44,13 @@ The first pull request is open in its place: what it does, what is new or in the
 are left. Click another row, or press L on it, to open that one instead, and H to close it. In a wide window (from 2000
 pixels) the picked pull request stands beside the list, with the order Claude would read its files in.
 
+To find one, press / and type a part of its title, its number, a person, a repository, a branch or a task. ↑ and ↓ move
+among the matches, ↵ opens one, and Esc brings the whole list back.
+
+**View** (V) lists them another way: grouped by person or repository, the oldest or the shortest first, without
+dependency updates or drafts, or only one repository or person. A chip over the list says what is left out; click it to
+have it back. MoonVane remembers your choices.
+
 Tab and ⇧Tab step through **Everything**, **To review** and **Yours**. Move with J and K, or go to the next one to
 review with N, which opens it too. Press **Start review** (↵). Right-click a row, or focus it and press ⇧F10, for **Start
 review** on that row (**Work through comments**, with **Start review** beside it, on your own pull request). Esc in a
