@@ -125,6 +125,9 @@ interface WindowProps {
   /** Whether the selected session shows its review (⇧⌘R) instead of its view; null with no session selected. */
   review: boolean | null;
   onReview: (open: boolean) => void;
+  /** Whether the selected session shows your own pull request it works on instead of its view; null for any other. */
+  pullView: boolean | null;
+  onPullView: (open: boolean) => void;
   /** The title bar's light or dark switch. */
   onTheme: () => void;
   /** The title bar's traffic-light controls off macOS (close, minimise, maximise). */
@@ -178,6 +181,7 @@ type KeyProps = Pick<
   | "onPalette"
   | "review"
   | "onReview"
+  | "pullView"
   | "onRename"
   | "onMarkDone"
   | "onArchive"
@@ -191,7 +195,8 @@ type KeyProps = Pick<
 function sessionKey(key: string, p: KeyProps): (() => void) | undefined {
   const review = p.review;
   if (review === null || (p.pull && key !== "d" && key !== "backspace")) return undefined;
-  if (key === "⇧r") return () => p.onReview(!review);
+  // There it asks for re-review.
+  if (key === "⇧r") return p.pullView ? undefined : () => p.onReview(!review);
   if (key === "r") return p.onRename;
   if (key === "d") return p.onMarkDone;
   if (key === "backspace") return p.onArchive;
@@ -278,8 +283,13 @@ function sessionsIn(rows: readonly WorkspaceEntry[], selected: string | null, re
   return { sessions, all, shown, pull, ordinary: review !== null && !pull };
 }
 
-/** The session the pane keys act on: the one shown, while its view (not its Review tab) is. */
-const paneSessionOf = (review: boolean | null, selected: string | null) => (review === false ? selected : null);
+/** The inbox's or the open review's words, while Pull requests shows or a pull request does in its session. */
+const pullWordsOf = (p: WindowProps, shown: SessionEntry | undefined) =>
+  p.selected === PULLS || shown?.pull || p.pullView ? p.pullsStatus : null;
+
+/** The session the pane keys act on: the one shown, while its view (not its Review tab or its pull request) is. */
+const paneSessionOf = (review: boolean | null, pullView: boolean | null, selected: string | null) =>
+  review === false && !pullView ? selected : null;
 
 /** The leader panel's title and keys for the keys typed since Space: the pane keys after w, the panes after w m. */
 function leaderPanelOf(
@@ -396,7 +406,6 @@ function ModeChip({ chip, vim }: { chip: string; vim: VimSettings }) {
 function StatusWords(p: {
   shown: SessionEntry | undefined;
   count: number;
-  selected: string | null;
   /** The inbox's or the open review's words, said instead while Pull requests or a review session shows. */
   pulls: string | null;
   notice: string | null;
@@ -412,7 +421,7 @@ function StatusWords(p: {
       {p.listing && <MessagesList messages={p.messages} />}
       {p.notice === null && p.shown && <StatusRing state={p.shown.ring} size={12} />}
       <button type="button" className="kd-window-status" title="Earlier messages" onClick={p.onMessages}>
-        {p.notice ?? (p.selected === PULLS || p.shown?.pull ? p.pulls : null) ?? statusWords(p.shown, p.count)}
+        {p.notice ?? p.pulls ?? statusWords(p.shown, p.count)}
       </button>
       {p.hint}
       {p.sessionMenu}
@@ -571,9 +580,45 @@ function ownView(selected: string | null, pull: string | null): string | undefin
   return OWN_VIEWS[selected];
 }
 
+/** The breadcrumb's end: what covers the shown session's view, and the buttons to what else can. */
+function CrumbTabs(props: {
+  mac: boolean;
+  /** What covers it now; null for its view. */
+  over: string | null;
+  /** It reviews a pull request, so it has no Review tab. */
+  pull: boolean;
+  review: boolean | null;
+  onReview: (open: boolean) => void;
+  pullView: boolean | null;
+  onPullView: (open: boolean) => void;
+}) {
+  const { mac, over, pull, review, onReview, pullView, onPullView } = props;
+  return (
+    <>
+      {over && (
+        <>
+          <span aria-hidden="true">/</span>
+          <span className="kd-crumb-title">{over}</span>
+        </>
+      )}
+      {pullView === false && (
+        <Button variant="quiet" onClick={() => onPullView(true)}>
+          Pull request
+        </Button>
+      )}
+      {review === false && !pullView && !pull && (
+        <Button variant="quiet" kbd={modKey(mac, "R", true)} onClick={() => onReview(true)}>
+          Review
+        </Button>
+      )}
+    </>
+  );
+}
+
 /**
  * Where the window is: the shown session's ring, folder and name, then its Review (⇧⌘R) to open, or Review while it
- * shows; or one of the window's own views across all projects. Home, with nothing selected, has none.
+ * shows, and likewise your own pull request it works on; or one of the window's own views across all projects. Home, with
+ * nothing selected, has none.
  */
 function Breadcrumb(props: {
   mac: boolean;
@@ -584,8 +629,11 @@ function Breadcrumb(props: {
   pull: string | null;
   review: boolean | null;
   onReview: (open: boolean) => void;
+  pullView: boolean | null;
+  onPullView: (open: boolean) => void;
 }) {
-  const { mac, selected, shown, waiting, review, onReview } = props;
+  const { mac, selected, shown, waiting, review, onReview, pullView, onPullView } = props;
+  const over = review ? "Review" : pullView ? "Pull request" : null;
   const own = ownView(selected, props.pull);
   if (!shown && !own) return <div className="kd-crumb" />;
   return (
@@ -596,24 +644,14 @@ function Breadcrumb(props: {
         {shown?.pull || selected === PULLS ? "Azure DevOps" : (shown?.path ?? "all projects")}
       </span>
       <span aria-hidden="true">/</span>
-      {review ? (
+      {over ? (
         <button type="button" className="kd-crumb-back" onClick={() => onReview(false)}>
           {shown?.name}
         </button>
       ) : (
         <span className="kd-crumb-title">{shown ? shown.name : own}</span>
       )}
-      {review && (
-        <>
-          <span aria-hidden="true">/</span>
-          <span className="kd-crumb-title">Review</span>
-        </>
-      )}
-      {review === false && !shown?.pull && (
-        <Button variant="quiet" kbd={modKey(mac, "R", true)} onClick={() => onReview(true)}>
-          Review
-        </Button>
-      )}
+      <CrumbTabs {...{ mac, over, review, onReview, pullView, onPullView }} pull={shown?.pull === true} />
     </nav>
   );
 }
@@ -637,6 +675,7 @@ export function Window(props: WindowProps) {
     onPalette,
     review,
     onReview,
+    pullView,
     onRename,
     onMarkDone,
     onArchive,
@@ -669,6 +708,7 @@ export function Window(props: WindowProps) {
     onPalette,
     review,
     onReview,
+    pullView,
     onRename,
     onMarkDone,
     onArchive,
@@ -683,7 +723,7 @@ export function Window(props: WindowProps) {
   };
   // Before the leader, so its key listener comes first: a key spelling a label is never the leader's.
   const { hints, typed } = useHints(vim.vimKeys, vim.hintLetters, vim.keys.hints);
-  const paneSession = paneSessionOf(review, selected);
+  const paneSession = paneSessionOf(review, pullView, selected);
   const [leader, leaderPanel, closeLeader, leaderTyped] = useLeader(
     main,
     (typed) => afterLeader(typed, acts, paneSession, onPanes, main.current),
@@ -692,7 +732,7 @@ export function Window(props: WindowProps) {
     vim.keys.leader,
   );
   const typedKeys = leaderTyped.toLowerCase();
-  useViewFocus(main, `${selected}:${review}`);
+  useViewFocus(main, `${selected}:${review}:${pullView}`);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (normalKey(e, main.current, keys.current, vim)) return;
@@ -712,6 +752,7 @@ export function Window(props: WindowProps) {
         onPalette,
         review,
         onReview,
+        pullView,
         onRename,
         onMarkDone,
         onArchive,
@@ -734,6 +775,7 @@ export function Window(props: WindowProps) {
     onPalette,
     review,
     onReview,
+    pullView,
     onRename,
     onMarkDone,
     onArchive,
@@ -765,6 +807,8 @@ export function Window(props: WindowProps) {
           pull={props.pullsCrumb}
           review={review}
           onReview={onReview}
+          pullView={pullView}
+          onPullView={props.onPullView}
         />
         <button type="button" className="kd-titlebar-search" onClick={onPalette}>
           <svg width={14} height={14} viewBox="0 0 16 16" aria-hidden="true">
@@ -893,8 +937,7 @@ export function Window(props: WindowProps) {
           <StatusWords
             shown={shown}
             count={all.length}
-            selected={selected}
-            pulls={props.pullsStatus}
+            pulls={pullWordsOf(props, shown)}
             notice={notice}
             sessionMenu={props.sessionMenu}
             hint={<PaneHint vim={vim} rows={rows} shown={paneSession} />}

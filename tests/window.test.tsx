@@ -112,6 +112,8 @@ function win(
       pulls={3}
       pullsStatus={null}
       review={false}
+      pullView={null}
+      onPullView={vi.fn()}
       onReview={onReview}
       onNext={onNext}
       onNew={onNew}
@@ -155,6 +157,8 @@ function shown(selected: string, view: ReactNode, vim = VIM) {
       pulls={0}
       pullsStatus={null}
       review={null}
+      pullView={null}
+      onPullView={vi.fn()}
       onReview={vi.fn()}
       onNext={vi.fn()}
       onNew={vi.fn()}
@@ -289,6 +293,28 @@ describe("the window", () => {
     expect(crumb.textContent).toBe("~/Projects/kladler/kladler/Review");
     fireEvent.click(within(crumb).getByRole("button", { name: "kladler" }));
     expect(onReview.mock.calls).toEqual([[true], [true], [false]]);
+  });
+
+  it("opens your pull request from its session's breadcrumb, where ⇧⌘R is the pull request's own", () => {
+    const onReview = vi.fn();
+    const onPullView = vi.fn();
+    const own = [entry("a", "!1507 Retry status")];
+    win(true, own, vi.fn(), onReview, vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), { pullView: false, onPullView });
+    fireEvent.click(screen.getByRole("button", { name: "Pull request" }));
+    expect(onPullView).toHaveBeenCalledExactlyOnceWith(true);
+    cleanup();
+    win(true, own, vi.fn(), onReview, vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), {
+      pullView: true,
+      onPullView,
+      pullsStatus: "Reviewing !1507 · 2 comments drafted",
+    });
+    expect(screen.getByText("Reviewing !1507 · 2 comments drafted")).toBeTruthy();
+    const crumb = screen.getByRole("navigation", { name: "Where you are" });
+    expect(crumb.textContent).toBe("~/Projects/!1507 Retry status/!1507 Retry status/Pull request");
+    fireEvent.keyDown(window, { key: "R", metaKey: true, shiftKey: true });
+    expect(onReview).not.toHaveBeenCalled();
+    fireEvent.click(within(crumb).getByRole("button", { name: "!1507 Retry status" }));
+    expect(onReview).toHaveBeenCalledExactlyOnceWith(false);
   });
 
   it("names the window's own views across all projects in the breadcrumb, and home has none", () => {
@@ -803,6 +829,8 @@ describe("the Space leader", () => {
         pulls={0}
         pullsStatus={null}
         review={false}
+        pullView={null}
+        onPullView={vi.fn()}
         onNext={vi.fn()}
         onNew={vi.fn()}
         onPalette={vi.fn()}
@@ -1053,6 +1081,8 @@ describe("hints", () => {
         pulls={0}
         pullsStatus={null}
         review={false}
+        pullView={null}
+        onPullView={vi.fn()}
         onReview={vi.fn()}
         onNext={vi.fn()}
         onNew={vi.fn()}
@@ -1206,6 +1236,8 @@ describe("the command line", () => {
         pulls={0}
         pullsStatus={null}
         review={null}
+        pullView={null}
+        onPullView={vi.fn()}
         onReview={vi.fn()}
         onNext={vi.fn()}
         onNew={vi.fn()}
@@ -2318,6 +2350,8 @@ describe("window-wide folder drop", () => {
           pulls={0}
           pullsStatus={null}
           review={opts.selected ? false : null}
+          pullView={null}
+          onPullView={vi.fn()}
           onReview={vi.fn()}
           onNext={vi.fn()}
           onNew={vi.fn()}

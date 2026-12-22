@@ -464,6 +464,119 @@ describe("dragging a session", () => {
   );
 });
 
+describe("the session of your own pull request", () => {
+  const yours: InboxPull = {
+    organization: "contoso",
+    project: "web",
+    projectId: "p-web",
+    repository: "web-shop",
+    repositoryId: "r-web-shop",
+    id: 1507,
+    title: "Show retry status on the admin page",
+    author: { id: "me", name: "Alex L." },
+    created: new Date(now - 7_200_000).toISOString(),
+    draft: false,
+    source: "feature/admin-col",
+    target: "main",
+    head: "abc123".padEnd(40, "0"),
+    reviewers: [{ id: "jonas", name: "Jonas B.", vote: -5, required: true }],
+    stats: { files: 2, added: 2, removed: 0 },
+    tags: [],
+    about: { description: "", workItems: [], titlesError: null },
+    checks: { build: "passed", policies: { passed: 0, required: 0 }, list: [] },
+    url: "https://dev.azure.com/contoso/web/_git/web-shop/pullrequest/1507",
+    me: "me",
+    askedAs: null,
+    group: "yours",
+    firstRead: null,
+    toWorkThrough: 2,
+  };
+  const thread = (id: number, line: number, text: string) => ({
+    id,
+    status: "active" as const,
+    path: "src/admin/AdminTable.tsx",
+    line,
+    removed: false,
+    iteration: null,
+    comments: [{ id: 1, author: "Jonas B.", text, published: new Date(now - 3_600_000).toISOString() }],
+  });
+  const cwd = "/Users/me/pull-clones/contoso/r-web-shop-fix-1507";
+  const { organization, repositoryId, repository, source, id, title } = yours;
+
+  it.each(["dark", "light"] as const)(
+    "shows your pull request over its chat, and sends a fix to it (%s)",
+    async (mode) => {
+      const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, colorScheme: mode });
+      const errors: string[] = [];
+      page.on("pageerror", (err) => errors.push(err.message));
+      await page.addInitScript(installBridge, {
+        past: [],
+        sessions: [{ id: "1", cwd: "/Users/me/Projects/shop", state: "running", startedAt: now }],
+        waiting: [],
+        inbox: { state: "synced", at: new Date(now).toISOString(), pulls: [yours], failures: [], error: null },
+        diffs: [],
+        threads: [thread(1, 48, "Amount gets clipped at 1280px."), thread(2, 12, "Could support roles see this?")],
+        own: {
+          id: "2",
+          cwd,
+          state: "running",
+          startedAt: now,
+          own: { organization, repositoryId, repository, source, id, title },
+        },
+        said: {
+          "2": [
+            {
+              type: "hello",
+              context: { cwd, forkOf: null, sessionId: null },
+              auth: "subscription",
+              threadId: "own",
+              messages: [],
+            },
+          ],
+        },
+      } satisfies BridgeData);
+      await page.goto(url);
+      await page.locator(".kd-sidebar .kd-session").first().waitFor();
+      await page.locator(".kd-sidebar-entry", { hasText: "Pull requests" }).click();
+      const author = page.getByRole("region", { name: "Your PR !1507" });
+      const rows = page.locator(".kd-sidebar .kd-session");
+      await page.getByRole("button", { name: /^Work through comments/ }).click();
+      await author.getByText("Amount gets clipped at 1280px.").waitFor();
+      expect(await rows.count()).toBe(2);
+      const row = rows.filter({ hasText: "!1507" });
+      expect(await row.getAttribute("aria-current")).toBe("true");
+      expect(await row.locator(".kd-session-path").textContent()).toBe("web-shop @ feature/admin-col");
+      await page.screenshot({ path: resolve(shots, `own-pull-${mode}.png`) });
+
+      // Esc goes back to its row in the inbox, and opening it again shows the same session.
+      await page.keyboard.press("Escape");
+      await page.getByRole("button", { name: /^Work through comments/ }).click();
+      await author
+        .getByRole("button", { name: /^Fix in a session/ })
+        .first()
+        .click();
+      await author.waitFor({ state: "detached" });
+      expect(await rows.count()).toBe(2);
+      await page.waitForFunction(() => {
+        const heard = (window as unknown as { heard: [string, { type: string }][] }).heard;
+        return heard.some(([to, msg]) => to === "2" && JSON.stringify(msg).includes("Amount gets clipped at 1280px."));
+      });
+      await page.getByRole("button", { name: "Pull request", exact: true }).waitFor();
+      await page.screenshot({ path: resolve(shots, `own-pull-chat-${mode}.png`) });
+      await page.getByRole("button", { name: "Pull request", exact: true }).click();
+      await author.waitFor();
+      // Another session and back: the chat is what a session's row opens.
+      await rows.first().click();
+      await row.click();
+      await page.getByRole("button", { name: "Pull request", exact: true }).waitFor();
+      expect(await author.count()).toBe(0);
+      await page.close();
+      expect(errors).toEqual([]);
+    },
+    30_000,
+  );
+});
+
 describe("a review session", () => {
   // ⌘ is the shortcut key, as on a Mac.
   const MAC = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)";

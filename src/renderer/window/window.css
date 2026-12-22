@@ -167,6 +167,10 @@ body,
   font-weight: 600;
   cursor: pointer;
 }
+/* What covers the session's view is said whole; the names before it give way. */
+.kd-crumb-back ~ .kd-crumb-title {
+  flex: none;
+}
 .kd-crumb-back:hover {
   text-decoration: underline;
 }

@@ -337,6 +337,9 @@ function readerOf(pull: InboxPull, yours: YoursActions): YoursActions["read"] | 
   return pull.group === "yours" ? yours.read : undefined;
 }
 
+/** How a pull request opens: read as a reviewer does, or worked through as its author, on one thread or the first. */
+export type OpenAt = { asReviewer: boolean; thread: number | null };
+
 /** Where the pull requests come from: "contoso/web" when they share one project, else how many projects. */
 export function sourceOf(pulls: InboxPull[]): string | null {
   const projects = [...new Set(pulls.map((p) => `${p.organization}/${p.project}`))];
@@ -519,10 +522,11 @@ export function PullsView({
   /** What the author view of your own pull request does (plan M6). */
   yours: YoursActions;
   /**
-   * Shows a teammate's pull request's review session, starting it if it has none (RS2). False when Claude may not read
-   * its code, or the session couldn't start: the review opens in this view, as it does without this.
+   * Shows a pull request's session, starting it if it has none: a teammate's review (RS2), or your own at `at` (RS5).
+   * False when Claude may not read its code, or the session couldn't start: the pull request opens in this view, as it
+   * does without this.
    */
-  startReview?: (pull: InboxPull) => Promise<boolean>;
+  startReview?: (pull: InboxPull, at: OpenAt) => Promise<boolean>;
   /** The row to pick as the view opens, by key: the pull request whose review Esc came back from. */
   row?: string | null;
   /**
@@ -565,40 +569,33 @@ export function PullsView({
     setOpened(next);
     writeOpened(next, all.map(keyOf));
   };
-  const review = (p: InboxPull) => {
+  const show = (p: InboxPull, at: OpenAt) => {
     open(p);
     const here = () => {
       setReviewing(keyOf(p));
-      setAsReviewer(!opensAuthorView(p));
+      setAsReviewer(at.asReviewer);
+      setStartAt(at.thread);
     };
-    if (p.group === "yours" || !startReview) return here();
-    void startReview(p).then((inSession) => inSession || here());
+    if (!startReview) return here();
+    void startReview(p, at).then((inSession) => inSession || here());
   };
-  const selfReview = (p: InboxPull) => {
-    review(p);
-    setAsReviewer(true);
-  };
+  const review = (p: InboxPull) => show(p, { asReviewer: !opensAuthorView(p), thread: null });
+  const selfReview = (p: InboxPull) => show(p, { asReviewer: true, thread: null });
   // Needs you or the palette asked for a pull request: open it, once. Needs you's opens the author view on its thread;
   // the palette's opens as ↵ on its row does, and no longer counts as new.
   const [startAt, setStartAt] = useState<number | null>(null);
-  const asked = useRef(review);
-  asked.current = review;
+  const asked = useRef(show);
+  asked.current = show;
   useEffect(() => {
     if (request === null) return;
-    const keys = inbox.state === "synced" ? inbox.pulls.map(keyOf) : [];
     const p = inbox.state === "synced" ? inbox.pulls.find((x) => keyOf(x) === request.key) : undefined;
-    if (request.thread === null && p && p.group !== "yours") {
-      asked.current(p);
-      return onOpened();
-    }
-    setPicked(request.key);
-    setReviewing(request.key);
-    setAsReviewer(request.thread === null && p !== undefined && !opensAuthorView(p));
-    setStartAt(request.thread);
-    if (request.thread === null && p) {
-      const next = readOpened().add(request.key);
-      setOpened(next);
-      writeOpened(next, keys);
+    if (p) asked.current(p, { asReviewer: request.thread === null && !opensAuthorView(p), thread: request.thread });
+    else {
+      // Not synced yet: it opens here once a sync brings it.
+      setPicked(request.key);
+      setReviewing(request.key);
+      setAsReviewer(false);
+      setStartAt(request.thread);
     }
     onOpened();
   }, [request, onOpened, inbox]);

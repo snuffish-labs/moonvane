@@ -202,6 +202,34 @@ describe("the worktree a fix session runs in (plan M6, YP3)", () => {
     expect(git(tree, "rev-parse", "HEAD")).toBe(fixed);
   });
 
+  it("moves on to what was pushed since when it holds nothing of its own, and leaves changes alone", async () => {
+    const origin = teammate();
+    const root = mkdtempSync(join(tmpdir(), "kd-clones-"));
+    const tree = await checkoutFix(root, pull(null), "Bearer t", origin.dir);
+    const pushed = origin.commit("three\n");
+    await checkoutFix(root, pull(pushed), "Bearer t", origin.dir);
+    expect(git(tree, "rev-parse", "HEAD")).toBe(pushed);
+    writeFileSync(join(tree, "a.txt"), "half done\n");
+    await checkoutFix(root, pull(origin.commit("four\n")), "Bearer t", origin.dir);
+    expect(git(tree, "rev-parse", "HEAD")).toBe(pushed);
+    expect(git(tree, "status", "--porcelain")).toBe("M a.txt");
+  });
+
+  it("gives two pull requests from one branch a worktree each, and pushes both to it", async () => {
+    const origin = teammate();
+    const root = mkdtempSync(join(tmpdir(), "kd-clones-"));
+    await checkoutFix(root, pull(null), "Bearer t", origin.dir);
+    const second = { ...pull(null), id: 8 };
+    const tree = await checkoutFix(root, second, "Bearer t", origin.dir);
+    expect(tree).toBe(join(root, "shop", "r1-fix-8"));
+    expect(git(tree, "rev-parse", "--abbrev-ref", "HEAD")).toBe("feature/pay-8");
+    writeFileSync(join(tree, "a.txt"), "fixed\n");
+    git(tree, "commit", "--quiet", "-am", "fix");
+    git(origin.dir, "checkout", "--quiet", "--detach");
+    await pushFix(root, second, "Bearer t", origin.dir);
+    expect(git(origin.dir, "rev-parse", "feature/pay")).toBe(git(tree, "rev-parse", "HEAD"));
+  });
+
   it("brings back the branch with its commits when the worktree was deleted", async () => {
     const origin = teammate();
     const root = mkdtempSync(join(tmpdir(), "kd-clones-"));

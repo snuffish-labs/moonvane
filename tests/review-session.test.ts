@@ -570,6 +570,64 @@ describe("a review session", () => {
   });
 });
 
+describe("the session of your own pull request", () => {
+  const none = async () => undefined;
+
+  it("is one ordinary session that can edit, shown again when you open it again, also on the next launch", async () => {
+    const first = launch();
+    const { id, ready } = first.sessions.own(own, pull, none);
+    expect(first.sessions.list()).toMatchObject([{ id, cwd: own, state: "starting", own: pull }]);
+    await ready;
+    await vi.waitFor(() => expect(starts()).toHaveLength(1), { timeout: 10_000 });
+    expect(starts()[0]?.argv.join(" ")).not.toContain("Read,Grep,Glob");
+    expect(first.sessions.own(own, pull, () => Promise.reject(new Error("again"))).id).toBe(id);
+    expect(first.sessions.list()).toHaveLength(1);
+    await first.quit();
+    const next = launch();
+    await (await next.store.restore(next.sessions, { dir: null, baseDir: dir })).failures;
+    const [back] = next.sessions.list();
+    expect(back).toMatchObject({ own: pull });
+    expect(back).not.toHaveProperty("readOnly");
+    expect(next.sessions.own(own, pull, none).id).toBe(back?.id);
+    await next.quit();
+  });
+
+  it("is the session already in its worktree, and a stopped one starts again", async () => {
+    const { sessions, quit } = launch();
+    const id = await sessions.start(own, null);
+    expect(sessions.own(own, pull, none).id).toBe(id);
+    expect(sessions.list()).toMatchObject([{ id, own: pull }]);
+    await sessions.stop(id);
+    const again = sessions.own(own, pull, none);
+    await again.ready;
+    expect(again.id).toBe(id);
+    expect(sessions.list()).toMatchObject([{ id, state: "running" }]);
+    await quit();
+  });
+
+  it("is the one that runs when several are in its worktree", async () => {
+    const { sessions, quit } = launch();
+    const first = await sessions.start(own, null);
+    const second = await sessions.start(own, null);
+    await sessions.stop(first);
+    expect(sessions.own(own, pull, none).id).toBe(second);
+    expect(sessions.list().map((s) => s.state)).toEqual(["stopped", "running"]);
+    await quit();
+  });
+
+  it("stops, and stays stopped, when Settings has Claude read no code there", async () => {
+    const reading = { on: true };
+    const { sessions, quit } = launch(reading);
+    const { id, ready } = sessions.own(own, pull, none);
+    await ready;
+    reading.on = false;
+    sessions.stopUnreadable();
+    await vi.waitFor(() => expect(sessions.list()).toMatchObject([{ state: "stopped" }]));
+    await expect(sessions.restart(id)).rejects.toThrow("has Claude read no code in web");
+    await quit();
+  });
+});
+
 it("leaves an ordinary session in your own folder as it was", async () => {
   const { sessions, quit } = launch();
   await sessions.start(own, null);

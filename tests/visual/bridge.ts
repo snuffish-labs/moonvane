@@ -53,6 +53,8 @@ export type BridgeData = {
   definitions?: Record<string, Definitions>;
   /** The review session main starts for a pull request, listed from then on; without one, Claude may not read it. */
   review?: SessionInfo | undefined;
+  /** The session main starts for your own pull request; without one, Claude may not read it. */
+  own?: SessionInfo | undefined;
   /** Teammates' threads on any pull request opened; none without. */
   threads?: PullThread[];
   /** Claude's next steps on your own pull request; none without. */
@@ -80,6 +82,8 @@ export function installBridge(data: BridgeData): void {
   const held: MessagePort[] = [];
   (window as unknown as { moves: unknown[] }).moves = [];
   (window as unknown as { seen: string[] }).seen = [];
+  // What the window said to each session, by its id.
+  (window as unknown as { heard: unknown[] }).heard = [];
   (window as unknown as { archived: string[] }).archived = [];
   // What every connected session's vc says next, for a check that moves a session on (`say({ type: "auth", ... })`).
   (window as unknown as { say: (msg: unknown) => void }).say = (msg) => {
@@ -94,11 +98,20 @@ export function installBridge(data: BridgeData): void {
       root: { kind: "pane", id: `p${s.id}`, tabs: [s.id], active: s.id },
       focus: s.id,
     }));
+  // Asked again, main shows the session there is.
+  const pullSession = (info: SessionInfo | undefined): string | null => {
+    if (!info) return null;
+    if (!sessions.some((s) => s.id === info.id)) sessions.push(info);
+    pushSessions([...sessions]);
+    pushWorkspaces(data.workspaces ?? ownRows());
+    return info.id;
+  };
   let openFeedback: ((shot: string, folder: string, repo: string) => void) | null = null;
   const bridge: MoonVaneBridge = {
     connect: (id) => {
       const { port1, port2 } = new MessageChannel();
       held.push(port1);
+      port1.onmessage = (e) => (window as unknown as { heard: unknown[] }).heard.push([id, JSON.parse(e.data)]);
       for (const msg of data.said?.[id ?? ""] ?? []) port1.postMessage(JSON.stringify(msg));
       window.postMessage({ type: "moonvane:session-port", port: port2 }, location.origin, [port2]);
     },
@@ -280,16 +293,8 @@ export function installBridge(data: BridgeData): void {
       pushRead: async () => data.pushRead ?? refused(),
       ask: refused,
       post: refused,
-      fix: refused,
-      review: async () => {
-        if (!data.review) return null;
-        const { id } = data.review;
-        // Asked again, main shows the session there is.
-        if (!sessions.some((s) => s.id === id)) sessions.push(data.review);
-        pushSessions([...sessions]);
-        pushWorkspaces(data.workspaces ?? ownRows());
-        return id;
-      },
+      own: async () => pullSession(data.own),
+      review: async () => pullSession(data.review),
       reply: refused,
       fixState: async () => null,
       push: refused,

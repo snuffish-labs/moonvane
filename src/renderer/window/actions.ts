@@ -118,10 +118,14 @@ export function markDone(session: SessionInfo, notice: (text: string) => void): 
 }
 
 /** Where the window is, for feedback: the view's name, and the session's when one is shown. */
-export function viewName(selected: string | null, shown: SessionInfo | undefined, reviewing: boolean): string {
+export function viewName(
+  selected: string | null,
+  shown: SessionInfo | undefined,
+  tab: "Session" | "Review" | "Pull request",
+): string {
   if (selected === null) return "Home";
   if (selected === NEEDS_YOU) return "Needs you";
   if (selected === PULLS) return "Pull requests";
   if (selected === HISTORY) return "History";
-  return `${reviewing ? "Review" : "Session"} · ${shown ? nameOf(shown) : selected}`;
+  return `${tab} · ${shown ? nameOf(shown) : selected}`;
 }

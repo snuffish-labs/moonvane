@@ -134,8 +134,8 @@ describe("shell.ts", () => {
 
   it("accepts only folders main handed the page or its sessions run in, and refuses any other with a clear error", () => {
     const home = mkdtempSync(join(tmpdir(), "kladler-known-"));
-    const [picked, running, other, fixWorktree] = ["picked", "running", "other", "r1-fix-7"].map((n) => join(home, n));
-    for (const f of [picked, running, other, fixWorktree]) mkdirSync(f ?? "");
+    const [picked, running, other] = ["picked", "running", "other"].map((n) => join(home, n));
+    for (const f of [picked, running, other]) mkdirSync(f ?? "");
     const known = new KnownFolders(() => [running ?? ""]);
     expect(() => known.check(picked, home)).toThrow("isn't a folder you picked, dropped or worked in");
     known.hand([picked ?? ""]);
@@ -143,10 +143,6 @@ describe("shell.ts", () => {
     // Relative to home, as the page may send it.
     expect(known.check("picked", home)).toBe(picked);
     expect(known.check(running, home)).toBe(running);
-    // A PR fix worktree is refused until pulls:fix hands it to KnownFolders, after which session:start succeeds.
-    expect(() => known.check(fixWorktree, home)).toThrow("isn't a folder you picked, dropped or worked in");
-    known.hand([fixWorktree ?? ""]);
-    expect(known.check(fixWorktree, home)).toBe(fixWorktree);
     // It exists, but main never handed it out.
     expect(() => known.check(other, home)).toThrow(`${other} isn't a folder you picked, dropped or worked in`);
     expect(() => known.check(join(home, "gone"), home)).toThrow("does not exist");

@@ -60,6 +60,7 @@ the end of the [design base](../design/README.md#decisions-log) instead. How to 
 | [0051. Claude shows an answer on the stage when it can be shown](0051-show-answers-by-default.md) | Accepted | 2026-12-22 |
 | [0052. A read-only session can suggest a comment](0052-a-review-can-suggest-a-comment.md) | Accepted | 2026-12-22 |
 | [0053. The Overview explains a pull request in steps, not with a picture](0053-walkthrough-instead-of-a-picture.md) | Accepted | 2026-12-22 |
+| [0054. Your own pull request is one session](0054-your-own-pull-request-is-one-session.md) | Accepted | 2026-12-22 |
 
 ## Adding a record
 

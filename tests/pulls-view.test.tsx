@@ -163,20 +163,17 @@ describe("the pull request inbox", () => {
     post: noPost,
   });
 
-  it("opens a teammate's review as its session, from Start review and from the palette, and your own here", async () => {
+  it("opens a pull request as its session, from Start review and from the palette", async () => {
+    const READING = { asReviewer: true, thread: null };
     const startReview = vi.fn(async () => true);
     const view = render(<PullsView {...props()} startReview={startReview} row="contoso/2" />);
     fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
     // The row Esc came back from is the one picked.
-    expect(startReview).toHaveBeenLastCalledWith(expect.objectContaining({ id: 2 }));
+    expect(startReview).toHaveBeenLastCalledWith(expect.objectContaining({ id: 2 }), READING);
     view.rerender(<PullsView {...props()} startReview={startReview} open={{ key: "contoso/1", thread: null }} />);
-    expect(startReview).toHaveBeenLastCalledWith(expect.objectContaining({ id: 1 }));
+    expect(startReview).toHaveBeenLastCalledWith(expect.objectContaining({ id: 1 }), READING);
     await act(async () => undefined);
     expect(screen.queryByRole("region", { name: /^Review !/ })).toBeNull();
-    startReview.mockClear();
-    view.rerender(<PullsView {...props()} startReview={startReview} open={{ key: "contoso/3", thread: null }} />);
-    expect(await screen.findByRole("region", { name: "Review !3" })).toBeTruthy();
-    expect(startReview).not.toHaveBeenCalled();
   });
 
   it("opens the review here when there is no session for it", async () => {
