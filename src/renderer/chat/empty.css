@@ -28,6 +28,22 @@
   aspect-ratio: 700 / 480;
   pointer-events: none;
 }
+/* The vane turns on its pivot. */
+.kd-sky-vane {
+  transform-origin: 53px 47px;
+}
+/* The moon on its way to the Spark, over the chat that took the sky's place (moon.ts). */
+.kd-sky-leaving {
+  position: absolute;
+  z-index: var(--z-raised);
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.kd-sky-leaving > div {
+  position: absolute;
+  background: var(--pick-surface);
+}
 .kd-sky-dust {
   fill: var(--fg-3);
 }

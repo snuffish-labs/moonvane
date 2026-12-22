@@ -93,7 +93,7 @@ export function ChatColumn(
           {...(props.onItsOwn ? { onStop: () => props.onStop(false), onEdit: () => props.onStop(true) } : {})}
         />
       )}
-      {isEmpty && <EmptySky cwd={props.empty.cwd} folder={folder.state} />}
+      {isEmpty && <EmptySky cwd={props.empty.cwd} folder={folder.state} draft={props.draft} loaded={props.loaded} />}
       <FileLinkContext.Provider value={handleOpenFile}>
         <SurfaceTitles.Provider value={titles}>
           <Subagents slot={props.subagents} cards={props.cards} calls={agentCalls}>

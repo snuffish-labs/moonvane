@@ -9,6 +9,7 @@ import { StatusRing } from "../../ui/components/StatusRing.js";
 import { CRESCENT_PATH, PIVOT, VANE_PATH } from "../../ui/spark-geometry.js";
 import { plainText } from "../history/plain-text.js";
 import { ageOf, folderName, shortPath } from "../window/sessions.js";
+import { useMoon } from "./moon.js";
 import "./empty.css";
 
 /** What the window gives an empty session. */
@@ -99,26 +100,33 @@ const DUST: readonly Star[] = [
 const stars = (list: readonly Star[], className: string) =>
   list.map(([cx, cy, r]) => <circle key={`${cx}-${cy}`} className={className} cx={cx} cy={cy} r={r} />);
 
-function Sky({ earlier }: { earlier: number }) {
+function Sky({ earlier, draft, loaded }: { earlier: number; draft: string; loaded: boolean }) {
+  const sky = useMoon(draft, loaded);
   const joined = JOINED.slice(-Math.min(earlier, JOINED.length) || JOINED.length);
   const newest = joined.at(-1);
   return (
-    <svg className="kd-sky-picture" viewBox="0 0 700 480" aria-hidden="true" focusable="false">
+    <svg ref={sky} className="kd-sky-picture" viewBox="0 0 700 480" aria-hidden="true" focusable="false">
       {stars(DUST, "kd-sky-dust")}
-      <circle className="kd-sky-disc" cx={548} cy={138} r={125} />
-      {Array.from({ length: 24 }, (_, i) => i * 15).map((turn) => (
-        <path
-          key={turn}
-          className="kd-sky-tick"
-          d={turn % 90 === 0 ? "M548 13V1" : "M548 13V8"}
-          transform={`rotate(${turn} 548 138)`}
-        />
-      ))}
-      <g transform="translate(422.5 13) scale(2.5)">
-        <path className="kd-spark-star" d={CRESCENT_PATH} />
-        <path className="kd-spark-moon" d={VANE_PATH} />
-        <circle className="kd-spark-star" {...PIVOT} />
-      </g>
+      {loaded && (
+        <g className="kd-sky-moon">
+          <g className="kd-sky-face">
+            <circle className="kd-sky-disc" cx={548} cy={138} r={125} />
+            {Array.from({ length: 24 }, (_, i) => i * 15).map((turn) => (
+              <path
+                key={turn}
+                className="kd-sky-tick"
+                d={turn % 90 === 0 ? "M548 13V1" : "M548 13V8"}
+                transform={`rotate(${turn} 548 138)`}
+              />
+            ))}
+          </g>
+          <g transform="translate(422.5 13) scale(2.5)">
+            <path className="kd-spark-star" d={CRESCENT_PATH} />
+            <path className="kd-spark-moon kd-sky-vane" d={VANE_PATH} />
+            <circle className="kd-spark-star" {...PIVOT} />
+          </g>
+        </g>
+      )}
       {earlier > 0 && newest && (
         <g>
           <path className="kd-sky-line" d={`M${joined.map(([x, y]) => `${x} ${y}`).join("L")}`} />
@@ -133,10 +141,11 @@ function Sky({ earlier }: { earlier: number }) {
 }
 
 /** Over the message box: the Crescent Vane as the moon, a star for each earlier session, and the question. */
-export function EmptySky({ cwd, folder }: { cwd: string; folder: SessionFolder | null }) {
+export function EmptySky(props: { cwd: string; folder: SessionFolder | null; draft: string; loaded: boolean }) {
+  const { cwd, folder } = props;
   return (
     <div className="kd-sky">
-      <Sky earlier={folder?.earlier ?? 0} />
+      <Sky earlier={folder?.earlier ?? 0} draft={props.draft} loaded={props.loaded} />
       {folder?.last && (
         <div className="kd-sky-name" aria-hidden="true">
           <p>

@@ -10,7 +10,7 @@ beforeAll(() => {
   Element.prototype.getAnimations = () => [];
   // A move is over at once (src/renderer/chat/motion.ts).
   Element.prototype.animate = () => {
-    const move = { onfinish: null as (() => void) | null };
+    const move = { onfinish: null as (() => void) | null, cancel: () => undefined };
     queueMicrotask(() => move.onfinish?.());
     return move as unknown as Animation;
   };
