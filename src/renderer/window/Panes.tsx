@@ -1,9 +1,9 @@
-import { Maximize2, Minimize2 } from "lucide-react";
 import { type CSSProperties, type KeyboardEvent, type PointerEvent, useRef } from "react";
 import type { Zone } from "../../shared/workspaces.js";
 import { PullIcon } from "../../ui/components/SessionRow.js";
 import { StatusRing } from "../../ui/components/StatusRing.js";
 import { type SessionDrag, zoneAt } from "./drag.js";
+import { MaximizeIcon } from "./MaximizeIcon.js";
 import { type RowActions, RowMenu } from "./row-menu.js";
 import type { DividerEntry, PaneEntry, SessionEntry, WorkspaceEntry } from "./Window.js";
 
@@ -95,7 +95,7 @@ function Pane({
             title={`${maximized ? "Restore" : "Maximize"} the ${pane.active.name} pane`}
             onClick={() => onMaximize(pane.active.id)}
           >
-            {maximized ? <Minimize2 size={14} aria-hidden="true" /> : <Maximize2 size={14} aria-hidden="true" />}
+            <MaximizeIcon maximized={maximized} />
           </button>
         )}
         <button

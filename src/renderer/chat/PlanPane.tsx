@@ -1,12 +1,12 @@
 // The Plan pane beside the session's chat (board I · 1 A phase ends, plan HO2b): the plan's phases as rows, read from
 // its file, with this session's phase marked and what comes next.
 
-import { Maximize2, Minimize2 } from "lucide-react";
 import { useRef } from "react";
 import type { PlanView } from "../../main/plans/plans.js";
 import { Button } from "../../ui/components/Button.js";
 import { ContextMenu } from "../../ui/components/Menu.js";
 import { StatusRing } from "../../ui/components/StatusRing.js";
+import { MaximizeIcon } from "../window/MaximizeIcon.js";
 import { useCoversChat } from "../window/maximize.js";
 
 /** "612k tokens", as the strip's meter writes them. */
@@ -88,7 +88,7 @@ export function PlanPane(props: {
           Review
         </Button>
         <Button variant="quiet" {...(maximized ? { kbd: "Esc" } : {})} onClick={onMaximize}>
-          {maximized ? <Minimize2 size={14} aria-hidden="true" /> : <Maximize2 size={14} aria-hidden="true" />}
+          <MaximizeIcon maximized={maximized} />
           {maximized ? "Restore" : "Maximize"}
         </Button>
       </header>
