@@ -1,7 +1,7 @@
-import type { NewComment } from "@moonvane/azure-devops/protocol";
+import type { Discussion, NewComment } from "@moonvane/azure-devops/protocol";
 import type { CardAnswer } from "@moonvane/core/protocol";
 import { useRef, useState } from "react";
-import { pushWords, quickSurfaceReply, type Waiting, type WaitingPush } from "../../shared/cards.js";
+import { mentionId, pushWords, quickSurfaceReply, type Waiting, type WaitingPush } from "../../shared/cards.js";
 import { Button } from "../../ui/components/Button.js";
 import { Choices } from "../../ui/components/Choices.js";
 import { StatusRing } from "../../ui/components/StatusRing.js";
@@ -12,13 +12,17 @@ export type PanelSession = { name: string; cwd: string };
 
 const counted = (n: number, one: string, many: string) => (n > 0 ? [`${n} ${n === 1 ? one : many}`] : []);
 
-function footSummary(hasCard: boolean, waiting: number, pushes: number, comments: number): string {
+function footSummary(hasCard: boolean, waiting: number, pushes: number, mentions: number, comments: number): string {
   if (hasCard) {
-    const more = waiting - 1 + pushes + comments;
+    const more = waiting - 1 + pushes + mentions + comments;
     return more > 0 ? `${more} more waiting` : "";
   }
-  const words = [...counted(pushes, "push", "pushes"), ...counted(comments, "comment", "comments")];
-  return words.length > 0 ? `${words.join(" and ")} waiting` : "";
+  const words = [
+    ...counted(pushes, "push", "pushes"),
+    ...counted(mentions, "mention", "mentions"),
+    ...counted(comments, "comment", "comments"),
+  ];
+  return words.length > 0 ? `${new Intl.ListFormat("en-GB").format(words)} waiting` : "";
 }
 
 function PanelPushes({ pushes, onOpen }: { pushes: readonly WaitingPush[]; onOpen: (sessionId: string) => void }) {
@@ -30,6 +34,23 @@ function PanelPushes({ pushes, onOpen }: { pushes: readonly WaitingPush[]; onOpe
         <button key={p.sessionId} type="button" className="kd-panel-comment" onClick={() => onOpen(p.sessionId)}>
           <span className="kd-panel-comment-meta">{p.name}</span>
           <span className="kd-panel-comment-text">{pushWords(p.push)}</span>
+        </button>
+      ))}
+    </section>
+  );
+}
+
+function PanelMentions({ mentions, onOpen }: { mentions: readonly Discussion[]; onOpen: (id: string) => void }) {
+  if (mentions.length === 0) return null;
+  return (
+    <section className="kd-panel-comments" aria-label="Mentions">
+      <h2 className="kd-panel-caps">Mentions</h2>
+      {mentions.map((d) => (
+        <button key={mentionId(d)} type="button" className="kd-panel-comment" onClick={() => onOpen(mentionId(d))}>
+          <span className="kd-panel-comment-meta">
+            #{d.id} · {d.comment.author.name}
+          </span>
+          <span className="kd-panel-comment-text">{d.comment.text}</span>
         </button>
       ))}
     </section>
@@ -106,12 +127,14 @@ function PanelBody({
 
 /**
  * The menu-bar answer panel (plan M2, N3b2): the current waiting card with its session name and folder, a Skip control
- * when multiple cards wait (or a screen sits first), any waiting pushes and PR comments, and a way into the window.
+ * when multiple cards wait (or a screen sits first), any waiting pushes, mentions and PR comments, and a way into the window.
  */
 export function Panel(props: {
   waiting: readonly Waiting[];
   /** Pushes to the pull requests you review. */
   pushes?: readonly WaitingPush[];
+  /** New mentions of you on work items. */
+  mentions?: readonly Discussion[];
   /** New reviewer comments on your own pull requests, matching the menu-bar count. */
   comments?: readonly NewComment[];
   /** Session name and folder for a card so approvals and questions never ask blindly. */
@@ -123,7 +146,7 @@ export function Panel(props: {
   /** Why the last answer didn't land, if it didn't. */
   problem: string;
 }) {
-  const { waiting, pushes = [], comments = [], sessionOf, answer, onOpen, problem } = props;
+  const { waiting, pushes = [], mentions = [], comments = [], sessionOf, answer, onOpen, problem } = props;
   // A card answered here waits for main's queue to drop it; a second click would only come back refused.
   const sent = useRef(new Set<string>());
   const [shownId, setShownId] = useState<string | null>(null);
@@ -153,8 +176,14 @@ export function Panel(props: {
           </span>
         </header>
       )}
-      <PanelBody current={current} hasMore={pushes.length + comments.length > 0} once={once} onOpen={onOpen} />
+      <PanelBody
+        current={current}
+        hasMore={pushes.length + mentions.length + comments.length > 0}
+        once={once}
+        onOpen={onOpen}
+      />
       <PanelPushes pushes={pushes} onOpen={onOpen} />
+      <PanelMentions mentions={mentions} onOpen={onOpen} />
       <PanelComments comments={comments} onOpen={() => onOpen(null)} />
       {problem && (
         <p className="kd-panel-note" role="alert">
@@ -163,7 +192,7 @@ export function Panel(props: {
       )}
       <footer className="kd-panel-foot">
         <span className="kd-panel-note">
-          {footSummary(current !== undefined, waiting.length, pushes.length, comments.length)}
+          {footSummary(current !== undefined, waiting.length, pushes.length, mentions.length, comments.length)}
         </span>
         <span className="kd-panel-foot-actions">
           {waiting.length > 1 && (

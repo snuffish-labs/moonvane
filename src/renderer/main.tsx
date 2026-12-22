@@ -41,12 +41,12 @@ import "./home/home.css";
 import "./usage/usage.css";
 import "./session-menu/session-menu.css";
 import "./handoff/handoff.css";
-import type { Inbox, InboxPull, NewComment, Work, WorkItemKey } from "@moonvane/azure-devops/protocol";
+import type { Discussions, Inbox, InboxPull, NewComment, Work, WorkItemKey } from "@moonvane/azure-devops/protocol";
 import type { PhaseNext, WrittenHandoff } from "../main/plans/handoffs.js";
 import type { PlanView } from "../main/plans/plans.js";
 import type { ReviewPull, SessionInfo, SessionItem } from "../main/sessions/sessions.js";
 import type { SetupCheck } from "../main/sessions/setup-checks.js";
-import type { PastAsk, Waiting } from "../shared/cards.js";
+import { newMentions, type PastAsk, type Waiting } from "../shared/cards.js";
 import type { PastDecision } from "../shared/ipc.js";
 import { DEFAULT_KEY_MAP, type KeyMap, type VimKeys } from "../shared/key-map.js";
 import { DEFAULT_SETTINGS, type QueueOrder, vimOf } from "../shared/settings.js";
@@ -66,7 +66,7 @@ import { Home, type HomeProps, type StartIn, useHomeDraft } from "./home/Home.js
 import { SetupChecks } from "./home/SetupChecks.js";
 import { type ShortcutScope, shortcutGroups } from "./keys.js";
 import { useLaunchView } from "./launch-view.js";
-import { type Filter, fits, landingCard, NeedsYou, nextCard } from "./needs-you/NeedsYou.js";
+import { type Entry, entriesOf, type Filter, fits, landingCard, NeedsYou, nextCard } from "./needs-you/NeedsYou.js";
 import { useOutbox } from "./needs-you/outbox.js";
 import type { PaletteContext } from "./palette/items.js";
 import { ReadAvatar } from "./pulls/Avatar.js";
@@ -261,6 +261,17 @@ function useWork(onError: (message: string) => void): Work {
     [onError],
   );
   return work;
+}
+
+/** The discussions on work items that concern you (plan DO8), which main pushes again after each read. */
+function useDiscussions(onError: (message: string) => void): Discussions {
+  const [discussions, setDiscussions] = useState<Discussions>({ state: "syncing" });
+  useEffect(
+    () =>
+      bridge().discussions.onChange(setDiscussions, (err) => onError(`Couldn't read your discussions: ${err.message}`)),
+    [onError],
+  );
+  return discussions;
 }
 
 /** New reviewer comments on your own pull requests (plan M6, YP8), which main pushes again after each sync. */
@@ -1262,6 +1273,7 @@ function App({ views }: { views: SessionViews }) {
   const warnAt = useUsageWarning(setNotice);
   const vim = useVimKeys(setNotice);
   useWorkingSpinner(setNotice);
+  const mentions = newMentions(useDiscussions(setNotice));
   const pushes = waitingPushes(sessions.map((s) => s.info));
   // The decision History opens on from the palette. Each ask counts up, so an open History starts over on it.
   const [openDecision, setOpenDecision] = useState<{ ask: number; decision: PastDecision | null }>({
@@ -1307,17 +1319,18 @@ function App({ views }: { views: SessionViews }) {
   );
   const [filter, setFilter] = useState<Filter>("all");
   // A card the filter hides opens under All, rather than another card opening in its place.
-  const reveal = (card: Waiting["card"]) => {
+  const reveal = (card: Entry["card"]) => {
     if (!fits(card, filter)) setFilter("all");
     setOpenCard(card.id);
   };
   // From another app (⌥⌘J) the card open in Needs you hasn't been seen since, so it is where the window lands.
   // A card named from outside (the menu bar) opens itself while it waits.
   const next = (fromElsewhere = false, cardId: string | null = null) => {
-    const named = queue.waiting.find((w) => w.card.id === cardId);
+    const entries = entriesOf(queue.waiting, mentions);
+    const named = entries.find((w) => w.card.id === cardId);
     const to = fromElsewhere
-      ? (named ?? landingCard(queue.waiting, filter, openCard))
-      : nextCard(queue.waiting, filter, openCard, selected === NEEDS_YOU);
+      ? (named ?? landingCard(entries, filter, openCard))
+      : nextCard(entries, filter, openCard, selected === NEEDS_YOU);
     // A push or a comment can be what waits (YP10): with no card to open, Needs you still shows it. A review already
     // shown is where its push is seen, and coming back to the window has just taken it out of Needs you.
     if (!to) {
@@ -1542,7 +1555,7 @@ function App({ views }: { views: SessionViews }) {
     <Window
       mac={mac}
       rows={rows}
-      waiting={queue.waiting.length + pushes.length + comments.length}
+      waiting={queue.waiting.length + pushes.length + mentions.length + comments.length}
       pulls={pullsCount(inbox)}
       work={workCount(work)}
       workStatus={workSays.status}
@@ -1691,6 +1704,11 @@ function App({ views }: { views: SessionViews }) {
       {selected === NEEDS_YOU && (
         <NeedsYou
           pushes={pushes}
+          mentions={mentions}
+          onOpenItem={({ organization, id, title }) => {
+            setWorkOpen([{ organization, id, title }]);
+            setPicked(DEVOPS);
+          }}
           comments={comments}
           onOpenComment={(c) => {
             setOpenPull({ key: `${c.organization}/${c.pull}`, thread: c.thread });

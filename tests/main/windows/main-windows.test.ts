@@ -829,16 +829,19 @@ describe("tray, status ring, answer panel, and jump shortcut", () => {
     expect(trayIconSpec("/icons", "linux")).toEqual({ path: "/icons/icon.png", resizeHeight: 22 });
   });
 
-  it("opens the review from a push in the tray's menu", () => {
+  it.each([
+    ["the review from a push", { kind: "push", sessionId: "2", label: "Retry: push 3 came" }, "2"],
+    ["a mention's own card", { kind: "mention", cardId: "mention:shop/9012/1", label: "Now?" }, "mention:shop/9012/1"],
+  ] as const)("opens %s in the tray's menu", (_, entry, id) => {
     const jumpTo = vi.fn();
-    const [item] = trayMenuTemplate([{ kind: "push", sessionId: "2", label: "Retry: push 3 came" }], "darwin", {
+    const [item] = trayMenuTemplate([entry], "darwin", {
       jumpTo,
       answerFromOutside: vi.fn(),
       showPanel: vi.fn(),
       showWindow: vi.fn(),
     });
     if (item && "click" in item) item.click?.();
-    expect(jumpTo).toHaveBeenCalledExactlyOnceWith("2");
+    expect(jumpTo).toHaveBeenCalledExactlyOnceWith(id);
   });
 
   it("creates and destroys the status ring tray, updates counts/menus, and escapes & on Linux", () => {
