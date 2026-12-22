@@ -1127,7 +1127,7 @@ page (DO4) and what is around it (DO5) can run side by side.
 
 Read only:
 
-- **DO1.** Sign in to Azure DevOps with a token for one organization
+- ✓ **DO1.** Sign in to Azure DevOps with a token for one organization
   ([#1120](https://github.com/snuffish-labs/moonvane/issues/1120)).
 
 - ✓ **DO2.** Show my work from Azure DevOps
