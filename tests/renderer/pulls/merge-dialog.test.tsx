@@ -1,0 +1,130 @@
+// @vitest-environment jsdom
+import type { MergeState } from "@moonvane/azure-devops/protocol";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import "../../helpers/setup-ui-sdk.js";
+import { MergeDialog, type MergePull } from "../../../src/renderer/pulls/MergeDialog.js";
+
+afterEach(cleanup);
+
+const HEAD = "a".repeat(40);
+const reviewer = (name: string, vote: 10 | 5 | 0) => ({ id: name, name, vote, required: true });
+const pull = (over: Partial<MergePull> = {}): MergePull => ({
+  id: 1477,
+  title: "Receipt email: show VAT per line",
+  source: "feature/9047-vat-lines",
+  target: "main",
+  head: HEAD,
+  reviewers: [reviewer("Sara K", 10), reviewer("Mikael R", 5), reviewer("Jonas B", 0)],
+  checks: { build: "passed", policies: { passed: 1, required: 1 }, list: [] },
+  about: { description: "", workItems: [{ id: 9047, title: "VAT per line on the receipt" }], titlesError: null },
+  ...over,
+});
+
+async function open(shown = pull(), answer: () => Promise<MergeState> = () => Promise.resolve("merged")) {
+  const merge = vi.fn(answer);
+  const onClose = vi.fn();
+  const view = render(<MergeDialog pull={shown} merge={merge} onClose={onClose} />);
+  const again = (next: MergePull) => view.rerender(<MergeDialog pull={next} merge={merge} onClose={onClose} />);
+  return { merge, onClose, again, dialog: await screen.findByRole("dialog", { name: "Merge !1477 into main?" }) };
+}
+const box = (name: string) => screen.getByRole("checkbox", { name }) as HTMLInputElement;
+const mergeButton = () => screen.getByRole("button", { name: /^Merge into main/ }) as HTMLButtonElement;
+const press = (el: HTMLElement) => act(async () => void fireEvent.click(el));
+
+describe("the merge dialog", () => {
+  it("says what stands behind the merge and what will happen, and sends nothing by itself", async () => {
+    const { dialog, merge } = await open();
+    expect(dialog.textContent).toContain("Receipt email: show VAT per line");
+    expect(dialog.textContent).toContain("Sara K and Mikael R approved");
+    expect(dialog.textContent).not.toContain("Jonas B");
+    expect(dialog.textContent).toContain("Build passed");
+    expect(dialog.textContent).toContain("This changes main in Azure DevOps, and everyone sees it.");
+    expect(box("Squash into one commit").checked).toBe(true);
+    expect(box("Delete the branch feature/9047-vat-lines").checked).toBe(true);
+    expect(box("Also close task #9047").checked).toBe(false);
+    expect(merge).not.toHaveBeenCalled();
+  });
+
+  it("merges with what is ticked, and closes once it is merged", async () => {
+    const { merge, onClose } = await open();
+    fireEvent.click(box("Squash into one commit"));
+    fireEvent.click(box("Also close task #9047"));
+    await press(mergeButton());
+    expect(merge).toHaveBeenCalledExactlyOnceWith({ head: HEAD, squash: false, deleteBranch: true, closeTasks: true });
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  it("merges on ⌘↵ and never on ↵ alone, wherever the focus is", async () => {
+    const { merge } = await open();
+    fireEvent.keyDown(box("Squash into one commit"), { key: "Enter" });
+    expect(merge).not.toHaveBeenCalled();
+    await act(async () => void fireEvent.keyDown(box("Squash into one commit"), { key: "Enter", metaKey: true }));
+    expect(merge).toHaveBeenCalledOnce();
+  });
+
+  it("closes on Esc and Not now without merging", async () => {
+    const { merge, onClose, dialog } = await open();
+    fireEvent.click(screen.getByRole("button", { name: /^Not now/ }));
+    fireEvent.keyDown(dialog, { key: "Escape" });
+    expect(onClose).toHaveBeenCalledTimes(2);
+    expect(merge).not.toHaveBeenCalled();
+  });
+
+  it("merges the commit it opened with when a push arrives behind it", async () => {
+    const { merge, again } = await open();
+    again(pull({ head: "b".repeat(40) }));
+    await press(mergeButton());
+    expect(merge).toHaveBeenCalledWith(expect.objectContaining({ head: HEAD }));
+  });
+
+  it("can't be sent twice or closed while Azure DevOps merges", async () => {
+    let done: (s: MergeState) => void = () => undefined;
+    const { merge, onClose, dialog } = await open(pull(), () => new Promise((resolve) => (done = resolve)));
+    await press(mergeButton());
+    const busy = screen.getByRole("button", { name: /^Merging…/ }) as HTMLButtonElement;
+    expect(busy.disabled).toBe(true);
+    expect(box("Squash into one commit").disabled).toBe(true);
+    fireEvent.keyDown(dialog, { key: "Enter", metaKey: true });
+    fireEvent.keyDown(dialog, { key: "Escape" });
+    expect(merge).toHaveBeenCalledOnce();
+    expect(onClose).not.toHaveBeenCalled();
+    await act(async () => done("merged"));
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  it("stays open with Azure DevOps' own words when it refuses, and can be tried again", async () => {
+    const { onClose } = await open(pull(), () => Promise.reject(new Error("Build must pass. !1477 wasn't merged.")));
+    await press(mergeButton());
+    expect(screen.getByRole("alert").textContent).toBe("Build must pass. !1477 wasn't merged.");
+    expect(onClose).not.toHaveBeenCalled();
+    expect(mergeButton().disabled).toBe(false);
+  });
+
+  it("says so when Azure DevOps is still merging, with nothing left to press but Close", async () => {
+    const { onClose } = await open(pull(), () => Promise.resolve("merging"));
+    await press(mergeButton());
+    expect(screen.getByRole("status").textContent).toMatch(/still merging/);
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.queryByRole("checkbox")).toBeNull();
+    expect(screen.getAllByRole("button").map((b) => b.textContent)).toEqual(["CloseEsc"]);
+  });
+
+  it("names every linked task, and offers none when there are none or they couldn't be read", async () => {
+    const items = [9047, 9050].map((id) => ({ id, title: null }));
+    await open(pull({ about: { description: "", workItems: items, titlesError: null } }));
+    expect(box("Also close tasks #9047 and #9050").checked).toBe(false);
+    cleanup();
+    const { merge } = await open(pull({ about: { error: "no access" } }));
+    expect(screen.getAllByRole("checkbox")).toHaveLength(2);
+    await press(mergeButton());
+    expect(merge).toHaveBeenCalledWith(expect.objectContaining({ closeTasks: false }));
+  });
+
+  it("claims no approval and no build that isn't there", async () => {
+    const { dialog } = await open(
+      pull({ reviewers: [], checks: { build: "none", policies: { passed: 0, required: 0 }, list: [] } }),
+    );
+    expect(dialog.textContent).not.toMatch(/approved|Build/);
+  });
+});

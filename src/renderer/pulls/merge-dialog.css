@@ -1,0 +1,49 @@
+/* The merge dialog (DESIGN.md, Merge dialog): board *Merge asks first*. */
+.kd-merge > .kd-sheet-bar {
+  padding: 0 var(--space-2) 0 var(--space-4);
+}
+.kd-merge > .kd-sheet-body {
+  gap: var(--space-4);
+  padding: var(--space-4);
+}
+.kd-merge > .kd-sheet-actions {
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  padding: 0 var(--space-4) var(--space-4);
+}
+.kd-merge-title {
+  margin: 0;
+  font-size: var(--text-md);
+  line-height: var(--leading-md);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.kd-merge-lines {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+}
+.kd-merge-lines:empty {
+  display: none;
+}
+.kd-merge-lines > li,
+.kd-merge-choice {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  overflow-wrap: anywhere;
+}
+.kd-merge-lines svg {
+  flex: none;
+  margin-top: var(--space-half);
+}
+.kd-merge-choice > input {
+  flex: none;
+  margin: var(--space-half) 0 0;
+  accent-color: var(--primary);
+}

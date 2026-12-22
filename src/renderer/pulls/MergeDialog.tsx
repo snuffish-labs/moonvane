@@ -1,0 +1,142 @@
+// Merging your own pull request (plan PL12, decision 0061; board *Merge asks first*): what stands behind it, what will
+// happen, and the only button that sends it to Azure DevOps.
+
+import type { InboxPull, MergeAsk, MergeState } from "@moonvane/azure-devops/protocol";
+import { Dialog, DialogBackdrop, DialogContent } from "@ui-sdk/react/dialog";
+import { Check } from "lucide-react";
+import { type KeyboardEvent, type ReactNode, useState } from "react";
+import { Button } from "../../ui/components/Button.js";
+import { StatusRing } from "../../ui/components/StatusRing.js";
+import { isMac, modKey } from "../keys.js";
+import "./merge-dialog.css";
+
+/** A pull request of yours that is ready to merge: what the dialog says of it, and its commit. */
+export type MergePull = Pick<InboxPull, "id" | "title" | "source" | "target" | "reviewers" | "checks" | "about"> & {
+  head: string;
+};
+
+const listed = (names: string[]) => new Intl.ListFormat("en").format(names);
+
+/**
+ * Mounted while open. It keeps the pull request as it was when it opened: a push that arrives meanwhile is one you
+ * haven't seen, so the merge is asked for at the commit before it, and refused.
+ */
+export function MergeDialog(props: {
+  pull: MergePull;
+  merge: (ask: MergeAsk) => Promise<MergeState>;
+  onClose: () => void;
+}) {
+  const { merge, onClose } = props;
+  const [pull] = useState(props.pull);
+  const [squash, setSquash] = useState(true);
+  const [deleteBranch, setDeleteBranch] = useState(true);
+  const [closeTasks, setCloseTasks] = useState(false);
+  const [sent, setSent] = useState<"no" | "waiting" | "merging">("no");
+  const [error, setError] = useState<string | null>(null);
+  const busy = sent === "waiting";
+
+  const send = () => {
+    if (sent !== "no") return;
+    setSent("waiting");
+    setError(null);
+    merge({ head: pull.head, squash, deleteBranch, closeTasks }).then(
+      (state) => {
+        if (state === "merged") onClose();
+        else setSent("merging");
+      },
+      (err: unknown) => {
+        setSent("no");
+        setError(err instanceof Error ? err.message : String(err));
+      },
+    );
+  };
+  // The list behind it has keys of its own.
+  const onKeyDown = (e: KeyboardEvent) => {
+    e.stopPropagation();
+    if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+      e.preventDefault();
+      send();
+    }
+  };
+
+  const title = `Merge !${pull.id} into ${pull.target}?`;
+  const approved = pull.reviewers.filter((r) => r.vote > 0).map((r) => r.name);
+  const tasks = "error" in pull.about ? [] : pull.about.workItems.map((w) => `#${w.id}`);
+  return (
+    <Dialog open onOpenChange={(next) => !next && !busy && onClose()}>
+      <DialogBackdrop className="kd-scrim" />
+      <DialogContent className="kd-sheet kd-merge" aria-label={title} onKeyDown={onKeyDown}>
+        <header className="kd-sheet-bar">
+          <h2 className="kd-sheet-title">{title}</h2>
+          <Button variant="quiet" kbd="Esc" disabled={busy} onClick={onClose}>
+            Close
+          </Button>
+        </header>
+        <div className="kd-sheet-body">
+          <p className="kd-merge-title">{pull.title}</p>
+          {sent === "merging" ? (
+            <p className="kd-sheet-note" role="status">
+              Azure DevOps has taken the merge and is still merging. !{pull.id} leaves the list when it is done.
+            </p>
+          ) : (
+            <>
+              <ul className="kd-merge-lines">
+                {approved.length > 0 && (
+                  <li>
+                    <StatusRing state="done" size={14} />
+                    {listed(approved)} approved
+                  </li>
+                )}
+                {"build" in pull.checks && pull.checks.build === "passed" && (
+                  <li>
+                    <Check size={14} aria-hidden="true" />
+                    Build passed
+                  </li>
+                )}
+              </ul>
+              <div className="kd-merge-lines">
+                <Choice on={squash} set={setSquash} busy={busy}>
+                  Squash into one commit
+                </Choice>
+                <Choice on={deleteBranch} set={setDeleteBranch} busy={busy}>
+                  Delete the branch {pull.source}
+                </Choice>
+                {tasks.length > 0 && (
+                  <Choice on={closeTasks} set={setCloseTasks} busy={busy}>
+                    Also close {tasks.length === 1 ? "task" : "tasks"} {listed(tasks)}
+                  </Choice>
+                )}
+              </div>
+              <p className="kd-sheet-note">This changes {pull.target} in Azure DevOps, and everyone sees it.</p>
+              {error && (
+                <p className="kd-sheet-note kd-sheet-error" role="alert">
+                  {error}
+                </p>
+              )}
+            </>
+          )}
+        </div>
+        {sent !== "merging" && (
+          <footer className="kd-sheet-actions">
+            <Button variant="secondary" kbd="Esc" disabled={busy} onClick={onClose}>
+              Not now
+            </Button>
+            <Button variant="primary" kbd={modKey(isMac(), "↵")} disabled={busy} onClick={send}>
+              {busy ? "Merging…" : `Merge into ${pull.target}`}
+            </Button>
+          </footer>
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function Choice(props: { on: boolean; set: (on: boolean) => void; busy: boolean; children: ReactNode }) {
+  const { on, set, busy, children } = props;
+  return (
+    <label className="kd-merge-choice">
+      <input type="checkbox" checked={on} disabled={busy} onChange={(e) => set(e.target.checked)} />
+      <span>{children}</span>
+    </label>
+  );
+}
