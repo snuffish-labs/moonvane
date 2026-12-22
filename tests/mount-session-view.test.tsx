@@ -382,6 +382,13 @@ describe("the mounted session view's stage", () => {
     expect(stage()).toBeNull();
   };
 
+  it("leaves the chat more than half of the view, as the boards do", async () => {
+    const { hub } = await mount();
+    open(hub, "notes", false);
+    const view = stage()?.closest<HTMLElement>(".kd-session-view");
+    expect(Number.parseInt(view?.style.getPropertyValue("--kd-stage-width") ?? "", 10)).toBeLessThan(50);
+  });
+
   it("comes back from Show stage, which shows only while the stage is hidden", async () => {
     const { hub } = await mount();
     const show = () => screen.queryByRole("button", { name: "Show stage" });

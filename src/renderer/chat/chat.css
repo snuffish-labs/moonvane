@@ -461,9 +461,6 @@
 .kd-working-time {
   font-variant-numeric: tabular-nums;
 }
-.kd-working-stop {
-  margin-left: auto;
-}
 /* Approval and trust cards in the chat: the command or folder, a note, then the answers at the right. */
 .kd-card-detail {
   max-height: var(--output-h);
@@ -473,6 +470,7 @@
   border-radius: var(--radius-1);
   background: var(--surface);
   font: 400 var(--text-sm) / var(--leading-sm) var(--font-mono);
+  font-variant-ligatures: none;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }

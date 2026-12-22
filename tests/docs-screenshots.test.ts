@@ -9,6 +9,7 @@ const PICTURES = [
   ["home", "compare/build/First"],
   ["needs-you", "compare/build/C-queue"],
   ["new-session", "compare/build/C-new"],
+  ["chat", "compare/build/CT-open"],
   ["review", "compare/build/V-Review"],
   ["pr-inbox", "compare/build/V-PRs"],
   ["pr-review", "compare/build/PRD-Session"],

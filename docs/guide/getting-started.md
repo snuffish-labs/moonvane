@@ -59,15 +59,25 @@ A session started without a first message, as from the New session sheet, opens 
 folder. Press one of the three starters to fill the message box, **Continue** to go on with the folder's last session, or
 **Review** to see the files you haven't committed. The last two show only when there is something to go on with.
 
-A row for the session appears under `WORKSPACES` in the sidebar, and its chat opens across the window. Claude shows what
-can be shown, such as a list, a comparison or a diagram, as a surface: the stage opens beside the chat, which keeps the
-takeaway. **Hide stage** closes it, and **Show stage** over the chat opens it
-again. The status bar at the bottom says what the session is doing. Click it,
-or press Space then E, to see what it said before. Right-click a code block in Claude's reply for **Copy**, **Wrap**
-and **Open**, the same as the buttons on its header. Point at one of your own messages, or right-click it, for
-**Rewind to here** and **Copy**; the copy says "Copied" under the message, or why it failed. A rewind takes that message and all after it out of the chat, and puts its text back in the message
-box. The surfaces on the stage go back to how they were before that message. The files Claude changed stay as they are, and the whole conversation stays in History. While Claude's agents run, right-click the strip
-above the message box, or an agent in the panel it opens, for **Open** and **Stop**.
+A row for the session appears under `WORKSPACES` in the sidebar, and its chat opens across the window.
+
+![A session with a chat and a surface: your messages at the left with how each turn went, two older turns folded to a row, what Claude changed and ran over its answer, and the surface on the stage](images/chat.png#gh-dark-mode-only)
+![A session with a chat and a surface: your messages at the left with how each turn went, two older turns folded to a row, what Claude changed and ran over its answer, and the surface on the stage](images/chat-latte.png#gh-light-mode-only)
+
+What is yours stands at the left: your message, and under it whether Claude is working, waits for you or is done. What
+Claude did stands at the right: the result, the files it changed and the commands it ran, then its answer. **All steps,
+in order** opens every step. When you send the next message, the turn before it folds to one row; click the row to open
+it again.
+
+Claude shows what can be shown, such as a list, a comparison or a diagram, as a surface: the stage opens beside the
+chat, which keeps the takeaway. **Hide stage** closes it, and **Show stage** over the chat opens it again. The status
+bar at the bottom says what the session is doing. Click it, or press Space then E, to see what it said before.
+Right-click a code block in Claude's reply for **Copy**, **Wrap** and **Open**, the same as the buttons on its header.
+Point at one of your own messages, or right-click it, for **Rewind to here** and **Copy**; the copy says "Copied"
+under the message, or why it failed. A rewind takes that message and all after it out of the chat, and puts its text
+back in the message box. The surfaces on the stage go back to how they were before that message. The files Claude
+changed stay as they are, and the whole conversation stays in History. Right-click an agent under **Asked** in the
+chat, or in the panel that ⇧⌘A opens, for **Open** and, while it runs, **Stop**.
 
 ## 4. Answer from Needs you
 

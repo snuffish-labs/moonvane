@@ -2,15 +2,20 @@ import { mkdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import type { InboxPull, PullIteration } from "@moonvane/azure-devops/protocol";
 import type { FileDiff } from "@moonvane/core";
+import type { Card } from "@moonvane/core/protocol";
+import { extractSurfaceSummary, parseAndValidateSurface } from "@moonvane/dsl";
 import { type Browser, chromium, type Page } from "playwright-core";
 import { preview } from "vite";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import type { Waiting } from "../../src/cards.js";
 import type { WrittenHandoff } from "../../src/handoffs.js";
 import type { PastSession } from "../../src/ipc.js";
+import type { PhaseDone } from "../../src/phase-checks.js";
 import type { PastPlan } from "../../src/plans.js";
+import { SURFACE_EVENTS } from "../../src/renderer/session/surface-store.js";
 import type { SessionInfo } from "../../src/sessions.js";
 import { type BridgeData, installBridge } from "./bridge.js";
-import { cartFolder, cartHello, endedHello, scrolledHello, yoursHello } from "./cart.js";
+import { cartFolder, cartHello, phaseHello as cartPhaseHello, endedHello, scrolledHello, yoursHello } from "./cart.js";
 import { settingsStub } from "./settings-bridge.js";
 
 /**
@@ -77,6 +82,40 @@ const sessions: SessionInfo[] = [
 
 /** The empty-state boards' one quiet session, Account header. */
 const quiet: SessionInfo[] = sessions.filter((s) => s.title === "Account header").map((s) => ({ ...s, id: "1" }));
+
+/** The CT boards' panel, drawn from the parts a surface has: what a receipt was, and is. */
+const receiptsSurface =
+  parseAndValidateSurface(`surface "receipt" title="Receipt, before and after" slot=stage wait=true {
+  recommend "after" confidence=high why="The lines add up to what the card was charged." cost="Two lines each give up one öre."
+  options layout=columns {
+    option "before" title="Before" {
+      text "Ethiopia, 250 g: 79.98"
+      text "Total: 279.92"
+    }
+    option "after" title="After" {
+      text "Ethiopia, 250 g: 79.97"
+      text "Total: 279.90"
+    }
+  }
+}`).surface;
+if (!receiptsSurface) throw new Error("The CT boards' surface doesn't parse");
+const receipts = {
+  type: "chunk",
+  chunk: {
+    type: "CUSTOM",
+    name: SURFACE_EVENTS.OPEN,
+    timestamp: now,
+    value: {
+      id: "receipt",
+      rev: 1,
+      surface: receiptsSurface,
+      summary: extractSurfaceSummary(receiptsSurface),
+      data: {},
+      asker: { kind: "main" },
+      openedAt: now,
+    },
+  },
+};
 
 /** The CT boards' sessions: the one whose chat they draw first. */
 const cartSessions: SessionInfo[] = [
@@ -1543,6 +1582,19 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
     },
   },
   {
+    board: "CT-open",
+    keys: ["Meta+1"],
+    open: (p) => p.getByRole("region", { name: "Surface stage" }).getByText("279.92").first().waitFor(),
+    data: {
+      past,
+      sessions: cartSessions,
+      waiting: [],
+      inbox: { state: "signed-out" },
+      diffs: [],
+      said: { "1": [cartHello(now, false), receipts] },
+    },
+  },
+  {
     board: "V-Review",
     // Account header, the board's session, then its Review tab.
     keys: ["Meta+3", "Meta+Shift+r"],
@@ -1618,15 +1670,15 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
 ];
 
 /** The board's render and the build's shot side by side, labelled, drawn by the browser so it needs no image tool. */
-async function sideBySide(page: Page, title: string, board: Buffer, build: Buffer, path: string) {
+async function sideBySide(page: Page, title: string, board: Buffer, build: Buffer, path: string, width = 1440) {
   const img = (png: Buffer) => `data:image/png;base64,${png.toString("base64")}`;
-  await page.setViewportSize({ width: 2 * 1440 + 24, height: 900 + 56 });
+  await page.setViewportSize({ width: 2 * width + 24, height: 900 + 56 });
   await page.setContent(`<body style="margin:0;background:#333;color:#fff;font:600 24px system-ui">
     <div style="display:flex;gap:24px">
       <figure style="margin:0"><figcaption style="padding:12px">MOCKUP · ${title}</figcaption>
-        <img src="${img(board)}" width="1440" height="900"></figure>
+        <img src="${img(board)}" width="${width}" height="900"></figure>
       <figure style="margin:0"><figcaption style="padding:12px">BUILD · ${title}</figcaption>
-        <img src="${img(build)}" width="1440" height="900"></figure>
+        <img src="${img(build)}" width="${width}" height="900"></figure>
     </div></body>`);
   await page.screenshot({ path });
 }
@@ -1745,9 +1797,83 @@ describe("the empty session beside its board", () => {
   );
 });
 
+const receiptsQuestion: Card = {
+  id: "c",
+  kind: "question",
+  questions: [
+    {
+      question: "What should happen to receipts you already sent?",
+      header: "Old receipts",
+      multiSelect: false,
+      options: [
+        { label: "Leave them", description: "They keep the amounts the customer saw." },
+        { label: "Correct on resend", description: "Sending one again uses the new rounding." },
+        { label: "Correct them all", description: "A script rewrites 1,204 stored receipts." },
+      ],
+    },
+  ],
+};
+const buildApproval: Card = {
+  id: "c",
+  kind: "approval",
+  tool: "Bash",
+  detail: "rm -rf .next && npm run build",
+  rule: "Bash(npm run build:*)",
+};
+const receiptsDone: PhaseDone = {
+  phase: 2,
+  name: "Receipts",
+  file: "docs/plan.md",
+  ticked: true,
+  tests: { command: "npm test", passed: true, count: 212, at: now - 60_000 },
+  uncommitted: 0,
+  pull: { number: 48, url: "https://github.com/acme/shop/pull/48" },
+  tokens: 612_000,
+};
+interface ChatState {
+  state: string;
+  said: unknown;
+  open: (page: Page) => Promise<void>;
+  waiting?: Waiting[];
+  phasesDone?: Record<string, PhaseDone>;
+}
+
 // These boards are the chat alone, 700 wide, Mocha beside Latte. The narrow build has no board of its own.
 describe("the chat's states beside their boards", () => {
   it.each([
+    {
+      state: "working",
+      said: cartHello(now, true),
+      open: (p: Page) => p.getByRole("button", { name: /^Stop ?Esc/ }).waitFor(),
+    },
+    {
+      state: "question",
+      said: { ...cartHello(now, true), cards: [receiptsQuestion] },
+      waiting: [{ sessionId: "1", since: now - 2 * 60_000, card: receiptsQuestion }],
+      open: (p: Page) => p.getByText("Claude has a question").first().waitFor(),
+    },
+    {
+      state: "approval",
+      said: { ...cartHello(now, true), cards: [buildApproval] },
+      waiting: [{ sessionId: "1", since: now - 5 * 60_000, card: buildApproval }],
+      open: (p: Page) => p.getByText("Approve Bash?").first().waitFor(),
+    },
+    {
+      state: "queued",
+      said: cartHello(now, true),
+      open: async (p: Page) => {
+        const box = p.getByRole("textbox", { name: "Message Claude" });
+        await box.fill("Check gift cards too, they skip the cart.");
+        await box.press("Enter");
+        await p.getByRole("button", { name: "Send now" }).waitFor();
+      },
+    },
+    {
+      state: "phase",
+      said: cartPhaseHello(now),
+      phasesDone: { "1": receiptsDone },
+      open: (p: Page) => p.getByRole("button", { name: /^Write the handoff/ }).waitFor(),
+    },
     { state: "error", said: endedHello(now, "error"), open: (p: Page) => p.getByText("Ended with an error").waitFor() },
     { state: "stopped", said: endedHello(now, "stopped"), open: (p: Page) => p.getByText("You stopped it").waitFor() },
     {
@@ -1763,9 +1889,9 @@ describe("the chat's states beside their boards", () => {
         await p.getByRole("button", { name: "Jump to latest" }).waitFor();
       },
     },
-  ])(
+  ] as ChatState[])(
     "writes CT-state-$state",
-    async ({ state, said, open }) => {
+    async ({ state, said, open, waiting = [], phasesDone = {} }) => {
       const page = await browser.newPage({
         // The boards write the time as 16:44.
         locale: "en-GB",
@@ -1778,7 +1904,8 @@ describe("the chat's states beside their boards", () => {
       const data: BridgeData = {
         past,
         sessions: cartSessions,
-        waiting: [],
+        waiting,
+        phasesDone,
         inbox: { state: "signed-out" },
         diffs: [],
         said: { "1": [said] },
@@ -1881,6 +2008,38 @@ describe("the narrow review beside its board", () => {
     await page.close();
     expect(errors).toEqual([]);
   }, 60_000);
+});
+
+describe("the chat in a narrow window beside its board", () => {
+  it.each([
+    ["mocha", "dark"],
+    ["latte", "light"],
+  ] as const)(
+    "writes CT-narrow in %s",
+    async (mode, colorScheme) => {
+      const wide = BOARDS.find((b) => b.board === "CT-open");
+      if (!wide) throw new Error("No CT-open board to take the chat's data from");
+      const page = await browser.newPage({
+        viewport: { width: 900, height: 900 },
+        colorScheme,
+        reducedMotion: "reduce",
+        userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)",
+      });
+      const errors: string[] = [];
+      page.on("pageerror", (e) => errors.push(e.message));
+      await page.addInitScript(installBridge, wide.data);
+      await page.goto(url);
+      await page.evaluate("document.fonts.ready");
+      for (const key of wide.keys) await page.keyboard.press(key);
+      await wide.open(page);
+      const build = await page.screenshot();
+      const render = readFileSync(resolve(boards, `CT-narrow-${mode}.png`));
+      await sideBySide(page, `CT-narrow · ${mode}`, render, build, resolve(out, `CT-narrow-${mode}.png`), 900);
+      await page.close();
+      expect(errors).toEqual([]);
+    },
+    60_000,
+  );
 });
 
 describe("the Settings boards beside the build", () => {

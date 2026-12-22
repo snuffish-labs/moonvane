@@ -1000,7 +1000,7 @@ Two sides* ([decision 0046](../decisions/0046-chat-in-two-sides.md)); tracking i
 - ✓ **CT11.** The motion
   ([#947](https://github.com/snuffish-labs/moonvane/issues/947)).
 
-- **CT12.** The whole chat against its boards, and new pictures in the guide
+- ✓ **CT12.** The whole chat against its boards, and new pictures in the guide
   ([#948](https://github.com/snuffish-labs/moonvane/issues/948)).
 
 ## Azure DevOps out of main
