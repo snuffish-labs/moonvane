@@ -14,7 +14,7 @@ import {
   signInOf,
   viewedMarkOf,
 } from "@moonvane/azure-devops";
-import type { Inbox, InboxPull, SprintRead } from "@moonvane/azure-devops/protocol";
+import type { Inbox, InboxPull, NamedRepo, SprintRead } from "@moonvane/azure-devops/protocol";
 import { type AnswerMsg, answerMsgOf, type SurfaceReplyMsg, surfaceReplyMsgOf } from "@moonvane/core/protocol";
 import type { ErrorBannerQueue } from "../app/error-banner.js";
 import type { Log } from "../app/log.js";
@@ -489,7 +489,7 @@ export interface ServeSettingsDeps<HandleEvent> {
     | "checkRepoKey"
     | "setRepoCheckout"
   >;
-  syncedPulls: () => InboxPull[];
+  repositories: () => NamedRepo[];
   revealLogs: () => void;
   showAbout: () => void;
   writeDiagnostics: () => Promise<void>;
@@ -502,7 +502,7 @@ export function serveSettings<HandleEvent>(deps: ServeSettingsDeps<HandleEvent>)
     ipcMain,
     fromSettings,
     settingsStore,
-    syncedPulls: getSyncedPulls,
+    repositories,
     revealLogs,
     showAbout,
     writeDiagnostics,
@@ -543,7 +543,7 @@ export function serveSettings<HandleEvent>(deps: ServeSettingsDeps<HandleEvent>)
   });
   ipcMain.handle("settings:repos", (e) => {
     if (!fromSettings(e)) throw new Error("settings:repos is only for the Settings window");
-    return inboxRepos(getSyncedPulls());
+    return inboxRepos(repositories());
   });
   ipcMain.handle("settings:set", (e, key: unknown, value: unknown) => {
     if (!fromSettings(e)) throw new Error("settings:set is only for the Settings window");

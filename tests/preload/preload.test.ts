@@ -164,6 +164,13 @@ describe("preload subscribe helpers", () => {
         b.work.onChange(fn as never, onError),
     },
     {
+      name: "builds.onChange",
+      pushChannel: "builds:changed",
+      getChannel: "builds:get",
+      start: (b: MoonVaneBridge, fn: (v: unknown) => void, onError: (err: Error) => void) =>
+        b.builds.onChange(fn as never, onError),
+    },
+    {
       name: "discussions.onChange",
       pushChannel: "discussions:changed",
       getChannel: "discussions:get",

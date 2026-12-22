@@ -42,6 +42,7 @@ import "./usage/usage.css";
 import "./session-menu/session-menu.css";
 import "./handoff/handoff.css";
 import type {
+  Builds,
   Discussion,
   Discussions,
   Inbox,
@@ -54,7 +55,7 @@ import type { PhaseNext, WrittenHandoff } from "../main/plans/handoffs.js";
 import type { PlanView } from "../main/plans/plans.js";
 import type { ReviewPull, SessionInfo, SessionItem } from "../main/sessions/sessions.js";
 import type { SetupCheck } from "../main/sessions/setup-checks.js";
-import { newMentions, type PastAsk, type Waiting } from "../shared/cards.js";
+import { buildsTrouble, newMentions, type PastAsk, type Waiting, waitingBuilds } from "../shared/cards.js";
 import type { PastDecision } from "../shared/ipc.js";
 import { DEFAULT_KEY_MAP, type KeyMap, type VimKeys } from "../shared/key-map.js";
 import { DEFAULT_SETTINGS, type QueueOrder, vimOf } from "../shared/settings.js";
@@ -292,6 +293,16 @@ function useDiscussions(onError: (message: string) => void): Discussions {
     [onError],
   );
   return discussions;
+}
+
+/** The failed builds on your branches (plan DO17), which main pushes again after each read and as Claude explains them. */
+function useBuilds(onError: (message: string) => void): Builds {
+  const [builds, setBuilds] = useState<Builds>({ state: "syncing" });
+  useEffect(
+    () => bridge().builds.onChange(setBuilds, (err) => onError(`Couldn't read your failed builds: ${err.message}`)),
+    [onError],
+  );
+  return builds;
 }
 
 /** New reviewer comments on your own pull requests (plan M6, YP8), which main pushes again after each sync. */
@@ -1341,6 +1352,8 @@ function App({ views }: { views: SessionViews }) {
   const vim = useVimKeys(setNotice);
   useWorkingSpinner(setNotice);
   const mentions = newMentions(discussions);
+  const buildsRead = useBuilds(setNotice);
+  const builds = waitingBuilds(buildsRead);
   const setAside = ({ organization, id, comment }: Discussion, aside: boolean) =>
     void bridge()
       .discussions.setAside({ organization, id, comment: comment.id, aside })
@@ -1397,7 +1410,7 @@ function App({ views }: { views: SessionViews }) {
   // From another app (⌥⌘J) the card open in Needs you hasn't been seen since, so it is where the window lands.
   // A card named from outside (the menu bar) opens itself while it waits.
   const next = (fromElsewhere = false, cardId: string | null = null) => {
-    const entries = entriesOf(queue.waiting, mentions);
+    const entries = entriesOf(queue.waiting, mentions, builds);
     const named = entries.find((w) => w.card.id === cardId);
     const to = fromElsewhere
       ? (named ?? landingCard(entries, filter, openCard))
@@ -1633,7 +1646,7 @@ function App({ views }: { views: SessionViews }) {
     <Window
       mac={mac}
       rows={rows}
-      waiting={queue.waiting.length + pushes.length + mentions.length + comments.length}
+      waiting={queue.waiting.length + pushes.length + mentions.length + builds.length + comments.length}
       pulls={pullsCount(inbox)}
       work={workCount(work)}
       workStatus={workSays.status}
@@ -1789,6 +1802,8 @@ function App({ views }: { views: SessionViews }) {
         <NeedsYou
           pushes={pushes}
           mentions={mentions}
+          builds={builds}
+          buildsTrouble={buildsTrouble(buildsRead)}
           onNotNow={(d) => setAside(d, true)}
           onOpenItem={(d) => {
             setWorkAt((was) => ({ ...was, tab: "threads", thread: threadKey(d) }));

@@ -1,15 +1,17 @@
 // MoonVane: OS alerts, Dock badge and icon state, quiet hours, and Status ring entries for Needs you (cards and
 // reviewer PR comments). No Electron import here: main injects a narrow OS adapter so Vitest drives it directly.
 
-import type { Discussion, NewComment } from "@moonvane/azure-devops/protocol";
+import type { Builds, Discussion, ExplainedBuild, NewComment } from "@moonvane/azure-devops/protocol";
 import type { AnswerMsg, SurfaceReplyMsg } from "@moonvane/core/protocol";
 import {
   type Ask,
+  buildId,
   mentionId,
   pushWords,
   quickSurfaceReply,
   type Waiting,
   type WaitingPush,
+  waitingBuilds,
 } from "../../shared/cards.js";
 import type { DockIcon, QuietHours, Settings } from "../../shared/settings.js";
 import type { SessionInfo } from "../sessions/sessions.js";
@@ -105,11 +107,12 @@ export function answerFor(card: Ask, index: number): AnswerMsg | SurfaceReplyMsg
   return null;
 }
 
-/** One item in the menu-bar menu: a card (with one-click answers), a push to a review, a mention or a new reviewer PR comment. */
+/** One item in the menu-bar menu: a card (with one-click answers), a push to a review, a mention, a failed build or a new reviewer PR comment. */
 export type TrayEntry =
   | { kind: "card"; sessionId: string; cardId: string; label: string; answers: string[] }
   | { kind: "push"; sessionId: string; label: string }
   | { kind: "mention"; cardId: string; label: string }
+  | { kind: "build"; cardId: string; label: string }
   | { kind: "comment"; label: string };
 
 /** What a card asks, in its own words: Allow is never a click away from a command the menu doesn't show. */
@@ -124,13 +127,14 @@ function asksIn(card: Ask): string | undefined {
 
 /**
  * The menu-bar menu's items, oldest first: waiting cards (with one-click answers where one press suffices) followed
- * by pushes to the pull requests you review, mentions on work items and new reviewer comments on your own, so the menu never says "Nothing
- * needs you" while the badge counts them.
+ * by pushes to the pull requests you review, mentions on work items, failed builds on your branches and new
+ * reviewer comments on your own, so the menu never says "Nothing needs you" while the badge counts them.
  */
 function trayEntries(
   waiting: readonly Waiting[],
   pushes: readonly WaitingPush[],
   mentions: readonly Discussion[],
+  builds: readonly ExplainedBuild[],
   comments: readonly NewComment[],
   sessionName: (id: string) => string,
 ): TrayEntry[] {
@@ -159,7 +163,12 @@ function trayEntries(
     cardId: mentionId(d),
     label: `#${d.id} · ${d.comment.author.name}: ${cut(d.comment.text, 60)}`,
   }));
-  return [...cards, ...reviews, ...said, ...prComments];
+  const failed: TrayEntry[] = builds.map((b) => ({
+    kind: "build",
+    cardId: buildId(b),
+    label: `${b.branch}: ${b.pipeline} failed`,
+  }));
+  return [...cards, ...reviews, ...said, ...failed, ...prComments];
 }
 
 type DockState = "idle" | "waiting" | "working" | "done";
@@ -243,7 +252,7 @@ const commentKey = (c: NewComment) => `comment:${c.organization}/${c.repositoryI
 const pushKey = (p: WaitingPush) => `push:${p.sessionId}\0${p.push.iteration}`;
 
 /**
- * Turns Needs you's cards, pushes to reviews, mentions, reviewer PR comments and session turns into OS notifications, the Dock
+ * Turns Needs you's cards, pushes to reviews, mentions, failed builds, reviewer PR comments and session turns into OS notifications, the Dock
  * badge and icon, the Dock bounce, the chime and the Status ring menu. Keeps a single waiting count and one notices map
  * across them all, so notices close whenever their card leaves or enters the outbox, their review is opened, their PR
  * is seen, the main window focuses, or the app quits.
@@ -252,6 +261,11 @@ export class Alerts {
   private waiting: readonly Waiting[] = [];
   private comments: readonly NewComment[] = [];
   private mentions: readonly Discussion[] = [];
+  private builds: readonly ExplainedBuild[] = [];
+  /** When your builds were first read since MoonVane started or you signed in: what failed before is no news. */
+  private buildsFrom: string | null = null;
+  /** The failed builds told of, as one that couldn't be read once comes back in the next read. */
+  private readonly toldBuilds = new Set<string>();
   private pushes: readonly WaitingPush[] = [];
   /** The sessions as last heard of: a push one is brought back with at launch is no news. */
   private known: ReadonlySet<string> = new Set();
@@ -263,20 +277,20 @@ export class Alerts {
   constructor(private host: AlertsHost) {}
 
   /**
-   * Everything Needs you holds: the cards, the pushes to reviews, the mentions on work items and the new comments on
-   * your own pull requests.
+   * Everything Needs you holds: the cards, the pushes to reviews, the mentions on work items, the failed builds on
+   * your branches and the new comments on your own pull requests.
    */
   get waitingCount(): number {
     return this.waiting.length + this.besideCards;
   }
 
   private get besideCards(): number {
-    return this.pushes.length + this.mentions.length + this.comments.length;
+    return this.pushes.length + this.mentions.length + this.builds.length + this.comments.length;
   }
 
-  /** A mention can wait for days, so one never keeps the Dock from bouncing for something else. */
-  private get onlyMentions(): boolean {
-    return this.waitingCount === this.mentions.length;
+  /** A mention or a failed build can wait for days, so one never keeps the Dock from bouncing for something else. */
+  private get onlyDevOps(): boolean {
+    return this.waitingCount === this.mentions.length + this.builds.length;
   }
 
   /** Shows a card notification while the window is out of sight; its buttons answer where one press can. */
@@ -312,7 +326,7 @@ export class Alerts {
    * and alerts for each comment a sync just added (bouncing once on a 0 -> >0 transition).
    */
   onCommentsChanged(comments: readonly NewComment[], added: readonly NewComment[]): void {
-    const wasEmpty = this.onlyMentions;
+    const wasEmpty = this.onlyDevOps;
     this.comments = comments;
     this.keepNotices("comment:", new Set(comments.map(commentKey)));
     this.syncChrome();
@@ -338,6 +352,25 @@ export class Alerts {
     }));
   }
 
+  /** Applies a read of the failed builds on your branches, and alerts for each that failed since the first one. */
+  onBuildsChanged(read: Builds): void {
+    const wasEmpty = this.waitingCount === 0;
+    if (read.state === "signed-out") this.buildsFrom = null;
+    else if (read.state === "synced") this.buildsFrom ??= read.at;
+    const from = Date.parse(this.buildsFrom ?? "");
+    this.builds = waitingBuilds(read);
+    const added = this.builds.filter((b) => Date.parse(b.finished) > from && !this.toldBuilds.has(buildId(b)));
+    for (const b of added) this.toldBuilds.add(buildId(b));
+    this.keepNotices("build:", new Set(this.builds.map(buildId)));
+    this.syncChrome();
+    this.tell(wasEmpty, added, (b) => ({
+      key: buildId(b),
+      title: `The build on ${cut(b.branch, 60)} failed`,
+      body: b.step && "name" in b.step ? `${b.pipeline}: ${b.step.name}` : b.pipeline,
+      onClick: () => this.host.jumpTo(buildId(b)),
+    }));
+  }
+
   /** A session's turn started or ended, for the Dock icon. */
   onTurn(sessionId: string, started: boolean): void {
     if (started) this.working.add(sessionId);
@@ -354,7 +387,7 @@ export class Alerts {
     for (const id of [...this.working]) {
       if (!list.some((s) => s.id === id && s.state === "running")) this.working.delete(id);
     }
-    const wasEmpty = this.onlyMentions;
+    const wasEmpty = this.onlyDevOps;
     const before = new Set(this.pushes.map(pushKey));
     this.pushes = list.flatMap((s) =>
       s.push ? [{ sessionId: s.id, name: this.host.sessionName(s.id), push: s.push }] : [],
@@ -400,7 +433,9 @@ export class Alerts {
   refreshTray(): void {
     this.host.updateTray(
       this.waitingCount,
-      trayEntries(this.waiting, this.pushes, this.mentions, this.comments, (id) => this.host.sessionName(id)),
+      trayEntries(this.waiting, this.pushes, this.mentions, this.builds, this.comments, (id) =>
+        this.host.sessionName(id),
+      ),
     );
   }
 

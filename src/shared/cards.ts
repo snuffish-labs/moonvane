@@ -1,7 +1,14 @@
 // MoonVane: the shared, browser-safe card and Needs you data types and `summaryOf`. Main, the renderer, the answer
 // panel and IPC all import these without pulling Node or Electron into the browser bundle.
 
-import type { Discussion, Discussions, ReviewPush } from "@moonvane/azure-devops/protocol";
+import type {
+  Builds,
+  Discussion,
+  Discussions,
+  ExplainedBuild,
+  FailedBuild,
+  ReviewPush,
+} from "@moonvane/azure-devops/protocol";
 import type { Card, WaitingScreen, WaitingSurface } from "@moonvane/core/protocol";
 
 /** A vc screen waiting for the user's pick, as Needs you holds it beside the cards. */
@@ -65,6 +72,19 @@ export const newMentions = (read: Discussions): Discussion[] =>
 
 /** A mention's id among Needs you's cards, by which a notice, the menu bar or the panel opens it. */
 export const mentionId = (d: Discussion) => `mention:${d.organization}/${d.id}/${d.comment.id}`;
+
+/** The failed builds on your branches that Needs you lists (plan DO17): each until a later one passes. */
+export const waitingBuilds = (read: Builds): ExplainedBuild[] => (read.state === "synced" ? read.items : []);
+
+/** Why failed builds of yours may be missing from Needs you, or null when they all came. */
+export function buildsTrouble(read: Builds): string | null {
+  if (read.state === "failed") return read.error;
+  if (read.state !== "synced") return null;
+  return read.error ?? read.failures[0]?.error ?? null;
+}
+
+/** A failed build's id among Needs you's cards; its failed jobs can run again under the same number. */
+export const buildId = (b: FailedBuild) => `build:${b.organization}/${b.project}/${b.id}/${b.finished}`;
 
 /** A push to the pull request a review session is for, which waits for you to open the session. */
 export type WaitingPush = { sessionId: string; name: string; push: ReviewPush };

@@ -1,6 +1,13 @@
 import { mkdirSync } from "node:fs";
 import { resolve } from "node:path";
-import type { Discussion, Discussions, ItemComment, Work, WorkItemPerson } from "@moonvane/azure-devops/protocol";
+import type {
+  Builds,
+  Discussion,
+  Discussions,
+  ItemComment,
+  Work,
+  WorkItemPerson,
+} from "@moonvane/azure-devops/protocol";
 import axe from "axe-core";
 import { type Browser, chromium } from "playwright-core";
 import { preview } from "vite";
@@ -8,7 +15,7 @@ import { afterAll, beforeAll, expect, it } from "vitest";
 import { type BridgeData, installBridge, windowReady } from "./bridge.js";
 
 /**
- * Opens Needs you with the new mentions of the DevOps mockups (board needs-you) in the built window, screenshots it to
+ * Opens Needs you with the new mentions and a failed build of the DevOps mockups (boards needs-you, needs-you-build) in the built window, screenshots it to
  * dist/screenshots and runs axe over it.
  */
 const root = resolve(import.meta.dirname, "..", "..");
@@ -98,6 +105,49 @@ const read = {
 const work: Work = { state: "synced", items: [], ...read, failures: [] };
 const discussions = (items: Discussion[]): Discussions => ({ state: "synced", items, ...read, failures: [] });
 
+/** Of board needs-you-build. */
+const builds: Builds = {
+  state: "synced",
+  ...read,
+  failures: [],
+  items: [
+    {
+      ...{
+        organization: "shop",
+        project: "Payments",
+        repositoryId: "r1",
+        repository: "api",
+        id: 5,
+        pipeline: "refunds",
+        pull: 1468,
+      },
+      branch: "feature/9052-mask-logs",
+      commit: "a".repeat(40),
+      finished: new Date(now - HOUR / 2).toISOString(),
+      url: "https://dev.azure.com/shop/Payments/_build/results?buildId=5",
+      step: {
+        name: "npm test",
+        log: [
+          "$ npm test -- log-scan",
+          "✗ no log line holds card digits",
+          '  refundWebhook.ts:88  "refund for card 455701…"',
+          "41 passed, 1 failed",
+          "##[error]Process completed with exit code 1.",
+        ].join("\n"),
+        cut: true,
+        page: "&view=logs",
+      },
+      cause: {
+        state: "read",
+        cause: {
+          title: "a test found card digits in the log",
+          why: "The webhook’s error path logs the whole answer from the card provider. Your mask is only on the normal path.",
+        },
+      },
+    },
+  ],
+};
+
 it.each([
   ["mocha", "dark"],
   ["latte", "light"],
@@ -116,6 +166,7 @@ it.each([
       inbox: { state: "signed-out" },
       work,
       discussions: discussions(THREADS),
+      builds,
       diffs: [],
     } satisfies BridgeData);
     await window.goto(url);
@@ -127,8 +178,22 @@ it.each([
       await window.setViewportSize({ width, height: 900 });
       await window.screenshot({ path: resolve(shots, `needs-you-mentions-${width}-${mode}.png`) });
     }
-    const results = (await window.evaluate("axe.run(document)")) as axe.AxeResults;
-    expect(results.violations.filter((v) => v.impact === "serious" || v.impact === "critical")).toEqual([]);
+    const clean = async () => {
+      const results = (await window.evaluate("axe.run(document)")) as axe.AxeResults;
+      expect(results.violations.filter((v) => v.impact === "serious" || v.impact === "critical")).toEqual([]);
+    };
+    await clean();
+    // A failed build stands after them.
+    for (let i = 0; i < THREADS.length; i++) await window.keyboard.press("j");
+    await window.getByRole("heading", { name: "The build failed: a test found card digits in the log" }).waitFor();
+    for (const width of [1440, 900]) {
+      await window.setViewportSize({ width, height: 900 });
+      await window.screenshot({ path: resolve(shots, `needs-you-build-${width}-${mode}.png`) });
+    }
+    await clean();
+    // Skip wraps to the first.
+    await window.keyboard.press("s");
+    await window.getByRole("heading", { name: /^Should the email/ }).waitFor();
     // ⌘J walks the mentions too, and ↵ opens the item with Threads behind it.
     await window.keyboard.press("Meta+j");
     await window.getByRole("heading", { name: /^Can I clean the logs/ }).waitFor();

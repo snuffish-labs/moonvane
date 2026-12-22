@@ -121,7 +121,7 @@ function harness(overrides: Partial<MainSettingsDeps> = {}) {
     onSettingsChanged,
     onQueueSettingsChanged,
     onReadSettingsChanged,
-    syncedPulls: () => [],
+    repositories: () => [],
     loginItem: {
       get: () => loginOpen,
       set: (open) => {
@@ -375,12 +375,12 @@ describe("MainSettings", () => {
       firstRead: null,
       toWorkThrough: null,
     };
-    const h = harness({ syncedPulls: () => [pull] });
+    const h = harness({ repositories: () => [pull] });
 
     // Unconfigured repo and unknown repo keys are rejected.
     expect(() => h.store.repoFileLink("contoso/r-web-shop", "app.ts", 1)).toThrow(/No local checkout is set/);
     expect(() => h.store.repoFileLink("toString", "app.ts", 1)).toThrow(/No local checkout is set/);
-    expect(() => h.store.checkRepoKey("contoso/unknown")).toThrow(/not a repository in the pull request inbox/);
+    expect(() => h.store.checkRepoKey("contoso/unknown")).toThrow(/not a repository of your pull requests/);
     await expect(h.store.setRepoCheckout("contoso/r-web-shop", "relative/path")).rejects.toThrow(
       /absolute folder path/,
     );

@@ -2,6 +2,7 @@
 // import nothing at run time, so the channel names are written in preload.cts and main.ts alike.
 
 import type {
+  Builds,
   Definitions,
   DevOpsSignIn,
   DevOpsState,
@@ -457,6 +458,7 @@ export type MoonVaneBridge = {
   sprint: SprintBridge;
   work: WorkBridge;
   discussions: DiscussionsBridge;
+  builds: BuildsBridge;
   items: ItemsBridge;
   search: SearchBridge;
   feedback: FeedbackBridge;
@@ -496,6 +498,12 @@ export type DiscussionsBridge = {
   readNow(): Promise<void>;
   /** Not now to a mention, or that taken back, kept in the profile only; `onChange` gives what waits then. */
   setAside(what: SetAside): Promise<void>;
+};
+
+/** The failed builds on your branches (plan DO17). */
+export type BuildsBridge = {
+  /** Calls `fn` with them now and after each read or cause found, `onError` if main can't be asked; returns an unsubscribe. */
+  onChange(fn: (builds: Builds) => void, onError: (err: Error) => void): () => void;
 };
 
 /** One work item's page in the main window (plan DO4). */

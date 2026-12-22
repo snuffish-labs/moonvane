@@ -56,12 +56,20 @@ list and walk it with J and K, then press ↵, to open its session. It keeps the
 | ⌥⌘J | The same from any app, when it is on in Settings › Keyboard |
 | / | Go to the filter chips: All, Questions, Approvals, Screens, DevOps |
 | ↵ | Open the card's session, or a mention's work item |
+| O | Open a failed build's log in Azure DevOps |
 
 ## Mentions on work items
 
 When someone mentions you in a work item's discussion in Azure DevOps, the mention stands after the cards. Press ↵ to open
 the item. It leaves the list once you have answered in Azure DevOps, or when you press X for **Not now**. Mentions from
 before you signed in to Azure DevOps are only in the **Threads** tab of [DevOps](see-your-work-in-azure-devops.md).
+
+## Failed builds on your branches
+
+When the latest build on one of your branches in Azure DevOps fails, it stands after the mentions. Claude reads the log of
+the step that failed and says what went wrong, with the lines around the error under it. Press O for the whole log. The
+build leaves the list once a later one passes. The Azure DevOps token needs Build (Read) for this, and Claude reads no log
+from a repository you keep from it in Settings › Accounts.
 
 ## Pushes to your reviews
 
@@ -70,6 +78,6 @@ how many of your threads the push answers. Click the row to open the session; th
 
 ## When the window is hidden
 
-A card, a push or a mention that arrives while you are elsewhere still reaches you: the Dock badge counts them, the Dock bounces
+A card, a push, a mention or a failed build that arrives while you are elsewhere still reaches you: the Dock badge counts them, the Dock bounces
 when the queue fills, and the menu-bar status ring shows that something waits. Settings › Needs you & alerts turns
 each of these on and off, and sets whether the bounce happens once or until you look.

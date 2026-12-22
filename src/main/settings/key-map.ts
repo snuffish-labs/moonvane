@@ -22,6 +22,7 @@ const HELD: Record<string, string> = {
   "?": "? (keyboard shortcuts)",
   s: "Needs you's S (skip) and vc's S (the screen sheet)",
   u: "Needs you's U (undo)",
+  o: "Needs you's O (a failed build's log)",
   "/": "Needs you's / (the filters)",
   r: "⇧R (the recommended option)",
   v: "Review's V (viewed)",

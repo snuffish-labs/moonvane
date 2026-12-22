@@ -287,12 +287,13 @@ describe("preload-panel.cts (Answer Panel minimal bridge)", () => {
     needsYou: Pick<NeedsYouBridge, "onQueue" | "answer" | "open">;
     pulls: Pick<PullsBridge, "onComments">;
     discussions: Pick<MoonVaneBridge["discussions"], "onChange">;
+    builds: MoonVaneBridge["builds"];
   };
 
-  it("exposes ONLY sessions, needsYou.{onQueue,answer,open}, pulls.onComments and discussions.onChange", () => {
+  it("exposes ONLY sessions, needsYou.{onQueue,answer,open}, pulls.onComments, discussions.onChange and builds.onChange", () => {
     const env = loadPreloadFile<Record<string, unknown>>("src/preload/preload-panel.cts");
     expect(env.exposedName).toBe("moonvane");
-    expect(Object.keys(env.bridge).sort()).toEqual(["discussions", "needsYou", "pulls", "sessions"]);
+    expect(Object.keys(env.bridge).sort()).toEqual(["builds", "discussions", "needsYou", "pulls", "sessions"]);
     expect(env.listeners.size).toBe(0);
 
     for (const forbidden of [...PRIVILEGED_TOP_KEYS, "settings"]) {
@@ -308,6 +309,7 @@ describe("preload-panel.cts (Answer Panel minimal bridge)", () => {
     const pulls = env.bridge.pulls as Record<string, unknown>;
     expect(Object.keys(pulls)).toEqual(["onComments"]);
     expect(Object.keys(env.bridge.discussions as object)).toEqual(["onChange"]);
+    expect(Object.keys(env.bridge.builds as object)).toEqual(["onChange"]);
     for (const forbidden of ["onChange", "diff", "lines", "fix", "fixState", "push", "post", "reply", "ask"]) {
       expect(pulls).not.toHaveProperty(forbidden);
     }
@@ -353,6 +355,17 @@ describe("preload-panel.cts (Answer Panel minimal bridge)", () => {
     await flush();
     env.emit("discussions:changed", { state: "signed-out" });
     expect(read).toEqual([{ state: "syncing" }, { state: "signed-out" }]);
+
+    // builds.onChange asks once, then takes the pushes
+    const builds: unknown[] = [];
+    env.bridge.builds.onChange(
+      (b) => builds.push(b),
+      () => {},
+    );
+    env.nextInvoke("builds:get").resolve({ state: "syncing" });
+    await flush();
+    env.emit("builds:changed", { state: "signed-out" });
+    expect(builds).toEqual([{ state: "syncing" }, { state: "signed-out" }]);
 
     // pulls.onComments forwards errors and suppresses stale errors after a push
     const errors: Error[] = [];

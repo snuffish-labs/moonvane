@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import type { Discussion, NewComment } from "@moonvane/azure-devops/protocol";
+import type { Discussion, ExplainedBuild, NewComment } from "@moonvane/azure-devops/protocol";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import "../../helpers/setup-ui-sdk.js";
@@ -41,6 +41,7 @@ function panel(
   extra: {
     comments?: NewComment[];
     mentions?: Discussion[];
+    builds?: ExplainedBuild[];
     pushes?: WaitingPush[];
     sessionOf?: (id: string) => PanelSession | undefined;
   } = {},
@@ -160,6 +161,30 @@ describe("the menu-bar answer panel", () => {
     expect(screen.getByText("1 push, 1 mention and 1 comment waiting")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /#9012 · Anna L\..*In which language\?/ }));
     expect(onOpen).toHaveBeenCalledExactlyOnceWith("mention:shop/9012/1");
+  });
+
+  it("lists the failed builds on your branches, counts them, and opens the one you click in Needs you", () => {
+    const build: ExplainedBuild = {
+      ...{
+        organization: "shop",
+        project: "Payments",
+        repositoryId: "r1",
+        repository: "api",
+        id: 5,
+        pipeline: "web",
+        pull: null,
+      },
+      branch: "feature/9052-mask-logs",
+      commit: "a".repeat(40),
+      finished: "2026-12-20T09:00:00Z",
+      url: "https://dev.azure.com/shop/p1/_build/results?buildId=5",
+      step: { name: "npm test", log: "41 passed, 1 failed\n##[error]Exit code 1", cut: false, page: "&view=logs&t=t1" },
+      cause: null,
+    };
+    const { onOpen } = panel([], "", true, { builds: [build] });
+    expect(screen.getByText("1 failed build waiting")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /feature\/9052-mask-logs.*The build failed: web/ }));
+    expect(onOpen).toHaveBeenCalledExactlyOnceWith("build:shop/Payments/5/2026-12-20T09:00:00Z");
   });
 
   it("lists the pushes to your reviews, counts them, and opens the review on a click", () => {

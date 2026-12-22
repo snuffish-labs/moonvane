@@ -832,6 +832,11 @@ describe("tray, status ring, answer panel, and jump shortcut", () => {
   it.each([
     ["the review from a push", { kind: "push", sessionId: "2", label: "Retry: push 3 came" }, "2"],
     ["a mention's own card", { kind: "mention", cardId: "mention:shop/9012/1", label: "Now?" }, "mention:shop/9012/1"],
+    [
+      "a failed build's own card",
+      { kind: "build", cardId: "build:shop/Payments/5", label: "f: web" },
+      "build:shop/Payments/5",
+    ],
   ] as const)("opens %s in the tray's menu", (_, entry, id) => {
     const jumpTo = vi.fn();
     const [item] = trayMenuTemplate([entry], "darwin", {
