@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { readFolderTree, type TreeEntry } from "../../../src/renderer/surface/folder-tree.js";
+import { entriesIn, readFolderTree, type TreeEntry } from "../../../src/renderer/surface/folder-tree.js";
 
 const MARK = { folder: "D", file: "F" } as const;
 
@@ -103,4 +103,39 @@ it.each<[string, string]>([
   ["file names with spaces", "docs/\n  My file.txt"],
 ])("leaves %s as it is", (_, text) => {
   expect(drawn(text)).toBeNull();
+});
+
+describe("a listing Claude says is one", () => {
+  const marksIn = (text: string) =>
+    entriesIn(readFolderTree(text, true) ?? []).map((e) => [e.name, e.mark, e.children.length]);
+
+  it("reads what each line's first column says, and keeps the indents under it", () => {
+    expect(marksIn("  src/\n    main/\n>     main.ts   entry\n+     app/\n-   old.ts")).toEqual([
+      ["src/", null, 2],
+      ["main/", null, 2],
+      ["main.ts", "moved", 0],
+      ["app/", "new", 0],
+      ["old.ts", "removed", 0],
+    ]);
+    expect(marksIn("src\n+ ├── a.ts\n  └── b.ts")).toEqual([
+      ["src", null, 2],
+      ["a.ts", "new", 0],
+      ["b.ts", null, 0],
+    ]);
+  });
+
+  it("leaves a name that starts with a sign its sign", () => {
+    expect(marksIn("+page.svelte\n+ +layout.svelte")[0]).toEqual(["+page.svelte", null, 1]);
+  });
+
+  it("may be one line, flat, or without a slash or a file, but not something else than names", () => {
+    expect(marksIn("+ src/")).toEqual([["src/", "new", 0]]);
+    expect(marksIn("> a.ts\n> b.ts")).toHaveLength(2);
+    expect(marksIn("app\n  orders\n  cart")).toHaveLength(3);
+    expect(readFolderTree("+ the new page: all of it", true)).toBeNull();
+  });
+
+  it("takes no marks from a listing nobody called one", () => {
+    expect(readFolderTree("  src/\n>   main.ts")).toBeNull();
+  });
 });
