@@ -69,6 +69,22 @@ function Unsent({ pull, end, onDiscard }: { pull: ReviewPull; end: PullEnd; onDi
   );
 }
 
+/** Over a pull request whose session stopped: why, and the way to start it again. */
+export function NotRunning({ why, onStart }: { why: string; onStart: () => void }) {
+  return (
+    <Banner
+      title="Claude isn't running in this review"
+      action={
+        <Button variant="secondary" onClick={onStart}>
+          Start again
+        </Button>
+      }
+    >
+      You can still read it, draft and post. {why}
+    </Banner>
+  );
+}
+
 /** What a review session shows in place of the review while its pull request isn't in the inbox. */
 function NoReview(props: {
   pull: ReviewPull;
@@ -167,18 +183,7 @@ export function ReviewSession({
   return createPortal(
     read ? (
       <div className="kd-pull-session">
-        {stopped !== null && (
-          <Banner
-            title="Claude isn't running in this review"
-            action={
-              <Button variant="secondary" onClick={() => onStart(read.pull)}>
-                Start again
-              </Button>
-            }
-          >
-            You can still read it, draft and post. {stopped}
-          </Banner>
-        )}
+        {stopped !== null && <NotRunning why={stopped} onStart={() => onStart(read.pull)} />}
         {why !== null && <Banner title="This review may be out of date">{why}</Banner>}
         <PullReview
           {...calls}

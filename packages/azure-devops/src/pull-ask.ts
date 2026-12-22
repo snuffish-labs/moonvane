@@ -1,10 +1,9 @@
-// Claude's other reads of a pull request: what one push of a teammate's changed and whether it answers each open thread,
-// the answer to a question you ask about it (plan M3 PC3, PC4), and on your own pull request a next step for each
-// reviewer's thread (plan M6 YP5). Builds ReadOnlyRequests and checks their structured output. Browser-safe: no Node
-// or Agent SDK runtime imports.
+// Claude's other reads of a pull request: what one push of a teammate's changed and whether it answers each open thread
+// (plan M3 PC3), and on your own pull request a next step for each reviewer's thread (plan M6 YP5). Builds
+// ReadOnlyRequests and checks their structured output. Browser-safe: no Node or Agent SDK runtime imports.
 
 import type { ReadOnlyRequest } from "@moonvane/core/read-only";
-import { type FirstReadAsk, READ_MAX_TURNS, READ_TIMEOUT_MS, type SuggestedComment } from "./first-read.js";
+import { type FirstReadAsk, READ_MAX_TURNS, READ_TIMEOUT_MS } from "./first-read.js";
 
 /** An open thread as Claude is told it: where it is and what was said, oldest first. */
 export type AskThread = { id: number; path: string | null; line: number | null; said: string[] };
@@ -35,15 +34,6 @@ export type BranchNews = {
 
 /** A push to a pull request under review: how many of the open threads Claude judged it answers; null when it couldn't read it. */
 export type ReviewPush = { iteration: number; answered: number | null; threads: number };
-
-/** One question to Claude about a pull request (plan M3 PC4), with the ones asked before it in this review. */
-export type QuestionAsk = Pick<FirstReadAsk, "title" | "author" | "source" | "target" | "files"> & {
-  history: { question: string; answer: string }[];
-  question: string;
-};
-
-/** Claude's answer, and a comment it suggests leaving on a line, if one fits; it becomes a draft only you see. */
-export type Answer = { answer: string; comment: SuggestedComment | null };
 
 /** What Claude is told about your own pull request (YP5): its branches, changed files and the reviewers' open threads. */
 export type ThreadsAsk = Pick<FirstReadAsk, "title" | "source" | "target" | "files"> & { threads: AskThread[] };
@@ -164,66 +154,6 @@ export function newsOf(text: string): { title: string; said: string } | null {
   if (push) return { title: `Push ${push[1]} came`, said: text.slice(push[0].length) };
   const reopened = /^The review of !\d+ is open again, and the working folder is at its latest push\.\n\n/.exec(text);
   return reopened && { title: "Review opened again", said: text.slice(reopened[0].length) };
-}
-
-const ANSWER_SCHEMA = {
-  type: "object",
-  properties: {
-    answer: { type: "string", description: "The answer, from the code, in at most 150 words." },
-    comment: {
-      type: ["object", "null"],
-      description: "A comment worth leaving on a line, if the question leads to one; else null.",
-      properties: { path: { type: "string" }, line: { type: "integer" }, text: { type: "string" } },
-      required: ["path", "line", "text"],
-    },
-  },
-  required: ["answer", "comment"],
-};
-
-function questionPrompt(ask: QuestionAsk): string {
-  const files = ask.files.map((f) => `- ${f.path} (${f.status}, +${f.added} −${f.removed})`).join("\n");
-  const before = ask.history.map((h) => `Q: ${h.question}\nA: ${h.answer}`).join("\n\n");
-  return [
-    `A reviewer of a teammate's pull request, "${ask.title}" by ${ask.author} from ${ask.source} into ${ask.target},`,
-    "asks you about it. The working folder is the PR's source branch. Answer from the code, briefly, naming files and",
-    "lines. You can read but not change anything. If the answer is worth a comment to the author on one line of a",
-    "changed file, suggest it; the reviewer decides whether to post it. Changed files:",
-    files,
-    ...(before ? ["Asked before in this review:", before] : []),
-    `Question: ${ask.question}`,
-  ].join("\n");
-}
-
-/** Builds the read-only request for one question about a pull request in `cwd`. */
-export function questionReadRequest(cwd: string, ask: QuestionAsk): ReadOnlyRequest {
-  return {
-    cwd,
-    prompt: questionPrompt(ask),
-    schema: ANSWER_SCHEMA,
-    maxTurns: READ_MAX_TURNS,
-    timeoutMs: READ_TIMEOUT_MS,
-    what: "Claude's answer",
-  };
-}
-
-/** An answer from the query's structured result, checked where it enters main: a comment only on a kept file. */
-export function answerOf(output: unknown, ask: QuestionAsk): Answer {
-  const { answer, comment } = isObject(output) ? output : {};
-  if (typeof answer !== "string" || answer.trim() === "") throw new Error("Claude's answer came back empty");
-  const kept = new Set(ask.files.filter((f) => f.status !== "deleted").map((f) => f.path));
-  const c = isObject(comment) ? comment : null;
-  const fits =
-    c !== null &&
-    typeof c.path === "string" &&
-    kept.has(c.path) &&
-    Number.isInteger(c.line) &&
-    (c.line as number) >= 1 &&
-    typeof c.text === "string" &&
-    c.text.trim() !== "";
-  return {
-    answer: answer.trim(),
-    comment: fits ? { path: String(c.path), line: Number(c.line), text: String(c.text).trim() } : null,
-  };
 }
 
 const THREADS_SCHEMA = {

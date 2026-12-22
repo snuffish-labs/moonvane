@@ -884,6 +884,9 @@ body,
 .kd-window-review {
   height: 100%;
 }
+.kd-window-review[hidden] {
+  display: none;
+}
 /* The plan strip over the stage and the Plan pane, which take the rest. */
 .kd-window-session {
   display: flex;

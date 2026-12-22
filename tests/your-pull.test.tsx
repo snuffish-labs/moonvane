@@ -119,7 +119,6 @@ const view = (
       diff={diff}
       iterations={() => Promise.resolve([])}
       pushRead={() => Promise.reject(new Error("the author view reads no push"))}
-      ask={() => Promise.reject(new Error("the author view asks nothing"))}
       lines={() => Promise.resolve([])}
       threads={threads}
       post={() => Promise.reject(new Error("nothing posts here"))}
@@ -677,7 +676,6 @@ describe("opening your own pull request sees its comments (plan M6, YP8)", () =>
         diff={() => Promise.resolve([])}
         iterations={() => Promise.resolve([])}
         pushRead={() => Promise.reject(new Error("no"))}
-        ask={() => Promise.reject(new Error("no"))}
         lines={() => Promise.resolve([])}
         threads={() => Promise.resolve(THREADS)}
         post={() => Promise.reject(new Error("no"))}

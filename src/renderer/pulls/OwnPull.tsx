@@ -1,13 +1,42 @@
-import type { Inbox } from "@moonvane/azure-devops/protocol";
-import { type ComponentProps, useCallback } from "react";
+import type { Inbox, InboxPull } from "@moonvane/azure-devops/protocol";
+import { type ComponentProps, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { ReviewPull } from "../../sessions.js";
+import type { SessionClient } from "../session/session-client.js";
 import type { Reviewing } from "./count.js";
 import { PullReview } from "./PullReview.js";
 import { Banner } from "./PullsView.js";
-import { Missing, unread, usePull } from "./ReviewSession.js";
+import { Missing, NotRunning, unread, usePull } from "./ReviewSession.js";
 import { YourPull, type YoursActions } from "./YourPull.js";
 
 const GONE = "It isn't in your inbox any more: it was completed or abandoned. Its session is still here.";
+
+/** Says that the session has commits Files doesn't show, since Claude then answers about other lines. Read after each turn. */
+function Unpushed(props: { pull: InboxPull; claude: SessionClient } & Pick<YoursActions, "fixState">) {
+  const { organization, repositoryId, id, head } = props.pull;
+  const { busy } = useSyncExternalStore(props.claude.subscribe, props.claude.getSnapshot).state;
+  const [read, setRead] = useState<{ ahead: number } | { error: string }>({ ahead: 0 });
+  const fixState = useRef(props.fixState);
+  fixState.current = props.fixState;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `head` moves when they are pushed.
+  useEffect(() => {
+    if (busy) return;
+    let current = true;
+    fixState.current({ organization, repositoryId, id }).then(
+      (fix) => current && setRead({ ahead: fix?.ahead.length ?? 0 }),
+      (err: unknown) => current && setRead({ error: err instanceof Error ? err.message : String(err) }),
+    );
+    return () => {
+      current = false;
+    };
+  }, [organization, repositoryId, id, head, busy]);
+  if ("error" in read) return <Banner title="Couldn't read what its session committed">{read.error}</Banner>;
+  if (read.ahead === 0) return null;
+  return (
+    <Banner title={`Its session has ${read.ahead} ${read.ahead === 1 ? "commit" : "commits"} you haven't pushed`}>
+      Files shows what is pushed, so lines Claude names can be off.
+    </Banner>
+  );
+}
 
 /**
  * The pull request of the session that works on it (decision 0054), shown over the session's chat: the author view, or
@@ -17,9 +46,13 @@ export function OwnPull({
   id,
   pull,
   inbox,
+  shown,
   asReviewer,
   thread,
   yours,
+  claude,
+  stopped,
+  onStart,
   onReviewing,
   onBack,
   ...calls
@@ -27,10 +60,17 @@ export function OwnPull({
   id: string;
   pull: ReviewPull;
   inbox: Inbox;
+  /** Whether it stands over the chat; a review is also kept behind it. */
+  shown: boolean;
   asReviewer: boolean;
   /** The thread Needs you asked for; null for the first card. */
   thread: number | null;
   yours: YoursActions;
+  claude: SessionClient;
+  /** Why its session stopped, empty when nothing says why; null while it runs or starts. */
+  stopped: string | null;
+  /** Opens the pull request again, which starts the stopped session. */
+  onStart: (pull: InboxPull) => void;
   onReviewing: (id: string, r: Reviewing | null) => void;
   onBack: (pull: ReviewPull) => void;
 } & Omit<
@@ -50,11 +90,16 @@ export function OwnPull({
   return (
     <div className="kd-pull-session">
       {why !== null && <Banner title="This pull request may be out of date">{why}</Banner>}
+      {asReviewer && stopped !== null && <NotRunning why={stopped} onStart={() => onStart(read.pull)} />}
+      {asReviewer && <Unpushed pull={read.pull} claude={claude} fixState={yours.fixState} />}
       {asReviewer ? (
         <PullReview
           {...calls}
           pull={read.pull}
           syncedAt={read.at}
+          claude={claude}
+          stopped={stopped !== null}
+          active={shown}
           onReviewing={reviewing}
           readYours={yours.read}
           onBack={back}

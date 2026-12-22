@@ -291,7 +291,6 @@ export function installBridge(data: BridgeData): void {
       iterations: async () => data.iterations ?? [],
       definitions: async (_pull, name) => data.definitions?.[name] ?? refused(),
       pushRead: async () => data.pushRead ?? refused(),
-      ask: refused,
       post: refused,
       own: async () => pullSession(data.own),
       review: async () => pullSession(data.review),
