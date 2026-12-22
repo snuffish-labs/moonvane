@@ -1,14 +1,22 @@
 // @vitest-environment jsdom
 
 import type { Work, WorkItemDetails, WorkItemKey, WorkItemRow } from "@moonvane/azure-devops/protocol";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { type ComponentProps, useState } from "react";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { DevOpsView } from "../../../src/renderer/devops/DevOpsView.js";
 import { groupWork, headline, workWords } from "../../../src/renderer/devops/groups.js";
 import type { OpenItem } from "../../../src/renderer/devops/item/WorkItemPage.js";
 
-afterEach(cleanup);
+/** A window at least 2000px wide, or a narrower one. */
+const wide = (is: boolean) =>
+  vi.stubGlobal("matchMedia", () => ({ matches: is, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+
+beforeEach(() => wide(false));
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 
 const NOW = Date.parse("2026-12-22T12:00:00Z");
 const DAY = 24 * 60 * 60_000;
@@ -140,6 +148,63 @@ it("goes back from an item's parent to the item, then to the list", async () => 
   fireEvent.click(screen.getByRole("button", { name: /^#1/ }));
   fireEvent.click(await screen.findByRole("button", { name: /^My work/ }));
   expect(screen.getByRole("button", { name: "Item 1" })).toBeTruthy();
+});
+
+it("shows the item last moved to beside the list in a wide window, and opens it from there", async () => {
+  wide(true);
+  const asked: number[] = [];
+  show(read([item(1, 1), item(2, 2), item(3, 3)]), (key) => {
+    asked.push(key.id);
+    return new Promise(() => {});
+  });
+  expect(screen.getByRole("region", { name: "#1" })).toBeTruthy();
+  // Moving on through the rows reads only the one it stops at.
+  fireEvent.focus(screen.getByRole("button", { name: "Item 2" }));
+  fireEvent.focus(screen.getByRole("button", { name: "Item 3" }));
+  await vi.waitFor(() => expect(asked).toEqual([3]));
+  fireEvent.click(within(screen.getByRole("region", { name: "#3" })).getByRole("button", { name: /^Open/ }));
+  expect(screen.queryByRole("button", { name: "Item 1" })).toBeNull();
+  expect(screen.getByRole("button", { name: /^My work/ })).toBeTruthy();
+});
+
+/** The view in a wide window, what it asked to read, and a way to show it a later read of the list. */
+function showBeside(work: Work) {
+  wide(true);
+  const asked: number[] = [];
+  const items = {
+    known: async () => null,
+    read: (key: WorkItemKey) => {
+      asked.push(key.id);
+      return new Promise<WorkItemDetails>(() => {});
+    },
+    picture: vi.fn(),
+  };
+  const view = (now: Work) => <View work={now} now={NOW} items={items} onReadNow={vi.fn()} onSignIn={vi.fn()} />;
+  const { rerender } = render(view(work));
+  return { asked, later: (now: Work) => rerender(view(now)) };
+}
+
+it("reads the item beside the list again when the list was read again", async () => {
+  const { asked, later } = showBeside(read([item(1, 1)]));
+  await vi.waitFor(() => expect(asked).toEqual([1]));
+  later(read([item(1, 0, { state: "In review" })], { at: new Date(NOW).toISOString() }));
+  await vi.waitFor(() => expect(asked).toEqual([1, 1]));
+});
+
+it("keeps the item beside the list when another one comes first", () => {
+  const { later } = showBeside(read([item(1, 1), item(2, 2)]));
+  later(read([item(2, 0), item(1, 1)]));
+  expect(screen.getByRole("region", { name: "#1" })).toBeTruthy();
+});
+
+it("leaves the keys with the list when the item beside it is clicked", () => {
+  showBeside(read([item(1, 1), item(2, 2)]));
+  act(() => screen.getByRole("button", { name: "Item 2" }).focus());
+  // A click on text moves focus to the nearest element around it that takes it.
+  const reading = within(screen.getByRole("region", { name: "#2" })).getByText("Reading #2…");
+  act(() => reading.closest<HTMLElement>("[tabindex]")?.focus());
+  fireEvent.mouseUp(reading);
+  expect(document.activeElement).toBe(screen.getByRole("button", { name: "Item 2" }));
 });
 
 it("says each state of its own: reading, nothing yours, no sign-in", () => {

@@ -43,8 +43,10 @@
 .kd-item-head > :not(.kd-item-title) {
   flex: none;
 }
-.kd-item-head > a {
+.kd-item-head > :last-child:not(.kd-item-mono) {
   margin-left: auto;
+}
+.kd-item-head > a {
   text-decoration: none;
 }
 .kd-item-title {
@@ -209,22 +211,7 @@
 .kd-item-near-title {
   grid-column: 2 / -1;
 }
-.kd-item-near .kd-item-title {
-  min-width: 0;
-  margin: 0;
-  overflow: hidden;
-  font: 700 var(--text-md) / var(--leading-md) var(--font-ui);
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-.kd-item-caps {
-  margin: 0;
-  color: var(--fg-2);
-  font: 600 var(--text-xs) / var(--leading-xs) var(--font-mono);
-  letter-spacing: var(--tracking-caps);
-  text-transform: uppercase;
-}
-.kd-item-mono {
+.kd-item-near .kd-item-mono {
   grid-column: 2;
 }
 .kd-item button:focus-visible,
@@ -279,8 +266,10 @@
 }
 .kd-item-line .kd-item-note {
   display: block;
+  margin-top: var(--space-1);
 }
 .kd-item-line > .kd-item-note {
+  margin-top: 0;
   margin-left: auto;
   white-space: nowrap;
 }

@@ -70,6 +70,22 @@
 .kd-work-main > .kd-empty {
   margin: auto;
 }
+/* A wide window shows the picked item beside the list; each scrolls alone. */
+.kd-work-split[data-wide="true"] {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+  min-height: 0;
+}
+.kd-work-split[data-wide="true"] > .kd-work-page {
+  box-sizing: border-box;
+  max-width: none;
+  overflow-y: auto;
+}
+.kd-work-split[data-wide="true"] > .kd-item {
+  min-height: 0;
+  border-left: var(--rule) solid var(--line);
+}
 .kd-work-page {
   display: flex;
   flex-direction: column;

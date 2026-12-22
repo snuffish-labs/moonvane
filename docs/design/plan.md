@@ -1136,7 +1136,7 @@ Read only:
 - **DO3.** Show the sprint as a list, with a team picker
   ([#1122](https://github.com/snuffish-labs/moonvane/issues/1122)).
 
-- **DO4.** Open a work item in MoonVane
+- ✓ **DO4.** Open a work item in MoonVane
   ([#1123](https://github.com/snuffish-labs/moonvane/issues/1123)).
 
 - **DO5.** Keep a copy of my work for offline
