@@ -10,6 +10,10 @@ import { type DraftComment, isBefore, isEnd } from "../review/comments.js";
  */
 export type PullDraft = DraftComment & { head: string | null; thread?: number };
 
+/** What a pull request's drafts are kept under. */
+export const draftsKey = (p: { organization: string; repositoryId: string; id: number }) =>
+  `${p.organization}/${p.repositoryId}/${p.id}`;
+
 const STORE = "kladler.pullDrafts";
 
 const isDraft = (v: unknown): v is PullDraft => {
@@ -46,11 +50,20 @@ function readAll<T>(store: string, is: (v: unknown) => v is T): Record<string, T
   return all;
 }
 
+const listeners = new Set<() => void>();
+
+/** Calls `fn` after each change to what is kept here; returns its unsubscribe. */
+export function onDrafts(fn: () => void): () => void {
+  listeners.add(fn);
+  return () => void listeners.delete(fn);
+}
+
 function writeAll<T>(store: string, is: (v: unknown) => v is T, key: string, list: T[]): void {
   const all = readAll(store, is);
   if (list.length === 0) delete all[key];
   else all[key] = list;
   localStorage.setItem(store, JSON.stringify(all));
+  for (const fn of listeners) fn();
 }
 
 /** The drafts on one pull request, by its key; throws when the saved drafts can't be read. */

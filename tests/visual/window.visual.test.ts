@@ -1,6 +1,6 @@
 import { mkdirSync } from "node:fs";
 import { resolve } from "node:path";
-import type { InboxPull } from "@moonvane/azure-devops/protocol";
+import type { Inbox, InboxPull } from "@moonvane/azure-devops/protocol";
 import type { FileDiff } from "@moonvane/core";
 import type { Card } from "@moonvane/core/protocol";
 import { parseAndValidateSurface } from "@moonvane/dsl";
@@ -757,6 +757,38 @@ describe("a review session", () => {
     await alone.page.close();
     expect([...errors, ...alone.errors]).toEqual([]);
   });
+
+  it.each(["dark", "light"] as const)(
+    "goes once its pull request ended, or asks about unsent drafts (%s)",
+    async (mode) => {
+      const review: SessionInfo = { ...(data.review as SessionInfo), ended: "completed" };
+      const gone = { ...data.inbox, pulls: [other] } as Inbox;
+      const archived = (page: Page) => page.evaluate(() => (window as unknown as { archived: string[] }).archived);
+      const { page, errors } = await open({ sessions: [ordinary, review], inbox: gone });
+      await page.getByText(/^!1482 .* was completed\. Its review is archived/).waitFor();
+      expect(await archived(page)).toEqual(["2"]);
+
+      const key = `${organization}/${repositoryId}/${id}`;
+      const draft = { path: "src/a.ts", line: 1, removed: false, text: "Why three?", before: [], head: null };
+      await page.evaluate(([k, d]) => localStorage.setItem("kladler.pullDrafts", JSON.stringify({ [k]: [d] })), [
+        key,
+        draft,
+      ] as const);
+      await page.reload();
+      await page.emulateMedia({ colorScheme: mode });
+      await row(page).click();
+      const discard = page.getByRole("button", { name: "Discard 1 draft and archive" });
+      await discard.waitFor();
+      expect(await archived(page)).toEqual([]);
+      await page.screenshot({ path: resolve(shots, `review-ended-${mode === "dark" ? "mocha" : "latte"}.png`) });
+      await discard.click();
+      await page.getByText(/^!1482 .* was completed\. Its review is archived/).waitFor();
+      expect(await archived(page)).toEqual(["2"]);
+      expect(await page.evaluate(() => localStorage.getItem("kladler.pullDrafts"))).toBe("{}");
+      await page.close();
+      expect(errors).toEqual([]);
+    },
+  );
 
   it("lays itself out for the pane it is in, not for the window", async () => {
     const pane = (session: string) => ({ kind: "pane" as const, id: `p${session}`, tabs: [session], active: session });

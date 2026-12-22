@@ -21,6 +21,7 @@ import {
 } from "./comments.js";
 import { type DefinitionAsk, findDefinitions } from "./definitions.js";
 import { type PushRange, pullDiff, withLineEnds } from "./diff.js";
+import { askEnd, endKey, type PullEnd, type PullEnds, readEnds, writeEnds } from "./ends.js";
 import { type FirstRead, type FirstReadAsk, firstReadContext, firstReadOf, firstReadRequest } from "./first-read.js";
 import { FirstReads } from "./first-reads.js";
 import { type GroupedPull, groupPulls, type PullKey, readSeen, reviewedHead, writeSeen } from "./inbox.js";
@@ -128,6 +129,10 @@ export class AzureDevOps {
   private readonly pushReads = new Map<string, Promise<ReadPush>>();
   /** The reviewers' comments you have seen on each of your own pull requests. */
   private readonly commentsFile: string;
+  /** How the pull requests that left the inbox under review ended, kept for History. */
+  private readonly endsFile: string;
+  private ends: PullEnds = {};
+  private endsKept: Promise<void> = Promise.resolve();
   /** New reviewer comments on your own pull requests (plan M6, YP8), as of the last sync; Needs you lists them. */
   private fresh: NewComment[] = [];
   /** The threads to work through on each of your own pull requests, by `commentsKey`, as of the last sync's read. */
@@ -154,6 +159,7 @@ export class AzureDevOps {
   ) {
     this.seenFile = join(deps.profile, "pull-reviews.json");
     this.commentsFile = join(deps.profile, "pull-comments.json");
+    this.endsFile = join(deps.profile, "pull-ends.json");
     this.clones = join(deps.profile, "pull-clones");
     this.firstReads = new FirstReads(
       join(deps.profile, "first-reads.json"),
@@ -180,6 +186,11 @@ export class AzureDevOps {
   async start(): Promise<void> {
     // Kept reads load before the first sync asks for new ones; without them every waiting PR would be read again.
     await this.firstReads.load().catch((err: unknown) => this.deps.log.error("reading first-reads.json", err));
+    try {
+      this.ends = await readEnds(this.endsFile);
+    } catch (err) {
+      this.deps.log.error("reading pull-ends.json", err);
+    }
     // Before the first sync: until it, no pull request can be opened, and nothing else touches the clones.
     await repairCheckouts(this.clones).catch((err: unknown) => this.deps.log.error("repairing PR worktrees", err));
     const signIn = await this.deps.signIns.read().catch(() => null);
@@ -416,11 +427,58 @@ export class AzureDevOps {
 
   /**
    * The pull request a folder is the worktree of, as the inbox has it now: `pull` is null once it has left the inbox,
-   * and until the inbox is `synced`. Null for any other folder.
+   * and until the inbox is `synced`; `ended` is how it ended, when its review saw that. Null for any other folder.
    */
-  reviewedIn(folder: string): { key: PullKey; pull: InboxPull | null; synced: boolean } | null {
+  reviewedIn(
+    folder: string,
+  ): { key: PullKey; pull: InboxPull | null; ended: PullEnds[string] | null; synced: boolean } | null {
     const key = pullOfWorktree(this.clones, folder);
-    return key && { key, pull: this.find(key) ?? null, synced: this.inbox.state === "synced" };
+    if (!key) return null;
+    const ended = this.ends[endKey(key)] ?? null;
+    return { key, pull: this.find(key) ?? null, ended, synced: this.inbox.state === "synced" };
+  }
+
+  /**
+   * How a review's pull request ended, once a sync no longer has it: null while it is in the inbox, `unsure` when this
+   * sync can't say, and the next one is asked.
+   */
+  async endOf(key: PullKey): Promise<PullEnd | "unsure" | null> {
+    if (this.inbox.state !== "synced") return "unsure";
+    try {
+      const end = this.find(key) ? null : await this.askedEnd(key, this.inbox);
+      // Open, whatever was kept of it.
+      if (end !== "unsure") await this.keepEnd(key, end === "left" ? null : end);
+      return end;
+    } catch (err) {
+      this.deps.log.error(`asking how pull request ${key.id} ended`, err);
+      return "unsure";
+    }
+  }
+
+  /** What Azure DevOps says of a pull request that `inbox` lacks, as far as that sync can be trusted to lack it. */
+  private async askedEnd(key: PullKey, inbox: Extract<Held, { state: "synced" }>): Promise<PullEnd | "unsure" | null> {
+    const { turn } = this;
+    const failures = inbox.failures.filter((f) => f.organization === key.organization);
+    if (inbox.error || failures.some((f) => !f.partial)) return "unsure";
+    const end = await askEnd(key, await this.auth(), this.deps.fetch);
+    if (this.turn !== turn) return "unsure";
+    // A sync that came meanwhile can have brought it back.
+    if (this.find(key)) return null;
+    // Your teams couldn't be read, so a review asked of one of them only seems to have left.
+    return end === "left" && failures.length > 0 ? "unsure" : end;
+  }
+
+  /** Keeps how a pull request ended, or forgets it: one write at a time, since they share a file. */
+  private keepEnd(key: PullKey, end: PullEnds[string] | null): Promise<void> {
+    const kept = this.endsKept.then(async () => {
+      const { [endKey(key)]: old = null, ...rest } = this.ends;
+      if (old === end) return;
+      const ends = end ? { ...rest, [endKey(key)]: end } : rest;
+      await writeEnds(this.endsFile, ends);
+      this.ends = ends;
+    });
+    this.endsKept = kept.catch(() => undefined);
+    return kept;
   }
 
   /** What a review session's Claude is told first: the first read the sync made; null until there is one. */

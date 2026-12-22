@@ -68,6 +68,8 @@ import { type PaletteContext, paletteItems } from "./palette/items.js";
 import { usePastRecords } from "./palette/records.js";
 import { ReadAvatar } from "./pulls/Avatar.js";
 import { pullsCount, pullsWords, type Reviewing } from "./pulls/count.js";
+import { onDrafts } from "./pulls/drafts.js";
+import { forget, spent } from "./pulls/ended.js";
 import { fixMessage } from "./pulls/fix-message.js";
 import { samePull } from "./pulls/same-pull.js";
 import { dispatchSurfaceCommand } from "./session/surface-commands.js";
@@ -75,7 +77,16 @@ import { resetTo, SessionMenu } from "./session-menu/SessionMenu.js";
 import { type SessionSnapshot, SessionViews } from "./session-views.js";
 import { LimitBanner } from "./usage/LimitBanner.js";
 import { UsageMeters } from "./usage/UsageMeters.js";
-import { afterPhase, archive, errorText, markDone, scopeOf, stopOwn, viewName } from "./window/actions.js";
+import {
+  afterPhase,
+  archive,
+  archiveEnded,
+  errorText,
+  markDone,
+  scopeOf,
+  stopOwn,
+  viewName,
+} from "./window/actions.js";
 import { type SessionDrag, useSessionDrag } from "./window/drag.js";
 import { ErrorBanner } from "./window/ErrorBanner.js";
 import { useStatusMessages } from "./window/messages.js";
@@ -407,6 +418,23 @@ function useSeenPush(shown: SessionInfo | undefined, onError: (message: string) 
     window.addEventListener("focus", see);
     return () => window.removeEventListener("focus", see);
   }, [waits, onError]);
+}
+
+/** Archives each review whose pull request ended with nothing of yours left unsent, once; the others ask in their view. */
+function useEndedReviews(sessions: readonly SessionSnapshot[], notice: (text: string) => void) {
+  const gone = useRef(new Set<string>());
+  useEffect(() => {
+    const check = () => {
+      for (const info of spent(sessions)) {
+        if (!info.ended || gone.current.has(info.id)) continue;
+        gone.current.add(info.id);
+        archiveEnded(info, info.ended, notice);
+      }
+    };
+    check();
+    // The last draft can go without a change to the sessions: discarded, or sent as the pull request ended.
+    return onDrafts(check);
+  }, [sessions, notice]);
 }
 
 /** The sessions shown, most recent first, so the palette can offer the one shown before this one first. */
@@ -894,7 +922,7 @@ function Reviews({
   ...rest
 }: { views: SessionViews; sessions: readonly SessionSnapshot[]; session: string | null } & Pick<
   ComponentProps<typeof ReviewSession>,
-  "inbox" | "now" | "onReviewing" | "onBack" | "onStart" | "wrap"
+  "inbox" | "now" | "onReviewing" | "onBack" | "onStart" | "onDiscard" | "wrap"
 >) {
   return (
     <ReadAvatar value={{ read: bridge().pulls.avatar, inbox: rest.inbox }}>
@@ -910,6 +938,7 @@ function Reviews({
                 claude={views.client(info.id)}
                 pull={info.pull}
                 stopped={info.state === "stopped" ? (info.error ?? "") : null}
+                ended={info.ended}
                 el={reviewIn}
                 shown={info.id === session}
               />
@@ -1076,6 +1105,17 @@ function App({ views }: { views: SessionViews }) {
   const drag = useSessionDrag(moveTo);
   const shown = sessions.find((s) => s.info.id === selected);
   useSeenPush(shown?.info, setNotice);
+  useEndedReviews(sessions, setNotice);
+  // With its drafts gone, an ended review is archived as any other is.
+  const discardReview = (id: string) => {
+    const pull = infoOf(id)?.pull;
+    if (!pull) return;
+    try {
+      forget(pull);
+    } catch (err) {
+      setNotice(`Couldn't discard the drafts: ${errorText(err)}`);
+    }
+  };
   const [renaming, setRenaming] = useState<SessionInfo | null>(null);
   // A row's menu acts on the session it was opened on, shown or not; the keys act on the shown one.
   const infoOf = (id: string) => sessions.find((s) => s.info.id === id)?.info;
@@ -1452,6 +1492,7 @@ function App({ views }: { views: SessionViews }) {
                 setPullRow(`${organization}/${id}`);
                 setPicked(PULLS);
               }}
+              onDiscard={discardReview}
               onStart={(pull) => void startReview(pull, sessions, setPicked, setNotice)}
               wrap={vim.listWrap}
             />

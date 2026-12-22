@@ -80,6 +80,7 @@ export function installBridge(data: BridgeData): void {
   const held: MessagePort[] = [];
   (window as unknown as { moves: unknown[] }).moves = [];
   (window as unknown as { seen: string[] }).seen = [];
+  (window as unknown as { archived: string[] }).archived = [];
   // What every connected session's vc says next, for a check that moves a session on (`say({ type: "auth", ... })`).
   (window as unknown as { say: (msg: unknown) => void }).say = (msg) => {
     for (const port of held) port.postMessage(JSON.stringify(msg));
@@ -114,7 +115,7 @@ export function installBridge(data: BridgeData): void {
     stop: refused,
     restart: refused,
     rename: refused,
-    archive: refused,
+    archive: async (id) => void (window as unknown as { archived: string[] }).archived.push(id),
     markDone: refused,
     seePush: async (id) => void (window as unknown as { seen: string[] }).seen.push(id),
     folderOf: async () => data.folder ?? { branch: null, uncommitted: 0, files: [], earlier: 0, last: null },

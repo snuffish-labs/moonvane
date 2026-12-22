@@ -46,6 +46,7 @@ const SESSION_ARCHIVE = "session:archive";
 const SESSION_DONE = "session:done";
 const SESSION_SEE_PUSH = "session:see-push";
 const SESSION_FOLDER = "session:folder";
+const GONE = "Pull request no longer in your inbox";
 /** The sidebar's workspaces (plan M8). */
 const WORKSPACES_LIST = "workspaces:list";
 const WORKSPACE_MOVE = "workspace:move";
@@ -333,12 +334,12 @@ export function serveSessions<
   const reviewed = (s: StoredSession): Pick<PastSession, "title" | "review"> => {
     const found = reviewedIn(s.cwd);
     if (!found) return { title: s.title };
-    const { key, pull, synced } = found;
+    const { key, pull, ended, synced } = found;
     if (pull) return { title: `!${pull.id} ${pull.title}`, review: { where: `${pull.repository} @ ${pull.source}` } };
     const [named = ""] = (s.firstPrompt ?? "").split(/\n| {2}/);
     return {
       title: named.startsWith(`!${key.id} `) ? named : `!${key.id}`,
-      review: { where: synced ? "Pull request no longer in your inbox" : "Azure DevOps hasn't synced yet" },
+      review: { where: ended ? `Pull request ${ended}` : synced ? GONE : "Azure DevOps hasn't synced yet" },
     };
   };
 

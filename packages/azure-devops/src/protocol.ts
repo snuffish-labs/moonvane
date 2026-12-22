@@ -7,6 +7,7 @@ import type { FirstRead } from "./first-read.js";
 
 export type { NewComment } from "./comments.js";
 export type { PushRange } from "./diff.js";
+export type { PullEnd } from "./ends.js";
 export type {
   Chapter,
   FirstRead,

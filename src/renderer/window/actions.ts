@@ -1,10 +1,12 @@
 // The window's rules that need no React: what follows a phase's end, what Mark done and Archive report, and what the
 // view shown is called. Here, not in the entry module, so tests can import them.
 
+import type { PullEnd } from "@moonvane/azure-devops/protocol";
 import type { PhaseNext } from "../../handoffs.js";
 import type { SessionInfo } from "../../sessions.js";
 import { bridge } from "../bridge.js";
 import { isMac, modKey, type ShortcutScope } from "../keys.js";
+import { endWords } from "../pulls/ended.js";
 import type { SessionSnapshot, SessionViews } from "../session-views.js";
 import { nameOf } from "./sessions.js";
 import { HISTORY, NEEDS_YOU, PULLS } from "./Window.js";
@@ -33,6 +35,19 @@ export function archive(session: SessionInfo, notice: (text: string) => void): v
     .archive(session.id)
     .then(
       () => notice(`Archived ${nameOf(session)}. History (${modKey(isMac(), "Y")}) can reopen it.`),
+      (err: unknown) => notice(`Couldn't archive ${nameOf(session)}: ${errorText(err)}`),
+    );
+}
+
+/** Archives a review whose pull request ended, and says why it went. */
+export function archiveEnded(session: SessionInfo, end: PullEnd, notice: (text: string) => void): void {
+  bridge()
+    .archive(session.id)
+    .then(
+      () =>
+        notice(
+          `${nameOf(session)} ${endWords(end)}. Its review is archived; History (${modKey(isMac(), "Y")}) keeps it.`,
+        ),
       (err: unknown) => notice(`Couldn't archive ${nameOf(session)}: ${errorText(err)}`),
     );
 }

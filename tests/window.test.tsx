@@ -1656,6 +1656,13 @@ describe("a row from main's process state", () => {
     expect(rowStatus({ ...done, state: "stopped" }, idle)).toEqual({ ring: "idle", status: "Stopped" });
   });
 
+  it("says how a review's pull request ended, unless Claude is still answering", () => {
+    const over = { state: "running" as const, done: true as const, ended: "completed" as const };
+    expect(rowStatus(over, idle)).toEqual({ ring: "idle", status: "Completed · drafts not sent" });
+    expect(rowStatus({ ...over, state: "stopped" }, idle).status).toBe("Completed · drafts not sent");
+    expect(rowStatus(over, { ...idle, busy: true })).toEqual({ ring: "working", status: "Working" });
+  });
+
   it("works while Claude reads a push, then needs you until you open it, whatever the session does", () => {
     const running = { state: "running" as const };
     expect(rowStatus({ ...running, readingPush: true }, idle)).toEqual({ ring: "working", status: "Working" });
