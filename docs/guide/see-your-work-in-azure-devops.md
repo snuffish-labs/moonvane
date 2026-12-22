@@ -149,6 +149,16 @@ Press **[** for the sprint before and **]** for the one after, or pick any of th
 past sprint says how many of its items were finished. A coming one says which items aren't ready: they have no tasks yet,
 or nothing says when they are done.
 
+## Break an item into tasks
+
+1. Go to an item without tasks in a coming sprint, and press **T**, or click **Tasks** on its row.
+2. Claude reads the item, and how your team split others in the current sprint, and suggests tasks.
+3. Click a title or the hours to change it, and untick what you don't want.
+4. Press ⌘↵ to create the ticked ones under the item, in its sprint.
+
+Nothing is created before that. When Azure DevOps doesn't take one, the sheet says which tasks exist, and the next try
+makes only the rest.
+
 ## See who waits for whom
 
 Press ⇥ until **Threads** shows, or click it. It lists the discussions that mention you, and those on your own open items:

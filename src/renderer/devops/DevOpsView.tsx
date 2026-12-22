@@ -818,7 +818,7 @@ export function DevOpsView(
               onLook={onLook}
               onOpen={(next) => onOpen([next])}
               onReadNow={readNow}
-              moving={{ items, onLate: onError }}
+              sending={{ items, onLate: onError }}
               onGoTo={goTo}
               onSettings={() => onSignIn()}
             />

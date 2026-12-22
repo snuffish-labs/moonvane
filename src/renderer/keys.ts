@@ -273,6 +273,7 @@ export function shortcutGroups(mac: boolean, session: readonly SessionKey[], key
         { keys: "O", name: "Open the log of the failed build, in My work" },
         { keys: "L / H", name: "Open an item in place, or close it, in Sprint and My work" },
         { keys: "Y", name: "Keep the open item that nobody has touched for over a month, in My work" },
+        { keys: "T", name: "Have Claude suggest the tasks of an item that has none, in Sprint" },
         { keys: "B", name: "Show the sprint as a board, or as items, in Sprint" },
         { keys: "H / L", name: "Go to the column on the left or right, on the board" },
         { keys: "[ / ]", name: "Go to the sprint before or after, in Sprint" },

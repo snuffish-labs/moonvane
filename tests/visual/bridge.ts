@@ -5,6 +5,7 @@ import type {
   Discussions,
   Inbox,
   ItemHistory,
+  Made,
   Moved,
   NewComment,
   PullIteration,
@@ -15,6 +16,7 @@ import type {
   SprintFound,
   StandUp,
   StateChoice,
+  TaskSuggestion,
   ThreadSuggestion,
   Work,
   WorkItemDetails,
@@ -69,6 +71,9 @@ export type BridgeData = {
   sprints?: SprintChoice[];
   /** What Azure DevOps says to a move; refused without it. */
   itemMoved?: Moved;
+  /** The tasks Claude suggests, and what Azure DevOps says to them; refused without it. */
+  split?: TaskSuggestion;
+  tasksMade?: Made;
   /** Reviewers' new comments on your own pull requests; none without it. */
   comments?: NewComment[];
   diffs: FileDiff[];
@@ -388,8 +393,8 @@ export function installBridge(data: BridgeData): void {
       read: async ({ id }) => data.items?.[id] ?? refused(),
       check: refused,
       history: async ({ id }) => data.histories?.[id] ?? refused(),
-      split: refused,
-      createTasks: refused,
+      split: async () => data.split ?? refused(),
+      createTasks: async () => data.tasksMade ?? refused(),
       draft: async ({ id }) => data.drafts?.[id] ?? refused(),
       sumUp: async ({ id }, upTo) => {
         const text = data.summaries?.[id];
