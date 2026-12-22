@@ -91,8 +91,8 @@ export type WorkItemDetails = NearItem & {
   attachments: { name: string; size: number | null; url: string }[];
   /** Why `category` or who `you` are is missing, when Azure DevOps didn't say. */
   failed: string | null;
-  /** Azure DevOps refused a change to its project from this sign-in, which may only read there. */
-  readOnly?: true;
+  /** Azure DevOps refused a change from this sign-in, which may not change this item, or any in its organization. */
+  readOnly?: "item" | "any";
   /** The item's page in Azure DevOps. */
   url: string;
 };

@@ -1,0 +1,90 @@
+/* Writing in an item's discussion, and the sheet that shows what is sent (board item-send). */
+.kd-write {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3) 0;
+}
+.kd-item-said + .kd-write {
+  border-top: var(--rule) solid var(--line);
+}
+.kd-write-line {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.kd-write textarea {
+  flex: 1;
+  field-sizing: content;
+  box-sizing: border-box;
+  min-width: 0;
+  max-height: calc(5 * var(--space-12));
+  padding: var(--space-2) var(--space-3);
+  border: var(--rule) solid var(--line-control);
+  border-radius: var(--radius-1);
+  background: var(--surface);
+  color: var(--fg);
+  font: var(--text-base) / var(--leading-base) var(--font-ui);
+  resize: none;
+  /* Room for Post, which comes with the first letter. */
+  scroll-margin-bottom: var(--space-16);
+}
+.kd-write textarea::placeholder {
+  color: var(--fg-2);
+}
+.kd-write textarea:focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: var(--focus-offset);
+}
+.kd-write textarea:disabled {
+  border-color: var(--line);
+  background: none;
+}
+.kd-write textarea:disabled::placeholder {
+  color: var(--fg-disabled);
+}
+.kd-write-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+.kd-send > .kd-sheet-bar {
+  padding: 0 var(--space-2) 0 var(--space-4);
+}
+.kd-send > .kd-sheet-body {
+  padding: var(--space-4);
+  outline: none;
+}
+.kd-send-facts {
+  display: grid;
+  grid-template-columns: var(--space-16) minmax(0, 1fr);
+  gap: var(--space-3) var(--space-4);
+  align-self: stretch;
+  margin: 0;
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+}
+.kd-send-facts > dt {
+  color: var(--fg-2);
+}
+.kd-send-facts > dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.kd-send-facts b {
+  color: var(--accent);
+  font-weight: 600;
+}
+.kd-send-text {
+  margin: 0;
+  white-space: pre-wrap;
+}
+.kd-send > .kd-sheet-actions {
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border-top: var(--rule) solid var(--line);
+}
+.kd-send > .kd-sheet-actions > .kd-sheet-note {
+  margin-right: auto;
+}

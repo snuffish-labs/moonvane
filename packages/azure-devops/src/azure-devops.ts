@@ -254,6 +254,8 @@ export class AzureDevOps {
   private readonly readFrom = new Set<string>();
   /** Comments that got no answer, by draft: each is looked for before it is sent again, also after a new sign-in. */
   private readonly unsure = new Map<string, SentBefore>();
+  /** The text of each draft that has arrived, so a sheet that is still open doesn't send it again. */
+  private readonly arrived = new Map<string, string>();
   /** The items a comment is on its way to, by `itemAt`. */
   private readonly sending = new Set<string>();
   /** The items this sign-in may only read, by `itemAt`, and the organizations, since Azure DevOps refused a change. */
@@ -678,8 +680,8 @@ export class AzureDevOps {
 
   /** The item with what this sign-in was refused there, which isn't kept with it: the next sign-in may have the right. */
   private withRight(item: WorkItemDetails): WorkItemDetails {
-    const refused = this.readOnly.has(itemAt(item)) || this.readOnly.has(item.organization);
-    return refused ? { ...item, readOnly: true } : item;
+    if (this.readOnly.has(item.organization)) return { ...item, readOnly: "any" };
+    return this.readOnly.has(itemAt(item)) ? { ...item, readOnly: "item" } : item;
   }
 
   /** The repositories of the pull requests that the items you opened link: Claude can be asked to read them too. */
@@ -794,9 +796,10 @@ export class AzureDevOps {
   async comment(key: WorkItemKey, reply: ReplyTo): Promise<Sent> {
     const at = itemAt(key);
     if (this.sending.has(at)) throw new Error(`A comment is already on its way to #${key.id}`);
-    const { unsure, readOnly } = this;
     const { draft } = reply;
-    const before = unsure.get(draft) ?? null;
+    const already = this.arrived.get(draft);
+    if (already !== undefined) return { state: already === reply.text ? "sent" : "arrived" };
+    const before = this.unsure.get(draft) ?? null;
     const where = `${key.organization} #${key.id}`;
     this.sending.add(at);
     try {
@@ -805,10 +808,7 @@ export class AzureDevOps {
         if (!before) throw err;
         return { state: "unsure", error: err instanceof Error ? err.message : String(err), before };
       });
-      if (sent.state === "unsure") unsure.set(draft, sent.before);
-      // One refused now may still have arrived earlier.
-      else if (sent.state !== "refused") unsure.delete(draft);
-      if (sent.state === "refused" && sent.mayNot) readOnly.add(sent.mayNot === "any" ? key.organization : at);
+      this.answered(key, reply, sent);
       if ("error" in sent) this.deps.log.warn(`azure devops: a comment on ${where} is ${sent.state}: ${sent.error}`);
       else this.deps.log.info(`azure devops: a comment on ${where} is ${sent.state}`);
       return sent;
@@ -817,12 +817,30 @@ export class AzureDevOps {
     }
   }
 
+  /** Remembers what Azure DevOps said to a comment, for the next one. */
+  private answered(key: WorkItemKey, { draft, text }: ReplyTo, sent: Sent): void {
+    switch (sent.state) {
+      case "unsure":
+        this.unsure.set(draft, sent.before);
+        break;
+      case "refused":
+        // An earlier try may still have arrived, so what is unsure stays.
+        if (sent.mayNot) this.readOnly.add(sent.mayNot === "any" ? key.organization : itemAt(key));
+        break;
+      default:
+        this.unsure.delete(draft);
+        this.arrived.set(draft, sent.state === "sent" ? text : "");
+        // What you answered no longer waits for you.
+        this.readDiscussionsNow();
+    }
+  }
+
   /** Throws when it sent nothing. */
   private async sendComment(key: WorkItemKey, reply: ReplyTo, before: SentBefore | null): Promise<Sent> {
     const item = this.items.get(itemAt(key))?.item;
     const { known } = this;
     const reader = known.you.get(key.organization);
-    if (!item || !reader) throw new Error(`#${key.id} isn't open, so nothing was sent`);
+    if (!item || !reader) throw new Error(`#${key.id} has to be read again first, so nothing was sent`);
     const auth = await this.auth();
     // Asked anew: the Azure CLI may be signed in as someone else since you read the item.
     const you = await yourId(item.organization, auth, this.deps.fetch, new Map());

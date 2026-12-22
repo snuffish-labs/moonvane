@@ -1671,7 +1671,7 @@ describe("a work item you open", () => {
       ],
     ]);
     const reply = { draft: "d", text: "Yes", mentions: [] };
-    await expect(d.comment(KEY, reply)).rejects.toThrow("#9012 isn't open");
+    await expect(d.comment(KEY, reply)).rejects.toThrow("#9012 has to be read again");
     await d.item(KEY);
     const sent = d.comment(KEY, reply);
     await expect(d.comment(KEY, reply)).rejects.toThrow("already on its way");
@@ -1679,7 +1679,7 @@ describe("a work item you open", () => {
     answer(Response.json({}));
     expect(await sent).toEqual({ state: "sent" });
     await d.signOut();
-    await expect(d.comment(KEY, reply)).rejects.toThrow("isn't open");
+    await expect(d.comment(KEY, { ...reply, draft: "next" })).rejects.toThrow("has to be read again");
     expect(posts).toEqual(["sent"]);
   });
 
@@ -1711,6 +1711,29 @@ describe("a work item you open", () => {
     expect(posts).toBe(1);
     expect((await d.comment(KEY, { ...reply, draft: "later" })).state).toBe("sent");
     expect(posts).toBe(2);
+  });
+
+  it("gets a comment once also when a sheet that was left open sends it again, and your discussions are read", async () => {
+    let posts = 0;
+    const { d, asked } = await opened([
+      [
+        "/comments?format=html",
+        () => {
+          posts++;
+          return Response.json({});
+        },
+      ],
+    ]);
+    await d.item(KEY);
+    const child = await asked();
+    await vi.waitFor(() => expect(child.discussions).toHaveLength(1));
+    child.reply({ type: "discussed", items: [], failures: [], answered: true, wait: 0 });
+    const reply = { draft: "d", text: "Yes", mentions: [] };
+    expect((await d.comment(KEY, reply)).state).toBe("sent");
+    await vi.waitFor(() => expect(child.discussions).toHaveLength(2));
+    expect((await d.comment(KEY, reply)).state).toBe("sent");
+    expect((await d.comment(KEY, { ...reply, text: "Yes, both" })).state).toBe("arrived");
+    expect(posts).toBe(1);
   });
 
   it("isn't sent a comment as someone else than who opened it", async () => {
@@ -1766,8 +1789,8 @@ describe("a work item you open", () => {
     expect((await d.item(KEY)).readOnly).toBeUndefined();
     expect(await d.comment(KEY, { draft: "d", text: "Yes", mentions: [] })).toMatchObject({ mayNot: "item" });
     // Also what was read before, which shows first when the item is opened.
-    expect(d.knownItem(KEY)?.item.readOnly).toBe(true);
-    expect((await d.item(KEY)).readOnly).toBe(true);
+    expect(d.knownItem(KEY)?.item.readOnly).toBe("item");
+    expect((await d.item(KEY)).readOnly).toBe("item");
     await d.signIn({ kind: "token", token: "good" });
     expect(d.knownItem(KEY)?.item.readOnly).toBeUndefined();
     expect((await d.item(KEY)).readOnly).toBeUndefined();
