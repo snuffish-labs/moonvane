@@ -4,19 +4,27 @@
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { createSdkMcpServer, type Options, type SyncHookJSONOutput, tool } from "@anthropic-ai/claude-agent-sdk";
-import { Agent } from "../agent.js";
+import {
+  createSdkMcpServer,
+  forkSession,
+  type Options,
+  type SessionMessage,
+  type SyncHookJSONOutput,
+  tool,
+} from "@anthropic-ai/claude-agent-sdk";
+import { Agent, type AgentConfig } from "../agent.js";
 import { sessionCwd } from "../cwd.js";
 import { buildSdkEnv, loadToken } from "../env.js";
 import type { Feature } from "../feature.js";
 import { folderSettings, trustFingerprint } from "../folder-settings.js";
-import { historyMessages } from "../history.js";
+import { historyMessages, promptText, rewindPoint, sessionTitle, storedMessages } from "../history.js";
 import { currentSessionContext, installStopHandlers, runInSessionContext, type SessionContext } from "../lifecycle.js";
 import { type HostPort, runPool, type SessionRunOpts, trackTabPorts } from "../pool.js";
 import { PERMISSION_MODES, type PermissionMode } from "../protocol.js";
 import { createSurfaceFeature } from "../surfaces/feature.js";
 import { appendSurfaceRecord, readSurfaceRecords } from "../surfaces/history-store.js";
 import { readSurfaceKit } from "../surfaces/kit.js";
+import { nextSession } from "../switch.js";
 import { connectHostPort, rememberedTrustOf } from "./host-port.js";
 import { SessionHub } from "./hub.js";
 import { isMarkedReadOnly, markReadOnly } from "./read-only-mark.js";
@@ -230,13 +238,68 @@ async function hydrateHistory(hub: SessionHub, cwd: string, args: ParsedArgs): P
   hub.reset({ cwd, sessionId: args.resume, forkOf: args.fork, ...(args.resume ? { resumed: true } : {}) }, history);
 }
 
+/** The conversation Claude Code starts on, and with which settings. */
+type AgentStart = Pick<AgentConfig, "forkOf" | "resume" | "permissionMode" | "model" | "effort">;
+
+/**
+ * Copies `stored` up to `cut` into a session of its own, saved at once, so a restart before the next message goes on
+ * there too. The copy's messages get new ids: `idOf` has each one's by its old id, for the next rewind to find.
+ */
+async function forkAt(from: string, cut: string, stored: SessionMessage[], cwd: string) {
+  const title = await sessionTitle(from, cwd);
+  const { sessionId } = await forkSession(from, { upToMessageId: cut, ...(title ? { title } : {}) });
+  const copied = await storedMessages(sessionId);
+  const idOf = new Map(stored.slice(0, copied.length).map((m, i) => [m.uuid, copied[i]?.uuid ?? m.uuid]));
+  return { sessionId, idOf };
+}
+
+/**
+ * The session a rewind to just before a message goes on in (null: a fresh one, before the first message), and the
+ * chat up to there.
+ */
+async function rewound(hub: SessionHub, messageId: string, cwd: string, trusted: boolean) {
+  // A fork has no id of its own until its first turn: until then its conversation is the one it copies.
+  const from = hub.context.sessionId ?? hub.context.forkOf;
+  if (!from) throw new Error("Claude Code hasn't saved this conversation yet.");
+  const stored = await storedMessages(from);
+  const { message, before, fromEnd } = hub.rewindTarget(messageId);
+  const text = promptText(message);
+  const next = nextSession(
+    { kind: "rewind", sessionId: from, messageId, fromEnd, text, before },
+    {
+      here: cwd,
+      current: from,
+      lockedId: null,
+      runningTrusted: trusted,
+      trustOf: () => undefined,
+      rewindAt: rewindPoint(stored, { messageId, fromEnd, text }),
+    },
+  );
+  const fork = next.resumeAt ? await forkAt(from, next.resumeAt, stored, cwd) : null;
+  // Again, after the reads: a message sent meanwhile stops the rewind rather than get lost in it.
+  hub.rewindTarget(messageId);
+  return {
+    sessionId: fork?.sessionId ?? null,
+    history: next.history.map((m) => ({ ...m, id: fork?.idOf.get(m.id) ?? m.id })),
+    notice: next.notice,
+  };
+}
+
 function createSessionAgent(
   hub: SessionHub,
   boot: SessionBootstrap,
+  start: AgentStart,
   trusted: boolean,
   feature: Feature,
   onAgentExit: (err?: Error) => void,
-): Agent {
+): { agent: Agent; retire: () => void } {
+  let retired = false;
+  /** A rewound-away agent still reports its own end, which isn't the session's. */
+  const whileCurrent =
+    <A extends unknown[]>(fn: (...args: A) => void) =>
+    (...args: A) => {
+      if (!retired) fn(...args);
+    };
   const keepId = (sessionId: string) => {
     try {
       // Before main hears the id, so nothing can resume it unmarked.
@@ -253,37 +316,102 @@ function createSessionAgent(
       claudePath: claudePath(),
       env: buildSdkEnv(process.env, boot.token),
       cwd: boot.cwd,
-      forkOf: boot.args.fork,
-      resume: boot.args.resume ? { id: boot.args.resume, fork: false } : null,
+      ...start,
       trusted,
       readOnly: boot.readOnly,
-      permissionMode: boot.args.permissionMode,
-      model: boot.args.model,
       canUseTool: hub.cards.canUseTool,
       threadId: hub.threadId,
       feature,
     },
     {
-      onReady: (sessionId) => {
+      onReady: whileCurrent((sessionId) => {
         hub.setAuth("subscription");
         if (sessionId) keepId(sessionId);
-      },
-      onChunk: (chunk) => hub.onAgentChunk(chunk),
-      onSessionId: keepId,
-      onAuthFailed: (err) => {
+      }),
+      onChunk: whileCurrent((chunk) => hub.onAgentChunk(chunk)),
+      onSessionId: whileCurrent(keepId),
+      onAuthFailed: whileCurrent((err) => {
         hub.setAuth("failed", err.message);
         hub.notice(`Claude Code could not sign in: ${err.message}`);
-      },
-      onBusy: (busy) => hub.setBusy(busy),
-      onExit: onAgentExit,
-      onUsage: (update) => hub.setUsage(update),
-      onCommands: (commands) => hub.setCommands(commands),
-      onSubagent: (subagent) => hub.setSubagent(subagent),
-      onSubagentCall: (toolUseId, taskId) => hub.recordSubagentCall(toolUseId, taskId),
-      onBackgroundTasks: (tasks) => hub.setBackgroundTasks(tasks),
+      }),
+      onBusy: whileCurrent((busy) => hub.setBusy(busy)),
+      onExit: whileCurrent(onAgentExit),
+      onUsage: whileCurrent((update) => hub.setUsage(update)),
+      onCommands: whileCurrent((commands) => hub.setCommands(commands)),
+      onSubagent: whileCurrent((subagent) => hub.setSubagent(subagent)),
+      onSubagentCall: whileCurrent((toolUseId, taskId) => hub.recordSubagentCall(toolUseId, taskId)),
+      onBackgroundTasks: whileCurrent((tasks) => hub.setBackgroundTasks(tasks)),
     },
   );
-  return agent;
+  return {
+    agent,
+    retire: () => {
+      retired = true;
+      agent.close();
+    },
+  };
+}
+
+type Launcher = {
+  hub: SessionHub;
+  boot: SessionBootstrap;
+  trusted: boolean;
+  feature: () => Feature;
+  compact: ReturnType<typeof createCompactHold>;
+  host: HostPort;
+  stopping: () => boolean;
+  /** The agent the session now runs, and what rewinds it. */
+  onCurrent: (agent: Agent, rewind: (messageId: string) => Promise<void>) => void;
+};
+
+/** Starts the session's Claude Code, and another in its place for each rewind. */
+function launcher(l: Launcher): (start: AgentStart) => Promise<void> {
+  const { hub, boot, trusted } = l;
+  let rewinding = false;
+
+  const rewind = async (running: ReturnType<typeof createSessionAgent>, messageId: string): Promise<void> => {
+    const next = await rewound(hub, messageId, boot.cwd, trusted);
+    if (l.stopping()) return;
+    if (next.sessionId && boot.readOnly) markReadOnly(next.sessionId);
+    const { mode, model, effort } = hub.sessionSettings();
+    const inEffect = running.agent.mode ?? mode;
+    running.retire();
+    l.compact.reset();
+    hub.reset({ cwd: boot.cwd, sessionId: next.sessionId, forkOf: null }, next.history);
+    hub.surfaces.broker.forget();
+    l.host.postMessage({ type: "session", id: next.sessionId });
+    hub.setProjectSettings(trusted);
+    if (next.notice) hub.notice(next.notice);
+    await launch({
+      forkOf: null,
+      resume: next.sessionId ? { id: next.sessionId, fork: false } : null,
+      permissionMode: PERMISSION_MODES.find((m) => m === inEffect) ?? null,
+      model,
+      effort,
+    });
+  };
+
+  const launch = async (start: AgentStart): Promise<void> => {
+    const running = createSessionAgent(hub, boot, start, trusted, l.feature(), (err) => {
+      if (!l.stopping()) hub.onAgentExit(err);
+    });
+    l.onCurrent(running.agent, async (messageId) => {
+      // A second click while the first one reads the saved session.
+      if (rewinding) return;
+      rewinding = true;
+      await rewind(running, messageId).finally(() => {
+        rewinding = false;
+      });
+    });
+    hub.attachAgent(running.agent);
+    try {
+      await running.agent.start();
+    } catch (err) {
+      hub.setAuth("failed", err instanceof Error ? err.message : String(err));
+      hub.notice(`Claude Code did not start: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  };
+  return launch;
 }
 
 async function runSessionInner(opts: SessionRunOpts, errOut: (s: string) => void): Promise<void> {
@@ -293,6 +421,7 @@ async function runSessionInner(opts: SessionRunOpts, errOut: (s: string) => void
 
   let stopping = false;
   let agent: Agent | null = null;
+  let rewind: ((messageId: string) => Promise<void>) | null = null;
   let resolveDone!: () => void;
   const donePromise = new Promise<void>((r) => {
     resolveDone = r;
@@ -302,6 +431,10 @@ async function runSessionInner(opts: SessionRunOpts, errOut: (s: string) => void
     context: { cwd, sessionId: args.resume, forkOf: args.fork, ...(args.resume ? { resumed: true } : {}) },
     settings: { mode: args.permissionMode, model: args.model, readOnly },
     onHostMsg: (msg) => opts.host.postMessage(msg),
+    onRewind: async (messageId) => {
+      if (!rewind) throw new Error("Claude Code has not started yet.");
+      await rewind(messageId);
+    },
     onSurfaceRecord: (sessionId, record) => {
       try {
         appendSurfaceRecord(sessionId, record);
@@ -349,23 +482,37 @@ async function runSessionInner(opts: SessionRunOpts, errOut: (s: string) => void
   const kit = trusted ? readSurfaceKit(cwd) : null;
   for (const problem of kit?.problems ?? []) hub.notice(`Claude won't see a surface file of this folder. ${problem}`);
   if (kit) hub.surfaces.broker.useMacros(kit.macros);
-  const surfaceFeature = createSurfaceFeature(hub.surfaces.broker, {
-    ...(kit?.prompt ? { extraPrompt: kit.prompt } : {}),
-    askerFor: (toolUseId) => hub.askerFor(toolUseId),
-  });
-  const feature = buildCombinedFeature(surfaceFeature, () => opts.host.postMessage({ type: "phase-done" }), compact);
+  // One for each agent: an MCP server serves one connection.
+  const featureFor = (): Feature =>
+    buildCombinedFeature(
+      createSurfaceFeature(hub.surfaces.broker, {
+        ...(kit?.prompt ? { extraPrompt: kit.prompt } : {}),
+        askerFor: (toolUseId) => hub.askerFor(toolUseId),
+      }),
+      () => opts.host.postMessage({ type: "phase-done" }),
+      compact,
+    );
 
-  agent = createSessionAgent(hub, boot, trusted, feature, (err) => {
-    if (!stopping) hub.onAgentExit(err);
+  const launch = launcher({
+    hub,
+    boot,
+    trusted,
+    feature: featureFor,
+    compact,
+    host: opts.host,
+    stopping: () => stopping,
+    onCurrent: (running, onRewind) => {
+      agent = running;
+      rewind = onRewind;
+    },
   });
 
-  hub.attachAgent(agent);
-  try {
-    await agent.start();
-  } catch (err) {
-    hub.setAuth("failed", err instanceof Error ? err.message : String(err));
-    hub.notice(`Claude Code did not start: ${err instanceof Error ? err.message : String(err)}`);
-  }
+  await launch({
+    forkOf: args.fork,
+    resume: args.resume ? { id: args.resume, fork: false } : null,
+    permissionMode: args.permissionMode,
+    model: args.model,
+  });
 
   return donePromise;
 }

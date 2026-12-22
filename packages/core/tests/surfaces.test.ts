@@ -160,6 +160,12 @@ describe("SurfaceBroker", () => {
     await resumed.open({ dsl: v2 });
     expect(resumed.snapshot()[0]?.previousReply).toEqual(reply);
 
+    // A rewound conversation never had the surface it replaces.
+    resumed.forget();
+    await resumed.open({ dsl: v2 });
+    expect(resumed.snapshot()[0]).not.toHaveProperty("previousReply");
+    expect(resumed.snapshot()[0]).not.toHaveProperty("previousSurface");
+
     // A reply on disk that isn't valid reply DSL never reaches a revision.
     const damaged = new SurfaceBroker({ onChunk: () => undefined });
     damaged.rehydrate(records.map((r) => (r.replyDsl ? { ...r, replyDsl: 'reply "auth-flow" { comment }' } : r)));
