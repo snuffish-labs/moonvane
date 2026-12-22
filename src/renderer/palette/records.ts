@@ -16,9 +16,7 @@ export interface PastRecord {
   sessionId: string;
   /** Set on a decision: what History opens on. */
   decision?: PastDecision;
-  /** Other words that find it: the repository a decision was made in. */
-  keywords?: string;
-  /** What was decided and why, searched as written. */
+  /** A decision's repository, what was decided and why, searched as written. */
   text?: string;
 }
 
@@ -53,8 +51,8 @@ export function pastRecords(
       detail: session.title,
       sessionId: d.sessionId,
       decision: d,
-      keywords: folderName(session.repository),
-      text: decisionText(d),
+      // Not in the label's words: a repository's name finds its sessions first.
+      text: `${folderName(session.repository).toLowerCase()}\n${decisionText(d)}`,
     });
   }
   return [...here, ...screenRecords, ...elsewhere];

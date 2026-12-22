@@ -643,7 +643,7 @@ const openedOn = (decision: PastDecision | null | undefined): { scope: Scope; ke
 
 /**
  * Focuses the row of the decision History opened on (`picked` at first) once it is read, so it is in sight and J and K
- * go on from it. Returns the list's ref.
+ * go on from it, unless the user has gone to the search or a filter meanwhile. Returns the list's ref.
  */
 function useOpenedRow(picked: string | null, shown: HistoryRow | undefined, onOpened: (() => void) | undefined) {
   const list = useRef<HTMLUListElement>(null);
@@ -652,7 +652,8 @@ function useOpenedRow(picked: string | null, shown: HistoryRow | undefined, onOp
   const drawn = opened !== null && shown !== undefined && rowKey(shown) === opened;
   useLayoutEffect(() => {
     if (!drawn) return;
-    list.current?.querySelector<HTMLElement>("[data-picked] .kd-history-row")?.focus();
+    if (!list.current?.closest(".kd-history")?.contains(document.activeElement))
+      list.current?.querySelector<HTMLElement>("[data-picked] .kd-history-row")?.focus();
     setOpened(null);
   }, [drawn]);
   return list;

@@ -224,7 +224,6 @@ export function paletteItems(c: PaletteContext): PaletteItem[] {
     group: "Screens and decisions" as const,
     label: r.label,
     detail: r.detail,
-    ...(r.keywords ? { keywords: r.keywords } : {}),
     ...(r.text ? { text: r.text } : {}),
     run: () => (r.decision ? c.openDecision(r.decision) : c.reopen(r.sessionId)),
   }));

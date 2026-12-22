@@ -519,6 +519,37 @@ describe("History", () => {
     expect(history.reopen).not.toHaveBeenCalled();
   });
 
+  it("leaves focus in the search when the user typed there before the decisions were read", async () => {
+    const api = { ...(sessions[0] as PastSession), decisions: 1 };
+    const limiter = decided(api, "Rate limiter", 3);
+    const history = fakeHistory([], [api], [], [limiter]);
+    let read: (decisions: PastDecision[]) => void = () => {};
+    vi.mocked(history.decisions).mockReturnValue(
+      new Promise((done) => {
+        read = done;
+      }),
+    );
+    render(
+      <HistoryView
+        handoff={handoffFake()}
+        history={history}
+        mac
+        now={NOW}
+        project={null}
+        start={vi.fn()}
+        onReopened={vi.fn()}
+        decision={limiter}
+      />,
+    );
+    await screen.findByRole("radio", { name: "Decisions" });
+    const box = screen.getByRole("searchbox");
+    box.focus();
+    fireEvent.change(box, { target: { value: "rat" } });
+    await act(async () => read([limiter]));
+    expect(names()).toEqual(["Rate limiter"]);
+    expect(document.activeElement).toBe(box);
+  });
+
   it("copies the shown decision as a decision record, and says when it couldn't", async () => {
     const [api] = sessions as [PastSession];
     render(

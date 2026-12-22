@@ -304,6 +304,17 @@ describe("the palette", () => {
     }
     // Its repository's name finds it; letters scattered through the prose don't.
     expect(found("shop-api")).toEqual(["rate Limits"]);
+    // A session in that repository comes before its decisions.
+    const session = {
+      id: "3",
+      name: "Checkout",
+      ring: "idle" as const,
+      status: "Idle",
+      age: "now",
+      path: "/w/shop-api",
+    };
+    const both = paletteItems(context({ sessions: [session], records: pastRecords([shop], [], [limiter], [], null) }));
+    expect(findItems(both, "shop-api").map((i) => i.label)).toEqual(["Checkout", "rate Limits"]);
     expect(found("btw")).toEqual([]);
     // Commands named "Show …" come before a note that holds the word.
     expect(found("show")[0]).toBe("Show Needs you");
