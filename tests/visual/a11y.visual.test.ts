@@ -3,8 +3,8 @@ import axe from "axe-core";
 import { type Browser, chromium, type Page } from "playwright-core";
 import { preview } from "vite";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import type { PastSession } from "../../src/ipc.js";
-import type { SessionInfo } from "../../src/sessions.js";
+import type { SessionInfo } from "../../src/main/sessions/sessions.js";
+import type { PastSession } from "../../src/shared/ipc.js";
 import { type BridgeData, installBridge, windowReady } from "./bridge.js";
 
 /**

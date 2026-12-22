@@ -1,7 +1,7 @@
 # Settings
 
 MoonVane's own settings, kept in `settings.json` in its [profile folder](profile.md). Claude Code's settings stay in
-Claude Code's files; the Settings window shows some of them too, listed at the end. `src/settings.ts` reads and checks
+Claude Code's files; the Settings window shows some of them too, listed at the end. `src/shared/settings.ts` reads and checks
 the file (`readSettings`), writes it in one rename (`writeSettings`) and checks each change the window sends
 (`changeOf`). A key that is missing takes its default; a value that isn't allowed stops the read with an error, which
 the window shows while the defaults hold.

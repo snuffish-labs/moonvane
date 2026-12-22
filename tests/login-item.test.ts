@@ -2,7 +2,7 @@ import { existsSync, mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { setAutostart } from "../src/login-item.js";
+import { setAutostart } from "../src/main/settings/login-item.js";
 
 describe("launch at login on Linux", () => {
   it("writes an autostart entry that starts the app, making the folder, and removes it again", async () => {

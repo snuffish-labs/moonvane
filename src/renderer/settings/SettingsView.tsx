@@ -10,10 +10,10 @@ import {
   useRef,
   useState,
 } from "react";
-import type { ProjectOverrides, RuleList } from "../../claude-settings.js";
-import type { Project, SettingKey, SettingsSnapshot } from "../../ipc.js";
-import { KEY_ROWS, type KeyRow } from "../../key-map.js";
-import { SWITCHES, type Switch } from "../../switches.js";
+import type { ProjectOverrides, RuleList } from "../../main/settings/claude-settings.js";
+import { KEY_ROWS, type KeyRow } from "../../main/settings/key-map.js";
+import type { Project, SettingKey, SettingsSnapshot } from "../../shared/ipc.js";
+import { SWITCHES, type Switch } from "../../shared/switches.js";
 import { Button } from "../../ui/components/Button.js";
 import { Kbd } from "../../ui/components/Kbd.js";
 import { Spark, type Spinner } from "../../ui/components/Spark.js";

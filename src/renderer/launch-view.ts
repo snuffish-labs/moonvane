@@ -1,5 +1,5 @@
 import { type Dispatch, type SetStateAction, useEffect, useRef, useState } from "react";
-import type { OpenAt } from "../settings.js";
+import type { OpenAt } from "../shared/settings.js";
 import { HOME, NEEDS_YOU } from "./window/Window.js";
 
 /** Where the window keeps the folder of the session it showed last, for Open at launch's Last session. */

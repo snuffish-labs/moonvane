@@ -96,7 +96,7 @@ A surface links to a web page in three places:
   need to be in `cols`, and a table without `cols` leaves it out.
 
 A link opens in the browser, only on a click or Enter, by the same rule as a link in the chat (`openLinksOnPress` in
-`src/main-windows.ts`). Pointing at it shows the address. It works in History too.
+`src/main/windows/main-windows.ts`). Pointing at it shows the address. It works in History too.
 
 - Only full `https` addresses are links. Another one written out is an `invalid-link` error. One from `$data` leaves a row
   or cell plain and a button disabled.
@@ -162,7 +162,7 @@ A surface with `feeds=["<name>"]` shows live data that MoonVane reads itself, wi
 - **When a read fails,** as in a folder without git, the value is `{ error }`, and it tries again.
 - **Revisions.** Diff, and *Changed* on a carried-over comment, leave out what a feed read since the last revision.
 - `feeds` is a list written out. A name that isn't in the table, or a `$data` binding, is an `invalid-feed` error.
-- **Who reads.** The session host runs the git feeds. Main reads `azdo.prChecks` (`src/pull-checks.ts`), because the
+- **Who reads.** The session host runs the git feeds. Main reads `azdo.prChecks` (`src/main/pulls/pull-checks.ts`), because the
   account lives there: the host sends a `feed` message and main answers with the value, from the inbox's last sync. So
   it is as fresh as the PR inbox, and a surface never makes Azure DevOps answer more often. No answer in 10 seconds is
   an error. `process.task` runs nothing: `BackgroundTaskTracker` (`packages/core/src/background-tasks.ts`) follows the

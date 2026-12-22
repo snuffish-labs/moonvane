@@ -1,7 +1,7 @@
 // Hints (plan M2 K4, decision 0016, board *Hints* on canvas page J): f in normal mode puts a short label on everything
 // that can be clicked in the window, or in the open sheet only; typing a label clicks it.
 import { useEffect, useRef, useState } from "react";
-import type { HintLetters } from "../../settings.js";
+import type { HintLetters } from "../../shared/settings.js";
 import { pressed, typing } from "../keys.js";
 
 /** Settings › Vim's Hint letters: home row first, so the commonest labels sit under the fingers, or a to z. */

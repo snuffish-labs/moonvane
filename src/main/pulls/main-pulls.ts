@@ -14,15 +14,15 @@ import {
 } from "@moonvane/azure-devops";
 import type { Inbox, InboxPull } from "@moonvane/azure-devops/protocol";
 import { type AnswerMsg, answerMsgOf, type SurfaceReplyMsg, surfaceReplyMsgOf } from "@moonvane/core/protocol";
-import { type ClaudeAccountStore, claudeTokenOf } from "./claude-token.js";
-import type { ErrorBannerQueue } from "./error-banner.js";
-import { FEEDBACK_REPO, fileIssue, ghToken, type IssueParts, sendFeedback } from "./feedback-issue.js";
-import type { Log } from "./log.js";
-import type { MainSettings } from "./main-settings.js";
-import type { NeedsYou } from "./needs-you.js";
-import type { spendFile } from "./spend.js";
+import type { ErrorBannerQueue } from "../app/error-banner.js";
+import type { Log } from "../app/log.js";
+import { FEEDBACK_REPO, fileIssue, ghToken, type IssueParts, sendFeedback } from "../feedback/feedback-issue.js";
+import type { NeedsYou } from "../needs-you/needs-you.js";
+import type { spendFile } from "../sessions/spend.js";
+import { type ClaudeAccountStore, claudeTokenOf } from "../settings/claude-token.js";
+import type { MainSettings } from "../settings/main-settings.js";
 
-/** Non-modal runtime error banners (src/ipc.ts's ErrorsBridge; written in src/preload.cts too). */
+/** Non-modal runtime error banners (src/shared/ipc.ts's ErrorsBridge; written in src/preload/preload.cts too). */
 const ERRORS_GET = "errors:get";
 const ERRORS_DISMISS = "errors:dismiss";
 
@@ -60,7 +60,7 @@ const PULLS_ITERATIONS = "pulls:iterations";
 const PULLS_PUSH_READ = "pulls:push-read";
 const PULLS_POST = "pulls:post";
 
-/** The Needs you queue's invoke channels (src/ipc.ts's NeedsYouBridge; written in src/preload.cts too). */
+/** The Needs you queue's invoke channels (src/shared/ipc.ts's NeedsYouBridge; written in src/preload/preload.cts too). */
 const NEEDS_YOU_GET = "needs-you:get";
 const NEEDS_YOU_ANSWER = "needs-you:answer";
 const NEEDS_YOU_NEXT = "needs-you:next";

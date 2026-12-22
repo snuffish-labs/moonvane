@@ -3,7 +3,7 @@
 
 import type { Checks, Inbox, InboxPull, Policy } from "@moonvane/azure-devops/protocol";
 import { git } from "@moonvane/core/diff";
-import { azureRepoOf, originOf, pullsFrom } from "./phase-checks.js";
+import { azureRepoOf, originOf, pullsFrom } from "../plans/phase-checks.js";
 
 type PullChecks = { id: number; title: string; url: string; target: string } & (
   | { build: Extract<Checks, { build: unknown }>["build"]; passed: number; required: number; list: Policy[] }

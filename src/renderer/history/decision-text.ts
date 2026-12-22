@@ -1,4 +1,4 @@
-import type { PastDecision } from "../../ipc.js";
+import type { PastDecision } from "../../shared/ipc.js";
 
 /**
  * What was decided and why, in lower case, for History and the palette to find a decision by. A search looks for its

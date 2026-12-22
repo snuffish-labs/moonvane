@@ -2,11 +2,11 @@
 import "./setup-ui-sdk.js";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { Project, SettingsSnapshot } from "../src/ipc.js";
-import { DEFAULT_KEY_MAP } from "../src/key-map.js";
+import { DEFAULT_KEY_MAP } from "../src/main/settings/key-map.js";
 import type { OptOut } from "../src/renderer/settings/Accounts.js";
 import { SettingsView } from "../src/renderer/settings/SettingsView.js";
-import { DEFAULT_SETTINGS } from "../src/settings.js";
+import type { Project, SettingsSnapshot } from "../src/shared/ipc.js";
+import { DEFAULT_SETTINGS } from "../src/shared/settings.js";
 
 afterEach(cleanup);
 

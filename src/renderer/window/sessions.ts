@@ -1,9 +1,9 @@
 import type { NewComment, PullEnd, Unpushed } from "@moonvane/azure-devops/protocol";
-import { pushWords, type WaitingPush } from "../../cards.js";
-import type { PlanView } from "../../plans.js";
-import type { ReviewPull, SessionInfo } from "../../sessions.js";
+import type { PlanView } from "../../main/plans/plans.js";
+import type { ReviewPull, SessionInfo } from "../../main/sessions/sessions.js";
+import { pushWords, type WaitingPush } from "../../shared/cards.js";
+import { boxes, dividers, type Workspace } from "../../shared/workspaces.js";
 import type { RingState } from "../../ui/components/StatusRing.js";
-import { boxes, dividers, type Workspace } from "../../workspaces.js";
 import type { Reviewing } from "../pulls/count.js";
 import { samePull } from "../pulls/same-pull.js";
 import type { SessionState } from "../session/types.js";

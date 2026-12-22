@@ -3,8 +3,8 @@ import type { NewComment } from "@moonvane/azure-devops/protocol";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import "./setup-ui-sdk.js";
-import { quickSurfaceReply, type Waiting, type WaitingPush } from "../src/cards.js";
 import { Panel, type PanelSession } from "../src/renderer/panel/Panel.js";
+import { quickSurfaceReply, type Waiting, type WaitingPush } from "../src/shared/cards.js";
 
 afterEach(cleanup);
 

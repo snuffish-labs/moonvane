@@ -2,7 +2,7 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import "./setup-ui-sdk.js";
-import type { PhaseDone } from "../src/phase-checks.js";
+import type { PhaseDone } from "../src/main/plans/phase-checks.js";
 import { PhaseDoneCard } from "../src/renderer/handoff/PhaseDoneCard.js";
 
 afterEach(cleanup);

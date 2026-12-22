@@ -1044,6 +1044,19 @@ changes last, in MV4.
 
 - ✓ **MV7.** Make the demo play again and re-record it ([#830](https://github.com/snuffish-labs/moonvane/issues/830)).
 
+## SL · Source layout by process
+
+Asked for by Snuffish on 2026-12-22 ([decision 0056](../decisions/0056-src-by-process.md)); tracking issue
+[#1082](https://github.com/snuffish-labs/moonvane/issues/1082). Each step is one PR.
+
+- ✓ **SL1.** The loose `src/` files moved into `main/`, `shared/` and `preload/`
+  ([#1083](https://github.com/snuffish-labs/moonvane/issues/1083)).
+
+- **SL2.** `tests/` mirrors that layout ([#1084](https://github.com/snuffish-labs/moonvane/issues/1084)).
+
+- **SL3.** The renderer's constants split out of `key-map.ts` and `feedback.ts`, and a test for what the renderer may
+  import ([#1085](https://github.com/snuffish-labs/moonvane/issues/1085)).
+
 ## Docs
 
 From [decision 0015](../decisions/0015-docs-structure-and-checks.md). A track beside the milestones, asked for by

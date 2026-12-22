@@ -3,8 +3,8 @@
 import { existsSync, realpathSync, renameSync, statSync } from "node:fs";
 import { extname, isAbsolute, join, resolve } from "node:path";
 import { PERMISSION_MODES, type PermissionMode } from "@moonvane/core/protocol";
-import { MODELS } from "./claude-settings.js";
-import type { SessionStart } from "./sessions.js";
+import type { SessionStart } from "../sessions/sessions.js";
+import { MODELS } from "../settings/claude-settings.js";
 
 /**
  * `@moonvane/core`'s built package folder: in a packaged app, staged under `resources/core/node_modules/@moonvane/core`;

@@ -1,4 +1,4 @@
-import type { Outcome, PastAsk } from "../../cards.js";
+import type { Outcome, PastAsk } from "../../shared/cards.js";
 import { StatusRing } from "../../ui/components/StatusRing.js";
 import { ageOf } from "../window/sessions.js";
 

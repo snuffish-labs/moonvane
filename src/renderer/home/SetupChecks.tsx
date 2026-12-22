@@ -1,4 +1,4 @@
-import type { SetupCheck } from "../../setup-checks.js";
+import type { SetupCheck } from "../../main/sessions/setup-checks.js";
 
 /** Home's setup checks at the sidebar's foot (board *First run*): a tick when it's fine, an empty ring when not. */
 export function SetupChecks({

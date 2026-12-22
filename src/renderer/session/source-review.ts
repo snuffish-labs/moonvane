@@ -2,7 +2,7 @@
 
 import { type DslNode, splitPathLine } from "@moonvane/dsl";
 import { useEffect, useMemo, useState } from "react";
-import type { ChangedFile } from "../../review.js";
+import type { ChangedFile } from "../../main/sessions/review.js";
 import { bridge } from "../bridge.js";
 import type { SourceReview } from "../surface/source-review-context.js";
 

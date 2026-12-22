@@ -4,12 +4,12 @@ import type { FileDiff } from "@moonvane/core";
 import type { Card } from "@moonvane/core/protocol";
 import { cleanup, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { HistoryBridge, PastDecision, PastSession } from "../src/ipc.js";
 import { findItems, type PaletteContext, paletteItems } from "../src/renderer/palette/items.js";
 import { Palette } from "../src/renderer/palette/Palette.js";
 import { pastRecords, usePastRecords } from "../src/renderer/palette/records.js";
 import { GoTo } from "../src/renderer/pulls/GoTo.js";
 import { HISTORY, NEEDS_YOU } from "../src/renderer/window/Window.js";
+import type { HistoryBridge, PastDecision, PastSession } from "../src/shared/ipc.js";
 import "./setup-ui-sdk.js";
 
 afterEach(cleanup);

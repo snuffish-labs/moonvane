@@ -2,7 +2,7 @@
 // drafts that never went out are still kept, which only you may drop.
 
 import type { PullEnd } from "@moonvane/azure-devops/protocol";
-import type { SessionInfo } from "../../sessions.js";
+import type { SessionInfo } from "../../main/sessions/sessions.js";
 import type { RingState } from "../../ui/components/StatusRing.js";
 import { draftsKey, readDrafts, readSettles, writeChecks, writeDrafts, writeSettles } from "./drafts.js";
 

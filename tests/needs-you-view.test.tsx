@@ -4,7 +4,7 @@ import type { NewComment } from "@moonvane/azure-devops/protocol";
 import { act, cleanup, fireEvent, render, renderHook, screen } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { type PastAsk, quickSurfaceReply, summaryOf, type Waiting, type WaitingPush } from "../src/cards.js";
+import { type PastAsk, quickSurfaceReply, summaryOf, type Waiting, type WaitingPush } from "../src/shared/cards.js";
 import "./setup-ui-sdk.js";
 import {
   type Filter,

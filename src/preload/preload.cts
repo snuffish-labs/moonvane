@@ -1,9 +1,9 @@
 // MoonVane's preload for its page. A sandboxed preload is CommonJS and can require only Electron, so the channel
-// names are written here and in main.ts alike; the smoke test fails if they differ. The bridge's type is src/ipc.ts.
+// names are written here and in main.ts alike; the smoke test fails if they differ. The bridge's type is src/shared/ipc.ts.
 
 import electron = require("electron");
 
-import type { MoonVaneBridge } from "./ipc.js";
+import type { MoonVaneBridge } from "../shared/ipc.js";
 
 const { ipcRenderer, webUtils } = electron;
 

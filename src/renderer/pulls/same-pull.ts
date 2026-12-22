@@ -1,4 +1,4 @@
-import type { ReviewPull } from "../../sessions.js";
+import type { ReviewPull } from "../../main/sessions/sessions.js";
 
 type Key = Pick<ReviewPull, "organization" | "repositoryId" | "id">;
 

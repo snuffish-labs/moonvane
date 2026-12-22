@@ -6,8 +6,8 @@ import { join } from "node:path";
 import { AzureDevOps, signInFile } from "@moonvane/azure-devops";
 import type { Inbox, InboxPull, PostOutcome } from "@moonvane/azure-devops/protocol";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ErrorBannerQueue } from "../src/error-banner.js";
-import { openLog } from "../src/log.js";
+import { ErrorBannerQueue } from "../src/main/app/error-banner.js";
+import { openLog } from "../src/main/app/log.js";
 import {
   parseAnswerArg,
   parseErrorId,
@@ -26,7 +26,7 @@ import {
   serveUsage,
   syncedPulls,
   yourPulls,
-} from "../src/main-pulls.js";
+} from "../src/main/pulls/main-pulls.js";
 
 type Role = "page" | "panel" | "settings" | "other";
 type FakeEvent = {

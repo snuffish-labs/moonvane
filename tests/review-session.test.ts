@@ -7,10 +7,10 @@ import type { BranchNews, PullEnd, Unpushed } from "../packages/azure-devops/src
 import { attachPoolPort } from "../packages/core/src/pool.js";
 import { markReadOnly } from "../packages/core/src/session/read-only-mark.js";
 import { runSession } from "../packages/core/src/session/session-host.js";
-import { type PoolPort, type PoolProcess, SessionPool } from "../src/session-pool.js";
-import { type ReviewPull, Sessions } from "../src/sessions.js";
-import { sessionArgs } from "../src/shell.js";
-import { WorkspaceStore } from "../src/workspace-store.js";
+import { sessionArgs } from "../src/main/app/shell.js";
+import { type PoolPort, type PoolProcess, SessionPool } from "../src/main/sessions/session-pool.js";
+import { type ReviewPull, Sessions } from "../src/main/sessions/sessions.js";
+import { WorkspaceStore } from "../src/main/windows/workspace-store.js";
 
 // Before the imports above run: core reads the home folder as it loads.
 const before = vi.hoisted(() => {

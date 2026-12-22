@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { repositoryOf } from "../src/repository.js";
+import { repositoryOf } from "../src/main/sessions/repository.js";
 
 let root: string;
 const git = (cwd: string, ...args: string[]) =>

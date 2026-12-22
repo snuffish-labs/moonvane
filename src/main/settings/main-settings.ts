@@ -7,27 +7,7 @@ import { inboxRepos, neverReadChange } from "@moonvane/azure-devops";
 import type { InboxPull } from "@moonvane/azure-devops/protocol";
 import { recentFolders } from "@moonvane/core/history";
 import type { StoredSession } from "@moonvane/core/protocol";
-import {
-  claudeChangeOf,
-  readClaudeDefaults,
-  readDefaultMode,
-  readProjectOverrides,
-  writeClaudeDefault,
-} from "./claude-settings.js";
-import { editorLink } from "./editor.js";
-import type { Project, SettingsSnapshot } from "./ipc.js";
-import {
-  DEFAULT_KEY_MAP,
-  KEY_ROWS,
-  type KeyMap,
-  readKeyMap,
-  rebind,
-  type VimKeys,
-  watchKeyMap,
-  writeKeyMap,
-} from "./key-map.js";
-import { type Log, withErrorId } from "./log.js";
-import { setAutostart } from "./login-item.js";
+import type { Project, SettingsSnapshot } from "../../shared/ipc.js";
 import {
   archiveChange,
   changeOf,
@@ -41,7 +21,27 @@ import {
   type WorkingSpinner,
   writeSettings,
   zoomFactor,
-} from "./settings.js";
+} from "../../shared/settings.js";
+import { type Log, withErrorId } from "../app/log.js";
+import {
+  claudeChangeOf,
+  readClaudeDefaults,
+  readDefaultMode,
+  readProjectOverrides,
+  writeClaudeDefault,
+} from "./claude-settings.js";
+import { editorLink } from "./editor.js";
+import {
+  DEFAULT_KEY_MAP,
+  KEY_ROWS,
+  type KeyMap,
+  readKeyMap,
+  rebind,
+  type VimKeys,
+  watchKeyMap,
+  writeKeyMap,
+} from "./key-map.js";
+import { setAutostart } from "./login-item.js";
 
 /** Maximum length accepted for a Settings search query from the palette. */
 export const FIND_MAX = 200;

@@ -8,10 +8,10 @@ import axe from "axe-core";
 import { type Browser, chromium, type Locator, type Page } from "playwright-core";
 import { preview } from "vite";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import type { PastAsk, Waiting } from "../../src/cards.js";
-import type { PastDecision, PastSession } from "../../src/ipc.js";
-import type { PhaseDone } from "../../src/phase-checks.js";
-import type { SessionInfo } from "../../src/sessions.js";
+import type { PhaseDone } from "../../src/main/plans/phase-checks.js";
+import type { SessionInfo } from "../../src/main/sessions/sessions.js";
+import type { PastAsk, Waiting } from "../../src/shared/cards.js";
+import type { PastDecision, PastSession } from "../../src/shared/ipc.js";
 import { type BridgeData, installBridge, windowReady } from "./bridge.js";
 import { cartFolder, cartHello, printed, scrolledHello, yoursHello } from "./cart.js";
 

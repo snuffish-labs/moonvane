@@ -33,11 +33,11 @@ describe("packaging configuration and release gate", () => {
     };
     expect(tsconfig.include).toContain("src/**/*.cts");
     expect(tsconfig.compilerOptions?.outDir).toBe("dist");
-    const main = read("src/main.ts");
-    expect(main).toContain('join(root, "dist", "preload-settings.cjs")');
-    expect(main).toContain('join(root, "dist", "preload-panel.cjs")');
-    expect(existsSync(join(root, "src", "preload-settings.cts"))).toBe(true);
-    expect(existsSync(join(root, "src", "preload-panel.cts"))).toBe(true);
+    const main = read("src/main/main.ts");
+    expect(main).toContain('join(root, "dist", "preload", "preload-settings.cjs")');
+    expect(main).toContain('join(root, "dist", "preload", "preload-panel.cjs")');
+    expect(existsSync(join(root, "src", "preload", "preload-settings.cts"))).toBe(true);
+    expect(existsSync(join(root, "src", "preload", "preload-panel.cts"))).toBe(true);
   });
 
   it("cleans dist before building, builds MoonVane and core-deps before electron-builder, and keeps renderer-only deps out of dependencies", () => {
@@ -79,8 +79,8 @@ describe("packaging configuration and release gate", () => {
     for (const trigger of [
       "packages/core/src/**",
       "packages/dsl/src/**",
-      "src/session*.ts",
-      "src/plans.ts",
+      "src/main/sessions/session*.ts",
+      "src/main/plans/plans.ts",
       "assets/icons/**",
     ]) {
       expect(workflow).toContain(`- ${trigger}`);

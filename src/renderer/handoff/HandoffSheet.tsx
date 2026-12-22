@@ -6,7 +6,7 @@ import type { HandoffChecks, HandoffOutline } from "@moonvane/core";
 import type { PermissionMode } from "@moonvane/core/protocol";
 import { Dialog, DialogBackdrop, DialogContent } from "@ui-sdk/react/dialog";
 import { type KeyboardEvent, type ReactNode, useEffect, useState } from "react";
-import type { WrittenHandoff } from "../../handoffs.js";
+import type { WrittenHandoff } from "../../main/plans/handoffs.js";
 import { Button } from "../../ui/components/Button.js";
 import { Kbd } from "../../ui/components/Kbd.js";
 import { Spark } from "../../ui/components/Spark.js";

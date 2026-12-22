@@ -1,7 +1,7 @@
 import type { NewComment } from "@moonvane/azure-devops/protocol";
 import type { CardAnswer } from "@moonvane/core/protocol";
 import { useRef, useState } from "react";
-import { pushWords, quickSurfaceReply, type Waiting, type WaitingPush } from "../../cards.js";
+import { pushWords, quickSurfaceReply, type Waiting, type WaitingPush } from "../../shared/cards.js";
 import { Button } from "../../ui/components/Button.js";
 import { Choices } from "../../ui/components/Choices.js";
 import { StatusRing } from "../../ui/components/StatusRing.js";

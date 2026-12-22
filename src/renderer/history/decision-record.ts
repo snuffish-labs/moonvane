@@ -1,7 +1,7 @@
 // A past decision as a Markdown decision record, in the shape docs/decisions/ uses, for the user to paste where their
 // repository keeps such records (decision 0044).
 
-import type { PastDecision } from "../../ipc.js";
+import type { PastDecision } from "../../shared/ipc.js";
 
 /**
  * Text from Claude or the user as one line of Markdown that can't become anything else: no new block, link, image,

@@ -1,7 +1,7 @@
 import type { Inbox, InboxPull, PullEnd } from "@moonvane/azure-devops/protocol";
 import { type ComponentProps, type ReactNode, useCallback, useEffect, useReducer, useRef } from "react";
 import { createPortal } from "react-dom";
-import type { ReviewPull } from "../../sessions.js";
+import type { ReviewPull } from "../../main/sessions/sessions.js";
 import { Button } from "../../ui/components/Button.js";
 import type { Reviewing } from "./count.js";
 import { onDrafts } from "./drafts.js";

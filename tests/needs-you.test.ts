@@ -11,9 +11,9 @@ import {
   type WaitingSurface,
 } from "@moonvane/core/protocol";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { answerFor } from "../src/alerts.js";
-import { type Ask, type PastAsk, quickSurfaceReply, summaryOf, type Waiting } from "../src/cards.js";
-import { NeedsYou, type QueueReplyMsg, type QueueRules } from "../src/needs-you.js";
+import { answerFor } from "../src/main/needs-you/alerts.js";
+import { NeedsYou, type QueueReplyMsg, type QueueRules } from "../src/main/needs-you/needs-you.js";
+import { type Ask, type PastAsk, quickSurfaceReply, summaryOf, type Waiting } from "../src/shared/cards.js";
 
 const OUTBOX_MS = 8000;
 const NOW = Date.UTC(2026, 11, 17, 9);

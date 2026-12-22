@@ -1,5 +1,5 @@
-import type { Project, SettingsSnapshot } from "../../src/ipc.js";
-import { DEFAULT_SETTINGS } from "../../src/settings.js";
+import type { Project, SettingsSnapshot } from "../../src/shared/ipc.js";
+import { DEFAULT_SETTINGS } from "../../src/shared/settings.js";
 
 const settings: SettingsSnapshot = {
   ...DEFAULT_SETTINGS,

@@ -3,7 +3,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { AuthError, type ClaudeAccount } from "@moonvane/core/env";
 import { describe, expect, it, vi } from "vitest";
-import { ClaudeAccountStore, claudeTokenFile, claudeTokenOf, type TokenCrypt } from "../src/claude-token.js";
+import {
+  ClaudeAccountStore,
+  claudeTokenFile,
+  claudeTokenOf,
+  type TokenCrypt,
+} from "../src/main/settings/claude-token.js";
 
 const tempDir = () => mkdtempSync(join(tmpdir(), "kladler-claude-token-"));
 const TOKEN = `sk-ant-oat01-${"a".repeat(60)}`;

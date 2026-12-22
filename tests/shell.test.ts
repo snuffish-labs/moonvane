@@ -26,7 +26,7 @@ import {
   staysInSubframe,
   staysInWindow,
   userPresses,
-} from "../src/shell.js";
+} from "../src/main/app/shell.js";
 
 describe("shell.ts", () => {
   it("finds core and its session host in a packaged app's resources, else in this repository", () => {

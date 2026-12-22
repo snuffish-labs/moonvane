@@ -4,10 +4,8 @@
 
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import type { TrayEntry } from "./alerts.js";
-import { type ContextParams, contextMenuFor } from "./context-menu.js";
-import type { WindowControlAction } from "./ipc.js";
-import { type Log, shownWith, withErrorId } from "./log.js";
+import type { WindowControlAction } from "../../shared/ipc.js";
+import { type Log, shownWith, withErrorId } from "../app/log.js";
 import {
   onWindowClose,
   opensExternally,
@@ -18,7 +16,9 @@ import {
   staysInSubframe,
   staysInWindow,
   userPresses,
-} from "./shell.js";
+} from "../app/shell.js";
+import type { TrayEntry } from "../needs-you/alerts.js";
+import { type ContextParams, contextMenuFor } from "./context-menu.js";
 
 export interface WindowRect {
   readonly x: number;

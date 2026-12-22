@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { HandoffLink } from "../../handoffs.js";
-import type { PhaseDone } from "../../phase-checks.js";
+import type { HandoffLink } from "../../main/plans/handoffs.js";
+import type { PhaseDone } from "../../main/plans/phase-checks.js";
 import { bridge } from "../bridge.js";
 import { AskPhase } from "../handoff/AskPhase.js";
 import { HandoffBanner } from "../handoff/HandoffBanner.js";
