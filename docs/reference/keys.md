@@ -28,7 +28,7 @@ settings are in [Settings › Vim](settings.md#vim).
 
 **The session view** adds native chat and [DSL surface](dsl-surfaces.md) shortcuts from `sessionShortcuts`
 (`src/renderer/session/types.ts`): `1` to `9` picks an option, `⇧R` accepts the recommended option, `⌘↵` sends a
-blocking reply and `Esc` leaves comment or edit mode. The `?` sheet lists them under Session and Screen and changes,
+blocking reply and `Esc` leaves comment or edit mode. The `?` sheet lists them under Session and Screen,
 and `⌘K` and `:` expose active-surface commands (`:stage`, `:surface-next`, `:surface-comment`, `:surface-diff`,
 `:surface-accept`, `:surface-copy`). `⌘K` also has Pin active surface and Unpin pinned surface.
 
@@ -94,7 +94,7 @@ and `⌘K` and `:` expose active-surface commands (`:stage`, `:surface-next`, `:
 | ⌘L | Focus the message box |
 | ⌘. | Stop Claude |
 
-## Screen and changes
+## Screen
 
 | Keys | Does |
 | --- | --- |
@@ -106,7 +106,7 @@ and `⌘K` and `:` expose active-surface commands (`:stage`, `:surface-next`, `:
 | ⌘↵ | Approve the changes |
 | ⇧⌘↵ | Request changes |
 
-## Pull request review
+## PR review
 
 A teammate's pull request. Its foot lists up to six keys for what has the focus (a suggestion, a diff line's +, the
 walkthrough, the chapters), ending with `?`, which opens this list.

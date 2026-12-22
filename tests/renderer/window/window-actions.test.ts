@@ -256,13 +256,13 @@ describe("scopeOf", () => {
   it.each([
     [NEEDS_YOU, null, false, false, "Needs you"],
     [DEVOPS, null, false, false, "DevOps"],
-    [PULLS, null, false, true, "Pull request review"],
+    [PULLS, null, false, true, "PR review"],
     [PULLS, null, false, false, "Everywhere"],
     [null, null, false, false, "Everywhere"],
     ["1", "1", false, false, "Session"],
-    ["1", "1", true, false, "Screen and changes"],
+    ["1", "1", true, false, "Screen"],
     // A review session.
-    ["1", "1", false, true, "Pull request review"],
+    ["1", "1", false, true, "PR review"],
   ])("selected %s, session %s, reviewing %s, pull %s gives %s", (selected, shown, reviewing, pull, scope) => {
     expect(scopeOf(selected, shown, reviewing, pull)).toBe(scope);
   });

@@ -237,6 +237,62 @@ function spilledButtons(page: Page): Promise<string[]> {
   );
 }
 
+describe("the shortcuts sheet's scope tabs", () => {
+  /** How many rows the tabs take, how many lines their tallest name takes, and how far the ⇥ chip is past the keys. */
+  const layout = (page: Page) =>
+    page.evaluate(() => {
+      const tabs = [...document.querySelectorAll<HTMLElement>(".kd-keys-scopes .kd-segment")];
+      const right = (selector: string) => document.querySelector(selector)?.getBoundingClientRect().right ?? Number.NaN;
+      const lines = tabs.map((tab) => {
+        const name = document.createRange();
+        name.selectNodeContents(tab.lastChild ?? tab);
+        return name.getClientRects().length;
+      });
+      return {
+        rows: new Set(tabs.map((tab) => tab.offsetTop)).size,
+        lines: Math.max(...lines),
+        chipPastKeys: Math.round(right(".kd-keys-scopes > .kd-kbd") - right(".kd-keys-row .kd-kbd")),
+      };
+    });
+
+  it.each([
+    { width: 1440, rows: 1 },
+    { width: 520, rows: 2 },
+  ])(
+    "keep each name on one line in a window $width wide, with the ⇥ chip over the keys",
+    async ({ width, rows }) => {
+      // Scrollbars drawn, as on the Mac: the list's own must not push the keys out of line.
+      const drawn = await chromium.launch({
+        ignoreDefaultArgs: ["--hide-scrollbars"],
+        ...(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {}),
+      });
+      try {
+        const page = await drawn.newPage({ viewport: { width, height: 900 }, reducedMotion: "reduce" });
+        await page.addInitScript(installBridge, {
+          past,
+          sessions: [],
+          waiting: [],
+          inbox: { state: "signed-out" },
+          diffs: [],
+        } satisfies BridgeData);
+        await page.goto(url);
+        await windowReady(page);
+        for (const key of ["Escape", "?"]) await page.keyboard.press(key);
+        const sheet = page.getByRole("dialog", { name: "Keyboard shortcuts" });
+        await sheet.waitFor();
+        // The picked tab is bolder, so wider: try each.
+        for (const tab of await sheet.locator(".kd-segment").all()) {
+          await tab.click();
+          expect(await layout(page), (await tab.textContent()) ?? "").toEqual({ rows, lines: 1, chipPastKeys: 0 });
+        }
+      } finally {
+        await drawn.close();
+      }
+    },
+    60_000,
+  );
+});
+
 /** The board Workspace · A's split: checkout-ui beside payment-api over webhooks, each saying one line on connecting. */
 function splitData(): BridgeData {
   const said = (cwd: string, text: string) => [

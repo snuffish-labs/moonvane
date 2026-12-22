@@ -27,9 +27,9 @@ export function scopeOf(
 ): ShortcutScope {
   if (selected === NEEDS_YOU) return "Needs you";
   if (selected === DEVOPS) return "DevOps";
-  if (pull) return "Pull request review";
+  if (pull) return "PR review";
   if (session === null) return "Everywhere";
-  return reviewing ? "Screen and changes" : "Session";
+  return reviewing ? "Screen" : "Session";
 }
 
 /**

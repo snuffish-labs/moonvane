@@ -16,8 +16,7 @@ export interface ShortcutGroup {
 }
 
 /** A view's scope, which the `?` sheet opens on; After Space is a tab of its own that no view opens on. */
-export type ShortcutScope =
-  "Everywhere" | "Needs you" | "Session" | "Screen and changes" | "Pull request review" | "DevOps";
+export type ShortcutScope = "Everywhere" | "Needs you" | "Session" | "Screen" | "PR review" | "DevOps";
 
 /** A session key from vc's view, as `sessionShortcuts()` gives it. */
 export interface SessionKey extends Shortcut {
@@ -155,7 +154,7 @@ export function shortcutGroups(mac: boolean, session: readonly SessionKey[], key
       ],
     },
     {
-      title: "Screen and changes",
+      title: "Screen",
       rows: [
         ...of(SCREEN_GROUPS),
         { keys: "V", name: "Mark the file viewed" },
@@ -169,7 +168,7 @@ export function shortcutGroups(mac: boolean, session: readonly SessionKey[], key
     },
     {
       // A teammate's pull request (board V-PR): the foot lists the keys for what has the focus, this lists them all.
-      title: "Pull request review",
+      title: "PR review",
       rows: [
         { keys: "V", name: "Mark the file viewed: the one the focus is in, else the next not viewed" },
         { keys: "N", name: "Go to Claude's next suggestion" },
