@@ -72,37 +72,39 @@ export function ChatColumn(
       )}
       <FileLinkContext.Provider value={handleOpenFile}>
         <SurfaceTitles.Provider value={titles}>
-          <ChatLog
-            messages={messages}
-            busy={busy}
-            working={props.working}
-            onStop={stop}
-            onRewind={props.rewind}
-            starters={props.starters}
-            onStarter={props.setDraft}
-            cards={
-              <>
-                {props.inlineSurfaces}
-                {props.cards.map((card) => (
-                  <CardView
-                    key={card.id}
-                    card={card}
-                    answer={props.answer}
-                    onReview={props.onReview}
-                    onHandOff={() => {
-                      props.answer(card.id, { compact: false });
-                      props.onWriteHandoff();
-                    }}
+          <Subagents slot={props.subagents} cards={props.cards}>
+            <ChatLog
+              messages={messages}
+              busy={busy}
+              working={props.working}
+              onStop={stop}
+              onRewind={props.rewind}
+              starters={props.starters}
+              onStarter={props.setDraft}
+              cards={
+                <>
+                  {props.inlineSurfaces}
+                  {props.cards.map((card) => (
+                    <CardView
+                      key={card.id}
+                      card={card}
+                      answer={props.answer}
+                      onReview={props.onReview}
+                      onHandOff={() => {
+                        props.answer(card.id, { compact: false });
+                        props.onWriteHandoff();
+                      }}
+                    />
+                  ))}
+                  <PhaseDoneFor
+                    watch={props.watchPhases}
+                    onWrite={props.onWriteHandoff}
+                    onCompact={() => props.send("/compact")}
                   />
-                ))}
-                <PhaseDoneFor
-                  watch={props.watchPhases}
-                  onWrite={props.onWriteHandoff}
-                  onCompact={() => props.send("/compact")}
-                />
-              </>
-            }
-          />
+                </>
+              }
+            />
+          </Subagents>
         </SurfaceTitles.Provider>
       </FileLinkContext.Provider>
       {handoff && asking !== null && (
@@ -114,7 +116,6 @@ export function ChatColumn(
           onClose={() => setAsking(null)}
         />
       )}
-      <Subagents slot={props.subagents} cards={props.cards} />
       <Composer
         value={props.draft}
         onChange={props.setDraft}

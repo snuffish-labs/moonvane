@@ -141,6 +141,11 @@ function lasted(ms: number): string {
   return minutes % 60 ? `${hours} h ${minutes % 60} min` : `${hours} h`;
 }
 
+/** `42s`, then `3m 07s`. */
+export function elapsed(secs: number): string {
+  return secs < 60 ? `${secs}s` : `${Math.floor(secs / 60)}m ${String(secs % 60).padStart(2, "0")}s`;
+}
+
 /** The time of day, with `yesterday` or the date when it wasn't today. */
 function clockTime(at: number, now: number): string {
   const then = new Date(at);

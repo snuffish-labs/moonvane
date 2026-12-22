@@ -64,7 +64,7 @@ Each item is a view, its canvas board, then what it must do. Canvas board names 
 
 - **Stand-up.** Board: Page F: *4 · Stand-up summary*. A sheet with Yesterday, Today and Blocked, written from your sessions, PRs and work items; edit it and Copy (⌘C) to paste into Teams or the stand-up board. Claude never posts it.
 
-- **Subagents.** Board: *Subagents*. A bar in the chat ("3 agents running · 1 waiting", ⇧⌘A) opens a panel: each agent's task, current tool, time, tokens, Stop or Review. Stop all ⌘. . An agent's question shows in Needs you under its session.
+- **Subagents.** Board: *Subagents*. Each has a row under Asked in the receipt of the turn that started it: its task, what it does now or came to, its time, whether it waits for you, and Stop while it runs, also when it goes on after the turn. A row, or ⇧⌘A, opens a panel: each agent's task, current tool, time, tokens, Stop or Review. Stop all ⌘. . An agent's question shows in Needs you under its session.
 
 - **Session menu.** Board: *Session menu*. From the session header: model, effort, mode (applies from the next reply; "Reset to my settings"), Compact context, Hand off… (⇧⌘H), Run as phases… (a new session in this folder on its plan's next phase), Rename (⌘R), Mark done or Mark not done (⌘D), Back to CLI (⇧⌘E), Archive (⌘⌫). A read-only session's mode can't change: the row is off and says *Read-only: a teammate's pull request*.
 

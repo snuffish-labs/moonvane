@@ -5,7 +5,9 @@ import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { SubagentSlot } from "../src/renderer/session/types.js";
 import "./setup-ui-sdk.js";
+import { AskedRows } from "../src/renderer/chat/AskedRows.js";
 import { agentStats, Subagents } from "../src/renderer/chat/Subagents.js";
+import type { Row } from "../src/renderer/chat/turn-steps.js";
 
 afterEach(cleanup);
 
@@ -37,6 +39,30 @@ function slotOf(over: Partial<SubagentSlot> = {}) {
   return { list: [agent()], stop: vi.fn(), note: vi.fn(), noteSent: null, overlay, ...over };
 }
 
+const openPanel = () => fireEvent.keyDown(window, { key: "A", ctrlKey: true, shiftKey: true });
+
+/** The receipt's rows for the calls that asked, within the session's agents. */
+function asked(slot: SubagentSlot, ids = ["call1"], cards: Card[] = []) {
+  const rows = ids.map(
+    (key): Row => ({
+      key,
+      label: `Asked by ${key}`,
+      status: "done",
+      path: null,
+      word: "",
+      lines: null,
+      done: 1,
+      failed: 0,
+    }),
+  );
+  return render(
+    <Subagents cards={cards} slot={slot}>
+      <AskedRows rows={rows} onMore={() => undefined} />
+    </Subagents>,
+  ).container;
+}
+const rowTexts = (container: HTMLElement) => [...container.querySelectorAll("li")].map((li) => li.textContent);
+
 describe("the subagents", () => {
   it("say how long each ran, its tools and tokens", () => {
     expect(agentStats(agent(), 35_000)).toBe("Running · 34s · 1 tool · 1.5k tokens");
@@ -45,22 +71,53 @@ describe("the subagents", () => {
     );
   });
 
-  it("show a bar while agents run, with the newest one's tool, and stop it", () => {
+  it("have a row each in the receipt: what they do now, for how long, and Stop", () => {
+    vi.useFakeTimers({ now: 35_000, toFake: ["Date", "setInterval"] });
     const slot = slotOf();
-    render(<Subagents cards={[]} slot={slot} />);
-    const bar = screen.getByRole("button", { name: /1 agent running/ });
-    expect(bar.textContent).toContain("Explore · Find auth code · Grep · login");
-    expect(bar.lastElementChild?.className).toBe("kd-kbd");
+    expect(rowTexts(asked(slot))).toEqual(["running: Asked by call1Grep · loginStop34s"]);
     fireEvent.click(screen.getByRole("button", { name: "Stop Explore · Find auth code" }));
     expect(slot.stop).toHaveBeenCalledWith("task1");
-    cleanup();
-    render(<Subagents cards={[]} slot={slotOf({ list: [agent({ status: "completed" })] })} />);
-    expect(screen.queryByRole("button", { name: /agent running/ })).toBeNull();
+    vi.useRealTimers();
   });
 
-  it("open the panel from the bar on the newest agent, with its steps, and close on Escape", () => {
+  it("say what they came to when that is one short paragraph, and else only how long it took", () => {
+    const ended = { status: "completed" as const, endedAt: 131_000 };
+    const list = [
+      agent({ ...ended, result: "It found 6.\n\n- One" }),
+      agent({ ...ended, id: "b", toolUseId: "call2", result: `${"x".repeat(200)}` }),
+      agent({ ...ended, id: "c", toolUseId: "call3", status: "failed" }),
+    ];
+    expect(rowTexts(asked(slotOf({ list }), ["call1", "call2", "call3", "unknown"]))).toEqual([
+      "✓done: Asked by call1It found 6.2m 10s",
+      "✓done: Asked by call22m 10s",
+      "✗failed: Asked by call32m 10s",
+      "✓Asked by unknowndone",
+    ]);
+  });
+
+  it("never leave out one that still runs beside the turn, though its call has ended", () => {
+    const ids = Array.from({ length: 8 }, (_, i) => `call${i + 1}`);
+    const container = asked(slotOf(), ids);
+    expect(rowTexts(container)).toHaveLength(6);
+    expect(rowTexts(container)[0]).toContain("Asked by call1");
+    expect(screen.getByRole("button", { name: "2 more" })).toBeTruthy();
+  });
+
+  it("open the panel from a row on that agent, and from the button with its key on the newest running one", () => {
+    const list = [agent({ id: "old", description: "Old", toolUseId: "call0" }), agent()];
+    asked(slotOf({ list }), ["call0", "call1"]);
+    fireEvent.click(screen.getByRole("button", { name: /Asked by call0/ }));
+    expect(screen.getByRole("region", { name: "Explore · Old" })).toBeTruthy();
+    fireEvent.keyDown(screen.getByRole("dialog", { name: "Subagents" }), { key: "Escape" });
+    const button = screen.getByRole("button", { name: /^Subagents/ });
+    expect(button.lastElementChild?.className).toBe("kd-kbd");
+    fireEvent.click(button);
+    expect(screen.getByRole("region", { name: "Explore · Find auth code" })).toBeTruthy();
+  });
+
+  it("open the panel on the newest agent, with its steps, and close on Escape", () => {
     render(<Subagents cards={[]} slot={slotOf({ list: [agent({ id: "old", description: "Old" }), agent()] })} />);
-    fireEvent.click(screen.getByRole("button", { name: /1 agent running|2 agents running/ }));
+    openPanel();
     const panel = screen.getByRole("dialog", { name: "Subagents" });
     const shown = within(panel).getByRole("region", { name: "Explore · Find auth code" });
     expect(within(shown).getByText("Searching the repo")).toBeTruthy();
@@ -92,7 +149,7 @@ describe("the subagents", () => {
   it("send a note with the pinned steps by their number, and clear the pins once it reached Claude", () => {
     const slot = slotOf();
     const { rerender } = render(<Subagents cards={[]} slot={slot} />);
-    fireEvent.click(screen.getByRole("button", { name: /1 agent running/ }));
+    openPanel();
     const panel = screen.getByRole("dialog", { name: "Subagents" });
     fireEvent.click(within(panel).getAllByRole("button", { name: "Pin" })[1] as HTMLElement);
     expect(within(panel).getByText("1 pinned step go with it")).toBeTruthy();
@@ -107,7 +164,7 @@ describe("the subagents", () => {
   it("keep an agent's pins while the user looks at another, and open the panel in the view's overlay", () => {
     const slot = slotOf({ list: [agent({ id: "old", description: "Old" }), agent()] });
     render(<Subagents cards={[]} slot={slot} />);
-    fireEvent.click(screen.getByRole("button", { name: /agents running/ }));
+    openPanel();
     expect(slot.overlay).toHaveBeenCalled();
     const panel = screen.getByRole("dialog", { name: "Subagents" });
     fireEvent.click(within(panel).getAllByRole("button", { name: "Pin" })[0] as HTMLElement);
@@ -128,13 +185,10 @@ describe("the subagents", () => {
       { id: "m", kind: "approval", tool: "Bash", detail: "ls", rule: null },
     ];
     render(<Subagents cards={cards} slot={slot} />);
-    expect(screen.getByRole("button", { name: /agents running/ }).textContent).toContain(
-      "2 agents running · 1 waiting",
-    );
     // Outside the panel, ⌘. is vc's Stop Claude, not this.
     fireEvent.keyDown(window, { key: ".", ctrlKey: true });
     expect(stop).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: /agents running/ }));
+    openPanel();
     const panel = screen.getByRole("dialog", { name: "Subagents" });
     fireEvent.keyDown(panel, { key: ".", ctrlKey: true });
     expect(stop.mock.calls).toEqual([["a"], ["b"]]);
@@ -146,7 +200,7 @@ describe("the subagents", () => {
   it("can't stop or send a note while the session can't take it", () => {
     render(<Subagents cards={[]} slot={slotOf({ stop: undefined })} />);
     expect(screen.queryByRole("button", { name: /^Stop/ })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: /1 agent running/ }));
+    openPanel();
     expect(screen.getByLabelText("Note to Claude about this agent")).toHaveProperty("disabled", true);
   });
 });
@@ -155,26 +209,31 @@ describe("an agent's menu", () => {
   const rightClick = (el: Element) => fireEvent.contextMenu(el, { button: 2, clientX: 10, clientY: 10 });
   const names = () => screen.getAllByRole("menuitem").map((i) => i.textContent);
 
-  it("on the bar opens the agent as the bar does, or stops it as Stop does, with the bar outlined", () => {
+  it("on a receipt's row opens the agent, or stops it as Stop does, with the row outlined", () => {
     const slot = slotOf();
-    render(<Subagents cards={[]} slot={slot} />);
-    const bar = screen.getByRole("button", { name: /1 agent running/ }).closest(".kd-agents-bar") as Element;
-    rightClick(bar);
+    asked(slot);
+    const row = screen.getByRole("button", { name: /Asked by call1/ }).closest(".kd-asked") as Element;
+    rightClick(row);
     expect(screen.getByRole("menu", { name: "Explore · Find auth code" })).toBeTruthy();
-    expect(bar.hasAttribute("data-open")).toBe(true);
-    expect(names()).toEqual([expect.stringMatching(/^Open.*A$/), "Stop"]);
+    expect(row.hasAttribute("data-open")).toBe(true);
+    expect(names()).toEqual(["Open", "Stop"]);
     fireEvent.click(screen.getByRole("menuitem", { name: "Stop" }));
     expect(slot.stop).toHaveBeenCalledExactlyOnceWith("task1");
-    expect(screen.queryByRole("dialog", { name: "Subagents" })).toBeNull();
-    rightClick(bar);
-    fireEvent.click(screen.getByRole("menuitem", { name: /^Open/ }));
+    rightClick(row);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Open" }));
     expect(screen.getByRole("region", { name: "Explore · Find auth code" })).toBeTruthy();
   });
 
-  it("on the bar offers no Stop where the session can't stop an agent", () => {
-    render(<Subagents cards={[]} slot={slotOf({ stop: undefined })} />);
-    rightClick(screen.getByRole("button", { name: /1 agent running/ }).closest(".kd-agents-bar") as Element);
-    expect(names()).toEqual([expect.stringMatching(/^Open/)]);
+  it("on a receipt's row offers no Stop where the session can't stop an agent", () => {
+    asked(slotOf({ stop: undefined }));
+    expect(screen.queryByRole("button", { name: /^Stop/ })).toBeNull();
+    rightClick(screen.getByRole("button", { name: /Asked by call1/ }).closest(".kd-asked") as Element);
+    expect(names()).toEqual(["Open"]);
+  });
+
+  it("says in the row that an agent waits for the user", () => {
+    asked(slotOf(), ["call1"], [{ id: "q", kind: "question", questions: [], agent: "task1" }]);
+    expect(screen.getByRole("button", { name: /Asked by call1/ }).textContent).toContain("Waiting for you");
   });
 
   it("in the panel opens an agent from its row, and stops it only while it runs", () => {
@@ -182,7 +241,7 @@ describe("an agent's menu", () => {
       list: [agent({ id: "old", description: "Old", status: "completed", endedAt: 4_000 }), agent()],
     });
     render(<Subagents cards={[]} slot={slot} />);
-    fireEvent.click(screen.getByRole("button", { name: /1 agent running/ }));
+    openPanel();
     const panel = screen.getByRole("dialog", { name: "Subagents" });
     const rowOf = (name: RegExp) => within(panel).getByRole("button", { name }).closest(".kd-agents-menu") as Element;
     rightClick(rowOf(/^Explore · Old/));

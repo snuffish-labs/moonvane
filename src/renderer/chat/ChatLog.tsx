@@ -6,7 +6,16 @@ import { Spark } from "../../ui/components/Spark.js";
 import { StatusRing } from "../../ui/components/StatusRing.js";
 import { ClaudeTurn } from "./ClaudeTurn.js";
 import { ResultLine } from "./Markdown.js";
-import { groupTurns, nowDoing, type ToolResults, type Turn, toolResults, turnEnding, turnResult } from "./turn.js";
+import {
+  elapsed,
+  groupTurns,
+  nowDoing,
+  type ToolResults,
+  type Turn,
+  toolResults,
+  turnEnding,
+  turnResult,
+} from "./turn.js";
 import { isYours, SessionNote, UserMessage } from "./UserMessage.js";
 
 /** Text that stops changing this long is done; the turn is then wrapping up (hooks, bookkeeping). */
@@ -28,11 +37,6 @@ export function phaseOf(messages: readonly UIMessage[], results: ToolResults, qu
   }
   if (part.type === "text") return quietMs < QUIET_MS ? "Writing" : "Finishing up";
   return "Thinking";
-}
-
-/** `42s`, then `3m 07s`. */
-export function elapsed(secs: number): string {
-  return secs < 60 ? `${secs}s` : `${Math.floor(secs / 60)}m ${String(secs % 60).padStart(2, "0")}s`;
 }
 
 /** The time, ticking while the turn runs. */
