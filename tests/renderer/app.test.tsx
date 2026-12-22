@@ -307,18 +307,39 @@ describe("a card in Needs you", () => {
     await open({ sessions: two, waiting: [approval] }, { needsYou: { hold } });
     await press("j", { ctrlKey: true });
     await screen.findByRole("heading", { name: "Needs you" });
-    await click("Allow");
+    await click(/^Allow/);
     await waitFor(() =>
       expect(hold).toHaveBeenCalledWith("b", { type: "answer", id: "q1", answer: { decision: "allow" } }),
     );
     await screen.findByText("Your answer goes to Session b in 5 seconds. U undoes it.");
   });
 
+  it("allows with Ctrl+Enter, but not under a sheet, where that key is the sheet's", async () => {
+    const hold = vi.fn(async () => 5000);
+    await open({ sessions: two, waiting: [approval] }, { needsYou: { hold } });
+    await press("j", { ctrlKey: true });
+    await screen.findByRole("heading", { name: "Needs you" });
+    await pickFromRow("Session b", "Rename");
+    const sheet = await screen.findByRole("dialog", { name: /Rename/ });
+    // Long enough for the card to count as read.
+    vi.setSystemTime(Date.now() + 1000);
+    await press("Enter", { ctrlKey: true });
+    await act(async () => void fireEvent.keyDown(document.body, { key: "Enter", ctrlKey: true }));
+    expect(hold).not.toHaveBeenCalled();
+    await click(/^Cancel/, sheet);
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await press("Enter", { ctrlKey: true });
+    await waitFor(() =>
+      expect(hold).toHaveBeenCalledWith("b", { type: "answer", id: "q1", answer: { decision: "allow" } }),
+    );
+    vi.useRealTimers();
+  });
+
   it("says so when the card was gone before the answer reached main", async () => {
     await open({ sessions: two, waiting: [approval] }, { needsYou: { hold: async () => null } });
     await press("j", { ctrlKey: true });
     await screen.findByRole("heading", { name: "Needs you" });
-    await click("Allow");
+    await click(/^Allow/);
     await says("Not sent: the card in Session b was already answered or closed.");
   });
 

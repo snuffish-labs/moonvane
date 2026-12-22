@@ -3,12 +3,9 @@
 
 import type { Card, CardAnswer } from "@moonvane/core/protocol";
 import { type MouseEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { CardView } from "./Cards.js";
+import { CardView, UNREAD_MS } from "./Cards.js";
 import { slideBack, slideOut } from "./motion.js";
 import { waitedFor } from "./waiting.js";
-
-/** A card this new hasn't been read: a click on it was meant for the one it took the place of. */
-const UNREAD_MS = 500;
 
 /** The minutes a card has waited, ticking on its own: nothing else renders the chat while Claude waits. */
 export function useWaited(since: number | undefined): string {

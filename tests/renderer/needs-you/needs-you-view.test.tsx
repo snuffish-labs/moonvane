@@ -234,6 +234,29 @@ describe("Needs you", () => {
     expect(onOpen.mock.calls).toEqual([["q"], ["t"], ["t"]]);
   });
 
+  it.each([
+    ["allows an approval", approval, { decision: "allow" }],
+    ["trusts a folder", trust, { trusted: true }],
+  ] as const)("%s with ⌘↵ from anywhere in the window, but not held or on a card just shown", (_, item, answered) => {
+    vi.setSystemTime(NOW);
+    const { answer } = view([item]);
+    expect(screen.getByRole("button", { name: /^(Allow|Trust and load)/ }).textContent).toContain("⌘↵");
+    fireEvent.keyDown(document.body, { key: "Enter", metaKey: true });
+    vi.setSystemTime(NOW + 500);
+    fireEvent.keyDown(document.body, { key: "Enter", metaKey: true, repeat: true });
+    expect(answer).not.toHaveBeenCalled();
+    fireEvent.keyDown(document.body, { key: "Enter", metaKey: true });
+    expect(answer.mock.calls).toEqual([[item, answered]]);
+    vi.useRealTimers();
+  });
+
+  it("doesn't allow with ⌘↵ while a note says why it is denied, where it denies", () => {
+    const { answer } = view([approval]);
+    fireEvent.click(screen.getByRole("button", { name: "Deny…" }));
+    fireEvent.keyDown(screen.getByLabelText("Why, or what to do instead"), { key: "Enter", metaKey: true });
+    expect(answer.mock.calls).toEqual([[approval, { decision: "deny", note: "" }]]);
+  });
+
   it("brings the card J, K or S opens into sight", () => {
     const seen: string[] = [];
     const scrolled = vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(function (this: Element) {

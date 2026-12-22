@@ -202,7 +202,9 @@ async function play(page: Page): Promise<Frame[]> {
   await page.keyboard.press("Meta+Enter");
   await page.getByText("Your answer went to").first().waitFor();
   await shot(1400);
-  await page.getByRole("button", { name: "Allow", exact: true }).click();
+  // A card this new counts as unread, and ⌘↵ leaves it alone.
+  await page.waitForTimeout(500);
+  await page.keyboard.press("Meta+Enter");
   await page.getByText("Your answer went to Refund emails").waitFor();
   await shot(1000);
 
