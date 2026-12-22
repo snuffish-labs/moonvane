@@ -930,6 +930,71 @@ describe("your side of the chat", () => {
   });
 });
 
+describe("the dialogs the chat opens", () => {
+  it("fills the window with a code block but for a margin, and fits the image viewer to its image", async () => {
+    const page = await browser.newPage({
+      viewport: { width: 1440, height: 900 },
+      colorScheme: "dark",
+      reducedMotion: "reduce",
+      userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)",
+    });
+    const value = await picture(page);
+    const data: BridgeData = {
+      past,
+      sessions: [
+        { id: "1", title: "Cart total rounding", cwd: "/Users/me/work/shop-web", state: "running", startedAt: now },
+      ],
+      waiting: [],
+      inbox: { state: "signed-out" },
+      diffs: [],
+      said: {
+        "1": [
+          yoursHello({
+            id: "u4",
+            role: "user",
+            parts: [
+              { type: "image", source: { type: "data", mimeType: "image/png", value } },
+              { type: "text", content: "```ts\nconst total = round(order);\n```" },
+            ],
+          }),
+        ],
+      },
+    };
+    await page.addInitScript(installBridge, data);
+    await page.goto(url);
+    await page.evaluate("document.fonts.ready");
+    await page.keyboard.press("Meta+1");
+    const shoot = async (name: string) => {
+      for (const mode of ["mocha", "latte"] as const) {
+        await page.emulateMedia({ colorScheme: mode === "mocha" ? "dark" : "light" });
+        await page.screenshot({ path: resolve(shots, `${name}-${mode}.png`) });
+      }
+    };
+
+    await page
+      .locator(".kd-code-block", { hasText: "const total = round(order)" })
+      .last()
+      .getByRole("button", { name: /^Open/ })
+      .click();
+    const preview = page.getByRole("dialog", { name: "File preview" });
+    await preview.waitFor();
+    await shoot("code-preview");
+    // --space-8 (32px) on every side, and the bar runs from edge to edge inside the 1px frame.
+    expect(await preview.boundingBox()).toEqual({ x: 32, y: 32, width: 1376, height: 836 });
+    expect(await preview.locator(".kd-preview-bar").boundingBox()).toMatchObject({ x: 33, y: 33, width: 1374 });
+    await page.keyboard.press("Escape");
+    await preview.waitFor({ state: "hidden" });
+
+    await page.getByRole("button", { name: "View Image 1" }).click();
+    const viewer = page.getByRole("dialog", { name: "Image 1" });
+    await viewer.waitFor();
+    await shoot("image-viewer");
+    // The 320px image and the frame, with none of the library's padding between them.
+    expect((await viewer.boundingBox())?.width).toBe(322);
+    await page.close();
+  });
+});
+
 describe("what waits on you, over the message box (CT7)", () => {
   const options = ["Leave them", "Correct on resend", "Correct them all", "Ask each customer"].map((label) => ({
     label,
