@@ -1110,6 +1110,12 @@ const listData: BridgeData = {
   inbox: { state: "synced", at: new Date(now - 60_000).toISOString(), pulls: pullList(now), failures: [], error: null },
   diffs: [],
 };
+async function find(p: Page, text: string) {
+  await p.getByRole("button", { name: "Order history: load more orders as you scroll" }).waitFor();
+  await p.keyboard.press("/");
+  await p.keyboard.type(text);
+}
+
 /** Opens the reader's own pull request that conflicts, as the PL-own boards draw it. */
 const openOwn = (p: Page) =>
   p.getByRole("button", { name: "Checkout: keep the cart when the session expires" }).click();
@@ -1226,6 +1232,32 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
     board: "PL-merge",
     keys: ["Meta+Shift+p"],
     open: (p) => p.getByRole("button", { name: /^Merge…/ }).click(),
+    data: listData,
+  },
+  {
+    board: "PL-view",
+    keys: ["Meta+Shift+p"],
+    open: async (p) => {
+      await p.getByRole("button", { name: "Order history: load more orders as you scroll" }).waitFor();
+      await p.keyboard.press("v");
+      await p.getByRole("menuitem", { name: /^Only one repository/ }).click();
+      await p.getByRole("menuitem", { name: "shop-api" }).click();
+      await p.getByRole("button", { name: /^Checkout: retry/ }).waitFor();
+      await p.keyboard.press("v");
+      await p.getByRole("menuitemcheckbox", { name: "Only shop-api" }).hover();
+    },
+    data: listData,
+  },
+  {
+    board: "PL-find",
+    keys: ["Meta+Shift+p"],
+    open: (p) => find(p, "ledger"),
+    data: listData,
+  },
+  {
+    board: "PL-find-none",
+    keys: ["Meta+Shift+p"],
+    open: (p) => find(p, "refund policy"),
     data: listData,
   },
   {

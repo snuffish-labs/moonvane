@@ -68,27 +68,35 @@ const sentences = (...all: (string | null)[]) => all.filter((s) => s !== null).j
 const needYou = (stuck: NextPull[], of: string) =>
   `${number(stuck.length)} of your ${of} ${stuck.length === 1 ? "needs" : "need"} you.`;
 
+/** What needs you among those the list leaves out; null when nothing does. */
+function elsewhere(left: NextPull[]): string | null {
+  const review = left.filter((e) => e.group === "review").length;
+  const stuck = left.filter((e) => e.group === "stuck");
+  if (review + stuck.length === 0) return null;
+  return sentences(
+    review > 0 ? `${number(review)} ${waits(review)} for your review.` : null,
+    stuck.length > 0 ? needYou(stuck, "own") : null,
+  );
+}
+
 /** Nothing to review and nothing stuck: what is ready, or that you're done. */
-function restLead(entries: NextPull[], merge: string | null, toReview: number): Lead {
+function restLead(entries: NextPull[], merge: string | null, left: NextPull[]): Lead {
+  const others = elsewhere(left);
   const updates = entries.filter((e) => e.group === "deps").length;
-  const left =
+  const toRead =
     updates > 0 ? `${count(updates, "dependency update")} ${updates === 1 ? "is" : "are"} left to review.` : null;
-  if (merge) {
-    const review = toReview > 0 ? `${number(toReview)} ${waits(toReview)} for your review.` : null;
-    return { lead: merge, sub: sentences(review, left) || "Nothing waits for your review." };
-  }
+  if (merge) return { lead: merge, sub: sentences(others, toRead) || "Nothing waits for your review." };
   const waiting = entries.filter((e) => e.group === "others").length;
   return {
-    lead: "You're done. Nothing here needs you.",
+    lead: others ? "Nothing here needs you." : "You're done. Nothing here needs you.",
     sub:
-      waiting + updates === 0
-        ? "Only your drafts are left."
-        : sentences(waiting > 0 ? `${waiting} ${waits(waiting)} for others.` : null, left),
+      sentences(others, waiting > 0 ? `${waiting} ${waits(waiting)} for others.` : null, toRead) ||
+      "Only your drafts are left.",
   };
 }
 
-/** The sentence over the list, and the line under it that says why. `toReview`: how many to review it leaves out. */
-export function leadOf(entries: NextPull[], toReview: number): Lead {
+/** The sentence over the list, and the line under it that says why. `left`: those the tab or the view leaves out. */
+export function leadOf(entries: NextPull[], left: NextPull[]): Lead {
   const of = (group: NextPull["group"]) => entries.filter((e) => e.group === group);
   const [first] = of("review");
   const stuck = of("stuck");
@@ -100,7 +108,7 @@ export function leadOf(entries: NextPull[], toReview: number): Lead {
       lead: sentences(nextUp(first.pull), stops && needYou(stuck, "own")),
       sub: sentences(whyFirst(first), readFirst(of("review")), stops ?? merge),
     };
-  if (!stops) return restLead(entries, merge, toReview);
+  if (!stops) return restLead(entries, merge, left);
   const own = entries.filter((e) => e.pull.group === "yours").length;
   return {
     lead: own === 1 ? "Yours needs you." : needYou(stuck, number(own).toLowerCase()),
