@@ -32,7 +32,7 @@ const PREVIEW_TEXT = 400;
 export const SESSION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export type ListFn = (opts: { limit: number }) => Promise<SDKSessionInfo[]>;
-export type InfoFn = (id: string, opts: { dir: string }) => Promise<SDKSessionInfo | undefined>;
+export type InfoFn = (id: string, opts: { dir?: string }) => Promise<SDKSessionInfo | undefined>;
 
 /** A session's title as Claude Code names it (its custom title, summary or first prompt); null before it has one. */
 const titleOf = (s: SDKSessionInfo): string | null =>
@@ -41,6 +41,22 @@ export type MessagesFn = (id: string) => Promise<SessionMessage[]>;
 
 const agentSdk = () => import("@anthropic-ai/claude-agent-sdk");
 
+/** The sessions among `all` History lists: those with a folder to continue in that no other tool ran for itself. */
+const stored = (all: SDKSessionInfo[]): StoredSession[] =>
+  all.flatMap((s) =>
+    s.cwd && !toolFolder(s.cwd)
+      ? [
+          {
+            sessionId: s.sessionId,
+            title: titleOf(s) ?? "Untitled session",
+            cwd: s.cwd,
+            lastModified: s.lastModified,
+            gitBranch: s.gitBranch ?? null,
+          },
+        ]
+      : [],
+  );
+
 /**
  * Every project's sessions, newest first. Sessions with no folder are left out (nothing to continue in), and so are
  * those another tool ran in a folder of its own: they are not the user's work.
@@ -48,22 +64,16 @@ const agentSdk = () => import("@anthropic-ai/claude-agent-sdk");
 export async function listHistory(
   list: ListFn = async (o) => (await agentSdk()).listSessions(o),
 ): Promise<StoredSession[]> {
-  const all = await list({ limit: LIST_LIMIT });
-  return all
-    .flatMap((s) =>
-      s.cwd && !toolFolder(s.cwd)
-        ? [
-            {
-              sessionId: s.sessionId,
-              title: titleOf(s) ?? "Untitled session",
-              cwd: s.cwd,
-              lastModified: s.lastModified,
-              gitBranch: s.gitBranch ?? null,
-            },
-          ]
-        : [],
-    )
-    .sort((a, b) => b.lastModified - a.lastModified);
+  return stored(await list({ limit: LIST_LIMIT })).sort((a, b) => b.lastModified - a.lastModified);
+}
+
+/** The past session `id`, however old and in whichever folder; null when it's gone or History wouldn't list it. */
+export async function historySession(
+  id: string,
+  info: InfoFn = async (i, o) => (await agentSdk()).getSessionInfo(i, o),
+): Promise<StoredSession | null> {
+  const s = await info(id, {});
+  return (s && stored([s])[0]) ?? null;
 }
 
 /**

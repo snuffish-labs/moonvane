@@ -62,6 +62,8 @@ function createHarness(
   overrides: {
     first?: string | null;
     now?: () => number;
+    /** Sessions Claude Code kept that History's list no longer reaches. */
+    kept?: StoredSession[];
     history?: StoredSession[];
     readDefaultModel?: () => Promise<string | null>;
     pickedFolder?: string | null;
@@ -230,6 +232,7 @@ function createHarness(
     ...(overrides.now ? { now: overrides.now } : {}),
     loadToken: () => "",
     listHistory: async () => historyList,
+    historySession: async (id) => [...historyList, ...(overrides.kept ?? [])].find((s) => s.sessionId === id) ?? null,
     searchHistory,
     historyPreview,
     readDefaultModel,
@@ -432,8 +435,17 @@ describe("serveSessions IPC handlers", () => {
 });
 
 const PAST = "11111111-1111-1111-1111-111111111111";
+const OLD = "22222222-2222-2222-2222-222222222222";
 
 describe("serveSessions History channels", () => {
+  it("goes on with a past session that History's list no longer reaches", async () => {
+    const kept: StoredSession[] = [];
+    const h = createHarness({ kept });
+    kept.push({ sessionId: OLD, cwd: h.repoA, title: "Work", lastModified: 1, gitBranch: null });
+    expect(await h.invoke("history:reopen", OLD)).toBe("3");
+    expect(h.sessions.reopen).toHaveBeenCalledWith(h.repoA, OLD);
+  });
+
   it.each([
     ["history:reopen", "reopen", "3"],
     ["history:continue", "continueFrom", "4"],

@@ -5,7 +5,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { HistoryBridge, PastDecision, PastScreen, PastSession } from "../src/ipc.js";
 import type { PastPlan } from "../src/plans.js";
 import "./setup-ui-sdk.js";
-import { cliCommand, HistoryView, historyRows, plainText } from "../src/renderer/history/HistoryView.js";
+import { cliCommand, HistoryView, historyRows } from "../src/renderer/history/HistoryView.js";
+import { plainText } from "../src/renderer/history/plain-text.js";
 
 afterEach(() => {
   cleanup();

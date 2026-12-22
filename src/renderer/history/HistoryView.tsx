@@ -16,6 +16,7 @@ import { ageOf, folderName, shortPath } from "../window/sessions.js";
 import "./history.css";
 import type { PastPlan } from "../../plans.js";
 import { decisionRecord } from "./decision-record.js";
+import { plainText } from "./plain-text.js";
 import { type HandoffActions, HandoffPreview, PlanPreview, type PlanRow, PlanRowText, planRows } from "./plans.js";
 
 /** Typing pauses this long before the transcript search runs: it reads every transcript file. */
@@ -106,21 +107,6 @@ function usePreview(history: HistoryBridge, id: string | null): Preview | null {
     };
   }, [history, id]);
   return id === null ? null : (read.current.get(id) ?? null);
-}
-
-/**
- * A stored message as the preview shows it: plain text, with the Markdown marks a reply is written in taken out
- * (fences, headings, emphasis, inline code, link targets, quote marks), so `**bold**` reads as bold's words.
- */
-export function plainText(markdown: string): string {
-  return markdown
-    .replace(/^[ \t]*(```|~~~).*$\n?/gm, "")
-    .replace(/^[ \t]{0,3}(#{1,6}|>)[ \t]?/gm, "")
-    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
-    .replace(/(\*\*|__)(?=\S)([\s\S]*?\S)\1/g, "$2")
-    .replace(/(^|[^\w*])[*_](?=\S)([^*_\n]*?\S)[*_](?![\w*])/g, "$1$2")
-    .replace(/`([^`\n]+)`/g, "$1")
-    .trim();
 }
 
 /** A word for a POSIX shell: in single quotes, with any single quote closed, escaped and reopened. */

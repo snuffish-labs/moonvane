@@ -52,6 +52,7 @@ const SCOPES: { scope: ReviewScope; label: string }[] = [
   { scope: "review", label: "Since my review" },
   { scope: "session", label: "Whole session" },
   { scope: "branch", label: "Branch vs main" },
+  { scope: "uncommitted", label: "Not committed" },
 ];
 
 /** J K move between hunks, [ ] between files: the focus goes to the next one in the diffs, which scroll to it. */

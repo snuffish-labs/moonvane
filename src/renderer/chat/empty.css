@@ -98,7 +98,7 @@
   position: relative;
   background: none;
 }
-.kd-column[data-empty] .kd-composer-box {
+.kd-column[data-empty] .kd-composer-frame:not([data-line]) .kd-composer-box {
   min-height: var(--space-12);
 }
 /* Nothing sent yet, so there is no earlier message to bring back. */

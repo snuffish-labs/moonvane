@@ -7,6 +7,7 @@ import {
   findInTranscript,
   historyMessages,
   historyPreview,
+  historySession,
   listHistory,
   recentFolders,
   rewindPoint,
@@ -164,6 +165,14 @@ describe("history.ts", () => {
         ] as SDKSessionInfo[],
     );
     expect((await listHistory(list)).map((s) => s.cwd)).toEqual(["/u/.dotfiles", "/u/Projects/shop"]);
+  });
+
+  it("historySession finds one session by its id, unless History would leave it out", async () => {
+    const at = (cwd: string) => ({ sessionId: ID, summary: "Old one", cwd, lastModified: 1 }) as SDKSessionInfo;
+    const one = { sessionId: ID, title: "Old one", cwd: "/a", lastModified: 1, gitBranch: null };
+    expect(await historySession(ID, async () => at("/a"))).toEqual(one);
+    expect(await historySession(ID, async () => at("/u/.claude-mem/observer-sessions"))).toBeNull();
+    expect(await historySession(ID, async () => undefined)).toBeNull();
   });
 
   it("sessionTitle names a live session as History will, and has none before its transcript does", async () => {
