@@ -1,9 +1,12 @@
+import { EventEmitter } from "node:events";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { trustFingerprint } from "../src/folder-settings.js";
 import type { HostPort } from "../src/pool.js";
+import type { HostMsg } from "../src/protocol.js";
+import { SESSION_CAPS } from "../src/session/caps.js";
 import { runSession } from "../src/session/session-host.js";
 import { SURFACE_SERVER_NAME } from "../src/surfaces/feature.js";
 
@@ -132,5 +135,193 @@ describe("a session host's stop", () => {
     stop("stopped");
     await vi.waitFor(() => expect(exited).toEqual([0]), { timeout: 1_000 });
     await done;
+  }, 20_000);
+});
+
+/**
+ * A Claude Code CLI that does what the message says: "auto" or "manual" is a compact of that kind and "compacted" its
+ * end, each through the session's hooks, and "phase_done" calls that tool. What it was told back lands in the file
+ * `told`, a line each, and then the turn ends.
+ */
+const OBEDIENT_CLI = `import { appendFileSync } from "node:fs";
+import { createInterface } from "node:readline";
+const say = (m) => console.log(JSON.stringify(m));
+const id = "0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a21";
+let hooks = {};
+const ask = (request) => say({ type: "control_request", request_id: "ask", request });
+const hook = (name, input) =>
+  ask({ subtype: "hook_callback", callback_id: hooks[name][0].hookCallbackIds[0], input: { hook_event_name: name, session_id: id, transcript_path: "", cwd: "", ...input } });
+createInterface({ input: process.stdin }).on("line", (line) => {
+  const m = JSON.parse(line);
+  if (m.type === "control_response") {
+    appendFileSync("told", JSON.stringify(m.response.response) + "\\n");
+    say({ type: "result", subtype: "success", result: "", session_id: id, total_cost_usd: 0, duration_ms: 1, usage: {}, modelUsage: {} });
+  } else if (m.type === "control_request") {
+    if (m.request.subtype === "initialize") hooks = m.request.hooks;
+    const response = { commands: [], models: [], account: { tokenSource: "CLAUDE_CODE_OAUTH_TOKEN" } };
+    say({ type: "control_response", response: { subtype: "success", request_id: m.request_id, response } });
+  } else if (m.type === "user") {
+    say({ type: "system", subtype: "init", apiKeySource: "none", session_id: id, model: "opus" });
+    const text = m.message.content;
+    if (text === "phase_done") ask({ subtype: "mcp_message", server_name: "kladler-phase", message: { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "phase_done", arguments: {} } } });
+    else if (text === "compacted") hook("PostCompact", { trigger: "auto", compact_summary: "" });
+    else hook("PreCompact", { trigger: text, custom_instructions: null });
+  }
+});
+`;
+
+/** A session on `cli` (null: there is no such program), with main's end of its port and one tab. */
+function sessionOn(cli: string | null, files: Record<string, string> = {}) {
+  const dir = mkdtempSync(join(tmpdir(), "kladler-host-"));
+  dirs.push(dir);
+  const project = join(dir, "project");
+  mkdirSync(join(project, ".claude"), { recursive: true });
+  for (const [name, text] of Object.entries(files)) writeFileSync(join(project, name), text);
+  process.env.MOONVANE_CLAUDE = join(dir, "claude.mjs");
+  if (cli !== null) writeFileSync(process.env.MOONVANE_CLAUDE, cli);
+  const main = new EventEmitter();
+  const tab = new EventEmitter();
+  const posted: HostMsg[] = [];
+  const shown: string[] = [];
+  const stopped = new AbortController();
+  const done = runSession({
+    argv: [],
+    cwd: project,
+    pageOrigin: "app://kladler",
+    liveKey: "",
+    token: "test-token",
+    host: { postMessage: (msg) => posted.push(msg), on: (e, fn) => main.on(e, fn) },
+    stdout: () => undefined,
+    stderr: () => undefined,
+    installProcessHandlers: false,
+    signal: stopped.signal,
+    onExit: () => undefined,
+  });
+  main.emit("message", {
+    data: { type: "tab" },
+    ports: [
+      {
+        postMessage: (text: string) => shown.push(text),
+        on: (e: string, fn: (...a: never[]) => void) => tab.on(e, fn as never),
+        start: () => undefined,
+      },
+    ],
+  });
+  const idle = () => posted.filter((m) => m.type === "idle").length;
+  const compactCards = () => posted.flatMap((m) => (m.type === "card" && m.card.kind === "compact" ? [m.card.id] : []));
+  return {
+    project,
+    posted,
+    shown,
+    fromMain: (data: object) => main.emit("message", { data }),
+    fromTab: (text: string) => tab.emit("message", { data: text }),
+    /** Has Claude Code do `what`, and gives what it was told back. */
+    turn: async (what: string): Promise<unknown> => {
+      const next = idle() + 1;
+      tab.emit("message", { data: JSON.stringify({ type: "send", text: what }) });
+      await vi.waitFor(() => expect(idle()).toBe(next), { timeout: 10_000 });
+      return JSON.parse(readFileSync(join(project, "told"), "utf8").trim().split("\n").at(-1) ?? "");
+    },
+    compactCards,
+    /** The "Hand off or compact?" cards still open. */
+    openCompactCards: () => compactCards().filter((id) => !posted.some((m) => m.type === "card-closed" && m.id === id)),
+    stop: async () => {
+      stopped.abort();
+      await done;
+    },
+  };
+}
+
+describe("a plan session's automatic compact", () => {
+  const held = expect.objectContaining({ decision: "block" });
+
+  it("is held once with a card, and the next one goes through and closes the card", async () => {
+    const s = sessionOn(OBEDIENT_CLI);
+    s.fromMain({ type: "plan" });
+    expect(await s.turn("auto")).toEqual(held);
+    expect(s.openCompactCards()).toHaveLength(1);
+
+    expect(await s.turn("auto")).toEqual({});
+    expect(s.compactCards()).toHaveLength(1);
+    expect(s.openCompactCards()).toEqual([]);
+    await s.stop();
+  }, 20_000);
+
+  it("closes its card when Claude Code compacts anyway", async () => {
+    const s = sessionOn(OBEDIENT_CLI);
+    s.fromMain({ type: "plan" });
+    await s.turn("auto");
+    await s.turn("compacted");
+    expect(s.openCompactCards()).toEqual([]);
+    await s.stop();
+  }, 20_000);
+
+  it("is never held when the user asked for it, nor in a session that runs no plan", async () => {
+    const s = sessionOn(OBEDIENT_CLI);
+    expect(await s.turn("auto")).toEqual({});
+    s.fromMain({ type: "plan" });
+    expect(await s.turn("manual")).toEqual({});
+    expect(s.compactCards()).toEqual([]);
+    // Neither used up the one hold.
+    expect(await s.turn("auto")).toEqual(held);
+    await s.stop();
+  }, 20_000);
+});
+
+describe("Claude's phase_done tool", () => {
+  it("tells main the phase is finished", async () => {
+    const s = sessionOn(OBEDIENT_CLI);
+    expect(JSON.stringify(await s.turn("phase_done"))).toContain("Phase completion noted by MoonVane.");
+    expect(s.posted).toContainEqual({ type: "phase-done" });
+    await s.stop();
+  }, 20_000);
+});
+
+describe("trusting a folder", () => {
+  /** Answers the folder's trust card, and gives what main then heard of it. */
+  async function answered(answer: object) {
+    const s = sessionOn(OBEDIENT_CLI, { ".claude/settings.json": "{}" });
+    const card = await vi.waitFor(() => {
+      const asked = s.posted.find((m) => m.type === "card" && m.card.kind === "trust");
+      if (asked?.type !== "card") throw new Error("No trust card yet");
+      return asked.card;
+    });
+    s.fromMain({ type: "answer", id: card.id, answer });
+    await vi.waitFor(() => expect(s.posted).toContainEqual(expect.objectContaining({ type: "card-closed" })));
+    const told = s.posted.filter((m) => m.type === "trust");
+    const fingerprint = trustFingerprint(s.project);
+    await s.stop();
+    return { told, remembered: { type: "trust", cwd: s.project, fingerprint } };
+  }
+
+  it("tells main to remember it, as its settings are now, only when the user asked for that", async () => {
+    const { told, remembered } = await answered({ trusted: true, remember: true });
+    expect(told).toEqual([remembered]);
+    expect((await answered({ trusted: true })).told).toEqual([]);
+    expect((await answered({ trusted: false, remember: true })).told).toEqual([]);
+  }, 20_000);
+});
+
+describe("a session whose Claude Code can't start", () => {
+  it("says why in the chat, marks its sign-in failed and stops, rather than wait for an answer", async () => {
+    const s = sessionOn(null);
+    const heard = () => s.shown.map((m) => JSON.parse(m) as object);
+    await vi.waitFor(() => expect(heard()).toContainEqual({ type: "stopped", resumable: false }), { timeout: 10_000 });
+    expect(heard()).toContainEqual(expect.objectContaining({ type: "auth", auth: "failed" }));
+    expect(s.shown.join("\n")).toContain("Claude Code could not sign in: Claude Code process exited with code 1.");
+    await s.stop();
+  }, 20_000);
+});
+
+describe("what a tab sends that the session can't read", () => {
+  it("is refused when it is too long, and dropped when it isn't JSON, and the session goes on", async () => {
+    const s = sessionOn(OBEDIENT_CLI);
+    s.fromTab("x".repeat(SESSION_CAPS.tabMessage + 1));
+    expect(s.shown.at(-1)).toContain(`A message over ${SESSION_CAPS.tabMessage} characters was refused.`);
+    const said = s.shown.length;
+    s.fromTab("{not json");
+    expect(s.shown).toHaveLength(said);
+    expect(await s.turn("manual")).toEqual({});
+    await s.stop();
   }, 20_000);
 });
