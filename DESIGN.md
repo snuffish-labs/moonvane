@@ -319,6 +319,7 @@ A card for an `AskUserQuestion` in Needs you and the menu-bar panel. In the chat
 - A work item's own page (boards *item*, *item-bug*, *item-task* and *item-thin* of the [DevOps mockups](https://claude.ai/artifact/WgXd2CiYwLHHCsYAwRtj6G), `src/renderer/devops/item/`). A 48px head: back with its key, the type's icon, the title in `--text-md` weight 700, the number. Under it the text, and the facts in a `--item-rail` rail on `--surface-raised`.
 - A section is a caps heading (as a group's in *List in groups*), then its text at `--text-md`, or rows on a `--surface-raised` `--radius-3` tile. Your own open tasks are filled `--pick-surface`. Your picture without a photo is `--accent`, everyone else's `--fg-2`.
 - From 1800px of its own width the tasks and the discussion stand beside the text. Under 920px the rail folds behind Details (D). In a window from 2000px, *My work* halves: the list, then the picked item with Open (↵) in its head.
+- **Threads** (board *threads*, `src/renderer/devops/threads/`): list and discussion side by side, half each. The picked row is outlined, not filled. A comment is the picture, the name with its day in mono, then the text at `--text-md`; the one that waits for you fills a `--radius-3` box with `--waiting-surface`.
 - **State ring** (`src/renderer/devops/StateRing.tsx`), 14px: what a state means, whatever a team calls it, each with its own shape. Not started is empty in `--fg-2`, in progress half and resolved three quarters filled in `--working`, done a check in `--done`, and one Azure DevOps doesn't list is dashed.
 
 ### Workspace row
@@ -394,7 +395,7 @@ of the [DevOps mockups](https://claude.ai/artifact/WgXd2CiYwLHHCsYAwRtj6G)). In 
   on hold, or empty.
 - **Next step.** A secondary button with its key chip, where one press takes the item on; words in `--fg-2` while it has
   to wait. It starts where *To read* does and spans *Claude found*, since such a row has neither. An open row has it in
-  its body, as the main button. Under 1040px of list only there.
+  its body, as the main button. Under 1100px of list only there.
 - **Open row.** It keeps its place, and it and its body are one block with a 1px `--line-control` outline. The body
   stands on the list's columns: what it does and its buttons under the title, what is new or in the way under the
   second column, and a line per vote, policy and link under the last ones. One main button.
@@ -421,7 +422,7 @@ of the [DevOps mockups](https://claude.ai/artifact/WgXd2CiYwLHHCsYAwRtj6G)). In 
   [state rings](#work-item-page) say the same. Progress in general is a 6px `--fg-3` bar on `--surface-high`.
 - **Roomy.** A list that sets it, such as DevOps's *My work* and *Sprint*, wraps a long title to a second line instead of cutting it,
   has `--space-6` between groups, and column names in `--text-sm`.
-- **Width.** Under 1040px of list a person is their picture alone, and the age and what Claude read go, so the reason keeps its room. From 1500px the
+- **Width.** Under 1100px of list a person is their picture alone, and the age and what Claude read go, so the reason keeps its room. From 1500px the
   columns are wider and extra ones, such as the repository, come in.
 
 ### Menu

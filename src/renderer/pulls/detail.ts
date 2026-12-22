@@ -142,6 +142,14 @@ export function newsOf({ pull, group, reason }: NextPull): News {
 export const reviewersOf = (pull: InboxPull) =>
   voters(pull).map((r) => ({ ...r, called: r.id === pull.me ? "You" : r.name }));
 
+/** What is left of your comments, or why that isn't known; null when there is nothing to say. */
+export function yourComments({ comments }: InboxPull): { failed: boolean; text: string } | null {
+  if ("error" in comments) return { failed: true, text: `Couldn't read the comments: ${comments.error}` };
+  const left = comments.yours.all - comments.yours.answered;
+  if (left === 0) return null;
+  return { failed: false, text: `${left} of your comments ${left === 1 ? "isn't" : "aren't"} answered` };
+}
+
 type PolicyLine = { id: string; state: "passed" | "failed" | "running"; text: string };
 
 /** The policies as lines: those that don't pass, or that all do. */

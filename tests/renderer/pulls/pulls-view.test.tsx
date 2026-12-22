@@ -179,6 +179,21 @@ describe("the pull request inbox", () => {
     starting: [],
   });
 
+  it("counts each row's open comments, and says why when they couldn't be read", () => {
+    const comments = (open: number) => ({ open, yours: { answered: 0, all: 0 } });
+    view(
+      synced([
+        pull(1, "waiting", { comments: comments(3) }),
+        pull(2, "waiting", { comments: comments(0) }),
+        pull(3, "waiting", { comments: { error: "HTTP 500" } }),
+      ]),
+    );
+    const at = [...document.querySelectorAll(".kd-list-head > *")].findIndex((h) => h.textContent === "Comments");
+    const cells = [...document.querySelectorAll(".kd-list-row")].map((row) => row.children[at]);
+    expect(cells.map((c) => c?.textContent)).toEqual(["3", "", "?"]);
+    expect(cells[2]?.querySelector("[title]")?.getAttribute("title")).toBe("Couldn't read the comments: HTTP 500");
+  });
+
   it("opens a pull request as its session, from Start review and from the palette", async () => {
     const READING = { asReviewer: true, thread: null };
     const startReview = vi.fn(async () => true);

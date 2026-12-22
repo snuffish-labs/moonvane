@@ -62,6 +62,30 @@ const said = (...pulls: InboxPull[]) =>
   byNext(pulls, NOW).map((e) => `${e.pull.id} ${e.group}: ${e.reason?.text ?? "-"}`);
 
 describe("what to review next", () => {
+  it("says how many of your comments a push answered", () => {
+    const pushed = (id: number, comments: InboxPull["comments"], over: Partial<InboxPull> = {}) =>
+      pull(id, "updated", { created: ago(id * DAY), comments, ...over });
+    const answered = (n: number) => ({ open: 1, yours: { answered: n, all: 4 } });
+    const team = { askedAs: "web", reviewers: [vote("web", -5)] };
+    expect(
+      said(
+        pushed(9, answered(3)),
+        pushed(8, answered(3), { viewed: { seen: 2, files: 5 } }),
+        pushed(7, answered(0)),
+        pushed(6, { error: "HTTP 500" }),
+        pushed(5, { open: 0, yours: { answered: 1, all: 1 } }),
+        pushed(4, answered(3), team),
+      ),
+    ).toEqual([
+      "9 review: 3 of your 4 comments answered",
+      "8 review: 3 of 4 answered, 2 of 5 read",
+      "7 review: New push since your review",
+      "6 review: New push since your review",
+      "5 review: Your comment is answered",
+      "4 review: 3 of your 4 comments answered",
+    ]);
+  });
+
   it("takes a new push first, then where only your vote is missing, then the longest wait, then what asks your team", () => {
     const team = { askedAs: "web", reviewers: [vote("web", 0), vote("Jonas B", 5)] };
     expect(

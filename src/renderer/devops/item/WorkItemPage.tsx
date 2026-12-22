@@ -31,7 +31,7 @@ export type OpenItem = WorkItemKey & { title: string };
 const openOf = ({ organization, id, title }: NearItem): OpenItem => ({ organization, id, title });
 
 /** You stand out by the accent; everyone else is neutral. */
-function Person({ person }: { person: WorkItemPerson }) {
+export function Person({ person }: { person: WorkItemPerson }) {
   return (
     <span className="kd-item-person" data-you={person.you}>
       <Avatar name={person.name} avatar={person.avatar} />
@@ -362,9 +362,9 @@ function Body(props: { item: WorkItemDetails; now: number; onOpen: (item: OpenIt
 
 const mac = navigator.userAgent.includes("Macintosh");
 
-/** The page's own keys: ones pressed in it, or with the focus nowhere, but not held down, in a dialog, a menu or a text field. */
-function isOurs(e: KeyboardEvent, page: HTMLElement | null): boolean {
-  if (e.defaultPrevented || e.repeat || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return false;
+/** Whether a key is `page`'s own: ones pressed in it, or with the focus nowhere, but not in a dialog, a menu or a text field. */
+export function isOurs(e: KeyboardEvent, page: HTMLElement | null): boolean {
+  if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return false;
   if (typing(e.target) || !(e.target instanceof Element)) return false;
   if (e.target.closest("dialog, [role=dialog], [role=menu]")) return false;
   return e.target === document.body || page?.contains(e.target) === true;
@@ -478,7 +478,7 @@ export function WorkItemPage(props: {
     const keys = { Escape: onBack, d: () => setDetails((shown) => !shown), s: () => start(props.item) };
     const onKey = (e: KeyboardEvent) => {
       if (windowKey(e, mac) === "r") again();
-      else if (isOurs(e, root.current) && Object.hasOwn(keys, e.key)) keys[e.key as keyof typeof keys]();
+      else if (!e.repeat && isOurs(e, root.current) && Object.hasOwn(keys, e.key)) keys[e.key as keyof typeof keys]();
       else return;
       e.preventDefault();
     };

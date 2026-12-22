@@ -246,7 +246,7 @@
 .kd-list[data-roomy] .kd-list-number {
   margin-left: var(--space-half);
 }
-@container (max-width: 1040px) {
+@container (max-width: 1100px) {
   .kd-list-body,
   .kd-list-head,
   .kd-list-row:not(.kd-list-fold, .kd-list-together) {

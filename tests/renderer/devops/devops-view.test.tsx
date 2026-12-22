@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 
 import type {
+  Discussions,
   FoundItem,
   Work,
   WorkItemDetails,
@@ -71,8 +72,9 @@ const read = (
 
 const never = () => new Promise<never>(() => {});
 
-/** What the other tabs ask for; nothing answers. */
+/** What the other tabs show and ask for; nothing answers. */
 const OTHERS = {
+  discussions: { state: "syncing" } as Discussions,
   sprint: {
     onTeam: () => () => {},
     read: never,
@@ -83,7 +85,7 @@ const OTHERS = {
     look: never,
   },
   search: { find: never, more: never },
-  onSprint: () => {},
+  onWords: () => {},
   claude: { sessions: [], onStart: () => {}, onSession: () => {} },
   onError: () => {},
 };
@@ -103,7 +105,7 @@ function show(
   find: SearchBridge["find"] = never,
   sessions: readonly SessionEntry[] = [],
 ) {
-  const onSprint = vi.fn();
+  const onWords = vi.fn();
   const onReadNow = vi.fn();
   const onSignIn = vi.fn();
   const claude = { sessions, onStart: vi.fn(), onSession: vi.fn() };
@@ -116,12 +118,12 @@ function show(
       {...OTHERS}
       claude={claude}
       search={{ find, more: never }}
-      onSprint={onSprint}
+      onWords={onWords}
       onReadNow={onReadNow}
       onSignIn={onSignIn}
     />,
   );
-  return { onReadNow, onSignIn, onSprint, ...claude };
+  return { onReadNow, onSignIn, onWords, ...claude };
 }
 
 // Outside the view, where the focus is when it has no row.
@@ -286,7 +288,7 @@ it("leaves the keys with the list when the item beside it is clicked", () => {
 
 it("says each state of its own: reading, nothing yours, no sign-in", () => {
   show({ state: "syncing" });
-  expect(screen.getByText("Reading your work from Azure DevOps…")).toBeTruthy();
+  expect(screen.getByText("Reading your work items from Azure DevOps…")).toBeTruthy();
   cleanup();
   show(read([]));
   expect(screen.getByText("Nothing in Azure DevOps is yours right now.")).toBeTruthy();
@@ -349,7 +351,7 @@ it("finds in All items, and comes back from an item to the same words and row", 
     ...{ created: new Date(NOW).toISOString(), changed: new Date(NOW).toISOString() },
   });
   const find = vi.fn(async () => ({ team, total: 2, old: null, items: [one(1), one(2)], rest: [] }));
-  const { onSprint, onReadNow } = show(read([]), never, find);
+  const { onWords, onReadNow } = show(read([]), never, find);
   expect(find).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole("tab", { name: "All items" }));
   const field = await screen.findByRole<HTMLInputElement>("textbox", { name: "Find by words or number" });
@@ -357,7 +359,7 @@ it("finds in All items, and comes back from an item to the same words and row", 
   await screen.findByRole("heading", { name: "2 items with “refund”" });
   // The window hears about it in an effect, which comes after the heading shows.
   await waitFor(() =>
-    expect(onSprint).toHaveBeenLastCalledWith({ crumb: "All items", status: "2 items with “refund”" }),
+    expect(onWords).toHaveBeenLastCalledWith({ crumb: "All items", status: "2 items with “refund”" }),
   );
   fireEvent.click(screen.getByRole("button", { name: "Refund 2" }));
   const asked = find.mock.calls.length;

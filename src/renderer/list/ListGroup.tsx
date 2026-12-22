@@ -21,12 +21,12 @@ import "./list.css";
 /** What a cell shows, which says how it is set: words, a number in mono at the right, or an action. */
 export type Column = {
   name: string;
-  /** Its width as a grid track, such as `64px`; `narrow` in a list under 900 px and `ultra` from 1500 px. */
+  /** Its width as a grid track, such as `64px`; `narrow` in a list under 1100 px and `ultra` from 1500 px. */
   width: string;
   narrow?: string;
   ultra?: string;
   numeric?: boolean;
-  /** Left out when the list is narrower than 900 px, or than 1500 px. */
+  /** Left out when the list is narrower than 1100 px, or than 1500 px. */
   wideOnly?: boolean;
   ultraOnly?: boolean;
   /** Its name isn't written over it: what it holds says it. */

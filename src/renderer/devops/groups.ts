@@ -58,18 +58,18 @@ export function sprintOf(item: Pick<WorkItemRow, "sprint">): string | null {
 /** What the sidebar counts: your open items. */
 export const workCount = (work: Work): number => (work.state === "synced" ? work.items.length : 0);
 
-/** What the breadcrumb and the status bar say for the sprint DevOps shows. */
-export type SprintWords = { crumb: string; status: string };
+/** What the breadcrumb and the status bar say for a tab other than My work. */
+export type TabWords = { crumb: string; status: string };
 
-/** The status bar's words while DevOps shows, and the breadcrumb's while an item is open in it or the sprint shows. */
+/** The status bar's words while DevOps shows, and the breadcrumb's while an item is open in it or another tab shows. */
 export function workWords(
   work: Work,
   open: readonly OpenItem[],
-  sprint: SprintWords | null,
+  tab: TabWords | null,
 ): { status: string; crumb: string | null } {
   const item = open.at(-1);
   if (item) return { status: `#${item.id}`, crumb: `#${item.id} ${item.title}` };
-  if (sprint) return sprint;
+  if (tab) return tab;
   if (work.state !== "synced") return { status: "Nothing read yet", crumb: null };
   return { status: work.items.length === 1 ? "1 open item" : `${work.items.length} open items`, crumb: null };
 }

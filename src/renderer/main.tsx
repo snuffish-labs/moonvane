@@ -55,10 +55,10 @@ import { bridge } from "./bridge.js";
 import { PlanPane } from "./chat/PlanPane.js";
 import { PlanStrip } from "./chat/PlanStrip.js";
 import { chime } from "./chime.js";
-import { allSessions, type SprintWords, workCount, workWords } from "./devops/groups.js";
+import { allSessions, type TabWords, workCount, workWords } from "./devops/groups.js";
 import type { OpenItem } from "./devops/item/WorkItemPage.js";
 import { useOpenItems } from "./devops/open-items.js";
-import { DEVOPS_START } from "./devops/place.js";
+import { DEVOPS_START, threadKey } from "./devops/place.js";
 import type { ItemDraft } from "./devops/start/item-draft.js";
 import { drawMarks } from "./feedback/draw.js";
 import { FolderDrop } from "./home/FolderDrop.js";
@@ -1285,9 +1285,10 @@ function App({ views }: { views: SessionViews }) {
   const { inbox, syncNow: syncPulls } = useInbox(setNotice);
   const work = useWork(setNotice);
   const [workAt, setWorkAt] = useState(DEVOPS_START);
-  const [sprintWords, setSprintWords] = useState<SprintWords | null>(null);
+  const [tabWords, setTabWords] = useState<TabWords | null>(null);
   const [workOpen, setWorkOpen] = useOpenItems(work);
-  const workSays = workWords(work, workOpen, sprintWords);
+  const discussions = useDiscussions(setNotice);
+  const workSays = workWords(work, workOpen, tabWords);
   const [reviewTab, setReviewTab] = useState(false);
   const setReviewing = useCallback(
     (open: boolean) => {
@@ -1320,7 +1321,7 @@ function App({ views }: { views: SessionViews }) {
   const warnAt = useUsageWarning(setNotice);
   const vim = useVimKeys(setNotice);
   useWorkingSpinner(setNotice);
-  const mentions = newMentions(useDiscussions(setNotice));
+  const mentions = newMentions(discussions);
   const pushes = waitingPushes(sessions.map((s) => s.info));
   // The decision History opens on from the palette. Each ask counts up, so an open History starts over on it.
   const [openDecision, setOpenDecision] = useState<{ ask: number; decision: PastDecision | null }>({
@@ -1716,10 +1717,11 @@ function App({ views }: { views: SessionViews }) {
           <ReadAvatar value={{ read: bridge().pulls.avatar, inbox }}>
             <DevOpsView
               work={work}
+              discussions={discussions}
               now={now}
               sprint={bridge().sprint}
               search={bridge().search}
-              onSprint={setSprintWords}
+              onWords={setTabWords}
               onError={setNotice}
               items={bridge().items}
               claude={{ sessions: allSessions(entries), onStart: startItem, onSession: setPicked }}
@@ -1729,9 +1731,9 @@ function App({ views }: { views: SessionViews }) {
               onAt={setWorkAt}
               onSignIn={openSettings}
               onReadNow={() =>
-                void bridge()
-                  .work.readNow()
-                  .catch((err: unknown) => setNotice(`Couldn't read your work items: ${errorText(err)}`))
+                void (workAt.tab === "threads" ? bridge().discussions : bridge().work)
+                  .readNow()
+                  .catch((err: unknown) => setNotice(`Couldn't read from Azure DevOps: ${errorText(err)}`))
               }
             />
           </ReadAvatar>
@@ -1760,6 +1762,7 @@ function App({ views }: { views: SessionViews }) {
           pushes={pushes}
           mentions={mentions}
           onOpenItem={({ organization, id, title }) => {
+            setWorkAt((was) => ({ ...was, tab: "threads", thread: threadKey({ organization, id }) }));
             setWorkOpen([{ organization, id, title }]);
             setPicked(DEVOPS);
           }}
