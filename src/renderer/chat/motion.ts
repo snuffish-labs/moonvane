@@ -5,7 +5,9 @@ import { useLayoutEffect, useRef } from "react";
 
 type Time = "--motion-state" | "--motion-step" | "--motion-band";
 
-const mayMove = () => window.matchMedia("(prefers-reduced-motion: no-preference)").matches;
+/** Not with reduced motion, and not for what a chat already held when it opened: that happened before. */
+const mayMove = (el: Element) =>
+  window.matchMedia("(prefers-reduced-motion: no-preference)").matches && el.closest("[data-opened]") !== null;
 
 function play(el: HTMLElement, frames: Keyframe[], time: Time, easing: "ease-out" | "ease-in"): Animation {
   const duration = Number.parseFloat(getComputedStyle(el).getPropertyValue(time));
@@ -26,7 +28,7 @@ export function useArrival<T extends HTMLElement>(what: "step" | "word") {
   const ref = useRef<T>(null);
   useLayoutEffect(() => {
     const el = ref.current;
-    if (!mayMove() || !el?.closest("[data-live]") || el.closest("[data-waiting]")) return;
+    if (!el || !mayMove(el) || !el.closest("[data-live]") || el.closest("[data-waiting]")) return;
     if (what === "step") play(el, rise(6), "--motion-step", "ease-out");
     else play(el, rise(4), "--motion-state", "ease-out");
   }, [what]);
@@ -35,7 +37,9 @@ export function useArrival<T extends HTMLElement>(what: "step" | "word") {
 
 /** Slides an element up out of what stands under it. */
 export function slideOut(el: HTMLElement): void {
-  if (mayMove()) play(el, [TUCKED, OUT], "--motion-band", "ease-out");
+  // The last one may still be on its way back, and would lie over this one.
+  el.parentElement?.querySelector(":scope > [data-leaving]")?.remove();
+  if (mayMove(el)) play(el, [TUCKED, OUT], "--motion-band", "ease-out");
 }
 
 /**
@@ -43,7 +47,7 @@ export function slideOut(el: HTMLElement): void {
  * nothing can reach does the move, over the log and `bottom` px from the end of `over`.
  */
 export function slideBack(el: HTMLElement, over: HTMLElement, bottom: () => number): void {
-  if (!mayMove()) return;
+  if (!mayMove(el)) return;
   const ghost = el.cloneNode(true) as HTMLElement;
   const { scrollTop } = el;
   ghost.inert = true;
@@ -52,6 +56,8 @@ export function slideBack(el: HTMLElement, over: HTMLElement, bottom: () => numb
   ghost.dataset.leaving = "";
   // What took its place is laid out by the next frame, and nothing has been painted before it.
   requestAnimationFrame(() => {
+    // The whole chat went, or the element is in use again.
+    if (!over.isConnected || el.childElementCount > 0) return;
     ghost.style.bottom = `${bottom()}px`;
     over.append(ghost);
     ghost.scrollTop = scrollTop;

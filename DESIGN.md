@@ -457,7 +457,7 @@ A card for an `AskUserQuestion` in Needs you and the menu-bar panel. In the chat
 
 ### What moves
 
-Something moves in the chat only when Claude or you did something, once, and never while a card waits on you. New text and steps are there at once and never wait for a move to end. Coming in eases out, going away eases in; transform, opacity and clip only. With reduced motion nothing moves.
+Something moves in the chat only when Claude or you did something, once, and never while a card waits on you. What a chat already holds when it opens just stands there. New text and steps are there at once and never wait for a move to end. Coming in eases out, going away eases in; transform, opacity and clip only. With reduced motion nothing moves.
 
 | What happens | What moves | How long |
 | --- | --- | --- |

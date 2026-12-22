@@ -61,15 +61,24 @@ function Result({ status, word, lines, failed }: Outcome & { failed: number }) {
   );
 }
 
-export function GroupRow({ row, marked }: { row: Row; marked: boolean }) {
-  const ref = useArrival<HTMLLIElement>("step");
+/** A row's mark, name and result. */
+export function RowCells({ row, marked }: { row: Row; marked: boolean }) {
   return (
-    <li ref={ref} className="kd-receipt-row">
+    <>
       {marked && <Mark status={row.status} />}
       <span className="kd-receipt-label" title={row.label}>
         {row.path ? <FileRefButton path={row.path}>{row.label}</FileRefButton> : row.label}
       </span>
       <Result status={row.status} word={row.word} lines={row.lines} failed={row.failed} />
+    </>
+  );
+}
+
+function GroupRow({ row, marked }: { row: Row; marked: boolean }) {
+  const ref = useArrival<HTMLLIElement>("step");
+  return (
+    <li ref={ref} className="kd-receipt-row">
+      <RowCells row={row} marked={marked} />
     </li>
   );
 }

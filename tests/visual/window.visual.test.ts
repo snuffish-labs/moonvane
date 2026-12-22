@@ -1143,16 +1143,17 @@ describe("what moves in the chat (CT11)", () => {
     };
   }
 
-  it("is nothing once a card waits, the spinner included, and nothing at all with reduced motion", async () => {
-    const waiting = await chat(true, "no-preference");
-    expect(await waiting.moves()).toBeGreaterThan(0);
-    await expect.poll(waiting.moving).toEqual([]);
-    await waiting.page.close();
-    for (const waits of [true, false]) {
-      const still = await chat(waits, "reduce");
-      expect([await still.moves(), await still.moving()]).toEqual([0, []]);
-      await still.page.close();
-    }
+  it("is nothing for what was there when the chat opened, nor while a card waits, the spinner included", async () => {
+    const { page, moves, moving } = await chat(true, "no-preference");
+    await expect.poll(moving).toEqual([]);
+    expect(await moves()).toBe(0);
+    await page.close();
+  }, 60_000);
+
+  it("is nothing at all with reduced motion", async () => {
+    const { page, moves, moving } = await chat(false, "reduce");
+    expect([await moves(), await moving()]).toEqual([0, []]);
+    await page.close();
   }, 60_000);
 });
 

@@ -56,6 +56,7 @@ export function ChatColumn(
   const columnRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
+    columnRef.current?.setAttribute("data-opened", "");
     const id = columnRef.current?.closest<HTMLElement>("[data-session]")?.dataset.session ?? null;
     setStageSession(id);
   }, []);

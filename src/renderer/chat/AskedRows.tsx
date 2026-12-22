@@ -7,7 +7,7 @@ import { modKey } from "../keys.js";
 import { AgentsContext, agentMenu, agentTitle, lastTool, type SessionAgents, useNow } from "./agents.js";
 import { openingResult } from "./markdown-profiles.js";
 import { useArrival } from "./motion.js";
-import { GroupRow, Mark, More } from "./Receipt.js";
+import { Mark, More, RowCells } from "./Receipt.js";
 import { elapsed, type ToolStatus } from "./turn.js";
 import { atMostSix, type Row } from "./turn-steps.js";
 
@@ -28,44 +28,58 @@ function saidBy(agent: SubagentInfo): string | null {
 }
 
 /** One agent: what it was asked and what it does or came to, which open the panel on it; its time, and Stop. */
-function AgentRow({ row, agent, agents }: { row: Row; agent: SubagentInfo; agents: SessionAgents }) {
+function AgentCells({ row, agent, agents }: { row: Row; agent: SubagentInfo; agents: SessionAgents }) {
   const running = agent.status === "running";
   const now = useNow(running);
   const asking = running && agents.asking.has(agent.id);
   const status = STATUS[agent.status];
   const said = asking ? "Waiting for you" : saidBy(agent);
   const { stop } = agents;
+  return (
+    <ContextMenu
+      className="kd-asked"
+      top={{ kind: "none", label: agentTitle(agent) }}
+      groups={agentMenu(agent, { label: "Open", onSelect: () => agents.open(agent.id) }, stop)}
+    >
+      {asking ? <StatusRing state="waiting" size={12} /> : <Mark status={status} />}
+      <button type="button" className="kd-asked-open" onClick={() => agents.open(agent.id)}>
+        <span className="kd-sr-only">{WORD[status]}: </span>
+        <span>{row.label}</span>
+        {said && (
+          // The chat reads its changes out: a wait and a result are worth hearing, each tool call isn't.
+          <span
+            className={running && !asking ? "kd-asked-now" : undefined}
+            aria-live={running && !asking ? "off" : undefined}
+          >
+            {said}
+          </span>
+        )}
+      </button>
+      {running && stop && (
+        <Button variant="quiet" aria-label={`Stop ${agentTitle(agent)}`} onClick={() => stop(agent.id)}>
+          Stop
+        </Button>
+      )}
+      <span className="kd-receipt-aside" aria-live="off">
+        {elapsed(Math.max(0, Math.floor(((agent.endedAt ?? now) - agent.startedAt) / 1000)))}
+      </span>
+    </ContextMenu>
+  );
+}
+
+/** One `<li>` for the call and then its agent, so the row arrives once, though the agent is known a moment later. */
+function AskedRow({ row, agent, agents }: { row: Row; agent: SubagentInfo | undefined; agents: SessionAgents | null }) {
   const ref = useArrival<HTMLLIElement>("step");
+  if (!agent || !agents) {
+    return (
+      <li ref={ref} className="kd-receipt-row">
+        <RowCells row={row} marked />
+      </li>
+    );
+  }
   return (
     <li ref={ref}>
-      <ContextMenu
-        className="kd-asked"
-        top={{ kind: "none", label: agentTitle(agent) }}
-        groups={agentMenu(agent, { label: "Open", onSelect: () => agents.open(agent.id) }, stop)}
-      >
-        {asking ? <StatusRing state="waiting" size={12} /> : <Mark status={status} />}
-        <button type="button" className="kd-asked-open" onClick={() => agents.open(agent.id)}>
-          <span className="kd-sr-only">{WORD[status]}: </span>
-          <span>{row.label}</span>
-          {said && (
-            // The chat reads its changes out: a wait and a result are worth hearing, each tool call isn't.
-            <span
-              className={running && !asking ? "kd-asked-now" : undefined}
-              aria-live={running && !asking ? "off" : undefined}
-            >
-              {said}
-            </span>
-          )}
-        </button>
-        {running && stop && (
-          <Button variant="quiet" aria-label={`Stop ${agentTitle(agent)}`} onClick={() => stop(agent.id)}>
-            Stop
-          </Button>
-        )}
-        <span className="kd-receipt-aside" aria-live="off">
-          {elapsed(Math.max(0, Math.floor(((agent.endedAt ?? now) - agent.startedAt) / 1000)))}
-        </span>
-      </ContextMenu>
+      <AgentCells row={row} agent={agent} agents={agents} />
     </li>
   );
 }
@@ -88,14 +102,9 @@ export function AskedRows({ rows, onMore }: { rows: readonly Row[]; onMore: () =
   return (
     <>
       <ul>
-        {shown.map((row) => {
-          const agent = agentOf(row);
-          return agent && agents ? (
-            <AgentRow key={row.key} row={row} agent={agent} agents={agents} />
-          ) : (
-            <GroupRow key={row.key} row={row} marked />
-          );
-        })}
+        {shown.map((row) => (
+          <AskedRow key={row.key} row={row} agent={agentOf(row)} agents={agents} />
+        ))}
       </ul>
       {more > 0 && <More n={more} onOpen={onMore} />}
       {agents && running && (
