@@ -221,7 +221,7 @@ describe("the work item page", () => {
     fireEvent.click(again);
     await screen.findByText("Try the card again.");
     fireEvent.keyDown(document.body, { key: "r", ctrlKey: true });
-    expect(read).toHaveBeenCalledTimes(3);
+    await vi.waitFor(() => expect(read).toHaveBeenCalledTimes(3));
     fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
     expect(onBack).toHaveBeenCalledTimes(1);
   });

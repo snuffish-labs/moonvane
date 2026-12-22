@@ -232,6 +232,22 @@ it.each([
     await windowReady(window);
     await window.keyboard.press("Meta+Shift+d");
     await window.addScriptTag({ content: axe.source });
+    const check = async (name: string) => {
+      const results = (await window.evaluate("axe.run(document)")) as axe.AxeResults;
+      for (const v of results.violations)
+        if (v.impact === "serious" || v.impact === "critical")
+          wrong.push(`${name}: ${v.id} ${v.nodes.map((n) => n.target).join(", ")}`);
+    };
+    await window.setViewportSize({ width: 3440, height: 1440 });
+    await window.getByText("The customer is never charged twice").waitFor();
+    // Text beside the list can be marked while the keys stay with the list.
+    await window.getByText("When a card is declined for a temporary reason").click({ clickCount: 3 });
+    expect(await window.evaluate(() => getSelection()?.toString())).toContain("When a card is declined");
+    expect(await window.evaluate(() => document.activeElement?.textContent)).toBe(`${ITEMS.item.title} #9012`);
+    await window.evaluate(() => getSelection()?.empty());
+    await window.screenshot({ path: resolve(shots, `my-work-3440-${mode}.png`) });
+    await check("my work");
+    await window.setViewportSize({ width: 1440, height: 900 });
     for (const [name, item] of Object.entries(ITEMS)) {
       await window.getByRole("button", { name: item.title }).click();
       await window.getByRole("complementary", { name: "Details" }).waitFor({ state: "attached" });
@@ -240,11 +256,9 @@ it.each([
         await window.screenshot({ path: resolve(shots, `${name}-${size.width}-${mode}.png`) });
         const spills = await window.evaluate(() => document.documentElement.scrollWidth > innerWidth);
         if (spills) wrong.push(`${name} is wider than ${size.width}`);
-        const results = (await window.evaluate("axe.run(document)")) as axe.AxeResults;
-        for (const v of results.violations)
-          if (v.impact === "serious" || v.impact === "critical")
-            wrong.push(`${name} ${size.width}: ${v.id} ${v.nodes.map((n) => n.target).join(", ")}`);
+        await check(`${name} ${size.width}`);
       }
+      await window.setViewportSize({ width: 1440, height: 900 });
       await window.keyboard.press("Escape");
     }
     await window.close();
