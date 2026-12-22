@@ -89,6 +89,16 @@ type LiveEntry = {
   resolve?: (res: SurfaceOpenResult) => void;
 };
 
+/** The surfaces as they were just before one of the user's messages. */
+type Checkpoint = {
+  open: LiveEntry[];
+  history: ReadonlyMap<string, { surface: DslNode; data: JsonObject }>;
+  lastReplies: ReadonlyMap<string, SurfaceReply>;
+};
+
+/** The chat keeps no more messages than this, so no rewind asks for an older one. */
+const CHECKPOINT_LIMIT = 500;
+
 const MAIN_ASKER: PendingAsker = { kind: "main" };
 
 function askerKey(asker: PendingAsker): string {
@@ -149,6 +159,8 @@ export class SurfaceBroker {
   /** Each surface's last tree and `$data`, so a revision can show and diff what the one it replaces showed. */
   private history = new Map<string, { surface: DslNode; data: JsonObject }>();
   private lastReplies = new Map<string, SurfaceReply>();
+  /** By the id of the user's message each was taken before, oldest first. */
+  private checkpoints = new Map<string, Checkpoint>();
   private macros: MacroSet = NO_MACROS;
 
   constructor(
@@ -186,10 +198,47 @@ export class SurfaceBroker {
     }
   }
 
-  /** Drops what closed surfaces showed and what the user answered: a rewound conversation never had them. */
-  forget(): void {
-    this.history.clear();
-    this.lastReplies.clear();
+  /**
+   * Keeps the surfaces as they are now, before Claude reads the user's message `messageId`, for a rewind to it. Taken
+   * again for a message that waited for a turn to end; it keeps its place among the others.
+   */
+  checkpoint(messageId: string): void {
+    const open = [...this.live.values()].map((entry) => {
+      // No tool call waits for a surface brought back, so its answer goes to Claude as a message.
+      const copy = { ...entry, waiting: false, summary: { ...entry.summary, wait: false } };
+      delete copy.resolve;
+      return copy;
+    });
+    this.checkpoints.set(messageId, {
+      open,
+      history: new Map(this.history),
+      lastReplies: new Map(this.lastReplies),
+    });
+    if (this.checkpoints.size > CHECKPOINT_LIMIT) {
+      const oldest = this.checkpoints.keys().next().value;
+      if (oldest !== undefined) this.checkpoints.delete(oldest);
+    }
+  }
+
+  /**
+   * Opens the surfaces that were open just before the message `messageId` as they were then, and drops what came
+   * after: a rewound conversation never had it. Opens none for a message from before the session was resumed. `idOf`
+   * has the new ids of the messages that stay.
+   */
+  rewindTo(messageId: string, idOf: ReadonlyMap<string, string>): void {
+    const at = this.checkpoints.get(messageId);
+    const ids = [...this.checkpoints.keys()];
+    // Without a checkpoint of its own, the message is older than all of them.
+    const earlier = [...this.checkpoints].slice(0, Math.max(0, ids.indexOf(messageId)));
+    this.checkpoints = new Map(earlier.map(([id, checkpoint]) => [idOf.get(id) ?? id, checkpoint]));
+    this.history = new Map(at?.history);
+    this.lastReplies = new Map(at?.lastReplies);
+    for (const entry of at?.open ?? []) {
+      this.live.set(entry.id, entry);
+      this.events.onChunk(surfaceOpenChunk(toSnapshotItem(entry), this.now()));
+      this.events.onFeeds?.(entry.id, surfaceFeeds(entry.surface));
+      this.emitRecord(entry, "open");
+    }
   }
 
   /** The surface `id` revises (`prevKey`), the `$data` it showed, and the user's last reply to it. */
@@ -389,7 +438,6 @@ export class SurfaceBroker {
       replyDsl = serializeReply(replyInput);
     }
 
-    this.lastReplies.set(id, parsed);
     const picks = parsed.pick ?? [];
     const actionName = parsed.action?.name;
     this.emitRecord(entry, "sent", {
@@ -400,6 +448,7 @@ export class SurfaceBroker {
     });
 
     if (entry.waiting) {
+      this.lastReplies.set(id, parsed);
       const resolve = entry.resolve;
       this.live.delete(id);
       this.events.onFeeds?.(id, []);
@@ -417,6 +466,8 @@ export class SurfaceBroker {
     }
 
     this.events.onDetachedReply?.(id, parsed, replyDsl);
+    // After the message it is sent as, so a rewind to that message takes the answer back.
+    this.lastReplies.set(id, parsed);
     return { ok: true, reply: parsed };
   }
 
