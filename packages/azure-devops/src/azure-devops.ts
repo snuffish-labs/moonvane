@@ -106,6 +106,8 @@ const NO_READING = "Settings › Accounts has Claude read no code in this reposi
 /** Whether a sync error came from Azure DevOps refusing the sign-in or an expired CLI login. */
 const isSignInRefused = (error: string) => /refused the sign-in|has no sign-in MoonVane can use/i.test(error);
 
+const forEveryOrganization = (signIn: DevOpsSignIn) => signIn.kind === "token" && signIn.organization === undefined;
+
 export class AzureDevOps {
   private readonly sync: DevOpsSync;
   /** How the last sync went, for Settings › Accounts; null until the first one ends. */
@@ -215,8 +217,8 @@ export class AzureDevOps {
       const signIn = await this.deps.signIns.read();
       if (!signIn) return { state: "signed-out" };
       via = signIn.kind;
-      const account = await whoAmI(await authHeader(signIn), this.deps.fetch);
-      return { state: "signed-in", via, account, sync: this.lastSync };
+      const account = await whoAmI(signIn, await authHeader(signIn), this.deps.fetch);
+      return { state: "signed-in", via, account, sync: this.lastSync, stops: forEveryOrganization(signIn) };
     } catch (err) {
       this.deps.log.error("reading the Azure DevOps sign-in", err);
       return { state: "error", via, error: err instanceof Error ? err.message : String(err) };
@@ -225,7 +227,7 @@ export class AzureDevOps {
 
   /** Signs in and syncs. Kept only once Azure DevOps takes it, so a wrong token never replaces a working sign-in. */
   async signIn(signIn: DevOpsSignIn): Promise<DevOpsState> {
-    const account = await whoAmI(await authHeader(signIn), this.deps.fetch);
+    const account = await whoAmI(signIn, await authHeader(signIn), this.deps.fetch);
     // What the account before held goes before the new sign-in is kept (issue 570): a sync on its way dies with its
     // process, and an operation that finds its pull request afterwards finds none, so nothing pairs it with this one.
     this.forget({ state: "syncing" });
@@ -235,7 +237,7 @@ export class AzureDevOps {
       // A sign-in that couldn't be kept leaves the one before, which syncs again.
       this.sync.start();
     }
-    return { state: "signed-in", via: signIn.kind, account, sync: null };
+    return { state: "signed-in", via: signIn.kind, account, sync: null, stops: forEveryOrganization(signIn) };
   }
 
   async signOut(): Promise<void> {
@@ -822,9 +824,13 @@ export class AzureDevOps {
   }
 
   private async auth(): Promise<string> {
+    return authHeader(await this.keptSignIn());
+  }
+
+  private async keptSignIn(): Promise<DevOpsSignIn> {
     const signIn = await this.deps.signIns.read();
     if (!signIn) throw new Error("MoonVane is not signed in to Azure DevOps");
-    return authHeader(signIn);
+    return signIn;
   }
 
   /** Where teammates' pull requests' blobs are kept between reviews (plan M3, R4). */
@@ -857,8 +863,9 @@ export class AzureDevOps {
   /** Each sync's request, asked afresh: a CLI token lasts about an hour, and organizations come and go. */
   private async request() {
     const turn = this.turn;
-    const auth = await this.auth();
-    const { id, organizations } = await whoAmI(auth, this.deps.fetch);
+    const signIn = await this.keptSignIn();
+    const auth = await authHeader(signIn);
+    const { id, organizations } = await whoAmI(signIn, auth, this.deps.fetch);
     this.me = id;
     if (this.turn === turn) this.syncAuth = auth;
     return { type: "sync" as const, auth, organizations };

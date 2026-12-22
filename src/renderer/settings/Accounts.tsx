@@ -196,6 +196,7 @@ function ClaudeAccountSection({ claude }: { claude: ClaudeAccountBridge }) {
 export function Accounts({ claude, devOps }: { claude: ClaudeAccountBridge; devOps: DevOpsBridge }) {
   // null while Azure DevOps is asked who the sign-in is.
   const [state, setState] = useState<DevOpsState | null>(null);
+  const [organization, setOrganization] = useState("");
   const [token, setToken] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -252,6 +253,17 @@ export function Accounts({ claude, devOps }: { claude: ClaudeAccountBridge; devO
               </Button>
             </div>
           )}
+          {state?.state === "signed-in" && state.stops && (
+            <div className="kd-settings-row">
+              <div className="kd-settings-text">
+                <span className="kd-settings-label">This token stops working on 27 January 2027</span>
+                <span className="kd-settings-note">
+                  It is for All accessible organizations, and Microsoft stops those. Sign out, then sign in with a token
+                  for one organization.
+                </span>
+              </div>
+            </div>
+          )}
           {state?.state === "signed-in" && <SyncRow sync={state.sync} />}
           {state?.state === "error" && (
             <div className="kd-settings-row">
@@ -277,11 +289,29 @@ export function Accounts({ claude, devOps }: { claude: ClaudeAccountBridge; devO
                   you post it.
                 </span>
               </div>
+              <div className="kd-settings-row">
+                <div className="kd-settings-text">
+                  <label className="kd-settings-label" htmlFor="kd-devops-organization">
+                    Organization
+                  </label>
+                  <span className="kd-settings-note">Its name, as in dev.azure.com/name.</span>
+                </div>
+                <input
+                  id="kd-devops-organization"
+                  form="kd-devops-sign-in"
+                  className="kd-settings-token"
+                  autoComplete="off"
+                  spellCheck={false}
+                  value={organization}
+                  onChange={(e) => setOrganization(e.target.value)}
+                />
+              </div>
               <form
+                id="kd-devops-sign-in"
                 className="kd-settings-row"
                 onSubmit={(e) => {
                   e.preventDefault();
-                  act(() => devOps.signIn({ kind: "token", token }));
+                  act(() => devOps.signIn({ kind: "token", token, organization }));
                 }}
               >
                 <div className="kd-settings-text">
@@ -289,8 +319,8 @@ export function Accounts({ claude, devOps }: { claude: ClaudeAccountBridge; devO
                     Personal access token
                   </label>
                   <span className="kd-settings-note">
-                    Made for All accessible organizations, with Code (Read & write), Build (Read), Identity (Read) and
-                    Work Items (Read). Your system's keychain encrypts it.
+                    Made for that organization, with Code (Read & write), Build (Read), Identity (Read) and Work Items
+                    (Read). Your system's keychain encrypts it.
                   </span>
                 </div>
                 <input
@@ -302,7 +332,11 @@ export function Accounts({ claude, devOps }: { claude: ClaudeAccountBridge; devO
                   value={token}
                   onChange={(e) => setToken(e.target.value)}
                 />
-                <Button variant="primary" type="submit" disabled={busy || token.trim() === ""}>
+                <Button
+                  variant="primary"
+                  type="submit"
+                  disabled={busy || token.trim() === "" || organization.trim() === ""}
+                >
                   Sign in
                 </Button>
               </form>

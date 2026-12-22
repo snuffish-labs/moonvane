@@ -167,5 +167,5 @@ sending to the page, which listens with `on`.
 | `claude:set-token` | ask | `settings.claude.setToken(token)` | Checks a pasted `claude setup-token` live with Claude Code, then encrypts and keeps it in `claude-token.json`. Settings window only. |
 | `claude:clear-token` | ask | `settings.claude.clearToken()` | Removes `claude-token.json`, falling back to `~/.claude/settings.api-key.json` when present. Settings window only. |
 | `devops:account` | ask | `settings.devOps.account()` | The Azure DevOps sign-in and how its last sync went. |
-| `devops:sign-in` | ask | `settings.devOps.signIn(signIn)` | Signs in with a token or the Azure CLI. |
+| `devops:sign-in` | ask | `settings.devOps.signIn(signIn)` | Signs in with a token and its organization, or the Azure CLI. |
 | `devops:sign-out` | ask | `settings.devOps.signOut()` | Signs out. |

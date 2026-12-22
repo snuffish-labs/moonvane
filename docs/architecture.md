@@ -471,10 +471,12 @@ class's changes (`onChange`) by pushing the inbox to the window and, when the ne
 window, the badge, the Dock icon and the menu bar and alerting for each comment a sync added; when Settings ›
 Accounts' code reading changes, it calls `readSettingsChanged()`.
 
-**Sign-in.** Settings › Accounts signs in with a personal access token or the Azure CLI (`az account
+**Sign-in.** Settings › Accounts signs in with a personal access token for one organization or the Azure CLI (`az account
 get-access-token`, asked again for each use; `az` is also looked for in Homebrew's folders, since a Dock launch has no
 shell `PATH`). Main keeps the sign-in in `devops.json` (mode 600) with the token encrypted by `safeStorage`; without a
 keychain a token is refused rather than kept in the clear. A sign-in is kept only after Azure DevOps answers for it.
+A token is asked about only at `dev.azure.com/<organization>`, since a token for one organization is refused elsewhere.
+A token kept without an organization is for all of them, and Settings says that those stop on 2027-01-27.
 The Settings window sends a token once and never gets one back.
 
 **Sync.** The class forks the sync process once a sign-in is kept and stops it at sign-out and quit. A sign-in as
