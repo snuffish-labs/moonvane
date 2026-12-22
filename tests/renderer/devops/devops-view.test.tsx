@@ -191,10 +191,10 @@ it("asks for a new sign-in when Azure DevOps refused this one", () => {
 
 it("keeps the last items under why a later read failed", () => {
   show(read([item(1, 1)], { error: "Azure DevOps answered 503." }));
-  expect(screen.getByRole("alert").textContent).toContain("Azure DevOps answered 503.");
+  expect(screen.getByRole("status").textContent).toContain("Azure DevOps answered with an error (503).");
   expect(screen.getByText("read 1m ago")).toBeTruthy();
   expect(screen.getByRole("button", { name: "Item 1" })).toBeTruthy();
   cleanup();
   show(read([item(1, 1)], { failures: [{ organization: "club", error: "503", partial: false }] }));
-  expect(screen.getByRole("alert").textContent).toContain("Couldn't read club");
+  expect(screen.getByRole("status").textContent).toContain("club couldn't be read.");
 });
