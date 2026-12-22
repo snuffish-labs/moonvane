@@ -55,6 +55,8 @@ export interface SessionEntry {
   stopped?: boolean;
   /** Its view shows the starting state, so its menu's Hand off is off. */
   starting?: boolean;
+  /** A review session (RS2): its row starts with the pull request's icon, and it isn't renamed or handed off. */
+  pull?: boolean;
   /** On a plan's row (plan HO3a): its earlier phases' sessions, which have no row of their own. */
   earlierPhases?: readonly SessionEntry[];
 }
@@ -101,7 +103,7 @@ interface WindowProps {
   waiting: number;
   /** How many pull requests want something from you. */
   pulls: number;
-  /** The status bar's words while Pull requests shows, once the inbox has synced. */
+  /** The status bar's words while Pull requests shows, once the inbox has synced, or while a review session does. */
   pullsStatus: string | null;
   /** The breadcrumb's words while a teammate's pull request is open in Pull requests (board V-PR): "!1482 Title". */
   pullsCrumb: string | null;
@@ -180,12 +182,15 @@ type KeyProps = Pick<
   | "onMarkDone"
   | "onArchive"
   | "onHandOff"
->;
+> & {
+  /** The selected session reviews a pull request (RS2), so only Mark done and Archive act on it. */
+  pull: boolean;
+};
 
 /** The keys that act on the selected session: ⇧⌘R the Review tab, ⌘R Rename, ⌘D Mark done, ⌘⌫ Archive, ⇧⌘H Hand off. */
 function sessionKey(key: string, p: KeyProps): (() => void) | undefined {
   const review = p.review;
-  if (review === null) return undefined;
+  if (review === null || (p.pull && key !== "d" && key !== "backspace")) return undefined;
   if (key === "⇧r") return () => p.onReview(!review);
   if (key === "r") return p.onRename;
   if (key === "d") return p.onMarkDone;
@@ -223,7 +228,7 @@ type LeaderProps = KeyProps &
 function leaderAction(key: string, p: LeaderProps, main: HTMLElement | null): (() => void) | undefined {
   const as = /^[1-9]$/.test(key) ? key : LEADER_AS[key];
   if (as) return keyAction(as, p);
-  if (key === "a" && p.review !== null) return () => window.dispatchEvent(new Event(OPEN_SUBAGENTS));
+  if (key === "a" && p.review !== null && !p.pull) return () => window.dispatchEvent(new Event(OPEN_SUBAGENTS));
   if (key === "z" && p.zen !== null) return () => window.dispatchEvent(new Event(TOGGLE_ZEN));
   if (key === "m" && main) return () => focusMessageBox(main);
   if ((key === "h" || key === "l") && main) return () => focusPane(main, key === "h" ? -1 : 1);
@@ -261,6 +266,18 @@ function afterLeader(
   return false;
 }
 
+/**
+ * The sessions with a place in a row; `all`, with plans' earlier phases, which have no row of their own; and the one
+ * shown: a review session (`pull`), or an `ordinary` one, with a Review tab, a message box and a folder to start in.
+ */
+function sessionsIn(rows: readonly WorkspaceEntry[], selected: string | null, review: boolean | null) {
+  const sessions = rows.flatMap((r) => r.sessions);
+  const all = sessions.flatMap((s) => [s, ...(s.earlierPhases ?? [])]);
+  const shown = all.find((s) => s.id === selected);
+  const pull = shown?.pull === true;
+  return { sessions, all, shown, pull, ordinary: review !== null && !pull };
+}
+
 /** The session the pane keys act on: the one shown, while its view (not its Review tab) is. */
 const paneSessionOf = (review: boolean | null, selected: string | null) => (review === false ? selected : null);
 
@@ -290,7 +307,7 @@ function lineCommands(p: LeaderProps, mac: boolean, sessionId: string | null): L
   };
   const review = p.review;
   const surfaceCmds: LineCommand[] =
-    review === null
+    review === null || p.pull
       ? []
       : [
           {
@@ -380,7 +397,7 @@ function StatusWords(p: {
   shown: SessionEntry | undefined;
   count: number;
   selected: string | null;
-  /** The inbox's words, said instead while Pull requests shows. */
+  /** The inbox's or the open review's words, said instead while Pull requests or a review session shows. */
   pulls: string | null;
   notice: string | null;
   sessionMenu: ReactNode;
@@ -395,7 +412,7 @@ function StatusWords(p: {
       {p.listing && <MessagesList messages={p.messages} />}
       {p.notice === null && p.shown && <StatusRing state={p.shown.ring} size={12} />}
       <button type="button" className="kd-window-status" title="Earlier messages" onClick={p.onMessages}>
-        {p.notice ?? (p.selected === PULLS ? p.pulls : null) ?? statusWords(p.shown, p.count)}
+        {p.notice ?? (p.selected === PULLS || p.shown?.pull ? p.pulls : null) ?? statusWords(p.shown, p.count)}
       </button>
       {p.hint}
       {p.sessionMenu}
@@ -576,7 +593,7 @@ function Breadcrumb(props: {
       {shown && <StatusRing state={shown.ring} size={14} />}
       {selected === NEEDS_YOU && <StatusRing state={waiting > 0 ? "waiting" : "done"} size={14} />}
       <span className="kd-crumb-place">
-        {shown ? shown.path : selected === PULLS ? "Azure DevOps" : "all projects"}
+        {shown?.pull || selected === PULLS ? "Azure DevOps" : (shown?.path ?? "all projects")}
       </span>
       <span aria-hidden="true">/</span>
       {review ? (
@@ -592,7 +609,7 @@ function Breadcrumb(props: {
           <span className="kd-crumb-title">Review</span>
         </>
       )}
-      {review === false && (
+      {review === false && !shown?.pull && (
         <Button variant="quiet" kbd={modKey(mac, "R", true)} onClick={() => onReview(true)}>
           Review
         </Button>
@@ -642,7 +659,9 @@ export function Window(props: WindowProps) {
   const mode = useKeyMode();
   const [command, openCommand, closeCommand] = useCommandLine(vim.vimKeys, vim.keys.command);
   const [listing, openMessages, toggleMessages] = useMessagesList();
+  const { sessions, all, shown, pull, ordinary } = sessionsIn(rows, selected, review);
   const acts: LeaderProps = {
+    pull,
     rows,
     onSelect,
     onNext,
@@ -685,6 +704,7 @@ export function Window(props: WindowProps) {
       // ⌘⌫ in a text field deletes the line, so it archives only from outside one, and never from under a sheet.
       if (key === null || (key === "backspace" && (typing(e.target) || inDialog(e.target)))) return;
       const act = keyAction(key, {
+        pull,
         rows,
         onSelect,
         onNext,
@@ -704,6 +724,7 @@ export function Window(props: WindowProps) {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [
+    pull,
     mac,
     rows,
     onSelect,
@@ -722,18 +743,14 @@ export function Window(props: WindowProps) {
   // ⌥⌘N, which windowKey leaves alone: a session in the shown session's folder.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (!startsHere(e, mac) || review === null || selected === null) return;
+      if (!startsHere(e, mac) || !ordinary || selected === null) return;
       e.preventDefault();
       rowActions.newIn(selected);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [mac, review, selected, rowActions]);
+  }, [mac, ordinary, selected, rowActions]);
 
-  // Every session in the window, with plans' earlier phases that have no row of their own.
-  const sessions = rows.flatMap((r) => r.sessions);
-  const all = sessions.flatMap((s) => [s, ...(s.earlierPhases ?? [])]);
-  const shown = all.find((s) => s.id === selected);
   const chip = [command && "command", leader && "space", hints && "hints"].find(Boolean) || mode;
   return (
     <div className="kd-window" data-zen={props.zen === true}>
@@ -859,7 +876,7 @@ export function Window(props: WindowProps) {
         <LeaderPanel
           leader={vim.keys.leader}
           typed={typedKeys}
-          {...leaderPanelOf(typedKeys, mac, review !== null, paneSession !== null, props.zen !== null)}
+          {...leaderPanelOf(typedKeys, mac, ordinary, paneSession !== null, props.zen !== null)}
           onClose={closeLeader}
         />
       )}

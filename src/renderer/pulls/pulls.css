@@ -11,6 +11,27 @@
 .kd-pulls:focus {
   outline: none;
 }
+/* A review session: what stopped or can't be read, over its review. */
+.kd-pull-session {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+.kd-pull-session > .kd-review {
+  flex: 1;
+}
+/* A review session whose pull request left the inbox: why, and the way back. */
+.kd-pull-missing {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-3);
+  height: 100%;
+  padding: var(--space-4);
+}
+.kd-pull-missing:focus {
+  outline: none;
+}
 /* Board V-PRs: one bar across the list and the preview. */
 .kd-pulls-head {
   display: flex;

@@ -11,6 +11,8 @@ interface SessionRowProps {
   path: string;
   /** A plan's row (plan HO3a): its name starts with the plan strip's link icon. */
   plan?: boolean;
+  /** A review session's row (RS2): its name starts with the pull request's icon, and how far it is shows whole. */
+  pull?: boolean;
   selected: boolean;
   /** The row's shortcut for the first nine rows: "⌘1" on a Mac, "Ctrl1" elsewhere, packed as vc's key chips are. */
   kbd?: string;
@@ -19,9 +21,21 @@ interface SessionRowProps {
   onKeyDown?: (e: KeyboardEvent) => void;
 }
 
+/** A branch and its merge, before a review session's name (RS2). */
+export function PullIcon() {
+  return (
+    <svg width={14} height={14} viewBox="0 0 14 14" aria-hidden="true" className="kd-session-plan">
+      <circle cx="3.5" cy="3" r="1.5" />
+      <circle cx="3.5" cy="11" r="1.5" />
+      <circle cx="10.5" cy="11" r="1.5" />
+      <path d="M3.5 4.5v5M10.5 9.5V6a1.5 1.5 0 0 0-1.5-1.5H6.5" />
+    </svg>
+  );
+}
+
 /** Three lines in the sidebar: name, status and age, project path. */
 export function SessionRow(props: SessionRowProps) {
-  const { name, state, status, age, path, plan, selected, kbd, onSelect, onKeyDown } = props;
+  const { name, state, status, age, path, plan, pull, selected, kbd, onSelect, onKeyDown } = props;
   return (
     <button
       type="button"
@@ -39,11 +53,12 @@ export function SessionRow(props: SessionRowProps) {
             <path d="M5.5 8h5" />
           </svg>
         )}
+        {pull && <PullIcon />}
         {name}
       </span>
       {kbd && <Kbd keys={kbd} />}
-      <span className="kd-session-status">
-        {status} · {age}
+      <span className="kd-session-status" data-wrap={pull || undefined}>
+        {pull ? status : `${status} · ${age}`}
       </span>
       <span className="kd-session-path">{path}</span>
     </button>

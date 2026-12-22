@@ -14,7 +14,7 @@ type HandOff = { open: object | null; start: (id: string) => unknown; edit: (fil
 
 export const errorText = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
-/** The `?` sheet's scope for the view behind it: its keys first. */
+/** The `?` sheet's scope for the view behind it: its keys first. `pull`: it shows a pull request's review. */
 export function scopeOf(
   selected: string | null,
   session: string | null,
@@ -22,7 +22,7 @@ export function scopeOf(
   pull: boolean,
 ): ShortcutScope {
   if (selected === NEEDS_YOU) return "Needs you";
-  if (selected === PULLS && pull) return "Pull request review";
+  if (pull) return "Pull request review";
   if (session === null) return "Everywhere";
   return reviewing ? "Screen and changes" : "Session";
 }
