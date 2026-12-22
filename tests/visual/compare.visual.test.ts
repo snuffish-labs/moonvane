@@ -361,6 +361,8 @@ function pull(over: Partial<InboxPull> & Pick<InboxPull, "id" | "title" | "group
       { id: "jonas", name: "Jonas B.", vote: 5, required: false },
     ],
     stats: { files: 9, added: 312, removed: 48 },
+    tags: [],
+    about: { description: "", workItems: [], titlesError: null },
     checks: {
       build: "passed",
       policies: { passed: 2, required: 3 },
@@ -401,6 +403,8 @@ const pulls: InboxPull[] = [
   pull({
     id: 1479,
     stats: { files: 4, added: 86, removed: 12 },
+    tags: [],
+    about: { description: "", workItems: [], titlesError: null },
     title: "Settings API: paginate user list",
     group: "waiting",
     author: { id: "jonas", name: "Jonas B." },
@@ -412,6 +416,8 @@ const pulls: InboxPull[] = [
   pull({
     id: 1475,
     stats: { files: 6, added: 14, removed: 14 },
+    tags: [],
+    about: { description: "", workItems: [], titlesError: null },
     title: "Upgrade Node to 22 in pipelines",
     group: "updated",
     author: { id: "sara", name: "Sara K." },
@@ -422,6 +428,8 @@ const pulls: InboxPull[] = [
   pull({
     id: 1466,
     stats: { files: 7, added: 140, removed: 61 },
+    tags: [],
+    about: { description: "", workItems: [], titlesError: null },
     title: "Order history: infinite scroll",
     group: "reviewed",
     author: { id: "mikael", name: "Mikael R." },
@@ -431,6 +439,8 @@ const pulls: InboxPull[] = [
   pull({
     id: 1484,
     stats: { files: 7, added: 114, removed: 6 },
+    tags: [],
+    about: { description: "", workItems: [], titlesError: null },
     title: "Account header: split layout",
     group: "yours",
     author: { id: "me", name: "You" },
@@ -524,6 +534,21 @@ const reviewedPull: InboxPull = pull({
 /** The PRV-Chapters board's pull request: V-PR's, with Claude's chapters. */
 const chapteredPull: InboxPull = {
   ...reviewedPull,
+  tags: ["payments", "needs-qa", "release 4.2"],
+  about: {
+    description: `Cards declined for a temporary reason are tried again, so the order isn't lost.
+
+- A declined card is tried three more times
+- The wait grows between tries
+- The customer sees that the payment is pending
+- Retries stop when the order is cancelled
+- A customer is never charged twice
+- Fraud declines are not retried
+
+To test: pay with the test card "declined once" and wait a minute.`,
+    workItems: [{ id: 9012, title: "Fewer lost orders when a card is declined" }],
+    titlesError: null,
+  },
   firstRead:
     reviewedPull.firstRead?.state === "read"
       ? {

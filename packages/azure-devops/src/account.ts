@@ -117,7 +117,7 @@ const PROFILE = "https://app.vssps.visualstudio.com/_apis/profile/profiles/me?ap
 const ACCOUNTS = "https://app.vssps.visualstudio.com/_apis/accounts";
 
 const SIGN_IN_REFUSED =
-  "Azure DevOps refused the sign-in. A token needs All accessible organizations, with Code (Read & write), Build (Read) and Identity (Read).";
+  "Azure DevOps refused the sign-in. A token needs All accessible organizations, with Code (Read & write), Build (Read), Identity (Read) and Work Items (Read).";
 
 /** One GET to Azure DevOps, as JSON, with the PAT scopes named when sign-in is refused. */
 async function accountJson(url: string, auth: string, fetcher: typeof fetch): Promise<Json> {

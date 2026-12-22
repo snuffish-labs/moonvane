@@ -251,6 +251,9 @@
   --motion-state: 200ms;
   --motion-step: 250ms;
   --motion-band: 320ms;
+  --motion-send: 400ms;
+  --motion-rise: 600ms;
+  --motion-sway: 2800ms;
   --spin-turn: 2.8s;
   --spin-twinkle: 1.6s;
   --spin-orbit: 1.8s;
