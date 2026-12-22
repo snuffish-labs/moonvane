@@ -141,9 +141,8 @@ export function usePullLines(entries: NextPull[], row: string | null) {
     const act = listKey(e, at, { ...canDo(at, wide ? null : opened, room), m: onMerge && "merge" });
     if (!act) return;
     e.preventDefault();
-    if (act === "review") at?.pull && onReview(at.pull);
-    else if (act === "merge") onMerge?.();
-    else run[act]();
+    const all = { ...run, review: () => at?.pull && onReview(at.pull), merge: () => onMerge?.() };
+    all[act]();
   };
   return { tab, setTab, listed, at, room, wide, folds, fold, pick, opened, toggle, view, refocus, onKeyDown };
 }
