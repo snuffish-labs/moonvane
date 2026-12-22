@@ -1,6 +1,6 @@
 import type { DiffLine, FileDiff } from "@moonvane/core";
 import { describe, expect, it } from "vitest";
-import { declaredIn, usedIn } from "../src/renderer/pulls/used-in.js";
+import { declaredIn, usedIn, usesOf } from "../src/renderer/pulls/used-in.js";
 
 const file = (path: string, lines: DiffLine[]): FileDiff => ({
   path,
@@ -53,5 +53,89 @@ describe("usedIn", () => {
   it("finds nothing for a file that declares nothing", () => {
     const docs = file("docs/payments.md", [add("Retries wait a minute.", 1)]);
     expect(usedIn(docs, [docs, file("a.ts", [add("Retries", 1)])])).toEqual([]);
+  });
+});
+
+describe("usesOf", () => {
+  const linesOf = (name: string, path: string, ...texts: string[]) =>
+    usesOf(name, path, [
+      file(
+        path,
+        texts.map((text, i) => add(text, i + 1)),
+      ),
+    ]).map((u) => u.line);
+
+  it("lists every added line that uses the name, in its own file too, whole words only", () => {
+    const sum = file("src/sum.ts", [
+      add("export function sum(rows) {", 1),
+      add("  return rows.length ? sum(rows.slice(1)) : 0;", 2),
+      { kind: "context", text: "sum(old);", old: 3, new: 3 },
+      { kind: "del", text: "sum(gone);", old: 4 },
+    ]);
+    const other = file("src/other.js", [
+      add("const summary = checksum(1);", 1),
+      add("// sum it up", 2),
+      add('log("the sum"); // the sum', 3),
+      add("const $sum = sum$(1);", 4),
+      add("sum(1);", 5),
+    ]);
+    // Prose and other languages can't use a TypeScript name.
+    const others = ["README.md", "sum.py"].map((path) => file(path, [add("They sum up", 1)]));
+    expect(usesOf("sum", "src/sum.ts", [sum, other, ...others]).map((u) => `${u.path}:${u.line}`)).toEqual([
+      "src/sum.ts:1",
+      "src/sum.ts:2",
+      "src/other.js:5",
+    ]);
+    expect(usesOf("$sum", "src/sum.ts", [other])).toEqual([
+      { path: "src/other.js", line: 4, text: "const $sum = sum$(1);" },
+    ]);
+  });
+
+  it("reads the code a template holds, and not its words", () => {
+    const uses = linesOf(
+      "sum",
+      "a.ts",
+      "log(`total ${sum(items)}`)",
+      "log(`total ${pick({ by: 1 }, sum(items))}`)",
+      "log(`a ${f(`b`, sum(x))} c`)",
+      "log(`the sum {sum}`)",
+      'log("total {sum(items)}")',
+      'log(`total ${label("sum")}`)',
+      "it's sum(1)",
+    );
+    expect(uses).toEqual([1, 2, 3, 7]);
+  });
+
+  it("reads the code in Python's and C#'s interpolated strings", () => {
+    const python = [
+      "print(f'total {sum(items)}')",
+      'print(f"{sum(x):{width}}")',
+      'print(f"""{sum(x)}""")',
+      'print(f"total {{sum}}")',
+      'print("{sum(x)}")',
+    ];
+    expect(linesOf("sum", "a.py", ...python)).toEqual([1, 2, 3]);
+    const csharp = [
+      'Log($"total {Sum(items):N2} of Sum");',
+      'Log($"{Sum(d["a"])}");',
+      'Log($@"{Sum(x)}");',
+      'Log($"""{Sum(x)}""");',
+      'Log($"{{Sum}}");',
+    ];
+    expect(linesOf("Sum", "a.cs", ...csharp)).toEqual([1, 2, 3, 4]);
+  });
+
+  it("knows a comment from a private field by the language", () => {
+    expect(linesOf("sum", "a.ts", "  #total = sum(rows);", "x = 1; // then sum it")).toEqual([1]);
+    expect(linesOf("sum", "a.py", "# sum it", "x = 1  # then sum it", "x = 7 // sum(y)", 'x = "#" + sum(y)')).toEqual([
+      3, 4,
+    ]);
+    expect(linesOf("Sum", "a.cs", "#region Sum")).toEqual([]);
+  });
+
+  it("reads a line of quotes that never close at once", () => {
+    const start = performance.now();
+    expect(linesOf("sum", "a.py", `${"f'{f\"{".repeat(160)} sum`)).toEqual([1]);
+    expect(performance.now() - start).toBeLessThan(500);
   });
 });

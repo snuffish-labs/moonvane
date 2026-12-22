@@ -1142,6 +1142,26 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+.kd-peek-block {
+  display: block;
+}
+.kd-peek-foot {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: var(--bar-h);
+  padding: 0 var(--space-1);
+  border-top: var(--rule) solid var(--line);
+}
+.kd-peek-foot .kd-button[aria-pressed="true"] {
+  background: var(--surface-high);
+  color: var(--fg);
+}
+.kd-peek :is(.kd-peek-code, .kd-peek-pick):focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: calc(var(--focus-width) * -1);
+}
 .kd-peek-list {
   margin: 0;
   padding: var(--space-1);

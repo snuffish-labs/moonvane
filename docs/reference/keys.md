@@ -134,6 +134,7 @@ walkthrough, the chapters), ending with `?`, which opens this list.
 | ]f / [f | Next or previous file |
 | gg / G | Top or bottom of the file the focus is in |
 | gd | Peek at the definition of a name in the diff; again, of the next name on the line |
+| ↵ / ⇧↵ | In a peek, go to the definition, or list the name's uses in the pull request |
 | zc / zo | Fold or open the change the focus is in |
 | ⇧Z | Zen mode: hide the sidebar, the file tree and the context rail, or show them again |
 | [ / ] | Step through the filters, in Threads |

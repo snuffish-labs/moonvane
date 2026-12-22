@@ -63,6 +63,10 @@ const file = (path: string, hunks: FileDiff["hunks"]): FileDiff => ({
 const WIDE = "src/wide.ts";
 /** The whole of wide.ts, for the gaps between its hunks and the class its lines sit in. */
 const wholeWide = ["export class Messages {", ...Array.from({ length: 99 }, (_, i) => `  step${i + 2}();`)];
+wholeWide[12] = LONG;
+wholeWide[62] = "  last();";
+// A declaration on a line that the diff folds away.
+wholeWide[47] = "  step20() {}";
 const files = [
   file(WIDE, [
     hunk(10, [
@@ -156,6 +160,20 @@ const data: BridgeData = {
       more: true,
     },
     step12: { state: "no-clone" },
+    step20: { state: "found", files: [{ path: WIDE, at: [48], lines: wholeWide }], more: false },
+    step30: {
+      state: "found",
+      files: [
+        {
+          path: "src/steps/long.ts",
+          at: [9000],
+          lines: Array.from({ length: 15_000 }, (_, i) =>
+            i === 8999 ? "export function step30() {}" : `export const value${i} = "${"word ".repeat(i % 40)}";`,
+          ),
+        },
+      ],
+      more: false,
+    },
   },
   threads: [
     {
@@ -449,6 +467,76 @@ describe.each([
     await page.keyboard.press("d");
     await peek.getByText("no copy of this pull request's code yet").waitFor();
     await page.screenshot({ path: resolve(shots, `review-peek-no-clone-${mode}.png`) });
+    await page.close();
+    expect(errors).toEqual([]);
+  }, 60_000);
+});
+
+describe.each([
+  ["mocha", "dark"],
+  ["latte", "light"],
+] as const)("going on from a peek in %s", (mode, colorScheme) => {
+  it("goes to a folded line, shows a long file whole at once, and lists the uses", async () => {
+    const errors: string[] = [];
+    const page = await openReview(colorScheme, errors);
+    const peek = page.locator(".kd-peek");
+    const focused = () => page.evaluate(() => document.activeElement?.getAttribute("aria-label"));
+    const peekFrom = async (line: number) => {
+      await page
+        .getByRole("button", { name: `Comment on line ${line}`, exact: true })
+        .first()
+        .focus();
+      await page.keyboard.press("g");
+      await page.keyboard.press("d");
+    };
+
+    // The declaration is in the gap between the hunks: ↵ opens it, and the focus stays on its line.
+    await peekFrom(20);
+    await peek.getByText(`${WIDE}:48`).waitFor();
+    await page.screenshot({ path: resolve(shots, `review-peek-foot-${mode}.png`) });
+    await page.keyboard.press("Enter");
+    await peek.waitFor({ state: "detached" });
+    await expect.poll(focused).toBe("Comment on line 48");
+    await page.waitForTimeout(300);
+    expect(await focused()).toBe("Comment on line 48");
+
+    // A file outside the pull request, 15,000 lines long, with its declaration in sight.
+    await peekFrom(30);
+    await peek.getByText("src/steps/long.ts:9000").waitFor();
+    const scrolled = () => page.locator(".kd-review-diffs").evaluate((d) => d.scrollTop);
+    const before = await scrolled();
+    const start = Date.now();
+    await page.keyboard.press("Enter");
+    await peek.locator(".kd-peek-block").first().waitFor({ state: "attached" });
+    expect(Date.now() - start).toBeLessThan(1500);
+    const inSight = () =>
+      peek.locator("[data-at]").evaluate((row) => {
+        const box = row.closest(".kd-peek-code")?.getBoundingClientRect();
+        const at = row.getBoundingClientRect();
+        return box !== undefined && at.top >= box.top && at.bottom <= box.bottom;
+      });
+    expect(await inSight()).toBe(true);
+    // The blocks drawn since are as tall as their text was, so nothing moved.
+    await page.waitForTimeout(300);
+    expect(await inSight()).toBe(true);
+    expect(await scrolled()).toBe(before);
+    expect(await focused()).toBe("Definition of step30");
+    await page.screenshot({ path: resolve(shots, `review-peek-whole-${mode}.png`) });
+    await page.keyboard.press("Escape");
+    await peek.waitFor({ state: "detached" });
+
+    await peekFrom(63);
+    await peek.getByText("Couldn't look for last").waitFor();
+    await page.keyboard.press("Shift+Enter");
+    await peek.getByRole("list", { name: "Uses of last in this PR" }).waitFor();
+    await page.screenshot({ path: resolve(shots, `review-peek-uses-${mode}.png`) });
+    await page.addScriptTag({ content: axe.source });
+    const results = (await page.evaluate("axe.run(document)")) as axe.AxeResults;
+    const bad = results.violations.filter((v) => v.impact === "serious" || v.impact === "critical");
+    expect(bad.map((v) => v.id)).toEqual([]);
+    await peek.getByRole("button", { name: `${WIDE}:63` }).click();
+    await peek.waitFor({ state: "detached" });
+    await expect.poll(focused).toBe("Comment on line 63");
     await page.close();
     expect(errors).toEqual([]);
   }, 60_000);

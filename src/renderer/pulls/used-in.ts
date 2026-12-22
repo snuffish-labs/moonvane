@@ -2,6 +2,7 @@
 // lines. It reads the diff's own text, so it needs no language server and no checkout.
 
 import type { FileDiff } from "@moonvane/core";
+import { languageOf } from "../review/highlight-lang.js";
 
 /**
  * A word after a keyword that declares something, in the languages pull requests here are written in. A variable counts
@@ -9,11 +10,79 @@ import type { FileDiff } from "@moonvane/core";
  */
 const DECLARES =
   /\b(?:class|interface|enum|struct|record|type|function|def|func|fn)\s+([A-Za-z_$][\w$]*)|^(?:export\s+)?(?:const|let|var)\s+([A-Za-z_$][\w$]*)/g;
-// A comment's or a string's words ("let them retry", "record created") are prose, not code.
-const code = (text: string) =>
-  /^\s*(?:\/\/|\/\*|\*|#)/.test(text)
-    ? ""
-    : text.replace(/\s\/\/.*$/, "").replace(/"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|`(?:[^`\\]|\\.)*`/g, '""');
+/** The languages where `#` starts a comment; in TypeScript and JavaScript it starts a private name instead. */
+const HASHES = new Set(["python", "powershell", "bash", "yaml", "toml", "docker"]);
+const SCRIPTS = new Set(["typescript", "tsx", "javascript"]);
+/** A longer line is generated code, which nobody reads and which would take long to scan. */
+const MAX_LINE = 1000;
+// A quote, after the prefix that makes the string hold code in braces: C#'s `$"{…}"`, Python's `f"{…}"`.
+const QUOTE = /(\$@?|@\$|[fF][rR]?|[rR][fF])?("""|'''|["'`])/y;
+
+type Read = { code: string; at: number };
+
+/**
+ * A line's code: its comment gone and its strings empty, but for the code they hold, so `${sum(items)}` in a template
+ * uses `sum` and "the sum" doesn't.
+ */
+function code(text: string, path: string): string {
+  const lang = languageOf(path) ?? "";
+  const hashes = HASHES.has(lang);
+  // Any other language's line that starts with # is a directive or a heading.
+  const prose = hashes ? /^\s*#/ : SCRIPTS.has(lang) ? /^\s*(?:\/\*|\*)/ : /^\s*(?:\/\*|\*|#)/;
+  if (text.length > MAX_LINE || prose.test(text)) return "";
+  const comment = hashes ? "#" : "//";
+  // What each quote read as, so quotes that never close aren't read again for every one before them.
+  const strings = new Map<number, Read | null>();
+
+  const comments = (at: number) => text.startsWith(comment, at) && !/\S/.test(text.charAt(at - 1));
+  const deeper: Record<string, number> = { "{": 1, "}": -1 };
+  /** Reads code from `from` to the line's comment or end, or in a string's `field` past the brace that closes it. */
+  const readCode = (from: number, field: boolean): Read => {
+    let read = "";
+    let depth = 0;
+    let at = from;
+    while (at < text.length) {
+      const c = text.charAt(at);
+      depth += deeper[c] ?? 0;
+      if (field ? depth < 0 : comments(at)) return { code: read, at: at + 1 };
+      const next = readString(at) ?? { code: c, at: at + 1 };
+      read += next.code;
+      at = next.at;
+    }
+    return { code: read, at };
+  };
+  /** Reads the string that starts at `at`: null for none, or one this line doesn't close. */
+  const readString = (at: number): Read | null => {
+    const known = strings.get(at);
+    if (known !== undefined) return known;
+    QUOTE.lastIndex = at;
+    const [opening, prefix, quote] = QUOTE.exec(text) ?? [];
+    const inWord = prefix && /[\w$]/.test(text.charAt(at - 1));
+    const read =
+      opening && quote && !inWord
+        ? readTo(quote, at + opening.length, prefix ? "{" : quote === "`" ? "${" : null)
+        : null;
+    strings.set(at, read);
+    return read;
+  };
+  /** How many characters say one: two for an escape, and for a brace doubled to stand for itself. */
+  const sizeOf = (at: number, field: "{" | "${" | null) =>
+    /^(?:\\.|\{\{|\}\})/.test(text.slice(at, at + 2)) && (field === "{" || text.charAt(at) === "\\") ? 2 : 1;
+  const readTo = (quote: string, from: number, field: "{" | "${" | null): Read | null => {
+    let held = '""';
+    let at = from;
+    while (at < text.length) {
+      if (text.startsWith(quote, at)) return { code: held, at: at + quote.length };
+      const size = sizeOf(at, field);
+      const inside = field && size === 1 && text.startsWith(field, at) ? readCode(at + field.length, true) : null;
+      if (inside) held += ` ${inside.code} `;
+      at = inside ? inside.at : at + size;
+    }
+    return null;
+  };
+  return readCode(0, false).code;
+}
+
 // Shorter names (`i`, `id`, `ok`) match everywhere and say nothing; so do the names every class or module has, and
 // Python's `__init__`-style ones.
 const SHORTEST = 3;
@@ -21,7 +90,7 @@ const EVERYWHERE = new Set(["new", "constructor", "init", "main", "run", "get", 
 const says = (name: string) => name.length >= SHORTEST && !EVERYWHERE.has(name) && !/^__\w+__$/.test(name);
 
 const added = (f: FileDiff) =>
-  f.hunks.flatMap((h) => h.lines.filter((l) => l.kind === "add").map((l) => ({ ...l, text: code(l.text) })));
+  f.hunks.flatMap((h) => h.lines.filter((l) => l.kind === "add").map((l) => ({ ...l, text: code(l.text, f.path) })));
 
 /** The names a file declares on its added lines, each once, in the order they come. */
 export function declaredIn(file: FileDiff): string[] {
@@ -29,14 +98,43 @@ export function declaredIn(file: FileDiff): string[] {
   return [...new Set(names.filter(says))];
 }
 
-export type Use = { name: string; path: string; line: number };
+/** The names of `names` as a pattern: whole words, the one found its first group. */
+const wordOf = (names: readonly string[]) =>
+  new RegExp(`(?<![\\p{L}\\p{N}_$])(${names.map((n) => n.replace(/\$/g, "\\$")).join("|")})(?![\\p{L}\\p{N}_$])`, "u");
+
+/** An added line that uses a name, by its new line number, with its text. */
+export type Use = { path: string; line: number; text: string };
+
+/** Languages that use each other's names, as main's search for a definition groups them. */
+const TOGETHER = [SCRIPTS, new Set(["csharp", "razor"])];
+/** The language a file's names belong to: its group's or its own, or its extension where no grammar knows it. */
+function namesOf(path: string): unknown {
+  const lang = languageOf(path);
+  return lang ? (TOGETHER.find((g) => g.has(lang)) ?? lang) : path.slice(path.lastIndexOf(".") + 1);
+}
+
+/** Each added line that uses a name read in `path`, in any file of that language, the files in order. */
+export function usesOf(name: string, path: string, files: readonly FileDiff[]): Use[] {
+  const word = wordOf([name]);
+  const language = namesOf(path);
+  return files
+    .filter((f) => namesOf(f.path) === language)
+    .flatMap((f) =>
+      f.hunks.flatMap((h) =>
+        h.lines.flatMap((l) =>
+          l.kind === "add" && l.new && word.test(code(l.text, f.path))
+            ? [{ path: f.path, line: l.new, text: l.text }]
+            : [],
+        ),
+      ),
+    );
+}
 
 /** Each added line of another file that uses a name `file` declares, by its new line number, the files in order. */
-export function usedIn(file: FileDiff, files: FileDiff[]): Use[] {
+export function usedIn(file: FileDiff, files: FileDiff[]): { name: string; path: string; line: number }[] {
   const names = declaredIn(file);
   if (names.length === 0) return [];
-  const escaped = names.map((n) => n.replace(/\$/g, "\\$"));
-  const word = new RegExp(`(?<![\\w$])(${escaped.join("|")})(?![\\w$])`);
+  const word = wordOf(names);
   return files
     .filter((f) => f.path !== file.path)
     .flatMap((f) =>

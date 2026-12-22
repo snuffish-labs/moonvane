@@ -40,6 +40,7 @@ import { generatedLast, isGenerated } from "./generated.js";
 import { type EnclosingLine, languageOf, useColours } from "./highlight.js";
 import { useFileInView } from "./in-view.js";
 import { errorText, LinesMenu, opener, useLineTarget, useNote } from "./menus.js";
+import { useNear } from "./near.js";
 import { WithRuler } from "./Ruler.js";
 import { backToWriting, commentOnSelection, usePickRange } from "./range.js";
 import { splitRows } from "./split.js";
@@ -497,26 +498,6 @@ type FileDiffProps = {
 // Past this many rows a file's diff starts folded: a generated file can't stall the review.
 const LARGE = 1000;
 
-/**
- * Whether `ref` has come near the viewport, a screen or two away; it stays true once it has. Where the page can't
- * tell (no IntersectionObserver), everything counts as near.
- */
-function useNear(ref: RefObject<HTMLElement | null>): boolean {
-  const [near, setNear] = useState(typeof IntersectionObserver === "undefined");
-  useEffect(() => {
-    const el = ref.current;
-    if (near || !el) return;
-    // Measured against the diffs' own scroll, so the margin reaches past what it clips.
-    const seen = new IntersectionObserver((entries) => entries.some((e) => e.isIntersecting) && setNear(true), {
-      root: el.closest(".kd-review-diffs"),
-      rootMargin: "1500px 0px",
-    });
-    seen.observe(el);
-    return () => seen.disconnect();
-  }, [ref, near]);
-  return near;
-}
-
 /** The file's lines now, for the gaps between hunks: read once, the first time one opens. */
 type Whole =
   { state: "unread" } | { state: "reading" } | { state: "read"; lines: string[] } | { state: "error"; message: string };
@@ -529,7 +510,7 @@ type Reverting = { hunk: Hunk; state: "asking" | "reverting" } | { hunk: Hunk; s
  * stays quick to open and scroll; a very large diff or a generated file waits for Show.
  */
 function useDrawn(article: RefObject<HTMLElement | null>, file: FileDiff, keepDrawn: boolean) {
-  const near = useNear(article);
+  const near = useNear(article, ".kd-review-diffs");
   const size = file.hunks.reduce((n, h) => n + h.lines.length, 0);
   const [showLarge, setShowLarge] = useState(false);
   const large = (size > LARGE || isGenerated(file)) && !showLarge && !keepDrawn;
