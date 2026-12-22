@@ -258,10 +258,13 @@ export type ReadDiscussion = {
 export type Discussion = ReadDiscussion & {
   /**
    * The mention that waits for you: `new` when it was written after MoonVane first read them, which Needs you lists until you
-   * answer. Null when none waits.
+   * answer, and `aside` when you said Not now to it. Null when none waits.
    */
-  mention: "new" | "old" | null;
+  mention: "new" | "old" | "aside" | null;
 };
+
+/** Says Not now to the mention that waits in a discussion, or takes that back. */
+export type SetAside = { organization: string; id: number; comment: number; aside: boolean };
 
 /** The ones written in last first. */
 export type Discussions = Kept<Discussion>;

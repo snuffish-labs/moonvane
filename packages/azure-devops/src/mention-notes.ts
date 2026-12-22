@@ -1,16 +1,18 @@
 // Which mentions in work item discussions came after MoonVane first read them (plan DO8), kept in devops-mentions.json
-// in the profile: Needs you lists those until you answer. No Electron import, so tests use real files.
+// in the profile: Needs you lists those until you answer or set them aside. No Electron import, so tests use real
+// files.
 
 import { rename } from "node:fs/promises";
 import { isObject, readJsonFile, writeJsonAtomic } from "@moonvane/core/json-file";
-import type { Discussion, ReadDiscussion } from "./protocol.js";
+import { workItemKeyOf } from "./item.js";
+import type { Discussion, ReadDiscussion, SetAside } from "./protocol.js";
 
 /**
  * `since` has when each organization was first asked for: a mention written before that is an old one. `told` holds the
- * later ones already told of, as `organization/item/comment`. It keeps those on items that are no longer read, since a
- * reopened or reassigned one comes back with the same mentions.
+ * later ones already told of, and `aside` those you said Not now to, both as `organization/item/comment`. Neither
+ * forgets an item that is no longer read, since a reopened or reassigned one comes back with the same mentions.
  */
-type Kept = { account: string; since: Map<string, string>; told: Set<string> };
+type Kept = { account: string; since: Map<string, string>; told: Set<string>; aside: Set<string> };
 
 const isTime = (v: unknown): v is string => typeof v === "string" && !Number.isNaN(Date.parse(v));
 const areTexts = (v: unknown): v is string[] => Array.isArray(v) && v.every((t) => typeof t === "string");
@@ -23,16 +25,28 @@ function keptOf(data: unknown): Kept {
     if (!isTime(at)) throw new Error(`${organization} has no time it was first read`);
     since.set(organization, at);
   }
-  if (!areTexts(data.told)) throw new Error("the mentions told of aren't a list");
-  return { account: data.account, since, told: new Set(data.told) };
+  // A file from before Not now has none aside.
+  const aside = data.aside ?? [];
+  if (!areTexts(data.told) || !areTexts(aside)) throw new Error("its mentions aren't lists");
+  return { account: data.account, since, told: new Set(data.told), aside: new Set(aside) };
+}
+
+/** What the window asks to set aside, checked where it enters main. */
+export function setAsideOf(value: unknown): SetAside {
+  const { organization, id } = workItemKeyOf(value);
+  const { comment, aside } = value as Record<string, unknown>;
+  if (!Number.isSafeInteger(comment) || typeof aside !== "boolean")
+    throw new Error("Setting a mention aside needs its comment's number and whether to");
+  return { organization, id, comment: Number(comment), aside };
 }
 
 const mentionsIn = (d: ReadDiscussion) =>
   d.comments.filter((c) => c.mentionsYou).map((c) => `${d.organization}/${d.id}/${c.id}`);
 
 /** What the mention that waits is. */
-function standing(d: ReadDiscussion, { since }: Kept): Discussion["mention"] {
+function standing(d: ReadDiscussion, { since, aside }: Kept): Discussion["mention"] {
   if (d.waits !== "you") return null;
+  if (aside.has(`${d.organization}/${d.id}/${d.comment.id}`)) return "aside";
   const first = since.get(d.organization);
   return first !== undefined && Date.parse(d.comment.created) > Date.parse(first) ? "new" : "old";
 }
@@ -73,7 +87,7 @@ export class MentionNotes {
    */
   ask(account: string, organizations: readonly string[], now: Date): Promise<void> {
     // Another account has other mentions, and nothing of theirs has been read.
-    if (this.#kept?.account !== account) this.#kept = { account, since: new Map(), told: new Set() };
+    if (this.#kept?.account !== account) this.#kept = { account, since: new Map(), told: new Set(), aside: new Set() };
     const { since } = this.#kept;
     for (const organization of organizations) {
       if (since.has(organization)) continue;
@@ -103,10 +117,28 @@ export class MentionNotes {
     return { items, added, written: this.#keep() };
   }
 
+  /**
+   * Sets a discussion's mentions aside, or takes that back. An earlier one goes along, so it doesn't wait in its place
+   * when the last is deleted. It counts at once, and gives the discussion as it is now; `written` rejects when it
+   * couldn't be kept.
+   */
+  setAside(d: Discussion, aside: boolean): { discussion: Discussion; written: Promise<void> } {
+    if (!this.#kept) throw new Error("No mentions have been read yet");
+    for (const mention of mentionsIn(d)) {
+      if (aside) this.#kept.aside.add(mention);
+      else this.#kept.aside.delete(mention);
+    }
+    this.#unwritten = true;
+    const written = this.#unread
+      ? Promise.reject(new Error(`${this.#file} couldn't be read, so this lasts until MoonVane quits`))
+      : this.#keep();
+    return { discussion: { ...d, mention: standing(d, this.#kept) }, written };
+  }
+
   #data() {
     if (!this.#kept) return null;
-    const { account, since, told } = this.#kept;
-    return { account, since: Object.fromEntries(since), told: [...told] };
+    const { account, since, told, aside } = this.#kept;
+    return { account, since: Object.fromEntries(since), told: [...told], aside: [...aside] };
   }
 
   /** Writes what isn't on disk yet: one write at a time, each with everything noted by then. */

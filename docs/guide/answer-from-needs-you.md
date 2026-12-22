@@ -60,8 +60,8 @@ list and walk it with J and K, then press ↵, to open its session. It keeps the
 ## Mentions on work items
 
 When someone mentions you in a work item's discussion in Azure DevOps, the mention stands after the cards. Press ↵ to open
-the item. It leaves the list once you have answered in Azure DevOps. Mentions from before you signed in to Azure DevOps
-are only in the **Threads** tab of [DevOps](see-your-work-in-azure-devops.md).
+the item. It leaves the list once you have answered in Azure DevOps, or when you press X for **Not now**. Mentions from
+before you signed in to Azure DevOps are only in the **Threads** tab of [DevOps](see-your-work-in-azure-devops.md).
 
 ## Pushes to your reviews
 

@@ -82,6 +82,9 @@ J and K move through the list and show the whole discussion beside it, with what
 one that waits for you, PgUp and PgDn scroll the discussion, and ↵ opens the item. Azure DevOps remembers a mention for 30
 days; after that, only discussions on your own items show here.
 
+Press X for **Not now** when a discussion can wait: it goes to the quiet ones, until someone mentions you there again.
+Pick it there and press X to put it back. Nobody else sees this.
+
 A new mention also shows in [Needs you](answer-from-needs-you.md), and alerts like a card.
 
 ## Find any item

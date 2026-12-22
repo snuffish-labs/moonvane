@@ -170,6 +170,9 @@
   align-items: center;
   margin-bottom: var(--space-2);
 }
+.kd-thread-waits > .kd-button {
+  margin-top: var(--space-3);
+}
 .kd-thread-comments .kd-md > :last-child {
   margin-bottom: 0;
 }

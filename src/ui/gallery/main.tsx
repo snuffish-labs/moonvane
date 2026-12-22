@@ -908,6 +908,7 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
       <NeedsYou
         mentions={[]}
         onOpenItem={() => undefined}
+        onNotNow={() => undefined}
         pushes={[]}
         comments={[]}
         onOpenComment={() => undefined}

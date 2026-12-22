@@ -75,6 +75,7 @@ const never = () => new Promise<never>(() => {});
 /** What the other tabs show and ask for; nothing answers. */
 const OTHERS = {
   discussions: { state: "syncing" } as Discussions,
+  onSetAside: () => {},
   sprint: {
     onTeam: () => () => {},
     read: never,

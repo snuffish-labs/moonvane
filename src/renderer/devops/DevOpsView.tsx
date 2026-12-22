@@ -1,7 +1,7 @@
 // DevOps (⇧⌘D, plan DO2): your open work items in Azure DevOps, by what they need from you (board my-work). Nothing
 // here writes to Azure DevOps; a row opens the item's page.
 
-import type { Discussions, Team, Work, WorkItemRow } from "@moonvane/azure-devops/protocol";
+import type { Discussion, Discussions, Team, Work, WorkItemRow } from "@moonvane/azure-devops/protocol";
 import { type ReactNode, type RefObject, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { ItemsBridge, SearchBridge, SprintBridge } from "../../shared/ipc.js";
 import type { Settings, SprintLook } from "../../shared/settings.js";
@@ -234,6 +234,7 @@ const FOOT: readonly (readonly [readonly string[], string, (readonly DevOpsTab[]
   [["[", "]"], "sprint before, after", ["sprint"]],
   [["N"], "next that waits", ["threads"]],
   [["PgUp", "PgDn"], "scroll the discussion", ["threads"]],
+  [["X"], "not now, put back", ["threads"]],
   [["↵"], "open"],
   [["/"], "find", ["all"]],
   [["V"], "group, filter", ["sprint"]],
@@ -365,10 +366,11 @@ function ReadPage(
       now: number;
       thread: string | null;
       onPickThread: (key: string) => void;
+      onSetAside: (thread: Discussion, aside: boolean) => void;
       onTab: (tab: DevOpsTab) => void;
     },
 ) {
-  const { shown, work, discussions, thread, onPickThread, onTab, onReadNow, onSignIn, ...rows } = props;
+  const { shown, work, discussions, thread, onPickThread, onSetAside, onTab, onReadNow, onSignIn, ...rows } = props;
   const actions = { onReadNow, onSignIn };
   if (shown === "threads")
     return (
@@ -392,6 +394,7 @@ function ReadPage(
             picked={thread}
             onPick={onPickThread}
             onOpen={rows.onOpen}
+            onSetAside={onSetAside}
           />
         )}
       </Body>
@@ -464,6 +467,8 @@ export function DevOpsView(
   props: Actions & {
     work: Work;
     discussions: Discussions;
+    /** Not now to a discussion that waits, or that taken back. */
+    onSetAside: (thread: Discussion, aside: boolean) => void;
     now: number;
     sprint: SprintBridge;
     search: SearchBridge;
@@ -479,6 +484,7 @@ export function DevOpsView(
     onAt: (change: (was: DevOpsAt) => DevOpsAt) => void;
   },
 ) {
+  const { onSetAside } = props;
   const { work, discussions, now, onReadNow, onSignIn, sprint, onWords, onError, items, open, onOpen, at, onAt } =
     props;
   const { tab, thread } = at;
@@ -585,7 +591,7 @@ export function DevOpsView(
           )}
           {!read && (
             <ReadPage
-              {...{ shown, work, discussions, now, items, picked, onPick, thread, onPickThread }}
+              {...{ shown, work, discussions, now, items, picked, onPick, thread, onPickThread, onSetAside }}
               onOpen={(...next) => onOpen(next)}
               onTab={setTab}
               {...actions}

@@ -434,6 +434,9 @@ describe("preload pullKey unpacking", () => {
       channel: "search:more",
       args: [{ organization: "shop", projectId: "p1", ids: [9012] }],
     });
+    const aside = { organization: "shop", id: 1, comment: 5, aside: true };
+    void env.bridge.discussions.setAside(aside);
+    expect(env.invokeCalls.at(-1)).toEqual({ channel: "discussions:set-aside", args: [aside] });
     void env.bridge.pulls.avatar("org/aad.QW5h");
     expect(env.invokeCalls.at(-1)).toEqual({ channel: "pulls:avatar", args: ["org/aad.QW5h"] });
 
