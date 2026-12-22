@@ -404,6 +404,10 @@ describe("preload pullKey unpacking", () => {
     void env.bridge.pulls.askReReview(fullPull as never, "ready");
     expect(env.invokeCalls.at(-1)).toEqual({ channel: "pulls:re-review", args: [{ ...key, text: "ready" }] });
 
+    const merge = { head: "a".repeat(40), squash: true, deleteBranch: true, closeTasks: false };
+    void env.bridge.pulls.merge(fullPull as never, merge);
+    expect(env.invokeCalls.at(-1)).toEqual({ channel: "pulls:merge", args: [{ ...key, ...merge }] });
+
     const reply = { threadId: 7, body: "Done", resolve: true };
     void env.bridge.pulls.reply(fullPull as never, reply as never);
     expect(env.invokeCalls.at(-1)).toEqual({ channel: "pulls:reply", args: [{ ...key, ...reply }] });

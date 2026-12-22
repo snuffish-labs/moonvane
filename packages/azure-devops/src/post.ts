@@ -1,6 +1,7 @@
 // Posting to Azure DevOps: a review of a teammate's pull request (plan M3, slice 3), each draft comment as a thread on
-// its line, then the vote; and your reply in a reviewer's thread on your own (plan M6, YP2). The only module that
-// writes to Azure DevOps; nothing calls it but the user's Post or Reply. No Electron import: main passes `fetch` in.
+// its line, then the vote; and your reply in a reviewer's thread on your own (plan M6, YP2). Beside merge.ts, the only
+// module that writes to Azure DevOps; nothing calls it but the user's Post or Reply. No Electron import: main passes
+// `fetch` in.
 
 import { DevOpsRefused, type PullRef, pullUrl, send } from "./get.js";
 

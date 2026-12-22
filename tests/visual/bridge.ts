@@ -315,6 +315,7 @@ export function installBridge(data: BridgeData): void {
       fixState: async () => null,
       push: refused,
       bringIn: refused,
+      merge: refused,
       askReReview: refused,
       suggest: async () => data.suggestions ?? [],
       onComments: (fn) => {

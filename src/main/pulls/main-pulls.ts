@@ -6,6 +6,7 @@ import {
   avatarRefOf,
   definitionAskOf,
   inboxRepos,
+  mergeOf,
   postOf,
   pullKeyOf,
   rangeOf,
@@ -51,6 +52,7 @@ const PULLS_FIX_STATE = "pulls:fix-state";
 const PULLS_PUSH = "pulls:push";
 const PULLS_BRING_IN = "pulls:bring-in";
 const PULLS_RE_REVIEW = "pulls:re-review";
+const PULLS_MERGE = "pulls:merge";
 const PULLS_SUGGEST = "pulls:suggest";
 const PULLS_COMMENTS = "pulls:comments";
 const PULLS_SEEN = "pulls:seen";
@@ -150,6 +152,7 @@ export interface ServePullsDeps<HandleEvent> {
     | "fixState"
     | "push"
     | "reReview"
+    | "merge"
     | "comments"
     | "seen"
     | "readYours"
@@ -202,6 +205,7 @@ export function servePulls<HandleEvent>(deps: ServePullsDeps<HandleEvent>): void
     const { key, text } = parseReReviewArg(value);
     return devOps.reReview(key, text);
   });
+  handle(PULLS_MERGE, (value) => devOps.merge(pullKeyOf(value), mergeOf(value)));
   ipcMain.handle(PULLS_COMMENTS, (e) => {
     if (!fromPage(e) && !fromPanel(e)) throw new Error(`${PULLS_COMMENTS} is only for MoonVane's page`);
     return devOps.comments();

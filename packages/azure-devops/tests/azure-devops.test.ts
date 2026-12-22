@@ -150,6 +150,7 @@ const yoursOnly = (d: AzureDevOps, key: PullKey) => ({
   fixState: () => d.fixState(key),
   push: () => d.push(key),
   bringIn: () => d.bringIn(key),
+  merge: () => d.merge(key, { head: "a".repeat(40), squash: true, deleteBranch: true, closeTasks: false }),
   seen: () => d.seen(key),
 });
 
@@ -528,6 +529,26 @@ describe("operations on one pull request", () => {
     await expect(d.reply(keyOf(1), { thread: 9, text: "Done", resolve: false })).rejects.toThrow(
       /the reply wasn't posted\. \(error id 1\)$/,
     );
+  });
+
+  it("merges your own pull request and syncs after it, and a refused merge has its error id", async () => {
+    const head = "a".repeat(40);
+    const open = { mergeStatus: "succeeded", lastMergeSourceCommit: { commitId: head } };
+    let policy: Response | null = null;
+    let status = "active";
+    const merges = (async (url: string | URL | Request, init?: RequestInit) => {
+      if (!String(url).includes("/pullRequests/1?")) return devOpsFetch(url, init);
+      if (init?.method === "PATCH" && policy) return policy;
+      if (init?.method === "PATCH") status = "completed";
+      return Response.json({ ...open, status });
+    }) as typeof fetch;
+    const { d, child } = await syncedWith([yourPull(1)], merges);
+    const choice = { head, squash: true, deleteBranch: true, closeTasks: false };
+    expect(await d.merge(keyOf(1), choice)).toBe("merged");
+    await vi.waitFor(() => expect(child.sent).toHaveLength(2));
+    status = "active";
+    policy = Response.json({ message: "Needs one more reviewer" }, { status: 403 });
+    await expect(d.merge(keyOf(1), choice)).rejects.toThrow(/Needs one more reviewer.*\(error id 1\)$/);
   });
 
   it("pushes a fix and syncs after it", async () => {

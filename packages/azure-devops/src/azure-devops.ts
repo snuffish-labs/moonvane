@@ -26,6 +26,7 @@ import { type FirstRead, type FirstReadAsk, firstReadContext, firstReadOf, first
 import { FirstReads } from "./first-reads.js";
 import { type GroupedPull, groupPulls, type PullKey, readSeen, reviewedHead, writeSeen } from "./inbox.js";
 import { isLatestPush, pullIterations, pushesSince } from "./iterations.js";
+import { type MergeAsk, type MergeState, mergePull } from "./merge.js";
 import { readable } from "./never-read.js";
 import {
   PostError,
@@ -407,6 +408,21 @@ export class AzureDevOps {
     this.deps.log.info(
       `azure devops: asked ${pull.reviewers.length} reviewers for a new look at ${pull.organization} !${pull.id}`,
     );
+  }
+
+  // A write to Azure DevOps: only Merge in its dialog sends it, for your own pull request (decision 0061).
+  async merge(key: PullKey, ask: MergeAsk): Promise<MergeState> {
+    const { pull, auth } = await this.yours(key);
+    try {
+      const state = await mergePull(pull, ask, auth, this.deps.fetch);
+      this.deps.log.info(`azure devops: ${state} ${pull.organization} !${pull.id} at ${ask.head}`);
+      return state;
+    } catch (err) {
+      throw new Error(this.deps.log.error(`merging ${pull.organization} !${pull.id}`, err));
+    } finally {
+      // Merged, it leaves the inbox; refused for a new push, it gets the new head.
+      void this.sync.sync();
+    }
   }
 
   /**

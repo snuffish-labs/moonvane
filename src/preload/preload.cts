@@ -166,6 +166,7 @@ const bridge: MoonVaneBridge = {
     push: (pull) => ipcRenderer.invoke("pulls:push", pullKey(pull)),
     bringIn: (pull) => ipcRenderer.invoke("pulls:bring-in", pullKey(pull)),
     askReReview: (pull, text) => ipcRenderer.invoke("pulls:re-review", { ...pullKey(pull), text }),
+    merge: (pull, ask) => ipcRenderer.invoke("pulls:merge", { ...pullKey(pull), ...ask }),
     suggest: (pull) => ipcRenderer.invoke("pulls:suggest", pullKey(pull)),
     onComments: (fn, onError) => subscribe("pulls:comments-changed", "pulls:comments", fn, onError),
     seen: (pull) => ipcRenderer.invoke("pulls:seen", pullKey(pull)),
