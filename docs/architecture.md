@@ -510,7 +510,7 @@ project's process, since teams name their states themselves, and is read again o
 the last items and says why beside them, and so does one organization that fails.
 
 **Offline.** `work-copy.ts` keeps the last good read of your work and of your team's current sprint, and the last 50 items
-you opened (`known-items.ts`), in the profile's `devops-work.json`, so a launch shows them at once,
+you opened, or stopped on in My work or Threads (`known-items.ts`), in the profile's `devops-work.json`, so a launch shows them at once,
 with the time it was read, and without network goes on showing it. The copy names whose it is: Sign out deletes it, and
 so does signing in as someone else. A sign-in that has run out keeps it. When Azure DevOps sends `Retry-After`
 (`retry-after.ts`), no read starts on a timer before that time, for pull requests or work items.

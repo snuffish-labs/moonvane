@@ -1,5 +1,5 @@
 // DevOps's Threads tab (board threads, plan DO8): the discussions that concern you by who they wait for, beside the
-// picked one. Nothing here writes to Azure DevOps.
+// picked one, where you can reply. Only the reply's sheet writes to Azure DevOps.
 
 import type { Discussion, ItemComment } from "@moonvane/azure-devops/protocol";
 import { ChevronRight } from "lucide-react";
@@ -7,8 +7,9 @@ import { type ReactNode, type RefObject, useCallback, useEffect, useLayoutEffect
 import type { ItemsBridge } from "../../../shared/ipc.js";
 import { Button } from "../../../ui/components/Button.js";
 import { StatusRing } from "../../../ui/components/StatusRing.js";
+import { type Drafting, Reply } from "../item/Reply.js";
 import { ReadPicture, RichText } from "../item/RichText.js";
-import { isOurs, type OpenItem, Person } from "../item/WorkItemPage.js";
+import { isOurs, type OpenItem, Person, ReadFailed, ReadOnly, SETTLE_MS, useItem } from "../item/WorkItemPage.js";
 import { threadKey } from "../place.js";
 import { ageSince, agoSince } from "../when.js";
 import { dayOf, groupThreads, itemOf, standing, waitsForYou } from "./words.js";
@@ -23,8 +24,16 @@ type Picks = {
   onSetAside: (thread: Discussion, aside: boolean) => void;
 };
 
-function Row(props: { thread: Discussion; now: number; picked: boolean; onPick: () => void; onOpen: () => void }) {
-  const { thread, now, picked, onPick, onOpen } = props;
+function Row(props: {
+  thread: Discussion;
+  now: number;
+  picked: boolean;
+  /** Where the list takes the focus. */
+  rests: boolean;
+  onPick: () => void;
+  onOpen: () => void;
+}) {
+  const { thread, now, picked, rests, onPick, onOpen } = props;
   const { comment, comments } = thread;
   return (
     <li className="kd-thread-row" data-picked={picked || undefined}>
@@ -34,9 +43,9 @@ function Row(props: { thread: Discussion; now: number; picked: boolean; onPick: 
           <button
             type="button"
             className="kd-thread-title"
-            tabIndex={picked ? 0 : -1}
+            tabIndex={rests ? 0 : -1}
             aria-current={picked || undefined}
-            data-view-focus={picked || undefined}
+            data-view-focus={rests || undefined}
             onFocus={onPick}
             // A click shows the discussion beside the list; ↵, which clicks without a pointer, opens its item.
             onClick={(e) => (e.detail === 0 ? onOpen() : onPick())}
@@ -131,21 +140,37 @@ function Picked(props: {
   /** Gives the picked row the focus back. */
   onRest: () => void;
   said: RefObject<HTMLUListElement | null>;
+  field: RefObject<HTMLTextAreaElement | null>;
+  items: ItemsBridge;
+  /** When the discussions were read, so the item is as new. */
+  readAt: string;
+  drafting: Drafting;
+  onSettings: () => void;
+  /** A read no longer has it. */
+  gone: boolean;
 }) {
-  const { thread, now, onOpen, onSetAside, onRest, said } = props;
+  const { thread, now, onOpen, onSetAside, onRest, said, items } = props;
   const atEnd = useEnd(said, thread.comments);
+  // Its people, whom a reply can name, and whether you may write to it.
+  const read = useItem(thread, items, SETTLE_MS, props.readAt);
+  const { item, again } = read;
   return (
     // Once the press is over, wherever it ends: focus that moves as it starts would undo the marking of text.
     <section
       className="kd-thread"
       aria-label={thread.title}
-      onMouseDown={() => window.addEventListener("mouseup", onRest, { once: true })}
+      onMouseDown={(e) => {
+        // The field keeps its focus, and so does the sheet, which is drawn outside this section.
+        const { target, currentTarget } = e;
+        if (!(target instanceof Element) || !currentTarget.contains(target) || target.closest(".kd-write")) return;
+        window.addEventListener("mouseup", onRest, { once: true });
+      }}
     >
       <header className="kd-thread-head">
         <div>
           <h2>{thread.title}</h2>
           <p className="kd-item-note">
-            #{thread.id}, {standing(thread)}
+            #{thread.id}, {props.gone ? "no longer among your discussions" : standing(thread)}
           </p>
         </div>
         {thread.mention === "aside" && (
@@ -157,6 +182,8 @@ function Picked(props: {
           Open the item
         </Button>
       </header>
+      {item?.readOnly && <ReadOnly what={item.readOnly} onSettings={props.onSettings} />}
+      <ReadFailed shown={read} now={now} keyed={false} />
       {/* biome-ignore lint/a11y/noNoninteractiveTabindex: it scrolls, so it can take the focus. */}
       <ul ref={said} className="kd-thread-comments" aria-label="Discussion" tabIndex={0} onScroll={atEnd}>
         {thread.comments.map((c) =>
@@ -166,6 +193,21 @@ function Picked(props: {
             <Comment key={c.id} comment={c} now={now} />
           ),
         )}
+        {/* Always the last row, so what you write stays as the discussion moves to another group. */}
+        <li key="reply">
+          <Reply
+            {...props.drafting}
+            item={item}
+            id={thread.id}
+            field={props.field}
+            comments={thread.comments}
+            comment={items.comment}
+            {...(thread.comments.at(-1)?.author.you && { placeholder: "Write more" })}
+            postShown
+            onChanged={again}
+            onLeave={onRest}
+          />
+        </li>
       </ul>
     </section>
   );
@@ -173,10 +215,11 @@ function Picked(props: {
 
 const PAGES: Record<string, number> = { PageDown: 0.8, PageUp: -0.8 };
 
-/** N, X, PgUp and PgDn. `at` is the picked row's place among the `waiting` rows that wait for you, -1 for another. */
+/** N, X, R, PgUp and PgDn. `at` is the picked row's place among the `waiting` rows that wait for you, -1 for another. */
 function useKeys(
   root: RefObject<HTMLElement | null>,
   said: RefObject<HTMLElement | null>,
+  field: RefObject<HTMLElement | null>,
   at: number,
   waiting: number,
   onSetAside: (() => void) | null,
@@ -189,6 +232,7 @@ function useKeys(
         if (waiting > 0) root.current?.querySelectorAll<HTMLElement>(".kd-thread-title")[(at + 1) % waiting]?.focus();
       },
       x: onSetAside,
+      r: () => field.current?.focus(),
     };
     const onKey = (e: KeyboardEvent) => {
       const page = PAGES[e.key];
@@ -201,7 +245,7 @@ function useKeys(
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [root, said, at, waiting, onSetAside]);
+  }, [root, said, field, at, waiting, onSetAside]);
 }
 
 function Group({ title, icon, children }: { title: string; icon?: ReactNode; children: ReactNode[] }) {
@@ -217,7 +261,41 @@ function Group({ title, icon, children }: { title: string; icon?: ReactNode; chi
   );
 }
 
-export function Threads(props: Picks & { threads: readonly Discussion[]; now: number; items: ItemsBridge }) {
+/** The discussion beside the list. `gone`: a read no longer has it, but you are writing to it. */
+function useShown(
+  threads: readonly Discussion[],
+  rows: readonly Discussion[],
+  picked: string | null,
+  onPick: (key: string) => void,
+  draftingTo: (key: string) => Drafting,
+): { shown: Discussion | undefined; gone: boolean } {
+  const isPicked = (d: Discussion) => threadKey(d) === picked;
+  const here = rows.find(isPicked) ?? rows[0];
+  const [last, setLast] = useState(here);
+  // It stays, or your next keys would act on another.
+  const kept =
+    last && isPicked(last) && !threads.some(isPicked) && draftingTo(threadKey(last)).draft?.text ? last : null;
+  if (!kept && here !== last) setLast(here);
+  const key = here && !kept && threadKey(here);
+  // Picked from the start, so a later read that puts another first doesn't change the one you may be writing to.
+  useEffect(() => {
+    if (key) onPick(key);
+  }, [key, onPick]);
+  // Nothing about a kept one waits any more.
+  return { shown: kept ? { ...kept, waits: "nobody", mention: null } : here, gone: kept !== null };
+}
+
+export function Threads(
+  props: Picks & {
+    threads: readonly Discussion[];
+    readAt: string;
+    now: number;
+    items: ItemsBridge;
+    /** Your draft to an item, by `threadKey`. */
+    draftingTo: (key: string) => Drafting;
+    onSettings: () => void;
+  },
+) {
   const { threads, now, items, picked, onPick, onOpen, onSetAside } = props;
   const { you, others, quiet } = groupThreads(threads);
   const [unfolded, setUnfolded] = useState<boolean | null>(null);
@@ -230,8 +308,9 @@ export function Threads(props: Picks & { threads: readonly Discussion[]; now: nu
   }
   const open = unfolded ?? you.length + others.length === 0;
   const rows = [...you, ...others, ...(open ? quiet : [])];
-  const shown = rows.find((d) => threadKey(d) === picked) ?? rows[0];
+  const { shown, gone } = useShown(threads, rows, picked, onPick, props.draftingTo);
   const root = useRef<HTMLDivElement>(null);
+  const field = useRef<HTMLTextAreaElement>(null);
   const said = useRef<HTMLUListElement>(null);
   const organization = shown?.organization ?? "";
   const readPicture = useCallback((src: string) => items.picture(organization, src), [items, organization]);
@@ -243,7 +322,7 @@ export function Threads(props: Picks & { threads: readonly Discussion[]; now: nu
     if (at >= 0 && next) onPick(threadKey(next));
     onSetAside(shown, at >= 0);
   };
-  useKeys(root, said, at, you.length, at >= 0 || shown?.mention === "aside" ? setAside : null);
+  useKeys(root, said, field, at, you.length, at >= 0 || shown?.mention === "aside" ? setAside : null);
   // A read can move the focused row to another group, which draws it anew: the picked row takes the focus back.
   const focused = useRef<Element | null>(null);
   useEffect(() => {
@@ -257,6 +336,7 @@ export function Threads(props: Picks & { threads: readonly Discussion[]; now: nu
       thread={d}
       now={now}
       picked={d === shown}
+      rests={d === (gone ? rows[0] : shown)}
       onPick={() => {
         focused.current = document.activeElement;
         onPick(threadKey(d));
@@ -291,7 +371,11 @@ export function Threads(props: Picks & { threads: readonly Discussion[]; now: nu
             onOpen={() => onOpen(itemOf(shown))}
             onRest={() => root.current?.querySelector<HTMLElement>("[data-view-focus]")?.focus({ preventScroll: true })}
             onSetAside={setAside}
-            said={said}
+            {...{ said, field, items }}
+            readAt={props.readAt}
+            drafting={props.draftingTo(threadKey(shown))}
+            onSettings={props.onSettings}
+            gone={gone}
           />
         </ReadPicture>
       )}

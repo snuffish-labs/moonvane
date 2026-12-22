@@ -1,7 +1,17 @@
 // @vitest-environment jsdom
 
-import type { Discussion, Discussions, ItemComment, Work, WorkTrouble } from "@moonvane/azure-devops/protocol";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import type {
+  Discussion,
+  Discussions,
+  ItemComment,
+  KnownItem,
+  ReplyTo,
+  Sent,
+  Work,
+  WorkItemDetails,
+  WorkTrouble,
+} from "@moonvane/azure-devops/protocol";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 import { DevOpsView } from "../../../src/renderer/devops/DevOpsView.js";
@@ -9,6 +19,7 @@ import type { OpenItem } from "../../../src/renderer/devops/item/WorkItemPage.js
 import { DEVOPS_START } from "../../../src/renderer/devops/place.js";
 import { dayOf, threadWords } from "../../../src/renderer/devops/threads/words.js";
 import "../../helpers/setup-ui-sdk.js";
+import { details } from "./work-item-details.js";
 
 afterEach(cleanup);
 
@@ -82,17 +93,22 @@ function View(props: {
   discussions: Discussions;
   onReadNow: () => void;
   onSetAside?: (thread: Discussion, aside: boolean) => void;
+  item?: (key: { id: number }) => Promise<WorkItemDetails>;
+  known?: () => Promise<KnownItem | null>;
+  comment?: (key: { id: number }, reply: ReplyTo) => Promise<Sent>;
+  onSignIn?: () => void;
 }) {
-  const { discussions, onReadNow, onSetAside = () => {} } = props;
+  const { discussions, onReadNow, onSetAside = () => {}, item = never, comment = never, onSignIn = vi.fn() } = props;
+  const { known = async () => null } = props;
   const [open, setOpen] = useState<readonly OpenItem[]>([]);
   const [at, setAt] = useState(DEVOPS_START);
   const items = {
-    known: async () => null,
-    read: never,
+    known,
+    read: item,
     start: vi.fn(),
     picture: vi.fn(),
     organizations: vi.fn(),
-    comment: vi.fn(),
+    comment,
     check: vi.fn(),
     history: vi.fn(),
   };
@@ -119,7 +135,7 @@ function View(props: {
       builds={[]}
       onFix={() => {}}
       onError={() => {}}
-      onSignIn={vi.fn()}
+      onSignIn={onSignIn}
     />
   );
 }
@@ -155,7 +171,8 @@ it("shows the row you move to beside the list, with the comment that waits for y
   const pane = screen.getByRole("region", { name: "Item 1" });
   expect(within(pane).getByText("#1, Anna L. asks you")).toBeTruthy();
   const comments = within(pane).getAllByRole("listitem");
-  expect(comments.map((c) => c.textContent)).toEqual([
+  // The last row is where you write.
+  expect(comments.slice(0, -1).map((c) => c.textContent)).toEqual([
     "SNYouMon 21Done",
     "Anna L. asks you2h agoIn which language?Not nowX",
   ]);
@@ -329,4 +346,129 @@ it("dates a comment by its weekday while it is recent", () => {
   expect(dayOf("2026-12-16T12:00:00Z", NOW)).toBe("Wed 16");
   expect(dayOf("2026-11-04T12:00:00Z", NOW)).toBe("4 Nov");
   expect(dayOf("2025-11-04T12:00:00Z", NOW)).toBe("4 Nov 2025");
+});
+
+const field = () => screen.getByRole<HTMLTextAreaElement>("textbox");
+const goTo = (name: string) => act(() => row(name).focus());
+
+/** The Threads tab where each item can be read, to write in the discussions. */
+function showReplies(over: Omit<Parameters<typeof View>[0], "discussions" | "onReadNow"> = {}) {
+  const view = (discussions: Discussions) => (
+    <View item={async ({ id }) => details(id)} {...over} discussions={discussions} onReadNow={vi.fn()} />
+  );
+  const { rerender } = render(view(read(ALL)));
+  fireEvent.click(screen.getByRole("tab", { name: /^Threads/ }));
+  return (items: Discussion[]) => rerender(view(read(items)));
+}
+
+it("writes to the picked discussion with R, and sends what its sheet shows", async () => {
+  const sent: [number, string][] = [];
+  showReplies({
+    comment: async ({ id }, { text }) => {
+      sent.push([id, text]);
+      return { state: "sent" };
+    },
+  });
+  goTo("Item 4");
+  press("r");
+  expect(document.activeElement).toBe(field());
+  fireEvent.change(field(), { target: { value: "Thanks" } });
+  const post = screen.getByRole<HTMLButtonElement>("button", { name: /^Post to #4/ });
+  await waitFor(() => expect(post.disabled).toBe(false));
+  fireEvent.click(post);
+  const sheet = await screen.findByRole("dialog", { name: "Comment on #4" });
+  expect(sent).toEqual([]);
+  // A press in the sheet leaves it the focus.
+  const at = document.activeElement;
+  fireEvent.mouseDown(sheet);
+  fireEvent.mouseUp(sheet);
+  expect(document.activeElement).toBe(at);
+  fireEvent.click(within(sheet).getByRole("button", { name: /^Send/ }));
+  await waitFor(() => expect(field().value).toBe(""));
+  expect(sent).toEqual([[4, "Thanks"]]);
+  // So the list's keys go on.
+  await waitFor(() => expect(document.activeElement).toBe(row("Item 4")));
+});
+
+it("keeps what you write with its discussion, also as a read moves that one or you go to another", () => {
+  const becomes = showReplies();
+  fireEvent.mouseDown(field());
+  field().focus();
+  fireEvent.mouseUp(field());
+  expect(document.activeElement).toBe(field());
+  fireEvent.change(field(), { target: { value: "In the customer's" } });
+  // It is answered elsewhere, so it is quiet now and another comes first.
+  becomes([ALL[3] as Discussion, { ...(ALL[0] as Discussion), waits: "nobody", mention: null }]);
+  expect(screen.getByRole("region", { name: "Item 1" }).contains(field())).toBe(true);
+  expect(document.activeElement).toBe(field());
+  expect(field().value).toBe("In the customer's");
+  fireEvent.keyDown(field(), { key: "Escape" });
+  expect(document.activeElement).toBe(row("Item 1"));
+  goTo("Item 4");
+  expect(field().value).toBe("");
+  goTo("Item 1");
+  expect(field().value).toBe("In the customer's");
+});
+
+it("asks for more where you wrote last", () => {
+  showReplies();
+  expect(field().placeholder).toBe("Write to the team, @ to name someone");
+  goTo("Item 3");
+  expect(field().placeholder).toBe("Write more");
+});
+
+it("says why you can't reply where you may only read, or where the item can't be read", async () => {
+  const onSignIn = vi.fn();
+  const item = async ({ id }: { id: number }) => {
+    if (id === 4) throw new Error("answered 503");
+    return details(id, { readOnly: "any" });
+  };
+  showReplies({ item, onSignIn });
+  fireEvent.click(await screen.findByRole("button", { name: "See what is missing" }));
+  expect(onSignIn).toHaveBeenCalled();
+  expect(field().disabled).toBe(true);
+  goTo("Item 4");
+  expect((await screen.findByRole("alert")).textContent).toContain("Couldn't read it from Azure DevOps: answered 503");
+});
+
+it("stays on the discussion you write to when a read no longer has it, until you leave the field", () => {
+  const becomes = showReplies();
+  field().focus();
+  fireEvent.change(field(), { target: { value: "In the " } });
+  becomes(ALL.slice(1));
+  expect(screen.getByRole("region", { name: "Item 1" }).textContent).toContain("#1, no longer among your discussions");
+  expect(document.activeElement).toBe(field());
+  expect(field().value).toBe("In the ");
+  fireEvent.keyDown(field(), { key: "Escape" });
+  expect(document.activeElement).toBe(row("Item 4"));
+  expect(screen.getByRole("region", { name: "Item 4" })).toBeTruthy();
+});
+
+it("can name who wrote in the discussion, also when the item was read before they did", async () => {
+  const lena = { name: "Lena P.", id: "00000000-0000-4000-8000-000000000009" };
+  const sent: ReplyTo[] = [];
+  const comment = async (_: unknown, reply: ReplyTo): Promise<Sent> => {
+    sent.push(reply);
+    return { state: "sent" };
+  };
+  render(
+    <View
+      discussions={read([discussion(1, "you", [{ ...(ALL[0]?.comments[1] as ItemComment), author: lena }])])}
+      onReadNow={vi.fn()}
+      item={async ({ id }) => details(id)}
+      comment={comment}
+    />,
+  );
+  fireEvent.click(screen.getByRole("tab", { name: /^Threads/ }));
+  fireEvent.change(field(), { target: { value: "@Lena P. yes" } });
+  await waitFor(() => expect(screen.getByRole<HTMLButtonElement>("button", { name: /^Post/ }).disabled).toBe(false));
+  fireEvent.keyDown(field(), { key: "Enter", ctrlKey: true });
+  fireEvent.click(await screen.findByRole("button", { name: /^Send/ }));
+  await waitFor(() => expect(sent[0]?.mentions).toEqual([{ ...lena, at: 0 }]));
+});
+
+it("says that the item is an older read when it couldn't be read now", async () => {
+  const known = async () => ({ at: new Date(NOW - 2 * HOUR).toISOString(), item: details(1) });
+  showReplies({ known, item: () => Promise.reject(new Error("answered 503")) });
+  expect((await screen.findByRole("alert")).textContent).toMatch(/^This is the item as it was read .*answered 503/);
 });

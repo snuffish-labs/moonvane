@@ -326,6 +326,7 @@ const FOOT: readonly (readonly [readonly string[], string, (readonly Keys[])?])[
   [["[", "]"], "sprint before, after", ["sprint", "board"]],
   [["N"], "next that waits", ["threads"]],
   [["PgUp", "PgDn"], "scroll the discussion", ["threads"]],
+  [["R"], "reply", ["threads"]],
   [["X"], "not now, put back", ["threads"]],
   [["↵"], "open"],
   [["/"], "find", ["all"]],
@@ -485,9 +486,11 @@ function ReadPage(
       onPickThread: (key: string) => void;
       onSetAside: (thread: Discussion, aside: boolean) => void;
       onTab: (tab: DevOpsTab) => void;
+      draftingTo: (key: string) => Drafting;
     },
 ) {
-  const { shown, work, discussions, thread, onPickThread, onSetAside, onTab, onReadNow, onSignIn, ...rows } = props;
+  const { shown, work, discussions, thread, onPickThread, onSetAside, onTab, draftingTo, ...rest } = props;
+  const { onReadNow, onSignIn, ...rows } = rest;
   const actions = { onReadNow, onSignIn };
   if (shown === "threads")
     return (
@@ -506,12 +509,15 @@ function ReadPage(
         {discussions.state === "synced" && (
           <Threads
             threads={discussions.items}
+            readAt={discussions.at}
             now={rows.now}
             items={rows.items}
             picked={thread}
             onPick={onPickThread}
             onOpen={rows.onOpen}
             onSetAside={onSetAside}
+            draftingTo={draftingTo}
+            onSettings={() => onSignIn()}
           />
         )}
       </Body>
@@ -744,7 +750,7 @@ export function DevOpsView(
           {!read && (
             <ReadPage
               {...{ shown, work, discussions, now, items, picked, onPick, thread, onPickThread, onSetAside }}
-              {...{ builds, unfolded, onUnfold, onFix: props.onFix }}
+              {...{ builds, unfolded, onUnfold, onFix: props.onFix, draftingTo }}
               onOpen={(...next) => onOpen(next)}
               onTab={setTab}
               {...actions}

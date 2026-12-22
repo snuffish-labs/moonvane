@@ -181,3 +181,10 @@
   font-size: var(--text-md);
   line-height: var(--leading-read);
 }
+.kd-thread-said + li > .kd-write {
+  border-top: var(--rule) solid var(--line);
+}
+/* Two lines before you write, so the field says that it is one. */
+.kd-thread-comments .kd-write textarea {
+  min-height: calc(2lh + 2 * var(--space-2) + 2 * var(--rule));
+}
