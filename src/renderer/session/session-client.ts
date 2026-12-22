@@ -351,9 +351,17 @@ export class SessionClient {
     if (this.snap.state.connected) this.patchState({ connected: false });
   }
 
+  /** Sends what the user just did, which also puts away the error the view shows. */
   send(msg: SessionOutboundMsg): void {
-    // The view shows an error until the user does something else.
+    this.clearError();
+    this.post(msg);
+  }
+
+  private clearError(): void {
     if (this.snap.state.error) this.patchState({ error: null });
+  }
+
+  private post(msg: SessionOutboundMsg): void {
     if (this.ready && this.socket?.readyState === SOCKET_OPEN) {
       this.socket.send(JSON.stringify(msg));
       return;
@@ -367,10 +375,10 @@ export class SessionClient {
 
   /** Sends a user chat message, queuing locally if a turn is currently running. */
   sendChat(text: string, images: ImageInput[] = []): void {
+    this.clearError();
     if (this.running) {
       this.snap = {
         ...this.snap,
-        state: { ...this.snap.state, error: null },
         queue: [...this.snap.queue, { id: newLocalId("q"), text, images }],
       };
       this.emit();
@@ -383,6 +391,7 @@ export class SessionClient {
   sendQueuedNow(id: string): void {
     const queued = this.snap.queue.find((q) => q.id === id);
     if (!queued) return;
+    this.clearError();
     this.snap = { ...this.snap, queue: this.snap.queue.filter((q) => q.id !== id) };
     this.dispatchChat(queued.text, queued.images, this.running);
   }
@@ -542,7 +551,8 @@ export class SessionClient {
     const msg: UIMessage = { id: newLocalId("u"), role: "user", parts, createdAt: new Date() };
     this.snap = { ...this.snap, messages: [...this.snap.messages, msg] };
     this.emit();
-    this.send({ type: "send", text, ...(images.length > 0 ? { images } : {}), ...(now ? { now: true } : {}) });
+    // Not `send`: a queued message goes out by itself when a turn ends, and may do so before an error is read.
+    this.post({ type: "send", text, ...(images.length > 0 ? { images } : {}), ...(now ? { now: true } : {}) });
   }
 
   private patchState(patch: Partial<SessionClientState>): void {

@@ -136,6 +136,28 @@ describe("the mounted session view's message box", () => {
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
+  it("keeps the reason while a queued message goes out by itself", async () => {
+    const { hub, agent } = await mount({ shell: vi.fn() });
+    send("first");
+    act(() => hub.onAgentChunk({ type: "RUN_STARTED", threadId: "t", runId: "r" } as never));
+    send("second");
+    send("! ls");
+    act(() => hub.onAgentChunk({ type: "RUN_FINISHED", threadId: "t", runId: "r" } as never));
+    expect(agent.send).toHaveBeenCalledTimes(2);
+    expect(screen.getByRole("alert").textContent).toMatch(/^Wait for Claude to finish/);
+  });
+
+  it("drops an image's problem once the images change", async () => {
+    await mount();
+    const paste = (name: string, type: string) =>
+      fireEvent.paste(box(), { clipboardData: { files: [new File(["x"], name, { type })], getData: () => "" } });
+    paste("a.bmp", "image/bmp");
+    await screen.findByRole("alert");
+    paste("b.png", "image/png");
+    await screen.findByRole("button", { name: "Remove pasted image 1" });
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
   it("sends nothing for a bare `!`, and keeps it in the box", async () => {
     const { sent } = await mount();
     send("!  ");
