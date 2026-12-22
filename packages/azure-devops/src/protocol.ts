@@ -37,9 +37,9 @@ export type { FixState, Unpushed } from "./pull-clones.js";
 export type { PullThread, ThreadStatus } from "./threads.js";
 export type { DevOpsAccount, DevOpsSignIn };
 
-/** Main asks for one sync: who you are, how to sign in, and where to look. */
+/** Main asks for one read, of the pull requests or of your work items: how to sign in, and where to look. */
 export type SyncRequest = {
-  type: "sync";
+  type: "sync" | "work";
   /** The Authorization header; main makes a fresh one each time, since the Azure CLI's lasts about an hour. */
   auth: string;
   organizations: string[];
@@ -134,7 +134,7 @@ export type Pull = {
  */
 export type SyncFailure = { organization: string; error: string; partial: boolean };
 
-/** The sync process's answers: `ready` once it listens, then one `synced` per request. */
+/** The sync process's answers: `ready` once it listens, then one `synced` or `worked` per request. */
 export type SyncReply =
   | { type: "ready" }
   | {
@@ -144,6 +144,54 @@ export type SyncReply =
       failures: SyncFailure[];
       /** What each organization's sync found on the way, for main's log: who you are there, what was read. */
       trace: string[];
+    }
+  | {
+      type: "worked";
+      items: WorkItemRow[];
+      failures: SyncFailure[];
+      /** Whether any organization could be read; if not, `failures` say why. */
+      answered: boolean;
+    };
+
+/** What a state means, whatever the team calls it. Completed and Removed items aren't listed. */
+export type StateCategory = "proposed" | "inProgress" | "resolved";
+
+/** One open work item of yours (plan DO2). */
+export type WorkItemRow = {
+  organization: string;
+  project: string;
+  id: number;
+  /** The type and state by the names the team's process gives them. */
+  type: string;
+  title: string;
+  state: string;
+  category: StateCategory;
+  /** The sprint's path, such as `Payments\\Sprint 51`; the project's own name when it is in none. */
+  sprint: string;
+  /** ISO time of its last change. */
+  changed: string;
+  /** The item's page in Azure DevOps. */
+  url: string;
+};
+
+/** Your open work items as main keeps them, the ones changed last first. */
+export type Work =
+  | { state: "signed-out" }
+  /** Signed in, and no read has answered yet. */
+  | { state: "syncing" }
+  /** No read has worked yet, and why the last one didn't. */
+  | { state: "failed"; error: string; signInRefused: boolean }
+  | {
+      state: "synced";
+      /** When the last good read answered, ISO. */
+      at: string;
+      items: WorkItemRow[];
+      /** Organizations whose items are missing, with why. */
+      failures: SyncFailure[];
+      /** Why the latest read failed after that one, or null; `items` are the last good ones meanwhile. */
+      error: string | null;
+      /** Whether that error was Azure DevOps refusing the kept sign-in. */
+      signInRefused: boolean;
     };
 
 /** The Azure DevOps sign-in as Settings › Accounts shows it (plan M3, R1): who it is, never the token. */

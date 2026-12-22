@@ -349,10 +349,10 @@ export async function syncPulls(
 
 /** A request from main, checked where it enters the process. */
 export function requestOf(data: unknown): SyncRequest {
-  if (isObject(data) && data.type === "sync" && typeof data.auth === "string") {
+  if (isObject(data) && (data.type === "sync" || data.type === "work") && typeof data.auth === "string") {
     const orgs = data.organizations;
     if (Array.isArray(orgs) && orgs.every((o) => typeof o === "string")) {
-      return { type: "sync", auth: data.auth, organizations: orgs };
+      return { type: data.type, auth: data.auth, organizations: orgs };
     }
   }
   throw new Error("The sync process got a message that isn't a sync request");

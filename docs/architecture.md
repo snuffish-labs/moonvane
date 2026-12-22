@@ -40,7 +40,7 @@ flowchart LR
 | Settings window | While open | Reads and changes settings through its own narrow bridge. |
 | Answer panel | While open | The menu-bar panel that answers cards and surfaces while the main window is hidden. |
 | Session host | From the first session start until quit | Runs all open Claude Code sessions over isolated per-session ports through the Agent SDK, with AG-UI DSL surfaces and `phase_done`. Each Claude Code CLI runs as a child process. |
-| Azure DevOps sync | While signed in | Lists the pull requests that concern you, every 5 minutes. Reads only. |
+| Azure DevOps sync | While signed in | Lists the pull requests that concern you and your open work items, each every 5 minutes. Reads only. |
 | Read-only host | One query, with a time limit | Claude reads a pull request, answers a question about one, or writes a handoff, with Read, Grep and Glob only. |
 
 Every child is an Electron `utilityProcess` on the app's own Node, so a launch from the Dock needs no Node on `PATH`,
@@ -490,6 +490,11 @@ policy checks, tags, whole description and linked work items (`about.ts`; the li
 characters, so each pull request is asked for on its own). Without the Work Items (Read) scope the work items come
 without titles, and the Overview says so. Without the Identity (Read) scope, team-only pull requests are missing and the sync says so. A process
 that dies is logged and started again after 10 s.
+
+**Work items.** The same process reads your open work items (`work.ts`), asked for on a timer of its own, so slow work
+items never hold up pull requests. What a state means (Proposed, In progress, Resolved, finished) comes from each
+project's process, since teams name their states themselves, and is read again only for a state it lacks. A failed read keeps
+the last items and says why beside them, and so does one organization that fails.
 
 **Inbox.** The class groups each sync into waiting on you, updated, reviewed and yours (the package's `inbox.ts`).
 Azure DevOps keeps no time for a vote, so it remembers your vote and the source head in `pull-reviews.json`: a later

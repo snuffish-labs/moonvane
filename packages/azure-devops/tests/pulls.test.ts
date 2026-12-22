@@ -263,6 +263,7 @@ it("takes only a branch name git would take as the source", () => {
 it("takes only a sync request from main", () => {
   const req = { type: "sync", auth: "a", organizations: ["shop"] };
   expect(requestOf(req)).toEqual(req);
+  expect(requestOf({ ...req, type: "work" })).toEqual({ ...req, type: "work" });
   expect(() => requestOf({ ...req, organizations: [1] })).toThrow(/isn't a sync request/);
 });
 

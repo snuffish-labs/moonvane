@@ -1,8 +1,8 @@
-// The Azure DevOps sync process as main runs it (plan M3, R2; decision 0007): forked once signed in, asked for a sync
-// every few minutes, and started again if it dies. No Electron import: main passes `utilityProcess.fork` in, and
-// tests a fake process.
+// The Azure DevOps sync process as main runs it (plan M3, R2; decision 0007): forked once signed in, asked for the
+// pull requests and for your work items every few minutes, each on a timer of its own, and started again if it dies.
+// No Electron import: main passes `utilityProcess.fork` in, and tests a fake process.
 
-import type { Pull, SyncReply, SyncRequest } from "./protocol.js";
+import type { Pull, SyncReply, SyncRequest, WorkItemRow } from "./protocol.js";
 
 /** The part of Electron's `UtilityProcess` this uses. */
 export type SyncChild = {
@@ -13,8 +13,13 @@ export type SyncChild = {
 };
 
 export type Synced = Extract<SyncReply, { type: "synced" }> & { at: Date };
+export type Worked = Extract<SyncReply, { type: "worked" }> & { at: Date };
 
-/** How often a sync runs, and how long a dead process waits before it starts again. */
+/** What a request asks for: the pull requests, or your work items. */
+export type Asked = SyncRequest["type"];
+const ALL: readonly Asked[] = ["sync", "work"];
+
+/** How often each is asked for, and how long a dead process waits before it starts again. */
 export const SYNC_EVERY = 5 * 60_000;
 const RESTART_AFTER = 10_000;
 
@@ -31,30 +36,44 @@ export function syncReplyOf(data: unknown): SyncReply {
         trace: msg.trace as string[],
       };
     }
+    if (msg.type === "worked" && Array.isArray(msg.items) && Array.isArray(msg.failures)) {
+      return {
+        type: "worked",
+        items: msg.items as WorkItemRow[],
+        failures: msg.failures as Worked["failures"],
+        answered: msg.answered === true,
+      };
+    }
   }
   throw new Error(`The Azure DevOps sync sent ${JSON.stringify(data)}`);
 }
 
 export class DevOpsSync {
   private child: SyncChild | null = null;
-  private timer: ReturnType<typeof setTimeout> | null = null;
-  private asking = false;
+  private restart: ReturnType<typeof setTimeout> | undefined;
+  private readonly timers: Partial<Record<Asked, ReturnType<typeof setTimeout>>> = {};
+  /** What was asked and not answered yet. */
+  private readonly asking = new Set<Asked>();
 
   /**
-   * `ask` makes each request afresh (a new CLI token, the organizations now) and throws when it can't; `synced` gets
-   * each answer, and `failed` why a sync or the process itself failed.
+   * `ask` makes each request afresh (a new CLI token, the organizations now) and throws when it can't; `synced` and
+   * `worked` get the answers, and `failed` why a request or the process itself failed, with what it was to read.
    */
   constructor(
     private readonly fork: () => SyncChild,
-    private readonly ask: () => Promise<SyncRequest>,
-    private readonly events: { synced(result: Synced): void; failed(error: string): void },
+    private readonly ask: (what: Asked) => Promise<SyncRequest>,
+    private readonly events: {
+      synced(result: Synced): void;
+      worked(result: Worked): void;
+      failed(error: string, what: readonly Asked[]): void;
+    },
   ) {}
 
   get running(): boolean {
     return this.child !== null;
   }
 
-  /** Forks the process; it syncs as soon as it is ready. Starting it again does nothing. */
+  /** Forks the process; it is asked for everything as soon as it is ready. Starting it again does nothing. */
   start(): void {
     if (this.child) return;
     let child: SyncChild;
@@ -62,7 +81,7 @@ export class DevOpsSync {
       child = this.fork();
     } catch (err) {
       // Not built, or no process to be had: said once, not tried again until the next start.
-      this.events.failed(err instanceof Error ? err.message : String(err));
+      this.events.failed(err instanceof Error ? err.message : String(err), ALL);
       return;
     }
     this.child = child;
@@ -74,56 +93,66 @@ export class DevOpsSync {
         reply = syncReplyOf(data);
       } catch (err) {
         // Ours, so this is a bug: said, and the process starts again from its exit.
-        this.events.failed(err instanceof Error ? err.message : String(err));
+        this.events.failed(err instanceof Error ? err.message : String(err), ALL);
         child.kill();
         return;
       }
-      if (reply.type === "ready") void this.sync();
-      else {
-        this.asking = false;
-        this.events.synced({ ...reply, at: new Date() });
-        this.later(() => void this.sync(), SYNC_EVERY);
+      if (reply.type === "ready") {
+        for (const what of ALL) void this.sync(what);
+        return;
+      }
+      const at = new Date();
+      if (reply.type === "synced") {
+        this.answered("sync");
+        this.events.synced({ ...reply, at });
+      } else {
+        this.answered("work");
+        this.events.worked({ ...reply, at });
       }
     });
     child.on("exit", (code) => {
       if (this.child !== child) return;
-      this.child = null;
-      this.asking = false;
-      this.events.failed(`The Azure DevOps sync stopped (exit code ${code}); it starts again in a few seconds.`);
-      this.later(() => this.start(), RESTART_AFTER);
+      this.reset();
+      this.events.failed(`The Azure DevOps sync stopped (exit code ${code}); it starts again in a few seconds.`, ALL);
+      this.restart = setTimeout(() => this.start(), RESTART_AFTER);
     });
   }
 
-  /** Syncs now, unless one is on its way. */
-  async sync(): Promise<void> {
+  /** Asks for it now, unless an answer is on its way. */
+  async sync(what: Asked): Promise<void> {
     const child = this.child;
-    if (!child || this.asking) return;
-    this.asking = true;
-    if (this.timer) clearTimeout(this.timer);
+    if (!child || this.asking.has(what)) return;
+    this.asking.add(what);
+    clearTimeout(this.timers[what]);
     try {
-      const req = await this.ask();
+      const req = await this.ask(what);
       if (this.child === child) child.postMessage(req);
     } catch (err) {
       // Stopped meanwhile (Sign out): its failure is no one's concern now.
       if (this.child !== child) return;
-      this.asking = false;
-      this.events.failed(err instanceof Error ? err.message : String(err));
-      this.later(() => void this.sync(), SYNC_EVERY);
+      this.answered(what);
+      this.events.failed(err instanceof Error ? err.message : String(err), [what]);
     }
   }
 
   /** Stops the process for good, as at Sign out or quit. */
   stop(): void {
-    if (this.timer) clearTimeout(this.timer);
-    this.timer = null;
     const child = this.child;
-    this.child = null;
-    this.asking = false;
+    this.reset();
     child?.kill();
   }
 
-  private later(fn: () => void, ms: number): void {
-    if (this.timer) clearTimeout(this.timer);
-    this.timer = setTimeout(fn, ms);
+  /** The answer, or why there is none, came: it is asked for again in a few minutes. */
+  private answered(what: Asked): void {
+    this.asking.delete(what);
+    clearTimeout(this.timers[what]);
+    this.timers[what] = setTimeout(() => void this.sync(what), SYNC_EVERY);
+  }
+
+  private reset(): void {
+    this.child = null;
+    this.asking.clear();
+    clearTimeout(this.restart);
+    for (const what of ALL) clearTimeout(this.timers[what]);
   }
 }
