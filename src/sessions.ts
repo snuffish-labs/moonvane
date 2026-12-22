@@ -81,12 +81,14 @@ export type SessionProcess = {
   kill(): boolean;
 };
 
-/** Where Claude may work, as the Azure DevOps feature knows it. */
+/** Where Claude may work and what it already read, as the Azure DevOps feature knows it. */
 export type ReadRules = {
   /** Whether a folder holds a teammate's branch, where only a read-only session may start. */
   isTeammates(cwd: string): boolean;
   /** Whether Settings lets Claude read code in the pull request's repository. */
   mayRead(pull: ReviewPull): boolean;
+  /** Claude's first read of the pull request, as a review's first message; null until the sync has made it. */
+  reviewContext(pull: ReviewPull): string | null;
 };
 
 export type SessionEvents = {
@@ -118,6 +120,8 @@ type Entry = {
   mode: PermissionMode | null;
   /** The model it starts on, until it has a Claude Code session of its own; null is the user's own. */
   model: string | null;
+  /** A review's process was given the first read; it is saved once Claude Code gives the session an id. */
+  told: boolean;
 };
 
 /** A session's `title` field: none for a blank name, which leaves the folder's. */
@@ -143,7 +147,8 @@ const FRESH: Omit<OpenSession, "cwd"> = {
   pull: null,
 };
 
-const samePull = (a: ReviewPull | undefined, b: ReviewPull) =>
+type PullId = Pick<ReviewPull, "organization" | "repositoryId" | "id">;
+const samePull = (a: PullId | undefined, b: PullId) =>
   a?.organization === b.organization && a.repositoryId === b.repositoryId && a.id === b.id;
 
 /** Whether a session may only read: it did before, or it goes on from one core marked. */
@@ -213,12 +218,24 @@ export class Sessions {
     return this.begin({ ...FRESH, cwd, mode, resume, title, model, handoff }, null);
   }
 
+  /** The listed session that reviews `pull`, unless it stopped; null without one. */
+  reviewOf(pull: PullId): string | null {
+    const open = [...this.entries.values()].find((e) => samePull(e.info.pull, pull));
+    return open && open.info.state !== "stopped" ? open.info.id : null;
+  }
+
   /**
    * Start review: the session reviewing `pull`, or a new read-only one in `cwd`, listed at once and started when
    * `checkout` has put the pull request's branch there. A stopped one starts again the same way. `ready` resolves once
-   * it runs, and rejects with why it doesn't.
+   * it runs, and rejects with why it doesn't. A new one goes on with the Claude Code session `resume`, a past review of
+   * the same pull request that History reopens.
    */
-  review(cwd: string, pull: ReviewPull, checkout: () => Promise<unknown>): { id: string; ready: Promise<void> } {
+  review(
+    cwd: string,
+    pull: ReviewPull,
+    checkout: () => Promise<unknown>,
+    resume: string | null = null,
+  ): { id: string; ready: Promise<void> } {
     const open = [...this.entries.values()].find((e) => samePull(e.info.pull, pull));
     // One that was stopped but hasn't exited yet still holds its conversation.
     if (open && (open.child || open.info.state !== "stopped")) {
@@ -226,10 +243,11 @@ export class Sessions {
       if (!open.child) open.stopping = false;
       return { id: open.info.id, ready: Promise.resolve() };
     }
-    const entry = open ?? this.register({ ...FRESH, cwd, readOnly: true, pull }, null);
+    const entry = open ?? this.register({ ...FRESH, cwd, resume, readOnly: true, pull }, null);
     const { exitCode: _code, error: _error, ...info } = entry.info;
     // The profile moved since: Claude Code keeps a conversation by its folder, so a new one starts there.
     if (info.cwd !== cwd) entry.resume = null;
+    entry.resume ??= resume;
     entry.info = { ...info, cwd, state: "starting", startedAt: Date.now() };
     entry.stopping = false;
     this.changed();
@@ -298,6 +316,7 @@ export class Sessions {
       from,
       mode,
       model,
+      told: false,
     };
     this.entries.set(id, entry);
     return entry;
@@ -315,6 +334,19 @@ export class Sessions {
   private refuse(cwd: string, readOnly: boolean): void {
     if (readOnly || !this.rules.isTeammates(cwd)) return;
     throw new Error(`${cwd} holds a teammate's pull request, so only a review that can't write starts there.`);
+  }
+
+  /**
+   * Gives each running review that has no conversation yet the first read the sync made, so Claude needn't read the
+   * pull request again. Called again as the inbox changes, for a read that came after its review started.
+   */
+  tellFirstReads(): void {
+    for (const entry of this.entries.values()) {
+      const { pull, id } = entry.info;
+      if (!pull || entry.resume !== null || entry.told) continue;
+      const text = this.rules.reviewContext(pull);
+      if (text !== null) entry.told = this.send(id, { type: "context", text });
+    }
   }
 
   /** Stops the reviews Settings no longer lets Claude read, as when code reading was turned off. */
@@ -484,6 +516,7 @@ export class Sessions {
       return Promise.reject(err);
     }
     entry.child = child;
+    entry.told = false;
     this.events.forked(id, child);
     this.changed();
     let err = "";
@@ -509,6 +542,7 @@ export class Sessions {
           clearTimeout(timer);
           entry.info = { ...entry.info, state: "running" };
           this.changed();
+          this.tellFirstReads();
           resolve();
         }),
       );

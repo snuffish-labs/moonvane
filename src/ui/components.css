@@ -91,6 +91,10 @@
   stroke-linecap: round;
   stroke-linejoin: round;
 }
+.kd-ring[data-state="error"] {
+  stroke: var(--error);
+  stroke-linecap: round;
+}
 @media (prefers-reduced-motion: no-preference) {
   .kd-ring {
     transition:

@@ -10,7 +10,7 @@ import type { PastSession } from "../../src/ipc.js";
 import type { PastPlan } from "../../src/plans.js";
 import type { SessionInfo } from "../../src/sessions.js";
 import { type BridgeData, installBridge } from "./bridge.js";
-import { cartHello, yoursHello } from "./cart.js";
+import { cartHello, endedHello, yoursHello } from "./cart.js";
 import { settingsStub } from "./settings-bridge.js";
 
 /**
@@ -563,6 +563,7 @@ const chapteredPull: InboxPull = {
         }
       : null,
 };
+
 const pullDiffs: FileDiff[] = [
   file("src/payments/PaymentRetryWorker.ts", "added", 128, 0, [
     line("context", "  const charge = await psp.charge(order)", 38, 38),
@@ -577,6 +578,61 @@ const pullDiffs: FileDiff[] = [
   file("tests/payments/retry.test.ts", "added", 61, 0),
   file("docs/payments.md", "modified", 9, 2),
 ];
+
+/** The review board: its files by chapter, and one teammate's thread. */
+const reviewData: BridgeData = {
+  past,
+  sessions,
+  waiting: [],
+  inbox: {
+    state: "synced",
+    at: new Date(now - 60_000).toISOString(),
+    // The walkthrough's tree shows the files by chapter, then folder (plan RX7).
+    pulls: [chapteredPull, ...pulls.slice(1)],
+    failures: [],
+    error: null,
+  },
+  diffs: [],
+  // The board's walkthrough ends with the Generated group (plan RX4).
+  pullDiffs: [...pullDiffs, file("package-lock.json", "modified", 214, 37)],
+  threads: [
+    {
+      id: 7,
+      status: "active",
+      path: "src/payments/PaymentRetryWorker.ts",
+      line: 41,
+      removed: false,
+      iteration: null,
+      comments: [
+        {
+          id: 1,
+          author: "Jonas B.",
+          text: "Nit: name it enqueueRetry so it reads as a side effect.",
+          published: new Date(now - 40 * 60_000).toISOString(),
+        },
+      ],
+    },
+  ],
+};
+
+/** The review session of the board's pull request, as main lists it. */
+const reviewSession: SessionInfo = {
+  id: "9",
+  cwd: "/Users/me/Library/Application Support/MoonVane/pull-clones/contoso/r-web-shop-pr-1482",
+  state: "running",
+  startedAt: now,
+  readOnly: true,
+  pull: {
+    organization: chapteredPull.organization,
+    repositoryId: chapteredPull.repositoryId,
+    repository: chapteredPull.repository,
+    source: chapteredPull.source,
+    id: chapteredPull.id,
+    title: chapteredPull.title,
+  },
+};
+
+const onePane = (id: string) => ({ kind: "pane" as const, id: `p${id}`, tabs: [id], active: id });
 
 /** The PRD-Range boards' file: !1482's webhook, with three added lines to comment on together. */
 const webhookDiffs: FileDiff[] = pullDiffs.map((f) =>
@@ -947,39 +1003,38 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
       // The rail repeats the thread's text in its card; below 960px there is no rail and the thread waits in a sheet.
       await p.getByText("Nit: name it enqueueRetry so it reads as a side effect.").first().waitFor();
     },
+    data: reviewData,
+  },
+  {
+    board: "PRD-Session",
+    keys: ["Meta+Shift+p"],
+    open: async (p) => {
+      await p.getByRole("button", { name: "Start review" }).click();
+      await p.getByText("Nit: name it enqueueRetry so it reads as a side effect.").first().waitFor();
+      await p.getByText(/^Reviewing · 0 of 5 files/).waitFor();
+    },
+    data: { ...reviewData, review: reviewSession },
+  },
+  {
+    board: "PRD-SessionSplit",
+    keys: ["Meta+4"],
+    open: async (p) => {
+      await p.getByText("Nit: name it enqueueRetry so it reads as a side effect.").first().waitFor();
+    },
     data: {
-      past,
-      sessions,
-      waiting: [],
-      inbox: {
-        state: "synced",
-        at: new Date(now - 60_000).toISOString(),
-        // The walkthrough's tree shows the files by chapter, then folder (plan RX7).
-        pulls: [chapteredPull, ...pulls.slice(1)],
-        failures: [],
-        error: null,
+      ...reviewData,
+      sessions: [...sessions, reviewSession],
+      said: {
+        "4": lastLine("/Users/me/Projects/kladler", "Drawing the four states first, then wiring app.dock.setIcon."),
       },
-      diffs: [],
-      // The board's walkthrough ends with the Generated group (plan RX4).
-      pullDiffs: [...pullDiffs, file("package-lock.json", "modified", 214, 37)],
-      threads: [
-        {
-          id: 7,
-          status: "active",
-          path: "src/payments/PaymentRetryWorker.ts",
-          line: 41,
-          removed: false,
-          iteration: null,
-          comments: [
-            {
-              id: 1,
-              author: "Jonas B.",
-              text: "Nit: name it enqueueRetry so it reads as a side effect.",
-              published: new Date(now - 40 * 60_000).toISOString(),
-            },
-          ],
-        },
-      ],
+      workspaces: sessions.map(({ id }) => ({
+        id: `w${id}`,
+        root:
+          id === "4"
+            ? { kind: "split", id: "s4", dir: "row", ratio: 0.5, a: onePane("4"), b: onePane("9") }
+            : onePane(id),
+        focus: id === "4" ? "9" : id,
+      })),
     },
   },
   {
@@ -1038,6 +1093,7 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
       await p.getByText("Chapter 2 of 3").waitFor();
     },
     data: {
+      review: reviewSession,
       past,
       sessions,
       waiting: [],
@@ -1061,6 +1117,7 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
       await p.getByText("Backoff of 1, 2, 4 minutes feels short").first().waitFor();
     },
     data: {
+      review: reviewSession,
       past,
       sessions,
       waiting: [],
@@ -1169,6 +1226,7 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
       await p.getByRole("region", { name: "Files changed" }).getByText("src/payments/retryPolicy.ts").waitFor();
     },
     data: {
+      review: reviewSession,
       past,
       sessions,
       waiting: [],
@@ -1529,6 +1587,55 @@ describe("the empty session beside its board", () => {
             <img src="${src(build)}" width="700" height="784"></figure>
         </div></body>`);
       await page.screenshot({ path: resolve(out, `CT-state-empty-${mode}.png`) });
+      await page.close();
+      expect(errors).toEqual([]);
+    },
+    60_000,
+  );
+});
+
+// These boards are the chat alone, 700 wide, Mocha beside Latte. The narrow build has no board of its own.
+describe("a turn that ended early beside its board", () => {
+  it.each(["error", "stopped"] as const)(
+    "writes CT-state-%s",
+    async (end) => {
+      const page = await browser.newPage({
+        viewport: { width: 1440, height: 900 },
+        reducedMotion: "reduce",
+        userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)",
+      });
+      const errors: string[] = [];
+      page.on("pageerror", (e) => errors.push(e.message));
+      const data: BridgeData = {
+        past,
+        sessions: cartSessions,
+        waiting: [],
+        inbox: { state: "signed-out" },
+        diffs: [],
+        said: { "1": [endedHello(now, end)] },
+      };
+      await page.addInitScript(installBridge, data);
+      await page.goto(url);
+      await page.evaluate("document.fonts.ready");
+      await page.keyboard.press("Meta+1");
+      await page.getByText(end === "error" ? "Ended with an error" : "You stopped it").waitFor();
+      const shots: Buffer[] = [];
+      for (const width of [700, 448]) {
+        await page.addStyleTag({ content: `.kd-column { flex: none; width: ${width}px; height: 784px; }` });
+        for (const mode of ["mocha", "latte"] as const) {
+          await page.emulateMedia({ colorScheme: mode === "mocha" ? "dark" : "light" });
+          shots.push(await page.locator(".kd-column").screenshot());
+        }
+      }
+      const img = (png: Buffer) => `<img src="data:image/png;base64,${png.toString("base64")}">`;
+      const row = (title: string, images: string) =>
+        `<h1 style="font-size:24px;margin:12px">${title}</h1><div style="display:flex;gap:24px">${images}</div>`;
+      const board = readFileSync(resolve(boards, `CT-state-${end}.png`));
+      const built = shots.map(img);
+      await page.setContent(`<body style="margin:0;background:#333;color:#fff;font:600 24px system-ui">
+        ${row(`MOCKUP · ${end}`, img(board))}${row("BUILD", built.slice(0, 2).join(""))}
+        ${row("BUILD, narrow", built.slice(2).join(""))}</body>`);
+      await page.screenshot({ path: resolve(out, `CT-state-${end}.png`), fullPage: true });
       await page.close();
       expect(errors).toEqual([]);
     },

@@ -1,0 +1,36 @@
+/* On top of Claude's side of a turn that ended early (DESIGN.md "Chat log"): a stop's title, an error's band. */
+.kd-ended-title {
+  margin: 0;
+  color: var(--fg);
+  font: 600 var(--text-xl) / var(--leading-xl) var(--font-ui);
+  text-wrap: balance;
+}
+/* The band reaches both edges of Claude's side. */
+.kd-ended-error {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+  margin: 0 calc(-1 * var(--space-6)) var(--space-1);
+  padding: var(--space-4) var(--space-6);
+  border-left: var(--focus-width) solid var(--error);
+  background: var(--error-surface);
+}
+.kd-ended-error > p {
+  max-width: var(--chat-text);
+  margin: 0;
+  color: var(--fg);
+  font: 400 var(--text-base) / var(--leading-base) var(--font-ui);
+}
+.kd-ended-error > .kd-ended-text {
+  font: 400 var(--text-sm) / var(--leading-sm) var(--font-mono);
+  overflow-wrap: anywhere;
+}
+
+/* A container query can't read a token, so its 540px is written out. */
+@container kd-chat (max-width: 540px) {
+  .kd-ended-error {
+    margin-inline: calc(-1 * var(--space-4));
+    padding: var(--space-3) var(--space-4);
+  }
+}

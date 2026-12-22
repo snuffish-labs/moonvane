@@ -33,7 +33,7 @@ import {
   surfacePatchChunk,
   surfaceStateDeltaChunk,
 } from "./agui-events.js";
-import type { SurfaceHistoryRecord, SurfaceRecordStatus } from "./history-store.js";
+import type { ShownSurface, SurfaceHistoryRecord, SurfaceRecordStatus } from "./history-store.js";
 
 export type SurfaceOpenInput = {
   dsl: string;
@@ -191,13 +191,21 @@ export class SurfaceBroker {
   }
 
   /** Restores prior surfaces and replies (e.g. on `--resume`) so `replaces` diffing and carry-over survive restarts. */
-  rehydrate(records: readonly Pick<SurfaceHistoryRecord, "id" | "surface" | "data" | "replyDsl">[]): void {
+  rehydrate(records: readonly ShownSurface[]): void {
     for (const rec of records) {
       this.history.set(rec.id, { surface: rec.surface, data: rec.data });
       // The reply goes to the renderer as `previousReply`, so it is parsed again from its DSL, not trusted from disk.
       const parsed = rec.replyDsl ? parseReply(rec.replyDsl) : null;
       if (parsed?.reply && parsed.diagnostics.length === 0) this.lastReplies.set(rec.id, parsed.reply);
     }
+  }
+
+  /** What each surface so far last showed and was answered, for `rehydrate` after a restart. */
+  shown(): ShownSurface[] {
+    return [...this.history].map(([id, { surface, data }]) => {
+      const reply = this.lastReplies.get(id);
+      return { id, surface, data, ...(reply ? { replyDsl: serializeReply(reply) } : {}) };
+    });
   }
 
   /**

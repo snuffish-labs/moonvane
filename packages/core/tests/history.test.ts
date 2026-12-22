@@ -66,7 +66,7 @@ describe("history.ts", () => {
         at("11:00:00", msg("user", "u2", "Thanks")),
       ]);
       expect(out.filter((m) => m.role === "user").map((m) => m.metadata?.[TURN_FLAG])).toEqual([
-        { startedAt: ms("10:00:00"), endedAt: ms("10:04:00"), end: "done" },
+        { startedAt: ms("10:00:00"), endedAt: ms("10:04:00"), end: "done", stored: true },
         undefined,
       ]);
     });
@@ -77,7 +77,12 @@ describe("history.ts", () => {
         at("10:01:00", msg("assistant", "a1", text("Looking"))),
         at("10:02:00", msg("user", "x", text("[Request interrupted by user for tool use]"))),
       ];
-      expect(turnOf(msgs)).toEqual({ startedAt: ms("10:00:00"), endedAt: ms("10:02:00"), end: "stopped" });
+      expect(turnOf(msgs)).toEqual({
+        startedAt: ms("10:00:00"),
+        endedAt: ms("10:02:00"),
+        end: "stopped",
+        stored: true,
+      });
       expect(JSON.stringify(toUIMessages(msgs))).not.toContain("interrupted");
     });
 
@@ -86,9 +91,52 @@ describe("history.ts", () => {
       (line) => {
         const broke = at("10:03:00", msg("assistant", "a1", text(line)));
         (broke.message as { model?: string }).model = "<synthetic>";
-        expect(turnOf([asked, broke])).toMatchObject({ endedAt: ms("10:03:00"), end: "error" });
+        expect(turnOf([asked, broke])).toMatchObject({ endedAt: ms("10:03:00"), end: "error", error: line });
       },
     );
+
+    it("name no error when it was a refused token, which is the session's", () => {
+      const refused = at("10:03:00", msg("assistant", "a1", text("Not logged in · Please run /login")));
+      (refused.message as { model?: string }).model = "<synthetic>";
+      expect(turnOf([asked, refused])).toMatchObject({ endedAt: ms("10:03:00"), end: "error" });
+      expect(turnOf([asked, refused])).not.toHaveProperty("error");
+    });
+
+    it("say what broke it before Claude Code went on by itself, where it happened and not as Claude's words", () => {
+      const line = "API Error: 529 overloaded_error";
+      const broke = at("10:03:00", msg("assistant", "a2", text(line)));
+      (broke.message as { model?: string }).model = "<synthetic>";
+      const msgs = [
+        asked,
+        at("10:01:00", msg("assistant", "a1", text("Looking"))),
+        broke,
+        at("10:20:00", msg("user", "n", "<task-notification>done</task-notification>")),
+        at("10:21:00", msg("assistant", "a3", text("It passed"))),
+      ];
+      const said = toUIMessages(msgs).map((m) => [
+        m.role,
+        m.parts.map((p) => (p.type === "text" ? p.content : p.type)),
+      ]);
+      expect(said).toEqual([
+        ["user", ["Fix it"]],
+        ["assistant", ["Looking"]],
+        ["system", [`An error stopped Claude before it went on: ${line}`]],
+        ["assistant", ["It passed"]],
+      ]);
+      expect(turnOf(msgs)).toMatchObject({ end: "done" });
+      expect(turnOf(msgs)).not.toHaveProperty("error");
+    });
+
+    it.each([
+      ["end_turn", true],
+      ["tool_use", undefined],
+      [null, undefined],
+    ])("say whether Claude had answered before a stop: stop_reason %s", (stop_reason, answered) => {
+      const said = at("10:01:00", msg("assistant", "a1", text("The total is right now.")));
+      (said.message as { stop_reason?: string | null }).stop_reason = stop_reason;
+      const stop = at("10:02:00", msg("user", "x", text("[Request interrupted by user]")));
+      expect((turnOf([asked, said, stop]) as TurnInfo).answered).toBe(answered);
+    });
 
     it("stay as they were when only a slash command ran afterwards", () => {
       const stopped = [
@@ -97,7 +145,7 @@ describe("history.ts", () => {
         at("11:00:00", msg("user", "c", "<command-name>/cost</command-name>")),
         at("11:00:00", msg("user", "o", "<local-command-stdout>$1</local-command-stdout>")),
       ];
-      expect(turnOf(stopped)).toEqual({ startedAt: ms("10:00:00"), endedAt: ms("10:02:00"), end: "stopped" });
+      expect(turnOf(stopped)).toMatchObject({ endedAt: ms("10:02:00"), end: "stopped" });
     });
 
     it("run on past a message sent into the turn, which is marked as one", () => {
@@ -105,7 +153,7 @@ describe("history.ts", () => {
       const last = at("10:10:00", msg("assistant", "a2", text("Both done")));
       const users = toUIMessages([asked, steered, last]).filter((m) => m.role === "user");
       expect(users.map((m) => m.metadata)).toEqual([
-        { [TURN_FLAG]: { startedAt: ms("10:00:00"), endedAt: ms("10:10:00"), end: "done" } },
+        { [TURN_FLAG]: { startedAt: ms("10:00:00"), endedAt: ms("10:10:00"), end: "done", stored: true } },
         { [STEERED_FLAG]: true },
       ]);
     });
@@ -148,7 +196,7 @@ describe("history.ts", () => {
     );
     const out = await listHistory(list);
     expect(out.map((s) => s.title)).toEqual(["New one", "Old one"]);
-    expect(out[0]).toMatchObject({ cwd: "/b", gitBranch: "main" });
+    expect(out[0]).toMatchObject({ firstPrompt: "New one", cwd: "/b", gitBranch: "main" });
     expect(out[1]).toMatchObject({ gitBranch: null });
   });
 
