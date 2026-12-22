@@ -801,22 +801,6 @@
 .kd-empty-dot {
   fill: var(--line-frame);
 }
-/* A teammate PR's picture on its Overview (DESIGN.md, "PR picture"): an empty picture's strokes, its props in accent. */
-.kd-pr-picture {
-  flex: none;
-  align-self: center;
-  width: var(--pr-picture);
-  /* The Overview's side column has a fixed width, so a narrow window leaves the main column less than the picture. */
-  max-width: 100%;
-  aspect-ratio: 2 / 1;
-}
-.kd-pr-picture-prop {
-  fill: none;
-  stroke: var(--accent);
-  stroke-width: var(--stroke-3);
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
 .kd-empty-text {
   margin: 0;
   color: var(--fg-2);
