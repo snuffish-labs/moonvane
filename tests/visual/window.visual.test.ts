@@ -1142,18 +1142,34 @@ describe("the message box in a short chat (issues 981 and 999)", () => {
     const b = await at.boundingBox();
     return (b?.y ?? 0) + (b?.height ?? 0);
   };
-  const pasteInto = (box: Locator, png: string) =>
-    box.evaluate((el, data) => {
-      const bytes = Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
-      const clipboardData = new DataTransfer();
-      clipboardData.items.add(new File([bytes], "shot.png", { type: "image/png" }));
-      el.dispatchEvent(new ClipboardEvent("paste", { clipboardData, bubbles: true, cancelable: true }));
-    }, png);
+  const right = async (at: Locator) => {
+    const b = await at.boundingBox();
+    return (b?.x ?? 0) + (b?.width ?? 0);
+  };
+  const pasteInto = (box: Locator, base64: string, type = "image/png") =>
+    box.evaluate(
+      (el, { base64, type }) => {
+        const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
+        const clipboardData = new DataTransfer();
+        clipboardData.items.add(new File([bytes], "shot", { type }));
+        el.dispatchEvent(new ClipboardEvent("paste", { clipboardData, bubbles: true, cancelable: true }));
+      },
+      { base64, type },
+    );
   /** Queued messages are down to a line each, with a whole one in sight. */
   const expectOneLine = async (queued: Locator) => {
     const first = queued.getByRole("listitem").first();
     expect((await first.boundingBox())?.height).toBeLessThan(40);
     expect(await bottom(first)).toBeLessThanOrEqual(await bottom(queued));
+  };
+  /** Send stands whole inside the box, and the box inside the chat. */
+  const expectSendInBox = async (page: Page) => {
+    const [send, frame] = await Promise.all([
+      page.getByRole("button", { name: /^Send ?↵/ }).boundingBox(),
+      page.locator(".kd-composer-frame").boundingBox(),
+    ]);
+    expect(send?.y ?? 0).toBeGreaterThan(frame?.y ?? 0);
+    expect(await bottom(page.locator(".kd-composer-frame"))).toBeLessThan(await bottom(page.locator(".kd-column")));
   };
   /** The card shows all its answers, on two rows too, and the first line of the command they are for. */
   const expectAsks = async (page: Page) => {
@@ -1249,7 +1265,16 @@ describe("the message box in a short chat (issues 981 and 999)", () => {
       });
       expect(await bottom(remove)).toBeLessThanOrEqual(await bottom(page.locator(".kd-attachments")));
       expect(await bottom(page.getByRole("button", { name: /^Send ?↵/ }))).toBeLessThan(column);
+      expect(await right(remove)).toBeLessThanOrEqual(await right(page.locator(".kd-attachments")));
+      expect((await box.boundingBox())?.width).toBeGreaterThan(60);
       if (waits !== "nothing") await expectAsks(page);
+      // Nor does saying why another one didn't go in push Send out.
+      await pasteInto(box, btoa("not a picture"), "image/tiff");
+      await page.locator(".kd-composer").getByRole("alert").waitFor();
+      await page.locator(".kd-column").screenshot({
+        path: resolve(shots, `message-box-short-error-${waits.replaceAll(" ", "-")}-${width}x${height}.png`),
+      });
+      await expectSendInBox(page);
       await page.close();
     },
   );

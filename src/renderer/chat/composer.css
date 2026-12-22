@@ -11,10 +11,11 @@
  */
 .kd-composer {
   --composer-min: calc(var(--composer-h) * var(--density));
+  --alert-min: 0px;
   display: flex;
   flex: 0 9999 auto;
   box-sizing: border-box;
-  min-height: calc-size(max-content, min(size, var(--composer-min)));
+  min-height: calc-size(max-content, min(size, var(--composer-min) + var(--alert-min)));
   flex-direction: column;
   gap: var(--space-3);
   padding: var(--space-4) var(--space-4) var(--space-4) var(--space-6);
@@ -25,6 +26,17 @@
 /* Queued messages over a box that isn't one line need their own room. */
 .kd-composer:has(> .kd-queued):not(:has(> [data-line])) {
   --composer-min: calc(var(--composer-h) * var(--density) + var(--control-md) + var(--space-6) + var(--space-3));
+}
+
+/* What didn't go through keeps a line or so and scrolls, so it never pushes Send out. */
+.kd-composer:has(> .kd-stage-alert) {
+  --alert-min: calc(var(--control-md) + var(--space-2) + var(--space-3));
+}
+.kd-composer > .kd-stage-alert {
+  flex-shrink: 9999;
+  box-sizing: border-box;
+  min-height: calc(var(--control-md) + var(--space-2));
+  overflow-y: auto;
 }
 
 /* Messages sent while Claude works. More than a few scroll, so they never push the log out of the chat. */
@@ -246,7 +258,8 @@
       --ring: calc(var(--focus-offset) + var(--focus-width));
       flex: none;
       box-sizing: border-box;
-      max-width: 40%;
+      /* One image and its × always fit. */
+      max-width: max(40%, calc(2 * var(--control-md) + var(--space-8)));
       height: calc(var(--control-md) + 2 * var(--ring));
     }
     .kd-attachment {
@@ -267,6 +280,19 @@
     }
     &:has(> .kd-queued):has(> [data-line], .kd-attachments) {
       --composer-min: calc(2 * var(--space-12) + var(--control-md) - var(--space-4));
+    }
+  }
+}
+
+/* In the narrowest chats the images are smaller still, so the text beside them keeps some words to a line. */
+@container kd-column (max-height: 480px) and (max-width: 360px) {
+  .kd-band-slot:has(.kd-band:not(.kd-phase-done)) ~ .kd-composer > .kd-composer-frame:has(> .kd-attachments) {
+    gap: var(--space-1);
+    .kd-attachment .kd-thumb > img {
+      max-width: var(--control-md);
+    }
+    .kd-composer-row > .kd-kbd {
+      display: none;
     }
   }
 }
