@@ -5,7 +5,7 @@ import { type ReactNode, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { DEFAULT_KEY_MAP, type VimKeys } from "../src/key-map.js";
 import type { PlanView } from "../src/plans.js";
-import { OPEN_SUBAGENTS } from "../src/renderer/chat/Subagents.js";
+import { OPEN_SUBAGENTS } from "../src/renderer/chat/open-subagents.js";
 import { FolderDrop } from "../src/renderer/home/FolderDrop.js";
 import { Home } from "../src/renderer/home/Home.js";
 import { TOGGLE_ZEN } from "../src/renderer/pulls/count.js";
