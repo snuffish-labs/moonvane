@@ -1,11 +1,12 @@
 // Settings › Accounts: the Claude subscription token and Azure DevOps sign-in. Main checks and keeps both; this page
 // sees who each signs in as, never a token once it is sent.
 
-import type { DevOpsState, DevOpsSyncNote, InboxRepo } from "@moonvane/azure-devops/protocol";
+import type { DevOpsState, DevOpsSyncNote, InboxRepo, Team } from "@moonvane/azure-devops/protocol";
 import { useCallback, useEffect, useState } from "react";
 import type { ClaudeAccountState } from "../../main/settings/claude-token.js";
 import type { ClaudeAccountBridge, DevOpsBridge, SettingsBridge } from "../../shared/ipc.js";
 import { Button } from "../../ui/components/Button.js";
+import { TeamList, TeamRow } from "./TeamPicker.js";
 
 const VIA = { token: "a personal access token", cli: "the Azure CLI" } as const;
 
@@ -193,13 +194,29 @@ function ClaudeAccountSection({ claude }: { claude: ClaudeAccountBridge }) {
   );
 }
 
-export function Accounts({ claude, devOps }: { claude: ClaudeAccountBridge; devOps: DevOpsBridge }) {
+/** The team followed, unless it is in an organization this sign-in doesn't reach. */
+const followedWith = (state: DevOpsState | null, team: Team | null) =>
+  state?.state === "signed-in" && team && state.account.organizations.includes(team.organization) ? team : null;
+
+export function Accounts({
+  claude,
+  devOps,
+  team,
+  follow,
+}: {
+  claude: ClaudeAccountBridge;
+  devOps: DevOpsBridge;
+  /** The team whose sprint you follow, and what follows another. */
+  team: Team | null;
+  follow: (team: Team) => Promise<void>;
+}) {
   // null while Azure DevOps is asked who the sign-in is.
   const [state, setState] = useState<DevOpsState | null>(null);
   const [organization, setOrganization] = useState("");
   const [token, setToken] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [picking, setPicking] = useState(false);
 
   const ask = useCallback(() => {
     setState(null);
@@ -222,6 +239,7 @@ export function Accounts({ claude, devOps }: { claude: ClaudeAccountBridge; devO
       .catch((err: unknown) => setError(err instanceof Error ? err.message : String(err)))
       .finally(() => setBusy(false));
   };
+  const followed = followedWith(state, team);
   const signOut = () => act(() => devOps.signOut().then(() => ({ state: "signed-out" }) as const));
 
   return (
@@ -265,6 +283,9 @@ export function Accounts({ claude, devOps }: { claude: ClaudeAccountBridge; devO
             </div>
           )}
           {state?.state === "signed-in" && <SyncRow sync={state.sync} />}
+          {state?.state === "signed-in" && (
+            <TeamRow team={followed} picking={picking} onChange={() => setPicking((open) => !open)} />
+          )}
           {state?.state === "error" && (
             <div className="kd-settings-row">
               <div className="kd-settings-text">
@@ -355,6 +376,13 @@ export function Accounts({ claude, devOps }: { claude: ClaudeAccountBridge; devO
           )}
         </div>
       </div>
+      {state?.state === "signed-in" && (
+        <TeamList
+          open={picking || !followed}
+          read={devOps.teams}
+          onFollow={(next) => follow(next).then(() => setPicking(false))}
+        />
+      )}
       {state?.state === "signed-in" && (
         <div className="kd-settings-group">
           <h2 className="kd-settings-caps">Organizations</h2>

@@ -41,6 +41,7 @@ function reviewerOf(organization: string, r: Json): Reviewer {
     ...avatarOf(organization, r),
     vote,
     required: r.isRequired === true,
+    ...(r.hasDeclined === true ? { declined: true } : {}),
   };
 }
 
@@ -82,6 +83,13 @@ function branch(ref: unknown): string {
 
 /** Azure DevOps' own id for the build policy type. */
 const BUILD_POLICY = "0609b952-1397-4640-95ec-e00a01b2c241";
+/** Its ids for the policies on votes: minimum number of reviewers, and required reviewers. */
+const VOTE_POLICIES: unknown[] = ["fa4e907d-c16b-4a4c-9dfa-4906e5d171dd", "fd2167ab-b0be-447a-8ec8-39368250530e"];
+
+function policyAbout(config: Json): Policy["about"] {
+  const type = isObject(config.type) ? config.type.id : undefined;
+  return type === BUILD_POLICY ? "build" : VOTE_POLICIES.includes(type) ? "votes" : "other";
+}
 
 /** A policy's name: a build policy's own name when it has one, else its type's, as Azure DevOps shows them. */
 function policyName(config: Json): string {
@@ -118,6 +126,7 @@ export function checksOf(evaluations: Json[]): Checks {
     list: applying.map((e) => ({
       id: typeof e.config.id === "number" ? String(e.config.id) : policyName(e.config),
       name: policyName(e.config),
+      about: policyAbout(e.config),
       state: policyState(e.status),
       blocking: e.config.isBlocking === true,
     })),
@@ -166,6 +175,8 @@ export function pullOf(organization: string, p: Json): Omit<Pull, "checks" | "st
     target: branch(p.targetRefName),
     // A pull request Azure DevOps hasn't merge-checked yet has no commit here.
     head: commitOf(head.commitId),
+    // Its other answers (not checked yet, stopped by a policy, failed) say nothing about conflicts.
+    conflicts: p.mergeStatus === "conflicts" ? true : p.mergeStatus === "succeeded" ? false : null,
     reviewers: Array.isArray(p.reviewers) ? p.reviewers.filter(isObject).map((r) => reviewerOf(organization, r)) : [],
     tags: labels.flatMap((l) => (typeof l.name === "string" && l.active !== false ? [l.name] : [])),
     url: `https://dev.azure.com/${at(organization)}/${at(projectName)}/_git/${at(repoName)}/pullrequest/${p.pullRequestId}`,

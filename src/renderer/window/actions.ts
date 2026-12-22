@@ -11,7 +11,7 @@ import { isMac, modKey, type ShortcutScope } from "../keys.js";
 import { endWords } from "../pulls/ended.js";
 import type { SessionSnapshot, SessionViews } from "../session/session-views.js";
 import { nameOf } from "./sessions.js";
-import { HISTORY, NEEDS_YOU, PULLS } from "./Window.js";
+import { DEVOPS, HISTORY, NEEDS_YOU, PULLS } from "./Window.js";
 
 /** What these need of the handoff sheet's state (main.tsx's useHandOff). */
 type HandOff = { open: object | null; start: (id: string) => unknown; edit: (file: string) => unknown };
@@ -26,6 +26,7 @@ export function scopeOf(
   pull: boolean,
 ): ShortcutScope {
   if (selected === NEEDS_YOU) return "Needs you";
+  if (selected === DEVOPS) return "DevOps";
   if (pull) return "Pull request review";
   if (session === null) return "Everywhere";
   return reviewing ? "Screen and changes" : "Session";
@@ -177,6 +178,7 @@ export function viewName(
   if (selected === null) return "Home";
   if (selected === NEEDS_YOU) return "Needs you";
   if (selected === PULLS) return "Pull requests";
+  if (selected === DEVOPS) return "DevOps";
   if (selected === HISTORY) return "History";
   return `${tab} · ${shown ? nameOf(shown) : selected}`;
 }

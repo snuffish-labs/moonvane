@@ -167,7 +167,7 @@ sending to the page, which listens with `on`.
 | `settings:changed` | push | `settings.onChange(fn)` | The settings again after each change. |
 | `settings:find` | push | `settings.onFind(fn)` | A search is waiting for the Settings page. |
 | `settings:take-find` | ask | `settings.onFind(fn)` | Takes that search. |
-| `settings:set` | ask | `settings.set`, `removeRule`, `forgetFolder`, `neverRead`, `readAgain`, `clearRepoCheckout`, `resetKeyMap` | Changes one setting; main checks each change. Settings › Vim's `leaderKey`, `hintKey` and `commandKey` rebind a key in `keys.json`, and `resetKeys` puts it back to its defaults. |
+| `settings:set` | ask | `settings.set`, `removeRule`, `forgetFolder`, `neverRead`, `readAgain`, `follow`, `clearRepoCheckout`, `resetKeyMap` | Changes one setting; main checks each change. Settings › Vim's `leaderKey`, `hintKey` and `commandKey` rebind a key in `keys.json`, and `resetKeys` puts it back to its defaults. |
 | `settings:open-keys` | ask | `settings.openKeyMap()` | Opens `keys.json` in the system's editor, writing the keys as they are first when there is no file. |
 | `settings:repos` | ask | `settings.repos()` | The inbox's repositories, for Accounts' per-repo opt out and local checkouts. |
 | `settings:pick-repo-checkout` | ask | `settings.pickRepoCheckout(key)` | Opens the system folder picker to set the local checkout folder for an Azure DevOps repository; null when canceled. |
@@ -182,3 +182,4 @@ sending to the page, which listens with `on`.
 | `devops:account` | ask | `settings.devOps.account()` | The Azure DevOps sign-in and how its last sync went. |
 | `devops:sign-in` | ask | `settings.devOps.signIn(signIn)` | Signs in with a token and its organization, or the Azure CLI. |
 | `devops:sign-out` | ask | `settings.devOps.signOut()` | Signs out. |
+| `devops:teams` | ask | `settings.devOps.teams()` | The teams whose sprint you can follow, yours first with their sprint and size. Settings window only. |

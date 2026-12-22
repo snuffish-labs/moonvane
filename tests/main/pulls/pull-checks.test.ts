@@ -29,9 +29,9 @@ const pull = {
     build: "failed",
     policies: { passed: 1, required: 2 },
     list: [
-      { id: "7", name: "Build", state: "failed", blocking: true },
-      { id: "8", name: "Reviewers", state: "passed", blocking: true },
-      { id: "9", name: "Build", state: "running", blocking: false },
+      { id: "7", name: "Build", about: "build", state: "failed", blocking: true },
+      { id: "8", name: "Reviewers", about: "votes", state: "passed", blocking: true },
+      { id: "9", name: "Build", about: "build", state: "running", blocking: false },
     ],
   },
 } as unknown as InboxPull;
@@ -57,9 +57,9 @@ describe("the checks of a branch's pull requests", () => {
           passed: 1,
           required: 2,
           list: [
-            { id: "7", name: "Build", state: "failed", blocking: true },
-            { id: "8", name: "Reviewers", state: "passed", blocking: true },
-            { id: "9", name: "Build", state: "running", blocking: false },
+            { id: "7", name: "Build", about: "build", state: "failed", blocking: true },
+            { id: "8", name: "Reviewers", about: "votes", state: "passed", blocking: true },
+            { id: "9", name: "Build", about: "build", state: "running", blocking: false },
           ],
         },
       ],

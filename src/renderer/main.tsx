@@ -41,7 +41,7 @@ import "./home/home.css";
 import "./usage/usage.css";
 import "./session-menu/session-menu.css";
 import "./handoff/handoff.css";
-import type { Inbox, InboxPull, NewComment } from "@moonvane/azure-devops/protocol";
+import type { Inbox, InboxPull, NewComment, Work } from "@moonvane/azure-devops/protocol";
 import type { PhaseNext, WrittenHandoff } from "../main/plans/handoffs.js";
 import type { PlanView } from "../main/plans/plans.js";
 import type { ReviewPull, SessionInfo } from "../main/sessions/sessions.js";
@@ -55,6 +55,7 @@ import { bridge } from "./bridge.js";
 import { PlanPane } from "./chat/PlanPane.js";
 import { PlanStrip } from "./chat/PlanStrip.js";
 import { chime } from "./chime.js";
+import { workCount, workStatus } from "./devops/groups.js";
 import { drawMarks } from "./feedback/draw.js";
 import { FolderDrop } from "./home/FolderDrop.js";
 import { Home, type HomeProps, type StartIn, useHomeDraft } from "./home/Home.js";
@@ -112,13 +113,23 @@ import {
   waitingPushes,
   workspaceRows,
 } from "./window/sessions.js";
-import { HISTORY, HOME, NEEDS_YOU, PULLS, type SessionEntry, Window, type WorkspaceEntry } from "./window/Window.js";
+import {
+  DEVOPS,
+  HISTORY,
+  HOME,
+  NEEDS_YOU,
+  PULLS,
+  type SessionEntry,
+  Window,
+  type WorkspaceEntry,
+} from "./window/Window.js";
 
 // Views and sheets the window doesn't show at first paint load on first use, so its main chunk stays small (PB5).
 const FeedbackView = lazy(async () => ({ default: (await import("./feedback/FeedbackView.js")).FeedbackView }));
 const HandoffSheet = lazy(async () => ({ default: (await import("./handoff/HandoffSheet.js")).HandoffSheet }));
 const HistoryView = lazy(async () => ({ default: (await import("./history/HistoryView.js")).HistoryView }));
 const Palette = lazy(async () => ({ default: (await import("./palette/Palette.js")).Palette }));
+const DevOpsView = lazy(async () => ({ default: (await import("./devops/DevOpsView.js")).DevOpsView }));
 const OwnPull = lazy(async () => ({ default: (await import("./pulls/OwnPull.js")).OwnPull }));
 const PullsView = lazy(async () => ({ default: (await import("./pulls/PullsView.js")).PullsView }));
 const ReviewSession = lazy(async () => ({ default: (await import("./pulls/ReviewSession.js")).ReviewSession }));
@@ -236,6 +247,16 @@ function useInbox(onError: (message: string) => void): Inbox {
   return inbox;
 }
 
+/** Your open work items in Azure DevOps, which main pushes again after each read. */
+function useWork(onError: (message: string) => void): Work {
+  const [work, setWork] = useState<Work>({ state: "syncing" });
+  useEffect(
+    () => bridge().work.onChange(setWork, (err) => onError(`Couldn't read your work items: ${err.message}`)),
+    [onError],
+  );
+  return work;
+}
+
 /** New reviewer comments on your own pull requests (plan M6, YP8), which main pushes again after each sync. */
 function useNewComments(onError: (message: string) => void): NewComment[] {
   const [comments, setComments] = useState<NewComment[]>([]);
@@ -338,7 +359,7 @@ function HomeView(
 }
 
 /** Sidebar entries that show a view of the window's own instead of a session. */
-const ownView = (id: string | null) => id === NEEDS_YOU || id === HISTORY || id === PULLS;
+const ownView = (id: string | null) => id === NEEDS_YOU || id === HISTORY || id === PULLS || id === DEVOPS;
 
 /** What the sidebar shows as selected: what the user picked while it is there, else the first row's session. */
 function useSelected(
@@ -1176,6 +1197,7 @@ function App({ views }: { views: SessionViews }) {
   const continuePast = useCallback(async (past: string) => setPicked(await bridge().history.reopen(past)), [setPicked]);
   useEffect(() => views.onContinue(continuePast), [views, continuePast]);
   const inbox = useInbox(setNotice);
+  const work = useWork(setNotice);
   const [reviewTab, setReviewTab] = useState(false);
   const setReviewing = useCallback(
     (open: boolean) => {
@@ -1461,6 +1483,8 @@ function App({ views }: { views: SessionViews }) {
       rows={rows}
       waiting={queue.waiting.length + pushes.length + comments.length}
       pulls={pullsCount(inbox)}
+      work={workCount(work)}
+      workStatus={workStatus(work)}
       pullsStatus={pullWords.status}
       pullsCrumb={pullWords.crumb}
       zen={pullWords.zen}
@@ -1554,6 +1578,20 @@ function App({ views }: { views: SessionViews }) {
               yours={yours}
             />
           </ReadAvatar>
+        </Suspense>
+      )}
+      {selected === DEVOPS && (
+        <Suspense fallback={null}>
+          <DevOpsView
+            work={work}
+            now={now}
+            onSignIn={openSettings}
+            onReadNow={() =>
+              void bridge()
+                .work.readNow()
+                .catch((err: unknown) => setNotice(`Couldn't read your work items: ${errorText(err)}`))
+            }
+          />
         </Suspense>
       )}
       {selected === HISTORY && (

@@ -328,6 +328,7 @@ describe("MainSettings", () => {
       source: "feat/x",
       target: "main",
       head: "abc",
+      conflicts: false,
       reviewers: [],
       stats: { files: 1, added: 1, removed: 0 },
       tags: [],

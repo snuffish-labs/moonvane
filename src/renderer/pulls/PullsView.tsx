@@ -1,7 +1,6 @@
 import type {
   Definitions,
   Inbox,
-  InboxGroup,
   InboxPull,
   PostComment,
   PostOutcome,
@@ -26,6 +25,7 @@ import { stepTabs } from "../tabs.js";
 import { ageOf } from "../window/sessions.js";
 import { Avatar } from "./Avatar.js";
 import type { Reviewing } from "./count.js";
+import { byNext, NEXT_GROUPS, type NextGroup, type NextPull } from "./next.js";
 import { readOpened, writeOpened } from "./opened.js";
 import { PullReview } from "./PullReview.js";
 import { syncWords } from "./sync-words.js";
@@ -33,14 +33,6 @@ import { YourPull, type YoursActions } from "./YourPull.js";
 import "./pulls.css";
 
 const mac = navigator.userAgent.includes("Macintosh");
-
-/** The inbox's groups, in the order they show, with their headings. */
-const GROUPS: { group: InboxGroup; title: string }[] = [
-  { group: "waiting", title: "Waiting on you" },
-  { group: "updated", title: "Updated since your review" },
-  { group: "reviewed", title: "You reviewed" },
-  { group: "yours", title: "Yours" },
-];
 
 /**
  * The inbox's filter tabs (board V-PRs): pull requests others asked you to review, yours, or every one. `counts` is
@@ -58,9 +50,6 @@ const FILTERS = [
   { value: "all", label: "All active", counts: null, fits: () => true },
 ] as const;
 type PullFilter = (typeof FILTERS)[number]["value"];
-
-/** A group's own tag on its rows, beside the title. */
-const GROUP_TAGS: Partial<Record<InboxGroup, string>> = { updated: "updated since your review" };
 
 /** A vote in Azure DevOps's own words. */
 const VOTES: Record<number, string> = {
@@ -119,11 +108,12 @@ const keyOf = (p: InboxPull) => `${p.organization}/${p.id}`;
 const ageSince = (iso: string, now: number) => ageOf(Math.max(0, now - Date.parse(iso)));
 
 /** The ring a row's menu header wears: waiting on you, or not. */
-const MENU_RINGS: Record<InboxGroup, RingState> = {
-  waiting: "waiting",
-  updated: "waiting",
-  reviewed: "done",
-  yours: "idle",
+const MENU_RINGS: Record<NextGroup, RingState> = {
+  review: "waiting",
+  stuck: "waiting",
+  ready: "done",
+  others: "idle",
+  drafts: "idle",
 };
 
 /** The group of board B1 for a row: what the preview's primary button and its Start review beside it do. */
@@ -138,7 +128,7 @@ function rowMenu(pull: InboxPull, picked: boolean, act: { onReview: () => void; 
 }
 
 function Row(props: {
-  pull: InboxPull;
+  entry: NextPull;
   now: number;
   picked: boolean;
   /** Waiting on you and not opened here yet. */
@@ -149,14 +139,14 @@ function Row(props: {
   onReview: () => void;
   onSelfReview: () => void;
 }) {
-  const { pull, now, picked, fresh, onFocus, onPick, onReview, onSelfReview } = props;
+  const { entry, now, picked, fresh, onFocus, onPick, onReview, onSelfReview } = props;
+  const { pull, group, reason } = entry;
   // Enter on the picked row starts its review, as the preview's Start review ↵ says.
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.key !== "Enter" || !picked || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
     e.preventDefault();
     onReview();
   };
-  const tag = GROUP_TAGS[pull.group];
   // Focus picks the row, so J/K previews as it moves; only the picked row is in the Tab order, so Tab goes straight
   // to the preview's link instead of picking every row on the way. The pointer never picks.
   return (
@@ -165,7 +155,7 @@ function Row(props: {
         className="kd-pulls-menu"
         top={{
           kind: "header",
-          ring: MENU_RINGS[pull.group],
+          ring: MENU_RINGS[group],
           name: pull.title,
           folder: `${pull.repository} !${pull.id}`,
         }}
@@ -192,15 +182,15 @@ function Row(props: {
                 </span>
               )}
               {pull.draft && <span className="kd-pulls-tag">draft</span>}
-              {tag && (
-                <span className="kd-pulls-tag" data-group={pull.group}>
-                  {tag}
-                </span>
-              )}
               <span className="kd-pulls-age">{ageSince(pull.created, now)}</span>
             </span>
             <span className="kd-pulls-line">
               <span className="kd-pulls-author">{pull.group === "yours" ? "You" : pull.author.name}</span>
+              {reason && (
+                <span className="kd-pulls-reason" data-tone={reason.tone ?? undefined}>
+                  {reason.text}
+                </span>
+              )}
               <span className="kd-pulls-meta">
                 {pull.repository} · {pull.target} ← {pull.source}
               </span>
@@ -341,11 +331,6 @@ export function sourceOf(pulls: InboxPull[]): string | null {
   return projects.length === 1 ? (projects[0] ?? null) : `${projects.length} projects`;
 }
 
-/** The pull request Review next opens: the first waiting on you, else the first updated since your review. */
-export function nextToReview(pulls: InboxPull[]): InboxPull | undefined {
-  return pulls.find((p) => p.group === "waiting") ?? pulls.find((p) => p.group === "updated");
-}
-
 /** "Azure DevOps · contoso/web · synced 2m ago", as the head's right side says it. */
 function SyncLine({ inbox, now }: { inbox: Extract<Inbox, { state: "synced" }>; now: number }) {
   const source = sourceOf(inbox.pulls);
@@ -470,7 +455,7 @@ function Head(props: {
 
 /**
  * The pull request inbox (⇧⌘P, plan M3 R3): teammates' Azure DevOps pull requests you review, and your own, by what
- * they want from you, with the picked one's reviewers beside the list.
+ * to do next (plan PL1), with the picked one's reviewers beside the list.
  */
 export function PullsView({
   inbox,
@@ -546,13 +531,14 @@ export function PullsView({
   const [asReviewer, setAsReviewer] = useState(false);
   const [filter, setFilter] = useState<PullFilter>("assigned");
   const [opened, setOpened] = useState(readOpened);
-  const all =
-    inbox.state === "synced" ? GROUPS.flatMap(({ group }) => inbox.pulls.filter((p) => p.group === group)) : [];
+  const entries = inbox.state === "synced" ? byNext(inbox.pulls, now) : [];
+  const all = entries.map((e) => e.pull);
   const fits = FILTERS.find((f) => f.value === filter)?.fits ?? (() => true);
-  const pulls = all.filter(fits);
+  const listed = entries.filter((e) => fits(e.pull));
+  const pulls = listed.map((e) => e.pull);
   const shown = pulls.find((p) => keyOf(p) === picked) ?? pulls[0];
   const reviewed = all.find((p) => keyOf(p) === reviewing);
-  const next = nextToReview(all);
+  const next = entries.find((e) => e.group === "review")?.pull;
   const open = (p: InboxPull) => {
     setPicked(keyOf(p));
     if (opened.has(keyOf(p))) return;
@@ -610,6 +596,17 @@ export function PullsView({
   // Leaving a review unmounts what had focus, and the window refocuses only when the view changes: put focus back on
   // the picked row, so J/K work again, unless the user already moved it somewhere.
   const list = useRef<HTMLDivElement>(null);
+  // A sync can move the focused row to another group, which draws it anew: put the focus back on the picked row.
+  const focused = useRef<Element | null>(null);
+  const onFocus = (p: InboxPull) => {
+    focused.current = document.activeElement;
+    setPicked(keyOf(p));
+  };
+  useEffect(() => {
+    if (!focused.current || focused.current.isConnected || document.activeElement !== document.body) return;
+    focused.current = null;
+    list.current?.querySelector<HTMLElement>("[data-view-focus]")?.focus({ preventScroll: true });
+  });
   const wasReviewing = useRef(false);
   useEffect(() => {
     const back = wasReviewing.current && reviewing === null;
@@ -676,26 +673,29 @@ export function PullsView({
           />
         )}
         {all.length > 0 && pulls.length === 0 && <p className="kd-pulls-note">None here. All active shows them all.</p>}
-        {GROUPS.map(({ group, title }) => {
-          const rows = pulls.filter((p) => p.group === group);
+        {NEXT_GROUPS.map(({ group, title }) => {
+          const rows = listed.filter((e) => e.group === group);
           if (rows.length === 0) return null;
           return (
             <section key={group} className="kd-pulls-group" aria-label={title}>
               <h2 className="kd-pulls-caps">{title}</h2>
               <ul className="kd-pulls-list">
-                {rows.map((p) => (
-                  <Row
-                    key={keyOf(p)}
-                    pull={p}
-                    now={now}
-                    picked={p === shown}
-                    fresh={p.group === "waiting" && !opened.has(keyOf(p))}
-                    onFocus={() => setPicked(keyOf(p))}
-                    onPick={() => open(p)}
-                    onReview={() => review(p)}
-                    onSelfReview={() => selfReview(p)}
-                  />
-                ))}
+                {rows.map((entry) => {
+                  const p = entry.pull;
+                  return (
+                    <Row
+                      key={keyOf(p)}
+                      entry={entry}
+                      now={now}
+                      picked={p === shown}
+                      fresh={entry.group === "review" && p.group === "waiting" && !opened.has(keyOf(p))}
+                      onFocus={() => onFocus(p)}
+                      onPick={() => open(p)}
+                      onReview={() => review(p)}
+                      onSelfReview={() => selfReview(p)}
+                    />
+                  );
+                })}
               </ul>
             </section>
           );

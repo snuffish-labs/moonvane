@@ -479,6 +479,10 @@ A token is asked about only at `dev.azure.com/<organization>`, since a token for
 A token kept without an organization is for all of them, and Settings says that those stop on 2027-01-27.
 The Settings window sends a token once and never gets one back.
 
+**Your team.** Settings › Accounts lists the teams of each organization the sign-in reaches (`sprint.ts`), read from
+main when the list opens, and keeps the one you follow as `team` in `settings.json`. It stays there at sign-out; a sign-in
+that doesn't reach its organization asks for a team again.
+
 **Sync.** The class forks the sync process once a sign-in is kept and stops it at sign-out and quit. A sign-in as
 another account stops it too, and drops the inbox, before the new sign-in is kept: a sync answer on its way belonged
 to the account before, and each operation reads the sign-in before it finds its pull request in the inbox, so it never
@@ -503,7 +507,8 @@ attachment's id only, so the token never goes to an address someone wrote.
 
 **Inbox.** The class groups each sync into waiting on you, updated, reviewed and yours (the package's `inbox.ts`).
 Azure DevOps keeps no time for a vote, so it remembers your vote and the source head in `pull-reviews.json`: a later
-head while your vote stands is "updated". A failed sync after a good one keeps the last pull requests and adds the
+head while your vote stands is "updated". The window orders them by what to do next and says why
+(`src/renderer/pulls/next.ts`). A failed sync after a good one keeps the last pull requests and adds the
 error, and a sync that ends after a sign-out is dropped.
 
 **The last list at start.** After each good sync the list is kept in `pull-list.json` (the package's `kept-inbox.ts`), and

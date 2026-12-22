@@ -308,6 +308,14 @@ A card for an `AskUserQuestion` in Needs you and the menu-bar panel. In the chat
 - A plan's row (one for all its phases) starts its name with the plan strip's 14px link icon in `--fg-2`, `--space-1` before the name, and its status line with the phase: `Phase 2/5 · Done · 1m`.
 - A review session's row starts its name with a 14px pull request icon in `--fg-2`, `--space-1` before the name. Its status line has no age and wraps to a second line rather than being cut: `Reviewing · 12 of 40 files · 3 drafts`. The third line is `repository @ branch`.
 
+### List in groups
+
+- Rows by what they need (boards *my-work* and *parts* of the [DevOps mockups](https://claude.ai/artifact/WgXd2CiYwLHHCsYAwRtj6G), `src/renderer/list/ListGroup.tsx`), `--space-6` between groups. A view names its columns once, and every heading and row stands on that grid: a 14px icon, the title, then the columns, `--space-3` apart.
+- A group's heading is caps in mono `--text-xs` weight 600 `--fg-2` with its count ("NEXT, 2"), over the titles. The first group's line also has the columns' names in `--text-sm` `--fg-2`; the others don't repeat them.
+- Its rows lie on one tile: `--surface-raised`, `--radius-3`, no border, `--line` hairlines between them. A row is 36px high, or two lines when its title wraps: the title in weight 600 with its number after it in mono `--text-xs` `--fg-2`, the cells in `--text-sm` `--fg-2`, times and numbers in mono `--text-xs` at the right.
+- Hover fills the row with `--surface-high`; focus is a `--focus-width` `--focus` outline inside its edge. The whole row opens what it names. In a list 960px wide or less, the columns a view marks as extra are left out.
+- Colour is only for what runs, waits on you or is wrong.
+
 ### Workspace row
 
 - The sidebar's `WORKSPACES` (board *Workspace · A* on the [WORKSPACE canvas](https://claude.ai/artifact/KxiXB4WQz1Cdm9H5TFCgGX), [decision 0026](docs/decisions/0026-workspaces.md)). A workspace with one session is a session row. Rows keep the order the user arranged.
@@ -451,10 +459,10 @@ A card for an `AskUserQuestion` in Needs you and the menu-bar panel. In the chat
   `--line-frame` strokes, 1.5 units wide (`--stroke-3`) with round ends. Never a letter, never the "å". It is decorative
   (`aria-hidden`): the line says what it means. It never moves, since an empty view is waiting.
 - The line is `--text-base` in `--fg-2`. The action is a secondary button with its key chip (New session, ⌘N).
-- Scenes: *calm*, the Spark over still water (Needs you with nothing waiting); *sessions*, the Spark over three idle
+- Scenes: *calm*, the Spark over still water (Needs you with nothing waiting, DevOps with nothing yours); *sessions*, the Spark over three idle
   rings (the sidebar with no sessions yet); *pulls*, two branches meeting at the Spark, their ends filled (Pull
-  requests with none open); *signed-out*, the same branches dashed with hollow ends (Pull requests before Azure
-  DevOps is signed in); *same*, old and new lines side by side and alike (Review with no changes); *back*, a circle
+  requests with none open); *signed-out*, the same branches dashed with hollow ends (Pull requests and DevOps before Azure
+  DevOps is signed in, and DevOps when the first read failed); *same*, old and new lines side by side and alike (Review with no changes); *back*, a circle
   that comes round to where it began, the Spark inside and no halo (a session that didn't start, over Start again).
 - **An empty session** (board `CT-state-empty`, `src/renderer/chat/EmptySession.tsx`) is a view of its own: a sky on `--pick-surface` that scrolls as one, its content at most `--composer` wide, inset `--space-8` (`--space-4` in a chat 540px wide or less). All its text on the sky is `--fg`.
   - The sky is drawn on a 700 × 480 grid and scales with the content. The Crescent Vane is the moon, on a `--hill-1` disc with 24 `--line-control` ticks; the message box covers its foot. Each earlier session in the folder is a `--fg` star: the newest six joined by a `--rule` `--line-control` line, the newest of all in `--accent` with a ring and its name and age in `--text-xs`, and up to twelve more loose. `--fg-3` specks are there without any session.
