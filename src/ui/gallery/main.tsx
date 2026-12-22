@@ -1258,8 +1258,6 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
           working={false}
           onStop={() => undefined}
           onRewind={() => undefined}
-          starters={[]}
-          onStarter={() => undefined}
           waiting={null}
           cards={null}
         />
