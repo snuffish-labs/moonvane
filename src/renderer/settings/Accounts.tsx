@@ -1,7 +1,14 @@
 // Settings › Accounts: the Claude subscription token and Azure DevOps sign-in. Main checks and keeps both; this page
 // sees who each signs in as, never a token once it is sent.
 
-import type { DevOpsState, DevOpsSyncNote, InboxRepo, Team } from "@moonvane/azure-devops/protocol";
+import type {
+  DevOpsState,
+  DevOpsSyncNote,
+  InboxRepo,
+  RightState,
+  Team,
+  TokenRights,
+} from "@moonvane/azure-devops/protocol";
 import { useCallback, useEffect, useState } from "react";
 import type { ClaudeAccountState } from "../../main/settings/claude-token.js";
 import type { ClaudeAccountBridge, DevOpsBridge, SettingsBridge } from "../../shared/ipc.js";
@@ -306,8 +313,8 @@ export function Accounts({
             <>
               <div className="kd-settings-row">
                 <span className="kd-settings-note">
-                  Sign in to see your teammates' pull requests. MoonVane only reads; nothing reaches Azure DevOps unless
-                  you post it.
+                  Sign in to see your work and your teammates' pull requests. MoonVane only reads; nothing reaches Azure
+                  DevOps unless you post it.
                 </span>
               </div>
               <div className="kd-settings-row">
@@ -340,8 +347,7 @@ export function Accounts({
                     Personal access token
                   </label>
                   <span className="kd-settings-note">
-                    Made for that organization, with Code (Read & write), Build (Read), Identity (Read) and Work Items
-                    (Read). Your system's keychain encrypts it.
+                    Made for that organization, with the rights below. Your system's keychain encrypts it.
                   </span>
                 </div>
                 <input
@@ -383,6 +389,7 @@ export function Accounts({
           onFollow={(next) => follow(next).then(() => setPicking(false))}
         />
       )}
+      <TokenNeeds state={state} typed={organization.trim()} />
       {state?.state === "signed-in" && (
         <div className="kd-settings-group">
           <h2 className="kd-settings-caps">Organizations</h2>
@@ -401,6 +408,64 @@ export function Accounts({
         </div>
       )}
     </>
+  );
+}
+
+const RIGHTS: [keyof TokenRights, string, string][] = [
+  ["workItems", "Your work, and items on pull requests", "Work Items (Read)"],
+  ["teams", "Projects and your teams", "Project and Team (Read)"],
+  ["builds", "Builds on pull requests", "Build (Read)"],
+  ["code", "Pull requests, and posting to them", "Code (Read & write)"],
+  ["identity", "Pull requests that ask your team", "Identity (Read)"],
+];
+
+const RIGHT_STATE: Record<RightState, string> = { has: "✓ Has it", missing: "✗ Missing", unknown: "Couldn't check" };
+
+/** What a token is for, right by right, and which of them the signed-in one has. `typed` is the organization in the form. */
+function TokenNeeds({ state, typed }: { state: DevOpsState | null; typed: string }) {
+  const signedIn = state?.state === "signed-in" ? state : null;
+  const rights = signedIn?.rights ?? null;
+  if (state?.state !== "signed-out" && !rights) return null;
+  const organization = signedIn?.account.organizations[0] ?? typed;
+  // Only reading is tried, so nothing is said about writing until a post.
+  const stateOf = (right: keyof TokenRights) => {
+    if (!rights) return "Needed";
+    return right === "code" && rights.code === "has" ? "✓ Can read" : RIGHT_STATE[rights[right]];
+  };
+  return (
+    <div className="kd-settings-group">
+      <h2 className="kd-settings-caps">What the token needs</h2>
+      <div className="kd-settings-rows">
+        <ul className="kd-settings-rights">
+          {RIGHTS.map(([right, what, name]) => (
+            <li key={right}>
+              <span className="kd-settings-label">{what}</span>
+              <code className="kd-settings-rule">{name}</code>
+              <span className="kd-settings-note" data-right={rights?.[right]}>
+                {stateOf(right)}
+              </span>
+            </li>
+          ))}
+        </ul>
+        <div className="kd-settings-row">
+          <span className="kd-settings-text kd-settings-note">
+            Signing in needs Project and Team. Without another right, that part is off and says so. Writing is checked
+            when you post.
+          </span>
+          {organization !== "" && (
+            <a
+              className="kd-button"
+              data-variant="secondary"
+              href={`https://dev.azure.com/${encodeURIComponent(organization)}/_usersSettings/tokens`}
+              target="_blank"
+              rel="noreferrer"
+            >
+              Make a token ↗
+            </a>
+          )}
+        </div>
+      </div>
+    </div>
   );
 }
 
