@@ -496,6 +496,11 @@ items never hold up pull requests. What a state means (Proposed, In progress, Re
 project's process, since teams name their states themselves, and is read again only for a state it lacks. A failed read keeps
 the last items and says why beside them, and so does one organization that fails.
 
+**One work item.** Opening an item reads it straight from main (`item.ts`), as a pull request's threads are: its text,
+discussion, tasks, pull requests and attachments, of which all but the text fail alone. Main keeps each opened item until
+sign-out, so it shows at once the next time and is then read again. A picture in its text goes through main too, by its
+attachment's id only, so the token never goes to an address someone wrote.
+
 **Inbox.** The class groups each sync into waiting on you, updated, reviewed and yours (the package's `inbox.ts`).
 Azure DevOps keeps no time for a vote, so it remembers your vote and the source head in `pull-reviews.json`: a later
 head while your vote stands is "updated". A failed sync after a good one keeps the last pull requests and adds the

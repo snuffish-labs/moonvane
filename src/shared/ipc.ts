@@ -21,6 +21,8 @@ import type {
   PushRead,
   ThreadSuggestion,
   Work,
+  WorkItemDetails,
+  WorkItemKey,
 } from "@moonvane/azure-devops/protocol";
 import type { FileDiff, HandoffOutline, Hunk, StoredSurfaceDecision } from "@moonvane/core";
 import type {
@@ -431,6 +433,7 @@ export type MoonVaneBridge = {
   settings: SettingsBridge;
   pulls: PullsBridge;
   work: WorkBridge;
+  items: ItemsBridge;
   feedback: FeedbackBridge;
 };
 
@@ -440,6 +443,16 @@ export type WorkBridge = {
   onChange(fn: (work: Work) => void, onError: (err: Error) => void): () => void;
   /** Reads them now, unless a read is on its way; `onChange` gives the answer. */
   readNow(): Promise<void>;
+};
+
+/** One work item's page in the main window (plan DO4). */
+export type ItemsBridge = {
+  /** The item as it was last read since sign-in, to show at once; null when it wasn't. */
+  known(item: WorkItemKey): Promise<WorkItemDetails | null>;
+  /** The item read now; rejects with why it couldn't be. */
+  read(item: WorkItemKey): Promise<WorkItemDetails>;
+  /** A picture in an item's text as a data URL; rejects for one that isn't an attachment in its organization. */
+  picture(organization: string, src: string): Promise<string>;
 };
 
 /** Teammates' pull requests for the main window (plan M3, R3); main answers only MoonVane's page. */

@@ -1134,9 +1134,9 @@ describe("people's pictures", () => {
   it("refuses an organization the inbox has no pull request from, and every one after a sign-out", async () => {
     const { asked, fetcher } = withPicture(png);
     const { d } = await syncedWith([pull(1)], fetcher);
-    await expect(d.avatar({ ...ANA, organization: "other" })).rejects.toThrow(/No pull request in the inbox/);
+    await expect(d.avatar({ ...ANA, organization: "other" })).rejects.toThrow(/Nothing read from Azure DevOps/);
     await d.signOut();
-    await expect(d.avatar(ANA)).rejects.toThrow(/No pull request in the inbox/);
+    await expect(d.avatar(ANA)).rejects.toThrow(/Nothing read from Azure DevOps/);
     expect(asked).toEqual([]);
   });
 
@@ -1156,6 +1156,63 @@ describe("people's pictures", () => {
     const svg = () => new Response("<svg/>", { headers: { "content-type": "image/svg+xml" } });
     const { d } = await syncedWith([pull(1)], withPicture(svg).fetcher);
     await expect(d.avatar(ANA)).rejects.toThrow("Azure DevOps sent image/svg+xml for a person's picture");
+  });
+});
+
+describe("a work item you open", () => {
+  const KEY = { organization: "shop", id: 9012 };
+  const ANA = { organization: "shop", descriptor: "aad.QW5h" };
+  const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+  const fields = {
+    "System.TeamProject": "Payments",
+    "System.WorkItemType": "Task",
+    "System.State": "Doing",
+    "System.IterationPath": "Payments",
+  };
+  const states = [{ name: "Doing", category: "InProgress" }];
+
+  /** Azure DevOps holding item 9012, whose title says how many times it was read. */
+  async function opened() {
+    let reads = 0;
+    const picture = () => new Response(PNG, { headers: { "content-type": "image/png" } });
+    const answers: [part: string, answer: () => Response][] = [
+      ["MemberAvatars", picture],
+      ["/attachments/", picture],
+      ["/shop/_apis/connectionData", () => Response.json({ authenticatedUser: { id: "me" } })],
+      ["/workitemtypes?", () => Response.json({ value: [{ name: "Task", states }] })],
+      ["/comments?", () => Response.json({ comments: [] })],
+      ["/workitems/9012?", () => Response.json({ rev: 1, fields: { ...fields, "System.Title": `Read ${++reads}` } })],
+    ];
+    const t = devOps((async (input, init) => {
+      const answer = answers.find(([part]) => String(input).includes(part))?.[1];
+      return answer ? answer() : devOpsFetch(input, init);
+    }) as typeof fetch);
+    await t.d.signIn({ kind: "token", token: "good" });
+    await t.asked();
+    return t.d;
+  }
+
+  it("is known from its last read until the next one, and forgotten at Sign out", async () => {
+    const d = await opened();
+    expect(d.knownItem(KEY)).toBeNull();
+    expect((await d.item(KEY)).title).toBe("Read 1");
+    expect(d.knownItem(KEY)?.title).toBe("Read 1");
+    const late = d.item(KEY);
+    await d.signOut();
+    expect(d.knownItem(KEY)).toBeNull();
+    // One on its way at Sign out isn't kept either.
+    await late;
+    expect(d.knownItem(KEY)).toBeNull();
+    await expect(d.item(KEY)).rejects.toThrow("not signed in");
+  });
+
+  it("brings the pictures of its people and in its text, also without a pull request in its organization", async () => {
+    const d = await opened();
+    await expect(d.avatar(ANA)).rejects.toThrow();
+    await d.item(KEY);
+    expect(await d.avatar(ANA)).toMatch(/^data:image\/png/);
+    const src = "https://dev.azure.com/shop/_apis/wit/attachments/00000000-0000-4000-8000-000000000001";
+    expect(await d.itemPicture("shop", src)).toMatch(/^data:image\/png/);
   });
 });
 

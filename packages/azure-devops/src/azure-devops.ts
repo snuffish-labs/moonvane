@@ -25,6 +25,7 @@ import { askEnd, endKey, type PullEnd, type PullEnds, readEnds, writeEnds } from
 import { type FirstRead, type FirstReadAsk, firstReadContext, firstReadOf, firstReadRequest } from "./first-read.js";
 import { FirstReads } from "./first-reads.js";
 import { type GroupedPull, groupPulls, type PullKey, readSeen, reviewedHead, writeSeen } from "./inbox.js";
+import { itemPicture, type KnownToItems, readItem, type WorkItemDetails, type WorkItemKey } from "./item.js";
 import { isLatestPush, pullIterations, pushesSince } from "./iterations.js";
 import { readable } from "./never-read.js";
 import {
@@ -81,6 +82,9 @@ import { pullThreads } from "./threads.js";
 /** The kept sign-in: `signInFile` over Electron's `safeStorage` in main. */
 type SignInStore = ReturnType<typeof signInFile>;
 
+/** What an opened item is kept by. */
+const itemAt = ({ organization, id }: WorkItemKey) => `${organization}/${id}`;
+
 /** What this needs of main's log. `error` logs and returns the message as the user sees it, with its error id. */
 type DevOpsLog = { info(text: string): void; warn(text: string): void; error(context: string, err: unknown): string };
 
@@ -126,6 +130,9 @@ export class AzureDevOps {
   /** Your open work items (plan DO2). */
   private work: Work = { state: "signed-out" };
   private readonly workListeners: ((work: Work) => void)[] = [];
+  /** The items opened since sign-in as last read, by `itemAt`, and what their reads share. */
+  private readonly items = new Map<string, WorkItemDetails>();
+  private readonly known: KnownToItems = { states: new Map(), you: new Map() };
   /** What you voted on and its head then, for the inbox's groups and the push your vote was on. */
   private readonly seenFile: string;
   /** Where MoonVane's clones of teammates' repositories and their PR worktrees live (decision 0012). */
@@ -261,6 +268,9 @@ export class AzureDevOps {
     this.me = null;
     this.syncAuth = null;
     this.avatars.clear();
+    this.items.clear();
+    this.known.states.clear();
+    this.known.you.clear();
     this.fresh = [];
     this.workThrough = new Map();
     this.nextSteps.clear();
@@ -316,6 +326,24 @@ export class AzureDevOps {
     else void this.sync.sync("work");
   }
 
+  /** A work item as it was last read, to show while it is read again; null when it wasn't yet. */
+  knownItem(key: WorkItemKey): WorkItemDetails | null {
+    return this.items.get(itemAt(key)) ?? null;
+  }
+
+  /** A work item with all its page shows, read now (plan DO4). */
+  async item(key: WorkItemKey): Promise<WorkItemDetails> {
+    const { turn } = this;
+    const item = await readItem(key, await this.auth(), this.deps.fetch, this.known);
+    if (this.turn === turn) this.items.set(itemAt(key), item);
+    return item;
+  }
+
+  /** A picture in a work item's text as a data URL; one outside the organization's attachments is refused. */
+  async itemPicture(organization: string, src: string): Promise<string> {
+    return itemPicture(organization, src, this.syncAuth ?? (await this.auth()), this.deps.fetch);
+  }
+
   /** New reviewer comments on your own pull requests, oldest first per pull request. */
   comments(): NewComment[] {
     return this.fresh;
@@ -363,11 +391,12 @@ export class AzureDevOps {
     return pullThreads(pull, auth, this.deps.fetch);
   }
 
-  /** A person's picture as a data URL, in an organization the inbox has a pull request from; why it failed is logged. */
+  /** A person's picture as a data URL, in an organization a pull request or an opened item is from; why it failed is logged. */
   async avatar(ref: ReturnType<typeof avatarRefOf>): Promise<string> {
     const { inbox, syncAuth } = this;
-    if (!syncAuth || inbox.state !== "synced" || !inbox.pulls.some((p) => p.organization === ref.organization))
-      throw new Error("No pull request in the inbox is from that person's organization");
+    const pulls = inbox.state === "synced" ? inbox.pulls : [];
+    if (!syncAuth || ![...pulls, ...this.items.values()].some((p) => p.organization === ref.organization))
+      throw new Error("Nothing read from Azure DevOps is from that person's organization");
     const at = `${ref.organization}/${ref.descriptor}`;
     const known = this.avatars.get(at);
     if (known !== undefined) return known;

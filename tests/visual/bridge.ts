@@ -306,6 +306,7 @@ export function installBridge(data: BridgeData): void {
       },
       readNow: refused,
     },
+    items: { known: async () => null, read: refused, picture: refused },
     pulls: {
       onChange: (fn) => {
         fn(inbox);
