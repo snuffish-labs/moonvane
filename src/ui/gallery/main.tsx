@@ -33,6 +33,7 @@ import { ChatColumn } from "../../renderer/chat/ChatColumn.js";
 import { ChatLog } from "../../renderer/chat/ChatLog.js";
 import { ClaudeTurn } from "../../renderer/chat/ClaudeTurn.js";
 import { Composer } from "../../renderer/chat/Composer.js";
+import { type EmptyActions, EmptyMore, EmptySky, useSessionFolder } from "../../renderer/chat/EmptySession.js";
 import { useAttachments } from "../../renderer/chat/images.js";
 import { ReplyMarkdown } from "../../renderer/chat/Markdown.js";
 import { Subagents } from "../../renderer/chat/Subagents.js";
@@ -246,6 +247,39 @@ const changes: FileDiff[] = [
   },
   { path: "assets/icon.png", status: "modified", binary: true, added: 0, removed: 0, blob: "gallery2", hunks: [] },
 ];
+
+/** An empty session with all it can show. */
+const EMPTY: EmptyActions = {
+  cwd: "/Users/me/work/shop-web",
+  read: async () => ({
+    branch: "main",
+    uncommitted: 5,
+    files: ["src/vat.ts", "src/total.ts", "src/email.tsx"],
+    earlier: 6,
+    last: {
+      sessionId: "past",
+      title: "Cart total rounding",
+      at: Date.now() - 3_600_000,
+      result: "The order total is now rounded once.",
+      end: "done",
+    },
+  }),
+  onReview: () => undefined,
+  onContinue: async () => undefined,
+};
+
+function EmptySession() {
+  const { state, error } = useSessionFolder(EMPTY.read, true, true);
+  return (
+    <div className="gallery-empty">
+      <div className="kd-column" data-empty>
+        <EmptySky cwd={EMPTY.cwd} folder={state} />
+        <GalleryComposer start="" />
+        <EmptyMore folder={state} error={error} onStarter={() => undefined} {...EMPTY} />
+      </div>
+    </div>
+  );
+}
 
 function GalleryComposer(props: { start: string; stopped?: boolean; queued?: { id: string; text: string }[] }) {
   const { start, stopped = false, queued = [] } = props;
@@ -1113,30 +1147,16 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
         <SessionNote message={output} />
         <SessionNote message={failed} />
       </div>
+      <h2 className="gallery-caps">EMPTY SESSION</h2>
+      <EmptySession />
       <h2 className="gallery-caps">CHAT LOG</h2>
       <div className="gallery-chat">
-        <ChatLog
-          messages={[]}
-          busy={false}
-          working={false}
-          onStop={() => undefined}
-          onRewind={undefined}
-          starters={[
-            ["Redesign a page", "/vc:redesign "],
-            ["Map this folder", "/vc:explain "],
-          ]}
-          onStarter={() => undefined}
-          waiting={null}
-          cards={null}
-        />
         <ChatLog
           messages={[finished, turn, command, { ...turn, id: "running", parts: turn.parts.slice(0, 4) }]}
           busy
           working
           onStop={() => undefined}
           onRewind={() => undefined}
-          starters={[]}
-          onStarter={() => undefined}
           waiting={null}
           cards={null}
         />
@@ -1240,8 +1260,6 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
           working={false}
           onStop={() => undefined}
           onRewind={() => undefined}
-          starters={[]}
-          onStarter={() => undefined}
           waiting={null}
           cards={null}
         />
@@ -1648,6 +1666,7 @@ function GalleryNativeSession() {
           <ChatColumn
             {...props}
             onReview={() => undefined}
+            empty={EMPTY}
             handoff={undefined}
             onOpenHandoff={() => undefined}
             askPhase={async () => ""}

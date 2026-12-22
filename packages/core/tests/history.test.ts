@@ -5,8 +5,10 @@ import type { SDKSessionInfo, SessionMessage } from "@anthropic-ai/claude-agent-
 import { describe, expect, it, vi } from "vitest";
 import {
   findInTranscript,
+  folderHistory,
   historyMessages,
   historyPreview,
+  historySession,
   listHistory,
   recentFolders,
   rewindPoint,
@@ -212,6 +214,17 @@ describe("history.ts", () => {
         ] as SDKSessionInfo[],
     );
     expect((await listHistory(list)).map((s) => s.cwd)).toEqual(["/u/.dotfiles", "/u/Projects/shop"]);
+  });
+
+  it("folderHistory asks for one folder's sessions without a limit, and historySession for one by its id", async () => {
+    const at = (cwd: string) => ({ sessionId: ID, summary: "Old one", cwd, lastModified: 1 }) as SDKSessionInfo;
+    const list = vi.fn(async () => [at("/a"), at("/u/.claude-mem/observer-sessions")]);
+    const one = { sessionId: ID, title: "Old one", cwd: "/a", lastModified: 1, gitBranch: null };
+    expect(await folderHistory("/a", list)).toEqual([one]);
+    expect(list).toHaveBeenCalledWith({ dir: "/a", includeWorktrees: false });
+    expect(await historySession(ID, async () => at("/a"))).toEqual(one);
+    expect(await historySession(ID, async () => at("/u/.claude-mem/observer-sessions"))).toBeNull();
+    expect(await historySession(ID, async () => undefined)).toBeNull();
   });
 
   it("sessionTitle names a live session as History will, and has none before its transcript does", async () => {

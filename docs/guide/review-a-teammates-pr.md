@@ -96,7 +96,8 @@ as *change 3 of 9*. At the last one they stop, unless **Wrap at the ends** is on
    changes drawn the same way.
 7. Press ⌘L to ask Claude about the pull request. The conversation stands beside the diffs, or in a sheet under them
    while the rail is hidden, and is still there when you come back to the review. Select code first to ask about those
-   lines. Click a `file:line` in an answer to go to that line.
+   lines. Click a `file:line` in an answer to go to that line. A comment Claude suggests shows as a draft at its line, with the
+   same keys as in step 5.
 
 The header shows how far through you are: how many files you have viewed and, when Claude split the pull request into
 chapters, about how many minutes are left in the chapters you haven't finished.

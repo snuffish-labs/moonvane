@@ -22,7 +22,13 @@ import { currentSessionContext, installStopHandlers, runInSessionContext, type S
 import { type HostPort, runPool, type SessionRunOpts, trackTabPorts } from "../pool.js";
 import { PERMISSION_MODES, type PermissionMode } from "../protocol.js";
 import { createSurfaceFeature } from "../surfaces/feature.js";
-import { appendShownBefore, appendSurfaceRecord, readShownSurfaces } from "../surfaces/history-store.js";
+import {
+  appendShownBefore,
+  appendStage,
+  appendSurfaceRecord,
+  readShownSurfaces,
+  readStage,
+} from "../surfaces/history-store.js";
 import { readSurfaceKit } from "../surfaces/kit.js";
 import { nextSession } from "../switch.js";
 import { connectHostPort, rememberedTrustOf } from "./host-port.js";
@@ -465,6 +471,13 @@ async function runSessionInner(opts: SessionRunOpts, errOut: (s: string) => void
         // Non-fatal: surface persistence must never interrupt an active session.
       }
     },
+    onStage: (sessionId, stage) => {
+      try {
+        appendStage(sessionId, stage);
+      } catch (err) {
+        hub.notice(`A resumed session won't have these surfaces: ${err instanceof Error ? err.message : String(err)}`);
+      }
+    },
   });
 
   const compact = createCompactHold((signal) => hub.cards.askCompact(signal));
@@ -539,6 +552,11 @@ async function runSessionInner(opts: SessionRunOpts, errOut: (s: string) => void
       rewind = onRewind;
     },
   });
+
+  // Just before there is a Claude Code to take an answer: earlier, one would be lost, and later, a message that waited
+  // for Claude Code would be sent with an empty stage to rewind to.
+  const from = args.fork ?? args.resume;
+  if (from) hub.reopenStage(readStage(from));
 
   await launch({
     forkOf: args.fork,

@@ -10,7 +10,7 @@ import type { PastSession } from "../../src/ipc.js";
 import type { PastPlan } from "../../src/plans.js";
 import type { SessionInfo } from "../../src/sessions.js";
 import { type BridgeData, installBridge } from "./bridge.js";
-import { cartHello, endedHello, yoursHello } from "./cart.js";
+import { cartFolder, cartHello, endedHello, yoursHello } from "./cart.js";
 import { settingsStub } from "./settings-bridge.js";
 
 /**
@@ -1565,6 +1565,54 @@ describe.each([
       const build = await page.screenshot({ path: resolve(out, "build", `${board}-${mode}.png`) });
       const render = readFileSync(resolve(boards, `${board}-${mode}.png`));
       await sideBySide(page, `${board} · ${mode}`, render, build, resolve(out, `${board}-${mode}.png`));
+      await page.close();
+      expect(errors).toEqual([]);
+    },
+    60_000,
+  );
+});
+
+// One board file holds both modes, each the chat alone at 700×784, so the build's chat takes that size.
+describe("the empty session beside its board", () => {
+  it.each([
+    ["mocha", "dark", 0],
+    ["latte", "light", 724],
+  ] as const)(
+    "writes CT-state-empty in %s",
+    async (mode, colorScheme, left) => {
+      const page = await browser.newPage({
+        viewport: { width: 1440, height: 900 },
+        colorScheme,
+        reducedMotion: "reduce",
+        userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)",
+      });
+      const errors: string[] = [];
+      page.on("pageerror", (e) => errors.push(e.message));
+      await page.addInitScript(installBridge, {
+        past,
+        sessions: cartSessions,
+        waiting: [],
+        inbox: { state: "signed-out" },
+        diffs: [],
+        said: { "1": [{ ...cartHello(now, false), messages: [] }] },
+        folder: cartFolder(now),
+      } satisfies BridgeData);
+      await page.goto(url);
+      await page.evaluate("document.fonts.ready");
+      await page.keyboard.press("Meta+1");
+      await page.getByRole("button", { name: "Continue Cart total rounding" }).waitFor();
+      await page.addStyleTag({ content: ".kd-column { flex: none; width: 700px; height: 784px; }" });
+      const build = await page.locator(".kd-column").screenshot();
+      const src = (png: Buffer) => `data:image/png;base64,${png.toString("base64")}`;
+      const render = src(readFileSync(resolve(boards, "CT-state-empty.png")));
+      await page.setContent(`<body style="margin:0;background:#333;color:#fff;font:600 16px system-ui">
+        <div style="display:flex;gap:24px">
+          <figure style="margin:0"><figcaption style="padding:12px">MOCKUP · CT-state-empty · ${mode}</figcaption>
+            <div style="width:700px;height:784px;background:url(${render}) -${left}px 0"></div></figure>
+          <figure style="margin:0"><figcaption style="padding:12px">BUILD · CT-state-empty · ${mode}</figcaption>
+            <img src="${src(build)}" width="700" height="784"></figure>
+        </div></body>`);
+      await page.screenshot({ path: resolve(out, `CT-state-empty-${mode}.png`) });
       await page.close();
       expect(errors).toEqual([]);
     },

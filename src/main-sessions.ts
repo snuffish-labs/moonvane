@@ -6,7 +6,16 @@ import type { AzureDevOps } from "@moonvane/azure-devops";
 import { claudeSources, defaultModel } from "@moonvane/core/default-model";
 import { hunkOf } from "@moonvane/core/diff";
 import { buildSdkEnv, loadToken } from "@moonvane/core/env";
-import { historyPreview, listHistory, recentFolders, SESSION_ID, searchHistory } from "@moonvane/core/history";
+import {
+  folderHistory,
+  historyMessages,
+  historyPreview,
+  historySession,
+  listHistory,
+  recentFolders,
+  SESSION_ID,
+  searchHistory,
+} from "@moonvane/core/history";
 import type { StoredSession } from "@moonvane/core/protocol";
 import { summarizeSurfaceHistory } from "@moonvane/core/surface-history";
 import { saveTemplate } from "@moonvane/core/surface-kit";
@@ -16,6 +25,7 @@ import { FIND_MAX } from "./main-settings.js";
 import type { Plans } from "./plans.js";
 import { repositoryOf } from "./repository.js";
 import type { ReviewScope, Reviews } from "./review.js";
+import { sessionFolder } from "./session-folder.js";
 import type { Sessions } from "./sessions.js";
 import type { OpenAt } from "./settings.js";
 import { setupChecks } from "./setup-checks.js";
@@ -34,6 +44,7 @@ const SESSION_RESTART = "session:restart";
 const SESSION_RENAME = "session:rename";
 const SESSION_ARCHIVE = "session:archive";
 const SESSION_DONE = "session:done";
+const SESSION_FOLDER = "session:folder";
 /** The sidebar's workspaces (plan M8). */
 const WORKSPACES_LIST = "workspaces:list";
 const WORKSPACE_MOVE = "workspace:move";
@@ -87,7 +98,7 @@ const HANDOFF_ASK = "handoff:ask";
 const RECENT_FOLDERS = 8;
 /** How long the default model's label is cached before asking Claude Code again. */
 const MODEL_LABEL_MS = 60_000;
-const SCOPES: readonly ReviewScope[] = ["turn", "review", "session", "branch"];
+const SCOPES: readonly ReviewScope[] = ["turn", "review", "session", "branch", "uncommitted"];
 
 const recordOf = (arg: unknown): Record<string, unknown> =>
   typeof arg === "object" && arg !== null ? (arg as Record<string, unknown>) : {};
@@ -235,6 +246,9 @@ export interface MainSessionsDeps<
   listHistory?: () => Promise<StoredSession[]>;
   searchHistory?: typeof searchHistory;
   historyPreview?: typeof historyPreview;
+  historyMessages?: typeof historyMessages;
+  folderHistory?: typeof folderHistory;
+  historySession?: typeof historySession;
   readDefaultModel?: () => Promise<string | null>;
   readSurfaceHistory?: typeof summarizeSurfaceHistory;
 }
@@ -290,6 +304,9 @@ export function serveSessions<
   const readHistory = deps.listHistory ?? listHistory;
   const searchPast = deps.searchHistory ?? searchHistory;
   const previewPast = deps.historyPreview ?? historyPreview;
+  const readPast = deps.historyMessages ?? historyMessages;
+  const readFolder = deps.folderHistory ?? folderHistory;
+  const findPast = deps.historySession ?? historySession;
   const readSurfaces = deps.readSurfaceHistory ?? summarizeSurfaceHistory;
 
   /**
@@ -336,7 +353,7 @@ export function serveSessions<
 
   const pastSession = async (id: unknown): Promise<StoredSession> => {
     if (typeof id !== "string" || !SESSION_ID.test(id)) throw new Error("Not a Claude Code session id");
-    const stored = (await readHistory()).find((s) => s.sessionId === id);
+    const stored = await findPast(id);
     if (!stored) throw new Error("That session is no longer in Claude Code's history");
     return stored;
   };
@@ -379,6 +396,16 @@ export function serveSessions<
   handle(SESSION_DONE, (arg) => {
     const { id, done } = parseDoneArg(arg);
     sessions.markDone(id, done);
+  });
+  handle(SESSION_FOLDER, async (id) => {
+    const sessionId = idOf(id);
+    const session = sessions.list().find((s) => s.id === sessionId);
+    if (!session) throw new Error(`No session ${sessionId}`);
+    const open = sessions.open().flatMap((s) => s.resume ?? []);
+    return sessionFolder(session.cwd, [...settings.archivedSessions(), ...open], {
+      sessions: readFolder,
+      conversation: readPast,
+    });
   });
   // Answers still in the outbox were meant, as on quitting: they reach the session before it stops.
   handle(SESSION_ARCHIVE, async (id) => {

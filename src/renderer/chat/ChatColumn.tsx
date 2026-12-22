@@ -8,12 +8,18 @@ import { PhaseDoneCard, usePhaseDone } from "../handoff/PhaseDoneCard.js";
 import type { ChatSlotProps } from "../session/types.js";
 import { ChatLog } from "./ChatLog.js";
 import { Composer } from "./Composer.js";
+import { type EmptyActions, EmptyMore, EmptySky, useSessionFolder } from "./EmptySession.js";
 import { FileLinkContext, type OpenFileHandler } from "./Markdown.js";
 import { Subagents } from "./Subagents.js";
 import { subagentCalls } from "./turn-steps.js";
 import { SurfaceTitles, surfaceTitles } from "./UserMessage.js";
 import { WaitingBand } from "./WaitingBand.js";
 import { waitsFor } from "./waiting.js";
+
+/** What your side of a turn that waits on you says; null while nothing waits. */
+function waitOf(props: ChatSlotProps, since: number | undefined) {
+  return props.busy && !props.working ? { since, what: waitsFor(props.cards[0]) } : null;
+}
 
 /**
  * MoonVane's chat column inside vc's session view (plan 0d4c2c2): the conversation with its
@@ -22,6 +28,8 @@ import { waitsFor } from "./waiting.js";
 export function ChatColumn(
   props: ChatSlotProps & {
     onReview: () => void;
+    /** What the chat shows and offers while it has no messages. */
+    empty: EmptyActions;
     handoff: HandoffLink | undefined;
     onOpenHandoff: () => void;
     /** Asks a fork of the session that wrote the handoff one question (HO3c). */
@@ -53,6 +61,10 @@ export function ChatColumn(
   // Remounting the block for each Ask phase N starts it on an empty question.
   const [asking, setAsking] = useState<number | null>(null);
   const [stageSession, setStageSession] = useState<string | null>(null);
+  const isEmpty = messages.length === 0 && !props.working;
+  const folder = useSessionFolder(props.empty.read, isEmpty && (props.live || props.stopped), props.visible);
+  // A starter goes on in the message box, so each one moves the focus there.
+  const [startersUsed, setStartersUsed] = useState(0);
   const columnRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -71,7 +83,7 @@ export function ChatColumn(
   }, [onOpenFile, resolvedSession]);
 
   return (
-    <div ref={columnRef} className="kd-column" data-waiting={oldest ? "" : undefined}>
+    <div ref={columnRef} className="kd-column" data-empty={isEmpty || undefined} data-waiting={oldest ? "" : undefined}>
       {handoff && (
         <HandoffBanner
           link={handoff}
@@ -81,6 +93,7 @@ export function ChatColumn(
           {...(props.onItsOwn ? { onStop: () => props.onStop(false), onEdit: () => props.onStop(true) } : {})}
         />
       )}
+      {isEmpty && <EmptySky cwd={props.empty.cwd} folder={folder.state} />}
       <FileLinkContext.Provider value={handleOpenFile}>
         <SurfaceTitles.Provider value={titles}>
           <Subagents slot={props.subagents} cards={props.cards} calls={agentCalls}>
@@ -90,9 +103,7 @@ export function ChatColumn(
               working={props.working}
               onStop={stop}
               onRewind={props.rewind}
-              starters={props.starters}
-              onStarter={props.setDraft}
-              waiting={busy && !props.working ? { since, what: waitsFor(oldest) } : null}
+              waiting={waitOf(props, since)}
               cards={props.inlineSurfaces}
             />
           </Subagents>
@@ -150,8 +161,20 @@ export function ChatColumn(
         onAttach={props.attach}
         onRemoveAttachment={props.removeAttachment}
         onReplaceAttachment={props.replaceAttachment}
-        focusSignal={props.focusSignal}
+        focusSignal={props.focusSignal + startersUsed}
       />
+      {isEmpty && (
+        <EmptyMore
+          folder={folder.state}
+          error={folder.error}
+          onStarter={(text) => {
+            props.setDraft(text);
+            setStartersUsed((n) => n + 1);
+          }}
+          onReview={props.empty.onReview}
+          onContinue={props.empty.onContinue}
+        />
+      )}
     </div>
   );
 }

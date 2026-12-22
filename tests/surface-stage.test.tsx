@@ -155,7 +155,7 @@ describe("SurfaceStore", () => {
 describe("SurfaceStore state snapshot and pinning", () => {
   const surface = (id: string, slot: string, openedAt: number, data: Record<string, unknown> = {}) =>
     makeItem(`surface "${id}" title="${id}" slot=${slot} wait=false { text "${id}" }`, data, openedAt);
-  const storeWith = (...items: ReturnType<typeof surface>[]) => {
+  const storeWith = (...items: (Omit<ReturnType<typeof surface>, "asker"> & { asker: object })[]) => {
     const store = new SurfaceStore();
     store.applyChunk({ type: "CUSTOM", name: SURFACE_EVENTS.SNAPSHOT, value: { surfaces: items }, timestamp: 1 });
     return store;
@@ -196,9 +196,17 @@ describe("SurfaceStore state snapshot and pinning", () => {
     expect(store.getSnapshot().activeId).toBe("ask");
   });
 
+  it("comes back from a reload on Claude's newest answer, not a subagent's newer surface", () => {
+    const side = { ...surface("side", "stage", 3), asker: { kind: "subagent" as const, id: "t1" } };
+    expect(storeWith(surface("a", "stage", 1), surface("b", "stage", 2), side).getSnapshot().activeId).toBe("b");
+    expect(storeWith(side).getSnapshot().activeId).toBe("side");
+  });
+
   it("moves a surface to the pinned dock and back, but never an inline one", () => {
     const store = storeWith(surface("a", "stage", 1), surface("b", "stage", 2), surface("c", "inline", 3));
-    expect(store.getSnapshot().activeId).toBe("a");
+    // A stage that comes back, as after a reload, starts on the newest.
+    expect(store.getSnapshot().activeId).toBe("b");
+    store.select("a");
 
     store.pin("a");
     expect(store.getSnapshot()).toMatchObject({ activeId: "b", activePinnedId: "a" });
@@ -349,6 +357,7 @@ describe("SurfaceStage, InlineSurfaceList, and the session view", () => {
         client,
         (props) => (
           <ChatColumn
+            empty={{ cwd: "/r", read: () => new Promise(() => {}), onReview: vi.fn(), onContinue: vi.fn() }}
             {...props}
             onReview={() => undefined}
             handoff={undefined}

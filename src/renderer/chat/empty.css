@@ -1,0 +1,288 @@
+/* An empty session as a sky (DESIGN.md "Empty state"): the whole chat on your colour, scrolling as one. */
+.kd-column[data-empty] {
+  overflow-y: auto;
+  background: var(--pick-surface);
+  color: var(--fg);
+}
+.kd-column[data-empty] > * {
+  flex: none;
+}
+.kd-sky,
+.kd-column[data-empty] > .kd-band-slot,
+.kd-column[data-empty] > .kd-composer,
+.kd-empty-more {
+  box-sizing: border-box;
+  width: min(100%, calc(var(--composer) + 2 * var(--space-8)));
+  margin: 0 auto;
+  padding: 0 var(--space-8);
+}
+
+/* The drawing keeps its shape and hangs behind the words; the message box covers the moon's foot. */
+.kd-sky {
+  position: relative;
+}
+.kd-sky-picture {
+  position: absolute;
+  inset: 0 0 auto;
+  width: 100%;
+  aspect-ratio: 700 / 480;
+  pointer-events: none;
+}
+.kd-sky-dust {
+  fill: var(--fg-3);
+}
+.kd-sky-star {
+  fill: var(--fg);
+}
+.kd-sky-newest {
+  fill: var(--accent);
+}
+.kd-sky-disc {
+  fill: var(--hill-1);
+}
+.kd-sky-line,
+.kd-sky-tick,
+.kd-sky-ring {
+  fill: none;
+  stroke: var(--line-control);
+  stroke-width: var(--rule);
+}
+.kd-sky-tick,
+.kd-sky-ring {
+  stroke-width: var(--stroke-3);
+}
+.kd-sky-ring {
+  stroke: var(--accent);
+}
+/* Percent padding follows the sky's width, as the drawing does: its foot is where the newest star's name stands. */
+.kd-sky-name {
+  position: absolute;
+  top: 0;
+  right: 42%;
+  left: 35%;
+  padding-top: 8%;
+}
+.kd-sky-name > p {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  gap: var(--space-1);
+  max-width: 100%;
+  margin: 0;
+  font: 400 var(--text-xs) / var(--leading-xs) var(--font-ui);
+  white-space: nowrap;
+}
+.kd-sky-name strong {
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+}
+/* The words end where the moon starts, however long the folder's name. */
+.kd-sky-question {
+  position: relative;
+  max-width: 58%;
+  margin: 0;
+  padding-top: 28%;
+  font: 700 var(--text-lead) / var(--leading-lead) var(--font-ui);
+  letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
+}
+/* The folder's name breaks only when it is longer than a line of its own. */
+.kd-sky-question > span {
+  display: inline-block;
+  max-width: 100%;
+}
+.kd-sky-path {
+  position: relative;
+  max-width: 58%;
+  margin: var(--space-1) 0 var(--space-4);
+  font: 400 var(--text-xs) / var(--leading-base) var(--font-mono);
+  overflow-wrap: anywhere;
+}
+
+/* What waits on you before the first message; the sky scrolls as one, so the band doesn't on its own. */
+.kd-column[data-empty] > .kd-band-slot {
+  position: relative;
+  max-height: none;
+  overflow: visible;
+}
+.kd-column[data-empty] .kd-band {
+  margin-bottom: var(--space-4);
+  border-radius: var(--radius-2);
+}
+
+/* The log is empty but for a surface Claude draws before the first message. */
+.kd-column[data-empty] > .kd-chat {
+  position: relative;
+  container: none;
+  overflow: visible;
+}
+.kd-column[data-empty] .kd-turn-tail {
+  display: block;
+  width: min(100%, calc(var(--composer) + 2 * var(--space-8)));
+  box-sizing: border-box;
+  margin: 0 auto;
+  padding: 0 var(--space-8);
+}
+.kd-column[data-empty] .kd-turn-claude {
+  padding: 0;
+  background: none;
+}
+.kd-column[data-empty] .kd-turn-claude:not(:empty) {
+  padding-bottom: var(--space-4);
+}
+
+.kd-column[data-empty] > .kd-composer {
+  position: relative;
+  background: none;
+}
+.kd-column[data-empty] .kd-composer-frame:not([data-line]) .kd-composer-box {
+  min-height: var(--space-12);
+}
+/* Nothing sent yet, so there is no earlier message to bring back. */
+.kd-column[data-empty] .kd-composer-hint-wide {
+  display: none;
+}
+
+.kd-empty-more {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding-block: var(--space-4) var(--space-6);
+}
+.kd-starters {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+.kd-starter {
+  display: flex;
+  flex-direction: column;
+  padding: var(--space-4);
+  border: 0;
+  border-radius: var(--radius-2);
+  background: var(--surface-raised);
+  color: var(--fg-2);
+  font: 400 var(--text-sm) / var(--leading-base) var(--font-ui);
+  text-align: left;
+  cursor: pointer;
+}
+.kd-starter:hover {
+  background: var(--surface-high);
+}
+.kd-starter:focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: var(--focus-offset);
+}
+.kd-starter > svg {
+  flex: none;
+  margin-bottom: var(--space-3);
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: var(--stroke-3);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.kd-starter-break {
+  stroke: var(--error);
+}
+.kd-starter > strong {
+  color: var(--fg);
+  font-size: var(--text-base);
+  font-weight: 600;
+}
+
+.kd-empty-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.kd-empty-rows > li {
+  display: grid;
+  grid-template-columns: var(--ring-lg) minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: var(--space-3);
+  padding: var(--space-2) 0;
+  border-top: var(--rule) solid var(--line-frame);
+  font: 400 var(--text-sm) / var(--leading-base) var(--font-ui);
+}
+.kd-empty-row-mark {
+  display: flex;
+  grid-row: span 2;
+  justify-content: center;
+  font: 600 var(--text-base) / var(--leading-base) var(--font-mono);
+}
+.kd-empty-rows strong {
+  overflow: hidden;
+  font-size: var(--text-base);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.kd-empty-rows .kd-button {
+  grid-row: 1 / span 2;
+  grid-column: 3;
+}
+.kd-empty-row-detail {
+  display: flex;
+  grid-column: 2;
+  gap: var(--space-1);
+  white-space: nowrap;
+}
+.kd-empty-row-words {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.kd-empty-error {
+  grid-column: 2 / -1;
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-1);
+  background: var(--error-surface);
+  color: var(--error);
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+
+/* The ground stands at the chat's foot, and under the rows when the chat is too short for both. */
+.kd-ground {
+  display: block;
+  width: 100%;
+  height: calc(2 * var(--space-16));
+  margin-top: auto;
+}
+.kd-ground-far {
+  fill: var(--hill-1);
+}
+.kd-ground-near {
+  fill: var(--hill-2);
+}
+.kd-ground-front {
+  fill: var(--surface-raised);
+}
+
+/* A container query can't read a token, so its 540px is written out, as in turn.css. */
+@container kd-column (max-width: 540px) {
+  .kd-sky,
+  .kd-column[data-empty] .kd-turn-tail,
+  .kd-column[data-empty] > .kd-band-slot,
+  .kd-column[data-empty] > .kd-composer,
+  .kd-empty-more {
+    padding-inline: var(--space-4);
+  }
+  .kd-starters {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .kd-starter {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    column-gap: var(--space-3);
+    padding: var(--space-3);
+  }
+  .kd-starter > svg {
+    grid-row: span 2;
+    margin: 0;
+  }
+}

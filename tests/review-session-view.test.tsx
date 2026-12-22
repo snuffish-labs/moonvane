@@ -2,6 +2,7 @@
 import { EventEmitter } from "node:events";
 import type { Inbox, InboxPull } from "@moonvane/azure-devops/protocol";
 import { connectTab, type FileDiff, SessionHub } from "@moonvane/core";
+import { SUGGEST_COMMENT_TOOL } from "@moonvane/core/protocol";
 import type { UIMessage } from "@tanstack/ai";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { type ComponentProps, useState } from "react";
@@ -20,6 +21,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+const HEAD = "a".repeat(40);
 const pull = (id: number): InboxPull => ({
   organization: "contoso",
   project: "Shop",
@@ -33,7 +35,7 @@ const pull = (id: number): InboxPull => ({
   draft: false,
   source: `feature/${id}`,
   target: "main",
-  head: "abc",
+  head: HEAD,
   reviewers: [],
   stats: { files: 1, added: 1, removed: 0 },
   tags: [],
@@ -386,6 +388,93 @@ describe("Ask Claude in a review session", () => {
     expect(chat().queryByRole("button", { name: "Stop" })).toBeNull();
     expect(chat().getByText("Not sent: Claude isn't running")).toBeTruthy();
     expect(chat().getByRole<HTMLButtonElement>("button", { name: "Send now" }).disabled).toBe(true);
+  });
+
+  const suggests = (toolCallId: string, input: object, result: object) => [
+    { type: "TOOL_CALL_START", toolCallId, toolCallName: SUGGEST_COMMENT_TOOL },
+    { type: "TOOL_CALL_END", toolCallId, input },
+    { type: "TOOL_CALL_RESULT", toolCallId, messageId: `r-${toolCallId}`, ...result },
+  ];
+
+  const made = { content: `A draft for the reviewer at package.json:2, commit ${HEAD}. It isn't posted.` };
+
+  it("keeps a suggestion from before a push above the files, and a draft made of it out of Post", async () => {
+    const { claude, starts, say, ends } = running();
+    await open({ claude, inbox: synced([{ ...pull(1), head: "b".repeat(40) }]) });
+    ask("Worth a comment?");
+    starts();
+    say(...suggests("s1", { path: "package.json", line: 2, text: "Is this name free?" }, made));
+    ends();
+    const above = within(screen.getByRole("region", { name: "Claude's other suggestions" }));
+    expect(above.getByText(/suggested before the latest push/)).toBeTruthy();
+    fireEvent.click(above.getByRole("button", { name: /^Add to my review/ }));
+    expect(screen.getByText(/written before the latest push/)).toBeTruthy();
+    // Finish review counts what it would post.
+    expect(screen.getByRole("button", { name: /^Finish review/ }).textContent).not.toMatch(/1/);
+  });
+
+  it("shows a suggestion on a file the pull request doesn't change only in the conversation, in words", async () => {
+    const { claude, starts, say, ends } = running();
+    await open({ claude });
+    ask("Worth a comment?");
+    starts();
+    say(...suggests("s1", { path: "src/caller.ts", line: 2, text: "Handle null here?" }, made));
+    ends();
+    expect(chat().getByText(/a file this pull request doesn't change: Handle null here\?/)).toBeTruthy();
+    expect(screen.queryByRole("region", { name: /^Claude's suggestion/ })).toBeNull();
+  });
+
+  it("doesn't bring back a suggestion the first read made too, once handled, after a push", async () => {
+    const comment = { path: "package.json", line: 2, text: "Is this name free?" };
+    const read = { summary: "", order: [], comments: [comment], chapters: null, signals: null, scene: null, props: [] };
+    const { claude, starts, say, ends } = running();
+    const view = await open({ claude, inbox: synced([{ ...pull(1), firstRead: { state: "read", read } }]) });
+    ask("Worth a comment?");
+    starts();
+    say(...suggests("s1", comment, made));
+    ends();
+    const [only, ...more] = screen.getAllByRole("region", { name: "Claude's suggestion on line 2" });
+    expect(more).toEqual([]);
+    act(() => only?.focus());
+    fireEvent.keyDown(only as Element, { key: "x" });
+    view.rerender(<Box {...base(1)} claude={claude} inbox={synced([{ ...pull(1), head: "b".repeat(40) }])} />);
+    await act(async () => undefined);
+    expect(screen.queryByRole("region", { name: /^Claude's suggestion/ })).toBeNull();
+  });
+
+  it("shows a comment Claude suggests as a draft at its line, which only A adds to your review", async () => {
+    const post = vi.fn(() => Promise.reject(new Error("No post")));
+    const { claude, starts, say, writes, ends, kept } = running();
+    const view = await open({ claude, post });
+    ask("Worth a comment?");
+    starts();
+    say(...suggests("s1", { path: "package.json", line: 2, text: "Is this name free?" }, made));
+    // One the tool refused is no suggestion.
+    say(
+      ...suggests(
+        "s2",
+        { path: "package.json", line: 9, text: "Nowhere." },
+        { content: "No line 9", state: "output-error" },
+      ),
+    );
+    writes("Yes.");
+    ends();
+    const file = within(screen.getByRole("article", { name: "package.json" }));
+    const draft = file.getByRole("region", { name: "Claude's suggestion on line 2" });
+    expect(screen.queryByRole("region", { name: "Claude's suggestion on line 9" })).toBeNull();
+    expect(chat().getByRole("button", { name: "Open package.json line 2 in Files" })).toBeTruthy();
+    expect(screen.getByText("Your review: 0 comments drafted")).toBeTruthy();
+    draft.focus();
+    fireEvent.keyDown(draft, { key: "a" });
+    expect(screen.getByText("Your review: 1 comment drafted")).toBeTruthy();
+    expect(post).not.toHaveBeenCalled();
+    view.unmount();
+
+    // Brought back, also after a push, what you handled stays handled.
+    const pushed = { ...pull(1), head: "def" };
+    await open({ claude: running(kept()).claude, inbox: synced([pushed]) });
+    expect(chat().getByText("Worth a comment?")).toBeTruthy();
+    expect(screen.queryByRole("region", { name: /^Claude's suggestion/ })).toBeNull();
   });
 
   it("moves to a sheet with what you typed when ⌘\\ hides the rail, and Esc closes it", async () => {

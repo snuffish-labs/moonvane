@@ -42,6 +42,9 @@ const asking = {
 
 const approval = { id: "a", kind: "approval" as const, tool: "Edit", detail: "src/app.ts", rule: null };
 
+/** What the window gives an empty session; these chats have messages, so nothing reads the folder. */
+const empty = { cwd: "/r", read: vi.fn(), onReview: vi.fn(), onContinue: vi.fn() };
+
 function column(
   props: Partial<
     ChatSlotProps & {
@@ -82,6 +85,7 @@ function column(
       queued={[]}
       sendQueuedNow={vi.fn()}
       live={true}
+      visible
       stopped={false}
       draft="next"
       rewind={undefined}
@@ -89,7 +93,6 @@ function column(
       history={[]}
       attachments={[]}
       focusSignal={0}
-      starters={[]}
       cards={[
         { id: "t", kind: "trust", cwd: "/r", settings: { files: [], hooks: [], mcpServers: [], unreadable: [] } },
         approval,
@@ -100,6 +103,7 @@ function column(
         },
       ]}
       subagents={{ list: [agent], stop: vi.fn(), note: vi.fn(), noteSent: null, overlay: (c) => c }}
+      empty={empty}
       handoff={undefined}
       {...handlers}
       {...props}
@@ -333,6 +337,7 @@ describe("ChatColumn", () => {
             queued={[]}
             sendQueuedNow={vi.fn()}
             live={true}
+            visible
             stopped={false}
             draft=""
             rewind={undefined}
@@ -340,7 +345,6 @@ describe("ChatColumn", () => {
             history={[]}
             attachments={[]}
             focusSignal={0}
-            starters={[]}
             cards={[]}
             subagents={{ list: [], stop: vi.fn(), note: vi.fn(), noteSent: null, overlay: (c) => c }}
             handoff={undefined}
@@ -352,6 +356,7 @@ describe("ChatColumn", () => {
             replaceAttachment={vi.fn()}
             answer={vi.fn()}
             onReview={vi.fn()}
+            empty={empty}
             onOpenHandoff={vi.fn()}
             askPhase={vi.fn()}
             onWriteHandoff={vi.fn()}

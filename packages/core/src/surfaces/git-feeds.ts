@@ -67,7 +67,7 @@ export async function gitStatus(cwd: string): Promise<GitStatus> {
 export type GitDiffStat = { files: number; added: number; removed: number };
 
 /** The last commit, or git's empty tree before the first one. Rejects in a folder without git. */
-async function lastCommit(cwd: string): Promise<string> {
+export async function lastCommit(cwd: string): Promise<string> {
   await git(cwd, ["rev-parse", "--git-dir"]);
   const id = await git(cwd, ["rev-parse", "--verify", "-q", "HEAD"]).catch(() =>
     git(cwd, ["hash-object", "-t", "tree", "--stdin"], undefined, ""),

@@ -124,10 +124,12 @@ closing quits.
 **Resuming.** Each host tells main which Claude Code session it runs. A restart forks the host with
 `--resume <id>`, so the conversation goes on, after a crash too, and the window reconnects by itself.
 
-**Read-only sessions.** Started with `--read-only`, a session has Read, Grep and Glob only, for a teammate's branch
+**Read-only sessions.** Started with `--read-only`, a session has Read, Grep and Glob, for a teammate's branch
 ([decision 0050](decisions/0050-review-is-a-read-only-session.md)). `buildOptions` in core's `agent.ts` then leaves out
-the folder's and the user's settings, every MCP server, MoonVane's own feature and `canUseTool`, so a call it may not
-make is refused, never asked. `SessionHub` refuses `set-mode` and `bash` with the reason, and the host skips the trust
+the folder's and the user's settings, every other MCP server, MoonVane's own feature and `canUseTool`, so a call it may not
+make is refused, never asked. The one tool of MoonVane's it keeps is `suggest_comment` (core's `suggest-comment.ts`,
+[decision 0052](decisions/0052-a-review-can-suggest-a-comment.md)): it checks the line and answers, and the window shows
+the calls in the conversation as drafts (`useAskedComments`). `SessionHub` refuses `set-mode` and `bash` with the reason, and the host skips the trust
 card. The host marks the Claude Code session in `~/.moonvane/read-only/` before it tells main the id, and a `--resume` or
 `--fork` of a marked session is read-only without the flag. A session that ended before it had an id has no mark, so
 `Sessions` keeps "read-only" itself, saves it in `open-sessions.json` and passes the flag on every start.
@@ -225,7 +227,9 @@ main sends that list before it answers the start, but a busy machine can deliver
 surfaces open beside the chat in `SurfaceStage`, and are Claude's default for any answer that can be shown
 ([decision 0051](decisions/0051-show-answers-by-default.md)); inline surfaces anchor inside `ChatLog` and collapse into expandable
 answered pills once resolved. `SessionHub` appends surface snapshots and outcomes to
-`~/.moonvane/surfaces/<sessionId>.jsonl` so reopening a session or inspecting History replays past surfaces natively. A
+`~/.moonvane/surfaces/<sessionId>.jsonl` so inspecting History replays past surfaces natively, and a resumed session
+opens those that were open when it ended, as they last were. One that waited no longer blocks Claude; your answer goes
+as a message. A
 surface can name feeds, such as `git.status`, that the session host reads on a timer and pushes into its data without a
 turn for Claude ([decision 0045](decisions/0045-surface-feeds.md)). For `azdo.prChecks` it asks main, which answers from
 the PR inbox. `process.task` shows the background tasks Claude Code reports to the session host.
@@ -320,6 +324,7 @@ restart, and a snapshot as each turn starts (the host posts `turn`):
 | Since my review | The last Approve or Request changes |
 | Whole session | The session's first snapshot |
 | Branch vs main | The merge base with `origin/HEAD`, `main` or `master` |
+| Not committed | The last commit, or nothing before the first one; the whole repository, as `git status` counts |
 
 Revert hunk runs `git apply --reverse` for that one hunk on the files, not the index, and fails when the file no
 longer matches. A folder outside git fails only the diff, with git's own message. The git calls are core's
@@ -560,8 +565,8 @@ plans and handoffs, the read-only host, the review's git diffs (`diff.ts`), the 
 `session-store.ts`, `last-session.ts`, `shell-quote.ts`, `tabs.ts`). `packages/dsl` (`@moonvane/dsl`) defines the
 indentation-based surface DSL parser, typed AST, schema validator, patch engine and reply serializer shared by the host
 and renderer. Main and `@moonvane/azure-devops` import core's lean subpaths (`cwd`, `default-model`, `diff`, `env`,
-`handoff`, `history`, `host-ask`, `json-file`, `last-session`, `lifecycle`, `lock`, `plan`, `process`, `protocol`,
-`read-only`, `session-store`, `shell-quote`, `tabs`) so callers never pull the Agent SDK at launch. At run time both
+`git-feeds`, `handoff`, `history`, `host-ask`, `json-file`, `last-session`, `lifecycle`, `lock`, `plan`, `process`,
+`protocol`, `read-only`, `session-store`, `shell-quote`, `tabs`) so callers never pull the Agent SDK at launch. At run time both
 packages load from their built `dist` (`npm run core:build`, part of `npm run build`).
 
 A feature (`packages/core/src/feature.ts`) gives a session in-process MCP servers, SDK hooks, a prompt to append and a

@@ -933,6 +933,8 @@ function App({ views }: { views: SessionViews }) {
     bridge()
       .history.reopen(id)
       .then(setPicked, (err: unknown) => setNotice(`Couldn't reopen the session: ${errorText(err)}`));
+  // An empty session's Continue: it shows a refusal beside the button.
+  useEffect(() => views.onContinue(async (past) => setPicked(await bridge().history.reopen(past))), [views, setPicked]);
   const inbox = useInbox(setNotice);
   const [reviewTab, setReviewing] = useState(false);
   // The pull request open in Pull requests' review, for the breadcrumb and the status bar.
@@ -941,15 +943,15 @@ function App({ views }: { views: SessionViews }) {
   const { pullShown, openReview, pullWords, reviewing, review } = pullState;
   // The row Esc goes back to in Pull requests, from a review session.
   const [pullRow, setPullRow] = useState<string | null>(null);
-  // The session that asked for its Review tab, on This turn or at a file, until that view has switched.
+  // The session that asked for its Review tab, and at what, until that view has switched.
   const [askReview, setAskReview] = useState<AskReview>(null);
   const askShown = useCallback(() => setAskReview(null), []);
   useEffect(
     () =>
-      views.onReview((id, path) => {
+      views.onReview((id, ask) => {
         setPicked(id);
         setReviewing(true);
-        setAskReview({ id, ask: path === undefined ? "turn" : { path } });
+        setAskReview({ id, ask });
       }),
     [views, setPicked],
   );

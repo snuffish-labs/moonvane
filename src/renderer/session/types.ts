@@ -22,6 +22,8 @@ export interface ChatSlotProps {
   busy: boolean;
   working: boolean;
   live: boolean;
+  /** The session is the shown one: not behind Review or another session, nor in a quiet pane. */
+  visible: boolean;
   /** The session has ended. */
   stopped: boolean;
   draft: string;
@@ -40,7 +42,6 @@ export interface ChatSlotProps {
   removeAttachment: (id: string) => void;
   replaceAttachment: (id: string, file: File) => void;
   focusSignal: number;
-  starters: [string, string][];
   cards: readonly Card[];
   answer: (id: string, answer: CardAnswer) => void;
   subagents: SubagentSlot;

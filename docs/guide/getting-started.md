@@ -55,6 +55,10 @@ Each check should show a tick:
 If the folder has its own hooks, MCP servers or project settings, MoonVane shows what trusting it would load first.
 Read it, then press **Trust and load** (⌘↵) or **User settings only**.
 
+A session started without a first message, as from the New session sheet, opens on a sky that asks what's next in the
+folder. Press one of the three starters to fill the message box, **Continue** to go on with the folder's last session, or
+**Review** to see the files you haven't committed. The last two show only when there is something to go on with.
+
 A row for the session appears under `WORKSPACES` in the sidebar, and its chat opens across the window. Claude shows what
 can be shown, such as a list, a comparison or a diagram, as a surface: the stage opens beside the chat, which keeps the
 takeaway. **Hide stage** closes it, and **Show stage** over the chat opens it

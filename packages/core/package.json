@@ -25,6 +25,10 @@
       "@moonvane/source": "./src/env.ts",
       "default": "./dist/env.js"
     },
+    "./git-feeds": {
+      "@moonvane/source": "./src/surfaces/git-feeds.ts",
+      "default": "./dist/surfaces/git-feeds.js"
+    },
     "./handoff": {
       "@moonvane/source": "./src/handoff.ts",
       "default": "./dist/handoff.js"

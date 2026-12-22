@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -74,6 +74,25 @@ describe("Reviews", () => {
     writeFileSync(join(cwd, "c.txt"), "c\n");
     expect(paths(await reviews.diff("1", "branch"))).toEqual(["b.txt", "c.txt"]);
     expect(paths(await reviews.diff("1", "session"))).toEqual(["c.txt"]);
+  });
+
+  it("shows Not committed from the last commit, without main or any commit too, and for the whole repository", async () => {
+    const root = mkdtempSync(join(tmpdir(), "moonvane-review-"));
+    git(root, "init", "-q", "-b", "trunk");
+    const cwd = join(root, "app");
+    mkdirSync(cwd);
+    writeFileSync(join(root, "a.txt"), "a\n");
+    const link = join(mkdtempSync(join(tmpdir(), "moonvane-link-")), "app");
+    symlinkSync(cwd, link);
+    const reviews = new Reviews();
+    await reviews.track("1", link);
+    expect(paths(await reviews.diff("1", "uncommitted"))).toEqual(["a.txt"]);
+    git(root, "add", "--all");
+    git(root, "commit", "-q", "-m", "a");
+    expect(await reviews.diff("1", "uncommitted")).toEqual([]);
+    writeFileSync(join(root, "b.txt"), "b\n");
+    writeFileSync(join(cwd, "c.txt"), "c\n");
+    expect(paths(await reviews.diff("1", "uncommitted"))).toEqual(["app/c.txt", "b.txt"]);
   });
 
   it("marks the files the folder's .gitattributes call generated, in every scope", async () => {
