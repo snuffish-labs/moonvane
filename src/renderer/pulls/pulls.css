@@ -1753,8 +1753,7 @@
   font: var(--text-xs) / var(--leading-xs) var(--font-mono);
 }
 
-/* The review below 960px (board F-Narrow-pr): one column. The header keeps one row, the votes wait in the Post sheet,
-   the walkthrough opens over the diffs, and the threads and Ask Claude sit in sheets under them. */
+/* The inbox and your own pull request below 960px: one column. */
 @media (max-width: 959px) {
   .kd-pulls {
     grid-template-columns: minmax(0, 1fr);
@@ -1783,6 +1782,10 @@
   .kd-yours-card {
     flex-wrap: wrap;
   }
+}
+/* The review below 960px or in a narrow pane (board F-Narrow-pr): one column. The header keeps one row, the votes wait
+   in the Post sheet, the walkthrough opens over the diffs, and the threads and Ask Claude sit in sheets under them. */
+.kd-pull-review[data-narrow] {
   .kd-overview {
     flex-direction: column;
     overflow-y: auto;
@@ -1814,23 +1817,29 @@
     grid-template-columns: minmax(0, 1fr);
     padding: var(--space-4);
   }
-  .kd-pull-review .kd-finish-votes,
-  .kd-pull-review .kd-pull-progress,
-  .kd-pull-review .kd-pull-head .kd-pull-author {
+  .kd-finish-votes,
+  .kd-pull-progress,
+  .kd-pull-head .kd-pull-author {
     display: none;
   }
-  .kd-pull-review .kd-pull-head .kd-pull-title {
+  .kd-pull-head .kd-pull-title {
     flex: 1;
   }
-  .kd-pull-review .kd-finish {
+  .kd-finish {
     margin-left: 0;
   }
-  .kd-pull-review .kd-finish > .kd-button {
+  .kd-finish > .kd-button {
     border-radius: var(--radius-1);
   }
-  .kd-pull-review .kd-review-body {
+  .kd-review-body {
     position: relative;
     flex-direction: column;
+  }
+  .kd-review-files {
+    width: auto;
+    max-height: 40%;
+    border-right: 0;
+    border-bottom: var(--rule) solid var(--line);
   }
 }
 .kd-pull-narrow-bar {

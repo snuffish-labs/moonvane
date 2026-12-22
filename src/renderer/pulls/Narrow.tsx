@@ -1,49 +1,119 @@
-// The review below 960px (board F-Narrow-pr): one column. The walkthrough opens over the diffs from a bar above them,
-// and Ask Claude opens as a sheet at the bottom.
+// The review below 960px, or in a narrow pane (board F-Narrow-pr): one column. The walkthrough opens over the diffs from
+// a bar above them, and Ask Claude opens as a sheet at the bottom.
 
-import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from "react";
+import {
+  type KeyboardEvent,
+  type ReactNode,
+  type RefObject,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { Button } from "../../ui/components/Button.js";
-import { isMac, modKey } from "../keys.js";
+import { isMac, modKey, typing } from "../keys.js";
 
-const NARROW = "(max-width: 959px)";
+type Room = "wide" | "cramped" | "narrow";
 
-/** Whether the window is below 960px, kept current as it is resized. */
-export function useNarrow(): boolean {
-  const [narrow, setNarrow] = useState(() => window.matchMedia(NARROW).matches);
-  useEffect(() => {
-    const query = window.matchMedia(NARROW);
-    const change = () => setNarrow(query.matches);
-    query.addEventListener("change", change);
-    return () => query.removeEventListener("change", change);
-  }, []);
-  return narrow;
+/**
+ * How much room the review has. Narrow: one column, in a window below 960px or a pane narrower than a 960px window
+ * leaves beside the sidebar. Cramped: too little for the context rail beside the tree and the diffs, likewise at 1280px.
+ */
+function roomOf(width: number | null): Room {
+  const below = (screen: number, review: number) =>
+    window.matchMedia(`(max-width: ${screen - 1}px)`).matches || (width !== null && width < review);
+  if (below(960, 720)) return "narrow";
+  return below(1280, 1040) ? "cramped" : "wide";
 }
 
 /**
- * The review's narrow state: whether the window is narrow, the walkthrough and Ask Claude open over the diffs, and ⌘L,
- * which below 960px opens Ask Claude's sheet before `focusAsk` puts the focus in its box.
+ * The review's room, and whether the window itself is below 960px, kept current as the window or its pane is resized.
+ * `onCross` hears that the layout is about to turn narrow or back, with what has the focus in the review. The parts it
+ * takes away are drawn again elsewhere or not at all, so the focus goes to the same box in its new place, else the review.
  */
-export function useNarrowReview(focusAsk: () => void) {
-  const narrow = useNarrow();
+function useRoom(root: RefObject<HTMLElement | null>, onCross: (narrow: boolean, at: Element | null) => void) {
+  const [room, setRoom] = useState(() => roomOf(null));
+  const [small, setSmall] = useState(() => roomOf(null) === "narrow");
+  const narrow = room === "narrow";
+  const latest = useRef({ narrow, onCross });
+  latest.current = { narrow, onCross };
+  const held = useRef<Element | null>(null);
+  // Before the first paint, so a review in a pane doesn't show wide first.
+  useLayoutEffect(() => {
+    const el = root.current;
+    if (!el) return;
+    const measure = () => {
+      // A session that isn't shown has no width: it keeps the layout it had.
+      if (el.offsetWidth === 0) return;
+      const next = roomOf(el.offsetWidth);
+      if ((next === "narrow") !== latest.current.narrow) {
+        held.current = el.contains(document.activeElement) ? document.activeElement : null;
+        latest.current.onCross(next === "narrow", held.current);
+      }
+      setRoom(next);
+      setSmall(roomOf(null) === "narrow");
+    };
+    measure();
+    const resized = new ResizeObserver(measure);
+    resized.observe(el);
+    return () => resized.disconnect();
+  }, [root]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `narrow` is what took the focused part away.
+  useLayoutEffect(() => {
+    const was = held.current;
+    held.current = null;
+    if (!was || was.isConnected) return;
+    const boxes = [...(root.current?.querySelectorAll<HTMLElement>("input, textarea") ?? [])];
+    const again = typing(was) && boxes.find((b) => b.getAttribute("aria-label") === was.getAttribute("aria-label"));
+    (again || root.current)?.focus({ preventScroll: true });
+  }, [root, narrow]);
+  return { room, small };
+}
+
+/**
+ * The review's narrow state: whether it has room for one column only, the walkthrough and Ask Claude open over the
+ * diffs, and ⌘L, which then opens Ask Claude's sheet before `focusAsk` puts the focus in its box. What is being written
+ * (`asking`, a question; `replying`, the thread a reply is for) opens its sheet when the review turns narrow.
+ */
+export function useNarrowReview(
+  root: RefObject<HTMLElement | null>,
+  focusAsk: () => void,
+  written: { asking: boolean; replying: number | null },
+) {
   const [walkOpen, setWalkOpen] = useState(false);
   const [askOpen, setAskOpen] = useState(false);
   // The thread the sheet shows, by id: Show in Files picks it; null, the first.
   const [sheet, setSheet] = useState<number | null>(null);
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const { room, small } = useRoom(root, (toNarrow, at) => {
+    setWalkOpen(false);
+    setAskOpen(toNarrow && (written.asking || at?.closest(".kd-ask") != null));
+    if (!toNarrow || written.replying === null) return;
+    setSheet(written.replying);
+    setSheetOpen(true);
+  });
+  const narrow = room === "narrow";
   return {
     narrow,
+    /** The window itself is below 960px, whatever the pane. */
+    small,
+    /** Too little room for the context rail beside the diffs. */
+    cramped: room !== "wide",
     walkOpen,
     setWalkOpen,
     askOpen,
     setAskOpen,
     sheet,
     setSheet,
+    sheetOpen,
+    setSheetOpen,
     ask: () => {
       setAskOpen(narrow);
       focusAsk();
     },
-    /** The threads drawn under their lines: none below 960px, where they sit in the sheet instead. */
+    /** The threads drawn under their lines: none while narrow, when they sit in the sheet instead. */
     inline: <T,>(threads: T[]): T[] => (narrow ? [] : threads),
-    /** What shows beside the diffs only while the window is wide. */
+    /** What shows beside the diffs only while the review isn't narrow. */
     wide: (node: ReactNode): ReactNode => (narrow ? null : node),
   };
 }
@@ -82,11 +152,11 @@ export function NarrowBar(props: {
   );
 }
 
-/** The walkthrough: beside the diffs unless ⌘B hid it, or below 960px over them while open. */
+/** The walkthrough: beside the diffs unless ⌘B hid it, or over them while open in a narrow review. */
 export function WalkSlot(props: {
   narrow: boolean;
   open: boolean;
-  /** ⌘B hid it beside the diffs; below 960px Files opens it instead. */
+  /** ⌘B hid it beside the diffs; a narrow review's Files opens it instead. */
   hidden: boolean;
   onClose: () => void;
   onLeave: () => void;
@@ -122,7 +192,7 @@ function WalkOver(props: { onClose: () => void; onLeave: () => void; children: R
   );
 }
 
-/** Ask Claude below 960px: a sheet under the diffs, while open. Esc closes it even from its box, which keeps keys. */
+/** Ask Claude in a narrow review: a sheet under the diffs, while open. Esc closes it from its box too, which keeps keys. */
 export function AskSheet(props: { narrow: boolean; open: boolean; onClose: () => void; children: ReactNode }) {
   const { onClose, children } = props;
   if (!props.narrow || !props.open) return null;

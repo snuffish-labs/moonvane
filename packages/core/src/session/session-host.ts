@@ -276,7 +276,9 @@ async function rewound(hub: SessionHub, messageId: string, cwd: string, trusted:
     },
   );
   const fork = next.resumeAt ? await forkAt(from, next.resumeAt, stored, cwd) : null;
-  // Again, after the reads: a message sent meanwhile stops the rewind rather than get lost in it.
+  // A mode picked while Claude Code starts must reach it before it ends, or the next one starts in the old mode.
+  await hub.settingsSettled();
+  // Again, after the waits: a message sent meanwhile stops the rewind rather than get lost in it.
   hub.rewindTarget(messageId);
   const idOf = fork?.idOf ?? new Map<string, string>();
   return {
@@ -371,12 +373,18 @@ function launcher(l: Launcher): (start: AgentStart) => Promise<void> {
   const { hub, boot, trusted } = l;
   let rewinding = false;
 
-  const rewind = async (running: ReturnType<typeof createSessionAgent>, messageId: string): Promise<void> => {
+  /** Cuts the session, and gives what to start on the rest of it; null when the session is stopping. */
+  const rewind = async (
+    running: ReturnType<typeof createSessionAgent>,
+    started: AgentStart,
+    messageId: string,
+  ): Promise<AgentStart | null> => {
     const next = await rewound(hub, messageId, boot.cwd, trusted);
-    if (l.stopping()) return;
+    if (l.stopping()) return null;
     if (next.sessionId && boot.readOnly) markReadOnly(next.sessionId);
     const { mode, model, effort } = hub.sessionSettings();
-    const inEffect = running.agent.mode ?? mode;
+    // Claude Code says its mode in its first turn: before that, it is the one it was started in.
+    const inEffect = running.agent.mode ?? started.permissionMode ?? mode;
     running.retire();
     l.compact.reset();
     hub.reset({ cwd: boot.cwd, sessionId: next.sessionId, forkOf: null }, next.history);
@@ -384,13 +392,13 @@ function launcher(l: Launcher): (start: AgentStart) => Promise<void> {
     l.host.postMessage({ type: "session", id: next.sessionId });
     hub.setProjectSettings(trusted);
     if (next.notice) hub.notice(next.notice);
-    await launch({
+    return {
       forkOf: null,
       resume: next.sessionId ? { id: next.sessionId, fork: false } : null,
       permissionMode: PERMISSION_MODES.find((m) => m === inEffect) ?? null,
       model,
       effort,
-    });
+    };
   };
 
   const launch = async (start: AgentStart): Promise<void> => {
@@ -401,9 +409,11 @@ function launcher(l: Launcher): (start: AgentStart) => Promise<void> {
       // A second click while the first one reads the saved session.
       if (rewinding) return;
       rewinding = true;
-      await rewind(running, messageId).finally(() => {
+      const next = await rewind(running, start, messageId).finally(() => {
         rewinding = false;
       });
+      // From here on another rewind may come, and ends the Claude Code this one starts.
+      if (next) await launch(next);
     });
     hub.attachAgent(running.agent);
     try {
