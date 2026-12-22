@@ -3,7 +3,7 @@
 // drive it directly.
 
 import { existsSync } from "node:fs";
-import type { BranchNews, Pull, PullEnd, ReviewPush, Unpushed } from "@moonvane/azure-devops/protocol";
+import type { BranchNews, Pull, PullEnd, ReviewPush, Unpushed, WorkItemKey } from "@moonvane/azure-devops/protocol";
 import { type HostMsg, hostMsgOf, type MainMsg, type PermissionMode } from "@moonvane/core/protocol";
 import { isMarkedReadOnly } from "@moonvane/core/read-only";
 import type { HandoffLink } from "../plans/handoffs.js";
@@ -13,6 +13,9 @@ import type { HandoffLink } from "../plans/handoffs.js";
  * what names it in Azure DevOps, and what its row says before the inbox has synced.
  */
 export type ReviewPull = Pick<Pull, "organization" | "repositoryId" | "id" | "title" | "repository" | "source">;
+
+/** The work item a session was started from (plan DO10): what names it in Azure DevOps, and its title then. */
+export type SessionItem = WorkItemKey & { project: string; title: string };
 
 /** A session as saved in `open-sessions.json` and passed to `Sessions.bringBack` on the next launch. */
 export type OpenSession = {
@@ -38,6 +41,8 @@ export type OpenSession = {
   head: string | null;
   /** The push that waits for you to open the session; null for none. */
   push: ReviewPush | null;
+  /** The work item it was started from; null for any other start. */
+  item: SessionItem | null;
 };
 
 export type SessionInfo = {
@@ -73,6 +78,8 @@ export type SessionInfo = {
   ended?: PullEnd;
   /** What its session never pushed, once your own pull request ended; null when that couldn't be read. */
   unpushed?: Unpushed | null;
+  /** The work item it was started from, kept across restarts and launches; absent for any other session. */
+  item?: SessionItem;
 };
 
 /** How a session's process starts: going on with `resume`, or from a copy of `from`, in `mode` (null: the default). */
@@ -180,6 +187,7 @@ const FRESH: Omit<OpenSession, "cwd"> = {
   own: null,
   head: null,
   push: null,
+  item: null,
 };
 
 type PullId = Pick<ReviewPull, "organization" | "repositoryId" | "id">;
@@ -239,7 +247,7 @@ export class Sessions {
 
   /**
    * Starts a session in `cwd`, in `mode` and on `model` or the user's own (null), going on with the Claude Code
-   * session `resume` when given, and linked to the `handoff` it started from; resolves with its id once it is ready,
+   * session `resume` when given, and linked to the `handoff` or work `item` it started from; resolves with its id once it is ready,
    * rejects if its process ends first or isn't ready within `READY_MS`, which stops it.
    */
   start(
@@ -249,8 +257,9 @@ export class Sessions {
     title: string | null = null,
     model: string | null = null,
     handoff: HandoffLink | null = null,
+    item: SessionItem | null = null,
   ): Promise<string> {
-    return this.begin({ ...FRESH, cwd, mode, resume, title, model, handoff }, null);
+    return this.begin({ ...FRESH, cwd, mode, resume, title, model, handoff, item }, null);
   }
 
   /** The listed session that reviews `pull`, unless it stopped; null without one. */
@@ -359,7 +368,7 @@ export class Sessions {
   }
 
   private register(start: OpenSession, from: string | null): Entry {
-    const { cwd, resume, mode, model, title, handoff, done, readOnly, pull, own, head, push } = start;
+    const { cwd, resume, mode, model, title, handoff, done, readOnly, pull, own, head, push, item } = start;
     const id = String(this.nextId++);
     const entry: Entry = {
       info: {
@@ -374,6 +383,7 @@ export class Sessions {
         ...(pull ? { pull } : {}),
         ...(own ? { own } : {}),
         ...(push ? { push } : {}),
+        ...(item ? { item } : {}),
       },
       child: null,
       stopping: false,
@@ -510,6 +520,7 @@ export class Sessions {
       own: e.info.own ?? null,
       head: e.head,
       push: e.info.push ?? null,
+      item: e.info.item ?? null,
     }));
   }
 

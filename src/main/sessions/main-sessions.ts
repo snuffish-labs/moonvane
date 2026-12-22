@@ -2,7 +2,7 @@
 // No Electron import: Electron APIs enter through narrow callbacks so unit tests exercise every handler directly.
 
 import { existsSync } from "node:fs";
-import type { AzureDevOps } from "@moonvane/azure-devops";
+import { type AzureDevOps, sessionItemOf } from "@moonvane/azure-devops";
 import { claudeSources, defaultModel } from "@moonvane/core/default-model";
 import { hunkOf } from "@moonvane/core/diff";
 import { buildSdkEnv, loadToken } from "@moonvane/core/env";
@@ -19,7 +19,7 @@ import {
 import type { StoredSession } from "@moonvane/core/protocol";
 import { summarizeSurfaceHistory } from "@moonvane/core/surface-history";
 import { saveTemplate } from "@moonvane/core/surface-kit";
-import type { PastDecision, PastScreen, PastSession, WindowControlAction } from "../../shared/ipc.js";
+import type { ItemStart, PastDecision, PastScreen, PastSession, WindowControlAction } from "../../shared/ipc.js";
 import type { OpenAt } from "../../shared/settings.js";
 import { targetOf } from "../../shared/workspaces.js";
 import type { Log } from "../app/log.js";
@@ -30,7 +30,7 @@ import type { WorkspaceStore } from "../windows/workspace-store.js";
 import { repositoryOf } from "./repository.js";
 import type { ReviewScope, Reviews } from "./review.js";
 import { sessionFolder } from "./session-folder.js";
-import type { Sessions } from "./sessions.js";
+import type { SessionItem, Sessions } from "./sessions.js";
 import { setupChecks } from "./setup-checks.js";
 
 /** The page asks for a port to its session on this channel, and gets it on SESSION_PORT (src/preload/preload.cts). */
@@ -39,6 +39,7 @@ const SESSION_PORT = "session:port";
 /** The window's sessions: the list and what the window can ask of them (step 2a). */
 const SESSIONS_LIST = "sessions:list";
 const SESSION_START = "session:start";
+const ITEM_START = "item:start";
 const SESSION_STOP = "session:stop";
 const SESSION_RESTART = "session:restart";
 const SESSION_RENAME = "session:rename";
@@ -234,6 +235,8 @@ export interface MainSessionsDeps<
     toggleTheme: () => Promise<void>;
     defaultMode: (cwd: string) => Promise<string | null>;
     archivePastSession: (id: string, archived: boolean) => Promise<string[]>;
+    itemFolder: (project: Pick<SessionItem, "organization" | "project">) => string | null;
+    rememberItemFolder: (item: SessionItem, folder: string) => void;
   };
   sessionHostPath: () => string;
   home: string;
@@ -386,9 +389,23 @@ export function serveSessions<
     return sessions.list();
   });
 
-  handle(SESSION_START, (arg) => {
-    const { cwd, mode, model } = recordOf(arg);
-    return sessions.start(knownFolders.check(cwd, home), modeOf(mode), null, null, modelOf(model));
+  handle(SESSION_START, async (arg) => {
+    const { cwd, mode, model, item = null } = recordOf(arg);
+    const folder = knownFolders.check(cwd, home);
+    const from = item === null ? null : sessionItemOf(item);
+    const id = await sessions.start(folder, modeOf(mode), null, null, modelOf(model), null, from);
+    // Only once it runs: a folder no session can start in is no use to the next item.
+    if (from) settings.rememberItemFolder(from, folder);
+    return id;
+  });
+  handle(ITEM_START, (at): ItemStart => {
+    const { organization, project } = recordOf(at);
+    if (typeof organization !== "string" || typeof project !== "string")
+      throw new Error("A project has an organization and a name");
+    const last = settings.itemFolder({ organization, project });
+    const folder = last !== null && existsSync(last) ? last : null;
+    if (folder !== null) knownFolders.hand([folder]);
+    return { folder };
   });
   handle(SESSION_STOP, (id) => sessions.stop(idOf(id)));
   handle(SESSION_RESTART, (id) => sessions.restart(idOf(id)));

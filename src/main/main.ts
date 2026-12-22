@@ -1116,6 +1116,8 @@ app.whenReady().then(async () => {
         toggleTheme: () => settingsStore.toggleTheme(),
         defaultMode: (cwd) => settingsStore.defaultMode(cwd),
         archivePastSession: (id, archived) => settingsStore.archivePastSession(id, archived),
+        itemFolder: (item) => settingsStore.itemFolder(item),
+        rememberItemFolder: (item, folder) => settingsStore.rememberItemFolder(item, folder),
       },
       sessionHostPath,
       home: app.getPath("home"),

@@ -27,6 +27,7 @@ const A: OpenSession = {
   own: null,
   head: null,
   push: null,
+  item: null,
 };
 
 class FakeProcess extends EventEmitter implements SessionProcess {
@@ -128,6 +129,7 @@ describe("WorkspaceStore", () => {
         own: null,
         head: null,
         push: null,
+        item: null,
       },
       {
         cwd: "/work/b",
@@ -142,6 +144,7 @@ describe("WorkspaceStore", () => {
         own: null,
         head: null,
         push: null,
+        item: { organization: "shop", id: 9108, project: "Payments", title: "Email the customer" },
       },
       {
         cwd: "/work/c",
@@ -156,6 +159,7 @@ describe("WorkspaceStore", () => {
         own: null,
         head: null,
         push: null,
+        item: null,
       },
     ];
     const savedWorkspaces = [
@@ -218,6 +222,7 @@ describe("WorkspaceStore", () => {
       ['[{"cwd":"/a","resume":null,"mode":null,"title":3}]', /title is not text/],
       ['[{"cwd":"/a","resume":null,"mode":null,"done":"yes"}]', /done is not true or false/],
       ['[{"cwd":"/a","resume":null,"mode":null,"handoff":{"file":"/a/h.md"}}]', /handoff is not one/],
+      ['[{"cwd":"/a","resume":null,"mode":null,"item":{"id":9108}}]', /named by its organization/],
     ];
     for (const [content, pattern] of cases) {
       const file = join(tempDir(), "open-sessions.json");

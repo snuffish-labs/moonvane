@@ -2,6 +2,7 @@
 // workspaces, atomic writes to open-sessions.json, and batched launch restore. No Electron import, so tests run
 // against real temp folders.
 
+import { sessionItemOf } from "@moonvane/azure-devops";
 import type { ReviewPush } from "@moonvane/azure-devops/protocol";
 import { SESSION_ID } from "@moonvane/core/history";
 import { isObject, readJsonFile, writeJsonAtomic } from "@moonvane/core/json-file";
@@ -231,6 +232,9 @@ async function writeOpenSessions(file: string, open: OpenSessions): Promise<void
   await writeJsonAtomic(file, open);
 }
 
+/** The work item a session was started from; files written before that was kept have none. */
+const fromItemOf = (value: unknown) => (value === null ? null : sessionItemOf(value));
+
 function openSessionOf(item: unknown, file: string): OpenSession {
   const {
     cwd,
@@ -245,6 +249,7 @@ function openSessionOf(item: unknown, file: string): OpenSession {
     own = null,
     head = null,
     push = null,
+    item: from = null,
   } = typeof item === "object" && item !== null ? (item as Record<string, unknown>) : {};
   if (typeof cwd !== "string" || cwd === "") throw new Error(`${file}: a session has no folder`);
   if (resume !== null && !(typeof resume === "string" && SESSION_ID.test(resume))) {
@@ -273,6 +278,7 @@ function openSessionOf(item: unknown, file: string): OpenSession {
     own: pullOf(own, file),
     head,
     push: pushOf(push, file),
+    item: fromItemOf(from),
   };
 }
 

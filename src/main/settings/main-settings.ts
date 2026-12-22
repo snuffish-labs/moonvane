@@ -24,6 +24,7 @@ import {
   zoomFactor,
 } from "../../shared/settings.js";
 import { type Log, withErrorId } from "../app/log.js";
+import type { SessionItem } from "../sessions/sessions.js";
 import {
   claudeChangeOf,
   readClaudeDefaults,
@@ -90,6 +91,9 @@ export interface MainSettingsDeps {
   openPath: (file: string) => Promise<string>;
   listHistory: () => Promise<StoredSession[]>;
 }
+
+/** What a project is kept by in `itemFolders`. */
+const projectOf = (item: Pick<SessionItem, "organization" | "project">) => `${item.organization}/${item.project}`;
 
 /**
  * Owns MoonVane's settings.json, keys.json, Claude Code defaults/project overrides, serialized writes, and
@@ -398,6 +402,26 @@ export class MainSettings {
           `It trusts it this time, and asks again next time. ${err instanceof Error ? err.message : String(err)}`,
           id,
         ),
+      );
+    });
+  }
+
+  /** The folder a session was last started in from a work item of the same project; null before the first. */
+  itemFolder(item: Pick<SessionItem, "organization" | "project">): string | null {
+    const project = projectOf(item);
+    return Object.hasOwn(this.settings.itemFolders, project) ? (this.settings.itemFolders[project] ?? null) : null;
+  }
+
+  /** Remembers `folder` for the next work item of the same project. */
+  rememberItemFolder(item: Pick<SessionItem, "organization" | "project">, folder: string): void {
+    if (this.itemFolder(item) === folder) return;
+    this.inTurn(async () => {
+      await this.saveSettings({ itemFolders: { ...this.settings.itemFolders, [projectOf(item)]: folder } });
+    }).catch((err: unknown) => {
+      const id = this.deps.log.error(`remembering ${folder} for ${projectOf(item)}`, err);
+      this.deps.onError(
+        `MoonVane could not remember the folder for ${item.project}`,
+        withErrorId(`It asks again next time. ${err instanceof Error ? err.message : String(err)}`, id),
       );
     });
   }
