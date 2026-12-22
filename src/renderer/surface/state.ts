@@ -18,7 +18,7 @@ import {
   type SurfaceReply,
   surfaceFeeds,
 } from "@moonvane/dsl";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 export type SurfaceMode = "interact" | "comment" | "edit";
 export type ViewportPreset = "fit" | 360 | 768 | 1280;
@@ -62,12 +62,40 @@ export type SurfaceDraft = {
   activeCommentTarget: string | null;
   /** The pin whose note is open; never set together with `activeCommentTarget`. */
   activePin: number | null;
+  /** What the last reply held, moved along with its items; null before one. The surface may stay open after it. */
+  sent: SurfaceDraft | null;
 };
 
 /** A value as the node shows it: a `$data` binding resolved against `data`, anything else as written. */
 function shownValue(val: DslValue, data: JsonObject): JsonValue {
   if (val.kind === "var" && val.root === "data") return resolveVarPath({ data, ui: {} }, "data", val.path) ?? null;
   return dslValueToJson(val);
+}
+
+/** What you wrote on a surface: words of yours that would be gone for good. */
+type Written = Pick<SurfaceDraft, "comments" | "pins" | "edits" | "detached" | "detachedEdits" | "note">;
+
+/** What you wrote, with the surface it was written on, so it can follow what changed while another was in front. */
+export type KeptDraft = { written: Written; surface: DslNode; data: JsonObject };
+
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
+/** What `draft` holds that no reply has taken with it. */
+function unsentIn({ comments, pins, edits, detached, detachedEdits, note, sent }: SurfaceDraft): Written {
+  if (!sent) return { comments, pins, edits, detached, detachedEdits, note };
+  const others = <T>(mine: Record<string, T>, gone: Record<string, T>): Record<string, T> =>
+    Object.fromEntries(Object.entries(mine).filter(([target, value]) => !same(value, gone[target])));
+  // An `id` counts within its own list, so a detached one is known by what it says.
+  const left = <T extends { id: number }>(mine: T[], gone: T[]) =>
+    mine.filter((m) => !gone.some((g) => same({ ...g, id: 0 }, { ...m, id: 0 })));
+  return {
+    comments: others(comments, sent.comments),
+    pins: left(pins, sent.pins),
+    edits: others(edits, sent.edits),
+    detached: left(detached, sent.detached),
+    detachedEdits: left(detachedEdits, sent.detachedEdits),
+    note: note === sent.note ? "" : note,
+  };
 }
 
 type NodePrint = { id: string; kind: string; own: string; subtree: string };
@@ -562,6 +590,7 @@ function makeInitialDraft(ui: JsonObject, tokens: Record<string, string>): Surfa
     revView: "current",
     activeCommentTarget: null,
     activePin: null,
+    sent: null,
   };
 }
 
@@ -609,6 +638,8 @@ export type SurfaceStateApi = {
   setFrameTheme: (theme: FrameThemeOverride) => void;
   setRevView: (view: RevisionView) => void;
   toggleDiff: () => void;
+  /** The reply went out: what it held isn't kept for later. */
+  markSent: () => void;
 };
 
 function mergeDefaults<T extends Record<string, unknown>>(current: T, prevInitial: T, nextInitial: T): T {
@@ -627,20 +658,24 @@ function mergeDefaults<T extends Record<string, unknown>>(current: T, prevInitia
  * Manages all interactive `$ui` and draft reply state for a single rendered DSL surface. With `previousReply`, the
  * user's reply to the revision this one replaces, the draft starts with the token changes that still apply. When
  * the surface or its `data` changes under the same surface id, a draft comment, pin or copy edit on an item inside
- * `each` follows its item.
+ * `each` follows its item. With `drafts`, which the host holds, what the user wrote outlives this view of the
+ * surface, until it is sent.
  */
 export function useSurfaceState(
   surface: DslNode | null,
   previousReply: SurfaceReply | null,
   data: JsonObject,
+  drafts?: Map<string, KeptDraft>,
 ): SurfaceStateApi {
   const surfaceId = surface?.id ?? null;
   const initialUi = useMemo(() => (surface ? extractInitialUi(surface) : {}), [surface]);
   const initialTokens = useMemo(() => (surface ? extractTokens(surface) : {}), [surface]);
   const carriedTokens = useMemo(() => carriedTokensOf(previousReply, initialTokens), [previousReply, initialTokens]);
-  const [draft, setDraft] = useState<SurfaceDraft>(() =>
-    makeInitialDraft(initialUi, { ...initialTokens, ...carriedTokens }),
-  );
+  const [kept] = useState(() => (surfaceId === null ? undefined : drafts?.get(surfaceId)));
+  const [draft, setDraft] = useState<SurfaceDraft>(() => ({
+    ...makeInitialDraft(initialUi, { ...initialTokens, ...carriedTokens }),
+    ...kept?.written,
+  }));
   const prevRef = useRef<{ id: string | null; ui: JsonObject; tokens: Record<string, string> }>({
     id: surfaceId,
     ui: initialUi,
@@ -661,14 +696,31 @@ export function useSurfaceState(
     setDraft(makeInitialDraft(initialUi, { ...initialTokens, ...carriedTokens }));
   }, [surfaceId, initialUi, initialTokens, carriedTokens]);
 
-  const shownRef = useRef({ surface, data });
+  // What the draft's targets are on: at first the surface a kept one was written on, which the effect then moves on.
+  const shownRef = useRef({ surface: kept?.surface ?? surface, data: kept?.data ?? data });
   useEffect(() => {
     const { surface: shown, data: shownData } = shownRef.current;
     shownRef.current = { surface, data };
     if (!shown || !surface || shown.id !== surface.id || (shown === surface && shownData === data)) return;
     const after = { surface, data };
-    setDraft((cur) => detachLostPins(remapItemDrafts(cur, { surface: shown, data: shownData }, after), after));
+    const moved = (d: SurfaceDraft) =>
+      detachLostPins(remapItemDrafts(d, { surface: shown, data: shownData }, after), after);
+    setDraft((cur) => {
+      const next = moved(cur);
+      const sent = cur.sent && moved(cur.sent);
+      return sent === cur.sent ? next : { ...next, sent };
+    });
   }, [surface, data]);
+
+  // In the commit itself: later, the surface could have closed and its draft would be put back.
+  useLayoutEffect(() => {
+    const on = shownRef.current;
+    if (on.surface?.id) drafts?.set(on.surface.id, { written: unsentIn(draft), surface: on.surface, data: on.data });
+  }, [drafts, draft]);
+  // A reply leaves out what was detached, so that isn't sent.
+  const markSent = useCallback(() => {
+    setDraft((prev) => ({ ...prev, sent: { ...prev, sent: null, detached: [], detachedEdits: [] } }));
+  }, []);
 
   const setUiKey = useCallback((path: readonly string[], value: JsonValue) => {
     if (path.length === 0) return;
@@ -809,5 +861,6 @@ export function useSurfaceState(
     setFrameTheme,
     setRevView,
     toggleDiff,
+    markSent,
   };
 }

@@ -108,6 +108,7 @@ function surfaceActivityLabel(pendingAction: string | undefined, patching: boole
 
 function ActiveStageSurface({
   active,
+  drafts,
   patching,
   pendingAction,
   pinned,
@@ -121,6 +122,7 @@ function ActiveStageSurface({
   onClose,
 }: {
   active: SurfaceSnapshotItem;
+  drafts: SurfaceStore["drafts"];
   patching: boolean;
   pendingAction?: string | undefined;
   pinned: boolean;
@@ -167,6 +169,7 @@ function ActiveStageSurface({
         previousSurface={active.previousSurface ?? null}
         previousData={active.previousData}
         previousReply={active.previousReply ?? null}
+        drafts={drafts}
         commandSessionId={sessionId ?? null}
         onReply={(reply, dslText) => onReply(active.id, reply, dslText)}
         onAction={(name, payload, ui) => onAction(active.id, name, payload, ui)}
@@ -193,6 +196,7 @@ function PinnedSurfaceDock({
   dockRef,
   pinned,
   activePinned,
+  drafts,
   patching,
   pendingAction,
   collapsed,
@@ -206,6 +210,7 @@ function PinnedSurfaceDock({
   dockRef: React.RefObject<HTMLElement | null>;
   pinned: readonly SurfaceSnapshotItem[];
   activePinned: SurfaceSnapshotItem;
+  drafts: SurfaceStore["drafts"];
   patching: boolean;
   pendingAction?: string | undefined;
   collapsed: boolean;
@@ -263,6 +268,7 @@ function PinnedSurfaceDock({
             previousSurface={activePinned.previousSurface ?? null}
             previousData={activePinned.previousData}
             previousReply={activePinned.previousReply ?? null}
+            drafts={drafts}
             onReply={(reply, dslText) => onReply(activePinned.id, reply, dslText)}
             onAction={(name, payload, ui) => onAction(activePinned.id, name, payload, ui)}
             onHostAction={onHostAction}
@@ -500,6 +506,7 @@ export function SurfaceStage({
         ) : active ? (
           <ActiveStageSurface
             active={active}
+            drafts={store.drafts}
             patching={snap.patchingIds.has(active.id)}
             pendingAction={snap.pendingActions.get(active.id)}
             pinned={false}
@@ -515,6 +522,7 @@ export function SurfaceStage({
         ) : activePinned ? (
           <ActiveStageSurface
             active={activePinned}
+            drafts={store.drafts}
             patching={snap.patchingIds.has(activePinned.id)}
             pendingAction={snap.pendingActions.get(activePinned.id)}
             pinned
@@ -539,6 +547,7 @@ export function SurfaceStage({
           dockRef={dockRef}
           pinned={snap.pinned}
           activePinned={activePinned}
+          drafts={store.drafts}
           patching={snap.patchingIds.has(activePinned.id)}
           pendingAction={snap.pendingActions.get(activePinned.id)}
           collapsed={dockCollapsed}

@@ -254,7 +254,8 @@ type FooterProps = {
 
 export function SurfaceFooter({ summary, state, onAcceptRecommended, onSend }: FooterProps) {
   const commentCount = Object.keys(state.draft.comments).length + state.draft.pins.length;
-  const showFooter = summary.wait || summary.choices.length > 0 || commentCount > 0;
+  // A note can be all that is left to send, once the comments it came with have been.
+  const showFooter = summary.wait || summary.choices.length > 0 || commentCount > 0 || state.draft.note !== "";
   if (!showFooter) return null;
 
   return (

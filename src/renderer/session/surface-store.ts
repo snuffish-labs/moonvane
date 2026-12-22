@@ -4,6 +4,7 @@
 import type { SurfaceCloseStatus, SurfaceSnapshotItem } from "@moonvane/core";
 import { applyJsonPatch, type JsonObject, type JsonPatchOp } from "@moonvane/dsl";
 import type { StreamChunk } from "@tanstack/ai";
+import type { KeptDraft } from "../surface/state.js";
 
 export const SURFACE_EVENTS = {
   OPEN: "moonvane.surface.open",
@@ -333,6 +334,8 @@ function extractFinalInputDsl(
  * Consumes AG-UI `StreamChunk`s directly (surface CUSTOM events, STATE_DELTA, and streaming TOOL_CALL_ARGS).
  */
 export class SurfaceStore {
+  /** What the user wrote on each open surface and hasn't sent, by its id: the stage shows one surface at a time. */
+  readonly drafts = new Map<string, KeptDraft>();
   private snap: SurfaceStoreSnapshot = buildSnapshot(
     [],
     null,
@@ -803,6 +806,7 @@ export class SurfaceStore {
       this.userUnpinnedIds,
       history,
     );
+    for (const id of this.drafts.keys()) if (!open.some((s) => s.id === id)) this.drafts.delete(id);
     for (const fn of this.listeners) fn();
   }
 }

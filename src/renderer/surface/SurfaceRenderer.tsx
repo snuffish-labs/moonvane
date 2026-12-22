@@ -22,6 +22,7 @@ import {
   buildSurfaceReply,
   type DiffSummary,
   diffSurfaceSummary,
+  type KeptDraft,
   type Revised,
   revisedAsOf,
   type SurfaceStateApi,
@@ -55,6 +56,8 @@ export type SurfaceRendererProps = {
   onHostAction?: (verb: HostActionVerb, args: JsonValue[]) => void;
   /** Read-only replay mode (e.g. HistoryView): hides reply footer and editing/commenting tools. */
   readOnly?: boolean;
+  /** Where the host keeps open surfaces' drafts by id, so this one's is there when it is shown again. */
+  drafts?: Map<string, KeptDraft>;
 };
 
 type ResolvedSurface = {
@@ -387,6 +390,7 @@ export function SurfaceRenderer({
   onAction,
   onHostAction,
   readOnly = false,
+  drafts,
 }: SurfaceRendererProps) {
   const deferredDsl = useDeferredValue(dsl);
   const effectiveDsl = streaming ? deferredDsl : dsl;
@@ -397,7 +401,7 @@ export function SurfaceRenderer({
   const node = useStableStreamingNode(resolved.node, streaming);
   const summary = useMemo(() => (node ? extractSurfaceSummary(node) : null), [node]);
   // Read-only replay (History) shows the surface as it was sent, without the carried-over changes.
-  const state = useSurfaceState(node, readOnly ? null : previousReply, data);
+  const state = useSurfaceState(node, readOnly ? null : previousReply, data, drafts);
   const comparedData = useMemo(
     () => (previousSurface && node ? withCurrentFeeds(previousData, node, data) : previousData),
     [previousSurface, previousData, node, data],
@@ -418,8 +422,9 @@ export function SurfaceRenderer({
         buildSurfaceReply(summary.id, draft, state.initialUi, state.initialTokens, explicitAction),
       );
       onReply?.(reply, serializeReply(reply));
+      state.markSent();
     },
-    [node, summary, readOnly, state.draft, state.initialUi, state.initialTokens, onReply],
+    [node, summary, readOnly, state.draft, state.initialUi, state.initialTokens, state.markSent, onReply],
   );
 
   const acceptRecommended = useCallback(() => {

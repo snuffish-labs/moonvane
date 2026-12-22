@@ -274,6 +274,96 @@ describe("dispatchHostAction", () => {
 });
 
 describe("SurfaceStage, InlineSurfaceList, and the session view", () => {
+  describe("what you wrote on a surface while another is in front", () => {
+    const PLAN = `surface "plan" title="Plan" slot=stage {
+      each in=$data.steps { text id="step" $item.name }
+    }`;
+    const plan = () => makeItem(PLAN, { steps: [{ name: "Build" }, { name: "Ship" }] }, 1);
+    const costs = () => makeItem(`surface "costs" title="Costs" slot=stage { text "Costs" }`, {}, 2);
+    const written = () => screen.queryByRole("button", { name: "Comment (1)" });
+    /** The plan on the stage, with a comment on its second step. */
+    const commented = () => {
+      const store = new SurfaceStore();
+      const open = (value: ReturnType<typeof makeItem>) =>
+        store.applyChunk({ type: "CUSTOM", name: SURFACE_EVENTS.OPEN, value, timestamp: 1 });
+      const select = (id: string) => act(() => store.select(id));
+      const dropFirstStep = () =>
+        store.applyChunk({ type: "STATE_DELTA", delta: [{ op: "remove", path: "/surfaces/plan/steps/0" }] });
+      open(plan());
+      render(<SurfaceStage store={store} onReply={vi.fn()} onAction={vi.fn()} />);
+      fireEvent.click(screen.getByRole("button", { name: "Comment" }));
+      fireEvent.click(screen.getByRole("button", { name: "Comment on step[1]" }));
+      fireEvent.change(screen.getByLabelText("Comment note for step[1]"), { target: { value: "After the freeze" } });
+      return { store, open, select, dropFirstStep };
+    };
+    const noteOn = (target: string) => {
+      fireEvent.click(screen.getByRole("button", { name: "Comment (1)" }));
+      fireEvent.click(screen.getByRole("button", { name: `Edit comment on ${target}` }));
+      return (screen.getByLabelText(`Comment note for ${target}`) as HTMLInputElement).value;
+    };
+
+    it("is there when you go back, on the item it was on, also after a patch behind the other", () => {
+      const { store, open, select, dropFirstStep } = commented();
+      act(() => void open(costs()));
+      select("costs");
+      expect(written()).toBeNull();
+      act(() => void dropFirstStep());
+      select("plan");
+      expect(noteOn("step[0]")).toBe("After the freeze");
+      // Pinned to the dock, it is drawn anew there, with it.
+      act(() => store.pin("plan"));
+      expect(written()).toBeTruthy();
+    });
+
+    it("follows its item when the patch and the other surface come at once", () => {
+      const { store, open, select, dropFirstStep } = commented();
+      act(() => {
+        dropFirstStep();
+        open(costs());
+        store.select("costs");
+      });
+      select("plan");
+      expect(noteOn("step[0]")).toBe("After the freeze");
+    });
+
+    it("goes when the surface closes, and once it is sent", () => {
+      const { store, open, select } = commented();
+      act(() => void open(costs()));
+      act(() => {
+        const value = { id: "plan", status: "closed" };
+        store.applyChunk({ type: "CUSTOM", name: SURFACE_EVENTS.CLOSE, value, timestamp: 3 });
+        open(plan());
+      });
+      select("plan");
+      expect(written()).toBeNull();
+
+      cleanup();
+      const again = commented();
+      fireEvent.click(screen.getByRole("button", { name: /^Send/ }));
+      act(() => void again.dropFirstStep());
+      act(() => void again.open(costs()));
+      again.select("costs");
+      again.select("plan");
+      expect(written()).toBeNull();
+    });
+
+    it("is only what came after the last Send, and what that Send left out", () => {
+      const { store, open, select, dropFirstStep } = commented();
+      fireEvent.click(screen.getByRole("button", { name: "Comment on step[0]" }));
+      fireEvent.change(screen.getByLabelText("Comment note for step[0]"), { target: { value: "Which build?" } });
+      // Its step goes, so the comment is listed as detached, and Send leaves it out.
+      act(() => void dropFirstStep());
+      fireEvent.click(screen.getByRole("button", { name: /^Send/ }));
+      fireEvent.change(screen.getByLabelText("Note to Claude"), { target: { value: "One more thing" } });
+      act(() => void open(costs()));
+      act(() => store.select("costs"));
+      select("plan");
+      expect(screen.getByRole("button", { name: "Comment" })).toBeTruthy();
+      expect(screen.getByRole("region", { name: "Detached comments and edits" }).textContent).toContain("Which build?");
+      expect(screen.getByLabelText("Note to Claude")).toHaveProperty("value", "One more thing");
+    });
+  });
+
   it("renders streaming previews and committed surfaces with reply and live actions", () => {
     const store = new SurfaceStore();
     const onReply = vi.fn();
