@@ -68,8 +68,7 @@ import { type ShortcutScope, shortcutGroups } from "./keys.js";
 import { useLaunchView } from "./launch-view.js";
 import { type Filter, fits, landingCard, NeedsYou, nextCard } from "./needs-you/NeedsYou.js";
 import { useOutbox } from "./needs-you/outbox.js";
-import { type PaletteContext, paletteItems } from "./palette/items.js";
-import { usePastRecords } from "./palette/records.js";
+import type { PaletteContext } from "./palette/items.js";
 import { ReadAvatar } from "./pulls/Avatar.js";
 import { pullsCount, pullsWords, type Reviewing } from "./pulls/count.js";
 import { onDrafts } from "./pulls/drafts.js";
@@ -133,7 +132,9 @@ import {
 const FeedbackView = lazy(async () => ({ default: (await import("./feedback/FeedbackView.js")).FeedbackView }));
 const HandoffSheet = lazy(async () => ({ default: (await import("./handoff/HandoffSheet.js")).HandoffSheet }));
 const HistoryView = lazy(async () => ({ default: (await import("./history/HistoryView.js")).HistoryView }));
-const Palette = lazy(async () => ({ default: (await import("./palette/Palette.js")).Palette }));
+const PaletteOverlay = lazy(async () => ({
+  default: (await import("./palette/PaletteOverlay.js")).PaletteOverlay,
+}));
 const DevOpsView = lazy(async () => ({ default: (await import("./devops/DevOpsView.js")).DevOpsView }));
 const OwnPull = lazy(async () => ({ default: (await import("./pulls/OwnPull.js")).OwnPull }));
 const PullsView = lazy(async () => ({ default: (await import("./pulls/PullsView.js")).PullsView }));
@@ -605,28 +606,12 @@ function Overlays(props: {
       </Suspense>
     );
   if (open === "palette")
-    return <PaletteOverlay palette={palette} folder={props.folder} onClose={onClose} onError={onError} />;
+    return (
+      <Suspense fallback={null}>
+        <PaletteOverlay palette={palette} folder={props.folder} onClose={onClose} onError={onError} />
+      </Suspense>
+    );
   return null;
-}
-
-/** The palette, with past sessions' screens and records read as it opens. */
-function PaletteOverlay(props: {
-  palette: Omit<PaletteContext, "records">;
-  folder: string | null;
-  onClose: () => void;
-  onError: (message: string) => void;
-}) {
-  const records = usePastRecords(bridge().history, props.folder, props.onError);
-  return (
-    <Suspense fallback={null}>
-      <Palette
-        items={paletteItems({ ...props.palette, records })}
-        devOps={bridge().items}
-        acts={props.palette}
-        onClose={props.onClose}
-      />
-    </Suspense>
-  );
 }
 
 /**
