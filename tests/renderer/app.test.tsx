@@ -11,6 +11,7 @@ import type { Waiting } from "../../src/shared/cards.js";
 import type { MoonVaneBridge } from "../../src/shared/ipc.js";
 import type { Workspace } from "../../src/shared/workspaces.js";
 import { type BridgeData, installBridge } from "../visual/bridge.js";
+import { TASK } from "./devops/work-item-details.js";
 
 // The window as `src/renderer/main.tsx` puts it together, on the visual checks' stub of main's bridge.
 
@@ -161,7 +162,7 @@ describe("starting a session", () => {
     fireEvent.change(message, { target: { value: "Fix the login" } });
     expect(start).not.toHaveBeenCalled();
     await act(async () => void fireEvent.keyDown(message, { key: "Enter" }));
-    expect(start).toHaveBeenCalledWith("/work/a", undefined, undefined);
+    expect(start).toHaveBeenCalledWith("/work/a", undefined, undefined, undefined);
 
     await w.list([...two, info("c", { state: "starting" })]);
     expect(front()).toBe("Session c");
@@ -171,6 +172,39 @@ describe("starting a session", () => {
     // The next one starts blank.
     await press("n", { ctrlKey: true });
     expect(within(await newSession()).getByRole<HTMLTextAreaElement>("textbox").value).toBe("");
+  });
+
+  it("starts a session from a work item on S, with the item and what Claude reads of it", async () => {
+    const start = vi.fn(async () => "c");
+    const row = { organization: "shop", project: "Payments", id: 9108, type: "Task", title: TASK.title };
+    const work = {
+      ...{ state: "synced", at: "2026-01-20T09:12:00Z", failures: [], error: null, signInRefused: false },
+      ...{ offline: false, next: null },
+      items: [
+        {
+          ...row,
+          state: "New",
+          category: "proposed",
+          sprint: "Payments",
+          changed: "2026-01-20T09:12:00Z",
+          url: TASK.url,
+        },
+      ],
+    };
+    const w = await open(
+      { sessions: two, work: work as never },
+      { start, items: { read: async () => TASK, start: async () => ({ folder: "/work/shop", discussions: true }) } },
+    );
+    await press("D", { ctrlKey: true, shiftKey: true });
+    const link = await screen.findByRole("button", { name: TASK.title });
+    act(() => link.focus());
+    await press("s");
+    expect(await title()).toBe("Start #9108 in shop?");
+    await act(async () => void fireEvent.keyDown(within(await newSession()).getByRole("textbox"), { key: "Enter" }));
+    const item = { organization: "shop", id: 9108, project: "Payments", title: TASK.title };
+    expect(start).toHaveBeenCalledWith("/work/shop", undefined, undefined, item);
+    await w.list([...two, info("c")]);
+    await waitFor(() => expect(w.heard.at(-1)?.[1].text).toContain("Which language?"));
   });
 
   it("keeps what is written on home while another session is looked at, and moves it to a dropped folder", async () => {

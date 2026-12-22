@@ -162,3 +162,10 @@ export async function readWork(
   items.sort((a, b) => b.changed.localeCompare(a.changed));
   return { items, failures, answered };
 }
+
+/** The projects that `items` are in, each once. */
+export const projectsOf = (items: readonly WorkItemRow[]) => [
+  ...new Map(
+    items.map(({ organization, project }) => [`${organization}/${project}`, { organization, project }]),
+  ).values(),
+];

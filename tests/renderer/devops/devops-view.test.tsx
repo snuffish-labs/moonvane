@@ -1,12 +1,20 @@
 // @vitest-environment jsdom
 
-import type { Work, WorkItemDetails, WorkItemKey, WorkItemRow, WorkTrouble } from "@moonvane/azure-devops/protocol";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import type {
+  FailedBuild,
+  Work,
+  WorkItemDetails,
+  WorkItemKey,
+  WorkItemRow,
+  WorkTrouble,
+} from "@moonvane/azure-devops/protocol";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { type ComponentProps, useState } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 import { DevOpsView } from "../../../src/renderer/devops/DevOpsView.js";
 import { groupWork, headline, workWords } from "../../../src/renderer/devops/groups.js";
 import type { OpenItem } from "../../../src/renderer/devops/item/WorkItemPage.js";
+import type { SessionEntry } from "../../../src/renderer/window/Window.js";
 
 afterEach(cleanup);
 
@@ -49,16 +57,100 @@ function View(props: Omit<ComponentProps<typeof DevOpsView>, "open" | "onOpen">)
   return <DevOpsView {...props} open={open} onOpen={setOpen} />;
 }
 
-function show(work: Work, read: (key: WorkItemKey) => Promise<WorkItemDetails> = () => new Promise(() => {})) {
+function show(
+  work: Work,
+  sessions: SessionEntry[] = [],
+  readItem: (key: WorkItemKey) => Promise<WorkItemDetails> = () => new Promise(() => {}),
+) {
+  const onSession = vi.fn();
+  const onFix = vi.fn();
   const onReadNow = vi.fn();
   const onSignIn = vi.fn();
-  const items = { known: async () => null, read, picture: vi.fn() };
-  render(<View work={work} now={NOW} items={items} onReadNow={onReadNow} onSignIn={onSignIn} />);
-  return { onReadNow, onSignIn };
+  const onStart = vi.fn();
+  render(
+    <View
+      items={{ known: async () => null, read: readItem, picture: vi.fn(), start: vi.fn() }}
+      work={work}
+      now={NOW}
+      onReadNow={onReadNow}
+      onSignIn={onSignIn}
+      onStart={onStart}
+      sessions={sessions}
+      onSession={onSession}
+      onFix={onFix}
+    />,
+  );
+  return { onReadNow, onSignIn, onStart, onSession, onFix };
 }
 
 // Outside the view, where the focus is when it has no row.
 const press = () => fireEvent.keyDown(document.body, { key: "r", ctrlKey: true });
+
+it("starts a session from the row with the focus on S, and from none elsewhere", () => {
+  const { onStart } = show(read([item(1, 1), item(2, 2)]));
+  fireEvent.keyDown(document.body, { key: "s" });
+  expect(onStart).not.toHaveBeenCalled();
+  const row = screen.getByRole("button", { name: "Item 2" });
+  act(() => row.focus());
+  fireEvent.keyDown(row, { key: "s", ctrlKey: true });
+  expect(onStart).not.toHaveBeenCalled();
+  fireEvent.keyDown(row, { key: "s" });
+  expect(onStart).toHaveBeenCalledWith(expect.objectContaining({ id: 2 }));
+});
+
+const build = (id: number, branch: string): FailedBuild => ({
+  ...{ organization: "shop", project: "Payments", id, pipeline: "shop-api", branch, commit: "c1", repositoryId: "r1" },
+  finished: new Date(NOW - 25 * 60_000).toISOString(),
+  url: `https://dev.azure.com/shop/Payments/_build/results?buildId=${id}`,
+});
+
+it("puts a failed build of your branch first, as the item the branch names, and fixes it on S", () => {
+  const work = {
+    ...read([item(9052, 1), item(905, 2)]),
+    builds: {
+      failed: [build(7, "feature/9052-mask-logs"), build(8, "tidy-up")],
+      failures: [{ organization: "shop", error: "builds in Search: Azure DevOps answered 403", partial: true }],
+    },
+  } as Work;
+  const { onFix, onStart } = show(work);
+  expect(screen.getByRole("heading", { level: 2, name: "2 builds failed. 1 in progress" })).toBeTruthy();
+  expect(screen.getByRole("status").textContent).toBe("Couldn’t read builds in Search: Azure DevOps answered 403");
+  const [needs, ongoing] = screen.getAllByRole("region").slice(1) as [HTMLElement, HTMLElement];
+  expect(
+    within(needs)
+      .getAllByRole("listitem")
+      .map((r) => r.textContent),
+  ).toEqual(["Item 9052 #9052✗ Build failedSprint 5125m", "tidy-up shop-api✗ Build failed25m"]);
+  expect(within(ongoing).getAllByRole("listitem")).toHaveLength(1);
+  const row = screen.getByRole("button", { name: "Item 9052" });
+  act(() => row.focus());
+  fireEvent.keyDown(row, { key: "s" });
+  expect(onFix).toHaveBeenCalledWith(expect.objectContaining({ id: 7 }), expect.objectContaining({ id: 9052 }));
+  expect(onStart).not.toHaveBeenCalled();
+});
+
+it("leaves a failed build to the session that works on its item", () => {
+  const work = { ...read([item(9052, 1)]), builds: { failed: [build(7, "feature/9052")], failures: [] } } as Work;
+  const session = { id: "s1", name: "x", ring: "working", status: "Working", age: "1m", path: "~/shop" } as const;
+  show(work, [{ ...session, item: { organization: "shop", id: 9052 } }]);
+  expect(screen.queryByText("✗ Build failed")).toBeNull();
+  expect(screen.getByRole("button", { name: "Working" })).toBeTruthy();
+});
+
+it("puts an item with an open session under With Claude, and opens the session from it", () => {
+  const session = (id: number, more: Partial<SessionEntry> = {}): SessionEntry => ({
+    ...{ id: `s${id}`, name: `Item ${id}`, ring: "working", status: "Working", age: "1m", path: "~/shop" },
+    item: { organization: "shop", id },
+    ...more,
+  });
+  const { onSession } = show(read([item(1, 1), item(2, 2), item(3, 3)]), [session(2), session(3, { done: true })]);
+  const [claude, ongoing] = screen.getAllByRole("region").slice(1) as [HTMLElement, HTMLElement];
+  expect(screen.getByRole("heading", { level: 2, name: "1 with Claude, 2 in progress" })).toBeTruthy();
+  expect(within(claude).getByRole("heading").textContent).toBe("With Claude, 1");
+  expect(within(ongoing).getAllByRole("listitem")).toHaveLength(2);
+  fireEvent.click(within(claude).getByRole("button", { name: "Working" }));
+  expect(onSession).toHaveBeenCalledWith("s2");
+});
 
 it("groups your items by what their state means, by its own name, with its type and sprint", () => {
   show(
@@ -83,8 +175,10 @@ it("groups your items by what their state means, by its own name, with its type 
 });
 
 it("says so when there is nothing to start", () => {
-  expect(headline(groupWork([item(1, 1, { category: "resolved" })], NOW))).toBe("Nothing to start right now");
-  expect(headline(groupWork([item(1, 1, { category: "proposed" })], NOW))).toBe("Nothing in progress, 1 to start next");
+  expect(headline(groupWork([item(1, 1, { category: "resolved" })], NOW, []), 0)).toBe("Nothing to start right now");
+  expect(headline(groupWork([item(1, 1, { category: "proposed" })], NOW, []), 0)).toBe(
+    "Nothing in progress, 1 to start next",
+  );
 });
 
 it("is named by the open item in the breadcrumb and status bar", () => {
@@ -140,7 +234,7 @@ it("goes back from an item's parent to the item, then to the list", async () => 
     attachments: [],
     failed: null,
   });
-  show(read([item(1, 1)]), async (key) => details(key));
+  show(read([item(1, 1)]), [], async (key) => details(key));
   fireEvent.click(screen.getByRole("button", { name: "Item 1" }));
   fireEvent.click(await screen.findByRole("button", { name: /Fewer lost orders/ }));
   fireEvent.click(screen.getByRole("button", { name: /^#1/ }));

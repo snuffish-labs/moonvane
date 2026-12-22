@@ -8,8 +8,11 @@ import type { SessionFolder } from "../../main/sessions/session-folder.js";
 import { Button } from "../../ui/components/Button.js";
 import { Kbd } from "../../ui/components/Kbd.js";
 import { Composer } from "../chat/Composer.js";
-import { EmptyMore, EmptySky, useSessionFolder } from "../chat/EmptySession.js";
+import { EmptyMore, EmptySky, FolderErrors, Ground, useSessionFolder } from "../chat/EmptySession.js";
 import { useAttachments } from "../chat/images.js";
+import { messageWith } from "../devops/start/context.js";
+import { ItemContext } from "../devops/start/ItemContext.js";
+import type { ItemDraft } from "../devops/start/item-draft.js";
 import { modKey } from "../keys.js";
 import { bashCommand } from "../session/session-client.js";
 import { ageOf, folderName, shortPath } from "../window/sessions.js";
@@ -38,6 +41,8 @@ export function useHomeDraft() {
   const [model, setModel] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [starting, setStarting] = useState(false);
+  /** The work item the session is for, with what Claude gets to read of it (plan DO10). */
+  const [from, setFrom] = useState<ItemDraft | null>(null);
   const images = useAttachments(setError);
   const [focusSignal, setFocusSignal] = useState(0);
   const focus = useCallback(() => setFocusSignal((n) => n + 1), []);
@@ -48,11 +53,28 @@ export function useHomeDraft() {
     setMessage("");
     setMode(null);
     setModel(null);
+    setFrom(null);
     restore([]);
   }, [restore]);
+  /** Nothing the user wrote is in it: what a work item filled in is no loss. */
+  const blank = images.attachments.length === 0 && ["", from?.words].includes(message.trim());
+  /** Forgets a folder picked for a message that was never written, and a work item with it. */
+  const forget = () => {
+    if (!blank) return;
+    setFolder(null);
+    setMessage("");
+    setFrom(null);
+  };
+  /** Fills it in for a work item, over what the user had written. */
+  const startFrom = (next: ItemDraft) => {
+    setMessage(blank ? next.words : `${next.words}\n\n${message}`);
+    setFolder(next.folder);
+    setFrom(next);
+    setError(null);
+  };
   return {
     ...{ folder, setFolder, message, setMessage, mode, setMode, model, setModel, error, setError },
-    ...{ starting, setStarting, images, focusSignal, focus, clear },
+    ...{ starting, setStarting, images, focusSignal, focus, clear, from, setFrom, forget, startFrom },
   };
 }
 
@@ -73,7 +95,10 @@ export type HomeProps = {
   pickFolder: () => Promise<string | null>;
   /** What the sky shows of a folder (`moonvane.folderAt()`). */
   readFolder: (cwd: string) => Promise<SessionFolder>;
-  /** Starts a session with its first message; a rejection is shown over the box, which keeps the message. */
+  /**
+   * Starts a session with its first message, from the draft's work item if it has one; a rejection is shown over the
+   * box, which keeps the message.
+   */
   onStart: (at: StartIn, first: FirstMessage) => Promise<void>;
   /**
    * Run as phases (plan M4, HO2b): a session on the folder's plan file's first phase not done, with the message, if
@@ -220,7 +245,8 @@ function Picks({ draft, defaultModel }: Pick<HomeProps, "draft" | "defaultModel"
 export function Home(props: HomeProps) {
   const { mac, draft, recent, covered, readFolder } = props;
   const { images, setError, setStarting } = draft;
-  const folder = draft.folder ?? props.lastFolder ?? recent[0]?.path ?? null;
+  // A work item's project says where its code is, so an unknown one asks instead of guessing.
+  const folder = draft.folder ?? (draft.from ? null : (props.lastFolder ?? recent[0]?.path ?? null));
   const read = useCallback(
     () => (folder === null ? Promise.reject(new Error("No folder is picked")) : readFolder(folder)),
     [folder, readFolder],
@@ -253,7 +279,7 @@ export function Home(props: HomeProps) {
     }
   };
   const first = (): FirstMessage => ({
-    text: draft.message.trim(),
+    text: messageWith(draft.message.trim(), draft.from?.parts ?? []),
     images: images.attachments.map(({ mimeType, data }) => ({ mimeType, data })),
   });
 
@@ -276,7 +302,7 @@ export function Home(props: HomeProps) {
     <section className="kd-home" aria-label="New session">
       {/* The chat's own column, so the sky and the message box look and move as they do in an empty session. */}
       <div className="kd-column" data-empty data-opened="">
-        <EmptySky cwd={folder} folder={state} draft={draft.message} loaded />
+        <EmptySky cwd={folder} folder={state} draft={draft.message} loaded start={draft.from?.title} />
         <Composer
           oneLine={false}
           value={draft.message}
@@ -324,17 +350,33 @@ export function Home(props: HomeProps) {
             </div>
           }
         />
-        <EmptyMore
-          folder={state}
-          error={error}
-          onStarter={(text) => {
-            if (draft.starting) return;
-            draft.setMessage(text);
-            draft.focus();
-          }}
-          onReview={() => void run(props.onReview)}
-          onContinue={props.onContinue}
-        />
+        {draft.from ? (
+          <>
+            <ItemContext
+              draft={draft.from}
+              asksFolder={folder === null}
+              onChange={(next) => {
+                draft.setFrom(next);
+                draft.focus();
+              }}
+            >
+              <FolderErrors folder={state} error={error} />
+            </ItemContext>
+            <Ground />
+          </>
+        ) : (
+          <EmptyMore
+            folder={state}
+            error={error}
+            onStarter={(text) => {
+              if (draft.starting) return;
+              draft.setMessage(text);
+              draft.focus();
+            }}
+            onReview={() => void run(props.onReview)}
+            onContinue={props.onContinue}
+          />
+        )}
       </div>
     </section>
   );

@@ -1445,6 +1445,18 @@ describe("your work items", () => {
     expect(d.workState()).toMatchObject({ error: expect.stringContaining("stopped (exit code 1)") });
   });
 
+  it("bring the failed builds of your branches, which stay while a later read fails", async () => {
+    const { d, child } = await reading();
+    const builds = {
+      failed: [],
+      failures: [{ organization: "shop", error: "builds in Payments: 403", partial: true }],
+    };
+    child.reply({ type: "worked", items: [item(20)], failures: [], answered: true, builds, wait: 0 });
+    expect(d.workState()).toMatchObject({ state: "synced", builds });
+    child.reply({ type: "worked", items: [], failures: [failure("shop")], answered: false, wait: 0 });
+    expect(d.workState()).toMatchObject({ error: "503", builds });
+  });
+
   it("keep the time they were read when nothing answers later, and say when the next try is", async () => {
     const { d, child } = await reading();
     child.reply({ type: "worked", items: [item(20)], failures: [], answered: true, wait: 0 });

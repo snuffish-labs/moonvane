@@ -34,6 +34,7 @@ function context(over: Partial<PaletteContext> = {}): PaletteContext {
     openPull: vi.fn(),
     work: { state: "signed-out" },
     openItem: vi.fn(),
+    startItem: vi.fn(),
     reopen: vi.fn(),
     openDecision: vi.fn(),
     openCard: vi.fn(),
@@ -776,7 +777,10 @@ describe("work items in the palette", () => {
 
   it("asks Azure DevOps for a number it doesn't have, once typing rests", async () => {
     const items = paletteItems(context({ work: work([row(9012, "Retry payments")]) }));
-    const lookUp = vi.fn(async (id: number) => ({ items: [workItem(row(id, "Export refunds"), vi.fn())], note: null }));
+    const lookUp = vi.fn(async (id: number) => ({
+      items: [workItem(row(id, "Export refunds"), context())],
+      note: null,
+    }));
     render(<Palette items={items} lookUp={lookUp} onClose={vi.fn()} />);
     expect(screen.getByText("# items")).toBeTruthy();
     for (const value of ["#9012", "#89", "#8977"]) fireEvent.change(find(), { target: { value } });
@@ -786,11 +790,23 @@ describe("work items in the palette", () => {
     expect(lookUp.mock.calls).toEqual([[8977]]);
   });
 
+  it("starts a session from a work item with Ctrl+↵", () => {
+    const [openItem, startItem, onClose] = [vi.fn(), vi.fn(), vi.fn()];
+    const items = paletteItems(context({ openItem, startItem, work: work([row(9012, "Retry payments")]) }));
+    render(<Palette items={items} lookUp={vi.fn()} onClose={onClose} />);
+    fireEvent.change(find(), { target: { value: "retry" } });
+    expect(screen.getByText("Start with Claude")).toBeTruthy();
+    fireEvent.keyDown(find(), { key: "Enter", ctrlKey: true });
+    expect(startItem).toHaveBeenCalledWith(expect.objectContaining({ id: 9012 }));
+    expect(onClose).toHaveBeenCalled();
+    expect(openItem).not.toHaveBeenCalled();
+  });
+
   it("says when a number doesn't exist, or why it couldn't be read", async () => {
     const answers = (error: string) => () => Promise.reject(new Error(error));
-    const missing = await lookUpItem(1, ["shop", "club"], answers("Azure DevOps answered 404 Not Found"), vi.fn());
+    const missing = await lookUpItem(1, ["shop", "club"], answers("Azure DevOps answered 404 Not Found"), context());
     expect(missing).toEqual({ items: [], note: "There is no #1 in shop or club." });
-    const failed = await lookUpItem(1, ["shop"], answers("MoonVane can't reach Azure DevOps"), vi.fn());
+    const failed = await lookUpItem(1, ["shop"], answers("MoonVane can't reach Azure DevOps"), context());
     expect(failed.note).toBe("Couldn't read #1. MoonVane can't reach Azure DevOps");
     render(<Palette items={[]} lookUp={async () => missing} onClose={vi.fn()} />);
     fireEvent.change(find(), { target: { value: "#1" } });

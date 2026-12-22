@@ -1,6 +1,6 @@
 // The palette's items (plan M2 P1): what ⌘K can jump to or run, and the search over them.
 
-import type { Inbox, Work, WorkItemDetails, WorkItemRow } from "@moonvane/azure-devops/protocol";
+import type { Inbox, Work, WorkItemDetails, WorkItemKey, WorkItemRow } from "@moonvane/azure-devops/protocol";
 import { summaryOf, type Waiting } from "../../shared/cards.js";
 import type { PastDecision } from "../../shared/ipc.js";
 import type { OpenItem } from "../devops/item/WorkItemPage.js";
@@ -43,6 +43,8 @@ export interface PaletteItem {
   /** The item's own key chip, when it has one. */
   keys?: string;
   run: () => void;
+  /** Starts a session from it (⌘↵): a work item. */
+  start?: () => void;
 }
 
 /** Typed first, it keeps the search to pull requests, as Azure DevOps writes their ids (`!1482`). */
@@ -176,6 +178,8 @@ export interface PaletteContext {
   work: Work;
   /** Opens a work item's page in DevOps. */
   openItem(item: OpenItem): void;
+  /** Prepares a session from a work item, on home. */
+  startItem(item: WorkItemKey): void;
   /** Past sessions' screens and decisions. */
   records: readonly PastRecord[];
   /** Goes on with a past session, as History's Reopen does. */
@@ -208,7 +212,10 @@ function recentFirst(sessions: readonly SessionEntry[], visited: readonly string
 }
 
 /** A work item as the palette lists it: yours, or one read by its number, which may be anyone's. */
-export function workItem(item: WorkItemRow | WorkItemDetails, open: PaletteContext["openItem"]): PaletteItem {
+export function workItem(
+  item: WorkItemRow | WorkItemDetails,
+  { openItem, startItem }: Pick<PaletteContext, "openItem" | "startItem">,
+): PaletteItem {
   const who = "assigned" in item && !item.assigned?.you ? (item.assigned?.name ?? "Nobody") : "You";
   return {
     id: `item-${item.organization}/${item.id}`,
@@ -216,7 +223,8 @@ export function workItem(item: WorkItemRow | WorkItemDetails, open: PaletteConte
     tag: `#${item.id}`,
     label: item.title,
     detail: `${item.type} · ${item.state} · ${who}`,
-    run: () => open(item),
+    run: () => openItem(item),
+    start: () => startItem(item),
   };
 }
 
@@ -278,7 +286,7 @@ export function paletteItems(c: PaletteContext): PaletteItem[] {
       run: () => c.openPull(key),
     };
   });
-  const work = c.work.state === "synced" ? c.work.items.map((i) => workItem(i, c.openItem)) : [];
+  const work = c.work.state === "synced" ? c.work.items.map((i) => workItem(i, c)) : [];
   const command = (
     id: string,
     label: string,

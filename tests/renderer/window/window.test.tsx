@@ -18,6 +18,7 @@ import {
   oneRowEach,
   ownRow,
   pick,
+  placeOf,
   planRows,
   reviewRow,
   rowStatus,
@@ -1712,6 +1713,9 @@ describe("a session row's status", () => {
     expect(nameOf({ cwd, title: "Payments", task: "Fix sheet height" })).toBe("Payments");
     expect(nameOf({ cwd, task: "Fix sheet height" })).toBe("Fix sheet height");
     expect(nameOf({ cwd })).toBe("kladler");
+    const item = { organization: "shop", id: 9108, project: "Payments", title: "Email the customer" };
+    expect(nameOf({ cwd, item, task: "Fix sheet height" })).toBe("Email the customer");
+    expect(placeOf({ cwd, item })).toBe("#9108, ~/Projects/kladler");
   });
 
   it("shortens the home folder to ~", () => {

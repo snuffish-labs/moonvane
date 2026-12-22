@@ -98,6 +98,14 @@
   background: var(--surface-high);
   box-shadow: inset calc(2 * var(--rule)) 0 0 var(--pick);
 }
+.kd-palette-start {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--fg-2);
+  font-size: var(--text-sm);
+}
 .kd-palette-text {
   display: flex;
   flex: 1;

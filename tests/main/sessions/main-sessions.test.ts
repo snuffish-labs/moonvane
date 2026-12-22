@@ -163,7 +163,8 @@ function createHarness(
     toggleTheme: vi.fn(async () => {}),
     defaultMode: vi.fn(async () => "default"),
     archivePastSession: vi.fn(async (id: string, archived: boolean) => (archived ? [id] : [])),
-    itemFolder: vi.fn((_item: SessionItem): string | null => null),
+    readDiscussions: vi.fn(() => true),
+    itemFolder: vi.fn((_at: Pick<SessionItem, "organization" | "project">): string | null => null),
     rememberItemFolder: vi.fn(),
   };
   const historyList: StoredSession[] = overrides.history ?? [
@@ -405,14 +406,16 @@ describe("serveSessions IPC handlers", () => {
     const h = createHarness();
     const item = { organization: "shop", id: 9108, project: "Payments", title: "Email the customer" };
     h.settings.itemFolder.mockReturnValueOnce(null).mockReturnValue(h.repoB);
-    expect(h.invoke("item:folder", item)).toBeNull();
+    expect(h.invoke("item:start", item)).toEqual({ folder: null, discussions: true });
+    h.settings.readDiscussions.mockReturnValue(false);
     // The folder is one main knows, though the page never picked it since this launch.
-    expect(h.invoke("item:folder", item)).toBe(h.repoB);
+    expect(h.invoke("item:start", item)).toEqual({ folder: h.repoB, discussions: false });
     expect(await h.invoke("session:start", { cwd: h.repoB, mode: null, model: null, item })).toBe("2");
     expect(h.sessions.start).toHaveBeenCalledWith(h.repoB, null, null, null, null, null, item);
     expect(h.settings.rememberItemFolder).toHaveBeenCalledWith(item, h.repoB);
+    expect(() => h.invoke("item:start", { organization: "shop" })).toThrow("a name");
     h.settings.itemFolder.mockReturnValue(join(h.repoB, "gone"));
-    expect(h.invoke("item:folder", item)).toBeNull();
+    expect(h.invoke("item:start", item)).toMatchObject({ folder: null });
     expect(() => h.invoke("session:start", { cwd: h.repoB, item: { id: 9108 } })).toThrow("named by its organization");
   });
 

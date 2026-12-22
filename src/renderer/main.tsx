@@ -41,10 +41,18 @@ import "./home/home.css";
 import "./usage/usage.css";
 import "./session-menu/session-menu.css";
 import "./handoff/handoff.css";
-import type { Inbox, InboxPull, NewComment, Team, Work } from "@moonvane/azure-devops/protocol";
+import type {
+  FailedBuild,
+  Inbox,
+  InboxPull,
+  NewComment,
+  Team,
+  Work,
+  WorkItemKey,
+} from "@moonvane/azure-devops/protocol";
 import type { PhaseNext, WrittenHandoff } from "../main/plans/handoffs.js";
 import type { PlanView } from "../main/plans/plans.js";
-import type { ReviewPull, SessionInfo } from "../main/sessions/sessions.js";
+import type { ReviewPull, SessionInfo, SessionItem } from "../main/sessions/sessions.js";
 import type { SetupCheck } from "../main/sessions/setup-checks.js";
 import type { PastAsk, Waiting } from "../shared/cards.js";
 import type { PastDecision } from "../shared/ipc.js";
@@ -58,6 +66,7 @@ import { chime } from "./chime.js";
 import { workCount, workWords } from "./devops/groups.js";
 import type { OpenItem } from "./devops/item/WorkItemPage.js";
 import { useOpenItems } from "./devops/open-items.js";
+import { draftFrom, draftFromBuild, type ItemDraft } from "./devops/start/item-draft.js";
 import { drawMarks } from "./feedback/draw.js";
 import { FolderDrop } from "./home/FolderDrop.js";
 import { Home, type HomeProps, type StartIn, useHomeDraft } from "./home/Home.js";
@@ -109,9 +118,9 @@ import {
   oneRowEach,
   ownRow,
   pick,
+  placeOf,
   planRows,
   reviewRow,
-  shortPath,
   stageOf,
   waitingPushes,
   workspaceRows,
@@ -325,7 +334,8 @@ function useSetupChecks(home: boolean, onError: (message: string) => void): Reac
 }
 
 /** Starts a session where home says, in the mode and on the model picked there. */
-const startAt = ({ cwd, mode, model }: StartIn) => bridge().start(cwd, mode ?? undefined, model ?? undefined);
+const startAt = ({ cwd, mode, model }: StartIn, item?: SessionItem) =>
+  bridge().start(cwd, mode ?? undefined, model ?? undefined, item);
 
 /** Home, shown whenever no session is and on ⌘N: what each of its buttons starts. */
 function HomeView(
@@ -347,7 +357,7 @@ function HomeView(
       pickFolder={bridge().pickFolder}
       readFolder={bridge().folderAt}
       onStart={async (at, { text, images }) => {
-        onStarted(await startAt(at), text, images);
+        onStarted(await startAt(at, home.draft.from?.item ?? undefined), text, images);
         home.draft.clear();
       }}
       onRunPlan={async (at, { text, images }) => {
@@ -359,6 +369,43 @@ function HomeView(
       onReview={async (at) => onReview(await startAt(at))}
     />
   );
+}
+
+/**
+ * Reads a work item, or a failed build, for home to start a session from. Going elsewhere, or to another item, before it is read leaves
+ * the user there.
+ */
+function useStartItem(shown: string | null, onNotice: (message: string | null) => void, open: (d: ItemDraft) => void) {
+  const latest = useRef({ shown, open, asked: 0 });
+  latest.current = { shown, open, asked: latest.current.asked };
+  const read = useCallback(
+    (what: string, reading: () => Promise<ItemDraft>) => {
+      latest.current.asked += 1;
+      const { asked } = latest.current;
+      const from = latest.current.shown;
+      const stays = () => latest.current.asked === asked && latest.current.shown === from;
+      onNotice(`Reading ${what} from Azure DevOps…`);
+      reading().then(
+        (draft) => {
+          if (!stays()) return;
+          onNotice(null);
+          latest.current.open(draft);
+        },
+        (err: unknown) => stays() && onNotice(`Couldn't read ${what} to start from it: ${errorText(err)}`),
+      );
+    },
+    [onNotice],
+  );
+  const startItem = useCallback(
+    ({ organization, id }: WorkItemKey) => read(`#${id}`, () => draftFrom({ organization, id }, bridge().items)),
+    [read],
+  );
+  const fixBuild = useCallback(
+    (build: FailedBuild, item: WorkItemKey | null) =>
+      read("the build", () => draftFromBuild(build, item, bridge().items, bridge().builds)),
+    [read],
+  );
+  return { startItem, fixBuild };
 }
 
 /** Sidebar entries that show a view of the window's own instead of a session. */
@@ -486,10 +533,11 @@ function useRows(
         ring: s.ring,
         status: s.status,
         age: ageOf(Math.max(0, now - s.since)),
-        path: shortPath(s.info.cwd),
+        path: placeOf(s.info),
         done: s.info.done === true,
         stopped: s.info.state !== "running",
         starting: s.starting,
+        ...(s.info.item ? { item: s.info.item } : {}),
       };
       if (s.info.pull) return reviewRow(row, s.info.pull, reviews.get(s.info.id));
       return s.info.own ? ownRow(row, s.info.own, comments) : row;
@@ -574,15 +622,15 @@ function Overlays(props: {
 }
 
 /** Reads a work item by its number, where your work and the team you follow are. */
-function useLookUp(work: Work, open: PaletteContext["openItem"]): LookUp {
+function useLookUp({ work, openItem, startItem }: Pick<PaletteContext, "work" | "openItem" | "startItem">): LookUp {
   const [team, setTeam] = useState<Team | null>(null);
   useEffect(() => bridge().settings.onChange((settings) => setTeam(settings.team)), []);
   const organizations = new Set(work.state === "synced" ? work.items.map((i) => i.organization) : []);
   if (team && work.state !== "signed-out") organizations.add(team.organization);
   const where = [...organizations].join("/");
   return useCallback(
-    (id) => lookUpItem(id, where.split("/").filter(Boolean), bridge().items.read, open),
-    [where, open],
+    (id) => lookUpItem(id, where.split("/").filter(Boolean), bridge().items.read, { openItem, startItem }),
+    [where, openItem, startItem],
   );
 }
 
@@ -594,7 +642,7 @@ function PaletteOverlay(props: {
   onError: (message: string) => void;
 }) {
   const records = usePastRecords(bridge().history, props.folder, props.onError);
-  const lookUp = useLookUp(props.palette.work, props.palette.openItem);
+  const lookUp = useLookUp(props.palette);
   return (
     <Suspense fallback={null}>
       <Palette items={paletteItems({ ...props.palette, records })} lookUp={lookUp} onClose={props.onClose} />
@@ -1324,11 +1372,16 @@ function App({ views }: { views: SessionViews }) {
   const openHome = (folder?: string) => {
     setNotice(null);
     // A folder picked for a message that was never written is forgotten: home opens where the user is now.
-    const blank = !homeDraft.message.trim() && homeDraft.images.attachments.length === 0;
-    if (folder || (selected !== null && blank)) homeDraft.setFolder(folder ?? null);
+    if (selected !== null) homeDraft.forget();
+    if (folder) homeDraft.setFolder(folder);
     setPicked(HOME);
     homeDraft.focus();
   };
+  const { startItem, fixBuild } = useStartItem(selected, setNotice, (draft) => {
+    homeDraft.startFrom(draft);
+    setPicked(HOME);
+    homeDraft.focus();
+  });
   // A started session runs, so a failure to send its first message is the message's, not the start's: the status bar
   // says so, since home is gone by then and a second Send would start another session.
   const started = (id: string, firstMessage: string, images: ImageInput[] = []) => {
@@ -1618,6 +1671,10 @@ function App({ views }: { views: SessionViews }) {
               open={workOpen}
               onOpen={setWorkOpen}
               onSignIn={openSettings}
+              onStart={startItem}
+              onFix={fixBuild}
+              sessions={entries}
+              onSession={setPicked}
               onReadNow={() =>
                 void bridge()
                   .work.readNow()
@@ -1760,6 +1817,7 @@ function App({ views }: { views: SessionViews }) {
           },
           work,
           openItem,
+          startItem,
           openCard: (item) => {
             setOpenCard(item.card.id);
             setPicked(NEEDS_YOU);

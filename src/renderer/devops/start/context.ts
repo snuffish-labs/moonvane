@@ -1,14 +1,16 @@
 // What a session started from a work item gets to read (plan DO10, board start): the item's text as parts that home
 // lists, each of which can be taken away, and the first message that holds what is left of them.
 
-import type { RichText, WorkItemDetails } from "@moonvane/azure-devops/protocol";
+import type { FailedBuild, FailedStep, RichText, WorkItemDetails } from "@moonvane/azure-devops/protocol";
 
 /** A part of the context as home lists it, with what the message says of it. */
 export type ContextPart = {
-  kind: "item" | "parent" | "discussion" | "branch" | "pull";
+  kind: "build" | "item" | "parent" | "discussion" | "branch" | "pull";
   name: string;
   detail: string;
   text: string;
+  /** What kind of item it is, for its icon. */
+  type?: string;
 };
 
 /** Elements that stand on lines of their own. */
@@ -86,6 +88,7 @@ export function contextOf(item: WorkItemDetails, parent: WorkItemDetails | null,
       name: item.type === "Bug" ? "The bug" : item.type === "Task" ? "The task" : "The item",
       detail: own.length > 0 ? `#${item.id} and its ${own.join(" and ")}` : `#${item.id}`,
       text: itemText(item),
+      type: item.type,
     },
     ...(parent && above
       ? [
@@ -94,6 +97,7 @@ export function contextOf(item: WorkItemDetails, parent: WorkItemDetails | null,
             name: "Its item",
             detail: above.length > 0 ? `#${parent.id}: ${above.join(" and ")}` : `#${parent.id} ${parent.title}`,
             text: itemText(parent),
+            type: parent.type,
           },
         ]
       : []),
@@ -117,6 +121,24 @@ export function contextOf(item: WorkItemDetails, parent: WorkItemDetails | null,
           ],
     ),
   ];
+}
+
+/** The part for a failed build: where it failed and its log; without a `step`, `why` there is no log. */
+export function buildPart(
+  { branch, commit, pipeline, url }: FailedBuild,
+  step: FailedStep | null,
+  why: string,
+): ContextPart {
+  const failed = `The build ${pipeline} of the branch ${branch} at commit ${commit} failed: ${url}`;
+  if (!step) return { kind: "build", name: "The build", detail: `${pipeline}, ${why}`, text: failed };
+  const lines = step.log.split("\n").length;
+  const left = step.left > 0 ? `, ${step.left} left out` : "";
+  return {
+    kind: "build",
+    name: "The build’s log",
+    detail: `${step.step}: ${lines === 1 ? "1 line" : `${lines} lines`}${left}`,
+    text: `${failed}\nIt failed in the step ${step.step}. ${step.left > 0 ? `This is its log around the first error; ${step.left} lines are left out` : "This is its log"}:\n\n${step.log}`,
+  };
 }
 
 /** Text that can't end the mark it stands in, or begin another. */

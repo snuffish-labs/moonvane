@@ -1,0 +1,71 @@
+// What Claude gets to read of the work item a session starts from (plan DO10, boards start and start-no-folder), under
+// home's message box: what is listed is exactly what the first message holds.
+
+import { CircleX, GitBranch, GitPullRequest, MessageSquare } from "lucide-react";
+import type { ReactNode } from "react";
+import { Button } from "../../../ui/components/Button.js";
+import { TypeIcon } from "../TypeIcon.js";
+import type { ContextPart } from "./context.js";
+import type { ItemDraft } from "./item-draft.js";
+import "./start.css";
+
+const ICONS = { build: CircleX, discussion: MessageSquare, branch: GitBranch, pull: GitPullRequest };
+
+function PartIcon({ kind, type }: ContextPart) {
+  if (kind === "item" || kind === "parent") return <TypeIcon type={type ?? ""} />;
+  const Icon = ICONS[kind];
+  return <Icon size={14} aria-hidden="true" />;
+}
+
+export function ItemContext(props: {
+  draft: ItemDraft;
+  /** No folder is known for the item's project. */
+  asksFolder: boolean;
+  onChange: (draft: ItemDraft) => void;
+  children: ReactNode;
+}) {
+  const { draft, asksFolder, onChange } = props;
+  const { item, project, parts, missing } = draft;
+  return (
+    <div className="kd-empty-more kd-start">
+      {asksFolder && (
+        <p className="kd-start-ask">
+          MoonVane doesn’t know where the code of {project} is yet. Pick its folder
+          {item && ", and MoonVane remembers it"}.
+        </p>
+      )}
+      {props.children}
+      {parts.length > 0 && (
+        <ul className="kd-start-parts" aria-label="What Claude reads">
+          {parts.map((part) => (
+            <li key={`${part.kind} ${part.detail}`}>
+              <PartIcon {...part} />
+              <strong>{part.name}</strong>
+              <span>{part.detail}</span>
+              {part.kind === "branch" || part.kind === "pull" ? (
+                <span>as it is</span>
+              ) : (
+                <Button
+                  variant="quiet"
+                  aria-label={`Leave out: ${part.name}`}
+                  onClick={() => onChange({ ...draft, parts: parts.filter((p) => p !== part) })}
+                >
+                  ×
+                </Button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      {missing.map((why) => (
+        <p key={why} className="kd-start-note" role="status">
+          {why}
+        </p>
+      ))}
+      <p className="kd-start-note">
+        {parts.length > 0 ? "Claude reads these. It" : "Claude reads nothing of it but your message, and"} can’t change
+        anything in Azure DevOps.
+      </p>
+    </div>
+  );
+}

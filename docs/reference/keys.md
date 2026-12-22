@@ -155,6 +155,7 @@ walkthrough, the chapters), ending with `?`, which opens this list.
 | Keys | Does |
 | --- | --- |
 | ↵ | Open the work item |
+| S | Start a session from the work item, or one that fixes the failed build |
 | Esc | Leave the work item for what it was opened from |
 | D | Show or hide a work item's details, in a narrow window |
 | ⌘R | Read your work, or the open work item, from Azure DevOps again |

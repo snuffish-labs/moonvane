@@ -17,14 +17,14 @@ export async function lookUpItem(
   id: number,
   organizations: readonly string[],
   read: (item: WorkItemKey) => Promise<WorkItemDetails>,
-  open: PaletteContext["openItem"],
+  acts: Pick<PaletteContext, "openItem" | "startItem">,
 ): Promise<Numbered> {
   if (organizations.length === 0) return NOTHING;
   const errors: string[] = [];
   const items = await Promise.all(
     organizations.map((organization) =>
       read({ organization, id }).then(
-        (item) => [workItem(item, open)],
+        (item) => [workItem(item, acts)],
         (err: unknown) => {
           const error = errorText(err);
           if (!/\banswered 404\b/.test(error)) errors.push(error);

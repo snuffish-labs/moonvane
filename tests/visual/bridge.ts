@@ -314,8 +314,9 @@ export function installBridge(data: BridgeData): void {
       known: async () => null,
       read: async ({ id }) => data.items?.[id] ?? refused(),
       picture: refused,
-      folder: async () => null,
+      start: async () => ({ folder: null, discussions: true }),
     },
+    builds: { log: async () => null },
     search: { find: async () => null, more: refused },
     pulls: {
       onChange: (fn) => {

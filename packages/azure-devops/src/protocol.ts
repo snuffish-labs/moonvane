@@ -165,6 +165,8 @@ export type SyncReply =
       failures: SyncFailure[];
       /** Whether any organization could be read; if not, `failures` say why. */
       answered: boolean;
+      /** Absent when no organization could be read. */
+      builds?: Builds;
       /** How long Azure DevOps asks to be left alone from now, in milliseconds. */
       wait: number;
     };
@@ -189,6 +191,28 @@ export type WorkItemRow = {
   /** The item's page in Azure DevOps. */
   url: string;
 };
+
+/** A build that failed on a branch of yours, the latest of its pipeline there (plan DO17). */
+export type FailedBuild = {
+  organization: string;
+  project: string;
+  id: number;
+  /** The pipeline's name. */
+  pipeline: string;
+  branch: string;
+  commit: string;
+  repositoryId: string;
+  /** ISO time it ended. */
+  finished: string;
+  /** Its page in Azure DevOps. */
+  url: string;
+};
+
+/** The step a build failed in, the part of its log around the failure, and how many lines were left out of it. */
+export type FailedStep = { step: string; log: string; left: number };
+
+/** The failed builds on your branches in the projects your work is in, and where they couldn't be read, with why. */
+export type Builds = { failed: FailedBuild[]; failures: SyncFailure[] };
 
 /** What a failed read of your work items says beside the last good ones. */
 export type WorkTrouble = {
@@ -216,6 +240,8 @@ export type Work =
       items: WorkItemRow[];
       /** Organizations whose items are missing, with why. */
       failures: SyncFailure[];
+      /** As the last good read found them; absent until one since launch. */
+      builds?: Builds;
       /** `error` is null while the latest read is the one shown; `items` are the last good ones otherwise. */
     } & (WorkTrouble | { error: null; signInRefused: false; offline: false; next: null }));
 

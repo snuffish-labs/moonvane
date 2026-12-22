@@ -1,3 +1,4 @@
+import type { WorkItemKey } from "@moonvane/azure-devops/protocol";
 import { type DragEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import type { WindowControlAction } from "../../shared/ipc.js";
 import type { VimKeys } from "../../shared/key-map.js";
@@ -60,6 +61,8 @@ export interface SessionEntry {
   starting?: boolean;
   /** A review session (RS2): its row starts with the pull request's icon, and it isn't renamed or handed off. */
   pull?: boolean;
+  /** The work item it was started from (plan DO10). */
+  item?: WorkItemKey;
   /** The session of your own pull request, whose state can need a second line. */
   own?: true;
   /** On a plan's row (plan HO3a): its earlier phases' sessions, which have no row of their own. */

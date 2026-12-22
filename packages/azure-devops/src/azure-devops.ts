@@ -10,6 +10,7 @@ import { askHost, type Host, type HostProcess } from "@moonvane/core/host-ask";
 import { type ReadOnlyRequest, readOnlyReplyOf } from "@moonvane/core/read-only";
 import { authHeader, type DevOpsSignIn, type signInFile, whoAmI } from "./account.js";
 import { avatarPicture, type avatarRefOf } from "./avatar.js";
+import { failedStep } from "./builds.js";
 import {
   addedComments,
   allSeen,
@@ -44,6 +45,8 @@ import type {
   Definitions,
   DevOpsState,
   DevOpsSyncNote,
+  FailedBuild,
+  FailedStep,
   FoundItem,
   FoundWork,
   Inbox,
@@ -462,6 +465,11 @@ export class AzureDevOps {
   /** The items of a search's `rest` with these numbers. */
   async moreItems({ ids, ...project }: ReturnType<typeof moreOf>): Promise<FoundItem[]> {
     return moreWork(project, ids, await this.auth(), this.deps.fetch, this.known);
+  }
+
+  /** The step a build failed in, with its log; null when it failed before a step ran. */
+  async buildLog(build: Pick<FailedBuild, "organization" | "project" | "id">): Promise<FailedStep | null> {
+    return failedStep(build, await this.auth(), this.deps.fetch);
   }
 
   /** A picture in a work item's text as a data URL; one outside the organization's attachments is refused. */
@@ -1128,7 +1136,7 @@ export class AzureDevOps {
     for (const fn of this.workListeners) fn(next);
   }
 
-  private worked({ items, failures, answered, at, next }: Worked): void {
+  private worked({ items, failures, answered, builds, at, next }: Worked): void {
     // The Azure CLI was signed in as someone else meanwhile: these aren't theirs.
     if (this.me === null || this.workAsked !== this.me) {
       void this.sync.sync("work");
@@ -1136,6 +1144,7 @@ export class AzureDevOps {
     }
     this.deps.log.info(`azure devops: ${items.length} open work items`);
     for (const f of failures) this.deps.log.warn(`azure devops: work items in ${f.organization}: ${f.error}`);
+    for (const f of builds?.failures ?? []) this.deps.log.warn(`azure devops: ${f.organization}: ${f.error}`);
     const [failure] = failures;
     if (failure && !answered) {
       this.setWork(this.workFailed(failure.error, next));
@@ -1147,7 +1156,7 @@ export class AzureDevOps {
     const all = [...items, ...kept].sort((a, b) => b.changed.localeCompare(a.changed));
     const copy = { account: this.me, at: at.toISOString(), items: all, failures };
     this.workOf = copy.account;
-    this.setWork(shown(copy));
+    this.setWork({ ...shown(copy), ...(builds ? { builds } : {}) });
     this.workCopy.write(copy).catch((err: unknown) => this.deps.log.error("writing devops-work.json", err));
   }
 

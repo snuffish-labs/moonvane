@@ -96,6 +96,30 @@
 .kd-work-bones > span:nth-child(even)::before {
   width: 35%;
 }
+/* The session of an item, over the row's own link. */
+.kd-work-session {
+  position: relative;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--fg);
+  font: inherit;
+  text-align: left;
+  text-decoration: underline;
+  text-decoration-color: var(--line-control);
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+.kd-work-failed {
+  position: relative;
+  color: var(--error);
+  font-weight: 600;
+}
+.kd-work-failed:focus-visible,
+.kd-work-session:focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: var(--focus-offset);
+}
 @media (max-width: 959px) {
   .kd-work-page {
     padding: var(--space-4);

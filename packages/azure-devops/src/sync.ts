@@ -1,10 +1,11 @@
 // The Azure DevOps sync process (plan M3, R2; decision 0007): main forks it as a utilityProcess and asks for each
 // sync over its parent port, so a hung request stalls this process, never the window.
 
+import { readBuilds } from "./builds.js";
 import type { PullStats, SyncReply } from "./protocol.js";
 import { requestOf, syncPulls } from "./pulls.js";
 import { heeding } from "./retry-after.js";
-import { readWork, type States } from "./work.js";
+import { projectsOf, readWork, type States } from "./work.js";
 
 /** Electron's `process.parentPort` in a utilityProcess; Node's own types don't have it. */
 type ParentPort = {
@@ -17,6 +18,8 @@ if (!port) throw new Error("The Azure DevOps sync runs only as MoonVane's utilit
 
 /** Sizes by pull request and push across syncs in this process; `syncPulls` drops closed PRs and older pushes. */
 const sizes = new Map<string, PullStats>();
+/** Your id in each organization, across reads in this process. */
+const you = new Map<string, Promise<string>>();
 /** What each project's states mean, across reads in this process. */
 const states = new Map<string, Promise<States>>();
 
@@ -27,9 +30,10 @@ port.on("message", ({ data }) => {
   const heed = heeding(fetch);
   // Neither rejects: each organization's failure comes back in the reply.
   if (req.type === "work")
-    void readWork(req.organizations, req.auth, heed.get, states).then((read) =>
-      port.postMessage({ type: "worked", ...read, wait: heed.wait() }),
-    );
+    void readWork(req.organizations, req.auth, heed.get, states).then(async (read) => {
+      const builds = read.answered && (await readBuilds(projectsOf(read.items), req.auth, heed.get, you));
+      port.postMessage({ type: "worked", ...read, ...(builds ? { builds } : {}), wait: heed.wait() });
+    });
   else void syncPulls(req, heed.get, sizes).then((read) => port.postMessage({ ...read, wait: heed.wait() }));
 });
 port.postMessage({ type: "ready" });

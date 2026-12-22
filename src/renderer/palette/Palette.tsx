@@ -2,6 +2,7 @@ import { Dialog, DialogBackdrop, DialogContent } from "@ui-sdk/react/dialog";
 import { Fragment, type KeyboardEvent, useState } from "react";
 import { Kbd } from "../../ui/components/Kbd.js";
 import { useActiveInView, usePointerMoved } from "../in-view.js";
+import { isMac, modKey } from "../keys.js";
 import { stepTabs } from "../tabs.js";
 import {
   findItems,
@@ -14,6 +15,18 @@ import {
 } from "./items.js";
 import { type LookUp, useNumbered } from "./numbered.js";
 import "./palette.css";
+
+/** What ↵ does with an item: with ⌘ (Ctrl off a Mac) it starts a session from one that can. */
+const meant = (e: Pick<KeyboardEvent, "metaKey" | "ctrlKey">, { run, start }: PaletteItem) =>
+  start && (e.metaKey || e.ctrlKey) ? start : run;
+
+/** The key that starts a session from the highlighted item, when it can. */
+const StartKey = ({ item }: { item: PaletteItem }) =>
+  item.start && (
+    <span className="kd-palette-start">
+      Start with Claude <Kbd keys={modKey(isMac(), "↵")} />
+    </span>
+  );
 
 /**
  * The palette (⌘K, plan M2 P1): a search over the queue, the sessions and the window's commands. ↑ and ↓ move, ↵ runs
@@ -45,9 +58,9 @@ export function Palette(props: { items: readonly PaletteItem[]; lookUp: LookUp; 
   ];
   useActiveInView(current && `kd-palette-${current.id}`, shown.map((item) => item.id).join("\n"));
   const moved = usePointerMoved();
-  const run = (item: PaletteItem) => {
+  const run = (item: PaletteItem, act = item.run) => {
     onClose();
-    item.run();
+    act();
   };
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
     // Focus stays in the search: Tab steps through the tabs instead of leaving it.
@@ -66,7 +79,7 @@ export function Palette(props: { items: readonly PaletteItem[]; lookUp: LookUp; 
       setActive((i) => (Math.min(i, shown.length - 1) + step + shown.length) % shown.length);
     } else if (e.key === "Enter" && current) {
       e.preventDefault();
-      run(current);
+      run(current, meant(e, current));
     }
   };
 
@@ -150,6 +163,7 @@ export function Palette(props: { items: readonly PaletteItem[]; lookUp: LookUp; 
                         {item.detail && <span className="kd-palette-detail">{item.detail}</span>}
                       </span>
                       {item.keys && <Kbd keys={item.keys} />}
+                      {item === current && <StartKey item={item} />}
                     </div>
                   ))}
                   {more.has(group) && (

@@ -2,7 +2,7 @@
 // pull requests and for your work items every few minutes, each on a timer of its own, and started again if it dies.
 // No Electron import: main passes `utilityProcess.fork` in, and tests a fake process.
 
-import type { Pull, SyncReply, SyncRequest, WorkItemRow } from "./protocol.js";
+import type { Builds, Pull, SyncReply, SyncRequest, WorkItemRow } from "./protocol.js";
 
 /** The part of Electron's `UtilityProcess` this uses. */
 export type SyncChild = {
@@ -57,6 +57,7 @@ export function syncReplyOf(data: unknown): SyncReply {
         items: msg.items as WorkItemRow[],
         failures: msg.failures as Worked["failures"],
         answered: msg.answered === true,
+        ...(msg.builds ? { builds: msg.builds as Builds } : {}),
         wait: msg.wait,
       };
     }

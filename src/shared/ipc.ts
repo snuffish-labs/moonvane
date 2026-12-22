@@ -5,6 +5,8 @@ import type {
   Definitions,
   DevOpsSignIn,
   DevOpsState,
+  FailedBuild,
+  FailedStep,
   FixState,
   FoundItem,
   FoundWork,
@@ -446,6 +448,7 @@ export type MoonVaneBridge = {
   work: WorkBridge;
   items: ItemsBridge;
   search: SearchBridge;
+  builds: BuildsBridge;
   feedback: FeedbackBridge;
 };
 
@@ -465,8 +468,20 @@ export type ItemsBridge = {
   read(item: WorkItemKey): Promise<WorkItemDetails>;
   /** A picture in an item's text as a data URL; rejects for one that isn't an attachment in its organization. */
   picture(organization: string, src: string): Promise<string>;
-  /** The folder a session was last started in from an item of the same project; null before the first, or when it is gone. */
-  folder(item: SessionItem): Promise<string | null>;
+  /** What a session from an item of the project starts with. */
+  start(project: Pick<SessionItem, "organization" | "project">): Promise<ItemStart>;
+};
+
+/**
+ * `folder`: where a session was last started from an item of the same project; null before the first, or when it is
+ * gone. `discussions`: Settings' say on whether Claude reads what people wrote, and the logs of builds.
+ */
+export type ItemStart = { folder: string | null; discussions: boolean };
+
+/** The failed builds on your branches (plan DO17), which `work` lists. */
+export type BuildsBridge = {
+  /** The step it failed in, with the part of its log around the failure; null when it failed before a step ran. */
+  log(build: Pick<FailedBuild, "organization" | "project" | "id">): Promise<FailedStep | null>;
 };
 
 /** All items of the project of the team you follow, for the main window (plan DO9). */
