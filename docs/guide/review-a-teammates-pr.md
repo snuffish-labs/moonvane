@@ -94,8 +94,9 @@ as *change 3 of 9*. At the last one they stop, unless **Wrap at the ends** is on
    it puts in the box; the change shows as a small diff, and posts as Azure DevOps' own suggestion, which the author
    applies with **Apply changes** and commits. Teammates' threads show under their lines too, with their suggested
    changes drawn the same way.
-7. Press ⌘L to ask Claude about the pull request. Claude answers from the code and may suggest a comment, which you
-   can add as a draft.
+7. Press ⌘L to ask Claude about the pull request. The conversation stands beside the diffs, or in a sheet under them
+   while the rail is hidden, and is still there when you come back to the review. Select code first to ask about those
+   lines. Click a `file:line` in an answer to go to that line.
 
 The header shows how far through you are: how many files you have viewed and, when Claude split the pull request into
 chapters, about how many minutes are left in the chapters you haven't finished.

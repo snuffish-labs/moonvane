@@ -522,8 +522,9 @@ settings through `readSettings()` at each read, and drops the queued first reads
   requests: opening the review of one asks for its read (`pulls:read`), next in line, and it is read again at each
   push until sign-out or a restart.
 
-- **Ask Claude about this PR.** One query that answers from the code and may suggest a comment on a line. The window
-  shows the suggestion as a draft only you see.
+- **Ask Claude about this PR, without a session.** A review session's ⌘L is a turn in that session, over its own port
+  (`ReviewChat`). A review without one, such as your own pull request's, asks with one query that answers from the code
+  and may suggest a comment on a line. The window shows the suggestion as a draft only you see.
 
 - **Read a push.** What a push changed against an earlier one, and whether it answers each open thread, with a reply
   you could post. Kept in memory per pull request and range.

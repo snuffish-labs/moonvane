@@ -34,9 +34,10 @@ import {
 import { WithRuler } from "../review/Ruler.js";
 import { backToWriting, commentOnSelection } from "../review/range.js";
 import type { RulerNote } from "../review/ruler-marks.js";
+import type { SessionClient } from "../session/session-client.js";
 import { stepTabs } from "../tabs.js";
 import { ageOf } from "../window/sessions.js";
-import { AskClaude, useAskTurns } from "./AskClaude.js";
+import { useAskTurns } from "./AskClaude.js";
 import { Avatar } from "./Avatar.js";
 import { Chapters, LensSwitch, useChapters } from "./Chapters.js";
 import { ContextRail, useChecks, useRail } from "./ContextRail.js";
@@ -49,6 +50,7 @@ import { AskSheet, NarrowBar, useNarrowReview, WalkSlot } from "./Narrow.js";
 import { OverviewTab } from "./Overview.js";
 import { usePeek } from "./Peek.js";
 import { FinishReview, PostSheet, type SheetSettle } from "./PostSheet.js";
+import { AskBox, changedOnly, useAskPlaces, useQuestion } from "./ReviewChat.js";
 import { inReadOrder } from "./read-order.js";
 import { useSuggestions } from "./Suggestions.js";
 import { openWithError, placeOf, type ReviewTab, ThreadsTab, useRepoOpener, useSettles, useTabs } from "./Threads.js";
@@ -63,13 +65,19 @@ const isPostKey = (e: KeyboardEvent) => e.key === "Enter" && (e.metaKey || e.ctr
 /** ⌘B (Ctrl+B off the Mac) hides or shows the walkthrough. */
 const isTreeKey = (e: KeyboardEvent) =>
   e.key.toLowerCase() === "b" && (e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey;
-/** ⌘L (Ctrl+L off the Mac) asks Claude about the pull request. */
 /** ⌘\ (Ctrl+\ off the Mac) hides or shows the context rail. */
 // Some layouts (Swedish, German) type \ with ⌥ or ⇧, so with ⌘ held those may come along; the key's place counts too.
 const isRailKey = (e: KeyboardEvent) =>
   (e.metaKey || e.ctrlKey) && (e.key === "\\" || (e.code === "Backslash" && !e.altKey && !e.shiftKey));
+/** ⌘L (Ctrl+L off the Mac) asks Claude about the pull request. */
 const isAskKey = (e: KeyboardEvent) =>
   e.key.toLowerCase() === "l" && (e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey;
+
+/** Why Files has no such file, for a link to one. */
+const notShown = (state: string, range: PushRange | null) => {
+  if (state !== "ready") return "the changes haven't been read";
+  return range ? "the pushes shown in Files don't change it" : "this pull request doesn't change it";
+};
 
 /** The Files tab with no files to walk (none, or not read): Ask Claude shows on its own. */
 const askAlone = (box: ReactNode, tab: string, lens: string, files: number, state: string) =>
@@ -337,6 +345,8 @@ export function PullReview({
   iterations,
   pushRead,
   ask,
+  claude,
+  stopped,
   lines,
   definitions,
   threads,
@@ -358,6 +368,10 @@ export function PullReview({
   iterations: (pull: Ref) => Promise<PullIteration[]>;
   /** The bridge's `moonvane.pulls.pushRead`: Claude's read of a push against another. */
   pushRead: (pull: Ref, range: PushRange) => Promise<PushRead>;
+  /** The review session's conversation, which ⌘L asks in (RS3); without a session, `ask` answers one at a time. */
+  claude?: SessionClient;
+  /** The review session isn't running, so it takes no question. */
+  stopped?: boolean | undefined;
   /** The bridge's `moonvane.pulls.ask`: Claude's read-only answer to a question about the pull request. */
   ask: (pull: Ref, question: string, history: { question: string; answer: string }[]) => Promise<Answer>;
   /** The bridge's `moonvane.pulls.lines`: a file's lines by blob id, for the unchanged lines between hunks. */
@@ -415,7 +429,13 @@ export function PullReview({
   // Below 960px or in a narrow pane (board F-Narrow-pr): the walkthrough and Ask Claude open over the diffs instead of
   // beside them.
   const asked = useAskTurns();
-  const narrow = useNarrowReview(root, askClaude, { asking: asked.text !== "", replying: replyTo });
+  const question = useQuestion();
+  const narrow = useNarrowReview(
+    root,
+    askClaude,
+    { asking: asked.text + question.text !== "", replying: replyTo },
+    claude !== undefined,
+  );
   const zen = useZen(key, narrow.small, active, () => refocus());
   // Show in Files: in a narrow review, the thread comes forward in the sheet too.
   const showThread = (path: string, thread?: number) => {
@@ -612,6 +632,18 @@ export function PullReview({
     setViewedNow(next);
   };
 
+  const asks = useAskPlaces({
+    root,
+    claude,
+    rail,
+    narrow,
+    onAbout: question.setAbout,
+    showFiles: () => {
+      zen.leave();
+      lensOf.setLens("files");
+    },
+    showTree: () => setTreeHidden(false),
+  });
   // V: as in a session's review, the file the focus is in, else the first one not viewed yet. Escape: the inbox.
   const withMod = [
     // Not from a text field, whose box would unmount with what was typed in it.
@@ -624,16 +656,8 @@ export function PullReview({
       },
     },
     { is: isPostKey, act: () => setPosting({ vote: null }) },
-    { is: isRailKey, act: rail.toggle },
-    // Ask Claude's box sits at the tree's foot, so ⌘L shows the tree again, out of zen, before it takes the focus.
-    {
-      is: isAskKey,
-      act: () => {
-        setTreeHidden(false);
-        zen.leave();
-        narrow.ask();
-      },
-    },
+    { is: isRailKey, act: asks.toggleRail },
+    { is: isAskKey, act: asks.open },
   ];
   const onKeyDown = (e: KeyboardEvent) => {
     const act = withMod.find((k) => k.is(e))?.act;
@@ -716,7 +740,11 @@ export function PullReview({
     </>
   );
   const askBox = (
-    <AskClaude
+    <AskBox
+      claude={claude}
+      stopped={stopped}
+      question={question}
+      onGo={changedOnly(files, notShown(loaded.state, range), goTo.to)}
       ask={(q, history) => ask({ organization, repositoryId, id }, q, history)}
       onDraft={(c) => setDrafts([...drafts, { path: c.path, line: c.line, removed: false, text: c.text, head }])}
       conversation={asked}
@@ -740,7 +768,7 @@ export function PullReview({
         goToFile(root.current, path);
         narrow.setWalkOpen(false);
       }}
-      ask={narrow.wide(askBox)}
+      ask={narrow.wide(asks.atFoot(askBox))}
     />
   );
   return (
@@ -878,7 +906,7 @@ export function PullReview({
                 seen={seen}
                 files={listed.filter((f) => !isGenerated(f)).length}
                 onFiles={() => narrow.setWalkOpen(true)}
-                onAsk={narrow.ask}
+                onAsk={asks.open}
               />,
             )}
             <WithRuler file={rail.current} notes={rulerNotes} whole={rail.whole}>
@@ -932,6 +960,7 @@ export function PullReview({
             {zen.outside(
               <ContextRail
                 file={rail.file}
+                ask={asks.inRail(askBox)}
                 // The files shown, so every use it lists has a file to go to while Files reads one chapter.
                 files={listed}
                 firstRead={pull.firstRead}
@@ -953,17 +982,16 @@ export function PullReview({
               onOpen={narrow.setSheetOpen}
               onOpenFile={openMarkdownFile}
             />
-            <AskSheet
-              narrow={narrow.narrow}
-              open={narrow.askOpen}
-              onClose={() => {
-                narrow.setAskOpen(false);
-                refocus();
-              }}
-            >
-              {askBox}
-            </AskSheet>
           </div>
+          <AskSheet
+            open={asks.inSheet}
+            onClose={() => {
+              narrow.setAskOpen(false);
+              refocus();
+            }}
+          >
+            {askBox}
+          </AskSheet>
           <Tally left={suggestions.left} drafts={drafts.length} />
         </>
       )}
