@@ -166,6 +166,10 @@ const bridge: MoonVaneBridge = {
     read: (item) => ipcRenderer.invoke("item:read", item),
     picture: (organization, src) => ipcRenderer.invoke("item:picture", { organization, src }),
   },
+  search: {
+    find: (words) => ipcRenderer.invoke("search:find", words),
+    more: ({ organization, project }, ids) => ipcRenderer.invoke("search:more", { organization, project, ids }),
+  },
   pulls: {
     onChange: (fn, onError) => subscribe("pulls:changed", "pulls:get", fn, onError),
     diff: (pull, range) => ipcRenderer.invoke("pulls:diff", { ...pullKey(pull), range }),

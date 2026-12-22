@@ -9,7 +9,15 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { type Crypt, signInFile } from "../src/account.js";
 import { AzureDevOps } from "../src/azure-devops.js";
 import type { PullKey } from "../src/inbox.js";
-import { type Inbox, type NewComment, newsOf, type Pull, type Work, type WorkItemRow } from "../src/protocol.js";
+import {
+  type Inbox,
+  type NewComment,
+  newsOf,
+  type Pull,
+  type Team,
+  type Work,
+  type WorkItemRow,
+} from "../src/protocol.js";
 import type { SyncChild } from "../src/sync-child.js";
 
 /** Stands in for the sync's or a read-only host's utilityProcess: records what is asked, and lets a test answer or end it. */
@@ -78,7 +86,7 @@ afterEach(() => {
 });
 
 /** Settings › Accounts as the class reads it; a test may change it and then call `readSettingsChanged`. */
-type Reading = { readCode: boolean; neverRead: Record<string, string> };
+type Reading = { readCode: boolean; neverRead: Record<string, string>; team?: Team };
 
 function devOps(
   fetcher: typeof fetch = devOpsFetch,
@@ -106,7 +114,7 @@ function devOps(
       hosts.push({ cwd, child });
       return child as unknown as HostProcess;
     },
-    readSettings: () => reading,
+    readSettings: () => ({ team: null, ...reading }),
     reviewFolders: () => reviewFolders,
     fetch: fetcher,
     log: {
@@ -1586,5 +1594,69 @@ describe("your work items", () => {
         }),
       );
     });
+  });
+});
+
+describe("a search of all items", () => {
+  const team = { organization: "shop", projectId: "p1", project: "Payments", id: "t1", name: "Checkout" };
+  const reading = { readCode: false, neverRead: {} };
+  const fields = {
+    "System.WorkItemType": "Task",
+    "System.Title": "Retry",
+    "System.State": "Doing",
+    "System.IterationPath": "Payments",
+    "System.CreatedDate": "2026-01-12T08:00:00Z",
+    "System.ChangedDate": "2026-01-20T08:00:00Z",
+  };
+
+  /** Signed in to Azure DevOps, whose queries for a project `query` answers. */
+  async function following(query: (init?: RequestInit) => Response | Promise<Response>, follows: Reading) {
+    const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    const t = devOps(
+      (async (input, init) => {
+        const url = String(input);
+        if (url.includes("/shop/_apis/connectionData")) return Response.json({ authenticatedUser: { id: "me" } });
+        if (url.includes("/workitemtypes?")) return Response.json({ value: [] });
+        if (url.includes("/shop/Payments/_apis/wit/wiql?")) return query(init);
+        if (url.includes("/workitemsbatch?")) return Response.json({ value: [{ id: 9012, fields }] });
+        if (url.includes("MemberAvatars")) return new Response(PNG, { headers: { "content-type": "image/png" } });
+        return devOpsFetch(input, init);
+      }) as typeof fetch,
+      follows,
+    );
+    await t.d.signIn({ kind: "token", token: "good" });
+    await t.asked();
+    return t;
+  }
+  const one = () => Response.json({ workItems: [{ id: 9012 }] });
+
+  it("is in the project of the team you follow, and finds nothing to search without one", async () => {
+    const without = await following(one, reading);
+    expect(await without.d.findItems("")).toBeNull();
+    const { d } = await following(one, { ...reading, team });
+    const person = { organization: "shop", descriptor: "aad.ana" };
+    await expect(d.avatar(person)).rejects.toThrow(/Nothing read from Azure DevOps/);
+    expect(await d.findItems("")).toMatchObject({ team, total: 1, items: [{ id: 9012, title: "Retry" }] });
+    expect(await d.moreItems({ ...team, ids: [9012] })).toMatchObject([{ id: 9012 }]);
+    expect(await d.avatar(person)).toMatch(/^data:image\/png/);
+  });
+
+  it("ends when the next one starts, and at Sign out", async () => {
+    const query = vi.fn(
+      (init?: RequestInit) =>
+        new Promise<Response>((_, reject) => {
+          init?.signal?.addEventListener("abort", () => reject(new DOMException("Ended", "AbortError")));
+        }),
+    );
+    const { d } = await following(query, { ...reading, team });
+    const first = d.findItems("ref");
+    first.catch(() => {});
+    await vi.waitFor(() => expect(query).toHaveBeenCalledTimes(1));
+    const second = d.findItems("refund");
+    second.catch(() => {});
+    await expect(first).rejects.toThrow("Ended");
+    await vi.waitFor(() => expect(query).toHaveBeenCalledTimes(2));
+    await d.signOut();
+    await expect(second).rejects.toThrow("Ended");
   });
 });

@@ -12,4 +12,5 @@ export { pictureOf, workItemKeyOf } from "./item.js";
 export { mergeOf } from "./merge.js";
 export { inboxRepos, neverReadChange } from "./never-read.js";
 export { postOf, readReply } from "./post.js";
+export { moreOf } from "./search.js";
 export { viewedMarkOf } from "./viewed.js";
