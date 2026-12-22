@@ -25,6 +25,7 @@ import { type RingState, StatusRing } from "../../ui/components/StatusRing.js";
 import { modKey, typing } from "../keys.js";
 import { stepTabs } from "../tabs.js";
 import { ageOf } from "../window/sessions.js";
+import { Avatar } from "./Avatar.js";
 import type { Reviewing } from "./count.js";
 import { readOpened, writeOpened } from "./opened.js";
 import { PullReview } from "./PullReview.js";
@@ -115,15 +116,6 @@ function Checks({ checks }: { checks: InboxPull["checks"] }) {
 /** Pull request ids repeat across organizations, so a key names both. */
 const keyOf = (p: InboxPull) => `${p.organization}/${p.id}`;
 
-/** "AL" for Anna Lind: the first letters of the first two words. */
-const initials = (name: string) =>
-  name
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((w) => w[0]?.toUpperCase())
-    .join("");
-
 const ageSince = (iso: string, now: number) => ageOf(Math.max(0, now - Date.parse(iso)));
 
 /** "synced just now" under a minute (ageOf's "now"), else "synced 5m ago". */
@@ -195,9 +187,7 @@ function Row(props: {
           onClick={onPick}
           onKeyDown={onKeyDown}
         >
-          <span className="kd-pulls-avatar" aria-hidden="true">
-            {initials(pull.author.name)}
-          </span>
+          <Avatar name={pull.author.name} avatar={pull.author.avatar} />
           <span className="kd-pulls-lines">
             <span className="kd-pulls-line">
               <span className="kd-pulls-id">!{pull.id}</span>
@@ -293,9 +283,7 @@ function Preview(props: { pull: InboxPull; now: number; onReview: () => void; on
       </p>
       <h2 className="kd-pulls-preview-title">{pull.title}</h2>
       <p className="kd-pulls-by">
-        <span className="kd-pulls-avatar" aria-hidden="true">
-          {initials(pull.author.name)}
-        </span>
+        <Avatar name={pull.author.name} avatar={pull.author.avatar} />
         {pull.author.name} wants to merge into {pull.target} · {ageSince(pull.created, now)}
         {pull.draft && " · draft"}
       </p>
@@ -305,9 +293,7 @@ function Preview(props: { pull: InboxPull; now: number; onReview: () => void; on
       <ul className="kd-pulls-reviewers">
         {pull.reviewers.map((r) => (
           <li key={r.id} className="kd-pulls-reviewer">
-            <span className="kd-pulls-avatar" aria-hidden="true">
-              {initials(r.name)}
-            </span>
+            <Avatar name={r.name} avatar={r.avatar} />
             <span className="kd-pulls-reviewer-name">
               {r.name}
               {r.required && " (required)"}
