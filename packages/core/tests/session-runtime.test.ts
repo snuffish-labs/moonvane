@@ -395,7 +395,7 @@ describe("SettingsController", () => {
 
   it("loads models once, ignores stale agent loads, and switches model, mode and effort", async () => {
     const h = createHarness({}, { initial: { mode: "plan" }, usageModel: "claude-sonnet-4-6" });
-    expect(h.ctl.current()).toEqual({ model: null, effort: null, mode: "plan", models: [] });
+    expect(h.ctl.current()).toEqual({ model: null, effort: null, mode: "plan", models: [], readOnly: false });
 
     const firstAgent = h.getAgent()!;
     expect(await h.ctl.loadModels(firstAgent)).toEqual(models);

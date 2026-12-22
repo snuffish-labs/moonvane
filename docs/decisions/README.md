@@ -56,6 +56,7 @@ the end of the [design base](../design/README.md#decisions-log) instead. How to 
 | [0047. A project's surface macros expand before a surface is checked](0047-surface-macros.md) | Accepted | 2026-12-21 |
 | [0048. Subagents share a surface through sections they own](0048-shared-surfaces.md) | Accepted | 2026-12-22 |
 | [0049. A definition is found by searching the PR's clone, not by a language server](0049-search-the-clone-for-definitions.md) | Accepted | 2026-12-21 |
+| [0050. A teammate's pull request review is a read-only session](0050-review-is-a-read-only-session.md) | Accepted | 2026-12-21 |
 
 ## Adding a record
 

@@ -953,9 +953,9 @@ function App({ views }: { views: SessionViews }) {
     }
   };
   // Reset to my settings: the mode Claude Code would start this folder in, and its own model and effort, in turn.
-  const reset = async (id: string, cwd: string) => {
+  const reset = async (id: string, cwd: string, readOnly: boolean) => {
     try {
-      const { msgs, kept } = resetTo(await bridge().claudeDefaultMode(cwd));
+      const { msgs, kept } = resetTo(await bridge().claudeDefaultMode(cwd), readOnly);
       await views.configureInTurn(id, msgs);
       setNotice(
         kept ? `Reset, but your default mode, ${kept}, isn't one MoonVane sets; the mode stays as it was.` : null,
@@ -1044,7 +1044,7 @@ function App({ views }: { views: SessionViews }) {
             change={(msg) => configure(shown.info.id, msg)}
             onReset={() => {
               const { id, cwd } = shown.info;
-              void reset(id, cwd);
+              void reset(id, cwd, shown.settings?.readOnly ?? false);
             }}
             onCompact={() => {
               try {

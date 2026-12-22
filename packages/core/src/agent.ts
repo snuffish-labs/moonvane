@@ -26,6 +26,7 @@ import {
   type SubagentInfo,
   type UsageInfo,
 } from "./protocol.js";
+import { READ_ONLY_OPTIONS } from "./read-only.js";
 import { SubagentTracker } from "./subagents.js";
 
 /** A plain string, or image blocks followed by the text when the user pasted images. */
@@ -57,6 +58,8 @@ export type AgentConfig = {
   resume?: { id: string; fork: boolean } | null;
   /** The user trusted this folder's project settings. */
   trusted: boolean;
+  /** Read tools only, whatever `trusted`, `permissionMode`, `canUseTool` and `feature` say (`readOnlyOptionsFor`). */
+  readOnly: boolean;
   /** null keeps the settings' defaultMode. */
   permissionMode?: Options["permissionMode"] | null;
   /** Model to start with; null or absent keeps the settings' default. */
@@ -149,7 +152,24 @@ export function settingSourcesFor(trusted: boolean): SettingSource[] {
   return trusted ? ["user", "project", "local"] : ["user"];
 }
 
+/**
+ * A read-only session's options (decision 0050). It has no feature, since MoonVane's own MCP tools aren't read tools,
+ * and no `canUseTool`, so nothing it may not do can become a card for the user to allow.
+ */
+function readOnlyOptionsFor(cfg: AgentConfig): Options {
+  return {
+    pathToClaudeCodeExecutable: cfg.claudePath,
+    env: cfg.env,
+    cwd: cfg.cwd,
+    includePartialMessages: true,
+    systemPrompt: { type: "preset", preset: "claude_code" },
+    ...startOptions(cfg),
+    ...READ_ONLY_OPTIONS,
+  };
+}
+
 export function buildOptions(cfg: AgentConfig): Options {
+  if (cfg.readOnly) return readOnlyOptionsFor(cfg);
   return {
     pathToClaudeCodeExecutable: cfg.claudePath,
     env: cfg.env,
@@ -163,11 +183,18 @@ export function buildOptions(cfg: AgentConfig): Options {
     perTaskStopAffordance: true,
     toolConfig: { askUserQuestion: { previewFormat: "html" } },
     systemPrompt: { type: "preset", preset: "claude_code" },
-    ...resumeOptions(cfg),
+    ...startOptions(cfg),
     ...(cfg.permissionMode ? { permissionMode: cfg.permissionMode } : {}),
+    ...featureOptions(cfg.feature),
+  };
+}
+
+/** The conversation, model and effort a session starts with. */
+function startOptions(cfg: AgentConfig): Partial<Options> {
+  return {
+    ...resumeOptions(cfg),
     ...(cfg.model ? { model: cfg.model } : {}),
     ...(cfg.effort ? { effort: cfg.effort } : {}),
-    ...featureOptions(cfg.feature),
   };
 }
 

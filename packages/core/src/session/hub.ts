@@ -14,6 +14,7 @@ import {
   type CardOutcome,
   type HostMsg,
   type ImageInput,
+  READ_ONLY_REASON,
   type SlashCommandInfo,
   type SubagentInfo,
   type TurnEnd,
@@ -473,6 +474,11 @@ export class SessionHub {
   }
 
   private handleBash(client: SessionClient<SessionServerMsg>, msg: Record<string, unknown>): void {
+    // The command would run in the user's shell, past Claude Code's own permissions.
+    if (this.settings.current().readOnly) {
+      client.send({ type: "error", message: READ_ONLY_REASON });
+      return;
+    }
     const checked = checkMessage(msg.command, false);
     if (!checked.ok) {
       client.send({ type: "error", message: checked.error });

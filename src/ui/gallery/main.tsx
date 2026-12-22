@@ -763,6 +763,7 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
             model: null,
             effort: "high",
             mode: "acceptEdits",
+            readOnly: false,
             models: [
               {
                 value: "default",

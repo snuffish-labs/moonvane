@@ -26,6 +26,7 @@ function config(over: Partial<AgentConfig> = {}): AgentConfig {
     cwd: "/work/repo-with-dash",
     forkOf: null,
     trusted: false,
+    readOnly: false,
     feature: null,
     canUseTool: async () => ({ behavior: "allow" }),
     threadId: "thread-1",
@@ -159,6 +160,33 @@ describe("agent.ts buildOptions", () => {
   it("passes --permission-mode through; none keeps the settings' defaultMode", () => {
     expect(buildOptions(config({ permissionMode: "default" })).permissionMode).toBe("default");
     expect(buildOptions(config()).permissionMode).toBeUndefined();
+  });
+});
+
+describe("agent.ts read-only session", () => {
+  it("has only the read tools, no settings, no MCP and dontAsk, whatever else the session was given", () => {
+    const o = buildOptions(
+      config({
+        readOnly: true,
+        trusted: true,
+        permissionMode: "acceptEdits",
+        feature: { mcpServers: { ui: {} as never }, hooks: { Stop: [] }, prompt: "Open surfaces." },
+        resume: { id: "11111111-2222-3333-4444-555555555555", fork: false },
+        model: "opus",
+      }),
+    );
+    expect(o).toMatchObject({
+      tools: ["Read", "Grep", "Glob"],
+      allowedTools: ["Read", "Grep", "Glob"],
+      settingSources: [],
+      strictMcpConfig: true,
+      permissionMode: "dontAsk",
+      systemPrompt: { type: "preset", preset: "claude_code" },
+      resume: "11111111-2222-3333-4444-555555555555",
+      model: "opus",
+    });
+    expect(o.systemPrompt).not.toHaveProperty("append");
+    for (const k of ["canUseTool", "mcpServers", "hooks", "plugins", "persistSession"]) expect(o).not.toHaveProperty(k);
   });
 });
 

@@ -657,6 +657,21 @@ describe("Plans", () => {
       await reloaded.sync([]);
     });
 
+    it("won't hand off a read-only session, whose next session could write", async () => {
+      const h = makeHarness();
+      await h.sessions.start(h.cwd, null, null);
+      await h.learn("1", CLAUDE, 300_000);
+      const home = mkdtempSync(join(tmpdir(), "moonvane-marks-"));
+      mkdirSync(join(home, ".moonvane", "read-only"), { recursive: true });
+      writeFileSync(join(home, ".moonvane", "read-only", CLAUDE), "");
+      vi.stubEnv("HOME", home);
+      try {
+        await expect(h.plans.writeHandoff("1")).rejects.toThrow("A read-only session can't hand off");
+      } finally {
+        vi.unstubAllEnvs();
+      }
+    });
+
     it("reads back a handoff a session started from, validates writeHandoff and answers askPhase from the transcript's cwd", async () => {
       const h = makeHarness();
       await expect(h.plans.writeHandoff(9)).rejects.toThrow("MoonVane got a handoff request it can't read.");

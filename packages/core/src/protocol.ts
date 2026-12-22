@@ -480,6 +480,8 @@ export type BashResult = { command: string; output: string; exitCode: number | n
 /** Permission modes a session starts in or switches to; bypassPermissions and dontAsk are left out on purpose. */
 export const PERMISSION_MODES = ["default", "acceptEdits", "plan", "auto"] as const;
 export type PermissionMode = (typeof PERMISSION_MODES)[number];
+/** Why a read-only session refuses a change of mode or a `! <cmd>` run (decision 0050). */
+export const READ_ONLY_REASON = "Read-only: a teammate's pull request";
 export const EFFORT_LEVELS = ["low", "medium", "high", "xhigh", "max"] as const;
 export type EffortLevel = (typeof EFFORT_LEVELS)[number];
 
