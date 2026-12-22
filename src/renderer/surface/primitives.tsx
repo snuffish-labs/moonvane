@@ -24,6 +24,7 @@ import { ShikiCodeNode, SparklineNode, TableNode } from "./data-primitives.js";
 import { FramePins, pinHandlers } from "./FramePins.js";
 import { Icon } from "./Icon.js";
 import { Prose } from "./Prose.js";
+import { asksQuestions, QuestionList } from "./Questions.js";
 import { SectionWorker } from "./SectionWorker.js";
 import { SurfaceLink } from "./SurfaceLink.js";
 import { SourceReviewContext } from "./source-review-context.js";
@@ -49,11 +50,13 @@ export type RenderCtx = {
   index?: number;
   /** The `$index` of each enclosing `each` item, as `[0][2]`, so a comment inside a loop names its item. */
   itemPath?: string;
+  /** True inside a `frame`, where what is drawn is a picture of an app. */
+  mockup?: boolean;
 };
 
 const MAX_EACH_ITEMS = 500;
 
-function scopeOf(ctx: RenderCtx): EvalScope {
+export function scopeOf(ctx: RenderCtx): EvalScope {
   return {
     data: ctx.data,
     ui: ctx.state.draft.ui,
@@ -68,7 +71,7 @@ function strOf(v: DslValue | undefined): string | undefined {
   return undefined;
 }
 
-function resolvedStrOf(v: DslValue | undefined, scope: EvalScope): string | undefined {
+export function resolvedStrOf(v: DslValue | undefined, scope: EvalScope): string | undefined {
   if (!v) return undefined;
   if (v.kind === "var") {
     const val = resolveVarPath(scope, v.root, v.path);
@@ -90,7 +93,7 @@ function listStringsOf(v: DslValue | undefined): string[] {
   return v.items.map((item) => String(dslValueToJson(item)));
 }
 
-function resolveValue(v: DslValue | undefined, scope: EvalScope): JsonValue | undefined {
+export function resolveValue(v: DslValue | undefined, scope: EvalScope): JsonValue | undefined {
   if (!v) return undefined;
   if (v.kind === "var") return resolveVarPath(scope, v.root, v.path);
   return dslValueToJson(v);
@@ -101,7 +104,7 @@ function linkOf(node: DslNode, ctx: RenderCtx): string | null {
   return ctx.streaming ? null : webAddress(resolveValue(node.props.href, scopeOf(ctx)));
 }
 
-function nodeAttrs(node: DslNode, ctx: RenderCtx): Record<string, string | undefined> {
+export function nodeAttrs(node: DslNode, ctx: RenderCtx): Record<string, string | undefined> {
   const scope = scopeOf(ctx);
   const diff = ctx.state.draft.showDiff && node.id ? ctx.diffMarks.get(node.id) : undefined;
   return {
@@ -166,7 +169,7 @@ function CommentPin({ nodeId: id, ctx }: { nodeId: string | undefined; ctx: Rend
   );
 }
 
-function renderChildren(nodes: readonly DslNode[], ctx: RenderCtx): ReactNode {
+export function renderChildren(nodes: readonly DslNode[], ctx: RenderCtx): ReactNode {
   return nodes.map((child, idx) => <NodeView key={child.id ?? `${child.kind}-${idx}`} node={child} ctx={ctx} />);
 }
 
@@ -244,7 +247,7 @@ function FrameNode({ node, ctx }: { node: DslNode; ctx: RenderCtx }) {
     >
       <SourceHead node={node} ctx={ctx} />
       <CommentPin nodeId={node.id} ctx={ctx} />
-      {renderChildren(node.children, ctx)}
+      {renderChildren(node.children, { ...ctx, mockup: true })}
       <FramePins target={target} ctx={ctx} />
     </div>
   );
@@ -1131,6 +1134,8 @@ const NODE_RENDERERS: Record<string, NodeComponent> = {
     );
   },
   list: ({ node, ctx }) => {
+    // In a loop the rows are data, and in a mockup they are part of the picture.
+    if (!ctx.mockup && ctx.itemPath === undefined && asksQuestions(node)) return <QuestionList node={node} ctx={ctx} />;
     const empty = strOf(node.props.empty) ?? "Nothing to show";
     return (
       <div className="kd-surf-list" {...nodeAttrs(node, ctx)}>

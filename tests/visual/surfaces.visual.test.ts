@@ -75,7 +75,7 @@ describe("v1.1 DSL surfaces (interactive visual and axe)", () => {
       await surf.scrollIntoViewIfNeeded();
       const widths = (icons: Locator) =>
         icons.evaluateAll((all) => all.map((icon) => icon.getBoundingClientRect().width));
-      expect(await widths(surf.locator(".kd-surf-row svg"))).toEqual(Array(8).fill(16));
+      expect(await widths(surf.locator(".kd-surf-row svg"))).toEqual(Array(5).fill(16));
       expect(await widths(surf.locator(".kd-surf-btn-wrap svg"))).toEqual([14, 14]);
       const spill = await surf
         .locator(".kd-surf-row")
@@ -88,6 +88,38 @@ describe("v1.1 DSL surfaces (interactive visual and axe)", () => {
       await expectNoSeriousAxe(selector);
       await surf.screenshot({ path: resolve(shots, `surface-layout-${mode}.png`) });
     },
+  );
+
+  it.each(["mocha", "latte"] as const)(
+    "keeps questions readable and in their tile while answered in %s",
+    async (mode) => {
+      const { locator: surf, selector } = surfaceIn(mode, "Folder layout");
+      await surf.evaluate((el) => {
+        el.style.width = "300px";
+      });
+      await surf.getByRole("button", { name: "3 questions for you" }).click();
+      await page.keyboard.press("Enter");
+      await page.keyboard.type(`Mirror them, ${"and-keep-the-names-".repeat(6)}`);
+      await page.keyboard.press("Enter");
+      await surf.getByRole("button", { name: "2 questions for you" }).click();
+      await page.keyboard.press("Enter");
+      await expectNoSeriousAxe(selector);
+      await surf.screenshot({ path: resolve(shots, `surface-questions-${mode}.png`) });
+      const spill = await surf.evaluate((el) => {
+        const parts = [...el.querySelectorAll(".kd-surf-question *")];
+        return Math.max(...parts.map((p) => p.getBoundingClientRect().right)) - el.getBoundingClientRect().right;
+      });
+      expect(spill).toBeLessThanOrEqual(0);
+      // Back to how the other tests find it.
+      await page.keyboard.press("Escape");
+      await surf.getByRole("button", { name: /^Change your answer/ }).click();
+      await page.keyboard.press("ControlOrMeta+a");
+      await page.keyboard.press("Backspace");
+      await page.keyboard.press("Escape");
+      await surf.evaluate((el) => el.style.removeProperty("width"));
+    },
+    // Typing with every surface of the gallery on the page takes about as long as the default 5 s.
+    15_000,
   );
 
   it.each(["mocha", "latte"] as const)(

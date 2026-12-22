@@ -61,6 +61,106 @@ describe("SurfaceRenderer", () => {
     expect(marked("Node.js and/or a 1/2 share, see https://example.com/a.js or me@example.com. Done.")).toEqual([]);
   });
 
+  describe("open questions", () => {
+    const ASKS = `surface "q" title="Q" wait=false {
+      list id="open" {
+        row id="q-tests" icon="help-circle" title="1. Mirror src/ under tests/?" subtitle="Recommend mirroring."
+        row id="q-names" icon="circle-question-mark" title="2. Drop the prefixes?" badge="waiting" { button "See them" on-click=open-file("a.ts") }
+      }
+    }`;
+    const button = (name: string) => screen.getByRole("button", { name });
+    const field = (name: string) => screen.getByRole("textbox", { name });
+
+    it("takes an answer where each stands, and sends it as a comment on its row", () => {
+      const onReply = vi.fn();
+      render(<SurfaceRenderer dsl={ASKS} onReply={onReply} />);
+      expect(screen.getAllByRole("listitem").map((li) => li.textContent)).toEqual([
+        "1Mirror src/ under tests/?Recommend mirroring.Answer",
+        "2Drop the prefixes?waitingSee themAnswer",
+      ]);
+      fireEvent.click(button("Answer: Mirror src/ under tests/?"));
+      const answer = field("Your answer: Mirror src/ under tests/?");
+      expect(document.activeElement).toBe(answer);
+      fireEvent.change(answer, { target: { value: "Mirror them" } });
+      fireEvent.keyDown(answer, { key: "Enter" });
+      expect(screen.queryByRole("textbox", { name: /^Your answer/ })).toBeNull();
+      expect(screen.getByText("Mirror them")).toBeTruthy();
+      expect(document.activeElement).toBe(button("Change your answer: Mirror src/ under tests/?"));
+      fireEvent.click(screen.getByRole("button", { name: /^Send/ }));
+      expect(onReply.mock.calls[0]?.[0].comments).toEqual([{ target: "q-tests", note: "Mirror them" }]);
+    });
+
+    it("counts those without an answer in the header, and goes to the next of them, also in a closed disclosure", () => {
+      const { container } = render(
+        <SurfaceRenderer
+          dsl={`surface "q" title="Q" { disclosure title="More" { ${ASKS.split("wait=false {")[1]} }`}
+        />,
+      );
+      fireEvent.click(button("2 questions for you"));
+      expect(container.querySelector("details")?.open).toBe(true);
+      expect(document.activeElement).toBe(button("Answer: Mirror src/ under tests/?"));
+      const answer = (title: string) => {
+        fireEvent.click(button(`Answer: ${title}`));
+        fireEvent.change(field(`Your answer: ${title}`), { target: { value: "Yes" } });
+        fireEvent.keyDown(field(`Your answer: ${title}`), { key: "Escape" });
+      };
+      answer("Mirror src/ under tests/?");
+      fireEvent.click(button("1 question for you"));
+      expect(document.activeElement).toBe(button("Answer: Drop the prefixes?"));
+      answer("Drop the prefixes?");
+      expect(screen.getByText("All answered")).toBeTruthy();
+      expect(screen.queryByRole("button", { name: /for you/ })).toBeNull();
+    });
+
+    it("keeps Shift+Enter for a new line and ⌘↵ for Send", () => {
+      const onReply = vi.fn();
+      render(<SurfaceRenderer dsl={ASKS} onReply={onReply} />);
+      fireEvent.click(button("Answer: Drop the prefixes?"));
+      const answer = field("Your answer: Drop the prefixes?");
+      fireEvent.change(answer, { target: { value: "No" } });
+      fireEvent.keyDown(answer, { key: "Enter", shiftKey: true });
+      expect(field("Your answer: Drop the prefixes?")).toBe(answer);
+      fireEvent.keyDown(answer, { key: "Enter", metaKey: true });
+      expect(onReply).toHaveBeenCalledTimes(1);
+    });
+
+    it("keeps a field you leave open, so nothing moves under a press on another button", () => {
+      render(<SurfaceRenderer dsl={ASKS} />);
+      fireEvent.click(button("Answer: Drop the prefixes?"));
+      const answer = field("Your answer: Drop the prefixes?");
+      fireEvent.blur(answer);
+      expect(field("Your answer: Drop the prefixes?")).toBe(answer);
+    });
+
+    it("has no fields and no count in a read-only surface", () => {
+      render(<SurfaceRenderer dsl={ASKS} readOnly />);
+      expect(screen.getAllByRole("listitem")).toHaveLength(2);
+      expect(screen.queryByRole("button", { name: /^Answer|for you/ })).toBeNull();
+    });
+
+    it("leaves a mockup's rows, a loop's, a mixed list's and rows that do something as rows", () => {
+      const row = (id: string, more = "") => `row id="${id}" icon="help-circle" title="${id}" ${more}`;
+      render(
+        <SurfaceRenderer
+          data={{ faq: ["a", "b"] }}
+          dsl={`surface "q" title="Q" {
+            frame { list { ${row("mock")} } }
+            each in=$data.faq { list { ${row("loop")} } }
+            list {
+              ${row("mixed")}
+              row title="Done"
+            }
+            list { ${row("acts", 'on-click=open-file("a.ts")')} }
+            when "false" { list { ${row("hidden")} } }
+          }`}
+        />,
+      );
+      expect(screen.queryByRole("listitem")).toBeNull();
+      expect(screen.queryByRole("button", { name: /^Answer|for you/ })).toBeNull();
+      expect(screen.getAllByText("loop")).toHaveLength(2);
+    });
+  });
+
   it("gives a badge the tone its word has when Claude gave none, and a glyph beside the colour", () => {
     render(
       <SurfaceRenderer

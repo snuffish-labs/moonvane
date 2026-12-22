@@ -44,7 +44,7 @@ Every primitive accepts the universal modifiers `id`, `gap` (`none`, `xs`, `sm`,
 | `slider` | `bind`, `label`, `min`, `max`, `step` | Leaf. Numeric range bound to `$ui.*`. |
 | `progress` | `value`, `max`, `label` | Leaf. Progress bar. |
 | `list` | `empty` | Vertical list container with empty fallback text. |
-| `row` | `title`, `subtitle`, `icon`, `badge`, `kbd`, `on-click`, `href` | List row; clickable when `on-click` or `href` is set. `href` opens a web page (see [Links](#links)). |
+| `row` | `title`, `subtitle`, `icon`, `badge`, `kbd`, `on-click`, `href` | List row; clickable when `on-click` or `href` is set. `href` opens a web page (see [Links](#links)). A `list` whose rows all have `icon="help-circle"` and neither `on-click` nor `href` is drawn as numbered questions; what the user answers comes back as a comment on the row. Not in a `frame` or `each`. |
 | `code` | `lang`, `file`, `lines`, `value` | Leaf. Shiki-highlighted code block; `lines=true` enables click and Shift-click line-range comments (`@id:start-end`). The body is the positional `"""..."""` string, or `value=$data.*` (or `$ui.*`, `$item.*`) when there is none. |
 | `diff` | `file`, `lang`, `lines`, `value` | Leaf. Unified diff block with Shiki highlighting and line-range comments. Takes its body from `value=` the same way as `code`. |
 | `table` | `from`, `cols`, `sort`, `filter`, `empty`, `limit`, `link` | Leaf. Sortable, filterable table bound to `$data.*` arrays (capped at 500 rows). `link` lets each row's first cell open a web page (see [Links](#links)). |
