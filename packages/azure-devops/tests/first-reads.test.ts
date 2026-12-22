@@ -189,7 +189,7 @@ describe("Claude's first reads", () => {
     // Reviewed by now, so no sync would read it on its own.
     const failed = pull(1, { group: "reviewed" });
     reads.want([pull(1), pull(2)], []);
-    await r.end(new Error("It took too long"));
+    await r.end("It took too long");
     await r.end();
     reads.again(pull(2));
     expect(r.asked.map((p) => p.id)).toEqual([1, 2]);
