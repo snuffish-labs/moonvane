@@ -189,11 +189,9 @@ describe("what moves in the chat", () => {
             messages={[you, said("a", "assistant", "All tests pass.\n\nI fixed the rounding.")]}
             busy={runs}
             working={runs}
-            starters={[]}
             waiting={null}
             cards={null}
             onStop={() => undefined}
-            onStarter={() => undefined}
             onRewind={undefined}
           />
         </div>
