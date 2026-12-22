@@ -79,6 +79,7 @@ import {
   unpushed,
   worktreeDir,
 } from "./pull-clones.js";
+import { tokenRights } from "./rights.js";
 import { readTeams } from "./sprint.js";
 import { type Asked, DevOpsSync, type SyncChild, type Synced, type Worked } from "./sync-child.js";
 import { pullThreads } from "./threads.js";
@@ -245,8 +246,8 @@ export class AzureDevOps {
       const signIn = await this.deps.signIns.read();
       if (!signIn) return { state: "signed-out" };
       via = signIn.kind;
-      const account = await whoAmI(signIn, await authHeader(signIn), this.deps.fetch);
-      return { state: "signed-in", via, account, sync: this.lastSync, stops: forEveryOrganization(signIn) };
+      const signedIn = await this.signedInAs(signIn);
+      return { ...signedIn, sync: this.lastSync };
     } catch (err) {
       this.deps.log.error("reading the Azure DevOps sign-in", err);
       return { state: "error", via, error: err instanceof Error ? err.message : String(err) };
@@ -255,7 +256,7 @@ export class AzureDevOps {
 
   /** Signs in and syncs. Kept only once Azure DevOps takes it, so a wrong token never replaces a working sign-in. */
   async signIn(signIn: DevOpsSignIn): Promise<DevOpsState> {
-    const account = await whoAmI(signIn, await authHeader(signIn), this.deps.fetch);
+    const next = await this.signedInAs(signIn);
     // What the account before held goes before the new sign-in is kept (issue 570): a sync on its way dies with its
     // process, and an operation that finds its pull request afterwards finds none, so nothing pairs it with this one.
     this.forget({ state: "syncing" });
@@ -267,7 +268,19 @@ export class AzureDevOps {
       // A sign-in that couldn't be kept leaves the one before, which syncs again.
       this.sync.start();
     }
-    return { state: "signed-in", via: signIn.kind, account, sync: null, stops: forEveryOrganization(signIn) };
+    return next;
+  }
+
+  /** Asks Azure DevOps who `signIn` is and, for a token for one organization, which rights it has. */
+  private async signedInAs(signIn: DevOpsSignIn): Promise<Extract<DevOpsState, { state: "signed-in" }>> {
+    const auth = await authHeader(signIn);
+    const account = await whoAmI(signIn, auth, this.deps.fetch);
+    const [organization] = account.organizations;
+    const rights =
+      signIn.kind === "token" && signIn.organization !== undefined && organization !== undefined
+        ? await tokenRights(organization, account.id, auth, this.deps.fetch)
+        : null;
+    return { state: "signed-in", via: signIn.kind, account, sync: null, stops: forEveryOrganization(signIn), rights };
   }
 
   /** The teams you can follow, in every organization the sign-in reaches. */

@@ -476,6 +476,7 @@ get-access-token`, asked again for each use; `az` is also looked for in Homebrew
 shell `PATH`). Main keeps the sign-in in `devops.json` (mode 600) with the token encrypted by `safeStorage`; without a
 keychain a token is refused rather than kept in the clear. A sign-in is kept only after Azure DevOps answers for it.
 A token is asked about only at `dev.azure.com/<organization>`, since a token for one organization is refused elsewhere.
+`rights.ts` tries each right the token needs with one small read, since Azure DevOps doesn't list them.
 A token kept without an organization is for all of them, and Settings says that those stop on 2027-01-27.
 The Settings window sends a token once and never gets one back.
 

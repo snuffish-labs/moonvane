@@ -241,6 +241,27 @@ body {
   font-family: var(--font-mono);
   font-size: var(--text-sm);
 }
+/* Accounts: what the token needs, each right a line: what it is for, its name in Azure DevOps, whether it is there. */
+.kd-settings-rights {
+  display: grid;
+  grid-template-columns: 3fr 2fr auto;
+  gap: var(--space-4);
+  margin: 0;
+  padding: var(--space-4) var(--space-4) 0;
+  list-style: none;
+}
+.kd-settings-rights > li {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: baseline;
+}
+.kd-settings-rights [data-right="has"] {
+  color: var(--success);
+}
+.kd-settings-rights [data-right="missing"] {
+  color: var(--error);
+}
 /* Accounts: the token field, edged like the search. */
 .kd-settings-token {
   flex: 1;
