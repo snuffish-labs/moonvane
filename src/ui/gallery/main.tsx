@@ -273,7 +273,7 @@ function EmptySession() {
   return (
     <div className="gallery-empty">
       <div className="kd-column" data-empty>
-        <EmptySky cwd={EMPTY.cwd} folder={state} />
+        <EmptySky cwd={EMPTY.cwd} folder={state} draft="" loaded />
         <GalleryComposer start="" />
         <EmptyMore folder={state} error={error} onStarter={() => undefined} {...EMPTY} />
       </div>

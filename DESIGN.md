@@ -443,7 +443,7 @@ A card for an `AskUserQuestion` in Needs you and the menu-bar panel. In the chat
   - Three starters as tiles on `--surface-raised`, `--radius-2`, inset `--space-4`, `--space-2` apart: a drawing in `--stroke-3` `--accent` lines, the name in `--text-base` weight 600, and in `--fg-2` `--text-sm` what it writes. In a narrow chat they stack, the drawing at the left.
   - Rows over `--rule` `--line-frame` hairlines: a 16px mark, a name in weight 600 over a `--text-sm` line cut with an ellipsis, and a secondary button. A row with nothing to show is left out.
   - The ground stands at the foot, `--space-16` twice tall: waves in `--hill-1`, `--hill-2` and `--surface-raised`.
-  - The drawings are `aria-hidden`. Nothing moves.
+  - The drawings are `aria-hidden`. Nothing moves while the sky waits: only as it opens, as you type and as you send ([What moves](#what-moves)).
 
 ### PR picture
 
@@ -468,10 +468,13 @@ A card for an `AskUserQuestion` in Needs you and the menu-bar panel. In the chat
 
 ### What moves
 
-Something moves in the chat only when Claude or you did something, once, and never while a card waits on you. What a chat already holds when it opens just stands there. New text and steps are there at once and never wait for a move to end. Coming in eases out, going away eases in; transform, opacity and clip only. With reduced motion nothing moves.
+Something moves in the chat only when Claude or you did something, once, and never while a card waits on you. What a chat already holds when it opens just stands there; only the moon of an empty session rises. New text and steps are there at once and never wait for a move to end. Coming in eases out, going away eases in, and what goes from one place to another eases both ways; transform, opacity and clip only. With reduced motion nothing moves.
 
 | What happens | What moves | How long |
 | --- | --- | --- |
+| An empty session opens | The moon rises 40px into the sky | `--motion-rise` (600ms) |
+| You type in an empty session | The moon's vane sways on its pivot, one sway at a time | `--motion-sway` (2.8s) |
+| You send the first message | The moon flies to the Spark beside Working and becomes it, and your colour draws back to your side. Without a Working line the moon fades out (`--motion-rise`) | `--motion-send` (400ms) |
 | Claude takes a step | Its row in the receipt, and a new group, fades in 6px up | `--motion-step` (250ms) |
 | A count or a result in the receipt changes | The new words fade in 4px up in place of the old | `--motion-state` (200ms) |
 | Something comes to wait on you, or a phase is done | The band slides out of the message box, then stands still. The next card takes its place without a move | `--motion-band` (320ms) |

@@ -2,12 +2,12 @@
 import type { UIMessage } from "@tanstack/ai";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
-import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
-import "./setup-ui-sdk.js";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { ChatColumn } from "../src/renderer/chat/ChatColumn.js";
 import type { EmptyActions } from "../src/renderer/chat/EmptySession.js";
 import type { ChatSlotProps } from "../src/renderer/session/types.js";
 import type { SessionFolder } from "../src/session-folder.js";
+import { windowOf } from "./setup-ui-sdk.js";
 
 afterEach(cleanup);
 
@@ -62,17 +62,25 @@ function Chat({
   messages,
   live,
   visible = true,
+  working = false,
+  loaded = true,
   empty,
-}: Pick<ChatSlotProps, "messages" | "live"> & { visible?: boolean; empty: EmptyActions }) {
+}: Pick<ChatSlotProps, "messages" | "live"> & {
+  visible?: boolean;
+  working?: boolean;
+  loaded?: boolean;
+  empty: EmptyActions;
+}) {
   const [draft, setDraft] = useState("");
   return (
     <ChatColumn
       {...others}
       messages={messages}
-      busy={false}
-      working={false}
+      busy={working}
+      working={working}
       queued={[]}
       live={live}
+      loaded={loaded}
       visible={visible}
       stopped={false}
       draft={draft}
@@ -93,7 +101,7 @@ function Chat({
 }
 
 /** An empty session in a folder that reads as `folder`; `start` gives it its first message. */
-async function empty(folder: Promise<SessionFolder>, live = true) {
+async function empty(folder: Promise<SessionFolder>, live = true, loaded = true) {
   const actions = {
     cwd: "/Users/me/work/shop-web",
     read: vi.fn(() => folder),
@@ -101,11 +109,12 @@ async function empty(folder: Promise<SessionFolder>, live = true) {
     onContinue: vi.fn(async () => {}),
   };
   const hi: UIMessage = { id: "u", role: "user", parts: [{ type: "text", content: "Hi" }] };
-  const view = render(<Chat messages={[]} live={live} empty={actions} />);
+  const view = render(<Chat messages={[]} live={live} loaded={loaded} empty={actions} />);
   await act(async () => {});
   return {
     ...actions,
     start: () => view.rerender(<Chat messages={[hi]} live={live} empty={actions} />),
+    work: () => view.rerender(<Chat messages={[hi]} live={live} working empty={actions} />),
     show: (visible: boolean) => view.rerender(<Chat messages={[]} live={live} visible={visible} empty={actions} />),
   };
 }
@@ -278,5 +287,77 @@ describe("an empty session", () => {
   it("reads the folder once the session is connected", async () => {
     const { read } = await empty(Promise.resolve(FULL), false);
     expect(read).not.toHaveBeenCalled();
+  });
+});
+
+describe("the moon of an empty session", () => {
+  /** What was asked to move, oldest first, by class, and a way to end each move. */
+  let moved: { what: string | null; end: () => void }[];
+  let cancelled: number;
+  const animate = Element.prototype.animate;
+  const names = () => moved.map((m) => m.what);
+
+  beforeEach(() => {
+    moved = [];
+    cancelled = 0;
+    Element.prototype.animate = function (this: Element) {
+      const move = { onfinish: () => undefined, cancel: () => cancelled++ };
+      moved.push({ what: this.getAttribute("class"), end: () => move.onfinish() });
+      return move as unknown as Animation;
+    };
+    vi.stubGlobal("matchMedia", windowOf(true));
+    vi.stubGlobal("requestAnimationFrame", (fn: () => void) => fn());
+  });
+  afterEach(() => {
+    cleanup();
+    Element.prototype.animate = animate;
+    vi.unstubAllGlobals();
+  });
+  const ghost = () => document.querySelector(".kd-sky-leaving");
+
+  it("rises once, and its vane sways one sway at a time while you type", async () => {
+    await empty(Promise.resolve(NOTHING));
+    expect(names()).toEqual(["kd-sky-moon"]);
+    const box = screen.getByRole("textbox", { name: "Message Claude" });
+    fireEvent.change(box, { target: { value: "G" } });
+    fireEvent.change(box, { target: { value: "Gi" } });
+    expect(names()).toEqual(["kd-sky-moon", "kd-spark-moon kd-sky-vane"]);
+    moved[1]?.end();
+    fireEvent.change(box, { target: { value: "Gift" } });
+    expect(moved).toHaveLength(3);
+  });
+
+  it("becomes the Spark beside Working when you send, though Claude starts a moment later", async () => {
+    const { start, work } = await empty(Promise.resolve(NOTHING));
+    start();
+    expect(ghost()?.querySelector("svg")?.children).toHaveLength(1);
+    expect((ghost() as HTMLElement).inert).toBe(true);
+    moved = [];
+    work();
+    expect(cancelled).toBe(1);
+    expect(names()).toEqual(["kd-spark", "kd-sky-face", "kd-sky-picture"]);
+    moved.at(-1)?.end();
+    expect(ghost()).toBeNull();
+  });
+
+  it("sets when Claude doesn't start", async () => {
+    const { start } = await empty(Promise.resolve(NOTHING));
+    moved = [];
+    start();
+    moved.find((m) => m.what === "kd-sky-picture")?.end();
+    expect(ghost()).toBeNull();
+  });
+
+  it("is not there until the session has loaded, and so not for one with messages, and doesn't move with reduced motion", async () => {
+    const { start: load } = await empty(Promise.resolve(NOTHING), true, false);
+    expect(document.querySelector(".kd-sky-moon")).toBeNull();
+    load();
+    expect([ghost(), moved]).toEqual([null, []]);
+    cleanup();
+    moved = [];
+    vi.stubGlobal("matchMedia", windowOf(false));
+    const { start } = await empty(Promise.resolve(NOTHING));
+    start();
+    expect([ghost(), moved]).toEqual([null, []]);
   });
 });

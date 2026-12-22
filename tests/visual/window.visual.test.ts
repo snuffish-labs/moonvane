@@ -1433,6 +1433,53 @@ describe("an empty session (CT10)", () => {
   );
 });
 
+describe("the moon of an empty session (CT11)", () => {
+  it.each([1200, 700, 448])("lands on the Spark beside Working in a chat %i wide", async (width) => {
+    const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, reducedMotion: "no-preference" });
+    const data: BridgeData = {
+      past,
+      sessions: [{ id: "1", title: "shop-web", cwd: "/Users/me/work/shop-web", state: "running", startedAt: now }],
+      waiting: [],
+      inbox: { state: "signed-out" },
+      diffs: [],
+      said: { "1": [{ ...cartHello(now, false), messages: [], subagents: [] }] },
+      folder: cartFolder(now),
+    };
+    await page.addInitScript(installBridge, data);
+    await page.goto(url);
+    await page
+      .getByRole("button", { name: /shop-web/ })
+      .first()
+      .click();
+    const box = page.getByRole("textbox", { name: "Message Claude" });
+    await box.waitFor();
+    await page.addStyleTag({
+      content: `.kd-column { flex: none; width: ${width}px; height: 784px; } :root { --motion-send: 60000ms; --motion-rise: 50000ms; }`,
+    });
+    await box.fill("Gift cards skip the cart total. Fix it.");
+    await box.press("Enter");
+    await page.locator(".kd-sky-leaving").waitFor({ state: "attached" });
+    await page.evaluate(`window.say({ type: "busy", busy: true })`);
+    await page.locator(".kd-turn-state > .kd-spark").waitFor();
+    const [flying, spark] = await page.locator(".kd-column").evaluate((column) => {
+      for (const move of column.getAnimations({ subtree: true })) {
+        if (move.effect?.getComputedTiming().duration !== 60_000) continue;
+        move.pause();
+        move.currentTime = 59_999;
+      }
+      return [".kd-sky-leaving .kd-spark-star", ".kd-turn-state .kd-spark-star"].map((at) => {
+        const { left, top, width, height } = column.querySelector(at)?.getBoundingClientRect() ?? new DOMRect();
+        return { x: left + width / 2, y: top + height / 2, width };
+      });
+    });
+    expect(Math.abs((flying?.x ?? 0) - (spark?.x ?? 99))).toBeLessThan(0.5);
+    expect(Math.abs((flying?.y ?? 0) - (spark?.y ?? 99))).toBeLessThan(0.5);
+    expect(spark?.width).toBeGreaterThan(0);
+    expect(Math.abs((flying?.width ?? 0) - (spark?.width ?? 99))).toBeLessThan(0.5);
+    await page.close();
+  });
+});
+
 describe("the message box in a short chat (issues 981 and 999)", () => {
   const card: Card = {
     id: "c",
