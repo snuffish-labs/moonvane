@@ -103,6 +103,14 @@ export function workItemKeyOf(value: unknown): WorkItemKey {
   throw new Error("A work item is named by its organization and number");
 }
 
+/** The work item a session is started from, from the window or a saved list. */
+export function sessionItemOf(value: unknown): WorkItemKey & { project: string; title: string } {
+  const key = workItemKeyOf(value);
+  const { project, title } = isObject(value) ? value : {};
+  if (!isText(project) || !isText(title)) throw new Error("A session's work item has a project and a title");
+  return { ...key, project, title };
+}
+
 /** A picture the window asks for, checked where it enters main. */
 export function pictureOf(value: unknown): { organization: string; src: string } {
   if (isObject(value) && isText(value.organization) && isText(value.src)) {

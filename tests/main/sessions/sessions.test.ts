@@ -501,6 +501,7 @@ describe("Sessions", () => {
         own: null,
         head: null,
         push: null,
+        item: null,
       },
     ]);
   });
@@ -591,6 +592,7 @@ describe("Sessions", () => {
         own: null,
         head: null,
         push: null,
+        item: null,
       },
     ]);
     sessions.rename("1", " ");
@@ -716,6 +718,7 @@ describe("Sessions", () => {
       own: null,
       head: null,
       push: null,
+      item: null,
     }));
     const back = sessions.bringBack(saved);
     // One batched changed event for all N restored sessions, not N separate notifications.
@@ -770,6 +773,7 @@ describe("Sessions", () => {
       own: null,
       head: null,
       push: null,
+      item: null,
     }));
     const back = sessions.bringBack(saved);
     expect(lists).toHaveLength(1);
@@ -820,6 +824,7 @@ describe("starting from a handoff", () => {
       own: null,
       head: null,
       push: null,
+      item: null,
     };
     writeFileSync(file, handoffMarkdown({ title: "Checkout rewrite", from: 2, to: 3, outline, checks }));
     return file;
@@ -845,6 +850,22 @@ describe("starting from a handoff", () => {
     // The session that wrote it goes on as it was.
     expect(sessions.list()[0]).toMatchObject({ id: "1", state: "running" });
     expect(sessions.claudeSession("1")).toBe(OLD);
+  });
+
+  it("keeps the work item a session was started from across a restart and into the next launch", async () => {
+    const { sessions, last } = setup();
+    const item = { organization: "shop", id: 9108, project: "Payments", title: "Email the customer" };
+    const started = sessions.start("/work/a", null, null, null, null, null, item);
+    await new Promise((r) => setImmediate(r));
+    last().ready();
+    const id = await started;
+    expect(sessions.list()[0]?.item).toEqual(item);
+    const restarted = sessions.restart(id);
+    await new Promise((r) => setImmediate(r));
+    last().ready();
+    await restarted;
+    expect(sessions.list()[0]?.item).toEqual(item);
+    expect(sessions.open()).toMatchObject([{ item }]);
   });
 
   it("keeps the link across a restart and in what the next launch brings back", async () => {

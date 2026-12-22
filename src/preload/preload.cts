@@ -73,7 +73,8 @@ function subscribe(
 const bridge: MoonVaneBridge = {
   connect: (id) => ipcRenderer.send("session:connect", id),
   sessions: (fn) => subscribe("sessions:changed", "sessions:list", fn),
-  start: (cwd, mode, model) => ipcRenderer.invoke("session:start", { cwd, mode: mode ?? null, model: model ?? null }),
+  start: (cwd, mode, model, item) =>
+    ipcRenderer.invoke("session:start", { cwd, mode: mode ?? null, model: model ?? null, item: item ?? null }),
   pathOf: (file) => {
     const path = webUtils.getPathForFile(file);
     // Main starts sessions only in folders it knows: this is how it learns of one the user dropped.
@@ -165,6 +166,7 @@ const bridge: MoonVaneBridge = {
     known: (item) => ipcRenderer.invoke("item:known", item),
     read: (item) => ipcRenderer.invoke("item:read", item),
     picture: (organization, src) => ipcRenderer.invoke("item:picture", { organization, src }),
+    folder: (item) => ipcRenderer.invoke("item:folder", item),
   },
   search: {
     find: (words) => ipcRenderer.invoke("search:find", words),

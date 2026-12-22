@@ -2,7 +2,7 @@
 // No Electron import: Electron APIs enter through narrow callbacks so unit tests exercise every handler directly.
 
 import { existsSync } from "node:fs";
-import type { AzureDevOps } from "@moonvane/azure-devops";
+import { type AzureDevOps, sessionItemOf } from "@moonvane/azure-devops";
 import { claudeSources, defaultModel } from "@moonvane/core/default-model";
 import { hunkOf } from "@moonvane/core/diff";
 import { buildSdkEnv, loadToken } from "@moonvane/core/env";
@@ -30,7 +30,7 @@ import type { WorkspaceStore } from "../windows/workspace-store.js";
 import { repositoryOf } from "./repository.js";
 import type { ReviewScope, Reviews } from "./review.js";
 import { sessionFolder } from "./session-folder.js";
-import type { Sessions } from "./sessions.js";
+import type { SessionItem, Sessions } from "./sessions.js";
 import { setupChecks } from "./setup-checks.js";
 
 /** The page asks for a port to its session on this channel, and gets it on SESSION_PORT (src/preload/preload.cts). */
@@ -39,6 +39,7 @@ const SESSION_PORT = "session:port";
 /** The window's sessions: the list and what the window can ask of them (step 2a). */
 const SESSIONS_LIST = "sessions:list";
 const SESSION_START = "session:start";
+const ITEM_FOLDER = "item:folder";
 const SESSION_STOP = "session:stop";
 const SESSION_RESTART = "session:restart";
 const SESSION_RENAME = "session:rename";
@@ -234,6 +235,8 @@ export interface MainSessionsDeps<
     toggleTheme: () => Promise<void>;
     defaultMode: (cwd: string) => Promise<string | null>;
     archivePastSession: (id: string, archived: boolean) => Promise<string[]>;
+    itemFolder: (item: SessionItem) => string | null;
+    rememberItemFolder: (item: SessionItem, folder: string) => void;
   };
   sessionHostPath: () => string;
   home: string;
@@ -387,8 +390,17 @@ export function serveSessions<
   });
 
   handle(SESSION_START, (arg) => {
-    const { cwd, mode, model } = recordOf(arg);
-    return sessions.start(knownFolders.check(cwd, home), modeOf(mode), null, null, modelOf(model));
+    const { cwd, mode, model, item = null } = recordOf(arg);
+    const folder = knownFolders.check(cwd, home);
+    const from = item === null ? null : sessionItemOf(item);
+    if (from) settings.rememberItemFolder(from, folder);
+    return sessions.start(folder, modeOf(mode), null, null, modelOf(model), null, from);
+  });
+  handle(ITEM_FOLDER, (item) => {
+    const folder = settings.itemFolder(sessionItemOf(item));
+    if (folder === null || !existsSync(folder)) return null;
+    knownFolders.hand([folder]);
+    return folder;
   });
   handle(SESSION_STOP, (id) => sessions.stop(idOf(id)));
   handle(SESSION_RESTART, (id) => sessions.restart(idOf(id)));

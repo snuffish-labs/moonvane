@@ -21,7 +21,7 @@ import {
   serveSessions,
 } from "../../../src/main/sessions/main-sessions.js";
 import { Reviews } from "../../../src/main/sessions/review.js";
-import type { Sessions } from "../../../src/main/sessions/sessions.js";
+import type { SessionItem, Sessions } from "../../../src/main/sessions/sessions.js";
 import { FIND_MAX } from "../../../src/main/settings/main-settings.js";
 
 type FakePort = { id: string; closed: boolean; close(): void };
@@ -163,6 +163,8 @@ function createHarness(
     toggleTheme: vi.fn(async () => {}),
     defaultMode: vi.fn(async () => "default"),
     archivePastSession: vi.fn(async (id: string, archived: boolean) => (archived ? [id] : [])),
+    itemFolder: vi.fn((_item: SessionItem): string | null => null),
+    rememberItemFolder: vi.fn(),
   };
   const historyList: StoredSession[] = overrides.history ?? [
     {
@@ -396,7 +398,22 @@ describe("serveSessions IPC handlers", () => {
     // Picking a folder hands it to KnownFolders, enabling session:start.
     expect(await h.invoke("folders:pick")).toBe(h.repoB);
     expect(await h.invoke("session:start", { cwd: h.repoB, mode: "plan", model: "sonnet" })).toBe("2");
-    expect(h.sessions.start).toHaveBeenCalledWith(h.repoB, "plan", null, null, "sonnet");
+    expect(h.sessions.start).toHaveBeenCalledWith(h.repoB, "plan", null, null, "sonnet", null, null);
+  });
+
+  it("starts a session from a work item, and hands its project's folder to the page", async () => {
+    const h = createHarness();
+    const item = { organization: "shop", id: 9108, project: "Payments", title: "Email the customer" };
+    h.settings.itemFolder.mockReturnValueOnce(null).mockReturnValue(h.repoB);
+    expect(h.invoke("item:folder", item)).toBeNull();
+    // The folder is one main knows, though the page never picked it since this launch.
+    expect(h.invoke("item:folder", item)).toBe(h.repoB);
+    expect(await h.invoke("session:start", { cwd: h.repoB, mode: null, model: null, item })).toBe("2");
+    expect(h.sessions.start).toHaveBeenCalledWith(h.repoB, null, null, null, null, null, item);
+    expect(h.settings.rememberItemFolder).toHaveBeenCalledWith(item, h.repoB);
+    h.settings.itemFolder.mockReturnValue(join(h.repoB, "gone"));
+    expect(h.invoke("item:folder", item)).toBeNull();
+    expect(() => h.invoke("session:start", { cwd: h.repoB, item: { id: 9108 } })).toThrow("named by its organization");
   });
 
   it("leaves a teammate's worktree out of the recent folders", async () => {
