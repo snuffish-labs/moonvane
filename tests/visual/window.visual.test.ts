@@ -4,8 +4,8 @@ import type {
   Inbox,
   InboxPull,
   SprintCategory,
+  SprintFound,
   SprintName,
-  SprintRead,
   StateCategory,
   WorkItemRow,
 } from "@moonvane/azure-devops/protocol";
@@ -170,6 +170,7 @@ const sprintWork = (id: number, title: string, category: SprintCategory, days: n
   assigned: name === null ? null : { name, me: name === "Sam Nord" },
   changed: new Date(now - days * 24 * 3_600_000).toISOString(),
   blocked: id === 9033,
+  column: null,
   url: `https://dev.azure.com/shop/Payments/_workitems/edit/${id}`,
 });
 
@@ -183,7 +184,7 @@ const sprintName = (n: number, start: string, finish: string, when: SprintName["
 });
 const inNow = sprintName(51, "2027-01-11", "2027-01-22", "current");
 
-const sprint: Exclude<SprintRead, { refused: string }> = {
+const sprint: SprintFound = {
   team: { organization: "shop", projectId: "p1", project: "shop", id: "t1", name: "Payments" },
   sprints: [
     sprintName(50, "2026-12-28", "2027-01-08", "past"),
@@ -194,6 +195,7 @@ const sprint: Exclude<SprintRead, { refused: string }> = {
     ...inNow,
     days: { gone: 5, all: 10 },
     stillBefore: new Date(now - 3 * 24 * 3_600_000).toISOString().slice(0, 10),
+    columns: [],
     items: [
       {
         ...sprintWork(9055, "Alert on-call when the retry queue stands still", "inProgress", 6, "Anna Lind"),

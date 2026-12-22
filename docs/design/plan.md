@@ -1139,7 +1139,7 @@ Read only:
 - ✓ **DO4.** Open a work item in MoonVane
   ([#1123](https://github.com/snuffish-labs/moonvane/issues/1123)).
 
-- **DO5.** Keep a copy of my work for offline
+- ✓ **DO5.** Keep a copy of my work for offline
   ([#1124](https://github.com/snuffish-labs/moonvane/issues/1124)).
 
 - ✓ **DO6.** Browse other sprints, and group and filter a sprint
@@ -1219,7 +1219,7 @@ PL10 and PL11 (the data behind it). PL7 comes after those, and PL12 last.
 - ✓ **PL5.** Show stacks in order, and dependency updates together
   ([#1148](https://github.com/snuffish-labs/moonvane/issues/1148)).
 
-- **PL6.** Find, group, sort and filter the pull requests
+- ✓ **PL6.** Find, group, sort and filter the pull requests
   ([#1149](https://github.com/snuffish-labs/moonvane/issues/1149)).
 
 - **PL7.** Start the next step on your own pull request from the list

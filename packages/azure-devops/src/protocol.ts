@@ -29,6 +29,7 @@ export type {
   WorkItemPerson,
 } from "./item.js";
 export type { PullIteration } from "./iterations.js";
+export type { KnownItem } from "./known-items.js";
 export type { MergeAsk, MergeState } from "./merge.js";
 export type { InboxRepo } from "./never-read.js";
 export type { PostComment, PostOutcome, PostReply, PostSettle, PostVote } from "./post.js";
@@ -399,9 +400,14 @@ export type SprintWork = {
   changed: string;
   /** Whether someone marked it Blocked. */
   blocked: boolean;
+  /** The column of the team's taskboard it is in, by name; null off the board, as an item that is no task is. */
+  column: string | null;
   /** Its page in Azure DevOps. */
   url: string;
 };
+
+/** A column of the team's taskboard. `done`: what is in it is finished. */
+export type SprintColumn = { name: string; done: boolean };
 
 /** A row of the sprint: a story, a bug or a task that belongs to none, with its tasks. */
 export type SprintItem = SprintWork & {
@@ -431,12 +437,19 @@ export type Sprint = SprintName & {
   days: { gone: number; all: number } | null;
   /** The day before which an item's last move means that it stands still, `YYYY-MM-DD`. */
   stillBefore: string;
+  /** The columns of the team's taskboard, first to last; none but for the current sprint, the only one that shows as a board. */
+  columns: SprintColumn[];
   items: SprintItem[];
 };
 
 /**
  * The sprint of the team you follow. `team` is null until you pick one, and when the sign-in doesn't reach its
  * organization; `sprint` is null for a team without sprints, and `sprints` are all of them, the first one first.
- * `refused` says so when Azure DevOps no longer takes the sign-in, which only a new one fixes.
+ * `refused` says so when Azure DevOps no longer takes the sign-in, which only a new one fixes, and
+ * `offline` when there is no network.
  */
-export type SprintRead = { team: Team | null; sprints: SprintName[]; sprint: Sprint | null } | { refused: string };
+export type SprintRead = SprintFound | { refused: string } | { offline: string };
+export type SprintFound = { team: Team | null; sprints: SprintName[]; sprint: Sprint | null };
+
+/** The current sprint of the team you follow as last read, maybe before this launch, and when, ISO. */
+export type KnownSprint = { at: string; read: SprintFound };

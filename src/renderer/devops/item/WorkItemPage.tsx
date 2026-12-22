@@ -1,5 +1,6 @@
 import type {
   ItemPull,
+  KnownItem,
   NearItem,
   RichText as Text,
   WorkItemDetails,
@@ -13,13 +14,14 @@ import { Button } from "../../../ui/components/Button.js";
 import { StatusRing } from "../../../ui/components/StatusRing.js";
 import { modKey, typing, windowKey } from "../../keys.js";
 import { Avatar } from "../../pulls/Avatar.js";
+import { errorText } from "../../window/actions.js";
 import { ageOf } from "../../window/sessions.js";
 import { StateRing } from "../StateRing.js";
 import { TypeIcon } from "../TypeIcon.js";
+import { when } from "../WorkBand.js";
 import { listOf, ReadPicture, RichText } from "./RichText.js";
 import "./item.css";
 
-const errorText = (err: unknown) => (err instanceof Error ? err.message : String(err));
 const nameOf = (person: WorkItemPerson) => (person.you ? "You" : person.name);
 /** An item the page shows, with its title until it is read. */
 export type OpenItem = WorkItemKey & { title: string };
@@ -41,7 +43,7 @@ const done = (items: NearItem[]) => items.filter((i) => i.category === "finished
  * why the last read failed.
  */
 function useItem({ organization, id }: WorkItemKey, items: ItemsBridge, wait = 0, listRead = "") {
-  const [item, setItem] = useState<WorkItemDetails | null>(null);
+  const [known, setKnown] = useState<KnownItem | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [times, setTimes] = useState(0);
   // biome-ignore lint/correctness/useExhaustiveDependencies: `times` and `listRead` are why it reads again.
@@ -51,14 +53,17 @@ function useItem({ organization, id }: WorkItemKey, items: ItemsBridge, wait = 0
     setError(null);
     const failed = (err: unknown) => current && setError(errorText(err));
     // What is known never replaces what was read now, whichever answers first.
-    items.known(key).then((known) => current && setItem((read) => read ?? known), failed);
-    const reading = setTimeout(() => items.read(key).then((read) => current && setItem(read), failed), wait);
+    items.known(key).then((before) => current && setKnown((read) => read ?? before), failed);
+    const reading = setTimeout(
+      () => items.read(key).then((item) => current && setKnown({ at: new Date().toISOString(), item }), failed),
+      wait,
+    );
     return () => {
       current = false;
       clearTimeout(reading);
     };
   }, [items, organization, id, wait, listRead, times]);
-  return { item, error, again: useCallback(() => setTimes((n) => n + 1), []) };
+  return { item: known?.item ?? null, at: known?.at, error, again: useCallback(() => setTimes((n) => n + 1), []) };
 }
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
@@ -354,7 +359,7 @@ function ItemBody(props: {
   main?: RefObject<HTMLDivElement | null>;
 }) {
   const { shown, items, details, onDetails, main } = props;
-  const { item, error, again } = shown;
+  const { item, at, error, again } = shown;
   const { organization, id } = props.id;
   const readPicture = useCallback((src: string) => items.picture(organization, src), [items, organization]);
   const tryAgain = (
@@ -367,7 +372,8 @@ function ItemBody(props: {
       {error !== null && (
         <div className="kd-item-failed" role="alert">
           <p>
-            {item ? "This is the item as it was last read. " : ""}Couldn't read it from Azure DevOps: {error}
+            {at && `This is the item as it was read ${when(at, props.now)}. `}Couldn't read it from Azure DevOps:{" "}
+            {error}
           </p>
           {tryAgain}
         </div>

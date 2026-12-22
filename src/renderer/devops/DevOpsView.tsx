@@ -12,7 +12,7 @@ import { modKey, typing } from "../keys.js";
 import { type Column, GroupedList, ListGroup, ListRow } from "../list/ListGroup.js";
 import { stepTabs } from "../tabs.js";
 import { errorText } from "../window/actions.js";
-import { groupWork, headline, type SprintWords, sprintOf } from "./groups.js";
+import { groupWork, headline, type SprintWords, sessionFor, sprintOf } from "./groups.js";
 import { type OpenItem, WorkItemBeside, WorkItemPage } from "./item/WorkItemPage.js";
 import type { DevOpsAt } from "./place.js";
 import { Reading } from "./Reading.js";
@@ -33,6 +33,7 @@ import { FIRST_LOOK, viewKey } from "./sprint/ViewMenu.js";
 import { TypeIcon } from "./TypeIcon.js";
 import { WorkBand } from "./WorkBand.js";
 import { ageSince, agoSince } from "./when.js";
+import { Claude, ItemMark, OpenSession, useClaude, useStartKey, type WithClaude } from "./with-claude.js";
 import "./devops.css";
 
 const mac = navigator.userAgent.includes("Macintosh");
@@ -111,10 +112,12 @@ const useWide = () => useSyncExternalStore(onWide, () => window.matchMedia(WIDE)
 
 const openOf = ({ organization, id, title }: WorkItemRow): OpenItem => ({ organization, id, title });
 
-function MyWork(props: Rows & { mine: readonly WorkItemRow[]; readAt: string; now: number }) {
+export function MyWork(props: Rows & { mine: readonly WorkItemRow[]; readAt: string; now: number }) {
   const { mine, readAt, items, now, picked, onPick, onOpen } = props;
+  const { sessions } = useClaude();
+  const startKey = useStartKey();
   const wide = useWide();
-  const groups = groupWork(mine, now);
+  const groups = groupWork(mine, now, sessions);
   const rows = groups.flatMap((g) => g.items);
   const shown = rows.find((i) => keyOf(i) === picked) ?? rows[0];
   const shownKey = shown && keyOf(shown);
@@ -123,6 +126,13 @@ function MyWork(props: Rows & { mine: readonly WorkItemRow[]; readAt: string; no
     if (shownKey !== undefined) onPick(shownKey);
   }, [shownKey, onPick]);
   const split = useRef<HTMLDivElement>(null);
+  // A row that moves to another group is drawn anew there, which takes the focus away.
+  const order = groups.map((g) => `${g.title}: ${g.items.map(keyOf).join()}`).join();
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the order says that a row may have moved.
+  useEffect(() => {
+    if (document.activeElement === document.body)
+      split.current?.querySelector<HTMLElement>("[data-view-focus]")?.focus({ preventScroll: true });
+  }, [order]);
   const [last] = mine;
   const list = (
     <div className="kd-work-page">
@@ -137,22 +147,34 @@ function MyWork(props: Rows & { mine: readonly WorkItemRow[]; readAt: string; no
       <GroupedList columns={COLUMNS} roomy>
         {groups.map((g, at) => (
           <ListGroup key={g.title} title={g.title} count={g.items.length} heads={at === 0 ? COLUMNS : null}>
-            {g.items.map((i) => (
-              <ListRow
-                key={keyOf(i)}
-                icon={<TypeIcon type={i.type} />}
-                title={i.title}
-                number={`#${i.id}`}
-                onOpen={() => {
-                  onPick(keyOf(i));
-                  onOpen(openOf(i));
-                }}
-                picked={i === shown}
-                onFocus={() => onPick(keyOf(i))}
-                columns={COLUMNS}
-                cells={[i.state, sprintOf(i), ageSince(i.changed, now)]}
-              />
-            ))}
+            {g.items.map((i) => {
+              const session = sessionFor(i, sessions);
+              return (
+                <ListRow
+                  key={keyOf(i)}
+                  icon={
+                    <ItemMark item={i}>
+                      <TypeIcon type={i.type} />
+                    </ItemMark>
+                  }
+                  title={i.title}
+                  number={`#${i.id}`}
+                  onOpen={() => {
+                    onPick(keyOf(i));
+                    onOpen(openOf(i));
+                  }}
+                  picked={i === shown}
+                  onFocus={() => onPick(keyOf(i))}
+                  onKeyDown={startKey(i)}
+                  columns={COLUMNS}
+                  cells={[
+                    session ? <OpenSession key="session" session={session} /> : i.state,
+                    sprintOf(i),
+                    ageSince(i.changed, now),
+                  ]}
+                />
+              );
+            })}
           </ListGroup>
         ))}
       </GroupedList>
@@ -198,6 +220,33 @@ function Body({ work, now, rows, ...actions }: Actions & { work: Work; now: numb
   if (work.items.length === 0 && work.failures.length === 0)
     return <EmptyState scene="calm" line="Nothing in Azure DevOps is yours right now." />;
   return <MyWork mine={work.items} readAt={work.at} now={now} {...rows} />;
+}
+
+const FOOT: readonly (readonly [readonly string[], string, Tab?])[] = [
+  [["J", "K"], "next, previous"],
+  [["L", "H"], "open, close here", "sprint"],
+  [["[", "]"], "sprint before, after", "sprint"],
+  [["↵"], "open"],
+  [["/"], "find", "all"],
+  [["V"], "group, filter", "sprint"],
+  [["V"], "order, done", "all"],
+  [["S"], "start with Claude"],
+];
+
+/** The tab's keys, at its foot. */
+function Foot({ tab }: { tab: Tab }) {
+  return (
+    <footer className="kd-work-foot">
+      {FOOT.filter(([, , only]) => !only || only === tab).map(([keys, what]) => (
+        <span key={what}>
+          {keys.map((k) => (
+            <Kbd key={k} keys={k} />
+          ))}
+          {what}
+        </span>
+      ))}
+    </footer>
+  );
 }
 
 const TABS = ["work", "sprint", "all"] as const;
@@ -263,6 +312,7 @@ export function DevOpsView(
     onSprint: (words: SprintWords | null) => void;
     onError: (message: string) => void;
     items: ItemsBridge;
+    claude: WithClaude;
     /** The item whose page shows in place of the list, last, after those it was opened from. */
     open: readonly OpenItem[];
     onOpen: (open: readonly OpenItem[]) => void;
@@ -380,43 +430,46 @@ export function DevOpsView(
       </div>
       {read && <SprintBand state={read} now={now} onRetry={readNow} onSignIn={() => onSignIn()} />}
       {!read && work.state === "synced" && <WorkBand work={work} now={now} onRetry={onReadNow} onSignIn={onSignIn} />}
-      <div className="kd-work-main" role="tabpanel" aria-label={shown === "work" ? "My work" : names[shown]}>
-        {shown === "all" && (
-          <AllItems
-            search={reads.all.search}
-            at={at.all}
-            now={now}
-            onAt={(change) => onAt((was) => ({ ...was, all: { ...was.all, ...change } }))}
-            onMore={reads.all.readMore}
-            onReadNow={readNow}
-            onSettings={() => onSignIn()}
-            onOpen={(next) => onOpen([next])}
-          />
-        )}
-        {shown === "sprint" && (
-          <SprintPage
-            state={state}
-            now={now}
-            place={at.place}
-            onPlace={(change) => onAt((was) => ({ ...was, place: change(was.place) }))}
-            look={look}
-            onLook={onLook}
-            onOpen={(next) => onOpen([next])}
-            onReadNow={readNow}
-            onGoTo={goTo}
-            onSettings={() => onSignIn()}
-          />
-        )}
-        {shown === "work" && (
-          <Body
-            work={work}
-            now={now}
-            rows={{ picked, onPick, items, onOpen: (...next) => onOpen(next) }}
-            onReadNow={onReadNow}
-            onSignIn={onSignIn}
-          />
-        )}
-      </div>
+      <Claude value={props.claude}>
+        <div className="kd-work-main" role="tabpanel" aria-label={shown === "work" ? "My work" : names[shown]}>
+          {shown === "all" && (
+            <AllItems
+              search={reads.all.search}
+              at={at.all}
+              now={now}
+              onAt={(change) => onAt((was) => ({ ...was, all: { ...was.all, ...change } }))}
+              onMore={reads.all.readMore}
+              onReadNow={readNow}
+              onSettings={() => onSignIn()}
+              onOpen={(next) => onOpen([next])}
+            />
+          )}
+          {shown === "sprint" && (
+            <SprintPage
+              state={state}
+              now={now}
+              place={at.place}
+              onPlace={(change) => onAt((was) => ({ ...was, place: change(was.place) }))}
+              look={look}
+              onLook={onLook}
+              onOpen={(next) => onOpen([next])}
+              onReadNow={readNow}
+              onGoTo={goTo}
+              onSettings={() => onSignIn()}
+            />
+          )}
+          {shown === "work" && (
+            <Body
+              work={work}
+              now={now}
+              rows={{ picked, onPick, items, onOpen: (...next) => onOpen(next) }}
+              onReadNow={onReadNow}
+              onSignIn={onSignIn}
+            />
+          )}
+        </div>
+      </Claude>
+      {readable && <Foot tab={shown} />}
     </section>
   );
 }

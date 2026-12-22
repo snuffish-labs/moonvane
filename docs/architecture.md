@@ -488,6 +488,8 @@ that doesn't reach its organization asks for a team again.
 from Azure DevOps each time. Which types are tasks, and what each state means, comes from the team's backlog settings, so
 a bug nests as a task only in a team that says it is one. Working days leave out the team's days off. No hours are read. The epic above an item is seldom in the sprint, so its parents are
 read level by level.
+For the current sprint it reads the team's taskboard too: its own columns and which one each task is in, or a column for
+each state of the task types when the team made none. A task that no column holds gets one by its state.
 
 **Sync.** The class forks the sync process once a sign-in is kept and stops it at sign-out and quit. A sign-in as
 another account stops it too, and drops the inbox, before the new sign-in is kept: a sync answer on its way belonged
@@ -506,7 +508,8 @@ items never hold up pull requests. What a state means (Proposed, In progress, Re
 project's process, since teams name their states themselves, and is read again only for a state it lacks. A failed read keeps
 the last items and says why beside them, and so does one organization that fails.
 
-**Offline.** `work-copy.ts` keeps the last good read in the profile's `devops-work.json`, so a launch shows it at once,
+**Offline.** `work-copy.ts` keeps the last good read of your work and of your team's current sprint, and the last 50 items
+you opened (`known-items.ts`), in the profile's `devops-work.json`, so a launch shows them at once,
 with the time it was read, and without network goes on showing it. The copy names whose it is: Sign out deletes it, and
 so does signing in as someone else. A sign-in that has run out keeps it. When Azure DevOps sends `Retry-After`
 (`retry-after.ts`), no read starts on a timer before that time, for pull requests or work items.

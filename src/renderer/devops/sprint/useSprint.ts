@@ -1,17 +1,19 @@
-import type { SprintName, SprintRead, Team, Work } from "@moonvane/azure-devops/protocol";
+import type { SprintFound, SprintName, Team, Work } from "@moonvane/azure-devops/protocol";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { SprintBridge } from "../../../shared/ipc.js";
 import { errorText } from "../../window/actions.js";
 
+type SprintTrouble = { text: string; refused: boolean; offline: boolean };
+
 /** A sprint of the followed team as last read: `read` is null until one read worked, `error` says why the latest didn't. */
 export type SprintState = {
-  read: Exclude<SprintRead, { refused: string }> | null;
+  read: SprintFound | null;
   /** The sprint you went to; null for the current one. What was read may still be another. */
   wanted: string | null;
   at: string;
   reading: boolean;
-  /** `refused`: only a new sign-in helps. */
-  error: { text: string; refused: boolean } | null;
+  /** `refused`: only a new sign-in helps. `offline`: there is no network. */
+  error: SprintTrouble | null;
 };
 
 const START: SprintState = { read: null, wanted: null, at: "", reading: true, error: null };
@@ -48,17 +50,23 @@ export function useSprint(props: {
     latest.current += 1;
     const turn = latest.current;
     const settle = (next: (was: SprintState) => SprintState) => turn === latest.current && setState(next);
-    const failed = (text: string, refused: boolean) =>
-      settle((was) => ({ ...was, reading: false, error: { text, refused } }));
+    const failed = (text: string, why: { refused?: true; offline?: true } = {}) =>
+      settle((was) => ({ ...was, reading: false, error: { text, refused: false, offline: false, ...why } }));
     setState((was) => ({ ...was, reading: true }));
+    // What was read before never replaces what this read brings, whichever answers first.
+    bridge.known().then(
+      (known) => known && settle((was) => (was.read ? was : { ...was, ...known })),
+      (err: unknown) => onError(`Couldn't show the sprint read before: ${errorText(err)}`),
+    );
     bridge.read(wanted.current).then(
       (read) => {
-        if ("refused" in read) failed(read.refused, true);
+        if ("refused" in read) failed(read.refused, { refused: true });
+        else if ("offline" in read) failed(read.offline, { offline: true });
         else settle((was) => ({ ...was, read, at: new Date().toISOString(), reading: false, error: null }));
       },
-      (err: unknown) => failed(errorText(err), false),
+      (err: unknown) => failed(errorText(err)),
     );
-  }, [bridge]);
+  }, [bridge, onError]);
   const goTo = useCallback(
     (id: string) => {
       wanted.current = id;

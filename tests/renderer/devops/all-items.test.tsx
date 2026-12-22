@@ -8,6 +8,7 @@ import "../../helpers/setup-ui-sdk.js";
 import { DEVOPS_START } from "../../../src/renderer/devops/place.js";
 import { AllItems, newOnes, searchLead } from "../../../src/renderer/devops/search/AllItems.js";
 import { useSearch } from "../../../src/renderer/devops/search/useSearch.js";
+import { Claude } from "../../../src/renderer/devops/with-claude.js";
 import type { SearchBridge } from "../../../src/shared/ipc.js";
 
 afterEach(() => {
@@ -64,14 +65,16 @@ function Tab(props: { bridge: SearchBridge; work: Work; onSettings: () => void; 
     <>
       <button type="button">Sidebar</button>
       <section>
-        <AllItems
-          {...{ search, at, now: NOW }}
-          onAt={(change) => setAt((was) => ({ ...was, ...change }))}
-          onMore={readMore}
-          onReadNow={readNow}
-          onSettings={props.onSettings}
-          onOpen={props.onOpen}
-        />
+        <Claude value={{ sessions: [], onStart: vi.fn(), onSession: vi.fn() }}>
+          <AllItems
+            {...{ search, at, now: NOW }}
+            onAt={(change) => setAt((was) => ({ ...was, ...change }))}
+            onMore={readMore}
+            onReadNow={readNow}
+            onSettings={props.onSettings}
+            onOpen={props.onOpen}
+          />
+        </Claude>
       </section>
     </>
   );

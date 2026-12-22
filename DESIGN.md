@@ -398,6 +398,10 @@ of the [DevOps mockups](https://claude.ai/artifact/WgXd2CiYwLHHCsYAwRtj6G)). In 
 - **Open row.** It keeps its place, and it and its body are one block with a 1px `--line-control` outline. The body
   stands on the list's columns: what it does and its buttons under the title, what is new or in the way under the
   second column, and a line per vote, policy and link under the last ones. One main button.
+- **Find and View.** At the head's right end: how fresh the list is, a `--control-md` box to find in, and a secondary
+  button that opens a [menu](#menu) with caps headings, a `--icon-sm` tick before what is chosen, and a `--fg-2` note
+  last. What was found is on `--pick-surface` in the titles. What the view leaves out is a chip each under the lead:
+  `--control-sm`, `--radius-full`, `--pick-surface`, `--text-sm`, with a cross.
 - **Together.** Rows that can be done in one go are one block with the open row's outline: a line that says so in
   `--text-base` weight 600 with its one main button, then the rows. ↵ on the line does what the button does.
 - **Builds on.** A row that builds on the one over it has an elbow in `--fg-2` before its title.

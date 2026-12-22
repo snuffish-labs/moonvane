@@ -12,6 +12,7 @@ Sign in once in Settings › Accounts (⌘,), as the first section of
 
 Press ⇧⌘D, or **DevOps** in the sidebar, which counts your open items. They come in groups:
 
+- **With Claude.** A session you started from it is open. Press S to go to it.
 - **In progress.** You or someone else started it.
 - **Next.** Nobody has started it.
 - **Waiting for others.** Your part is done, and it waits to be tested or closed.
@@ -34,13 +35,15 @@ item again. To change anything, press **Open in Azure DevOps**.
 
 ## Start a session from an item
 
-1. Press ⌘K, find the item by its words or by `#` and its number, and press ⌘↵.
+1. Press S on the item in **My work**, **Sprint** or **All items**. Or press ⌘K, find it by its words or by `#` and its
+   number, and press ⌘↵.
 2. Check what Claude gets to read, listed under the message box: the item, what it belongs to, its discussion, branches
    and pull requests. Press **×** to leave a part out.
 3. Pick the folder if MoonVane asks for it. It remembers the folder for the project's next item.
 4. Change the message if you like, and press **Send** (↵).
 
-The session takes the item's title as its name, and its row in the sidebar shows the item's number.
+The session takes the item's title as its name, and its row in the sidebar shows the item's number. While it is open, the
+item's mark in the lists shows how the session is doing, and S goes to it.
 
 Claude gets no way to change anything in Azure DevOps. To never give it discussions, turn off **Discussions** in
 Settings › Accounts.
@@ -78,12 +81,14 @@ looks in descriptions and comments.
 
 ## When it can't be read
 
-MoonVane reads your work every 5 minutes and keeps the last read on your computer. It reads the sprint when you open it. When a read fails, the last items
+MoonVane reads your work every 5 minutes and keeps the last read on your computer, with your team's current sprint and
+the last 50 items you opened. It reads the sprint and an item's page when you open them. When a read fails, the last items
 stay, also after a restart, and a band above them says why and when they were read:
 
 - **You are offline.** MoonVane tries again by itself. Press **Try again** (⌘R) to do it now.
 - **Azure DevOps answered with an error.** The band says when the next try is. **Try again** (⌘R) doesn't wait for it.
-- **Your Azure DevOps sign-in has run out.** Press **Sign in** (⌘,) and sign in again under Accounts.
+- **Your Azure DevOps sign-in has run out.** Press **Sign in** (⌘,), then **Replace token** under
+  Accounts, and type a new one. Don't sign out: that removes the kept items.
   If you sign in with the Azure CLI, run `az login` and press **Try again** (⌘R).
 
 When only one organization fails, the band names it and the others are up to date. Signing out removes the kept items.

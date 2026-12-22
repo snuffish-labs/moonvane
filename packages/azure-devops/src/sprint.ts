@@ -7,6 +7,7 @@ import { getJson, type Json, postJson, SignInRefused } from "./get.js";
 import type {
   Sprint,
   SprintCategory,
+  SprintColumn,
   SprintItem,
   SprintName,
   SprintWork,
@@ -219,6 +220,7 @@ function workOf(item: Json, team: Team, me: string, states: Process["states"]): 
     changed: textOf(fields, "System.ChangedDate", what),
     blocked: fields["Microsoft.VSTS.CMMI.Blocked"] === "Yes",
     url: `${orgUrl(team.organization)}/${at(team.projectId)}/_workitems/edit/${item.id}`,
+    column: null,
     // Azure DevOps leaves out a field that is empty.
     described: DESCRIBED.some((f) => fields[f] !== undefined),
     parent: parentOf(fields),
@@ -304,7 +306,86 @@ async function epicsOf(work: Read[], team: Team, auth: string, get: typeof fetch
   return epics;
 }
 
-async function itemsOf(sprint: SprintName, team: Team, auth: string, get: typeof fetch): Promise<SprintItem[]> {
+const ORDER: readonly SprintCategory[] = ["proposed", "inProgress", "resolved", "finished"];
+
+/** The team's own columns, and which one each of the sprint's tasks is in: two columns can stand for the same state. */
+async function ownBoard(columns: Json[], states: Process["states"], url: string, auth: string, get: typeof fetch) {
+  const placed = listOf(await getJson(url, auth, get), "value", "places on the taskboard");
+  const order = (c: Json) => (typeof c.order === "number" ? c.order : 0);
+  return {
+    columns: columns
+      .toSorted((a, b) => order(a) - order(b))
+      .map((c): SprintColumn => {
+        const mapped = listOf(c, "mappings", "states for a column");
+        const finished = mapped.every((m) => states.get(`${m.workItemType}/${m.state}`) === "finished");
+        return { name: textOf(c, "name", "a column"), done: mapped.length > 0 && finished };
+      }),
+    at: new Map(placed.map((p) => [p.workItemId, p.column])),
+  };
+}
+
+/** A column for each state of the task types, by what the states mean: one that two types share is one column. */
+async function stateColumns({ tasks, states }: Process, team: Team, auth: string, get: typeof fetch) {
+  const types = `${orgUrl(team.organization)}/${at(team.projectId)}/_apis/wit/workitemtypes`;
+  const all = await Promise.all(
+    [...tasks].map(async (type) => {
+      const answer = await getJson(`${types}/${at(type)}/states?${API}`, auth, get);
+      return listOf(answer, "value", "states").flatMap((s) => {
+        const name = textOf(s, "name", "a state");
+        // One that no backlog names is for what was removed.
+        const category = states.get(`${type}/${name}`);
+        return category ? [{ name, category }] : [];
+      });
+    }),
+  );
+  const named = new Map<string, SprintColumn>();
+  for (const { name, category } of all.flat().sort((a, b) => ORDER.indexOf(a.category) - ORDER.indexOf(b.category))) {
+    if (!named.has(name)) named.set(name, { name, done: category === "finished" });
+  }
+  return [...named.values()];
+}
+
+/** The team's taskboard, with each task of `work` put in its column: one that no column holds gets one by its state. */
+async function boardOf(
+  work: Read[],
+  sprint: SprintName,
+  process: Process,
+  team: Team,
+  auth: string,
+  get: typeof fetch,
+): Promise<SprintColumn[]> {
+  const board = await getJson(`${teamUrl(team)}/taskboardcolumns?${API}`, auth, get);
+  const { columns, at: placed } =
+    board.isCustomized === true
+      ? await ownBoard(
+          listOf(board, "columns", "columns"),
+          process.states,
+          `${teamUrl(team)}/taskboardworkitems/${at(sprint.id)}?${API}`,
+          auth,
+          get,
+        )
+      : { columns: await stateColumns(process, team, auth, get), at: new Map<unknown, unknown>() };
+  const names = new Set(columns.map((c) => c.name));
+  const open = columns.filter((c) => !c.done);
+  const done = columns.filter((c) => c.done);
+  for (const w of work) {
+    if (!process.tasks.has(w.type)) continue;
+    const column = placed.get(w.id);
+    w.column = typeof column === "string" && names.has(column) ? column : w.state;
+    if (names.has(w.column)) continue;
+    names.add(w.column);
+    const finished = w.category === "finished";
+    (finished ? done : open).push({ name: w.column, done: finished });
+  }
+  return [...open, ...done];
+}
+
+async function itemsOf(
+  sprint: SprintName,
+  team: Team,
+  auth: string,
+  get: typeof fetch,
+): Promise<Pick<Sprint, "columns" | "items">> {
   const base = orgUrl(team.organization);
   const [process, links, connection] = await Promise.all([
     processOf(team, auth, get),
@@ -325,8 +406,12 @@ async function itemsOf(sprint: SprintName, team: Team, auth: string, get: typeof
     .filter((w) => w !== null)
     // A batch comes in an order of its own.
     .sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0));
-  const items = nest(work, process.tasks, await epicsOf(work, team, auth, get));
-  if (!coming) return items;
+  const [epics, columns] = await Promise.all([
+    epicsOf(work, team, auth, get),
+    sprint.when === "current" ? boardOf(work, sprint, process, team, auth, get) : [],
+  ]);
+  const items = nest(work, process.tasks, epics);
+  if (!coming) return { columns, items };
   const described = new Set(work.filter((w) => w.described).map((w) => w.id));
   const missing = (i: SprintItem) => {
     // A task on its own is all there is to do.
@@ -334,7 +419,7 @@ async function itemsOf(sprint: SprintName, team: Team, auth: string, get: typeof
     if (i.tasks.length === 0) return "tasks";
     return described.has(i.id) ? null : "criteria";
   };
-  return items.map((i) => ({ ...i, missing: missing(i) }));
+  return { columns, items: items.map((i) => ({ ...i, missing: missing(i) })) };
 }
 
 /**
@@ -355,13 +440,13 @@ export async function readSprint(
     return { sprints, sprint: null };
   }
   const until = sprints.slice(0, sprints.indexOf(sprint) + 1);
-  const [items, calendar] = await Promise.all([
+  const [{ columns, items }, calendar] = await Promise.all([
     itemsOf(sprint, team, auth, get),
     calendarOf(until, today, team, auth, get),
   ]);
   const { start, finish } = sprint;
   const days = start && finish ? sprintDays(start, finish, calendar, today) : null;
-  return { sprints, sprint: { ...sprint, days, stillBefore: stillBefore(calendar, today), items } };
+  return { sprints, sprint: { ...sprint, days, stillBefore: stillBefore(calendar, today), columns, items } };
 }
 
 async function aboutTeam(team: Team, auth: string, get: typeof fetch) {

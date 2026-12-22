@@ -8,13 +8,15 @@ import type {
   WorkItemRow,
   WorkTrouble,
 } from "@moonvane/azure-devops/protocol";
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { type ComponentProps, useState } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { DevOpsView } from "../../../src/renderer/devops/DevOpsView.js";
-import { groupWork, headline, workWords } from "../../../src/renderer/devops/groups.js";
+import { DevOpsView, MyWork } from "../../../src/renderer/devops/DevOpsView.js";
+import { groupWork, headline, openSessions, sessionFor, workWords } from "../../../src/renderer/devops/groups.js";
 import type { OpenItem } from "../../../src/renderer/devops/item/WorkItemPage.js";
 import { DEVOPS_START } from "../../../src/renderer/devops/place.js";
+import { Claude } from "../../../src/renderer/devops/with-claude.js";
+import type { SessionEntry } from "../../../src/renderer/window/Window.js";
 import type { SearchBridge } from "../../../src/shared/ipc.js";
 
 /** A window at least 2000px wide, or a narrower one. */
@@ -64,9 +66,18 @@ const never = () => new Promise<never>(() => {});
 
 /** What the other tabs ask for; nothing answers. */
 const OTHERS = {
-  sprint: { onTeam: () => () => {}, read: never, teams: never, follow: never, onLooks: () => () => {}, look: never },
+  sprint: {
+    onTeam: () => () => {},
+    read: never,
+    known: never,
+    teams: never,
+    follow: never,
+    onLooks: () => () => {},
+    look: never,
+  },
   search: { find: never, more: never },
   onSprint: () => {},
+  claude: { sessions: [], onStart: () => {}, onSession: () => {} },
   onError: () => {},
 };
 
@@ -77,14 +88,18 @@ function View(props: Omit<ComponentProps<typeof DevOpsView>, "open" | "onOpen" |
   return <DevOpsView {...props} open={open} onOpen={setOpen} at={at} onAt={setAt} />;
 }
 
+const ITEMS = { known: async () => null, read: never, start: vi.fn(), picture: vi.fn(), organizations: vi.fn() };
+
 function show(
   work: Work,
   read: (key: WorkItemKey) => Promise<WorkItemDetails> = never,
   find: SearchBridge["find"] = never,
+  sessions: readonly SessionEntry[] = [],
 ) {
   const onSprint = vi.fn();
   const onReadNow = vi.fn();
   const onSignIn = vi.fn();
+  const claude = { sessions, onStart: vi.fn(), onSession: vi.fn() };
   const items = { known: async () => null, read, start: vi.fn(), picture: vi.fn(), organizations: vi.fn() };
   render(
     <View
@@ -92,13 +107,14 @@ function show(
       now={NOW}
       items={items}
       {...OTHERS}
+      claude={claude}
       search={{ find, more: never }}
       onSprint={onSprint}
       onReadNow={onReadNow}
       onSignIn={onSignIn}
     />,
   );
-  return { onReadNow, onSignIn, onSprint };
+  return { onReadNow, onSignIn, onSprint, ...claude };
 }
 
 // Outside the view, where the focus is when it has no row.
@@ -127,8 +143,10 @@ it("groups your items by what their state means, by its own name, with its type 
 });
 
 it("says so when there is nothing to start", () => {
-  expect(headline(groupWork([item(1, 1, { category: "resolved" })], NOW))).toBe("Nothing to start right now");
-  expect(headline(groupWork([item(1, 1, { category: "proposed" })], NOW))).toBe("Nothing in progress, 1 to start next");
+  expect(headline(groupWork([item(1, 1, { category: "resolved" })], NOW, []))).toBe("Nothing to start right now");
+  expect(headline(groupWork([item(1, 1, { category: "proposed" })], NOW, []))).toBe(
+    "Nothing in progress, 1 to start next",
+  );
 });
 
 it("is named by the open item in the breadcrumb and status bar", () => {
@@ -330,7 +348,10 @@ it("finds in All items, and comes back from an item to the same words and row", 
   const field = await screen.findByRole<HTMLInputElement>("textbox", { name: "Find by words or number" });
   fireEvent.change(field, { target: { value: "refund" } });
   await screen.findByRole("heading", { name: "2 items with “refund”" });
-  expect(onSprint).toHaveBeenLastCalledWith({ crumb: "All items", status: "2 items with “refund”" });
+  // The window hears about it in an effect, which comes after the heading shows.
+  await waitFor(() =>
+    expect(onSprint).toHaveBeenLastCalledWith({ crumb: "All items", status: "2 items with “refund”" }),
+  );
   fireEvent.click(screen.getByRole("button", { name: "Refund 2" }));
   const asked = find.mock.calls.length;
   fireEvent.keyDown(document.body, { key: "Escape" });
@@ -347,4 +368,76 @@ it("finds in All items, and comes back from an item to the same words and row", 
   expect(screen.getByRole("button", { name: "Refund 2" })).toBeTruthy();
   await act(async () => void fireEvent.click(screen.getByRole("button", { name: /Try again/ })));
   expect(screen.queryByText(/answered with an error/)).toBeNull();
+});
+
+it("starts a session from the row with the focus on S, in each tab", async () => {
+  const team = { organization: "shop", projectId: "p1", project: "Payments", id: "t1", name: "Checkout" };
+  const found: FoundItem = {
+    ...{ organization: "shop", project: "Payments", id: 7, type: "Bug", title: "Refund 7", state: "New" },
+    ...{ category: "proposed", sprint: "Payments", parent: null, assigned: null, url: "https://dev.azure.com/x" },
+    ...{ created: new Date(NOW).toISOString(), changed: new Date(NOW).toISOString() },
+  };
+  const find = async () => ({ team, total: 1, old: null, items: [found], rest: [] });
+  const { onStart } = show(read([item(1, 1), item(2, 2)]), never, find);
+  fireEvent.keyDown(screen.getByRole("button", { name: "Item 2" }), { key: "s" });
+  expect(onStart).toHaveBeenLastCalledWith({ organization: "shop", id: 2 });
+  fireEvent.keyDown(screen.getByRole("button", { name: "Item 1" }), { key: "s", ctrlKey: true });
+  fireEvent.keyDown(screen.getByRole("button", { name: "Item 1" }), { key: "s", repeat: true });
+  expect(onStart).toHaveBeenCalledTimes(1);
+  fireEvent.click(screen.getByRole("tab", { name: "All items" }));
+  fireEvent.keyDown(await screen.findByRole("button", { name: "Refund 7" }), { key: "s" });
+  expect(onStart).toHaveBeenLastCalledWith({ organization: "shop", id: 7 });
+});
+
+const session = (id: string, over: Partial<SessionEntry> = {}): SessionEntry => ({
+  ...{ id, name: "Stop retries", ring: "working", status: "Working", age: "2m", path: "~/shop" },
+  ...{ item: { organization: "shop", id: 2 } },
+  ...over,
+});
+
+it("lists items with an open session first, by what the session does, which opens it", () => {
+  const open = [
+    session("a", { done: true }),
+    session("b", { stopped: true }),
+    session("c", { item: { organization: "other", id: 1 } }),
+    session("d"),
+  ];
+  const { onStart, onSession } = show(read([item(1, 1), item(2, 2)]), never, never, openSessions(open));
+  expect(screen.getByRole("heading", { name: "1 with Claude, 1 in progress" })).toBeTruthy();
+  const [first] = screen.getAllByRole("region").slice(1);
+  expect(within(first as HTMLElement).getByRole("heading").textContent).toBe("With Claude, 1");
+  expect(within(first as HTMLElement).getByRole("button", { name: "Item 2" })).toBeTruthy();
+  fireEvent.click(within(first as HTMLElement).getByRole("button", { name: "Working in “Stop retries”" }));
+  expect(onSession).toHaveBeenCalledExactlyOnceWith("d");
+  // S goes there too, instead of starting another.
+  fireEvent.keyDown(screen.getByRole("button", { name: "Item 2" }), { key: "s" });
+  expect(onSession).toHaveBeenCalledTimes(2);
+  expect(onStart).not.toHaveBeenCalled();
+});
+
+it("counts a session that is starting, and a plan's earlier phase, as open", () => {
+  const phase = session("a", { item: { organization: "shop", id: 1 } });
+  const open = openSessions([session("b", { stopped: true, starting: true, earlierPhases: [phase] })]);
+  expect(sessionFor({ organization: "shop", id: 1 }, open)?.id).toBe("a");
+  expect(sessionFor({ organization: "shop", id: 2 }, open)?.id).toBe("b");
+});
+
+it("keeps the focus on a row that moves to another group as its session starts", () => {
+  const view = (sessions: readonly SessionEntry[]) => (
+    <Claude value={{ sessions, onStart: vi.fn(), onSession: vi.fn() }}>
+      <MyWork
+        mine={[item(1, 1), item(2, 2)]}
+        readAt=""
+        items={ITEMS}
+        now={NOW}
+        picked="shop/2"
+        onPick={vi.fn()}
+        onOpen={vi.fn()}
+      />
+    </Claude>
+  );
+  const { rerender } = render(view([]));
+  screen.getByRole("button", { name: "Item 2" }).focus();
+  rerender(view([session("a")]));
+  expect(document.activeElement).toBe(screen.getByRole("button", { name: "Item 2" }));
 });

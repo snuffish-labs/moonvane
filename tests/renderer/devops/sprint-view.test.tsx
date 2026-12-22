@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 
 import type {
+  KnownSprint,
   Sprint,
   SprintItem,
   SprintName,
@@ -35,6 +36,7 @@ const work = (id: number, daysAgo: number, over: Partial<SprintWork> = {}): Spri
   assigned: null,
   changed: new Date(2027, 0, 19 - daysAgo, 9).toISOString(),
   blocked: false,
+  column: null,
   url: `https://dev.azure.com/shop/_workitems/edit/${id}`,
   ...over,
 });
@@ -67,6 +69,7 @@ const sprint = (over: Partial<Sprint> = {}): Sprint => ({
   ...name(51),
   days: { gone: 6, all: 10 },
   stillBefore: "2027-01-14",
+  columns: [],
   items: ITEMS,
   ...over,
 });
@@ -98,7 +101,9 @@ function View(props: Omit<ComponentProps<typeof DevOpsView>, "open" | "onOpen" |
 }
 
 let looks: Settings["sprintLooks"] = {};
+let known: KnownSprint | null = null;
 beforeEach(() => {
+  known = null;
   looks = {};
 });
 
@@ -129,6 +134,7 @@ async function show(...answers: (SprintRead | Error)[]) {
       return () => {};
     },
     read,
+    known: async () => known,
     teams,
     follow: vi.fn(async (team: Team) => push(team)),
     onLooks: (fn: typeof pushLooks) => {
@@ -142,6 +148,7 @@ async function show(...answers: (SprintRead | Error)[]) {
     }),
   };
   const words = { onSprint: vi.fn(), onError: vi.fn(), onSignIn: vi.fn() };
+  const claude = { sessions: [], onStart: vi.fn(), onSession: vi.fn() };
   const items = {
     known: async () => null,
     read: () => new Promise<never>(() => {}),
@@ -154,6 +161,7 @@ async function show(...answers: (SprintRead | Error)[]) {
       work={work}
       now={NOW}
       items={items}
+      claude={claude}
       search={{ find: vi.fn(), more: vi.fn() }}
       sprint={calls}
       onReadNow={vi.fn()}
@@ -170,6 +178,7 @@ async function show(...answers: (SprintRead | Error)[]) {
   return {
     ...calls,
     ...words,
+    ...claude,
     push: (team: Team) => act(async () => push(team)),
     work: (w: Work) => rerender(view(w)),
   };
@@ -419,6 +428,20 @@ it("says which sprint couldn't be read, and lets you go to another", async () =>
   expect(await screen.findByRole("button", { name: "Item 1" })).toBeTruthy();
 });
 
+it("starts a session from an item or a task with the focus on S", async () => {
+  const { onStart } = await show(readOf(sprint()));
+  const title = screen.getByRole("button", { name: "Item 1" });
+  fireEvent.keyDown(title, { key: "s" });
+  expect(onStart).toHaveBeenLastCalledWith({ organization: TEAM.organization, id: 1 });
+  fireEvent.keyDown(title, { key: "l" });
+  // The chevron has the focus after a click on it.
+  fireEvent.keyDown(screen.getByRole("button", { name: "Close Item 1 here" }), { key: "s" });
+  expect(onStart).toHaveBeenCalledTimes(2);
+  fireEvent.keyDown(within(row("Item 1")).getByRole("button", { name: "Item 12" }), { key: "s" });
+  expect(onStart).toHaveBeenCalledTimes(3);
+  expect(onStart).toHaveBeenLastCalledWith({ organization: TEAM.organization, id: 12 });
+});
+
 /** Picks an item of the View menu, which V opens and which stays open for more of what it shows. */
 async function pick(role: "menuitemradio" | "menuitemcheckbox", name: string | RegExp) {
   if (!screen.queryByRole("menu", { hidden: true })) fireEvent.keyDown(document.body, { key: "v" });
@@ -476,4 +499,15 @@ it("says when it can't remember how the sprint shows", async () => {
   look.mockRejectedValueOnce(new Error("The disk is full."));
   await pick("menuitemradio", "Type");
   expect(onError).toHaveBeenCalledWith("Couldn't remember how the sprint shows: The disk is full.");
+});
+
+it("shows the sprint read before when Azure DevOps can't be reached, with when that was", async () => {
+  known = {
+    at: new Date(NOW - 3 * 3_600_000).toISOString(),
+    read: { team: TEAM, sprints: [name(51)], sprint: sprint() },
+  };
+  await show({ offline: "MoonVane can't reach Azure DevOps" });
+  expect(screen.getByRole("button", { name: "Item 1" })).toBeTruthy();
+  expect(screen.getByRole("status").textContent).toContain("You are offline. This is what was read at ");
+  expect(screen.getByText("read 3h ago")).toBeTruthy();
 });

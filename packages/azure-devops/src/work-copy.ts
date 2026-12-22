@@ -1,9 +1,10 @@
-// The copy of your work items in the profile (plan DO5), so a launch without network still shows them, with the time
-// they were read. No Electron import, so tests use real files.
+// The copy of your work items, your team's sprint and the items you opened in the profile (plan DO5), so a launch
+// without network still shows them, with the time they were read. No Electron import, so tests use real files.
 
 import { rename, rm } from "node:fs/promises";
 import { isObject, readJsonFile, writeJsonAtomic } from "@moonvane/core/json-file";
-import type { SyncFailure, WorkItemRow } from "./protocol.js";
+import { type KnownItem, knownItemsOf } from "./known-items.js";
+import type { KnownSprint, SprintCategory, SyncFailure, WorkItemRow } from "./protocol.js";
 
 export type WorkCopy = {
   /** The id of the account they were read as, so nobody else is shown them. */
@@ -13,10 +14,16 @@ export type WorkCopy = {
   items: WorkItemRow[];
   /** Organizations whose items are missing, with why. */
   failures: SyncFailure[];
+  /** The current sprint of the team you followed last; null until one was read. */
+  sprint: KnownSprint | null;
+  /** The items opened last, the newest at the end. */
+  opened: KnownItem[];
 };
 
 const TEXTS = ["organization", "project", "type", "title", "state", "sprint", "changed", "url"];
 const CATEGORIES: unknown[] = ["proposed", "inProgress", "resolved"];
+
+const isTime = (v: unknown): v is string => typeof v === "string" && !Number.isNaN(Date.parse(v));
 
 const isRow = (v: unknown): v is WorkItemRow =>
   isObject(v) &&
@@ -27,13 +34,61 @@ const isRow = (v: unknown): v is WorkItemRow =>
 const isFailure = (v: unknown): v is SyncFailure =>
   isObject(v) && typeof v.organization === "string" && typeof v.error === "string" && typeof v.partial === "boolean";
 
+const SPRINT_CATEGORIES: Record<SprintCategory, true> = {
+  proposed: true,
+  inProgress: true,
+  resolved: true,
+  finished: true,
+};
+
+const hasTexts = (v: Record<string, unknown>, keys: string[]) => keys.every((k) => typeof v[k] === "string");
+
+const isSprintWork = (v: unknown): boolean =>
+  isObject(v) &&
+  typeof v.id === "number" &&
+  typeof v.category === "string" &&
+  Object.hasOwn(SPRINT_CATEGORIES, v.category) &&
+  hasTexts(v, ["type", "title", "state", "changed", "url"]) &&
+  (v.column === null || typeof v.column === "string") &&
+  (v.assigned === null || (isObject(v.assigned) && hasTexts(v.assigned, ["name"])));
+
+const isSprintItem = (v: unknown): boolean =>
+  isObject(v) && isSprintWork(v) && Array.isArray(v.tasks) && v.tasks.every(isSprintWork);
+
+const isSprintName = (v: unknown): boolean => isObject(v) && hasTexts(v, ["id", "name", "path", "when"]);
+
+const isColumn = (v: unknown): boolean => isObject(v) && hasTexts(v, ["name"]) && typeof v.done === "boolean";
+
+/** A sprint kept before MoonVane read the team's taskboard. */
+const isWithoutBoard = (v: unknown): boolean =>
+  isObject(v) && isObject(v.read) && isObject(v.read.sprint) && v.read.sprint.columns === undefined;
+
+function isKnownSprint(v: unknown): v is KnownSprint {
+  if (!isObject(v) || !isTime(v.at) || !isObject(v.read)) return false;
+  const { team, sprints, sprint } = v.read;
+  if (!isObject(team) || !hasTexts(team, ["organization", "projectId", "project", "id", "name"])) return false;
+  if (!Array.isArray(sprints) || !sprints.every(isSprintName)) return false;
+  if (sprint === null) return true;
+  return (
+    isObject(sprint) &&
+    isSprintName(sprint) &&
+    typeof sprint.stillBefore === "string" &&
+    Array.isArray(sprint.columns) &&
+    sprint.columns.every(isColumn) &&
+    Array.isArray(sprint.items) &&
+    sprint.items.every(isSprintItem)
+  );
+}
+
 function copyOf(data: unknown): WorkCopy {
   if (isObject(data)) {
     const { account, at, items, failures } = data;
-    const dated = typeof at === "string" && !Number.isNaN(Date.parse(at));
-    if (typeof account === "string" && dated && Array.isArray(items) && Array.isArray(failures)) {
-      if (items.every(isRow) && failures.every(isFailure)) return { account, at, items, failures };
-    }
+    // A copy from before sprints were kept has none, and one without the board is read again.
+    const sprint = data.sprint === undefined || isWithoutBoard(data.sprint) ? null : data.sprint;
+    const rows = Array.isArray(items) && items.every(isRow) ? items : null;
+    const failed = Array.isArray(failures) && failures.every(isFailure) ? failures : null;
+    if (typeof account === "string" && isTime(at) && rows && failed && (sprint === null || isKnownSprint(sprint)))
+      return { account, at, items: rows, failures: failed, sprint, opened: knownItemsOf(data.opened) };
   }
   throw new Error("it isn't a copy of work items");
 }
