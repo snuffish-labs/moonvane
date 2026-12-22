@@ -13,6 +13,7 @@ import {
   useId,
   useRef,
 } from "react";
+import { Button } from "../../ui/components/Button.js";
 import { ContextMenu } from "../../ui/components/Menu.js";
 import "./list.css";
 
@@ -32,22 +33,33 @@ export type Column = {
 };
 
 /** The grid tracks of `columns`, after the row's icon and its title. */
-const tracks = (widths: readonly string[]) => `var(--ring-md) minmax(34%, 1fr) ${widths.join(" ")}`;
+const tracks = (mark: string, widths: readonly string[]) => `${mark} minmax(34%, 1fr) ${widths.join(" ")}`;
 
 /** Whether the list wraps its titles. */
 const Roomy = createContext(false);
 
 export function GroupedList(props: {
   columns: readonly Column[];
+  /** How wide the icon's own column is, for rows with more than one there. */
+  mark?: string;
   /** A long title wraps instead of being cut, with more room between the groups. */
   roomy?: boolean;
   children: ReactNode;
 }) {
-  const { columns, roomy, children } = props;
+  const { columns, mark = "var(--ring-md)", roomy, children } = props;
   const style = {
-    "--kd-list-columns": tracks(columns.filter((c) => !c.ultraOnly).map((c) => c.width)),
-    "--kd-list-narrow": tracks(columns.filter((c) => !c.wideOnly && !c.ultraOnly).map((c) => c.narrow ?? c.width)),
-    "--kd-list-ultra": tracks(columns.map((c) => c.ultra ?? c.width)),
+    "--kd-list-columns": tracks(
+      mark,
+      columns.filter((c) => !c.ultraOnly).map((c) => c.width),
+    ),
+    "--kd-list-narrow": tracks(
+      mark,
+      columns.filter((c) => !c.wideOnly && !c.ultraOnly).map((c) => c.narrow ?? c.width),
+    ),
+    "--kd-list-ultra": tracks(
+      mark,
+      columns.map((c) => c.ultra ?? c.width),
+    ),
   } as React.CSSProperties;
   return (
     <div className="kd-list" data-roomy={roomy} style={style} data-nav-list=".kd-list-title">
@@ -143,6 +155,45 @@ export function ListFold(props: {
           <span className="kd-list-note">{note}</span>
         </span>
       </div>
+    </li>
+  );
+}
+
+/** Rows to take in one go: a line that says so, with its button, over the rows as one block. */
+export function ListTogether(props: {
+  title: string;
+  /** What the button does, which the line does too. */
+  action: string;
+  picked: boolean;
+  onFocus: () => void;
+  onOpen: () => void;
+  /** The `ListRow`s it takes. */
+  children: ReactNode;
+}) {
+  const { title, action, picked, onFocus, onOpen, children } = props;
+  const id = useId();
+  return (
+    <li data-open="" data-picked={picked || undefined}>
+      <div className="kd-list-row kd-list-together">
+        <span className="kd-list-name">
+          <button
+            type="button"
+            className="kd-list-title"
+            aria-describedby={id}
+            aria-current={picked || undefined}
+            tabIndex={picked ? 0 : -1}
+            data-view-focus={picked || undefined}
+            onFocus={onFocus}
+            onClick={onOpen}
+          >
+            {title}
+          </button>
+        </span>
+        <Button id={id} variant="primary" tabIndex={-1} {...(picked ? { kbd: "↵" } : {})} onClick={onOpen}>
+          {action}
+        </Button>
+      </div>
+      <ul className="kd-list-within">{children}</ul>
     </li>
   );
 }

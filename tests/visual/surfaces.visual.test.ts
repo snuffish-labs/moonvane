@@ -101,7 +101,8 @@ describe("v1.1 DSL surfaces (interactive visual and axe)", () => {
       // The first question has an answer of Claude's own: past Do that is the button for another one.
       await page.keyboard.press("Tab");
       await page.keyboard.press("Enter");
-      await page.keyboard.type(`Mirror them, ${"and-keep-the-names-".repeat(6)}`);
+      // Pasted, not typed: a key at a time took most of the time this test has on a slow machine.
+      await page.keyboard.insertText(`Mirror them, ${"and-keep-the-names-".repeat(6)}`);
       await page.keyboard.press("Enter");
       await surf.getByRole("button", { name: "2 questions for you" }).click();
       await page.keyboard.press("Enter");

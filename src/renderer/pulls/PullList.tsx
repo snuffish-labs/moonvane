@@ -6,13 +6,22 @@ import { Check, X } from "lucide-react";
 import type { ReactElement, ReactNode } from "react";
 import type { MenuAction } from "../../ui/components/Menu.js";
 import { type RingState, StatusRing } from "../../ui/components/StatusRing.js";
-import { Chevron, type Column, GroupedList, ListFold, ListFolds, ListGroup, ListRow } from "../list/ListGroup.js";
+import {
+  Chevron,
+  type Column,
+  GroupedList,
+  ListFold,
+  ListFolds,
+  ListGroup,
+  ListRow,
+  ListTogether,
+} from "../list/ListGroup.js";
 import { ageOf } from "../window/sessions.js";
 import { Avatar } from "./Avatar.js";
 import { Found, ToRead } from "./FoundCells.js";
 import { toRead } from "./found.js";
 import { foldOf, leadOf } from "./lead.js";
-import { NEXT_GROUPS, type NextGroup, type NextPull, type Reason, shortName, voters } from "./next.js";
+import { keyOf, NEXT_GROUPS, type NextGroup, type NextPull, type Reason, shortName, together, voters } from "./next.js";
 import { ViewedRing } from "./ViewedRing.js";
 import "./pull-list.css";
 
@@ -28,8 +37,8 @@ const COLUMNS: readonly Column[] = [
 ];
 
 /** The groups that need nothing from you, so they may be folded. */
-type Folding = "others" | "drafts";
-const folding = (group: NextGroup): group is Folding => group === "others" || group === "drafts";
+type Folding = "others" | "deps" | "drafts";
+const folding = (group: NextGroup): group is Folding => group === "others" || group === "deps" || group === "drafts";
 
 /** Up to this many pull requests, all of them show: a short list has nothing to win by folding. */
 const SHORT = 6;
@@ -39,9 +48,6 @@ export type Folds = Partial<Record<Folding, boolean>>;
 
 /** What a picked line is, besides a pull request's key: a folded group's. */
 export const foldKey = (group: NextGroup) => `fold:${group}`;
-
-/** Pull request ids repeat across organizations, so a key names both. */
-export const keyOf = (p: InboxPull) => `${p.organization}/${p.id}`;
 
 /** Whether a group can be folded: `only` is a tab that lists one kind, where nothing is in the way. */
 export const canFold = (group: NextGroup, only: boolean) => !only && folding(group);
@@ -53,7 +59,7 @@ export type Room = { only: boolean; wide: boolean };
 function isFolded(group: NextGroup, entries: NextPull[], folds: Folds, room: Room): boolean {
   if (room.only || !folding(group)) return false;
   const needed = entries.some((e) => !folding(e.group));
-  return folds[group] ?? (entries.length > SHORT && (group === "drafts" || (needed && !room.wide)));
+  return folds[group] ?? (entries.length > SHORT && (group !== "others" || (needed && !room.wide)));
 }
 
 /** The folds that make sure the pull request with `key` shows. */
@@ -62,14 +68,23 @@ export function unfolded(entries: NextPull[], key: string | null): Folds {
   return group && folding(group) ? { [group]: false } : {};
 }
 
-/** A line J and K stop at: a pull request, or a folded group. */
-export type Line = { key: string; group: NextGroup; pull: InboxPull | null };
+/** A line J and K stop at: a pull request, a folded group, or the one over the updates that go `together`. */
+export type Line = { key: string; group: NextGroup; pull: InboxPull | null; together?: InboxPull[] };
+
+/** What a picked line is when it stands for the updates to review in one go. */
+const TOGETHER = "together";
 
 /** The lines as the list draws them: the open groups' rows, then the folded groups. */
 export function linesOf(entries: NextPull[], folds: Folds, room: Room): Line[] {
   const folded = (group: NextGroup) => isFolded(group, entries, folds, room);
+  const batch = folded("deps") ? [] : together(entries);
   return [
-    ...entries.filter((e) => !folded(e.group)).map((e) => ({ key: keyOf(e.pull), group: e.group, pull: e.pull })),
+    ...entries
+      .filter((e) => !folded(e.group))
+      .flatMap((e): Line[] => [
+        ...(e.pull === batch[0] ? [{ key: TOGETHER, group: e.group, pull: null, together: batch }] : []),
+        { key: keyOf(e.pull), group: e.group, pull: e.pull },
+      ]),
     ...NEXT_GROUPS.filter((g) => folded(g.group) && entries.some((e) => e.group === g.group)).map((g) => ({
       key: foldKey(g.group),
       group: g.group,
@@ -155,6 +170,13 @@ function Why(props: { reason: Reason | null; quiet: boolean; viewed: InboxPull["
   );
 }
 
+/** Before a row that builds on the one above it, which its reason says in words. */
+const Elbow = () => (
+  <svg className="kd-pull-elbow" width={14} height={14} viewBox="0 0 14 14" aria-hidden="true">
+    <path d="M3 0v6a2 2 0 0 0 2 2h7" />
+  </svg>
+);
+
 const Author = ({ pull }: { pull: InboxPull }) => (
   <span className="kd-pull-author" title={pull.author.name}>
     <Avatar name={pull.author.name} avatar={pull.author.avatar} />
@@ -168,6 +190,7 @@ const MENU_RINGS: Record<NextGroup, RingState> = {
   stuck: "waiting",
   ready: "done",
   others: "idle",
+  deps: "idle",
   drafts: "idle",
 };
 
@@ -187,11 +210,13 @@ export function PullList(props: {
   opened: string | null | undefined;
   /** A click on a row: opens it in place, or closes it. */
   onOpen: (key: string) => void;
+  /** Reviews these one after another. */
+  onTogether: (pulls: InboxPull[]) => void;
   /** The open row's body. */
   body: (entry: NextPull) => ReactElement;
   menu: (entry: NextPull) => readonly (readonly MenuAction[])[];
 }) {
-  const { entries, toReview, now, picked, onPick, folds, onFold, room, opened, onOpen, body, menu } = props;
+  const { entries, toReview, now, picked, onPick, folds, onFold, room, opened, onOpen, onTogether, body, menu } = props;
   const { lead, sub } = leadOf(entries, toReview);
   const groups = NEXT_GROUPS.map((g) => ({ ...g, rows: entries.filter((e) => e.group === g.group) })).filter(
     (g) => g.rows.length > 0,
@@ -200,8 +225,18 @@ export function PullList(props: {
   const open = groups.filter((g) => !folded.includes(g));
   const cells = ({ pull, group, reason }: NextPull): ReactNode[] => [
     // In a group of only your own, saying so on every row is noise.
-    group === "review" || group === "others" ? <Author key="author" pull={pull} /> : undefined,
-    <Why key="why" reason={reason} quiet={folding(group)} viewed={group === "review" ? pull.viewed : undefined} />,
+    group === "review" || group === "others" || group === "deps" ? <Author key="author" pull={pull} /> : undefined,
+    // An update that passed, and is new to you, has nothing to say but where it goes.
+    group === "deps" && !reason ? (
+      pull.repository
+    ) : (
+      <Why
+        key="why"
+        reason={reason}
+        quiet={folding(group) && group !== "deps"}
+        viewed={group === "review" || group === "deps" ? pull.viewed : undefined}
+      />
+    ),
     pull.repository,
     <ToRead key="to-read" pull={pull} />,
     <Found key="found" read={pull.firstRead} />,
@@ -209,6 +244,34 @@ export function PullList(props: {
     <Votes key="votes" pull={pull} />,
     ageOf(Math.max(0, now - Date.parse(pull.created))),
   ];
+  const batch = together(entries);
+  const row = (entry: NextPull) => {
+    const p = entry.pull;
+    const key = keyOf(p);
+    return (
+      <ListRow
+        key={key}
+        icon={entry.on && key !== opened ? <Elbow /> : opened !== undefined && <Chevron open={key === opened} />}
+        title={p.title}
+        number={`!${p.id}`}
+        picked={key === picked}
+        onFocus={() => onPick(key)}
+        onOpen={() => onOpen(key)}
+        columns={COLUMNS}
+        cells={cells(entry)}
+        {...(opened === undefined ? {} : { body: key === opened ? body(entry) : null })}
+        menu={{
+          top: {
+            kind: "header",
+            ring: MENU_RINGS[entry.group],
+            name: p.title,
+            folder: `${p.repository} !${p.id}`,
+          },
+          groups: menu(entry),
+        }}
+      />
+    );
+  };
   return (
     <>
       <div>
@@ -226,33 +289,18 @@ export function PullList(props: {
             icon={(group === "review" || group === "stuck") && <StatusRing state="waiting" size={12} />}
             {...(canFold(group, room.only) ? { onFold: () => onFold(group, true) } : {})}
           >
-            {rows.map((entry) => {
-              const p = entry.pull;
-              const key = keyOf(p);
-              return (
-                <ListRow
-                  key={key}
-                  icon={opened !== undefined && <Chevron open={key === opened} />}
-                  title={p.title}
-                  number={`!${p.id}`}
-                  picked={key === picked}
-                  onFocus={() => onPick(key)}
-                  onOpen={() => onOpen(key)}
-                  columns={COLUMNS}
-                  cells={cells(entry)}
-                  {...(opened === undefined ? {} : { body: key === opened ? body(entry) : null })}
-                  menu={{
-                    top: {
-                      kind: "header",
-                      ring: MENU_RINGS[group],
-                      name: p.title,
-                      folder: `${p.repository} !${p.id}`,
-                    },
-                    groups: menu(entry),
-                  }}
-                />
-              );
-            })}
+            {batch.length > 0 && group === "deps" && (
+              <ListTogether
+                title={`${batch.length} passed and can be reviewed in one go`}
+                action={`Review ${batch.length} together`}
+                picked={picked === TOGETHER}
+                onFocus={() => onPick(TOGETHER)}
+                onOpen={() => onTogether(batch)}
+              >
+                {rows.filter((e) => batch.includes(e.pull)).map(row)}
+              </ListTogether>
+            )}
+            {rows.filter((e) => group !== "deps" || !batch.includes(e.pull)).map(row)}
           </ListGroup>
         ))}
         {folded.length > 0 && (

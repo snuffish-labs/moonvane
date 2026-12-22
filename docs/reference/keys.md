@@ -49,7 +49,7 @@ and `⌘K` and `:` expose active-surface commands (`:stage`, `:surface-next`, `:
 | ⌘1–9 | Show workspace 1 to 9 |
 | ⌘, | Open Settings |
 | ? | Show keyboard shortcuts |
-| ⇥ / ⇧⇥ | Step through the tabs: the palette, the shortcuts sheet, the pull requests and a pull request's review |
+| ⇥ / ⇧⇥ | Step through the tabs: the palette, the shortcuts sheet, DevOps, the pull requests and a pull request's review |
 | ⇧F10 / Menu | Open the right-click menu for the focused row |
 | Esc | Leave the text field |
 | J / K | Move through the list: the sidebar, History, pull requests, DevOps |
@@ -165,7 +165,8 @@ walkthrough, the chapters), ending with `?`, which opens this list.
 | ↵ | Open the work item |
 | Esc | Leave the work item for what it was opened from |
 | D | Show or hide a work item's details, in a narrow window |
-| ⌘R | Read your work, or the open work item, from Azure DevOps again |
+| L / H | Show an item's tasks under it, or close them, in Sprint |
+| ⌘R | Read your work, the sprint or the open work item from Azure DevOps again |
 
 ## Space
 

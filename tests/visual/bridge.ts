@@ -6,6 +6,7 @@ import type {
   PullIteration,
   PullThread,
   PushRead,
+  SprintRead,
   ThreadSuggestion,
   Work,
   WorkItemDetails,
@@ -37,6 +38,8 @@ export type BridgeData = {
   work?: Work;
   /** The discussions that concern you; signed out without them. */
   discussions?: Discussions;
+  /** The followed team's sprint; no team without it. */
+  sprint?: Exclude<SprintRead, { refused: string }>;
   /** Work items as their pages show them, by number. */
   items?: Record<number, WorkItemDetails>;
   /** Reviewers' new comments on your own pull requests; none without it. */
@@ -308,10 +311,10 @@ export function installBridge(data: BridgeData): void {
     },
     sprint: {
       onTeam: (fn) => {
-        fn(null);
+        fn(data.sprint?.team ?? null);
         return () => {};
       },
-      read: async () => ({ team: null, sprint: null }),
+      read: async () => data.sprint ?? { team: null, sprint: null },
       teams: refused,
       follow: refused,
     },

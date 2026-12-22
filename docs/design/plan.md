@@ -1133,7 +1133,7 @@ Read only:
 - ✓ **DO2.** Show my work from Azure DevOps
   ([#1121](https://github.com/snuffish-labs/moonvane/issues/1121)).
 
-- **DO3.** Show the sprint as a list, with a team picker
+- ✓ **DO3.** Show the sprint as a list, with a team picker
   ([#1122](https://github.com/snuffish-labs/moonvane/issues/1122)).
 
 - **DO4.** Open a work item in MoonVane
@@ -1216,7 +1216,7 @@ PL10 and PL11 (the data behind it). PL7 comes after those, and PL12 last.
 - ✓ **PL4.** Show what Claude found on each pull request row
   ([#1147](https://github.com/snuffish-labs/moonvane/issues/1147)).
 
-- **PL5.** Show stacks in order, and dependency updates together
+- ✓ **PL5.** Show stacks in order, and dependency updates together
   ([#1148](https://github.com/snuffish-labs/moonvane/issues/1148)).
 
 - **PL6.** Find, group, sort and filter the pull requests
