@@ -238,8 +238,67 @@ describe("SessionHub turns", () => {
     expect(turns()).toEqual([
       { startedAt: 0, endedAt: 2 * MIN, end: "done" },
       { startedAt: 2 * MIN, endedAt: 3 * MIN, end: "stopped" },
-      { startedAt: 3 * MIN, endedAt: 7 * MIN, end: "error" },
+      { startedAt: 3 * MIN, endedAt: 7 * MIN, end: "error", error: "" },
     ]);
+  });
+
+  it("keeps in the turn what broke it, instead of a notice, but not a refused token", () => {
+    const { hub, tab, sent, turns, at } = clocked();
+    hub.handle(tab, { type: "send", text: "one" });
+    at(1, { ...run("RUN_ERROR"), message: " API Error: 529 overloaded_error " } as StreamChunk);
+    expect(turns()).toEqual([{ startedAt: 0, endedAt: MIN, end: "error", error: "API Error: 529 overloaded_error" }]);
+    expect(notices(sent)).toEqual([]);
+    hub.handle(tab, { type: "send", text: "two" });
+    at(2, { ...run("RUN_ERROR"), message: "OAuth token has expired" } as StreamChunk);
+    expect(turns()[1]).toEqual({ startedAt: MIN, endedAt: 2 * MIN, end: "error" });
+    expect(notices(sent)).toHaveLength(1);
+  });
+
+  it.each([
+    "Login expired · Please run /login",
+    "OAuth token revoked · Please run /login",
+    "Failed to authenticate: OAuth token revoked. Set CLAUDE_CODE_OAUTH_TOKEN to a new token from `claude setup-token`",
+  ])("takes a lapsed sign-in as the session's error, not the turn's: %s", (message) => {
+    const { hub, tab, sent, turns, at } = clocked();
+    hub.handle(tab, { type: "send", text: "one" });
+    at(1, { ...run("RUN_ERROR"), message } as StreamChunk);
+    expect(turns()).toEqual([{ startedAt: 0, endedAt: MIN, end: "error" }]);
+    expect(sent.find((m) => m.type === "auth")).toMatchObject({ auth: "failed" });
+  });
+
+  it("says what broke a turn when Claude Code goes on in it, where it happened and not as Claude's words", () => {
+    const { hub, tab, sent, turns, at } = clocked();
+    const error = "API Error: 529 overloaded_error";
+    const say = (minutes: number, messageId: string, delta: string) => {
+      const text = { messageId, role: "assistant", timestamp: 0 };
+      at(minutes, { ...text, type: "TEXT_MESSAGE_START" } as unknown as StreamChunk);
+      at(minutes, { ...text, type: "TEXT_MESSAGE_CONTENT", delta } as unknown as StreamChunk);
+      at(minutes, { ...text, type: "TEXT_MESSAGE_END" } as unknown as StreamChunk);
+    };
+    hub.handle(tab, { type: "send", text: "one" });
+    say(1, "m1", error);
+    at(1, { ...run("RUN_ERROR"), message: error } as StreamChunk);
+    at(60, run("RUN_STARTED"));
+    expect(turns()).toEqual([{ startedAt: 59 * MIN }]);
+    say(61, "m2", "It passed");
+    at(61, run("RUN_FINISHED"));
+    expect(turns()).toEqual([{ startedAt: 59 * MIN, endedAt: 61 * MIN, end: "done" }]);
+    expect(notices(sent)).toEqual([`An error stopped Claude before it went on: ${error}`]);
+    const late: SessionServerMsg[] = [];
+    hub.connect({ send: (m) => void late.push(m) });
+    const hello = late.find((m) => m.type === "hello");
+    const claudes = hello?.type === "hello" ? hello.messages.filter((m) => m.role === "assistant") : [];
+    expect(claudes.flatMap((m) => m.parts)).toMatchObject([{ content: "It passed" }]);
+  });
+
+  it("keeps that Claude had answered when the turn goes on and is stopped", () => {
+    const { hub, tab, turns, at } = clocked();
+    hub.handle(tab, { type: "send", text: "one" });
+    hub.onAnswered();
+    at(1, run("RUN_FINISHED"));
+    at(5, run("RUN_STARTED"));
+    at(6, run("RUN_ERROR", STOPPED_CODE));
+    expect(turns()).toEqual([{ startedAt: 4 * MIN, endedAt: 6 * MIN, end: "stopped", answered: true }]);
   });
 
   it("starts a turn sent during another when that one ends", () => {

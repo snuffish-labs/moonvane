@@ -1,6 +1,6 @@
 import { Spark } from "./Spark.js";
 
-export type RingState = "idle" | "waiting" | "working" | "done";
+export type RingState = "idle" | "waiting" | "working" | "done" | "error";
 
 interface StatusRingProps {
   state: RingState;
@@ -18,6 +18,7 @@ export function StatusRing({ state, size }: StatusRingProps) {
     <svg className="kd-ring" data-state={state} width={size} height={size} viewBox="0 0 16 16" aria-hidden="true">
       {state === "waiting" ? <circle cx="8" cy="8" r="7" /> : <circle cx="8" cy="8" r="6.25" />}
       {state === "done" && <path d="M5 8.2 7.1 10.2 11 6" />}
+      {state === "error" && <path d="m5.7 5.7 4.6 4.6m0-4.6-4.6 4.6" />}
     </svg>
   );
 }

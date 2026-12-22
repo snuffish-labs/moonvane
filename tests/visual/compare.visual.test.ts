@@ -10,7 +10,7 @@ import type { PastSession } from "../../src/ipc.js";
 import type { PastPlan } from "../../src/plans.js";
 import type { SessionInfo } from "../../src/sessions.js";
 import { type BridgeData, installBridge } from "./bridge.js";
-import { cartHello, yoursHello } from "./cart.js";
+import { cartHello, endedHello, yoursHello } from "./cart.js";
 import { settingsStub } from "./settings-bridge.js";
 
 /**
@@ -1540,6 +1540,55 @@ describe.each([
       const build = await page.screenshot({ path: resolve(out, "build", `${board}-${mode}.png`) });
       const render = readFileSync(resolve(boards, `${board}-${mode}.png`));
       await sideBySide(page, `${board} · ${mode}`, render, build, resolve(out, `${board}-${mode}.png`));
+      await page.close();
+      expect(errors).toEqual([]);
+    },
+    60_000,
+  );
+});
+
+// These boards are the chat alone, 700 wide, Mocha beside Latte. The narrow build has no board of its own.
+describe("a turn that ended early beside its board", () => {
+  it.each(["error", "stopped"] as const)(
+    "writes CT-state-%s",
+    async (end) => {
+      const page = await browser.newPage({
+        viewport: { width: 1440, height: 900 },
+        reducedMotion: "reduce",
+        userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)",
+      });
+      const errors: string[] = [];
+      page.on("pageerror", (e) => errors.push(e.message));
+      const data: BridgeData = {
+        past,
+        sessions: cartSessions,
+        waiting: [],
+        inbox: { state: "signed-out" },
+        diffs: [],
+        said: { "1": [endedHello(now, end)] },
+      };
+      await page.addInitScript(installBridge, data);
+      await page.goto(url);
+      await page.evaluate("document.fonts.ready");
+      await page.keyboard.press("Meta+1");
+      await page.getByText(end === "error" ? "Ended with an error" : "You stopped it").waitFor();
+      const shots: Buffer[] = [];
+      for (const width of [700, 448]) {
+        await page.addStyleTag({ content: `.kd-column { flex: none; width: ${width}px; height: 784px; }` });
+        for (const mode of ["mocha", "latte"] as const) {
+          await page.emulateMedia({ colorScheme: mode === "mocha" ? "dark" : "light" });
+          shots.push(await page.locator(".kd-column").screenshot());
+        }
+      }
+      const img = (png: Buffer) => `<img src="data:image/png;base64,${png.toString("base64")}">`;
+      const row = (title: string, images: string) =>
+        `<h1 style="font-size:24px;margin:12px">${title}</h1><div style="display:flex;gap:24px">${images}</div>`;
+      const board = readFileSync(resolve(boards, `CT-state-${end}.png`));
+      const built = shots.map(img);
+      await page.setContent(`<body style="margin:0;background:#333;color:#fff;font:600 24px system-ui">
+        ${row(`MOCKUP · ${end}`, img(board))}${row("BUILD", built.slice(0, 2).join(""))}
+        ${row("BUILD, narrow", built.slice(2).join(""))}</body>`);
+      await page.screenshot({ path: resolve(out, `CT-state-${end}.png`), fullPage: true });
       await page.close();
       expect(errors).toEqual([]);
     },

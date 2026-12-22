@@ -13,13 +13,15 @@ import { atMostSix, type Row } from "./turn-steps.js";
 
 const mac = navigator.userAgent.includes("Macintosh");
 
-const STATUS: Record<SubagentInfo["status"], ToolStatus> = {
+/** An agent has its own ending, whatever ended the turn that asked it. */
+type AgentStatus = Exclude<ToolStatus, "unfinished">;
+const STATUS: Record<SubagentInfo["status"], AgentStatus> = {
   running: "running",
   completed: "done",
   failed: "error",
   stopped: "idle",
 };
-const WORD: Record<ToolStatus, string> = { running: "running", done: "done", error: "failed", idle: "stopped" };
+const WORD: Record<AgentStatus, string> = { running: "running", done: "done", error: "failed", idle: "stopped" };
 
 /** What the agent does now, or came back with where that is one short paragraph; the panel has the rest. */
 function saidBy(agent: SubagentInfo): string | null {

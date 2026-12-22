@@ -12,6 +12,7 @@ import "../../renderer/chat/composer.css";
 import "../../renderer/chat/mine.css";
 import "../../renderer/chat/band.css";
 import "../../renderer/chat/receipt.css";
+import "../../renderer/chat/ended.css";
 import "../../renderer/window/window.css";
 import "../../renderer/review/review.css";
 import "../../renderer/home/home.css";
@@ -22,7 +23,7 @@ import "../../renderer/usage/usage.css";
 import "./gallery.css";
 import type { Inbox, InboxPull, PullThread } from "@moonvane/azure-devops/protocol";
 import type { FileDiff } from "@moonvane/core";
-import { EMPTY_USAGE, type SubagentInfo } from "@moonvane/core/protocol";
+import { EMPTY_USAGE, type SubagentInfo, type TurnInfo } from "@moonvane/core/protocol";
 import { extractSurfaceSummary, parseAndValidateSurface } from "@moonvane/dsl";
 import type { MessagePart, UIMessage } from "@tanstack/ai";
 import { DEFAULT_KEY_MAP } from "../../key-map.js";
@@ -169,9 +170,23 @@ const output: UIMessage = {
 const failed: UIMessage = {
   id: "stop",
   role: "system",
-  parts: [{ type: "text", content: "The turn ended with an error: Overloaded" }],
+  parts: [{ type: "text", content: "Claude Code stopped: the process exited with code 1" }],
   metadata: { vcNotice: true },
 };
+/** A turn that an error broke, then one that was stopped. */
+const endedEarly: UIMessage[] = (
+  [
+    { end: "error", error: "API Error: 529 overloaded_error" },
+    { end: "stopped", error: undefined },
+  ] as const
+).flatMap(({ end, error }) => [
+  {
+    ...finished,
+    id: end,
+    metadata: { mvTurn: { ...(finished.metadata?.mvTurn as TurnInfo), end, ...(error ? { error } : {}) } },
+  },
+  { ...turn, id: `${end}-turn`, parts: turn.parts.slice(0, 5) },
+]);
 
 const commands = [
   { name: "review", description: "Review the current diff", argumentHint: "" },
@@ -1214,6 +1229,20 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
       <h2 className="gallery-caps">CLAUDE'S TURN</h2>
       <div className="gallery-chat">
         <ClaudeTurn messages={[turn]} results={turnResults} live result={null} />
+      </div>
+      <h2 className="gallery-caps">TURNS THAT ENDED EARLY</h2>
+      <div className="gallery-chat">
+        <ChatLog
+          messages={endedEarly}
+          busy={false}
+          working={false}
+          onStop={() => undefined}
+          onRewind={() => undefined}
+          starters={[]}
+          onStarter={() => undefined}
+          waiting={null}
+          cards={null}
+        />
       </div>
       <h2 className="gallery-caps">DSL SURFACES</h2>
       <div className="gallery-chat">
