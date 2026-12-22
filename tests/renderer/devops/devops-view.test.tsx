@@ -75,7 +75,14 @@ function show(
       work={work}
       now={NOW}
       items={items}
-      sprint={{ onTeam: () => () => {}, read: never, teams: never, follow: never }}
+      sprint={{
+        onTeam: () => () => {},
+        read: never,
+        teams: never,
+        follow: never,
+        onLooks: () => () => {},
+        look: never,
+      }}
       search={{ find, more: never }}
       onSprint={onSprint}
       onError={() => {}}

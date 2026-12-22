@@ -692,16 +692,42 @@ describe("the window's normal mode", () => {
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "first row" }));
   });
 
-  it("keeps focus on the view when Esc comes before the view draws its message box", async () => {
-    const { rerender } = render(shown("a", null));
-    rerender(shown("b", null));
+  it("stays on the view when it draws a message box, at once or late", async () => {
+    const box = <textarea data-view-focus aria-label="Message Claude" />;
+    const { rerender } = render(shown("a", box));
     const main = screen.getByRole("main");
     expect(document.activeElement).toBe(main);
-    fireEvent.keyDown(main, { key: "Escape" });
-    rerender(shown("b", <textarea data-view-focus aria-label="Message Claude" />));
+    rerender(shown("b", null));
+    rerender(shown("b", box));
     await act(() => Promise.resolve());
     expect(document.activeElement).toBe(main);
     expect(mode()).toBe("NORMAL");
+  });
+
+  it("leaves focus in a message box that already has it when its view is shown", () => {
+    const box = <textarea data-view-focus aria-label="Message Claude" />;
+    const { rerender } = render(shown("a", box));
+    const field = screen.getByRole("textbox", { name: "Message Claude" });
+    act(() => field.focus());
+    rerender(shown("b", box));
+    expect(document.activeElement).toBe(field);
+  });
+
+  it("keeps focus on the view when Esc comes before the view draws its first row", async () => {
+    const { rerender } = render(shown("a", null));
+    rerender(shown(HISTORY, null));
+    const main = screen.getByRole("main");
+    fireEvent.keyDown(main, { key: "Escape" });
+    rerender(
+      shown(
+        HISTORY,
+        <button type="button" data-view-focus>
+          first row
+        </button>,
+      ),
+    );
+    await act(() => Promise.resolve());
+    expect(document.activeElement).toBe(main);
   });
 
   it("puts focus in the shown session's pane, not a quiet pane beside it", () => {
@@ -711,15 +737,19 @@ describe("the window's normal mode", () => {
         "b",
         <>
           <div data-quiet>
-            <textarea data-view-focus aria-label="quiet box" />
+            <button type="button" data-view-focus>
+              quiet card
+            </button>
           </div>
           <div>
-            <textarea data-view-focus aria-label="shown box" />
+            <button type="button" data-view-focus>
+              shown card
+            </button>
           </div>
         </>,
       ),
     );
-    expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "shown box" }));
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "shown card" }));
   });
 
   it("says INSERT while you type, and Esc leaves the field for the view's target, back in NORMAL", async () => {
@@ -1043,10 +1073,9 @@ describe("the Space leader", () => {
       press(" ");
       press(key);
     };
-    // The session's view starts in its message box, where Space is typed; Esc leaves it for the view, which still
-    // counts as the chat's pane.
+    // In the message box Space is typed; Esc leaves it for the view, which still counts as the chat's pane.
     const box = screen.getByRole("textbox", { name: "Message Claude" });
-    expect(document.activeElement).toBe(box);
+    act(() => box.focus());
     expect(press(" ")).toBe(true);
     press("Escape");
     leader("l");

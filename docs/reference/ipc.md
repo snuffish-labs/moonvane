@@ -71,6 +71,9 @@ sending to the page, which listens with `on`.
 | `sprint:read` | ask | `sprint.read(id)` | A sprint of the followed team, read from Azure DevOps now, and the names of all of them; the current one for `null`. |
 | `sprint:teams` | ask | `sprint.teams()` | The teams whose sprint you can follow, yours first with their sprint and size. |
 | `sprint:follow` | ask | `sprint.follow(team)` | Follows a team, as Settings › Accounts does. |
+| `sprint:looks` | ask | `sprint.onLooks(fn, onError)` | How each team's sprints show, once. |
+| `sprint:looks-changed` | push | `sprint.onLooks(fn, onError)` | It again after a change. |
+| `sprint:look` | ask | `sprint.look(team, look)` | Remembers how a team's sprints show, from the View menu. |
 
 ## Work items
 

@@ -68,6 +68,7 @@ the end of the [design base](../design/README.md#decisions-log) instead. How to 
 | [0060. Pull requests are ordered by what's next](0060-pull-requests-by-whats-next.md) | Accepted | 2026-12-22 |
 | [0059. DevOps sends only from a sheet you approve](0059-devops-sends-only-from-a-sheet.md) | Accepted | 2026-12-22 |
 | [0061. A merge from MoonVane is asked first and sent once](0061-merge-from-the-list.md) | Accepted | 2026-12-22 |
+| [0062. A session opens in normal mode, not in its message box](0062-sessions-open-in-normal-mode.md) | Accepted | 2026-12-22 |
 
 ## Adding a record
 
