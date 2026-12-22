@@ -72,7 +72,7 @@ function harness(initial: Partial<AlertSettings> = {}) {
   let now = new Date(2026, 11, 16, 14, 0);
   let noticesSupported = true;
   let acceptAnswer = true;
-  const openCards = new Map<string, Card>();
+  const openCards = new Map<string, Ask>();
   const names = new Map<string, string>();
   const notices: RecordedNotice[] = [];
   const badges: number[] = [];
@@ -224,6 +224,38 @@ describe("Alerts notifications and card actions", () => {
       body: "pick.html · Main",
       actions: [],
     });
+  });
+
+  it("names a surface's choices on its notice, up to four, and answers with the one pressed", () => {
+    const h = harness();
+    const surface = (ids: string[], confidence: "high" | null): Ask => ({
+      kind: "surface",
+      id: "s1",
+      title: "Pick a layout",
+      slot: "stage",
+      asker: "Main",
+      confidence,
+      recommended: null,
+      choices: ids.map((id) => ({ id, title: `Layout ${id}` })),
+      openedAt: 0,
+    });
+    const two = surface(["a", "b"], "high");
+    h.openCards.set("1\0s1", two);
+    h.alerts.onCardOpened(waiting("1", two), true);
+    h.alerts.onCardOpened(waiting("1", surface(["a", "b", "c", "d", "e"], null)), false);
+    expect(h.notices.map((n) => n.spec)).toMatchObject([
+      { title: "Pick a layout", body: "Main · high confidence", actions: ["Layout a", "Layout b"] },
+      { title: "Pick a layout", body: "Main", actions: [] },
+    ]);
+    h.notices[0]?.spec.onAction?.(1);
+    expect(h.answers).toEqual([["1", { type: "surface-reply", id: "s1", reply: expect.stringContaining('"b"') }]]);
+    expect(answerFor(two, 2)).toBeNull();
+  });
+
+  it("denies with an approval's second button, and has no third", () => {
+    expect(answerFor(approval, 1)).toEqual({ type: "answer", id: "a1", answer: { decision: "deny" } });
+    expect(answerFor(approval, 2)).toBeNull();
+    expect(answerFor(approval, -1)).toBeNull();
   });
 
   it("answers via notice actions, opens window on card click, and closes notices on card close or outbox hold", () => {
@@ -427,6 +459,15 @@ describe("a push to a pull request you review", () => {
     expect(h.notices.at(-1)?.closed).toBe(true);
     expect(h.badges.at(-1)).toBe(0);
     expect(h.trays.at(-1)).toEqual({ count: 0, entries: [] });
+  });
+
+  it("bounces the Dock once for pushes to two reviews at the same time", () => {
+    const h = harness();
+    const both = (news?: ReviewPush) => [review(news), { ...review(news), id: "3" }];
+    h.alerts.onSessionsChanged(both());
+    h.alerts.onSessionsChanged(both(push));
+    expect(h.notices).toHaveLength(2);
+    expect(h.bounces).toEqual(["informational"]);
   });
 
   it("counts one brought back at launch without alerting for it again", () => {
