@@ -37,6 +37,7 @@ import type {
   SprintRead,
   StandUp,
   StateChoice,
+  TaskSuggestion,
   Team,
   TeamChoices,
   ThreadSuggestion,
@@ -529,6 +530,8 @@ export type ItemsBridge = {
   read(item: WorkItemKey): Promise<WorkItemDetails>;
   /** Has Claude hold the criteria, by their words, against an open pull request the item links; rejects with why not. */
   check(item: WorkItemKey, ask: { pull: number; criteria: string[] }): Promise<CriteriaCheck>;
+  /** Has Claude suggest the tasks the item breaks into (plan DO19); creates nothing. Rejects with why it couldn't. */
+  split(item: WorkItemKey): Promise<TaskSuggestion>;
   /** The item's last changes, or those `before` the first one that is known. */
   history(item: WorkItemKey, before: number | null): Promise<ItemHistory>;
   /** A picture in an item's text as a data URL; rejects for one that isn't an attachment in its organization. */

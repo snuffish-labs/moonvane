@@ -209,6 +209,7 @@ const BUILDS_CHANGED = "builds:changed";
 const ITEM_KNOWN = "item:known";
 const ITEM_READ = "item:read";
 const ITEM_CHECK = "item:check";
+const ITEM_SPLIT = "item:split";
 const ITEM_HISTORY = "item:history";
 const ITEM_ORGANIZATIONS = "item:organizations";
 const ITEM_PICTURE = "item:picture";
@@ -1234,6 +1235,7 @@ app.whenReady().then(async () => {
     handle(DISCUSSIONS_SET_ASIDE, (what) => devOps.setAside(setAsideOf(what)));
     handle(ITEM_KNOWN, (item) => devOps.knownItem(workItemKeyOf(item)));
     handle(ITEM_READ, (item) => devOps.item(workItemKeyOf(item)));
+    handle(ITEM_SPLIT, (item) => devOps.suggestTasks(workItemKeyOf(item), settingsStore.current.team));
     handle(ITEM_CHECK, (check) => {
       const { pull, criteria } = criteriaToCheck(check);
       return devOps.checkCriteria(workItemKeyOf(check), pull, criteria);

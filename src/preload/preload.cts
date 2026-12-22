@@ -185,6 +185,7 @@ const bridge: MoonVaneBridge = {
   items: {
     known: (item) => ipcRenderer.invoke("item:known", item),
     read: (item) => ipcRenderer.invoke("item:read", item),
+    split: ({ organization, id }) => ipcRenderer.invoke("item:split", { organization, id }),
     check: ({ organization, id }, ask) => ipcRenderer.invoke("item:check", { organization, id, ...ask }),
     history: ({ organization, id }, before) => ipcRenderer.invoke("item:history", { organization, id, before }),
     organizations: () => ipcRenderer.invoke("item:organizations"),

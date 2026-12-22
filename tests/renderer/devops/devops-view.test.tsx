@@ -123,6 +123,7 @@ const ITEMS = {
   move: vi.fn(),
   check: vi.fn(),
   history: vi.fn(),
+  split: vi.fn(),
 };
 
 function show(
@@ -149,6 +150,7 @@ function show(
     move: vi.fn(),
     check: vi.fn(),
     history: vi.fn(),
+    split: vi.fn(),
   };
   render(
     <View
@@ -299,6 +301,7 @@ function showBeside(work: Work) {
     move: vi.fn(),
     check: vi.fn(),
     history: vi.fn(),
+    split: vi.fn(),
   };
   const view = (now: Work) => (
     <View work={now} now={NOW} items={items} {...OTHERS} onReadNow={vi.fn()} onSignIn={vi.fn()} />
