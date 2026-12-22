@@ -39,6 +39,32 @@ export class SignInRefused extends DevOpsRefused {
   }
 }
 
+/** No network, or none that reaches Azure DevOps: nothing was asked. */
+export class Unreachable extends Error {
+  constructor() {
+    super("MoonVane can't reach Azure DevOps");
+  }
+}
+
+/** What Node says when a connection never came about, so the request wasn't sent. */
+const NO_NETWORK = new Set([
+  "ENOTFOUND",
+  "EAI_AGAIN",
+  "ENETUNREACH",
+  "ENETDOWN",
+  "EHOSTUNREACH",
+  "ECONNREFUSED",
+  "UND_ERR_CONNECT_TIMEOUT",
+]);
+
+/** `fetch`'s failure says only "fetch failed"; its cause says why. */
+function noAnswer(err: unknown): unknown {
+  if (!(err instanceof TypeError) || !(err.cause instanceof Error)) return err;
+  const { code } = err.cause as NodeJS.ErrnoException;
+  if (code !== undefined && NO_NETWORK.has(code)) return new Unreachable();
+  return new Error(`${err.message}: ${err.cause.message}`, { cause: err.cause });
+}
+
 const TIMEOUT_MS = 60_000;
 const API = "api-version=7.1";
 const CHANGES_PAGE = 2000;
@@ -85,6 +111,8 @@ export async function send(
     headers,
     signal: AbortSignal.timeout(TIMEOUT_MS),
     ...(options.body === undefined ? {} : { body: JSON.stringify(options.body) }),
+  }).catch((err: unknown) => {
+    throw noAnswer(err);
   });
   // A bad token gets 203, or 200 with Azure DevOps's HTML sign-in page, not 401.
   if (res.status === 401 || res.status === 203 || (res.ok && contentType(res).includes("text/html"))) {

@@ -13,7 +13,8 @@ export type SyncChild = {
 };
 
 export type Synced = Extract<SyncReply, { type: "synced" }> & { at: Date };
-export type Worked = Extract<SyncReply, { type: "worked" }> & { at: Date };
+/** `next` is when they are read again. */
+export type Worked = Extract<SyncReply, { type: "worked" }> & { at: Date; next: Date };
 
 /** What a request asks for: the pull requests, or your work items. */
 export type Asked = SyncRequest["type"];
@@ -28,20 +29,33 @@ export function syncReplyOf(data: unknown): SyncReply {
   if (typeof data === "object" && data !== null) {
     const msg = data as Record<string, unknown>;
     if (msg.type === "ready") return { type: "ready" };
-    if (msg.type === "synced" && Array.isArray(msg.pulls) && Array.isArray(msg.failures) && Array.isArray(msg.trace)) {
+    if (
+      msg.type === "synced" &&
+      Array.isArray(msg.pulls) &&
+      Array.isArray(msg.failures) &&
+      Array.isArray(msg.trace) &&
+      typeof msg.wait === "number"
+    ) {
       return {
         type: "synced",
         pulls: msg.pulls as Pull[],
         failures: msg.failures as Synced["failures"],
         trace: msg.trace as string[],
+        wait: msg.wait,
       };
     }
-    if (msg.type === "worked" && Array.isArray(msg.items) && Array.isArray(msg.failures)) {
+    if (
+      msg.type === "worked" &&
+      Array.isArray(msg.items) &&
+      Array.isArray(msg.failures) &&
+      typeof msg.wait === "number"
+    ) {
       return {
         type: "worked",
         items: msg.items as WorkItemRow[],
         failures: msg.failures as Worked["failures"],
         answered: msg.answered === true,
+        wait: msg.wait,
       };
     }
   }
@@ -54,10 +68,13 @@ export class DevOpsSync {
   private readonly timers: Partial<Record<Asked, ReturnType<typeof setTimeout>>> = {};
   /** What was asked and not answered yet. */
   private readonly asking = new Set<Asked>();
+  /** Azure DevOps asked to be left alone until then, as a time in milliseconds. */
+  private heldUntil = 0;
 
   /**
    * `ask` makes each request afresh (a new CLI token, the organizations now) and throws when it can't; `synced` and
-   * `worked` get the answers, and `failed` why a request or the process itself failed, with what it was to read.
+   * `worked` get the answers, and `failed` why a request or the process itself failed, with what it was to read and when it is
+   * read again: null when it isn't.
    */
   constructor(
     private readonly fork: () => SyncChild,
@@ -65,7 +82,7 @@ export class DevOpsSync {
     private readonly events: {
       synced(result: Synced): void;
       worked(result: Worked): void;
-      failed(error: string, what: readonly Asked[]): void;
+      failed(error: string, what: readonly Asked[], next: Date | null): void;
     },
   ) {}
 
@@ -81,7 +98,7 @@ export class DevOpsSync {
       child = this.fork();
     } catch (err) {
       // Not built, or no process to be had: said once, not tried again until the next start.
-      this.events.failed(err instanceof Error ? err.message : String(err), ALL);
+      this.events.failed(err instanceof Error ? err.message : String(err), ALL, null);
       return;
     }
     this.child = child;
@@ -93,7 +110,7 @@ export class DevOpsSync {
         reply = syncReplyOf(data);
       } catch (err) {
         // Ours, so this is a bug: said, and the process starts again from its exit.
-        this.events.failed(err instanceof Error ? err.message : String(err), ALL);
+        this.events.failed(err instanceof Error ? err.message : String(err), ALL, null);
         child.kill();
         return;
       }
@@ -102,20 +119,31 @@ export class DevOpsSync {
         return;
       }
       const at = new Date();
+      this.hold(reply.wait);
+      const failed = reply.failures.some((f) => !f.partial);
       if (reply.type === "synced") {
-        this.answered("sync");
+        this.answered("sync", failed);
         this.events.synced({ ...reply, at });
       } else {
-        this.answered("work");
-        this.events.worked({ ...reply, at });
+        const next = this.answered("work", failed);
+        this.events.worked({ ...reply, at, next });
       }
     });
     child.on("exit", (code) => {
       if (this.child !== child) return;
       this.reset();
-      this.events.failed(`The Azure DevOps sync stopped (exit code ${code}); it starts again in a few seconds.`, ALL);
+      this.events.failed(
+        `The Azure DevOps sync stopped (exit code ${code}); it starts again in a few seconds.`,
+        ALL,
+        new Date(Date.now() + RESTART_AFTER),
+      );
       this.restart = setTimeout(() => this.start(), RESTART_AFTER);
     });
+  }
+
+  /** Azure DevOps asked to be left alone for `ms`: nothing is asked for on a timer until then. */
+  hold(ms: number): void {
+    if (ms > 0) this.heldUntil = Math.max(this.heldUntil, Date.now() + ms);
   }
 
   /** Asks for it now, unless an answer is on its way. */
@@ -130,8 +158,8 @@ export class DevOpsSync {
     } catch (err) {
       // Stopped meanwhile (Sign out): its failure is no one's concern now.
       if (this.child !== child) return;
-      this.answered(what);
-      this.events.failed(err instanceof Error ? err.message : String(err), [what]);
+      const next = this.answered(what, true);
+      this.events.failed(err instanceof Error ? err.message : String(err), [what], next);
     }
   }
 
@@ -142,11 +170,25 @@ export class DevOpsSync {
     child?.kill();
   }
 
-  /** The answer, or why there is none, came: it is asked for again in a few minutes. */
-  private answered(what: Asked): void {
+  /**
+   * The answer, or why there is none, came: it is asked for again in a few minutes, or once Azure DevOps takes requests
+   * again. A read that failed goes then even when that is sooner. Returns when.
+   */
+  private answered(what: Asked, failed: boolean): Date {
     this.asking.delete(what);
+    const held = this.heldUntil - Date.now();
+    return this.later(what, failed && held > 0 ? held : Math.max(SYNC_EVERY, held));
+  }
+
+  private later(what: Asked, ms: number): Date {
     clearTimeout(this.timers[what]);
-    this.timers[what] = setTimeout(() => void this.sync(what), SYNC_EVERY);
+    this.timers[what] = setTimeout(() => {
+      // The other kind's answer may have asked for a longer wait meanwhile.
+      const held = this.heldUntil - Date.now();
+      if (held > 0) this.later(what, held);
+      else void this.sync(what);
+    }, ms);
+    return new Date(Date.now() + ms);
   }
 
   private reset(): void {

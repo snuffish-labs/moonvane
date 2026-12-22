@@ -313,7 +313,7 @@ export async function syncPulls(
   req: SyncRequest,
   get: typeof fetch,
   sizes: Map<string, PullStats> = new Map(),
-): Promise<SyncReply> {
+): Promise<Omit<Extract<SyncReply, { type: "synced" }>, "wait">> {
   const pulls: Pull[] = [];
   const failures: SyncFailure[] = [];
   const trace: string[] = [];
