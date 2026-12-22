@@ -339,6 +339,7 @@ describe("SurfaceStage, InlineSurfaceList, and the session view", () => {
             onOpenHandoff={() => undefined}
             askPhase={async () => ""}
             watchPhases={() => () => undefined}
+            watchWaits={() => () => undefined}
             onWriteHandoff={() => undefined}
             onItsOwn={false}
             onStop={() => undefined}

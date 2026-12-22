@@ -80,6 +80,19 @@
   border-color: var(--line-frame);
   background: none;
 }
+.kd-composer-frame[data-line] {
+  flex-direction: row;
+  align-items: flex-end;
+  padding: var(--space-1) var(--space-1) var(--space-1) var(--space-4);
+}
+.kd-composer-frame[data-line] > .kd-composer-row {
+  flex: 1;
+  align-items: center;
+  align-self: center;
+}
+.kd-composer-frame[data-line] .kd-composer-hint {
+  display: none;
+}
 .kd-composer-stopped {
   margin: 0;
   font: 400 var(--text-md) / var(--leading-base) var(--font-ui);
