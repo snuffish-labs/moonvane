@@ -53,6 +53,7 @@ const PULLS_REPLY = "pulls:reply";
 const PULLS_FIX_STATE = "pulls:fix-state";
 const PULLS_PUSH = "pulls:push";
 const PULLS_BRING_IN = "pulls:bring-in";
+const PULLS_TARGET = "pulls:target";
 const PULLS_RE_REVIEW = "pulls:re-review";
 const PULLS_MERGE = "pulls:merge";
 const PULLS_SUGGEST = "pulls:suggest";
@@ -166,6 +167,7 @@ export interface ServePullsDeps<HandleEvent> {
     | "readAgain"
     | "suggest"
     | "bringIn"
+    | "target"
     | "reply"
     | "own"
     | "review"
@@ -225,6 +227,7 @@ export function servePulls<HandleEvent>(deps: ServePullsDeps<HandleEvent>): void
   handle(PULLS_READ, (value) => devOps.readYours(pullKeyOf(value)));
   handle(PULLS_READ_AGAIN, (value) => devOps.readAgain(pullKeyOf(value)));
   handle(PULLS_SUGGEST, (value) => devOps.suggest(pullKeyOf(value)));
+  handle(PULLS_TARGET, (value) => devOps.target(pullKeyOf(value)));
   handle(PULLS_BRING_IN, (value) => devOps.bringIn(pullKeyOf(value)));
   handle(PULLS_REPLY, (value) => devOps.reply(pullKeyOf(value), readReply(value)));
   handle(PULLS_OWN, (value) => {

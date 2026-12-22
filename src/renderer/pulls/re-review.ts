@@ -1,10 +1,9 @@
 import type { PullThread } from "@moonvane/azure-devops/protocol";
+import { isOpen } from "./open-threads.js";
 
 /** Where a thread is, in words: its file and line, its file, or the whole pull request. */
 const whereOf = (t: PullThread) =>
   t.path === null ? "the pull request" : t.line ? `${t.path.slice(t.path.lastIndexOf("/") + 1)}:${t.line}` : t.path;
-
-const isOpen = (t: PullThread) => t.status === "active" || t.status === "pending";
 
 /**
  * The first draft of Ask for re-review (plan M6, YP7): where the reviewers' threads stand. A thread is listed when it is

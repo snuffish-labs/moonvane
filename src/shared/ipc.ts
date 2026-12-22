@@ -596,6 +596,11 @@ export type PullsBridge = {
   read(pull: Pick<Pull, "organization" | "repositoryId" | "id">): Promise<void>;
   /** Claude's first read of the pull request again, next in line, after one that failed. */
   readAgain(pull: Pick<Pull, "organization" | "repositoryId" | "id">): Promise<void>;
+  /**
+   * Readies your own pull request's branch for its session to merge the target into (PL7): fetches the target, whose
+   * ref it resolves with, and brings in commits pushed from elsewhere. Rejects when the target is merged there already.
+   */
+  target(pull: Pick<Pull, "organization" | "repositoryId" | "id">): Promise<string>;
   /** Brings commits pushed to the PR's branch from elsewhere into the fix branch; rejects, undone, on a conflict. */
   bringIn(pull: Pick<Pull, "organization" | "repositoryId" | "id">): Promise<void>;
   /**

@@ -6,6 +6,7 @@ import { type KeyboardEvent, useEffect, useRef, useState, useSyncExternalStore }
 import { typing } from "../keys.js";
 import { stepTabs } from "../tabs.js";
 import { foundIn, wordsOf } from "./find.js";
+import type { NextStep } from "./NextStep.js";
 import { keyOf, type NextGroup, type NextPull } from "./next.js";
 import { canFold, type Folds, foldKey, type Line, linesOf, type Room, unfolded } from "./PullList.js";
 import { inView, readView, sectionsOf, type View, writeView } from "./view.js";
@@ -40,7 +41,7 @@ const useWide = () =>
     () => window.matchMedia(WIDE).matches,
   );
 
-type Act = "review" | "together" | "merge" | "open" | "close" | "fold" | "unfold" | "next" | "find" | "clear" | "view";
+type Act = "review" | "together" | "step" | "open" | "close" | "fold" | "unfold" | "next" | "find" | "clear" | "view";
 
 /** What a key does wherever you are in the list. Some keyboards need Shift for a `/`. */
 function findKey(e: KeyboardEvent, finding: boolean): Act | null {
@@ -49,23 +50,23 @@ function findKey(e: KeyboardEvent, finding: boolean): Act | null {
   return finding && e.key === "Escape" ? "clear" : null;
 }
 
-/** What the keys do that the view does; `merge` is null while the picked line has nothing to merge. */
+/** What the keys do that the view does; `step` is null while the picked line has no button for its next step. */
 type LineActs = {
   review: (pull: InboxPull) => void;
   together: (pulls: InboxPull[]) => void;
-  merge: (() => void) | null;
+  step: Exclude<NextStep, string>;
 };
 
 /** An open menu, a row's or View's, has keys of its own, and they reach the list too. */
 const inMenu = (target: EventTarget) => target instanceof Element && target.closest('[role="menu"]') !== null;
 
-/** What a key does in the list on the line `at`, or null when it isn't the list's. `can`: what L, H and M may do there. */
-function listKey(e: KeyboardEvent, at: Line | undefined, can: Record<"l" | "h" | "m", Act | null>): Act | null {
+/** What a key does in the list on the line `at`, or null when it isn't the list's. `can`: what L, H, M and S may do there. */
+function listKey(e: KeyboardEvent, at: Line | undefined, can: Record<"l" | "h" | "m" | "s", Act | null>): Act | null {
   if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return null;
   if (e.key === "n") return "next";
   if (e.key === "v") return "view";
   // Where these have nothing to do, the window may take them to the next pane.
-  if (e.key === "l" || e.key === "h" || e.key === "m") return can[e.key];
+  if (e.key === "l" || e.key === "h" || e.key === "m" || e.key === "s") return can[e.key];
   // A click on a row opens it in place, so ↵ can't be the click that a button makes of it.
   const onRow = e.target instanceof Element && e.target.closest(".kd-list-title") !== null;
   if (e.key !== "Enter" || !onRow) return null;
@@ -222,14 +223,15 @@ export function usePullLines(all: NextPull[], row: string | null) {
     if (typing(e.target) || inMenu(e.target)) return;
     const values = TABS.map((t) => t.value);
     if (stepTabs(e, values, shown, setTab)) return setMoved((n) => n + 1);
-    const act = findKey(e, finding) ?? listKey(e, at, { ...can, m: on.merge && "merge" });
+    const stepOn = (key: "M" | "S") => (on.step?.kbd === key ? "step" : null);
+    const act = findKey(e, finding) ?? listKey(e, at, { ...can, m: stepOn("M"), s: stepOn("S") });
     if (!act) return;
     e.preventDefault();
     const all = {
       ...run,
       review: () => at?.pull && on.review(at.pull),
       together: () => at?.together && on.together(at.together),
-      merge: () => on.merge?.(),
+      step: () => on.step?.run(),
     };
     all[act]();
   };

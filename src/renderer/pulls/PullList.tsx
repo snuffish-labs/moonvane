@@ -39,6 +39,11 @@ const COLUMNS: readonly Column[] = [
   { name: "Age", width: "40px", numeric: true, wideOnly: true },
 ];
 
+/** With only your own listed, no row has what Claude read: the room is the next step's. */
+const OWN_COLUMNS = COLUMNS.map((c) =>
+  c.name === "To read" ? { ...c, name: "Next step" } : c.name === "Claude found" ? { ...c, quiet: true } : c,
+);
+
 /** The groups that need nothing from you, so they may be folded. */
 type Folding = "others" | "deps" | "drafts";
 const folding = (group: NextGroup): group is Folding => group === "others" || group === "deps" || group === "drafts";
@@ -103,7 +108,7 @@ export const VOTES: Record<Vote, string> = {
   10: "approved",
   5: "approved with suggestions",
   0: "no vote yet",
-  [-5]: "waits for the author",
+  [-5]: "waits for author",
   [-10]: "rejected",
 };
 
@@ -257,6 +262,7 @@ export function PullList(props: {
     menu,
   } = props;
   const entries = sections.flatMap((s) => s.rows);
+  const columns = entries.every((e) => e.pull.group === "yours") ? OWN_COLUMNS : COLUMNS;
   // One by what's next holds one group; the others mix them, and don't fold.
   const groups = sections.map((s) => ({ ...s, group: room.mixed ? null : (s.rows[0]?.group ?? null) }));
   const folded = groups.filter((g) => g.group && isFolded(g.group, entries, folds, room));
@@ -309,7 +315,7 @@ export function PullList(props: {
         picked={key === picked}
         onFocus={() => onPick(key)}
         onOpen={() => onOpen(key)}
-        columns={COLUMNS}
+        columns={columns}
         cells={cells(entry)}
         {...(opened === undefined ? {} : { body: key === opened ? body(entry) : null })}
         menu={{
@@ -334,14 +340,14 @@ export function PullList(props: {
         </div>
       </div>
       {children}
-      <GroupedList columns={COLUMNS}>
+      <GroupedList columns={columns}>
         {open.map(({ key, group, title, rows }, at) => (
           <ListGroup
             key={key}
             title={title}
             count={rows.length}
             note={toRead(rows.filter((e) => e.group === "review").map((e) => e.pull))}
-            heads={at === 0 ? COLUMNS : null}
+            heads={at === 0 ? columns : null}
             icon={rows.some(needsYou) && <StatusRing state="waiting" size={12} />}
             {...(group && canFold(group, room.only) ? { onFold: () => onFold(group, true) } : {})}
           >

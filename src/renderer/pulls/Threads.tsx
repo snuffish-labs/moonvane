@@ -14,6 +14,7 @@ import { nextTab } from "../tabs.js";
 import { ageOf } from "../window/sessions.js";
 import { type PullDraft, readSettles, writeSettles } from "./drafts.js";
 import { type PushReading, startRange, usePushRead } from "./Iterations.js";
+import { isOpen } from "./open-threads.js";
 
 /**
  * Returns an opener for files inside the configured local checkout of `repoKey` ("organization/repository id"),
@@ -194,9 +195,6 @@ function Settle(props: {
     </p>
   );
 }
-
-/** The threads still waiting on someone; the rest (resolved, won't fix, closed, by design) are settled. */
-const isOpen = (t: PullThread) => t.status === "active" || t.status === "pending";
 
 /** The list's filter tabs, in the order they show, which [ and ] step through. */
 const FILTERS = ["open", "resolved", "all"] as const;

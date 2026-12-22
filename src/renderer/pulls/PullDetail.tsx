@@ -8,9 +8,9 @@ import { Avatar } from "./Avatar.js";
 import { newsOf, policyLines, readLine, reviewersOf, saysOf } from "./detail.js";
 import { Bars } from "./FoundCells.js";
 import { closerLook } from "./found.js";
+import type { NextStep } from "./NextStep.js";
 import { type NextPull, shortName } from "./next.js";
 import { VOTES, VoteMark } from "./PullList.js";
-import type { OnMerge } from "./ready.js";
 
 /**
  * Whether ↵ opens your own pull request's author view: unless its threads were read and none is left to work through
@@ -18,15 +18,21 @@ import type { OnMerge } from "./ready.js";
  */
 export const opensAuthorView = (pull: InboxPull) => pull.group === "yours" && pull.toWorkThrough !== 0;
 
-type Acts = { onReview: () => void; onSelfReview: () => void; onMerge: OnMerge };
+/** What ↵ does, in words. */
+function opens({ pull, group }: NextPull): string {
+  if (opensAuthorView(pull)) return "Work through comments";
+  return (group === "review" || group === "deps") && pull.viewed ? "Go on reviewing" : "Start review";
+}
+
+type Acts = { onReview: () => void; onSelfReview: () => void; step: NextStep };
 
 /** What it does, in a sentence, and what to do about it. `picked`: its row has the keys, so ↵ is its main button's. */
-function Says({ entry, picked, onReview, onSelfReview, onMerge }: { entry: NextPull; picked: boolean } & Acts) {
-  const { pull, group } = entry;
+function Says({ entry, picked, onReview, onSelfReview, step }: { entry: NextPull; picked: boolean } & Acts) {
+  const { pull } = entry;
   const { by, text } = saysOf(pull);
   const line = readLine(pull.firstRead);
   const failed = pull.firstRead?.state === "failed";
-  const merges = typeof onMerge === "function";
+  const first = typeof step === "string" ? null : step;
   return (
     <div className="kd-pull-says">
       {by === "author" && pull.group !== "yours" && (
@@ -34,17 +40,13 @@ function Says({ entry, picked, onReview, onSelfReview, onMerge }: { entry: NextP
       )}
       <p className="kd-pull-does">{text}</p>
       <span className="kd-pulls-actions">
-        {merges && (
-          <Button variant="primary" {...(picked ? { kbd: "M" } : {})} onClick={onMerge}>
-            Merge…
+        {first && (
+          <Button variant="primary" {...(picked ? { kbd: first.kbd } : {})} onClick={first.run}>
+            {first.label}
           </Button>
         )}
-        <Button variant={merges ? "secondary" : "primary"} {...(picked ? { kbd: "↵" } : {})} onClick={onReview}>
-          {opensAuthorView(pull)
-            ? "Work through comments"
-            : (group === "review" || group === "deps") && pull.viewed
-              ? "Go on reviewing"
-              : "Start review"}
+        <Button variant={first ? "secondary" : "primary"} {...(picked ? { kbd: "↵" } : {})} onClick={onReview}>
+          {opens(entry)}
         </Button>
         {opensAuthorView(pull) && (
           <Button variant="secondary" onClick={onSelfReview}>
@@ -52,7 +54,7 @@ function Says({ entry, picked, onReview, onSelfReview, onMerge }: { entry: NextP
           </Button>
         )}
       </span>
-      {onMerge && <p className="kd-pulls-note">{merges ? "Asks before it merges." : onMerge}</p>}
+      {step && <p className="kd-pulls-note">{typeof step === "string" ? step : step.note}</p>}
       {line && <p className={failed ? "kd-pulls-error" : "kd-pulls-note"}>{line}</p>}
     </div>
   );

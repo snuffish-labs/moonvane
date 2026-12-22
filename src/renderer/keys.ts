@@ -141,6 +141,10 @@ export function shortcutGroups(mac: boolean, session: readonly SessionKey[], key
         { keys: "V", name: "Open View: group, sort, and what to leave out; ⌫ in it has everything back" },
         { keys: "/", name: "Find a pull request; ↑ and ↓ move among them, ↵ opens one, Esc clears" },
         { keys: "R", name: "Sync with Azure DevOps now" },
+        {
+          keys: "S",
+          name: "Have Claude start on what is in the way of your own: a conflict, a failed build or comments",
+        },
         { keys: "M", name: "Merge your own that is ready, once you confirm it" },
         { keys: "L / H", name: "Open the row or folded group, or close the row, then fold its group" },
       ],

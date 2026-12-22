@@ -1,7 +1,6 @@
 // Merging from the list (plan PL12, decision 0061): which pull requests have it, and what stands for it on their rows.
 
 import type { Inbox } from "@moonvane/azure-devops/protocol";
-import { Button } from "../../ui/components/Button.js";
 import type { MergePull } from "./MergeDialog.js";
 import type { NextPull } from "./next.js";
 
@@ -18,17 +17,4 @@ export function mergeOf({ pull, group }: NextPull, inbox: Inbox, sent: readonly 
   if (inbox.state !== "synced" || inbox.error !== null || inbox.kept || head === null) return "Merge when synced";
   if (sent.includes(sentKey({ ...pull, head }))) return "Merge sent";
   return { ...pull, head };
-}
-
-/** Opens the dialog, or the words that stand in its place. */
-export type OnMerge = (() => void) | string | null;
-
-/** The next step in a row of the list. */
-export function MergeStep({ onMerge }: { onMerge: OnMerge }) {
-  if (typeof onMerge !== "function") return onMerge;
-  return (
-    <Button variant="secondary" kbd="M" onClick={onMerge}>
-      Merge…
-    </Button>
-  );
 }
