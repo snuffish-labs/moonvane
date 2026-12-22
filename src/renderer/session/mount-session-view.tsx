@@ -136,7 +136,9 @@ function MountedSession({
     for (const m of snap.messages) {
       if (m.role !== "user") continue;
       const text = extractText(m);
-      if (text && out[out.length - 1] !== text) out.push(text);
+      // A click or reply on a surface is DSL the user never wrote.
+      if (!text || parseSurfaceChatMessage(text)) continue;
+      if (out[out.length - 1] !== text) out.push(text);
     }
     return out;
   }, [snap.messages]);
