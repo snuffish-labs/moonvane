@@ -123,6 +123,43 @@ describe("v1.1 DSL surfaces (interactive visual and axe)", () => {
   );
 
   it.each(["mocha", "latte"] as const)(
+    "fits a table's columns, and stacks and still sorts its rows when narrow, in %s",
+    async (mode) => {
+      const { locator: surf, selector } = surfaceIn(mode, "Tables");
+      const before = page.viewportSize();
+      await page.setViewportSize({ width: 2400, height: 1000 });
+      for (const layout of ["columns", "stacked"]) {
+        // Over what is beside it, since the gallery's halves are narrower than a table with its columns.
+        await surf.evaluate(
+          (el, width) => {
+            Object.assign(el.style, { width, position: "relative", zIndex: "1" });
+          },
+          layout === "stacked" ? "300px" : "1000px",
+        );
+        const row = surf.locator("tbody tr").first();
+        expect(await row.evaluate((el) => getComputedStyle(el).display)).toBe(
+          layout === "columns" ? "table-row" : "flex",
+        );
+        const past = await surf.evaluate((el) =>
+          [...el.querySelectorAll(".kd-surf-table-wrap")].map((wrap) => wrap.scrollWidth - wrap.clientWidth),
+        );
+        expect(past, layout).toEqual([0, 0, 0]);
+        await expectNoSeriousAxe(selector);
+        await surf.screenshot({ path: resolve(shots, `surface-tables-${layout}-${mode}.png`) });
+        const first = surf.locator("table").nth(1).locator("tbody tr").first();
+        const files = surf.getByRole("button", { name: "Files" });
+        await files.click();
+        expect(await first.textContent()).toContain("Drop the old checkout");
+        await files.click();
+        expect(await first.textContent()).toContain("Move the cart to v2");
+      }
+      await surf.evaluate((el) => el.removeAttribute("style"));
+      if (before) await page.setViewportSize(before);
+    },
+    15_000,
+  );
+
+  it.each(["mocha", "latte"] as const)(
     "starts a list's row titles in line, with an icon or without, and fits rows in a narrow surface in %s",
     async (mode) => {
       const { locator: list, selector } = surfaceIn(mode, "Phase 2 progress");

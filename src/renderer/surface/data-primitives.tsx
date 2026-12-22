@@ -12,8 +12,12 @@ import {
 import { type MouseEvent, useMemo, useState } from "react";
 import { Code } from "../../ui/components/Diff.js";
 import { grammarOfFence, languageOf, type Token, useColouredText } from "../review/highlight.js";
-import { itemTargetOf, type RenderCtx } from "./primitives.js";
+import { Badge } from "./Badge.js";
+import { Icon } from "./Icon.js";
+import { Prose } from "./Prose.js";
+import { itemTargetOf, LinkTitle, type RenderCtx } from "./primitives.js";
 import { SurfaceLink } from "./SurfaceLink.js";
+import { areMoves, type ColumnKind, kindOfColumn, splitPath } from "./table-columns.js";
 
 const MAX_TABLE_ROWS = 500;
 
@@ -100,6 +104,60 @@ function filterAndSortRows(
   });
 }
 
+/** The longest path, in letters, that keeps to one line. Two of them fit beside a reason at the width rows stack under. */
+const LONGEST_KEPT_PATH = 32;
+
+function Cell({ kind, text, href }: { kind: ColumnKind; text: string; href: string | null }) {
+  if (kind === "path" && text !== "") {
+    const { folder, name } = splitPath(text);
+    const path = (
+      <>
+        <span className="kd-surf-table-folder">{folder}</span>
+        <wbr />
+        <span className="kd-surf-table-file">{name}</span>
+      </>
+    );
+    return href ? (
+      <SurfaceLink className="kd-surf-link" href={href}>
+        {path}
+      </SurfaceLink>
+    ) : (
+      path
+    );
+  }
+  if (href) {
+    return (
+      <SurfaceLink className="kd-surf-link" href={href}>
+        <LinkTitle title={text} />
+      </SurfaceLink>
+    );
+  }
+  if (kind === "status" && text !== "") return <Badge tone={undefined}>{text}</Badge>;
+  return kind === "text" ? <Prose text={text} /> : text;
+}
+
+/** The letters across, with each column at its longest value, that fit the narrowest stage as columns. */
+const LETTERS_THAT_FIT = 40;
+
+/** Whether the columns fit at any width, so the rows never need to stack. */
+const isSmall = (rows: readonly JsonValue[], cols: readonly string[]) =>
+  cols.reduce((sum, col) => sum + Math.max(col.length, ...rows.map((row) => cellText(row, col).length)), 0) <=
+  LETTERS_THAT_FIT;
+
+/** What each column holds, and which two, if any, say where files move from and to. */
+function describeColumns(rows: readonly JsonValue[], cols: readonly string[]) {
+  const values = cols.map((col) => rows.map((row) => cellText(row, col)));
+  const kinds = values.map(kindOfColumn);
+  const [from, to, ...others] = kinds.flatMap((kind, i) => (kind === "path" ? [i] : []));
+  const moves =
+    from !== undefined && to !== undefined && others.length === 0 && areMoves(values[from] ?? [], values[to] ?? []);
+  return kinds.map((kind, i) => ({
+    kind,
+    wraps: kind === "path" && (values[i] ?? []).some((v) => v.length > LONGEST_KEPT_PATH),
+    move: moves && i === from ? "from" : moves && i === to ? "to" : undefined,
+  }));
+}
+
 /** Sortable, filterable data table bound to `$data.*` arrays. */
 export function TableNode({
   node,
@@ -121,6 +179,9 @@ export function TableNode({
     () => inferColumns(capped, listStringsOf(node.props.cols, scope), linkKey),
     [capped, node.props.cols, scope, linkKey],
   );
+
+  const columns = useMemo(() => describeColumns(capped, cols), [capped, cols]);
+  const small = useMemo(() => isSmall(capped, cols), [capped, cols]);
 
   const sortBind = node.props.sort;
   const boundSort = sortBind?.kind === "var" ? strOf(sortBind, scope) : undefined;
@@ -154,20 +215,24 @@ export function TableNode({
   }
 
   return (
-    <div className="kd-surf-table-wrap" {...attrs}>
+    <div className="kd-surf-table-wrap" data-small={small || undefined} {...attrs}>
       <table className="kd-surf-table">
         <thead>
           <tr>
-            {cols.map((col) => {
+            {cols.map((col, i) => {
               const sorted = activeSort.col === col;
               const ariaSort = sorted ? (activeSort.dir === "asc" ? "ascending" : "descending") : "none";
               return (
-                <th key={col} scope="col" aria-sort={ariaSort}>
+                <th
+                  key={col}
+                  scope="col"
+                  aria-sort={ariaSort}
+                  data-kind={columns[i]?.kind}
+                  data-wraps={columns[i]?.wraps || undefined}
+                >
                   <button type="button" className="kd-surf-th-btn" onClick={() => toggleSort(col)}>
                     <span>{col}</span>
-                    <span className="kd-surf-sort-glyph" aria-hidden="true">
-                      {sorted ? (activeSort.dir === "asc" ? "▲" : "▼") : "↕"}
-                    </span>
+                    <Icon name={sorted && activeSort.dir === "desc" ? "arrow-down" : "arrow-up"} />
                   </button>
                 </th>
               );
@@ -177,7 +242,7 @@ export function TableNode({
         <tbody>
           {visible.length === 0 ? (
             <tr>
-              <td colSpan={cols.length} className="kd-surf-muted">
+              <td colSpan={cols.length} className="kd-surf-table-none kd-surf-muted">
                 {empty}
               </td>
             </tr>
@@ -185,18 +250,14 @@ export function TableNode({
             visible.map((row, idx) => (
               // biome-ignore lint/suspicious/noArrayIndexKey: table rows may be anonymous JSON records
               <tr key={idx}>
-                {cols.map((col) => {
+                {cols.map((col, i) => {
                   const text = cellText(row, col);
+                  const { kind = "text", wraps, move } = columns[i] ?? {};
                   const href = col === linkedCol(row, cols) ? rowLink(row, linkKey) : null;
                   return (
-                    <td key={col}>
-                      {href ? (
-                        <SurfaceLink className="kd-surf-link" href={href}>
-                          {text}
-                        </SurfaceLink>
-                      ) : (
-                        text
-                      )}
+                    <td key={col} data-kind={kind} data-wraps={wraps || undefined} data-move={move} data-label={col}>
+                      {move === "to" && <Icon name="arrow-right" />}
+                      <Cell kind={kind} text={text} href={href} />
                     </td>
                   );
                 })}

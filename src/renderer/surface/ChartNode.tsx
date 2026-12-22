@@ -188,21 +188,27 @@ function ChartTable({ x, series, points }: { x: string; series: readonly string[
   return (
     <details className="kd-surf-chart-data">
       <summary>Show data</summary>
-      <div className="kd-surf-table-wrap">
+      {/* A few columns of numbers, which fit at any width. */}
+      <div className="kd-surf-table-wrap" data-small="true">
         <table className="kd-surf-table">
           <thead>
             <tr>
-              {[x, ...series].map((name) => (
-                <th key={name}>{name}</th>
+              <th>{x}</th>
+              {series.map((name) => (
+                <th key={name} data-kind="number">
+                  {name}
+                </th>
               ))}
             </tr>
           </thead>
           <tbody>
             {points.map((point) => (
               <tr key={point.id}>
-                <td>{point.x}</td>
+                <td data-kind="text">{point.x}</td>
                 {series.map((name, s) => (
-                  <td key={name}>{valueText(point.values[s] ?? null)}</td>
+                  <td key={name} data-kind="number">
+                    {valueText(point.values[s] ?? null)}
+                  </td>
                 ))}
               </tr>
             ))}

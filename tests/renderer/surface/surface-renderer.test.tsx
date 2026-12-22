@@ -731,6 +731,44 @@ describe("SurfaceRenderer", () => {
     expect(screen.getAllByRole("cell").map((td) => td.textContent)).toEqual(["alpha", "5"]);
   });
 
+  it("draws a table's cells by what their column holds, and marks the two that say where files move", () => {
+    const rows = [
+      { Now: "src/a.ts", After: "src/main/a.ts", Files: 2, Checks: "passed", Why: "See docs/plan.md" },
+      { Now: "b.ts", After: "src/b.ts", Files: 14, Checks: "failed", Why: "Beside a.ts" },
+    ];
+    const cells = () =>
+      screen
+        .getAllByRole("cell")
+        .slice(0, 5)
+        .map((td) => [td.textContent, td.dataset.kind, td.dataset.move]);
+    const show = (data: typeof rows) => (
+      <SurfaceRenderer dsl={'surface "t" title="T" { table from=$data.rows }'} data={{ rows: data }} />
+    );
+    const { rerender } = render(show(rows));
+    expect(cells()).toEqual([
+      ["src/a.ts", "path", "from"],
+      ["src/main/a.ts", "path", "to"],
+      ["2", "number", undefined],
+      ["passed", "status", undefined],
+      ["See docs/plan.md", "text", undefined],
+    ]);
+    expect(screen.getByText("passed").getAttribute("data-tone")).toBe("ok");
+    expect(screen.getByText("docs/plan.md").className).toBe("kd-surf-path");
+    rerender(show(rows.map((row) => ({ ...row, After: "src/other.ts" }))));
+    expect(cells().map(([, , move]) => move)).toEqual(Array(5).fill(undefined));
+  });
+
+  it("stacks a table's rows when narrow only if its columns don't fit there", () => {
+    const small = (name: string) => {
+      const { container } = render(
+        <SurfaceRenderer dsl={'surface "t" title="T" { table from=$data.rows }'} data={{ rows: [{ name, ms: 5 }] }} />,
+      );
+      return container.querySelector<HTMLElement>(".kd-surf-table-wrap")?.dataset.small;
+    };
+    expect(small("tests/surface-stage")).toBe("true");
+    expect(small("The entry point, at the top of the main folder")).toBeUndefined();
+  });
+
   describe("links to web pages", () => {
     const pulls = [
       { Title: "Add search", Author: "Kim", url: "https://example.com/pull/1" },
@@ -758,7 +796,7 @@ describe("SurfaceRenderer", () => {
         expect(link.title).toBe(page);
       }
       // The address isn't a column of its own.
-      expect(screen.getAllByRole("columnheader").map((th) => th.textContent)).toEqual(["Title↕", "Author↕"]);
+      expect(screen.getAllByRole("columnheader").map((th) => th.textContent)).toEqual(["Title", "Author"]);
     });
 
     it("leaves an address that isn't https as text, and its button disabled", () => {
