@@ -2,10 +2,11 @@
 // sheet that shows it. No Electron import: main passes `fetch` in.
 
 import { isObject } from "@moonvane/core/json-file";
-import { DevOpsRefused, getJson, type Json, send } from "./get.js";
-import type { WorkItemKey } from "./item.js";
+import { DevOpsRefused, getJson, type Json, postJson, send } from "./get.js";
+import { childIds, type WorkItemKey } from "./item.js";
 import type { Mention } from "./mentions.js";
 import { type AskedField, askedOf } from "./moves.js";
+import { listOf } from "./work.js";
 
 const API = "api-version=7.1";
 /** Azure DevOps has comments only as a preview. */
@@ -346,4 +347,123 @@ export async function postMove(mover: Mover, move: Move, before: Move[]): Promis
       now = { ...move, rev: since };
     }
   }
+}
+
+/**
+ * Tasks to make under an item, in order, as the sheet shows them: in the sprint you saw the item in. `children` are the
+ * tasks it had then, with those that tries before this one made.
+ */
+export type NewTasks = { sprint: string; children: number[]; tasks: NewTask[] };
+type NewTask = { title: string; hours: number | null };
+
+/** `made` are the numbers of the first tasks of those asked for; the ones after them don't exist, but for an `unsure` one. */
+export type Made = { made: number[] } & (
+  | { state: "sent" }
+  /** The item is in another sprint now. Nothing was sent. */
+  | { state: "changed" }
+  | Refused
+  /** No answer came for the task after those made, and it isn't under the item. It may still arrive. */
+  | { state: "unsure"; error: string }
+);
+
+/** Azure DevOps refuses a longer title. */
+const TITLE = 255;
+
+const isNewTask = (value: unknown): value is NewTask =>
+  isObject(value) &&
+  typeof value.title === "string" &&
+  value.title.trim() !== "" &&
+  value.title.length <= TITLE &&
+  (value.hours === null || (Number.isFinite(value.hours) && Number(value.hours) > 0));
+
+/** Tasks from the window, checked where they enter main. */
+export function newTasksOf(value: unknown): NewTasks {
+  const { sprint, children, tasks } = isObject(value) ? value : {};
+  if (
+    typeof sprint !== "string" ||
+    !Array.isArray(children) ||
+    !children.every(Number.isSafeInteger) ||
+    !Array.isArray(tasks) ||
+    tasks.length === 0 ||
+    !tasks.every(isNewTask)
+  )
+    throw new Error("Tasks to make are a sprint, the tasks there are and titles with hours");
+  return { sprint, children, tasks: tasks.map(({ title, hours }) => ({ title: title.trim(), hours })) };
+}
+
+const parentJson = ({ item, auth, get }: Mover) => getJson(`${itemUrl(item)}?$expand=relations&${API}`, auth, get);
+
+/** The tasks you made under the item that aren't among `known`, by title. */
+async function madeSince(mover: Mover, parent: Json, known: readonly number[]): Promise<Map<string, number>> {
+  const ids = childIds(parent).filter((id) => !known.includes(id));
+  if (ids.length === 0) return new Map();
+  const { item, you, auth, get } = mover;
+  const url = `${orgUrl(item.organization)}/_apis/wit/workitemsbatch?${API}`;
+  const body = { ids, fields: ["System.Title", "System.CreatedBy"], errorPolicy: "omit" };
+  const yours = listOf(await postJson(url, body, auth, get)).filter((task) => {
+    const by = fieldsOf(task)["System.CreatedBy"];
+    return isObject(by) && by.id === you;
+  });
+  return new Map(yours.map((task) => [String(fieldsOf(task)["System.Title"]), Number(task.id)]));
+}
+
+const projectUrl = ({ organization, project }: Item) => `${orgUrl(organization)}/${encodeURIComponent(project)}`;
+
+/** What the team's process calls a task. */
+async function taskType({ item, auth, get }: Mover): Promise<string> {
+  const url = `${projectUrl(item)}/_apis/wit/workitemtypecategories/Microsoft.TaskCategory?${API}`;
+  const { defaultWorkItemType: type } = await getJson(url, auth, get);
+  if (!isObject(type) || typeof type.name !== "string") throw new Error("Azure DevOps didn't say what a task is here");
+  return type.name;
+}
+
+/** Makes one task under the item, in its area and sprint; its number. */
+async function makeTask({ item, auth, get }: Mover, type: string, parent: Json, task: NewTask): Promise<number> {
+  const { "System.AreaPath": area, "System.IterationPath": sprint } = fieldsOf(parent);
+  const add = (path: string, value: unknown) => ({ op: "add", path, value });
+  const url = `${projectUrl(item)}/_apis/wit/workitems/$${encodeURIComponent(type)}?${API}`;
+  const res = await send(url, auth, get, {
+    method: "POST",
+    type: "application/json-patch+json",
+    body: [
+      add("/fields/System.Title", task.title),
+      add("/fields/System.AreaPath", area),
+      add("/fields/System.IterationPath", sprint),
+      ...(task.hours === null ? [] : [add("/fields/Microsoft.VSTS.Scheduling.RemainingWork", task.hours)]),
+      add("/relations/-", { rel: "System.LinkTypes.Hierarchy-Reverse", url: itemUrl(item) }),
+    ],
+  });
+  const made: unknown = await res.json();
+  if (!isObject(made) || typeof made.id !== "number") throw new Error("Azure DevOps sent no number for the task");
+  return made.id;
+}
+
+/**
+ * Makes the tasks under an item as you, one after the other, and stops at the first that isn't made. One you made there
+ * since you saw the item is not made again: an earlier try of it that got no answer did arrive. Throws when the item
+ * can't be read first; then nothing was sent.
+ */
+export async function postTasks(mover: Mover, { sprint, children, tasks }: NewTasks): Promise<Made> {
+  const parent = await parentJson(mover);
+  const made: number[] = [];
+  if (fieldsOf(parent)["System.IterationPath"] !== sprint) return { state: "changed", made };
+  const earlier = await madeSince(mover, parent, children);
+  const type = await taskType(mover);
+  for (const task of tasks) {
+    try {
+      made.push(earlier.get(task.title) ?? (await makeTask(mover, type, parent, task)));
+      earlier.delete(task.title);
+    } catch (err) {
+      // A gateway that gave up says nothing about whether the task was made.
+      if (err instanceof DevOpsRefused && err.status < 500)
+        return { ...(await refusedAs(mover.item, err, mover.auth, mover.get)), made };
+      const since = await parentJson(mover)
+        .then((now) => madeSince(mover, now, [...children, ...made]))
+        .catch(() => new Map<string, number>());
+      const arrived = since.get(task.title);
+      if (arrived === undefined) return { state: "unsure", error: reason(err), made };
+      made.push(arrived);
+    }
+  }
+  return { state: "sent", made };
 }

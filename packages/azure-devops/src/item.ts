@@ -180,7 +180,7 @@ function linkedIds(item: Json, rel: string): number[] {
     .filter((id) => id > 0);
 }
 
-const childIds = (item: Json) => linkedIds(item, "System.LinkTypes.Hierarchy-Forward");
+export const childIds = (item: Json) => linkedIds(item, "System.LinkTypes.Hierarchy-Forward");
 
 /** The whole item, with its links. */
 const itemJson = (id: number, r: Reader) =>

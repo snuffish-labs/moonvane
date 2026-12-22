@@ -106,6 +106,7 @@ sending to the page, which listens with `on`.
 | `item:comment` | ask | `items.comment(item, reply)` | Adds a comment to the discussion of an item read before, as you, and says whether it arrived. A write to Azure DevOps: only Send on the sheet that shows it. |
 | `item:states` | ask | `items.states(item)` | The states an item read before can go to, and the one it is in, in the order the team's process has them. |
 | `item:move` | ask | `items.move(item, move)` | Moves an item read before to another state, as you, and says whether Azure DevOps took it or which fields it wants. A write to Azure DevOps: only Send on the sheet that shows it. |
+| `item:create-tasks` | ask | `items.createTasks(item, tasks)` | Makes tasks under an item read before, as you, one after the other, and says which were made and why the next wasn't. A write to Azure DevOps: only Create on the sheet that shows them. |
 
 ## Review and pull requests
 

@@ -137,7 +137,18 @@ import { pullThreads } from "./threads.js";
 import { type ViewedFile, ViewedFiles, viewedKey } from "./viewed.js";
 import { readChanged } from "./work.js";
 import { type WorkCopy, workCopyFile } from "./work-copy.js";
-import { type Move, type Moved, postComment, postMove, type ReplyTo, type Sent, type SentBefore } from "./write.js";
+import {
+  type Made,
+  type Move,
+  type Moved,
+  type NewTasks,
+  postComment,
+  postMove,
+  postTasks,
+  type ReplyTo,
+  type Sent,
+  type SentBefore,
+} from "./write.js";
 
 /** The kept sign-in: `signInFile` over Electron's `safeStorage` in main. */
 type SignInStore = ReturnType<typeof signInFile>;
@@ -922,8 +933,21 @@ export class AzureDevOps {
     });
   }
 
+  // A write to Azure DevOps: only Create on the sheet that shows the tasks sends it (decision 0059).
+  async createTasks(key: WorkItemKey, tasks: NewTasks): Promise<Made> {
+    return this.sendTo(key, "split", async () => {
+      const sent = await postTasks({ ...(await this.asYou(key)), get: this.deps.fetch }, tasks);
+      if (sent.made.length > 0) this.readWorkNow();
+      return sent;
+    });
+  }
+
   /** Sends one change to an item at a time, and remembers when this sign-in may not. */
-  private async sendTo<T extends Sent | Moved>(key: WorkItemKey, what: string, go: () => Promise<T>): Promise<T> {
+  private async sendTo<T extends Sent | Moved | Made>(
+    key: WorkItemKey,
+    what: string,
+    go: () => Promise<T>,
+  ): Promise<T> {
     const at = itemAt(key);
     if (this.sending.has(at)) throw new Error(`A change is already on its way to #${key.id}`);
     const { readOnly } = this;

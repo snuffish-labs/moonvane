@@ -580,6 +580,11 @@ move goes once more. When the state changed, or you had filled something in, you
 team's process wants a field, main says which and what it can be (`moves.ts`). A move that got no answer is looked for
 in the item's next revision, as a comment is in the discussion.
 
+**Making tasks.** The tasks from a sheet go out one after the other, each under its item, in the item's area and
+sprint. Main stops at the first one that isn't made and says how many were. It reads the item's tasks before it
+sends, and after a task that got no answer. One with the same title that you made since the sheet opened counts as
+made, so trying again makes only the rest. Nothing is sent when the item is in another sprint than the sheet shows.
+
 **Inbox.** The class groups each sync into waiting on you, updated, reviewed and yours (the package's `inbox.ts`).
 Azure DevOps keeps no time for a vote, so it remembers your vote and the source head in `pull-reviews.json`: a later
 head while your vote stands is "updated". The window orders them by what to do next and says why
