@@ -72,6 +72,7 @@ import {
   serveNeedsYou,
   servePulls,
   serveSettings,
+  serveSprint,
   serveUsage,
   syncedPulls as syncedPullsOf,
   yourPulls as yourPullsOf,
@@ -870,6 +871,7 @@ const settingsStore = new MainSettings({
     handoffAt: (percent) => win?.webContents.send(HANDOFF_AT_CHANGED, percent),
     workingSpinner: (spinner) => win?.webContents.send(SPINNER_CHANGED, spinner),
     vimKeys: (vim) => win?.webContents.send(VIM_CHANGED, vim),
+    team: (team) => win?.webContents.send("sprint:team-changed", team),
     repoCheckouts: (checkouts) => win?.webContents.send("pulls:repo-checkouts-changed", checkouts),
   },
   onSettingsChanged: () => {
@@ -1178,6 +1180,7 @@ app.whenReady().then(async () => {
         diagnostics(currentVersions(), sessions?.list() ?? [], app.getPath("logs"), await readFile(log.path, "utf8")),
       log,
     });
+    serveSprint({ handle, devOps, settings: settingsStore });
     handle(WORK_GET, () => devOps.workState());
     handle(WORK_READ, () => devOps.readWorkNow());
     handle(DISCUSSIONS_GET, () => devOps.discussionsState());

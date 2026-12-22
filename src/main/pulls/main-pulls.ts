@@ -14,7 +14,7 @@ import {
   signInOf,
   viewedMarkOf,
 } from "@moonvane/azure-devops";
-import type { Inbox, InboxPull } from "@moonvane/azure-devops/protocol";
+import type { Inbox, InboxPull, SprintRead } from "@moonvane/azure-devops/protocol";
 import { type AnswerMsg, answerMsgOf, type SurfaceReplyMsg, surfaceReplyMsgOf } from "@moonvane/core/protocol";
 import type { ErrorBannerQueue } from "../app/error-banner.js";
 import type { Log } from "../app/log.js";
@@ -280,6 +280,22 @@ export function serveDevOps<HandleEvent>(deps: ServeDevOpsDeps<HandleEvent>): vo
     if (!fromSettings(e)) throw new Error("devops:teams is only for the Settings window");
     return devOps.teams();
   });
+}
+
+/** The sprint of the team you follow, for MoonVane's page. */
+export function serveSprint(deps: {
+  handle: (channel: string, fn: (...args: unknown[]) => unknown) => void;
+  devOps: Pick<AzureDevOps, "sprint" | "teams">;
+  settings: Pick<MainSettings, "current" | "set">;
+}): void {
+  const { handle, devOps, settings } = deps;
+  handle("sprint:team", () => settings.current.team);
+  handle("sprint:read", async (): Promise<SprintRead> => {
+    const { team } = settings.current;
+    return team ? devOps.sprint(team) : { team: null, sprint: null };
+  });
+  handle("sprint:teams", () => devOps.teams());
+  handle("sprint:follow", (team) => settings.set("team", team));
 }
 
 export interface ServeClaudeAccountDeps<HandleEvent> {
