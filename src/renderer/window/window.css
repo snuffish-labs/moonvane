@@ -909,6 +909,11 @@ body,
   min-height: 0;
 }
 
+/* A maximized stage (TL14) fills the session, so the Plan pane beside it steps aside until Restore. */
+.kd-window-body:has(.kd-window-stage > :not([hidden], [data-quiet]) [data-maximized]) > .kd-plan-pane {
+  display: none;
+}
+
 /*
  * A workspace laid out in panes (WS3, board Workspace · A): each pane's view in its box, a --space-1 gap around every
  * pane, inside its frame's rule and under its tab strip. --pane-x/y/w/h are the pane's shares of the stage.
@@ -986,27 +991,35 @@ body,
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.kd-workspace-own {
+.kd-workspace-tool {
   display: flex;
   align-items: center;
   justify-content: center;
+  flex: none;
   width: var(--tab-h);
-  margin: 0 0 0 auto;
+  margin: 0;
   padding: 0;
   border: none;
   background: none;
   color: var(--fg-2);
   cursor: pointer;
 }
-.kd-workspace-own svg {
+.kd-workspace-tool svg {
   fill: none;
   stroke: currentColor;
   stroke-width: var(--stroke-3);
   stroke-linecap: round;
   stroke-linejoin: round;
 }
+.kd-workspace-tool svg.lucide {
+  stroke-width: var(--stroke-icon);
+}
+/* The first of them takes what the tabs leave, so they stand at the strip's end. */
+.kd-workspace-tablist + .kd-workspace-tool {
+  margin-left: auto;
+}
 .kd-workspace-tab:hover,
-.kd-workspace-own:hover {
+.kd-workspace-tool:hover {
   color: var(--fg);
 }
 /* While a session is dragged (WS4), a layer over each pane takes the drop, above the views and the dividers. */
@@ -1094,7 +1107,7 @@ body,
   outline-offset: calc(-1 * var(--focus-width));
 }
 .kd-workspace-tab:focus-visible,
-.kd-workspace-own:focus-visible,
+.kd-workspace-tool:focus-visible,
 .kd-workspace-divider:focus-visible {
   outline: var(--focus-width) solid var(--focus);
   outline-offset: calc(-1 * var(--focus-width));

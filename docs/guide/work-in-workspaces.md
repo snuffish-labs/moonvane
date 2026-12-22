@@ -34,6 +34,8 @@ you there.
 - Click a tab to show that session in its pane.
 - Drag a divider between two panes to share the space differently, or focus it with Tab and move it with the arrow
   keys. A pane keeps between 15% and 85% of the space it shares.
+- **Maximize**, on a tab strip, lets that pane fill the workspace. **Restore**, or Esc, puts the panes back at the sizes
+  they had. The hidden sessions go on meanwhile, and showing one of them restores the panes too.
 - The button at the end of a tab strip moves the shown session out to a row of its own.
 
 Below 960px wide the window shows only the session you picked.
@@ -67,6 +69,8 @@ Vim keys, which are on by default.
 | V, S | Split the pane's shown tab out to the right, or below |
 | X | Move the shown session to a row of its own |
 | = | Even out the sizes of the panes |
+| Z | Maximize the pane, or restore it |
+| F | Maximize what stands beside the chat: the stage, or the plan when no stage shows |
 
 In the sidebar, put focus on a session (with J and K, or L into a group's slide-out) and press V, S or T to place it
 beside, below or as a tab of the pane you are in. A key that can't act says why in the status bar, such as "No pane

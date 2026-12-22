@@ -31,6 +31,19 @@
   flex-direction: column;
 }
 
+/* Over the chat (TL14): the stage takes the session's width. */
+.kd-session-chat[hidden],
+.kd-session-splitter[hidden] {
+  display: none;
+}
+.kd-session-stage-pane[data-maximized] {
+  flex: 1 1 0;
+}
+/* It takes focus only to be read and scrolled, so it shows no ring. */
+.kd-session-stage-pane:focus {
+  outline: none;
+}
+
 /* Show stage sits where Hide stage was, at the top right. */
 .kd-stage-hidden {
   display: flex;

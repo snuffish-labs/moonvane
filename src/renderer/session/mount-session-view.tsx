@@ -11,6 +11,7 @@ import { type SurfaceLinks, SurfaceLinksContext } from "../chat/surface-links.js
 import { parseSurfaceChatMessage } from "../chat/UserMessage.js";
 import { type SurfaceWorkers, SurfaceWorkersContext } from "../surface/SectionWorker.js";
 import { SourceReviewContext } from "../surface/source-review-context.js";
+import { uncoverChat, useCoversChat } from "../window/maximize.js";
 import { InlineSurfaceList, SurfaceStage } from "./SurfaceStage.js";
 import { bashCommand, type SessionClient } from "./session-client.js";
 import { useSourceReview } from "./source-review.js";
@@ -42,9 +43,12 @@ function handleSessionSurfaceCommand(
   cmd: SurfaceCommand,
   client: SessionClient,
   setStageHidden: (update: boolean | ((prev: boolean) => boolean)) => void,
+  toggleMaximized: () => void,
 ): void {
   if (cmd.kind === "toggle-stage") {
     setStageHidden((prev) => !prev);
+  } else if (cmd.kind === "maximize-stage") {
+    toggleMaximized();
   } else if (cmd.kind === "show-stage") {
     setStageHidden(false);
   } else if (cmd.kind === "show-surface") {
@@ -96,20 +100,32 @@ function MountedSession({
   const attachments = useAttachments(setAttachError);
   const [stageRatio, setStageRatio] = useState(42);
   const [stageHidden, setStageHidden] = useState(false);
+  const [stageMaximized, setStageMaximized] = useState(false);
   const [focusSignal, setFocusSignal] = useState(0);
   const containerRef = useRef<HTMLDivElement>(null);
+  const stagePaneRef = useRef<HTMLDivElement>(null);
 
   const hasStageContent =
     surfaceSnap.stage.length > 0 || surfaceSnap.pinned.length > 0 || surfaceSnap.streaming !== null;
   const showStage = hasStageContent && !stageHidden;
+  // Over the chat, which stays mounted: a half-written message is still there on Restore.
+  const maximized = showStage && stageMaximized;
+  const toggleMaximized = useCallback(() => setStageMaximized((prev) => !prev), []);
+  useCoversChat(maximized && visible, stagePaneRef, toggleMaximized);
+
+  // A stage that closes or hides gives the chat back, and comes back beside it.
+  useEffect(() => {
+    if (!showStage) setStageMaximized(false);
+  }, [showStage]);
 
   useEffect(() => {
     if (surfaceSnap.waitingCount > 0 || surfaceSnap.streaming !== null) setStageHidden(false);
   }, [surfaceSnap.waitingCount, surfaceSnap.streaming]);
 
   useEffect(
-    () => onSurfaceCommand(sessionId, (cmd) => handleSessionSurfaceCommand(cmd, client, setStageHidden)),
-    [sessionId, client],
+    () =>
+      onSurfaceCommand(sessionId, (cmd) => handleSessionSurfaceCommand(cmd, client, setStageHidden, toggleMaximized)),
+    [sessionId, client, toggleMaximized],
   );
 
   // Focus composer on Mod+L and interrupt on Mod+. when this session view is visible.
@@ -119,6 +135,7 @@ function MountedSession({
       if (!(e.metaKey || e.ctrlKey) || e.altKey) return;
       if (e.key.toLowerCase() === "l" && !e.shiftKey) {
         e.preventDefault();
+        uncoverChat();
         setFocusSignal((n) => n + 1);
       } else if (e.key === "." && !e.shiftKey && snap.state.busy) {
         e.preventDefault();
@@ -231,7 +248,7 @@ function MountedSession({
         <div className="kd-session-view" style={{ "--kd-stage-width": `${stageRatio}%` } as React.CSSProperties}>
           {/* inert: no clicks, focus or keys reach the chat or the stage until Claude Code is ready. */}
           <div ref={containerRef} className="kd-session-split" inert={showStarting}>
-            <div className="kd-session-chat">
+            <div className="kd-session-chat" hidden={maximized}>
               {hasStageContent && stageHidden && (
                 <div className="kd-stage-hidden">
                   <Button variant="quiet" onClick={() => setStageHidden(false)}>
@@ -304,9 +321,15 @@ function MountedSession({
                   type="button"
                   className="kd-session-splitter"
                   aria-label="Resize surface stage"
+                  hidden={maximized}
                   onPointerDown={startResize}
                 />
-                <div className="kd-session-stage-pane">
+                <div
+                  ref={stagePaneRef}
+                  className="kd-session-stage-pane"
+                  tabIndex={-1}
+                  data-maximized={maximized || undefined}
+                >
                   <SurfaceStage
                     store={client.surfaces}
                     sessionId={sessionId}
@@ -315,6 +338,8 @@ function MountedSession({
                     onReply={(id, _reply, dslText) => client.sendSurfaceReply(id, dslText)}
                     onAction={(id, action, payload, ui) => client.sendSurfaceAction(id, action, payload, ui)}
                     hostActions={hostActions}
+                    maximized={maximized}
+                    onMaximize={toggleMaximized}
                     onClose={() => setStageHidden(true)}
                   />
                 </div>

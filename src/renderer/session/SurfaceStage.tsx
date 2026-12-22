@@ -2,7 +2,7 @@
 
 import type { SurfaceSnapshotItem } from "@moonvane/core";
 import type { JsonObject, JsonValue, SurfaceReply } from "@moonvane/dsl";
-import { type LucideIcon, PanelRightClose, Pin } from "lucide-react";
+import { type LucideIcon, Maximize2, Minimize2, PanelRightClose, Pin } from "lucide-react";
 import {
   type CSSProperties,
   type KeyboardEvent,
@@ -47,6 +47,9 @@ export type SurfaceStageProps = SurfaceCallbacks & {
   cwd?: string | undefined;
   /** Starts a session in the same folder with this first message, which has Claude show the surface there. */
   onReopen?: ((message: string) => Promise<void>) | undefined;
+  /** Whether the stage fills the session, over the chat (TL14), and what its Maximize or Restore does. */
+  maximized?: boolean;
+  onMaximize?: () => void;
   /** Optional close callback when the user hides the stage pane. */
   onClose?: () => void;
 };
@@ -108,9 +111,19 @@ function surfaceActivityLabel(pendingAction: string | undefined, patching: boole
 }
 
 /** One of the stage's own buttons. In a narrow header only its icon shows, so its name is its label and tooltip too. */
-function StageTool({ label, Icon, onClick }: { label: string; Icon: LucideIcon; onClick: () => void }) {
+function StageTool({
+  label,
+  Icon,
+  kbd,
+  onClick,
+}: {
+  label: string;
+  Icon: LucideIcon;
+  kbd?: string;
+  onClick: () => void;
+}) {
   return (
-    <Button variant="secondary" aria-label={label} title={label} onClick={onClick}>
+    <Button variant="secondary" aria-label={label} title={label} {...(kbd ? { kbd } : {})} onClick={onClick}>
       <Icon className="kd-surf-icon" aria-hidden="true" />
       <span className="kd-surf-tool-label">{label}</span>
     </Button>
@@ -130,6 +143,8 @@ function ActiveStageSurface({
   onAction,
   onHostAction,
   onTogglePin,
+  maximized,
+  onMaximize,
   onClose,
 }: {
   active: SurfaceSnapshotItem;
@@ -144,6 +159,8 @@ function ActiveStageSurface({
   onAction: SurfaceCallbacks["onAction"];
   onHostAction: (verb: HostActionVerb, args: JsonValue[]) => void;
   onTogglePin: () => void;
+  maximized: boolean;
+  onMaximize?: (() => void) | undefined;
   onClose?: (() => void) | undefined;
 }) {
   const activity = surfaceActivityLabel(pendingAction, patching);
@@ -176,6 +193,13 @@ function ActiveStageSurface({
           <>
             <StageTool label={pinned ? "Unpin" : "Pin"} Icon={Pin} onClick={onTogglePin} />
             {onClose && <StageTool label="Hide stage" Icon={PanelRightClose} onClick={onClose} />}
+            {/* Last, so Restore comes where Maximize was, under the pointer. */}
+            {onMaximize &&
+              (maximized ? (
+                <StageTool label="Restore" Icon={Minimize2} kbd="Esc" onClick={onMaximize} />
+              ) : (
+                <StageTool label="Maximize" Icon={Maximize2} onClick={onMaximize} />
+              ))}
           </>
         }
       />
@@ -441,6 +465,8 @@ export function SurfaceStage({
   onReply,
   onAction,
   hostActions,
+  maximized = false,
+  onMaximize,
   onClose,
 }: SurfaceStageProps) {
   const snap = useSyncExternalStore(store.subscribe, store.getSnapshot);
@@ -521,6 +547,8 @@ export function SurfaceStage({
             onAction={onAction}
             onHostAction={onHostAction}
             onTogglePin={() => store.pin(active.id)}
+            maximized={maximized}
+            onMaximize={onMaximize}
             onClose={onClose}
           />
         ) : activePinned ? (
@@ -537,6 +565,8 @@ export function SurfaceStage({
             onAction={onAction}
             onHostAction={onHostAction}
             onTogglePin={() => store.unpin(activePinned.id)}
+            maximized={maximized}
+            onMaximize={onMaximize}
             onClose={onClose}
           />
         ) : (

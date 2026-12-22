@@ -153,6 +153,7 @@ describe("the status bar's earlier messages", () => {
       sessionName: () => "",
       openCard: vi.fn(),
       select: vi.fn(),
+      maximize: vi.fn(),
       reopen: vi.fn(),
       openDecision: vi.fn(),
       newSession: vi.fn(),

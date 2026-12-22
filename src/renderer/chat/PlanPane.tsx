@@ -1,10 +1,13 @@
 // The Plan pane beside the session's chat (board I · 1 A phase ends, plan HO2b): the plan's phases as rows, read from
 // its file, with this session's phase marked and what comes next.
 
+import { Maximize2, Minimize2 } from "lucide-react";
+import { useRef } from "react";
 import type { PlanView } from "../../main/plans/plans.js";
 import { Button } from "../../ui/components/Button.js";
 import { ContextMenu } from "../../ui/components/Menu.js";
 import { StatusRing } from "../../ui/components/StatusRing.js";
+import { useCoversChat } from "../window/maximize.js";
 
 /** "612k tokens", as the strip's meter writes them. */
 const tokensOf = (tokens: number) => `${Math.round(tokens / 1000)}k tokens`;
@@ -51,17 +54,29 @@ function HandoffLine(props: {
 export function PlanPane(props: {
   plan: PlanView;
   tokens: number | null;
+  /** Whether the pane fills the session, over the chat (TL14), and what its Maximize or Restore does. */
+  maximized: boolean;
+  onMaximize: () => void;
   onScreens: () => void;
   onReview: () => void;
   onOpenHandoff: (file: string) => void;
   /** While the session starts, the pane lies under the starting state's scrim and takes no clicks or focus. */
   starting: boolean;
 }) {
-  const { plan, tokens } = props;
+  const { plan, tokens, maximized, onMaximize } = props;
+  const pane = useRef<HTMLElement>(null);
+  useCoversChat(maximized, pane, onMaximize);
   const phases = `${plan.phases.length} ${plan.phases.length === 1 ? "phase" : "phases"}`;
   return (
     // Named apart from the strip, which is the Plan region too.
-    <section className="kd-plan-pane" aria-label="Plan pane" inert={props.starting}>
+    <section
+      ref={pane}
+      className="kd-plan-pane"
+      aria-label="Plan pane"
+      tabIndex={-1}
+      data-maximized={maximized || undefined}
+      inert={props.starting}
+    >
       <header className="kd-plan-pane-head">
         <h2 className="kd-plan-pane-title">Plan</h2>
         <span className="kd-plan-pane-sub">{plan.title ? `${plan.title} · ${phases}` : phases}</span>
@@ -71,6 +86,10 @@ export function PlanPane(props: {
         </Button>
         <Button variant="quiet" onClick={props.onReview}>
           Review
+        </Button>
+        <Button variant="quiet" {...(maximized ? { kbd: "Esc" } : {})} onClick={onMaximize}>
+          {maximized ? <Minimize2 size={14} aria-hidden="true" /> : <Maximize2 size={14} aria-hidden="true" />}
+          {maximized ? "Restore" : "Maximize"}
         </Button>
       </header>
       <div className="kd-plan-pane-body">

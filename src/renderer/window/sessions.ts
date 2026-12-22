@@ -186,15 +186,21 @@ export function workspaceRows(workspaces: readonly Workspace[], entries: readonl
 /**
  * The workspace the stage lays out in panes for the shown session (WS3): its row when it holds more than one session,
  * else null and the session shows alone. The pane holding the session shows it, as main is told to (`pick`) and may
- * not have answered yet.
+ * not have answered yet. While that pane is `maximized` (TL14) it is the only one, at the stage's full size.
  */
-export function stageOf(rows: readonly WorkspaceEntry[], session: string | null): WorkspaceEntry | null {
+export function stageOf(
+  rows: readonly WorkspaceEntry[],
+  session: string | null,
+  maximized: string | null = null,
+): WorkspaceEntry | null {
   const row = rows.find((r) => r.sessions.some((s) => s.id === session));
   if (!row || row.sessions.length < 2) return null;
   const panes = row.panes.map((p) => {
     const shown = p.tabs.find((t) => t.id === session);
     return shown ? { ...p, active: shown } : p;
   });
+  const max = panes.find((p) => p.id === maximized && p.active.id === session);
+  if (max && panes.length > 1) return { ...row, panes: [{ ...max, x: 0, y: 0, w: 1, h: 1 }], dividers: [] };
   return { ...row, panes };
 }
 

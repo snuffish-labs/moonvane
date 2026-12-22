@@ -179,3 +179,5 @@ walkthrough, the chapters), ending with `?`, which opens this list.
 | W V / S | Split the pane's tab out to the right, or below |
 | W X | Move the session to a row of its own |
 | W = | Even out the pane sizes |
+| W Z | Maximize the pane, or restore it |
+| W F | Maximize the stage or the plan beside the chat, or restore it |

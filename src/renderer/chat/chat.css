@@ -696,6 +696,20 @@
   border-left: var(--rule) solid var(--line);
   background: var(--surface);
 }
+/* Over the chat (TL14): the pane takes the session, and its rows keep a width that reads. */
+.kd-plan-pane[data-maximized] {
+  flex: 1;
+  width: auto;
+  max-height: none;
+  border: 0;
+}
+.kd-plan-pane[data-maximized] .kd-plan-pane-body > * {
+  max-width: var(--plan-pane);
+  margin-inline: auto;
+}
+.kd-plan-pane:focus {
+  outline: none;
+}
 .kd-plan-pane-head {
   display: flex;
   flex: none;
