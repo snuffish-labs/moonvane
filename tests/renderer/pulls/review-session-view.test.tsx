@@ -40,6 +40,7 @@ const pull = (id: number): InboxPull => ({
   source: `feature/${id}`,
   target: "main",
   head: HEAD,
+  conflicts: false,
   reviewers: [],
   stats: { files: 1, added: 1, removed: 0 },
   tags: [],

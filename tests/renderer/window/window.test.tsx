@@ -383,10 +383,10 @@ describe("the window", () => {
   });
 
   it("names Azure DevOps in the breadcrumb on Pull requests, and says what the inbox holds in the status bar", () => {
-    const over = { selected: PULLS, review: null, pullsStatus: "4 assigned to you · 1 updated since your review" };
+    const over = { selected: PULLS, review: null, pullsStatus: "5 to review, 3 of yours need you" };
     win(true, [entry("a", "kladler")], vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), over);
     expect(screen.getByRole("navigation", { name: "Where you are" }).textContent).toBe("Azure DevOps/Pull requests");
-    expect(screen.getByRole("contentinfo").textContent).toBe("NORMAL4 assigned to you · 1 updated since your review");
+    expect(screen.getByRole("contentinfo").textContent).toBe("NORMAL5 to review, 3 of yours need you");
     cleanup();
     const open = { ...over, pullsCrumb: "!1482 Checkout retry", pullsStatus: "Reviewing !1482 · 3 comments drafted" };
     win(true, [entry("a", "kladler")], vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), open);

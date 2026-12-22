@@ -1204,7 +1204,7 @@ what's next* on [the canvas](https://claude.ai/artifact/3oL65aw6AgYM32nBZzwXVw) 
 and each issue names its own. PL1 to PL3 go in order. After them PL4, PL5, PL6 and PL9 (the list) can run beside PL8,
 PL10 and PL11 (the data behind it). PL7 comes after those, and PL12 last.
 
-- **PL1.** Say what to review next in the pull request inbox, and why
+- ✓ **PL1.** Say what to review next in the pull request inbox, and why
   ([#1144](https://github.com/snuffish-labs/moonvane/issues/1144)).
 
 - **PL2.** Show the pull requests as one list with a sentence on top
