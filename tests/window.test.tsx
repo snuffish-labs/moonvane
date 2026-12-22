@@ -1655,6 +1655,20 @@ describe("a row from main's process state", () => {
     expect(rowStatus(done, { ...idle, busy: true })).toEqual({ ring: "working", status: "Working" });
     expect(rowStatus({ ...done, state: "stopped" }, idle)).toEqual({ ring: "idle", status: "Stopped" });
   });
+
+  it("works while Claude reads a push, then needs you until you open it, whatever the session does", () => {
+    const running = { state: "running" as const };
+    expect(rowStatus({ ...running, readingPush: true }, idle)).toEqual({ ring: "working", status: "Working" });
+    const push = { iteration: 3, answered: 2, threads: 4 };
+    const says = (words: string) => ({ ring: "waiting", status: `Needs you · ${words}` });
+    expect(rowStatus({ ...running, push }, { ...idle, busy: true })).toEqual(says("push 3 answers 2 of 4 threads"));
+    expect(rowStatus({ state: "stopped", push }, idle)).toEqual(says("push 3 answers 2 of 4 threads"));
+    const one = { ...push, answered: 1, threads: 1 };
+    expect(rowStatus({ ...running, push: one }, idle)).toEqual(says("push 3 answers 1 of 1 thread"));
+    expect(rowStatus({ ...running, push: { ...push, answered: 0, threads: 0 } }, idle)).toEqual(says("push 3 came"));
+    const unread = { ...push, answered: null };
+    expect(rowStatus({ ...running, push: unread }, idle)).toEqual(says("push 3 came, and Claude couldn't read it"));
+  });
 });
 
 describe("one sidebar row per plan", () => {
@@ -2441,6 +2455,8 @@ describe("a review session's row", () => {
     expect(reviewRow({ ...row, status: "Working" }, pull, undefined).status).toBe("Reviewing");
     for (const status of ["Stopped", "Starting", "Done"])
       expect(reviewRow({ ...row, status }, pull, said).status).toBe(status);
+    const waits = { ...row, ring: "waiting" as const, status: "Needs you · push 3 came" };
+    expect(reviewRow(waits, pull, said)).toMatchObject({ ring: "waiting", status: "Needs you · push 3 came" });
   });
 
   it("takes Mark done and Archive, and no key that renames it or opens its folder in another session", () => {

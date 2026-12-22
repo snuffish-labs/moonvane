@@ -483,6 +483,13 @@ function sessionsFor(host: string, extra: string[]): Sessions {
         void plans.sync(claudeSessions);
         void refreshDockMenu();
       },
+      pushFailed(info, err) {
+        const id = log.error(`the push to !${info.pull?.id} under review in session ${info.id}`, err);
+        reportError(
+          `Couldn't bring a push into the review of !${info.pull?.id}`,
+          withErrorId(err instanceof Error ? err.message : String(err), id),
+        );
+      },
       died(info) {
         const id = log.error(`session ${info.id} in ${info.cwd} stopped (${info.exitCode})`, info.error);
         reportError("A session stopped", withErrorId(info.error ?? "", id));
@@ -922,6 +929,7 @@ const devOps = new AzureDevOps({
   },
 });
 devOps.onChange((inbox, added) => {
+  sessions?.tellPushes();
   sessions?.tellFirstReads();
   win?.webContents.send(PULLS_CHANGED, inbox);
   // An empty list still changed the comments: opening a pull request saw some.

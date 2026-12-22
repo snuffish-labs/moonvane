@@ -191,6 +191,7 @@ describe("what moves in the chat", () => {
             busy={runs}
             working={runs}
             sent={0}
+            onMissed={() => undefined}
             waiting={null}
             cards={null}
             onStop={() => undefined}
@@ -289,6 +290,7 @@ describe("what moves in the chat", () => {
           busy={false}
           working={false}
           sent={sent}
+          onMissed={() => undefined}
           waiting={null}
           cards={null}
           onStop={() => undefined}

@@ -20,7 +20,7 @@ import { folderSettings, trustFingerprint } from "../folder-settings.js";
 import { historyMessages, promptText, rewindPoint, sessionTitle, storedMessages } from "../history.js";
 import { currentSessionContext, installStopHandlers, runInSessionContext, type SessionContext } from "../lifecycle.js";
 import { type HostPort, runPool, type SessionRunOpts, trackTabPorts } from "../pool.js";
-import { PERMISSION_MODES, type PermissionMode } from "../protocol.js";
+import { type ContextMsg, PERMISSION_MODES, type PermissionMode } from "../protocol.js";
 import { createSurfaceFeature } from "../surfaces/feature.js";
 import {
   appendShownBefore,
@@ -370,6 +370,8 @@ type Launcher = {
   stopping: () => boolean;
   /** The agent the session now runs, and what rewinds it. */
   onCurrent: (agent: Agent, rewind: (messageId: string) => Promise<void>) => void;
+  /** Its Claude Code runs; one that couldn't start never gets here. */
+  onStarted: () => void;
 };
 
 /** Keeps what the surfaces before a rewind showed in the log of the session it goes on in, for after a restart. */
@@ -435,6 +437,7 @@ function launcher(l: Launcher): (start: AgentStart) => Promise<void> {
     hub.attachAgent(running.agent);
     try {
       await running.agent.start();
+      if (!running.agent.isClosed) l.onStarted();
     } catch (err) {
       hub.setAuth("failed", err instanceof Error ? err.message : String(err));
       hub.notice(`Claude Code did not start: ${err instanceof Error ? err.message : String(err)}`);
@@ -500,12 +503,20 @@ async function runSessionInner(opts: SessionRunOpts, errOut: (s: string) => void
 
   const out = opts.stdout ?? ((s: string) => process.stdout.write(s));
   // Main may send it before there is a Claude Code to tell, or after one couldn't start: the next one is told.
-  let untold: string | null = null;
+  const untold: ContextMsg[] = [];
+  // Handed to a Claude Code that is still starting; null once it runs.
+  let unsure: string[] | null = [];
+  const told = (id: string) => opts.host.postMessage({ type: "told", id });
+  const tell = (to: Agent, { id, text }: ContextMsg) => {
+    hub.addContext(to, text);
+    if (unsure) unsure.push(id);
+    else told(id);
+  };
   connectHostPort(hub, opts.host, {
     plan: () => compact.plan(),
-    context: (text) => {
-      if (agent && !agent.isClosed) agent.append(text);
-      else untold = text;
+    context: (msg) => {
+      if (agent && !agent.isClosed) tell(agent, msg);
+      else untold.push(msg);
     },
   });
   out(`MoonVane session host ready in ${cwd}\n`);
@@ -547,9 +558,13 @@ async function runSessionInner(opts: SessionRunOpts, errOut: (s: string) => void
     stopping: () => stopping,
     onCurrent: (running, onRewind) => {
       agent = running;
-      if (untold !== null) running.append(untold);
-      untold = null;
+      unsure = [];
+      for (const msg of untold.splice(0)) tell(running, msg);
       rewind = onRewind;
+    },
+    onStarted: () => {
+      for (const id of unsure ?? []) told(id);
+      unsure = null;
     },
   });
 

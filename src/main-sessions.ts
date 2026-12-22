@@ -44,6 +44,7 @@ const SESSION_RESTART = "session:restart";
 const SESSION_RENAME = "session:rename";
 const SESSION_ARCHIVE = "session:archive";
 const SESSION_DONE = "session:done";
+const SESSION_SEE_PUSH = "session:see-push";
 const SESSION_FOLDER = "session:folder";
 /** The sidebar's workspaces (plan M8). */
 const WORKSPACES_LIST = "workspaces:list";
@@ -397,6 +398,7 @@ export function serveSessions<
     const { id, done } = parseDoneArg(arg);
     sessions.markDone(id, done);
   });
+  handle(SESSION_SEE_PUSH, (id) => sessions.seePush(idOf(id)));
   handle(SESSION_FOLDER, async (id) => {
     const sessionId = idOf(id);
     const session = sessions.list().find((s) => s.id === sessionId);

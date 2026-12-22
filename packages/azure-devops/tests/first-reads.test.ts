@@ -39,6 +39,7 @@ const readOf = (p: Pull): FirstRead => ({
   chapters: null,
   scene: null,
   props: [],
+  walk: null,
 });
 
 /**
@@ -223,29 +224,31 @@ describe("Claude's first reads", () => {
     }
   });
 
-  it("reads kept before suggested comments, tags, chapters and the picture as reads with none, and keeps those of newer ones", async () => {
+  it("reads kept before suggested comments, tags, chapters, the picture and the walkthrough as reads with none, and keeps those of newer ones", async () => {
     const at = file();
     const signals = { minutes: 25, likelyBugs: 1, testsAdded: true };
     const chapters = [{ title: "The client", story: "Adds it.", note: "", paths: ["a.ts"], minutes: 5 }];
     const props = [{ prop: "people", spot: "centre" }];
+    const step = { title: "One", text: "It pays.", path: "a.ts", from: 1, to: 2, notes: [], remark: null };
+    const walk = { lead: "Shops take cards.", steps: [step] };
     writeFileSync(
       at,
       JSON.stringify({
         "shop/r1/1": { head: "c1", read: { summary: "Old", order: [] } },
         "shop/r1/2": {
           head: "c1",
-          read: { summary: "New", order: [], comments: [], signals, chapters, scene: "scope", props },
+          read: { summary: "New", order: [], comments: [], signals, chapters, scene: "scope", props, walk },
         },
         "shop/r1/3": { head: "c1", read: { summary: "Odd", order: [], scene: "rewrite", props } },
       }),
     );
     const reads = new FirstReads(at, reader().read, () => undefined);
     await reads.load();
-    const none = { comments: [], signals: null, chapters: null, scene: null, props: [] };
+    const none = { comments: [], signals: null, chapters: null, scene: null, props: [], walk: null };
     expect(reads.stateOf(pull(1))).toEqual({ state: "read", read: { summary: "Old", order: [], ...none } });
     expect(reads.stateOf({ ...pull(2), head: "c1" })).toEqual({
       state: "read",
-      read: { summary: "New", order: [], comments: [], signals, chapters, scene: "scope", props },
+      read: { summary: "New", order: [], comments: [], signals, chapters, scene: "scope", props, walk },
     });
     expect(reads.stateOf(pull(3))).toEqual({ state: "read", read: { summary: "Odd", order: [], ...none } });
   });

@@ -618,6 +618,15 @@ export class SessionHub {
     }
   }
 
+  /** What Claude should know, in the chat as Claude gets it; in the turn that runs, when one does. */
+  addContext(agent: Required<Pick<SessionAgent, "append">>, text: string): void {
+    const id = randomUUID();
+    agent.append(text, id);
+    if (this.openTurns.length > 0) this.transcript.addSteered(text, [], id);
+    else this.transcript.addContext(text, id);
+    this.broadcastSnapshot();
+  }
+
   submit(text: string, runId?: string, images: ImageInput[] = []): void {
     if (!this.agent) throw new Error("no agent");
     const id = randomUUID();

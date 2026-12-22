@@ -95,6 +95,57 @@
   left: 0;
 }
 
+.kd-chat:focus {
+  outline: none;
+}
+.kd-chat:focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: calc(-1 * var(--focus-width));
+}
+/* What ended or waits under what you read, over the message box. */
+.kd-missed-slot {
+  flex: none;
+}
+.kd-missed {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-4) var(--space-2) var(--space-6);
+  border-top: calc(2 * var(--rule)) solid var(--line-frame);
+  background: var(--surface);
+  color: var(--fg-2);
+  font: 400 var(--text-base) / var(--leading-base) var(--font-ui);
+}
+.kd-missed > svg,
+.kd-missed > button {
+  flex: none;
+}
+.kd-missed > p {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.kd-missed strong {
+  margin-right: var(--space-1);
+  color: var(--fg);
+  font-weight: 600;
+}
+.kd-missed[data-state="done"] {
+  border-top-color: var(--done);
+  background: var(--done-surface);
+}
+.kd-missed[data-state="error"] {
+  border-top-color: var(--error);
+  background: var(--error-surface);
+}
+.kd-missed[data-state="waiting"] {
+  border-top-color: var(--waiting);
+  background: var(--waiting-surface);
+}
+
 /* A container query can't read a token, so its 540px is written out, as in turn.css. Your words stand on top. */
 @container kd-chat (max-width: 540px) {
   .kd-fold {
@@ -125,5 +176,10 @@
   }
   .kd-fold[aria-expanded="false"] + .kd-turn:not(.kd-turn-tail) > .kd-turn-claude {
     border-top: 0;
+  }
+}
+@container kd-column (max-width: 540px) {
+  .kd-missed {
+    padding-inline: var(--space-4);
   }
 }

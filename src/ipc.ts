@@ -369,6 +369,8 @@ export type MoonVaneBridge = {
   archive(id: string): Promise<void>;
   /** Mark done (⌘D) and Mark not done; main keeps the mark across launches. */
   markDone(id: string, done: boolean): Promise<void>;
+  /** A review session was opened: the push that waited for that no longer does. */
+  seePush(id: string): Promise<void>;
   /** What an empty session shows of its folder: branch, uncommitted files and earlier sessions; rejects with why. */
   folderOf(id: string): Promise<SessionFolder>;
   /** The sidebar's workspaces (plan M8), kept by main across launches. */

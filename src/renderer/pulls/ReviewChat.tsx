@@ -1,7 +1,7 @@
 // Ask Claude in a review session (RS3): the session's own conversation beside the review, in the context rail while it
 // shows, else in a sheet under the diffs. Each question is a turn, so Claude remembers the ones before it.
 
-import { isFirstReadContext } from "@moonvane/azure-devops/protocol";
+import { isFirstReadContext, newsOf } from "@moonvane/azure-devops/protocol";
 import type { FileDiff } from "@moonvane/core";
 import { SUGGEST_COMMENT_TOOL } from "@moonvane/core/protocol";
 import type { UIMessage } from "@tanstack/ai";
@@ -173,6 +173,22 @@ function doingNow(turn: Turn): string {
   return "Claude is reading the branch.";
 }
 
+/** What the session was told of its pull request, such as a push that came and Claude's read of it. */
+function News({ title, said }: NonNullable<ReturnType<typeof newsOf>>) {
+  return (
+    <>
+      <p className="kd-ask-question">{title}</p>
+      <ReplyMarkdown source={said} />
+    </>
+  );
+}
+
+/** What stands as a message of yours: a question, or news of the pull request. */
+function Asked({ message }: { message: UIMessage }) {
+  const news = newsOf(textOf(message));
+  return news ? <News {...news} /> : <Question message={message} />;
+}
+
 /** One question, with the lines it is about as a link back to them; the diffs' old lines have no place to go to. */
 function Question({ message }: { message: UIMessage }) {
   const { about, question } = questionOf(textOf(message));
@@ -206,12 +222,12 @@ const AskedTurn = memo(function AskedTurn(props: AskedProps) {
   const last = turn.rest.at(-1)?.parts.at(-1);
   return (
     <li>
-      {turn.user && <Question message={turn.user} />}
+      {turn.user && <Asked message={turn.user} />}
       {shown.map((s) => {
         if (s.kind === "text") return <ReplyMarkdown key={s.key} source={s.text} />;
         if (s.kind !== "note") return null;
         // A question sent into the running turn stands where Claude read it.
-        if (s.message.role === "user") return <Question key={s.key} message={s.message} />;
+        if (s.message.role === "user") return <Asked key={s.key} message={s.message} />;
         return <SessionNote key={s.key} message={s.message} />;
       })}
       {commentsIn(turn.rest).map((c) => (
