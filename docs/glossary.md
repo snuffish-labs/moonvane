@@ -42,7 +42,7 @@ do.
 | Plan pane | The pane beside a plan's session that lists its phases, read from the plan file, with this session's marked. |
 | Plan strip | The bar above a session with the context meter and, in a plan's session, its phases and the one under way. |
 | Pull key | What names one pull request in the PR inbox: its organization, repository and id. Every operation on a pull request takes one. |
-| PR inbox | The Pull requests view (⇧⌘P): what waits on your review, your own pull requests, and all active ones. |
+| PR inbox | The Pull requests view (⇧⌘P): what to review next and why, your own pull requests, and all active ones. |
 | Question card | A card where Claude asks you to pick between options. No option is picked for you. |
 | Read-only session | A session whose Claude can only read: Read, Grep and Glob, a tool that suggests a comment, none of the folder's settings, and a mode that can't change. For a teammate's pull request ([decision 0050](decisions/0050-review-is-a-read-only-session.md)). |
 | Receipt | What Claude did in a turn, in groups: Changed, Ran, Asked and Read, with results. |

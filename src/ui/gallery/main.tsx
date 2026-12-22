@@ -571,6 +571,7 @@ const pullSample = (
   source: `feature/${id}`,
   target: "main",
   head: "abc123",
+  conflicts: false,
   reviewers: [
     { id: "me", name: "Sam K", vote, required: true },
     { id: "jonas", name: "Jonas B", vote: 5, required: false },
@@ -582,9 +583,15 @@ const pullSample = (
     build: "passed",
     policies: { passed: 1, required: 2 },
     list: [
-      { id: "Build", name: "Build", state: "passed", blocking: true },
-      { id: "Work item linking", name: "Work item linking", state: "passed", blocking: false },
-      { id: "Minimum number of reviewers", name: "Minimum number of reviewers", state: "failed", blocking: true },
+      { id: "Build", name: "Build", about: "build", state: "passed", blocking: true },
+      { id: "Work item linking", name: "Work item linking", about: "other", state: "passed", blocking: false },
+      {
+        id: "Minimum number of reviewers",
+        name: "Minimum number of reviewers",
+        about: "votes",
+        state: "failed",
+        blocking: true,
+      },
     ],
   },
   url: `https://dev.azure.com/contoso/Shop/_git/web-shop/pullrequest/${id}`,
@@ -650,6 +657,8 @@ function WindowSample() {
         rows={rows}
         waiting={2}
         pulls={pullsCount(inboxSample)}
+        work={0}
+        workStatus=""
         pullsStatus={null}
         review={false}
         pullView={null}
@@ -1670,6 +1679,61 @@ flowchart LR
                   button "Delete" variant=danger disabled=true on-click=emit("delete")
                 }
                 button "Rerun every suite that failed on this branch since the last merge" on-click=emit("all")
+              }
+            }
+          `}
+        />
+        <SurfaceRenderer
+          data={{
+            latency: [42, 48, 45, 61, 53, 49, 44, 39],
+            jobs: [18, 24, 29, 22, 31, 35, 33, 38],
+            builds: [
+              { day: "Mon", passed: 42, failed: 6 },
+              { day: "Tue", passed: 51, failed: 4 },
+              { day: "Wed", passed: 38, failed: 11 },
+              { day: "Thu", passed: 57, failed: 2 },
+              { day: "Fri", passed: 49, failed: 5 },
+            ],
+            memory: [310, 342, 338, 395, 420, 377].map((mb, i) => ({ minute: `${i * 5} min`, mb })),
+            broken: "flowchart LR\nsubgraph One",
+          }}
+          dsl={`
+            surface "numbers" title="Numbers and diagrams" slot=stage wait=false {
+              grid cols=2 {
+                sparkline values=$data.latency label="p95 latency, ms"
+                sparkline values=$data.jobs label="Jobs a minute" kind=bar
+              }
+              chart kind=bar from=$data.builds x="day" series=["passed", "failed"] label="Builds a day"
+              chart kind=line from=$data.builds x="day" series=["passed", "failed"] label="The same as lines"
+              chart kind=area from=$data.memory x="minute" y="mb" label="Memory, MB"
+              diagram label="How a pull request ships" """
+flowchart LR
+  pr([Opened]) --> check{Checks pass?}
+  check -->|yes| queue[Merge queue]
+  check -->|no| fix(Fix and push)
+  fix -.-> pr
+  queue ==> main((main))
+"""
+              hstack {
+                sparkline values=$data.latency label="The slowest one percent of the requests to the orders page, ms"
+                sparkline values=$data.none label="Errors a minute"
+              }
+              chart from=$data.none x="day" y="passed" label="Builds last week"
+              diagram value=$data.broken label="A diagram that can't be drawn"
+              card title="In a card" {
+                sparkline values=$data.jobs label="Jobs a minute"
+                chart kind=bar from=$data.builds x="day" y="failed" label="Failed builds"
+                diagram label="Where a job goes" """
+flowchart LR
+  job[Job] -->|queued| worker(Worker) --> store[(Results)]
+"""
+              }
+              frame {
+                sparkline values=$data.jobs label="In a mockup"
+                diagram label="A flow in a mockup" """
+flowchart LR
+  cart[Cart] -->|pay| paid{Paid?} --> done([Done])
+"""
               }
             }
           `}

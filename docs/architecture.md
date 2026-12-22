@@ -507,7 +507,8 @@ attachment's id only, so the token never goes to an address someone wrote.
 
 **Inbox.** The class groups each sync into waiting on you, updated, reviewed and yours (the package's `inbox.ts`).
 Azure DevOps keeps no time for a vote, so it remembers your vote and the source head in `pull-reviews.json`: a later
-head while your vote stands is "updated". A failed sync after a good one keeps the last pull requests and adds the
+head while your vote stands is "updated". The window orders them by what to do next and says why
+(`src/renderer/pulls/next.ts`). A failed sync after a good one keeps the last pull requests and adds the
 error, and a sync that ends after a sign-out is dropped.
 
 **Diffs, threads and pushes.** For a pull request in the inbox, the class reads the changes from Azure DevOps, fetches

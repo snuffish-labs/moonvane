@@ -45,6 +45,10 @@
   padding: var(--space-2) var(--space-3);
   overflow-y: scroll;
 }
+.kd-keys:focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: calc(var(--focus-width) * -1);
+}
 /* A classic scrollbar, always drawn, so a long scope shows there is more below (macOS hides overlay ones). */
 .kd-keys::-webkit-scrollbar {
   width: var(--space-2);

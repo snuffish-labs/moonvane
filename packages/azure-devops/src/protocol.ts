@@ -59,14 +59,20 @@ export type SyncRequest = {
 /** A reviewer's vote, as Azure DevOps counts it. */
 export type Vote = 10 | 5 | 0 | -5 | -10;
 
-/** `avatar` names a person's picture for `pulls.avatar`, `organization/descriptor`; absent when Azure DevOps links none. */
-export type Reviewer = { id: string; name: string; avatar?: string; vote: Vote; required: boolean };
+/** `declined`: they said they won't review it, so their vote isn't waited for. `avatar` names a person's picture for `pulls.avatar`, `organization/descriptor`; absent when Azure DevOps links none. */
+export type Reviewer = { id: string; name: string; avatar?: string; vote: Vote; required: boolean; declined?: true };
 
 /**
  * One branch policy that applies to a pull request, by the name Azure DevOps gives it, and where it stands. Two can
- * share a name, never an `id`.
+ * share a name, never an `id`. `about` says whether it asks for a build, for reviewers' votes or for something else.
  */
-export type Policy = { id: string; name: string; state: "passed" | "failed" | "running"; blocking: boolean };
+export type Policy = {
+  id: string;
+  name: string;
+  about: "build" | "votes" | "other";
+  state: "passed" | "failed" | "running";
+  blocking: boolean;
+};
 
 /**
  * A pull request's build and branch policies: the build policies' outcome together (none when the branch has no build
@@ -111,6 +117,8 @@ export type Pull = {
   target: string;
   /** The source branch's latest commit: when it moves, the pull request changed. Null until Azure DevOps has one. */
   head: string | null;
+  /** Whether it conflicts with its target. Null while Azure DevOps hasn't checked, or couldn't. */
+  conflicts: boolean | null;
   reviewers: Reviewer[];
   checks: Checks;
   stats: PullStats;

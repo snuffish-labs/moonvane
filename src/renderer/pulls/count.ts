@@ -1,19 +1,21 @@
 import type { Inbox } from "@moonvane/azure-devops/protocol";
+import { byNext, type NextGroup } from "./next.js";
 
-/** What the sidebar counts: the pull requests that want something from you. */
+const inGroup = (inbox: Extract<Inbox, { state: "synced" }>, group: NextGroup) =>
+  byNext(inbox.pulls, Date.now()).filter((e) => e.group === group).length;
+
+/** What the sidebar counts: the pull requests to review, and your own that need you or are ready to merge. */
 export function pullsCount(inbox: Inbox): number {
   if (inbox.state !== "synced") return 0;
-  return inbox.pulls.filter((p) => p.group === "waiting" || p.group === "updated").length;
+  return inGroup(inbox, "review") + inGroup(inbox, "stuck") + inGroup(inbox, "ready");
 }
 
-/** The status bar's words on the inbox (board V-PRs): "4 assigned to you · 1 updated since your review". */
+/** The status bar's words on the inbox (plan PL1): "5 to review, 3 of yours need you". */
 export function pullsStatus(inbox: Inbox): string | null {
   if (inbox.state !== "synced") return null;
-  const assigned = inbox.pulls.filter((p) => p.group !== "yours").length;
-  const updated = inbox.pulls.filter((p) => p.group === "updated").length;
-  return [`${assigned} assigned to you`, updated > 0 ? `${updated} updated since your review` : null]
-    .filter(Boolean)
-    .join(" · ");
+  const stuck = inGroup(inbox, "stuck");
+  const yours = stuck === 0 ? "" : `, ${stuck} of yours ${stuck === 1 ? "needs" : "need"} you`;
+  return `${inGroup(inbox, "review")} to review${yours}`;
 }
 
 /** The teammate's pull request open in the review, as the window's breadcrumb and status bar name it. */

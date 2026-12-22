@@ -16,18 +16,22 @@ use one. It syncs your pull requests then, and every 5 minutes after.
 
 ## Pick a pull request
 
-Press ⇧⌘P, or **Pull requests** in the sidebar. **Assigned to me** groups what asks for your review:
+Press ⇧⌘P, or **Pull requests** in the sidebar. The list is in the order to take it, and each row says why it stands
+there:
 
-![The pull request inbox: Assigned to me grouped into Waiting on you, Updated since your review, You reviewed and Yours, with the picked pull request's first read, reviewers and policies on the right and Start review at the foot](images/pr-inbox.png#gh-dark-mode-only)
-![The pull request inbox: Assigned to me grouped into Waiting on you, Updated since your review, You reviewed and Yours, with the picked pull request's first read, reviewers and policies on the right and Start review at the foot](images/pr-inbox-latte.png#gh-light-mode-only)
+![The pull request inbox: groups Review now, Yours, needs you, and Waiting for others, each row with the reason it stands there, and the picked pull request on the right with its first read, reviewers and policies](images/pr-inbox.png#gh-dark-mode-only)
+![The pull request inbox: groups Review now, Yours, needs you, and Waiting for others, each row with the reason it stands there, and the picked pull request on the right with its first read, reviewers and policies](images/pr-inbox-latte.png#gh-light-mode-only)
 
-- **Waiting on you.** You haven't reviewed it yet.
-- **Updated since your review.** New commits came after your vote.
-- **You reviewed.** Your vote still stands on the latest commit.
+- **Review now.** New pushes since your vote come first, then those where only your vote is missing, then the ones that
+  have waited longest, then those that ask your team.
+- **Yours, needs you.** A conflict, a failed build, comments to answer, a vote against, or no reviewers.
+- **Yours, ready to merge.** Approved, with every policy passed and no conflict.
+- **Waiting for others.** You have voted, or someone else has something to fix or a vote to cast.
+- **Your drafts.**
 
 Tab and ⇧Tab step through **Assigned to me**, **Mine** and **All active**. Move with J and K. The preview on the
 right follows, showing Claude's first read, the reviewers and the policies. Press **Start review** (↵), or
-**Review next** at the top for the first one that waits. Right-click a row, or focus it and press ⇧F10, for **Start
+**Review next** at the top for the first one in the list. Right-click a row, or focus it and press ⇧F10, for **Start
 review** on that row (**Work through comments**, with **Start review** beside it, on your own pull request). A
 right-click does not pick the row, so the preview stays on the one you picked. Esc in a review brings you back to its row, where J and K go
 on.

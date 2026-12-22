@@ -1,0 +1,117 @@
+/* DevOps (docs/design/README.md, "DevOps"; boards my-work, loading, error-first): a head, the tabs, then the page. */
+.kd-work {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+.kd-work:focus {
+  outline: none;
+}
+.kd-work-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: calc(var(--bar-h) + var(--space-2));
+  padding: 0 var(--space-4);
+  box-sizing: border-box;
+  border-bottom: var(--rule) solid var(--line);
+}
+.kd-work-title {
+  margin: 0;
+  font: 700 var(--text-md) / var(--leading-md) var(--font-ui);
+}
+.kd-work-read {
+  margin-left: auto;
+  color: var(--fg-2);
+  font: var(--text-xs) / var(--leading-xs) var(--font-mono);
+}
+.kd-work-tabs {
+  display: flex;
+  padding: 0 var(--space-3);
+  border-bottom: var(--rule) solid var(--line);
+}
+.kd-work-tabs > button {
+  padding: var(--space-2) var(--space-3);
+  border: 0;
+  border-bottom: calc(var(--rule) * 2) solid transparent;
+  background: none;
+  color: var(--fg-2);
+  font: 600 var(--text-sm) / var(--leading-sm) var(--font-ui);
+}
+.kd-work-tabs > button[aria-selected="true"] {
+  border-bottom-color: var(--accent);
+  color: var(--fg);
+}
+.kd-work-tabs > button:focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: calc(var(--focus-width) * -1);
+}
+.kd-work-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-6);
+  border-bottom: var(--rule) solid var(--line);
+  background: var(--error-surface);
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+}
+.kd-work-error > p {
+  margin: 0;
+}
+.kd-work-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  overflow-y: auto;
+}
+.kd-work-main > .kd-empty {
+  margin: auto;
+}
+.kd-work-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  max-width: calc(var(--composer) * 2);
+  padding: var(--space-4) var(--space-6) var(--space-6);
+}
+.kd-work-lead {
+  margin: 0;
+  font: 700 var(--text-lead) / var(--leading-lead) var(--font-ui);
+}
+.kd-work-note {
+  margin: 0;
+  color: var(--fg-2);
+}
+.kd-work-bones {
+  display: flex;
+  flex-direction: column;
+  padding: var(--space-half) var(--space-3);
+  border-radius: var(--radius-3);
+  background: var(--surface-raised);
+}
+.kd-work-bones > span {
+  display: flex;
+  align-items: center;
+  height: calc(var(--control-md) + var(--space-2));
+}
+.kd-work-bones > span + span {
+  border-top: var(--rule) solid var(--line);
+}
+.kd-work-bones > span::before {
+  width: 45%;
+  height: var(--space-2);
+  border-radius: var(--radius-full);
+  background: var(--surface-high);
+  content: "";
+}
+.kd-work-bones > span:nth-child(even)::before {
+  width: 35%;
+}
+@media (max-width: 959px) {
+  .kd-work-page {
+    padding: var(--space-4);
+  }
+}

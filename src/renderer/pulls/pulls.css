@@ -220,9 +220,20 @@
   gap: var(--space-1);
   margin: 0;
 }
-.kd-pulls-tag[data-group="updated"] {
-  background: var(--waiting-surface);
-  color: var(--waiting);
+/* Why the pull request stands where it does (plan PL1). The branches after it give way first. */
+.kd-pulls-reason {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--fg);
+}
+.kd-pulls-reason[data-tone="error"] {
+  color: var(--error);
+}
+.kd-pulls-reason[data-tone="success"] {
+  color: var(--success);
 }
 
 .kd-pulls-size {
@@ -239,6 +250,9 @@
   line-height: var(--leading-sm);
 }
 .kd-pulls-meta + .kd-pulls-size,
+.kd-pulls-reason + .kd-pulls-meta {
+  flex-shrink: 100;
+}
 .kd-pulls-meta + .kd-pulls-tag {
   margin-left: auto;
 }
