@@ -84,8 +84,11 @@ export function WorkBand(props: { work: Synced; now: number; onRetry: () => void
         Sign in
       </Button>
     );
+    // What is left after the title's words says which token works.
+    const why = (work.error ?? "").replace(/^Azure DevOps refused the sign-in\.?\s*/, "");
     return (
       <Band tone="error" title={title} action={signIn}>
+        {why && `${sentence(why)} `}
         {read} Nothing new is read until you sign in.
       </Band>
     );

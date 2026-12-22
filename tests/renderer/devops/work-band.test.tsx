@@ -89,6 +89,12 @@ describe("the band over what was read", () => {
     expect(onSignIn).toHaveBeenCalledOnce();
   });
 
+  it("says which token works when Azure DevOps refused this one", () => {
+    const why = "A token needs to be made for shop, with Code (Read & write).";
+    show({ error: `Azure DevOps refused the sign-in. ${why}`, signInRefused: true });
+    expect(screen.getByRole("status").textContent).toContain(`has run out. ${why} This is what was read`);
+  });
+
   it("names an organization that couldn't be read beside the ones that could", () => {
     show({}, [{ organization: "club", error: "Azure DevOps answered 503", partial: false }]);
     expect(screen.getByRole("status").textContent).toContain("club couldn't be read.");
