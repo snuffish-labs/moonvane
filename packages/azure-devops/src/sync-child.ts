@@ -124,12 +124,7 @@ export class DevOpsSync {
         return;
       }
       if (reply.type === "ready") {
-        for (const what of ALL) {
-          // Azure DevOps may have asked for a wait before the last process stopped.
-          const held = this.heldUntil - Date.now();
-          if (held > 0) this.later(what, held);
-          else void this.sync(what);
-        }
+        for (const what of ALL) this.due(what);
         return;
       }
       const at = new Date();
@@ -195,13 +190,15 @@ export class DevOpsSync {
 
   private later(what: Asked, ms: number): Date {
     clearTimeout(this.timers[what]);
-    this.timers[what] = setTimeout(() => {
-      // The other kind's answer may have asked for a longer wait meanwhile.
-      const held = this.heldUntil - Date.now();
-      if (held > 0) this.later(what, held);
-      else void this.sync(what);
-    }, ms);
+    this.timers[what] = setTimeout(() => this.due(what), ms);
     return new Date(Date.now() + ms);
+  }
+
+  /** It is time to ask for it, unless Azure DevOps has asked for a wait meanwhile, of the other kind or before a restart. */
+  private due(what: Asked): void {
+    const held = this.heldUntil - Date.now();
+    if (held > 0) this.later(what, held);
+    else void this.sync(what);
   }
 
   private reset(): void {
