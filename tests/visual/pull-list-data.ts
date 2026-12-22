@@ -247,6 +247,7 @@ export const pullList = (now: number): InboxPull[] =>
     askedAs: group === "yours" ? null : "me",
     group,
     firstRead: null,
+    comments: { open: 0, yours: { answered: 0, all: 0 } },
     toWorkThrough: group === "yours" ? 0 : null,
     ...over,
   }));

@@ -34,6 +34,7 @@ const pull = (id: number, over: Partial<InboxPull> = {}): InboxPull => ({
   group: "waiting",
   firstRead: null,
   toWorkThrough: null,
+  comments: { open: 0, yours: { answered: 0, all: 0 } },
   ...over,
 });
 const mine = (id: number, over: Partial<InboxPull> = {}) =>
