@@ -250,6 +250,7 @@ function GalleryComposer(props: { start: string; stopped?: boolean; queued?: { i
         disabled={stopped}
         oneLine={false}
         stopped={stopped}
+        errors={problem ? [problem] : []}
         queued={queued}
         onSendNow={() => undefined}
         commands={commands}
@@ -260,7 +261,6 @@ function GalleryComposer(props: { start: string; stopped?: boolean; queued?: { i
         onReplaceAttachment={(id, file) => void images.replace(id, file)}
         focusSignal={0}
       />
-      {problem && <p role="alert">{problem}</p>}
     </div>
   );
 }

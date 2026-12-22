@@ -93,6 +93,8 @@ interface ComposerProps {
   stopped: boolean;
   /** Something waits on the user over the box: it goes to one line, without its hints. */
   oneLine: boolean;
+  /** Why an image or a request didn't go through, over the box. */
+  errors: readonly string[];
   /** Messages sent while Claude works, oldest first, waiting over the box for the turn to end. */
   queued: readonly { id: string; text: string }[];
   /** Send now on a queued message: it goes into the running turn instead of after it. */
@@ -252,6 +254,11 @@ export function Composer(props: ComposerProps) {
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: dropping images is a pointer shortcut; pasting does the same from the keyboard.
     <div className="kd-composer" onDragOver={(e) => e.preventDefault()} onDrop={onDrop}>
+      {props.errors.map((error) => (
+        <p key={error} className="kd-stage-alert" role="alert">
+          {error}
+        </p>
+      ))}
       <Queued messages={props.queued} onSendNow={props.onSendNow} />
       <div
         ref={setFrame}
