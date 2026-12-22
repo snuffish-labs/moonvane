@@ -39,7 +39,7 @@ import "./home/home.css";
 import "./usage/usage.css";
 import "./session-menu/session-menu.css";
 import "./handoff/handoff.css";
-import type { Inbox, NewComment } from "@moonvane/azure-devops/protocol";
+import type { Inbox, InboxPull, NewComment } from "@moonvane/azure-devops/protocol";
 import type { PastAsk, Waiting } from "../cards.js";
 import type { PhaseNext, WrittenHandoff } from "../handoffs.js";
 import { DEFAULT_KEY_MAP, type KeyMap, type VimKeys } from "../key-map.js";
@@ -84,6 +84,7 @@ import {
   oneRowEach,
   pick,
   planRows,
+  reviewRow,
   shortPath,
   stageOf,
   workspaceRows,
@@ -96,6 +97,7 @@ const HandoffSheet = lazy(async () => ({ default: (await import("./handoff/Hando
 const HistoryView = lazy(async () => ({ default: (await import("./history/HistoryView.js")).HistoryView }));
 const Palette = lazy(async () => ({ default: (await import("./palette/Palette.js")).Palette }));
 const PullsView = lazy(async () => ({ default: (await import("./pulls/PullsView.js")).PullsView }));
+const ReviewSession = lazy(async () => ({ default: (await import("./pulls/ReviewSession.js")).ReviewSession }));
 const RenameSheet = lazy(async () => ({ default: (await import("./session-menu/RenameSheet.js")).RenameSheet }));
 const ReviewView = lazy(async () => ({ default: (await import("./review/ReviewView.js")).ReviewView }));
 const ShortcutsSheet = lazy(async () => ({ default: (await import("./shortcuts/ShortcutsSheet.js")).ShortcutsSheet }));
@@ -111,6 +113,9 @@ const reviewRevert = bridge().review.revert;
 const reviewOpen = bridge().review.open;
 const spendByDay = bridge().spendByDay;
 const appErrors = bridge().errors;
+/** What a pull request's review asks of main, in Pull requests and in a review session. */
+const { diff, iterations, pushRead, ask, lines, definitions, threads, post } = bridge().pulls;
+const pullCalls = { diff, iterations, pushRead, ask, lines, definitions, threads, post };
 
 /** What a session asked its Review tab to show, until that view has switched. */
 type AskReview = { id: string; ask: ReviewAsk } | null;
@@ -371,7 +376,8 @@ function useLastSession(selected: string | null, views: SessionViews, show: (id:
     if (selected !== null && !ownView(selected)) setLast(selected);
   }, [selected]);
   const info = views.getSnapshot().find((s) => s.info.id === last)?.info;
-  if (!info) return { folder: null, running: undefined };
+  // A review session holds a teammate's code: no project of yours, and nothing past opens in it.
+  if (!info || info.pull) return { folder: null, running: undefined };
   const open = async (message: string) => {
     views.sendChat(info.id, message);
     show(info.id);
@@ -413,20 +419,27 @@ function usePlans(ids: readonly string[]): ReadonlyMap<string, PlanView> {
 }
 
 /** The sidebar's rows: a session each, and one per plan for its phases' sessions. */
-function useRows(sessions: readonly SessionSnapshot[], now: number): SessionEntry[] {
+function useRows(
+  sessions: readonly SessionSnapshot[],
+  now: number,
+  reviews: ReadonlyMap<string, Reviewing>,
+): SessionEntry[] {
   const plans = usePlans(sessions.map((s) => s.info.id));
   return planRows(
-    sessions.map((s) => ({
-      id: s.info.id,
-      name: nameOf(s.info),
-      ring: s.ring,
-      status: s.status,
-      age: ageOf(Math.max(0, now - s.since)),
-      path: shortPath(s.info.cwd),
-      done: s.info.done === true,
-      stopped: s.info.state !== "running",
-      starting: s.starting,
-    })),
+    sessions.map((s) => {
+      const row = {
+        id: s.info.id,
+        name: nameOf(s.info),
+        ring: s.ring,
+        status: s.status,
+        age: ageOf(Math.max(0, now - s.since)),
+        path: shortPath(s.info.cwd),
+        done: s.info.done === true,
+        stopped: s.info.state !== "running",
+        starting: s.starting,
+      };
+      return s.info.pull ? reviewRow(row, s.info.pull, reviews.get(s.info.id)) : row;
+    }),
     plans,
   );
 }
@@ -712,6 +725,8 @@ function StageArea(p: {
   notice: (text: string) => void;
   /** What a tab's right-click menu does, as the sidebar rows' does. */
   menu: Pick<ComponentProps<typeof Panes>, "mac" | "vimKeys" | "actions" | "onPlace">;
+  /** The review sessions' reviews, each drawn in its session's box: here, so a click in a quiet one shows it too. */
+  children: ReactNode;
 }) {
   const { stage, session } = p;
   return (
@@ -723,6 +738,7 @@ function StageArea(p: {
       }}
     >
       <div ref={p.host} className="kd-window-stage" />
+      {p.children}
       {stage && session && (
         <Panes
           row={stage}
@@ -769,12 +785,90 @@ function runPanes(intent: PaneIntent, p: PaneActs): void {
   }
 }
 
+/** What each review session's review last said of itself, by session, while its pull request is in the inbox. */
+function useReviews(): [ReadonlyMap<string, Reviewing>, (id: string, r: Reviewing | null) => void] {
+  const [reviews, setReviews] = useState<ReadonlyMap<string, Reviewing>>(new Map());
+  const onReviewing = useCallback((id: string, r: Reviewing | null) => {
+    setReviews((now) => {
+      const next = new Map(now);
+      if (r) next.set(id, r);
+      else next.delete(id);
+      return next;
+    });
+  }, []);
+  return [reviews, onReviewing];
+}
+
+/** Whether the session shown is a review (RS2), and the review open there or in Pull requests with its words. */
+function usePullShown(
+  sessions: readonly SessionSnapshot[],
+  selected: string | null,
+  reviews: ReadonlyMap<string, Reviewing>,
+  pullOpen: Reviewing | null,
+  inbox: Inbox,
+  reviewTab: boolean,
+) {
+  const shown = sessions.find((s) => s.info.id === selected)?.info;
+  const pullShown = shown?.pull !== undefined;
+  const openReview = shown ? (reviews.get(shown.id) ?? null) : pullOpen;
+  const words = pullsWords(openReview, inbox);
+  // Until the session's review is drawn, its row's words say what it does, not the inbox's.
+  const pullWords = pullShown && !openReview ? { ...words, status: null } : words;
+  // It is itself a review, of a pull request: it has no Review tab.
+  const reviewing = reviewTab && !pullShown;
+  return { pullShown, openReview, pullWords, reviewing, review: shown ? reviewing : null };
+}
+
+/** Start review of a teammate's pull request: shows its session, and answers whether there is one. */
+async function startReview(
+  { organization, repositoryId, id }: InboxPull,
+  show: (session: string) => void,
+  notice: (text: string) => void,
+): Promise<boolean> {
+  try {
+    const session = await bridge().pulls.review({ organization, repositoryId, id });
+    if (session !== null) show(session);
+    return session !== null;
+  } catch (err) {
+    notice(`Couldn't start a session for the review of !${id}: ${errorText(err)}`);
+    return false;
+  }
+}
+
+/** Every review session's review that was shown once, each drawn in its session's box on the stage. */
+function Reviews({
+  sessions,
+  session,
+  ...rest
+}: { sessions: readonly SessionSnapshot[]; session: string | null } & Pick<
+  ComponentProps<typeof ReviewSession>,
+  "inbox" | "now" | "onReviewing" | "onBack" | "wrap"
+>) {
+  return sessions.map(
+    ({ info, reviewIn }) =>
+      info.pull &&
+      reviewIn && (
+        <Suspense key={info.id} fallback={null}>
+          <ReviewSession
+            {...pullCalls}
+            {...rest}
+            id={info.id}
+            pull={info.pull}
+            el={reviewIn}
+            shown={info.id === session}
+          />
+        </Suspense>
+      ),
+  );
+}
+
 function App({ views }: { views: SessionViews }) {
   const sessions = useSyncExternalStore(views.subscribe, views.getSnapshot);
   // An error from outside any one view (the New session sheet's folders, a first message), until the next ⌘N.
   const [notice, setNotice, messages] = useStatusMessages();
   const now = useNow();
-  const entries = useRows(sessions, now);
+  const [reviews, onReviewing] = useReviews();
+  const entries = useRows(sessions, now, reviews);
   const { rows, resizeTo } = useWorkspaceRows(entries, setNotice);
   const [selected, setShown] = useSelected(sessions, entries, setNotice);
   // Read when a session is picked, so picking stays one function while the sessions change.
@@ -800,9 +894,14 @@ function App({ views }: { views: SessionViews }) {
     bridge()
       .history.reopen(id)
       .then(setPicked, (err: unknown) => setNotice(`Couldn't reopen the session: ${errorText(err)}`));
-  const [reviewing, setReviewing] = useState(false);
-  // The teammate's pull request open in Pull requests' review, for the breadcrumb and the status bar.
+  const inbox = useInbox(setNotice);
+  const [reviewTab, setReviewing] = useState(false);
+  // The pull request open in Pull requests' review, for the breadcrumb and the status bar.
   const [pullOpen, setPullOpen] = useState<Reviewing | null>(null);
+  const pullState = usePullShown(sessions, selected, reviews, pullOpen, inbox, reviewTab);
+  const { pullShown, openReview, pullWords, reviewing, review } = pullState;
+  // The row Esc goes back to in Pull requests, from a review session.
+  const [pullRow, setPullRow] = useState<string | null>(null);
   // The session that asked for its Review tab, on This turn or at a file, until that view has switched.
   const [askReview, setAskReview] = useState<AskReview>(null);
   const askShown = useCallback(() => setAskReview(null), []);
@@ -822,7 +921,6 @@ function App({ views }: { views: SessionViews }) {
   const warnAt = useUsageWarning(setNotice);
   const vim = useVimKeys(setNotice);
   useWorkingSpinner(setNotice);
-  const inbox = useInbox(setNotice);
   const comments = useNewComments(setNotice);
   // A pull request to open, until Pull requests opens it: Needs you's in the author view on one thread, or the
   // palette's as the inbox's ↵ opens it (no thread).
@@ -999,9 +1097,9 @@ function App({ views }: { views: SessionViews }) {
       rows={rows}
       waiting={queue.waiting.length + comments.length}
       pulls={pullsCount(inbox)}
-      pullsStatus={pullsWords(pullOpen, inbox).status}
-      pullsCrumb={pullsWords(pullOpen, inbox).crumb}
-      zen={pullsWords(pullOpen, inbox).zen}
+      pullsStatus={pullWords.status}
+      pullsCrumb={pullWords.crumb}
+      zen={pullWords.zen}
       selected={selected}
       onSelect={setPicked}
       onNext={() => next()}
@@ -1013,7 +1111,7 @@ function App({ views }: { views: SessionViews }) {
       drag={drag}
       onShortcuts={() => setOverlay("shortcuts")}
       onPalette={() => setOverlay("palette")}
-      review={session === null ? null : reviewing}
+      review={review}
       onReview={setReviewing}
       onTheme={() => switchTheme(setNotice)}
       onWindowControl={(action) => controlWindow(action, setNotice)}
@@ -1039,6 +1137,7 @@ function App({ views }: { views: SessionViews }) {
           <SessionMenu
             mac={mac}
             settings={shown.settings}
+            review={pullShown}
             current={shown.usage.model}
             context={shown.usage.context}
             live={shown.info.state === "running" && shown.connected}
@@ -1082,14 +1181,9 @@ function App({ views }: { views: SessionViews }) {
             inbox={inbox}
             now={now}
             onSignIn={openSettings}
-            diff={bridge().pulls.diff}
-            iterations={bridge().pulls.iterations}
-            pushRead={bridge().pulls.pushRead}
-            ask={bridge().pulls.ask}
-            lines={bridge().pulls.lines}
-            definitions={bridge().pulls.definitions}
-            threads={bridge().pulls.threads}
-            post={bridge().pulls.post}
+            {...pullCalls}
+            startReview={(pull) => startReview(pull, setPicked, setNotice)}
+            row={pullRow}
             open={openPull}
             onOpened={() => setOpenPull(null)}
             onReviewing={setPullOpen}
@@ -1196,7 +1290,7 @@ function App({ views }: { views: SessionViews }) {
       <Overlays
         open={overlay}
         keys={vim.keys}
-        scope={scopeOf(selected, session, reviewing, pullOpen !== null)}
+        scope={scopeOf(selected, session, reviewing, openReview !== null)}
         onClose={() => setOverlay(null)}
         onError={setNotice}
         palette={{
@@ -1205,7 +1299,7 @@ function App({ views }: { views: SessionViews }) {
           sessions: rows.flatMap((r) => r.sessions),
           numbered: rows.map((r) => r.focus.id),
           visited,
-          session,
+          session: pullShown ? null : session,
           sessionName,
           openSurfaces: views.openSurfaces(),
           openSurface: (sessionId, surfaceId) => {
@@ -1260,7 +1354,20 @@ function App({ views }: { views: SessionViews }) {
               actions: rowActions,
               onPlace: (id, key) => onPanes(placeKey(key, id, rows, session)),
             }}
-          />
+          >
+            <Reviews
+              sessions={sessions}
+              session={session}
+              inbox={inbox}
+              now={now}
+              onReviewing={onReviewing}
+              onBack={({ organization, id }) => {
+                setPullRow(`${organization}/${id}`);
+                setPicked(PULLS);
+              }}
+              wrap={vim.listWrap}
+            />
+          </StageArea>
           <PlanSide
             plan={plan}
             open={planPane}

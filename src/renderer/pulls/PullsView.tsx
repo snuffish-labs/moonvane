@@ -502,6 +502,8 @@ export function PullsView({
   threads,
   post,
   yours,
+  startReview,
+  row = null,
   open: request,
   onOpened,
   onReviewing,
@@ -531,6 +533,13 @@ export function PullsView({
   /** What the author view of your own pull request does (plan M6). */
   yours: YoursActions;
   /**
+   * Shows a teammate's pull request's review session, starting it if it has none (RS2). False when Claude may not read
+   * its code, or the session couldn't start: the review opens in this view, as it does without this.
+   */
+  startReview?: (pull: InboxPull) => Promise<boolean>;
+  /** The row to pick as the view opens, by key: the pull request whose review Esc came back from. */
+  row?: string | null;
+  /**
    * A pull request to open from elsewhere, by key: Needs you's (YP8) in the author view on one thread, the palette's
    * (no thread) as ↵ on its row opens it. Null when none is asked.
    */
@@ -549,7 +558,7 @@ export function PullsView({
   wrap?: boolean;
 }) {
   // The row the preview shows: the one last picked, else the first.
-  const [picked, setPicked] = useState<string | null>(null);
+  const [picked, setPicked] = useState(row);
   // The pull request whose changes are open, by key, so a sync's new copy of it keeps the review open.
   const [reviewing, setReviewing] = useState<string | null>(null);
   // Your own pull request opens in the author view, unless you chose to read it as a reviewer does.
@@ -572,8 +581,12 @@ export function PullsView({
   };
   const review = (p: InboxPull) => {
     open(p);
-    setReviewing(keyOf(p));
-    setAsReviewer(!opensAuthorView(p));
+    const here = () => {
+      setReviewing(keyOf(p));
+      setAsReviewer(!opensAuthorView(p));
+    };
+    if (p.group === "yours" || !startReview) return here();
+    void startReview(p).then((inSession) => inSession || here());
   };
   const selfReview = (p: InboxPull) => {
     review(p);
@@ -582,10 +595,16 @@ export function PullsView({
   // Needs you or the palette asked for a pull request: open it, once. Needs you's opens the author view on its thread;
   // the palette's opens as ↵ on its row does, and no longer counts as new.
   const [startAt, setStartAt] = useState<number | null>(null);
+  const asked = useRef(review);
+  asked.current = review;
   useEffect(() => {
     if (request === null) return;
     const keys = inbox.state === "synced" ? inbox.pulls.map(keyOf) : [];
     const p = inbox.state === "synced" ? inbox.pulls.find((x) => keyOf(x) === request.key) : undefined;
+    if (request.thread === null && p && p.group !== "yours") {
+      asked.current(p);
+      return onOpened();
+    }
     setPicked(request.key);
     setReviewing(request.key);
     setAsReviewer(request.thread === null && p !== undefined && !opensAuthorView(p));

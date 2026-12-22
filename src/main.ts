@@ -287,7 +287,11 @@ function sessionMeta(id: string): { sessionName: string; cwd: string; claudeSess
   const info = sessions?.list().find((s) => s.id === id);
   const cwd = info?.cwd ?? "";
   return {
-    sessionName: info?.title ?? info?.task ?? (cwd ? basename(cwd) : `Session ${id}`),
+    sessionName:
+      (info?.pull && `!${info.pull.id} ${info.pull.title}`) ??
+      info?.title ??
+      info?.task ??
+      (cwd ? basename(cwd) : `Session ${id}`),
     cwd,
     claudeSession: sessions && info ? sessions.claudeSession(id) : null,
   };

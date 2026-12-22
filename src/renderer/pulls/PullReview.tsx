@@ -351,6 +351,7 @@ export function PullReview({
   readYours,
   onBack,
   openFile,
+  active = true,
   wrap = false,
 }: {
   pull: InboxPull;
@@ -384,6 +385,8 @@ export function PullReview({
   onBack: () => void;
   /** Optional override for opening a file in Antigravity (otherwise wired from configured repo checkouts). */
   openFile?: (path: string, line: number | null) => Promise<void>;
+  /** False in a review session that isn't the one shown: it takes no window keys, and no focus as it opens. */
+  active?: boolean;
   /** Settings › Vim's Wrap at the ends: ]c and the other motions go round the ends of the diffs. */
   wrap?: boolean;
 }) {
@@ -396,7 +399,7 @@ export function PullReview({
   const [viewed, setViewedNow] = useState<Viewed>(() => viewedByPull.get(key) ?? NONE);
   // Review changes unmounts the button that had focus: take it here, so Esc and V work at once.
   const root = useRef<HTMLElement>(null);
-  useEffect(() => root.current?.focus(), []);
+  useFocusOnOpen(root, active);
   const [drafts, setDraftsNow] = useState<PullDraft[]>([]);
   const [draftError, setDraftError] = useState<string | null>(null);
   const [writing, setWriteSpot] = useState<Spot | null>(null);
@@ -416,7 +419,7 @@ export function PullReview({
   // Below 960px (board F-Narrow-pr): the walkthrough and Ask Claude open over the diffs instead of beside them.
   const narrow = useNarrowReview(askClaude);
   const asked = useAskTurns();
-  const zen = useZen(key, narrow.narrow, () => refocus());
+  const zen = useZen(key, narrow.narrow, active, () => refocus());
   // Show in Files: below 960px, the thread comes forward in the sheet too.
   const showThread = (path: string, thread?: number) => {
     narrow.setSheet(thread ?? null);
@@ -434,11 +437,6 @@ export function PullReview({
   // Where the last motion landed (RX13), such as "change 3 of 9", for the status bar.
   const [landed, setLanded] = useState<string | null>(null);
   const at = pickedOr(writing, landed);
-  useEffect(
-    () => onReviewing({ id, title: pull.title, drafts: drafts.length, landed: at, zen: zen.on }),
-    [onReviewing, id, pull.title, drafts.length, at, zen.on],
-  );
-  useEffect(() => () => onReviewing(null), [onReviewing]);
   // Asked once per push: main reads a head only once, and the read shows when the inbox hands over the pull request.
   // biome-ignore lint/correctness/useExhaustiveDependencies: `head` is why it asks again.
   useEffect(() => {
@@ -516,6 +514,7 @@ export function PullReview({
   const jump = useRef<Place | null>(null);
   // ⌘P: the palette over this pull request. The file it went to stays open and drawn there, even one marked viewed.
   const goTo = useGoTo({
+    active,
     tab,
     lens,
     show: ({ path, line }) => {
@@ -668,6 +667,15 @@ export function PullReview({
   const seen = listed.filter((f) => !isGenerated(f) && isViewed(viewed, f)).length;
   // Overview counts every file in the pull request, even while Files is narrowed to one chapter.
   const totalSeen = files.filter((f) => !isGenerated(f) && isViewed(viewed, f)).length;
+  useReport(onReviewing, {
+    id,
+    title: pull.title,
+    drafts: drafts.length,
+    viewed: totalSeen,
+    all: toView(loaded, range),
+    landed: at,
+    zen: zen.on,
+  });
   // What has no line in the diff (your other drafts, Claude's other suggestions, threads on the whole pull request):
   // at the top of the diffs, so the walkthrough and the files stay where they are.
   const aboveFiles = (
@@ -737,6 +745,7 @@ export function PullReview({
       ref={root}
       className="kd-review kd-pull-review"
       aria-label={`Review !${pull.id}`}
+      data-view-focus=""
       tabIndex={-1}
       onKeyDown={motions.keys(
         peek.keys(suggestions.keys(zen.keys((e) => commentOnSelection(e, root.current, setWriting) || onTabKey(e)))),
@@ -1076,6 +1085,30 @@ const threadKeys = (mac: boolean): [string, string][] => [
   [modKey(mac, "↵", true), "finish review"],
   ["Esc", "pull requests"],
 ];
+
+/** Tells `onReviewing` what the open review says of itself, each time that changes, and null once it closes. */
+function useReport(
+  onReviewing: (r: Reviewing | null) => void,
+  r: Omit<Reviewing, "files"> & { viewed: number; all: number | null },
+): void {
+  const { id, title, drafts, viewed, all, landed, zen } = r;
+  useEffect(() => {
+    onReviewing({ id, title, drafts, files: all === null ? null : { viewed, all }, landed, zen });
+  }, [onReviewing, id, title, drafts, viewed, all, landed, zen]);
+  useEffect(() => () => onReviewing(null), [onReviewing]);
+}
+
+/** How many files there are to view, which only the whole diff says; generated files don't count. */
+const toView = (read: Loading<FileDiff[]>, range: PushRange | null) =>
+  read.state === "ready" && range === null ? read.value.filter((f) => !isGenerated(f)).length : null;
+
+/** Gives the review the focus as it opens, if the window's keys act on it; later the window moves the focus. */
+function useFocusOnOpen(root: RefObject<HTMLElement | null>, active: boolean): void {
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only as it opens.
+  useEffect(() => {
+    if (active) root.current?.focus();
+  }, []);
+}
 
 /** What a read holds, or `none` until it is read (or when it can't be). */
 const readyOr = <T,>(read: Loading<T>, none: T) => (read.state === "ready" ? read.value : none);

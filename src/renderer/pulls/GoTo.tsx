@@ -212,16 +212,19 @@ function useSymbols(on: boolean, files: readonly FileDiff[], lines: (blob: strin
  * `show` brings a place's diffs up; once Files draws them, `go` brings the place into view.
  */
 export function useGoTo(props: {
+  /** Whether this is the review the window's keys act on: a session's may be hidden, or quiet beside another. */
+  active: boolean;
   tab: ReviewTab;
   lens: "files" | "chapters";
   show: (place: Place) => void;
   go: (place: Place, keep: boolean) => void;
 }) {
-  const { tab, lens, show, go } = props;
+  const { active, tab, lens, show, go } = props;
   const [open, setOpen] = useState(false);
   const [at, setAt] = useState<string | null>(null);
   const [going, setGoing] = useState<{ place: Place; keep: boolean } | null>(null);
   useEffect(() => {
+    if (!active) return;
     const onKey = (e: globalThis.KeyboardEvent) => {
       if (windowKey(e, isMac()) !== "p" || typing(e.target)) return;
       if (e.target instanceof Element && e.target.closest('[role="dialog"]')) return;
@@ -230,7 +233,7 @@ export function useGoTo(props: {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  }, [active]);
   useEffect(() => {
     if (tab !== "files" || lens !== "files" || going === null) return;
     go(going.place, going.keep);

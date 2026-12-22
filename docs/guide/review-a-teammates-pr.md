@@ -106,6 +106,12 @@ in. Press ⇧Z or Esc to bring them back. The review stays in zen mode while Moo
 come back to it, and starts without it after a restart. In a window narrower than 960px the review is one column
 already, so ⇧Z does nothing.
 
+A teammate's review is a session of its own: it has a row in the sidebar with the files you have viewed and your drafts,
+you can place it beside another session ([Work in workspaces](work-in-workspaces.md)), and it is there again after a
+restart. Start review on the same pull request shows the same session. Claude can only read in it, so its menu has no
+Hand off, Run as phases or Back to CLI. Archive it (⌘⌫) when you are done. If Settings › Accounts has Claude read no code
+in the repository, the review opens in Pull requests instead and has no row.
+
 Your drafts stay in MoonVane until you post them, even after a restart. Nobody else sees them.
 
 The foot of the review lists the keys for what has the focus, at most six: a suggestion's A, E, X and N, a line's
