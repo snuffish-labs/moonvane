@@ -61,7 +61,7 @@ const done = (items: NearItem[]) => items.filter((i) => i.category === "finished
  * The item as it was last read, then as it is now, asked for after `wait` ms and again for a new `listRead`; `error` is
  * why the last read failed.
  */
-function useItem({ organization, id }: WorkItemKey, items: ItemsBridge, wait = 0, listRead = "") {
+export function useItem({ organization, id }: WorkItemKey, items: ItemsBridge, wait = 0, listRead = "") {
   const [known, setKnown] = useState<KnownItem | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [times, setTimes] = useState(0);
@@ -508,27 +508,11 @@ export function isOurs(e: KeyboardEvent, page: HTMLElement | null): boolean {
   return e.target === document.body || page?.contains(e.target) === true;
 }
 
-/** The item's strips and all under its head. `main` is what scrolls, for a page that takes the focus and the keys. */
-function ItemBody(
-  props: {
-    shown: ReturnType<typeof useItem>;
-    id: WorkItemKey;
-    items: ItemsBridge;
-    now: number;
-    onOpen: (item: OpenItem) => void;
-    details: boolean;
-    onDetails: () => void;
-    main?: RefObject<HTMLDivElement | null>;
-    /** Where you write to the team, on a page that takes the keys. */
-    reply?: ReactNode;
-  } & Shown,
-) {
-  const { shown, items, details, onDetails, main, history, onHistory } = props;
-  const { item, at, error, again } = shown;
-  const { organization, id } = props.id;
-  const readPicture = useCallback((src: string) => items.picture(organization, src), [items, organization]);
+/** What of the item couldn't be read, if anything. `keyed`: ⌘R reads it again here. */
+export function ReadFailed(props: { shown: ReturnType<typeof useItem>; now: number; keyed: boolean }) {
+  const { item, at, error, again } = props.shown;
   const tryAgain = (
-    <Button variant="secondary" {...(main && { kbd: modKey(mac, "R") })} onClick={again}>
+    <Button variant="secondary" {...(props.keyed && { kbd: modKey(mac, "R") })} onClick={again}>
       Try again
     </Button>
   );
@@ -549,6 +533,32 @@ function ItemBody(
           {tryAgain}
         </div>
       )}
+    </>
+  );
+}
+
+/** The item's strips and all under its head. `main` is what scrolls, for a page that takes the focus and the keys. */
+function ItemBody(
+  props: {
+    shown: ReturnType<typeof useItem>;
+    id: WorkItemKey;
+    items: ItemsBridge;
+    now: number;
+    onOpen: (item: OpenItem) => void;
+    details: boolean;
+    onDetails: () => void;
+    main?: RefObject<HTMLDivElement | null>;
+    /** Where you write to the team, on a page that takes the keys. */
+    reply?: ReactNode;
+  } & Shown,
+) {
+  const { shown, items, details, onDetails, main, history, onHistory } = props;
+  const { item, error } = shown;
+  const { organization, id } = props.id;
+  const readPicture = useCallback((src: string) => items.picture(organization, src), [items, organization]);
+  return (
+    <>
+      <ReadFailed shown={shown} now={props.now} keyed={main !== undefined} />
       <ReadPicture value={readPicture}>
         <div className="kd-item-body">
           <div ref={main} className="kd-item-main" {...(main && { tabIndex: -1, "data-view-focus": "" })}>
@@ -611,6 +621,26 @@ function Named({ item, open }: { item: WorkItemDetails | null; open: OpenItem })
   );
 }
 
+/** Why you can't write to an item, and what to do about it when something can be (board read-only). */
+export function ReadOnly({ what, onSettings }: { what: "item" | "any"; onSettings: () => void }) {
+  return (
+    <div className="kd-item-read-only" role="status">
+      <StatusRing state="idle" size={14} />
+      <p>
+        <b>You can read, not change.</b>{" "}
+        {what === "any"
+          ? "Your sign-in lacks Work Items (Read & write), so replies are off."
+          : "Your permissions in its project don't let you change this item, so replies are off."}
+      </p>
+      {what === "any" && (
+        <Button variant="secondary" onClick={onSettings}>
+          See what is missing
+        </Button>
+      )}
+    </div>
+  );
+}
+
 /** One work item (board item): what it says and where it stands, with its facts beside it. Only its reply's sheet writes. */
 export function WorkItemPage(props: {
   item: OpenItem;
@@ -663,22 +693,7 @@ export function WorkItemPage(props: {
         <Named item={item} open={props.item} />
         {item && <InDevOps item={item} />}
       </header>
-      {item?.readOnly && (
-        <div className="kd-item-read-only" role="status">
-          <StatusRing state="idle" size={14} />
-          <p>
-            <b>You can read, not change.</b>{" "}
-            {item.readOnly === "any"
-              ? "Your sign-in lacks Work Items (Read & write), so replies are off."
-              : "Your permissions in its project don't let you change this item, so replies are off."}
-          </p>
-          {item.readOnly === "any" && (
-            <Button variant="secondary" onClick={props.onSettings}>
-              See what is missing
-            </Button>
-          )}
-        </div>
-      )}
+      {item?.readOnly && <ReadOnly what={item.readOnly} onSettings={props.onSettings} />}
       <ItemBody
         {...{ shown, items, now, onOpen, details, main, history, onHistory }}
         id={props.item}
@@ -688,6 +703,8 @@ export function WorkItemPage(props: {
             <Reply
               {...props.drafting}
               {...{ item, field }}
+              id={item.id}
+              comments={"error" in item.comments ? [] : item.comments}
               comment={items.comment}
               onChanged={again}
               onLeave={() => main.current?.focus()}
@@ -720,7 +737,7 @@ export function WorkItemPage(props: {
 }
 
 /** How long a row must stay picked before its item is read, so moving through the list doesn't read every one. */
-const SETTLE_MS = 250;
+export const SETTLE_MS = 250;
 
 /** The list's picked item beside it in a wide window (board my-work at 3440px). The keys stay the list's. */
 export function WorkItemBeside(props: {

@@ -2,6 +2,7 @@
 // the sheet's Send sends it.
 
 import {
+  type ItemComment,
   type Mention,
   mentionsIn,
   type Person,
@@ -28,18 +29,27 @@ export type Drafting = {
   onLate: (why: string) => void;
 };
 
-/** Everyone the item shows, whom a comment can name. */
-function peopleOf(item: WorkItemDetails): Person[] {
-  const said = "error" in item.comments ? [] : item.comments.map((c) => c.author);
-  return [item.createdBy, item.assigned, ...said].flatMap((p) => (p?.id ? [{ id: p.id, name: p.name }] : []));
+/** Everyone the item and its discussion show, whom a comment can name. */
+function peopleOf(item: WorkItemDetails, comments: readonly ItemComment[]): Person[] {
+  return [item.createdBy, item.assigned, ...comments.map((c) => c.author)].flatMap((p) =>
+    p?.id ? [{ id: p.id, name: p.name }] : [],
+  );
 }
 
 const sendKey = (e: KeyboardEvent) => e.key === "Enter" && (e.metaKey || e.ctrlKey);
 
 export function Reply(
   props: Drafting & {
-    item: WorkItemDetails;
+    id: number;
+    /** Null until it is read, which writing to it needs. */
+    item: WorkItemDetails | null;
+    /** The discussion as it shows over the field. */
+    comments: readonly ItemComment[];
     comment: ItemsBridge["comment"];
+    /** What the empty field asks for. */
+    placeholder?: string;
+    /** Post shows before there is something to post. */
+    postShown?: boolean;
     /** The discussion has changed, or what you may do here. */
     onChanged: () => void;
     field: RefObject<HTMLTextAreaElement | null>;
@@ -47,11 +57,22 @@ export function Reply(
     onLeave: () => void;
   },
 ) {
-  const { item, draft, onDraft, onLate, comment, onChanged, field, onLeave } = props;
+  const { id, item, comments, draft, onDraft, onLate, comment, onChanged, field, onLeave, postShown = false } = props;
+  const { placeholder = "Write to the team, @ to name someone" } = props;
   const [asking, setAsking] = useState<Draft | null>(null);
+  const closed = useRef<"sent" | "unsent" | null>(null);
+  // Post may have opened the sheet, and is off once the comment is sent, so the focus can't go back to it.
+  useEffect(() => {
+    if (asking || !closed.current) return;
+    if (closed.current === "unsent") field.current?.focus();
+    if (document.activeElement !== field.current || closed.current === "sent") onLeave();
+    closed.current = null;
+  });
   const written = draft?.text ?? "";
+  const empty = written.trim() === "";
+  const off = !item || item.readOnly !== undefined;
   const ask = () => {
-    if (draft && written.trim()) setAsking(draft);
+    if (draft && !empty && !off) setAsking(draft);
   };
   const onKeyDown = (e: KeyboardEvent) => {
     // Esc and ↵ belong to an input method's suggestions while they show.
@@ -67,27 +88,34 @@ export function Reply(
         <textarea
           ref={field}
           rows={1}
-          aria-label={`Write to the team on #${item.id}`}
-          placeholder="Write to the team, @ to name someone"
+          aria-label={`Write to the team on #${id}`}
+          placeholder={placeholder}
           value={written}
-          disabled={item.readOnly !== undefined}
+          disabled={item?.readOnly !== undefined}
           onChange={(e) => {
             const text = e.target.value;
             onDraft((was) => ({ id: was?.id ?? crypto.randomUUID(), text }));
           }}
           onKeyDown={onKeyDown}
         />
-        {!written && !item.readOnly && <Kbd keys="R" />}
+        {!written && !item?.readOnly && <Kbd keys="R" />}
       </div>
-      {written.trim() !== "" && (
+      {(postShown || !empty) && (
         <div className="kd-write-actions">
-          <Button variant="primary" kbd={modKey(isMac(), "↵")} disabled={item.readOnly !== undefined} onClick={ask}>
-            Post to #{item.id}
+          <Button variant="primary" kbd={modKey(isMac(), "↵")} disabled={empty || off} onClick={ask}>
+            Post to #{id}
           </Button>
         </div>
       )}
-      {asking && (
-        <SendSheet {...{ item, onDraft, onLate, comment, onChanged }} draft={asking} onClose={() => setAsking(null)} />
+      {asking && item && (
+        <SendSheet
+          {...{ item, comments, onDraft, onLate, comment, onChanged }}
+          draft={asking}
+          onClose={(how) => {
+            closed.current = how;
+            setAsking(null);
+          }}
+        />
       )}
     </div>
   );
@@ -131,15 +159,16 @@ function Marked({ text, mentions }: { text: string; mentions: Mention[] }) {
 function SendSheet(
   props: Omit<Drafting, "draft"> & {
     item: WorkItemDetails;
+    comments: readonly ItemComment[];
     draft: Draft;
     comment: ItemsBridge["comment"];
     onChanged: () => void;
-    onClose: () => void;
+    onClose: (how: "sent" | "unsent") => void;
   },
 ) {
-  const { item, draft, onDraft, onLate, comment, onChanged, onClose } = props;
+  const { item, comments, draft, onDraft, onLate, comment, onChanged, onClose } = props;
   const text = draft.text.trim();
-  const [mentions] = useState(() => mentionsIn(text, peopleOf(item)));
+  const [mentions] = useState(() => mentionsIn(text, peopleOf(item, comments)));
   const [answer, setAnswer] = useState<Answer | null>(null);
   const [busy, setBusy] = useState(false);
   // Nothing more can come of this sheet: Send goes, and Close is left.
@@ -172,7 +201,7 @@ function SendSheet(
           // What you have written since is a comment of its own.
           onDraft((was) => (was && was.text !== draft.text ? { id: crypto.randomUUID(), text: was.text } : undefined));
           onChanged();
-          return onClose();
+          return onClose("sent");
         }
         if (sent.state === "arrived") onDraft((was) => was && { id: crypto.randomUUID(), text: was.text });
         if (sent.state !== "unsure") onChanged();
@@ -197,12 +226,12 @@ function SendSheet(
   const named = [...new Set(mentions.map((m) => `@${m.name}`))];
   const title = `Comment on #${item.id}`;
   return (
-    <Dialog open onOpenChange={(next) => !next && !busy && onClose()}>
+    <Dialog open onOpenChange={(next) => !next && !busy && onClose("unsent")}>
       <DialogBackdrop className="kd-scrim" />
-      <DialogContent className="kd-sheet kd-send" aria-label={title} onKeyDown={onKeyDown}>
+      <DialogContent finalFocus="none" className="kd-sheet kd-send" aria-label={title} onKeyDown={onKeyDown}>
         <header className="kd-sheet-bar">
           <h2 className="kd-sheet-title">{title}</h2>
-          <Button variant="quiet" kbd="Esc" disabled={busy} onClick={onClose}>
+          <Button variant="quiet" kbd="Esc" disabled={busy} onClick={() => onClose("unsent")}>
             Close
           </Button>
         </header>
@@ -237,7 +266,7 @@ function SendSheet(
         {!over && (
           <footer className="kd-sheet-actions">
             <p className="kd-sheet-note">This is everything that is sent, as you.</p>
-            <Button variant="secondary" disabled={busy} onClick={onClose}>
+            <Button variant="secondary" disabled={busy} onClick={() => onClose("unsent")}>
               Cancel
             </Button>
             <Button variant="primary" kbd={modKey(isMac(), "↵")} disabled={busy} onClick={send}>

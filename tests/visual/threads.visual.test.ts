@@ -5,6 +5,7 @@ import axe from "axe-core";
 import { type Browser, chromium } from "playwright-core";
 import { preview } from "vite";
 import { afterAll, beforeAll, expect, it } from "vitest";
+import { details } from "../renderer/devops/work-item-details.js";
 import { type BridgeData, installBridge, windowReady } from "./bridge.js";
 
 /**
@@ -211,4 +212,40 @@ it("shows the end of a long discussion, and pages through it with the focus in t
   await window.keyboard.press("PageUp");
   await expect.poll(async () => (await top())[0]).toBeLessThan(end - 100);
   await window.close();
+});
+
+it("shows a reply to the discussion that waits", async () => {
+  const items = Object.fromEntries(THREADS.map(({ id, title }) => [id, details(id, { title })]));
+  for (const colorScheme of ["dark", "light"] as const) {
+    const window = await browser.newPage({ viewport: { width: 1440, height: 900 }, colorScheme });
+    await window.addInitScript(installBridge, {
+      past: [],
+      decisions: "[]",
+      sessions: [],
+      waiting: [],
+      inbox: { state: "signed-out" },
+      work,
+      discussions: discussions(THREADS),
+      items,
+      diffs: [],
+    } satisfies BridgeData);
+    await window.goto(url);
+    await windowReady(window);
+    await window.keyboard.press("Control+Shift+d");
+    await window.getByRole("tab", { name: /^Threads/ }).click();
+    await window.keyboard.press("r");
+    await window.keyboard.type(
+      "In the customer’s. The order keeps the language they checked out in, so the email uses that and falls back to the shop’s.",
+    );
+    const post = window.getByRole("button", { name: "Post to #9012" });
+    await expect.poll(() => post.isEnabled()).toBe(true);
+    // All of it shows without scrolling to it.
+    const [button, foot] = await Promise.all([post.boundingBox(), window.locator(".kd-work-foot").boundingBox()]);
+    expect((button?.y ?? 0) + (button?.height ?? 0)).toBeLessThan(foot?.y ?? 0);
+    const mode = colorScheme === "dark" ? "mocha" : "latte";
+    await window.screenshot({ path: resolve(shots, `threads-reply-1440-${mode}.png`) });
+    await window.getByRole("button", { name: "Move the monthly payout report" }).click();
+    await window.screenshot({ path: resolve(shots, `threads-more-1440-${mode}.png`) });
+    await window.close();
+  }
 });

@@ -56,15 +56,15 @@ item again. To change anything but the discussion, press **Open in Azure DevOps*
 
 ## Reply to your team
 
-1. On an item's page, press R and write. To name someone, type `@` and their name as the page shows it, such as
+1. On an item's page or in **Threads**, press R and write. To name someone, type `@` and their name as the page shows it, such as
    `@Anna L.`. That works for the people on the item: who made it, who has it, and who wrote in its discussion.
 2. Press ⌘↵. A sheet shows the item, the comment and who gets an email. Nothing is sent yet.
 3. Press **Send** (⌘↵). The comment is posted as you.
 
-What you have written stays in the field when you leave the page, until you send it or quit MoonVane.
+What you have written stays with the item, on its page and in **Threads**, until you send it or quit MoonVane.
 
 When no answer comes, the comment may have arrived anyway. **Try again** looks for it first, so your team never gets it
-twice. When you may only read, the page says so and the field is off. If your token is why, make one with Work Items
+twice. When you may only read, MoonVane says so and the field is off. If your token is why, make one with Work Items
 (Read & write), and put it in with **Replace token** in Settings › Accounts.
 
 Press **H** to see who changed what in the item, newest first. **Show older changes** goes further back, and H hides it.
@@ -153,7 +153,8 @@ looks in descriptions and comments.
 ## When it can't be read
 
 MoonVane reads your work and your discussions every 5 minutes, and the sprint and an item's page when you open them. It
-keeps the last read of your work on your computer, with your team's current sprint and the last 50 items you opened.
+keeps the last read of your work on your computer, with your team's current sprint and the last 50 items you opened,
+or stopped on in **Threads** or beside **My work**.
 When a read fails, the last ones stay, all but your discussions also after a restart, and a band above them says why and
 when they were read:
 
