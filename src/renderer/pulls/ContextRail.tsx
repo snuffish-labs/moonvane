@@ -16,20 +16,18 @@ const checksOf = (note: string) =>
 
 const nameOf = (path: string) => path.slice(path.lastIndexOf("/") + 1);
 
-// Below this the sidebar, the tree and the rail leave the diffs too little room, so the rail starts hidden; ⌘\ still
-// shows it.
-const CRAMPED = "(max-width: 1279px)";
-
 /** The rail's state (board V-PR, plan RX11): whether ⌘\ hid it, and the file it follows, the one in view. */
-export function useRail(files: FileDiff[], narrow: boolean) {
-  const [hidden, setHidden] = useState(() => window.matchMedia(CRAMPED).matches);
+export function useRail(files: FileDiff[], room: { narrow: boolean; cramped: boolean }) {
+  // Until ⌘\ says which, it hides where the tree and the rail would leave the diffs too little room.
+  const [picked, setPicked] = useState<boolean | null>(null);
+  const hidden = picked ?? room.cramped;
   const inView = useFileInView(files);
   return {
-    toggle: () => setHidden(!hidden),
+    toggle: () => setPicked(!hidden),
     /** The file in view, whether the rail shows or not. */
     current: inView.file,
-    /** The file it follows; none while it is hidden or the window is narrow. */
-    file: hidden || narrow ? undefined : inView.file,
+    /** The file it follows; none while it is hidden or the review is narrow. */
+    file: hidden || room.narrow ? undefined : inView.file,
     whole: inView.whole,
     onRead: inView.onRead,
     onScroll: inView.onScroll,

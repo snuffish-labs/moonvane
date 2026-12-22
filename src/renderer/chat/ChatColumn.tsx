@@ -62,6 +62,7 @@ export function ChatColumn(
   const columnRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
+    columnRef.current?.setAttribute("data-opened", "");
     const id = columnRef.current?.closest<HTMLElement>("[data-session]")?.dataset.session ?? null;
     setStageSession(id);
   }, []);
@@ -76,7 +77,7 @@ export function ChatColumn(
   }, [onOpenFile, resolvedSession]);
 
   return (
-    <div ref={columnRef} className="kd-column" data-empty={isEmpty || undefined}>
+    <div ref={columnRef} className="kd-column" data-empty={isEmpty || undefined} data-waiting={oldest ? "" : undefined}>
       {handoff && (
         <HandoffBanner
           link={handoff}

@@ -30,6 +30,8 @@ export interface SessionSnapshot extends SessionStatus {
   settings: SessionSettings | null;
   /** Its view shows the starting state, so the plan strip over the view takes no clicks either. */
   starting: boolean;
+  /** A review session's box on the stage, once it was shown: the window draws the review in it (RS2). */
+  reviewIn: HTMLElement | null;
 }
 
 const same = (a: SessionSnapshot, b: SessionSnapshot) =>
@@ -319,12 +321,7 @@ export class SessionViews {
     const drawn = new Set([...at.keys(), ...(view ? [view.snap.info.id] : [])]);
     for (const id of drawn) {
       const v = this.views.get(id);
-      if (!v || v.mounted) continue;
-      if (!this.bundle) {
-        this.loadBundle();
-        break;
-      }
-      this.mount(v, host, this.bundle);
+      if (v && !v.mounted) this.mountIn(v, host);
     }
     for (const [id, v] of this.views) {
       if (!v.mounted) continue;
@@ -340,13 +337,35 @@ export class SessionViews {
     }
   }
 
-  private mount(view: View, host: HTMLElement, { mountSessionView, ChatColumn, Starting }: ViewBundle): void {
+  private mountIn(view: View, host: HTMLElement): void {
+    if (view.snap.info.pull) this.mountReview(view, host);
+    else if (this.bundle) this.mount(view, host, this.bundle);
+    else this.loadBundle();
+  }
+
+  /** A review session's view is the review, which the window draws, since it follows the inbox. */
+  private mountReview(view: View, host: HTMLElement): void {
+    const el = this.box(view, host);
+    const backToCli = () => {
+      throw new Error("A review session doesn't go back to the CLI, where it could write");
+    };
+    view.mounted = { el, visible: true, handle: { show: () => undefined, backToCli, unmount: () => undefined } };
+    view.snap = { ...view.snap, reviewIn: el };
+    this.emit();
+  }
+
+  private box(view: View, host: HTMLElement): HTMLElement {
     const el = document.createElement("div");
     el.className = "kd-window-stage";
-    const id = view.snap.info.id;
     // Which session a click landed in, so a click in a quiet pane can show it.
-    el.dataset.session = id;
+    el.dataset.session = view.snap.info.id;
     host.append(el);
+    return el;
+  }
+
+  private mount(view: View, host: HTMLElement, { mountSessionView, ChatColumn, Starting }: ViewBundle): void {
+    const el = this.box(view, host);
+    const id = view.snap.info.id;
     // One function for the view's life, so the card subscribes once, not on every render of the chat.
     const watchPhases = (fn: (done: PhaseDone | null) => void) => bridge().plan.onPhaseDone(id, fn);
     const watchWaits = (fn: (since: ReadonlyMap<string, number>) => void) =>
@@ -446,6 +465,7 @@ export class SessionViews {
         approval: null,
         settings: null,
         starting: true,
+        reviewIn: null,
       },
       unsubscribe: () => undefined,
     };
@@ -477,6 +497,7 @@ export class SessionViews {
       settings: state.settings,
       // As the view decides when to show its starting state.
       starting: !state.started && state.cards.length === 0 && !state.stopped,
+      reviewIn: view.snap.reviewIn,
     };
   }
 
