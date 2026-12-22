@@ -142,7 +142,11 @@ function createHarness(
     askPhase: vi.fn(async () => "answer"),
     past: vi.fn(async () => []),
   };
-  const inbox: { pull: InboxPull | null; synced: boolean } = { pull: null, synced: false };
+  const inbox: { pull: InboxPull | null; ended: "completed" | null; synced: boolean } = {
+    pull: null,
+    ended: null,
+    synced: false,
+  };
   const reopenReview = vi.fn(() => "6");
   const flushNeedsYou = vi.fn(async (id: string) => {
     callOrder.push(`flush:${id}`);
@@ -530,6 +534,8 @@ describe("serveSessions History channels", () => {
       { title: "!7 Take card payments", review: { where: "Pull request no longer in your inbox" } },
       { title: "!7" },
     ]);
+    h.inbox.ended = "completed";
+    expect(await h.invoke("history:list")).toMatchObject([{ review: { where: "Pull request completed" } }, {}]);
     h.inbox.pull = { id: 7, title: "Take cards", repository: "web", source: "feature/pay" } as InboxPull;
     expect(await h.invoke("history:list")).toMatchObject([
       { title: "!7 Take cards", review: { where: "web @ feature/pay" } },

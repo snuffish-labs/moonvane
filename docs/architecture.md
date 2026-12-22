@@ -143,6 +143,13 @@ pull request's worktree. The session keeps the pull request it is for. With Sett
 repository there is none, and turning it off stops the ones that run. Their worktrees stay when the pull request leaves
 the inbox, until the session is archived.
 
+After each sync `Sessions.noteEnds` asks `AzureDevOps.endOf` about every review whose pull request the inbox no longer
+has: completed, abandoned, or open and no longer asking you. A sync that couldn't read the organization, or only your
+teams, doesn't count, and neither does an answer that failed; the next sync asks again. The window archives an ended
+review once Claude is idle, since only it knows of drafts: one with drafts that never went out stays until you discard them
+(`src/renderer/pulls/ended.ts`). How it ended is kept in `pull-ends.json`, where History reads it. The next sync removes
+the worktree.
+
 A review knows Claude's first read from the start, without reading again. Once its host is ready, and again as the inbox
 changes, `Sessions.tellFirstReads` sends the read as a `context` message to each review that has no conversation yet. The
 host appends it to the conversation without asking for an answer, so it costs no turn, and its first line, the pull

@@ -5,7 +5,7 @@ import { type ReactNode, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { DEFAULT_KEY_MAP, type VimKeys } from "../src/key-map.js";
 import type { PlanView } from "../src/plans.js";
-import { OPEN_SUBAGENTS } from "../src/renderer/chat/Subagents.js";
+import { OPEN_SUBAGENTS } from "../src/renderer/chat/open-subagents.js";
 import { FolderDrop } from "../src/renderer/home/FolderDrop.js";
 import { Home } from "../src/renderer/home/Home.js";
 import { TOGGLE_ZEN } from "../src/renderer/pulls/count.js";
@@ -1654,6 +1654,13 @@ describe("a row from main's process state", () => {
     expect(rowStatus(done, { ...idle, waitingSurfaces: 1 })).toEqual({ ring: "waiting", status: "Surface" });
     expect(rowStatus(done, { ...idle, busy: true })).toEqual({ ring: "working", status: "Working" });
     expect(rowStatus({ ...done, state: "stopped" }, idle)).toEqual({ ring: "idle", status: "Stopped" });
+  });
+
+  it("says how a review's pull request ended, unless Claude is still answering", () => {
+    const over = { state: "running" as const, done: true as const, ended: "completed" as const };
+    expect(rowStatus(over, idle)).toEqual({ ring: "idle", status: "Completed · drafts not sent" });
+    expect(rowStatus({ ...over, state: "stopped" }, idle).status).toBe("Completed · drafts not sent");
+    expect(rowStatus(over, { ...idle, busy: true })).toEqual({ ring: "working", status: "Working" });
   });
 
   it("works while Claude reads a push, then needs you until you open it, whatever the session does", () => {

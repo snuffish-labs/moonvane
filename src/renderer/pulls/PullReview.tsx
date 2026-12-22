@@ -43,7 +43,7 @@ import { Avatar } from "./Avatar.js";
 import { Chapters, LensSwitch, useChapters } from "./Chapters.js";
 import { ContextRail, useChecks, useRail } from "./ContextRail.js";
 import type { Reviewing } from "./count.js";
-import { type PullDraft, readDrafts, writeDrafts } from "./drafts.js";
+import { draftsKey, type PullDraft, readDrafts, writeDrafts } from "./drafts.js";
 import { type Place, useGoTo } from "./GoTo.js";
 import { IterationsTab } from "./Iterations.js";
 import { useMotions } from "./motions.js";
@@ -87,7 +87,6 @@ const askAlone = (box: ReactNode, tab: string, lens: string, files: number, stat
 const errorText = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
 /** Pull request ids repeat across organizations and repositories, so viewed marks are kept by all three. */
-const keyOf = (p: InboxPull) => `${p.organization}/${p.repositoryId}/${p.id}`;
 // Kept while the page lives, so going back to the inbox and opening the pull request again keeps them.
 const viewedByPull = new Map<string, Viewed>();
 const NONE: Viewed = new Map();
@@ -399,7 +398,7 @@ export function PullReview({
   /** Settings › Vim's Wrap at the ends: ]c and the other motions go round the ends of the diffs. */
   wrap?: boolean;
 }) {
-  const key = keyOf(pull);
+  const key = draftsKey(pull);
   const { organization, repositoryId, id, head } = pull;
   const openInCheckout = useRepoOpener(`${organization}/${repositoryId}`, openFile);
   const [split, setSplit] = useState(false);

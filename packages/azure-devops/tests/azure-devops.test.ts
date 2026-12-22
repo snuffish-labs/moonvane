@@ -654,6 +654,65 @@ describe("Claude's reads of a pull request", () => {
     expect(d.reviewedIn(profile)).toBeNull();
   });
 
+  it("says how a pull request that left the inbox ended, only when the sync can tell, and keeps it", async () => {
+    let answer: () => Response = () => Response.json({ status: "completed" });
+    let asks: (() => Promise<Response>) | null = null;
+    const asked: string[] = [];
+    const fetcher: typeof fetch = async (url, init) => {
+      if (!/\/pullRequests\/\d+\?/.test(String(url))) return devOpsFetch(url, init);
+      asked.push(String(url));
+      return asks ? asks() : answer();
+    };
+    const { d, child, profile } = await syncedWith([pull(1)], fetcher);
+    expect(await d.endOf(keyOf(1))).toBeNull();
+    expect(asked).toEqual([]);
+    expect(await d.endOf(keyOf(9))).toBe("completed");
+    expect(asked[0]).toMatch(/^https:\/\/dev\.azure\.com\/shop\/_apis\/git\/repositories\/r1\/pullRequests\/9\?/);
+    const tree = join(profile, "pull-clones", "shop", "r1-pr-9");
+    expect(d.reviewedIn(tree)).toMatchObject({ pull: null, ended: "completed" });
+    expect(JSON.parse(readFileSync(join(profile, "pull-ends.json"), "utf8"))).toEqual({ "shop/r1/9": "completed" });
+
+    // Two that ended in one sync are both kept, and one that is open again is forgotten.
+    answer = () => Response.json({ status: "abandoned" });
+    expect(await Promise.all([d.endOf(keyOf(6)), d.endOf(keyOf(7))])).toEqual(["abandoned", "abandoned"]);
+    const kept = () => JSON.parse(readFileSync(join(profile, "pull-ends.json"), "utf8"));
+    expect(kept()).toEqual({ "shop/r1/9": "completed", "shop/r1/6": "abandoned", "shop/r1/7": "abandoned" });
+    answer = () => Response.json({ status: "active" });
+    expect(await d.endOf(keyOf(7))).toBe("left");
+    expect(kept()).toEqual({ "shop/r1/9": "completed", "shop/r1/6": "abandoned" });
+
+    // It came back to the inbox while Azure DevOps was asked.
+    let respond = (_: Response) => {};
+    asks = () => new Promise((done) => (respond = done));
+    const asking = d.endOf(keyOf(6));
+    await vi.waitFor(() => expect(asked.at(-1)).toContain("/pullRequests/6?"));
+    child.reply(synced([pull(1), pull(6)]));
+    await vi.waitFor(() => expect(d.state()).toMatchObject({ pulls: [{ id: 1 }, { id: 6 }] }));
+    respond(Response.json({ status: "active" }));
+    expect(await asking).toBeNull();
+    expect(kept()).toEqual({ "shop/r1/9": "completed" });
+
+    asks = null;
+    expect(await d.endOf(keyOf(8))).toBe("left");
+    expect(d.reviewedIn(join(profile, "pull-clones", "shop", "r1-pr-8"))).toMatchObject({ ended: null });
+    answer = () => new Response("", { status: 500 });
+    expect(await d.endOf(keyOf(8))).toBe("unsure");
+
+    // Teams that couldn't be read hide what is asked of them; an organization that failed says nothing at all.
+    answer = () => Response.json({ status: "active" });
+    const failing = async (partial: boolean) => {
+      const before = d.state();
+      child.reply({ ...synced([pull(1)]), failures: [{ organization: "shop", error: "No", partial }] });
+      await vi.waitFor(() => expect(d.state()).not.toEqual(before));
+    };
+    await failing(true);
+    expect(await d.endOf(keyOf(8))).toBe("unsure");
+    await failing(false);
+    asked.length = 0;
+    expect(await d.endOf(keyOf(8))).toBe("unsure");
+    expect(asked).toEqual([]);
+  });
+
   it("keeps the worktree a review session runs in when its pull request leaves the inbox", async () => {
     const { head } = origin();
     const pulls = [1, 2].map((id) => ({ ...pull(id), head }));

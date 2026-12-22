@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
-import type { BranchNews } from "../packages/azure-devops/src/protocol.js";
+import type { BranchNews, PullEnd } from "../packages/azure-devops/src/protocol.js";
 import { attachPoolPort } from "../packages/core/src/pool.js";
 import { markReadOnly } from "../packages/core/src/session/read-only-mark.js";
 import { runSession } from "../packages/core/src/session/session-host.js";
@@ -380,6 +380,17 @@ describe("a review session", () => {
       await quit();
     });
 
+    it("no longer needs you once its pull request ended", async () => {
+      const { sessions, quit, branch, pushed } = await reviewing();
+      branch.news.mockResolvedValue(news);
+      pushed("c2", "2");
+      await vi.waitFor(() => expect(sessions.list()).toMatchObject([{ push }]), { timeout: 10_000 });
+      sessions.noteEnds("3", async () => "abandoned");
+      await vi.waitFor(() => expect(sessions.list()).toMatchObject([{ ended: "abandoned" }]));
+      expect(sessions.list()[0]).not.toHaveProperty("push");
+      await quit();
+    });
+
     it("takes the branch as it is while the conversation hasn't begun, with nothing said", async () => {
       const branch = branchAt("c1");
       branch.news.mockResolvedValueOnce(opened).mockResolvedValueOnce({ ...opened, head: "c2" });
@@ -464,6 +475,33 @@ describe("a review session", () => {
       await vi.waitFor(() => expect(told().at(-1)).toEqual({ text: news.text, asked: false }));
       await quit();
     });
+  });
+
+  it("notes how its pull request ended, asked once per sync, until the inbox has it again", async () => {
+    const { sessions, quit } = launch();
+    const { id, ready } = sessions.review(tree, pull, async () => undefined);
+    await ready;
+    await expectReadOnlyStart(1);
+    const settled = () => new Promise((r) => setImmediate(r));
+    const endOf = vi.fn(async (): Promise<PullEnd | "unsure" | null> => "completed");
+    sessions.noteEnds("1", endOf);
+    sessions.noteEnds("1", endOf);
+    await settled();
+    expect(endOf).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ id: pull.id }));
+    expect(sessions.list()).toMatchObject([{ id, ended: "completed" }]);
+    // A sync that can't say changes nothing.
+    sessions.noteEnds("2", endOf.mockResolvedValue("unsure"));
+    await settled();
+    expect(sessions.list()).toMatchObject([{ ended: "completed" }]);
+    // An answer that comes after a later sync's counts for nothing.
+    let late = (_: PullEnd) => {};
+    sessions.noteEnds("3", () => new Promise((done) => (late = done)));
+    sessions.noteEnds("4", endOf.mockResolvedValue(null));
+    await settled();
+    late("left");
+    await settled();
+    expect(sessions.list()[0]).not.toHaveProperty("ended");
+    await quit();
   });
 
   it("goes on with a past review of its pull request from History, and shows the open one instead of a second", async () => {

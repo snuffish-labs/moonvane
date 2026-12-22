@@ -12,6 +12,7 @@ import { AGENT_STATUS } from "../session/agent-status.js";
 import type { SubagentSlot } from "../session/types.js";
 import { AgentsContext, agentMenu, agentTitle, type SessionAgents, useNow } from "./agents.js";
 import { ReplyMarkdown } from "./Markdown.js";
+import { OPEN_SUBAGENTS } from "./open-subagents.js";
 import { Mark } from "./Receipt.js";
 import { elapsed } from "./turn.js";
 import "./subagents.css";
@@ -262,9 +263,6 @@ function Panel(props: {
     </Dialog>,
   );
 }
-
-/** Space a, the leader's Subagents, asks the shown session's panel to open as ⇧⌘A does (decision 0016). */
-export const OPEN_SUBAGENTS = "kd-open-subagents";
 
 const answering = (cards: readonly Card[]) => new Set(cards.flatMap((c) => ("agent" in c && c.agent ? [c.agent] : [])));
 

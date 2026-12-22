@@ -6,7 +6,7 @@ import { Button } from "../../ui/components/Button.js";
 import { EmptyPicture } from "../../ui/components/EmptyState.js";
 import { Kbd } from "../../ui/components/Kbd.js";
 import { type RingState, StatusRing } from "../../ui/components/StatusRing.js";
-import { OPEN_SUBAGENTS } from "../chat/Subagents.js";
+import { OPEN_SUBAGENTS } from "../chat/open-subagents.js";
 import { ranked } from "../fuzzy.js";
 import {
   keyLabel,

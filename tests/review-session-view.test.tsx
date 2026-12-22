@@ -9,6 +9,8 @@ import { type ComponentProps, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { firstReadContext } from "../packages/azure-devops/src/first-read.js";
 import { pushContext } from "../packages/azure-devops/src/pull-ask.js";
+import { draftsKey, onDrafts, writeDrafts, writeSettles } from "../src/renderer/pulls/drafts.js";
+import { forget, spent, unsentOf } from "../src/renderer/pulls/ended.js";
 import { ReviewSession } from "../src/renderer/pulls/ReviewSession.js";
 import { SessionClient } from "../src/renderer/session/session-client.js";
 import { windowOf } from "./setup-ui-sdk.js";
@@ -86,6 +88,8 @@ const base = (id: number): Omit<Props, "el"> => ({
     throw new Error("Not running");
   }),
   stopped: null,
+  ended: undefined,
+  onDiscard: vi.fn(),
   onStart: vi.fn(),
   onReviewing: vi.fn(),
   onBack: vi.fn(),
@@ -202,6 +206,46 @@ describe("a review session's view", () => {
     view.rerender(<Box {...base(1)} inbox={synced([])} />);
     expect(screen.queryByDisplayValue("Why this?")).toBeNull();
     expect(screen.getByText(/^It isn't in your inbox any more/)).toBeTruthy();
+  });
+
+  it("asks before the drafts on an ended pull request go, and says how many", () => {
+    const onDiscard = vi.fn();
+    const key = draftsKey(pull(1));
+    writeDrafts(key, [{ path: "a.ts", line: 1, removed: false, text: "Why?", before: [], head: null }]);
+    writeSettles(key, [{ thread: 3, status: "fixed" }]);
+    const ended = { ...base(1), inbox: synced([]), ended: "completed" as const, onDiscard };
+    render(<Box {...ended} />);
+    expect(screen.getByText("It was completed. 2 drafts on it were never sent.")).toBeTruthy();
+    const listed = within(screen.getByRole("list", { name: "Your drafts" })).getAllByRole("listitem");
+    expect(listed.map((l) => l.textContent)).toEqual(["a.ts:1Why?", "thread 3Resolved"]);
+    fireEvent.click(screen.getByRole("button", { name: "Discard 2 drafts and archive" }));
+    expect(onDiscard).toHaveBeenCalledExactlyOnceWith("1");
+    forget(pull(1));
+    expect(unsentOf(pull(1))).toEqual([]);
+  });
+
+  it("lets a review go by itself only with nothing unsent and no answer on its way", () => {
+    const over = {
+      info: { id: "1", cwd: "/c", state: "running", startedAt: 0, pull: pull(1), ended: "left" },
+    } as const;
+    expect(spent([{ ...over, ring: "working" }])).toEqual([]);
+    expect(spent([{ ...over, ring: "idle" }])).toEqual([over.info]);
+    writeSettles(draftsKey(pull(1)), [{ thread: 3, status: "wontFix" }]);
+    expect(spent([{ ...over, ring: "idle" }])).toEqual([]);
+    const said = vi.fn();
+    const stop = onDrafts(said);
+    forget(pull(1));
+    stop();
+    expect(said).toHaveBeenCalled();
+    expect(spent([{ ...over, ring: "idle" }])).toEqual([over.info]);
+  });
+
+  it("keeps a review whose drafts can't be read, and says so", () => {
+    localStorage.setItem("kladler.pullDrafts", "{");
+    render(<Box {...base(1)} inbox={synced([])} ended="abandoned" />);
+    expect(screen.getByText("It was abandoned. Your drafts on it couldn't be read, so it stays.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /^Discard/ })).toBeNull();
+    localStorage.removeItem("kladler.pullDrafts");
   });
 
   it("says that its session stopped and why, and starts it again", async () => {

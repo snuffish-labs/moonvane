@@ -1,9 +1,11 @@
-import type { Inbox, InboxPull } from "@moonvane/azure-devops/protocol";
-import { type ComponentProps, useCallback, useRef } from "react";
+import type { Inbox, InboxPull, PullEnd } from "@moonvane/azure-devops/protocol";
+import { type ComponentProps, useCallback, useEffect, useReducer, useRef } from "react";
 import { createPortal } from "react-dom";
 import type { ReviewPull } from "../../sessions.js";
 import { Button } from "../../ui/components/Button.js";
 import type { Reviewing } from "./count.js";
+import { onDrafts } from "./drafts.js";
+import { endWords, unsentOf } from "./ended.js";
 import { PullReview, useFocusOnOpen } from "./PullReview.js";
 import { Banner } from "./PullsView.js";
 import { samePull } from "./same-pull.js";
@@ -33,9 +35,50 @@ function usePull(inbox: Inbox, pull: ReviewPull, why: string | null) {
   return last.current;
 }
 
+/** Why an ended review is still here: what of yours was never sent, and the way to let it go. */
+function Unsent({ pull, end, onDiscard }: { pull: ReviewPull; end: PullEnd; onDiscard: () => void }) {
+  const [, redraw] = useReducer((n: number) => n + 1, 0);
+  useEffect(() => onDrafts(redraw), []);
+  const unsent = unsentOf(pull);
+  if (unsent === null)
+    return <p className="kd-pulls-note">{`It ${endWords(end)}. Your drafts on it couldn't be read, so it stays.`}</p>;
+  const n = unsent.length;
+  const drafts = `${n} ${n === 1 ? "draft" : "drafts"}`;
+  return (
+    <>
+      <p className="kd-pulls-note">
+        {`It ${endWords(end)}. ${n === 0 ? "" : `${drafts} on it ${n === 1 ? "was" : "were"} never sent.`}`}
+      </p>
+      {n > 0 && (
+        <>
+          <ul className="kd-pull-unsent" aria-label="Your drafts">
+            {unsent.map((u, i) => (
+              // biome-ignore lint/suspicious/noArrayIndexKey: two drafts can say the same on one line, and none moves
+              <li key={i}>
+                <span className="kd-post-where">{u.where}</span>
+                <p>{u.said}</p>
+              </li>
+            ))}
+          </ul>
+          <Button variant="secondary" onClick={onDiscard}>
+            Discard {drafts} and archive
+          </Button>
+        </>
+      )}
+    </>
+  );
+}
+
 /** What a review session shows in place of the review while its pull request isn't in the inbox. */
-function NoReview(props: { pull: ReviewPull; why: string; shown: boolean; onBack: () => void }) {
-  const { pull, why, shown, onBack } = props;
+function NoReview(props: {
+  pull: ReviewPull;
+  why: string;
+  ended: PullEnd | undefined;
+  shown: boolean;
+  onDiscard: () => void;
+  onBack: () => void;
+}) {
+  const { pull, why, ended, shown, onDiscard, onBack } = props;
   const root = useRef<HTMLElement>(null);
   useFocusOnOpen(root, shown);
   return (
@@ -54,7 +97,7 @@ function NoReview(props: { pull: ReviewPull; why: string; shown: boolean; onBack
       <h2 className="kd-pulls-preview-title">
         !{pull.id} {pull.title}
       </h2>
-      <p className="kd-pulls-note">{why}</p>
+      {ended ? <Unsent pull={pull} end={ended} onDiscard={onDiscard} /> : <p className="kd-pulls-note">{why}</p>}
       <Button variant="secondary" kbd="Esc" onClick={onBack}>
         Pull requests
       </Button>
@@ -74,6 +117,8 @@ export function ReviewSession({
   inbox,
   shown,
   stopped,
+  ended,
+  onDiscard,
   onStart,
   onReviewing,
   onBack,
@@ -86,6 +131,10 @@ export function ReviewSession({
   shown: boolean;
   /** Why its session stopped, empty when nothing says why; null while it runs or starts. */
   stopped: string | null;
+  /** How its pull request ended, once a sync said so. */
+  ended: PullEnd | undefined;
+  /** Drop the drafts on its ended pull request, and archive it. */
+  onDiscard: (id: string) => void;
   /** Start review again, which starts the stopped session. */
   onStart: (pull: InboxPull) => void;
   /** What the review says of itself, for the session's row, the breadcrumb and the status bar. */
@@ -127,7 +176,14 @@ export function ReviewSession({
         />
       </div>
     ) : (
-      <NoReview pull={pull} why={why ?? GONE} shown={shown} onBack={back} />
+      <NoReview
+        pull={pull}
+        why={why ?? GONE}
+        ended={ended}
+        shown={shown}
+        onDiscard={() => onDiscard(id)}
+        onBack={back}
+      />
     ),
     el,
   );

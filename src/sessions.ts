@@ -3,7 +3,7 @@
 // drive it directly.
 
 import { existsSync } from "node:fs";
-import type { BranchNews, Pull, ReviewPush } from "@moonvane/azure-devops/protocol";
+import type { BranchNews, Pull, PullEnd, ReviewPush } from "@moonvane/azure-devops/protocol";
 import { type HostMsg, hostMsgOf, type MainMsg, type PermissionMode } from "@moonvane/core/protocol";
 import { isMarkedReadOnly } from "@moonvane/core/read-only";
 import type { HandoffLink } from "./handoffs.js";
@@ -65,6 +65,8 @@ export type SessionInfo = {
   push?: ReviewPush;
   /** Claude is reading a push for it now. */
   readingPush?: true;
+  /** How that pull request ended, once a sync no longer had it. */
+  ended?: PullEnd;
 };
 
 /** How a session's process starts: going on with `resume`, or from a copy of `from`, in `mode` (null: the default). */
@@ -142,6 +144,8 @@ type Entry = {
   telling: { news: BranchNews | null } | null;
   /** The sync whose branch was last asked about, so a failure waits for the next one. */
   asked: string | null;
+  /** The sync that was last asked how its pull request ended. */
+  endAsked: string | null;
   /** The commit whose failure was said, so it is said once. */
   failed: string | null;
 };
@@ -345,6 +349,7 @@ export class Sessions {
       head,
       telling: null,
       asked: null,
+      endAsked: null,
       failed: null,
     };
     this.entries.set(id, entry);
@@ -428,7 +433,7 @@ export class Sessions {
     if (news?.head !== id) return;
     entry.telling = null;
     entry.head = news.head;
-    if (news.push) {
+    if (news.push && !entry.info.ended) {
       const { done: _, ...info } = entry.info;
       entry.info = { ...info, push: news.push };
     }
@@ -502,6 +507,28 @@ export class Sessions {
     const { done: _old, push: _seen, ...info } = entry.info;
     entry.info = { ...info, ...marked(done) };
     this.changed();
+  }
+
+  /**
+   * Notes on each review how its pull request ended, as `endOf` says, once per sync (`syncedAt`). The window then
+   * archives it, or asks first when it holds drafts that never went out.
+   */
+  noteEnds(syncedAt: string, endOf: (pull: ReviewPull) => Promise<PullEnd | "unsure" | null>): void {
+    for (const entry of this.entries.values()) {
+      const { pull, id } = entry.info;
+      if (!pull || entry.endAsked === syncedAt) continue;
+      entry.endAsked = syncedAt;
+      void endOf(pull).then((end) => {
+        const { ended, ...info } = entry.info;
+        // A later sync asked again meanwhile: its answer counts.
+        if (entry.endAsked !== syncedAt || this.entries.get(id) !== entry) return;
+        if (end === "unsure" || end === (ended ?? null)) return;
+        // A push to it is no longer anything to look at.
+        const { push: _, ...over } = info;
+        entry.info = end ? { ...over, ended: end } : info;
+        this.changed();
+      });
+    }
   }
 
   /** Finish review sent the review of `pull`: its session, if it has one, is marked done until the next push. */
