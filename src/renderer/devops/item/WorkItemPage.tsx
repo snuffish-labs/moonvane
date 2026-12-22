@@ -8,7 +8,7 @@ import type {
   WorkItemPerson,
 } from "@moonvane/azure-devops/protocol";
 import { GitBranch, GitPullRequest, Paperclip } from "lucide-react";
-import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, type RefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ItemsBridge } from "../../../shared/ipc.js";
 import { Button } from "../../../ui/components/Button.js";
 import { StatusRing } from "../../../ui/components/StatusRing.js";
@@ -38,12 +38,15 @@ function Person({ person }: { person: WorkItemPerson }) {
 
 const done = (items: NearItem[]) => items.filter((i) => i.category === "finished").length;
 
-/** The item as it was last read, then as it is now; `error` is why the last read failed. */
-function useItem({ organization, id }: WorkItemKey, items: ItemsBridge) {
+/**
+ * The item as it was last read, then as it is now, asked for after `wait` ms and again for a new `listRead`; `error` is
+ * why the last read failed.
+ */
+function useItem({ organization, id }: WorkItemKey, items: ItemsBridge, wait = 0, listRead = "") {
   const [known, setKnown] = useState<KnownItem | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [times, setTimes] = useState(0);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `times` is why it reads again.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `times` and `listRead` are why it reads again.
   useEffect(() => {
     let current = true;
     const key = { organization, id };
@@ -51,11 +54,15 @@ function useItem({ organization, id }: WorkItemKey, items: ItemsBridge) {
     const failed = (err: unknown) => current && setError(errorText(err));
     // What is known never replaces what was read now, whichever answers first.
     items.known(key).then((before) => current && setKnown((read) => read ?? before), failed);
-    items.read(key).then((item) => current && setKnown({ at: new Date().toISOString(), item }), failed);
+    const reading = setTimeout(
+      () => items.read(key).then((item) => current && setKnown({ at: new Date().toISOString(), item }), failed),
+      wait,
+    );
     return () => {
       current = false;
+      clearTimeout(reading);
     };
-  }, [items, organization, id, times]);
+  }, [items, organization, id, wait, listRead, times]);
   return { item: known?.item ?? null, at: known?.at, error, again: useCallback(() => setTimes((n) => n + 1), []) };
 }
 
@@ -340,83 +347,54 @@ function isOurs(e: KeyboardEvent, page: HTMLElement | null): boolean {
   return e.target === document.body || page?.contains(e.target) === true;
 }
 
-/** One work item (board item): what it says and where it stands, with its facts beside it. Nothing here writes. */
-export function WorkItemPage(props: {
-  item: OpenItem;
-  /** Where Esc goes, as its button says. */
-  from: string;
+/** The item's strips and all under its head. `main` is what scrolls, for a page that takes the focus and the keys. */
+function ItemBody(props: {
+  shown: ReturnType<typeof useItem>;
+  id: WorkItemKey;
   items: ItemsBridge;
   now: number;
-  onBack: () => void;
   onOpen: (item: OpenItem) => void;
+  details: boolean;
+  onDetails: () => void;
+  main?: RefObject<HTMLDivElement | null>;
 }) {
-  const { items, onBack } = props;
-  const { organization, id } = props.item;
-  const { item, at, error, again } = useItem(props.item, items);
-  const [details, setDetails] = useState(false);
-  const root = useRef<HTMLElement>(null);
-  const text = useRef<HTMLDivElement>(null);
-  useEffect(() => text.current?.focus(), []);
+  const { shown, items, details, onDetails, main } = props;
+  const { item, at, error, again } = shown;
+  const { organization, id } = props.id;
   const readPicture = useCallback((src: string) => items.picture(organization, src), [items, organization]);
-  // On the window: a button that goes away once pressed, such as Try again, leaves the focus nowhere.
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (windowKey(e, mac) === "r") again();
-      else if (!isOurs(e, root.current)) return;
-      else if (e.key === "Escape") onBack();
-      else if (e.key === "d") setDetails((shown) => !shown);
-      else return;
-      e.preventDefault();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [again, onBack]);
-  const inDevOps = item && (
-    <a className="kd-button" data-variant="secondary" href={item.url} target="_blank" rel="noreferrer noopener">
-      Open in Azure DevOps ↗
-    </a>
+  const tryAgain = (
+    <Button variant="secondary" {...(main && { kbd: modKey(mac, "R") })} onClick={again}>
+      Try again
+    </Button>
   );
   return (
-    <section ref={root} className="kd-item" aria-label={`#${id}`}>
-      <header className="kd-item-head">
-        <Button variant="quiet" kbd="Esc" onClick={onBack}>
-          {props.from}
-        </Button>
-        {item && <TypeIcon type={item.type} />}
-        <h2 className="kd-item-title">{(item ?? props.item).title}</h2>
-        <span className="kd-item-mono">#{id}</span>
-        {inDevOps}
-      </header>
+    <>
       {error !== null && (
         <div className="kd-item-failed" role="alert">
           <p>
             {at && `This is the item as it was read ${when(at, props.now)}. `}Couldn't read it from Azure DevOps:{" "}
             {error}
           </p>
-          <Button variant="secondary" kbd={modKey(mac, "R")} onClick={again}>
-            Try again
-          </Button>
+          {tryAgain}
         </div>
       )}
       {item?.failed && (
         <div className="kd-item-failed" role="alert">
           <p>Couldn't read who you are here, or what its state means: {item.failed}</p>
-          <Button variant="secondary" kbd={modKey(mac, "R")} onClick={again}>
-            Try again
-          </Button>
+          {tryAgain}
         </div>
       )}
       <ReadPicture value={readPicture}>
         <div className="kd-item-body">
-          <div ref={text} className="kd-item-main" tabIndex={-1} data-view-focus="">
+          <div ref={main} className="kd-item-main" {...(main && { tabIndex: -1, "data-view-focus": "" })}>
             {!item && error === null && <p className="kd-item-note">Reading #{id}…</p>}
             {item && (
               <>
                 <div className="kd-item-fold">
                   <span>{item.state}</span>
                   <span>{item.assigned ? nameOf(item.assigned) : "Nobody"}</span>
-                  {inDevOps}
-                  <Button variant="quiet" kbd="D" aria-expanded={details} onClick={() => setDetails(!details)}>
+                  <InDevOps item={item} />
+                  <Button variant="quiet" {...(main && { kbd: "D" })} aria-expanded={details} onClick={onDetails}>
                     Details
                   </Button>
                 </div>
@@ -431,6 +409,109 @@ export function WorkItemPage(props: {
           )}
         </div>
       </ReadPicture>
+    </>
+  );
+}
+
+const InDevOps = ({ item }: { item: WorkItemDetails }) => (
+  <a className="kd-button" data-variant="secondary" href={item.url} target="_blank" rel="noreferrer noopener">
+    Open in Azure DevOps ↗
+  </a>
+);
+
+/** An item's name in a head: its type, its title and its number. */
+function Named({ item, open }: { item: WorkItemDetails | null; open: OpenItem }) {
+  return (
+    <>
+      {item && <TypeIcon type={item.type} />}
+      <h2 className="kd-item-title">{(item ?? open).title}</h2>
+      <span className="kd-item-mono">#{open.id}</span>
+    </>
+  );
+}
+
+/** One work item (board item): what it says and where it stands, with its facts beside it. Nothing here writes. */
+export function WorkItemPage(props: {
+  item: OpenItem;
+  /** Where Esc goes, as its button says. */
+  from: string;
+  items: ItemsBridge;
+  now: number;
+  onBack: () => void;
+  onOpen: (item: OpenItem) => void;
+}) {
+  const { items, now, onBack, onOpen } = props;
+  const shown = useItem(props.item, items);
+  const { item, again } = shown;
+  const [details, setDetails] = useState(false);
+  const root = useRef<HTMLElement>(null);
+  const main = useRef<HTMLDivElement>(null);
+  useEffect(() => main.current?.focus(), []);
+  // On the window: a button that goes away once pressed, such as Try again, leaves the focus nowhere.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (windowKey(e, mac) === "r") again();
+      else if (!isOurs(e, root.current)) return;
+      else if (e.key === "Escape") onBack();
+      else if (e.key === "d") setDetails((shown) => !shown);
+      else return;
+      e.preventDefault();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [again, onBack]);
+  return (
+    <section ref={root} className="kd-item" aria-label={`#${props.item.id}`}>
+      <header className="kd-item-head">
+        <Button variant="quiet" kbd="Esc" onClick={onBack}>
+          {props.from}
+        </Button>
+        <Named item={item} open={props.item} />
+        {item && <InDevOps item={item} />}
+      </header>
+      <ItemBody
+        {...{ shown, items, now, onOpen, details, main }}
+        id={props.item}
+        onDetails={() => setDetails(!details)}
+      />
+    </section>
+  );
+}
+
+/** How long a row must stay picked before its item is read, so moving through the list doesn't read every one. */
+const SETTLE_MS = 250;
+
+/** The list's picked item beside it in a wide window (board my-work at 3440px). The keys stay the list's. */
+export function WorkItemBeside(props: {
+  item: OpenItem;
+  items: ItemsBridge;
+  now: number;
+  /** When the list was read, so the item is as new as its row. */
+  listRead: string;
+  /** A click anywhere in it gives the focus back to the list. */
+  onRest: () => void;
+  /** The item takes the list's place. */
+  onFull: () => void;
+  onOpen: (item: OpenItem) => void;
+}) {
+  const { items, now, onOpen } = props;
+  const shown = useItem(props.item, items, SETTLE_MS, props.listRead);
+  const [details, setDetails] = useState(false);
+  return (
+    <section
+      className="kd-item"
+      aria-label={`#${props.item.id}`}
+      tabIndex={-1}
+      // Once the press is over, wherever it ends: focus that moves as it starts would undo the marking of text.
+      onMouseDown={() => window.addEventListener("mouseup", props.onRest, { once: true })}
+    >
+      <header className="kd-item-head">
+        <Named item={shown.item} open={props.item} />
+        <Button variant="quiet" kbd="↵" onClick={props.onFull}>
+          Open
+        </Button>
+      </header>
+      <ItemBody {...{ shown, items, now, onOpen, details }} id={props.item} onDetails={() => setDetails(!details)} />
     </section>
   );
 }

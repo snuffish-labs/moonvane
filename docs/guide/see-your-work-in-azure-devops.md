@@ -21,7 +21,8 @@ Press ⇧⌘D, or **DevOps** in the sidebar, which counts your open items. They 
 The groups go by what a state means in the team's process, so they work whatever your team calls its states. The row
 shows the state by your team's own name, the sprint and when the item last changed.
 
-Move with J and K, and press ↵ or click to open an item.
+Move with J and K, and press ↵ or click to open an item. In a window at least 2000 pixels wide,
+the item you are on also shows beside the list.
 
 ## Read an item
 

@@ -10,7 +10,7 @@ import type {
 } from "@moonvane/azure-devops/protocol";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { type ComponentProps, useState } from "react";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { DevOpsView, MyWork } from "../../../src/renderer/devops/DevOpsView.js";
 import { groupWork, headline, openSessions, sessionFor, workWords } from "../../../src/renderer/devops/groups.js";
 import type { OpenItem } from "../../../src/renderer/devops/item/WorkItemPage.js";
@@ -19,7 +19,15 @@ import { Claude } from "../../../src/renderer/devops/with-claude.js";
 import type { SessionEntry } from "../../../src/renderer/window/Window.js";
 import type { SearchBridge } from "../../../src/shared/ipc.js";
 
-afterEach(cleanup);
+/** A window at least 2000px wide, or a narrower one. */
+const wide = (is: boolean) =>
+  vi.stubGlobal("matchMedia", () => ({ matches: is, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+
+beforeEach(() => wide(false));
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 
 const NOW = Date.parse("2026-12-22T12:00:00Z");
 const DAY = 24 * 60 * 60_000;
@@ -40,7 +48,7 @@ const item = (id: number, days: number, over: Partial<WorkItemRow> = {}): WorkIt
 
 const read = (
   items: WorkItemRow[],
-  over: Partial<WorkTrouble & Pick<Extract<Work, { state: "synced" }>, "failures">> = {},
+  over: Partial<WorkTrouble & Pick<Extract<Work, { state: "synced" }>, "at" | "failures">> = {},
 ): Work =>
   ({
     state: "synced",
@@ -54,6 +62,25 @@ const read = (
     ...over,
   }) as Work;
 
+const never = () => new Promise<never>(() => {});
+
+/** What the other tabs ask for; nothing answers. */
+const OTHERS = {
+  sprint: {
+    onTeam: () => () => {},
+    read: never,
+    known: never,
+    teams: never,
+    follow: never,
+    onLooks: () => () => {},
+    look: never,
+  },
+  search: { find: never, more: never },
+  onSprint: () => {},
+  claude: { sessions: [], onStart: () => {}, onSession: () => {} },
+  onError: () => {},
+};
+
 /** The view as the window shows it, which keeps the open item. */
 function View(props: Omit<ComponentProps<typeof DevOpsView>, "open" | "onOpen" | "at" | "onAt">) {
   const [open, setOpen] = useState<readonly OpenItem[]>([]);
@@ -61,7 +88,7 @@ function View(props: Omit<ComponentProps<typeof DevOpsView>, "open" | "onOpen" |
   return <DevOpsView {...props} open={open} onOpen={setOpen} at={at} onAt={setAt} />;
 }
 
-const never = () => new Promise<never>(() => {});
+const ITEMS = { known: async () => null, read: never, start: vi.fn(), picture: vi.fn(), organizations: vi.fn() };
 
 function show(
   work: Work,
@@ -79,19 +106,10 @@ function show(
       work={work}
       now={NOW}
       items={items}
+      {...OTHERS}
       claude={claude}
-      sprint={{
-        onTeam: () => () => {},
-        read: never,
-        known: never,
-        teams: never,
-        follow: never,
-        onLooks: () => () => {},
-        look: never,
-      }}
       search={{ find, more: never }}
       onSprint={onSprint}
-      onError={() => {}}
       onReadNow={onReadNow}
       onSignIn={onSignIn}
     />,
@@ -190,6 +208,73 @@ it("goes back from an item's parent to the item, then to the list", async () => 
   fireEvent.click(screen.getByRole("button", { name: /^#1/ }));
   fireEvent.click(await screen.findByRole("button", { name: /^My work/ }));
   expect(screen.getByRole("button", { name: "Item 1" })).toBeTruthy();
+});
+
+it("shows the item last moved to beside the list in a wide window, and opens it from there", async () => {
+  wide(true);
+  const asked: number[] = [];
+  show(read([item(1, 1), item(2, 2), item(3, 3)]), (key) => {
+    asked.push(key.id);
+    return new Promise(() => {});
+  });
+  expect(screen.getByRole("region", { name: "#1" })).toBeTruthy();
+  // Moving on through the rows reads only the one it stops at.
+  fireEvent.focus(screen.getByRole("button", { name: "Item 2" }));
+  fireEvent.focus(screen.getByRole("button", { name: "Item 3" }));
+  await vi.waitFor(() => expect(asked).toEqual([3]));
+  fireEvent.click(within(screen.getByRole("region", { name: "#3" })).getByRole("button", { name: /^Open/ }));
+  expect(screen.queryByRole("button", { name: "Item 1" })).toBeNull();
+  expect(screen.getByRole("button", { name: /^My work/ })).toBeTruthy();
+});
+
+/** The view in a wide window, what it asked to read, and a way to show it a later read of the list. */
+function showBeside(work: Work) {
+  wide(true);
+  const asked: number[] = [];
+  const items = {
+    known: async () => null,
+    read: (key: WorkItemKey) => {
+      asked.push(key.id);
+      return new Promise<WorkItemDetails>(() => {});
+    },
+    start: vi.fn(),
+    picture: vi.fn(),
+    organizations: vi.fn(),
+  };
+  const view = (now: Work) => (
+    <View work={now} now={NOW} items={items} {...OTHERS} onReadNow={vi.fn()} onSignIn={vi.fn()} />
+  );
+  const { rerender } = render(view(work));
+  return { asked, later: (now: Work) => rerender(view(now)) };
+}
+
+it("reads the item beside the list again when the list was read again", async () => {
+  const { asked, later } = showBeside(read([item(1, 1)]));
+  await vi.waitFor(() => expect(asked).toEqual([1]));
+  later(read([item(1, 0, { state: "In review" })], { at: new Date(NOW).toISOString() }));
+  await vi.waitFor(() => expect(asked).toEqual([1, 1]));
+});
+
+it("keeps the item beside the list when another one comes first", () => {
+  const { later } = showBeside(read([item(1, 1), item(2, 2)]));
+  later(read([item(2, 0), item(1, 1)]));
+  expect(screen.getByRole("region", { name: "#1" })).toBeTruthy();
+});
+
+it("leaves the keys with the list when the item beside it is clicked", () => {
+  showBeside(read([item(1, 1), item(2, 2)]));
+  act(() => screen.getByRole("button", { name: "Item 2" }).focus());
+  const beside = within(screen.getByRole("region", { name: "#2" }));
+  // A press moves focus to the nearest element around it that takes it, and may end anywhere, as when text is marked.
+  for (const [pressed, ended] of [
+    [beside.getByText("Reading #2…"), document.body],
+    [beside.getByRole("button", { name: /Open/ }), beside.getByRole("button", { name: /Open/ })],
+  ] as const) {
+    fireEvent.mouseDown(pressed);
+    act(() => pressed.closest<HTMLElement>("button, [tabindex]")?.focus());
+    fireEvent.mouseUp(ended);
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Item 2" }));
+  }
 });
 
 it("says each state of its own: reading, nothing yours, no sign-in", () => {
@@ -340,7 +425,15 @@ it("counts a session that is starting, and a plan's earlier phase, as open", () 
 it("keeps the focus on a row that moves to another group as its session starts", () => {
   const view = (sessions: readonly SessionEntry[]) => (
     <Claude value={{ sessions, onStart: vi.fn(), onSession: vi.fn() }}>
-      <MyWork items={[item(1, 1), item(2, 2)]} now={NOW} picked="shop/2" onPick={vi.fn()} onOpen={vi.fn()} />
+      <MyWork
+        mine={[item(1, 1), item(2, 2)]}
+        readAt=""
+        items={ITEMS}
+        now={NOW}
+        picked="shop/2"
+        onPick={vi.fn()}
+        onOpen={vi.fn()}
+      />
     </Claude>
   );
   const { rerender } = render(view([]));

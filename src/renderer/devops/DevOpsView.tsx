@@ -2,7 +2,7 @@
 // here writes to Azure DevOps; a row opens the item's page.
 
 import type { Team, Work, WorkItemRow } from "@moonvane/azure-devops/protocol";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { ItemsBridge, SearchBridge, SprintBridge } from "../../shared/ipc.js";
 import type { Settings, SprintLook } from "../../shared/settings.js";
 import { Button } from "../../ui/components/Button.js";
@@ -13,7 +13,7 @@ import { type Column, GroupedList, ListGroup, ListRow } from "../list/ListGroup.
 import { stepTabs } from "../tabs.js";
 import { errorText } from "../window/actions.js";
 import { groupWork, headline, type SprintWords, sessionFor, sprintOf } from "./groups.js";
-import { type OpenItem, WorkItemPage } from "./item/WorkItemPage.js";
+import { type OpenItem, WorkItemBeside, WorkItemPage } from "./item/WorkItemPage.js";
 import type { DevOpsAt } from "./place.js";
 import { Reading } from "./Reading.js";
 import { AllItems, allWords, readOf } from "./search/AllItems.js";
@@ -92,26 +92,50 @@ function Fix({ refused, onReadNow, onSignIn }: Actions & { refused: boolean }) {
 }
 
 /** The row last moved to, by `keyOf`, which is kept while an item is open; and what opens a row's item. */
-type Rows = { picked: string | null; onPick: (key: string) => void; onOpen: (item: OpenItem) => void };
+type Rows = {
+  picked: string | null;
+  onPick: (key: string) => void;
+  onOpen: (...items: OpenItem[]) => void;
+  items: ItemsBridge;
+};
 
-export function MyWork(props: Rows & { items: readonly WorkItemRow[]; now: number }) {
-  const { items, now, picked, onPick, onOpen } = props;
+const WIDE = "(min-width: 2000px)";
+
+function onWide(fn: () => void): () => void {
+  const query = window.matchMedia(WIDE);
+  query.addEventListener("change", fn);
+  return () => query.removeEventListener("change", fn);
+}
+
+/** Whether the window has room for the picked item beside the list. */
+const useWide = () => useSyncExternalStore(onWide, () => window.matchMedia(WIDE).matches);
+
+const openOf = ({ organization, id, title }: WorkItemRow): OpenItem => ({ organization, id, title });
+
+export function MyWork(props: Rows & { mine: readonly WorkItemRow[]; readAt: string; now: number }) {
+  const { mine, readAt, items, now, picked, onPick, onOpen } = props;
   const { sessions } = useClaude();
   const startKey = useStartKey();
-  const groups = groupWork(items, now, sessions);
+  const wide = useWide();
+  const groups = groupWork(mine, now, sessions);
   const rows = groups.flatMap((g) => g.items);
   const shown = rows.find((i) => keyOf(i) === picked) ?? rows[0];
-  const [last] = items;
+  const shownKey = shown && keyOf(shown);
+  // Picked from the start, so a later read that puts another row first doesn't change the item beside the list.
+  useEffect(() => {
+    if (shownKey !== undefined) onPick(shownKey);
+  }, [shownKey, onPick]);
+  const split = useRef<HTMLDivElement>(null);
   // A row that moves to another group is drawn anew there, which takes the focus away.
-  const page = useRef<HTMLDivElement>(null);
   const order = groups.map((g) => `${g.title}: ${g.items.map(keyOf).join()}`).join();
   // biome-ignore lint/correctness/useExhaustiveDependencies: the order says that a row may have moved.
   useEffect(() => {
     if (document.activeElement === document.body)
-      page.current?.querySelector<HTMLElement>("[data-view-focus]")?.focus({ preventScroll: true });
+      split.current?.querySelector<HTMLElement>("[data-view-focus]")?.focus({ preventScroll: true });
   }, [order]);
-  return (
-    <div ref={page} className="kd-work-page">
+  const [last] = mine;
+  const list = (
+    <div className="kd-work-page">
       <div>
         <h2 className="kd-work-lead">{headline(groups)}</h2>
         {last && (
@@ -137,7 +161,7 @@ export function MyWork(props: Rows & { items: readonly WorkItemRow[]; now: numbe
                   number={`#${i.id}`}
                   onOpen={() => {
                     onPick(keyOf(i));
-                    onOpen({ organization: i.organization, id: i.id, title: i.title });
+                    onOpen(openOf(i));
                   }}
                   picked={i === shown}
                   onFocus={() => onPick(keyOf(i))}
@@ -154,6 +178,24 @@ export function MyWork(props: Rows & { items: readonly WorkItemRow[]; now: numbe
           </ListGroup>
         ))}
       </GroupedList>
+    </div>
+  );
+  // The list keeps its place in the tree as the window widens, so its row keeps the focus.
+  return (
+    <div ref={split} className="kd-work-split" data-wide={wide && shown !== undefined}>
+      {list}
+      {wide && shown && (
+        <WorkItemBeside
+          key={keyOf(shown)}
+          item={openOf(shown)}
+          items={items}
+          now={now}
+          listRead={readAt}
+          onRest={() => split.current?.querySelector<HTMLElement>("[data-view-focus]")?.focus({ preventScroll: true })}
+          onFull={() => onOpen(openOf(shown))}
+          onOpen={(next) => onOpen(openOf(shown), next)}
+        />
+      )}
     </div>
   );
 }
@@ -177,7 +219,7 @@ function Body({ work, now, rows, ...actions }: Actions & { work: Work; now: numb
     );
   if (work.items.length === 0 && work.failures.length === 0)
     return <EmptyState scene="calm" line="Nothing in Azure DevOps is yours right now." />;
-  return <MyWork items={work.items} now={now} {...rows} />;
+  return <MyWork mine={work.items} readAt={work.at} now={now} {...rows} />;
 }
 
 const FOOT: readonly (readonly [readonly string[], string, Tab?])[] = [
@@ -420,7 +462,7 @@ export function DevOpsView(
             <Body
               work={work}
               now={now}
-              rows={{ picked, onPick, onOpen: (next) => onOpen([next]) }}
+              rows={{ picked, onPick, items, onOpen: (...next) => onOpen(next) }}
               onReadNow={onReadNow}
               onSignIn={onSignIn}
             />

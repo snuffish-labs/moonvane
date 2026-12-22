@@ -318,7 +318,7 @@ A card for an `AskUserQuestion` in Needs you and the menu-bar panel. In the chat
 
 - A work item's own page (boards *item*, *item-bug*, *item-task* and *item-thin* of the [DevOps mockups](https://claude.ai/artifact/WgXd2CiYwLHHCsYAwRtj6G), `src/renderer/devops/item/`). A 48px head: back with its key, the type's icon, the title in `--text-md` weight 700, the number. Under it the text, and the facts in a `--item-rail` rail on `--surface-raised`.
 - A section is a caps heading (as a group's in *List in groups*), then its text at `--text-md`, or rows on a `--surface-raised` `--radius-3` tile. Your own open tasks are filled `--pick-surface`. Your picture without a photo is `--accent`, everyone else's `--fg-2`.
-- From 1800px of its own width the tasks and the discussion stand beside the text. Under 920px the rail folds behind Details (D).
+- From 1800px of its own width the tasks and the discussion stand beside the text. Under 920px the rail folds behind Details (D). In a window from 2000px, *My work* halves: the list, then the picked item with Open (↵) in its head.
 - **State ring** (`src/renderer/devops/StateRing.tsx`), 14px: what a state means, whatever a team calls it, each with its own shape. Not started is empty in `--fg-2`, in progress half and resolved three quarters filled in `--working`, done a check in `--done`, and one Azure DevOps doesn't list is dashed.
 
 ### Workspace row
