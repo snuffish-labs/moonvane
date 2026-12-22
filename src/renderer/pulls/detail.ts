@@ -76,6 +76,12 @@ function inTheWay(why: Why, pull: InboxPull): string {
   }
 }
 
+/** Claude's read on its way, in place of what it found. */
+const COMING: Record<"queued" | "reading", string> = {
+  queued: "Claude reads this after the ones before it",
+  reading: "Claude is reading this pull request",
+};
+
 /** What Claude says to read first; null before it has read it. */
 function readFirst(pull: InboxPull): string | null {
   const first = pull.firstRead?.state === "read" ? pull.firstRead.read.order[0] : undefined;
@@ -98,12 +104,24 @@ export function newsOf({ pull, group, reason }: NextPull): News {
       return { heading: "Still a draft", what, more: "Publish it in Azure DevOps when it is ready for review." };
     case "others":
       return { heading: "What it waits for", what, more: null };
-    default:
-      return {
-        heading: reason?.why === "pushed" ? "New since your review" : "Why it is yours to review",
-        what: reason?.why === "pushed" ? `${shortName(pull.author.name)} has pushed` : what,
-        more: readFirst(pull),
-      };
+    default: {
+      const read = pull.firstRead?.state;
+      const coming = read === "queued" || read === "reading" ? COMING[read] : null;
+      if (reason?.why === "pushed")
+        return {
+          heading: "New since your review",
+          what: `${shortName(pull.author.name)} has pushed`,
+          more: coming ? `${coming}.` : readFirst(pull),
+        };
+      // The row already says why it is yours, so its middle has room for this.
+      if (coming)
+        return {
+          heading: "Claude's first read",
+          what: coming,
+          more: "What it finds, how long a review takes and where to start show here.",
+        };
+      return { heading: "Why it is yours to review", what, more: readFirst(pull) };
+    }
   }
 }
 

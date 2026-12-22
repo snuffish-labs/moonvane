@@ -70,11 +70,19 @@ export const voters = (p: InboxPull) => p.reviewers.filter((r) => r.id !== p.aut
 function toReview(p: InboxPull, now: number): Place {
   const place = (rank: number, why: Why, text: string): Place => ({ group: "review", rank, reason: plain(text, why) });
   const pushed = p.group === "updated";
-  if (p.askedAs !== p.me) return place(3, "team", pushed ? "New push since your team's review" : "Asks your team");
-  if (pushed) return place(0, "pushed", "New push since your review");
+  // Started, not finished: how far you are, as PullReview counts it.
+  const read = p.viewed ? `, ${p.viewed.seen} of ${p.viewed.files} read` : "";
+  if (p.askedAs !== p.me)
+    return place(
+      3,
+      "team",
+      pushed ? (read ? `New push${read}` : "New push since your team's review") : `Asks your team${read}`,
+    );
+  if (pushed) return place(0, "pushed", read ? `New push${read}` : "New push since your review");
   const others = voters(p).filter((r) => r.id !== p.askedAs);
-  if (others.length > 0 && others.every((r) => r.vote > 0)) return place(1, "last-vote", "Only your vote is missing");
-  return place(2, "waited", waited(p.created, now));
+  if (others.length > 0 && others.every((r) => r.vote > 0))
+    return place(1, "last-vote", read ? `Your vote is left${read}` : "Only your vote is missing");
+  return place(2, "waited", `${waited(p.created, now)}${read}`);
 }
 
 /** What a teammate's pull request waits for after your vote. */

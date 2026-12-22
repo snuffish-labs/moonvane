@@ -9,17 +9,21 @@ import { type RingState, StatusRing } from "../../ui/components/StatusRing.js";
 import { Chevron, type Column, GroupedList, ListFold, ListFolds, ListGroup, ListRow } from "../list/ListGroup.js";
 import { ageOf } from "../window/sessions.js";
 import { Avatar } from "./Avatar.js";
+import { Found, ToRead } from "./FoundCells.js";
+import { toRead } from "./found.js";
 import { foldOf, leadOf } from "./lead.js";
 import { NEXT_GROUPS, type NextGroup, type NextPull, type Reason, shortName, voters } from "./next.js";
+import { ViewedRing } from "./ViewedRing.js";
 import "./pull-list.css";
 
 const COLUMNS: readonly Column[] = [
   { name: "Author", width: "80px", narrow: "var(--control-sm)", ultra: "120px", quiet: true },
-  { name: "Why", width: "minmax(0, 320px)", narrow: "minmax(0, 220px)", ultra: "300px" },
+  { name: "Why", width: "minmax(0, 204px)", narrow: "minmax(0, 220px)", ultra: "240px" },
   { name: "Repository", width: "110px", ultraOnly: true },
-  { name: "Next step", width: "96px", ultra: "120px", wideOnly: true, quiet: true },
-  { name: "Build", width: "60px", narrow: "34px" },
-  { name: "Votes", width: "96px", narrow: "52px" },
+  { name: "To read", width: "50px", ultra: "70px", wideOnly: true },
+  { name: "Claude found", width: "104px", ultra: "120px", wideOnly: true },
+  { name: "Build", width: "34px", ultra: "60px" },
+  { name: "Votes", width: "88px", narrow: "52px" },
   { name: "Age", width: "40px", numeric: true, wideOnly: true },
 ];
 
@@ -132,7 +136,9 @@ function Build({ checks }: { checks: InboxPull["checks"] }) {
   );
 }
 
-function Why({ reason, quiet }: { reason: Reason | null; quiet: boolean }) {
+/** `viewed`: you have started on it, so its ring says how far you are. */
+function Why(props: { reason: Reason | null; quiet: boolean; viewed: InboxPull["viewed"] }) {
+  const { reason, quiet, viewed } = props;
   if (!reason) return null;
   return (
     <span
@@ -141,6 +147,7 @@ function Why({ reason, quiet }: { reason: Reason | null; quiet: boolean }) {
       data-quiet={quiet || undefined}
       title={reason.text}
     >
+      {viewed && <ViewedRing {...viewed} />}
       {reason.tone === "error" && <X aria-hidden="true" />}
       {reason.tone === "success" && <Check aria-hidden="true" />}
       {reason.text}
@@ -182,8 +189,8 @@ export function PullList(props: {
   onOpen: (key: string) => void;
   /** The open row's body. */
   body: (entry: NextPull) => ReactElement;
-  /** What to do about a row next, where a button does it. */
-  step: (entry: NextPull) => ReactNode;
+  /** What to do about a row next, where a button does it; it takes the place of what Claude read. */
+  step: (entry: NextPull) => ReactElement | null;
   menu: (entry: NextPull) => readonly (readonly MenuAction[])[];
 }) {
   const { entries, toReview, now, picked, onPick, folds, onFold, room, opened, onOpen, body, step, menu } = props;
@@ -195,12 +202,21 @@ export function PullList(props: {
   const open = groups.filter((g) => !folded.includes(g));
   const cells = (entry: NextPull): ReactNode[] => {
     const { pull, group, reason } = entry;
+    const next = step(entry);
     return [
       // In a group of only your own, saying so on every row is noise.
       group === "review" || group === "others" ? <Author key="author" pull={pull} /> : undefined,
-      <Why key="why" reason={reason} quiet={folding(group)} />,
+      <Why key="why" reason={reason} quiet={folding(group)} viewed={group === "review" ? pull.viewed : undefined} />,
       pull.repository,
-      step(entry),
+      // The next step spans both columns of what Claude read (pull-list.css).
+      next ? (
+        <span key="step" className="kd-pull-step">
+          {next}
+        </span>
+      ) : (
+        <ToRead key="to-read" pull={pull} />
+      ),
+      next ? null : <Found key="found" read={pull.firstRead} />,
       <Build key="build" checks={pull.checks} />,
       <Votes key="votes" pull={pull} />,
       ageOf(Math.max(0, now - Date.parse(pull.created))),
@@ -218,6 +234,7 @@ export function PullList(props: {
             key={group}
             title={title}
             count={rows.length}
+            note={group === "review" ? toRead(rows.map((e) => e.pull)) : null}
             heads={at === 0 ? COLUMNS : null}
             icon={(group === "review" || group === "stuck") && <StatusRing state="waiting" size={12} />}
             {...(canFold(group, room.only) ? { onFold: () => onFold(group, true) } : {})}

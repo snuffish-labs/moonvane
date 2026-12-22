@@ -6,6 +6,8 @@ import { Button } from "../../ui/components/Button.js";
 import { StatusRing } from "../../ui/components/StatusRing.js";
 import { Avatar } from "./Avatar.js";
 import { newsOf, policyLines, readLine, reviewersOf, saysOf } from "./detail.js";
+import { Bars } from "./FoundCells.js";
+import { closerLook } from "./found.js";
 import { type NextPull, shortName } from "./next.js";
 import { VOTES, VoteMark } from "./PullList.js";
 import type { OnMerge } from "./ready.js";
@@ -19,7 +21,8 @@ export const opensAuthorView = (pull: InboxPull) => pull.group === "yours" && pu
 type Acts = { onReview: () => void; onSelfReview: () => void; onMerge: OnMerge };
 
 /** What it does, in a sentence, and what to do about it. `picked`: its row has the keys, so ↵ is its main button's. */
-function Says({ pull, picked, onReview, onSelfReview, onMerge }: { pull: InboxPull; picked: boolean } & Acts) {
+function Says({ entry, picked, onReview, onSelfReview, onMerge }: { entry: NextPull; picked: boolean } & Acts) {
+  const { pull, group } = entry;
   const { by, text } = saysOf(pull);
   const line = readLine(pull.firstRead);
   const failed = pull.firstRead?.state === "failed";
@@ -37,7 +40,11 @@ function Says({ pull, picked, onReview, onSelfReview, onMerge }: { pull: InboxPu
           </Button>
         )}
         <Button variant={merges ? "secondary" : "primary"} {...(picked ? { kbd: "↵" } : {})} onClick={onReview}>
-          {opensAuthorView(pull) ? "Work through comments" : "Start review"}
+          {opensAuthorView(pull)
+            ? "Work through comments"
+            : group === "review" && pull.viewed
+              ? "Go on reviewing"
+              : "Start review"}
         </Button>
         {opensAuthorView(pull) && (
           <Button variant="secondary" onClick={onSelfReview}>
@@ -53,11 +60,20 @@ function Says({ pull, picked, onReview, onSelfReview, onMerge }: { pull: InboxPu
 
 function News({ entry }: { entry: NextPull }) {
   const { heading, what, more } = newsOf(entry);
+  const look = closerLook(entry.pull.firstRead);
   return (
     <div className="kd-pull-news">
       <h3 className="kd-pulls-caps">{heading}</h3>
       <p className="kd-pull-what">{what}</p>
       {more && <p className="kd-pulls-note">{more}</p>}
+      {look && (
+        <p className="kd-pull-look">
+          <Bars kind={look.kind} />
+          <span>
+            <strong>{look.kind === "bug" ? "Likely bug:" : "Worth asking:"}</strong> {look.text}
+          </span>
+        </p>
+      )}
     </div>
   );
 }
@@ -134,7 +150,7 @@ function Facts({ pull, branch }: { pull: InboxPull; branch: boolean }) {
 export function PullBody({ entry, picked, ...acts }: { entry: NextPull; picked: boolean } & Acts) {
   return (
     <>
-      <Says pull={entry.pull} picked={picked} {...acts} />
+      <Says entry={entry} picked={picked} {...acts} />
       <News entry={entry} />
       <Facts pull={entry.pull} branch={false} />
     </>
@@ -153,7 +169,7 @@ export function PullPanel({ entry, picked, ...acts }: { entry: NextPull; picked:
         <span className="kd-list-number">!{pull.id}</span>
       </header>
       <div className="kd-pull-panel-main">
-        <Says pull={pull} picked={picked} {...acts} />
+        <Says entry={entry} picked={picked} {...acts} />
         <div className="kd-pull-panel-columns">
           <div className="kd-pull-panel-story">
             <News entry={entry} />

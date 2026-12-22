@@ -1108,7 +1108,7 @@ look.
 - ✓ **TL11.** Let Claude recommend an answer to a surface question
   ([#1106](https://github.com/snuffish-labs/moonvane/issues/1106)).
 
-- **TL12.** Mark moved, new and removed files in a surface's folder tree
+- ✓ **TL12.** Mark moved, new and removed files in a surface's folder tree
   ([#1107](https://github.com/snuffish-labs/moonvane/issues/1107)).
 
 - **TL13.** Say why a surface's table has no data ([#1108](https://github.com/snuffish-labs/moonvane/issues/1108)).
@@ -1213,7 +1213,7 @@ PL10 and PL11 (the data behind it). PL7 comes after those, and PL12 last.
 - ✓ **PL3.** Open a pull request in place in the list
   ([#1146](https://github.com/snuffish-labs/moonvane/issues/1146)).
 
-- **PL4.** Show what Claude found on each pull request row
+- ✓ **PL4.** Show what Claude found on each pull request row
   ([#1147](https://github.com/snuffish-labs/moonvane/issues/1147)).
 
 - **PL5.** Show stacks in order, and dependency updates together

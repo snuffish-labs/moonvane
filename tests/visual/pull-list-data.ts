@@ -33,7 +33,16 @@ type Row = {
   /** What the author wrote, and the work item it links. */
   about?: { description: string; item?: { id: number; title: string } };
   /** Claude's first read of a teammate's: what it does, how long a review takes, and the file to start with. */
-  read?: { lead: string; minutes: number; first: { path: string; why: string } };
+  read?: {
+    lead: string;
+    minutes: number;
+    first: { path: string; why: string };
+    /** Likely bugs, or else questions, in words; the first shows in the open row. */
+    bugs?: string[];
+    asks?: string[];
+  };
+  /** Files, lines added and lines removed. */
+  stats?: [files: number, added: number, removed: number];
   over?: Partial<InboxPull>;
 };
 
@@ -48,8 +57,9 @@ const ROWS: Row[] = [
     votes: { elif: 10, me: -5 },
     read: {
       lead: "The order history loads 20 orders at a time as you scroll, instead of every order at once.",
-      minutes: 18,
+      minutes: 6,
       first: { path: "OrderList.tsx", why: "It decides when the next page loads." },
+      asks: ["a failed page looks like the end of the list."],
     },
     about: { description: "", item: { id: 9033, title: "Order history is slow for shops with many orders" } },
     age: 2 * DAY,
@@ -66,9 +76,12 @@ const ROWS: Row[] = [
       lead: "Cards declined for a temporary reason are tried again before the order is cancelled.",
       minutes: 28,
       first: { path: "PaymentRetryWorker.ts", why: "It charges the card." },
+      bugs: ["a paid order can be charged twice.", "a cancelled order stays in the queue."],
     },
     about: { description: "", item: { id: 9012, title: "Retry declined card payments" } },
+    stats: [21, 412, 38],
     age: 2 * HOUR,
+    over: { viewed: { seen: 6, files: 21 } },
   },
   {
     id: 1471,
@@ -78,6 +91,13 @@ const ROWS: Row[] = [
     source: "al/payout-read-model",
     group: "waiting",
     votes: { me: 0, sara: 0 },
+    read: {
+      lead: "Keeps one row per merchant and month, so the payout page reads it in one query.",
+      minutes: 22,
+      first: { path: "PayoutReadModel.cs", why: "Everything else reads from it." },
+      asks: ["what fills the months before this ships?"],
+    },
+    stats: [14, 268, 12],
     age: 7 * DAY,
   },
   {
@@ -88,6 +108,12 @@ const ROWS: Row[] = [
     source: "al/payout-csv",
     group: "waiting",
     votes: { me: 0, sara: 0 },
+    read: {
+      lead: "Exports the payouts of a month as CSV.",
+      minutes: 9,
+      first: { path: "PayoutCsv.cs", why: "It writes the headers." },
+    },
+    stats: [4, 96, 4],
     age: 6 * DAY,
   },
   {
@@ -98,6 +124,13 @@ const ROWS: Row[] = [
     source: "sk/two-secrets",
     group: "waiting",
     votes: { jonas: 0, elif: 0 },
+    read: {
+      lead: "Accepts webhooks signed with either secret while they are rotated.",
+      minutes: 12,
+      first: { path: "WebhookSignature.cs", why: "It picks the secret." },
+      bugs: ["the old secret never stops working."],
+    },
+    stats: [6, 121, 30],
     age: DAY,
     over: { askedAs: "shop-team" },
   },
@@ -240,50 +273,92 @@ const ROWS: Row[] = [
   },
 ];
 
+/** The same list while Claude reads the first of them (board PL-reading), with the others in line. */
+export const readingList = (now: number): InboxPull[] =>
+  pullList(now)
+    .filter((p) => p.id !== 1466)
+    .map(({ viewed: _, ...p }) => ({
+      ...p,
+      ...(p.id === 1482
+        ? {
+            about: {
+              ...p.about,
+              description: "Cards declined for a temporary reason are tried again before the order is cancelled.",
+              workItems: "error" in p.about ? [] : p.about.workItems,
+              titlesError: null,
+            },
+          }
+        : {}),
+      firstRead: p.firstRead && { state: p.id === 1482 ? ("reading" as const) : ("queued" as const) },
+    }));
+
 /** The pull requests of the PL-* boards, as a sync at `now` hands them over. */
 export const pullList = (now: number): InboxPull[] =>
-  ROWS.map(({ id, title, by, repository, source, group, votes, age, build = "passed", about, read, over }) => ({
-    organization: "contoso",
-    project: "web",
-    projectId: "p-web",
-    repository,
-    repositoryId: `r-${repository}`,
-    id,
-    title,
-    author: { id: by, name: PEOPLE[by] },
-    created: new Date(now - age - 60_000).toISOString(),
-    draft: false,
-    source,
-    target: "main",
-    head: "abc123",
-    conflicts: false,
-    reviewers: voted(votes),
-    stats: { files: 7, added: 140, removed: 61 },
-    tags: [],
-    about: { description: about?.description ?? "", workItems: about?.item ? [about.item] : [], titlesError: null },
-    checks: {
-      build,
-      policies: { passed: build === "passed" ? 1 : 0, required: 1 },
-      list: [{ id: "Build", name: "Build", about: "build", state: build, blocking: true }],
-    },
-    url: `https://dev.azure.com/contoso/web/_git/${repository}/pullrequest/${id}`,
-    me: "me",
-    askedAs: group === "yours" ? null : "me",
-    group,
-    firstRead: read
-      ? {
-          state: "read",
-          read: {
-            summary: read.lead,
-            order: [read.first],
-            comments: [],
-            signals: { minutes: read.minutes, likelyBugs: 0, testsAdded: true },
-            chapters: null,
-            walk: null,
-          },
-        }
-      : null,
-    comments: { open: 0, yours: { answered: 0, all: 0 } },
-    toWorkThrough: group === "yours" ? 0 : null,
-    ...over,
-  }));
+  ROWS.map(
+    ({
+      id,
+      title,
+      by,
+      repository,
+      source,
+      group,
+      votes,
+      age,
+      build = "passed",
+      about,
+      read,
+      stats = [7, 140, 61],
+      over,
+    }) => ({
+      organization: "contoso",
+      project: "web",
+      projectId: "p-web",
+      repository,
+      repositoryId: `r-${repository}`,
+      id,
+      title,
+      author: { id: by, name: PEOPLE[by] },
+      created: new Date(now - age - 60_000).toISOString(),
+      draft: false,
+      source,
+      target: "main",
+      head: "abc123",
+      conflicts: false,
+      reviewers: voted(votes),
+      stats: { files: stats[0], added: stats[1], removed: stats[2] },
+      tags: [],
+      about: { description: about?.description ?? "", workItems: about?.item ? [about.item] : [], titlesError: null },
+      checks: {
+        build,
+        policies: { passed: build === "passed" ? 1 : 0, required: 1 },
+        list: [{ id: "Build", name: "Build", about: "build", state: build, blocking: true }],
+      },
+      url: `https://dev.azure.com/contoso/web/_git/${repository}/pullrequest/${id}`,
+      me: "me",
+      askedAs: group === "yours" ? null : "me",
+      group,
+      firstRead: read
+        ? {
+            state: "read",
+            read: {
+              summary: read.lead,
+              order: [read.first],
+              comments: [],
+              signals: { minutes: read.minutes, likelyBugs: read.bugs?.length ?? 0, testsAdded: true },
+              chapters: null,
+              walk: {
+                lead: read.lead,
+                steps: [
+                  ...(read.bugs ?? []).map((text) => ({ kind: "bug" as const, text })),
+                  ...(read.asks ?? []).map((text) => ({ kind: "ask" as const, text })),
+                  null,
+                ].map((remark) => ({ title: "", text: "", path: read.first.path, from: 1, to: 1, notes: [], remark })),
+              },
+            },
+          }
+        : null,
+      comments: { open: 0, yours: { answered: 0, all: 0 } },
+      toWorkThrough: group === "yours" ? 0 : null,
+      ...over,
+    }),
+  );

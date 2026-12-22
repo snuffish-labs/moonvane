@@ -16,7 +16,7 @@ import { Code } from "../../ui/components/Diff.js";
 import { copyText, ReportButton } from "../../ui/components/ReportButton.js";
 import { grammarOfFence, languageOf, type Token, useColouredText } from "../review/highlight.js";
 import { Badge } from "./Badge.js";
-import { FolderTree } from "./FolderTree.js";
+import { FolderTree, TreeMarks } from "./FolderTree.js";
 import { readFolderTree, type TreeEntry } from "./folder-tree.js";
 import { Icon } from "./Icon.js";
 import { Prose } from "./Prose.js";
@@ -645,18 +645,20 @@ type CodeProps = {
 
 const TEXT_LANGS: readonly (string | undefined)[] = [undefined, "text", "txt", "plain", "plaintext"];
 
-/** The folder listing a plain `code` block holds, or null for any other block. */
+/** The folder listing a `code` block holds, when it is plain or says it is one; null for any other block. */
 function useFolderTree(node: DslNode, scope: EvalScope, streaming?: boolean) {
-  const plain =
-    node.kind === "code" && !strOf(node.props.file, scope) && TEXT_LANGS.includes(strOf(node.props.lang, scope));
-  const body = plain ? bodyOf(node, scope).replace(/\n$/, "") : null;
+  const lang = strOf(node.props.lang, scope);
+  const said = lang === "tree";
+  const mayBe = node.kind === "code" && !strOf(node.props.file, scope) && (said || TEXT_LANGS.includes(lang));
+  const body = mayBe ? bodyOf(node, scope).replace(/\n$/, "") : null;
   const entries = useMemo(() => {
     if (body === null) return null;
     // Half of a line may not read as one yet, and the tree must not turn into code until it does.
     return (
-      readFolderTree(body) ?? (streaming ? readFolderTree(body.slice(0, Math.max(0, body.lastIndexOf("\n")))) : null)
+      readFolderTree(body, said) ??
+      (streaming ? readFolderTree(body.slice(0, Math.max(0, body.lastIndexOf("\n"))), said) : null)
     );
-  }, [body, streaming]);
+  }, [body, said, streaming]);
   return body !== null && entries ? { body, entries } : null;
 }
 
@@ -675,6 +677,7 @@ function FolderTreeBlock({
     <div className="kd-surf-code kd-surf-tree-block" data-kind={node.kind} {...attrs}>
       {!ctx.mockup && <CodeTools body={tree.body} wrap={null} />}
       {headerPin}
+      <TreeMarks entries={tree.entries} />
       <FolderTree
         entries={tree.entries}
         isCommented={(line) => Boolean(noteOn(line))}

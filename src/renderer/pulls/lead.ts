@@ -2,6 +2,7 @@
 
 import type { InboxPull } from "@moonvane/azure-devops/protocol";
 import { ageOf } from "../window/sessions.js";
+import { inTime, minutesOf } from "./found.js";
 import { type NextPull, shortName, type Why } from "./next.js";
 
 const NUMBERS = ["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten"];
@@ -32,6 +33,17 @@ function whyFirst({ pull, reason }: NextPull): string {
   if (reason?.why === "last-vote") return "Your vote is the only one missing.";
   if (reason?.why === "team") return "It asks your team.";
   return reason?.text.startsWith("Waited") ? `It has w${reason.text.slice(1)}.` : "It was just opened.";
+}
+
+/** What Claude has of the first one: how long it takes, or how far the reading is; null when nobody asked it. */
+function readFirst(review: NextPull[]): string | null {
+  const [first] = review;
+  if (!first) return null;
+  const minutes = minutesOf(first.pull);
+  if (minutes !== null) return `About ${inTime(minutes)} to read.`;
+  if (first.pull.firstRead?.state !== "reading") return null;
+  const queued = review.filter((e) => e.pull.firstRead?.state === "queued").length;
+  return `Claude is reading it now${queued === 0 ? "" : `, and has ${queued} more in line`}.`;
 }
 
 /** What stops your own, in the order the rules look for it. */
@@ -83,7 +95,7 @@ export function leadOf(entries: NextPull[], toReview: number): Lead {
   if (first)
     return {
       lead: sentences(nextUp(first.pull), stops && needYou(stuck, "own")),
-      sub: sentences(whyFirst(first), stops ?? merge),
+      sub: sentences(whyFirst(first), readFirst(of("review")), stops ?? merge),
     };
   if (!stops) return restLead(entries, merge, toReview);
   const own = entries.filter((e) => e.pull.group === "yours").length;

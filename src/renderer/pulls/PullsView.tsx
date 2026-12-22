@@ -306,7 +306,10 @@ function InboxList(props: {
             }}
             body={(e) => <PullBody entry={e} picked={isPicked(e.pull)} {...acts(e)} />}
             // Once it is open, its body has the button.
-            step={(e) => (wide || keyOf(e.pull) !== opened) && <MergeStep onMerge={onMergeOf(e)} />}
+            step={(e) => {
+              const onMerge = onMergeOf(e);
+              return onMerge && (wide || keyOf(e.pull) !== opened) ? <MergeStep onMerge={onMerge} /> : null;
+            }}
             menu={(e) => rowMenu(e.pull, isPicked(e.pull), acts(e))}
           />
         )}

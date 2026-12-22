@@ -86,3 +86,25 @@ it("stays a tree while its last line is still being written", () => {
   rerender(<SurfaceRenderer dsl={`${written}\n"""\n}`} />);
   expect(treesOf(container)).toHaveLength(0);
 });
+
+it("says what moves, comes and goes in a listing Claude calls a tree, and counts it", async () => {
+  const writeText = vi.fn(async () => {});
+  vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
+  const listing = "  src/\n>   main.ts   entry\n+   app/\n>     quit.ts\n-   old.ts";
+  const { container } = render(
+    <SurfaceRenderer
+      data={{ listing, prose: "What moves: all of it" }}
+      dsl={`surface "t" title="T" wait=false {
+        code lang=tree value=$data.listing
+        code lang=tree value=$data.prose
+      }`}
+    />,
+  );
+  expect(container.querySelector(".kd-surf-tree-marks")?.textContent).toBe("2 moved1 new1 removed");
+  const rows = [...container.querySelectorAll(".kd-surf-tree-row")].map((row) => row.textContent);
+  expect(rows).toEqual(["src/", "main.tsMovedentry", "app/New", "quit.tsMoved", "old.tsRemoved"]);
+  expect(container.querySelectorAll("pre")).toHaveLength(1);
+  fireEvent.click(screen.getAllByRole("button", { name: "Copy" })[0] as HTMLElement);
+  expect(await screen.findByText("Copied.")).toBeTruthy();
+  expect(writeText).toHaveBeenCalledWith(listing);
+});

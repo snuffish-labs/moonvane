@@ -80,6 +80,17 @@ describe.each(["mocha", "latte"] as const)("folder trees in %s", (mode) => {
     await expectNoSeriousAxe(selector);
   });
 
+  it("says what happens to a file beside its name, on one line also in a 300px stage", async () => {
+    const { surf } = await at(300);
+    const row = surf.locator(".kd-surf-tree-row", { hasText: "quit.ts" });
+    const name = await row.locator(".kd-surf-tree-name").boundingBox();
+    const mark = await row.getByText("Moved").boundingBox();
+    const word = await row.getByText("quit.ts").boundingBox();
+    if (!name || !mark || !word) throw new Error("the row isn't drawn");
+    expect(mark.x).toBeGreaterThanOrEqual(word.x + word.width);
+    expect(name.height).toBeLessThan(mark.height * 1.5);
+  });
+
   it("comments on a line with the keyboard alone", async () => {
     const { surf, selector } = await at(600);
     const comment = surf.getByRole("button", { name: "Comment", exact: true });

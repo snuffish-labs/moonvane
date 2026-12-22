@@ -1487,6 +1487,22 @@ src/
   shared/        ipc cards settings
   ui/            unchanged
 """
+              card title="src/ after" {
+                code id="after" lang=tree """
+  src/
+    main/
+>     main.ts            entry
++     app/
+>       quit.ts          app life cycle
+>       log.ts           app life cycle
++     sessions/
+>       session-pool.ts
++   shared/
+>     ipc.ts             typed messages both sides import
+    renderer/            unchanged
+-   preload.cts          split in three
+"""
+              }
               card title="From the terminal" {
                 code lang=text """
 shop-web

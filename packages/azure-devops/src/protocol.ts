@@ -175,7 +175,7 @@ export type SyncReply =
       /** How long Azure DevOps asks to be left alone from now, in milliseconds. */
       wait: number;
     }
-  | { type: "discussed"; items: Discussion[]; failures: SyncFailure[]; answered: boolean; wait: number };
+  | { type: "discussed"; items: ReadDiscussion[]; failures: SyncFailure[]; answered: boolean; wait: number };
 
 /** What a state means, whatever the team calls it. Completed and Removed items aren't listed. */
 export type StateCategory = "proposed" | "inProgress" | "resolved";
@@ -230,8 +230,8 @@ type Kept<Item> =
 /** The ones changed last first. */
 export type Work = Kept<WorkItemRow>;
 
-/** A discussion on a work item that mentions you, or on an open one of yours (plan DO8). */
-export type Discussion = {
+/** A discussion on a work item that mentions you, or on an open one of yours (plan DO8), as the sync reads it. */
+export type ReadDiscussion = {
   organization: string;
   project: string;
   id: number;
@@ -247,6 +247,14 @@ export type Discussion = {
   comment: { id: number; author: WorkItemPerson; text: string; created: string };
   /** The item's page in Azure DevOps. */
   url: string;
+};
+
+export type Discussion = ReadDiscussion & {
+  /**
+   * The mention that waits for you: `new` when it was written after MoonVane first read them, which Needs you lists until you
+   * answer. Null when none waits.
+   */
+  mention: "new" | "old" | null;
 };
 
 /** The ones written in last first. */
