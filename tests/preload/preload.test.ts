@@ -394,6 +394,7 @@ describe("preload pullKey unpacking", () => {
       ["pulls:read-again", () => env.bridge.pulls.readAgain(fullPull as never)],
       ["pulls:own", () => env.bridge.pulls.own(fullPull as never)],
       ["pulls:threads", () => env.bridge.pulls.threads(fullPull as never)],
+      ["pulls:viewed", () => env.bridge.pulls.viewed(fullPull as never)],
       ["pulls:iterations", () => env.bridge.pulls.iterations(fullPull as never)],
     ];
     for (const [channel, call] of keyOnly) {
@@ -414,6 +415,12 @@ describe("preload pullKey unpacking", () => {
     const merge = { head: "a".repeat(40), squash: true, deleteBranch: true, closeTasks: false };
     void env.bridge.pulls.merge(fullPull as never, merge);
     expect(env.invokeCalls.at(-1)).toEqual({ channel: "pulls:merge", args: [{ ...key, ...merge }] });
+
+    void env.bridge.pulls.markViewed(fullPull as never, { path: "a.ts", blob: null, added: 3 } as never, true);
+    expect(env.invokeCalls.at(-1)).toEqual({
+      channel: "pulls:mark-viewed",
+      args: [{ ...key, path: "a.ts", blob: null, on: true }],
+    });
 
     const reply = { threadId: 7, body: "Done", resolve: true };
     void env.bridge.pulls.reply(fullPull as never, reply as never);

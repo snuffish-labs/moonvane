@@ -84,7 +84,8 @@ as *change 3 of 9*. At the last one they stop, unless **Wrap at the ends** is on
    pull request, and its threads. Click a use or a thread to go there. ⌘\\ hides the rail and shows it again.
    The strip at the diffs' right edge is the whole file: its changes, threads, suggestions and your drafts, with a band
    over the lines you see. Hover a mark for its name, press the strip to go there, or drag to scroll.
-3. Read each file and press V, or tick **Viewed** in its header, to mark it viewed. The header stays at the top of the
+3. Read each file and press V, or tick **Viewed** in its header, to mark it viewed. The marks
+   are still there after a restart, and a file that changed since counts as not viewed. The header stays at the top of the
    diffs while you read the file; press its name to go back to the file's top. Under it, a line names the class and
    method you are in; press one to go to where it starts. Long lines wrap at the pane's edge; W in a file, or its
    **Wrap**, unwraps it. ⌘P

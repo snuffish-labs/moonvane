@@ -185,6 +185,9 @@ const bridge: MoonVaneBridge = {
     pushRead: (pull, range) => ipcRenderer.invoke("pulls:push-read", { ...pullKey(pull), range }),
     post: (pull, comments, settles, vote) =>
       ipcRenderer.invoke("pulls:post", { ...pullKey(pull), comments, settles, vote }),
+    viewed: (pull) => ipcRenderer.invoke("pulls:viewed", pullKey(pull)),
+    markViewed: (pull, { path, blob }, on) =>
+      ipcRenderer.invoke("pulls:mark-viewed", { ...pullKey(pull), path, blob, on }),
     openFile: (repoKey, path, line) => ipcRenderer.invoke("pulls:open-file", repoKey, path, line),
     onRepoCheckouts: (fn, onError) => subscribe("pulls:repo-checkouts-changed", "pulls:repo-checkouts", fn, onError),
   },

@@ -507,6 +507,14 @@ diffs the trees the same way a session's review is diffed. Teammates' threads an
 way; the push your vote was on comes from `pull-reviews.json`. The class refuses a pull request the inbox doesn't hold,
 and every operation without a sign-in. Draft comments stay in the page's `localStorage` until Post.
 
+**Files viewed.** A file you mark viewed is kept in `pull-viewed.json` with its blob id (the package's `viewed.ts`), so a
+file that changed since counts as not viewed. The window reads the marks when it opens a review and sends each change
+(`viewed`, `markViewed`). The inbox carries how many of a pull request's files to read you have viewed (`viewed` on
+`InboxPull`), counted against its last whole diff; generated files count in neither. For a pull request you have started
+on, the class reads that diff after a sync once per head, so the count is right after a restart or a push. A pull request
+that left the inbox is forgotten, unless its organization couldn't be fully read; so are those another account's sign-in doesn't list. A broken file is set aside as
+`pull-viewed.json.corrupt` and the log says so.
+
 **Avatars.** The inbox and the threads name each person's picture by organization and descriptor, taken from the link
 Azure DevOps sends; the address itself is dropped, so the sign-in only goes to `dev.azure.com`. The window asks for a
 picture by that name (`avatar.ts`) and gets a data URL. Main keeps the pictures in memory until the sign-in changes,

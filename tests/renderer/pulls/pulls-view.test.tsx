@@ -869,6 +869,59 @@ describe("the pull request inbox", () => {
     expect(await within(bare).findByText("0 of 3 viewed")).toBeTruthy();
   });
 
+  it("keeps the files you viewed in main, a changed one as not viewed, and says when they can't be kept", async () => {
+    const markViewed = vi.fn(async () => undefined as void);
+    const prev = window.moonvane;
+    const kept = [
+      { path: "a.ts", blob: "a1" },
+      { path: "b.ts", blob: "old" },
+    ];
+    window.moonvane = {
+      pulls: { viewed: async (p: { id: number }) => (p.id === 43 ? kept : []), markViewed },
+    } as unknown as typeof window.moonvane;
+    try {
+      const file = (path: string, blob: string): FileDiff => ({ ...changed, path, blob });
+      const view = (open: { key: string; thread: null } | null) => (
+        <PullsView
+          onReviewing={() => undefined}
+          inbox={synced([pull(43, "waiting"), pull(44, "waiting")])}
+          now={NOW}
+          onSignIn={vi.fn()}
+          diff={() => Promise.resolve([file("a.ts", "a1"), file("b.ts", "b2")])}
+          iterations={noIterations}
+          yours={noYours}
+          open={open}
+          onOpened={() => undefined}
+          pushRead={() => Promise.reject(new Error("No read"))}
+          lines={noLines}
+          threads={noThreads}
+          post={noPost}
+        />
+      );
+      const { rerender } = render(view(null));
+      fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+      const review = await screen.findByRole("region", { name: "Review !43" });
+      expect(await within(review).findByText("1 of 2 viewed")).toBeTruthy();
+      const viewedBox = (path: string) =>
+        fireEvent.click(screen.getAllByRole("checkbox", { name: `Viewed ${path}` })[0] as HTMLElement);
+      viewedBox("b.ts");
+      const key = { organization: "contoso", repositoryId: "r-web-shop", id: 43 };
+      expect(markViewed).toHaveBeenLastCalledWith(key, { path: "b.ts", blob: "b2" }, true);
+      markViewed.mockRejectedValueOnce(new Error("disk full"));
+      viewedBox("a.ts");
+      expect(markViewed).toHaveBeenLastCalledWith(key, { path: "a.ts", blob: "a1" }, false);
+      expect(await screen.findByText("Couldn't keep which files you viewed: disk full")).toBeTruthy();
+      expect(within(review).getByText("1 of 2 viewed")).toBeTruthy();
+      // Another pull request with the same files, opened from the palette over this one.
+      rerender(view({ key: "contoso/44", thread: null }));
+      const other = await screen.findByRole("region", { name: "Review !44" });
+      expect(await within(other).findByText("0 of 2 viewed")).toBeTruthy();
+      expect(within(other).queryByText(/changed since/i)).toBeNull();
+    } finally {
+      window.moonvane = prev;
+    }
+  });
+
   it("keeps a chapter's minutes for its files outside a range of pushes until they are viewed", async () => {
     const file = (path: string): FileDiff => ({ ...changed, path, hunks: [] });
     const chapter = (title: string, paths: string[], minutes: number) => ({
@@ -3264,6 +3317,7 @@ describe("a pull request row's menu", () => {
     const renderPr = (checkouts: Record<string, string>) => {
       (window as unknown as { moonvane?: unknown }).moonvane = {
         pulls: {
+          viewed: async () => [],
           openFile,
           onRepoCheckouts: (fn: (map: Record<string, string>) => void) => {
             fn(checkouts);
@@ -3427,7 +3481,9 @@ describe("going to a file, symbol or line of a review with ⌘P (RX8)", () => {
 
   it("opens the gap that hides the line :n names and lands on it; Ctrl↵ keeps the palette", async () => {
     const file = Array.from({ length: 30 }, (_, i) => `line ${i + 1}`);
-    await start(() => Promise.resolve(file));
+    const review = await start(() => Promise.resolve(file));
+    // Folded, so only pay.ts has lines.
+    fireEvent.click(within(review).getAllByRole("checkbox", { name: "Viewed src/queue.ts" })[0] as HTMLElement);
     const plus = (line: number) => screen.queryByRole("button", { name: `Comment on line ${line}`, hidden: true });
     expect(plus(1)).toBeNull();
     type(":1");

@@ -168,6 +168,8 @@ describe("servePulls IPC handlers", () => {
       iterations: vi.fn(async () => []),
       readPush: vi.fn(async () => ({ summary: "ok", threads: [] })),
       post: vi.fn<() => Promise<PostOutcome>>(async () => ({ posted: 1, settled: 0, error: null, unsure: false })),
+      viewedFiles: vi.fn(() => [{ path: "src/a.ts", blob: "a1" }]),
+      markViewed: vi.fn(async () => {}),
     };
     const repoFileLink = vi.fn(() => "antigravity://file/repo/src/a.ts:10");
     const repoCheckouts = vi.fn(() => ({ "contoso/repo-1": checkoutDir }));
@@ -322,6 +324,11 @@ describe("servePulls IPC handlers", () => {
     expect(h.devOps.suggest).toHaveBeenCalledWith(VALID_PULL_KEY);
     expect(h.devOps.bringIn).toHaveBeenCalledWith(VALID_PULL_KEY);
     expect(h.devOps.iterations).toHaveBeenCalledWith(VALID_PULL_KEY);
+
+    expect(h.invoke("pulls:viewed", VALID_PULL_KEY)).toEqual([{ path: "src/a.ts", blob: "a1" }]);
+    await h.invoke("pulls:mark-viewed", { ...VALID_PULL_KEY, path: "src/a.ts", blob: "a1", on: false });
+    expect(h.devOps.markViewed).toHaveBeenCalledWith(VALID_PULL_KEY, { path: "src/a.ts", blob: "a1" }, false);
+    expect(() => h.invoke("pulls:mark-viewed", VALID_PULL_KEY)).toThrow("needs its path");
 
     await h.invoke("pulls:open-file", "contoso/repo-1", "src/a.ts", 10);
     expect(h.repoFileLink).toHaveBeenCalledWith("contoso/repo-1", "src/a.ts", 10);

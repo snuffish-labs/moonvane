@@ -12,6 +12,7 @@ import {
   rangeOf,
   readReply,
   signInOf,
+  viewedMarkOf,
 } from "@moonvane/azure-devops";
 import type { Inbox, InboxPull } from "@moonvane/azure-devops/protocol";
 import { type AnswerMsg, answerMsgOf, type SurfaceReplyMsg, surfaceReplyMsgOf } from "@moonvane/core/protocol";
@@ -61,6 +62,8 @@ const PULLS_READ_AGAIN = "pulls:read-again";
 const PULLS_ITERATIONS = "pulls:iterations";
 const PULLS_PUSH_READ = "pulls:push-read";
 const PULLS_POST = "pulls:post";
+const PULLS_VIEWED = "pulls:viewed";
+const PULLS_MARK_VIEWED = "pulls:mark-viewed";
 
 /** The Needs you queue's invoke channels (src/shared/ipc.ts's NeedsYouBridge; written in src/preload/preload.cts too). */
 const NEEDS_YOU_GET = "needs-you:get";
@@ -165,6 +168,8 @@ export interface ServePullsDeps<HandleEvent> {
     | "iterations"
     | "readPush"
     | "post"
+    | "viewedFiles"
+    | "markViewed"
   >;
   /** Shows or starts the read-only session of a pull request `devOps.review` found; its id. */
   startReview: (found: NonNullable<ReturnType<AzureDevOps["review"]>>) => string;
@@ -228,6 +233,11 @@ export function servePulls<HandleEvent>(deps: ServePullsDeps<HandleEvent>): void
   handle(PULLS_PUSH_READ, (value) => {
     const { key, range } = parsePushReadArg(value);
     return devOps.readPush(key, range);
+  });
+  handle(PULLS_VIEWED, (value) => devOps.viewedFiles(pullKeyOf(value)));
+  handle(PULLS_MARK_VIEWED, (value) => {
+    const { key, file, on } = viewedMarkOf(value);
+    return devOps.markViewed(key, file, on);
   });
   handle(PULLS_POST, async (value) => {
     const key = pullKeyOf(value);
