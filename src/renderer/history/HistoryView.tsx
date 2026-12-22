@@ -6,6 +6,7 @@ import type { HandoffBridge, HistoryBridge, PastDecision, PastScreen, PastSessio
 import { Button } from "../../ui/components/Button.js";
 import { ContextMenu, type MenuAction } from "../../ui/components/Menu.js";
 import { copyText, type Report, ReportButton } from "../../ui/components/ReportButton.js";
+import { PullIcon } from "../../ui/components/SessionRow.js";
 import { fuzzyMatches } from "../fuzzy.js";
 import { usePointerMoved } from "../in-view.js";
 import { modKey } from "../keys.js";
@@ -629,7 +630,10 @@ function RowText({ row, now }: { row: HistoryRow; now: number }) {
   return (
     <>
       <span className="kd-history-line">
-        <span className="kd-history-name">{session.title}</span>
+        <span className="kd-history-name">
+          {session.review && <PullIcon />}
+          {session.title}
+        </span>
         <span className="kd-history-meta">
           {session.review ? "Review" : folderName(session.cwd)}
           {!session.review && session.gitBranch && ` · ${session.gitBranch}`}

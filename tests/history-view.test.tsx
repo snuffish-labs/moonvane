@@ -1034,6 +1034,8 @@ describe("a row's menu", () => {
     const row = (await rowOf("!7 Take card payments")) as Element;
     expect(row.textContent).toContain("web @ feature/pay");
     expect(row.textContent).not.toMatch(/r1-pr-7|HEAD/);
+    // Its row in the sidebar starts with the pull request's icon too.
+    expect(row.querySelector(".kd-history-name > svg")).toBeTruthy();
     const search = screen.getByRole("searchbox");
     fireEvent.change(search, { target: { value: "web @" } });
     expect(await rowOf("!7 Take card payments")).toBeTruthy();

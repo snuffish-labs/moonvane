@@ -561,6 +561,13 @@
 .kd-pull-progress + .kd-finish {
   margin-left: 0;
 }
+/* Cramped, as beside another session: the title goes first. The tree's foot says how many files are viewed. */
+.kd-pull-review[data-room="cramped"] :is(.kd-pull-author-name, .kd-pull-progress) {
+  display: none;
+}
+.kd-pull-review[data-room="cramped"] .kd-finish {
+  margin-left: auto;
+}
 .kd-pull-progress-ring {
   flex: none;
   fill: none;
