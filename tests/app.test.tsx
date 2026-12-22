@@ -187,6 +187,23 @@ describe("starting a session", () => {
     expect(start).not.toHaveBeenCalled();
   });
 
+  it("forgets a folder picked for nothing, and doesn't move to a dropped file", async () => {
+    const folderAt = vi.fn(async (cwd: string) => {
+      if (cwd.endsWith(".pdf")) throw new Error("not a folder");
+      return { branch: null, uncommitted: 0, files: [], earlier: 0, last: null };
+    });
+    await open({ sessions: two }, { folderAt, pathOf: () => "/work/notes.pdf" });
+    await pickFromRow("Session b", "New session in this folder");
+    expect(await title()).toBe("What’s next in b?");
+    await act(async () => void fireEvent.click(row("Session a")));
+    await press("n", { ctrlKey: true });
+    expect(await title()).toBe("What’s next in a?");
+    const dropped = { dataTransfer: { types: ["Files"], files: [new File([], "notes.pdf")] } };
+    await act(async () => void fireEvent.drop(sidebar(), dropped));
+    await says("Couldn't open /work/notes.pdf: not a folder");
+    expect(await title()).toBe("What’s next in a?");
+  });
+
   it("reviews uncommitted files from home in a session of its own", async () => {
     const start = vi.fn(async () => "c");
     const folder = { branch: "main", uncommitted: 1, files: ["a.ts"], earlier: 0, last: null };

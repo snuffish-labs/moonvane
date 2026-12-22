@@ -461,14 +461,29 @@ describe("SessionHub control messages", () => {
     expect(JSON.stringify(snap)).toContain("a.txt");
   });
 
-  it("bash is refused before Claude Code starts, once it stopped, during a turn, and reports a shell that fails", async () => {
+  it("bash sent before Claude Code starts runs once it has", async () => {
+    const seen: string[] = [];
+    const { hub, tab, sent } = setup({
+      shell: async (command) => {
+        seen.push(command);
+        return { command, output: "", exitCode: 0, timedOut: false };
+      },
+    });
+    hub.handle(tab, { type: "bash", command: "ls" });
+    await flush();
+    expect(seen).toEqual([]);
+    hub.attachAgent(fakeAgent().agent);
+    await flush();
+    expect(seen).toEqual(["ls"]);
+    expect(errors(sent)).toEqual([]);
+  });
+
+  it("bash is refused once Claude Code stopped, during a turn, and reports a shell that fails", async () => {
     const { hub, tab, sent } = setup({
       shell: async () => {
         throw new Error("spawn /bin/zsh ENOENT");
       },
     });
-    hub.handle(tab, { type: "bash", command: "ls" });
-
     hub.attachAgent(fakeAgent({ isClosed: true }).agent);
     hub.handle(tab, { type: "bash", command: "ls" });
 
@@ -481,7 +496,6 @@ describe("SessionHub control messages", () => {
     hub.handle(tab, { type: "bash", command: "ls" });
 
     expect(errors(sent)).toEqual([
-      "Claude Code has not started yet.",
       AGENT_STOPPED,
       "spawn /bin/zsh ENOENT",
       "Wait for Claude to finish, or stop the turn, before running a command.",

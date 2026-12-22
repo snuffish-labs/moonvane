@@ -96,7 +96,7 @@ interface ComposerProps {
   /** Escape in the box: true when it stopped the turn, else Escape leaves the box (decision 0016). */
   onEscape: () => boolean;
   disabled: boolean;
-  /** Nothing can be sent yet, though it can be written: home has no folder, or its session is starting. */
+  /** Nothing can be sent yet, though it can be written: home has no folder. */
   held?: boolean;
   placeholder?: string | undefined;
   /** Stands in the hints' place, beside Send: home's folder, mode and model. */

@@ -1198,7 +1198,9 @@ function App({ views }: { views: SessionViews }) {
   // Every way to a new session: home, on `folder` or on the one it has.
   const openHome = (folder?: string) => {
     setNotice(null);
-    if (folder) homeDraft.setFolder(folder);
+    // A folder picked for a message that was never written is forgotten: home opens where the user is now.
+    const blank = !homeDraft.message.trim() && homeDraft.images.attachments.length === 0;
+    if (folder || (selected !== null && blank)) homeDraft.setFolder(folder ?? null);
     setPicked(HOME);
     homeDraft.focus();
   };
@@ -1362,7 +1364,14 @@ function App({ views }: { views: SessionViews }) {
   };
   const dropFolder = (folder: File) => {
     const path = droppedPath(folder, setNotice);
-    if (path) openHome(path);
+    if (!path) return;
+    // Main refuses a file, which would leave home on something no session can start in.
+    bridge()
+      .folderAt(path)
+      .then(
+        () => openHome(path),
+        (err: unknown) => setNotice(`Couldn't open ${path}: ${errorText(err)}`),
+      );
   };
   const content = (
     <Window

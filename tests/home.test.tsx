@@ -104,6 +104,7 @@ describe("home", () => {
     await press("Enter");
     fireEvent.keyDown(box(), { key: "Enter" });
     expect(onStart).not.toHaveBeenCalled();
+    expect(button(/^Run(?! as)/).disabled).toBe(true);
     write("/code-review");
     await act(async () => void fireEvent.keyDown(box(), { key: "Enter" }));
     expect(onStart).toHaveBeenCalledWith(at(KLADLER), { text: "/code-review", images: [] });
@@ -211,6 +212,7 @@ describe("home", () => {
     expect((await screen.findByRole("alert")).textContent).toBe("Claude Code isn't signed in");
     expect(box().value).toBe("Go");
     expect(button(/^Send/).disabled).toBe(false);
+    expect(document.activeElement).toBe(box());
   });
 
   it("starts one session however often Send is pressed", async () => {
@@ -220,6 +222,10 @@ describe("home", () => {
     fireEvent.click(button(/^Send/));
     fireEvent.keyDown(box(), { key: "Enter" });
     expect(onStart).toHaveBeenCalledOnce();
+    // Nor can more be written, since the start clears the box.
+    expect(box().disabled).toBe(true);
+    fireEvent.click(button(/^Help me debug/));
+    expect(box().value).toBe("Go");
   });
 
   it("runs the folder's plan as phases, with the message, and says why it can't", async () => {

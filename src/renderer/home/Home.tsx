@@ -3,7 +3,7 @@
 
 import type { ImageInput, PermissionMode, RecentFolder } from "@moonvane/core/protocol";
 import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "@ui-sdk/react/menu";
-import { type KeyboardEvent, useCallback, useEffect, useState } from "react";
+import { type KeyboardEvent, type RefObject, useCallback, useEffect, useRef, useState } from "react";
 import type { SessionFolder } from "../../session-folder.js";
 import { Button } from "../../ui/components/Button.js";
 import { Kbd } from "../../ui/components/Kbd.js";
@@ -100,18 +100,19 @@ function FolderMenu(props: {
   folder: string | null;
   recent: RecentFolder[];
   now: number;
-  open: boolean;
-  onOpen: (open: boolean) => void;
+  /** The button, which home's ⌘O presses. */
+  button: RefObject<HTMLButtonElement | null>;
   onPick: (path: string) => void;
   onBrowse: () => void;
   onResume: () => void;
 }) {
-  const { mac, folder, recent, now, onOpen, onBrowse, onResume } = props;
+  const { mac, folder, recent, now, onBrowse, onResume } = props;
   // A pick goes on to the message, so the closing menu leaves the focus alone; Esc goes back to where it was.
   const [went, setWent] = useState(false);
+  const [open, setOpen] = useState(false);
   useEffect(() => {
-    if (props.open) setWent(false);
-  }, [props.open]);
+    if (open) setWent(false);
+  }, [open]);
   const onPick = (path: string) => {
     setWent(true);
     props.onPick(path);
@@ -123,12 +124,17 @@ function FolderMenu(props: {
     const act = at ? () => onPick(at.path) : { "⌘o": onBrowse, "⇧⌘o": onResume }[pressed(e, mac)];
     if (!act) return;
     e.preventDefault();
-    onOpen(false);
+    setOpen(false);
     act();
   };
   return (
-    <Menu open={props.open} onOpenChange={onOpen}>
-      <MenuTrigger className="kd-button kd-home-folder" data-variant="secondary" title={folder ?? undefined}>
+    <Menu open={open} onOpenChange={setOpen}>
+      <MenuTrigger
+        ref={props.button}
+        className="kd-button kd-home-folder"
+        data-variant="secondary"
+        title={folder ?? undefined}
+      >
         <FolderIcon />
         <span>{folder ? folderName(folder) : "Choose folder…"}</span>
         <Kbd keys={modKey(mac, "O")} />
@@ -220,7 +226,7 @@ export function Home(props: HomeProps) {
     [folder, readFolder],
   );
   const { state, error } = useSessionFolder(read, folder !== null, true);
-  const [choosing, setChoosing] = useState(false);
+  const folderButton = useRef<HTMLButtonElement>(null);
 
   const pick = (path: string) => {
     draft.setFolder(path);
@@ -231,6 +237,8 @@ export function Home(props: HomeProps) {
       (picked) => picked && pick(picked),
       (err: unknown) => setError(errorText(err)),
     );
+  // A `!` with no command after it runs nothing, as in a session; with an image it is a message.
+  const nothing = images.attachments.length === 0 && bashCommand(draft.message) === "";
   const run = async (how: (at: StartIn) => Promise<void>) => {
     if (folder === null || draft.starting) return;
     setStarting(true);
@@ -239,6 +247,7 @@ export function Home(props: HomeProps) {
       await how({ cwd: folder, mode: draft.mode, model: draft.model });
     } catch (err) {
       setError(errorText(err));
+      draft.focus();
     } finally {
       setStarting(false);
     }
@@ -251,7 +260,7 @@ export function Home(props: HomeProps) {
   useEffect(() => {
     const onKey = (e: globalThis.KeyboardEvent) => {
       const act = {
-        "⌘o": () => (recent.length > 0 ? setChoosing(true) : browse()),
+        "⌘o": () => (recent.length > 0 ? folderButton.current?.click() : browse()),
         "⇧⌘o": props.onResume,
         "⌘l": draft.focus,
       }[pressed(e, mac)];
@@ -272,12 +281,12 @@ export function Home(props: HomeProps) {
           oneLine={false}
           value={draft.message}
           onChange={draft.setMessage}
-          // A `!` with no command after it runs nothing, as in a session.
-          onSend={() => bashCommand(draft.message) !== "" && void run((at) => props.onStart(at, first()))}
+          onSend={() => void run((at) => props.onStart(at, first()))}
           onEscape={() => false}
-          disabled={false}
+          // What is written while a session starts would go with the message it takes.
+          disabled={draft.starting}
           placeholder={folder === null ? "Describe a task" : undefined}
-          held={folder === null || draft.starting}
+          held={folder === null || nothing}
           stopped={false}
           errors={draft.error ? [draft.error] : []}
           queued={[]}
@@ -285,7 +294,7 @@ export function Home(props: HomeProps) {
           commands={[]}
           history={[]}
           attachments={images.attachments}
-          onAttach={(files) => void images.attach(files)}
+          onAttach={(files) => !draft.starting && void images.attach(files)}
           onRemoveAttachment={images.remove}
           onReplaceAttachment={(id, file) => void images.replace(id, file)}
           focusSignal={draft.focusSignal}
@@ -297,8 +306,7 @@ export function Home(props: HomeProps) {
                 folder={folder}
                 recent={recent}
                 now={props.now}
-                open={choosing}
-                onOpen={setChoosing}
+                button={folderButton}
                 onPick={pick}
                 onBrowse={browse}
                 onResume={props.onResume}
@@ -320,6 +328,7 @@ export function Home(props: HomeProps) {
           folder={state}
           error={error}
           onStarter={(text) => {
+            if (draft.starting) return;
             draft.setMessage(text);
             draft.focus();
           }}

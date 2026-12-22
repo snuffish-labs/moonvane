@@ -1347,6 +1347,12 @@ describe("home's folder menu", () => {
       }
     }
     expect(await rows.first().getAttribute("title")).toBe(clone);
+    // Opened with its key, the menu has the focus, so a number picks a folder and isn't written in the message.
+    const second = await rows.nth(1).locator(".kd-home-folder-name").textContent();
+    await page.keyboard.press("2");
+    await page.getByRole("heading", { name: `What’s next in ${second}?` }).waitFor();
+    await page.keyboard.type("Hello");
+    expect(await page.getByRole("textbox", { name: "Message Claude" }).inputValue()).toBe("Hello");
     await page.close();
   }, 30_000);
 });
