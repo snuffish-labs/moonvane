@@ -349,6 +349,10 @@ export class SessionViews {
     host.append(el);
     // One function for the view's life, so the card subscribes once, not on every render of the chat.
     const watchPhases = (fn: (done: PhaseDone | null) => void) => bridge().plan.onPhaseDone(id, fn);
+    const watchWaits = (fn: (since: ReadonlyMap<string, number>) => void) =>
+      bridge().needsYou.onQueue((waiting) =>
+        fn(new Map(waiting.filter((w) => w.sessionId === id).map((w) => [w.card.id, w.since]))),
+      );
     const review = (path?: string) => {
       for (const fn of this.reviewers) fn(id, path);
     };
@@ -369,6 +373,7 @@ export class SessionViews {
               if (file) for (const fn of this.handoffOpeners) fn(file);
             }}
             watchPhases={watchPhases}
+            watchWaits={watchWaits}
             onItsOwn={this.onItsOwn.has(id)}
             onStop={(edit) => {
               for (const fn of this.ownStoppers) fn(id, edit);

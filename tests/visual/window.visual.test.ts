@@ -1,5 +1,6 @@
 import { mkdirSync } from "node:fs";
 import { resolve } from "node:path";
+import type { Card } from "@moonvane/core/protocol";
 import { parseAndValidateSurface } from "@moonvane/dsl";
 import axe from "axe-core";
 import { type Browser, chromium, type Page } from "playwright-core";
@@ -926,6 +927,98 @@ describe("your side of the chat", () => {
     await page.getByText(/^(Copied|Couldn't copy) your message/).waitFor();
     await page.close();
   });
+});
+
+describe("what waits on you, over the message box (CT7)", () => {
+  const options = ["Leave them", "Correct on resend", "Correct them all", "Ask each customer"].map((label) => ({
+    label,
+    description: "They keep the amounts the customer saw.",
+  }));
+  const cards: Record<string, Card> = {
+    approval: {
+      id: "c",
+      kind: "approval",
+      tool: "Bash",
+      detail: "rm -rf .next && npm run build",
+      rule: "Bash(npm run build:*)",
+    },
+    long: { id: "c", kind: "approval", tool: "Bash", detail: "npm run build && \\\n".repeat(60), rule: null },
+    question: {
+      id: "c",
+      kind: "question",
+      questions: [
+        {
+          question: "What should happen to receipts you already sent?",
+          header: "Old receipts",
+          multiSelect: false,
+          options,
+        },
+      ],
+    },
+    trust: {
+      id: "c",
+      kind: "trust",
+      cwd: "/Users/me/work/shop-web",
+      settings: {
+        files: [".claude/settings.json", ".mcp.json"],
+        hooks: Array.from({ length: 25 }, (_, i) => ({
+          event: "PostToolUse",
+          matcher: "Edit",
+          command: `npm run format -- ${i}`,
+        })),
+        mcpServers: [{ name: "shop-db", run: "npx shop-db-mcp" }],
+        unreadable: [],
+      },
+    },
+  };
+  // The chat's width on the boards, forced on the column: the band follows it, not the window.
+  it.each(Object.keys(cards).flatMap((name) => [448, 700].map((width) => [name, width] as const)))(
+    "keeps the answers of a %s in view at %i, in at most 60%% of the chat",
+    async (name, width) => {
+      const card = cards[name];
+      if (!card) throw new Error(`no card ${name}`);
+      const page = await browser.newPage({
+        viewport: { width: 1440, height: 900 },
+        colorScheme: "dark",
+        reducedMotion: "reduce",
+        userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)",
+      });
+      const data: BridgeData = {
+        past,
+        sessions: [
+          { id: "1", title: "Cart total rounding", cwd: "/Users/me/work/shop-web", state: "running", startedAt: now },
+        ],
+        waiting: [{ sessionId: "1", since: now - 5 * 60_000, card }],
+        inbox: { state: "signed-out" },
+        diffs: [],
+        said: { "1": [{ ...cartHello(now, true), cards: [card] }] },
+      };
+      await page.addInitScript(installBridge, data);
+      await page.goto(url);
+      await page.evaluate("document.fonts.ready");
+      await page.keyboard.press("Meta+1");
+      const band = page.locator(".kd-band-slot");
+      await band.locator(".kd-band").waitFor();
+      await page.addStyleTag({ content: `.kd-column { flex: none; width: ${width}px; height: 784px; }` });
+      for (const mode of ["mocha", "latte"] as const) {
+        await page.emulateMedia({ colorScheme: mode === "mocha" ? "dark" : "light" });
+        await page.locator(".kd-column").screenshot({ path: resolve(shots, `band-${name}-${width}-${mode}.png`) });
+      }
+      const seen = await band.evaluate((el) => {
+        const at = el.getBoundingClientRect();
+        const last = [...el.querySelectorAll("button")].at(-1)?.getBoundingClientRect();
+        return {
+          height: at.height,
+          wide: el.scrollWidth > el.clientWidth,
+          under: (last?.bottom ?? Infinity) - at.bottom,
+        };
+      });
+      expect(seen.height).toBeLessThanOrEqual(0.6 * 784 + 1);
+      expect(seen.wide).toBe(false);
+      expect(seen.under).toBeLessThanOrEqual(0);
+      await page.close();
+    },
+  );
 });
 
 describe("a session that is starting", () => {

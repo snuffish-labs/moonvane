@@ -11,7 +11,7 @@ import type {
 } from "@moonvane/core/protocol";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Button } from "../../ui/components/Button.js";
-import { Card } from "../../ui/components/Card.js";
+import { type Band, Card } from "../../ui/components/Card.js";
 import { QuestionCard as QuestionView } from "../../ui/components/QuestionCard.js";
 import { isMac, modKey } from "../keys.js";
 
@@ -24,9 +24,10 @@ export function Question(props: {
   /** Needs you's Skip and Open, in the answer row. */
   onSkip?: (() => void) | undefined;
   onOpen?: (() => void) | undefined;
+  band?: Band | undefined;
   mac?: boolean;
 }) {
-  const { card, onAnswer, keys = false, onSkip, onOpen, mac } = props;
+  const { card, onAnswer, keys = false, onSkip, onOpen, band, mac } = props;
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [step, setStep] = useState(0);
   const q = card.questions[step];
@@ -49,6 +50,7 @@ export function Question(props: {
       multiSelect={q.multiSelect}
       other
       keys={keys}
+      band={band}
       onAnswer={answer}
       {...(onSkip ? { onSkip } : {})}
       {...(onOpen ? { onOpen } : {})}
@@ -65,13 +67,14 @@ export function Approval(props: {
   card: ApprovalCard;
   onAnswer: (answer: ApprovalAnswer) => void;
   onReview?: (() => void) | undefined;
+  band?: Band | undefined;
 }) {
-  const { card, onAnswer, onReview } = props;
+  const { card, onAnswer, onReview, band } = props;
   const [denying, setDenying] = useState(false);
   const [note, setNote] = useState("");
   const deny = () => onAnswer({ decision: "deny", note });
   return (
-    <Card label={`Approve ${card.tool}?`} ring="waiting">
+    <Card label={band && denying ? `Deny ${card.tool}` : `Approve ${card.tool}?`} ring="waiting" band={band}>
       <pre className="kd-card-detail">{card.detail}</pre>
       {card.rule && (
         <p className="kd-card-note">
@@ -96,7 +99,7 @@ export function Approval(props: {
             <Button variant="secondary" onClick={() => setDenying(false)}>
               Back
             </Button>
-            <Button variant="primary" onClick={deny}>
+            <Button variant="primary" {...(band ? { kbd: "↵" } : {})} onClick={deny}>
               Deny
             </Button>
           </>
@@ -129,10 +132,12 @@ export function Approval(props: {
 export function FolderTrust({
   card,
   onAnswer,
+  band,
   mac = isMac(),
 }: {
   card: TrustCard;
   onAnswer: (answer: TrustAnswer) => void;
+  band?: Band | undefined;
   mac?: boolean;
 }) {
   const { files, hooks, mcpServers, unreadable } = card.settings;
@@ -150,9 +155,15 @@ export function FolderTrust({
     el?.addEventListener("keydown", onKey);
     return () => el?.removeEventListener("keydown", onKey);
   }, [onAnswer, remember]);
+  const remembers = (
+    <label className="kd-trust-remember">
+      <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} />
+      Remember for this folder, until its settings change
+    </label>
+  );
   return (
     <div ref={box} className="kd-card-keys">
-      <Card label="Load this folder's settings?" ring="waiting">
+      <Card label="Load this folder's settings?" ring="waiting" band={band}>
         <pre className="kd-card-detail">{card.cwd}</pre>
         {hooks.length > 0 && (
           <TrustList title="Hooks run these commands">
@@ -189,11 +200,9 @@ export function FolderTrust({
           </p>
         ))}
         <p className="kd-card-note">Your user settings load either way.</p>
-        <label className="kd-trust-remember">
-          <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} />
-          Remember for this folder, until its settings change
-        </label>
+        {!band && remembers}
         <footer className="kd-card-actions">
+          {band && remembers}
           <Button variant="secondary" onClick={() => onAnswer({ trusted: false })}>
             User settings only
           </Button>
@@ -217,13 +226,15 @@ export function FolderTrust({
 export function CompactHold({
   onAnswer,
   onHandOff,
+  band,
 }: {
   onAnswer: (answer: CompactAnswer) => void;
   /** The caller's: the window answers the card and opens the sheet; the menu-bar panel opens the window on it. */
   onHandOff: () => void;
+  band?: Band | undefined;
 }) {
   return (
-    <Card label="Hand off or compact?" ring="waiting">
+    <Card label="Hand off or compact?" ring="waiting" band={band}>
       <p className="kd-card-note">
         Claude Code was about to compact this plan session on its own. A handoff to a fresh session keeps what the next
         phase needs, in words you can read; a compact summarises the conversation in place. Claude goes on meanwhile,
@@ -263,20 +274,31 @@ export function CardView(props: {
   onOpen?: (() => void) | undefined;
   /** A held compact's Hand off: in the window, the answer and the handoff sheet for the card's session. */
   onHandOff: () => void;
+  /** The chat's: the card stands in the band over the message box. */
+  band?: Band;
   mac?: boolean;
 }) {
-  const { card, answer, mac } = props;
-  if (card.kind === "compact") return <CompactHold onAnswer={(a) => answer(card.id, a)} onHandOff={props.onHandOff} />;
+  const { card, answer, band, mac } = props;
+  if (card.kind === "compact")
+    return <CompactHold onAnswer={(a) => answer(card.id, a)} onHandOff={props.onHandOff} band={band} />;
   if (card.kind === "approval")
-    return <Approval card={card} onAnswer={(a) => answer(card.id, a)} onReview={props.onReview} />;
+    return <Approval card={card} onAnswer={(a) => answer(card.id, a)} onReview={props.onReview} band={band} />;
   if (card.kind === "trust")
-    return <FolderTrust card={card} onAnswer={(a) => answer(card.id, a)} {...(mac !== undefined ? { mac } : {})} />;
+    return (
+      <FolderTrust
+        card={card}
+        onAnswer={(a) => answer(card.id, a)}
+        band={band}
+        {...(mac !== undefined ? { mac } : {})}
+      />
+    );
   return (
     <Question
       card={card}
       keys={props.keys ?? false}
       onSkip={props.onSkip}
       onOpen={props.onOpen}
+      band={band}
       onAnswer={(a) => answer(card.id, a)}
       {...(mac !== undefined ? { mac } : {})}
     />
