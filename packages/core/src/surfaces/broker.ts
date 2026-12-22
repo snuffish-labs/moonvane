@@ -198,7 +198,10 @@ export class SurfaceBroker {
     }
   }
 
-  /** Keeps the surfaces as they are now, before the user's message `messageId` changes any, for a rewind to it. */
+  /**
+   * Keeps the surfaces as they are now, before Claude reads the user's message `messageId`, for a rewind to it. Taken
+   * again for a message that waited for a turn to end; it keeps its place among the others.
+   */
   checkpoint(messageId: string): void {
     const open = [...this.live.values()].map((entry) => {
       // No tool call waits for a surface brought back, so its answer goes to Claude as a message.

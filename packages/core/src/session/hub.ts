@@ -345,7 +345,11 @@ export class SessionHub {
       // Claude Code is gone, so the turns still waiting never run.
       if ((chunk as { code?: string }).code === "agent_stopped") this.openTurns = [];
       const next = this.openTurns[0];
-      if (next !== undefined) this.transcript.startTurn(next, now);
+      if (next !== undefined) {
+        // Claude reads a queued message only now, after what the turn before it did to the surfaces.
+        this.surfaces.broker.checkpoint(next);
+        this.transcript.startTurn(next, now);
+      }
     } else return;
     this.broadcastSnapshot();
   }

@@ -296,6 +296,31 @@ describe("SessionHub turns", () => {
     ]);
   });
 
+  it("rewinds to a message sent mid-turn with the surfaces as that turn left them", async () => {
+    const { hub, tab, at } = clocked();
+    hub.handle(tab, { type: "send", text: "one" });
+    await hub.surfaces.broker.open({ dsl: 'surface "status" wait=false { text "Status" }' });
+    // A click on a surface is sent at once, and waits for the turn to end.
+    hub.handle(tab, { type: "surface-action", id: "status", action: "check" });
+    hub.surfaces.broker.patch('patch "status" { data /step = 2 }');
+    await hub.surfaces.broker.open({ dsl: 'surface "plan" wait=false { text "Plan" }' });
+    at(1, run("RUN_FINISHED"));
+    hub.surfaces.broker.close("plan");
+    at(2, run("RUN_FINISHED"));
+    hub.setBusy(false);
+
+    const late: SessionServerMsg[] = [];
+    hub.connect({ send: (m) => void late.push(m) });
+    const hello = late.find((m) => m.type === "hello");
+    const click = hello?.type === "hello" ? hello.messages.findLast((m) => m.role === "user") : undefined;
+    hub.reset({ ...CONTEXT, sessionId: "s-2" });
+    hub.surfaces.broker.rewindTo(click?.id ?? "", new Map());
+    expect(hub.surfaces.broker.snapshot().map((x) => [x.id, x.data])).toEqual([
+      ["status", { step: 2 }],
+      ["plan", {}],
+    ]);
+  });
+
   it("gives a tab that connects later the same turns, and marks a message sent into a running one", () => {
     const { hub, tab, at } = clocked();
     hub.handle(tab, { type: "send", text: "one" });
