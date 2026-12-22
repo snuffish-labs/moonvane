@@ -402,6 +402,12 @@ describe("preload pullKey unpacking", () => {
       expect(env.invokeCalls.at(-1)).toEqual({ channel, args: [key] });
     }
 
+    void env.bridge.items.known({ organization: "shop", id: 1 });
+    expect(env.invokeCalls.at(-1)).toEqual({ channel: "item:known", args: [{ organization: "shop", id: 1 }] });
+    void env.bridge.items.read({ organization: "shop", id: 1 });
+    expect(env.invokeCalls.at(-1)).toEqual({ channel: "item:read", args: [{ organization: "shop", id: 1 }] });
+    void env.bridge.items.picture("shop", "a");
+    expect(env.invokeCalls.at(-1)).toEqual({ channel: "item:picture", args: [{ organization: "shop", src: "a" }] });
     void env.bridge.pulls.avatar("org/aad.QW5h");
     expect(env.invokeCalls.at(-1)).toEqual({ channel: "pulls:avatar", args: ["org/aad.QW5h"] });
 

@@ -8,6 +8,7 @@ export { AzureDevOps, type PullSession } from "./azure-devops.js";
 export { definitionAskOf } from "./definitions.js";
 export { rangeOf } from "./diff.js";
 export { pullKeyOf } from "./inbox.js";
+export { pictureOf, workItemKeyOf } from "./item.js";
 export { inboxRepos, neverReadChange } from "./never-read.js";
 export { postOf, readReply } from "./post.js";
 export { viewedMarkOf } from "./viewed.js";

@@ -9,7 +9,7 @@ import { homedir, release } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
-import { AzureDevOps, type PullSession, signInFile } from "@moonvane/azure-devops";
+import { AzureDevOps, type PullSession, pictureOf, signInFile, workItemKeyOf } from "@moonvane/azure-devops";
 import type { InboxPull } from "@moonvane/azure-devops/protocol";
 import { buildSdkEnv, checkClaudeAccount } from "@moonvane/core/env";
 import { listHistory, recentFolders, sessionTitle } from "@moonvane/core/history";
@@ -178,6 +178,11 @@ const PULLS_COMMENTS_CHANGED = "pulls:comments-changed";
 const WORK_GET = "work:get";
 const WORK_CHANGED = "work:changed";
 const WORK_READ = "work:read";
+
+/** One work item's page (src/shared/ipc.ts's ItemsBridge; written in src/preload/preload.cts too). */
+const ITEM_KNOWN = "item:known";
+const ITEM_READ = "item:read";
+const ITEM_PICTURE = "item:picture";
 /** The Needs you queue's push channels (src/shared/ipc.ts's NeedsYouBridge; written in src/preload/preload.cts too). */
 const NEEDS_YOU_QUEUE = "needs-you:queue";
 const NEEDS_YOU_JUMP = "needs-you:jump";
@@ -1160,6 +1165,12 @@ app.whenReady().then(async () => {
     });
     handle(WORK_GET, () => devOps.workState());
     handle(WORK_READ, () => devOps.readWorkNow());
+    handle(ITEM_KNOWN, (item) => devOps.knownItem(workItemKeyOf(item)));
+    handle(ITEM_READ, (item) => devOps.item(workItemKeyOf(item)));
+    handle(ITEM_PICTURE, (picture) => {
+      const { organization, src } = pictureOf(picture);
+      return devOps.itemPicture(organization, src);
+    });
     servePulls({
       ipcMain: ipc,
       handle,

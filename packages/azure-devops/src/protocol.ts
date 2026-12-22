@@ -18,6 +18,15 @@ export type {
   SuggestedComment,
 } from "./first-read.js";
 export { isFirstReadContext, signalsOf } from "./first-read.js";
+export type {
+  ItemComment,
+  ItemPull,
+  NearItem,
+  RichText,
+  WorkItemDetails,
+  WorkItemKey,
+  WorkItemPerson,
+} from "./item.js";
 export type { PullIteration } from "./iterations.js";
 export type { InboxRepo } from "./never-read.js";
 export type { PostComment, PostOutcome, PostReply, PostSettle, PostVote } from "./post.js";
