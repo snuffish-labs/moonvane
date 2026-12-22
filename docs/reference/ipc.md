@@ -106,6 +106,7 @@ sending to the page, which listens with `on`.
 | `review:open` | ask | `review.open(sessionId, path, line)` | Opens a file in Antigravity, at a line: a relative path in the session's folder, refused when it leads outside it; an absolute path wherever it is, if it names a file ([decision 0034](../decisions/0034-claude-opens-absolute-paths.md)). |
 | `pulls:get` | ask | `pulls.onChange(fn, onError)` | The pull request inbox, once. |
 | `pulls:changed` | push | `pulls.onChange(fn, onError)` | The inbox again after each sync. |
+| `pulls:sync` | ask | `pulls.syncNow()` | Syncs now, or once more after the sync on its way (Try again, R). |
 | `pulls:diff` | ask | `pulls.diff(pull, range?)` | A pull request's files, from Azure DevOps: every change, or from one push to another. |
 | `pulls:lines` | ask | `pulls.lines(blob)` | A file's lines in a pull request. |
 | `pulls:definitions` | ask | `pulls.definitions(pull, name, path)` | The files of a pull request's commit where a name may be declared, with their text and the lines, searched in MoonVane's clone; or that the clone doesn't have the commit yet. Runs and fetches nothing, takes only an identifier, and a new search rejects the one before. |

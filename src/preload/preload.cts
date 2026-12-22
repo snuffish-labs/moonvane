@@ -188,6 +188,7 @@ const bridge: MoonVaneBridge = {
   },
   pulls: {
     onChange: (fn, onError) => subscribe("pulls:changed", "pulls:get", fn, onError),
+    syncNow: () => ipcRenderer.invoke("pulls:sync"),
     diff: (pull, range) => ipcRenderer.invoke("pulls:diff", { ...pullKey(pull), range }),
     lines: (blob) => ipcRenderer.invoke("pulls:lines", blob),
     definitions: (pull, name, path) => ipcRenderer.invoke("pulls:definitions", { ...pullKey(pull), name, path }),

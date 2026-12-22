@@ -44,6 +44,9 @@ port.on("message", ({ data }) => {
     void readBuilds(req.organizations, req.auth, heed.get, steps).then((read) =>
       port.postMessage({ type: "built", ...read, wait: heed.wait() }),
     );
-  else void syncPulls(req, heed.get, sizes).then((read) => port.postMessage({ ...read, wait: heed.wait() }));
+  else
+    void syncPulls(req, heed.get, sizes, (step) => port.postMessage({ type: "progress", ...step })).then((read) =>
+      port.postMessage({ ...read, wait: heed.wait() }),
+    );
 });
 port.postMessage({ type: "ready" });

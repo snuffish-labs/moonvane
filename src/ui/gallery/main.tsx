@@ -709,6 +709,7 @@ function WindowSample() {
             inbox={inboxSample}
             now={HOME_NOW}
             onSignIn={() => undefined}
+            onSyncNow={() => undefined}
             diff={() => Promise.resolve(changes)}
             iterations={() => Promise.resolve([])}
             merge={() => Promise.reject(new Error("no merge in the gallery"))}

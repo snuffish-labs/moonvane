@@ -118,6 +118,7 @@ const view = (
       inbox={inbox}
       now={NOW}
       onSignIn={vi.fn()}
+      onSyncNow={vi.fn()}
       diff={diff}
       iterations={() => Promise.resolve([])}
       pushRead={() => Promise.reject(new Error("the author view reads no push"))}
@@ -677,6 +678,7 @@ describe("opening your own pull request sees its comments (plan M6, YP8)", () =>
         inbox={synced([pull({ id: 2102 })])}
         now={NOW}
         onSignIn={vi.fn()}
+        onSyncNow={vi.fn()}
         diff={() => Promise.resolve([])}
         iterations={() => Promise.resolve([])}
         pushRead={() => Promise.reject(new Error("no"))}

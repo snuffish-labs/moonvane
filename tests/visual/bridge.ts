@@ -353,6 +353,7 @@ export function installBridge(data: BridgeData): void {
         fn(inbox);
         return () => {};
       },
+      syncNow: async () => {},
       diff: async () => data.pullDiffs ?? refused(),
       lines: async () => data.pullLines ?? [],
       threads: async () => data.threads ?? [],

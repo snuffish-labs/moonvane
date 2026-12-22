@@ -15,12 +15,12 @@ import type {
 } from "@moonvane/azure-devops/protocol";
 import type { FileDiff } from "@moonvane/core";
 import { Radio, RadioGroup } from "@ui-sdk/react/radio";
-import { type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
+import { type RefObject, useEffect, useRef, useState } from "react";
 import { Button } from "../../ui/components/Button.js";
 import { EmptyState } from "../../ui/components/EmptyState.js";
 import { Kbd } from "../../ui/components/Kbd.js";
 import type { MenuAction } from "../../ui/components/Menu.js";
-import { modKey } from "../keys.js";
+import { typing } from "../keys.js";
 import type { Reviewing } from "./count.js";
 import { findLead } from "./find.js";
 import { leadOf } from "./lead.js";
@@ -31,13 +31,12 @@ import { PullList } from "./PullList.js";
 import { PullReview } from "./PullReview.js";
 import { type PullLines, TABS, usePullLines } from "./pull-lines.js";
 import { MergeStep, mergeOf, type OnMerge, sentKey } from "./ready.js";
+import { SyncState } from "./SyncState.js";
 import { syncWords } from "./sync-words.js";
 import { LeftOut, ViewMenu } from "./ViewMenu.js";
 import { PLAIN, peopleIn, repositoriesIn } from "./view.js";
 import { YourPull, type YoursActions } from "./YourPull.js";
 import "./pulls.css";
-
-const mac = navigator.userAgent.includes("Macintosh");
 
 /** The keys the list answers to, at its foot. */
 const FOOT: readonly [keys: readonly string[], what: string][] = [
@@ -61,6 +60,9 @@ const FIND_FOOT: typeof FOOT = [
   [["↑", "↓"], "next, previous"],
   [["↵"], "open"],
 ];
+
+/** With no list to show, all there is to do is to try again. */
+const FAILED_FOOT: typeof FOOT = [[["R"], "try again"]];
 
 /** The group of board B1 for a row: what the open row's primary button and its Start review beside it do. */
 function rowMenu(pull: InboxPull, picked: boolean, act: { onReview: () => void; onSelfReview: () => void }) {
@@ -89,83 +91,15 @@ export function sourceOf(pulls: InboxPull[]): string | null {
 }
 
 /** "synced 2m ago", as the head says it, with where from on hover. */
-function SyncLine({ inbox, now }: { inbox: Extract<Inbox, { state: "synced" }>; now: number }) {
+function SyncLine({ inbox, now }: { inbox: Inbox; now: number }) {
+  if (inbox.state === "signed-out") return null;
+  if (inbox.state !== "synced")
+    return <p className="kd-pulls-sync">{inbox.state === "syncing" ? "first sync" : "not synced"}</p>;
   const source = sourceOf(inbox.pulls);
   return (
     <p className="kd-pulls-sync" title={`Azure DevOps${source ? ` · ${source}` : ""}`}>
       {syncWords(inbox, now)}
     </p>
-  );
-}
-
-/** An error as a banner at the top of the view (board F-States): what broke, then what still works and why. */
-export function Banner({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }) {
-  return (
-    <div className="kd-pulls-banner" role="alert">
-      <span className="kd-pulls-banner-dot" aria-hidden="true" />
-      <p className="kd-pulls-banner-text">
-        <strong>{title}</strong>
-        <span>{children}</span>
-      </p>
-      {action && <span className="kd-pulls-banner-action">{action}</span>}
-    </div>
-  );
-}
-
-const isSignInError = (error: string) => /refused the sign-in|has no sign-in MoonVane can use/i.test(error);
-
-function FailedBanner({ inbox, onSignIn }: { inbox: Extract<Inbox, { state: "failed" }>; onSignIn: () => void }) {
-  if (inbox.signInRefused || isSignInError(inbox.error)) {
-    return (
-      <Banner
-        title="Azure DevOps sign-in expired or was refused"
-        action={
-          <Button variant="secondary" onClick={onSignIn}>
-            Sign in again
-          </Button>
-        }
-      >
-        Your sessions still work. Sign in again in Settings to sync pull requests. {inbox.error}
-      </Banner>
-    );
-  }
-  return (
-    <Banner title="Couldn't read your pull requests from Azure DevOps">
-      Your sessions still work, and the inbox tries again at the next sync. The error: {inbox.error}
-    </Banner>
-  );
-}
-
-/** Why the latest sync failed while the list is the last good one, and organizations it couldn't read. */
-function SyncErrors({ inbox, onSignIn }: { inbox: Extract<Inbox, { state: "synced" }>; onSignIn: () => void }) {
-  const signInCta = (
-    <Button variant="secondary" onClick={onSignIn}>
-      Sign in again
-    </Button>
-  );
-  return (
-    <>
-      {inbox.error &&
-        (inbox.signInRefused || isSignInError(inbox.error) ? (
-          <Banner title="Azure DevOps sign-in expired or was refused" action={signInCta}>
-            This is the list from the sync before, and your drafts are kept. Sign in again in Settings to resume
-            syncing. {inbox.error}
-          </Banner>
-        ) : (
-          <Banner title="The latest sync failed">
-            This is the list from the sync before, and your drafts are kept. Azure DevOps said: {inbox.error}
-          </Banner>
-        ))}
-      {inbox.failures.map((f) => (
-        <Banner
-          key={f.organization}
-          title={`Couldn't read ${f.organization}`}
-          {...(isSignInError(f.error) ? { action: signInCta } : {})}
-        >
-          Pull requests from your other organizations still show. Azure DevOps said: {f.error}
-        </Banner>
-      ))}
-    </>
   );
 }
 
@@ -219,23 +153,25 @@ function Head(props: { inbox: Inbox; now: number; lines: PullLines }) {
   return (
     <header className="kd-pulls-head">
       <h1 className="kd-pulls-title">Pull requests</h1>
-      {inbox.state === "synced" && (
+      {all.length > 0 && (
+        <RadioGroup
+          className="kd-segmented"
+          aria-label="Show"
+          value={lines.tab.value}
+          onValueChange={(v) => lines.setTab(TABS.find((t) => t.value === v)?.value ?? "everything")}
+        >
+          {TABS.map((t) => (
+            // biome-ignore lint/a11y/noLabelWithoutControl: ui-sdk's Radio renders the control this label names.
+            <label key={t.value} className="kd-segment">
+              <Radio value={t.value} className="kd-sr-only" />
+              {t.value === "everything" ? t.label : `${t.label}, ${entries.filter(t.fits).length}`}
+            </label>
+          ))}
+        </RadioGroup>
+      )}
+      <SyncLine inbox={inbox} now={now} />
+      {all.length > 0 && (
         <>
-          <RadioGroup
-            className="kd-segmented"
-            aria-label="Show"
-            value={lines.tab.value}
-            onValueChange={(v) => lines.setTab(TABS.find((t) => t.value === v)?.value ?? "everything")}
-          >
-            {TABS.map((t) => (
-              // biome-ignore lint/a11y/noLabelWithoutControl: ui-sdk's Radio renders the control this label names.
-              <label key={t.value} className="kd-segment">
-                <Radio value={t.value} className="kd-sr-only" />
-                {t.value === "everything" ? t.label : `${t.label}, ${entries.filter(t.fits).length}`}
-              </label>
-            ))}
-          </RadioGroup>
-          <SyncLine inbox={inbox} now={now} />
           <Find find={lines.find} />
           <ViewMenu
             view={viewing.view}
@@ -252,7 +188,9 @@ function Head(props: { inbox: Inbox; now: number; lines: PullLines }) {
 }
 
 /** The keys that act now. */
-function footOf({ viewing, find, listed }: PullLines): typeof FOOT {
+function footOf(inbox: Inbox, { viewing, find, listed }: PullLines): typeof FOOT {
+  if (inbox.state === "failed") return FAILED_FOOT;
+  if (listed.length === 0 && find.words.length === 0) return [];
   if (viewing.open) return VIEW_FOOT;
   if (find.words.length === 0) return FOOT;
   return listed.length > 0 ? FIND_FOOT : FIND_FOOT.slice(0, 1);
@@ -273,34 +211,24 @@ function Foot({ keys: foot }: { keys: typeof FOOT }) {
   );
 }
 
-/** What stands over the list, or in its place: signed out, still reading, a sync that failed, no pull request. */
-function SyncState({ inbox, onSignIn }: { inbox: Inbox; onSignIn: () => void }) {
-  switch (inbox.state) {
-    case "signed-out":
-      return (
-        <EmptyState scene="signed-out" line="Sign in to Azure DevOps to see the pull requests you review and your own.">
-          <Button variant="secondary" kbd={modKey(mac, ",")} onClick={() => onSignIn()}>
-            Open Settings
-          </Button>
-        </EmptyState>
-      );
-    case "syncing":
-      return <p className="kd-pulls-note">Reading your pull requests from Azure DevOps…</p>;
-    case "failed":
-      return <FailedBanner inbox={inbox} onSignIn={onSignIn} />;
-    case "synced":
-      return (
-        <>
-          <SyncErrors inbox={inbox} onSignIn={onSignIn} />
-          {inbox.pulls.length === 0 && (
-            <EmptyState
-              scene="pulls"
-              line="No pull request waits on you, and you have none open. New ones show here as Azure DevOps syncs."
-            />
-          )}
-        </>
-      );
-  }
+/** Whether the latest sync read all there is. */
+const isWhole = (inbox: Inbox) => inbox.state === "synced" && inbox.error === null && inbox.failures.length === 0;
+
+/** R syncs now. On the window, since a view with no row to focus leaves the focus outside it. */
+function useSyncKey(view: RefObject<HTMLElement | null>, on: boolean, onSyncNow: () => void) {
+  useEffect(() => {
+    if (!on) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "r" || e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented || typing(e.target)) return;
+      const at = e.target instanceof Node ? e.target : null;
+      const here = view.current?.contains(at) || at?.contains(view.current);
+      if (!here || (at instanceof Element && at.closest("[role=menu]"))) return;
+      e.preventDefault();
+      onSyncNow();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [view, on, onSyncNow]);
 }
 
 /** The bridge's `moonvane.pulls.merge`: asked only by the dialog's button. */
@@ -313,15 +241,19 @@ function InboxList(props: {
   list: RefObject<HTMLDivElement | null>;
   lines: PullLines;
   onSignIn: () => void;
+  onSyncNow: () => void;
   onReview: (pull: InboxPull) => void;
   onSelfReview: (pull: InboxPull) => void;
   onTogether: (pulls: InboxPull[]) => void;
   merge: Merge;
   onMergeFailed: (why: string) => void;
 }) {
-  const { inbox, now, list, lines, onSignIn, onReview, onSelfReview, onTogether, merge, onMergeFailed } = props;
+  const { inbox, now, list, lines, onSignIn, onSyncNow, onReview, onSelfReview, onTogether, merge, onMergeFailed } =
+    props;
   const { all, listed, find, viewing, at, opened, wide } = lines;
   const finding = find.words.length > 0;
+  const foot = footOf(inbox, lines);
+  useSyncKey(lines.region, inbox.state !== "signed-out", onSyncNow);
   const chips = <LeftOut view={viewing.view} onView={viewing.bringBack} />;
   const left = all.filter((a) => !lines.ordered.some((e) => e.pull === a.pull));
   const isPicked = (p: InboxPull) => keyOf(p) === at?.key;
@@ -360,7 +292,7 @@ function InboxList(props: {
       aria-label="Pull requests"
       tabIndex={-1}
       onKeyDown={(e) => {
-        if (inbox.state !== "synced") return;
+        if (all.length === 0) return;
         const entry = listed.find((x) => isPicked(x.pull));
         const onMerge = entry ? onMergeOf(entry) : null;
         lines.onKeyDown(e, {
@@ -372,7 +304,7 @@ function InboxList(props: {
     >
       <Head inbox={inbox} now={now} lines={lines} />
       <div ref={list} className="kd-pulls-main">
-        <SyncState inbox={inbox} onSignIn={onSignIn} />
+        <SyncState inbox={inbox} now={now} onSignIn={onSignIn} onSyncNow={onSyncNow} />
         {all.length > 0 && listed.length === 0 && (
           <>
             {chips}
@@ -383,7 +315,7 @@ function InboxList(props: {
           <PullList
             sections={lines.sections}
             by={viewing.view.group}
-            lead={finding ? findLead(lines.ordered, find.of, find.query) : leadOf(lines.ordered, left)}
+            lead={finding ? findLead(lines.ordered, find.of, find.query) : leadOf(lines.ordered, left, isWhole(inbox))}
             words={find.words}
             now={now}
             picked={at?.key ?? null}
@@ -410,7 +342,7 @@ function InboxList(props: {
         )}
       </div>
       {wide && beside && <PullPanel entry={beside} picked={isPicked(beside.pull)} {...acts(beside)} />}
-      {(listed.length > 0 || finding) && <Foot keys={footOf(lines)} />}
+      {foot.length > 0 && <Foot keys={foot} />}
       {merging && (
         <MergeDialog
           pull={merging}
@@ -438,6 +370,7 @@ export function PullsView({
   inbox,
   now,
   onSignIn,
+  onSyncNow,
   diff,
   iterations,
   pushRead,
@@ -461,6 +394,8 @@ export function PullsView({
   now: number;
   /** Opens Settings, where Accounts signs in. */
   onSignIn: () => void;
+  /** The bridge's `moonvane.pulls.syncNow`, for R and Try again. */
+  onSyncNow: () => void;
   /** The bridge's `moonvane.pulls.diff`, `lines`, `threads` and `post`, for Start review. */
   diff: (pull: Pick<InboxPull, "organization" | "repositoryId" | "id">, range?: PushRange) => Promise<FileDiff[]>;
   iterations: (pull: Pick<InboxPull, "organization" | "repositoryId" | "id">) => Promise<PullIteration[]>;
@@ -606,6 +541,7 @@ export function PullsView({
       list={list}
       lines={inList}
       onSignIn={onSignIn}
+      onSyncNow={onSyncNow}
       onReview={review}
       onTogether={onTogether ?? (([first]) => first && review(first))}
       onSelfReview={(p) => show(p, { asReviewer: true, thread: null })}

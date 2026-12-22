@@ -51,6 +51,10 @@ among the matches, ↵ opens one, and Esc brings the whole list back.
 dependency updates or drafts, or only one repository or person. A chip over the list says what is left out; click it to
 have it back. MoonVane remembers your choices.
 
+A sync runs every five minutes, and R runs one now. When one fails you keep the last list, with a line over it that says
+why, how old the list is and what to do: you are offline, your sign-in has expired, or Azure DevOps answered with an
+error. An organization that couldn't be read is named there too, so you know that its pull requests are missing.
+
 Tab and ⇧Tab step through **Everything**, **To review** and **Yours**. Move with J and K, or go to the next one to
 review with N, which opens it too. Press **Start review** (↵). Right-click a row, or focus it and press ⇧F10, for **Start
 review** on that row (**Work through comments**, with **Start review** beside it, on your own pull request). Esc in a

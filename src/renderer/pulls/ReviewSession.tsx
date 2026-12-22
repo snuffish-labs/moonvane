@@ -7,7 +7,7 @@ import type { Reviewing } from "./count.js";
 import { onDrafts } from "./drafts.js";
 import { endWords, unsentOf } from "./ended.js";
 import { PullReview, useFocusOnOpen } from "./PullReview.js";
-import { Banner } from "./PullsView.js";
+import { Banner } from "./SyncState.js";
 import { samePull } from "./same-pull.js";
 import "./pulls.css";
 
@@ -74,7 +74,7 @@ export function Unsent({ pull, end, onDiscard }: { pull: ReviewPull; end: PullEn
 export function NotRunning({ why, onStart }: { why: string; onStart: () => void }) {
   return (
     <Banner
-      title="Claude isn't running in this review"
+      title="Claude isn't running in this review."
       action={
         <Button variant="secondary" onClick={onStart}>
           Start again
@@ -185,7 +185,7 @@ export function ReviewSession({
     read ? (
       <div className="kd-pull-session">
         {stopped !== null && <NotRunning why={stopped} onStart={() => onStart(read.pull)} />}
-        {why !== null && <Banner title="This review may be out of date">{why}</Banner>}
+        {why !== null && <Banner title="This review may be out of date.">{why}</Banner>}
         <PullReview
           {...calls}
           pull={read.pull}

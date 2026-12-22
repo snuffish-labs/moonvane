@@ -1228,7 +1228,7 @@ PL10 and PL11 (the data behind it). PL7 comes after those, and PL12 last.
 - ✓ **PL8.** Remember which files of a pull request you have viewed
   ([#1151](https://github.com/snuffish-labs/moonvane/issues/1151)).
 
-- **PL9.** Say what is going on when the pull requests aren't there
+- ✓ **PL9.** Say what is going on when the pull requests aren't there
   ([#1152](https://github.com/snuffish-labs/moonvane/issues/1152)).
 
 - ✓ **PL10.** Show the last pull request list at start

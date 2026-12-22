@@ -61,7 +61,8 @@ function whatStops(stuck: NextPull[]): string {
   return `${stuck.length === 1 ? "Yours has" : "Yours have"} ${listed(stops)}.`;
 }
 
-type Lead = { lead: string; sub: string };
+/** `done`: nothing at all needs you, which the calm picture then says too. */
+export type Lead = { lead: string; sub: string; done?: true };
 
 const waits = (n: number) => (n === 1 ? "waits" : "wait");
 const sentences = (...all: (string | null)[]) => all.filter((s) => s !== null).join(" ");
@@ -80,7 +81,7 @@ function elsewhere(left: NextPull[]): string | null {
 }
 
 /** Nothing to review and nothing stuck: what is ready, or that you're done. */
-function restLead(entries: NextPull[], merge: string | null, left: NextPull[]): Lead {
+function restLead(entries: NextPull[], merge: string | null, left: NextPull[], whole: boolean): Lead {
   const others = elsewhere(left);
   const updates = entries.filter((e) => e.group === "deps").length;
   const toRead =
@@ -88,15 +89,19 @@ function restLead(entries: NextPull[], merge: string | null, left: NextPull[]): 
   if (merge) return { lead: merge, sub: sentences(others, toRead) || "Nothing waits for your review." };
   const waiting = entries.filter((e) => e.group === "others").length;
   return {
-    lead: others ? "Nothing here needs you." : "You're done. Nothing here needs you.",
+    lead: others || !whole ? "Nothing here needs you." : "You're done. Nothing here needs you.",
     sub:
       sentences(others, waiting > 0 ? `${waiting} ${waits(waiting)} for others.` : null, toRead) ||
       "Only your drafts are left.",
+    ...(others || !whole ? {} : { done: true }),
   };
 }
 
-/** The sentence over the list, and the line under it that says why. `left`: those the tab or the view leaves out. */
-export function leadOf(entries: NextPull[], left: NextPull[]): Lead {
+/**
+ * The sentence over the list, and the line under it that says why. `left`: those the tab or the view leaves out.
+ * `whole`: the latest sync read everything, so what isn't here isn't there.
+ */
+export function leadOf(entries: NextPull[], left: NextPull[], whole: boolean): Lead {
   const of = (group: NextPull["group"]) => entries.filter((e) => e.group === group);
   const [first] = of("review");
   const stuck = of("stuck");
@@ -108,7 +113,7 @@ export function leadOf(entries: NextPull[], left: NextPull[]): Lead {
       lead: sentences(nextUp(first.pull), stops && needYou(stuck, "own")),
       sub: sentences(whyFirst(first), readFirst(of("review")), stops ?? merge),
     };
-  if (!stops) return restLead(entries, merge, left);
+  if (!stops) return restLead(entries, merge, left, whole);
   const own = entries.filter((e) => e.pull.group === "yours").length;
   return {
     lead: own === 1 ? "Yours needs you." : needYou(stuck, number(own).toLowerCase()),

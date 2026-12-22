@@ -59,6 +59,7 @@ import type {
   SearchRead,
   SprintRead,
   SyncFailure,
+  SyncProgress,
   Team,
   TeamChoices,
   Work,
@@ -286,6 +287,7 @@ export class AzureDevOps {
       synced: (result) => this.synced(result),
       worked: (result) => this.worked(result),
       discussed: (result) => this.discussed(result),
+      progress: (step) => this.progressed(step),
       built: (result) => this.built(result),
       failed: (error, what, next) => {
         deps.log.warn(`azure devops: ${error}`);
@@ -549,9 +551,19 @@ export class AzureDevOps {
   readWorkNow(): void {
     // Before any good read there is nothing to keep showing, so the view says it is reading.
     if (this.work.state === "failed") this.setWork({ state: "syncing" });
-    // A process that couldn't be started is tried again; it reads everything once it is ready.
-    if (this.work.state !== "signed-out" && !this.sync.running) this.sync.start();
-    else void this.sync.sync("work");
+    this.readNow("work", this.work.state === "signed-out");
+  }
+
+  /** The same for your pull requests. */
+  readPullsNow(): void {
+    if (this.inbox.state === "failed") this.set({ state: "syncing" }, false);
+    this.readNow("sync", this.inbox.state === "signed-out");
+  }
+
+  /** A process that couldn't be started is tried again; it reads everything once it is ready. */
+  private readNow(what: Asked, signedOut: boolean): void {
+    if (!signedOut && !this.sync.running) this.sync.start();
+    else void this.sync.sync(what);
   }
 
   discussionsState(): Discussions {
@@ -566,8 +578,7 @@ export class AzureDevOps {
   /** You pressed Try again: your discussions are read now, unless a read is on its way. */
   readDiscussionsNow(): void {
     if (this.discussions.state === "failed") this.setDiscussions({ state: "syncing" });
-    if (this.discussions.state !== "signed-out" && !this.sync.running) this.sync.start();
-    else void this.sync.sync("discussions");
+    this.readNow("discussions", this.discussions.state === "signed-out");
   }
 
   buildsState(): Builds {
@@ -582,8 +593,7 @@ export class AzureDevOps {
   /** You pressed Try again: your builds are read now, unless a read is on its way. */
   readBuildsNow(): void {
     if (this.builds.state === "failed") this.setBuilds({ state: "syncing" });
-    if (this.builds.state !== "signed-out" && !this.sync.running) this.sync.start();
-    else void this.sync.sync("builds");
+    this.readNow("builds", this.builds.state === "signed-out");
   }
 
   /** A work item as it was last read, to show while it is read again; null when it wasn't yet. */
@@ -1325,14 +1335,29 @@ export class AzureDevOps {
     for (const fn of this.listeners) fn(inbox, added);
   }
 
-  /** A failed sync keeps the last good pull requests and says why beside them, preserving sign-in refusals. */
+  /** A failed sync keeps the last good pull requests and says why beside them: a refused sign-in, no network, or else. */
   private failed(error: string): Held {
-    const signInRefused = isSignInRefused(error);
-    if (this.inbox.state === "synced") {
-      const { signInRefused: _, ...base } = this.inbox;
-      return { ...base, error, ...(signInRefused ? { signInRefused: true } : {}) };
-    }
-    return { state: "failed", error, ...(signInRefused ? { signInRefused: true } : {}) };
+    const trouble = {
+      error,
+      ...(isSignInRefused(error) ? { signInRefused: true } : {}),
+      ...(error === new Unreachable().message ? { offline: true } : {}),
+    };
+    if (this.inbox.state !== "synced") return { state: "failed", ...trouble };
+    const { signInRefused: _, offline: __, ...base } = this.inbox;
+    return { ...base, ...trouble };
+  }
+
+  /** The first sync says how far it is; later ones have a list to show meanwhile. */
+  private progressed(step: Partial<SyncProgress>): void {
+    if (this.inbox.state !== "syncing") return;
+    const start = {
+      organizations: [],
+      found: null,
+      all: false,
+      read: 0,
+      claudeReads: this.deps.readSettings().readCode,
+    };
+    this.set({ state: "syncing", progress: { ...start, ...this.inbox.progress, ...step } }, false);
   }
 
   private setWork(next: Work): void {
@@ -1457,23 +1482,34 @@ export class AzureDevOps {
     const { id, organizations } = await whoAmI(signIn, auth, heed.get).finally(() => {
       if (this.turn === turn) this.sync.hold(heed.wait());
     });
+    const someoneElse = this.me !== null && this.me !== id;
     this.me = id;
     this.askedAs.set(what, id);
     if (what === "discussions") this.mentions.ask(id, organizations, new Date()).catch(this.unkept);
     if (this.turn === turn) {
       this.syncAuth = auth;
-      // The Azure CLI may be signed in as someone else since these were read.
-      if (this.discussionsOf !== null && this.discussionsOf !== id) {
-        this.discussionsOf = null;
-        this.setDiscussions({ state: "syncing" });
+      // The Azure CLI is signed in as someone else now: the list was the account's before.
+      if (someoneElse) {
+        this.set({ state: "syncing" }, false);
+        await this.keptInbox.remove();
       }
-      if (this.buildsOf !== null && this.buildsOf !== id) {
-        this.buildsOf = null;
-        this.setBuilds({ state: "syncing" });
-      }
-      if (this.workOf !== null && this.workOf !== id) await this.dropWork({ state: "syncing" });
+      if (what === "sync") this.progressed({ organizations });
+      await this.dropOthers(id);
     }
     return { type: what, auth, organizations };
+  }
+
+  /** The Azure CLI may be signed in as someone else since these were read, or their copy was written. */
+  private async dropOthers(id: string): Promise<void> {
+    if (this.discussionsOf !== null && this.discussionsOf !== id) {
+      this.discussionsOf = null;
+      this.setDiscussions({ state: "syncing" });
+    }
+    if (this.buildsOf !== null && this.buildsOf !== id) {
+      this.buildsOf = null;
+      this.setBuilds({ state: "syncing" });
+    }
+    if (this.workOf !== null && this.workOf !== id) await this.dropWork({ state: "syncing" });
   }
 
   private synced(result: Synced): void {
@@ -1482,7 +1518,18 @@ export class AzureDevOps {
     for (const line of result.trace) log.info(`azure devops: ${line}`);
     log.info(`azure devops: ${result.pulls.length} open pull requests`);
     for (const f of result.failures) log.warn(`azure devops: ${f.organization}: ${f.error}`);
-    if (!this.me) return;
+    if (this.me === null) return;
+    // The Azure CLI was signed in as someone else meanwhile: these aren't theirs.
+    if (this.askedAs.get("sync") !== this.me) {
+      void this.sync.sync("sync");
+      return;
+    }
+    // What was only left out, such as your teams', isn't why an organization couldn't be read.
+    const failure = result.failures.find((f) => !f.partial);
+    if (failure && !result.answered) {
+      this.set(this.failed(failure.error), false);
+      return;
+    }
     for (const [at, read] of this.avatars) read.catch(() => this.avatars.delete(at));
     // Signed out or in again while this was grouped: the answer was the account before's, and goes.
     const turn = this.turn;

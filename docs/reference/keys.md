@@ -83,6 +83,7 @@ and `⌘K` and `:` expose active-surface commands (`:stage`, `:surface-next`, `:
 | N | Go to the next one to review |
 | V | Open View: group, sort, and what to leave out; ⌫ in it has everything back |
 | / | Find a pull request; ↑ and ↓ move among them, ↵ opens one, Esc clears |
+| R | Sync with Azure DevOps now |
 | M | Merge your own that is ready, once you confirm it |
 | L / H | Open the row or folded group, or close the row, then fold its group |
 
@@ -166,6 +167,7 @@ walkthrough, the chapters), ending with `?`, which opens this list.
 | Keys | Does |
 | --- | --- |
 | ↵ | Open the work item |
+| S | Start a session from the work item in the list, or go to the one that is open |
 | Esc | Leave the work item for what it was opened from |
 | D | Show or hide a work item's details, in a narrow window |
 | L / H | Show an item's tasks under it, or close them, in Sprint |

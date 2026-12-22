@@ -6,6 +6,7 @@ import { ChevronRight } from "lucide-react";
 import {
   type ComponentProps,
   createContext,
+  type KeyboardEventHandler,
   type MouseEvent,
   type ReactElement,
   type ReactNode,
@@ -210,6 +211,8 @@ export function ListRow(props: {
   picked: boolean;
   onFocus: () => void;
   onOpen: () => void;
+  /** The row's own keys, besides ↵. */
+  onKeyDown?: KeyboardEventHandler;
   columns: readonly Column[];
   /** Undefined for a column the row has nothing for: in the first one, the title takes its room. */
   cells: readonly ReactNode[];
@@ -218,7 +221,7 @@ export function ListRow(props: {
   /** Its right-click menu. */
   menu?: Pick<ComponentProps<typeof ContextMenu>, "top" | "groups">;
 }) {
-  const { icon, title, marked, number, picked, onFocus, onOpen, columns, cells, body, menu } = props;
+  const { icon, title, marked, number, picked, onFocus, onOpen, onKeyDown, columns, cells, body, menu } = props;
   const id = useId();
   const focus = {
     // Its name is the title; the number and the cells follow it, for who hears the row instead of seeing it.
@@ -267,7 +270,8 @@ export function ListRow(props: {
     </>
   );
   return (
-    <li data-picked={picked || undefined} data-open={body ? "" : undefined}>
+    // biome-ignore lint/a11y/noNoninteractiveElementInteractions: the row's keys act from any control in it.
+    <li data-picked={picked || undefined} data-open={body ? "" : undefined} onKeyDown={onKeyDown}>
       {menu ? (
         <ContextMenu className="kd-list-row" {...menu}>
           {row}

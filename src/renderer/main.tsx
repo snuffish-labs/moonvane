@@ -55,7 +55,7 @@ import { bridge } from "./bridge.js";
 import { PlanPane } from "./chat/PlanPane.js";
 import { PlanStrip } from "./chat/PlanStrip.js";
 import { chime } from "./chime.js";
-import { type SprintWords, workCount, workWords } from "./devops/groups.js";
+import { openSessions, type SprintWords, workCount, workWords } from "./devops/groups.js";
 import type { OpenItem } from "./devops/item/WorkItemPage.js";
 import { useOpenItems } from "./devops/open-items.js";
 import { DEVOPS_START } from "./devops/place.js";
@@ -77,6 +77,7 @@ import { fixMessage } from "./pulls/fix-message.js";
 import type { OpenAt } from "./pulls/PullsView.js";
 import { samePull } from "./pulls/same-pull.js";
 import { useTogether } from "./pulls/together.js";
+import { useSyncOnline } from "./pulls/use-sync-online.js";
 import type { YoursActions } from "./pulls/YourPull.js";
 import { type SessionSnapshot, SessionViews } from "./session/session-views.js";
 import { dispatchSurfaceCommand } from "./session/surface-commands.js";
@@ -244,13 +245,21 @@ function useVimKeys(onError: (message: string) => void): VimKeys {
 }
 
 /** The Azure DevOps pull request inbox, which main pushes again after each sync. */
-function useInbox(onError: (message: string) => void): Inbox {
+function useInbox(onError: (message: string) => void): { inbox: Inbox; syncNow: () => void } {
   const [inbox, setInbox] = useState<Inbox>({ state: "syncing" });
   useEffect(
     () => bridge().pulls.onChange(setInbox, (err) => onError(`Couldn't read the pull requests: ${err.message}`)),
     [onError],
   );
-  return inbox;
+  const syncNow = useCallback(
+    () =>
+      void bridge()
+        .pulls.syncNow()
+        .catch((err: unknown) => onError(`Couldn't sync your pull requests: ${errorText(err)}`)),
+    [onError],
+  );
+  useSyncOnline(inbox, syncNow);
+  return { inbox, syncNow };
 }
 
 /** Your open work items in Azure DevOps, which main pushes again after each read. */
@@ -381,7 +390,7 @@ function HomeView(
  * user there.
  */
 function useStartItem(
-  shown: string | null,
+  shown: string,
   [said, onNotice]: readonly [string | null, (message: string | null) => void],
   open: (d: ItemDraft) => void,
 ) {
@@ -538,6 +547,7 @@ function useRows(
         done: s.info.done === true,
         stopped: s.info.state !== "running",
         starting: s.starting,
+        ...(s.info.item && { item: s.info.item }),
       };
       if (s.info.pull) return reviewRow(row, s.info.pull, reviews.get(s.info.id));
       return s.info.own ? ownRow(row, s.info.own, comments) : row;
@@ -1235,7 +1245,7 @@ function App({ views }: { views: SessionViews }) {
   // Continue on home and in an empty session: it shows a refusal beside the button.
   const continuePast = useCallback(async (past: string) => setPicked(await bridge().history.reopen(past)), [setPicked]);
   useEffect(() => views.onContinue(continuePast), [views, continuePast]);
-  const inbox = useInbox(setNotice);
+  const { inbox, syncNow: syncPulls } = useInbox(setNotice);
   const work = useWork(setNotice);
   const [workAt, setWorkAt] = useState(DEVOPS_START);
   const [sprintWords, setSprintWords] = useState<SprintWords | null>(null);
@@ -1366,7 +1376,9 @@ function App({ views }: { views: SessionViews }) {
     setPicked(HOME);
     homeDraft.focus();
   };
-  const startItem = useStartItem(selected, [notice, setNotice], (draft) => {
+  // Another tab or item in DevOps is elsewhere too.
+  const place = `${selected} ${workAt.tab} ${workOpen.at(-1)?.id}`;
+  const startItem = useStartItem(place, [notice, setNotice], (draft) => {
     // Home is emptied once the session it is starting runs, and the item would go with it.
     if (homeDraft.starting) {
       setNotice(`A session is starting. Start from #${draft.item.id} again once it runs.`);
@@ -1644,6 +1656,7 @@ function App({ views }: { views: SessionViews }) {
               inbox={inbox}
               now={now}
               onSignIn={openSettings}
+              onSyncNow={syncPulls}
               {...calls}
               merge={merge}
               onMergeFailed={setNotice}
@@ -1670,6 +1683,7 @@ function App({ views }: { views: SessionViews }) {
               onSprint={setSprintWords}
               onError={setNotice}
               items={bridge().items}
+              claude={{ sessions: openSessions(entries), onStart: startItem, onSession: setPicked }}
               open={workOpen}
               onOpen={setWorkOpen}
               at={workAt}
