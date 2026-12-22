@@ -794,6 +794,17 @@ describe("NeedsYou DSL surfaces", () => {
     });
   });
 
+  it("keeps two sessions' surfaces with the same id apart, and one revised in place where it waits", () => {
+    const h = needsYou();
+    for (const id of ["s1", "s2"]) h.q.onHostMessage(id, { type: "surface", surface: surface("plan") });
+    expect(h.queue()).toEqual(["s1/plan", "s2/plan"]);
+    h.q.onHostMessage("s1", { type: "surface", surface: { ...surface("plan"), title: "Plan, revised" } });
+    expect(h.queue()).toEqual(["s1/plan", "s2/plan"]);
+    expect(h.log).toEqual(["+s1/plan first", "+s2/plan"]);
+    expect(h.q.card("s1", "plan")).toMatchObject({ title: "Plan, revised" });
+    expect(h.q.card("s2", "plan")).toMatchObject({ title: "Surface plan" });
+  });
+
   it("holds a surface reply in the outbox with Undo and delivers it once the timer expires", () => {
     vi.useFakeTimers();
     const h = needsYou(3000);

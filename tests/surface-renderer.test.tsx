@@ -188,6 +188,35 @@ describe("SurfaceRenderer", () => {
     expect(onReply.mock.calls[0]![0]).toMatchObject({ surfaceId: "sidebar-header", pick: ["b"] });
   });
 
+  it("accepts the recommended option with Enter, and leaves a comment mode with Esc before anything else", () => {
+    const onReply = vi.fn();
+    render(<SurfaceRenderer dsl={MOCKUP_DSL} onReply={onReply} />);
+    const surface = screen.getByRole("region", { name: "Sidebar Header" });
+    const mode = () => surface.dataset.mode;
+    fireEvent.click(screen.getByRole("button", { name: /^Comment/ }));
+    expect(mode()).toBe("comment");
+    fireEvent.keyDown(surface, { key: "Escape" });
+    expect(mode()).toBe("interact");
+    expect(onReply).not.toHaveBeenCalled();
+    fireEvent.keyDown(surface, { key: "Enter" });
+    expect(onReply).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ pick: ["b"] }), expect.any(String));
+  });
+
+  it("answers a surface that waits with its button's action where nothing takes live actions", () => {
+    const onReply = vi.fn();
+    render(
+      <SurfaceRenderer
+        dsl={'surface "go" title="Go" wait=true { button "Deploy" on-click=emit("deploy") }'}
+        onReply={onReply}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Deploy" }));
+    expect(onReply).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ action: { name: "deploy" } }),
+      expect.stringContaining('action "deploy"'),
+    );
+  });
+
   it("renders live $data updates and dispatches emit and host actions", () => {
     const onAction = vi.fn();
     const onHostAction = vi.fn();
