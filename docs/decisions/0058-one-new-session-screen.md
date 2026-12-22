@@ -1,4 +1,4 @@
-# 0057. One screen starts a session
+# 0058. One screen starts a session
 
 - **Status:** Accepted
 - **Date:** 2026-12-22

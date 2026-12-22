@@ -1004,7 +1004,7 @@ Two sides* ([decision 0046](../decisions/0046-chat-in-two-sides.md)); tracking i
 ## NS · One new-session screen
 
 Three screens started a session: home, the ⌘N sheet and the empty session's sky. The sky becomes the only one
-([decision 0057](../decisions/0057-one-new-session-screen.md)).
+([decision 0058](../decisions/0058-one-new-session-screen.md)).
 
 - ✓ **NS1.** The sky replaces home and the ⌘N sheet, with the folder, mode, model and Run as phases in its message box
   ([#1080](https://github.com/snuffish-labs/moonvane/issues/1080)).
