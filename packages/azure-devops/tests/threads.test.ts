@@ -14,6 +14,11 @@ const person = (id: number, content: string, extra: object = {}) => ({
   ...extra,
 });
 
+const ben = {
+  displayName: "Ben",
+  _links: { avatar: { href: "https://dev.azure.com/contoso/_apis/GraphProfile/MemberAvatars/aad.QmVu" } },
+};
+
 describe("a pull request's comment threads", () => {
   it("keeps the threads people wrote, where they are, and drops system notes and deleted ones", async () => {
     const asked: string[] = [];
@@ -28,7 +33,11 @@ describe("a pull request's comment threads", () => {
             status: "fixed",
             pullRequestThreadContext: { iterationContext: { firstComparingIteration: 1, secondComparingIteration: 2 } },
             threadContext: { filePath: "/src/pay.ts", rightFileStart: { line: 3 }, rightFileEnd: { line: 4 } },
-            comments: [person(1, "Retry once?"), person(2, "old", { isDeleted: true }), person(3, "Done.")],
+            comments: [
+              person(1, "Retry once?"),
+              person(2, "old", { isDeleted: true }),
+              person(3, "Done.", { author: ben }),
+            ],
           },
           {
             id: 3,
@@ -64,7 +73,7 @@ describe("a pull request's comment threads", () => {
     expect(threads.map((t) => t.iteration)).toEqual([null, 2, null, null, null]);
     expect(threads[1]?.comments).toEqual([
       { id: 1, author: "Anna Lind", text: "Retry once?", published: "2026-12-16T10:00:00Z" },
-      { id: 3, author: "Anna Lind", text: "Done.", published: "2026-12-16T10:00:00Z" },
+      { id: 3, author: "Ben", avatar: "contoso/aad.QmVu", text: "Done.", published: "2026-12-16T10:00:00Z" },
     ]);
   });
 

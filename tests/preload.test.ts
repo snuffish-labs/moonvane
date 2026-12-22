@@ -393,6 +393,9 @@ describe("preload pullKey unpacking", () => {
       expect(env.invokeCalls.at(-1)).toEqual({ channel, args: [key] });
     }
 
+    void env.bridge.pulls.avatar("org/aad.QW5h");
+    expect(env.invokeCalls.at(-1)).toEqual({ channel: "pulls:avatar", args: ["org/aad.QW5h"] });
+
     const range = { from: 1, to: 2 };
     void env.bridge.pulls.diff(fullPull as never, range);
     expect(env.invokeCalls.at(-1)).toEqual({ channel: "pulls:diff", args: [{ ...key, range }] });
