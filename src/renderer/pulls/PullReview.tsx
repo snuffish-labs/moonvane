@@ -134,6 +134,10 @@ const pickedOr = (writing: Spot | null, landed: string | null) =>
 type Replies = {
   drafts: PullDraft[];
   writing: boolean;
+  /** The words of the reply being written. */
+  text: string;
+  onText: (text: string) => void;
+  takesFocus: boolean;
   onWrite: (open: boolean) => void;
   onAdd: (text: string) => void;
   onDiscard: (draft: PullDraft) => void;
@@ -150,10 +154,12 @@ function ThreadSheet(props: {
   /** The thread shown, by id; null, or one no longer here, is the first. */
   at: number | null;
   onAt: (thread: number) => void;
+  /** Whether the whole thread shows, with its replies. */
+  open: boolean;
+  onOpen: (open: boolean) => void;
   onOpenFile?: OpenFileHandler | undefined;
 }) {
-  const { threads, thread, onAt, onOpenFile } = props;
-  const [open, setOpen] = useState(false);
+  const { threads, thread, onAt, open, onOpen, onOpenFile } = props;
   const t = threads.find((x) => x.id === props.at) ?? threads[0];
   if (!props.narrow || !t) return null;
   const first = t.comments[0];
@@ -166,7 +172,7 @@ function ThreadSheet(props: {
         {first && <Avatar name={first.author} avatar={first.avatar} />}
         {first && <b>{first.author}</b>}
         <span className="kd-pull-said-when">{t.line ? `line ${t.line}` : nameOf(t.path ?? "")}</span>
-        <button type="button" className="kd-pull-sheet-count" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <button type="button" className="kd-pull-sheet-count" aria-expanded={open} onClick={() => onOpen(!open)}>
           {n} of {threads.length} threads {open ? "▾" : "▴"}
         </button>
       </header>
@@ -237,7 +243,7 @@ function Thread({
         </Comment>
       ))}
       {replies.writing ? (
-        <ReplyBox thread={thread.id} onAdd={replies.onAdd} onCancel={() => replies.onWrite(false)} />
+        <ReplyBox thread={thread.id} replies={replies} />
       ) : (
         <span>
           <Button variant="quiet" onClick={() => replies.onWrite(true)}>
@@ -262,18 +268,11 @@ function SaidText(props: { text: string; before: string[] | null; onOpenFile?: O
 }
 
 /** Writing one reply: ⌘↵ adds it as a draft, Escape drops it. */
-function ReplyBox({
-  thread,
-  onAdd,
-  onCancel,
-}: {
-  thread: number;
-  onAdd: (text: string) => void;
-  onCancel: () => void;
-}) {
-  const [text, setText] = useState("");
+function ReplyBox({ thread, replies }: { thread: number; replies: Replies }) {
+  const { text } = replies;
+  const onCancel = () => replies.onWrite(false);
   const add = () => {
-    if (text.trim()) onAdd(text);
+    if (text.trim()) replies.onAdd(text);
   };
   return (
     <div className="kd-comment kd-review-box">
@@ -281,9 +280,9 @@ function ReplyBox({
         className="kd-review-input"
         aria-label={`Reply in thread ${thread}`}
         // biome-ignore lint/a11y/noAutofocus: the box opens because the user asked to write in it.
-        autoFocus
+        autoFocus={replies.takesFocus}
         value={text}
-        onChange={(e) => setText(e.target.value)}
+        onChange={(e) => replies.onText(e.target.value)}
         onKeyDown={(e) => {
           // The review's own keys (Esc back, V, ⌘↵ Post) must not fire while a reply is being written.
           e.stopPropagation();
@@ -399,6 +398,8 @@ export function PullReview({
   const [draftError, setDraftError] = useState<string | null>(null);
   const [writing, setWriteSpot] = useState<Spot | null>(null);
   const [replyTo, setReplyTo] = useState<number | null>(null);
+  // The reply's words, kept here so they last while its thread moves between its line and the sheet.
+  const [replyText, setReplyText] = useState("");
   // Finish review while open, with the vote picked from its ▾, if any.
   const [posting, setPosting] = useState<Posting | null>(null);
   // What has the focus, for the keys the foot lists on Files.
@@ -413,9 +414,9 @@ export function PullReview({
   const { tab, setTab, show, ask: askClaude } = useTabs(root, goToFile);
   // Below 960px or in a narrow pane (board F-Narrow-pr): the walkthrough and Ask Claude open over the diffs instead of
   // beside them.
-  const narrow = useNarrowReview(root, askClaude);
   const asked = useAskTurns();
-  const zen = useZen(key, narrow.narrow, active, () => refocus());
+  const narrow = useNarrowReview(root, askClaude, { asking: asked.text !== "", replying: replyTo });
+  const zen = useZen(key, narrow.small, active, () => refocus());
   // Show in Files: in a narrow review, the thread comes forward in the sheet too.
   const showThread = (path: string, thread?: number) => {
     narrow.setSheet(thread ?? null);
@@ -550,8 +551,13 @@ export function PullReview({
   const repliesOf = (t: PullThread): Replies => ({
     drafts: drafts.filter((d) => d.thread === t.id),
     writing: replyTo === t.id,
+    text: replyText,
+    onText: setReplyText,
+    // Not when it is drawn again elsewhere with its words, or in a pane you aren't in.
+    takesFocus: active && replyText === "",
     onWrite: (open) => {
       setReplyTo(open ? t.id : null);
+      setReplyText("");
       if (!open) refocus();
     },
     onAdd: (text) => {
@@ -866,13 +872,15 @@ export function PullReview({
             >
               {zen.outside(walk)}
             </WalkSlot>
-            <NarrowBar
-              narrow={narrow.narrow}
-              seen={seen}
-              files={listed.filter((f) => !isGenerated(f)).length}
-              onFiles={() => narrow.setWalkOpen(true)}
-              onAsk={narrow.ask}
-            />
+            {zen.outside(
+              <NarrowBar
+                narrow={narrow.narrow}
+                seen={seen}
+                files={listed.filter((f) => !isGenerated(f)).length}
+                onFiles={() => narrow.setWalkOpen(true)}
+                onAsk={narrow.ask}
+              />,
+            )}
             <WithRuler file={rail.current} notes={rulerNotes} whole={rail.whole}>
               <section
                 className="kd-review-diffs"
@@ -941,6 +949,8 @@ export function PullReview({
               thread={(t) => <Thread thread={t} now={now} replies={repliesOf(t)} onOpenFile={openMarkdownFile} />}
               at={narrow.sheet}
               onAt={narrow.setSheet}
+              open={narrow.sheetOpen}
+              onOpen={narrow.setSheetOpen}
               onOpenFile={openMarkdownFile}
             />
             <AskSheet

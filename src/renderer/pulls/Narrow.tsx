@@ -11,7 +11,7 @@ import {
   useState,
 } from "react";
 import { Button } from "../../ui/components/Button.js";
-import { isMac, modKey } from "../keys.js";
+import { isMac, modKey, typing } from "../keys.js";
 
 type Room = "wide" | "cramped" | "narrow";
 
@@ -26,36 +26,77 @@ function roomOf(width: number | null): Room {
   return below(1280, 1040) ? "cramped" : "wide";
 }
 
-/** The review's room, kept current as the window or its pane is resized. */
-function useRoom(root: RefObject<HTMLElement | null>): Room {
+/**
+ * The review's room, and whether the window itself is below 960px, kept current as the window or its pane is resized.
+ * `onCross` hears that the layout is about to turn narrow or back, with what has the focus in the review. The parts it
+ * takes away are drawn again elsewhere or not at all, so the focus goes to the same box in its new place, else the review.
+ */
+function useRoom(root: RefObject<HTMLElement | null>, onCross: (narrow: boolean, at: Element | null) => void) {
   const [room, setRoom] = useState(() => roomOf(null));
+  const [small, setSmall] = useState(() => roomOf(null) === "narrow");
+  const narrow = room === "narrow";
+  const latest = useRef({ narrow, onCross });
+  latest.current = { narrow, onCross };
+  const held = useRef<Element | null>(null);
   // Before the first paint, so a review in a pane doesn't show wide first.
   useLayoutEffect(() => {
     const el = root.current;
     if (!el) return;
-    // A session that isn't shown has no width: it keeps the layout it had.
-    const measure = () => el.offsetWidth > 0 && setRoom(roomOf(el.offsetWidth));
+    const measure = () => {
+      // A session that isn't shown has no width: it keeps the layout it had.
+      if (el.offsetWidth === 0) return;
+      const next = roomOf(el.offsetWidth);
+      if ((next === "narrow") !== latest.current.narrow) {
+        held.current = el.contains(document.activeElement) ? document.activeElement : null;
+        latest.current.onCross(next === "narrow", held.current);
+      }
+      setRoom(next);
+      setSmall(roomOf(null) === "narrow");
+    };
     measure();
     const resized = new ResizeObserver(measure);
     resized.observe(el);
     return () => resized.disconnect();
   }, [root]);
-  return room;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `narrow` is what took the focused part away.
+  useLayoutEffect(() => {
+    const was = held.current;
+    held.current = null;
+    if (!was || was.isConnected) return;
+    const boxes = [...(root.current?.querySelectorAll<HTMLElement>("input, textarea") ?? [])];
+    const again = typing(was) && boxes.find((b) => b.getAttribute("aria-label") === was.getAttribute("aria-label"));
+    (again || root.current)?.focus({ preventScroll: true });
+  }, [root, narrow]);
+  return { room, small };
 }
 
 /**
  * The review's narrow state: whether it has room for one column only, the walkthrough and Ask Claude open over the
- * diffs, and ⌘L, which then opens Ask Claude's sheet before `focusAsk` puts the focus in its box.
+ * diffs, and ⌘L, which then opens Ask Claude's sheet before `focusAsk` puts the focus in its box. What is being written
+ * (`asking`, a question; `replying`, the thread a reply is for) opens its sheet when the review turns narrow.
  */
-export function useNarrowReview(root: RefObject<HTMLElement | null>, focusAsk: () => void) {
-  const room = useRoom(root);
-  const narrow = room === "narrow";
+export function useNarrowReview(
+  root: RefObject<HTMLElement | null>,
+  focusAsk: () => void,
+  written: { asking: boolean; replying: number | null },
+) {
   const [walkOpen, setWalkOpen] = useState(false);
   const [askOpen, setAskOpen] = useState(false);
   // The thread the sheet shows, by id: Show in Files picks it; null, the first.
   const [sheet, setSheet] = useState<number | null>(null);
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const { room, small } = useRoom(root, (toNarrow, at) => {
+    setWalkOpen(false);
+    setAskOpen(toNarrow && (written.asking || at?.closest(".kd-ask") != null));
+    if (!toNarrow || written.replying === null) return;
+    setSheet(written.replying);
+    setSheetOpen(true);
+  });
+  const narrow = room === "narrow";
   return {
     narrow,
+    /** The window itself is below 960px, whatever the pane. */
+    small,
     /** Too little room for the context rail beside the diffs. */
     cramped: room !== "wide",
     walkOpen,
@@ -64,6 +105,8 @@ export function useNarrowReview(root: RefObject<HTMLElement | null>, focusAsk: (
     setAskOpen,
     sheet,
     setSheet,
+    sheetOpen,
+    setSheetOpen,
     ask: () => {
       setAskOpen(narrow);
       focusAsk();
