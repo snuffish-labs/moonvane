@@ -12,6 +12,7 @@ import { Avatar } from "../../pulls/Avatar.js";
 import type { Place } from "../place.js";
 import { StateRing } from "../StateRing.js";
 import { TypeIcon } from "../TypeIcon.js";
+import { ItemMark, useStartKey } from "../with-claude.js";
 import { arranged, daysStill, doneOf, isBare, isYours, type Outlook, outlookOf, peopleOf } from "./progress.js";
 import { ViewMenu } from "./ViewMenu.js";
 import "./sprint.css";
@@ -36,6 +37,7 @@ const DONE = "done";
 
 /** `change` goes on what is newest: a click and the focus it moves can come before the view draws again. */
 type At = {
+  organization: string;
   place: Place;
   onPlace: (change: (was: Place) => Partial<Place>) => void;
   onOpen: (work: SprintWork) => void;
@@ -71,8 +73,14 @@ function Strip({ tasks }: { tasks: readonly SprintWork[] }) {
   );
 }
 
-function Tasks(props: { tasks: readonly SprintWork[]; onOpen: (task: SprintWork) => void; onClose: () => void }) {
-  const { tasks, onOpen, onClose } = props;
+function Tasks(props: {
+  organization: string;
+  tasks: readonly SprintWork[];
+  onOpen: (task: SprintWork) => void;
+  onClose: () => void;
+}) {
+  const { organization, tasks, onOpen, onClose } = props;
+  const startKey = useStartKey();
   const stages = STAGES.filter(([c]) => c !== "resolved" || tasks.some((t) => t.category === c));
   const onKey = (e: KeyboardEvent) => {
     const asked = asksFor(e);
@@ -97,9 +105,17 @@ function Tasks(props: { tasks: readonly SprintWork[]; onOpen: (task: SprintWork)
             <ul>
               {here.map((t) => (
                 <li key={t.id} className="kd-sprint-task" data-me={t.assigned?.me || undefined}>
-                  <StateRing category={t.category} size={14} />
+                  <ItemMark item={{ organization, id: t.id }}>
+                    <StateRing category={t.category} size={14} />
+                  </ItemMark>
                   <div>
-                    <button type="button" className="kd-list-title" tabIndex={-1} onClick={() => onOpen(t)}>
+                    <button
+                      type="button"
+                      className="kd-list-title"
+                      tabIndex={-1}
+                      onClick={() => onOpen(t)}
+                      onKeyDown={startKey({ organization, id: t.id })}
+                    >
                       {t.title}
                     </button>
                     {/* biome-ignore lint/a11y/noStaticElementInteractions lint/a11y/useKeyWithClickEvents: the title is the control, by key too; who has it stands over its cover for the tooltip, and hands its click on. */}
@@ -169,7 +185,8 @@ function Pace({ label, done, all }: { label: string; done: number; all: number }
 }
 
 function Items(props: At & { sprint: Sprint; items: SprintItem[]; outlook: Outlook; now: number }) {
-  const { sprint, items, outlook, now, place, onPlace, onOpen } = props;
+  const { organization, sprint, items, outlook, now, place, onPlace, onOpen } = props;
+  const startKey = useStartKey();
   const { picked, open, doneShown } = place;
   const setPicked = (to: string) => onPlace(() => ({ picked: to }));
   const list = useRef<HTMLDivElement>(null);
@@ -215,7 +232,9 @@ function Items(props: At & { sprint: Sprint; items: SprintItem[]; outlook: Outlo
               <Chevron open={open.has(i.id)} />
             </button>
           )}
-          <TypeIcon type={i.type} />
+          <ItemMark item={{ organization, id: i.id }}>
+            <TypeIcon type={i.type} />
+          </ItemMark>
         </span>
       }
       title={i.title}
@@ -223,12 +242,14 @@ function Items(props: At & { sprint: Sprint; items: SprintItem[]; outlook: Outlo
       onOpen={() => onOpen(i)}
       picked={String(i.id) === shown}
       onFocus={() => setPicked(String(i.id))}
+      onKeyDown={startKey({ organization, id: i.id })}
       columns={COLUMNS}
       cells={cellsOf(i, still.includes(i), now)}
       {...(i.tasks.length > 0
         ? {
             body: open.has(i.id) ? (
               <Tasks
+                organization={organization}
                 tasks={i.tasks}
                 onOpen={(t) => {
                   setPicked(String(i.id));
