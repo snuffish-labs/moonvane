@@ -9,14 +9,16 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { type Crypt, signInFile } from "../src/account.js";
 import { AzureDevOps } from "../src/azure-devops.js";
 import type { PullKey } from "../src/inbox.js";
-import { type Inbox, type NewComment, newsOf, type Pull } from "../src/protocol.js";
+import { type Inbox, type NewComment, newsOf, type Pull, type Work, type WorkItemRow } from "../src/protocol.js";
 import type { SyncChild } from "../src/sync-child.js";
 
 /** Stands in for the sync's or a read-only host's utilityProcess: records what is asked, and lets a test answer or end it. */
 class FakeChild extends EventEmitter {
   sent: unknown[] = [];
+  /** The requests for your work items, which go beside the pull requests'. */
+  work: unknown[] = [];
   postMessage(msg: unknown) {
-    this.sent.push(msg);
+    ((msg as { type?: string }).type === "work" ? this.work : this.sent).push(msg);
   }
   kill() {
     return true;
@@ -1192,5 +1194,78 @@ describe("people's pictures", () => {
     const svg = () => new Response("<svg/>", { headers: { "content-type": "image/svg+xml" } });
     const { d } = await syncedWith([pull(1)], withPicture(svg).fetcher);
     await expect(d.avatar(ANA)).rejects.toThrow("Azure DevOps sent image/svg+xml for a person's picture");
+  });
+});
+
+describe("your work items", () => {
+  const item = (id: number, organization = "shop"): WorkItemRow => ({
+    organization,
+    project: "Payments",
+    id,
+    type: "Task",
+    title: `Item ${id}`,
+    state: "Doing",
+    category: "inProgress",
+    sprint: "Payments\\Sprint 51",
+    changed: `2026-12-${id}T09:00:00Z`,
+    url: `https://dev.azure.com/${organization}/Payments/_workitems/edit/${id}`,
+  });
+  const failure = (organization: string) => ({ organization, error: "503", partial: false });
+  const ids = (work: Work) => (work.state === "synced" ? work.items.map((i) => i.id) : work.state);
+
+  async function reading() {
+    const t = devOps();
+    const told: Work["state"][] = [];
+    t.d.onWork((work) => told.push(work.state));
+    await t.d.signIn({ kind: "token", token: "good" });
+    const child = await t.asked();
+    await vi.waitFor(() => expect(child.work).toHaveLength(1));
+    return { ...t, child, told };
+  }
+
+  it("come beside the pull requests, whose answer they don't wait for, and go at Sign out", async () => {
+    const { d, child, told } = await reading();
+    expect(child.work[0]).toEqual({ type: "work", auth: basic("good"), organizations: ["shop"] });
+    child.reply({ type: "worked", items: [item(20)], failures: [], answered: true });
+    expect(ids(d.workState())).toEqual([20]);
+    expect(d.state().state).toBe("syncing");
+    await d.signOut();
+    expect(told).toEqual(["syncing", "synced", "signed-out"]);
+  });
+
+  it("say why the first read failed, and are read again on Try again", async () => {
+    const { d, child } = await reading();
+    child.reply({ type: "worked", items: [], failures: [failure("shop")], answered: false });
+    expect(d.workState()).toEqual({ state: "failed", error: "503", signInRefused: false });
+    d.readWorkNow();
+    expect(d.workState()).toEqual({ state: "syncing" });
+    await vi.waitFor(() => expect(child.work).toHaveLength(2));
+  });
+
+  it("are none, not failed, when one organization has none and another can't be read", async () => {
+    const { d, child } = await reading();
+    child.reply({ type: "worked", items: [], failures: [failure("club")], answered: true });
+    expect(d.workState()).toMatchObject({ state: "synced", items: [], failures: [failure("club")] });
+  });
+
+  it("are read by a new process on Try again when the last one stopped", async () => {
+    const { d, child, children } = await reading();
+    child.emit("exit", 1);
+    d.readWorkNow();
+    expect(children).toHaveLength(2);
+  });
+
+  it("stay when an organization, or the whole read, fails later", async () => {
+    const { d, child, children } = await reading();
+    child.reply({ type: "worked", items: [item(20), item(18, "club")], failures: [], answered: true });
+    child.reply({ type: "worked", items: [item(19)], failures: [failure("club")], answered: true });
+    expect(ids(d.workState())).toEqual([19, 18]);
+    expect(d.workState()).toMatchObject({ failures: [failure("club")], error: null });
+    child.reply({ type: "worked", items: [], failures: [failure("shop"), failure("club")], answered: false });
+    expect(ids(d.workState())).toEqual([19, 18]);
+    expect(d.workState()).toMatchObject({ error: "503" });
+    children.at(-1)?.emit("exit", 1);
+    expect(ids(d.workState())).toEqual([19, 18]);
+    expect(d.workState()).toMatchObject({ error: expect.stringContaining("stopped (exit code 1)") });
   });
 });

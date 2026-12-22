@@ -6,6 +6,7 @@ import type {
   PullThread,
   PushRead,
   ThreadSuggestion,
+  Work,
 } from "@moonvane/azure-devops/protocol";
 import type { FileDiff } from "@moonvane/core";
 import type { SessionPreview } from "@moonvane/core/protocol";
@@ -30,6 +31,8 @@ export type BridgeData = {
   sessions: SessionInfo[];
   waiting: Waiting[];
   inbox: Inbox;
+  /** Your open work items; signed out when left out. */
+  work?: Work;
   /** Reviewers' new comments on your own pull requests; none without it. */
   comments?: NewComment[];
   diffs: FileDiff[];
@@ -295,6 +298,13 @@ export function installBridge(data: BridgeData): void {
       setProject: refused,
       claude: { account: refused, setToken: refused, clearToken: refused },
       devOps: { account: refused, signIn: refused, signOut: refused },
+    },
+    work: {
+      onChange: (fn) => {
+        fn(data.work ?? { state: "signed-out" });
+        return () => {};
+      },
+      readNow: refused,
     },
     pulls: {
       onChange: (fn) => {

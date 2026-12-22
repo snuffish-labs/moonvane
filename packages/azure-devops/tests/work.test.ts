@@ -1,0 +1,101 @@
+import { expect, it } from "vitest";
+import { readWork } from "../src/work.js";
+
+const type = (name: string, states: Record<string, string>) => ({
+  name,
+  states: Object.entries(states).map(([state, category]) => ({ name: state, category })),
+});
+
+const TYPES: Record<string, unknown[]> = {
+  Basic: [type("Issue", { "To Do": "Proposed", Doing: "InProgress", Done: "Completed" })],
+  Agile: [
+    type("Bug", { New: "Proposed", Active: "InProgress", Resolved: "Resolved", Closed: "Completed" }),
+    type("User Story", { New: "Proposed", Active: "InProgress", Resolved: "InProgress", Closed: "Completed" }),
+  ],
+  Own: [type("Task", { "Ready for test": "Resolved", Shipped: "Completed" })],
+};
+
+type Item = [id: number, project: string, type: string, state: string];
+
+/** Azure DevOps holding `items` for you in the organization shop; every other organization answers 503. */
+function azure(items: Item[]) {
+  const asked: string[] = [];
+  const get = (async (url: string, init: RequestInit) => {
+    asked.push(url);
+    if (!url.startsWith("https://dev.azure.com/shop/")) return new Response("", { status: 503 });
+    if (url.includes("/wiql?")) return Response.json({ workItems: items.map(([id]) => ({ id })) });
+    const project = /shop\/(\w+)\/_apis\/wit\/workitemtypes/.exec(url)?.[1];
+    if (project) return Response.json({ value: TYPES[project] });
+    const { ids } = JSON.parse(String(init.body)) as { ids: number[] };
+    if (ids.length > 200) return new Response("", { status: 400 });
+    return Response.json({
+      value: ids.map((id) => {
+        const item = items.find((i) => i[0] === id);
+        // One you may not see comes as null.
+        if (!item || item[1] === "Secret") return null;
+        return {
+          id,
+          fields: {
+            "System.TeamProject": item[1],
+            "System.WorkItemType": item[2],
+            "System.Title": `Item ${id}`,
+            "System.State": item[3],
+            "System.IterationPath": `${item[1]}\\Sprint 51`,
+            "System.ChangedDate": new Date(Date.UTC(2026, 11, 1, 0, id)).toISOString(),
+          },
+        };
+      }),
+    });
+  }) as typeof fetch;
+  return { get, asked };
+}
+
+it("reads what a state means from each project's own process, and leaves out what is finished", async () => {
+  const { get } = azure([
+    [1, "Basic", "Issue", "Doing"],
+    [2, "Agile", "Bug", "Resolved"],
+    [3, "Agile", "User Story", "Resolved"],
+    [4, "Own", "Task", "Ready for test"],
+    [5, "Own", "Task", "Shipped"],
+    [6, "Secret", "Task", "New"],
+  ]);
+  const { items, failures } = await readWork(["shop"], "Basic x", get, new Map());
+  expect(failures).toEqual([]);
+  expect(items.map((i) => [i.id, i.state, i.category])).toEqual([
+    [4, "Ready for test", "resolved"],
+    [3, "Resolved", "inProgress"],
+    [2, "Resolved", "resolved"],
+    [1, "Doing", "inProgress"],
+  ]);
+  expect(items[0]).toMatchObject({
+    title: "Item 4",
+    sprint: "Own\\Sprint 51",
+    url: "https://dev.azure.com/shop/Own/_workitems/edit/4",
+  });
+});
+
+it("reads more than 200 items, and a project's states only once", async () => {
+  const { get, asked } = azure(Array.from({ length: 450 }, (_, i): Item => [i + 1, "Basic", "Issue", "To Do"]));
+  const known = new Map();
+  expect((await readWork(["shop"], "Basic x", get, known)).items).toHaveLength(450);
+  await readWork(["shop"], "Basic x", get, known);
+  expect(asked.filter((url) => url.includes("workitemtypes"))).toHaveLength(1);
+});
+
+it("names an organization that failed, and still gives the others' items", async () => {
+  const { get } = azure([[1, "Basic", "Issue", "Doing"]]);
+  const { items, failures } = await readWork(["down", "shop"], "Basic x", get, new Map());
+  expect(items).toHaveLength(1);
+  expect(failures).toMatchObject([{ organization: "down", partial: false }]);
+});
+
+it("reads a project's states again for one it doesn't know, and leaves out only the item still in none", async () => {
+  const { get } = azure([
+    [1, "Own", "Task", "Blocked"],
+    [2, "Own", "Task", "Ready for test"],
+  ]);
+  const known = new Map([["shop/Own", Promise.resolve(new Map())]]);
+  const { items, failures } = await readWork(["shop"], "Basic x", get, known);
+  expect(items.map((i) => i.id)).toEqual([2]);
+  expect(failures).toMatchObject([{ organization: "shop", partial: true, error: expect.stringContaining("Blocked") }]);
+});
