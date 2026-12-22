@@ -242,6 +242,7 @@ export function shortcutGroups(mac: boolean, session: readonly SessionKey[], key
         { keys: "Esc", name: "Leave the work item for what it was opened from" },
         { keys: "D", name: "Show or hide a work item's details, in a narrow window" },
         { keys: "L / H", name: "Show an item's tasks under it, or close them, in Sprint" },
+        { keys: "[ / ]", name: "Go to the sprint before or after, in Sprint" },
         { keys: modKey(mac, "R"), name: "Read your work, the sprint or the open work item from Azure DevOps again" },
       ],
     },

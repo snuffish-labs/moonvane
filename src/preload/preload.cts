@@ -160,7 +160,7 @@ const bridge: MoonVaneBridge = {
   },
   sprint: {
     onTeam: (fn, onError) => subscribe("sprint:team-changed", "sprint:team", fn, onError),
-    read: () => ipcRenderer.invoke("sprint:read"),
+    read: (id) => ipcRenderer.invoke("sprint:read", id),
     teams: () => ipcRenderer.invoke("sprint:teams"),
     follow: (team) => ipcRenderer.invoke("sprint:follow", team),
   },

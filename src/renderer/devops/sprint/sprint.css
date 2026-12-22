@@ -16,7 +16,18 @@
 .kd-sprint-head > .kd-segmented {
   margin-left: auto;
 }
-.kd-sprint-name {
+.kd-sprint-nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
+}
+.kd-sprint-menu {
+  max-height: min(60vh, 480px);
+  overflow-y: auto;
+}
+.kd-button.kd-sprint-name {
+  color: var(--fg);
   font: 600 var(--text-md) / var(--leading-md) var(--font-ui);
 }
 .kd-sprint-figure {
