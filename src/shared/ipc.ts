@@ -19,6 +19,8 @@ import type {
   PullThread,
   PushRange,
   PushRead,
+  Team,
+  TeamChoices,
   ThreadSuggestion,
   ViewedFile,
   Work,
@@ -241,6 +243,8 @@ export type SettingsBridge = {
   neverRead(key: string): Promise<void>;
   /** Takes a repository off the opt out again. */
   readAgain(key: string): Promise<void>;
+  /** Follows a team's sprint, in place of the one followed before (plan DO3). */
+  follow(team: Team): Promise<void>;
   /** Opens the system folder picker to set the local checkout folder for repository `key`; null when canceled. */
   pickRepoCheckout(key: string): Promise<string | null>;
   /** Removes the local checkout folder set for repository `key`. */
@@ -283,6 +287,8 @@ export type DevOpsBridge = {
   /** Checks the sign-in with Azure DevOps, then keeps it in place of any other; rejects, keeping nothing, if refused. */
   signIn(signIn: DevOpsSignIn): Promise<DevOpsState>;
   signOut(): Promise<void>;
+  /** The teams you can follow, yours first in each organization. */
+  teams(): Promise<TeamChoices>;
 };
 
 /** Send feedback (plan step 8): Help › Send feedback… (⇧⌘F) freezes the window, and the page marks it up. */

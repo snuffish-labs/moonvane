@@ -263,3 +263,12 @@ export type Inbox =
       /** True when Azure DevOps refused the kept sign-in and the user needs to sign in again. */
       signInRefused?: boolean;
     };
+
+/** A team in Azure DevOps whose sprint you can follow (plan DO3). */
+export type Team = { organization: string; projectId: string; project: string; id: string; name: string };
+
+/** A team to pick. `yours` when you are in it: its current sprint, null when it works without, and its size, or why not. */
+export type TeamChoice = Team & { yours: { sprint: string | null; people: number } | { error: string } | null };
+
+/** The teams you can follow, and the organizations whose teams couldn't be read, with why. */
+export type TeamChoices = { teams: TeamChoice[]; failures: { organization: string; error: string }[] };

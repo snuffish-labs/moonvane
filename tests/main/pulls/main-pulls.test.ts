@@ -397,6 +397,7 @@ describe("serveDevOps IPC handlers", () => {
       account: vi.fn(async () => ({ state: "signed-out" as const })),
       signIn: vi.fn(async () => ({ state: "signed-in" as const })),
       signOut: vi.fn(async () => {}),
+      teams: vi.fn(async () => []),
     };
     serveDevOps<FakeEvent>({
       ipcMain: { handle: (ch, fn) => void handlers.set(ch, fn) },
@@ -404,7 +405,7 @@ describe("serveDevOps IPC handlers", () => {
       devOps: devOps as never,
     });
 
-    for (const ch of ["devops:account", "devops:sign-in", "devops:sign-out"]) {
+    for (const ch of ["devops:account", "devops:sign-in", "devops:sign-out", "devops:teams"]) {
       const fn = handlers.get(ch);
       expect(fn).toBeDefined();
       for (const role of ["page", "panel", "other"] as const) {
@@ -428,6 +429,8 @@ describe("serveDevOps IPC handlers", () => {
 
     await handlers.get("devops:sign-out")?.(makeEvent("settings"));
     expect(devOps.signOut).toHaveBeenCalledTimes(1);
+
+    expect(await handlers.get("devops:teams")?.(makeEvent("settings"))).toEqual([]);
   });
 });
 
