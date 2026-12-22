@@ -316,6 +316,15 @@ describe("one work item", () => {
     expect(item).toMatchObject({ state: "Parked", category: null });
   });
 
+  it("has no description when its text was only cleared", async () => {
+    const description = async (html: string) =>
+      (await read({ items: { 9012: { fields: fields("Story", "Retry", "New", { "System.Description": html }) } } }))
+        .description?.text ?? null;
+    expect(await description("<div><br>&nbsp;</div>")).toBeNull();
+    const picture = '<div><img src="https://dev.azure.com/a"></div>';
+    expect(await description(picture)).toBe(picture);
+  });
+
   it("has no parent when you may not see it", async () => {
     const item = await read({
       items: { 9012: { fields: fields("Task", "Retry", "Doing"), relations: [link("Reverse", 8801)] } },

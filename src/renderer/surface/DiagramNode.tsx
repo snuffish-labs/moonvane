@@ -1,9 +1,9 @@
 // The `diagram` primitive: a flowchart written in Mermaid's syntax, laid out and drawn with MoonVane's own tokens.
 
-import { type DslNode, type EvalScope, parseFlowchart } from "@moonvane/dsl";
-import { type ReactNode, useId, useMemo } from "react";
+import { type DslNode, type EvalScope, type Flowchart, parseFlowchart } from "@moonvane/dsl";
+import { type ReactNode, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { bodyOf, strOf } from "./data-primitives.js";
-import { type FlowLayout, layoutFlowchart, type PlacedEdge } from "./flow-layout.js";
+import { type FlowLayout, fitFlowchart, type PlacedEdge } from "./flow-layout.js";
 
 /** Straight out of a node and into the next, with a curve between two layers. */
 function pathOf({ points }: PlacedEdge, sideways: boolean): string {
@@ -49,54 +49,28 @@ function Links({ layout, sideways }: { layout: FlowLayout; sideways: boolean }) 
   );
 }
 
-/** A diagram's body is its positional string, or else `value=`. One that can't be drawn shows why, and its text. */
-export function DiagramNode({
-  node,
-  scope,
-  attrs,
-  streaming,
-  pin,
-}: {
-  node: DslNode;
-  scope: EvalScope;
-  attrs: Record<string, string | undefined>;
-  streaming: boolean;
-  pin: ReactNode;
-}) {
-  const label = strOf(node.props.label, scope);
-  const written = bodyOf(node, scope);
-  // While Claude writes, the last line may be half there, so only the lines before it are drawn.
-  const body = streaming ? written.slice(0, Math.max(0, written.lastIndexOf("\n"))) : written;
-  const drawn = useMemo(() => {
-    const parsed = parseFlowchart(body);
-    if ("error" in parsed) return parsed;
-    return { layout: layoutFlowchart(parsed.chart), direction: parsed.chart.direction };
-  }, [body]);
-
-  if ("error" in drawn) {
-    if (streaming) return <div className="kd-surf-flow kd-surf-muted">Drawing…</div>;
-    return (
-      <div className="kd-surf-flow" {...attrs}>
-        <div className="kd-surf-diag" role="alert">
-          Can't draw this diagram: {drawn.error}
-        </div>
-        <pre className="kd-surf-flow-source">{body}</pre>
-      </div>
-    );
-  }
-
-  const { layout, direction } = drawn;
+/** The drawing, turned to run down where it doesn't fit sideways, and its links in words. */
+function Drawing({ chart, label }: { chart: Flowchart; label: string }) {
+  const scroll = useRef<HTMLElement>(null);
+  const [room, setRoom] = useState(0);
+  // Measured before the first paint, so a diagram that turns is never seen sideways first.
+  useLayoutEffect(() => {
+    const el = scroll.current;
+    if (!el) return;
+    const measure = () => setRoom(el.clientWidth);
+    measure();
+    const resized = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
+    resized?.observe(el);
+    return () => resized?.disconnect();
+  }, []);
+  const { layout, sideways } = useMemo(() => fitFlowchart(chart, room), [chart, room]);
   const nameOf = new Map(layout.nodes.map((n) => [n.id, n.label]));
   return (
-    <figure className="kd-surf-flow" aria-label={label ?? "Diagram"} {...attrs}>
-      <figcaption className="kd-surf-flow-head">
-        {label}
-        {pin}
-      </figcaption>
+    <>
       {/* biome-ignore lint/a11y/noNoninteractiveTabindex: a wide diagram scrolls, and the keyboard needs to reach it */}
-      <section className="kd-surf-flow-scroll" aria-label={`${label ?? "Diagram"}, drawing`} tabIndex={0}>
+      <section ref={scroll} className="kd-surf-flow-scroll" aria-label={`${label}, drawing`} tabIndex={0}>
         <div className="kd-surf-flow-canvas" style={{ width: layout.width, height: layout.height }}>
-          <Links layout={layout} sideways={direction === "LR" || direction === "RL"} />
+          <Links layout={layout} sideways={sideways} />
           {layout.nodes.map((n) => (
             <div
               key={n.id}
@@ -129,6 +103,50 @@ export function DiagramNode({
           </li>
         ))}
       </ul>
+    </>
+  );
+}
+
+/** A diagram's body is its positional string, or else `value=`. One that can't be drawn shows why, and its text. */
+export function DiagramNode({
+  node,
+  scope,
+  attrs,
+  streaming,
+  pin,
+}: {
+  node: DslNode;
+  scope: EvalScope;
+  attrs: Record<string, string | undefined>;
+  streaming: boolean;
+  pin: ReactNode;
+}) {
+  const label = strOf(node.props.label, scope);
+  const written = bodyOf(node, scope);
+  // While Claude writes, the last line may be half there, so only the lines before it are drawn.
+  const body = streaming ? written.slice(0, Math.max(0, written.lastIndexOf("\n"))) : written;
+  const drawn = useMemo(() => parseFlowchart(body), [body]);
+
+  if ("error" in drawn) {
+    if (streaming) return <div className="kd-surf-flow kd-surf-muted">Drawing…</div>;
+    return (
+      <div className="kd-surf-flow" {...attrs}>
+        {label && <div className="kd-surf-flow-title">{label}</div>}
+        <div className="kd-surf-diag" role="alert">
+          Can't draw this diagram: {drawn.error}
+        </div>
+        <pre className="kd-surf-flow-source">{body}</pre>
+      </div>
+    );
+  }
+
+  return (
+    <figure className="kd-surf-flow" aria-label={label ?? "Diagram"} {...attrs}>
+      <figcaption className="kd-surf-flow-head">
+        {label && <span className="kd-surf-flow-title">{label}</span>}
+        {pin}
+      </figcaption>
+      <Drawing chart={drawn.chart} label={label ?? "Diagram"} />
     </figure>
   );
 }

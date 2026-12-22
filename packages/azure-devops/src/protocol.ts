@@ -28,6 +28,7 @@ export type {
   WorkItemPerson,
 } from "./item.js";
 export type { PullIteration } from "./iterations.js";
+export type { MergeAsk, MergeState } from "./merge.js";
 export type { InboxRepo } from "./never-read.js";
 export type { PostComment, PostOutcome, PostReply, PostSettle, PostVote } from "./post.js";
 export type {
@@ -204,6 +205,12 @@ export type Work =
       signInRefused: boolean;
     };
 
+/** Whether a token has a right; `unknown` when Azure DevOps couldn't be asked. */
+export type RightState = "has" | "missing" | "unknown";
+
+/** A token's rights, each tried by reading (plan DO1). */
+export type TokenRights = Record<"workItems" | "teams" | "builds" | "code" | "identity", RightState>;
+
 /** The Azure DevOps sign-in as Settings › Accounts shows it (plan M3, R1): who it is, never the token. */
 export type DevOpsState =
   | { state: "signed-out" }
@@ -214,6 +221,8 @@ export type DevOpsState =
       sync: DevOpsSyncNote | null;
       /** A token for all accessible organizations, which Microsoft stops on 2027-01-27. */
       stops: boolean;
+      /** Null for the Azure CLI, which has the rights you have, and for a token for all organizations. */
+      rights: TokenRights | null;
     }
   /** `via` is null when the kept sign-in itself can't be read. */
   | { state: "error"; via: DevOpsSignIn["kind"] | null; error: string };

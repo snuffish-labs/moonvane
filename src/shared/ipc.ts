@@ -8,6 +8,8 @@ import type {
   FixState,
   Inbox,
   InboxRepo,
+  MergeAsk,
+  MergeState,
   NewComment,
   PostComment,
   PostOutcome,
@@ -519,6 +521,12 @@ export type PullsBridge = {
    * sent only when you press Post. Rejects with whether it went out.
    */
   askReReview(pull: Pick<Pull, "organization" | "repositoryId" | "id">, text: string): Promise<void>;
+  /**
+   * Merges your own pull request in Azure DevOps at the commit you saw (plan PL12, decision 0061); sent only when you
+   * press Merge in its dialog. `merging` when Azure DevOps is still at it; rejects with why it wasn't merged, or that
+   * it may have been.
+   */
+  merge(pull: Pick<Pull, "organization" | "repositoryId" | "id">, ask: MergeAsk): Promise<MergeState>;
   /**
    * Claude's next step for each reviewer's open thread on your own pull request (plan M6, YP5): fix, one-line, answer or
    * push back, why, and a draft reply. Read-only; rejects when Settings has Claude read no code there.

@@ -279,3 +279,15 @@ export function layoutFlowchart(chart: Flowchart): FlowLayout {
   const [across, main] = [breadth + 2 * MARGIN + loops, length + 2 * MARGIN];
   return { width: sideways ? main : across, height: sideways ? across : main, nodes, edges };
 }
+
+/**
+ * The flowchart as it is written, or running down when it runs sideways, is wider than `room` px and gets narrower that
+ * way: a page scrolls down, not across. A `room` of 0 isn't known yet, as in a closed disclosure.
+ */
+export function fitFlowchart(chart: Flowchart, room: number): { layout: FlowLayout; sideways: boolean } {
+  const sideways = chart.direction === "LR" || chart.direction === "RL";
+  const layout = layoutFlowchart(chart);
+  if (!sideways || room === 0 || layout.width <= room) return { layout, sideways };
+  const down = layoutFlowchart({ ...chart, direction: "TB" });
+  return down.width < layout.width ? { layout: down, sideways: false } : { layout, sideways };
+}

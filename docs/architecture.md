@@ -476,6 +476,7 @@ get-access-token`, asked again for each use; `az` is also looked for in Homebrew
 shell `PATH`). Main keeps the sign-in in `devops.json` (mode 600) with the token encrypted by `safeStorage`; without a
 keychain a token is refused rather than kept in the clear. A sign-in is kept only after Azure DevOps answers for it.
 A token is asked about only at `dev.azure.com/<organization>`, since a token for one organization is refused elsewhere.
+`rights.ts` tries each right the token needs with one small read, since Azure DevOps doesn't list them.
 A token kept without an organization is for all of them, and Settings says that those stop on 2027-01-27.
 The Settings window sends a token once and never gets one back.
 
@@ -539,6 +540,10 @@ that fails and asks again after the next sync. The window shows the person's ini
 that order, and stops at the first failure, answering how much went out so the window keeps only the rest as drafts.
 Replies and Ask for re-review on your own pull requests go through the same module. After a Post or a Push the class
 asks for a sync, so the inbox shows the new vote or head. A personal access token needs Code (Read & write) for this.
+
+**Merging.** `merge.ts` completes your own pull request ([decision 0061](decisions/0061-merge-from-the-list.md)). It
+reads the pull request first and sends nothing when the branch has a commit the window didn't show. It sends the merge
+once, then looks for up to ten seconds until Azure DevOps says how it went. The class asks for a sync afterwards.
 
 **New comments on your pull requests.** After each good sync, the class reads the threads of your own pull requests
 and keeps the reviewers' comments you have seen in `pull-comments.json`; a pull request seen for the first time counts

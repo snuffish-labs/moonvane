@@ -651,6 +651,50 @@ export function ShikiCodeNode({
   );
 }
 
+/** A sparkline's own units: its drawing's width and height, and the room its line's ends need. */
+const SPARK_W = 160;
+const SPARK_H = 36;
+const SPARK_PAD = 3;
+
+/** `high` is each value's height over the lowest, 0 to 1. */
+function SparkBars({ high }: { high: readonly number[] }) {
+  const step = (SPARK_W - SPARK_PAD * 2) / high.length;
+  return high.map((share, i) => {
+    const height = Math.max(2, share * (SPARK_H - SPARK_PAD * 2));
+    return (
+      <rect
+        // biome-ignore lint/suspicious/noArrayIndexKey: index is data point position
+        key={i}
+        className="kd-surf-sparkline-bar"
+        data-latest={i === high.length - 1 || undefined}
+        x={SPARK_PAD + i * step + 1}
+        y={SPARK_H - SPARK_PAD - height}
+        width={Math.max(2, step - 2)}
+        height={height}
+        rx={1}
+      />
+    );
+  });
+}
+
+function SparkLine({ high }: { high: readonly number[] }) {
+  const xOf = (i: number) =>
+    high.length === 1 ? SPARK_W / 2 : SPARK_PAD + (i / (high.length - 1)) * (SPARK_W - SPARK_PAD * 2);
+  const yOf = (share: number) => SPARK_H - SPARK_PAD - share * (SPARK_H - SPARK_PAD * 2);
+  const points = high.map((share, i) => `${xOf(i).toFixed(1)},${yOf(share).toFixed(1)}`).join(" ");
+  const last = high.length - 1;
+  return (
+    <>
+      {/* One value has no line to stand under. */}
+      {last > 0 && (
+        <polygon className="kd-surf-sparkline-area" points={`${xOf(0)},${SPARK_H} ${points} ${xOf(last)},${SPARK_H}`} />
+      )}
+      <polyline className="kd-surf-sparkline-path" fill="none" points={points} />
+      <circle className="kd-surf-sparkline-latest" cx={xOf(last)} cy={yOf(high[last] ?? 0)} r={SPARK_PAD} />
+    </>
+  );
+}
+
 /** Pure inline SVG sparkline / bar-chart primitive bound to numeric `$data.*` arrays. */
 export function SparklineNode({
   node,
@@ -679,59 +723,27 @@ export function SparklineNode({
   const minVal = Number.isFinite(explicitMin) && node.props.min ? explicitMin : Math.min(...nums);
   const maxVal = Number.isFinite(explicitMax) && node.props.max ? explicitMax : Math.max(...nums);
   const span = maxVal - minVal || 1;
-  const w = 160;
-  const h = 36;
-  const pad = 3;
-  const latest = nums[nums.length - 1];
-
-  const points = nums
-    .map((v, i) => {
-      const x = nums.length === 1 ? w / 2 : pad + (i / (nums.length - 1)) * (w - pad * 2);
-      const y = h - pad - ((v - minVal) / span) * (h - pad * 2);
-      return `${x.toFixed(1)},${y.toFixed(1)}`;
-    })
-    .join(" ");
-
-  const barWidth = Math.max(2, (w - pad * 2) / nums.length - 2);
+  const high = nums.map((v) => (v - minVal) / span);
 
   return (
     <div className="kd-surf-sparkline" {...attrs}>
       {label && (
         <div className="kd-surf-sparkline-head">
           <span>{label}</span>
-          <span className="kd-surf-mono">
-            {latest} ({minVal}–{maxVal})
+          <span className="kd-surf-sparkline-range">
+            <strong>{nums.at(-1)}</strong> {minVal} to {maxVal}
           </span>
         </div>
       )}
       <svg
         className="kd-surf-sparkline-svg"
-        viewBox={`0 0 ${w} ${h}`}
-        width={w}
-        height={h}
+        viewBox={`0 0 ${SPARK_W} ${SPARK_H}`}
+        width={SPARK_W}
+        height={SPARK_H}
         role="img"
         aria-label={label ? `${label}: ${nums.join(", ")}` : `Sparkline: ${nums.join(", ")}`}
       >
-        {kind === "bar" ? (
-          nums.map((v, i) => {
-            const x = pad + i * ((w - pad * 2) / nums.length) + 1;
-            const barH = Math.max(2, ((v - minVal) / span) * (h - pad * 2));
-            return (
-              <rect
-                // biome-ignore lint/suspicious/noArrayIndexKey: index is data point position
-                key={i}
-                className="kd-surf-sparkline-bar"
-                x={x}
-                y={h - pad - barH}
-                width={barWidth}
-                height={barH}
-                rx={1}
-              />
-            );
-          })
-        ) : (
-          <polyline className="kd-surf-sparkline-path" fill="none" points={points} />
-        )}
+        {kind === "bar" ? <SparkBars high={high} /> : <SparkLine high={high} />}
       </svg>
     </div>
   );

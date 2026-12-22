@@ -54,6 +54,8 @@ export class DevOpsSync {
   private readonly timers: Partial<Record<Asked, ReturnType<typeof setTimeout>>> = {};
   /** What was asked and not answered yet. */
   private readonly asking = new Set<Asked>();
+  /** Asked for while it was on its way: that answer may have been read too early to show what was just sent. */
+  private readonly again = new Set<Asked>();
 
   /**
    * `ask` makes each request afresh (a new CLI token, the organizations now) and throws when it can't; `synced` and
@@ -118,10 +120,11 @@ export class DevOpsSync {
     });
   }
 
-  /** Asks for it now, unless an answer is on its way. */
+  /** Asks for it now, or once more after the answer on its way. */
   async sync(what: Asked): Promise<void> {
     const child = this.child;
-    if (!child || this.asking.has(what)) return;
+    if (!child) return;
+    if (this.asking.has(what)) return void this.again.add(what);
     this.asking.add(what);
     clearTimeout(this.timers[what]);
     try {
@@ -142,16 +145,18 @@ export class DevOpsSync {
     child?.kill();
   }
 
-  /** The answer, or why there is none, came: it is asked for again in a few minutes. */
+  /** The answer, or why there is none, came: it is asked for again in a few minutes, or now if that was asked. */
   private answered(what: Asked): void {
     this.asking.delete(what);
     clearTimeout(this.timers[what]);
-    this.timers[what] = setTimeout(() => void this.sync(what), SYNC_EVERY);
+    if (this.again.delete(what)) void this.sync(what);
+    else this.timers[what] = setTimeout(() => void this.sync(what), SYNC_EVERY);
   }
 
   private reset(): void {
     this.child = null;
     this.asking.clear();
+    this.again.clear();
     clearTimeout(this.restart);
     for (const what of ALL) clearTimeout(this.timers[what]);
   }

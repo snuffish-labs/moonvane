@@ -107,6 +107,7 @@ sending to the page, which listens with `on`.
 | `pulls:push` | ask | `pulls.push(pull)` | Pushes the fix branch to the pull request's branch, never forced; rejects when that branch moved since. |
 | `pulls:bring-in` | ask | `pulls.bringIn(pull)` | Merges commits pushed to the pull request's branch from elsewhere into the fix branch; a conflict is undone and rejects. |
 | `pulls:re-review` | ask | `pulls.askReReview(pull, text)` | Ask for re-review on your own pull request: one thread that mentions every reviewer, then the text; posted only on Post. |
+| `pulls:merge` | ask | `pulls.merge(pull, ask)` | Merges your own pull request in Azure DevOps at the commit you saw, with your choices: squash, delete the branch, close its tasks. Sent only on Merge in the dialog. Answers `merged`, or `merging` when Azure DevOps is still at it; rejects with why it wasn't merged, or that it may have been. Refused for a pull request that isn't yours ([decision 0061](../decisions/0061-merge-from-the-list.md)). |
 | `pulls:suggest` | ask | `pulls.suggest(pull)` | Claude's next step for each reviewer's open thread on your own pull request (fix, one-line, answer or push back), why, and a draft reply; read-only, refused when Settings has Claude read no code there. |
 | `pulls:comments` | ask | `pulls.onComments(fn, onError)` | The new reviewer comments on your own pull requests, as of the last sync. |
 | `pulls:comments-changed` | push | `pulls.onComments(fn, onError)` | The new comments again, after a sync or after you open one of your pull requests. |
