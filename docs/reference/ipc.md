@@ -69,6 +69,7 @@ sending to the page, which listens with `on`.
 | `sprint:team` | ask | `sprint.onTeam(fn, onError)` | The team you follow, once; none until you pick one. |
 | `sprint:team-changed` | push | `sprint.onTeam(fn, onError)` | It again after you pick another, in DevOps or in Settings. |
 | `sprint:read` | ask | `sprint.read(id)` | A sprint of the followed team, read from Azure DevOps now, and the names of all of them; the current one for `null`. |
+| `sprint:known` | ask | `sprint.known()` | The followed team's current sprint as last read, and when; maybe before this launch. |
 | `sprint:teams` | ask | `sprint.teams()` | The teams whose sprint you can follow, yours first with their sprint and size. |
 | `sprint:follow` | ask | `sprint.follow(team)` | Follows a team, as Settings › Accounts does. |
 | `sprint:looks` | ask | `sprint.onLooks(fn, onError)` | How each team's sprints show, once. |
@@ -85,7 +86,7 @@ sending to the page, which listens with `on`.
 | `discussions:get` | ask | `discussions.onChange(fn, onError)` | The discussions on work items that concern you, once. |
 | `discussions:changed` | push | `discussions.onChange(fn, onError)` | Them again after each read, or why it failed. |
 | `discussions:read` | ask | `discussions.readNow()` | Reads them now, unless a read is on its way. |
-| `item:known` | ask | `items.known(item)` | One work item as last read since sign-in, or null. |
+| `item:known` | ask | `items.known(item)` | One work item as last read, maybe before this launch, and when; or null. |
 | `item:read` | ask | `items.read(item)` | One work item with its discussion, tasks, code and attachments, read now. |
 | `item:organizations` | ask | `items.organizations()` | The organizations the sign-in reaches, where the palette looks for an item by its number. |
 | `search:find` | ask | `search.find(search)` | The items of the project of the team you follow, newest or last moved first: the open ones, or done ones too, or every item with the words in its title or number. The first 200, and the numbers of the rest. Null until you follow a team; when the sign-in is refused, why. The next one ends the one before. |

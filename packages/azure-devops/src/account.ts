@@ -191,7 +191,7 @@ function ownSpelling(typed: string, projects: unknown): string {
 async function whoEverywhere(kind: DevOpsSignIn["kind"], auth: string, get: typeof fetch): Promise<DevOpsAccount> {
   const refused =
     kind === "token"
-      ? "Tokens for All accessible organizations stop working on 27 January 2027. Sign out, and sign in with a token for one organization."
+      ? "Tokens for All accessible organizations stop working on 27 January 2027. Put one for a single organization in its place, in Settings under Accounts."
       : "Run az login, then try again.";
   const { id, displayName, emailAddress, publicAlias } = await accountJson(PROFILE, auth, get, refused);
   if (typeof id !== "string" || typeof displayName !== "string" || typeof publicAlias !== "string") {

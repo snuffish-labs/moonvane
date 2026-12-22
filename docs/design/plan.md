@@ -1139,7 +1139,7 @@ Read only:
 - **DO4.** Open a work item in MoonVane
   ([#1123](https://github.com/snuffish-labs/moonvane/issues/1123)).
 
-- **DO5.** Keep a copy of my work for offline
+- ✓ **DO5.** Keep a copy of my work for offline
   ([#1124](https://github.com/snuffish-labs/moonvane/issues/1124)).
 
 - ✓ **DO6.** Browse other sprints, and group and filter a sprint

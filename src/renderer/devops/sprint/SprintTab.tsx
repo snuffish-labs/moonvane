@@ -93,7 +93,8 @@ export function SprintBand(props: { state: ReadAt; now: number; onRetry: () => v
   const { state, ...rest } = props;
   const { read, at, error } = state;
   if (!read || !error) return null;
-  const work = { at, failures: [], error: error.text, signInRefused: error.refused, offline: false, next: null };
+  const { text, refused, offline } = error;
+  const work = { at, failures: [], error: text, signInRefused: refused, offline, next: null };
   return <WorkBand work={work} {...rest} />;
 }
 
