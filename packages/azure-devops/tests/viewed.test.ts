@@ -1,0 +1,60 @@
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import { ViewedFiles, viewedMarkOf } from "../src/viewed.js";
+
+const file = () => join(mkdtempSync(join(tmpdir(), "kd-viewed-")), "pull-viewed.json");
+const key = { organization: "shop", repositoryId: "r1", id: 1 };
+
+describe("the files you viewed", () => {
+  it("are kept with their version until you unmark them", async () => {
+    const at = file();
+    const viewed = new ViewedFiles(at);
+    await viewed.load();
+    // At once, as V pressed fast: each write has the marks before it.
+    await Promise.all([
+      viewed.mark(key, { path: "a.ts", blob: "a1" }, true),
+      viewed.mark(key, { path: "gone.ts", blob: null }, true),
+      viewed.mark(key, { path: "b.ts", blob: "b1" }, true),
+      viewed.mark(key, { path: "b.ts", blob: "b1" }, false),
+    ]);
+    const next = new ViewedFiles(at);
+    await next.load();
+    expect(next.of(key)).toEqual([
+      { path: "a.ts", blob: "a1" },
+      { path: "gone.ts", blob: null },
+    ]);
+    expect(next.of({ ...key, id: 2 })).toEqual([]);
+  });
+
+  it.each(["{ half", "[]", '{"shop/r1/1":["a.ts"]}', '{"shop/r1/1":{"a.ts":7}}'])(
+    "sets a broken file aside and says where: %s",
+    async (text) => {
+      const at = file();
+      writeFileSync(at, text);
+      const viewed = new ViewedFiles(at);
+      await expect(viewed.load()).rejects.toThrow(`It is set aside as ${at}.corrupt`);
+      expect([existsSync(at), readFileSync(`${at}.corrupt`, "utf8")]).toEqual([false, text]);
+      await viewed.mark(key, { path: "a.ts", blob: "a1" }, true);
+      expect(JSON.parse(readFileSync(at, "utf8"))).toEqual({ "shop/r1/1": { "a.ts": "a1" } });
+    },
+  );
+
+  it("still count when they can't be kept, and the next mark tries again", async () => {
+    const viewed = new ViewedFiles(join(file(), "no-such-folder", "pull-viewed.json"));
+    await expect(viewed.mark(key, { path: "a.ts", blob: "a1" }, true)).rejects.toThrow("ENOENT");
+    expect(viewed.of(key)).toHaveLength(1);
+    await expect(viewed.mark(key, { path: "b.ts", blob: "b1" }, true)).rejects.toThrow("ENOENT");
+  });
+
+  it("takes only a whole mark from the window", () => {
+    expect(viewedMarkOf({ ...key, path: "a.ts", blob: null, on: true, more: 1 })).toEqual({
+      key,
+      file: { path: "a.ts", blob: null },
+      on: true,
+    });
+    for (const bad of [{ path: 1 }, { blob: undefined }, { on: "yes" }])
+      expect(() => viewedMarkOf({ ...key, path: "a.ts", blob: "a1", on: true, ...bad })).toThrow("needs its path");
+  });
+});

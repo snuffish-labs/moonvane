@@ -20,6 +20,7 @@ import type {
   PushRange,
   PushRead,
   ThreadSuggestion,
+  ViewedFile,
 } from "@moonvane/azure-devops/protocol";
 import type { FileDiff, HandoffOutline, Hunk, StoredSurfaceDecision } from "@moonvane/core";
 import type {
@@ -523,6 +524,10 @@ export type PullsBridge = {
     settles: PostSettle[],
     vote: PostVote,
   ): Promise<PostOutcome>;
+  /** The files you marked viewed in a pull request in the inbox, each with the version you saw (PL8). */
+  viewed(pull: Pick<Pull, "organization" | "repositoryId" | "id">): Promise<ViewedFile[]>;
+  /** Marks a file of it viewed, or not any more; rejects when that couldn't be kept for the next launch. */
+  markViewed(pull: Pick<Pull, "organization" | "repositoryId" | "id">, file: ViewedFile, on: boolean): Promise<void>;
   /**
    * Opens `path` inside the local checkout configured for `repoKey` ("organization/repository id") in Antigravity, at
    * `line` (null: the top). Rejects when no checkout is configured or the path leads outside it.

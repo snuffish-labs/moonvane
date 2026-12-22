@@ -17,7 +17,7 @@ end of the list (plan RX4, issue [#740](https://github.com/snuffish/kladler/issu
   on it, as GitHub's linguist reads them. Where they unset it (`-linguist-generated`, or `=false`), the file is not
   generated. Where they say nothing, short path rules decide: EF's `Migrations/<14-digit time>_*.cs` and
   `*ModelSnapshot.cs`, `*.Designer.cs`, `*.g.cs`, and the lock files `package-lock.json`, `yarn.lock`, `pnpm-lock.yaml`
-  and `packages.lock.json`. The rules are in `src/renderer/review/generated.ts`.
+  and `packages.lock.json`. The rules are in `packages/core/src/generated.ts`.
 - **Where the attributes come from.** Git reads them (`withGenerated` in `packages/core/src/diff.ts`, with
   `git check-attr`), so nested `.gitattributes` files count too. A session's review reads them in the session's
   folder. A teammate's pull request reads them in Klådler's worktree of it ([decision 0012](0012-pr-clones.md)) when a

@@ -5,6 +5,7 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { blobLines, cacheRepo, withGenerated } from "@moonvane/core/diff";
+import { isGenerated } from "@moonvane/core/generated";
 import { askHost, type Host, type HostProcess } from "@moonvane/core/host-ask";
 import { type ReadOnlyRequest, readOnlyReplyOf } from "@moonvane/core/read-only";
 import { authHeader, type DevOpsSignIn, type signInFile, whoAmI } from "./account.js";
@@ -76,6 +77,7 @@ import {
 } from "./pull-clones.js";
 import { DevOpsSync, type SyncChild, type Synced } from "./sync-child.js";
 import { pullThreads } from "./threads.js";
+import { type ViewedFile, ViewedFiles, viewedKey } from "./viewed.js";
 
 /** The kept sign-in: `signInFile` over Electron's `safeStorage` in main. */
 type SignInStore = ReturnType<typeof signInFile>;
@@ -141,12 +143,16 @@ export class AzureDevOps {
   private fresh: NewComment[] = [];
   /** The threads to work through on each of your own pull requests, by `commentsKey`, as of the last sync's read. */
   private workThrough = new Map<string, number>();
+  /** The files you marked viewed in each pull request. */
+  private readonly viewed: ViewedFiles;
+  /** The files to read in a pull request at a head, by `viewedKey`, as its last whole diff had them. */
+  private readonly toRead = new Map<string, { head: string | null; files: ViewedFile[] }>();
 
   constructor(
     private readonly deps: {
       /**
-       * The profile folder, where pull-reviews.json, pull-comments.json, first-reads.json, pull-blobs and pull-clones
-       * are kept.
+       * The profile folder, where pull-reviews.json, pull-comments.json, pull-viewed.json, first-reads.json, pull-blobs
+       * and pull-clones are kept.
        */
       profile: string;
       signIns: SignInStore;
@@ -165,6 +171,7 @@ export class AzureDevOps {
     this.commentsFile = join(deps.profile, "pull-comments.json");
     this.endsFile = join(deps.profile, "pull-ends.json");
     this.clones = join(deps.profile, "pull-clones");
+    this.viewed = new ViewedFiles(join(deps.profile, "pull-viewed.json"));
     this.firstReads = new FirstReads(
       join(deps.profile, "first-reads.json"),
       (pull) =>
@@ -195,6 +202,7 @@ export class AzureDevOps {
     } catch (err) {
       this.deps.log.error("reading pull-ends.json", err);
     }
+    await this.viewed.load().catch((err: unknown) => this.deps.log.error("reading pull-viewed.json", err));
     // Before the first sync: until it, no pull request can be opened, and nothing else touches the clones.
     await repairCheckouts(this.clones).catch((err: unknown) => this.deps.log.error("repairing PR worktrees", err));
     const signIn = await this.deps.signIns.read().catch(() => null);
@@ -253,6 +261,7 @@ export class AzureDevOps {
     this.avatars.clear();
     this.fresh = [];
     this.workThrough = new Map();
+    this.toRead.clear();
     this.nextSteps.clear();
     this.pushReads.clear();
     this.set(next, false);
@@ -269,6 +278,7 @@ export class AzureDevOps {
         ...p,
         firstRead: this.firstReads.stateOf(p),
         toWorkThrough: p.group === "yours" ? (this.workThrough.get(commentsKey(p)) ?? null) : null,
+        ...this.viewedOf(p),
       })),
     };
   }
@@ -305,12 +315,65 @@ export class AzureDevOps {
 
   /** The pull request's changed files, or those of the pushes in `range`. */
   async diff(key: PullKey, range: PushRange | null) {
+    const turn = this.turn;
     const { pull, auth } = await this.signed(key);
-    const files = await pullDiff(pull, range, auth, this.deps.fetch, await this.blobs());
+    const changed = await pullDiff(pull, range, auth, this.deps.fetch, await this.blobs());
     // The diff needs no checkout, so it doesn't wait for one; where a read made one, its .gitattributes say which files
     // are generated. Its .git file comes first, so a worktree still being added counts as none.
     const tree = worktreeDir(this.clones, pull);
-    return existsSync(join(tree, ".git")) ? withGenerated(tree, files) : files;
+    const files = existsSync(join(tree, ".git")) ? await withGenerated(tree, changed) : changed;
+    if (!range && this.turn === turn) {
+      const toRead = files.filter((f) => !isGenerated(f)).map(({ path, blob }) => ({ path, blob }));
+      this.toRead.set(viewedKey(pull), { head: pull.head, files: toRead });
+      if (this.viewed.of(pull).length > 0) this.tell(null);
+    }
+    return files;
+  }
+
+  /** The files you marked viewed in a pull request, each with the version you saw. */
+  viewedFiles(key: PullKey): ViewedFile[] {
+    return this.viewed.of(this.pull(key));
+  }
+
+  /** You marked a file viewed, or not any more; rejects when that couldn't be kept for the next launch. */
+  async markViewed(key: PullKey, file: ViewedFile, on: boolean): Promise<void> {
+    const kept = this.viewed.mark(this.pull(key), file, on);
+    this.tell(null);
+    try {
+      await kept;
+    } catch (err) {
+      throw new Error(this.deps.log.error("keeping the files you viewed", err));
+    }
+  }
+
+  /** How far you are through a pull request's files to read; nothing while you marked none or its files aren't known. */
+  private viewedOf(pull: Pull): Pick<InboxPull, "viewed"> {
+    const marks = new Map(this.viewed.of(pull).map((f) => [f.path, f.blob]));
+    const toRead = this.toRead.get(viewedKey(pull));
+    if (marks.size === 0 || !toRead || toRead.head !== pull.head) return {};
+    // A deleted file's blob is null, which a file without a mark must not match.
+    const seen = toRead.files.filter((f) => marks.has(f.path) && marks.get(f.path) === f.blob).length;
+    return { viewed: { seen, files: toRead.files.length } };
+  }
+
+  /**
+   * After each good sync: forgets the marks on pull requests that are gone, and reads the files of those you have
+   * started on, once per push, so the inbox's count is right before you open them.
+   */
+  private async countViewed({ pulls, failures }: Extract<Held, { state: "synced" }>): Promise<void> {
+    const open = new Set(pulls.map(viewedKey));
+    // A pull request may be missing only because its organization, or your teams there, couldn't be read.
+    const isOpen = (key: string) => open.has(key) || failures.some((f) => key.startsWith(`${f.organization}/`));
+    for (const key of this.toRead.keys()) if (!isOpen(key)) this.toRead.delete(key);
+    await this.viewed.keepOnly(isOpen);
+    for (const pull of pulls) {
+      if (this.viewed.of(pull).length === 0 || this.toRead.get(viewedKey(pull))?.head === pull.head) continue;
+      await this.diff(pull, null).catch((err: unknown) =>
+        this.deps.log.warn(
+          `azure devops: couldn't count the files you viewed in !${pull.id}: ${err instanceof Error ? err.message : String(err)}`,
+        ),
+      );
+    }
   }
 
   /** A blob's lines, from those a diff kept. */
@@ -742,6 +805,9 @@ export class AzureDevOps {
     this.wantReads(this.inbox);
     this.findNewComments(this.inbox.pulls.filter((p) => p.group === "yours")).catch((err: unknown) =>
       this.deps.log.error("reading new comments on your pull requests", err),
+    );
+    this.countViewed(this.inbox).catch((err: unknown) =>
+      this.deps.log.error("forgetting the files you viewed in closed pull requests", err),
     );
     pruneCheckouts(this.clones, this.inbox.pulls, this.deps.reviewFolders()).catch((err: unknown) =>
       this.deps.log.error("removing old PR worktrees", err),
