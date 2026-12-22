@@ -139,7 +139,13 @@ through its `spawn`, which refuses one that isn't read-only in a folder `AzureDe
 the one it has, or lists a new one at once and starts it when `AzureDevOps.review`'s checkout has put the branch in the
 pull request's worktree. The session keeps the pull request it is for. With Settings › Accounts' code reading off for the
 repository there is none, and turning it off stops the ones that run. Their worktrees stay when the pull request leaves
-the inbox, until the session is archived. The window doesn't ask for one yet.
+the inbox, until the session is archived.
+
+A review knows Claude's first read from the start, without reading again. Once its host is ready, and again as the inbox
+changes, `Sessions.tellFirstReads` sends the read as a `context` message to each review that has no conversation yet. The
+host appends it to the conversation without asking for an answer, so it costs no turn, and its first line, the pull
+request's id and title, names the session in History. `history:reopen` of a conversation from a pull request's worktree
+goes through the same `Sessions.review`, so it is read-only and still one per pull request; `history:continue` refuses it.
 
 **Bringing sessions back.** `WorkspaceStore` (`src/workspace-store.ts`) keeps the open sessions in `open-sessions.json`:
 folder, Claude Code session, mode, model, a name the user gave, whether it is marked done, whether it is read-only and

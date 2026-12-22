@@ -1,6 +1,13 @@
 import { type ReadQuery, runReadOnly } from "@moonvane/core/read-only";
 import { describe, expect, it } from "vitest";
-import { type FirstReadAsk, firstReadOf, firstReadRequest, READ_TIMEOUT_MS } from "../src/first-read.js";
+import {
+  type FirstRead,
+  type FirstReadAsk,
+  firstReadContext,
+  firstReadOf,
+  firstReadRequest,
+  READ_TIMEOUT_MS,
+} from "../src/first-read.js";
 
 type QueryParams = Parameters<ReadQuery>[0];
 type Msg = ReturnType<ReadQuery> extends AsyncIterable<infer M> ? M : never;
@@ -166,6 +173,32 @@ describe("Claude's first read", () => {
     expect(read.comments).toEqual([
       { path: "src/retry.ts", line: 12, text: "This retries a declined card too: is that wanted?" },
     ]);
+  });
+
+  it("becomes a review session's first message, with its summary, chapters and suggestions, named on its first line", () => {
+    const read: FirstRead = {
+      summary: "Adds card payments.",
+      order: [],
+      comments: [{ path: "a.ts", line: 3, text: "Can this charge twice?" }],
+      signals: null,
+      chapters: [
+        { title: "The queue", story: "Retries wait.", note: "Two retries at once.", paths: ["a.ts"], minutes: 5 },
+      ],
+      scene: null,
+      props: [],
+    };
+    const about = { id: 7, title: "Take\ncards", source: "feature/pay", target: "main" };
+    const lines = firstReadContext(about, read).split("\n");
+    expect(lines[0]).toBe("!7 Take cards");
+    expect(lines).toEqual(
+      expect.arrayContaining([
+        "Adds card payments.",
+        "1. The queue: Retries wait. Check: Two retries at once.",
+        "   - a.ts",
+        "- a.ts:3: Can this charge twice?",
+      ]),
+    );
+    expect(firstReadContext(about, { ...read, comments: [], chapters: null })).not.toMatch(/Chapters|Comments/);
   });
 
   it("checks a kept first read from disk and rejects malformed entries", () => {

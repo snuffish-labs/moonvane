@@ -49,7 +49,7 @@ describe("SessionHub + connectHostPort + DSL surfaces", () => {
       onHostMsg: (msg) => host.port.postMessage(msg),
     });
 
-    connectHostPort(hub, host.port, () => undefined);
+    connectHostPort(hub, host.port, { plan: () => undefined, context: () => undefined });
     expect(host.sent.some((m) => m.type === "ready")).toBe(true);
 
     // Open a blocking surface on the hub's broker (resolves once replied).

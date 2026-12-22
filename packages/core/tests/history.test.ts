@@ -147,7 +147,7 @@ describe("history.ts", () => {
     );
     const out = await listHistory(list);
     expect(out.map((s) => s.title)).toEqual(["New one", "Old one"]);
-    expect(out[0]).toMatchObject({ cwd: "/b", gitBranch: "main" });
+    expect(out[0]).toMatchObject({ firstPrompt: "New one", cwd: "/b", gitBranch: "main" });
     expect(out[1]).toMatchObject({ gitBranch: null });
   });
 

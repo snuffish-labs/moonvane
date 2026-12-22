@@ -691,7 +691,7 @@ describe("needs-you.ts against SessionHub over its host port", () => {
           toHost = fn;
         },
       },
-      () => {},
+      { plan: () => {}, context: () => {} },
     );
     return { hub, queue, opened };
   }
