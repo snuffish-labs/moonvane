@@ -39,14 +39,14 @@ export class SignInRefused extends DevOpsRefused {
   }
 }
 
-/** No network, or none that reaches Azure DevOps: nothing was asked. */
+/** No network, or none that reaches Azure DevOps. */
 export class Unreachable extends Error {
   constructor() {
     super("MoonVane can't reach Azure DevOps");
   }
 }
 
-/** What Node says when a connection never came about, so the request wasn't sent. */
+/** What Node says when it has no connection. */
 const NO_NETWORK = new Set([
   "ENOTFOUND",
   "EAI_AGAIN",
@@ -54,6 +54,7 @@ const NO_NETWORK = new Set([
   "ENETDOWN",
   "EHOSTUNREACH",
   "ECONNREFUSED",
+  "ETIMEDOUT",
   "UND_ERR_CONNECT_TIMEOUT",
 ]);
 
@@ -62,7 +63,7 @@ function noAnswer(err: unknown): unknown {
   if (!(err instanceof TypeError) || !(err.cause instanceof Error)) return err;
   const { code } = err.cause as NodeJS.ErrnoException;
   if (code !== undefined && NO_NETWORK.has(code)) return new Unreachable();
-  return new Error(`${err.message}: ${err.cause.message}`, { cause: err.cause });
+  return new Error(`${err.message}: ${err.cause.message || code}`, { cause: err.cause });
 }
 
 const TIMEOUT_MS = 60_000;

@@ -1340,6 +1340,42 @@ describe("your work items", () => {
       await vi.waitFor(() => expect(existsSync(file)).toBe(false));
     });
 
+    it("are never kept as someone else's when the sign-in changed while they were read", async () => {
+      const { d, children, net, file } = await relaunched(() => undefined);
+      const child = children[0] as FakeChild;
+      child.reply({ type: "ready" });
+      await vi.waitFor(() => expect([child.work.length, child.sent.length]).toEqual([1, 1]));
+      child.reply(synced([pull(1)]));
+      await vi.waitFor(() => expect(d.state().state).toBe("synced"));
+      net.id = "ana";
+      // A sync follows a vote, and is asked for as Ana.
+      await d.post(keyOf(1), { comments: [], settles: [], vote: "approve" }).catch(() => undefined);
+      await vi.waitFor(() => expect(child.sent).toHaveLength(2));
+      child.reply({ type: "worked", items: [item(21)], failures: [], answered: true, wait: 0 });
+      expect(d.workState()).toEqual({ state: "syncing" });
+      await vi.waitFor(() => expect(child.work).toHaveLength(2));
+      expect(existsSync(file)).toBe(false);
+    });
+
+    it("don't come back when you sign out while a launch reads the copy", async () => {
+      const { get } = network();
+      const first = await relaunched(() => undefined);
+      const next = devOps(get, undefined, first.profile);
+      const starting = next.d.start();
+      await next.d.signOut();
+      await starting;
+      expect(next.d.workState()).toEqual({ state: "signed-out" });
+      expect(next.children).toHaveLength(0);
+    });
+
+    it("go at a launch that finds no sign-in", async () => {
+      const { d, file, signIns } = await relaunched(() => undefined);
+      d.stop();
+      await signIns.clear();
+      await d.start();
+      expect(existsSync(file)).toBe(false);
+    });
+
     it("say so when the copy is broken and nothing else can be shown", async () => {
       const { d, children } = await relaunched((net, file) => {
         net.state = "down";

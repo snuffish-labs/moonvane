@@ -67,6 +67,8 @@ export function workCopyFile(file: string) {
       inTurn(async () => {
         await rm(file, { force: true });
         await rm(broken, { force: true });
+        // What writeJsonAtomic leaves when MoonVane is killed in the middle of a write.
+        await rm(`${file}.moonvane.tmp`, { force: true });
       }),
   };
 }

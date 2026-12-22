@@ -138,6 +138,8 @@ export class AzureDevOps {
   private readonly workCopy: ReturnType<typeof workCopyFile>;
   /** The id of the account `work` was read as; null until there is any. */
   private workOf: string | null = null;
+  /** The id of the account the read on its way was asked as. */
+  private workAsked: string | null = null;
   /** Why this launch had no copy to show, said beside a read that fails before any good one. */
   private copyLost: string | null = null;
   /** What you voted on and its head then, for the inbox's groups and the push your vote was on. */
@@ -212,6 +214,7 @@ export class AzureDevOps {
 
   /** Starts the sync when a sign-in is kept; one that can't be read is shown in Settings › Accounts instead. */
   async start(): Promise<void> {
+    const turn = this.turn;
     // Kept reads load before the first sync asks for new ones; without them every waiting PR would be read again.
     await this.firstReads.load().catch((err: unknown) => this.deps.log.error("reading first-reads.json", err));
     try {
@@ -221,23 +224,28 @@ export class AzureDevOps {
     }
     // Before the first sync: until it, no pull request can be opened, and nothing else touches the clones.
     await repairCheckouts(this.clones).catch((err: unknown) => this.deps.log.error("repairing PR worktrees", err));
-    const signIn = await this.deps.signIns.read().catch(() => null);
+    const signIn = await this.deps.signIns.read().catch(() => undefined);
+    if (signIn === null) {
+      // A Sign out that couldn't delete the copy left it.
+      await this.workCopy.clear().catch((err: unknown) => this.deps.log.error("deleting devops-work.json", err));
+    }
     if (!signIn) return;
+    const copy = await this.keptWork();
+    // Signed out or in while this read: that has decided what shows.
+    if (this.turn !== turn) return;
     this.set({ state: "syncing" }, false);
-    this.setWork(await this.keptWork());
+    this.workOf = copy?.account ?? null;
+    this.setWork(copy ? shown(copy) : { state: "syncing" });
     this.sync.start();
   }
 
   /** What the last launch read, until this one has read again. */
-  private async keptWork(): Promise<Work> {
+  private async keptWork(): Promise<WorkCopy | null> {
     try {
-      const copy = await this.workCopy.read();
-      if (!copy) return { state: "syncing" };
-      this.workOf = copy.account;
-      return shown(copy);
+      return await this.workCopy.read();
     } catch (err) {
       this.copyLost = this.deps.log.error("reading devops-work.json", err);
-      return { state: "syncing" };
+      return null;
     }
   }
 
@@ -932,6 +940,11 @@ export class AzureDevOps {
   }
 
   private worked({ items, failures, answered, at, next }: Worked): void {
+    // The Azure CLI was signed in as someone else meanwhile: these aren't theirs.
+    if (this.me === null || this.workAsked !== this.me) {
+      void this.sync.sync("work");
+      return;
+    }
     this.deps.log.info(`azure devops: ${items.length} open work items`);
     for (const f of failures) this.deps.log.warn(`azure devops: work items in ${f.organization}: ${f.error}`);
     const [failure] = failures;
@@ -943,7 +956,6 @@ export class AzureDevOps {
     const kept = last.filter((i) => failures.some((f) => !f.partial && f.organization === i.organization));
     // An organization that couldn't be read keeps the items it had.
     const all = [...items, ...kept].sort((a, b) => b.changed.localeCompare(a.changed));
-    if (!this.me) return;
     const copy = { account: this.me, at: at.toISOString(), items: all, failures };
     this.workOf = copy.account;
     this.setWork(shown(copy));
@@ -968,8 +980,11 @@ export class AzureDevOps {
     const signIn = await this.keptSignIn();
     const auth = await authHeader(signIn);
     const heed = heeding(this.deps.fetch);
-    const { id, organizations } = await whoAmI(signIn, auth, heed.get).finally(() => this.sync.hold(heed.wait()));
+    const { id, organizations } = await whoAmI(signIn, auth, heed.get).finally(() => {
+      if (this.turn === turn) this.sync.hold(heed.wait());
+    });
     this.me = id;
+    if (what === "work") this.workAsked = id;
     if (this.turn === turn) {
       this.syncAuth = auth;
       // The Azure CLI may be signed in as someone else since the copy was written.

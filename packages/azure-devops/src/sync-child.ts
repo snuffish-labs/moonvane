@@ -23,6 +23,8 @@ const ALL: readonly Asked[] = ["sync", "work"];
 /** How often each is asked for, and how long a dead process waits before it starts again. */
 export const SYNC_EVERY = 5 * 60_000;
 const RESTART_AFTER = 10_000;
+/** The soonest a failed read is tried again, however short a wait Azure DevOps asks for. */
+const RETRY_AFTER = 30_000;
 
 /** A reply from the sync process, checked where it enters main. Only shapes are checked: the process is ours. */
 export function syncReplyOf(data: unknown): SyncReply {
@@ -73,8 +75,8 @@ export class DevOpsSync {
 
   /**
    * `ask` makes each request afresh (a new CLI token, the organizations now) and throws when it can't; `synced` and
-   * `worked` get the answers, and `failed` why a request or the process itself failed, with what it was to read and when it is
-   * read again: null when it isn't.
+   * `worked` get the answers, and `failed` why a request or the process itself failed, with what it was to read
+   * and when it is read again: null when it isn't.
    */
   constructor(
     private readonly fork: () => SyncChild,
@@ -92,6 +94,13 @@ export class DevOpsSync {
 
   /** Forks the process; it is asked for everything as soon as it is ready. Starting it again does nothing. */
   start(): void {
+    if (this.child) return;
+    // Another sign-in, or your Try again: the wait asked of the reads before isn't theirs.
+    this.heldUntil = 0;
+    this.open();
+  }
+
+  private open(): void {
     if (this.child) return;
     let child: SyncChild;
     try {
@@ -115,17 +124,21 @@ export class DevOpsSync {
         return;
       }
       if (reply.type === "ready") {
-        for (const what of ALL) void this.sync(what);
+        for (const what of ALL) {
+          // Azure DevOps may have asked for a wait before the last process stopped.
+          const held = this.heldUntil - Date.now();
+          if (held > 0) this.later(what, held);
+          else void this.sync(what);
+        }
         return;
       }
       const at = new Date();
       this.hold(reply.wait);
-      const failed = reply.failures.some((f) => !f.partial);
       if (reply.type === "synced") {
-        this.answered("sync", failed);
+        this.answered("sync", false);
         this.events.synced({ ...reply, at });
       } else {
-        const next = this.answered("work", failed);
+        const next = this.answered("work", !reply.answered);
         this.events.worked({ ...reply, at, next });
       }
     });
@@ -135,9 +148,9 @@ export class DevOpsSync {
       this.events.failed(
         `The Azure DevOps sync stopped (exit code ${code}); it starts again in a few seconds.`,
         ALL,
-        new Date(Date.now() + RESTART_AFTER),
+        new Date(Math.max(Date.now() + RESTART_AFTER, this.heldUntil)),
       );
-      this.restart = setTimeout(() => this.start(), RESTART_AFTER);
+      this.restart = setTimeout(() => this.open(), RESTART_AFTER);
     });
   }
 
@@ -172,12 +185,12 @@ export class DevOpsSync {
 
   /**
    * The answer, or why there is none, came: it is asked for again in a few minutes, or once Azure DevOps takes requests
-   * again. A read that failed goes then even when that is sooner. Returns when.
+   * again. When nothing could be read, that is even if it is sooner. Returns when.
    */
   private answered(what: Asked, failed: boolean): Date {
     this.asking.delete(what);
     const held = this.heldUntil - Date.now();
-    return this.later(what, failed && held > 0 ? held : Math.max(SYNC_EVERY, held));
+    return this.later(what, failed && held > 0 ? Math.max(RETRY_AFTER, held) : Math.max(SYNC_EVERY, held));
   }
 
   private later(what: Asked, ms: number): Date {

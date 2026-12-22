@@ -57,3 +57,10 @@ it("deletes the copy and one set aside, after a write that is on its way", async
   await writing;
   expect(readdirSync(dir)).toEqual([]);
 });
+
+it("deletes what a write left when MoonVane was killed in the middle of it", async () => {
+  const { dir, path } = file();
+  writeFileSync(`${path}.moonvane.tmp`, "{");
+  await workCopyFile(path).clear();
+  expect(readdirSync(dir)).toEqual([]);
+});

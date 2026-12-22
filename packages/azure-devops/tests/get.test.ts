@@ -55,6 +55,11 @@ describe("Azure DevOps HTTP helpers", () => {
       }) as typeof fetch;
     const url = "https://dev.azure.com/shop/_apis/connectionData";
     await expect(getJson(url, "Bearer t", failing("ENOTFOUND"))).rejects.toBeInstanceOf(Unreachable);
+    const timedOut = (async () => {
+      // Node tries every address and says so with one error that has no message.
+      throw new TypeError("fetch failed", { cause: Object.assign(new AggregateError([]), { code: "ETIMEDOUT" }) });
+    }) as typeof fetch;
+    await expect(getJson(url, "Bearer t", timedOut)).rejects.toBeInstanceOf(Unreachable);
     await expect(getJson(url, "Bearer t", failing("CERT_HAS_EXPIRED"))).rejects.toThrow(
       "fetch failed: CERT_HAS_EXPIRED",
     );

@@ -5,7 +5,7 @@
 import { execFile } from "node:child_process";
 import { rm } from "node:fs/promises";
 import { isObject, readJsonFile, writeJsonAtomic } from "@moonvane/core/json-file";
-import { DevOpsRefused, getJson, type Json, SignInRefused } from "./get.js";
+import { DevOpsRefused, getJson, type Json, SignInRefused, Unreachable } from "./get.js";
 
 /**
  * How MoonVane signs in to Azure DevOps. A token is for one organization. One kept before DO1 has none: it is for *All
@@ -95,6 +95,9 @@ const run: Run = (file, args) =>
     });
   });
 
+/** What the CLI's HTTP library says when it can't reach Microsoft's sign-in to renew a token. */
+const NO_NETWORK = /Max retries exceeded|Failed to establish a new connection|Failed to resolve|getaddrinfo failed/i;
+
 /** A token from the Azure CLI's sign-in (`az login`), which lasts about an hour; ask again for each use. */
 export async function cliToken(runAz: Run = run): Promise<string> {
   for (const az of AZ_PATHS) {
@@ -113,6 +116,7 @@ export async function cliToken(runAz: Run = run): Promise<string> {
     } catch (err) {
       if ((err as NodeJS.ErrnoException).code === "ENOENT") continue;
       const said = String((err as { stderr?: unknown }).stderr ?? "").trim();
+      if (NO_NETWORK.test(said)) throw new Unreachable();
       throw new Error(`The Azure CLI has no sign-in MoonVane can use. Run az login, then try again. ${said}`.trim());
     }
   }
