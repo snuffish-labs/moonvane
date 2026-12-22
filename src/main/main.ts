@@ -187,6 +187,7 @@ const DISCUSSIONS_READ = "discussions:read";
 /** One work item's page (src/shared/ipc.ts's ItemsBridge; written in src/preload/preload.cts too). */
 const ITEM_KNOWN = "item:known";
 const ITEM_READ = "item:read";
+const ITEM_ORGANIZATIONS = "item:organizations";
 const ITEM_PICTURE = "item:picture";
 
 /** All items (src/shared/ipc.ts's SearchBridge; written in src/preload/preload.cts too). */
@@ -1181,6 +1182,7 @@ app.whenReady().then(async () => {
     handle(DISCUSSIONS_READ, () => devOps.readDiscussionsNow());
     handle(ITEM_KNOWN, (item) => devOps.knownItem(workItemKeyOf(item)));
     handle(ITEM_READ, (item) => devOps.item(workItemKeyOf(item)));
+    handle(ITEM_ORGANIZATIONS, () => devOps.organizations());
     handle(SEARCH_FIND, (words) => devOps.findItems(String(words)));
     handle(SEARCH_MORE, (more) => devOps.moreItems(moreOf(more)));
     handle(ITEM_PICTURE, (picture) => {

@@ -1,21 +1,61 @@
 import { Dialog, DialogBackdrop, DialogContent } from "@ui-sdk/react/dialog";
 import { Fragment, type KeyboardEvent, useState } from "react";
+import type { ItemsBridge } from "../../shared/ipc.js";
 import { Kbd } from "../../ui/components/Kbd.js";
+import type { OpenItem } from "../devops/item/WorkItemPage.js";
+import { TypeIcon } from "../devops/TypeIcon.js";
 import { useActiveInView, usePointerMoved } from "../in-view.js";
 import { stepTabs } from "../tabs.js";
-import { findItems, type PaletteItem, type PaletteTab, PULLS_PREFIX, paletteTabs, tabItems } from "./items.js";
+import {
+  findItems,
+  ITEMS_PREFIX,
+  itemsOnly,
+  type PaletteItem,
+  type PaletteTab,
+  PULLS_PREFIX,
+  paletteTabs,
+  tabItems,
+} from "./items.js";
+import { useNumbered } from "./numbered.js";
 import "./palette.css";
+
+/** A work item's row: its number with the digits typed after `#` marked, its title, then who has it and its state. */
+function WorkItemText({ item, query }: { item: PaletteItem; query: string }) {
+  const digits = /^\s*(#\d+)/.exec(query)?.[1] ?? "";
+  const marked = item.tag?.startsWith(digits) ? digits.slice(1) : "";
+  return (
+    <>
+      <TypeIcon type={item.type ?? ""} />
+      <span className="kd-palette-tag">
+        #{marked && <mark className="kd-palette-mark">{marked}</mark>}
+        {item.tag?.slice(1 + marked.length)}
+      </span>
+      <span className="kd-palette-text">
+        <span className="kd-palette-label">{item.label}</span>
+      </span>
+      <span className="kd-goto-detail">{item.detail}</span>
+    </>
+  );
+}
 
 /**
  * The palette (⌘K, plan M2 P1): a search over the queue, the sessions and the window's commands. ↑ and ↓ move, ↵ runs
  * the highlighted item and closes; Tab and ⇧Tab switch between All and one group. All lists only each group's newest
  * until something is typed; then only the tabs with matches stay, each with its count. MoonVane's window mounts it while
- * open, so each open starts empty on All.
+ * open, so each open starts empty on All. `devOps` finds a work item by the number typed after `#`.
  */
-export function Palette({ items, onClose }: { items: readonly PaletteItem[]; onClose: () => void }) {
+export function Palette(props: {
+  items: readonly PaletteItem[];
+  devOps: Pick<ItemsBridge, "organizations" | "read">;
+  openItem: (item: OpenItem) => void;
+  onClose: () => void;
+}) {
+  const { devOps, openItem, onClose } = props;
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
   const [picked, setPicked] = useState<PaletteTab>("All");
+  const numbered = useNumbered(query, props.items, devOps, openItem);
+  const items = [...props.items, ...numbered.items];
   const found = findItems(items, query);
   const tabs = paletteTabs(found, query);
   // A picked tab whose matches are all gone shows All, and comes back when its matches do.
@@ -27,7 +67,10 @@ export function Palette({ items, onClose }: { items: readonly PaletteItem[]; onC
   };
   const current = shown[Math.min(active, shown.length - 1)];
   // Only offered once Azure DevOps has synced some, as the prefix finds nothing before.
-  const hasPulls = items.some((item) => item.group === "Pull requests");
+  const prefixes = [
+    ...(items.some((item) => item.group === "Work items") ? [`${ITEMS_PREFIX} items`] : []),
+    ...(items.some((item) => item.group === "Pull requests") ? [`${PULLS_PREFIX} PRs`] : []),
+  ];
   useActiveInView(current && `kd-palette-${current.id}`, shown.map((item) => item.id).join("\n"));
   const moved = usePointerMoved();
   const run = (item: PaletteItem) => {
@@ -75,7 +118,11 @@ export function Palette({ items, onClose }: { items: readonly PaletteItem[]; onC
             }}
             onKeyDown={onKeyDown}
           />
-          {hasPulls && <span className="kd-palette-hint">{PULLS_PREFIX} PRs</span>}
+          {prefixes.map((prefix) => (
+            <span key={prefix} className="kd-palette-hint">
+              {prefix}
+            </span>
+          ))}
         </div>
         <div className="kd-palette-tabs" role="tablist" aria-label="Show">
           {tabs.map(({ tab: t, count }) => (
@@ -96,10 +143,9 @@ export function Palette({ items, onClose }: { items: readonly PaletteItem[]; onC
           <Kbd keys="⇥" />
         </div>
         <div id="kd-palette-list" className="kd-palette-list" role="listbox" aria-label="Results">
-          {shown.length === 0 && (
-            <p className="kd-palette-note">
-              {query.trim() ? `Nothing matches “${query.trim()}”` : "Nothing here yet"}
-              {tab !== "All" && ` in ${tab}`}.
+          {shown.length === 0 && !numbered.note && (
+            <p className="kd-palette-note" role="status">
+              {`${query.trim() ? `Nothing matches “${query.trim()}”` : "Nothing here yet"}${tab === "All" ? "" : ` in ${tab}`}.`}
             </p>
           )}
           {[...new Set(shown.map((item) => item.group))].map((group) => {
@@ -123,13 +169,17 @@ export function Palette({ items, onClose }: { items: readonly PaletteItem[]; onC
                       onClick={() => run(item)}
                       onMouseMove={(e) => moved(e) && setActive(shown.indexOf(item))}
                     >
-                      <span className="kd-palette-text">
-                        <span className="kd-palette-label">
-                          {item.tag && <span className="kd-palette-tag">{item.tag} </span>}
-                          {item.label}
+                      {item.type ? (
+                        <WorkItemText item={item} query={query} />
+                      ) : (
+                        <span className="kd-palette-text">
+                          <span className="kd-palette-label">
+                            {item.tag && <span className="kd-palette-tag">{item.tag} </span>}
+                            {item.label}
+                          </span>
+                          {item.detail && <span className="kd-palette-detail">{item.detail}</span>}
                         </span>
-                        {item.detail && <span className="kd-palette-detail">{item.detail}</span>}
-                      </span>
+                      )}
                       {item.keys && <Kbd keys={item.keys} />}
                     </div>
                   ))}
@@ -143,6 +193,22 @@ export function Palette({ items, onClose }: { items: readonly PaletteItem[]; onC
             );
           })}
         </div>
+        {numbered.note && (
+          <p className="kd-palette-note" role="status">
+            {numbered.note}
+          </p>
+        )}
+        {itemsOnly(query) && (
+          <p className="kd-palette-foot">
+            <span>
+              <Kbd keys="↵" /> open
+            </span>
+            <span>{PULLS_PREFIX} pull requests</span>
+            <span>
+              <Kbd keys="Esc" /> close
+            </span>
+          </p>
+        )}
       </DialogContent>
     </Dialog>
   );
