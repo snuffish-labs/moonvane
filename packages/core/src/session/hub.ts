@@ -218,6 +218,11 @@ export class SessionHub {
     return this.settings.current();
   }
 
+  /** Resolves once Claude Code has answered every settings change asked for so far. */
+  settingsSettled(): Promise<void> {
+    return this.settings.settled();
+  }
+
   broadcast(msg: SessionServerMsg): void {
     this.tabs.broadcast(msg);
   }

@@ -21,9 +21,9 @@ const project = join(dir, "project");
 /**
  * A Claude Code CLI that keeps its conversation in a transcript as the real one does, and answers every message.
  * "hang" is never answered, "approve" leaves plan mode as an approved plan does, and surface DSL is opened or patched
- * with the surface tools before the answer.
+ * with the surface tools before the answer. With a file "slow" in the home folder it takes a while to get ready.
  */
-const CLI = `import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+const CLI = `import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import { createInterface } from "node:readline";
 const argv = process.argv.slice(2);
@@ -53,7 +53,9 @@ createInterface({ input: process.stdin }).on("line", async (line) => {
     say({ type: "control_response", response: { subtype: "error", request_id: m.request_id, error: "unknown" } });
   } else if (m.type === "control_request") {
     const models = [{ value: "sonnet", displayName: "Sonnet", description: "" }];
+    if (m.request.subtype === "set_permission_mode") mode = m.request.mode;
     const response = { commands: [], models, account: { tokenSource: "CLAUDE_CODE_OAUTH_TOKEN" } };
+    if (existsSync(process.env.HOME + "/slow")) await new Promise((r) => setTimeout(r, 500));
     say({ type: "control_response", response: { subtype: "success", request_id: m.request_id, response } });
   } else if (m.type === "user") {
     if (m.message.content === "approve") mode = "acceptEdits";
@@ -154,7 +156,7 @@ function session(argv: string[] = []) {
       );
       send({ type: "rewind", messageId: target?.id });
     },
-    /** Waits until Claude Code has started `times` times and is ready: until then, a rewind ignores another one. */
+    /** Waits until Claude Code has started `times` times and is ready. */
     started: (times: number) =>
       wait(() => {
         expect(starts()).toHaveLength(times);
@@ -291,6 +293,31 @@ describe("a rewind", () => {
     );
     expect(s.words().slice(0, 3)).toEqual(["one", "Answer to one", "hang"]);
     expect(starts()).toHaveLength(1);
+    await s.stop();
+  }, 30_000);
+
+  it("does another rewind asked for while Claude Code starts, in the mode the session was in", async () => {
+    const s = session(["--permission-mode", "plan"]);
+    for (const text of ["one", "approve", "three", "four"]) await s.turn(text);
+    writeFileSync(join(home, "slow"), "");
+    s.rewind("four");
+    await s.wait(() => expect(starts()).toHaveLength(2));
+    s.rewind("three");
+    await s.started(3);
+    expect(starts().map((x) => x.mode)).toEqual(["plan", "acceptEdits", "acceptEdits"]);
+    expect(s.words().slice(0, 4)).toEqual(["one", "Answer to one", "approve", "Answer to approve"]);
+    await s.turn("instead");
+    expect(s.words().at(-1)).toBe("Answer to instead");
+    s.rewind("instead");
+    await s.wait(() => expect(starts()).toHaveLength(4));
+    // Picked just before another rewind: it counts there too.
+    s.send({ type: "set-mode", mode: "plan" });
+    s.rewind("approve");
+    await s.started(5);
+    expect(starts().at(-1)?.mode).toBe("plan");
+    expect(s.shown.filter((m) => m.type === "error")).toEqual([]);
+    // The Claude Code that was cut short while it started isn't the session's: nothing says it failed or stopped.
+    expect(s.shown.filter((m) => m.type === "stopped" || JSON.stringify(m).includes('"auth":"failed"'))).toEqual([]);
     await s.stop();
   }, 30_000);
 });
