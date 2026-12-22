@@ -876,26 +876,29 @@ describe("the pull request inbox", () => {
       { path: "a.ts", blob: "a1" },
       { path: "b.ts", blob: "old" },
     ];
-    window.moonvane = { pulls: { viewed: async () => kept, markViewed } } as unknown as typeof window.moonvane;
+    window.moonvane = {
+      pulls: { viewed: async (p: { id: number }) => (p.id === 43 ? kept : []), markViewed },
+    } as unknown as typeof window.moonvane;
     try {
       const file = (path: string, blob: string): FileDiff => ({ ...changed, path, blob });
-      render(
+      const view = (open: { key: string; thread: null } | null) => (
         <PullsView
           onReviewing={() => undefined}
-          inbox={synced([pull(43, "waiting")])}
+          inbox={synced([pull(43, "waiting"), pull(44, "waiting")])}
           now={NOW}
           onSignIn={vi.fn()}
           diff={() => Promise.resolve([file("a.ts", "a1"), file("b.ts", "b2")])}
           iterations={noIterations}
           yours={noYours}
-          open={null}
+          open={open}
           onOpened={() => undefined}
           pushRead={() => Promise.reject(new Error("No read"))}
           lines={noLines}
           threads={noThreads}
           post={noPost}
-        />,
+        />
       );
+      const { rerender } = render(view(null));
       fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
       const review = await screen.findByRole("region", { name: "Review !43" });
       expect(await within(review).findByText("1 of 2 viewed")).toBeTruthy();
@@ -909,6 +912,11 @@ describe("the pull request inbox", () => {
       expect(markViewed).toHaveBeenLastCalledWith(key, { path: "a.ts", blob: "a1" }, false);
       expect(await screen.findByText("Couldn't keep which files you viewed: disk full")).toBeTruthy();
       expect(within(review).getByText("1 of 2 viewed")).toBeTruthy();
+      // Another pull request with the same files, opened from the palette over this one.
+      rerender(view({ key: "contoso/44", thread: null }));
+      const other = await screen.findByRole("region", { name: "Review !44" });
+      expect(await within(other).findByText("0 of 2 viewed")).toBeTruthy();
+      expect(within(other).queryByText(/changed since/i)).toBeNull();
     } finally {
       window.moonvane = prev;
     }

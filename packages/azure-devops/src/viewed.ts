@@ -37,22 +37,29 @@ function marksOf(file: string, data: unknown): Map<string, Map<string, string | 
 export class ViewedFiles {
   readonly #file: string;
   #marks = new Map<string, Map<string, string | null>>();
+  /** The file is there and couldn't be read, so it must not be written over before it is. */
+  #unread = false;
   #written: Promise<void> = Promise.resolve();
 
   constructor(file: string) {
     this.#file = file;
   }
 
-  /** Reads what is kept. A file that is broken is set aside, and this rejects with why and where it went. */
+  /** Reads what is kept, under any marks made since. A broken file is set aside: rejects with why and where it went. */
   async load(): Promise<void> {
+    this.#unread = true;
     try {
       const data = await readJsonFile(this.#file);
-      if (data !== undefined) this.#marks = marksOf(this.#file, data);
+      const kept = data === undefined ? new Map<string, Map<string, string | null>>() : marksOf(this.#file, data);
+      for (const [key, files] of this.#marks) kept.set(key, new Map([...(kept.get(key) ?? []), ...files]));
+      this.#marks = kept;
+      this.#unread = false;
     } catch (err) {
       // The disk's own error: the file itself may be fine.
       if (err instanceof Error && "code" in err) throw err;
       const aside = `${this.#file}.corrupt`;
       await rename(this.#file, aside);
+      this.#unread = false;
       throw new Error(`${err instanceof Error ? err.message : String(err)}. It is set aside as ${aside}`);
     }
   }
@@ -82,12 +89,11 @@ export class ViewedFiles {
 
   /** One write at a time, each with everything marked by then. */
   #write(): Promise<void> {
-    const write = this.#written.then(() =>
-      writeJsonAtomic(
-        this.#file,
-        Object.fromEntries([...this.#marks].map(([key, files]) => [key, Object.fromEntries(files)])),
-      ),
-    );
+    const write = this.#written.then(async () => {
+      if (this.#unread) await this.load();
+      const all = [...this.#marks].map(([key, files]) => [key, Object.fromEntries(files)] as const);
+      await writeJsonAtomic(this.#file, Object.fromEntries(all));
+    });
     this.#written = write.catch(() => undefined);
     return write;
   }

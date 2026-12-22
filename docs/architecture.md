@@ -505,7 +505,7 @@ file that changed since counts as not viewed. The window reads the marks when it
 (`viewed`, `markViewed`). The inbox carries how many of a pull request's files to read you have viewed (`viewed` on
 `InboxPull`), counted against its last whole diff; generated files count in neither. For a pull request you have started
 on, the class reads that diff after a sync once per head, so the count is right after a restart or a push. A pull request
-that left the inbox is forgotten, unless its organization couldn't be fully read. A broken file is set aside as
+that left the inbox is forgotten, unless its organization couldn't be fully read; so are those another account's sign-in doesn't list. A broken file is set aside as
 `pull-viewed.json.corrupt` and the log says so.
 
 **Avatars.** The inbox and the threads name each person's picture by organization and descriptor, taken from the link

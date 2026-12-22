@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -46,6 +46,22 @@ describe("the files you viewed", () => {
     await expect(viewed.mark(key, { path: "a.ts", blob: "a1" }, true)).rejects.toThrow("ENOENT");
     expect(viewed.of(key)).toHaveLength(1);
     await expect(viewed.mark(key, { path: "b.ts", blob: "b1" }, true)).rejects.toThrow("ENOENT");
+  });
+
+  it("aren't written over what couldn't be read at launch, and join it once it can", async () => {
+    const at = file();
+    writeFileSync(`${at}.good`, '{"shop/r1/1":{"a.ts":"a1"}}');
+    // A folder in its place stands in for a disk that refuses the read.
+    mkdirSync(at);
+    const viewed = new ViewedFiles(at);
+    await expect(viewed.load()).rejects.toThrow("EISDIR");
+    await expect(viewed.mark(key, { path: "b.ts", blob: "b1" }, true)).rejects.toThrow("EISDIR");
+    rmdirSync(at);
+    renameSync(`${at}.good`, at);
+    await viewed.mark(key, { path: "c.ts", blob: "c1" }, true);
+    expect(JSON.parse(readFileSync(at, "utf8"))).toEqual({
+      "shop/r1/1": { "a.ts": "a1", "b.ts": "b1", "c.ts": "c1" },
+    });
   });
 
   it("takes only a whole mark from the window", () => {
