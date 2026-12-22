@@ -21,7 +21,7 @@ single keys act. Picking a view puts focus in it: the open card, the first or pi
 ![Space pressed over Needs you: the status bar says SPACE, and a panel at the foot lists the keys that can follow, grouped under Go to, Session, Window and More](images/leader-latte.png#gh-light-mode-only)
 
 1. Press Space. The status bar says SPACE.
-2. Press the next key: N for Needs you, P for pull requests, Y for History, 1–9 for a session, T for light or dark.
+2. Press the next key: N for Needs you, P for pull requests, D for DevOps, Y for History, 1–9 for a session, T for light or dark.
    If you pause, a panel at the foot of the view lists every key that can follow.
 3. Press Esc to close the panel without doing anything.
 

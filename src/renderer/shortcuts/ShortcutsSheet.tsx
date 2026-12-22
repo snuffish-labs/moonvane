@@ -76,7 +76,8 @@ export function ShortcutsSheet(props: {
             <Kbd keys="⇥" />
           </div>
         </div>
-        <div className="kd-keys">
+        {/* biome-ignore lint/a11y/noNoninteractiveTabindex: a list longer than the sheet scrolls, so the keyboard must reach it. */}
+        <div className="kd-keys" tabIndex={0}>
           {shown.length === 0 && <p className="kd-keys-note">No shortcut matches “{query.trim()}”.</p>}
           {shown.map((g) => (
             <section key={g.title} className="kd-keys-group" aria-label={g.title}>

@@ -1,0 +1,28 @@
+# See your work in Azure DevOps
+
+See the work items assigned to you, what is under way and what comes next, without leaving MoonVane. MoonVane only
+reads them: nothing in Azure DevOps changes.
+
+## Sign in
+
+Sign in once in Settings › Accounts (⌘,), as the first section of
+[review a teammate's pull request](review-a-teammates-pr.md) says. The token needs the right Work Items (Read).
+
+## Open your work
+
+Press ⇧⌘D, or **DevOps** in the sidebar, which counts your open items. They come in groups:
+
+- **In progress.** You or someone else started it.
+- **Next.** Nobody has started it.
+- **Waiting for others.** Your part is done, and it waits to be tested or closed.
+- **Untouched for over a month.** Nobody has changed it for 30 days, whatever its state.
+
+The groups go by what a state means in the team's process, so they work whatever your team calls its states. The row
+shows the state by your team's own name, the sprint and when the item last changed.
+
+Move with J and K, and press ↵ or click to open the item in Azure DevOps.
+
+## When it can't be read
+
+MoonVane reads your work every 5 minutes. When a read fails, the last items stay and a strip above them says why.
+Press **Try again** (⌘R), or **Sign in again** when Azure DevOps no longer takes your sign-in.

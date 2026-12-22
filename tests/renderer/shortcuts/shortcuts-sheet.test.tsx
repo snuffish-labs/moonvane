@@ -44,6 +44,7 @@ describe("the shortcuts sheet", () => {
       "Session",
       "Screen and changes",
       "Pull request review",
+      "DevOps",
       "After Space",
     ]);
     expect(tab("Everywhere").getAttribute("aria-checked")).toBe("true");

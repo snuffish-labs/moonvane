@@ -650,6 +650,8 @@ function WindowSample() {
         rows={rows}
         waiting={2}
         pulls={pullsCount(inboxSample)}
+        work={0}
+        workStatus=""
         pullsStatus={null}
         review={false}
         pullView={null}

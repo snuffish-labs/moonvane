@@ -28,6 +28,7 @@ import {
 } from "../../../src/renderer/window/sessions.js";
 import {
   Window as Bare,
+  DEVOPS,
   HISTORY,
   HOME,
   NEEDS_YOU,
@@ -111,6 +112,8 @@ function win(
       rows={oneRowEach(sessions)}
       waiting={2}
       pulls={3}
+      work={0}
+      workStatus=""
       pullsStatus={null}
       review={false}
       pullView={null}
@@ -156,6 +159,8 @@ function shown(selected: string, view: ReactNode, vim = VIM) {
       rows={oneRowEach([entry("a", "kladler"), entry("b", "dotfiles")])}
       waiting={0}
       pulls={0}
+      work={0}
+      workStatus=""
       pullsStatus={null}
       review={null}
       pullView={null}
@@ -197,11 +202,12 @@ describe("the window", () => {
       "Needs you2⌘0",
       "New session⌘N",
       "Pull requests3⇧⌘P",
+      "DevOps⇧⌘D",
       "kladler⌘1Idle · now~/Projects/kladler",
       "dotfiles⌘2Idle · now~/Projects/dotfiles",
       "History⌘Y",
     ]);
-    expect(rows[3]?.getAttribute("aria-current")).toBe("true");
+    expect(rows[4]?.getAttribute("aria-current")).toBe("true");
     expect(screen.getByText("stage")).toBeTruthy();
     expect(screen.getByRole("contentinfo").textContent).toBe("NORMALIdle · now");
   });
@@ -220,7 +226,7 @@ describe("the window", () => {
     fireEvent.keyDown(window, { key: "2", metaKey: true });
     fireEvent.keyDown(window, { key: "1", ctrlKey: true });
     expect(onSelect.mock.calls).toEqual([["a"]]);
-    expect(within(screen.getByRole("navigation", { name: "Sessions" })).getAllByRole("button")[4]?.textContent).toBe(
+    expect(within(screen.getByRole("navigation", { name: "Sessions" })).getAllByRole("button")[5]?.textContent).toBe(
       "dotfilesCtrl2Idle · now~/Projects/dotfiles",
     );
   });
@@ -249,6 +255,13 @@ describe("the window", () => {
     fireEvent.keyDown(window, { key: "y", metaKey: true });
     fireEvent.click(screen.getByRole("button", { name: /^History/ }));
     expect(onSelect.mock.calls).toEqual([[HISTORY], [HISTORY]]);
+  });
+
+  it("opens DevOps with ⇧⌘D or its entry", () => {
+    const onSelect = win(true, [entry("a", "kladler")]);
+    fireEvent.keyDown(window, { key: "D", metaKey: true, shiftKey: true });
+    fireEvent.click(screen.getByRole("button", { name: /^DevOps/ }));
+    expect(onSelect.mock.calls).toEqual([[DEVOPS], [DEVOPS]]);
   });
 
   it("opens Pull requests with ⇧⌘P or its entry", () => {
@@ -756,7 +769,9 @@ describe("the window's normal mode", () => {
     expect(at()).toBe("New session");
     press("ArrowDown");
     press("j");
+    press("j");
     expect(at()).toBe("kladler");
+    press("k");
     press("k");
     press("ArrowUp");
     expect(at()).toBe("New session");
@@ -846,6 +861,8 @@ describe("the Space leader", () => {
         rows={oneRowEach([entry("a", "kladler"), entry("b", "dotfiles")])}
         waiting={0}
         pulls={0}
+        work={0}
+        workStatus=""
         pullsStatus={null}
         review={false}
         pullView={null}
@@ -1098,6 +1115,8 @@ describe("hints", () => {
         rows={oneRowEach([entry("a", "kladler")])}
         waiting={0}
         pulls={0}
+        work={0}
+        workStatus=""
         pullsStatus={null}
         review={false}
         pullView={null}
@@ -1253,6 +1272,8 @@ describe("the command line", () => {
         rows={oneRowEach(sessions)}
         waiting={0}
         pulls={0}
+        work={0}
+        workStatus=""
         pullsStatus={null}
         review={null}
         pullView={null}
@@ -2403,6 +2424,8 @@ describe("window-wide folder drop", () => {
           rows={oneRowEach(opts.sessions)}
           waiting={0}
           pulls={0}
+          work={0}
+          workStatus=""
           pullsStatus={null}
           review={opts.selected ? false : null}
           pullView={null}
