@@ -93,6 +93,29 @@ describe("surface history persistence and rehydration", () => {
     expect(summary.decisions[0]?.replyDsl).toContain('pick "bucket"');
   });
 
+  it("leaves out what is damaged in a kept stage or a rewound session's surfaces, and keeps the rest", async () => {
+    const dir = makeTempDir();
+    const broker = recorder(dir);
+    await broker.open({ dsl: DASH_DSL });
+    const [kept] = broker.stage();
+    if (!kept) throw new Error("No stage");
+    const without = (field: string) => Object.fromEntries(Object.entries(kept).filter(([k]) => k !== field));
+    const flat = { ...kept.surface, children: "none" };
+    const broken = [
+      null,
+      7,
+      ...["id", "rev", "dsl", "openedAt", "data", "retiredIds", "asker", "surface"].map(without),
+    ];
+    const stage = [...broken, { ...kept, surface: flat }, { ...kept, previousSurface: flat }, kept];
+    const shownBefore = [null, 7, { id: "x" }, { surface: kept.surface }, { id: "x", surface: flat }, kept];
+    const lines = [null, 7, [], { shownBefore }, { stage }];
+    appendFileSync(join(dir, `${SESSION_B}.jsonl`), `${lines.map((l) => JSON.stringify(l)).join("\n")}\n`, "utf8");
+
+    expect(readStage(SESSION_B, dir)).toEqual([kept]);
+    expect(readShownSurfaces(SESSION_B, dir)).toEqual([kept]);
+    expect(readSurfaceRecords(SESSION_B, dir)).toEqual([]);
+  });
+
   // One clock for all, as a session resumed later has later times.
   let now = 1_700_000_000_000;
   const recorder = (dir: string) => {
