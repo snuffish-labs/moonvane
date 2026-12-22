@@ -1,6 +1,7 @@
-// A session about to start from a work item (plan DO10): the item and its parent, read now, as what home fills in.
+// A session about to start from a work item (plan DO10) or a failed build (DO17): what home fills in. An item and its
+// parent are read now.
 
-import type { WorkItemDetails, WorkItemKey } from "@moonvane/azure-devops/protocol";
+import type { ExplainedBuild, FailedStep, WorkItemDetails, WorkItemKey } from "@moonvane/azure-devops/protocol";
 import type { SessionItem } from "../../../main/sessions/sessions.js";
 import type { ItemsBridge } from "../../../shared/ipc.js";
 import { errorText } from "../../window/actions.js";
@@ -8,7 +9,12 @@ import { contextOf } from "./context.js";
 import type { ContextPart } from "./message.js";
 
 export type ItemDraft = {
-  item: SessionItem;
+  /** The work item the session is for; null for a failed build. */
+  item: SessionItem | null;
+  /** What it is from: an item by its number, or "the failed build". */
+  name: string;
+  /** Whose code it is about, for when no folder is known. */
+  code: string;
   /** The message it starts with, until the user writes another. */
   words: string;
   /** What Claude gets to read; the user can take parts away. */
@@ -51,9 +57,56 @@ export async function draftFrom(key: WorkItemKey, items: Pick<ItemsBridge, "read
   ];
   return {
     item,
+    name: `#${id}`,
+    code: project,
     words: firstWords(item),
     folder,
     missing,
     parts: contextOf(details, parent, discussions),
+  };
+}
+
+/** What fixes a failed build: its log around the failure, the cause Claude found, and the branch it ran on. */
+export async function draftOfFix(
+  { organization, project, repositoryId, repository, pipeline, branch, commit, pull, cause }: ExplainedBuild,
+  { name, log }: FailedStep,
+  items: Pick<ItemsBridge, "start">,
+): Promise<ItemDraft> {
+  const { folder } = await items.start({ organization, project, repositoryId });
+  const found = cause?.state === "read" ? cause.cause : null;
+  return {
+    item: null,
+    name: "the failed build",
+    code: repository,
+    words: `The build on ${branch} failed. Fix the cause${found ? " Claude found" : ""}, and run what failed again.`,
+    folder,
+    missing: [],
+    parts: [
+      ...(found
+        ? [{ kind: "cause" as const, name: "The cause", detail: found.title, text: `${found.title}\n\n${found.why}` }]
+        : []),
+      {
+        kind: "log",
+        name: "The log",
+        detail: `${pipeline}, ${name}`,
+        text: `The step "${name}" of ${pipeline}:\n${log}`,
+      },
+      {
+        kind: "branch",
+        name: "Branch",
+        detail: branch,
+        text: `The build ran on the branch ${branch}${pull === null ? ` at ${commit}` : ""}.`,
+      },
+      ...(pull === null
+        ? []
+        : [
+            {
+              kind: "pull" as const,
+              name: "Pull request",
+              detail: `!${pull}`,
+              text: `The branch's pull request is !${pull}. A build for a pull request runs on its merge with the target branch.`,
+            },
+          ]),
+    ],
   };
 }

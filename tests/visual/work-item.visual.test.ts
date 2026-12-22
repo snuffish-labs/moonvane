@@ -1,8 +1,8 @@
 import { mkdirSync } from "node:fs";
 import { resolve } from "node:path";
-import type { NearItem, Work, WorkItemDetails, WorkItemPerson } from "@moonvane/azure-devops/protocol";
+import type { CriteriaCheck, NearItem, Work, WorkItemDetails, WorkItemPerson } from "@moonvane/azure-devops/protocol";
 import axe from "axe-core";
-import { type Browser, chromium } from "playwright-core";
+import { type Browser, chromium, type Page } from "playwright-core";
 import { preview } from "vite";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { type BridgeData, installBridge, windowReady } from "./bridge.js";
@@ -81,6 +81,8 @@ const pull = (id: number, title: string, approvals: number) => ({
   id,
   title,
   repositoryId: "r1",
+  repository: "web",
+  project: "Payments",
   status: "active",
   head: "c1",
   approvals,
@@ -185,6 +187,44 @@ const ITEMS = {
   ),
 };
 
+const found = (criterion: string, state: CriteriaCheck["criteria"][0]["state"], path: string | null, note: string) => ({
+  ...{ criterion, state, path, note },
+});
+/** What Claude found of the criteria on board item. */
+const CHECK: CriteriaCheck = {
+  at: new Date(now - 25 * 60_000).toISOString(),
+  pull: 1493,
+  repositoryId: "r1",
+  head: "c1",
+  criteria: [
+    found(
+      "A card declined for a temporary reason is tried again, at most three times",
+      "met",
+      "src/payments/retryPolicy.test.ts",
+      "Tries three times and then stops",
+    ),
+    found(
+      "The customer is never charged twice",
+      "met",
+      "src/payments/chargeWorker.test.ts",
+      "Also when the bank answers late",
+    ),
+    found(
+      "Checkout says the payment is pending",
+      "met",
+      "src/checkout/PaymentPending.tsx",
+      "Shown while a retry is due",
+    ),
+    found(
+      "Nothing is charged after the order is cancelled",
+      "underWay",
+      "src/payments/queue.ts",
+      "A retry on its way still runs",
+    ),
+    found(lastEmail, "notStarted", null, "Nothing here sends an email"),
+  ],
+};
+
 const work: Work = {
   state: "synced",
   at: ago(0),
@@ -226,26 +266,41 @@ it.each([
       inbox: { state: "signed-out" },
       work,
       items: Object.fromEntries(Object.values(ITEMS).map((item) => [item.id, item])),
+      checks: { 9012: CHECK },
       diffs: [],
     };
-    const window = await browser.newPage({
-      colorScheme,
-      reducedMotion: "reduce",
-      userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)",
-    });
     const wrong: string[] = [];
-    window.on("pageerror", (e) => wrong.push(e.message));
-    await window.addInitScript(installBridge, data);
-    await window.goto(url);
-    await windowReady(window);
-    await window.keyboard.press("Meta+Shift+d");
-    await window.addScriptTag({ content: axe.source });
-    const check = async (name: string) => {
+    const devOps = async (shown: BridgeData) => {
+      const window = await browser.newPage({
+        colorScheme,
+        reducedMotion: "reduce",
+        userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)",
+      });
+      window.on("pageerror", (e) => wrong.push(e.message));
+      await window.addInitScript(installBridge, shown);
+      await window.goto(url);
+      await windowReady(window);
+      await window.keyboard.press("Meta+Shift+d");
+      await window.addScriptTag({ content: axe.source });
+      return window;
+    };
+    const check = async (window: Page, name: string) => {
       const results = (await window.evaluate("axe.run(document)")) as axe.AxeResults;
       for (const v of results.violations)
         if (v.impact === "serious" || v.impact === "critical")
           wrong.push(`${name}: ${v.id} ${v.nodes.map((n) => n.target).join(", ")}`);
     };
+    const shoot = async (window: Page, name: string) => {
+      for (const size of SIZES) {
+        await window.setViewportSize(size);
+        await window.screenshot({ path: resolve(shots, `${name}-${size.width}-${mode}.png`) });
+        const spills = await window.evaluate(() => document.documentElement.scrollWidth > innerWidth);
+        if (spills) wrong.push(`${name} is wider than ${size.width}`);
+        await check(window, `${name} ${size.width}`);
+      }
+      await window.setViewportSize({ width: 1440, height: 900 });
+    };
+    const window = await devOps(data);
     await window.setViewportSize({ width: 3440, height: 1440 });
     await window.getByText("The customer is never charged twice").waitFor();
     // Text beside the list can be marked while the keys stay with the list.
@@ -254,22 +309,20 @@ it.each([
     expect(await window.evaluate(() => document.activeElement?.textContent)).toBe(`${ITEMS.item.title} #9012`);
     await window.evaluate(() => getSelection()?.empty());
     await window.screenshot({ path: resolve(shots, `my-work-3440-${mode}.png`) });
-    await check("my work");
+    await check(window, "my work");
     await window.setViewportSize({ width: 1440, height: 900 });
     for (const [name, item] of Object.entries(ITEMS)) {
       await window.getByRole("button", { name: item.title }).click();
       await window.getByRole("complementary", { name: "Details" }).waitFor({ state: "attached" });
-      for (const size of SIZES) {
-        await window.setViewportSize(size);
-        await window.screenshot({ path: resolve(shots, `${name}-${size.width}-${mode}.png`) });
-        const spills = await window.evaluate(() => document.documentElement.scrollWidth > innerWidth);
-        if (spills) wrong.push(`${name} is wider than ${size.width}`);
-        await check(`${name} ${size.width}`);
-      }
-      await window.setViewportSize({ width: 1440, height: 900 });
+      await shoot(window, name);
       await window.keyboard.press("Escape");
     }
     await window.close();
+    const unchecked = await devOps({ ...data, checks: {} });
+    await unchecked.getByRole("button", { name: story.title }).click();
+    await unchecked.getByRole("button", { name: /^Check the criteria/ }).waitFor();
+    await shoot(unchecked, "item-unchecked");
+    await unchecked.close();
     expect(wrong).toEqual([]);
   },
   60_000,

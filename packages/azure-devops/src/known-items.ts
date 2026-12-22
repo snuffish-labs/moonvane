@@ -93,6 +93,8 @@ const details = parts<WorkItemDetails>({
       parts<Exclude<ItemPull, { error: string }>>({
         id: count,
         repositoryId: text,
+        repository: text,
+        project: text,
         title: text,
         status: text,
         head: orNull(text),

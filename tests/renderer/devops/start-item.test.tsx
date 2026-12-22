@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
-import type { WorkItemDetails, WorkItemKey } from "@moonvane/azure-devops/protocol";
+import type { ExplainedBuild, WorkItemDetails, WorkItemKey } from "@moonvane/azure-devops/protocol";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import "../../helpers/setup-ui-sdk.js";
-import { draftFrom, type ItemDraft } from "../../../src/renderer/devops/start/item-draft.js";
+import { draftFrom, draftOfFix, type ItemDraft } from "../../../src/renderer/devops/start/item-draft.js";
 import { Home, useHomeDraft } from "../../../src/renderer/home/Home.js";
 import { details, html, PARENT, TASK } from "./work-item-details.js";
 
@@ -48,6 +48,45 @@ describe("reading a work item to start from", () => {
     const quiet = await draftFrom(KEY, azure([CHILD, PARENT], { folder: null, discussions: false }));
     expect(quiet.parts.map((p) => p.name)).not.toContain("Discussion");
     await expect(draftFrom(KEY, azure([]))).rejects.toThrow("404");
+  });
+});
+
+const STEP = { name: "npm test", log: "##[error]no log line holds card digits", cut: false, page: "" };
+const BUILD: ExplainedBuild = {
+  ...{ organization: "shop", project: "Payments", repositoryId: "r1", repository: "shop-api", id: 5, pull: 1468 },
+  ...{ pipeline: "web", branch: "feature/9052-mask-logs", commit: "abc123", finished: "2026-12-20T09:00:00Z" },
+  url: "https://dev.azure.com/shop/p1/_build/results?buildId=5",
+  step: STEP,
+  cause: { state: "read", cause: { title: "a test found card digits", why: "The error path logs them." } },
+};
+
+describe("a failed build to fix", () => {
+  it("starts from the cause, the log and the branch, in the repository's folder", async () => {
+    const items = azure([]);
+    const draft = await draftOfFix(BUILD, STEP, items);
+    expect(items.start).toHaveBeenCalledWith({ organization: "shop", project: "Payments", repositoryId: "r1" });
+    expect(draft).toMatchObject({ item: null, folder: "/work/shop-api" });
+    expect(draft.words).toBe(
+      "The build on feature/9052-mask-logs failed. Fix the cause Claude found, and run what failed again.",
+    );
+    expect(draft.parts.map((p) => p.name)).toEqual(["The cause", "The log", "Branch", "Pull request"]);
+    expect(draft.parts[1]?.text).toContain(STEP.log);
+    // It may have run on the pull request's merge, whose commit isn't on the branch.
+    expect(draft.parts.some((p) => p.text.includes(BUILD.commit))).toBe(false);
+    const unread = await draftOfFix({ ...BUILD, pull: null, cause: { state: "reading" } }, STEP, items);
+    expect(unread.words).toContain("Fix the cause, and");
+    expect(unread.parts.map((p) => p.name)).toEqual(["The log", "Branch"]);
+    expect(unread.parts[1]?.text).toContain(BUILD.commit);
+  });
+
+  it("asks for the repository's folder when none is known", async () => {
+    const draft = await draftOfFix(BUILD, STEP, azure([], { folder: null, discussions: true }));
+    render(<Held from={draft} onStart={async () => undefined} pickFolder={async () => "/work/shop-api"} />);
+    fireEvent.click(screen.getByRole("button", { name: "From the item" }));
+    expect(
+      await screen.findByText(/No folder on this computer is known for shop-api yet\. Pick where its code is\./),
+    ).toBeTruthy();
+    expect(screen.getByText(/Fix the failed build/)).toBeTruthy();
   });
 });
 

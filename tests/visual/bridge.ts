@@ -1,5 +1,6 @@
 import type {
   Builds,
+  CriteriaCheck,
   Definitions,
   Discussions,
   Inbox,
@@ -47,6 +48,8 @@ export type BridgeData = {
   sprintLooks?: Settings["sprintLooks"];
   /** Work items as their pages show them, by number. */
   items?: Record<number, WorkItemDetails>;
+  /** What Claude found of the criteria of some of them, an hour or so ago. */
+  checks?: Record<number, CriteriaCheck>;
   /** Reviewers' new comments on your own pull requests; none without it. */
   comments?: NewComment[];
   diffs: FileDiff[];
@@ -351,8 +354,12 @@ export function installBridge(data: BridgeData): void {
       setAside: refused,
     },
     items: {
-      known: async () => null,
+      known: async ({ id }) => {
+        const [item, check] = [data.items?.[id], data.checks?.[id]];
+        return item && check ? { at: check.at, item, check } : null;
+      },
       read: async ({ id }) => data.items?.[id] ?? refused(),
+      check: refused,
       organizations: async () => ["shop"],
       picture: refused,
       start: async () => ({ folder: null, discussions: true }),

@@ -1182,7 +1182,7 @@ With Claude:
 - **DO17.** Offer to fix a failed build on my branch
   ([#1136](https://github.com/snuffish-labs/moonvane/issues/1136)).
 
-- **DO18.** Check acceptance criteria against the pull request
+- ✓ **DO18.** Check acceptance criteria against the pull request
   ([#1137](https://github.com/snuffish-labs/moonvane/issues/1137)).
 
 - **DO19.** Break a story into tasks with Claude

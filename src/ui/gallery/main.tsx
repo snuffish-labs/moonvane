@@ -909,6 +909,7 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
         mentions={[]}
         builds={[]}
         buildsTrouble={null}
+        onFix={() => undefined}
         onOpenItem={() => undefined}
         onNotNow={() => undefined}
         pushes={[]}

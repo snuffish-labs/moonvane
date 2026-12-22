@@ -45,6 +45,8 @@ import type {
   Builds,
   Discussion,
   Discussions,
+  ExplainedBuild,
+  FailedStep,
   Inbox,
   InboxPull,
   NewComment,
@@ -393,11 +395,16 @@ function HomeView(
       pickFolder={bridge().pickFolder}
       readFolder={bridge().folderAt}
       onStart={async (at, { text, images }) => {
-        onStarted(await startAt(at, home.draft.from?.item), text, images);
+        onStarted(await startAt(at, home.draft.from?.item ?? undefined), text, images);
         home.draft.clear();
       }}
       onRunPlan={async (at, { text, images }) => {
-        const run = await bridge().plan.run(at.cwd, at.mode ?? undefined, at.model ?? undefined, home.draft.from?.item);
+        const run = await bridge().plan.run(
+          at.cwd,
+          at.mode ?? undefined,
+          at.model ?? undefined,
+          home.draft.from?.item ?? undefined,
+        );
         if (!run) return;
         onStarted(run.id, text ? `${run.message}\n\n${text}` : run.message, images);
         home.draft.clear();
@@ -408,10 +415,10 @@ function HomeView(
 }
 
 /**
- * Reads a work item for home to start a session from. Going elsewhere, or to another item, before it is read leaves the
- * user there.
+ * Reads what home starts a session from: a work item, or a failed build. Going elsewhere, or to another one, before it is
+ * read leaves the user there. `notice` says it is being read, and `failed` that it couldn't be.
  */
-function useStartItem(
+function useStartFrom(
   shown: string,
   [said, onNotice]: readonly [string | null, (message: string | null) => void],
   open: (d: ItemDraft) => void,
@@ -419,21 +426,21 @@ function useStartItem(
   const latest = useRef({ shown, open, said, asked: 0 });
   latest.current = { shown, open, said, asked: latest.current.asked };
   return useCallback(
-    ({ organization, id }: WorkItemKey) => {
+    (
+      notice: string,
+      failed: string,
+      read: (drafts: typeof import("./devops/start/item-draft.js")) => Promise<ItemDraft>,
+    ) => {
       latest.current.asked += 1;
       const { asked, shown: from } = latest.current;
       const stays = () => latest.current.asked === asked && latest.current.shown === from;
-      const notice = `Reading #${id} from Azure DevOps…`;
       onNotice(notice);
-      const reading = import("./devops/start/item-draft.js").then(({ draftFrom }) =>
-        draftFrom({ organization, id }, bridge().items),
-      );
-      reading.then(
+      import("./devops/start/item-draft.js").then(read).then(
         (draft) => {
           if (latest.current.said === notice) onNotice(null);
           if (stays()) latest.current.open(draft);
         },
-        (err: unknown) => onNotice(`Couldn't read #${id} to start from it: ${errorText(err)}`),
+        (err: unknown) => onNotice(`${failed}: ${errorText(err)}`),
       );
     },
     [onNotice],
@@ -1452,16 +1459,30 @@ function App({ views }: { views: SessionViews }) {
   };
   // Another tab or item in DevOps is elsewhere too.
   const place = `${selected} ${workAt.tab} ${workOpen.at(-1)?.id}`;
-  const startItem = useStartItem(place, [notice, setNotice], (draft) => {
-    // Home is emptied once the session it is starting runs, and the item would go with it.
+  const startFrom = useStartFrom(place, [notice, setNotice], (draft) => {
+    // Home is emptied once the session it is starting runs, and what it is from would go with it.
     if (homeDraft.starting) {
-      setNotice(`A session is starting. Start from #${draft.item.id} again once it runs.`);
+      setNotice(`A session is starting. Start from ${draft.name} again once it runs.`);
       return;
     }
     homeDraft.startFrom(draft);
     setPicked(HOME);
     homeDraft.focus();
   });
+  const startItem = useCallback(
+    ({ organization, id }: WorkItemKey) =>
+      startFrom(`Reading #${id} from Azure DevOps…`, `Couldn't read #${id} to start from it`, ({ draftFrom }) =>
+        draftFrom({ organization, id }, bridge().items),
+      ),
+    [startFrom],
+  );
+  const startFix = useCallback(
+    (build: ExplainedBuild, step: FailedStep) =>
+      startFrom("Looking for the build's code…", "Couldn't start from the failed build", ({ draftOfFix }) =>
+        draftOfFix(build, step, bridge().items),
+      ),
+    [startFrom],
+  );
   // A started session runs, so a failure to send its first message is the message's, not the start's: the status bar
   // says so, since home is gone by then and a second Send would start another session.
   const started = (id: string, firstMessage: string, images: ImageInput[] = []) => {
@@ -1804,6 +1825,7 @@ function App({ views }: { views: SessionViews }) {
           mentions={mentions}
           builds={builds}
           buildsTrouble={buildsTrouble(buildsRead)}
+          onFix={startFix}
           onNotNow={(d) => setAside(d, true)}
           onOpenItem={(d) => {
             setWorkAt((was) => ({ ...was, tab: "threads", thread: threadKey(d) }));

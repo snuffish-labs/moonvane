@@ -29,6 +29,15 @@ export type CriteriaCheck = {
   criteria: CriterionCheck[];
 };
 
+/** What the window asks to have checked, checked where it enters main. */
+export function criteriaToCheck(value: unknown): { pull: number; criteria: string[] } {
+  const { pull, criteria } = isObject(value) ? value : {};
+  const texts = Array.isArray(criteria) ? criteria.filter((c) => typeof c === "string" && c.trim() !== "") : [];
+  if (!Number.isSafeInteger(pull) || !Array.isArray(criteria) || texts.length === 0 || texts.length < criteria.length)
+    throw new Error("A check names a pull request and the criteria");
+  return { pull: Number(pull), criteria: texts };
+}
+
 /** What Claude is told: the pull request, its changed files, and the criteria in their order. */
 export type CriteriaAsk = Pick<FirstReadAsk, "title" | "source" | "files"> & { id: number; criteria: string[] };
 

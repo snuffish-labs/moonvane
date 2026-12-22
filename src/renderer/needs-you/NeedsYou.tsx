@@ -1,4 +1,4 @@
-import type { Discussion, ExplainedBuild, NewComment } from "@moonvane/azure-devops/protocol";
+import type { Discussion, ExplainedBuild, FailedStep, NewComment } from "@moonvane/azure-devops/protocol";
 import { Radio, RadioGroup } from "@ui-sdk/react/radio";
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import {
@@ -23,7 +23,7 @@ import { CardView } from "../chat/Cards.js";
 import { useActiveInView } from "../in-view.js";
 import { modKey, typing } from "../keys.js";
 import { ageOf } from "../window/sessions.js";
-import { type BuildEntry, BuildView, buildEntry, buildWords, logUrl } from "./Build.js";
+import { type BuildEntry, BuildView, buildEntry, buildWords, fixable, logUrl } from "./Build.js";
 import { Earlier } from "./Earlier.js";
 import { type MentionEntry, MentionView, mentionEntry } from "./Mention.js";
 import type { QueueAnswer } from "./outbox.js";
@@ -230,11 +230,13 @@ function OpenBody(props: {
   answer: (item: Waiting, answer: QueueAnswer) => void;
   onOpenItem: (mention: Discussion) => void;
   onNotNow: (item: MentionEntry) => void;
+  onFix: (build: ExplainedBuild, step: FailedStep) => void;
   onShowSession: (sessionId: string) => void;
   onHandOff: (sessionId: string) => void;
 }) {
-  const { item, skip, onOpenItem, onNotNow, ...rest } = props;
-  if ("build" in item) return <BuildView build={item.build} skip={skip} />;
+  const { item, skip, onOpenItem, onNotNow, onFix, ...rest } = props;
+  if ("build" in item)
+    return <BuildView build={item.build} keys={!rest.covered} mac={rest.mac} onFix={onFix} skip={skip} />;
   if ("mention" in item)
     return (
       <MentionView
@@ -256,8 +258,9 @@ const MENTION_LEGEND: [string[], string][] = [
 ];
 
 /** Needs you's keys while a failed build is open. */
-const BUILD_LEGEND: [string[], string][] = [
+const buildLegend = (build: ExplainedBuild, mac: boolean): [string[], string][] => [
   [["J", "K"], "move"],
+  ...(fixable(build) ? [[[modKey(mac, "↵")], "fix in a session"] satisfies [string[], string]] : []),
   [["S"], "skip"],
   [["O"], "open the log"],
 ];
@@ -274,7 +277,7 @@ const legendOf = (mac: boolean): [string[], string][] => [
 ];
 
 function legendFor(item: Entry | undefined, mac: boolean): [string[], string][] {
-  if (item && "build" in item) return BUILD_LEGEND;
+  if (item && "build" in item) return buildLegend(item.build, mac);
   return item && "mention" in item ? MENTION_LEGEND : legendOf(mac);
 }
 
@@ -343,6 +346,8 @@ interface NeedsYouProps {
   mentions: readonly Discussion[];
   /** The failed builds on your branches (plan DO17), after the mentions until a later one passes. */
   builds: readonly ExplainedBuild[];
+  /** Has home start a session that fixes a build, from its failed step. */
+  onFix: (build: ExplainedBuild, step: FailedStep) => void;
   /** Why some of them may be missing, or null. */
   buildsTrouble: string | null;
   /** Opens a mention's work item. */
@@ -426,6 +431,7 @@ export function NeedsYou(props: NeedsYouProps) {
     mentions,
     builds,
     buildsTrouble,
+    onFix,
     onOpenItem,
     onNotNow,
     sending,
@@ -627,6 +633,7 @@ export function NeedsYou(props: NeedsYouProps) {
                 answer={answer}
                 onOpenItem={onOpenItem}
                 onNotNow={setAside}
+                onFix={onFix}
                 onShowSession={onShowSession}
                 onHandOff={onHandOff}
               />

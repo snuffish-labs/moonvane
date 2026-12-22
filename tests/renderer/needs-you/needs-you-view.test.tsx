@@ -66,6 +66,7 @@ function NeedsYou(
     | "mentions"
     | "builds"
     | "buildsTrouble"
+    | "onFix"
     | "onOpenItem"
     | "onNotNow"
     | "pushes"
@@ -79,6 +80,7 @@ function NeedsYou(
     mentions?: Discussion[];
     builds?: ExplainedBuild[];
     buildsTrouble?: string | null;
+    onFix?: (b: ExplainedBuild) => void;
     onOpenItem?: (d: Discussion) => void;
     onNotNow?: (d: Discussion) => void;
     pushes?: WaitingPush[];
@@ -100,6 +102,7 @@ function NeedsYou(
       mentions={[]}
       builds={[]}
       buildsTrouble={null}
+      onFix={() => undefined}
       onOpenItem={() => undefined}
       onNotNow={() => undefined}
       pushes={[]}
@@ -499,6 +502,7 @@ function Queue(props: {
   mentions?: Discussion[];
   builds?: ExplainedBuild[];
   buildsTrouble?: string;
+  onFix?: (b: ExplainedBuild) => void;
   queue: Waiting[];
   onNotNow?: (d: Discussion) => void;
   onOpenItem?: (d: Discussion) => void;
@@ -614,6 +618,22 @@ describe("failed builds on your branches (plan DO17)", () => {
     fireEvent.keyDown(window, { key: "Enter" });
     fireEvent.keyDown(window, { key: "o" });
     expect(opened).toHaveBeenCalledExactlyOnceWith(log, "_blank", "noopener");
+  });
+
+  it("are fixed in a session with ⌘↵ or its button, but not from a log Claude may not read", () => {
+    const onFix = vi.fn();
+    const hidden = { ...build, id: 6 };
+    render(<Queue queue={[]} builds={[read, hidden]} onFix={onFix} />);
+    fireEvent.keyDown(window, { key: "Enter", metaKey: true });
+    fireEvent.click(screen.getByRole("button", { name: /^Fix in a session/ }));
+    expect(onFix.mock.calls).toEqual([
+      [read, read.step],
+      [read, read.step],
+    ]);
+    fireEvent.keyDown(window, { key: "s" });
+    expect(screen.queryByRole("button", { name: /^Fix in a session/ })).toBeNull();
+    fireEvent.keyDown(window, { key: "Enter", metaKey: true });
+    expect(onFix).toHaveBeenCalledTimes(2);
   });
 
   it.each<[string, Partial<ExplainedBuild>, RegExp]>([

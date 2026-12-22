@@ -11,6 +11,7 @@ import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import {
   AzureDevOps,
+  criteriaToCheck,
   moreOf,
   type PullSession,
   pictureOf,
@@ -204,6 +205,7 @@ const BUILDS_CHANGED = "builds:changed";
 /** One work item's page (src/shared/ipc.ts's ItemsBridge; written in src/preload/preload.cts too). */
 const ITEM_KNOWN = "item:known";
 const ITEM_READ = "item:read";
+const ITEM_CHECK = "item:check";
 const ITEM_ORGANIZATIONS = "item:organizations";
 const ITEM_PICTURE = "item:picture";
 const ITEM_COMMENT = "item:comment";
@@ -941,7 +943,7 @@ const claudeAccount = new ClaudeAccountStore({
 
 /** What names a repository Claude may read from, for Settings › Accounts' Per-repo opt out. */
 function repositories(): NamedRepo[] {
-  return [...syncedPulls(devOps.state()), ...waitingBuilds(devOps.buildsState())];
+  return [...syncedPulls(devOps.state()), ...waitingBuilds(devOps.buildsState()), ...devOps.linkedRepositories()];
 }
 
 /** The Azure DevOps feature: the sign-in, the sync process, the PR inbox, its operations and new comments (0027). */
@@ -1156,6 +1158,8 @@ app.whenReady().then(async () => {
         readDiscussions: () => settingsStore.current.readDiscussions,
         itemFolder: (item) => settingsStore.itemFolder(item),
         rememberItemFolder: (item, folder) => settingsStore.rememberItemFolder(item, folder),
+        checkoutOf: (repository) =>
+          new Map(Object.entries(settingsStore.current.repoCheckouts)).get(repository) ?? null,
       },
       sessionHostPath,
       home: app.getPath("home"),
@@ -1222,6 +1226,10 @@ app.whenReady().then(async () => {
     handle(DISCUSSIONS_SET_ASIDE, (what) => devOps.setAside(setAsideOf(what)));
     handle(ITEM_KNOWN, (item) => devOps.knownItem(workItemKeyOf(item)));
     handle(ITEM_READ, (item) => devOps.item(workItemKeyOf(item)));
+    handle(ITEM_CHECK, (check) => {
+      const { pull, criteria } = criteriaToCheck(check);
+      return devOps.checkCriteria(workItemKeyOf(check), pull, criteria);
+    });
     handle(ITEM_ORGANIZATIONS, () => devOps.organizations());
     handle(SEARCH_FIND, (search) => devOps.findItems(searchOf(search)));
     handle(SEARCH_MORE, (more) => devOps.moreItems(moreOf(more)));

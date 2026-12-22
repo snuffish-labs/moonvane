@@ -67,8 +67,9 @@ before you signed in to Azure DevOps are only in the **Threads** tab of [DevOps]
 ## Failed builds on your branches
 
 When the latest build on one of your branches in Azure DevOps fails, it stands after the mentions. Claude reads the log of
-the step that failed and says what went wrong, with the lines around the error under it. Press O for the whole log. The
-build leaves the list once a later one passes. The Azure DevOps token needs Build (Read) for this, and Claude reads no log
+the step that failed and says what went wrong, with the lines around the error under it. Press O for the whole log, or
+⌘↵ (**Fix in a session**) to have New session filled in with the cause, the log and the branch. The build leaves the list
+once a later one passes. The Azure DevOps token needs Build (Read) for this, and Claude reads no log
 from a repository you keep from it in Settings › Accounts.
 
 ## Pushes to your reviews

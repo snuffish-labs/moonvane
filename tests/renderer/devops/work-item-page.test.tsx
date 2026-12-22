@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import type { NearItem, WorkItemDetails } from "@moonvane/azure-devops/protocol";
+import type { CriteriaCheck, NearItem, WorkItemDetails } from "@moonvane/azure-devops/protocol";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { WorkItemPage } from "../../../src/renderer/devops/item/WorkItemPage.js";
@@ -67,6 +67,8 @@ const full: WorkItemDetails = {
     {
       id: 1493,
       repositoryId: "r1",
+      repository: "web",
+      project: "Payments",
       title: "Retry cards",
       status: "active",
       head: "c1",
@@ -91,16 +93,18 @@ function show(
   read: () => Promise<WorkItemDetails>,
   known: WorkItemDetails | null = null,
   sessions: SessionEntry[] = [],
+  check: CriteriaCheck | null = null,
 ) {
   const claude = { sessions, onStart: vi.fn(), onSession: vi.fn() };
   const onBack = vi.fn();
   const onOpen = vi.fn();
   const items = {
-    known: async () => known && { at: READ, item: known },
+    known: async () => known && { at: READ, item: known, ...(check && { check }) },
     read,
     start: vi.fn(),
     organizations: vi.fn(),
     comment: vi.fn(),
+    check: vi.fn((_: unknown, __: unknown) => new Promise<CriteriaCheck>(() => {})),
     picture: () => Promise.reject(new Error("none")),
   };
   render(
@@ -115,7 +119,7 @@ function show(
       />
     </Claude>,
   );
-  return { onBack, onOpen, ...claude };
+  return { onBack, onOpen, items, ...claude };
 }
 const loaded = (item: WorkItemDetails) => show(async () => item);
 const headings = () => screen.getAllByRole("heading").map((h) => h.textContent);
@@ -311,5 +315,127 @@ describe("the work item page", () => {
     expect(button.getAttribute("aria-expanded")).toBe("true");
     fireEvent.keyDown(page, { key: "Escape" });
     expect(onBack).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("Claude's check of the criteria", () => {
+  const CHECK: CriteriaCheck = {
+    at: new Date(NOW - 25 * 60_000).toISOString(),
+    pull: 1493,
+    repositoryId: "r1",
+    head: "c1",
+    criteria: [
+      { criterion: "Never charged twice", state: "met", path: "src/charge.test.ts", note: "Passes when it is late." },
+      { criterion: "One email", state: "unclear", path: null, note: "" },
+    ],
+  };
+  const withCheck = (item: WorkItemDetails, check = CHECK) => show(async () => item, item, [], check);
+  const rows = () =>
+    within(screen.getByRole("list", { name: "Acceptance criteria" }))
+      .getAllByRole("listitem")
+      .map((li) => li.textContent);
+  const said = () => screen.getByRole("status").textContent;
+  /** The item with its pull requests in place of !1493. */
+  const pulls = (...over: { id?: number; head?: string; status?: string }[]) => ({
+    ...full,
+    pulls: over.map((o) => ({ ...(full.pulls[0] as Exclude<(typeof full.pulls)[0], { error: string }>), ...o })),
+  });
+
+  it("runs on C, says so, and then says what is met and by which file; the page left meanwhile still shows it", async () => {
+    const { items } = loaded(full);
+    await screen.findByText("Claude hasn't held the criteria against !1493 yet.");
+    let give: (check: CriteriaCheck) => void = () => {};
+    items.check.mockImplementation(() => new Promise((resolve) => (give = resolve)));
+    fireEvent.keyDown(document.body, { key: "c" });
+    fireEvent.keyDown(document.body, { key: "c" });
+    expect(items.check).toHaveBeenCalledExactlyOnceWith(KEY, {
+      pull: 1493,
+      criteria: ["Never charged twice", "One email"],
+    });
+    expect(said()).toBe("Claude is holding the criteria against !1493…");
+    expect(screen.queryByRole("button", { name: /^Check/ })).toBeNull();
+    cleanup();
+    loaded(full);
+    await screen.findByText("Claude is holding the criteria against !1493…");
+    give(CHECK);
+    await screen.findByText("1 of 2 criteria is met.");
+    expect(said()).toBe("Claude held the criteria against !1493, 25m ago");
+    expect(rows()).toEqual(["Never charged twicecharge.test.ts Passes when it is late.Met", "One emailCouldn't tell"]);
+    expect(screen.queryByRole("button", { name: /^Check/ })).toBeNull();
+  });
+
+  it("says why it failed, and can be asked again", async () => {
+    const { items } = loaded(full);
+    items.check.mockRejectedValueOnce(new Error("out of usage"));
+    fireEvent.click(await screen.findByRole("button", { name: /^Check the criteria/ }));
+    expect((await screen.findByRole("alert")).textContent).toContain("out of usage");
+    // It says so to someone who left meanwhile, too.
+    cleanup();
+    const back = loaded(full);
+    expect((await screen.findByRole("alert")).textContent).toContain("out of usage");
+    // A push since the page was read doesn't make what Claude read old.
+    back.items.check.mockResolvedValueOnce({ ...CHECK, head: "c2" });
+    fireEvent.click(screen.getByRole("button", { name: /^Check the criteria/ }));
+    await screen.findByText("1 of 2 criteria is met.");
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(said()).toBe("Claude held the criteria against !1493, 25m ago");
+  });
+
+  it.each([
+    ["new commits", pulls({ head: "c2" }), "!1493 has new commits since."],
+    ["a newer pull request", pulls({}, { id: 1600 }), "!1600 is newer."],
+    [
+      "changed criteria",
+      { ...full, criteria: html("<ul><li>Never charged twice</li><li>Two emails</li></ul>") },
+      "The criteria changed since.",
+    ],
+    ["a removed criterion", { ...full, criteria: html("<ul><li>One email</li></ul>") }, "The criteria changed since."],
+    [
+      "its pull request closed for an older one",
+      pulls({ status: "abandoned" }, { id: 1400 }),
+      "!1493 is closed, and !1400 is open.",
+    ],
+  ])("is old after %s, and offers to check again", async (_, item, why) => {
+    withCheck(item);
+    await vi.waitFor(() => expect(said()).toBe(`Claude held the criteria against !1493, 25m ago. ${why}`));
+    expect(screen.getByText("1 of 2 criteria was met.")).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^Check again/ })).toBeTruthy();
+  });
+
+  it("asks about every criterion, its lines apart and its pictures named", async () => {
+    const list = "<li>Retry on:<ul><li>404</li><li>500</li></ul></li><li>A card<br>fails</li><li><img src='x'></li>";
+    let give: (check: CriteriaCheck) => void = () => {};
+    const { items } = loaded({ ...full, criteria: html(`<ul>${list}</ul>`) });
+    items.check.mockImplementation(() => new Promise((resolve) => (give = resolve)));
+    fireEvent.click(await screen.findByRole("button", { name: /^Check the criteria/ }));
+    const criteria = ["Retry on: 404 500", "A card fails", "(picture: no name)"];
+    expect(items.check).toHaveBeenCalledWith(KEY, { pull: 1493, criteria });
+    cleanup();
+    // The one on its way is named, also when another pull request is open by now.
+    loaded(pulls({ id: 1600 }));
+    await screen.findByText("Claude is holding the criteria against !1493…");
+    give(CHECK);
+    await screen.findByText(/^Claude held the criteria against !1493/);
+  });
+
+  it("stays after its pull request is merged, with nothing to check again", async () => {
+    withCheck(pulls({ status: "completed", head: "c2" }));
+    await screen.findByText("1 of 2 criteria was met.");
+    expect(screen.queryByRole("button", { name: /^Check/ })).toBeNull();
+  });
+
+  it("offers nothing without a list of criteria, or without an open pull request", async () => {
+    for (const item of [
+      { ...full, criteria: null },
+      { ...full, criteria: html("It works.") },
+      { ...full, pulls: [] },
+      pulls({ status: "completed" }),
+    ]) {
+      loaded(item);
+      await screen.findByText("Try the card again.");
+      expect(screen.queryByRole("status")).toBeNull();
+      expect(screen.queryByRole("button", { name: /^Check/ })).toBeNull();
+      cleanup();
+    }
   });
 });

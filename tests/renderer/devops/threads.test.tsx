@@ -93,6 +93,7 @@ function View(props: {
     picture: vi.fn(),
     organizations: vi.fn(),
     comment: vi.fn(),
+    check: vi.fn(),
   };
   return (
     <DevOpsView

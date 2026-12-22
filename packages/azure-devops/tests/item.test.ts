@@ -250,6 +250,8 @@ describe("one work item", () => {
       {
         id: 1493,
         repositoryId: "r1",
+        repository: "shop-api",
+        project: "Payments",
         title: "Retry cards",
         status: "active",
         head: "c1".repeat(20),

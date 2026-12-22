@@ -19,6 +19,7 @@ import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { type Crypt, signInFile } from "../src/account.js";
 import { AzureDevOps } from "../src/azure-devops.js";
 import type { PullKey } from "../src/inbox.js";
+import { inboxRepos } from "../src/never-read.js";
 import {
   type Builds,
   type Discussions,
@@ -1880,6 +1881,8 @@ describe("Claude's check of an item's acceptance criteria", () => {
         { criterion: "Works offline", state: "unclear", path: null },
       ],
     });
+    // Settings can opt its repository out, though it is in nobody's inbox.
+    expect(inboxRepos(d.linkedRepositories())).toEqual([{ key: "shop/r1", name: "shop / Payments / web" }]);
     // The next read of the item leaves it there.
     await d.item(KEY);
     expect(d.knownItem(KEY)?.check).toEqual(found);
