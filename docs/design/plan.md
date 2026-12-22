@@ -1240,6 +1240,9 @@ PL10 and PL11 (the data behind it). PL7 comes after those, and PL12 last.
 - ✓ **PL12.** Merge your own approved pull request
   ([#1155](https://github.com/snuffish-labs/moonvane/issues/1155)).
 
+- ✓ **PL13.** Quote the unanswered comment in an open row, and offer to review only what's new
+  ([#1219](https://github.com/snuffish-labs/moonvane/issues/1219)).
+
 ## Docs
 
 From [decision 0015](../decisions/0015-docs-structure-and-checks.md). A track beside the milestones, asked for by

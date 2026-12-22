@@ -42,8 +42,10 @@ bugs, or the things worth asking when there are none. Both come from Claude's fi
 One you have started says how far you are, such as *6 of 21 read*.
 
 The first pull request is open in its place: what it does, what is new or in the way, who has voted and which policies
-are left. Click another row, or press L on it, to open that one instead, and H to close it. In a wide window (from 2000
-pixels) the picked pull request stands beside the list, with the order Claude would read its files in.
+are left. When its author has pushed since your review, **Review what's new** (↵) shows only those pushes and **Whole
+pull request** (A) every change, and your oldest comment without an answer is quoted. Click another row, or press L on
+it, to open that one instead, and H to close it. In a wide window (from 2000 pixels) the picked pull request stands
+beside the list, with the order Claude would read its files in.
 
 To find one, press / and type a part of its title, its number, a person, a repository, a branch or a task. ↑ and ↓ move
 among the matches, ↵ opens one, and Esc brings the whole list back.

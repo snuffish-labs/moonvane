@@ -30,6 +30,15 @@ const pullKey = (p: Pick<Pull, "organization" | "project" | "repository" | "id">
 export const reviewedHead = (seen: Seen, p: Pick<Pull, "organization" | "project" | "repository" | "id">) =>
   seen[pullKey(p)]?.head ?? null;
 
+/** Keeps that your vote, cast here, was on the head you had: a sync can't tell it from the same vote on an earlier one. */
+export async function keepVote(
+  file: string,
+  p: Pick<Pull, "organization" | "project" | "repository" | "id" | "head">,
+  vote: number,
+): Promise<void> {
+  await writeSeen(file, { ...(await readSeen(file)), [pullKey(p)]: { vote, head: p.head } });
+}
+
 /**
  * Each pull's group, and what to remember next. A new or changed vote takes the head as it is now; a reset vote, or
  * a pull request no longer open, is forgotten. Those of organizations that failed this sync are kept as they were.

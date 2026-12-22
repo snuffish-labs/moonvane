@@ -21,6 +21,7 @@ import { EmptyState } from "../../ui/components/EmptyState.js";
 import { Kbd } from "../../ui/components/Kbd.js";
 import type { MenuAction } from "../../ui/components/Menu.js";
 import { typing } from "../keys.js";
+import type { Asked, Part } from "./asked.js";
 import type { Reviewing } from "./count.js";
 import { findLead } from "./find.js";
 import { leadOf } from "./lead.js";
@@ -28,7 +29,7 @@ import { MergeDialog, type MergePull } from "./MergeDialog.js";
 import { type NextStep, StepInRow } from "./NextStep.js";
 import { byNext, keyOf, type NextPull } from "./next.js";
 import { type OwnStep, STEPS, stepOf } from "./own-step.js";
-import { opensAuthorView, PullBody, PullPanel } from "./PullDetail.js";
+import { hasNews, opensAuthorView, PullBody, PullPanel } from "./PullDetail.js";
 import { PullList } from "./PullList.js";
 import { PullReview } from "./PullReview.js";
 import { type PullLines, TABS, usePullLines } from "./pull-lines.js";
@@ -71,11 +72,11 @@ const FAILED_FOOT: typeof FOOT = [[["R"], "try again"]];
 function rowMenu(
   pull: InboxPull,
   picked: boolean,
-  act: { onReview: () => void; onSelfReview: () => void; step: NextStep },
+  act: { onReview: () => void; onWhole: () => void; onSelfReview: () => void; step: NextStep },
 ) {
   // Enter starts the review of the picked row only; a right-click doesn't pick.
   const first: MenuAction = {
-    label: opensAuthorView(pull) ? "Work through comments" : "Start review",
+    label: opensAuthorView(pull) ? "Work through comments" : hasNews(pull) ? "Review what's new" : "Start review",
     ...(picked ? { keys: "↵" } : {}),
     onSelect: act.onReview,
   };
@@ -84,6 +85,8 @@ function rowMenu(
     step !== null && typeof step !== "string"
       ? [{ label: step.label, ...(picked ? { keys: step.kbd } : {}), onSelect: step.run }]
       : [];
+  const whole = { label: "Whole pull request", ...(picked ? { keys: "A" } : {}), onSelect: act.onWhole };
+  if (hasNews(pull)) return [[...next, first, whole]];
   return [[...next, first, ...(opensAuthorView(pull) ? [{ label: "Start review", onSelect: act.onSelfReview }] : [])]];
 }
 
@@ -92,8 +95,11 @@ function readerOf(pull: InboxPull, yours: YoursActions): YoursActions["read"] | 
   return pull.group === "yours" ? yours.read : undefined;
 }
 
-/** How a pull request opens: read as a reviewer does, or worked through as its author, on one thread or the first. */
-export type OpenAt = { asReviewer: boolean; thread: number | null };
+/**
+ * How a pull request opens: read as a reviewer does, or worked through as its author, on one thread or the first.
+ * `part`: what of one you have reviewed; absent to leave it as it was.
+ */
+export type OpenAt = { asReviewer: boolean; thread: number | null; part?: Part };
 
 /** Where the pull requests come from: "contoso/web" when they share one project, else how many projects. */
 export function sourceOf(pulls: InboxPull[]): string | null {
@@ -255,6 +261,7 @@ function InboxList(props: {
   onSignIn: () => void;
   onSyncNow: () => void;
   onReview: (pull: InboxPull) => void;
+  onWhole: (pull: InboxPull) => void;
   onSelfReview: (pull: InboxPull) => void;
   onTogether: (pulls: InboxPull[]) => void;
   merge: Merge;
@@ -270,6 +277,7 @@ function InboxList(props: {
     onSignIn,
     onSyncNow,
     onReview,
+    onWhole,
     onSelfReview,
     onTogether,
     merge,
@@ -318,6 +326,7 @@ function InboxList(props: {
   };
   const acts = (e: NextPull) => ({
     onReview: () => onReview(e.pull),
+    onWhole: () => onWhole(e.pull),
     onSelfReview: () => onSelfReview(e.pull),
     step: nextStep(e),
   });
@@ -339,6 +348,7 @@ function InboxList(props: {
         const step = entry ? nextStep(entry) : null;
         lines.onKeyDown(e, {
           review: onReview,
+          whole: entry && hasNews(entry.pull) ? () => onWhole(entry.pull) : null,
           together: onTogether,
           step: typeof step === "string" ? null : step,
         });
@@ -495,6 +505,7 @@ export function PullsView({
   const [reviewing, setReviewing] = useState<string | null>(null);
   // Your own pull request opens in the author view, unless you chose to read it as a reviewer does.
   const [asReviewer, setAsReviewer] = useState(false);
+  const [part, setPart] = useState<Asked | null>(null);
   const entries = inbox.state === "synced" ? byNext(inbox.pulls, now) : [];
   const inList = usePullLines(entries, row);
   const reviewed = entries.find((e) => keyOf(e.pull) === reviewing)?.pull;
@@ -504,16 +515,18 @@ export function PullsView({
       setReviewing(keyOf(p));
       setAsReviewer(at.asReviewer);
       setStartAt(at.thread);
+      setPart(at.part ? { part: at.part } : null);
     };
     if (!startReview) return here();
     void startReview(p, at).then((inSession) => inSession || here());
   };
-  const review = (p: InboxPull) => show(p, { asReviewer: !opensAuthorView(p), thread: null });
+  const review = (p: InboxPull) =>
+    show(p, { asReviewer: !opensAuthorView(p), thread: null, ...(hasNews(p) && { part: "new" }) });
   // Needs you or the palette asked for a pull request: open it, once. Needs you's opens the author view on its thread;
   // the palette's opens as ↵ on its row does.
   const [startAt, setStartAt] = useState<number | null>(null);
-  const asked = useRef({ show, pick: inList.pick });
-  asked.current = { show, pick: inList.pick };
+  const asked = useRef({ show, review, pick: inList.pick });
+  asked.current = { show, review, pick: inList.pick };
   useEffect(() => {
     if (request === null) return;
     if (request === "list") {
@@ -521,14 +534,15 @@ export function PullsView({
       return onOpened();
     }
     const p = inbox.state === "synced" ? inbox.pulls.find((x) => keyOf(x) === request.key) : undefined;
-    if (p)
-      asked.current.show(p, { asReviewer: request.thread === null && !opensAuthorView(p), thread: request.thread });
+    if (p && request.thread === null) asked.current.review(p);
+    else if (p) asked.current.show(p, { asReviewer: false, thread: request.thread });
     else {
       // Not synced yet: it opens here once a sync brings it.
       asked.current.pick(request.key);
       setReviewing(request.key);
       setAsReviewer(false);
       setStartAt(request.thread);
+      setPart(null);
     }
     onOpened();
   }, [request, onOpened, inbox]);
@@ -577,6 +591,7 @@ export function PullsView({
         threads={threads}
         post={post}
         onReviewing={onReviewing}
+        asked={part}
         readYours={readerOf(reviewed, yours)}
         onBack={() => setReviewing(null)}
         wrap={wrap}
@@ -591,6 +606,7 @@ export function PullsView({
       onSignIn={onSignIn}
       onSyncNow={onSyncNow}
       onReview={review}
+      onWhole={(p) => show(p, { asReviewer: true, thread: null, part: "whole" })}
       onTogether={onTogether ?? (([first]) => first && review(first))}
       onSelfReview={(p) => show(p, { asReviewer: true, thread: null })}
       merge={merge}

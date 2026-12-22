@@ -785,6 +785,29 @@ describe("operations on one pull request", () => {
     await vi.waitFor(() => expect(child.sent).toHaveLength(2));
   });
 
+  it("takes your vote as a review of the push you voted on, also when it is the vote you had", async () => {
+    const at = (head: string): Pull => ({
+      ...pull(1),
+      head,
+      reviewers: [{ id: "me", name: "Sam", vote: -5, required: true }],
+      me: "me",
+      askedAs: "me",
+    });
+    const group = (d: AzureDevOps) => {
+      const inbox = d.state();
+      return inbox.state === "synced" ? inbox.pulls[0]?.group : inbox.state;
+    };
+    const { d, child } = await syncedWith([at("a".repeat(40))], devOpsFetch);
+    d.readPullsNow();
+    await vi.waitFor(() => expect(child.sent).toHaveLength(2));
+    child.reply(synced([at("b".repeat(40))]));
+    await vi.waitFor(() => expect(group(d)).toBe("updated"));
+    await d.post(keyOf(1), { comments: [], settles: [], vote: "wait" });
+    await vi.waitFor(() => expect(child.sent).toHaveLength(3));
+    child.reply(synced([at("b".repeat(40))]));
+    await vi.waitFor(() => expect(group(d)).toBe("reviewed"));
+  });
+
   it("replies and asks for re-review on your own pull request, and a failed reply has its error id", async () => {
     const sent: [string, unknown][] = [];
     const writes = (async (url: string | URL | Request, init?: RequestInit) => {

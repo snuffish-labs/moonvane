@@ -3,7 +3,7 @@
 
 import type { InboxPull } from "@moonvane/azure-devops/protocol";
 import { plainText } from "../history/plain-text.js";
-import { type NextPull, shortName, voters, type Why } from "./next.js";
+import { type NextPull, shortName, unansweredOf, voters, type Why } from "./next.js";
 
 const sentences = new Intl.Segmenter("en", { granularity: "sentence" });
 const firstSentence = (text: string) => [...sentences.segment(text)][0]?.segment.trim() ?? text;
@@ -88,6 +88,16 @@ function readFirst(pull: InboxPull): string | null {
   return first ? `Start with ${first.path}. ${first.why}` : null;
 }
 
+/** Azure DevOps keeps a mention as the person's id, which says nothing to a reader. */
+const MENTION = /@<[^>]*>\s*/g;
+
+/** The first sentence of your oldest comment without an answer; null without one, or when it has no words. */
+function notAnswered({ comments }: InboxPull): string | null {
+  const text = "error" in comments ? undefined : comments.yours.unanswered;
+  const words = text === undefined ? null : firstWords(text.replace(MENTION, ""));
+  return words && `Not answered yet: “${words}”`;
+}
+
 export type News = { heading: string; what: string; more: string | null };
 
 /** What is new in one that is yours to review, or why it is; `what`: its reason, as the row says it. */
@@ -96,9 +106,9 @@ function reviewNews(pull: InboxPull, what: string, why: Why | undefined): News {
   const coming = read === "queued" || read === "reading" ? COMING[read] : null;
   if (why === "pushed")
     return {
-      heading: "New since your review",
+      heading: pull.askedAs === pull.me ? "New since your review" : "New since your team's review",
       what: `${shortName(pull.author.name)} has pushed`,
-      more: coming ? `${coming}.` : readFirst(pull),
+      more: notAnswered(pull) ?? (coming ? `${coming}.` : readFirst(pull)),
     };
   if (why === "stacked")
     return {
@@ -129,12 +139,17 @@ export function newsOf({ pull, group, reason }: NextPull): News {
     case "drafts":
       return { heading: "Still a draft", what, more: "Publish it in Azure DevOps when it is ready for review." };
     case "others":
-      return { heading: "What it waits for", what, more: null };
+      return {
+        heading: "What it waits for",
+        what,
+        more: reason?.why === "asked" || pull.group === "updated" ? notAnswered(pull) : null,
+      };
     case "deps":
       if (reason?.why === "pushed") return reviewNews(pull, what, "pushed");
       return { heading: "Dependency update", what: reason ? what : "Its build passed", more: readFirst(pull) };
     case "review":
-      return reviewNews(pull, what, reason?.why);
+      // A team's is ordered by who it asks, but what was pushed is the news.
+      return reviewNews(pull, what, pull.group === "updated" ? "pushed" : reason?.why);
   }
 }
 
@@ -143,9 +158,9 @@ export const reviewersOf = (pull: InboxPull) =>
   voters(pull).map((r) => ({ ...r, called: r.id === pull.me ? "You" : r.name }));
 
 /** What is left of your comments, or why that isn't known; null when there is nothing to say. */
-export function yourComments({ comments }: InboxPull): { failed: boolean; text: string } | null {
-  if ("error" in comments) return { failed: true, text: `Couldn't read the comments: ${comments.error}` };
-  const left = comments.yours.all - comments.yours.answered;
+export function yourComments(pull: InboxPull): { failed: boolean; text: string } | null {
+  if ("error" in pull.comments) return { failed: true, text: `Couldn't read the comments: ${pull.comments.error}` };
+  const left = unansweredOf(pull);
   if (left === 0) return null;
   return { failed: false, text: `${left} of your comments ${left === 1 ? "isn't" : "aren't"} answered` };
 }

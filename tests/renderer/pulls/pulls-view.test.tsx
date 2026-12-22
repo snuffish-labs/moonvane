@@ -207,6 +207,83 @@ describe("the pull request inbox", () => {
     expect(screen.queryByRole("region", { name: /^Review !/ })).toBeNull();
   });
 
+  it("offers what was pushed since your review, or the whole pull request", async () => {
+    const startReview = vi.fn(async () => true);
+    const inbox = synced([pull(1, "updated", { viewed: { seen: 1, files: 3 } }), pull(2, "waiting")]);
+    render(<PullsView {...props()} inbox={inbox} startReview={startReview} />);
+    const buttons = () =>
+      bodyOf("Change 1")
+        .getAllByRole("button")
+        .map((b) => [b.textContent, b.dataset.variant]);
+    expect(buttons()).toEqual([
+      ["Review what's new↵", "primary"],
+      ["Whole pull requestA", "secondary"],
+    ]);
+    const asked = (id: number, part?: string) =>
+      expect(startReview).toHaveBeenLastCalledWith(expect.objectContaining({ id }), {
+        asReviewer: true,
+        thread: null,
+        ...(part && { part }),
+      });
+    const row = screen.getByRole("button", { name: "Change 1" });
+    fireEvent.keyDown(row, { key: "Enter" });
+    asked(1, "new");
+    fireEvent.keyDown(row, { key: "a" });
+    asked(1, "whole");
+    fireEvent.click(screen.getByRole("button", { name: /^Whole pull request/ }));
+    asked(1, "whole");
+    fireEvent.contextMenu(row);
+    fireEvent.click(await screen.findByRole("menuitem", { name: /^Review what's new/ }));
+    asked(1, "new");
+    // A means nothing where you haven't reviewed.
+    const calls = startReview.mock.calls.length;
+    const other = screen.getByRole("button", { name: "Change 2" });
+    fireEvent.click(other);
+    fireEvent.keyDown(other, { key: "a" });
+    expect(startReview).toHaveBeenCalledTimes(calls);
+    fireEvent.keyDown(other, { key: "Enter" });
+    asked(2);
+  });
+
+  it("shows only the pushes since your review in Files, or every change", async () => {
+    const push = (id: number, reviewed: boolean) => ({
+      id,
+      author: "Anna L.",
+      created: "2026-12-16T11:00:00Z",
+      head: `c${id}`,
+      commits: [],
+      files: 1,
+      paths: ["src/pay.ts"],
+      reviewed,
+    });
+    const diff = vi.fn((_: unknown, _range?: { from: number; to: number }) => Promise.resolve([changed]));
+    const iterations = async () => [push(1, false), push(2, true), push(3, false), push(4, false)];
+    const inbox = synced([pull(1, "updated")]);
+    render(<PullsView {...props()} inbox={inbox} diff={diff} iterations={iterations} />);
+    fireEvent.click(screen.getByRole("button", { name: /^Review what's new/ }));
+    const walk = () => screen.findByRole("navigation", { name: "Changed files" });
+    await waitFor(async () => expect((await walk()).textContent).toContain("Iteration 2 → 4"));
+    expect(diff).toHaveBeenLastCalledWith(expect.anything(), { from: 2, to: 4 });
+    fireEvent.keyDown(screen.getByRole("region", { name: "Review !1" }), { key: "Escape" });
+    fireEvent.click(await screen.findByRole("button", { name: /^Whole pull request/ }));
+    expect((await walk()).textContent).not.toContain("Iteration");
+    await waitFor(() => expect(diff.mock.lastCall?.length).toBe(1));
+  });
+
+  it.each([
+    [
+      "can't be read",
+      () => Promise.reject(new Error("HTTP 500")),
+      "Couldn't find what's new since your review: HTTP 500",
+    ],
+    ["don't say which you reviewed", noIterations, "Couldn't find the push you reviewed, so this is every change."],
+  ])("says so when the pushes %s, and shows every change", async (_what, iterations, says) => {
+    render(<PullsView {...props()} inbox={synced([pull(1, "updated")])} iterations={iterations} />);
+    fireEvent.click(screen.getByRole("button", { name: /^Review what's new/ }));
+    expect((await screen.findByRole("alert")).textContent).toBe(says);
+    expect(await screen.findByRole("article", { name: "src/pay.ts" })).toBeTruthy();
+  });
+
   it("opens the review here when there is no session for it", async () => {
     render(<PullsView {...props()} startReview={async () => false} />);
     fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
@@ -576,10 +653,10 @@ describe("the pull request inbox", () => {
 
   it("leaves ↵ to the folded group while one is picked, and picks a row from a cell with a tooltip", () => {
     view(synced(long()));
-    const start = () => screen.getByRole("button", { name: /^Start review/ }).textContent;
-    expect(start()).toBe("Start review↵");
+    const start = () => screen.getByRole("button", { name: /^Review what's new/ }).textContent;
+    expect(start()).toBe("Review what's new↵");
     act(() => screen.getByRole("button", { name: "4 waiting for others" }).focus());
-    expect(start()).toBe("Start review");
+    expect(start()).toBe("Review what's new");
     const row = screen.getByRole("button", { name: "Change 1" });
     fireEvent.click(within(row.closest("li") as HTMLElement).getByRole("img", { name: "Build passed" }));
     expect(row.getAttribute("aria-current")).toBe("true");
@@ -1710,7 +1787,7 @@ describe("the pull request inbox", () => {
         post={noPost}
       />,
     );
-    fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^Whole pull request/ }));
     const head = (await screen.findByRole("region", { name: "Review !43" })).querySelector("header") as HTMLElement;
     expect(await within(head).findByText("0 of 2 viewed · ~8 min left")).toBeTruthy();
     const openRange = async () => {
@@ -2486,7 +2563,7 @@ describe("the pull request inbox", () => {
         onOpened={() => undefined}
       />,
     );
-    fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^Whole pull request/ }));
     await screen.findByRole("article", { name: "src/pay.ts" });
     fireEvent.click(await screen.findByRole("tab", { name: "Iterations · 2" }));
     const pushes = screen.getByRole("navigation", { name: "Pushes" });
@@ -2576,7 +2653,7 @@ describe("the pull request inbox", () => {
         onOpened={() => undefined}
       />,
     );
-    fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^Whole pull request/ }));
     await screen.findByRole("article", { name: "src/pay.ts" });
     fireEvent.click(await screen.findByRole("tab", { name: "Iterations · 2" }));
     const pushes = screen.getByRole("navigation", { name: "Pushes" });
