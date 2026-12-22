@@ -28,7 +28,7 @@ function TokenInspectorButton({ state }: { state: SurfaceStateApi }) {
   const tokenEntries = Object.entries(state.draft.tokens);
   if (tokenEntries.length === 0) return null;
   return (
-    <div className="kd-surf-token-anchor">
+    <>
       <Button
         variant={tokensOpen ? "primary" : "secondary"}
         aria-expanded={tokensOpen}
@@ -59,7 +59,7 @@ function TokenInspectorButton({ state }: { state: SurfaceStateApi }) {
           ))}
         </section>
       )}
-    </div>
+    </>
   );
 }
 

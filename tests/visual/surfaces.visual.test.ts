@@ -353,6 +353,21 @@ describe("v1.1 DSL surfaces (interactive visual and axe)", () => {
     30_000,
   );
 
+  it.each(["mocha", "latte"] as const)("keeps the token list inside a narrow surface in %s", async (mode) => {
+    const { locator: surf } = surfaceIn(mode, "Sidebar Header");
+    const tokens = surf.getByRole("button", { name: "Tokens" });
+    await surf.evaluate((el: HTMLElement) => el.style.setProperty("width", "276px"));
+    await tokens.click();
+    const [outer, list] = await Promise.all([
+      surf.boundingBox(),
+      surf.getByRole("region", { name: "Design tokens" }).boundingBox(),
+    ]);
+    expect(list?.x).toBeGreaterThanOrEqual(outer?.x ?? Number.NaN);
+    expect((list?.x ?? 0) + (list?.width ?? 0)).toBeLessThanOrEqual((outer?.x ?? 0) + (outer?.width ?? 0));
+    await tokens.click();
+    await surf.evaluate((el: HTMLElement) => el.style.removeProperty("width"));
+  });
+
   it.each(["mocha", "latte"] as const)(
     "never draws a tile in a tile, but keeps a mockup's edges in %s",
     async (mode) => {
