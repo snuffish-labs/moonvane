@@ -43,7 +43,18 @@ export const TASK = details(9108, {
   description: html("<p>One email.</p><ul><li>With a link</li></ul>"),
   comments: [comment(1, "Anna Lind", "<div>Which language?</div>")],
   branches: ["feature/9012-retry-cards"],
-  pulls: [{ id: 1493, title: "Retry", status: "active", approvals: 0, reviewers: 1, url: "https://example.test/1493" }],
+  pulls: [
+    {
+      id: 1493,
+      repositoryId: "r1",
+      title: "Retry",
+      status: "active",
+      head: "c1",
+      approvals: 0,
+      reviewers: 1,
+      url: "https://example.test/1493",
+    },
+  ],
 });
 export const PARENT = details(9012, {
   type: "User Story",

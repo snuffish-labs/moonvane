@@ -23,14 +23,22 @@ import {
   toWorkThrough,
   writeSeenComments,
 } from "./comments.js";
+import { type CriteriaCheck, criteriaOf, criteriaRequest } from "./criteria.js";
 import { type DefinitionAsk, findDefinitions } from "./definitions.js";
 import { type PushRange, pullDiff, withLineEnds } from "./diff.js";
 import { askEnd, endKey, type PullEnd, type PullEnds, readEnds, writeEnds } from "./ends.js";
 import { type FirstRead, type FirstReadAsk, firstReadContext, firstReadOf, firstReadRequest } from "./first-read.js";
 import { FirstReads } from "./first-reads.js";
-import { SignInRefused, Unreachable } from "./get.js";
+import { type PullRef, SignInRefused, Unreachable } from "./get.js";
 import { type GroupedPull, groupPulls, type PullKey, readSeen, reviewedHead, writeSeen } from "./inbox.js";
-import { itemPicture, type KnownToItems, readItem, type WorkItemDetails, type WorkItemKey } from "./item.js";
+import {
+  itemPicture,
+  type KnownToItems,
+  linkedPull,
+  readItem,
+  type WorkItemDetails,
+  type WorkItemKey,
+} from "./item.js";
 import { isLatestPush, pullIterations, pushesSince } from "./iterations.js";
 import { KeptInbox } from "./kept-inbox.js";
 import { KEPT_ITEMS, type KnownItem } from "./known-items.js";
@@ -92,7 +100,9 @@ import {
   checkoutPull,
   fixDir,
   fixState,
+  headOf,
   inPullWorktree,
+  type PullCheckout,
   pruneCheckouts,
   pullOfWorktree,
   pushFix,
@@ -230,6 +240,9 @@ export class AzureDevOps {
   /** The items opened as last read, by `itemAt`, the one read last at the end: whose read it was, and which. */
   private readonly items = new Map<string, KnownItem & { account: string | null; read: number }>();
   private itemReads = 0;
+  /** Claude's checks of items' criteria running now, by what each was asked, and the worktree each reads. */
+  private readonly criteriaChecks = new Map<string, Promise<CriteriaCheck>>();
+  private readonly checking = new Set<{ tree: string }>();
   /** What reads of items share. Each sign-in has its own, so a read from the one before never fills this one's. */
   private known: KnownToItems = { states: new Map(), you: new Map() };
   /** The search on its way, which the next one ends. */
@@ -554,6 +567,15 @@ export class AzureDevOps {
     // The list of an earlier run names old heads: the first sync asks for the reads.
     if (this.inbox.state === "synced" && !this.inbox.kept) this.wantReads(this.inbox);
     else this.firstReads.stop();
+    this.forgetChecks();
+  }
+
+  /** Drops what Claude found of items' criteria in the repositories it may no longer read. */
+  private forgetChecks(): void {
+    for (const [at, { check, ...known }] of this.items)
+      if (check && !this.mayRead({ organization: known.item.organization, repositoryId: check.repositoryId }))
+        this.items.set(at, known);
+    this.keepCopy();
   }
 
   /** `fn` gets the inbox on each change, and the comments a sync just added when the new comments change. */
@@ -640,7 +662,7 @@ export class AzureDevOps {
   knownItem(key: WorkItemKey): KnownItem | null {
     const known = this.items.get(itemAt(key));
     return known && known.account !== null && known.account === this.whose()
-      ? { at: known.at, item: known.item }
+      ? { at: known.at, item: known.item, ...(known.check && { check: known.check }) }
       : null;
   }
 
@@ -657,12 +679,63 @@ export class AzureDevOps {
     const read = ++this.itemReads;
     const item = await readItem(key, await this.auth(), this.deps.fetch, known);
     // Neither a read for another account nor one that a newer read has overtaken is kept.
-    if (this.known === known && (this.items.get(itemAt(key))?.read ?? 0) < read) {
+    const before = this.items.get(itemAt(key));
+    if (this.known === known && (before?.read ?? 0) < read) {
       this.items.delete(itemAt(key));
-      this.items.set(itemAt(key), { at: new Date().toISOString(), item, account, read });
+      this.items.set(itemAt(key), { ...before, at: new Date().toISOString(), item, account, read });
       this.keepCopy();
     }
     return item;
+  }
+
+  /**
+   * Claude holds an opened item's criteria against its open pull request (plan DO18), and what it found is kept with the
+   * item. The same asked again while it runs is that one.
+   */
+  checkCriteria(key: WorkItemKey, pullId: number, criteria: string[]): Promise<CriteriaCheck> {
+    const at = JSON.stringify([itemAt(key), pullId, criteria, this.turn]);
+    const running = this.criteriaChecks.get(at);
+    if (running !== undefined) return running;
+    const check = this.askCriteria(key, pullId, criteria).finally(() => this.criteriaChecks.delete(at));
+    this.criteriaChecks.set(at, check);
+    return check;
+  }
+
+  private async askCriteria(key: WorkItemKey, pullId: number, criteria: string[]): Promise<CriteriaCheck> {
+    const { turn } = this;
+    const account = this.whose();
+    const linked = this.knownItem(key)?.item.pulls.find((p) => p.id === pullId);
+    if (!linked || "error" in linked) throw new Error(`!${pullId} isn't among the item's pull requests`);
+    const { organization } = key;
+    const { repositoryId } = linked;
+    if (!this.mayRead({ organization, repositoryId })) throw new Error(NO_READING);
+    const auth = await this.auth();
+    const pull = await linkedPull({ organization, repositoryId, id: pullId }, auth, this.deps.fetch);
+    // It may not be in the inbox, whose sync removes the worktrees of others.
+    const reading = { tree: worktreeDir(this.clones, pull) };
+    this.checking.add(reading);
+    try {
+      const { cwd, files } = await this.worktree(pull, null, auth);
+      const head = await headOf(cwd);
+      // The clone may have taken minutes, and Settings can say no meanwhile.
+      if (!this.mayRead(pull)) throw new Error(NO_READING);
+      const ask = { id: pullId, title: pull.title, source: pull.source, files, criteria };
+      const found = await this.askRead(criteriaRequest(cwd, ask), (output) => criteriaOf(output, cwd, criteria));
+      const check = { at: new Date().toISOString(), pull: pullId, repositoryId, head, criteria: found };
+      // The Azure CLI can be signed in as someone else without a new turn.
+      if (this.turn !== turn || this.whose() !== account)
+        throw new Error("The Azure DevOps sign-in changed while Claude read the criteria.");
+      if (!this.mayRead(pull)) throw new Error(NO_READING);
+      // A first read shares the worktree, and moves it to what was pushed since.
+      if ((await headOf(cwd)) !== head)
+        throw new Error(`!${pullId} got new commits while Claude read it. Check the criteria again.`);
+      const known = this.items.get(itemAt(key));
+      if (known?.account === account) this.items.set(itemAt(key), { ...known, check });
+      this.keepCopy();
+      return check;
+    } finally {
+      this.checking.delete(reading);
+    }
   }
 
   /**
@@ -1214,7 +1287,7 @@ export class AzureDevOps {
   }
 
   /** The pull request checked out in MoonVane's worktree, and its changed files: all, or those of the pushes in `range`. */
-  private async worktree(pull: GroupedPull, range: PushRange | null, auth: string) {
+  private async worktree(pull: PullCheckout & PullRef, range: PushRange | null, auth: string) {
     const cwd = await checkoutPull(this.clones, pull, auth);
     const files = await pullDiff(pull, range, auth, this.deps.fetch, await this.blobs());
     return { cwd, files: files.map(({ path, status, added, removed }) => ({ path, status, added, removed })) };
@@ -1277,9 +1350,10 @@ export class AzureDevOps {
     this.countViewed(this.inbox).catch((err: unknown) =>
       this.deps.log.error("forgetting the files you viewed in closed pull requests", err),
     );
-    pruneCheckouts(this.clones, this.inbox.pulls, this.deps.reviewFolders()).catch((err: unknown) =>
-      this.deps.log.error("removing old PR worktrees", err),
-    );
+    pruneCheckouts(this.clones, this.inbox.pulls, () => [
+      ...this.deps.reviewFolders(),
+      ...[...this.checking].map((c) => c.tree),
+    ]).catch((err: unknown) => this.deps.log.error("removing old PR worktrees", err));
   }
 
   /**
@@ -1453,7 +1527,7 @@ export class AzureDevOps {
     const opened = [...this.items.values()]
       .filter((i) => i.account === workOf)
       .slice(-KEPT_ITEMS)
-      .map(({ at, item }) => ({ at, item }));
+      .map(({ at, item, check }) => ({ at, item, ...(check && { check }) }));
     this.workCopy
       .write({ account: workOf, at, items, failures, sprint, opened })
       .catch((err: unknown) => this.deps.log.error("writing devops-work.json", err));

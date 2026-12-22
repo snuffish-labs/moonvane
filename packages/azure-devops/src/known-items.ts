@@ -2,10 +2,11 @@
 // since an item's page trusts every part of it.
 
 import { isObject } from "@moonvane/core/json-file";
+import { CRITERION_STATES, type CriteriaCheck, type CriterionCheck } from "./criteria.js";
 import type { ItemComment, ItemPull, NearItem, RichText, WorkItemDetails, WorkItemPerson } from "./item.js";
 
-/** A work item as last read, and when, ISO. */
-export type KnownItem = { at: string; item: WorkItemDetails };
+/** A work item as last read, and when, ISO; `check` is what Claude last found of its criteria. */
+export type KnownItem = { at: string; item: WorkItemDetails; check?: CriteriaCheck };
 
 /** How many opened items the copy keeps. */
 export const KEPT_ITEMS = 50;
@@ -91,8 +92,10 @@ const details = parts<WorkItemDetails>({
       parts<Extract<ItemPull, { error: string }>>({ id: count, error: text }),
       parts<Exclude<ItemPull, { error: string }>>({
         id: count,
+        repositoryId: text,
         title: text,
         status: text,
+        head: orNull(text),
         approvals: count,
         reviewers: count,
         url: text,
@@ -105,8 +108,27 @@ const details = parts<WorkItemDetails>({
   url: text,
 });
 
+const checked = parts<CriteriaCheck>({
+  at: text,
+  pull: count,
+  repositoryId: text,
+  head: text,
+  criteria: list(
+    parts<CriterionCheck>({
+      criterion: text,
+      state: (v) => CRITERION_STATES.some((s) => s === v),
+      path: orNull(text),
+      note: text,
+    }),
+  ),
+});
+
 const isKnownItem = (v: unknown): v is KnownItem =>
-  isObject(v) && typeof v.at === "string" && !Number.isNaN(Date.parse(v.at)) && details(v.item);
+  isObject(v) &&
+  typeof v.at === "string" &&
+  !Number.isNaN(Date.parse(v.at)) &&
+  details(v.item) &&
+  optional(checked)(v.check);
 
 /** The kept items that are whole. One from before a part was added is left out: opening the item reads it again. */
 export const knownItemsOf = (value: unknown): KnownItem[] => (Array.isArray(value) ? value.filter(isKnownItem) : []);

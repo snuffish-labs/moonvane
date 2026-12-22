@@ -63,13 +63,20 @@ const opened: KnownItem = {
     comments: [{ id: 1, author: { name: "Sam" }, text: html, created: at, edited: false, mentionsYou: true }],
     branches: ["feature/9"],
     pulls: [
-      { id: 1, title: "Retry", status: "active", approvals: 1, reviewers: 2, url: "" },
+      { id: 1, repositoryId: "r1", title: "Retry", status: "active", head: null, approvals: 1, reviewers: 2, url: "" },
       { id: 2, error: "404" },
     ],
     morePulls: 0,
     attachments: [{ name: "a.png", size: null, url: "" }],
     failed: null,
     url: "",
+  },
+  check: {
+    at,
+    pull: 1,
+    repositoryId: "r1",
+    head: "c1",
+    criteria: [{ criterion: "Once", state: "met", path: "a.ts", note: "It does." }],
   },
 };
 const copy: WorkCopy = { account: "me", at, items: [item], failures: [], sprint, opened: [opened] };
