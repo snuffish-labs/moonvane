@@ -17,6 +17,8 @@ type HeaderProps = {
   hasPrevious: boolean;
   streaming: boolean;
   readOnly?: boolean;
+  /** How many questions wait for the user, before `meta`. */
+  asks: ReactNode;
   /** Who asked, the revision and what runs, under the title. */
   meta?: ReactNode;
   /** The stage's own buttons, after the surface's. */
@@ -95,6 +97,7 @@ export function SurfaceHeader({
   hasPrevious,
   streaming,
   readOnly = false,
+  asks,
   meta,
   tools,
 }: HeaderProps) {
@@ -104,7 +107,10 @@ export function SurfaceHeader({
     <header className="kd-surf-header">
       <div className="kd-surf-header-title">
         <span className="kd-surf-title">{summary.title}</span>
-        {meta && <span className="kd-surf-meta">{meta}</span>}
+        <span className="kd-surf-meta">
+          {asks}
+          {meta}
+        </span>
         {streaming && (
           <span className="kd-surf-badge" data-tone="accent">
             streaming

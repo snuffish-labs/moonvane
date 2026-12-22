@@ -17,6 +17,7 @@ import { type KeyboardEvent, type ReactNode, useCallback, useDeferredValue, useE
 import { Button } from "../../ui/components/Button.js";
 import { onSurfaceCommand, type SurfaceCommand } from "../session/surface-commands.js";
 import { type HostActionVerb, NodeView, type RenderCtx } from "./primitives.js";
+import { QuestionCount } from "./Questions.js";
 import { CommentEditorBar, PinEditorBar, SurfaceFooter, SurfaceHeader } from "./SurfaceToolbar.js";
 import {
   buildSurfaceReply,
@@ -562,6 +563,7 @@ export function SurfaceRenderer({
         hasPrevious={previousSurface !== null}
         streaming={streaming && resolved.incomplete}
         readOnly={readOnly}
+        asks={<QuestionCount ctx={ctx} />}
         meta={meta}
         tools={tools}
       />

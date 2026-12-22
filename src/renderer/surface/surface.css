@@ -41,6 +41,9 @@
   overflow-wrap: anywhere;
 }
 
+.kd-surf-meta:empty {
+  display: none;
+}
 .kd-surf-meta {
   display: flex;
   flex-wrap: wrap;
@@ -576,6 +579,129 @@
   margin-left: var(--space-1);
   color: var(--fg-2);
   vertical-align: text-bottom;
+}
+
+/* Open questions: one tile in the colour of what waits, each part with its number and its answer. */
+.kd-surf-questions {
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border-radius: var(--radius-3);
+  background: var(--waiting-surface);
+  list-style: none;
+}
+.kd-surf-question {
+  position: relative;
+  display: flex;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+}
+.kd-surf-question + .kd-surf-question {
+  border-top: var(--rule) solid color-mix(in srgb, var(--waiting) 32%, transparent);
+}
+/* Once answered it steps back, but not while the answer is still being written. */
+.kd-surf-question:not([data-open], :has(> * > .kd-surf-answer > textarea:focus)) {
+  background: var(--surface-high);
+}
+.kd-surf-question-number {
+  display: grid;
+  flex: none;
+  box-sizing: border-box;
+  min-width: var(--control-sm);
+  height: var(--control-sm);
+  place-items: center;
+  border: var(--rule) solid transparent;
+  border-radius: var(--radius-full);
+  background: var(--waiting);
+  color: var(--on-primary);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.kd-surf-question:not([data-open], :has(> * > .kd-surf-answer > textarea:focus)) > .kd-surf-question-number {
+  border-color: var(--line-control);
+  background: none;
+  color: var(--fg-2);
+}
+.kd-surf-question-main {
+  display: flex;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-2) var(--space-4);
+  min-width: 0;
+}
+/* The answer goes under the question once that has less than this beside it. */
+.kd-surf-question-main > .kd-surf-row-body {
+  flex: 1 1 var(--tab-max);
+  gap: var(--space-1);
+}
+.kd-surf-question-title {
+  font-size: var(--text-md);
+  font-weight: 600;
+  line-height: var(--control-sm);
+}
+.kd-surf-question :is(.kd-surf-question-title, .kd-surf-row-sub) {
+  max-width: var(--chat-text);
+}
+.kd-surf-question .kd-button[data-variant="secondary"] {
+  background: var(--surface-raised);
+}
+.kd-surf-answer {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.kd-surf-answer[data-wide] {
+  flex: 1 0 100%;
+}
+.kd-surf-answer > textarea {
+  flex: 1 1 auto;
+  min-width: 0;
+  max-width: var(--chat-text);
+  resize: vertical;
+}
+.kd-surf-answer-said {
+  flex: 0 1 auto;
+  min-width: 0;
+  margin: 0;
+  padding: var(--space-1) var(--space-3);
+  border-radius: var(--radius-2);
+  background: var(--pick-surface);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.kd-surf-asks {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  height: var(--pill-h);
+  padding: 0 var(--space-2);
+  border: none;
+  border-radius: var(--radius-full);
+  background: var(--waiting-surface);
+  color: var(--waiting);
+  font: 600 var(--text-xs) / 1 var(--font-ui);
+}
+.kd-surf-asks > .kd-surf-icon {
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+}
+.kd-surf-asks[data-done] {
+  background: var(--done-surface);
+  color: var(--done);
+}
+button.kd-surf-asks {
+  cursor: pointer;
+}
+button.kd-surf-asks:hover {
+  text-decoration: underline;
+}
+button.kd-surf-asks:focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: var(--focus-offset);
 }
 
 .kd-surf-link {

@@ -1082,7 +1082,7 @@ look.
 - ✓ **TL2.** Redraw lists, rows, badges and text in surfaces
   ([#1097](https://github.com/snuffish-labs/moonvane/issues/1097)).
 
-- **TL3.** Let a surface's open questions take an answer
+- ✓ **TL3.** Let a surface's open questions take an answer
   ([#1098](https://github.com/snuffish-labs/moonvane/issues/1098)).
 
 - **TL4.** Give surface tables columns that fit their data

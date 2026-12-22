@@ -68,7 +68,8 @@ in order** opens every step. When you send the next message, the turn before it 
 it again.
 
 Claude shows what can be shown, such as a list, a comparison or a diagram, as a surface: the stage opens beside the
-chat, which keeps the takeaway. **Maximize** gives it the whole session until **Restore** or Esc. **Hide stage** closes it, and **Show stage** over the chat opens it again. The status
+chat, which keeps the takeaway. **Maximize** gives it the whole session until **Restore** or Esc. **Hide stage** closes it, and **Show stage** over the chat opens it again. When a surface
+lists open questions, press **Answer** on each, write, and press ↵; **Send** gives Claude all the answers at once. The status
 bar at the bottom says what the session is doing. Click it, or press Space then E, to see what it said before.
 Right-click a code block in Claude's reply for **Copy**, **Wrap** and **Open**, the same as the buttons on its header.
 Point at one of your own messages, or right-click it, for **Rewind to here** and **Copy**; the copy says "Copied"
