@@ -32,6 +32,10 @@ there:
 The sentence on top names the one to review next, and how many of your own need you. When the list is long, the last two
 groups are folded to a line each: click one or press L to open it, and H on a closed row to fold it again.
 
+**To read** is about how many minutes a review takes, over a bar for how much changed. **Claude found** counts the likely
+bugs, or the things worth asking when there are none. Both come from Claude's first read, and neither changes the order.
+One you have started says how far you are, such as *6 of 21 read*.
+
 The first pull request is open in its place: what it does, what is new or in the way, who has voted and which policies
 are left. Click another row, or press L on it, to open that one instead, and H to close it. In a wide window (from 2000
 pixels) the picked pull request stands beside the list, with the order Claude would read its files in.

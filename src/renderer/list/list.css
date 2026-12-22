@@ -38,6 +38,17 @@
   text-transform: uppercase;
   white-space: nowrap;
 }
+.kd-list-heading {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-4);
+  min-width: 0;
+  white-space: nowrap;
+}
+.kd-list-heading > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .kd-list-caps > button {
   padding: 0;
   border: 0;
@@ -209,7 +220,7 @@
 .kd-list[data-roomy] .kd-list-number {
   margin-left: var(--space-half);
 }
-@container (max-width: 900px) {
+@container (max-width: 1040px) {
   .kd-list-body,
   .kd-list-head,
   .kd-list-row:not(.kd-list-fold) {

@@ -1213,7 +1213,7 @@ PL10 and PL11 (the data behind it). PL7 comes after those, and PL12 last.
 - ✓ **PL3.** Open a pull request in place in the list
   ([#1146](https://github.com/snuffish-labs/moonvane/issues/1146)).
 
-- **PL4.** Show what Claude found on each pull request row
+- ✓ **PL4.** Show what Claude found on each pull request row
   ([#1147](https://github.com/snuffish-labs/moonvane/issues/1147)).
 
 - **PL5.** Show stacks in order, and dependency updates together

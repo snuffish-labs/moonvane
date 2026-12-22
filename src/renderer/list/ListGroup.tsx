@@ -72,28 +72,33 @@ export function ListGroup(props: {
   title: string;
   count: number;
   heads: readonly Column[] | null;
+  /** A few words after the count, such as how long the group takes. */
+  note?: string | null;
   /** What stands before the title, such as a ring that says the group waits on you. */
   icon?: ReactNode;
   /** Folds the group to its `ListFold` line; without it the group is always open. */
   onFold?: () => void;
   children: ReactNode;
 }) {
-  const { title, count, heads, icon, onFold, children } = props;
+  const { title, count, heads, note, icon, onFold, children } = props;
   const id = useId();
   const words = `${title}, ${count}`;
   return (
     <section className="kd-list-group" aria-labelledby={id}>
       <div className="kd-list-head">
         <span className="kd-list-mark">{onFold ? <Chevron open /> : icon}</span>
-        <h2 id={id} className="kd-list-caps">
-          {onFold ? (
-            <button type="button" aria-expanded="true" onClick={onFold}>
-              {words}
-            </button>
-          ) : (
-            words
-          )}
-        </h2>
+        <div className="kd-list-heading">
+          <h2 id={id} className="kd-list-caps">
+            {onFold ? (
+              <button type="button" aria-expanded="true" onClick={onFold}>
+                {words}
+              </button>
+            ) : (
+              words
+            )}
+          </h2>
+          {note && <span>{note}</span>}
+        </div>
         {heads?.map((c) => (
           <span key={c.name} {...shown(c)}>
             {!c.quiet && c.name}

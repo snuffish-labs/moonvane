@@ -56,6 +56,7 @@ import { AskBox, changedOnly, useAskedComments, useAskPlaces, useChanged, useQue
 import { inReadOrder } from "./read-order.js";
 import { useSuggestions } from "./Suggestions.js";
 import { openWithError, placeOf, type ReviewTab, ThreadsTab, useRepoOpener, useSettles, useTabs } from "./Threads.js";
+import { ViewedRing } from "./ViewedRing.js";
 import { useViewed } from "./viewed.js";
 import { Walkthrough } from "./Walkthrough.js";
 import { useZen, ZenHead } from "./zen.js";
@@ -1279,17 +1280,7 @@ function Progress(props: {
   const { seen, files, minutes } = progressOf(loaded.value, chapters, viewed, narrowed);
   return (
     <span className="kd-pull-progress">
-      <svg className="kd-pull-progress-ring" width={16} height={16} viewBox="0 0 16 16" aria-hidden="true">
-        <circle cx="8" cy="8" r="6.25" />
-        <circle
-          cx="8"
-          cy="8"
-          r="6.25"
-          pathLength={100}
-          strokeDasharray={`${files === 0 ? 0 : (seen / files) * 100} 100`}
-          transform="rotate(-90 8 8)"
-        />
-      </svg>
+      <ViewedRing seen={seen} files={files} />
       {seen} of {files} viewed{minutes && ` · ~${minutes.left} min left`}
     </span>
   );
