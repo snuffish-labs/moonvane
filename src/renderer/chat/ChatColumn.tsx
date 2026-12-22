@@ -140,6 +140,7 @@ export function ChatColumn(
         }}
         disabled={!props.live}
         stopped={props.stopped}
+        errors={props.errors}
         queued={props.queued}
         onSendNow={props.sendQueuedNow}
         commands={props.commands}

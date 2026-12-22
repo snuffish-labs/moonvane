@@ -78,6 +78,7 @@ function column(
       ]}
       busy={false}
       working={false}
+      errors={[]}
       queued={[]}
       sendQueuedNow={vi.fn()}
       live={true}
@@ -328,6 +329,7 @@ describe("ChatColumn", () => {
             ]}
             busy={false}
             working={false}
+            errors={[]}
             queued={[]}
             sendQueuedNow={vi.fn()}
             live={true}
