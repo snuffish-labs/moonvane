@@ -13,7 +13,7 @@ import type { PastDecision, PastSession } from "../../src/ipc.js";
 import type { PhaseDone } from "../../src/phase-checks.js";
 import type { SessionInfo } from "../../src/sessions.js";
 import { type BridgeData, installBridge } from "./bridge.js";
-import { cartHello, printed, yoursHello } from "./cart.js";
+import { cartFolder, cartHello, printed, yoursHello } from "./cart.js";
 
 /**
  * Opens the built main window (`npm run build`'s dist/renderer) in Chromium at 1440×900 with no session running and
@@ -1392,12 +1392,14 @@ describe("an empty session (CT10)", () => {
     cwd: "/Users/me/work/shop-web",
     settings: { files: ["CLAUDE.md"], hooks: [], mcpServers: [], unreadable: [] },
   };
-  // At the chat's widths; one as short as a split.
+  // With all it can show and with nothing (no git, no earlier session), at the chat's widths; one as short as a split.
   it.each([
-    [1200, 784, "nothing"],
+    [1200, 784, "full"],
+    [700, 784, "full"],
     [700, 784, "nothing"],
+    [448, 784, "full"],
     [448, 784, "nothing"],
-    [300, 500, "nothing"],
+    [300, 500, "full"],
     [700, 784, "card"],
   ] as const)(
     "draws the sky at %i by %i with %s, with no serious or critical axe issues",
@@ -1414,12 +1416,14 @@ describe("an empty session (CT10)", () => {
         inbox: { state: "signed-out" },
         diffs: [],
         said: { "1": [{ ...cartHello(now, false), messages: [], cards: has === "card" ? [trust] : [] }] },
+        ...(has === "full" ? { folder: cartFolder(now) } : {}),
       };
       await page.addInitScript(installBridge, data);
       await page.goto(url);
       await page.evaluate("document.fonts.ready");
       await page.keyboard.press("Meta+1");
       await page.getByRole("heading", { name: "What’s next in shop-web?" }).waitFor();
+      if (has === "full") await page.getByRole("button", { name: "Continue Cart total rounding" }).waitFor();
       await page.addStyleTag({ content: `.kd-column { flex: none; width: ${width}px; height: ${height}px; }` });
       const box = page.getByRole("textbox", { name: "Message Claude" });
       if (has === "card") await page.getByRole("button", { name: /Trust and load/ }).waitFor();
@@ -1898,9 +1902,53 @@ describe("what moves in the chat (CT11)", () => {
     await page.close();
   }, 60_000);
 
-  it("is nothing at all with reduced motion", async () => {
+  /** Claude's turn ends, told as the session tells it: that it isn't busy first, then the messages. */
+  async function end(page: Page) {
+    const { messages } = cartHello(now, false);
+    for (const msg of [
+      { type: "busy", busy: false },
+      { type: "agui", chunk: { type: "MESSAGES_SNAPSHOT", messages } },
+    ])
+      await page.evaluate(`window.say(${JSON.stringify(msg)})`);
+    await page.getByText("Done in 14 min").waitFor();
+  }
+
+  it("is nothing at all with reduced motion, also when the turn ends", async () => {
     const { page, moves, moving } = await chat(false, "reduce");
+    await end(page);
     expect([await moves(), await moving()]).toEqual([0, []]);
+    await page.close();
+  }, 60_000);
+
+  it("is nothing of the receipt when the turn ends in a log that follows its end", async () => {
+    const { page } = await chat(false, "no-preference");
+    await page.addStyleTag({ content: ":root { --motion-band: 60000ms; }" });
+    await end(page);
+    const under = page.locator(".kd-result + *").last();
+    expect(await under.evaluate((el) => el.getAnimations().length)).toBe(0);
+    await page.close();
+  }, 60_000);
+
+  it("is the turn's end, with the receipt under the result line from its first frame to its last", async () => {
+    const { page } = await chat(false, "no-preference");
+    // Tall enough for the whole log, so it doesn't scroll.
+    await page.setViewportSize({ width: 1440, height: 3000 });
+    await page.addStyleTag({ content: ":root { --motion-band: 60000ms; }" });
+    await end(page);
+    const gaps = await page
+      .locator(".kd-result")
+      .last()
+      .evaluate((result) => {
+        const under = result.nextElementSibling;
+        const moves = [result, under].flatMap((el) => el?.getAnimations() ?? []);
+        return [0, 30_000, 59_999].map((at) => {
+          for (const move of moves) move.currentTime = at;
+          const cut = Number.parseFloat(getComputedStyle(result).clipPath.split(" ")[2] ?? "0");
+          const edge = result.getBoundingClientRect().bottom - cut;
+          return Math.round((under?.getBoundingClientRect().top ?? 0) - edge);
+        });
+      });
+    expect(gaps).toEqual([12, 12, 12]);
     await page.close();
   }, 60_000);
 });

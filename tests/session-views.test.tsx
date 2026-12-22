@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 import "./setup-ui-sdk.js";
+import type { ComponentProps } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { ChatColumn } from "../src/renderer/chat/ChatColumn.js";
 import type { SessionInfo } from "../src/sessions.js";
 
 // SessionClient dials a host over a port and mounts the session view; the fake records what the store does
@@ -12,7 +14,7 @@ const reply = vi.hoisted(() => ({
   settings: (_m: Record<string, unknown>, s: Record<string, unknown>): Record<string, unknown> | null => s,
 }));
 const mounts = vi.hoisted(() => ({
-  chats: new Map<string, (props: object) => { props: { onReview: () => void } }>(),
+  chats: new Map<string, (props: object) => { props: Pick<ComponentProps<typeof ChatColumn>, "onReview" | "empty"> }>(),
   /** Each view's way to its Review tab, by session: a mockup's Review changes gives the file. */
   reviews: new Map<string, (path?: string) => void>(),
   folders: new Map<string, string>(),
@@ -66,7 +68,7 @@ vi.mock("../src/renderer/session/mount-session-view.js", () => ({
   mountSessionView(
     _el: HTMLElement,
     session: { id: string },
-    chat: (props: object) => { props: { onReview: () => void } },
+    chat: (props: object) => { props: Pick<ComponentProps<typeof ChatColumn>, "onReview" | "empty"> },
     _starting: unknown,
     onReview: (path?: string) => void,
     cwd: string,
@@ -292,18 +294,36 @@ describe("SessionViews", () => {
     const views = new SessionViews();
     views.attach(document.createElement("main"));
     views.sync([info("1", "running"), info("2", "running")]);
-    const asked: (string | undefined)[][] = [];
-    views.onReview((id, path) => asked.push([id, path]));
+    const asked: unknown[][] = [];
+    views.onReview((id, ask) => asked.push([id, ask]));
     views.show("2");
     await flush();
-    mounts.chats.get("2")?.({}).props.onReview();
+    const chat = mounts.chats.get("2")?.({}).props;
+    chat?.onReview();
+    chat?.empty.onReview();
     mounts.reviews.get("2")?.("src/a.ts");
     // Save as template sends main this folder, which main knows the session by.
     expect(mounts.folders.get("2")).toBe(info("2", "running").cwd);
     expect(asked).toEqual([
-      ["2", undefined],
-      ["2", "src/a.ts"],
+      ["2", "turn"],
+      ["2", "uncommitted"],
+      ["2", { path: "src/a.ts" }],
     ]);
+  });
+
+  it("passes on an empty session's Continue, and why it couldn't", async () => {
+    const views = new SessionViews();
+    views.attach(document.createElement("main"));
+    views.sync([info("1", "running")]);
+    views.show("1");
+    await flush();
+    const empty = mounts.chats.get("1")?.({}).props.empty;
+    const go = vi.fn(async () => {});
+    views.onContinue(go);
+    await empty?.onContinue("past");
+    expect(go).toHaveBeenCalledWith("past");
+    go.mockRejectedValueOnce(new Error("The folder is gone"));
+    await expect(empty?.onContinue("past")).rejects.toThrow("The folder is gone");
   });
 
   it("passes on a stage's surface to open in a new session, with the session's folder", async () => {

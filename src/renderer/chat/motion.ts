@@ -9,7 +9,7 @@ type Time = "--motion-state" | "--motion-step" | "--motion-band";
 const mayMove = (el: Element) =>
   window.matchMedia("(prefers-reduced-motion: no-preference)").matches && el.closest("[data-opened]") !== null;
 
-function play(el: HTMLElement, frames: Keyframe[], time: Time, easing: "ease-out" | "ease-in"): Animation {
+function play(el: Element, frames: Keyframe[], time: Time, easing: "ease-out" | "ease-in"): Animation {
   const duration = Number.parseFloat(getComputedStyle(el).getPropertyValue(time));
   return el.animate(frames, { duration, easing });
 }
@@ -33,6 +33,51 @@ export function useArrival<T extends HTMLElement>(what: "step" | "word") {
     else play(el, rise(4), "--motion-state", "ease-out");
   }, [what]);
   return ref;
+}
+
+/**
+ * Plays the end of a turn on the line under your words, which is there from the turn's start: how it ended comes in for
+ * Working, and Claude's result or error for what Claude was doing.
+ */
+export function useTurnEnd(ended: boolean) {
+  const ref = useRef<HTMLDivElement>(null);
+  const before = useRef(ended);
+  useLayoutEffect(() => {
+    if (ended && !before.current && ref.current) endTurn(ref.current);
+    before.current = ended;
+  }, [ended]);
+  return ref;
+}
+
+function endTurn(state: HTMLElement): void {
+  if (!mayMove(state) || state.closest("[data-waiting]")) return;
+  const [ring, words] = state.children;
+  if (ring) play(ring, [{ opacity: 0, transform: "scale(0.8)" }, {}], "--motion-step", "ease-out");
+  if (words) play(words, rise(4), "--motion-state", "ease-out");
+  const top = state.closest(".kd-turn")?.querySelector(".kd-result, .kd-ended-error, .kd-ended-title");
+  const log = state.closest(".kd-chat");
+  if (!top || !log) return;
+  const { scrollTop } = log;
+  // A log that follows its end scrolls after this, and nothing has been painted before the next frame.
+  requestAnimationFrame(() => opensDown(top, log, log.scrollTop - scrollTop));
+}
+
+/**
+ * Opens an element from the one line that stood in its place, and moves what stands under it down with its edge. Where
+ * the log `scrolled` by what the element added, what stands under it stays where it was, and so it isn't moved.
+ */
+function opensDown(el: Element, log: Element, scrolled: number): void {
+  const { height, bottom } = el.getBoundingClientRect();
+  if (bottom <= log.getBoundingClientRect().top) return;
+  const token = (name: string) => Number.parseFloat(getComputedStyle(el).getPropertyValue(name));
+  const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
+  const line = token("--text-xl") * rem * token("--leading-xl");
+  const more = Math.max(0, height - line - Math.max(0, scrolled));
+  play(el, [{ opacity: 0, clipPath: `inset(0 0 ${more}px)` }, { clipPath: "inset(0)" }], "--motion-band", "ease-out");
+  if (more === 0) return;
+  for (let under = el.nextElementSibling; under; under = under.nextElementSibling) {
+    play(under, [{ transform: `translateY(${-more}px)` }, {}], "--motion-band", "ease-out");
+  }
 }
 
 /** Slides an element up out of what stands under it. */

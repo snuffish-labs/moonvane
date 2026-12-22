@@ -1,4 +1,5 @@
 import type { UIMessage } from "@tanstack/ai";
+import type { SessionFolder } from "../../src/session-folder.js";
 
 // The conversation the CT boards draw: Cart total rounding, a session with two short turns and a long one.
 
@@ -76,6 +77,21 @@ export function splitVat(vat: Ore, lines: Line[]) {
 | 10533 | 4 | 279.92 | 279.90 | 279.90 |
 
 > Accounting reads the VAT per line.`;
+
+/** What an empty session shows of the board's folder. */
+export const cartFolder = (now: number): SessionFolder => ({
+  branch: "main",
+  uncommitted: 5,
+  files: ["src/cart/vat.ts", "src/cart/total.ts", "src/mail/email.tsx"],
+  earlier: 6,
+  last: {
+    sessionId: "0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a60",
+    title: "Cart total rounding",
+    at: now - 61 * MIN,
+    result: "The order total is now rounded once.",
+    end: "done",
+  },
+});
 
 const ASK =
   "Fix it properly now. Round once, on the order, not on every line. Keep the VAT per line on the receipt, because accounting reads it, but the lines have to add up to the total.\n\nCheck every place that shows money: cart, checkout, receipt email and refunds. Leave the Stripe amounts alone, they're right.";

@@ -86,6 +86,7 @@ const bridge: MoonVaneBridge = {
   archive: (id) => ipcRenderer.invoke("session:archive", id),
   markDone: (id, done) => ipcRenderer.invoke("session:done", { id, done }),
   seePush: (id) => ipcRenderer.invoke("session:see-push", id),
+  folderOf: (id) => ipcRenderer.invoke("session:folder", id),
   workspaces: {
     on: (fn, onError) => subscribe("workspaces:changed", "workspaces:list", fn, onError),
     move: (session, to) => ipcRenderer.invoke("workspace:move", { session, to }),

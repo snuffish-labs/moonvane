@@ -8,13 +8,18 @@ import { PhaseDoneCard, usePhaseDone } from "../handoff/PhaseDoneCard.js";
 import type { ChatSlotProps } from "../session/types.js";
 import { ChatLog } from "./ChatLog.js";
 import { Composer } from "./Composer.js";
-import { type EmptyActions, EmptyMore, EmptySky } from "./EmptySession.js";
+import { type EmptyActions, EmptyMore, EmptySky, useSessionFolder } from "./EmptySession.js";
 import { FileLinkContext, type OpenFileHandler } from "./Markdown.js";
 import { Subagents } from "./Subagents.js";
 import { subagentCalls } from "./turn-steps.js";
 import { SurfaceTitles, surfaceTitles } from "./UserMessage.js";
 import { WaitingBand } from "./WaitingBand.js";
 import { waitsFor } from "./waiting.js";
+
+/** What your side of a turn that waits on you says; null while nothing waits. */
+function waitOf(props: ChatSlotProps, since: number | undefined) {
+  return props.busy && !props.working ? { since, what: waitsFor(props.cards[0]) } : null;
+}
 
 /**
  * MoonVane's chat column inside vc's session view (plan 0d4c2c2): the conversation with its
@@ -57,6 +62,7 @@ export function ChatColumn(
   const [asking, setAsking] = useState<number | null>(null);
   const [stageSession, setStageSession] = useState<string | null>(null);
   const isEmpty = messages.length === 0 && !props.working;
+  const folder = useSessionFolder(props.empty.read, isEmpty && (props.live || props.stopped), props.visible);
   // A starter goes on in the message box, so each one moves the focus there.
   const [startersUsed, setStartersUsed] = useState(0);
   const columnRef = useRef<HTMLDivElement>(null);
@@ -87,7 +93,7 @@ export function ChatColumn(
           {...(props.onItsOwn ? { onStop: () => props.onStop(false), onEdit: () => props.onStop(true) } : {})}
         />
       )}
-      {isEmpty && <EmptySky cwd={props.empty.cwd} />}
+      {isEmpty && <EmptySky cwd={props.empty.cwd} folder={folder.state} />}
       <FileLinkContext.Provider value={handleOpenFile}>
         <SurfaceTitles.Provider value={titles}>
           <Subagents slot={props.subagents} cards={props.cards} calls={agentCalls}>
@@ -97,7 +103,7 @@ export function ChatColumn(
               working={props.working}
               onStop={stop}
               onRewind={props.rewind}
-              waiting={busy && !props.working ? { since, what: waitsFor(oldest) } : null}
+              waiting={waitOf(props, since)}
               cards={props.inlineSurfaces}
             />
           </Subagents>
@@ -159,10 +165,14 @@ export function ChatColumn(
       />
       {isEmpty && (
         <EmptyMore
+          folder={folder.state}
+          error={folder.error}
           onStarter={(text) => {
             props.setDraft(text);
             setStartersUsed((n) => n + 1);
           }}
+          onReview={props.empty.onReview}
+          onContinue={props.empty.onContinue}
         />
       )}
     </div>

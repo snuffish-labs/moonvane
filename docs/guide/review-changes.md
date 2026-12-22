@@ -30,7 +30,7 @@ flowchart LR
 | Since my review | You last pressed Approve or Request changes; this is where it opens |
 | Whole session | The session started |
 | Branch vs main | The branch left `main` (or `origin/HEAD`, or `master`) |
-| Not committed | Your last commit |
+| Not committed | Your last commit; an empty session's **Review** opens this one |
 
 Untracked files count, and your own staging is left alone ([decision 0009](../decisions/0009-diff-snapshots.md)).
 

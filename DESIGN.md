@@ -438,9 +438,10 @@ A card for an `AskUserQuestion` in Needs you and the menu-bar panel. In the chat
   DevOps is signed in); *same*, old and new lines side by side and alike (Review with no changes); *back*, a circle
   that comes round to where it began, the Spark inside and no halo (a session that didn't start, over Start again).
 - **An empty session** (board `CT-state-empty`, `src/renderer/chat/EmptySession.tsx`) is a view of its own: a sky on `--pick-surface` that scrolls as one, its content at most `--composer` wide, inset `--space-8` (`--space-4` in a chat 540px wide or less). All its text on the sky is `--fg`.
-  - The sky is drawn on a 700 × 480 grid and scales with the content. The Crescent Vane is the moon, on a `--hill-1` disc with 24 `--line-control` ticks; the message box covers its foot. `--fg-3` specks stand around it.
-  - "What's next in shop-web?" (the folder's name) in `--text-lead` weight 700, tracking −0.01em, the path in mono `--text-xs`, then the [message box](#message-box), two lines tall at rest. [What waits on you](#what-waits-on-you) stands between them, as wide as the box, with `--radius-2`, and scrolls with the sky.
+  - The sky is drawn on a 700 × 480 grid and scales with the content. The Crescent Vane is the moon, on a `--hill-1` disc with 24 `--line-control` ticks; the message box covers its foot. Each earlier session in the folder is a `--fg` star: the newest six joined by a `--rule` `--line-control` line, the newest of all in `--accent` with a ring and its name and age in `--text-xs`, and up to twelve more loose. `--fg-3` specks are there without any session.
+  - "What's next in shop-web?" (the folder's name) in `--text-lead` weight 700, tracking −0.01em, the path and branch in mono `--text-xs`, then the [message box](#message-box), two lines tall at rest. [What waits on you](#what-waits-on-you) stands between them, as wide as the box, with `--radius-2`, and scrolls with the sky.
   - Three starters as tiles on `--surface-raised`, `--radius-2`, inset `--space-4`, `--space-2` apart: a drawing in `--stroke-3` `--accent` lines, the name in `--text-base` weight 600, and in `--fg-2` `--text-sm` what it writes. In a narrow chat they stack, the drawing at the left.
+  - Rows over `--rule` `--line-frame` hairlines: a 16px mark, a name in weight 600 over a `--text-sm` line cut with an ellipsis, and a secondary button. A row with nothing to show is left out.
   - The ground stands at the foot, `--space-16` twice tall: waves in `--hill-1`, `--hill-2` and `--surface-raised`.
   - The drawings are `aria-hidden`. Nothing moves.
 
@@ -475,6 +476,8 @@ Something moves in the chat only when Claude or you did something, once, and nev
 | A count or a result in the receipt changes | The new words fade in 4px up in place of the old | `--motion-state` (200ms) |
 | Something comes to wait on you, or a phase is done | The band slides out of the message box, then stands still. The next card takes its place without a move | `--motion-band` (320ms) |
 | You answer the last one | The button presses in, and the band slides back into the message box | `--motion-step` (250ms) |
+| The turn ends | The done ring, or the error's, comes in for the Spark and the words beside it fade in 4px up. The result line, or the error's band, opens downwards from the line that said what Claude was doing, and the receipt moves down with its edge, unless the log follows its end and so keeps the receipt where it was | `--motion-band` (320ms), the ring `--motion-step` |
+| You stop Claude | Stop presses in, the idle ring comes in for the Spark, and the text stays where it was cut | `--motion-step` (250ms) |
 | You send while Claude works | The queued message slides out of the message box | `--motion-band` (320ms) |
 
 ### What waits on you

@@ -43,6 +43,7 @@ import type { KeyMap, KeyRow, VimKeys } from "./key-map.js";
 import type { PhaseDone } from "./phase-checks.js";
 import type { PastPlan, PlanView } from "./plans.js";
 import type { ChangedFile, ReviewScope } from "./review.js";
+import type { SessionFolder } from "./session-folder.js";
 import type { SessionInfo } from "./sessions.js";
 import type { OpenAt, QueueOrder, Settings, WorkingSpinner } from "./settings.js";
 import type { SetupCheck } from "./setup-checks.js";
@@ -370,6 +371,8 @@ export type MoonVaneBridge = {
   markDone(id: string, done: boolean): Promise<void>;
   /** A review session was opened: the push that waited for that no longer does. */
   seePush(id: string): Promise<void>;
+  /** What an empty session shows of its folder: branch, uncommitted files and earlier sessions; rejects with why. */
+  folderOf(id: string): Promise<SessionFolder>;
   /** The sidebar's workspaces (plan M8), kept by main across launches. */
   workspaces: WorkspacesBridge;
   /** The system's folder picker; the chosen folder, or null when the user cancels (plan step 5). */

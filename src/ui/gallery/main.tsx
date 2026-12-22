@@ -33,7 +33,7 @@ import { ChatColumn } from "../../renderer/chat/ChatColumn.js";
 import { ChatLog } from "../../renderer/chat/ChatLog.js";
 import { ClaudeTurn } from "../../renderer/chat/ClaudeTurn.js";
 import { Composer } from "../../renderer/chat/Composer.js";
-import { EmptyMore, EmptySky } from "../../renderer/chat/EmptySession.js";
+import { type EmptyActions, EmptyMore, EmptySky, useSessionFolder } from "../../renderer/chat/EmptySession.js";
 import { useAttachments } from "../../renderer/chat/images.js";
 import { ReplyMarkdown } from "../../renderer/chat/Markdown.js";
 import { Subagents } from "../../renderer/chat/Subagents.js";
@@ -248,13 +248,34 @@ const changes: FileDiff[] = [
   { path: "assets/icon.png", status: "modified", binary: true, added: 0, removed: 0, blob: "gallery2", hunks: [] },
 ];
 
+/** An empty session with all it can show. */
+const EMPTY: EmptyActions = {
+  cwd: "/Users/me/work/shop-web",
+  read: async () => ({
+    branch: "main",
+    uncommitted: 5,
+    files: ["src/vat.ts", "src/total.ts", "src/email.tsx"],
+    earlier: 6,
+    last: {
+      sessionId: "past",
+      title: "Cart total rounding",
+      at: Date.now() - 3_600_000,
+      result: "The order total is now rounded once.",
+      end: "done",
+    },
+  }),
+  onReview: () => undefined,
+  onContinue: async () => undefined,
+};
+
 function EmptySession() {
+  const { state, error } = useSessionFolder(EMPTY.read, true, true);
   return (
     <div className="gallery-empty">
       <div className="kd-column" data-empty>
-        <EmptySky cwd="/Users/me/work/shop-web" />
+        <EmptySky cwd={EMPTY.cwd} folder={state} />
         <GalleryComposer start="" />
-        <EmptyMore onStarter={() => undefined} />
+        <EmptyMore folder={state} error={error} onStarter={() => undefined} {...EMPTY} />
       </div>
     </div>
   );
@@ -1643,7 +1664,7 @@ function GalleryNativeSession() {
           <ChatColumn
             {...props}
             onReview={() => undefined}
-            empty={{ cwd: "/Users/me/work/shop-web" }}
+            empty={EMPTY}
             handoff={undefined}
             onOpenHandoff={() => undefined}
             askPhase={async () => ""}
