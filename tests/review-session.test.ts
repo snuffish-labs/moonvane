@@ -580,6 +580,8 @@ describe("the session of your own pull request", () => {
     const { sessions, quit } = launch();
     const { ready } = sessions.own(own, pull, none);
     await ready;
+    // One that quits before Claude Code runs would have it start during the next test.
+    await vi.waitFor(() => expect(starts()).toHaveLength(1), { timeout: 10_000 });
     const settled = () => new Promise((r) => setImmediate(r));
     const unpushed = vi.fn(async (): Promise<Unpushed | null> => ({ commits: 2, files: 0 }));
     // Open still, though the inbox lacks it.
