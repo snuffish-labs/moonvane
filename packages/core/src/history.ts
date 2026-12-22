@@ -3,9 +3,11 @@ import { createReadStream } from "node:fs";
 import { readdir, stat } from "node:fs/promises";
 import { basename, join } from "node:path";
 import type { SDKSessionInfo, SessionMessage } from "@anthropic-ai/claude-agent-sdk";
+import { type DslNode, type DslValue, parseDsl } from "@moonvane/dsl";
 import type { MessagePart, UIMessage } from "@tanstack/ai";
 import { TOKEN_REJECTED } from "./agui.js";
 import { PROJECTS_ROOT } from "./cwd.js";
+import { isObject } from "./json-file.js";
 import {
   NOTICE_FLAG,
   type PreviewLine,
@@ -424,7 +426,43 @@ async function transcriptIndex(root: string): Promise<Map<string, string>> {
   return out;
 }
 
-/** The conversation text of one transcript line: user and Claude text, no harness wrappers, tool output or subagent turns. */
+/** Names here, not from `surfaces/feature.ts`, which loads the Agent SDK. */
+const SHOWS_SURFACE = new Set(["mcp__kladler_ui__surface_open", "mcp__kladler_ui__surface_patch"]);
+
+/** What names or wires a surface without showing: these props, and the arguments of these nodes. */
+const UNSEEN_PROPS = new Set(["id", "feeds", "source", "replaces", "lang", "owner"]);
+const UNSEEN_ARGS = new Set(["surface", "patch", "option", "when"]);
+
+function literalsOf(value: DslValue): string[] {
+  if (value.kind === "string" || value.kind === "number") return [String(value.value)];
+  return value.kind === "list" ? value.items.flatMap(literalsOf) : [];
+}
+
+function wordsOf(node: DslNode): string[] {
+  const args = UNSEEN_ARGS.has(node.kind) ? [] : node.args;
+  const props = Object.entries(node.props).flatMap(([name, value]) => (UNSEEN_PROPS.has(name) ? [] : [value]));
+  return [...props, ...args].flatMap(literalsOf).concat(node.children.flatMap(wordsOf));
+}
+
+/** The texts and numbers in a surface's data, with the keys of its rows: a table's headings. */
+function dataWords(v: unknown): string[] {
+  if (typeof v === "string" || typeof v === "number") return [String(v)];
+  if (Array.isArray(v))
+    return [...new Set(v.flatMap((row) => (isObject(row) ? Object.keys(row) : []))), ...v.flatMap(dataWords)];
+  return isObject(v) ? Object.values(v).flatMap(dataWords) : [];
+}
+
+/** The words a `surface_open` or `surface_patch` call puts on the stage. */
+function surfaceText(block: Block): string {
+  const input = isObject(block.input) ? block.input : {};
+  const nodes = typeof input.dsl === "string" ? parseDsl(input.dsl).nodes : [];
+  return [...nodes.flatMap(wordsOf), ...dataWords(input.data)].join(" · ");
+}
+
+/**
+ * The conversation text of one transcript line: user and Claude text and what Claude's surfaces show, no harness
+ * wrappers, tool output or subagent turns.
+ */
 function lineText(line: string): string {
   let rec: { type?: unknown; isSidechain?: unknown; message?: { content?: unknown } };
   try {
@@ -441,18 +479,20 @@ function lineText(line: string): string {
         ? (content as Block[])
         : [];
   return blocks
-    .filter(
-      (b): b is Block & { text: string } =>
-        b.type === "text" && typeof b.text === "string" && !(rec.type === "user" && HARNESS.test(b.text)),
-    )
-    .map((b) => b.text)
+    .flatMap((b) => {
+      if (b.type === "tool_use" && SHOWS_SURFACE.has(String(b.name))) return [surfaceText(b)];
+      if (b.type !== "text" || typeof b.text !== "string") return [];
+      return rec.type === "user" && HARNESS.test(b.text) ? [] : [b.text];
+    })
     .join("\n");
 }
 
 function queryRegexes(query: string): { inJson: RegExp; inText: RegExp } {
+  const once = JSON.stringify(query).slice(1, -1);
   // Transcripts are JSON lines: quotes, backslashes and newlines in the words are escaped there.
   return {
-    inJson: new RegExp(escapeRegExp(JSON.stringify(query).slice(1, -1)), "i"),
+    // A surface's DSL is a string in a JSON string, so there they are escaped twice.
+    inJson: new RegExp(`${escapeRegExp(once)}|${escapeRegExp(JSON.stringify(once).slice(1, -1))}`, "i"),
     inText: new RegExp(escapeRegExp(query), "i"),
   };
 }
