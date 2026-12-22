@@ -196,6 +196,7 @@ export function shortcutGroups(mac: boolean, session: readonly SessionKey[], key
         { keys: "]s / [s", name: "Next or previous suggestion of Claude's" },
         { keys: "]f / [f", name: "Next or previous file" },
         { keys: "gg / G", name: "Top or bottom of the file the focus is in" },
+        { keys: "gd", name: "Peek at the definition of a name in the diff; again, of the next name on the line" },
         { keys: "zc / zo", name: "Fold or open the change the focus is in" },
         { keys: "⇧Z", name: "Zen mode: hide the sidebar, the file tree and the context rail, or show them again" },
         { keys: "[ / ]", name: "Step through the filters, in Threads" },

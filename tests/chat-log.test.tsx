@@ -19,7 +19,7 @@ const you = (id: string, content: string): UIMessage => ({ id, role: "user", par
 const bash: MessagePart = { type: "tool-call", id: "b", name: "Bash", arguments: "{}", state: "input-complete" };
 
 function log(props: Partial<Parameters<typeof ChatLog>[0]> = {}) {
-  const handlers = { onStop: vi.fn(), onStarter: vi.fn(), onRewind: vi.fn(), onSendNow: vi.fn() };
+  const handlers = { onStop: vi.fn(), onStarter: vi.fn(), onRewind: vi.fn() };
   const view = render(
     <ChatLog
       messages={[]}
@@ -27,7 +27,6 @@ function log(props: Partial<Parameters<typeof ChatLog>[0]> = {}) {
       working={false}
       starters={[["Map this folder", "/vc:explain "]]}
       cards={null}
-      queued={[]}
       {...handlers}
       {...props}
     />,
@@ -81,39 +80,6 @@ describe("ChatLog", () => {
     expect(container.querySelector(".kd-turn-claude > .kd-sr-only")?.nextElementSibling?.contains(title)).toBe(true);
   });
 
-  it("shows messages sent while Claude works on your side after the running turn, until they go", () => {
-    const { rerender } = log({
-      messages: [you("u", "Go"), claude("a", [said("On it")])],
-      busy: true,
-      working: true,
-      queued: [{ id: "q1", text: "Also fix the tests" }],
-    });
-    const queued = screen.getByText("Also fix the tests");
-    expect(queued.closest(".kd-turn-mine")?.textContent).toBe("QueuedAlso fix the testsSend now");
-    expect(screen.getByText("Working").compareDocumentPosition(queued)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
-    rerender(
-      <ChatLog
-        messages={[you("u", "Go"), claude("a", [said("On it")]), you("q1", "Also fix the tests")]}
-        busy
-        working
-        starters={[]}
-        cards={null}
-        queued={[]}
-        onSendNow={() => undefined}
-        onStop={vi.fn()}
-        onStarter={vi.fn()}
-        onRewind={undefined}
-      />,
-    );
-    expect(screen.getAllByText("Also fix the tests")).toHaveLength(1);
-  });
-
-  it("sends a queued message now when its Send now is pressed", () => {
-    const { onSendNow } = log({ busy: true, working: true, queued: [{ id: "q1", text: "Also fix the tests" }] });
-    fireEvent.click(screen.getByRole("button", { name: "Send now" }));
-    expect(onSendNow).toHaveBeenCalledWith("q1");
-  });
-
   it("offers starters in an empty chat, and drops them once the chat has messages", () => {
     const { onStarter, rerender } = log();
     fireEvent.click(screen.getByRole("button", { name: "Map this folder" }));
@@ -125,8 +91,6 @@ describe("ChatLog", () => {
         working={false}
         starters={[["Map this folder", "/vc:explain "]]}
         cards={null}
-        queued={[]}
-        onSendNow={() => undefined}
         onStop={vi.fn()}
         onStarter={vi.fn()}
         onRewind={undefined}
@@ -177,8 +141,8 @@ describe("ChatLog", () => {
 
   it("keeps what is typed in a card when a new turn starts", () => {
     const cards = <input aria-label="Other" />;
-    const props = { busy: false, working: false, starters: [], queued: [], cards, onRewind: undefined };
-    const fns = { onSendNow: vi.fn(), onStop: vi.fn(), onStarter: vi.fn() };
+    const props = { busy: false, working: false, starters: [], cards, onRewind: undefined };
+    const fns = { onStop: vi.fn(), onStarter: vi.fn() };
     const { rerender } = log({ ...props, messages: [you("u", "Go")] });
     fireEvent.change(screen.getByLabelText("Other"), { target: { value: "half" } });
     rerender(<ChatLog {...props} {...fns} messages={[you("u", "Go"), you("u2", "More")]} />);
@@ -254,8 +218,6 @@ describe("ChatLog", () => {
         working
         starters={[]}
         cards={null}
-        queued={[]}
-        onSendNow={() => undefined}
         onStop={vi.fn()}
         onStarter={vi.fn()}
         onRewind={undefined}

@@ -1,4 +1,11 @@
-import type { Inbox, PullIteration, PullThread, PushRead, ThreadSuggestion } from "@moonvane/azure-devops/protocol";
+import type {
+  Definitions,
+  Inbox,
+  PullIteration,
+  PullThread,
+  PushRead,
+  ThreadSuggestion,
+} from "@moonvane/azure-devops/protocol";
 import type { FileDiff } from "@moonvane/core";
 import type { SessionPreview } from "@moonvane/core/protocol";
 import type { PastAsk, Waiting } from "../../src/cards.js";
@@ -39,6 +46,8 @@ export type BridgeData = {
   pullDiffs?: FileDiff[];
   /** Every file's lines in a teammate's pull request, for the gaps between hunks; empty without. */
   pullLines?: string[];
+  /** What main finds for a name, for the peek in a pull request's review. */
+  definitions?: Record<string, Definitions>;
   /** Teammates' threads on any pull request opened; none without. */
   threads?: PullThread[];
   /** Claude's next steps on your own pull request; none without. */
@@ -251,7 +260,7 @@ export function installBridge(data: BridgeData): void {
       lines: async () => data.pullLines ?? [],
       threads: async () => data.threads ?? [],
       iterations: async () => data.iterations ?? [],
-      definitions: refused,
+      definitions: async (_pull, name) => data.definitions?.[name] ?? refused(),
       pushRead: async () => data.pushRead ?? refused(),
       ask: refused,
       post: refused,

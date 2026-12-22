@@ -35,6 +35,16 @@ Press ⌘N, or **New session** in the sidebar.
 
 Drop a folder on the sidebar's empty list to start a session in it.
 
+## Write to the session
+
+Type in the message box under the chat (⌘L puts you in it) and press **Send** (↵). ⇧↵ adds a line.
+
+- Start with `/` for a command or skill, or with `!` to run a shell command in the session's folder. The box then says
+  so, and its button is **Run**.
+- Press ↑ in an empty box to bring back what you sent before.
+- What you send while Claude works waits over the box and goes in when Claude finishes. **Send now** puts it in the
+  running turn instead.
+
 ## Modes
 
 The mode decides which tools ask you first. You can change it later from the session menu.

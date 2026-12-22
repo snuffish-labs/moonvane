@@ -1,6 +1,14 @@
 // @vitest-environment jsdom
 
-import type { FirstRead, Inbox, InboxPull, PostOutcome, PullThread } from "@moonvane/azure-devops/protocol";
+import type {
+  Definitions,
+  FirstRead,
+  FoundFile,
+  Inbox,
+  InboxPull,
+  PostOutcome,
+  PullThread,
+} from "@moonvane/azure-devops/protocol";
 import type { FileDiff } from "@moonvane/core";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
@@ -3756,5 +3764,237 @@ describe("moving through a review by motions (RX13)", () => {
     } finally {
       window.removeEventListener("keydown", reached);
     }
+  });
+});
+
+describe("peeking at a definition (RX18)", () => {
+  const STEP = {
+    path: "src/retry.ts",
+    at: [2],
+    lines: ["// Again, up to three times.", "export function retry(f) {", "}"],
+  };
+  /** The review of `changed`, whose added line reads `retry(() => pay(card))`; `find` answers each name looked up. */
+  const open = async (find: (name: string) => Promise<Definitions>) => {
+    const definitions = vi.fn((_pull: unknown, name: string, _path: string) => find(name));
+    const onReviewing = vi.fn();
+    // jsdom lays nothing out, so `retry` alone is under the pointer, at the window's corner.
+    const rect = { left: 0, right: 40, top: 0, bottom: 20 } as DOMRect;
+    Object.assign(Range.prototype, {
+      getBoundingClientRect: () => rect,
+      getClientRects(this: Range) {
+        return this.toString() === "retry" ? [rect] : [];
+      },
+    });
+    render(
+      <PullsView
+        onReviewing={onReviewing}
+        inbox={synced([pull(1801, "waiting")])}
+        now={NOW}
+        onSignIn={vi.fn()}
+        diff={() => Promise.resolve([changed])}
+        iterations={noIterations}
+        pushRead={() => Promise.reject(new Error("No read"))}
+        ask={() => Promise.reject(new Error("No answer"))}
+        lines={noLines}
+        definitions={definitions}
+        threads={noThreads}
+        post={noPost}
+        yours={noYours}
+        open={null}
+        onOpened={() => undefined}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+    const review = await screen.findByRole("region", { name: "Review !1801" });
+    const name = await within(review).findByText("retry");
+    const add = within(review).getByRole("button", { name: "Comment on line 3" });
+    const gd = () => {
+      for (const key of ["g", "d"]) fireEvent.keyDown(document.activeElement ?? review, { key });
+    };
+    const landed = () => (onReviewing.mock.lastCall?.[0] as { landed: string | null } | null)?.landed;
+    return { review, name, add, gd, landed, definitions };
+  };
+  const found = (...files: FoundFile[]): Promise<Definitions> =>
+    Promise.resolve({ state: "found", files, more: false });
+  const peekOf = (name: string) => screen.findByRole("dialog", { name: `Definition of ${name}` });
+  const noPeek = () => expect(screen.queryByRole("dialog", { name: /^Definition of/ })).toBeNull();
+
+  it("looks up the line's names in turn with gd, and Esc closes the peek but not the review", async () => {
+    const { review, add, gd, definitions } = await open((name) =>
+      name === "retry" ? found(STEP) : found({ path: "src/pay.ts", at: [3], lines: ["", "", "function pay(card) {}"] }),
+    );
+    add.focus();
+    gd();
+    let peek = await peekOf("retry");
+    await within(peek).findByText("src/retry.ts:2");
+    expect(definitions).toHaveBeenLastCalledWith(
+      { organization: "contoso", repositoryId: "r-web-shop", id: 1801 },
+      "retry",
+      "src/pay.ts",
+    );
+    // The code around it, its line marked; the pull request doesn't add it.
+    expect(peek.querySelector("[data-at]")?.textContent).toBe("2export function retry(f) {");
+    expect(peek.textContent).toContain("Again, up to three times.");
+    expect(within(peek).getByText("not changed here")).toBeTruthy();
+    gd();
+    peek = await peekOf("pay");
+    await within(peek).findByText("src/pay.ts:3");
+    expect(within(peek).getByText("new in this PR")).toBeTruthy();
+    // The review's own keys don't act from inside it.
+    fireEvent.keyDown(peek, { key: "v" });
+    expect(within(within(review).getByRole("article", { name: "src/pay.ts" })).getByRole("checkbox")).toHaveProperty(
+      "checked",
+      false,
+    );
+    peek.focus();
+    fireEvent.keyDown(peek, { key: "G" });
+    expect(document.activeElement).toBe(peek);
+    fireEvent.keyDown(peek, { key: "Escape" });
+    await waitFor(noPeek);
+    expect(screen.getByRole("region", { name: "Review !1801" })).toBe(review);
+  });
+
+  it("takes the name selected before the one under the pointer, and that before the focused line's first", async () => {
+    const { review, name, add, gd, definitions } = await open(() => found(STEP));
+    const asked = () => definitions.mock.lastCall?.[1];
+    add.focus();
+    fireEvent.mouseMove(name, { clientX: 5, clientY: 5 });
+    const code = name.closest(".kd-diff-code");
+    if (!code) throw new Error("No code");
+    const text = [...code.querySelectorAll("*"), code]
+      .flatMap((el) => [...el.childNodes])
+      .find((n) => n.nodeType === Node.TEXT_NODE && n.textContent?.includes("card"));
+    if (!text) throw new Error("No card");
+    const from = text.textContent?.indexOf("card") ?? 0;
+    window.getSelection()?.setBaseAndExtent(text, from, text, from + 4);
+    gd();
+    await peekOf("card");
+    expect(asked()).toBe("card");
+    fireEvent.keyDown(review, { key: "Escape" });
+    await waitFor(noPeek);
+    window.getSelection()?.removeAllRanges();
+    fireEvent.mouseMove(name, { clientX: 5, clientY: 5 });
+    gd();
+    await peekOf("retry");
+  });
+
+  it("lists the declarations when more than one fits, and shows the one picked", async () => {
+    const other = { path: "src/again.ts", at: [1], lines: ["export const retry = (f) => f();"] };
+    // A line that only calls it isn't one of them, though main sent it.
+    const call = { path: "src/use.ts", at: [2], lines: ["function use() {", "  retry(a,", "    b);", "}"] };
+    const { add, gd } = await open(() => found(STEP, other, call));
+    add.focus();
+    gd();
+    const peek = await peekOf("retry");
+    await within(peek).findByText("2 declarations of retry");
+    expect(within(peek).getAllByRole("listitem")).toHaveLength(2);
+    fireEvent.click(within(peek).getByRole("button", { name: /src\/again\.ts:1/ }));
+    expect(peek.querySelector("[data-at]")?.textContent).toBe("1export const retry = (f) => f();");
+    fireEvent.click(within(peek).getByRole("button", { name: "All 2" }));
+    expect(within(peek).getAllByRole("listitem")).toHaveLength(2);
+  });
+
+  it("says when there is no clone yet, no declaration, or the search failed", async () => {
+    const { add, gd, landed } = await open((name) =>
+      name === "retry"
+        ? Promise.resolve({ state: "no-clone" })
+        : name === "pay"
+          ? found()
+          : Promise.reject(new Error("git broke")),
+    );
+    gd();
+    expect(landed()).toBe("No name to look up here");
+    noPeek();
+    add.focus();
+    gd();
+    await within(await peekOf("retry")).findByText(/no copy of this pull request's code yet/);
+    gd();
+    await within(await peekOf("pay")).findByText(/No declaration of pay found/);
+    gd();
+    expect((await within(await peekOf("card")).findByRole("alert")).textContent).toBe(
+      "Couldn't look for card: git broke",
+    );
+  });
+
+  it("drops the answer about a name gd has moved on from", async () => {
+    let late: (d: Definitions) => void = () => undefined;
+    const { add, gd } = await open((name) =>
+      name === "retry" ? new Promise((resolve) => (late = resolve)) : found({ ...STEP, path: "src/pay.ts" }),
+    );
+    add.focus();
+    gd();
+    await within(await peekOf("retry")).findByText("Looking for retry…");
+    gd();
+    const peek = await peekOf("pay");
+    await within(peek).findByText("src/pay.ts:2");
+    await act(async () => late({ state: "found", files: [STEP], more: false }));
+    expect(screen.getByRole("dialog", { name: "Definition of pay" }).textContent).toContain("src/pay.ts:2");
+  });
+
+  it("opens on a pointer resting on a name, without taking the focus, and closes once it leaves", async () => {
+    const { review, name, definitions } = await open(() => found(STEP));
+    const before = document.activeElement;
+    // Passing over it, or pressing on it, isn't resting.
+    fireEvent.mouseMove(name, { clientX: 5, clientY: 5 });
+    fireEvent.mouseMove(review, { clientX: 500, clientY: 500 });
+    fireEvent.mouseMove(name, { clientX: 5, clientY: 5, buttons: 1 });
+    await new Promise((r) => setTimeout(r, 500));
+    expect(definitions).not.toHaveBeenCalled();
+    fireEvent.mouseMove(name, { clientX: 5, clientY: 5 });
+    const peek = await peekOf("retry");
+    expect(peek.textContent).toContain("src/retry.ts:2");
+    expect(document.activeElement).toBe(before);
+    // On the way into the peek it stays; off both it goes.
+    fireEvent.mouseMove(review, { clientX: 500, clientY: 500 });
+    fireEvent.mouseMove(peek, { clientX: 500, clientY: 500 });
+    await new Promise((r) => setTimeout(r, 400));
+    expect(screen.getByRole("dialog", { name: "Definition of retry" })).toBe(peek);
+    fireEvent.mouseMove(review, { clientX: 500, clientY: 500 });
+    await waitFor(noPeek);
+  });
+
+  it("closes on Esc alone, and keeps the comment being written", async () => {
+    const { review, name, add } = await open(() => found(STEP));
+    fireEvent.click(add);
+    const box = within(review).getByRole("textbox", { name: "Comment on src/pay.ts line 3" });
+    fireEvent.change(box, { target: { value: "Why twice?" } });
+    fireEvent.mouseMove(name, { clientX: 5, clientY: 5 });
+    await peekOf("retry");
+    fireEvent.keyDown(box, { key: "Escape" });
+    await waitFor(noPeek);
+    expect(within(review).getByDisplayValue("Why twice?")).toBe(box);
+  });
+
+  it("opens no peek for an answer that comes after the pointer left the review", async () => {
+    let late: (d: Definitions) => void = () => undefined;
+    const { review, name, definitions } = await open(() => new Promise((resolve) => (late = resolve)));
+    fireEvent.mouseMove(name, { clientX: 5, clientY: 5 });
+    await waitFor(() => expect(definitions).toHaveBeenCalled());
+    fireEvent.mouseLeave(review);
+    await act(async () => late({ state: "found", files: [STEP], more: false }));
+    await act(() => new Promise((r) => setTimeout(r, 50)));
+    noPeek();
+  });
+
+  it("stays quiet for a resting pointer when nothing is found, and says once that there is no clone", async () => {
+    const answers: Definitions[] = [
+      { state: "found", files: [], more: false },
+      { state: "no-clone" },
+      { state: "no-clone" },
+    ];
+    const { review, name, definitions } = await open(() => Promise.resolve(answers.shift() ?? { state: "no-clone" }));
+    const rest = async (times: number) => {
+      fireEvent.mouseMove(name, { clientX: 5, clientY: 5 });
+      await waitFor(() => expect(definitions).toHaveBeenCalledTimes(times));
+      await act(async () => undefined);
+    };
+    await rest(1);
+    noPeek();
+    await rest(2);
+    await within(await peekOf("retry")).findByText(/no copy/);
+    fireEvent.mouseMove(review, { clientX: 500, clientY: 500 });
+    await waitFor(noPeek);
+    await rest(3);
+    noPeek();
   });
 });

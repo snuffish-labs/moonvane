@@ -31,6 +31,13 @@
   flex-direction: column;
 }
 
+/* Show stage sits where Hide stage was, at the top right. */
+.kd-stage-hidden {
+  display: flex;
+  justify-content: flex-end;
+  padding: var(--space-3);
+}
+
 .kd-session-splitter {
   flex: 0 0 var(--space-2);
   cursor: col-resize;

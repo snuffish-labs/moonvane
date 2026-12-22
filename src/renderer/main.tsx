@@ -28,6 +28,7 @@ import "../ui/components.css";
 import "./chat/chat.css";
 import "./chat/reading.css";
 import "./chat/turn.css";
+import "./chat/composer.css";
 import "./chat/mine.css";
 import "./chat/receipt.css";
 import "./window/window.css";
@@ -1085,6 +1086,7 @@ function App({ views }: { views: SessionViews }) {
             pushRead={bridge().pulls.pushRead}
             ask={bridge().pulls.ask}
             lines={bridge().pulls.lines}
+            definitions={bridge().pulls.definitions}
             threads={bridge().pulls.threads}
             post={bridge().pulls.post}
             open={openPull}

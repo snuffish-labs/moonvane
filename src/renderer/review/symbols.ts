@@ -75,7 +75,7 @@ function declaredIn(tokens: readonly Token[], read: (text: string) => Declared |
 }
 
 /** What a line's tokens declare: each marked name with its kind. */
-function declaredOn(tokens: readonly Token[], lang: string): Declared[] {
+export function declaredOn(tokens: readonly Token[], lang: string): Declared[] {
   const read = BY_TEXT[lang];
   if (read) return declaredIn(tokens, read);
   let before = "";
