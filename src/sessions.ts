@@ -81,6 +81,14 @@ export type SessionProcess = {
   kill(): boolean;
 };
 
+/** Where Claude may work, as the Azure DevOps feature knows it. */
+export type ReadRules = {
+  /** Whether a folder holds a teammate's branch, where only a read-only session may start. */
+  isTeammates(cwd: string): boolean;
+  /** Whether Settings lets Claude read code in the pull request's repository. */
+  mayRead(pull: ReviewPull): boolean;
+};
+
 export type SessionEvents = {
   /** Its process was forked: main clears lingering cards and follows its log here, before the first message. */
   forked(id: string, child: SessionProcess): void;
@@ -138,6 +146,11 @@ const FRESH: Omit<OpenSession, "cwd"> = {
 const samePull = (a: ReviewPull | undefined, b: ReviewPull) =>
   a?.organization === b.organization && a.repositoryId === b.repositoryId && a.id === b.id;
 
+/** Whether a session may only read: it did before, or it goes on from one core marked. */
+function isReadOnly(start: { readOnly?: boolean; resume: string | null }, from: string | null): boolean {
+  return start.readOnly === true || [start.resume, from].some((id) => id !== null && isMarkedReadOnly(id));
+}
+
 /** Why a session's start failed: it was stopped (archived) on purpose, or its process ended with `stderr`. */
 function notReady(id: string, stopped: boolean, stderr: string, code: number): Error {
   if (stopped) return new Error(`Session ${id} was stopped before it was ready`);
@@ -161,8 +174,7 @@ export class Sessions {
     /** Forks a session's process in `cwd`; with `resume`, that Claude Code session goes on in place. */
     private fork: (cwd: string, start: SessionStart, id: string) => SessionProcess,
     private events: SessionEvents,
-    /** Whether a folder holds a teammate's branch, where only a read-only session may start. */
-    private isTeammates: (cwd: string) => boolean,
+    private rules: ReadRules,
   ) {}
 
   list(): SessionInfo[] {
@@ -209,10 +221,16 @@ export class Sessions {
   review(cwd: string, pull: ReviewPull, checkout: () => Promise<unknown>): { id: string; ready: Promise<void> } {
     const open = [...this.entries.values()].find((e) => samePull(e.info.pull, pull));
     // One that was stopped but hasn't exited yet still holds its conversation.
-    if (open && (open.child || open.info.state !== "stopped")) return { id: open.info.id, ready: Promise.resolve() };
+    if (open && (open.child || open.info.state !== "stopped")) {
+      // Stopped while its branch was checked out: it starts after all.
+      if (!open.child) open.stopping = false;
+      return { id: open.info.id, ready: Promise.resolve() };
+    }
     const entry = open ?? this.register({ ...FRESH, cwd, readOnly: true, pull }, null);
     const { exitCode: _code, error: _error, ...info } = entry.info;
-    entry.info = { ...info, state: "starting", startedAt: Date.now() };
+    // The profile moved since: Claude Code keeps a conversation by its folder, so a new one starts there.
+    if (info.cwd !== cwd) entry.resume = null;
+    entry.info = { ...info, cwd, state: "starting", startedAt: Date.now() };
     entry.stopping = false;
     this.changed();
     return { id: info.id, ready: this.spawnAfter(entry, checkout) };
@@ -285,9 +303,25 @@ export class Sessions {
     return entry;
   }
 
-  private begin(start: OpenSession, from: string | null): Promise<string> {
+  private async begin(start: OpenSession, from: string | null): Promise<string> {
+    // Refused before it is listed: a row for it would only fail again, at each launch too.
+    this.refuse(start.cwd, isReadOnly(start, from));
     const entry = this.register(start, from);
-    return this.spawn(entry).then(() => entry.info.id);
+    await this.spawn(entry);
+    return entry.info.id;
+  }
+
+  /** Throws when a session in `cwd` could write to a teammate's pull request. */
+  private refuse(cwd: string, readOnly: boolean): void {
+    if (readOnly || !this.rules.isTeammates(cwd)) return;
+    throw new Error(`${cwd} holds a teammate's pull request, so only a review that can't write starts there.`);
+  }
+
+  /** Stops the reviews Settings no longer lets Claude read, as when code reading was turned off. */
+  stopUnreadable(): void {
+    for (const { info } of this.entries.values()) {
+      if (info.state !== "stopped" && info.pull && !this.rules.mayRead(info.pull)) void this.stop(info.id);
+    }
   }
 
   /** The sessions a launch would bring back: starting, running, or stopped unexpectedly (crashed). */
@@ -423,9 +457,11 @@ export class Sessions {
     entry.info = { ...info, state: "starting", startedAt: Date.now() };
     let child: SessionProcess;
     try {
-      if (this.isReadOnly(entry)) entry.info.readOnly = true;
-      else if (this.isTeammates(cwd)) {
-        throw new Error(`${cwd} holds a teammate's pull request, so only a review that can't write starts there.`);
+      // Kept from then on: a copy of a marked session has no mark of its own until it has an id.
+      if (isReadOnly({ ...info, resume: entry.resume }, entry.from)) entry.info.readOnly = true;
+      this.refuse(cwd, entry.info.readOnly === true);
+      if (info.pull && !this.rules.mayRead(info.pull)) {
+        throw new Error(`Settings › Accounts has Claude read no code in ${info.pull.repository}.`);
       }
       if (info.pull && !existsSync(cwd)) {
         throw new Error(`The branch of !${info.pull.id} isn't checked out any more. Start review checks it out again.`);
@@ -489,14 +525,6 @@ export class Sessions {
         else if (!entry.stopping) this.events.died({ ...entry.info });
       });
     });
-  }
-
-  /**
-   * Whether a session may only read: it did before, or it goes on from one core marked. Kept from then on, since a copy
-   * of a marked session has no mark of its own until it has an id.
-   */
-  private isReadOnly({ info, resume, from }: Entry): boolean {
-    return info.readOnly === true || [resume, from].some((id) => id !== null && isMarkedReadOnly(id));
   }
 
   private onHostMessage(entry: Entry, child: SessionProcess, data: unknown, onReady: () => void): void {

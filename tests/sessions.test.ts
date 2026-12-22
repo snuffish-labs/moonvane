@@ -58,7 +58,7 @@ function setup() {
       changed: (list) => lists.push(list),
       died: (info) => died.push(info),
     },
-    () => false,
+    { isTeammates: () => false, mayRead: () => true },
   );
   return {
     sessions,
@@ -129,7 +129,7 @@ describe("Sessions wired to SessionPool", () => {
         changed: () => {},
         died: () => {},
       },
-      () => false,
+      { isTeammates: () => false, mayRead: () => true },
     );
 
     const a = sessions.start("/work/a", null);
@@ -175,7 +175,7 @@ describe("Sessions wired to SessionPool", () => {
         changed: () => {},
         died: () => {},
       },
-      () => false,
+      { isTeammates: () => false, mayRead: () => true },
     );
 
     const started = sessions.start("/work/a", null);
@@ -204,7 +204,7 @@ describe("Sessions wired to SessionPool", () => {
         changed: () => {},
         died: (info) => died.push(info),
       },
-      () => false,
+      { isTeammates: () => false, mayRead: () => true },
     );
 
     const a = sessions.start("/work/a", "plan");
@@ -350,7 +350,7 @@ describe("Sessions", () => {
         throw new Error("vc is not built");
       },
       { forked: () => {}, changed: () => {}, died: () => {} },
-      () => false,
+      { isTeammates: () => false, mayRead: () => true },
     );
     await expect(sessions.start("/work/a", null)).rejects.toThrow("vc is not built");
     expect(sessions.list()).toMatchObject([{ state: "stopped", error: "vc is not built" }]);
@@ -678,7 +678,7 @@ describe("Sessions", () => {
         return p;
       },
       { forked: () => {}, changed: (list) => lists.push(list), died: () => {} },
-      () => false,
+      { isTeammates: () => false, mayRead: () => true },
     );
     expect(sessions.bringBack([])).toEqual([]);
     expect(lists).toEqual([]);

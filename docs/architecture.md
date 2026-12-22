@@ -138,7 +138,8 @@ through its `spawn`, which refuses one that isn't read-only in a folder `AzureDe
 **Review sessions.** `pulls.review` asks for the read-only session of a teammate's pull request. `Sessions.review` gives
 the one it has, or lists a new one at once and starts it when `AzureDevOps.review`'s checkout has put the branch in the
 pull request's worktree. The session keeps the pull request it is for. With Settings › Accounts' code reading off for the
-repository there is none. The window doesn't ask for one yet.
+repository there is none, and turning it off stops the ones that run. Their worktrees stay when the pull request leaves
+the inbox, until the session is archived. The window doesn't ask for one yet.
 
 **Bringing sessions back.** `WorkspaceStore` (`src/workspace-store.ts`) keeps the open sessions in `open-sessions.json`:
 folder, Claude Code session, mode, model, a name the user gave, whether it is marked done, whether it is read-only and

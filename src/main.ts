@@ -466,7 +466,8 @@ function sessionsFor(host: string, extra: string[]): Sessions {
       },
       changed(list) {
         const activeIds = new Set(list.map((s) => s.id));
-        for (const s of list) void reviews.track(s.id, s.cwd);
+        // A read-only session changes nothing to review.
+        for (const s of list) if (!s.readOnly) void reviews.track(s.id, s.cwd);
         reviews.prune(activeIds);
         for (const id of describeGen.keys()) if (!activeIds.has(id)) describeGen.delete(id);
         for (const id of sessionLogs.keys()) if (!activeIds.has(id)) dropSessionLog(id);
@@ -483,7 +484,7 @@ function sessionsFor(host: string, extra: string[]): Sessions {
         reportError("A session stopped", withErrorId(info.error ?? "", id));
       },
     },
-    (cwd) => devOps.isTeammates(cwd),
+    devOps,
   );
   return all;
 }
@@ -844,7 +845,10 @@ const settingsStore = new MainSettings({
     pushSetupChecks();
   },
   onQueueSettingsChanged: () => needsYou.recount(),
-  onReadSettingsChanged: () => devOps.readSettingsChanged(),
+  onReadSettingsChanged: () => {
+    devOps.readSettingsChanged();
+    sessions?.stopUnreadable();
+  },
   syncedPulls,
   loginItem: {
     get: () => app.getLoginItemSettings().openAtLogin,
@@ -905,6 +909,7 @@ const devOps = new AzureDevOps({
   forkHost: (cwd) =>
     forkHost(readOnlyHost(root, app.isPackaged ? process.resourcesPath : null), "Claude's read of a pull request", cwd),
   readSettings: () => settingsStore.current,
+  reviewFolders: () => sessions?.list().flatMap((s) => (s.pull ? s.cwd : [])) ?? [],
   fetch,
   log: {
     info: (text) => log.info(text),

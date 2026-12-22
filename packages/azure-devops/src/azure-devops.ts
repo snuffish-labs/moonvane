@@ -132,6 +132,8 @@ export class AzureDevOps {
       forkHost: (cwd: string) => HostProcess;
       /** Settings › Accounts' Code in PRs and branches and Per-repo opt out, as they are now. */
       readSettings: () => { readCode: boolean; neverRead: Record<string, string> };
+      /** The folders of the open review sessions, whose worktrees stay when their pull requests leave the inbox. */
+      reviewFolders: () => readonly string[];
       fetch: typeof fetch;
       log: DevOpsLog;
     },
@@ -543,12 +545,13 @@ export class AzureDevOps {
   }
 
   /** The pull requests Claude may read: none with Code in PRs and branches off, and none in an opted-out repository. */
-  private readable<P extends Pull>(pulls: P[]): P[] {
+  private readable<P extends Pick<Pull, "organization" | "repositoryId">>(pulls: P[]): P[] {
     const { readCode, neverRead } = this.deps.readSettings();
     return readCode ? readable(pulls, neverRead) : [];
   }
 
-  private mayRead(pull: Pull): boolean {
+  /** Whether Settings › Accounts lets Claude read code in a pull request's repository. */
+  mayRead(pull: Pick<Pull, "organization" | "repositoryId">): boolean {
     return this.readable([pull]).length > 0;
   }
 
@@ -578,7 +581,7 @@ export class AzureDevOps {
     this.findNewComments(this.inbox.pulls.filter((p) => p.group === "yours")).catch((err: unknown) =>
       this.deps.log.error("reading new comments on your pull requests", err),
     );
-    pruneCheckouts(this.clones, this.inbox.pulls).catch((err: unknown) =>
+    pruneCheckouts(this.clones, this.inbox.pulls, this.deps.reviewFolders()).catch((err: unknown) =>
       this.deps.log.error("removing old PR worktrees", err),
     );
   }

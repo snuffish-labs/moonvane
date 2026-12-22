@@ -84,6 +84,14 @@ describe("shell.ts", () => {
     ).toEqual(["--return-to=desktop", "--fork", id]);
   });
 
+  it("starts a read-only session in its own folder, not where the launch starts", () => {
+    const start = { resume: null, mode: null, model: null, from: null, readOnly: true };
+    expect(sessionArgs(["--fork", "abc", "--return-to=desktop"], start)).toEqual([
+      "--return-to=desktop",
+      "--read-only",
+    ]);
+  });
+
   it("starts a session in the sheet's mode and model instead of the launch's, and passes the launch's on otherwise", () => {
     const extra = ["--permission-mode", "plan", "--brief", "Fix it"];
     expect(sessionArgs(extra, { resume: null, mode: null, model: null, from: null, readOnly: false })).toEqual(extra);

@@ -84,6 +84,7 @@ function devOps(fetcher: typeof fetch = devOpsFetch, reading: Reading = { readCo
   /** Each change: the inbox's state, and the comments a sync just added when the new comments changed. */
   const states: [Inbox["state"], NewComment[] | null][] = [];
   const warnings: string[] = [];
+  const reviewFolders: string[] = [];
   const d = new AzureDevOps({
     profile,
     signIns,
@@ -98,6 +99,7 @@ function devOps(fetcher: typeof fetch = devOpsFetch, reading: Reading = { readCo
       return child as unknown as HostProcess;
     },
     readSettings: () => reading,
+    reviewFolders: () => reviewFolders,
     fetch: fetcher,
     log: {
       info: () => undefined,
@@ -114,7 +116,7 @@ function devOps(fetcher: typeof fetch = devOpsFetch, reading: Reading = { readCo
     await vi.waitFor(() => expect(child.sent).toHaveLength(1));
     return child;
   };
-  return { d, profile, signIns, states, warnings, asked, hosts, children };
+  return { d, profile, signIns, states, warnings, asked, hosts, children, reviewFolders };
 }
 
 const synced = (pulls: Pull[]) => ({ type: "synced", pulls, failures: [], trace: [] });
@@ -643,6 +645,20 @@ describe("Claude's reads of a pull request", () => {
     expect(git(tree, "rev-parse", "HEAD")).toBe(head);
     expect(d.isTeammates(tree)).toBe(true);
     expect(() => d.review(keyOf(2))).toThrow("!2 is yours");
+  });
+
+  it("keeps the worktree a review session runs in when its pull request leaves the inbox", async () => {
+    const { head } = origin();
+    const pulls = [1, 2].map((id) => ({ ...pull(id), head }));
+    const { d, child, reviewFolders } = await syncedWith(
+      pulls,
+      readsFetch(() => []),
+      { readCode: true, neverRead: {} },
+    );
+    const trees = await Promise.all([1, 2].map((id) => d.review(keyOf(id))?.checkout() ?? ""));
+    reviewFolders.push(trees[0] ?? "");
+    child.reply(synced([]));
+    await vi.waitFor(() => expect(trees.map((t) => existsSync(t))).toEqual([true, false]));
   });
 
   it("gives none to review in while Settings has Claude read no code there", async () => {

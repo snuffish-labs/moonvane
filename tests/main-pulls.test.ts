@@ -326,6 +326,7 @@ describe("servePulls IPC handlers", () => {
         throw new Error("Claude reads nothing here");
       },
       readSettings: () => ({ readCode: false, neverRead: {} }),
+      reviewFolders: () => [],
       fetch: async (url) =>
         String(url).includes("/profiles/me")
           ? Response.json({ id: "u-me", displayName: "Sam", emailAddress: "sam@shop.example", publicAlias: "sam" })

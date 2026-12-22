@@ -249,9 +249,12 @@ export async function repairCheckouts(root: string): Promise<void> {
   if (failed.length > 0) throw new Error(failed.map((err: Error) => err.message).join("\n"));
 }
 
-/** Removes the worktrees of pull requests no longer in the inbox; the clones stay for the next ones. */
-export async function pruneCheckouts(root: string, open: PullCheckout[]): Promise<void> {
-  const keep = new Set(open.map((p) => worktreeDir(root, p)));
+/**
+ * Removes the worktrees of pull requests no longer in the inbox, but for the `inUse` folders, where a review session
+ * runs; the clones stay for the next ones.
+ */
+export async function pruneCheckouts(root: string, open: PullCheckout[], inUse: readonly string[] = []): Promise<void> {
+  const keep = new Set([...open.map((p) => worktreeDir(root, p)), ...inUse]);
   if (!existsSync(root)) return;
   for (const org of await folders(root)) {
     for (const name of await folders(join(root, org))) {

@@ -80,7 +80,7 @@ class Port extends EventEmitter implements PoolPort {
 }
 
 /** MoonVane's sessions as main runs them, with core's real session host in this process in place of Electron's. */
-function launch() {
+function launch(reading = { on: true }) {
   const pool = new SessionPool({
     fork: () => {
       const main = new EventEmitter();
@@ -109,7 +109,7 @@ function launch() {
   const sessions: Sessions = new Sessions(
     (cwd, start, id) => pool.spawn(id, cwd, sessionArgs([], start), "{}", "test-token"),
     { forked: () => undefined, changed: () => store.syncSessions(sessions), died: () => undefined },
-    (cwd) => cwd === tree,
+    { isTeammates: (cwd) => cwd === tree || cwd === `${tree}-moved`, mayRead: () => reading.on },
   );
   const quit = async () => {
     store.freezeForQuit();
@@ -203,7 +203,7 @@ describe("a review session", () => {
   });
 
   it("starts nothing when it was archived while its branch was checked out", async () => {
-    const { sessions } = launch();
+    const { sessions, quit } = launch();
     let checkedOut = () => {};
     const { id, ready } = sessions.review(tree, pull, () => new Promise<void>((done) => (checkedOut = done)));
     await sessions.archive(id);
@@ -211,15 +211,16 @@ describe("a review session", () => {
     await expect(ready).rejects.toThrow(/stopped before it was ready/);
     expect(sessions.list()).toEqual([]);
     expect(starts()).toEqual([]);
+    await quit();
   });
 
   it("is the only kind that starts in a teammate's folder, whatever asks and whatever the file says", async () => {
     const { sessions, store, quit } = launch();
     const refused = /holds a teammate's pull request/;
     await expect(sessions.start(tree, "acceptEdits")).rejects.toThrow(refused);
-    await expect(sessions.restart("1")).rejects.toThrow(refused);
     await expect(sessions.reopen(tree, PAST)).rejects.toThrow(refused);
     await expect(sessions.continueFrom(tree, PAST)).rejects.toThrow(refused);
+    expect(sessions.list()).toEqual([]);
     await quit();
     await store.flushed();
     const old = { cwd: tree, resume: null, mode: null };
@@ -228,6 +229,7 @@ describe("a review session", () => {
     const { failures } = await next.store.restore(next.sessions, { dir: null, baseDir: dir });
     expect(await failures).toEqual([expect.stringMatching(refused)]);
     expect(starts()).toEqual([]);
+    await next.quit();
   });
 
   it("stays read-only when History brings one back, also once its mark is out of reach", async () => {
@@ -242,12 +244,52 @@ describe("a review session", () => {
     await quit();
   });
 
+  it("starts after all when Start review comes again after a stop during the checkout", async () => {
+    const { sessions, quit } = launch();
+    let checkedOut = () => {};
+    const { id, ready } = sessions.review(tree, pull, () => new Promise<void>((done) => (checkedOut = done)));
+    await sessions.stop(id);
+    sessions.review(tree, pull, () => Promise.reject(new Error("again")));
+    checkedOut();
+    await ready;
+    await expectReadOnlyStart(1);
+    await quit();
+  });
+
+  it("starts afresh in its new folder once the profile has moved", async () => {
+    const { sessions, store, quit } = launch();
+    const saved = { cwd: `${tree}-moved`, resume: PAST, mode: null, readOnly: true, pull };
+    writeFileSync(file, JSON.stringify({ sessions: [saved], workspaces: [] }));
+    await (await store.restore(sessions, { dir: null, baseDir: dir })).failures;
+    await sessions.review(tree, pull, async () => undefined).ready;
+    await expectReadOnlyStart(1);
+    expect(starts()[0]?.argv.join(" ")).not.toContain(PAST);
+    await quit();
+  });
+
+  it("stops once Settings has Claude read no code there, and doesn't start again until it may", async () => {
+    const reading = { on: true };
+    const { sessions, quit } = launch(reading);
+    const { id, ready } = sessions.review(tree, pull, async () => undefined);
+    await ready;
+    await expectReadOnlyStart(1);
+    sessions.stopUnreadable();
+    expect(sessions.list()).toMatchObject([{ state: "running" }]);
+    reading.on = false;
+    sessions.stopUnreadable();
+    await vi.waitFor(() => expect(sessions.list()).toMatchObject([{ state: "stopped" }]));
+    await expect(sessions.restart(id)).rejects.toThrow("Settings › Accounts has Claude read no code in web.");
+    expect(starts()).toHaveLength(1);
+    await quit();
+  });
+
   it("refuses an open-sessions.json that names a review that may write", async () => {
     writeFileSync(file, JSON.stringify({ sessions: [{ cwd: tree, resume: null, mode: null, pull }], workspaces: [] }));
-    const { sessions, store } = launch();
+    const { sessions, store, quit } = launch();
     const { failures } = await store.restore(sessions, { dir: null, baseDir: dir });
     expect(await failures).toEqual([expect.stringMatching(/a review session is not read-only/)]);
     expect(sessions.list()).toEqual([]);
+    await quit();
   });
 });
 

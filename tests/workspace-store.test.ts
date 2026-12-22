@@ -91,7 +91,7 @@ function harness(file = join(tempDir(), "open-sessions.json")) {
       },
       died: () => {},
     },
-    () => false,
+    { isTeammates: () => false, mayRead: () => true },
   );
 
   return { file, store, sessions, forked, changes, saveErrors, errors, changedCalls: () => changedCalls };
