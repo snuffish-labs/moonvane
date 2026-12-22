@@ -80,7 +80,9 @@ const page = (item: NearItem, over: Partial<WorkItemDetails>): WorkItemDetails =
 const pull = (id: number, title: string, approvals: number) => ({
   id,
   title,
+  repositoryId: "r1",
   status: "active",
+  head: "c1",
   approvals,
   reviewers: 2,
   url: `https://dev.azure.com/shop/Payments/_git/shop-api/pullrequest/${id}`,

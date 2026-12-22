@@ -524,6 +524,12 @@ time the build ran. Without the Build (Read) scope there are none, and the read 
 alone: it gets no tools, as anyone who can push to the branch can write to its log. Settings › Accounts' *Code in PRs and
 branches* and *Per-repo opt out* keep a log from it, and the build still shows.
 
+**Acceptance criteria.** When you ask, `criteria.ts` in main has Claude hold an opened item's criteria against an open
+pull request it links, in MoonVane's clone at the branch's last commit and with tools that only read. Azure DevOps is
+asked for the pull request first, as it may be in nobody's inbox. For each criterion Claude names the file or test it goes
+by: *met* without a file that is there counts as unclear. What it found is kept with the item, with the commit, so a
+later push shows that it is old. Settings › Accounts' *Code in PRs and branches* and *Per-repo opt out* stop it.
+
 **Discussions.** `discussions.ts`, in the same process and on its own timer, reads the comments of the items that mention
 you (the last 30 days, as Azure DevOps keeps them) and of your own open items. One waits for you when someone mentioned
 you after you last wrote, and for others when you asked last. A discussion is read again when its item changed, and each

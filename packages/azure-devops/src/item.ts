@@ -3,8 +3,11 @@
 
 import { isObject } from "@moonvane/core/json-file";
 import { avatarOf } from "./avatar.js";
-import { DevOpsRefused, getJson, type Json, postJson, send } from "./get.js";
+import { DevOpsRefused, getJson, type Json, type PullRef, postJson, send } from "./get.js";
+import type { PullKey } from "./inbox.js";
 import type { StateCategory } from "./protocol.js";
+import type { PullCheckout } from "./pull-clones.js";
+import { branch, commitOf, segment } from "./pulls.js";
 import { categories, listOf, type States, textOf } from "./work.js";
 
 const API = "api-version=7.1";
@@ -45,7 +48,18 @@ export type ItemComment = {
 };
 
 export type ItemPull =
-  | { id: number; title: string; status: string; approvals: number; reviewers: number; url: string }
+  | {
+      id: number;
+      /** Its repository's id, which Settings › Accounts' opt out goes by. */
+      repositoryId: string;
+      title: string;
+      status: string;
+      /** The branch's last commit; null when Azure DevOps sent none. */
+      head: string | null;
+      approvals: number;
+      reviewers: number;
+      url: string;
+    }
   | { id: number; error: string };
 
 export type WorkItemDetails = NearItem & {
@@ -285,6 +299,8 @@ function gitLinks(item: Json, kind: string): GitLink[] {
   });
 }
 
+const headOf = ({ lastMergeSourceCommit: commit }: Json) => commitOf(isObject(commit) ? commit.commitId : null);
+
 async function pullOf([project, repository, name]: GitLink, r: Reader): Promise<ItemPull> {
   const id = Number(name);
   try {
@@ -292,13 +308,16 @@ async function pullOf([project, repository, name]: GitLink, r: Reader): Promise<
     const pull = await getJson(`${orgUrl(r.organization)}/${at}?${API}`, r.auth, r.get);
     const repo = isObject(pull.repository) ? pull.repository : {};
     const of = isObject(repo.project) ? repo.project : {};
-    if (!isText(pull.title) || !isText(repo.name) || !isText(of.name)) throw new Error("Azure DevOps sent no title");
+    if (!isText(pull.title) || !isText(repo.id) || !isText(repo.name) || !isText(of.name))
+      throw new Error("Azure DevOps sent no title or repository");
     // A team among the reviewers votes with its members, so only people count.
     const people = (Array.isArray(pull.reviewers) ? pull.reviewers.filter(isObject) : []).filter((p) => !p.isContainer);
     return {
       id,
+      repositoryId: repo.id,
       title: pull.title,
       status: String(pull.status),
+      head: headOf(pull),
       approvals: people.filter((p) => Number(p.vote) > 0).length,
       reviewers: people.length,
       url: `${orgUrl(r.organization)}/${encodeURIComponent(of.name)}/_git/${encodeURIComponent(repo.name)}/pullrequest/${id}`,
@@ -306,6 +325,29 @@ async function pullOf([project, repository, name]: GitLink, r: Reader): Promise<
   } catch (err) {
     return { id, error: reason(err) };
   }
+}
+
+/** An open pull request that an item links, as it is now, with what checks its branch out. */
+export async function linkedPull(
+  { organization, repositoryId, id }: PullKey,
+  auth: string,
+  get: typeof fetch,
+): Promise<PullCheckout & PullRef & { title: string }> {
+  const at = `_apis/git/repositories/${encodeURIComponent(repositoryId)}/pullRequests/${id}`;
+  const pull = await getJson(`${orgUrl(organization)}/${at}?${API}`, auth, get);
+  const repo = isObject(pull.repository) ? pull.repository : {};
+  const of = isObject(repo.project) ? repo.project : {};
+  if (!isText(pull.title) || !isText(repo.name) || !isText(of.id) || !isText(of.name))
+    throw new Error(`Azure DevOps sent !${id} without its title or repository`);
+  // These name a folder, a branch and a commit for git.
+  segment(organization, "an organization");
+  segment(repositoryId, "a repository id");
+  if (pull.status !== "active") throw new Error(`!${id} isn't open any more, so its branch may be gone`);
+  const { title } = pull;
+  return {
+    ...{ organization, project: of.name, projectId: of.id, repository: repo.name, repositoryId, id, title },
+    ...{ source: branch(pull.sourceRefName), head: headOf(pull) },
+  };
 }
 
 const ATTACHMENT = /\/_apis\/wit\/attachments\/([\da-f-]{36})$/i;
