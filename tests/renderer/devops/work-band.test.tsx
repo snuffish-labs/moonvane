@@ -24,7 +24,7 @@ function show(
   } as Extract<Work, { state: "synced" }>;
   const onRetry = vi.fn();
   const onSignIn = vi.fn();
-  render(<WorkBand work={work} now={now} retryKey="⌘R" onRetry={onRetry} onSignIn={onSignIn} />);
+  render(<WorkBand work={work} now={now} onRetry={onRetry} onSignIn={onSignIn} />);
   return { onRetry, onSignIn };
 }
 
@@ -44,8 +44,6 @@ describe("the band over what was read", () => {
   });
 
   it("names the day when the list was read before today", () => {
-    show({ error: "MoonVane can't reach Azure DevOps", offline: true });
-    cleanup();
     render(
       <WorkBand
         work={{
@@ -59,7 +57,6 @@ describe("the band over what was read", () => {
           next: null,
         }}
         now={new Date(2026, 0, 22, 9).getTime()}
-        retryKey="⌘R"
         onRetry={vi.fn()}
         onSignIn={vi.fn()}
       />,
@@ -88,12 +85,15 @@ describe("the band over what was read", () => {
   it("asks for a new sign-in when this one has run out", () => {
     const { onSignIn } = show({ error: "Azure DevOps refused the sign-in", signInRefused: true });
     expect(screen.getByRole("status").textContent).toContain("Your Azure DevOps sign-in has run out.");
-    fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Sign in/ }));
     expect(onSignIn).toHaveBeenCalledOnce();
   });
 
   it("names an organization that couldn't be read beside the ones that could", () => {
     show({}, [{ organization: "club", error: "Azure DevOps answered 503", partial: false }]);
     expect(screen.getByRole("status").textContent).toContain("club couldn't be read.");
+    cleanup();
+    show({}, [{ organization: "club", error: "Payments no longer has the state Doing", partial: true }]);
+    expect(screen.getByRole("status").textContent).toContain("Some of your items in club are left out.");
   });
 });

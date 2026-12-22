@@ -46,20 +46,6 @@
   outline: var(--focus-width) solid var(--focus);
   outline-offset: calc(var(--focus-width) * -1);
 }
-.kd-work-error {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
-  padding: var(--space-2) var(--space-6);
-  border-bottom: var(--rule) solid var(--line);
-  background: var(--error-surface);
-  font-size: var(--text-sm);
-  line-height: var(--leading-sm);
-}
-.kd-work-error > p {
-  margin: 0;
-}
 .kd-work-main {
   display: flex;
   flex: 1;

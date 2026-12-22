@@ -30,7 +30,7 @@
 .kd-work-band .kd-button {
   flex: none;
 }
-@container (max-width: 860px) {
+@media (max-width: 959px) {
   .kd-work-band {
     padding-inline: var(--space-4);
   }

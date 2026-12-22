@@ -24,5 +24,11 @@ Move with J and K, and press ↵ or click to open the item in Azure DevOps.
 
 ## When it can't be read
 
-MoonVane reads your work every 5 minutes. When a read fails, the last items stay and a strip above them says why.
-Press **Try again** (⌘R), or **Sign in again** when Azure DevOps no longer takes your sign-in.
+MoonVane reads your work every 5 minutes and keeps the last read on your computer. When a read fails, the last items
+stay, also after a restart, and a band above them says why and when they were read:
+
+- **You are offline.** MoonVane tries again by itself. Press **Try again** (⌘R) to do it now.
+- **Azure DevOps answered with an error.** The band says when the next try is. **Try again** (⌘R) doesn't wait for it.
+- **Your Azure DevOps sign-in has run out.** Press **Sign in** (⌘,) and sign in again under Accounts.
+
+When only one organization fails, the band names it and the others are up to date. Signing out removes the kept items.

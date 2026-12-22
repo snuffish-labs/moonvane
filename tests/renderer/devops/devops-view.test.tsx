@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import type { Work, WorkItemRow } from "@moonvane/azure-devops/protocol";
+import type { Work, WorkItemRow, WorkTrouble } from "@moonvane/azure-devops/protocol";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { DevOpsView } from "../../../src/renderer/devops/DevOpsView.js";
@@ -25,15 +25,21 @@ const item = (id: number, days: number, over: Partial<WorkItemRow> = {}): WorkIt
   ...over,
 });
 
-const read = (items: WorkItemRow[], over: Partial<Extract<Work, { state: "synced" }>> = {}): Work => ({
-  state: "synced",
-  at: new Date(NOW - 60_000).toISOString(),
-  items,
-  failures: [],
-  error: null,
-  signInRefused: false,
-  ...over,
-});
+const read = (
+  items: WorkItemRow[],
+  over: Partial<WorkTrouble & Pick<Extract<Work, { state: "synced" }>, "failures">> = {},
+): Work =>
+  ({
+    state: "synced",
+    at: new Date(NOW - 60_000).toISOString(),
+    items,
+    failures: [],
+    error: null,
+    signInRefused: false,
+    offline: false,
+    next: null,
+    ...over,
+  }) as Work;
 
 function show(work: Work) {
   const onReadNow = vi.fn();
@@ -98,7 +104,13 @@ it("says each state of its own: reading, nothing yours, no sign-in", () => {
 });
 
 it("says why nothing could be read, and tries again on its button and key", () => {
-  const { onReadNow } = show({ state: "failed", error: "Azure DevOps answered 503.", signInRefused: false });
+  const { onReadNow } = show({
+    state: "failed",
+    error: "Azure DevOps answered 503.",
+    signInRefused: false,
+    offline: false,
+    next: null,
+  });
   expect(screen.getByText(/nothing was read before\. Azure DevOps answered 503\./)).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: /^Try again/ }));
   press();
@@ -106,7 +118,13 @@ it("says why nothing could be read, and tries again on its button and key", () =
 });
 
 it("asks for a new sign-in when Azure DevOps refused this one", () => {
-  const { onSignIn } = show({ state: "failed", error: "Azure DevOps refused the sign-in", signInRefused: true });
+  const { onSignIn } = show({
+    state: "failed",
+    error: "Azure DevOps refused the sign-in",
+    signInRefused: true,
+    offline: false,
+    next: null,
+  });
   expect(screen.queryByRole("button", { name: /^Try again/ })).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: /^Sign in again/ }));
   expect(onSignIn).toHaveBeenCalledExactlyOnceWith();
@@ -114,10 +132,10 @@ it("asks for a new sign-in when Azure DevOps refused this one", () => {
 
 it("keeps the last items under why a later read failed", () => {
   show(read([item(1, 1)], { error: "Azure DevOps answered 503." }));
-  expect(screen.getByRole("alert").textContent).toContain("Azure DevOps answered 503.");
+  expect(screen.getByRole("status").textContent).toContain("Azure DevOps answered with an error (503).");
   expect(screen.getByText("read 1m ago")).toBeTruthy();
   expect(screen.getByRole("link", { name: "Item 1" })).toBeTruthy();
   cleanup();
   show(read([item(1, 1)], { failures: [{ organization: "club", error: "503", partial: false }] }));
-  expect(screen.getByRole("alert").textContent).toContain("Couldn't read club");
+  expect(screen.getByRole("status").textContent).toContain("club couldn't be read.");
 });

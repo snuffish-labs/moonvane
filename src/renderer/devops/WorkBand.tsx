@@ -6,7 +6,10 @@ import { WifiOff } from "lucide-react";
 import type { ReactNode } from "react";
 import { Button } from "../../ui/components/Button.js";
 import { StatusRing } from "../../ui/components/StatusRing.js";
+import { isMac, modKey } from "../keys.js";
 import "./work-band.css";
+
+const mac = isMac();
 
 type Synced = Extract<Work, { state: "synced" }>;
 
@@ -47,24 +50,17 @@ function Band({
   );
 }
 
-export function WorkBand(props: {
-  work: Synced;
-  now: number;
-  /** The chip of the key that reads again, which the view answers to. */
-  retryKey: string;
-  onRetry: () => void;
-  onSignIn: () => void;
-}) {
-  const { work, now, retryKey, onRetry, onSignIn } = props;
+export function WorkBand(props: { work: Synced; now: number; onRetry: () => void; onSignIn: () => void }) {
+  const { work, now, onRetry, onSignIn } = props;
   const read = `This is what was read ${when(work.at, now)}.`;
   const retry = (
-    <Button variant="secondary" kbd={retryKey} onClick={onRetry}>
+    <Button variant="secondary" kbd={modKey(mac, "R")} onClick={onRetry}>
       Try again
     </Button>
   );
   if (work.signInRefused) {
     const signIn = (
-      <Button variant="primary" onClick={onSignIn}>
+      <Button variant="primary" kbd={modKey(mac, ",")} onClick={() => onSignIn()}>
         Sign in
       </Button>
     );
@@ -90,8 +86,16 @@ export function WorkBand(props: {
     );
   }
   return work.failures.map((f) => (
-    <Band key={f.organization} tone="error" title={`${f.organization} couldn't be read.`} action={retry}>
-      Its items are from an earlier read. {headOf(f.error)}
+    <Band
+      key={f.organization}
+      tone="error"
+      title={
+        f.partial ? `Some of your items in ${f.organization} are left out.` : `${f.organization} couldn't be read.`
+      }
+      action={retry}
+    >
+      {!f.partial && "Its items are from an earlier read, or missing. "}
+      {headOf(f.error)}
     </Band>
   ));
 }

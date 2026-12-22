@@ -194,6 +194,8 @@ describe.each([
         failures: [{ organization: "club", error: "Azure DevOps answered 503.", partial: false }],
         error: null,
         signInRefused: false,
+        offline: false,
+        next: null,
       },
       diffs: [],
     };

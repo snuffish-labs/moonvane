@@ -10,6 +10,7 @@ import { modKey } from "../keys.js";
 import { type Column, GroupedList, ListGroup, ListRow } from "../list/ListGroup.js";
 import { ageOf } from "../window/sessions.js";
 import { groupWork, headline, sprintOf } from "./groups.js";
+import { WorkBand } from "./WorkBand.js";
 import "./devops.css";
 
 const mac = navigator.userAgent.includes("Macintosh");
@@ -80,33 +81,6 @@ function Fix({ refused, onReadNow, onSignIn }: Actions & { refused: boolean }) {
       Try again
     </Button>
   );
-}
-
-/** Why the latest read failed, or an organization in it, over the items read before. */
-function ReadErrors({ work, ...actions }: Actions & { work: Extract<Work, { state: "synced" }> }) {
-  const errors = work.error
-    ? [
-        {
-          what: "Couldn't read your work again, so this is from before.",
-          error: work.error,
-          refused: work.signInRefused,
-        },
-      ]
-    : work.failures.map((f) => ({
-        what: f.partial
-          ? `Left out some of your items in ${f.organization}.`
-          : `Couldn't read ${f.organization}, so its items are from before or missing.`,
-        error: f.error,
-        refused: false,
-      }));
-  return errors.map(({ what, error, refused }) => (
-    <div key={what} className="kd-work-error" role="alert">
-      <p>
-        <strong>{what}</strong> {error}
-      </p>
-      <Fix refused={refused} {...actions} />
-    </div>
-  ));
 }
 
 /** The rows' places while the first read is on its way; nothing moves. */
@@ -209,7 +183,7 @@ export function DevOpsView(props: Actions & { work: Work; now: number }) {
           My work{work.state === "synced" && `, ${work.items.length}`}
         </button>
       </div>
-      {work.state === "synced" && <ReadErrors work={work} onReadNow={onReadNow} onSignIn={onSignIn} />}
+      {work.state === "synced" && <WorkBand work={work} now={now} onRetry={onReadNow} onSignIn={onSignIn} />}
       <div className="kd-work-main" role="tabpanel" aria-label="My work">
         <Body work={work} now={now} onReadNow={onReadNow} onSignIn={onSignIn} />
       </div>
