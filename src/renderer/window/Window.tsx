@@ -1,6 +1,6 @@
 import { type DragEvent, type ReactNode, useEffect, useRef, useState } from "react";
-import type { VimKeys } from "../../main/settings/key-map.js";
 import type { WindowControlAction } from "../../shared/ipc.js";
+import type { VimKeys } from "../../shared/key-map.js";
 import type { VimSettings } from "../../shared/settings.js";
 import { Button } from "../../ui/components/Button.js";
 import { EmptyPicture } from "../../ui/components/EmptyState.js";

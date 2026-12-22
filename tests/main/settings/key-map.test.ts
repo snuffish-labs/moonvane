@@ -2,8 +2,9 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { DEFAULT_KEY_MAP, readKeyMap, rebind, watchKeyMap } from "../../../src/main/settings/key-map.js";
+import { readKeyMap, rebind, watchKeyMap } from "../../../src/main/settings/key-map.js";
 import { shortcutGroups } from "../../../src/renderer/keys.js";
+import { DEFAULT_KEY_MAP } from "../../../src/shared/key-map.js";
 
 const file = (content?: string) => {
   const f = join(mkdtempSync(join(tmpdir(), "kladler-keys-")), "keys.json");

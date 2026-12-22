@@ -1,7 +1,7 @@
 // Drawing marks on an image with the pointer: Send feedback's screenshot and a pasted image in the message box.
 
 import { type MouseEvent, type PointerEvent, type RefObject, useRef, useState } from "react";
-import { MAX_POINTS, type Mark, type Point } from "../../main/feedback/feedback.js";
+import { MAX_POINTS, type Mark, type Point } from "../../shared/marks.js";
 import { arrowHead } from "./draw.js";
 // Ink's strokes are styled there, with the rest of the marks.
 import "./feedback.css";

@@ -4,15 +4,7 @@
 import { watch } from "node:fs";
 import { basename, dirname } from "node:path";
 import { isObject, readJsonFile, writeJsonAtomic } from "@moonvane/core/json-file";
-import type { VimSettings } from "../../shared/settings.js";
-
-/** The keys a key map rebinds: each is `Space` or one character, as `KeyboardEvent.key` gives it. */
-export type KeyMap = { leader: string; hints: string; command: string };
-
-/** What the main window's Vim-style keys read: Settings › Vim's settings and the key map. */
-export type VimKeys = VimSettings & { keys: KeyMap };
-
-export const DEFAULT_KEY_MAP: KeyMap = { leader: "Space", hints: "f", command: ":" };
+import { DEFAULT_KEY_MAP, KEY_ROWS, type KeyMap, type KeyRow } from "../../shared/key-map.js";
 
 /** What each key map entry starts, as the file's errors and Settings › Vim name it. */
 const NAMES: Record<keyof KeyMap, string> = { leader: "the leader", hints: "hints", command: "the command line" };
@@ -84,10 +76,6 @@ export async function readKeyMap(file: string): Promise<KeyMap> {
   if (!isObject(data)) throw new Error(`${file} is not an object`);
   return keyMapOf(data, DEFAULT_KEY_MAP, `${file}: `);
 }
-
-/** Settings › Vim's rows that rebind a key, by the entry each changes. */
-export const KEY_ROWS = { leaderKey: "leader", hintKey: "hints", commandKey: "command" } as const;
-export type KeyRow = keyof typeof KEY_ROWS;
 
 /** `map` with the row's key bound to `key`, as Settings › Vim's Change sends it; throws when something holds it. */
 export function rebind(map: KeyMap, row: KeyRow, key: unknown): KeyMap {

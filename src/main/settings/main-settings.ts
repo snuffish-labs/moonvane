@@ -8,6 +8,7 @@ import type { InboxPull } from "@moonvane/azure-devops/protocol";
 import { recentFolders } from "@moonvane/core/history";
 import type { StoredSession } from "@moonvane/core/protocol";
 import type { Project, SettingsSnapshot } from "../../shared/ipc.js";
+import { DEFAULT_KEY_MAP, KEY_ROWS, type KeyMap, type VimKeys } from "../../shared/key-map.js";
 import {
   archiveChange,
   changeOf,
@@ -31,16 +32,7 @@ import {
   writeClaudeDefault,
 } from "./claude-settings.js";
 import { editorLink } from "./editor.js";
-import {
-  DEFAULT_KEY_MAP,
-  KEY_ROWS,
-  type KeyMap,
-  readKeyMap,
-  rebind,
-  type VimKeys,
-  watchKeyMap,
-  writeKeyMap,
-} from "./key-map.js";
+import { readKeyMap, rebind, watchKeyMap, writeKeyMap } from "./key-map.js";
 import { setAutostart } from "./login-item.js";
 
 /** Maximum length accepted for a Settings search query from the palette. */
