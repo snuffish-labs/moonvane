@@ -63,6 +63,11 @@ export async function statesOf(base: string, project: string, auth: string, get:
   return states;
 }
 
+/** One of your items, open or finished. */
+export type AnyWorkItem = Omit<WorkItemRow, "category"> & { category: StateCategory | "finished" };
+
+const isOpen = (item: AnyWorkItem): item is WorkItemRow => item.category !== "finished";
+
 /** Looks up what a state means in a project, reading its states again, once, for one it lacks: a team may add some. */
 export function categories(
   organization: string,
@@ -88,15 +93,20 @@ export function categories(
   };
 }
 
-/** Your open items in one organization, and why some of them are left out, if any are. */
-async function organizationWork(
+/**
+ * Your items in one organization that `query` finds, finished ones too, and why some of them are left out, if any are.
+ * `precise` reads the times in the query to the second; without it Azure DevOps reads only their day.
+ */
+async function organizationItems(
   organization: string,
+  { query, precise }: { query: string; precise: boolean },
   auth: string,
   get: typeof fetch,
   known: Map<string, Promise<States>>,
-): Promise<{ rows: WorkItemRow[]; unlisted: string | null }> {
+): Promise<{ rows: AnyWorkItem[]; unlisted: string | null }> {
   const base = `https://dev.azure.com/${encodeURIComponent(organization)}`;
-  const answer = await postJson(`${base}/_apis/wit/wiql?$top=${MOST}&${API}`, { query: MINE }, auth, get);
+  const exact = precise ? "&timePrecision=true" : "";
+  const answer = await postJson(`${base}/_apis/wit/wiql?$top=${MOST}${exact}&${API}`, { query }, auth, get);
   if (!isObject(answer) || !Array.isArray(answer.workItems)) throw new Error("Azure DevOps sent no work items");
   const ids = answer.workItems.filter(isObject).map((w) => w.id);
   const items: Json[] = [];
@@ -106,7 +116,7 @@ async function organizationWork(
   }
   const categoryOf = categories(organization, base, auth, get, known);
   let unlisted: string | null = null;
-  const rows: WorkItemRow[] = [];
+  const rows: AnyWorkItem[] = [];
   for (const item of items) {
     const fields = isObject(item.fields) ? item.fields : {};
     if (typeof item.id !== "number") throw new Error("Azure DevOps sent a work item without a number");
@@ -118,7 +128,6 @@ async function organizationWork(
       unlisted = `${project} no longer has the state ${state} for a ${type}, which #${item.id} is in`;
       continue;
     }
-    if (category === "finished") continue;
     rows.push({
       organization,
       project,
@@ -135,6 +144,48 @@ async function organizationWork(
   return { rows, unlisted };
 }
 
+/** What `read` finds in each organization, the item changed last first; `answered` says whether any could be read. */
+async function fromEach(
+  organizations: readonly string[],
+  read: (organization: string) => Promise<{ rows: AnyWorkItem[]; unlisted: string | null }>,
+): Promise<{ items: AnyWorkItem[]; failures: SyncFailure[]; answered: boolean }> {
+  const items: AnyWorkItem[] = [];
+  const failures: SyncFailure[] = [];
+  let answered = false;
+  for (const organization of organizations) {
+    try {
+      const { rows, unlisted } = await read(organization);
+      items.push(...rows);
+      answered = true;
+      if (unlisted) failures.push({ organization, error: unlisted, partial: true });
+    } catch (err) {
+      failures.push({ organization, error: err instanceof Error ? err.message : String(err), partial: false });
+    }
+  }
+  items.sort((a, b) => b.changed.localeCompare(a.changed));
+  return { items, failures, answered };
+}
+
+/**
+ * Your items changed at `since` or later, finished ones too but not those that were cut, in every organization; one that fails is named, and it
+ * rejects when all of them do.
+ */
+export async function readChanged(
+  since: Date,
+  organizations: readonly string[],
+  auth: string,
+  get: typeof fetch,
+  known: Map<string, Promise<States>>,
+): Promise<{ items: AnyWorkItem[]; failures: SyncFailure[] }> {
+  const query = `SELECT [System.Id] FROM WorkItems WHERE [System.AssignedTo] = @Me
+  AND [System.State] <> 'Removed' AND [System.ChangedDate] >= '${since.toISOString()}' ORDER BY [System.ChangedDate] DESC`;
+  const { items, failures, answered } = await fromEach(organizations, (organization) =>
+    organizationItems(organization, { query, precise: true }, auth, get, known),
+  );
+  if (!answered && failures[0]) throw new Error(failures[0].error);
+  return { items, failures };
+}
+
 /**
  * Your open work items, in every organization; one that fails is named and the rest still come. `answered` says whether
  * any could be read. `known` keeps each project's states between reads, since they are half a megabyte and seldom
@@ -146,19 +197,8 @@ export async function readWork(
   get: typeof fetch,
   known: Map<string, Promise<States>>,
 ): Promise<{ items: WorkItemRow[]; failures: SyncFailure[]; answered: boolean }> {
-  const items: WorkItemRow[] = [];
-  const failures: SyncFailure[] = [];
-  let answered = false;
-  for (const organization of organizations) {
-    try {
-      const { rows, unlisted } = await organizationWork(organization, auth, get, known);
-      items.push(...rows);
-      answered = true;
-      if (unlisted) failures.push({ organization, error: unlisted, partial: true });
-    } catch (err) {
-      failures.push({ organization, error: err instanceof Error ? err.message : String(err), partial: false });
-    }
-  }
-  items.sort((a, b) => b.changed.localeCompare(a.changed));
-  return { items, failures, answered };
+  const { items, ...rest } = await fromEach(organizations, (organization) =>
+    organizationItems(organization, { query: MINE, precise: false }, auth, get, known),
+  );
+  return { items: items.filter(isOpen), ...rest };
 }

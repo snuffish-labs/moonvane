@@ -4,11 +4,13 @@ import type {
   Definitions,
   Discussions,
   Inbox,
+  ItemHistory,
   NewComment,
   PullIteration,
   PullThread,
   PushRead,
   SprintFound,
+  StandUp,
   ThreadSuggestion,
   Work,
   WorkItemDetails,
@@ -43,11 +45,15 @@ export type BridgeData = {
   builds?: Builds;
   /** The discussions that concern you; signed out without them. */
   discussions?: Discussions;
+  /** What Claude writes for the stand-up; refused without it. */
+  standUp?: StandUp;
   /** The followed team's sprint; no team without it. */
   sprint?: SprintFound;
   sprintLooks?: Settings["sprintLooks"];
   /** Work items as their pages show them, by number. */
   items?: Record<number, WorkItemDetails>;
+  /** Who changed what in some of them. */
+  histories?: Record<number, ItemHistory>;
   /** What Claude found of the criteria of some of them, an hour or so ago. */
   checks?: Record<number, CriteriaCheck>;
   /** Reviewers' new comments on your own pull requests; none without it. */
@@ -340,6 +346,7 @@ export function installBridge(data: BridgeData): void {
         return () => {};
       },
       readNow: refused,
+      standUp: async () => data.standUp ?? refused(),
     },
     builds: {
       onChange: (fn) => {
@@ -362,6 +369,7 @@ export function installBridge(data: BridgeData): void {
       },
       read: async ({ id }) => data.items?.[id] ?? refused(),
       check: refused,
+      history: async ({ id }) => data.histories?.[id] ?? refused(),
       organizations: async () => ["shop"],
       picture: refused,
       start: async () => ({ folder: null, discussions: true }),

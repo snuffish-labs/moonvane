@@ -180,6 +180,8 @@ walkthrough, the chapters), ending with `?`, which opens this list.
 | Esc | Leave the work item for what it was opened from |
 | C | Have Claude check a work item's acceptance criteria against its pull request |
 | D | Show or hide a work item's details, in a narrow window |
+| H | Show or hide a work item's history, on its page |
+| U | Write your stand-up, in My work |
 | L / H | Show an item's tasks under it, or close them, in Sprint |
 | B | Show the sprint as a board, or as items, in Sprint |
 | H / L | Go to the column on the left or right, on the board |

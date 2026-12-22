@@ -5,6 +5,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   realpathSync,
   renameSync,
@@ -2558,6 +2559,82 @@ describe("your discussions", () => {
     d.readDiscussionsNow();
     expect(d.discussionsState()).toEqual({ state: "syncing" });
     await vi.waitFor(() => expect(child.discussions).toHaveLength(2));
+  });
+});
+
+describe("your stand-up", () => {
+  const MONDAY = new Date(2026, 11, 21, 10);
+  const types = { value: [{ name: "Task", states: [{ name: "Done", category: "Completed" }] }] };
+  const fields = {
+    "System.TeamProject": "Payments",
+    "System.WorkItemType": "Task",
+    "System.Title": "Retry",
+    "System.State": "Done",
+    "System.IterationPath": "Payments",
+    "System.ChangedDate": "2026-12-18T12:00:00Z",
+  };
+  /** Azure DevOps with `ids` as your items that changed. */
+  const changed = (ids: number[]) =>
+    (async (input, init) => {
+      const url = String(input);
+      if (url.includes("/wiql?")) return Response.json({ workItems: ids.map((id) => ({ id })) });
+      if (url.includes("/workitemtypes?")) return Response.json(types);
+      if (url.includes("/workitemsbatch?")) return Response.json({ value: ids.map((id) => ({ id, fields })) });
+      return devOpsFetch(input, init);
+    }) as typeof fetch;
+
+  it("is written by Claude in an empty folder, without the repositories it may never read", async () => {
+    const hidden = { ...yourPull(8), repositoryId: "r2", title: "Hidden" };
+    const reading = { readCode: false, neverRead: { "shop/r2": "shop / Payments / secret" } };
+    const { d, hosts } = await syncedWith([yourPull(7), hidden, pull(9)], changed([9012]), reading);
+    const sessionsSince = vi.fn(async () => [{ title: "Stop retries", folder: "shop-api" }]);
+    const writing = d.standUp(MONDAY, sessionsSince);
+    await vi.waitFor(() => expect(hosts[0]?.child.sent).toHaveLength(1));
+    const [{ cwd, prompt }] = (hosts[0]?.child.sent ?? []) as [{ cwd: string; prompt: string }];
+    expect(readdirSync(cwd)).toEqual([]);
+    expect(prompt).toContain('Task #9012 "Retry": Done (finished)');
+    expect(prompt).toContain("!7 ");
+    expect(prompt).toContain("Stop retries");
+    // Neither the opted-out repository's nor a teammate's.
+    expect(prompt).not.toContain("Hidden");
+    expect(prompt).not.toContain("!9 ");
+    const text = { did: "Finished the retry.", next: "The review.", inTheWay: "Nothing." };
+    hosts[0]?.child.reply({ type: "done", result: "", structuredOutput: text });
+    const since = new Date(2026, 11, 18, 9);
+    expect(await writing).toEqual({ since: since.toISOString(), text, gaps: [] });
+    expect(sessionsSince).toHaveBeenCalledWith(since);
+    expect(existsSync(cwd)).toBe(false);
+  });
+
+  it("says which pull requests are missing", async () => {
+    const { d, child } = await syncedWith([], changed([]));
+    child.reply({
+      ...synced([]),
+      failures: [{ organization: "club", error: "Azure DevOps answered 503.", partial: false }],
+    });
+    await vi.waitFor(async () =>
+      expect((await d.standUp(MONDAY, async () => [])).gaps).toEqual([
+        "The pull requests of club are left out: Azure DevOps answered 503.",
+      ]),
+    );
+  });
+
+  it("isn't written from the items of whom the Azure CLI was signed in as before", async () => {
+    let id = "me";
+    const as = (async (input, init) =>
+      String(input).includes("/profiles/me")
+        ? Response.json({ id, displayName: "Sam", emailAddress: "sam@shop.example", publicAlias: "sam" })
+        : changed([])(input, init)) as typeof fetch;
+    const { d, hosts } = await syncedWith([yourPull(7)], as);
+    id = "someone-else";
+    await expect(d.standUp(MONDAY, async () => [])).rejects.toThrow("signed in to Azure DevOps as someone else");
+    expect(hosts).toEqual([]);
+  });
+
+  it("doesn't ask Claude when nothing of yours is there", async () => {
+    const { d, hosts } = await syncedWith([pull(9)], changed([]));
+    expect(await d.standUp(MONDAY, async () => [])).toMatchObject({ text: null });
+    expect(hosts).toEqual([]);
   });
 });
 

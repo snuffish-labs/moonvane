@@ -1,5 +1,11 @@
 // @vitest-environment jsdom
-import type { CriteriaCheck, NearItem, WorkItemDetails } from "@moonvane/azure-devops/protocol";
+import type {
+  CriteriaCheck,
+  ItemChange,
+  ItemHistory,
+  NearItem,
+  WorkItemDetails,
+} from "@moonvane/azure-devops/protocol";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { WorkItemPage } from "../../../src/renderer/devops/item/WorkItemPage.js";
@@ -105,6 +111,7 @@ function show(
     organizations: vi.fn(),
     comment: vi.fn(),
     check: vi.fn((_: unknown, __: unknown) => new Promise<CriteriaCheck>(() => {})),
+    history: vi.fn((_: unknown, __: number | null) => new Promise<ItemHistory>(() => {})),
     picture: () => Promise.reject(new Error("none")),
   };
   render(
@@ -142,6 +149,7 @@ describe("the work item page", () => {
       "Part of",
       "Code",
       "Attachments, 1",
+      "History",
     ]);
     const criteria = screen.getByRole("list", { name: "Acceptance criteria" });
     expect(
@@ -179,6 +187,7 @@ describe("the work item page", () => {
       "Discussion",
       "Details",
       "Part of",
+      "History",
     ]);
     expect(screen.getByRole("complementary").textContent).toContain("SprintNot in one");
   });
@@ -201,6 +210,7 @@ describe("the work item page", () => {
       "Discussion",
       "Details",
       "Part of",
+      "History",
     ]);
     expect(screen.getByRole("complementary").textContent).toContain("Severity2 - High");
   });
@@ -441,5 +451,118 @@ describe("Claude's check of the criteria", () => {
       expect(screen.queryByRole("button", { name: /^Check/ })).toBeNull();
       cleanup();
     }
+  });
+});
+
+describe("the item's history", () => {
+  const change = (id: number, over: Partial<ItemChange> = {}): ItemChange => ({
+    ...{ id, at: "2026-12-21T09:41:00Z", by: { name: "Anna L." }, fields: [], links: [] },
+    ...over,
+  });
+  const became = (field: string, before: string | null, after: string | null) => ({ field, before, after });
+  const shown = () => screen.getByRole("region", { name: "History" });
+  const rows = () =>
+    within(shown())
+      .getAllByRole("listitem")
+      .map((li) => li.textContent?.replace(/^.*?\d\d[:.]\d\d(?: [AP]M)?(?:AL|S)/, ""));
+  async function opened(...pages: ItemHistory[]) {
+    const { items } = loaded(full);
+    await screen.findByText("Try the card again.");
+    expect(items.history).not.toHaveBeenCalled();
+    for (const page of pages) items.history.mockResolvedValueOnce(page);
+    fireEvent.keyDown(document.body, { key: "h" });
+    await vi.waitFor(() => expect(within(shown()).queryByRole("status")).toBeNull());
+    return items;
+  }
+
+  it("is read when H asks for it, says what each change did, and H closes it", async () => {
+    const text = "<div>Tried three times.</div><div>One mail<br>per order.</div>";
+    await opened({
+      before: null,
+      changes: [
+        change(6, {
+          links: [
+            { kind: "pull", name: "1493" },
+            { kind: "file", name: "codes.xlsx", removed: true },
+          ],
+        }),
+        change(5, {
+          links: [
+            { kind: "task", name: "9106" },
+            { kind: "task", name: "9107" },
+          ],
+        }),
+        change(4, {
+          by: { name: "Sam", you: true },
+          fields: [became("state", "New", "Active"), became("assigned to", null, "Sam")],
+          commented: true,
+        }),
+        change(3, {
+          fields: [became("description", text, text.replace("mail", "email")), became("remaining work", "4", "1")],
+        }),
+        change(2, {
+          fields: [became("iteration path", "Pay\\Sprint 52", "Pay\\Sprint 51"), became("tags", "a", null)],
+        }),
+        change(1, { created: true }),
+      ],
+    });
+    expect(within(shown()).getByRole("heading").textContent).toBe("History, 6 changes");
+    expect(rows()).toEqual([
+      "Anna L. linked !1493and removed codes.xlsx",
+      "Anna L. added the tasks #9106, #9107",
+      "You moved it from New to Activeand took itand commented",
+      "Anna L. changed the descriptionOne mailOne emailand changed the remaining work4 h1 h",
+      "Anna L. moved it from Sprint 52 to Sprint 51and cleared the tagsa",
+      "Anna L. created it",
+    ]);
+    expect(shown().querySelector("del")?.textContent).toBe("One mail");
+    fireEvent.keyDown(document.body, { key: "h" });
+    expect(screen.queryByRole("region", { name: "History" })).toBeNull();
+  });
+
+  it("says who has it now, and takes only what Azure DevOps keeps as HTML for HTML", async () => {
+    const sam = { name: "Sam", you: true as const };
+    await opened({
+      before: null,
+      changes: [
+        change(5, { fields: [became("assigned to", "Jonas B.", null)] }),
+        change(4, { by: sam, fields: [became("assigned to", "Jonas B.", "Sam")] }),
+        change(3, { by: sam, fields: [became("assigned to", "Sam", null)] }),
+        change(2, { fields: [became("title", "<img> has no text", "<img> has text")] }),
+        change(1, { fields: [became("description", "One<br>\nTwo", "One<br>\nThree")] }),
+      ],
+    });
+    expect(rows()).toEqual([
+      "Anna L. took Jonas B. off it",
+      "You took it from Jonas B.",
+      "You gave it up",
+      "Anna L. changed the title<img> has no text<img> has text",
+      "Anna L. changed the descriptionTwoThree",
+    ]);
+  });
+
+  it("shows ten, then the rest it read, then reads older ones", async () => {
+    const saves = (from: number, to: number) =>
+      Array.from({ length: from - to + 1 }, (_, i) => change(from - i, { commented: true }));
+    const items = await opened({ changes: saves(24, 11), before: 10 }, { changes: saves(10, 1), before: null });
+    expect(within(shown()).getByRole("heading").textContent).toBe("History");
+    expect(rows()).toHaveLength(10);
+    fireEvent.click(screen.getByRole("button", { name: "Show older changes" }));
+    expect(rows()).toHaveLength(14);
+    expect(items.history).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole("button", { name: "Show older changes" }));
+    await vi.waitFor(() => expect(rows()).toHaveLength(24));
+    expect(items.history).toHaveBeenLastCalledWith(expect.objectContaining(KEY), 10);
+    expect(screen.queryByRole("button", { name: /older/ })).toBeNull();
+  });
+
+  it("says why it couldn't be read, and tries again", async () => {
+    const { items } = loaded(full);
+    items.history.mockRejectedValueOnce(new Error("answered 503"));
+    fireEvent.click(await screen.findByRole("button", { name: /^Show what changed/ }));
+    expect((await screen.findByRole("alert")).textContent).toContain("answered 503");
+    items.history.mockResolvedValueOnce({ changes: [change(1, { created: true })], before: null });
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await vi.waitFor(() => expect(rows()).toEqual(["Anna L. created it"]));
   });
 });

@@ -83,6 +83,7 @@ sending to the page, which listens with `on`.
 | `work:get` | ask | `work.onChange(fn, onError)` | Your open work items in Azure DevOps, once. |
 | `work:changed` | push | `work.onChange(fn, onError)` | Them again after each read, or why it failed. |
 | `work:read` | ask | `work.readNow()` | Reads them now, unless a read is on its way. |
+| `work:stand-up` | ask | `work.standUp()` | Your stand-up since the last workday, written by Claude; its text is null when nothing is there. |
 | `discussions:get` | ask | `discussions.onChange(fn, onError)` | The discussions on work items that concern you, once. |
 | `discussions:changed` | push | `discussions.onChange(fn, onError)` | Them again after each read, or why it failed. |
 | `discussions:read` | ask | `discussions.readNow()` | Reads them now, unless a read is on its way. |
@@ -92,6 +93,7 @@ sending to the page, which listens with `on`.
 | `item:known` | ask | `items.known(item)` | One work item as last read, maybe before this launch, and when; or null. |
 | `item:read` | ask | `items.read(item)` | One work item with its discussion, tasks, code and attachments, read now. |
 | `item:check` | ask | `items.check(item, ask)` | Has Claude hold an opened item's criteria against an open pull request it links, and gives what it found of each. The same asked again joins the one that runs. |
+| `item:history` | ask | `items.history(item, before)` | The last 200 or so saves of an item, newest first, each with who changed what; with `before`, the 200 before that one. |
 | `item:organizations` | ask | `items.organizations()` | The organizations the sign-in reaches, where the palette looks for an item by its number. |
 | `search:find` | ask | `search.find(search)` | The items of the project of the team you follow, newest or last moved first: the open ones, or done ones too, or every item with the words in its title or number. The first 200, and the numbers of the rest. Null until you follow a team; when the sign-in is refused, why. The next one ends the one before. |
 | `search:more` | ask | `search.more(project, ids)` | The items with these numbers, at most 200. |

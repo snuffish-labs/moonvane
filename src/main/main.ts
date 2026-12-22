@@ -11,6 +11,7 @@ import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import {
   AzureDevOps,
+  beforeOf,
   criteriaToCheck,
   moreOf,
   type PullSession,
@@ -191,6 +192,7 @@ const PULLS_COMMENTS_CHANGED = "pulls:comments-changed";
 const WORK_GET = "work:get";
 const WORK_CHANGED = "work:changed";
 const WORK_READ = "work:read";
+const WORK_STAND_UP = "work:stand-up";
 
 /** The discussions that concern you (src/shared/ipc.ts's DiscussionsBridge; written in src/preload/preload.cts too). */
 const DISCUSSIONS_GET = "discussions:get";
@@ -206,6 +208,7 @@ const BUILDS_CHANGED = "builds:changed";
 const ITEM_KNOWN = "item:known";
 const ITEM_READ = "item:read";
 const ITEM_CHECK = "item:check";
+const ITEM_HISTORY = "item:history";
 const ITEM_ORGANIZATIONS = "item:organizations";
 const ITEM_PICTURE = "item:picture";
 const ITEM_COMMENT = "item:comment";
@@ -1214,6 +1217,7 @@ app.whenReady().then(async () => {
     serveSprint({ handle, devOps, settings: settingsStore });
     handle(WORK_GET, () => devOps.workState());
     handle(WORK_READ, () => devOps.readWorkNow());
+    handle(WORK_STAND_UP, () => devOps.standUp(new Date(), sessionsApi.workedInSince));
     ipcMain.handle(DISCUSSIONS_GET, (e) => {
       if (!isPage(e) && !fromPanel(e)) throw new Error(`${DISCUSSIONS_GET} is only for MoonVane's page`);
       return devOps.discussionsState();
@@ -1230,6 +1234,7 @@ app.whenReady().then(async () => {
       const { pull, criteria } = criteriaToCheck(check);
       return devOps.checkCriteria(workItemKeyOf(check), pull, criteria);
     });
+    handle(ITEM_HISTORY, (item) => devOps.history(workItemKeyOf(item), beforeOf(item)));
     handle(ITEM_ORGANIZATIONS, () => devOps.organizations());
     handle(SEARCH_FIND, (search) => devOps.findItems(searchOf(search)));
     handle(SEARCH_MORE, (more) => devOps.moreItems(moreOf(more)));

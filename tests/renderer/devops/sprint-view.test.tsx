@@ -161,6 +161,7 @@ async function show(...answers: (SprintRead | Error)[]) {
     organizations: vi.fn(),
     comment: vi.fn(),
     check: vi.fn(),
+    history: vi.fn(),
   };
   const view = (work: Work) => (
     <View
@@ -168,6 +169,7 @@ async function show(...answers: (SprintRead | Error)[]) {
       discussions={{ state: "syncing" }}
       onSetAside={() => {}}
       now={NOW}
+      onStandUp={vi.fn()}
       items={items}
       claude={claude}
       search={{ find: vi.fn(), more: vi.fn() }}

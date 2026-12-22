@@ -10,7 +10,16 @@ import type {
   WorkItemPerson,
 } from "@moonvane/azure-devops/protocol";
 import { GitBranch, GitPullRequest, Paperclip } from "lucide-react";
-import { type ReactNode, type RefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  type ReactNode,
+  type RefObject,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import type { ItemsBridge } from "../../../shared/ipc.js";
 import { Button } from "../../../ui/components/Button.js";
 import { Kbd } from "../../../ui/components/Kbd.js";
@@ -26,6 +35,7 @@ import { TypeIcon } from "../TypeIcon.js";
 import { when } from "../WorkBand.js";
 import { agoSince } from "../when.js";
 import { StartButton, useClaude, useStart } from "../with-claude.js";
+import { History } from "./History.js";
 import { type Drafting, Reply } from "./Reply.js";
 import { listOf, ReadPicture, RichText, wordsOf } from "./RichText.js";
 import { type Checked, foundOf, useCheck } from "./use-check.js";
@@ -338,7 +348,11 @@ function Sessions({ item }: { item: WorkItemKey }) {
   );
 }
 
-function Details({ item, onOpen }: { item: WorkItemDetails; onOpen: (item: OpenItem) => void }) {
+/** Whether the item's history shows, and the button that shows or hides it. */
+type Shown = { history: boolean; onHistory: () => void };
+
+function Details(props: { item: WorkItemDetails; keyed: boolean; onOpen: (item: OpenItem) => void } & Shown) {
+  const { item, onOpen } = props;
   const { related, branches, pulls, morePulls, attachments } = item;
   const [, ...sprint] = item.sprint.split("\\");
   const facts: [string, string | null][] = [
@@ -405,6 +419,16 @@ function Details({ item, onOpen }: { item: WorkItemDetails; onOpen: (item: OpenI
           ))}
         </Section>
       )}
+      <Section title="History">
+        <Button
+          variant="secondary"
+          {...(props.keyed && { kbd: "H" })}
+          aria-expanded={props.history}
+          onClick={props.onHistory}
+        >
+          {props.history ? "Hide what changed" : "Show what changed"}
+        </Button>
+      </Section>
     </>
   );
 }
@@ -427,6 +451,8 @@ function Body(props: {
   keyed: boolean;
   onOpen: (item: OpenItem) => void;
   reply: ReactNode;
+  /** What stands over the item's own text. */
+  children: ReactNode;
 }) {
   const { item, checked, now, onOpen } = props;
   const { related } = item;
@@ -436,6 +462,7 @@ function Body(props: {
   return (
     <>
       <div className="kd-item-column">
+        {props.children}
         <Standing {...{ item, checked, now }} keyed={props.keyed} />
         {item.description && (
           <Section title={`Description by ${item.createdBy.you ? "you" : item.createdBy.name}`}>
@@ -482,19 +509,21 @@ export function isOurs(e: KeyboardEvent, page: HTMLElement | null): boolean {
 }
 
 /** The item's strips and all under its head. `main` is what scrolls, for a page that takes the focus and the keys. */
-function ItemBody(props: {
-  shown: ReturnType<typeof useItem>;
-  id: WorkItemKey;
-  items: ItemsBridge;
-  now: number;
-  onOpen: (item: OpenItem) => void;
-  details: boolean;
-  onDetails: () => void;
-  main?: RefObject<HTMLDivElement | null>;
-  /** Where you write to the team, on a page that takes the keys. */
-  reply?: ReactNode;
-}) {
-  const { shown, items, details, onDetails, main } = props;
+function ItemBody(
+  props: {
+    shown: ReturnType<typeof useItem>;
+    id: WorkItemKey;
+    items: ItemsBridge;
+    now: number;
+    onOpen: (item: OpenItem) => void;
+    details: boolean;
+    onDetails: () => void;
+    main?: RefObject<HTMLDivElement | null>;
+    /** Where you write to the team, on a page that takes the keys. */
+    reply?: ReactNode;
+  } & Shown,
+) {
+  const { shown, items, details, onDetails, main, history, onHistory } = props;
   const { item, at, error, again } = shown;
   const { organization, id } = props.id;
   const readPicture = useCallback((src: string) => items.picture(organization, src), [items, organization]);
@@ -539,14 +568,24 @@ function ItemBody(props: {
                   {...{ item, checked: shown.checked, now: props.now, keyed: main !== undefined }}
                   onOpen={props.onOpen}
                   reply={props.reply}
-                />
+                >
+                  {history && (
+                    <History
+                      // A save since then belongs in it.
+                      key={item.rev}
+                      {...{ item, items, now: props.now, keyed: main !== undefined }}
+                      person={(person) => <Person person={person} />}
+                      onClose={onHistory}
+                    />
+                  )}
+                </Body>
               </>
             )}
           </div>
           {item && (
             <aside className="kd-item-rail" aria-label="Details" data-open={details}>
               <StartButton item={item} />
-              <Details item={item} onOpen={props.onOpen} />
+              <Details {...{ item, history, onHistory, keyed: main !== undefined }} onOpen={props.onOpen} />
             </aside>
           )}
         </div>
@@ -588,17 +627,21 @@ export function WorkItemPage(props: {
   const shown = useItem(props.item, items);
   const { item, again, checked } = shown;
   const [details, setDetails] = useState(false);
+  const [history, setHistory] = useState(false);
+  const onHistory = () => setHistory((shown) => !shown);
   const start = useStart();
   const root = useRef<HTMLElement>(null);
   const main = useRef<HTMLDivElement>(null);
   const field = useRef<HTMLTextAreaElement>(null);
   useEffect(() => main.current?.focus(), []);
-  // On the window: a button that goes away once pressed, such as Try again, leaves the focus nowhere.
-  useEffect(() => {
+  // On the window: a button that goes away once pressed, such as Try again, leaves the focus nowhere. Before the paint,
+  // so that a key answers as soon as its button shows.
+  useLayoutEffect(() => {
     const keys = {
       Escape: onBack,
       c: () => checked?.ask?.(),
       d: () => setDetails((shown) => !shown),
+      h: onHistory,
       s: () => start(props.item),
       r: () => field.current?.focus(),
     };
@@ -637,7 +680,7 @@ export function WorkItemPage(props: {
         </div>
       )}
       <ItemBody
-        {...{ shown, items, now, onOpen, details, main }}
+        {...{ shown, items, now, onOpen, details, main, history, onHistory }}
         id={props.item}
         onDetails={() => setDetails(!details)}
         reply={
@@ -663,6 +706,10 @@ export function WorkItemPage(props: {
             reply
           </span>
         )}
+        <span>
+          <Kbd keys="H" />
+          history
+        </span>
         <span>
           <Kbd keys="Esc" />
           back
@@ -691,6 +738,8 @@ export function WorkItemBeside(props: {
   const { items, now, onOpen } = props;
   const shown = useItem(props.item, items, SETTLE_MS, props.listRead);
   const [details, setDetails] = useState(false);
+  const [history, setHistory] = useState(false);
+  const onHistory = () => setHistory((shown) => !shown);
   return (
     <section
       className="kd-item"
@@ -705,7 +754,11 @@ export function WorkItemBeside(props: {
           Open
         </Button>
       </header>
-      <ItemBody {...{ shown, items, now, onOpen, details }} id={props.item} onDetails={() => setDetails(!details)} />
+      <ItemBody
+        {...{ shown, items, now, onOpen, details, history, onHistory }}
+        id={props.item}
+        onDetails={() => setDetails(!details)}
+      />
     </section>
   );
 }

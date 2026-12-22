@@ -515,6 +515,11 @@ with the time it was read, and without network goes on showing it. The copy name
 so does signing in as someone else. A sign-in that has run out keeps it. When Azure DevOps sends `Retry-After`
 (`retry-after.ts`), no read starts on a timer before that time, for pull requests or work items.
 
+**Stand-up.** `AzureDevOps.standUp` (`stand-up.ts`) reads the items of yours that changed since 09:00 on the last
+working day, adds your open items, your pull requests and the titles of the sessions you worked in, and has Claude write
+three short parts from them in the read-only host, without any tool (`noTools`): the titles are other people's words, and
+what it writes is pasted in a chat. What couldn't be read is said below the stand-up. A pull request in a repository that Claude may not read is left out, and with nothing to tell Claude isn't asked.
+
 **Failed builds.** `builds.ts`, in the same process and on its own timer, finds the builds you asked for that failed in the
 last 14 days. It keeps one while it is the latest of its pipeline on a branch that is your own: one you made that isn't
 the repository's main branch, or the one behind your open pull request. A build asked for later that passes takes it away, whoever ran it; a cancelled one doesn't. With each comes the
@@ -523,6 +528,10 @@ time the build ran. Without the Build (Read) scope there are none, and the read 
 `build-causes.ts` in main has Claude say why each failed, one build at a time and kept while MoonVane runs, from that log
 alone: it gets no tools, as anyone who can push to the branch can write to its log. Settings › Accounts' *Code in PRs and
 branches* and *Per-repo opt out* keep a log from it, and the build still shows.
+
+**Item history.** `history.ts` in main reads an item's updates only when its page asks for them: the last 200 or so, and
+200 before those each time after. Fields that Azure DevOps keeps for itself are left out, and so is an update with
+nothing else in it. The window puts them in words (`change-words.ts`). None of it is kept on disk.
 
 **Acceptance criteria.** When you ask, `criteria.ts` in main has Claude hold an opened item's criteria against an open
 pull request it links, in MoonVane's clone at the branch's last commit and with tools that only read. Azure DevOps is

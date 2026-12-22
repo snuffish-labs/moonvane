@@ -94,6 +94,7 @@ function View(props: {
     organizations: vi.fn(),
     comment: vi.fn(),
     check: vi.fn(),
+    history: vi.fn(),
   };
   return (
     <DevOpsView
@@ -114,6 +115,7 @@ function View(props: {
       }}
       claude={{ sessions: [], onStart: () => {}, onSession: () => {} }}
       onWords={() => {}}
+      onStandUp={never}
       onError={() => {}}
       onSignIn={vi.fn()}
     />

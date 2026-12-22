@@ -428,6 +428,11 @@ describe("preload pullKey unpacking", () => {
       channel: "item:check",
       args: [{ organization: "shop", id: 1, pull: 7, criteria: ["One email"] }],
     });
+    void env.bridge.items.history({ organization: "shop", id: 1 }, 200);
+    expect(env.invokeCalls.at(-1)).toEqual({
+      channel: "item:history",
+      args: [{ organization: "shop", id: 1, before: 200 }],
+    });
     void env.bridge.items.organizations();
     expect(env.invokeCalls.at(-1)).toEqual({ channel: "item:organizations", args: [] });
     void env.bridge.items.start({ organization: "shop", project: "Payments", repositoryId: "r1" });
@@ -435,6 +440,8 @@ describe("preload pullKey unpacking", () => {
       channel: "item:start",
       args: [{ organization: "shop", project: "Payments", repositoryId: "r1" }],
     });
+    void env.bridge.work.standUp();
+    expect(env.invokeCalls.at(-1)).toEqual({ channel: "work:stand-up", args: [] });
     void env.bridge.search.find({ words: "refund", order: "created", done: false });
     expect(env.invokeCalls.at(-1)).toEqual({
       channel: "search:find",

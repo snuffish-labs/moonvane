@@ -1,7 +1,7 @@
 // DevOps (⇧⌘D, plan DO2): your open work items in Azure DevOps, by what they need from you (board my-work). A row opens
 // the item's page, whose reply is all that writes to Azure DevOps.
 
-import type { Discussion, Discussions, Team, Work, WorkItemRow } from "@moonvane/azure-devops/protocol";
+import type { Discussion, Discussions, StandUp, Team, Work, WorkItemRow } from "@moonvane/azure-devops/protocol";
 import { type ReactNode, type RefObject, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { ItemsBridge, SearchBridge, SprintBridge } from "../../shared/ipc.js";
 import type { Settings, SprintLook } from "../../shared/settings.js";
@@ -17,6 +17,7 @@ import type { Drafting } from "./item/Reply.js";
 import { type OpenItem, WorkItemBeside, WorkItemPage } from "./item/WorkItemPage.js";
 import { type DevOpsAt, type DevOpsTab, threadKey } from "./place.js";
 import { Reading } from "./Reading.js";
+import { StandUpSheet } from "./StandUpSheet.js";
 import { AllItems, allWords, readOf } from "./search/AllItems.js";
 import { useSearch } from "./search/useSearch.js";
 import { sprintKey } from "./sprint/SprintNav.js";
@@ -59,12 +60,24 @@ function readWhen(read: Read, now: number): string | null {
   return `${read.error ? "read" : "synced"} ${agoSince(read.at, now)}`;
 }
 
-function Head({ work, read, now }: { work: Work; read: Read; now: number }) {
+function Head(props: {
+  work: Work;
+  read: Read;
+  now: number;
+  /** Null where U doesn't write your stand-up. */
+  onStandUp: (() => void) | null;
+}) {
+  const { work, read, now, onStandUp } = props;
   const last = work.state === "synced" ? work.items[0] : undefined;
   return (
     <header className="kd-work-head">
       <h1 className="kd-work-title">DevOps</h1>
       <span className="kd-work-read">{readWhen(read, now)}</span>
+      {onStandUp && (
+        <Button variant="secondary" kbd="U" onClick={onStandUp}>
+          Stand-up
+        </Button>
+      )}
       {last && (
         <a
           className="kd-button"
@@ -264,6 +277,26 @@ function Foot({ on }: { on: Keys }) {
       ))}
     </footer>
   );
+}
+
+/** The stand-up over My work: what opens it, null when there is no work to write it from, its key, and its sheet. */
+function useStandUp(shown: DevOpsTab, work: Work, write: () => Promise<StandUp>) {
+  const [open, setOpen] = useState(false);
+  const can = shown === "work" && work.state === "synced";
+  const onKey = useCallback(
+    (e: KeyboardEvent) => {
+      if (!can || e.key !== "u" || e.metaKey || e.ctrlKey || e.altKey) return false;
+      e.preventDefault();
+      setOpen(true);
+      return true;
+    },
+    [can],
+  );
+  return {
+    onOpen: can ? () => setOpen(true) : null,
+    onKey,
+    sheet: open && <StandUpSheet write={write} mac={mac} onClose={() => setOpen(false)} />,
+  };
 }
 
 const TAB_NAMES: Record<DevOpsTab, string> = {
@@ -478,6 +511,8 @@ export function DevOpsView(
     /** Not now to a discussion that waits, or that taken back. */
     onSetAside: (thread: Discussion, aside: boolean) => void;
     now: number;
+    /** Asks Claude for your stand-up. */
+    onStandUp: () => Promise<StandUp>;
     sprint: SprintBridge;
     search: SearchBridge;
     /** The words of the tab that shows; null for My work, and as the view goes. */
@@ -492,9 +527,23 @@ export function DevOpsView(
     onAt: (change: (was: DevOpsAt) => DevOpsAt) => void;
   },
 ) {
-  const { onSetAside } = props;
-  const { work, discussions, now, onReadNow, onSignIn, sprint, onWords, onError, items, open, onOpen, at, onAt } =
-    props;
+  const {
+    work,
+    discussions,
+    now,
+    onStandUp,
+    onReadNow,
+    onSignIn,
+    sprint,
+    onWords,
+    onError,
+    items,
+    open,
+    onOpen,
+    at,
+    onAt,
+    onSetAside,
+  } = props;
   const { tab, thread } = at;
   const setTab = useCallback((to: DevOpsTab) => onAt((was) => ({ ...was, tab: to })), [onAt]);
   const [picked, onPick] = useState<string | null>(null);
@@ -509,11 +558,16 @@ export function DevOpsView(
   const crumb = useWords(words, onWords);
 
   const view = useRef<HTMLElement>(null);
+  const standUp = useStandUp(shown, work, onStandUp);
+  const { onKey: standUpKey } = standUp;
   const ownKey = useCallback(
-    (e: KeyboardEvent) =>
-      shown === "sprint" &&
-      (sprintKey(e, state, goTo) || (view.current !== null && (viewKey(e, view.current) || modeKey(e, view.current)))),
-    [shown, state, goTo],
+    (e: KeyboardEvent) => {
+      if (shown !== "sprint") return standUpKey(e);
+      return (
+        sprintKey(e, state, goTo) || (view.current !== null && (viewKey(e, view.current) || modeKey(e, view.current)))
+      );
+    },
+    [shown, state, goTo, standUpKey],
   );
   useViewKeys(view, { readable, item, tab, onTab: setTab, readNow, ownKey });
   useRowFocus(view, tab, item);
@@ -564,7 +618,7 @@ export function DevOpsView(
           onSettings={() => onSignIn()}
         />
       ) : (
-        <Head work={work} read={synced} now={now} />
+        <Head work={work} read={synced} now={now} onStandUp={standUp.onOpen} />
       )}
       <Tabs work={work} discussions={discussions} shown={shown} onTab={setTab} />
       {read && <SprintBand state={read} now={now} onRetry={readNow} onSignIn={() => onSignIn()} />}
@@ -615,6 +669,7 @@ export function DevOpsView(
           )}
         </div>
       </Claude>
+      {standUp.sheet}
       {readable && <Foot on={footOf(shown, state, look)} />}
     </section>
   );

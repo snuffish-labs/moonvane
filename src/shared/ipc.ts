@@ -12,6 +12,7 @@ import type {
   FoundItem,
   Inbox,
   InboxRepo,
+  ItemHistory,
   KnownItem,
   KnownSprint,
   MergeAsk,
@@ -32,6 +33,7 @@ import type {
   Sent,
   SetAside,
   SprintRead,
+  StandUp,
   Team,
   TeamChoices,
   ThreadSuggestion,
@@ -487,6 +489,8 @@ export type SprintBridge = {
 
 /** Your open work items for the main window (plan DO2); main answers only MoonVane's page. */
 export type WorkBridge = {
+  /** Asks Claude for your stand-up since the last working day (plan DO20); rejects with why it couldn't be written. */
+  standUp(): Promise<StandUp>;
   /** Calls `fn` with them now and after each read, `onError` if main can't be asked; returns an unsubscribe. */
   onChange(fn: (work: Work) => void, onError: (err: Error) => void): () => void;
   /** Reads them now, unless a read is on its way; `onChange` gives the answer. */
@@ -517,6 +521,8 @@ export type ItemsBridge = {
   read(item: WorkItemKey): Promise<WorkItemDetails>;
   /** Has Claude hold the criteria, by their words, against an open pull request the item links; rejects with why not. */
   check(item: WorkItemKey, ask: { pull: number; criteria: string[] }): Promise<CriteriaCheck>;
+  /** The item's last changes, or those `before` the first one that is known. */
+  history(item: WorkItemKey, before: number | null): Promise<ItemHistory>;
   /** A picture in an item's text as a data URL; rejects for one that isn't an attachment in its organization. */
   picture(organization: string, src: string): Promise<string>;
   /** The organizations the sign-in reaches, where an item with a number may be. */
