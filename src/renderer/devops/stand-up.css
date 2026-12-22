@@ -1,0 +1,44 @@
+/* The stand-up (board stand-up): three short parts to read, edit and copy. */
+.kd-stand-up-body:focus {
+  outline: none;
+}
+.kd-stand-up-body p {
+  margin: 0;
+  font-size: var(--text-base);
+  line-height: var(--leading-base);
+}
+.kd-stand-up-body .kd-stand-up-from {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--fg-2);
+  font-size: var(--text-xs);
+}
+.kd-stand-up-part {
+  display: flex;
+  flex-direction: column;
+  align-self: stretch;
+  gap: var(--space-1);
+}
+.kd-stand-up-part h3 {
+  margin: 0;
+  font: 600 var(--text-xs) / var(--leading-xs) var(--font-mono);
+  letter-spacing: var(--tracking-caps);
+  text-transform: uppercase;
+}
+.kd-stand-up-foot {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border-top: var(--rule) solid var(--line);
+}
+.kd-stand-up-foot > p {
+  flex: 1;
+}
+.kd-stand-up .kd-stand-up-error {
+  margin: 0;
+  color: var(--error);
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+}

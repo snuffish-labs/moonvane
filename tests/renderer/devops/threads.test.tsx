@@ -115,6 +115,7 @@ function View(props: {
       }}
       claude={{ sessions: [], onStart: () => {}, onSession: () => {} }}
       onWords={() => {}}
+      onStandUp={never}
       onError={() => {}}
       onSignIn={vi.fn()}
     />

@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { readWork } from "../src/work.js";
+import { readChanged, readWork } from "../src/work.js";
 
 const type = (name: string, states: Record<string, string>) => ({
   name,
@@ -23,7 +23,11 @@ function azure(items: Item[]) {
   const get = (async (url: string, init: RequestInit) => {
     asked.push(url);
     if (!url.startsWith("https://dev.azure.com/shop/")) return new Response("", { status: 503 });
-    if (url.includes("/wiql?")) return Response.json({ workItems: items.map(([id]) => ({ id })) });
+    if (url.includes("/wiql?")) {
+      const cut = String(init.body).includes("[System.State] <> 'Removed'");
+      const found = items.filter((i) => !cut || i[3] !== "Removed");
+      return Response.json({ workItems: found.map(([id]) => ({ id })) });
+    }
     const project = /shop\/(\w+)\/_apis\/wit\/workitemtypes/.exec(url)?.[1];
     if (project) return Response.json({ value: TYPES[project] });
     const { ids } = JSON.parse(String(init.body)) as { ids: number[] };
@@ -98,4 +102,22 @@ it("reads a project's states again for one it doesn't know, and leaves out only 
   const { items, failures } = await readWork(["shop"], "Basic x", get, known);
   expect(items.map((i) => i.id)).toEqual([2]);
   expect(failures).toMatchObject([{ organization: "shop", partial: true, error: expect.stringContaining("Blocked") }]);
+});
+
+it("reads what changed since a time, finished items too but none that were cut, and fails only when no organization answers", async () => {
+  const { get, asked } = azure([
+    [1, "Basic", "Issue", "Doing"],
+    [2, "Basic", "Issue", "Done"],
+    [3, "Basic", "Issue", "Removed"],
+  ]);
+  const since = new Date("2026-12-18T08:00:00Z");
+  const { items, failures } = await readChanged(since, ["down", "shop"], "Basic x", get, new Map());
+  expect(items.map((i) => [i.id, i.category])).toEqual([
+    [2, "finished"],
+    [1, "inProgress"],
+  ]);
+  expect(failures).toMatchObject([{ organization: "down" }]);
+  // Without it Azure DevOps refuses a time of day.
+  expect(asked.find((url) => url.includes("/shop/_apis/wit/wiql?"))).toContain("timePrecision=true");
+  await expect(readChanged(since, ["down"], "Basic x", get, new Map())).rejects.toThrow("503");
 });

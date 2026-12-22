@@ -402,6 +402,15 @@ export type Inbox =
       offline?: boolean;
     };
 
+/** A stand-up as Claude wrote it (plan DO20): what you did, what you do today and what is in the way. */
+export type StandUpText = { did: string; next: string; inTheWay: string };
+
+/**
+ * `since`: ISO, 09:00 on the last working day. `text` is null when nothing of yours is there to write about. `gaps`: a
+ * sentence for each thing Claude didn't get, with why.
+ */
+export type StandUp = { since: string; text: StandUpText | null; gaps: string[] };
+
 /** An item of a project, yours or not, open or done (plan DO9). */
 export type FoundItem = NearItem & {
   project: string;

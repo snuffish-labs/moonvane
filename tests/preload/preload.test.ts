@@ -440,6 +440,8 @@ describe("preload pullKey unpacking", () => {
       channel: "item:start",
       args: [{ organization: "shop", project: "Payments", repositoryId: "r1" }],
     });
+    void env.bridge.work.standUp();
+    expect(env.invokeCalls.at(-1)).toEqual({ channel: "work:stand-up", args: [] });
     void env.bridge.search.find({ words: "refund", order: "created", done: false });
     expect(env.invokeCalls.at(-1)).toEqual({
       channel: "search:find",

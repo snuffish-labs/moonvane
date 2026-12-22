@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import type { InboxPull } from "@moonvane/azure-devops/protocol";
 import type { StoredSession } from "@moonvane/core/protocol";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -187,7 +187,7 @@ function createHarness(
   };
 
   let portSeq = 0;
-  serveSessions<FakePort, FakeEvent, FakeEvent>({
+  const api = serveSessions<FakePort, FakeEvent, FakeEvent>({
     ipcMain: {
       on(channel, listener) {
         onHandlers.set(channel, listener);
@@ -276,6 +276,7 @@ function createHarness(
   };
 
   return {
+    api,
     inbox,
     reopenReview,
     home,
@@ -459,6 +460,9 @@ describe("serveSessions IPC handlers", () => {
     });
     const h = createHarness({ history: [past("a", join(tree, "r1-pr-7")), past("b", tree)] });
     expect(await h.invoke("folders:recent")).toMatchObject([{ path: tree }]);
+    // Nor is it work of yours for a stand-up, which takes only what you worked in since then.
+    expect(await h.api.workedInSince(new Date(1000))).toEqual([{ title: "Past work", folder: basename(tree) }]);
+    expect(await h.api.workedInSince(new Date(1001))).toEqual([]);
   });
 
   it("caches claude:default-model for 60s and falls back to null on errors", async () => {

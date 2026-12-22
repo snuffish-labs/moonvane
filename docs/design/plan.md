@@ -1188,7 +1188,7 @@ With Claude:
 - **DO19.** Break a story into tasks with Claude
   ([#1138](https://github.com/snuffish-labs/moonvane/issues/1138)).
 
-- **DO20.** Write a stand-up summary
+- ✓ **DO20.** Write a stand-up summary
   ([#1139](https://github.com/snuffish-labs/moonvane/issues/1139)).
 
 - **DO21.** Point out my tasks that nobody has touched
