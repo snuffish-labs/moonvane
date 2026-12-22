@@ -143,7 +143,13 @@ pull request's worktree. The session keeps the pull request it is for. With Sett
 repository there is none, and turning it off stops the ones that run. Their worktrees stay when the pull request leaves
 the inbox, until the session is archived.
 
-After each sync `Sessions.noteEnds` asks `AzureDevOps.endOf` about every review whose pull request the inbox no longer
+**Your own pull request's session.** `pulls.own` asks for the one session that works on it
+([decision 0054](decisions/0054-your-own-pull-request-is-one-session.md)). `Sessions.own` gives it or starts it as
+`Sessions.review` does, but as an ordinary session, in the fix worktree `AzureDevOps.own` checks out. A session already in
+that folder becomes the pull request's. The window draws the pull request over the session's chat (`OwnPull`), and a fix is
+a message to the session.
+
+**A review's life.** After each sync `Sessions.noteEnds` asks `AzureDevOps.endOf` about every review whose pull request the inbox no longer
 has: completed, abandoned, or open and no longer asking you. A sync that couldn't read the organization, or only your
 teams, doesn't count, and neither does an answer that failed; the next sync asks again. The window archives an ended
 review once Claude is idle, since only it knows of drafts: one with drafts that never went out stays until you discard them
@@ -166,7 +172,7 @@ sync; one Claude couldn't read says so. A conversation History brings back is on
 
 **Bringing sessions back.** `WorkspaceStore` (`src/workspace-store.ts`) keeps the open sessions in `open-sessions.json`:
 folder, Claude Code session, mode, model, a name the user gave, whether it is marked done, whether it is read-only and
-the pull request it reviews, with the commit it knows and a push you haven't opened. The file is replaced in
+the pull request it reviews or works on, with the commit it knows and a push you haven't opened. The file is replaced in
 one rename on every change, one write at a time, until `freezeForQuit` freezes persistence at quit before `stopAll`
 stops every session. At launch `WorkspaceStore.restore` starts every saved session in one batch (`Sessions.bringBack`),
 applies the saved workspace layout and writes the file at most once so intermediate single-row layouts never overwrite
@@ -513,8 +519,8 @@ detached worktree at the commit the inbox saw; worktrees of pull requests that l
 clone and its worktrees by absolute path, so at launch, before the first sync, `repairCheckouts` links them again in
 case the profile folder moved, as the rename to MoonVane did ([decision 0038](decisions/0038-rename-to-moonvane.md)).
 
-Your own pull request also gets a worktree on a local branch named for its source branch, where Fix in a session
-starts a session ([decision 0023](decisions/0023-fixes-on-your-own-pr.md)). The clone has no remote, so nothing there
+Your own pull request also gets a worktree on a local branch named for its source branch, where its session
+works ([decision 0023](decisions/0023-fixes-on-your-own-pr.md)). The clone has no remote, so nothing there
 can push by itself. Push is the only way out: main fetches the branch again, refuses when Azure DevOps has commits the
 fix branch lacks (Bring them in merges them first, undoing a conflict), and pushes without force.
 

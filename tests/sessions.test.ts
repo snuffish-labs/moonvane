@@ -484,6 +484,7 @@ describe("Sessions", () => {
         done: false,
         readOnly: false,
         pull: null,
+        own: null,
         head: null,
         push: null,
       },
@@ -573,6 +574,7 @@ describe("Sessions", () => {
         done: false,
         readOnly: false,
         pull: null,
+        own: null,
         head: null,
         push: null,
       },
@@ -697,6 +699,7 @@ describe("Sessions", () => {
       done: false,
       readOnly: false,
       pull: null,
+      own: null,
       head: null,
       push: null,
     }));
@@ -750,6 +753,7 @@ describe("Sessions", () => {
       done: false,
       readOnly: false,
       pull: null,
+      own: null,
       head: null,
       push: null,
     }));
@@ -799,6 +803,7 @@ describe("starting from a handoff", () => {
       tokens: 612_000,
       tests: null,
       pull: null,
+      own: null,
       head: null,
       push: null,
     };

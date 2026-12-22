@@ -373,10 +373,10 @@ export class SessionClient {
     this.outbox.push({ msg, thread: this.thread });
   }
 
-  /** Sends a user chat message, queuing locally if a turn is currently running. */
-  sendChat(text: string, images: ImageInput[] = []): void {
+  /** Sends a user chat message, queuing locally if a turn is currently running, or about to when `behind` one sent. */
+  sendChat(text: string, images: ImageInput[] = [], behind = false): void {
     this.clearError();
-    if (this.running) {
+    if (this.running || behind) {
       this.snap = {
         ...this.snap,
         queue: [...this.snap.queue, { id: newLocalId("q"), text, images }],

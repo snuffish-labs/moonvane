@@ -452,11 +452,11 @@ export type PullsBridge = {
     path: string,
   ): Promise<Definitions>;
   /**
-   * Your own pull request's source branch checked out for a fix session (plan M6, YP3; decision 0023): a worktree of
-   * MoonVane's clone on a local branch, with no remote. Resolves with its folder; rejects for a pull request that isn't
-   * yours.
+   * Opening your own pull request: the id of the session that works on it (decision 0054), a new one or the one it has,
+   * which may still be starting. It runs in a worktree of MoonVane's clone on a local branch, with no remote. Null when
+   * Settings has Claude read no code in the repository; rejects for a pull request that isn't yours.
    */
-  fix(pull: Pick<Pull, "organization" | "repositoryId" | "id">): Promise<string>;
+  own(pull: Pick<Pull, "organization" | "repositoryId" | "id">): Promise<string | null>;
   /**
    * Start review of a teammate's pull request: the id of its read-only session (decision 0050), a new one or the one it
    * has, which may still be starting. Null when Settings has Claude read no code in the repository.

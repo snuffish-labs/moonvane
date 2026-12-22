@@ -27,7 +27,6 @@ import {
   syncedPulls,
   yourPulls,
 } from "../src/main-pulls.js";
-import { KnownFolders } from "../src/shell.js";
 
 type Role = "page" | "panel" | "settings" | "other";
 type FakeEvent = {
@@ -146,7 +145,6 @@ describe("servePulls IPC handlers", () => {
     const root = tempDir("kladler-main-pulls-");
     const checkoutDir = join(root, "fix-checkout");
     mkdirSync(checkoutDir, { recursive: true });
-    const knownFolders = new KnownFolders(() => []);
 
     const devOps = {
       state: vi.fn<() => Inbox>(() => ({ state: "signed-out" })),
@@ -164,7 +162,7 @@ describe("servePulls IPC handlers", () => {
       suggest: vi.fn(async () => []),
       bringIn: vi.fn(async () => ({ merged: true })),
       reply: vi.fn(async () => {}),
-      fix: vi.fn(async () => checkoutDir),
+      own: vi.fn<() => { cwd: string } | null>(() => ({ cwd: checkoutDir })),
       review: vi.fn<() => { cwd: string } | null>(() => ({ cwd: checkoutDir })),
       iterations: vi.fn(async () => []),
       readPush: vi.fn(async () => ({ summary: "ok", threads: [] })),
@@ -175,6 +173,7 @@ describe("servePulls IPC handlers", () => {
     const repoCheckouts = vi.fn(() => ({ "contoso/repo-1": checkoutDir }));
     const openExternal = vi.fn(async () => {});
     const startReview = vi.fn(() => "7");
+    const startOwn = vi.fn(() => "8");
     const reviewSent = vi.fn();
 
     servePulls<FakeEvent>({
@@ -189,8 +188,8 @@ describe("servePulls IPC handlers", () => {
       fromPage: (e) => e.role === "page",
       fromPanel: (e) => e.role === "panel",
       devOps: real ?? (devOps as never),
-      knownFolders,
       startReview,
+      startOwn,
       reviewSent,
       repoFileLink,
       repoCheckouts,
@@ -211,9 +210,9 @@ describe("servePulls IPC handlers", () => {
     return {
       root,
       checkoutDir,
-      knownFolders,
       devOps,
       startReview,
+      startOwn,
       reviewSent,
       repoFileLink,
       repoCheckouts,
@@ -236,12 +235,20 @@ describe("servePulls IPC handlers", () => {
     expect(h.invoke("pulls:review", VALID_PULL_KEY)).toBe("7");
     expect(h.devOps.review).toHaveBeenCalledWith(VALID_PULL_KEY);
     expect(h.startReview).toHaveBeenCalledWith({ cwd: h.checkoutDir });
-    // The page can't start a session that writes there: main never handed it the folder.
-    expect(() => h.knownFolders.check(h.checkoutDir, h.root)).toThrow(/isn't a folder you picked/);
     h.startReview.mockClear();
     h.devOps.review.mockReturnValue(null);
     expect(h.invoke("pulls:review", VALID_PULL_KEY)).toBeNull();
     expect(h.startReview).not.toHaveBeenCalled();
+  });
+
+  it("shows the session of your own pull request, and none where Claude may read no code", () => {
+    const h = setupPulls();
+    expect(h.invoke("pulls:own", VALID_PULL_KEY)).toBe("8");
+    expect(h.devOps.own).toHaveBeenCalledWith(VALID_PULL_KEY);
+    expect(h.startOwn).toHaveBeenCalledExactlyOnceWith({ cwd: h.checkoutDir });
+    h.devOps.own.mockReturnValue(null);
+    expect(h.invoke("pulls:own", VALID_PULL_KEY)).toBeNull();
+    expect(h.startOwn).toHaveBeenCalledTimes(1);
   });
 
   it("tells the session its review was sent, once all of it went out", async () => {
@@ -255,7 +262,7 @@ describe("servePulls IPC handlers", () => {
     expect(h.reviewSent).toHaveBeenCalledExactlyOnceWith(VALID_PULL_KEY);
   });
 
-  it("validates payloads at the edge and hands pulls:fix checkout to KnownFolders", async () => {
+  it("validates payloads at the edge", async () => {
     const h = setupPulls();
 
     expect(h.invoke("pulls:get")).toEqual({ state: "signed-out" });
@@ -288,11 +295,6 @@ describe("servePulls IPC handlers", () => {
     await expect(
       h.invoke("pulls:post", { ...VALID_PULL_KEY, comments: [], settles: [], vote: "bogus" }),
     ).rejects.toThrow();
-
-    // pulls:fix hands its checkout directory to KnownFolders so session:start accepts it.
-    expect(() => h.knownFolders.check(h.checkoutDir, h.root)).toThrow();
-    expect(await h.invoke("pulls:fix", VALID_PULL_KEY)).toBe(h.checkoutDir);
-    expect(h.knownFolders.check(h.checkoutDir, h.root)).toBe(h.checkoutDir);
 
     // An avatar is only ever a name in Azure DevOps, never an address or a path.
     expect(await h.invoke("pulls:avatar", "contoso/aad.QW5h")).toBe("data:image/png;base64,AA==");

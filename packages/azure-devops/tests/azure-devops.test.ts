@@ -147,7 +147,6 @@ async function syncedWith(pulls: Pull[], fetcher?: typeof fetch, reading?: Readi
 const yoursOnly = (d: AzureDevOps, key: PullKey) => ({
   reply: () => d.reply(key, { thread: 1, text: "Done", resolve: false }),
   reReview: () => d.reReview(key, "Another look?"),
-  fix: () => d.fix(key),
   fixState: () => d.fixState(key),
   push: () => d.push(key),
   bringIn: () => d.bringIn(key),
@@ -440,6 +439,7 @@ describe("operations on one pull request", () => {
     await expect(d.suggest(keyOf(1))).rejects.toThrow(
       "!1 isn't yours: Claude suggests next steps on your own pull requests",
     );
+    expect(() => d.own(keyOf(1))).toThrow("!1 isn't yours: only your own pull requests are worked on here");
   });
 
   it("marks the files the read's worktree's .gitattributes call generated, and none before a read made it", async () => {
@@ -532,8 +532,10 @@ describe("operations on one pull request", () => {
 
   it("pushes a fix and syncs after it", async () => {
     const { dir } = origin();
-    const { d, child } = await syncedWith([yourPull(1)]);
-    const tree = await d.fix(keyOf(1));
+    const { d, child } = await syncedWith([yourPull(1)], devOpsFetch, { readCode: true, neverRead: {} });
+    const found = d.own(keyOf(1));
+    const tree = (await found?.checkout()) ?? "";
+    expect(found?.cwd).toBe(tree);
     writeFileSync(join(tree, "a.txt"), "two\n");
     git(tree, "commit", "--quiet", "-am", "fix");
     await d.push(keyOf(1));
@@ -727,9 +729,10 @@ describe("Claude's reads of a pull request", () => {
     await vi.waitFor(() => expect(trees.map((t) => existsSync(t))).toEqual([true, false]));
   });
 
-  it("gives none to review in while Settings has Claude read no code there", async () => {
-    const { d } = await syncedWith([pull(1)]);
+  it("gives none to work in while Settings has Claude read no code there", async () => {
+    const { d } = await syncedWith([pull(1), yourPull(2)]);
     expect(d.review(keyOf(1))).toBeNull();
+    expect(d.own(keyOf(2))).toBeNull();
   });
 
   it("refuses every read with code reading off or the repository opted out, and stops the first reads", async () => {

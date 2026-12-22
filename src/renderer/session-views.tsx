@@ -258,13 +258,23 @@ export class SessionViews {
     });
   }
 
+  /** Sends `text` to session `id` as `sendChat` does, or as its first message once it runs when it is starting. */
+  async sendWhenRunning(id: string, text: string): Promise<void> {
+    if (this.views.get(id)?.snap.info.state === "running") this.sendChat(id, text);
+    else await this.sendFirst(id, text);
+  }
+
   private sendFirsts(): void {
+    // The session says its turn runs only later, so a second message is told to wait for it.
+    const begun = new Set<string>();
     this.firsts = this.firsts.filter((first) => {
       const view = this.views.get(first.id);
       if (this.archived.has(first.id)) first.failed(new Error("The session was archived"));
       else if (view?.snap.info.state === "stopped") first.failed(new Error("The session isn't running"));
       else if (view?.snap.info.state === "running") {
-        view.session.send({ type: "send", text: first.text });
+        if (begun.has(first.id)) view.session.sendChat(first.text, [], true);
+        else view.session.send({ type: "send", text: first.text });
+        begun.add(first.id);
         first.sent();
       } else return true;
       return false;

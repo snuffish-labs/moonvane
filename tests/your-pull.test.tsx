@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import type { ComponentProps } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import "./setup-ui-sdk.js";
 import type {
@@ -101,14 +102,15 @@ const CHANGED: FileDiff = {
   ],
 };
 
-const open = (
+const view = (
   inbox: Inbox,
-  threads = vi.fn(() => Promise.resolve(THREADS)),
-  actions: Partial<YoursActions> = {},
-  diff = vi.fn(() => Promise.resolve([CHANGED])),
+  threads: () => Promise<PullThread[]>,
+  actions: Partial<YoursActions>,
+  diff: () => Promise<FileDiff[]>,
+  over: Partial<ComponentProps<typeof PullsView>> = {},
 ) => {
   const nope = () => Promise.reject(new Error("not part of this test"));
-  render(
+  return (
     <PullsView
       onReviewing={() => undefined}
       inbox={inbox}
@@ -131,14 +133,38 @@ const open = (
         bringIn: nope,
         askReReview: nope,
         suggest: () => Promise.resolve([]),
-        ringOf: () => null,
+        ringOf: () => "working",
         seen: () => Promise.resolve(),
         read: () => Promise.resolve(),
         onOpenSession: vi.fn(),
         ...actions,
       }}
-    />,
+      {...over}
+    />
   );
+};
+
+/** The inbox where `startReview` shows a pull request's session; `show` asks for one, as Needs you and the palette do. */
+const inSession = (startReview: ComponentProps<typeof PullsView>["startReview"] & object) => {
+  const draw = (asked: ComponentProps<typeof PullsView>["open"]) =>
+    view(
+      synced([pull()]),
+      async () => THREADS,
+      {},
+      async () => [CHANGED],
+      { startReview, open: asked },
+    );
+  const { rerender } = render(draw(null));
+  return { show: (asked: ComponentProps<typeof PullsView>["open"]) => rerender(draw(asked)) };
+};
+
+const open = (
+  inbox: Inbox,
+  threads = vi.fn(() => Promise.resolve(THREADS)),
+  actions: Partial<YoursActions> = {},
+  diff = vi.fn(() => Promise.resolve([CHANGED])),
+) => {
+  render(view(inbox, threads, actions, diff));
   // The preview's primary button, ↵: Work through comments or Start review, whichever the pull request gets.
   fireEvent.click(screen.getAllByRole("button", { name: /^(Work through comments|Start review)/ })[0] as HTMLElement);
   return threads;
@@ -287,6 +313,41 @@ describe("Your PR (plan M6, YP1)", () => {
     expect((await within(card).findByRole("alert")).textContent).toContain("not signed in to Azure DevOps");
     fireEvent.click(within(card).getByRole("button", { name: /Fix in a session/ }));
     expect(fix).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("its session (RS5)", () => {
+  it("opens there: Work through comments as its author, Start review as a reviewer, Needs you on the thread", async () => {
+    const startReview = vi.fn(async () => true);
+    const { show } = inSession(startReview);
+    fireEvent.click(screen.getByRole("button", { name: /^Work through comments/ }));
+    expect(startReview).toHaveBeenLastCalledWith(pull(), { asReviewer: false, thread: null });
+    fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+    expect(startReview).toHaveBeenLastCalledWith(pull(), { asReviewer: true, thread: null });
+    show({ key: "contoso/1507", thread: 5 });
+    expect(startReview).toHaveBeenLastCalledWith(pull(), { asReviewer: false, thread: 5 });
+    show({ key: "contoso/1507", thread: null });
+    expect(startReview).toHaveBeenLastCalledWith(pull(), { asReviewer: false, thread: null });
+    await act(async () => undefined);
+    expect(screen.queryByRole("region", { name: "Your PR !1507" })).toBeNull();
+  });
+
+  it("opens in the inbox's place, on the thread asked for, when it can have no session", async () => {
+    const { show } = inSession(async () => false);
+    show({ key: "contoso/1507", thread: 5 });
+    const card = await screen.findByRole("listitem", { name: "Anna L on README.md" });
+    expect(card.getAttribute("aria-current")).toBe("true");
+  });
+
+  it("offers the fix again once the session it went to is gone", async () => {
+    const fix = vi.fn(async () => "s1");
+    open(synced([pull({ id: 1509 })]), undefined, { fix, ringOf: () => null });
+    const card = await screen.findByRole("listitem", { name: "Jonas B on AdminTable.tsx:48" });
+    fireEvent.click(within(card).getByRole("button", { name: /Fix in a session/ }));
+    await act(async () => undefined);
+    fireEvent.click(within(card).getByRole("button", { name: /Fix in a session/ }));
+    expect(fix).toHaveBeenCalledTimes(2);
+    await act(async () => undefined);
   });
 });
 

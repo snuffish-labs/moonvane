@@ -191,15 +191,16 @@ describe("scopeOf", () => {
 });
 
 describe("viewName", () => {
-  it.each([
-    [null, undefined, false, "Home"],
-    [NEEDS_YOU, undefined, false, "Needs you"],
-    [PULLS, undefined, false, "Pull requests"],
-    [HISTORY, undefined, false, "History"],
-    ["1", session, false, "Session · Payments"],
-    ["1", session, true, "Review · Payments"],
-    ["7", undefined, false, "Session · 7"],
-  ])("names %s for feedback", (selected, shown, reviewing, name) => {
-    expect(viewName(selected, shown, reviewing)).toBe(name);
+  it.each<[string | null, SessionInfo | undefined, "Session" | "Review" | "Pull request", string]>([
+    [null, undefined, "Session", "Home"],
+    [NEEDS_YOU, undefined, "Session", "Needs you"],
+    [PULLS, undefined, "Session", "Pull requests"],
+    [HISTORY, undefined, "Session", "History"],
+    ["1", session, "Session", "Session · Payments"],
+    ["1", session, "Review", "Review · Payments"],
+    ["1", session, "Pull request", "Pull request · Payments"],
+    ["7", undefined, "Session", "Session · 7"],
+  ])("names %s for feedback", (selected, shown, tab, name) => {
+    expect(viewName(selected, shown, tab)).toBe(name);
   });
 });

@@ -7,7 +7,7 @@ import type { MoonVaneBridge } from "./ipc.js";
 
 const { ipcRenderer, webUtils } = electron;
 
-type PullKey = Parameters<MoonVaneBridge["pulls"]["fix"]>[0];
+type PullKey = Parameters<MoonVaneBridge["pulls"]["own"]>[0];
 
 const pullKey = ({ organization, repositoryId, id }: PullKey): PullKey => ({ organization, repositoryId, id });
 
@@ -171,7 +171,7 @@ const bridge: MoonVaneBridge = {
     read: (pull) => ipcRenderer.invoke("pulls:read", pullKey(pull)),
     readAgain: (pull) => ipcRenderer.invoke("pulls:read-again", pullKey(pull)),
     reply: (pull, reply) => ipcRenderer.invoke("pulls:reply", { ...pullKey(pull), ...reply }),
-    fix: (pull) => ipcRenderer.invoke("pulls:fix", pullKey(pull)),
+    own: (pull) => ipcRenderer.invoke("pulls:own", pullKey(pull)),
     review: (pull) => ipcRenderer.invoke("pulls:review", pullKey(pull)),
     threads: (pull) => ipcRenderer.invoke("pulls:threads", pullKey(pull)),
     avatar: (avatar) => ipcRenderer.invoke("pulls:avatar", avatar),

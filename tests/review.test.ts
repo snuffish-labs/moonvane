@@ -3,7 +3,8 @@ import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { Reviews } from "../src/review.js";
+import { hasStart, Reviews } from "../src/review.js";
+import type { SessionInfo } from "../src/sessions.js";
 
 const git = (cwd: string, ...args: string[]) =>
   execFileSync("git", ["-C", cwd, "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false", ...args], {
@@ -22,6 +23,15 @@ function repo(): string {
 const paths = (files: { path: string }[]) => files.map((f) => f.path);
 
 describe("Reviews", () => {
+  it("keeps the start of your own pull request's session once its branch is checked out, and none of a read-only one", () => {
+    const pull = { organization: "o", repositoryId: "r", id: 7, title: "t", repository: "web", source: "s" };
+    const s: SessionInfo = { id: "1", cwd: "/p", state: "starting", startedAt: 0 };
+    expect(hasStart(s)).toBe(true);
+    expect(hasStart({ ...s, own: pull })).toBe(false);
+    expect(hasStart({ ...s, own: pull, state: "running" })).toBe(true);
+    expect(hasStart({ ...s, readOnly: true, state: "running" })).toBe(false);
+  });
+
   it("shows the whole session from how the folder was when it started, not from the last commit", async () => {
     const cwd = repo();
     writeFileSync(join(cwd, "before.txt"), "the user's own work\n");

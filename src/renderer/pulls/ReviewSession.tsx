@@ -1,5 +1,5 @@
 import type { Inbox, InboxPull, PullEnd } from "@moonvane/azure-devops/protocol";
-import { type ComponentProps, useCallback, useEffect, useReducer, useRef } from "react";
+import { type ComponentProps, type ReactNode, useCallback, useEffect, useReducer, useRef } from "react";
 import { createPortal } from "react-dom";
 import type { ReviewPull } from "../../sessions.js";
 import { Button } from "../../ui/components/Button.js";
@@ -12,7 +12,7 @@ import { samePull } from "./same-pull.js";
 import "./pulls.css";
 
 /** Why the inbox can't say whether it still has the pull request; null when it can. */
-function unread(inbox: Inbox, pull: ReviewPull): string | null {
+export function unread(inbox: Inbox, pull: ReviewPull): string | null {
   if (inbox.state === "syncing") return "Reading your pull requests from Azure DevOps…";
   if (inbox.state === "signed-out") return "Sign in to Azure DevOps in Settings › Accounts to go on with this review.";
   const failures = inbox.state === "synced" ? inbox.failures : [];
@@ -27,7 +27,7 @@ const GONE =
  * The pull request as the inbox has it, or as it last had it while the inbox can't be read: a sync that fails would
  * otherwise take the review, and the comment being typed in it, away.
  */
-function usePull(inbox: Inbox, pull: ReviewPull, why: string | null) {
+export function usePull(inbox: Inbox, pull: ReviewPull, why: string | null) {
   const last = useRef<{ pull: InboxPull; at: string } | null>(null);
   const found = inbox.state === "synced" ? inbox.pulls.find((p) => samePull(pull, p)) : undefined;
   if (found && inbox.state === "synced") last.current = { pull: found, at: inbox.at };
@@ -79,13 +79,29 @@ function NoReview(props: {
   onBack: () => void;
 }) {
   const { pull, why, ended, shown, onDiscard, onBack } = props;
+  return (
+    <Missing pull={pull} label={`Review !${pull.id}`} shown={shown} onBack={onBack}>
+      {ended ? <Unsent pull={pull} end={ended} onDiscard={onDiscard} /> : <p className="kd-pulls-note">{why}</p>}
+    </Missing>
+  );
+}
+
+/** A pull request's session without the pull request: its name, why it isn't here, and the way back to the inbox. */
+export function Missing(props: {
+  pull: ReviewPull;
+  label: string;
+  shown: boolean;
+  onBack: () => void;
+  children: ReactNode;
+}) {
+  const { pull, label, shown, onBack, children } = props;
   const root = useRef<HTMLElement>(null);
   useFocusOnOpen(root, shown);
   return (
     <section
       ref={root}
       className="kd-pull-missing"
-      aria-label={`Review !${pull.id}`}
+      aria-label={label}
       data-view-focus=""
       tabIndex={-1}
       onKeyDown={(e) => {
@@ -97,7 +113,7 @@ function NoReview(props: {
       <h2 className="kd-pulls-preview-title">
         !{pull.id} {pull.title}
       </h2>
-      {ended ? <Unsent pull={pull} end={ended} onDiscard={onDiscard} /> : <p className="kd-pulls-note">{why}</p>}
+      {children}
       <Button variant="secondary" kbd="Esc" onClick={onBack}>
         Pull requests
       </Button>
