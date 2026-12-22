@@ -17,6 +17,7 @@ import {
   toUIMessages,
 } from "../src/history.js";
 import { STEERED_FLAG, TURN_FLAG, type TurnInfo } from "../src/protocol.js";
+import { SURFACE_SERVER_NAME } from "../src/surfaces/feature.js";
 
 const tempDir = () => mkdtempSync(join(tmpdir(), "core-history-"));
 
@@ -264,6 +265,29 @@ describe("history.ts", () => {
     expect(hit).not.toContain("\n");
     expect(findInTranscript(raw.split("\n").slice(0, 3).join("\n"), "needle")).toBeNull();
     expect(findInTranscript(raw, "absent")).toBeNull();
+  });
+
+  it("finds words that only a surface shows, in its DSL or its data, but not in another tool's input", () => {
+    const use = (name: string, input: object) =>
+      JSON.stringify({ type: "assistant", message: { content: [{ type: "tool_use", id: "t", name, input }] } });
+    const prs = [{ PR: "!412", Title: "Fix the login redirect" }];
+    const dsl = 'surface "prs" title="Your pull requests" { table from=$data.prs }';
+    const opened = use(`mcp__${SURFACE_SERVER_NAME}__surface_open`, { dsl, data: { prs } });
+    expect(findInTranscript(opened, "login REDIRECT")).toBe(
+      "Your pull requests · PR · Title · !412 · Fix the login redirect",
+    );
+    expect(findInTranscript(opened, "your pull")).not.toBeNull();
+    expect(findInTranscript(opened, "from=$data")).toBeNull();
+    const quoted = 'surface "q" { text "Use \\"strict\\" mode" # 27" wide\n button "Go" on-click=emit("rerun") }';
+    const wired = use(`mcp__${SURFACE_SERVER_NAME}__surface_open`, { dsl: quoted });
+    expect(findInTranscript(wired, '"strict" mode')).toBe('Use "strict" mode · Go');
+    expect(findInTranscript(wired, "rerun")).toBeNull();
+    const patched = use(`mcp__${SURFACE_SERVER_NAME}__surface_patch`, {
+      dsl: 'patch "prs" { data /note = "Merged" data /total = 1482 }',
+    });
+    expect(findInTranscript(patched, "merged")).toContain("Merged");
+    expect(findInTranscript(patched, "1482")).not.toBeNull();
+    expect(findInTranscript(use("Bash", { command: "login redirect" }), "login redirect")).toBeNull();
   });
 
   it("searchHistory searches the listed sessions' transcripts, in list order", async () => {
