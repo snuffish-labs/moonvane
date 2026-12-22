@@ -257,8 +257,9 @@ Settings › General › Social preview.
 ## Check how Claude writes surfaces
 
 `npm run eval:dsl` scores the DSL that `SURFACE_PROMPT` (`packages/core/src/surfaces/prompt.ts`) teaches Claude to
-write. The corpus lives in `scripts/eval-dsl.ts`: surface tasks, `surface-event` live actions that Claude answers with
-one `patch` block, and malformed DSL whose diagnostics must name the fix. With no flags it checks each golden answer
+write, and whether Claude shows an answer by itself. The corpus lives in `scripts/eval-dsl.ts`: surface tasks,
+`surface-event` live actions that Claude answers with one `patch` block, plain questions whose answer belongs on a
+surface or in the chat alone (`ANSWER_TASKS`), and malformed DSL whose diagnostics must name the fix. With no flags it checks each golden answer
 and spends no tokens; `tests/dsl-authoring-eval.test.ts` runs the same check in `npm test`.
 
 After a change to `SURFACE_PROMPT`, ask Claude itself:

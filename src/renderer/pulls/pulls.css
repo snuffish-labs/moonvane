@@ -1584,6 +1584,50 @@
   outline: none;
 }
 
+/* In a review session it is a conversation: Claude's Markdown at the size of what stands around it. */
+.kd-ask .kd-md {
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+}
+.kd-ask-asked {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+.kd-ask-question {
+  overflow-wrap: anywhere;
+}
+.kd-ask-about {
+  color: var(--fg-2);
+  font: var(--text-xs) / var(--leading-xs) var(--font-mono);
+  overflow-wrap: anywhere;
+}
+.kd-ask-queued {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1);
+}
+.kd-ask-lines {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  color: var(--fg-2);
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+.kd-ask-lines code {
+  color: var(--fg);
+  font: var(--text-xs) / var(--leading-xs) var(--font-mono);
+}
+.kd-pull-rail-ask,
+.kd-pull-rail .kd-ask {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
 /* Your own PR (board F-Author): the reviewers' threads as cards, beside the reviewers and their votes. */
 .kd-yours-devops {
   margin-left: auto;
