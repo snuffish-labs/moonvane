@@ -2,6 +2,7 @@
 // No Electron import: Electron APIs enter through narrow callbacks so unit tests exercise every handler directly.
 
 import { existsSync } from "node:fs";
+import { basename } from "node:path";
 import { type AzureDevOps, sessionItemOf } from "@moonvane/azure-devops";
 import { claudeSources, defaultModel } from "@moonvane/core/default-model";
 import { hunkOf } from "@moonvane/core/diff";
@@ -275,7 +276,11 @@ export function serveSessions<
   HandleEvent,
 >(
   deps: MainSessionsDeps<Port, OnEvent, HandleEvent>,
-): { currentSetupChecks: () => ReturnType<typeof setupChecks>; invalidateModelLabel: () => void } {
+): {
+  currentSetupChecks: () => ReturnType<typeof setupChecks>;
+  invalidateModelLabel: () => void;
+  workedInSince: (since: Date) => Promise<{ title: string; folder: string }[]>;
+} {
   const {
     ipcMain,
     handle,
@@ -591,6 +596,11 @@ export function serveSessions<
   handle(HANDOFF_ASK, (from, question) => plans.askPhase(from, question));
 
   return {
+    /** The sessions you worked in at `since` or later, newest first, without those on a teammate's pull request. */
+    workedInSince: async (since: Date) =>
+      (await readHistory())
+        .filter((s) => s.lastModified >= since.getTime() && !isTeammates(s.cwd))
+        .map((s) => ({ title: s.title, folder: basename(s.cwd) })),
     currentSetupChecks,
     invalidateModelLabel: () => {
       modelLabel = null;

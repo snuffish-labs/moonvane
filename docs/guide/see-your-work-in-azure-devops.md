@@ -24,6 +24,15 @@ shows the state by your team's own name, the sprint and when the item last chang
 Move with J and K, and press ↵ or click to open an item. In a window at least 2000 pixels wide,
 the item you are on also shows beside the list.
 
+## Write your stand-up
+
+1. Press **U**, or **Stand-up**, on **My work**. Claude writes what you did since the last working day, what you do today
+   and what is in the way, from your items, pull requests and sessions.
+2. Press **E** to change it, and ⌘↵ or Esc when you are done.
+3. Press **C** to copy it, and paste it where your team talks. MoonVane sends it nowhere.
+
+On a Monday it goes back to Friday. Pull requests in repositories that Claude may not read are left out.
+
 ## Read an item
 
 The item's page has its description, acceptance criteria, tasks and discussion. Beside them stand its state, sprint, the

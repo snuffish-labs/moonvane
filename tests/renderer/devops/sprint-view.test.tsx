@@ -168,6 +168,7 @@ async function show(...answers: (SprintRead | Error)[]) {
       discussions={{ state: "syncing" }}
       onSetAside={() => {}}
       now={NOW}
+      onStandUp={vi.fn()}
       items={items}
       claude={claude}
       search={{ find: vi.fn(), more: vi.fn() }}

@@ -75,6 +75,7 @@ import type {
   SearchRead,
   SetAside,
   SprintRead,
+  StandUp,
   SyncFailure,
   SyncProgress,
   Team,
@@ -118,6 +119,7 @@ import { heeding } from "./retry-after.js";
 import { tokenRights } from "./rights.js";
 import { findWork, type moreOf, moreWork } from "./search.js";
 import { readSprint, readTeams } from "./sprint.js";
+import { gapsIn, hasFacts, lastWorkday, type StandUpSession, standUpOf, standUpRequest } from "./stand-up.js";
 import {
   type Asked,
   type Built,
@@ -129,6 +131,7 @@ import {
 } from "./sync-child.js";
 import { pullThreads } from "./threads.js";
 import { type ViewedFile, ViewedFiles, viewedKey } from "./viewed.js";
+import { readChanged } from "./work.js";
 import { type WorkCopy, workCopyFile } from "./work-copy.js";
 import { postComment, type ReplyTo, type Sent, type SentBefore } from "./write.js";
 
@@ -619,6 +622,40 @@ export class AzureDevOps {
   private readNow(what: Asked, signedOut: boolean): void {
     if (!signedOut && !this.sync.running) this.sync.start();
     else void this.sync.sync(what);
+  }
+
+  /**
+   * What Claude writes for your stand-up from your items, pull requests and `sessions` since the last working day
+   * (plan DO20). `sessionsSince` gives those you worked in since a time.
+   */
+  async standUp(now: Date, sessionsSince: (since: Date) => Promise<StandUpSession[]>): Promise<StandUp> {
+    const { known, work, inbox } = this;
+    const since = lastWorkday(now);
+    const signIn = await this.keptSignIn();
+    const auth = await authHeader(signIn);
+    const { id, organizations } = await whoAmI(signIn, auth, this.deps.fetch);
+    if (this.whose() !== null && this.whose() !== id) {
+      // The Azure CLI was signed in as someone else since the last read, so the kept items aren't theirs.
+      void this.sync.sync("work");
+      throw new Error("You are signed in to Azure DevOps as someone else now. Try again when their items are read.");
+    }
+    const [{ items: changed, failures }, sessions] = await Promise.all([
+      readChanged(since, organizations, auth, this.deps.fetch, known.states),
+      sessionsSince(since),
+    ]);
+    const yours = inbox.state === "synced" ? inbox.pulls.filter((p) => p.group === "yours") : [];
+    const facts = {
+      since,
+      changed,
+      open: work.state === "synced" ? work.items : [],
+      pulls: readable(yours, this.deps.readSettings().neverRead),
+      sessions,
+    };
+    if (this.known !== known) throw new Error("The Azure DevOps sign-in changed while the stand-up was written.");
+    const kept = { since: since.toISOString(), gaps: gapsIn(failures, work, inbox) };
+    if (!hasFacts(facts)) return { ...kept, text: null };
+    const text = await this.askAlone("stand-up", (cwd) => this.askRead(standUpRequest(cwd, facts), standUpOf));
+    return { ...kept, text };
   }
 
   discussionsState(): Discussions {

@@ -3,6 +3,7 @@
 import type {
   Discussions,
   FoundItem,
+  StandUp,
   Work,
   WorkItemDetails,
   WorkItemKey,
@@ -12,6 +13,7 @@ import type {
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { type ComponentProps, useState } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import "../../helpers/setup-ui-sdk.js";
 import { DevOpsView, MyWork } from "../../../src/renderer/devops/DevOpsView.js";
 import {
   allSessions,
@@ -35,6 +37,7 @@ beforeEach(() => wide(false));
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  vi.useRealTimers();
 });
 
 const NOW = Date.parse("2026-12-22T12:00:00Z");
@@ -88,6 +91,7 @@ const OTHERS = {
   search: { find: never, more: never },
   onWords: () => {},
   claude: { sessions: [], onStart: () => {}, onSession: () => {} },
+  onStandUp: never,
   onError: () => {},
 };
 
@@ -113,6 +117,7 @@ function show(
   read: (key: WorkItemKey) => Promise<WorkItemDetails> = never,
   find: SearchBridge["find"] = never,
   sessions: readonly SessionEntry[] = [],
+  standUp: () => Promise<StandUp> = never,
 ) {
   const onWords = vi.fn();
   const onReadNow = vi.fn();
@@ -133,6 +138,7 @@ function show(
       now={NOW}
       items={items}
       {...OTHERS}
+      onStandUp={standUp}
       claude={claude}
       search={{ find, more: never }}
       onWords={onWords}
@@ -475,4 +481,54 @@ it("keeps the focus on a row that moves to another group as its session starts",
   screen.getByRole("button", { name: "Item 2" }).focus();
   rerender(view([session("a")]));
   expect(document.activeElement).toBe(screen.getByRole("button", { name: "Item 2" }));
+});
+
+it("writes your stand-up on U, and copies it as you edited it", async () => {
+  const copied = vi.fn(async (_: string) => {});
+  vi.stubGlobal("navigator", { userAgent: "", clipboard: { writeText: copied } });
+  const friday = new Date(2026, 11, 18, 9);
+  vi.useFakeTimers({ now: new Date(2026, 11, 21, 10), toFake: ["Date"] });
+  const text = { did: "Finished the retry worker.", next: "The email.", inTheWay: "Nothing." };
+  const write = vi.fn(async () => ({ since: friday.toISOString(), text, gaps: [] }));
+  show(read([item(1, 1)]), undefined, undefined, undefined, write);
+  fireEvent.keyDown(document.body, { key: "u" });
+  const sheet = await screen.findByRole("dialog", { name: "Stand-up" });
+  expect(await within(sheet).findByText("Finished the retry worker.")).toBeTruthy();
+  expect(within(sheet).getByRole("heading", { name: "Stand-up, Monday 21 December" })).toBeTruthy();
+  expect(write).toHaveBeenCalledTimes(1);
+  fireEvent.keyDown(sheet, { key: "e" });
+  expect(document.activeElement).toBe(within(sheet).getByLabelText("Since Friday"));
+  const today = within(sheet).getByLabelText("Today");
+  // A letter in a field is text, not a key of the sheet.
+  fireEvent.keyDown(today, { key: "c" });
+  expect(copied).not.toHaveBeenCalled();
+  fireEvent.change(today, { target: { value: "The email, then the build." } });
+  // Esc leaves the field and keeps what you typed.
+  fireEvent.keyDown(today, { key: "Escape" });
+  expect(within(sheet).queryByLabelText("Today")).toBeNull();
+  expect(within(sheet).getByText("The email, then the build.")).toBeTruthy();
+  fireEvent.keyDown(sheet, { key: "e" });
+  fireEvent.keyDown(within(sheet).getByLabelText("Today"), { key: "Enter", ctrlKey: true });
+  fireEvent.keyDown(sheet, { key: "c" });
+  expect(copied).toHaveBeenCalledWith(
+    "Since Friday\nFinished the retry worker.\n\nToday\nThe email, then the build.\n\nIn the way\nNothing.",
+  );
+  expect(await within(sheet).findByText(/^Copied/)).toBeTruthy();
+});
+
+it("says that there is nothing for a stand-up, and why one couldn't be written, with another try", async () => {
+  const nothing = {
+    since: "2026-12-21T09:00:00Z",
+    text: null,
+    gaps: ["Your pull requests are left out: they aren't read yet."],
+  };
+  const write = vi.fn(() => Promise.reject<StandUp>(new Error("Azure DevOps didn't answer")));
+  show(read([]), undefined, undefined, undefined, write);
+  fireEvent.click(screen.getByRole("button", { name: /^Stand-up/ }));
+  expect((await screen.findByRole("alert")).textContent).toContain("Azure DevOps didn't answer");
+  write.mockResolvedValue(nothing);
+  fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+  expect(await screen.findByText(/^Nothing of yours changed since/)).toBeTruthy();
+  expect(screen.getByText(/^Your pull requests are left out/)).toBeTruthy();
+  expect(screen.queryByRole("button", { name: /^Copy/ })).toBeNull();
 });
