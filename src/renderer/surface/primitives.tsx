@@ -657,7 +657,7 @@ function RowNode({ node, ctx }: { node: DslNode; ctx: RenderCtx }) {
 }
 
 /** A title that opens a web page. Its mark holds on to the last letter, so it never starts a line alone. */
-function LinkTitle({ title }: { title: string }) {
+export function LinkTitle({ title }: { title: string }) {
   return (
     <>
       {title.slice(0, -1)}

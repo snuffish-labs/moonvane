@@ -1432,6 +1432,50 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
         />
         <SurfaceRenderer
           data={{
+            moves: [
+              { Now: "src/main.ts", After: "src/main/main.ts", Why: "The entry point, at the top of main/" },
+              { Now: "src/quit.ts", After: "src/main/app/quit.ts", Why: "The app's life cycle" },
+              { Now: "src/cli-launch.ts", After: "src/main/app/cli-launch.ts", Why: "How the app is started" },
+              { Now: "vite.config.ts", After: "config/vite.config.ts", Why: "Beside the other build settings" },
+            ],
+            pulls: [
+              {
+                Title: "Add search to the orders page",
+                Author: "Kim",
+                Checks: "passed",
+                Files: 12,
+                url: "https://example.com/1",
+              },
+              {
+                Title: "Move the cart to v2, with the old one kept behind a flag until every shop has switched",
+                Author: "Ola",
+                Checks: "running",
+                Files: 1480,
+                url: "https://example.com/2",
+              },
+              {
+                Title: "Drop the old checkout",
+                Author: "Sam",
+                Checks: "failed",
+                Files: 7,
+                url: "https://example.com/3",
+              },
+            ],
+            slow: [
+              { File: "packages/azure-devops/tests/pull-requests/review-threads.test.ts", Time: "1,290 ms" },
+              { File: "tests/visual/surfaces.visual.test.ts", Time: "640 ms" },
+            ],
+          }}
+          dsl={`
+            surface "tables" title="Tables" slot=stage wait=false {
+              table from=$data.moves
+              table from=$data.pulls link="url"
+              table from=$data.slow
+            }
+          `}
+        />
+        <SurfaceRenderer
+          data={{
             latencies: [42, 48, 45, 61, 53, 49, 44, 39],
             throughput: [18, 24, 29, 22, 31, 35, 33, 38],
             suites: [

@@ -329,7 +329,8 @@
 
 .kd-surf-badge {
   display: inline-flex;
-  align-items: center;
+  /* Its word, not its glyph, sits on the line it is in. */
+  align-items: baseline;
   gap: var(--space-1);
   max-width: 100%;
   box-sizing: border-box;
@@ -338,8 +339,12 @@
   border-radius: var(--radius-full);
   font-size: var(--text-xs);
   font-weight: 600;
+  line-height: var(--pill-h);
   background: var(--surface-high);
   color: var(--fg);
+}
+.kd-surf-badge > .kd-surf-icon {
+  align-self: center;
 }
 .kd-surf-badge[data-tone="accent"] {
   background: var(--pick-surface);
@@ -1104,57 +1109,230 @@ button.kd-surf-asks:focus-visible {
 
 /* Data table */
 .kd-surf-table-wrap {
+  container: kd-table / inline-size;
+  box-sizing: border-box;
+  /* A container has no width of its own to give a row of things. */
+  width: 100%;
+  padding: var(--space-1) var(--space-3);
   overflow-x: auto;
   border: var(--rule) solid var(--line);
   border-radius: var(--radius-1);
   background: var(--surface-raised);
 }
 
+/* A small table fits as it is at any width, so nothing asks for its width and its rows never stack. */
+.kd-surf-table-wrap[data-small] {
+  container-type: normal;
+}
+.kd-surf-table-wrap[data-small] :is([data-kind="status"], [data-kind="number"]) {
+  width: 1%;
+  white-space: nowrap;
+}
+
 .kd-surf-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: var(--text-sm);
 }
-
-.kd-surf-table thead th,
-.kd-surf-table tbody td {
-  text-align: left;
-  padding: var(--space-2) var(--space-3);
-  border-bottom: var(--rule) solid var(--line);
+.kd-surf-table :is(th, td) {
+  padding: var(--space-2) var(--space-4) var(--space-2) 0;
+  text-align: start;
+  vertical-align: baseline;
 }
-
-.kd-surf-table thead th {
-  background: var(--surface-high);
+.kd-surf-table th {
   color: var(--fg-2);
+  font-size: var(--text-sm);
   font-weight: 600;
 }
+.kd-surf-table-wrap[data-small] :is(th, td) {
+  padding-inline-end: var(--space-3);
+}
+.kd-surf-table-wrap .kd-surf-table :is(th, td):last-child {
+  padding-inline-end: 0;
+}
+.kd-surf-table td {
+  border-top: var(--rule) solid var(--line);
+  overflow-wrap: anywhere;
+}
+.kd-surf-table tbody tr:hover {
+  background: color-mix(in srgb, var(--fg) 7%, transparent);
+}
+.kd-surf-table tbody tr:has(> .kd-surf-table-none):hover {
+  background: none;
+}
 
-.kd-surf-table tbody tr:last-child td {
-  border-bottom: none;
+/* A column takes what its kind needs, and text what is left. */
+@container kd-table (width > 640px) {
+  .kd-surf-table :is([data-kind="path"], [data-kind="status"], [data-kind="number"]):not([data-wraps]) {
+    width: 1%;
+    white-space: nowrap;
+  }
+  .kd-surf-table td:not([data-wraps]) wbr {
+    display: none;
+  }
+}
+.kd-surf-table [data-kind="number"] {
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+.kd-surf-table td[data-kind="path"] {
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+}
+.kd-surf-table-folder,
+.kd-surf-table td[data-kind="text"]:not(:first-child) {
+  color: var(--fg-2);
+}
+.kd-surf-table td[data-kind="text"]:first-child {
+  font-weight: 600;
+}
+.kd-surf-table td[data-move="to"] > .kd-surf-icon {
+  display: none;
 }
 
 .kd-surf-th-btn {
   display: inline-flex;
-  align-items: center;
+  align-items: baseline;
   gap: var(--space-1);
   padding: 0;
   border: none;
+  border-radius: var(--radius-1);
   background: transparent;
-  color: inherit;
-  font: inherit;
+  color: var(--fg-2);
+  font: 600 var(--text-sm) / var(--leading-base) var(--font-ui);
+  white-space: nowrap;
   cursor: pointer;
 }
-
-.kd-surf-sort-glyph {
-  font-size: var(--text-xs);
-  color: var(--fg-3);
+/* The arrow stands before a number's name, so the name ends where the numbers do. */
+[data-kind="number"] > .kd-surf-th-btn {
+  flex-direction: row-reverse;
+}
+.kd-surf-th-btn > .kd-surf-icon {
+  align-self: center;
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+  opacity: 0;
+}
+.kd-surf-th-btn:is(:hover, :focus-visible) > .kd-surf-icon,
+[aria-sort="ascending"] > .kd-surf-th-btn > .kd-surf-icon,
+[aria-sort="descending"] > .kd-surf-th-btn > .kd-surf-icon {
+  opacity: 1;
+}
+.kd-surf-th-btn:hover,
+:is([aria-sort="ascending"], [aria-sort="descending"]) > .kd-surf-th-btn {
+  color: var(--fg);
+}
+.kd-surf-th-btn:focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: var(--focus-offset);
 }
 
 .kd-surf-table-cap {
-  padding: var(--space-1) var(--space-3);
-  font-size: var(--text-xs);
+  padding: var(--space-2) 0;
+  font-size: var(--text-sm);
   color: var(--fg-2);
   border-top: var(--rule) solid var(--line);
+}
+
+/* Too narrow for columns: each row is its first cell over the rest, each named, and the header is what to sort by. */
+@container kd-table (width <= 640px) {
+  .kd-surf-table,
+  .kd-surf-table tbody {
+    display: block;
+  }
+  .kd-surf-table thead tr {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 var(--space-3);
+    padding: var(--space-1) 0;
+  }
+  .kd-surf-table thead tr::before {
+    content: "Sort by";
+    color: var(--fg-2);
+    font-size: var(--text-sm);
+  }
+  .kd-surf-table thead [data-kind="number"] > .kd-surf-th-btn {
+    flex-direction: row;
+  }
+  .kd-surf-table thead th {
+    padding: 0;
+  }
+  .kd-surf-table tbody tr {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: var(--space-1) var(--space-4);
+    padding: var(--space-2) 0;
+    border-top: var(--rule) solid var(--line);
+  }
+  .kd-surf-table tbody td {
+    min-width: 0;
+    padding: 0;
+    border: none;
+  }
+  .kd-surf-table tbody td:not(:first-child, [data-move], .kd-surf-table-none)::before {
+    content: attr(data-label);
+    margin-right: var(--space-1);
+    color: var(--fg-2);
+    font: 400 var(--text-sm) / var(--leading-base) var(--font-ui);
+  }
+  .kd-surf-table tbody td:first-child {
+    flex: 1 0 100%;
+    font-weight: 600;
+  }
+  .kd-surf-table tbody td:empty {
+    display: none;
+  }
+
+  /* A move is one line: the file, the folder it leaves, the folder it goes to. Then why. */
+  .kd-surf-table tbody tr:has(> [data-move]) {
+    column-gap: var(--space-2);
+  }
+  .kd-surf-table tbody tr:has(> [data-move]) > td {
+    flex: 1 0 100%;
+  }
+  .kd-surf-table tbody tr:has(> [data-move]) > [data-move] {
+    flex: none;
+    font-weight: 400;
+  }
+  .kd-surf-table tbody tr:has(> [data-move]) > td[data-kind="text"]::before {
+    content: none;
+  }
+  .kd-surf-table td[data-move],
+  .kd-surf-table td[data-move] > .kd-surf-link {
+    display: flex;
+    align-items: baseline;
+    gap: var(--space-2);
+  }
+  .kd-surf-table td[data-move="from"] {
+    order: -2;
+  }
+  .kd-surf-table td[data-move="to"] {
+    order: -1;
+  }
+  .kd-surf-table td[data-move="from"] .kd-surf-table-file {
+    order: -1;
+    font-weight: 600;
+  }
+  .kd-surf-table td[data-move="to"] .kd-surf-table-file {
+    display: none;
+  }
+  .kd-surf-table td[data-move="to"] > .kd-surf-icon {
+    display: block;
+    flex: none;
+    align-self: center;
+    width: var(--icon-sm);
+    height: var(--icon-sm);
+  }
+  .kd-surf-table td[data-move="to"] .kd-surf-table-folder {
+    color: var(--done);
+  }
+  .kd-surf-table td[data-move] wbr {
+    display: none;
+  }
+  .kd-surf-table td[data-move] .kd-surf-table-folder:empty::before {
+    content: "./";
+  }
 }
 
 /* Shiki code & diff lines */
@@ -1621,7 +1799,7 @@ button.kd-surf-asks:focus-visible {
   padding: var(--space-4);
   border-radius: var(--radius-3);
 }
-.kd-surf-list:where(:not(.kd-surf-frame *)) {
+:is(.kd-surf-list, .kd-surf-table-wrap):where(:not(.kd-surf-frame *)) {
   padding: var(--space-1) var(--space-4);
 }
 /* A tile never holds a tile: what is nested loses its ground, and code sinks instead. */

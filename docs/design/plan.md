@@ -1085,7 +1085,7 @@ look.
 - ✓ **TL3.** Let a surface's open questions take an answer
   ([#1098](https://github.com/snuffish-labs/moonvane/issues/1098)).
 
-- **TL4.** Give surface tables columns that fit their data
+- ✓ **TL4.** Give surface tables columns that fit their data
   ([#1099](https://github.com/snuffish-labs/moonvane/issues/1099)).
 
 - **TL5.** Redraw code, diffs and folder trees in surfaces

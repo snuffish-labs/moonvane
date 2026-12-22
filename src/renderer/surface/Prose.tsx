@@ -11,6 +11,11 @@ const PATH = new RegExp(
   "g",
 );
 
+/** Whether all of `text` is one path: it ends in `/` or a code file's extension, or it is several folders deep. */
+export const isPath = (text: string): boolean =>
+  /^(?:(?:~|\.{1,2})?\/)?[\w@.*-]+(?:\/[\w@.*-]+)*\/?$/.test(text) &&
+  (/\/$|\/.+\//.test(text) || new RegExp(`[\\w@*-]\\.(?:${EXT})$`).test(text));
+
 /** Text with the paths in it set in the code font; the rest as it is. */
 export function Prose({ text }: { text: string }): ReactNode {
   const out: ReactNode[] = [];
