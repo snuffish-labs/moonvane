@@ -125,6 +125,8 @@ export type Settings = {
    * repository, by "organization/repository id", so pull request file paths open in Antigravity.
    */
   repoCheckouts: Record<string, string>;
+  /** The folder that sessions from a project's work items start in (plan DO10), by "organization/project". */
+  itemFolders: Record<string, string>;
   /** The Azure DevOps team whose sprint you follow (plan DO3); null until you pick one in Settings › Accounts. */
   team: Team | null;
   /** Claude Code sessions archived in History (plan M2 H2): it hides them until restored; their transcripts stay. */
@@ -177,6 +179,7 @@ export const DEFAULT_SETTINGS: Settings = {
   trustedFolders: {},
   neverRead: {},
   repoCheckouts: {},
+  itemFolders: {},
   team: null,
   systemJump: true,
   notifications: true,
@@ -224,6 +227,7 @@ export async function readSettings(file: string): Promise<Settings> {
     trustedFolders = {},
     neverRead = {},
     repoCheckouts = {},
+    itemFolders = {},
     team = null,
     usageWarning = DEFAULT_SETTINGS.usageWarning,
     undoWindow = DEFAULT_SETTINGS.undoWindow,
@@ -259,6 +263,7 @@ export async function readSettings(file: string): Promise<Settings> {
     trustedFolders: trustedFoldersOf(trustedFolders, file),
     neverRead: neverReadOf(neverRead, file),
     repoCheckouts: repoCheckoutsOf(repoCheckouts, file),
+    itemFolders: itemFoldersOf(itemFolders, file),
     team: team === null ? null : teamOf(team),
     usageWarning: usageWarningOf(usageWarning),
     undoWindow: undoWindowOf(undoWindow),
@@ -414,6 +419,12 @@ function neverReadOf(value: unknown, file: string): Record<string, string> {
     !Array.isArray(value) &&
     Object.values(value).every((v) => typeof v === "string");
   if (!ok) throw new Error(`${file}: "neverRead" is not a map of repository to its name`);
+  return value as Record<string, string>;
+}
+
+function itemFoldersOf(value: unknown, file: string): Record<string, string> {
+  if (!isObject(value) || !Object.values(value).every((v) => typeof v === "string"))
+    throw new Error(`${file}: "itemFolders" is not a map of project to folder`);
   return value as Record<string, string>;
 }
 

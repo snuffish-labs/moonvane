@@ -49,7 +49,7 @@ import type { PhaseDone } from "../main/plans/phase-checks.js";
 import type { PastPlan, PlanView } from "../main/plans/plans.js";
 import type { ChangedFile, ReviewScope } from "../main/sessions/review.js";
 import type { SessionFolder } from "../main/sessions/session-folder.js";
-import type { SessionInfo } from "../main/sessions/sessions.js";
+import type { SessionInfo, SessionItem } from "../main/sessions/sessions.js";
 import type { SetupCheck } from "../main/sessions/setup-checks.js";
 import type { DaySpend } from "../main/sessions/spend.js";
 import type { ClaudeDefaults, ProjectOverrides, RuleList } from "../main/settings/claude-settings.js";
@@ -368,8 +368,8 @@ export type MoonVaneBridge = {
   connect(id?: string): void;
   /** Calls `fn` with the sessions now, then after each change, until the returned function is called (plan step 2a). */
   sessions(fn: (list: SessionInfo[]) => void): () => void;
-  /** Starts a session in a folder, in `mode` and on `model` or the user's own; resolves with its id once it is ready. */
-  start(cwd: string, mode?: PermissionMode, model?: string): Promise<string>;
+  /** Starts a session in a folder, in `mode` and on `model` or the user's own, from `item` if any; resolves with its id once it is ready. */
+  start(cwd: string, mode?: PermissionMode, model?: string, item?: SessionItem): Promise<string>;
   /** Where a file or folder dropped on the page is on disk; empty for one with no path, such as a web page's. */
   pathOf(file: File): string;
   /** Ends a session's process; it stays listed as stopped. */
@@ -465,6 +465,8 @@ export type ItemsBridge = {
   read(item: WorkItemKey): Promise<WorkItemDetails>;
   /** A picture in an item's text as a data URL; rejects for one that isn't an attachment in its organization. */
   picture(organization: string, src: string): Promise<string>;
+  /** The folder a session was last started in from an item of the same project; null before the first, or when it is gone. */
+  folder(item: SessionItem): Promise<string | null>;
 };
 
 /** All items of the project of the team you follow, for the main window (plan DO9). */

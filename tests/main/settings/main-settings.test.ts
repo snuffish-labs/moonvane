@@ -180,6 +180,17 @@ describe("MainSettings", () => {
     expect(h.themeSources).toEqual(["system", "light"]);
   });
 
+  it("remembers the folder of the last session from a project's work items", async () => {
+    const h = harness();
+    const project = { organization: "shop", project: "Payments" };
+    expect(h.store.itemFolder(project)).toBeNull();
+    h.store.rememberItemFolder(project, "/work/shop-api");
+    await vi.waitFor(() => expect(h.store.itemFolder(project)).toBe("/work/shop-api"));
+    expect(h.store.itemFolder({ ...project, project: "Search" })).toBeNull();
+    const saved = JSON.parse(readFileSync(join(h.userData, "settings.json"), "utf8")) as Record<string, unknown>;
+    expect(saved.itemFolders).toEqual({ "shop/Payments": "/work/shop-api" });
+  });
+
   it("persists changes, notifies windows and subsystems, and refuses systemJump when another app holds it", async () => {
     const h = harness();
     await h.store.set("theme", "mocha");
