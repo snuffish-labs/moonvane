@@ -311,7 +311,7 @@ export function installBridge(data: BridgeData): void {
         fn(data.sprint?.team ?? null);
         return () => {};
       },
-      read: async () => data.sprint ?? { team: null, sprint: null },
+      read: async () => data.sprint ?? { team: null, sprints: [], sprint: null },
       teams: refused,
       follow: refused,
     },
