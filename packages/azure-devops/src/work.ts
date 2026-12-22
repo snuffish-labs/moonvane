@@ -51,7 +51,7 @@ export function textOf(fields: Json, name: string): string {
 }
 
 /** The states of every type in a project's process, whether Basic, Agile, Scrum or the team's own. */
-async function statesOf(base: string, project: string, auth: string, get: typeof fetch): Promise<States> {
+export async function statesOf(base: string, project: string, auth: string, get: typeof fetch): Promise<States> {
   const states: States = new Map();
   const types = await getJson(`${base}/${encodeURIComponent(project)}/_apis/wit/workitemtypes?${API}`, auth, get);
   for (const type of listOf(types)) {

@@ -315,6 +315,7 @@ export function installBridge(data: BridgeData): void {
       read: async ({ id }) => data.items?.[id] ?? refused(),
       picture: refused,
     },
+    search: { find: async () => null, more: refused },
     pulls: {
       onChange: (fn) => {
         fn(inbox);

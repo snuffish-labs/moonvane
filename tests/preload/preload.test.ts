@@ -408,6 +408,14 @@ describe("preload pullKey unpacking", () => {
     expect(env.invokeCalls.at(-1)).toEqual({ channel: "item:read", args: [{ organization: "shop", id: 1 }] });
     void env.bridge.items.picture("shop", "a");
     expect(env.invokeCalls.at(-1)).toEqual({ channel: "item:picture", args: [{ organization: "shop", src: "a" }] });
+    void env.bridge.search.find("refund");
+    expect(env.invokeCalls.at(-1)).toEqual({ channel: "search:find", args: ["refund"] });
+    const team = { organization: "shop", projectId: "p1", project: "Payments", id: "t1", name: "Checkout" };
+    void env.bridge.search.more(team, [9012]);
+    expect(env.invokeCalls.at(-1)).toEqual({
+      channel: "search:more",
+      args: [{ organization: "shop", project: "Payments", ids: [9012] }],
+    });
     void env.bridge.pulls.avatar("org/aad.QW5h");
     expect(env.invokeCalls.at(-1)).toEqual({ channel: "pulls:avatar", args: ["org/aad.QW5h"] });
 

@@ -91,7 +91,7 @@ type Reader = {
 
 const reason = (err: unknown) => (err instanceof Error ? err.message : String(err));
 const orgUrl = (organization: string) => `https://dev.azure.com/${encodeURIComponent(organization)}`;
-const isText = (value: unknown): value is string => typeof value === "string" && value.trim() !== "";
+export const isText = (value: unknown): value is string => typeof value === "string" && value.trim() !== "";
 const relationsOf = (item: Json) => (Array.isArray(item.relations) ? item.relations.filter(isObject) : []);
 const fieldsOf = (item: Json) => (isObject(item.fields) ? item.fields : {});
 
@@ -111,7 +111,10 @@ export function pictureOf(value: unknown): { organization: string; src: string }
   throw new Error("A picture is named by its organization and address");
 }
 
-function personOf({ organization, you }: Reader, value: unknown): WorkItemPerson | null {
+export function personOf(
+  { organization, you }: Pick<Reader, "organization" | "you">,
+  value: unknown,
+): WorkItemPerson | null {
   if (!isObject(value)) return null;
   const name = isText(value.displayName) ? value.displayName : "Someone";
   return { name, ...avatarOf(organization, value), ...(value.id === you && { you: true }) };
@@ -299,7 +302,12 @@ function attachmentsOf(organization: string, item: Json): WorkItemDetails["attac
 }
 
 /** Your id in an organization, which a guest account's profile id isn't. */
-function yourId(organization: string, auth: string, get: typeof fetch, known: KnownToItems["you"]): Promise<string> {
+export function yourId(
+  organization: string,
+  auth: string,
+  get: typeof fetch,
+  known: KnownToItems["you"],
+): Promise<string> {
   const asking =
     known.get(organization) ??
     getJson(`${orgUrl(organization)}/_apis/connectionData`, auth, get).then(({ authenticatedUser: user }) => {

@@ -4,6 +4,7 @@
 
 import type { DevOpsAccount, DevOpsSignIn } from "./account.js";
 import type { FirstRead } from "./first-read.js";
+import type { NearItem } from "./item.js";
 
 export type { NewComment } from "./comments.js";
 export type { PushRange } from "./diff.js";
@@ -282,6 +283,29 @@ export type Inbox =
       /** True when Azure DevOps refused the kept sign-in and the user needs to sign in again. */
       signInRefused?: boolean;
     };
+
+/** An item of a project, yours or not, open or done (plan DO9). */
+export type FoundItem = NearItem & {
+  project: string;
+  /** The sprint's path, such as `Payments\\Sprint 51`; the project's own name when it is in none. */
+  sprint: string;
+  /** ISO times. */
+  created: string;
+  changed: string;
+  parent: { id: number; title: string } | null;
+  /** The item's page in Azure DevOps. */
+  url: string;
+};
+
+/** What a search in a project found, newest first: the first items, and the numbers of the rest. */
+export type FoundWork = {
+  team: Team;
+  total: number;
+  /** How many are more than a year old; null for a search by words. */
+  old: number | null;
+  items: FoundItem[];
+  rest: number[];
+};
 
 /** A team in Azure DevOps whose sprint you can follow (plan DO3). */
 export type Team = { organization: string; projectId: string; project: string; id: string; name: string };
