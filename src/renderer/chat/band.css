@@ -1,12 +1,9 @@
 /* The band over the message box (DESIGN.md "What waits on you"): what waits on you, wherever the log is scrolled. */
 .kd-band-slot {
-  flex: none;
+  flex: 0 1 auto;
+  min-height: 0;
   max-height: 60%;
   overflow-y: auto;
-}
-/* Images need a row of the message box, which a short chat has no room for under 60%. */
-.kd-band-slot:has(~ .kd-composer .kd-attachments) {
-  max-height: 50%;
 }
 .kd-band {
   padding: var(--space-4) var(--space-4) 0 var(--space-6);
@@ -103,4 +100,24 @@
   .kd-band .kd-trust-list {
     grid-template-columns: minmax(0, 1fr);
   }
+}
+
+/* What you answered, in the turn once the band has gone. */
+.kd-answered {
+  display: flex;
+  gap: var(--space-2);
+  margin: 0;
+  padding: var(--space-2) 0;
+  border-block: var(--rule) solid var(--line-frame);
+  color: var(--fg-2);
+  font: 400 var(--text-sm) / var(--leading-base) var(--font-ui);
+  overflow-wrap: anywhere;
+}
+.kd-answered-mark {
+  color: var(--done);
+  font-weight: 700;
+}
+.kd-answered strong {
+  color: var(--fg);
+  font-weight: 600;
 }

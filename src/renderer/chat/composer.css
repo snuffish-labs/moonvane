@@ -1,12 +1,17 @@
 /* The message box (DESIGN.md "Message box"): a band on your colour under both sides of the chat. */
 .kd-column {
-  container: kd-column / inline-size;
+  container: kd-column / size;
 }
-/* In a short chat the band shrinks into it: the queued messages give way first, then the text, then its images. */
+/*
+ * In a short chat the band shrinks into it: the queued messages give way first, then the text, then its images. Down
+ * to a height that keeps some of each and Send in sight; from there what waits over the box gives way.
+ */
 .kd-composer {
+  --composer-min: var(--composer-h);
   display: flex;
-  flex: 0 1 auto;
-  min-height: 0;
+  flex: 0 9999 auto;
+  box-sizing: border-box;
+  min-height: calc-size(max-content, min(size, var(--composer-min)));
   flex-direction: column;
   gap: var(--space-3);
   padding: var(--space-4) var(--space-4) var(--space-4) var(--space-6);
@@ -14,11 +19,17 @@
   color: var(--fg);
 }
 
+/* Queued messages over a box that isn't one line need their own room. */
+.kd-composer:has(> .kd-queued):not(:has(> [data-line])) {
+  --composer-min: calc(var(--composer-h) + var(--space-12) + var(--space-3));
+}
+
 /* Messages sent while Claude works. More than a few scroll, so they never push the log out of the chat. */
 .kd-queued {
   display: flex;
-  /* So much more than the box's 1 that the box shrinks only once the list is gone. */
+  /* So much more than the box's 1 that the box shrinks only once the list is down to about one message. */
   flex-shrink: 9999;
+  min-height: var(--space-12);
   flex-direction: column;
   gap: var(--space-2);
   max-height: var(--composer-h);
@@ -182,5 +193,18 @@
   }
   .kd-composer-hint-wide {
     display: none;
+  }
+}
+
+/* Too short for a card and the queued messages: they stand aside until it is answered, so what it asks stays in sight. */
+@container kd-column (max-height: 400px) {
+  .kd-band-slot:has(.kd-band) ~ .kd-composer > .kd-queued {
+    display: none;
+  }
+  .kd-band-slot:has(.kd-band) ~ .kd-composer {
+    --composer-min: var(--composer-h);
+  }
+  .kd-band-slot:has(.kd-band) ~ .kd-composer:has(> [data-line]) {
+    --composer-min: calc(2 * var(--space-12));
   }
 }

@@ -8,6 +8,7 @@ import { preview } from "vite";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { PastAsk, Waiting } from "../../src/cards.js";
 import type { PastDecision, PastSession } from "../../src/ipc.js";
+import type { PhaseDone } from "../../src/phase-checks.js";
 import { type BridgeData, installBridge } from "./bridge.js";
 import { cartHello, printed, yoursHello } from "./cart.js";
 
@@ -865,11 +866,42 @@ describe("the message box in a short chat (issue 981)", () => {
     detail: "npm run build && \\\n".repeat(60),
     rule: null,
   };
+  const handoff = {
+    file: "/Users/me/work/shop-web/docs/handoffs/1-to-2.md",
+    phase: 1,
+    tokens: 900,
+    from: "0",
+    at: now,
+  };
+  const bottom = async (at: Locator) => {
+    const b = await at.boundingBox();
+    return (b?.y ?? 0) + (b?.height ?? 0);
+  };
+  const pasteInto = (box: Locator, png: string) =>
+    box.evaluate((el, data) => {
+      const bytes = Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
+      const clipboardData = new DataTransfer();
+      clipboardData.items.add(new File([bytes], "shot.png", { type: "image/png" }));
+      el.dispatchEvent(new ClipboardEvent("paste", { clipboardData, bubbles: true, cancelable: true }));
+    }, png);
+  const expectAnswers = async (page: Page) =>
+    expect(await bottom(page.getByRole("button", { name: "Allow" }))).toBeLessThanOrEqual(
+      await bottom(page.locator(".kd-band-slot")),
+    );
+  /** The card shows its answers, and the start of the command they are for. */
+  const expectAsks = async (page: Page) => {
+    await expectAnswers(page);
+    const [command, answers] = await Promise.all([
+      page.locator(".kd-band .kd-card-detail").boundingBox(),
+      page.locator(".kd-band .kd-card-actions").boundingBox(),
+    ]);
+    expect((answers?.y ?? 0) - (command?.y ?? 0)).toBeGreaterThan(12);
+  };
   it.each([
     [448, "nothing"],
     [700, "nothing"],
-    [448, "an approval"],
-    [700, "an approval"],
+    [448, "an approval under a banner"],
+    [700, "an approval under a banner"],
   ] as const)(
     "keeps Send in sight at %i by 350 with %s waiting, queued messages and a long draft",
     async (width, waits) => {
@@ -883,7 +915,14 @@ describe("the message box in a short chat (issue 981)", () => {
       const data: BridgeData = {
         past,
         sessions: [
-          { id: "1", title: "Cart total rounding", cwd: "/Users/me/work/shop-web", state: "running", startedAt: now },
+          {
+            id: "1",
+            title: "Cart total rounding",
+            cwd: "/Users/me/work/shop-web",
+            state: "running",
+            startedAt: now,
+            ...(cards.length ? { handoff } : {}),
+          },
         ],
         waiting: cards.map((c) => ({ sessionId: "1", since: now - 5 * 60_000, card: c })),
         inbox: { state: "signed-out" },
@@ -908,31 +947,22 @@ describe("the message box in a short chat (issue 981)", () => {
         const name = `message-box-short-${waits.replaceAll(" ", "-")}-${width}-${mode}.png`;
         await page.locator(".kd-column").screenshot({ path: resolve(shots, name) });
       }
-      const bottom = async (at: Locator) => {
-        const b = await at.boundingBox();
-        return (b?.y ?? 0) + (b?.height ?? 0);
-      };
       const column = await bottom(page.locator(".kd-column"));
       const frame = await bottom(page.locator(".kd-composer-frame"));
       expect(await bottom(page.locator(".kd-composer"))).toBeLessThanOrEqual(column);
       expect(frame).toBeLessThan(column);
       expect(await bottom(page.getByRole("button", { name: /^Send ?↵/ }))).toBeLessThan(frame);
       expect(await bottom(box)).toBeLessThan(frame);
-      const [text, list] = await Promise.all([box.boundingBox(), queued.boundingBox()]);
-      // The queued messages give way before the text loses a line.
-      if (waits === "nothing") expect(text?.height).toBeCloseTo(160, 0);
-      else expect(list?.height ?? 0).toBeCloseTo(0, 0);
-      expect(text?.height).toBeGreaterThan(20);
+      if (waits === "nothing") {
+        // The queued messages give way before the text loses a line, and keep about one of theirs.
+        expect((await box.boundingBox())?.height).toBeCloseTo(160, 0);
+        expect((await queued.boundingBox())?.height).toBeGreaterThanOrEqual(48);
+      } else {
+        expect(await queued.isVisible()).toBe(false);
+        await expectAsks(page);
+      }
       // A pasted image stays in sight too, with the button that removes it.
-      await box.evaluate(
-        (el, data) => {
-          const bytes = Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
-          const clipboardData = new DataTransfer();
-          clipboardData.items.add(new File([bytes], "shot.png", { type: "image/png" }));
-          el.dispatchEvent(new ClipboardEvent("paste", { clipboardData, bubbles: true, cancelable: true }));
-        },
-        await picture(page),
-      );
+      await pasteInto(box, await picture(page));
       const remove = page.getByRole("button", { name: "Remove pasted image 1" });
       await remove.waitFor();
       await page
@@ -940,6 +970,8 @@ describe("the message box in a short chat (issue 981)", () => {
         .screenshot({ path: resolve(shots, `message-box-short-image-${waits.replaceAll(" ", "-")}-${width}.png`) });
       expect(await bottom(remove)).toBeLessThanOrEqual(await bottom(page.locator(".kd-attachments")));
       expect(await bottom(page.getByRole("button", { name: /^Send ?↵/ }))).toBeLessThan(column);
+      // With the banner, the card and an image, only the card's answers fit; its command scrolls.
+      if (waits !== "nothing") await expectAnswers(page);
       await page.close();
     },
   );
@@ -1059,12 +1091,21 @@ describe("what waits on you, over the message box (CT7)", () => {
       },
     },
   };
+  const phaseDone: PhaseDone = {
+    phase: 2,
+    name: "Receipts",
+    file: "docs/plan.md",
+    ticked: true,
+    tests: { command: "npm test", passed: false, count: 212, at: now - 60_000 },
+    uncommitted: 0,
+    pull: { number: 48, url: "https://github.com/acme/shop/pull/48" },
+    tokens: 612_000,
+  };
   // The chat's width on the boards, forced on the column: the band follows it, not the window.
-  it.each(Object.keys(cards).flatMap((name) => [448, 700].map((width) => [name, width] as const)))(
+  it.each([...Object.keys(cards), "phase"].flatMap((name) => [448, 700].map((width) => [name, width] as const)))(
     "keeps the answers of a %s in view at %i, in at most 60%% of the chat",
     async (name, width) => {
       const card = cards[name];
-      if (!card) throw new Error(`no card ${name}`);
       const page = await browser.newPage({
         viewport: { width: 1440, height: 900 },
         colorScheme: "dark",
@@ -1076,10 +1117,11 @@ describe("what waits on you, over the message box (CT7)", () => {
         sessions: [
           { id: "1", title: "Cart total rounding", cwd: "/Users/me/work/shop-web", state: "running", startedAt: now },
         ],
-        waiting: [{ sessionId: "1", since: now - 5 * 60_000, card }],
+        waiting: card ? [{ sessionId: "1", since: now - 5 * 60_000, card }] : [],
         inbox: { state: "signed-out" },
         diffs: [],
-        said: { "1": [{ ...cartHello(now, true), cards: [card] }] },
+        said: { "1": [{ ...cartHello(now, card !== undefined), cards: card ? [card] : [] }] },
+        phasesDone: card ? {} : { "1": phaseDone },
       };
       await page.addInitScript(installBridge, data);
       await page.goto(url);
