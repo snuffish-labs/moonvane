@@ -28,6 +28,7 @@ import "../ui/components.css";
 import "./chat/chat.css";
 import "./chat/reading.css";
 import "./chat/turn.css";
+import "./chat/fold.css";
 import "./chat/composer.css";
 import "./chat/mine.css";
 import "./chat/band.css";

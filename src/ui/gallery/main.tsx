@@ -8,6 +8,7 @@ import "../components.css";
 import "../../renderer/chat/chat.css";
 import "../../renderer/chat/reading.css";
 import "../../renderer/chat/turn.css";
+import "../../renderer/chat/fold.css";
 import "../../renderer/chat/composer.css";
 import "../../renderer/chat/mine.css";
 import "../../renderer/chat/band.css";
@@ -1153,6 +1154,7 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
           messages={[finished, turn, command, { ...turn, id: "running", parts: turn.parts.slice(0, 4) }]}
           busy
           working
+          sent={0}
           onStop={() => undefined}
           onRewind={() => undefined}
           waiting={null}
@@ -1252,15 +1254,20 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
       </div>
       <h2 className="gallery-caps">TURNS THAT ENDED EARLY</h2>
       <div className="gallery-chat">
-        <ChatLog
-          messages={endedEarly}
-          busy={false}
-          working={false}
-          onStop={() => undefined}
-          onRewind={() => undefined}
-          waiting={null}
-          cards={null}
-        />
+        {/* A log each, since an older turn folds. */}
+        {[endedEarly.slice(0, 2), endedEarly.slice(2)].map((messages) => (
+          <ChatLog
+            key={messages[0]?.id}
+            messages={messages}
+            busy={false}
+            working={false}
+            sent={0}
+            onStop={() => undefined}
+            onRewind={() => undefined}
+            waiting={null}
+            cards={null}
+          />
+        ))}
       </div>
       <h2 className="gallery-caps">DSL SURFACES</h2>
       <div className="gallery-chat">

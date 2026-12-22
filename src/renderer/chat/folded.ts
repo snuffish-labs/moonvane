@@ -1,0 +1,81 @@
+// What a turn folded to one row says (DESIGN.md "Chat log"), and which words the chat uses for how it went. Pure.
+
+import { BASH_FLAG, type BashResult } from "@moonvane/core/protocol";
+import type { UIMessage } from "@tanstack/ai";
+import type { RingState } from "../../ui/components/StatusRing.js";
+import { endedTitle } from "./EndedEarly.js";
+import { splitFences } from "./fences.js";
+import { openingText } from "./markdown-profiles.js";
+import { clock, lasted, stoppedBeforeAnswer, type Turn, toolResults } from "./turn.js";
+import { filesChanged, turnParts } from "./turn-steps.js";
+import { commandProblem, parseSurfaceChatMessage, textOf } from "./UserMessage.js";
+
+/** The row shows two lines, so what it is read out as needn't be longer than this. */
+const MAX_WORDS = 200;
+
+export interface FoldedTurn {
+  /** What you wrote, sent or picked. */
+  words: string;
+  /** Your words are a `! <cmd>`. */
+  command: boolean;
+  /** Null where how it ended isn't known. */
+  ring: RingState | null;
+  /** What came of it: the result line, else how the reply opens or how the turn ended. */
+  title: string;
+  /** `7 steps, 3 min, 2 files changed`; "" when none is known. */
+  facts: string;
+  /** When it ended: `16:44`, and `yesterday` or the date when it wasn't today; null where that isn't known. */
+  when: { time: string; day: string } | null;
+}
+
+const cut = (text: string) => (text.length > MAX_WORDS ? `${text.slice(0, MAX_WORDS).trimEnd()}…` : text);
+const count = (n: number, noun: string) => `${n} ${noun}${n === 1 ? "" : "s"}`;
+
+/** Your message in a line or two: its first paragraph, what you did on a surface, or how many images it is. */
+function yourWords(message: UIMessage, surface: string | undefined): string {
+  const text = textOf(message).trim();
+  const reply = parseSurfaceChatMessage(text);
+  if (reply) return `Your ${reply.kind} on ${surface ?? reply.surfaceId}: ${reply.words.replaceAll("\n", ", ")}`;
+  const [lead] = splitFences(text);
+  if (!lead) return "";
+  const words = lead.kind === "code" ? lead.code : (lead.text.split(/\n\s*\n/, 1)[0] ?? "");
+  return cut(words.trim()) || count(message.parts.filter((p) => p.type === "image").length, "image");
+}
+
+/** What came of a turn of Claude's, in one line. */
+function outcomeTitle(turn: Turn, reply: string): string {
+  const end = turn.info?.end;
+  if (end === "error") return turn.info?.error === undefined ? "Ended with an error" : endedTitle(turn);
+  if (end === "stopped") return stoppedBeforeAnswer(turn) ? "Stopped before an answer" : "You stopped it";
+  return cut(openingText(reply)) || (end === "done" ? "Done" : "No answer");
+}
+
+/** The row of a turn: your words, what came of it, its facts and when. `surface` is the title of what you replied on. */
+export function foldedTurn(turn: Turn & { user: UIMessage }, surface: string | undefined, now: number): FoldedTurn {
+  const { user, rest, info } = turn;
+  const words = yourWords(user, surface);
+  const ran = rest.find((m) => m.metadata?.[BASH_FLAG])?.metadata?.[BASH_FLAG] as BashResult | undefined;
+  if (ran) {
+    const problem = commandProblem(ran);
+    const title = problem ? "Your command failed" : "Your command ran";
+    return { words, command: true, ring: problem ? "error" : "done", title, facts: problem, when: null };
+  }
+  const { steps, shown } = turnParts(rest, info?.error);
+  const reply = shown.findLast((s) => s.kind === "text")?.text ?? "";
+  const calls = steps.flatMap((s) => (s.kind === "call" ? [s.call] : []));
+  const files = filesChanged(calls, toolResults(rest));
+  const ended = info?.end !== undefined && info.endedAt !== undefined ? info.endedAt : null;
+  const facts = [
+    steps.length > 0 && count(steps.length, "step"),
+    info && ended !== null && lasted(ended - info.startedAt),
+    files > 0 && `${count(files, "file")} changed`,
+  ];
+  return {
+    words,
+    command: false,
+    ring: info?.end === "stopped" ? "idle" : (info?.end ?? null),
+    title: outcomeTitle(turn, reply),
+    facts: facts.filter(Boolean).join(", "),
+    when: ended === null ? null : clock(ended, now),
+  };
+}

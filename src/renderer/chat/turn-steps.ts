@@ -10,7 +10,16 @@ import {
 } from "../session/surface-store.js";
 import { answersOf } from "./Answered.js";
 import { allLines, type Lines, type Outcome } from "./outcome.js";
-import { AGENT_TOOLS, shortName, type ToolCall, type ToolStatus, toolDetail, toolInput, toolOutputs } from "./turn.js";
+import {
+  AGENT_TOOLS,
+  shortName,
+  type ToolCall,
+  type ToolResults,
+  type ToolStatus,
+  toolDetail,
+  toolInput,
+  toolOutputs,
+} from "./turn.js";
 
 /** One thing Claude did, in the order it happened. */
 export type Step =
@@ -149,6 +158,12 @@ export function subagentCalls(messages: readonly UIMessage[]): ReadonlySet<strin
 }
 
 const count = (n: number, noun: string, many = `${noun}s`) => `${n} ${n === 1 ? noun : many}`;
+
+/** How many files a turn's calls changed; an edit that failed changed none. */
+export function filesChanged(calls: readonly ToolCall[], results: ToolResults): number {
+  const edits = calls.filter((c) => EDITS.has(c.name) && results.get(c.id) === "done");
+  return new Set(edits.flatMap((c) => inputPath(c) ?? [])).size;
+}
 
 /** The surface a call opened or patched, its title where the call names one. */
 export function surfaceOf(call: ToolCall): { id: string | null; title: string | null } {

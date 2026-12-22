@@ -1319,11 +1319,8 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
     keys: ["Meta+1"],
     open: async (p) => {
       await p.getByText("Stripe amounts are untouched.").waitFor();
-      // The board shows the newest turn from its start.
-      await p
-        .locator(".kd-turn")
-        .nth(2)
-        .evaluate((turn) => turn.scrollIntoView());
+      // The board shows the newest turn from its start, under the older ones' rows.
+      await p.locator(".kd-chat").evaluate((log) => log.scrollTo(0, 0));
     },
     data: {
       past,
@@ -1562,6 +1559,7 @@ describe("a turn that ended early beside its board", () => {
       await page.evaluate("document.fonts.ready");
       await page.keyboard.press("Meta+1");
       await page.getByText(end === "error" ? "Ended with an error" : "You stopped it").waitFor();
+      await page.locator(".kd-chat").evaluate((log) => log.scrollTo(0, 0));
       const shots: Buffer[] = [];
       for (const width of [700, 448]) {
         await page.addStyleTag({ content: `.kd-column { flex: none; width: ${width}px; height: 784px; }` });
@@ -1691,6 +1689,7 @@ const MOCHA_BOARDS: { board: string; keys: string[]; open: (page: Page) => Promi
     keys: ["Meta+1"],
     open: async (p) => {
       await p.getByText("After is right. Ship it.").waitFor();
+      for (const older of await p.locator(".kd-fold").all()) await older.click();
       await p.getByText("Fix it properly now.").hover();
     },
     data: {

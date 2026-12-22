@@ -11,7 +11,7 @@ import { ImageView } from "./ImageView.js";
 import { CodeBlock } from "./Markdown.js";
 import { type ToolResults, toolResults } from "./turn.js";
 
-const textOf = (m: UIMessage) => m.parts.map((p) => (p.type === "text" ? p.content : "")).join("");
+export const textOf = (m: UIMessage) => m.parts.map((p) => (p.type === "text" ? p.content : "")).join("");
 
 export type ParsedSurfaceChatMessage = {
   /** What it mostly is, for "Your note on …"; a reply is anything else, such as edits or pins. */
@@ -217,7 +217,7 @@ export const UserMessage = memo(function UserMessage({
 export const isYours = (m: UIMessage) => m.role === "user" || m.metadata?.[BASH_FLAG] !== undefined;
 
 /** Why a `! <cmd>` didn't end cleanly, or "" when it did. */
-function commandProblem(result: BashResult): string {
+export function commandProblem(result: BashResult): string {
   if (result.timedOut) return "stopped after 2 minutes";
   if (result.exitCode === null) return "did not run to the end";
   return result.exitCode ? `exit code ${result.exitCode}` : "";
