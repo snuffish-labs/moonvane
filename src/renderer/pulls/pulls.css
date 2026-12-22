@@ -1790,7 +1790,8 @@
 .kd-ask-box:focus-within {
   outline: var(--focus-width) solid var(--focus);
 }
-.kd-ask-input {
+.kd-ask-input,
+.kd-ask-under-input {
   flex: 1;
   min-width: 0;
   height: var(--control-md);
@@ -1802,7 +1803,8 @@
 }
 
 /* In a review session it is a conversation: Claude's Markdown at the size of what stands around it. */
-.kd-ask .kd-md {
+.kd-ask .kd-md,
+.kd-ask-under .kd-md {
   font-size: var(--text-sm);
   line-height: var(--leading-sm);
 }
@@ -1837,6 +1839,40 @@
 .kd-ask-lines code {
   color: var(--fg);
   font: var(--text-xs) / var(--leading-xs) var(--font-mono);
+}
+/* Ask Claude about picked lines (RX15): a box under the last of them, edged as the draft an answer can become. */
+.kd-ask-under {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border: var(--rule) solid var(--line-control);
+  border-radius: var(--radius-2);
+  background: var(--surface-raised);
+}
+.kd-ask-under:focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+}
+.kd-ask-under-head,
+.kd-ask-read,
+.kd-ask-under-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+}
+.kd-ask-under-head {
+  font-size: var(--text-sm);
+}
+.kd-ask-under-lines,
+.kd-ask-read {
+  margin: 0;
+  color: var(--fg-2);
+  font: var(--text-xs) / var(--leading-xs) var(--font-mono);
+}
+.kd-ask-under-head .kd-pulls-note {
+  margin-left: auto;
 }
 .kd-pull-rail-ask,
 .kd-pull-rail .kd-ask {

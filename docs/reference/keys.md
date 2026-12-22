@@ -121,7 +121,8 @@ walkthrough, the chapters), ending with `?`, which opens this list.
 | ⌘G | Suggest a change to the new lines, in a comment box |
 | ↵ | Comment on the line, from its +; open the file, from the walkthrough |
 | ⌘P | Go to a file of the pull request, a symbol it adds or changes (@), or a line of the open file (:) |
-| ⌘L | Ask Claude about the pull request |
+| ⌘L | Ask Claude about the lines picked in the diff, in a box under them, or with none about the pull request; in that box, ask more |
+| C | Turn Claude's answer in that box into your comment on the lines |
 | ⌘B | Hide or show the file tree |
 | ⌘\ | Hide or show the context rail |
 | ⇧⌘↵ | Finish review: your drafts, your vote and Post (⌘↵ too) |

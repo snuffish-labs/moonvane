@@ -184,7 +184,11 @@ export function shortcutGroups(mac: boolean, session: readonly SessionKey[], key
           keys: modKey(mac, "P"),
           name: "Go to a file of the pull request, a symbol it adds or changes (@), or a line of the open file (:)",
         },
-        { keys: modKey(mac, "L"), name: "Ask Claude about the pull request" },
+        {
+          keys: modKey(mac, "L"),
+          name: "Ask Claude about the lines picked in the diff, in a box under them, or with none about the pull request; in that box, ask more",
+        },
+        { keys: "C", name: "Turn Claude's answer in that box into your comment on the lines" },
         { keys: modKey(mac, "B"), name: "Hide or show the file tree" },
         { keys: modKey(mac, "\\"), name: "Hide or show the context rail" },
         {
