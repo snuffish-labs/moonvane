@@ -2192,11 +2192,12 @@ describe("the narrow review beside its board", () => {
 // The canvas draws the list's other widths in one theme each.
 describe("an open pull request at other widths beside its board", () => {
   it.each([
-    { board: "PL-own-narrow", mode: "latte", width: 900, height: 1000 },
-    { board: "PL-own-ultrawide", mode: "mocha", width: 3440, height: 1440 },
+    { board: "PL-list-narrow", mode: "latte", width: 900, height: 1000, own: false },
+    { board: "PL-own-narrow", mode: "latte", width: 900, height: 1000, own: true },
+    { board: "PL-own-ultrawide", mode: "mocha", width: 3440, height: 1440, own: true },
   ] as const)(
     "writes $board in $mode",
-    async ({ board, mode, width, height }) => {
+    async ({ board, mode, width, height, own }) => {
       const page = await browser.newPage({
         viewport: { width, height },
         colorScheme: mode === "mocha" ? "dark" : "light",
@@ -2207,7 +2208,9 @@ describe("an open pull request at other widths beside its board", () => {
       await page.goto(url);
       await windowReady(page);
       await page.keyboard.press("Meta+Shift+p");
-      await openOwn(page);
+      // The list's own board has the first one open, as it is when the view opens.
+      if (own) await openOwn(page);
+      else await page.locator(".kd-list-body").waitFor();
       // Beside the list where there is room, else under its row.
       const beside = page.getByRole("complementary", { name: "Checkout: keep the cart when the session expires" });
       expect([await beside.count(), await page.locator(".kd-list-body").count()]).toEqual(

@@ -106,6 +106,31 @@ describe("what is new or in the way", () => {
     });
   });
 
+  it("quotes your comment that has no answer yet, before what Claude says to read", () => {
+    const comments = (unanswered: string) => ({ open: 1, yours: { answered: 3, all: 4, unanswered } });
+    const quoted = (words: string, over: Partial<InboxPull> = {}) =>
+      news(pull({ group: "updated", firstRead: { state: "read", read }, comments: comments(words), ...over }))?.more;
+    expect(quoted("What does the customer see when the next page **fails** to load? It says nothing now.")).toBe(
+      "Not answered yet: “What does the customer see when the next page fails to load?”",
+    );
+    expect(quoted("@<8C2F-11> is this safe?")).toBe("Not answered yet: “is this safe?”");
+    // Nothing but a suggested change has no words to quote.
+    expect(quoted("```suggestion\nretry()\n```")).toBe("Start with src/orders.ts. The paging itself.");
+    const waits = { group: "reviewed" as const, reviewers: [vote("me", "Sam K", -5)] };
+    expect(quoted("Is this safe?", waits)).toBe("Not answered yet: “Is this safe?”");
+    expect(quoted("Is this safe?", { ...waits, reviewers: [vote("me", "Sam K", 10)] })).toBeNull();
+  });
+
+  it("says what is new to your team's review too", () => {
+    const team = { askedAs: "web", reviewers: [vote("web", "Web", -5)] };
+    const comments = { open: 1, yours: { answered: 0, all: 1, unanswered: "Is this safe?" } };
+    expect(news(pull({ group: "updated", comments, ...team }))).toEqual({
+      heading: "New since your team's review",
+      what: "Mikael has pushed",
+      more: "Not answered yet: “Is this safe?”",
+    });
+  });
+
   it("says Claude's read is on its way until it has one", () => {
     expect(news(pull({ firstRead: { state: "reading" } }))).toMatchObject({
       heading: "Claude's first read",

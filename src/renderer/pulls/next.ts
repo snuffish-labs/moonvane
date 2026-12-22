@@ -30,6 +30,8 @@ export type Why =
   | "against"
   | "policy"
   | "reviewers"
+  /* Its author's to answer. */
+  | "asked"
   /* Nothing for you to do but merge or wait. */
   | "rest";
 
@@ -77,6 +79,10 @@ export const voters = (p: InboxPull) => p.reviewers.filter((r) => r.id !== p.aut
 export function answersOf({ comments }: InboxPull): { answered: number; all: number } | null {
   return "error" in comments || comments.yours.answered === 0 ? null : comments.yours;
 }
+
+/** How many of your comments have no answer yet; none when they couldn't be read. */
+export const unansweredOf = ({ comments }: InboxPull) =>
+  "error" in comments ? 0 : comments.yours.all - comments.yours.answered;
 
 /** The push in fewer words, where a row has more to say after them. */
 function shortPush(p: InboxPull): string {
@@ -148,23 +154,30 @@ function update(p: InboxPull): Place {
 }
 
 /** What a teammate's pull request waits for after your vote. */
-function afterYourVote(p: InboxPull): string {
+function afterYourVote(p: InboxPull): Reason {
   const all = voters(p);
   const asked = all.find((r) => r.id === p.askedAs);
   const author = shortName(p.author.name);
-  if (!asked || asked.vote < 0) return `Waits for ${author} after your review`;
+  if (!asked || asked.vote < 0) {
+    const n = unansweredOf(p);
+    return n > 0
+      ? plain(`${author} has ${count(n, "comment")} from you`, "asked")
+      : plain(`Waits for ${author} after your review`);
+  }
   const approved = p.askedAs === p.me ? "You approved" : "Your team approved";
-  if (all.some((r) => r.vote < 0)) return `${approved}, waits for ${author}`;
+  if (all.some((r) => r.vote < 0)) return plain(`${approved}, waits for ${author}`);
   const left = all.filter((r) => r.vote === 0);
   const [one] = left;
-  if (!one) return approved;
-  return `${approved}, ${left.length === 1 ? `${shortName(one.name)} is left` : `${left.length} votes are left`}`;
+  if (!one) return plain(approved);
+  return plain(
+    `${approved}, ${left.length === 1 ? `${shortName(one.name)} is left` : `${left.length} votes are left`}`,
+  );
 }
 
 function theirs(p: InboxPull, now: number): Place {
   const others = (reason: Reason): Place => ({ group: "others", rank: 1, reason });
   const author = shortName(p.author.name);
-  if (p.group === "reviewed") return others(plain(afterYourVote(p)));
+  if (p.group === "reviewed") return others(afterYourVote(p));
   if (p.draft) return others(plain(`Still a draft, ${author} works on it`));
   if (byBot(p)) return update(p);
   if (buildFailed(p)) return others(bad(`Build failed, ${author} fixes it`));

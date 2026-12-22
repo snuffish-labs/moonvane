@@ -51,6 +51,13 @@ describe("the last list of pull requests", () => {
   it.each([
     ["half written", "{ half"],
     ["from an older MoonVane, without a field", JSON.stringify({ ...list, pulls: [pull, older] })],
+    [
+      "with a comment that isn't text",
+      JSON.stringify({
+        ...list,
+        pulls: [{ ...pull, comments: { open: 1, yours: { answered: 0, all: 1, unanswered: 7 } } }],
+      }),
+    ],
     ["with a field of another shape", JSON.stringify({ ...list, pulls: [{ ...pull, checks: { build: "passed" } }] })],
   ])("is set aside when it is %s, and says where", async (_what, text) => {
     const at = file();

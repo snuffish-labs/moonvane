@@ -18,6 +18,10 @@ const orNull =
   (check: Check): Check =>
   (v) =>
     v === null || check(v);
+const orNone =
+  (check: Check): Check =>
+  (v) =>
+    v === undefined || check(v);
 const orError =
   (check: Check): Check =>
   (v) =>
@@ -58,7 +62,9 @@ const PULL: Record<keyof GroupedPull, Check> = {
     }),
   ),
   stats: orError(having({ files: number, added: number, removed: number })),
-  comments: orError(having({ open: number, yours: having({ answered: number, all: number }) })),
+  comments: orError(
+    having({ open: number, yours: having({ answered: number, all: number, unanswered: orNone(text) }) }),
+  ),
   tags: listOf(text),
   about: orError(
     having({

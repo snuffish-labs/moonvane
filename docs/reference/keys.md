@@ -81,6 +81,7 @@ and `⌘K` and `:` expose active-surface commands (`:stage`, `:surface-next`, `:
 | Keys | Does |
 | --- | --- |
 | ↵ | Start the review, or work through the comments on your own |
+| A | Review the whole pull request, where ↵ shows only what was pushed since your review |
 | N | Go to the next one to review |
 | V | Open View: group, sort, and what to leave out; ⌫ in it has everything back |
 | / | Find a pull request; ↑ and ↓ move among them, ↵ opens one, Esc clears |
