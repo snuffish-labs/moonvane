@@ -25,7 +25,7 @@ there:
 - **Review now.** New pushes since your vote come first, then those where only your vote is missing, then the ones that
   have waited longest, then those that ask your team.
 - **Yours, needs you.** A conflict, a failed build, comments to answer, a vote against, or no reviewers.
-- **Yours, ready to merge.** Approved, with every policy passed and no conflict.
+- **Yours, ready to merge.** Approved, with every policy passed and no conflict. [Merge it](#merge-your-own) from here.
 - **Waiting for others.** You have voted, or someone else has something to fix or a vote to cast.
 - **Your drafts.**
 
@@ -44,6 +44,16 @@ review brings you back to its row, where J and K go on.
 Claude reads each pull request that waits on you in the background, in a clone MoonVane keeps for itself. Until the
 read is done, the open row says so, and you can start without it. Settings › Accounts can turn this off, for every repository or
 for one.
+
+## Merge your own
+
+Press M on a pull request under *Yours, ready to merge*, or **Merge…** on its row. MoonVane asks first: the dialog says who
+approved, that the build passed and that it merges cleanly, and what will happen. *Squash into one commit* and *Delete
+the branch* are ticked; closing its tasks is not. **Merge into main** (⌘↵) merges it in Azure DevOps, and Esc leaves it
+as it is.
+
+If someone pushed since the list was read, or a policy says no, nothing is merged and the dialog says why. While the list
+is an old one, as when you are offline, the row says *Merge when synced*.
 
 ## Find your way in
 

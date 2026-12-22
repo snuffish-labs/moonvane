@@ -45,6 +45,10 @@
   gap: var(--space-half);
   font: var(--text-xs) / var(--leading-xs) var(--font-mono);
 }
+/* Above the title's cover, which takes the clicks beside it. */
+.kd-list-cell > .kd-button {
+  position: relative;
+}
 .kd-pull-build {
   display: grid;
   place-items: center start;
@@ -79,8 +83,11 @@
 .kd-list-body > .kd-pull-says {
   grid-column: 2 / 4;
 }
+.kd-list-body > .kd-pull-news {
+  grid-column: 4 / 6;
+}
 .kd-list-body > .kd-pull-facts {
-  grid-column: 5 / -1;
+  grid-column: 6 / -1;
 }
 .kd-pull-does,
 .kd-pull-what {

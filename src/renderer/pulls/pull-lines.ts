@@ -38,14 +38,14 @@ const useWide = () =>
     () => window.matchMedia(WIDE).matches,
   );
 
-type Act = "review" | "open" | "close" | "fold" | "unfold" | "next";
+type Act = "review" | "merge" | "open" | "close" | "fold" | "unfold" | "next";
 
-/** What a key does in the list on the line `at`, or null when it isn't the list's. `can`: what L and H may do there. */
-function listKey(e: KeyboardEvent, at: Line | undefined, can: { l: Act | null; h: Act | null }): Act | null {
+/** What a key does in the list on the line `at`, or null when it isn't the list's. `can`: what L, H and M may do there. */
+function listKey(e: KeyboardEvent, at: Line | undefined, can: Record<"l" | "h" | "m", Act | null>): Act | null {
   if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return null;
   if (e.key === "n") return "next";
   // Where these have nothing to do, the window may take them to the next pane.
-  if (e.key === "l" || e.key === "h") return can[e.key];
+  if (e.key === "l" || e.key === "h" || e.key === "m") return can[e.key];
   // A click on a row opens it in place, so ↵ can't be the click that a button makes of it.
   const onRow = e.target instanceof Element && e.target.closest(".kd-list-title") !== null;
   return e.key === "Enter" && onRow && at?.pull ? "review" : null;
@@ -128,16 +128,20 @@ export function usePullLines(entries: NextPull[], row: string | null) {
     fold: () => at && fold(at.group, true),
     unfold: () => at && fold(at.group, false),
   };
-  const onKeyDown = (e: KeyboardEvent, onReview: (pull: InboxPull) => void) => {
+  /** Puts the focus back on the picked line, as after a dialog. */
+  const refocus = () => setMoved((n) => n + 1);
+  /** `onMerge`: null while the picked line has nothing to merge. */
+  const onKeyDown = (e: KeyboardEvent, onReview: (pull: InboxPull) => void, onMerge: (() => void) | null) => {
     if (typing(e.target)) return;
     const values = TABS.map((t) => t.value);
     if (stepTabs(e, values, shown, setTab)) return setMoved((n) => n + 1);
-    const act = listKey(e, at, canDo(at, wide ? null : opened, room));
+    const act = listKey(e, at, { ...canDo(at, wide ? null : opened, room), m: onMerge && "merge" });
     if (!act) return;
     e.preventDefault();
     if (act === "review") at?.pull && onReview(at.pull);
+    else if (act === "merge") onMerge?.();
     else run[act]();
   };
-  return { tab, setTab, listed, at, room, wide, folds, fold, pick, opened, toggle, view, onKeyDown };
+  return { tab, setTab, listed, at, room, wide, folds, fold, pick, opened, toggle, view, refocus, onKeyDown };
 }
 export type PullLines = ReturnType<typeof usePullLines>;

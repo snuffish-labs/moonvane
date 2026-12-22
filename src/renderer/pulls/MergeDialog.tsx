@@ -13,7 +13,17 @@ import "./merge-dialog.css";
 /** A pull request of yours that is ready to merge: what the dialog says of it, and its commit. */
 export type MergePull = Pick<
   InboxPull,
-  "id" | "title" | "repository" | "source" | "target" | "conflicts" | "reviewers" | "checks" | "about"
+  | "organization"
+  | "repositoryId"
+  | "id"
+  | "title"
+  | "repository"
+  | "source"
+  | "target"
+  | "conflicts"
+  | "reviewers"
+  | "checks"
+  | "about"
 > & { head: string };
 
 const listed = (names: string[]) => new Intl.ListFormat("en").format(names);

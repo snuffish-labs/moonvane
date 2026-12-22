@@ -17,6 +17,7 @@ const COLUMNS: readonly Column[] = [
   { name: "Author", width: "80px", narrow: "var(--control-sm)", ultra: "120px", quiet: true },
   { name: "Why", width: "minmax(0, 320px)", narrow: "minmax(0, 220px)", ultra: "300px" },
   { name: "Repository", width: "110px", ultraOnly: true },
+  { name: "Next step", width: "96px", wideOnly: true, quiet: true },
   { name: "Build", width: "60px", narrow: "34px" },
   { name: "Votes", width: "96px", narrow: "52px" },
   { name: "Age", width: "40px", numeric: true, wideOnly: true },
@@ -181,24 +182,30 @@ export function PullList(props: {
   onOpen: (key: string) => void;
   /** The open row's body. */
   body: (entry: NextPull) => ReactElement;
+  /** What to do about a row next, where a button does it. */
+  step: (entry: NextPull) => ReactNode;
   menu: (entry: NextPull) => readonly (readonly MenuAction[])[];
 }) {
-  const { entries, toReview, now, picked, onPick, folds, onFold, room, opened, onOpen, body, menu } = props;
+  const { entries, toReview, now, picked, onPick, folds, onFold, room, opened, onOpen, body, step, menu } = props;
   const { lead, sub } = leadOf(entries, toReview);
   const groups = NEXT_GROUPS.map((g) => ({ ...g, rows: entries.filter((e) => e.group === g.group) })).filter(
     (g) => g.rows.length > 0,
   );
   const folded = groups.filter((g) => isFolded(g.group, entries, folds, room));
   const open = groups.filter((g) => !folded.includes(g));
-  const cells = ({ pull, group, reason }: NextPull): ReactNode[] => [
-    // In a group of only your own, saying so on every row is noise.
-    group === "review" || group === "others" ? <Author key="author" pull={pull} /> : undefined,
-    <Why key="why" reason={reason} quiet={folding(group)} />,
-    pull.repository,
-    <Build key="build" checks={pull.checks} />,
-    <Votes key="votes" pull={pull} />,
-    ageOf(Math.max(0, now - Date.parse(pull.created))),
-  ];
+  const cells = (entry: NextPull): ReactNode[] => {
+    const { pull, group, reason } = entry;
+    return [
+      // In a group of only your own, saying so on every row is noise.
+      group === "review" || group === "others" ? <Author key="author" pull={pull} /> : undefined,
+      <Why key="why" reason={reason} quiet={folding(group)} />,
+      pull.repository,
+      step(entry),
+      <Build key="build" checks={pull.checks} />,
+      <Votes key="votes" pull={pull} />,
+      ageOf(Math.max(0, now - Date.parse(pull.created))),
+    ];
+  };
   return (
     <>
       <div>

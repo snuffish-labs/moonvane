@@ -10,6 +10,8 @@ afterEach(cleanup);
 const HEAD = "a".repeat(40);
 const reviewer = (name: string, vote: 10 | 5 | 0) => ({ id: name, name, vote, required: true });
 const pull = (over: Partial<MergePull> = {}): MergePull => ({
+  organization: "contoso",
+  repositoryId: "r-webshop",
   id: 1477,
   title: "Receipt email: show VAT per line",
   source: "feature/9047-vat-lines",

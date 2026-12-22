@@ -2,6 +2,8 @@ import type {
   Definitions,
   Inbox,
   InboxPull,
+  MergeAsk,
+  MergeState,
   PostComment,
   PostOutcome,
   PostSettle,
@@ -20,11 +22,13 @@ import { Kbd } from "../../ui/components/Kbd.js";
 import type { MenuAction } from "../../ui/components/Menu.js";
 import { modKey } from "../keys.js";
 import type { Reviewing } from "./count.js";
+import { MergeDialog, type MergePull } from "./MergeDialog.js";
 import { byNext, type NextPull } from "./next.js";
 import { opensAuthorView, PullBody, PullPanel } from "./PullDetail.js";
 import { keyOf, PullList } from "./PullList.js";
 import { PullReview } from "./PullReview.js";
 import { type PullLines, type PullTab, TABS, usePullLines } from "./pull-lines.js";
+import { MergeStep, mergeOf, type OnMerge } from "./ready.js";
 import { syncWords } from "./sync-words.js";
 import { YourPull, type YoursActions } from "./YourPull.js";
 import "./pulls.css";
@@ -221,6 +225,9 @@ function SyncState({ inbox, onSignIn }: { inbox: Inbox; onSignIn: () => void }) 
   }
 }
 
+/** The bridge's `moonvane.pulls.merge`: asked only by the dialog's button. */
+type Merge = (pull: Pick<InboxPull, "organization" | "repositoryId" | "id">, ask: MergeAsk) => Promise<MergeState>;
+
 /** The inbox itself: its head, the list with what stands over it, the picked one beside it when wide, and its keys. */
 function InboxList(props: {
   inbox: Inbox;
@@ -231,10 +238,10 @@ function InboxList(props: {
   onSignIn: () => void;
   onReview: (pull: InboxPull) => void;
   onSelfReview: (pull: InboxPull) => void;
+  merge: Merge;
 }) {
-  const { inbox, entries, now, list, lines, onSignIn, onReview, onSelfReview } = props;
+  const { inbox, entries, now, list, lines, onSignIn, onReview, onSelfReview, merge } = props;
   const { tab, listed, at, opened, wide } = lines;
-  const acts = (p: InboxPull) => ({ onReview: () => onReview(p), onSelfReview: () => onSelfReview(p) });
   const isPicked = (p: InboxPull) => keyOf(p) === at?.key;
   // A sync can move the focused row to another group, which draws it anew: put the focus back on the picked row.
   const focused = useRef<Element | null>(null);
@@ -242,6 +249,20 @@ function InboxList(props: {
     focused.current = document.activeElement;
     lines.pick(key);
   };
+  const [merging, setMerging] = useState<MergePull | null>(null);
+  const onMergeOf = (e: NextPull): OnMerge => {
+    const ready = mergeOf(e, inbox);
+    if (ready === null || ready === "later") return ready;
+    return () => {
+      onPick(keyOf(e.pull));
+      setMerging(ready);
+    };
+  };
+  const acts = (e: NextPull) => ({
+    onReview: () => onReview(e.pull),
+    onSelfReview: () => onSelfReview(e.pull),
+    onMerge: onMergeOf(e),
+  });
   useEffect(() => {
     if (!focused.current || focused.current.isConnected || document.activeElement !== document.body) return;
     focused.current = null;
@@ -255,7 +276,10 @@ function InboxList(props: {
       aria-label="Pull requests"
       tabIndex={-1}
       onKeyDown={(e) => {
-        if (inbox.state === "synced") lines.onKeyDown(e, onReview);
+        if (inbox.state !== "synced") return;
+        const entry = listed.find((x) => isPicked(x.pull));
+        const onMerge = entry ? onMergeOf(entry) : null;
+        lines.onKeyDown(e, onReview, onMerge === "later" ? null : onMerge);
       }}
     >
       <Head inbox={inbox} entries={entries} now={now} tab={tab.value} onTab={lines.setTab} />
@@ -277,13 +301,25 @@ function InboxList(props: {
               onPick(key);
               lines.toggle(key);
             }}
-            body={(e) => <PullBody entry={e} picked={isPicked(e.pull)} {...acts(e.pull)} />}
-            menu={({ pull }) => rowMenu(pull, isPicked(pull), acts(pull))}
+            body={(e) => <PullBody entry={e} picked={isPicked(e.pull)} {...acts(e)} />}
+            // Once it is open, its body has the button.
+            step={(e) => (wide || keyOf(e.pull) !== opened) && <MergeStep onMerge={onMergeOf(e)} />}
+            menu={(e) => rowMenu(e.pull, isPicked(e.pull), acts(e))}
           />
         )}
       </div>
-      {wide && beside && <PullPanel entry={beside} picked={isPicked(beside.pull)} {...acts(beside.pull)} />}
+      {wide && beside && <PullPanel entry={beside} picked={isPicked(beside.pull)} {...acts(beside)} />}
       {listed.length > 0 && <Foot />}
+      {merging && (
+        <MergeDialog
+          pull={merging}
+          merge={(ask) => merge(merging, ask)}
+          onClose={() => {
+            setMerging(null);
+            lines.refocus();
+          }}
+        />
+      )}
     </section>
   );
 }
@@ -304,6 +340,7 @@ export function PullsView({
   readAgain,
   threads,
   post,
+  merge,
   yours,
   startReview,
   row = null,
@@ -355,6 +392,7 @@ export function PullsView({
     settles: PostSettle[],
     vote: PostVote,
   ) => Promise<PostOutcome>;
+  merge: Merge;
   /** Settings › Vim's Wrap at the ends, for the review's motions. */
   wrap?: boolean;
 }) {
@@ -454,6 +492,7 @@ export function PullsView({
       onSignIn={onSignIn}
       onReview={review}
       onSelfReview={(p) => show(p, { asReviewer: true, thread: null })}
+      merge={merge}
     />
   );
 }

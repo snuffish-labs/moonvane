@@ -392,6 +392,8 @@ of the [DevOps mockups](https://claude.ai/artifact/WgXd2CiYwLHHCsYAwRtj6G)). In 
 - **Quiet when all is well.** Only what asks something of you has a colour: a passed build is a tick in `--fg`, a
   failed one the error ring, a running one a half-filled ring in `--working`. Votes are one ring each: ticked, crossed,
   on hold, or empty.
+- **Next step.** A secondary button before the row's marks, with its key chip, where one press takes the item on; words
+  in `--fg-2` while it has to wait. An open row has it in its body, as the main button. Under 900px of list only there.
 - **Open row.** It keeps its place, and it and its body are one block with a 1px `--line-control` outline. The body
   stands on the list's columns: what it does and its buttons under the title, what is new or in the way under the
   second column, and a line per vote, policy and link under the last ones. One main button.

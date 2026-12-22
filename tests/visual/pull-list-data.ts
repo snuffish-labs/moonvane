@@ -145,7 +145,11 @@ const ROWS: Row[] = [
     repository: "shop-api",
     source: "feature/9047-vat-lines",
     group: "yours",
-    votes: { elif: 10, mikael: 10 },
+    votes: { sara: 10, mikael: 10 },
+    about: {
+      description: "The receipt email shows VAT for each line, not only the total.",
+      item: { id: 9047, title: "Show VAT per line on receipts" },
+    },
     age: 3 * DAY,
   },
   {

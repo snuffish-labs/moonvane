@@ -138,6 +138,7 @@ export function shortcutGroups(mac: boolean, session: readonly SessionKey[], key
       rows: [
         { keys: "↵", name: "Start the review, or work through the comments on your own" },
         { keys: "N", name: "Go to the next one to review" },
+        { keys: "M", name: "Merge your own that is ready, once you confirm it" },
         { keys: "L / H", name: "Open the row or folded group, or close the row, then fold its group" },
       ],
     },
