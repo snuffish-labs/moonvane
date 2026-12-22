@@ -130,14 +130,14 @@ Latte sits close to the thresholds. Any change to a Latte value is re-checked be
 ## Type
 
 - **UI:** Figtree 400/600/700 (`--font-ui`; OFL, Google Fonts, bundle with `@fontsource`). Open and round, clear at 12px.
-- **Mono:** JetBrains Mono 400/600 (`--font-mono`; OFL), or the system's monospace font (`--font-mono-system`) when Settings' Code font is System. Figures, meters, elapsed times, key hints, tool lines, code, session paths.
+- **Mono:** JetBrains Mono 400/600 (`--font-mono`; OFL), or the system's monospace font (`--font-mono-system`) when Settings' Code font is System. Figures, meters, elapsed times, key hints, receipt rows, code, session paths.
 - **Fallbacks:** `system-ui, -apple-system, "Segoe UI", sans-serif` and `ui-monospace, SFMono-Regular, Menlo, monospace`.
 - **Scale:** ratio 1.125 on 13px, in rem, the same steps as vc so no layout moves:
 
 | Token | px | Leading | Use |
 | --- | --- | --- | --- |
 | `--text-xs` | 11 | 1.4 | Key hints, meters, pill labels (the smallest size) |
-| `--text-sm` | 12 | 1.4 | Buttons, session names, tool lines |
+| `--text-sm` | 12 | 1.4 | Buttons, session names |
 | `--text-base` | 13 | 1.5 | Body: cards, pane, Markdown outside the chat |
 | `--text-md` | 14.5 | 1.3 | Pane title, dialog title, the user's words in the chat (at 1.5), Claude's (at `--leading-read` 1.6) |
 | `--text-lg` | 16.5 | 1.25 | Question text |
@@ -391,13 +391,14 @@ A card for an `AskUserQuestion` or an approval.
 - Inline code: mono `--text-sm` on `--surface-high`, `--radius-1`.
 - Code blocks use the **code view** (board A, [decision 0024](docs/decisions/0024-shiki-code-view.md)), the same in Claude's replies, your messages, PR comments and the preview: a 1px `--line` frame, `--radius-1`. Its header on `--surface-raised` holds the fence's language (mono `--text-xs` weight 600, `--fg-2`, "text" without one) and the line count (mono `--text-xs`, `--fg-2`), then quiet Copy, Wrap (`W`) and Open (`↵`, the large preview). The code below is mono `--text-sm` on `--surface` in `--fg`, coloured by the `--code-*` roles, and scrolls sideways inside the block until Wrap is on. In Claude's replies in the chat the block has no frame: header and code lie on `--surface-sunken`, `--radius-2`, the code at `--leading-read`. A `diff` fence tints its added lines `--done-surface` and its removed ones `--error-surface`, and keeps their signs. Copy copies the code alone and says "Copied" or "Copy failed" for 1.5s. A Markdown block (board E) opens rendered as chat text inside the frame, `--space-2` `--space-3` in; a Preview / Source segmented control in its header switches to the source, coloured by the Markdown grammar. The large preview names the same two tabs Preview and Source.
 - Who said it: which side it stands on. Screen readers hear a "You" and a "Claude" heading. The turn's final reply has a quiet Preview button under it, at the right.
-- Thinking: a fold in `--text-sm` `--fg-2`, the summary in italics ("Thinking…" open while it streams, "Thought" after), the text behind a `--line` hairline.
+- The receipt: on top of Claude's side, under the result line or what it is doing, what the turn did in up to four groups, always in this order: Changed, Ran, Asked, Read. An empty group is left out. Each stands under a `--line-frame` rule, `--space-3` in, its head `--text-base` weight 700 with counts beside it in mono `--text-xs` `--fg-2`; one more rule closes the receipt. It follows its own width: one column under 400px, two up to 720px, then a column per group, Ran 1.4 times as wide.
+- A receipt's rows: mono `--text-xs` in `--fg-2`, cut with an ellipsis, after a 12px mark: `✓` in `--done`, `✗` in `--error`, the idle ring when stopped, the still Spark while running (the turn's Working holds the region's one spinner). "failed" and "stopped" also stand in words at the right. A changed file has a mark only when it isn't done, and opens on a click. What a subagent was asked is `--text-sm` in the UI font and wraps. Read is a line of the first three names, with rows only for what isn't done. At most six rows, then "n more" (`--accent`, `--text-sm` weight 600); one that failed or still runs is never left out.
+- Every step: "All 17 steps, in order" under the receipt, `--accent` in `--text-base` weight 600, opens the list and folds it again ("Fold the 17 steps"). A step stands between `--line` rules, `--space-2` in: the mark, its verb in `--text-base` in a column `--space-16` wide, and what it was on in mono `--text-xs`, cut at 120 characters. What Claude thought ("Thought"), and a line it wrote on its way to a later text ("Said"), stand where they happened, without italics.
 - The user's message: `--text-md` / `--leading-base` weight 600 on their side, as typed (line breaks kept), only their ``` blocks as code blocks, which scroll inside the side. A `! <cmd>` message is mono `--text-sm` / `--leading-base` weight 600. Pasted images stand `--space-4` under the words, thumbnails with a `--line-frame` edge, `--radius-2`, that open the image viewer, a dialog sized to the image.
 - A link or a button in the text on the user's side (Details, "2 more paragraphs") is `--fg` and underlined: `--accent` on `--pick-surface` is 4.01:1 in Latte.
 - A `! <cmd>` result stands under its command on the user's side: mono `--text-xs` / `--leading-base` in `--fg` on `--surface-raised`, 1px `--line-control` edge, `--radius-1`, inset `--space-2` `--space-3`; "(no output)" when empty. Past `--output-h` the output scrolls. A failure adds `✗` and its reason (exit code, stopped, did not finish) in `--error`, and the edge turns `--error`.
 - A reply from a surface: behind a two-rule `--primary` line, `--space-3` in and `--space-1` apart, what it is on ("Your note on Receipt, before and after", the surface's id where its title isn't known) in `--text-sm`, what the user picked or wrote as their message is, and Details, which opens all that Claude got in a box like a command's.
 - Notices (why a turn ended with an error) are centred `--text-xs` in `--fg-2`.
-- Tool lines: mono `--text-xs` in `--fg-2`, `tool · detail` cut at 120 characters, after a 12px mark: the done or idle ring, the still Spark while running (the turn's Working holds the region's one spinner), `✗` and `--error` text when it failed. Three or more calls in a row fold into `n tool calls · Read 2, Bash`, with failures and the running call in the summary.
 
 ### Chat log
 

@@ -7,7 +7,7 @@ type Part = UIMessage["parts"][number];
 let calls = 0;
 const said = (content: string): Part => ({ type: "text", content });
 
-/** A finished call: its line in the chat, and whether it failed. */
+/** A finished call: its row in the chat, and whether it failed. */
 function call(name: string, input: Record<string, string>, failed = false): Part[] {
   const id = `cart-${++calls}`;
   return [
@@ -75,15 +75,22 @@ export function splitVat(vat: Ore, lines: Line[]) {
 
 /** What the session says on connecting; `running` leaves the last turn four minutes in, with a test run going. */
 export function cartHello(now: number, running: boolean) {
-  const steps = [
+  const steps: Part[] = [
+    said("I'll start with where the total is made."),
     ...read("total.ts"),
+    { type: "thinking", content: "VAT is rounded in vat.ts and again in total.ts. One of them has to stop." },
     ...read("vat.ts"),
     ...call("Grep", { pattern: "formatMoney" }),
+    ...call("Agent", { description: "Find every place that shows money", subagent_type: "Explore" }),
+    ...read("email.tsx"),
+    ...read("RefundSummary.tsx"),
+    ...read("checkout.ts"),
     ...edit("vat.ts"),
     ...edit("total.ts"),
     ...edit("email.tsx"),
     ...run("npm test -- cart", true),
     ...edit("RefundSummary.tsx"),
+    ...edit("vat.test.ts"),
   ];
   const last: Part[] = running
     ? [
@@ -100,7 +107,7 @@ export function cartHello(now: number, running: boolean) {
           state: "input-complete",
         },
       ]
-    : [...steps, ...run("npm test -- cart refund"), ...run("npm test"), said(ANSWER)];
+    : [...steps, ...run("npm test -- cart refund"), ...run("npm test"), ...run("npm run typecheck"), said(ANSWER)];
   const messages: UIMessage[] = [
     asked("u1", "Why is the cart total one öre off on some orders?", now - 78 * MIN, 3),
     {

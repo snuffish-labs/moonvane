@@ -10,6 +10,7 @@ import "../../renderer/chat/reading.css";
 import "../../renderer/chat/turn.css";
 import "../../renderer/chat/composer.css";
 import "../../renderer/chat/mine.css";
+import "../../renderer/chat/receipt.css";
 import "../../renderer/window/window.css";
 import "../../renderer/review/review.css";
 import "../../renderer/home/home.css";
@@ -1187,7 +1188,7 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
       </div>
       <h2 className="gallery-caps">CLAUDE'S TURN</h2>
       <div className="gallery-chat">
-        <ClaudeTurn message={turn} results={turnResults} live replies={new Set(["turn:7"])} result={null} />
+        <ClaudeTurn messages={[turn]} results={turnResults} live result={null} />
       </div>
       <h2 className="gallery-caps">DSL SURFACES</h2>
       <div className="gallery-chat">

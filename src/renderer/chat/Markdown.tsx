@@ -35,7 +35,7 @@ export const FileLinkContext = createContext<OpenFileHandler | undefined>(undefi
 const LinkErrorContext = createContext<(error: string | null) => void>(() => undefined);
 
 /** What it holds, and under it why a link in there couldn't open. */
-function LinkErrors({ children }: { children: ReactNode }) {
+export function LinkErrors({ children }: { children: ReactNode }) {
   const [error, setError] = useState<string | null>(null);
   return (
     <LinkErrorContext.Provider value={setError}>
@@ -307,7 +307,7 @@ export function CodePreview({ text, lang, open, onClose }: PreviewProps) {
   );
 }
 
-function FileRefButton({
+export function FileRefButton({
   path,
   line,
   code,

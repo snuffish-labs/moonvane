@@ -1,0 +1,300 @@
+// What a turn of Claude's did, for the receipt on top of its answer and the list of steps behind it. Pure.
+
+import type { UIMessage } from "@tanstack/ai";
+import {
+  extractPartialDslArg,
+  extractStreamingHeader,
+  extractStreamingPatchTarget,
+  isSurfaceOpenToolName,
+  isSurfacePatchToolName,
+} from "../session/surface-store.js";
+import { AGENT_TOOLS, shortName, type ToolCall, type ToolStatus, toolDetail, toolInput } from "./turn.js";
+
+/** One thing Claude did, in the order it happened. */
+export type Step =
+  | { kind: "call"; key: string; call: ToolCall }
+  | { kind: "thinking"; key: string; text: string }
+  | { kind: "remark"; key: string; text: string };
+
+/** What stands in the open under the receipt: Claude's text, `last` for its newest, and the session's notes. */
+export type Shown =
+  { kind: "text"; key: string; text: string; last: boolean } | { kind: "note"; key: string; message: UIMessage };
+
+/** A longer text than this has something to say of its own, even on the way to a call. */
+const MAX_REMARK = 200;
+
+type Part = UIMessage["parts"][number];
+const written = (part: Part | undefined) => (part?.type === "text" ? part.content.trim() : "");
+
+/**
+ * Whether a text is a passing remark ("I'll read the shell first"): one short line with a call right after it. A text
+ * that ends its message closed a run Claude Code later went on from, and one before a question leads up to it.
+ */
+function isRemark(parts: readonly Part[], at: number): boolean {
+  const text = written(parts[at]);
+  const next = parts.slice(at + 1).find((p) => p.type !== "text" || written(p));
+  const onItsWay = next?.type === "tool-call" && next.name !== "AskUserQuestion";
+  return onItsWay && text.length <= MAX_REMARK && !text.includes("\n");
+}
+
+/** The key of the turn's newest text. */
+function newestText(messages: readonly UIMessage[]): string | null {
+  for (const m of messages.toReversed()) {
+    const at = m.role === "assistant" ? m.parts.findLastIndex(written) : -1;
+    if (at >= 0) return `${m.id}:${at}`;
+  }
+  return null;
+}
+
+function stepOf(parts: readonly Part[], at: number, key: string, newest: string | null): Step | null {
+  const part = parts[at];
+  if (part?.type === "tool-call") return part.name === "AskUserQuestion" ? null : { kind: "call", key, call: part };
+  if (part?.type === "thinking" && part.content.trim()) return { kind: "thinking", key, text: part.content.trim() };
+  if (key !== newest && written(part) && isRemark(parts, at)) return { kind: "remark", key, text: written(part) };
+  return null;
+}
+
+/**
+ * Splits a turn into its steps and what stands in the open. A passing remark is a step, where it happened; Claude's
+ * newest text, and every other text, stays in the open. The question card shows AskUserQuestion, so it is in neither.
+ */
+export function turnParts(messages: readonly UIMessage[]): { steps: Step[]; shown: Shown[] } {
+  const newest = newestText(messages);
+  const steps: Step[] = [];
+  const shown: Shown[] = [];
+  for (const m of messages) {
+    if (m.role !== "assistant") {
+      shown.push({ kind: "note", key: m.id, message: m });
+      continue;
+    }
+    m.parts.forEach((part, at) => {
+      const key = `${m.id}:${at}`;
+      const step = stepOf(m.parts, at, key, newest);
+      if (step) steps.push(step);
+      else if (part.type === "text" && written(part))
+        shown.push({ kind: "text", key, text: part.content, last: key === newest });
+    });
+  }
+  return { steps, shown };
+}
+
+export type GroupKind = "changed" | "ran" | "asked" | "read";
+
+/** One line of a group: a file, a command, a subagent. */
+export interface Row {
+  key: string;
+  label: string;
+  status: ToolStatus;
+  /** The file it opens. */
+  path: string | null;
+  /** How many of its calls went well, and how many failed; a file can be edited several times. */
+  done: number;
+  failed: number;
+}
+
+export interface Group {
+  kind: GroupKind;
+  head: string;
+  /** Beside the head: what else the group holds. */
+  aside: string;
+  rows: Row[];
+  /** How many rows are left out. */
+  more: number;
+  /** In place of rows: the first names, and how many more. */
+  names: string;
+}
+
+type ReadKind = "file" | "search" | "page";
+type Sorted = { kind: GroupKind; read: ReadKind | null };
+
+const EDITS = new Set(["Edit", "MultiEdit", "Write", "NotebookEdit"]);
+const READS = new Map<string, ReadKind>([
+  ["Read", "file"],
+  ["Grep", "search"],
+  ["Glob", "search"],
+  ["WebSearch", "search"],
+  ["WebFetch", "page"],
+]);
+const MAX_ROWS = 6;
+const MAX_NAMES = 3;
+
+const isSurface = (name: string) => isSurfaceOpenToolName(name) || isSurfacePatchToolName(name);
+
+function sorted(name: string): Sorted {
+  const read = READS.get(name) ?? null;
+  if (read) return { kind: "read", read };
+  if (EDITS.has(name) || isSurface(name)) return { kind: "changed", read };
+  return { kind: AGENT_TOOLS.has(name) ? "asked" : "ran", read };
+}
+
+const count = (n: number, noun: string, many = `${noun}s`) => `${n} ${n === 1 ? noun : many}`;
+
+/** The surface a call opened or patched, its title where the call names one. */
+export function surfaceOf(call: ToolCall): { id: string | null; title: string | null } {
+  const dsl = extractPartialDslArg(call.arguments) ?? "";
+  if (isSurfacePatchToolName(call.name)) return { id: extractStreamingPatchTarget(dsl), title: null };
+  const { surfaceId, title } = extractStreamingHeader(dsl);
+  return { id: surfaceId, title };
+}
+
+const inputPath = (call: ToolCall): string | null => {
+  const input = toolInput(call);
+  const path = input.file_path ?? input.notebook_path;
+  return typeof path === "string" && path ? path : null;
+};
+
+const lastOf = (path: string, parts: number) => path.split(/[\\/]/).filter(Boolean).slice(-parts).join("/");
+
+/** Each path's file name, with as many of its folders as tell it from the others. */
+function fileNames(paths: readonly string[]): (path: string) => string {
+  const all = [...new Set(paths)];
+  return (path) => {
+    const depth = path.split(/[\\/]/).filter(Boolean).length;
+    for (let parts = 1; parts < depth; parts++) {
+      const name = lastOf(path, parts);
+      if (!all.some((other) => other !== path && lastOf(other, parts) === name)) return name;
+    }
+    return path;
+  };
+}
+
+/** A row with no file: a surface's newest title, a command as it is, another tool by its short name. */
+function callLabel(calls: readonly [ToolCall, ...ToolCall[]]): string {
+  const [first] = calls;
+  if (isSurface(first.name)) return stepDetail(calls.findLast((c) => surfaceOf(c).title) ?? first);
+  return sorted(first.name).kind === "ran" && first.name !== "Bash" ? shortName(first.name) : toolDetail(first);
+}
+
+/** What a call's row stands for: the file, the surface, else the call itself. */
+function rowKey(call: ToolCall): string {
+  const surface = isSurface(call.name) ? surfaceOf(call).id : null;
+  return inputPath(call) ?? (surface ? `surface ${surface}` : call.id);
+}
+
+/** One row a file, surface or call, in the order they first came up; its status is its newest call's. */
+function rowsOf(calls: readonly ToolCall[], status: (call: ToolCall) => ToolStatus): Row[] {
+  const nameOf = fileNames(calls.flatMap((c) => inputPath(c) ?? []));
+  const byKey = new Map<string, [ToolCall, ...ToolCall[]]>();
+  for (const call of calls) {
+    const same = byKey.get(rowKey(call));
+    if (same) same.push(call);
+    else byKey.set(rowKey(call), [call]);
+  }
+  return [...byKey].map(([key, own]) => {
+    const [first] = own;
+    const path = inputPath(first);
+    const went = own.map(status);
+    return {
+      key,
+      label: path ? nameOf(path) : callLabel(own),
+      status: went.includes("running") ? "running" : (went.at(-1) ?? "idle"),
+      path,
+      done: went.filter((s) => s === "done").length,
+      failed: went.filter((s) => s === "error").length,
+    };
+  });
+}
+
+/** At most six rows, in order: those that failed or still run always, then the newest. */
+function atMostSix(rows: Row[]): { rows: Row[]; more: number } {
+  if (rows.length <= MAX_ROWS) return { rows, more: 0 };
+  const must = rows.filter((r) => r.failed > 0 || r.status === "running");
+  const room = Math.max(0, MAX_ROWS - must.length);
+  const rest = rows.filter((r) => !must.includes(r));
+  const kept = new Set([...must, ...rest.slice(rest.length - room)]);
+  return { rows: rows.filter((r) => kept.has(r)), more: rows.length - kept.size };
+}
+
+const wentWell = (rows: readonly Row[]) => rows.filter((r) => r.done > 0).length;
+const areRunning = (rows: readonly Row[]) => rows.filter((r) => r.status === "running").length;
+
+function changed(calls: readonly ToolCall[], status: (call: ToolCall) => ToolStatus): Group {
+  const files = rowsOf(
+    calls.filter((c) => !isSurface(c.name)),
+    status,
+  );
+  const surfaces = rowsOf(
+    calls.filter((c) => isSurface(c.name)),
+    status,
+  );
+  // An edit that failed, or still runs, hasn't changed its file.
+  const what = (of: (rows: readonly Row[]) => number) =>
+    [of(files) && count(of(files), "file"), of(surfaces) && count(of(surfaces), "surface")].filter(Boolean).join(", ");
+  let head = "Changed nothing";
+  if (what(wentWell)) head = `Changed ${what(wentWell)}`;
+  else if (what(areRunning)) head = `Changing ${what(areRunning)}`;
+  return { kind: "changed", head, aside: "", names: "", ...atMostSix(rowsOf(calls, status)) };
+}
+
+function ran(calls: readonly ToolCall[], status: (call: ToolCall) => ToolStatus): Group {
+  const noun = calls.every((c) => c.name === "Bash") ? "command" : "tool";
+  const running = calls.filter((c) => status(c) === "running").length;
+  const ended = calls.length - running;
+  let head = `Ran ${count(ended, noun)}`;
+  if (running) head = ended ? `Ran ${ended}, running ${running}` : `Running ${count(running, noun)}`;
+  return { kind: "ran", head, aside: "", names: "", ...atMostSix(rowsOf(calls, status)) };
+}
+
+function asked(calls: readonly ToolCall[], status: (call: ToolCall) => ToolStatus): Group {
+  const head = calls.length === 1 ? "Asked a subagent" : `Asked ${calls.length} subagents`;
+  return { kind: "asked", head, aside: "", names: "", ...atMostSix(rowsOf(calls, status)) };
+}
+
+/** Files as a count with the first names; only what failed, stopped or still runs has a row of its own. */
+function read(calls: readonly ToolCall[], status: (call: ToolCall) => ToolStatus): Group {
+  const of = (kind: ReadKind) =>
+    rowsOf(
+      calls.filter((c) => READS.get(c.name) === kind),
+      status,
+    );
+  const kinds = [
+    { rows: of("file"), head: "Read", noun: "file", many: "files" },
+    { rows: of("search"), head: "Made", noun: "search", many: "searches" },
+    { rows: of("page"), head: "Read", noun: "page", many: "pages" },
+  ];
+  const rows = kinds.flatMap((k) => k.rows);
+  const [first, ...rest] = kinds.filter((k) => wentWell(k.rows) > 0);
+  const clean = (first?.rows ?? []).filter((r) => r.done > 0).map((r) => r.label);
+  const left = clean.length - MAX_NAMES;
+  let head = areRunning(rows) ? "Reading" : "Read nothing";
+  if (first) head = `${first.head} ${count(clean.length, first.noun, first.many)}`;
+  return {
+    kind: "read",
+    head,
+    aside: rest.map((k) => count(wentWell(k.rows), k.noun, k.many)).join(", "),
+    names: left > 0 ? `${clean.slice(0, MAX_NAMES).join(", ")} and ${left} more` : clean.join(", "),
+    ...atMostSix(rows.filter((r) => r.status !== "done" || r.failed > 0)),
+  };
+}
+
+/** A turn's calls in up to four groups, always in this order; one with nothing in it is left out. */
+export function receiptGroups(calls: readonly ToolCall[], status: (call: ToolCall) => ToolStatus): Group[] {
+  const build = { changed, ran, asked, read };
+  return (["changed", "ran", "asked", "read"] as const).flatMap((kind) => {
+    const own = calls.filter((c) => sorted(c.name).kind === kind);
+    return own.length > 0 ? [build[kind](own, status)] : [];
+  });
+}
+
+/** What a step did, for its line in the list: `Read`, or `Reading` while it runs. */
+export function stepVerb(call: ToolCall, status: ToolStatus): string {
+  const { kind, read: what } = sorted(call.name);
+  const [past, now] = {
+    changed: isSurfaceOpenToolName(call.name) ? ["Opened", "Opening"] : ["Edited", "Editing"],
+    ran: ["Ran", "Running"],
+    asked: ["Asked", "Asking"],
+    read: what === "search" ? ["Searched", "Searching"] : ["Read", "Reading"],
+  }[kind] as [string, string];
+  return status === "running" ? now : past;
+}
+
+/** What a step was on: a whole path or command, a surface's title, and a tool's short name before its input. */
+export function stepDetail(call: ToolCall): string {
+  if (isSurface(call.name)) {
+    const { id, title } = surfaceOf(call);
+    return title ?? id ?? shortName(call.name);
+  }
+  const own = call.name === "Bash" || sorted(call.name).kind !== "ran";
+  const detail = toolDetail(call);
+  return own || detail === shortName(call.name) ? detail : `${shortName(call.name)} · ${detail}`;
+}
