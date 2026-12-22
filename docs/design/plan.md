@@ -1091,7 +1091,7 @@ look.
 - **TL5.** Redraw code, diffs and folder trees in surfaces
   ([#1100](https://github.com/snuffish-labs/moonvane/issues/1100)).
 
-- **TL6.** Redraw controls and progress in surfaces
+- ✓ **TL6.** Redraw controls and progress in surfaces
   ([#1101](https://github.com/snuffish-labs/moonvane/issues/1101)).
 
 - **TL7.** Redraw cards and layout in surfaces ([#1102](https://github.com/snuffish-labs/moonvane/issues/1102)).
