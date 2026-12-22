@@ -349,6 +349,16 @@ describe("Ask Claude about picked lines", () => {
     expect(chat.getByText("Why this name?")).toBeTruthy();
   });
 
+  it("says that Claude waits for you, as in the conversation", async () => {
+    const { claude, starts, card } = running();
+    await open({ claude });
+    askLines();
+    ask("Does it pass?");
+    starts();
+    card("approval");
+    expect(within(under()).getByText("Claude waits for your answer in the session.")).toBeTruthy();
+  });
+
   it("turns the answer into a draft on those lines with C", async () => {
     await answered();
     press("c");
@@ -792,13 +802,30 @@ describe("Ask Claude in a review session", () => {
     expect(agent.send).toHaveBeenCalled();
   });
 
+  it("shows a reply to a surface and a picture in words, not as Claude got them", async () => {
+    const said = (id: string, parts: UIMessage["parts"]): UIMessage => ({ id, role: "user", parts });
+    const { claude } = running([
+      said("u1", [{ type: "text", content: 'reply "layout-1" {\n  pick "wide"\n}' }]),
+      { id: "a1", role: "assistant", parts: [{ type: "text", content: "Wide it is." }] },
+      said("u2", [{ type: "text", content: "" }]),
+      { id: "a2", role: "assistant", parts: [{ type: "text", content: "I see it." }] },
+    ]);
+    await open({ claude });
+    expect(chat().getByText("Your pick on layout-1")).toBeTruthy();
+    expect(chat().getByText("wide")).toBeTruthy();
+    expect(chat().queryByText(/^reply/)).toBeNull();
+    expect(chat().getByText("A picture")).toBeTruthy();
+  });
+
   it("talks to the session of your own pull request, which also edits, asks you and can stop", async () => {
     const { claude, agent, starts, say, card } = running();
     const { ended: _ended, onDiscard: _discard, shown: _shown, onStart, ...rest } = base(1);
     const nope = () => Promise.reject(new Error("not part of this test"));
+    const fixState = vi.fn(async () => ({ ahead: ["Widen the column"], behind: 0 }));
     const own = (stopped: string | null) => (
       <OwnPull
         {...rest}
+        shown
         inbox={synced([{ ...pull(1), group: "yours" }])}
         claude={claude}
         stopped={stopped}
@@ -807,7 +834,7 @@ describe("Ask Claude in a review session", () => {
         thread={null}
         yours={{
           ...{ fix: nope, reply: nope, push: nope, bringIn: nope, askReReview: nope, suggest: nope },
-          fixState: async () => null,
+          fixState,
           seen: async () => undefined,
           read: async () => undefined,
           ringOf: () => null,
@@ -818,6 +845,8 @@ describe("Ask Claude in a review session", () => {
     const view = render(own(null));
     await within(await review(1)).findByRole("article", { name: "package.json" });
     expect(document.querySelector(".kd-pull-keys")?.textContent).toContain("ask Claude");
+    // Files shows the pushed commit, and Claude reads its own.
+    expect(await screen.findByText("Its session has 1 commit you haven't pushed")).toBeTruthy();
     fireEvent.keyDown(await review(1), { key: "l", metaKey: true });
     await waitFor(() => expect(document.activeElement).toBe(box()));
     ask("Rename it?");

@@ -36,8 +36,9 @@ To read your own changes as a reviewer would, press **Start review** beside it i
 the same review as a teammate's, as [Review a teammate's pull request](review-a-teammates-pr.md) describes. When
 no reviewer thread is left open, the preview offers only **Start review** (↵). Claude reads your own pull request
 only once you start its review, so its first read and chapters come a few minutes after that.
-Press ⌘L there to ask the pull request's session about it: the same conversation its **Session** tab shows, where you
-also answer what Claude waits on.
+Press ⌘L there to ask the pull request's session about it. It is the conversation in the session's chat, which the
+session's name at the top opens; answer there what Claude waits on, and **Pull request** brings the review back as you
+left it.
 
 **Files**, beside **Comments**, shows what the pull request changes, as a teammate's review does. It opens on
 Files when no comment is left to work through. To change code, fix it in a session.

@@ -29,7 +29,7 @@ import { isMac, modKey, typing } from "../keys.js";
 import { type DraftComment, lastLine, linesOf, type Spot } from "../review/comments.js";
 import type { SessionClient } from "../session/session-client.js";
 import { questionOf, questionText } from "./question.js";
-import { AskedTurn, isAskKey, nameOf, QueuedQuestion, textOf } from "./ReviewChat.js";
+import { AskedTurn, isAskKey, nameOf, QueuedQuestion, textOf, Waits } from "./ReviewChat.js";
 
 type LinesAt = (from: number, to: number) => string[] | null;
 
@@ -284,6 +284,7 @@ function AskUnder(props: AskUnderProps) {
               }}
             />
           ))}
+          {live && <Waits state={state} />}
           {error && (
             <p className="kd-pulls-error" role="alert">
               {error}

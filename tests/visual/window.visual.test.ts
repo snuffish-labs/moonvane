@@ -605,6 +605,15 @@ describe("the session of your own pull request", () => {
         const heard = (window as unknown as { heard: [string, { type: string }][] }).heard;
         return heard.some(([to, msg]) => to === "2" && JSON.stringify(msg).includes("Why is the amount cut?"));
       });
+      // To the session's chat and back: the review is as it was left, with what was being typed.
+      await page.keyboard.type("And on a phone");
+      await page.locator(".kd-crumb-back").click();
+      await review.waitFor({ state: "hidden" });
+      await page.getByRole("button", { name: "Pull request", exact: true }).click();
+      await review.waitFor();
+      expect(await review.getByRole("textbox", { name: "Ask Claude about this PR" }).inputValue()).toBe(
+        "And on a phone",
+      );
       await page.close();
       expect(errors).toEqual([]);
     },

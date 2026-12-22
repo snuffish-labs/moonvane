@@ -10,7 +10,9 @@ import {
   memo,
   type ReactNode,
   type RefObject,
+  useContext,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   useSyncExternalStore,
@@ -28,11 +30,12 @@ import {
 } from "../chat/Markdown.js";
 import { groupTurns, type Turn, toolInput, toolOutputs, toolResults, toolStatus } from "../chat/turn.js";
 import { turnParts } from "../chat/turn-steps.js";
-import { SessionNote } from "../chat/UserMessage.js";
+import { parseSurfaceChatMessage, SessionNote, SurfaceTitles, surfaceTitles } from "../chat/UserMessage.js";
 import { isMac, modKey } from "../keys.js";
 import { linesOf, type Spot } from "../review/comments.js";
 import { selectedLines } from "../review/range.js";
 import type { SessionClient } from "../session/session-client.js";
+import type { SessionState } from "../session/types.js";
 import type { useRail } from "./ContextRail.js";
 import type { Place } from "./GoTo.js";
 import { type AskedComment, suggestionKey } from "./handled-suggestions.js";
@@ -179,10 +182,20 @@ function News({ title, said }: NonNullable<ReturnType<typeof newsOf>>) {
   );
 }
 
-/** What stands as a message of yours: a question, or news of the pull request. */
+/** Your own pull request's session can ask you something, which its chat shows. */
+export const Waits = ({ state }: { state: Pick<SessionState, "cards" | "waitingSurfaces"> }) =>
+  (state.cards.length > 0 || state.waitingSurfaces > 0) && (
+    <p className="kd-pulls-note">Claude waits for your answer in the session.</p>
+  );
+
+/** What stands as a message of yours: a question, a reply to a surface, or news of the pull request. */
 function Asked({ message, here }: { message: UIMessage; here: boolean }) {
+  const title = useContext(SurfaceTitles).get(message.id);
   const news = newsOf(textOf(message));
-  return news ? <News {...news} /> : <Question message={message} here={here} />;
+  if (news) return <News {...news} />;
+  const reply = parseSurfaceChatMessage(textOf(message));
+  if (reply) return <News title={`Your ${reply.kind} on ${title ?? reply.surfaceId}`} said={reply.words} />;
+  return <Question message={message} here={here} />;
 }
 
 /** One question, with the lines it is about as a link back to them; the diffs' old lines have no place to go to. */
@@ -204,7 +217,7 @@ function Question({ message, here }: { message: UIMessage; here: boolean }) {
           </LinkErrors>
         </span>
       )}
-      <p className="kd-ask-question">{question}</p>
+      <p className="kd-ask-question">{question || "A picture"}</p>
     </div>
   );
 }
@@ -324,6 +337,7 @@ function ReviewChat(props: ReviewChatProps) {
   // The first read the session was given is no question of yours, so it shows nowhere.
   const asked = messages.filter((m) => m.role !== "user" || !isFirstReadContext(textOf(m)));
   const turns = groupTurns(asked);
+  const titles = useMemo(() => surfaceTitles(messages), [messages]);
   const error = state.error ?? state.authError;
   // A process that died mid-answer never said that it was done.
   const busy = state.busy && !stopped;
@@ -346,7 +360,9 @@ function ReviewChat(props: ReviewChatProps) {
     <FileLinkContext.Provider value={onGo}>
       <FilePlaceContext.Provider value="Files">
         <section className="kd-ask" aria-label="Ask Claude">
-          <Turns turns={turns} busy={busy} changed={props.changed} />
+          <SurfaceTitles.Provider value={titles}>
+            <Turns turns={turns} busy={busy} changed={props.changed} />
+          </SurfaceTitles.Provider>
           {queue.map((q) => (
             <QueuedQuestion
               key={q.id}
@@ -355,7 +371,7 @@ function ReviewChat(props: ReviewChatProps) {
               onSend={then(() => claude.sendQueuedNow(q.id))}
             />
           ))}
-          {state.cards.length > 0 && <p className="kd-pulls-note">Claude waits for your answer in the session.</p>}
+          <Waits state={state} />
           {error && (
             <p className="kd-pulls-error" role="alert">
               {error}
