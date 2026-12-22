@@ -504,9 +504,16 @@ describe("panes side by side", () => {
     for (const key of [" ", ...keys]) await press(key);
   };
 
+  /** Shows session b, in its pane beside a. */
+  const showB = async () => {
+    const tab = await screen.findByRole("tab", { name: /Session b/ });
+    await act(async () => void fireEvent.click(tab));
+    expect(drawn()).toEqual(both);
+  };
+
   it("maximizes with Space w z, and restores with the same keys, Esc, or another pane shown", async () => {
     await open({ sessions: two, workspaces: [split] });
-    await waitFor(() => expect(drawn()).toEqual(both));
+    await showB();
     await leader("w", "z");
     expect(drawn()).toEqual(["Session b pane"]);
     await leader("w", "z");
@@ -524,7 +531,7 @@ describe("panes side by side", () => {
 
   it("restores when the maximized session closes", async () => {
     const w = await open({ sessions: [...two, info("c")], workspaces: [split] });
-    await waitFor(() => expect(drawn()).toEqual(both));
+    await showB();
     await leader("w", "z");
     await w.list([info("a"), info("c")]);
     expect(drawn()).toEqual([]);
@@ -564,6 +571,23 @@ describe("panes side by side", () => {
     await click("Maximize");
     await act(async () => void fireEvent.click(row("Session a")));
     expect(covered()).toBe(false);
+  });
+
+  it("restores the plan before the pane it is in on Esc, also back from the Review tab with a sheet left open there", async () => {
+    await open({ sessions: two, workspaces: [split], plans: { b: plan } });
+    await showB();
+    await waitFor(() => expect(planPane()).not.toBeNull());
+    await leader("w", "z");
+    await leader("w", "f");
+    await leader("r");
+    await leader("r");
+    expect(covered()).toBe(true);
+    document.body.insertAdjacentHTML("beforeend", '<div hidden><div role="dialog"></div></div>');
+    await press("Escape");
+    expect(covered()).toBe(false);
+    expect(drawn()).toEqual(["Session b pane"]);
+    await press("Escape");
+    expect(drawn()).toEqual(both);
   });
 
   it("says so when nothing stands beside the chat", async () => {

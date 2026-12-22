@@ -763,7 +763,7 @@ function useMaximizedPane(rows: readonly WorkspaceEntry[], session: string | nul
   // Settings and the inbox show no session; back from them, the pane is as it was left.
   if (maximized !== null && session !== null && paneOf(session) !== maximized) setMaximized(null);
   const restore = useCallback(() => setMaximized(null), []);
-  useEscRestores(maximized !== null && session !== null && !covered, restore);
+  useEscRestores(maximized !== null && session !== null && !covered, "workspace", restore);
   return { maximized, restore, toggle: (id: string) => setMaximized(maximized === null ? (paneOf(id) ?? null) : null) };
 }
 

@@ -9,24 +9,31 @@ const UNCOVER_CHAT = "kd-uncover-chat";
 
 export const uncoverChat = () => window.dispatchEvent(new Event(UNCOVER_CHAT));
 
-/** Layers that Esc closes before anything maximized. */
-const LAYERS = '[role="dialog"], [role="menu"], [role="listbox"]';
+/** Whether a layer that Esc closes first is open; one left open in a view that has stepped aside doesn't count. */
+const layerOpen = () =>
+  [...document.querySelectorAll('[role="dialog"], [role="menu"], [role="listbox"]')].some(
+    (layer) => layer.closest("[hidden]") === null,
+  );
 
-/** What is maximized now, the latest last: Esc restores one at a time. */
+/** What is maximized now, from the outside in: Esc restores the innermost, one at a time. */
 const restores: symbol[] = [];
 
-/** While `on`, Esc calls `restore` when nothing else wants it: no layer open, no text field focused, no one took it. */
-export function useEscRestores(on: boolean, restore: () => void): void {
+/**
+ * While `on`, Esc calls `restore` when nothing else wants it: no layer open, no text field focused, no one took it.
+ * `fills` is the workspace for a pane, outside whatever fills the session in it.
+ */
+export function useEscRestores(on: boolean, fills: "workspace" | "session", restore: () => void): void {
   const latest = useRef(restore);
   latest.current = restore;
   useEffect(() => {
     if (!on) return;
     const me = Symbol();
-    restores.push(me);
+    if (fills === "workspace") restores.unshift(me);
+    else restores.push(me);
     let free = false;
     // Read before anyone handles the key: a menu that Esc closes is gone by the time it gets here.
     const before = (e: KeyboardEvent) => {
-      free = e.key === "Escape" && restores.at(-1) === me && !typing(e.target) && !document.querySelector(LAYERS);
+      free = e.key === "Escape" && restores.at(-1) === me && !typing(e.target) && !layerOpen();
     };
     const after = (e: KeyboardEvent) => {
       if (!free || e.defaultPrevented) return;
@@ -40,7 +47,7 @@ export function useEscRestores(on: boolean, restore: () => void): void {
       window.removeEventListener("keydown", before, true);
       window.removeEventListener("keydown", after);
     };
-  }, [on]);
+  }, [on, fills]);
 }
 
 /**
@@ -48,7 +55,7 @@ export function useEscRestores(on: boolean, restore: () => void): void {
  * was outside, then back to where it was.
  */
 export function useCoversChat(on: boolean, part: RefObject<HTMLElement | null>, restore: () => void): void {
-  useEscRestores(on, restore);
+  useEscRestores(on, "session", restore);
   const latest = useRef(restore);
   latest.current = restore;
   useEffect(() => {
