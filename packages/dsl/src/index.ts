@@ -45,6 +45,7 @@ export {
   surfaceFeeds,
   type ValidateResult,
   validateSurface,
+  webAddress,
 } from "./schema.js";
 export { type PathLine, sourcesOf, splitPathLine } from "./source.js";
 export {

@@ -37,17 +37,17 @@ Every primitive accepts the universal modifiers `id`, `gap` (`none`, `xs`, `sm`,
 | `text` | `role` (`title`, `heading`, `body`, `muted`, `mono`), `value` | Leaf. Supports double-click copy editing when `editable=true`. |
 | `badge` | `label`, `value` | Leaf. Compact status tag. |
 | `icon` | `name` | Leaf. Named glyph from MoonVane's surface icon set. |
-| `button` | `label`, `icon`, `variant` (`primary`, `outline`, `ghost`, `danger`), `kbd`, `tooltip`, `disabled`, `on-click` | Leaf. Supports double-click label editing when `editable=true`. |
+| `button` | `label`, `icon`, `variant` (`primary`, `outline`, `ghost`, `danger`), `kbd`, `tooltip`, `disabled`, `on-click`, `href` | Leaf. Supports double-click label editing when `editable=true`. `href` opens a web page (see [Links](#links)). |
 | `input` | `bind`, `label`, `placeholder`, `multiline` | Leaf. Text field bound to `$ui.*`. |
 | `toggle` | `bind`, `label` | Leaf. Boolean switch bound to `$ui.*`. |
 | `select` | `bind`, `label`, `options` | Leaf. Select dropdown bound to `$ui.*`. |
 | `slider` | `bind`, `label`, `min`, `max`, `step` | Leaf. Numeric range bound to `$ui.*`. |
 | `progress` | `value`, `max`, `label` | Leaf. Progress bar. |
 | `list` | `empty` | Vertical list container with empty fallback text. |
-| `row` | `title`, `subtitle`, `icon`, `badge`, `kbd`, `on-click` | List row; clickable when `on-click` is set. |
+| `row` | `title`, `subtitle`, `icon`, `badge`, `kbd`, `on-click`, `href` | List row; clickable when `on-click` or `href` is set. `href` opens a web page (see [Links](#links)). |
 | `code` | `lang`, `file`, `lines`, `value` | Leaf. Shiki-highlighted code block; `lines=true` enables click and Shift-click line-range comments (`@id:start-end`). The body is the positional `"""..."""` string, or `value=$data.*` (or `$ui.*`, `$item.*`) when there is none. |
 | `diff` | `file`, `lang`, `lines`, `value` | Leaf. Unified diff block with Shiki highlighting and line-range comments. Takes its body from `value=` the same way as `code`. |
-| `table` | `from`, `cols`, `sort`, `filter`, `empty`, `limit` | Leaf. Sortable, filterable table bound to `$data.*` arrays (capped at 500 rows). |
+| `table` | `from`, `cols`, `sort`, `filter`, `empty`, `limit`, `link` | Leaf. Sortable, filterable table bound to `$data.*` arrays (capped at 500 rows). `link` lets each row's first cell open a web page (see [Links](#links)). |
 | `disclosure` | `title`, `open` | Collapsible `<details>` section. |
 | `diagram` | `value`, `label` | Leaf. Flowchart in Mermaid's syntax ([decision 0042](../decisions/0042-own-flowchart.md)), from the positional string or `value=$data.*`: node shapes `[]`, `()`, `([])`, `(())`, `{}` and `[()]`; links `-->`, `---`, `-.->` and `==>`, with labels; chains and `&`. `subgraph`, styling and other Mermaid diagrams aren't supported: a static one fails validation, and a bound one shows the reason and its text. |
 | `chart` | `kind` (`bar`, `line`, `area`), `from`, `x`, `y`, `series`, `label` | Leaf. Chart over a `$data.*` array of objects (capped at 500 rows). `x` names the column under the axis; `y` names one column to plot, `series` up to three, all on one scale. Bars and areas start at zero, and a value that isn't a number leaves a gap. Pointing at a row reads out its numbers; *Show data* lists them all in a table. |
@@ -86,6 +86,22 @@ Action props (`on-click`) accept calls from `ACTION_VERBS` in `packages/dsl/src/
 `when` expressions (`packages/dsl/src/expr.ts`) support `==`, `!=`, `<`, `<=`, `>`, `>=`, `&&`, `||`, `!`, and the
 helpers `count()`, `empty()`, `contains()` and `lower()`. Variable roots are `$data.*` (agent-owned), `$ui.*`
 (client-owned), `$item` and `$index` (inside `each`).
+
+## Links
+
+A surface links to a web page in three places:
+
+- **A `row` or `button`** with `href="https://..."`, or `href=$item.url` inside `each`.
+- **A `table`** with `link="url"`: each row's first cell with text opens the address the row keeps under that key. The key doesn't
+  need to be in `cols`, and a table without `cols` leaves it out.
+
+A link opens in the browser, only on a click or Enter, by the same rule as a link in the chat (`openLinksOnPress` in
+`src/main-windows.ts`). Pointing at it shows the address. It works in History too.
+
+- Only full `https` addresses are links. Another one written out is an `invalid-link` error. One from `$data` leaves a row
+  or cell plain and a button disabled.
+- `href` together with `on-click` or `editable=true` is an `invalid-link` error: a click does one thing.
+- While Claude still writes the surface, its rows and buttons aren't links yet, since an address may be half there.
 
 ## Tools, patches and AG-UI events
 

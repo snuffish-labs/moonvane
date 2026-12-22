@@ -12,6 +12,7 @@ import {
   resolveVarPath,
   type SurfaceSummary,
   splitPathLine,
+  webAddress,
 } from "@moonvane/dsl";
 import { type CSSProperties, type MouseEvent, type ReactNode, useContext, useEffect, useState } from "react";
 import { Button } from "../../ui/components/Button.js";
@@ -21,6 +22,7 @@ import { DiagramNode } from "./DiagramNode.js";
 import { ShikiCodeNode, SparklineNode, TableNode } from "./data-primitives.js";
 import { FramePins, pinHandlers } from "./FramePins.js";
 import { SectionWorker } from "./SectionWorker.js";
+import { SurfaceLink } from "./SurfaceLink.js";
 import { SourceReviewContext } from "./source-review-context.js";
 import type { DiffMark, SurfaceStateApi } from "./state.js";
 
@@ -105,6 +107,11 @@ function resolveValue(v: DslValue | undefined, scope: EvalScope): JsonValue | un
   if (!v) return undefined;
   if (v.kind === "var") return resolveVarPath(scope, v.root, v.path);
   return dslValueToJson(v);
+}
+
+/** The page a row or button opens; null while Claude is still writing it, since the address may be half there. */
+function linkOf(node: DslNode, ctx: RenderCtx): string | null {
+  return ctx.streaming ? null : webAddress(resolveValue(node.props.href, scopeOf(ctx)));
 }
 
 function nodeAttrs(node: DslNode, ctx: RenderCtx): Record<string, string | undefined> {
@@ -383,11 +390,13 @@ function readButtonMeta(node: DslNode, ctx: RenderCtx) {
   const rawVariant = resolvedStrOf(node.props.variant, scope) ?? "outline";
   const kbd = strOf(node.props.kbd);
   const tooltip = resolvedStrOf(node.props.tooltip, scope);
-  const disabled = Boolean(resolveValue(node.props.disabled, scope));
+  const href = linkOf(node, ctx);
+  // A link whose data holds no web address has nothing to open.
+  const disabled = Boolean(resolveValue(node.props.disabled, scope)) || (node.props.href !== undefined && !href);
   const editable = boolOf(node.props.editable) && !ctx.readOnly && Boolean(id);
   const action = node.props["on-click"];
   const isEmit = action?.kind === "call" && action.name === "emit";
-  return { id, originalLabel, label, iconName, rawVariant, kbd, tooltip, disabled, editable, action, isEmit };
+  return { id, originalLabel, label, iconName, rawVariant, kbd, tooltip, disabled, editable, action, isEmit, href };
 }
 
 function handleButtonClick(
@@ -433,24 +442,42 @@ function ButtonNode({ node, ctx }: { node: DslNode; ctx: RenderCtx }) {
     );
   }
 
+  const face = (
+    <>
+      {m.iconName && (
+        <span className="kd-surf-icon" aria-hidden="true">
+          {ICON_GLYPHS[m.iconName] ?? m.iconName}
+        </span>
+      )}
+      {pending ? `${m.label}…` : m.label}
+    </>
+  );
   return (
     <span
       className="kd-surf-btn-wrap"
       data-danger={m.rawVariant === "danger" ? "true" : undefined}
       {...nodeAttrs(node, ctx)}
     >
-      <Button
-        {...buttonPropsOf(m, pending)}
-        onDoubleClick={m.editable ? () => setLocalEditing(true) : undefined}
-        onClick={(e) => handleButtonClick(m, ctx, e.detail, triggerPending)}
-      >
-        {m.iconName && (
-          <span className="kd-surf-icon" aria-hidden="true">
-            {ICON_GLYPHS[m.iconName] ?? m.iconName}
-          </span>
-        )}
-        {pending ? `${m.label}…` : m.label}
-      </Button>
+      {m.href && !m.disabled ? (
+        <SurfaceLink
+          className="kd-button"
+          data-variant={resolveButtonVariant(m.rawVariant)}
+          aria-label={m.label ? undefined : (m.tooltip ?? m.iconName)}
+          href={m.href}
+          title={m.tooltip}
+        >
+          {face}
+          {m.kbd && <Kbd keys={m.kbd} />}
+        </SurfaceLink>
+      ) : (
+        <Button
+          {...buttonPropsOf(m, pending)}
+          onDoubleClick={m.editable ? () => setLocalEditing(true) : undefined}
+          onClick={(e) => handleButtonClick(m, ctx, e.detail, triggerPending)}
+        >
+          {face}
+        </Button>
+      )}
       <CommentPin nodeId={node.id} ctx={ctx} />
     </span>
   );
@@ -614,16 +641,26 @@ function RowNode({ node, ctx }: { node: DslNode; ctx: RenderCtx }) {
         </span>
       )}
       {kbd && <Kbd keys={kbd} />}
-      {renderChildren(node.children, ctx)}
     </>
   );
 
-  if (action) {
+  const href = linkOf(node, ctx);
+  const children = renderChildren(node.children, ctx);
+  if (action || href) {
     return (
       <div className="kd-surf-row-wrap" {...nodeAttrs(node, ctx)}>
-        <button type="button" className="kd-surf-row kd-surf-row-interactive" onClick={() => runAction(action, ctx)}>
-          {content}
-        </button>
+        {href ? (
+          <SurfaceLink className="kd-surf-row kd-surf-row-interactive" href={href}>
+            {content}
+          </SurfaceLink>
+        ) : (
+          <button type="button" className="kd-surf-row kd-surf-row-interactive" onClick={() => runAction(action, ctx)}>
+            {content}
+            {children}
+          </button>
+        )}
+        {/* Beside the link: a click on a control in the row is the control's, not the page's. */}
+        {href && node.children.length > 0 && <span className="kd-surf-row-beside">{children}</span>}
         <CommentPin nodeId={node.id} ctx={ctx} />
       </div>
     );
@@ -631,6 +668,7 @@ function RowNode({ node, ctx }: { node: DslNode; ctx: RenderCtx }) {
   return (
     <div className="kd-surf-row" {...nodeAttrs(node, ctx)}>
       {content}
+      {children}
       <CommentPin nodeId={node.id} ctx={ctx} />
     </div>
   );

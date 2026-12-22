@@ -562,6 +562,89 @@ describe("SurfaceRenderer", () => {
     expect(screen.getAllByRole("cell").map((td) => td.textContent)).toEqual(["alpha", "5"]);
   });
 
+  describe("links to web pages", () => {
+    const pulls = [
+      { Title: "Add search", Author: "Kim", url: "https://example.com/pull/1" },
+      { Title: "Local only", Author: "Ola", url: "file:///etc/passwd" },
+    ];
+    const dsl = `
+      surface "pulls" title="Pulls" slot=stage wait=false {
+        list { each in=$data.pulls { row title=$item.Title href=$item.url } }
+        each in=$data.pulls { button label=$item.Author href=$item.url }
+        table from=$data.pulls link="url"
+      }
+    `;
+    const addresses = () => screen.getAllByRole("link").map((a) => [a.textContent, a.getAttribute("href")]);
+
+    it("opens from a row, a button and a table's first cell, in the browser", () => {
+      render(<SurfaceRenderer dsl={dsl} data={{ pulls }} />);
+      const page = "https://example.com/pull/1";
+      expect(addresses()).toEqual([
+        ["Add search", page],
+        ["Kim", page],
+        ["Add search", page],
+      ]);
+      for (const link of screen.getAllByRole("link")) {
+        expect(link.getAttribute("target")).toBe("_blank");
+        expect(link.title).toBe(page);
+      }
+      // The address isn't a column of its own.
+      expect(screen.getAllByRole("columnheader").map((th) => th.textContent)).toEqual(["Title↕", "Author↕"]);
+    });
+
+    it("leaves an address that isn't https as text, and its button disabled", () => {
+      render(<SurfaceRenderer dsl={dsl} data={{ pulls: pulls.slice(1) }} />);
+      expect(screen.queryAllByRole("link")).toEqual([]);
+      expect(screen.getByRole("button", { name: "Ola" })).toHaveProperty("disabled", true);
+    });
+
+    it("opens from the first cell that has text, also when the address is all a row holds", () => {
+      const rows = [{ Tag: "", Title: "Move the cart", url: "https://example.com/2" }];
+      const { rerender } = render(
+        <SurfaceRenderer
+          dsl={'surface "p" title="P" { table from=$data.rows cols=["Tag", "Title"] link="url" }'}
+          data={{ rows }}
+        />,
+      );
+      expect(addresses()).toEqual([["Move the cart", "https://example.com/2"]]);
+      rerender(
+        <SurfaceRenderer
+          dsl={'surface "p" title="P" { table from=$data.rows link="url" }'}
+          data={{ rows: [{ url: "https://example.com/3" }] }}
+        />,
+      );
+      expect(addresses()).toEqual([["https://example.com/3", "https://example.com/3"]]);
+    });
+
+    it("keeps a control in a linked row out of the link", () => {
+      const row = 'row title="Add search" href="https://example.com/1" { button label="Approve" on-click=emit("ok") }';
+      render(<SurfaceRenderer dsl={`surface "p" title="P" { ${row} }`} onAction={vi.fn()} />);
+      const approve = screen.getByRole("button", { name: "Approve" });
+      expect(screen.getByRole("link").contains(approve)).toBe(false);
+    });
+
+    it("isn't a link while its address is still being written", () => {
+      const half = 'surface "p" title="P" {\n row title="Add search" href="https://example.com/pu';
+      render(<SurfaceRenderer dsl={half} streaming={true} />);
+      expect(screen.getByText("Add search")).toBeTruthy();
+      expect(screen.queryByRole("link")).toBeNull();
+    });
+
+    it("keeps Enter for itself on a surface with a recommendation", () => {
+      const onReply = vi.fn();
+      const ask = `surface "ask" title="Ask" wait=true {
+        recommend "a" confidence=medium why="Smaller"
+        options { option "a" title="A" { text "One" } option "b" title="B" { text "Two" } }
+        row title="Read the docs" href="https://example.com/docs"
+      }`;
+      render(<SurfaceRenderer dsl={ask} onReply={onReply} />);
+      const link = screen.getByRole("link");
+      // False would mean the surface took the key, and the browser then wouldn't follow the link.
+      expect(fireEvent.keyDown(link, { key: "Enter" })).toBe(true);
+      expect(onReply).not.toHaveBeenCalled();
+    });
+  });
+
   describe("pins on a frame", () => {
     const PINNED = `surface "head" title="Head" wait=true {
       frame id="top" source="src/Head.tsx" { button "Save" on-click=emit("save") }

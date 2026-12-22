@@ -1416,6 +1416,34 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
         />
         <SurfaceRenderer
           data={{
+            pulls: [
+              { Title: "Add search to the orders page", Author: "Kim", Checks: "passed", url: "https://example.com/1" },
+              { Title: "Move the cart to v2", Author: "Ola", Checks: "running", url: "https://example.com/2" },
+            ],
+          }}
+          dsl={`
+            surface "open-pulls" title="Open pull requests" slot=stage wait=false {
+              vstack gap=sm {
+                table from=$data.pulls cols=["Title", "Author", "Checks"] link="url"
+                list {
+                  each in=$data.pulls {
+                    row title=$item.Title subtitle=$item.Author badge=$item.Checks href=$item.url {
+                      button label="Approve" on-click=emit("approve")
+                    }
+                  }
+                  row title="A row without a link" subtitle="Only text"
+                }
+                hstack gap=sm {
+                  button label="All pull requests" href="https://example.com/pulls"
+                  button label="New pull request" variant=primary href="https://example.com/new"
+                  button label="No page yet" href=$data.missing
+                }
+              }
+            }
+          `}
+        />
+        <SurfaceRenderer
+          data={{
             latencies: [42, 48, 45, 61, 53, 49, 44, 39],
             throughput: [18, 24, 29, 22, 31, 35, 33, 38],
             suites: [
