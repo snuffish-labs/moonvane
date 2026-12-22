@@ -1,7 +1,7 @@
-// What Claude gets to read of the work item a session starts from (plan DO10, boards start and start-no-folder), under
+// What Claude gets to read of the work item or failed build a session starts from (boards start and start-no-folder), under
 // home's message box: what is listed is exactly what the first message holds.
 
-import { GitBranch, GitPullRequest, MessageSquare } from "lucide-react";
+import { FileText, GitBranch, GitPullRequest, MessageSquare, TriangleAlert } from "lucide-react";
 import type { ReactNode } from "react";
 import { Button } from "../../../ui/components/Button.js";
 import { TypeIcon } from "../TypeIcon.js";
@@ -9,7 +9,13 @@ import type { ItemDraft } from "./item-draft.js";
 import { type ContextPart, PICTURE } from "./message.js";
 import "./start.css";
 
-const ICONS = { discussion: MessageSquare, branch: GitBranch, pull: GitPullRequest };
+const ICONS = {
+  discussion: MessageSquare,
+  branch: GitBranch,
+  pull: GitPullRequest,
+  cause: TriangleAlert,
+  log: FileText,
+};
 
 function PartIcon({ kind, type }: ContextPart) {
   if (kind === "item" || kind === "parent") return <TypeIcon type={type ?? ""} />;
@@ -19,18 +25,21 @@ function PartIcon({ kind, type }: ContextPart) {
 
 export function ItemContext(props: {
   draft: ItemDraft;
-  /** No folder is known for the item's project. */
+  /** No folder is known for its code. */
   asksFolder: boolean;
   onChange: (draft: ItemDraft) => void;
   children: ReactNode;
 }) {
   const { draft, asksFolder, onChange } = props;
-  const { item, parts, missing } = draft;
+  const { item, code, parts, missing } = draft;
   return (
     <div className="kd-empty-more kd-start">
       {asksFolder && (
         <p className="kd-start-ask">
-          No folder on this computer is known for {item.project} yet. Pick where its code is, and MoonVane remembers it.
+          No folder on this computer is known for {code} yet. Pick where its code is
+          {item
+            ? ", and MoonVane remembers it."
+            : ". Settings › Accounts › Local checkouts keeps it for the next time."}
         </p>
       )}
       {props.children}

@@ -94,7 +94,7 @@ sending to the page, which listens with `on`.
 | `item:organizations` | ask | `items.organizations()` | The organizations the sign-in reaches, where the palette looks for an item by its number. |
 | `search:find` | ask | `search.find(search)` | The items of the project of the team you follow, newest or last moved first: the open ones, or done ones too, or every item with the words in its title or number. The first 200, and the numbers of the rest. Null until you follow a team; when the sign-in is refused, why. The next one ends the one before. |
 | `search:more` | ask | `search.more(project, ids)` | The items with these numbers, at most 200. |
-| `item:start` | ask | `items.start(project)` | What a session from a work item of the project starts with: the folder the last one started in, or null, and whether Claude may read discussions. |
+| `item:start` | ask | `items.start(project)` | What a session from a work item of the project, or a build of one of its repositories, starts with: the repository's local checkout in Settings for a build, the folder the last one started in for an item, or null, and whether Claude may read discussions. |
 | `item:picture` | ask | `items.picture(organization, src)` | A picture in an item's text as a data URL. Refused for anything but an attachment in that organization, so the sign-in goes nowhere else. |
 
 ## Review and pull requests

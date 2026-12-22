@@ -66,7 +66,7 @@ and `⌘K` and `:` expose active-surface commands (`:stage`, `:surface-next`, `:
 
 | Keys | Does |
 | --- | --- |
-| ⌘↵ | Answer the open card: allow, trust and load, or send |
+| ⌘↵ | Answer the open card: allow, trust and load, send, or fix a failed build in a session |
 | ↵ | Deny, from the note |
 | J / K | Open the next or previous card |
 | S | Skip to the next card |

@@ -1,7 +1,9 @@
-import type { ExplainedBuild } from "@moonvane/azure-devops/protocol";
+import type { ExplainedBuild, FailedStep } from "@moonvane/azure-devops/protocol";
+import { useEffect } from "react";
 import { buildId } from "../../shared/cards.js";
 import { Button } from "../../ui/components/Button.js";
 import { Kbd } from "../../ui/components/Kbd.js";
+import { modKey } from "../keys.js";
 
 /** A failed build on a branch of yours, in the queue after the mentions (board needs-you-build, plan DO17). */
 export type BuildEntry = { build: ExplainedBuild; card: { id: string; kind: "build" } };
@@ -44,8 +46,31 @@ function whyOf({ step, cause }: ExplainedBuild): string {
 /** The failed step's log in Azure DevOps, or the build's page when there is no step to show. */
 export const logUrl = ({ url, step }: ExplainedBuild): string => (step && "page" in step ? `${url}${step.page}` : url);
 
+/** The step a session can fix the build from: Claude may read the code, and there is a log to go by. */
+export const fixable = ({ step, cause }: ExplainedBuild): FailedStep | null =>
+  cause !== null && step && "log" in step ? step : null;
+
 /** The open build: what went wrong, why, and the log around it. */
-export function BuildView({ build, skip }: { build: ExplainedBuild; skip: (() => void) | null }) {
+export function BuildView(props: {
+  build: ExplainedBuild;
+  /** False while a sheet has the keys. */
+  keys: boolean;
+  mac: boolean;
+  onFix: (build: ExplainedBuild, step: FailedStep) => void;
+  skip: (() => void) | null;
+}) {
+  const { build, keys, mac, onFix, skip } = props;
+  const step = fixable(build);
+  useEffect(() => {
+    if (!keys || !step) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Enter" || !(mac ? e.metaKey : e.ctrlKey) || e.defaultPrevented || e.repeat) return;
+      e.preventDefault();
+      onFix(build, step);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [build, step, keys, mac, onFix]);
   const lines = build.step && "log" in build.step ? excerpt(build.step.log) : [];
   return (
     <>
@@ -67,11 +92,18 @@ export function BuildView({ build, skip }: { build: ExplainedBuild; skip: (() =>
           {lines.length > 0 ? "Open the log ↗" : "Open the build ↗"}
           <Kbd keys="O" />
         </a>
-        {skip && (
-          <Button variant="secondary" kbd="S" onClick={skip}>
-            Skip
-          </Button>
-        )}
+        <span>
+          {skip && (
+            <Button variant="secondary" kbd="S" onClick={skip}>
+              Skip
+            </Button>
+          )}
+          {step && (
+            <Button variant="primary" kbd={modKey(mac, "↵")} onClick={() => onFix(build, step)}>
+              Fix in a session
+            </Button>
+          )}
+        </span>
       </div>
     </>
   );
