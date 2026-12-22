@@ -1079,7 +1079,7 @@ look.
 - ✓ **TL1.** Build the shared system for surfaces: tiles, icons, header and stage frame
   ([#1096](https://github.com/snuffish-labs/moonvane/issues/1096)).
 
-- **TL2.** Redraw lists, rows, badges and text in surfaces
+- ✓ **TL2.** Redraw lists, rows, badges and text in surfaces
   ([#1097](https://github.com/snuffish-labs/moonvane/issues/1097)).
 
 - **TL3.** Let a surface's open questions take an answer

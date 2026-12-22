@@ -51,9 +51,19 @@ describe("v1.1 DSL surfaces (interactive visual and axe)", () => {
   it.each(["mocha", "latte"] as const)("draws links in a table, rows and buttons in %s", async (mode) => {
     const { locator: surf, selector } = surfaceIn(mode, "Open pull requests");
     await surf.scrollIntoViewIfNeeded();
-    expect(await surf.getByRole("link").count()).toBe(6);
+    expect(await surf.getByRole("link").count()).toBe(7);
+    // A click on a badge in the row is the row's; one on a button in it is the button's.
+    const under = (part: Locator) =>
+      part.evaluate((el) => {
+        const { x, y, width, height } = el.getBoundingClientRect();
+        return document.elementFromPoint(x + width / 2, y + height / 2)?.closest("a, button")?.tagName;
+      });
+    const last = surf.locator(".kd-surf-row").last();
+    await last.scrollIntoViewIfNeeded();
+    expect(await under(last.locator(".kd-surf-row-beside .kd-surf-badge"))).toBe("A");
+    expect(await under(surf.getByRole("button", { name: "Approve" }).first())).toBe("BUTTON");
     // A row's own fill while pointed at is where its title is hardest to read.
-    await surf.locator("a.kd-surf-row").first().hover();
+    await surf.locator("a.kd-surf-row-main").first().hover();
     await expectNoSeriousAxe(selector);
     await surf.screenshot({ path: resolve(shots, `surface-links-${mode}.png`) });
   });
@@ -77,6 +87,34 @@ describe("v1.1 DSL surfaces (interactive visual and axe)", () => {
       expect(Math.max(...spill)).toBeLessThanOrEqual(0);
       await expectNoSeriousAxe(selector);
       await surf.screenshot({ path: resolve(shots, `surface-layout-${mode}.png`) });
+    },
+  );
+
+  it.each(["mocha", "latte"] as const)(
+    "starts a list's row titles in line, with an icon or without, and fits rows in a narrow surface in %s",
+    async (mode) => {
+      const { locator: list, selector } = surfaceIn(mode, "Phase 2 progress");
+      await list.scrollIntoViewIfNeeded();
+      const starts = await list
+        .locator(".kd-surf-row-title")
+        .evaluateAll((titles) => titles.map((title) => title.getBoundingClientRect().left));
+      expect(new Set(starts).size).toBe(1);
+      await expectNoSeriousAxe(selector);
+      await list.screenshot({ path: resolve(shots, `surface-rows-${mode}.png`) });
+      for (const title of ["Phase 2 progress", "Open pull requests", "Folder layout"]) {
+        const { locator: surf } = surfaceIn(mode, title);
+        const spill = await surf.evaluate((el) => {
+          el.style.width = "300px";
+          const right = Math.max(
+            ...[...el.querySelectorAll(".kd-surf-row *")].map((part) => part.getBoundingClientRect().right),
+          );
+          const edge = el.getBoundingClientRect().right;
+          return right - edge;
+        });
+        await surf.screenshot({ path: resolve(shots, `surface-narrow-${title.split(" ")[0]}-${mode}.png`) });
+        await surf.evaluate((el) => el.style.removeProperty("width"));
+        expect(spill).toBeLessThanOrEqual(0);
+      }
     },
   );
 
