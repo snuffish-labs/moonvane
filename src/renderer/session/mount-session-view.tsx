@@ -241,6 +241,7 @@ function MountedSession({
                 busy: snap.state.busy,
                 working,
                 live,
+                loaded: snap.state.threadId !== "",
                 visible,
                 stopped: snap.state.stopped,
                 draft,
