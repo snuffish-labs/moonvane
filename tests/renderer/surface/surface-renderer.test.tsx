@@ -1757,13 +1757,9 @@ describe("surface controls and layout primitives", () => {
         }`}
       />,
     );
-    const columns = (id: string) => node(container, id).style.gridTemplateColumns;
-    expect(columns("none")).toBe("repeat(1, minmax(0px, 1fr))");
-    expect(columns("many")).toBe("repeat(6, minmax(0px, 1fr))");
-    expect(columns("unset")).toBe("repeat(2, minmax(0px, 1fr))");
-    expect(columns("thin")).toBe("15% minmax(0px, 1fr)");
-    expect(columns("wide")).toBe("85% minmax(0px, 1fr)");
-    expect(columns("half")).toBe("50% minmax(0px, 1fr)");
+    const set = (id: string, name: string) => node(container, id).style.getPropertyValue(name);
+    expect(["none", "many", "unset"].map((id) => set(id, "--cols"))).toEqual(["1", "6", "2"]);
+    expect(["thin", "wide", "half"].map((id) => set(id, "--split"))).toEqual(["15%", "85%", "50%"]);
   });
 
   it("says why a list with no rows is empty", () => {
