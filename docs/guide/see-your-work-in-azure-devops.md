@@ -69,6 +69,20 @@ Press **[** for the sprint before and **]** for the one after, or pick any of th
 past sprint says how many of its items were finished. A coming one says which items aren't ready: they have no tasks yet,
 or nothing says when they are done.
 
+## See who waits for whom
+
+Press ⇥ until **Threads** shows, or click it. It lists the discussions that mention you, and those on your own open items:
+
+- **Waits for you.** Someone mentioned you, and you haven't written since. The tab counts these.
+- **You wait for others.** You wrote last, and asked something or named someone.
+- **Quiet.** Nobody waits for anybody. These are folded to one line.
+
+J and K move through the list and show the whole discussion beside it, with what waits for you marked. N goes to the next
+one that waits for you, PgUp and PgDn scroll the discussion, and ↵ opens the item. Azure DevOps remembers a mention for 30
+days; after that, only discussions on your own items show here.
+
+A new mention also shows in [Needs you](answer-from-needs-you.md), and alerts like a card.
+
 ## Find any item
 
 Press ⇥ for the **All items** tab. It lists every open item of your team's project, the newest first.
@@ -81,9 +95,10 @@ looks in descriptions and comments.
 
 ## When it can't be read
 
-MoonVane reads your work every 5 minutes and keeps the last read on your computer, with your team's current sprint and
-the last 50 items you opened. It reads the sprint and an item's page when you open them. When a read fails, the last items
-stay, also after a restart, and a band above them says why and when they were read:
+MoonVane reads your work and your discussions every 5 minutes, and the sprint and an item's page when you open them. It
+keeps the last read of your work on your computer, with your team's current sprint and the last 50 items you opened.
+When a read fails, the last ones stay, all but your discussions also after a restart, and a band above them says why and
+when they were read:
 
 - **You are offline.** MoonVane tries again by itself. Press **Try again** (⌘R) to do it now.
 - **Azure DevOps answered with an error.** The band says when the next try is. **Try again** (⌘R) doesn't wait for it.

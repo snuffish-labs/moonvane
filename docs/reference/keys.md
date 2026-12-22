@@ -169,6 +169,9 @@ walkthrough, the chapters), ending with `?`, which opens this list.
 | --- | --- |
 | ↵ | Open the work item |
 | S | Start a session from the work item in the list, or go to the one that is open |
+| ⇥ / ⇧⇥ | Step between My work, Sprint, Threads and All items |
+| N | Go to the next discussion that waits for you, in Threads |
+| PgUp / PgDn | Scroll the picked discussion, in Threads |
 | Esc | Leave the work item for what it was opened from |
 | D | Show or hide a work item's details, in a narrow window |
 | L / H | Show an item's tasks under it, or close them, in Sprint |
@@ -176,7 +179,7 @@ walkthrough, the chapters), ending with `?`, which opens this list.
 | V | Group the sprint and pick what it shows, in Sprint |
 | / | Go to the find field, in All items |
 | V | Pick the order and whether done items show, in All items |
-| ⌘R | Read your work, the sprint, all items or the open work item from Azure DevOps again |
+| ⌘R | Read your work, the sprint, your discussions, all items or the open work item from Azure DevOps again |
 
 ## Space
 

@@ -6,7 +6,7 @@ import type { SprintLook } from "../../../shared/settings.js";
 import { Button } from "../../../ui/components/Button.js";
 import { EmptyState } from "../../../ui/components/EmptyState.js";
 import { modKey } from "../../keys.js";
-import type { SprintWords } from "../groups.js";
+import type { TabWords } from "../groups.js";
 import type { OpenItem } from "../item/WorkItemPage.js";
 import { type Place, START } from "../place.js";
 import { Reading } from "../Reading.js";
@@ -41,7 +41,7 @@ export function boardOf(state: SprintState, team: Team | null): string {
 }
 
 /** What the breadcrumb and the status bar say while the tab shows. */
-export function sprintWords(state: SprintState): SprintWords {
+export function sprintWords(state: SprintState): TabWords {
   const { read, reading } = state;
   const at = nameAt(state);
   if (at && at.id !== read?.sprint?.id)
