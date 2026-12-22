@@ -479,6 +479,10 @@ A token is asked about only at `dev.azure.com/<organization>`, since a token for
 A token kept without an organization is for all of them, and Settings says that those stop on 2027-01-27.
 The Settings window sends a token once and never gets one back.
 
+**Your team.** Settings › Accounts lists the teams of each organization the sign-in reaches (`sprint.ts`), read from
+main when the list opens, and keeps the one you follow as `team` in `settings.json`. It stays there at sign-out; a sign-in
+that doesn't reach its organization asks for a team again.
+
 **Sync.** The class forks the sync process once a sign-in is kept and stops it at sign-out and quit. A sign-in as
 another account stops it too, and drops the inbox, before the new sign-in is kept: a sync answer on its way belonged
 to the account before, and each operation reads the sign-in before it finds its pull request in the inbox, so it never

@@ -279,6 +279,7 @@ export function installBridge(data: BridgeData): void {
       onChange: off,
       onFind: off,
       set: refused,
+      follow: refused,
       about: refused,
       removeRule: refused,
       forgetFolder: refused,
@@ -294,7 +295,7 @@ export function installBridge(data: BridgeData): void {
       projects: async () => [],
       setProject: refused,
       claude: { account: refused, setToken: refused, clearToken: refused },
-      devOps: { account: refused, signIn: refused, signOut: refused },
+      devOps: { account: refused, signIn: refused, signOut: refused, teams: refused },
     },
     pulls: {
       onChange: (fn) => {

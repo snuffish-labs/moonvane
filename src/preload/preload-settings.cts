@@ -57,6 +57,7 @@ const bridge: Pick<MoonVaneBridge, "settings"> = {
     repos: () => ipcRenderer.invoke("settings:repos"),
     neverRead: (key) => ipcRenderer.invoke("settings:set", "neverRead", key),
     readAgain: (key) => ipcRenderer.invoke("settings:set", "readAgain", key),
+    follow: (team) => ipcRenderer.invoke("settings:set", "team", team),
     pickRepoCheckout: (key) => ipcRenderer.invoke("settings:pick-repo-checkout", key),
     clearRepoCheckout: (key) => ipcRenderer.invoke("settings:set", "clearRepoCheckout", key),
     openKeyMap: () => ipcRenderer.invoke("settings:open-keys"),
@@ -75,6 +76,7 @@ const bridge: Pick<MoonVaneBridge, "settings"> = {
       account: () => ipcRenderer.invoke("devops:account"),
       signIn: (signIn) => ipcRenderer.invoke("devops:sign-in", signIn),
       signOut: () => ipcRenderer.invoke("devops:sign-out"),
+      teams: () => ipcRenderer.invoke("devops:teams"),
     },
   },
 };

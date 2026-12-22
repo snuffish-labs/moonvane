@@ -45,6 +45,7 @@ import type {
   NewComment,
   Pull,
   SyncFailure,
+  TeamChoices,
 } from "./protocol.js";
 import {
   type AskThread,
@@ -74,6 +75,7 @@ import {
   unpushed,
   worktreeDir,
 } from "./pull-clones.js";
+import { readTeams } from "./sprint.js";
 import { DevOpsSync, type SyncChild, type Synced } from "./sync-child.js";
 import { pullThreads } from "./threads.js";
 
@@ -238,6 +240,14 @@ export class AzureDevOps {
       this.sync.start();
     }
     return { state: "signed-in", via: signIn.kind, account, sync: null, stops: forEveryOrganization(signIn) };
+  }
+
+  /** The teams you can follow, in every organization the sign-in reaches. */
+  async teams(): Promise<TeamChoices> {
+    const signIn = await this.keptSignIn();
+    const auth = await authHeader(signIn);
+    const { organizations } = await whoAmI(signIn, auth, this.deps.fetch);
+    return readTeams(organizations, auth, this.deps.fetch);
   }
 
   async signOut(): Promise<void> {
