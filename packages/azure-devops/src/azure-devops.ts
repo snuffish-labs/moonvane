@@ -125,6 +125,8 @@ export class AzureDevOps {
   private readonly seenFile: string;
   /** Where MoonVane's clones of teammates' repositories and their PR worktrees live (decision 0012). */
   private readonly clones: string;
+  /** Your pull requests being merged now, by `endKey`: each merge is sent once. */
+  private readonly merging = new Set<string>();
   /** The search for a definition running now or last. */
   private search: AbortController | null = null;
   private readonly firstReads: FirstReads;
@@ -412,14 +414,18 @@ export class AzureDevOps {
 
   // A write to Azure DevOps: only Merge in its dialog sends it, for your own pull request (decision 0061).
   async merge(key: PullKey, ask: MergeAsk): Promise<MergeState> {
-    const { pull, auth } = await this.yours(key);
+    const at = endKey(key);
+    if (this.merging.has(at)) throw new Error(`!${key.id} is being merged already`);
+    this.merging.add(at);
     try {
+      const { pull, auth } = await this.yours(key);
       const state = await mergePull(pull, ask, auth, this.deps.fetch);
       this.deps.log.info(`azure devops: ${state} ${pull.organization} !${pull.id} at ${ask.head}`);
       return state;
     } catch (err) {
-      throw new Error(this.deps.log.error(`merging ${pull.organization} !${pull.id}`, err));
+      throw new Error(this.deps.log.error(`merging ${key.organization} !${key.id}`, err));
     } finally {
+      this.merging.delete(at);
       // Merged, it leaves the inbox; refused for a new push, it gets the new head.
       void this.sync.sync();
     }

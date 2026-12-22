@@ -131,6 +131,24 @@ describe("merging your own pull request", () => {
     expect((await merge(server)).error).toBe(`Azure DevOps stopped the merge: ${why}. !7 wasn't merged.`);
   });
 
+  it("doesn't take what stopped an earlier merge for this one's end", async () => {
+    const blocked = () => at("active", "rejectedByPolicy");
+    const met = devOps(taken(), [blocked(), at("completed", "succeeded")], blocked());
+    expect(await merge(met)).toEqual({ state: "merged", error: null });
+    const still = devOps(taken(), [blocked()], blocked());
+    expect((await merge(still)).error).toMatch(/a branch policy blocks it/);
+  });
+
+  it("keeps looking past a read that fails", async () => {
+    const server = devOps(taken(), [new TypeError("fetch failed"), at("completed", "succeeded")]);
+    expect(await merge(server)).toEqual({ state: "merged", error: null });
+  });
+
+  it("says when it was abandoned instead", async () => {
+    const server = devOps(taken(), [at("abandoned", "queued")]);
+    expect((await merge(server)).error).toBe("!7 is abandoned, so it wasn't merged.");
+  });
+
   it("says it is still merging when Azure DevOps takes long", async () => {
     const server = devOps(taken(), [at("completed", "queued")]);
     expect(await merge(server)).toEqual({ state: "merging", error: null });

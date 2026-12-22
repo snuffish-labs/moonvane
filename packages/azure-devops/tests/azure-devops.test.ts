@@ -551,6 +551,23 @@ describe("operations on one pull request", () => {
     await expect(d.merge(keyOf(1), choice)).rejects.toThrow(/Needs one more reviewer.*\(error id 1\)$/);
   });
 
+  it("sends one merge when it is asked twice at once", async () => {
+    const head = "a".repeat(40);
+    let writes = 0;
+    const merges = (async (url: string | URL | Request, init?: RequestInit) => {
+      if (!String(url).includes("/pullRequests/1?")) return devOpsFetch(url, init);
+      if (init?.method === "PATCH") writes++;
+      const status = writes > 0 ? "completed" : "active";
+      return Response.json({ status, mergeStatus: "succeeded", lastMergeSourceCommit: { commitId: head } });
+    }) as typeof fetch;
+    const { d } = await syncedWith([yourPull(1)], merges);
+    const choice = { head, squash: true, deleteBranch: true, closeTasks: false };
+    const first = d.merge(keyOf(1), choice);
+    await expect(d.merge(keyOf(1), choice)).rejects.toThrow("!1 is being merged already");
+    expect(await first).toBe("merged");
+    expect(writes).toBe(1);
+  });
+
   it("pushes a fix and syncs after it", async () => {
     const { dir } = origin();
     const { d, child } = await syncedWith([yourPull(1)], devOpsFetch, { readCode: true, neverRead: {} });

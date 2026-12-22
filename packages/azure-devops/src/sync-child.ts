@@ -39,6 +39,8 @@ export class DevOpsSync {
   private child: SyncChild | null = null;
   private timer: ReturnType<typeof setTimeout> | null = null;
   private asking = false;
+  /** Asked for while one was on its way, which may have read too early to show what was just sent. */
+  private again = false;
 
   /**
    * `ask` makes each request afresh (a new CLI token, the organizations now) and throws when it can't; `synced` gets
@@ -82,7 +84,8 @@ export class DevOpsSync {
       else {
         this.asking = false;
         this.events.synced({ ...reply, at: new Date() });
-        this.later(() => void this.sync(), SYNC_EVERY);
+        if (this.again) void this.sync();
+        else this.later(() => void this.sync(), SYNC_EVERY);
       }
     });
     child.on("exit", (code) => {
@@ -94,10 +97,12 @@ export class DevOpsSync {
     });
   }
 
-  /** Syncs now, unless one is on its way. */
+  /** Syncs now, or once more after the one on its way. */
   async sync(): Promise<void> {
     const child = this.child;
-    if (!child || this.asking) return;
+    if (!child) return;
+    this.again = this.asking;
+    if (this.asking) return;
     this.asking = true;
     if (this.timer) clearTimeout(this.timer);
     try {

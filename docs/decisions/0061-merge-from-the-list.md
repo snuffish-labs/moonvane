@@ -23,14 +23,15 @@ the commit it is sent.
 - **Policies are never bypassed.** The request says so, even for someone who may.
 - **One merge is sent once.** When no answer comes, MoonVane looks at the pull request and says what it finds. It never
   sends again by itself.
-- **MoonVane waits for the outcome,** up to ten seconds. After that it says Azure DevOps is still merging, and the next
-  sync shows how it went.
+- **MoonVane waits for the outcome,** up to ten seconds. After that it says Azure DevOps is still merging. The pull
+  request leaves the list with the sync after it is done.
 - **Without squash it makes a merge commit.** Rebase and fast-forward aren't offered. A repository whose policy allows
   only those refuses the merge, and MoonVane shows the refusal.
 
 ## Consequences
 
 - A merge takes one read more than it has to.
+- A merge that stops after those ten seconds leaves the pull request in the list, without the reason.
 - A push that lands between the read and the merge is stopped only if Azure DevOps checks the commit too.
 - Closing tasks moves every linked work item to its next state, which Azure DevOps chooses. For some types that is
   Resolved, not Closed.
