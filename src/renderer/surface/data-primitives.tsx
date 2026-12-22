@@ -21,6 +21,7 @@ import { readFolderTree, type TreeEntry } from "./folder-tree.js";
 import { Icon } from "./Icon.js";
 import { Prose } from "./Prose.js";
 import { itemTargetOf, LinkTitle, type RenderCtx } from "./primitives.js";
+import { Empty } from "./States.js";
 import { SurfaceLink } from "./SurfaceLink.js";
 import { areMoves, type ColumnKind, kindOfColumn, splitPath } from "./table-columns.js";
 
@@ -152,7 +153,11 @@ const isSmall = (rows: readonly JsonValue[], cols: readonly string[]) =>
 /** What each column holds, and which two, if any, say where files move from and to. */
 function describeColumns(rows: readonly JsonValue[], cols: readonly string[]) {
   const values = cols.map((col) => rows.map((row) => cellText(row, col)));
-  const kinds = values.map(kindOfColumn);
+  // The first column names its row, so numbers there stand at the edge the eye starts from.
+  const kinds = values.map((column, i) => {
+    const kind = kindOfColumn(column);
+    return i === 0 && kind === "number" ? "text" : kind;
+  });
   const [from, to, ...others] = kinds.flatMap((kind, i) => (kind === "path" ? [i] : []));
   const moves =
     from !== undefined && to !== undefined && others.length === 0 && areMoves(values[from] ?? [], values[to] ?? []);
@@ -213,9 +218,9 @@ export function TableNode({
 
   if (allRows.length === 0) {
     return (
-      <div className="kd-surf-table-empty kd-surf-muted" {...attrs}>
+      <Empty icon="list" {...attrs}>
         {empty}
-      </div>
+      </Empty>
     );
   }
 
@@ -247,8 +252,8 @@ export function TableNode({
         <tbody>
           {visible.length === 0 ? (
             <tr>
-              <td colSpan={cols.length} className="kd-surf-table-none kd-surf-muted">
-                {empty}
+              <td colSpan={cols.length} className="kd-surf-table-none">
+                <Empty icon="search">{empty}</Empty>
               </td>
             </tr>
           ) : (
@@ -777,9 +782,9 @@ export function SparklineNode({
 
   if (nums.length === 0) {
     return (
-      <div className="kd-surf-sparkline kd-surf-muted" {...attrs}>
+      <Empty icon="chart-column" {...attrs}>
         {label ? `${label}: no data` : "No chart data"}
-      </div>
+      </Empty>
     );
   }
 

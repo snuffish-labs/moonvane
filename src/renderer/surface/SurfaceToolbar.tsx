@@ -1,7 +1,7 @@
 // Surface header toolbar, token inspector, node comment bar, and footer actions.
 
 import type { SurfaceSummary } from "@moonvane/dsl";
-import { MessageSquare, Palette, Pencil } from "lucide-react";
+import { ChevronDown, MessageSquare, Palette, Pencil } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Button } from "../../ui/components/Button.js";
 import type { FrameThemeOverride, SurfaceStateApi, ViewportPreset } from "./state.js";
@@ -24,6 +24,31 @@ type HeaderProps = {
   /** The stage's own buttons, after the surface's. */
   tools?: ReactNode;
 };
+
+function HeaderSelect({
+  label,
+  value,
+  options,
+  onPick,
+}: {
+  label: string;
+  value: string;
+  options: readonly (readonly [value: string, text: string])[];
+  onPick: (value: string) => void;
+}) {
+  return (
+    <span className="kd-surf-field-box" data-icon="end">
+      <select className="kd-surf-select" aria-label={label} value={value} onChange={(e) => onPick(e.target.value)}>
+        {options.map(([option, text]) => (
+          <option key={option} value={option}>
+            {text}
+          </option>
+        ))}
+      </select>
+      <ChevronDown className="kd-surf-icon" aria-hidden="true" />
+    </span>
+  );
+}
 
 function TokenInspectorButton({ state }: { state: SurfaceStateApi }) {
   const [tokensOpen, setTokensOpen] = useState(false);
@@ -121,33 +146,18 @@ export function SurfaceHeader({
       <div className="kd-surf-header-tools">
         {hasFrames && (
           <>
-            <select
-              className="kd-surf-select"
-              aria-label="Viewport width"
+            <HeaderSelect
+              label="Viewport width"
               value={String(state.draft.viewport)}
-              onChange={(e) => {
-                const v = e.target.value;
-                state.setViewport(v === "fit" ? "fit" : (Number(v) as ViewportPreset));
-              }}
-            >
-              {VIEWPORT_OPTIONS.map((vp) => (
-                <option key={String(vp)} value={String(vp)}>
-                  {vp === "fit" ? "Fit" : `${vp}px`}
-                </option>
-              ))}
-            </select>
-            <select
-              className="kd-surf-select"
-              aria-label="Frame theme"
+              options={VIEWPORT_OPTIONS.map((vp) => [String(vp), vp === "fit" ? "Fit" : `${vp}px`])}
+              onPick={(v) => state.setViewport(v === "fit" ? "fit" : (Number(v) as ViewportPreset))}
+            />
+            <HeaderSelect
+              label="Frame theme"
               value={state.draft.frameTheme}
-              onChange={(e) => state.setFrameTheme(e.target.value as FrameThemeOverride)}
-            >
-              {THEME_OPTIONS.map((t) => (
-                <option key={t} value={t}>
-                  {t}
-                </option>
-              ))}
-            </select>
+              options={THEME_OPTIONS.map((t) => [t, t])}
+              onPick={(v) => state.setFrameTheme(v as FrameThemeOverride)}
+            />
           </>
         )}
 

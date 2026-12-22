@@ -807,7 +807,7 @@ describe("SurfaceStage, InlineSurfaceList, and the session view", () => {
   it("stabilizes streaming SurfaceRenderer before root parses and preserves scroll across handoff", () => {
     // Before the first token arrives, streaming renders calm status instead of alert diagnostics.
     const { rerender } = render(<SurfaceRenderer dsl="   " streaming />);
-    expect(screen.getByText("Building surface…")).toBeTruthy();
+    expect(screen.getByText("Claude is drawing this")).toBeTruthy();
     expect(screen.queryByRole("alert")).toBeNull();
 
     // Once parsed, holds the last valid AST if a mid-token slice temporarily fails to produce a root.

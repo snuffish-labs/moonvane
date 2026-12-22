@@ -18,6 +18,7 @@ import { Button } from "../../ui/components/Button.js";
 import { onSurfaceCommand, type SurfaceCommand } from "../session/surface-commands.js";
 import { type HostActionVerb, NodeView, type RenderCtx } from "./primitives.js";
 import { QuestionCount } from "./Questions.js";
+import { Diagnostics, Loading } from "./States.js";
 import { CommentEditorBar, PinEditorBar, SurfaceFooter, SurfaceHeader } from "./SurfaceToolbar.js";
 import {
   buildSurfaceReply,
@@ -330,24 +331,10 @@ function useStableStreamingNode(node: DslNode | null, streaming: boolean): DslNo
 }
 
 function EmptySurfaceView({ streaming, diagnostics }: { streaming: boolean; diagnostics: readonly Diagnostic[] }) {
-  if (streaming) {
-    return (
-      <section className="kd-surf" aria-label="Surface preview">
-        <div role="status">Building surface…</div>
-      </section>
-    );
-  }
+  const failed = !streaming && diagnostics.length > 0;
   return (
-    <section className="kd-surf" aria-label="Surface diagnostics">
-      <div className="kd-surf-diag" role="alert">
-        {diagnostics.length > 0
-          ? diagnostics.map((d) => (
-              <div key={`${d.code}:${d.line}:${d.col}:${d.message}`}>
-                {d.line}:{d.col} — {d.message}
-              </div>
-            ))
-          : "Waiting for surface…"}
-      </div>
+    <section className="kd-surf" aria-label={failed ? "Surface diagnostics" : "Surface preview"}>
+      {failed ? <Diagnostics title="Can't draw this surface." of={diagnostics} /> : <Loading />}
     </section>
   );
 }
@@ -577,13 +564,7 @@ export function SurfaceRenderer({
         <PreviousReplySummary reply={previousReply} revisedAs={revisedAs} state={state} />
       )}
       {!streaming && resolved.diagnostics.length > 0 && (
-        <div className="kd-surf-diag" role="alert">
-          {resolved.diagnostics.map((d) => (
-            <div key={`${d.code}:${d.line}:${d.col}:${d.message}`}>
-              {d.line}:{d.col} — {d.message}
-            </div>
-          ))}
-        </div>
+        <Diagnostics title="This surface has mistakes." of={resolved.diagnostics} />
       )}
       {!effectiveReadOnly && (
         <>

@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 
 const EXT = "tsx?|jsx?|mjs|cjs|cts|mts|json|md|ya?ml|css|html|sh|py|cs|sql|toml";
 
@@ -16,6 +16,15 @@ export const isPath = (text: string): boolean =>
   /^(?:(?:~|\.{1,2})?\/)?[\w@.*-]+(?:\/[\w@.*-]+)*\/?$/.test(text) &&
   (/\/$|\/.+\//.test(text) || new RegExp(`[\\w@*-]\\.(?:${EXT})$`).test(text));
 
+/** A long path breaks after a folder before it breaks inside a name; the dots that start it stay with what follows. */
+const breakable = (path: string): ReactNode[] =>
+  [...path.matchAll(/(?:^[~./]*)?[^/]+\/?/g)].map((part) => (
+    <Fragment key={part.index}>
+      {part.index > 0 && <wbr />}
+      {part[0]}
+    </Fragment>
+  ));
+
 /** Text with the paths in it set in the code font; the rest as it is. */
 export function Prose({ text }: { text: string }): ReactNode {
   const out: ReactNode[] = [];
@@ -24,7 +33,7 @@ export function Prose({ text }: { text: string }): ReactNode {
     out.push(
       text.slice(at, m.index),
       <span key={m.index} className="kd-surf-path">
-        {m[0]}
+        {breakable(m[0])}
       </span>,
     );
     at = m.index + m[0].length;

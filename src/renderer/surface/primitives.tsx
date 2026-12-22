@@ -36,6 +36,7 @@ import { Prose } from "./Prose.js";
 import { asksQuestions, QuestionList } from "./Questions.js";
 import { Level, Score } from "./Score.js";
 import { SectionWorker } from "./SectionWorker.js";
+import { Empty } from "./States.js";
 import { SurfaceLink } from "./SurfaceLink.js";
 import { SourceReviewContext } from "./source-review-context.js";
 import type { DiffMark, SurfaceStateApi } from "./state.js";
@@ -1157,7 +1158,7 @@ function EachNode({ node, ctx }: { node: DslNode; ctx: RenderCtx }) {
   const items = Array.isArray(sourceVal) ? sourceVal : [];
   if (items.length === 0) {
     const empty = resolvedStrOf(node.props.empty, scope);
-    return empty ? <div className="kd-surf-muted">{empty}</div> : null;
+    return empty ? <Empty icon="circle">{empty}</Empty> : null;
   }
   const limit = Math.max(1, Math.min(MAX_EACH_ITEMS, numOf(node.props.limit) ?? MAX_EACH_ITEMS));
   const slice = items.slice(0, limit);
@@ -1249,7 +1250,7 @@ const NODE_RENDERERS: Record<string, NodeComponent> = {
     const empty = strOf(node.props.empty) ?? "Nothing to show";
     return (
       <div className="kd-surf-list" {...nodeAttrs(node, ctx)}>
-        {node.children.length > 0 ? renderChildren(node.children, ctx) : <div className="kd-surf-muted">{empty}</div>}
+        {node.children.length > 0 ? renderChildren(node.children, ctx) : <Empty icon="circle">{empty}</Empty>}
       </div>
     );
   },
