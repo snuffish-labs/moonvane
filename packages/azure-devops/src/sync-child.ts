@@ -13,7 +13,8 @@ export type SyncChild = {
 };
 
 export type Synced = Extract<SyncReply, { type: "synced" }> & { at: Date };
-export type Worked = Extract<SyncReply, { type: "worked" }> & { at: Date };
+/** `next` is when they are read again. */
+export type Worked = Extract<SyncReply, { type: "worked" }> & { at: Date; next: Date };
 
 /** What a request asks for: the pull requests, or your work items. */
 export type Asked = SyncRequest["type"];
@@ -22,26 +23,41 @@ const ALL: readonly Asked[] = ["sync", "work"];
 /** How often each is asked for, and how long a dead process waits before it starts again. */
 export const SYNC_EVERY = 5 * 60_000;
 const RESTART_AFTER = 10_000;
+/** The soonest a failed read is tried again, however short a wait Azure DevOps asks for. */
+const RETRY_AFTER = 30_000;
 
 /** A reply from the sync process, checked where it enters main. Only shapes are checked: the process is ours. */
 export function syncReplyOf(data: unknown): SyncReply {
   if (typeof data === "object" && data !== null) {
     const msg = data as Record<string, unknown>;
     if (msg.type === "ready") return { type: "ready" };
-    if (msg.type === "synced" && Array.isArray(msg.pulls) && Array.isArray(msg.failures) && Array.isArray(msg.trace)) {
+    if (
+      msg.type === "synced" &&
+      Array.isArray(msg.pulls) &&
+      Array.isArray(msg.failures) &&
+      Array.isArray(msg.trace) &&
+      typeof msg.wait === "number"
+    ) {
       return {
         type: "synced",
         pulls: msg.pulls as Pull[],
         failures: msg.failures as Synced["failures"],
         trace: msg.trace as string[],
+        wait: msg.wait,
       };
     }
-    if (msg.type === "worked" && Array.isArray(msg.items) && Array.isArray(msg.failures)) {
+    if (
+      msg.type === "worked" &&
+      Array.isArray(msg.items) &&
+      Array.isArray(msg.failures) &&
+      typeof msg.wait === "number"
+    ) {
       return {
         type: "worked",
         items: msg.items as WorkItemRow[],
         failures: msg.failures as Worked["failures"],
         answered: msg.answered === true,
+        wait: msg.wait,
       };
     }
   }
@@ -54,12 +70,15 @@ export class DevOpsSync {
   private readonly timers: Partial<Record<Asked, ReturnType<typeof setTimeout>>> = {};
   /** What was asked and not answered yet. */
   private readonly asking = new Set<Asked>();
+  /** Azure DevOps asked to be left alone until then, as a time in milliseconds. */
+  private heldUntil = 0;
   /** Asked for while it was on its way: that answer may have been read too early to show what was just sent. */
   private readonly again = new Set<Asked>();
 
   /**
    * `ask` makes each request afresh (a new CLI token, the organizations now) and throws when it can't; `synced` and
-   * `worked` get the answers, and `failed` why a request or the process itself failed, with what it was to read.
+   * `worked` get the answers, and `failed` why a request or the process itself failed, with what it was to read
+   * and when it is read again: null when it isn't.
    */
   constructor(
     private readonly fork: () => SyncChild,
@@ -67,7 +86,7 @@ export class DevOpsSync {
     private readonly events: {
       synced(result: Synced): void;
       worked(result: Worked): void;
-      failed(error: string, what: readonly Asked[]): void;
+      failed(error: string, what: readonly Asked[], next: Date | null): void;
     },
   ) {}
 
@@ -78,12 +97,19 @@ export class DevOpsSync {
   /** Forks the process; it is asked for everything as soon as it is ready. Starting it again does nothing. */
   start(): void {
     if (this.child) return;
+    // Another sign-in, or your Try again: the wait asked of the reads before isn't theirs.
+    this.heldUntil = 0;
+    this.open();
+  }
+
+  private open(): void {
+    if (this.child) return;
     let child: SyncChild;
     try {
       child = this.fork();
     } catch (err) {
       // Not built, or no process to be had: said once, not tried again until the next start.
-      this.events.failed(err instanceof Error ? err.message : String(err), ALL);
+      this.events.failed(err instanceof Error ? err.message : String(err), ALL, null);
       return;
     }
     this.child = child;
@@ -95,29 +121,39 @@ export class DevOpsSync {
         reply = syncReplyOf(data);
       } catch (err) {
         // Ours, so this is a bug: said, and the process starts again from its exit.
-        this.events.failed(err instanceof Error ? err.message : String(err), ALL);
+        this.events.failed(err instanceof Error ? err.message : String(err), ALL, null);
         child.kill();
         return;
       }
       if (reply.type === "ready") {
-        for (const what of ALL) void this.sync(what);
+        for (const what of ALL) this.due(what);
         return;
       }
       const at = new Date();
+      this.hold(reply.wait);
       if (reply.type === "synced") {
-        this.answered("sync");
+        this.answered("sync", false);
         this.events.synced({ ...reply, at });
       } else {
-        this.answered("work");
-        this.events.worked({ ...reply, at });
+        const next = this.answered("work", !reply.answered);
+        this.events.worked({ ...reply, at, next });
       }
     });
     child.on("exit", (code) => {
       if (this.child !== child) return;
       this.reset();
-      this.events.failed(`The Azure DevOps sync stopped (exit code ${code}); it starts again in a few seconds.`, ALL);
-      this.restart = setTimeout(() => this.start(), RESTART_AFTER);
+      this.events.failed(
+        `The Azure DevOps sync stopped (exit code ${code}); it starts again in a few seconds.`,
+        ALL,
+        new Date(Math.max(Date.now() + RESTART_AFTER, this.heldUntil)),
+      );
+      this.restart = setTimeout(() => this.open(), RESTART_AFTER);
     });
+  }
+
+  /** Azure DevOps asked to be left alone for `ms`: nothing is asked for on a timer until then. */
+  hold(ms: number): void {
+    if (ms > 0) this.heldUntil = Math.max(this.heldUntil, Date.now() + ms);
   }
 
   /** Asks for it now, or once more after the answer on its way. */
@@ -133,8 +169,8 @@ export class DevOpsSync {
     } catch (err) {
       // Stopped meanwhile (Sign out): its failure is no one's concern now.
       if (this.child !== child) return;
-      this.answered(what);
-      this.events.failed(err instanceof Error ? err.message : String(err), [what]);
+      const next = this.answered(what, true);
+      this.events.failed(err instanceof Error ? err.message : String(err), [what], next);
     }
   }
 
@@ -145,12 +181,33 @@ export class DevOpsSync {
     child?.kill();
   }
 
-  /** The answer, or why there is none, came: it is asked for again in a few minutes, or now if that was asked. */
-  private answered(what: Asked): void {
+  /**
+   * The answer, or why there is none, came: it is asked for again in a few minutes, or once Azure DevOps takes requests
+   * again. When nothing could be read, that is even if it is sooner, and at once if it was asked for meanwhile. Returns
+   * when.
+   */
+  private answered(what: Asked, failed: boolean): Date {
     this.asking.delete(what);
+    const held = this.heldUntil - Date.now();
+    if (this.again.delete(what)) {
+      if (held > 0) return this.later(what, held);
+      void this.sync(what);
+      return new Date();
+    }
+    return this.later(what, failed && held > 0 ? Math.max(RETRY_AFTER, held) : Math.max(SYNC_EVERY, held));
+  }
+
+  private later(what: Asked, ms: number): Date {
     clearTimeout(this.timers[what]);
-    if (this.again.delete(what)) void this.sync(what);
-    else this.timers[what] = setTimeout(() => void this.sync(what), SYNC_EVERY);
+    this.timers[what] = setTimeout(() => this.due(what), ms);
+    return new Date(Date.now() + ms);
+  }
+
+  /** It is time to ask for it, unless Azure DevOps has asked for a wait meanwhile, of the other kind or before a restart. */
+  private due(what: Asked): void {
+    const held = this.heldUntil - Date.now();
+    if (held > 0) this.later(what, held);
+    else void this.sync(what);
   }
 
   private reset(): void {

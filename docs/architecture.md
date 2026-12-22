@@ -501,6 +501,11 @@ items never hold up pull requests. What a state means (Proposed, In progress, Re
 project's process, since teams name their states themselves, and is read again only for a state it lacks. A failed read keeps
 the last items and says why beside them, and so does one organization that fails.
 
+**Offline.** `work-copy.ts` keeps the last good read in the profile's `devops-work.json`, so a launch shows it at once,
+with the time it was read, and without network goes on showing it. The copy names whose it is: Sign out deletes it, and
+so does signing in as someone else. A sign-in that has run out keeps it. When Azure DevOps sends `Retry-After`
+(`retry-after.ts`), no read starts on a timer before that time, for pull requests or work items.
+
 **One work item.** Opening an item reads it straight from main (`item.ts`), as a pull request's threads are: its text,
 discussion, tasks, pull requests and attachments, of which all but the text fail alone. Main keeps each opened item until
 sign-out, so it shows at once the next time and is then read again. A picture in its text goes through main too, by its

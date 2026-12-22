@@ -4,7 +4,16 @@ import { act, renderHook } from "@testing-library/react";
 import { expect, it } from "vitest";
 import { useOpenItems } from "../../../src/renderer/devops/open-items.js";
 
-const synced: Work = { state: "synced", at: "", items: [], failures: [], error: null, signInRefused: false };
+const synced: Work = {
+  state: "synced",
+  at: "",
+  items: [],
+  failures: [],
+  error: null,
+  signInRefused: false,
+  offline: false,
+  next: null,
+};
 const item = { organization: "shop", id: 9012, title: "Retry" };
 
 it.each([{ state: "signed-out" }, { state: "syncing" }] satisfies Work[])(

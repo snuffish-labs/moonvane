@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import type { Work, WorkItemDetails, WorkItemKey, WorkItemRow } from "@moonvane/azure-devops/protocol";
+import type { Work, WorkItemDetails, WorkItemKey, WorkItemRow, WorkTrouble } from "@moonvane/azure-devops/protocol";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { type ComponentProps, useState } from "react";
 import { afterEach, expect, it, vi } from "vitest";
@@ -27,15 +27,21 @@ const item = (id: number, days: number, over: Partial<WorkItemRow> = {}): WorkIt
   ...over,
 });
 
-const read = (items: WorkItemRow[], over: Partial<Extract<Work, { state: "synced" }>> = {}): Work => ({
-  state: "synced",
-  at: new Date(NOW - 60_000).toISOString(),
-  items,
-  failures: [],
-  error: null,
-  signInRefused: false,
-  ...over,
-});
+const read = (
+  items: WorkItemRow[],
+  over: Partial<WorkTrouble & Pick<Extract<Work, { state: "synced" }>, "failures">> = {},
+): Work =>
+  ({
+    state: "synced",
+    at: new Date(NOW - 60_000).toISOString(),
+    items,
+    failures: [],
+    error: null,
+    signInRefused: false,
+    offline: false,
+    next: null,
+    ...over,
+  }) as Work;
 
 /** The view as the window shows it, which keeps the open item. */
 function View(props: Omit<ComponentProps<typeof DevOpsView>, "open" | "onOpen">) {
@@ -157,7 +163,13 @@ it("says each state of its own: reading, nothing yours, no sign-in", () => {
 });
 
 it("says why nothing could be read, and tries again on its button and key", () => {
-  const { onReadNow } = show({ state: "failed", error: "Azure DevOps answered 503.", signInRefused: false });
+  const { onReadNow } = show({
+    state: "failed",
+    error: "Azure DevOps answered 503.",
+    signInRefused: false,
+    offline: false,
+    next: null,
+  });
   expect(screen.getByText(/nothing was read before\. Azure DevOps answered 503\./)).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: /^Try again/ }));
   press();
@@ -165,7 +177,13 @@ it("says why nothing could be read, and tries again on its button and key", () =
 });
 
 it("asks for a new sign-in when Azure DevOps refused this one", () => {
-  const { onSignIn } = show({ state: "failed", error: "Azure DevOps refused the sign-in", signInRefused: true });
+  const { onSignIn } = show({
+    state: "failed",
+    error: "Azure DevOps refused the sign-in",
+    signInRefused: true,
+    offline: false,
+    next: null,
+  });
   expect(screen.queryByRole("button", { name: /^Try again/ })).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: /^Sign in again/ }));
   expect(onSignIn).toHaveBeenCalledExactlyOnceWith();
