@@ -1,40 +1,27 @@
-// The subagents bar and panel (plan M2 SM4, docs/design/README.md "Subagents"): what each agent Claude started is
+// The subagents panel (plan M2 SM4, docs/design/README.md "Subagents"): what each agent Claude started is
 // doing, from the session's own reports, with Stop and a note to Claude about one agent.
 
 import type { Card, SubagentInfo, SubagentStep } from "@moonvane/core/protocol";
 import { Dialog, DialogBackdrop, DialogContent } from "@ui-sdk/react/dialog";
-import { useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "../../ui/components/Button.js";
-import { Kbd } from "../../ui/components/Kbd.js";
-import { ContextMenu, type MenuAction } from "../../ui/components/Menu.js";
+import { ContextMenu } from "../../ui/components/Menu.js";
 import { StatusRing } from "../../ui/components/StatusRing.js";
 import { modKey, windowKey } from "../keys.js";
 import { AGENT_STATUS } from "../session/agent-status.js";
 import type { SubagentSlot } from "../session/types.js";
-import { elapsed } from "./ChatLog.js";
+import { AgentsContext, agentMenu, agentTitle, type SessionAgents, useNow } from "./agents.js";
 import { ReplyMarkdown } from "./Markdown.js";
+import { Mark } from "./Receipt.js";
+import { elapsed } from "./turn.js";
 import "./subagents.css";
 
 const mac = navigator.userAgent.includes("Macintosh");
-
-/** Re-renders every second while `on`, for the times. */
-function useNow(on: boolean): number {
-  const [now, setNow] = useState(Date.now);
-  useEffect(() => {
-    if (!on) return;
-    const t = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(t);
-  }, [on]);
-  return now;
-}
 
 /** How near its end, in px, the log counts as at its end, so it keeps following new steps. */
 const END_SLACK = 48;
 
 const tokens = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(n >= 10_000 ? 0 : 1)}k` : String(n));
-
-/** `Explore · Find the auth code`, or just the description. */
-export const agentTitle = (s: SubagentInfo) => [s.agentType, s.description].filter(Boolean).join(" · ") || "Subagent";
 
 /** `Running · 34s · 12 tools · 18k tokens`, with `background` when it runs beside the turn. */
 export function agentStats(s: SubagentInfo, now: number): string {
@@ -44,62 +31,6 @@ export function agentStats(s: SubagentInfo, now: number): string {
   if (s.toolUses) parts.push(`${s.toolUses} tool${s.toolUses === 1 ? "" : "s"}`);
   if (s.tokens) parts.push(`${tokens(s.tokens)} tokens`);
   return parts.join(" · ");
-}
-
-/** The latest tool call, as `Read · src/app.ts`. */
-function lastTool(s: SubagentInfo): string | null {
-  const step = s.steps.findLast((st) => st.kind === "tool");
-  return step?.kind === "tool" ? `${step.name} · ${step.detail}` : null;
-}
-
-/** The right-click menu of board B2 for an agent: Open, as its click does, and Stop where it runs and can be stopped. */
-function agentMenu(s: SubagentInfo, open: MenuAction, stop: ((id: string) => void) | undefined): MenuAction[][] {
-  return [[open, ...(stop && s.status === "running" ? [{ label: "Stop", onSelect: () => stop(s.id) }] : [])]];
-}
-
-/** The strip above the message box while agents run: how many, the newest and its tool now. */
-function Bar(props: {
-  running: SubagentInfo[];
-  /** How many cards agents asked are waiting for the user. */
-  waiting: number;
-  onOpen: (id: string) => void;
-  onStop?: (id: string) => void;
-}) {
-  const { running, waiting, onOpen, onStop } = props;
-  const now = useNow(true);
-  const newest = running.at(-1);
-  if (!newest) return null;
-  const tool = lastTool(newest);
-  return (
-    <ContextMenu
-      className="kd-agents-bar"
-      top={{ kind: "none", label: agentTitle(newest) }}
-      groups={agentMenu(
-        newest,
-        { label: "Open", keys: modKey(mac, "A", true), onSelect: () => onOpen(newest.id) },
-        onStop,
-      )}
-    >
-      <button type="button" className="kd-agents-open" onClick={() => onOpen(newest.id)}>
-        <StatusRing state={waiting > 0 ? "waiting" : "working"} size={12} />
-        <span className="kd-agents-count">
-          {running.length === 1 ? "1 agent running" : `${running.length} agents running`}
-          {waiting > 0 && ` · ${waiting} waiting`}
-        </span>
-        <span className="kd-agents-now">
-          {agentTitle(newest)}
-          {tool && ` · ${tool}`}
-        </span>
-        <span className="kd-agents-time">{elapsed(Math.max(0, Math.floor((now - newest.startedAt) / 1000)))}</span>
-        <Kbd keys={modKey(mac, "A", true)} />
-      </button>
-      {onStop && (
-        <Button variant="quiet" aria-label={`Stop ${agentTitle(newest)}`} onClick={() => onStop(newest.id)}>
-          Stop
-        </Button>
-      )}
-    </ContextMenu>
-  );
 }
 
 function Step(props: { step: SubagentStep; pinned: boolean; onPin: () => void }) {
@@ -335,17 +266,32 @@ function Panel(props: {
 /** Space a, the leader's Subagents, asks the shown session's panel to open as ⇧⌘A does (decision 0016). */
 export const OPEN_SUBAGENTS = "kd-open-subagents";
 
+const answering = (cards: readonly Card[]) => new Set(cards.flatMap((c) => ("agent" in c && c.agent ? [c.agent] : [])));
+
 /**
- * The bar while agents run, and the panel it opens; ⇧⌘A opens the panel, but only from the session shown, since every
- * session's view stays mounted behind it. In the panel, ⌘. stops every running agent. An agent's card waits in the chat and
- * in Needs you like any other; here it counts as waiting.
+ * The panel, and the session's agents for the rows of the receipts in `children`, which open it. ⇧⌘A opens it too, but
+ * only from the session shown, since every session's view stays mounted behind it. In the panel, ⌘. stops every running
+ * agent. An agent's card waits in the chat and in Needs you like any other; here it counts as waiting. One that runs
+ * without a row, such as one another agent started, is counted over the message box.
  */
-export function Subagents({ slot, cards }: { slot: SubagentSlot; cards: readonly Card[] }) {
+export function Subagents(props: {
+  slot: SubagentSlot;
+  cards: readonly Card[];
+  /** The calls in the chat that asked a subagent, which have a row. */
+  calls: ReadonlySet<string>;
+  children?: ReactNode;
+}) {
+  const { slot, cards, calls } = props;
+  const { list, stop } = slot;
   const [open, setOpen] = useState<{ id: string | null } | null>(null);
   const root = useRef<HTMLDivElement>(null);
-  const running = slot.list.filter((s) => s.status === "running");
-  const asking = new Set(cards.flatMap((c) => ("agent" in c && c.agent ? [c.agent] : [])));
-  const { stop } = slot;
+  const running = list.filter((s) => s.status === "running");
+  const rest = running.filter((s) => s.toolUseId === null || !calls.has(s.toolUseId));
+  const newest = rest.at(-1);
+  const agents = useMemo<SessionAgents>(
+    () => ({ list, stop, asking: answering(cards), open: (id) => setOpen({ id }) }),
+    [list, stop, cards],
+  );
   const stopAll =
     stop && running.length > 0
       ? () => {
@@ -369,23 +315,36 @@ export function Subagents({ slot, cards }: { slot: SubagentSlot; cards: readonly
     };
   }, []);
   return (
-    <div ref={root} className="kd-agents-slot">
-      <Bar
-        running={running}
-        waiting={running.filter((s) => asking.has(s.id)).length}
-        onOpen={(id) => setOpen({ id })}
-        {...(stop ? { onStop: stop } : {})}
-      />
-      {open && (
-        <Panel
-          slot={slot}
-          asking={asking}
-          selected={open.id}
-          onSelect={(id) => setOpen({ id })}
-          onStopAll={stopAll}
-          onClose={() => setOpen(null)}
-        />
-      )}
-    </div>
+    <>
+      <AgentsContext.Provider value={agents}>{props.children}</AgentsContext.Provider>
+      <div ref={root} className="kd-agents-slot">
+        {newest && (
+          <div className="kd-agents-rest">
+            {rest.some((s) => agents.asking.has(s.id)) ? (
+              <StatusRing state="waiting" size={12} />
+            ) : (
+              <Mark status="running" />
+            )}
+            <span>
+              {rest.length === 1 ? "1 more subagent running" : `${rest.length} more subagents running`}
+              {rest.some((s) => agents.asking.has(s.id)) && ", waiting for you"}
+            </span>
+            <Button variant="quiet" kbd={modKey(mac, "A", true)} onClick={() => agents.open(newest.id)}>
+              Subagents
+            </Button>
+          </div>
+        )}
+        {open && (
+          <Panel
+            slot={slot}
+            asking={agents.asking}
+            selected={open.id}
+            onSelect={(id) => setOpen({ id })}
+            onStopAll={stopAll}
+            onClose={() => setOpen(null)}
+          />
+        )}
+      </div>
+    </>
   );
 }

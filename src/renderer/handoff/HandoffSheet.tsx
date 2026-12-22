@@ -10,7 +10,7 @@ import type { WrittenHandoff } from "../../handoffs.js";
 import { Button } from "../../ui/components/Button.js";
 import { Kbd } from "../../ui/components/Kbd.js";
 import { Spark } from "../../ui/components/Spark.js";
-import { elapsed } from "../chat/ChatLog.js";
+import { elapsed } from "../chat/turn.js";
 import { modKey } from "../keys.js";
 import { MODELS, MODES } from "../new-session/NewSessionSheet.js";
 import { ageOf } from "../window/sessions.js";
