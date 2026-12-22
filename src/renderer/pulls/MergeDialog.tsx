@@ -4,7 +4,7 @@
 import type { InboxPull, MergeAsk, MergeState } from "@moonvane/azure-devops/protocol";
 import { Dialog, DialogBackdrop, DialogContent } from "@ui-sdk/react/dialog";
 import { Check } from "lucide-react";
-import { type KeyboardEvent, type ReactNode, useState } from "react";
+import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { Button } from "../../ui/components/Button.js";
 import { StatusRing } from "../../ui/components/StatusRing.js";
 import { isMac, modKey } from "../keys.js";
@@ -16,6 +16,10 @@ export type MergePull = Pick<InboxPull, "id" | "title" | "source" | "target" | "
 };
 
 const listed = (names: string[]) => new Intl.ListFormat("en").format(names);
+
+/** Why a merge failed, without the words Electron puts before an error from main. */
+const whyOf = (err: unknown) =>
+  (err instanceof Error ? err.message : String(err)).replace(/^Error invoking remote method '[^']+': (Error: )?/, "");
 
 /**
  * Mounted while open. It keeps the pull request as it was when it opened: a push that arrives meanwhile is one you
@@ -34,6 +38,11 @@ export function MergeDialog(props: {
   const [sent, setSent] = useState<"no" | "waiting" | "merging">("no");
   const [error, setError] = useState<string | null>(null);
   const busy = sent === "waiting";
+  // Merge takes the focus with it when it is disabled or goes; the keys must keep acting in the dialog.
+  const body = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (sent !== "no") body.current?.focus();
+  }, [sent]);
 
   const send = () => {
     if (sent !== "no") return;
@@ -46,7 +55,7 @@ export function MergeDialog(props: {
       },
       (err: unknown) => {
         setSent("no");
-        setError(err instanceof Error ? err.message : String(err));
+        setError(whyOf(err));
       },
     );
   };
@@ -72,7 +81,7 @@ export function MergeDialog(props: {
             Close
           </Button>
         </header>
-        <div className="kd-sheet-body">
+        <div className="kd-sheet-body" ref={body} tabIndex={-1}>
           <p className="kd-merge-title">{pull.title}</p>
           {sent === "merging" ? (
             <p className="kd-sheet-note" role="status">

@@ -30,7 +30,11 @@ async function open(shown = pull(), answer: () => Promise<MergeState> = () => Pr
 }
 const box = (name: string) => screen.getByRole("checkbox", { name }) as HTMLInputElement;
 const mergeButton = () => screen.getByRole("button", { name: /^Merge into main/ }) as HTMLButtonElement;
-const press = (el: HTMLElement) => act(async () => void fireEvent.click(el));
+const focused = () => document.activeElement as HTMLElement;
+const press = (el: HTMLElement) => {
+  el.focus();
+  return act(async () => void fireEvent.click(el));
+};
 
 describe("the merge dialog", () => {
   it("says what stands behind the merge and what will happen, and sends nothing by itself", async () => {
@@ -85,6 +89,8 @@ describe("the merge dialog", () => {
     const busy = screen.getByRole("button", { name: /^Merging…/ }) as HTMLButtonElement;
     expect(busy.disabled).toBe(true);
     expect(box("Squash into one commit").disabled).toBe(true);
+    // The pressed button can't hold the focus any more; outside the dialog, the window's keys would act behind it.
+    expect(dialog.contains(focused()) && !focused().matches(":disabled")).toBe(true);
     fireEvent.keyDown(dialog, { key: "Enter", metaKey: true });
     fireEvent.keyDown(dialog, { key: "Escape" });
     expect(merge).toHaveBeenCalledOnce();
@@ -94,11 +100,15 @@ describe("the merge dialog", () => {
   });
 
   it("stays open with Azure DevOps' own words when it refuses, and can be tried again", async () => {
-    const { onClose } = await open(pull(), () => Promise.reject(new Error("Build must pass. !1477 wasn't merged.")));
+    // As it comes through Electron, which puts words of its own first.
+    const refusal = "Error invoking remote method 'pulls:merge': Error: Build must pass. !1477 wasn't merged.";
+    const { merge, onClose } = await open(pull(), () => Promise.reject(new Error(refusal)));
     await press(mergeButton());
     expect(screen.getByRole("alert").textContent).toBe("Build must pass. !1477 wasn't merged.");
     expect(onClose).not.toHaveBeenCalled();
     expect(mergeButton().disabled).toBe(false);
+    await act(async () => void fireEvent.keyDown(focused(), { key: "Enter", metaKey: true }));
+    expect(merge).toHaveBeenCalledTimes(2);
   });
 
   it("says so when Azure DevOps is still merging, with nothing left to press but Close", async () => {
