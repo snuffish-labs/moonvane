@@ -7,6 +7,8 @@ import { getJson, type Json, type PullRef, pullUrl } from "./get.js";
 import type { PullAbout, WorkItem } from "./protocol.js";
 
 const API = "api-version=7.1";
+/** Work items per request: Azure DevOps refuses more. */
+const BATCH = 200;
 const reason = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
 /** The ids of the work items a pull request links; anything that isn't a number is left out of the next address. */
@@ -18,12 +20,15 @@ function idsOf(pull: Json): number[] {
 /** The work items' titles by id. Azure DevOps leaves out the ones you may not see. */
 async function titlesOf(organization: string, ids: number[], auth: string, fetcher: typeof fetch) {
   const url = `https://dev.azure.com/${encodeURIComponent(organization)}/_apis/wit/workitems`;
-  const data = await getJson(`${url}?ids=${ids.join(",")}&fields=System.Title&errorPolicy=omit&${API}`, auth, fetcher);
   const titles = new Map<unknown, string>();
-  // An omitted work item comes as null.
-  for (const item of Array.isArray(data.value) ? data.value.filter(isObject) : []) {
-    const title = isObject(item.fields) ? item.fields["System.Title"] : undefined;
-    if (typeof title === "string") titles.set(item.id, title);
+  for (let i = 0; i < ids.length; i += BATCH) {
+    const some = ids.slice(i, i + BATCH).join(",");
+    const data = await getJson(`${url}?ids=${some}&fields=System.Title&errorPolicy=omit&${API}`, auth, fetcher);
+    // An omitted work item comes as null.
+    for (const item of Array.isArray(data.value) ? data.value.filter(isObject) : []) {
+      const title = isObject(item.fields) ? item.fields["System.Title"] : undefined;
+      if (typeof title === "string") titles.set(item.id, title);
+    }
   }
   return titles;
 }

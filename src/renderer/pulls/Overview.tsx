@@ -46,7 +46,7 @@ export function OverviewTab(props: {
   useEffect(() => root.current?.focus(), []);
   const onKeyDown = (e: KeyboardEvent) => {
     const target = e.target as Element;
-    if (e.key !== "Enter" || !first || target.closest("button, a, input, textarea")) return;
+    if (e.key !== "Enter" || !first || target.closest("button, a, input, textarea, summary")) return;
     if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
     e.preventDefault();
     e.stopPropagation();

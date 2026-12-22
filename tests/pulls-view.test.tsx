@@ -1760,10 +1760,15 @@ describe("the pull request inbox", () => {
         props: [],
       },
     };
+    const about = {
+      description: "<details><summary>How to test</summary>\n\nPay with a card.\n\n</details>",
+      workItems: [],
+      titlesError: null,
+    };
     render(
       <PullsView
         onReviewing={() => undefined}
-        inbox={synced([pull(1, "waiting", { firstRead })])}
+        inbox={synced([pull(1, "waiting", { firstRead, about })])}
         now={NOW}
         onSignIn={vi.fn()}
         diff={() => Promise.resolve([changed])}
@@ -1791,6 +1796,10 @@ describe("the pull request inbox", () => {
     );
     const yours = within(overview).getByRole("complementary", { name: "Your review" });
     expect(yours.textContent).toContain("0 of 1 files viewed0 comments draftedNo vote yet");
+    // ↵ on a fold in the description opens the fold.
+    const fold = within(overview).getByText("How to test");
+    expect(fireEvent.keyDown(fold, { key: "Enter" })).toBe(true);
+    expect(screen.getByRole("tab", { name: "Overview" }).getAttribute("aria-selected")).toBe("true");
     // ↵ starts with the riskiest file: Files, at the first in Claude's order.
     fireEvent.keyDown(overview, { key: "Enter" });
     expect(screen.getByRole("tab", { name: "Files · 1" }).getAttribute("aria-selected")).toBe("true");

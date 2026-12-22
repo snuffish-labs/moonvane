@@ -474,6 +474,14 @@ describe("what the author says about a pull request", () => {
     });
   });
 
+  it("asks for at most 200 titles at a time, as Azure DevOps takes no more", async () => {
+    const many = Array.from({ length: 201 }, (_, i) => ({ id: String(i + 1) }));
+    const { asked, get } = answers({ workItemRefs: many }, () => json({ value: [] }));
+    await pullAbout(ref, "Bearer t", get);
+    const sizes = asked.slice(1).map((u) => (new URL(u).searchParams.get("ids") ?? "").split(",").length);
+    expect(sizes).toEqual([200, 1]);
+  });
+
   it("asks for no titles without work items, and has an empty description when there is none", async () => {
     const { asked, get } = answers({}, () => json({}));
     expect(await pullAbout(ref, "Bearer t", get)).toEqual({ description: "", workItems: [], titlesError: null });
