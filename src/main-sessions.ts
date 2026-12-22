@@ -308,14 +308,20 @@ export function serveSessions<
     }
   };
 
-  /** A review session is named after its pull request, whose title its first message starts with. */
+  /**
+   * A review session is named after its pull request. Out of the inbox, its first message still starts with that name,
+   * which two spaces end once Claude Code has put the message on one line.
+   */
   const reviewed = (s: StoredSession): Pick<PastSession, "title" | "review"> => {
     const found = reviewedIn(s.cwd);
     if (!found) return { title: s.title };
-    const { key, pull } = found;
+    const { key, pull, synced } = found;
     if (pull) return { title: `!${pull.id} ${pull.title}`, review: { where: `${pull.repository} @ ${pull.source}` } };
-    const named = s.title.startsWith(`!${key.id} `) ? (s.title.split("\n")[0] ?? "") : `!${key.id}`;
-    return { title: named, review: { where: null } };
+    const [named = ""] = (s.firstPrompt ?? "").split(/\n| {2}/);
+    return {
+      title: named.startsWith(`!${key.id} `) ? named : `!${key.id}`,
+      review: { where: synced ? "Pull request no longer in your inbox" : "Azure DevOps hasn't synced yet" },
+    };
   };
 
   const pastSessions = async (): Promise<PastSession[]> => {

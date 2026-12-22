@@ -147,7 +147,8 @@ const FRESH: Omit<OpenSession, "cwd"> = {
   pull: null,
 };
 
-const samePull = (a: ReviewPull | undefined, b: ReviewPull) =>
+type PullId = Pick<ReviewPull, "organization" | "repositoryId" | "id">;
+const samePull = (a: PullId | undefined, b: PullId) =>
   a?.organization === b.organization && a.repositoryId === b.repositoryId && a.id === b.id;
 
 /** Whether a session may only read: it did before, or it goes on from one core marked. */
@@ -215,6 +216,12 @@ export class Sessions {
     handoff: HandoffLink | null = null,
   ): Promise<string> {
     return this.begin({ ...FRESH, cwd, mode, resume, title, model, handoff }, null);
+  }
+
+  /** The listed session that reviews `pull`, unless it stopped; null without one. */
+  reviewOf(pull: PullId): string | null {
+    const open = [...this.entries.values()].find((e) => samePull(e.info.pull, pull));
+    return open && open.info.state !== "stopped" ? open.info.id : null;
   }
 
   /**

@@ -139,7 +139,7 @@ function createHarness(
     askPhase: vi.fn(async () => "answer"),
     past: vi.fn(async () => []),
   };
-  const inbox: { pull: InboxPull | null } = { pull: null };
+  const inbox: { pull: InboxPull | null; synced: boolean } = { pull: null, synced: false };
   const reopenReview = vi.fn(() => "6");
   const flushNeedsYou = vi.fn(async (id: string) => {
     callOrder.push(`flush:${id}`);
@@ -216,7 +216,7 @@ function createHarness(
     knownFolders,
     isTeammates: (cwd) => cwd.endsWith("-pr-7"),
     reviewedIn: (cwd) =>
-      cwd.endsWith("-pr-7") ? { key: { organization: "shop", repositoryId: "r1", id: 7 }, pull: inbox.pull } : null,
+      cwd.endsWith("-pr-7") ? { key: { organization: "shop", repositoryId: "r1", id: 7 }, ...inbox } : null,
     reopenReview,
     reviews: overrides.reviews ?? reviews,
     plans,
@@ -481,13 +481,23 @@ describe("serveSessions History channels", () => {
 
   it("names a review after its pull request, and reopens it as that pull request's one review", async () => {
     const cwd = "/profile/pull-clones/shop/r1-pr-7";
-    const title = "!7 Take card payments\n\nI'm reviewing this pull request";
-    const h = createHarness({ history: [{ sessionId: PAST, cwd, title, lastModified: 1, gitBranch: "HEAD" }] });
-    // It left the inbox: its first message still has its name.
-    expect(await h.invoke("history:list")).toMatchObject([{ title: "!7 Take card payments", review: { where: null } }]);
+    const past = { sessionId: PAST, cwd, title: "Is this safe?", lastModified: 1, gitBranch: "HEAD" };
+    // As Claude Code gives it: on one line.
+    const firstPrompt = "!7 Take card payments  I'm reviewing this pull request";
+    const h = createHarness({ history: [{ ...past, firstPrompt }, past] });
+    expect(await h.invoke("history:list")).toMatchObject([
+      { title: "!7 Take card payments", review: { where: "Azure DevOps hasn't synced yet" } },
+      { title: "!7" },
+    ]);
+    h.inbox.synced = true;
+    expect(await h.invoke("history:list")).toMatchObject([
+      { title: "!7 Take card payments", review: { where: "Pull request no longer in your inbox" } },
+      { title: "!7" },
+    ]);
     h.inbox.pull = { id: 7, title: "Take cards", repository: "web", source: "feature/pay" } as InboxPull;
     expect(await h.invoke("history:list")).toMatchObject([
       { title: "!7 Take cards", review: { where: "web @ feature/pay" } },
+      { title: "!7 Take cards" },
     ]);
     expect(await h.invoke("history:reopen", PAST)).toBe("6");
     expect(h.reopenReview).toHaveBeenCalledWith({ organization: "shop", repositoryId: "r1", id: 7 }, PAST);

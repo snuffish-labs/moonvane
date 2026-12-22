@@ -407,12 +407,12 @@ export class AzureDevOps {
   }
 
   /**
-   * The pull request a folder is the worktree of, as the inbox has it now: `pull` is null once it has left the inbox.
-   * Null for any other folder.
+   * The pull request a folder is the worktree of, as the inbox has it now: `pull` is null once it has left the inbox,
+   * and until the inbox is `synced`. Null for any other folder.
    */
-  reviewedIn(folder: string): { key: PullKey; pull: InboxPull | null } | null {
+  reviewedIn(folder: string): { key: PullKey; pull: InboxPull | null; synced: boolean } | null {
     const key = pullOfWorktree(this.clones, folder);
-    return key && { key, pull: this.find(key) ?? null };
+    return key && { key, pull: this.find(key) ?? null, synced: this.inbox.state === "synced" };
   }
 
   /** What a review session's Claude is told first: the first read the sync made; null until there is one. */

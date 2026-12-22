@@ -647,7 +647,7 @@ describe("Claude's reads of a pull request", () => {
     expect(git(tree, "rev-parse", "HEAD")).toBe(head);
     expect(d.isTeammates(tree)).toBe(true);
     expect(() => d.review(keyOf(2))).toThrow("!2 is yours");
-    expect(d.reviewedIn(tree)).toMatchObject({ key: { id: 1 }, pull: { title: "PR 1" } });
+    expect(d.reviewedIn(tree)).toMatchObject({ key: { id: 1 }, pull: { title: "PR 1" }, synced: true });
     expect(d.reviewedIn(join(profile, "pull-clones", "shop", "r1-pr-9"))).toMatchObject({ key: { id: 9 }, pull: null });
     expect(d.reviewedIn(profile)).toBeNull();
   });

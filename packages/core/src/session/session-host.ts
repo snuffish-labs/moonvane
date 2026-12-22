@@ -465,12 +465,12 @@ async function runSessionInner(opts: SessionRunOpts, errOut: (s: string) => void
   opts.signal?.addEventListener("abort", () => void stop("aborted", 0), { once: true });
 
   const out = opts.stdout ?? ((s: string) => process.stdout.write(s));
-  // Main may send it as soon as the host is ready, before there is a Claude Code to tell.
+  // Main may send it before there is a Claude Code to tell, or after one couldn't start: the next one is told.
   let untold: string | null = null;
   connectHostPort(hub, opts.host, {
     plan: () => compact.plan(),
     context: (text) => {
-      if (agent) agent.append(text);
+      if (agent && !agent.isClosed) agent.append(text);
       else untold = text;
     },
   });

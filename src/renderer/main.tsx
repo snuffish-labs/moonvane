@@ -1263,6 +1263,7 @@ function App({ views }: { views: SessionViews }) {
             mac={mac}
             now={now}
             project={last.folder}
+            synced={inbox.state === "synced"}
             last={last.running}
             start={(cwd) => bridge().start(cwd)}
             onReopened={(id, message) => (message ? started(id, message) : setPicked(id))}

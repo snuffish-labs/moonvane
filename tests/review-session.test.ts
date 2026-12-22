@@ -300,6 +300,22 @@ describe("a review session", () => {
     await quit();
   });
 
+  it("keeps saying why Claude Code couldn't start when a first read comes later", async () => {
+    writeFileSync(join(home, "claude.mjs"), CLI.replace("CLAUDE_CODE_OAUTH_TOKEN", "none"));
+    const read: { text: string | null } = { text: null };
+    const { sessions, quit } = launch({ on: true }, read);
+    await sessions.review(tree, pull, async () => undefined).ready;
+    await expectReadOnlyStart(1);
+    // The account it answers with is refused, which ends that Claude Code but not the session.
+    await new Promise((done) => setTimeout(done, 500));
+    read.text = "!7 Take card payments";
+    sessions.tellFirstReads();
+    await new Promise((done) => setTimeout(done, 200));
+    expect(sessions.list()).toMatchObject([{ state: "running" }]);
+    expect(told()).toEqual([]);
+    await quit();
+  });
+
   it("goes on with a past review of its pull request from History, and shows the open one instead of a second", async () => {
     const { sessions, quit } = launch({ on: true }, { text: "!7 Take card payments" });
     const { id, ready } = sessions.review(tree, pull, async () => undefined, PAST);
@@ -309,7 +325,11 @@ describe("a review session", () => {
     expect(sessions.open()).toMatchObject([{ resume: PAST, readOnly: true, pull }]);
     expect(sessions.review(tree, pull, async () => undefined, TOLD).id).toBe(id);
     expect(sessions.list()).toHaveLength(1);
+    expect(sessions.reviewOf(pull)).toBe(id);
+    expect(sessions.reviewOf({ ...pull, id: 8 })).toBeNull();
     expect(told()).toEqual([]);
+    await sessions.stop(id);
+    expect(sessions.reviewOf(pull)).toBeNull();
     await quit();
   });
 

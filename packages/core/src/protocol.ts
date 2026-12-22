@@ -545,6 +545,8 @@ export type SlashCommandInfo = { name: string; description: string; argumentHint
 export type StoredSession = {
   sessionId: string;
   title: string;
+  /** What it was first told, cut short and on one line; none for a session Claude Code has no prompt of. */
+  firstPrompt?: string;
   cwd: string;
   lastModified: number;
   gitBranch: string | null;

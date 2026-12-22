@@ -48,7 +48,7 @@ export function historyRows(
   const snippets = new Map(matches.map((m) => [m.sessionId, m.snippet]));
   return sessions.flatMap((session) => {
     const snippet = snippets.get(session.sessionId) ?? null;
-    const named = fuzzyMatches(q, `${session.title} ${session.cwd}`);
+    const named = fuzzyMatches(q, `${session.title} ${session.review ? session.review.where : session.cwd}`);
     return !q || named || snippet !== null ? [{ session, snippet }] : [];
   });
 }
@@ -145,8 +145,7 @@ const copyRecord = (decision: PastDecision, session: StoredSession): Promise<Rep
   );
 
 /** The folder a past session ran in; a review's is a clone's worktree, so its pull request's branch instead. */
-const placeOf = ({ review, cwd }: PastSession) =>
-  review ? (review.where ?? "Pull request no longer in your inbox") : shortPath(cwd);
+const placeOf = ({ review, cwd }: PastSession) => (review ? review.where : shortPath(cwd));
 
 /** What the preview's buttons do to its session; `busy` while one is reopening or continuing. */
 interface PreviewActions {
@@ -704,6 +703,7 @@ export function HistoryView({
   mac,
   now,
   project,
+  synced,
   last,
   start,
   onReopened,
@@ -713,6 +713,8 @@ export function HistoryView({
   history: HistoryBridge;
   /** Ask phase N and Start again from a plan's handoff. */
   handoff: Pick<HandoffBridge, "ask" | "start">;
+  /** Whether Azure DevOps has synced the pull requests that past reviews are of. */
+  synced: boolean;
   mac: boolean;
   now: number;
   /** The folder of the session the window showed last, for the This project filter; null with none. */
@@ -743,8 +745,10 @@ export function HistoryView({
   const [picked, setPicked] = useState(() => openedOn(decision).key);
   const moved = usePointerMoved();
   useEffect(() => {
+    // Read again once the inbox has synced: it names the reviews.
+    void synced;
     history.list().then(setSessions, (err: unknown) => setError(`Couldn't read the history: ${errorText(err)}`));
-  }, [history]);
+  }, [history, synced]);
   const matches = useMatches(history, sessions, query, setError);
   const [archived, archive] = useArchived(history, setError);
   const [chosen, setScope] = useState(() => openedOn(decision).scope);
