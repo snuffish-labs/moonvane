@@ -373,12 +373,12 @@ describe("SurfaceRenderer", () => {
     const { rerender } = render(
       <SurfaceRenderer dsl={liveDsl} data={{ step: 1, total: 4 }} onAction={onAction} onHostAction={onHostAction} />,
     );
-    expect(screen.getByText("1/4")).toBeTruthy();
+    expect(screen.getByRole("progressbar", { name: "Build" }).getAttribute("aria-valuetext")).toBe("1 of 4");
 
     rerender(
       <SurfaceRenderer dsl={liveDsl} data={{ step: 3, total: 4 }} onAction={onAction} onHostAction={onHostAction} />,
     );
-    expect(screen.getByText("3/4")).toBeTruthy();
+    expect(screen.getByRole("progressbar", { name: "Build" }).getAttribute("aria-valuetext")).toBe("3 of 4");
 
     fireEvent.click(screen.getByRole("button", { name: "Inspect test" }));
     expect(onAction).toHaveBeenCalledWith("inspect", "r1", {});
@@ -1646,7 +1646,7 @@ describe("surface controls and layout primitives", () => {
       />,
     );
     fireEvent.change(screen.getByLabelText("Name"), { target: { value: "vane" } });
-    const done = screen.getByRole<HTMLInputElement>("checkbox", { name: "Done" });
+    const done = screen.getByRole<HTMLInputElement>("switch", { name: "Done" });
     fireEvent.click(done);
     expect(done.checked).toBe(true);
     expect(node(container, "echo-name").textContent).toBe("vane");
@@ -1672,7 +1672,7 @@ describe("surface controls and layout primitives", () => {
     );
     const echo = (key: string) => node(container, `echo-${key}`).textContent;
 
-    fireEvent.click(screen.getByRole("checkbox", { name: "Enabled" }));
+    fireEvent.click(screen.getByRole("switch", { name: "Enabled" }));
     expect(echo("on")).toBe("true");
     fireEvent.change(screen.getByRole("combobox", { name: "Env" }), { target: { value: "prod" } });
     expect(echo("env")).toBe("prod");
@@ -1695,7 +1695,7 @@ describe("surface controls and layout primitives", () => {
         onReply={onReply}
       />,
     );
-    const box = screen.getByRole("checkbox", { name: "Enabled" }) as HTMLInputElement;
+    const box = screen.getByRole("switch", { name: "Enabled" }) as HTMLInputElement;
     fireEvent.click(box);
     expect(box.checked).toBe(true);
     fireEvent.click(screen.getByRole("button", { name: /^Send/ }));
@@ -1757,13 +1757,9 @@ describe("surface controls and layout primitives", () => {
         }`}
       />,
     );
-    const columns = (id: string) => node(container, id).style.gridTemplateColumns;
-    expect(columns("none")).toBe("repeat(1, minmax(0px, 1fr))");
-    expect(columns("many")).toBe("repeat(6, minmax(0px, 1fr))");
-    expect(columns("unset")).toBe("repeat(2, minmax(0px, 1fr))");
-    expect(columns("thin")).toBe("15% minmax(0px, 1fr)");
-    expect(columns("wide")).toBe("85% minmax(0px, 1fr)");
-    expect(columns("half")).toBe("50% minmax(0px, 1fr)");
+    const set = (id: string, name: string) => node(container, id).style.getPropertyValue(name);
+    expect(["none", "many", "unset"].map((id) => set(id, "--cols"))).toEqual(["1", "6", "2"]);
+    expect(["thin", "wide", "half"].map((id) => set(id, "--split"))).toEqual(["15%", "85%", "50%"]);
   });
 
   it("says why a list with no rows is empty", () => {

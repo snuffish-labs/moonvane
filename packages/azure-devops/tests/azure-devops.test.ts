@@ -9,14 +9,16 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { type Crypt, signInFile } from "../src/account.js";
 import { AzureDevOps } from "../src/azure-devops.js";
 import type { PullKey } from "../src/inbox.js";
-import { type Inbox, type NewComment, newsOf, type Pull } from "../src/protocol.js";
+import { type Inbox, type NewComment, newsOf, type Pull, type Work, type WorkItemRow } from "../src/protocol.js";
 import type { SyncChild } from "../src/sync-child.js";
 
 /** Stands in for the sync's or a read-only host's utilityProcess: records what is asked, and lets a test answer or end it. */
 class FakeChild extends EventEmitter {
   sent: unknown[] = [];
+  /** The requests for your work items, which go beside the pull requests'. */
+  work: unknown[] = [];
   postMessage(msg: unknown) {
-    this.sent.push(msg);
+    ((msg as { type?: string }).type === "work" ? this.work : this.sent).push(msg);
   }
   kill() {
     return true;
@@ -77,8 +79,11 @@ afterEach(() => {
 /** Settings › Accounts as the class reads it; a test may change it and then call `readSettingsChanged`. */
 type Reading = { readCode: boolean; neverRead: Record<string, string> };
 
-function devOps(fetcher: typeof fetch = devOpsFetch, reading: Reading = { readCode: false, neverRead: {} }) {
-  const profile = mkdtempSync(join(tmpdir(), "kd-devops-"));
+function devOps(
+  fetcher: typeof fetch = devOpsFetch,
+  reading: Reading = { readCode: false, neverRead: {} },
+  profile = mkdtempSync(join(tmpdir(), "kd-devops-")),
+) {
   const signIns = signInFile(join(profile, "devops.json"), crypt);
   const children: FakeChild[] = [];
   /** Each read-only host forked: in which folder. */
@@ -451,6 +456,63 @@ describe("operations on one pull request", () => {
       "!1 isn't yours: Claude suggests next steps on your own pull requests",
     );
     expect(() => d.own(keyOf(1))).toThrow("!1 isn't yours: only your own pull requests are worked on here");
+  });
+
+  it("counts the files you viewed as they are now, across a restart, a push and a closed pull request", async () => {
+    const blobOf = (text: string) => createHash("sha1").update(`blob ${text.length}\0${text}`).digest("hex");
+    // What Azure DevOps has of each file; a lock file is generated, so it isn't one to read.
+    const texts: Record<string, string> = { "/a.ts": "a\n", "/b.ts": "b\n", "/package-lock.json": "{}\n" };
+    let reads = 0;
+    const changes = (async (url: string | URL | Request, init?: RequestInit) => {
+      const at = String(url);
+      if (at.includes("/iterations?")) return Response.json({ value: [{ id: 1 }] });
+      if (at.includes("/iterations/1/changes")) {
+        reads += 1;
+        const add = ([path, text]: [string, string]) => ({ changeType: "add", item: { path, objectId: blobOf(text) } });
+        return Response.json({ changeEntries: Object.entries(texts).map(add) });
+      }
+      const blob = /\/blobs\/(\w+)/.exec(at)?.[1];
+      if (blob) return new Response(Object.values(texts).find((t) => blobOf(t) === blob));
+      return devOpsFetch(url, init);
+    }) as typeof fetch;
+    const viewed = (d: AzureDevOps) => {
+      const inbox = d.state();
+      return inbox.state === "synced" ? inbox.pulls.map((p) => p.viewed) : null;
+    };
+    const first = await syncedWith([pull(1), pull(2)], changes);
+    await first.d.diff(keyOf(1), null);
+    expect(viewed(first.d)).toEqual([undefined, undefined]);
+    await first.d.markViewed(keyOf(1), { path: "a.ts", blob: blobOf("a\n") }, true);
+    await first.d.markViewed(keyOf(1), { path: "b.ts", blob: blobOf("b\n") }, true);
+    expect(viewed(first.d)).toEqual([{ seen: 2, files: 2 }, undefined]);
+    first.d.stop();
+
+    // The next launch, on the same profile: only the pull request you started on is read for its count.
+    reads = 0;
+    const next = devOps(changes, undefined, first.profile);
+    await next.d.start();
+    const child = await next.asked();
+    child.reply(synced([pull(1), pull(2)]));
+    await vi.waitFor(() => expect(viewed(next.d)).toEqual([{ seen: 2, files: 2 }, undefined]));
+    expect(next.d.viewedFiles(keyOf(1)).map((f) => f.path)).toEqual(["a.ts", "b.ts"]);
+    child.reply(synced([pull(1), pull(2)]));
+    await vi.waitFor(() => expect(next.states.filter(([, added]) => added).length).toBe(2));
+    expect(reads).toBe(1);
+
+    // A push changes b.ts, so it counts as not viewed.
+    texts["/b.ts"] = "b, changed\n";
+    child.reply(synced([{ ...pull(1), head: "c2" }, pull(2)]));
+    await vi.waitFor(() => expect(viewed(next.d)).toEqual([{ seen: 1, files: 2 }, undefined]));
+
+    const kept = () => Object.keys(JSON.parse(readFileSync(join(first.profile, "pull-viewed.json"), "utf8")));
+    // Missing because your teams couldn't be read, not because it closed.
+    const failures = [{ organization: "shop", error: "No Identity (Read)", partial: true }];
+    child.reply({ ...synced([pull(2)]), failures });
+    await vi.waitFor(() => expect(viewed(next.d)).toEqual([undefined]));
+    expect(kept()).toEqual(["shop/r1/1"]);
+    child.reply(synced([pull(2)]));
+    await vi.waitFor(() => expect(kept()).toEqual([]));
+    expect(() => next.d.viewedFiles(keyOf(1))).toThrow("isn't in the inbox any more");
   });
 
   it("marks the files the read's worktree's .gitattributes call generated, and none before a read made it", async () => {
@@ -1132,9 +1194,9 @@ describe("people's pictures", () => {
   it("refuses an organization the inbox has no pull request from, and every one after a sign-out", async () => {
     const { asked, fetcher } = withPicture(png);
     const { d } = await syncedWith([pull(1)], fetcher);
-    await expect(d.avatar({ ...ANA, organization: "other" })).rejects.toThrow(/No pull request in the inbox/);
+    await expect(d.avatar({ ...ANA, organization: "other" })).rejects.toThrow(/Nothing read from Azure DevOps/);
     await d.signOut();
-    await expect(d.avatar(ANA)).rejects.toThrow(/No pull request in the inbox/);
+    await expect(d.avatar(ANA)).rejects.toThrow(/Nothing read from Azure DevOps/);
     expect(asked).toEqual([]);
   });
 
@@ -1154,5 +1216,179 @@ describe("people's pictures", () => {
     const svg = () => new Response("<svg/>", { headers: { "content-type": "image/svg+xml" } });
     const { d } = await syncedWith([pull(1)], withPicture(svg).fetcher);
     await expect(d.avatar(ANA)).rejects.toThrow("Azure DevOps sent image/svg+xml for a person's picture");
+  });
+});
+
+describe("a work item you open", () => {
+  const KEY = { organization: "shop", id: 9012 };
+  const ANA = { organization: "shop", descriptor: "aad.QW5h" };
+  const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+  const fields = {
+    "System.TeamProject": "Payments",
+    "System.WorkItemType": "Task",
+    "System.State": "Doing",
+    "System.IterationPath": "Payments",
+  };
+  const states = [{ name: "Doing", category: "InProgress" }];
+
+  const picture = () => new Response(PNG, { headers: { "content-type": "image/png" } });
+  type Answer = [part: string, answer: () => Response | Promise<Response>];
+
+  /** Azure DevOps holding item 9012, whose title says how many times it was read. `first` answers before the rest. */
+  async function opened(first: Answer[] = []) {
+    let reads = 0;
+    const answers: Answer[] = [
+      ...first,
+      ["MemberAvatars", picture],
+      ["/attachments/", picture],
+      ["/shop/_apis/connectionData", () => Response.json({ authenticatedUser: { id: "me" } })],
+      ["/workitemtypes?", () => Response.json({ value: [{ name: "Task", states }] })],
+      ["/comments?", () => Response.json({ comments: [] })],
+      ["/workitems/9012?", () => Response.json({ rev: 1, fields: { ...fields, "System.Title": `Read ${++reads}` } })],
+    ];
+    const t = devOps((async (input, init) => {
+      const answer = answers.find(([part]) => String(input).includes(part))?.[1];
+      return answer ? answer() : devOpsFetch(input, init);
+    }) as typeof fetch);
+    await t.d.signIn({ kind: "token", token: "good" });
+    await t.asked();
+    return t;
+  }
+
+  it("is known from its last read until the next one, and forgotten at Sign out", async () => {
+    const { d } = await opened();
+    expect(d.knownItem(KEY)).toBeNull();
+    expect((await d.item(KEY)).title).toBe("Read 1");
+    expect(d.knownItem(KEY)?.title).toBe("Read 1");
+    const late = d.item(KEY);
+    await d.signOut();
+    expect(d.knownItem(KEY)).toBeNull();
+    // One on its way at Sign out isn't kept either.
+    await late;
+    expect(d.knownItem(KEY)).toBeNull();
+    await expect(d.item(KEY)).rejects.toThrow("not signed in");
+  });
+
+  it("is known as its newest read has it, also when an older one ends later", async () => {
+    let answer: (res: Response) => void = () => {};
+    const slow = new Promise<Response>((resolve) => {
+      answer = resolve;
+    });
+    const held = vi.fn(() => (held.mock.calls.length === 1 ? slow : Response.json({ comments: [] })));
+    const { d } = await opened([["/comments?", held]]);
+    const older = d.item(KEY);
+    await vi.waitFor(() => expect(held).toHaveBeenCalled());
+    await d.item(KEY);
+    answer(Response.json({ comments: [] }));
+    expect((await older).title).toBe("Read 1");
+    expect(d.knownItem(KEY)?.title).toBe("Read 2");
+  });
+
+  it("knows who you are anew after you sign in as someone else while one is read", async () => {
+    let who = "me";
+    const mine = { ...fields, "System.Title": "Retry", "System.AssignedTo": { id: "other", displayName: "Sam" } };
+    const { d, signIns } = await opened([
+      ["/shop/_apis/connectionData", () => Response.json({ authenticatedUser: { id: who } })],
+      ["/workitems/9012?", () => Response.json({ rev: 1, fields: mine })],
+    ]);
+    // One read has the sign-in before, and goes on once the new one is kept.
+    const hold = holdReads(signIns);
+    const before = d.item(KEY);
+    hold.restore();
+    await d.signIn({ kind: "token", token: "good" });
+    hold.release();
+    await before;
+    expect(d.knownItem(KEY)).toBeNull();
+    who = "other";
+    expect((await d.item(KEY)).assigned).toEqual({ name: "Sam", you: true });
+  });
+
+  it("asks for a picture again when the last sync's sign-in has run out", async () => {
+    const asked = vi.fn(() => (asked.mock.calls.length === 1 ? new Response("", { status: 401 }) : picture()));
+    const { d } = await opened([["/attachments/", asked]]);
+    const src = "https://dev.azure.com/shop/_apis/wit/attachments/00000000-0000-4000-8000-000000000001";
+    expect(await d.itemPicture("shop", src)).toMatch(/^data:image\/png/);
+  });
+
+  it("brings the pictures of its people and in its text, also without a pull request in its organization", async () => {
+    const { d } = await opened();
+    await expect(d.avatar(ANA)).rejects.toThrow();
+    await d.item(KEY);
+    expect(await d.avatar(ANA)).toMatch(/^data:image\/png/);
+    const src = "https://dev.azure.com/shop/_apis/wit/attachments/00000000-0000-4000-8000-000000000001";
+    expect(await d.itemPicture("shop", src)).toMatch(/^data:image\/png/);
+  });
+});
+
+describe("your work items", () => {
+  const item = (id: number, organization = "shop"): WorkItemRow => ({
+    organization,
+    project: "Payments",
+    id,
+    type: "Task",
+    title: `Item ${id}`,
+    state: "Doing",
+    category: "inProgress",
+    sprint: "Payments\\Sprint 51",
+    changed: `2026-12-${id}T09:00:00Z`,
+    url: `https://dev.azure.com/${organization}/Payments/_workitems/edit/${id}`,
+  });
+  const failure = (organization: string) => ({ organization, error: "503", partial: false });
+  const ids = (work: Work) => (work.state === "synced" ? work.items.map((i) => i.id) : work.state);
+
+  async function reading() {
+    const t = devOps();
+    const told: Work["state"][] = [];
+    t.d.onWork((work) => told.push(work.state));
+    await t.d.signIn({ kind: "token", token: "good" });
+    const child = await t.asked();
+    await vi.waitFor(() => expect(child.work).toHaveLength(1));
+    return { ...t, child, told };
+  }
+
+  it("come beside the pull requests, whose answer they don't wait for, and go at Sign out", async () => {
+    const { d, child, told } = await reading();
+    expect(child.work[0]).toEqual({ type: "work", auth: basic("good"), organizations: ["shop"] });
+    child.reply({ type: "worked", items: [item(20)], failures: [], answered: true });
+    expect(ids(d.workState())).toEqual([20]);
+    expect(d.state().state).toBe("syncing");
+    await d.signOut();
+    expect(told).toEqual(["syncing", "synced", "signed-out"]);
+  });
+
+  it("say why the first read failed, and are read again on Try again", async () => {
+    const { d, child } = await reading();
+    child.reply({ type: "worked", items: [], failures: [failure("shop")], answered: false });
+    expect(d.workState()).toEqual({ state: "failed", error: "503", signInRefused: false });
+    d.readWorkNow();
+    expect(d.workState()).toEqual({ state: "syncing" });
+    await vi.waitFor(() => expect(child.work).toHaveLength(2));
+  });
+
+  it("are none, not failed, when one organization has none and another can't be read", async () => {
+    const { d, child } = await reading();
+    child.reply({ type: "worked", items: [], failures: [failure("club")], answered: true });
+    expect(d.workState()).toMatchObject({ state: "synced", items: [], failures: [failure("club")] });
+  });
+
+  it("are read by a new process on Try again when the last one stopped", async () => {
+    const { d, child, children } = await reading();
+    child.emit("exit", 1);
+    d.readWorkNow();
+    expect(children).toHaveLength(2);
+  });
+
+  it("stay when an organization, or the whole read, fails later", async () => {
+    const { d, child, children } = await reading();
+    child.reply({ type: "worked", items: [item(20), item(18, "club")], failures: [], answered: true });
+    child.reply({ type: "worked", items: [item(19)], failures: [failure("club")], answered: true });
+    expect(ids(d.workState())).toEqual([19, 18]);
+    expect(d.workState()).toMatchObject({ failures: [failure("club")], error: null });
+    child.reply({ type: "worked", items: [], failures: [failure("shop"), failure("club")], answered: false });
+    expect(ids(d.workState())).toEqual([19, 18]);
+    expect(d.workState()).toMatchObject({ error: "503" });
+    children.at(-1)?.emit("exit", 1);
+    expect(ids(d.workState())).toEqual([19, 18]);
+    expect(d.workState()).toMatchObject({ error: expect.stringContaining("stopped (exit code 1)") });
   });
 });

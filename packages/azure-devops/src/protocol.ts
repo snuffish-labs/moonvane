@@ -18,6 +18,15 @@ export type {
   SuggestedComment,
 } from "./first-read.js";
 export { isFirstReadContext, signalsOf } from "./first-read.js";
+export type {
+  ItemComment,
+  ItemPull,
+  NearItem,
+  RichText,
+  WorkItemDetails,
+  WorkItemKey,
+  WorkItemPerson,
+} from "./item.js";
 export type { PullIteration } from "./iterations.js";
 export type { InboxRepo } from "./never-read.js";
 export type { PostComment, PostOutcome, PostReply, PostSettle, PostVote } from "./post.js";
@@ -35,11 +44,12 @@ export type {
 export { NEXT_STEPS, newsOf } from "./pull-ask.js";
 export type { FixState, Unpushed } from "./pull-clones.js";
 export type { PullThread, ThreadStatus } from "./threads.js";
+export type { ViewedFile } from "./viewed.js";
 export type { DevOpsAccount, DevOpsSignIn };
 
-/** Main asks for one sync: who you are, how to sign in, and where to look. */
+/** Main asks for one read, of the pull requests or of your work items: how to sign in, and where to look. */
 export type SyncRequest = {
-  type: "sync";
+  type: "sync" | "work";
   /** The Authorization header; main makes a fresh one each time, since the Azure CLI's lasts about an hour. */
   auth: string;
   organizations: string[];
@@ -126,7 +136,7 @@ export type Pull = {
  */
 export type SyncFailure = { organization: string; error: string; partial: boolean };
 
-/** The sync process's answers: `ready` once it listens, then one `synced` per request. */
+/** The sync process's answers: `ready` once it listens, then one `synced` or `worked` per request. */
 export type SyncReply =
   | { type: "ready" }
   | {
@@ -136,6 +146,54 @@ export type SyncReply =
       failures: SyncFailure[];
       /** What each organization's sync found on the way, for main's log: who you are there, what was read. */
       trace: string[];
+    }
+  | {
+      type: "worked";
+      items: WorkItemRow[];
+      failures: SyncFailure[];
+      /** Whether any organization could be read; if not, `failures` say why. */
+      answered: boolean;
+    };
+
+/** What a state means, whatever the team calls it. Completed and Removed items aren't listed. */
+export type StateCategory = "proposed" | "inProgress" | "resolved";
+
+/** One open work item of yours (plan DO2). */
+export type WorkItemRow = {
+  organization: string;
+  project: string;
+  id: number;
+  /** The type and state by the names the team's process gives them. */
+  type: string;
+  title: string;
+  state: string;
+  category: StateCategory;
+  /** The sprint's path, such as `Payments\\Sprint 51`; the project's own name when it is in none. */
+  sprint: string;
+  /** ISO time of its last change. */
+  changed: string;
+  /** The item's page in Azure DevOps. */
+  url: string;
+};
+
+/** Your open work items as main keeps them, the ones changed last first. */
+export type Work =
+  | { state: "signed-out" }
+  /** Signed in, and no read has answered yet. */
+  | { state: "syncing" }
+  /** No read has worked yet, and why the last one didn't. */
+  | { state: "failed"; error: string; signInRefused: boolean }
+  | {
+      state: "synced";
+      /** When the last good read answered, ISO. */
+      at: string;
+      items: WorkItemRow[];
+      /** Organizations whose items are missing, with why. */
+      failures: SyncFailure[];
+      /** Why the latest read failed after that one, or null; `items` are the last good ones meanwhile. */
+      error: string | null;
+      /** Whether that error was Azure DevOps refusing the kept sign-in. */
+      signInRefused: boolean;
     };
 
 /** The Azure DevOps sign-in as Settings › Accounts shows it (plan M3, R1): who it is, never the token. */
@@ -176,8 +234,15 @@ export type FirstReadState =
 /**
  * A pull request in the inbox; `firstRead` is null when none is kept or coming, as for your own. `toWorkThrough` is
  * how many open reviewer threads your own pull request has; null for a teammate's, or before its threads were read.
+ * `viewed` is how many of its files to read you have viewed as they are now; absent when you marked none, or while its
+ * files at this head aren't read yet.
  */
-export type InboxPull = Pull & { group: InboxGroup; firstRead: FirstReadState | null; toWorkThrough: number | null };
+export type InboxPull = Pull & {
+  group: InboxGroup;
+  firstRead: FirstReadState | null;
+  toWorkThrough: number | null;
+  viewed?: { seen: number; files: number };
+};
 
 /** The PR inbox as main keeps it. */
 export type Inbox =
@@ -198,3 +263,12 @@ export type Inbox =
       /** True when Azure DevOps refused the kept sign-in and the user needs to sign in again. */
       signInRefused?: boolean;
     };
+
+/** A team in Azure DevOps whose sprint you can follow (plan DO3). */
+export type Team = { organization: string; projectId: string; project: string; id: string; name: string };
+
+/** A team to pick. `yours` when you are in it: its current sprint, null when it works without, and its size, or why not. */
+export type TeamChoice = Team & { yours: { sprint: string | null; people: number } | { error: string } | null };
+
+/** The teams you can follow, and the organizations whose teams couldn't be read, with why. */
+export type TeamChoices = { teams: TeamChoice[]; failures: { organization: string; error: string }[] };

@@ -1,7 +1,15 @@
 import { EventEmitter } from "node:events";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SyncRequest } from "../src/protocol.js";
-import { DevOpsSync, SYNC_EVERY, type SyncChild, type Synced, syncReplyOf } from "../src/sync-child.js";
+import {
+  type Asked,
+  DevOpsSync,
+  SYNC_EVERY,
+  type SyncChild,
+  type Synced,
+  syncReplyOf,
+  type Worked,
+} from "../src/sync-child.js";
 
 /** Stands in for the utilityProcess: records what main sends, and lets a test answer or end it. */
 class FakeChild extends EventEmitter {
@@ -21,9 +29,12 @@ class FakeChild extends EventEmitter {
 
 const req: SyncRequest = { type: "sync", auth: "Bearer t", organizations: ["shop"] };
 
-function sync(ask: () => Promise<SyncRequest> = async () => req) {
+const asking = (type: Asked): SyncRequest => ({ ...req, type });
+
+function sync(ask: (what: Asked) => Promise<SyncRequest> = async (what) => asking(what)) {
   const children: FakeChild[] = [];
   const synced: Synced[] = [];
+  const worked: Worked[] = [];
   const failed: string[] = [];
   const s = new DevOpsSync(
     () => {
@@ -32,9 +43,9 @@ function sync(ask: () => Promise<SyncRequest> = async () => req) {
       return c as unknown as SyncChild;
     },
     ask,
-    { synced: (r) => synced.push(r), failed: (e) => failed.push(e) },
+    { synced: (r) => synced.push(r), worked: (r) => worked.push(r), failed: (e) => failed.push(e) },
   );
-  return { s, children, synced, failed };
+  return { s, children, synced, worked, failed };
 }
 
 beforeEach(() => vi.useFakeTimers());
@@ -46,11 +57,23 @@ describe("the Azure DevOps sync", () => {
     s.start();
     const child = children[0] as FakeChild;
     child.reply({ type: "ready" });
-    await vi.waitFor(() => expect(child.sent).toEqual([req]));
+    await vi.waitFor(() => expect(child.sent).toEqual([req, asking("work")]));
     child.reply({ type: "synced", pulls: [], failures: [], trace: [] });
     expect(synced).toHaveLength(1);
     await vi.advanceTimersByTimeAsync(SYNC_EVERY);
-    expect(child.sent).toHaveLength(2);
+    expect(child.sent.slice(2)).toEqual([req]);
+  });
+
+  it("asks for the work items again after their own answer, however long the pull requests take", async () => {
+    const { s, children, worked } = sync();
+    s.start();
+    const child = children[0] as FakeChild;
+    child.reply({ type: "ready" });
+    await vi.waitFor(() => expect(child.sent).toHaveLength(2));
+    child.reply({ type: "worked", items: [], failures: [], answered: true });
+    expect(worked).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(SYNC_EVERY);
+    expect(child.sent.slice(2)).toEqual([asking("work")]);
   });
 
   it("never sends a second request while one is on its way", async () => {
@@ -58,14 +81,15 @@ describe("the Azure DevOps sync", () => {
     s.start();
     const child = children[0] as FakeChild;
     child.reply({ type: "ready" });
-    await s.sync();
-    await s.sync();
-    expect(child.sent).toHaveLength(1);
+    await s.sync("sync");
+    await s.sync("sync");
+    expect(child.sent.filter((r) => r.type === "sync")).toHaveLength(1);
   });
 
   it("says why a request couldn't be made, and tries again later", async () => {
     let calls = 0;
-    const { s, children, failed } = sync(async () => {
+    const { s, children, failed } = sync(async (what) => {
+      if (what === "work") return asking(what);
       calls++;
       throw new Error("Run az login, then try again.");
     });
@@ -105,7 +129,7 @@ describe("the Azure DevOps sync", () => {
         throw new Error("The Azure DevOps sync is not built");
       },
       async () => req,
-      { synced: () => undefined, failed: (e) => failed.push(e) },
+      { synced: () => undefined, worked: () => undefined, failed: (e) => failed.push(e) },
     );
     expect(() => s.start()).not.toThrow();
     expect(failed).toEqual(["The Azure DevOps sync is not built"]);

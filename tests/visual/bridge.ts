@@ -6,6 +6,7 @@ import type {
   PullThread,
   PushRead,
   ThreadSuggestion,
+  Work,
 } from "@moonvane/azure-devops/protocol";
 import type { FileDiff } from "@moonvane/core";
 import type { SessionPreview } from "@moonvane/core/protocol";
@@ -30,6 +31,8 @@ export type BridgeData = {
   sessions: SessionInfo[];
   waiting: Waiting[];
   inbox: Inbox;
+  /** Your open work items; signed out when left out. */
+  work?: Work;
   /** Reviewers' new comments on your own pull requests; none without it. */
   comments?: NewComment[];
   diffs: FileDiff[];
@@ -279,6 +282,7 @@ export function installBridge(data: BridgeData): void {
       onChange: off,
       onFind: off,
       set: refused,
+      follow: refused,
       about: refused,
       removeRule: refused,
       forgetFolder: refused,
@@ -294,8 +298,16 @@ export function installBridge(data: BridgeData): void {
       projects: async () => [],
       setProject: refused,
       claude: { account: refused, setToken: refused, clearToken: refused },
-      devOps: { account: refused, signIn: refused, signOut: refused },
+      devOps: { account: refused, signIn: refused, signOut: refused, teams: refused },
     },
+    work: {
+      onChange: (fn) => {
+        fn(data.work ?? { state: "signed-out" });
+        return () => {};
+      },
+      readNow: refused,
+    },
+    items: { known: async () => null, read: refused, picture: refused },
     pulls: {
       onChange: (fn) => {
         fn(inbox);
@@ -309,6 +321,8 @@ export function installBridge(data: BridgeData): void {
       definitions: async (_pull, name) => data.definitions?.[name] ?? refused(),
       pushRead: async () => data.pushRead ?? refused(),
       post: refused,
+      viewed: async () => [],
+      markViewed: async () => undefined,
       own: async () => pullSession(data.own),
       review: async () => pullSession(data.review),
       reply: refused,

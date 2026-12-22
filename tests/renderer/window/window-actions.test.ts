@@ -13,7 +13,7 @@ import {
   viewName,
   warnsOfWaiting,
 } from "../../../src/renderer/window/actions.js";
-import { HISTORY, NEEDS_YOU, PULLS } from "../../../src/renderer/window/Window.js";
+import { DEVOPS, HISTORY, NEEDS_YOU, PULLS } from "../../../src/renderer/window/Window.js";
 
 const session: SessionInfo = {
   id: "1",
@@ -255,11 +255,12 @@ describe("backToCli", () => {
 describe("scopeOf", () => {
   it.each([
     [NEEDS_YOU, null, false, false, "Needs you"],
+    [DEVOPS, null, false, false, "DevOps"],
     [PULLS, null, false, true, "PR review"],
     [PULLS, null, false, false, "Everywhere"],
     [null, null, false, false, "Everywhere"],
     ["1", "1", false, false, "Session"],
-    ["1", "1", true, false, "Screen and changes"],
+    ["1", "1", true, false, "Screen"],
     // A review session.
     ["1", "1", false, true, "PR review"],
   ])("selected %s, session %s, reviewing %s, pull %s gives %s", (selected, shown, reviewing, pull, scope) => {
@@ -272,6 +273,7 @@ describe("viewName", () => {
     [null, undefined, "Session", "Home"],
     [NEEDS_YOU, undefined, "Session", "Needs you"],
     [PULLS, undefined, "Session", "Pull requests"],
+    [DEVOPS, undefined, "Session", "DevOps"],
     [HISTORY, undefined, "Session", "History"],
     ["1", session, "Session", "Session · Payments"],
     ["1", session, "Review", "Review · Payments"],

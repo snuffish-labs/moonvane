@@ -42,8 +42,9 @@ describe("the shortcuts sheet", () => {
       "Everywhere",
       "Needs you",
       "Session",
-      "Screen and changes",
+      "Screen",
       "PR review",
+      "DevOps",
       "After Space",
     ]);
     expect(tab("Everywhere").getAttribute("aria-checked")).toBe("true");
@@ -51,8 +52,8 @@ describe("the shortcuts sheet", () => {
     expect(rowsOf("Everywhere")).toContain("Start a session ⌘N");
     fireEvent.click(tab("Session"));
     expect(rowsOf("Session")).toEqual(expect.arrayContaining(["Focus the message box ⌘L", "Back to CLI ⇧⌘E"]));
-    fireEvent.click(tab("Screen and changes"));
-    expect(rowsOf("Screen and changes")).toEqual(
+    fireEvent.click(tab("Screen"));
+    expect(rowsOf("Screen")).toEqual(
       expect.arrayContaining(["Show or hide the Live pane L", "Mark the file viewed V"]),
     );
     fireEvent.click(tab("PR review"));
@@ -63,7 +64,7 @@ describe("the shortcuts sheet", () => {
     expect(rowsOf("After Space")).toEqual(expect.arrayContaining(["Focus the pane on the left H", "Every key ?"]));
   });
 
-  it("includes native Surface shortcuts from sessionShortcuts() under Screen and changes", () => {
+  it("includes native Surface shortcuts from sessionShortcuts() under Screen", () => {
     const groups = shortcutGroups(
       true,
       [
@@ -72,7 +73,7 @@ describe("the shortcuts sheet", () => {
       ],
       DEFAULT_KEY_MAP,
     );
-    const screenGroup = groups.find((g) => g.title === "Screen and changes");
+    const screenGroup = groups.find((g) => g.title === "Screen");
     expect(screenGroup?.rows).toEqual(
       expect.arrayContaining([
         { name: "Pick option 1–9", keys: "1–9" },
@@ -100,7 +101,7 @@ describe("the shortcuts sheet", () => {
     const find = within(dialog).getByRole("searchbox", { name: "Find a shortcut" });
     fireEvent.change(find, { target: { value: "live" } });
     expect(screen.getAllByRole("term").map((t) => t.textContent)).toEqual(["Show or hide the Live pane"]);
-    expect(screen.getByRole("heading", { level: 3 }).textContent).toBe("Screen and changes");
+    expect(screen.getByRole("heading", { level: 3 }).textContent).toBe("Screen");
     expect(screen.getAllByRole("radio").filter((r) => r.getAttribute("aria-checked") === "true")).toEqual([]);
     fireEvent.change(find, { target: { value: "⇧⌘N" } });
     expect(screen.getAllByRole("term").map((t) => t.textContent)).toEqual(["Show home, where a session starts"]);

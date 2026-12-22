@@ -19,7 +19,13 @@ import type {
   PullThread,
   PushRange,
   PushRead,
+  Team,
+  TeamChoices,
   ThreadSuggestion,
+  ViewedFile,
+  Work,
+  WorkItemDetails,
+  WorkItemKey,
 } from "@moonvane/azure-devops/protocol";
 import type { FileDiff, HandoffOutline, Hunk, StoredSurfaceDecision } from "@moonvane/core";
 import type {
@@ -237,6 +243,8 @@ export type SettingsBridge = {
   neverRead(key: string): Promise<void>;
   /** Takes a repository off the opt out again. */
   readAgain(key: string): Promise<void>;
+  /** Follows a team's sprint, in place of the one followed before (plan DO3). */
+  follow(team: Team): Promise<void>;
   /** Opens the system folder picker to set the local checkout folder for repository `key`; null when canceled. */
   pickRepoCheckout(key: string): Promise<string | null>;
   /** Removes the local checkout folder set for repository `key`. */
@@ -279,6 +287,8 @@ export type DevOpsBridge = {
   /** Checks the sign-in with Azure DevOps, then keeps it in place of any other; rejects, keeping nothing, if refused. */
   signIn(signIn: DevOpsSignIn): Promise<DevOpsState>;
   signOut(): Promise<void>;
+  /** The teams you can follow, yours first in each organization. */
+  teams(): Promise<TeamChoices>;
 };
 
 /** Send feedback (plan step 8): Help › Send feedback… (⇧⌘F) freezes the window, and the page marks it up. */
@@ -429,7 +439,27 @@ export type MoonVaneBridge = {
   errors: ErrorsBridge;
   settings: SettingsBridge;
   pulls: PullsBridge;
+  work: WorkBridge;
+  items: ItemsBridge;
   feedback: FeedbackBridge;
+};
+
+/** Your open work items for the main window (plan DO2); main answers only MoonVane's page. */
+export type WorkBridge = {
+  /** Calls `fn` with them now and after each read, `onError` if main can't be asked; returns an unsubscribe. */
+  onChange(fn: (work: Work) => void, onError: (err: Error) => void): () => void;
+  /** Reads them now, unless a read is on its way; `onChange` gives the answer. */
+  readNow(): Promise<void>;
+};
+
+/** One work item's page in the main window (plan DO4). */
+export type ItemsBridge = {
+  /** The item as it was last read since sign-in, to show at once; null when it wasn't. */
+  known(item: WorkItemKey): Promise<WorkItemDetails | null>;
+  /** The item read now; rejects with why it couldn't be. */
+  read(item: WorkItemKey): Promise<WorkItemDetails>;
+  /** A picture in an item's text as a data URL; rejects for one that isn't an attachment in its organization. */
+  picture(organization: string, src: string): Promise<string>;
 };
 
 /** Teammates' pull requests for the main window (plan M3, R3); main answers only MoonVane's page. */
@@ -523,6 +553,10 @@ export type PullsBridge = {
     settles: PostSettle[],
     vote: PostVote,
   ): Promise<PostOutcome>;
+  /** The files you marked viewed in a pull request in the inbox, each with the version you saw (PL8). */
+  viewed(pull: Pick<Pull, "organization" | "repositoryId" | "id">): Promise<ViewedFile[]>;
+  /** Marks a file of it viewed, or not any more; rejects when that couldn't be kept for the next launch. */
+  markViewed(pull: Pick<Pull, "organization" | "repositoryId" | "id">, file: ViewedFile, on: boolean): Promise<void>;
   /**
    * Opens `path` inside the local checkout configured for `repoKey` ("organization/repository id") in Antigravity, at
    * `line` (null: the top). Rejects when no checkout is configured or the path leads outside it.

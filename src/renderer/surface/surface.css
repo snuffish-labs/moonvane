@@ -86,19 +86,24 @@
 
 /* Spacing & surface modifiers */
 .kd-surf [data-gap="none"] {
-  gap: 0;
+  --gap: 0px;
+  gap: var(--gap);
 }
 .kd-surf [data-gap="xs"] {
-  gap: var(--space-1);
+  --gap: var(--space-1);
+  gap: var(--gap);
 }
 .kd-surf [data-gap="sm"] {
-  gap: var(--space-2);
+  --gap: var(--space-2);
+  gap: var(--gap);
 }
 .kd-surf [data-gap="md"] {
-  gap: var(--space-3);
+  --gap: var(--space-3);
+  gap: var(--gap);
 }
 .kd-surf [data-gap="lg"] {
-  gap: var(--space-4);
+  --gap: var(--space-4);
+  gap: var(--gap);
 }
 
 .kd-surf [data-pad="none"] {
@@ -149,14 +154,84 @@
   align-items: center;
   gap: var(--space-2);
 }
-.kd-surf-hstack[data-wrap="true"] {
+.kd-surf-hstack[data-wrap="true"],
+.kd-surf-hstack:where(:not(.kd-surf-frame *)) {
   flex-wrap: wrap;
+}
+/* What can be narrower gives way down to a field's width before the row wraps, so an icon keeps its text beside it. */
+.kd-surf-hstack:where(:not(.kd-surf-frame *))
+  > :is(.kd-surf-text, .kd-surf-vstack, .kd-surf-hstack, .kd-surf-part, .kd-surf-each-item, .kd-surf-popover) {
+  /* It outgrows a spacer, which gets only what is left once this has its own width. */
+  flex: 999 1 var(--field-min);
+  min-width: 0;
+  max-width: max-content;
+}
+.kd-surf-hstack:where(:not(.kd-surf-frame *)) > .kd-surf-text {
+  max-width: calc-size(max-content, min(size, var(--chat-text)));
+}
+/* Tiles, layouts and stacks that hold one share the row, and each takes a whole line once it would get less than an option's width. */
+.kd-surf-hstack:where(:not(.kd-surf-frame *))
+  > :is(
+    .kd-surf-card,
+    .kd-surf-list,
+    .kd-surf-code,
+    .kd-surf-disclosure-wrap,
+    .kd-surf-table-wrap,
+    .kd-surf-grid,
+    .kd-surf-split-room,
+    .kd-surf-frame,
+    .kd-surf-chart,
+    .kd-surf-flow,
+    :has(
+      .kd-surf-card,
+      .kd-surf-list,
+      .kd-surf-code,
+      .kd-surf-disclosure-wrap,
+      .kd-surf-table-wrap,
+      .kd-surf-grid,
+      .kd-surf-split-room,
+      .kd-surf-frame,
+      .kd-surf-chart,
+      .kd-surf-flow
+    )
+  ) {
+  flex: 1 1 var(--option-min);
+  min-width: 0;
+  max-width: none;
+  align-self: flex-start;
+}
+.kd-surf-hstack:where(:not(.kd-surf-frame *)) > .kd-surf-card {
+  align-self: stretch;
 }
 
 .kd-surf-grid,
 .kd-surf-split {
+  --gap: var(--space-3);
   display: grid;
-  gap: var(--space-3);
+  gap: var(--gap);
+}
+/* As many columns as asked for, or as many as leave each a field's width. */
+.kd-surf-grid {
+  --col: calc((100% - (var(--cols) - 1) * var(--gap)) / var(--cols));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, max(var(--field-min), var(--col))), 1fr));
+}
+.kd-surf-frame .kd-surf-grid {
+  grid-template-columns: repeat(var(--cols), minmax(0, 1fr));
+}
+/* What a split measures: its own room, which in a card or a column is less than the surface's. */
+.kd-surf-split-room {
+  container: kd-split / inline-size;
+  width: 100%;
+}
+/* In a mockup nothing stacks, so the split itself is the part of the row it stands in. */
+.kd-surf-frame .kd-surf-split-room {
+  display: contents;
+}
+.kd-surf-split {
+  grid-template-columns: var(--split) minmax(0, 1fr);
+}
+:is(.kd-surf-grid, .kd-surf-split) > * {
+  min-width: 0;
 }
 
 .kd-surf-bar {
@@ -170,9 +245,12 @@
 .kd-surf-bar[data-density="compact"] {
   padding: var(--space-1) var(--space-2);
 }
-.kd-surf-bar[data-pos="bottom"] {
+:where(.kd-surf-bar)[data-pos="bottom"] {
   border-bottom: none;
   border-top: var(--rule) solid var(--line);
+}
+.kd-surf-bar:not(.kd-surf-frame *) {
+  flex-wrap: wrap;
 }
 
 .kd-surf-spacer {
@@ -184,10 +262,16 @@
   border-top: var(--rule) solid var(--line);
   margin: var(--space-1) 0;
 }
+/* The stage is darker than a tile, and a plain hairline is lost on it. */
+.kd-surf-divider:where(:not(.kd-surf-frame *)) {
+  margin: 0;
+  border-color: var(--line-frame);
+}
 
 .kd-surf-frame {
   position: relative;
-  width: 100%;
+  /* Its edge counts, so a frame as wide as the surface doesn't run past it. */
+  width: stretch;
   background: var(--surface);
   color: var(--fg);
   border: var(--rule) solid var(--line-frame);
@@ -208,6 +292,7 @@
   font-size: var(--text-xs);
 }
 .kd-surf-frame > .kd-surf-source {
+  padding-inline: var(--space-3);
   background: var(--surface-high);
 }
 .kd-surf-source-link {
@@ -278,6 +363,23 @@
   flex-direction: column;
   gap: var(--space-2);
 }
+:is(.kd-surf-card, .kd-surf-card-body):where(:not(.kd-surf-frame *)) {
+  gap: var(--space-3);
+}
+.kd-surf-card-body:where(:not(.kd-surf-frame *)):empty {
+  display: none;
+}
+.kd-surf-card-head:where(:not(.kd-surf-frame *)) {
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--space-2);
+  overflow-wrap: anywhere;
+}
+/* A card in a card has the smaller title. */
+.kd-surf-card:where(:not(.kd-surf-frame *, .kd-surf-card *)) > .kd-surf-card-head > strong {
+  font-size: var(--text-md);
+  line-height: var(--leading-md);
+}
 
 .kd-surf-popover {
   background: var(--surface-raised);
@@ -287,6 +389,15 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
+}
+
+/* It lies over the surface, so it keeps its edge; its rows sit closer than a list's. */
+.kd-surf-popover:where(:not(.kd-surf-frame *)) {
+  gap: 0;
+  padding: var(--space-1) var(--space-3);
+}
+.kd-surf-popover:where(:not(.kd-surf-frame *)) > .kd-surf-row {
+  padding-block: var(--space-1);
 }
 
 /* Text & badges */
@@ -384,38 +495,51 @@
 /* Controls */
 .kd-surf-tabs {
   display: inline-flex;
-  gap: var(--space-1);
+  flex-wrap: wrap;
+  width: fit-content;
+  max-width: 100%;
+  gap: var(--space-half);
   background: var(--surface-high);
   padding: var(--space-half);
-  border-radius: var(--radius-1);
+  border-radius: var(--radius-2);
 }
 
 .kd-surf-tab {
+  min-width: 0;
   border: none;
   background: transparent;
   color: var(--fg-2);
-  padding: var(--space-half) var(--space-2);
+  padding: var(--space-1) var(--space-3);
   border-radius: var(--radius-1);
-  font: inherit;
-  font-size: var(--text-sm);
+  font: 600 var(--text-sm) / var(--leading-sm) var(--font-ui);
+  overflow-wrap: anywhere;
   cursor: pointer;
 }
-.kd-surf-tab[aria-selected="true"] {
-  background: var(--surface-raised);
+.kd-surf-tab:hover {
   color: var(--fg);
-  font-weight: 600;
+}
+.kd-surf-tab[aria-selected="true"] {
+  background: var(--surface);
+  color: var(--fg);
 }
 
 .kd-surf-field {
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
+  min-width: 0;
   font-size: var(--text-sm);
 }
 
 .kd-surf-field-label {
-  color: var(--fg-2);
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-2);
   font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.kd-surf-field-label > .kd-surf-mono {
+  flex: none;
 }
 
 .kd-surf-input,
@@ -429,29 +553,224 @@
   font-family: var(--font-ui);
   font-size: var(--text-sm);
 }
+/* Claude's own fields; the surface's note and comment fields keep the size above. */
+.kd-surf-field :is(.kd-surf-input, .kd-surf-select) {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: var(--control-md);
+  font-size: var(--text-base);
+  line-height: var(--leading-base);
+}
+/* In a tile they sink, as code does. */
+:where(.kd-surf-card, .kd-surf-disclosure, .kd-surf-popover, .kd-surf-option, .kd-surf-approval, .kd-surf-list)
+  .kd-surf-field
+  :is(.kd-surf-input, .kd-surf-select):where(:not(.kd-surf-frame *)) {
+  background: var(--surface-sunken);
+}
+.kd-surf-field textarea {
+  resize: vertical;
+}
+.kd-surf-field ::placeholder {
+  color: var(--fg-3);
+}
+.kd-surf-field :is(.kd-surf-input, .kd-surf-select):hover {
+  border-color: var(--fg-3);
+}
+.kd-surf-field-box {
+  position: relative;
+  display: grid;
+}
+.kd-surf-field-box > .kd-surf-icon {
+  position: absolute;
+  top: 50%;
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+  color: var(--fg-2);
+  pointer-events: none;
+  translate: 0 -50%;
+}
+.kd-surf-field-box[data-icon="start"] > .kd-surf-icon {
+  left: var(--space-2);
+}
+.kd-surf-field-box[data-icon="start"] > .kd-surf-input {
+  padding-inline-start: calc(2 * var(--space-2) + var(--icon-sm));
+}
+.kd-surf-field-box[data-icon="end"] > .kd-surf-icon {
+  right: var(--space-2);
+}
+.kd-surf-field-box > .kd-surf-select {
+  appearance: none;
+  padding-inline-end: calc(2 * var(--space-2) + var(--icon-sm));
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
 
 .kd-surf-toggle {
   display: inline-flex;
-  align-items: center;
+  align-items: flex-start;
   gap: var(--space-2);
+  width: fit-content;
+  min-width: 0;
+  overflow-wrap: anywhere;
   cursor: pointer;
+}
+.kd-surf-switch {
+  position: relative;
+  flex: none;
+  appearance: none;
+  box-sizing: border-box;
+  width: var(--switch-w);
+  height: var(--switch-h);
+  line-height: inherit;
+  /* In the middle of the label's first line. */
+  margin: calc((1lh - var(--switch-h)) / 2) 0 0;
+  border: var(--rule) solid var(--line-control);
+  border-radius: var(--radius-full);
+  background: var(--surface-raised);
+  cursor: pointer;
+}
+.kd-surf-switch::after {
+  content: "";
+  position: absolute;
+  top: var(--space-half);
+  left: var(--space-half);
+  width: calc(var(--switch-h) - 2 * var(--rule) - 2 * var(--space-half));
+  height: calc(var(--switch-h) - 2 * var(--rule) - 2 * var(--space-half));
+  border-radius: var(--radius-full);
+  background: var(--fg-2);
+}
+.kd-surf-toggle:hover > .kd-surf-switch:not(:checked) {
+  border-color: var(--fg-3);
+}
+.kd-surf-switch:checked {
+  border-color: var(--pick);
+  background: var(--pick);
+}
+.kd-surf-switch:checked::after {
+  left: auto;
+  right: var(--space-half);
+  background: var(--on-primary);
+}
+
+/* The track stops short of the thumb on both sides, so it stands apart on whatever ground the slider is. */
+.kd-surf-slider {
+  --at: calc(var(--icon-sm) / 2 + var(--share) * (100% - var(--icon-sm)));
+  appearance: none;
+  width: 100%;
+  height: var(--control-sm);
+  margin: 0;
+  border-radius: var(--radius-1);
+  background: none;
+  cursor: pointer;
+}
+.kd-surf-slider::-webkit-slider-runnable-track {
+  height: var(--space-1);
+  border-radius: var(--radius-full);
+  background: linear-gradient(
+    to right,
+    var(--primary) calc(var(--at) - var(--icon) / 2),
+    transparent calc(var(--at) - var(--icon) / 2) calc(var(--at) + var(--icon) / 2),
+    var(--line-frame) calc(var(--at) + var(--icon) / 2)
+  );
+}
+.kd-surf-slider::-webkit-slider-thumb {
+  appearance: none;
+  box-sizing: border-box;
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+  margin-top: calc((var(--space-1) - var(--icon-sm)) / 2);
+  border: var(--space-half) solid transparent;
+  border-radius: var(--radius-full);
+  background: var(--primary) padding-box;
+}
+.kd-surf-slider:hover::-webkit-slider-thumb {
+  background-color: var(--primary-hover);
+}
+
+.kd-surf-tab:focus-visible,
+.kd-surf-toggle > :focus-visible,
+.kd-surf-field :focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: var(--focus-offset);
 }
 
 .kd-surf-progress {
   display: flex;
   flex-direction: column;
-  gap: var(--space-1);
+  gap: calc(var(--space-1) + var(--space-half));
+  min-width: 0;
+}
+.kd-surf-progress:where(:not(.kd-surf-frame *)) {
+  padding: var(--space-4);
+  border-radius: var(--radius-3);
+  background: var(--surface-raised);
+}
+:where(.kd-surf-card, .kd-surf-disclosure, .kd-surf-popover, .kd-surf-option, .kd-surf-approval, .kd-surf-list)
+  .kd-surf-progress:where(:not(.kd-surf-frame *)) {
+  padding: 0;
+  border-radius: 0;
+  background: none;
+}
+/* Side by side in a row they share its width; a bar has none of its own. */
+.kd-surf-hstack > .kd-surf-progress {
+  flex: 1 1 var(--field-min);
 }
 
 .kd-surf-progress-head {
   display: flex;
   justify-content: space-between;
+  gap: var(--space-3);
   font-size: var(--text-sm);
+}
+.kd-surf-progress-label {
+  min-width: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.kd-surf-progress-count {
+  flex: none;
+  color: var(--fg-2);
+  font-variant-numeric: tabular-nums;
+}
+.kd-surf-progress-count > strong {
+  color: var(--fg);
+  font-weight: 600;
+}
+.kd-surf-progress-count > .kd-surf-icon {
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+  margin-inline-end: var(--space-half);
+  color: var(--done);
+  vertical-align: text-bottom;
 }
 
 .kd-surf-progress-bar {
+  appearance: none;
+  display: block;
   width: 100%;
-  accent-color: var(--accent);
+  height: var(--space-2);
+  border: none;
+  border-radius: var(--radius-full);
+  overflow: hidden;
+}
+.kd-surf-progress-bar::-webkit-progress-bar {
+  background: var(--line-frame);
+}
+.kd-surf-progress-bar::-webkit-progress-value {
+  background: var(--primary);
+}
+.kd-surf-progress[data-done] > .kd-surf-progress-bar::-webkit-progress-value {
+  background: var(--done);
+}
+/* The gaps are cut out of one bar: a whole number of steps always ends inside a gap. */
+.kd-surf-progress-bar[data-steps] {
+  --step: calc((100% + var(--space-half)) / var(--steps));
+  mask-image: repeating-linear-gradient(
+    to right,
+    var(--fg) 0 calc(var(--step) - var(--space-half)),
+    transparent calc(var(--step) - var(--space-half)) var(--step)
+  );
 }
 
 .kd-surf-list {
@@ -718,9 +1037,26 @@ button.kd-surf-asks:focus-visible {
   outline-offset: var(--focus-offset);
 }
 
-.kd-surf-btn-wrap[data-danger="true"] .kd-button {
+.kd-surf-btn-wrap {
+  min-width: 0;
+  max-width: 100%;
+}
+/* Claude writes these labels, so a long one wraps rather than run past a narrow stage. */
+.kd-surf-btn-wrap > .kd-button {
+  min-width: 0;
+  height: auto;
+  min-height: var(--control-md);
+  padding-block: var(--space-1);
+  text-align: start;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.kd-surf-btn-wrap[data-danger="true"] .kd-button:not(:disabled) {
   color: var(--error);
   border-color: var(--error);
+}
+.kd-surf-btn-wrap[data-danger="true"] .kd-button:not(:disabled):hover {
+  background: var(--error-surface);
 }
 
 /* Code & Diff */
@@ -1160,8 +1496,12 @@ button.kd-surf-asks:focus-visible {
 
 /* A dialog's width (--dialog); a container query can't read a variable. */
 @container kd-surface (max-width: 560px) {
-  .kd-surf-options[data-layout="columns"],
-  .kd-surf-split {
+  .kd-surf-options[data-layout="columns"] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@container kd-split (max-width: 560px) {
+  .kd-surf-split:where(:not(.kd-surf-frame *)) {
     grid-template-columns: minmax(0, 1fr);
   }
 }
@@ -1562,6 +1902,36 @@ button.kd-surf-asks:focus-visible {
   gap: var(--space-2);
   padding: 0 var(--space-3) var(--space-3);
 }
+.kd-surf-disclosure-summary:where(:not(.kd-surf-frame *)) {
+  align-items: flex-start;
+  justify-content: flex-start;
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-3);
+  overflow-wrap: anywhere;
+}
+.kd-surf-disclosure-summary:where(:not(.kd-surf-frame *)):hover {
+  background: color-mix(in srgb, var(--fg) 7%, transparent);
+}
+.kd-surf-disclosure-summary:focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: calc(-1 * var(--focus-width));
+}
+/* As tall as the title's first line, so it stays in the middle of that. */
+.kd-surf-disclosure-summary > .kd-surf-icon {
+  height: 1lh;
+  color: var(--fg-2);
+}
+.kd-surf-disclosure[open] > .kd-surf-disclosure-summary > .kd-surf-icon {
+  rotate: 90deg;
+}
+/* Its content starts in line with the title. */
+.kd-surf-disclosure-body:where(:not(.kd-surf-frame *)) {
+  gap: var(--space-3);
+  padding: 0 var(--space-4) var(--space-4) calc(var(--space-4) + var(--icon) + var(--space-2));
+}
+.kd-surf-disclosure[open]:where(:not(.kd-surf-frame *)) > .kd-surf-disclosure-summary {
+  padding-bottom: var(--space-2);
+}
 
 /* Sparkline */
 .kd-surf-sparkline {
@@ -1882,15 +2252,45 @@ button.kd-surf-asks:focus-visible {
   padding: var(--space-1) var(--space-4);
 }
 /* A tile never holds a tile: what is nested loses its ground, and code sinks instead. */
-:where(.kd-surf-card, .kd-surf-disclosure, .kd-surf-option, .kd-surf-approval, .kd-surf-list)
+:where(.kd-surf-card, .kd-surf-disclosure, .kd-surf-popover, .kd-surf-option, .kd-surf-approval, .kd-surf-list)
   :is(.kd-surf-card, .kd-surf-list, .kd-surf-table-wrap, .kd-surf-disclosure):where(:not(.kd-surf-frame *)) {
   padding: 0;
   border: none;
   border-radius: 0;
   background: none;
 }
-:where(.kd-surf-card, .kd-surf-disclosure, .kd-surf-option, .kd-surf-approval, .kd-surf-list)
+:where(.kd-surf-card, .kd-surf-disclosure, .kd-surf-popover, .kd-surf-option, .kd-surf-approval, .kd-surf-list)
   .kd-surf-code:where(:not(.kd-surf-frame *)) {
   border-radius: var(--radius-2);
   background: var(--surface-sunken);
+}
+/* In a tile a disclosure's title starts where the text around it does; its hover reaches past that, as a row's. */
+:where(.kd-surf-card, .kd-surf-disclosure, .kd-surf-popover, .kd-surf-option, .kd-surf-approval)
+  .kd-surf-disclosure:where(:not(.kd-surf-frame *))
+  > .kd-surf-disclosure-summary {
+  margin-inline: calc(-1 * var(--space-2));
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-2);
+}
+:where(.kd-surf-card, .kd-surf-disclosure, .kd-surf-popover, .kd-surf-option, .kd-surf-approval)
+  .kd-surf-disclosure:where(:not(.kd-surf-frame *))
+  > .kd-surf-disclosure-body {
+  padding: var(--space-1) 0 var(--space-2) calc(var(--icon) + var(--space-2));
+}
+/* A bar is a tile of its own, or in one a strip that a hairline parts from the rest. */
+.kd-surf-bar:where(:not(.kd-surf-frame *)) {
+  padding-inline: var(--space-4);
+  border-color: transparent;
+  border-radius: var(--radius-3);
+}
+:where(.kd-surf-card, .kd-surf-disclosure, .kd-surf-popover, .kd-surf-option, .kd-surf-approval)
+  .kd-surf-bar:where(:not(.kd-surf-frame *)) {
+  padding-inline: 0;
+  border-color: var(--line);
+  border-radius: 0;
+  background: none;
+}
+/* A stack Claude gave a ground is as round as the tiles beside it. */
+:is(.kd-surf-vstack, .kd-surf-hstack)[data-surface]:where(:not(.kd-surf-frame *)) {
+  border-radius: var(--radius-3);
 }

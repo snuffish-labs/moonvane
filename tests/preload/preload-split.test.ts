@@ -162,6 +162,7 @@ describe("preload-settings.cts (Settings window minimal bridge)", () => {
         "clearRepoCheckout",
         "copyDiagnostics",
         "devOps",
+        "follow",
         "forgetFolder",
         "neverRead",
         "onChange",
@@ -183,7 +184,12 @@ describe("preload-settings.cts (Settings window minimal bridge)", () => {
       "clearToken",
       "setToken",
     ]);
-    expect(Object.keys(settings.devOps as Record<string, unknown>).sort()).toEqual(["account", "signIn", "signOut"]);
+    expect(Object.keys(settings.devOps as Record<string, unknown>).sort()).toEqual([
+      "account",
+      "signIn",
+      "signOut",
+      "teams",
+    ]);
   });
 
   it("routes all Settings and DevOps calls to their IPC channels and handles stale replies and onFind cleanly", async () => {

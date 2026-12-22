@@ -40,7 +40,7 @@ flowchart LR
 | Settings window | While open | Reads and changes settings through its own narrow bridge. |
 | Answer panel | While open | The menu-bar panel that answers cards and surfaces while the main window is hidden. |
 | Session host | From the first session start until quit | Runs all open Claude Code sessions over isolated per-session ports through the Agent SDK, with AG-UI DSL surfaces and `phase_done`. Each Claude Code CLI runs as a child process. |
-| Azure DevOps sync | While signed in | Lists the pull requests that concern you, every 5 minutes. Reads only. |
+| Azure DevOps sync | While signed in | Lists the pull requests that concern you and your open work items, each every 5 minutes. Reads only. |
 | Read-only host | One query, with a time limit | Claude reads a pull request, answers a question about one, or writes a handoff, with Read, Grep and Glob only. |
 
 Every child is an Electron `utilityProcess` on the app's own Node, so a launch from the Dock needs no Node on `PATH`,
@@ -479,6 +479,10 @@ A token is asked about only at `dev.azure.com/<organization>`, since a token for
 A token kept without an organization is for all of them, and Settings says that those stop on 2027-01-27.
 The Settings window sends a token once and never gets one back.
 
+**Your team.** Settings › Accounts lists the teams of each organization the sign-in reaches (`sprint.ts`), read from
+main when the list opens, and keeps the one you follow as `team` in `settings.json`. It stays there at sign-out; a sign-in
+that doesn't reach its organization asks for a team again.
+
 **Sync.** The class forks the sync process once a sign-in is kept and stops it at sign-out and quit. A sign-in as
 another account stops it too, and drops the inbox, before the new sign-in is kept: a sync answer on its way belonged
 to the account before, and each operation reads the sign-in before it finds its pull request in the inbox, so it never
@@ -491,6 +495,16 @@ characters, so each pull request is asked for on its own). Without the Work Item
 without titles, and the Overview says so. Without the Identity (Read) scope, team-only pull requests are missing and the sync says so. A process
 that dies is logged and started again after 10 s.
 
+**Work items.** The same process reads your open work items (`work.ts`), asked for on a timer of its own, so slow work
+items never hold up pull requests. What a state means (Proposed, In progress, Resolved, finished) comes from each
+project's process, since teams name their states themselves, and is read again only for a state it lacks. A failed read keeps
+the last items and says why beside them, and so does one organization that fails.
+
+**One work item.** Opening an item reads it straight from main (`item.ts`), as a pull request's threads are: its text,
+discussion, tasks, pull requests and attachments, of which all but the text fail alone. Main keeps each opened item until
+sign-out, so it shows at once the next time and is then read again. A picture in its text goes through main too, by its
+attachment's id only, so the token never goes to an address someone wrote.
+
 **Inbox.** The class groups each sync into waiting on you, updated, reviewed and yours (the package's `inbox.ts`).
 Azure DevOps keeps no time for a vote, so it remembers your vote and the source head in `pull-reviews.json`: a later
 head while your vote stands is "updated". A failed sync after a good one keeps the last pull requests and adds the
@@ -501,6 +515,14 @@ each blob it lacks into a git repository in the profile (`pull-blobs`), checked 
 diffs the trees the same way a session's review is diffed. Teammates' threads and each push (iteration) come the same
 way; the push your vote was on comes from `pull-reviews.json`. The class refuses a pull request the inbox doesn't hold,
 and every operation without a sign-in. Draft comments stay in the page's `localStorage` until Post.
+
+**Files viewed.** A file you mark viewed is kept in `pull-viewed.json` with its blob id (the package's `viewed.ts`), so a
+file that changed since counts as not viewed. The window reads the marks when it opens a review and sends each change
+(`viewed`, `markViewed`). The inbox carries how many of a pull request's files to read you have viewed (`viewed` on
+`InboxPull`), counted against its last whole diff; generated files count in neither. For a pull request you have started
+on, the class reads that diff after a sync once per head, so the count is right after a restart or a push. A pull request
+that left the inbox is forgotten, unless its organization couldn't be fully read; so are those another account's sign-in doesn't list. A broken file is set aside as
+`pull-viewed.json.corrupt` and the log says so.
 
 **Avatars.** The inbox and the threads name each person's picture by organization and descriptor, taken from the link
 Azure DevOps sends; the address itself is dropped, so the sign-in only goes to `dev.azure.com`. The window asks for a

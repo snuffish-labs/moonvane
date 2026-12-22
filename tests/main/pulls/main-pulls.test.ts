@@ -167,6 +167,8 @@ describe("servePulls IPC handlers", () => {
       iterations: vi.fn(async () => []),
       readPush: vi.fn(async () => ({ summary: "ok", threads: [] })),
       post: vi.fn<() => Promise<PostOutcome>>(async () => ({ posted: 1, settled: 0, error: null, unsure: false })),
+      viewedFiles: vi.fn(() => [{ path: "src/a.ts", blob: "a1" }]),
+      markViewed: vi.fn(async () => {}),
     };
     const repoFileLink = vi.fn(() => "antigravity://file/repo/src/a.ts:10");
     const repoCheckouts = vi.fn(() => ({ "contoso/repo-1": checkoutDir }));
@@ -317,6 +319,11 @@ describe("servePulls IPC handlers", () => {
     expect(h.devOps.bringIn).toHaveBeenCalledWith(VALID_PULL_KEY);
     expect(h.devOps.iterations).toHaveBeenCalledWith(VALID_PULL_KEY);
 
+    expect(h.invoke("pulls:viewed", VALID_PULL_KEY)).toEqual([{ path: "src/a.ts", blob: "a1" }]);
+    await h.invoke("pulls:mark-viewed", { ...VALID_PULL_KEY, path: "src/a.ts", blob: "a1", on: false });
+    expect(h.devOps.markViewed).toHaveBeenCalledWith(VALID_PULL_KEY, { path: "src/a.ts", blob: "a1" }, false);
+    expect(() => h.invoke("pulls:mark-viewed", VALID_PULL_KEY)).toThrow("needs its path");
+
     await h.invoke("pulls:open-file", "contoso/repo-1", "src/a.ts", 10);
     expect(h.repoFileLink).toHaveBeenCalledWith("contoso/repo-1", "src/a.ts", 10);
     expect(h.openExternal).toHaveBeenCalledWith("antigravity://file/repo/src/a.ts:10");
@@ -390,6 +397,7 @@ describe("serveDevOps IPC handlers", () => {
       account: vi.fn(async () => ({ state: "signed-out" as const })),
       signIn: vi.fn(async () => ({ state: "signed-in" as const })),
       signOut: vi.fn(async () => {}),
+      teams: vi.fn(async () => []),
     };
     serveDevOps<FakeEvent>({
       ipcMain: { handle: (ch, fn) => void handlers.set(ch, fn) },
@@ -397,7 +405,7 @@ describe("serveDevOps IPC handlers", () => {
       devOps: devOps as never,
     });
 
-    for (const ch of ["devops:account", "devops:sign-in", "devops:sign-out"]) {
+    for (const ch of ["devops:account", "devops:sign-in", "devops:sign-out", "devops:teams"]) {
       const fn = handlers.get(ch);
       expect(fn).toBeDefined();
       for (const role of ["page", "panel", "other"] as const) {
@@ -421,6 +429,8 @@ describe("serveDevOps IPC handlers", () => {
 
     await handlers.get("devops:sign-out")?.(makeEvent("settings"));
     expect(devOps.signOut).toHaveBeenCalledTimes(1);
+
+    expect(await handlers.get("devops:teams")?.(makeEvent("settings"))).toEqual([]);
   });
 });
 

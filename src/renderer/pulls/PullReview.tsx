@@ -56,6 +56,7 @@ import { AskBox, changedOnly, useAskedComments, useAskPlaces, useChanged, useQue
 import { inReadOrder } from "./read-order.js";
 import { useSuggestions } from "./Suggestions.js";
 import { openWithError, placeOf, type ReviewTab, ThreadsTab, useRepoOpener, useSettles, useTabs } from "./Threads.js";
+import { useViewed } from "./viewed.js";
 import { Walkthrough } from "./Walkthrough.js";
 import { useZen, ZenHead } from "./zen.js";
 
@@ -84,9 +85,6 @@ const askAlone = (box: ReactNode, tab: string, lens: string, files: number, stat
 
 const errorText = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
-/** Pull request ids repeat across organizations and repositories, so viewed marks are kept by all three. */
-// Kept while the page lives, so going back to the inbox and opening the pull request again keeps them.
-const viewedByPull = new Map<string, Viewed>();
 /** The head each review first opened at in this window: what was pushed after it is new to you. */
 const openedAt = new Map<string, string | null>();
 function useOpenedAt(key: string, head: string | null): string | null {
@@ -97,7 +95,6 @@ function useOpenedAt(key: string, head: string | null): string | null {
   });
   return opened;
 }
-const NONE: Viewed = new Map();
 
 /** A thread's state as Azure DevOps names it; the resolved ones are the quiet ones. */
 const THREAD_STATUS: Record<ThreadStatus, string> = {
@@ -413,12 +410,12 @@ export function PullReview({
   // ⌘B: the walkthrough hides, so the diffs take its width.
   const [treeHidden, setTreeHidden] = useState(false);
   const opened = useOpenedAt(key, head);
-  const [viewed, setViewedNow] = useState<Viewed>(() => viewedByPull.get(key) ?? NONE);
   // Review changes unmounts the button that had focus: take it here, so Esc and V work at once.
   const root = useRef<HTMLElement>(null);
   useFocusOnOpen(root, active);
   const [drafts, setDraftsNow] = useState<PullDraft[]>([]);
   const [draftError, setDraftError] = useState<string | null>(null);
+  const { viewed, mark } = useViewed(pull, setDraftError);
   const [writing, setWriteSpot] = useState<Spot | null>(null);
   const [replyTo, setReplyTo] = useState<number | null>(null);
   // The reply's words, kept here so they last while its thread moves between its line and the sheet.
@@ -674,13 +671,9 @@ export function PullReview({
     </>
   );
   const toggle = (f: FileDiff) => {
-    const next = new Map(viewed);
-    if (isViewed(viewed, f)) next.delete(f.path);
-    else next.set(f.path, f.blob);
-    viewedByPull.set(key, next);
+    mark(f, !isViewed(viewed, f));
     // Marked viewed where the palette went: it folds as any other does.
     goTo.leave(f.path);
-    setViewedNow(next);
   };
 
   const asks = useAskPlaces({

@@ -28,7 +28,7 @@ settings are in [Settings › Vim](settings.md#vim).
 
 **The session view** adds native chat and [DSL surface](dsl-surfaces.md) shortcuts from `sessionShortcuts`
 (`src/renderer/session/types.ts`): `1` to `9` picks an option, `⇧R` accepts the recommended option, `⌘↵` sends a
-blocking reply and `Esc` leaves comment or edit mode. The `?` sheet lists them under Session and Screen and changes,
+blocking reply and `Esc` leaves comment or edit mode. The `?` sheet lists them under Session and Screen,
 and `⌘K` and `:` expose active-surface commands (`:stage`, `:surface-next`, `:surface-comment`, `:surface-diff`,
 `:surface-accept`, `:surface-copy`). `⌘K` also has Pin active surface and Unpin pinned surface.
 
@@ -42,6 +42,7 @@ and `⌘K` and `:` expose active-surface commands (`:stage`, `:surface-next`, `:
 | ⌥⌘N | Start a session in the shown session's folder |
 | ⌘0 | Show Needs you |
 | ⇧⌘P | Show pull requests |
+| ⇧⌘D | Show your work in DevOps |
 | ⌘J | Go to the next card that waits |
 | ⌥⌘J | Go to the next card that waits, from any app |
 | ⌘Y | Show History |
@@ -51,7 +52,7 @@ and `⌘K` and `:` expose active-surface commands (`:stage`, `:surface-next`, `:
 | ⇥ / ⇧⇥ | Step through the tabs: the palette, the shortcuts sheet, the pull requests and a pull request's review |
 | ⇧F10 / Menu | Open the right-click menu for the focused row |
 | Esc | Leave the text field |
-| J / K | Move through the list: the sidebar, History, pull requests |
+| J / K | Move through the list: the sidebar, History, pull requests, DevOps |
 | gg / G | Go to the list's first or last row |
 | L / H | Step into a workspace's sessions in the sidebar, or back out |
 | V / S / T | Place the sidebar's session beside, below or as a tab of the shown one |
@@ -93,7 +94,7 @@ and `⌘K` and `:` expose active-surface commands (`:stage`, `:surface-next`, `:
 | ⌘L | Focus the message box |
 | ⌘. | Stop Claude |
 
-## Screen and changes
+## Screen
 
 | Keys | Does |
 | --- | --- |
@@ -149,6 +150,13 @@ walkthrough, the chapters), ending with `?`, which opens this list.
 | F / T | Pick the pushes to compare from and to, in Iterations |
 | A | Show every change again, in Iterations |
 
+## DevOps
+
+| Keys | Does |
+| --- | --- |
+| ↵ | Open the work item in Azure DevOps |
+| ⌘R | Read your work from Azure DevOps again |
+
 ## After Space
 
 | Keys | Does |
@@ -156,6 +164,7 @@ walkthrough, the chapters), ending with `?`, which opens this list.
 | N | Needs you |
 | J | Next card that waits |
 | P | Pull requests |
+| D | DevOps |
 | Y | History |
 | O | Home |
 | 1–9 | Workspace 1 to 9 |

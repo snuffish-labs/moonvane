@@ -1091,10 +1091,10 @@ look.
 - **TL5.** Redraw code, diffs and folder trees in surfaces
   ([#1100](https://github.com/snuffish-labs/moonvane/issues/1100)).
 
-- **TL6.** Redraw controls and progress in surfaces
+- ✓ **TL6.** Redraw controls and progress in surfaces
   ([#1101](https://github.com/snuffish-labs/moonvane/issues/1101)).
 
-- **TL7.** Redraw cards and layout in surfaces ([#1102](https://github.com/snuffish-labs/moonvane/issues/1102)).
+- ✓ **TL7.** Redraw cards and layout in surfaces ([#1102](https://github.com/snuffish-labs/moonvane/issues/1102)).
 
 - **TL8.** Redraw decisions and approvals in surfaces
   ([#1103](https://github.com/snuffish-labs/moonvane/issues/1103)).
@@ -1130,7 +1130,7 @@ Read only:
 - **DO1.** Sign in to Azure DevOps with a token for one organization
   ([#1120](https://github.com/snuffish-labs/moonvane/issues/1120)).
 
-- **DO2.** Show my work from Azure DevOps
+- ✓ **DO2.** Show my work from Azure DevOps
   ([#1121](https://github.com/snuffish-labs/moonvane/issues/1121)).
 
 - **DO3.** Show the sprint as a list, with a team picker
@@ -1225,7 +1225,7 @@ PL10 and PL11 (the data behind it). PL7 comes after those, and PL12 last.
 - **PL7.** Start the next step on your own pull request from the list
   ([#1150](https://github.com/snuffish-labs/moonvane/issues/1150)).
 
-- **PL8.** Remember which files of a pull request you have viewed
+- ✓ **PL8.** Remember which files of a pull request you have viewed
   ([#1151](https://github.com/snuffish-labs/moonvane/issues/1151)).
 
 - **PL9.** Say what is going on when the pull requests aren't there

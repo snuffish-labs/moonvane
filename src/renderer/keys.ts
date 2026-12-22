@@ -16,7 +16,7 @@ export interface ShortcutGroup {
 }
 
 /** A view's scope, which the `?` sheet opens on; After Space is a tab of its own that no view opens on. */
-export type ShortcutScope = "Everywhere" | "Needs you" | "Session" | "Screen and changes" | "PR review";
+export type ShortcutScope = "Everywhere" | "Needs you" | "Session" | "Screen" | "PR review" | "DevOps";
 
 /** A session key from vc's view, as `sessionShortcuts()` gives it. */
 export interface SessionKey extends Shortcut {
@@ -96,6 +96,7 @@ export function shortcutGroups(mac: boolean, session: readonly SessionKey[], key
         { keys: startsHereKey(mac), name: "Start a session in the shown session's folder" },
         { keys: modKey(mac, "0"), name: "Show Needs you" },
         { keys: modKey(mac, "P", true), name: "Show pull requests" },
+        { keys: modKey(mac, "D", true), name: "Show your work in DevOps" },
         { keys: modKey(mac, "J"), name: "Go to the next card that waits" },
         { keys: mac ? "⌥⌘J" : "CtrlAltJ", name: "Go to the next card that waits, from any app" },
         { keys: modKey(mac, "Y"), name: "Show History" },
@@ -108,7 +109,7 @@ export function shortcutGroups(mac: boolean, session: readonly SessionKey[], key
         },
         { keys: "⇧F10 / Menu", name: "Open the right-click menu for the focused row" },
         { keys: "Esc", name: "Leave the text field" },
-        { keys: "J / K", name: "Move through the list: the sidebar, History, pull requests" },
+        { keys: "J / K", name: "Move through the list: the sidebar, History, pull requests, DevOps" },
         { keys: "gg / G", name: "Go to the list's first or last row" },
         { keys: "L / H", name: "Step into a workspace's sessions in the sidebar, or back out" },
         { keys: "V / S / T", name: "Place the sidebar's session beside, below or as a tab of the shown one" },
@@ -153,7 +154,7 @@ export function shortcutGroups(mac: boolean, session: readonly SessionKey[], key
       ],
     },
     {
-      title: "Screen and changes",
+      title: "Screen",
       rows: [
         ...of(SCREEN_GROUPS),
         { keys: "V", name: "Mark the file viewed" },
@@ -226,6 +227,13 @@ export function shortcutGroups(mac: boolean, session: readonly SessionKey[], key
       ],
     },
     {
+      title: "DevOps",
+      rows: [
+        { keys: "↵", name: "Open the work item in Azure DevOps" },
+        { keys: modKey(mac, "R"), name: "Read your work from Azure DevOps again" },
+      ],
+    },
+    {
       title: "After Space",
       rows: [
         ...leaderGroups(mac, true, true, true).flatMap((g) =>
@@ -271,6 +279,7 @@ export function leaderGroups(mac: boolean, session: boolean, panes: boolean, rev
         row("n", "Needs you", modKey(mac, "0")),
         row("j", "Next card that waits", modKey(mac, "J")),
         row("p", "Pull requests", modKey(mac, "P", true)),
+        row("d", "DevOps", modKey(mac, "D", true)),
         row("y", "History", modKey(mac, "Y")),
         row("o", "Home", modKey(mac, "N", true)),
         row("1–9", "Workspace 1 to 9", modKey(mac, "1–9")),
