@@ -352,6 +352,8 @@ export class SessionClient {
   }
 
   send(msg: SessionOutboundMsg): void {
+    // The view shows an error until the user does something else.
+    if (this.snap.state.error) this.patchState({ error: null });
     if (this.ready && this.socket?.readyState === SOCKET_OPEN) {
       this.socket.send(JSON.stringify(msg));
       return;
@@ -368,6 +370,7 @@ export class SessionClient {
     if (this.running) {
       this.snap = {
         ...this.snap,
+        state: { ...this.snap.state, error: null },
         queue: [...this.snap.queue, { id: newLocalId("q"), text, images }],
       };
       this.emit();

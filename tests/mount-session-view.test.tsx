@@ -125,6 +125,17 @@ describe("the mounted session view's message box", () => {
     expect(box().value).toBe("");
   });
 
+  it("says why the session refused a request, until the next one", async () => {
+    const { hub } = await mount({ shell: vi.fn() });
+    act(() => hub.setBusy(true));
+    send("! ls");
+    expect(screen.getByRole("alert").textContent).toMatch(/^Wait for Claude to finish/);
+    act(() => hub.setBusy(false));
+    expect(screen.getByRole("alert")).toBeTruthy();
+    send("Never mind");
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
   it("sends nothing for a bare `!`, and keeps it in the box", async () => {
     const { sent } = await mount();
     send("!  ");

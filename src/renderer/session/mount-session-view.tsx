@@ -234,6 +234,11 @@ function MountedSession({
                   {attachError}
                 </p>
               )}
+              {snap.state.error && (
+                <p className="kd-stage-alert" role="alert">
+                  {snap.state.error}
+                </p>
+              )}
               {chat({
                 inlineSurfaces: (
                   <InlineSurfaceList
