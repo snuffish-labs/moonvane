@@ -28,6 +28,10 @@ export const STOPPED_CODE = "error_during_execution";
 /** Code for an is_error result that the SDK reports as subtype success (e.g. a rejected token). */
 export const FAILED_CODE = "error_result";
 
+/** What Claude Code says when it can't sign in: the session's error, not the turn's. */
+export const TOKEN_REJECTED =
+  /Not logged in|Login expired|Please run \/login|Failed to authenticate|OAuth access token is invalid|OAuth token (revoked|has (been revoked|expired))/i;
+
 /**
  * The translator ends a `success` or `error_max_turns` result with RUN_FINISHED, but the SDK also
  * reports failures under those subtypes with `is_error`. Turn those into a result the translator

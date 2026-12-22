@@ -972,7 +972,7 @@ Two sides* ([decision 0046](../decisions/0046-chat-in-two-sides.md)); tracking i
 - **CT8.** Older turns fold, and coming back lands on the newest
   ([#944](https://github.com/snuffish-labs/moonvane/issues/944)).
 
-- **CT9.** An error and a stop show in the turn they ended
+- ✓ **CT9.** An error and a stop show in the turn they ended
   ([#945](https://github.com/snuffish-labs/moonvane/issues/945)).
 
 - ✓ **CT10.** The empty session as a sky

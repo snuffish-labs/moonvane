@@ -329,6 +329,7 @@ function createSessionAgent(
         if (sessionId) keepId(sessionId);
       }),
       onChunk: whileCurrent((chunk) => hub.onAgentChunk(chunk)),
+      onAnswered: whileCurrent(() => hub.onAnswered()),
       onSessionId: whileCurrent(keepId),
       onAuthFailed: whileCurrent((err) => {
         hub.setAuth("failed", err.message);

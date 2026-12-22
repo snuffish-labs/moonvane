@@ -122,10 +122,8 @@
   font-size: var(--text-base);
   line-height: var(--leading-sm);
 }
-.kd-turn-state > :is(svg, .kd-tool-x) {
+.kd-turn-state > svg {
   flex: none;
-  width: var(--ring-lg);
-  text-align: center;
 }
 .kd-turn-state-text {
   display: flex;
