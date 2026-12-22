@@ -489,6 +489,8 @@ export type PullsBridge = {
   reply(pull: Pick<Pull, "organization" | "repositoryId" | "id">, reply: PostReply): Promise<void>;
   /** The comment threads people wrote on a pull request in the inbox (slice 3, T1); rejects with why. */
   threads(pull: Pick<Pull, "organization" | "repositoryId" | "id">): Promise<PullThread[]>;
+  /** The picture an `avatar` in the inbox or a thread names, as a data URL; rejects when Azure DevOps gives none. */
+  avatar(avatar: string): Promise<string>;
   /** The pushes to a pull request in the inbox, oldest first, with the one you reviewed marked (IT1). */
   iterations(pull: Pick<Pull, "organization" | "repositoryId" | "id">): Promise<PullIteration[]>;
   /**

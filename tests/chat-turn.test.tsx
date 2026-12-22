@@ -84,6 +84,32 @@ describe("turnParts", () => {
     });
   });
 
+  it("shows what you answered to a question where Claude asked it, once you have", () => {
+    const questions = [{ question: 'Keep "old" ones?' }, { question: "Which?" }];
+    const ask = call("q", "AskUserQuestion", { questions });
+    const answered = (content: string, state: "complete" | "error" = "complete") => {
+      const result: MessagePart = { type: "tool-result", toolCallId: "q", content, state };
+      return turnParts([claude("a", [said("Two things."), ask, result, said("Done.")])]).shown[1];
+    };
+    const row = (...answers: string[]) => ({ kind: "answers", key: "a:1", answers });
+    const start = 'Your questions have been answered: "Keep "old" ones?"="Leave them"';
+    const end = ". You can now continue with these answers in mind.";
+    expect(answered(`${start}, "Which?"="The "new", then the rest"${end}`)).toEqual(
+      row("Leave them", 'The "new", then the rest'),
+    );
+    expect(answered(`${start}, "Which?"="A, B" selected preview:\n<b>"x"</b>${end}`)).toEqual(
+      row("Leave them", "A, B"),
+    );
+    const own =
+      'The user answered: "Keep "old" ones?"="Mine" notes: none, "Which?"="A, B". Read the answers carefully — they';
+    expect(answered(own)).toEqual(row("Mine", "A, B"));
+    // A long result is cut in its middle.
+    expect(answered(`${start}, "Which?"="A long ans\n…\nnd its end"${end}`)).toEqual(row("Leave them", "A long ans…"));
+    // Dismissed, or in words MoonVane doesn't know: no row rather than a wrong one.
+    expect(answered("The user did not answer.", "error")).toMatchObject({ kind: "text" });
+    expect(answered('Answers: "Which?"="A')).toMatchObject({ kind: "text" });
+  });
+
   it.each([
     ["of several lines", [said("One.\n\nTwo."), read("x"), said("Done.")]],
     ["that is long", [said("x".repeat(201)), read("x"), said("Done.")]],
@@ -373,6 +399,16 @@ describe("ClaudeTurn", () => {
       ["add", "+new\n"],
       [null, " same\n"],
     ]);
+  });
+
+  it("says what you answered between Claude's words", () => {
+    const ask = call("q", "AskUserQuestion", { questions: [{ question: "Which?" }] });
+    const content =
+      'Your questions have been answered: "Which?"="This". You can now continue with these answers in mind.';
+    const result: MessagePart = { type: "tool-result", toolCallId: "q", content, state: "complete" };
+    const message = claude("m", [said("One thing."), ask, result, said("Thanks.")]);
+    const { container } = render(<ClaudeTurn messages={[message]} results={new Map()} live={false} result={null} />);
+    expect(container.textContent).toContain("One thing.✓You answered ThisThanks.");
   });
 
   it("leaves out the paragraph the result line shows", () => {

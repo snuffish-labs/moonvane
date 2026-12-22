@@ -151,6 +151,7 @@ describe("servePulls IPC handlers", () => {
       diff: vi.fn(async () => []),
       lines: vi.fn(async () => ["line 1"]),
       threads: vi.fn(async () => []),
+      avatar: vi.fn(async () => "data:image/png;base64,AA=="),
       fixState: vi.fn(async () => ({ branch: "feat/x", ahead: 0, behind: 0, dirty: false })),
       push: vi.fn(async () => ({ pushed: true })),
       reReview: vi.fn(async () => {}),
@@ -273,6 +274,12 @@ describe("servePulls IPC handlers", () => {
     expect(() => h.knownFolders.check(h.checkoutDir, h.root)).toThrow();
     expect(await h.invoke("pulls:fix", VALID_PULL_KEY)).toBe(h.checkoutDir);
     expect(h.knownFolders.check(h.checkoutDir, h.root)).toBe(h.checkoutDir);
+
+    // An avatar is only ever a name in Azure DevOps, never an address or a path.
+    expect(await h.invoke("pulls:avatar", "contoso/aad.QW5h")).toBe("data:image/png;base64,AA==");
+    expect(h.devOps.avatar).toHaveBeenCalledWith({ organization: "contoso", descriptor: "aad.QW5h" });
+    for (const bad of [42, "contoso", "contoso/..", "contoso/../x", "https://elsewhere.example/a.png"])
+      expect(() => h.invoke("pulls:avatar", bad)).toThrow(/named by its organization and descriptor/);
 
     // Remaining pull-key operations forward cleanly.
     await h.invoke("pulls:threads", VALID_PULL_KEY);

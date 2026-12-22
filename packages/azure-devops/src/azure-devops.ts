@@ -8,6 +8,7 @@ import { blobLines, cacheRepo, withGenerated } from "@moonvane/core/diff";
 import { askHost, type Host, type HostProcess } from "@moonvane/core/host-ask";
 import { type ReadOnlyRequest, readOnlyReplyOf } from "@moonvane/core/read-only";
 import { authHeader, type DevOpsSignIn, type signInFile, whoAmI } from "./account.js";
+import { avatarPicture, type avatarRefOf } from "./avatar.js";
 import {
   addedComments,
   allSeen,
@@ -97,6 +98,10 @@ export class AzureDevOps {
   private lastSync: DevOpsSyncNote | null = null;
   /** Your Azure DevOps identity, as the sync now running asked with; null once signed out. */
   private me: string | null = null;
+  /** The last sync's Authorization header, for pictures: the Azure CLI takes a second to make one, too long for each. */
+  private syncAuth: string | null = null;
+  /** People's pictures by organization and descriptor while MoonVane runs; one that failed is asked again after a sync. */
+  private readonly avatars = new Map<string, Promise<string>>();
   /** Counts sign-ins and sign-outs: a sync grouped across one belongs to the account before it (issue 570). */
   private turn = 0;
   private inbox: Held = { state: "signed-out" };
@@ -220,6 +225,8 @@ export class AzureDevOps {
     this.sync.stop();
     this.lastSync = null;
     this.me = null;
+    this.syncAuth = null;
+    this.avatars.clear();
     this.fresh = [];
     this.workThrough = new Map();
     this.nextSteps.clear();
@@ -301,6 +308,24 @@ export class AzureDevOps {
   async threads(key: PullKey) {
     const { pull, auth } = await this.signed(key);
     return pullThreads(pull, auth, this.deps.fetch);
+  }
+
+  /** A person's picture as a data URL, in an organization the inbox has a pull request from; why it failed is logged. */
+  async avatar(ref: ReturnType<typeof avatarRefOf>): Promise<string> {
+    const { inbox, syncAuth } = this;
+    if (!syncAuth || inbox.state !== "synced" || !inbox.pulls.some((p) => p.organization === ref.organization))
+      throw new Error("No pull request in the inbox is from that person's organization");
+    const at = `${ref.organization}/${ref.descriptor}`;
+    const known = this.avatars.get(at);
+    if (known !== undefined) return known;
+    const read = avatarPicture(ref, syncAuth, this.deps.fetch);
+    this.avatars.set(at, read);
+    read.catch((err: unknown) =>
+      this.deps.log.warn(
+        `azure devops: couldn't read a person's picture in ${ref.organization}: ${err instanceof Error ? err.message : String(err)}`,
+      ),
+    );
+    return read;
   }
 
   async iterations(key: PullKey) {
@@ -693,9 +718,11 @@ export class AzureDevOps {
 
   /** Each sync's request, asked afresh: a CLI token lasts about an hour, and organizations come and go. */
   private async request() {
+    const turn = this.turn;
     const auth = await this.auth();
     const { id, organizations } = await whoAmI(auth, this.deps.fetch);
     this.me = id;
+    if (this.turn === turn) this.syncAuth = auth;
     return { type: "sync" as const, auth, organizations };
   }
 
@@ -706,6 +733,7 @@ export class AzureDevOps {
     log.info(`azure devops: ${result.pulls.length} open pull requests`);
     for (const f of result.failures) log.warn(`azure devops: ${f.organization}: ${f.error}`);
     if (!this.me) return;
+    for (const [at, read] of this.avatars) read.catch(() => this.avatars.delete(at));
     // Signed out or in again while this was grouped: the answer was the account before's, and goes.
     const turn = this.turn;
     const keep = (next: Held) => {

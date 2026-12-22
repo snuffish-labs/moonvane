@@ -381,7 +381,7 @@ function fromHost(all: Sessions, id: string, msg: HostMsg): void {
   if (msg.type === "feed") void answerPullChecks(all, id, msg.ask);
   // The popover reads the same file, so a failure here shows there.
   if (msg.type === "spent") spend.add(msg.usd, Date.now()).catch((err: unknown) => log.error("adding spend", err));
-  if (msg.type === "session") void needsYou.sessionLearned(id, msg.id);
+  if (msg.type === "session" && msg.id !== null) void needsYou.sessionLearned(id, msg.id);
   if (msg.type === "session" || msg.type === "spent") {
     const claude = all.claudeSession(id);
     if (claude) {

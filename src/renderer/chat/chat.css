@@ -220,6 +220,13 @@
   inset: var(--space-8);
   display: flex;
   flex-direction: column;
+  /* ui-sdk's web.css sizes, centres and pads every dialog; without these its 28rem width would win over the inset. */
+  gap: 0;
+  width: auto;
+  height: auto;
+  max-height: none;
+  margin: 0;
+  padding: 0;
   border: var(--rule) solid var(--line-pop);
   border-radius: var(--radius-2);
   background: var(--surface-raised);
@@ -363,7 +370,9 @@
   width: fit-content;
   max-width: calc(100vw - 2 * var(--space-8));
   height: fit-content;
+  gap: 0;
   margin: auto;
+  padding: 0;
   border: var(--rule) solid var(--line-pop);
   border-radius: var(--radius-2);
   background: var(--surface-raised);

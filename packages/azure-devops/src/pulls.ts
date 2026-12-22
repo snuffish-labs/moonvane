@@ -3,6 +3,7 @@
 // filters each project's open ones here: its own reviewer filter matches only you by name, never a team of yours.
 
 import { isObject } from "@moonvane/core/json-file";
+import { avatarOf } from "./avatar.js";
 import { getJson, type Json } from "./get.js";
 import type {
   Checks,
@@ -31,11 +32,12 @@ async function list(url: string, auth: string, get: typeof fetch): Promise<Json[
   return data.value.filter(isObject);
 }
 
-function reviewerOf(r: Json): Reviewer {
+function reviewerOf(organization: string, r: Json): Reviewer {
   const vote = VOTES.find((v) => v === r.vote) ?? 0;
   return {
     id: text(r.id, "a reviewer"),
     name: text(r.displayName, "a reviewer"),
+    ...avatarOf(organization, r),
     vote,
     required: r.isRequired === true,
   };
@@ -151,14 +153,18 @@ export function pullOf(organization: string, p: Json): Omit<Pull, "checks" | "st
     repositoryId: segment(repo.id, "a repository id"),
     id: p.pullRequestId,
     title: text(p.title, "a title"),
-    author: { id: text(author.id, "an author"), name: text(author.displayName, "an author") },
+    author: {
+      id: text(author.id, "an author"),
+      name: text(author.displayName, "an author"),
+      ...avatarOf(organization, author),
+    },
     created: text(p.creationDate, "a date"),
     draft: p.isDraft === true,
     source: branch(p.sourceRefName),
     target: branch(p.targetRefName),
     // A pull request Azure DevOps hasn't merge-checked yet has no commit here.
     head: commitOf(head.commitId),
-    reviewers: Array.isArray(p.reviewers) ? p.reviewers.filter(isObject).map(reviewerOf) : [],
+    reviewers: Array.isArray(p.reviewers) ? p.reviewers.filter(isObject).map((r) => reviewerOf(organization, r)) : [],
     url: `https://dev.azure.com/${at(organization)}/${at(projectName)}/_git/${at(repoName)}/pullrequest/${p.pullRequestId}`,
   };
 }

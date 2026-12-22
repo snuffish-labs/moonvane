@@ -37,6 +37,7 @@ import type { RulerNote } from "../review/ruler-marks.js";
 import { stepTabs } from "../tabs.js";
 import { ageOf } from "../window/sessions.js";
 import { AskClaude, useAskTurns } from "./AskClaude.js";
+import { Avatar } from "./Avatar.js";
 import { Chapters, LensSwitch, useChapters } from "./Chapters.js";
 import { ContextRail, useChecks, useRail } from "./ContextRail.js";
 import type { Reviewing } from "./count.js";
@@ -162,11 +163,7 @@ function ThreadSheet(props: {
   return (
     <section className="kd-pull-sheet kd-pull-thread-sheet" aria-label="Threads on lines">
       <header className="kd-pull-sheet-head">
-        {first && (
-          <span className="kd-pulls-avatar" aria-hidden="true">
-            {initials(first.author)}
-          </span>
-        )}
+        {first && <Avatar name={first.author} avatar={first.avatar} />}
         {first && <b>{first.author}</b>}
         <span className="kd-pull-said-when">{t.line ? `line ${t.line}` : nameOf(t.path ?? "")}</span>
         <button type="button" className="kd-pull-sheet-count" aria-expanded={open} onClick={() => setOpen(!open)}>
@@ -215,9 +212,7 @@ function Thread({
       {thread.comments.map((c, i) => (
         <article key={c.id} className="kd-pull-said">
           <header className="kd-pull-said-head">
-            <span className="kd-pulls-avatar" aria-hidden="true">
-              {initials(c.author)}
-            </span>
+            <Avatar name={c.author} avatar={c.avatar} />
             <b>{c.author}</b>
             <span className="kd-pull-said-when">
               in DevOps · {c.published ? ageOf(Math.max(0, now - Date.parse(c.published))) : "—"}
@@ -776,9 +771,7 @@ export function PullReview({
             <span className="kd-pull-id">!{pull.id}</span>
             <h2 className="kd-pull-title">{pull.title}</h2>
             <span className="kd-pull-author">
-              <span className="kd-pulls-avatar" aria-hidden="true">
-                {initials(pull.author.name)}
-              </span>
+              <Avatar name={pull.author.name} avatar={pull.author.avatar} />
               {pull.author.name}
             </span>
             <LensSwitch chapters={chapters !== null && tab === "files"} lens={lens} onLens={lensOf.setLens} />
@@ -1330,15 +1323,6 @@ function keysFor(chapters: boolean, lens: "files" | "chapters", focus: FocusOn, 
   };
   return [...keys[focus], ALL_KEYS];
 }
-
-/** "AL" for Anna Lind: the first letters of the first two words. */
-const initials = (name: string) =>
-  name
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((w) => w[0]?.toUpperCase())
-    .join("");
 
 /** Why Claude put each file where it is in its reading order, by path. */
 const whyOf = (pull: InboxPull) =>

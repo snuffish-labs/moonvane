@@ -47,7 +47,8 @@ export type SyncRequest = {
 /** A reviewer's vote, as Azure DevOps counts it. */
 export type Vote = 10 | 5 | 0 | -5 | -10;
 
-export type Reviewer = { id: string; name: string; vote: Vote; required: boolean };
+/** `avatar` names a person's picture for `pulls.avatar`, `organization/descriptor`; absent when Azure DevOps links none. */
+export type Reviewer = { id: string; name: string; avatar?: string; vote: Vote; required: boolean };
 
 /**
  * One branch policy that applies to a pull request, by the name Azure DevOps gives it, and where it stands. Two can
@@ -80,7 +81,7 @@ export type Pull = {
   repositoryId: string;
   id: number;
   title: string;
-  author: { id: string; name: string };
+  author: { id: string; name: string; avatar?: string };
   /** ISO time. */
   created: string;
   draft: boolean;

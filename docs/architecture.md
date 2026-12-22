@@ -172,6 +172,12 @@ same. When Claude Code goes on by itself, the last turn runs again and the time 
 session's turns get theirs from the times in Claude Code's transcript (`toUIMessages` in core's `history.ts`); one
 without times gets none.
 
+**Rewind.** Rewind to here cuts the chat to just before that message. The host finds the cut in Claude Code's transcript
+(`rewindPoint` in core's `history.ts`), ends the running Claude Code and starts another in its place, on a copy of the
+session up to the cut, or on a fresh one before the first message, and tells main which, so a restart goes on there. Model, effort, mode and the folder's trust answer
+carry over; open surfaces close and running subagents end. The whole conversation stays in History under the old
+session's id. Files that Claude changed stay as they are. A rewind that can't happen says why in the chat.
+
 ### The session port
 
 The page talks to a session over a `MessageChannelMain` port, not a socket. The page asks with `moonvane.connect(id)`;
@@ -444,6 +450,12 @@ each blob it lacks into a git repository in the profile (`pull-blobs`), checked 
 diffs the trees the same way a session's review is diffed. Teammates' threads and each push (iteration) come the same
 way; the push your vote was on comes from `pull-reviews.json`. The class refuses a pull request the inbox doesn't hold,
 and every operation without a sign-in. Draft comments stay in the page's `localStorage` until Post.
+
+**Avatars.** The inbox and the threads name each person's picture by organization and descriptor, taken from the link
+Azure DevOps sends; the address itself is dropped, so the sign-in only goes to `dev.azure.com`. The window asks for a
+picture by that name (`avatar.ts`) and gets a data URL. Main keeps the pictures in memory until the sign-in changes,
+reads them with the last sync's Authorization header, since the Azure CLI takes a second to make one, and logs one
+that fails and asks again after the next sync. The window shows the person's initials meanwhile.
 
 **Posting.** Post sends the comments as new threads or replies, then the thread states you set, then your vote, in
 that order, and stops at the first failure, answering how much went out so the window keeps only the rest as drafts.

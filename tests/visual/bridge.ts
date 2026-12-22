@@ -264,6 +264,7 @@ export function installBridge(data: BridgeData): void {
       diff: async () => data.pullDiffs ?? refused(),
       lines: async () => data.pullLines ?? [],
       threads: async () => data.threads ?? [],
+      avatar: refused,
       iterations: async () => data.iterations ?? [],
       definitions: async (_pull, name) => data.definitions?.[name] ?? refused(),
       pushRead: async () => data.pushRead ?? refused(),

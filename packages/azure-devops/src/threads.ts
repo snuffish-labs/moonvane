@@ -2,12 +2,14 @@
 // No Electron import: main passes `fetch` in.
 
 import { isObject } from "@moonvane/core/json-file";
+import { avatarOf } from "./avatar.js";
 import { getJson, type Json, latestIteration, type PullRef, pullUrl } from "./get.js";
 
 /** Azure DevOps's thread states, in its own words. */
 export type ThreadStatus = "active" | "pending" | "fixed" | "wontFix" | "closed" | "byDesign" | "unknown";
 
-export type ThreadComment = { id: number; author: string; text: string; published: string };
+/** `avatar` names the author's picture, as a pull request's author's does. */
+export type ThreadComment = { id: number; author: string; avatar?: string; text: string; published: string };
 
 /** One thread: on a file's line (the new side unless it is on removed lines), on a file, or on the whole PR. */
 export type PullThread = {
@@ -30,12 +32,13 @@ const STATUSES = new Set<string>(["active", "pending", "fixed", "wontFix", "clos
 const lineOf = (v: unknown) => (isObject(v) && typeof v.line === "number" && v.line > 0 ? v.line : null);
 
 /** A person's comment; system notes ("Anna voted 10") and deleted comments are left out. */
-function commentOf(c: Json): ThreadComment | null {
+function commentOf(organization: string, c: Json): ThreadComment | null {
   if (c.commentType !== "text" || c.isDeleted === true || typeof c.content !== "string" || typeof c.id !== "number")
     return null;
-  const author = isObject(c.author) && typeof c.author.displayName === "string" ? c.author.displayName : "Someone";
+  const by = isObject(c.author) ? c.author : {};
+  const author = typeof by.displayName === "string" ? by.displayName : "Someone";
   const published = typeof c.publishedDate === "string" ? c.publishedDate : "";
-  return { id: c.id, author, text: c.content, published };
+  return { id: c.id, author, ...avatarOf(organization, by), text: c.content, published };
 }
 
 /** The push a thread was written on: the later of the two its context compares. */
@@ -51,10 +54,10 @@ function fromOf(context: Json | null, right: number | null): { from?: number } {
   return right !== null && from !== null && from < right ? { from } : {};
 }
 
-function threadOf(t: Json): PullThread | null {
+function threadOf(organization: string, t: Json): PullThread | null {
   if (t.isDeleted === true || typeof t.id !== "number") return null;
   const comments = (Array.isArray(t.comments) ? t.comments.filter(isObject) : [])
-    .map(commentOf)
+    .map((c) => commentOf(organization, c))
     .filter((c) => c !== null);
   if (comments.length === 0) return null;
   const status = typeof t.status === "string" && STATUSES.has(t.status) ? (t.status as ThreadStatus) : "unknown";
@@ -86,5 +89,7 @@ export async function pullThreads(ref: PullRef, auth: string, fetcher: typeof fe
     auth,
     fetcher,
   );
-  return (Array.isArray(data.value) ? data.value.filter(isObject) : []).map(threadOf).filter((t) => t !== null);
+  return (Array.isArray(data.value) ? data.value.filter(isObject) : [])
+    .map((t) => threadOf(ref.organization, t))
+    .filter((t) => t !== null);
 }

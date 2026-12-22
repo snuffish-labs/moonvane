@@ -186,6 +186,12 @@ export class SurfaceBroker {
     }
   }
 
+  /** Drops what closed surfaces showed and what the user answered: a rewound conversation never had them. */
+  forget(): void {
+    this.history.clear();
+    this.lastReplies.clear();
+  }
+
   /** The surface `id` revises (`prevKey`), the `$data` it showed, and the user's last reply to it. */
   private previousOf(
     prevKey: string,
