@@ -98,7 +98,7 @@ function extractToolUseId(extra: unknown): string | undefined {
 export function createSurfaceFeature(broker: SurfaceBroker, opts: SurfaceFeatureOptions = {}): Feature {
   const openTool = tool(
     "surface_open",
-    "Open or update a native MoonVane DSL surface. Set wait=true to pause until the user replies, or omit wait to let confidence gating decide.",
+    "Open or update a native MoonVane DSL surface beside the chat. Use it by default, with wait=false, when your answer to the user can be shown: a list of things with fields, a comparison, a flow, numbers, status or a mockup. A subagent reports to the agent that started it, so it opens one only when told to. Set wait=true to pause until the user replies, or omit wait to let confidence gating decide.",
     {
       dsl: z.string().describe('Complete `surface "<id>" ... { ... }` DSL block'),
       data: z.record(z.string(), z.unknown()).optional().describe("Initial $data JSON object"),
@@ -147,6 +147,8 @@ export function createSurfaceFeature(broker: SurfaceBroker, opts: SurfaceFeature
     name: SURFACE_SERVER_NAME,
     version: "0.1.0",
     tools: [openTool, patchTool, closeTool],
+    // Behind tool search, Claude would have to look the tools up first, and answers in Markdown instead.
+    alwaysLoad: true,
   });
 
   const prompt = opts.extraPrompt ? `${SURFACE_PROMPT}\n\n${opts.extraPrompt}` : SURFACE_PROMPT;

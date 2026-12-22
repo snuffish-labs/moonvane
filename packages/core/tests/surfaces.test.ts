@@ -559,7 +559,7 @@ describe("SurfaceController & SurfaceFeature", () => {
     const { parseAndValidateSurface, parsePatch } = await import("@moonvane/dsl");
     const { SURFACE_PROMPT_EXAMPLES } = await import("../src/surfaces/prompt.js");
 
-    for (const key of ["decision", "dashboard", "mockup"] as const) {
+    for (const key of ["answer", "decision", "dashboard", "mockup"] as const) {
       const res = parseAndValidateSurface(SURFACE_PROMPT_EXAMPLES[key]);
       expect(res.diagnostics, `example ${key}`).toEqual([]);
       expect(res.surface, `example ${key}`).not.toBeNull();
@@ -663,12 +663,12 @@ describe("SurfaceController & SurfaceFeature", () => {
   });
 });
 
-/** Calls a feature's tools the way Claude Code does: JSON-RPC to its in-process MCP server. */
-async function connectTools(broker: SurfaceBroker, opts: Parameters<typeof createSurfaceFeature>[1] = {}) {
+/** Asks a feature's tools the way Claude Code does: JSON-RPC to its in-process MCP server. */
+async function connectServer<Result>(broker: SurfaceBroker, opts: Parameters<typeof createSurfaceFeature>[1] = {}) {
   const server = createSurfaceFeature(broker, opts).mcpServers[SURFACE_SERVER_NAME];
   if (!server) throw new Error("the feature has no surface server");
-  type Reply = { id: number; result: { content: [{ text: string }]; isError?: boolean } };
-  const pending = new Map<number, (result: Reply["result"]) => void>();
+  type Reply = { id: number; result: Result };
+  const pending = new Map<number, (result: Result) => void>();
   const transport = {
     onmessage: undefined as ((message: object) => void) | undefined,
     start: async () => undefined,
@@ -680,16 +680,22 @@ async function connectTools(broker: SurfaceBroker, opts: Parameters<typeof creat
   };
   await server.instance.connect(transport);
   let id = 0;
-  return async (name: string, args: Record<string, unknown>, meta?: Record<string, unknown>) => {
+  return (method: string, params: Record<string, unknown>) => {
     id += 1;
-    const answer = new Promise<Reply["result"]>((resolve) => pending.set(id, resolve));
-    transport.onmessage?.({
-      jsonrpc: "2.0",
-      id,
-      method: "tools/call",
-      params: { name, arguments: args, ...(meta ? { _meta: meta } : {}) },
+    const answer = new Promise<Result>((resolve) => pending.set(id, resolve));
+    transport.onmessage?.({ jsonrpc: "2.0", id, method, params });
+    return answer;
+  };
+}
+
+async function connectTools(broker: SurfaceBroker, opts: Parameters<typeof createSurfaceFeature>[1] = {}) {
+  const request = await connectServer<{ content: [{ text: string }]; isError?: boolean }>(broker, opts);
+  return async (name: string, args: Record<string, unknown>, meta?: Record<string, unknown>) => {
+    const { content, isError } = await request("tools/call", {
+      name,
+      arguments: args,
+      ...(meta ? { _meta: meta } : {}),
     });
-    const { content, isError } = await answer;
     return { text: content[0].text, isError: isError ?? false };
   };
 }
@@ -697,6 +703,17 @@ async function connectTools(broker: SurfaceBroker, opts: Parameters<typeof creat
 describe("surface tools", () => {
   const ASK = 'surface "ask" title="Ask" wait=true { button "Go" on-click=emit("go") }';
   const waiting = (broker: SurfaceBroker) => vi.waitFor(() => expect(broker.waitingSurfaces()).toHaveLength(1));
+
+  it("keeps every surface tool in Claude's view, not behind tool search", async () => {
+    type Listed = { tools: { name: string; _meta?: Record<string, unknown> }[] };
+    const request = await connectServer<Listed>(new SurfaceBroker({ onChunk: () => undefined }));
+    const { tools } = await request("tools/list", {});
+    expect(tools.map((t) => [t.name, t._meta?.["anthropic/alwaysLoad"]])).toEqual([
+      ["surface_open", true],
+      ["surface_patch", true],
+      ["surface_close", true],
+    ]);
+  });
 
   it("tells Claude why the DSL is invalid, with a repair hint", async () => {
     const call = await connectTools(new SurfaceBroker({ onChunk: () => undefined }));
