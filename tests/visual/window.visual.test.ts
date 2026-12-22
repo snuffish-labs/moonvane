@@ -643,6 +643,7 @@ describe("the session of your own pull request", () => {
           { ...base, id: "2", own: about },
           { ...base, id: "3", own: over, ended: "completed", unpushed: { commits: 2, files: 0 } },
         ],
+        own: { ...base, id: "2", own: about },
         waiting: [],
         inbox: { state: "synced", at: new Date(now).toISOString(), pulls: [yours], failures: [], error: null },
         comments: [
@@ -662,7 +663,29 @@ describe("the session of your own pull request", () => {
       await row("!1490").getByText("Completed · 2 commits not pushed").waitFor();
       await row("!1507").click();
       const author = page.getByRole("region", { name: "Your PR !1507" });
-      await author.getByText("Could support roles see this?").waitFor();
+      const current = author.locator('[aria-current="true"]');
+      await current.getByText("Could support roles see this?").waitFor();
+      // Picked again after you moved on, it is back on the comment.
+      await author.focus();
+      await page.keyboard.press("k");
+      await current.getByText("Amount gets clipped at 1280px.").waitFor();
+      await row("!1507").click();
+      await current.getByText("Could support roles see this?").waitFor();
+      // A review you left for the chat comes back as it was, not the author view.
+      await page.locator(".kd-sidebar-entry", { hasText: "Pull requests" }).click();
+      await page.getByRole("button", { name: /^Start review/ }).click();
+      const review = page.getByRole("region", { name: "Review !1507", exact: true });
+      await review.waitFor();
+      await review.focus();
+      await page.keyboard.press("ControlOrMeta+l");
+      await page.keyboard.type("And on a phone");
+      await page.locator(".kd-crumb-back").click();
+      await review.waitFor({ state: "hidden" });
+      await row("!1507").click();
+      await review.waitFor();
+      expect(await review.getByRole("textbox", { name: "Ask Claude about this PR" }).inputValue()).toBe(
+        "And on a phone",
+      );
       await row("!1490").click();
       await page.getByRole("button", { name: "Pull request", exact: true }).click();
       await page.getByText(/^Its session: 2 commits not pushed/).waitFor();

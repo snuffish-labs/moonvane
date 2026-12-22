@@ -309,12 +309,13 @@ describe("pushing the fixes (plan M6, YP4)", () => {
     const tree = await checkoutFix(root, pull(null), "Bearer t", bare);
     expect(await unpushed(root, pull(null))).toEqual({ commits: 0, files: 0 });
     commitIn(tree, "a.txt", "pin amount\n");
-    writeFileSync(join(tree, "new.txt"), "not committed\n");
-    expect(await unpushed(root, pull(null))).toEqual({ commits: 1, files: 1 });
+    mkdirSync(join(tree, "new"));
+    for (const name of ["a.txt", "b.txt"]) writeFileSync(join(tree, "new", name), "not committed\n");
+    expect(await unpushed(root, pull(null))).toEqual({ commits: 1, files: 2 });
     // Nothing fetches between the push and the end.
     await pushFix(root, pull(null), "Bearer t", bare);
     rmSync(bare, { recursive: true });
-    expect(await unpushed(root, pull(null))).toEqual({ commits: 0, files: 1 });
+    expect(await unpushed(root, pull(null))).toEqual({ commits: 0, files: 2 });
   });
 
   it("refuses to push when the branch moved on Azure DevOps, and pushes once the new commits are brought in", async () => {
