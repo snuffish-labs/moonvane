@@ -45,7 +45,8 @@
   max-width: 58%;
   margin: 0;
   padding-top: 28%;
-  font: 600 var(--text-2xl) / var(--leading-2xl) var(--font-ui);
+  font: 700 var(--text-lead) / var(--leading-lead) var(--font-ui);
+  letter-spacing: -0.01em;
   overflow-wrap: anywhere;
 }
 /* The folder's name breaks only when it is longer than a line of its own. */

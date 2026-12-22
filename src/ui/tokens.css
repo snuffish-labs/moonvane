@@ -137,7 +137,7 @@
   --text-lg: 1.03125rem; /* 16.5 */
   --text-xl: 1.15625rem; /* 18.5 */
   --text-2xl: 1.3125rem; /* 21 */
-  --text-lead: 1.5rem; /* 24, a finished turn's result line */
+  --text-lead: 1.5rem; /* 24, a finished turn's result line, and an empty session's question */
   --text-3xl: 1.75rem; /* 28, the home composer's question, and the result line in a wide chat */
   --leading-xs: 1.4;
   --leading-sm: 1.4;

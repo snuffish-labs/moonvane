@@ -899,6 +899,13 @@ describe("an empty session (CT10)", () => {
       else await expect.poll(() => box.evaluate((el) => el === el.ownerDocument.activeElement)).toBe(true);
       const column = page.locator(".kd-column");
       expect(await column.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(false);
+      // Typing in a sky taller than its pane leaves it where the reader has scrolled it.
+      await box.evaluate((el) => el.scrollIntoView({ block: "start" }));
+      const scrolled = await column.evaluate((el) => el.scrollTop);
+      await box.fill("Hi");
+      expect(await column.evaluate((el) => el.scrollTop)).toBe(scrolled);
+      await box.fill("");
+      await column.evaluate((el) => el.scrollTo(0, 0));
       // The ground reaches the chat's foot, or stands under the rows once they scroll.
       const foot = await column.evaluate((el) => {
         const ground = el.querySelector(".kd-ground")?.getBoundingClientRect();

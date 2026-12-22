@@ -144,19 +144,22 @@ export function ChatLog(props: ChatLogProps) {
     const el = e.currentTarget;
     pinned.current = el.scrollHeight - el.scrollTop - el.clientHeight < PIN_SLACK;
   };
+  // An empty session scrolls as one, message box and all, so following the log's end would take the box out of view.
+  const follows = messages.length > 0 || working;
   // biome-ignore lint/correctness/useExhaustiveDependencies: new output or cards move the bottom.
   useEffect(() => {
-    if (pinned.current) end.current?.scrollIntoView({ block: "end" });
+    if (follows && pinned.current) end.current?.scrollIntoView({ block: "end" });
   }, [messages, props.cards, working]);
   // What stands under the log (a queued message, a growing message box) takes its height from the log's bottom.
   const log = useRef<HTMLDivElement>(null);
   useEffect(() => {
+    if (!follows) return;
     const resized = new ResizeObserver(() => {
       if (pinned.current) end.current?.scrollIntoView({ block: "end" });
     });
     if (log.current) resized.observe(log.current);
     return () => resized.disconnect();
-  }, []);
+  }, [follows]);
 
   const yours = (m: UIMessage) =>
     m.role === "user" ? (

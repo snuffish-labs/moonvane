@@ -2,7 +2,7 @@
 import type { UIMessage } from "@tanstack/ai";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import "./setup-ui-sdk.js";
 import { ChatColumn } from "../src/renderer/chat/ChatColumn.js";
 import type { EmptyActions } from "../src/renderer/chat/EmptySession.js";
@@ -92,6 +92,36 @@ describe("an empty session", () => {
     expect(box()).toBe(before);
     expect(document.activeElement).toBe(before);
     expect(box().value).toBe("And then");
+  });
+
+  it("leaves the scroll to the reader until the first message, then follows the log's end", () => {
+    const scrolled = vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(() => undefined);
+    const resizes = new Set<() => void>();
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(fn: () => void) {
+          resizes.add(fn);
+        }
+        observe() {}
+        disconnect() {}
+      },
+    );
+    onTestFinished(() => {
+      scrolled.mockRestore();
+      vi.unstubAllGlobals();
+    });
+    const resize = () => {
+      for (const fn of resizes) fn();
+    };
+    const { start } = empty();
+    fireEvent.change(box(), { target: { value: "Round the total" } });
+    resize();
+    expect(scrolled).not.toHaveBeenCalled();
+    start();
+    expect(scrolled).toHaveBeenCalledTimes(1);
+    resize();
+    expect(scrolled).toHaveBeenCalledTimes(2);
   });
 
   it("names the folder, its drawings hidden from screen readers", () => {
