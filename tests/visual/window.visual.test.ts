@@ -871,7 +871,7 @@ describe("a review session", () => {
     // The window's keys act once its first effects have run, which its row being drawn shows.
     await page.locator(".kd-sidebar .kd-session").first().waitFor();
     await page.keyboard.press("Meta+Shift+p");
-    await page.locator(".kd-pulls-row", { hasText: "!1482" }).click();
+    await page.locator(".kd-list-row", { hasText: "!1482" }).click();
     await page.keyboard.press("Enter");
     await page.getByRole("region", { name: "Review !1482" }).waitFor();
   };
@@ -892,10 +892,10 @@ describe("a review session", () => {
     expect(await page.locator(".kd-crumb-place").textContent()).toBe("Azure DevOps");
     expect(await page.locator(".kd-window-status").textContent()).toBe("Reviewing !1482 · 0 comments drafted");
     await page.keyboard.press("Escape");
-    const picked = page.locator(".kd-pulls-row[aria-pressed=true]");
+    const picked = page.locator(".kd-list-rows > [data-picked]");
     await picked.waitFor();
     expect(await picked.textContent()).toContain("!1482");
-    await page.waitForFunction(() => document.activeElement?.classList.contains("kd-pulls-row"));
+    await page.waitForFunction(() => document.activeElement?.classList.contains("kd-list-title"));
     await page.keyboard.press("Enter");
     await row(page).getByText("Reviewing · 1 of 2 files").waitFor();
     expect(await page.locator(".kd-sidebar .kd-session").count()).toBe(2);

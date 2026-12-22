@@ -28,6 +28,7 @@ export function scopeOf(
   if (selected === NEEDS_YOU) return "Needs you";
   if (selected === DEVOPS) return "DevOps";
   if (pull) return "PR review";
+  if (selected === PULLS) return "PRs";
   if (session === null) return "Everywhere";
   return reviewing ? "Screen" : "Session";
 }

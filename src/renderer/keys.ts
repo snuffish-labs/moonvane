@@ -11,12 +11,12 @@ export interface Shortcut {
 
 /** A tab of the shortcuts sheet: where its keys work. */
 export interface ShortcutGroup {
-  title: ShortcutScope | "After Space";
+  title: ShortcutScope | "Space";
   rows: Shortcut[];
 }
 
-/** A view's scope, which the `?` sheet opens on; After Space is a tab of its own that no view opens on. */
-export type ShortcutScope = "Everywhere" | "Needs you" | "Session" | "Screen" | "PR review" | "DevOps";
+/** A view's scope, which the `?` sheet opens on; Space is a tab of its own that no view opens on. */
+export type ShortcutScope = "Everywhere" | "Needs you" | "PRs" | "Session" | "Screen" | "PR review" | "DevOps";
 
 /** A session key from vc's view, as `sessionShortcuts()` gives it. */
 export interface SessionKey extends Shortcut {
@@ -134,6 +134,14 @@ export function shortcutGroups(mac: boolean, session: readonly SessionKey[], key
       ],
     },
     {
+      title: "PRs",
+      rows: [
+        { keys: "↵", name: "Start the review, or work through the comments on your own" },
+        { keys: "N", name: "Go to the next one to review" },
+        { keys: "L / H", name: "Open a folded group, or fold the group" },
+      ],
+    },
+    {
       title: "Session",
       rows: [
         { keys: modKey(mac, "R", true), name: "Show the Review tab, or the session" },
@@ -236,7 +244,7 @@ export function shortcutGroups(mac: boolean, session: readonly SessionKey[], key
       ],
     },
     {
-      title: "After Space",
+      title: "Space",
       rows: [
         ...leaderGroups(mac, true, true, true).flatMap((g) =>
           g.rows.map((r) => ({ keys: r.key.toUpperCase(), name: r.name })),

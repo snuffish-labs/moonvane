@@ -2,13 +2,13 @@
 .kd-list {
   display: flex;
   flex-direction: column;
-  gap: var(--space-6);
+  gap: var(--space-3);
   container-type: inline-size;
 }
 .kd-list-group {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
+  gap: var(--space-1);
 }
 .kd-list-head,
 .kd-list-row {
@@ -21,16 +21,31 @@
 .kd-list-head {
   padding: 0 calc(var(--space-3) + var(--space-2));
   color: var(--fg-2);
-  font-size: var(--text-sm);
-  line-height: var(--leading-sm);
+  font-size: var(--text-xs);
+  line-height: var(--leading-xs);
+}
+.kd-list-mark {
+  display: grid;
+  place-items: center;
+  color: var(--fg-2);
 }
 .kd-list-caps {
-  grid-column: 2;
   margin: 0;
   color: var(--fg-2);
   font: 600 var(--text-xs) / var(--leading-xs) var(--font-mono);
   letter-spacing: var(--tracking-caps);
   text-transform: uppercase;
+  white-space: nowrap;
+}
+.kd-list-caps > button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  cursor: pointer;
 }
 .kd-list-rows {
   margin: 0;
@@ -42,30 +57,49 @@
 .kd-list-row {
   position: relative;
   min-height: calc(var(--control-md) + var(--space-2));
-  padding: var(--space-1) var(--space-2);
+  padding: 0 var(--space-2);
   box-sizing: border-box;
 }
-.kd-list-row + .kd-list-row {
+.kd-list-rows > li + li {
   border-top: var(--rule) solid var(--line);
 }
-.kd-list-row:hover {
+.kd-list-row:hover,
+.kd-list-rows > [data-picked] > .kd-list-row {
+  border-radius: var(--radius-1);
   background: var(--surface-high);
 }
-.kd-list-row > svg {
+.kd-list-chevron,
+.kd-list-mark > svg:not(.kd-ring) {
+  width: var(--icon-sm);
+  height: var(--icon-sm);
   color: var(--fg-2);
 }
+.kd-list-chevron[data-open] {
+  transform: rotate(90deg);
+}
+/* The title gives way before its number, which stands right after it. */
 .kd-list-name {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
   min-width: 0;
-  font-weight: 600;
-  overflow-wrap: anywhere;
+}
+.kd-list-name[data-spans] {
+  grid-column: span 2;
 }
 .kd-list-title {
+  min-width: 0;
   padding: 0;
+  overflow: hidden;
   border: 0;
   background: none;
-  color: inherit;
-  font: inherit;
+  color: var(--fg);
+  font: 600 var(--text-base) / var(--leading-base) var(--font-ui);
   text-align: left;
+  text-decoration: none;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
 }
 /* The whole row opens it; a button in a cell stands above this. */
 .kd-list-title::after {
@@ -81,10 +115,34 @@
   outline: var(--focus-width) solid var(--focus);
   outline-offset: calc(var(--focus-width) * -1);
 }
+/* A right-click outlines the row its menu is open on, in --pick; it doesn't pick the row. */
+.kd-list-row[data-open] .kd-list-title::after {
+  border-radius: var(--radius-1);
+  outline: var(--focus-width) solid var(--pick);
+  outline-offset: calc(var(--focus-width) * -1);
+}
 .kd-list-number {
-  margin-left: var(--space-half);
+  flex: none;
   color: var(--fg-2);
   font: 400 var(--text-xs) / var(--leading-xs) var(--font-mono);
+}
+.kd-list-note {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--fg-2);
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.kd-list-fold {
+  grid-template-columns: var(--ring-md) minmax(0, 1fr);
+}
+.kd-list-fold > .kd-list-name {
+  gap: var(--space-3);
+}
+.kd-list-fold .kd-list-title {
+  flex: none;
 }
 .kd-list-cell {
   min-width: 0;
@@ -92,6 +150,11 @@
   font-size: var(--text-sm);
   line-height: var(--leading-sm);
   overflow-wrap: anywhere;
+}
+/* Positioned, so it stands over the title's cover before it and shows its own tooltip. */
+.kd-list-cell [title] {
+  position: relative;
+  cursor: pointer;
 }
 .kd-list-cell[data-numeric] {
   font: var(--text-xs) / var(--leading-xs) var(--font-mono);
@@ -101,12 +164,48 @@
   text-align: right;
   white-space: nowrap;
 }
-@container (max-width: 960px) {
+.kd-list [data-ultra-only] {
+  display: none;
+}
+.kd-list[data-roomy] {
+  gap: var(--space-6);
+}
+.kd-list[data-roomy] > .kd-list-group {
+  gap: var(--space-2);
+}
+.kd-list[data-roomy] .kd-list-head {
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+}
+.kd-list[data-roomy] .kd-list-row {
+  padding-block: var(--space-1);
+}
+.kd-list[data-roomy] .kd-list-row:not(.kd-list-fold) > .kd-list-name {
+  display: block;
+}
+.kd-list[data-roomy] .kd-list-title {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.kd-list[data-roomy] .kd-list-number {
+  margin-left: var(--space-half);
+}
+@container (max-width: 900px) {
   .kd-list-head,
-  .kd-list-row {
+  .kd-list-row:not(.kd-list-fold) {
     grid-template-columns: var(--kd-list-narrow);
   }
   .kd-list [data-wide-only] {
     display: none;
+  }
+}
+@container (min-width: 1500px) {
+  .kd-list-head,
+  .kd-list-row:not(.kd-list-fold) {
+    grid-template-columns: var(--kd-list-ultra);
+    column-gap: var(--space-4);
+  }
+  .kd-list [data-ultra-only] {
+    display: block;
   }
 }

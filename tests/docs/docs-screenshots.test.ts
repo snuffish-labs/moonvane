@@ -10,7 +10,7 @@ const PICTURES = [
   ["needs-you", "compare/build/C-queue"],
   ["chat", "compare/build/CT-open"],
   ["review", "compare/build/V-Review"],
-  ["pr-inbox", "compare/build/V-PRs"],
+  ["pr-inbox", "compare/build/PL-list"],
   ["pr-review", "compare/build/PRD-Session"],
   ["pr-chapters", "compare/build/PRV-Chapters"],
   ["pr-threads", "compare/build/PRD-Threads"],

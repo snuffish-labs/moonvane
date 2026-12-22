@@ -19,8 +19,8 @@ use one. It syncs your pull requests then, and every 5 minutes after.
 Press ⇧⌘P, or **Pull requests** in the sidebar. The list is in the order to take it, and each row says why it stands
 there:
 
-![The pull request inbox: groups Review now, Yours, needs you, and Waiting for others, each row with the reason it stands there, and the picked pull request on the right with its first read, reviewers and policies](images/pr-inbox.png#gh-dark-mode-only)
-![The pull request inbox: groups Review now, Yours, needs you, and Waiting for others, each row with the reason it stands there, and the picked pull request on the right with its first read, reviewers and policies](images/pr-inbox-latte.png#gh-light-mode-only)
+![The pull requests: a sentence that says what to review next, then the groups Review now, Yours, needs you, and Yours, ready to merge, each row with why it stands there, its build and its votes, two folded groups, and the picked pull request on the right](images/pr-inbox.png#gh-dark-mode-only)
+![The pull requests: a sentence that says what to review next, then the groups Review now, Yours, needs you, and Yours, ready to merge, each row with why it stands there, its build and its votes, two folded groups, and the picked pull request on the right](images/pr-inbox-latte.png#gh-light-mode-only)
 
 - **Review now.** New pushes since your vote come first, then those where only your vote is missing, then the ones that
   have waited longest, then those that ask your team.
@@ -29,9 +29,12 @@ there:
 - **Waiting for others.** You have voted, or someone else has something to fix or a vote to cast.
 - **Your drafts.**
 
-Tab and ⇧Tab step through **Assigned to me**, **Mine** and **All active**. Move with J and K. The preview on the
-right follows, showing Claude's first read, the reviewers and the policies. Press **Start review** (↵), or
-**Review next** at the top for the first one in the list. Right-click a row, or focus it and press ⇧F10, for **Start
+The sentence on top names the one to review next, and how many of your own need you. When the list is long, the last two
+groups are folded to a line each: click one or press L to open it, and H to fold it again.
+
+Tab and ⇧Tab step through **Everything**, **To review** and **Yours**. Move with J and K, or go to the next one to
+review with N. The preview on the right follows, showing Claude's first read, the reviewers and the policies. Press
+**Start review** (↵). Right-click a row, or focus it and press ⇧F10, for **Start
 review** on that row (**Work through comments**, with **Start review** beside it, on your own pull request). A
 right-click does not pick the row, so the preview stays on the one you picked. Esc in a review brings you back to its row, where J and K go
 on.

@@ -41,11 +41,12 @@ describe("the shortcuts sheet", () => {
     expect(screen.getAllByRole("radio").map((r) => r.closest("label")?.textContent)).toEqual([
       "Everywhere",
       "Needs you",
+      "PRs",
       "Session",
       "Screen",
       "PR review",
       "DevOps",
-      "After Space",
+      "Space",
     ]);
     expect(tab("Everywhere").getAttribute("aria-checked")).toBe("true");
     expect(screen.getAllByRole("region").map((r) => r.getAttribute("aria-label"))).toEqual(["Everywhere"]);
@@ -60,8 +61,8 @@ describe("the shortcuts sheet", () => {
     expect(rowsOf("PR review")).toEqual(
       expect.arrayContaining(["Go to Claude's next suggestion N", "Show the chapters, or the files ⇧C"]),
     );
-    fireEvent.click(tab("After Space"));
-    expect(rowsOf("After Space")).toEqual(expect.arrayContaining(["Focus the pane on the left H", "Every key ?"]));
+    fireEvent.click(tab("Space"));
+    expect(rowsOf("Space")).toEqual(expect.arrayContaining(["Focus the pane on the left H", "Every key ?"]));
   });
 
   it("includes native Surface shortcuts from sessionShortcuts() under Screen", () => {
@@ -116,7 +117,7 @@ describe("the shortcuts sheet", () => {
   });
 
   it("steps through the scopes with Tab and ⇧Tab in the search, wrapping, and shows the ⇥ chip", () => {
-    const dialog = sheet(true, vi.fn(), "Needs you");
+    const dialog = sheet(true, vi.fn(), "PRs");
     const find = within(dialog).getByRole("searchbox", { name: "Find a shortcut" });
     const picked = () => screen.getAllByRole("radio").find((r) => r.getAttribute("aria-checked") === "true");
     expect(within(dialog).getByText("⇥").tagName).toBe("KBD");
@@ -125,9 +126,10 @@ describe("the shortcuts sheet", () => {
     expect(rowsOf("Session")).toContain("Rename the session ⌘R");
     fireEvent.keyDown(find, { key: "Tab", shiftKey: true });
     fireEvent.keyDown(find, { key: "Tab", shiftKey: true });
+    fireEvent.keyDown(find, { key: "Tab", shiftKey: true });
     expect(picked()).toBe(tab("Everywhere"));
     fireEvent.keyDown(find, { key: "Tab", shiftKey: true });
-    expect(picked()).toBe(tab("After Space"));
+    expect(picked()).toBe(tab("Space"));
     fireEvent.keyDown(find, { key: "Tab" });
     expect(picked()).toBe(tab("Everywhere"));
     // From a search, Tab goes back to the scopes, as a click on one does.

@@ -9,7 +9,7 @@ import { homedir, release } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
-import { AzureDevOps, type PullSession, pictureOf, signInFile, workItemKeyOf } from "@moonvane/azure-devops";
+import { AzureDevOps, moreOf, type PullSession, pictureOf, signInFile, workItemKeyOf } from "@moonvane/azure-devops";
 import type { InboxPull } from "@moonvane/azure-devops/protocol";
 import { buildSdkEnv, checkClaudeAccount } from "@moonvane/core/env";
 import { listHistory, recentFolders, sessionTitle } from "@moonvane/core/history";
@@ -183,6 +183,10 @@ const WORK_READ = "work:read";
 const ITEM_KNOWN = "item:known";
 const ITEM_READ = "item:read";
 const ITEM_PICTURE = "item:picture";
+
+/** All items (src/shared/ipc.ts's SearchBridge; written in src/preload/preload.cts too). */
+const SEARCH_FIND = "search:find";
+const SEARCH_MORE = "search:more";
 /** The Needs you queue's push channels (src/shared/ipc.ts's NeedsYouBridge; written in src/preload/preload.cts too). */
 const NEEDS_YOU_QUEUE = "needs-you:queue";
 const NEEDS_YOU_JUMP = "needs-you:jump";
@@ -1167,6 +1171,8 @@ app.whenReady().then(async () => {
     handle(WORK_READ, () => devOps.readWorkNow());
     handle(ITEM_KNOWN, (item) => devOps.knownItem(workItemKeyOf(item)));
     handle(ITEM_READ, (item) => devOps.item(workItemKeyOf(item)));
+    handle(SEARCH_FIND, (words) => devOps.findItems(String(words)));
+    handle(SEARCH_MORE, (more) => devOps.moreItems(moreOf(more)));
     handle(ITEM_PICTURE, (picture) => {
       const { organization, src } = pictureOf(picture);
       return devOps.itemPicture(organization, src);

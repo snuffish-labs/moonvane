@@ -16,6 +16,7 @@ import type { Waiting } from "../../src/shared/cards.js";
 import type { PastSession } from "../../src/shared/ipc.js";
 import { type BridgeData, installBridge, windowReady } from "./bridge.js";
 import { cartFolder, cartHello, phaseHello as cartPhaseHello, endedHello, scrolledHello, yoursHello } from "./cart.js";
+import { pullList } from "./pull-list-data.js";
 import { settingsStub } from "./settings-bridge.js";
 
 /**
@@ -387,7 +388,7 @@ async function startReview(page: Page) {
   await page.getByRole("button", { name: "Start review" }).click();
 }
 
-/** The V-PRs board's pull requests: three wait on you, one you reviewed, one yours. */
+/** The review boards' pull requests: three wait on you, one you reviewed, one yours. */
 function pull(over: Partial<InboxPull> & Pick<InboxPull, "id" | "title" | "group">): InboxPull {
   return {
     organization: "contoso",
@@ -1189,14 +1190,20 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
     data: { past, sessions: quiet, waiting: [], inbox: { state: "signed-out" }, diffs: [] },
   },
   {
-    board: "V-PRs",
+    board: "PL-list",
     keys: ["Meta+Shift+p"],
-    open: (p) => p.getByRole("heading", { name: "Pull requests" }).waitFor(),
+    open: (p) => p.getByRole("heading", { name: /^Review Mikael/ }).waitFor(),
     data: {
       past,
       sessions,
       waiting: [],
-      inbox: { state: "synced", at: new Date(now - 60_000).toISOString(), pulls, failures: [], error: null },
+      inbox: {
+        state: "synced",
+        at: new Date(now - 60_000).toISOString(),
+        pulls: pullList(now),
+        failures: [],
+        error: null,
+      },
       diffs: [],
     },
   },

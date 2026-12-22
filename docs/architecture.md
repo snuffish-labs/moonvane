@@ -511,6 +511,10 @@ discussion, tasks, pull requests and attachments, of which all but the text fail
 sign-out, so it shows at once the next time and is then read again. A picture in its text goes through main too, by its
 attachment's id only, so the token never goes to an address someone wrote.
 
+**All items.** A search (`search.ts`) goes straight from main too, in the project of the team you follow. It asks for
+the numbers of all that match and then for 200 items at a time. The words you type are quoted text in the query, so they
+can't change it, and typing on ends the search before.
+
 **Inbox.** The class groups each sync into waiting on you, updated, reviewed and yours (the package's `inbox.ts`).
 Azure DevOps keeps no time for a vote, so it remembers your vote and the source head in `pull-reviews.json`: a later
 head while your vote stands is "updated". The window orders them by what to do next and says why

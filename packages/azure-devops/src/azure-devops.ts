@@ -45,11 +45,14 @@ import type {
   Definitions,
   DevOpsState,
   DevOpsSyncNote,
+  FoundItem,
+  FoundWork,
   Inbox,
   InboxPull,
   NewComment,
   Pull,
   SyncFailure,
+  Team,
   TeamChoices,
   Work,
 } from "./protocol.js";
@@ -83,6 +86,7 @@ import {
 } from "./pull-clones.js";
 import { heeding } from "./retry-after.js";
 import { tokenRights } from "./rights.js";
+import { findWork, type moreOf, moreWork } from "./search.js";
 import { readTeams } from "./sprint.js";
 import { type Asked, DevOpsSync, type SyncChild, type Synced, type Worked } from "./sync-child.js";
 import { pullThreads } from "./threads.js";
@@ -160,6 +164,10 @@ export class AzureDevOps {
   private itemReads = 0;
   /** What reads of items share. Each sign-in has its own, so a read from the one before never fills this one's. */
   private known: KnownToItems = { states: new Map(), you: new Map() };
+  /** The search on its way, which the next one ends. */
+  private searching: AbortController | null = null;
+  /** The organizations searched since sign-in, whose people's pictures may be asked for. */
+  private readonly searched = new Set<string>();
   /** What you voted on and its head then, for the inbox's groups and the push your vote was on. */
   private readonly seenFile: string;
   /** Where MoonVane's clones of teammates' repositories and their PR worktrees live (decision 0012). */
@@ -199,8 +207,8 @@ export class AzureDevOps {
       forkSync: () => SyncChild;
       /** Forks Claude's read-only host (decision 0007) in a pull request's worktree. */
       forkHost: (cwd: string) => HostProcess;
-      /** Settings › Accounts' Code in PRs and branches and Per-repo opt out, as they are now. */
-      readSettings: () => { readCode: boolean; neverRead: Record<string, string> };
+      /** Settings › Accounts' Code in PRs and branches, Per-repo opt out and team, as they are now. */
+      readSettings: () => { readCode: boolean; neverRead: Record<string, string>; team: Team | null };
       /** The folders of the open review sessions, whose worktrees stay when their pull requests leave the inbox. */
       reviewFolders: () => readonly string[];
       fetch: typeof fetch;
@@ -384,6 +392,8 @@ export class AzureDevOps {
 
   private forgetItems(): void {
     this.items.clear();
+    this.searching?.abort();
+    this.searched.clear();
     this.known = { states: new Map(), you: new Map() };
   }
 
@@ -449,6 +459,28 @@ export class AzureDevOps {
     if (this.known === known && (this.items.get(itemAt(key))?.read ?? 0) < read)
       this.items.set(itemAt(key), { item, read });
     return item;
+  }
+
+  /**
+   * The open items of the project of the team you follow, or with `words` all that match (plan DO9); null until you
+   * follow one. Ends the search before it.
+   */
+  async findItems(words: string): Promise<FoundWork | null> {
+    this.searching?.abort();
+    const { team } = this.deps.readSettings();
+    if (!team) return null;
+    const searching = new AbortController();
+    this.searching = searching;
+    const { known } = this;
+    const found = await findWork(team, words, await this.auth(), this.deps.fetch, known, searching.signal);
+    if (this.known === known) this.searched.add(team.organization);
+    return found;
+  }
+
+  /** The items of a search's `rest` with these numbers. */
+  async moreItems({ ids, ...project }: ReturnType<typeof moreOf>): Promise<FoundItem[]> {
+    const { known } = this;
+    return moreWork(project, ids, await this.auth(), this.deps.fetch, known);
   }
 
   /** A picture in a work item's text as a data URL; one outside the organization's attachments is refused. */
@@ -562,14 +594,12 @@ export class AzureDevOps {
     return pullThreads(pull, auth, this.deps.fetch);
   }
 
-  /** A person's picture as a data URL, in an organization a pull request or an opened item is from; why it failed is logged. */
+  /** A person's picture as a data URL, in an organization a pull request, an opened item or a search is from; why it failed is logged. */
   async avatar(ref: ReturnType<typeof avatarRefOf>): Promise<string> {
     const { inbox, syncAuth } = this;
     const pulls = inbox.state === "synced" ? inbox.pulls : [];
-    if (
-      !syncAuth ||
-      ![...pulls, ...[...this.items.values()].map(({ item }) => item)].some((p) => p.organization === ref.organization)
-    )
+    const from = [...pulls, ...[...this.items.values()].map(({ item }) => item)].map((p) => p.organization);
+    if (!syncAuth || ![...from, ...this.searched].includes(ref.organization))
       throw new Error("Nothing read from Azure DevOps is from that person's organization");
     const at = `${ref.organization}/${ref.descriptor}`;
     const known = this.avatars.get(at);

@@ -158,7 +158,7 @@ Latte sits close to the thresholds. Any change to a Latte value is re-checked be
   - `--radius-0` 0: the pane, the stage, the screen strip, the window edge.
   - `--radius-1` 4px: buttons, inputs, key chips, option rows.
   - `--radius-2` 6px: cards, question cards, popovers, dialogs.
-  - `--radius-3` 10px: a [tile](#surfaces) in a surface.
+  - `--radius-3` 10px: a [tile](#surfaces) in a surface or a [list in groups](#list-in-groups).
   - `--radius-full`: status pills, counts, dots and switches only.
 - **Strokes:** an SVG line's `stroke-width` is always a stroke token, in the drawing's own units: `--stroke-1` 1.2 for the setup checklist's marks, `--stroke-2` 1.4 for an icon beside a line of text (a plan, History, Settings, a handoff) and the glyphs in the title bar's traffic lights off macOS, `--stroke-3` 1.5 for an icon in the title bar, sidebar or Home and the lines of the empty and PR pictures, `--stroke-4` 3 for the empty pictures' bars, and `--stroke-icon` 2 for a surface's icons, which are drawn on 24 units. The status ring has its own `--ring-stroke` (1.5px) and a sparkline `--sparkline-stroke` (1.75px).
 - **Rules:** `--rule` 1px for hairlines. Focus is a 2px `--focus` outline with a 2px offset.
@@ -308,14 +308,6 @@ A card for an `AskUserQuestion` in Needs you and the menu-bar panel. In the chat
 - A plan's row (one for all its phases) starts its name with the plan strip's 14px link icon in `--fg-2`, `--space-1` before the name, and its status line with the phase: `Phase 2/5 · Done · 1m`.
 - A review session's row starts its name with a 14px pull request icon in `--fg-2`, `--space-1` before the name. Its status line has no age and wraps to a second line rather than being cut: `Reviewing · 12 of 40 files · 3 drafts`. The third line is `repository @ branch`.
 
-### List in groups
-
-- Rows by what they need (boards *my-work* and *parts* of the [DevOps mockups](https://claude.ai/artifact/WgXd2CiYwLHHCsYAwRtj6G), `src/renderer/list/ListGroup.tsx`), `--space-6` between groups. A view names its columns once, and every heading and row stands on that grid: a 14px icon, the title, then the columns, `--space-3` apart.
-- A group's heading is caps in mono `--text-xs` weight 600 `--fg-2` with its count ("NEXT, 2"), over the titles. The first group's line also has the columns' names in `--text-sm` `--fg-2`; the others don't repeat them.
-- Its rows lie on one tile: `--surface-raised`, `--radius-3`, no border, `--line` hairlines between them. A row is 36px high, or two lines when its title wraps: the title in weight 600 with its number after it in mono `--text-xs` `--fg-2`, the cells in `--text-sm` `--fg-2`, times and numbers in mono `--text-xs` at the right.
-- Hover fills the row with `--surface-high`; focus is a `--focus-width` `--focus` outline inside its edge. The whole row opens what it names. In a list 960px wide or less, the columns a view marks as extra are left out.
-- Colour is only for what runs, waits on you or is wrong.
-
 ### Band over an earlier read
 
 - Between a view's tabs and its content when what it shows is from an earlier read (boards *offline*, *error* and *expired* of the [DevOps mockups](https://claude.ai/artifact/WgXd2CiYwLHHCsYAwRtj6G), `src/renderer/devops/WorkBand.tsx`). One line across the view, `--space-2` `--space-6` inside (`--space-4` at the sides under 960px), with a `--rule` `--line` edge below: a 14px icon, what happened in weight 600 `--fg`, when it was read in `--fg-2`, both `--text-sm`, then one button.
@@ -380,6 +372,32 @@ A card for an `AskUserQuestion` in Needs you and the menu-bar panel. In the chat
 - **Token inspector.** Tokens opens a popover under the header at the right, at least `--inspector` wide: `--surface-raised`, a `--rule` `--line-pop` edge, `--radius-2`, inset `--space-3`. Its head is `Tokens` in bold with a quiet Reset; each row is the token's name in mono and a field (`--control-md`, `--text-base` on `--surface-raised`, a `--rule` `--line-control` edge, `--radius-1`).
 - **Comment pins.** In Comment mode the elements with an id end in a `--control-sm` round pin, `--space-1` after them: `+` in `--fg-2` `--text-xs` on `--surface-raised`, a `--rule` `--line-control` edge. A pin with a note shows `●` in `--fg` on `--pick-surface` with an `--accent` edge, in every mode. A pin opens the comment bar over the body: `--pick-surface`, a `--rule` `--accent` edge, `--radius-2`, inset `--space-2`, holding `@id` in mono, the note field (`--control-md`, `--text-base`) and a quiet Done, which goes under the field when it would get less than `--field-min`. In a `code` or `diff` with `lines`, Comment mode makes the line numbers `--accent` buttons; a commented line is on `--pick-surface`, its number a `●`. An added line is on `--done-surface` and a removed one on `--error-surface`, as in the review's diff.
 - **Answered inline surface.** In the chat, an inline surface that closed folds to a full-width row: `--text-xs` on `--surface-raised`, a `--rule` `--line` edge (`--accent` on hover), `--radius-1`, inset `--space-1` `--space-3`. The title in weight 600, what was picked or done in `--fg-2`, and Expand (Hide) in `--accent`, which shows the surface read-only under it.
+
+### List in groups
+
+What to do next, as rows on shared columns: the pull requests (boards `PL-*`) and DevOps (boards *my-work* and *parts*
+of the [DevOps mockups](https://claude.ai/artifact/WgXd2CiYwLHHCsYAwRtj6G)). In code `src/renderer/list/ListGroup.tsx`.
+
+- **Lead.** Over the list, one sentence that says what to do next, in `--text-lead` weight 700, and why in
+  `--text-sm` `--fg-2` under it.
+- **Group.** A heading in mono `--text-xs` weight 600 capitals, `--fg-2`, with its count: `REVIEW NOW, 5`. It lines up
+  with the titles. A group that needs you has the waiting ring before it, at `--ring-sm`; one that can be folded has a
+  chevron, and its heading is the button that folds it.
+- **Columns.** The view names them once and every group uses them, so they line up down the list. The first group's
+  heading line carries their names in `--text-xs`; a column whose cells speak for themselves has none.
+- **Row.** 36px tall on a tile (`--surface-raised`, `--radius-3`) with a `--rule` `--line` hairline between rows. The
+  title comes first, `--text-base` weight 600 on one line, then its number in mono `--text-xs` `--fg-2`, which stays
+  when the title is cut; the whole title is the tooltip. A row with nothing in the first column gives its title that
+  room. The picked row and the one under the pointer are on `--surface-high`, and focus draws its ring inside the row.
+- **Quiet when all is well.** Only what asks something of you has a colour: a passed build is a tick in `--fg`, a
+  failed one the error ring, a running one a half-filled ring in `--working`. Votes are one ring each: ticked, crossed,
+  on hold, or empty.
+- **Folded group.** One line with a chevron, what it holds in weight 600 and what matters in it in `--text-sm`
+  `--fg-2`. Folded groups share one tile at the list's end.
+- **Roomy.** A list that sets it, such as DevOps's *My work*, wraps a long title to a second line instead of cutting it,
+  has `--space-6` between groups, and column names in `--text-sm`.
+- **Width.** Under 900px of list a person is their picture alone, and the age goes. From 1500px the columns are wider
+  and extra ones, such as the repository, come in.
 
 ### Menu
 
