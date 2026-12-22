@@ -67,6 +67,7 @@ the end of the [design base](../design/README.md#decisions-log) instead. How to 
 | [0058. One screen starts a session](0058-one-new-session-screen.md) | Accepted | 2026-12-22 |
 | [0060. Pull requests are ordered by what's next](0060-pull-requests-by-whats-next.md) | Accepted | 2026-12-22 |
 | [0059. DevOps sends only from a sheet you approve](0059-devops-sends-only-from-a-sheet.md) | Accepted | 2026-12-22 |
+| [0061. A merge from MoonVane is asked first and sent once](0061-merge-from-the-list.md) | Accepted | 2026-12-22 |
 
 ## Adding a record
 

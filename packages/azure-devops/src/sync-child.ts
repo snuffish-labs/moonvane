@@ -72,6 +72,8 @@ export class DevOpsSync {
   private readonly asking = new Set<Asked>();
   /** Azure DevOps asked to be left alone until then, as a time in milliseconds. */
   private heldUntil = 0;
+  /** Asked for while it was on its way: that answer may have been read too early to show what was just sent. */
+  private readonly again = new Set<Asked>();
 
   /**
    * `ask` makes each request afresh (a new CLI token, the organizations now) and throws when it can't; `synced` and
@@ -154,10 +156,11 @@ export class DevOpsSync {
     if (ms > 0) this.heldUntil = Math.max(this.heldUntil, Date.now() + ms);
   }
 
-  /** Asks for it now, unless an answer is on its way. */
+  /** Asks for it now, or once more after the answer on its way. */
   async sync(what: Asked): Promise<void> {
     const child = this.child;
-    if (!child || this.asking.has(what)) return;
+    if (!child) return;
+    if (this.asking.has(what)) return void this.again.add(what);
     this.asking.add(what);
     clearTimeout(this.timers[what]);
     try {
@@ -180,11 +183,17 @@ export class DevOpsSync {
 
   /**
    * The answer, or why there is none, came: it is asked for again in a few minutes, or once Azure DevOps takes requests
-   * again. When nothing could be read, that is even if it is sooner. Returns when.
+   * again. When nothing could be read, that is even if it is sooner, and at once if it was asked for meanwhile. Returns
+   * when.
    */
   private answered(what: Asked, failed: boolean): Date {
     this.asking.delete(what);
     const held = this.heldUntil - Date.now();
+    if (this.again.delete(what)) {
+      if (held > 0) return this.later(what, held);
+      void this.sync(what);
+      return new Date();
+    }
     return this.later(what, failed && held > 0 ? Math.max(RETRY_AFTER, held) : Math.max(SYNC_EVERY, held));
   }
 
@@ -204,6 +213,7 @@ export class DevOpsSync {
   private reset(): void {
     this.child = null;
     this.asking.clear();
+    this.again.clear();
     clearTimeout(this.restart);
     for (const what of ALL) clearTimeout(this.timers[what]);
   }

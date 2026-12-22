@@ -7,6 +7,7 @@ import type {
   PushRead,
   ThreadSuggestion,
   Work,
+  WorkItemDetails,
 } from "@moonvane/azure-devops/protocol";
 import type { FileDiff } from "@moonvane/core";
 import type { SessionPreview } from "@moonvane/core/protocol";
@@ -33,6 +34,8 @@ export type BridgeData = {
   inbox: Inbox;
   /** Your open work items; signed out when left out. */
   work?: Work;
+  /** Work items as their pages show them, by number. */
+  items?: Record<number, WorkItemDetails>;
   /** Reviewers' new comments on your own pull requests; none without it. */
   comments?: NewComment[];
   diffs: FileDiff[];
@@ -307,7 +310,11 @@ export function installBridge(data: BridgeData): void {
       },
       readNow: refused,
     },
-    items: { known: async () => null, read: refused, picture: refused },
+    items: {
+      known: async () => null,
+      read: async ({ id }) => data.items?.[id] ?? refused(),
+      picture: refused,
+    },
     pulls: {
       onChange: (fn) => {
         fn(inbox);
@@ -329,6 +336,7 @@ export function installBridge(data: BridgeData): void {
       fixState: async () => null,
       push: refused,
       bringIn: refused,
+      merge: refused,
       askReReview: refused,
       suggest: async () => data.suggestions ?? [],
       onComments: (fn) => {

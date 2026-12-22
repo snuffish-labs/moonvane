@@ -20,7 +20,16 @@ Press ⇧⌘D, or **DevOps** in the sidebar, which counts your open items. They 
 The groups go by what a state means in the team's process, so they work whatever your team calls its states. The row
 shows the state by your team's own name, the sprint and when the item last changed.
 
-Move with J and K, and press ↵ or click to open the item in Azure DevOps.
+Move with J and K, and press ↵ or click to open an item.
+
+## Read an item
+
+The item's page has its description, acceptance criteria, tasks and discussion. Beside them stand its state, sprint, the
+item it is part of, branches, pull requests and attachments; in a narrow window, **Details** (D) shows those. A task also
+shows what its parent item has to make true, and the tasks beside it.
+
+Click a task or the item it is part of to open that one. **Esc** goes back to where you came from. ⌘R reads the
+item again. To change anything, press **Open in Azure DevOps**.
 
 ## When it can't be read
 

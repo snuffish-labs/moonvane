@@ -1,15 +1,17 @@
 // DevOps (⇧⌘D, plan DO2): your open work items in Azure DevOps, by what they need from you (board my-work). Nothing
-// here writes to Azure DevOps; a row opens the item there.
+// here writes to Azure DevOps; a row opens the item's page.
 
 import type { Work, WorkItemRow } from "@moonvane/azure-devops/protocol";
-import { Book, Bug, Flag, SquareCheck } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import type { ItemsBridge } from "../../shared/ipc.js";
 import { Button } from "../../ui/components/Button.js";
 import { EmptyState } from "../../ui/components/EmptyState.js";
 import { modKey } from "../keys.js";
 import { type Column, GroupedList, ListGroup, ListRow } from "../list/ListGroup.js";
 import { ageOf } from "../window/sessions.js";
 import { groupWork, headline, sprintOf } from "./groups.js";
+import { type OpenItem, WorkItemPage } from "./item/WorkItemPage.js";
+import { TypeIcon } from "./TypeIcon.js";
 import { WorkBand } from "./WorkBand.js";
 import "./devops.css";
 
@@ -20,14 +22,6 @@ const COLUMNS: readonly Column[] = [
   { name: "Sprint", width: "minmax(0, 200px)", wideOnly: true },
   { name: "Moved", width: "64px", numeric: true },
 ];
-
-/** The icons of the types Azure DevOps comes with; a team's own type shows as a story, by its own name. */
-const TYPE_ICONS: Record<string, typeof Bug> = { Bug, Task: SquareCheck, Epic: Flag, Feature: Flag };
-
-function TypeIcon({ type }: { type: string }) {
-  const Icon = TYPE_ICONS[type] ?? Book;
-  return <Icon size={14} role="img" aria-label={type} />;
-}
 
 const keyOf = (i: WorkItemRow) => `${i.organization}/${i.id}`;
 
@@ -100,8 +94,11 @@ function Reading() {
   );
 }
 
-function MyWork({ items, now }: { items: readonly WorkItemRow[]; now: number }) {
-  const [picked, setPicked] = useState<string | null>(null);
+/** The row last moved to, by `keyOf`, which is kept while an item is open; and what opens a row's item. */
+type Rows = { picked: string | null; onPick: (key: string) => void; onOpen: (item: OpenItem) => void };
+
+function MyWork(props: Rows & { items: readonly WorkItemRow[]; now: number }) {
+  const { items, now, picked, onPick, onOpen } = props;
   const groups = groupWork(items, now);
   const rows = groups.flatMap((g) => g.items);
   const shown = rows.find((i) => keyOf(i) === picked) ?? rows[0];
@@ -125,9 +122,12 @@ function MyWork({ items, now }: { items: readonly WorkItemRow[]; now: number }) 
                 icon={<TypeIcon type={i.type} />}
                 title={i.title}
                 number={`#${i.id}`}
-                href={i.url}
+                onOpen={() => {
+                  onPick(keyOf(i));
+                  onOpen({ organization: i.organization, id: i.id, title: i.title });
+                }}
                 picked={i === shown}
-                onFocus={() => setPicked(keyOf(i))}
+                onFocus={() => onPick(keyOf(i))}
                 columns={COLUMNS}
                 cells={[i.state, sprintOf(i), ageSince(i.changed, now)]}
               />
@@ -140,7 +140,7 @@ function MyWork({ items, now }: { items: readonly WorkItemRow[]; now: number }) 
 }
 
 /** What the view shows for the read as it is now. */
-function Body({ work, now, ...actions }: Actions & { work: Work; now: number }) {
+function Body({ work, now, rows, ...actions }: Actions & { work: Work; now: number; rows: Rows }) {
   if (work.state === "signed-out")
     return (
       <EmptyState scene="signed-out" line="Sign in to Azure DevOps to see your work items here.">
@@ -158,15 +158,26 @@ function Body({ work, now, ...actions }: Actions & { work: Work; now: number }) 
     );
   if (work.items.length === 0 && work.failures.length === 0)
     return <EmptyState scene="calm" line="Nothing in Azure DevOps is yours right now." />;
-  return <MyWork items={work.items} now={now} />;
+  return <MyWork items={work.items} now={now} {...rows} />;
 }
 
-export function DevOpsView(props: Actions & { work: Work; now: number }) {
-  const { work, now, onReadNow, onSignIn } = props;
+export function DevOpsView(
+  props: Actions & {
+    work: Work;
+    now: number;
+    items: ItemsBridge;
+    /** The item whose page shows in place of the list, last, after those it was opened from. */
+    open: readonly OpenItem[];
+    onOpen: (open: readonly OpenItem[]) => void;
+  },
+) {
+  const { work, now, items, open, onOpen, onReadNow, onSignIn } = props;
+  const [picked, onPick] = useState<string | null>(null);
+  const item = open.at(-1);
   const readable = work.state !== "signed-out";
-  // On the window: with no row to focus, the focus is outside this view.
+  // On the window: with no row to focus, the focus is outside this view. An open item has the key for itself.
   useEffect(() => {
-    if (!readable) return;
+    if (!readable || item) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "r" || !(mac ? e.metaKey : e.ctrlKey) || e.shiftKey || e.altKey) return;
       e.preventDefault();
@@ -174,9 +185,29 @@ export function DevOpsView(props: Actions & { work: Work; now: number }) {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [readable, onReadNow]);
+  }, [readable, item, onReadNow]);
+  // The page that had focus is gone, so focus goes back to the row it was opened from.
+  const view = useRef<HTMLElement>(null);
+  const wasOpen = useRef(false);
+  useEffect(() => {
+    if (wasOpen.current && !item) view.current?.querySelector<HTMLElement>("[data-view-focus]")?.focus();
+    wasOpen.current = item !== undefined;
+  }, [item]);
+  const from = open.at(-2);
+  if (item)
+    return (
+      <WorkItemPage
+        key={`${item.organization}/${item.id}`}
+        item={item}
+        from={from ? `#${from.id}` : "My work"}
+        items={items}
+        now={now}
+        onBack={() => onOpen(open.slice(0, -1))}
+        onOpen={(next) => onOpen([...open, next])}
+      />
+    );
   return (
-    <section className="kd-work" aria-label="DevOps" tabIndex={-1}>
+    <section ref={view} className="kd-work" aria-label="DevOps" tabIndex={-1}>
       <Head work={work} now={now} />
       <div className="kd-work-tabs" role="tablist" aria-label="DevOps">
         <button type="button" role="tab" aria-selected="true">
@@ -185,7 +216,13 @@ export function DevOpsView(props: Actions & { work: Work; now: number }) {
       </div>
       {work.state === "synced" && <WorkBand work={work} now={now} onRetry={onReadNow} onSignIn={onSignIn} />}
       <div className="kd-work-main" role="tabpanel" aria-label="My work">
-        <Body work={work} now={now} onReadNow={onReadNow} onSignIn={onSignIn} />
+        <Body
+          work={work}
+          now={now}
+          rows={{ picked, onPick, onOpen: (next) => onOpen([next]) }}
+          onReadNow={onReadNow}
+          onSignIn={onSignIn}
+        />
       </div>
     </section>
   );
