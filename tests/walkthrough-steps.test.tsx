@@ -88,8 +88,6 @@ const pull: InboxPull = {
         { title: "Pay", story: "", note: "", paths: ["src/pay.ts"], minutes: 10 },
         { title: "Docs", story: "", note: "", paths: ["docs/pay.md"], minutes: 5 },
       ],
-      scene: null,
-      props: [],
       walk: { lead: "Declined cards are tried again.", steps },
     },
   },

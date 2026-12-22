@@ -51,44 +51,11 @@ const MAX_STEPS = 8;
 const MAX_LINES = 20;
 const MAX_NOTES = 3;
 
-/** The kit the Overview's picture is drawn from (DESIGN.md › PR picture): Claude picks words, MoonVane draws them. */
-const SCENES = [
-  "guard",
-  "scope",
-  "fix",
-  "add",
-  "remove",
-  "move",
-  "rework",
-  "tests",
-  "docs",
-  "config",
-  "speed",
-] as const;
-const PROPS = [
-  "lock",
-  "key",
-  "card",
-  "person",
-  "people",
-  "arrow-back",
-  "check",
-  "cross",
-  "gear",
-  "shield",
-  "page",
-  "eye-off",
-] as const;
-const SPOTS = ["left", "centre", "right", "above", "below"] as const;
-export type Scene = (typeof SCENES)[number];
-/** One of the PR's own parts in the picture, at a spot in its scene. */
-export type PictureProp = { prop: (typeof PROPS)[number]; spot: (typeof SPOTS)[number] };
-
 /**
  * A summary for the inbox's preview, every changed file once in the order to review them with why, the comments
  * Claude would leave, which the review view offers as drafts only you see (plan M3 T4), the chapters that hold
- * every changed file once, the Overview picture's scene and props, and the walkthrough. `signals`, `chapters` and `walk`
- * are null, `scene` null and `props` empty in reads kept from before they were asked for.
+ * every changed file once, and the walkthrough. `signals`, `chapters` and `walk` are null in reads kept from before they
+ * were asked for.
  */
 export type FirstRead = {
   summary: string;
@@ -96,8 +63,6 @@ export type FirstRead = {
   comments: SuggestedComment[];
   signals: ReadSignals | null;
   chapters: Chapter[] | null;
-  scene: Scene | null;
-  props: PictureProp[];
   walk: Walk | null;
 };
 
@@ -154,21 +119,6 @@ const SCHEMA = {
         required: ["title", "story", "note", "paths", "minutes"],
       },
     },
-    scene: {
-      type: "string",
-      enum: SCENES,
-      description:
-        "The picture's scene, what the PR does: guard (a path closed by a gate), scope (a fence with who is inside and who stays out), fix (a broken line joined), add (a branch growing off the line), remove (a line that runs out), move (from one place to another), rework (a tangle that comes out straight), tests (ticked rings), docs (a page of lines), config (sliders), speed (a dot with streaks).",
-    },
-    props: {
-      type: "array",
-      description: "At most three of the PR's own parts to draw in the scene, each at a spot; empty when none fit.",
-      items: {
-        type: "object",
-        properties: { prop: { type: "string", enum: PROPS }, spot: { type: "string", enum: SPOTS } },
-        required: ["prop", "spot"],
-      },
-    },
     lead: {
       type: "string",
       description: "What changes for the people who use the product, in one or two plain sentences, at most 30 words.",
@@ -207,19 +157,7 @@ const SCHEMA = {
       },
     },
   },
-  required: [
-    "summary",
-    "order",
-    "comments",
-    "minutes",
-    "likelyBugs",
-    "testsAdded",
-    "chapters",
-    "scene",
-    "props",
-    "lead",
-    "steps",
-  ],
+  required: ["summary", "order", "comments", "minutes", "likelyBugs", "testsAdded", "chapters", "lead", "steps"],
 };
 
 function promptFor(ask: FirstReadAsk): string {
@@ -232,8 +170,7 @@ function promptFor(ask: FirstReadAsk): string {
     "reviewer could leave on specific lines: real problems or questions only, not style nits or praise. Then say about",
     "how long a careful review takes, how many changes are likely bugs, and whether tests were added. Then split the",
     "PR into a few chapters to read one after another, so a big PR reads like a few small ones: put every changed",
-    "file in exactly one chapter, and generated, lock and other mechanical files in a chapter of their own. Then pick",
-    "the picture of the PR: the scene word that says best what it does, and up to three props for its own parts.",
+    "file in exactly one chapter, and generated, lock and other mechanical files in a chapter of their own.",
     "Last, walk the reviewer through the change as its author would at their desk: how it worked before if that helps,",
     "then what the code does now, step by step, in the order things happen and not the order of the files. Write for",
     "someone who hasn't seen this code. Show only the lines that matter, and leave out tests and mechanical files.",
@@ -286,22 +223,6 @@ export function firstReadContext(pull: { id: number; title: string; source: stri
     ...(steps.length > 0 ? ["", "The walkthrough you wrote, which I see:", ...steps] : []),
     ...(comments.length > 0 ? ["", "Comments you suggested, which only I see:", ...comments] : []),
   ].join("\n");
-}
-
-/**
- * The picture's words, checked against the kit: an unknown scene gives none (no picture, and no props),
- * an unknown prop or spot is dropped, and only the first three props are kept. No error: the picture is decorative.
- */
-export function pictureOf(scene: unknown, props: unknown): { scene: Scene | null; props: PictureProp[] } {
-  if (!(SCENES as readonly unknown[]).includes(scene)) return { scene: null, props: [] };
-  const kept = (Array.isArray(props) ? props : [])
-    .filter(
-      (p): p is PictureProp =>
-        isObject(p) && (PROPS as readonly unknown[]).includes(p.prop) && (SPOTS as readonly unknown[]).includes(p.spot),
-    )
-    .slice(0, 3)
-    .map(({ prop, spot }) => ({ prop, spot }));
-  return { scene: scene as Scene, props: kept };
 }
 
 /** The tags, or null when one is missing or out of range: a wrong tag is worse than none. */
@@ -467,7 +388,6 @@ export function firstReadOf(output: unknown, ask?: FirstReadAsk): FirstRead {
     comments: commentsOf(o.comments, ask),
     signals,
     chapters: chaptersOf(o.chapters, ask),
-    ...pictureOf(o.scene, o.props),
     walk: walkOf(o, ask),
   };
 }

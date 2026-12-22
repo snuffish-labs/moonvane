@@ -541,8 +541,6 @@ describe("Ask Claude in a review session", () => {
       comments: [],
       chapters: null,
       signals: null,
-      scene: null,
-      props: [],
       walk: null,
     };
     const told: UIMessage = {
@@ -700,16 +698,7 @@ describe("Ask Claude in a review session", () => {
 
   it("doesn't bring back a suggestion the first read made too, once handled, after a push", async () => {
     const comment = { path: "package.json", line: 2, text: "Is this name free?" };
-    const read = {
-      summary: "",
-      order: [],
-      comments: [comment],
-      chapters: null,
-      signals: null,
-      scene: null,
-      props: [],
-      walk: null,
-    };
+    const read = { summary: "", order: [], comments: [comment], chapters: null, signals: null, walk: null };
     const { claude, starts, say, ends } = running();
     const view = await open({ claude, inbox: synced([{ ...pull(1), firstRead: { state: "read", read } }]) });
     ask("Worth a comment?");

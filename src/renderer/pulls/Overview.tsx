@@ -2,7 +2,6 @@ import type { Chapter, FirstRead, InboxPull } from "@moonvane/azure-devops/proto
 import type { FileDiff } from "@moonvane/core";
 import { type KeyboardEvent, useEffect, useRef } from "react";
 import { Button } from "../../ui/components/Button.js";
-import { PrPicture } from "../../ui/components/PrPicture.js";
 import { Spark } from "../../ui/components/Spark.js";
 import type { FileComments, Viewed } from "../review/ReviewView.js";
 import { backToWriting } from "../review/range.js";
@@ -44,7 +43,7 @@ function ReadHead({ read }: { read: FirstRead | null }) {
   );
 }
 
-/** Where to look, what changed by chapter and the picture, for a read without a walkthrough. */
+/** Where to look and what changed by chapter, for a read without a walkthrough. */
 function ReadBody(props: { read: FirstRead | null; files: FileDiff[]; onShow: (path: string) => void }) {
   const { read, files, onShow } = props;
   return (
@@ -96,7 +95,6 @@ function ReadBody(props: { read: FirstRead | null; files: FileDiff[]; onShow: (p
           </section>
         )}
       </div>
-      <PrPicture read={read} />
     </>
   );
 }

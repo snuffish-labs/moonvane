@@ -111,8 +111,6 @@ const pull: InboxPull = {
       comments: [{ path: WIDE, line: 15, text: "Could this step wait until the message is said? ".repeat(6) }],
       signals: { minutes: 5, likelyBugs: 0, testsAdded: false },
       chapters: null,
-      scene: null,
-      props: [],
       walk: null,
     },
   },

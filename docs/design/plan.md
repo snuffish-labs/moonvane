@@ -902,7 +902,7 @@ picked the direction *E · Walkthrough* out of seven. Each step is one PR.
 
 - ✓ **WO2.** Claude's first read writes a walkthrough ([#1018](https://github.com/snuffish-labs/moonvane/issues/1018)).
 
-- **WO3.** The Overview as a walkthrough ([#1019](https://github.com/snuffish-labs/moonvane/issues/1019)).
+- ✓ **WO3.** The Overview as a walkthrough ([#1019](https://github.com/snuffish-labs/moonvane/issues/1019)).
 
 - **WO4.** The walkthrough on a wide screen ([#1020](https://github.com/snuffish-labs/moonvane/issues/1020)).
 
