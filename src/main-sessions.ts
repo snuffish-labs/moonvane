@@ -6,7 +6,14 @@ import type { AzureDevOps } from "@moonvane/azure-devops";
 import { claudeSources, defaultModel } from "@moonvane/core/default-model";
 import { hunkOf } from "@moonvane/core/diff";
 import { buildSdkEnv, loadToken } from "@moonvane/core/env";
-import { historyPreview, listHistory, recentFolders, SESSION_ID, searchHistory } from "@moonvane/core/history";
+import {
+  historyPreview,
+  historySession,
+  listHistory,
+  recentFolders,
+  SESSION_ID,
+  searchHistory,
+} from "@moonvane/core/history";
 import type { StoredSession } from "@moonvane/core/protocol";
 import { summarizeSurfaceHistory } from "@moonvane/core/surface-history";
 import { saveTemplate } from "@moonvane/core/surface-kit";
@@ -87,7 +94,7 @@ const HANDOFF_ASK = "handoff:ask";
 const RECENT_FOLDERS = 8;
 /** How long the default model's label is cached before asking Claude Code again. */
 const MODEL_LABEL_MS = 60_000;
-const SCOPES: readonly ReviewScope[] = ["turn", "review", "session", "branch"];
+const SCOPES: readonly ReviewScope[] = ["turn", "review", "session", "branch", "uncommitted"];
 
 const recordOf = (arg: unknown): Record<string, unknown> =>
   typeof arg === "object" && arg !== null ? (arg as Record<string, unknown>) : {};
@@ -235,6 +242,7 @@ export interface MainSessionsDeps<
   listHistory?: () => Promise<StoredSession[]>;
   searchHistory?: typeof searchHistory;
   historyPreview?: typeof historyPreview;
+  historySession?: typeof historySession;
   readDefaultModel?: () => Promise<string | null>;
   readSurfaceHistory?: typeof summarizeSurfaceHistory;
 }
@@ -290,6 +298,7 @@ export function serveSessions<
   const readHistory = deps.listHistory ?? listHistory;
   const searchPast = deps.searchHistory ?? searchHistory;
   const previewPast = deps.historyPreview ?? historyPreview;
+  const findPast = deps.historySession ?? historySession;
   const readSurfaces = deps.readSurfaceHistory ?? summarizeSurfaceHistory;
 
   /**
@@ -336,7 +345,7 @@ export function serveSessions<
 
   const pastSession = async (id: unknown): Promise<StoredSession> => {
     if (typeof id !== "string" || !SESSION_ID.test(id)) throw new Error("Not a Claude Code session id");
-    const stored = (await readHistory()).find((s) => s.sessionId === id);
+    const stored = await findPast(id);
     if (!stored) throw new Error("That session is no longer in Claude Code's history");
     return stored;
   };

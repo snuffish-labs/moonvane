@@ -180,6 +180,22 @@ describe("SurfaceStore state snapshot and pinning", () => {
     expect(listener).toHaveBeenCalledTimes(1);
   });
 
+  it("brings Claude's newest answer forward, but not over a question or for a subagent", () => {
+    const store = new SurfaceStore();
+    const open = (dsl: string, asker: object = { kind: "main" }) =>
+      store.applyChunk({ type: "CUSTOM", name: SURFACE_EVENTS.OPEN, value: { ...makeItem(dsl), asker }, timestamp: 1 });
+    open('surface "prs" title="Pull requests" wait=false { text "4" }');
+    open('surface "flow" title="Login" wait=false { text "form" }');
+    expect(store.getSnapshot().activeId).toBe("flow");
+
+    open('surface "side" title="Side" wait=false { text "x" }', { kind: "subagent", id: "t1" });
+    expect(store.getSnapshot().activeId).toBe("flow");
+
+    open('surface "ask" title="Ask" wait=true { text "Which?" }');
+    open('surface "times" title="Times" wait=false { text "12 s" }');
+    expect(store.getSnapshot().activeId).toBe("ask");
+  });
+
   it("moves a surface to the pinned dock and back, but never an inline one", () => {
     const store = storeWith(surface("a", "stage", 1), surface("b", "stage", 2), surface("c", "inline", 3));
     expect(store.getSnapshot().activeId).toBe("a");
@@ -333,6 +349,7 @@ describe("SurfaceStage, InlineSurfaceList, and the session view", () => {
         client,
         (props) => (
           <ChatColumn
+            empty={{ cwd: "/r" }}
             {...props}
             onReview={() => undefined}
             handoff={undefined}

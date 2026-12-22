@@ -597,6 +597,83 @@ describe("a review session", () => {
     expect(errors).toEqual([]);
   }, 30_000);
 
+  it.each(["dark", "light"] as const)(
+    "keeps Ask Claude's conversation in the rail, and in a sheet without it (%s)",
+    async (mode) => {
+      const said = (content: string) => ({ type: "text" as const, content });
+      const readPay = {
+        type: "tool-call" as const,
+        id: "r1",
+        name: "Read",
+        arguments: "",
+        input: { file_path: "/Users/me/pull-clones/contoso/r-web-shop-pr-1482/src/pay.ts" },
+        state: "input-complete" as const,
+      };
+      const hello = {
+        type: "hello",
+        context: { cwd: "/Users/me/pull-clones/contoso/r-web-shop-pr-1482", forkOf: null, sessionId: null },
+        auth: "subscription",
+        threadId: "review",
+        messages: [
+          { id: "u1", role: "user", parts: [said("About `src/a.ts`, line 1:\n\nWhat happens on the third failure?")] },
+          {
+            id: "a1",
+            role: "assistant",
+            parts: [
+              said(
+                "The order is marked **failed** and nothing tells the shopper:\n\n- `src/a.ts:1` caps the tries at 3.\n- `src/b.ts:1` gives up without a word.",
+              ),
+            ],
+          },
+          { id: "u2", role: "user", parts: [said("Is there a test for it?")] },
+          { id: "a2", role: "assistant", parts: [readPay] },
+        ],
+        cards: [],
+        openScreens: [],
+        busy: true,
+        handover: null,
+        stopped: false,
+      };
+      const { page, errors } = await open({
+        sessions: [ordinary, ...(data.review ? [data.review] : [])],
+        said: { "2": [hello] },
+      });
+      await page.emulateMedia({ colorScheme: mode });
+      await row(page).click();
+      const review = page.getByRole("region", { name: "Review !1482", exact: true });
+      const chat = page.getByRole("region", { name: "Ask Claude", exact: true });
+      await page.getByRole("complementary", { name: "Context" }).getByText("Claude is reading pay.ts.").waitFor();
+      const theme = mode === "dark" ? "mocha" : "latte";
+      await page.screenshot({ path: resolve(shots, `review-chat-rail-${theme}.png`) });
+      await page.addScriptTag({ content: axe.source });
+      // A link to a line is named "Open src/a.ts line 1", in every chat, where it reads src/a.ts:1.
+      const rules = { rules: { "label-content-name-mismatch": { enabled: false } } };
+      const found = (await page.evaluate(`axe.run(".kd-pull-rail", ${JSON.stringify(rules)})`)) as axe.AxeResults;
+      expect(found.violations.map((v) => v.id)).toEqual([]);
+      // A line it cites opens in Files.
+      await chat.getByRole("button", { name: "Open src/b.ts line 1 in Files" }).first().click();
+      await page.waitForFunction(
+        () => document.activeElement?.closest(".kd-review-file")?.getAttribute("aria-label") === "src/b.ts",
+      );
+      await page.keyboard.press("Meta+\\");
+      await page.getByRole("complementary", { name: "Context" }).waitFor({ state: "detached" });
+      await page.keyboard.press("Meta+l");
+      await page.keyboard.type("And the refund?");
+      await review.getByRole("region", { name: "Ask Claude about this PR" }).waitFor();
+      await page.screenshot({ path: resolve(shots, `review-chat-sheet-${theme}.png`) });
+      await page.setViewportSize({ width: 900, height: 680 });
+      expect(await chat.getByRole("textbox").inputValue()).toBe("And the refund?");
+      await page.screenshot({ path: resolve(shots, `review-chat-narrow-${theme}.png`) });
+      // Wide again with the rail still hidden: the box stays, with the focus and what is typed.
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await page.keyboard.type(" Is it safe?");
+      expect(await chat.getByRole("textbox").inputValue()).toBe("And the refund? Is it safe?");
+      await page.close();
+      expect(errors).toEqual([]);
+    },
+    30_000,
+  );
+
   it("lays itself out for the pane it is in, not for the window", async () => {
     const pane = (session: string) => ({ kind: "pane" as const, id: `p${session}`, tabs: [session], active: session });
     const { page, errors } = await open({
@@ -1255,6 +1332,74 @@ describe("the message box on your side (CT6)", () => {
       await box.fill("Check the gift cards too, they skip the cart today. ");
       await page.addStyleTag({ content: ".kd-column { width: 300px !important; }" });
       expect(await box.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(false);
+      await page.close();
+    },
+  );
+});
+
+describe("an empty session (CT10)", () => {
+  // The trust card comes before the first message, so it stands in the sky.
+  const trust = {
+    id: "t1",
+    kind: "trust",
+    cwd: "/Users/me/work/shop-web",
+    settings: { files: ["CLAUDE.md"], hooks: [], mcpServers: [], unreadable: [] },
+  };
+  // At the chat's widths; one as short as a split.
+  it.each([
+    [1200, 784, "nothing"],
+    [700, 784, "nothing"],
+    [448, 784, "nothing"],
+    [300, 500, "nothing"],
+    [700, 784, "card"],
+  ] as const)(
+    "draws the sky at %i by %i with %s, with no serious or critical axe issues",
+    async (width, height, has) => {
+      const page = await browser.newPage({
+        viewport: { width: 1440, height: 900 },
+        reducedMotion: "reduce",
+        userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)",
+      });
+      const data: BridgeData = {
+        past,
+        sessions: [{ id: "1", title: "shop-web", cwd: "/Users/me/work/shop-web", state: "running", startedAt: now }],
+        waiting: [],
+        inbox: { state: "signed-out" },
+        diffs: [],
+        said: { "1": [{ ...cartHello(now, false), messages: [], cards: has === "card" ? [trust] : [] }] },
+      };
+      await page.addInitScript(installBridge, data);
+      await page.goto(url);
+      await page.evaluate("document.fonts.ready");
+      await page.keyboard.press("Meta+1");
+      await page.getByRole("heading", { name: "What’s next in shop-web?" }).waitFor();
+      await page.addStyleTag({ content: `.kd-column { flex: none; width: ${width}px; height: ${height}px; }` });
+      const box = page.getByRole("textbox", { name: "Message Claude" });
+      if (has === "card") await page.getByRole("button", { name: /Trust and load/ }).waitFor();
+      else await expect.poll(() => box.evaluate((el) => el === el.ownerDocument.activeElement)).toBe(true);
+      const column = page.locator(".kd-column");
+      expect(await column.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(false);
+      // Typing in a sky taller than its pane leaves it where the reader has scrolled it.
+      await box.evaluate((el) => el.scrollIntoView({ block: "start" }));
+      const scrolled = await column.evaluate((el) => el.scrollTop);
+      await box.fill("Hi");
+      expect(await column.evaluate((el) => el.scrollTop)).toBe(scrolled);
+      await box.fill("");
+      await column.evaluate((el) => el.scrollTo(0, 0));
+      // The ground reaches the chat's foot, or stands under the rows once they scroll.
+      const foot = await column.evaluate((el) => {
+        const ground = el.querySelector(".kd-ground")?.getBoundingClientRect();
+        return Math.abs((ground?.bottom ?? 0) + el.scrollTop - el.getBoundingClientRect().top - el.scrollHeight);
+      });
+      expect(foot).toBeLessThan(1);
+      for (const mode of ["mocha", "latte"] as const) {
+        await page.emulateMedia({ colorScheme: mode === "mocha" ? "dark" : "light" });
+        await column.screenshot({ path: resolve(shots, `empty-session-${has}-${width}-${mode}.png`) });
+        await page.addScriptTag({ content: axe.source });
+        const results = (await page.evaluate("axe.run(document.querySelector('.kd-column'))")) as axe.AxeResults;
+        const bad = results.violations.filter((v) => v.impact === "serious" || v.impact === "critical");
+        expect(bad.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
+      }
       await page.close();
     },
   );

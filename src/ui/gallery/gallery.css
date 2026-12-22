@@ -72,6 +72,11 @@ body {
   flex: none;
   height: 480px;
 }
+.gallery-empty {
+  display: flex;
+  max-width: 700px;
+  height: 784px;
+}
 .gallery-composers {
   display: flex;
   flex-direction: column;

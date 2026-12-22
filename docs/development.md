@@ -204,8 +204,8 @@ then verifies the packaged modules with `node` against the isolated copy:
 - `@moonvane/core`'s session host, the Azure DevOps sync and Claude's read-only host (`read-only-host`) each load from
   the isolated resources folder, and stop with the line that says they run only inside MoonVane.
 - Every workspace package entry main imports values from (`@moonvane/dsl`, `@moonvane/core` and its lean subpaths `cwd`,
-  `default-model`, `diff`, `env`, `handoff`, `history`, `host-ask`, `json-file`, `plan`, `protocol`, `read-only`, plus
-  `@moonvane/azure-devops` and its `protocol` subpath) resolves and imports from an extracted copy of `app.asar`.
+  `default-model`, `diff`, `env`, `git-feeds`, `handoff`, `history`, `host-ask`, `json-file`, `plan`, `protocol`,
+  `read-only`, plus `@moonvane/azure-devops` and its `protocol` subpath) resolves and imports from an extracted copy of `app.asar`.
 
 Last, it starts the isolated packaged app itself with an empty profile (`--user-data-dir`) and an empty folder
 (`--dir`), on Linux under xvfb. The app must still run 20 s later and write `main.log`. When it has quit, the step
@@ -257,8 +257,9 @@ Settings › General › Social preview.
 ## Check how Claude writes surfaces
 
 `npm run eval:dsl` scores the DSL that `SURFACE_PROMPT` (`packages/core/src/surfaces/prompt.ts`) teaches Claude to
-write. The corpus lives in `scripts/eval-dsl.ts`: surface tasks, `surface-event` live actions that Claude answers with
-one `patch` block, and malformed DSL whose diagnostics must name the fix. With no flags it checks each golden answer
+write, and whether Claude shows an answer by itself. The corpus lives in `scripts/eval-dsl.ts`: surface tasks,
+`surface-event` live actions that Claude answers with one `patch` block, plain questions whose answer belongs on a
+surface or in the chat alone (`ANSWER_TASKS`), and malformed DSL whose diagnostics must name the fix. With no flags it checks each golden answer
 and spends no tokens; `tests/dsl-authoring-eval.test.ts` runs the same check in `npm test`.
 
 After a change to `SURFACE_PROMPT`, ask Claude itself:

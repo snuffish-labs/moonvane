@@ -123,6 +123,7 @@ jobs:
               "@moonvane/core/default-model",
               "@moonvane/core/diff",
               "@moonvane/core/env",
+              "@moonvane/core/git-feeds",
               "@moonvane/core/handoff",
               "@moonvane/core/history",
               "@moonvane/core/host-ask",

@@ -451,11 +451,6 @@
   flex-direction: column;
   min-height: 0;
 }
-.kd-starters {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-}
 .kd-working {
   display: flex;
   align-items: center;

@@ -222,7 +222,8 @@ main sends that list before it answers the start, but a busy machine can deliver
 
 **Native DSL surfaces.** Claude opens, patches and closes interactive views over AG-UI using `@moonvane/dsl`
 ([DSL surfaces](reference/dsl-surfaces.md), [decision 0033](decisions/0033-agui-dsl-surfaces.md)). Stage and pane
-surfaces open beside the chat in `SurfaceStage`; inline surfaces anchor inside `ChatLog` and collapse into expandable
+surfaces open beside the chat in `SurfaceStage`, and are Claude's default for any answer that can be shown
+([decision 0051](decisions/0051-show-answers-by-default.md)); inline surfaces anchor inside `ChatLog` and collapse into expandable
 answered pills once resolved. `SessionHub` appends surface snapshots and outcomes to
 `~/.moonvane/surfaces/<sessionId>.jsonl` so reopening a session or inspecting History replays past surfaces natively. A
 surface can name feeds, such as `git.status`, that the session host reads on a timer and pushes into its data without a
@@ -319,6 +320,7 @@ restart, and a snapshot as each turn starts (the host posts `turn`):
 | Since my review | The last Approve or Request changes |
 | Whole session | The session's first snapshot |
 | Branch vs main | The merge base with `origin/HEAD`, `main` or `master` |
+| Not committed | The last commit, or nothing before the first one; the whole repository, as `git status` counts |
 
 Revert hunk runs `git apply --reverse` for that one hunk on the files, not the index, and fails when the file no
 longer matches. A folder outside git fails only the diff, with git's own message. The git calls are core's
@@ -519,8 +521,9 @@ settings through `readSettings()` at each read, and drops the queued first reads
   requests: opening the review of one asks for its read (`pulls:read`), next in line, and it is read again at each
   push until sign-out or a restart.
 
-- **Ask Claude about this PR.** One query that answers from the code and may suggest a comment on a line. The window
-  shows the suggestion as a draft only you see.
+- **Ask Claude about this PR, without a session.** A review session's ⌘L is a turn in that session, over its own port
+  (`ReviewChat`). A review without one, such as your own pull request's, asks with one query that answers from the code
+  and may suggest a comment on a line. The window shows the suggestion as a draft only you see.
 
 - **Read a push.** What a push changed against an earlier one, and whether it answers each open thread, with a reply
   you could post. Kept in memory per pull request and range.
@@ -556,8 +559,8 @@ plans and handoffs, the read-only host, the review's git diffs (`diff.ts`), the 
 `session-store.ts`, `last-session.ts`, `shell-quote.ts`, `tabs.ts`). `packages/dsl` (`@moonvane/dsl`) defines the
 indentation-based surface DSL parser, typed AST, schema validator, patch engine and reply serializer shared by the host
 and renderer. Main and `@moonvane/azure-devops` import core's lean subpaths (`cwd`, `default-model`, `diff`, `env`,
-`handoff`, `history`, `host-ask`, `json-file`, `last-session`, `lifecycle`, `lock`, `plan`, `process`, `protocol`,
-`read-only`, `session-store`, `shell-quote`, `tabs`) so callers never pull the Agent SDK at launch. At run time both
+`git-feeds`, `handoff`, `history`, `host-ask`, `json-file`, `last-session`, `lifecycle`, `lock`, `plan`, `process`,
+`protocol`, `read-only`, `session-store`, `shell-quote`, `tabs`) so callers never pull the Agent SDK at launch. At run time both
 packages load from their built `dist` (`npm run core:build`, part of `npm run build`).
 
 A feature (`packages/core/src/feature.ts`) gives a session in-process MCP servers, SDK hooks, a prompt to append and a

@@ -1,7 +1,8 @@
 // MoonVane: what Claude changed in each session, for the Review tab (plan step 6b). Each scope is a diff from a point
-// in time: the folder as the session found it, as it was when the latest turn started or the user last reviewed it, or
-// where its branch left main.
+// in time: the folder as the session found it, as it was when the latest turn started or the user last reviewed it,
+// where its branch left main, or its last commit.
 
+import { realpathSync } from "node:fs";
 import { join } from "node:path";
 import {
   blobLines,
@@ -14,10 +15,11 @@ import {
   snapshot,
   withGenerated,
 } from "@moonvane/core/diff";
+import { lastCommit } from "@moonvane/core/git-feeds";
 import { sessionEditorLink } from "./editor.js";
 
-/** This turn, Since my review, Whole session, or Branch vs main. */
-export type ReviewScope = "turn" | "review" | "session" | "branch";
+/** This turn, Since my review, Whole session, Branch vs main, or Not committed. */
+export type ReviewScope = "turn" | "review" | "session" | "branch" | "uncommitted";
 
 /** A file the session changed: its full path, and the path its diff goes by, which starts at the repository's root. */
 export type ChangedFile = { file: string; path: string };
@@ -98,6 +100,11 @@ export class Reviews {
     if (!session) throw new Error(`No session ${id} to review`);
     if (scope === "branch")
       return withGenerated(session.cwd, await diffSince(session.cwd, await branchBase(session.cwd)));
+    if (scope === "uncommitted") {
+      // The whole repository, as git status counts, also from a folder inside it.
+      const root = await repoRoot(realpathSync(session.cwd));
+      return withGenerated(root, await diffSince(root, await lastCommit(root)));
+    }
     // Before its first turn or review, This turn and Since my review are everything since the session started.
     const since = { turn: session.turn, review: session.review, session: undefined }[scope];
     const point = await (since ?? session.start);

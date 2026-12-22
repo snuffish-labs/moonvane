@@ -14,10 +14,12 @@ import type { ChatSlot, SessionViewHandle, StartingSlot } from "../src/renderer/
 import { Starting } from "../src/renderer/window/Starting.js";
 import "./setup-ui-sdk.js";
 
+const empty = { cwd: "/work/shop" };
 const chat: ChatSlot = (props) => (
   <ChatColumn
     {...props}
     onReview={() => undefined}
+    empty={empty}
     handoff={undefined}
     onOpenHandoff={() => undefined}
     askPhase={() => Promise.reject(new Error("This session has no handoff"))}
@@ -456,11 +458,11 @@ describe("the mounted session view's stage", () => {
     open(hub, "first", false);
     open(hub, "second", false);
     const selected = () => screen.getByRole("tab", { selected: true }).textContent;
-    expect(selected()).toBe("first");
-    command("next-surface");
     expect(selected()).toBe("second");
+    command("next-surface");
+    expect(selected()).toBe("first");
     command("pin");
-    expect(screen.getByRole("region", { name: "Pinned surface" }).textContent).toContain("Pinned · second");
+    expect(screen.getByRole("region", { name: "Pinned surface" }).textContent).toContain("Pinned · first");
   });
 
   it("unpins the dock's surface from the palette while another is on the stage, which stays there", async () => {
