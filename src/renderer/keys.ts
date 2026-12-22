@@ -11,13 +11,12 @@ export interface Shortcut {
 
 /** A tab of the shortcuts sheet: where its keys work. */
 export interface ShortcutGroup {
-  title: ShortcutScope | "After Space";
+  title: ShortcutScope | "Space";
   rows: Shortcut[];
 }
 
-/** A view's scope, which the `?` sheet opens on; After Space is a tab of its own that no view opens on. */
-export type ShortcutScope =
-  "Everywhere" | "Needs you" | "Pull requests" | "Session" | "Screen and changes" | "Pull request review" | "DevOps";
+/** A view's scope, which the `?` sheet opens on; Space is a tab of its own that no view opens on. */
+export type ShortcutScope = "Everywhere" | "Needs you" | "PRs" | "Session" | "Screen" | "PR review" | "DevOps";
 
 /** A session key from vc's view, as `sessionShortcuts()` gives it. */
 export interface SessionKey extends Shortcut {
@@ -135,7 +134,7 @@ export function shortcutGroups(mac: boolean, session: readonly SessionKey[], key
       ],
     },
     {
-      title: "Pull requests",
+      title: "PRs",
       rows: [
         { keys: "↵", name: "Start the review, or work through the comments on your own" },
         { keys: "N", name: "Go to the next one to review" },
@@ -163,7 +162,7 @@ export function shortcutGroups(mac: boolean, session: readonly SessionKey[], key
       ],
     },
     {
-      title: "Screen and changes",
+      title: "Screen",
       rows: [
         ...of(SCREEN_GROUPS),
         { keys: "V", name: "Mark the file viewed" },
@@ -177,7 +176,7 @@ export function shortcutGroups(mac: boolean, session: readonly SessionKey[], key
     },
     {
       // A teammate's pull request (board V-PR): the foot lists the keys for what has the focus, this lists them all.
-      title: "Pull request review",
+      title: "PR review",
       rows: [
         { keys: "V", name: "Mark the file viewed: the one the focus is in, else the next not viewed" },
         { keys: "N", name: "Go to Claude's next suggestion" },
@@ -245,7 +244,7 @@ export function shortcutGroups(mac: boolean, session: readonly SessionKey[], key
       ],
     },
     {
-      title: "After Space",
+      title: "Space",
       rows: [
         ...leaderGroups(mac, true, true, true).flatMap((g) =>
           g.rows.map((r) => ({ keys: r.key.toUpperCase(), name: r.name })),

@@ -16,6 +16,8 @@ import { Code } from "../../ui/components/Diff.js";
 import { copyText, ReportButton } from "../../ui/components/ReportButton.js";
 import { grammarOfFence, languageOf, type Token, useColouredText } from "../review/highlight.js";
 import { Badge } from "./Badge.js";
+import { FolderTree } from "./FolderTree.js";
+import { readFolderTree, type TreeEntry } from "./folder-tree.js";
 import { Icon } from "./Icon.js";
 import { Prose } from "./Prose.js";
 import { itemTargetOf, LinkTitle, type RenderCtx } from "./primitives.js";
@@ -356,6 +358,26 @@ function shownNumbers(lines: readonly string[], isDiff: boolean): (number | null
   });
 }
 
+/** A line's number while it can be commented on, or a dot once it has been. */
+function LineButton(props: {
+  name: string;
+  note: string | undefined;
+  onClick: (e: MouseEvent<HTMLButtonElement>) => void;
+  children: ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      className="kd-surf-line-num kd-surf-line-btn"
+      aria-label={props.name}
+      title={props.note ?? `${props.name} (Shift+click for range)`}
+      onClick={props.onClick}
+    >
+      {props.note ? "●" : props.children}
+    </button>
+  );
+}
+
 function CodeLineRow({
   raw,
   lineNum,
@@ -387,15 +409,9 @@ function CodeLineRow({
     <span className="kd-surf-code-line" data-diff-line={kind} data-commented={commentNote ? "true" : undefined}>
       {showLines &&
         (interactiveNum ? (
-          <button
-            type="button"
-            className="kd-surf-line-num kd-surf-line-btn"
-            aria-label={name}
-            title={commentNote ?? `${name} (Shift+click for range)`}
-            onClick={(e) => onLineClick(lineNum, e)}
-          >
-            {commentNote ? "●" : (shownNum ?? "·")}
-          </button>
+          <LineButton name={name} note={commentNote} onClick={(e) => onLineClick(lineNum, e)}>
+            {shownNum ?? "·"}
+          </LineButton>
         ) : (
           <span className="kd-surf-line-num" aria-hidden="true">
             {shownNum}
@@ -596,23 +612,72 @@ function CodeHead(props: { code: ReturnType<typeof useCode>; tools: ReactNode; c
   );
 }
 
-/**
- * Shiki Web Worker syntax-highlighted `code` and `diff` primitive with optional line numbers and line-range comments.
- * The body is the positional string, or else `value=` (often `$data.*`), so Claude can bind code it already holds.
- */
-export function ShikiCodeNode({
-  node,
-  ctx,
-  scope,
-  attrs,
-  headerPin,
-}: {
+type CodeProps = {
   node: DslNode;
   ctx: RenderCtx;
   scope: EvalScope;
   attrs: Record<string, string | undefined>;
   headerPin: React.ReactNode;
-}) {
+};
+
+const TEXT_LANGS: readonly (string | undefined)[] = [undefined, "text", "txt", "plain", "plaintext"];
+
+/** The folder listing a plain `code` block holds, or null for any other block. */
+function useFolderTree(node: DslNode, scope: EvalScope, streaming?: boolean) {
+  const plain =
+    node.kind === "code" && !strOf(node.props.file, scope) && TEXT_LANGS.includes(strOf(node.props.lang, scope));
+  const body = plain ? bodyOf(node, scope).replace(/\n$/, "") : null;
+  const entries = useMemo(() => {
+    if (body === null) return null;
+    // Half of a line may not read as one yet, and the tree must not turn into code until it does.
+    return (
+      readFolderTree(body) ?? (streaming ? readFolderTree(body.slice(0, Math.max(0, body.lastIndexOf("\n")))) : null)
+    );
+  }, [body, streaming]);
+  return body !== null && entries ? { body, entries } : null;
+}
+
+/** A folder listing. Its lines have numbers only to comment on them, so `lines=false` changes nothing here. */
+function FolderTreeBlock({
+  tree,
+  node,
+  ctx,
+  attrs,
+  headerPin,
+}: CodeProps & { tree: { body: string; entries: TreeEntry[] } }) {
+  const { target, canCommentLines, onLineClick } = useLineComments(node, ctx);
+  const { comments } = ctx.state.draft;
+  const noteOn = (line: number) => comments[lineCommentMatch(comments, target, line) ?? ""];
+  return (
+    <div className="kd-surf-code kd-surf-tree-block" data-kind={node.kind} {...attrs}>
+      {!ctx.mockup && <CodeTools body={tree.body} wrap={null} />}
+      {headerPin}
+      <FolderTree
+        entries={tree.entries}
+        isCommented={(line) => Boolean(noteOn(line))}
+        lineButton={(line) =>
+          (canCommentLines || noteOn(line)) && (
+            <LineButton name={`Comment on line ${line}`} note={noteOn(line)} onClick={(e) => onLineClick(line, e)}>
+              {line}
+            </LineButton>
+          )
+        }
+      />
+    </div>
+  );
+}
+
+/** A `code` or `diff` block: a plain one that holds a folder listing is drawn as a tree, any other as code. */
+export function CodeNode(props: CodeProps) {
+  const tree = useFolderTree(props.node, props.scope, props.ctx.streaming);
+  return tree ? <FolderTreeBlock {...props} tree={tree} /> : <ShikiCodeNode {...props} />;
+}
+
+/**
+ * Shiki Web Worker syntax-highlighted `code` and `diff` primitive with optional line numbers and line-range comments.
+ * The body is the positional string, or else `value=` (often `$data.*`), so Claude can bind code it already holds.
+ */
+function ShikiCodeNode({ node, ctx, scope, attrs, headerPin }: CodeProps) {
   const code = useCode(node, scope);
   const { body, file, grammar, isDiff, showLines, rawLines, coloured } = code;
   const [wrap, setWrap] = useState(false);

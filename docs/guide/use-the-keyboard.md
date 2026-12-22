@@ -53,14 +53,14 @@ To go to a session, type `session` and its name, or letters from it. Each comman
 
 ## Look up a key
 
-![The Keyboard shortcuts sheet open on the Session tab: a search field for every scope, the tabs Everywhere, Needs you, Session, Screen and changes and After Space, and each key with what it does](images/shortcuts.png#gh-dark-mode-only)
-![The Keyboard shortcuts sheet open on the Session tab: a search field for every scope, the tabs Everywhere, Needs you, Session, Screen and changes and After Space, and each key with what it does](images/shortcuts-latte.png#gh-light-mode-only)
+![The Keyboard shortcuts sheet open on the Session tab: a search field for every scope, the tabs Everywhere, Needs you, PRs, Session, Screen, PR review, DevOps and Space, and each key with what it does](images/shortcuts.png#gh-dark-mode-only)
+![The Keyboard shortcuts sheet open on the Session tab: a search field for every scope, the tabs Everywhere, Needs you, PRs, Session, Screen, PR review, DevOps and Space, and each key with what it does](images/shortcuts-latte.png#gh-light-mode-only)
 
 Press `?`. The sheet opens on the tab for the view behind it. Type to search every tab at once; Tab and ⇧Tab step
 through the tabs. **Keyboard settings** opens Settings › Keyboard.
 
 In a teammate's pull request, the review's foot lists only the keys for what has the focus: a suggestion, a diff
-line's +, the walkthrough or the chapters. It ends with `?`, whose **Pull request review** tab lists them all, with
+line's +, the walkthrough or the chapters. It ends with `?`, whose **PR review** tab lists them all, with
 the motions that move through the diffs: ]c to the next change, ]t to the next thread, ]f to the next file and the
 others in [Review a teammate's pull request](review-a-teammates-pr.md). ⇧Z, or Space then Z, is zen mode: everything
 but the code hides until you press it again or Esc.
