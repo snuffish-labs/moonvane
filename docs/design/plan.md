@@ -1111,7 +1111,7 @@ look.
 - ✓ **TL12.** Mark moved, new and removed files in a surface's folder tree
   ([#1107](https://github.com/snuffish-labs/moonvane/issues/1107)).
 
-- **TL13.** Say why a surface's table has no data ([#1108](https://github.com/snuffish-labs/moonvane/issues/1108)).
+- ✓ **TL13.** Say why a surface's table has no data ([#1108](https://github.com/snuffish-labs/moonvane/issues/1108)).
 
 - ✓ **TL14.** Maximize a pane, the stage or the plan's phases
   ([#1110](https://github.com/snuffish-labs/moonvane/issues/1110)).
