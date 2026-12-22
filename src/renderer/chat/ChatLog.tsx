@@ -13,6 +13,7 @@ import { useFolding } from "./folding.js";
 import { useLogPlace } from "./log-place.js";
 import { ResultLine } from "./Markdown.js";
 import { Missed } from "./Missed.js";
+import { useBecomesSpark } from "./moon.js";
 import { useTurnEnd } from "./motion.js";
 import {
   elapsed,
@@ -72,8 +73,9 @@ function Now({ messages, results }: { messages: readonly UIMessage[]; results: T
 /** Under your words while Claude works: the chat's one spinner, the time since the turn started, and Stop. */
 function Working({ since, onStop }: { since: number; onStop: () => void }) {
   const secs = Math.max(0, Math.floor((useNow() - since) / 1000));
+  const line = useBecomesSpark();
   return (
-    <div className="kd-turn-state">
+    <div ref={line} className="kd-turn-state">
       <Spark size={16} spinner="working" />
       <span className="kd-turn-state-text">
         <strong>Working</strong>

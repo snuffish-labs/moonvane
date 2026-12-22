@@ -6,6 +6,7 @@ import { PrPicture } from "../../ui/components/PrPicture.js";
 import { Spark } from "../../ui/components/Spark.js";
 import { StatusRing } from "../../ui/components/StatusRing.js";
 import { isGenerated } from "../review/generated.js";
+import { Description, Details } from "./About.js";
 import { Avatar } from "./Avatar.js";
 
 /** A vote in Azure DevOps's own words, lower case as the board writes them in the reviewers list. */
@@ -34,17 +35,18 @@ export function OverviewTab(props: {
   /** Files you have viewed, and your draft comments. */
   viewed: number;
   drafts: number;
+  now: number;
   /** Files, at this file. */
   onShow: (path: string) => void;
 }) {
-  const { pull, files, viewed, drafts, onShow } = props;
+  const { pull, files, viewed, drafts, now, onShow } = props;
   const read = pull.firstRead?.state === "read" ? pull.firstRead.read : null;
   const first = files[0]?.path;
   const root = useRef<HTMLElement>(null);
   useEffect(() => root.current?.focus(), []);
   const onKeyDown = (e: KeyboardEvent) => {
     const target = e.target as Element;
-    if (e.key !== "Enter" || !first || target.closest("button, a, input, textarea")) return;
+    if (e.key !== "Enter" || !first || target.closest("button, a, input, textarea, summary")) return;
     if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
     e.preventDefault();
     e.stopPropagation();
@@ -74,6 +76,7 @@ export function OverviewTab(props: {
             </span>
           </p>
         )}
+        <Description pull={pull} />
         <div className="kd-overview-boxes">
           {read && read.comments.length > 0 && (
             <section className="kd-chapter-files" aria-label="Where to look">
@@ -135,6 +138,7 @@ export function OverviewTab(props: {
             Start with the riskiest file
           </Button>
         )}
+        <Details pull={pull} now={now} />
         <h3 className="kd-pulls-caps">Policies</h3>
         {"error" in pull.checks ? (
           <p className="kd-pulls-error">Couldn't read the checks: {pull.checks.error}</p>

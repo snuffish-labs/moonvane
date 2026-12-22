@@ -891,6 +891,23 @@ review of a pull request becomes a session, with a row, a place in a workspace a
 
 - **RS5.** Your own PR as one session ([#790](https://github.com/snuffish-labs/moonvane/issues/790)).
 
+## WO · PR overview as a walkthrough
+
+Asked for by Snuffish on 2026-12-22 in tracking issue [#1016](https://github.com/snuffish-labs/moonvane/issues/1016): the
+Overview of a teammate's pull request says within 30 seconds what it does, what is risky and where to start. Snuffish
+picked the direction *E · Walkthrough* out of seven. Each step is one PR.
+
+- ✓ **WO1.** The pull request's description, tags and work items
+  ([#1017](https://github.com/snuffish-labs/moonvane/issues/1017)).
+
+- **WO2.** Claude's first read writes a walkthrough ([#1018](https://github.com/snuffish-labs/moonvane/issues/1018)).
+
+- **WO3.** The Overview as a walkthrough ([#1019](https://github.com/snuffish-labs/moonvane/issues/1019)).
+
+- **WO4.** The walkthrough on a wide screen ([#1020](https://github.com/snuffish-labs/moonvane/issues/1020)).
+
+- **WO5.** The walkthrough's states ([#1021](https://github.com/snuffish-labs/moonvane/issues/1021)).
+
 ## DL · Decision log
 
 Tracking issue [#716](https://github.com/snuffish-labs/moonvane/issues/716): past decisions in one searchable place, so

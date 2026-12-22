@@ -380,7 +380,7 @@ surface as it was when last answered, with what was picked, the recommendation, 
 read out of it (`decisionDetails`), so closing or reopening the surface later doesn't change it. Main adds the
 repository each session's folder is in (`repositoryOf` in `src/repository.ts`): a git worktree counts as the repository
 it was made from, and a folder that is gone goes by the nearest one above it. Search runs
-over the transcripts (core's `searchHistory`) once typing pauses. A preview holds the first message and the last few
+over the transcripts and what their surfaces show (core's `searchHistory`) once typing pauses. A preview holds the first message and the last few
 as plain text, so the window never gets a whole conversation. Plans lists the runs in `plans.json` with each phase's
 session, context tokens and handoff.
 
@@ -454,7 +454,9 @@ pairs one account's pull request with the other's token ([issue 570](https://git
 sync when the process is ready and 5 minutes after each answer, never two at once, and each request carries a fresh
 Authorization header, so the token stays with main. In each organization the process finds your identity and teams,
 lists every project's active pull requests, and keeps those you wrote or that ask you or one of your teams, with their
-policy checks. Without the Identity (Read) scope, team-only pull requests are missing and the sync says so. A process
+policy checks, tags, whole description and linked work items (`about.ts`; the list cuts a description at 400
+characters, so each pull request is asked for on its own). Without the Work Items (Read) scope the work items come
+without titles, and the Overview says so. Without the Identity (Read) scope, team-only pull requests are missing and the sync says so. A process
 that dies is logged and started again after 10 s.
 
 **Inbox.** The class groups each sync into waiting on you, updated, reviewed and yours (the package's `inbox.ts`).

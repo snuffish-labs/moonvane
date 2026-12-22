@@ -3,13 +3,14 @@
 
 import { useLayoutEffect, useRef } from "react";
 
-type Time = "--motion-state" | "--motion-step" | "--motion-band";
+type Time = "--motion-state" | "--motion-step" | "--motion-band" | "--motion-rise" | "--motion-sway" | "--motion-send";
+
+export const motionOn = () => window.matchMedia("(prefers-reduced-motion: no-preference)").matches;
 
 /** Not with reduced motion, and not for what a chat already held when it opened: that happened before. */
-const mayMove = (el: Element) =>
-  window.matchMedia("(prefers-reduced-motion: no-preference)").matches && el.closest("[data-opened]") !== null;
+export const mayMove = (el: Element) => motionOn() && el.closest("[data-opened]") !== null;
 
-function play(el: Element, frames: Keyframe[], time: Time, easing: "ease-out" | "ease-in"): Animation {
+export function play(el: Element, frames: Keyframe[], time: Time, easing: "ease-out" | "ease-in" | "ease-in-out") {
   const duration = Number.parseFloat(getComputedStyle(el).getPropertyValue(time));
   return el.animate(frames, { duration, easing });
 }

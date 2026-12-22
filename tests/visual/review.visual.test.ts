@@ -95,6 +95,8 @@ const pull: InboxPull = {
   head: "abc123",
   reviewers: [{ id: "me", name: "You", vote: 0, required: false }],
   stats: { files: 2, added: 2, removed: 2 },
+  tags: [],
+  about: { description: "", workItems: [], titlesError: null },
   checks: { build: "passed", policies: { passed: 1, required: 1 }, list: [] },
   url: "https://dev.azure.com/contoso/web/_git/web-shop/pullrequest/7",
   me: "me",

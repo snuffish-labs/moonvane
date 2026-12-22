@@ -3,6 +3,7 @@
 // filters each project's open ones here: its own reviewer filter matches only you by name, never a team of yours.
 
 import { isObject } from "@moonvane/core/json-file";
+import { pullAbout } from "./about.js";
 import { avatarOf } from "./avatar.js";
 import { getJson, type Json } from "./get.js";
 import type {
@@ -135,7 +136,7 @@ async function pullChecks(base: string, projectId: string, id: number, auth: str
 }
 
 /** One pull request from Azure DevOps' answer, checked here where it enters; its checks come separately. */
-export function pullOf(organization: string, p: Json): Omit<Pull, "checks" | "stats" | "me" | "askedAs"> {
+export function pullOf(organization: string, p: Json): Omit<Pull, "checks" | "stats" | "about" | "me" | "askedAs"> {
   const repo = isObject(p.repository) ? p.repository : {};
   const project = isObject(repo.project) ? repo.project : {};
   const author = isObject(p.createdBy) ? p.createdBy : {};
@@ -145,6 +146,7 @@ export function pullOf(organization: string, p: Json): Omit<Pull, "checks" | "st
   const projectName = text(project.name, "a project");
   const repoName = text(repo.name, "a repository");
   const at = (s: string) => encodeURIComponent(s);
+  const labels = Array.isArray(p.labels) ? p.labels.filter(isObject) : [];
   return {
     organization,
     project: projectName,
@@ -165,6 +167,7 @@ export function pullOf(organization: string, p: Json): Omit<Pull, "checks" | "st
     // A pull request Azure DevOps hasn't merge-checked yet has no commit here.
     head: commitOf(head.commitId),
     reviewers: Array.isArray(p.reviewers) ? p.reviewers.filter(isObject).map((r) => reviewerOf(organization, r)) : [],
+    tags: labels.flatMap((l) => (typeof l.name === "string" && l.active !== false ? [l.name] : [])),
     url: `https://dev.azure.com/${at(organization)}/${at(projectName)}/_git/${at(repoName)}/pullrequest/${p.pullRequestId}`,
   };
 }
@@ -260,7 +263,7 @@ async function organizationPulls(
   }
   const groups = new Set(me.groups);
   const projects = await list(`${base}/_apis/projects?stateFilter=wellFormed&$top=1000&${API}`, req.auth, get);
-  const found = new Map<string, { pull: Omit<Pull, "checks" | "stats">; projectId: string }>();
+  const found = new Map<string, { pull: Omit<Pull, "checks" | "stats" | "about">; projectId: string }>();
   let read = 0;
   for (const project of projects) {
     const projectId = text(project.id, "a project");
@@ -278,7 +281,8 @@ async function organizationPulls(
   for (const { pull, projectId } of found.values()) {
     const checks = await pullChecks(base, projectId, pull.id, req.auth, get);
     if (pull.head) active.add(sizeKey(pull));
-    pulls.push({ ...pull, checks, stats: await statsOf(pull, req.auth, get, sizes) });
+    const about = await pullAbout(pull, req.auth, get);
+    pulls.push({ ...pull, checks, about, stats: await statsOf(pull, req.auth, get, sizes) });
   }
   return pulls;
 }
@@ -291,7 +295,7 @@ const sizeKey = (pull: Pick<Pull, "organization" | "repositoryId" | "id" | "head
  * Callers own `sizes` and `syncPulls` drops entries for closed pull requests or older pushes after each sync.
  */
 async function statsOf(
-  pull: Omit<Pull, "checks" | "stats">,
+  pull: Omit<Pull, "checks" | "stats" | "about">,
   auth: string,
   get: typeof fetch,
   sizes: Map<string, PullStats>,
