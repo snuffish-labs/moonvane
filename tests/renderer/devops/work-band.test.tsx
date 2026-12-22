@@ -96,4 +96,40 @@ describe("the band over what was read", () => {
     show({}, [{ organization: "club", error: "Payments no longer has the state Doing", partial: true }]);
     expect(screen.getByRole("status").textContent).toContain("Some of your items in club are left out.");
   });
+
+  it("keeps the reason Azure DevOps gave, without the address", () => {
+    const error = "Azure DevOps answered 403 Forbidden for /club/_apis/wit/wiql: You can't read work items here";
+    show({ error });
+    expect(screen.getByRole("status").textContent).toContain(
+      "Azure DevOps answered with an error (403). You can't read work items here.",
+    );
+    cleanup();
+    show({}, [{ organization: "club", error, partial: false }]);
+    const band = screen.getByRole("status").textContent;
+    expect(band).toContain("You can't read work items here.");
+    expect(band).not.toContain("_apis");
+  });
+
+  it("says to run az login when the Azure CLI's sign-in ran out, and tries again after it", () => {
+    const { onRetry } = show({
+      error: "The Azure CLI has no sign-in MoonVane can use. Run az login, then try again. AADSTS700082: expired",
+      signInRefused: true,
+    });
+    const band = screen.getByRole("status").textContent;
+    expect(band).toContain("Your Azure DevOps sign-in has run out.");
+    expect(band).toContain("Run az login, then try again. AADSTS700082: expired.");
+    expect(screen.queryByRole("button", { name: /^Sign in/ })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /Try again/ }));
+    expect(onRetry).toHaveBeenCalledOnce();
+  });
+
+  it("names the organizations the last good read couldn't read", () => {
+    show({ error: "MoonVane can't reach Azure DevOps", offline: true }, [
+      { organization: "club", error: "Azure DevOps answered 503", partial: false },
+      { organization: "shop", error: "Payments no longer has the state Doing", partial: true },
+    ]);
+    const band = screen.getByRole("status").textContent;
+    expect(band).toContain("Items in club are from an earlier read, or missing.");
+    expect(band).toContain("Some of your items in shop are left out.");
+  });
 });

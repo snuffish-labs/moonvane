@@ -319,7 +319,7 @@ A card for an `AskUserQuestion` in Needs you and the menu-bar panel. In the chat
 ### Band over an earlier read
 
 - Between a view's tabs and its content when what it shows is from an earlier read (boards *offline*, *error* and *expired* of the [DevOps mockups](https://claude.ai/artifact/WgXd2CiYwLHHCsYAwRtj6G), `src/renderer/devops/WorkBand.tsx`). One line across the view, `--space-2` `--space-6` inside (`--space-4` at the sides under 960px), with a `--rule` `--line` edge below: a 14px icon, what happened in weight 600 `--fg`, when it was read in `--fg-2`, both `--text-sm`, then one button.
-- Offline is nobody's fault: `--surface-high` and the no-network icon. An error and a sign-in that has run out are on `--error-surface` with the error ring. The button is secondary (Try again), and primary only for Sign in, since nothing else helps.
+- Offline is nobody's fault: `--surface-high` and the no-network icon. An error, with the reason Azure DevOps gave, and a sign-in that has run out are on `--error-surface` with the error ring. The button is secondary (Try again), and primary only for Sign in, since nothing else helps. A sign-in kept by the Azure CLI has Try again too, after its own words on running `az login`. Organizations the last read left out are named in the same line.
 - A next try is a time ("Next try at 09:13"), never a countdown: waiting doesn't animate.
 
 ### Workspace row
