@@ -1,0 +1,429 @@
+// @vitest-environment jsdom
+import "../helpers/setup-ui-sdk.js";
+import { extractSurfaceSummary, parseAndValidateSurface } from "@moonvane/dsl";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import type { Root } from "react-dom/client";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { SessionInfo } from "../../src/main/sessions/sessions.js";
+import { draftsKey, readDrafts, writeDrafts } from "../../src/renderer/pulls/drafts.js";
+import { SURFACE_EVENTS } from "../../src/renderer/session/surface-store.js";
+import type { Waiting } from "../../src/shared/cards.js";
+import type { MoonVaneBridge } from "../../src/shared/ipc.js";
+import type { Workspace } from "../../src/shared/workspaces.js";
+import { type BridgeData, installBridge } from "../visual/bridge.js";
+
+// The window as `src/renderer/main.tsx` puts it together, on the visual checks' stub of main's bridge.
+
+// The page makes its own root and never takes it down, so the test keeps it to do that.
+const roots = vi.hoisted(() => [] as Root[]);
+vi.mock("react-dom/client", async (original) => {
+  const real = await original<typeof import("react-dom/client")>();
+  return {
+    ...real,
+    createRoot: (...args: Parameters<typeof real.createRoot>) => {
+      const root = real.createRoot(...args);
+      roots.push(root);
+      return root;
+    },
+  };
+});
+
+afterEach(() => {
+  act(() => {
+    for (const root of roots.splice(0)) root.unmount();
+  });
+  document.body.innerHTML = "";
+  vi.unstubAllGlobals();
+});
+
+const info = (id: string, more: Partial<SessionInfo> = {}): SessionInfo => ({
+  id,
+  cwd: `/work/${id}`,
+  title: `Session ${id}`,
+  state: "running",
+  startedAt: 1,
+  ...more,
+});
+
+const hello = {
+  type: "hello",
+  auth: "subscription",
+  context: { cwd: "/work/a", sessionId: null, forkOf: null },
+  threadId: "t",
+  messages: [],
+  cards: [],
+  settings: { model: "sonnet", effort: "high", mode: "plan", models: [], readOnly: false },
+};
+
+type Changes = {
+  [K in keyof MoonVaneBridge]?: MoonVaneBridge[K] extends (...a: never[]) => unknown
+    ? MoonVaneBridge[K]
+    : Partial<MoonVaneBridge[K]>;
+};
+
+/**
+ * Opens the window with `data`, and main answering as `changes` says; `heard` is what the page said
+ * to each session, and `say` sends the page what a session says.
+ */
+async function open(data: Partial<BridgeData>, changes: Changes = {}) {
+  const sessions = [...(data.sessions ?? [])];
+  installBridge({ past: [], waiting: [], inbox: { state: "signed-out" }, diffs: [], ...data, sessions });
+  const bridge = window.moonvane;
+  const heard: [string, Record<string, unknown>][] = [];
+  const ports = new Map<string, MessagePort>();
+  let pushSessions: (list: SessionInfo[]) => void = () => undefined;
+  let pushRows: (rows: Workspace[]) => void = () => undefined;
+  // A port in a posted message isn't one in jsdom, so the page gets it in the event the browser would make.
+  bridge.connect = (id = "") => {
+    const { port1, port2 } = new MessageChannel();
+    let settings: object = hello.settings;
+    port1.onmessage = (e) => {
+      const msg = JSON.parse(String(e.data)) as Record<string, unknown>;
+      heard.push([id, msg]);
+      const [, setting] = /^set-(.*)/.exec(String(msg.type)) ?? [];
+      if (!setting) return;
+      // The session takes every change, and says so.
+      settings = { ...settings, [setting]: msg[setting] };
+      port1.postMessage(JSON.stringify({ type: "settings", settings }));
+    };
+    port1.postMessage(JSON.stringify(hello));
+    ports.set(id, port1);
+    const told = { type: "moonvane:session-port", sessionId: id, port: port2 };
+    window.dispatchEvent(new MessageEvent("message", { data: told, source: window, origin: location.origin }));
+  };
+  const { sessions: onSessions } = bridge;
+  bridge.sessions = (fn) => {
+    pushSessions = fn;
+    return onSessions(fn);
+  };
+  const { on } = bridge.workspaces;
+  bridge.workspaces.on = (fn, failed) => {
+    pushRows = fn;
+    return on(fn, failed);
+  };
+  for (const [name, change] of Object.entries(changes)) {
+    const known = bridge[name as keyof MoonVaneBridge];
+    Object.assign(bridge, { [name]: typeof change === "function" ? change : { ...(known as object), ...change } });
+  }
+  document.body.innerHTML = '<div id="root"></div>';
+  vi.resetModules();
+  await act(async () => void (await import("../../src/renderer/main.js")));
+  /** Main lists `now` from here on, each session in a row of its own. */
+  const list = (now: SessionInfo[]) =>
+    act(async () => {
+      pushSessions(now);
+      pushRows(now.map(({ id }) => ({ id, focus: id, root: { kind: "pane", id, tabs: [id], active: id } })));
+    });
+  const say = (id: string, msg: object) => act(async () => ports.get(id)?.postMessage(JSON.stringify(msg)));
+  return { heard, list, say };
+}
+
+const status = () => document.querySelector(".kd-window-status")?.textContent;
+const says = (text: string) => waitFor(() => expect(status()).toBe(text));
+const click = (name: string | RegExp, within_: HTMLElement = document.body) =>
+  act(async () => void fireEvent.click(within(within_).getByRole("button", { name })));
+const press = (key: string, more: object = {}) =>
+  act(async () => void fireEvent.keyDown(document.activeElement ?? document.body, { key, ...more }));
+const sidebar = () => screen.getByRole("navigation", { name: "Sessions" });
+const row = (name: string) => within(sidebar()).getByRole("button", { name: new RegExp(`^${name}`) });
+/** The session the sidebar shows as the one in front. */
+const front = () => sidebar().querySelector('[aria-current="true"] .kd-session-name')?.textContent;
+/** Picks `item` in the menu a right-click on session `name`'s row opens. */
+async function pickFromRow(name: string, item: string) {
+  fireEvent.contextMenu(row(name), { button: 2, clientX: 30, clientY: 40 });
+  const found = await screen.findByRole("menuitem", { name: new RegExp(`^${item}`) });
+  await act(async () => void fireEvent.click(found));
+}
+/** Sends session `a` a message while its turn runs, so it waits in the window. */
+async function queueIn(w: Awaited<ReturnType<typeof open>>) {
+  await w.say("a", { type: "agui", chunk: { type: "RUN_STARTED", threadId: "t", runId: "r" } });
+  const box = await screen.findByRole("textbox", { name: /^Message/ });
+  fireEvent.change(box, { target: { value: "Then the tests" } });
+  await act(async () => void fireEvent.keyDown(box, { key: "Enter" }));
+  await screen.findByRole("list", { name: "Queued messages" });
+}
+const two = [info("a"), info("b")];
+const refused = () => Promise.reject(new Error("main said no"));
+
+describe("starting a session", () => {
+  it("shows it and sends its first message once it runs, from the New session sheet", async () => {
+    const start = vi.fn(async () => "c");
+    const past = [
+      {
+        ...{ sessionId: "0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a21", title: "Old", cwd: "/work/shop", lastModified: 1 },
+        ...{ gitBranch: null, screens: 0, decisions: 0, repository: "/work/shop" },
+      },
+    ];
+    const w = await open({ sessions: two, past }, { start });
+    await press("n", { ctrlKey: true });
+    const sheet = await screen.findByRole("dialog", { name: "New session" });
+    const message = within(sheet).getByPlaceholderText(/What should Claude work on/);
+    fireEvent.change(message, { target: { value: "Fix the login" } });
+    await click(/^Start/, sheet);
+    expect(start).toHaveBeenCalledWith("/work/shop", undefined, undefined);
+    expect(screen.queryByRole("dialog", { name: "New session" })).toBeNull();
+
+    await w.list([...two, info("c", { state: "starting" })]);
+    expect(front()).toBe("Session c");
+    expect(w.heard).toEqual([]);
+    await w.list([...two, info("c")]);
+    await waitFor(() => expect(w.heard).toContainEqual(["c", { type: "send", text: "Fix the login" }]));
+  });
+
+  it("says in the status bar when it stops before its first message was sent", async () => {
+    const run = vi.fn(async () => ({ id: "c", message: "Do phase 1" }));
+    const w = await open({ sessions: two }, { plan: { run } });
+    await pickFromRow("Session b", "Run as phases");
+    expect(run).toHaveBeenCalledWith("/work/b");
+    await w.list([...two, info("c", { state: "stopped" })]);
+    await waitFor(() => expect(status()).toMatch(/^The first message wasn't sent: /));
+  });
+});
+
+describe("a card in Needs you", () => {
+  const approval: Waiting = {
+    sessionId: "b",
+    since: 1,
+    card: { id: "q1", kind: "approval", tool: "Bash", detail: "npm test", rule: null },
+  };
+
+  it("opens with Ctrl+J, and main gets the answer to hold", async () => {
+    const hold = vi.fn(async () => 5000);
+    await open({ sessions: two, waiting: [approval] }, { needsYou: { hold } });
+    await press("j", { ctrlKey: true });
+    await screen.findByRole("heading", { name: "Needs you" });
+    await click("Allow");
+    await waitFor(() =>
+      expect(hold).toHaveBeenCalledWith("b", { type: "answer", id: "q1", answer: { decision: "allow" } }),
+    );
+    await screen.findByText("Your answer goes to Session b in 5 seconds. U undoes it.");
+  });
+
+  it("says so when the card was gone before the answer reached main", async () => {
+    await open({ sessions: two, waiting: [approval] }, { needsYou: { hold: async () => null } });
+    await press("j", { ctrlKey: true });
+    await screen.findByRole("heading", { name: "Needs you" });
+    await click("Allow");
+    await says("Not sent: the card in Session b was already answered or closed.");
+  });
+
+  it("opens again when its answer is taken back, also when the filter hid it", async () => {
+    const listeners = new Set<(waiting: Waiting[], sending: Waiting[]) => void>();
+    const undo = vi.fn(async () => {
+      for (const fn of listeners) fn([approval], []);
+      return true;
+    });
+    const onQueue: MoonVaneBridge["needsYou"]["onQueue"] = (fn) => {
+      listeners.add(fn);
+      fn([], [approval]);
+      return () => listeners.delete(fn);
+    };
+    await open({ sessions: two }, { needsYou: { onQueue, undo } });
+    await press("0", { ctrlKey: true });
+    fireEvent.click(await screen.findByRole("radio", { name: /^Questions/ }));
+    await click(/^Undo/);
+    expect(undo).toHaveBeenCalledWith("q1");
+    await screen.findByText("Undone. The card is open again.");
+    await screen.findByText("npm test");
+    expect(screen.getByRole("radio", { name: /^All/ }).getAttribute("aria-checked")).toBe("true");
+  });
+
+  it("hands over to main's jump: a session in the window shows, and a card opens in Needs you", async () => {
+    let jump: (id: string | null) => void = () => undefined;
+    const onJump: MoonVaneBridge["needsYou"]["onJump"] = (fn) => {
+      jump = fn;
+      return () => undefined;
+    };
+    await open({ sessions: two, waiting: [approval] }, { needsYou: { onJump } });
+    act(() => jump("b"));
+    expect(front()).toBe("Session b");
+    act(() => jump("q1"));
+    await screen.findByRole("heading", { name: "Needs you" });
+    await screen.findByText("npm test");
+  });
+});
+
+describe("a row's menu", () => {
+  it("acts on its own session, not on the one shown", async () => {
+    const start = vi.fn(async () => "a");
+    const markDone = vi.fn(async () => undefined);
+    const archive = vi.fn(async () => undefined);
+    await open({ sessions: two }, { start, markDone, archive });
+    await pickFromRow("Session b", "Mark done");
+    expect(markDone).toHaveBeenCalledWith("b", true);
+    await pickFromRow("Session b", "New session in this folder");
+    expect(start).toHaveBeenCalledWith("/work/b");
+    await pickFromRow("Session b", "Archive");
+    expect(archive).toHaveBeenCalledWith("b");
+    await says("Archived Session b. History (CtrlY) can reopen it.");
+  });
+
+  it("hands it to a terminal, and not one that has stopped", async () => {
+    const archive = vi.fn(async () => undefined);
+    const writeText = vi.fn(async () => undefined);
+    vi.stubGlobal("navigator", { userAgent: "Linux", clipboard: { writeText } });
+    const w = await open({ sessions: two }, { archive });
+    const sessionId = "0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a21";
+    await w.say("b", { type: "context", context: { cwd: "/work/b", sessionId, forkOf: null } });
+    await pickFromRow("Session b", "Back to CLI");
+    await says(
+      "Copied. Paste it in a terminal to go on there. Session b is archived here; History (CtrlY) can reopen it.",
+    );
+    expect(writeText).toHaveBeenCalledWith(`cd '/work/b' && claude --resume ${sessionId}`);
+    expect(archive).toHaveBeenCalledExactlyOnceWith("b");
+    expect(front()).toBe("Session a");
+    await w.list([info("a", { state: "stopped" }), info("b")]);
+    await press("e", { ctrlKey: true, shiftKey: true });
+    expect(writeText).toHaveBeenCalledOnce();
+  });
+
+  it("says when messages still wait, and archives it when asked again", async () => {
+    const archive = vi.fn(async () => undefined);
+    const w = await open({ sessions: two }, { archive });
+    await queueIn(w);
+    await pickFromRow("Session a", "Archive");
+    await says("Session a has messages waiting for Claude. Archive it again to drop them.");
+    expect(archive).not.toHaveBeenCalled();
+    await pickFromRow("Session a", "Archive");
+    await waitFor(() => expect(archive).toHaveBeenCalledExactlyOnceWith("a"));
+  });
+
+  it("keeps the drafts on your ended pull request while its messages wait", async () => {
+    const archive = vi.fn(async () => undefined);
+    const own = {
+      organization: "contoso",
+      repositoryId: "r",
+      id: 7,
+      title: "Retry",
+      repository: "web",
+      source: "retry",
+    };
+    const key = draftsKey(own);
+    writeDrafts(key, [{ path: "a.ts", line: 1, removed: false, text: "Why?", before: [], head: null }]);
+    const w = await open({ sessions: [info("a", { own })] }, { archive });
+    await queueIn(w);
+    await w.list([info("a", { own, ended: "completed" })]);
+    await click("Pull request");
+    await screen.findByText(/1 draft on it was never sent/);
+    const discard = () => click("Discard 1 draft and archive");
+    await discard();
+    await says("Session a has messages waiting for Claude. Archive it again to drop them.");
+    expect(readDrafts(key)).toHaveLength(1);
+    await discard();
+    expect(readDrafts(key)).toEqual([]);
+    expect(archive).toHaveBeenCalledExactlyOnceWith("a");
+  });
+
+  it("renames it in the sheet", async () => {
+    const rename = vi.fn(async () => undefined);
+    await open({ sessions: two }, { rename });
+    await pickFromRow("Session b", "Rename");
+    const sheet = await screen.findByRole("dialog", { name: /Rename/ });
+    fireEvent.change(within(sheet).getByRole("textbox"), { target: { value: "Login" } });
+    await click(/^Rename/, sheet);
+    expect(rename).toHaveBeenCalledWith("b", "Login");
+  });
+
+  it("says in the status bar what main refused", async () => {
+    await open({ sessions: two }, { start: refused, plan: { run: refused } });
+    await pickFromRow("Session b", "New session in this folder");
+    await says("Couldn't start a session in /work/b: main said no");
+    await pickFromRow("Session b", "Run as phases");
+    await says("Couldn't run the plan: main said no");
+  });
+});
+
+describe("the session menu", () => {
+  const menu = async () => {
+    fireEvent.click(await screen.findByRole("button", { name: /Model, effort and mode/ }));
+    return screen.findByRole("dialog", { name: "This session" });
+  };
+
+  it("resets the session to the user's own settings, one after the other", async () => {
+    const claudeDefaultMode = vi.fn(async () => "acceptEdits");
+    const w = await open({ sessions: two }, { claudeDefaultMode });
+    await click("Reset to my settings", await menu());
+    expect(claudeDefaultMode).toHaveBeenCalledWith("/work/a");
+    await waitFor(() =>
+      expect(w.heard).toEqual([
+        ["a", { type: "set-model", model: null }],
+        ["a", { type: "set-effort", effort: null }],
+        ["a", { type: "set-mode", mode: "acceptEdits" }],
+      ]),
+    );
+  });
+
+  it("keeps the mode when the user's default is one MoonVane doesn't set, and says so", async () => {
+    const w = await open({ sessions: two }, { claudeDefaultMode: async () => "bypassPermissions" });
+    await click("Reset to my settings", await menu());
+    await says("Reset, but your default mode, bypassPermissions, isn't one MoonVane sets; the mode stays as it was.");
+    expect(w.heard.map(([, m]) => m.type)).toEqual(["set-model", "set-effort"]);
+  });
+
+  it("asks the shown session to compact", async () => {
+    const w = await open({ sessions: two });
+    await click("Compact context", await menu());
+    await waitFor(() => expect(w.heard).toEqual([["a", { type: "send", text: "/compact" }]]));
+  });
+});
+
+describe("what a session's chat asks of the window", () => {
+  it("opens Review on the files not committed", async () => {
+    const diff = vi.fn(async () => []);
+    const folder = { branch: "main", uncommitted: 1, files: ["cart.ts"], earlier: 0, last: null };
+    await open({ sessions: two, folder }, { review: { diff } });
+    fireEvent.click(await screen.findByRole("button", { name: "Review the files not committed" }));
+    await waitFor(() => expect(diff).toHaveBeenCalledWith("a", "uncommitted"));
+  });
+
+  it("opens the handoff it started from, to read", async () => {
+    const file = "/work/a/docs/handoffs/phase-1.md";
+    const handoff = { file, phase: 1, tokens: 520, from: "0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a21", at: 1 };
+    const read = vi.fn(refused);
+    await open({ sessions: [info("a", { handoff }), info("b")] }, { handoff: { read } });
+    fireEvent.click(await screen.findByRole("button", { name: "Open" }));
+    await screen.findByText(/main said no/);
+    expect(read).toHaveBeenCalledWith(file);
+  });
+});
+
+describe("the palette", () => {
+  it("shows an open surface in its own session, on the stage", async () => {
+    const w = await open({ sessions: two });
+    for (const id of ["first", "second"]) {
+      const { surface } = parseAndValidateSurface(`surface "${id}" title="The ${id}" slot=stage { text "Body" }`);
+      if (!surface) throw new Error("Invalid test DSL");
+      const summary = extractSurfaceSummary(surface);
+      const value = { id, rev: 1, surface, summary, data: {}, asker: { kind: "main" }, openedAt: 1 };
+      await w.say("b", { type: "agui", chunk: { type: "CUSTOM", name: SURFACE_EVENTS.OPEN, value } });
+    }
+    await press("k", { ctrlKey: true });
+    fireEvent.change(await screen.findByRole("combobox"), { target: { value: "The first" } });
+    await act(async () => void fireEvent.click(await screen.findByRole("option", { name: /The first/ })));
+    expect(front()).toBe("Session b");
+    expect((await screen.findByRole("tab", { selected: true })).textContent).toBe("The first");
+  });
+});
+
+describe("panes side by side", () => {
+  const split: Workspace = {
+    id: "w1",
+    focus: "a",
+    root: {
+      kind: "split",
+      id: "s1",
+      dir: "row",
+      ratio: 0.5,
+      a: { kind: "pane", id: "p1", tabs: ["a"], active: "a" },
+      b: { kind: "pane", id: "p2", tabs: ["b"], active: "b" },
+    },
+  };
+
+  it("tells main where a divider went, and says when it couldn't move", async () => {
+    const resize = vi.fn(refused);
+    await open({ sessions: two, workspaces: [split] }, { workspaces: { resize } });
+    fireEvent.keyDown(await screen.findByRole("separator", { name: /Resize panes/ }), { key: "ArrowRight" });
+    expect(resize).toHaveBeenCalledWith("s1", 0.55);
+    await says("Couldn't move the divider: main said no");
+  });
+});

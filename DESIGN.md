@@ -126,7 +126,7 @@ match another series. Text beside a mark stays in `--fg` and `--fg-2`; the swatc
 | `--series-1` / `-2` / `-3` (UI, 3:1) | 8.07 / 9.27 / 11.01 | 4.45 / 4.56 / 4.56 |
 | `--focus` (UI, 3:1) | 9.17 | 3.01 |
 
-Latte sits close to the thresholds. Any change to a Latte value is re-checked before it lands. `tests/contrast.test.ts` checks these pairs, and the `--code-*` roles, against `tokens.css` in CI.
+Latte sits close to the thresholds. Any change to a Latte value is re-checked before it lands. `tests/ui/contrast.test.ts` checks these pairs, and the `--code-*` roles, against `tokens.css` in CI.
 
 ## Type
 

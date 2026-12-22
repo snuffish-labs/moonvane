@@ -1,0 +1,847 @@
+// @vitest-environment jsdom
+import {
+  BASH_FLAG,
+  STEERED_FLAG,
+  STOPPED_WAITING,
+  type SubagentInfo,
+  TURN_FLAG,
+  type TurnInfo,
+} from "@moonvane/core/protocol";
+import type { MessagePart, UIMessage } from "@tanstack/ai";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import { AgentsContext } from "../../../src/renderer/chat/agents.js";
+import { ChatLog, phaseOf } from "../../../src/renderer/chat/ChatLog.js";
+import { elapsed } from "../../../src/renderer/chat/turn.js";
+import * as receiptMod from "../../../src/renderer/chat/turn-steps.js";
+import { windowOf } from "../../helpers/setup-ui-sdk.js";
+
+beforeEach(() => vi.useFakeTimers({ toFake: ["setInterval", "Date"] }));
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
+
+const said = (content: string): MessagePart => ({ type: "text", content });
+const claude = (id: string, parts: MessagePart[]): UIMessage => ({ id, role: "assistant", parts });
+const you = (id: string, content: string): UIMessage => ({ id, role: "user", parts: [said(content)] });
+const bash: MessagePart = { type: "tool-call", id: "b", name: "Bash", arguments: "{}", state: "input-complete" };
+
+function log(props: Partial<Parameters<typeof ChatLog>[0]> = {}) {
+  const handlers = { onStop: vi.fn(), onRewind: vi.fn() };
+  const view = render(
+    <ChatLog
+      messages={[]}
+      busy={false}
+      working={false}
+      sent={0}
+      onMissed={() => undefined}
+      waiting={null}
+      cards={null}
+      {...handlers}
+      {...props}
+    />,
+  );
+  return { ...view, ...handlers };
+}
+
+const withoutActions = (side: Element) => {
+  const copy = side.cloneNode(true) as Element;
+  for (const actions of copy.querySelectorAll(".kd-mine-actions")) actions.remove();
+  return copy.textContent;
+};
+/** Opens every older turn. */
+const openAll = () => {
+  for (const row of screen.queryAllByRole("button", { expanded: false })) {
+    if (row.classList.contains("kd-fold")) fireEvent.click(row);
+  }
+};
+/** Each row's two sides as text, without Rewind and Copy: yours, then Claude's. */
+const rows = () => [...document.querySelectorAll(".kd-turn")].map((row) => [...row.children].map(withoutActions));
+
+describe("phaseOf", () => {
+  it("says what Claude is doing from the newest part", () => {
+    expect(phaseOf([you("u", "Go")], new Map(), 0)).toBe("Starting");
+    expect(phaseOf([claude("a", [bash])], new Map(), 0)).toBe("Running Bash");
+    expect(phaseOf([claude("a", [bash])], new Map([["b", "done"]]), 0)).toBe("Thinking");
+    const described: MessagePart = { ...bash, input: { command: "npm test", description: "Running the tests" } };
+    expect(phaseOf([claude("a", [described])], new Map(), 0)).toBe("Running the tests");
+    expect(phaseOf([claude("a", [said("Hi")])], new Map(), 0)).toBe("Writing");
+    expect(phaseOf([claude("a", [said("Hi")])], new Map(), 3000)).toBe("Finishing up");
+  });
+
+  it("goes on with what Claude does when you send a message into the running turn", () => {
+    const steered = { ...you("s", "also this"), metadata: { [STEERED_FLAG]: true } };
+    expect(phaseOf([claude("a", [bash]), steered], new Map(), 0)).toBe("Running Bash");
+  });
+
+  it("names the call still running when one beside it is done", () => {
+    const read: MessagePart = { ...bash, id: "r", name: "Read" };
+    const readDone: MessagePart = { type: "tool-result", toolCallId: "r", content: "ok", state: "complete" };
+    const results = new Map([["r", "done" as const]]);
+    expect(phaseOf([claude("a", [read, bash, readDone])], results, 0)).toBe("Running Bash");
+  });
+
+  it("writes elapsed time as seconds, then minutes and seconds", () => {
+    expect(elapsed(42)).toBe("42s");
+    expect(elapsed(187)).toBe("3m 07s");
+  });
+});
+
+describe("ChatLog", () => {
+  it("puts a finished turn's result on top of Claude's side, once", () => {
+    const asked = { ...you("u", "Fix it"), metadata: { mvTurn: { startedAt: 1, endedAt: 2, end: "done" } } };
+    const { container } = log({ messages: [asked, claude("a", [said("Looking."), bash, said("Fixed it.\n\nMore.")])] });
+    expect(screen.getAllByText("Fixed it.")).toHaveLength(1);
+    const title = screen.getByRole("heading", { name: "Fixed it." });
+    expect(container.querySelector(".kd-turn-claude > .kd-sr-only")?.nextElementSibling?.contains(title)).toBe(true);
+  });
+
+  it("has a row per turn: your words on your side, what Claude did on its own, and the cards after them", () => {
+    const notice: UIMessage = { id: "n", role: "system", parts: [said("Stopped.")], metadata: { vcNotice: true } };
+    log({
+      messages: [you("u", "Go"), claude("a", [said("Done")]), notice, you("u2", "More"), claude("a2", [said("Ok")])],
+      cards: <div className="card">A question</div>,
+      onRewind: undefined,
+    });
+    openAll();
+    expect(rows()).toEqual([
+      ["YouGo", "ClaudeDonePreviewStopped."],
+      ["YouMore", "ClaudeOkPreview"],
+      ["", "A question"],
+    ]);
+  });
+
+  it("puts a message sent into the running turn on your side of that turn", () => {
+    const steered = { ...you("s", "Also this"), metadata: { [STEERED_FLAG]: true } };
+    log({ messages: [you("u", "Go"), claude("a", [said("Hm")]), steered, claude("a2", [said("Both")])] });
+    expect(rows()[0]).toEqual(["YouGoAlso this", "ClaudeHmBothPreview"]);
+  });
+
+  it("puts what a ! command printed under it on your side", () => {
+    const result = { command: "ls", output: "a.txt", exitCode: 0, timedOut: false };
+    const printed: UIMessage = { id: "b", role: "system", parts: [said("a.txt")], metadata: { [BASH_FLAG]: result } };
+    log({ messages: [you("u", "! ls"), printed] });
+    expect(rows()[0]).toEqual(["You! lsa.txt", ""]);
+    cleanup();
+    // A trimmed log can start with the output alone.
+    log({ messages: [printed] });
+    expect(rows()[0]).toEqual(["Youa.txt", ""]);
+  });
+
+  it("folds your message to its first paragraph, and opens the rest", () => {
+    log({ messages: [you("u", "Fix it.\n\nEverywhere.\n```ts\nvat()\n```\nThanks")], onRewind: undefined });
+    expect(rows()[0]?.[0]).toBe("YouFix it.3 more paragraphs");
+    fireEvent.click(screen.getByRole("button", { name: "3 more paragraphs" }));
+    expect(rows()[0]?.[0]).toMatch(/Everywhere\..*vat\(\).*Thanks.*Show less$/s);
+    fireEvent.click(screen.getByRole("button", { name: "Show less" }));
+    expect(screen.queryByText(/Everywhere/)).toBeNull();
+  });
+
+  it("keeps what is typed in a card when a new turn starts", () => {
+    const cards = <input aria-label="Other" />;
+    const props = {
+      busy: false,
+      working: false,
+      sent: 0,
+      onMissed: () => undefined,
+      waiting: null,
+      cards,
+      onRewind: undefined,
+    };
+    const fns = { onStop: vi.fn() };
+    const { rerender } = log({ ...props, messages: [you("u", "Go")] });
+    fireEvent.change(screen.getByLabelText("Other"), { target: { value: "half" } });
+    rerender(<ChatLog {...props} {...fns} messages={[you("u", "Go"), you("u2", "More")]} />);
+    expect((screen.getByLabelText("Other") as HTMLInputElement).value).toBe("half");
+  });
+
+  it("rewinds to a user message, and offers no Rewind when it can't", () => {
+    const first = you("u", "Go");
+    const { onRewind, unmount } = log({ messages: [first] });
+    fireEvent.click(screen.getByRole("button", { name: "Rewind to here" }));
+    expect(onRewind).toHaveBeenCalledWith(first);
+    unmount();
+    log({ messages: [first], onRewind: undefined });
+    expect(screen.queryByRole("button", { name: "Rewind to here" })).toBeNull();
+  });
+
+  it("shows what Claude is doing and for how long while working, with Stop", () => {
+    const { onStop } = log({ messages: [you("u", "Go"), claude("a", [bash])], busy: true, working: true });
+    expect(screen.getByRole("status").textContent).toBe("Running Bash");
+    expect(screen.getByRole("status").closest(".kd-turn-claude")).toBeTruthy();
+    expect(rows()[0]?.[0]).toMatch(/^YouGo.*WorkingStop/);
+    act(() => vi.advanceTimersByTime(3000));
+    expect(screen.getByText("3s")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /Stop/ }));
+    expect(onStop).toHaveBeenCalledOnce();
+  });
+
+  it("counts from the turn's own start, so a window opened later shows the same time", () => {
+    const started = { ...you("u", "Go"), metadata: { [TURN_FLAG]: { startedAt: Date.now() - 252_000 } } };
+    log({ messages: [started], busy: true, working: true });
+    expect(screen.getByText("4m 12s")).toBeTruthy();
+  });
+
+  it("says under your words how a finished turn ended", () => {
+    const now = Date.now();
+    const asked = {
+      ...you("u", "Go"),
+      metadata: { [TURN_FLAG]: { startedAt: now - 60_000, endedAt: now, end: "stopped" } },
+    };
+    log({ messages: [asked, claude("a", [said("Half")]), you("u2", "Next")], onRewind: undefined });
+    openAll();
+    expect(rows()[0]?.[0]).toMatch(/^YouGoYou stopped it.*, after 1 min$/);
+    expect(rows()[1]?.[0]).toBe("YouNext");
+  });
+
+  describe("a turn that ended early", () => {
+    const OVERLOADED = "API Error: 529 overloaded_error";
+    const edit: MessagePart = { ...bash, id: "e", name: "Edit", input: { file_path: "src/vat.ts" } };
+    const answered = (toolCallId: string, content = "", state: "complete" | "error" = "complete"): MessagePart => ({
+      type: "tool-result",
+      toolCallId,
+      content,
+      state,
+    });
+    const asked = (end: "error" | "stopped", error?: string, more: Partial<TurnInfo> = {}): UIMessage => ({
+      ...you("u", "Fix it"),
+      metadata: {
+        [TURN_FLAG]: { startedAt: 1, endedAt: 60_001, end, ...(error === undefined ? {} : { error }), ...more },
+      },
+    });
+    const ended = (turn: UIMessage, ...parts: MessagePart[]) => log({ messages: [turn, claude("a", parts)] });
+    const band = () => document.querySelector(".kd-ended-error");
+    const LEFT = /Your files are as Claude left them/;
+
+    it("says what went wrong in a band, once, with what to do, and rewinds from it", () => {
+      const turn = asked("error", OVERLOADED);
+      const { onRewind, container } = ended(turn, edit, answered("e"), said("Half of it."), said(OVERLOADED));
+      expect(screen.getByRole("heading", { name: "Claude stopped halfway. The API was overloaded." })).toBeTruthy();
+      expect(screen.getAllByText(OVERLOADED)).toHaveLength(1);
+      expect(container.querySelector(".kd-reply")?.textContent).toBe("Half of it.");
+      expect(band()?.textContent).toContain(
+        "Your files are as Claude left them. Send a message to carry on, or rewind and ask again.",
+      );
+      expect(rows()[0]?.[0]).toMatch(/Ended with an error.*, after 1 min$/);
+      fireEvent.click(within(band() as HTMLElement).getByRole("button", { name: "Rewind to here" }));
+      expect(onRewind).toHaveBeenCalledExactlyOnceWith(turn);
+    });
+
+    it("says Claude didn't answer when the error came first, and shows an error it doesn't know as it is", () => {
+      ended(asked("error", "Something new"), said("Something new"));
+      expect(band()?.querySelector("h4")?.textContent?.trim()).toBe("Claude didn't answer.");
+      expect(screen.getAllByText("Something new")).toHaveLength(1);
+      expect(band()?.textContent).not.toMatch(LEFT);
+    });
+
+    it.each<[string, MessagePart[]]>([
+      ["it changed none", [bash, answered("b")]],
+      ["a command was cut", [edit, answered("e"), bash, answered("b", '{"status":"interrupted"}')]],
+      ["a subagent may still run", [edit, answered("e"), { ...bash, name: "Agent" }, answered("b")]],
+      [
+        "a command runs in the background",
+        [edit, answered("e"), { ...bash, input: { run_in_background: true } }, answered("b")],
+      ],
+      [
+        "another tool runs in the background",
+        [edit, answered("e"), { ...bash, name: "PowerShell", input: { run_in_background: true } }, answered("b")],
+      ],
+      ...[
+        "hi\nCommand did not complete within its 2s timeout and was moved to the background (ID: b1).",
+        "Command was manually backgrounded by user with ID: b1.",
+        "Monitor started (task b1, expires in 20s unless the source ends first).",
+      ].map((output): [string, MessagePart[]] => [
+        `a call answered "${output}"`,
+        [edit, answered("e"), bash, answered("b", output)],
+      ]),
+    ])("doesn't say the files are as Claude left them when %s", (_why, parts) => {
+      ended(asked("error", OVERLOADED), ...parts);
+      expect(band()?.textContent).toContain("Send a message to carry on");
+      expect(band()?.textContent).not.toMatch(LEFT);
+    });
+
+    it("doesn't say the files are as Claude left them in a conversation resumed later", () => {
+      ended(asked("error", OVERLOADED, { stored: true }), edit, answered("e"));
+      expect(band()?.textContent).toContain("Send a message to carry on");
+      expect(band()?.textContent).not.toMatch(LEFT);
+    });
+
+    it.each([
+      ["You're out of extra usage · resets 3pm", "Your usage is used up.", "limit resets or more usage has been added"],
+      [
+        "You're out of usage credits. Run /usage-credits to keep using",
+        "Your usage is used up.",
+        "more usage has been",
+      ],
+      ["Your org is out of usage · contact your admin", "There are no funds left", "once funds have been added"],
+      ["Credit balance is too low", "There are no funds left", "once funds have been added"],
+    ])("says what to do about: %s", (error, what, carryOn) => {
+      ended(asked("error", error), said(error));
+      expect(band()?.querySelector("h4")?.textContent).toContain(what);
+      expect(band()?.textContent).toContain(carryOn);
+    });
+
+    it("keeps to what happened and Rewind once you have sent something after it", () => {
+      const parts = [edit, answered("e")];
+      log({ messages: [asked("error", OVERLOADED), claude("a", parts), you("u2", "Go on")] });
+      openAll();
+      expect(band()?.textContent).toBe(`Claude stopped halfway. The API was overloaded.${OVERLOADED}Rewind to here`);
+    });
+
+    it("offers neither a message nor Rewind where the session takes none", () => {
+      log({ messages: [asked("error", OVERLOADED), claude("a", [edit, answered("e")])], onRewind: undefined });
+      expect(band()?.textContent).toMatch(/Your files are as Claude left them\.$/);
+    });
+
+    it("leaves an error of the session itself to its notice", () => {
+      ended(asked("error"), said("Half"));
+      expect(band()).toBeNull();
+      expect(rows()[0]?.[0]).toContain("Ended with an error");
+    });
+
+    it("says a call the error cut is not finished", () => {
+      ended(asked("error", OVERLOADED), bash, answered("b", '{"status":"interrupted"}'));
+      expect(document.querySelector(".kd-receipt-row")?.textContent).toMatch(/not finished$/);
+    });
+
+    it("says a stop came before an answer, keeps what was cut, and rewinds from your words", () => {
+      const turn = asked("stopped");
+      const { onRewind } = ended(turn, said("I'll move it to"));
+      expect(rows()[0]?.[1]).toBe("ClaudeStopped before an answerI'll move it to");
+      expect(rows()[0]?.[0]).toMatch(/You stopped it/);
+      fireEvent.click(screen.getByRole("button", { name: "Rewind to here" }));
+      expect(onRewind).toHaveBeenCalledExactlyOnceWith(turn);
+      cleanup();
+      log({ messages: [turn] });
+      expect(rows()[0]?.[1]).toBe("ClaudeStopped before an answer");
+    });
+
+    it("leaves the title out when the stop cut an answer after its first paragraph", () => {
+      ended(asked("stopped"), said("The total is right now.\n\nThe lines add"));
+      expect(screen.queryByText("Stopped before an answer")).toBeNull();
+      expect(screen.getByText("The lines add")).toBeTruthy();
+    });
+
+    it("leaves the title out when the stop came after a whole answer", () => {
+      ended(asked("stopped", undefined, { answered: true }), said("The total is right now."));
+      expect(screen.queryByText("Stopped before an answer")).toBeNull();
+      expect(rows()[0]?.[0]).toMatch(/You stopped it/);
+    });
+
+    it("says a command failed when it only printed what Claude Code says about a stop", () => {
+      const printed =
+        "Exit code 1\nexpected: [Request interrupted by user]\nSTOP what you are doing and wait for the user";
+      ended(asked("stopped"), bash, answered("b", printed, "error"));
+      expect(document.querySelector(".kd-receipt-row")?.textContent).toMatch(/exit code 1$/);
+    });
+
+    it.each([
+      ['{"status":"interrupted"}', "complete"],
+      ["Exit code 137\n[Request interrupted by user for tool use]", "error"],
+      ["half\n<error>Command was aborted before completion</error>", "error"],
+      [
+        "The user doesn't want to proceed with this tool use. The tool use was rejected (eg. if it was a file edit, the new_string was NOT written to the file). STOP what you are doing and wait for the user to tell you how to proceed.",
+        "error",
+      ],
+      [STOPPED_WAITING, "error"],
+    ] as const)("says a command the stop cut was stopped, answered with %s", (content, state) => {
+      ended(asked("stopped"), bash, answered("b", content, state));
+      expect(screen.getByText("Stopped before an answer")).toBeTruthy();
+      expect(document.querySelector(".kd-receipt-row")?.textContent).toMatch(/stopped$/);
+    });
+  });
+
+  it("stops saying it works while a card waits on the user", () => {
+    log({ messages: [you("u", "Go")], busy: true, working: false });
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+
+  it("keeps a turn's calls running when a surface reply adds a turn after it", () => {
+    const u1 = { ...you("u1", "Go"), metadata: { [TURN_FLAG]: { startedAt: 1 } } };
+    log({ messages: [u1, claude("a1", [bash]), you("u2", 'reply "cart" {}')], busy: true, working: true });
+    expect(screen.getByText("Running 1 command")).toBeTruthy();
+    expect(screen.queryByText("stopped")).toBeNull();
+  });
+
+  it("skips re-rendering earlier completed ClaudeTurns while the newest message streams", () => {
+    const u1 = you("u1", "First");
+    const a1 = claude("a1", [said("First reply")]);
+    const u2 = you("u2", "Second");
+    const spy = vi.spyOn(receiptMod, "turnParts");
+    const { rerender } = log({
+      messages: [u1, a1, u2, claude("a2", [said("Part 1")])],
+      busy: true,
+      working: true,
+    });
+    expect(spy.mock.calls.filter(([[m]]) => m?.id === "a1")).toHaveLength(1);
+    spy.mockClear();
+    rerender(
+      <ChatLog
+        messages={[u1, a1, u2, claude("a2", [said("Part 1 + Part 2")])]}
+        busy
+        working
+        sent={0}
+        onMissed={() => undefined}
+        waiting={null}
+        cards={null}
+        onStop={vi.fn()}
+        onRewind={undefined}
+      />,
+    );
+    expect(spy.mock.calls.filter(([[m]]) => m?.id === "a1")).toHaveLength(0);
+    expect(spy.mock.calls.filter(([[m]]) => m?.id === "a2")).toHaveLength(1);
+    spy.mockRestore();
+  });
+});
+
+describe("your message's menu", () => {
+  const rightClick = (el: Element) => fireEvent.contextMenu(el, { button: 2, clientX: 10, clientY: 10 });
+  const mine = (text: string) => screen.getByText(text).closest(".kd-msg-user") as HTMLElement;
+  const stubClipboard = (writeText: (text: string) => Promise<void>) =>
+    vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("rewinds to the message it is on, outlining it, and offers no Rewind when the log can't", () => {
+    const first = you("u1", "Go");
+    const { onRewind, unmount } = log({ messages: [first, you("u2", "Then stop")] });
+    openAll();
+    rightClick(mine("Go"));
+    expect(screen.getByRole("menu", { name: "Your message" })).toBeTruthy();
+    expect(mine("Go").hasAttribute("data-open")).toBe(true);
+    expect(screen.getAllByRole("menuitem").map((i) => i.textContent)).toEqual(["Rewind to here", "Copy"]);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Rewind to here" }));
+    expect(onRewind).toHaveBeenCalledExactlyOnceWith(first);
+    unmount();
+    log({ messages: [first], onRewind: undefined });
+    rightClick(mine("Go"));
+    expect(screen.getAllByRole("menuitem").map((i) => i.textContent)).toEqual(["Copy"]);
+  });
+
+  it("copies the message's text and says Copied, then says why when the copy fails", async () => {
+    const writeText = vi.fn(() => Promise.resolve());
+    stubClipboard(writeText);
+    log({ messages: [you("u", "Go on")] });
+    rightClick(mine("Go on"));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Copy" }));
+    expect((await screen.findByRole("status")).textContent).toBe("Copied your message");
+    expect(writeText).toHaveBeenCalledExactlyOnceWith("Go on");
+    stubClipboard(() => Promise.reject(new Error("denied")));
+    rightClick(mine("Go on"));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Copy" }));
+    expect((await screen.findByRole("alert")).textContent).toBe("Couldn't copy your message: denied");
+  });
+
+  it("leaves a right-click on one of its code blocks to the code block's own menu", () => {
+    log({ messages: [you("u", "Run\n```sh\nls\n```")] });
+    fireEvent.click(screen.getByRole("button", { name: "1 more paragraph" }));
+    rightClick(document.querySelector(".kd-code-body") as Element);
+    expect(screen.getAllByRole("menu")).toHaveLength(1);
+    expect(screen.getByRole("menu", { name: "sh" })).toBeTruthy();
+  });
+});
+
+describe("older turns", () => {
+  const at = (h: number, m: number) => new Date(2026, 11, 22, h, m).getTime();
+  const asked = (id: string, content: string, info?: Partial<TurnInfo>): UIMessage => ({
+    ...you(id, content),
+    ...(info ? { metadata: { [TURN_FLAG]: { startedAt: at(9, 12), endedAt: at(9, 15), end: "done", ...info } } } : {}),
+  });
+  const read = (id: string): MessagePart[] => [
+    { ...bash, id, name: "Read", input: { file_path: "src/vat.ts" } },
+    { type: "tool-result", toolCallId: id, content: "", state: "complete" },
+  ];
+  const edit = (id: string, path: string, state: "complete" | "error" = "complete"): MessagePart[] => [
+    { ...bash, id, name: "Edit", input: { file_path: path } },
+    { type: "tool-result", toolCallId: id, content: "", state },
+  ];
+  const first = asked("u1", "Why is it off?\n\nOn some orders.", {});
+  const answer = claude("a1", [...read("r"), said("VAT is rounded in `vat.ts`.\n\nOn every line.")]);
+  const second = asked("u2", "Fix it", {});
+  const answer2 = claude("a2", [said("Fixed now.\n\nThe lines add up.")]);
+  const folds = () => [...document.querySelectorAll<HTMLElement>(".kd-fold")];
+  const names = () => folds().map((f) => f.textContent?.replace(/\s[AP]M/, "").trim());
+
+  /** Where the turns lie in a log 600px tall, whose place and height a test sets; `resize` is its observer's word. */
+  function layout(tops: Record<string, [number, number]>) {
+    const box = { top: 0, scrollHeight: 2000, clientHeight: 600 };
+    const resizes = new Set<() => void>();
+    const landings: string[] = [];
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(private fn: () => void) {}
+        observe = (el: Element) => el.classList.contains("kd-chat") && resizes.add(this.fn);
+        disconnect = () => resizes.delete(this.fn);
+      },
+    );
+    vi.spyOn(Element.prototype, "clientHeight", "get").mockImplementation(() => box.clientHeight);
+    vi.spyOn(Element.prototype, "scrollHeight", "get").mockImplementation(() => box.scrollHeight);
+    vi.spyOn(Element.prototype, "scrollTop", "get").mockImplementation(() => box.top);
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+      const id = this instanceof HTMLElement ? this.dataset.turn : undefined;
+      const [top, bottom] = (id !== undefined && tops[id]) || [0, 600];
+      return new DOMRect(0, top, 100, bottom - top);
+    });
+    vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(function (this: HTMLElement) {
+      landings.push(this.dataset.turn ?? "end");
+      if (!this.dataset.turn) box.top = box.scrollHeight - box.clientHeight;
+    });
+    const scrollTo = (top: number) => {
+      box.top = top;
+      fireEvent.scroll(document.querySelector(".kd-chat") as Element);
+    };
+    const resize = (height: number) => {
+      box.clientHeight = height;
+      act(() => {
+        for (const fn of resizes) fn();
+      });
+    };
+    return { scrollTo, resize, landings, tops };
+  }
+  beforeEach(() => vi.setSystemTime(at(10, 0)));
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  const base = {
+    busy: false,
+    working: false,
+    sent: 0,
+    onMissed: () => undefined,
+    waiting: null,
+    cards: null,
+    onStop: vi.fn(),
+    onRewind: undefined,
+  };
+  /** The log, drawn again with what changes. */
+  function chat(props: Partial<Parameters<typeof ChatLog>[0]>) {
+    const view = render(<ChatLog messages={[]} {...base} {...props} />);
+    return (next: Partial<Parameters<typeof ChatLog>[0]>) =>
+      view.rerender(<ChatLog messages={[]} {...base} {...props} {...next} />);
+  }
+
+  it("fold to one row as you send the next message: your words, what came of them, the facts and when", () => {
+    const again = chat({ messages: [first, answer] });
+    expect(folds()).toEqual([]);
+    expect(screen.getByText("On every line.")).toBeTruthy();
+    again({ messages: [first, answer, you("u2", "Fix it")], sent: 1 });
+    expect(names()).toEqual(["Why is it off? VAT is rounded in vat.ts. 1 step, 3 min. 09:15"]);
+    expect(folds()[0]?.getAttribute("aria-expanded")).toBe("false");
+    expect(screen.queryByText("On every line.")).toBeNull();
+    expect(screen.getByText("Fix it")).toBeTruthy();
+  });
+
+  it.each<[string, UIMessage[], string]>([
+    [
+      "a reply too long for a result line",
+      [asked("u", "Go", {}), claude("a", [said(`${"The rates moved ".repeat(8)}again.\n\nMore.`)])],
+      `Go. ${"The rates moved ".repeat(8)}again. 3 min. 09:15`,
+    ],
+    [
+      "files changed, once each, without the edits that failed",
+      [
+        asked("u", "Go", {}),
+        claude("a", [...edit("1", "a.ts"), ...edit("2", "a.ts"), ...edit("3", "b.ts"), ...edit("4", "c.ts", "error")]),
+      ],
+      "Go. Done. 4 steps, 3 min, 2 files changed. 09:15",
+    ],
+    [
+      "a stop",
+      [asked("u", "Go", { end: "stopped" }), claude("a", [...read("r")])],
+      "Go. Stopped before an answer. 1 step, 3 min. 09:15",
+    ],
+    [
+      "an error",
+      [asked("u", "Go", { end: "error", error: "529" }), claude("a", [said("529")])],
+      "Go. Claude didn't answer. The API was overloaded. 3 min. 09:15",
+    ],
+    [
+      "a turn from the day before",
+      [asked("u", "Go", { startedAt: at(9, 0) - 864e5, endedAt: at(9, 1) - 864e5 }), claude("a", [said("Ok")])],
+      "Go. Ok. 1 min. 09:01 yesterday",
+    ],
+    ["a turn whose times aren't known", [you("u", "Go"), claude("a", [said("Went.")])], "Go. Went."],
+    [
+      "a ! command that failed",
+      [
+        you("u", "! ls"),
+        {
+          id: "o",
+          role: "system",
+          parts: [],
+          metadata: { [BASH_FLAG]: { command: "ls", output: "", exitCode: 1, timedOut: false } },
+        },
+      ],
+      "! ls. Your command failed. exit code 1.",
+    ],
+    [
+      "what Claude did by itself after a ! command",
+      [
+        asked("u", "! ls", {}),
+        {
+          id: "o",
+          role: "system",
+          parts: [],
+          metadata: { [BASH_FLAG]: { command: "ls", output: "", exitCode: 1, timedOut: false } },
+        },
+        claude("a", [...read("r"), said("The folder is gone.")]),
+      ],
+      "! ls. The folder is gone. 1 step, 3 min. 09:15",
+    ],
+    ["a ! command of a reopened session", [you("u", "! ls")], "! ls. You ran a command."],
+    [
+      "a reply from a surface",
+      [you("u", 'reply "receipt" {\n  note "Ship it"\n}'), claude("a", [said("Shipped")])],
+      "Your note on receipt: Ship it. Shipped.",
+    ],
+    [
+      "a message of code alone",
+      [you("u", "```ts\nvat()\n```"), claude("a", [said("That rounds.")])],
+      "vat(). That rounds.",
+    ],
+  ])("say %s", (_what, messages, name) => {
+    chat({ messages: [...messages, you("next", "Next")] });
+    expect(names()).toEqual([name]);
+    expect(document.querySelector(".kd-fold-mine")?.hasAttribute("data-command")).toBe(name.startsWith("! "));
+  });
+
+  it("open in place from their row, stay open as the chat goes on, and fold again", () => {
+    const again = chat({ messages: [first, answer, second, answer2] });
+    const [row] = folds();
+    if (!row) throw new Error("no row");
+    row.focus();
+    fireEvent.click(row);
+    expect(row.getAttribute("aria-expanded")).toBe("true");
+    expect(document.activeElement).toBe(row);
+    expect(screen.getByText("On every line.")).toBeTruthy();
+    again({ messages: [first, answer, second, answer2, you("u3", "Next")], sent: 1 });
+    expect(screen.getByText("On every line.")).toBeTruthy();
+    expect(screen.queryByText("The lines add up.")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Fold this turn" }));
+    expect(screen.queryByText("On every line.")).toBeNull();
+  });
+
+  it("stand in full while one of their subagents still runs", () => {
+    const agent = { id: "a", toolUseId: "agent", steps: [], startedAt: 0 } as unknown as SubagentInfo;
+    const messages = [first, claude("a1", [{ ...bash, id: "agent", name: "Agent" }, said("Asked.\n\nMore.")]), second];
+    const within = (status: SubagentInfo["status"]) => (
+      <AgentsContext.Provider
+        value={{ list: [{ ...agent, status }], asking: new Set(), stop: undefined, open: () => undefined }}
+      >
+        <ChatLog {...base} messages={messages} />
+      </AgentsContext.Provider>
+    );
+    const { rerender } = render(within("running"));
+    expect(screen.getByText("More.")).toBeTruthy();
+    expect(folds()).toEqual([]);
+    rerender(within("completed"));
+    expect(folds()).toHaveLength(1);
+  });
+
+  it("don't fold under a reader when a queued message goes in, but do when you send one yourself", () => {
+    const { scrollTo, landings } = layout({ u1: [-300, 900], u2: [900, 1000] });
+    const sending = { messages: [first, answer, you("u2", "Fix it")] };
+    const queued = chat({ messages: [first, answer] });
+    scrollTo(300);
+    landings.length = 0;
+    queued(sending);
+    expect(folds()[0]?.getAttribute("aria-expanded")).toBe("true");
+    expect(landings).toEqual([]);
+    cleanup();
+    const own = chat({ messages: [first, answer] });
+    scrollTo(300);
+    landings.length = 0;
+    own({ ...sending, sent: 1 });
+    expect(folds()[0]?.getAttribute("aria-expanded")).toBe("false");
+    expect(landings).toEqual(["end"]);
+  });
+
+  it("fold, and the log goes to your words, when you reply on a surface", () => {
+    const { scrollTo, landings } = layout({ u1: [-300, 900] });
+    const again = chat({ messages: [first, answer] });
+    scrollTo(300);
+    landings.length = 0;
+    again({ messages: [first, answer, you("u2", 'surface-event "cart" { action "refresh" }')] });
+    expect(folds()[0]?.getAttribute("aria-expanded")).toBe("false");
+    expect(landings).toEqual(["end"]);
+  });
+
+  it("leave the log to go to the message you send when they are out of view", () => {
+    const { scrollTo, landings } = layout({ u1: [-900, -100] });
+    const again = chat({ messages: [first, answer] });
+    scrollTo(300);
+    landings.length = 0;
+    again({ messages: [first, answer, second], sent: 1 });
+    expect(landings).toEqual(["end"]);
+  });
+
+  it("leave the log to go to the message you send when a subagent keeps them open", () => {
+    const { scrollTo, landings } = layout({ u1: [-300, 900] });
+    const agent = {
+      id: "a",
+      toolUseId: "agent",
+      steps: [],
+      startedAt: 0,
+      status: "running",
+    } as unknown as SubagentInfo;
+    const running = [first, claude("a1", [{ ...bash, id: "agent", name: "Agent" }])];
+    const within = (messages: UIMessage[], sent: number) => (
+      <AgentsContext.Provider value={{ list: [agent], asking: new Set(), stop: undefined, open: () => undefined }}>
+        <ChatLog {...base} messages={messages} sent={sent} />
+      </AgentsContext.Provider>
+    );
+    const { rerender } = render(within(running, 0));
+    scrollTo(300);
+    landings.length = 0;
+    rerender(within([...running, second], 1));
+    expect(folds()).toEqual([]);
+    expect(landings).toEqual(["end"]);
+  });
+
+  it("don't fold while text in them is selected or the focus is in them", () => {
+    const again = chat({ messages: [first, answer] });
+    document.getSelection()?.selectAllChildren(screen.getByText("On every line."));
+    again({ messages: [first, answer, second], sent: 1 });
+    expect(screen.getByText("On every line.")).toBeTruthy();
+    document.getSelection()?.removeAllRanges();
+    screen.getAllByRole("button", { name: "Copy" }).at(-1)?.focus();
+    again({ messages: [first, answer, second, answer2, you("u3", "Next")], sent: 2 });
+    expect(screen.getByText("Fix it", { selector: ".kd-said *" })).toBeTruthy();
+  });
+
+  it("let you land on the newest turn's start when you open the session and come back to it", () => {
+    const { resize, scrollTo, landings } = layout({ u1: [-50, 0], u2: [0, 1400] });
+    const again = chat({ messages: [first, answer, second, answer2] });
+    expect(landings).toEqual(["u2"]);
+    resize(0);
+    again({ messages: [first, answer, second, claude("a2", [said("Fixed.")])] });
+    resize(600);
+    expect(landings).toEqual(["u2", "u2"]);
+    // Scrolled up, with nothing new since, you go on where you were.
+    scrollTo(200);
+    resize(0);
+    resize(600);
+    expect(landings).toHaveLength(2);
+  });
+
+  it("follow on at the bottom when you come back while Claude works", () => {
+    const { resize, landings } = layout({ u1: [0, 1400] });
+    chat({ messages: [asked("u1", "Go")], busy: true, working: true });
+    resize(0);
+    resize(600);
+    expect(landings).toEqual(["end", "end"]);
+  });
+
+  it("keep your place when the newest turn ends or waits, and say so in a strip with the way there", () => {
+    const { scrollTo, landings, tops } = layout({ u1: [0, 500], u2: [900, 2000] });
+    const running = { messages: [first, answer, asked("u2", "Fix it"), answer2], busy: true };
+    const again = chat({ ...running, working: true });
+    scrollTo(100);
+    landings.length = 0;
+    const jump = () => screen.queryByRole("button", { name: "Jump to latest" });
+    again({ working: false, waiting: { since: undefined, what: "to run a command" } });
+    expect(document.querySelector(".kd-missed")?.textContent).toMatch(/^Waiting for you to run a command/);
+    again({ working: true });
+    expect(jump()).toBeNull();
+    again({ messages: [first, answer, second, answer2], busy: false, working: false });
+    expect(document.querySelector(".kd-missed")?.textContent).toMatch(/^Done 09:15.* Fixed now\./);
+    expect(landings).toEqual([]);
+    tops.u2 = [0, 1100];
+    fireEvent.click(jump() as HTMLElement);
+    expect(landings).toEqual(["u2"]);
+    expect(jump()).toBeNull();
+    expect(document.activeElement).toBe(document.querySelector(".kd-chat"));
+  });
+
+  it("glide to the newest turn's start on Jump to latest, in a scroll of the log's own", () => {
+    const { scrollTo, landings, tops } = layout({ u1: [0, 500], u2: [900, 2000] });
+    vi.stubGlobal("matchMedia", windowOf(true));
+    const glide = vi.fn();
+    Element.prototype.scrollBy = glide;
+    const again = chat({ messages: [first, answer, asked("u2", "Fix it"), answer2], busy: true, working: true });
+    document.body.dataset.opened = "";
+    onTestFinished(() => {
+      delete document.body.dataset.opened;
+      Reflect.deleteProperty(Element.prototype, "scrollBy");
+      vi.unstubAllGlobals();
+    });
+    scrollTo(100);
+    again({ messages: [first, answer, second, answer2], busy: false, working: false });
+    landings.length = 0;
+    tops.u2 = [900, 2000];
+    fireEvent.click(screen.getByRole("button", { name: "Jump to latest" }));
+    expect(glide).toHaveBeenCalledWith({ top: expect.any(Number), behavior: "smooth" });
+    expect(landings).toEqual([]);
+  });
+
+  it("keep the log at its end when you open a session that waits on you, or come back to it", () => {
+    const { resize, landings } = layout({ u1: [-50, 0], u2: [0, 1400] });
+    const waiting = { since: undefined, what: "to pick" };
+    const again = chat({ messages: [first, answer, asked("u2", "Fix it")], busy: true, waiting });
+    expect(landings).toEqual(["end"]);
+    resize(0);
+    again({ messages: [first, answer, asked("u2", "Fix it"), answer2] });
+    landings.length = 0;
+    resize(600);
+    expect(landings).toEqual(["end"]);
+  });
+
+  it("say how your ! command ended in the strip, and nothing before it has", () => {
+    const { scrollTo } = layout({ u1: [0, 500], u2: [900, 2000] });
+    const strip = () => document.querySelector(".kd-missed")?.textContent;
+    const missed = vi.fn();
+    const again = chat({ messages: [first, answer], onMissed: missed });
+    scrollTo(100);
+    const ran = [first, answer, you("u2", "! ls")];
+    again({ messages: ran });
+    expect(strip()).toBeUndefined();
+    again({ messages: ran, busy: true, working: true });
+    const metadata = { [BASH_FLAG]: { command: "ls", output: "", exitCode: 1, timedOut: false } };
+    const printed: UIMessage = { id: "o", role: "system", parts: [], metadata };
+    again({ messages: [...ran, printed], busy: true, working: true });
+    expect(strip()).toBeUndefined();
+    expect(missed).not.toHaveBeenCalledWith(true);
+    again({ messages: [...ran, printed] });
+    expect(strip()).toMatch(/^Your command failed exit code 1/);
+  });
+
+  it("say nothing in the strip of a turn that hasn't started, or whose end isn't known", () => {
+    const { scrollTo } = layout({ u1: [0, 500], u2: [900, 2000] });
+    const again = chat({ messages: [first, answer] });
+    scrollTo(100);
+    const started = { metadata: { [TURN_FLAG]: { startedAt: at(9, 59) } } };
+    for (const turn of [you("u2", "Fix it"), { ...you("u2", "Fix it"), ...started }]) {
+      again({ messages: [first, answer, turn] });
+      expect(document.querySelector(".kd-missed")).toBeNull();
+      again({ messages: [first, answer, turn], busy: true, working: true });
+      again({ messages: [first, answer, turn] });
+      expect(document.querySelector(".kd-missed")).toBeNull();
+    }
+  });
+
+  it("say nothing of an end that you see", () => {
+    const { scrollTo } = layout({ u1: [0, 100], u2: [100, 2000] });
+    const again = chat({ messages: [first, answer, asked("u2", "Fix it"), answer2], busy: true, working: true });
+    scrollTo(100);
+    again({ messages: [first, answer, second, answer2], busy: false, working: false });
+    expect(screen.queryByRole("button", { name: "Jump to latest" })).toBeNull();
+  });
+
+  it("cost nothing while the newest streams, and never draw their answers, in a session of 400 turns", () => {
+    const old = Array.from({ length: 400 }, (_, i) => [
+      asked(`u${i}`, `Question ${i}`, {}),
+      claude(`a${i}`, [...read(`r${i}`), said(`Result ${i}.\n\nThe rest of answer ${i}.`)]),
+    ]).flat();
+    const streaming = (text: string) => [...old, asked("now", "Go on"), claude("new", [said(text)])];
+    const spy = vi.spyOn(receiptMod, "turnParts");
+    const again = chat({ messages: streaming("Part"), busy: true, working: true });
+    expect(folds()).toHaveLength(400);
+    expect(screen.queryByText(/The rest of answer/)).toBeNull();
+    expect(document.querySelectorAll(".kd-reply, .kd-receipt")).toHaveLength(1);
+    spy.mockClear();
+    again({ messages: streaming("Part two") });
+    expect(spy).toHaveBeenCalledOnce();
+  });
+});

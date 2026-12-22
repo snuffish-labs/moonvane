@@ -1,0 +1,715 @@
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import type { InboxPull } from "@moonvane/azure-devops/protocol";
+import type { StoredSession } from "@moonvane/core/protocol";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { openLog } from "../../../src/main/app/log.js";
+import { KnownFolders } from "../../../src/main/app/shell.js";
+import {
+  foldersOf,
+  idOf,
+  parseDoneArg,
+  parseHistoryArchiveArg,
+  parseHistorySearchArg,
+  parseRenameArg,
+  parseResizeArg,
+  parseReviewOpenArg,
+  parseReviewScope,
+  parseSettingsFind,
+  serveSessions,
+} from "../../../src/main/sessions/main-sessions.js";
+import { Reviews } from "../../../src/main/sessions/review.js";
+import type { Sessions } from "../../../src/main/sessions/sessions.js";
+import { FIND_MAX } from "../../../src/main/settings/main-settings.js";
+
+type FakePort = { id: string; closed: boolean; close(): void };
+type FakeEvent = {
+  role: "page" | "panel" | "other";
+  senderFrame: { url: string } | null;
+  sender: {
+    messages: { channel: string; message: unknown; transfer?: FakePort[] }[];
+    postMessage(channel: string, message: unknown, transfer?: FakePort[]): void;
+  };
+};
+
+const dirs: string[] = [];
+function tempDir(prefix: string): string {
+  const dir = mkdtempSync(join(tmpdir(), prefix));
+  dirs.push(dir);
+  return dir;
+}
+
+afterEach(() => {
+  while (dirs.length > 0) rmSync(dirs.pop() ?? "", { recursive: true, force: true });
+});
+
+function makeEvent(role: FakeEvent["role"], url = "app://kladler/"): FakeEvent {
+  const messages: FakeEvent["sender"]["messages"] = [];
+  return {
+    role,
+    senderFrame: { url },
+    sender: {
+      messages,
+      postMessage(channel, message, transfer) {
+        messages.push({ channel, message, ...(transfer ? { transfer } : {}) });
+      },
+    },
+  };
+}
+
+function createHarness(
+  overrides: {
+    first?: string | null;
+    now?: () => number;
+    /** Sessions Claude Code kept that History's list no longer reaches. */
+    kept?: StoredSession[];
+    history?: StoredSession[];
+    readDefaultModel?: () => Promise<string | null>;
+    pickedFolder?: string | null;
+    reviews?: Reviews;
+  } = {},
+) {
+  const root = tempDir("kladler-main-sessions-");
+  const home = join(root, "home");
+  const repoA = join(root, "repo-a");
+  const repoB = join(root, "repo-b");
+  const logs = join(root, "logs");
+  mkdirSync(home, { recursive: true });
+  mkdirSync(repoA, { recursive: true });
+  mkdirSync(repoB, { recursive: true });
+  mkdirSync(logs, { recursive: true });
+
+  const onHandlers = new Map<string, (e: FakeEvent, ...args: unknown[]) => void>();
+  const rawHandlers = new Map<string, (e: FakeEvent, ...args: unknown[]) => unknown>();
+  const pageHandlers = new Map<string, (...args: unknown[]) => unknown>();
+  const createdPorts: { port1: FakePort; port2: FakePort }[] = [];
+  const callOrder: string[] = [];
+
+  const sessionList = [
+    {
+      id: "1",
+      cwd: repoA,
+      state: "running" as const,
+      title: null,
+      task: null,
+      done: false,
+      exitCode: null,
+      error: null,
+    },
+  ];
+  const sessions = {
+    list: vi.fn(() => sessionList),
+    connectTab: vi.fn((id: string) => id === "1"),
+    start: vi.fn(async () => "2"),
+    stop: vi.fn(async () => {}),
+    restart: vi.fn(async () => {}),
+    rename: vi.fn(),
+    markDone: vi.fn(),
+    seePush: vi.fn(),
+    archive: vi.fn(async (id: string) => {
+      callOrder.push(`archive:${id}`);
+    }),
+    reopen: vi.fn(async () => "3"),
+    continueFrom: vi.fn(async () => "4"),
+    open: vi.fn(() => [{ resume: OPEN }]),
+  };
+  const workspaceStore = {
+    list: vi.fn(() => []),
+    move: vi.fn(),
+    activate: vi.fn(),
+    resize: vi.fn(),
+    even: vi.fn(),
+  };
+  const knownFolders = new KnownFolders(() => [repoA]);
+  const reviews = {
+    diff: vi.fn(async () => []),
+    changed: vi.fn(async () => []),
+    reviewed: vi.fn(async () => {}),
+    lines: vi.fn(async () => ["a"]),
+    revert: vi.fn(async () => {}),
+    editorLink: vi.fn(() => "antigravity://file/repo-a/a.ts:10"),
+  };
+  const plans = {
+    run: vi.fn(async () => null),
+    view: vi.fn(() => null),
+    phaseChecks: vi.fn(() => null),
+    stop: vi.fn(async () => {}),
+    writeHandoff: vi.fn(async () => ({ file: "h.md" }) as never),
+    saveHandoff: vi.fn(async () => ({ file: "h.md" }) as never),
+    startHandoff: vi.fn(async () => ({ id: "5", message: "go" })),
+    readHandoff: vi.fn(async () => ({ file: "h.md" }) as never),
+    askPhase: vi.fn(async () => "answer"),
+    past: vi.fn(async () => []),
+  };
+  const inbox: { pull: InboxPull | null; ended: "completed" | null; synced: boolean } = {
+    pull: null,
+    ended: null,
+    synced: false,
+  };
+  const reopenReview = vi.fn(() => "6");
+  const flushNeedsYou = vi.fn(async (id: string) => {
+    callOrder.push(`flush:${id}`);
+  });
+  const openSettings = vi.fn();
+  const controlWindow = vi.fn();
+  const openExternal = vi.fn(async () => {});
+  const settings = {
+    openAt: vi.fn(() => "home" as const),
+    notifications: vi.fn(() => true),
+    dockBadge: vi.fn(() => true),
+    archivedSessions: vi.fn(() => ["11111111-1111-1111-1111-111111111111"]),
+    toggleTheme: vi.fn(async () => {}),
+    defaultMode: vi.fn(async () => "default"),
+    archivePastSession: vi.fn(async (id: string, archived: boolean) => (archived ? [id] : [])),
+  };
+  const historyList: StoredSession[] = overrides.history ?? [
+    {
+      sessionId: "11111111-1111-1111-1111-111111111111",
+      cwd: repoB,
+      title: "Past work",
+      lastModified: 1000,
+      gitBranch: "main",
+    },
+  ];
+  const readDefaultModel = vi.fn(overrides.readDefaultModel ?? (async () => "Opus · high"));
+  const searchHistory = vi.fn(async () => []);
+  const historyPreview = vi.fn(async () => ({ first: "hi", recent: [] }));
+  const surfaces = {
+    counts: new Map([["11111111-1111-1111-1111-111111111111", { screens: 2, decisions: 1 }]]),
+    decisions: [{ id: "a decision" }],
+    screens: [{ id: "a screen" }],
+  };
+
+  let portSeq = 0;
+  serveSessions<FakePort, FakeEvent, FakeEvent>({
+    ipcMain: {
+      on(channel, listener) {
+        onHandlers.set(channel, listener);
+      },
+      handle(channel, listener) {
+        rawHandlers.set(channel, listener);
+      },
+    },
+    handle(channel, fn) {
+      pageHandlers.set(channel, fn);
+    },
+    fromPage: (e) => e.role === "page",
+    fromPanel: (e) => e.role === "panel",
+    makeChannel() {
+      const id = String(++portSeq);
+      const pair = {
+        port1: {
+          id: `${id}-a`,
+          closed: false,
+          close() {
+            this.closed = true;
+          },
+        },
+        port2: {
+          id: `${id}-b`,
+          closed: false,
+          close() {
+            this.closed = true;
+          },
+        },
+      };
+      createdPorts.push(pair);
+      return pair;
+    },
+    sessions: sessions as unknown as Sessions,
+    first: overrides.first === undefined ? "1" : overrides.first,
+    workspaceStore,
+    knownFolders,
+    isTeammates: (cwd) => cwd.endsWith("-pr-7"),
+    reviewedIn: (cwd) =>
+      cwd.endsWith("-pr-7") ? { key: { organization: "shop", repositoryId: "r1", id: 7 }, ...inbox } : null,
+    reopenReview,
+    reviews: overrides.reviews ?? reviews,
+    plans,
+    flushNeedsYou,
+    pickFolder: async () => (overrides.pickedFolder === undefined ? repoB : overrides.pickedFolder),
+    openSettings,
+    controlWindow,
+    openExternal,
+    settings,
+    sessionHostPath: () => join(root, "session-host.js"),
+    home,
+    homedir: home,
+    env: {},
+    platform: "linux",
+    packaged: false,
+    notificationsSupported: () => true,
+    log: openLog(logs, "main", 100_000),
+    ...(overrides.now ? { now: overrides.now } : {}),
+    loadToken: () => "",
+    listHistory: async () => historyList,
+    folderHistory: async (dir) => (overrides.kept ?? historyList).filter((s) => s.cwd === dir),
+    historySession: async (id) => [...historyList, ...(overrides.kept ?? [])].find((s) => s.sessionId === id) ?? null,
+    historyMessages: async () => [],
+    searchHistory,
+    historyPreview,
+    readDefaultModel,
+    // Without this the handlers read the surface history in the real home folder.
+    readSurfaceHistory: () => surfaces as never,
+  });
+
+  const invoke = (channel: string, ...args: unknown[]) => {
+    const fn = pageHandlers.get(channel);
+    if (!fn) throw new Error(`No page handler for ${channel}`);
+    return fn(...args);
+  };
+  const invokeRaw = (channel: string, e: FakeEvent, ...args: unknown[]) => {
+    const fn = rawHandlers.get(channel);
+    if (!fn) throw new Error(`No raw handler for ${channel}`);
+    return fn(e, ...args);
+  };
+  const emit = (channel: string, e: FakeEvent, ...args: unknown[]) => {
+    const fn = onHandlers.get(channel);
+    if (!fn) throw new Error(`No on handler for ${channel}`);
+    fn(e, ...args);
+  };
+
+  return {
+    inbox,
+    reopenReview,
+    home,
+    repoA,
+    repoB,
+    sessions,
+    workspaceStore,
+    knownFolders,
+    reviews,
+    plans,
+    flushNeedsYou,
+    openSettings,
+    controlWindow,
+    openExternal,
+    settings,
+    readDefaultModel,
+    searchHistory,
+    historyPreview,
+    surfaces,
+    createdPorts,
+    callOrder,
+    invoke,
+    invokeRaw,
+    emit,
+  };
+}
+
+describe("main-sessions pure validation helpers", () => {
+  it("validates session ids, rename/done/resize payloads, settings search, history args, and review args", () => {
+    expect(idOf("1")).toBe("1");
+    expect(() => idOf(123)).toThrow(/session id/);
+
+    expect(parseRenameArg({ id: "1", title: "Fix" })).toEqual({ id: "1", title: "Fix" });
+    expect(() => parseRenameArg({ id: "1", title: 42 })).toThrow(/name must be a string/);
+    expect(() => parseRenameArg(null)).toThrow(/name must be a string/);
+
+    expect(parseDoneArg({ id: "1", done: true })).toEqual({ id: "1", done: true });
+    expect(() => parseDoneArg({ id: "1", done: "yes" })).toThrow(/whether the session is done/);
+
+    expect(parseResizeArg({ split: "s1", ratio: 0.4 })).toEqual({ split: "s1", ratio: 0.4 });
+    expect(() => parseResizeArg({ split: "s1", ratio: "0.4" })).toThrow(/split and place/);
+
+    expect(parseSettingsFind(undefined)).toBeUndefined();
+    expect(parseSettingsFind("Vim")).toBe("Vim");
+    expect(() => parseSettingsFind("x".repeat(FIND_MAX + 1))).toThrow(/short string/);
+    expect(() => parseSettingsFind(42)).toThrow(/short string/);
+
+    expect(parseHistorySearchArg({ query: "fix", ids: ["a", "b"] })).toEqual({ query: "fix", ids: ["a", "b"] });
+    expect(() => parseHistorySearchArg({ query: "fix", ids: [1] })).toThrow(/history search/);
+
+    const validUuid = "11111111-1111-1111-1111-111111111111";
+    expect(parseHistoryArchiveArg({ id: validUuid, archived: true })).toEqual({ id: validUuid, archived: true });
+    expect(() => parseHistoryArchiveArg({ id: "../etc", archived: true })).toThrow(/Archiving takes/);
+    expect(() => parseHistoryArchiveArg({ id: validUuid, archived: "no" })).toThrow(/Archiving takes/);
+
+    expect(parseReviewScope("session")).toBe("session");
+    expect(() => parseReviewScope("everything")).toThrow(/review request/);
+
+    expect(parseReviewOpenArg("1", "src/a.ts", 12)).toEqual({ sessionId: "1", path: "src/a.ts", line: 12 });
+    expect(parseReviewOpenArg("1", "src/a.ts", null)).toEqual({ sessionId: "1", path: "src/a.ts", line: null });
+    expect(() => parseReviewOpenArg("1", "src/a.ts", 1.5)).toThrow(/open-in-editor/);
+    expect(() => parseReviewOpenArg(1, "src/a.ts", null)).toThrow(/open-in-editor/);
+
+    const existing = foldersOf(
+      [
+        { sessionId: "a", cwd: "/exists", title: "", lastModified: 1, gitBranch: null },
+        { sessionId: "b", cwd: "/gone", title: "", lastModified: 1, gitBranch: null },
+      ],
+      (p) => p === "/exists",
+    );
+    expect(existing).toEqual(["/exists"]);
+  });
+});
+
+describe("serveSessions IPC handlers", () => {
+  it("transfers a MessageChannel port for known sessions from the page and closes both ends on refusal", () => {
+    const h = createHarness({ first: "1" });
+
+    // Default (undefined id) connects to `first` from the main page.
+    const pageEvent = makeEvent("page");
+    h.emit("session:connect", pageEvent, undefined);
+    expect(pageEvent.sender.messages).toHaveLength(1);
+    expect(pageEvent.sender.messages[0]?.channel).toBe("session:port");
+    expect(pageEvent.sender.messages[0]?.message).toEqual({ sessionId: "1" });
+    expect(pageEvent.sender.messages[0]?.transfer).toHaveLength(1);
+    expect(h.createdPorts[0]?.port1.closed).toBe(false);
+
+    // Non-page frame is refused without creating a channel.
+    const otherEvent = makeEvent("other", "http://127.0.0.1:9999/");
+    h.emit("session:connect", otherEvent, "1");
+    expect(otherEvent.sender.messages).toEqual([{ channel: "session:port", message: { sessionId: "1" } }]);
+    expect(h.createdPorts).toHaveLength(1);
+
+    // Unknown session id closes both ports and replies with no port transfer.
+    const missEvent = makeEvent("page");
+    h.emit("session:connect", missEvent, "unknown");
+    expect(h.createdPorts[1]?.port1.closed).toBe(true);
+    expect(h.createdPorts[1]?.port2.closed).toBe(true);
+    expect(missEvent.sender.messages).toEqual([{ channel: "session:port", message: { sessionId: "unknown" } }]);
+  });
+
+  it("allows sessions:list from page and panel only, and flushes Needs you before archiving a session", async () => {
+    const h = createHarness();
+    expect(h.invokeRaw("sessions:list", makeEvent("page"))).toHaveLength(1);
+    expect(h.invokeRaw("sessions:list", makeEvent("panel"))).toHaveLength(1);
+    expect(() => h.invokeRaw("sessions:list", makeEvent("other"))).toThrow(/only for MoonVane's page/);
+
+    await h.invoke("session:archive", "1");
+    expect(h.callOrder).toEqual(["flush:1", "archive:1"]);
+  });
+
+  it("enforces KnownFolders on session:start and hands picked/dropped/recent/history folders safely", async () => {
+    const h = createHarness();
+    // Arbitrary unknown folder is rejected before sessions.start runs.
+    expect(() => h.invoke("session:start", { cwd: h.repoB, mode: null, model: null })).toThrow();
+    expect(h.sessions.start).not.toHaveBeenCalled();
+
+    // Non-page frame dropping a folder is ignored.
+    h.emit("folders:dropped", makeEvent("other"), h.repoB);
+    expect(() => h.invoke("session:start", { cwd: h.repoB, mode: null, model: null })).toThrow();
+
+    // Picking a folder hands it to KnownFolders, enabling session:start.
+    expect(await h.invoke("folders:pick")).toBe(h.repoB);
+    expect(await h.invoke("session:start", { cwd: h.repoB, mode: "plan", model: "sonnet" })).toBe("2");
+    expect(h.sessions.start).toHaveBeenCalledWith(h.repoB, "plan", null, null, "sonnet");
+  });
+
+  it("leaves a teammate's worktree out of the recent folders", async () => {
+    const tree = tempDir("repo-");
+    mkdirSync(join(tree, "r1-pr-7"));
+    const past = (sessionId: string, cwd: string): StoredSession => ({
+      sessionId,
+      cwd,
+      title: "Past work",
+      lastModified: 1000,
+      gitBranch: null,
+    });
+    const h = createHarness({ history: [past("a", join(tree, "r1-pr-7")), past("b", tree)] });
+    expect(await h.invoke("folders:recent")).toMatchObject([{ path: tree }]);
+  });
+
+  it("caches claude:default-model for 60s and falls back to null on errors", async () => {
+    let clock = 1_000;
+    let calls = 0;
+    const h = createHarness({
+      now: () => clock,
+      readDefaultModel: async () => {
+        calls++;
+        if (calls === 2) throw new Error("claude missing");
+        return `Model-${calls}`;
+      },
+    });
+
+    expect(await h.invoke("claude:default-model")).toBe("Model-1");
+    clock += 30_000;
+    expect(await h.invoke("claude:default-model")).toBe("Model-1");
+    expect(h.readDefaultModel).toHaveBeenCalledTimes(1);
+
+    clock += 31_000;
+    expect(await h.invoke("claude:default-model")).toBeNull();
+    expect(h.readDefaultModel).toHaveBeenCalledTimes(2);
+  });
+
+  it("routes history, review, workspaces, and window IPC handlers with edge validation", async () => {
+    const h = createHarness();
+
+    const past = (await h.invoke("history:list")) as { sessionId: string; screens: number; decisions: number }[];
+    expect(past).toHaveLength(1);
+    expect(past[0]?.screens).toBe(2);
+    expect(past[0]?.decisions).toBe(1);
+    expect(past[0]).toMatchObject({ repository: h.repoB });
+
+    // The one past session is archived, and the folder has no git.
+    expect(await h.invoke("session:folder", "1")).toEqual({
+      branch: null,
+      uncommitted: 0,
+      files: [],
+      earlier: 0,
+      last: null,
+    });
+    await expect(h.invoke("session:folder", "9")).rejects.toThrow("No session 9");
+    await expect(h.invoke("session:folder", 1)).rejects.toThrow(/must be a string/);
+
+    await h.invoke("review:diff", "1", "branch");
+    expect(h.reviews.diff).toHaveBeenCalledWith("1", "branch");
+    expect(() => h.invoke("review:diff", "1", "bogus")).toThrow(/review request/);
+    await h.invoke("review:changed", "1");
+    expect(h.reviews.changed).toHaveBeenCalledWith("1");
+    expect(() => h.invoke("review:changed", 1)).toThrow(/review request/);
+    await h.invoke("review:open", "1", "a.ts", 10);
+    expect(h.openExternal).toHaveBeenCalledWith("antigravity://file/repo-a/a.ts:10");
+
+    h.invoke("workspace:activate", "1");
+    expect(h.workspaceStore.activate).toHaveBeenCalledWith("1");
+    expect(() => h.invoke("workspace:even", 42)).toThrow(/Even sizes takes a workspace/);
+
+    h.invoke("window:control", "close");
+    h.invoke("window:control", "minimize");
+    h.invoke("window:control", "maximize");
+    expect(h.controlWindow.mock.calls).toEqual([["close"], ["minimize"], ["maximize"]]);
+    expect(() => h.invoke("window:control", "fullscreen")).toThrow(/window control request/);
+  });
+});
+
+describe("what the page asks of main", () => {
+  it.each<[string, unknown[], (h: ReturnType<typeof createHarness>) => unknown, unknown[]]>([
+    ["session:stop", ["1"], (h) => h.sessions.stop, ["1"]],
+    ["session:restart", ["1"], (h) => h.sessions.restart, ["1"]],
+    ["session:rename", [{ id: "1", title: "Login" }], (h) => h.sessions.rename, ["1", "Login"]],
+    ["session:done", [{ id: "1", done: true }], (h) => h.sessions.markDone, ["1", true]],
+    ["session:see-push", ["1"], (h) => h.sessions.seePush, ["1"]],
+    ["workspace:move", [{ session: "1", to: "own" }], (h) => h.workspaceStore.move, ["1", "own"]],
+    ["workspace:resize", [{ split: "s1", ratio: 0.4 }], (h) => h.workspaceStore.resize, ["s1", 0.4]],
+    ["workspace:even", ["w1"], (h) => h.workspaceStore.even, ["w1"]],
+    ["settings:open", ["mode"], (h) => h.openSettings, ["mode"]],
+    ["review:done", ["1"], (h) => h.reviews.reviewed, ["1"]],
+    ["history:preview", [PAST], (h) => h.historyPreview, [PAST]],
+    ["history:archive", [{ id: PAST, archived: true }], (h) => h.settings.archivePastSession, [PAST, true]],
+  ])("%s reaches what does it", async (channel, args, does, told) => {
+    const h = createHarness();
+    await h.invoke(channel, ...args);
+    expect(does(h)).toHaveBeenCalledExactlyOnceWith(...told);
+  });
+
+  it("refuses an id that isn't one before anything is asked", () => {
+    const h = createHarness();
+    expect(() => h.invoke("session:stop", 1)).toThrow("A session id must be a string");
+    expect(() => h.invoke("review:done", null)).toThrow("MoonVane got a review it can't read.");
+    expect(() => h.invoke("history:preview", { id: PAST })).toThrow("A past session's id must be a string");
+    expect(h.sessions.stop).not.toHaveBeenCalled();
+    expect(h.reviews.reviewed).not.toHaveBeenCalled();
+    expect(h.historyPreview).not.toHaveBeenCalled();
+  });
+});
+
+const PAST = "11111111-1111-1111-1111-111111111111";
+/** The Claude Code session that the one running session goes on with. */
+const OPEN = "33333333-3333-3333-3333-333333333333";
+const OLD = "22222222-2222-2222-2222-222222222222";
+
+describe("serveSessions History channels", () => {
+  it("goes on with a past session that History's list no longer reaches", async () => {
+    const kept: StoredSession[] = [];
+    const h = createHarness({ kept });
+    kept.push({ sessionId: OLD, cwd: h.repoA, title: "Work", lastModified: 1, gitBranch: null });
+    expect(await h.invoke("history:reopen", OLD)).toBe("3");
+    expect(h.sessions.reopen).toHaveBeenCalledWith(h.repoA, OLD);
+  });
+
+  it("finds a folder's last session that History's list no longer reaches, never one open now", async () => {
+    const kept: StoredSession[] = [];
+    const h = createHarness({ kept });
+    const work = { cwd: h.repoA, title: "Work", gitBranch: null };
+    kept.push({ ...work, sessionId: OLD, lastModified: 1 }, { ...work, sessionId: OPEN, lastModified: 2 });
+    expect(await h.invoke("session:folder", "1")).toMatchObject({ earlier: 1, last: { sessionId: OLD } });
+  });
+
+  it.each([
+    ["history:reopen", "reopen", "3"],
+    ["history:continue", "continueFrom", "4"],
+  ] as const)("%s starts from the past session, in the folder it ran in", async (channel, method, started) => {
+    const h = createHarness();
+    expect(await h.invoke(channel, PAST)).toBe(started);
+    expect(h.sessions[method]).toHaveBeenCalledWith(h.repoB, PAST);
+  });
+
+  it.each([
+    ["history:reopen", "reopen"],
+    ["history:continue", "continueFrom"],
+  ] as const)("%s refuses an id it can't use and a folder that is gone", async (channel, method) => {
+    const h = createHarness();
+    await expect(h.invoke(channel, "../../etc")).rejects.toThrow(/Not a Claude Code session id/);
+    await expect(h.invoke(channel, 7)).rejects.toThrow(/Not a Claude Code session id/);
+    await expect(h.invoke(channel, "22222222-2222-2222-2222-222222222222")).rejects.toThrow(/no longer in/);
+    rmSync(h.repoB, { recursive: true });
+    await expect(h.invoke(channel, PAST)).rejects.toThrow(/does not exist/);
+    expect(h.sessions[method]).not.toHaveBeenCalled();
+  });
+
+  it("names a review after its pull request, and reopens it as that pull request's one review", async () => {
+    const cwd = "/profile/pull-clones/shop/r1-pr-7";
+    const past = { sessionId: PAST, cwd, title: "Is this safe?", lastModified: 1, gitBranch: "HEAD" };
+    // As Claude Code gives it: on one line.
+    const firstPrompt = "!7 Take card payments  I'm reviewing this pull request";
+    const h = createHarness({ history: [{ ...past, firstPrompt }, past] });
+    expect(await h.invoke("history:list")).toMatchObject([
+      { title: "!7 Take card payments", review: { where: "Azure DevOps hasn't synced yet" } },
+      { title: "!7" },
+    ]);
+    h.inbox.synced = true;
+    expect(await h.invoke("history:list")).toMatchObject([
+      { title: "!7 Take card payments", review: { where: "Pull request no longer in your inbox" } },
+      { title: "!7" },
+    ]);
+    h.inbox.ended = "completed";
+    expect(await h.invoke("history:list")).toMatchObject([{ review: { where: "Pull request completed" } }, {}]);
+    h.inbox.pull = { id: 7, title: "Take cards", repository: "web", source: "feature/pay" } as InboxPull;
+    expect(await h.invoke("history:list")).toMatchObject([
+      { title: "!7 Take cards", review: { where: "web @ feature/pay" } },
+      { title: "!7 Take cards" },
+    ]);
+    expect(await h.invoke("history:reopen", PAST)).toBe("6");
+    expect(h.reopenReview).toHaveBeenCalledWith({ organization: "shop", repositoryId: "r1", id: 7 }, PAST);
+    await expect(h.invoke("history:continue", PAST)).rejects.toThrow(/one review session/);
+    expect(h.sessions.reopen).not.toHaveBeenCalled();
+    expect(h.sessions.continueFrom).not.toHaveBeenCalled();
+  });
+
+  it("searches the transcripts of the sessions the page names, and refuses a search it can't read", async () => {
+    const h = createHarness();
+    await h.invoke("history:search", { query: "login", ids: [PAST] });
+    expect(h.searchHistory).toHaveBeenCalledWith("login", [PAST]);
+    expect(() => h.invoke("history:search", { query: "login", ids: PAST })).toThrow(/history search/);
+    expect(() => h.invoke("history:search", { ids: [PAST] })).toThrow(/history search/);
+    expect(h.searchHistory).toHaveBeenCalledTimes(1);
+  });
+
+  it("saves a surface to the kit of a folder main handed out, and of no other", async () => {
+    const h = createHarness();
+    const dsl = 'surface "s" title="Cache" { text "Hi" }';
+    expect(() => h.invoke("surface:save-template", h.repoB, dsl)).toThrow(/isn't a folder you picked/);
+    await h.invoke("history:list");
+    expect(() => h.invoke("surface:save-template", h.repoB, 7)).toThrow(/must be a string/);
+    expect(h.invoke("surface:save-template", h.repoB, dsl)).toBe(".moonvane/surfaces/cache.kdl");
+    expect(readFileSync(join(h.repoB, ".moonvane/surfaces/cache.kdl"), "utf8")).toBe(dsl);
+  });
+
+  it("hands the page the past decisions and screens", async () => {
+    const h = createHarness();
+    expect(await h.invoke("history:decisions")).toBe(h.surfaces.decisions);
+    expect(await h.invoke("history:screens")).toBe(h.surfaces.screens);
+  });
+});
+
+describe("serveSessions Review channels", () => {
+  const hunk = { oldStart: 1, oldLines: 1, newStart: 1, newLines: 1, lines: [{ kind: "add", text: "a" }] };
+
+  it("reads a file's lines only for a session id and a blob id that are strings", async () => {
+    const h = createHarness();
+    expect(await h.invoke("review:lines", "1", "abc")).toEqual(["a"]);
+    expect(h.reviews.lines).toHaveBeenCalledWith("1", "abc");
+    expect(() => h.invoke("review:lines", 1, "abc")).toThrow(/lines request/);
+    expect(() => h.invoke("review:lines", "1", null)).toThrow(/lines request/);
+    expect(h.reviews.lines).toHaveBeenCalledTimes(1);
+  });
+
+  it("reverts only a hunk it can read, in a session and at a path that are strings", async () => {
+    const h = createHarness();
+    await h.invoke("review:revert", "1", "a.txt", { ...hunk, extra: "dropped" });
+    expect(h.reviews.revert).toHaveBeenCalledWith("1", "a.txt", { ...hunk, section: "" });
+    expect(() => h.invoke("review:revert", 1, "a.txt", hunk)).toThrow(/revert request/);
+    expect(() => h.invoke("review:revert", "1", ["a.txt"], hunk)).toThrow(/revert request/);
+    expect(() => h.invoke("review:revert", "1", "a.txt", { ...hunk, lines: "a" })).toThrow(/hunk it can't read/);
+    expect(h.reviews.revert).toHaveBeenCalledTimes(1);
+  });
+
+  it("never reverts into a file outside the session's repository, or into its .git", async () => {
+    const reviews = new Reviews();
+    const h = createHarness({ reviews });
+    execFileSync("git", ["-C", h.repoA, "init", "-q"]);
+    const outside = join(h.repoB, "secret.txt");
+    writeFileSync(outside, "secret\n");
+    writeFileSync(join(h.repoA, "inside.txt"), "secret\n");
+    symlinkSync(h.repoB, join(h.repoA, "linked-dir"));
+    symlinkSync(outside, join(h.repoA, "linked-file"));
+    await reviews.track("1", h.repoA);
+
+    // Reverting this turns "secret" into "owned".
+    const owned = {
+      ...hunk,
+      lines: [
+        { kind: "del", text: "owned" },
+        { kind: "add", text: "secret" },
+      ],
+    };
+    for (const path of ["../repo-b/secret.txt", "sub/../../repo-b/secret.txt", outside]) {
+      await expect(h.invoke("review:revert", "1", path, owned)).rejects.toThrow(/Not a path in the repository/);
+    }
+    for (const [path, why] of [
+      ["linked-dir/secret.txt", /beyond a symbolic link/],
+      ["linked-file", /patch does not apply/],
+    ] as const) {
+      await expect(h.invoke("review:revert", "1", path, owned)).rejects.toThrow(why);
+    }
+    expect(readFileSync(outside, "utf8")).toBe("secret\n");
+
+    const config = join(h.repoA, ".git", "config");
+    const before = readFileSync(config, "utf8");
+    const planted = {
+      oldStart: 1,
+      oldLines: 2,
+      newStart: 1,
+      newLines: 1,
+      lines: [
+        { kind: "context", text: before.split("\n")[0] },
+        { kind: "del", text: "\tfsmonitor = touch owned" },
+      ],
+    };
+    await expect(h.invoke("review:revert", "1", ".git/config", planted)).rejects.toThrow(/invalid path/);
+    expect(readFileSync(config, "utf8")).toBe(before);
+
+    // The same hunk on a file in the repository lands, so the refusals above aren't a hunk that never applies.
+    await h.invoke("review:revert", "1", "inside.txt", owned);
+    expect(readFileSync(join(h.repoA, "inside.txt"), "utf8")).toBe("owned\n");
+  });
+
+  it("opens nothing for an open-in-editor request it can't read or that leads out of the folder", async () => {
+    const reviews = new Reviews();
+    const h = createHarness({ reviews });
+    await reviews.track("1", h.repoA);
+    expect(() => h.invoke("review:open", "1", "a.ts", "10")).toThrow(/open-in-editor/);
+    expect(() => h.invoke("review:open", "1", null, 10)).toThrow(/open-in-editor/);
+    expect(() => h.invoke("review:open", "1", "../repo-b/a.ts", 10)).toThrow(/isn't a file in/);
+    expect(() => h.invoke("review:open", "2", "a.ts", 10)).toThrow(/No session 2/);
+    expect(h.openExternal).not.toHaveBeenCalled();
+  });
+});
+
+describe("serveSessions Plans and Handoffs channels", () => {
+  it.each([
+    ["plan:run", "run", [{ text: "go" }]],
+    ["plan:get", "view", ["1"]],
+    ["phase:get", "phaseChecks", ["1"]],
+    ["plan:stop", "stop", ["1"]],
+    ["handoff:write", "writeHandoff", ["1"]],
+    ["handoff:save", "saveHandoff", ["h.md", { goal: "ship" }]],
+    ["handoff:start", "startHandoff", ["h.md", "plan", "opus"]],
+    ["handoff:read", "readHandoff", ["h.md"]],
+    ["handoff:ask", "askPhase", [PAST, "why?"]],
+    ["history:plans", "past", []],
+  ] as const)(
+    "%s hands its arguments to plans.%s and answers with what that returns",
+    async (channel, method, args) => {
+      const h = createHarness();
+      const answer = { from: method };
+      h.plans[method].mockReturnValue(answer as never);
+      expect(await h.invoke(channel, ...args)).toBe(answer);
+      expect(h.plans[method]).toHaveBeenCalledWith(...args);
+    },
+  );
+});

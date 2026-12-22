@@ -13,7 +13,7 @@ A move that fails stops the launch with a message, rather than starting on an em
 
 Deleting the folder resets MoonVane. Claude Code's own files (`~/.claude`) and its session history are not in it.
 
-`tests/profile-reference.test.ts` fails when `src/main/main.ts` names a file or folder in the profile that this page
+`tests/docs/profile-reference.test.ts` fails when `src/main/main.ts` names a file or folder in the profile that this page
 doesn't list, or one listed here is gone from it.
 
 ## Files

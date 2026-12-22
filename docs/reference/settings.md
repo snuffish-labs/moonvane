@@ -6,7 +6,7 @@ the file (`readSettings`), writes it in one rename (`writeSettings`) and checks 
 (`changeOf`). A key that is missing takes its default; a value that isn't allowed stops the read with an error, which
 the window shows while the defaults hold.
 
-`tests/settings-reference.test.ts` fails when a key in `DEFAULT_SETTINGS` is missing here, one here is gone from it,
+`tests/docs/settings-reference.test.ts` fails when a key in `DEFAULT_SETTINGS` is missing here, one here is gone from it,
 or a default here differs from the code's.
 
 ## Appearance

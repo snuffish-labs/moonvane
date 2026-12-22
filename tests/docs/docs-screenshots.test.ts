@@ -1,0 +1,59 @@
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import { copyShots } from "../../scripts/docs-screenshots.ts";
+
+/** Each guide picture and the shot under dist/screenshots it is copied from, less its mode. */
+const PICTURES = [
+  ["home", "compare/build/First"],
+  ["needs-you", "compare/build/C-queue"],
+  ["new-session", "compare/build/C-new"],
+  ["chat", "compare/build/CT-open"],
+  ["review", "compare/build/V-Review"],
+  ["pr-inbox", "compare/build/V-PRs"],
+  ["pr-review", "compare/build/PRD-Session"],
+  ["pr-chapters", "compare/build/PRV-Chapters"],
+  ["pr-threads", "compare/build/PRD-Threads"],
+  ["pr-iterations", "compare/build/PRD-Iterations"],
+  ["your-pr", "compare/build/F-Author"],
+  ["phase-done", "compare/build/I-Phase"],
+  ["handoff", "compare/build/I-Handoff"],
+  ["next-phase", "compare/build/I-Next"],
+  ["history", "compare/build/V-History"],
+  ["history-plans", "compare/build/I-History"],
+  ["leader", "compare/build/K-leader"],
+  ["hints", "compare/build/K-hints"],
+  ["command-line", "compare/build/K-command"],
+  ["shortcuts", "compare/build/V-Keys"],
+  ["workspace", "compare/build/Workspace"],
+  ["pane-keys", "compare/build/Workspace-keys"],
+  ["settings-appearance", "settings-appearance"],
+  ["settings-alerts", "settings-needs-you"],
+] as const;
+
+const SHOTS = PICTURES.flatMap(([, shot]) => [`${shot}-mocha.png`, `${shot}-latte.png`]);
+
+function shots(names: readonly string[]): string {
+  const dir = mkdtempSync(join(tmpdir(), "shots-"));
+  mkdirSync(join(dir, "compare", "build"), { recursive: true });
+  for (const name of names) writeFileSync(join(dir, name), name);
+  return dir;
+}
+
+describe("copyShots", () => {
+  it("copies each build shot, the main window's and Settings', to the guide's picture name", () => {
+    const to = join(mkdtempSync(join(tmpdir(), "guide-")), "images");
+    expect(copyShots(shots(SHOTS), to)).toEqual(PICTURES.flatMap(([name]) => [`${name}.png`, `${name}-latte.png`]));
+    for (const [name, shot] of PICTURES) {
+      expect(readFileSync(join(to, `${name}.png`), "utf8")).toBe(`${shot}-mocha.png`);
+      expect(readFileSync(join(to, `${name}-latte.png`), "utf8")).toBe(`${shot}-latte.png`);
+    }
+  });
+
+  it("fails and writes nothing when the visual tests took a shot short", () => {
+    const to = join(mkdtempSync(join(tmpdir(), "guide-")), "images");
+    expect(() => copyShots(shots(SHOTS.slice(1)), to)).toThrow("took no compare/build/First-mocha.png");
+    expect(existsSync(to)).toBe(false);
+  });
+});

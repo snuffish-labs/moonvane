@@ -1,0 +1,868 @@
+import { EventEmitter } from "node:events";
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { PassThrough } from "node:stream";
+import { handoffMarkdown } from "@moonvane/core";
+import type { HostMsg, MainMsg, PoolMainMsg } from "@moonvane/core/protocol";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { startFromHandoff } from "../../../src/main/plans/handoffs.js";
+import { KILL_MS, type PoolPort, type PoolProcess, SessionPool } from "../../../src/main/sessions/session-pool.js";
+import { READY_MS, type SessionInfo, type SessionProcess, Sessions } from "../../../src/main/sessions/sessions.js";
+
+/**
+ * A session's host process: what crosses the process boundary is faked, nothing else.
+ */
+class FakeProcess extends EventEmitter implements SessionProcess {
+  pid = undefined;
+  stdout = new PassThrough();
+  stderr = new PassThrough();
+  killed = false;
+  posted: { msg: MainMsg; transfer?: unknown[] }[] = [];
+  postMessage(msg: MainMsg, transfer?: unknown[]): void {
+    this.posted.push(transfer ? { msg, transfer } : { msg });
+  }
+  ready(): void {
+    this.emit("message", { type: "ready" });
+  }
+  exit(code: number): void {
+    this.emit("exit", code);
+  }
+  kill(): boolean {
+    this.killed = true;
+    queueMicrotask(() => this.exit(0));
+    return true;
+  }
+}
+
+function setup() {
+  const forked: FakeProcess[] = [];
+  const starts: { resume: string | null; mode: string | null; from: string | null }[] = [];
+  const lists: SessionInfo[][] = [];
+  const died: SessionInfo[] = [];
+  const exited: string[] = [];
+  const messages: [string, HostMsg][] = [];
+  const badMessages: [string, unknown][] = [];
+  const sessions = new Sessions(
+    (_cwd, start) => {
+      starts.push(start);
+      const p = new FakeProcess();
+      forked.push(p);
+      return p;
+    },
+    {
+      forked: () => {},
+      message: (id, msg) => messages.push([id, msg]),
+      badMessage: (id, data) => badMessages.push([id, data]),
+      exited: (id) => exited.push(id),
+      changed: (list) => lists.push(list),
+      died: (info) => died.push(info),
+    },
+    {
+      isTeammates: () => false,
+      mayRead: () => true,
+      reviewContext: () => null,
+      branchOf: () => null,
+      branchNews: async () => null,
+    },
+  );
+  return {
+    sessions,
+    forked,
+    starts,
+    lists,
+    died,
+    exited,
+    messages,
+    badMessages,
+    last: () => forked.at(-1) as FakeProcess,
+  };
+}
+
+class FakePort extends EventEmitter implements PoolPort {
+  peer: FakePort | null = null;
+  postMessage(msg: unknown, transfer?: unknown[]): void {
+    this.peer?.emit("message", { data: msg, ...(transfer ? { ports: transfer } : {}) });
+  }
+  start(): void {}
+  close(): void {}
+}
+
+function makePair() {
+  const port1 = new FakePort();
+  const port2 = new FakePort();
+  port1.peer = port2;
+  port2.peer = port1;
+  return { port1, port2 };
+}
+
+class FakePoolProcess extends EventEmitter implements PoolProcess {
+  pid = 5150;
+  stdout = new PassThrough();
+  stderr = new PassThrough();
+  sent: { msg: PoolMainMsg; ports: FakePort[] }[] = [];
+  killed = false;
+  postMessage(msg: PoolMainMsg, transfer: unknown[] = []): void {
+    this.sent.push({ msg, ports: transfer as FakePort[] });
+  }
+  kill(): boolean {
+    this.killed = true;
+    return true;
+  }
+  crash(code: number): void {
+    this.emit("exit", code);
+  }
+}
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+describe("Sessions wired to SessionPool", () => {
+  it("detaches a hung session without killing a sibling session in the shared pool", async () => {
+    vi.useFakeTimers();
+    const proc = new FakePoolProcess();
+    const killTree = vi.fn();
+    const onKilled = vi.fn();
+    const onHung = vi.fn();
+    const pool = new SessionPool({ fork: () => proc, makeChannel: makePair, killTree, onKilled, onHung });
+    const messages: [string, HostMsg][] = [];
+    const sessions = new Sessions(
+      (cwd, _start, id) => pool.spawn(id, cwd, [], "{}"),
+      {
+        forked: () => {},
+        message: (id, msg) => messages.push([id, msg]),
+        changed: () => {},
+        died: () => {},
+      },
+      {
+        isTeammates: () => false,
+        mayRead: () => true,
+        reviewContext: () => null,
+        branchOf: () => null,
+        branchNews: async () => null,
+      },
+    );
+
+    const a = sessions.start("/work/a", null);
+    const b = sessions.start("/work/b", null);
+    const portA = proc.sent[0]?.ports[0] as FakePort;
+    const portB = proc.sent[1]?.ports[0] as FakePort;
+    portA.postMessage({ type: "ready" });
+    portB.postMessage({ type: "ready" });
+    await Promise.all([a, b]);
+
+    // Session 1 hangs on stop; session 2 stays alive.
+    const stopping = sessions.stop("1");
+    await vi.advanceTimersByTimeAsync(KILL_MS);
+    await stopping;
+
+    expect(onHung).toHaveBeenCalledWith("1");
+    expect(onKilled).not.toHaveBeenCalled();
+    expect(killTree).not.toHaveBeenCalled();
+    expect(proc.killed).toBe(false);
+    expect(sessions.list()).toMatchObject([
+      { id: "1", state: "stopped" },
+      { id: "2", state: "running" },
+    ]);
+
+    portB.postMessage({ type: "turn" });
+    expect(messages.at(-1)).toEqual(["2", { type: "turn" }]);
+  });
+
+  it("escalates to SIGKILL when the sole hung session in a pool ignores stop past KILL_MS", async () => {
+    vi.useFakeTimers();
+    const proc = new FakePoolProcess();
+    const onKilled = vi.fn();
+    const onHung = vi.fn();
+    const killTree = vi.fn(async () => {
+      queueMicrotask(() => proc.crash(137));
+      return { killed: true, also: [7777] };
+    });
+    const pool = new SessionPool({ fork: () => proc, makeChannel: makePair, killTree, onKilled, onHung });
+    const sessions = new Sessions(
+      (cwd, _start, id) => pool.spawn(id, cwd, [], "{}"),
+      {
+        forked: () => {},
+        changed: () => {},
+        died: () => {},
+      },
+      {
+        isTeammates: () => false,
+        mayRead: () => true,
+        reviewContext: () => null,
+        branchOf: () => null,
+        branchNews: async () => null,
+      },
+    );
+
+    const started = sessions.start("/work/a", null);
+    const port = proc.sent[0]?.ports[0];
+    port?.postMessage({ type: "ready" });
+    await started;
+
+    const stopping = Promise.all([sessions.stop("1"), sessions.stop("1")]);
+    await vi.advanceTimersByTimeAsync(KILL_MS);
+    await stopping;
+
+    expect(killTree).toHaveBeenCalledTimes(1);
+    expect(onKilled).toHaveBeenCalledWith("1", 5150, [7777]);
+    expect(onHung).not.toHaveBeenCalled();
+    expect(sessions.list()).toMatchObject([{ id: "1", state: "stopped" }]);
+  });
+
+  it("keeps crashed sessions in open() and openIds() when the shared pool dies unexpectedly, while excluding stopped and archived ones", async () => {
+    const proc = new FakePoolProcess();
+    const pool = new SessionPool({ fork: () => proc, makeChannel: makePair });
+    const died: SessionInfo[] = [];
+    const sessions = new Sessions(
+      (cwd, _start, id) => pool.spawn(id, cwd, [], "{}"),
+      {
+        forked: () => {},
+        changed: () => {},
+        died: (info) => died.push(info),
+      },
+      {
+        isTeammates: () => false,
+        mayRead: () => true,
+        reviewContext: () => null,
+        branchOf: () => null,
+        branchNews: async () => null,
+      },
+    );
+
+    const a = sessions.start("/work/a", "plan");
+    const b = sessions.start("/work/b", null);
+    const c = sessions.start("/work/c", null);
+    proc.sent[0]?.ports[0]?.postMessage({ type: "ready" });
+    proc.sent[1]?.ports[0]?.postMessage({ type: "ready" });
+    proc.sent[2]?.ports[0]?.postMessage({ type: "ready" });
+    await Promise.all([a, b, c]);
+
+    // Explicitly stop session 2 before the crash; it must stay excluded from open().
+    const stoppingB = sessions.stop("2");
+    proc.emit("message", { type: "exit", id: "2", code: 0 });
+    await stoppingB;
+
+    // Shared pool crashes unexpectedly: sessions 1 and 3 die without being asked to stop.
+    proc.crash(137);
+
+    expect(died.map((d) => d.id)).toEqual(["1", "3"]);
+    expect(sessions.list()).toMatchObject([
+      { id: "1", state: "stopped", exitCode: 137 },
+      { id: "2", state: "stopped", exitCode: 0 },
+      { id: "3", state: "stopped", exitCode: 137 },
+    ]);
+    expect(sessions.open().map((s) => s.cwd)).toEqual(["/work/a", "/work/c"]);
+    expect(sessions.openIds()).toEqual(["1", "3"]);
+
+    // Explicitly stopping or archiving a crashed session removes it from open().
+    await sessions.stop("1");
+    expect(sessions.openIds()).toEqual(["3"]);
+    await sessions.archive("3");
+    expect(sessions.open()).toEqual([]);
+    expect(sessions.openIds()).toEqual([]);
+  });
+});
+
+describe("Sessions", () => {
+  it("starts a session in its own process and resolves once that is ready", async () => {
+    const { sessions, last, lists } = setup();
+    const started = sessions.start("/work/a", null);
+    expect(sessions.list()).toMatchObject([{ id: "1", cwd: "/work/a", state: "starting" }]);
+    expect(sessions.send("1", { type: "plan" })).toBe(false);
+    expect(sessions.connectTab("1", "port")).toBe(false);
+    last().ready();
+    expect(await started).toBe("1");
+    expect(sessions.send("1", { type: "plan" })).toBe(true);
+    expect(sessions.connectTab("1", "port")).toBe(true);
+    expect(last().posted).toEqual([{ msg: { type: "plan" } }, { msg: { type: "tab" }, transfer: ["port"] }]);
+    expect(lists.at(-1)).toMatchObject([{ state: "running" }]);
+  });
+
+  it("parses HostMsg once per message, reports badMessage for malformed payloads, and drops stale-child messages", async () => {
+    const { sessions, forked, exited, messages, badMessages } = setup();
+    const started = sessions.start("/work/a", null);
+    const first = forked[0] as FakeProcess;
+    expect(first.listenerCount("message")).toBe(1);
+    first.ready();
+    await started;
+
+    first.emit("message", { type: "turn" });
+    first.emit("message", { type: "spent", usd: "lots" });
+    first.emit("message", "not-a-msg");
+    expect(messages).toEqual([
+      ["1", { type: "ready" }],
+      ["1", { type: "turn" }],
+    ]);
+    expect(badMessages).toEqual([
+      ["1", { type: "spent", usd: "lots" }],
+      ["1", "not-a-msg"],
+    ]);
+
+    const restarted = sessions.restart("1");
+    await new Promise((r) => setImmediate(r));
+    const second = forked[1] as FakeProcess;
+    second.ready();
+    await restarted;
+
+    // Late valid and invalid messages and exit from the replaced child are dropped silently.
+    first.emit("message", { type: "idle" });
+    first.emit("message", { type: "session", id: "stale-id" });
+    first.emit("message", "stale-bad");
+    const exitedBefore = exited.length;
+    first.exit(0);
+    expect(exited).toHaveLength(exitedBefore);
+    expect(messages).toEqual([
+      ["1", { type: "ready" }],
+      ["1", { type: "turn" }],
+      ["1", { type: "ready" }],
+    ]);
+    expect(badMessages).toHaveLength(2);
+    expect(sessions.claudeSession("1")).toBeNull();
+  });
+
+  it("notifies exited when an active host stops, restarts, archives or dies", async () => {
+    const { sessions, forked, exited } = setup();
+    const a = sessions.start("/work/a", null);
+    forked[0]?.ready();
+    await a;
+    await sessions.stop("1");
+    expect(exited).toEqual(["1"]);
+
+    const restarted = sessions.restart("1");
+    await new Promise((r) => setImmediate(r));
+    forked[1]?.ready();
+    await restarted;
+    forked[1]?.exit(134);
+    expect(exited).toEqual(["1", "1"]);
+
+    const b = sessions.start("/work/b", null);
+    forked[2]?.ready();
+    await b;
+    await sessions.archive("2");
+    expect(exited).toEqual(["1", "1", "2"]);
+  });
+
+  it("runs several sessions side by side", async () => {
+    const { sessions, forked } = setup();
+    const a = sessions.start("/work/a", null);
+    const b = sessions.start("/work/b", null);
+    for (const p of forked) p.ready();
+    expect([await a, await b]).toEqual(["1", "2"]);
+    expect(sessions.send("1", { type: "plan" })).toBe(true);
+    expect(sessions.send("2", { type: "plan" })).toBe(true);
+    expect(forked[0]?.posted).toEqual([{ msg: { type: "plan" } }]);
+    expect(forked[1]?.posted).toEqual([{ msg: { type: "plan" } }]);
+    expect(sessions.list().map((s) => s.cwd)).toEqual(["/work/a", "/work/b"]);
+  });
+
+  it("fails start with the process's stderr when it ends before it is ready", async () => {
+    const { sessions, last, died } = setup();
+    const started = sessions.start("/work/a", null);
+    last().stderr.write("no token\n");
+    await new Promise((r) => setImmediate(r));
+    last().exit(1);
+    await expect(started).rejects.toThrow("no token");
+    expect(sessions.list()).toMatchObject([{ state: "stopped", exitCode: 1, error: "no token" }]);
+    expect(died).toEqual([]);
+  });
+
+  it("fails start when the process can't be forked", async () => {
+    const sessions = new Sessions(
+      () => {
+        throw new Error("vc is not built");
+      },
+      { forked: () => {}, changed: () => {}, died: () => {} },
+      {
+        isTeammates: () => false,
+        mayRead: () => true,
+        reviewContext: () => null,
+        branchOf: () => null,
+        branchNews: async () => null,
+      },
+    );
+    await expect(sessions.start("/work/a", null)).rejects.toThrow("vc is not built");
+    expect(sessions.list()).toMatchObject([{ state: "stopped", error: "vc is not built" }]);
+  });
+
+  it("keeps a stopped session in the list, without an error", async () => {
+    const { sessions, last, died } = setup();
+    const started = sessions.start("/work/a", null);
+    last().ready();
+    await started;
+    await sessions.stop("1");
+    expect(last().killed).toBe(true);
+    expect(sessions.list()).toEqual([
+      { id: "1", cwd: "/work/a", state: "stopped", startedAt: expect.any(Number), exitCode: 0 },
+    ]);
+    expect(sessions.send("1", { type: "plan" })).toBe(false);
+    expect(sessions.connectTab("1", "port")).toBe(false);
+    expect(died).toEqual([]);
+  });
+
+  it("restarts a session in the same folder under the same id", async () => {
+    const { sessions, forked } = setup();
+    const started = sessions.start("/work/a", null);
+    forked[0]?.ready();
+    await started;
+    const restarted = sessions.restart("1");
+    await new Promise((r) => setImmediate(r));
+    expect(forked).toHaveLength(2);
+    forked[1]?.ready();
+    await restarted;
+    expect(forked[0]?.killed).toBe(true);
+    expect(sessions.list()).toMatchObject([{ id: "1", cwd: "/work/a", state: "running" }]);
+    expect(sessions.send("1", { type: "plan" })).toBe(true);
+    expect(forked[0]?.posted).toEqual([]);
+    expect(forked[1]?.posted).toEqual([{ msg: { type: "plan" } }]);
+  });
+
+  it("reports a running session whose process dies", async () => {
+    const { sessions, last, died } = setup();
+    const started = sessions.start("/work/a", null);
+    last().ready();
+    await started;
+    last().stderr.write("out of memory\n");
+    await new Promise((r) => setImmediate(r));
+    last().exit(134);
+    expect(died).toMatchObject([{ id: "1", state: "stopped", exitCode: 134, error: "out of memory" }]);
+  });
+
+  it("says a session ended when its process says nothing, and brings it back at the next launch until you stop it", async () => {
+    const { sessions, last, lists } = setup();
+    const started = sessions.start("/work/a", null);
+    last().ready();
+    await started;
+    last().exit(134);
+    expect(sessions.list()).toMatchObject([{ error: "The session ended unexpectedly (exit code 134)" }]);
+    expect(sessions.openIds()).toEqual(["1"]);
+    const told = lists.length;
+    await sessions.stop("1");
+    expect(sessions.openIds()).toEqual([]);
+    expect(lists).toHaveLength(told + 1);
+  });
+
+  it("restarts a session that died with its conversation where it was, in the mode it started with and on the user's own model", async () => {
+    const { sessions, last, starts } = setup();
+    const started = sessions.start("/work/a", "plan", null, null, "sonnet");
+    last().ready();
+    await started;
+    last().emit("message", { type: "session", id: "0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a2b" });
+    last().exit(134);
+    const restarted = sessions.restart("1");
+    await new Promise((r) => setImmediate(r));
+    last().ready();
+    await restarted;
+    expect(starts).toEqual([
+      { resume: null, mode: "plan", model: "sonnet", from: null, readOnly: false },
+      { resume: "0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a2b", mode: "plan", model: null, from: null, readOnly: false },
+    ]);
+    expect(sessions.list()).toMatchObject([{ id: "1", state: "running" }]);
+    expect(sessions.open()).toMatchObject([{ mode: "plan", model: null }]);
+  });
+
+  it("starts afresh after a rewind to before the first message, not from the session it copied", async () => {
+    const { sessions, last, starts } = setup();
+    const forked = sessions.continueFrom("/work/a", "0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a2b");
+    last().ready();
+    await forked;
+    last().emit("message", { type: "session", id: "1a2b3c4d-1d2a-4e5f-8a6b-7c8d9e0f1a2b" });
+    last().emit("message", { type: "session", id: null });
+    last().exit(134);
+    const restarted = sessions.restart("1");
+    await new Promise((r) => setImmediate(r));
+    last().ready();
+    await restarted;
+    expect(starts.at(-1)).toMatchObject({ resume: null, from: null });
+  });
+
+  it("lists the open sessions with the Claude Code session each goes on with, and says when that changes", async () => {
+    const { sessions, forked, lists } = setup();
+    const a = sessions.start("/work/a", "plan");
+    const b = sessions.start("/work/b", null, "0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a2b");
+    for (const p of forked) p.ready();
+    await Promise.all([a, b]);
+    const seen = lists.length;
+    forked[0]?.emit("message", { type: "session", id: "1a2b3c4d-1d2a-4e5f-8a6b-7c8d9e0f1a2b" });
+    expect(lists.length).toBe(seen + 1);
+    await sessions.stop("2");
+    expect(sessions.open()).toEqual([
+      {
+        cwd: "/work/a",
+        resume: "1a2b3c4d-1d2a-4e5f-8a6b-7c8d9e0f1a2b",
+        mode: "plan",
+        model: null,
+        title: null,
+        handoff: null,
+        done: false,
+        readOnly: false,
+        pull: null,
+        own: null,
+        head: null,
+        push: null,
+      },
+    ]);
+  });
+
+  it("says which Claude Code session a session goes on with, once it has one", async () => {
+    const { sessions, last } = setup();
+    const started = sessions.start("/work/a", null);
+    last().ready();
+    await started;
+    expect(sessions.claudeSession("1")).toBeNull();
+    last().emit("message", { type: "session", id: "0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a2b" });
+    expect(sessions.claudeSession("1")).toBe("0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a2b");
+  });
+
+  it("starts a session that goes on with a Claude Code session", async () => {
+    const { sessions, last, starts } = setup();
+    const started = sessions.start("/work/a", null, "0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a2b");
+    last().ready();
+    await started;
+    expect(starts).toEqual([
+      { resume: "0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a2b", mode: null, model: null, from: null, readOnly: false },
+    ]);
+  });
+
+  it("reopens a Claude Code session in the session already going on with it, starting that again if it stopped", async () => {
+    const { sessions, forked, last, starts } = setup();
+    const claude = "0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a2b";
+    const first = sessions.reopen("/work/a", claude);
+    last().ready();
+    expect(await first).toBe("1");
+    // Open already: the same session, no new process.
+    expect(await sessions.reopen("/work/a", claude)).toBe("1");
+    expect(forked).toHaveLength(1);
+    await sessions.stop("1");
+    const again = sessions.reopen("/work/a", claude);
+    await new Promise((r) => setImmediate(r));
+    last().ready();
+    expect(await again).toBe("1");
+    expect(starts).toEqual([
+      { resume: claude, mode: null, model: null, from: null, readOnly: false },
+      { resume: claude, mode: null, model: null, from: null, readOnly: false },
+    ]);
+    expect(sessions.list()).toMatchObject([{ id: "1", state: "running" }]);
+  });
+
+  it("continues from a past session in a new one, and restarts that one as itself once it has its own", async () => {
+    const { sessions, last, starts } = setup();
+    const past = "0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a2b";
+    const own = "1a2b3c4d-1d2a-4e5f-8a6b-7c8d9e0f1a2b";
+    const started = sessions.continueFrom("/work/a", past);
+    last().ready();
+    expect(await started).toBe("1");
+    last().emit("message", { type: "session", id: own });
+    const restarted = sessions.restart("1");
+    await new Promise((r) => setImmediate(r));
+    last().ready();
+    await restarted;
+    expect(starts).toEqual([
+      { resume: null, mode: null, model: null, from: past, readOnly: false },
+      { resume: own, mode: null, model: null, from: null, readOnly: false },
+    ]);
+  });
+
+  it("names a session, keeps the name across restarts and launches, and gives the folder's back for a blank one", async () => {
+    const { sessions, last, lists } = setup();
+    const started = sessions.start("/work/a", null, null, "Fix the login");
+    last().ready();
+    await started;
+    expect(sessions.list()).toMatchObject([{ id: "1", title: "Fix the login" }]);
+    sessions.rename("1", "  Payments  ");
+    expect(lists.at(-1)).toMatchObject([{ title: "Payments" }]);
+    const restarted = sessions.restart("1");
+    await new Promise((r) => setImmediate(r));
+    last().ready();
+    await restarted;
+    expect(sessions.list()).toMatchObject([{ state: "running", title: "Payments" }]);
+    expect(sessions.open()).toEqual([
+      {
+        cwd: "/work/a",
+        resume: null,
+        mode: null,
+        model: null,
+        title: "Payments",
+        handoff: null,
+        done: false,
+        readOnly: false,
+        pull: null,
+        own: null,
+        head: null,
+        push: null,
+      },
+    ]);
+    sessions.rename("1", " ");
+    expect(sessions.list()[0]).not.toHaveProperty("title");
+    expect(sessions.open()).toMatchObject([{ title: null }]);
+  });
+
+  it("marks a session done and not done, keeping the mark across restarts and launches", async () => {
+    const { sessions, last, lists } = setup();
+    const started = sessions.start("/work/a", null);
+    last().ready();
+    await started;
+    expect(sessions.list()[0]).not.toHaveProperty("done");
+    sessions.markDone("1", true);
+    expect(lists.at(-1)).toMatchObject([{ done: true }]);
+    const restarted = sessions.restart("1");
+    await new Promise((r) => setImmediate(r));
+    last().ready();
+    await restarted;
+    expect(sessions.list()).toMatchObject([{ state: "running", done: true }]);
+    const saved = sessions.open();
+    expect(saved).toMatchObject([{ done: true }]);
+    // The next launch, from what this one saved.
+    const next = setup();
+    const [back] = next.sessions.bringBack(saved);
+    next.last().ready();
+    await back?.ready;
+    expect(next.sessions.list()).toMatchObject([{ state: "running", done: true }]);
+    next.sessions.markDone("1", false);
+    expect(next.sessions.list()[0]).not.toHaveProperty("done");
+    expect(next.sessions.open()).toMatchObject([{ done: false }]);
+    expect(() => sessions.markDone("9", true)).toThrow("No session 9");
+  });
+
+  it("says what a session is about once Claude Code names it, telling the window only of a new name", async () => {
+    const { sessions, last, lists } = setup();
+    const started = sessions.start("/work/a", null);
+    last().ready();
+    await started;
+    const before = lists.length;
+    sessions.describe("1", "Fix sheet height");
+    sessions.describe("1", "Fix sheet height");
+    sessions.describe("9", "gone");
+    expect(lists.length).toBe(before + 1);
+    expect(lists.at(-1)).toMatchObject([{ id: "1", task: "Fix sheet height" }]);
+    const restarted = sessions.restart("1");
+    await new Promise((r) => setImmediate(r));
+    expect(sessions.list()).toMatchObject([{ state: "starting", task: "Fix sheet height" }]);
+    last().ready();
+    await restarted;
+  });
+
+  it("archives a session: its process ends and it leaves the list and the sessions a launch brings back", async () => {
+    const { sessions, forked, died, lists } = setup();
+    const a = sessions.start("/work/a", null);
+    const b = sessions.start("/work/b", null);
+    for (const p of forked) p.ready();
+    await Promise.all([a, b]);
+    await sessions.archive("1");
+    expect(forked[0]?.killed).toBe(true);
+    expect(died).toEqual([]);
+    expect(lists.at(-1)).toMatchObject([{ id: "2" }]);
+    expect(sessions.list()).toHaveLength(1);
+    expect(sessions.open()).toMatchObject([{ cwd: "/work/b" }]);
+  });
+
+  it("names the sessions a launch brings back by id, in the same order, leaving out a stopped one", async () => {
+    const { sessions, forked } = setup();
+    const started = ["/work/a", "/work/b", "/work/c"].map((cwd) => sessions.start(cwd, null));
+    for (const p of forked) p.ready();
+    await Promise.all(started);
+    await sessions.stop("2");
+    expect(sessions.open().map((s) => s.cwd)).toEqual(["/work/a", "/work/c"]);
+    expect(sessions.openIds()).toEqual(["1", "3"]);
+  });
+
+  it("archives a session while it restarts or starts, leaving no process behind and saying why the start ended", async () => {
+    const { sessions, forked, last } = setup();
+    const a = sessions.start("/work/a", null);
+    forked[0]?.ready();
+    await a;
+    const restarted = sessions.restart("1");
+    const archived = sessions.archive("1");
+    await archived;
+    // Whichever of the two goes on first after the exit, the restart ends and its process with it.
+    await expect(restarted).rejects.toThrow(/Session 1 was (archived|stopped before it was ready)/);
+    expect(forked.every((p) => p.killed)).toBe(true);
+    const b = sessions.start("/work/b", null);
+    await sessions.archive("2");
+    await expect(b).rejects.toThrow("Session 2 was stopped before it was ready");
+    expect(last().killed).toBe(true);
+    expect(sessions.list()).toEqual([]);
+  });
+
+  it("stops a session that doesn't say it is ready in time, and fails its start saying so", async () => {
+    vi.useFakeTimers();
+    const { sessions, last, died } = setup();
+    const started = sessions.start("/work/a", null);
+    const failed = expect(started).rejects.toThrow("The session didn't say it was ready within 60 s");
+    await vi.advanceTimersByTimeAsync(READY_MS);
+    await failed;
+    expect(last().killed).toBe(true);
+    // A ready that comes too late doesn't bring it back.
+    last().ready();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(sessions.list()).toMatchObject([{ state: "stopped", error: expect.stringContaining("ready within") }]);
+    expect(sessions.open()).toEqual([]);
+    expect(died).toEqual([]);
+  });
+
+  it("brings back the last launch's sessions without waiting for them, each ready or failing on its own", async () => {
+    const { sessions, forked, lists } = setup();
+    const saved = ["/work/a", "/work/b", "/work/c"].map((cwd) => ({
+      cwd,
+      resume: `claude-${cwd}`,
+      mode: null,
+      model: null,
+      title: null,
+      handoff: null,
+      done: false,
+      readOnly: false,
+      pull: null,
+      own: null,
+      head: null,
+      push: null,
+    }));
+    const back = sessions.bringBack(saved);
+    // One batched changed event for all N restored sessions, not N separate notifications.
+    expect(lists).toHaveLength(1);
+    expect(lists[0]?.map((s) => s.id)).toEqual(["1", "2", "3"]);
+    // At once, while none is ready yet: the window shows them starting.
+    expect(back.map((s) => [s.id, s.cwd])).toEqual([
+      ["1", "/work/a"],
+      ["2", "/work/b"],
+      ["3", "/work/c"],
+    ]);
+    expect(sessions.list().map((s) => s.state)).toEqual(["starting", "starting", "starting"]);
+    forked[0]?.ready();
+    forked[2]?.exit(1);
+    expect(await back[0]?.ready).toBe("1");
+    await expect(back[2]?.ready).rejects.toThrow("session host exited (1) before it was ready");
+    expect(sessions.list().map((s) => s.state)).toEqual(["running", "starting", "stopped"]);
+  });
+
+  it("emits no changed event for an empty bringBack and still finishes the batch when one fork throws", async () => {
+    const forked: FakeProcess[] = [];
+    const lists: SessionInfo[][] = [];
+    const sessions = new Sessions(
+      (cwd) => {
+        if (cwd === "/work/bad") throw new Error("spawn failed");
+        const p = new FakeProcess();
+        forked.push(p);
+        return p;
+      },
+      { forked: () => {}, changed: (list) => lists.push(list), died: () => {} },
+      {
+        isTeammates: () => false,
+        mayRead: () => true,
+        reviewContext: () => null,
+        branchOf: () => null,
+        branchNews: async () => null,
+      },
+    );
+    expect(sessions.bringBack([])).toEqual([]);
+    expect(lists).toEqual([]);
+
+    const saved = ["/work/a", "/work/bad", "/work/c"].map((cwd) => ({
+      cwd,
+      resume: null,
+      mode: null,
+      model: null,
+      title: null,
+      handoff: null,
+      done: false,
+      readOnly: false,
+      pull: null,
+      own: null,
+      head: null,
+      push: null,
+    }));
+    const back = sessions.bringBack(saved);
+    expect(lists).toHaveLength(1);
+    expect(lists[0]).toMatchObject([
+      { id: "1", cwd: "/work/a", state: "starting" },
+      { id: "2", cwd: "/work/bad", state: "stopped", error: "spawn failed" },
+      { id: "3", cwd: "/work/c", state: "starting" },
+    ]);
+    forked[0]?.ready();
+    forked[1]?.ready();
+    expect(await back[0]?.ready).toBe("1");
+    await expect(back[1]?.ready).rejects.toThrow("spawn failed");
+    expect(await back[2]?.ready).toBe("3");
+  });
+
+  it("errors on a session it doesn't know", async () => {
+    const { sessions } = setup();
+    expect(() => sessions.stop("9")).toThrow("No session 9");
+    await expect(sessions.restart("9")).rejects.toThrow("No session 9");
+    expect(() => sessions.rename("9", "x")).toThrow("No session 9");
+    await expect(sessions.archive("9")).rejects.toThrow("No session 9");
+    expect(sessions.send("9", { type: "plan" })).toBe(false);
+    expect(sessions.connectTab("9", "port")).toBe(false);
+  });
+});
+
+describe("starting from a handoff", () => {
+  const OLD = "0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a2b";
+  /** A handoff from phase 2, written where HO1a writes it. */
+  function handoffFile(cwd: string): string {
+    const file = join(cwd, "2-to-3.md");
+    const outline = {
+      goal: "Rewrite checkout.",
+      done: "The payment service.",
+      decisions: [],
+      didntWork: [],
+      next: ["Cart summary component"],
+      readFirst: ["src/payments/gateway.ts", "src/payments/errors.ts"],
+      questions: [],
+    };
+    const checks = {
+      branch: "checkout/payments",
+      commit: "a41c9e2",
+      uncommitted: 0,
+      tokens: 612_000,
+      tests: null,
+      pull: null,
+      own: null,
+      head: null,
+      push: null,
+    };
+    writeFileSync(file, handoffMarkdown({ title: "Checkout rewrite", from: 2, to: 3, outline, checks }));
+    return file;
+  }
+
+  it("starts a fresh session in the same folder whose first message names the handoff and what to read first", async () => {
+    const cwd = mkdtempSync(join(tmpdir(), "kladler-from-handoff-"));
+    const file = handoffFile(cwd);
+    const { sessions, forked, starts } = setup();
+    const old = sessions.start(cwd, null, OLD);
+    forked[0]?.ready();
+    await old;
+    const started = startFromHandoff(sessions, file, { cwd, from: OLD }, "acceptEdits", "opus");
+    await vi.waitFor(() => expect(forked).toHaveLength(2));
+    forked[1]?.ready();
+    const { id, message } = await started;
+    expect(starts[1]).toEqual({ resume: null, mode: "acceptEdits", model: "opus", from: null, readOnly: false });
+    expect(message).toBe(
+      "Go on from the handoff the last phase wrote: read 2-to-3.md first. Then read the files it names:\n\n" +
+        "- src/payments/gateway.ts\n- src/payments/errors.ts",
+    );
+    expect(sessions.list().find((s) => s.id === id)?.handoff).toMatchObject({ file, phase: 2, from: OLD });
+    // The session that wrote it goes on as it was.
+    expect(sessions.list()[0]).toMatchObject({ id: "1", state: "running" });
+    expect(sessions.claudeSession("1")).toBe(OLD);
+  });
+
+  it("keeps the link across a restart and in what the next launch brings back", async () => {
+    const cwd = mkdtempSync(join(tmpdir(), "kladler-from-handoff-"));
+    const file = handoffFile(cwd);
+    const { sessions, forked, last, starts } = setup();
+    const started = startFromHandoff(sessions, file, { cwd, from: OLD }, null, null);
+    await vi.waitFor(() => expect(forked).toHaveLength(1));
+    last().ready();
+    const { id } = await started;
+    const link = sessions.list()[0]?.handoff;
+    last().emit("message", { type: "session", id: "1a2b3c4d-1d2a-4e5f-8a6b-7c8d9e0f1a2b" });
+    const restarted = sessions.restart(id);
+    await new Promise((r) => setImmediate(r));
+    last().ready();
+    await restarted;
+    expect(starts.at(-1)?.resume).toBe("1a2b3c4d-1d2a-4e5f-8a6b-7c8d9e0f1a2b");
+    expect(sessions.list()[0]?.handoff).toEqual(link);
+    expect(sessions.open()).toMatchObject([{ resume: "1a2b3c4d-1d2a-4e5f-8a6b-7c8d9e0f1a2b", handoff: link }]);
+  });
+});

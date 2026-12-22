@@ -1,0 +1,664 @@
+// @vitest-environment jsdom
+
+import type { NewComment } from "@moonvane/azure-devops/protocol";
+import { act, cleanup, fireEvent, render, renderHook, screen } from "@testing-library/react";
+import { useState } from "react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  type PastAsk,
+  quickSurfaceReply,
+  summaryOf,
+  type Waiting,
+  type WaitingPush,
+} from "../../../src/shared/cards.js";
+import "../../helpers/setup-ui-sdk.js";
+import {
+  type Filter,
+  fits,
+  landingCard,
+  nextCard,
+  shownCard,
+  NeedsYou as View,
+} from "../../../src/renderer/needs-you/NeedsYou.js";
+import { useOutbox } from "../../../src/renderer/needs-you/outbox.js";
+
+afterEach(cleanup);
+
+const NOW = Date.UTC(2026, 11, 16, 12);
+
+const trust: Waiting = {
+  sessionId: "1",
+  since: NOW - 120_000,
+  card: {
+    id: "t",
+    kind: "trust",
+    cwd: "/r",
+    settings: { files: [".claude/settings.json"], hooks: [], mcpServers: [], unreadable: [] },
+  },
+};
+const approval: Waiting = {
+  sessionId: "2",
+  since: NOW - 120_000,
+  card: { id: "a", kind: "approval", tool: "Bash", detail: "ls", rule: null },
+};
+const question: Waiting = {
+  sessionId: "3",
+  since: NOW - 120_000,
+  card: {
+    id: "q",
+    kind: "question",
+    questions: [{ question: "Which page first?", header: "Page", multiSelect: false, options: [] }],
+  },
+};
+const name = (id: string) => `session ${id}`;
+
+/** Needs you with the filter held as the window holds it. */
+function NeedsYou(
+  props: Omit<
+    Parameters<typeof View>[0],
+    | "filter"
+    | "onFilter"
+    | "now"
+    | "onShowSession"
+    | "onHandOff"
+    | "onNewSession"
+    | "mac"
+    | "pushes"
+    | "comments"
+    | "onOpenComment"
+    | "earlier"
+    | "onReopen"
+  > & {
+    earlier?: PastAsk[];
+    onReopen?: (claudeSession: string) => void;
+    pushes?: WaitingPush[];
+    comments?: NewComment[];
+    onOpenComment?: (c: NewComment) => void;
+    onShowSession?: (id: string) => void;
+    onHandOff?: (id: string) => void;
+    onNewSession?: () => void;
+    mac?: boolean;
+  },
+) {
+  const [filter, setFilter] = useState<Filter>("all");
+  return (
+    <View
+      onShowSession={() => undefined}
+      onHandOff={() => undefined}
+      onNewSession={() => undefined}
+      mac
+      pushes={[]}
+      comments={[]}
+      onOpenComment={() => undefined}
+      earlier={[]}
+      onReopen={() => undefined}
+      {...props}
+      now={NOW}
+      filter={filter}
+      onFilter={setFilter}
+    />
+  );
+}
+
+function view(queue: Waiting[], sending: Waiting[] = []) {
+  const props = { onOpen: vi.fn(), answer: vi.fn(), undo: vi.fn() };
+  render(<NeedsYou queue={queue} sending={sending} said="" open={null} sessionName={name} {...props} />);
+  return props;
+}
+
+describe("Needs you", () => {
+  it("asks Hand off or compact? for a held compact, and Hand off opens that session's handoff sheet", () => {
+    const held: Waiting = { sessionId: "4", since: NOW - 60_000, card: { id: "c", kind: "compact" } };
+    const onHandOff = vi.fn();
+    const answer = vi.fn();
+    render(
+      <NeedsYou
+        queue={[held]}
+        sending={[]}
+        said=""
+        open={null}
+        sessionName={name}
+        onOpen={vi.fn()}
+        answer={answer}
+        undo={vi.fn()}
+        onHandOff={onHandOff}
+      />,
+    );
+    expect(screen.getByText("Hand off or compact?")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Hand off" }));
+    expect(answer).toHaveBeenCalledWith(held, { compact: false });
+    expect(onHandOff).toHaveBeenCalledWith("4");
+  });
+
+  it("shows the selected sort order beside the heading", () => {
+    const props = { onOpen: vi.fn(), answer: vi.fn(), undo: vi.fn(), said: "", open: null, sessionName: name };
+    const { rerender } = render(<NeedsYou queue={[trust]} sending={[]} order="least-sure" {...props} />);
+    expect(screen.getByText("least sure first, then oldest")).toBeTruthy();
+    rerender(<NeedsYou queue={[trust]} sending={[]} order="oldest" {...props} />);
+    expect(screen.getByText("oldest first")).toBeTruthy();
+    expect(screen.queryByText("least sure first, then oldest")).toBeNull();
+  });
+
+  it("opens the oldest card and folds the rest to a row that opens it", () => {
+    const { onOpen } = view([trust, approval]);
+    expect(screen.getByRole("region", { name: "Load this folder's settings?" })).toBeTruthy();
+    expect(screen.queryByRole("region", { name: "Approve Bash?" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /Approve Bash\?\s*session 2/ }));
+    expect(onOpen).toHaveBeenCalledWith("a");
+    fireEvent.click(screen.getByRole("button", { name: /Skip/ }));
+    expect(onOpen).toHaveBeenLastCalledWith("a");
+  });
+
+  it("puts an answer in the outbox", () => {
+    const { answer } = view([trust]);
+    fireEvent.click(screen.getByRole("button", { name: /Trust and load/ }));
+    expect(answer).toHaveBeenCalledWith(trust, { trusted: true });
+  });
+
+  it("folds an answer in the outbox to a Sending row that Undo or U takes back", () => {
+    const { undo } = view([approval], [trust]);
+    expect(screen.getByText("Sending · session 1")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /Undo/ }));
+    fireEvent.keyDown(window, { key: "u" });
+    expect(undo.mock.calls).toEqual([["t"], ["t"]]);
+  });
+
+  it("leaves U to a sheet open over it, and ignores a held U", () => {
+    const undo = vi.fn();
+    const props = { onOpen: vi.fn(), answer: vi.fn(), undo, said: "", open: null, sessionName: name };
+    const { rerender } = render(<NeedsYou queue={[]} sending={[trust]} covered {...props} />);
+    fireEvent.keyDown(window, { key: "u" });
+    rerender(<NeedsYou queue={[]} sending={[trust]} {...props} />);
+    fireEvent.keyDown(window, { key: "u", repeat: true });
+    expect(undo).not.toHaveBeenCalled();
+  });
+
+  it("narrows the cards with the filter chips, each with its count", () => {
+    const { onOpen } = view([trust, question, approval]);
+    expect(screen.getByRole("radio", { name: "All 3" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("radio", { name: "Questions 1" }));
+    expect(screen.getByText("Which page first?")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Approve Bash/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Skip/ })).toBeNull();
+    fireEvent.click(screen.getByRole("radio", { name: "Approvals 2" }));
+    fireEvent.click(screen.getByRole("button", { name: /Skip/ }));
+    expect(onOpen).toHaveBeenLastCalledWith("a");
+  });
+
+  it("focuses the filter chips on /", () => {
+    view([approval]);
+    fireEvent.keyDown(window, { key: "/" });
+    expect(document.activeElement).toBe(screen.getByRole("radio", { name: "All 1" }));
+  });
+
+  it("says when the filter hides every card", () => {
+    view([approval]);
+    fireEvent.click(screen.getByRole("radio", { name: "Questions 0" }));
+    expect(screen.getByText("Nothing here. 1 waiting under All.")).toBeTruthy();
+  });
+
+  it("opens the next card on J, the previous on K, and skips round on S, but not while typing", () => {
+    const onOpen = vi.fn();
+    const props = { onOpen, answer: vi.fn(), undo: vi.fn(), sending: [], said: "", sessionName: name };
+    render(<NeedsYou queue={[trust, question, approval]} open="a" {...props} />);
+    fireEvent.keyDown(window, { key: "j" });
+    fireEvent.keyDown(window, { key: "k" });
+    fireEvent.keyDown(window, { key: "s" });
+    const field = document.body.appendChild(document.createElement("input"));
+    fireEvent.keyDown(field, { key: "k" });
+    // A focused option takes no text, so its keys are still shortcuts.
+    const option = document.body.appendChild(Object.assign(document.createElement("input"), { type: "radio" }));
+    fireEvent.keyDown(option, { key: "s" });
+    // In the sidebar's list, j and k walk its rows instead.
+    const sidebar = document.body.appendChild(document.createElement("nav"));
+    sidebar.dataset.navList = "button";
+    fireEvent.keyDown(sidebar.appendChild(document.createElement("button")), { key: "j" });
+    expect(onOpen.mock.calls).toEqual([["q"], ["t"], ["t"]]);
+  });
+
+  it("brings the card J, K or S opens into sight", () => {
+    const seen: string[] = [];
+    const scrolled = vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(function (this: Element) {
+      seen.push(this.className);
+    });
+    const props = { onOpen: vi.fn(), answer: vi.fn(), undo: vi.fn(), sending: [], said: "", sessionName: name };
+    const { rerender } = render(<NeedsYou queue={[trust, question, approval]} open="a" {...props} />);
+    rerender(<NeedsYou queue={[trust, question, approval]} open="q" {...props} />);
+    expect([seen, scrolled.mock.lastCall]).toEqual([["kd-needs-open", "kd-needs-open"], [{ block: "nearest" }]]);
+    expect(document.querySelector(".kd-needs-open")?.textContent).toContain("Which page first?");
+    scrolled.mockRestore();
+  });
+
+  it("names what each card asks for and how long it has waited, and lists the keys under the cards", () => {
+    view([trust, { ...question, since: NOW - 3 * 3_600_000 }]);
+    expect(screen.getByText("Trust · session 1").nextElementSibling?.textContent).toBe("2m");
+    expect(screen.getByRole("button", { name: /^Question\s*Which page first\?\s*session 3 · 3h$/ })).toBeTruthy();
+    expect(document.querySelector(".kd-needs-legend")?.textContent).toBe(
+      "JK move1–9 pick⌘↵ answerS skip↵ open sessionU undo⇧R accept recommended",
+    );
+  });
+
+  it("lists a screen that waits under Screens, and opens its session from the card or with Enter, as a question does", () => {
+    const shot: Waiting = {
+      sessionId: "4",
+      since: NOW - 11 * 60_000,
+      card: {
+        kind: "screen",
+        id: "sc",
+        file: "account-header-v3.html",
+        asker: "Main",
+        confidence: "medium",
+        openedAt: 0,
+      },
+    };
+    const onShowSession = vi.fn();
+    render(
+      <NeedsYou
+        queue={[question, shot]}
+        sending={[]}
+        said=""
+        open={null}
+        sessionName={name}
+        onOpen={vi.fn()}
+        answer={vi.fn()}
+        undo={vi.fn()}
+        onShowSession={onShowSession}
+      />,
+    );
+    expect(screen.getByRole("button", { name: /^Screen\s*account-header-v3\.html\s*session 4 · 11m$/ })).toBeTruthy();
+    // ↵ opens the open card's session, a question's too; on a button it stays the button's.
+    fireEvent.keyDown(screen.getByRole("button", { name: /^Answer/ }), { key: "Enter" });
+    expect(onShowSession).not.toHaveBeenCalled();
+    fireEvent.keyDown(window, { key: "Enter" });
+    expect(onShowSession.mock.calls).toEqual([["3"]]);
+    fireEvent.click(screen.getByRole("button", { name: /^Open/ }));
+    expect(onShowSession.mock.calls).toEqual([["3"], ["3"]]);
+    fireEvent.click(screen.getByRole("radio", { name: "Screens 1" }));
+    const card = screen.getByRole("region", { name: "account-header-v3.html" });
+    expect(card.textContent).toContain("Main · medium confidence");
+    expect(screen.getByText("Screen · session 4").nextElementSibling?.textContent).toBe("11m");
+    fireEvent.click(screen.getByRole("button", { name: /^Open in session/ }));
+    fireEvent.keyDown(window, { key: "Enter" });
+    expect(onShowSession.mock.calls).toEqual([["3"], ["3"], ["4"], ["4"]]);
+  });
+
+  // Issue 717: long titles wrapped inside fixed-height buttons, " (Recommended)" on the end, beside a second primary.
+  it("lists a surface's choices as rows, says which is recommended under its title, and picks on a click or 1–9", () => {
+    const surface: Waiting = {
+      sessionId: "5",
+      since: NOW - 3 * 60_000,
+      card: {
+        kind: "surface",
+        id: "pr",
+        title: "PR !19654 – reviewer feedback",
+        slot: "stage",
+        asker: "Main",
+        confidence: "medium",
+        recommended: "b",
+        choices: [
+          { id: "b", title: "Path B: merge as pilot, uploads as follow-up" },
+          { id: "a", title: "Path A: build uploads in this PR" },
+        ],
+        openedAt: 0,
+      },
+    };
+    const { answer } = view([surface]);
+    const card = screen.getByRole("region", { name: "PR !19654 – reviewer feedback" });
+    const pick = screen.getByRole("button", {
+      name: /^Path B: merge as pilot, uploads as follow-up\s*Recommended\s*1$/,
+    });
+    expect(screen.getAllByText("Recommended")).toHaveLength(1);
+    expect(card.textContent).not.toContain("(Recommended)");
+    // One primary per card: Accept recommended.
+    expect([...card.querySelectorAll("[data-variant=primary]")].map((b) => b.textContent)).toEqual([
+      "Accept recommended⇧R",
+    ]);
+    fireEvent.click(pick);
+    fireEvent.keyDown(window, { key: "2" });
+    expect(answer.mock.calls).toEqual([
+      [surface, { surfaceReply: quickSurfaceReply("pr", "b") }],
+      [surface, { surfaceReply: quickSurfaceReply("pr", "a") }],
+    ]);
+  });
+
+  it("says when nothing waits, and offers New session to start one", () => {
+    const onNewSession = vi.fn();
+    render(
+      <NeedsYou
+        queue={[]}
+        sending={[]}
+        said=""
+        open={null}
+        sessionName={name}
+        onOpen={vi.fn()}
+        answer={vi.fn()}
+        undo={vi.fn()}
+        onNewSession={onNewSession}
+      />,
+    );
+    expect(screen.getByText(/Nothing needs you/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "New session⌘N" }));
+    expect(onNewSession).toHaveBeenCalledOnce();
+    expect(screen.queryByRole("button", { name: /Skip/ })).toBeNull();
+    expect(document.querySelector(".kd-needs-legend")).toBeNull();
+  });
+
+  it("lists the asks that left under Earlier, narrowed by the chips, and a row opens its session", () => {
+    const past = (id: string, kind: PastAsk["kind"], claudeSession: string | null): PastAsk => ({
+      id,
+      kind,
+      asked: kind === "approval" ? "Approve Bash?" : "Which layout?",
+      outcome: kind === "approval" ? "denied" : "answered",
+      said: kind === "approval" ? "use a temp dir" : "Rail right",
+      sessionName: "kladler",
+      cwd: "/w/kladler",
+      claudeSession,
+      since: NOW - 120_000,
+      at: NOW - 60_000,
+    });
+    const onReopen = vi.fn();
+    render(
+      <NeedsYou
+        queue={[]}
+        sending={[]}
+        said=""
+        open={null}
+        sessionName={name}
+        onOpen={vi.fn()}
+        answer={vi.fn()}
+        undo={vi.fn()}
+        earlier={[past("q", "question", "c1"), past("a", "approval", "c2"), past("t", "trust", null)]}
+        onReopen={onReopen}
+      />,
+    );
+    // Nothing waits, so the empty state still says so, with Earlier below it.
+    expect(screen.getByText(/Nothing needs you/)).toBeTruthy();
+    const earlier = screen.getByRole("region", { name: "Earlier" });
+    const rows = () => [...earlier.querySelectorAll("button")].map((b) => b.textContent);
+    expect(rows()).toEqual([
+      "QuestionWhich layout?Answered: Rail rightkladler1m",
+      "ApproveApprove Bash?Denied: use a temp dirkladler1m",
+      "TrustWhich layout?Answered: Rail rightkladler1m",
+    ]);
+    fireEvent.click(screen.getByRole("button", { name: /Approve Bash/ }));
+    expect(onReopen).toHaveBeenCalledWith("c2");
+    // A trust prompt answered before its session had a conversation has nothing to open.
+    expect(screen.getByRole("button", { name: /^Trust/ }).hasAttribute("disabled")).toBe(true);
+    fireEvent.click(screen.getByRole("radio", { name: /Questions/ }));
+    expect(rows()).toEqual(["QuestionWhich layout?Answered: Rail rightkladler1m"]);
+  });
+
+  it("shows the picked card while it waits, else the oldest, which is where ⌘J goes on from", () => {
+    expect(shownCard([trust, approval], "a")).toBe(approval);
+    expect(shownCard([trust, approval], null)).toBe(trust);
+    expect(shownCard([trust, approval], "answered")).toBe(trust);
+    expect(shownCard([], null)).toBeUndefined();
+  });
+
+  it("⌘J walks the cards the filter shows, or every waiting card when it shows none", () => {
+    const queue = [trust, question, approval];
+    expect(nextCard(queue, "approvals", null, true)?.card.id).toBe("a");
+    expect(nextCard(queue, "approvals", "t", true)?.card.id).toBe("a");
+    expect(nextCard(queue, "approvals", "a", true)?.card.id).toBe("t");
+    // Outside Needs you nothing is shown there, so ⌘J opens the oldest that fits.
+    expect(nextCard(queue, "approvals", "t", false)?.card.id).toBe("t");
+    expect(nextCard([trust, approval], "questions", "t", true)?.card.id).toBe("t");
+    expect(nextCard([], "all", null, true)).toBeUndefined();
+  });
+
+  it("⌥⌘J lands on the card open in Needs you, else the oldest the filter shows", () => {
+    const queue = [trust, question, approval];
+    expect(landingCard(queue, "all", "a")?.card.id).toBe("a");
+    expect(landingCard(queue, "all", null)?.card.id).toBe("t");
+    expect(landingCard(queue, "questions", "a")?.card.id).toBe("q");
+    expect(landingCard([trust], "questions", null)?.card.id).toBe("t");
+  });
+
+  it("counts a trust prompt as an approval", () => {
+    expect([trust, question, approval].map((w) => fits(w.card, "approvals"))).toEqual([true, false, true]);
+    expect(fits(question.card, "all")).toBe(true);
+  });
+
+  it("folds a card to what it asks", () => {
+    expect([trust.card, approval.card, question.card].map(summaryOf)).toEqual([
+      "Load this folder's settings?",
+      "Approve Bash?",
+      "Which page first?",
+    ]);
+  });
+});
+
+describe("the window's side of the outbox", () => {
+  function outbox(held: number | null | Error = 8000, undone = true) {
+    const hold = vi.fn(async (_item: Waiting, _a: unknown) => {
+      if (held instanceof Error) throw held;
+      return held;
+    });
+    const undo = vi.fn(async (_id: string) => undone);
+    const onFailure = vi.fn();
+    const hook = renderHook(() => useOutbox({ hold, undo }, name, onFailure));
+    return { hook, hold, undo, onFailure };
+  }
+
+  it("puts an answer in main's outbox and says when it leaves", async () => {
+    const { hook, hold } = outbox();
+    await act(async () => hook.result.current.put(trust, { trusted: true }));
+    expect(hold).toHaveBeenCalledWith(trust, { trusted: true });
+    expect(hook.result.current.said).toBe("Your answer goes to session 1 in 8 seconds. U undoes it.");
+  });
+
+  it("says the answer went at once when the undo window is off", async () => {
+    const { hook } = outbox(0);
+    await act(async () => hook.result.current.put(trust, { trusted: true }));
+    expect(hook.result.current.said).toBe("Your answer went to session 1.");
+  });
+
+  it("says why, here and in the footer, when main didn't take the answer", async () => {
+    const gone = outbox(null);
+    await act(async () => gone.hook.result.current.put(trust, { trusted: true }));
+    expect(gone.onFailure).toHaveBeenCalledWith("Not sent: the card in session 1 was already answered or closed.");
+    const refused = outbox(new Error("MoonVane got an answer it can't read."));
+    await act(async () => refused.hook.result.current.put(trust, { trusted: true }));
+    expect(refused.hook.result.current.said).toBe("Not sent: MoonVane got an answer it can't read.");
+  });
+
+  it("takes an answer back, or says it is too late", async () => {
+    const { hook, undo } = outbox();
+    let back = false;
+    await act(async () => {
+      back = await hook.result.current.undo("t");
+    });
+    expect([back, undo.mock.calls]).toEqual([true, [["t"]]]);
+    expect(hook.result.current.said).toBe("Undone. The card is open again.");
+    const late = outbox(8000, false);
+    await act(async () => {
+      back = await late.hook.result.current.undo("t");
+    });
+    expect(back).toBe(false);
+    expect(late.onFailure).toHaveBeenCalledWith("Too late to undo: that answer has left.");
+  });
+});
+
+describe("new comments on your own pull requests (plan M6, YP8)", () => {
+  const comment: NewComment = {
+    organization: "contoso",
+    repositoryId: "r1",
+    pull: 1507,
+    title: "Retry status",
+    thread: 4,
+    comment: 1,
+    author: "Jonas B.",
+    text: "Chrome, at 1280px.",
+    path: "src/AdminTable.tsx",
+    line: 48,
+    published: new Date(NOW - 5 * 60_000).toISOString(),
+  };
+
+  it("lists each under Your pull requests, outside the cards' count, and opens its pull request on a click", () => {
+    const onOpenComment = vi.fn();
+    render(
+      <NeedsYou
+        queue={[question]}
+        sending={[]}
+        said=""
+        open={null}
+        sessionName={name}
+        onOpen={vi.fn()}
+        answer={vi.fn()}
+        undo={vi.fn()}
+        comments={[comment]}
+        onOpenComment={onOpenComment}
+      />,
+    );
+    const pulls = screen.getByRole("region", { name: "Your pull requests" });
+    const row = screen.getByRole("button", { name: /Jonas B\.: Chrome, at 1280px\./ });
+    expect(pulls.contains(row)).toBe(true);
+    expect(row.textContent).toContain("!1507 AdminTable.tsx:48 · 5m");
+    // The cards' count stays the cards': All counts the one question.
+    expect(document.querySelector(".kd-needs-chip .kd-needs-count")?.textContent).toBe("1");
+    fireEvent.click(row);
+    expect(onOpenComment).toHaveBeenCalledWith(comment);
+  });
+
+  it("isn't empty while a comment waits, even with no cards", () => {
+    render(
+      <NeedsYou
+        queue={[]}
+        sending={[]}
+        said=""
+        open={null}
+        sessionName={name}
+        onOpen={vi.fn()}
+        answer={vi.fn()}
+        undo={vi.fn()}
+        comments={[comment]}
+      />,
+    );
+    expect(screen.queryByText(/Nothing needs you/)).toBeNull();
+  });
+});
+
+describe("pushes to the pull requests you review", () => {
+  it("lists each under Your reviews, and opens its session on a click", () => {
+    const onShowSession = vi.fn();
+    render(
+      <NeedsYou
+        queue={[]}
+        sending={[]}
+        said=""
+        open={null}
+        sessionName={name}
+        onOpen={vi.fn()}
+        answer={vi.fn()}
+        undo={vi.fn()}
+        pushes={[{ sessionId: "2", name: "Retry payments", push: { iteration: 3, answered: 2, threads: 4 } }]}
+        onShowSession={onShowSession}
+      />,
+    );
+    expect(screen.queryByText(/Nothing needs you/)).toBeNull();
+    const row = screen.getByRole("button", { name: /Retry payments.*push 3 answers 2 of 4 threads/ });
+    expect(screen.getByRole("region", { name: "Your reviews" }).contains(row)).toBe(true);
+    fireEvent.click(row);
+    expect(onShowSession).toHaveBeenCalledExactlyOnceWith("2");
+  });
+});
+
+describe("a card's menu", () => {
+  const rightClick = (el: Element) => fireEvent.contextMenu(el, { button: 2, clientX: 10, clientY: 10 });
+  const labels = () => screen.getAllByRole("menuitem").map((i) => i.textContent);
+  const item = (name: string) => screen.getByRole("menuitem", { name: new RegExp(`^${name}`) });
+
+  it("has no top, and the open card's Open and Skip do what its buttons do", () => {
+    const onOpen = vi.fn();
+    const onShowSession = vi.fn();
+    render(
+      <NeedsYou
+        queue={[trust, approval]}
+        sending={[]}
+        said=""
+        open={null}
+        sessionName={name}
+        onOpen={onOpen}
+        onShowSession={onShowSession}
+        answer={vi.fn()}
+        undo={vi.fn()}
+      />,
+    );
+    const card = document.querySelector(".kd-needs-open")?.parentElement as Element;
+    rightClick(card);
+    const menu = screen.getByRole("menu", { name: "Trust · session 1" });
+    expect(menu.querySelector(".kd-ctx-head, .kd-ctx-title")).toBeNull();
+    expect(labels()).toEqual(["Open↵", "SkipS"]);
+    expect(card.hasAttribute("data-open")).toBe(true);
+    fireEvent.click(item("Open"));
+    expect(onShowSession).toHaveBeenCalledWith("1");
+    rightClick(card);
+    fireEvent.click(item("Skip"));
+    expect(onOpen).toHaveBeenCalledWith("a");
+  });
+
+  it("leaves Skip out when it is the only card", () => {
+    view([trust]);
+    rightClick(document.querySelector(".kd-needs-open")?.parentElement as Element);
+    expect(labels()).toEqual(["Open↵"]);
+  });
+
+  it("opens a folded card, or shows its session, without opening it", () => {
+    const onOpen = vi.fn();
+    const onShowSession = vi.fn();
+    render(
+      <NeedsYou
+        queue={[trust, approval]}
+        sending={[]}
+        said=""
+        open={null}
+        sessionName={name}
+        onOpen={onOpen}
+        onShowSession={onShowSession}
+        answer={vi.fn()}
+        undo={vi.fn()}
+      />,
+    );
+    const row = screen.getByRole("button", { name: /Approve Bash\?\s*session 2/ });
+    rightClick(row);
+    expect(labels()).toEqual(["Open", "Show session"]);
+    expect(onOpen).not.toHaveBeenCalled();
+    fireEvent.click(item("Show session"));
+    expect(onShowSession).toHaveBeenCalledWith("2");
+    rightClick(row);
+    fireEvent.click(item("Open"));
+    expect(onOpen).toHaveBeenCalledWith("a");
+  });
+
+  it("takes an answer in the outbox back with Undo, U on the newest only", () => {
+    const { undo } = view([approval], [trust, { ...trust, card: { ...trust.card, id: "t2" } }]);
+    const rows = document.querySelectorAll(".kd-needs-sent");
+    rightClick(rows[0] as Element);
+    expect(labels()).toEqual(["Undo", "Show session"]);
+    fireEvent.click(item("Undo"));
+    expect(undo).toHaveBeenLastCalledWith("t");
+    rightClick(rows[1] as Element);
+    expect(labels()).toEqual(["UndoU", "Show session"]);
+    fireEvent.click(item("Undo"));
+    expect(undo).toHaveBeenLastCalledWith("t2");
+  });
+
+  it("shows Ctrl instead of ⌘ in the open card and legend off macOS", () => {
+    render(
+      <NeedsYou
+        queue={[question]}
+        sending={[]}
+        said=""
+        open={null}
+        sessionName={name}
+        onOpen={vi.fn()}
+        answer={vi.fn()}
+        undo={vi.fn()}
+        mac={false}
+      />,
+    );
+    expect(screen.getByRole("button", { name: /^Answer/ }).textContent).toBe("AnswerCtrl↵");
+    expect(document.querySelector(".kd-needs-legend")?.textContent).toContain("Ctrl↵ answer");
+    expect(document.body.textContent).not.toContain("⌘");
+  });
+});

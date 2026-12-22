@@ -52,7 +52,7 @@ A PR is done when all of these hold. The PR template repeats them as a checklist
 - Docs match the code: each page AGENTS.md's *Which page a change updates* names for the change, and `plan.md` ticked.
 - For UI: it matches its canvas board, with the mockup-vs-build side-by-side in Mocha and Latte attached and each
   remaining difference under *Follow-ups*; role tokens only, keys shown as key chips, reduced motion handled,
-  contrast pairs pass (`tests/contrast.test.ts`), and `/design-review` run on the side-by-side.
+  contrast pairs pass (`tests/ui/contrast.test.ts`), and `/design-review` run on the side-by-side.
 - Anything left undone is listed under *Follow-ups*, not hidden in the code.
 
 ## What CI checks
@@ -260,7 +260,7 @@ Settings › General › Social preview.
 write, and whether Claude shows an answer by itself. The corpus lives in `scripts/eval-dsl.ts`: surface tasks,
 `surface-event` live actions that Claude answers with one `patch` block, plain questions whose answer belongs on a
 surface or in the chat alone (`ANSWER_TASKS`), and malformed DSL whose diagnostics must name the fix. With no flags it checks each golden answer
-and spends no tokens; `tests/dsl-authoring-eval.test.ts` runs the same check in `npm test`.
+and spends no tokens; `tests/docs/dsl-authoring-eval.test.ts` runs the same check in `npm test`.
 
 After a change to `SURFACE_PROMPT`, ask Claude itself:
 

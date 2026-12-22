@@ -1,0 +1,132 @@
+import { execFileSync, spawnSync } from "node:child_process";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { describe, expect, it } from "vitest";
+
+const root = resolve(import.meta.dirname, "..", "..");
+const read = (...parts: string[]) => readFileSync(join(root, ...parts), "utf8");
+
+describe("packaging configuration and release gate", () => {
+  it("uses the ASCII productName MoonVane with no separate display name, disables runAsNode, excludes sourcemaps, and stages core extraResources", () => {
+    const builder = read("electron-builder.yml");
+    expect(builder).toMatch(/^productName:\s+MoonVane$/m);
+    expect(builder).toMatch(/^appId:\s+com\.snuffish\.moonvane$/m);
+    expect(builder).not.toContain("CFBundleDisplayName");
+    expect(builder).toMatch(/^\s+runAsNode:\s+false$/m);
+    expect(builder).toContain("- dist/**");
+    expect(builder).toContain('- "!dist/**/*.map"');
+    expect(builder).toContain("from: core-deps/node_modules");
+    expect(builder).toContain("to: core/node_modules");
+    expect(builder).not.toMatch(/^\s+-\s+src\/\*\*$/m);
+    expect(builder).toMatch(
+      /-\s+from:\s+packages\/core\s*\n\s+to:\s+azure-devops\/node_modules\/@moonvane\/core\s*\n\s+filter:\s*\n\s+-\s+dist\/\*\*\s*\n\s+-\s+"!dist\/\*\*\/\*\.map"\s*\n\s+-\s+package\.json/m,
+    );
+  });
+
+  it("builds and packages minimal per-window preloads (preload-settings.cjs and preload-panel.cjs) under dist/**", () => {
+    const builder = read("electron-builder.yml");
+    expect(builder).toMatch(/^files:\s*\n\s+-\s+dist\/\*\*/m);
+    const tsconfig = JSON.parse(read("tsconfig.build.json")) as {
+      include?: string[];
+      compilerOptions?: { outDir?: string };
+    };
+    expect(tsconfig.include).toContain("src/**/*.cts");
+    expect(tsconfig.compilerOptions?.outDir).toBe("dist");
+    const main = read("src/main/main.ts");
+    expect(main).toContain('join(root, "dist", "preload", "preload-settings.cjs")');
+    expect(main).toContain('join(root, "dist", "preload", "preload-panel.cjs")');
+    expect(existsSync(join(root, "src", "preload", "preload-settings.cts"))).toBe(true);
+    expect(existsSync(join(root, "src", "preload", "preload-panel.cts"))).toBe(true);
+  });
+
+  it("cleans dist before building, builds MoonVane and core-deps before electron-builder, and keeps renderer-only deps out of dependencies", () => {
+    const pkg = JSON.parse(read("package.json")) as {
+      scripts?: Record<string, string>;
+      dependencies?: Record<string, string>;
+    };
+    const build = pkg.scripts?.build ?? "";
+    expect(build).toMatch(/rmSync\(['"]dist['"]/);
+    const script = pkg.scripts?.package ?? "";
+    const parts = script.split("&&").map((part) => part.trim());
+    expect(parts).toEqual(["npm run build", "npm run core:deps", "electron-builder"]);
+    expect(Object.keys(pkg.dependencies ?? {}).sort()).toEqual([
+      "@moonvane/azure-devops",
+      "@moonvane/core",
+      "@moonvane/dsl",
+    ]);
+  });
+
+  it("runs package.yml checks from an isolated copy outside the repo without ELECTRON_RUN_AS_NODE, boots the GUI, and widens PR triggers", () => {
+    const workflow = read(".github", "workflows", "package.yml");
+    // runAsNode: false disables ELECTRON_RUN_AS_NODE on the packaged binary.
+    expect(workflow).not.toContain("ELECTRON_RUN_AS_NODE");
+    // macOS bundle uses ASCII MoonVane.app (issue 566).
+    expect(workflow).toContain("release/mac-arm64/MoonVane.app/Contents/MacOS/MoonVane");
+    expect(workflow).toContain("release/mac-arm64/MoonVane.app/Contents/Resources");
+    // Copies packaged output outside the repo once and runs all probes against the isolated copy.
+    expect(workflow).toContain("ISOLATED_EXE");
+    expect(workflow).toContain("ISOLATED_RES");
+    expect(workflow).toContain('npx asar extract "$ISOLATED_RES/app.asar"');
+    expect(workflow).toContain('node "$ISOLATED_RES/core/node_modules/@moonvane/core/dist/session/session-host.js"');
+    expect(workflow).toContain('node "$ISOLATED_RES/azure-devops/dist/sync.js"');
+    expect(workflow).toContain('node "$ISOLATED_RES/core/node_modules/@moonvane/core/dist/read-only-host.js"');
+    // Boots the packaged GUI from the isolated copy with a fresh profile and keeps macOS crash report collection.
+    expect(workflow).toContain('"$ISOLATED_EXE" --user-data-dir="$profile" --dir "$project"');
+    expect(workflow).toContain("xvfb-run -a");
+    expect(workflow).toContain("DiagnosticReports");
+    // Widened PR trigger paths cover workspace sources, session/plan modules, and icons.
+    for (const trigger of [
+      "packages/core/src/**",
+      "packages/dsl/src/**",
+      "src/main/sessions/session*.ts",
+      "src/main/plans/plans.ts",
+      "assets/icons/**",
+    ]) {
+      expect(workflow).toContain(`- ${trigger}`);
+    }
+  });
+
+  it("loads azure-devops/dist/sync.js from an isolated temp directory when @moonvane/core is staged as configured", () => {
+    const syncDist = join(root, "packages", "azure-devops", "dist", "sync.js");
+    const coreDist = join(root, "packages", "core", "dist", "json-file.js");
+    if (!existsSync(coreDist)) {
+      execFileSync("npm", ["run", "core:build"], { cwd: root, stdio: "pipe" });
+    }
+    if (!existsSync(syncDist)) {
+      execFileSync("npm", ["run", "build", "-w", "@moonvane/azure-devops"], { cwd: root, stdio: "pipe" });
+    }
+
+    const stage = mkdtempSync(join(tmpdir(), "kladler-sync-stage-"));
+    try {
+      const azureDir = join(stage, "azure-devops");
+      mkdirSync(azureDir, { recursive: true });
+      cpSync(join(root, "packages", "azure-devops", "dist"), join(azureDir, "dist"), { recursive: true });
+      cpSync(join(root, "packages", "azure-devops", "package.json"), join(azureDir, "package.json"));
+
+      // Without staged @moonvane/core, running outside the repo fails with ERR_MODULE_NOT_FOUND.
+      const missingCore = spawnSync(process.execPath, [join(azureDir, "dist", "sync.js")], {
+        cwd: stage,
+        encoding: "utf8",
+      });
+      expect(missingCore.status).not.toBe(0);
+      expect(missingCore.stderr).toContain("ERR_MODULE_NOT_FOUND");
+
+      // Mirroring electron-builder.yml's extraResources lets sync.js load @moonvane/core/json-file cleanly.
+      const coreDir = join(azureDir, "node_modules", "@moonvane", "core");
+      mkdirSync(coreDir, { recursive: true });
+      cpSync(join(root, "packages", "core", "dist"), join(coreDir, "dist"), { recursive: true });
+      cpSync(join(root, "packages", "core", "package.json"), join(coreDir, "package.json"));
+
+      const withCore = spawnSync(process.execPath, [join(azureDir, "dist", "sync.js")], {
+        cwd: stage,
+        encoding: "utf8",
+      });
+      expect(withCore.status).not.toBe(0);
+      expect(withCore.stderr).toContain("runs only as MoonVane's utilityProcess");
+      expect(withCore.stderr).not.toContain("ERR_MODULE_NOT_FOUND");
+    } finally {
+      rmSync(stage, { recursive: true, force: true });
+    }
+  });
+});
