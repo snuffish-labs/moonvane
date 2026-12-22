@@ -19,7 +19,7 @@ import {
 import type { StoredSession } from "@moonvane/core/protocol";
 import { summarizeSurfaceHistory } from "@moonvane/core/surface-history";
 import { saveTemplate } from "@moonvane/core/surface-kit";
-import type { PastDecision, PastScreen, PastSession, WindowControlAction } from "../../shared/ipc.js";
+import type { ItemStart, PastDecision, PastScreen, PastSession, WindowControlAction } from "../../shared/ipc.js";
 import type { OpenAt } from "../../shared/settings.js";
 import { targetOf } from "../../shared/workspaces.js";
 import type { Log } from "../app/log.js";
@@ -39,7 +39,7 @@ const SESSION_PORT = "session:port";
 /** The window's sessions: the list and what the window can ask of them (step 2a). */
 const SESSIONS_LIST = "sessions:list";
 const SESSION_START = "session:start";
-const ITEM_FOLDER = "item:folder";
+const ITEM_START = "item:start";
 const SESSION_STOP = "session:stop";
 const SESSION_RESTART = "session:restart";
 const SESSION_RENAME = "session:rename";
@@ -235,7 +235,7 @@ export interface MainSessionsDeps<
     toggleTheme: () => Promise<void>;
     defaultMode: (cwd: string) => Promise<string | null>;
     archivePastSession: (id: string, archived: boolean) => Promise<string[]>;
-    itemFolder: (item: SessionItem) => string | null;
+    itemFolder: (project: Pick<SessionItem, "organization" | "project">) => string | null;
     rememberItemFolder: (item: SessionItem, folder: string) => void;
   };
   sessionHostPath: () => string;
@@ -389,18 +389,23 @@ export function serveSessions<
     return sessions.list();
   });
 
-  handle(SESSION_START, (arg) => {
+  handle(SESSION_START, async (arg) => {
     const { cwd, mode, model, item = null } = recordOf(arg);
     const folder = knownFolders.check(cwd, home);
     const from = item === null ? null : sessionItemOf(item);
+    const id = await sessions.start(folder, modeOf(mode), null, null, modelOf(model), null, from);
+    // Only once it runs: a folder no session can start in is no use to the next item.
     if (from) settings.rememberItemFolder(from, folder);
-    return sessions.start(folder, modeOf(mode), null, null, modelOf(model), null, from);
+    return id;
   });
-  handle(ITEM_FOLDER, (item) => {
-    const folder = settings.itemFolder(sessionItemOf(item));
-    if (folder === null || !existsSync(folder)) return null;
-    knownFolders.hand([folder]);
-    return folder;
+  handle(ITEM_START, (at): ItemStart => {
+    const { organization, project } = recordOf(at);
+    if (typeof organization !== "string" || typeof project !== "string")
+      throw new Error("A project has an organization and a name");
+    const last = settings.itemFolder({ organization, project });
+    const folder = last !== null && existsSync(last) ? last : null;
+    if (folder !== null) knownFolders.hand([folder]);
+    return { folder };
   });
   handle(SESSION_STOP, (id) => sessions.stop(idOf(id)));
   handle(SESSION_RESTART, (id) => sessions.restart(idOf(id)));

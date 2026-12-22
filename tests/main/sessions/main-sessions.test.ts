@@ -163,7 +163,7 @@ function createHarness(
     toggleTheme: vi.fn(async () => {}),
     defaultMode: vi.fn(async () => "default"),
     archivePastSession: vi.fn(async (id: string, archived: boolean) => (archived ? [id] : [])),
-    itemFolder: vi.fn((_item: SessionItem): string | null => null),
+    itemFolder: vi.fn((_at: Pick<SessionItem, "organization" | "project">): string | null => null),
     rememberItemFolder: vi.fn(),
   };
   const historyList: StoredSession[] = overrides.history ?? [
@@ -388,12 +388,12 @@ describe("serveSessions IPC handlers", () => {
   it("enforces KnownFolders on session:start and hands picked/dropped/recent/history folders safely", async () => {
     const h = createHarness();
     // Arbitrary unknown folder is rejected before sessions.start runs.
-    expect(() => h.invoke("session:start", { cwd: h.repoB, mode: null, model: null })).toThrow();
+    await expect(h.invoke("session:start", { cwd: h.repoB, mode: null, model: null })).rejects.toThrow();
     expect(h.sessions.start).not.toHaveBeenCalled();
 
     // Non-page frame dropping a folder is ignored.
     h.emit("folders:dropped", makeEvent("other"), h.repoB);
-    expect(() => h.invoke("session:start", { cwd: h.repoB, mode: null, model: null })).toThrow();
+    await expect(h.invoke("session:start", { cwd: h.repoB, mode: null, model: null })).rejects.toThrow();
 
     // Picking a folder hands it to KnownFolders, enabling session:start.
     expect(await h.invoke("folders:pick")).toBe(h.repoB);
@@ -405,15 +405,22 @@ describe("serveSessions IPC handlers", () => {
     const h = createHarness();
     const item = { organization: "shop", id: 9108, project: "Payments", title: "Email the customer" };
     h.settings.itemFolder.mockReturnValueOnce(null).mockReturnValue(h.repoB);
-    expect(h.invoke("item:folder", item)).toBeNull();
+    expect(h.invoke("item:start", item)).toEqual({ folder: null });
     // The folder is one main knows, though the page never picked it since this launch.
-    expect(h.invoke("item:folder", item)).toBe(h.repoB);
+    expect(h.invoke("item:start", item)).toEqual({ folder: h.repoB });
     expect(await h.invoke("session:start", { cwd: h.repoB, mode: null, model: null, item })).toBe("2");
     expect(h.sessions.start).toHaveBeenCalledWith(h.repoB, null, null, null, null, null, item);
     expect(h.settings.rememberItemFolder).toHaveBeenCalledWith(item, h.repoB);
+    h.settings.rememberItemFolder.mockClear();
+    h.sessions.start.mockRejectedValueOnce(new Error("A teammate's worktree"));
+    await expect(h.invoke("session:start", { cwd: h.repoB, item })).rejects.toThrow("worktree");
+    expect(h.settings.rememberItemFolder).not.toHaveBeenCalled();
+    expect(() => h.invoke("item:start", { organization: "shop" })).toThrow("a name");
     h.settings.itemFolder.mockReturnValue(join(h.repoB, "gone"));
-    expect(h.invoke("item:folder", item)).toBeNull();
-    expect(() => h.invoke("session:start", { cwd: h.repoB, item: { id: 9108 } })).toThrow("named by its organization");
+    expect(h.invoke("item:start", item)).toMatchObject({ folder: null });
+    await expect(h.invoke("session:start", { cwd: h.repoB, item: { id: 9108 } })).rejects.toThrow(
+      "named by its organization",
+    );
   });
 
   it("leaves a teammate's worktree out of the recent folders", async () => {

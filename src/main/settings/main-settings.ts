@@ -92,13 +92,13 @@ export interface MainSettingsDeps {
   listHistory: () => Promise<StoredSession[]>;
 }
 
+/** What a project is kept by in `itemFolders`. */
+const projectOf = (item: Pick<SessionItem, "organization" | "project">) => `${item.organization}/${item.project}`;
+
 /**
  * Owns MoonVane's settings.json, keys.json, Claude Code defaults/project overrides, serialized writes, and
  * per-window look/zoom/reduced-motion state.
  */
-/** What a project is kept by in `itemFolders`. */
-const projectOf = (item: Pick<SessionItem, "organization" | "project">) => `${item.organization}/${item.project}`;
-
 export class MainSettings {
   private readonly deps: MainSettingsDeps;
   private settings: Settings = DEFAULT_SETTINGS;

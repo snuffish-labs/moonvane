@@ -465,9 +465,15 @@ export type ItemsBridge = {
   read(item: WorkItemKey): Promise<WorkItemDetails>;
   /** A picture in an item's text as a data URL; rejects for one that isn't an attachment in its organization. */
   picture(organization: string, src: string): Promise<string>;
-  /** The folder a session was last started in from an item of the same project; null before the first, or when it is gone. */
-  folder(item: SessionItem): Promise<string | null>;
+  /** What a session from an item of the project starts with. */
+  start(project: Pick<SessionItem, "organization" | "project">): Promise<ItemStart>;
 };
+
+/**
+ * `folder`: where a session was last started from an item of the same project; null before the first, or when it is
+ * gone.
+ */
+export type ItemStart = { folder: string | null };
 
 /** All items of the project of the team you follow, for the main window (plan DO9). */
 export type SearchBridge = {
