@@ -49,16 +49,17 @@ import type {
   Discussion,
   Discussions,
   FoundItem,
-  FoundWork,
   Inbox,
   InboxPull,
   NewComment,
   Pull,
+  SearchRead,
   SprintRead,
   SyncFailure,
   Team,
   TeamChoices,
   Work,
+  WorkSearch,
   WorkTrouble,
 } from "./protocol.js";
 import {
@@ -538,19 +539,25 @@ export class AzureDevOps {
   }
 
   /**
-   * The open items of the project of the team you follow, or with `words` all that match (plan DO9); null until you
-   * follow one. Ends the search before it.
+   * What `search` asks for in the project of the team you follow (plan DO9); null until you follow one. Ends the
+   * search before it.
    */
-  async findItems(words: string): Promise<FoundWork | null> {
+  async findItems(search: WorkSearch): Promise<SearchRead> {
     this.searching?.abort();
     const { team } = this.deps.readSettings();
     if (!team) return null;
     const searching = new AbortController();
     this.searching = searching;
     const { known } = this;
-    const found = await findWork(team, words, await this.auth(), this.deps.fetch, known, searching.signal);
-    if (this.known === known) this.readFrom.add(team.organization);
-    return found;
+    try {
+      const found = await findWork(team, search, await this.auth(), this.deps.fetch, known, searching.signal);
+      if (this.known === known) this.readFrom.add(team.organization);
+      return found;
+    } catch (err) {
+      const refused = err instanceof Error ? err.message : String(err);
+      if (isSignInRefused(refused)) return { refused };
+      throw err;
+    }
   }
 
   /** The items of a search's `rest` with these numbers. */

@@ -1151,7 +1151,7 @@ Read only:
 - **DO8.** Show discussions that wait for me
   ([#1127](https://github.com/snuffish-labs/moonvane/issues/1127)).
 
-- **DO9.** Search all items, and open one by number in ⌘K
+- ✓ **DO9.** Search all items, and open one by number in ⌘K
   ([#1128](https://github.com/snuffish-labs/moonvane/issues/1128)).
 
 - **DO10.** Start a session from a work item

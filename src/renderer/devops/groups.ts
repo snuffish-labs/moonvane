@@ -28,7 +28,7 @@ export function headline(groups: readonly WorkGroup[]): string {
 }
 
 /** The sprint an item is in, by its own name; null for one in no sprint, whose path is only the project. */
-export function sprintOf(item: WorkItemRow): string | null {
+export function sprintOf(item: Pick<WorkItemRow, "sprint">): string | null {
   const [, ...path] = item.sprint.split("\\");
   return path.at(-1) ?? null;
 }
