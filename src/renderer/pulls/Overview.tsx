@@ -6,6 +6,7 @@ import { PrPicture } from "../../ui/components/PrPicture.js";
 import { Spark } from "../../ui/components/Spark.js";
 import { StatusRing } from "../../ui/components/StatusRing.js";
 import { isGenerated } from "../review/generated.js";
+import { Avatar } from "./Avatar.js";
 
 /** A vote in Azure DevOps's own words, lower case as the board writes them in the reviewers list. */
 const VOTES: Record<number, string> = {
@@ -15,15 +16,6 @@ const VOTES: Record<number, string> = {
   [-5]: "waiting for author",
   [-10]: "rejected",
 };
-
-/** "AL" for Anna Lind: the first letters of the first two words. */
-const initials = (name: string) =>
-  name
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((w) => w[0]?.toUpperCase())
-    .join("");
 
 /** What a chapter changes: its files' lines added and removed, as the review's diff counts them. */
 function linesOf(chapter: Chapter, files: FileDiff[]) {
@@ -161,9 +153,7 @@ export function OverviewTab(props: {
         <ul className="kd-pulls-reviewers">
           {pull.reviewers.map((r) => (
             <li key={r.id} className="kd-pulls-reviewer">
-              <span className="kd-pulls-avatar" aria-hidden="true">
-                {initials(r.name)}
-              </span>
+              <Avatar name={r.name} avatar={r.avatar} />
               <span className="kd-pulls-reviewer-name">
                 {r.id === pull.me ? "You" : r.name}
                 {r.required && " · required"}

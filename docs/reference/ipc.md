@@ -75,6 +75,7 @@ sending to the page, which listens with `on`.
 | `pulls:lines` | ask | `pulls.lines(blob)` | A file's lines in a pull request. |
 | `pulls:definitions` | ask | `pulls.definitions(pull, name, path)` | The files of a pull request's commit where a name may be declared, with their text and the lines, searched in MoonVane's clone; or that the clone doesn't have the commit yet. Runs and fetches nothing, takes only an identifier, and a new search rejects the one before. |
 | `pulls:threads` | ask | `pulls.threads(pull)` | The comment threads people wrote on it. |
+| `pulls:avatar` | ask | `pulls.avatar(avatar)` | A person's picture from Azure DevOps as a data URL, by the name the inbox or a thread gives it. Refused for an organization no pull request in the inbox is from; rejects when Azure DevOps sends no picture. |
 | `pulls:reply` | ask | `pulls.reply(pull, reply)` | Your reply in a reviewer's thread on your own pull request, resolving it if asked; posted only on Reply. Rejects with what went out. Refused for a pull request that isn't yours. |
 | `pulls:fix` | ask | `pulls.fix(pull)` | Your own pull request's branch checked out for a fix session: a worktree of MoonVane's clone on a local branch, with no remote; its folder. Refused for a pull request that isn't yours. |
 | `pulls:fix-state` | ask | `pulls.fixState(pull)` | Your own pull request's fix branch against its branch on Azure DevOps, fetched afresh: the commits to push and how many it lacks; null before a fix starts. |
