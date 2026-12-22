@@ -8,7 +8,6 @@ import type {
   Discussions,
   FixState,
   FoundItem,
-  FoundWork,
   Inbox,
   InboxRepo,
   MergeAsk,
@@ -24,6 +23,7 @@ import type {
   PullThread,
   PushRange,
   PushRead,
+  SearchRead,
   SprintRead,
   Team,
   TeamChoices,
@@ -32,6 +32,7 @@ import type {
   Work,
   WorkItemDetails,
   WorkItemKey,
+  WorkSearch,
 } from "@moonvane/azure-devops/protocol";
 import type { FileDiff, HandoffOutline, Hunk, StoredSurfaceDecision } from "@moonvane/core";
 import type {
@@ -509,10 +510,10 @@ export type ItemStart = { folder: string | null; discussions: boolean };
 /** All items of the project of the team you follow, for the main window (plan DO9). */
 export type SearchBridge = {
   /**
-   * The open items, or with `words` every item with all of them in its title or number, done ones too; null until you
-   * follow a team. The next call ends the one before, which rejects.
+   * The items it asks for, those with its words in their title or number whether open or done; null until you follow a
+   * team, and why when Azure DevOps refuses the sign-in. The next call ends the one before, which rejects.
    */
-  find(words: string): Promise<FoundWork | null>;
+  find(search: WorkSearch): Promise<SearchRead>;
   /** The items with these numbers of a search's `rest`, at most 200. */
   more(project: Pick<Team, "organization" | "projectId">, ids: readonly number[]): Promise<FoundItem[]>;
 };

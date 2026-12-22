@@ -422,8 +422,11 @@ describe("preload pullKey unpacking", () => {
       channel: "item:start",
       args: [{ organization: "shop", project: "Payments" }],
     });
-    void env.bridge.search.find("refund");
-    expect(env.invokeCalls.at(-1)).toEqual({ channel: "search:find", args: ["refund"] });
+    void env.bridge.search.find({ words: "refund", order: "created", done: false });
+    expect(env.invokeCalls.at(-1)).toEqual({
+      channel: "search:find",
+      args: [{ words: "refund", order: "created", done: false }],
+    });
     const team = { organization: "shop", projectId: "p1", project: "Payments", id: "t1", name: "Checkout" };
     void env.bridge.search.more(team, [9012]);
     expect(env.invokeCalls.at(-1)).toEqual({

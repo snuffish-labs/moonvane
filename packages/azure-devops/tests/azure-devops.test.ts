@@ -1799,6 +1799,7 @@ describe("your work items", () => {
 });
 
 describe("a search of all items", () => {
+  const all = { words: "", order: "created", done: false } as const;
   const team = { organization: "shop", projectId: "p1", project: "Payments", id: "t1", name: "Checkout" };
   const reading = { readCode: false, neverRead: {} };
   const fields = {
@@ -1836,13 +1837,21 @@ describe("a search of all items", () => {
 
   it("is in the project of the team you follow, and finds nothing to search without one", async () => {
     const without = await following(one, reading);
-    expect(await without.d.findItems("")).toBeNull();
+    expect(await without.d.findItems(all)).toBeNull();
     const { d } = await following(one, { ...reading, team });
     const person = { organization: "shop", descriptor: "aad.ana" };
     await expect(d.avatar(person)).rejects.toThrow(/Nothing read from Azure DevOps/);
-    expect(await d.findItems("")).toMatchObject({ team, total: 1, items: [{ id: 9012, title: "Retry" }] });
+    expect(await d.findItems(all)).toMatchObject({ team, total: 1, items: [{ id: 9012, title: "Retry" }] });
     expect(await d.moreItems({ ...team, ids: [9012] })).toMatchObject([{ id: 9012 }]);
     expect(await d.avatar(person)).toMatch(/^data:image\/png/);
+  });
+
+  it("says when Azure DevOps refuses the sign-in, and fails for the rest", async () => {
+    let status = 401;
+    const { d } = await following(() => new Response("", { status }), { ...reading, team });
+    expect(await d.findItems(all)).toEqual({ refused: expect.stringContaining("refused the sign-in") });
+    status = 503;
+    await expect(d.findItems(all)).rejects.toThrow(/503/);
   });
 
   it("by number is in every organization the sign-in reaches, once there is one", async () => {
@@ -1859,10 +1868,10 @@ describe("a search of all items", () => {
         }),
     );
     const { d } = await following(query, { ...reading, team });
-    const first = d.findItems("ref");
+    const first = d.findItems({ ...all, words: "ref" });
     first.catch(() => {});
     await vi.waitFor(() => expect(query).toHaveBeenCalledTimes(1));
-    const second = d.findItems("refund");
+    const second = d.findItems({ ...all, words: "refund" });
     second.catch(() => {});
     await expect(first).rejects.toThrow("Ended");
     await vi.waitFor(() => expect(query).toHaveBeenCalledTimes(2));

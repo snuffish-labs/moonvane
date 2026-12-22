@@ -3,7 +3,7 @@
 
 import type { Team, Work, WorkItemRow } from "@moonvane/azure-devops/protocol";
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { ItemsBridge, SprintBridge } from "../../shared/ipc.js";
+import type { ItemsBridge, SearchBridge, SprintBridge } from "../../shared/ipc.js";
 import { Button } from "../../ui/components/Button.js";
 import { EmptyState } from "../../ui/components/EmptyState.js";
 import { Kbd } from "../../ui/components/Kbd.js";
@@ -15,7 +15,9 @@ import { groupWork, headline, type SprintWords, sprintOf } from "./groups.js";
 import { type OpenItem, WorkItemPage } from "./item/WorkItemPage.js";
 import type { DevOpsAt } from "./place.js";
 import { Reading } from "./Reading.js";
-import { SprintBand, SprintHead, SprintPage, sprintWords } from "./sprint/SprintTab.js";
+import { AllItems, allWords, readOf } from "./search/AllItems.js";
+import { useSearch } from "./search/useSearch.js";
+import { type ReadAt, SprintBand, SprintHead, SprintPage, sprintWords } from "./sprint/SprintTab.js";
 import { useSprint } from "./sprint/useSprint.js";
 import { TypeIcon } from "./TypeIcon.js";
 import { WorkBand } from "./WorkBand.js";
@@ -144,15 +146,47 @@ function Body({ work, now, rows, ...actions }: Actions & { work: Work; now: numb
   return <MyWork items={work.items} now={now} {...rows} />;
 }
 
-const TABS = ["work", "sprint"] as const;
+const TABS = ["work", "sprint", "all"] as const;
 type Tab = DevOpsAt["tab"];
+
+/** Each tab's read, and for the one that shows: how it was read, how to read it again, and its words, null for My work. */
+function useReads(
+  props: Actions & {
+    work: Work;
+    sprint: SprintBridge;
+    search: SearchBridge;
+    at: DevOpsAt;
+    onError: (message: string) => void;
+  },
+) {
+  const { work, at, onReadNow, onError } = props;
+  const shown: Tab = work.state === "signed-out" ? "work" : at.tab;
+  const sprint = useSprint({ bridge: props.sprint, shown: shown === "sprint", work, onError });
+  const { signed, team } = sprint;
+  const all = useSearch({
+    bridge: props.search,
+    shown: shown === "all" && signed,
+    from: `${signed} ${team?.organization}/${team?.id}`,
+    work,
+    asked: at.all,
+  });
+  const { search } = all;
+  const board = `_sprints/taskboard/${encodeURIComponent(team?.name ?? "")}`;
+  const tabs: Record<Tab, { read: ReadAt | null; words: SprintWords | null; page: string; readNow: () => void }> = {
+    work: { read: null, words: null, page: "_workitems/assignedtome", readNow: onReadNow },
+    sprint: { read: sprint.state, words: sprintWords(sprint.state), page: board, readNow: sprint.readNow },
+    all: { read: readOf(search), words: allWords(search), page: "_workitems/recentlycreated", readNow: all.readNow },
+  };
+  return { shown, sprint, all, ...tabs[shown] };
+}
 
 export function DevOpsView(
   props: Actions & {
     work: Work;
     now: number;
     sprint: SprintBridge;
-    /** The sprint's words while it shows; null for My work, and as the view goes. */
+    search: SearchBridge;
+    /** The words of the sprint or of All items while it shows; null for My work, and as the view goes. */
     onSprint: (words: SprintWords | null) => void;
     onError: (message: string) => void;
     items: ItemsBridge;
@@ -164,41 +198,31 @@ export function DevOpsView(
   },
 ) {
   const { work, now, onReadNow, onSignIn, sprint, onSprint, onError, items, open, onOpen, at, onAt } = props;
-  const { tab, place } = at;
+  const { tab } = at;
   const setTab = useCallback((to: Tab) => onAt((was) => ({ ...was, tab: to })), [onAt]);
   const [picked, onPick] = useState<string | null>(null);
   const item = open.at(-1);
   const readable = work.state !== "signed-out";
-  const inSprint = tab === "sprint" && readable;
-  const {
-    state,
-    team,
-    readNow: readSprint,
-    signed,
-  } = useSprint({
-    bridge: sprint,
-    shown: inSprint,
-    work,
-    onError,
-  });
-  const readShown = inSprint ? readSprint : onReadNow;
+  const reads = useReads(props);
+  const { shown, read, words, page, readNow } = reads;
+  const { team, signed } = reads.sprint;
   // On the window: with no row to focus, the focus is outside this view. An open item has the key for itself.
   useEffect(() => {
     if (!readable || item) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "r" || !(mac ? e.metaKey : e.ctrlKey) || e.shiftKey || e.altKey) return;
       e.preventDefault();
-      readShown();
+      readNow();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [readable, item, readShown]);
+  }, [readable, item, readNow]);
 
-  const { crumb, status } = sprintWords(state);
+  const { crumb, status } = words ?? {};
   useEffect(() => {
-    onSprint(inSprint ? { crumb, status } : null);
+    onSprint(crumb !== undefined && status !== undefined ? { crumb, status } : null);
     return () => onSprint(null);
-  }, [inSprint, crumb, status, onSprint]);
+  }, [crumb, status, onSprint]);
 
   // The tab shown before took its rows with it, so the focus goes to the new one's.
   const view = useRef<HTMLElement>(null);
@@ -208,12 +232,13 @@ export function DevOpsView(
     before.current = tab;
     (view.current?.querySelector<HTMLElement>("[data-view-focus]") ?? view.current)?.focus({ preventScroll: true });
   }, [tab]);
-  // The sprint's rows come after the focus did, or after a button that is gone took it with it.
+  // The sprint's and All items' rows come after the focus did, or after a button that is gone took it with it.
   // biome-ignore lint/correctness/useExhaustiveDependencies: a read brings the rows, and takes away Try again.
   useEffect(() => {
-    if (!inSprint || (document.activeElement !== view.current && document.activeElement !== document.body)) return;
+    if (shown === "work" || (document.activeElement !== view.current && document.activeElement !== document.body))
+      return;
     view.current?.querySelector<HTMLElement>("[data-view-focus]")?.focus({ preventScroll: true });
-  }, [inSprint, state]);
+  }, [shown, reads.sprint.state, reads.all.search]);
   // On the window as above; the window's own area takes the focus when the view has no row for it.
   useEffect(() => {
     if (!readable) return;
@@ -231,6 +256,7 @@ export function DevOpsView(
   const names: Record<Tab, string> = {
     work: work.state === "synced" ? `My work, ${work.items.length}` : "My work",
     sprint: "Sprint",
+    all: "All items",
   };
   // The page that had focus is gone, so focus goes back to the row it was opened from.
   const wasOpen = useRef(false);
@@ -244,7 +270,7 @@ export function DevOpsView(
       <WorkItemPage
         key={`${item.organization}/${item.id}`}
         item={item}
-        from={from ? `#${from.id}` : inSprint ? crumb : "My work"}
+        from={from ? `#${from.id}` : (crumb ?? "My work")}
         items={items}
         now={now}
         onBack={() => onOpen(open.slice(0, -1))}
@@ -253,11 +279,12 @@ export function DevOpsView(
     );
   return (
     <section ref={view} className="kd-work" aria-label="DevOps" tabIndex={-1}>
-      {inSprint ? (
+      {read ? (
         <SprintHead
           key={String(signed)}
-          state={state}
+          state={read}
           team={team}
+          page={page}
           now={now}
           bridge={sprint}
           onFollow={follow}
@@ -269,35 +296,40 @@ export function DevOpsView(
       <div className="kd-work-tabs">
         <div role="tablist" aria-label="DevOps">
           {TABS.map((t) => (
-            <button
-              key={t}
-              type="button"
-              role="tab"
-              aria-selected={t === (inSprint ? "sprint" : "work")}
-              onClick={() => setTab(t)}
-            >
+            <button key={t} type="button" role="tab" aria-selected={t === shown} onClick={() => setTab(t)}>
               {names[t]}
             </button>
           ))}
         </div>
         <Kbd keys="⇥" />
       </div>
-      {inSprint && <SprintBand state={state} now={now} onRetry={readSprint} onSignIn={() => onSignIn()} />}
-      {!inSprint && work.state === "synced" && (
-        <WorkBand work={work} now={now} onRetry={onReadNow} onSignIn={onSignIn} />
-      )}
-      <div className="kd-work-main" role="tabpanel" aria-label={inSprint ? "Sprint" : "My work"}>
-        {inSprint ? (
-          <SprintPage
-            state={state}
+      {read && <SprintBand state={read} now={now} onRetry={readNow} onSignIn={() => onSignIn()} />}
+      {!read && work.state === "synced" && <WorkBand work={work} now={now} onRetry={onReadNow} onSignIn={onSignIn} />}
+      <div className="kd-work-main" role="tabpanel" aria-label={shown === "work" ? "My work" : names[shown]}>
+        {shown === "all" && (
+          <AllItems
+            search={reads.all.search}
+            at={at.all}
             now={now}
-            place={place}
+            onAt={(change) => onAt((was) => ({ ...was, all: { ...was.all, ...change } }))}
+            onMore={reads.all.readMore}
+            onReadNow={readNow}
+            onSettings={() => onSignIn()}
+            onOpen={(next) => onOpen([next])}
+          />
+        )}
+        {shown === "sprint" && (
+          <SprintPage
+            state={reads.sprint.state}
+            now={now}
+            place={at.place}
             onPlace={(change) => onAt((was) => ({ ...was, place: change(was.place) }))}
             onOpen={(next) => onOpen([next])}
-            onReadNow={readSprint}
+            onReadNow={readNow}
             onSettings={() => onSignIn()}
           />
-        ) : (
+        )}
+        {shown === "work" && (
           <Body
             work={work}
             now={now}

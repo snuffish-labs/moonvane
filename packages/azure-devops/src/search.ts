@@ -4,7 +4,7 @@
 import { isObject } from "@moonvane/core/json-file";
 import { type Json, postJson } from "./get.js";
 import { isText, type KnownToItems, personOf, yourId } from "./item.js";
-import type { FoundItem, FoundWork, Team } from "./protocol.js";
+import type { FoundItem, FoundWork, Team, WorkSearch } from "./protocol.js";
 import { categories, listOf, MOST, type States, statesOf, textOf } from "./work.js";
 
 const API = "api-version=7.1";
@@ -37,6 +37,14 @@ export function moreOf(value: unknown): WorkScope & { ids: number[] } {
   throw new Error(`More items are asked for by their project and at most ${PAGE} numbers`);
 }
 
+/** What the window searches for, checked where it enters main. */
+export function searchOf(value: unknown): WorkSearch {
+  const { words, order, done } = isObject(value) ? value : {};
+  if (typeof words === "string" && (order === "created" || order === "changed") && typeof done === "boolean")
+    return { words, order, done };
+  throw new Error("A search has its words, an order, and whether done items show");
+}
+
 /** Text in a query: a quote in it is doubled, so it can't end the text and change the query. */
 const quoted = (text: string) => `'${text.replaceAll("'", "''")}'`;
 
@@ -48,8 +56,9 @@ const until =
   (url, init) =>
     get(url, { ...init, signal: init?.signal ? AbortSignal.any([init.signal, signal]) : signal });
 
-function conditionsOf(words: string, states: States): string[] {
+function conditionsOf({ words, done }: WorkSearch, states: States): string[] {
   if (words.trim() === "") {
+    if (done) return [];
     // A query can't ask what a state means, so each type's finished ones are named.
     return [...states].flatMap(([key, category]) => {
       if (category !== "finished") return [];
@@ -132,26 +141,36 @@ export async function moreWork(
   return found;
 }
 
-/** The numbers of the project's items that `where` holds for, newest first. */
-async function idsWhere(scope: WorkScope, where: readonly string[], auth: string, get: typeof fetch) {
+const DATES = { created: "[System.CreatedDate]", changed: "[System.ChangedDate]" };
+
+/** The numbers of the project's items that `where` holds for, the latest by `order` first. */
+async function idsWhere(
+  scope: WorkScope,
+  where: readonly string[],
+  order: WorkSearch["order"],
+  auth: string,
+  get: typeof fetch,
+) {
   const all = ["[System.TeamProject] = @project", ...where].join(" AND ");
-  const query = `SELECT [System.Id] FROM WorkItems WHERE ${all} ORDER BY [System.CreatedDate] DESC`;
+  const query = `SELECT [System.Id] FROM WorkItems WHERE ${all} ORDER BY ${DATES[order]} DESC`;
   const url = `${baseOf(scope)}/${encodeURIComponent(scope.projectId)}/_apis/wit/wiql?$top=${MOST}&${API}`;
   const answer = await postJson(url, { query }, auth, get);
   if (!isObject(answer) || !Array.isArray(answer.workItems)) throw new Error("Azure DevOps sent no work items");
   return answer.workItems.flatMap((w) => (isObject(w) && typeof w.id === "number" ? w.id : []));
 }
 
-/** The team's project's open items, or with `words` every item that has all of them in its title or is that number. */
+/** The team's project's items that `search` asks for; `words` are looked for in titles and numbers, done items' too. */
 export async function findWork(
   team: Team,
-  words: string,
+  search: WorkSearch,
   auth: string,
   fetcher: typeof fetch,
   known: KnownToItems,
   signal: AbortSignal,
 ): Promise<FoundWork> {
   const get = until(signal, fetcher);
+  const { order, done } = search;
+  const all = search.words.trim() === "";
   // Neither is given up with the search: the next one needs them too.
   const [states] = await Promise.all([
     statesIn(team, auth, fetcher, known.states),
@@ -159,16 +178,16 @@ export async function findWork(
   ]);
   signal.throwIfAborted();
   const find = async (states: States): Promise<FoundWork> => {
-    const where = conditionsOf(words, states);
+    const where = conditionsOf(search, states);
     const [ids, old] = await Promise.all([
-      idsWhere(team, where, auth, get),
-      words.trim() === "" ? idsWhere(team, [...where, "[System.CreatedDate] < @Today - 365"], auth, get) : null,
+      idsWhere(team, where, order, auth, get),
+      all ? idsWhere(team, [...where, "[System.CreatedDate] < @Today - 365"], order, auth, get) : null,
     ]);
     const items = await moreWork(team, ids.slice(0, PAGE), auth, get, known);
     return { team, total: ids.length, old: old?.length ?? null, items, rest: ids.slice(PAGE) };
   };
   const found = await find(states);
-  if (words.trim() !== "") return found;
+  if (!all || done) return found;
   // An item in a state the project didn't have before made the states be read again: that one may be a finished one.
   const now = await statesIn(team, auth, fetcher, known.states);
   return now === states ? found : find(now);

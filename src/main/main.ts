@@ -9,7 +9,15 @@ import { homedir, release } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
-import { AzureDevOps, moreOf, type PullSession, pictureOf, signInFile, workItemKeyOf } from "@moonvane/azure-devops";
+import {
+  AzureDevOps,
+  moreOf,
+  type PullSession,
+  pictureOf,
+  searchOf,
+  signInFile,
+  workItemKeyOf,
+} from "@moonvane/azure-devops";
 import type { InboxPull } from "@moonvane/azure-devops/protocol";
 import { buildSdkEnv, checkClaudeAccount } from "@moonvane/core/env";
 import { listHistory, recentFolders, sessionTitle } from "@moonvane/core/history";
@@ -1188,7 +1196,7 @@ app.whenReady().then(async () => {
     handle(ITEM_KNOWN, (item) => devOps.knownItem(workItemKeyOf(item)));
     handle(ITEM_READ, (item) => devOps.item(workItemKeyOf(item)));
     handle(ITEM_ORGANIZATIONS, () => devOps.organizations());
-    handle(SEARCH_FIND, (words) => devOps.findItems(String(words)));
+    handle(SEARCH_FIND, (search) => devOps.findItems(searchOf(search)));
     handle(SEARCH_MORE, (more) => devOps.moreItems(moreOf(more)));
     handle(ITEM_PICTURE, (picture) => {
       const { organization, src } = pictureOf(picture);

@@ -116,7 +116,15 @@ async function show(...answers: (SprintRead | Error)[]) {
     organizations: vi.fn(),
   };
   const view = (work: Work) => (
-    <View work={work} now={NOW} items={items} sprint={calls} onReadNow={vi.fn()} {...words} />
+    <View
+      work={work}
+      now={NOW}
+      items={items}
+      search={{ find: vi.fn(), more: vi.fn() }}
+      sprint={calls}
+      onReadNow={vi.fn()}
+      {...words}
+    />
   );
   const { rerender } = render(view(SYNCED));
   expect(read).not.toHaveBeenCalled();
