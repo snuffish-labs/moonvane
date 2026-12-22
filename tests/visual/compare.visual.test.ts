@@ -408,6 +408,7 @@ function pull(over: Partial<InboxPull> & Pick<InboxPull, "id" | "title" | "group
       { id: "jonas", name: "Jonas B.", vote: 5, required: false },
     ],
     stats: { files: 9, added: 312, removed: 48 },
+    comments: { open: 0, yours: { answered: 0, all: 0 } },
     tags: [],
     about: { description: "", workItems: [], titlesError: null },
     checks: {
@@ -455,6 +456,7 @@ const pulls: InboxPull[] = [
   pull({
     id: 1479,
     stats: { files: 4, added: 86, removed: 12 },
+    comments: { open: 0, yours: { answered: 0, all: 0 } },
     tags: [],
     about: { description: "", workItems: [], titlesError: null },
     title: "Settings API: paginate user list",
@@ -468,6 +470,7 @@ const pulls: InboxPull[] = [
   pull({
     id: 1475,
     stats: { files: 6, added: 14, removed: 14 },
+    comments: { open: 0, yours: { answered: 0, all: 0 } },
     tags: [],
     about: { description: "", workItems: [], titlesError: null },
     title: "Upgrade Node to 22 in pipelines",
@@ -484,6 +487,7 @@ const pulls: InboxPull[] = [
   pull({
     id: 1466,
     stats: { files: 7, added: 140, removed: 61 },
+    comments: { open: 0, yours: { answered: 0, all: 0 } },
     tags: [],
     about: { description: "", workItems: [], titlesError: null },
     title: "Order history: infinite scroll",
@@ -499,6 +503,7 @@ const pulls: InboxPull[] = [
   pull({
     id: 1484,
     stats: { files: 7, added: 114, removed: 6 },
+    comments: { open: 0, yours: { answered: 0, all: 0 } },
     tags: [],
     about: { description: "", workItems: [], titlesError: null },
     title: "Account header: split layout",
@@ -598,6 +603,7 @@ const reviewedPull: InboxPull = pull({
 /** The PRV-Chapters board's pull request: V-PR's, with Claude's chapters. */
 const chapteredPull: InboxPull = {
   ...reviewedPull,
+  comments: { open: 0, yours: { answered: 0, all: 0 } },
   tags: ["payments", "needs-qa", "release 4.2"],
   about: {
     description: `Cards declined for a temporary reason are tried again, so the order isn't lost.

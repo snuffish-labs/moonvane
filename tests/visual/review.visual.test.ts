@@ -96,6 +96,7 @@ const pull: InboxPull = {
   conflicts: false,
   reviewers: [{ id: "me", name: "You", vote: 0, required: false }],
   stats: { files: 2, added: 2, removed: 2 },
+  comments: { open: 0, yours: { answered: 0, all: 0 } },
   tags: [],
   about: { description: "", workItems: [], titlesError: null },
   checks: { build: "passed", policies: { passed: 1, required: 1 }, list: [] },

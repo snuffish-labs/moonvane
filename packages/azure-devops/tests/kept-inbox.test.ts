@@ -25,6 +25,7 @@ const pull: GroupedPull = {
   reviewers: [{ id: "me", name: "Sam", vote: 0, required: true }],
   checks: { build: "passed", policies: { passed: 1, required: 1 }, list: [] },
   stats: { error: "No iteration yet" },
+  comments: { open: 0, yours: { answered: 0, all: 0 } },
   tags: ["payments"],
   about: { description: "Why", workItems: [{ id: 7, title: null }], titlesError: "No Work Items (Read)" },
   url: "https://dev.azure.com/shop/Payments/_git/web/pullrequest/1",

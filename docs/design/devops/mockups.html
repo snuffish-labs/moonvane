@@ -1,0 +1,784 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>MoonVane DevOps: every view, clickable</title>
+<meta name="claude:search" content="Clickable mockups of a DevOps area in a desktop app: my work, sprint as items or a board, work item, threads, all items, starting a session and sign-in. A person picks a board, a width and a theme, and uses the mockup with the mouse or the keyboard. Example data is made up.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;700&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* MoonVane's role tokens, from src/ui/tokens.css */
+.mv{  --surface: light-dark(#e6e9ef, #181825);
+  --surface-raised: light-dark(#eff1f5, #1e1e2e);
+  --surface-high: light-dark(#dce0e8, #313244);
+  --surface-sunken: light-dark(#e6e9ef, #11111b);
+  --line: light-dark(#dce0e8, #313244);
+  --line-control: light-dark(#828496, #6c7086);
+  --line-frame: light-dark(#acb0be, #585b70);
+  --line-pop: light-dark(#9ca0b0, #45475a);
+  --line-disabled: light-dark(#ccd0da, #313244);
+  --fg: light-dark(#4c4f69, #cdd6f4);
+  --fg-2: light-dark(#5c5f77, #bac2de);
+  --fg-3: light-dark(#65687e, #a6adc8);
+  --fg-disabled: light-dark(#9ca0b0, #6c7086);
+  --accent: light-dark(#8737ed, #cba6f7);
+  --pick: light-dark(#8839ef, #cba6f7);
+  --pick-surface: light-dark(#e1d7f4, #3d3652);
+  --hill-1: color-mix(in srgb, var(--pick-surface) 67%, var(--surface-raised));
+  --hill-2: color-mix(in srgb, var(--pick-surface) 33%, var(--surface-raised));
+  --focus: light-dark(#687cf1, #b4befe);
+  --primary: light-dark(#8839ef, #cba6f7);
+  --primary-hover: light-dark(#7a22dd, #b893e3);
+  --primary-active: light-dark(#6c00cc, #a581cf);
+  --on-primary: light-dark(#eff1f5, #11111b);
+  --primary-disabled: light-dark(#ccd0da, #313244);
+  --spark-moon: light-dark(#04a5e5, #89dceb);
+  --waiting: light-dark(#9f5200, #fab387);
+  --waiting-surface: light-dark(#ede3d7, #41363c);
+  --working: light-dark(#0d57e5, #89b4fa);
+  --working-surface: light-dark(#d6e0f5, #2f364f);
+  --done: light-dark(#047600, #a6e3a1);
+  --done-surface: light-dark(#dae7dd, #343e40);
+  --error: light-dark(#c3002d, #f38ba8);
+  --error-surface: light-dark(#ecd6de, #402f42);
+  --info: light-dark(#006f76, #94e2d5);
+  --info-surface: light-dark(#d5e6ea, #313d49);
+  --success: var(--done);
+  --success-surface: var(--done-surface);
+  --warning: var(--waiting);
+  --warning-surface: var(--waiting-surface);
+  --scrim: light-dark(rgb(76 79 105 / 0.4), rgb(17 17 27 / 0.6));
+  --traffic-close: light-dark(#ff5f57, #ff5f57);
+  --traffic-close-edge: light-dark(#e0443e, #e0443e);
+  --traffic-minimize: light-dark(#febc2e, #febc2e);
+  --traffic-minimize-edge: light-dark(#dea123, #dea123);
+  --traffic-maximize: light-dark(#28c840, #28c840);
+  --traffic-maximize-edge: light-dark(#1aab29, #1aab29);
+  --traffic-glyph: light-dark(#11111b, #11111b);
+  --traffic-idle: light-dark(#ccd0da, #45475a);
+  --traffic-idle-edge: light-dark(#bcc0cc, #585b70);
+}
+.mv[data-theme=mocha]{color-scheme:dark}.mv[data-theme=latte]{color-scheme:light}
+a{color:inherit;text-decoration:none}a:hover{color:inherit}
+.mv,.mv *{box-sizing:border-box;min-width:0}
+.mv{display:flex;flex-direction:column;background:var(--surface);color:var(--fg);font:400 13px/1.5 Figtree,system-ui,sans-serif;overflow:hidden}
+.mv h1,.mv h2,.mv h3,.mv p,.mv ul,.mv ol{margin:0;padding:0;list-style:none}
+.mv svg{flex:none;display:block}.mv button{font-family:Figtree,sans-serif}
+.mono,.mv kbd,.id{font-family:'JetBrains Mono',ui-monospace,monospace;font-size:11px;font-weight:400;color:var(--fg-2);white-space:nowrap}
+.mv h3{font:600 11px/1.4 'JetBrains Mono',monospace;letter-spacing:.06em;text-transform:uppercase;color:var(--fg-2)}
+.mv kbd{display:inline-flex;align-items:center;justify-content:center;height:18px;min-width:18px;padding:0 4px;border:1px solid currentColor;border-radius:4px;line-height:1;flex:none;color:inherit}
+.b{display:inline-flex;align-items:center;gap:8px;height:28px;padding:0 12px;border:1px solid transparent;border-radius:4px;background:none;color:var(--fg);font:600 12px/1 Figtree,sans-serif;white-space:nowrap;flex:none}
+.b.pri{background:var(--primary);color:var(--on-primary)}.b.sec{border-color:var(--line-control)}.b.q{color:var(--fg-2);padding:0 8px}
+.tb{display:flex;align-items:center;height:40px;flex:none;padding:0 16px;border-bottom:1px solid var(--line);position:relative;font-size:12px;color:var(--fg-2)}
+.tb b{color:var(--fg)}.tl{display:flex;gap:8px;width:76px}.tl i{width:12px;height:12px;border-radius:9px;background:var(--traffic-idle)}
+.tb .wm{width:164px;font-size:14.5px}.bc{max-width:286px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.u .bc{max-width:none}.sr{position:absolute;left:50%;top:6px;width:320px;height:28px;margin-left:-160px;display:flex;align-items:center;justify-content:space-between;padding:0 8px;border:1px solid var(--line-control);border-radius:4px;background:var(--surface)}.n .sr{left:auto;right:16px;margin:0;width:280px}
+.bd{display:flex;flex:1;min-height:0}
+.sb{width:240px;flex:none;border-right:1px solid var(--line);display:flex;flex-direction:column;padding:12px 0 8px}
+.se{display:flex;align-items:center;gap:10px;height:32px;margin:0 12px 2px;padding:0 8px;border-radius:4px;font-weight:600}.se>span:not(.pl){flex:1}.se .pl{width:14px;text-align:center}.se em{font:400 11px 'JetBrains Mono',monospace;color:var(--fg-2)}.se em.w{color:var(--waiting)}.se.on{background:var(--surface-high)}
+.mv .cp{padding:14px 20px 8px}.sp{flex:1}
+.ss{display:flex;gap:8px;padding:8px 16px 8px 20px;border-top:1px solid var(--line);font-size:12px}.ss span{flex:1;display:flex;flex-direction:column}.ss i{font:400 11px/1.45 'JetBrains Mono',monospace;color:var(--fg-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.ss>svg{margin-top:2px}
+.n .sb{width:52px;align-items:center}.n .se{margin:0 0 4px;padding:0;width:32px;justify-content:center}.n .ss{padding:9px;border:0}.n .sb hr{width:28px;border:0;border-top:1px solid var(--line);margin:6px 0}
+.vw{flex:1;display:flex;flex-direction:column}
+.hd{display:flex;align-items:center;gap:10px;height:48px;flex:none;padding:0 16px;border-bottom:1px solid var(--line)}.hd h1{font-size:14.5px;line-height:1.3;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.grow{flex:1}
+.tabs{display:flex;align-items:center;height:36px;flex:none;padding:0 12px;border-bottom:1px solid var(--line);color:var(--fg-2)}.tabs button{height:36px;padding:0 12px;border:0;border-bottom:2px solid transparent;background:none;color:inherit;font:600 12px Figtree,sans-serif;white-space:nowrap}.tabs [aria-selected=true]{color:var(--fg);border-color:var(--accent)}.tabs kbd{margin-left:8px}
+.mn{flex:1;display:flex;min-height:0;overflow:hidden}
+.fo,.st{display:flex;align-items:center;gap:20px;height:28px;flex:none;padding:0 16px;border-top:1px solid var(--line);font:400 11px 'JetBrains Mono',monospace;color:var(--fg-2);white-space:nowrap;overflow:hidden}.fo span{display:flex;align-items:center;gap:6px}.st{gap:8px}.st b{background:var(--surface-high);color:var(--fg);padding:2px 6px;border-radius:4px}
+.av{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:99px;color:var(--on-primary);font:700 9px/1 Figtree,sans-serif;flex:none}.avs{display:flex;gap:2px}
+.tile{background:var(--surface-raised);border-radius:10px}
+.sn{display:flex;align-items:center;gap:8px;white-space:nowrap}.sn b{font-size:14.5px}.b.ic{gap:6px}
+.seg{display:inline-flex;border:1px solid var(--line-control);border-radius:4px;overflow:hidden;flex:none}.seg button{height:26px;padding:0 10px;border:0;background:none;color:var(--fg-2);font-size:12px}.seg [aria-pressed=true]{background:var(--surface-high);color:var(--fg);font-weight:600}
+.pace{display:flex;flex-direction:column;gap:6px;flex:none}.pace div{display:grid;grid-template-columns:76px 180px 76px;align-items:center;gap:8px;font-size:12px;color:var(--fg-2)}.pb{height:6px;border-radius:9px;background:var(--surface-high);overflow:hidden;display:block}.pb u{display:block;height:6px;background:var(--fg-3);border-radius:9px}.pb u.g{background:var(--done)}
+.lt{fill:currentColor}.er{color:var(--error)}.ok{color:var(--done)}.wt{color:var(--waiting)}.f2{color:var(--fg-2)}
+.lead{font-size:24px;line-height:1.3;font-weight:700;letter-spacing:-.01em}.sub{color:var(--fg-2);max-width:760px}
+.row{display:flex;align-items:center;gap:12px}.ell{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ty{color:var(--fg-2)}
+.tk{display:flex;gap:8px;padding:7px 8px;border-radius:4px;font-size:12px;line-height:1.4}.tk>svg{margin-top:1px}.tk .bod{flex:1}.tk .met{display:flex;align-items:center;gap:6px;color:var(--fg-2);font-size:11px;margin-top:2px;white-space:nowrap}.tk.me{background:var(--pick-surface)}.tk .av{width:18px;height:18px;font-size:8px}
+.sel{outline:2px solid var(--focus);outline-offset:-2px}
+.bl{color:var(--error);font-weight:600}
+.sec-h{display:flex;align-items:center;gap:8px}
+.rail{width:300px;flex:none;border-left:1px solid var(--line);background:var(--surface-raised);padding:16px;display:flex;flex-direction:column;gap:16px;font-size:12px;overflow:hidden}
+.rail section{display:flex;flex-direction:column;gap:7px}.kv{display:grid;grid-template-columns:78px 1fr;gap:6px 8px}.kv dt{color:var(--fg-2)}.kv dd{margin:0;overflow-wrap:anywhere}.mv dl{margin:0}
+.ln{display:flex;gap:8px;align-items:flex-start}.ln>svg{margin-top:2px}.ln .r{margin-left:auto;color:var(--fg-2);white-space:nowrap}.lk{text-decoration:underline;text-underline-offset:2px;text-decoration-color:var(--line-control)}
+.wt-t{background:var(--waiting-surface);border-radius:10px;padding:14px 16px;display:flex;flex-direction:column;gap:10px}
+.wt-t{overflow:hidden}.dr{background:var(--pick-surface);margin:4px -16px -14px;padding:12px 16px 14px;display:flex;flex-direction:column;gap:6px}
+.who{font-weight:600}
+.ty{flex:none}
+.pad{flex:1;padding:16px 24px 24px;display:flex;flex-direction:column;gap:16px;overflow:hidden}.g20{gap:20px}.g24{gap:24px}.g16{gap:12px}.fill{height:100%}
+.n .pad{padding:16px}
+.br{display:flex;align-items:center;gap:12px;flex:none}
+.vd{display:flex;justify-content:space-between;align-items:flex-end;gap:32px;flex:none}.n .vd{flex-direction:column;align-items:flex-start;gap:12px}
+.vd .sub{margin-top:2px}
+.h18{font-size:18.5px;line-height:1.2;font-weight:700}.h21{font-size:21px;line-height:1.25;font-weight:700}
+.gr{display:flex;flex-direction:column;gap:6px;flex:none}
+.lst{padding:4px 12px}.ir{display:flex;align-items:center;gap:10px;min-height:40px;padding:4px 8px;border-top:1px solid var(--line)}.ir:first-child{border-top:0}.ir.sel{border-radius:4px}.cols+.ir{border-top:1px solid var(--line)}
+.cv{color:var(--fg-2)}.cv.o{transform:rotate(90deg)}
+.tt{flex:1;font-weight:600;line-height:1.35}.tt em{font-style:normal;font-weight:400;color:var(--fg-2);font-size:12px;margin-left:10px}
+.ir .avs{width:64px;justify-content:flex-end;flex:none}.c1{width:48px;text-align:right}.c2{width:40px;text-align:right}.end{width:62px;font-weight:600;font-size:12px;display:flex;gap:5px;align-items:center;justify-content:flex-end;white-space:nowrap}
+.strip{display:flex;gap:2px;width:150px;height:8px;flex:none}.strip i{border-radius:2px;background:var(--surface-high);box-shadow:inset 0 0 0 1px var(--line-control)}.strip .x{background:var(--done);box-shadow:none}.strip .d{background:linear-gradient(90deg,var(--working) 50%,transparent 50%);box-shadow:inset 0 0 0 1px var(--working)}.strip .r{background:var(--working);box-shadow:none}
+.n .strip{width:90px}.n .ir .c2,.n .ir .avs{display:none}
+.cols{display:grid;grid-template-columns:1.6fr 1fr 1fr 1fr;gap:12px;padding:6px 0 12px 24px}.cols>div{display:flex;flex-direction:column;gap:2px}.ch{display:flex;align-items:baseline;gap:8px;padding:4px 8px;font-size:12px}.mv .none{padding:7px 8px;font-size:12px}
+.cols:not(.big)>div:first-child{display:grid;grid-template-columns:1fr 1fr;align-content:start}.cols:not(.big)>div:first-child .ch{grid-column:1/-1}
+.n .cols{grid-template-columns:1fr 1fr 1fr 1fr;padding-left:0;gap:4px}.n .cols>div:first-child{grid-template-columns:1fr!important}
+.uw{display:flex;flex:1;min-height:0}.uw .col1{flex:0 0 1460px;display:flex;border-right:1px solid var(--line)}.uw.ai>.pad{flex:1;border-right:1px solid var(--line)}.uw.ai>.pad:nth-child(3){border:0}
+.big{grid-template-columns:repeat(4,1fr);padding:0}.mid .sec-h{margin-bottom:4px}
+.share{padding:12px 16px;display:flex;flex-direction:column;gap:10px}.pp{display:grid;grid-template-columns:120px 1fr 80px 100px;gap:16px;align-items:center}.load{position:relative;height:10px;border-radius:9px;background:var(--surface-high)}.load i{display:block;height:10px;border-radius:9px;background:var(--fg-3)}.load i.ov{background:var(--error)}.load u{position:absolute;top:-4px;width:2px;height:18px;background:var(--fg)}
+.stand{display:flex;flex-direction:column;gap:6px;flex:none}.read{font-size:14.5px;line-height:1.55;max-width:720px}
+.ai1{display:flex;flex:1;min-height:0}
+.crit{padding:4px 16px}.cr{display:flex;gap:12px;padding:9px 0;border-top:1px solid var(--line);align-items:flex-start}.cr:first-child{border:0}.cr>svg{margin-top:2px}.cr>div{flex:1}.cr p{font-size:12px}.rs{font-size:12px;font-weight:600;white-space:nowrap}
+.kids{padding:8px;display:flex;flex-direction:column;gap:2px}.kids.two{display:grid;grid-template-columns:1fr 1fr;gap:2px 12px}
+.full{justify-content:space-between}.nfacts{display:flex;align-items:center;gap:14px;padding:10px 12px;flex:none}
+.qu{font-size:14.5px}.olds{padding:14px 16px;display:flex;flex-direction:column;gap:14px}.olds.flat{padding:0}.cb{padding:14px 16px}.cb pre{margin:8px 0 0;padding:10px 12px;border-radius:6px;background:var(--surface-sunken);font:400 12px/1.6 'JetBrains Mono',monospace;overflow:hidden}
+.bw,.bi,.ci{display:flex;flex:1;min-height:0}
+.slim{display:flex;align-items:center;gap:8px;color:var(--error);flex:none;white-space:nowrap}
+.board{flex:1;display:grid;grid-template-columns:1.25fr 1fr 44px;gap:12px;min-height:0}.u .board{grid-template-columns:2fr 2fr 2fr}.stack{display:grid;grid-template-rows:1.7fr 1fr;gap:12px;min-height:0}.two2{display:grid;grid-template-columns:1fr 1fr;gap:12px;min-height:0}
+.bc2{padding:8px;display:flex;flex-direction:column;gap:4px;overflow:hidden}.bs{overflow:hidden;display:flex;flex-direction:column;gap:10px}.u .board>.bc2 .bs{display:block;columns:2;column-gap:12px}.u .bg{break-inside:avoid;margin-bottom:12px}.mv .gi{color:var(--fg-2);font-size:11px;padding:0 8px 2px}
+.fold{display:flex;flex-direction:column;align-items:center;gap:8px;padding:12px 0;font-size:12px}.fold b{writing-mode:vertical-rl}
+.bl1{width:290px;flex:none;border-right:1px solid var(--line);padding:16px 8px;display:flex;flex-direction:column;gap:2px;overflow:hidden}.bl1 h3{padding:8px 8px 4px}.li{display:flex;gap:8px;padding:7px 8px;border-radius:4px;font-size:12px;line-height:1.35}.li b{font-weight:600;display:block}.li.on{background:var(--surface-high)}.li>span:first-child{margin-top:1px}
+.u .bl1{width:420px}.wrap{flex-wrap:wrap}.rd{font-size:13px;padding:3px 0}
+.cmp{border:1px solid var(--line-control);border-radius:4px;padding:8px 10px;display:flex;justify-content:space-between;align-items:center}
+.cal{flex:1;display:grid;grid-template-columns:124px repeat(5,1fr) 1.1fr;gap:4px;min-height:0;grid-template-rows:28px;align-content:start}.n .cal{grid-template-columns:64px repeat(6,1fr)}
+.dh{display:flex;align-items:baseline;gap:8px;padding:6px 8px 0;font-size:12px}.n .dh{flex-direction:column;gap:0}.n .cal{grid-template-rows:44px}.dh.now b{color:var(--accent)}
+.ph{display:flex;gap:8px;padding:10px 4px;font-size:12px;border-radius:10px}.ph.me{background:var(--pick-surface);padding-left:8px}.n .ph{flex-direction:column}
+.dc{background:var(--surface-raised);border-radius:10px;padding:6px 8px;display:flex;flex-direction:column;gap:6px;overflow:hidden}.dc.ov{background:none;border:1px dashed var(--line-frame)}.dc.off{background:none;align-items:center;justify-content:center;font-size:12px}
+.dt{display:flex;gap:6px;font-size:12px;line-height:1.3}.dt svg{margin-top:2px}.dt i{display:block;font-style:normal}.dc.ov .dt{color:var(--error)}
+.cl{flex:1;display:flex;flex-direction:column}.cs{flex:1;overflow:hidden;display:flex;flex-direction:column;justify-content:flex-end}.ev{display:grid;grid-template-columns:31% 1fr;flex:none}.mine,.oth{padding:10px 24px;display:flex;flex-direction:column;gap:3px;border-bottom:1px solid var(--line)}.mine{background:var(--pick-surface)}.ev .e{border-bottom-color:transparent}
+.cs{background:linear-gradient(90deg,var(--pick-surface) 31%,transparent 31%)}
+.wtb{background:var(--waiting-surface);border-top:2px solid var(--waiting);padding:12px 24px}.mb2{background:var(--pick-surface);padding:14px 24px;display:flex;flex-direction:column;gap:8px}
+.dc.em{background:none;border:0}.li i{font-style:normal}.li .ty{flex:none}.ch .mono{white-space:nowrap}
+.dc.ov.em{background:none}
+.cal{flex:none;grid-auto-rows:max-content}.dc{overflow:visible;min-height:56px}
+.cs{justify-content:flex-start}.uw .side{flex:1;display:flex;flex-direction:column;min-height:0}.uw .cw{flex:0 0 1640px}.u .load{overflow:visible}
+.n .cols{grid-template-columns:1.2fr 1fr;gap:4px 16px}.n .cols>div:first-child{grid-row:span 3}
+/* DevOps mockups: what the directions' parts don't have yet. Role tokens and DESIGN.md's sizes only. */
+.scr{overflow-y:auto;scrollbar-width:thin;scrollbar-color:var(--line-control) transparent}
+.pad{overflow:visible;flex:none;min-height:100%}.mn>.scr,.side>.scr{flex:1;min-height:0;min-width:0}
+.mv button,.mv [data-a]{cursor:pointer}.mv button:disabled{cursor:default;color:var(--fg-3);border-color:var(--line-frame);background:none}.b.pri:disabled{background:var(--surface-high)}
+.mv :focus{outline:none}.mv :focus-visible,.mv .foc{outline:2px solid var(--focus);outline-offset:2px}
+.b.sec:hover,.b.q:hover,.b.hov,.seg button:hover,.tabs button:hover,.se:hover{background:var(--surface-high);color:var(--fg)}.b.pri:hover,.b.pri.hov{background:var(--primary-hover,var(--primary))}
+.se,.ss{cursor:pointer}.sr{cursor:pointer}
+/* rows */
+.gh{display:grid;align-items:center;gap:10px;padding:0 20px;min-height:20px;font-size:12px;color:var(--fg-2)}.gh h3{display:flex;gap:8px;align-items:center;grid-column:1/4}.gh h3 svg{margin-left:1px}
+.r{display:grid;align-items:center;gap:10px;min-height:40px;padding:6px 8px;border-top:1px solid var(--line);cursor:pointer}.r:first-child{border-top:0}.r:hover,.r.hov{background:var(--surface-high)}.r.sel{outline:2px solid var(--focus);outline-offset:-2px;border-radius:4px}.r.me{background:var(--pick-surface)}
+.r .t{font-weight:600;line-height:1.4}.r .t .mono{margin-left:6px;font-size:11px}.r .w{font-size:12px;color:var(--fg-2);line-height:1.35}.r .w.er{color:var(--error);font-weight:600}.r .num,.gh .num{text-align:right;justify-self:end}
+.r .w2{display:none}.r .av{width:20px}
+.g-sp{grid-template-columns:14px 14px minmax(0,1fr) 220px 66px 124px 48px 44px 72px}
+.g-my{grid-template-columns:14px 14px minmax(0,1fr) 270px 130px 44px 64px 40px}
+.g-al{grid-template-columns:14px minmax(0,1fr) 200px 130px 90px 60px 50px}
+.g-nx{grid-template-columns:14px 14px minmax(0,1fr) 260px 66px 50px 60px}
+.gh.g-al h3{grid-column:1/3}
+.g-sp .strip,.g-my .strip{width:124px}
+.n .g-sp{grid-template-columns:14px 14px minmax(0,1fr) 90px 48px 66px}.n .g-sp .hn,.n .g-my .hn,.n .g-al .hn,.n .g-nx .hn{display:none}
+.n .g-my{grid-template-columns:14px 14px minmax(0,1fr) 210px 60px 44px}.n .g-al{grid-template-columns:14px minmax(0,1fr) 170px 90px 50px}.n .g-nx{grid-template-columns:14px 14px minmax(0,1fr) 190px 50px 50px}
+.n .g-sp .strip{width:90px}.n .g-sp .w2{display:block;font-weight:400}
+.in{padding:8px 16px 16px 56px;display:grid;grid-template-columns:minmax(0,1fr) 260px;gap:12px 32px;cursor:default}.n .in{grid-template-columns:minmax(0,1fr);padding-left:16px}.in>div{display:flex;flex-direction:column;gap:10px}
+.end{justify-self:end}
+.log{background:var(--surface-sunken);border-radius:6px;padding:10px 12px;font:400 12px/1.6 'JetBrains Mono',monospace;white-space:pre-wrap;overflow-wrap:anywhere;margin:0;font-variant-ligatures:none}.log b{font-weight:600;color:var(--error)}
+/* strips over a view */
+.bar{display:flex;align-items:center;gap:10px;padding:8px 24px;font-size:12px;border-bottom:1px solid var(--line);flex:none;min-height:44px}.n .bar{padding:8px 16px}.bar.e{background:var(--error-surface)}.bar.o{background:var(--surface-high)}.bar b{font-weight:600}
+.sk i{display:block;height:10px;border-radius:9px;background:var(--surface-high)}
+.mt{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:48px 24px;text-align:center;color:var(--fg-2)}.mt p{max-width:440px}.mt svg.pic{margin-bottom:4px}
+/* overlays */
+.ov-s{position:absolute;inset:0;background:var(--scrim);display:flex;justify-content:center;align-items:flex-start;z-index:2}
+.dlg{width:560px;max-width:calc(100% - 64px);max-height:calc(100% - 128px);margin-top:64px;background:var(--surface-raised);border:1px solid var(--line-pop);border-radius:6px;display:flex;flex-direction:column}.dlg>.dh1{display:flex;align-items:center;gap:8px;height:40px;padding:0 8px 0 16px;border-bottom:1px solid var(--line);flex:none;font-size:14.5px;font-weight:600}.dlg .bdy{padding:16px;display:flex;flex-direction:column;gap:14px;overflow-y:auto}.dlg .ft{display:flex;align-items:center;gap:8px;padding:12px 16px;border-top:1px solid var(--line);font-size:12px}
+.chg{display:grid;grid-template-columns:92px minmax(0,1fr);gap:8px 12px;font-size:13px}.chg dt{color:var(--fg-2);font-size:12px;line-height:1.65}.chg dd{margin:0}.chg s{color:var(--fg-2)}
+.mention{color:var(--accent);font-weight:600}
+.menu{position:absolute;z-index:20;width:248px;background:var(--surface-raised);border:1px solid var(--line-pop);border-radius:6px;padding:4px}.menu .mi{display:flex;align-items:center;gap:8px;width:100%;min-height:30px;padding:4px 8px;border:0;border-radius:4px;background:none;color:var(--fg);font:400 13px/1.4 Figtree,sans-serif;text-align:left}.menu .mi:hover,.menu .mi.on{background:var(--surface-high)}.menu .mi kbd{margin-left:auto}.menu .mi small{display:block;font-size:11px;color:var(--fg-2)}.menu h3{padding:8px 8px 4px}.menu hr{border:0;border-top:1px solid var(--line);margin:4px 0}
+.pal{width:600px;margin-top:64px}.pq{display:flex;align-items:center;gap:8px;height:40px;padding:0 12px;border-bottom:1px solid var(--line);font-size:14.5px}.pi{display:flex;align-items:center;gap:10px;padding:7px 12px;border-left:2px solid transparent;font-size:13px}.pi.on,.pi:hover{background:var(--surface-high)}.pi.on{border-left-color:var(--pick)}.pi .tx{flex:1}.pi .hit{color:var(--accent);font-weight:600;text-decoration:underline}.pal h3{padding:10px 14px 4px}.pal .fo{border-radius:0 0 6px 6px}
+/* fields */
+.fld{border:1px solid var(--line-control);border-radius:4px;background:var(--surface-raised);padding:8px 10px;color:var(--fg);font:400 13px/1.5 Figtree,sans-serif;width:100%;resize:none;display:block}.fld:focus{outline:2px solid var(--focus);outline-offset:0}.fnd{width:200px;height:28px;padding:0 8px;display:flex;align-items:center;justify-content:space-between;background:var(--surface)}
+.dr .fld{background:var(--surface-raised)}
+.ck{width:16px;height:16px;border:1.5px solid var(--line-control);border-radius:4px;flex:none;display:inline-flex;align-items:center;justify-content:center;color:var(--on-primary);background:none;padding:0;font:700 11px/1 Figtree}.ck[aria-checked=true]{background:var(--primary);border-color:var(--primary)}
+/* threads */
+.thl{width:400px;flex:none;border-right:1px solid var(--line);padding:12px 8px 24px;display:flex;flex-direction:column;gap:2px}.n .thl{width:290px}.u .thl{width:560px}.thl h3{padding:12px 12px 4px;display:flex;gap:8px;align-items:center}.thl .li{padding:9px 12px;font-size:13px;gap:10px;cursor:pointer}.thl .li:hover{background:var(--surface-high)}.thl .li .q2{font-size:12px;color:var(--fg-2);display:block;line-height:1.4;margin-top:2px}.thl .li .r1{display:flex;gap:8px;align-items:baseline}.thl .li .r1 .mono{margin-left:auto}.thl .li.sel{outline:2px solid var(--focus);outline-offset:-2px;background:none}
+.msg{display:flex;gap:10px;padding:12px 0;border-top:1px solid var(--line)}.msg:first-child{border:0}.msg p{max-width:680px;font-size:14.5px;line-height:1.55}.msg p+p{margin-top:6px}.msg .hd2{display:flex;gap:8px;align-items:baseline;margin-bottom:2px}
+.thr{max-width:860px;width:100%}
+.fr{display:flex;align-items:center;gap:8px;padding:10px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line);font-size:12px;color:var(--fg-2)}
+/* item */
+.rail{overflow-y:auto;scrollbar-width:thin}.crit .cr{cursor:default}
+.warn{background:var(--error-surface);border-radius:10px;padding:14px 16px;display:flex;flex-direction:column;gap:10px}
+.two3{display:grid;grid-template-columns:1fr 1fr;gap:16px}.two3>div{background:var(--surface-raised);border-radius:6px;padding:10px 12px;font-size:13px}.n .two3{grid-template-columns:1fr}
+.hs{display:grid;grid-template-columns:92px 20px minmax(0,1fr);gap:10px;padding:8px 0;border-top:1px solid var(--line);font-size:12px;align-items:start}.hs:first-child{border:0}
+.sp1{display:grid;grid-template-columns:16px minmax(0,1fr) 60px 110px;gap:12px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}.sp1:first-child{border:0}.sp1.off{color:var(--fg-3)}
+/* sky */
+.sky{flex:1;background:var(--pick-surface);position:relative;overflow:hidden;display:flex;flex-direction:column}.sky .in1{width:744px;max-width:100%;margin:0 auto;padding:0 32px;position:relative;flex:none}.sky .pc{position:absolute;inset:0 0 auto;width:100%}.sky h2{font-size:24px;line-height:1.3;font-weight:700;letter-spacing:-.01em;max-width:58%;padding-top:22%}.sky .pth{font:400 11px/1.5 'JetBrains Mono',monospace;margin:4px 0 16px;max-width:58%}
+.cx{background:var(--surface-raised);border:1px solid var(--line-control);border-radius:6px;padding:12px 16px;display:flex;flex-direction:column;gap:12px;position:relative}.cx.f{outline:2px solid var(--focus)}.cx .msgt{font-size:14.5px;line-height:1.5}
+.gets{background:var(--surface-raised);border-radius:6px;padding:4px 16px;margin-top:16px;position:relative}.gets .g1{display:grid;grid-template-columns:16px 150px minmax(0,1fr) auto;gap:10px;align-items:center;min-height:36px;border-top:1px solid var(--line);font-size:12px;padding:4px 0}.gets .g1:first-child{border:0}.gets b{font-size:13px;font-weight:600}
+.gnd{position:absolute;left:0;right:0;bottom:0;height:128px;width:100%}
+/* chat */
+.ct{flex:1;display:flex;flex-direction:column;min-height:0}.lg{flex:1;min-height:0;display:grid;grid-template-columns:clamp(168px,31%,320px) minmax(0,1fr);align-content:start;background:linear-gradient(90deg,var(--pick-surface) clamp(168px,31%,320px),var(--surface-raised) 0);overflow:auto}.lg>*{padding:20px 24px}.lg .me1{font-weight:600;font-size:14.5px;line-height:1.5}.rcp{border-top:1px solid var(--line-frame);padding:8px 0;max-width:680px}.rcp div{display:flex;justify-content:space-between;font:400 12px/1.7 'JetBrains Mono',monospace;color:var(--fg-2)}.rcp div:first-child{font:600 13px/1.7 Figtree;color:var(--fg)}
+.wb{background:var(--waiting-surface);border-top:2px solid var(--waiting);padding:14px 24px;display:flex;flex-direction:column;gap:10px;flex:none}.wb h2{font-size:16.5px;line-height:1.25;font-weight:600}.wb .bx{background:var(--surface-raised);border-radius:4px;padding:4px 12px}.wb .c1x{display:grid;grid-template-columns:16px minmax(0,1fr) auto;gap:10px;align-items:center;min-height:36px;border-top:1px solid var(--line);font-size:13px}.wb .c1x:first-child{border:0}
+.mb{background:var(--pick-surface);padding:12px 16px 16px 24px;flex:none}.mb .cx{flex-direction:row;align-items:center;justify-content:space-between;padding:8px 8px 8px 16px}
+/* needs you as it is today */
+.ny{width:648px;max-width:100%;margin:0 auto;padding:24px 0;display:flex;flex-direction:column;gap:8px}.nc{border:1px solid var(--line-control);border-radius:6px;background:var(--surface-raised);padding:12px;display:flex;flex-direction:column;gap:10px}.nc.on{outline:2px solid var(--focus)}.nc .cap{font:600 11px 'JetBrains Mono';letter-spacing:.06em;text-transform:uppercase;color:var(--waiting)}.chips{display:flex;gap:8px;flex-wrap:wrap}.chips span{border:1px solid var(--line-control);border-radius:99px;padding:1px 8px;font:400 11px/1.4 'JetBrains Mono'}.chips .on{background:var(--pick-surface);border-color:var(--pick)}
+/* settings */
+.set{display:flex;flex:1;min-height:0}.set nav{width:232px;border-right:1px solid var(--line);padding:16px 12px;display:flex;flex-direction:column;gap:2px;font-weight:600}.n .set nav{width:160px}.set nav span{padding:6px 10px;border-radius:4px}.set nav .on{background:var(--surface-high)}.set main{flex:1;padding:24px;display:flex;flex-direction:column;gap:16px;overflow:auto}.srs{border:1px solid var(--line);border-radius:6px;background:var(--surface-raised)}.srw{display:flex;align-items:center;gap:16px;padding:12px 16px;border-top:1px solid var(--line)}.srw:first-child{border:0}.srw>div:first-child{flex:1}.srw p{font-size:12px;color:var(--fg-2)}
+.prm{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) 110px;gap:4px 16px;align-items:center;font-size:12px;padding:10px 16px}.prm b{font-size:13px;font-weight:600}
+/* board columns scroll on their own */
+.bc2 .bs{overflow-y:auto;scrollbar-width:thin}.tk{cursor:pointer}.tk:hover{background:var(--surface-high)}.tk.me:hover{background:var(--pick-surface)}.fill{height:100%;min-height:0}.bw{min-height:0;height:100%}
+.parts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px}.n .parts{grid-template-columns:1fr}.parts .tile{padding:16px;display:flex;flex-direction:column;gap:12px}.parts .tile>.lb{display:grid;grid-template-columns:90px minmax(0,1fr);align-items:center;gap:12px}
+.mv{position:relative}.rel{position:relative}
+.toast{position:absolute;left:50%;bottom:72px;transform:translateX(-50%);background:var(--surface-high);border:1px solid var(--line-pop);border-radius:6px;padding:8px 8px 8px 14px;display:flex;gap:10px;align-items:center;font-size:12px;z-index:5}
+.uw{min-width:0}.uw .col1{flex:0 0 1460px}.uw .col1>.scr{flex:1}.side{flex:1;display:flex;flex-direction:column;min-width:0;min-height:0}.side>.ai1{flex:1}
+.strip i.r{display:block;padding:0;min-height:0;height:auto;border:0;border-radius:2px;cursor:inherit}
+.ln .r{display:inline;min-height:0;padding:0;border:0;font-size:12px}
+.b.pri:hover,.b.pri.hov{color:var(--on-primary)}
+.nd{border-top:1px solid var(--line);padding-top:10px}.nd p{margin-bottom:4px}
+.wb .bx{background:none;border-radius:0;border-block:1px solid var(--line-control);padding:0}.wb .c1x{border-color:var(--line-control)}
+.met{min-width:0}.met .mono,.met .av{flex:none}.cw1{min-width:0}
+.gh .num{white-space:nowrap}
+.duo{display:grid;grid-template-columns:1fr 1fr;align-items:start}.duo>.pad{min-height:0}
+.dlg .chg textarea{width:100%}
+.pi .hit{color:var(--fg)}.se.on em.w{color:var(--fg)}
+.mv{overflow:clip}
+/* shared with the Pull requests list: 36 px rows, one outlined block for an open row, colour only for what is running or wrong */
+.r{min-height:36px;padding:4px 8px}.lst{padding:2px 12px}.ln .r{min-height:0;padding:0}
+.it{border-radius:6px;padding-bottom:4px}.it.sel{outline:2px solid var(--focus);outline-offset:-1px}.it>.r{border-color:transparent}.it>.r:hover{background:none}.it+.r,.it+.it>.r{border-color:transparent}.it:not(:first-child):not(.sel){border-top:1px solid var(--line)}
+.gh.g-sp h3,.gh.g-my h3,.gh.g-nx h3{grid-column:3/4}.gh.g-al h3{grid-column:2/3}.gh{padding-top:4px}.gh h3{position:relative}.gh h3 svg{position:absolute;left:-24px;margin:0}
+.gh:not(.g-sp):not(.g-my):not(.g-al):not(.g-nx){padding-left:36px}
+.strip .x{background:var(--fg-3)}.pb u.g{background:var(--fg-3)}
+.r.fold1{display:flex;gap:10px}.fold1 b{font-weight:600}.fold1 span.ell{color:var(--fg-2);font-size:12px;flex:1}.thl .fold1{align-items:center;margin-top:8px}
+.in{padding:6px 8px 12px;gap:12px 10px}.l .in{grid-template-columns:14px 14px minmax(0,1fr) 270px 130px 44px 64px 40px}.l .in>div:first-child{grid-column:3/4;padding-right:22px}.l .in>div:last-child{grid-column:4/9}.n .in{padding-left:56px}
+.cols{gap:10px;padding:2px 8px 12px 48px}.l .cols,.u .cols{grid-template-columns:minmax(0,1fr) repeat(3,201px)}.n .cols{padding-left:48px}
+.l .in>div:only-child{grid-column:3/9}
+
+</style>
+<style>
+html{color-scheme:dark}body{margin:0;background:#0c0c12;color:#e6e6ee;font:14px/1.4 Figtree,system-ui,sans-serif}
+#chrome{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;padding:10px 12px}
+#chrome select,#chrome button{height:32px;border:1px solid #4a4a5c;border-radius:6px;background:#191922;color:inherit;font:inherit;padding:0 10px}#b{max-width:260px}
+#chrome div{display:flex}#chrome div button{border-radius:0;margin-left:-1px}#chrome div button:first-child{border-radius:6px 0 0 6px;margin:0}#chrome div button:last-child{border-radius:0 6px 6px 0}#chrome [aria-pressed=true]{background:#e6e6ee;color:#0c0c12}
+#chrome :focus-visible{outline:2px solid #fff;outline-offset:2px}#hint{color:#b4b4c4;flex-basis:100%;min-height:20px}
+#stage{overflow:auto;padding:0 0 12px;margin:0 12px}#hold{margin:0 auto;overflow:clip;border-radius:8px}#app{transform-origin:0 0}
+</style>
+</head>
+<body>
+<nav id="chrome" aria-label="Mockup controls"><select id="b" aria-label="Board"></select><div><button id="pv" type="button" aria-label="Previous board">‹</button><button id="nx" type="button" aria-label="Next board">›</button></div><button id="rs" type="button">Start over</button><select id="c" aria-label="Connection"></select><div id="th"><button type="button" value="mocha">Mocha</button><button type="button" value="latte">Latte</button></div><div id="wd"><button type="button" value="900">900</button><button type="button" value="1440">1440</button><button type="button" value="3440">3440</button></div><div id="ft"><button type="button" value="fit">Fit</button><button type="button" value="full">Full size</button></div><span id="hint"></span></nav>
+<div id="stage"><div id="hold"><div id="app" class="mv"></div></div></div>
+<script>
+{
+// One made-up sprint: 9 backlog items, 60 tasks. Every figure on the boards is computed from this.
+// task: [title, person, hours left now, hours at start, state] state: t to do, d doing, r in review, x done
+const P={SN:{n:'You',c:'working',cap:6,off:[]},AL:{n:'Anna L.',c:'accent',cap:6,off:[]},JB:{n:'Jonas B.',c:'accent',cap:6,off:[]},SK:{n:'Sara K.',c:'accent',cap:6,off:[3,4]},MR:{n:'Mikael R.',c:'accent',cap:6,off:[]},ED:{n:'Elif D.',c:'accent',cap:6,off:[]}};
+const DAYS=['Mon 18','Tue 19','Wed 20','Thu 21','Fri 22'];
+const RAW=[
+[9012,'story','Retry declined card payments before the order is cancelled','SN',[
+ ['Decide when a declined card is worth trying again','SN',0,3,'x'],['Add the retry queue and its table','SN',0,6,'x'],['Worker that charges the card again when it is due','SN',0,8,'x'],['Stop retrying when the order is cancelled','SN',2,4,'d'],['Email the customer when the last retry fails','SN',5,5,'t'],['Show “payment pending” in checkout','ED',0,6,'x'],['Settings for how long and how often to retry','JB',1,4,'r']]],
+[9020,'bug','Admin payments table overflows at 1280 px when a merchant has four currencies or more','ED',[
+ ['Reproduce with four and six currencies','ED',0,1,'x'],['Let the amount columns share the width that is left','ED',0,4,'x'],['Keep the first column in place when the table scrolls','ED',1,3,'r'],['Screenshot test at 1280 and 1440','ED',2,2,'t']]],
+[9040,'story','Move the monthly payout report to the new ledger','AL',[
+ ['Map the old report’s columns to ledger entries','AL',0,5,'x'],['Read model for payouts per merchant and month','AL',6,10,'d'],['Currency rounding that matches the old report to the cent','AL',8,8,'t'],['Export as CSV with the same headers as today','AL',5,5,'t'],['Compare twelve months of old and new reports','AL',9,9,'t'],['Switch finance over, with a way back','AL',6,6,'t'],['Tell finance what changes and when','AL',2,2,'t'],['Run the report at night instead of on request','JB',4,4,'t']]],
+[9031,'story','Saved cards for returning customers','JB',[
+ ['Ask to save the card at checkout','ED',0,4,'x'],['Store the provider’s card token, never the number','JB',0,6,'x'],['List saved cards on the account page','ED',3,5,'d'],['Remove a saved card','ED',3,3,'t'],['Pay with a saved card','JB',5,8,'d'],['Ask for the security code when the amount is high','JB',4,4,'t'],['Expired cards say so and can be replaced','ED',4,4,'t'],['Text for the privacy page, checked by legal','MR',2,2,'t',1]]],
+[8990,'story','Rotate the webhook signature without downtime','SK',[
+ ['Accept both the old and the new secret','SK',0,5,'x'],['Read secrets from the vault at start','SK',0,3,'x'],['Rotate from the command line','SK',3,5,'d'],['Alert when the old secret is still used','SK',4,4,'t'],['Runbook for a rotation','SK',2,2,'t'],['Remove the old secret after 30 days','MR',3,3,'t']]],
+[9047,'story','Show VAT per line on the receipt email','MR',[
+ ['Round once per order and share what is left over','MR',0,5,'x'],['New receipt layout with a VAT column','MR',2,6,'d'],['Swedish, Finnish and German texts','MR',3,3,'t'],['Test in the six most used mail apps','MR',4,4,'t'],['Refund receipts show VAT too','MR',5,5,'t'],['Accounting checks ten real receipts','AL',1,1,'t']]],
+[9052,'bug','Refund webhook writes the first six digits of the card to the log','SN',[
+ ['Find every place that logs a payment event','SN',0,2,'x'],['Mask card data before anything is logged','SN',1,3,'r'],['Test that fails when a log line holds card digits','SN',2,2,'t'],['Clean the last 30 days of logs','SK',4,4,'t']]],
+[9055,'story','Alert on-call when the retry queue stands still','JB',[
+ ['Measure how old the oldest retry is','JB',0,3,'x'],['Dashboard with retries due, done and given up','JB',3,3,'t'],['Alert after 15 minutes without progress','JB',2,2,'t'],['Link the alert to the runbook','JB',1,1,'t'],['Test the alert in staging','MR',2,2,'t']]],
+[8977,'story','Refund part of an order from the admin','MR',[
+ ['Choose lines and amounts to refund','ED',0,6,'x'],['Never refund more than was paid','MR',0,4,'x'],['Send the refund to the card provider','MR',0,5,'x'],['Show earlier refunds on the order','ED',0,3,'x'],['Only admins with the refund role','MR',0,2,'x'],['Write the refund to the ledger','AL',0,4,'x'],['Guide for support','MR',0,2,'x']]],
+[9001,'story','Upgrade to Node 22 in every pipeline','SK',[
+ ['Upgrade the shared build image','SK',0,3,'x'],['Fix the two packages that break','SK',0,4,'x'],['Upgrade shop-web','SK',0,1,'x'],['Upgrade shop-api','SK',0,1,'x'],['Remove the old image','SK',0,1,'x']]]];
+let id=9100;
+const ITEMS=RAW.map(([n,type,t,own,ts],pr)=>({n,type,t,own,pr,ts:ts.map(([tt,p,h,h0,s,bl])=>({n:id+=1+(id%3),t:tt,p,h,h0,s,bl,it:n}))}));
+const TASKS=ITEMS.flatMap(i=>i.ts.map(t=>Object.assign(t,{item:i})));
+// Plan: each person takes what is in review, then doing, then to do in backlog order, at their capacity.
+const rank={r:0,d:1,t:2};
+for(const p in P){let day=0,used=0;const w=P[p];w.ts=TASKS.filter(t=>t.p===p&&t.h>0).sort((a,b)=>rank[a.s]-rank[b.s]||a.item.pr-b.item.pr);
+ const free=d=>d>4||!w.off.includes(d);
+ for(const t of w.ts){let left=t.h;while(left>0){if(!free(day)||used>=w.cap){day++;used=0;continue}const k=Math.min(left,w.cap-used);used+=k;left-=k}t.end=day}
+ w.left=w.ts.reduce((n,t)=>n+t.h,0);w.has=[0,1,2,3,4].filter(free).length*w.cap;w.late=w.ts.filter(t=>t.end>4)}
+const sum=(a,f)=>a.reduce((n,x)=>n+f(x),0);
+for(const i of ITEMS){i.left=sum(i.ts,t=>t.h);i.done=i.ts.filter(t=>t.s==='x').length;i.end=Math.max(-1,...i.ts.map(t=>t.end??-1));i.late=i.ts.filter(t=>t.end>4);i.st=!i.left?'done':i.late.length?'risk':'ok';i.who=[...new Set(i.ts.map(t=>t.p))]}
+const T={n:TASKS.length,done:TASKS.filter(t=>t.s==='x').length,left:sum(TASKS,t=>t.h),all:sum(TASKS,t=>t.h0),has:sum(Object.values(P),p=>p.has),risk:ITEMS.filter(i=>i.st==='risk'),ok:ITEMS.filter(i=>i.st==='ok'),dn:ITEMS.filter(i=>i.st==='done')};
+const endName=e=>e<0?'':e<=4?DAYS[e].slice(0,3):`${['Mon','Tue','Wed','Thu','Fri'][(e-5)%5]} ${25+(e-5)%5}`;
+
+// Small parts every view uses. Everything returns HTML; data-a names what a click does.
+const G={C:'M37.2 20.4 A34 34 0 1 0 79.6 62.8 A30 30 0 1 1 37.2 20.4 Z',V:'M86 14 L54 30 L63 37 L70 46 Z',c:'M6.6 3 A5.7 5.7 0 1 0 13 9.4 A4.6 4.6 0 1 1 6.6 3 Z',v:'M14.2 1.8 L8 5 L9.6 6.4 L11 8 Z'};
+const esc=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+const kbd=k=>k.split(' ').map(x=>`<kbd>${x}</kbd>`).join('');
+const btn=(v,l,k,a,off)=>`<button type="button" class="b ${v}"${a?` data-a="${a}"`:''}${off?' disabled':''}>${l}${k?kbd(k):''}</button>`;
+const RG={x:['done','<circle cx="7" cy="7" r="5.8" fill="none" stroke="var(--done)" stroke-width="1.5"/><path d="M4.4 7.2L6.3 9L9.7 5.3" fill="none" stroke="var(--done)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>'],wait:['needs you','<circle cx="7" cy="7" r="6" fill="var(--waiting)"/>'],d:['doing','<circle cx="7" cy="7" r="5.8" fill="none" stroke="var(--working)" stroke-width="1.5"/><path d="M7 3.6A3.4 3.4 0 0 1 7 10.4Z" fill="var(--working)"/>'],r:['in review','<circle cx="7" cy="7" r="5.8" fill="none" stroke="var(--working)" stroke-width="1.5"/><path d="M7 3.6A3.4 3.4 0 1 1 3.6 7H7Z" fill="var(--working)"/>'],bad:['failed','<circle cx="7" cy="7" r="5.8" fill="none" stroke="var(--error)" stroke-width="1.5"/><path d="M4.9 4.9L9.1 9.1M9.1 4.9L4.9 9.1" stroke="var(--error)" stroke-width="1.5" stroke-linecap="round"/>'],t:['to do','<circle cx="7" cy="7" r="5.8" fill="none" stroke="var(--fg-2)" stroke-width="1.5"/>']};
+const ring=(s,z=14)=>`<svg class="rg" width="${z}" height="${z}" viewBox="0 0 14 14" role="img" aria-label="${RG[s][0]}">${RG[s][1]}</svg>`;
+const spark=(z=14)=>`<svg width="${z}" height="${z}" viewBox="0 0 16 16" role="img" aria-label="Claude"><path d="${G.c}" fill="var(--accent)"/><path d="${G.v}" fill="var(--spark-moon)"/></svg>`;
+const IC={tick:'<path d="M5 12.5l4.5 4.5L19 7.5"/>',chev:'<path d="m9 18 6-6-6-6"/>',down:'<path d="m6 9 6 6 6-6"/>',branch:'<path d="M6 3v12"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/>',pr:'<circle cx="18" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><path d="M13 6h3a2 2 0 0 1 2 2v7M6 9v12"/>',clip:'<path d="m16 6-8.4 8.6a2 2 0 0 0 2.8 2.8l8.4-8.6a4 4 0 1 0-5.6-5.6l-8.4 8.5a6 6 0 1 0 8.5 8.5l8.4-8.5"/>',msg:'<path d="M22 17a2 2 0 0 1-2 2H6.8a2 2 0 0 0-1.4.6l-2.2 2.2A.7.7 0 0 1 2 21.300V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2z"/>',bug:'<path d="M12 20v-9M14 7a4 4 0 0 1 4 4v3a6 6 0 0 1-12 0v-3a4 4 0 0 1 4-4zM14.100 3.900 16 2M8 2l1.900 1.900M9 7.100V6a3 3 0 1 1 6 0v1.100M21 5a4 4 0 0 1-3.500 4M22 13h-4M21 21a4 4 0 0 0-3.800-4M3 5a4 4 0 0 0 3.500 4M6 13H2M3 21a4 4 0 0 1 3.800-4"/>',story:'<path d="M4 19.500v-15A2.500 2.500 0 0 1 6.500 2H20v20H6.500a2.500 2.500 0 0 1 0-5H20"/>',task:'<rect x="4" y="4" width="16" height="16" rx="2"/><path d="m8.500 12 2.500 2.500 4.500-5"/>',epic:'<path d="M5 21V4M5 4h13l-3 4.500 3 4.500H5"/>',board:'<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M8 7v7M12 7v4M16 7v9"/>',clock:'<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>',find:'<circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/>',folder:'<path d="M3 6a2 2 0 0 1 2-2h4l2 3h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',off:'<path d="M2 2l20 20M8.500 16.500a5 5 0 0 1 7 0M5 12.900a10 10 0 0 1 5.200-2.700M19 12.900a10 10 0 0 0-2-1.500M2 8.800a15 15 0 0 1 4.200-2.600M22 8.800a15 15 0 0 0-11.300-3.800M12 20h.01"/>'};
+const ico=(n,z=14)=>`<svg width="${z}" height="${z}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${IC[n]}</svg>`;
+const av=p=>`<span class="av" title="${P[p].n}" style="background:var(--${p==='SN'?'pick':'fg-3'})">${p}</span>`;
+const lateI='<svg class="lt" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><rect x=".75" y="8" width="2.600" height="3.400" rx=".8"/><rect x="4.750" y="4.750" width="2.600" height="6.650" rx=".8"/><rect x="8.750" y="1.500" width="2.600" height="9.900" rx=".8"/></svg>';
+const TYN={story:'Story',bug:'Bug',task:'Task',epic:'Epic'};
+const type=t=>`<span class="ty" title="${TYN[t]}" aria-label="${TYN[t]}">${ico(t)}</span>`;
+const h=n=>`${n} h`;
+const mono=(t,c='')=>`<span class="mono ${c}">${t}</span>`;
+const seg=(a,on,act,k)=>`<div class="seg" role="group">${a.map(t=>`<button type="button" aria-pressed="${t===on}" data-a="${act}:${t}">${t}</button>`).join('')}</div>${k?kbd(k):''}`;
+const pc=(a,b)=>(100*a/b).toFixed(1);
+const strip=ts=>`<span class="strip" role="img" aria-label="${ts.filter(t=>t.s==='x').length} of ${ts.length} tasks done">${[...ts].sort((a,b)=>'xrdt'.indexOf(a.s)-'xrdt'.indexOf(b.s)).map(t=>`<i class="${t.s}" style="flex:${Math.max(2,t.h0)} 0 0"></i>`).join('')}</span>`;
+const secH=(t,b='')=>`<div class="sec-h"><h3>${t}</h3>${b}</div>`;
+const ln=(i,t,r='')=>`<div class="ln">${i}<span>${t}</span>${r?`<span class="r">${r}</span>`:''}</div>`;
+const lk=(t,a)=>`<a class="lk" tabindex="0" role="link" data-a="${a||''}">${t}</a>`;
+const PICS={calm:[60,32,.42,22,'<path d="M20 62H100M38 70H82"/>'],out:[60,24,.36,17,'<path stroke-dasharray="3 4" d="M30 72C30 56 60 60 60 46M90 72C90 56 60 60 60 46"/><circle cx="30" cy="72" r="3"/><circle cx="90" cy="72" r="3"/>'],sprint:[60,28,.38,19,'<circle cx="36" cy="64" r="5"/><circle cx="60" cy="64" r="5"/><circle cx="84" cy="64" r="5"/>']};
+const pic=n=>{const [x,y,s,r,p]=PICS[n];return `<svg class="pic" width="144" height="96" viewBox="0 0 120 80" aria-hidden="true"><circle cx="${x}" cy="${y}" r="${r}" fill="var(--pick-surface)"/><g transform="translate(${x-50*s} ${y-50*s}) scale(${s})"><path d="${G.C}" fill="var(--accent)"/><path d="${G.V}" fill="var(--spark-moon)"/><circle cx="53" cy="47" r="4.5" fill="var(--accent)"/></g><g fill="none" stroke="var(--line-frame)" stroke-width="1.5" stroke-linecap="round">${p}</g></svg>`};
+const empty=(p,line,b='')=>`<div class="mt">${pic(p)}<p>${line}</p>${b?`<div class="row">${b}</div>`:''}</div>`;
+
+// More made-up data: what stands beside the sprint in data.mjs.
+const it=ITEMS[0],bug=ITEMS.find(i=>i.n===9052),task=s=>TASKS.find(t=>t.t.startsWith(s));
+const stopT=task('Stop retrying'),mail=task('Email the customer'),mask=task('Mask card data'),logT=task('Test that fails'),setT=task('Settings for how');
+const DESC='When a card is declined for a temporary reason, such as too little money on it, we cancel the order at once. About one order in thirty is lost this way. Try the card again for a while before we give up, and tell the customer what is happening.';
+const QA='Should the email go out in the customer’s language or in the shop’s? Mikael has the texts in Swedish, Finnish and German.';
+const ANS='In the customer’s. The order keeps the language they checked out in, so the email uses that and falls back to the shop’s.';
+const CR=[['x','A card declined for a temporary reason is tried again, at most three times','retryPolicy.test.ts','6 tests pass in !1493'],['x','The customer is never charged twice','chargeWorker.test.ts','passes, also when the bank answers late'],['x','Checkout says the payment is pending','PaymentPending.tsx','seen in the build’s preview'],['d','Nothing is charged after the order is cancelled','#'+stopT.n,'Claude is working on it, 12 min'],['t','The customer gets one email when the last try fails','#'+mail.n,'not started, and Anna asks about it below']];
+const DOCS={n:8934,t:'Write how support explains a pending payment',ty:'task'},ST1={n:8412,t:'Replace the old currency list',ty:'task'},ST2={n:8377,t:'Try the bank’s new sandbox',ty:'task'};
+const ALERT=ITEMS.find(i=>i.n===9055);
+const TH=[
+ {id:'mail',g:0,it:it,who:'AL',w:'2h',q:QA,why:'asks you',msgs:4},
+ {id:'alert',g:0,it:ALERT,who:'JB',w:'1d',q:'Is 15 minutes right for the alert, or do we get woken for nothing at night?',why:'asks you',msgs:3},
+ {id:'mask',g:0,it:bug,who:'SK',w:'3h',q:'Can I clean the logs before your fix is in, or do new lines come after me?',why:'asks you',msgs:6},
+ {id:'ledger',g:1,it:ITEMS[2],who:'AL',w:'1d',q:'You: Can two of these tasks move to Jonas so the report makes Friday?',why:'you asked Anna',msgs:34},
+ {id:'saved',g:1,it:ITEMS[3],who:'MR',w:'4d',q:'You: Has legal answered about the privacy text?',why:'you asked Mikael',msgs:9},
+ {id:'vat',g:2,it:ITEMS[5],who:'MR',w:'2d',q:'Agreed: round once per order, then share what is left over.',why:'',msgs:18},
+ {id:'refund',g:2,it:ITEMS[8],who:'ED',w:'5d',q:'Shipped on Wednesday. Support has the guide.',why:'',msgs:27},
+ {id:'pr',g:2,pr:'!1493',it:{t:'Retry declined card payments',type:'pr'},who:'JB',w:'5h',q:'Fine by me now. The settings read well.',why:'',msgs:11}];
+const HIST=[['Today 09:41','SN','moved #'+stopT.n+' to Doing'],['Fri 16:20','MR','attached decline-codes.xlsx'],['Fri 11:02','SN','linked !1493 Retry declined card payments'],['Thu 15:48','ED','finished “Show payment pending in checkout”'],['Thu 09:15','AL','changed the second criterion','The customer is charged once per order','The customer is never charged twice'],['Wed 13:30','SN','changed remaining work on #'+setT.n,'4 h','1 h'],['Tue 10:05','SN','split it into seven tasks'],['Tue 09:58','AL','moved it from Sprint 52 to Sprint 51'],['Mon 14:12','AL','created it']];
+const BACK=[['story',9063,'Pay with a gift card and a card in the same order','Fewer lost orders','AL','New','','2h'],['bug',9062,'Order list jumps to the top after a refund','Refunds without support','ED','New','','5h'],['story',9061,'Search is slow for merchants with more than 100,000 orders','','','New','','1d'],['story',9060,'Tell the customer when a saved card is about to expire','Fewer lost orders','JB','Ready','52','1d'],['bug',9058,'Two receipts are sent when the payment page is reloaded at exactly the wrong moment','Fewer lost orders','MR','Ready','52','2d'],['story',9056,'Merchants choose which currencies they show','Sell in more countries','','New','','3d'],['story',9055,ALERT.t,'Fewer lost orders','JB','Active','51','1d'],['bug',9052,bug.t,'Card data stays safe','SN','Active','51','25m'],['story',9049,'Export refunds for accounting','Refunds without support','AL','Ready','52','4d'],['story',9047,ITEMS[5].t,'Accounting trusts our numbers','MR','Active','51','6h'],['story',9044,'Pay with a phone number','Sell in more countries','','New','','6d'],['story',9040,ITEMS[2].t,'Accounting trusts our numbers','AL','Active','51','1h'],['bug',9038,'Wrong flag beside Belgian francs in old orders','','','New','','12d'],['story',9031,ITEMS[3].t,'Fewer lost orders','JB','Active','51','2h'],['bug',9020,ITEMS[1].t,'','ED','Active','51','3h'],['story',9012,it.t,'Fewer lost orders','SN','Active','51','now'],['story',9001,ITEMS[9].t,'','SK','Done','51','3d'],['story',8990,ITEMS[4].t,'Card data stays safe','SK','Active','51','1d'],['story',8977,ITEMS[8].t,'Refunds without support','MR','Done','51','5d'],['task',8934,DOCS.t,'Fewer lost orders','SN','Active','50','4d'],['task',8412,ST1.t,'Sell in more countries','SN','New','46','47d'],['task',8377,ST2.t,'','SN','New','44','63d']];
+const SPLIT=[['Read the gift card’s balance at checkout',3,'ED',1],['Take the gift card first, then the rest from the card',6,'JB',1],['Give both back when the order is refunded',5,'MR',1],['Show both payments on the receipt',2,'ED',1],['Test: the card is declined after the gift card is used',3,'JB',1],['Tell support how a split refund looks',1,'MR',0]];
+const NEXT=[['story',9060,'Tell the customer when a saved card is about to expire','JB',18,'Ready: criteria, tasks and hours'],['bug',9058,'Two receipts are sent when the payment page is reloaded at exactly the wrong moment','MR',9,'Ready'],['story',9049,'Export refunds for accounting','AL',22,'Anna already brings 7 h from sprint 51'],['story',9063,'Pay with a gift card and a card in the same order','',0,'No tasks yet, so no hours'],['story',9056,'Merchants choose which currencies they show','',0,'No acceptance criteria']];
+const PREV=[['story',8921,'Pick a delivery day at checkout','ED',24,31,'Two more edge cases around holidays'],['story',8934,'Payment pending, from checkout to support','SN',26,28,'Moved to 51: the guide for support'],['bug',8940,'Discount is taken twice on returned orders','JB',6,14,'The bug was in the ledger, not in checkout']];
+
+// The mockup: one state, one render. Each board in BOARDS is a state you can also reach by clicking.
+const D0={view:'sprint',mode:'Items',who:'Everyone',sp:51,open:{9040:1},sel:9040,cond:'',sit:'',ov:'',menu:'',th:'mail',sent:{},off:{},edit:'',more:0,from:'sprint',tpl:'',hist:0,q:''};
+let S={theme:'mocha',w:1440,fit:1,board:'sprint',...D0};
+const n=()=>S.w<960,u=()=>S.w>2000;
+
+/* ---- shell ---- */
+const PRI='<svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.500" aria-hidden="true"><circle cx="3.500" cy="3" r="1.600"/><circle cx="3.500" cy="11" r="1.600"/><circle cx="10.500" cy="11" r="1.600"/><path d="M3.500 4.600V9.400M10.500 9.400V5.500A2 2 0 0 0 8.500 3.500H6.500"/></svg>';
+const waitT=()=>3-['mail','alert','mask'].filter(k=>S.sent[k]).length,waits=()=>waitT()+(S.sent.fix?0:1);
+/** Nothing was read, so nothing is counted. */
+const blind=()=>['loading','failed','noaccess'].includes(S.cond),mine=()=>waits()+6;
+function shell({on='devops',crumb,main,foot=[],status,mode='NORMAL'}){
+ const e=(id,i,t,c,k,a)=>`<button type="button" class="se${on===id?' on':''}" style="border:0;background:${on===id?'var(--surface-high)':'none'};color:inherit;font:600 13px Figtree;text-align:left" data-a="${a}" aria-label="${t}">${i}${n()?'':`<span>${t}</span>${c}${kbd(k)}`}</button>`;
+ const s=(st,t,l,p,k,a)=>`<div class="ss" data-a="${a||''}" aria-label="${t}" ${on==='ses'&&k===(S.sit==='fix'?2:1)?'style="background:var(--surface-high)"':''}>${st}${n()?'':`<span><b>${t}</b><i>${l}</i><i>${p}</i></span>${kbd('⌘'+k)}`}</div>`;
+ const w=waits();
+ return `<header class="tb"><span class="tl"><i></i><i></i><i></i></span>${n()?'':'<b class="wm">MoonVane</b>'}<span class="bc">${crumb}</span><span class="sr" data-a="ov:palette">Search sessions, screens, #items${kbd('⌘K')}</span></header>
+<div class="bd"><nav class="sb" aria-label="Sidebar">${e('needs',ring(w?'wait':'t'),'Needs you',blind()?'':`<em class="${w?'w':''}">${w}</em>`,'⌘0','go:needs')}${e('new','<span class="pl">+</span>','New session','','⌘N','go:start')}${e('pulls',PRI,'Pull requests','<em>9</em>','⇧⌘P','')}${e('devops',ico('board'),'DevOps',blind()?'':`<em>${mine()}</em>`,'⇧⌘D','go:my')}${n()?'<hr>':'<h3 class="cp">Workspaces</h3>'}${s(spark(14),'Stop retries on cancel','Edit queue.ts, 40s','#9012, ~/work/shop-api',1,'go:session')}${s(S.sent.fix?spark(14):ring('x'),'Mask card data in logs',S.sent.fix?'Read refundWebhook.ts, 8s':'Done, 25m','#9052, ~/work/shop-api',2)}${s(ring('t'),'Docs screenshots','Idle, 3h','~/Projects/notes',3)}<span class="sp"></span>${e('hist',ico('clock'),'History','','⌘Y','')}</nav>
+<div class="vw rel">${main}${foot.length?`<footer class="fo">${foot.map(([k,t])=>`<span>${kbd(k)}${t}</span>`).join('')}</footer>`:''}${toast()}</div></div>
+<div class="st"><b>${mode}</b>${status}</div>${overlay()}`}
+const toast=()=>S.toast?`<div class="toast" role="status">${ring('x')}<span>${S.toast}</span>${btn('q','Dismiss','','toast')}</div>`:'';
+const synced=()=>['offline','error','expired'].includes(S.cond)?mono('read at 09:12'):S.cond==='loading'?mono('reading…'):blind()?mono('not read'):mono('synced 1m ago');
+const areaHead=()=>`<div class="hd"><h1>Payments</h1>${btn('q','shop / Payments '+ico('down'),'','menu:team')}<span class="grow"></span>${n()?'':synced()}${S.view==='my'?btn('sec','Stand-up','U','ov:standup'):''}${btn('sec',n()?'Azure DevOps ↗':'Open in Azure DevOps ↗')}</div>
+<div class="tabs" role="tablist">${[['my',blind()?'My work':'My work, '+mine()],['sprint','Sprint'],['threads',blind()||!waitT()?'Threads':`Threads, ${waitT()}`],['all','All items']].map(([v,t])=>`<button type="button" role="tab" aria-selected="${v===S.view}" data-a="go:${v}">${t}</button>`).join('')}${kbd('⇥')}</div>${cond()}`;
+/** What is said over a view that still shows what was read. */
+function cond(){const b=(c,i,t,s,x)=>`<div class="bar ${c}" role="status">${i}<span><b>${t}</b> <span class="f2">${s}</span></span><span class="grow"></span>${x}</div>`;
+ if(S.cond==='offline')return b('o',ico('off'),'You are offline.','This is what was read at 09:12. What you send waits here and goes out when you are back.',btn('sec','1 waits to go out','','ov:outbox'));
+ if(S.cond==='error')return b('e',ring('bad'),'Azure DevOps answered with an error (503).','This is what was read at 09:12. Next try in 40 s.',btn('sec','Try again','⌘R','cond:'));
+ if(S.cond==='expired')return b('e',ring('bad'),'Your Azure DevOps sign-in has run out.','This is what was read at 09:12. Nothing can be sent until you sign in.',btn('pri','Sign in','','go:connect'));
+ if(S.cond==='readonly')return b('o',ring('t'),'You can read, not change.','Your token lacks Work Items (Read & write), so moves and replies are off.',btn('sec','See what is missing','','go:connect'));
+ return ''}
+const ro=()=>['expired','readonly'].includes(S.cond);
+/** A whole view with nothing to show. */
+function whole(what){
+ if(S.cond==='loading')return `<div class="scr"><div class="pad" aria-busy="true"><p class="f2">Reading ${what} from Azure DevOps…</p>${[2,5].map(c=>`<div class="tile lst sk">${Array.from({length:c},(_,k)=>`<div class="r" style="grid-template-columns:14px minmax(0,1fr) 160px 60px;cursor:default;background:none"><i></i><i style="width:${[62,48,71,55,40][k]}%"></i><i></i><i></i></div>`).join('')}</div>`).join('')}</div></div>`;
+ if(S.cond==='noaccess')return empty('out',`You don’t have access to the team Payments in shop. Ask its administrator, or pick another team.`,btn('sec','Pick another team','','menu:team'));
+ if(S.cond==='failed')return empty('out',`Couldn’t read ${what}, and nothing was read before. Azure DevOps answered with an error (503).`,btn('sec','Try again','⌘R','cond:'));
+ return ''}
+
+/* ---- rows ---- */
+const heads=(g,t,cells,wait)=>`<div class="gh ${g}"><h3>${wait?ring('wait'):''}${t}</h3>${cells||''}</div>`;
+const col=(t,c='')=>`<span class="${c}">${t}</span>`;
+const act=(id,open)=>`<button type="button" aria-label="${open?'Close':'Open'} here" class="cv${open?' o':''}" style="border:0;background:none;padding:0;display:flex" data-a="tog:${id}">${ico('chev')}</button>`;
+const row=(g,id,lead,t,no,cells,o={})=>{const op=o.body&&S.open[id]&&!(u()&&S.view==='my'),row=`<div class="r ${g}${S.sel===id&&!op?' sel':''}${o.c||''}" role="row" data-row="${id}" data-a="sel:${id}" data-e="${o.e||''}">${lead}<span class="t"><span ${o.e?`data-a="${o.e}"`:''}>${esc(t)}</span>${mono(no)}${o.sub?`<span class="w2 w">${o.sub}</span>`:''}</span>${cells}</div>`;return op?`<div class="it${S.sel===id?' sel':''}">${row}${o.body}</div>`:row};
+const task1=(t,o={})=>`<div class="tk${t.p==='SN'&&t.s!=='x'?' me':''}${o.sel?' sel':''}" data-a="${o.a||'task:'+t.n}">${ring(t.s)}<div class="bod"><div>${esc(t.t)}</div><div class="met">${mono('#'+t.n)}${t===stopT?`${spark(12)}<span class="ell cw1">Claude is working</span>`:''}${t.bl?'<span class="bl">✗ blocked</span>':''}${t.end>4&&!S.nohours?`<span class="er row" style="gap:4px">${lateI}${endName(t.end)}</span>`:''}<span class="grow"></span>${t.h&&!S.nohours?mono(h(t.h)):''}${av(t.p)}</div></div></div>`;
+const STATES={'':[['t','To do'],['d','Doing'],['r','In review'],['x','Done']],scrum:[['t','To Do'],['d','In Progress'],['x','Done']],custom:[['t','Ready'],['d','Building'],['r','Code review'],['q','Test'],['x','Released']]};
+
+/* ---- sprint ---- */
+const late=i=>i.st==='risk';
+const whyS=i=>late(i)?(i.late.length>1?`Anna has no time left for ${i.late.length} of its tasks`:`Anna’s ${h(i.late[0].h)} check comes last in the week`):i.ts.some(t=>t.bl)?'<span class="bl">✗ Blocked</span>, legal has the privacy text':i===it?'Anna waits for your answer':i===bug?'Its build failed 25 min ago':'';
+const cols=i=>`<div class="cols">${STATES[''].map(([s,nm])=>{const a=i.ts.filter(t=>t.s===s),x=sum(a,t=>t.h);return `<div><div class="ch"><b>${nm}</b>${mono(a.length+(x&&!S.nohours?', '+h(x):''))}</div>${a.map(t=>task1(t)).join('')||'<p class="f2 none">Nothing here</p>'}</div>`}).join('')}</div>`;
+const sRow=i=>row('g-sp',i.n,act(i.n,S.open[i.n])+type(i.type),i.t,'#'+i.n,`<span class="w hn">${whyS(i)}</span><span class="avs hn end">${i.who.slice(0,3).map(av).join('')}</span>${strip(i.ts)}${mono(`${i.done} of ${i.ts.length}`,'num')}${mono(i.left?h(i.left):'','num hn')}<span class="num row ${late(i)?'er':i.st==='done'?'ok':''}" style="gap:5px;font-weight:600;font-size:12px">${late(i)?lateI:''}${i.st==='done'?'Done':endName(i.end)}</span>`,{e:'item:'+i.n,sub:whyS(i),body:cols(i)});
+const sHead=col('Why','hn')+col('People','hn num')+col('Tasks')+col('')+col('Left','num hn')+col('Done by','num');
+/** A group that doesn't need the person is one line on a laptop, opened like a row. */
+const folded=k=>!u()&&!S.open['f-'+k];
+const fold=a=>a.length?`<section class="gr"><div class="tile lst" role="rowgroup">${a.map(([k,t,s])=>`<div class="r fold1${S.sel==='f-'+k?' sel':''}" role="row" data-row="f-${k}" data-a="tog:f-${k}">${act('f-'+k,0)}<b>${t}</b><span class="ell">${s}</span></div>`).join('')}</div></section>`:'';
+const grp=(g,t,rows,hd,w)=>`<section class="gr">${heads(g,t,hd,w)}<div class="tile lst" role="rowgroup">${rows}</div></section>`;
+const nav=()=>{const s=S.sp;return `<div class="sn rel">${btn('q ic','<span aria-label="Previous sprint">‹</span>','[','sp:-1',s<=50)}<button type="button" class="b q" style="color:var(--fg);font-size:14.5px;padding:0 4px" data-a="menu:sprint">Sprint ${s} ${ico('down')}</button>${mono({50:'28 Dec to 8 Jan',51:'11 to 22 Jan',52:'25 Jan to 5 Feb'}[s])}${btn('q ic','<span aria-label="Next sprint">›</span>',']','sp:1',s>=52)}</div>`};
+const bar=(x='')=>`<div class="br">${nav()}<span class="grow"></span>${S.sp===51&&!n()?seg(['Everyone','Mine'],S.who,'who'):''}${S.sp===51?`<div class="row" style="gap:6px">${seg(['Items','Board'],S.mode,'mode')}${kbd('B')}</div>`:''}${x}</div>`;
+const vMenu=()=>btn('sec',n()?'View '+ico('down'):'Group by finish '+ico('down'),'V','menu:view');
+const pace=()=>{const a=TASKS.filter(t=>S.who!=='Mine'||t.p==='SN'),T={n:a.length,done:a.filter(t=>t.s==='x').length,left:sum(a,t=>t.h),all:sum(a,t=>t.h0)};return S.nohours?`<div class="pace"><div><span>Days gone</span><i class="pb"><u style="width:50%"></u></i>${mono('5 of 10')}</div><div><span>Tasks done</span><i class="pb"><u class="g" style="width:${pc(T.done,T.n)}%"></u></i>${mono(`${T.done} of ${T.n}`)}</div></div>`:`<div class="pace"><div><span>Days gone</span><i class="pb"><u style="width:50%"></u></i>${mono('5 of 10')}</div><div><span>Hours done</span><i class="pb"><u class="g" style="width:${pc(T.all-T.left,T.all)}%"></u></i>${mono(`${T.all-T.left} of ${T.all}`)}</div></div>`};
+const vd=(t,s,r='')=>`<div class="vd"><div><h2 class="lead">${t}</h2><p class="sub">${s}</p></div>${r}</div>`;
+const WHY=`The team has ${h(T.left)} left and ${h(T.has)} to do it in. Anna has ${h(P.AL.left)} left and ${h(P.AL.has)} for it. If someone takes ${h(P.AL.left-P.AL.has)} of Anna’s tasks, everything fits.`;
+const people=()=>Object.entries(P).map(([k,p])=>`<div class="pp"><span class="row" style="gap:8px">${av(k)}<b>${p.n}</b></span><span class="load"><i style="width:${Math.min(100,100*p.left/42)}%" class="${p.left>p.has?'ov':''}"></i><u style="left:${100*p.has/42}%"></u></span>${mono(`${p.left} of ${p.has} h`,p.left>p.has?'er':'')}<span class="f2">${p.left>p.has?`${p.left-p.has} h too much`:`${p.has-p.left} h free`}</span></div>`).join('');
+function sprintItems(){
+ const mine=i=>S.who!=='Mine'||i.who.includes('SN'),R=T.risk.filter(mine),O=T.ok.filter(mine),X=T.dn.filter(mine);
+ if(S.nohours){const mv=ITEMS.filter(i=>i.st!=='done'&&i.ts.some(t=>'dr'.includes(t.s)&&t.end<3)),st=ITEMS.filter(i=>i.st!=='done'&&!mv.includes(i));
+  const rr=i=>row('g-sp',i.n,act(i.n,S.open[i.n])+type(i.type),i.t,'#'+i.n,`<span class="w hn">${i.ts.some(t=>t.bl)?whyS(i):i===ALERT?'Nothing moved for 4 days':''}</span><span class="avs hn end">${i.who.slice(0,3).map(av).join('')}</span>${strip(i.ts.map(t=>({...t,h0:1})))}${mono(`${i.done} of ${i.ts.length}`,'num')}<span class="hn"></span>${mono(i===ALERT?'4d ago':'today','num')}`,{e:'item:'+i.n,body:cols(i)});
+  const hd=col('Why','hn')+col('People','hn num')+col('Tasks')+col('')+col('','hn')+col('Moved','num');
+  return bar(vMenu())+vd('One item hasn’t moved for four days','This team doesn’t fill in hours, so MoonVane can’t say what will be done by Friday. It shows what moves and what stands still instead.',pace())+grp('g-sp',`Standing still, ${st.length}`,st.map(rr).join(''),hd)+grp('g-sp',`Moving, ${mv.length}`,mv.map(rr).join(''))+(folded('done')?fold([['done',`${T.dn.length} done`,T.dn.map(i=>i.t).join(', ')]]):grp('g-sp',`Done, ${T.dn.length}`,T.dn.map(sRow).join('')))}
+ const head=S.who==='Mine'?vd('Everything of yours is done by Wednesday',`You have ${h(P.SN.left)} left and ${h(P.SN.has)} to do it in, across ${ITEMS.filter(i=>i.st!=='done'&&i.who.includes('SN')).length} items.`,pace()):vd('Two of ten items won’t be done by Friday',WHY,pace());
+ return bar(vMenu())+head+(R.length?grp('g-sp',`Not by Friday, ${R.length}`,R.map(sRow).join(''),sHead):'')+(O.length?grp('g-sp',`By Friday, ${O.length}`,O.map(sRow).join(''),R.length?'':sHead):'')+(X.length?folded('done')?fold([['done',`${X.length} done`,X.map(i=>i.t).join(', ')]]):grp('g-sp',`Done, ${X.length}`,X.map(sRow).join('')):'')+(S.who==='Mine'?'':`<section class="gr">${heads('','Hours left this week','').replace('gh ','gh" style="display:flex')}<div class="tile share">${people()}</div></section>`)}
+function sprintPrev(){return bar()+vd('Sprint 50 finished nine of eleven items','Two moved on to sprint 51, both waiting for people outside the team. The plan was 214 h and it took 231 h.',`<div class="pace"><div><span>Items done</span><i class="pb"><u class="g" style="width:82%"></u></i>${mono('9 of 11')}</div></div>`)
+ +`<section class="gr">${heads('g-nx','Took longer than planned, '+PREV.length,col('What happened','hn')+col('Who','num hn')+col('Plan','num')+col('Took','num'))}<div class="tile lst">${PREV.map(([ty,no,t,p,a,b,w])=>row('g-nx',no,`<span></span>${type(ty)}`,t,'#'+no,`<span class="w">${w||'As planned'}</span><span class="end hn">${av(p)}</span>${mono(h(a),'num')}${mono(h(b),'num '+(b>a+4?'er':''))}`)).join('')}</div></section>`
+ +`<section class="gr">${heads('','What Claude noticed','').replace('gh ','gh" style="display:flex')}<div class="tile olds" style="gap:8px"><p class="read">Work that touched the ledger took twice the plan both times: #8940 here, and #8902 the sprint before. #9040 in this sprint is ledger work too, and it is one of the two that won’t be done by Friday.</p><p class="f2 row" style="gap:6px">${spark(12)}From the hours and discussions of sprints 49 and 50. Only you see this.</p><div class="row">${btn('sec','Copy the recap','C','copy')}</div></div></section>`}
+function sprintNext(){return bar()+vd('Sprint 52 has two items that aren’t ready','49 h are planned and the team has 354 h. The three that are ready can start on Monday; the other two need criteria or tasks first.',`<div class="pace"><div><span>Planned</span><i class="pb"><u style="width:14%"></u></i>${mono('49 of 354 h')}</div></div>`)
+ +['Not ready, 2','Ready, 3'].map((t,k)=>grp('g-nx',t,NEXT.filter(x=>(x[4]===0)===(k===0)).map(([ty,no,tt,p,hh,w])=>row('g-nx',no,`<span></span>${type(ty)}`,tt,'#'+no,`<span class="w">${w}</span><span class="end hn">${p?av(p):'<span class="f2 w">Nobody</span>'}</span>${mono(hh?h(hh):'','num')}<span class="num">${!hh&&no===9063?`<button class="b q" style="height:22px;padding:0 4px" data-a="ov:split" aria-label="Suggest tasks for #9063">${spark(12)}Tasks</button>`:''}</span>`,{e:'item:'+no})).join(''),k?'':col('Why')+col('Who','num hn')+col('Hours','num')+col(''))).join('')}
+/* the board: every task of the sprint, in columns */
+function board(){
+ const st=STATES[S.tpl],mine=t=>S.who!=='Mine'||t.p==='SN',map=t=>S.tpl==='scrum'&&t.s==='r'?'d':S.tpl==='custom'&&t.s==='r'&&t.n%2?'q':t.s;
+ const c=(s,nm,cls='')=>{const a=TASKS.filter(t=>map(t)===s&&mine(t)),g=ITEMS.map(i=>[i,a.filter(t=>t.item===i)]).filter(x=>x[1].length),x=sum(a,t=>t.h);return `<section class="tile bc2 ${cls}"><div class="ch"><b>${nm}</b>${mono(a.length+(x?', '+h(x):''))}</div><div class="bs scr" data-k="b${s}">${g.map(([i,ts])=>`<div class="bg"><p class="gi ell">${mono('#'+i.n)} ${esc(i.t)}</p>${ts.map(t=>task1(t,{sel:S.bt===t.n,a:'bt:'+t.n})).join('')}</div>`).join('')||'<p class="f2 none">Nothing here</p>'}</div></section>`};
+ const done=u()?c('x',st.at(-1)[1]):`<button type="button" class="tile fold" style="border:0;color:inherit" data-a="sit:doneopen" aria-label="Show done tasks"><b>${st.at(-1)[1]}</b>${mono(T.done)}</button>`;
+ const mid=st.slice(1,-1),t=TASKS.find(x=>x.n===S.bt)||mail;
+ const open=S.sit==='doneopen'&&!u();
+ return `<div class="bw"><div class="pad g16 fill" style="flex:1;min-height:0">${bar(n()?'':btn('sec','Group by item '+ico('down'),'V','menu:view'))}<div class="slim">${lateI}<b>Two of ten items won’t be done by Friday</b><span class="f2 ell">Anna has ${h(P.AL.left)} left and ${h(P.AL.has)} to do it in</span></div>
+ <div class="board" style="grid-template-columns:${u()?`2fr repeat(${mid.length},1fr) 2fr`:open?'1fr 1fr 1fr':mid.length>2||(!mid[1])?`1.2fr ${mid.length>2?'1fr':'1.2fr'} 44px`:'1.25fr 1fr 44px'}">${c(st[0][0],st[0][1])}${u()?mid.map(m=>c(...m)).join(''):`<div class="stack" style="grid-template-rows:${mid.length>2?'1.4fr 1fr 1fr':mid.length>1?'1.7fr 1fr':'1fr'}">${mid.map(m=>c(...m)).join('')}</div>`}${open?c('x',st.at(-1)[1]):done}</div></div>${n()?'':`<aside class="rail" style="width:${u()?520:340}px;gap:14px">${peek(t)}</aside>`}</div>`}
+const TDESC={[mail.n]:'One email when the third try is declined: the order could not be paid, with a link to pay again. Not when the order was cancelled meanwhile.',[stopT.n]:'Take the order’s retry out of the queue when the order is cancelled, also when the worker already holds it.'};
+const peek=t=>`<div class="row">${ring(t.s)}${mono('#'+t.n)}<span class="grow"></span>${btn('q','Open','↵','task:'+t.n)}</div><h2 class="h18">${esc(t.t)}</h2><div class="row f2">${av(t.p)}${P[t.p].n}${t.h?`<span>${h(t.h)} left</span>`:''}${t.end>4?`<span class="er row" style="gap:4px">${lateI}done ${endName(t.end)}</span>`:''}</div><p ${TDESC[t.n]?'':'class="f2"'}>${TDESC[t.n]||'No description.'}</p><div class="row rel">${btn('pri','Start with Claude','S','start:'+t.n,t.s==='x')}${btn('sec','Move','M','menu:move',ro())}${S.menu==='move'&&S.view==='sprint'?moveMenu('right:0;top:32px'):''}</div><section><h3>From #${t.it}</h3>${lk(esc(t.item.t),'item:'+t.it)}${t.item===it?CR.slice(3).map(c=>ln(ring(c[0]),c[1])).join(''):''}</section>${t.item===it&&!S.sent.mail?`<section style="flex:none">${reply({c:1})}</section>`:''}`;
+function sprint(){
+ const w=whole(`sprint ${S.sp}`);if(w)return w;
+ if(S.sit==='empty')return `<div class="scr"><div class="pad" style="display:flex">${bar()}${empty('sprint','Sprint 51 has no items yet.',btn('sec','Show sprint 52',']','sp:1')+btn('sec','Find items to add','/','go:all'))}</div></div>`;
+ if(S.sit==='nosprint')return empty('sprint','Payments doesn’t work in sprints, so there is no sprint to show. All items has everything, newest first.',btn('sec','All items','','go:all'));
+ if(S.sp===51&&S.mode==='Board')return board();
+ const l=`<div class="scr" data-k="sp"><div class="pad">${S.sp===50?sprintPrev():S.sp===52?sprintNext():sprintItems()}</div></div>`;
+ if(!u())return l;
+ return S.sp===51?wide(l,ITEMS.find(i=>i.n===S.sel)||it):wide(l,near(S.sel))}
+/** From about 2000 px the picked item stands beside the list. */
+const near=no=>ITEMS.concat(TASKS).find(i=>i.n===no)||(b=>b?{n:b[1],t:b[2],type:b[0],who1:b[4],st1:b[5],sp1:b[6]}:it)(BACK.concat(NEXT.map(n=>[n[0],n[1],n[2],'',n[3],'New','52']),PREV.map(p=>[p[0],p[1],p[2],'',p[3],'Done','50'])).find(b=>b[1]===no));
+function wide(l,x){const tk=!!x.it;
+ return `<div class="uw"><div class="col1">${l}</div><div class="side"><div class="hd rel">${type(tk?'task':x.type)}<h1>${esc(x.t)}</h1>${mono('#'+x.n)}<span class="grow"></span>${btn('sec',stateOf(x)+' '+ico('down'),'M','menu:state')}${btn('q','Open','↵','item:'+x.n)}${S.menu==='state'?moveMenu('right:16px;top:44px'):''}</div>${tk?itemTask(x):itemBody(x)}</div></div>`}
+
+/* ---- my work ---- */
+const mCells=(w,left,by,ch,c='')=>`<span class="w ${c}">${w}</span><span class="hn">${''}</span>${mono(left?h(left):'','num hn')}<span class="num" style="font-weight:600;font-size:12px">${by}</span>${mono(ch,'num')}`;
+const LOG=`$ npm test -- log-scan
+<b>✗ no log line holds card digits
+  refundWebhook.ts:88  "refund for card 455701…"</b>
+41 passed, 1 failed`;
+const failBody=()=>`<div class="in"><div><p class="read">Claude read the log. The webhook’s error path logs the whole answer from the card provider, and your mask is only on the normal path.</p><pre class="log">${LOG}</pre><div class="row" style="gap:8px;flex-wrap:wrap">${btn('pri','Fix in a session','S','go:fix')}${btn('sec','Open the log ↗','O')}${btn('q','Not now','X','later')}</div></div><div>${secH('Build')}${ln(ring('bad'),'feature/9052-mask-logs','25m')}${ln(ico('pr'),lk('!1468 Refunds: mask card data before anything is logged'))}${secH('Part of')}${lk('#9052 '+esc(bug.t),'item:9052')}</div></div>`;
+const askBody=(id)=>{const t=TH.find(x=>x.id===id);return `<div class="in"><div>${id==='mail'?reply():replyFor(t)}</div><div>${secH('The thread')}${ln(ico('msg'),lk(`All ${t.msgs} messages`,'th:'+id))}${secH('On')}${lk(`#${t.it.n} ${esc(t.it.t)}`,'item:'+t.it.n)}</div></div>`};
+function my(){const l=myList();if(!u()||blind()||S.sit)return l;const m={'n-mail':it,'n-fail':mask,'n-mask':bug,'n-alert':ALERT,'m-stop':stopT,'m-mail':mail,'m-log':logT};return wide(l,m[S.sel]||near({'m-doc':DOCS.n,'m-s0':ST1.n,'m-s1':ST2.n}[S.sel]))}
+function myList(){
+ const w=whole('your work');if(w)return w;
+ const hd=col('Why')+col('','hn')+col('Left','num hn')+col('Done by','num')+col('Moved','num');
+ if(S.sit==='empty')return empty('calm','Nothing in Azure DevOps is yours right now, and nobody waits for you.',btn('sec','See the sprint','','go:sprint'));
+ const R=(id,ty,t,no,c,o)=>row('g-my',id,(o.body&&!u()?act(id,S.open[id]):'<span></span>')+(o.ic||type(ty)),t,no,c,o);
+ const need=[S.sent.mail?'':R('n-mail','story',it.t,'#9012',mCells('Anna asks you about the email','','','2h'),{e:'item:9012',body:askBody('mail')}),
+  S.sent.fix?'':R('n-fail','task',mask.t,'#'+mask.n,mCells('✗ Build failed',mask.h,'','25m','er'),{e:'task:'+mask.n,body:failBody()}),
+  S.sent.mask?'':R('n-mask','bug',bug.t,'#9052',mCells('Sara asks you about cleaning the logs','','','3h'),{e:'item:9052',body:askBody('mask')}),
+  S.sent.alert?'':R('n-alert','story',ALERT.t,'#9055',mCells('Jonas asks you about the 15 minutes','','','1d'),{e:'item:9055',body:askBody('alert')})].filter(Boolean);
+ const first=!S.sent.mail;
+ return `<div class="scr" data-k="my"><div class="pad">${vd(first?'Answer Anna, then write the email':S.sent.fix?'Write the email next':'Fix the build, then write the email',`You have ${h(P.SN.left)} left in this sprint and ${h(P.SN.has)} to do it in, so your own work fits. ${first?'The email can’t start before Anna has an answer.':''}`)}
+ ${need.length?grp('g-my',`Needs you, ${need.length}`,need.join(''),hd,1):''}
+ ${grp('g-my','With Claude, 1',R('m-stop','task',stopT.t,'#'+stopT.n,mCells('Working, 12 min in “Stop retries on cancel”',stopT.h,'Mon','now'),{e:'go:session',ic:spark(14)}),need.length?'':hd)}
+ ${grp('g-my','Next, 2',R('m-mail','task',mail.t,'#'+mail.n,mCells(first?'After your answer to Anna':'Ready to start',mail.h,'Tue','3d'),{e:'task:'+mail.n,body:`<div class="in"><div><p class="read">${TDESC[mail.n]}</p><div class="row">${btn('pri','Start with Claude','S','start:'+mail.n)}${btn('sec','Move','M','menu:move')}</div></div><div>${secH('Part of')}${lk('#9012 '+esc(it.t),'item:9012')}</div></div>`})+R('m-log','task',logT.t,'#'+logT.n,mCells('After the build is fixed',logT.h,'Tue','4d'),{e:'task:'+logT.n}))}
+ ${folded('wait')?'':grp('g-my','Waiting for others, 1',R('m-doc','task',DOCS.t,'#'+DOCS.n,mCells('Support reads your draft','','','4d'),{}))}
+ ${folded('old')?'':grp('g-my','Untouched for over a month, 2',[ST1,ST2].map((x,k)=>R('m-s'+k,'task',x.t,'#'+x.n,mCells(k?'Still in sprint 44':'Still in sprint 46','','',k?'63d':'47d'),{body:`<div class="in"><div><p class="f2">Is this still yours to do? Nothing has happened since ${k?'16 November':'2 December'}.</p><div class="row" style="flex-wrap:wrap">${btn('sec','Move to the backlog…','B','ov:stale')}${btn('sec','Close it…','X','ov:stale')}${btn('q','Keep it','K','tog:m-s'+k)}</div></div></div>`})).join(''))}
+ ${fold([folded('wait')&&['wait','1 waiting for others','Support reads your draft'],folded('old')&&['old','2 untouched for over a month','The oldest for 63 days']].filter(Boolean))}
+ </div></div>`}
+
+/* ---- work item ---- */
+function reply(o={}){if(S.sent.mail)return sentNote('Your answer is on #9012, 1 min ago.','th:mail');
+ return waitTile('Anna L.','2h ago',QA,'orders.ts:18',ANS,'mail','#9012',o)}
+function waitTile(who,ago,q,src,ans,id,to,o={}){const ed=S.edit===id;return `<div class="wt-t"><div class="row">${ring('wait')}<span class="who">${who} asks you</span>${mono(ago)}</div><p class="qu">${q}</p><div class="dr"><p class="f2 row" style="gap:6px">${spark(12)}<span>Claude’s draft${src?`, from ${src}`:''}${o.c?'':'. Only you see it.'}</span></p>${ed?`<textarea class="fld" rows="3" data-f="${id}">${esc(S['d_'+id]||ans)}</textarea><p class="f2" style="font-size:12px">${to} gets exactly this text, as you.</p>`:`<p>${esc(S['d_'+id]||ans)}</p>`}<div class="row" style="gap:8px;margin-top:4px">${btn('pri',S.cond==='offline'?'Post when online':`Post to ${to}`,'⌘ ↵'.replace(' ',''),'post:'+id,ro())}${ed?btn('sec','Done editing','Esc','edit:'):btn('sec','Edit','E','edit:'+id)}${o.c||ed?'':btn('q','Not now','X','later')}</div></div></div>`}
+const ANSW={alert:['Keep 15 minutes, but only when something is due. An empty queue should stay quiet, and at night nothing is due between 01 and 05.','queue.ts:44'],mask:['Wait for my fix. New lines with card digits are still written until !1468 is in, so a clean-up today would have to be done again.','refundWebhook.ts:88']};
+const replyFor=t=>S.sent[t.id]?sentNote(`Your answer is on #${t.it.n}, just now.`,'th:'+t.id):waitTile(P[t.who].n,t.w+' ago',t.q,ANSW[t.id][1],ANSW[t.id][0],t.id,'#'+t.it.n);
+const sentNote=(t,a)=>`<div class="tile" style="padding:12px 16px"><div class="row">${ring('x')}<span>${t}</span><span class="grow"></span>${lk('Show the thread',a)}</div></div>`;
+const rail=(first,secs)=>`<aside class="rail scr" data-k="rail">${first}${secs.join('')}</aside>`;
+const sec=(t,b)=>`<section><h3>${t}</h3>${b}</section>`;
+const full=(l,k,a,s,off)=>`<section>${btn('pri full',l,k,a,off)}<span class="f2">${s}</span></section>`;
+const dl=a=>`<dl class="kv">${a.map(([k,v])=>`<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>`;
+const EP={'Fewer lost orders':8801,'Card data stays safe':8790,'Refunds without support':8770,'Accounting trusts our numbers':8755,'Sell in more countries':8812};
+const lineage=n=>{const e=BACK.find(b=>b[1]===(n||it.n))?.[3];return e?ln(type('epic'),lk(`#${EP[e]} ${e}`)):'<span class="f2">Nothing</span>'};
+const crit=()=>`<div class="tile crit">${CR.map(([s,t,a,b])=>`<div class="cr">${ring(S.sit==='unread'?'t':s,16)}<div><b>${t}</b>${S.sit==='unread'?'':`<p class="f2">${mono(a).replace('class="mono','style="color:var(--fg)" class="mono')} ${b}</p>`}</div>${S.sit==='unread'?'':`<span class="${s==='x'?'ok':'f2'} rs">${s==='x'?'Met':s==='d'?'Under way':'Not started'}</span>`}</div>`).join('')}</div>`;
+const kids=i=>`<div class="tile kids ${n()?'':'two'}">${[...i.ts].sort((a,b)=>'drtx'.indexOf(a.s)-'drtx'.indexOf(b.s)).map(t=>task1(t)).join('')}</div>`;
+const msgs=(a)=>a.map(([p,w,...t])=>`<div class="msg">${av(p)}<div><div class="hd2"><b>${P[p].n}</b>${mono(w)}</div>${t.map(x=>`<p>${x}</p>`).join('')}</div></div>`).join('');
+const OLD=[['JB','Wed 13','Can the number of tries be a setting? Support will ask for it.'],['SN','Wed 13','Yes, it is one now.'],['MR','Fri 15','Texts for the email are in the sheet, all three languages.']];
+const stand=(t,b)=>`<div class="stand"><h3>${t}</h3>${b}</div>`;
+const railStory=()=>rail(full('Start the email with Claude','S','start:'+mail.n,`#${mail.n} in ~/work/shop-api, on this branch`),[sec('Details',dl([['State','Active'],['Assigned','You'],['Sprint','51, ends Friday'],['Left',`${h(it.left)} of ${sum(it.ts,t=>t.h0)} h, done by Tue`]])),sec('Part of',lineage()),sec('Sessions',ln(spark(),lk('Stop retries on cancel','go:session'),'12 min')+ln(ring('x'),lk('Retry worker'),'Thu')),sec('Code',ln(ico('branch'),mono('feature/9012-retry-cards').replace('class="mono','style="color:var(--fg)" class="mono'))+ln(ico('pr'),lk('!1493 Retry declined card payments'))+`<div class="ln" style="padding-left:22px"><span class="f2">1 of 2 approvals</span></div>`+ln(ico('tick'),'Build passed','25m')),sec('Attachments, 2',ln(ico('clip'),lk('decline-codes.xlsx'),'48 KB')+ln(ico('clip'),lk('pending-page-sketch.png'),'310 KB')),sec('History',btn('sec','Show 23 changes','H','sit:history'))]);
+const nf=(l,a,t,x='')=>n()?`<div class="tile nfacts">${btn('pri',l,'S',a)}<span>${t}</span><span class="grow"></span>${x}${btn('q','Details','D','sit:details')}</div>`:'';
+const duo=()=>u()&&S.view==='item';
+function itemBody(x){
+ if(x===bug)return itemBug();if(x!==it)return itemPlain(x);
+ const top={unread:stand('Where it stands',`<h2 class="h21">Four of seven tasks are done, and Anna waits for your answer.</h2><p class="f2 row" style="gap:6px">${spark(12)}Claude hasn’t held the criteria against the code yet. It takes about a minute. ${btn('sec','Check the criteria','C','sit:')}</p>`)}[S.sit]||stand('Where it stands',`<h2 class="h21">${S.sent.mail?'Three of five criteria are met. The email is ready to start.':'Three of five criteria are met. Nobody has started the email, and Anna waits for your answer.'}</h2><p class="f2 row" style="gap:6px">${spark(12)}Claude held the criteria against !1493 and its tests, 25 min ago</p>`);
+ const conflict=S.sit==='conflict'?`<div class="warn"><div class="row">${ring('bad')}<b>Anna changed the description while you wrote</b><span class="grow"></span>${mono('2 min ago')}</div><div class="two3"><div>${secH('Yours, not saved')}<p>…Try the card again for <b>up to three days</b> before we give up, and tell the customer what is happening.</p></div><div>${secH('Anna’s, in Azure DevOps')}<p>…Try the card again <b>at most three times</b> before we give up, and tell the customer what is happening.</p></div></div><div class="row">${btn('pri','Keep Anna’s','↵','sit:')}${btn('sec','Edit both together','I','sit:edit')}${btn('sec','Save mine over it…','','ov:over')}</div></div>`:'';
+ const desc=S.sit==='edit'?`<div class="stand"><h3>Description by Anna L.</h3><textarea class="fld" rows="5" style="max-width:720px;font-size:14.5px" data-f="desc">${DESC}</textarea><div class="row">${btn('pri','Save to #9012','⌘↵','saved')}${btn('sec','Cancel','Esc','sit:')}<span class="f2" style="font-size:12px">Everyone on the item sees it. Azure DevOps keeps the old text in its history.</span></div></div>`:`<div class="stand"><div class="row"><h3>Description by Anna L.</h3>${btn('q','Edit','I','sit:edit',ro())}</div><p class="read">${DESC}</p></div>`;
+ const hist=S.sit==='history'?stand('History, 23 changes',`<div class="tile" style="padding:6px 16px">${HIST.map(([w,p,t,a,b])=>`<div class="hs">${mono(w)}${av(p)}<div><b>${P[p].n}</b> ${t}${a?`<p><s class="f2">${a}</s></p><p>${b}</p>`:''}</div></div>`).join('')}<div class="fr" style="border-bottom:0">${btn('q','Show 14 older changes')}<span class="grow"></span>${btn('q','Close','H','sit:')}</div></div>`):'';
+ return `<div class="ai1"><div class="scr${duo()?' duo':''}" data-k="item" style="flex:1"><div class="pad g20">${nf('Start the email with Claude','start:'+mail.n,`${h(it.left)} left, done by Tue`,`${lk('!1493')}<span class="row" style="gap:6px">${ico('tick')}Build passed</span>`)}${S.sit==='details'?`<div class="tile" style="padding:12px 16px">${dl([['State','Active'],['Assigned','You'],['Sprint','51, ends Friday'],['Part of',lk('#8801 Fewer lost orders')],['Branch','feature/9012-retry-cards'],['Attachments',lk('decline-codes.xlsx')+', '+lk('pending-page-sketch.png')]])}</div>`:''}${hist}${conflict}${top}${desc}${stand('Acceptance criteria',crit())}${duo()?'</div><div class="pad g20">':''}<div class="stand">${reply()}</div>${stand('Tasks, '+it.done+' of '+it.ts.length+' done',kids(it))}${stand('Discussion, 4',`<div class="tile" style="padding:4px 16px">${msgs(OLD)}<div class="msg"><textarea class="fld" rows="1" placeholder="Write to the team, @ to name someone" data-f="new"></textarea>${kbd('R')}</div></div>`)}</div></div>${n()?'':railStory()}</div>`}
+function itemBug(){const fixed=S.sent.fix;return `<div class="ai1"><div class="scr${duo()?' duo':''}" data-k="item" style="flex:1"><div class="pad g20">${nf('Fix the build in a session','go:fix','7 h left, done by Wed')}${stand('Where it stands',`<h2 class="h21">Card digits still reach the log on the error path. Your build failed on it, and Sara waits for your answer.</h2><p class="f2 row" style="gap:6px">${spark(12)}From the build’s log, 25 min ago</p>`)}
+ ${stand('How to see it',`<ol style="list-style:decimal;padding-left:20px" class="read"><li>Refund an order that was paid by card.</li><li>Let the card provider answer with an error.</li><li>Look for the refund in the webhook’s log.</li></ol>`)}
+ <div class="two3"><div>${secH('What happens')}<p>The log line starts with the card’s first six digits.</p></div><div>${secH('What should happen')}<p>No part of a card number is ever in a log.</p></div></div>
+ ${stand('The build',`<div class="tile" style="padding:14px 16px;display:flex;flex-direction:column;gap:10px"><div class="row">${ring('bad')}<b>feature/9052-mask-logs failed</b>${mono('25m')}</div><p>The webhook’s error path logs the whole answer from the card provider. Your mask is only on the normal path.</p><pre class="log">${LOG}</pre><div class="row">${btn('pri','Fix in a session','S','go:fix')}${btn('sec','Open the log ↗','O')}</div></div>`)}
+ ${duo()?'</div><div class="pad g20">':''}<div class="stand">${replyFor(TH[2])}</div>${stand('Tasks, 1 of 4 done',kids(bug))}</div></div>${n()?'':rail(full('Fix the build in a session','S','go:fix','In “Mask card data in logs”, on this branch'),[sec('Details',dl([['State','Active'],['Assigned','You'],['Severity','2, high'],['Found in','shop-api 4.18'],['Sprint','51, ends Friday'],['Left','7 h, done by Wed']])),sec('Part of',ln(type('epic'),lk('#8790 Card data stays safe'))),sec('Code',ln(ico('pr'),lk('!1468 Refunds: mask card data before anything is logged'))+ln(ring('bad'),'Build failed','25m'))])}</div>`}
+const TEXT={9040:['Finance still opens the old payout report on the first of every month. Move it to the ledger’s figures, so there is one source and the old tables can go.','AL'],9047:['The receipt shows one VAT sum. Some countries want it per line, with the rate.','MR'],9031:['Let a customer save a card at checkout and pay with it next time. We keep the provider’s token, never the number.','JB'],9055:['When the retry queue stops, nobody notices until support calls. Wake the person on call after 15 minutes without progress.','JB']};
+/** An item with little in it: what isn't there is said once, with what fills it. */
+function itemPlain(x){const thin=!x.ts;return `<div class="ai1"><div class="scr" data-k="item" style="flex:1"><div class="pad g20">${stand('Where it stands',`<h2 class="h21">${x.n===9061?'This item is only a title so far.':thin?esc(x.t)+'.':late(x)?`This won’t be done by Friday: ${whyS(x).replace(/^A/,'A')}.`:`${x.done} of ${x.ts.length} tasks are done.`}</h2>${x.n===9040?`<p class="sub">You have ${P.SN.has-P.SN.left} h free this week. If you take the CSV export and telling finance, ${h(P.AL.left-P.AL.has)} in all, it is done by Friday.</p><div class="row">${btn('sec','Take the two tasks…','A','ov:two')}</div>`:''}${thin&&x.n!==9061?'<p class="sub">The mockup has no more made-up text for this one. In the app its description, criteria, tasks and discussion are here.</p>':''}${x.n===9061||x===THIN?'<p class="sub">No description, no acceptance criteria, no tasks and nobody on it. Claude can write a first version from the code and the title, and you decide what goes in.</p>':''}`)}
+ ${thin&&x.n!==9061?'':thin?`<div class="row">${btn('pri','Draft it with Claude','S','ov:draft')}${btn('sec','Write it myself','I','')}</div>${stand('Discussion, 1',`<div class="tile" style="padding:4px 16px">${msgs([['ED','Yesterday','Two merchants wrote about this last week. It takes 20 seconds for the largest one.']])}<div class="msg"><textarea class="fld" rows="1" placeholder="Write to the team, @ to name someone" data-f="new"></textarea>${kbd('R')}</div></div>`)}`:`${stand(TEXT[x.n]?'Description by '+P[TEXT[x.n][1]].n:'Description',TEXT[x.n]?`<p class="read">${TEXT[x.n][0]}</p>`:'<p class="f2">Nobody has written one.</p>')}${x===ALERT?`<div class="stand">${replyFor(TH[1])}</div>`:''}${stand(`Tasks, ${x.done} of ${x.ts.length} done`,kids(x))}${x.n===9040?stand('Discussion, 34',`<div class="tile" style="padding:4px 16px">${msgs(LONG.slice(-2))}<div class="fr" style="border-bottom:0">${btn('q','Open the whole thread','','th:ledger')}</div></div>`):''}`}</div></div>${n()?'':rail(thin&&stateOf(x)!=='Done'&&!x.who1?full('Take it','A','ov:take','Assigns it to you'):full('Start with Claude','S','start:'+x.n,'In ~/work/shop-api'),[sec('Details',dl(thin?[['State',stateOf(x)],['Assigned',x.who1?P[x.who1].n:'Nobody'],['Sprint',x.sp1||'Not in one']]:[['State',x.st==='done'?'Done':'Active'],['Assigned',P[x.own].n],['Sprint','51, ends Friday'],...(x.left?[['Left',h(x.left)+', done by '+endName(x.end)]]:[])])),sec('Part of',lineage(x.n))])}</div>`}
+function itemTask(t){return `<div class="ai1"><div class="scr" data-k="item" style="flex:1"><div class="pad g20">${nf('Start with Claude','start:'+t.n,h(t.h)+' left')}${stand('Description by '+(t.p==='SN'?'you':P[t.p].n),`<p class="read">${TDESC[t.n]||'No description. The item it belongs to says what it is for.'}</p>`)}
+ ${stand('What it has to make true',`<div class="tile crit">${(t.item===it?CR.slice(t===mail?4:3,t===mail?5:4):[['t','See the item','','']]).map(c=>`<div class="cr">${ring(c[0],16)}<div><b>${c[1]}</b><p class="f2">From #${t.it}</p></div></div>`).join('')}</div>`)}
+ ${t.item===it?`<div class="stand">${reply()}</div>`:''}${stand('Beside it in #'+t.it,`<div class="tile kids ${n()?'':'two'}">${t.item.ts.filter(x=>x!==t).map(x=>task1(x)).join('')}</div>`)}</div></div>${n()?'':rail(full('Start with Claude','S','start:'+t.n,'In ~/work/shop-api, on feature/9012-retry-cards',t.s==='x'),[sec('Details',dl([['State',{t:'To do',d:'Doing',r:'In review',x:'Done'}[t.s]],['Assigned',P[t.p].n],['Left',`${h(t.h)} of ${h(t.h0)}`],...(t.h?[['Done by',endName(t.end)]]:[])])),sec('Part of',ln(type(t.item.type),lk(`#${t.it} ${esc(t.item.t)}`,'item:'+t.it))),sec('Sessions',t===stopT?ln(spark(),lk('Stop retries on cancel','go:session'),'12 min'):'<span class="f2">None yet</span>')])}</div>`}
+const stateOf=x=>x.it?{t:'To do',d:'Doing',r:'In review',x:'Done'}[x.s]:x.st1||(x===THIN?'New':x.st==='done'?'Done':'Active');
+const THIN={n:9061,t:BACK[2][2],type:'story'};
+function itemView(){const x=S.item===9061?THIN:near(S.item),tk=!!x.it,w=whole('#'+x.n);
+ const st=stateOf(x);
+ return {crumb:`DevOps / <b>#${x.n} ${esc(x.t)}</b>`,foot:[['S','start with Claude'],['R','reply'],['M','move'],...(x===it||x===bug?[['E','edit the draft'],['I','edit the text'],['H','history']]:[]),['Esc','back']].slice(0,n()?4:9),status:`#${x.n}${x===it&&!S.sent.mail?', 1 thread waits for you':''}`,main:`<div class="hd rel">${btn('q',{my:'My work',threads:'Threads',all:'All items'}[S.from]||(tk?'#'+x.it:'Sprint 51'),'Esc','back')}${type(tk?'task':x.type)}<h1>${esc(x.t)}</h1>${mono('#'+x.n)}<span class="grow"></span>${btn('sec',st+' '+ico('down'),n()?'':'M','menu:state',ro())}${n()?'':btn('sec','Open in Azure DevOps ↗')}${S.menu==='state'?moveMenu('right:16px;top:44px'):''}</div>${cond()}<div class="mn">${w||(tk?itemTask(x):itemBody(x))}</div>`}}
+
+/* ---- threads ---- */
+const LONG=[['AL','Fri 15 14:20','The rounding differs from the old report by one öre on about forty payouts. Finance won’t accept a report that doesn’t match the bank.'],['JB','Fri 15 14:52','The old report rounds each line, the ledger rounds the payout. We could keep the ledger’s way and show the difference on a line of its own.'],['AL','Fri 15 15:10','I asked finance. They want the bank’s figure at the bottom, and they are fine with a line that says “rounding”.'],['SN','Mon 18 08:55','Can two of these tasks move to Jonas so the report makes Friday?']];
+function threads(){
+ const w=whole('the discussions');if(w)return w;
+ if(S.sit==='empty')return empty('calm','No discussion mentions you, and none is on your items.',btn('sec','See the sprint','','go:sprint'));
+ const hrs=t=>parseInt(t.w)*(t.w.endsWith('d')?24:1),groups=[['Waits for you',TH.filter(t=>t.g===0&&!S.sent[t.id]).sort((a,b)=>hrs(a)-hrs(b))],['You wait for others',TH.filter(t=>t.g===1)],['Quiet',TH.filter(t=>t.g===2||S.sent[t.id])]];
+ const t=TH.find(x=>x.id===S.th)||TH[0],no=t.pr||'#'+t.it.n;
+ const list=`<nav class="thl scr" data-k="thl" aria-label="Threads"><div class="row" style="padding:4px 12px;gap:8px">${seg(['All','Items','Pull requests'],'All','x')}</div>${groups.map(([g,a],k)=>a.length&&k===2&&folded('quiet')&&!a.some(x=>x.id===t.id)?`<div class="li fold1" data-a="tog:f-quiet">${act('f-quiet',0)}<b>${a.length} quiet</b><span class="ell">Nobody waits for anybody</span></div>`:a.length?`<h3>${k===0?ring('wait'):''}${g}, ${a.length}</h3>${a.map(x=>`<div class="li${x.id===t.id?' sel':''}" data-row="${x.id}" data-a="th:${x.id}">${av(x.who)}<span style="flex:1"><span class="r1"><b>${esc(x.it.t)}</b>${mono(S.sent[x.id]?'now':x.w)}</span><span class="q2">${S.sent[x.id]?'You answered.':esc(x.q)}</span><span class="mono">${x.pr||'#'+x.it.n}, ${x.msgs+(S.sent[x.id]?1:0)} messages</span></span></div>`).join('')}`:'').join('')}</nav>`;
+ const body=t.id==='mail'?msgs(OLD)+(S.sent.mail?msgs([['AL','2h ago',QA],['SN','just now',esc(S.d_mail||ANS)]]):''):t.id==='ledger'?`<div class="fr">${btn('q',S.more?'Hide the 30 earlier messages':'Show 30 earlier messages','P','more')}<span class="grow"></span><span>since 4 Jan</span></div><div class="tile" style="padding:14px 16px;margin:12px 0;display:flex;flex-direction:column;gap:8px"><p class="f2 row" style="gap:6px">${spark(12)}The 30 earlier messages in short. Only you see it.</p><p class="read">Agreed: the new report uses the ledger’s dates, and finance keeps the old one for a year. Dropped: a PDF version. Still open: who tells the auditors, asked by Anna on 12 Jan and never answered.</p></div>${msgs(LONG)}`:S.sent[t.id]?msgs([[t.who,t.w+' ago',t.q],['SN','just now',esc(S['d_'+t.id]||ANSW[t.id][0])]]):t.g===0?'':msgs([[t.who,t.w+' ago',esc(t.q.replace('You: ',''))]]);
+ const ans=t.g===0&&!S.sent[t.id]?`<div style="margin-top:8px">${t.id==='mail'?reply():replyFor(t)}</div>`:`<div class="msg"><textarea class="fld" rows="2" placeholder="${S.sent[t.id]?'Write more':'Write to the team, @ to name someone'}" data-f="new" ${ro()?'disabled':''}></textarea></div><div class="row">${btn('sec',spark(12)+'Draft with Claude','D','')}<span class="grow"></span>${btn('pri',`Post to ${no}`,'⌘↵','',1)}</div>`;
+ return `${list}<div class="scr" data-k="thr" style="flex:1"><div class="pad g16"><div class="row"><div style="flex:1"><h2 class="h18">${esc(t.it.t)}</h2><p class="f2">${no}${t.why?`, ${P[t.who].n} ${t.why.replace(/ (Anna|Mikael)$/,'')}`.replace(/, (Anna L\.|Mikael R\.) you asked/,', you asked $1'):''}</p></div>${btn('sec','Open the '+(t.pr?'pull request':'item'),'↵',t.pr?'':'item:'+t.it.n)}</div><div class="thr">${body}${ans}</div></div></div>`}
+
+/* ---- all items ---- */
+function all(){const l=allList();return !u()||blind()?l:wide(l,S.sel===9061?THIN:near(S.sel))}
+function allList(){const w=whole('the backlog');if(w)return w;
+ const q=S.q.toLowerCase(),a=BACK.filter(b=>!q?b[5]!=='Done':(b[2]+' #'+b[1]).toLowerCase().includes(q));
+ return `<div class="scr" data-k="all"><div class="pad"><div class="br"><label class="fld fnd" style="width:${n()?260:360}px">${ico('find')}<input data-f="q" value="${esc(S.q)}" placeholder="Find by words or number" aria-label="Find items" style="border:0;background:none;color:inherit;font:inherit;flex:1;margin:0 8px;outline:none">${kbd('/')}</label><span class="grow"></span>${btn('sec',(n()?'View ':'Newest first, open items ')+ico('down'),'V','menu:view')}</div>
+ ${vd(q?`${a.length?a.length:'No'} item${a.length===1?'':'s'} with “${esc(S.q)}”`:'214 open items, 31 of them older than a year',q?'In title and number, open and done.':'Three new ones came in since Friday. #9061 has nobody and no description.')}
+ ${a.length?grp('g-al',q?'Found':'Newest first',a.map(([ty,no,t,ep,p,st,sp,ch])=>row('g-al',no,type(ty),t,'#'+no,`<span class="w hn ell">${ep||'No epic'}</span><span class="row w" style="gap:6px">${p?av(p)+P[p].n:'Nobody'}</span><span class="w">${st}</span>${mono(sp?(n()?sp:'Sprint '+sp):'','num hn')}${mono(ch,'num')}`,{e:'item:'+no})).join(''),col('Part of','hn')+col('Who')+col('State')+col('Sprint','num hn')+col('Moved','num')):empty('calm','Nothing matches. Older items that are closed are searched in Azure DevOps.',btn('sec','Search there ↗')+btn('sec','Clear','Esc','clear'))}
+ ${q?'':`<p class="f2" style="text-align:center;font-size:12px">Showing 20 of 214. More are read as you scroll.</p>`}</div></div>`}
+
+/* ---- start, follow through ---- */
+function start(){const t=TASKS.find(x=>x.n===S.start)||ITEMS.find(x=>x.n===S.start),I=t&&(t.item||t),nine=I===it,br=nine?'feature/9012-retry-cards':t?`feature/${I.n}-${I.t.toLowerCase().split(' ').slice(0,3).join('-')}`:'main';
+ const star=[[48,104,3],[104,52,3.5],[164,92,3],[224,44,4],[290,112,3.5],[352,72,5]];
+ const g=(i,a,b,x)=>`<div class="g1">${i}<b>${a}</b><span class="f2">${b}</span>${x||btn('q ic','<span aria-label="Leave out">×</span>','','')}</div>`;
+ const nofolder=S.sit==='nofolder';
+ return {on:'new',mode:'INSERT',crumb:'<b>New session</b>',status:t?`from #${t.n}`:'3 sessions',main:`<div class="sky"><div class="in1"><svg class="pc" viewBox="0 0 700 480" aria-hidden="true"><circle cx="548" cy="138" r="125" fill="var(--hill-1)"/>${Array.from({length:24},(_,i)=>`<path d="M548 13V${i%6?8:1}" stroke="var(--line-control)" stroke-width="1.5" transform="rotate(${i*15} 548 138)"/>`).join('')}<g transform="translate(422.5 13) scale(2.5)"><path d="${G.C}" fill="var(--accent)"/><path d="${G.V}" fill="var(--spark-moon)"/><circle cx="53" cy="47" r="4.5" fill="var(--accent)"/></g><path d="M${star.map(s=>s[0]+' '+s[1]).join('L')}" fill="none" stroke="var(--line-control)"/>${star.map((s,k)=>`<circle cx="${s[0]}" cy="${s[1]}" r="${s[2]}" fill="var(--${k===5?'accent':'fg'})"/>`).join('')}<circle cx="352" cy="72" r="11.5" fill="none" stroke="var(--accent)" stroke-width="1.5"/></svg>
+ <h2>${t===mail?'Write the email in shop-api?':t?`Start #${t.n} in shop-api?`:'What’s next in shop-api?'}</h2><p class="pth">~/work/shop-api on ${br}</p>
+ <div class="cx f"><p class="msgt">${t?`Do #${t.n}, ${esc(t.t)}. ${TDESC[t.n]||''} Add a test for it.`:'<span class="f2">Message Claude</span>'}</p><div class="row" style="gap:8px;flex-wrap:wrap">${nofolder?btn('sec foc',ico('folder')+'Choose a folder','⌘O'):btn('sec',ico('folder')+'shop-api','⌘O')}${btn('sec','Default mode '+ico('down'))}${btn('sec','Opus 5.5, high '+ico('down'))}<span class="grow"></span>${btn('sec','Run as phases')}${btn('pri','Send','↵','go:session',nofolder)}</div></div>
+ ${nofolder?`<p style="margin-top:12px">No folder on this computer has shop-api’s code yet. Pick where it is, and MoonVane remembers it for Payments.</p>`:''}
+ ${t?`<div class="gets">${t.item?g(ring(t.s),'The task',`#${t.n} and its description`):''}${g(type(I.type),t.item?'Its item':'The item',`#${I.n}: description and acceptance criteria`)}${nine?g(ico('msg'),'Discussion',S.sent.mail?'Anna’s question and your answer':'Anna’s question, not answered yet'):''}${g(ico('branch'),'Branch',nine?br+', 6 commits':br+', new from main',nine?'<span class="f2">as it is</span>':btn('q','Rename','',''))}${nine?g(ico('pr'),'Pull request','!1493, so new commits join it','<span class="f2">as it is</span>'):''}</div><p style="margin-top:12px;font-size:12px">Claude reads these. It can’t change anything in Azure DevOps. ${nine&&!S.sent.mail?'It will use your draft answer to Anna, which isn’t posted.':''}</p>`:''}</div>
+ <svg class="gnd" viewBox="0 0 700 134" preserveAspectRatio="none" aria-hidden="true"><path fill="var(--hill-1)" d="M0 22Q87.5-22 175 22T350 22T525 22T700 22V134H0Z"/><path fill="var(--hill-2)" d="M0 66Q87.5 98 175 66T350 66T525 66T700 66V134H0Z"/><path fill="var(--surface-raised)" d="M0 108Q87.5 90 175 108T350 108T525 108T700 108V134H0Z"/></svg></div>`}}
+const CK=(id,l,r)=>`<div class="c1x"><button type="button" class="ck" role="checkbox" aria-checked="${!S.off[id]}" aria-label="Send this" data-a="ck:${id}">${S.off[id]?'':'✓'}</button><span>${l}</span>${r||''}</div>`;
+function session(){const k=S.sit,on=['pr','merged'].filter(x=>x===k)[0];
+ const f=k==='fix',cnt=['a','b','c'].slice(0,k==='merged'?3:2).filter(x=>!S.off[x]).length;
+ const box=k==='pr'?CK('a',`Link ${lk('!1493')} to ${lk('#9012','item:9012')}`,mono('link'))+CK('b',`Move ${lk('#'+stopT.n,'task:'+stopT.n)} ${esc(stopT.t)}`,'<span>Doing <span class="f2">to</span> <b>In review</b></span>'):CK('a',`Move ${lk('#'+stopT.n,'task:'+stopT.n)} ${esc(stopT.t)}`,'<span>In review <span class="f2">to</span> <b>Done</b></span>')+CK('b',`Remaining work on #${stopT.n}`,'<span>2 h <span class="f2">to</span> <b>0 h</b></span>')+CK('c',`Move ${lk('#'+setT.n,'task:'+setT.n)} ${esc(setT.t)}, Jonas’s`,'<span>In review <span class="f2">to</span> <b>Done</b></span>');
+ const done=S.sent[k];
+ return {on:'ses',crumb:`~/work/shop-api / <b>${f?'Mask card data in logs':'Stop retries on cancel'}</b>`,status:f?'Working, 8s':done?'Idle':'Waiting on you, DevOps',main:`<div class="hd">${type('task')}${lk(`#${f?mask.n:stopT.n} ${esc(f?mask.t:stopT.t)}`,'task:'+(f?mask.n:stopT.n))}<span class="grow"></span>${btn('sec','Hand off','⇧⌘H')}</div><div class="ct"><div class="lg"><div class="me1">${f?'The build on feature/9052-mask-logs failed. Fix the cause Claude found, and run the test that failed.':'Do #'+stopT.n+'. Also when the worker already holds the retry.'}${f?`<p class="f2" style="font-weight:400;font-size:12px;margin-top:12px">With the build’s log and #9052</p>`:''}</div><div>${f?`<div class="row">${spark(16)}<b style="font-size:18.5px">Reading refundWebhook.ts</b></div><div class="rcp" style="margin-top:14px"><div>Read 2 files</div><div><span>refundWebhook.ts</span><span>88 to 104</span></div><div><span>log-scan.test.ts</span></div></div>`:`<h2 class="lead" style="max-width:680px;margin-bottom:12px">${k==='merged'?'The pull request is in, and the branch is gone.':'A cancelled order leaves the retry queue at once.'}</h2><div class="rcp"><div><span>Changed 3 files</span><span class="mono"><span class="ok">+64</span> <span class="er">-9</span></span></div><div><span>queue.ts</span><span class="ok">+21</span></div><div><span>chargeWorker.ts</span><span class="ok">+12</span></div><div><span>cancel.test.ts</span><span class="ok">+31</span></div></div><div class="rcp"><div>Ran 2 commands</div><div><span>✓ npm test</span><span class="ok">218 passed</span></div><div><span>✓ git push</span><span>!1493</span></div></div>`}</div></div>
+ ${f?'':done?`<div class="wb" style="background:var(--surface-raised);border-top:1px solid var(--line)"><div class="row">${ring('x')}<span>Sent ${cnt} change${cnt===1?'':'s'} to Azure DevOps.</span></div></div>`:`<div class="wb"><div class="row" style="font-size:12px">${ring('wait')}<b>Azure DevOps</b><span class="grow"></span>${mono('now')}</div><h2>${k==='merged'?'!1493 is merged. Close its tasks?':'!1493 is ready. Link it and move the task?'}</h2><div class="bx">${box}</div><div class="row" style="gap:8px"><span class="f2" style="font-size:12px">${k==='merged'?'#9012 stays Active, since the email isn’t done.':'This is everything that is sent, as you.'}</span><span class="grow"></span>${btn('q','Not now','Esc','sent:'+k+':0')}${btn('pri',cnt?`Send ${cnt} change${cnt===1?'':'s'}`:'Send','⌘↵','sent:'+k,!cnt)}</div></div>`}
+ <div class="mb"><div class="cx"><span class="f2">Message Claude</span>${kbd('⌘L')}</div></div></div>`}}
+
+/* ---- needs you (as the view looks today) ---- */
+function needs(){const o=(S.sel&&String(S.sel).startsWith('y'))?S.sel:'y1';
+ const card=(id,cap,t,body,meta,k)=>S.sent[k]?'':o===id?`<div class="nc on">${`<div class="row">${ring('wait')}<span class="cap">${cap}</span><span class="grow"></span>${mono(meta)}</div>`}${body}</div>`:`<div class="nc" data-a="sel:${id}" data-row="${id}"><div class="row">${ring('wait')}<span class="cap">${cap.split(' · ')[0]}</span><span class="ell" style="flex:1">${t}</span>${mono(meta)}</div></div>`;
+ return {on:'needs',crumb:'all projects / <b>Needs you</b>',status:`${waits()} from Azure DevOps`,main:`<div class="mn"><div class="scr"><div class="ny" style="padding-inline:16px"><div class="row" style="align-items:baseline;margin-bottom:8px"><h2 class="h21">Needs you</h2>${mono('least sure first, then oldest')}</div><div class="chips" style="margin-bottom:4px"><span class="on">All ${waits()}</span><span>Questions 0</span><span>Approvals 0</span><span>Screens 0</span><span>DevOps ${waits()}</span></div>
+ ${card('y1','Mention · #9012','Anna asks about the email’s language',`<p class="f2">${esc(it.t)}</p><h2 style="font-size:16.5px;line-height:1.25;font-weight:600">${QA}</h2>${S.edit==='mail'?`<textarea class="fld" rows="3" data-f="mail">${esc(S.d_mail||ANS)}</textarea>`:`<div class="nd"><p class="f2 row" style="gap:6px;font-size:12px">${spark(12)}Claude’s draft, from orders.ts:18</p>${esc(S.d_mail||ANS)}</div>`}<div class="row" style="gap:8px">${btn('q','Open the item','↵','item:9012')}<span class="grow"></span>${btn('sec','Skip','S','sel:y2')}${btn('sec','Edit','E','edit:mail')}${btn('pri','Post to #9012','⌘↵','post:mail')}</div>`,'2h','mail')}
+ ${card('y2','Build · feature/9052-mask-logs','A test found card digits in the log',`<h2 style="font-size:16.5px;line-height:1.25;font-weight:600">The build failed: a test found card digits in the log</h2><p>The webhook’s error path logs the whole answer from the card provider. Your mask is only on the normal path.</p><pre class="log">${LOG}</pre><div class="row" style="gap:8px">${btn('q','Open the log ↗','O')}<span class="grow"></span>${btn('sec','Skip','S','sel:y4')}${btn('pri','Fix in a session','⌘↵','go:fix')}</div>`,'25m','fix')}
+ ${card('y4','Mention · #9052','Sara asks when the logs can be cleaned',`<p class="f2">${esc(bug.t)}</p><h2 style="font-size:16.5px;line-height:1.25;font-weight:600">${TH[2].q}</h2><div class="nd"><p class="f2 row" style="gap:6px;font-size:12px">${spark(12)}Claude’s draft, from refundWebhook.ts:88</p>${ANSW.mask[0]}</div><div class="row" style="gap:8px">${btn('q','Open the item','↵','item:9052')}<span class="grow"></span>${btn('sec','Edit','E','')}${btn('pri','Post to #9052','⌘↵','post:mask')}</div>`,'3h','mask')}
+ ${card('y3','Mention · #9055','Jonas asks if 15 minutes is right',`<p class="f2">${ALERT.t}</p><h2 style="font-size:16.5px;line-height:1.25;font-weight:600">${TH[1].q}</h2><div class="nd"><p class="f2 row" style="gap:6px;font-size:12px">${spark(12)}Claude’s draft, from queue.ts:44</p>${ANSW.alert[0]}</div><div class="row" style="gap:8px">${btn('q','Open the item','↵','item:9055')}<span class="grow"></span>${btn('sec','Edit','E','')}${btn('pri','Post to #9055','⌘↵','post:alert')}</div>`,'1d','alert')}
+ ${waits()?'':empty('calm','Nothing needs you.')}
+ <p class="f2" style="font-size:12px;margin-top:8px">Review requests stay in Pull requests, which counts them there.</p></div></div></div>`}}
+
+/* ---- connect ---- */
+const PERM=[['See my work, sprints and items','Work Items (Read)',1],['Reply, move and edit','Work Items (Read & write)',S=>S.cond!=='readonly'],['See teams and their sprints','Project and Team (Read)',1],['Builds and their logs','Build (Read)',1],['Pull requests','Code (Read & write)',1],['Names and pictures','Identity (Read)',1]];
+function connect(){const first=S.sit==='first',team=S.sit==='team';
+ const r=(a,b,c)=>`<div class="srw"><div><b>${a}</b><p>${b}</p></div>${c}</div>`;
+ return `<header class="tb"><span class="tl"><i></i><i></i><i></i></span><b style="position:absolute;left:0;right:0;text-align:center">Settings</b></header><div class="set"><nav>${['General','Appearance','Sessions','Needs you & alerts','Permissions','Projects','Keyboard','Accounts','Advanced'].map(x=>`<span class="${x==='Accounts'?'on':''}">${x}</span>`).join('')}</nav><main><h2 class="h21">Accounts</h2>
+ <h3>Azure DevOps</h3>
+ ${first?`<div class="srs">${r('Not signed in','DevOps shows your sprint, work items and discussions once you sign in. Nothing is written there without you.','')}<div class="srw"><div><b>Personal access token</b><p>Your system’s keychain encrypts it.</p></div><input class="fld" style="width:220px" placeholder="Paste a token" aria-label="Token">${btn('pri','Sign in','','sit:team')}</div>${r('Azure CLI','Uses the account from az login, with the rights you have.',btn('sec','Use the Azure CLI','','sit:team'))}</div>`
+ :S.cond==='expired'?`<div class="srs">${r('Can’t sign in with a personal access token','<span class="er">Azure DevOps says the token ran out on 17 January.</span> Make a new one with the rights below.',btn('sec','Sign out')+btn('pri','Replace token','','cond:'))}</div>`
+ :`<div class="srs">${r('Snuffish','Signed in with a personal access token, until 17 April',btn('sec','Sign out','','sit:first'))}${r('Your team',team?'Pick the team whose sprint you follow. You can switch in DevOps at any time.':'shop / Payments',team?'':btn('sec','Change','','sit:team'))}</div>`}
+ ${team?`<div class="srs">${[['shop / Payments','You are in it. Sprint 51, 6 people',1],['shop / Checkout','You are in it. Sprint 51, 5 people'],['shop / Platform','Works without sprints']].map(([a,b,c])=>r(a,b,btn(c?'pri':'sec','Follow',c?'↵':'','sit:'))).join('')}</div>`:''}
+ <h3>What the token needs</h3><div class="srs" style="padding:4px 0">${PERM.map(([a,b,c])=>{const ok=first?null:S.cond==='expired'?null:typeof c==='function'?c(S):!!c;return `<div class="prm"><b>${a}</b>${mono(b)}<span class="${ok===null?'f2':ok?'ok':'er'}">${ok===null?'Needed':ok?'✓ Has it':'✗ Missing'}</span></div>`}).join('')}<div class="prm" style="grid-template-columns:1fr auto"><span class="f2">Without a right, that part is off and says so. The rest works.</span>${btn('sec','Make a token ↗')}</div></div>
+ <h3>What MoonVane may do</h3><div class="srs">${r('Move tasks when a pull request opens or is merged','Ask shows exactly what is sent, each time.',seg(['Ask me','Never'],'Ask me','x'))}${r('Claude reads discussions and build logs','For drafts, causes and the criteria. It never writes to Azure DevOps.',seg(['On','Off'],'On','x'))}</div></main></div>`}
+
+/* ---- overlays ---- */
+const dlg=(t,b,f)=>`<div class="ov-s" data-a="ov:"><div class="dlg" role="dialog" aria-label="${t}" data-a="none"><div class="dh1">${t}<span class="grow"></span>${btn('q','Close','Esc','ov:')}</div><div class="bdy">${b}</div>${f?`<div class="ft">${f}</div>`:''}</div></div>`;
+const chg=a=>`<dl class="chg">${a.map(([k,v])=>`<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>`;
+const sendF=(l,k)=>`<span class="f2">This is everything that is sent, as you.</span><span class="grow"></span>${btn('sec','Cancel','','ov:')}${btn('pri',l,'⌘↵','send:'+k)}`;
+function overlay(){
+ if(S.menu==='team'||S.menu==='sprint'||S.menu==='view')return menus();
+ const o=S.ov;if(!o)return '';
+ if(o==='palette'){const q=S.pq??'#90';const hit=q.replace('#','');const a=[it,bug,ITEMS[1],ITEMS[2],ALERT].filter(i=>String(i.n).startsWith(hit));const t=TASKS.filter(t=>String(t.n).startsWith(hit)).slice(0,3);
+  return `<div class="ov-s" data-a="ov:"><div class="dlg pal" data-a="none" role="dialog" aria-label="Search"><div class="pq">${ico('find')}<input data-f="pq" value="${esc(q)}" aria-label="Search" style="flex:1;border:0;background:none;color:inherit;font:inherit;outline:none"><span class="f2" style="font-size:11px"># items</span>${kbd('⌘K')}</div><div class="scr" style="padding-bottom:6px">${a.length?`<h3>Items</h3>${a.map((i,k)=>`<div class="pi${k?'':' on'}" data-a="item:${i.n}">${type(i.type)}<span class="mono"><span>#</span><span class="hit">${hit}</span>${String(i.n).slice(hit.length)}</span><span class="tx ell">${esc(i.t)}</span><span class="f2 mono">${i===it?'You, active':P[i.own].n+', active'}</span></div>`).join('')}`:''}${t.length?`<h3>Tasks</h3>${t.map(x=>`<div class="pi" data-a="task:${x.n}">${ring(x.s)}<span class="mono">#<span class="hit">${hit}</span>${String(x.n).slice(hit.length)}</span><span class="tx ell">${esc(x.t)}</span></div>`).join('')}`:''}${!a.length&&!t.length?`<p class="f2" style="padding:16px">Nothing read so far has that number. ↵ asks Azure DevOps for ${esc(q)}.</p>`:''}</div><div class="fo"><span>${kbd('↵')}open</span><span>${kbd('⌘↵')}start with Claude</span><span>! pull requests</span><span>${kbd('Esc')}close</span></div></div></div>`}
+ if(o==='standup')return dlg('Stand-up, Monday 18 January',`<p class="f2 row" style="gap:6px;font-size:12px">${spark(12)}From your items, commits and sessions since Friday 09:00</p><div class="stand"><h3>Since Friday</h3><p>Finished the worker that charges a card again, and opened !1493. Masked card data on the refund webhook’s normal path.</p></div><div class="stand"><h3>Today</h3><p>Stop retries when an order is cancelled (Claude is on it), then the email for the last failed try. Fix the build on the card data bug.</p></div><div class="stand"><h3>In the way</h3><p>Nothing. Anna has 7 h more than fits this week; I have 20 h free and can take two of the payout report’s tasks.</p></div>`,`<span class="f2">Nothing is sent. Copy it to where your team talks.</span><span class="grow"></span>${btn('sec','Edit','E')}${btn('pri','Copy','C','copy')}`);
+ if(o==='split'){const a=SPLIT.map((x,i)=>[...x,i]),on=a.filter(x=>(S['sp'+x[4]]??x[3]));return dlg('Tasks for #9063',`<div><b>${BACK[0][2]}</b><p class="f2 row" style="gap:6px;font-size:12px;margin-top:2px">${spark(12)}Claude’s suggestion, from checkout.ts, giftCard.ts and how #9012 was split</p></div><div>${a.map(([t,hh,p,d,i])=>{const c=S['sp'+i]??d;return `<div class="sp1${c?'':' off'}"><button type="button" class="ck" role="checkbox" aria-checked="${!!c}" aria-label="Create this task" data-a="spl:${i}">${c?'✓':''}</button><span>${t}</span>${mono(h(hh),'num')}<span class="row" style="gap:6px;font-size:12px">${av(p)}${P[p].n}</span></div>`}).join('')}</div><p class="f2" style="font-size:12px">The hours are a guess from similar tasks. Click a title, the hours or the person to change it.</p>`,`<span class="f2">${on.length} tasks, ${sum(on,x=>x[1])} h, under #9063</span><span class="grow"></span>${btn('sec','Cancel','','ov:')}${btn('pri',`Create ${on.length} tasks`,'⌘↵','send:split',!on.length)}`)}
+ if(o==='resolve')return dlg('Move #9012 to Resolved',`${chg([['Item',`#9012 ${esc(it.t)}`],['State','<s>Active</s> to <b>Resolved</b>'],['Comment',`<textarea class="fld" rows="3" data-f="rc">The retries are in !1493 and tested. The email follows in #${mail.n}.</textarea>`],['Mentions','<span class="mention">@Anna L.</span>, who gets an email from Azure DevOps']])}<div class="warn" style="padding:10px 12px"><span>Two of its tasks aren’t done: #${mail.n} and #${setT.n}. They stay open.</span></div>`,sendF('Send 2 changes','resolve'));
+ if(o==='stale')return dlg('Move #8412 to the backlog',chg([['Item','#8412 '+ST1.t],['Sprint','<s>Sprint 46</s> to <b>Backlog</b>'],['Assigned','<s>You</s> to <b>nobody</b>']]),sendF('Send 2 changes','stale'));
+ if(o.startsWith('mv:'))return moveDlg(o.slice(3));
+ if(o==='take')return dlg('Take #9061',chg([['Item','#9061 '+THIN.t],['Assigned','<s>Nobody</s> to <b>you</b>']]),sendF('Send 1 change','take'));
+ if(o==='two')return dlg('Take two of Anna’s tasks',`${chg([['#9123','Export as CSV with the same headers as today'],['Assigned','<s>Anna L.</s> to <b>you</b>, 5 h'],['#9127','Tell finance what changes and when'],['Assigned','<s>Anna L.</s> to <b>you</b>, 2 h'],['Tells','<span class="mention">Anna L.</span>, who gets an email from Azure DevOps']])}`,sendF('Send 2 changes','two'));
+ if(o==='draft')return dlg('A first version of #9061',`<p class="f2 row" style="gap:6px;font-size:12px">${spark(12)}From orderSearch.ts, the orders table and Elif’s comment</p>${chg([['Item','#9061 '+THIN.t],['Description','<textarea class="fld" rows="4">Order search reads every order of the merchant before it filters. With 100,000 orders it takes about 20 seconds. Search in the database instead.</textarea>'],['Criteria','<textarea class="fld" rows="3">Search answers within one second with 500,000 orders.\nThe results are the same as today.</textarea>']])}`,sendF('Send 2 changes','draft'));
+ if(o==='over')return dlg('Save your text over Anna’s',`<p>Anna’s change from 2 min ago is replaced. Azure DevOps keeps it in the item’s history.</p>${chg([['Before','…Try the card again <b>at most three times</b> before we give up…'],['After','…Try the card again for <b>up to three days</b> before we give up…']])}`,sendF('Save mine','over'));
+ if(o==='outbox')return dlg('Waits to go out',`<p class="f2">It goes out in this order when you are back online. If someone changed the item meanwhile, MoonVane asks you first.</p>${chg([['Reply','#9012, to Anna: “'+ANS+'”']])}`,`<span class="grow"></span>${btn('sec','Remove it','⌫','ov:')}${btn('sec','Edit','E','ov:')}`);
+ if(o==='failed')return dlg('Move #9012 to Resolved',`<div class="warn" style="padding:10px 12px"><div class="row">${ring('bad')}<b>Azure DevOps didn’t take it</b></div><p>“Resolved Reason is required.” Your project’s process asks for one before an item can be Resolved. Nothing was changed.</p></div>${chg([['State','<s>Active</s> to <b>Resolved</b>'],['Resolved reason',`<button type="button" class="fld" style="text-align:left;display:flex;justify-content:space-between">Pick one ${ico('down')}</button>`]])}`,`<span class="grow"></span>${btn('sec','Cancel','','ov:')}${btn('pri','Send 2 changes','⌘↵','send:x',1)}`);
+ return ''}
+const mi=(l,k,a,on,s='',i='')=>`<button type="button" class="mi${on?' on':''}" data-a="${a||'menu:'}">${i}<span>${l}${s?`<small>${s}</small>`:''}</span>${on===2?'<span style="margin-left:auto">✓</span>':''}${k?kbd(k):''}</button>`;
+const STN={t:'To do',d:'Doing',r:'In review',x:'Done'};
+/** What M moves: the picked task on the board, the open item, or the item beside the list. */
+const subj=()=>S.view==='item'?(S.item===9061?THIN:near(S.item)):S.view==='sprint'&&S.mode==='Board'&&S.sp===51?TASKS.find(t=>t.n===S.bt):near(S.sel);
+const moveMenu=pos=>{const x=subj(),a=x.it?Object.entries(STN):[['new','New'],['active','Active'],['resolve','Resolved'],['closed','Closed']],now=stateOf(x);return `<div class="menu" style="${pos}" role="menu"><h3>Move to</h3>${a.map(([k,t],i)=>t===now?mi(t,String(i+1),'',2):mi(t+'…',String(i+1),k==='resolve'&&x===it?'ov:resolve':'ov:mv:'+k)).join('')}<hr>${mi('Sprint 52…','N','ov:mv:Sprint 52')}${mi('Backlog…','B','ov:mv:Backlog')}</div>`};
+const moveDlg=k=>{const x=subj(),sp=/Sprint|Backlog/.test(k),to=STN[k]||{new:'New',active:'Active',resolve:'Resolved',closed:'Closed'}[k]||k,zero=k==='x'&&x.h;return dlg(`Move #${x.n} to ${to}`,chg([[x.it?'Task':'Item',`#${x.n} ${esc(x.t)}`],[sp?'Sprint':'State',`<s>${sp?'Sprint 51':stateOf(x)}</s> to <b>${to}</b>`],...(zero?[['Remaining',`<s>${h(x.h)}</s> to <b>0 h</b>`]]:[])]),sendF(zero?'Send 2 changes':'Send 1 change','mv:'+k))};
+function menus(){const m=S.menu,x=n()?52:240;
+ const box=(l,t,b,w=248)=>`<div style="position:absolute;inset:0;z-index:19" data-a="menu:"></div><div class="menu" role="menu" style="${l};top:${t}px;width:${w}px">${b}</div>`;
+ if(m==='team')return box(`left:${x+84}px`,86,`<h3>Team</h3>${mi('shop / Payments','','',2,'Sprint 51, 6 people')}${mi('shop / Checkout','','',0,'Sprint 51, 5 people')}${mi('shop / Platform','','',0,'Works without sprints')}<hr>${mi('Another team…','','go:connect')}`);
+ if(m==='sprint')return box(`left:${x+70}px`,174,`<h3>Sprints</h3>${mi('Sprint 52','','spto:52',0,'25 Jan to 5 Feb, 5 items')}${mi('Sprint 51','','spto:51',S.sp===51?2:0,'11 to 22 Jan, now')}${mi('Sprint 50','','spto:50',0,'28 Dec to 8 Jan, 9 of 11 done')}${mi('Sprint 49','','',0,'14 to 25 Dec, 8 of 8 done')}<hr>${mi('Older sprints…')}`);
+ return box('right:'+(S.view==='sprint'&&S.mode==='Board'&&!n()?(u()?544:364):24)+'px',174,S.view==='all'?`<h3>Order</h3>${mi('Newest first','','',2)}${mi('Moved last')}${mi('Backlog order')}<hr><h3>Show</h3>${mi('Open items','','',2)}${mi('Done items too')}${mi('Only stories and bugs')}<hr>${mi('State…')}${mi('Person…')}${mi('Epic…')}`:S.mode==='Board'?`<h3>Group by</h3>${mi('Item','','',2)}${mi('Person')}${mi('Nothing')}<hr><h3>Show</h3>${mi('Only mine','','who:Mine')}${mi('Only what is late')}`:`<h3>Group by</h3>${mi('Finish','','',2,'Not by Friday, by Friday, done')}${mi('Person')}${mi('Epic')}${mi('Type')}<hr><h3>Show</h3>${mi('Only mine','','who:Mine',S.who==='Mine'?2:0)}${mi('Done items','','',2)}${mi('Bugs only')}<p class="f2" style="padding:6px 8px;font-size:11px">Remembered for Payments</p>`)}
+
+/* ---- the shared parts, state by state ---- */
+function parts(){const rr=(c,s)=>`<div class="lb"><span class="f2">${s}</span><div class="r g-x ${c}" style="grid-template-columns:14px minmax(0,1fr) 44px 60px;border:0">${type('story')}<span class="t">Show VAT per line on the receipt email${mono('#9047')}</span>${mono('15 h','num')}<span class="num row er" style="gap:5px;font-weight:600;font-size:12px">${lateI}Tue 26</span></div></div>`;
+ const b=(s,v)=>`<div class="lb"><span class="f2">${s}</span><div class="row">${v}</div></div>`;
+ return `<div class="scr"><div class="pad"><div class="parts"><div class="tile"><h3>A row</h3>${rr('','At rest')}${rr('hov','Pointer over')}${rr('sel','Picked')}${rr('me','Yours, in a board')}</div>
+ <div class="tile"><h3>Buttons</h3>${b('At rest',btn('pri','Post to #9012','⌘↵')+btn('sec','Edit','E')+btn('q','Not now','X'))}${b('Pointer over',btn('pri hov','Post to #9012','⌘↵')+btn('sec hov','Edit','E')+btn('q hov','Not now','X'))}${b('Focus',btn('pri foc','Post to #9012','⌘↵')+btn('sec foc','Edit','E')+btn('q foc','Not now','X'))}${b('Off',btn('pri','Post to #9012','⌘↵','',1)+btn('sec','Edit','E','',1)+btn('q','Not now','X','',1))}</div>
+ <div class="tile"><h3>A task’s state</h3>${[['t','To do'],['d','Doing'],['r','In review'],['x','Done'],['bad','Failed build'],['wait','Waits for you']].map(([s,l])=>`<div class="row" style="gap:10px">${ring(s)}<span>${l}</span></div>`).join('')}<p class="f2">A state of your own process shows as the nearest of the first four, by its category in Azure DevOps, with your own word beside it.</p></div>
+ <div class="tile"><h3>Types and progress</h3>${['story','bug','task','epic'].map(t=>`<div class="row" style="gap:10px">${type(t)}<span>${TYN[t]}</span></div>`).join('')}<div class="lb"><span class="f2">Tasks</span><div class="row">${strip(ITEMS[2].ts)}${mono('1 of 8')}</div></div><p class="f2">Each piece is one task, as wide as its hours: done, in review, doing, to do. Done is grey, so colour is left for what is running or wrong.</p></div>
+ <div class="tile"><h3>Before something is sent</h3>${reply()}</div>
+ <div class="tile"><h3>After</h3>${sentNote('Your answer is on #9012, 1 min ago.','')}<div class="warn"><div class="row">${ring('bad')}<b>It didn’t go out</b></div><p>Azure DevOps didn’t answer. Your text is kept here.</p><div class="row">${btn('pri','Try again','⌘↵')}${btn('sec','Edit','E')}</div></div></div></div></div></div>`}
+
+/* ---- render ---- */
+const FT={my:[['J K','next, previous'],['L H','open, close here'],['↵','open'],['S','start with Claude'],['N','next that needs you'],['U','stand-up']],sprint:[['J K','next, previous'],['L H','open, close here'],['↵','open'],['S','start with Claude'],['B','board'],['[ ]','sprint'],['V','group, filter']],board:[['H J K L','move between tasks'],['↵','open'],['M','move'],['S','start with Claude'],['B','items'],['[ ]','sprint'],['V','group, filter']],threads:[['J K','next, previous'],['⌘↵','post'],['E','edit the draft'],['X','not now'],['↵','open the item'],['N','next that waits']],all:[['J K','next, previous'],['↵','open'],['/','find'],['V','order, filter'],['S','start with Claude']]};
+function view(){
+ if(S.view==='connect')return connect();
+ const v=S.view;let r;
+ if(v==='item')r=itemView();else if(v==='start')r=start();else if(v==='session')r=session();else if(v==='needs')r=needs();
+ else{const b=v==='sprint'&&S.mode==='Board'&&S.sp===51;r={crumb:`DevOps / <b>${{my:'My work',sprint:'Sprint '+S.sp,threads:'Threads',all:'All items',parts:'Shared parts'}[v]}</b>`,main:(v==='parts'?'':areaHead())+`<div class="mn">${{my,sprint,threads,all,parts}[v]()}</div>`,foot:(FT[b?'board':v]||[]).slice(0,n()?5:9),status:blind()?'Nothing read yet':S.sit==='empty'?'Nothing here':{my:`${waits()} need you, ${h(P.SN.left)} left`,sprint:S.sp===51?`Sprint 51, ${T.done} of ${T.n} tasks done`:'Sprint '+S.sp,threads:`${waitT()} wait for you`,all:'214 open items',parts:'Shared parts'}[v]}}
+ return shell(r)}
+const HT=()=>u()?1440:n()?1000:900;
+/** Scrolls only the list the row is in, never the page around the mockup. */
+const reveal=e=>{const s=e?.closest('.scr');if(!s)return;const k=S.w/document.getElementById('app').getBoundingClientRect().width,a=e.getBoundingClientRect(),b=s.getBoundingClientRect();if(a.top<b.top)s.scrollTop-=(b.top-a.top)*k+12;else if(a.bottom>b.bottom)s.scrollTop+=(a.bottom-b.bottom)*k+12};
+function render(){const root=document.getElementById('app'),keep={};root.querySelectorAll('[data-k]').forEach(e=>keep[e.dataset.k]=e.scrollTop);const f=document.activeElement?.dataset?.f,c=f&&document.activeElement.selectionStart;
+ root.className='mv '+(n()?'n':u()?'u':'l');root.dataset.theme=S.theme;root.style.cssText=`width:${S.w}px;height:${HT()}px`;root.innerHTML=view();
+ root.querySelectorAll('[data-k]').forEach(e=>{if(keep[e.dataset.k])e.scrollTop=keep[e.dataset.k]});
+ if(f){const e=root.querySelector(`[data-f="${f}"]`);if(e){e.focus({preventScroll:true});e.setSelectionRange?.(c,c)}}else if(S.edit)root.querySelector(`[data-f="${S.edit}"]`)?.focus({preventScroll:true});
+ reveal(root.querySelector('.r.sel,.li.sel'));chrome()}
+
+// Around the mockup: the list of boards, what a click and a key do.
+const BOARDS=[
+['Every day',[['my-work','My work','Press J and K, L to open a row, ↵ to go in. Post the answer to Anna and see the plan change.',{view:'my',sel:'n-mail',open:{'n-mail':1}}],
+ ['my-build-failed','My work: a build failed','Claude has read the log and says why.',{view:'my',sel:'n-fail',open:{'n-fail':1}}],
+ ['my-untouched','My work: old tasks','What you haven’t touched for over a month.',{view:'my',sel:'m-s0',open:{'m-s0':1,'f-old':1}}],
+ ['my-empty','My work: nothing','',{view:'my',sit:'empty'}],
+ ['stand-up','Stand-up','Copied, never sent.',{view:'my',ov:'standup'}]]],
+['Sprint',[['sprint','Sprint: items','B shows the board, [ and ] change sprint, V groups.',{view:'sprint'}],
+ ['sprint-mine','Sprint: mine','',{view:'sprint',who:'Mine',open:{},sel:9012}],
+ ['sprint-board','Sprint: board','Pick a task, then M to move it or S to start with Claude.',{view:'sprint',mode:'Board',bt:mail.n}],
+ ['sprint-board-move','Board: move a task','Every move shows what is sent first.',{view:'sprint',mode:'Board',bt:mail.n,menu:'move'}],
+ ['sprint-board-scrum','Board: Scrum process','To Do, In Progress and Done.',{view:'sprint',mode:'Board',bt:mail.n,tpl:'scrum'}],
+ ['sprint-board-custom','Board: own states','Five states of a team’s own.',{view:'sprint',mode:'Board',bt:mail.n,tpl:'custom'}],
+ ['sprint-no-hours','Sprint: no hours filled in','Says what moves and what stands still.',{view:'sprint',nohours:1,open:{},sel:9055}],
+ ['sprint-previous','Previous sprint','What took longer, and why.',{view:'sprint',sp:50,sel:8921,open:{}}],
+ ['sprint-next','Next sprint','What isn’t ready.',{view:'sprint',sp:52,sel:9063,open:{}}],
+ ['sprint-picker','Pick a sprint','',{view:'sprint',menu:'sprint'}],
+ ['sprint-view-menu','Group and filter','The choice is remembered.',{view:'sprint',menu:'view'}],
+ ['sprint-empty','Sprint: no items','',{view:'sprint',sit:'empty'}],
+ ['sprint-none','A team without sprints','',{view:'sprint',sit:'nosprint'}]]],
+['Work item',[['item','Work item','Edit the draft with E, post it with ⌘↵, start with S.',{view:'item',item:9012}],
+ ['item-bug','A bug','Steps, the failed build and its cause.',{view:'item',item:9052}],
+ ['item-task','A task','',{view:'item',item:mail.n}],
+ ['item-thin','An item with only a title','',{view:'item',item:9061,from:'all'}],
+ ['item-unchecked','Criteria not checked yet','',{view:'item',item:9012,sit:'unread'}],
+ ['item-history','History','',{view:'item',item:9012,sit:'history'}],
+ ['item-edit','Edit the description','',{view:'item',item:9012,sit:'edit'}],
+ ['item-conflict','Someone else changed it','',{view:'item',item:9012,sit:'conflict'}],
+ ['item-move','Move it','',{view:'item',item:9012,menu:'state'}],
+ ['item-send','What is sent','Shown before anything leaves.',{view:'item',item:9012,ov:'resolve'}],
+ ['item-refused','Azure DevOps says no','A rule in the team’s process.',{view:'item',item:9012,ov:'failed'}],
+ ['item-split','Break a story into tasks','Untick, then create.',{view:'sprint',sp:52,sel:9063,open:{},ov:'split'}]]],
+['Threads',[['threads','Threads','Answer the three that wait.',{view:'threads'}],
+ ['threads-long','A long thread','34 messages, the earlier ones in short.',{view:'threads',th:'ledger'}],
+ ['threads-edit','Edit Claude’s draft','',{view:'threads',th:'mail',edit:'mail'}],
+ ['threads-sent','Answered','',{view:'threads',th:'mail',sent:{mail:1}}],
+ ['threads-empty','No threads','',{view:'threads',sit:'empty'}]]],
+['All items',[['all-items','All items','Type in the field to find.',{view:'all',sel:9012}],
+ ['all-items-found','Found','',{view:'all',q:'refund',sel:9062}],
+ ['all-items-no-match','No match','',{view:'all',q:'voucher'}]]],
+['With Claude',[['start','Start with Claude','What Claude gets, before you send.',{view:'start',start:mail.n}],
+ ['start-no-folder','No folder known','',{view:'start',start:mail.n,sit:'nofolder'}],
+ ['follow-opened','A pull request opens','Untick what you don’t want.',{view:'session',sit:'pr'}],
+ ['follow-merged','It is merged','',{view:'session',sit:'merged'}],
+ ['follow-fix','Fix a failed build','',{view:'session',sit:'fix'}],
+ ['needs-you','Needs you','Drawn in today’s Needs you view.',{view:'needs',sel:'y1'}],
+ ['needs-you-build','Needs you: a build','',{view:'needs',sel:'y2'}],
+ ['palette','⌘K with a number','Change the number.',{view:'my',ov:'palette',sel:'n-mail',open:{}}]]],
+['Sign-in and trouble',[['connect-first','First sign-in','',{view:'connect',sit:'first'}],
+ ['connect-team','Pick a team','',{view:'connect',sit:'team'}],
+ ['connect','Signed in','What the token needs, part by part.',{view:'connect'}],
+ ['connect-expired','Sign-in ran out','',{view:'connect',cond:'expired'}],
+ ['connect-missing','A right is missing','',{view:'connect',cond:'readonly'}],
+ ['offline','Offline','',{view:'sprint',cond:'offline'}],
+ ['offline-outbox','Offline: waits to go out','',{view:'item',item:9012,cond:'offline',ov:'outbox'}],
+ ['expired','Ran out while you work','',{view:'item',item:9012,cond:'expired'}],
+ ['read-only','You may only read','',{view:'item',item:9012,cond:'readonly'}],
+ ['error','Azure DevOps doesn’t answer','',{view:'my',cond:'error',sel:'n-mail',open:{}}],
+ ['error-first','No answer, nothing read before','',{view:'sprint',cond:'failed'}],
+ ['no-access','No access to the team','',{view:'sprint',cond:'noaccess'}],
+ ['loading','First read','Waiting never moves.',{view:'sprint',cond:'loading'}]]],
+['System',[['parts','Shared parts','Hover, focus, picked and off.',{view:'parts'}]]]];
+const FLAT=BOARDS.flatMap(g=>g[1]),CONDS=[['','As usual'],['loading','First read'],['offline','Offline'],['error','No answer'],['failed','No answer, nothing read'],['expired','Sign-in ran out'],['readonly','Only read'],['noaccess','No access']];
+const base=()=>({...D0,open:{...D0.open},sent:{},off:{},toast:'',nohours:0,bt:0,item:0,start:0,pq:undefined,d_mail:'',d_alert:'',d_mask:'',hist2:[]});
+const MOVED=[];
+function show(id){while(MOVED.length){const [x,a,b]=MOVED.pop();x.s=a;x.h=b}const b=FLAT.find(x=>x[0]===id)||FLAT[0];const k={theme:S.theme,w:S.w,fit:S.fit};S={...base(),...structuredClone(b[3]),...k,board:b[0]};if(b[0]==='all-items'&&!u())S.sel=9063;document.querySelectorAll('[data-k]').forEach(e=>e.scrollTop=0);document.getElementById('app').innerHTML='';render()}
+const $=i=>document.getElementById(i);
+function chrome(){$('b').value=S.board;$('c').value=S.cond;$('hint').textContent=FLAT.find(x=>x[0]===S.board)?.[2]||'';
+ for(const [i,v] of [['th',S.theme],['wd',String(S.w)],['ft',S.fit?'fit':'full']])$(i).querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x.value===v));scale()}
+function scale(){const st=$('stage'),k=S.fit?Math.min(1,(st.clientWidth-2)/S.w,Math.max(320,innerHeight-st.getBoundingClientRect().top-12)/HT()):1;$('app').style.transform=`scale(${k})`;$('hold').style.cssText=`width:${S.w*k}px;height:${HT()*k}px`}
+const go=v=>{S.back=[...(S.back||[]),{view:S.view,item:S.item,sit:S.sit}].slice(-9);S.menu=S.ov=S.edit='';S.sit='';S.cond=S.cond==='noaccess'||S.cond==='failed'?'':S.cond;S.toast=''};
+function doA(a){const i=a.indexOf(':'),k=i<0?a:a.slice(0,i),v=i<0?'':a.slice(i+1);
+ if(k==='none'||!a)return;
+ if(k==='go'){go();if(v==='fix'){S.view='session';S.sit='fix';S.sent.fix=1}else if(v==='session'){S.view='session';S.sit='pr'}else{S.view=v;if(v==='my')S.sel='n-mail';if(v==='sprint')S.sel=9040;if(v==='all')S.sel=u()?9012:9063;if(v==='needs')S.sel='y1'}}
+ else if(k==='item'||k==='task'){const f=S.view==='item'?S.from:S.view;go();S.from=f;S.view='item';S.item=+v}
+ else if(k==='start'){go();S.view='start';S.start=+v}
+ else if(k==='back'){const b=(S.back||[]).pop();S.edit=S.menu=S.ov=S.sit='';if(b)Object.assign(S,b);else S.view=S.from||'sprint'}
+ else if(k==='sel'){S.sel=isNaN(v)?v:+v}
+ else if(k==='tog'){const x=isNaN(v)?v:+v;S.open[x]=!S.open[x];if(S.view!=='threads')S.sel=x==='f-wait'&&S.open[x]?'m-doc':x==='f-old'&&S.open[x]?'m-s0':x==='f-done'&&S.open[x]?T.dn[0].n:x}
+ else if(k==='sp'){S.sp=Math.min(52,Math.max(50,S.sp+ +v));S.open=S.sp===51?{9040:1}:{};S.sel={50:8921,51:9040,52:9063}[S.sp];S.sit=''}
+ else if(k==='spto'){S.sp=+v;S.menu='';S.sel={50:8921,51:9040,52:9063}[v]}
+ else if(k==='mode'){S.mode=v;S.bt=S.bt||mail.n;S.menu=S.sit=''} else if(k==='who'){S.who=S.menu&&S.who==='Mine'?'Everyone':v;S.menu=''}
+ else if(k==='bt')S.bt=+v
+ else if(k==='menu')S.menu=S.menu===v?'':v
+ else if(k==='ov'){S.ov=v;S.menu=''}
+ else if(k==='sit')S.sit=v
+ else if(k==='cond')S.cond=v
+ else if(k==='edit')S.edit=v
+ else if(k==='post'){S.sent[v]=1;S.edit='';if(S.view==='needs')S.sel=S.sent.fix?['y1','y4','y3'].find((y,i)=>!S.sent[['mail','mask','alert'][i]]):'y2';if(S.view==='my')S.sel=[['mail','n-mail'],['fix','n-fail'],['mask','n-mask'],['alert','n-alert']].find(([k])=>!S.sent[k])?.[1]||'m-mail'}
+ else if(k==='sent'){const [w,z]=v.split(':');S.sent[w]=1;if(z==='0')S.off={a:1,b:1,c:1}}
+ else if(k==='send'){S.ov='';if(v.startsWith('mv:')){const x=subj(),k2=v.slice(3);if(x.it&&STN[k2]){MOVED.push([x,x.s,x.h]);x.s=k2;if(k2==='x')x.h=0}S.toast=`#${x.n} is moved.`;return render()}S.toast={resolve:'#9012 is Resolved, and Anna has your comment.',split:'Created the tasks under #9063.',stale:'#8412 is in the backlog, with nobody on it.',take:'#9061 is yours.',over:'Your text is saved.',two:'Two of Anna’s tasks are yours now.',draft:'#9061 has a description and two criteria.'}[v]||'Sent.';if(v==='over')S.sit=''}
+ else if(k==='saved'){S.sit='';S.toast='The description is saved in #9012.'}
+ else if(k==='copy'){S.ov='';S.toast='Copied.'} else if(k==='toast')S.toast=''
+ else if(k==='ck')S.off[v]=!S.off[v]
+ else if(k==='spl')S['sp'+v]=!(S['sp'+v]??SPLIT[+v][3])
+ else if(k==='th'){if(S.view!=='threads')go();S.view='threads';S.th=v;S.more=0}
+ else if(k==='more')S.more=!S.more
+ else if(k==='clear')S.q=''
+ else if(k==='later'){const x=S.sel;S.open[x]=0;S.edit=''}
+ render()}
+const app=$('app');
+app.addEventListener('click',e=>{if(e.target.closest('input,textarea'))return;const t=e.target.closest('[data-a]');if(t)doA(t.dataset.a)});
+app.addEventListener('dblclick',e=>{const t=e.target.closest('[data-e]');if(t?.dataset.e)doA(t.dataset.e)});
+app.addEventListener('input',e=>{const f=e.target.dataset.f;if(f==='q'){S.q=e.target.value;render()}else if(f==='pq'){S.pq=e.target.value;render()}else if(['mail','alert','mask'].includes(f))S['d_'+f]=e.target.value});
+/** A single key presses the button that shows it, so what a chip says is what happens. */
+const chip=k=>[...app.querySelectorAll((S.ov?'.ov-s ':S.menu?'.menu ':'')+'button[data-a]:not(:disabled)')].find(b=>[...b.querySelectorAll('kbd')].at(-1)?.textContent===k&&(S.ov||S.menu||b.offsetParent));
+addEventListener('keydown',e=>{const typing=e.target.closest?.('input,textarea,select');if(e.target.closest?.('#chrome')&&!e.metaKey&&!e.ctrlKey)return;const m=e.metaKey||e.ctrlKey;let k=e.key;
+ const stop=()=>e.preventDefault();
+ if(m&&k.toLowerCase()==='k'){stop();S.ov=S.ov==='palette'?'':'palette';return render()}
+ if(m&&k==='Enter'){const b=chip('⌘↵');if(b){stop();b.click()}return}
+ if(k==='Escape'){stop();if(S.edit){S.edit='';return render()}if(S.sit==='edit'){S.sit='';return render()}if(S.ov||S.menu){S.ov=S.menu='';return render()}if(typing){if(S.q)S.q='';e.target.blur();return render()}const b=chip('Esc');if(b)b.click();else if(S.view==='start'||S.view==='session')doA('back');return}
+ if(typing||m||e.altKey)return;
+ const rows=[...app.querySelectorAll('[data-row]')],at=rows.findIndex(r=>r.dataset.row==String(S.sel)||(S.view==='threads'&&r.dataset.row===S.th)),K=k.length===1?k.toUpperCase():k;
+ const boardV=S.view==='sprint'&&S.mode==='Board'&&S.sp===51&&!S.ov&&!S.menu;
+ if(boardV&&'HJKL'.includes(K)){stop();const cs=[...app.querySelectorAll('.bc2')].map(c=>[...c.querySelectorAll('[data-a^="bt:"]')].map(x=>+x.dataset.a.slice(3)));let c=cs.findIndex(x=>x.includes(S.bt));if(c<0)c=0;const r=cs[c].indexOf(S.bt);if(K==='J'||K==='K')S.bt=cs[c][Math.min(cs[c].length-1,Math.max(0,r+(K==='J'?1:-1)))];else{let q=c+(K==='L'?1:-1);while(cs[q]&&!cs[q].length)q+=K==='L'?1:-1;if(cs[q])S.bt=cs[q][Math.min(r,cs[q].length-1)]}render();reveal(app.querySelector('.tk.sel'));return}
+ if((K==='J'||K==='K'||K==='ArrowDown'||K==='ArrowUp')&&rows.length&&!S.ov){stop();const r=rows[Math.min(rows.length-1,Math.max(0,at+(K==='J'||K==='ArrowDown'?1:-1)))];return doA(r.dataset.a.startsWith('tog:')?'sel:'+r.dataset.row:r.dataset.a)}
+ if((K==='L'||K==='H')&&rows[at]&&S.view!=='item'){const b=rows[at].querySelector('[data-a^="tog:"]');if(b&&!!S.open[S.sel]!==(K==='L')){stop();b.click()}return}
+ if(K==='Enter'&&!S.ov&&!S.menu){if(e.target.closest?.('button,[role=link]')&&e.target!==document.body&&app.contains(e.target)){if(e.target.matches('[role=link]'))doA(e.target.dataset.a);return}const x=rows[at]?.dataset.e;if(x){stop();return doA(x)}}
+ if(K==='Tab'&&['my','sprint','threads','all'].includes(S.view)&&!S.ov&&(e.target===document.body||rows.length&&e.target===app)){stop();const v=['my','sprint','threads','all'];return doA('go:'+v[(v.indexOf(S.view)+(e.shiftKey?3:1))%4])}
+ if(K==='B'&&S.view==='sprint'&&S.sp===51&&!S.ov){return doA('mode:'+(S.mode==='Board'?'Items':'Board'))}
+ if(K==='/'){const f=app.querySelector('[data-f=q]');stop();if(f)f.focus();else{doA('go:all');app.querySelector('[data-f=q]')?.focus({preventScroll:true})}return}
+ if(K==='N'&&S.view==='my'){const w=rows.filter(r=>r.dataset.row.startsWith('n-'));const i=w.findIndex(r=>r.dataset.row===S.sel);if(w.length)return doA('sel:'+w[(i+1)%w.length].dataset.row)}
+ if(K==='N'&&S.view==='threads'){const w=TH.filter(t=>t.g===0&&!S.sent[t.id]);if(w.length)return doA('th:'+w[(w.findIndex(t=>t.id===S.th)+1)%w.length].id)}
+ if(K==='R'&&(S.view==='item'||S.view==='threads')){const f=app.querySelector('[data-f=new]');if(f){stop();f.focus({preventScroll:true});reveal(f)}return}
+ if(K==='S'&&!S.ov&&!u()){if(S.view==='my'&&{'m-mail':1,'m-log':1}[S.sel])return doA('start:'+{'m-mail':mail.n,'m-log':logT.n}[S.sel]);if(S.view==='sprint'&&S.sp===51&&S.mode==='Items')return doA('start:'+S.sel)}
+ const b=chip(k===' '?'Space':K==='Enter'?'↵':K);if(b){stop();b.click()}});
+$('b').innerHTML=BOARDS.map(([g,a])=>`<optgroup label="${g}">${a.map(([i,t])=>`<option value="${i}">${t}</option>`).join('')}</optgroup>`).join('');
+$('c').innerHTML=CONDS.map(([v,t])=>`<option value="${v}">${t}</option>`).join('');
+$('b').onchange=e=>{location.hash=e.target.value;e.target.blur()};$('c').onchange=e=>{S.cond=e.target.value;e.target.blur();render()};
+const step=d=>{const i=FLAT.findIndex(x=>x[0]===S.board);location.hash=FLAT[(i+d+FLAT.length)%FLAT.length][0]};$('pv').onclick=()=>step(-1);$('nx').onclick=()=>step(1);$('rs').onclick=()=>show(S.board);
+$('th').onclick=e=>{if(e.target.value){S.theme=e.target.value;render()}};$('wd').onclick=e=>{if(e.target.value){S.w=+e.target.value;render()}};$('ft').onclick=e=>{if(e.target.value){S.fit=e.target.value==='fit'?1:0;render()}};
+addEventListener('resize',scale);const fromHash=()=>show(location.hash.slice(1)||'my-work');addEventListener('hashchange',fromHash);fromHash();
+
+window.mock={set:o=>{Object.assign(S,o);render()},get:()=>S,boards:FLAT.map(b=>b[0]),show};
+}
+
+</script>
+</body>
+</html>

@@ -23,6 +23,8 @@ page is in the [style guide](style.md); the words we use are in the [glossary](g
   [plan.md](design/plan.md).
 - **Designing MoonVane.** [DESIGN.md](../DESIGN.md) for the look, the [design base](design/README.md) for what each
   view does, and the redesign canvas it links to for the boards.
+- **Building the DevOps view.** [Its mockups, rules and lanes](design/devops/README.md), and the
+  [build plan](design/devops/plan.md).
 
 ## Adding a page
 

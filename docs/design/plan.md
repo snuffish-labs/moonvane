@@ -1096,7 +1096,7 @@ look.
 
 - ✓ **TL7.** Redraw cards and layout in surfaces ([#1102](https://github.com/snuffish-labs/moonvane/issues/1102)).
 
-- **TL8.** Redraw decisions and approvals in surfaces
+- ✓ **TL8.** Redraw decisions and approvals in surfaces
   ([#1103](https://github.com/snuffish-labs/moonvane/issues/1103)).
 
 - ✓ **TL9.** Redraw charts, sparklines and diagrams in surfaces

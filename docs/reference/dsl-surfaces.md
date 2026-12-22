@@ -62,11 +62,11 @@ Every primitive accepts the universal modifiers `id`, `gap` (`none`, `xs`, `sm`,
 | `tokens` | freeform `--token "value"` entries, one value each | Scoped Mocka CSS variable overrides on the surface root. |
 | `when` | `expr` | Renders children when `expr` evaluates truthy against `$data`, `$ui`, `$item` and `$index`. |
 | `each` | `in`, `from`, `empty`, `limit` | Repeats children over an array (capped at 500 items), binding `$item` and `$index` per iteration. A comment on a node inside it names the item by its `$index`: `@id[1]`, or `@id[0][2]` inside nested loops. |
-| `recommend` | `choice`, `confidence` (`high`, `medium`, `low`), `why`, `cost` | Leaf. Recommendation banner; `⇧R` accepts the recommended choice on blocking surfaces. |
+| `recommend` | `choice`, `confidence` (`high`, `medium`, `low`), `why`, `cost` | Leaf. Recommendation banner, which names the option by its title; `↵` or `⇧R` accepts the recommended choice on blocking surfaces. |
 | `options` | `layout` (`rows`, `columns`), `mixable`, `multi` | Choice group with `1` to `9` hotkeys and optional `part` mixing. |
-| `option` | `title`, `recommended`, `pros`, `cons` | Single option inside `options`. |
+| `option` | `title`, `recommended`, `pros`, `cons` | Single option inside `options`. Each of `pros` and `cons` is a line with a plus or a minus. |
 | `part` | `name`, `source`, `owner` | Named region inside an `option` that can be mixed across options when `mixable=true`. `source` names its file when that isn't the frame's; `owner` makes it a subagent's [section](#shared-surfaces). |
-| `matrix` | `criteria`, `scale`, `scores` | Leaf. Criteria rating table across options. `scores` binds `$data.*` to Claude's starting scores, `{ [optionId]: number[] }` in criteria order; `scale` runs from 2 to 10, and a score that isn't a whole number from 1 to `scale` shows as `—`. The reply carries only the scores the user changed, with 0 for one they cleared. |
+| `matrix` | `criteria`, `scale`, `scores` | Leaf. Criteria rating table across options. `scores` binds `$data.*` to Claude's starting scores, `{ [optionId]: number[] }` in criteria order; `scale` runs from 2 to 10, and a score that isn't a whole number from 1 to `scale` shows as `—`. A score the user changed says what Claude gave (`was 4`). The reply carries only the scores the user changed, with 0 for one they cleared. |
 | `approval` | `tool`, `risk` (`low`, `medium`, `high`) | Approval framing container for tool confirmation surfaces. |
 
 ## Actions and expressions

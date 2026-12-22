@@ -577,6 +577,7 @@ const pullSample = (
     { id: "jonas", name: "Jonas B", vote: 5, required: false },
   ],
   stats: { files: 9, added: 312, removed: 48 },
+  comments: { open: 0, yours: { answered: 0, all: 0 } },
   tags: [],
   about: { description: "", workItems: [], titlesError: null },
   checks: {
@@ -1809,6 +1810,65 @@ flowchart LR
                 hstack gap=sm {
                   button label="Allow once" variant=primary kbd="1" on-click=emit("allow")
                   button label="Deny" variant=danger kbd="2" on-click=emit("deny")
+                }
+              }
+            }
+          `}
+        />
+        <SurfaceRenderer
+          data={{ scores: { canary: [4, 2, 3], bluegreen: [3, 5, 4] } }}
+          dsl={`
+            surface "decisions" title="Decisions" slot=stage wait=true {
+              recommend "canary" confidence=medium why="A small share of traffic finds a bad release before everyone meets it." cost="A release takes an hour longer."
+              options layout=columns mixable=true {
+                option "canary" title="Canary" recommended=true pros=["Small blast radius", "Rolls back by itself"] cons=["Slower to finish"] {
+                  part "steps" {
+                    text "10%, then 50%, then everyone."
+                  }
+                }
+                option "bluegreen" title="Blue/green" pros=["Instant"] cons=["Twice the servers for a day"] {
+                  part "steps" {
+                    text "Swap all traffic at once."
+                  }
+                }
+              }
+              matrix criteria=["Clarity", "Density", "Effort"] scale=5 scores=$data.scores
+              approval tool="Bash" risk=medium {
+                code lang=sh "git rebase origin/main"
+                text "Rebases 3 local commits onto main." role=muted
+                hstack gap=sm {
+                  button label="Allow once" variant=primary kbd="1" on-click=emit("allow")
+                  button label="Deny" variant=danger kbd="2" on-click=emit("deny")
+                }
+              }
+            }
+          `}
+        />
+        <SurfaceRenderer
+          data={{ scores: { queue: [9, 3, 7, 10], trigger: [2, 8] } }}
+          dsl={`
+            surface "decisions-long" title="Decisions with long content" slot=stage wait=true {
+              recommend "queue" confidence=low why="Change src/orders/outbox.ts alone, and the write is tried again when the broker is down for longer than a deploy takes."
+              options multi=true {
+                option "queue" title="Write to an outbox table and let the nightly worker publish what the broker missed" recommended=true pros=["The write and the event are saved together, so neither is lost when the process stops between them"] {
+                  code lang=ts file="src/orders/outbox.ts" """
+await tx.insert(orders).values(order);
+await tx.insert(outbox).values({ topic: "order.placed", payload: order });
+"""
+                }
+                option "trigger" title="A_database_trigger_that_nobody_remembers_is_there" cons=["Tests can't see it"]
+                option "nothing" title="Change nothing"
+              }
+              matrix criteria=["Reliability", "Effort", "Reads well in a review", "Cost"] scale=10 scores=$data.scores
+              approval tool="mcp__orders_production_database__run_migration" risk=high {
+                text "Drops the legacy_orders table. This can't be undone."
+              }
+              approval tool="Read" risk=low {
+                text "Reads one file outside the project."
+              }
+              frame {
+                approval tool="Edit" {
+                  text "An app's own approval."
                 }
               }
             }
