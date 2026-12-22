@@ -114,6 +114,7 @@ function win(
       pulls={3}
       work={0}
       workStatus=""
+      workCrumb={null}
       pullsStatus={null}
       review={false}
       pullView={null}
@@ -161,6 +162,7 @@ function shown(selected: string, view: ReactNode, vim = VIM) {
       pulls={0}
       work={0}
       workStatus=""
+      workCrumb={null}
       pullsStatus={null}
       review={null}
       pullView={null}
@@ -394,6 +396,14 @@ describe("the window", () => {
       "Azure DevOps/!1482 Checkout retry",
     );
     expect(screen.getByRole("contentinfo").textContent).toBe("NORMALReviewing !1482 · 3 comments drafted");
+  });
+
+  it("names the open work item in the breadcrumb on DevOps", () => {
+    const over = { selected: DEVOPS, review: null, workCrumb: "#9012 Retry declined cards" };
+    win(true, [entry("a", "kladler")], vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), over);
+    expect(screen.getByRole("navigation", { name: "Where you are" }).textContent).toBe(
+      "DevOps/#9012 Retry declined cards",
+    );
   });
 
   it("renames the selected session with ⌘R and archives it with ⌘⌫, once while held, but ⌘⌫ in a text field stays the field's", () => {
@@ -863,6 +873,7 @@ describe("the Space leader", () => {
         pulls={0}
         work={0}
         workStatus=""
+        workCrumb={null}
         pullsStatus={null}
         review={false}
         pullView={null}
@@ -1117,6 +1128,7 @@ describe("hints", () => {
         pulls={0}
         work={0}
         workStatus=""
+        workCrumb={null}
         pullsStatus={null}
         review={false}
         pullView={null}
@@ -1274,6 +1286,7 @@ describe("the command line", () => {
         pulls={0}
         work={0}
         workStatus=""
+        workCrumb={null}
         pullsStatus={null}
         review={null}
         pullView={null}
@@ -2426,6 +2439,7 @@ describe("window-wide folder drop", () => {
           pulls={0}
           work={0}
           workStatus=""
+          workCrumb={null}
           pullsStatus={null}
           review={opts.selected ? false : null}
           pullView={null}

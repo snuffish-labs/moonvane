@@ -258,13 +258,15 @@ export function ChartNode({
     <figure className="kd-surf-chart" aria-label={label ?? "Chart"} {...attrs}>
       <figcaption className="kd-surf-chart-head">
         <span className="kd-surf-chart-label">{label}</span>
-        <span className="kd-surf-chart-x">{shown.x}</span>
-        {series.map((name, s) => (
-          <span key={name} className="kd-surf-chart-key">
-            <span className="kd-surf-chart-swatch" data-series={s + 1} />
-            {name} <strong className="kd-surf-mono">{valueText(shown.values[s] ?? null)}</strong>
-          </span>
-        ))}
+        <span className="kd-surf-chart-readout">
+          <span>{shown.x}</span>
+          {series.map((name, s) => (
+            <span key={name} className="kd-surf-chart-key">
+              <span className="kd-surf-chart-swatch" data-series={s + 1} />
+              {name} <strong>{valueText(shown.values[s] ?? null)}</strong>
+            </span>
+          ))}
+        </span>
       </figcaption>
       <Plot points={points} series={series} kind={kind} hovered={hovered} onHover={setHovered} />
       {cut.length > 0 && <div className="kd-surf-muted">Shows {cut.join(" and ")}.</div>}

@@ -136,6 +136,16 @@ describe("the Azure DevOps sync", () => {
       await vi.waitFor(() => expect(third.sent).toHaveLength(2));
     });
 
+    it("waits with a read asked for while one was on its way, too", async () => {
+      const { s, child } = await started();
+      await s.sync("work");
+      child.reply({ type: "worked", items: [], failures: [], answered: true, wait: 40_000 });
+      await vi.advanceTimersByTimeAsync(39_999);
+      expect(child.sent).toHaveLength(2);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(child.sent).toHaveLength(3);
+    });
+
     it("still reads at once when you ask", async () => {
       const { s, child, failures } = await started();
       child.reply({ type: "worked", items: [], failures, answered: false, wait: 40_000 });
@@ -152,6 +162,21 @@ describe("the Azure DevOps sync", () => {
     await s.sync("sync");
     await s.sync("sync");
     expect(child.sent.filter((r) => r.type === "sync")).toHaveLength(1);
+  });
+
+  it("syncs once more after one that was on its way when it was asked, since that one may have read too early", async () => {
+    const { s, children } = sync();
+    s.start();
+    const child = children[0] as FakeChild;
+    const asked = () => child.sent.filter((r) => r.type === "sync");
+    child.reply({ type: "ready" });
+    await s.sync("sync");
+    await s.sync("sync");
+    child.reply({ type: "synced", pulls: [], failures: [], trace: [], wait: 0 });
+    await vi.waitFor(() => expect(asked()).toHaveLength(2));
+    child.reply({ type: "synced", pulls: [], failures: [], trace: [], wait: 0 });
+    await vi.advanceTimersByTimeAsync(SYNC_EVERY - 1);
+    expect(asked()).toHaveLength(2);
   });
 
   it("says why a request couldn't be made, and tries again later", async () => {

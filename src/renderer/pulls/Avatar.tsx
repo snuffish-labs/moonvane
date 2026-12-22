@@ -1,5 +1,6 @@
 import type { Inbox } from "@moonvane/azure-devops/protocol";
 import { createContext, useContext, useEffect, useReducer } from "react";
+import "./avatar.css";
 
 /**
  * Reads a person's picture by its name (the bridge's `moonvane.pulls.avatar`), and the inbox as it is now: a sync

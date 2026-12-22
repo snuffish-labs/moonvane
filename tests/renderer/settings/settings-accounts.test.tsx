@@ -16,6 +16,7 @@ const signedIn: DevOpsState = {
   account: { id: "u-sam", name: "Sam Lind", email: "sam@x.se", organizations: ["infra", "shop"] },
   sync: null,
   stops: false,
+  rights: null,
 };
 
 const claudeSignedIn: ClaudeAccountState = {
@@ -148,6 +149,28 @@ describe("Settings › Accounts", () => {
     devOps(signedIn);
     await screen.findByText("Sam Lind");
     expect(screen.queryByText("This token stops working on 27 January 2027")).toBeNull();
+  });
+
+  it("lists what a token needs, then which of it the signed-in token has", async () => {
+    devOps({ state: "signed-out" });
+    const needs = async () => (await screen.findAllByRole("listitem")).map((li) => li.textContent);
+    expect(await needs()).toContain("Builds on pull requestsBuild (Read)Needed");
+    expect(screen.queryByRole("link", { name: /Make a token/ })).toBeNull();
+    fireEvent.change(screen.getByLabelText("Organization"), { target: { value: "shop" } });
+    expect(screen.getByRole("link", { name: /Make a token/ }).getAttribute("href")).toBe(
+      "https://dev.azure.com/shop/_usersSettings/tokens",
+    );
+    cleanup();
+    devOps({
+      ...signedIn,
+      rights: { workItems: "has", teams: "unknown", builds: "missing", code: "has", identity: "has" },
+    });
+    const lines = await needs();
+    expect(lines).toContain("Your work, and items on pull requestsWork Items (Read)✓ Has it");
+    expect(lines).toContain("Projects and your teamsProject and Team (Read)Couldn't check");
+    expect(lines).toContain("Builds on pull requestsBuild (Read)✗ Missing");
+    // Only reading was tried.
+    expect(lines).toContain("Pull requests, and posting to themCode (Read & write)✓ Can read");
   });
 
   it("signs out", async () => {

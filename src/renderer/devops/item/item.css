@@ -1,0 +1,354 @@
+/* One work item (boards item, item-bug, item-task and item-thin): what it says, and its facts in a rail beside it. The
+   page answers to its own width, since it can stand beside a list. */
+.kd-state-ring {
+  flex: none;
+  fill: none;
+  stroke: var(--fg-2);
+  stroke-width: var(--ring-stroke);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.kd-state-ring:is([data-category="inProgress"], [data-category="resolved"]) {
+  stroke: var(--working);
+}
+.kd-state-ring[data-category="finished"] {
+  stroke: var(--done);
+}
+.kd-state-ring[data-category="unknown"] {
+  stroke-dasharray: 2 2;
+}
+.kd-state-part {
+  fill: var(--working);
+  stroke: none;
+}
+.kd-item {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  container: kd-item / inline-size;
+}
+.kd-item-main:focus {
+  outline: none;
+}
+.kd-item-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-3);
+  box-sizing: border-box;
+  height: var(--space-12);
+  padding: 0 var(--space-4);
+  border-bottom: var(--rule) solid var(--line);
+}
+.kd-item-head > :not(.kd-item-title) {
+  flex: none;
+}
+.kd-item-head > a {
+  margin-left: auto;
+  text-decoration: none;
+}
+.kd-item-title {
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  font: 700 var(--text-md) / var(--leading-md) var(--font-ui);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.kd-item-caps {
+  margin: 0;
+  color: var(--fg-2);
+  font: 600 var(--text-xs) / var(--leading-xs) var(--font-mono);
+  letter-spacing: var(--tracking-caps);
+  text-transform: uppercase;
+}
+.kd-item-mono {
+  color: var(--fg-2);
+  font: var(--text-xs) / var(--leading-xs) var(--font-mono);
+}
+.kd-item-note {
+  margin: 0;
+  color: var(--fg-2);
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+}
+.kd-item-person:not([data-you]) > .kd-pulls-avatar {
+  background: var(--fg-2);
+}
+.kd-item-error {
+  margin: 0;
+  color: var(--error);
+  font-size: var(--text-sm);
+}
+.kd-item-failed {
+  display: flex;
+  padding: var(--space-3) var(--space-4);
+  flex: none;
+  align-items: center;
+  gap: var(--space-3);
+  border-bottom: var(--rule) solid var(--line);
+  background: var(--error-surface);
+}
+.kd-item-failed > p {
+  flex: 1;
+  margin: 0;
+}
+.kd-item-body {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+.kd-item-main {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: var(--space-6);
+  min-width: 0;
+  padding: var(--space-4) var(--space-6);
+  overflow-y: auto;
+}
+.kd-item-column {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  min-width: 0;
+}
+.kd-item-column:empty {
+  display: none;
+}
+.kd-item-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.kd-item-stands {
+  margin: 0;
+  font: 700 var(--text-2xl) / var(--leading-2xl) var(--font-ui);
+}
+.kd-item-read,
+.kd-item-said .kd-md {
+  max-width: var(--item-text);
+}
+.kd-item :is(.kd-item-read, .kd-item-said) .kd-md {
+  font-size: var(--text-md);
+  line-height: var(--leading-read);
+}
+.kd-item-tile {
+  margin: 0;
+  padding: var(--space-1) var(--space-4);
+  border-radius: var(--radius-3);
+  background: var(--surface-raised);
+  list-style: none;
+}
+.kd-item-text {
+  padding-block: var(--space-3);
+}
+.kd-item-rows > li,
+.kd-item-said > li {
+  padding: var(--space-2) 0;
+}
+.kd-item-rows > li + li,
+.kd-item-said > li + li {
+  border-top: var(--rule) solid var(--line);
+}
+.kd-item-rows > li {
+  display: flex;
+  gap: var(--space-3);
+}
+.kd-item-rows > li > .kd-ring {
+  flex: none;
+  margin-top: var(--space-half);
+}
+.kd-item-rows .kd-md {
+  font-size: var(--text-base);
+  font-weight: 600;
+}
+.kd-item-said > li {
+  display: flex;
+  gap: var(--space-2);
+  padding-block: var(--space-3);
+}
+.kd-item-said > li > div {
+  flex: 1;
+  min-width: 0;
+}
+.kd-item-said-head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  margin: 0;
+}
+.kd-item-near {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-half) var(--space-3);
+  padding: var(--space-2);
+}
+.kd-item-near button {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: var(--space-half) var(--space-2);
+  box-sizing: border-box;
+  width: 100%;
+  padding: var(--space-2);
+  border: 0;
+  border-radius: var(--radius-1);
+  background: none;
+  color: var(--fg);
+  font: var(--text-sm) / var(--leading-sm) var(--font-ui);
+  text-align: left;
+  cursor: pointer;
+}
+.kd-item-near button[data-yours="true"] {
+  background: var(--pick-surface);
+}
+.kd-item-near button:hover {
+  background: var(--surface-high);
+}
+.kd-item-near-title {
+  grid-column: 2 / -1;
+}
+.kd-item-near .kd-item-title {
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  font: 700 var(--text-md) / var(--leading-md) var(--font-ui);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.kd-item-caps {
+  margin: 0;
+  color: var(--fg-2);
+  font: 600 var(--text-xs) / var(--leading-xs) var(--font-mono);
+  letter-spacing: var(--tracking-caps);
+  text-transform: uppercase;
+}
+.kd-item-mono {
+  grid-column: 2;
+}
+.kd-item button:focus-visible,
+.kd-item a:focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: var(--focus-offset);
+}
+.kd-item-rail {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: var(--space-4);
+  box-sizing: border-box;
+  width: var(--item-rail);
+  padding: var(--space-4);
+  overflow-y: auto;
+  border-left: var(--rule) solid var(--line);
+  background: var(--surface-raised);
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+}
+.kd-item-facts {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+}
+.kd-item-facts > div {
+  display: grid;
+  grid-template-columns: var(--space-16) minmax(0, 1fr);
+  gap: var(--space-4);
+}
+.kd-item-facts dt {
+  color: var(--fg-2);
+}
+.kd-item-facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.kd-item-line {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.kd-item-line > svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  margin-top: var(--space-half);
+}
+.kd-item-line .kd-item-note {
+  display: block;
+}
+.kd-item-line > .kd-item-note {
+  margin-left: auto;
+  white-space: nowrap;
+}
+.kd-item-line a,
+.kd-item-parent > span {
+  color: var(--fg);
+  text-decoration: underline;
+  text-decoration-color: var(--line-control);
+  text-underline-offset: var(--space-half);
+}
+.kd-item-parent {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--fg);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.kd-item-picture {
+  color: var(--fg-2);
+}
+.kd-item-fold {
+  display: none;
+}
+/* On an ultrawide the discussion stands beside the text. */
+@container kd-item (min-width: 1800px) {
+  .kd-item-main {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+/* Narrow, the facts fold into one row over the text. */
+@container kd-item (max-width: 919px) {
+  .kd-item-head > a {
+    display: none;
+  }
+  .kd-item-body {
+    flex-direction: column;
+    overflow-y: auto;
+  }
+  .kd-item-main {
+    flex: none;
+    padding: var(--space-4);
+    overflow: visible;
+  }
+  .kd-item-fold {
+    display: flex;
+    align-items: center;
+    gap: var(--space-4);
+    padding: var(--space-2) var(--space-3);
+    border-radius: var(--radius-3);
+    background: var(--surface-raised);
+  }
+  .kd-item-fold > a {
+    margin-left: auto;
+    text-decoration: none;
+  }
+  .kd-item-rail {
+    order: -1;
+    width: auto;
+    overflow: visible;
+    border-left: 0;
+    border-bottom: var(--rule) solid var(--line);
+  }
+  .kd-item-rail[data-open="false"] {
+    display: none;
+  }
+  .kd-item-near {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

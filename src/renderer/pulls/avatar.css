@@ -1,0 +1,19 @@
+.kd-pulls-avatar {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--control-sm);
+  height: var(--control-sm);
+  border-radius: var(--radius-full);
+  background: var(--accent);
+  color: var(--on-primary);
+  font-size: var(--text-xs);
+  line-height: 1;
+  font-weight: 600;
+}
+.kd-pulls-avatar > img {
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  object-fit: cover;
+}
