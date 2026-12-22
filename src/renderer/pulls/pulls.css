@@ -363,38 +363,51 @@
 .kd-pulls-banner {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-start;
+  align-items: center;
   align-self: stretch;
   gap: var(--space-3);
-  padding: var(--space-3) var(--space-4);
-  border: var(--rule) solid var(--line);
+  padding: var(--space-2) var(--space-3);
   border-radius: var(--radius-2);
   background: var(--error-surface);
 }
-.kd-pulls-banner-dot {
-  flex: none;
-  width: var(--space-2);
-  height: var(--space-2);
-  margin-top: var(--space-1);
-  border-radius: var(--radius-full);
-  background: var(--error);
-}
 .kd-pulls-banner-text {
-  display: flex;
   flex: 1 1 240px;
-  flex-direction: column;
-  gap: var(--space-1);
   margin: 0;
   font-size: var(--text-sm);
   line-height: var(--leading-sm);
+  overflow-wrap: anywhere;
 }
-.kd-pulls-banner-text > span {
-  color: var(--fg-2);
+/* In the list's place while there is none (boards PL-first and PL-failed). */
+.kd-pulls-in-place {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-4);
+  margin: auto;
 }
-.kd-pulls-banner-action {
-  flex: none;
-  align-self: center;
+.kd-pulls-first {
+  margin: 0;
+  font: 700 var(--text-lg) / var(--leading-lg) var(--font-ui);
+  text-align: center;
+}
+.kd-pulls-steps {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  width: min(300px, 100%);
+  margin: 0;
+  padding: 0;
+  font-size: var(--text-sm);
+  list-style: none;
+}
+.kd-pulls-steps > li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.kd-pulls-step-of {
   margin-left: auto;
+  color: var(--fg-2);
 }
 
 /* A teammate's pull request in the review (board V-PR): its id, title and author, then Finish review. */

@@ -41,6 +41,7 @@ const FEEDBACK_ASK = "feedback:ask";
 
 /** The PR inbox's invoke channels; pushes on `pulls:changed` and `pulls:comments-changed` stay in main.ts. */
 const PULLS_GET = "pulls:get";
+const PULLS_SYNC = "pulls:sync";
 const PULLS_DIFF = "pulls:diff";
 const PULLS_LINES = "pulls:lines";
 const PULLS_DEFINITIONS = "pulls:definitions";
@@ -171,6 +172,7 @@ export interface ServePullsDeps<HandleEvent> {
     | "iterations"
     | "readPush"
     | "post"
+    | "readPullsNow"
     | "viewedFiles"
     | "markViewed"
   >;
@@ -202,6 +204,7 @@ export function servePulls<HandleEvent>(deps: ServePullsDeps<HandleEvent>): void
   } = deps;
 
   handle(PULLS_GET, () => devOps.state());
+  handle(PULLS_SYNC, () => devOps.readPullsNow());
   handle(PULLS_DIFF, (value) => devOps.diff(pullKeyOf(value), rangeIn(value)));
   handle(PULLS_LINES, (blob) => devOps.lines(parseLinesBlob(blob)));
   handle(PULLS_DEFINITIONS, (value) => devOps.definitions(pullKeyOf(value), definitionAskOf(value)));

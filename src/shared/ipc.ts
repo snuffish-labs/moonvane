@@ -530,6 +530,8 @@ export type SearchBridge = {
 export type PullsBridge = {
   /** Calls `fn` with the inbox now and after each change, `onError` if main can't be asked; returns an unsubscribe. */
   onChange(fn: (inbox: Inbox) => void, onError: (err: Error) => void): () => void;
+  /** Syncs now, or once more after the sync on its way; `onChange` gives the answer. */
+  syncNow(): Promise<void>;
   /**
    * A pull request in the inbox as the review view's files, read from Azure DevOps (R4): all its changes, or with
    * `range` what changed from one push to another (IT3); rejects with why.

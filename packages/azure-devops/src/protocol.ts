@@ -157,9 +157,13 @@ export type SyncFailure = { organization: string; error: string; partial: boolea
 /** The sync process's answers: `ready` once it listens, then one answer per request. */
 export type SyncReply =
   | { type: "ready" }
+  /** How far a sync is. */
+  | ({ type: "progress" } & SyncStep)
   | {
       type: "synced";
       pulls: Pull[];
+      /** Whether any organization could be read; if not, `failures` say why. */
+      answered: boolean;
       /** Organizations that failed, with why; the others' pulls still come. */
       failures: SyncFailure[];
       /** What each organization's sync found on the way, for main's log: who you are there, what was read. */
@@ -317,13 +321,24 @@ export type InboxPull = Pull & {
   viewed?: { seen: number; files: number };
 };
 
+/** Pull requests found so far, whether every organization has been counted, and how many of them are read whole. */
+export type SyncStep = { found: number; all: boolean; read: number };
+
+/** How far the first sync is, once Azure DevOps took the sign-in; `found` is null until it has counted one. */
+export type SyncProgress = Omit<SyncStep, "found"> & {
+  organizations: string[];
+  found: number | null;
+  /** Whether Claude then reads them, as Settings › Accounts has it. */
+  claudeReads: boolean;
+};
+
 /** The PR inbox as main keeps it. */
 export type Inbox =
   | { state: "signed-out" }
   /** Signed in, and no sync has answered yet. */
-  | { state: "syncing" }
-  /** No sync has worked yet, and why the last one didn't. */
-  | { state: "failed"; error: string; signInRefused?: boolean }
+  | { state: "syncing"; progress?: SyncProgress }
+  /** No sync has worked yet, and why the last one didn't; `offline` when that was having no network. */
+  | { state: "failed"; error: string; signInRefused?: boolean; offline?: boolean }
   | {
       state: "synced";
       /** When the last good sync answered, ISO. */
@@ -337,6 +352,8 @@ export type Inbox =
       kept?: true;
       /** True when Azure DevOps refused the kept sign-in and the user needs to sign in again. */
       signInRefused?: boolean;
+      /** True when the latest sync failed for want of a network. */
+      offline?: boolean;
     };
 
 /** An item of a project, yours or not, open or done (plan DO9). */

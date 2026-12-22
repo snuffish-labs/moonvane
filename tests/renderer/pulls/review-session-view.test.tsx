@@ -914,7 +914,7 @@ describe("Ask Claude in a review session", () => {
     await within(await review(1)).findByRole("article", { name: "package.json" });
     expect(document.querySelector(".kd-pull-keys")?.textContent).toContain("ask Claude");
     // Files shows the pushed commit, and Claude reads its own.
-    expect(await screen.findByText("Its session has 1 commit you haven't pushed")).toBeTruthy();
+    expect(await screen.findByText("Its session has 1 commit you haven't pushed.")).toBeTruthy();
     fireEvent.keyDown(await review(1), { key: "l", metaKey: true });
     await waitFor(() => expect(document.activeElement).toBe(box()));
     ask("Rename it?");

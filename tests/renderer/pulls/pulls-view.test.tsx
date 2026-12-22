@@ -104,6 +104,7 @@ const thread = (
 });
 
 const view = (inbox: Inbox, onSignIn = vi.fn(), onTogether = vi.fn()) => {
+  const onSyncNow = vi.fn();
   render(
     <PullsView
       merge={noMerge}
@@ -112,6 +113,7 @@ const view = (inbox: Inbox, onSignIn = vi.fn(), onTogether = vi.fn()) => {
       inbox={inbox}
       now={NOW}
       onSignIn={onSignIn}
+      onSyncNow={onSyncNow}
       diff={noDiff}
       iterations={noIterations}
       yours={noYours}
@@ -124,7 +126,7 @@ const view = (inbox: Inbox, onSignIn = vi.fn(), onTogether = vi.fn()) => {
       onTogether={onTogether}
     />,
   );
-  return onSignIn;
+  return { onSignIn, onSyncNow };
 };
 
 /** What the row with this title shows while it is open. */
@@ -159,6 +161,7 @@ describe("the pull request inbox", () => {
     onReviewing: () => undefined,
     now: NOW,
     onSignIn: vi.fn(),
+    onSyncNow: vi.fn(),
     diff: () => Promise.resolve([changed]),
     iterations: noIterations,
     yours: noYours,
@@ -197,6 +200,7 @@ describe("the pull request inbox", () => {
       onReviewing: () => undefined,
       now: NOW,
       onSignIn: vi.fn(),
+      onSyncNow: vi.fn(),
       diff: () => Promise.resolve([changed]),
       iterations: noIterations,
       yours: noYours,
@@ -236,6 +240,7 @@ describe("the pull request inbox", () => {
   ] as const)("goes on with a review you started, until you have voted (%s)", (group, name) => {
     const reviewers = [{ id: "me", name: "Sam K", vote: group === "reviewed" ? 10 : 0, required: true }] as const;
     view(synced([pull(1, group, { viewed: { seen: 3, files: 3 }, reviewers: [...reviewers] })]));
+    if (group === "reviewed") fireEvent.click(screen.getByRole("button", { name: "Change 1" }));
     expect(screen.getByRole("button", { name: new RegExp(`^${name}`) })).toBeTruthy();
   });
 
@@ -922,57 +927,149 @@ describe("the pull request inbox", () => {
     expect(screen.getByText("You have no pull request open.")).toBeTruthy();
   });
 
-  it("asks you to sign in while signed out, and says while it reads or why it can't", () => {
-    const onSignIn = view({ state: "signed-out" });
+  it("asks you to sign in while signed out, and says when there is no pull request", () => {
+    const { onSignIn } = view({ state: "signed-out" });
     fireEvent.click(screen.getByRole("button", { name: /^Open Settings/ }));
     expect(onSignIn).toHaveBeenCalledOnce();
     cleanup();
-    view({ state: "syncing" });
-    expect(screen.getByText("Reading your pull requests from Azure DevOps…")).toBeTruthy();
-    cleanup();
-    view({ state: "failed", error: "getaddrinfo ENOTFOUND dev.azure.com" });
-    expect(screen.getByRole("alert").textContent).toBe(
-      "Couldn't read your pull requests from Azure DevOpsYour sessions still work, and the inbox tries again at the next sync. The error: getaddrinfo ENOTFOUND dev.azure.com",
-    );
-    cleanup();
     view(synced([]));
     expect(screen.getByText(/^No pull request waits on you, and you have none open\./)).toBeTruthy();
+    expect(screen.queryByRole("textbox", { name: "Find a pull request" })).toBeNull();
   });
 
-  it("keeps the last list when a sync fails, and says why, and which organizations it couldn't read", () => {
-    view(
-      synced([pull(1, "waiting")], {
-        error: "401 Unauthorized",
-        failures: [{ organization: "fabrikam", error: "404", partial: false }],
-      }),
-    );
-    expect(screen.getAllByRole("alert").map((a) => a.textContent)).toEqual([
-      "The latest sync failedThis is the list from the sync before, and your drafts are kept. Azure DevOps said: 401 Unauthorized",
-      "Couldn't read fabrikamPull requests from your other organizations still show. Azure DevOps said: 404",
-    ]);
-    expect(screen.getByRole("button", { name: /Change 1/ })).toBeTruthy();
-  });
+  describe("when the pull requests aren't all there", () => {
+    const steps = () =>
+      screen.getAllByRole("listitem").map((li) => {
+        const ring = li.querySelector("svg");
+        return [ring?.getAttribute("data-state") ?? ring?.getAttribute("class"), li.textContent];
+      });
+    const alerts = () => screen.getAllByRole("alert").map((a) => a.textContent);
+    const twoHoursAgo = new Date(NOW - 2 * 60 * 60_000).toISOString();
 
-  it("surfaces SignInRefused with a Sign in again CTA on failed and synced-with-error inbox states", () => {
-    const onSignInFailed = view({
-      state: "failed",
-      error: "Azure DevOps refused the sign-in.",
-      signInRefused: true,
+    it("says what the first sync has done and what is left", () => {
+      const progress = { organizations: ["contoso"], found: null, all: false, read: 0, claudeReads: false };
+      view({ state: "syncing", progress });
+      expect(screen.getByText("first sync")).toBeTruthy();
+      expect(steps()).toEqual([
+        ["done", "Signed in to contoso"],
+        ["kd-pull-running", "Open pull requests"],
+        ["idle", "Votes, builds and comments"],
+      ]);
+      cleanup();
+      view({ state: "syncing", progress: { ...progress, found: 3, read: 1 } });
+      expect(steps().slice(1)).toEqual([
+        ["kd-pull-running", "Found 3 open pull requests so far"],
+        ["kd-pull-running", "Votes, builds and comments"],
+      ]);
+      cleanup();
+      view({ state: "syncing", progress: { ...progress, found: 22, all: true, read: 14, claudeReads: true } });
+      expect(steps()).toEqual([
+        ["done", "Signed in to contoso"],
+        ["done", "Found 22 open pull requests"],
+        ["kd-pull-running", "Votes, builds and comments14 of 22"],
+        ["idle", "Claude's first read of those you review"],
+      ]);
     });
-    expect(screen.getByRole("alert").textContent).toContain("Azure DevOps sign-in expired or was refused");
-    fireEvent.click(screen.getByRole("button", { name: "Sign in again" }));
-    expect(onSignInFailed).toHaveBeenCalledOnce();
-    cleanup();
 
-    const onSignInSynced = view(
-      synced([pull(1, "waiting")], {
-        error: "Azure DevOps refused the sign-in.",
-        signInRefused: true,
-      }),
-    );
-    expect(screen.getByRole("alert").textContent).toContain("Azure DevOps sign-in expired or was refused");
-    fireEvent.click(screen.getByRole("button", { name: "Sign in again" }));
-    expect(onSignInSynced).toHaveBeenCalledOnce();
+    it("says why nothing could be read, and tries again on R or its button", () => {
+      const { onSyncNow } = view({ state: "failed", error: "503, service unavailable" });
+      expect(alerts()[0]).toContain(
+        "Couldn't read your pull requests. Azure DevOps said: 503, service unavailable. Your sessions still work.",
+      );
+      expect(screen.getByText("not synced")).toBeTruthy();
+      fireEvent.click(screen.getByRole("button", { name: /^Try again/ }));
+      fireEvent.keyDown(document.body, { key: "r" });
+      expect(onSyncNow).toHaveBeenCalledTimes(2);
+      cleanup();
+      view({ state: "failed", error: "MoonVane can't reach Azure DevOps", offline: true });
+      expect(alerts()[0]).toContain("You're offline, and there is no list from before.");
+    });
+
+    it("keeps the last list while offline or after a failed sync, and says how old it is", () => {
+      const { onSyncNow } = view(synced([pull(1, "waiting")], { at: twoHoursAgo, error: "no", offline: true }));
+      expect(alerts()).toEqual([
+        "You're offline. This is the list from 2 hours ago, and your drafts are kept. MoonVane syncs again when you're back.Try againR",
+      ]);
+      expect(screen.getByRole("button", { name: /Change 1/ })).toBeTruthy();
+      fireEvent.click(screen.getByRole("button", { name: /^Try again/ }));
+      expect(onSyncNow).toHaveBeenCalledOnce();
+      cleanup();
+      view(synced([pull(1, "waiting")], { at: twoHoursAgo, error: "401 Unauthorized" }));
+      expect(alerts()).toEqual([
+        "The latest sync failed. This is the list from 2 hours ago, and your drafts are kept. Azure DevOps said: 401 Unauthorized.Try againR",
+      ]);
+    });
+
+    it("names the organization it couldn't read, and what still shows", () => {
+      view(
+        synced([pull(1, "waiting")], {
+          failures: [
+            { organization: "fabrikam", error: "404", partial: false },
+            { organization: "contoso", error: "Your teams can't be read.", partial: true },
+          ],
+        }),
+      );
+      expect(alerts()).toEqual([
+        "Couldn't read fabrikam. Those from contoso still show. Azure DevOps said: 404.Try againR",
+        "Some pull requests from contoso are missing. The rest still show. Azure DevOps said: Your teams can't be read.Try againR",
+      ]);
+    });
+
+    it("has you sign in again once the sign-in has expired, with or without a list", () => {
+      const refused = { error: "Azure DevOps refused the sign-in.", signInRefused: true };
+      const signIn = () => fireEvent.click(screen.getByRole("button", { name: "Sign in again" }));
+      const failed = view({ state: "failed", ...refused });
+      expect(alerts()[0]).toContain("Your Azure DevOps sign-in has expired.");
+      signIn();
+      expect(failed.onSignIn).toHaveBeenCalledExactlyOnceWith();
+      cleanup();
+      const kept = view(synced([pull(1, "waiting")], refused));
+      expect(alerts()[0]).toContain("Your Azure DevOps sign-in has expired.");
+      signIn();
+      expect(kept.onSignIn).toHaveBeenCalledOnce();
+      cleanup();
+      const error = "The Azure CLI has no sign-in MoonVane can use. Run az login, then try again.";
+      view(synced([pull(1, "waiting")], { ...refused, error }));
+      expect(alerts()[0]).toContain("Run az login, then try again.");
+      expect(screen.queryByRole("button", { name: "Sign in again" })).toBeNull();
+      expect(screen.getByRole("button", { name: /^Try again/ })).toBeTruthy();
+      cleanup();
+      view({ state: "failed", ...refused, error: "Azure DevOps refused the sign-in. A token needs Code (Read)." });
+      expect(alerts()[0]).toContain("has expired. A token needs Code (Read). Sign in again to go on syncing.");
+    });
+
+    it("names it also once the latest sync failed, and doesn't say you're done then", () => {
+      const failures = [{ organization: "fabrikam", error: "404", partial: false }];
+      view(synced([pull(1, "reviewed")], { error: "no", offline: true, failures }));
+      expect(alerts().map((a) => a?.split(".")[0])).toEqual(["You're offline", "Couldn't read fabrikam"]);
+      expect(screen.getByText("Nothing here needs you.")).toBeTruthy();
+    });
+
+    it("leaves Tab to the button while there is no list", () => {
+      view(synced([], { failures: [{ organization: "fabrikam", error: "404", partial: false }] }));
+      expect(fireEvent.keyDown(screen.getByRole("button", { name: /^Try again/ }), { key: "Tab" })).toBe(true);
+    });
+
+    it("opens none of them in place when nothing needs you, until you do", () => {
+      view(synced([pull(1, "reviewed"), pull(2, "reviewed")]));
+      expect(screen.getByText("You're done. Nothing here needs you.")).toBeTruthy();
+      const row = screen.getByRole("button", { name: "Change 1" });
+      expect(row.getAttribute("aria-expanded")).toBe("false");
+      fireEvent.click(row);
+      expect(screen.getByRole("button", { name: "Change 1" }).getAttribute("aria-expanded")).toBe("true");
+    });
+
+    it("leaves R to what you type, to the browser and to the rest of the window", () => {
+      const { onSyncNow } = view(synced([pull(1, "waiting")]));
+      fireEvent.keyDown(screen.getByRole("textbox", { name: "Find a pull request" }), { key: "r" });
+      fireEvent.keyDown(document.body, { key: "r", metaKey: true });
+      const aside = document.body.appendChild(document.createElement("button"));
+      fireEvent.keyDown(aside, { key: "r" });
+      aside.remove();
+      expect(onSyncNow).not.toHaveBeenCalled();
+      fireEvent.keyDown(screen.getByRole("button", { name: /Change 1/ }), { key: "r" });
+      expect(onSyncNow).toHaveBeenCalledOnce();
+    });
   });
 
   it("opens the picked pull request's changes read-only, and goes back to the inbox", async () => {
@@ -987,6 +1084,7 @@ describe("the pull request inbox", () => {
         inbox={inbox}
         now={NOW}
         onSignIn={vi.fn()}
+        onSyncNow={vi.fn()}
         diff={diff}
         iterations={noIterations}
         yours={noYours}
@@ -1024,6 +1122,7 @@ describe("the pull request inbox", () => {
         inbox={synced([pull(1, "waiting"), pull(2, "waiting")])}
         now={NOW}
         onSignIn={vi.fn()}
+        onSyncNow={vi.fn()}
         diff={diff}
         iterations={noIterations}
         yours={noYours}
@@ -1044,6 +1143,7 @@ describe("the pull request inbox", () => {
         inbox={synced([pull(1, "waiting"), pull(2, "waiting", { head: "def" })])}
         now={NOW}
         onSignIn={vi.fn()}
+        onSyncNow={vi.fn()}
         diff={diff}
         iterations={noIterations}
         yours={noYours}
@@ -1086,6 +1186,7 @@ describe("the pull request inbox", () => {
         inbox={inbox(null)}
         now={NOW}
         onSignIn={vi.fn()}
+        onSyncNow={vi.fn()}
         diff={noDiff}
         iterations={noIterations}
         yours={noYours}
@@ -1110,6 +1211,7 @@ describe("the pull request inbox", () => {
           inbox={inbox(firstRead)}
           now={NOW}
           onSignIn={vi.fn()}
+          onSyncNow={vi.fn()}
           diff={noDiff}
           iterations={noIterations}
           yours={noYours}
@@ -1158,6 +1260,7 @@ describe("the pull request inbox", () => {
         inbox={synced([pull(1, "waiting", { firstRead })])}
         now={NOW}
         onSignIn={vi.fn()}
+        onSyncNow={vi.fn()}
         diff={diff}
         iterations={noIterations}
         yours={noYours}
@@ -1206,6 +1309,7 @@ describe("the pull request inbox", () => {
         inbox={synced([pull(1, "waiting")])}
         now={NOW}
         onSignIn={vi.fn()}
+        onSyncNow={vi.fn()}
         diff={diff}
         iterations={noIterations}
         yours={noYours}
@@ -1269,6 +1373,7 @@ describe("the pull request inbox", () => {
         inbox={synced([pull(1, "waiting", { firstRead })])}
         now={NOW}
         onSignIn={vi.fn()}
+        onSyncNow={vi.fn()}
         diff={() => Promise.resolve([file("lock.json"), file("pay.ts"), file("client.ts")])}
         iterations={noIterations}
         yours={noYours}
@@ -1360,6 +1465,7 @@ describe("the pull request inbox", () => {
         inbox={synced([pull(id, "waiting", { firstRead: read })])}
         now={NOW}
         onSignIn={vi.fn()}
+        onSyncNow={vi.fn()}
         diff={() =>
           Promise.resolve([file("client.ts"), file("pay.ts"), file("package-lock.json"), file("pay.test.ts")])
         }
@@ -1411,6 +1517,7 @@ describe("the pull request inbox", () => {
           inbox={synced([pull(43, "waiting"), pull(44, "waiting")])}
           now={NOW}
           onSignIn={vi.fn()}
+          onSyncNow={vi.fn()}
           diff={() => Promise.resolve([file("a.ts", "a1"), file("b.ts", "b2")])}
           iterations={noIterations}
           yours={noYours}
@@ -1484,6 +1591,7 @@ describe("the pull request inbox", () => {
         inbox={synced([pull(43, "updated", { firstRead })])}
         now={NOW}
         onSignIn={vi.fn()}
+        onSyncNow={vi.fn()}
         diff={(_, range) => Promise.resolve(range ? [file("pay.ts")] : [file("client.ts"), file("pay.ts")])}
         iterations={() => Promise.resolve([push(1), push(2)])}
         yours={noYours}
@@ -1547,6 +1655,7 @@ describe("the pull request inbox", () => {
         inbox={synced([pull(7, "waiting", { firstRead })])}
         now={NOW}
         onSignIn={vi.fn()}
+        onSyncNow={vi.fn()}
         diff={() => Promise.resolve(paths.map(file))}
         iterations={noIterations}
         yours={noYours}
@@ -1665,6 +1774,7 @@ describe("the pull request inbox", () => {
         inbox={synced([pull(7, "waiting", { firstRead })])}
         now={NOW}
         onSignIn={vi.fn()}
+        onSyncNow={vi.fn()}
         diff={() => Promise.resolve([backfill, program])}
         iterations={noIterations}
         yours={noYours}
@@ -1744,6 +1854,7 @@ describe("the pull request inbox", () => {
           inbox={synced([pull(7, "waiting")])}
           now={NOW}
           onSignIn={vi.fn()}
+          onSyncNow={vi.fn()}
           diff={() => Promise.resolve([changed])}
           iterations={noIterations}
           yours={noYours}
@@ -1787,6 +1898,7 @@ describe("the pull request inbox", () => {
         inbox={synced([pull(759, "waiting", { firstRead })])}
         now={NOW}
         onSignIn={vi.fn()}
+        onSyncNow={vi.fn()}
         diff={() => Promise.resolve([changed, { ...changed, path: "src/card.ts" }])}
         iterations={noIterations}
         yours={noYours}
@@ -1870,6 +1982,7 @@ describe("the pull request inbox", () => {
         inbox={synced([pull(760, "waiting")])}
         now={NOW}
         onSignIn={vi.fn()}
+        onSyncNow={vi.fn()}
         diff={() => Promise.resolve([changed])}
         iterations={noIterations}
         yours={noYours}
@@ -1908,6 +2021,7 @@ describe("the pull request inbox", () => {
         inbox={synced([pull(1, "waiting", { firstRead })])}
         now={NOW}
         onSignIn={vi.fn()}
+        onSyncNow={vi.fn()}
         diff={() => Promise.resolve([file("a.ts"), file("b.ts")])}
         iterations={noIterations}
         yours={noYours}
@@ -1957,6 +2071,7 @@ describe("the pull request inbox", () => {
         inbox={synced([pull(1, "waiting")])}
         now={NOW}
         onSignIn={vi.fn()}
+        onSyncNow={vi.fn()}
         diff={() => Promise.resolve([changed])}
         iterations={noIterations}
         yours={noYours}
@@ -2018,6 +2133,7 @@ describe("the pull request inbox", () => {
         inbox={synced([pull(1, "waiting")])}
         now={NOW}
         onSignIn={vi.fn()}
+        onSyncNow={vi.fn()}
         diff={() => Promise.resolve([changed])}
         iterations={noIterations}
         yours={noYours}
@@ -2092,6 +2208,7 @@ describe("the pull request inbox", () => {
         inbox={synced([pull(1, "waiting")])}
         now={NOW}
         onSignIn={vi.fn()}
+        onSyncNow={vi.fn()}
         diff={() => Promise.resolve([changed])}
         iterations={noIterations}
         yours={noYours}
@@ -2145,6 +2262,7 @@ describe("the pull request inbox", () => {
         inbox={synced([pull(1, "waiting")])}
         now={NOW}
         onSignIn={vi.fn()}
+        onSyncNow={vi.fn()}
         diff={() => Promise.resolve([changed])}
         iterations={noIterations}
         yours={noYours}
@@ -2225,6 +2343,7 @@ describe("the pull request inbox", () => {
         inbox={synced([pull(1, "updated")])}
         now={NOW}
         onSignIn={vi.fn()}
+        onSyncNow={vi.fn()}
         diff={diff}
         iterations={() =>
           Promise.resolve([push(1, true, ["Retry payments"]), push(2, false, ["Make it configurable", "Log ids"])])
@@ -2314,6 +2433,7 @@ describe("the pull request inbox", () => {
         inbox={synced([pull(1, "updated")])}
         now={NOW}
         onSignIn={vi.fn()}
+        onSyncNow={vi.fn()}
         diff={diff}
         iterations={() => Promise.resolve([push(1, true), push(2, false)])}
         pushRead={() => Promise.resolve({ summary: "Summary", threads: [] })}
@@ -2388,6 +2508,7 @@ describe("the pull request inbox", () => {
         inbox={synced([pull(1, "waiting", { firstRead, about })])}
         now={NOW}
         onSignIn={vi.fn()}
+        onSyncNow={vi.fn()}
         diff={() => Promise.resolve([changed])}
         iterations={noIterations}
         pushRead={() => Promise.reject(new Error("No read"))}
@@ -2446,6 +2567,7 @@ describe("the pull request inbox", () => {
         inbox={synced([pull(21, "waiting", { firstRead })])}
         now={NOW}
         onSignIn={vi.fn()}
+        onSyncNow={vi.fn()}
         diff={() => Promise.resolve([changed])}
         iterations={noIterations}
         yours={noYours}
@@ -2521,6 +2643,7 @@ describe("the pull request inbox", () => {
         inbox={synced([pull(99, "waiting", { firstRead })])}
         now={NOW}
         onSignIn={vi.fn()}
+        onSyncNow={vi.fn()}
         diff={() => Promise.resolve([changed, second])}
         iterations={noIterations}
         pushRead={() => Promise.reject(new Error("No read"))}
@@ -2573,6 +2696,7 @@ describe("the pull request inbox", () => {
         inbox={synced([pull(1, "waiting", { firstRead })])}
         now={NOW}
         onSignIn={vi.fn()}
+        onSyncNow={vi.fn()}
         diff={() => Promise.resolve([changed])}
         iterations={noIterations}
         yours={noYours}
@@ -2641,6 +2765,7 @@ describe("the pull request inbox", () => {
         inbox={synced([pull(1, "waiting")])}
         now={NOW}
         onSignIn={vi.fn()}
+        onSyncNow={vi.fn()}
         diff={() => Promise.resolve([changed])}
         iterations={noIterations}
         yours={noYours}
@@ -2732,6 +2857,7 @@ describe("the pull request inbox", () => {
           inbox={synced([pull(1, "waiting")])}
           now={NOW}
           onSignIn={vi.fn()}
+          onSyncNow={vi.fn()}
           diff={() => Promise.resolve([changed])}
           iterations={noIterations}
           yours={noYours}
@@ -2808,6 +2934,7 @@ describe("the pull request inbox", () => {
         inbox={synced([pull(1, "waiting")])}
         now={NOW}
         onSignIn={vi.fn()}
+        onSyncNow={vi.fn()}
         diff={diff}
         iterations={noIterations}
         yours={noYours}
@@ -2831,6 +2958,7 @@ describe("the pull request inbox", () => {
         inbox={synced([pull(3, "waiting")])}
         now={NOW}
         onSignIn={vi.fn()}
+        onSyncNow={vi.fn()}
         diff={diff}
         iterations={noIterations}
         yours={noYours}
@@ -2852,6 +2980,7 @@ describe("the pull request inbox", () => {
         inbox={synced([pull(3, "waiting"), pull(1, "waiting")])}
         now={NOW}
         onSignIn={vi.fn()}
+        onSyncNow={vi.fn()}
         diff={diff}
         iterations={noIterations}
         yours={noYours}
@@ -2885,6 +3014,7 @@ describe("the pull request inbox", () => {
         inbox={synced([pull(1, "waiting")])}
         now={NOW}
         onSignIn={vi.fn()}
+        onSyncNow={vi.fn()}
         diff={() => Promise.resolve([changed])}
         iterations={noIterations}
         yours={noYours}
@@ -2925,6 +3055,7 @@ describe("the pull request inbox", () => {
         inbox={synced([pull(1, "waiting")])}
         now={NOW}
         onSignIn={vi.fn()}
+        onSyncNow={vi.fn()}
         diff={noDiff}
         iterations={noIterations}
         yours={noYours}
@@ -2971,6 +3102,7 @@ describe("the pull request inbox", () => {
     const props = {
       now: NOW,
       onSignIn: vi.fn(),
+      onSyncNow: vi.fn(),
       diff: () => Promise.resolve([withContext]),
       iterations: noIterations,
       pushRead: () => Promise.reject(new Error("No read")),
@@ -3023,6 +3155,7 @@ describe("the pull request inbox", () => {
         inbox={synced([pull(17, "waiting")])}
         now={NOW}
         onSignIn={vi.fn()}
+        onSyncNow={vi.fn()}
         diff={() => Promise.resolve([two])}
         iterations={noIterations}
         yours={noYours}
@@ -3056,6 +3189,7 @@ describe("the pull request inbox", () => {
         inbox={synced([pull(1, "waiting")], { at })}
         now={NOW}
         onSignIn={vi.fn()}
+        onSyncNow={vi.fn()}
         diff={() => Promise.resolve([changed])}
         iterations={noIterations}
         yours={noYours}
@@ -3088,6 +3222,7 @@ describe("the pull request inbox", () => {
         inbox={synced([pull(1, "waiting")])}
         now={NOW}
         onSignIn={vi.fn()}
+        onSyncNow={vi.fn()}
         diff={() => Promise.resolve([changed])}
         iterations={noIterations}
         yours={noYours}
@@ -3115,6 +3250,7 @@ describe("the pull request inbox", () => {
         inbox={synced([pull(1, "waiting")])}
         now={NOW}
         onSignIn={vi.fn()}
+        onSyncNow={vi.fn()}
         diff={() => Promise.resolve([{ ...changed, path: "src/drafts.ts" }])}
         iterations={noIterations}
         yours={noYours}
@@ -3174,6 +3310,7 @@ describe("the pull request inbox", () => {
         inbox={inbox}
         now={NOW}
         onSignIn={vi.fn()}
+        onSyncNow={vi.fn()}
         diff={() => Promise.resolve([changed])}
         iterations={noIterations}
         yours={noYours}
@@ -3248,6 +3385,7 @@ describe("the pull request inbox", () => {
         inbox={synced([pull(33, "waiting", { firstRead: { state: "read", read } })])}
         now={NOW}
         onSignIn={vi.fn()}
+        onSyncNow={vi.fn()}
         diff={() => Promise.resolve([{ ...changed, hunks: [hunk] }])}
         iterations={noIterations}
         yours={noYours}
@@ -3325,6 +3463,7 @@ describe("the pull request inbox", () => {
         inbox={synced([pull(33, "waiting", { firstRead: { state: "read", read } })])}
         now={NOW}
         onSignIn={vi.fn()}
+        onSyncNow={vi.fn()}
         diff={() => Promise.resolve([{ ...changed, hunks: [hunk] }])}
         iterations={noIterations}
         yours={noYours}
@@ -3403,6 +3542,7 @@ describe("the pull request inbox", () => {
         inbox={synced([pull(32, "waiting", { firstRead: { state: "read", read } })])}
         now={NOW}
         onSignIn={vi.fn()}
+        onSyncNow={vi.fn()}
         diff={() => Promise.resolve([changed])}
         iterations={noIterations}
         yours={noYours}
@@ -3435,6 +3575,7 @@ describe("the pull request inbox", () => {
         inbox={synced([pull(5, "waiting")])}
         now={NOW}
         onSignIn={vi.fn()}
+        onSyncNow={vi.fn()}
         diff={() => Promise.resolve([changed])}
         iterations={noIterations}
         yours={noYours}
@@ -3458,6 +3599,7 @@ describe("the pull request inbox", () => {
     const props = {
       now: NOW,
       onSignIn: vi.fn(),
+      onSyncNow: vi.fn(),
       diff: () => Promise.resolve([changed]),
       iterations: noIterations,
       pushRead: () => Promise.reject(new Error("No read")),
@@ -3514,6 +3656,7 @@ describe("the pull request inbox", () => {
         inbox={synced([pull(1201, "waiting")])}
         now={NOW}
         onSignIn={vi.fn()}
+        onSyncNow={vi.fn()}
         diff={() => Promise.resolve([{ ...changed, hunks: twoAdded }])}
         iterations={noIterations}
         yours={noYours}
@@ -3557,6 +3700,7 @@ describe("the pull request inbox", () => {
         inbox={synced([pull(1, "waiting")])}
         now={NOW}
         onSignIn={vi.fn()}
+        onSyncNow={vi.fn()}
         diff={() => Promise.resolve([changed])}
         iterations={noIterations}
         yours={noYours}
@@ -3589,6 +3733,7 @@ describe("posting a review", () => {
         inbox={synced([pull(1, "waiting")])}
         now={NOW}
         onSignIn={vi.fn()}
+        onSyncNow={vi.fn()}
         diff={() => Promise.resolve([changed])}
         iterations={noIterations}
         yours={noYours}
@@ -3712,6 +3857,7 @@ describe("posting a review", () => {
         inbox={synced([pull(1, "waiting")])}
         now={NOW}
         onSignIn={vi.fn()}
+        onSyncNow={vi.fn()}
         diff={() => Promise.resolve([changed])}
         iterations={noIterations}
         yours={noYours}
@@ -3768,6 +3914,7 @@ describe("posting a review", () => {
         inbox={synced([pull(1, "waiting")])}
         now={NOW}
         onSignIn={vi.fn()}
+        onSyncNow={vi.fn()}
         diff={() => Promise.resolve([changed])}
         iterations={noIterations}
         yours={noYours}
@@ -3838,6 +3985,7 @@ describe("posting a review", () => {
         inbox={synced([pull(8, "waiting")])}
         now={NOW}
         onSignIn={vi.fn()}
+        onSyncNow={vi.fn()}
         diff={() => Promise.resolve([changed])}
         iterations={noIterations}
         yours={noYours}
@@ -3939,6 +4087,7 @@ describe("a pull request row's menu", () => {
           inbox={synced([pull(10, "waiting")])}
           now={NOW}
           onSignIn={vi.fn()}
+          onSyncNow={vi.fn()}
           diff={() => Promise.resolve([changed])}
           iterations={noIterations}
           yours={noYours}
@@ -4023,6 +4172,7 @@ describe("going to a file, symbol or line of a review with ⌘P (RX8)", () => {
         inbox={synced([pull(801, "waiting", { firstRead })])}
         now={NOW}
         onSignIn={vi.fn()}
+        onSyncNow={vi.fn()}
         diff={() => Promise.resolve([changed, added])}
         iterations={noIterations}
         yours={noYours}
@@ -4187,6 +4337,7 @@ describe("moving through a review by motions (RX13)", () => {
         inbox={synced([pull(1301, "waiting", { firstRead })])}
         now={NOW}
         onSignIn={vi.fn()}
+        onSyncNow={vi.fn()}
         diff={() => Promise.resolve([pay, other])}
         iterations={noIterations}
         pushRead={() => Promise.reject(new Error("No read"))}
@@ -4347,6 +4498,7 @@ describe("peeking at a definition (RX18)", () => {
         inbox={synced([pull(1801, "waiting")])}
         now={NOW}
         onSignIn={vi.fn()}
+        onSyncNow={vi.fn()}
         diff={() => Promise.resolve(files)}
         iterations={noIterations}
         pushRead={() => Promise.reject(new Error("No read"))}

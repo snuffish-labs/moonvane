@@ -165,6 +165,7 @@ describe("servePulls IPC handlers", () => {
       seen: vi.fn(async () => {}),
       readYours: vi.fn(async () => {}),
       readAgain: vi.fn(async () => {}),
+      readPullsNow: vi.fn(),
       suggest: vi.fn(async () => []),
       bringIn: vi.fn(async () => ({ merged: true })),
       reply: vi.fn(async () => {}),
@@ -273,6 +274,8 @@ describe("servePulls IPC handlers", () => {
     const h = setupPulls();
 
     expect(h.invoke("pulls:get")).toEqual({ state: "signed-out" });
+    h.invoke("pulls:sync");
+    expect(h.devOps.readPullsNow).toHaveBeenCalledOnce();
 
     await h.invoke("pulls:diff", { ...VALID_PULL_KEY, range: { from: 0, to: 1 } });
     expect(h.devOps.diff).toHaveBeenCalledWith(VALID_PULL_KEY, { from: 0, to: 1 });
@@ -383,7 +386,14 @@ describe("servePulls IPC handlers", () => {
     await devOps.signIn({ kind: "token", token: "good" });
     sync.emit("message", { type: "ready" });
     await vi.waitFor(() => expect(sync.postMessage).toHaveBeenCalled());
-    sync.emit("message", { type: "synced", pulls: [samplePull({ head })], failures: [], trace: [], wait: 0 });
+    sync.emit("message", {
+      type: "synced",
+      pulls: [samplePull({ head })],
+      answered: true,
+      failures: [],
+      trace: [],
+      wait: 0,
+    });
     await vi.waitFor(() => expect(devOps.state().state).toBe("synced"));
     expect(await h.invoke("pulls:definitions", ask)).toEqual({
       state: "found",

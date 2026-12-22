@@ -16,6 +16,7 @@ import type {
   SyncFailure,
   SyncReply,
   SyncRequest,
+  SyncStep,
   Vote,
 } from "./protocol.js";
 import { pullStats } from "./stats.js";
@@ -265,6 +266,7 @@ async function organizationPulls(
   failures: SyncFailure[],
   sizes: Map<string, PullStats>,
   active: Set<string>,
+  progress: { found(count: number): void; read(): void },
 ): Promise<Pull[]> {
   const base = `https://dev.azure.com/${encodeURIComponent(org)}`;
   const me = await whoIn(org, base, req.auth, get);
@@ -292,12 +294,14 @@ async function organizationPulls(
     }
   }
   trace.push(`${org}: ${projects.length} projects, ${read} open pull requests, ${found.size} yours or asking you`);
+  progress.found(found.size);
   const pulls: Pull[] = [];
   for (const pull of await withComments([...found.values()], req.auth, get)) {
     const checks = await pullChecks(base, pull.projectId, pull.id, req.auth, get);
     if (pull.head) active.add(sizeKey(pull));
     const about = await pullAbout(pull, req.auth, get);
     pulls.push({ ...pull, checks, about, stats: await statsOf(pull, req.auth, get, sizes) });
+    progress.read();
   }
   return pulls;
 }
@@ -323,20 +327,36 @@ async function statsOf(
   return stats;
 }
 
-/** One sync: every organization in turn, newest first; one that fails is named and the rest still count. */
+/**
+ * One sync: every organization in turn, newest first; one that fails is named and the rest still count. `onProgress`
+ * hears how far it is.
+ */
 export async function syncPulls(
   req: SyncRequest,
   get: typeof fetch,
   sizes: Map<string, PullStats> = new Map(),
+  onProgress: (step: SyncStep) => void = () => undefined,
 ): Promise<Omit<Extract<SyncReply, { type: "synced" }>, "wait">> {
   const pulls: Pull[] = [];
   const failures: SyncFailure[] = [];
   const trace: string[] = [];
   const active = new Set<string>();
   const failedOrgs = new Set<string>();
+  const step: SyncStep = { found: 0, all: false, read: 0 };
   for (const organization of req.organizations) {
+    const progress = {
+      found: (count: number) => {
+        step.found += count;
+        step.all = organization === req.organizations.at(-1);
+        onProgress({ ...step });
+      },
+      read: () => {
+        step.read += 1;
+        onProgress({ ...step });
+      },
+    };
     try {
-      pulls.push(...(await organizationPulls(organization, req, get, trace, failures, sizes, active)));
+      pulls.push(...(await organizationPulls(organization, req, get, trace, failures, sizes, active, progress)));
     } catch (err) {
       failedOrgs.add(organization);
       failures.push({ organization, error: err instanceof Error ? err.message : String(err), partial: false });
@@ -348,7 +368,8 @@ export async function syncPulls(
     if (!active.has(key) && !failedOrgs.has(org)) sizes.delete(key);
   }
   pulls.sort((a, b) => b.created.localeCompare(a.created));
-  return { type: "synced", pulls, failures, trace };
+  const answered = failedOrgs.size === 0 || req.organizations.some((o) => !failedOrgs.has(o));
+  return { type: "synced", pulls, answered, failures, trace };
 }
 
 /** A request from main, checked where it enters the process. */

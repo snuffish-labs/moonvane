@@ -1,6 +1,6 @@
 import { mkdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import type { InboxPull, PullIteration } from "@moonvane/azure-devops/protocol";
+import type { Inbox, InboxPull, PullIteration } from "@moonvane/azure-devops/protocol";
 import type { FileDiff } from "@moonvane/core";
 import type { Card } from "@moonvane/core/protocol";
 import { extractSurfaceSummary, parseAndValidateSurface } from "@moonvane/dsl";
@@ -11,6 +11,7 @@ import type { WrittenHandoff } from "../../src/main/plans/handoffs.js";
 import type { PhaseDone } from "../../src/main/plans/phase-checks.js";
 import type { PastPlan } from "../../src/main/plans/plans.js";
 import type { SessionInfo } from "../../src/main/sessions/sessions.js";
+import { byNext } from "../../src/renderer/pulls/next.js";
 import { SURFACE_EVENTS } from "../../src/renderer/session/surface-store.js";
 import type { Waiting } from "../../src/shared/cards.js";
 import type { PastSession } from "../../src/shared/ipc.js";
@@ -1110,6 +1111,41 @@ const listData: BridgeData = {
   inbox: { state: "synced", at: new Date(now - 60_000).toISOString(), pulls: pullList(now), failures: [], error: null },
   diffs: [],
 };
+
+/** The list as each state of the sync leaves it (the canvas' page "Waiting, empty and broken"). */
+const twoHoursAgo = new Date(now - 2 * 60 * 60_000).toISOString();
+const unavailable = "503, service unavailable";
+const inboxOf = (pulls: InboxPull[], over: Partial<Extract<Inbox, { state: "synced" }>> = {}): Inbox => ({
+  state: "synced",
+  at: new Date(now - 60_000).toISOString(),
+  pulls,
+  failures: [],
+  error: null,
+  ...over,
+});
+const syncStates: Record<string, Inbox> = {
+  "PL-first": {
+    state: "syncing",
+    progress: { organizations: ["contoso"], found: 22, all: true, read: 14, claudeReads: true },
+  },
+  "PL-done": inboxOf(
+    byNext(pullList(now), now)
+      .filter((e) => ["others", "deps", "drafts"].includes(e.group))
+      .map((e) => e.pull),
+  ),
+  "PL-empty": inboxOf([]),
+  "PL-offline": inboxOf(pullList(now), { at: twoHoursAgo, error: "MoonVane can't reach Azure DevOps", offline: true }),
+  "PL-expired": inboxOf(pullList(now), {
+    at: twoHoursAgo,
+    error: "Azure DevOps refused the sign-in",
+    signInRefused: true,
+  }),
+  "PL-error": inboxOf(pullList(now), {
+    failures: [{ organization: "contoso-legacy", error: unavailable, partial: false }],
+  }),
+  "PL-failed": { state: "failed", error: unavailable },
+  "PL-out": { state: "signed-out" },
+};
 async function find(p: Page, text: string) {
   await p.getByRole("button", { name: "Order history: load more orders as you scroll" }).waitFor();
   await p.keyboard.press("/");
@@ -1260,6 +1296,12 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
     open: (p) => find(p, "refund policy"),
     data: listData,
   },
+  ...Object.entries(syncStates).map(([board, inbox]) => ({
+    board,
+    keys: ["Meta+Shift+p"],
+    open: (p: Page) => p.getByRole("heading", { name: "Pull requests", exact: true }).waitFor(),
+    data: { ...listData, inbox },
+  })),
   {
     board: "PL-folds",
     keys: ["Meta+Shift+p"],

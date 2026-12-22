@@ -2,7 +2,7 @@
 // pull requests, your work items and your discussions every few minutes, each on a timer of its own, and started again if it dies.
 // No Electron import: main passes `utilityProcess.fork` in, and tests a fake process.
 
-import type { Discussion, Pull, SyncReply, SyncRequest, WorkItemRow } from "./protocol.js";
+import type { Discussion, Pull, SyncReply, SyncRequest, SyncStep, WorkItemRow } from "./protocol.js";
 
 /** The part of Electron's `UtilityProcess` this uses. */
 export type SyncChild = {
@@ -27,11 +27,25 @@ const RESTART_AFTER = 10_000;
 /** The soonest a failed read is tried again, however short a wait Azure DevOps asks for. */
 const RETRY_AFTER = 30_000;
 
+function progressOf({ found, all, read }: Record<string, unknown>): SyncReply {
+  if (typeof found !== "number" || typeof read !== "number") throw new Error("The Azure DevOps sync sent no counts");
+  return { type: "progress", found, all: all === true, read };
+}
+
+function readOf({ type, items, failures, answered, wait }: Record<string, unknown>): SyncReply | null {
+  if (!Array.isArray(items) || !Array.isArray(failures) || typeof wait !== "number") return null;
+  const read = { failures: failures as Worked["failures"], answered: answered === true, wait };
+  return type === "worked"
+    ? { type, items: items as WorkItemRow[], ...read }
+    : { type: "discussed", items: items as Discussion[], ...read };
+}
+
 /** A reply from the sync process, checked where it enters main. Only shapes are checked: the process is ours. */
 export function syncReplyOf(data: unknown): SyncReply {
   if (typeof data === "object" && data !== null) {
     const msg = data as Record<string, unknown>;
     if (msg.type === "ready") return { type: "ready" };
+    if (msg.type === "progress") return progressOf(msg);
     if (
       msg.type === "synced" &&
       Array.isArray(msg.pulls) &&
@@ -42,22 +56,15 @@ export function syncReplyOf(data: unknown): SyncReply {
       return {
         type: "synced",
         pulls: msg.pulls as Pull[],
+        answered: msg.answered === true,
         failures: msg.failures as Synced["failures"],
         trace: msg.trace as string[],
         wait: msg.wait,
       };
     }
-    if (
-      (msg.type === "worked" || msg.type === "discussed") &&
-      Array.isArray(msg.items) &&
-      Array.isArray(msg.failures) &&
-      typeof msg.wait === "number"
-    ) {
-      const { items, wait } = msg;
-      const read = { failures: msg.failures as Worked["failures"], answered: msg.answered === true, wait };
-      return msg.type === "worked"
-        ? { type: "worked", items: items as WorkItemRow[], ...read }
-        : { type: "discussed", items: items as Discussion[], ...read };
+    if (msg.type === "worked" || msg.type === "discussed") {
+      const read = readOf(msg);
+      if (read) return read;
     }
   }
   throw new Error(`The Azure DevOps sync sent ${JSON.stringify(data)}`);
@@ -77,7 +84,8 @@ export class DevOpsSync {
   /**
    * `ask` makes each request afresh (a new CLI token, the organizations now) and throws when it can't; `synced`,
    * `worked` and `discussed` get the answers, and `failed` why a request or the process itself failed, with what it was to read
-   * and when it is read again: null when it isn't.
+   * and when it is read again: null when it isn't. `progress` hears how far a
+   * sync of the pull requests is.
    */
   constructor(
     private readonly fork: () => SyncChild,
@@ -86,6 +94,7 @@ export class DevOpsSync {
       synced(result: Synced): void;
       worked(result: Worked): void;
       discussed(result: Discussed): void;
+      progress(step: SyncStep): void;
       failed(error: string, what: readonly Asked[], next: Date | null): void;
     },
   ) {}
@@ -145,10 +154,15 @@ export class DevOpsSync {
 
   /** Passes an answer on, and asks for its kind again later. */
   private tell(reply: Exclude<SyncReply, { type: "ready" }>): void {
+    if (reply.type === "progress") {
+      const { found, all, read } = reply;
+      this.events.progress({ found, all, read });
+      return;
+    }
     const at = new Date();
     this.hold(reply.wait);
     if (reply.type === "synced") {
-      this.answered("sync", false);
+      this.answered("sync", !reply.answered);
       this.events.synced({ ...reply, at });
     } else if (reply.type === "worked") {
       const next = this.answered("work", !reply.answered);
