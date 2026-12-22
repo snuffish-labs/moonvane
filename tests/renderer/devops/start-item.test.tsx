@@ -54,16 +54,24 @@ describe("reading a work item to start from", () => {
 const STEP = { name: "npm test", log: "##[error]no log line holds card digits", cut: false, page: "" };
 const BUILD: ExplainedBuild = {
   ...{ organization: "shop", project: "Payments", repositoryId: "r1", repository: "shop-api", id: 5, pull: 1468 },
-  ...{ pipeline: "web", branch: "feature/9052-mask-logs", commit: "abc123", finished: "2026-12-20T09:00:00Z" },
+  ...{
+    pipeline: "web",
+    items: [],
+    branch: "feature/9052-mask-logs",
+    commit: "abc123",
+    finished: "2026-12-20T09:00:00Z",
+  },
   url: "https://dev.azure.com/shop/p1/_build/results?buildId=5",
   step: STEP,
   cause: { state: "read", cause: { title: "a test found card digits", why: "The error path logs them." } },
 };
 
+const ITEM = { organization: "shop", id: 9162, project: "Payments", title: "Mask card data" };
+
 describe("a failed build to fix", () => {
   it("starts from the cause, the log and the branch, in the repository's folder", async () => {
     const items = azure([]);
-    const draft = await draftOfFix(BUILD, STEP, items);
+    const draft = await draftOfFix(BUILD, STEP, items, null);
     expect(items.start).toHaveBeenCalledWith({ organization: "shop", project: "Payments", repositoryId: "r1" });
     expect(draft).toMatchObject({ item: null, folder: "/work/shop-api" });
     expect(draft.words).toBe(
@@ -73,14 +81,18 @@ describe("a failed build to fix", () => {
     expect(draft.parts[1]?.text).toContain(STEP.log);
     // It may have run on the pull request's merge, whose commit isn't on the branch.
     expect(draft.parts.some((p) => p.text.includes(BUILD.commit))).toBe(false);
-    const unread = await draftOfFix({ ...BUILD, pull: null, cause: { state: "reading" } }, STEP, items);
+    const unread = await draftOfFix({ ...BUILD, pull: null, cause: { state: "reading" } }, STEP, items, null);
     expect(unread.words).toContain("Fix the cause, and");
     expect(unread.parts.map((p) => p.name)).toEqual(["The log", "Branch"]);
     expect(unread.parts[1]?.text).toContain(BUILD.commit);
   });
 
+  it("is for the work item it was opened from", async () => {
+    expect((await draftOfFix(BUILD, STEP, azure([]), ITEM)).item).toEqual({ ...ITEM, fixesBuild: true });
+  });
+
   it("asks for the repository's folder when none is known", async () => {
-    const draft = await draftOfFix(BUILD, STEP, azure([], { folder: null, discussions: true }));
+    const draft = await draftOfFix(BUILD, STEP, azure([], { folder: null, discussions: true }), ITEM);
     render(<Held from={draft} onStart={async () => undefined} pickFolder={async () => "/work/shop-api"} />);
     fireEvent.click(screen.getByRole("button", { name: "From the item" }));
     expect(

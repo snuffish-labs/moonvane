@@ -171,7 +171,7 @@ walkthrough, the chapters), ending with `?`, which opens this list.
 | Keys | Does |
 | --- | --- |
 | ↵ | Open the work item |
-| S | Start a session from the work item, or go to the one that is open |
+| S | Start a session from the work item in the list, fix its failed build, or go to the session that is open |
 | ⇥ / ⇧⇥ | Step between My work, Sprint, Threads and All items |
 | N | Go to the next discussion that waits for you, in Threads |
 | X | Say Not now to the discussion that waits for you, or take that back, in Threads |
@@ -180,7 +180,8 @@ walkthrough, the chapters), ending with `?`, which opens this list.
 | C | Have Claude check a work item's acceptance criteria against its pull request |
 | D | Show or hide a work item's details, in a narrow window |
 | U | Write your stand-up, in My work |
-| L / H | Show an item's tasks under it, or close them, in Sprint |
+| O | Open the log of the failed build, in My work |
+| L / H | Show an item's tasks or failed build under it, or close it, in Sprint and My work |
 | B | Show the sprint as a board, or as items, in Sprint |
 | H / L | Go to the column on the left or right, on the board |
 | [ / ] | Go to the sprint before or after, in Sprint |

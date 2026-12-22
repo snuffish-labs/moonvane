@@ -52,6 +52,7 @@ import type {
   NewComment,
   Work,
   WorkItemKey,
+  WorkItemRow,
 } from "@moonvane/azure-devops/protocol";
 import type { PhaseNext, WrittenHandoff } from "../main/plans/handoffs.js";
 import type { PlanView } from "../main/plans/plans.js";
@@ -413,6 +414,9 @@ function HomeView(
     />
   );
 }
+
+const sessionItemOf = (item: WorkItemRow | null) =>
+  item && { organization: item.organization, id: item.id, project: item.project, title: item.title };
 
 /**
  * Reads what home starts a session from: a work item, or a failed build. Going elsewhere, or to another one, before it is
@@ -1477,9 +1481,9 @@ function App({ views }: { views: SessionViews }) {
     [startFrom],
   );
   const startFix = useCallback(
-    (build: ExplainedBuild, step: FailedStep) =>
+    (build: ExplainedBuild, step: FailedStep, item: WorkItemRow | null) =>
       startFrom("Looking for the build's code…", "Couldn't start from the failed build", ({ draftOfFix }) =>
-        draftOfFix(build, step, bridge().items),
+        draftOfFix(build, step, bridge().items, sessionItemOf(item)),
       ),
     [startFrom],
   );
@@ -1782,6 +1786,8 @@ function App({ views }: { views: SessionViews }) {
               onSetAside={setAside}
               now={now}
               onStandUp={bridge().work.standUp}
+              builds={builds}
+              onFix={startFix}
               sprint={bridge().sprint}
               search={bridge().search}
               onWords={setTabWords}
@@ -1826,7 +1832,7 @@ function App({ views }: { views: SessionViews }) {
           mentions={mentions}
           builds={builds}
           buildsTrouble={buildsTrouble(buildsRead)}
-          onFix={startFix}
+          onFix={(build, step) => startFix(build, step, null)}
           onNotNow={(d) => setAside(d, true)}
           onOpenItem={(d) => {
             setWorkAt((was) => ({ ...was, tab: "threads", thread: threadKey(d) }));

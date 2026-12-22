@@ -119,6 +119,7 @@ const builds: Builds = {
         repository: "api",
         id: 5,
         pipeline: "refunds",
+        items: [],
         pull: 1468,
       },
       branch: "feature/9052-mask-logs",

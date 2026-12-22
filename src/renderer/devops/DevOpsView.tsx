@@ -1,18 +1,40 @@
 // DevOps (⇧⌘D, plan DO2): your open work items in Azure DevOps, by what they need from you (board my-work). Nothing
 // here writes to Azure DevOps; a row opens the item's page.
 
-import type { Discussion, Discussions, StandUp, Team, Work, WorkItemRow } from "@moonvane/azure-devops/protocol";
+import type {
+  Discussion,
+  Discussions,
+  ExplainedBuild,
+  FailedStep,
+  StandUp,
+  Team,
+  Work,
+  WorkItemRow,
+} from "@moonvane/azure-devops/protocol";
 import { type ReactNode, type RefObject, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { buildId } from "../../shared/cards.js";
 import type { ItemsBridge, SearchBridge, SprintBridge } from "../../shared/ipc.js";
 import type { Settings, SprintLook } from "../../shared/settings.js";
 import { Button } from "../../ui/components/Button.js";
 import { EmptyState } from "../../ui/components/EmptyState.js";
 import { Kbd } from "../../ui/components/Kbd.js";
+import { StatusRing } from "../../ui/components/StatusRing.js";
 import { modKey, typing } from "../keys.js";
 import { type Column, GroupedList, ListGroup, ListRow } from "../list/ListGroup.js";
+import { fixable } from "../needs-you/Build.js";
 import { stepTabs } from "../tabs.js";
 import { errorText } from "../window/actions.js";
-import { groupWork, headline, sessionFor, sprintOf, type TabWords } from "./groups.js";
+import { FailedRow } from "./FailedRow.js";
+import {
+  type Failed,
+  groupWork,
+  headline,
+  NEEDS,
+  sessionFor,
+  sprintOf,
+  type TabWords,
+  type WorkGroup,
+} from "./groups.js";
 import { type OpenItem, WorkItemBeside, WorkItemPage } from "./item/WorkItemPage.js";
 import type { DevOpsAt, DevOpsTab } from "./place.js";
 import { Reading } from "./Reading.js";
@@ -29,6 +51,7 @@ import {
   sprintReadAt,
   sprintWords,
 } from "./sprint/SprintTab.js";
+import { MARK } from "./sprint/SprintView.js";
 import { type SprintState, useSprint } from "./sprint/useSprint.js";
 import { FIRST_LOOK, modeKey, viewKey } from "./sprint/ViewMenu.js";
 import { TypeIcon } from "./TypeIcon.js";
@@ -48,6 +71,8 @@ const COLUMNS: readonly Column[] = [
 ];
 
 const keyOf = (i: WorkItemRow) => `${i.organization}/${i.id}`;
+const failedKey = ({ item, builds }: Failed) => (item ? keyOf(item) : buildId(builds[0]));
+const keysOf = (g: WorkGroup) => [...g.failed.map(failedKey), ...g.items.map(keyOf)];
 
 /** What a tab shows, as it was last read. */
 type Read = Work | Discussions;
@@ -115,7 +140,15 @@ type Rows = {
   onPick: (key: string) => void;
   onOpen: (...items: OpenItem[]) => void;
   items: ItemsBridge;
+  /** The failed builds on your branches. */
+  builds: readonly ExplainedBuild[];
+  /** The row whose build is open in place. */
+  unfolded: string | null;
+  onUnfold: (key: string | null) => void;
+  onFix: OnFix;
 };
+/** Prepares a session that fixes the build, for the item it is for. */
+type OnFix = (build: ExplainedBuild, step: FailedStep, item: WorkItemRow | null) => void;
 
 const WIDE = "(min-width: 2000px)";
 
@@ -131,27 +164,54 @@ const useWide = () => useSyncExternalStore(onWide, () => window.matchMedia(WIDE)
 const openOf = ({ organization, id, title }: WorkItemRow): OpenItem => ({ organization, id, title });
 
 export function MyWork(props: Rows & { mine: readonly WorkItemRow[]; readAt: string; now: number }) {
-  const { mine, readAt, items, now, picked, onPick, onOpen } = props;
+  const { mine, readAt, items, now, picked, onPick, onOpen, builds, unfolded, onUnfold, onFix } = props;
   const { sessions } = useClaude();
   const startKey = useStartKey();
   const wide = useWide();
-  const groups = groupWork(mine, now, sessions);
-  const rows = groups.flatMap((g) => g.items);
-  const shown = rows.find((i) => keyOf(i) === picked) ?? rows[0];
-  const shownKey = shown && keyOf(shown);
+  const groups = groupWork(mine, now, sessions, builds);
+  const rows = groups.flatMap(keysOf);
+  const shownKey = rows.find((key) => key === picked) ?? rows[0];
+  const shown = mine.find((i) => keyOf(i) === shownKey);
   // Picked from the start, so a later read that puts another row first doesn't change the item beside the list.
   useEffect(() => {
     if (shownKey !== undefined) onPick(shownKey);
   }, [shownKey, onPick]);
   const split = useRef<HTMLDivElement>(null);
   // A row that moves to another group is drawn anew there, which takes the focus away.
-  const order = groups.map((g) => `${g.title}: ${g.items.map(keyOf).join()}`).join();
+  const order = groups.map((g) => `${g.title}: ${keysOf(g).join()}`).join();
   // biome-ignore lint/correctness/useExhaustiveDependencies: the order says that a row may have moved.
   useEffect(() => {
     if (document.activeElement === document.body)
       split.current?.querySelector<HTMLElement>("[data-view-focus]")?.focus({ preventScroll: true });
   }, [order]);
   const [last] = mine;
+  const failedRow = (key: string, { item, builds }: Failed) => (
+    <FailedRow
+      key={key}
+      item={item}
+      builds={builds}
+      now={now}
+      columns={COLUMNS}
+      cells={[item && sprintOf(item), ageSince(builds[0].finished, now)]}
+      picked={key === shownKey}
+      open={key === unfolded}
+      onPick={() => onPick(key)}
+      onToggle={(open) => {
+        onPick(key);
+        if (open) onUnfold(key);
+        else if (key === unfolded) onUnfold(null);
+      }}
+      onOpen={() => {
+        onPick(key);
+        if (item) onOpen(openOf(item));
+      }}
+      onFix={(build) => {
+        const step = fixable(build);
+        if (step) onFix(build, step, item);
+      }}
+      onStart={(e) => item && startKey(item)(e)}
+    />
+  );
   const list = (
     <div className="kd-work-page">
       <div>
@@ -162,18 +222,33 @@ export function MyWork(props: Rows & { mine: readonly WorkItemRow[]; readAt: str
           </p>
         )}
       </div>
-      <GroupedList columns={COLUMNS} roomy>
+      <GroupedList columns={COLUMNS} {...(builds.length > 0 ? { mark: MARK } : {})} roomy>
         {groups.map((g, at) => (
-          <ListGroup key={g.title} title={g.title} count={g.items.length} heads={at === 0 ? COLUMNS : null}>
+          <ListGroup
+            key={g.title}
+            title={g.title}
+            count={g.failed.length + g.items.length}
+            heads={at === 0 ? COLUMNS : null}
+            icon={
+              g.title === NEEDS && (
+                <span className="kd-sprint-mark">
+                  <StatusRing state="waiting" size={12} />
+                </span>
+              )
+            }
+          >
+            {g.failed.map((f) => failedRow(failedKey(f), f))}
             {g.items.map((i) => {
               const session = sessionFor(i, sessions);
               return (
                 <ListRow
                   key={keyOf(i)}
                   icon={
-                    <ItemMark item={i}>
-                      <TypeIcon type={i.type} />
-                    </ItemMark>
+                    <span className="kd-sprint-mark">
+                      <ItemMark item={i}>
+                        <TypeIcon type={i.type} />
+                      </ItemMark>
+                    </span>
                   }
                   title={i.title}
                   number={`#${i.id}`}
@@ -181,7 +256,7 @@ export function MyWork(props: Rows & { mine: readonly WorkItemRow[]; readAt: str
                     onPick(keyOf(i));
                     onOpen(openOf(i));
                   }}
-                  picked={i === shown}
+                  picked={keyOf(i) === shownKey}
                   onFocus={() => onPick(keyOf(i))}
                   onKeyDown={startKey(i)}
                   columns={COLUMNS}
@@ -236,16 +311,16 @@ function Body(props: Actions & { read: Read; what: string; empty: ReactNode; chi
         <Fix refused={read.signInRefused} {...actions} />
       </EmptyState>
     );
-  if (read.items.length === 0 && read.failures.length === 0) return empty;
+  if (read.items.length === 0 && read.failures.length === 0 && empty !== null) return empty;
   return children;
 }
 
-const LISTS: readonly Keys[] = ["work", "sprint", "board", "all"];
-/** Whose keys the foot names: a tab's, or those of the sprint's board. */
-type Keys = DevOpsTab | "board";
+const LISTS: readonly Keys[] = ["work", "failed", "sprint", "board", "all"];
+/** Whose keys the foot names: a tab's, those of the sprint's board, or those of My work with a failed build in it. */
+type Keys = DevOpsTab | "board" | "failed";
 const FOOT: readonly (readonly [readonly string[], string, (readonly Keys[])?])[] = [
   [["J", "K"], "next, previous"],
-  [["L", "H"], "open, close here", ["sprint"]],
+  [["L", "H"], "open, close here", ["sprint", "failed"]],
   [["L", "H"], "next column, previous", ["board"]],
   [["[", "]"], "sprint before, after", ["sprint", "board"]],
   [["N"], "next that waits", ["threads"]],
@@ -258,7 +333,8 @@ const FOOT: readonly (readonly [readonly string[], string, (readonly Keys[])?])[
   [["S"], "start with Claude", LISTS],
 ];
 
-function footOf(shown: DevOpsTab, { read }: SprintState, look: SprintLook): Keys {
+function footOf(shown: DevOpsTab, { read }: SprintState, look: SprintLook, failed: boolean): Keys {
+  if (shown === "work" && failed) return "failed";
   return shown === "sprint" && read?.sprint?.when === "current" && look.mode === "board" ? "board" : shown;
 }
 
@@ -443,7 +519,9 @@ function ReadPage(
     <Body
       read={work}
       what="your work items"
-      empty={<EmptyState scene="calm" line="Nothing in Azure DevOps is yours right now." />}
+      empty={
+        rows.builds.length === 0 ? <EmptyState scene="calm" line="Nothing in Azure DevOps is yours right now." /> : null
+      }
       {...actions}
     >
       {work.state === "synced" && <MyWork mine={work.items} readAt={work.at} {...rows} />}
@@ -512,6 +590,8 @@ export function DevOpsView(
     now: number;
     /** Asks Claude for your stand-up. */
     onStandUp: () => Promise<StandUp>;
+    builds: readonly ExplainedBuild[];
+    onFix: OnFix;
     sprint: SprintBridge;
     search: SearchBridge;
     /** The words of the tab that shows; null for My work, and as the view goes. */
@@ -542,11 +622,13 @@ export function DevOpsView(
     at,
     onAt,
     onSetAside,
+    builds,
   } = props;
   const { tab, thread } = at;
   const setTab = useCallback((to: DevOpsTab) => onAt((was) => ({ ...was, tab: to })), [onAt]);
   const [picked, onPick] = useState<string | null>(null);
   const onPickThread = useCallback((key: string) => onAt((was) => ({ ...was, thread: key })), [onAt]);
+  const [unfolded, onUnfold] = useState<string | null>(null);
   const actions = { onReadNow, onSignIn };
   const item = open.at(-1);
   const readable = work.state !== "signed-out";
@@ -654,6 +736,7 @@ export function DevOpsView(
           {!read && (
             <ReadPage
               {...{ shown, work, discussions, now, items, picked, onPick, thread, onPickThread, onSetAside }}
+              {...{ builds, unfolded, onUnfold, onFix: props.onFix }}
               onOpen={(...next) => onOpen(next)}
               onTab={setTab}
               {...actions}
@@ -662,7 +745,7 @@ export function DevOpsView(
         </div>
       </Claude>
       {standUp.sheet}
-      {readable && <Foot on={footOf(shown, state, look)} />}
+      {readable && <Foot on={footOf(shown, state, look, builds.length > 0)} />}
     </section>
   );
 }

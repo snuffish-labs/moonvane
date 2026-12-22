@@ -1,0 +1,15 @@
+/* Boards needs-you-build and my-build-failed: the log around the error, which wraps rather than scrolls sideways. */
+.kd-build-log {
+  margin: 0;
+  padding: var(--space-3);
+  border-radius: var(--radius-1);
+  background: var(--surface-sunken);
+  color: var(--fg);
+  font: var(--text-sm) / var(--leading-base) var(--font-mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.kd-build-log [data-error] {
+  color: var(--error);
+  font-weight: 600;
+}

@@ -172,6 +172,7 @@ describe("the menu-bar answer panel", () => {
         repository: "api",
         id: 5,
         pipeline: "web",
+        items: [],
         pull: null,
       },
       branch: "feature/9052-mask-logs",

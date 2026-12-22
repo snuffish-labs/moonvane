@@ -2,6 +2,7 @@
 
 import type {
   Discussions,
+  ExplainedBuild,
   FoundItem,
   StandUp,
   Work,
@@ -92,6 +93,8 @@ const OTHERS = {
   onWords: () => {},
   claude: { sessions: [], onStart: () => {}, onSession: () => {} },
   onStandUp: never,
+  builds: [],
+  onFix: () => {},
   onError: () => {},
 };
 
@@ -118,10 +121,12 @@ function show(
   find: SearchBridge["find"] = never,
   sessions: readonly SessionEntry[] = [],
   standUp: () => Promise<StandUp> = never,
+  builds: readonly ExplainedBuild[] = [],
 ) {
   const onWords = vi.fn();
   const onReadNow = vi.fn();
   const onSignIn = vi.fn();
+  const onFix = vi.fn();
   const claude = { sessions, onStart: vi.fn(), onSession: vi.fn() };
   const items = {
     known: async () => null,
@@ -139,6 +144,8 @@ function show(
       items={items}
       {...OTHERS}
       onStandUp={standUp}
+      builds={builds}
+      onFix={onFix}
       claude={claude}
       search={{ find, more: never }}
       onWords={onWords}
@@ -146,7 +153,7 @@ function show(
       onSignIn={onSignIn}
     />,
   );
-  return { onReadNow, onSignIn, onWords, ...claude };
+  return { onReadNow, onSignIn, onWords, onFix, ...claude };
 }
 
 // Outside the view, where the focus is when it has no row.
@@ -175,8 +182,8 @@ it("groups your items by what their state means, by its own name, with its type 
 });
 
 it("says so when there is nothing to start", () => {
-  expect(headline(groupWork([item(1, 1, { category: "resolved" })], NOW, []))).toBe("Nothing to start right now");
-  expect(headline(groupWork([item(1, 1, { category: "proposed" })], NOW, []))).toBe(
+  expect(headline(groupWork([item(1, 1, { category: "resolved" })], NOW, [], []))).toBe("Nothing to start right now");
+  expect(headline(groupWork([item(1, 1, { category: "proposed" })], NOW, [], []))).toBe(
     "Nothing in progress, 1 to start next",
   );
 });
@@ -467,6 +474,10 @@ it("keeps the focus on a row that moves to another group as its session starts",
   const view = (sessions: readonly SessionEntry[]) => (
     <Claude value={{ sessions, onStart: vi.fn(), onSession: vi.fn() }}>
       <MyWork
+        builds={[]}
+        unfolded={null}
+        onUnfold={vi.fn()}
+        onFix={vi.fn()}
         mine={[item(1, 1), item(2, 2)]}
         readAt=""
         items={ITEMS}
@@ -531,4 +542,96 @@ it("says that there is nothing for a stand-up, and why one couldn't be written, 
   expect(await screen.findByText(/^Nothing of yours changed since/)).toBeTruthy();
   expect(screen.getByText(/^Your pull requests are left out/)).toBeTruthy();
   expect(screen.queryByRole("button", { name: /^Copy/ })).toBeNull();
+});
+
+const failed = (over: Partial<ExplainedBuild> = {}): ExplainedBuild => ({
+  ...{ organization: "shop", project: "Payments", repositoryId: "r1", repository: "shop-api", id: 5, pull: 1468 },
+  ...{ pipeline: "web", items: [2], branch: "feature/mask-logs", commit: "abc123" },
+  finished: new Date(NOW - 25 * 60_000).toISOString(),
+  url: "https://dev.azure.com/shop/Payments/_build/results?buildId=5",
+  step: { name: "npm test", log: "41 passed, 1 failed\n##[error]Exit code 1.", cut: false, page: "&view=logs" },
+  cause: { state: "read", cause: { title: "a test found card digits", why: "The error path logs them." } },
+  ...over,
+});
+const showFailed = (
+  builds: ExplainedBuild[],
+  sessions: readonly SessionEntry[] = [],
+  work = read([item(1, 1), item(2, 2)]),
+) => show(work, never, never, sessions, never, builds);
+const rowsOf = (group: RegExp) => within(screen.getByRole("region", { name: group })).getAllByRole("listitem");
+
+it("lists an item whose build failed first, and opens it in place to why, with a session that fixes it", () => {
+  const opened = vi.fn();
+  vi.stubGlobal("open", opened);
+  const build = failed();
+  const { onFix, onStart } = showFailed([build]);
+  expect(screen.getByRole("heading", { name: "1 needs you, 1 in progress" })).toBeTruthy();
+  const [row] = rowsOf(/^Needs you, 1/) as [HTMLElement];
+  expect(row.textContent).toContain("✗ Build failed");
+  expect(screen.queryByText("The error path logs them.")).toBeNull();
+  const title = within(row).getByRole("button", { name: "Item 2" });
+  fireEvent.keyDown(title, { key: "l" });
+  expect(within(row).getByText("The error path logs them.")).toBeTruthy();
+  expect(row.querySelector("pre")?.textContent).toContain("41 passed, 1 failed");
+  expect(
+    within(row)
+      .getByRole("link", { name: /^Pull request !1468/ })
+      .getAttribute("href"),
+  ).toBe("https://dev.azure.com/shop/Payments/_git/r1/pullrequest/1468");
+  fireEvent.keyDown(title, { key: "o" });
+  expect(opened).toHaveBeenCalledWith(`${build.url}&view=logs`, "_blank", "noopener");
+  fireEvent.keyDown(title, { key: "s" });
+  expect(onFix).toHaveBeenLastCalledWith(build, build.step, expect.objectContaining({ id: 2, title: "Item 2" }));
+  fireEvent.click(within(row).getByRole("button", { name: /^Fix in a session/ }));
+  expect(onFix).toHaveBeenCalledTimes(2);
+  expect(onStart).not.toHaveBeenCalled();
+  fireEvent.keyDown(title, { key: "h" });
+  expect(screen.queryByText("The error path logs them.")).toBeNull();
+});
+
+it("starts from the item with S when no session can go by the build's log", () => {
+  const { onFix, onStart } = showFailed([failed({ step: null, cause: null })]);
+  fireEvent.keyDown(screen.getByRole("button", { name: "Item 2" }), { key: "s" });
+  expect(onFix).not.toHaveBeenCalled();
+  expect(onStart).toHaveBeenCalledExactlyOnceWith({ organization: "shop", id: 2 });
+});
+
+it("lists a failed build that is for none of your items by its branch, also when nothing else is yours", () => {
+  // Another organization's item 2 is another item.
+  const { onFix } = showFailed([failed({ organization: "other" })], [], read([]));
+  const title = screen.getByRole("button", { name: "feature/mask-logs" });
+  fireEvent.click(title);
+  expect(screen.getByText("The error path logs them.")).toBeTruthy();
+  fireEvent.keyDown(title, { key: "s" });
+  expect(onFix).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ id: 5 }), expect.anything(), null);
+});
+
+it("moves an item whose build failed to With Claude once a session is open for it", () => {
+  showFailed([failed()], [session("a")]);
+  expect(screen.queryByRole("region", { name: /^Needs you/ })).toBeNull();
+  expect(rowsOf(/^With Claude, 1/)[0]?.textContent).toContain("Item 2");
+});
+
+it("lists a build for two of your items once, and not while a session is open for either", () => {
+  showFailed([failed({ items: [1, 2] })]);
+  expect(rowsOf(/^Needs you, 1/)[0]?.textContent).toContain("Item 1");
+  cleanup();
+  showFailed([failed({ items: [1, 2] })], [session("a")]);
+  expect(screen.queryByRole("region", { name: /^Needs you/ })).toBeNull();
+});
+
+it("keeps an open row when H is pressed on another, and the focus when a build failed again", () => {
+  const alone = failed({ id: 6, items: [] });
+  const work = read([item(2, 2)]);
+  const view = (builds: ExplainedBuild[]) => (
+    <View work={work} now={NOW} items={ITEMS} {...OTHERS} builds={builds} onReadNow={vi.fn()} onSignIn={vi.fn()} />
+  );
+  const { rerender } = render(view([failed(), alone]));
+  fireEvent.keyDown(screen.getByRole("button", { name: "Item 2" }), { key: "l" });
+  const other = screen.getByRole("button", { name: "feature/mask-logs" });
+  fireEvent.keyDown(other, { key: "h" });
+  expect(screen.getByText("The error path logs them.")).toBeTruthy();
+  other.focus();
+  rerender(view([failed(), { ...alone, finished: new Date(NOW).toISOString() }]));
+  expect(document.activeElement?.className).toBe("kd-list-title");
 });

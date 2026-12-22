@@ -325,7 +325,7 @@ export function Home(props: HomeProps) {
           folder={state}
           draft={draft.message}
           loaded
-          start={draft.from ? `${draft.from.item ? "Start" : "Fix"} ${draft.from.name}` : undefined}
+          start={draft.from ? `${draft.from.verb} ${draft.from.name}` : undefined}
         />
         <Composer
           oneLine={false}

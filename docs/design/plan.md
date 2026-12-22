@@ -1179,7 +1179,7 @@ With Claude:
 - **DO16.** Link a pull request and move its task when it opens or is merged
   ([#1135](https://github.com/snuffish-labs/moonvane/issues/1135)).
 
-- **DO17.** Offer to fix a failed build on my branch
+- ✓ **DO17.** Offer to fix a failed build on my branch
   ([#1136](https://github.com/snuffish-labs/moonvane/issues/1136)).
 
 - ✓ **DO18.** Check acceptance criteria against the pull request

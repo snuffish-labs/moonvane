@@ -1,4 +1,4 @@
-import type { Work, WorkItemKey, WorkItemRow } from "@moonvane/azure-devops/protocol";
+import type { ExplainedBuild, Work, WorkItemKey, WorkItemRow } from "@moonvane/azure-devops/protocol";
 import type { SessionEntry } from "../window/Window.js";
 import type { OpenItem } from "./item/WorkItemPage.js";
 
@@ -17,31 +17,71 @@ export const sessionsOf = ({ organization, id }: WorkItemKey, sessions: readonly
 export const sessionFor = (item: WorkItemKey, sessions: readonly SessionEntry[]) =>
   sessionsOf(item, sessions).find((s) => !s.done && (!s.stopped || s.starting === true));
 
-export type WorkGroup = { title: string; items: WorkItemRow[] };
+/** The failed builds of one row, the last to fail first: an item's, or one that is for none of your items. */
+export type Failed = { item: WorkItemRow | null; builds: [ExplainedBuild, ...ExplainedBuild[]] };
+
+/** Each failed build once: at the first of your items it is for, unless a session is open for one of them. */
+function failedOf(
+  all: readonly WorkItemRow[],
+  sessions: readonly SessionEntry[],
+  builds: readonly ExplainedBuild[],
+): Failed[] {
+  const rows: Failed[] = [];
+  for (const build of builds) {
+    const its = all.filter((i) => i.organization === build.organization && build.items.includes(i.id));
+    if (its.some((i) => sessionFor(i, sessions))) continue;
+    const [item = null] = its;
+    const row = item && rows.find((r) => r.item === item);
+    if (row) row.builds.push(build);
+    else rows.push({ item, builds: [build] });
+  }
+  return rows;
+}
+
+export const NEEDS = "Needs you";
+
+/** `failed` are the rows of Needs you, and `items` those of the other groups. */
+export type WorkGroup = { title: string; items: WorkItemRow[]; failed: Failed[] };
 
 /**
- * Your open items by what they need from you, whatever each team calls its states, those with a session open first; empty
- * groups are left out.
+ * Your open items by what they need from you, whatever each team calls its states: those whose build failed first, then
+ * those with a session open, which may be fixing it. Empty groups are left out.
  */
-export function groupWork(all: readonly WorkItemRow[], now: number, sessions: readonly SessionEntry[]): WorkGroup[] {
-  const items = all.filter((i) => !sessionFor(i, sessions));
+export function groupWork(
+  all: readonly WorkItemRow[],
+  now: number,
+  sessions: readonly SessionEntry[],
+  builds: readonly ExplainedBuild[],
+): WorkGroup[] {
+  const claude = all.filter((i) => sessionFor(i, sessions));
+  const failed = failedOf(all, sessions, builds);
+  const items = all.filter((i) => !claude.includes(i) && !failed.some((f) => f.item === i));
   const untouched = (i: WorkItemRow) => now - Date.parse(i.changed) > UNTOUCHED;
   const fresh = (category: WorkItemRow["category"]) => items.filter((i) => i.category === category && !untouched(i));
   return [
-    { title: "With Claude", items: all.filter((i) => !items.includes(i)) },
+    { title: NEEDS, items: [], failed },
+    { title: "With Claude", items: claude },
     { title: "In progress", items: fresh("inProgress") },
     { title: "Next", items: fresh("proposed") },
     { title: "Waiting for others", items: fresh("resolved") },
     { title: "Untouched for over a month", items: items.filter(untouched) },
-  ].filter((g) => g.items.length > 0);
+  ]
+    .map((g) => ({ failed: [], ...g }))
+    .filter((g) => g.items.length + g.failed.length > 0);
 }
 
 /** The view's sentence: how much is under way and how much comes next. */
 export function headline(groups: readonly WorkGroup[]): string {
   const count = (title: string) => groups.find((g) => g.title === title)?.items.length ?? 0;
+  const failed = groups.find((g) => g.title === NEEDS)?.failed.length ?? 0;
   const [claude, ongoing, next] = [count("With Claude"), count("In progress"), count("Next")];
-  if (claude > 0)
-    return [`${claude} with Claude`, ongoing > 0 && `${ongoing} in progress`, next > 0 && `${next} to start next`]
+  if (failed + claude > 0)
+    return [
+      failed > 0 && `${failed} ${failed === 1 ? "needs" : "need"} you`,
+      claude > 0 && `${claude} with Claude`,
+      ongoing > 0 && `${ongoing} in progress`,
+      next > 0 && `${next} to start next`,
+    ]
       .filter(Boolean)
       .join(", ");
   if (ongoing + next === 0) return "Nothing to start right now";

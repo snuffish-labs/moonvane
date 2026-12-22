@@ -31,13 +31,13 @@ export function ItemContext(props: {
   children: ReactNode;
 }) {
   const { draft, asksFolder, onChange } = props;
-  const { item, code, parts, missing } = draft;
+  const { verb, code, parts, missing } = draft;
   return (
     <div className="kd-empty-more kd-start">
       {asksFolder && (
         <p className="kd-start-ask">
           No folder on this computer is known for {code} yet. Pick where its code is
-          {item
+          {verb === "Start"
             ? ", and MoonVane remembers it."
             : ". Settings › Accounts › Local checkouts keeps it for the next time."}
         </p>

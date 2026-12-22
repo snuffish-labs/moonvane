@@ -288,6 +288,8 @@ export type FailedBuild = {
   branch: string;
   /** Your open pull request it ran for, or null. */
   pull: number | null;
+  /** The work items it is for, by number. */
+  items: number[];
   commit: string;
   /** ISO time. */
   finished: string;
