@@ -105,7 +105,7 @@ and `⌘K` and `:` expose active-surface commands (`:stage`, `:surface-next`, `:
 | ⌘↵ | Approve the changes |
 | ⇧⌘↵ | Request changes |
 
-## Pull request review
+## PR review
 
 A teammate's pull request. Its foot lists up to six keys for what has the focus (a suggestion, a diff line's +, the
 walkthrough, the chapters), ending with `?`, which opens this list.

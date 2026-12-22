@@ -2,6 +2,7 @@
 .kd-keys-sheet {
   /* As tall as a sheet gets, so switching scopes doesn't move the tabs. */
   height: calc(100dvh - 2 * var(--space-8));
+  container-type: inline-size;
 }
 .kd-keys-top {
   display: flex;
@@ -32,6 +33,19 @@
 .kd-keys-scopes {
   display: flex;
   align-items: center;
+  gap: var(--space-2);
+}
+/* In a window too narrow for one row, whole tabs go to the next one; a tab's name never breaks. */
+.kd-keys-scopes > .kd-segmented {
+  flex-wrap: wrap;
+}
+/* Each tab draws the rule on its left and top; the control's edge clips the outer ones. Tabs fill a row that wrapped. */
+.kd-keys-scopes .kd-segment {
+  flex-grow: 1;
+  margin: calc(-1 * var(--rule)) 0 0 calc(-1 * var(--rule));
+  border-top: var(--rule) solid var(--line-control);
+  border-left: var(--rule) solid var(--line-control);
+  white-space: nowrap;
 }
 .kd-keys-scopes > .kd-kbd {
   margin-left: auto;
@@ -43,7 +57,12 @@
   flex-direction: column;
   gap: var(--space-3);
   padding: var(--space-2) var(--space-3);
+  overflow-x: hidden;
   overflow-y: scroll;
+}
+/* Sized from the sheet, not the list, so the scrollbar doesn't push the keys out of line with the ⇥ chip above. */
+.kd-keys-group {
+  width: calc(100cqi - 2 * var(--space-3));
 }
 /* A classic scrollbar, always drawn, so a long scope shows there is more below (macOS hides overlay ones). */
 .kd-keys::-webkit-scrollbar {

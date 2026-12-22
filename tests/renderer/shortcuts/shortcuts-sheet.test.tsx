@@ -43,7 +43,7 @@ describe("the shortcuts sheet", () => {
       "Needs you",
       "Session",
       "Screen and changes",
-      "Pull request review",
+      "PR review",
       "After Space",
     ]);
     expect(tab("Everywhere").getAttribute("aria-checked")).toBe("true");
@@ -55,8 +55,8 @@ describe("the shortcuts sheet", () => {
     expect(rowsOf("Screen and changes")).toEqual(
       expect.arrayContaining(["Show or hide the Live pane L", "Mark the file viewed V"]),
     );
-    fireEvent.click(tab("Pull request review"));
-    expect(rowsOf("Pull request review")).toEqual(
+    fireEvent.click(tab("PR review"));
+    expect(rowsOf("PR review")).toEqual(
       expect.arrayContaining(["Go to Claude's next suggestion N", "Show the chapters, or the files ⇧C"]),
     );
     fireEvent.click(tab("After Space"));

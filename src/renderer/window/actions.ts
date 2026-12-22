@@ -26,7 +26,7 @@ export function scopeOf(
   pull: boolean,
 ): ShortcutScope {
   if (selected === NEEDS_YOU) return "Needs you";
-  if (pull) return "Pull request review";
+  if (pull) return "PR review";
   if (session === null) return "Everywhere";
   return reviewing ? "Screen and changes" : "Session";
 }
