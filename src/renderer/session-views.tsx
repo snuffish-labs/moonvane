@@ -283,11 +283,11 @@ export class SessionViews {
 
   /**
    * What session `id` takes along to a terminal: the Claude Code session it runs, null until its first message gives it
-   * one, and how many messages still wait here for Claude's turn to end, which no other program knows of.
+   * one, and the ids of the messages that still wait here for Claude's turn to end, which no other program knows of.
    */
-  toTakeAlong(id: string): { conversation: string | null; queued: number } {
+  toTakeAlong(id: string): { conversation: string | null; queued: string[] } {
     const snap = this.views.get(id)?.session.getSnapshot();
-    return { conversation: snap?.state.context?.sessionId ?? null, queued: snap?.queue.length ?? 0 };
+    return { conversation: snap?.state.context?.sessionId ?? null, queued: snap?.queue.map((q) => q.id) ?? [] };
   }
 
   /** Changes session `id`'s model, effort or mode; the session reports what it took, so a refusal snaps back. */

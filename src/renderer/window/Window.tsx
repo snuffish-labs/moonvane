@@ -744,7 +744,8 @@ export function Window(props: WindowProps) {
       }
       const key = windowKey(e, mac);
       // ⌘⌫ in a text field deletes the line, so it archives only from outside one, and never from under a sheet.
-      if (key === null || (key === "backspace" && (typing(e.target) || inDialog(e.target)))) return;
+      // Held, it would go on to the session shown next.
+      if (key === null || (key === "backspace" && (e.repeat || typing(e.target) || inDialog(e.target)))) return;
       const act = keyAction(key, {
         pull,
         rows,

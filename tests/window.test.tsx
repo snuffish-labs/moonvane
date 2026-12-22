@@ -384,12 +384,13 @@ describe("the window", () => {
     expect(screen.getByRole("contentinfo").textContent).toBe("NORMALReviewing !1482 · 3 comments drafted");
   });
 
-  it("renames the selected session with ⌘R and archives it with ⌘⌫, but ⌘⌫ in a text field stays the field's", () => {
+  it("renames the selected session with ⌘R and archives it with ⌘⌫, once while held, but ⌘⌫ in a text field stays the field's", () => {
     const onRename = vi.fn();
     const onArchive = vi.fn();
     win(true, [entry("a", "kladler")], vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), onRename, onArchive);
     fireEvent.keyDown(window, { key: "r", metaKey: true });
     fireEvent.keyDown(window, { key: "Backspace", metaKey: true });
+    fireEvent.keyDown(window, { key: "Backspace", metaKey: true, repeat: true });
     const box = document.body.appendChild(document.createElement("input"));
     fireEvent.keyDown(box, { key: "Backspace", metaKey: true });
     box.remove();
