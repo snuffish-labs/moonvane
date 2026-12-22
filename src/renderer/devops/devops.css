@@ -135,6 +135,52 @@
   outline: var(--focus-width) solid var(--focus);
   outline-offset: calc(var(--focus-width) * -1);
 }
+/* Board my-build-failed: why and the log under the title, the build under the columns. */
+.kd-work-bad {
+  color: var(--error);
+}
+.kd-work-builds,
+.kd-work-failed {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: subgrid;
+  row-gap: var(--space-4);
+}
+.kd-work-failed > :first-child {
+  grid-column: 2;
+}
+.kd-work-failed > :last-child {
+  grid-column: 3 / -1;
+}
+.kd-work-failed > div {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  align-items: start;
+  min-width: 0;
+}
+.kd-work-failed p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.kd-work-failed .kd-build-log {
+  align-self: stretch;
+}
+.kd-work-failed .kd-work-branch {
+  display: flex;
+  gap: var(--space-2);
+  align-items: baseline;
+}
+.kd-work-branch > svg {
+  flex: none;
+  align-self: center;
+  color: var(--error);
+}
+.kd-work-ways {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
 .kd-work-foot {
   display: flex;
   flex-wrap: wrap;

@@ -415,6 +415,8 @@ describe("serveSessions IPC handlers", () => {
     expect(await h.invoke("session:start", { cwd: h.repoB, mode: null, model: null, item })).toBe("2");
     expect(h.sessions.start).toHaveBeenCalledWith(h.repoB, null, null, null, null, null, item);
     expect(h.settings.rememberItemFolder).toHaveBeenCalledWith(item, h.repoB);
+    await h.invoke("session:start", { cwd: h.repoB, item: { ...item, fixesBuild: true } });
+    expect(h.settings.rememberItemFolder).toHaveBeenLastCalledWith({ ...item, fixesBuild: true }, h.repoB);
     h.settings.rememberItemFolder.mockClear();
     h.sessions.start.mockRejectedValueOnce(new Error("A teammate's worktree"));
     await expect(h.invoke("session:start", { cwd: h.repoB, item })).rejects.toThrow("worktree");

@@ -193,6 +193,8 @@ describe("MainSettings", () => {
     h.store.rememberItemFolder(project, "/work/shop-api");
     await vi.waitFor(() => expect(h.store.itemFolder(project)).toBe("/work/shop-api"));
     expect(h.store.itemFolder({ ...project, project: "Search" })).toBeNull();
+    // A failed build may be in another repository than the project's items.
+    h.store.rememberItemFolder({ ...project, fixesBuild: true }, "/work/shop-web");
     const saved = JSON.parse(readFileSync(join(h.userData, "settings.json"), "utf8")) as Record<string, unknown>;
     expect(saved.itemFolders).toEqual({ "shop/Payments": "/work/shop-api" });
   });

@@ -12,6 +12,8 @@ Sign in once in Settings › Accounts (⌘,), as the first section of
 
 Press ⇧⌘D, or **DevOps** in the sidebar, which counts your open items. They come in groups:
 
+- **Needs you.** The latest build on one of your branches failed, and the build is for this item. A failed build that is
+  for none of your items stands here by its branch.
 - **With Claude.** A session you started from it is open. Press S to go to it.
 - **In progress.** You or someone else started it.
 - **Next.** Nobody has started it.
@@ -23,6 +25,16 @@ shows the state by your team's own name, the sprint and when the item last chang
 
 Move with J and K, and press ↵ or click to open an item. In a window at least 2000 pixels wide,
 the item you are on also shows beside the list.
+
+## Fix a failed build
+
+1. Move to a row under **Needs you** and press L, or click its chevron. The row opens to why the build failed, as Claude read
+   its log, and the lines around the failure. H closes it again.
+2. Press S, or **Fix in a session**. New session is filled in with the cause, the log and the branch.
+3. Send it. The item moves to **With Claude** while the session is open.
+
+O opens the whole log in Azure DevOps. [Needs you](answer-from-needs-you.md#failed-builds-on-your-branches) lists the same
+builds, and says what the token needs for them.
 
 ## Write your stand-up
 

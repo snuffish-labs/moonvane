@@ -9,8 +9,10 @@ import { contextOf } from "./context.js";
 import type { ContextPart } from "./message.js";
 
 export type ItemDraft = {
-  /** The work item the session is for; null for a failed build. */
+  /** The work item the session is for; null for a failed build that is for none of yours. */
   item: SessionItem | null;
+  /** What the session does with what it is from. */
+  verb: "Start" | "Fix";
   /** What it is from: an item by its number, or "the failed build". */
   name: string;
   /** Whose code it is about, for when no folder is known. */
@@ -57,6 +59,7 @@ export async function draftFrom(key: WorkItemKey, items: Pick<ItemsBridge, "read
   ];
   return {
     item,
+    verb: "Start",
     name: `#${id}`,
     code: project,
     words: firstWords(item),
@@ -71,11 +74,13 @@ export async function draftOfFix(
   { organization, project, repositoryId, repository, pipeline, branch, commit, pull, cause }: ExplainedBuild,
   { name, log }: FailedStep,
   items: Pick<ItemsBridge, "start">,
+  item: SessionItem | null,
 ): Promise<ItemDraft> {
   const { folder } = await items.start({ organization, project, repositoryId });
   const found = cause?.state === "read" ? cause.cause : null;
   return {
-    item: null,
+    item: item && { ...item, fixesBuild: true },
+    verb: "Fix",
     name: "the failed build",
     code: repository,
     words: `The build on ${branch} failed. Fix the cause${found ? " Claude found" : ""}, and run what failed again.`,

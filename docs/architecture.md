@@ -524,7 +524,7 @@ what it writes is pasted in a chat. What couldn't be read is said below the stan
 last 14 days. It keeps one while it is the latest of its pipeline on a branch that is your own: one you made that isn't
 the repository's main branch, or the one behind your open pull request. A build asked for later that passes takes it away, whoever ran it; a cancelled one doesn't. With each comes the
 step that failed first and its log, cut around the errors to at most 200 lines. A log is read once for each
-time the build ran. Without the Build (Read) scope there are none, and the read says so.
+time the build ran. The work items it is for are those its pull request is linked to, else those its commits name. Without the Build (Read) scope there are none, and the read says so.
 `build-causes.ts` in main has Claude say why each failed, one build at a time and kept while MoonVane runs, from that log
 alone: it gets no tools, as anyone who can push to the branch can write to its log. Settings › Accounts' *Code in PRs and
 branches* and *Per-repo opt out* keep a log from it, and the build still shows.

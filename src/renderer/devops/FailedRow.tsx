@@ -1,0 +1,133 @@
+// A row of My work that needs you: its build failed (plan DO17, board my-build-failed). It opens in place to why, and a
+// session that fixes it.
+
+import type { ExplainedBuild } from "@moonvane/azure-devops/protocol";
+import { CircleX } from "lucide-react";
+import type { KeyboardEvent } from "react";
+import { Button } from "../../ui/components/Button.js";
+import { Kbd } from "../../ui/components/Kbd.js";
+import { Chevron, type Column, ListRow } from "../list/ListGroup.js";
+import { BuildLog, fixable, logUrl, whyOf } from "../needs-you/Build.js";
+import type { Failed } from "./groups.js";
+import { asksFor } from "./sprint/keys.js";
+import { TypeIcon } from "./TypeIcon.js";
+import { ageSince } from "./when.js";
+
+/** `keys` on the row's first build: S and O are its own. */
+function Build(props: { build: ExplainedBuild; now: number; keys: boolean; onFix: () => void }) {
+  const { build, now, keys, onFix } = props;
+  const { organization, project, repositoryId, repository, branch, pull, pipeline, finished } = build;
+  const at = [organization, project, "_git", repositoryId, "pullrequest", String(pull)].map(encodeURIComponent);
+  return (
+    <div className="kd-work-failed">
+      <div>
+        <p>{whyOf(build)}</p>
+        <BuildLog build={build} />
+        <div className="kd-work-ways">
+          {fixable(build) && (
+            <Button variant="primary" {...(keys ? { kbd: "S" } : {})} onClick={onFix}>
+              Fix in a session
+            </Button>
+          )}
+          <a className="kd-button" data-variant="secondary" href={logUrl(build)} target="_blank" rel="noreferrer">
+            {build.step && "log" in build.step ? "Open the log ↗" : "Open the build ↗"}
+            {keys && <Kbd keys="O" />}
+          </a>
+        </div>
+      </div>
+      <div>
+        <h3 className="kd-item-caps">Build</h3>
+        <p className="kd-work-branch">
+          <CircleX size={14} aria-hidden="true" /> {branch}
+          <span className="kd-list-number">{ageSince(finished, now)}</span>
+        </p>
+        <p className="kd-work-note">
+          {pipeline} in {repository}
+        </p>
+        {pull !== null && (
+          <a href={`https://dev.azure.com/${at.join("/")}`} target="_blank" rel="noreferrer">
+            Pull request !{pull} ↗
+          </a>
+        )}
+      </div>
+    </div>
+  );
+}
+
+export function FailedRow(
+  props: Failed & {
+    now: number;
+    columns: readonly Column[];
+    /** The cells after the first, which says that the build failed. */
+    cells: readonly (string | null)[];
+    picked: boolean;
+    open: boolean;
+    onPick: () => void;
+    onToggle: (open: boolean) => void;
+    /** Opens the item's page. */
+    onOpen: () => void;
+    onFix: (build: ExplainedBuild) => void;
+    /** S on an item whose build no session can be started from. */
+    onStart: (e: KeyboardEvent) => void;
+  },
+) {
+  const { item, builds, now, columns, cells, picked, open, onPick, onToggle, onOpen, onFix, onStart } = props;
+  const [first] = builds;
+  const title = item?.title ?? first.branch;
+  const onKey = (e: KeyboardEvent) => {
+    const asked = asksFor(e);
+    if (asked) {
+      e.preventDefault();
+      if (asked === "close") e.currentTarget.querySelector<HTMLElement>(".kd-list-title")?.focus();
+      onToggle(asked === "open");
+      return;
+    }
+    if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || e.repeat) return;
+    if (e.key === "o") {
+      e.preventDefault();
+      window.open(logUrl(first), "_blank", "noopener");
+    } else if (e.key === "s" && fixable(first)) {
+      e.preventDefault();
+      onFix(first);
+    } else onStart(e);
+  };
+  return (
+    <ListRow
+      icon={
+        <span className="kd-sprint-mark">
+          <button
+            type="button"
+            tabIndex={-1}
+            aria-label={`${open ? "Close" : "Open"} ${title} here`}
+            onClick={() => onToggle(!open)}
+          >
+            <Chevron open={open} />
+          </button>
+          {item ? <TypeIcon type={item.type} /> : <CircleX size={14} aria-hidden="true" />}
+        </span>
+      }
+      title={title}
+      number={item ? `#${item.id}` : first.repository}
+      picked={picked}
+      onFocus={onPick}
+      onOpen={item ? onOpen : () => onToggle(!open)}
+      onKeyDown={onKey}
+      columns={columns}
+      cells={[
+        <span key="why" className="kd-work-bad">
+          ✗ {builds.length === 1 ? "Build failed" : `${builds.length} builds failed`}
+        </span>,
+        ...cells,
+      ]}
+      body={
+        open ? (
+          <div className="kd-work-builds">
+            {builds.map((b) => (
+              <Build key={`${b.url} ${b.finished}`} build={b} now={now} keys={b === first} onFix={() => onFix(b)} />
+            ))}
+          </div>
+        ) : null
+      }
+    />
+  );
+}

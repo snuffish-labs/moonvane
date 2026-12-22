@@ -14,8 +14,11 @@ import type { HandoffLink } from "../plans/handoffs.js";
  */
 export type ReviewPull = Pick<Pull, "organization" | "repositoryId" | "id" | "title" | "repository" | "source">;
 
-/** The work item a session was started from (plan DO10): what names it in Azure DevOps, and its title then. */
-export type SessionItem = WorkItemKey & { project: string; title: string };
+/**
+ * The work item a session was started from (plan DO10): what names it in Azure DevOps, and its title then. `fixesBuild` when
+ * the session is for a failed build of the item, so it runs in that build's repository.
+ */
+export type SessionItem = WorkItemKey & { project: string; title: string; fixesBuild?: true };
 
 /** A session as saved in `open-sessions.json` and passed to `Sessions.bringBack` on the next launch. */
 export type OpenSession = {

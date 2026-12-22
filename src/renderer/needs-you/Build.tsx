@@ -4,6 +4,7 @@ import { buildId } from "../../shared/cards.js";
 import { Button } from "../../ui/components/Button.js";
 import { Kbd } from "../../ui/components/Kbd.js";
 import { modKey } from "../keys.js";
+import "./build.css";
 
 /** A failed build on a branch of yours, in the queue after the mentions (board needs-you-build, plan DO17). */
 export type BuildEntry = { build: ExplainedBuild; card: { id: string; kind: "build" } };
@@ -35,7 +36,7 @@ export const buildWords = ({ cause, pipeline }: ExplainedBuild): string =>
   cause?.state === "read" ? `The build failed: ${cause.cause.title}` : `The build failed: ${pipeline}`;
 
 /** Why it failed, or why that isn't known. */
-function whyOf({ step, cause }: ExplainedBuild): string {
+export function whyOf({ step, cause }: ExplainedBuild): string {
   if (!step) return "None of its steps failed, so there is no log to read. Its page in Azure DevOps says more.";
   if ("error" in step) return `Its log couldn't be read: ${step.error}`;
   if (cause === null) return "Claude may not read this repository's code, so it hasn't read the log.";
@@ -49,6 +50,22 @@ export const logUrl = ({ url, step }: ExplainedBuild): string => (step && "page"
 /** The step a session can fix the build from: Claude may read the code, and there is a log to go by. */
 export const fixable = ({ step, cause }: ExplainedBuild): FailedStep | null =>
   cause !== null && step && "log" in step ? step : null;
+
+/** The log around the failure, or nothing when it couldn't be read. */
+export function BuildLog({ build: { step } }: { build: ExplainedBuild }) {
+  if (!step || !("log" in step)) return null;
+  return (
+    <pre className="kd-build-log">
+      {excerpt(step.log).map(({ text, error }, i) => (
+        // biome-ignore lint/suspicious/noArrayIndexKey: the lines of a log never move.
+        <span key={i} data-error={error || undefined}>
+          {text}
+          {"\n"}
+        </span>
+      ))}
+    </pre>
+  );
+}
 
 /** The open build: what went wrong, why, and the log around it. */
 export function BuildView(props: {
@@ -71,25 +88,14 @@ export function BuildView(props: {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [build, step, keys, mac, onFix]);
-  const lines = build.step && "log" in build.step ? excerpt(build.step.log) : [];
   return (
     <>
       <h2 className="kd-needs-said-to-you">{buildWords(build)}</h2>
       <p className="kd-needs-why">{whyOf(build)}</p>
-      {lines.length > 0 && (
-        <pre className="kd-needs-log">
-          {lines.map(({ text, error }, i) => (
-            // biome-ignore lint/suspicious/noArrayIndexKey: the lines of a log never move.
-            <span key={i} data-error={error || undefined}>
-              {text}
-              {"\n"}
-            </span>
-          ))}
-        </pre>
-      )}
+      <BuildLog build={build} />
       <div className="kd-needs-actions" data-spread="">
         <a className="kd-button" data-variant="quiet" href={logUrl(build)} target="_blank" rel="noreferrer">
-          {lines.length > 0 ? "Open the log ↗" : "Open the build ↗"}
+          {build.step && "log" in build.step ? "Open the log ↗" : "Open the build ↗"}
           <Kbd keys="O" />
         </a>
         <span>

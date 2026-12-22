@@ -109,7 +109,7 @@ function latest(builds: Json[]): Json[] {
 
 const FINISHED = "statusFilter=completed&queryOrder=finishTimeDescending";
 
-type ReadBuild = Omit<FailedBuild, "organization" | "project" | "step">;
+type ReadBuild = Omit<FailedBuild, "organization" | "project" | "step" | "items">;
 
 /** Your builds in one project; null when you may not see any there. */
 async function yourBuilds({ url, auth, get, you }: Project, since: Date): Promise<Json[] | null> {
@@ -165,6 +165,14 @@ async function stepOf(project: Project, build: ReadBuild, known: KnownSteps): Pr
   }
 }
 
+/** The work items a build is for: those its pull request is linked to, else those its commits name. */
+async function itemsOf({ url, auth, get }: Project, { id, pull, repositoryId }: ReadBuild): Promise<number[]> {
+  const linked = async (to: string) =>
+    (await listed(`${url}/_apis/${to}/workitems?${API}`, auth, get)).map((w) => Number(w.id));
+  const ofPull = pull === null ? [] : await linked(`git/repositories/${at(repositoryId)}/pullRequests/${pull}`);
+  return ofPull.length > 0 ? ofPull : linked(`build/builds/${id}`);
+}
+
 /** What was found, and why some of it is left out, if any is. */
 type Found = { builds: FailedBuild[]; missing: string | null };
 
@@ -179,13 +187,18 @@ async function projectBuilds(
   let missing: string | null = null;
   for (const build of latest(yours)) {
     if (build.result !== "failed" || !isObject(build.repository) || build.repository.type !== "TfsGit") continue;
+    let what = `Build ${build.id} in ${names.project}`;
     try {
       const found = await failedNow(build, project);
-      if (found) builds.push({ ...names, ...found, step: await stepOf(project, found, known) });
+      if (!found) continue;
+      const read: FailedBuild = { ...names, ...found, items: [], step: await stepOf(project, found, known) };
+      builds.push(read);
+      what = `What build ${found.id} in ${names.project} is for`;
+      read.items = await itemsOf(project, found);
     } catch (err) {
       if (isEveryones(err)) throw err;
       // Such as one whose repository was deleted since.
-      missing ??= `Build ${build.id} in ${names.project} couldn't be read: ${reason(err)}`;
+      missing ??= `${what} couldn't be read: ${reason(err)}`;
     }
   }
   return { builds, missing };

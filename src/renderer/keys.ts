@@ -252,7 +252,10 @@ export function shortcutGroups(mac: boolean, session: readonly SessionKey[], key
       title: "DevOps",
       rows: [
         { keys: "↵", name: "Open the work item" },
-        { keys: "S", name: "Start a session from the work item, or go to the one that is open" },
+        {
+          keys: "S",
+          name: "Start a session from the work item in the list, fix its failed build, or go to the session that is open",
+        },
         { keys: "⇥ / ⇧⇥", name: "Step between My work, Sprint, Threads and All items" },
         { keys: "N", name: "Go to the next discussion that waits for you, in Threads" },
         { keys: "X", name: "Say Not now to the discussion that waits for you, or take that back, in Threads" },
@@ -262,7 +265,8 @@ export function shortcutGroups(mac: boolean, session: readonly SessionKey[], key
         { keys: "D", name: "Show or hide a work item's details, in a narrow window" },
         { keys: "H", name: "Show or hide a work item's history, on its page" },
         { keys: "U", name: "Write your stand-up, in My work" },
-        { keys: "L / H", name: "Show an item's tasks under it, or close them, in Sprint" },
+        { keys: "O", name: "Open the log of the failed build, in My work" },
+        { keys: "L / H", name: "Show an item's tasks or failed build under it, or close it, in Sprint and My work" },
         { keys: "B", name: "Show the sprint as a board, or as items, in Sprint" },
         { keys: "H / L", name: "Go to the column on the left or right, on the board" },
         { keys: "[ / ]", name: "Go to the sprint before or after, in Sprint" },

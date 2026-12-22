@@ -64,6 +64,9 @@ function azure(builds: Build[], over: Record<string, () => Response> = {}) {
     "/pullrequests/7": () => Response.json({ status: "active", createdBy: { id: "me" }, sourceRefName: BRANCH }),
     "/pullrequests/8": () => Response.json({ status: "active", createdBy: { id: "ana" }, sourceRefName: BRANCH }),
     "/pullrequests/9": () => Response.json({ status: "completed", createdBy: { id: "me" }, sourceRefName: BRANCH }),
+    "/builds/5/workitems": () => Response.json({ value: [{ id: "9052" }] }),
+    "/pullRequests/7/workitems": () => Response.json({ value: [{ id: "9162" }] }),
+    "/workitems": () => Response.json({ value: [] }),
     "/timeline": () =>
       Response.json({
         records: [
@@ -113,6 +116,7 @@ describe("the failed builds on your branches", () => {
         pipeline: "web",
         branch: "feature/9052-mask-logs",
         pull: null,
+        items: [9052],
         commit: "a".repeat(40),
         finished: "2026-12-21T11:00:05Z",
         url: "https://dev.azure.com/shop/p1/_build/results?buildId=5",
@@ -156,6 +160,25 @@ describe("the failed builds on your branches", () => {
     expect(await on(`${BRANCH}-3`)).toMatchObject([{ branch: "feature/9052-mask-logs-3", pull: 12 }]);
     expect(await on("refs/pull/8/merge")).toEqual([]);
     expect(await on("refs/pull/9/merge")).toEqual([]);
+  });
+
+  it("name the work items their pull request is linked to, else those of their commits", async () => {
+    const itemsOn = async (branch: string) => {
+      const { items } = await read(azure([{ id: 5, result: "failed", branch }]).get);
+      return items.map((b) => b.items);
+    };
+    expect(await itemsOn("refs/pull/7/merge")).toEqual([[9162]]);
+    // Pull request 12 is linked to none.
+    expect(await itemsOn(`${BRANCH}-3`)).toEqual([[9052]]);
+  });
+
+  it("still show when their work items can't be read", async () => {
+    const refused = { "/builds/5/workitems": () => new Response("", { status: 403 }) };
+    const { items, failures } = await read(azure([{ id: 5, result: "failed" }], refused).get);
+    expect(items).toMatchObject([{ id: 5, items: [], step: { name: "npm test" } }]);
+    expect(failures).toMatchObject([
+      { partial: true, error: expect.stringContaining("What build 5 in Payments is for") },
+    ]);
   });
 
   it("say which right the token lacks", async () => {

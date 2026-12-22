@@ -416,9 +416,9 @@ export class MainSettings {
     return Object.hasOwn(this.settings.itemFolders, project) ? (this.settings.itemFolders[project] ?? null) : null;
   }
 
-  /** Remembers `folder` for the next work item of the same project. */
-  rememberItemFolder(item: Pick<SessionItem, "organization" | "project">, folder: string): void {
-    if (this.itemFolder(item) === folder) return;
+  /** Remembers `folder` for the next work item of the same project. A failed build's repository isn't always the item's. */
+  rememberItemFolder(item: Pick<SessionItem, "organization" | "project" | "fixesBuild">, folder: string): void {
+    if (item.fixesBuild || this.itemFolder(item) === folder) return;
     this.inTurn(async () => {
       await this.saveSettings({ itemFolders: { ...this.settings.itemFolders, [projectOf(item)]: folder } });
     }).catch((err: unknown) => {
