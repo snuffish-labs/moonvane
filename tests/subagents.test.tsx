@@ -50,6 +50,7 @@ function asked(slot: SubagentSlot, ids = ["call1"], cards: Card[] = []) {
       label: `Asked by ${key}`,
       status: "done",
       path: null,
+      surface: null,
       word: "",
       lines: null,
       done: 1,

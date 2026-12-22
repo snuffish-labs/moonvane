@@ -106,6 +106,8 @@ export interface Row {
   status: ToolStatus;
   /** The file it opens. */
   path: string | null;
+  /** The id of the surface it shows. */
+  surface: string | null;
   /** What it came to: `212 passed`, `exit code 1`; "" where only its status is known. */
   word: string;
   lines: Lines | null;
@@ -226,6 +228,7 @@ function rowsOf(calls: readonly ToolCall[], outcome: (call: ToolCall) => Outcome
       label: path ? nameOf(path) : callLabel(own),
       status: went.some((o) => o.status === "running") ? "running" : (newest?.status ?? "idle"),
       path,
+      surface: isSurface(first.name) ? surfaceOf(first).id : null,
       word: newest?.word ?? "",
       lines: allLines(went.filter((o) => o.status === "done").map((o) => o.lines)),
       done: went.filter((o) => o.status === "done").length,

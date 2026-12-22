@@ -6,6 +6,7 @@ export type SurfaceCommand =
   | { kind: "toggle-stage" }
   | { kind: "show-stage" }
   | { kind: "next-surface" }
+  | { kind: "show-surface"; id: string }
   | { kind: "pin" }
   | { kind: "unpin" }
   | { kind: "toggle-comment" }

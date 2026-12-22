@@ -1,10 +1,11 @@
-import { Fragment } from "react";
+import { Fragment, useContext } from "react";
 import { Spark } from "../../ui/components/Spark.js";
 import { StatusRing } from "../../ui/components/StatusRing.js";
 import { AskedRows } from "./AskedRows.js";
 import { FileRefButton, LinkErrors, ReplyMarkdown } from "./Markdown.js";
 import { useArrival } from "./motion.js";
 import type { Lines, Outcome } from "./outcome.js";
+import { SurfaceLinksContext } from "./surface-links.js";
 import type { ToolCall, ToolStatus } from "./turn.js";
 import { type Group, type Row, type Step, stepDetail, stepVerb } from "./turn-steps.js";
 
@@ -68,13 +69,26 @@ function Result({ status, word, lines, failed }: Outcome & { failed: number }) {
   );
 }
 
+/** What a row is about: a button where it opens a file, or shows a surface that is still open. */
+function RowLabel({ row }: { row: Row }) {
+  const links = useContext(SurfaceLinksContext);
+  const { path, surface, label } = row;
+  if (path) return <FileRefButton path={path}>{label}</FileRefButton>;
+  if (!links || !surface || !links.open.has(surface)) return label;
+  return (
+    <button type="button" className="kd-file-link" aria-label={`Show ${label}`} onClick={() => links.show(surface)}>
+      {label}
+    </button>
+  );
+}
+
 /** A row's mark, name and result. */
 export function RowCells({ row, marked }: { row: Row; marked: boolean }) {
   return (
     <>
       {marked && <Mark status={row.status} />}
       <span className="kd-receipt-label" title={row.label}>
-        {row.path ? <FileRefButton path={row.path}>{row.label}</FileRefButton> : row.label}
+        <RowLabel row={row} />
       </span>
       <Result status={row.status} word={row.word} lines={row.lines} failed={row.failed} />
     </>

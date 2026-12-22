@@ -389,6 +389,36 @@ describe("the mounted session view's stage", () => {
     expect(Number.parseInt(view?.style.getPropertyValue("--kd-stage-width") ?? "", 10)).toBeLessThan(50);
   });
 
+  it("shows a surface from its row in the receipt while it is open, on a hidden stage too", async () => {
+    const { hub } = await mount();
+    const calls = ["first", "second"].map((id) => ({
+      type: "tool-call",
+      id,
+      name: "surface_open",
+      arguments: JSON.stringify({ dsl: `surface "${id}" title="${id}" slot=stage {}` }),
+      input: { dsl: `surface "${id}" title="${id}" slot=stage {}` },
+      state: "input-complete",
+    }));
+    const messages = [
+      { id: "u", role: "user", parts: [{ type: "text", content: "Compare them" }] },
+      { id: "a", role: "assistant", parts: calls },
+    ];
+    act(() => hub.onAgentChunk({ type: "MESSAGES_SNAPSHOT", messages, timestamp: 1 } as never));
+    for (const id of ["first", "second"]) open(hub, id, false);
+    hide();
+    click("Show first");
+    expect(screen.getByRole("tab", { selected: true }).textContent).toBe("first");
+    act(() => dispatchSurfaceCommand({ kind: "pin" }, "s1"));
+    click("Collapse");
+    click("Show first");
+    expect(screen.getByRole("button", { name: "Collapse" })).toBeTruthy();
+    act(() =>
+      hub.onAgentChunk({ type: "CUSTOM", name: SURFACE_EVENTS.CLOSE, value: { id: "first" }, timestamp: 1 } as never),
+    );
+    expect(screen.queryByRole("button", { name: "Show first" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Show second" })).toBeTruthy();
+  });
+
   it("comes back from Show stage, which shows only while the stage is hidden", async () => {
     const { hub } = await mount();
     const show = () => screen.queryByRole("button", { name: "Show stage" });

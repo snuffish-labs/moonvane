@@ -7,13 +7,14 @@ import { createRoot } from "react-dom/client";
 import { Button } from "../../ui/components/Button.js";
 import { bridge } from "../bridge.js";
 import { useAttachments } from "../chat/images.js";
+import { type SurfaceLinks, SurfaceLinksContext } from "../chat/surface-links.js";
 import { parseSurfaceChatMessage } from "../chat/UserMessage.js";
 import { type SurfaceWorkers, SurfaceWorkersContext } from "../surface/SectionWorker.js";
 import { SourceReviewContext } from "../surface/source-review-context.js";
 import { InlineSurfaceList, SurfaceStage } from "./SurfaceStage.js";
 import type { SessionClient } from "./session-client.js";
 import { useSourceReview } from "./source-review.js";
-import { onSurfaceCommand, type SurfaceCommand } from "./surface-commands.js";
+import { dispatchSurfaceCommand, onSurfaceCommand, type SurfaceCommand } from "./surface-commands.js";
 import type { ChatSlot, SessionViewHandle, StartingSlot } from "./types.js";
 import "./surface-stage.css";
 
@@ -45,6 +46,9 @@ function handleSessionSurfaceCommand(
   if (cmd.kind === "toggle-stage") {
     setStageHidden((prev) => !prev);
   } else if (cmd.kind === "show-stage") {
+    setStageHidden(false);
+  } else if (cmd.kind === "show-surface") {
+    client.surfaces.select(cmd.id);
     setStageHidden(false);
   } else if (cmd.kind === "next-surface") {
     const snap = client.surfaces.getSnapshot();
@@ -186,6 +190,14 @@ function MountedSession({
     [onReview, sessionId, client],
   );
 
+  const surfaceLinks = useMemo(
+    (): SurfaceLinks => ({
+      open: new Set([...surfaceSnap.stage, ...surfaceSnap.pinned].map((s) => s.id)),
+      show: (id) => dispatchSurfaceCommand({ kind: "show-surface", id }, sessionId),
+    }),
+    [sessionId, surfaceSnap.stage, surfaceSnap.pinned],
+  );
+
   const list = snap.state.subagents;
   const subagents = useMemo(
     (): SurfaceWorkers => ({
@@ -228,61 +240,63 @@ function MountedSession({
                   </Button>
                 </div>
               )}
-              {chat({
-                inlineSurfaces: (
-                  <InlineSurfaceList
-                    store={client.surfaces}
-                    onReply={(id, _reply, dslText) => client.sendSurfaceReply(id, dslText)}
-                    onAction={(id, action, payload, ui) => client.sendSurfaceAction(id, action, payload, ui)}
-                    hostActions={hostActions}
-                  />
-                ),
-                messages: snap.messages,
-                busy: snap.state.busy,
-                working,
-                live,
-                loaded: snap.state.threadId !== "",
-                visible,
-                stopped: snap.state.stopped,
-                draft,
-                setDraft,
-                send: sendMessage,
-                stop: () => client.send({ type: "interrupt" }),
-                rewind:
-                  live && !snap.state.busy
-                    ? (m) => {
-                        client.send({ type: "rewind", messageId: m.id });
-                        // A click or reply on a surface is DSL the user never wrote, so there is nothing to edit.
-                        if (parseSurfaceChatMessage(extractText(m))) return;
-                        // A stored message has only a placeholder for each image.
-                        const words = m.parts.filter((p) => p.type !== "text" || p.content !== "[image]");
-                        setDraft(extractText({ ...m, parts: words }));
-                        attachments.restore(imagesOf(m));
-                      }
-                    : undefined,
-                errors: [attachError, snap.state.error].filter((e) => e !== null),
-                commands: snap.state.commands,
-                history,
-                queued: snap.queue.map((q) => ({ id: q.id, text: q.text })),
-                sendQueuedNow: (id) => client.sendQueuedNow(id),
-                attachments: attachments.attachments,
-                attach: (files) => {
-                  setAttachError(null);
-                  void attachments.attach(files);
-                },
-                removeAttachment: (id) => {
-                  setAttachError(null);
-                  attachments.remove(id);
-                },
-                replaceAttachment: (id, file) => {
-                  setAttachError(null);
-                  void attachments.replace(id, file);
-                },
-                focusSignal,
-                cards: snap.state.cards,
-                answer: (id, answer) => client.send({ type: "answer", id, answer }),
-                subagents: { ...subagents, noteSent: snap.state.noteSent, overlay: (children) => children },
-              })}
+              <SurfaceLinksContext.Provider value={surfaceLinks}>
+                {chat({
+                  inlineSurfaces: (
+                    <InlineSurfaceList
+                      store={client.surfaces}
+                      onReply={(id, _reply, dslText) => client.sendSurfaceReply(id, dslText)}
+                      onAction={(id, action, payload, ui) => client.sendSurfaceAction(id, action, payload, ui)}
+                      hostActions={hostActions}
+                    />
+                  ),
+                  messages: snap.messages,
+                  busy: snap.state.busy,
+                  working,
+                  live,
+                  loaded: snap.state.threadId !== "",
+                  visible,
+                  stopped: snap.state.stopped,
+                  draft,
+                  setDraft,
+                  send: sendMessage,
+                  stop: () => client.send({ type: "interrupt" }),
+                  rewind:
+                    live && !snap.state.busy
+                      ? (m) => {
+                          client.send({ type: "rewind", messageId: m.id });
+                          // A click or reply on a surface is DSL the user never wrote, so there is nothing to edit.
+                          if (parseSurfaceChatMessage(extractText(m))) return;
+                          // A stored message has only a placeholder for each image.
+                          const words = m.parts.filter((p) => p.type !== "text" || p.content !== "[image]");
+                          setDraft(extractText({ ...m, parts: words }));
+                          attachments.restore(imagesOf(m));
+                        }
+                      : undefined,
+                  errors: [attachError, snap.state.error].filter((e) => e !== null),
+                  commands: snap.state.commands,
+                  history,
+                  queued: snap.queue.map((q) => ({ id: q.id, text: q.text })),
+                  sendQueuedNow: (id) => client.sendQueuedNow(id),
+                  attachments: attachments.attachments,
+                  attach: (files) => {
+                    setAttachError(null);
+                    void attachments.attach(files);
+                  },
+                  removeAttachment: (id) => {
+                    setAttachError(null);
+                    attachments.remove(id);
+                  },
+                  replaceAttachment: (id, file) => {
+                    setAttachError(null);
+                    void attachments.replace(id, file);
+                  },
+                  focusSignal,
+                  cards: snap.state.cards,
+                  answer: (id, answer) => client.send({ type: "answer", id, answer }),
+                  subagents: { ...subagents, noteSent: snap.state.noteSent, overlay: (children) => children },
+                })}
+              </SurfaceLinksContext.Provider>
             </div>
 
             {showStage && (
