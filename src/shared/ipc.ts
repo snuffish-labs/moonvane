@@ -6,6 +6,8 @@ import type {
   DevOpsSignIn,
   DevOpsState,
   FixState,
+  FoundItem,
+  FoundWork,
   Inbox,
   InboxRepo,
   MergeAsk,
@@ -443,6 +445,7 @@ export type MoonVaneBridge = {
   pulls: PullsBridge;
   work: WorkBridge;
   items: ItemsBridge;
+  search: SearchBridge;
   feedback: FeedbackBridge;
 };
 
@@ -462,6 +465,17 @@ export type ItemsBridge = {
   read(item: WorkItemKey): Promise<WorkItemDetails>;
   /** A picture in an item's text as a data URL; rejects for one that isn't an attachment in its organization. */
   picture(organization: string, src: string): Promise<string>;
+};
+
+/** All items of the project of the team you follow, for the main window (plan DO9). */
+export type SearchBridge = {
+  /**
+   * The open items, or with `words` every item with all of them in its title or number, done ones too; null until you
+   * follow a team. The next call ends the one before, which rejects.
+   */
+  find(words: string): Promise<FoundWork | null>;
+  /** The items with these numbers of a search's `rest`, at most 200. */
+  more(project: Pick<Team, "organization" | "projectId">, ids: readonly number[]): Promise<FoundItem[]>;
 };
 
 /** Teammates' pull requests for the main window (plan M3, R3); main answers only MoonVane's page. */
