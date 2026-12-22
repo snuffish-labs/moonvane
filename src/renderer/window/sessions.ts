@@ -1,3 +1,4 @@
+import type { ReviewPush } from "@moonvane/azure-devops/protocol";
 import type { PlanView } from "../../plans.js";
 import type { ReviewPull, SessionInfo } from "../../sessions.js";
 import type { RingState } from "../../ui/components/StatusRing.js";
@@ -53,15 +54,30 @@ export function nameOf(info: Pick<SessionInfo, "cwd" | "title" | "task" | "pull"
   return info.title ?? info.task ?? folderName(info.cwd);
 }
 
+/** What a push that waits for you did: "push 3 answers 2 of 4 threads". */
+export function pushWords({ iteration, answered, threads }: ReviewPush): string {
+  if (answered === null) return `push ${iteration} came, and Claude couldn't read it`;
+  return threads === 0
+    ? `push ${iteration} came`
+    : `push ${iteration} answers ${answered} of ${threads} ${threads === 1 ? "thread" : "threads"}`;
+}
+
 /**
  * A session's row from main's view of its process and, once it runs, its own state. A session marked done says Done
- * where it would say Idle: a card, a screen or a turn still shows, since each is something going on in it.
+ * where it would say Idle: a card, a screen or a turn still shows, since each is something going on in it. A push you
+ * haven't opened waits for you, whatever the session does.
  */
-export function rowStatus(info: Pick<SessionInfo, "state" | "done">, state: SessionState): SessionStatus {
+export function rowStatus(
+  info: Pick<SessionInfo, "state" | "done" | "push" | "readingPush">,
+  state: SessionState,
+): SessionStatus {
+  if (info.push) return { ring: "waiting", status: `Needs you · ${pushWords(info.push)}` };
   if (info.state === "stopped") return { ring: "idle", status: "Stopped" };
   if (info.state === "starting") return { ring: "idle", status: "Starting" };
   const status = statusOf(state);
-  return info.done && status.status === "Idle" ? { ring: "done", status: "Done" } : status;
+  if (status.status !== "Idle") return status;
+  if (info.readingPush) return { ring: "working", status: "Working" };
+  return info.done ? { ring: "done", status: "Done" } : status;
 }
 
 /** What a review session's row says as it is, instead of how far its review is. */
@@ -78,9 +94,10 @@ export function reviewRow(row: SessionEntry, pull: ReviewPull, open: Reviewing |
     ...row,
     pull: true,
     path: `${pull.repository} @ ${pull.source}`,
-    status: REVIEW_STATES.includes(row.status)
-      ? row.status
-      : ["Reviewing", files, drafts].filter((w) => w !== null).join(" · "),
+    status:
+      REVIEW_STATES.includes(row.status) || row.ring === "waiting"
+        ? row.status
+        : ["Reviewing", files, drafts].filter((w) => w !== null).join(" · "),
   };
 }
 

@@ -522,6 +522,26 @@ describe("SessionHub control messages", () => {
     expect(calls.steered).toEqual(["also this"]);
   });
 
+  it("shows what Claude was given to know, in the turn that runs or on its own, and starts no turn for it", () => {
+    const { hub, tab, sent } = setup();
+    const { agent, calls } = fakeAgent();
+    hub.attachAgent(agent);
+    const append = vi.fn();
+    const chat = () => {
+      const snap = sent.findLast((m) => m.type === "agui" && m.chunk.type === EventType.MESSAGES_SNAPSHOT);
+      const { messages } = (snap as unknown as { chunk: { messages: UIMessage[] } }).chunk;
+      return messages.map((m) => [m.parts[0]?.type === "text" && m.parts[0].content, m.metadata?.[STEERED_FLAG]]);
+    };
+    hub.addContext({ append }, "Push 2 came");
+    expect(chat()).toEqual([["Push 2 came", undefined]]);
+    expect(busyFlips(sent)).toEqual([]);
+    hub.handle(tab, { type: "send", text: "Why?" });
+    hub.addContext({ append }, "Push 3 came");
+    expect(chat().at(-1)).toEqual(["Push 3 came", true]);
+    expect(append.mock.calls.map(([text]) => text)).toEqual(["Push 2 came", "Push 3 came"]);
+    expect(calls.sent).toEqual(["Why?"]);
+  });
+
   describe("the surfaces a rewind brings back", () => {
     const PLAN = 'surface "plan" wait=false { text "x" }';
     /** A running turn, and the messages sent since with the ids the agent got for them. */
