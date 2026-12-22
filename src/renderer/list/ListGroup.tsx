@@ -61,7 +61,7 @@ export function ListGroup(props: {
 export function ListRow(props: {
   icon: ReactNode;
   title: string;
-  /** Its number as Azure DevOps writes it, such as `#9012`. */
+  /** Its number as Azure DevOps writes it, such as `!1482`. */
   number: string;
   href: string;
   /** The row that Tab lands on, and that has focus as the view opens. */
