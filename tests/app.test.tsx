@@ -6,6 +6,7 @@ import type { Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Waiting } from "../src/cards.js";
 import type { MoonVaneBridge } from "../src/ipc.js";
+import { draftsKey, readDrafts, writeDrafts } from "../src/renderer/pulls/drafts.js";
 import { SURFACE_EVENTS } from "../src/renderer/session/surface-store.js";
 import type { SessionInfo } from "../src/sessions.js";
 import type { Workspace } from "../src/workspaces.js";
@@ -132,6 +133,14 @@ async function pickFromRow(name: string, item: string) {
   fireEvent.contextMenu(row(name), { button: 2, clientX: 30, clientY: 40 });
   const found = await screen.findByRole("menuitem", { name: new RegExp(`^${item}`) });
   await act(async () => void fireEvent.click(found));
+}
+/** Sends session `a` a message while its turn runs, so it waits in the window. */
+async function queueIn(w: Awaited<ReturnType<typeof open>>) {
+  await w.say("a", { type: "agui", chunk: { type: "RUN_STARTED", threadId: "t", runId: "r" } });
+  const box = await screen.findByRole("textbox", { name: /^Message/ });
+  fireEvent.change(box, { target: { value: "Then the tests" } });
+  await act(async () => void fireEvent.keyDown(box, { key: "Enter" }));
+  await screen.findByRole("list", { name: "Queued messages" });
 }
 const two = [info("a"), info("b")];
 const refused = () => Promise.reject(new Error("main said no"));
@@ -266,6 +275,43 @@ describe("a row's menu", () => {
     await w.list([info("a", { state: "stopped" }), info("b")]);
     await press("e", { ctrlKey: true, shiftKey: true });
     expect(writeText).toHaveBeenCalledOnce();
+  });
+
+  it("says when messages still wait, and archives it when asked again", async () => {
+    const archive = vi.fn(async () => undefined);
+    const w = await open({ sessions: two }, { archive });
+    await queueIn(w);
+    await pickFromRow("Session a", "Archive");
+    await says("Session a has messages waiting for Claude. Archive it again to drop them.");
+    expect(archive).not.toHaveBeenCalled();
+    await pickFromRow("Session a", "Archive");
+    await waitFor(() => expect(archive).toHaveBeenCalledExactlyOnceWith("a"));
+  });
+
+  it("keeps the drafts on your ended pull request while its messages wait", async () => {
+    const archive = vi.fn(async () => undefined);
+    const own = {
+      organization: "contoso",
+      repositoryId: "r",
+      id: 7,
+      title: "Retry",
+      repository: "web",
+      source: "retry",
+    };
+    const key = draftsKey(own);
+    writeDrafts(key, [{ path: "a.ts", line: 1, removed: false, text: "Why?", before: [], head: null }]);
+    const w = await open({ sessions: [info("a", { own })] }, { archive });
+    await queueIn(w);
+    await w.list([info("a", { own, ended: "completed" })]);
+    await click("Pull request");
+    await screen.findByText(/1 draft on it was never sent/);
+    const discard = () => click("Discard 1 draft and archive");
+    await discard();
+    await says("Session a has messages waiting for Claude. Archive it again to drop them.");
+    expect(readDrafts(key)).toHaveLength(1);
+    await discard();
+    expect(readDrafts(key)).toEqual([]);
+    expect(archive).toHaveBeenCalledExactlyOnceWith("a");
   });
 
   it("renames it in the sheet", async () => {

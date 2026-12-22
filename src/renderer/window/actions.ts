@@ -31,6 +31,23 @@ export function scopeOf(
   return reviewing ? "Screen and changes" : "Session";
 }
 
+/**
+ * Whether archiving `session` now would drop messages (`queued`, their ids) the user wasn't told about: they wait
+ * only in this window, also while it is stopped, for when it starts again. Says so once for each, noted in `told`, so
+ * archiving again goes through.
+ */
+export function warnsOfWaiting(
+  session: SessionInfo,
+  queued: readonly string[],
+  told: Set<string>,
+  notice: (text: string) => void,
+): boolean {
+  if (queued.every((id) => told.has(id))) return false;
+  for (const id of queued) told.add(id);
+  notice(`${nameOf(session)} has messages waiting for Claude. Archive it again to drop them.`);
+  return true;
+}
+
 /** Archive (⌘⌫): main ends the session and drops it from the list; the status bar says where it went. */
 export function archive(session: SessionInfo, notice: (text: string) => void): void {
   bridge()
@@ -47,7 +64,7 @@ export function archive(session: SessionInfo, notice: (text: string) => void): v
  */
 export async function backToCli(
   session: SessionInfo,
-  { conversation, queued }: { conversation: string | null; queued: number },
+  { conversation, queued }: { conversation: string | null; queued: readonly string[] },
   notice: (text: string) => void,
 ): Promise<void> {
   const name = nameOf(session);
@@ -55,8 +72,8 @@ export async function backToCli(
     notice(`${name} has no conversation to go on with in a terminal yet. Send it a message first.`);
     return;
   }
-  if (queued > 0) {
-    notice(`${name} has messages waiting for Claude. Send or remove them before you go on in a terminal.`);
+  if (queued.length > 0) {
+    notice(`${name} has messages waiting for Claude. Send them now or wait for Claude before you go on in a terminal.`);
     return;
   }
   const command = cliCommand({ cwd: session.cwd, sessionId: conversation });

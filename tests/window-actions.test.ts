@@ -10,6 +10,7 @@ import {
   scopeOf,
   stopOwn,
   viewName,
+  warnsOfWaiting,
 } from "../src/renderer/window/actions.js";
 import { HISTORY, NEEDS_YOU, PULLS } from "../src/renderer/window/Window.js";
 import type { SessionInfo } from "../src/sessions.js";
@@ -183,6 +184,25 @@ describe("markDone and archive", () => {
   });
 });
 
+describe("warnsOfWaiting", () => {
+  it("says once for each waiting message that archiving drops it, whatever the session's state", () => {
+    const notice = vi.fn();
+    const told = new Set<string>();
+    const warns = (state: SessionInfo["state"], ids: string[]) =>
+      warnsOfWaiting({ ...session, state }, ids, told, notice);
+    expect(warns("running", [])).toBe(false);
+    expect(notice).not.toHaveBeenCalled();
+    expect(warns("running", ["q1"])).toBe(true);
+    expect(notice).toHaveBeenCalledExactlyOnceWith(
+      "Payments has messages waiting for Claude. Archive it again to drop them.",
+    );
+    expect(warns("running", ["q1"])).toBe(false);
+    expect(warns("starting", ["q1", "q2"])).toBe(true);
+    expect(warns("stopped", ["q3"])).toBe(true);
+    expect(notice).toHaveBeenCalledTimes(3);
+  });
+});
+
 describe("backToCli", () => {
   const CONVERSATION = "0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a21";
   const clipboard = (writeText: () => Promise<void>) =>
@@ -193,7 +213,7 @@ describe("backToCli", () => {
     const { archive } = fakeBridge();
     clipboard(writeText);
     const notice = vi.fn();
-    await backToCli(session, { conversation: CONVERSATION, queued: 0 }, notice);
+    await backToCli(session, { conversation: CONVERSATION, queued: [] }, notice);
     expect(writeText).toHaveBeenCalledWith(`cd '/work/shop' && claude --resume ${CONVERSATION}`);
     expect(archive).toHaveBeenCalledWith("1");
     expect(notice).toHaveBeenCalledExactlyOnceWith(
@@ -206,17 +226,17 @@ describe("backToCli", () => {
     const { archive } = fakeBridge();
     clipboard(writeText);
     const notice = vi.fn();
-    await backToCli(session, { conversation: null, queued: 0 }, notice);
+    await backToCli(session, { conversation: null, queued: [] }, notice);
     expect(writeText).not.toHaveBeenCalled();
     expect(notice).toHaveBeenLastCalledWith(
       "Payments has no conversation to go on with in a terminal yet. Send it a message first.",
     );
-    await backToCli(session, { conversation: CONVERSATION, queued: 1 }, notice);
+    await backToCli(session, { conversation: CONVERSATION, queued: ["q1"] }, notice);
     expect(writeText).not.toHaveBeenCalled();
     expect(notice).toHaveBeenLastCalledWith(
-      "Payments has messages waiting for Claude. Send or remove them before you go on in a terminal.",
+      "Payments has messages waiting for Claude. Send them now or wait for Claude before you go on in a terminal.",
     );
-    await backToCli(session, { conversation: CONVERSATION, queued: 0 }, notice);
+    await backToCli(session, { conversation: CONVERSATION, queued: [] }, notice);
     expect(notice).toHaveBeenLastCalledWith("Couldn't copy the command: Document is not focused.");
     expect(archive).not.toHaveBeenCalled();
   });
@@ -225,7 +245,7 @@ describe("backToCli", () => {
     fakeBridge(new Error("main said no"));
     clipboard(async () => undefined);
     const notice = vi.fn();
-    await backToCli(session, { conversation: CONVERSATION, queued: 0 }, notice);
+    await backToCli(session, { conversation: CONVERSATION, queued: [] }, notice);
     expect(notice).toHaveBeenCalledExactlyOnceWith(
       "Copied, but couldn't archive Payments: main said no. Archive it before you go on in the terminal.",
     );

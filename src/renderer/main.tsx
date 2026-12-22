@@ -89,6 +89,7 @@ import {
   scopeOf,
   stopOwn,
   viewName,
+  warnsOfWaiting,
 } from "./window/actions.js";
 import { type SessionDrag, useSessionDrag } from "./window/drag.js";
 import { ErrorBanner } from "./window/ErrorBanner.js";
@@ -1258,11 +1259,16 @@ function App({ views }: { views: SessionViews }) {
   const shown = sessions.find((s) => s.info.id === selected);
   useSeenPush(shown?.info, setNotice);
   useEndedReviews(sessions, setNotice);
+  const toldOfWaiting = useRef(new Set<string>());
+  const losesMessages = (info: SessionInfo) =>
+    warnsOfWaiting(info, views.toTakeAlong(info.id).queued, toldOfWaiting.current, setNotice);
   // With its drafts gone, an ended review is archived as any other is.
   const discardReview = (id: string) => {
     const info = infoOf(id);
     const pull = info?.pull ?? info?.own;
-    if (!pull) return;
+    if (!info || !pull) return;
+    // Before the drafts go, so the button does both or neither. A teammate's review goes by itself once Claude is done.
+    if (info.own && losesMessages(info)) return;
     try {
       forget(pull);
     } catch (err) {
@@ -1270,7 +1276,7 @@ function App({ views }: { views: SessionViews }) {
       return;
     }
     // Your own doesn't go by itself.
-    if (info?.own) archive(info, setNotice);
+    if (info.own) archive(info, setNotice);
   };
   const [renaming, setRenaming] = useState<SessionInfo | null>(null);
   // A row's menu acts on the session it was opened on, shown or not; the keys act on the shown one.
@@ -1279,7 +1285,7 @@ function App({ views }: { views: SessionViews }) {
   const handOff = useHandOff();
   // ⌘R, ⌘D and ⌘⌫ come only while a session is shown, so `shown` is there.
   const onRename = () => shown && rename(shown.info.id);
-  const onArchive = () => shown && archive(shown.info, setNotice);
+  const onArchive = () => shown && rowActions.archive(shown.info.id);
   const onMarkDone = () => shown && markDone(shown.info, setNotice);
   // A session that is starting has nothing to hand off yet; its Hand off buttons are off or under the scrim.
   const onHandOff = () => shown && !shown.starting && handOff.start(shown.info.id);
@@ -1346,7 +1352,7 @@ function App({ views }: { views: SessionViews }) {
     },
     archive: (id) => {
       const info = infoOf(id);
-      if (info) archive(info, setNotice);
+      if (info && !losesMessages(info)) archive(info, setNotice);
     },
   };
   const showChat = (id: string) => {

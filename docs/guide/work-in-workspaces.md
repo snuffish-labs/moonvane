@@ -21,7 +21,9 @@ of its own at the end, and MoonVane keeps your workspaces across launches.
   The same menu opens on a session in a group's slide-out and on a pane's tab. It acts on the one you opened it on, not
   the session shown, and the shown session stays as it is.
 - **Back to CLI** (⇧⌘E) copies the command that goes on with the session in a terminal, and archives it here so the two
-  don't write to one conversation. History (⌘Y) can reopen it.
+  don't write to one conversation. History (⌘Y) can reopen it. While messages wait for Claude it does nothing and says
+  so.
+- **Archive** (⌘⌫) says when messages still wait for Claude. Archive again to drop them.
 
 ## See a workspace
 
