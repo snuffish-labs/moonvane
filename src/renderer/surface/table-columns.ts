@@ -6,7 +6,7 @@ import { isPath } from "./Prose.js";
 /** A path keeps its width, a number lines up at the right, a status is a badge, and text takes the rest. */
 export type ColumnKind = "path" | "number" | "status" | "text";
 
-const NUMBER = /^[+−-]?[$€£]?(?:\d{1,3}(?:[ ,]\d{3})+|\d+)(?:[.,]\d+)?\s?(?:%|ms|s|min|h|[kMG]?B|k|M|×|x)?$/;
+const NUMBER = /^[+−-]?[$€£]?(?:\d{1,3}(?:[ ,]\d{3})+|\d+)(?:[.,]\d+)?\s?(?:%|ms|s|min|h|[kKMGT]?B|k|M|×|x)?$/;
 
 /** A column is what at least four in five of its values are, so a dash or a note in one row doesn't change it. */
 export function kindOfColumn(values: readonly string[]): ColumnKind {

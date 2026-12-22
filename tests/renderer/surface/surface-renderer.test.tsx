@@ -61,6 +61,77 @@ describe("SurfaceRenderer", () => {
     expect(marked("Node.js and/or a 1/2 share, see https://example.com/a.js or me@example.com. Done.")).toEqual([]);
   });
 
+  it("keeps an emoji at the end of a linked title whole", () => {
+    const { container } = render(
+      <SurfaceRenderer
+        dsl={`surface "l" title="L" wait=false {
+          list { row title="Ship it 👩‍🚀" href="https://example.com/1" }
+        }`}
+      />,
+    );
+    expect(container.querySelector(".kd-surf-row-last")?.textContent).toBe("👩‍🚀");
+    expect(screen.getByRole("link").textContent).toContain("Ship it 👩‍🚀");
+  });
+
+  it("gives a warning a triangle, and what waits a clock", () => {
+    const { container } = render(
+      <SurfaceRenderer dsl={'surface "b" title="B" wait=false {\n  badge "warn"\n  badge "queued"\n}'} />,
+    );
+    const glyphs = [...container.querySelectorAll(".kd-surf-badge > svg")].map((svg) => svg.getAttribute("class"));
+    expect(glyphs[0]).toContain("lucide-triangle-alert");
+    expect(glyphs[1]).toContain("lucide-clock");
+  });
+
+  it("counts and marks changed lines that start with -- or ++, and not a file's head", () => {
+    const { container } = render(
+      <SurfaceRenderer
+        dsl={'surface "d" title="D" wait=false {\n  diff value=$data.d\n}'}
+        data={{ d: "--- a/q.sql\n+++ b/q.sql\n@@ -1,2 +1,2 @@\n--- old index\n+++i;\n x" }}
+      />,
+    );
+    expect(container.querySelector(".kd-surf-code-counts")?.textContent).toBe("+1 −1");
+    const kinds = [...container.querySelectorAll<HTMLElement>(".kd-surf-code-line")].map((l) => l.dataset.diffLine);
+    expect(kinds).toEqual(["ctx", "ctx", "hunk", "del", "add", "ctx"]);
+  });
+
+  it("takes one line of a file's head as a head too, as in a diff written by hand or half written", () => {
+    const { container } = render(
+      <SurfaceRenderer
+        dsl={'surface "d" title="D" wait=false {\n  diff value=$data.d\n}'}
+        data={{ d: "+++ b/new.ts\n@@ -0,0 +1 @@\n+const a = 1;" }}
+      />,
+    );
+    expect(container.querySelector(".kd-surf-code-counts")?.textContent).toBe("+1 −0");
+  });
+
+  it("makes room for the longest line number in every row of a block", () => {
+    const { container } = render(
+      <SurfaceRenderer
+        dsl={'surface "d" title="D" wait=false {\n  diff value=$data.d\n  code value=$data.d\n}'}
+        data={{ d: "@@ -1200,2 +1200,2 @@\n-old\n+new\n x" }}
+      />,
+    );
+    const room = [...container.querySelectorAll<HTMLElement>("pre > code")].map((c) =>
+      c.style.getPropertyValue("--gutter-number"),
+    );
+    expect(room).toEqual(["4ch", ""]);
+  });
+
+  it("keeps the mark of a comment on a diff without hunk heads after Comment mode", () => {
+    render(
+      <SurfaceRenderer
+        dsl={'surface "d" title="D" wait=true {\n  diff id="d1" value=$data.d\n}'}
+        data={{ d: "-old\n+new" }}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /^Comment/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Comment on diff line 1" }));
+    fireEvent.change(screen.getByLabelText("Comment note for d1:1"), { target: { value: "Why?" } });
+    fireEvent.click(screen.getByRole("button", { name: /^Comment/, pressed: true }));
+    expect(screen.getByRole("button", { name: "Comment on diff line 1" }).title).toBe("Why?");
+    expect(screen.queryByRole("button", { name: "Comment on diff line 2" })).toBeNull();
+  });
+
   describe("open questions", () => {
     const ASKS = `surface "q" title="Q" wait=false {
       list id="open" {
@@ -130,6 +201,53 @@ describe("SurfaceRenderer", () => {
       const answer = field("Your answer: Drop the prefixes?");
       fireEvent.blur(answer);
       expect(field("Your answer: Drop the prefixes?")).toBe(answer);
+    });
+
+    it("doesn't show an answer on the previous revision, whose question can be another", () => {
+      const previousSurface = parseAndValidateSurface(ASKS.replace("Mirror src/", "Move src/")).surface;
+      render(<SurfaceRenderer dsl={ASKS} previousSurface={previousSurface} />);
+      fireEvent.click(button("Answer: Mirror src/ under tests/?"));
+      fireEvent.change(field("Your answer: Mirror src/ under tests/?"), { target: { value: "Mirror them" } });
+      fireEvent.click(button("Previous"));
+      expect(screen.getByText(/^Move/)).toBeTruthy();
+      expect(screen.queryByText("Mirror them")).toBeNull();
+      fireEvent.click(button("Current"));
+      expect(screen.getByDisplayValue("Mirror them")).toBeTruthy();
+    });
+
+    it("takes no answers until the surface is open, also once all of it is written", () => {
+      const { rerender } = render(<SurfaceRenderer dsl={ASKS} streaming />);
+      expect(screen.getAllByRole("listitem")).toHaveLength(2);
+      expect(screen.queryByRole("button", { name: /^Answer|for you/ })).toBeNull();
+      rerender(<SurfaceRenderer dsl={ASKS} />);
+      expect(button("2 questions for you")).toBeTruthy();
+    });
+
+    it("takes an icon with or without quotes", () => {
+      render(<SurfaceRenderer dsl={ASKS.replaceAll('"help-circle"', "help-circle")} />);
+      expect(button("2 questions for you")).toBeTruthy();
+    });
+
+    it("counts only the questions a combined preview draws", () => {
+      const option = (id: string) => `option "${id}" title="${id}" {
+        list {
+          row id="q-${id}" icon=help-circle title="Is ${id} ready?"
+        }
+        part "steps" { text "All at once." }
+      }`;
+      render(
+        <SurfaceRenderer
+          dsl={`surface "m" title="M" wait=true {
+            options mixable=true {
+              ${option("a")}
+              ${option("b")}
+            }
+          }`}
+        />,
+      );
+      expect(button("2 questions for you")).toBeTruthy();
+      fireEvent.click(button("Show combined"));
+      expect(button("1 question for you")).toBeTruthy();
     });
 
     it("has no fields and no count in a read-only surface", () => {

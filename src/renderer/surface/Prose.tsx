@@ -11,8 +11,9 @@ const PATH = new RegExp(
   "g",
 );
 
-/** Whether all of `text` is one path: it ends in `/` or a code file's extension, or it is several folders deep. */
+/** Whether all of `text` is one path: it ends in `/` or a code file's extension, or it is several folders deep. Not a date with slashes. */
 export const isPath = (text: string): boolean =>
+  !/^[\d/]+$/.test(text) &&
   /^(?:(?:~|\.{1,2})?\/)?[\w@.*-]+(?:\/[\w@.*-]+)*\/?$/.test(text) &&
   (/\/$|\/.+\//.test(text) || new RegExp(`[\\w@*-]\\.(?:${EXT})$`).test(text));
 

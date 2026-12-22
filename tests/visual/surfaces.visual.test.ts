@@ -122,6 +122,24 @@ describe("v1.1 DSL surfaces (interactive visual and axe)", () => {
     15_000,
   );
 
+  it("leaves a click on a disclosure in a row that opens a page to the disclosure", async () => {
+    const { locator: surf } = surfaceIn("mocha", "Open pull requests");
+    const beside = surf.locator(".kd-surf-row[data-clicks] > .kd-surf-row-beside").first();
+    await beside.scrollIntoViewIfNeeded();
+    const hit = await beside.evaluate((el) => {
+      const details = el.ownerDocument.createElement("details");
+      const summary = el.ownerDocument.createElement("summary");
+      summary.textContent = "Files";
+      details.append(summary);
+      el.append(details);
+      const { left, top, width, height } = summary.getBoundingClientRect();
+      const under = el.ownerDocument.elementFromPoint(left + width / 2, top + height / 2);
+      details.remove();
+      return under === summary;
+    });
+    expect(hit).toBe(true);
+  });
+
   it.each(["mocha", "latte"] as const)("fades code that runs on, and wraps it, in %s", async (mode) => {
     const { locator: surf, selector } = surfaceIn(mode, "Code");
     const block = surf.locator(".kd-surf-code").first();
