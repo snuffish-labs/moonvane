@@ -139,7 +139,7 @@ export function ChatColumn(
             onKeep={putAway}
             onCompact={() => {
               putAway();
-              props.send("/compact");
+              send("/compact");
             }}
           />
         )}
