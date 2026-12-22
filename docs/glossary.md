@@ -44,7 +44,7 @@ do.
 | Pull key | What names one pull request in the PR inbox: its organization, repository and id. Every operation on a pull request takes one. |
 | PR inbox | The Pull requests view (⇧⌘P): what waits on your review, your own pull requests, and all active ones. |
 | Question card | A card where Claude asks you to pick between options. No option is picked for you. |
-| Read-only session | A session whose Claude can only read: Read, Grep and Glob, none of the folder's settings, and a mode that can't change. For a teammate's pull request ([decision 0050](decisions/0050-review-is-a-read-only-session.md)). |
+| Read-only session | A session whose Claude can only read: Read, Grep and Glob, a tool that suggests a comment, none of the folder's settings, and a mode that can't change. For a teammate's pull request ([decision 0050](decisions/0050-review-is-a-read-only-session.md)). |
 | Receipt | What Claude did in a turn, in groups: Changed, Ran, Asked and Read, with results. |
 | Result line | The title of a finished turn: the first paragraph of Claude's last reply, when it is short. |
 | Right-click menu | The menu a right-click (or ⇧F10, or the Menu key) opens on a row, a diff line or a code block: a Mocka menu with a header, a title line or nothing on top. Text fields, links and images get the native menu instead ([decision 0029](decisions/0029-right-click-menus.md)). |

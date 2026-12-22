@@ -101,13 +101,13 @@ function expectReadOnly() {
   const value = (flag: string) =>
     argv.find((a) => a.startsWith(`${flag}=`))?.slice(flag.length + 1) ?? argv[argv.indexOf(flag) + 1];
   expect(value("--tools")).toBe("Read,Grep,Glob");
-  expect(value("--allowedTools")).toBe("Read,Grep,Glob");
+  expect(value("--allowedTools")).toBe("Read,Grep,Glob,mcp__moonvane_review__suggest_comment");
   expect(value("--permission-mode")).toBe("dontAsk");
   expect(value("--setting-sources")).toBe("");
   expect(argv).toContain("--strict-mcp-config");
   expect(argv).not.toContain("--permission-prompt-tool");
   const initialize = rest.find((m) => m.request?.subtype === "initialize");
-  expect(initialize?.request?.sdkMcpServers ?? []).toEqual([]);
+  expect(initialize?.request?.sdkMcpServers ?? []).toEqual(["moonvane_review"]);
 }
 
 beforeEach(() => {

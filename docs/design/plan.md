@@ -884,7 +884,7 @@ review of a pull request becomes a session, with a row, a place in a workspace a
 
 - ✓ **RS2.** Start review opens a review session ([#787](https://github.com/snuffish-labs/moonvane/issues/787)).
 
-- **RS3.** Ask Claude talks to the review session ([#788](https://github.com/snuffish-labs/moonvane/issues/788)).
+- ✓ **RS3.** Ask Claude talks to the review session ([#788](https://github.com/snuffish-labs/moonvane/issues/788)).
 
 - **RS4.** Pushes and the end of a pull request reach the session
   ([#789](https://github.com/snuffish-labs/moonvane/issues/789)).

@@ -50,7 +50,7 @@ import { AskSheet, NarrowBar, useNarrowReview, WalkSlot } from "./Narrow.js";
 import { OverviewTab } from "./Overview.js";
 import { usePeek } from "./Peek.js";
 import { FinishReview, PostSheet, type SheetSettle } from "./PostSheet.js";
-import { AskBox, changedOnly, useAskPlaces, useQuestion } from "./ReviewChat.js";
+import { AskBox, changedOnly, useAskedComments, useAskPlaces, useChanged, useQuestion } from "./ReviewChat.js";
 import { inReadOrder } from "./read-order.js";
 import { useSuggestions } from "./Suggestions.js";
 import { openWithError, placeOf, type ReviewTab, ThreadsTab, useRepoOpener, useSettles, useTabs } from "./Threads.js";
@@ -586,12 +586,19 @@ export function PullReview({
     },
     onDiscard: (d) => setDrafts(drafts.filter((x) => x !== d)),
   });
+  const changed = useChanged(readyOr(loaded, null), range === null);
+  const fromChat = useAskedComments(claude).filter((c) => changed?.has(c.path));
   const suggestions = useSuggestions({
     pull,
+    asked: fromChat,
     pullKey: key,
     ready: loaded.state !== "loading",
     isShown: (path, line) => shown.get(spotKey(path, line, false)) === spotKey(path, line, false),
-    onAdd: (c) => setDrafts([...drafts, { path: c.path, line: c.line, removed: false, text: c.text, head }]),
+    onAdd: (c) =>
+      setDrafts([
+        ...drafts,
+        { path: c.path, line: c.line, removed: false, text: c.text, head: c.head === undefined ? head : c.head },
+      ]),
     onError: setDraftError,
     refocus,
   });
@@ -600,7 +607,7 @@ export function PullReview({
     ...all.flatMap((t) =>
       t.path && t.line ? [{ kind: "thread" as const, path: t.path, line: t.line, removed: t.removed }] : [],
     ),
-    ...suggestions.offered.map((c) => ({ kind: "suggestion" as const, path: c.path, line: c.line, removed: false })),
+    ...suggestions.placed.map((c) => ({ kind: "suggestion" as const, path: c.path, line: c.line, removed: false })),
     ...drafts.filter((d) => d.thread === undefined && d.head === head).map((d) => ({ ...d, kind: "draft" as const })),
   ];
   const openMarkdownFile = openWithError(openInCheckout, setDraftError);
@@ -744,6 +751,7 @@ export function PullReview({
       claude={claude}
       stopped={stopped}
       question={question}
+      changed={changed}
       onGo={changedOnly(files, notShown(loaded.state, range), goTo.to)}
       ask={(q, history) => ask({ organization, repositoryId, id }, q, history)}
       onDraft={(c) => setDrafts([...drafts, { path: c.path, line: c.line, removed: false, text: c.text, head }])}
