@@ -237,6 +237,35 @@ export function endedHello(now: number, end: "error" | "stopped") {
   return hello([...earlier(now), { ...turn, metadata: { mvTurn: info } }, { id: "a3", role: "assistant", parts }]);
 }
 
+/** The board *Phase done*: a plan's phase 2, with its last message done. */
+export function phaseHello(now: number) {
+  return hello([
+    asked("u1", "Start phase 2.", now - 130 * MIN, 22),
+    {
+      id: "a1",
+      role: "assistant",
+      parts: [...edit("ReceiptTable.tsx", 40), said("The receipt table has VAT per line.")],
+    },
+    asked("u2", "Finish the receipt email and open a PR.", now - 20 * MIN, 18),
+    {
+      id: "a2",
+      role: "assistant",
+      parts: [
+        ...["email.tsx", "plan.md", "ReceiptLines.tsx", "vat.ts"].flatMap(read),
+        ...edit("email.tsx", 38, 14),
+        ...edit("ReceiptLines.tsx", 19, 6),
+        ...edit("plan.md", 4),
+        ...run("npm test", " Tests  212 passed (212)"),
+        ...run("npm run typecheck"),
+        ...run("git push"),
+        said(
+          "Receipt emails show VAT per line, and PR 48 is open.\n\nThe email reads the same lines as the receipt screen, so the two can't drift apart.",
+        ),
+      ],
+    },
+  ]);
+}
+
 /** What the session says on connecting for the board of your side: your words, a failed command and a reply. */
 export function yoursHello(...more: UIMessage[]) {
   const mine = (id: string, text: string): UIMessage => ({ id, role: "user", parts: [said(text)] });

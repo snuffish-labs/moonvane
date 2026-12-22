@@ -43,7 +43,9 @@ import { Subagents } from "../../renderer/chat/Subagents.js";
 import { toolResults } from "../../renderer/chat/turn.js";
 import type { Row } from "../../renderer/chat/turn-steps.js";
 import { SessionNote, UserMessage } from "../../renderer/chat/UserMessage.js";
+import { WaitingBand } from "../../renderer/chat/WaitingBand.js";
 import { HandoffBanner } from "../../renderer/handoff/HandoffBanner.js";
+import { PhaseDoneCard } from "../../renderer/handoff/PhaseDoneCard.js";
 import { Home } from "../../renderer/home/Home.js";
 import { type Filter, NeedsYou } from "../../renderer/needs-you/NeedsYou.js";
 import { NewSessionSheet } from "../../renderer/new-session/NewSessionSheet.js";
@@ -1252,6 +1254,34 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
             ],
           }}
           onAnswer={() => undefined}
+        />
+      </div>
+      <h2 className="gallery-caps">THE BAND OVER THE MESSAGE BOX</h2>
+      <div className="gallery-chat">
+        <WaitingBand
+          cards={[{ id: "a", kind: "approval", tool: "Bash", detail: "npm run build", rule: "Bash(npm run build:*)" }]}
+          since={undefined}
+          answer={() => undefined}
+          onReview={() => undefined}
+          onHandOff={() => undefined}
+        >
+          {null}
+        </WaitingBand>
+        <PhaseDoneCard
+          done={{
+            phase: 2,
+            name: "Receipts",
+            file: "docs/plan.md",
+            ticked: true,
+            tests: { command: "npm test", passed: true, count: 212, at: Date.now() - 60_000 },
+            uncommitted: 0,
+            pull: { number: 48, url: "https://github.com/acme/shop/pull/48" },
+            tokens: 612_000,
+          }}
+          now={Date.now()}
+          onWrite={() => undefined}
+          onKeep={() => undefined}
+          onCompact={() => undefined}
         />
       </div>
       <h2 className="gallery-caps">MESSAGE BOX</h2>

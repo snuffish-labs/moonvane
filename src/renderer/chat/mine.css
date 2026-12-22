@@ -8,6 +8,7 @@
 }
 .kd-msg-user[data-command] {
   font: 600 var(--text-sm) / var(--leading-base) var(--font-mono);
+  font-variant-ligatures: none;
 }
 /* A right-click outlines the message its menu is open on, in --pick; "Copied" under it is a line, not a review's note. */
 .kd-msg-user[data-open] {

@@ -90,7 +90,7 @@ function MountedSession({
   const [draft, setDraft] = useState("");
   const [attachError, setAttachError] = useState<string | null>(null);
   const attachments = useAttachments(setAttachError);
-  const [stageRatio, setStageRatio] = useState(52);
+  const [stageRatio, setStageRatio] = useState(42);
   const [stageHidden, setStageHidden] = useState(false);
   const [focusSignal, setFocusSignal] = useState(0);
   const containerRef = useRef<HTMLDivElement>(null);

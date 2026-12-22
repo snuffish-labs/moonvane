@@ -27,6 +27,7 @@
 .kd-receipt-row {
   color: var(--fg-2);
   font: 400 var(--text-xs) / var(--leading-xs) var(--font-mono);
+  font-variant-ligatures: none;
 }
 .kd-receipt-names {
   margin: 0;
@@ -199,6 +200,7 @@
   flex: 1;
   min-width: 0;
   font: 400 var(--text-xs) / var(--leading-xs) var(--font-mono);
+  font-variant-ligatures: none;
   overflow-wrap: anywhere;
 }
 /* What Claude thought or wrote on the way stands in line with the calls' verbs. */

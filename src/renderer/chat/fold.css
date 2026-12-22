@@ -50,6 +50,7 @@
 }
 .kd-fold-mine[data-command] > .kd-fold-words {
   font: 400 var(--text-sm) / var(--leading-base) var(--font-mono);
+  font-variant-ligatures: none;
 }
 .kd-fold > .kd-fold-when {
   align-items: flex-end;
