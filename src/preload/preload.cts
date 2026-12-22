@@ -171,6 +171,9 @@ const bridge: MoonVaneBridge = {
     onChange: (fn, onError) => subscribe("work:changed", "work:get", fn, onError),
     readNow: () => ipcRenderer.invoke("work:read"),
   },
+  builds: {
+    onChange: (fn, onError) => subscribe("builds:changed", "builds:get", fn, onError),
+  },
   discussions: {
     onChange: (fn, onError) => subscribe("discussions:changed", "discussions:get", fn, onError),
     readNow: () => ipcRenderer.invoke("discussions:read"),

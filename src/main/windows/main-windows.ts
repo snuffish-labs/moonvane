@@ -264,7 +264,7 @@ export function trayMenuTemplate(
     // Off macOS a menu label's `&` marks a mnemonic, so `a && b` would read `a & b`.
     const label = platform === "darwin" ? e.label : e.label.replaceAll("&", "&&");
     if (e.kind === "push") return { label, click: () => actions.jumpTo(e.sessionId) };
-    if (e.kind === "mention") return { label, click: () => actions.jumpTo(e.cardId) };
+    if (e.kind === "mention" || e.kind === "build") return { label, click: () => actions.jumpTo(e.cardId) };
     if (e.kind === "comment") return { label, click: () => actions.jumpTo(null) };
     return {
       label,

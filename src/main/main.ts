@@ -18,7 +18,7 @@ import {
   signInFile,
   workItemKeyOf,
 } from "@moonvane/azure-devops";
-import type { InboxPull } from "@moonvane/azure-devops/protocol";
+import type { InboxPull, NamedRepo } from "@moonvane/azure-devops/protocol";
 import { buildSdkEnv, checkClaudeAccount } from "@moonvane/core/env";
 import { listHistory, recentFolders, sessionTitle } from "@moonvane/core/history";
 import { askHost, type Host, type HostProcess } from "@moonvane/core/host-ask";
@@ -47,7 +47,7 @@ import {
   Tray,
   utilityProcess,
 } from "electron";
-import { newMentions } from "../shared/cards.js";
+import { newMentions, waitingBuilds } from "../shared/cards.js";
 import { dirFromArgv } from "./app/cli-launch.js";
 import { diagnostics, type Versions } from "./app/diagnostics.js";
 import { ErrorBannerQueue } from "./app/error-banner.js";
@@ -83,7 +83,7 @@ import {
   serveSettings,
   serveSprint,
   serveUsage,
-  syncedPulls as syncedPullsOf,
+  syncedPulls,
   yourPulls as yourPullsOf,
 } from "./pulls/main-pulls.js";
 import { pullChecks } from "./pulls/pull-checks.js";
@@ -193,6 +193,10 @@ const WORK_READ = "work:read";
 const DISCUSSIONS_GET = "discussions:get";
 const DISCUSSIONS_CHANGED = "discussions:changed";
 const DISCUSSIONS_READ = "discussions:read";
+
+/** The failed builds on your branches (src/shared/ipc.ts's BuildsBridge; written in src/preload/preload.cts too). */
+const BUILDS_GET = "builds:get";
+const BUILDS_CHANGED = "builds:changed";
 
 /** One work item's page (src/shared/ipc.ts's ItemsBridge; written in src/preload/preload.cts too). */
 const ITEM_KNOWN = "item:known";
@@ -893,7 +897,7 @@ const settingsStore = new MainSettings({
     devOps.readSettingsChanged();
     sessions?.stopUnreadable();
   },
-  syncedPulls,
+  repositories,
   loginItem: {
     get: () => app.getLoginItemSettings().openAtLogin,
     set: (openAtLogin) => app.setLoginItemSettings({ openAtLogin }),
@@ -931,9 +935,9 @@ const claudeAccount = new ClaudeAccountStore({
   },
 });
 
-/** The inbox's pull requests, for Settings › Accounts' Per-repo opt out. */
-function syncedPulls(): InboxPull[] {
-  return syncedPullsOf(devOps.state());
+/** What names a repository Claude may read from, for Settings › Accounts' Per-repo opt out. */
+function repositories(): NamedRepo[] {
+  return [...syncedPulls(devOps.state()), ...waitingBuilds(devOps.buildsState())];
 }
 
 /** The Azure DevOps feature: the sign-in, the sync process, the PR inbox, its operations and new comments (0027). */
@@ -985,6 +989,11 @@ devOps.onDiscussions((discussions, added) => {
   panel?.webContents.send(DISCUSSIONS_CHANGED, discussions);
   alerts.onMentionsChanged(newMentions(discussions), added);
 });
+devOps.onBuilds((builds) => {
+  win?.webContents.send(BUILDS_CHANGED, builds);
+  panel?.webContents.send(BUILDS_CHANGED, builds);
+  alerts.onBuildsChanged(builds);
+});
 
 const setMenu = (): void => windows.setMenu();
 
@@ -1006,7 +1015,7 @@ app.whenReady().then(async () => {
     ipcMain: ipc,
     fromSettings,
     settingsStore,
-    syncedPulls,
+    repositories,
     revealLogs: () => shell.showItemInFolder(log.path),
     showAbout: () => app.showAboutPanel(),
     writeDiagnostics,
@@ -1200,6 +1209,10 @@ app.whenReady().then(async () => {
     ipcMain.handle(DISCUSSIONS_GET, (e) => {
       if (!isPage(e) && !fromPanel(e)) throw new Error(`${DISCUSSIONS_GET} is only for MoonVane's page`);
       return devOps.discussionsState();
+    });
+    ipcMain.handle(BUILDS_GET, (e) => {
+      if (!isPage(e) && !fromPanel(e)) throw new Error(`${BUILDS_GET} is only for MoonVane's page`);
+      return devOps.buildsState();
     });
     handle(DISCUSSIONS_READ, () => devOps.readDiscussionsNow());
     handle(ITEM_KNOWN, (item) => devOps.knownItem(workItemKeyOf(item)));

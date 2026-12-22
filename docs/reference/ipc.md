@@ -86,6 +86,8 @@ sending to the page, which listens with `on`.
 | `discussions:get` | ask | `discussions.onChange(fn, onError)` | The discussions on work items that concern you, once. |
 | `discussions:changed` | push | `discussions.onChange(fn, onError)` | Them again after each read, or why it failed. |
 | `discussions:read` | ask | `discussions.readNow()` | Reads them now, unless a read is on its way. |
+| `builds:get` | ask | `builds.onChange(fn, onError)` | The failed builds on your branches, with why each failed, once. |
+| `builds:changed` | push | `builds.onChange(fn, onError)` | Them again after each read and each cause Claude finds, or why the read failed. |
 | `item:known` | ask | `items.known(item)` | One work item as last read, maybe before this launch, and when; or null. |
 | `item:read` | ask | `items.read(item)` | One work item with its discussion, tasks, code and attachments, read now. |
 | `item:organizations` | ask | `items.organizations()` | The organizations the sign-in reaches, where the palette looks for an item by its number. |
@@ -193,7 +195,7 @@ sending to the page, which listens with `on`.
 | `settings:take-find` | ask | `settings.onFind(fn)` | Takes that search. |
 | `settings:set` | ask | `settings.set`, `removeRule`, `forgetFolder`, `neverRead`, `readAgain`, `follow`, `clearRepoCheckout`, `resetKeyMap` | Changes one setting; main checks each change. Settings › Vim's `leaderKey`, `hintKey` and `commandKey` rebind a key in `keys.json`, and `resetKeys` puts it back to its defaults. |
 | `settings:open-keys` | ask | `settings.openKeyMap()` | Opens `keys.json` in the system's editor, writing the keys as they are first when there is no file. |
-| `settings:repos` | ask | `settings.repos()` | The inbox's repositories, for Accounts' per-repo opt out and local checkouts. |
+| `settings:repos` | ask | `settings.repos()` | The repositories of the inbox's pull requests and your failed builds, for Accounts' per-repo opt out and local checkouts. |
 | `settings:pick-repo-checkout` | ask | `settings.pickRepoCheckout(key)` | Opens the system folder picker to set the local checkout folder for an Azure DevOps repository; null when canceled. |
 | `settings:projects` | ask | `settings.projects()` | Folders Claude Code worked in, with their own model and mode. |
 | `settings:set-project` | ask | `settings.setProject(path, key, value)` | Sets a project's own model or mode. |

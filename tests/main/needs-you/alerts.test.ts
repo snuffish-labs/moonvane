@@ -1,4 +1,4 @@
-import type { Discussion, NewComment, ReviewPush } from "@moonvane/azure-devops/protocol";
+import type { Builds, Discussion, ExplainedBuild, NewComment, ReviewPush } from "@moonvane/azure-devops/protocol";
 import type { Card, QuestionCard } from "@moonvane/core/protocol";
 import { describe, expect, it } from "vitest";
 import {
@@ -50,6 +50,24 @@ const comment = (id: number, over: Partial<NewComment> = {}): NewComment => ({
   line: 12,
   published: "2026-12-17T10:00:00Z",
   ...over,
+});
+
+const build = (id: number): ExplainedBuild => ({
+  ...{
+    organization: "shop",
+    project: "Payments",
+    repositoryId: "r1",
+    repository: "api",
+    id,
+    pipeline: "web",
+    pull: null,
+  },
+  branch: "feature/9052-mask-logs",
+  commit: "a".repeat(40),
+  finished: "2026-12-20T09:00:00Z",
+  url: "https://dev.azure.com/shop/p1/_build/results?buildId=1",
+  step: { name: "npm test", log: "41 passed, 1 failed\n##[error]Exit code 1", cut: false, page: "&view=logs&t=t1" },
+  cause: null,
 });
 
 const mention = (id: number): Discussion => ({
@@ -380,6 +398,40 @@ describe("Alerts unified waiting count, single bounce, chime and quiet hours", (
     h.alerts.onMentionsChanged([mention(9012)], []);
     expect(h.notices[0]?.closed).toBe(true);
     expect(h.badges.at(-1)).toBe(1);
+  });
+
+  it("alerts for a build that failed since the first read, once, and stops once it passes", () => {
+    const h = harness();
+    const at = (id: number, finished: string) => ({ ...build(id), finished });
+    const read = (...items: ExplainedBuild[]): Builds => ({
+      ...{ state: "synced", at: "2026-12-20T10:00:00Z", items, failures: [] },
+      ...{ error: null, signInRefused: false, offline: false, next: null },
+    });
+    h.alerts.onBuildsChanged({ state: "syncing" });
+    h.alerts.onBuildsChanged(read(build(5)));
+    // One that the first read couldn't get failed before it all the same.
+    h.alerts.onBuildsChanged(read(build(5), build(4)));
+    expect(h.notices).toEqual([]);
+    expect(h.badges.at(-1)).toBe(2);
+    expect(h.trays.at(-1)?.entries[0]).toEqual({
+      kind: "build",
+      cardId: "build:shop/Payments/5/2026-12-20T09:00:00Z",
+      label: "feature/9052-mask-logs: web failed",
+    });
+    const later = at(6, "2026-12-20T11:00:00Z");
+    h.alerts.onBuildsChanged(read(later));
+    // Its cause comes later, and is no news; nor is it when a read misses it.
+    h.alerts.onBuildsChanged(read({ ...later, cause: { state: "reading" } }));
+    expect(h.notices.map((n) => [n.spec.title, n.spec.body])).toEqual([
+      ["The build on feature/9052-mask-logs failed", "web: npm test"],
+    ]);
+    h.notices[0]?.spec.onClick();
+    expect(h.jumps).toEqual(["build:shop/Payments/6/2026-12-20T11:00:00Z"]);
+    h.alerts.onBuildsChanged(read());
+    expect(h.notices[0]?.closed).toBe(true);
+    expect(h.badges.at(-1)).toBe(0);
+    h.alerts.onBuildsChanged(read(later));
+    expect(h.notices).toHaveLength(1);
   });
 
   it("bounces once across cards and PR comments on a 0 -> >0 transition and respects dockBounce and chime", () => {

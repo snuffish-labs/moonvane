@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import type { Discussion, NewComment } from "@moonvane/azure-devops/protocol";
+import type { Discussion, ExplainedBuild, NewComment } from "@moonvane/azure-devops/protocol";
 import { act, cleanup, fireEvent, render, renderHook, screen } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -64,6 +64,8 @@ function NeedsYou(
     | "onNewSession"
     | "mac"
     | "mentions"
+    | "builds"
+    | "buildsTrouble"
     | "onOpenItem"
     | "pushes"
     | "comments"
@@ -74,6 +76,8 @@ function NeedsYou(
     earlier?: PastAsk[];
     onReopen?: (claudeSession: string) => void;
     mentions?: Discussion[];
+    builds?: ExplainedBuild[];
+    buildsTrouble?: string | null;
     onOpenItem?: (d: Discussion) => void;
     pushes?: WaitingPush[];
     comments?: NewComment[];
@@ -92,6 +96,8 @@ function NeedsYou(
       onNewSession={() => undefined}
       mac
       mentions={[]}
+      builds={[]}
+      buildsTrouble={null}
       onOpenItem={() => undefined}
       pushes={[]}
       comments={[]}
@@ -487,7 +493,9 @@ describe("the window's side of the outbox", () => {
 
 /** The view, opening whichever card it is told to. */
 function Queue(props: {
-  mentions: Discussion[];
+  mentions?: Discussion[];
+  builds?: ExplainedBuild[];
+  buildsTrouble?: string;
   queue: Waiting[];
   onOpenItem?: (d: Discussion) => void;
   onShowSession?: () => void;
@@ -543,6 +551,69 @@ describe("mentions on work items (plan DO8)", () => {
     render(<Queue mentions={[first, second]} queue={[]} />);
     expect(screen.queryByText(/Nothing needs you/)).toBeNull();
   });
+});
+
+describe("failed builds on your branches (plan DO17)", () => {
+  const build: ExplainedBuild = {
+    ...{
+      organization: "shop",
+      project: "Payments",
+      repositoryId: "r1",
+      repository: "api",
+      id: 5,
+      pipeline: "web",
+      pull: null,
+    },
+    branch: "feature/9052-mask-logs",
+    commit: "a".repeat(40),
+    finished: new Date(NOW - 25 * 60_000).toISOString(),
+    url: "https://dev.azure.com/shop/p1/_build/results?buildId=5",
+    step: {
+      name: "npm test",
+      log: "##[section]Starting: npm test\n✗ no card digits\n41 passed, 1 failed\n##[error]Exit code 1",
+      cut: false,
+      page: "&view=logs&t=t1",
+    },
+    cause: null,
+  };
+  const cause = { title: "a test found card digits in the log", why: "The error path logs the whole answer." };
+  const read: ExplainedBuild = { ...build, cause: { state: "read", cause } };
+
+  it("say what went wrong after the cards, with the log around the error, and O opens it", () => {
+    const opened = vi.spyOn(window, "open").mockReturnValue(null);
+    render(<Queue queue={[question]} builds={[read]} />);
+    fireEvent.keyDown(window, { key: "o" });
+    expect(opened).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: /Build.*The build failed: a test found.*mask-logs · 25m/ }));
+    expect(screen.getByRole("heading", { name: `The build failed: ${cause.title}` })).toBeTruthy();
+    expect(screen.getByText(cause.why)).toBeTruthy();
+    expect(screen.getByText("Exit code 1").dataset.error).toBe("true");
+    expect(screen.getByText("✗ no card digits").dataset.error).toBe("true");
+    expect(screen.queryByText(/Starting/)).toBeNull();
+    expect(screen.getByText("41 passed, 1 failed").dataset.error).toBeUndefined();
+    const log = `${build.url}&view=logs&t=t1`;
+    expect(screen.getByRole("link", { name: /^Open the log/ }).getAttribute("href")).toBe(log);
+    fireEvent.keyDown(window, { key: "Enter" });
+    fireEvent.keyDown(window, { key: "o" });
+    expect(opened).toHaveBeenCalledExactlyOnceWith(log, "_blank", "noopener");
+  });
+
+  it.each<[string, Partial<ExplainedBuild>, RegExp]>([
+    ["Claude is still reading", { cause: { state: "reading" } }, /Claude is reading the log/],
+    ["Claude couldn't", { cause: { state: "failed", error: "out of usage" } }, /couldn't read the log: out of usage/],
+    ["Claude may not", {}, /Claude may not read this repository's code/],
+    ["the log didn't come", { step: { error: "404" } }, /log couldn't be read: 404/],
+    ["no step failed", { step: null }, /None of its steps failed/],
+  ])("say why there is no cause when %s", (_, over, why) => {
+    render(<Queue queue={[]} builds={[{ ...build, ...over }]} />);
+    expect(screen.getByRole("heading", { name: "The build failed: web" })).toBeTruthy();
+    expect(screen.getByText(why)).toBeTruthy();
+  });
+});
+
+it("says why failed builds may be missing", () => {
+  render(<Queue queue={[]} buildsTrouble="The token can't read your builds. Give it Build (Read)." />);
+  expect(screen.getByText(/Some failed builds may be missing.*Give it Build \(Read\)\./)).toBeTruthy();
 });
 
 describe("new comments on your own pull requests (plan M6, YP8)", () => {

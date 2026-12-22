@@ -4,7 +4,7 @@
 import { existsSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 import { inboxRepos, neverReadChange } from "@moonvane/azure-devops";
-import type { InboxPull, Team } from "@moonvane/azure-devops/protocol";
+import type { NamedRepo, Team } from "@moonvane/azure-devops/protocol";
 import { recentFolders } from "@moonvane/core/history";
 import type { StoredSession } from "@moonvane/core/protocol";
 import type { Project, SettingsSnapshot } from "../../shared/ipc.js";
@@ -85,7 +85,7 @@ export interface MainSettingsDeps {
   onSettingsChanged: () => void;
   onQueueSettingsChanged: () => void;
   onReadSettingsChanged: () => void;
-  syncedPulls: () => InboxPull[];
+  repositories: () => NamedRepo[];
   loginItem: {
     get: () => boolean;
     set: (openAtLogin: boolean) => void;
@@ -472,12 +472,13 @@ export class MainSettings {
     });
   }
 
-  /** Checks that `key` names a repository in the inbox or one that already has a configured local checkout. */
+  /** Checks that `key` names a repository of your pull requests or failed builds, or one that already has a configured local checkout. */
   checkRepoKey(key: unknown): string {
     if (typeof key !== "string" || key.trim() === "") throw new Error("A repository key must be a non-empty string");
     const known =
-      Object.hasOwn(this.settings.repoCheckouts, key) || inboxRepos(this.deps.syncedPulls()).some((r) => r.key === key);
-    if (!known) throw new Error(`${key} is not a repository in the pull request inbox`);
+      Object.hasOwn(this.settings.repoCheckouts, key) ||
+      inboxRepos(this.deps.repositories()).some((r) => r.key === key);
+    if (!known) throw new Error(`${key} is not a repository of your pull requests or failed builds`);
     return key;
   }
 
@@ -525,7 +526,7 @@ export class MainSettings {
       else if (key === "launchAtLogin") await this.setLaunchAtLogin(value);
       else if (keys) await this.saveKeyMap(keys);
       else if (key === "neverRead") {
-        await this.saveSettings(neverReadChange(value, this.deps.syncedPulls(), this.settings.neverRead));
+        await this.saveSettings(neverReadChange(value, this.deps.repositories(), this.settings.neverRead));
       } else await this.saveSettings(changeOf(key, value, this.settings));
       await this.pushSettings();
     });

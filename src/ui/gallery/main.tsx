@@ -907,6 +907,8 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
       <h2 className="gallery-caps">NEEDS YOU</h2>
       <NeedsYou
         mentions={[]}
+        builds={[]}
+        buildsTrouble={null}
         onOpenItem={() => undefined}
         pushes={[]}
         comments={[]}

@@ -312,22 +312,23 @@ name, folder and Claude Code session, and when. The file keeps 30 days and at mo
 its session had a Claude Code session (a trust prompt comes first) gets it when the host reports its session id
 (`sessionLearned`), in the same run.
 
-Pushes to the pull requests you review, new mentions of you on work items, and comments from reviewers on your own, join
+Pushes to the pull requests you review, new mentions of you on work items, failed builds on your
+branches, and comments from reviewers on your own, join
 the queue's counts and alerts too: `Alerts` reads a session's waiting `push` from the session list, and main passes it
-the `AzureDevOps` class's new mentions and `comments()`; see [Azure DevOps](#azure-devops).
+the `AzureDevOps` class's new mentions, failed builds and `comments()`; see [Azure DevOps](#azure-devops).
 
 ### Alerts
 
 `Alerts` (`src/main/needs-you/alerts.ts`) turns the queue, pushes to reviews, mentions, reviewer PR comments and session turns into what the
 OS shows behind a narrow adapter from main:
 
-- **Notifications.** A card, a push, a mention or a PR comment notifies unless the main window is shown and focused. A card gets buttons
+- **Notifications.** A card, a push, a mention, a build that fails after the first read or a PR comment notifies unless the main window is shown and focused. A card gets buttons
   only where one press is a whole answer: Allow and Deny on an approval, or the options of a single question with at
   most four. Clicking opens the window (Needs you for a mention or a PR comment, the review for a push); `Alerts` tracks the notifications
   together, closing a card's notice when it leaves or enters the outbox, a push's once its session is opened, a
-  comment's once its pull request is seen, a mention's once it is answered, and every notice on main-window focus or quit.
+  comment's once its pull request is seen, a mention's once it is answered, a failed build's once a later one passes, and every notice on main-window focus or quit.
 
-- **Dock.** One waiting count (cards, pushes, mentions and PR comments) drives the badge, the Dock icon and the Status ring. The Dock
+- **Dock.** One waiting count (cards, pushes, mentions, failed builds and PR comments) drives the badge, the Dock icon and the Status ring. The Dock
   icon shows the most urgent state: waiting, then done (a turn ended while no MoonVane window was focused), then
   working. The Dock bounces once when the waiting count moves from zero while the main window is out of sight.
 
@@ -519,7 +520,7 @@ last 14 days. It keeps one while it is the latest of its pipeline on a branch th
 the repository's main branch, or the one behind your open pull request. A build asked for later that passes takes it away, whoever ran it; a cancelled one doesn't. With each comes the
 step that failed first and its log, cut around the errors to at most 200 lines. A log is read once for each
 time the build ran. Without the Build (Read) scope there are none, and the read says so.
-`build-causes.ts` in main has Claude say why each failed, one build at a time and once while MoonVane runs, from that log
+`build-causes.ts` in main has Claude say why each failed, one build at a time and kept while MoonVane runs, from that log
 alone: it gets no tools, as anyone who can push to the branch can write to its log. Settings › Accounts' *Code in PRs and
 branches* and *Per-repo opt out* keep a log from it, and the build still shows.
 
@@ -602,7 +603,7 @@ and keeps the reviewers' comments you have seen in `pull-comments.json`; a pull 
 all its comments as seen. The rest are its `comments()`, and `onChange` names those a sync just added. A pull request
 whose threads can't be read keeps the comments it had, and those of pull requests no longer open are forgotten. The new
 comments show in Needs you below the cards, count in its badges and alert as a card does: main's count of what waits
-is the cards, the pushes to reviews, the new mentions and `comments()`. Opening the pull request marks them seen (`seen(key)`).
+is the cards, the pushes to reviews, the new mentions, the failed builds and `comments()`. Opening the pull request marks them seen (`seen(key)`).
 
 ### PR clones
 
