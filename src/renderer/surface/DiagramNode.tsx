@@ -4,6 +4,7 @@ import { type DslNode, type EvalScope, type Flowchart, parseFlowchart } from "@m
 import { type ReactNode, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { bodyOf, strOf } from "./data-primitives.js";
 import { type FlowLayout, fitFlowchart, type PlacedEdge } from "./flow-layout.js";
+import { Problem } from "./States.js";
 
 /** Straight out of a node and into the next, with a curve between two layers. */
 function pathOf({ points }: PlacedEdge, sideways: boolean): string {
@@ -132,9 +133,7 @@ export function DiagramNode({
     return (
       <div className="kd-surf-flow" {...attrs}>
         {label && <div className="kd-surf-flow-title">{label}</div>}
-        <div className="kd-surf-diag" role="alert">
-          Can't draw this diagram: {drawn.error}
-        </div>
+        <Problem title="Can't draw this diagram:">{drawn.error}</Problem>
         <pre className="kd-surf-flow-source">{body}</pre>
       </div>
     );

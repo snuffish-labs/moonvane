@@ -1952,6 +1952,99 @@ await tx.insert(outbox).values({ topic: "order.placed", payload: order });
             }
           `}
         />
+        <SurfaceRenderer dsl="" streaming />
+        <SurfaceRenderer dsl={'card title="A card alone"'} />
+        <SurfaceRenderer
+          data={{
+            none: [],
+            failing: [{ Suite: "orders", Failed: 2 }],
+            suites: [
+              { name: "orders", note: "Two tests fail since the outbox moved, and both read the table it replaced." },
+              { name: "cart", note: "Passes." },
+            ],
+          }}
+          dsl={`
+            surface "states" title="Every state" slot=stage wait=false {
+              state { find="web" }
+              table from=$data.none empty="No failing suites"
+              list empty="No open questions" {
+              }
+              each in=$data.none empty="No runs yet" {
+                text $item.name
+              }
+              card title="In a tile" {
+                table from=$data.none empty="No failing suites"
+                list {
+                  each in=$data.none empty="No open questions" {
+                    row title=$item.name
+                  }
+                }
+                chart from=$data.none
+              }
+              chart from=$data.none label="Requests a minute"
+              sparkline values=$data.none label="Failures a day"
+              table from=$data.failing filter=$ui.find empty="No suite matches"
+              diagram label="Release" """
+sequenceDiagram
+  A->>B: hello
+"""
+              list {
+                row icon=file-code title="src/renderer/surface/a-very-long-component-name-that-does-not-want-to-break-anywhere/SurfaceRendererWithEverything.tsx" subtitle="Moves with 43 other files and keeps its name, so git follows it" badge="moved"
+              }
+              code lang=sh "node --experimental-strip-types scripts/docs-screenshots.ts --only surfaces --theme mocha --theme latte --out docs/guide/images"
+              hstack {
+                button "Merge" variant=primary disabled=true
+                button "Run again" disabled=true
+              }
+              grid cols=2 {
+                each in=$data.suites {
+                  card title=$item.name {
+                    text $item.note
+                  }
+                }
+              }
+              frame {
+                table from=$data.none empty="An app's own empty table"
+              }
+            }
+          `}
+        />
+        <SurfaceRenderer
+          previousSurface={GALLERY_PREV_ROLLOUT}
+          data={GALLERY_ROLLOUT_DATA}
+          previousData={{ stages: [{ Stage: "10%", Hours: 1 }] }}
+          dsl={`
+            surface "rollout-v2" title="What changed" slot=stage wait=false replaces="rollout-v1" {
+              text id="first" "Roll out to 10% first."
+              text id="back" "Roll back when errors pass 1%."
+              table id="stages" from=$data.stages
+              list id="steps" {
+                row id="build" icon=check tone=ok title="Build the image" badge="done"
+                row id="canary" icon=clock title="Send 10% of traffic" badge="running"
+                row id="watch" icon=activity title="Watch the errors for an hour" badge="queued"
+              }
+              code id="command" lang=ts file="src/rollout.ts" """
+export const share = 0.1;
+export const hours = 1;
+"""
+              card id="owners" title="Who watches" {
+                text id="owner" "Kim until noon, then Ola."
+                hstack {
+                  badge id="on-call" "on call" tone=accent
+                  button id="page" "Page Kim"
+                }
+              }
+              frame id="mock" width=360 {
+                bar id="top" {
+                  text id="top-title" "Rollout" role=heading
+                }
+                card id="mock-card" title="10% of traffic" {
+                  text id="mock-text" "No errors"
+                }
+              }
+            }
+          `}
+        />
         <GalleryNativeSession />
       </div>
     </section>
@@ -1971,6 +2064,35 @@ const GALLERY_PREV_REVISION = parseAndValidateSurface(`
           button id="usage-cta" label="Configure cap" variant=primary editable=true on-click=emit("set-cap")
           badge id="legacy-beta" "Beta" tone=warn
         }
+      }
+    }
+  }
+`).surface;
+
+const GALLERY_ROLLOUT_DATA = {
+  stages: [
+    { Stage: "10%", Hours: 1 },
+    { Stage: "50%", Hours: 4 },
+  ],
+};
+
+const GALLERY_PREV_ROLLOUT = parseAndValidateSurface(`
+  surface "rollout-v1" title="What changed" slot=stage wait=false {
+    text id="first" "Roll out to everyone."
+    table id="stages" from=$data.stages
+    list id="steps" {
+      row id="build" icon=check tone=ok title="Build the image" badge="done"
+      row id="canary" icon=clock title="Send all traffic" badge="queued"
+    }
+    code id="command" lang=ts file="src/rollout.ts" """
+export const share = 1;
+"""
+    card id="owners" title="Who watches" {
+      text id="owner" "Kim."
+    }
+    frame id="mock" width=320 {
+      bar id="top" density=compact {
+        text id="top-title" "Rollout" role=heading
       }
     }
   }

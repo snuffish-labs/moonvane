@@ -3,6 +3,7 @@
 import type { DslNode, EvalScope, JsonValue } from "@moonvane/dsl";
 import { useState } from "react";
 import { listStringsOf, resolveVal, strOf } from "./data-primitives.js";
+import { Empty } from "./States.js";
 
 const MAX_POINTS = 500;
 /** The series colours that stay apart for colour-blind readers when lines cross (DESIGN.md, *Chart series*). */
@@ -243,9 +244,9 @@ export function ChartNode({
 
   if (numbersOf(points).length === 0 || !shown) {
     return (
-      <div className="kd-surf-chart kd-surf-muted" {...attrs}>
+      <Empty icon="chart-column" {...attrs}>
         {label ? `${label}: no data` : "No chart data"}
-      </div>
+      </Empty>
     );
   }
 

@@ -75,13 +75,81 @@
 }
 
 .kd-surf-diag {
+  display: flex;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  border-radius: var(--radius-2);
   background: var(--error-surface);
+  color: var(--fg);
+}
+.kd-surf-diag > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+/* In the middle of the first line. */
+.kd-surf-diag > .kd-surf-icon {
+  height: 1lh;
   color: var(--error);
-  border: var(--rule) solid var(--error);
-  border-radius: var(--radius-1);
-  padding: var(--space-2) var(--space-3);
-  font-family: var(--font-mono);
+}
+
+/* The shapes of a title, two lines of text and a tile. */
+.kd-surf-loading {
+  display: grid;
+  gap: var(--space-3);
+  color: var(--fg-2);
   font-size: var(--text-sm);
+}
+.kd-surf-loading > i {
+  width: 82%;
+  height: 1em;
+  border-radius: var(--radius-1);
+  background: var(--surface-high);
+}
+.kd-surf-loading > i:nth-of-type(1) {
+  width: 58%;
+  height: var(--control-sm);
+}
+.kd-surf-loading > i:nth-of-type(2) {
+  width: 100%;
+}
+.kd-surf-loading > i:last-of-type {
+  width: 100%;
+  height: calc(4 * var(--control-sm));
+}
+
+.kd-surf-empty {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  min-width: 0;
+  color: var(--fg-2);
+  overflow-wrap: anywhere;
+}
+.kd-surf-empty > .kd-surf-icon {
+  height: 1lh;
+}
+.kd-surf-empty:where(:not(.kd-surf-frame *)) {
+  padding: var(--space-4);
+  border-radius: var(--radius-3);
+  background: var(--surface-raised);
+}
+:where(
+    .kd-surf-card,
+    .kd-surf-disclosure,
+    .kd-surf-popover,
+    .kd-surf-option,
+    .kd-surf-approval,
+    .kd-surf-list,
+    .kd-surf-table
+  )
+  .kd-surf-empty:where(:not(.kd-surf-frame *)) {
+  padding: var(--space-2) 0;
+  border-radius: 0;
+  background: none;
+}
+/* A mockup draws an app, which says it its own way. */
+.kd-surf-frame .kd-surf-empty > .kd-surf-icon {
+  display: none;
 }
 
 /* Spacing & surface modifiers */
@@ -132,13 +200,62 @@
   background: var(--surface-high);
 }
 
-.kd-surf [data-diff="added"] {
-  outline: var(--focus-width) solid var(--done);
-  outline-offset: var(--space-half);
+/* What a revision did to an element: a dashed edge, and the word on it, so neither rests on colour. */
+.kd-surf [data-diff] {
+  --mark: var(--working);
+  --mark-word: "Changed";
+  position: relative;
+  outline: var(--rule) dashed var(--mark);
+  outline-offset: var(--space-1);
 }
-.kd-surf [data-diff="changed"] {
-  outline: var(--focus-width) solid var(--waiting);
-  outline-offset: var(--space-half);
+.kd-surf [data-diff="added"] {
+  --mark: var(--done);
+  --mark-word: "New";
+}
+.kd-surf [data-diff]::before {
+  content: var(--mark-word);
+  position: absolute;
+  z-index: var(--z-raised);
+  right: var(--space-1);
+  bottom: calc(100% - var(--space-half));
+  padding-inline: calc(var(--space-1) + var(--space-half));
+  border-radius: var(--radius-full);
+  background: var(--mark);
+  color: var(--on-primary);
+  font: 600 var(--text-xs) / var(--leading-xs) var(--font-ui);
+  pointer-events: none;
+}
+/* What clips at its edge makes room for the word there. */
+.kd-surf-frame:is([data-diff], :has([data-diff])),
+:is(.kd-surf-code, .kd-surf-questions):is([data-diff], :has([data-diff])) {
+  overflow: clip;
+  /* Its own height; Chromium takes no calc() here, which every space is. */
+  overflow-clip-margin: var(--pill-h);
+}
+/* What scrolls would take the word with it, so its place is measured from the body, which holds both. */
+.kd-surf-body {
+  position: relative;
+}
+:is(.kd-surf-table-wrap, .kd-surf-matrix-wrap)[data-diff] {
+  position: static;
+  anchor-name: --marked;
+  anchor-scope: --marked;
+}
+:is(.kd-surf-table-wrap, .kd-surf-matrix-wrap)[data-diff]::before {
+  position-anchor: --marked;
+  right: calc(anchor(right) + var(--space-1));
+  bottom: calc(anchor(top) - var(--space-half));
+}
+/* Rows touch, and so do a mockup's parts and its frame, so their edges keep to themselves. */
+:is(.kd-surf-row, .kd-surf-question, .kd-surf-frame *)[data-diff] {
+  outline-offset: calc(-1 * var(--rule));
+}
+/* All in a new element is new, so only the element says it. */
+.kd-surf [data-diff="added"] [data-diff="added"] {
+  outline: none;
+}
+.kd-surf [data-diff="added"] [data-diff="added"]::before {
+  content: none;
 }
 
 /* Layout primitives */
@@ -234,6 +351,10 @@
 }
 :is(.kd-surf-grid, .kd-surf-split) > * {
   min-width: 0;
+}
+/* What a loop draws is as tall as its row, as it is without the loop. */
+.kd-surf-grid > .kd-surf-each-item:has(> :only-child) {
+  display: grid;
 }
 
 .kd-surf-bar {
@@ -555,8 +676,7 @@
   font-family: var(--font-ui);
   font-size: var(--text-sm);
 }
-/* Claude's own fields; the surface's note and comment fields keep the size above. */
-.kd-surf-field :is(.kd-surf-input, .kd-surf-select) {
+:is(.kd-surf-field, .kd-surf-comment-bar, .kd-surf-token-row) :is(.kd-surf-input, .kd-surf-select) {
   box-sizing: border-box;
   width: 100%;
   min-width: 0;
@@ -606,6 +726,12 @@
   padding-inline-end: calc(2 * var(--space-2) + var(--icon-sm));
   text-overflow: ellipsis;
   cursor: pointer;
+}
+
+/* As tall as the buttons it stands beside. */
+.kd-surf-header-tools .kd-surf-select {
+  box-sizing: border-box;
+  height: var(--control-md);
 }
 
 .kd-surf-toggle {
@@ -1045,6 +1171,8 @@ button.kd-surf-asks:focus-visible {
 }
 /* Claude writes these labels, so a long one wraps rather than run past a narrow stage. */
 .kd-surf-btn-wrap > .kd-button {
+  /* A link drawn as a button counts its padding outside its height without this. */
+  box-sizing: border-box;
   min-width: 0;
   height: auto;
   min-height: var(--control-md);
@@ -1653,15 +1781,24 @@ button.kd-surf-asks:focus-visible {
   top: 0;
   z-index: var(--z-overlay);
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
   padding: var(--space-2);
   background: var(--pick-surface);
   border: var(--rule) solid var(--accent);
-  border-radius: var(--radius-1);
+  border-radius: var(--radius-2);
+}
+.kd-surf-comment-bar > .kd-surf-mono {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 .kd-surf-comment-bar .kd-surf-input {
-  flex: 1 1 auto;
+  flex: 1 1 var(--field-min);
+}
+/* At the end, also on a line of their own. */
+.kd-surf-comment-bar > .kd-surf-input + .kd-button {
+  margin-inline-start: auto;
 }
 
 .kd-surf-token-pop {
@@ -1692,6 +1829,16 @@ button.kd-surf-asks:focus-visible {
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2);
+}
+
+/* The name keeps to one line; a very long one shares the row. */
+.kd-surf-token-row > .kd-surf-mono {
+  flex: none;
+  max-width: 50%;
+  overflow-wrap: anywhere;
+}
+.kd-surf-token-row > .kd-surf-input {
+  flex: 1 1 0;
 }
 
 .kd-surf-footer {
@@ -2359,16 +2506,13 @@ button.kd-surf-asks:focus-visible {
   color: var(--fg-2);
 }
 /* Side by side in a row, the three share its width: a chart's content has none, and a diagram's would follow its turn. */
-.kd-surf-hstack > :is(.kd-surf-chart, .kd-surf-sparkline, .kd-surf-flow) {
+.kd-surf-hstack > :is(.kd-surf-chart, .kd-surf-sparkline, .kd-surf-flow, .kd-surf-empty) {
   flex: 1 1 var(--field-min);
   align-self: stretch;
 }
 /* On a surface that wraps, one goes under the other before its axis or its words are cut. */
 .kd-surf-hstack:where(:not(.kd-surf-frame *)) > :is(.kd-surf-chart, .kd-surf-flow) {
   flex-basis: var(--option-min);
-}
-.kd-surf-chart.kd-surf-muted {
-  font-size: var(--text-sm);
 }
 .kd-surf-chart-head,
 .kd-surf-chart-readout {
