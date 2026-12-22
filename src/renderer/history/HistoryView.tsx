@@ -2,7 +2,7 @@ import { SEARCH_MIN, type SessionMatch, type SessionPreview, type StoredSession 
 import type { DslNode, JsonObject } from "@moonvane/dsl";
 import { Radio, RadioGroup } from "@ui-sdk/react/radio";
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
-import type { HandoffBridge, HistoryBridge, PastDecision, PastScreen, PastSession } from "../../ipc.js";
+import type { HandoffBridge, HistoryBridge, PastDecision, PastScreen, PastSession } from "../../shared/ipc.js";
 import { Button } from "../../ui/components/Button.js";
 import { ContextMenu, type MenuAction } from "../../ui/components/Menu.js";
 import { copyText, type Report, ReportButton } from "../../ui/components/ReportButton.js";
@@ -17,7 +17,7 @@ import { SaveTemplateButton } from "../surface/SaveTemplateButton.js";
 import { SurfaceRenderer } from "../surface/SurfaceRenderer.js";
 import { ageOf, folderName, shortPath } from "../window/sessions.js";
 import "./history.css";
-import type { PastPlan } from "../../plans.js";
+import type { PastPlan } from "../../main/plans/plans.js";
 import { decisionRecord } from "./decision-record.js";
 import { decisionText } from "./decision-text.js";
 import { plainText } from "./plain-text.js";

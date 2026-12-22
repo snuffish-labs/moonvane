@@ -2,9 +2,9 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import "./setup-ui-sdk.js";
+import type { SessionFolder } from "../src/main/sessions/session-folder.js";
 import { Home, type HomeProps, useHomeDraft } from "../src/renderer/home/Home.js";
 import { SetupChecks } from "../src/renderer/home/SetupChecks.js";
-import type { SessionFolder } from "../src/session-folder.js";
 
 afterEach(cleanup);
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isTestCommand, testCounts } from "../src/test-runs.js";
+import { isTestCommand, testCounts } from "../src/shared/test-runs.js";
 
 // Each sample is the end of what the runner really prints.
 describe("testCounts", () => {

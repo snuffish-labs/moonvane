@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type ContextParams, contextMenuFor, type MenuEntry } from "../src/context-menu.js";
+import { type ContextParams, contextMenuFor, type MenuEntry } from "../src/main/windows/context-menu.js";
 
 const NOTHING: ContextParams = {
   isEditable: false,

@@ -3,7 +3,7 @@
 
 import electron = require("electron");
 
-import type { MoonVaneBridge } from "./ipc.js";
+import type { MoonVaneBridge } from "../shared/ipc.js";
 
 const { ipcRenderer } = electron;
 

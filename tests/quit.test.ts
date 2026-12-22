@@ -1,7 +1,7 @@
 import { EventEmitter } from "node:events";
 import type { HostProcess } from "@moonvane/core/host-ask";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { HostRegistry, type QuitDeps, QuitSequence } from "../src/quit.js";
+import { HostRegistry, type QuitDeps, QuitSequence } from "../src/main/app/quit.js";
 
 function fakeHost(): HostProcess & { killed: boolean; emitExit(code?: number): void } {
   const emitter = new EventEmitter();

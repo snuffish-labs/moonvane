@@ -3,7 +3,7 @@
 
 import { realpathSync, statSync } from "node:fs";
 import { basename, dirname, resolve } from "node:path";
-import { dirFromArgv } from "./cli-launch.js";
+import { dirFromArgv } from "../app/cli-launch.js";
 
 export interface DockFolder {
   label: string;

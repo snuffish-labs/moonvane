@@ -6,8 +6,8 @@ import { cloneElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ChatSlotProps } from "../src/renderer/session/types.js";
 import "./setup-ui-sdk.js";
-import type { HandoffLink } from "../src/handoffs.js";
-import type { PhaseDone } from "../src/phase-checks.js";
+import type { HandoffLink } from "../src/main/plans/handoffs.js";
+import type { PhaseDone } from "../src/main/plans/phase-checks.js";
 import { ChatColumn } from "../src/renderer/chat/ChatColumn.js";
 
 afterEach(cleanup);

@@ -2,7 +2,7 @@
 // decision opens in History.
 
 import { useEffect, useState } from "react";
-import type { HistoryBridge, PastDecision, PastScreen, PastSession } from "../../ipc.js";
+import type { HistoryBridge, PastDecision, PastScreen, PastSession } from "../../shared/ipc.js";
 import { decisionText } from "../history/decision-text.js";
 import { folderName } from "../window/sessions.js";
 

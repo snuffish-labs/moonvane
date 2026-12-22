@@ -2,7 +2,7 @@
 // ticks, MoonVane's own checks of it, and the way on: Write the handoff (⌘↵), Keep going here, or Compact instead.
 
 import { useEffect, useRef, useState } from "react";
-import type { PhaseDone } from "../../phase-checks.js";
+import type { PhaseDone } from "../../main/plans/phase-checks.js";
 import { Button } from "../../ui/components/Button.js";
 import { BandHead } from "../../ui/components/Card.js";
 import { isMac, modKey } from "../keys.js";

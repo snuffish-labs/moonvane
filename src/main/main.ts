@@ -1,5 +1,5 @@
 // MoonVane: an Electron window around native AG-UI + DSL sessions. The main process runs each session's host in a
-// utilityProcess in a project folder (src/sessions.ts), serves the renderer itself, and follows each session's cards
+// utilityProcess in a project folder (src/main/sessions/sessions.ts), serves the renderer itself, and follows each session's cards
 // and surfaces over its process's port so that they reach the user as notifications while the window is hidden.
 
 import { execFile } from "node:child_process";
@@ -39,44 +39,11 @@ import {
   Tray,
   utilityProcess,
 } from "electron";
-import { Alerts, type TrayEntry } from "./alerts.js";
-import { ClaudeAccountStore, claudeTokenFile } from "./claude-token.js";
-import { dirFromArgv } from "./cli-launch.js";
-import { diagnostics, type Versions } from "./diagnostics.js";
-import {
-  createOpenFileQueue,
-  DOCK_RECENT_FOLDERS,
-  type DockMenuItem,
-  dockFolders,
-  dockMenuFor,
-  folderFromSecondInstance,
-} from "./dock.js";
-import { ErrorBannerQueue } from "./error-banner.js";
-import { redact } from "./feedback.js";
-import { FEEDBACK_REPO } from "./feedback-issue.js";
-import { type LineLog, openLineLog, openLog, shownWith, withErrorId } from "./log.js";
-import {
-  serveClaudeAccount,
-  serveDevOps,
-  serveErrors,
-  serveFeedback,
-  serveNeedsYou,
-  servePulls,
-  serveSettings,
-  serveUsage,
-  syncedPulls as syncedPullsOf,
-  yourPulls as yourPullsOf,
-} from "./main-pulls.js";
-import { serveSessions } from "./main-sessions.js";
-import { MainSettings } from "./main-settings.js";
-import { MainWindows } from "./main-windows.js";
-import { NeedsYou } from "./needs-you.js";
-import { Plans } from "./plans.js";
-import { pullChecks } from "./pull-checks.js";
-import { HostRegistry, QuitSequence } from "./quit.js";
-import { hasStart, Reviews } from "./review.js";
-import { KILL_MS, SessionPool } from "./session-pool.js";
-import { type ReviewPull, Sessions } from "./sessions.js";
+import { dirFromArgv } from "./app/cli-launch.js";
+import { diagnostics, type Versions } from "./app/diagnostics.js";
+import { ErrorBannerQueue } from "./app/error-banner.js";
+import { type LineLog, openLineLog, openLog, shownWith, withErrorId } from "./app/log.js";
+import { HostRegistry, QuitSequence } from "./app/quit.js";
 import {
   allowsPermission,
   appLogsDir,
@@ -91,12 +58,45 @@ import {
   sessionArgs,
   sessionHost,
   staysInWindow,
-} from "./shell.js";
-import { spendFile } from "./spend.js";
-import { WorkspaceStore } from "./workspace-store.js";
+} from "./app/shell.js";
+import { redact } from "./feedback/feedback.js";
+import { FEEDBACK_REPO } from "./feedback/feedback-issue.js";
+import { Alerts, type TrayEntry } from "./needs-you/alerts.js";
+import { NeedsYou } from "./needs-you/needs-you.js";
+import { Plans } from "./plans/plans.js";
+import {
+  serveClaudeAccount,
+  serveDevOps,
+  serveErrors,
+  serveFeedback,
+  serveNeedsYou,
+  servePulls,
+  serveSettings,
+  serveUsage,
+  syncedPulls as syncedPullsOf,
+  yourPulls as yourPullsOf,
+} from "./pulls/main-pulls.js";
+import { pullChecks } from "./pulls/pull-checks.js";
+import { serveSessions } from "./sessions/main-sessions.js";
+import { hasStart, Reviews } from "./sessions/review.js";
+import { KILL_MS, SessionPool } from "./sessions/session-pool.js";
+import { type ReviewPull, Sessions } from "./sessions/sessions.js";
+import { spendFile } from "./sessions/spend.js";
+import { ClaudeAccountStore, claudeTokenFile } from "./settings/claude-token.js";
+import { MainSettings } from "./settings/main-settings.js";
+import {
+  createOpenFileQueue,
+  DOCK_RECENT_FOLDERS,
+  type DockMenuItem,
+  dockFolders,
+  dockMenuFor,
+  folderFromSecondInstance,
+} from "./windows/dock.js";
+import { MainWindows } from "./windows/main-windows.js";
+import { WorkspaceStore } from "./windows/workspace-store.js";
 
-/** This repository: main.js runs from dist/. */
-const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+/** This repository: main.js runs from dist/main/. */
+const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const sessionHostPath = () => sessionHost(root, app.isPackaged ? process.resourcesPath : null);
 
 /** 1 MB a file, two old files kept: enough for a few days of the main process. */
@@ -124,7 +124,7 @@ const log = openLog(app.getPath("logs"), "main", LOG_BYTES);
 log.info(`MoonVane ${app.getVersion()} started (${process.platform}, Electron ${process.versions.electron})`);
 for (const { from, to } of profileMoves) log.info(`Moved ${from} to ${to}`);
 
-/** Non-modal runtime error banners pushed to the main window (src/ipc.ts's ErrorsBridge; written in src/preload.cts too). */
+/** Non-modal runtime error banners pushed to the main window (src/shared/ipc.ts's ErrorsBridge; written in src/preload/preload.cts too). */
 const ERRORS_CHANGED = "errors:changed";
 const SETUP_CHECKS_CHANGED = "setup:checks-changed";
 
@@ -160,7 +160,7 @@ for (const event of ["uncaughtException", "unhandledRejection"] as const) {
   });
 }
 
-/** Push channels main sends to the window and panel; invoke/on channels live in src/main-sessions.ts and src/main-pulls.ts. */
+/** Push channels main sends to the window and panel; invoke/on channels live in src/main/sessions/main-sessions.ts and src/main/pulls/main-pulls.ts. */
 const SESSIONS_CHANGED = "sessions:changed";
 const WORKSPACES_CHANGED = "workspaces:changed";
 const USAGE_WARNING_CHANGED = "usage:warning-changed";
@@ -174,7 +174,7 @@ const PHASE_NEXT = "phase:next";
 const FEEDBACK_OPEN = "feedback:open";
 const PULLS_CHANGED = "pulls:changed";
 const PULLS_COMMENTS_CHANGED = "pulls:comments-changed";
-/** The Needs you queue's push channels (src/ipc.ts's NeedsYouBridge; written in src/preload.cts too). */
+/** The Needs you queue's push channels (src/shared/ipc.ts's NeedsYouBridge; written in src/preload/preload.cts too). */
 const NEEDS_YOU_QUEUE = "needs-you:queue";
 const NEEDS_YOU_JUMP = "needs-you:jump";
 const NEEDS_YOU_CHIME = "needs-you:chime";
@@ -505,15 +505,15 @@ let panel: BrowserWindow | null = null;
 /** Generation per session for transcript title reads, so a restart or newer read drops older results. */
 const describeGen = new Map<string, number>();
 
-/** MoonVane's windows, page serving, context menus, link guards, tray, answer panel and app menu (src/main-windows.ts). */
+/** MoonVane's windows, page serving, context menus, link guards, tray, answer panel and app menu (src/main/windows/main-windows.ts). */
 const windows = new MainWindows<BrowserWindow, Menu>({
   platform: process.platform,
   appName: app.name,
   iconsDir: join(root, "assets", "icons"),
   preloads: {
-    main: join(root, "dist", "preload.cjs"),
-    panel: join(root, "dist", "preload-panel.cjs"),
-    settings: join(root, "dist", "preload-settings.cjs"),
+    main: join(root, "dist", "preload", "preload.cjs"),
+    panel: join(root, "dist", "preload", "preload-panel.cjs"),
+    settings: join(root, "dist", "preload", "preload-settings.cjs"),
   },
   jumpKey: JUMP_KEY,
   jumpChannel: NEEDS_YOU_JUMP,
@@ -823,7 +823,7 @@ async function copyDiagnostics(): Promise<void> {
 
 let settingsWin: BrowserWindow | null = null;
 
-/** MoonVane's settings, key map, Claude Code defaults and window look (src/main-settings.ts). */
+/** MoonVane's settings, key map, Claude Code defaults and window look (src/main/settings/main-settings.ts). */
 const settingsStore = new MainSettings({
   settingsFile: join(app.getPath("userData"), "settings.json"),
   keysFile: join(app.getPath("userData"), "keys.json"),

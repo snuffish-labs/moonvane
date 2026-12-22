@@ -4,8 +4,8 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { DISABLE_FEEDBACK_ISSUE_ENV, fileIssue, ghToken, sendFeedback } from "../src/feedback-issue.js";
-import { openLog } from "../src/log.js";
+import { openLog } from "../src/main/app/log.js";
+import { DISABLE_FEEDBACK_ISSUE_ENV, fileIssue, ghToken, sendFeedback } from "../src/main/feedback/feedback-issue.js";
 
 type Seen = { method: string; path: string; auth: string; body: Record<string, unknown> | null };
 

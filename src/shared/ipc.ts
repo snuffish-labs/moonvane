@@ -32,21 +32,21 @@ import type {
   SurfaceReplyMsg,
 } from "@moonvane/core/protocol";
 import type { DslNode, JsonObject } from "@moonvane/dsl";
+import type { AppError } from "../main/app/error-banner.js";
+import type { FeedbackReport, FeedbackSent } from "../main/feedback/feedback.js";
+import type { PhaseNext, WrittenHandoff } from "../main/plans/handoffs.js";
+import type { PhaseDone } from "../main/plans/phase-checks.js";
+import type { PastPlan, PlanView } from "../main/plans/plans.js";
+import type { ChangedFile, ReviewScope } from "../main/sessions/review.js";
+import type { SessionFolder } from "../main/sessions/session-folder.js";
+import type { SessionInfo } from "../main/sessions/sessions.js";
+import type { SetupCheck } from "../main/sessions/setup-checks.js";
+import type { DaySpend } from "../main/sessions/spend.js";
+import type { ClaudeDefaults, ProjectOverrides, RuleList } from "../main/settings/claude-settings.js";
+import type { ClaudeAccountState } from "../main/settings/claude-token.js";
+import type { KeyMap, KeyRow, VimKeys } from "../main/settings/key-map.js";
 import type { PastAsk, Waiting } from "./cards.js";
-import type { ClaudeDefaults, ProjectOverrides, RuleList } from "./claude-settings.js";
-import type { ClaudeAccountState } from "./claude-token.js";
-import type { AppError } from "./error-banner.js";
-import type { FeedbackReport, FeedbackSent } from "./feedback.js";
-import type { PhaseNext, WrittenHandoff } from "./handoffs.js";
-import type { KeyMap, KeyRow, VimKeys } from "./key-map.js";
-import type { PhaseDone } from "./phase-checks.js";
-import type { PastPlan, PlanView } from "./plans.js";
-import type { ChangedFile, ReviewScope } from "./review.js";
-import type { SessionFolder } from "./session-folder.js";
-import type { SessionInfo } from "./sessions.js";
 import type { OpenAt, QueueOrder, Settings, WorkingSpinner } from "./settings.js";
-import type { SetupCheck } from "./setup-checks.js";
-import type { DaySpend } from "./spend.js";
 import type { Switch } from "./switches.js";
 import type { Target, Workspace } from "./workspaces.js";
 

@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { expect, it } from "vitest";
-import { DEFAULT_SETTINGS } from "../src/settings.js";
+import { DEFAULT_SETTINGS } from "../src/shared/settings.js";
 
 // The page is where people look up a key; its keys and defaults must be the code's.
 it("lists every setting with its default, as DEFAULT_SETTINGS has them", () => {

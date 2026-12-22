@@ -3,8 +3,8 @@
 
 import type { DevOpsState, DevOpsSyncNote, InboxRepo } from "@moonvane/azure-devops/protocol";
 import { useCallback, useEffect, useState } from "react";
-import type { ClaudeAccountState } from "../../claude-token.js";
-import type { ClaudeAccountBridge, DevOpsBridge, SettingsBridge } from "../../ipc.js";
+import type { ClaudeAccountState } from "../../main/settings/claude-token.js";
+import type { ClaudeAccountBridge, DevOpsBridge, SettingsBridge } from "../../shared/ipc.js";
 import { Button } from "../../ui/components/Button.js";
 
 const VIA = { token: "a personal access token", cli: "the Azure CLI" } as const;

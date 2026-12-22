@@ -2,7 +2,7 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { DEFAULT_KEY_MAP, readKeyMap, rebind, watchKeyMap } from "../src/key-map.js";
+import { DEFAULT_KEY_MAP, readKeyMap, rebind, watchKeyMap } from "../src/main/settings/key-map.js";
 import { shortcutGroups } from "../src/renderer/keys.js";
 
 const file = (content?: string) => {

@@ -3,7 +3,7 @@ import { stripTypeScriptTypes } from "node:module";
 import { resolve } from "node:path";
 import { runInThisContext } from "node:vm";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { MoonVaneBridge, NeedsYouBridge, PullsBridge } from "../src/ipc.js";
+import type { MoonVaneBridge, NeedsYouBridge, PullsBridge } from "../src/shared/ipc.js";
 
 type Listener = (event: unknown, ...args: unknown[]) => void;
 
@@ -144,7 +144,7 @@ describe("preload-settings.cts (Settings window minimal bridge)", () => {
   type SettingsWindowBridge = Pick<MoonVaneBridge, "settings">;
 
   it("exposes ONLY window.moonvane.settings and zero privileged main-window methods", () => {
-    const env = loadPreloadFile<Record<string, unknown>>("src/preload-settings.cts");
+    const env = loadPreloadFile<Record<string, unknown>>("src/preload/preload-settings.cts");
     expect(env.exposedName).toBe("moonvane");
     expect(Object.keys(env.bridge)).toEqual(["settings"]);
     // Must never attach session:port forwarding or any other top-level listener on load.
@@ -188,7 +188,7 @@ describe("preload-settings.cts (Settings window minimal bridge)", () => {
 
   it("routes all Settings and DevOps calls to their IPC channels and handles stale replies and onFind cleanly", async () => {
     const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
-    const env = loadPreloadFile<SettingsWindowBridge>("src/preload-settings.cts");
+    const env = loadPreloadFile<SettingsWindowBridge>("src/preload/preload-settings.cts");
 
     // onChange suppresses stale initial reply when a push arrives first and cleans up on unsubscribe.
     const seen: unknown[] = [];
@@ -283,7 +283,7 @@ describe("preload-panel.cts (Answer Panel minimal bridge)", () => {
   };
 
   it("exposes ONLY sessions, needsYou.{onQueue,answer,open}, and pulls.onComments", () => {
-    const env = loadPreloadFile<Record<string, unknown>>("src/preload-panel.cts");
+    const env = loadPreloadFile<Record<string, unknown>>("src/preload/preload-panel.cts");
     expect(env.exposedName).toBe("moonvane");
     expect(Object.keys(env.bridge).sort()).toEqual(["needsYou", "pulls", "sessions"]);
     expect(env.listeners.size).toBe(0);
@@ -306,7 +306,7 @@ describe("preload-panel.cts (Answer Panel minimal bridge)", () => {
   });
 
   it("wires sessions, needsYou queue/answer/open, and pulls.onComments with stale-reply and error handling", async () => {
-    const env = loadPreloadFile<PanelBridge>("src/preload-panel.cts");
+    const env = loadPreloadFile<PanelBridge>("src/preload/preload-panel.cts");
 
     // sessions subscription
     const sessionLists: unknown[] = [];

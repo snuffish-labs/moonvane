@@ -14,7 +14,7 @@ tested against the code: [IPC channels](reference/ipc.md), [settings](reference/
 ```mermaid
 flowchart LR
   subgraph App["MoonVane (Electron)"]
-    Main["Main process<br/>src/main.ts"]
+    Main["Main process<br/>src/main/main.ts"]
     Win["Main window<br/>app://kladler"]
     Set["Settings window<br/>settings.html"]
     Panel["Answer panel<br/>panel.html"]
@@ -49,42 +49,44 @@ and Electron ends them when the app quits.
 ## Pieces
 
 Each item is one concern, the files that own it, and the section below that explains it.
+`src/` is split by process: `main/` (a folder per domain), `preload/`, `renderer/` with its components in `ui/`, and
+`shared/` for what more than one of them runs ([decision 0056](decisions/0056-src-by-process.md)).
 
-- **Sessions.** `src/sessions.ts`, `src/session-pool.ts`, `src/workspace-store.ts`, `src/shell.ts`. Start, stop, restart and bring back session hosts in a shared `utilityProcess`. [Sessions](#sessions)
+- **Sessions.** `src/main/sessions/sessions.ts`, `src/main/sessions/session-pool.ts`, `src/main/windows/workspace-store.ts`, `src/main/app/shell.ts`. Start, stop, restart and bring back session hosts in a shared `utilityProcess`. [Sessions](#sessions)
 
-- **Workspaces.** `src/workspaces.ts`, `src/workspace-store.ts`. The sidebar's rows: each a layout of panes and tabs, kept across launches. [Sessions](#sessions)
+- **Workspaces.** `src/shared/workspaces.ts`, `src/main/windows/workspace-store.ts`. The sidebar's rows: each a layout of panes and tabs, kept across launches. [Sessions](#sessions)
 
-- **Session port.** `src/main-sessions.ts` (`serveSessions`), `src/preload.cts`; `packages/core/src/session/host-port.ts`. Connect the window to a session's host and serve session, workspace, folder, history, review, plan and handoff IPC. [The session port](#the-session-port)
+- **Session port.** `src/main/sessions/main-sessions.ts` (`serveSessions`), `src/preload/preload.cts`; `packages/core/src/session/host-port.ts`. Connect the window to a session's host and serve session, workspace, folder, history, review, plan and handoff IPC. [The session port](#the-session-port)
 
-- **Page.** `src/renderer`, `src/main-windows.ts` (`servePage`). Draw the window: chrome, chat, native DSL surfaces (`src/renderer/surface`, `src/renderer/session`), views and sheets. [The window](#the-window)
+- **Page.** `src/renderer`, `src/main/windows/main-windows.ts` (`servePage`). Draw the window: chrome, chat, native DSL surfaces (`src/renderer/surface`, `src/renderer/session`), views and sheets. [The window](#the-window)
 
-- **Window.** `src/main-windows.ts` (`createWindow`), `src/preload.cts`, `src/preload-settings.cts`, `src/preload-panel.cts`, `src/shell.ts`, `src/context-menu.ts`. Isolation, per-window minimal preloads, navigation and permission rules for every window, tray and Answer panel, Settings window, app menu and the native right-click menu. [The window](#the-window)
+- **Window.** `src/main/windows/main-windows.ts` (`createWindow`), `src/preload/preload.cts`, `src/preload/preload-settings.cts`, `src/preload/preload-panel.cts`, `src/main/app/shell.ts`, `src/main/windows/context-menu.ts`. Isolation, per-window minimal preloads, navigation and permission rules for every window, tray and Answer panel, Settings window, app menu and the native right-click menu. [The window](#the-window)
 
-- **Cards and Needs you.** `src/needs-you.ts`, `src/cards.ts`. One queue of every session's cards and blocking DSL surfaces; answers, undo and the Earlier list. [Needs you](#needs-you)
+- **Cards and Needs you.** `src/main/needs-you/needs-you.ts`, `src/shared/cards.ts`. One queue of every session's cards and blocking DSL surfaces; answers, undo and the Earlier list. [Needs you](#needs-you)
 
-- **Notifications.** `src/alerts.ts`, `src/settings.ts`, `src/preload-panel.cts`. Notifications, quiet hours, the Dock badge and icon, and the menu-bar ring and answer panel. [Alerts](#alerts)
+- **Notifications.** `src/main/needs-you/alerts.ts`, `src/shared/settings.ts`, `src/preload/preload-panel.cts`. Notifications, quiet hours, the Dock badge and icon, and the menu-bar ring and answer panel. [Alerts](#alerts)
 
-- **Review.** `src/review.ts`; core's `diff.ts`. What Claude changed, from git snapshots. [Review](#review)
+- **Review.** `src/main/sessions/review.ts`; core's `diff.ts`. What Claude changed, from git snapshots. [Review](#review)
 
-- **Plan runs and handoffs.** `src/plans.ts` (`Plans`), `src/handoffs.ts`, `src/phase-checks.ts`; core's `plan.ts`, `handoff.ts`, `read-only.ts`. Run a plan one phase per session, watch plan files, check each ended phase, write and start handoffs, and list past runs. [Plans and handoffs](#plans-and-handoffs)
+- **Plan runs and handoffs.** `src/main/plans/plans.ts` (`Plans`), `src/main/plans/handoffs.ts`, `src/main/plans/phase-checks.ts`; core's `plan.ts`, `handoff.ts`, `read-only.ts`. Run a plan one phase per session, watch plan files, check each ended phase, write and start handoffs, and list past runs. [Plans and handoffs](#plans-and-handoffs)
 
-- **History.** `src/sessions.ts` (`reopen`, `continueFrom`), `src/renderer/history`; core's `history.ts`. List, search, reopen and archive past sessions. [History](#history)
+- **History.** `src/main/sessions/sessions.ts` (`reopen`, `continueFrom`), `src/renderer/history`; core's `history.ts`. List, search, reopen and archive past sessions. [History](#history)
 
-- **Settings.** `src/main-settings.ts`, `src/preload-settings.cts`, `src/settings.ts`, `src/claude-settings.ts`, `src/claude-token.ts`, `src/key-map.ts`, `src/renderer/settings`. MoonVane's settings, Claude Code's settings, the encrypted Claude subscription token, the key map and per-window look. [Settings](#settings)
+- **Settings.** `src/main/settings/main-settings.ts`, `src/preload/preload-settings.cts`, `src/shared/settings.ts`, `src/main/settings/claude-settings.ts`, `src/main/settings/claude-token.ts`, `src/main/settings/key-map.ts`, `src/renderer/settings`. MoonVane's settings, Claude Code's settings, the encrypted Claude subscription token, the key map and per-window look. [Settings](#settings)
 
-- **Spend.** `src/spend.ts`. Dollars spent per day, for the usage popover. [Settings](#settings)
+- **Spend.** `src/main/sessions/spend.ts`. Dollars spent per day, for the usage popover. [Settings](#settings)
 
-- **Azure DevOps.** `packages/azure-devops` (`AzureDevOps` in `azure-devops.ts`), `src/main.ts` (`devOps`), `src/main-pulls.ts` (`servePulls`). Sign-in, sync, the PR inbox, each pull request's diffs, threads, posting and fix branch, and Claude's reads of it, by pull key; new reviewer comments on your own pull requests (`comments.ts`). [Azure DevOps](#azure-devops)
+- **Azure DevOps.** `packages/azure-devops` (`AzureDevOps` in `azure-devops.ts`), `src/main/main.ts` (`devOps`), `src/main/pulls/main-pulls.ts` (`servePulls`). Sign-in, sync, the PR inbox, each pull request's diffs, threads, posting and fix branch, and Claude's reads of it, by pull key; new reviewer comments on your own pull requests (`comments.ts`). [Azure DevOps](#azure-devops)
 
 - **PR clones.** `packages/azure-devops/src/pull-clones.ts`, `definitions.ts`. A local clone per teammate's repository; worktrees and fix branches; where a name is declared. [PR clones](#pr-clones)
 
 - **Claude on pull requests.** `packages/azure-devops` (`AzureDevOps`, `first-read.ts`, `pull-ask.ts`, `first-reads.ts`); core's `host-ask.ts`, `read-only.ts`. First reads, push reads and next steps. [Claude on pull requests](#claude-on-pull-requests)
 
-- **Logs.** `src/log.ts`, `src/diagnostics.ts`, `src/error-banner.ts`. One log per process, error ids, non-modal runtime error banners and Copy diagnostics. [Logs and feedback](#logs-and-feedback)
+- **Logs.** `src/main/app/log.ts`, `src/main/app/diagnostics.ts`, `src/main/app/error-banner.ts`. One log per process, error ids, non-modal runtime error banners and Copy diagnostics. [Logs and feedback](#logs-and-feedback)
 
-- **Feedback.** `src/feedback.ts`, `src/feedback-issue.ts`, `src/renderer/feedback`. Marked-up screenshots saved and filed as issues. [Logs and feedback](#logs-and-feedback)
+- **Feedback.** `src/main/feedback/feedback.ts`, `src/main/feedback/feedback-issue.ts`, `src/renderer/feedback`. Marked-up screenshots saved and filed as issues. [Logs and feedback](#logs-and-feedback)
 
-- **App IPC.** `src/main-pulls.ts` (`servePulls`, `serveDevOps`, `serveClaudeAccount`, `serveUsage`, `serveErrors`, `serveFeedback`, `serveNeedsYou`, `serveSettings`). Main-process IPC handlers and edge payload checks for pull requests, Azure DevOps and Claude accounts, usage, error banners, feedback, Needs you and Settings. [Azure DevOps](#azure-devops)
+- **App IPC.** `src/main/pulls/main-pulls.ts` (`servePulls`, `serveDevOps`, `serveClaudeAccount`, `serveUsage`, `serveErrors`, `serveFeedback`, `serveNeedsYou`, `serveSettings`). Main-process IPC handlers and edge payload checks for pull requests, Azure DevOps and Claude accounts, usage, error banners, feedback, Needs you and Settings. [Azure DevOps](#azure-devops)
 
 - **Surface DSL.** `packages/dsl` (`@moonvane/dsl`). Indentation-based DSL lexer, parser, typed AST, schema validator, patch engine and reply serializer. [Core and features](#core-and-features)
 
@@ -94,14 +96,14 @@ Each item is one concern, the files that own it, and the section below that expl
 
 ## Sessions
 
-`Sessions` (`src/sessions.ts`) keeps the list of sessions: each one's id, folder, state (starting, running or
+`Sessions` (`src/main/sessions/sessions.ts`) keeps the list of sessions: each one's id, folder, state (starting, running or
 stopped), exit code and error. It gets `fork` from main, so it has no Electron import and tests can drive it. It owns
 the single-parse `HostMsg` seam (`hostMsgOf` in `@moonvane/core/protocol`), drops messages from replaced processes after
-a restart, and exposes `send` and `connectTab` so `src/main.ts` never attaches raw host message listeners or handles a
+a restart, and exposes `send` and `connectTab` so `src/main/main.ts` never attaches raw host message listeners or handles a
 session process directly ([decision 0031](decisions/0031-session-host-seam-and-pool-termination.md)).
 
 **Starting.** Main lazily forks `@moonvane/core`'s session host (`dist/session/session-host.js --pool`) with the
-service name "moonvane session", and `SessionPool` (`src/session-pool.ts`) spawns each session inside that shared process
+service name "moonvane session", and `SessionPool` (`src/main/sessions/session-pool.ts`) spawns each session inside that shared process
 over a monotonic internal run id and its own `MessageChannelMain` port ([decision 0030](decisions/0030-shared-session-host.md)).
 A session is ready once its host posts `ready` on its session port. A session that exits first
 fails the start with the end of its stderr; one that isn't ready within 60 s is stopped, and the start fails saying
@@ -172,7 +174,7 @@ only then does the session know the commit, so a restart before that tells of th
 (`session:see-push`), it keeps the push for its row, across launches. A push that can't be fetched is told of at the next
 sync; one Claude couldn't read says so. A conversation History brings back is only told that the code may have changed.
 
-**Bringing sessions back.** `WorkspaceStore` (`src/workspace-store.ts`) keeps the open sessions in `open-sessions.json`:
+**Bringing sessions back.** `WorkspaceStore` (`src/main/windows/workspace-store.ts`) keeps the open sessions in `open-sessions.json`:
 folder, Claude Code session, mode, model, a name the user gave, whether it is marked done, whether it is read-only and
 the pull request it reviews or works on, with the commit it knows and a push you haven't opened. The file is replaced in
 one rename on every change, one write at a time, until `freezeForQuit` freezes persistence at quit before `stopAll`
@@ -182,8 +184,8 @@ disk. Sessions that fail are listed in one inline error banner once all have sta
 `MOONVANE_DIR`) gets a session too, unless one is coming back there.
 
 **Workspaces.** Each sidebar row is a workspace: a tree of splits whose leaves are panes, each pane a stack of
-session tabs (`src/workspaces.ts`, [decision 0026](decisions/0026-workspaces.md)). `WorkspaceStore`
-(`src/workspace-store.ts`) owns the live list in main: the window asks to move a session, show a tab or set a divider,
+session tabs (`src/shared/workspaces.ts`, [decision 0026](decisions/0026-workspaces.md)). `WorkspaceStore`
+(`src/main/windows/workspace-store.ts`) owns the live list in main: the window asks to move a session, show a tab or set a divider,
 and the store applies it, notifies the window and writes `open-sessions.json`. A new session gets a row of
 its own; one that leaves takes its pane with it when it was the pane's last, and the split gives way to the other
 side. Session ids start again at 1 each launch, so `open-sessions.json` names a workspace's sessions by their place
@@ -193,7 +195,7 @@ in the same file's list, written in the same rename; a launch maps each place to
 (core's `sessionTitle`) once the host names the session, and again after each turn. A name the user gave wins.
 
 **Folders main accepts.** Main starts a session, runs a plan or reads a folder's settings only in a folder it handed
-the page itself (`KnownFolders` in `src/shell.ts`): one from the folder picker, a dropped folder, a recent folder,
+the page itself (`KnownFolders` in `src/main/app/shell.ts`): one from the folder picker, a dropped folder, a recent folder,
 one from History or a session's own. Any other path is refused, even one that exists, so a compromised page can't
 point Claude at an arbitrary folder.
 
@@ -257,18 +259,18 @@ surface can name feeds, such as `git.status`, that the session host reads on a t
 turn for Claude ([decision 0045](decisions/0045-surface-feeds.md)). For `azdo.prChecks` it asks main, which answers from
 the PR inbox. `process.task` shows the background tasks Claude Code reports to the session host.
 
-**Isolation.** Every window has `contextIsolation`, `sandbox` and no Node; the preload (`src/preload.cts`) exposes a
+**Isolation.** Every window has `contextIsolation`, `sandbox` and no Node; the preload (`src/preload/preload.cts`) exposes a
 typed bridge, and main answers each channel only for the frame and page it belongs to. Top-level navigation stays on
 the page's scheme and host. `http(s)` links and `window.open` go to the system browser, and the Claude app's `claude:`
 links to that app, only within 5 s of a click, Enter or Space, one link per press, so a surface can't open tabs by
 itself. A link of any other scheme isn't opened, and main logs it. Every window shows the OS's own menu for text,
-links and images (`src/context-menu.ts` decides its items; main shows it): Cut, Copy, Paste and Select all, spelling
+links and images (`src/main/windows/context-menu.ts` decides its items; main shows it): Cut, Copy, Paste and Select all, spelling
 suggestions, Open link, Copy link and Copy image. Open link takes the same path as a link the page opens, but a menu
 click is the ask, so it needs no earlier press. Send feedback cancels `contextmenu` on its screenshot, so a right-click
 doesn't interrupt marking. Every web permission is denied except copying text from MoonVane's own pages.
 `backgroundThrottling` is off, so the page's timers and ports keep full speed while hidden.
 
-**Setup checks and defaults.** Home's three checks come from `src/setup-checks.ts`: Claude Code found (`MOONVANE_CLAUDE`,
+**Setup checks and defaults.** Home's three checks come from `src/main/sessions/setup-checks.ts`: Claude Code found (`MOONVANE_CLAUDE`,
 `VC_CLAUDE`, `~/.local/bin/claude`, then `PATH`) and signed in, `@moonvane/core`'s host built, and how alerts arrive.
 Clicking a "not signed in" check opens Settings › Accounts, and Home refreshes the checks whenever sign-in or alert
 settings change (`setup:checks-changed`). The model a session starts on without a pick comes from core's `defaultModel`,
@@ -284,8 +286,8 @@ maximise.
 
 Each host connects its parent port to `SessionHub` as one more tab and posts its open cards and blocking surfaces to
 main as typed `HostMsg`s (`@moonvane/core/protocol`). `Sessions` parses each message once at the seam and forwards it to
-`NeedsYou` (`src/needs-you.ts`), which keeps every session's open cards and blocking surfaces in one queue.
-`src/cards.ts` holds only the browser-safe data types (`Ask`, `ScreenAsk`, `Waiting`, `Outcome`, `PastAsk`) and
+`NeedsYou` (`src/main/needs-you/needs-you.ts`), which keeps every session's open cards and blocking surfaces in one queue.
+`src/shared/cards.ts` holds only the browser-safe data types (`Ask`, `ScreenAsk`, `Waiting`, `Outcome`, `PastAsk`) and
 `summaryOf` shared with the renderer and IPC. When a session exits or restarts under the same id,
 `NeedsYou.onSessionEnded` closes its open cards and surfaces as ended.
 
@@ -312,7 +314,7 @@ too: `Alerts` reads a session's waiting `push` from the session list, and main p
 
 ### Alerts
 
-`Alerts` (`src/alerts.ts`) turns the queue, pushes to reviews, reviewer PR comments and session turns into what the
+`Alerts` (`src/main/needs-you/alerts.ts`) turns the queue, pushes to reviews, reviewer PR comments and session turns into what the
 OS shows behind a narrow adapter from main:
 
 - **Notifications.** A card, a push or a PR comment notifies unless the main window is shown and focused. A card gets buttons
@@ -330,7 +332,7 @@ OS shows behind a narrow adapter from main:
   is on.
 
 - **Sound and quiet hours.** The chime plays in place of the system sound when Settings says so; it is made with Web
-  Audio, with no sound file. Inside quiet hours (`QUIET_HOURS` in `src/settings.ts`) only the badge changes.
+  Audio, with no sound file. Inside quiet hours (`QUIET_HOURS` in `src/shared/settings.ts`) only the badge changes.
 
 - **⌥⌘J.** Held system-wide with `globalShortcut` while it is on in Settings › Keyboard; it brings the window forward
   on the next card.
@@ -360,8 +362,8 @@ longer matches. A folder outside git fails only the diff, with git's own message
 The background is in [decision 0017](decisions/0017-handoffs-between-phases.md); how to use it is in the guide pages
 [run a plan as phases](guide/run-a-plan-as-phases.md) and [hand off to a new session](guide/hand-off-to-a-new-session.md).
 
-**Plan runs.** `Plans` (`src/plans.ts`) owns plan runs, phase-end checks and progression, handoffs and History's past
-plan list behind one interface, with `src/handoffs.ts` and `src/phase-checks.ts` as internal file, git and transcript
+**Plan runs.** `Plans` (`src/main/plans/plans.ts`) owns plan runs, phase-end checks and progression, handoffs and History's past
+plan list behind one interface, with `src/main/plans/handoffs.ts` and `src/main/plans/phase-checks.ts` as internal file, git and transcript
 helpers. `moonvane.plan.run(cwd)` picks the folder's plan file (`docs/plan.md`, else `plan.md`, else a file dialog),
 reads its phases with core's `readPlan`, and starts a session whose first message names the first phase not done.
 `Plans` keeps which session runs which phase in `plans.json`, so a resumed session finds its run after a launch. It
@@ -402,7 +404,7 @@ History lists Claude Code's past sessions from its own transcripts (core's `list
 decisions each left (`summarizeSurfaceHistory` in `packages/core/src/surfaces/history-store.ts`). A decision is a
 surface as it was when last answered, with what was picked, the recommendation, the options, the comments and the note
 read out of it (`decisionDetails`), so closing or reopening the surface later doesn't change it. Main adds the
-repository each session's folder is in (`repositoryOf` in `src/repository.ts`): a git worktree counts as the repository
+repository each session's folder is in (`repositoryOf` in `src/main/sessions/repository.ts`): a git worktree counts as the repository
 it was made from, and a folder that is gone goes by the nearest one above it. Search runs
 over the transcripts and what their surfaces show (core's `searchHistory`) once typing pauses. A preview holds the first message and the last few
 as plain text, so the window never gets a whole conversation. Plans lists the runs in `plans.json` with each phase's
@@ -416,7 +418,7 @@ claude-mem's observers, are left out ([decision 0019](decisions/0019-tool-sessio
 
 ## Settings
 
-`MainSettings` (`src/main-settings.ts`) owns MoonVane's settings, key map, Claude Code defaults, project overrides and
+`MainSettings` (`src/main/settings/main-settings.ts`) owns MoonVane's settings, key map, Claude Code defaults, project overrides and
 per-window look behind narrow Electron callbacks so tests exercise real files directly. MoonVane's settings live in one
 `settings.json` in the profile, read at launch and replaced in one rename on every change. An unreadable file is shown
 in an inline error banner and the defaults hold. The Settings window (`settings.html`) reads and changes them through
@@ -439,7 +441,7 @@ The key map lives in `keys.json` ([decision 0022](decisions/0022-key-map-file.md
 and built-in views already hold; a file that can't be used is shown in an inline error banner. Spend is kept per local day in
 `spend.json` for a week, from the cost each host reports after each turn.
 
-**Claude subscription token.** `ClaudeAccountStore` (`src/claude-token.ts`) keeps a `claude setup-token` OAuth token in
+**Claude subscription token.** `ClaudeAccountStore` (`src/main/settings/claude-token.ts`) keeps a `claude setup-token` OAuth token in
 `claude-token.json` (mode 600), encrypted with Electron's `safeStorage`, and falls back to
 `~/.claude/settings.api-key.json` when no keychain token is kept. Settings › Accounts verifies a pasted token live with
 Claude Code (`checkClaudeAccount` in `@moonvane/core/env`, calling `accountInfo()` and `assertAccount` without a model
@@ -565,7 +567,7 @@ settings through `readSettings()` at each read, and drops the queued first reads
 writes them, so no two processes rotate one file. Each rotates before 1 MB and keeps two old files
 ([decision 0005](decisions/0005-own-log-files.md)). An error the user sees is logged with its stack under a
 six-character id and shown in a dismissible inline banner under the title bar (`ErrorBannerQueue` in
-`src/error-banner.ts`, buffered until the window mounts); a native error box is used only for a fatal startup failure
+`src/main/app/error-banner.ts`, buffered until the window mounts); a native error box is used only for a fatal startup failure
 before a window can open. Help › Copy diagnostics puts the versions, the OS, each session's state and the end of
 `main.log` on the clipboard.
 

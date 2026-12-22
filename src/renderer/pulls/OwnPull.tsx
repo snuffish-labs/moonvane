@@ -1,6 +1,6 @@
 import type { Inbox, InboxPull, PullEnd, Unpushed } from "@moonvane/azure-devops/protocol";
 import { type ComponentProps, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import type { ReviewPull } from "../../sessions.js";
+import type { ReviewPull } from "../../main/sessions/sessions.js";
 import { Button } from "../../ui/components/Button.js";
 import { isMac, modKey } from "../keys.js";
 import type { SessionClient } from "../session/session-client.js";

@@ -3,9 +3,9 @@
 
 import type { NewComment } from "@moonvane/azure-devops/protocol";
 import type { AnswerMsg, SurfaceReplyMsg } from "@moonvane/core/protocol";
-import { type Ask, pushWords, quickSurfaceReply, type Waiting, type WaitingPush } from "./cards.js";
-import type { SessionInfo } from "./sessions.js";
-import type { DockIcon, QuietHours, Settings } from "./settings.js";
+import { type Ask, pushWords, quickSurfaceReply, type Waiting, type WaitingPush } from "../../shared/cards.js";
+import type { DockIcon, QuietHours, Settings } from "../../shared/settings.js";
+import type { SessionInfo } from "../sessions/sessions.js";
 
 /** A notification for one card. `actions[i]` is the button text; `answerFor(card, i)` is what pressing it sends. */
 type CardNotice = {

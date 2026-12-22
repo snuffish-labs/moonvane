@@ -3,8 +3,8 @@
 // got, and a handoff's preview with its sections and what you can do from it.
 
 import { type CSSProperties, useState } from "react";
-import type { PastSession } from "../../ipc.js";
-import type { PastPlan } from "../../plans.js";
+import type { PastPlan } from "../../main/plans/plans.js";
+import type { PastSession } from "../../shared/ipc.js";
 import { Button } from "../../ui/components/Button.js";
 import { fuzzyMatches } from "../fuzzy.js";
 import { AskPhase } from "../handoff/AskPhase.js";

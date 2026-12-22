@@ -62,7 +62,8 @@ the end of the [design base](../design/README.md#decisions-log) instead. How to 
 | [0053. The Overview explains a pull request in steps, not with a picture](0053-walkthrough-instead-of-a-picture.md) | Accepted | 2026-12-22 |
 | [0054. Your own pull request is one session](0054-your-own-pull-request-is-one-session.md) | Accepted | 2026-12-22 |
 | [0055. Back to CLI archives the session here](0055-back-to-cli-archives-the-session.md) | Accepted | 2026-12-22 |
-| [0056. One screen starts a session](0056-one-new-session-screen.md) | Accepted | 2026-12-22 |
+| [0056. The app's code is split by process, then by domain](0056-src-by-process.md) | Accepted | 2026-12-22 |
+| [0057. One screen starts a session](0057-one-new-session-screen.md) | Accepted | 2026-12-22 |
 
 ## Adding a record
 

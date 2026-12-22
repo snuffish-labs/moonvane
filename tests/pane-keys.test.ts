@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { neighbour, paneKeys, placeKey } from "../src/renderer/window/pane-keys.js";
 import { workspaceRows } from "../src/renderer/window/sessions.js";
 import type { SessionEntry } from "../src/renderer/window/Window.js";
-import { counter, move, panes, sync, type Workspace } from "../src/workspaces.js";
+import { counter, move, panes, sync, type Workspace } from "../src/shared/workspaces.js";
 
 const entry = (id: string): SessionEntry => ({
   id,

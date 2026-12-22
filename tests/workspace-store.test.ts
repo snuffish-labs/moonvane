@@ -6,9 +6,9 @@ import { join } from "node:path";
 import { PassThrough } from "node:stream";
 import type { MainMsg } from "@moonvane/core/protocol";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { type OpenSession, type SessionProcess, Sessions } from "../src/sessions.js";
-import { WorkspaceStore } from "../src/workspace-store.js";
-import { type Layout, panes, type Workspace } from "../src/workspaces.js";
+import { type OpenSession, type SessionProcess, Sessions } from "../src/main/sessions/sessions.js";
+import { WorkspaceStore } from "../src/main/windows/workspace-store.js";
+import { type Layout, panes, type Workspace } from "../src/shared/workspaces.js";
 
 vi.mock("node:fs/promises", { spy: true });
 

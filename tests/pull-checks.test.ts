@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Inbox, InboxPull } from "@moonvane/azure-devops/protocol";
 import { describe, expect, it } from "vitest";
-import { pullChecks } from "../src/pull-checks.js";
+import { pullChecks } from "../src/main/pulls/pull-checks.js";
 
 function repo(remote: string, branch = "checkout"): string {
   const cwd = mkdtempSync(join(tmpdir(), "pull-checks-"));

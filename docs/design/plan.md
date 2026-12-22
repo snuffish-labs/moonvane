@@ -1004,7 +1004,7 @@ Two sides* ([decision 0046](../decisions/0046-chat-in-two-sides.md)); tracking i
 ## NS · One new-session screen
 
 Three screens started a session: home, the ⌘N sheet and the empty session's sky. The sky becomes the only one
-([decision 0056](../decisions/0056-one-new-session-screen.md)).
+([decision 0057](../decisions/0057-one-new-session-screen.md)).
 
 - ✓ **NS1.** The sky replaces home and the ⌘N sheet, with the folder, mode, model and Run as phases in its message box
   ([#1080](https://github.com/snuffish-labs/moonvane/issues/1080)).
@@ -1051,6 +1051,19 @@ changes last, in MV4.
   files, log prefixes and event names ([#826](https://github.com/snuffish-labs/moonvane/issues/826)).
 
 - ✓ **MV7.** Make the demo play again and re-record it ([#830](https://github.com/snuffish-labs/moonvane/issues/830)).
+
+## SL · Source layout by process
+
+Asked for by Snuffish on 2026-12-22 ([decision 0056](../decisions/0056-src-by-process.md)); tracking issue
+[#1082](https://github.com/snuffish-labs/moonvane/issues/1082). Each step is one PR.
+
+- ✓ **SL1.** The loose `src/` files moved into `main/`, `shared/` and `preload/`
+  ([#1083](https://github.com/snuffish-labs/moonvane/issues/1083)).
+
+- **SL2.** `tests/` mirrors that layout ([#1084](https://github.com/snuffish-labs/moonvane/issues/1084)).
+
+- **SL3.** The renderer's constants split out of `key-map.ts` and `feedback.ts`, and a test for what the renderer may
+  import ([#1085](https://github.com/snuffish-labs/moonvane/issues/1085)).
 
 ## Docs
 

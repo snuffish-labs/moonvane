@@ -1,8 +1,8 @@
 // Non-modal inline error banners under the title bar (docs/design/README.md: "Errors are a banner, never a modal").
 
 import { useEffect, useState } from "react";
-import type { AppError } from "../../error-banner.js";
-import type { ErrorsBridge } from "../../ipc.js";
+import type { AppError } from "../../main/app/error-banner.js";
+import type { ErrorsBridge } from "../../shared/ipc.js";
 import { Button } from "../../ui/components/Button.js";
 
 export function ErrorBanner({ errors: source }: { errors: ErrorsBridge }) {

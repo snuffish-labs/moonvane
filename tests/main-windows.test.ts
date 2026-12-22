@@ -2,8 +2,9 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { TrayEntry } from "../src/alerts.js";
-import { openLog } from "../src/log.js";
+import { openLog } from "../src/main/app/log.js";
+import { PAGE_CSP, PAGE_ORIGIN, PAGE_URL, PANEL_URL, SETTINGS_URL } from "../src/main/app/shell.js";
+import type { TrayEntry } from "../src/main/needs-you/alerts.js";
 import {
   appMenuTemplate,
   type ContextMenuEventParams,
@@ -22,8 +23,7 @@ import {
   type WindowHandle,
   type WindowInputEvent,
   type WindowRect,
-} from "../src/main-windows.js";
-import { PAGE_CSP, PAGE_ORIGIN, PAGE_URL, PANEL_URL, SETTINGS_URL } from "../src/shell.js";
+} from "../src/main/windows/main-windows.js";
 
 const dirs: string[] = [];
 function tempDir(prefix: string): string {
@@ -358,9 +358,9 @@ function createHarness(
     appName: "MoonVane",
     iconsDir: join(root, "assets", "icons"),
     preloads: {
-      main: join(root, "dist", "preload.cjs"),
-      panel: join(root, "dist", "preload-panel.cjs"),
-      settings: join(root, "dist", "preload-settings.cjs"),
+      main: join(root, "dist", "preload", "preload.cjs"),
+      panel: join(root, "dist", "preload", "preload-panel.cjs"),
+      settings: join(root, "dist", "preload", "preload-settings.cjs"),
     },
     jumpKey: "Alt+CommandOrControl+J",
     jumpChannel: "needs-you:jump",
@@ -541,7 +541,7 @@ describe("main window creation, show/hide/close, jumpTo, and load errors", () =>
       titleBarStyle: "hiddenInset",
       trafficLightPosition: { x: 16, y: 14 },
       webPreferences: {
-        preload: join(h.root, "dist", "preload.cjs"),
+        preload: join(h.root, "dist", "preload", "preload.cjs"),
         contextIsolation: true,
         sandbox: true,
         nodeIntegration: false,
@@ -942,7 +942,7 @@ describe("tray, status ring, answer panel, and jump shortcut", () => {
       skipTaskbar: true,
       alwaysOnTop: true,
       webPreferences: {
-        preload: join(h.root, "dist", "preload-panel.cjs"),
+        preload: join(h.root, "dist", "preload", "preload-panel.cjs"),
         contextIsolation: true,
         sandbox: true,
         nodeIntegration: false,
@@ -1005,7 +1005,7 @@ describe("openSettings, fromSettings, and setMenu", () => {
       title: "Settings",
       show: false,
       webPreferences: {
-        preload: join(h.root, "dist", "preload-settings.cjs"),
+        preload: join(h.root, "dist", "preload", "preload-settings.cjs"),
         contextIsolation: true,
         sandbox: true,
         nodeIntegration: false,

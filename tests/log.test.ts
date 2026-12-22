@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { openLineLog, openLog, shownWith, withErrorId } from "../src/log.js";
+import { openLineLog, openLog, shownWith, withErrorId } from "../src/main/app/log.js";
 
 const fresh = () => mkdtempSync(join(tmpdir(), "kladler-log-"));
 

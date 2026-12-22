@@ -2,8 +2,8 @@
 import type { FileDiff } from "@moonvane/core";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { ReviewScope } from "../src/main/sessions/review.js";
 import { type ReviewAsk, ReviewView } from "../src/renderer/review/ReviewView.js";
-import type { ReviewScope } from "../src/review.js";
 
 afterEach(cleanup);
 

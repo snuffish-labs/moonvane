@@ -5,7 +5,8 @@ import { join } from "node:path";
 import type { InboxPull } from "@moonvane/azure-devops/protocol";
 import type { StoredSession } from "@moonvane/core/protocol";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { openLog } from "../src/log.js";
+import { openLog } from "../src/main/app/log.js";
+import { KnownFolders } from "../src/main/app/shell.js";
 import {
   foldersOf,
   idOf,
@@ -18,11 +19,10 @@ import {
   parseReviewScope,
   parseSettingsFind,
   serveSessions,
-} from "../src/main-sessions.js";
-import { FIND_MAX } from "../src/main-settings.js";
-import { Reviews } from "../src/review.js";
-import type { Sessions } from "../src/sessions.js";
-import { KnownFolders } from "../src/shell.js";
+} from "../src/main/sessions/main-sessions.js";
+import { Reviews } from "../src/main/sessions/review.js";
+import type { Sessions } from "../src/main/sessions/sessions.js";
+import { FIND_MAX } from "../src/main/settings/main-settings.js";
 
 type FakePort = { id: string; closed: boolean; close(): void };
 type FakeEvent = {

@@ -1,5 +1,5 @@
 import { type DragEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { Target, Zone } from "../../workspaces.js";
+import type { Target, Zone } from "../../shared/workspaces.js";
 
 /** How near one of a pane's sides a drop must land to split that way, as a share of the pane (board Workspace · A). */
 const EDGE = 0.28;

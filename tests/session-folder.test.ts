@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { STEERED_FLAG, type StoredSession, TURN_FLAG, type TurnEnd } from "@moonvane/core/protocol";
 import type { UIMessage } from "@tanstack/ai";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
-import { lastResult, sessionFolder } from "../src/session-folder.js";
+import { lastResult, sessionFolder } from "../src/main/sessions/session-folder.js";
 
 let root: string;
 beforeEach(() => {

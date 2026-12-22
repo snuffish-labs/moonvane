@@ -19,21 +19,21 @@ import {
 import type { StoredSession } from "@moonvane/core/protocol";
 import { summarizeSurfaceHistory } from "@moonvane/core/surface-history";
 import { saveTemplate } from "@moonvane/core/surface-kit";
-import type { PastDecision, PastScreen, PastSession, WindowControlAction } from "./ipc.js";
-import type { Log } from "./log.js";
-import { FIND_MAX } from "./main-settings.js";
-import type { Plans } from "./plans.js";
+import type { PastDecision, PastScreen, PastSession, WindowControlAction } from "../../shared/ipc.js";
+import type { OpenAt } from "../../shared/settings.js";
+import { targetOf } from "../../shared/workspaces.js";
+import type { Log } from "../app/log.js";
+import { droppedFolder, type KnownFolders, modelOf, modeOf, projectFolder } from "../app/shell.js";
+import type { Plans } from "../plans/plans.js";
+import { FIND_MAX } from "../settings/main-settings.js";
+import type { WorkspaceStore } from "../windows/workspace-store.js";
 import { repositoryOf } from "./repository.js";
 import type { ReviewScope, Reviews } from "./review.js";
 import { sessionFolder } from "./session-folder.js";
 import type { Sessions } from "./sessions.js";
-import type { OpenAt } from "./settings.js";
 import { setupChecks } from "./setup-checks.js";
-import { droppedFolder, type KnownFolders, modelOf, modeOf, projectFolder } from "./shell.js";
-import type { WorkspaceStore } from "./workspace-store.js";
-import { targetOf } from "./workspaces.js";
 
-/** The page asks for a port to its session on this channel, and gets it on SESSION_PORT (src/preload.cts). */
+/** The page asks for a port to its session on this channel, and gets it on SESSION_PORT (src/preload/preload.cts). */
 const SESSION_CONNECT = "session:connect";
 const SESSION_PORT = "session:port";
 /** The window's sessions: the list and what the window can ask of them (step 2a). */
@@ -79,7 +79,7 @@ const SURFACE_SAVE_TEMPLATE = "surface:save-template";
 const SETTINGS_OPEN = "settings:open";
 const THEME_TOGGLE = "theme:toggle";
 const WINDOW_CONTROL = "window:control";
-/** The Review tab's diffs (src/ipc.ts's ReviewBridge). */
+/** The Review tab's diffs (src/shared/ipc.ts's ReviewBridge). */
 const REVIEW_DIFF = "review:diff";
 const REVIEW_CHANGED = "review:changed";
 const REVIEW_DONE = "review:done";

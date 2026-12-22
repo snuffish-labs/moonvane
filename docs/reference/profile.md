@@ -13,29 +13,29 @@ A move that fails stops the launch with a message, rather than starting on an em
 
 Deleting the folder resets MoonVane. Claude Code's own files (`~/.claude`) and its session history are not in it.
 
-`tests/profile-reference.test.ts` fails when `src/main.ts` names a file or folder in the profile that this page
+`tests/profile-reference.test.ts` fails when `src/main/main.ts` names a file or folder in the profile that this page
 doesn't list, or one listed here is gone from it.
 
 ## Files
 
 | Name | Holds | Written by |
 | --- | --- | --- |
-| `settings.json` | MoonVane's [settings](settings.md). | `src/settings.ts`, in one rename on every change. |
+| `settings.json` | MoonVane's [settings](settings.md). | `src/shared/settings.ts`, in one rename on every change. |
 | `keys.json` | Your key map: the keys that start the leader, hints and the command line ([decision 0022](../decisions/0022-key-map-file.md)). Optional; a key it leaves out keeps its default. Main reads it at launch and again whenever it is saved. | You, in an editor. |
-| `open-sessions.json` | The sessions open at the last quit or crash: folder, Claude Code session, mode, model, the name the user gave, whether it is marked done, whether it is read-only, the pull request a review session is for (its organization, repository, id, title and source branch), or your own that the session works on, the commit of that branch its conversation knows and a push you haven't opened, and the handoff a session started from (its file, phase, size, the session that wrote it, and when). Beside them, the sidebar's workspaces: each row's panes, splits and tabs, naming sessions by their place in the list ([decision 0026](../decisions/0026-workspaces.md)). Launch brings them back. | `src/workspace-store.ts`, on every change until `freezeForQuit`. |
-| `needs-you-history.json` | Needs you's Earlier list: each question, approval and screen that left the queue, newest first, kept 30 days and at most 300. What it asked (an approval's tool, not its command), how it left, the answer in at most 200 characters, and the session's name, folder and Claude Code session. | `src/needs-you.ts`, one write at a time. |
-| `spend.json` | What each local day cost at API prices, kept for a week, for the usage popover. | `src/spend.ts`, one write at a time. |
-| `claude-token.json` | The Claude subscription OAuth token, mode 600, encrypted with Electron's `safeStorage`. Refused without a keychain, never kept in the clear. | `src/claude-token.ts`. |
+| `open-sessions.json` | The sessions open at the last quit or crash: folder, Claude Code session, mode, model, the name the user gave, whether it is marked done, whether it is read-only, the pull request a review session is for (its organization, repository, id, title and source branch), or your own that the session works on, the commit of that branch its conversation knows and a push you haven't opened, and the handoff a session started from (its file, phase, size, the session that wrote it, and when). Beside them, the sidebar's workspaces: each row's panes, splits and tabs, naming sessions by their place in the list ([decision 0026](../decisions/0026-workspaces.md)). Launch brings them back. | `src/main/windows/workspace-store.ts`, on every change until `freezeForQuit`. |
+| `needs-you-history.json` | Needs you's Earlier list: each question, approval and screen that left the queue, newest first, kept 30 days and at most 300. What it asked (an approval's tool, not its command), how it left, the answer in at most 200 characters, and the session's name, folder and Claude Code session. | `src/main/needs-you/needs-you.ts`, one write at a time. |
+| `spend.json` | What each local day cost at API prices, kept for a week, for the usage popover. | `src/main/sessions/spend.ts`, one write at a time. |
+| `claude-token.json` | The Claude subscription OAuth token, mode 600, encrypted with Electron's `safeStorage`. Refused without a keychain, never kept in the clear. | `src/main/settings/claude-token.ts`. |
 | `devops.json` | The Azure DevOps sign-in, mode 600. A token is encrypted with Electron's `safeStorage`; without a keychain it is refused, not kept in the clear. | `packages/azure-devops/src/account.ts`. |
 | `pull-comments.json` | The reviewers' comments you have seen on each of your own pull requests, so Needs you lists only new ones until you open the PR. | `packages/azure-devops/src/comments.ts`. |
 | `pull-reviews.json` | Your vote and the source head on each pull request when the vote changed, so the inbox can say *updated*. | `packages/azure-devops/src/inbox.ts`. |
 | `pull-ends.json` | How each pull request you had a review session for ended, completed or abandoned, so History says it. | `packages/azure-devops/src/ends.ts`. |
 | `first-reads.json` | Claude's first read of each pull request, by head. | `packages/azure-devops/src/first-reads.ts`. |
-| `plans.json` | Each plan run as phases: its plan file, its folder and the Claude Code session that ran each phase, so a session that comes back after a launch finds its plan again, and the handoff each phase wrote with the tokens it used, and whether the phase ended (ticked, or said done by Claude), so a handoff written before that goes on with the same phase. | `src/plans.ts`, in one rename once a phase's session is known, when it writes a handoff and when it ends. |
+| `plans.json` | Each plan run as phases: its plan file, its folder and the Claude Code session that ran each phase, so a session that comes back after a launch finds its plan again, and the handoff each phase wrote with the tokens it used, and whether the phase ended (ticked, or said done by Claude), so a handoff written before that goes on with the same phase. | `src/main/plans/plans.ts`, in one rename once a phase's session is known, when it writes a handoff and when it ends. |
 | `pull-blobs` | A git repository of the blobs that pull request diffs need. | Core's `diff.ts`, from `packages/azure-devops/src/diff.ts`. |
 | `pull-clones` | One git repository per teammate's repository, with a detached worktree per pull request ([decision 0012](../decisions/0012-pr-clones.md)), and for your own pull request a worktree on its branch that fix sessions commit in (`<repository>-fix-<id>`, [decision 0023](../decisions/0023-fixes-on-your-own-pr.md)). | `packages/azure-devops/src/pull-clones.ts`. |
-| `feedback` | Send feedback's reports, one folder each ([decision 0014](../decisions/0014-feedback-goes-to-a-folder-and-an-issue.md)). | `src/feedback.ts`. |
-| `logs` | MoonVane's log files, on Linux ([decision 0005](../decisions/0005-own-log-files.md)). On macOS they are in `~/Library/Logs/MoonVane`. | `src/log.ts`. |
+| `feedback` | Send feedback's reports, one folder each ([decision 0014](../decisions/0014-feedback-goes-to-a-folder-and-an-issue.md)). | `src/main/feedback/feedback.ts`. |
+| `logs` | MoonVane's log files, on Linux ([decision 0005](../decisions/0005-own-log-files.md)). On macOS they are in `~/Library/Logs/MoonVane`. | `src/main/app/log.ts`. |
 
 The rest of the folder is Chromium's own state for MoonVane's pages: local storage (drafts and the session shown last),
 cookies and caches.

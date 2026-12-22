@@ -2,14 +2,14 @@
 // view shown is called. Here, not in the entry module, so tests can import them.
 
 import type { PullEnd } from "@moonvane/azure-devops/protocol";
-import type { PhaseNext } from "../../handoffs.js";
-import type { SessionInfo } from "../../sessions.js";
+import type { PhaseNext } from "../../main/plans/handoffs.js";
+import type { SessionInfo } from "../../main/sessions/sessions.js";
 import { copyText } from "../../ui/components/ReportButton.js";
 import { bridge } from "../bridge.js";
 import { cliCommand } from "../cli-command.js";
 import { isMac, modKey, type ShortcutScope } from "../keys.js";
 import { endWords } from "../pulls/ended.js";
-import type { SessionSnapshot, SessionViews } from "../session-views.js";
+import type { SessionSnapshot, SessionViews } from "../session/session-views.js";
 import { nameOf } from "./sessions.js";
 import { HISTORY, NEEDS_YOU, PULLS } from "./Window.js";
 

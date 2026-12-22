@@ -1,7 +1,7 @@
 // The Plan pane beside the session's chat (board I · 1 A phase ends, plan HO2b): the plan's phases as rows, read from
 // its file, with this session's phase marked and what comes next.
 
-import type { PlanView } from "../../plans.js";
+import type { PlanView } from "../../main/plans/plans.js";
 import { Button } from "../../ui/components/Button.js";
 import { ContextMenu } from "../../ui/components/Menu.js";
 import { StatusRing } from "../../ui/components/StatusRing.js";

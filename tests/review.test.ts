@@ -3,8 +3,8 @@ import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { hasStart, Reviews } from "../src/review.js";
-import type { SessionInfo } from "../src/sessions.js";
+import { hasStart, Reviews } from "../src/main/sessions/review.js";
+import type { SessionInfo } from "../src/main/sessions/sessions.js";
 
 const git = (cwd: string, ...args: string[]) =>
   execFileSync("git", ["-C", cwd, "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false", ...args], {

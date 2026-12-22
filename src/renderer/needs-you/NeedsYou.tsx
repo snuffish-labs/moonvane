@@ -11,8 +11,8 @@ import {
   summaryOf,
   type Waiting,
   type WaitingPush,
-} from "../../cards.js";
-import type { QueueOrder } from "../../settings.js";
+} from "../../shared/cards.js";
+import type { QueueOrder } from "../../shared/settings.js";
 import { Button } from "../../ui/components/Button.js";
 import { Card } from "../../ui/components/Card.js";
 import { Choices } from "../../ui/components/Choices.js";

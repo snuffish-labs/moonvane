@@ -9,8 +9,8 @@ import {
   type NoticeSpec,
   type TrayEntry,
   type WindowState,
-} from "../src/alerts.js";
-import type { Ask, Waiting } from "../src/cards.js";
+} from "../src/main/needs-you/alerts.js";
+import type { Ask, Waiting } from "../src/shared/cards.js";
 
 const approval: Card = { id: "a1", kind: "approval", tool: "Bash", detail: "npm test", rule: "Bash(npm test)" };
 

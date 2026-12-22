@@ -3,10 +3,10 @@ import type { UIMessage } from "@tanstack/ai";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import type { SessionFolder } from "../src/main/sessions/session-folder.js";
 import { ChatColumn } from "../src/renderer/chat/ChatColumn.js";
 import type { EmptyActions } from "../src/renderer/chat/EmptySession.js";
 import type { ChatSlotProps } from "../src/renderer/session/types.js";
-import type { SessionFolder } from "../src/session-folder.js";
 import { windowOf } from "./setup-ui-sdk.js";
 
 afterEach(cleanup);

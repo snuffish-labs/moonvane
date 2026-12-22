@@ -3,7 +3,7 @@ import { stripTypeScriptTypes } from "node:module";
 import { resolve } from "node:path";
 import { runInThisContext } from "node:vm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { MoonVaneBridge } from "../src/ipc.js";
+import type { MoonVaneBridge } from "../src/shared/ipc.js";
 
 type Listener = (event: unknown, ...args: unknown[]) => void;
 
@@ -23,7 +23,7 @@ function deferred(): Deferred {
   return { promise, resolve, reject };
 }
 
-const preloadPath = resolve(import.meta.dirname, "..", "src/preload.cts");
+const preloadPath = resolve(import.meta.dirname, "..", "src/preload/preload.cts");
 const preloadSource = readFileSync(preloadPath, "utf8");
 // Node's default type-stripping leaves CommonJS `import x = require(...)` unsupported, so rewrite that single line.
 const cjsSource = preloadSource.replace(
@@ -488,10 +488,10 @@ describe("preload settings.onFind and errors.dismiss", () => {
   });
 
   it("forwards pulls.openFile, pulls.onRepoCheckouts, and settings repo checkout channels", async () => {
-    void env.bridge.pulls.openFile("contoso/r1", "src/main.ts", 42);
+    void env.bridge.pulls.openFile("contoso/r1", "src/main/main.ts", 42);
     expect(env.invokeCalls.at(-1)).toEqual({
       channel: "pulls:open-file",
-      args: ["contoso/r1", "src/main.ts", 42],
+      args: ["contoso/r1", "src/main/main.ts", 42],
     });
 
     const received: Record<string, string>[] = [];

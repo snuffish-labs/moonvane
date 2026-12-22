@@ -4,7 +4,7 @@
 
 import type { UsageInfo } from "@moonvane/core/protocol";
 import type { CSSProperties } from "react";
-import type { PlanView } from "../../plans.js";
+import type { PlanView } from "../../main/plans/plans.js";
 import { Button } from "../../ui/components/Button.js";
 import { modKey } from "../keys.js";
 

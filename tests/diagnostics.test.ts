@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { diagnostics } from "../src/diagnostics.js";
+import { diagnostics } from "../src/main/app/diagnostics.js";
 
 const versions = { app: "0.1.0", electron: "45.0.0", chrome: "140.0", node: "22.20.0", os: "linux x64 6.8.0" };
 

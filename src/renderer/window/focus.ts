@@ -1,7 +1,7 @@
 // Where focus goes in the window's normal mode (plan M2 K1, decision 0016): into the view you pick, and back out of a
 // text field on Esc.
 import { type RefObject, useEffect, useState } from "react";
-import type { VimSettings } from "../../settings.js";
+import type { VimSettings } from "../../shared/settings.js";
 import { typing } from "../keys.js";
 
 /** The element a view wants focus on when it is shown: its open card, first row or message box. */

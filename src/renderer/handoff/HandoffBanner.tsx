@@ -2,7 +2,7 @@
 // which handoff, how big, from which phase's session and when, with Open to read it and Ask phase N (HO3c). A phase
 // started on its own (HO4b) also offers Stop and Edit.
 
-import type { HandoffLink } from "../../handoffs.js";
+import type { HandoffLink } from "../../main/plans/handoffs.js";
 import { Button } from "../../ui/components/Button.js";
 import { ageOf } from "../window/sessions.js";
 

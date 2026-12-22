@@ -4,12 +4,12 @@ import { extractSurfaceSummary, parseAndValidateSurface } from "@moonvane/dsl";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import type { Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { Waiting } from "../src/cards.js";
-import type { MoonVaneBridge } from "../src/ipc.js";
+import type { SessionInfo } from "../src/main/sessions/sessions.js";
 import { draftsKey, readDrafts, writeDrafts } from "../src/renderer/pulls/drafts.js";
 import { SURFACE_EVENTS } from "../src/renderer/session/surface-store.js";
-import type { SessionInfo } from "../src/sessions.js";
-import type { Workspace } from "../src/workspaces.js";
+import type { Waiting } from "../src/shared/cards.js";
+import type { MoonVaneBridge } from "../src/shared/ipc.js";
+import type { Workspace } from "../src/shared/workspaces.js";
 import { type BridgeData, installBridge } from "./visual/bridge.js";
 
 // The window as `src/renderer/main.tsx` puts it together, on the visual checks' stub of main's bridge.

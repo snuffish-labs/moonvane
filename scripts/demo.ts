@@ -8,10 +8,10 @@ import { join, resolve } from "node:path";
 import type { FileDiff } from "@moonvane/core";
 import { type Browser, chromium, type Page } from "playwright-core";
 import { preview } from "vite";
-import type { Waiting } from "../src/cards.ts";
-import type { MoonVaneBridge } from "../src/ipc.ts";
-import type { SessionInfo } from "../src/sessions.ts";
-import type { Workspace } from "../src/workspaces.ts";
+import type { SessionInfo } from "../src/main/sessions/sessions.ts";
+import type { Waiting } from "../src/shared/cards.ts";
+import type { MoonVaneBridge } from "../src/shared/ipc.ts";
+import type { Workspace } from "../src/shared/workspaces.ts";
 import { type BridgeData, installBridge } from "../tests/visual/bridge.ts";
 
 const root = resolve(import.meta.dirname, "..");

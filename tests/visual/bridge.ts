@@ -10,14 +10,14 @@ import type {
 import type { FileDiff } from "@moonvane/core";
 import type { SessionPreview } from "@moonvane/core/protocol";
 import type { Page } from "playwright-core";
-import type { PastAsk, Waiting } from "../../src/cards.js";
-import type { WrittenHandoff } from "../../src/handoffs.js";
-import type { MoonVaneBridge, PastSession } from "../../src/ipc.js";
-import type { PhaseDone } from "../../src/phase-checks.js";
-import type { PastPlan, PlanView } from "../../src/plans.js";
-import type { SessionFolder } from "../../src/session-folder.js";
-import type { SessionInfo } from "../../src/sessions.js";
-import type { Workspace } from "../../src/workspaces.js";
+import type { WrittenHandoff } from "../../src/main/plans/handoffs.js";
+import type { PhaseDone } from "../../src/main/plans/phase-checks.js";
+import type { PastPlan, PlanView } from "../../src/main/plans/plans.js";
+import type { SessionFolder } from "../../src/main/sessions/session-folder.js";
+import type { SessionInfo } from "../../src/main/sessions/sessions.js";
+import type { PastAsk, Waiting } from "../../src/shared/cards.js";
+import type { MoonVaneBridge, PastSession } from "../../src/shared/ipc.js";
+import type { Workspace } from "../../src/shared/workspaces.js";
 
 /**
  * What the stub bridge shows: past sessions for History, running sessions, the cards that wait, the PR inbox, and
