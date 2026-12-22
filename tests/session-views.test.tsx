@@ -26,7 +26,8 @@ const mounts = vi.hoisted(() => ({
   /** Each view's Back to CLI asks, by session. */
 }));
 
-vi.mock("../src/renderer/session/session-client.js", () => ({
+vi.mock("../src/renderer/session/session-client.js", async (original) => ({
+  ...(await original<typeof import("../src/renderer/session/session-client.js")>()),
   createSession(id: string) {
     const calls = { open: 0, close: 0 };
     made.set(id, calls);
@@ -49,7 +50,7 @@ vi.mock("../src/renderer/session/session-client.js", () => ({
         sent.push({ id, type: "chat", text, ...(behind ? { behind } : {}) }),
       send: (m: Record<string, unknown>) => {
         sent.push({ id, ...m });
-        if (m.type === "send") return;
+        if (m.type === "send" || m.type === "bash") return;
         const next = reply.settings(m, { ...state.settings });
         if (next === null) return;
         state = { ...state, settings: next };
@@ -231,6 +232,21 @@ describe("SessionViews", () => {
     ]);
     await views.sendFirst("1", "Thanks");
     expect(sent).toHaveLength(3);
+  });
+
+  it("sends a first message's images, and runs a first ! line in the shell", async () => {
+    const views = new SessionViews();
+    const image = { mimeType: "image/png", data: "AAAA" };
+    views.sync([info("1", "running"), info("2", "running"), info("3", "running")]);
+    await views.sendFirst("1", "Like this", [image]);
+    await views.sendFirst("2", "! npm test");
+    // With an image it goes to Claude, `!` or not.
+    await views.sendFirst("3", "! this", [image]);
+    expect(sent).toEqual([
+      { id: "1", type: "send", text: "Like this", images: [image] },
+      { id: "2", type: "bash", command: "npm test" },
+      { id: "3", type: "send", text: "! this", images: [image] },
+    ]);
   });
 
   it("sends to a starting session once it runs, and to a running one behind its turn", async () => {

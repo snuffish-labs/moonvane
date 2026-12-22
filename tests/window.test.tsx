@@ -8,7 +8,6 @@ import { DEFAULT_KEY_MAP, type VimKeys } from "../src/key-map.js";
 import type { PlanView } from "../src/plans.js";
 import { OPEN_SUBAGENTS } from "../src/renderer/chat/open-subagents.js";
 import { FolderDrop } from "../src/renderer/home/FolderDrop.js";
-import { Home } from "../src/renderer/home/Home.js";
 import { TOGGLE_ZEN } from "../src/renderer/pulls/count.js";
 import type { SessionState } from "../src/renderer/session/types.js";
 import { useSessionDrag, zoneAt } from "../src/renderer/window/drag.js";
@@ -260,7 +259,7 @@ describe("the window", () => {
     expect(onSelect.mock.calls).toEqual([[PULLS], [PULLS]]);
   });
 
-  it("opens the New session sheet with ⌘N or its entry", () => {
+  it("asks for a new session with ⌘N or its entry", () => {
     const onNew = vi.fn();
     win(false, [entry("a", "kladler")], vi.fn(), vi.fn(), onNew);
     fireEvent.keyDown(window, { key: "n", ctrlKey: true });
@@ -269,7 +268,7 @@ describe("the window", () => {
     expect(screen.getByRole("button", { name: /New session/ }).textContent).toBe("New sessionCtrlN");
   });
 
-  it("opens home with ⇧⌘N, and ⌘N still opens the New session sheet", () => {
+  it("opens home with ⇧⌘N, and ⌘N asks for a new session", () => {
     const onNew = vi.fn();
     const onSelect = win(true, [entry("a", "kladler")], vi.fn(), vi.fn(), onNew);
     fireEvent.keyDown(window, { key: "N", metaKey: true, shiftKey: true });
@@ -2430,7 +2429,7 @@ describe("window-wide folder drop", () => {
     return onDropFolder;
   }
 
-  it("shows the drop overlay and starts a session when a folder is dropped while a session is already active", () => {
+  it("shows the drop overlay and hands on the folder when one is dropped while a session is already active", () => {
     const onDropFolder = wrappedWindow({
       sessions: [entry("a", "kladler"), entry("b", "dotfiles")],
       selected: "a",
@@ -2484,36 +2483,9 @@ describe("window-wide folder drop", () => {
     expect(disabledDrop).not.toHaveBeenCalled();
   });
 
-  it("does not duplicate handling when Home or the empty sidebar target handles a drop", () => {
-    const onDropFolder = wrappedWindow({
-      sessions: [],
-      selected: null,
-      children: (
-        <Home
-          mac={true}
-          recent={[]}
-          now={1_000_000}
-          defaultModel={null}
-          covered={false}
-          pickFolder={vi.fn(async () => null)}
-          onStart={vi.fn(async () => undefined)}
-          onRunPlan={vi.fn(async () => undefined)}
-          onResume={vi.fn()}
-          pathOf={() => "/Users/snuffish/Projects/shop"}
-        />
-      ),
-    });
+  it("does not duplicate handling when the empty sidebar target handles a drop", () => {
+    const onDropFolder = wrappedWindow({ sessions: [], selected: null });
     const folder = new File([], "shop");
-
-    // Dropping on Home sets Home's composer folder and never calls the window-wide handler.
-    const homeRegion = screen.getByRole("region", { name: "Home" });
-    fireEvent.dragOver(homeRegion, { dataTransfer: { types: ["Files"], files: [folder] } });
-    expect(screen.queryByText("Drop folder to start a new session")).toBeNull();
-    fireEvent.drop(homeRegion, { dataTransfer: { types: ["Files"], files: [folder] } });
-    expect(onDropFolder).not.toHaveBeenCalled();
-    expect(screen.getByRole("button", { name: /shop/ })).toBeTruthy();
-
-    // Dropping on NoSessions calls onDropFolder exactly once, not twice.
     const empty = screen.getByRole("region", { name: "No sessions yet" });
     fireEvent.drop(empty, { dataTransfer: { types: ["Files"], files: [folder] } });
     expect(onDropFolder).toHaveBeenCalledExactlyOnceWith(folder);

@@ -196,7 +196,7 @@ describe("the built app", () => {
       dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] });
     }, other);
     expect(await page.evaluate("moonvane.pickFolder()")).toBe(other);
-    // The mode is checked where it enters main: the sheet never offers bypassPermissions.
+    // The mode is checked where it enters main: home never offers bypassPermissions.
     await expect(page.evaluate(`moonvane.start(${JSON.stringify(other)}, "bypassPermissions")`)).rejects.toThrow(
       /must be one of/,
     );
@@ -259,7 +259,7 @@ describe("the built app", () => {
     expect(await list()).toHaveLength(1);
   }, 60_000);
 
-  it("submits the first prompt from the New session sheet to the new session over its MessagePort", async () => {
+  it("submits the first prompt from home to the new session over its MessagePort", async () => {
     const page = await app.firstWindow();
     const promptDir = join(home, "first-prompt-check");
     mkdirSync(promptDir);
@@ -300,12 +300,14 @@ describe("the built app", () => {
     let createdId: string | null = null;
     try {
       await page.getByRole("button", { name: /^New session/ }).click();
-      const sheet = page.getByRole("dialog", { name: "New session" });
-      await sheet.waitFor();
-      await sheet.getByRole("button", { name: /^Choose another folder/ }).click();
-      await sheet.getByLabel("First message").fill("Smoke test first prompt");
-      await sheet.getByRole("button", { name: /^Start/ }).click();
-      await sheet.waitFor({ state: "hidden" });
+      const start = page.getByRole("region", { name: "New session" });
+      await start.waitFor();
+      await start.locator(".kd-home-folder").click();
+      await page.getByRole("menuitem", { name: /^Choose another folder/ }).click();
+      await start.getByRole("heading", { name: "What’s next in first-prompt-check?" }).waitFor();
+      await start.getByRole("textbox", { name: "Message Claude" }).fill("Smoke test first prompt");
+      await start.getByRole("button", { name: /^Send/ }).click();
+      await start.waitFor({ state: "detached" });
 
       await expect
         .poll(async () => {
@@ -906,8 +908,8 @@ describe("the built app, launched again", () => {
       "new Promise((r) => { const off = moonvane.needsYou.onQueue((q) => { off(); r(q); }); })",
     );
     expect(queue).toEqual([]);
-    // Open at launch is Home: the composer shows though a session came back.
-    await page.getByRole("heading", { name: "What should Claude work on?" }).waitFor();
+    // Open at launch is Home: it shows though a session came back.
+    await page.getByRole("region", { name: "New session" }).waitFor();
     // A window made at launch takes the saved text size.
     await expect
       .poll(() => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.webContents.getZoomFactor()))

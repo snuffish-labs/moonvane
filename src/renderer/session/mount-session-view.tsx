@@ -12,7 +12,7 @@ import { parseSurfaceChatMessage } from "../chat/UserMessage.js";
 import { type SurfaceWorkers, SurfaceWorkersContext } from "../surface/SectionWorker.js";
 import { SourceReviewContext } from "../surface/source-review-context.js";
 import { InlineSurfaceList, SurfaceStage } from "./SurfaceStage.js";
-import type { SessionClient } from "./session-client.js";
+import { bashCommand, type SessionClient } from "./session-client.js";
 import { useSourceReview } from "./source-review.js";
 import { dispatchSurfaceCommand, onSurfaceCommand, type SurfaceCommand } from "./surface-commands.js";
 import type { ChatSlot, SessionViewHandle, StartingSlot } from "./types.js";
@@ -147,9 +147,8 @@ function MountedSession({
   const sendMessage = useCallback(
     (text: string) => {
       setAttachError(null);
-      const bash = /^\s*!([\s\S]*)$/.exec(text);
-      if (bash && attachments.attachments.length === 0) {
-        const command = (bash[1] ?? "").trim();
+      const command = bashCommand(text);
+      if (command !== null && attachments.attachments.length === 0) {
         if (command) {
           client.send({ type: "bash", command });
           setDraft("");

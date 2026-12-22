@@ -1,47 +1,60 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import "./setup-ui-sdk.js";
-import { Home } from "../src/renderer/home/Home.js";
+import { Home, type HomeProps, useHomeDraft } from "../src/renderer/home/Home.js";
 import { SetupChecks } from "../src/renderer/home/SetupChecks.js";
+import type { SessionFolder } from "../src/session-folder.js";
 
 afterEach(cleanup);
 
 const NOW = 1_000_000_000;
+const KLADLER = "/home/me/Projects/kladler";
+const DOTFILES = "/home/me/dotfiles";
 const recent = [
-  { path: "/home/me/Projects/kladler", name: "kladler", lastUsed: NOW - 3_600_000, sessions: 1 },
-  { path: "/home/me/dotfiles", name: "dotfiles", lastUsed: NOW - 2 * 86_400_000, sessions: 1 },
+  { path: KLADLER, name: "kladler", lastUsed: NOW - 3_600_000, sessions: 1 },
+  { path: DOTFILES, name: "dotfiles", lastUsed: NOW - 2 * 86_400_000, sessions: 1 },
 ];
+const folderWith = (title: string): SessionFolder => ({
+  ...{ branch: "main", uncommitted: 2, files: ["a.ts", "b.ts"], earlier: 1 },
+  last: { sessionId: `past-${title}`, title, at: NOW, result: null, end: "done" },
+});
 
-function home(
-  onStart = vi.fn(async () => undefined),
-  pickFolder = vi.fn(async () => "/home/me/elsewhere"),
-  covered = false,
-  onRunPlan = vi.fn(async (_cwd: string, _message: string) => undefined),
-) {
-  const onResume = vi.fn();
-  const pathOf = vi.fn((file: File) => (file.name === "shop-web" ? "/home/me/work/shop-web" : ""));
-  render(
-    <Home
-      mac={false}
-      recent={recent}
-      now={NOW}
-      defaultModel="Opus 5.5 · high"
-      covered={covered}
-      pickFolder={pickFolder}
-      onStart={onStart}
-      onRunPlan={onRunPlan}
-      onResume={onResume}
-      pathOf={pathOf}
-    />,
-  );
-  return { onStart, onRunPlan, pickFolder, onResume };
+function Held(props: Omit<HomeProps, "draft">) {
+  return <Home {...props} draft={useHomeDraft()} />;
 }
 
-const startButton = () => screen.getByRole("button", { name: /^Start/ }) as HTMLButtonElement;
-const box = () => screen.getByRole("textbox", { name: "What should Claude work on?" });
+async function home(changes: Partial<HomeProps> = {}) {
+  const props = {
+    ...{ mac: false, lastFolder: null, recent, now: NOW, defaultModel: "Opus 5.5 · high", covered: false },
+    pickFolder: vi.fn(async (): Promise<string | null> => "/home/me/elsewhere"),
+    readFolder: vi.fn(async (cwd: string) => folderWith(`Last in ${cwd}`)),
+    onStart: vi.fn(async () => undefined),
+    onRunPlan: vi.fn(async () => undefined),
+    onReview: vi.fn(async () => undefined),
+    onContinue: vi.fn(async () => undefined),
+    onResume: vi.fn(),
+    ...changes,
+  };
+  const view = render(<Held {...props} />);
+  await act(async () => undefined);
+  return { ...props, rerender: (more: Partial<HomeProps>) => view.rerender(<Held {...props} {...more} />) };
+}
 
-describe("the home composer", () => {
+const box = () => screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Message Claude" });
+const write = (value: string) => fireEvent.change(box(), { target: { value } });
+const button = (name: string | RegExp) => screen.getByRole<HTMLButtonElement>("button", { name });
+const title = () => screen.getByRole("heading", { level: 2 }).textContent;
+const press = (key: string, more: object = {}) =>
+  act(async () => void fireEvent.keyDown(document.activeElement ?? document.body, { key, ...more }));
+/** The folder menu, opened with its key. */
+async function folders() {
+  await press("o", { ctrlKey: true });
+  return screen.findByRole("menu", { name: "Folder" });
+}
+const at = (cwd: string, mode: string | null = null, model: string | null = null) => ({ cwd, mode, model });
+
+describe("home", () => {
   it("opens Settings › Accounts when clicking the not-signed-in setup check", () => {
     const onOpenSettings = vi.fn();
     render(
@@ -63,161 +76,158 @@ describe("the home composer", () => {
     expect(screen.queryByRole("button", { name: /Session host ready/ })).toBeNull();
   });
 
-  it("lists the history's folders with their path and age", () => {
-    home();
-    expect(screen.getByRole("button", { name: /kladler/ }).textContent).toBe("kladler~/Projects/kladler1hStart here");
-    expect(screen.getByRole("button", { name: /dotfiles/ }).textContent).toBe("dotfiles~/dotfiles2dStart here");
+  it("opens in the folder of the session shown last, else the newest in the history", async () => {
+    const readFolder = vi.fn(async () => folderWith("Old work"));
+    const { rerender } = await home({ readFolder });
+    expect(title()).toBe("What’s next in kladler?");
+    await act(async () => rerender({ lastFolder: DOTFILES }));
+    expect(title()).toBe("What’s next in dotfiles?");
+    expect(readFolder.mock.calls).toEqual([[KLADLER], [DOTFILES]]);
   });
 
-  it("starts only with a folder and a message, and sends both with Ctrl+Enter", async () => {
-    const { onStart } = home();
-    fireEvent.change(box(), { target: { value: "  Fix the build  " } });
-    expect(startButton().disabled).toBe(true);
-    fireEvent.click(screen.getByRole("button", { name: /dotfiles/ }));
-    expect(startButton().disabled).toBe(false);
-    fireEvent.keyDown(box(), { key: "Enter", ctrlKey: true });
-    await waitFor(() => expect(onStart).toHaveBeenCalledWith("/home/me/dotfiles", "Fix the build", null, null));
-  });
-
-  it("starts in the mode and on the model picked under the box", async () => {
-    const { onStart } = home();
-    fireEvent.click(screen.getByRole("button", { name: /kladler/ }));
-    fireEvent.change(box(), { target: { value: "Plan the release" } });
+  it("starts with Enter, in the mode and on the model picked, and not before", async () => {
+    const { onStart } = await home();
+    expect(button(/^Send/).disabled).toBe(true);
+    write("  Plan the release  ");
     fireEvent.change(screen.getByRole("combobox", { name: "Mode" }), { target: { value: "plan" } });
     fireEvent.change(screen.getByRole("combobox", { name: "Model" }), { target: { value: "sonnet" } });
-    fireEvent.click(startButton());
-    await waitFor(() =>
-      expect(onStart).toHaveBeenCalledWith("/home/me/Projects/kladler", "Plan the release", "plan", "sonnet"),
-    );
-  });
-
-  it("names the model a session starts on without a pick", () => {
-    home();
-    const model = screen.getByRole("combobox", { name: "Model" }) as HTMLSelectElement;
-    expect(model.selectedOptions[0]?.textContent).toBe("Opus 5.5 · high");
-  });
-
-  it("offers the user's own mode first, and leaves Claude Code's ask-for-everything mode to the sheet", () => {
-    home();
-    const modes = [...screen.getByRole("combobox", { name: "Mode" }).querySelectorAll("option")].map(
-      (o) => o.textContent,
-    );
-    expect(modes).toEqual(["Default mode", "Accept edits", "Plan", "Auto"]);
-  });
-
-  it("resumes a CLI session from History with the button or Ctrl+Shift+O, but not under the sheet", () => {
-    const { onResume, pickFolder } = home();
-    fireEvent.click(screen.getByRole("button", { name: /Resume a CLI session/ }));
-    fireEvent.keyDown(window, { key: "O", ctrlKey: true, shiftKey: true });
-    expect(onResume).toHaveBeenCalledTimes(2);
-    expect(pickFolder).not.toHaveBeenCalled();
-    cleanup();
-    const covered = home(undefined, undefined, true);
-    fireEvent.keyDown(window, { key: "O", ctrlKey: true, shiftKey: true });
-    expect(covered.onResume).not.toHaveBeenCalled();
-  });
-
-  it("takes a folder dropped anywhere on home as the folder, keeping the message, mode and model", async () => {
-    const { onStart } = home();
-    fireEvent.change(box(), { target: { value: "Fix checkout" } });
-    fireEvent.change(screen.getByRole("combobox", { name: "Mode" }), { target: { value: "plan" } });
-    fireEvent.drop(screen.getByRole("region", { name: "Home" }), {
-      dataTransfer: { files: [new File([], "shop-web")] },
-    });
-    fireEvent.click(startButton());
-    await waitFor(() => expect(onStart).toHaveBeenCalledWith("/home/me/work/shop-web", "Fix checkout", "plan", null));
-  });
-
-  it("says when a dropped item isn't on this computer, and leaves dropped text to the box", async () => {
-    home();
-    const region = screen.getByRole("region", { name: "Home" });
-    expect(fireEvent.drop(region, { dataTransfer: { files: [] } })).toBe(true);
-    fireEvent.drop(region, { dataTransfer: { files: [new File([], "elsewhere")] } });
-    expect((await screen.findByRole("alert")).textContent).toBe("That isn't a folder on this computer.");
-  });
-
-  it("stops folder drop propagation so a window-wide drop handler does not also start a session", () => {
-    const outerDrop = vi.fn();
-    const { container } = render(
-      <section aria-label="Window" onDrop={outerDrop}>
-        <Home
-          mac={false}
-          recent={recent}
-          now={NOW}
-          defaultModel="Opus 5.5 · high"
-          covered={false}
-          pickFolder={vi.fn(async () => null)}
-          onStart={vi.fn(async () => undefined)}
-          onRunPlan={vi.fn(async () => undefined)}
-          onResume={vi.fn()}
-          pathOf={() => "/home/me/work/shop-web"}
-        />
-      </section>,
-    );
-    const region = container.querySelector(".kd-home") as HTMLElement;
-    fireEvent.drop(region, { dataTransfer: { files: [new File([], "shop-web")] } });
-    expect(outerDrop).not.toHaveBeenCalled();
-  });
-
-  it("chooses any folder with Ctrl+O or the folder chip", async () => {
-    const { pickFolder } = home();
-    fireEvent.keyDown(window, { key: "o", ctrlKey: true });
-    await waitFor(() => expect(screen.getByRole("button", { name: /elsewhere/ })).toBeTruthy());
-    fireEvent.click(screen.getByRole("button", { name: /elsewhere/ }));
-    expect(pickFolder).toHaveBeenCalledTimes(2);
-  });
-
-  it("leaves Ctrl+O to the New session sheet while it covers home", () => {
-    const { pickFolder } = home(undefined, undefined, true);
-    fireEvent.keyDown(window, { key: "o", ctrlKey: true });
-    expect(pickFolder).not.toHaveBeenCalled();
-  });
-
-  it("shows why a session didn't start", async () => {
-    home(vi.fn(async () => Promise.reject(new Error("vc exited (1) before it was ready"))));
-    fireEvent.click(screen.getByRole("button", { name: /kladler/ }));
-    fireEvent.change(box(), { target: { value: "Go" } });
-    fireEvent.click(startButton());
-    expect((await screen.findByRole("alert")).textContent).toBe("vc exited (1) before it was ready");
-  });
-
-  it("runs the folder's plan as phases, with the message after the phase's", async () => {
-    const { onRunPlan, onStart } = home();
-    const run = screen.getByRole("button", { name: "Run as phases" }) as HTMLButtonElement;
-    expect(run.disabled).toBe(true);
-    fireEvent.click(screen.getByRole("button", { name: /kladler/ }));
-    expect(run.disabled).toBe(false);
-    fireEvent.change(box(), { target: { value: " Keep the old API working. " } });
-    fireEvent.click(run);
-    await waitFor(() =>
-      expect(onRunPlan).toHaveBeenCalledWith("/home/me/Projects/kladler", "Keep the old API working.", null, null),
-    );
     expect(onStart).not.toHaveBeenCalled();
+    fireEvent.keyDown(box(), { key: "Enter" });
+    await waitFor(() =>
+      expect(onStart).toHaveBeenCalledWith(at(KLADLER, "plan", "sonnet"), { text: "Plan the release", images: [] }),
+    );
   });
 
-  it("shows why a plan can't run under the box", async () => {
-    const refused = vi.fn(async () => {
-      throw new Error("Every phase of docs/plan.md is done");
-    });
-    home(undefined, undefined, false, refused);
-    fireEvent.click(screen.getByRole("button", { name: /kladler/ }));
-    fireEvent.click(screen.getByRole("button", { name: "Run as phases" }));
+  it("sends a slash command and a ! line as written, but no ! without a command", async () => {
+    const { onStart } = await home();
+    write("!  ");
+    await press("Enter");
+    fireEvent.keyDown(box(), { key: "Enter" });
+    expect(onStart).not.toHaveBeenCalled();
+    write("/code-review");
+    await act(async () => void fireEvent.keyDown(box(), { key: "Enter" }));
+    expect(onStart).toHaveBeenCalledWith(at(KLADLER), { text: "/code-review", images: [] });
+  });
+
+  it("names the model a session starts on without a pick, and offers every mode after the user's own", async () => {
+    await home();
+    const options = (name: string) => [...screen.getByRole<HTMLSelectElement>("combobox", { name }).options];
+    expect(options("Model")[0]?.textContent).toBe("Opus 5.5 · high");
+    expect(options("Mode").map((o) => o.textContent)).toEqual([
+      ...["Default mode", "Ask first", "Accept edits", "Plan", "Auto"],
+    ]);
+  });
+
+  it("waits for a folder when there is none, keeping what is written", async () => {
+    const { onStart, readFolder, pickFolder } = await home({ recent: [] });
+    expect(title()).toBe("What should Claude work on?");
+    expect(box().placeholder).toBe("Describe a task");
+    expect(readFolder).not.toHaveBeenCalled();
+    write("Fix the build");
+    fireEvent.keyDown(box(), { key: "Enter" });
+    expect([button(/^Send/).disabled, button("Run as phases").disabled]).toEqual([true, true]);
+    // With no folder to list, the key goes straight to the system's picker.
+    await press("o", { ctrlKey: true });
+    expect(pickFolder).toHaveBeenCalledOnce();
+    expect(title()).toBe("What’s next in elsewhere?");
+    fireEvent.click(button(/^Send/));
+    await waitFor(() =>
+      expect(onStart).toHaveBeenCalledWith(at("/home/me/elsewhere"), { text: "Fix the build", images: [] }),
+    );
+  });
+
+  it("changes the folder from its menu by click or number, and goes back to the message", async () => {
+    await home();
+    const menu = await folders();
+    expect(
+      within(menu)
+        .getAllByRole("menuitem")
+        .map((i) => i.textContent),
+    ).toEqual([
+      "kladler~/Projects/kladler1h1",
+      "dotfiles~/dotfiles2d2",
+      "Choose another folder…CtrlO",
+      "Resume a CLI session…Ctrl⇧O",
+    ]);
+    // Ctrl2 is the window's key for a session, not a folder's.
+    fireEvent.keyDown(menu, { key: "2", ctrlKey: true });
+    expect(title()).toBe("What’s next in kladler?");
+    await act(async () => void fireEvent.keyDown(menu, { key: "2" }));
+    expect(title()).toBe("What’s next in dotfiles?");
+    await waitFor(() => expect(document.activeElement).toBe(box()));
+    // Esc picks nothing, and goes back to where the menu was opened from.
+    button(/^dotfiles/).focus();
+    await act(async () => void fireEvent.keyDown(await folders(), { key: "Escape" }));
+    await waitFor(() => expect(document.activeElement).toBe(button(/^dotfiles/)));
+    const again = await folders();
+    await act(async () => void fireEvent.click(within(again).getByRole("menuitem", { name: /kladler/ })));
+    expect(title()).toBe("What’s next in kladler?");
+  });
+
+  it("chooses any other folder with the menu's own key, and resumes a CLI session with or without it", async () => {
+    const { pickFolder, onResume } = await home();
+    await act(async () => void fireEvent.keyDown(await folders(), { key: "o", ctrlKey: true }));
+    expect(pickFolder).toHaveBeenCalledOnce();
+    expect(title()).toBe("What’s next in elsewhere?");
+    await act(async () => void fireEvent.keyDown(await folders(), { key: "O", ctrlKey: true, shiftKey: true }));
+    await press("O", { ctrlKey: true, shiftKey: true });
+    expect(onResume).toHaveBeenCalledTimes(2);
+  });
+
+  it("leaves its keys to a sheet that covers it", async () => {
+    const { onResume } = await home({ covered: true });
+    await press("o", { ctrlKey: true });
+    await press("O", { ctrlKey: true, shiftKey: true });
+    expect(screen.queryByRole("menu")).toBeNull();
+    expect(onResume).not.toHaveBeenCalled();
+  });
+
+  it("never shows one folder's rows under another's name", async () => {
+    let answer: (folder: SessionFolder) => void = () => undefined;
+    const readFolder = vi.fn(async (cwd: string) =>
+      cwd === KLADLER ? folderWith("Old work") : new Promise<SessionFolder>((done) => (answer = done)),
+    );
+    await home({ readFolder });
+    expect(button("Continue Old work")).toBeTruthy();
+    await act(async () => void fireEvent.keyDown(await folders(), { key: "2" }));
+    expect(screen.queryByRole("button", { name: /^Continue/ })).toBeNull();
+    await act(async () => answer(folderWith("Shell aliases")));
+    expect(button("Continue Shell aliases")).toBeTruthy();
+  });
+
+  it("continues the folder's last session, and reviews its uncommitted files in a session", async () => {
+    const { onContinue, onReview } = await home();
+    fireEvent.click(button(`Continue Last in ${KLADLER}`));
+    expect(onContinue).toHaveBeenCalledWith(`past-Last in ${KLADLER}`);
+    fireEvent.click(button("Review the files not committed"));
+    await waitFor(() => expect(onReview).toHaveBeenCalledWith(at(KLADLER)));
+  });
+
+  it("shows why a session didn't start, and keeps the message to send again", async () => {
+    const onStart = vi.fn(async () => Promise.reject(new Error("Claude Code isn't signed in")));
+    await home({ onStart });
+    write("Go");
+    fireEvent.click(button(/^Send/));
+    expect((await screen.findByRole("alert")).textContent).toBe("Claude Code isn't signed in");
+    expect(box().value).toBe("Go");
+    expect(button(/^Send/).disabled).toBe(false);
+  });
+
+  it("starts one session however often Send is pressed", async () => {
+    const onStart = vi.fn(() => new Promise<void>(() => undefined));
+    await home({ onStart });
+    write("Go");
+    fireEvent.click(button(/^Send/));
+    fireEvent.keyDown(box(), { key: "Enter" });
+    expect(onStart).toHaveBeenCalledOnce();
+  });
+
+  it("runs the folder's plan as phases, with the message, and says why it can't", async () => {
+    const onRunPlan = vi.fn(async () => Promise.reject(new Error("Every phase of docs/plan.md is done")));
+    await home({ onRunPlan });
+    write(" Keep the old API working. ");
+    fireEvent.click(button("Run as phases"));
     expect((await screen.findByRole("alert")).textContent).toBe("Every phase of docs/plan.md is done");
-  });
-});
-
-describe("a folder row's menu", () => {
-  it("has no top, and Start here picks the folder for the composer as the row does", async () => {
-    home();
-    const row = screen.getByRole("button", { name: /dotfiles/ });
-    fireEvent.contextMenu(row, { button: 2, clientX: 5, clientY: 5 });
-    const menu = screen.getByRole("menu", { name: "/home/me/dotfiles" });
-    expect(menu.querySelector(".kd-ctx-head, .kd-ctx-title")).toBeNull();
-    // A right-click chooses nothing.
-    expect(row.getAttribute("aria-pressed")).toBe("false");
-    expect(row.parentElement?.hasAttribute("data-open")).toBe(true);
-    fireEvent.click(screen.getByRole("menuitem", { name: "Start here" }));
-    await waitFor(() => expect(row.getAttribute("aria-pressed")).toBe("true"));
-    expect(document.querySelectorAll('.kd-home-folder[aria-pressed="true"]')).toHaveLength(1);
+    expect(onRunPlan).toHaveBeenCalledWith(at(KLADLER), { text: "Keep the old API working.", images: [] });
   });
 });

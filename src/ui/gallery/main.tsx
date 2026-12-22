@@ -46,9 +46,8 @@ import { SessionNote, UserMessage } from "../../renderer/chat/UserMessage.js";
 import { WaitingBand } from "../../renderer/chat/WaitingBand.js";
 import { HandoffBanner } from "../../renderer/handoff/HandoffBanner.js";
 import { PhaseDoneCard } from "../../renderer/handoff/PhaseDoneCard.js";
-import { Home } from "../../renderer/home/Home.js";
+import { Home, useHomeDraft } from "../../renderer/home/Home.js";
 import { type Filter, NeedsYou } from "../../renderer/needs-you/NeedsYou.js";
-import { NewSessionSheet } from "../../renderer/new-session/NewSessionSheet.js";
 import { Panel } from "../../renderer/panel/Panel.js";
 import { pullsCount } from "../../renderer/pulls/count.js";
 import { PullReview } from "../../renderer/pulls/PullReview.js";
@@ -338,29 +337,32 @@ const spinners: { spinner: Spinner; name: string; use: string }[] = [
   { spinner: "ripple", name: "Ripple", use: "Card arrived" },
 ];
 
-/** The ⌘N sheet behind a button: it opens as a dialog, so it would cover the gallery. */
-function GalleryNewSession() {
-  const [open, setOpen] = useState(false);
+/** Home in a folder with sessions before it. */
+function GalleryHome() {
+  const draft = useHomeDraft();
   return (
-    <>
-      <Button variant="secondary" onClick={() => setOpen(true)}>
-        New session…
-      </Button>
-      <NewSessionSheet
-        open={open}
-        defaultModel="Opus 5.5 · high"
-        recent={[
-          { path: "~/Projects/shop", name: "shop", lastUsed: 3, sessions: 1 },
-          { path: "~/Projects/kladler", name: "kladler", lastUsed: 2, sessions: 1 },
-          { path: "~/Projects/payments-api", name: "payments-api", lastUsed: 1, sessions: 1 },
-        ]}
-        pickFolder={async () => "~/Projects/new-idea"}
-        onStart={async () => setOpen(false)}
-        onClose={() => setOpen(false)}
-      />
-    </>
+    <Home
+      mac
+      draft={draft}
+      lastFolder={null}
+      covered={false}
+      defaultModel="Opus 5.5 · high"
+      now={HOME_NOW}
+      recent={[
+        { path: "/Users/snuffish/Projects/kladler", name: "kladler", lastUsed: HOME_NOW - 86_400_000, sessions: 1 },
+        { path: "/Users/snuffish/dotfiles", name: "dotfiles", lastUsed: HOME_NOW - 7 * 86_400_000, sessions: 1 },
+      ]}
+      pickFolder={async () => null}
+      readFolder={readGalleryFolder}
+      onStart={async () => undefined}
+      onRunPlan={async () => undefined}
+      onReview={async () => undefined}
+      onContinue={async () => undefined}
+      onResume={() => undefined}
+    />
   );
 }
+const readGalleryFolder = async () => ({ branch: "main", uncommitted: 0, files: [], earlier: 0, last: null });
 
 /** A receipt's row for the call that asked an agent. */
 const askedRow = ({ id, description }: SubagentInfo): Row => ({
@@ -817,21 +819,7 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
       <WindowSample />
       <h2 className="gallery-caps">HOME</h2>
       <div className="gallery-home">
-        <Home
-          mac
-          covered={false}
-          defaultModel="Opus 5.5 · high"
-          now={HOME_NOW}
-          recent={[
-            { path: "/Users/snuffish/Projects/kladler", name: "kladler", lastUsed: HOME_NOW - 86_400_000, sessions: 1 },
-            { path: "/Users/snuffish/dotfiles", name: "dotfiles", lastUsed: HOME_NOW - 7 * 86_400_000, sessions: 1 },
-          ]}
-          pickFolder={async () => null}
-          onStart={async () => undefined}
-          onRunPlan={async () => undefined}
-          onResume={() => undefined}
-          pathOf={() => ""}
-        />
+        <GalleryHome />
       </div>
       <h2 className="gallery-caps">SESSION MENU</h2>
       <div className="gallery-session-menu">
@@ -1282,10 +1270,6 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
         <GalleryComposer start="! npm run lint" />
         <GalleryComposer start="" queued={[{ id: "q1", text: "Also keep the old route working" }]} />
         <GalleryComposer start="" stopped />
-      </div>
-      <h2 className="gallery-caps">NEW SESSION SHEET</h2>
-      <div className="gallery-row">
-        <GalleryNewSession />
       </div>
       <h2 className="gallery-caps">CLAUDE'S TURN</h2>
       <div className="gallery-chat">

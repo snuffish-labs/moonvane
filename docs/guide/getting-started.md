@@ -34,10 +34,11 @@ npm start
 `npm start` builds MoonVane and its workspace packages first, so the first start takes longer. The first time, MoonVane
 asks for a project folder. Press Cancel: this tutorial starts from home instead.
 
-![Home in Mocha: the message box with Choose folder, mode, model and Start, the folders from your Claude Code history, and the three setup checks at the foot of the sidebar](images/home.png#gh-dark-mode-only)
-![Home in Latte: the message box with Choose folder, mode, model and Start, the folders from your Claude Code history, and the three setup checks at the foot of the sidebar](images/home-latte.png#gh-light-mode-only)
+![Home in Mocha: "What's next in shop-web?" over a message box with the folder, mode, model and Send, and the three setup checks at the foot of the sidebar](images/home.png#gh-dark-mode-only)
+![Home in Latte: "What's next in shop-web?" over a message box with the folder, mode, model and Send, and the three setup checks at the foot of the sidebar](images/home-latte.png#gh-light-mode-only)
 
-You should see **What should Claude work on?** with a message box, and three setup checks at the foot of the sidebar.
+You should see a night sky with a message box, and three setup checks at the foot of the sidebar. The sky asks **What's
+next in** the folder you last used Claude Code in, or **What should Claude work on?** if you haven't used it before.
 Each check should show a tick:
 
 - **Claude Code found, signed in.** If it says "not found" or "not signed in", hover it for what to do.
@@ -47,17 +48,14 @@ Each check should show a tick:
 
 ## 3. Start a session
 
-1. Press **Choose folder…** (⌘O) and pick your test repository. A folder you worked in with Claude Code before is
-   also listed under home's message box: **Start here** on its row picks it.
+1. Press the folder in the message box (⌘O) and pick your test repository, or **Choose another folder…** if it isn't
+   listed. If you haven't used Claude Code before, the button says **Choose folder…** and ⌘O goes straight to the
+   system's folder picker.
 2. Type a small task that needs a command, for example: "Add a short CONTRIBUTING.md, then run the tests."
-3. Press **Start** (⌘↵).
+3. Press **Send** (↵).
 
 If the folder has its own hooks, MCP servers or project settings, MoonVane shows what trusting it would load first.
 Read it, then press **Trust and load** (⌘↵) or **User settings only**.
-
-A session started without a first message, as from the New session sheet, opens on a sky that asks what's next in the
-folder. Press one of the three starters to fill the message box, **Continue** to go on with the folder's last session, or
-**Review** to see the files you haven't committed. The last two show only when there is something to go on with.
 
 A row for the session appears under `WORKSPACES` in the sidebar, and its chat opens across the window.
 

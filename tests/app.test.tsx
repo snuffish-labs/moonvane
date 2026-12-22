@@ -33,6 +33,7 @@ afterEach(() => {
     for (const root of roots.splice(0)) root.unmount();
   });
   document.body.innerHTML = "";
+  localStorage.clear();
   vi.unstubAllGlobals();
 });
 
@@ -146,28 +147,56 @@ const two = [info("a"), info("b")];
 const refused = () => Promise.reject(new Error("main said no"));
 
 describe("starting a session", () => {
-  it("shows it and sends its first message once it runs, from the New session sheet", async () => {
+  const newSession = () => screen.findByRole("region", { name: "New session" });
+  const title = async () => (await within(await newSession()).findByRole("heading", { level: 2 })).textContent;
+
+  it("shows it and sends its first message once it runs, from home", async () => {
     const start = vi.fn(async () => "c");
-    const past = [
-      {
-        ...{ sessionId: "0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a21", title: "Old", cwd: "/work/shop", lastModified: 1 },
-        ...{ gitBranch: null, screens: 0, decisions: 0, repository: "/work/shop" },
-      },
-    ];
-    const w = await open({ sessions: two, past }, { start });
+    const w = await open({ sessions: two }, { start });
     await press("n", { ctrlKey: true });
-    const sheet = await screen.findByRole("dialog", { name: "New session" });
-    const message = within(sheet).getByPlaceholderText(/What should Claude work on/);
+    // The folder of the session that was in front.
+    expect(await title()).toBe("What’s next in a?");
+    const message = within(await newSession()).getByRole("textbox");
+    expect(document.activeElement).toBe(message);
     fireEvent.change(message, { target: { value: "Fix the login" } });
-    await click(/^Start/, sheet);
-    expect(start).toHaveBeenCalledWith("/work/shop", undefined, undefined);
-    expect(screen.queryByRole("dialog", { name: "New session" })).toBeNull();
+    expect(start).not.toHaveBeenCalled();
+    await act(async () => void fireEvent.keyDown(message, { key: "Enter" }));
+    expect(start).toHaveBeenCalledWith("/work/a", undefined, undefined);
 
     await w.list([...two, info("c", { state: "starting" })]);
     expect(front()).toBe("Session c");
     expect(w.heard).toEqual([]);
     await w.list([...two, info("c")]);
     await waitFor(() => expect(w.heard).toContainEqual(["c", { type: "send", text: "Fix the login" }]));
+    // The next one starts blank.
+    await press("n", { ctrlKey: true });
+    expect(within(await newSession()).getByRole<HTMLTextAreaElement>("textbox").value).toBe("");
+  });
+
+  it("keeps what is written on home while another session is looked at, and moves it to a dropped folder", async () => {
+    const start = vi.fn(async () => "c");
+    await open({ sessions: two }, { start, pathOf: () => "/work/shop" });
+    await press("N", { ctrlKey: true, shiftKey: true });
+    fireEvent.change(within(await newSession()).getByRole("textbox"), { target: { value: "Fix the login" } });
+    await act(async () => void fireEvent.click(row("Session b")));
+    expect(screen.queryByRole("region", { name: "New session" })).toBeNull();
+    const dropped = { dataTransfer: { types: ["Files"], files: [new File([], "shop")] } };
+    await act(async () => void fireEvent.drop(sidebar(), dropped));
+    expect(await title()).toBe("What’s next in shop?");
+    expect(within(await newSession()).getByRole<HTMLTextAreaElement>("textbox").value).toBe("Fix the login");
+    expect(start).not.toHaveBeenCalled();
+  });
+
+  it("reviews uncommitted files from home in a session of its own", async () => {
+    const start = vi.fn(async () => "c");
+    const folder = { branch: "main", uncommitted: 1, files: ["a.ts"], earlier: 0, last: null };
+    const w = await open({ sessions: two, folder }, { start });
+    await press("n", { ctrlKey: true });
+    await act(async () => void fireEvent.click(await screen.findByRole("button", { name: /^Review the files/ })));
+    await w.list([...two, info("c")]);
+    expect(front()).toBe("Session c");
+    const crumb = screen.getByRole("navigation", { name: "Where you are" });
+    expect(crumb.textContent).toMatch(/\/Review$/);
   });
 
   it("says in the status bar when it stops before its first message was sent", async () => {
@@ -252,7 +281,8 @@ describe("a row's menu", () => {
     await pickFromRow("Session b", "Mark done");
     expect(markDone).toHaveBeenCalledWith("b", true);
     await pickFromRow("Session b", "New session in this folder");
-    expect(start).toHaveBeenCalledWith("/work/b");
+    expect(await screen.findByRole("heading", { name: "What’s next in b?" })).toBeTruthy();
+    expect(start).not.toHaveBeenCalled();
     await pickFromRow("Session b", "Archive");
     expect(archive).toHaveBeenCalledWith("b");
     await says("Archived Session b. History (CtrlY) can reopen it.");
@@ -325,9 +355,7 @@ describe("a row's menu", () => {
   });
 
   it("says in the status bar what main refused", async () => {
-    await open({ sessions: two }, { start: refused, plan: { run: refused } });
-    await pickFromRow("Session b", "New session in this folder");
-    await says("Couldn't start a session in /work/b: main said no");
+    await open({ sessions: two }, { plan: { run: refused } });
     await pickFromRow("Session b", "Run as phases");
     await says("Couldn't run the plan: main said no");
   });

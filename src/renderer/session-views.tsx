@@ -1,11 +1,11 @@
-import type { UsageInfo } from "@moonvane/core/protocol";
+import type { ImageInput, UsageInfo } from "@moonvane/core/protocol";
 import type { PhaseDone } from "../phase-checks.js";
 import type { SessionInfo } from "../sessions.js";
 import { bridge } from "./bridge.js";
 import type { EmptyActions } from "./chat/EmptySession.js";
 import type { LiveSurfaceEntry } from "./palette/items.js";
 import type { ReviewAsk } from "./review/ReviewView.js";
-import { createSession, type SessionClient } from "./session/session-client.js";
+import { bashCommand, createSession, type SessionClient } from "./session/session-client.js";
 import type { SessionSettings, SessionViewHandle, SettingMsg } from "./session/types.js";
 import { nameOf, rowStatus, type SessionStatus } from "./window/sessions.js";
 
@@ -15,6 +15,16 @@ interface ViewBundle {
   mountSessionView: typeof import("./session/mount-session-view.js").mountSessionView;
   ChatColumn: typeof import("./chat/ChatColumn.js").ChatColumn;
   Starting: typeof import("./window/Starting.js").Starting;
+}
+
+type First = { text: string; images: ImageInput[] };
+
+/** Sends a session's first message, or runs it when it is a `!` line; `behind` another, it waits for that one's turn. */
+function sendFirstTo(session: Session, { text, images }: First, behind: boolean): void {
+  const command = images.length === 0 ? bashCommand(text) : null;
+  if (command !== null) session.send({ type: "bash", command });
+  else if (behind) session.sendChat(text, images, true);
+  else session.send({ type: "send", text, ...(images.length > 0 ? { images } : {}) });
 }
 
 /** What the sidebar shows of one session, and since when its status reads as it does. */
@@ -128,7 +138,7 @@ export class SessionViews {
   private bundle: ViewBundle | null = null;
   private loading = false;
   /** First messages for started sessions this list doesn't show running yet (`sendFirst`). */
-  private firsts: { id: string; text: string; sent: () => void; failed: (err: Error) => void }[] = [];
+  private firsts: (First & { id: string; sent: () => void; failed: (err: Error) => void })[] = [];
   /** Sessions that left the list. Main never reuses an id, so a first message for one of them can only fail. */
   private archived = new Set<string>();
 
@@ -251,9 +261,9 @@ export class SessionViews {
    * window before the list that shows the session running, so the message waits for that list; it fails if the list
    * shows the session stopped or archived first.
    */
-  sendFirst(id: string, text: string): Promise<void> {
+  sendFirst(id: string, text: string, images: ImageInput[] = []): Promise<void> {
     return new Promise((sent, failed) => {
-      this.firsts.push({ id, text, sent, failed });
+      this.firsts.push({ id, text, images, sent, failed });
       this.sendFirsts();
     });
   }
@@ -272,8 +282,7 @@ export class SessionViews {
       if (this.archived.has(first.id)) first.failed(new Error("The session was archived"));
       else if (view?.snap.info.state === "stopped") first.failed(new Error("The session isn't running"));
       else if (view?.snap.info.state === "running") {
-        if (begun.has(first.id)) view.session.sendChat(first.text, [], true);
-        else view.session.send({ type: "send", text: first.text });
+        sendFirstTo(view.session, first, begun.has(first.id));
         begun.add(first.id);
         first.sent();
       } else return true;

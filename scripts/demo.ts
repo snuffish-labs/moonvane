@@ -255,21 +255,22 @@ async function play(page: Page): Promise<Frame[]> {
     await agui([{ type: "TEXT_MESSAGE_END", messageId: id }]);
   };
 
-  const box = page.getByRole("textbox", { name: "What should Claude work on?" });
+  const box = page.getByRole("textbox", { name: "Message Claude" });
   await box.waitFor();
   await shot(800);
   await page.keyboard.press("Meta+o");
   await page
-    .getByRole("button", { name: /shop-web/ })
+    .getByRole("menuitem", { name: /shop-web/ })
     .first()
     .waitFor();
   await shot(400);
+  await page.keyboard.press("1");
   await box.focus();
   for (let i = 2; i < TASK.length + 2; i += 2) {
     await box.fill(TASK.slice(0, i));
     await shot(i < TASK.length ? 80 : 800);
   }
-  await page.keyboard.press("Meta+Enter");
+  await page.keyboard.press("Enter");
   await page.waitForFunction(`demo.connected("1")`);
   await say(hello([{ id: "u1", role: "user", parts: [{ type: "text", content: TASK }] }]));
   await agui([{ type: "RUN_STARTED", runId: "demo", threadId: "demo" }]);

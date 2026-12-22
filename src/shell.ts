@@ -97,8 +97,8 @@ const START_FLAGS = ["--fork", "--brief", "--continue", "--force"];
 const TAKES_VALUE = new Set(["--fork", "--brief", "--permission-mode", "--model"]);
 
 /**
- * vc's arguments for one session: the launch's own (after `--`), with the session's permission mode and model from the
- * New session sheet in place of the launch's (step 5), and on a restart `--resume` with the Claude Code session it last
+ * vc's arguments for one session: the launch's own (after `--`), with the session's permission mode and model from
+ * home in place of the launch's (step 5), and on a restart `--resume` with the Claude Code session it last
  * ran in place of the flags that start it from somewhere (plan 7b), or History's `--fork` from a past one.
  * `--read-only` goes with every start of a session that may only read (decision 0050), which never starts where the
  * launch does.

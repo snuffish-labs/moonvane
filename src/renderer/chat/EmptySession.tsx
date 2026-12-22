@@ -27,11 +27,15 @@ const errorText = (err: unknown) => (err instanceof Error ? err.message : String
 
 /**
  * The session's folder, read once `ready`, and again when the view is shown again or the window gets the focus back:
- * the user may have committed or gone on with a session meanwhile. What was read stays until the new read is in.
+ * the user may have committed or gone on with a session meanwhile. What was read stays until the new read is in, but
+ * never for another folder, which has a `read` of its own.
  */
 export function useSessionFolder(read: EmptyActions["read"], ready: boolean, visible: boolean) {
-  const [state, setState] = useState<SessionFolder | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [result, setResult] = useState<{
+    read: EmptyActions["read"];
+    state: SessionFolder | null;
+    error: string | null;
+  }>({ read, state: null, error: null });
   const newest = useRef(0);
   const refresh = useCallback(() => {
     newest.current += 1;
@@ -39,10 +43,11 @@ export function useSessionFolder(read: EmptyActions["read"], ready: boolean, vis
     read().then(
       (folder) => {
         if (mine !== newest.current) return;
-        setState(folder);
-        setError(null);
+        setResult({ read, state: folder, error: null });
       },
-      (err: unknown) => mine === newest.current && setError(errorText(err)),
+      (err: unknown) =>
+        mine === newest.current &&
+        setResult((was) => ({ read, state: was.read === read ? was.state : null, error: errorText(err) })),
     );
   }, [read]);
   useEffect(() => {
@@ -57,7 +62,7 @@ export function useSessionFolder(read: EmptyActions["read"], ready: boolean, vis
     wasVisible.current = visible;
     if (back && ready) refresh();
   }, [visible, ready, refresh]);
-  return { state, error };
+  return result.read === read ? result : { state: null, error: null };
 }
 
 type Star = readonly [x: number, y: number, r: number];
@@ -140,8 +145,11 @@ function Sky({ earlier, draft, loaded }: { earlier: number; draft: string; loade
   );
 }
 
-/** Over the message box: the Crescent Vane as the moon, a star for each earlier session, and the question. */
-export function EmptySky(props: { cwd: string; folder: SessionFolder | null; draft: string; loaded: boolean }) {
+/**
+ * Over the message box: the Crescent Vane as the moon, a star for each earlier session, and the question. Home has no
+ * `cwd` until a folder is picked.
+ */
+export function EmptySky(props: { cwd: string | null; folder: SessionFolder | null; draft: string; loaded: boolean }) {
   const { cwd, folder } = props;
   return (
     <div className="kd-sky">
@@ -154,10 +162,16 @@ export function EmptySky(props: { cwd: string; folder: SessionFolder | null; dra
         </div>
       )}
       <h2 className="kd-sky-question">
-        What’s next in <span>{folderName(cwd)}?</span>
+        {cwd === null ? (
+          "What should Claude work on?"
+        ) : (
+          <>
+            What’s next in <span>{folderName(cwd)}?</span>
+          </>
+        )}
       </h2>
       <p className="kd-sky-path">
-        {shortPath(cwd)}
+        {cwd === null ? "Choose a folder and describe a task." : shortPath(cwd)}
         {folder?.branch && ` on ${folder.branch}`}
       </p>
     </div>

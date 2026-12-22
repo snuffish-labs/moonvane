@@ -6,9 +6,8 @@ import { copyShots } from "../scripts/docs-screenshots.ts";
 
 /** Each guide picture and the shot under dist/screenshots it is copied from, less its mode. */
 const PICTURES = [
-  ["home", "compare/build/First"],
+  ["home", "compare/build/New-session"],
   ["needs-you", "compare/build/C-queue"],
-  ["new-session", "compare/build/C-new"],
   ["chat", "compare/build/CT-open"],
   ["review", "compare/build/V-Review"],
   ["pr-inbox", "compare/build/V-PRs"],
@@ -53,7 +52,7 @@ describe("copyShots", () => {
 
   it("fails and writes nothing when the visual tests took a shot short", () => {
     const to = join(mkdtempSync(join(tmpdir(), "guide-")), "images");
-    expect(() => copyShots(shots(SHOTS.slice(1)), to)).toThrow("took no compare/build/First-mocha.png");
+    expect(() => copyShots(shots(SHOTS.slice(1)), to)).toThrow("took no compare/build/New-session-mocha.png");
     expect(existsSync(to)).toBe(false);
   });
 });

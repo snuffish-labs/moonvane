@@ -11,8 +11,8 @@ import { Button } from "../../ui/components/Button.js";
 import { Kbd } from "../../ui/components/Kbd.js";
 import { Spark } from "../../ui/components/Spark.js";
 import { elapsed } from "../chat/turn.js";
+import { MODELS, MODES } from "../home/choices.js";
 import { modKey } from "../keys.js";
-import { MODELS, MODES } from "../new-session/NewSessionSheet.js";
 import { ageOf } from "../window/sessions.js";
 
 const errorText = (err: unknown) => (err instanceof Error ? err.message : String(err));
@@ -89,7 +89,7 @@ function tokensAbout(d: Draft): string {
 /** The file from the repository's root, as the board writes it: `docs/handoffs/checkout-rewrite/1-to-2.md`. */
 const inRepo = (file: string) => /docs[\\/]handoffs[\\/].*$/.exec(file)?.[0].replaceAll("\\", "/") ?? file;
 
-/** The next session's model and mode, as the New session sheet offers them; null keeps the user's own. */
+/** The next session's model and mode, as home offers them; null keeps the user's own. */
 type Next = { model: string | null; mode: PermissionMode | null };
 
 /** Next session (board 2): the model and mode it starts with, in the folder this session ran in. */
@@ -225,7 +225,7 @@ function Foot(props: {
 /**
  * Mounted while open. `pending` is the handoff main is writing; `retry` asks for it again after a failure. Cancel (Esc)
  * keeps the file as Claude wrote it; Save only (⌘S) writes the edits over it and closes; Start (⌘↵) saves them, starts
- * the next session from the file and hands `onStarted` its id and first message, as the New session sheet does.
+ * the next session from the file and hands `onStarted` its id and first message, as home does.
  * `readOnly` shows a handoff a session started from, opened from its banner: the sections to read, and Close.
  */
 export function HandoffSheet(props: {

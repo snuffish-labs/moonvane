@@ -116,9 +116,9 @@ interface WindowProps {
   onSelect: (id: string) => void;
   /** ⌘J: the next card that waits. */
   onNext: () => void;
-  /** ⌘N: the New session sheet. */
+  /** ⌘N: home, where a session starts. */
   onNew: () => void;
-  /** A folder dropped on the sidebar's "No sessions yet": a session starts there. */
+  /** A folder dropped on the sidebar's "No sessions yet": home opens on it. */
   onDropFolder: (folder: File) => void;
   /** `?`: the shortcuts sheet. */
   onShortcuts: () => void;
@@ -658,6 +658,20 @@ function Breadcrumb(props: {
   );
 }
 
+/** The sidebar's New session, marked while home shows. */
+function NewSessionEntry({ shown, mac, onNew }: { shown: boolean; mac: boolean; onNew: () => void }) {
+  return (
+    <button type="button" className="kd-sidebar-entry" aria-current={shown || undefined} onClick={onNew}>
+      {/* The same 14px box as Needs you's ring, so the two names line up. */}
+      <svg width={14} height={14} viewBox="0 0 14 14" aria-hidden="true" className="kd-sidebar-plus">
+        <path d="M7 2v10M2 7h10" />
+      </svg>
+      <span className="kd-sidebar-entry-name">New session</span>
+      <Kbd keys={modKey(mac, "N")} />
+    </button>
+  );
+}
+
 /**
  * MoonVane's window (plan step 2b, layout concept Queue; board App flows queue and session): the title bar with
  * the breadcrumb, the ⌘K search, the waiting pill and the light or dark switch; the 240px sidebar of sessions with
@@ -857,14 +871,7 @@ export function Window(props: WindowProps) {
           <span className="kd-sidebar-count">{waiting}</span>
           <Kbd keys={modKey(mac, "0")} />
         </button>
-        <button type="button" className="kd-sidebar-entry" onClick={onNew}>
-          {/* The same 14px box as Needs you's ring, so the two names line up. */}
-          <svg width={14} height={14} viewBox="0 0 14 14" aria-hidden="true" className="kd-sidebar-plus">
-            <path d="M7 2v10M2 7h10" />
-          </svg>
-          <span className="kd-sidebar-entry-name">New session</span>
-          <Kbd keys={modKey(mac, "N")} />
-        </button>
+        <NewSessionEntry shown={selected === null} mac={mac} onNew={onNew} />
         <button
           type="button"
           className="kd-sidebar-entry"

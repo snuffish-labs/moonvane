@@ -88,7 +88,7 @@ const decisions: PastDecision[] = [
 
 /** Each view, opened from the home screen with its keys, and what shows once it is open. */
 const VIEWS: { name: string; keys: string[]; open: (page: Page) => Promise<void> }[] = [
-  { name: "home", keys: [], open: (p) => p.getByText("What should Claude work on?").waitFor() },
+  { name: "home", keys: [], open: (p) => p.locator(".kd-home h2").waitFor() },
   { name: "needs-you", keys: ["Meta+0"], open: (p) => p.getByRole("heading", { name: "Needs you" }).waitFor() },
   {
     name: "pull-requests",
@@ -1303,8 +1303,8 @@ describe("a review session", () => {
   }, 30_000);
 });
 
-describe("home's folder list", () => {
-  it("keeps each folder on one line, as wide as the composer, with the full path on hover", async () => {
+describe("home's folder menu", () => {
+  it("keeps each folder on one line in a narrow window, with the full path on hover", async () => {
     const clone =
       "/Users/me/Library/Application Support/MoonVane/pull-clones/grutbildning/2c3e59ac-af1b-44a8-9e78-5715c2df44a6-pr-19574";
     const folders: PastSession[] = [
@@ -1320,39 +1320,33 @@ describe("home's folder list", () => {
       },
       ...past,
     ];
-    const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    const page = await browser.newPage({ viewport: { width: 720, height: 600 } });
     const data: BridgeData = { past: folders, sessions: [], waiting: [], inbox: { state: "signed-out" }, diffs: [] };
     await page.addInitScript(installBridge, data);
     await page.goto(url);
-    const list = page.getByRole("region", { name: "Folders from your Claude Code history" });
-    const rows = list.getByRole("button", { name: /Start here/ });
+    await windowReady(page);
+    await page.keyboard.press("Control+o");
+    const menu = page.getByRole("menu", { name: "Folder" });
+    const rows = menu.getByRole("menuitem");
     await rows.first().waitFor();
-    const line = await rows.nth(1).evaluate((row) => row.getBoundingClientRect().height);
+    const box = (el: Element) => {
+      const { left, right, height } = el.getBoundingClientRect();
+      return { left, right, height };
+    };
+    const inside = await menu.evaluate(box);
+    expect(inside.left).toBeGreaterThanOrEqual(0);
+    expect(inside.right).toBeLessThanOrEqual(720);
+    const { height: line } = await rows.nth(1).evaluate(box);
     for (const row of await rows.all()) {
       // A row is as tall as one line, and nothing in it spills over its edges or into the next row.
-      expect(await row.evaluate((r) => r.getBoundingClientRect().height)).toBe(line);
-      const spills = await row.evaluate(
-        (r) =>
-          [...r.querySelectorAll("span")].filter((s) => {
-            const box = s.getBoundingClientRect();
-            const edge = r.getBoundingClientRect();
-            return box.height > edge.height || box.left < edge.left || box.right > edge.right;
-          }).length,
-      );
-      expect(spills).toBe(0);
+      const edge = await row.evaluate(box);
+      expect(edge.height).toBe(line);
+      for (const part of await row.locator("span, kbd").all()) {
+        const at = await part.evaluate(box);
+        expect([at.height <= line, at.left >= edge.left, at.right <= edge.right]).toEqual([true, true, true]);
+      }
     }
     expect(await rows.first().getAttribute("title")).toBe(clone);
-    const start = await rows
-      .first()
-      .getByText("Start here")
-      .evaluate((s) => s.getBoundingClientRect().height);
-    expect(start).toBeLessThan(line);
-    const edges = (el: Element) => [el.getBoundingClientRect().left, el.getBoundingClientRect().right];
-    const composer = await page
-      .getByRole("textbox", { name: "What should Claude work on?" })
-      .locator("..")
-      .evaluate(edges);
-    expect(await list.evaluate(edges)).toEqual(composer);
     await page.close();
   }, 30_000);
 });
