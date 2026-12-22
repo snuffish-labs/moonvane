@@ -8,8 +8,9 @@ import type { SprintLook } from "../../../shared/settings.js";
 import { Button } from "../../../ui/components/Button.js";
 import { EmptyState } from "../../../ui/components/EmptyState.js";
 import { Kbd } from "../../../ui/components/Kbd.js";
-import { Chevron, type Column, GroupedList, ListFold, ListFolds, ListGroup, ListRow } from "../../list/ListGroup.js";
+import { type Column, GroupedList, ListFold, ListFolds, ListGroup, ListRow } from "../../list/ListGroup.js";
 import type { Place } from "../place.js";
+import { RowToggle } from "../RowToggle.js";
 import { StateRing } from "../StateRing.js";
 import { TypeIcon } from "../TypeIcon.js";
 import { ItemMark, useStartKey } from "../with-claude.js";
@@ -186,14 +187,7 @@ function Items(props: At & { sprint: Sprint; items: SprintItem[]; outlook: Outlo
       icon={
         <span className="kd-sprint-mark">
           {i.tasks.length > 0 && (
-            <button
-              type="button"
-              tabIndex={-1}
-              aria-label={`${open.has(i.id) ? "Close" : "Open"} ${i.title} here`}
-              onClick={() => toggle(i.id, !open.has(i.id))}
-            >
-              <Chevron open={open.has(i.id)} />
-            </button>
+            <RowToggle title={i.title} open={open.has(i.id)} onToggle={(to) => toggle(i.id, to)} />
           )}
           <ItemMark item={{ organization, id: i.id }}>
             <TypeIcon type={i.type} />

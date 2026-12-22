@@ -76,6 +76,12 @@ const read = (
 
 const never = () => new Promise<never>(() => {});
 
+type Keeping = ComponentProps<typeof DevOpsView>["keeping"];
+const onKept: Keeping["onKept"] = (fn) => {
+  fn({});
+  return () => {};
+};
+
 /** What the other tabs show and ask for; nothing answers. */
 const OTHERS = {
   discussions: { state: "syncing" } as Discussions,
@@ -93,6 +99,7 @@ const OTHERS = {
   onWords: () => {},
   claude: { sessions: [], onStart: () => {}, onSession: () => {} },
   onStandUp: never,
+  keeping: { onKept, keep: never },
   builds: [],
   onFix: () => {},
   onError: () => {},
@@ -184,8 +191,10 @@ it("groups your items by what their state means, by its own name, with its type 
 });
 
 it("says so when there is nothing to start", () => {
-  expect(headline(groupWork([item(1, 1, { category: "resolved" })], NOW, [], []))).toBe("Nothing to start right now");
-  expect(headline(groupWork([item(1, 1, { category: "proposed" })], NOW, [], []))).toBe(
+  expect(headline(groupWork([item(1, 1, { category: "resolved" })], NOW, [], [], {}))).toBe(
+    "Nothing to start right now",
+  );
+  expect(headline(groupWork([item(1, 1, { category: "proposed" })], NOW, [], [], {}))).toBe(
     "Nothing in progress, 1 to start next",
   );
 });
@@ -478,6 +487,8 @@ it("keeps the focus on a row that moves to another group as its session starts",
     <Claude value={{ sessions, onStart: vi.fn(), onSession: vi.fn() }}>
       <MyWork
         builds={[]}
+        kept={{}}
+        onKeep={vi.fn()}
         unfolded={null}
         onUnfold={vi.fn()}
         onFix={vi.fn()}
@@ -495,6 +506,73 @@ it("keeps the focus on a row that moves to another group as its session starts",
   screen.getByRole("button", { name: "Item 2" }).focus();
   rerender(view([session("a")]));
   expect(document.activeElement).toBe(screen.getByRole("button", { name: "Item 2" }));
+});
+
+it("waits for what you kept, so the first row is the one picked", () => {
+  let push: Parameters<Keeping["onKept"]>[0] = () => {};
+  const keeping: Keeping = {
+    onKept: (fn) => {
+      push = fn;
+      return () => {};
+    },
+    keep: never,
+  };
+  const [kept, next] = [item(4, 47), item(1, 1, { category: "proposed" })];
+  render(
+    <View
+      {...OTHERS}
+      items={ITEMS}
+      now={NOW}
+      keeping={keeping}
+      onReadNow={vi.fn()}
+      onSignIn={vi.fn()}
+      work={read([next, kept])}
+    />,
+  );
+  act(() => push({ "shop/4": kept.changed }));
+  expect(screen.getByRole("button", { name: "Item 4" }).tabIndex).toBe(0);
+});
+
+it("asks whether an old item is still yours, and keeps it until it changes", async () => {
+  let push: Parameters<Keeping["onKept"]>[0] = () => {};
+  const keep = vi.fn(async () => {});
+  const onKept = (fn: typeof push) => {
+    push = fn;
+    return () => {};
+  };
+  const keeping = { onKept, keep };
+  const onError = vi.fn();
+  const props = { ...OTHERS, items: ITEMS, now: NOW, keeping, onError, onReadNow: vi.fn(), onSignIn: vi.fn() };
+  const old = item(4, 47);
+  const { rerender } = render(<View {...props} work={read([item(1, 1), old])} />);
+  act(() => push({}));
+  const row = () => screen.getByRole("button", { name: "Item 4" });
+  act(() => row().focus());
+  expect(screen.getByText("open, close here")).toBeTruthy();
+  // Y answers only what the open row asks.
+  fireEvent.keyDown(row(), { key: "y" });
+  expect(keep).not.toHaveBeenCalled();
+  fireEvent.keyDown(row(), { key: "l" });
+  expect(row().getAttribute("aria-expanded")).toBe("true");
+  expect(screen.getByText(/^Is this still yours to do\? Nothing has happened since \d+ \w+( \d+)?\.$/)).toBeTruthy();
+  fireEvent.keyDown(row(), { key: "h" });
+  expect(screen.queryByRole("button", { name: /^Keep it/ })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Open Item 4 here" }));
+  fireEvent.keyDown(row(), { key: "y" });
+  expect(keep).toHaveBeenCalledExactlyOnceWith({ organization: "shop", id: 4, changed: old.changed });
+  act(() => push({ "shop/4": old.changed }));
+  expect(screen.getByRole("heading", { name: "In progress, 2" })).toBeTruthy();
+  expect(screen.queryByRole("heading", { name: /^Untouched/ })).toBeNull();
+  expect(document.activeElement).toBe(row());
+  expect(screen.queryByText("open, close here")).toBeNull();
+  // It changed, and then stood for over a month again.
+  rerender(<View {...props} work={read([item(1, 1), item(4, 40)])} />);
+  expect(screen.getByRole("heading", { name: "Untouched for over a month, 1" })).toBeTruthy();
+
+  keep.mockRejectedValueOnce(new Error("the disk is full"));
+  fireEvent.keyDown(row(), { key: "l" });
+  fireEvent.click(screen.getByRole("button", { name: /^Keep it/ }));
+  await vi.waitFor(() => expect(onError).toHaveBeenCalledWith("Couldn't keep #4: the disk is full"));
 });
 
 it("writes your stand-up on U, and copies it as you edited it", async () => {

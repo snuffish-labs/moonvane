@@ -6,9 +6,10 @@ import { CircleX } from "lucide-react";
 import type { KeyboardEvent } from "react";
 import { Button } from "../../ui/components/Button.js";
 import { Kbd } from "../../ui/components/Kbd.js";
-import { Chevron, type Column, ListRow } from "../list/ListGroup.js";
+import { type Column, ListRow } from "../list/ListGroup.js";
 import { BuildLog, fixable, logUrl, whyOf } from "../needs-you/Build.js";
 import type { Failed } from "./groups.js";
+import { RowToggle } from "./RowToggle.js";
 import { asksFor } from "./sprint/keys.js";
 import { TypeIcon } from "./TypeIcon.js";
 import { ageSince } from "./when.js";
@@ -95,14 +96,7 @@ export function FailedRow(
     <ListRow
       icon={
         <span className="kd-sprint-mark">
-          <button
-            type="button"
-            tabIndex={-1}
-            aria-label={`${open ? "Close" : "Open"} ${title} here`}
-            onClick={() => onToggle(!open)}
-          >
-            <Chevron open={open} />
-          </button>
+          <RowToggle title={title} open={open} onToggle={onToggle} />
           {item ? <TypeIcon type={item.type} /> : <CircleX size={14} aria-hidden="true" />}
         </span>
       }

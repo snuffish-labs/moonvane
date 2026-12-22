@@ -176,6 +176,16 @@
   align-self: center;
   color: var(--error);
 }
+.kd-work-old {
+  display: flex;
+  grid-column: 2 / -1;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.kd-work-old > p {
+  margin: 0;
+  color: var(--fg-2);
+}
 .kd-work-ways {
   display: flex;
   flex-wrap: wrap;

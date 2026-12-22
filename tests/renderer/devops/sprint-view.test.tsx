@@ -170,6 +170,7 @@ async function show(...answers: (SprintRead | Error)[]) {
       onSetAside={() => {}}
       now={NOW}
       onStandUp={vi.fn()}
+      keeping={{ onKept: () => () => {}, keep: vi.fn() }}
       builds={[]}
       onFix={vi.fn()}
       items={items}

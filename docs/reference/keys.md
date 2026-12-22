@@ -183,7 +183,8 @@ walkthrough, the chapters), ending with `?`, which opens this list.
 | H | Show or hide a work item's history, on its page |
 | U | Write your stand-up, in My work |
 | O | Open the log of the failed build, in My work |
-| L / H | Show an item's tasks or failed build under it, or close it, in Sprint and My work |
+| L / H | Open an item in place, or close it, in Sprint and My work |
+| Y | Keep the open item that nobody has touched for over a month, in My work |
 | B | Show the sprint as a board, or as items, in Sprint |
 | H / L | Go to the column on the left or right, on the board |
 | [ / ] | Go to the sprint before or after, in Sprint |

@@ -484,6 +484,9 @@ describe("serveSprint IPC handlers", () => {
     expect(await handlers.get("sprint:team")?.()).toEqual(team);
     await handlers.get("sprint:look")?.("shop/t1", { group: "type" });
     expect(settings.set).toHaveBeenLastCalledWith("sprintLook", { team: "shop/t1", look: { group: "type" } });
+    const kept = { organization: "shop", id: 7, changed: "2026-10-01" };
+    await handlers.get("work:keep")?.(kept);
+    expect(settings.set).toHaveBeenLastCalledWith("keepItem", kept);
     expect(await handlers.get("sprint:read")?.("s50")).toEqual({ team, sprints: [], sprint: null });
     expect(devOps.sprint).toHaveBeenCalledWith(team, "s50");
     await handlers.get("sprint:known")?.();

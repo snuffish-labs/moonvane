@@ -309,6 +309,8 @@ export function serveSprint(deps: {
   handle("sprint:follow", (team) => settings.set("team", team));
   handle("sprint:looks", () => settings.current.sprintLooks);
   handle("sprint:look", (team, look) => settings.set("sprintLook", { team, look }));
+  handle("work:kept", () => settings.current.keptItems);
+  handle("work:keep", (item) => settings.set("keepItem", item));
 }
 
 export interface ServeClaudeAccountDeps<HandleEvent> {

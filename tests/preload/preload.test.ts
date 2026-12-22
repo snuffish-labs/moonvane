@@ -442,6 +442,9 @@ describe("preload pullKey unpacking", () => {
     });
     void env.bridge.work.standUp();
     expect(env.invokeCalls.at(-1)).toEqual({ channel: "work:stand-up", args: [] });
+    const old = { organization: "shop", id: 7, changed: "2026-10-01" };
+    void env.bridge.work.keep(old);
+    expect(env.invokeCalls.at(-1)).toEqual({ channel: "work:keep", args: [old] });
     void env.bridge.search.find({ words: "refund", order: "created", done: false });
     expect(env.invokeCalls.at(-1)).toEqual({
       channel: "search:find",

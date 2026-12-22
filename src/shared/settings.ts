@@ -148,6 +148,8 @@ export type Settings = {
   team: Team | null;
   /** How each team's sprints show (plan DO6), by "organization/team id"; a team without one shows as at first. */
   sprintLooks: Record<string, SprintLook>;
+  /** The old work items you said are still yours (plan DO21), by "organization/id", with when each had last changed. */
+  keptItems: Record<string, string>;
   /** Claude Code sessions archived in History (plan M2 H2): it hides them until restored; their transcripts stay. */
   archivedSessions: string[];
   /** Settings › Vim's Hint letters. */
@@ -201,6 +203,7 @@ export const DEFAULT_SETTINGS: Settings = {
   itemFolders: {},
   team: null,
   sprintLooks: {},
+  keptItems: {},
   systemJump: true,
   notifications: true,
   dockBadge: true,
@@ -251,6 +254,7 @@ export async function readSettings(file: string): Promise<Settings> {
     itemFolders = {},
     team = null,
     sprintLooks = {},
+    keptItems = {},
     usageWarning = DEFAULT_SETTINGS.usageWarning,
     undoWindow = DEFAULT_SETTINGS.undoWindow,
     phaseEnd = DEFAULT_SETTINGS.phaseEnd,
@@ -288,6 +292,7 @@ export async function readSettings(file: string): Promise<Settings> {
     itemFolders: itemFoldersOf(itemFolders, file),
     team: team === null ? null : teamOf(team),
     sprintLooks: sprintLooksOf(sprintLooks, file),
+    keptItems: keptItemsOf(keptItems, file),
     usageWarning: usageWarningOf(usageWarning),
     undoWindow: undoWindowOf(undoWindow),
     phaseEnd: phaseEndOf(phaseEnd),
@@ -326,16 +331,29 @@ export function changeOf(key: unknown, value: unknown, now: Settings): Partial<S
   }
   const numbered = numberOf(key, value);
   if (numbered) return numbered;
+  const devOps = devOpsOf(key, value, now);
+  if (devOps) return devOps;
+  if (key === "phaseEnd") return { phaseEnd: phaseEndOf(value) };
+  const removed = removalOf(key, value, now);
+  if (removed) return removed;
+  throw new Error(`There is no setting "${String(key)}"`);
+}
+
+/** What DevOps remembers: the team you follow, how its sprints show and the old items you kept; null for any other key. */
+function devOpsOf(key: unknown, value: unknown, now: Settings): Partial<Settings> | null {
   if (key === "team") return { team: teamOf(value) };
   if (key === "sprintLook") {
     const { team, look } = isObject(value) ? value : {};
     if (typeof team !== "string") throw new Error("How a sprint shows needs its team");
     return { sprintLooks: { ...now.sprintLooks, [team]: sprintLookOf(look) } };
   }
-  if (key === "phaseEnd") return { phaseEnd: phaseEndOf(value) };
-  const removed = removalOf(key, value, now);
-  if (removed) return removed;
-  throw new Error(`There is no setting "${String(key)}"`);
+  if (key === "keepItem") {
+    const { organization, id, changed } = isObject(value) ? value : {};
+    if (typeof organization !== "string" || !Number.isSafeInteger(id) || typeof changed !== "string")
+      throw new Error("Keeping a work item needs its organization, its number and when it last changed");
+    return { keptItems: { ...now.keptItems, [`${organization}/${id}`]: changed } };
+  }
+  return null;
 }
 
 /** Taking a trusted folder or an opted-out repository off its list, or null for any other key. */
@@ -486,6 +504,12 @@ function sprintLookOf(value: unknown): SprintLook {
 function sprintLooksOf(value: unknown, file: string): Record<string, SprintLook> {
   if (!isObject(value)) throw new Error(`${file}: "sprintLooks" is not a map of team to how its sprints show`);
   return Object.fromEntries(Object.entries(value).map(([team, look]) => [team, sprintLookOf(look)]));
+}
+
+function keptItemsOf(value: unknown, file: string): Record<string, string> {
+  if (!isObject(value) || !Object.values(value).every((v) => typeof v === "string"))
+    throw new Error(`${file}: "keptItems" is not a map of work item to when it last changed`);
+  return value as Record<string, string>;
 }
 
 function repoCheckoutsOf(value: unknown, file: string): Record<string, string> {
