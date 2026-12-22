@@ -216,14 +216,16 @@ The set `/ds-make` builds first. All sizes come from the scales above.
 - `--surface-raised`, 1px `--line-control` edge, `--radius-2`, inset `--space-3`, vertical gap `--space-3`.
 - Header row: mono `--text-xs` label in `--fg-2`, optional ring at its left.
 - No shadow, no coloured left border.
-- Approval and trust cards in the chat: waiting ring and the question as the label (`Approve Bash?`), the command or
+- Approval and trust cards in Needs you and the menu-bar panel (the chat frames the same content as
+  [what waits on you](#what-waits-on-you)): waiting ring and the question as the label (`Approve Bash?`), the command or
   folder in a mono `--text-sm` box on `--surface` (`--radius-1`, scrolls past `--output-h`), a `--text-sm` `--fg-2`
   note, then the answers right-aligned with the primary (Allow, Trust) last. Deny… swaps the row for a note field,
   Back and Deny.
 
 ### Question card
 
-A card for an `AskUserQuestion` or an approval.
+A card for an `AskUserQuestion` in Needs you and the menu-bar panel. In the chat the same question stands in the
+[band over the message box](#what-waits-on-you).
 
 - Header: 14px waiting ring, then `QUESTION · <session>` in mono `--text-xs` weight 600, `--waiting`.
 - Question text: `--text-lg` weight 600, `--fg`.
@@ -407,10 +409,11 @@ A card for an `AskUserQuestion` or an approval.
 - The sides follow the chat's own width, not the window's. In a chat 540px wide or less the user's side moves on top of Claude's, inset `--space-3` `--space-4`.
 - The user's side sticks to the top while a long answer scrolls, so how the turn goes and Stop stay in view. It is never taller than the chat (half of it when the chat is narrow): past that, their words scroll inside it.
 - The user's words show their first paragraph, at most 8 lines (2 in a narrow chat); an underlined `--text-base` weight 600 button under them opens the rest ("2 more paragraphs", or "Show all") and folds it again ("Show less").
-- The session's cards come after the newest turn, on Claude's side. The log follows new output only while the reader is within 48px of the bottom.
+- What waits on you isn't in the log but in [a band under it](#what-waits-on-you); Phase done comes after the newest turn, on Claude's side. The log follows new output only while the reader is within 48px of the bottom.
 - An empty chat offers starter chips as secondary buttons, on Claude's side.
 - The user's message has Rewind to here (secondary) and Copy (quiet, in `--fg`), `--space-2` apart, in a row under its words on hover or focus, always under a coarse pointer. Under a `! <cmd>` with output they lie over the top of the output instead, on `--pick-surface`. "Copied your message", or why it couldn't, stands under them.
 - While a turn runs, under the user's words behind a `--line-frame` rule: the 16px working Spark (the chat's one spinner), "Working" in `--text-base` weight 600, the time since the turn started, and Stop (secondary, `Esc`), which wraps under them where the side is narrow. On top of Claude's side, in `--text-xl` weight 600: what it is doing, in the command's own description where it has one ("Running the tests"), else "Running Bash", "Writing" or "Thinking".
+- While something waits on you, in the same place: a 16px waiting ring, "Waiting for you" in weight 600, and how long and what for under it ("5 min, to run a command", "2 min, with a question").
 - Once it is over, in the same place: a 16px ring (done, or idle for a stop; `✗` for an error), "Done in 14 min", "You stopped it" or "Ended with an error" in weight 600, and when under it (`10:19`, or `10:11, after 6 min`). The time says "yesterday" or the date when it wasn't today; a wait before Claude Code went on by itself doesn't count. Left out where the times aren't known.
 - A message sent while Claude works waits over the [message box](#message-box). Sent into the running turn, it joins the user's side of that turn.
 
@@ -449,6 +452,15 @@ A card for an `AskUserQuestion` or an approval.
   them all look alike. The words are checked where the read comes in (`firstReadOf`): an unknown prop or spot is
   dropped and the scene stays, an unknown scene word gives no picture. Nothing is shown as an error, since the picture
   is decorative.
+
+### What waits on you
+
+- A band across both sides of the chat, between the log and the message box, so it is in view wherever the log is scrolled: an approval, a question, folder trust, or hand off or compact. `--waiting-surface` with a 2px `--waiting` rule on top, inset as the message box. Nothing in it moves.
+- One at a time, oldest first. Its head: a 14px waiting ring, "Claude is waiting for you" (or "Claude has a question") in `--text-sm` weight 600, and at the right in mono `--text-xs` `--fg-2` how long it has waited, or the question's header (`Old receipts · 2 of 3`), then "2 more waiting".
+- Under it the question in `--text-lg` weight 600, the command or folder in a mono `--text-sm` box on `--surface-raised`, the note, then the answers: right-aligned with the primary last, a quiet one (Review this turn) or Remember at the left. Deny… swaps them for a note field, Back and Deny (`↵`).
+- A question's options and its Other field are on `--surface-raised`, two side by side, or one to a row in a chat 540px wide or less. The picked one's edge is `--primary`, two rules wide. They have no number chips: 1 to 9 pick in Needs you only.
+- At most 60% of the chat's height. Past that the band scrolls as one, and its answers stay at its bottom. The next card starts at its top, and for half a second takes no pointer click, so a double-click on Allow can't answer a card you haven't read.
+- While it shows, the message box is one line, with no hints; a stopped session, shell mode and waiting images keep the whole box.
 
 ### Message box
 

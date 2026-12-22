@@ -1,0 +1,102 @@
+/* The band over the message box (DESIGN.md "What waits on you"): what waits on you, wherever the log is scrolled. */
+.kd-band-slot {
+  flex: none;
+  max-height: 60%;
+  overflow-y: auto;
+}
+.kd-band {
+  padding: var(--space-4) var(--space-4) 0 var(--space-6);
+  border-top: calc(2 * var(--rule)) solid var(--waiting);
+  background: var(--waiting-surface);
+}
+.kd-band .kd-card {
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-0);
+  background: none;
+}
+.kd-band-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font: 600 var(--text-sm) / var(--leading-base) var(--font-ui);
+}
+.kd-band-meta {
+  margin-left: auto;
+  color: var(--fg-2);
+  font: 400 var(--text-xs) / var(--leading-xs) var(--font-mono);
+}
+.kd-band-title {
+  margin: 0;
+  font: 600 var(--text-lg) / var(--leading-lg) var(--font-ui);
+}
+/* The band scrolls as one, so what is long in it doesn't scroll on its own too. */
+.kd-band :is(.kd-card-detail, .kd-trust-list ul) {
+  max-height: none;
+}
+.kd-band .kd-card-detail {
+  padding: var(--space-2) var(--space-3);
+  background: var(--surface-raised);
+  line-height: var(--leading-base);
+}
+.kd-band .kd-deny-note {
+  background: var(--surface-raised);
+}
+.kd-band .kd-card :is(.kd-card-rule, .kd-trust-code) {
+  padding: 0;
+  background: none;
+}
+/* The answers stay in view under what scrolls. */
+.kd-band :is(.kd-card-actions, .kd-question-foot) {
+  position: sticky;
+  bottom: 0;
+  align-items: center;
+  /* Space over the buttons that covers what scrolls under them. */
+  margin-top: calc(-1 * var(--space-2));
+  padding: var(--space-2) 0 var(--space-4);
+  background: var(--waiting-surface);
+}
+.kd-band .kd-card-actions > :is([data-variant="quiet"], .kd-trust-remember) {
+  margin-right: auto;
+}
+.kd-band .kd-trust-list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 4fr);
+  column-gap: var(--space-3);
+}
+.kd-band .kd-trust-title {
+  font: 400 var(--text-base) / var(--leading-sm) var(--font-ui);
+}
+.kd-band .kd-question-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+/* Other takes the whole row when no option stands beside it. */
+.kd-band .kd-option-other:nth-child(odd) {
+  grid-column: 1 / -1;
+}
+.kd-band .kd-option,
+.kd-band .kd-option-other {
+  background: var(--surface-raised);
+}
+.kd-band .kd-option:has(input:checked) {
+  outline: var(--rule) solid var(--primary);
+}
+.kd-band .kd-option:has(input:focus-visible) {
+  outline: var(--focus-width) solid var(--focus);
+}
+
+/* A container query can't read a token, so its 540px is written out, as in turn.css. */
+@container kd-column (max-width: 540px) {
+  .kd-band {
+    padding: var(--space-3) var(--space-4) 0;
+  }
+  .kd-band :is(.kd-card-actions, .kd-question-foot) {
+    padding-bottom: var(--space-3);
+  }
+  .kd-band .kd-question-options,
+  .kd-band .kd-trust-list {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

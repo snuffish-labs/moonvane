@@ -27,6 +27,7 @@ function log(props: Partial<Parameters<typeof ChatLog>[0]> = {}) {
       busy={false}
       working={false}
       starters={[["Map this folder", "/vc:explain "]]}
+      waiting={null}
       cards={null}
       {...handlers}
       {...props}
@@ -91,6 +92,7 @@ describe("ChatLog", () => {
         busy={false}
         working={false}
         starters={[["Map this folder", "/vc:explain "]]}
+        waiting={null}
         cards={null}
         onStop={vi.fn()}
         onStarter={vi.fn()}
@@ -142,7 +144,7 @@ describe("ChatLog", () => {
 
   it("keeps what is typed in a card when a new turn starts", () => {
     const cards = <input aria-label="Other" />;
-    const props = { busy: false, working: false, starters: [], cards, onRewind: undefined };
+    const props = { busy: false, working: false, starters: [], waiting: null, cards, onRewind: undefined };
     const fns = { onStop: vi.fn(), onStarter: vi.fn() };
     const { rerender } = log({ ...props, messages: [you("u", "Go")] });
     fireEvent.change(screen.getByLabelText("Other"), { target: { value: "half" } });
@@ -218,6 +220,7 @@ describe("ChatLog", () => {
         busy
         working
         starters={[]}
+        waiting={null}
         cards={null}
         onStop={vi.fn()}
         onStarter={vi.fn()}
