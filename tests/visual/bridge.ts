@@ -4,6 +4,7 @@ import type {
   Definitions,
   Discussions,
   Inbox,
+  ItemHistory,
   NewComment,
   PullIteration,
   PullThread,
@@ -51,6 +52,8 @@ export type BridgeData = {
   sprintLooks?: Settings["sprintLooks"];
   /** Work items as their pages show them, by number. */
   items?: Record<number, WorkItemDetails>;
+  /** Who changed what in some of them. */
+  histories?: Record<number, ItemHistory>;
   /** What Claude found of the criteria of some of them, an hour or so ago. */
   checks?: Record<number, CriteriaCheck>;
   /** Reviewers' new comments on your own pull requests; none without it. */
@@ -366,6 +369,7 @@ export function installBridge(data: BridgeData): void {
       },
       read: async ({ id }) => data.items?.[id] ?? refused(),
       check: refused,
+      history: async ({ id }) => data.histories?.[id] ?? refused(),
       organizations: async () => ["shop"],
       picture: refused,
       start: async () => ({ folder: null, discussions: true }),

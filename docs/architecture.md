@@ -529,6 +529,10 @@ time the build ran. Without the Build (Read) scope there are none, and the read 
 alone: it gets no tools, as anyone who can push to the branch can write to its log. Settings › Accounts' *Code in PRs and
 branches* and *Per-repo opt out* keep a log from it, and the build still shows.
 
+**Item history.** `history.ts` in main reads an item's updates only when its page asks for them: the last 200 or so, and
+200 before those each time after. Fields that Azure DevOps keeps for itself are left out, and so is an update with
+nothing else in it. The window puts them in words (`change-words.ts`). None of it is kept on disk.
+
 **Acceptance criteria.** When you ask, `criteria.ts` in main has Claude hold an opened item's criteria against an open
 pull request it links, in MoonVane's clone at the branch's last commit and with tools that only read. Azure DevOps is
 asked for the pull request first, as it may be in nobody's inbox. For each criterion Claude names the file or test it goes

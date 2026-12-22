@@ -30,6 +30,7 @@ import { askEnd, endKey, type PullEnd, type PullEnds, readEnds, writeEnds } from
 import { type FirstRead, type FirstReadAsk, firstReadContext, firstReadOf, firstReadRequest } from "./first-read.js";
 import { FirstReads } from "./first-reads.js";
 import { type PullRef, SignInRefused, Unreachable } from "./get.js";
+import { type ItemHistory, readHistory } from "./history.js";
 import { type GroupedPull, groupPulls, keepVote, type PullKey, readSeen, reviewedHead, writeSeen } from "./inbox.js";
 import {
   itemPicture,
@@ -825,6 +826,13 @@ export class AzureDevOps {
   async moreItems({ ids, ...project }: ReturnType<typeof moreOf>): Promise<FoundItem[]> {
     const { known } = this;
     return moreWork(project, ids, await this.auth(), this.deps.fetch, known);
+  }
+
+  /** The last changes of an opened item, or those before the one numbered `before` (plan DO13). */
+  async history(key: WorkItemKey, before: number | null): Promise<ItemHistory> {
+    const { known } = this;
+    const rev = this.items.get(itemAt(key))?.item.rev ?? 0;
+    return readHistory(key, { before, rev }, await this.auth(), this.deps.fetch, known);
   }
 
   // A write to Azure DevOps: only your Send on the sheet that shows the comment sends it (decision 0059).

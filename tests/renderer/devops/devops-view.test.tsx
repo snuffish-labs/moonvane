@@ -110,6 +110,7 @@ const ITEMS = {
   organizations: vi.fn(),
   comment: vi.fn(),
   check: vi.fn(),
+  history: vi.fn(),
 };
 
 function show(
@@ -131,6 +132,7 @@ function show(
     organizations: vi.fn(),
     comment: vi.fn(),
     check: vi.fn(),
+    history: vi.fn(),
   };
   render(
     <View
@@ -274,6 +276,7 @@ function showBeside(work: Work) {
     organizations: vi.fn(),
     comment: vi.fn(),
     check: vi.fn(),
+    history: vi.fn(),
   };
   const view = (now: Work) => (
     <View work={now} now={NOW} items={items} {...OTHERS} onReadNow={vi.fn()} onSignIn={vi.fn()} />
