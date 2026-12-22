@@ -79,6 +79,9 @@ sending to the page, which listens with `on`.
 | `work:get` | ask | `work.onChange(fn, onError)` | Your open work items in Azure DevOps, once. |
 | `work:changed` | push | `work.onChange(fn, onError)` | Them again after each read, or why it failed. |
 | `work:read` | ask | `work.readNow()` | Reads them now, unless a read is on its way. |
+| `discussions:get` | ask | `discussions.onChange(fn, onError)` | The discussions on work items that concern you, once. |
+| `discussions:changed` | push | `discussions.onChange(fn, onError)` | Them again after each read, or why it failed. |
+| `discussions:read` | ask | `discussions.readNow()` | Reads them now, unless a read is on its way. |
 | `item:known` | ask | `items.known(item)` | One work item as last read since sign-in, or null. |
 | `item:read` | ask | `items.read(item)` | One work item with its discussion, tasks, code and attachments, read now. |
 | `search:find` | ask | `search.find(words)` | All open items of the project of the team you follow, or every item with the words in its title or number: the first 200, and the numbers of the rest. Null until you follow a team. The next one ends the one before. |

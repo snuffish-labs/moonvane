@@ -2,6 +2,7 @@
 
 import type { Confidence, Diagnostic, DslNode, DslValue, SurfaceSlot, SurfaceSummary } from "./ast.js";
 import { parseFlowchart } from "./flowchart.js";
+import { iconNamed } from "./icons.js";
 
 const SPACING = ["none", "xs", "sm", "md", "lg"] as const;
 const TONES = ["neutral", "accent", "ok", "warn", "danger"] as const;
@@ -122,6 +123,7 @@ export const PRIMITIVE_SPECS: Record<string, PrimitiveSpec> = {
       icon: { type: "string" },
       badge: { type: "string" },
       kbd: { type: "string" },
+      recommend: { type: "string" },
       "on-click": { type: "action" },
       href: { type: "string" },
     },
@@ -376,6 +378,31 @@ function validateLink(ctx: ValidateCtx, node: DslNode, spec: PrimitiveSpec): voi
   }
 }
 
+function isQuestion({ kind, props }: DslNode): boolean {
+  const icon = asTextValue(props.icon);
+  return (
+    kind === "row" && icon !== null && iconNamed(icon) === "circle-question-mark" && !props["on-click"] && !props.href
+  );
+}
+
+/** Whether a list asks the user something: every row in it has a question icon and does nothing of its own. */
+export const asksQuestions = (list: DslNode): boolean =>
+  list.kind === "list" && list.children.length > 0 && list.children.every(isQuestion);
+
+/** A recommended answer shows only on a question that takes one: anywhere else it would be lost without a word. */
+function validateRecommends(ctx: ValidateCtx, node: DslNode, inQuestions: boolean, isData: boolean): void {
+  if (node.kind === "row" && node.props.recommend && !inQuestions) {
+    addDiag(
+      ctx,
+      "recommend-without-question",
+      "Prop 'recommend' needs a <list> whose rows all have icon=\"help-circle\" and no on-click or href, outside <each> and <frame>",
+      node,
+    );
+  }
+  const holdsData = isData || node.kind === "each" || node.kind === "frame";
+  for (const child of node.children) validateRecommends(ctx, child, !holdsData && asksQuestions(node), holdsData);
+}
+
 function isFeedName(name: string | null): name is FeedName {
   return FEED_NAMES.some((f) => f === name);
 }
@@ -582,6 +609,7 @@ export function validateSurface(root: DslNode, retiredIds: ReadonlySet<string> =
   });
   const surface = validateNode(ctx, root, "", 0);
   validateOwners(ctx, surface, null, false);
+  validateRecommends(ctx, surface, false, false);
   const summary = extractSurfaceSummary(surface);
   return { surface, summary, diagnostics: ctx.diagnostics, valid: ctx.diagnostics.length === 0 };
 }

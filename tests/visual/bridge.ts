@@ -319,6 +319,7 @@ export function installBridge(data: BridgeData): void {
       },
       readNow: refused,
     },
+    discussions: { onChange: () => () => {}, readNow: refused },
     items: {
       known: async () => null,
       read: async ({ id }) => data.items?.[id] ?? refused(),

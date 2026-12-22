@@ -34,6 +34,7 @@ export { parseReply, serializeReply } from "./reply.js";
 export {
   ACTION_VERBS,
   type ActionVerb,
+  asksQuestions,
   extractSurfaceSummary,
   FEED_NAMES,
   type FeedName,

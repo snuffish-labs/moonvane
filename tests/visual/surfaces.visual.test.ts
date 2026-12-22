@@ -98,11 +98,15 @@ describe("v1.1 DSL surfaces (interactive visual and axe)", () => {
         el.style.width = "300px";
       });
       await surf.getByRole("button", { name: "3 questions for you" }).click();
+      // The first question has an answer of Claude's own: past Do that is the button for another one.
+      await page.keyboard.press("Tab");
       await page.keyboard.press("Enter");
       await page.keyboard.type(`Mirror them, ${"and-keep-the-names-".repeat(6)}`);
       await page.keyboard.press("Enter");
       await surf.getByRole("button", { name: "2 questions for you" }).click();
       await page.keyboard.press("Enter");
+      await surf.getByRole("button", { name: /^Do that/ }).click();
+      await surf.getByRole("button", { name: "1 question for you" }).waitFor();
       await expectNoSeriousAxe(selector);
       await surf.screenshot({ path: resolve(shots, `surface-questions-${mode}.png`) });
       const spill = await surf.evaluate((el) => {
@@ -111,11 +115,17 @@ describe("v1.1 DSL surfaces (interactive visual and axe)", () => {
       });
       expect(spill).toBeLessThanOrEqual(0);
       // Back to how the other tests find it.
-      await page.keyboard.press("Escape");
-      await surf.getByRole("button", { name: /^Change your answer/ }).click();
-      await page.keyboard.press("ControlOrMeta+a");
-      await page.keyboard.press("Backspace");
-      await page.keyboard.press("Escape");
+      await surf.getByRole("textbox", { name: /^Your answer/ }).press("Escape");
+      for (const left of ["2 questions for you", "3 questions for you"]) {
+        await surf
+          .getByRole("button", { name: /^Change your answer/ })
+          .first()
+          .click();
+        await page.keyboard.press("ControlOrMeta+a");
+        await page.keyboard.press("Backspace");
+        await page.keyboard.press("Escape");
+        await surf.getByRole("button", { name: left }).waitFor();
+      }
       await surf.evaluate((el) => el.style.removeProperty("width"));
     },
     // Typing with every surface of the gallery on the page takes about as long as the default 5 s.

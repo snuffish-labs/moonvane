@@ -1105,7 +1105,7 @@ look.
 - ✓ **TL10.** Draw every state of a surface, and redo the guide's pictures
   ([#1105](https://github.com/snuffish-labs/moonvane/issues/1105)).
 
-- **TL11.** Let Claude recommend an answer to a surface question
+- ✓ **TL11.** Let Claude recommend an answer to a surface question
   ([#1106](https://github.com/snuffish-labs/moonvane/issues/1106)).
 
 - **TL12.** Mark moved, new and removed files in a surface's folder tree
@@ -1210,7 +1210,7 @@ PL10 and PL11 (the data behind it). PL7 comes after those, and PL12 last.
 - ✓ **PL2.** Show the pull requests as one list with a sentence on top
   ([#1145](https://github.com/snuffish-labs/moonvane/issues/1145)).
 
-- **PL3.** Open a pull request in place in the list
+- ✓ **PL3.** Open a pull request in place in the list
   ([#1146](https://github.com/snuffish-labs/moonvane/issues/1146)).
 
 - **PL4.** Show what Claude found on each pull request row
