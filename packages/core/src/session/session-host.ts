@@ -276,7 +276,9 @@ async function rewound(hub: SessionHub, messageId: string, cwd: string, trusted:
     },
   );
   const fork = next.resumeAt ? await forkAt(from, next.resumeAt, stored, cwd) : null;
-  // Again, after the reads: a message sent meanwhile stops the rewind rather than get lost in it.
+  // A mode picked while Claude Code starts must reach it before it ends, or the next one starts in the old mode.
+  await hub.settingsSettled();
+  // Again, after the waits: a message sent meanwhile stops the rewind rather than get lost in it.
   hub.rewindTarget(messageId);
   const idOf = fork?.idOf ?? new Map<string, string>();
   return {

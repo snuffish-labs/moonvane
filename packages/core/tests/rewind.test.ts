@@ -53,6 +53,7 @@ createInterface({ input: process.stdin }).on("line", async (line) => {
     say({ type: "control_response", response: { subtype: "error", request_id: m.request_id, error: "unknown" } });
   } else if (m.type === "control_request") {
     const models = [{ value: "sonnet", displayName: "Sonnet", description: "" }];
+    if (m.request.subtype === "set_permission_mode") mode = m.request.mode;
     const response = { commands: [], models, account: { tokenSource: "CLAUDE_CODE_OAUTH_TOKEN" } };
     if (existsSync(process.env.HOME + "/slow")) await new Promise((r) => setTimeout(r, 500));
     say({ type: "control_response", response: { subtype: "success", request_id: m.request_id, response } });
@@ -307,6 +308,14 @@ describe("a rewind", () => {
     expect(s.words().slice(0, 4)).toEqual(["one", "Answer to one", "approve", "Answer to approve"]);
     await s.turn("instead");
     expect(s.words().at(-1)).toBe("Answer to instead");
+    s.rewind("instead");
+    await s.wait(() => expect(starts()).toHaveLength(4));
+    // Picked just before another rewind: it counts there too.
+    s.send({ type: "set-mode", mode: "plan" });
+    s.rewind("approve");
+    await s.started(5);
+    expect(starts().at(-1)?.mode).toBe("plan");
+    expect(s.shown.filter((m) => m.type === "error")).toEqual([]);
     // The Claude Code that was cut short while it started isn't the session's: nothing says it failed or stopped.
     expect(s.shown.filter((m) => m.type === "stopped" || JSON.stringify(m).includes('"auth":"failed"'))).toEqual([]);
     await s.stop();
