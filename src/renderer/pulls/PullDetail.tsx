@@ -10,6 +10,7 @@ import { Bars } from "./FoundCells.js";
 import { closerLook } from "./found.js";
 import { type NextPull, shortName } from "./next.js";
 import { VOTES, VoteMark } from "./PullList.js";
+import type { OnMerge } from "./ready.js";
 
 /**
  * Whether ↵ opens your own pull request's author view: unless its threads were read and none is left to work through
@@ -17,14 +18,15 @@ import { VOTES, VoteMark } from "./PullList.js";
  */
 export const opensAuthorView = (pull: InboxPull) => pull.group === "yours" && pull.toWorkThrough !== 0;
 
-type Acts = { onReview: () => void; onSelfReview: () => void };
+type Acts = { onReview: () => void; onSelfReview: () => void; onMerge: OnMerge };
 
 /** What it does, in a sentence, and what to do about it. `picked`: its row has the keys, so ↵ is its main button's. */
-function Says({ entry, picked, onReview, onSelfReview }: { entry: NextPull; picked: boolean } & Acts) {
+function Says({ entry, picked, onReview, onSelfReview, onMerge }: { entry: NextPull; picked: boolean } & Acts) {
   const { pull, group } = entry;
   const { by, text } = saysOf(pull);
   const line = readLine(pull.firstRead);
   const failed = pull.firstRead?.state === "failed";
+  const merges = typeof onMerge === "function";
   return (
     <div className="kd-pull-says">
       {by === "author" && pull.group !== "yours" && (
@@ -32,7 +34,12 @@ function Says({ entry, picked, onReview, onSelfReview }: { entry: NextPull; pick
       )}
       <p className="kd-pull-does">{text}</p>
       <span className="kd-pulls-actions">
-        <Button variant="primary" {...(picked ? { kbd: "↵" } : {})} onClick={onReview}>
+        {merges && (
+          <Button variant="primary" {...(picked ? { kbd: "M" } : {})} onClick={onMerge}>
+            Merge…
+          </Button>
+        )}
+        <Button variant={merges ? "secondary" : "primary"} {...(picked ? { kbd: "↵" } : {})} onClick={onReview}>
           {opensAuthorView(pull)
             ? "Work through comments"
             : (group === "review" || group === "deps") && pull.viewed
@@ -45,6 +52,7 @@ function Says({ entry, picked, onReview, onSelfReview }: { entry: NextPull; pick
           </Button>
         )}
       </span>
+      {onMerge && <p className="kd-pulls-note">{merges ? "Asks before it merges." : onMerge}</p>}
       {line && <p className={failed ? "kd-pulls-error" : "kd-pulls-note"}>{line}</p>}
     </div>
   );

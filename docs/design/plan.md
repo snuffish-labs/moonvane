@@ -1237,7 +1237,7 @@ PL10 and PL11 (the data behind it). PL7 comes after those, and PL12 last.
 - **PL11.** Count the open comments on teammates' pull requests
   ([#1154](https://github.com/snuffish-labs/moonvane/issues/1154)).
 
-- **PL12.** Merge your own approved pull request
+- ✓ **PL12.** Merge your own approved pull request
   ([#1155](https://github.com/snuffish-labs/moonvane/issues/1155)).
 
 ## Docs

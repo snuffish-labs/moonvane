@@ -10,6 +10,8 @@ afterEach(cleanup);
 const HEAD = "a".repeat(40);
 const reviewer = (name: string, vote: 10 | 5 | 0) => ({ id: name, name, vote, required: true });
 const pull = (over: Partial<MergePull> = {}): MergePull => ({
+  organization: "contoso",
+  repositoryId: "r-webshop",
   id: 1477,
   title: "Receipt email: show VAT per line",
   source: "feature/9047-vat-lines",
@@ -26,8 +28,9 @@ const pull = (over: Partial<MergePull> = {}): MergePull => ({
 async function open(shown = pull(), answer: () => Promise<MergeState> = () => Promise.resolve("merged")) {
   const merge = vi.fn(answer);
   const onClose = vi.fn();
-  const view = render(<MergeDialog pull={shown} merge={merge} onClose={onClose} />);
-  const again = (next: MergePull) => view.rerender(<MergeDialog pull={next} merge={merge} onClose={onClose} />);
+  const view = render(<MergeDialog pull={shown} merge={merge} onClose={onClose} onLate={() => undefined} />);
+  const again = (next: MergePull) =>
+    view.rerender(<MergeDialog pull={next} merge={merge} onClose={onClose} onLate={() => undefined} />);
   return { merge, onClose, again, dialog: await screen.findByRole("dialog", { name: "Merge !1477 into main?" }) };
 }
 const box = (name: string) => screen.getByRole("checkbox", { name }) as HTMLInputElement;

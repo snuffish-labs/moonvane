@@ -70,6 +70,7 @@ const noLines = () => Promise.resolve([]);
 const noIterations = () => Promise.resolve([]);
 const noThreads = () => Promise.resolve([]);
 const noPost = () => Promise.reject(new Error("Post isn't part of this test"));
+const noMerge = () => Promise.reject(new Error("Merging isn't part of this test"));
 const nope = () => Promise.reject(new Error("Your own PR's actions aren't part of this test"));
 const noYours = {
   fix: nope,
@@ -105,6 +106,8 @@ const thread = (
 const view = (inbox: Inbox, onSignIn = vi.fn(), onTogether = vi.fn()) => {
   render(
     <PullsView
+      merge={noMerge}
+      onMergeFailed={() => undefined}
       onReviewing={() => undefined}
       inbox={inbox}
       now={NOW}
@@ -165,6 +168,8 @@ describe("the pull request inbox", () => {
     lines: noLines,
     threads: noThreads,
     post: noPost,
+    merge: noMerge,
+    onMergeFailed: () => undefined,
   });
 
   it("opens a pull request as its session, from Start review and from the palette", async () => {
@@ -200,6 +205,8 @@ describe("the pull request inbox", () => {
       lines: noLines,
       threads: noThreads,
       post: noPost,
+      merge: noMerge,
+      onMergeFailed: () => undefined,
     };
     render(
       <PullsView
@@ -521,6 +528,128 @@ describe("the pull request inbox", () => {
     expect(scrolled.mock.contexts).toEqual([screen.getByRole("button", { name: "Change 2" }).closest("li")]);
   });
 
+  describe("merging your own that is ready", () => {
+    const ready = (over: Partial<InboxPull> = {}) =>
+      pull(4, "yours", {
+        toWorkThrough: 0,
+        reviewers: [{ id: "jonas", name: "Jonas B", vote: 10, required: false }],
+        ...over,
+      });
+    const show = (inbox: Inbox) => {
+      const merge = vi.fn(() => Promise.resolve("merged" as const));
+      render(<PullsView {...props()} inbox={inbox} merge={merge} />);
+      return merge;
+    };
+    const title = (name: string) => screen.getByRole("button", { name });
+    const rowOf = (name: string) => within(title(name).closest(".kd-list-row") as HTMLElement);
+    const dialog = () => screen.queryByRole("dialog", { name: "Merge !4 into main?" });
+
+    it("asks on M, sends nothing on Esc, merges the commit it showed on ⌘↵, and gives the row its focus back", async () => {
+      const merge = show(synced([pull(1, "waiting"), ready()]));
+      act(() => title("Change 4").focus());
+      fireEvent.keyDown(title("Change 4"), { key: "m" });
+      fireEvent.keyDown(dialog() as HTMLElement, { key: "Escape" });
+      expect(dialog()).toBeNull();
+      expect(document.activeElement).toBe(title("Change 4"));
+      expect(merge).not.toHaveBeenCalled();
+      fireEvent.keyDown(title("Change 4"), { key: "m" });
+      await act(async () => void fireEvent.keyDown(dialog() as HTMLElement, { key: "Enter", metaKey: true }));
+      expect(merge).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ organization: "contoso", id: 4 }), {
+        head: "abc",
+        squash: true,
+        deleteBranch: true,
+        closeTasks: false,
+      });
+      expect(dialog()).toBeNull();
+      expect(document.activeElement).toBe(title("Change 4"));
+    });
+
+    it("has Merge… on its row, which picks it, and as the main button once it is open", () => {
+      show(synced([pull(1, "waiting"), ready()]));
+      expect(rowOf("Change 1").queryByRole("button", { name: /^Merge/ })).toBeNull();
+      fireEvent.click(rowOf("Change 4").getByRole("button", { name: /^Merge…/ }));
+      expect(title("Change 4").getAttribute("aria-current")).toBe("true");
+      fireEvent.keyDown(dialog() as HTMLElement, { key: "Escape" });
+      fireEvent.click(title("Change 4"));
+      expect(rowOf("Change 4").queryByRole("button", { name: /^Merge/ })).toBeNull();
+      const main = bodyOf("Change 4").getByRole("button", { name: /^Merge…/ });
+      expect(main.dataset.variant).toBe("primary");
+      expect(bodyOf("Change 4").getByRole("button", { name: /^Start review/ }).dataset.variant).toBe("secondary");
+      fireEvent.click(main);
+      expect(dialog()).not.toBeNull();
+    });
+
+    it("does nothing on M where it isn't ready: a teammate's, or your own that conflicts", () => {
+      show(synced([pull(1, "waiting"), ready({ conflicts: true })]));
+      for (const name of ["Change 1", "Change 4"]) {
+        act(() => title(name).focus());
+        fireEvent.keyDown(title(name), { key: "m" });
+      }
+      expect(screen.queryByRole("dialog")).toBeNull();
+      expect(screen.queryByRole("button", { name: /^Merge/ })).toBeNull();
+    });
+
+    it.each([
+      ["the last sync failed", { error: "No network" }],
+      ["it is the last run's", { kept: true as const }],
+    ])("waits for a sync while the list is old: %s", (_why, more) => {
+      show(synced([pull(1, "waiting"), ready()], more));
+      expect(rowOf("Change 4").getByText("Merge when synced")).toBeTruthy();
+      act(() => title("Change 4").focus());
+      fireEvent.keyDown(title("Change 4"), { key: "m" });
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
+
+    it.each(["merged", "merging"] as const)("doesn't offer it again once Azure DevOps answered %s", async (state) => {
+      const at = (over: Partial<InboxPull>) => (
+        <PullsView
+          {...props()}
+          inbox={synced([pull(1, "waiting"), ready(over)])}
+          merge={() => Promise.resolve(state)}
+        />
+      );
+      const shown = render(at({}));
+      fireEvent.click(rowOf("Change 4").getByRole("button", { name: /^Merge…/ }));
+      await act(async () => void fireEvent.keyDown(dialog() as HTMLElement, { key: "Enter", metaKey: true }));
+      if (state === "merging") fireEvent.keyDown(dialog() as HTMLElement, { key: "Escape" });
+      expect(rowOf("Change 4").getByText("Merge sent")).toBeTruthy();
+      fireEvent.keyDown(title("Change 4"), { key: "m" });
+      expect(dialog()).toBeNull();
+      // Another push makes it another merge.
+      shown.rerender(at({ head: "def" }));
+      expect(rowOf("Change 4").getByRole("button", { name: /^Merge…/ })).toBeTruthy();
+    });
+
+    it("leaves the keys to an open right-click menu", async () => {
+      show(synced([pull(1, "waiting"), ready()]));
+      act(() => title("Change 4").focus());
+      fireEvent.contextMenu(title("Change 1"), { button: 2, clientX: 10, clientY: 10 });
+      fireEvent.keyDown(await screen.findByRole("menuitem", { name: /^Start review/ }), { key: "m" });
+      expect(dialog()).toBeNull();
+    });
+
+    it("tells the window why it wasn't merged when the view is gone by then", async () => {
+      let refuse: (err: Error) => void = () => undefined;
+      const onLate = vi.fn();
+      const merge = () => new Promise<never>((_, reject) => (refuse = reject));
+      const shown = render(<PullsView {...props()} inbox={synced([ready()])} merge={merge} onMergeFailed={onLate} />);
+      fireEvent.keyDown(title("Change 4"), { key: "m" });
+      await act(async () => void fireEvent.keyDown(dialog() as HTMLElement, { key: "Enter", metaKey: true }));
+      shown.unmount();
+      await act(async () => refuse(new Error("Build must pass. !4 wasn't merged.")));
+      expect(onLate).toHaveBeenCalledExactlyOnceWith("Build must pass. !4 wasn't merged.");
+    });
+
+    it("keeps the dialog open when a sync takes the pull request from the list", () => {
+      const at = (pulls: InboxPull[]) => <PullsView {...props()} inbox={synced(pulls)} />;
+      const shown = render(at([pull(1, "waiting"), ready()]));
+      act(() => title("Change 4").focus());
+      fireEvent.keyDown(title("Change 4"), { key: "m" });
+      shown.rerender(at([pull(1, "waiting")]));
+      expect(dialog()).not.toBeNull();
+    });
+  });
+
   it("starts the review of the picked row with ↵ while another is open, and names ↵ on the picked one's button", () => {
     view(synced([pull(1, "waiting"), pull(2, "waiting")]));
     const start = () => screen.getByRole("button", { name: /^Start review/ }).textContent;
@@ -731,6 +860,8 @@ describe("the pull request inbox", () => {
     const inbox = synced([pull(1, "waiting"), pull(2, "waiting")]);
     const { rerender } = render(
       <PullsView
+        merge={noMerge}
+        onMergeFailed={() => undefined}
         onReviewing={() => undefined}
         inbox={inbox}
         now={NOW}
@@ -766,6 +897,8 @@ describe("the pull request inbox", () => {
     // A sync hands over new copies of the same pull request: the review stays, and reads again only after a push.
     rerender(
       <PullsView
+        merge={noMerge}
+        onMergeFailed={() => undefined}
         onReviewing={() => undefined}
         inbox={synced([pull(1, "waiting"), pull(2, "waiting")])}
         now={NOW}
@@ -784,6 +917,8 @@ describe("the pull request inbox", () => {
     expect(diff).toHaveBeenCalledTimes(1);
     rerender(
       <PullsView
+        merge={noMerge}
+        onMergeFailed={() => undefined}
         onReviewing={() => undefined}
         inbox={synced([pull(1, "waiting"), pull(2, "waiting", { head: "def" })])}
         now={NOW}
@@ -824,6 +959,8 @@ describe("the pull request inbox", () => {
       synced([pull(1, "waiting", { firstRead, ...(firstRead ? { about } : {}) })]);
     const { rerender } = render(
       <PullsView
+        merge={noMerge}
+        onMergeFailed={() => undefined}
         onReviewing={() => undefined}
         inbox={inbox(null)}
         now={NOW}
@@ -846,6 +983,8 @@ describe("the pull request inbox", () => {
     const show = (firstRead: InboxPull["firstRead"]) =>
       rerender(
         <PullsView
+          merge={noMerge}
+          onMergeFailed={() => undefined}
           onReviewing={() => undefined}
           inbox={inbox(firstRead)}
           now={NOW}
@@ -892,6 +1031,8 @@ describe("the pull request inbox", () => {
     };
     render(
       <PullsView
+        merge={noMerge}
+        onMergeFailed={() => undefined}
         onReviewing={() => undefined}
         inbox={synced([pull(1, "waiting", { firstRead })])}
         now={NOW}
@@ -938,6 +1079,8 @@ describe("the pull request inbox", () => {
     const diff = () => Promise.resolve([file("package-lock.json"), file("src/pay.ts"), file("b.ts")]);
     render(
       <PullsView
+        merge={noMerge}
+        onMergeFailed={() => undefined}
         onReviewing={() => undefined}
         inbox={synced([pull(1, "waiting")])}
         now={NOW}
@@ -999,6 +1142,8 @@ describe("the pull request inbox", () => {
     };
     render(
       <PullsView
+        merge={noMerge}
+        onMergeFailed={() => undefined}
         onReviewing={() => undefined}
         inbox={synced([pull(1, "waiting", { firstRead })])}
         now={NOW}
@@ -1088,6 +1233,8 @@ describe("the pull request inbox", () => {
     };
     const view = (id: number, read: InboxPull["firstRead"]) => (
       <PullsView
+        merge={noMerge}
+        onMergeFailed={() => undefined}
         onReviewing={() => undefined}
         inbox={synced([pull(id, "waiting", { firstRead: read })])}
         now={NOW}
@@ -1137,6 +1284,8 @@ describe("the pull request inbox", () => {
       const file = (path: string, blob: string): FileDiff => ({ ...changed, path, blob });
       const view = (open: { key: string; thread: null } | null) => (
         <PullsView
+          merge={noMerge}
+          onMergeFailed={() => undefined}
           onReviewing={() => undefined}
           inbox={synced([pull(43, "waiting"), pull(44, "waiting")])}
           now={NOW}
@@ -1208,6 +1357,8 @@ describe("the pull request inbox", () => {
     });
     render(
       <PullsView
+        merge={noMerge}
+        onMergeFailed={() => undefined}
         onReviewing={() => undefined}
         inbox={synced([pull(43, "updated", { firstRead })])}
         now={NOW}
@@ -1269,6 +1420,8 @@ describe("the pull request inbox", () => {
     const paths = ["src/Cli/Settings.cs", "src/Cli/Commands/Backfill.cs", "src/Core/Scanning/Scanner.cs", "README.md"];
     render(
       <PullsView
+        merge={noMerge}
+        onMergeFailed={() => undefined}
         onReviewing={() => undefined}
         inbox={synced([pull(7, "waiting", { firstRead })])}
         now={NOW}
@@ -1385,6 +1538,8 @@ describe("the pull request inbox", () => {
     };
     const view = () => (
       <PullsView
+        merge={noMerge}
+        onMergeFailed={() => undefined}
         onReviewing={() => undefined}
         inbox={synced([pull(7, "waiting", { firstRead })])}
         now={NOW}
@@ -1462,6 +1617,8 @@ describe("the pull request inbox", () => {
     try {
       render(
         <PullsView
+          merge={noMerge}
+          onMergeFailed={() => undefined}
           onReviewing={() => undefined}
           inbox={synced([pull(7, "waiting")])}
           now={NOW}
@@ -1503,6 +1660,8 @@ describe("the pull request inbox", () => {
     const onReviewing = vi.fn();
     const view = () => (
       <PullsView
+        merge={noMerge}
+        onMergeFailed={() => undefined}
         onReviewing={onReviewing}
         inbox={synced([pull(759, "waiting", { firstRead })])}
         now={NOW}
@@ -1584,6 +1743,8 @@ describe("the pull request inbox", () => {
     const onBack = vi.fn();
     render(
       <PullsView
+        merge={noMerge}
+        onMergeFailed={() => undefined}
         onReviewing={onBack}
         inbox={synced([pull(760, "waiting")])}
         now={NOW}
@@ -1620,6 +1781,8 @@ describe("the pull request inbox", () => {
     const two = readWith([chapter("First", ["a.ts"]), chapter("Second", ["b.ts"])]);
     const view = (firstRead: InboxPull["firstRead"]) => (
       <PullsView
+        merge={noMerge}
+        onMergeFailed={() => undefined}
         onReviewing={() => undefined}
         inbox={synced([pull(1, "waiting", { firstRead })])}
         now={NOW}
@@ -1667,6 +1830,8 @@ describe("the pull request inbox", () => {
     ];
     render(
       <PullsView
+        merge={noMerge}
+        onMergeFailed={() => undefined}
         onReviewing={() => undefined}
         inbox={synced([pull(1, "waiting")])}
         now={NOW}
@@ -1726,6 +1891,8 @@ describe("the pull request inbox", () => {
     ];
     render(
       <PullsView
+        merge={noMerge}
+        onMergeFailed={() => undefined}
         onReviewing={() => undefined}
         inbox={synced([pull(1, "waiting")])}
         now={NOW}
@@ -1798,6 +1965,8 @@ describe("the pull request inbox", () => {
     );
     render(
       <PullsView
+        merge={noMerge}
+        onMergeFailed={() => undefined}
         onReviewing={() => undefined}
         inbox={synced([pull(1, "waiting")])}
         now={NOW}
@@ -1849,6 +2018,8 @@ describe("the pull request inbox", () => {
       }) as PullThread;
     render(
       <PullsView
+        merge={noMerge}
+        onMergeFailed={() => undefined}
         onReviewing={() => undefined}
         inbox={synced([pull(1, "waiting")])}
         now={NOW}
@@ -1927,6 +2098,8 @@ describe("the pull request inbox", () => {
     );
     render(
       <PullsView
+        merge={noMerge}
+        onMergeFailed={() => undefined}
         onReviewing={() => undefined}
         inbox={synced([pull(1, "updated")])}
         now={NOW}
@@ -2014,6 +2187,8 @@ describe("the pull request inbox", () => {
     );
     render(
       <PullsView
+        merge={noMerge}
+        onMergeFailed={() => undefined}
         onReviewing={() => undefined}
         inbox={synced([pull(1, "updated")])}
         now={NOW}
@@ -2086,6 +2261,8 @@ describe("the pull request inbox", () => {
     };
     render(
       <PullsView
+        merge={noMerge}
+        onMergeFailed={() => undefined}
         onReviewing={() => undefined}
         inbox={synced([pull(1, "waiting", { firstRead, about })])}
         now={NOW}
@@ -2142,6 +2319,8 @@ describe("the pull request inbox", () => {
     };
     render(
       <PullsView
+        merge={noMerge}
+        onMergeFailed={() => undefined}
         onReviewing={() => undefined}
         inbox={synced([pull(21, "waiting", { firstRead })])}
         now={NOW}
@@ -2215,6 +2394,8 @@ describe("the pull request inbox", () => {
     };
     render(
       <PullsView
+        merge={noMerge}
+        onMergeFailed={() => undefined}
         onReviewing={() => undefined}
         inbox={synced([pull(99, "waiting", { firstRead })])}
         now={NOW}
@@ -2265,6 +2446,8 @@ describe("the pull request inbox", () => {
     const onReviewing = vi.fn();
     render(
       <PullsView
+        merge={noMerge}
+        onMergeFailed={() => undefined}
         onReviewing={onReviewing}
         inbox={synced([pull(1, "waiting", { firstRead })])}
         now={NOW}
@@ -2331,6 +2514,8 @@ describe("the pull request inbox", () => {
     );
     render(
       <PullsView
+        merge={noMerge}
+        onMergeFailed={() => undefined}
         onReviewing={() => undefined}
         inbox={synced([pull(1, "waiting")])}
         now={NOW}
@@ -2420,6 +2605,8 @@ describe("the pull request inbox", () => {
         }) as PullThread;
       render(
         <PullsView
+          merge={noMerge}
+          onMergeFailed={() => undefined}
           onReviewing={() => undefined}
           inbox={synced([pull(1, "waiting")])}
           now={NOW}
@@ -2494,6 +2681,8 @@ describe("the pull request inbox", () => {
     const diff = () => Promise.reject(new Error("TF401019: no access to web-shop"));
     const { rerender } = render(
       <PullsView
+        merge={noMerge}
+        onMergeFailed={() => undefined}
         onReviewing={() => undefined}
         inbox={synced([pull(1, "waiting")])}
         now={NOW}
@@ -2515,6 +2704,8 @@ describe("the pull request inbox", () => {
     );
     rerender(
       <PullsView
+        merge={noMerge}
+        onMergeFailed={() => undefined}
         onReviewing={() => undefined}
         inbox={synced([pull(3, "waiting")])}
         now={NOW}
@@ -2534,6 +2725,8 @@ describe("the pull request inbox", () => {
     // Picking another row only previews it, and the dropped one coming back doesn't reopen its review.
     rerender(
       <PullsView
+        merge={noMerge}
+        onMergeFailed={() => undefined}
         onReviewing={() => undefined}
         inbox={synced([pull(3, "waiting"), pull(1, "waiting")])}
         now={NOW}
@@ -2565,6 +2758,8 @@ describe("the pull request inbox", () => {
     );
     render(
       <PullsView
+        merge={noMerge}
+        onMergeFailed={() => undefined}
         onReviewing={() => undefined}
         inbox={synced([pull(1, "waiting")])}
         now={NOW}
@@ -2603,6 +2798,8 @@ describe("the pull request inbox", () => {
   it("with no files, keeps the threads above the files to Files, so the Threads tab has the pane to itself", async () => {
     render(
       <PullsView
+        merge={noMerge}
+        onMergeFailed={() => undefined}
         onReviewing={() => undefined}
         inbox={synced([pull(1, "waiting")])}
         now={NOW}
@@ -2659,6 +2856,8 @@ describe("the pull request inbox", () => {
       lines: noLines,
       threads: () => Promise.resolve([thread(1, "src/pay.ts", 3, "Left side of pay", { removed: true })]),
       post: noPost,
+      merge: noMerge,
+      onMergeFailed: () => undefined,
       yours: noYours,
       open: null,
       onOpened: () => undefined,
@@ -2697,6 +2896,8 @@ describe("the pull request inbox", () => {
     const text = "Log inside:\r\n```suggestion\r\nretry(() => { log(card); pay(card); })\r\n```";
     render(
       <PullsView
+        merge={noMerge}
+        onMergeFailed={() => undefined}
         onReviewing={() => undefined}
         inbox={synced([pull(17, "waiting")])}
         now={NOW}
@@ -2728,6 +2929,8 @@ describe("the pull request inbox", () => {
     const threads = vi.fn((_: unknown) => Promise.resolve([thread(1, null, null, "First")]));
     const view = (at: string) => (
       <PullsView
+        merge={noMerge}
+        onMergeFailed={() => undefined}
         onReviewing={() => undefined}
         inbox={synced([pull(1, "waiting")], { at })}
         now={NOW}
@@ -2758,6 +2961,8 @@ describe("the pull request inbox", () => {
   it("still shows the changes when the comments can't be read, and says why", async () => {
     render(
       <PullsView
+        merge={noMerge}
+        onMergeFailed={() => undefined}
         onReviewing={() => undefined}
         inbox={synced([pull(1, "waiting")])}
         now={NOW}
@@ -2783,6 +2988,8 @@ describe("the pull request inbox", () => {
   it("keeps your draft comments on a pull request's lines, only for you, until you discard them", async () => {
     render(
       <PullsView
+        merge={noMerge}
+        onMergeFailed={() => undefined}
         onReviewing={() => undefined}
         inbox={synced([pull(1, "waiting")])}
         now={NOW}
@@ -2840,6 +3047,8 @@ describe("the pull request inbox", () => {
     };
     render(
       <PullsView
+        merge={noMerge}
+        onMergeFailed={() => undefined}
         onReviewing={() => undefined}
         inbox={inbox}
         now={NOW}
@@ -2912,6 +3121,8 @@ describe("the pull request inbox", () => {
     const hunk = { oldStart: 3, oldLines: 0, newStart: 3, newLines: 3, section: "", lines };
     render(
       <PullsView
+        merge={noMerge}
+        onMergeFailed={() => undefined}
         onReviewing={() => undefined}
         inbox={synced([pull(33, "waiting", { firstRead: { state: "read", read } })])}
         now={NOW}
@@ -2987,6 +3198,8 @@ describe("the pull request inbox", () => {
     const hunk = { oldStart: 3, oldLines: 1, newStart: 3, newLines: 3, section: "", lines };
     render(
       <PullsView
+        merge={noMerge}
+        onMergeFailed={() => undefined}
         onReviewing={() => undefined}
         inbox={synced([pull(33, "waiting", { firstRead: { state: "read", read } })])}
         now={NOW}
@@ -3063,6 +3276,8 @@ describe("the pull request inbox", () => {
     };
     render(
       <PullsView
+        merge={noMerge}
+        onMergeFailed={() => undefined}
         onReviewing={() => undefined}
         inbox={synced([pull(32, "waiting", { firstRead: { state: "read", read } })])}
         now={NOW}
@@ -3093,6 +3308,8 @@ describe("the pull request inbox", () => {
   it("drops the comment being written on Escape, and stays in the review", async () => {
     render(
       <PullsView
+        merge={noMerge}
+        onMergeFailed={() => undefined}
         onReviewing={() => undefined}
         inbox={synced([pull(5, "waiting")])}
         now={NOW}
@@ -3126,6 +3343,8 @@ describe("the pull request inbox", () => {
       lines: noLines,
       threads: noThreads,
       post: noPost,
+      merge: noMerge,
+      onMergeFailed: () => undefined,
       yours: noYours,
       open: null,
       onOpened: () => undefined,
@@ -3168,6 +3387,8 @@ describe("the pull request inbox", () => {
     }));
     render(
       <PullsView
+        merge={noMerge}
+        onMergeFailed={() => undefined}
         onReviewing={onReviewing}
         inbox={synced([pull(1201, "waiting")])}
         now={NOW}
@@ -3209,6 +3430,8 @@ describe("the pull request inbox", () => {
     localStorage.setItem("kladler.pullDrafts", "not json");
     render(
       <PullsView
+        merge={noMerge}
+        onMergeFailed={() => undefined}
         onReviewing={() => undefined}
         inbox={synced([pull(1, "waiting")])}
         now={NOW}
@@ -3239,6 +3462,8 @@ describe("posting a review", () => {
   const open = async (post: (...args: unknown[]) => Promise<PostOutcome>) => {
     render(
       <PullsView
+        merge={noMerge}
+        onMergeFailed={() => undefined}
         onReviewing={() => undefined}
         inbox={synced([pull(1, "waiting")])}
         now={NOW}
@@ -3360,6 +3585,8 @@ describe("posting a review", () => {
     );
     render(
       <PullsView
+        merge={noMerge}
+        onMergeFailed={() => undefined}
         onReviewing={() => undefined}
         inbox={synced([pull(1, "waiting")])}
         now={NOW}
@@ -3414,6 +3641,8 @@ describe("posting a review", () => {
     );
     render(
       <PullsView
+        merge={noMerge}
+        onMergeFailed={() => undefined}
         onReviewing={() => undefined}
         inbox={synced([pull(1, "waiting")])}
         now={NOW}
@@ -3482,6 +3711,8 @@ describe("posting a review", () => {
     });
     render(
       <PullsView
+        merge={noMerge}
+        onMergeFailed={() => undefined}
         onReviewing={() => undefined}
         inbox={synced([pull(8, "waiting")])}
         now={NOW}
@@ -3581,6 +3812,8 @@ describe("a pull request row's menu", () => {
       };
       render(
         <PullsView
+          merge={noMerge}
+          onMergeFailed={() => undefined}
           onReviewing={() => undefined}
           inbox={synced([pull(10, "waiting")])}
           now={NOW}
@@ -3663,6 +3896,8 @@ describe("going to a file, symbol or line of a review with ⌘P (RX8)", () => {
   const start = async (lines: (blob: string) => Promise<string[]> = noLines) => {
     render(
       <PullsView
+        merge={noMerge}
+        onMergeFailed={() => undefined}
         onReviewing={() => undefined}
         inbox={synced([pull(801, "waiting", { firstRead })])}
         now={NOW}
@@ -3825,6 +4060,8 @@ describe("moving through a review by motions (RX13)", () => {
     const onReviewing = vi.fn();
     render(
       <PullsView
+        merge={noMerge}
+        onMergeFailed={() => undefined}
         onReviewing={onReviewing}
         inbox={synced([pull(1301, "waiting", { firstRead })])}
         now={NOW}
@@ -3983,6 +4220,8 @@ describe("peeking at a definition (RX18)", () => {
     });
     render(
       <PullsView
+        merge={noMerge}
+        onMergeFailed={() => undefined}
         onReviewing={onReviewing}
         inbox={synced([pull(1801, "waiting")])}
         now={NOW}

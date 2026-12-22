@@ -99,6 +99,17 @@
   gap: var(--space-half);
   font: var(--text-xs) / var(--leading-xs) var(--font-mono);
 }
+/* The next step has the room of To read and Claude found, which that row has nothing for. */
+.kd-list-cell:has(> .kd-pull-step) {
+  grid-column: span 2;
+}
+.kd-list-cell:has(> .kd-pull-step) + .kd-list-cell {
+  display: none;
+}
+/* Above the title's cover, which takes the clicks beside it. */
+.kd-pull-step > .kd-button {
+  position: relative;
+}
 .kd-pull-build {
   display: grid;
   place-items: center start;
