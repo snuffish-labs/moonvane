@@ -275,6 +275,8 @@ export class AzureDevOps {
   /** Claude's checks of items' criteria running now, by what each was asked, and the worktree each reads. */
   private readonly criteriaChecks = new Map<string, Promise<CriteriaCheck>>();
   private readonly checking = new Set<{ tree: string }>();
+  /** The last summary of each item's discussion, and what it was of. */
+  private readonly summaries = new Map<string, { of: string; summary: Summary }>();
   /** What Claude is writing about items' discussions now, by what each was asked. */
   private readonly aboutDiscussions = new Map<string, Promise<ReplyDraft | Summary>>();
   /** What reads of items share. Each sign-in has its own, so a read from the one before never fills this one's. */
@@ -586,6 +588,7 @@ export class AzureDevOps {
   private forgetItems(): void {
     this.searching?.abort();
     this.readFrom.clear();
+    this.summaries.clear();
     this.known = { states: new Map(), you: new Map() };
     this.readOnly = new Set();
   }
@@ -882,13 +885,21 @@ export class AzureDevOps {
     });
   }
 
-  /** Claude sums up the discussion of an opened item, up to and with the comment `upTo` (plan DO15). */
-  sumUp(key: WorkItemKey, upTo: number): Promise<Summary> {
-    return this.aboutDiscussion(key, upTo, (item) =>
-      this.askAlone("summary", (cwd) =>
+  /** Claude sums up the discussion of an opened item, up to and with the comment `upTo` (plan DO15); null when it may read none. */
+  async sumUp(key: WorkItemKey, upTo: number): Promise<Summary | null> {
+    // It comes by itself with a long discussion, so there is nobody to tell that Settings says no.
+    if (!this.deps.readSettings().readDiscussions) return null;
+    return this.aboutDiscussion(key, upTo, async (item) => {
+      // Not the later comments, which change nothing in it. The Azure CLI can sign in someone else without a new turn.
+      const of = JSON.stringify([commentsIn(item).filter((c) => c.id <= upTo), this.turn, this.whose()]);
+      const kept = this.summaries.get(itemAt(key));
+      if (kept?.of === of && kept.summary.upTo === upTo) return kept.summary;
+      const summary = await this.askAlone("summary", (cwd) =>
         this.askRead(summaryRequest(cwd, item, upTo), (output) => summaryOf(output, upTo)),
-      ),
-    );
+      );
+      this.summaries.set(itemAt(key), { of, summary });
+      return summary;
+    });
   }
 
   /** One ask of Claude about the discussion of an opened item, joined while it runs, and none where Settings says no. */

@@ -259,6 +259,7 @@ export function shortcutGroups(mac: boolean, session: readonly SessionKey[], key
         { keys: "R", name: "Write in the discussion, on a work item's page and in Threads" },
         { keys: "M", name: "Move the work item to another state, from its page or the board" },
         { keys: "D", name: "Have Claude draft a reply, in Threads" },
+        { keys: "P", name: "Show or hide the earlier messages of a long discussion, in Threads" },
         { keys: "E", name: "Edit Claude's draft, on a work item's page and in Threads" },
         { keys: "⇥ / ⇧⇥", name: "Step between My work, Sprint, Threads and All items" },
         { keys: "N", name: "Go to the next discussion that waits for you, in Threads" },

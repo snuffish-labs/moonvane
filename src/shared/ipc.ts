@@ -540,8 +540,8 @@ export type ItemsBridge = {
   history(item: WorkItemKey, before: number | null): Promise<ItemHistory>;
   /** Has Claude draft your reply to the discussion of an item read before; rejects with why not. Nothing is sent. */
   draft(item: WorkItemKey): Promise<ReplyDraft>;
-  /** Has Claude sum up its discussion, up to and with the comment `upTo`; rejects with why not. */
-  sumUp(item: WorkItemKey, upTo: number): Promise<Summary>;
+  /** Has Claude sum up its discussion, up to and with the comment `upTo`; null when Settings has it read none. */
+  sumUp(item: WorkItemKey, upTo: number): Promise<Summary | null>;
   /** A picture in an item's text as a data URL; rejects for one that isn't an attachment in its organization. */
   picture(organization: string, src: string): Promise<string>;
   /** The organizations the sign-in reaches, where an item with a number may be. */

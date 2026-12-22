@@ -175,6 +175,7 @@ walkthrough, the chapters), ending with `?`, which opens this list.
 | R | Write in the discussion, on a work item's page and in Threads |
 | M | Move the work item to another state, from its page or the board |
 | D | Have Claude draft a reply, in Threads |
+| P | Show or hide the earlier messages of a long discussion, in Threads |
 | E | Edit Claude's draft, on a work item's page and in Threads |
 | ⇥ / ⇧⇥ | Step between My work, Sprint, Threads and All items |
 | N | Go to the next discussion that waits for you, in Threads |

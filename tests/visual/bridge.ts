@@ -59,6 +59,8 @@ export type BridgeData = {
   histories?: Record<number, ItemHistory>;
   /** Claude's draft reply to each, by number. */
   drafts?: Record<number, ReplyDraft>;
+  /** What Claude says of the start of a long discussion, by number. */
+  summaries?: Record<number, string>;
   /** What Claude found of the criteria of some of them, an hour or so ago. */
   checks?: Record<number, CriteriaCheck>;
   /** Where a work item can go; refused without it. */
@@ -387,7 +389,10 @@ export function installBridge(data: BridgeData): void {
       split: refused,
       createTasks: refused,
       draft: async ({ id }) => data.drafts?.[id] ?? refused(),
-      sumUp: refused,
+      sumUp: async ({ id }, upTo) => {
+        const text = data.summaries?.[id];
+        return text ? { upTo, text } : null;
+      },
       organizations: async () => ["shop"],
       picture: refused,
       start: async () => ({ folder: null, discussions: true }),

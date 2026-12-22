@@ -88,10 +88,10 @@ const THREADS = [
     [jonas, "Is 15 minutes right for the alert, or do we get woken for nothing at night?", 25],
   ]),
   thread(9040, "others", "Move the monthly payout report to the new ledger", [
-    ...Array.from({ length: 12 }, (_, i): [WorkItemPerson, string, number] => [
+    ...Array.from({ length: 33 }, (_, i): [WorkItemPerson, string, number] => [
       i % 2 ? anna : jonas,
       "The old report rounds each line, the ledger rounds the payout. We could keep the ledger’s way and show the difference on a line of its own.",
-      90 - i,
+      200 - i,
     ]),
     [you, "Can two of these tasks move to Jonas so the report makes Friday?", 26],
   ]),
@@ -177,7 +177,7 @@ it.each([
 );
 
 it("shows the end of a long discussion, and pages through it with the focus in the list", async () => {
-  const window = await browser.newPage({ viewport: { width: 1440, height: 700 } });
+  const window = await browser.newPage({ viewport: { width: 1440, height: 560 } });
   await window.addInitScript(installBridge, {
     past: [],
     decisions: "[]",
@@ -199,12 +199,12 @@ it("shows the end of a long discussion, and pages through it with the focus in t
   expect(most).toBeGreaterThan(100);
   expect(end).toBeCloseTo(most, -1);
   // Narrower, its text takes more lines.
-  await window.setViewportSize({ width: 900, height: 700 });
+  await window.setViewportSize({ width: 900, height: 560 });
   await expect.poll(async () => (await top())[1]).toBeGreaterThan(most);
   await expect.poll(async () => (await top()).reduce((is, max) => max - is)).toBeLessThan(2);
-  await window.setViewportSize({ width: 1440, height: 700 });
+  await window.setViewportSize({ width: 1440, height: 560 });
   // A click in its text leaves the list its keys.
-  await said.click();
+  await said.getByText("Can two of these tasks").click();
   await window.keyboard.press("k");
   await window.getByRole("region", { name: "Alert on-call" }).waitFor();
   await window.keyboard.press("j");
@@ -214,6 +214,8 @@ it("shows the end of a long discussion, and pages through it with the focus in t
   await window.close();
 });
 
+const SUMMARY =
+  "Agreed: the new report uses the ledger’s dates, and finance keeps the old one for a year. Dropped: a PDF version. Still open: who tells the auditors, asked by Anna on 12 Jan and never answered.";
 const DRAFT = {
   after: 4,
   from: "orders.ts:18",
@@ -221,7 +223,7 @@ const DRAFT = {
 };
 
 it("shows a reply to the discussion that waits", async () => {
-  const items = Object.fromEntries(THREADS.map(({ id, title }) => [id, details(id, { title })]));
+  const items = Object.fromEntries(THREADS.map(({ id, title, comments }) => [id, details(id, { title, comments })]));
   for (const colorScheme of ["dark", "light"] as const) {
     const window = await browser.newPage({ viewport: { width: 1440, height: 900 }, colorScheme });
     await window.addInitScript(installBridge, {
@@ -234,6 +236,7 @@ it("shows a reply to the discussion that waits", async () => {
       discussions: discussions(THREADS),
       items,
       drafts: { 9012: DRAFT },
+      summaries: { 9040: SUMMARY },
       diffs: [],
     } satisfies BridgeData);
     await window.goto(url);
@@ -257,6 +260,7 @@ it("shows a reply to the discussion that waits", async () => {
     expect((button?.y ?? 0) + (button?.height ?? 0)).toBeLessThan(foot?.y ?? 0);
     await window.screenshot({ path: resolve(shots, `threads-reply-1440-${mode}.png`) });
     await window.getByRole("button", { name: "Move the monthly payout report" }).click();
+    await window.getByText("in short. Only you see it.").waitFor();
     await window.screenshot({ path: resolve(shots, `threads-more-1440-${mode}.png`) });
     await window.close();
   }
