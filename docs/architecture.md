@@ -128,7 +128,7 @@ closing quits.
 ([decision 0050](decisions/0050-review-is-a-read-only-session.md)). `buildOptions` in core's `agent.ts` then leaves out
 the folder's and the user's settings, every other MCP server, MoonVane's own feature and `canUseTool`, so a call it may not
 make is refused, never asked. The one tool of MoonVane's it keeps is `suggest_comment` (core's `suggest-comment.ts`,
-[decision 0051](decisions/0051-a-review-can-suggest-a-comment.md)): it checks the line and answers, and the window shows
+[decision 0052](decisions/0052-a-review-can-suggest-a-comment.md)): it checks the line and answers, and the window shows
 the calls in the conversation as drafts (`useAskedComments`). `SessionHub` refuses `set-mode` and `bash` with the reason, and the host skips the trust
 card. The host marks the Claude Code session in `~/.moonvane/read-only/` before it tells main the id, and a `--resume` or
 `--fork` of a marked session is read-only without the flag. A session that ended before it had an id has no mark, so

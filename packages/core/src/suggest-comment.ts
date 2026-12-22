@@ -1,4 +1,4 @@
-// The one tool of MoonVane's a read-only session has (decision 0051): Claude suggests a comment on a line. It only
+// The one tool of MoonVane's a read-only session has (decision 0052): Claude suggests a comment on a line. It only
 // checks the place and answers. The window finds the call in the conversation and shows it as a draft only the user sees.
 
 import { readFileSync, statSync } from "node:fs";

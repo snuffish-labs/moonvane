@@ -582,5 +582,5 @@ export type SessionMatch = { sessionId: string; snippet: string };
 /** Shortest query the content search runs for; shorter ones match almost every session. */
 export const SEARCH_MIN = 2;
 
-/** What Claude suggests a comment with in a read-only session; the window shows each call as a draft (decision 0051). */
+/** What Claude suggests a comment with in a read-only session; the window shows each call as a draft (decision 0052). */
 export const SUGGEST_COMMENT_TOOL = "mcp__moonvane_review__suggest_comment";

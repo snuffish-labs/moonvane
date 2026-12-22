@@ -1,4 +1,4 @@
-# 0051. A read-only session can suggest a comment
+# 0052. A read-only session can suggest a comment
 
 - **Status:** Accepted
 - **Date:** 2026-12-22
