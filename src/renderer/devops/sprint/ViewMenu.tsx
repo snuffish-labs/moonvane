@@ -31,6 +31,7 @@ export function viewKey(e: KeyboardEvent, view: HTMLElement): boolean {
 const NAMES: readonly [SprintGroup, string][] = [
   ["progress", "Progress"],
   ["person", "Person"],
+  ["epic", "Epic"],
   ["type", "Type"],
 ];
 

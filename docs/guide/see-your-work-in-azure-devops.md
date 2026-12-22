@@ -58,7 +58,7 @@ The sentence on top says how the sprint goes, and the items come in groups:
 MoonVane leaves out weekends and the team's days off, and it doesn't use hours. Press L to see an item's tasks and H to
 close them. **Mine** shows only the items you have, or have a task of.
 
-Press **V** to group the items by person or type instead, and to hide the done ones or show only bugs. MoonVane
+Press **V** to group the items by person, epic or type instead, and to hide the done ones or show only bugs. MoonVane
 remembers what you pick for each team.
 
 Press **[** for the sprint before and **]** for the one after, or pick any of them in the menu on the sprint's name. A

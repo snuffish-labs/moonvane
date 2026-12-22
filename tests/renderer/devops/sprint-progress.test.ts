@@ -27,6 +27,7 @@ const work = (id: number, day: number, category: SprintCategory = "inProgress", 
 const item = (id: number, day: number, category?: SprintCategory, tasks: SprintWork[] = []): SprintItem => ({
   ...work(id, day, category),
   tasks,
+  epic: null,
 });
 const ids = (items: SprintItem[]) => items.map((i) => i.id);
 

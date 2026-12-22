@@ -486,7 +486,8 @@ that doesn't reach its organization asks for a team again.
 
 **The sprint.** The window asks main for a sprint of the followed team, the current one first (`sprint:read`), and `sprint.ts` reads it
 from Azure DevOps each time. Which types are tasks, and what each state means, comes from the team's backlog settings, so
-a bug nests as a task only in a team that says it is one. Working days leave out the team's days off. No hours are read.
+a bug nests as a task only in a team that says it is one. Working days leave out the team's days off. No hours are read. The epic above an item is seldom in the sprint, so its parents are
+read level by level.
 
 **Sync.** The class forks the sync process once a sign-in is kept and stops it at sign-out and quit. A sign-in as
 another account stops it too, and drops the inbox, before the new sign-in is kept: a sync answer on its way belonged

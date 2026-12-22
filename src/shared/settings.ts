@@ -80,7 +80,7 @@ export type HlPanes = (typeof HL_PANES)[number];
 export const USAGE_WARNINGS = [50, 80, 90] as const;
 
 /** What a sprint's items are grouped by; progress is what stands still, moves and is done. */
-export const SPRINT_GROUPS = ["progress", "person", "type"] as const;
+export const SPRINT_GROUPS = ["progress", "person", "epic", "type"] as const;
 export type SprintGroup = (typeof SPRINT_GROUPS)[number];
 /** How a team's sprints show: DevOps' View menu. */
 export type SprintLook = { group: SprintGroup; mine: boolean; done: boolean; bugsOnly: boolean };

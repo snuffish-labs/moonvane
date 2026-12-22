@@ -41,6 +41,7 @@ const work = (id: number, daysAgo: number, over: Partial<SprintWork> = {}): Spri
 const item = (id: number, daysAgo: number, over: Partial<SprintItem> = {}): SprintItem => ({
   ...work(id, daysAgo),
   tasks: [],
+  epic: null,
   ...over,
 });
 const finished = { state: "Shipped", category: "finished" } as const;
@@ -419,11 +420,11 @@ async function pick(role: "menuitemradio" | "menuitemcheckbox", name: string | R
 const ANA = { name: "Ana Lind", me: false };
 const SAM = { name: "Sam Nord", me: true };
 
-it("groups the sprint by person or type, and is the same after a restart and in another sprint", async () => {
+it("groups the sprint by person, epic or type, and is the same after a restart and in another sprint", async () => {
   const items = [
     item(1, 0),
     item(2, 7, { assigned: ANA, type: "Bug" }),
-    item(4, 0, { assigned: SAM }),
+    item(4, 0, { assigned: SAM, epic: "Fewer lost payments" }),
     item(3, 8, finished),
   ];
   await show(readOf(sprint({ items })));
@@ -431,6 +432,8 @@ it("groups the sprint by person or type, and is the same after a restart and in 
   expect(groups()).toEqual(["One item hasn’t moved for seven days", "Sam Nord, 1", "Ana Lind, 1", "Nobody, 1"]);
   expect(row("Item 2").textContent).toContain("Nothing moved for 7 days");
   expect(screen.getByRole("button", { name: "1 done" })).toBeTruthy();
+  await pick("menuitemradio", "Epic");
+  expect(groups().slice(1)).toEqual(["Fewer lost payments, 1", "No epic, 2"]);
   await pick("menuitemradio", "Type");
   expect(groups().slice(1)).toEqual(["Bug, 1", "User Story, 2"]);
   cleanup();

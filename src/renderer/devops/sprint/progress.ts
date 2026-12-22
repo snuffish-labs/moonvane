@@ -123,20 +123,26 @@ export function outlookOf(sprint: Sprint, items: SprintItem[], mine: boolean, no
   };
 }
 
-const NOBODY = "Nobody";
+/** The rows under their titles, by `rank` first and then by name. */
+function grouped(
+  items: SprintItem[],
+  titleOf: (item: SprintItem) => string,
+  rank: (item: SprintItem) => number,
+): Outlook["groups"] {
+  const sorted = items.toSorted((a, b) => rank(a) - rank(b) || titleOf(a).localeCompare(titleOf(b)));
+  return [...new Set(sorted.map(titleOf))].map((title) => ({
+    title,
+    items: sorted.filter((i) => titleOf(i) === title),
+  }));
+}
 
-/** The rows by who has each: you first, then the others by name, and last what nobody has. */
-function byPerson(items: SprintItem[]): Outlook["groups"] {
-  const rank = (i: SprintItem) => (i.assigned ? (i.assigned.me ? 0 : 1) : 2);
-  const people = items.toSorted(
-    (a, b) => rank(a) - rank(b) || (a.assigned?.name ?? "").localeCompare(b.assigned?.name ?? ""),
+/** You first, then the others by name, and last what nobody has. */
+const byPerson = (items: SprintItem[]) =>
+  grouped(
+    items,
+    (i) => i.assigned?.name ?? "Nobody",
+    (i) => (i.assigned ? (i.assigned.me ? 0 : 1) : 2),
   );
-  return grouped(people, (i) => i.assigned?.name ?? NOBODY);
-}
-
-function grouped(items: SprintItem[], titleOf: (item: SprintItem) => string): Outlook["groups"] {
-  return [...new Set(items.map(titleOf))].map((title) => ({ title, items: items.filter((i) => titleOf(i) === title) }));
-}
 
 /** An outlook as the View menu asks for it. What is folded away stays so, whatever the rest is grouped by. */
 export function arranged(outlook: Outlook, look: Pick<SprintLook, "group" | "done" | "bugsOnly">): Outlook {
@@ -147,10 +153,17 @@ export function arranged(outlook: Outlook, look: Pick<SprintLook, "group" | "don
   const by: Record<SprintGroup, () => Outlook["groups"]> = {
     progress: () => groups,
     person: () => byPerson(rows),
+    epic: () =>
+      grouped(
+        rows,
+        (i) => i.epic ?? "No epic",
+        (i) => (i.epic === null ? 1 : 0),
+      ),
     type: () =>
       grouped(
-        rows.toSorted((a, b) => a.type.localeCompare(b.type)),
+        rows,
         (i) => i.type,
+        () => 0,
       ),
   };
   return { ...outlook, groups: by[look.group](), folded: keep(outlook.folded) };
