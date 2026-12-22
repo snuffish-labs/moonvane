@@ -4,6 +4,10 @@
   max-height: 60%;
   overflow-y: auto;
 }
+/* Images need a row of the message box, which a short chat has no room for under 60%. */
+.kd-band-slot:has(~ .kd-composer .kd-attachments) {
+  max-height: 50%;
+}
 .kd-band {
   padding: var(--space-4) var(--space-4) 0 var(--space-6);
   border-top: calc(2 * var(--rule)) solid var(--waiting);

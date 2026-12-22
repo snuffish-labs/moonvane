@@ -2,7 +2,7 @@
 .kd-column {
   container: kd-column / inline-size;
 }
-/* In a short chat the band shrinks into it: the queued messages give way first, then the text and its images. */
+/* In a short chat the band shrinks into it: the queued messages give way first, then the text, then its images. */
 .kd-composer {
   display: flex;
   flex: 0 1 auto;
@@ -99,7 +99,8 @@
 }
 .kd-composer-row {
   display: flex;
-  /* The text's one line. */
+  /* Down to the text's one line before the images lose any height. */
+  flex-shrink: 9999;
   min-height: calc(var(--text-md) * var(--leading-base));
   max-height: 100%;
   align-items: flex-start;

@@ -923,6 +923,23 @@ describe("the message box in a short chat (issue 981)", () => {
       if (waits === "nothing") expect(text?.height).toBeCloseTo(160, 0);
       else expect(list?.height ?? 0).toBeCloseTo(0, 0);
       expect(text?.height).toBeGreaterThan(20);
+      // A pasted image stays in sight too, with the button that removes it.
+      await box.evaluate(
+        (el, data) => {
+          const bytes = Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
+          const clipboardData = new DataTransfer();
+          clipboardData.items.add(new File([bytes], "shot.png", { type: "image/png" }));
+          el.dispatchEvent(new ClipboardEvent("paste", { clipboardData, bubbles: true, cancelable: true }));
+        },
+        await picture(page),
+      );
+      const remove = page.getByRole("button", { name: "Remove pasted image 1" });
+      await remove.waitFor();
+      await page
+        .locator(".kd-column")
+        .screenshot({ path: resolve(shots, `message-box-short-image-${waits.replaceAll(" ", "-")}-${width}.png`) });
+      expect(await bottom(remove)).toBeLessThanOrEqual(await bottom(page.locator(".kd-attachments")));
+      expect(await bottom(page.getByRole("button", { name: /^Send ?↵/ }))).toBeLessThan(column);
       await page.close();
     },
   );
