@@ -233,6 +233,17 @@ describe("the Azure DevOps feature", () => {
     expect(await d.account()).toMatchObject({ state: "signed-in", via: "token", sync: { pulls: 1, failures: [] } });
   });
 
+  it("syncs a token's one organization, and says when a token for all of them stops", async () => {
+    const { d, asked } = devOps((async (url: string | URL | Request, init?: RequestInit) =>
+      String(url).startsWith("https://dev.azure.com/shop/_apis/")
+        ? Response.json({ authenticatedUser: { id: "me", providerDisplayName: "Sam" }, value: [] })
+        : devOpsFetch(url, init)) as typeof fetch);
+    expect(await d.signIn({ kind: "token", token: "one", organization: "shop" })).toMatchObject({ stops: false });
+    expect((await asked()).sent[0]).toEqual({ type: "sync", auth: basic("one"), organizations: ["shop"] });
+    expect(await d.signIn({ kind: "token", token: "good" })).toMatchObject({ stops: true });
+    expect(await d.account()).toMatchObject({ stops: true });
+  });
+
   it("starts syncing at launch only with a kept sign-in", async () => {
     const none = devOps();
     await none.d.start();

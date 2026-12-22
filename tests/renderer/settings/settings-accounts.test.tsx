@@ -14,6 +14,7 @@ const signedIn: DevOpsState = {
   via: "token",
   account: { id: "u-sam", name: "Sam Lind", email: "sam@x.se", organizations: ["infra", "shop"] },
   sync: null,
+  stops: false,
 };
 
 const claudeSignedIn: ClaudeAccountState = {
@@ -105,11 +106,12 @@ describe("Settings › Accounts", () => {
     const bridge = devOps({ state: "signed-out" });
     const field = await screen.findByLabelText("Personal access token");
     const signIn = screen.getByRole("button", { name: "Sign in" }) as HTMLButtonElement;
-    expect(signIn.disabled).toBe(true);
     fireEvent.change(field, { target: { value: "pat-123" } });
+    expect(signIn.disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText("Organization"), { target: { value: "shop" } });
     fireEvent.click(signIn);
     expect(await screen.findByText("Sam Lind")).toBeTruthy();
-    expect(bridge.signIn).toHaveBeenCalledWith({ kind: "token", token: "pat-123" });
+    expect(bridge.signIn).toHaveBeenCalledWith({ kind: "token", token: "pat-123", organization: "shop" });
     expect(screen.getByText("sam@x.se, signed in with a personal access token")).toBeTruthy();
     expect(screen.getByText("infra")).toBeTruthy();
     expect(screen.getByText("shop")).toBeTruthy();
@@ -127,9 +129,19 @@ describe("Settings › Accounts", () => {
     devOps({ state: "signed-out" }, () => Promise.reject(new Error("Azure DevOps refused the sign-in.")));
     const field = (await screen.findByLabelText("Personal access token")) as HTMLInputElement;
     fireEvent.change(field, { target: { value: "wrong" } });
+    fireEvent.change(screen.getByLabelText("Organization"), { target: { value: "shop" } });
     fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
     expect((await screen.findByRole("alert")).textContent).toBe("Azure DevOps refused the sign-in.");
     expect(field.value).toBe("wrong");
+  });
+
+  it("says when a token for all accessible organizations stops, and only for one", async () => {
+    devOps({ ...signedIn, stops: true });
+    expect(await screen.findByText("This token stops working on 27 January 2027")).toBeTruthy();
+    cleanup();
+    devOps(signedIn);
+    await screen.findByText("Sam Lind");
+    expect(screen.queryByText("This token stops working on 27 January 2027")).toBeNull();
   });
 
   it("signs out", async () => {

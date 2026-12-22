@@ -414,10 +414,16 @@ describe("serveDevOps IPC handlers", () => {
     await handlers.get("devops:account")?.(makeEvent("settings"));
     expect(devOps.account).toHaveBeenCalledTimes(1);
 
-    await handlers.get("devops:sign-in")?.(makeEvent("settings"), { kind: "token", token: " pat-secret " });
-    expect(devOps.signIn).toHaveBeenCalledWith({ kind: "token", token: "pat-secret" });
+    await handlers.get("devops:sign-in")?.(makeEvent("settings"), {
+      kind: "token",
+      token: " pat-secret ",
+      organization: "shop",
+    });
+    expect(devOps.signIn).toHaveBeenCalledWith({ kind: "token", token: "pat-secret", organization: "shop" });
 
-    expect(() => handlers.get("devops:sign-in")?.(makeEvent("settings"), { kind: "token", token: "   " })).toThrow();
+    expect(() =>
+      handlers.get("devops:sign-in")?.(makeEvent("settings"), { kind: "token", token: "   ", organization: "shop" }),
+    ).toThrow();
 
     await handlers.get("devops:sign-out")?.(makeEvent("settings"));
     expect(devOps.signOut).toHaveBeenCalledTimes(1);
