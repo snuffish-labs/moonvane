@@ -149,9 +149,17 @@ host appends it to the conversation without asking for an answer, so it costs no
 request's id and title, names the session in History. `history:reopen` of a conversation from a pull request's worktree
 goes through the same `Sessions.review`, so it is read-only and still one per pull request; `history:continue` refuses it.
 
+A push reaches the review too. The session keeps the commit its conversation knows, and as the inbox changes
+`Sessions.tellPushes` asks `AzureDevOps.branchNews`, once per sync, for each running review whose pull request's branch
+has moved. That checks the push out in the worktree first, then has Claude read it (*Read a push* below), and the session
+gets the read as a `context` message, which the chat shows. The host answers `told` once a Claude Code that runs has it;
+only then does the session know the commit, so a restart before that tells of the push again. Until you open the session
+(`session:see-push`), it keeps the push for its row, across launches. A push that can't be fetched is told of at the next
+sync; one Claude couldn't read says so. A conversation History brings back is only told that the code may have changed.
+
 **Bringing sessions back.** `WorkspaceStore` (`src/workspace-store.ts`) keeps the open sessions in `open-sessions.json`:
 folder, Claude Code session, mode, model, a name the user gave, whether it is marked done, whether it is read-only and
-the pull request it reviews. The file is replaced in
+the pull request it reviews, with the commit it knows and a push you haven't opened. The file is replaced in
 one rename on every change, one write at a time, until `freezeForQuit` freezes persistence at quit before `stopAll`
 stops every session. At launch `WorkspaceStore.restore` starts every saved session in one batch (`Sessions.bringBack`),
 applies the saved workspace layout and writes the file at most once so intermediate single-row layouts never overwrite
@@ -521,8 +529,10 @@ settings through `readSettings()` at each read, and drops the queued first reads
 
 - **First read.** After each sync, the class reads the pull requests waiting on you whose head has no read yet, one
   at a time, and removes the worktrees of pull requests no longer open. A read is a summary, chapters that hold every
-  changed file once, the order to read the files in, suggested comments, and the scene and props of the Overview's
-  picture ([`DESIGN.md`](../DESIGN.md#pr-picture)). Reads are kept per pull request and head
+  changed file once, the order to read the files in, suggested comments, the scene and props of the Overview's
+  picture ([`DESIGN.md`](../DESIGN.md#pr-picture)), and a walkthrough: a lead and at most 8 steps, each a few
+  sentences about at most 20 lines of a changed file, with notes on lines and a likely bug or a question. Claude names
+  the lines and never quotes them, so the window can show the real code. Reads are kept per pull request and head
   in `first-reads.json`; a failed one isn't tried again for that head until a restart. No sync reads your own pull
   requests: opening the review of one asks for its read (`pulls:read`), next in line, and it is read again at each
   push until sign-out or a restart.

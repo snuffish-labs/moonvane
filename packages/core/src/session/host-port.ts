@@ -3,7 +3,7 @@
 
 import { writeStderr } from "../lifecycle.js";
 import type { HostPort, TabPort } from "../pool.js";
-import { answerMsgOf, contextMsgOf, feedMsgOf, type HostMsg, surfaceReplyMsgOf } from "../protocol.js";
+import { answerMsgOf, type ContextMsg, contextMsgOf, feedMsgOf, type HostMsg, surfaceReplyMsgOf } from "../protocol.js";
 import { SESSION_CAPS } from "./caps.js";
 import type { SessionHub, SessionServerMsg } from "./hub.js";
 import type { SessionClient } from "./hub-core.js";
@@ -68,7 +68,7 @@ export function connectTab(hub: SessionHub, port: TabPort): void {
 export function connectHostPort(
   hub: SessionHub,
   port: HostPort,
-  on: { plan: () => void; context: (text: string) => void },
+  on: { plan: () => void; context: (msg: ContextMsg) => void },
 ): void {
   let reported = 0;
   const client: SessionClient<SessionServerMsg> = {
@@ -104,7 +104,7 @@ export function connectHostPort(
     }
     const context = contextMsgOf(e.data);
     if (context) {
-      on.context(context.text);
+      on.context(context);
       return;
     }
     writeStderr(`moonvane: ignored unexpected host message: ${JSON.stringify(e.data).slice(0, 200)}\n`);

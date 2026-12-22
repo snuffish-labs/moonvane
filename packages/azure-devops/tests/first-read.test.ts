@@ -87,6 +87,7 @@ describe("Claude's first read", () => {
       chapters: null,
       scene: null,
       props: [],
+      walk: null,
     });
   });
 
@@ -175,6 +176,80 @@ describe("Claude's first read", () => {
     ]);
   });
 
+  describe("its walkthrough", () => {
+    const step = {
+      title: "The retry loop",
+      text: " It tries again. ",
+      path: "src/retry.ts",
+      from: 10,
+      to: 14,
+      notes: [],
+      remark: null,
+    };
+    const walk = async (steps: unknown, lead: unknown = "Declined cards are tried again.", files = ask.files) => {
+      const output = { summary: "s", order: [], lead, steps };
+      const { query } = fake([init("none"), result({ structured_output: output })]);
+      return (await runFirstRead({ ...ask, files }, query)).walk;
+    };
+
+    it("keeps the steps in Claude's order, with their notes and what to look at", async () => {
+      const notes = [
+        { line: 12, text: "Waits first." },
+        { line: 9, text: "Above the step." },
+        { line: 15, text: "Below it." },
+        { line: 13, text: " " },
+      ];
+      const remark = { kind: "bug", text: "Charges a cancelled order." };
+      expect(
+        await walk([
+          { ...step, notes, remark },
+          { ...step, path: "src/pay.ts" },
+        ]),
+      ).toEqual({
+        lead: "Declined cards are tried again.",
+        steps: [
+          { ...step, text: "It tries again.", notes: [{ line: 12, text: "Waits first." }], remark },
+          { ...step, text: "It tries again.", path: "src/pay.ts" },
+        ],
+      });
+    });
+
+    it("drops steps on files the PR doesn't keep, lines that aren't lines, and remarks it can't read", async () => {
+      const files = [...ask.files, { path: "old.ts", status: "deleted", added: 0, removed: 9 }];
+      const steps = [
+        { ...step, path: "src/elsewhere.ts" },
+        { ...step, path: "old.ts" },
+        { ...step, from: 14, to: 10 },
+        { ...step, from: 0 },
+        { ...step, title: " " },
+        "a step",
+        { ...step, remark: { kind: "praise", text: "Nice." } },
+      ];
+      expect((await walk(steps, "Lead.", files))?.steps).toEqual([{ ...step, text: "It tries again." }]);
+    });
+
+    it("cuts a long step at 20 lines and a long walkthrough at 8 steps", async () => {
+      const kept = await walk(Array.from({ length: 9 }, () => ({ ...step, from: 1, to: 300 })));
+      expect(kept?.steps).toHaveLength(8);
+      expect(kept?.steps[0]).toMatchObject({ from: 1, to: 20 });
+    });
+
+    it("is null without a lead or without one good step", async () => {
+      expect(await walk([step], undefined)).not.toBeNull();
+      expect(await walk([step], " ")).toBeNull();
+      expect(await walk([])).toBeNull();
+      expect(await walk("steps")).toBeNull();
+    });
+
+    it("comes back from disk as it was kept, and a malformed one is refused", () => {
+      const kept = { lead: "Lead.", steps: [{ ...step, text: "It tries again." }] };
+      expect(firstReadOf({ summary: "s", order: [], walk: kept }).walk).toEqual(kept);
+      expect(() =>
+        firstReadOf({ summary: "s", order: [], walk: { lead: "Lead.", steps: [{ title: "One" }] } }),
+      ).toThrow(/walkthrough/);
+    });
+  });
+
   it("becomes a review session's first message, with its summary, chapters and suggestions, named on its first line", () => {
     const read: FirstRead = {
       summary: "Adds card payments.",
@@ -186,6 +261,20 @@ describe("Claude's first read", () => {
       ],
       scene: null,
       props: [],
+      walk: {
+        lead: "Shops take cards.",
+        steps: [
+          {
+            title: "The charge",
+            text: "Charges the card.",
+            path: "a.ts",
+            from: 2,
+            to: 5,
+            notes: [],
+            remark: { kind: "bug", text: "Charges twice." },
+          },
+        ],
+      },
     };
     const about = { id: 7, title: "Take\ncards", source: "feature/pay", target: "main" };
     const lines = firstReadContext(about, read).split("\n");
@@ -195,10 +284,13 @@ describe("Claude's first read", () => {
         "Adds card payments.",
         "1. The queue: Retries wait. Check: Two retries at once.",
         "   - a.ts",
+        "1. The charge (a.ts:2-5): Charges the card. Likely bug: Charges twice.",
         "- a.ts:3: Can this charge twice?",
       ]),
     );
-    expect(firstReadContext(about, { ...read, comments: [], chapters: null })).not.toMatch(/Chapters|Comments/);
+    expect(firstReadContext(about, { ...read, comments: [], chapters: null, walk: null })).not.toMatch(
+      /Chapters|Comments|walkthrough/,
+    );
   });
 
   it("checks a kept first read from disk and rejects malformed entries", () => {
@@ -211,6 +303,7 @@ describe("Claude's first read", () => {
       chapters: null,
       scene: null,
       props: [],
+      walk: null,
     });
     expect(() => firstReadOf({ summary: "s", order: [{ path: 1 }] })).toThrow(/order entry/);
     expect(() => firstReadOf({ summary: "s", order: [], comments: [{ path: "a", line: "3", text: "" }] })).toThrow(

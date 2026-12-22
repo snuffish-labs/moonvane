@@ -627,6 +627,15 @@ describe("a review session", () => {
               ),
             ],
           },
+          {
+            id: "p1",
+            role: "user",
+            parts: [
+              said(
+                "Push 3 to !1482 came in, and the working folder is at it now.\n\nIt tells the shopper when the last try fails.\n\nThe open threads:\n\n- src/a.ts:1, answered: The cap has a test now.\n- src/b.ts:1, not answered: It still gives up without a word.",
+              ),
+            ],
+          },
           { id: "u3", role: "user", parts: [said("Worth a comment?")] },
           {
             id: "a3",
@@ -699,6 +708,20 @@ describe("a review session", () => {
     },
     30_000,
   );
+
+  it.each(["dark", "light"] as const)("says in its row that a push needs you, until you open it (%s)", async (mode) => {
+    const review = { ...(data.review as SessionInfo), push: { iteration: 3, answered: 2, threads: 4 } };
+    const { page, errors } = await open({ sessions: [ordinary, review] });
+    await page.emulateMedia({ colorScheme: mode });
+    await row(page).getByText("Needs you · push 3 answers 2 of 4 threads").waitFor();
+    const theme = mode === "dark" ? "mocha" : "latte";
+    await page.screenshot({ path: resolve(shots, `review-push-${theme}.png`) });
+    expect(await page.evaluate(() => (window as unknown as { seen: string[] }).seen)).toEqual([]);
+    await row(page).click();
+    await page.waitForFunction(() => (window as unknown as { seen: string[] }).seen.includes("2"));
+    await page.close();
+    expect(errors).toEqual([]);
+  });
 
   it("lays itself out for the pane it is in, not for the window", async () => {
     const pane = (session: string) => ({ kind: "pane" as const, id: `p${session}`, tabs: [session], active: session });
