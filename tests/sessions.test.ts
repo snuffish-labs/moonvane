@@ -58,7 +58,7 @@ function setup() {
       changed: (list) => lists.push(list),
       died: (info) => died.push(info),
     },
-    { isTeammates: () => false, mayRead: () => true },
+    { isTeammates: () => false, mayRead: () => true, reviewContext: () => null },
   );
   return {
     sessions,
@@ -129,7 +129,7 @@ describe("Sessions wired to SessionPool", () => {
         changed: () => {},
         died: () => {},
       },
-      { isTeammates: () => false, mayRead: () => true },
+      { isTeammates: () => false, mayRead: () => true, reviewContext: () => null },
     );
 
     const a = sessions.start("/work/a", null);
@@ -175,7 +175,7 @@ describe("Sessions wired to SessionPool", () => {
         changed: () => {},
         died: () => {},
       },
-      { isTeammates: () => false, mayRead: () => true },
+      { isTeammates: () => false, mayRead: () => true, reviewContext: () => null },
     );
 
     const started = sessions.start("/work/a", null);
@@ -204,7 +204,7 @@ describe("Sessions wired to SessionPool", () => {
         changed: () => {},
         died: (info) => died.push(info),
       },
-      { isTeammates: () => false, mayRead: () => true },
+      { isTeammates: () => false, mayRead: () => true, reviewContext: () => null },
     );
 
     const a = sessions.start("/work/a", "plan");
@@ -350,7 +350,7 @@ describe("Sessions", () => {
         throw new Error("vc is not built");
       },
       { forked: () => {}, changed: () => {}, died: () => {} },
-      { isTeammates: () => false, mayRead: () => true },
+      { isTeammates: () => false, mayRead: () => true, reviewContext: () => null },
     );
     await expect(sessions.start("/work/a", null)).rejects.toThrow("vc is not built");
     expect(sessions.list()).toMatchObject([{ state: "stopped", error: "vc is not built" }]);
@@ -693,7 +693,7 @@ describe("Sessions", () => {
         return p;
       },
       { forked: () => {}, changed: (list) => lists.push(list), died: () => {} },
-      { isTeammates: () => false, mayRead: () => true },
+      { isTeammates: () => false, mayRead: () => true, reviewContext: () => null },
     );
     expect(sessions.bringBack([])).toEqual([]);
     expect(lists).toEqual([]);

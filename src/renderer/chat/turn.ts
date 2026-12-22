@@ -1,12 +1,13 @@
 // The conversation in turns, and how each went: a call's status and what it was on, the turn's result and its ending.
 // Pure, so the chat log, the receipt and the tests share it.
 
-import { STEERED_FLAG, TURN_FLAG, type TurnEnd, type TurnInfo } from "@moonvane/core/protocol";
+import { STEERED_FLAG, STOPPED_WAITING, TURN_FLAG, type TurnEnd, type TurnInfo } from "@moonvane/core/protocol";
 import type { MessagePart, UIMessage } from "@tanstack/ai";
 import { openingResult } from "./markdown-profiles.js";
 
 export type ToolCall = Extract<MessagePart, { type: "tool-call" }>;
-export type ToolStatus = "running" | "done" | "error" | "idle";
+/** `idle`: the turn was over before the call was; `unfinished`: an error ended that turn. */
+export type ToolStatus = "running" | "done" | "error" | "idle" | "unfinished";
 export type ToolResults = ReadonlyMap<string, "done" | "error" | "idle">;
 
 /** The main thread's subagent calls: Agent, and Task on older CLIs. */
@@ -16,15 +17,21 @@ const MAX_DETAIL = 120;
 /** What the Claude Code adapter answers for a tool that hadn't when its run ended. */
 const UNANSWERED = JSON.stringify({ status: "interrupted" });
 
+/** What Claude Code answers for a call that a stop cut, only where it writes that: a command can print the same words. */
+const CUT =
+  /^(Exit code \d+\n)?\[Request interrupted by user|^The user doesn't want to .*STOP what you are doing and wait for the user|<error>Command was aborted before completion<\/error>\s*$/;
+
+function resultOf(p: Extract<MessagePart, { type: "tool-result" }>): "done" | "error" | "idle" {
+  const content = typeof p.content === "string" ? p.content : "";
+  if (p.state === "error") return content === STOPPED_WAITING || CUT.test(content) ? "idle" : "error";
+  return content === UNANSWERED ? "idle" : "done";
+}
+
 /** Tool-call id → whether its result came back clean or as an error, or never came before the run ended (idle). */
 export function toolResults(messages: readonly UIMessage[]): ToolResults {
   const out = new Map<string, "done" | "error" | "idle">();
   for (const m of messages) {
-    for (const p of m.parts) {
-      if (p.type !== "tool-result") continue;
-      const answered = p.content !== UNANSWERED;
-      out.set(p.toolCallId, p.state === "error" ? "error" : answered ? "done" : "idle");
-    }
+    for (const p of m.parts) if (p.type === "tool-result") out.set(p.toolCallId, resultOf(p));
   }
   return out;
 }
@@ -112,6 +119,24 @@ export function groupTurns(messages: readonly UIMessage[]): Turn[] {
   return out;
 }
 
+/** The last thing Claude did in a turn, a call or words, and its `<message id>:<part index>`. */
+function lastPart(turn: Turn): { key: string; part: MessagePart } | null {
+  for (const m of turn.rest.toReversed()) {
+    if (m.role !== "assistant") continue;
+    const at = m.parts.findLastIndex((p) => p.type === "tool-call" || (p.type === "text" && p.content.trim()));
+    const part = m.parts[at];
+    if (part) return { key: `${m.id}:${at}`, part };
+  }
+  return null;
+}
+
+/** Whether Claude was stopped before any answer: at work, or still in the first paragraph of its first one. */
+export function stoppedBeforeAnswer(turn: Turn): boolean {
+  if (turn.info?.end !== "stopped" || turn.info.answered) return false;
+  const part = lastPart(turn)?.part;
+  return part?.type !== "text" || !/\n\s*\n/.test(part.content.trim());
+}
+
 /**
  * The reply whose first paragraph titles a turn that is done: its `<message id>:<part index>` and its text. Null while
  * the turn runs, when it was stopped or failed, when it ended on a tool call instead of a reply, and when that reply
@@ -119,15 +144,9 @@ export function groupTurns(messages: readonly UIMessage[]): Turn[] {
  */
 export function turnResult(turn: Turn): { key: string; source: string } | null {
   if (turn.info?.end !== "done") return null;
-  for (const m of turn.rest.toReversed()) {
-    if (m.role !== "assistant") continue;
-    const at = m.parts.findLastIndex((p) => p.type === "tool-call" || (p.type === "text" && p.content.trim()));
-    const part = m.parts[at];
-    if (!part) continue;
-    if (part.type !== "text") return null;
-    return openingResult(part.content) !== null ? { key: `${m.id}:${at}`, source: part.content } : null;
-  }
-  return null;
+  const last = lastPart(turn);
+  if (last?.part.type !== "text" || openingResult(last.part.content) === null) return null;
+  return { key: last.key, source: last.part.content };
 }
 
 const MINUTE = 60_000;

@@ -122,7 +122,9 @@ export type SurfaceOutcome = {
  * window (plan 0d3), whose MessagePort travels with the message and then carries the Hub's own messages as JSON text,
  * what a feed reads, or `plan` once the session runs a phase of a plan, so it holds its first automatic compact (plan HO4d).
  */
-export type MainMsg = AnswerMsg | SurfaceReplyMsg | FeedMsg | { type: "tab" } | { type: "plan" };
+export type MainMsg = AnswerMsg | SurfaceReplyMsg | FeedMsg | ContextMsg | { type: "tab" } | { type: "plan" };
+/** What Claude should know before its first turn: it joins the conversation, and Claude isn't asked to answer it. */
+export type ContextMsg = { type: "context"; text: string };
 /** What a feed main reads shows now, for the session host's `ask`. */
 export type FeedMsg = { type: "feed"; ask: number; value: Record<string, unknown> };
 /** An answer to an open card, from a notification. */
@@ -352,6 +354,13 @@ export function feedMsgOf(data: unknown): FeedMsg | null {
   return { type, ask, value: value as FeedMsg["value"] };
 }
 
+/** What main has a session know, checked where it enters the host; null for anything else. */
+export function contextMsgOf(data: unknown): ContextMsg | null {
+  if (typeof data !== "object" || data === null) return null;
+  const { type, text } = data as Record<string, unknown>;
+  return type === "context" && typeof text === "string" ? { type, text } : null;
+}
+
 /** A control message from main to the shared session pool, checked where it enters vc; null for anything else. */
 export function poolMainMsgOf(data: unknown): PoolMainMsg | null {
   if (typeof data !== "object" || data === null) return null;
@@ -471,9 +480,21 @@ export const TURN_FLAG = "mvTurn";
 /**
  * A turn's times, in ms since the epoch. `endedAt` and `end` are missing while it runs. When Claude Code goes on by
  * itself after the end (a background task finished), `startedAt` moves, so the idle time between never counts.
+ * `error` is the text of what broke the turn, which may be empty. It is missing when the session broke, not the turn:
+ * Claude Code is gone, or the token was refused. `answered`: Claude finished an answer in it, whatever came after.
+ * `stored`: it was read from a stored session, so what happened to the files since isn't known.
  */
-export type TurnInfo = { startedAt: number; endedAt?: number; end?: TurnEnd };
+export type TurnInfo = {
+  startedAt: number;
+  endedAt?: number;
+  end?: TurnEnd;
+  error?: string;
+  answered?: true;
+  stored?: true;
+};
 export type TurnEnd = "done" | "stopped" | "error";
+/** What Claude Code gets, and keeps as the call's result, for a call whose approval still waited when the user stopped the turn. */
+export const STOPPED_WAITING = "The user stopped the turn.";
 /** Metadata flag on a user message sent into a running turn: it belongs to that turn. */
 export const STEERED_FLAG = "mvSteered";
 export type BashResult = { command: string; output: string; exitCode: number | null; timedOut: boolean };
@@ -536,6 +557,8 @@ export type SlashCommandInfo = { name: string; description: string; argumentHint
 export type StoredSession = {
   sessionId: string;
   title: string;
+  /** What it was first told, cut short and on one line; none for a session Claude Code has no prompt of. */
+  firstPrompt?: string;
   cwd: string;
   lastModified: number;
   gitBranch: string | null;

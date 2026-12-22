@@ -882,7 +882,7 @@ review of a pull request becomes a session, with a row, a place in a workspace a
 
 - ✓ **RS1.** A read-only session that lasts ([#786](https://github.com/snuffish-labs/moonvane/issues/786)).
 
-- **RS2.** Start review opens a review session ([#787](https://github.com/snuffish-labs/moonvane/issues/787)).
+- ✓ **RS2.** Start review opens a review session ([#787](https://github.com/snuffish-labs/moonvane/issues/787)).
 
 - **RS3.** Ask Claude talks to the review session ([#788](https://github.com/snuffish-labs/moonvane/issues/788)).
 
@@ -972,7 +972,7 @@ Two sides* ([decision 0046](../decisions/0046-chat-in-two-sides.md)); tracking i
 - **CT8.** Older turns fold, and coming back lands on the newest
   ([#944](https://github.com/snuffish-labs/moonvane/issues/944)).
 
-- **CT9.** An error and a stop show in the turn they ended
+- ✓ **CT9.** An error and a stop show in the turn they ended
   ([#945](https://github.com/snuffish-labs/moonvane/issues/945)).
 
 - ✓ **CT10.** The empty session as a sky

@@ -49,7 +49,7 @@ describe("SessionHub + connectHostPort + DSL surfaces", () => {
       onHostMsg: (msg) => host.port.postMessage(msg),
     });
 
-    connectHostPort(hub, host.port, () => undefined);
+    connectHostPort(hub, host.port, { plan: () => undefined, context: () => undefined });
     expect(host.sent.some((m) => m.type === "ready")).toBe(true);
 
     // Open a blocking surface on the hub's broker (resolves once replied).
@@ -238,8 +238,67 @@ describe("SessionHub turns", () => {
     expect(turns()).toEqual([
       { startedAt: 0, endedAt: 2 * MIN, end: "done" },
       { startedAt: 2 * MIN, endedAt: 3 * MIN, end: "stopped" },
-      { startedAt: 3 * MIN, endedAt: 7 * MIN, end: "error" },
+      { startedAt: 3 * MIN, endedAt: 7 * MIN, end: "error", error: "" },
     ]);
+  });
+
+  it("keeps in the turn what broke it, instead of a notice, but not a refused token", () => {
+    const { hub, tab, sent, turns, at } = clocked();
+    hub.handle(tab, { type: "send", text: "one" });
+    at(1, { ...run("RUN_ERROR"), message: " API Error: 529 overloaded_error " } as StreamChunk);
+    expect(turns()).toEqual([{ startedAt: 0, endedAt: MIN, end: "error", error: "API Error: 529 overloaded_error" }]);
+    expect(notices(sent)).toEqual([]);
+    hub.handle(tab, { type: "send", text: "two" });
+    at(2, { ...run("RUN_ERROR"), message: "OAuth token has expired" } as StreamChunk);
+    expect(turns()[1]).toEqual({ startedAt: MIN, endedAt: 2 * MIN, end: "error" });
+    expect(notices(sent)).toHaveLength(1);
+  });
+
+  it.each([
+    "Login expired · Please run /login",
+    "OAuth token revoked · Please run /login",
+    "Failed to authenticate: OAuth token revoked. Set CLAUDE_CODE_OAUTH_TOKEN to a new token from `claude setup-token`",
+  ])("takes a lapsed sign-in as the session's error, not the turn's: %s", (message) => {
+    const { hub, tab, sent, turns, at } = clocked();
+    hub.handle(tab, { type: "send", text: "one" });
+    at(1, { ...run("RUN_ERROR"), message } as StreamChunk);
+    expect(turns()).toEqual([{ startedAt: 0, endedAt: MIN, end: "error" }]);
+    expect(sent.find((m) => m.type === "auth")).toMatchObject({ auth: "failed" });
+  });
+
+  it("says what broke a turn when Claude Code goes on in it, where it happened and not as Claude's words", () => {
+    const { hub, tab, sent, turns, at } = clocked();
+    const error = "API Error: 529 overloaded_error";
+    const say = (minutes: number, messageId: string, delta: string) => {
+      const text = { messageId, role: "assistant", timestamp: 0 };
+      at(minutes, { ...text, type: "TEXT_MESSAGE_START" } as unknown as StreamChunk);
+      at(minutes, { ...text, type: "TEXT_MESSAGE_CONTENT", delta } as unknown as StreamChunk);
+      at(minutes, { ...text, type: "TEXT_MESSAGE_END" } as unknown as StreamChunk);
+    };
+    hub.handle(tab, { type: "send", text: "one" });
+    say(1, "m1", error);
+    at(1, { ...run("RUN_ERROR"), message: error } as StreamChunk);
+    at(60, run("RUN_STARTED"));
+    expect(turns()).toEqual([{ startedAt: 59 * MIN }]);
+    say(61, "m2", "It passed");
+    at(61, run("RUN_FINISHED"));
+    expect(turns()).toEqual([{ startedAt: 59 * MIN, endedAt: 61 * MIN, end: "done" }]);
+    expect(notices(sent)).toEqual([`An error stopped Claude before it went on: ${error}`]);
+    const late: SessionServerMsg[] = [];
+    hub.connect({ send: (m) => void late.push(m) });
+    const hello = late.find((m) => m.type === "hello");
+    const claudes = hello?.type === "hello" ? hello.messages.filter((m) => m.role === "assistant") : [];
+    expect(claudes.flatMap((m) => m.parts)).toMatchObject([{ content: "It passed" }]);
+  });
+
+  it("keeps that Claude had answered when the turn goes on and is stopped", () => {
+    const { hub, tab, turns, at } = clocked();
+    hub.handle(tab, { type: "send", text: "one" });
+    hub.onAnswered();
+    at(1, run("RUN_FINISHED"));
+    at(5, run("RUN_STARTED"));
+    at(6, run("RUN_ERROR", STOPPED_CODE));
+    expect(turns()).toEqual([{ startedAt: 4 * MIN, endedAt: 6 * MIN, end: "stopped", answered: true }]);
   });
 
   it("starts a turn sent during another when that one ends", () => {
@@ -293,6 +352,31 @@ describe("SessionHub turns", () => {
     expect(sent.flatMap((m) => (m.type === "agui" ? [m.chunk.type] : []))).toEqual([
       EventType.MESSAGES_SNAPSHOT,
       EventType.RUN_FINISHED,
+    ]);
+  });
+
+  it("rewinds to a message sent mid-turn with the surfaces as that turn left them", async () => {
+    const { hub, tab, at } = clocked();
+    hub.handle(tab, { type: "send", text: "one" });
+    await hub.surfaces.broker.open({ dsl: 'surface "status" wait=false { text "Status" }' });
+    // A click on a surface is sent at once, and waits for the turn to end.
+    hub.handle(tab, { type: "surface-action", id: "status", action: "check" });
+    hub.surfaces.broker.patch('patch "status" { data /step = 2 }');
+    await hub.surfaces.broker.open({ dsl: 'surface "plan" wait=false { text "Plan" }' });
+    at(1, run("RUN_FINISHED"));
+    hub.surfaces.broker.close("plan");
+    at(2, run("RUN_FINISHED"));
+    hub.setBusy(false);
+
+    const late: SessionServerMsg[] = [];
+    hub.connect({ send: (m) => void late.push(m) });
+    const hello = late.find((m) => m.type === "hello");
+    const click = hello?.type === "hello" ? hello.messages.findLast((m) => m.role === "user") : undefined;
+    hub.reset({ ...CONTEXT, sessionId: "s-2" });
+    hub.surfaces.broker.rewindTo(click?.id ?? "", new Map());
+    expect(hub.surfaces.broker.snapshot().map((x) => [x.id, x.data])).toEqual([
+      ["status", { step: 2 }],
+      ["plan", {}],
     ]);
   });
 
@@ -436,6 +520,95 @@ describe("SessionHub control messages", () => {
 
     expect(calls.sent).toEqual(["first"]);
     expect(calls.steered).toEqual(["also this"]);
+  });
+
+  describe("the surfaces a rewind brings back", () => {
+    const PLAN = 'surface "plan" wait=false { text "x" }';
+    /** A running turn, and the messages sent since with the ids the agent got for them. */
+    function running(opts: Partial<SessionHubOptions> = {}) {
+      const { hub, tab } = setup(opts);
+      const ids = new Map<string, string>();
+      const keep = (text: string, id = "") => void ids.set(text, id);
+      const { agent } = fakeAgent({
+        send: (text, _run, _images, id) => keep(text, id),
+        steer: (text, _images, id) => keep(text, id),
+      });
+      hub.attachAgent(agent);
+      hub.handle(tab, { type: "send", text: "first" });
+      const chunk = (type: EventType, toolCallId = "c1") =>
+        hub.onAgentChunk({
+          type,
+          toolCallId,
+          toolCallName: "surface_open",
+          content: "",
+          timestamp: 1,
+        } as unknown as StreamChunk);
+      const rewind = (text: string) => {
+        hub.reset({ ...CONTEXT });
+        hub.surfaces.broker.rewindTo(ids.get(text) ?? "", new Map());
+        return hub.surfaces.broker.snapshot().map((s) => s.id);
+      };
+      return { hub, tab, chunk, rewind };
+    }
+
+    it("are those the turns before a queued message left, without the reply that message is", async () => {
+      const { hub, tab, chunk, rewind } = running();
+      const { broker } = hub.surfaces;
+      await broker.open({ dsl: PLAN });
+      const asked = broker.open({ dsl: 'surface "asked" wait=true { text "x" }' });
+      const reply = 'reply "plan" { pick "b" }';
+      hub.handle(tab, { type: "surface-reply", id: "plan", reply });
+      await broker.open({ dsl: 'surface "late" wait=false { text "x" }' });
+      // Claude gets this one in the turn that runs, before the message.
+      hub.handle(tab, { type: "surface-reply", id: "asked", reply: 'reply "asked" { pick "a" }' });
+      await asked;
+      chunk(EventType.RUN_FINISHED);
+      await broker.open({ dsl: 'surface "after" wait=false { text "x" }' });
+
+      expect(rewind(reply)).toEqual(["plan", "late"]);
+      expect(broker.lastReply("plan")).toBeUndefined();
+      expect(broker.lastReply("asked")?.pick).toEqual(["a"]);
+    });
+
+    it("are those the tool calls under way opened, for a message sent into the turn", async () => {
+      const { hub, tab, chunk, rewind } = running();
+      chunk(EventType.TOOL_CALL_START, "a");
+      chunk(EventType.TOOL_CALL_START, "b");
+      hub.handle(tab, { type: "send", text: "also this", now: true });
+      chunk(EventType.TOOL_CALL_RESULT, "a");
+      hub.handle(tab, { type: "send", text: "and that", now: true });
+      await hub.surfaces.broker.open({ dsl: PLAN });
+      chunk(EventType.TOOL_CALL_RESULT, "b");
+      await hub.surfaces.broker.open({ dsl: 'surface "after" wait=false { text "x" }' });
+      chunk(EventType.TOOL_CALL_RESULT, "c");
+      chunk(EventType.RUN_FINISHED);
+
+      expect(rewind("also this")).toEqual(["plan"]);
+    });
+
+    it("are those at the send, for a message sent while only a command runs", async () => {
+      const { hub, tab, chunk, rewind } = running({ shell: () => new Promise(() => undefined) });
+      chunk(EventType.RUN_FINISHED);
+      hub.setBusy(false);
+      hub.handle(tab, { type: "bash", command: "sleep 9" });
+      hub.handle(tab, { type: "send", text: "also this", now: true });
+      await hub.surfaces.broker.open({ dsl: PLAN });
+      chunk(EventType.TOOL_CALL_RESULT);
+
+      expect(rewind("also this")).toEqual([]);
+    });
+
+    it("stay as Claude read them when another message is sent into the turn right after", async () => {
+      const { hub, tab, chunk, rewind } = running();
+      hub.handle(tab, { type: "send", text: "also this", now: true });
+      chunk(EventType.TOOL_CALL_RESULT);
+      hub.handle(tab, { type: "send", text: "and that", now: true });
+      chunk(EventType.TEXT_MESSAGE_START);
+      await hub.surfaces.broker.open({ dsl: PLAN });
+      chunk(EventType.TOOL_CALL_RESULT);
+
+      expect(rewind("also this")).toEqual([]);
+    });
   });
 
   it("rewind asks for the cut at the message, says in the chat why it failed, and ignores a message without an id", async () => {

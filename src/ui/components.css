@@ -91,6 +91,10 @@
   stroke-linecap: round;
   stroke-linejoin: round;
 }
+.kd-ring[data-state="error"] {
+  stroke: var(--error);
+  stroke-linecap: round;
+}
 @media (prefers-reduced-motion: no-preference) {
   .kd-ring {
     transition:
@@ -331,6 +335,10 @@
 }
 .kd-session-status {
   color: var(--fg-2);
+}
+/* A review's files and drafts go on a second line rather than out of sight. */
+.kd-session-status[data-wrap] {
+  white-space: normal;
 }
 .kd-session-path {
   color: var(--fg-3);

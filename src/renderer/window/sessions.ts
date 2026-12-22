@@ -1,7 +1,8 @@
 import type { PlanView } from "../../plans.js";
-import type { SessionInfo } from "../../sessions.js";
+import type { ReviewPull, SessionInfo } from "../../sessions.js";
 import type { RingState } from "../../ui/components/StatusRing.js";
 import { boxes, dividers, type Workspace } from "../../workspaces.js";
+import type { Reviewing } from "../pulls/count.js";
 import type { SessionState } from "../session/types.js";
 import type { SessionEntry, WorkspaceEntry } from "./Window.js";
 
@@ -46,8 +47,9 @@ export function folderName(cwd: string): string {
   return cwd.split("/").filter(Boolean).at(-1) ?? cwd;
 }
 
-/** A session's name: the one the user gave it, else what Claude Code says it is about, else its folder's. */
-export function nameOf(info: Pick<SessionInfo, "cwd" | "title" | "task">): string {
+/** A session's name: its pull request's for a review, else the one the user gave it, else what Claude Code says it is about, else its folder's. */
+export function nameOf(info: Pick<SessionInfo, "cwd" | "title" | "task" | "pull">): string {
+  if (info.pull) return `!${info.pull.id} ${info.pull.title}`;
   return info.title ?? info.task ?? folderName(info.cwd);
 }
 
@@ -60,6 +62,26 @@ export function rowStatus(info: Pick<SessionInfo, "state" | "done">, state: Sess
   if (info.state === "starting") return { ring: "idle", status: "Starting" };
   const status = statusOf(state);
   return info.done && status.status === "Idle" ? { ring: "done", status: "Done" } : status;
+}
+
+/** What a review session's row says as it is, instead of how far its review is. */
+const REVIEW_STATES = ["Stopped", "Starting", "Done"];
+
+/**
+ * A review session's row (RS2): "Reviewing · 12 of 40 files · 3 drafts", and the repository and branch in place of the
+ * worktree's path. `open` is what its review last said; undefined until it is shown once.
+ */
+export function reviewRow(row: SessionEntry, pull: ReviewPull, open: Reviewing | undefined): SessionEntry {
+  const files = open?.files ? `${open.files.viewed} of ${open.files.all} files` : null;
+  const drafts = open?.drafts ? `${open.drafts} ${open.drafts === 1 ? "draft" : "drafts"}` : null;
+  return {
+    ...row,
+    pull: true,
+    path: `${pull.repository} @ ${pull.source}`,
+    status: REVIEW_STATES.includes(row.status)
+      ? row.status
+      : ["Reviewing", files, drafts].filter((w) => w !== null).join(" · "),
+  };
 }
 
 /**

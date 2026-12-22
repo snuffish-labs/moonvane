@@ -123,9 +123,15 @@ export type HandoffBridge = {
 
 /**
  * A past session in History: Claude Code's record of it, how many screens and decisions it has, and the root of the
- * repository its folder is in (`repositoryOf`).
+ * repository its folder is in (`repositoryOf`). `review` is on a review session: `where` is `repository @ branch` of its
+ * pull request, or why there is none.
  */
-export type PastSession = StoredSession & { screens: number; decisions: number; repository: string };
+export type PastSession = StoredSession & {
+  screens: number;
+  decisions: number;
+  repository: string;
+  review?: { where: string };
+};
 
 /** A screen or DSL surface shown in a past session: its name/title, timestamp (ms), and optional replay snapshot. */
 export type PastScreen = {

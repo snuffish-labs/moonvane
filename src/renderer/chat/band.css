@@ -4,6 +4,13 @@
   max-height: 60%;
   overflow-y: auto;
 }
+/* The copy that slides back into the message box once the band is gone. */
+.kd-band-slot[data-leaving] {
+  position: absolute;
+  right: 0;
+  left: 0;
+  pointer-events: none;
+}
 .kd-band {
   padding: var(--space-4) var(--space-4) 0 var(--space-6);
   border-top: calc(2 * var(--rule)) solid var(--waiting);
@@ -15,6 +22,16 @@
   border: 0;
   border-radius: var(--radius-0);
   background: none;
+}
+/* An answer presses in, whether or not the rest may move. */
+.kd-band .kd-button:active {
+  transform: scale(0.96);
+}
+/* Where the button stood before it pressed in still takes the click. */
+.kd-band .kd-button:active::before {
+  position: absolute;
+  inset: -5%;
+  content: "";
 }
 .kd-band-head {
   display: flex;

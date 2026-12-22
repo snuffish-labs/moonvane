@@ -1,10 +1,13 @@
+import { randomUUID } from "node:crypto";
 import { createReadStream } from "node:fs";
 import { readdir, stat } from "node:fs/promises";
 import { basename, join } from "node:path";
 import type { SDKSessionInfo, SessionMessage } from "@anthropic-ai/claude-agent-sdk";
 import type { MessagePart, UIMessage } from "@tanstack/ai";
+import { TOKEN_REJECTED } from "./agui.js";
 import { PROJECTS_ROOT } from "./cwd.js";
 import {
+  NOTICE_FLAG,
   type PreviewLine,
   type RecentFolder,
   SEARCH_MIN,
@@ -49,6 +52,7 @@ const stored = (all: SDKSessionInfo[]): StoredSession[] =>
           {
             sessionId: s.sessionId,
             title: titleOf(s) ?? "Untitled session",
+            ...(s.firstPrompt ? { firstPrompt: s.firstPrompt } : {}),
             cwd: s.cwd,
             lastModified: s.lastModified,
             gitBranch: s.gitBranch ?? null,
@@ -214,31 +218,69 @@ function assistantEntryKind(m: SessionMessage, blocks: Block[]): EntryKind {
   return blocks.some((b) => b.text === NO_RESPONSE) ? "nothing" : "error";
 }
 
+/** What the session itself says, as a message in the chat. */
+export const notice = (text: string): UIMessage => ({
+  id: `notice-${randomUUID()}`,
+  role: "system",
+  parts: [{ type: "text", content: text }],
+  createdAt: new Date(),
+  metadata: { [NOTICE_FLAG]: true },
+});
+
+/**
+ * The chat once Claude Code goes on in its last turn after `error` broke it: a notice says so where it happened, in
+ * place of the error's text, which Claude Code writes as Claude's words.
+ */
+export function wentOnAfter(messages: readonly UIMessage[], error: string): UIMessage[] {
+  const said = notice(`An error stopped Claude before it went on${error ? `: ${error}` : "."}`);
+  const own = (p: UIMessage["parts"][number]) => p.type === "text" && p.content.trim() === error;
+  const asked = messages.findLastIndex((m) => m.role === "user" && !m.metadata?.[STEERED_FLAG]);
+  const at = messages.findLastIndex((m, i) => i > asked && m.role === "assistant" && m.parts.some(own));
+  const broke = messages[at];
+  if (!broke) return [...messages, said];
+  const rest = { ...broke, parts: broke.parts.filter((p) => !own(p)) };
+  return [...messages.slice(0, at), rest, said, ...messages.slice(at + 1)];
+}
+
 /** How each stored turn went, read from the times of its entries; a turn with an entry without a time gets none. */
 class StoredTurns {
-  private turn: { message: UIMessage; startedAt: number; last: number; wokenAt: number | null; end: TurnEnd } | null =
-    null;
+  private turn: {
+    message: UIMessage;
+    startedAt: number;
+    last: number;
+    wokenAt: number | null;
+    end: TurnEnd;
+    error?: string | undefined;
+    answered?: true;
+  } | null = null;
 
   /**
    * A user's message starts a turn, unless it was sent into the running one. A `! <cmd>` run asks Claude nothing, and
    * a compacted turn's start is gone.
    */
-  user(message: UIMessage, at: number | null, m: SessionMessage): void {
+  user(message: UIMessage, at: number | null, m: SessionMessage): string | undefined {
     if ((m as StoredFacts).isQueuedCommand) {
       message.metadata = { [STEERED_FLAG]: true };
-      this.entry(at, "work");
-      return;
+      return this.entry(at, "work");
     }
     this.close();
     const first = message.parts[0];
     const bash = first?.type === "text" && first.content.startsWith("! ");
-    if (at === null || bash || (m as StoredFacts).isCompactSummary) return;
+    if (at === null || bash || (m as StoredFacts).isCompactSummary) return undefined;
     this.turn = { message, startedAt: at, last: at, wokenAt: null, end: "done" };
+    return undefined;
   }
 
-  entry(at: number | null, kind: EntryKind): void {
+  /** Claude finished an answer in the turn. */
+  answered(): void {
+    if (this.turn) this.turn.answered = true;
+  }
+
+  /** `text` is what the entry says, for an `error` one. What had broken the turn, when this entry goes on after it. */
+  entry(at: number | null, kind: EntryKind, text = ""): string | undefined {
     const t = this.turn;
-    if (!t || kind === "nothing") return;
+    if (!t || kind === "nothing") return undefined;
+    const before = kind === "wake" ? undefined : t.error;
     if (at === null || at < t.last) this.turn = null;
     else if (kind === "wake") t.wokenAt = at;
     else {
@@ -247,14 +289,18 @@ class StoredTurns {
       t.wokenAt = null;
       t.last = at;
       t.end = kind === "work" ? "done" : kind;
+      t.error = kind === "error" && !TOKEN_REJECTED.test(text) ? text : undefined;
     }
+    return before;
   }
 
   close(): void {
     const t = this.turn;
     this.turn = null;
     if (!t || t.last === t.startedAt) return;
-    t.message.metadata = { [TURN_FLAG]: { startedAt: t.startedAt, endedAt: t.last, end: t.end } satisfies TurnInfo };
+    const { startedAt, last: endedAt, end, error, answered } = t;
+    const more = { ...(error === undefined ? {} : { error }), ...(answered && { answered }) };
+    t.message.metadata = { [TURN_FLAG]: { startedAt, endedAt, end, ...more, stored: true } satisfies TurnInfo };
   }
 }
 
@@ -264,9 +310,14 @@ class StoredTurns {
  * long tool output is cut like live tool output.
  */
 export function toUIMessages(msgs: SessionMessage[], limit = MESSAGE_LIMIT): UIMessage[] {
-  const out: UIMessage[] = [];
+  let out: UIMessage[] = [];
   let open: UIMessage | null = null;
   const turns = new StoredTurns();
+  const goOnAfter = (error: string | undefined) => {
+    if (error === undefined) return;
+    out = wentOnAfter(out, error);
+    open = null;
+  };
   for (const m of msgs) {
     if (m.parent_tool_use_id) continue;
     const at = writtenAt(m);
@@ -276,16 +327,17 @@ export function toUIMessages(msgs: SessionMessage[], limit = MESSAGE_LIMIT): UIM
       if (parts.length) {
         const message: UIMessage = { id: m.uuid, role: "user", parts };
         out.push(message);
-        turns.user(message, at, m);
+        goOnAfter(turns.user(message, at, m));
         open = null;
-      } else turns.entry(at, userEntryKind(blocks));
+      } else goOnAfter(turns.entry(at, userEntryKind(blocks)));
     } else if (m.type === "assistant") {
+      goOnAfter(turns.entry(at, assistantEntryKind(m, blocks), resultText(blocks).trim()));
+      if ((m.message as { stop_reason?: unknown } | undefined)?.stop_reason === "end_turn") turns.answered();
       if (!open) {
         open = { id: m.uuid, role: "assistant", parts: [] };
         out.push(open);
       }
       open.parts.push(...blocks.flatMap((b) => assistantPart(b) ?? []));
-      turns.entry(at, assistantEntryKind(m, blocks));
     }
   }
   turns.close();

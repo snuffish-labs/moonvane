@@ -143,6 +143,28 @@ const init = (apiKeySource: string) =>
   ({ type: "system", subtype: "init", apiKeySource, session_id: "new-session-id" }) as unknown as SDKMessage;
 const result = { type: "result", subtype: "success", is_error: false, result: "ok" } as unknown as SDKMessage;
 
+describe("agent.ts answers", () => {
+  it("tells when the main thread's answer is whole, not one on its way to a call, one a stop cut or a subagent's", async () => {
+    const ends = (stop_reason: string | null, parent_tool_use_id: string | null = null) =>
+      ({
+        type: "stream_event",
+        parent_tool_use_id,
+        event: { type: "message_delta", delta: { stop_reason } },
+      }) as unknown as SDKMessage;
+    const answersOf = async (...messages: SDKMessage[]) => {
+      const onAnswered = vi.fn();
+      const ev = { ...events(), onAnswered };
+      const agent = new Agent(config(), ev, scriptedQuery([[init("none"), ...messages, result]]).fn);
+      await agent.start();
+      agent.send("go");
+      await vi.waitFor(() => expect(ev.log).toContain("chunk:RUN_FINISHED"));
+      return onAnswered.mock.calls.length;
+    };
+    expect(await answersOf(ends("end_turn"))).toBe(1);
+    expect(await answersOf(ends("tool_use"), ends(null), ends("end_turn", "toolu_1"))).toBe(0);
+  });
+});
+
 describe("agent.ts buildOptions", () => {
   it("passes options.env without the 5 credential vars", () => {
     const env = buildOptions(config()).env!;

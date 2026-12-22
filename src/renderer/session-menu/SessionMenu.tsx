@@ -121,6 +121,8 @@ export function SessionMenu(props: {
   /** macOS: ⌘ is the shortcut key, Ctrl elsewhere. */
   mac: boolean;
   settings: SessionSettings;
+  /** A review session: no Rename, and nothing that opens a teammate's code in a session that writes. */
+  review?: boolean;
   /** The model the session runs, from its usage: what Default means. */
   current: string | null;
   /** How full the context window is; null before the first turn. */
@@ -212,34 +214,40 @@ export function SessionMenu(props: {
             Compact context
           </Button>
         </div>
+        {!props.review && (
+          <div className="kd-session-menu-actions">
+            <Button
+              variant="quiet"
+              kbd={modKey(mac, "H", true)}
+              disabled={props.starting || settings.readOnly}
+              onClick={closing(props.onHandOff)}
+            >
+              Hand off…
+            </Button>
+            <Button variant="quiet" disabled={settings.readOnly} onClick={closing(props.onRunPlan)}>
+              Run as phases…
+            </Button>
+          </div>
+        )}
         <div className="kd-session-menu-actions">
-          <Button
-            variant="quiet"
-            kbd={modKey(mac, "H", true)}
-            disabled={props.starting || settings.readOnly}
-            onClick={closing(props.onHandOff)}
-          >
-            Hand off…
-          </Button>
-          <Button variant="quiet" disabled={settings.readOnly} onClick={closing(props.onRunPlan)}>
-            Run as phases…
-          </Button>
-        </div>
-        <div className="kd-session-menu-actions">
-          <Button variant="quiet" kbd={modKey(mac, "R")} onClick={closing(props.onRename)}>
-            Rename
-          </Button>
+          {!props.review && (
+            <Button variant="quiet" kbd={modKey(mac, "R")} onClick={closing(props.onRename)}>
+              Rename
+            </Button>
+          )}
           <Button variant="quiet" kbd={modKey(mac, "D")} onClick={closing(props.onMarkDone)}>
             {props.done ? "Mark not done" : "Mark done"}
           </Button>
-          <Button
-            variant="quiet"
-            disabled={!live}
-            {...(props.backKey === null ? {} : { kbd: props.backKey })}
-            onClick={closing(props.onBackToCli)}
-          >
-            Back to CLI
-          </Button>
+          {!props.review && (
+            <Button
+              variant="quiet"
+              disabled={!live}
+              {...(props.backKey === null ? {} : { kbd: props.backKey })}
+              onClick={closing(props.onBackToCli)}
+            >
+              Back to CLI
+            </Button>
+          )}
           <Button variant="quiet" kbd={modKey(mac, "⌫")} onClick={closing(props.onArchive)}>
             Archive
           </Button>

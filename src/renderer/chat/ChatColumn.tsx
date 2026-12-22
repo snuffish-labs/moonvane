@@ -16,6 +16,11 @@ import { SurfaceTitles, surfaceTitles } from "./UserMessage.js";
 import { WaitingBand } from "./WaitingBand.js";
 import { waitsFor } from "./waiting.js";
 
+/** What your side of a turn that waits on you says; null while nothing waits. */
+function waitOf(props: ChatSlotProps, since: number | undefined) {
+  return props.busy && !props.working ? { since, what: waitsFor(props.cards[0]) } : null;
+}
+
 /**
  * MoonVane's chat column inside vc's session view (plan 0d4c2c2): the conversation with its
  * cards, the subagents and the message box. vc still owns the session's state and hands it in.
@@ -63,6 +68,7 @@ export function ChatColumn(
   const columnRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
+    columnRef.current?.setAttribute("data-opened", "");
     const id = columnRef.current?.closest<HTMLElement>("[data-session]")?.dataset.session ?? null;
     setStageSession(id);
   }, []);
@@ -77,7 +83,7 @@ export function ChatColumn(
   }, [onOpenFile, resolvedSession]);
 
   return (
-    <div ref={columnRef} className="kd-column" data-empty={isEmpty || undefined}>
+    <div ref={columnRef} className="kd-column" data-empty={isEmpty || undefined} data-waiting={oldest ? "" : undefined}>
       {handoff && (
         <HandoffBanner
           link={handoff}
@@ -97,7 +103,7 @@ export function ChatColumn(
               working={props.working}
               onStop={stop}
               onRewind={props.rewind}
-              waiting={busy && !props.working ? { since, what: waitsFor(oldest) } : null}
+              waiting={waitOf(props, since)}
               cards={props.inlineSurfaces}
             />
           </Subagents>
