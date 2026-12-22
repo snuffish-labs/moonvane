@@ -141,6 +141,10 @@ export class SessionHub {
   private stopped = false;
   /** The user messages whose turns haven't ended, oldest first: the agent runs them in this order. */
   private openTurns: string[] = [];
+  /** The messages sent into the running turn that Claude hasn't read. */
+  private steered: string[] = [];
+  /** The tool calls of Claude's step that have no result yet. */
+  private openCalls = new Set<string>();
   private bashRun: AbortController | null = null;
   private held: { text: string; runId: string | undefined; images: ImageInput[] }[] = [];
   private subagentCalls = new Map<string, string>();
@@ -330,9 +334,21 @@ export class SessionHub {
   onAgentChunk(chunk: StreamChunk): void {
     const capped = capChunk(chunk);
     this.transcript.addChunk(capped);
+    this.trackSteered(capped);
     this.trackTurn(capped);
     this.broadcast({ type: "agui", chunk: capped });
     if (capped.type === EventType.RUN_ERROR) this.handleRunError(capped);
+  }
+
+  /** Claude reads a message sent into its turn after the tool calls under way, so what those open comes before it. */
+  private trackSteered(chunk: StreamChunk): void {
+    const ended = chunk.type === EventType.RUN_FINISHED || chunk.type === EventType.RUN_ERROR;
+    if (chunk.type === EventType.TOOL_CALL_START) this.openCalls.add(chunk.toolCallId);
+    if (chunk.type === EventType.TOOL_CALL_RESULT) this.openCalls.delete(chunk.toolCallId);
+    else if (ended) this.openCalls.clear();
+    else return;
+    for (const id of this.steered) this.surfaces.broker.checkpoint(id);
+    if (this.openCalls.size === 0) this.steered = [];
   }
 
   /** Keeps when each turn ran and how it ended. Tabs hear of an end before the chunk that ends it, which sends a tab's next queued message. */
@@ -383,6 +399,8 @@ export class SessionHub {
     this.threadId = randomUUID();
     this.transcript = new Transcript(history);
     this.openTurns = [];
+    this.steered = [];
+    this.openCalls.clear();
     this.backgroundTasks = [];
     this.status = new AgentStatus((m) => this.broadcast(m));
     this.stopped = false;
@@ -487,6 +505,8 @@ export class SessionHub {
     if (msg.now === true && this.busy && this.agent.steer) {
       const id = randomUUID();
       this.surfaces.broker.checkpoint(id);
+      // While only a `! <cmd>` runs, Claude reads it at once.
+      if (this.openTurns.length > 0) this.steered.push(id);
       this.agent.steer(checked.value, images.value, id);
       this.transcript.addSteered(checked.value, images.value, id);
       this.broadcastSnapshot();
