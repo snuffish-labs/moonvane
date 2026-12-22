@@ -127,9 +127,12 @@ export function parseUndoCardId(cardId: unknown): string {
   return cardId;
 }
 
-/** The user's own pull requests in Azure DevOps; null while the inbox has none to say, as when signed out. */
+/**
+ * The user's own pull requests in Azure DevOps; null while the inbox has none to say, as when signed out or before this
+ * run's first sync.
+ */
 export function yourPulls(inbox: Inbox): InboxPull[] | null {
-  return inbox.state === "synced" ? inbox.pulls.filter((p) => p.group === "yours") : null;
+  return inbox.state === "synced" && !inbox.kept ? inbox.pulls.filter((p) => p.group === "yours") : null;
 }
 
 /** The inbox's pull requests, for Settings › Accounts' Per-repo opt out. */

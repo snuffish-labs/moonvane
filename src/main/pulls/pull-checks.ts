@@ -30,6 +30,8 @@ export async function pullChecks(cwd: string, inbox: Inbox): Promise<BranchCheck
   if (inbox.state === "signed-out") throw new Error("Not signed in to Azure DevOps");
   if (inbox.state === "syncing") throw new Error("Waiting for the first sync with Azure DevOps");
   if (inbox.state === "failed") throw new Error(inbox.error);
+  // The last run's list: a build has run since, for all it knows.
+  if (inbox.kept) throw new Error(inbox.error ?? "Waiting for the first sync with Azure DevOps");
 
   const branch = (await git(cwd, ["branch", "--show-current"])).trim();
   const pulls = pullsFrom(repo, branch, inbox.pulls).map(checksIn);

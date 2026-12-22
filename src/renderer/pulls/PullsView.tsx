@@ -28,6 +28,7 @@ import type { Reviewing } from "./count.js";
 import { byNext, type NextGroup, type NextPull } from "./next.js";
 import { canFold, type Folds, foldKey, keyOf, type Line, linesOf, PullList, unfolded } from "./PullList.js";
 import { PullReview } from "./PullReview.js";
+import { syncWords } from "./sync-words.js";
 import { YourPull, type YoursActions } from "./YourPull.js";
 import "./pulls.css";
 
@@ -92,12 +93,6 @@ function Checks({ checks }: { checks: InboxPull["checks"] }) {
 }
 
 const ageSince = (iso: string, now: number) => ageOf(Math.max(0, now - Date.parse(iso)));
-
-/** "synced just now" under a minute (ageOf's "now"), else "synced 5m ago". */
-function syncedWhen(at: string, now: number): string {
-  const age = ageSince(at, now);
-  return age === "now" ? "synced just now" : `synced ${age} ago`;
-}
 
 /** The group of board B1 for a row: what the preview's primary button and its Start review beside it do. */
 function rowMenu(pull: InboxPull, picked: boolean, act: { onReview: () => void; onSelfReview: () => void }) {
@@ -244,7 +239,7 @@ function SyncLine({ inbox, now }: { inbox: Extract<Inbox, { state: "synced" }>; 
   const source = sourceOf(inbox.pulls);
   return (
     <p className="kd-pulls-sync">
-      Azure DevOps{source && ` · ${source}`} · {syncedWhen(inbox.at, now)}
+      Azure DevOps{source && ` · ${source}`} · {syncWords(inbox, now)}
     </p>
   );
 }

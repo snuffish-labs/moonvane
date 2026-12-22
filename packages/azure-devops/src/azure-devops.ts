@@ -29,6 +29,7 @@ import { SignInRefused } from "./get.js";
 import { type GroupedPull, groupPulls, type PullKey, readSeen, reviewedHead, writeSeen } from "./inbox.js";
 import { itemPicture, type KnownToItems, readItem, type WorkItemDetails, type WorkItemKey } from "./item.js";
 import { isLatestPush, pullIterations, pushesSince } from "./iterations.js";
+import { KeptInbox } from "./kept-inbox.js";
 import { type MergeAsk, type MergeState, mergePull } from "./merge.js";
 import { readable } from "./never-read.js";
 import {
@@ -137,6 +138,8 @@ export class AzureDevOps {
   /** Your open work items (plan DO2). */
   private work: Work = { state: "signed-out" };
   private readonly workListeners: ((work: Work) => void)[] = [];
+  /** The last good list, for the next launch. */
+  private readonly keptInbox: KeptInbox;
   /** The items opened since sign-in as last read, by `itemAt`, each with which read it came from. */
   private readonly items = new Map<string, { item: WorkItemDetails; read: number }>();
   private itemReads = 0;
@@ -173,8 +176,8 @@ export class AzureDevOps {
   constructor(
     private readonly deps: {
       /**
-       * The profile folder, where pull-reviews.json, pull-comments.json, pull-viewed.json, first-reads.json, pull-blobs
-       * and pull-clones are kept.
+       * The profile folder, where pull-reviews.json, pull-comments.json, pull-viewed.json, pull-list.json, first-reads.json,
+       * pull-blobs and pull-clones are kept.
        */
       profile: string;
       signIns: SignInStore;
@@ -193,6 +196,7 @@ export class AzureDevOps {
     this.commentsFile = join(deps.profile, "pull-comments.json");
     this.endsFile = join(deps.profile, "pull-ends.json");
     this.clones = join(deps.profile, "pull-clones");
+    this.keptInbox = new KeptInbox(join(deps.profile, "pull-list.json"));
     this.viewed = new ViewedFiles(join(deps.profile, "pull-viewed.json"));
     this.firstReads = new FirstReads(
       join(deps.profile, "first-reads.json"),
@@ -230,9 +234,19 @@ export class AzureDevOps {
     await this.viewed.load().catch((err: unknown) => this.deps.log.error("reading pull-viewed.json", err));
     // Before the first sync: until it, no pull request can be opened, and nothing else touches the clones.
     await repairCheckouts(this.clones).catch((err: unknown) => this.deps.log.error("repairing PR worktrees", err));
-    const signIn = await this.deps.signIns.read().catch(() => null);
+    const { turn } = this;
+    const signIn = await this.deps.signIns.read().catch(() => undefined);
+    // Signed out, and the list still there: the quit came between the two.
+    if (signIn === null)
+      await this.keptInbox.remove().catch((err: unknown) => this.deps.log.error("removing pull-list.json", err));
     if (!signIn) return;
-    this.set({ state: "syncing" }, false);
+    const kept = await this.keptInbox.read().catch((err: unknown) => {
+      this.deps.log.error("reading pull-list.json", err);
+      return null;
+    });
+    // You signed in or out meanwhile, which starts or stops the sync itself, and the list was the account's before.
+    if (this.turn !== turn) return;
+    this.set(kept ? { ...kept, state: "synced", error: null, kept: true } : { state: "syncing" }, false);
     this.setWork({ state: "syncing" });
     this.sync.start();
   }
@@ -264,6 +278,7 @@ export class AzureDevOps {
     // process, and an operation that finds its pull request afterwards finds none, so nothing pairs it with this one.
     this.forget({ state: "syncing" });
     try {
+      await this.keptInbox.remove();
       await this.deps.signIns.write(signIn);
     } finally {
       // An item opened before it was kept was read with the sign-in before.
@@ -297,6 +312,7 @@ export class AzureDevOps {
   async signOut(): Promise<void> {
     this.forget({ state: "signed-out" });
     await this.deps.signIns.clear();
+    await this.keptInbox.remove();
   }
 
   /** Drops the sync, inbox, cached reads and first reads of the sign-in there was, as a new sign-in or a sign-out does: `next` shows. */
@@ -343,7 +359,8 @@ export class AzureDevOps {
    * of what Claude may no longer read are forgotten, a running one included once it ends.
    */
   readSettingsChanged(): void {
-    if (this.inbox.state === "synced") this.wantReads(this.inbox);
+    // The list of an earlier run names old heads: the first sync asks for the reads.
+    if (this.inbox.state === "synced" && !this.inbox.kept) this.wantReads(this.inbox);
     else this.firstReads.stop();
   }
 
@@ -526,6 +543,7 @@ export class AzureDevOps {
 
   // The one write to Azure DevOps: only the user's Post sends it, for a pull request in the inbox.
   async post(key: PullKey, review: ReturnType<typeof postOf>): Promise<PostOutcome> {
+    this.current(key);
     const { pull, auth } = await this.signed(key);
     const { settles, vote } = review;
     const comments = await withLineEnds(pull, review.comments, auth, this.deps.fetch, await this.blobs());
@@ -548,6 +566,7 @@ export class AzureDevOps {
 
   // A write to Azure DevOps: only your Reply sends it, in a reviewer's thread on your own pull request.
   async reply(key: PullKey, reply: PostReply): Promise<void> {
+    this.current(key);
     const { pull, auth } = await this.yours(key);
     try {
       await postReply(pull, reply, auth, this.deps.fetch);
@@ -563,6 +582,7 @@ export class AzureDevOps {
 
   // A write to Azure DevOps: only your Post in the re-review sheet sends it. The mentions come from the synced reviewers.
   async reReview(key: PullKey, text: string): Promise<void> {
+    this.current(key);
     const { pull, auth } = await this.yours(key);
     await postReReview(
       pull,
@@ -578,6 +598,7 @@ export class AzureDevOps {
 
   // A write to Azure DevOps: only Merge in its dialog sends it, for your own pull request (decision 0061).
   async merge(key: PullKey, ask: MergeAsk): Promise<MergeState> {
+    this.current(key);
     const at = endKey(key);
     if (this.merging.has(at)) throw new Error(`!${key.id} is being merged already`);
     this.merging.add(at);
@@ -600,7 +621,7 @@ export class AzureDevOps {
    * branch there. Null when Settings › Accounts has Claude read no code in its repository, so no session may start.
    */
   review(key: PullKey): PullSession | null {
-    const pull = this.pull(key);
+    const pull = this.current(key);
     if (pull.group === "yours") throw new Error(`!${pull.id} is yours: only a teammate's is reviewed in a session`);
     if (!this.mayRead(pull)) return null;
     const checkout = async () => {
@@ -625,7 +646,7 @@ export class AzureDevOps {
     const key = pullOfWorktree(this.clones, folder);
     if (!key) return null;
     const ended = this.ends[endKey(key)] ?? null;
-    return { key, pull: this.find(key) ?? null, ended, synced: this.inbox.state === "synced" };
+    return { key, pull: this.find(key) ?? null, ended, synced: this.inbox.state === "synced" && !this.inbox.kept };
   }
 
   /** What the session of your own pull request never pushed; null when it can't be read, which the log says. */
@@ -643,7 +664,7 @@ export class AzureDevOps {
    * sync can't say, and the next one is asked.
    */
   async endOf(key: PullKey): Promise<PullEnd | "unsure" | null> {
-    if (this.inbox.state !== "synced") return "unsure";
+    if (this.inbox.state !== "synced" || this.inbox.kept) return "unsure";
     try {
       const end = this.find(key) ? null : await this.askedEnd(key, this.inbox);
       // Open, whatever was kept of it.
@@ -683,6 +704,7 @@ export class AzureDevOps {
 
   /** What a review session's Claude is told first: the first read the sync made; null until there is one. */
   reviewContext(key: PullKey): string | null {
+    if (this.inbox.state === "synced" && this.inbox.kept) return null;
     const pull = this.find(key);
     return pull?.firstRead?.state === "read" ? firstReadContext(pull, pull.firstRead.read) : null;
   }
@@ -690,7 +712,7 @@ export class AzureDevOps {
   /** Where a pull request's branch is, as of the last good sync; null while the inbox doesn't say. */
   branchOf(key: PullKey): { head: string; syncedAt: string } | null {
     const head = this.find(key)?.head;
-    return head && this.inbox.state === "synced" ? { head, syncedAt: this.inbox.at } : null;
+    return head && this.inbox.state === "synced" && !this.inbox.kept ? { head, syncedAt: this.inbox.at } : null;
   }
 
   /**
@@ -740,7 +762,7 @@ export class AzureDevOps {
    * Accounts has Claude read no code in its repository, so no session may start.
    */
   own(key: PullKey): PullSession | null {
-    const pull = this.pull(key);
+    const pull = this.current(key);
     if (pull.group !== "yours") throw new Error(notYours(pull.id));
     if (!this.mayRead(pull)) return null;
     const checkout = async () => {
@@ -759,6 +781,7 @@ export class AzureDevOps {
 
   // A write to Azure DevOps: only your Push sends the fix branch, and never forced (decision 0023).
   async push(key: PullKey): Promise<void> {
+    this.current(key);
     const { pull, auth } = await this.yours(key);
     await pushFix(this.clones, pull, auth);
     this.deps.log.info(`azure devops: pushed the fixes to ${pull.source} on ${pull.organization} !${pull.id}`);
@@ -766,6 +789,7 @@ export class AzureDevOps {
   }
 
   async bringIn(key: PullKey): Promise<void> {
+    this.current(key);
     const { pull, auth } = await this.yours(key);
     await bringInFix(this.clones, pull, auth);
   }
@@ -776,6 +800,7 @@ export class AzureDevOps {
    */
   async suggest(key: PullKey): Promise<ThreadSuggestion[]> {
     const turn = this.turn;
+    this.current(key);
     const { pull, auth } = await this.signed(key);
     if (pull.group !== "yours")
       throw new Error(`!${pull.id} isn't yours: Claude suggests next steps on your own pull requests`);
@@ -822,7 +847,7 @@ export class AzureDevOps {
   }
 
   private async pushRead(key: PullKey, range: PushRange): Promise<ReadPush> {
-    const pull = this.pull(key);
+    const pull = this.current(key);
     if (!this.mayRead(pull)) throw new Error(NO_READING);
     // Nothing is awaited before the read is kept, so two asks at once share one read.
     const at = `${pull.organization}/${pull.repositoryId}/${pull.id}@${pull.head} ${range.from}-${range.to}`;
@@ -904,12 +929,15 @@ export class AzureDevOps {
     const pull = this.pull(key);
     if (pull.group !== "yours")
       throw new Error(`!${pull.id} isn't yours: a teammate's pull request is read when it waits on you`);
-    if (this.mayRead(pull)) this.firstReads.ask(pull);
+    if (!this.mayRead(pull)) return;
+    // The list of an earlier run can name an old head: read after the first sync.
+    if (this.inbox.state === "synced" && this.inbox.kept) this.firstReads.askLater(pull);
+    else this.firstReads.ask(pull);
   }
 
   /** You pressed Read again after Claude's first read of the pull request failed: it is read next. */
   readAgain(key: PullKey): void {
-    const pull = this.pull(key);
+    const pull = this.current(key);
     if (!this.mayRead(pull)) throw new Error(NO_READING);
     this.firstReads.again(pull);
   }
@@ -924,11 +952,18 @@ export class AzureDevOps {
    * requests no longer open.
    */
   private afterSync(): void {
-    if (this.inbox.state !== "synced") return;
+    // A sync that couldn't be grouped leaves the list of an earlier run.
+    if (this.inbox.state !== "synced" || this.inbox.kept) return;
     this.wantReads(this.inbox);
     this.findNewComments(this.inbox.pulls.filter((p) => p.group === "yours")).catch((err: unknown) =>
       this.deps.log.error("reading new comments on your pull requests", err),
     );
+    const { at, pulls, failures } = this.inbox;
+    // Without an organization's pull requests it is no good list, and the one before stays.
+    if (unread(failures).length === 0)
+      this.keptInbox
+        .write({ at, pulls, failures })
+        .catch((err: unknown) => this.deps.log.error("keeping the pull requests for the next launch", err));
     this.countViewed(this.inbox).catch((err: unknown) =>
       this.deps.log.error("forgetting the files you viewed in closed pull requests", err),
     );
@@ -989,6 +1024,16 @@ export class AzureDevOps {
     const pull = this.find(key);
     if (!pull) throw new Error("That pull request isn't in the inbox any more");
     return pull;
+  }
+
+  /**
+   * The same, once this run has synced: the list of an earlier run can name a pull request that is closed or has moved,
+   * so nothing is sent to it and Claude doesn't start on it.
+   */
+  private current(key: PullKey): InboxPull {
+    if (this.inbox.state === "synced" && this.inbox.kept)
+      throw new Error("Azure DevOps hasn't synced your pull requests yet. Try again in a moment.");
+    return this.pull(key);
   }
 
   /** Your own pull request in the inbox, and the sign-in for its fix branch's git commands. */
