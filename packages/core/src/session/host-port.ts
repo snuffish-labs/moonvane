@@ -3,7 +3,7 @@
 
 import { writeStderr } from "../lifecycle.js";
 import type { HostPort, TabPort } from "../pool.js";
-import { answerMsgOf, feedMsgOf, type HostMsg, surfaceReplyMsgOf } from "../protocol.js";
+import { answerMsgOf, contextMsgOf, feedMsgOf, type HostMsg, surfaceReplyMsgOf } from "../protocol.js";
 import { SESSION_CAPS } from "./caps.js";
 import type { SessionHub, SessionServerMsg } from "./hub.js";
 import type { SessionClient } from "./hub-core.js";
@@ -62,9 +62,14 @@ export function connectTab(hub: SessionHub, port: TabPort): void {
 
 /**
  * Attaches Electron main as a host client on `hub`: forwards open cards, waiting DSL surfaces, turn/session events,
- * and spend deltas to main, and routes inbound tab ports, `AnswerMsg`, `SurfaceReplyMsg`, `FeedMsg`, and `plan` messages.
+ * and spend deltas to main, and routes inbound tab ports, `AnswerMsg`, `SurfaceReplyMsg`, `FeedMsg`, `ContextMsg` and
+ * `plan` messages.
  */
-export function connectHostPort(hub: SessionHub, port: HostPort, onPlan: () => void): void {
+export function connectHostPort(
+  hub: SessionHub,
+  port: HostPort,
+  on: { plan: () => void; context: (text: string) => void },
+): void {
   let reported = 0;
   const client: SessionClient<SessionServerMsg> = {
     send: (msg) => {
@@ -94,7 +99,12 @@ export function connectHostPort(hub: SessionHub, port: HostPort, onPlan: () => v
       return;
     }
     if (isPlan(e.data)) {
-      onPlan();
+      on.plan();
+      return;
+    }
+    const context = contextMsgOf(e.data);
+    if (context) {
+      on.context(context.text);
       return;
     }
     writeStderr(`moonvane: ignored unexpected host message: ${JSON.stringify(e.data).slice(0, 200)}\n`);

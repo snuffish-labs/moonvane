@@ -177,6 +177,29 @@ export function firstReadRequest(cwd: string, ask: FirstReadAsk): ReadOnlyReques
 }
 
 /**
+ * A first read as a review session's first message (RS2), so Claude starts out knowing it and doesn't read again. Its
+ * first line names the session in Claude Code's history.
+ */
+export function firstReadContext(pull: { id: number; title: string; source: string; target: string }, read: FirstRead) {
+  const chapters = (read.chapters ?? []).flatMap((c, i) => [
+    `${i + 1}. ${c.title}: ${c.story}${c.note ? ` Check: ${c.note}` : ""}`,
+    ...c.paths.map((p) => `   - ${p}`),
+  ]);
+  const comments = read.comments.map((c) => `- ${c.path}:${c.line}: ${c.text}`);
+  return [
+    `!${pull.id} ${pull.title.replace(/\s+/g, " ")}`,
+    "",
+    `I'm reviewing this pull request, from ${pull.source} into ${pull.target}. The working folder is its source branch.`,
+    "You have already given it a first read. This is what you found, so you don't need to read it all again.",
+    "",
+    "Summary:",
+    read.summary,
+    ...(chapters.length > 0 ? ["", "Chapters, in the order to read them:", ...chapters] : []),
+    ...(comments.length > 0 ? ["", "Comments you suggested, which only I see:", ...comments] : []),
+  ].join("\n");
+}
+
+/**
  * The picture's words, checked against the kit: an unknown scene gives none (no picture, and no props),
  * an unknown prop or spot is dropped, and only the first three props are kept. No error: the picture is decorative.
  */

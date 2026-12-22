@@ -7,6 +7,7 @@ import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { HostPort } from "../src/pool.js";
 import type { HostMsg } from "../src/protocol.js";
 import { runSession } from "../src/session/session-host.js";
+import { summarizeSurfaceHistory } from "../src/surfaces/history-store.js";
 
 // Before the imports above run: core reads the home folder as it loads.
 const before = vi.hoisted(() => {
@@ -20,9 +21,10 @@ const project = join(dir, "project");
 
 /**
  * A Claude Code CLI that keeps its conversation in a transcript as the real one does, and answers every message.
- * "hang" is never answered, and "approve" leaves plan mode as an approved plan does.
+ * "hang" is never answered, "approve" leaves plan mode as an approved plan does, and surface DSL is opened or patched
+ * with the surface tools before the answer. With a file "slow" in the home folder it takes a while to get ready.
  */
-const CLI = `import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+const CLI = `import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import { createInterface } from "node:readline";
 const argv = process.argv.slice(2);
@@ -36,22 +38,33 @@ appendFileSync(process.env.HOME + "/starts", JSON.stringify({ from, mode, model:
 const entries = from ? readFileSync(folder + "/" + from + ".jsonl", "utf8").trim().split("\\n").map((l) => JSON.parse(l)) : [];
 const say = (m) => console.log(JSON.stringify(m));
 const keep = (type, uuid, message) => {
-  entries.push({ type, uuid, parentUuid: entries.at(-1)?.uuid ?? null, isSidechain: false, cwd: process.cwd(), timestamp: new Date().toISOString(), message });
+  entries.push({ type, uuid, parentUuid: entries.findLast((e) => e.message)?.uuid ?? null, isSidechain: false, cwd: process.cwd(), timestamp: new Date().toISOString(), message });
   writeFileSync(folder + "/" + id + ".jsonl", entries.map((e) => JSON.stringify({ ...e, sessionId: id })).join("\\n") + "\\n");
 };
-createInterface({ input: process.stdin }).on("line", (line) => {
+let toolDone = null;
+const useTool = (name, dsl) => {
+  const message = { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: { dsl } } };
+  say({ type: "control_request", request_id: randomUUID(), request: { subtype: "mcp_message", server_name: "kladler_ui", message } });
+  return new Promise((resolve) => { toolDone = resolve; });
+};
+createInterface({ input: process.stdin }).on("line", async (line) => {
   const m = JSON.parse(line);
+  if (m.type === "control_response") return toolDone?.();
   if (m.type === "control_request" && m.request.subtype === "get_context_usage") {
     say({ type: "control_response", response: { subtype: "error", request_id: m.request_id, error: "unknown" } });
   } else if (m.type === "control_request") {
     const models = [{ value: "sonnet", displayName: "Sonnet", description: "" }];
+    if (m.request.subtype === "set_permission_mode") mode = m.request.mode;
     const response = { commands: [], models, account: { tokenSource: "CLAUDE_CODE_OAUTH_TOKEN" } };
+    if (existsSync(process.env.HOME + "/slow")) await new Promise((r) => setTimeout(r, 500));
     say({ type: "control_response", response: { subtype: "success", request_id: m.request_id, response } });
   } else if (m.type === "user") {
     if (m.message.content === "approve") mode = "acceptEdits";
     say({ type: "system", subtype: "init", permissionMode: mode, apiKeySource: "none", session_id: id, model: "opus" });
     keep("user", m.uuid, m.message);
     if (m.message.content === "hang") return;
+    const tool = /^(surface|patch) "/.exec(m.message.content)?.[1];
+    if (tool) await useTool(tool === "surface" ? "surface_open" : "surface_patch", m.message.content);
     const message = { id: randomUUID(), role: "assistant", model: "opus", content: [{ type: "text", text: "Answer to " + m.message.content }] };
     const uuid = randomUUID();
     keep("assistant", uuid, message);
@@ -70,7 +83,12 @@ const starts = (): Start[] =>
         .map((l) => JSON.parse(l) as Start)
     : [];
 
-type Shown = { type: string; messages?: UIMessage[]; chunk?: { type: string; messages?: UIMessage[] } };
+type SurfaceEvent = { id: string; surface?: unknown; data?: unknown; previousReply?: unknown };
+type Shown = {
+  type: string;
+  messages?: UIMessage[];
+  chunk?: { type: string; name?: string; value?: SurfaceEvent; messages?: UIMessage[] };
+};
 
 function session(argv: string[] = []) {
   const main = new EventEmitter();
@@ -108,11 +126,22 @@ function session(argv: string[] = []) {
     messages()
       .map((m) => m.parts.map((p) => (p.type === "text" ? p.content : "")).join(""))
       .filter(Boolean);
+  /** The `$data` of each open surface, as a tab that started over at the last hello has it. */
+  const surfaces = () => {
+    const open: Record<string, unknown> = {};
+    for (const { chunk } of shown.slice(shown.findLastIndex((m) => m.type === "hello"))) {
+      if (!chunk?.name?.startsWith("moonvane.surface.") || !chunk.value) continue;
+      if (chunk.name.endsWith(".close")) delete open[chunk.value.id];
+      else open[chunk.value.id] = chunk.value.data;
+    }
+    return open;
+  };
   const wait = (check: () => void) => vi.waitFor(check, { timeout: 10_000 });
   return {
     posted,
     shown,
     words,
+    surfaces,
     send,
     wait,
     ids: () => posted.flatMap((m) => (m.type === "session" ? [m.id] : [])),
@@ -128,6 +157,13 @@ function session(argv: string[] = []) {
       );
       send({ type: "rewind", messageId: target?.id });
     },
+    /** Waits until Claude Code has started `times` times and is ready. */
+    started: (times: number) =>
+      wait(() => {
+        expect(starts()).toHaveLength(times);
+        const sinceHello = shown.slice(shown.findLastIndex((m) => m.type === "hello"));
+        expect(sinceHello.some((m) => m.type === "auth")).toBe(true);
+      }),
     stop: async () => {
       stopped.abort();
       await done;
@@ -186,18 +222,45 @@ describe("a rewind", () => {
     // The same words twice, so a search by place in the uncut conversation would find the wrong one.
     for (const text of ["one", "again", "again"]) await s.turn(text);
     s.rewind("again");
-    await s.wait(() => expect(starts()).toHaveLength(2));
+    await s.started(2);
     await s.wait(() => expect(s.words().at(-1)).toContain("Rewound"));
     s.rewind("again");
-    await s.wait(() => expect(starts()).toHaveLength(3));
+    await s.started(3);
     expect(starts()[2]?.from).toBe(s.ids().at(-1));
     expect(s.words()).toEqual(["one", "Answer to one", expect.stringContaining("Rewound")]);
 
     s.rewind("one");
-    await s.wait(() => expect(starts()).toHaveLength(4));
+    await s.started(4);
     expect(starts()[3]?.from).toBeUndefined();
     expect(s.ids().at(-1)).toBeNull();
     expect(s.words()).toEqual([expect.stringContaining("Rewound")]);
+    await s.stop();
+  }, 30_000);
+
+  it("opens the surfaces that were open at the message again, as they were then", async () => {
+    const s = session();
+    const open = 'surface "plan" wait=false { text "Plan" }';
+    await s.turn(open);
+    await s.turn('patch "plan" { data /step = 1 }');
+    await s.turn('patch "plan" { data /step = 2 }');
+    await s.turn('surface "late" wait=false { text "Late" }');
+    await s.turn("last");
+    expect(s.surfaces()).toEqual({ plan: { step: 2 }, late: {} });
+
+    s.rewind('surface "late" wait=false { text "Late" }');
+    await s.started(2);
+    expect(s.surfaces()).toEqual({ plan: { step: 2 } });
+
+    // Its message got a new id in the first rewind.
+    s.rewind('patch "plan" { data /step = 2 }');
+    await s.started(3);
+    expect(s.surfaces()).toEqual({ plan: { step: 1 } });
+    await s.turn('patch "plan" { data /step = 5 }');
+    expect(s.surfaces()).toEqual({ plan: { step: 5 } });
+
+    s.rewind(open);
+    await s.started(4);
+    expect(s.surfaces()).toEqual({});
     await s.stop();
   }, 30_000);
 
@@ -232,5 +295,51 @@ describe("a rewind", () => {
     expect(s.words().slice(0, 3)).toEqual(["one", "Answer to one", "hang"]);
     expect(starts()).toHaveLength(1);
     await s.stop();
+  }, 30_000);
+
+  it("does another rewind asked for while Claude Code starts, in the mode the session was in", async () => {
+    const s = session(["--permission-mode", "plan"]);
+    for (const text of ["one", "approve", "three", "four"]) await s.turn(text);
+    writeFileSync(join(home, "slow"), "");
+    s.rewind("four");
+    await s.wait(() => expect(starts()).toHaveLength(2));
+    s.rewind("three");
+    await s.started(3);
+    expect(starts().map((x) => x.mode)).toEqual(["plan", "acceptEdits", "acceptEdits"]);
+    expect(s.words().slice(0, 4)).toEqual(["one", "Answer to one", "approve", "Answer to approve"]);
+    await s.turn("instead");
+    expect(s.words().at(-1)).toBe("Answer to instead");
+    s.rewind("instead");
+    await s.wait(() => expect(starts()).toHaveLength(4));
+    // Picked just before another rewind: it counts there too.
+    s.send({ type: "set-mode", mode: "plan" });
+    s.rewind("approve");
+    await s.started(5);
+    expect(starts().at(-1)?.mode).toBe("plan");
+    expect(s.shown.filter((m) => m.type === "error")).toEqual([]);
+    // The Claude Code that was cut short while it started isn't the session's: nothing says it failed or stopped.
+    expect(s.shown.filter((m) => m.type === "stopped" || JSON.stringify(m).includes('"auth":"failed"'))).toEqual([]);
+    await s.stop();
+  }, 30_000);
+
+  it("still has the user's answers on surfaces from before it after a restart, and History lists them once", async () => {
+    const s = session();
+    await s.turn('surface "plan" wait=false { text "Plan" }');
+    s.send({ type: "surface-reply", id: "plan", reply: 'reply "plan" { pick "a" }' });
+    await s.wait(() => expect(s.words().at(-1)).toMatch(/^Answer to reply/));
+    await s.turn("later");
+    await s.turn("last");
+    s.rewind("last");
+    await s.started(2);
+    s.rewind("later");
+    await s.started(3);
+    await s.stop();
+
+    const restarted = session(["--resume", String(s.ids().at(-1))]);
+    await restarted.turn('surface "plan-v2" replaces="plan" wait=false { text "Plan 2" }');
+    const opened = restarted.shown.findLast((m) => m.chunk?.name === "moonvane.surface.open");
+    expect(opened?.chunk?.value).toMatchObject({ id: "plan-v2", previousReply: { surfaceId: "plan", pick: ["a"] } });
+    expect(summarizeSurfaceHistory().decisions.map((d) => d.id)).toEqual(["plan"]);
+    await restarted.stop();
   }, 30_000);
 });

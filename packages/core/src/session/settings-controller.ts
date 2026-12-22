@@ -52,6 +52,7 @@ export type SettingsHub = {
 /** The model, effort and permission-mode switcher. Values carry over to the next session. */
 export class SettingsController {
   private settings: SessionSettings;
+  private changing: Promise<void> = Promise.resolve();
 
   constructor(
     private hub: SettingsHub,
@@ -70,6 +71,11 @@ export class SettingsController {
   /** The switcher's values in effect: main starts the next session with them. */
   current(): SessionSettings {
     return { ...this.settings, models: [...this.settings.models] };
+  }
+
+  /** Resolves once Claude Code has answered every change asked for so far. */
+  settled(): Promise<void> {
+    return this.changing;
   }
 
   private broadcast(): void {
@@ -140,7 +146,13 @@ export class SettingsController {
    * undo: every tab gets the values in effect back with the error. (Putting back a copy taken before the
    * await would also undo a change another call made meanwhile.)
    */
-  async change(client: SessionClient<ErrorMsg>, msg: SettingsMsg): Promise<void> {
+  change(client: SessionClient<ErrorMsg>, msg: SettingsMsg): Promise<void> {
+    const change = this.apply(client, msg);
+    this.changing = Promise.all([this.changing, change]).then(() => undefined);
+    return change;
+  }
+
+  private async apply(client: SessionClient<ErrorMsg>, msg: SettingsMsg): Promise<void> {
     const agent = this.hub.agent();
     try {
       if (msg.type === "set-mode" && this.settings.readOnly) throw new Error(READ_ONLY_REASON);

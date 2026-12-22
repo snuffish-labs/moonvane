@@ -160,8 +160,8 @@ describe("SurfaceBroker", () => {
     await resumed.open({ dsl: v2 });
     expect(resumed.snapshot()[0]?.previousReply).toEqual(reply);
 
-    // A rewound conversation never had the surface it replaces.
-    resumed.forget();
+    // A conversation rewound to a message from before the resume never had the surface it replaces.
+    resumed.rewindTo("older", new Map());
     await resumed.open({ dsl: v2 });
     expect(resumed.snapshot()[0]).not.toHaveProperty("previousReply");
     expect(resumed.snapshot()[0]).not.toHaveProperty("previousSurface");
@@ -171,6 +171,36 @@ describe("SurfaceBroker", () => {
     damaged.rehydrate(records.map((r) => (r.replyDsl ? { ...r, replyDsl: 'reply "auth-flow" { comment }' } : r)));
     await damaged.open({ dsl: v2 });
     expect(damaged.snapshot()[0]).not.toHaveProperty("previousReply");
+  });
+
+  it("takes an answer back when rewound to the message it was sent as, and lets a waiting surface be answered again", async () => {
+    const sent: string[] = [];
+    const records: string[] = [];
+    const broker: SurfaceBroker = new SurfaceBroker({
+      onChunk: () => undefined,
+      onRecord: (rec) => records.push(`${rec.id} ${rec.status}`),
+      // As the session does: the answer goes to Claude as a message.
+      onDetachedReply: (id) => {
+        broker.checkpoint(`answer-${id}`);
+        sent.push(id);
+      },
+    });
+    const subagent = broker.open({ dsl: OPTION_DSL, asker: { kind: "subagent", id: "s1" } });
+    await broker.open({ dsl: LIVE_DSL });
+    broker.reply("build-progress", 'reply "build-progress" { pick "a" }');
+    expect(broker.lastReply("build-progress")).toBeDefined();
+    broker.cancel("switch");
+    await subagent;
+
+    records.length = 0;
+    broker.rewindTo("answer-build-progress", new Map());
+    expect(broker.lastReply("build-progress")).toBeUndefined();
+    // The rewound conversation is a session of its own, so its history gets them too.
+    expect(records).toEqual(["auth-flow open", "build-progress open"]);
+    // Nothing waits for the subagent's question any more, so it isn't in Needs you and its answer is a message.
+    expect(broker.waitingSurfaces()).toEqual([]);
+    expect(broker.reply("auth-flow", 'reply "auth-flow" { pick "b" }').ok).toBe(true);
+    expect(sent).toEqual(["build-progress", "auth-flow"]);
   });
 
   it("hands a revision the $data the surface it replaces last showed, also after a --resume", async () => {

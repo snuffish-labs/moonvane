@@ -19,6 +19,7 @@ import {
   oneRowEach,
   pick,
   planRows,
+  reviewRow,
   rowStatus,
   shortPath,
   stageOf,
@@ -2414,5 +2415,63 @@ describe("window-wide folder drop", () => {
     const empty = screen.getByRole("region", { name: "No sessions yet" });
     fireEvent.drop(empty, { dataTransfer: { types: ["Files"], files: [folder] } });
     expect(onDropFolder).toHaveBeenCalledExactlyOnceWith(folder);
+  });
+});
+
+describe("a review session's row", () => {
+  const pull = {
+    organization: "contoso",
+    repositoryId: "r1",
+    id: 1482,
+    title: "Retry",
+    repository: "web",
+    source: "x",
+  };
+  const said = { id: 1482, title: "Retry", drafts: 3, files: { viewed: 12, all: 40 }, landed: null, zen: false };
+
+  it("is named after the pull request, and says how many files are viewed and how many drafts wait", () => {
+    expect(nameOf({ cwd: "/clones/r1-pr-1482", task: "Reads the pull request", pull })).toBe("!1482 Retry");
+    const row = entry("a", nameOf({ cwd: "/", pull }));
+    expect(reviewRow(row, pull, said)).toMatchObject({
+      pull: true,
+      status: "Reviewing · 12 of 40 files · 3 drafts",
+      path: "web @ x",
+    });
+    expect(reviewRow(row, pull, { ...said, drafts: 1, files: null }).status).toBe("Reviewing · 1 draft");
+    expect(reviewRow({ ...row, status: "Working" }, pull, undefined).status).toBe("Reviewing");
+    for (const status of ["Stopped", "Starting", "Done"])
+      expect(reviewRow({ ...row, status }, pull, said).status).toBe(status);
+  });
+
+  it("takes Mark done and Archive, and no key that renames it or opens its folder in another session", () => {
+    const acts = {
+      onReview: vi.fn(),
+      onRename: vi.fn(),
+      onHandOff: vi.fn(),
+      onMarkDone: vi.fn(),
+      onArchive: vi.fn(),
+      rowActions: rowActions(),
+    };
+    const row = reviewRow(entry("a", "!1482 Retry"), pull, said);
+    win(true, [row], vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), {
+      ...acts,
+      pullsStatus: "Reviewing !1482 · 3 comments drafted",
+    });
+    const press = (key: string, more = {}) => fireEvent.keyDown(document.body, { key, metaKey: true, ...more });
+    press("r");
+    press("r", { shiftKey: true });
+    press("h", { shiftKey: true });
+    fireEvent.keyDown(document.body, { key: "n", code: "KeyN", metaKey: true, altKey: true });
+    for (const act of [acts.onRename, acts.onReview, acts.onHandOff, acts.rowActions.newIn])
+      expect(act).not.toHaveBeenCalled();
+    press("d");
+    press("Backspace");
+    expect(acts.onMarkDone).toHaveBeenCalledOnce();
+    expect(acts.onArchive).toHaveBeenCalledOnce();
+    expect(screen.getByRole("navigation", { name: "Where you are" }).textContent).toBe("Azure DevOps/!1482 Retry");
+    expect(screen.getByText("Reviewing !1482 · 3 comments drafted")).toBeTruthy();
+    fireEvent.contextMenu(screen.getByRole("button", { name: /!1482 Retry/ }), { button: 2, clientX: 30, clientY: 40 });
+    const items = screen.getAllByRole("menuitem").map((m) => m.textContent?.replace(/[⌘⌫D›]+$/, ""));
+    expect(items).toEqual(["Mark done", "Place in this workspace", "Archive"]);
   });
 });

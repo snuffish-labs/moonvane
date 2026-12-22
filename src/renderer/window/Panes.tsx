@@ -1,4 +1,5 @@
 import { type CSSProperties, type KeyboardEvent, type PointerEvent, useRef } from "react";
+import { PullIcon } from "../../ui/components/SessionRow.js";
 import { StatusRing } from "../../ui/components/StatusRing.js";
 import type { Zone } from "../../workspaces.js";
 import { type SessionDrag, zoneAt } from "./drag.js";
@@ -72,7 +73,10 @@ function Pane({
               {...drag.source(t.id)}
             >
               <StatusRing state={t.ring} size={12} />
-              <span className="kd-workspace-tab-name">{t.name}</span>
+              <span className="kd-workspace-tab-name">
+                {t.pull && <PullIcon />}
+                {t.name}
+              </span>
             </RowMenu>
           ))}
         </div>

@@ -22,7 +22,7 @@ import { currentSessionContext, installStopHandlers, runInSessionContext, type S
 import { type HostPort, runPool, type SessionRunOpts, trackTabPorts } from "../pool.js";
 import { PERMISSION_MODES, type PermissionMode } from "../protocol.js";
 import { createSurfaceFeature } from "../surfaces/feature.js";
-import { appendSurfaceRecord, readSurfaceRecords } from "../surfaces/history-store.js";
+import { appendShownBefore, appendSurfaceRecord, readShownSurfaces } from "../surfaces/history-store.js";
 import { readSurfaceKit } from "../surfaces/kit.js";
 import { nextSession } from "../switch.js";
 import { connectHostPort, rememberedTrustOf } from "./host-port.js";
@@ -229,10 +229,7 @@ function loadBootstrap(opts: SessionRunOpts, errOut: (s: string) => void): Sessi
 async function hydrateHistory(hub: SessionHub, cwd: string, args: ParsedArgs): Promise<void> {
   const fromId = args.fork ?? args.resume;
   if (!fromId) return;
-  const surfaceRecords = readSurfaceRecords(fromId);
-  if (surfaceRecords.length > 0) {
-    hub.surfaces.broker.rehydrate(surfaceRecords);
-  }
+  hub.surfaces.broker.rehydrate(readShownSurfaces(fromId));
   const history = await historyMessages(fromId).catch(() => []);
   if (history.length === 0) return;
   hub.reset({ cwd, sessionId: args.resume, forkOf: args.fork, ...(args.resume ? { resumed: true } : {}) }, history);
@@ -276,11 +273,15 @@ async function rewound(hub: SessionHub, messageId: string, cwd: string, trusted:
     },
   );
   const fork = next.resumeAt ? await forkAt(from, next.resumeAt, stored, cwd) : null;
-  // Again, after the reads: a message sent meanwhile stops the rewind rather than get lost in it.
+  // A mode picked while Claude Code starts must reach it before it ends, or the next one starts in the old mode.
+  await hub.settingsSettled();
+  // Again, after the waits: a message sent meanwhile stops the rewind rather than get lost in it.
   hub.rewindTarget(messageId);
+  const idOf = fork?.idOf ?? new Map<string, string>();
   return {
     sessionId: fork?.sessionId ?? null,
-    history: next.history.map((m) => ({ ...m, id: fork?.idOf.get(m.id) ?? m.id })),
+    idOf,
+    history: next.history.map((m) => ({ ...m, id: idOf.get(m.id) ?? m.id })),
     notice: next.notice,
   };
 }
@@ -365,31 +366,50 @@ type Launcher = {
   onCurrent: (agent: Agent, rewind: (messageId: string) => Promise<void>) => void;
 };
 
+/** Keeps what the surfaces before a rewind showed in the log of the session it goes on in, for after a restart. */
+function keepShown(hub: SessionHub, sessionId: string | null): void {
+  const shown = hub.surfaces.broker.shown();
+  if (!sessionId || shown.length === 0) return;
+  try {
+    appendShownBefore(sessionId, shown);
+  } catch (err) {
+    const why = err instanceof Error ? err.message : String(err);
+    hub.notice(`After a restart, revised surfaces won't show their earlier versions: ${why}`);
+  }
+}
+
 /** Starts the session's Claude Code, and another in its place for each rewind. */
 function launcher(l: Launcher): (start: AgentStart) => Promise<void> {
   const { hub, boot, trusted } = l;
   let rewinding = false;
 
-  const rewind = async (running: ReturnType<typeof createSessionAgent>, messageId: string): Promise<void> => {
+  /** Cuts the session, and gives what to start on the rest of it; null when the session is stopping. */
+  const rewind = async (
+    running: ReturnType<typeof createSessionAgent>,
+    started: AgentStart,
+    messageId: string,
+  ): Promise<AgentStart | null> => {
     const next = await rewound(hub, messageId, boot.cwd, trusted);
-    if (l.stopping()) return;
+    if (l.stopping()) return null;
     if (next.sessionId && boot.readOnly) markReadOnly(next.sessionId);
     const { mode, model, effort } = hub.sessionSettings();
-    const inEffect = running.agent.mode ?? mode;
+    // Claude Code says its mode in its first turn: before that, it is the one it was started in.
+    const inEffect = running.agent.mode ?? started.permissionMode ?? mode;
     running.retire();
     l.compact.reset();
     hub.reset({ cwd: boot.cwd, sessionId: next.sessionId, forkOf: null }, next.history);
-    hub.surfaces.broker.forget();
+    hub.surfaces.broker.rewindTo(messageId, next.idOf);
+    keepShown(hub, next.sessionId);
     l.host.postMessage({ type: "session", id: next.sessionId });
     hub.setProjectSettings(trusted);
     if (next.notice) hub.notice(next.notice);
-    await launch({
+    return {
       forkOf: null,
       resume: next.sessionId ? { id: next.sessionId, fork: false } : null,
       permissionMode: PERMISSION_MODES.find((m) => m === inEffect) ?? null,
       model,
       effort,
-    });
+    };
   };
 
   const launch = async (start: AgentStart): Promise<void> => {
@@ -400,9 +420,11 @@ function launcher(l: Launcher): (start: AgentStart) => Promise<void> {
       // A second click while the first one reads the saved session.
       if (rewinding) return;
       rewinding = true;
-      await rewind(running, messageId).finally(() => {
+      const next = await rewind(running, start, messageId).finally(() => {
         rewinding = false;
       });
+      // From here on another rewind may come, and ends the Claude Code this one starts.
+      if (next) await launch(next);
     });
     hub.attachAgent(running.agent);
     try {
@@ -464,7 +486,15 @@ async function runSessionInner(opts: SessionRunOpts, errOut: (s: string) => void
   opts.signal?.addEventListener("abort", () => void stop("aborted", 0), { once: true });
 
   const out = opts.stdout ?? ((s: string) => process.stdout.write(s));
-  connectHostPort(hub, opts.host, () => compact.plan());
+  // Main may send it before there is a Claude Code to tell, or after one couldn't start: the next one is told.
+  let untold: string | null = null;
+  connectHostPort(hub, opts.host, {
+    plan: () => compact.plan(),
+    context: (text) => {
+      if (agent && !agent.isClosed) agent.append(text);
+      else untold = text;
+    },
+  });
   out(`MoonVane session host ready in ${cwd}\n`);
 
   await hydrateHistory(hub, cwd, args);
@@ -504,6 +534,8 @@ async function runSessionInner(opts: SessionRunOpts, errOut: (s: string) => void
     stopping: () => stopping,
     onCurrent: (running, onRewind) => {
       agent = running;
+      if (untold !== null) running.append(untold);
+      untold = null;
       rewind = onRewind;
     },
   });

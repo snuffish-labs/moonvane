@@ -52,6 +52,7 @@ const stored = (all: SDKSessionInfo[]): StoredSession[] =>
           {
             sessionId: s.sessionId,
             title: titleOf(s) ?? "Untitled session",
+            ...(s.firstPrompt ? { firstPrompt: s.firstPrompt } : {}),
             cwd: s.cwd,
             lastModified: s.lastModified,
             gitBranch: s.gitBranch ?? null,

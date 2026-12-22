@@ -49,7 +49,7 @@ export function historyRows(
   const snippets = new Map(matches.map((m) => [m.sessionId, m.snippet]));
   return sessions.flatMap((session) => {
     const snippet = snippets.get(session.sessionId) ?? null;
-    const named = fuzzyMatches(q, `${session.title} ${session.cwd}`);
+    const named = fuzzyMatches(q, `${session.title} ${session.review ? session.review.where : session.cwd}`);
     return !q || named || snippet !== null ? [{ session, snippet }] : [];
   });
 }
@@ -129,6 +129,9 @@ const copyRecord = (decision: PastDecision, session: StoredSession): Promise<Rep
     "Copied. Paste it where your repository keeps its decisions.",
     "the decision record",
   );
+
+/** The folder a past session ran in; a review's is a clone's worktree, so its pull request's branch instead. */
+const placeOf = ({ review, cwd }: PastSession) => (review ? review.where : shortPath(cwd));
 
 /** What the preview's buttons do to its session; `busy` while one is reopening or continuing. */
 interface PreviewActions {
@@ -262,22 +265,32 @@ function PreviewPane(props: {
     <aside className="kd-history-preview" aria-label="Preview">
       <h2 className="kd-history-preview-title">{session.title}</h2>
       <p className="kd-history-preview-meta">
-        {shortPath(session.cwd)}
-        {session.gitBranch && ` · ${session.gitBranch}`} · {ageOf(Math.max(0, now - session.lastModified))}
+        {placeOf(session)}
+        {!session.review && session.gitBranch && ` · ${session.gitBranch}`} ·{" "}
+        {ageOf(Math.max(0, now - session.lastModified))}
       </p>
       <div className="kd-history-actions">
         <Button variant="primary" kbd="↵" disabled={act.busy} onClick={() => act.open("reopen")}>
           Reopen
         </Button>
-        <Button
-          variant="secondary"
-          kbd={modKey(act.mac, "↵")}
-          disabled={act.busy}
-          onClick={() => act.open("continueFrom")}
-        >
-          Continue in a new session
-        </Button>
-        <ReportButton key={session.sessionId} label="Back to CLI" variant="quiet" run={() => copyCliCommand(session)} />
+        {!session.review && (
+          <>
+            <Button
+              variant="secondary"
+              kbd={modKey(act.mac, "↵")}
+              disabled={act.busy}
+              onClick={() => act.open("continueFrom")}
+            >
+              Continue in a new session
+            </Button>
+            <ReportButton
+              key={session.sessionId}
+              label="Back to CLI"
+              variant="quiet"
+              run={() => copyCliCommand(session)}
+            />
+          </>
+        )}
         <span className="kd-history-actions-gap" />
         <Button variant="quiet" onClick={act.archive}>
           {act.archived ? "Restore" : "Archive"}
@@ -551,11 +564,21 @@ function handoffFile({ plan }: HistoryRow): string | null {
 /** All's rows: sessions, screens and records together, newest first. */
 const newestFirst = (rows: HistoryRow[]) => rows.sort((a, b) => rowTime(b) - rowTime(a));
 
-/** The groups of board B1 for a row's session: what the preview's buttons do, here to the row's own session. */
-function rowMenu(act: PreviewActions & { copy: () => void }): MenuAction[][] {
+/**
+ * The groups of board B1 for a row's session: what the preview's buttons do, here to the row's own session. A review
+ * has one session per pull request, and in a terminal it could write, so it only reopens.
+ */
+function rowMenu(act: PreviewActions & { review: boolean; copy: () => void }): MenuAction[][] {
+  const reopen: MenuAction = { label: "Reopen", keys: "↵", disabled: act.busy, onSelect: () => act.open("reopen") };
+  const end: MenuAction = {
+    label: act.archived ? "Restore" : "Archive",
+    destructive: !act.archived,
+    onSelect: act.archive,
+  };
+  if (act.review) return [[reopen], [end]];
   return [
     [
-      { label: "Reopen", keys: "↵", disabled: act.busy, onSelect: () => act.open("reopen") },
+      reopen,
       {
         label: "Continue in a new session",
         keys: modKey(act.mac, "↵"),
@@ -564,7 +587,7 @@ function rowMenu(act: PreviewActions & { copy: () => void }): MenuAction[][] {
       },
       { label: "Back to CLI", onSelect: act.copy },
     ],
-    [{ label: act.archived ? "Restore" : "Archive", destructive: !act.archived, onSelect: act.archive }],
+    [end],
   ];
 }
 
@@ -608,8 +631,8 @@ function RowText({ row, now }: { row: HistoryRow; now: number }) {
       <span className="kd-history-line">
         <span className="kd-history-name">{session.title}</span>
         <span className="kd-history-meta">
-          {folderName(session.cwd)}
-          {session.gitBranch && ` · ${session.gitBranch}`}
+          {session.review ? "Review" : folderName(session.cwd)}
+          {!session.review && session.gitBranch && ` · ${session.gitBranch}`}
         </span>
         <span className="kd-history-meta kd-history-when">
           {age(session.lastModified)}
@@ -617,7 +640,7 @@ function RowText({ row, now }: { row: HistoryRow; now: number }) {
           {countText(session.decisions, "decision", "decisions")}
         </span>
       </span>
-      <span className="kd-history-path">{shortPath(session.cwd)}</span>
+      <span className="kd-history-path">{placeOf(session)}</span>
       {snippet && <span className="kd-history-snippet">{snippet}</span>}
     </>
   );
@@ -666,6 +689,7 @@ export function HistoryView({
   mac,
   now,
   project,
+  synced,
   last,
   start,
   onReopened,
@@ -675,6 +699,8 @@ export function HistoryView({
   history: HistoryBridge;
   /** Ask phase N and Start again from a plan's handoff. */
   handoff: Pick<HandoffBridge, "ask" | "start">;
+  /** Whether Azure DevOps has synced the pull requests that past reviews are of. */
+  synced: boolean;
   mac: boolean;
   now: number;
   /** The folder of the session the window showed last, for the This project filter; null with none. */
@@ -705,8 +731,10 @@ export function HistoryView({
   const [picked, setPicked] = useState(() => openedOn(decision).key);
   const moved = usePointerMoved();
   useEffect(() => {
+    // Read again once the inbox has synced: it names the reviews.
+    void synced;
     history.list().then(setSessions, (err: unknown) => setError(`Couldn't read the history: ${errorText(err)}`));
-  }, [history]);
+  }, [history, synced]);
   const matches = useMatches(history, sessions, query, setError);
   const [archived, archive] = useArchived(history, setError);
   const [chosen, setScope] = useState(() => openedOn(decision).scope);
@@ -818,7 +846,7 @@ export function HistoryView({
                   const file = handoffFile(row);
                   if (file) void startAgain(file);
                   // A handoff that can't be read has nothing to start again from, and its row's session is another phase's.
-                  else if (!row.plan?.handoff) void open(row.session.sessionId, "continueFrom");
+                  else if (!row.plan?.handoff && !row.session.review) void open(row.session.sessionId, "continueFrom");
                 }}
               >
                 {row.plan ? (
@@ -826,11 +854,12 @@ export function HistoryView({
                 ) : (
                   <ContextMenu
                     className="kd-history-menu"
-                    top={{ kind: "header", ring: "idle", name: row.session.title, folder: shortPath(row.session.cwd) }}
+                    top={{ kind: "header", ring: "idle", name: row.session.title, folder: placeOf(row.session) }}
                     groups={rowMenu({
                       mac,
                       busy: reopening !== null,
                       archived: scope === "archived",
+                      review: row.session.review !== undefined,
                       open: (how) => void open(row.session.sessionId, how),
                       archive: () => archive(row.session.sessionId, scope !== "archived"),
                       copy: () => void copyCliCommand(row.session).then(setCopied),
