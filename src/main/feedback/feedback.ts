@@ -3,20 +3,7 @@
 
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-
-/** A point on the screenshot, in its own pixels. */
-export type Point = [x: number, y: number];
-
-/**
- * A mark on the screenshot, in the screenshot's own pixels, with its note: a pin (no size), a box, a pen stroke by its
- * points, or an arrow from its tail to the point it points at.
- */
-export type Mark = (
-  | { kind: "pin"; x: number; y: number; w: number; h: number }
-  | { kind: "box"; x: number; y: number; w: number; h: number }
-  | { kind: "pen"; points: Point[] }
-  | { kind: "arrow"; from: Point; to: Point }
-) & { note: string };
+import { MAX_POINTS, type Mark, type Point } from "../../shared/marks.js";
 
 /** What the feedback view sends when the user presses Send. */
 export type FeedbackReport = {
@@ -43,8 +30,6 @@ export type FeedbackSent = { folder: string; issue: { number: number; url: strin
 export type FeedbackContext = { version: string; diagnostics: string; home: string };
 
 const PNG = "data:image/png;base64,";
-/** The most points a pen stroke keeps; the view thins a longer one. */
-export const MAX_POINTS = 500;
 
 /** The report from the page, checked once: anything else is refused with why. */
 export function parseReport(value: unknown): FeedbackReport {

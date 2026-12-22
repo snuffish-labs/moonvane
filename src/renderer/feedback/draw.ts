@@ -1,4 +1,4 @@
-import type { Mark, Point } from "../../main/feedback/feedback.js";
+import type { Mark, Point } from "../../shared/marks.js";
 
 /** Length of each of the arrowhead's two lines, in CSS pixels, as in vc's Draw. */
 const ARROW_HEAD = 10;

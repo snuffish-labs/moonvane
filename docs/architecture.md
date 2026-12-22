@@ -52,6 +52,10 @@ Each item is one concern, the files that own it, and the section below that expl
 `src/` is split by process: `main/` (a folder per domain), `preload/`, `renderer/` with its components in `ui/`, and
 `shared/` for what more than one of them runs ([decision 0056](decisions/0056-src-by-process.md)).
 
+`shared/` holds the typed IPC contract (`ipc.ts`), the settings, cards, key map and marks both sides read, and other modules
+without Node or Electron. At run time the page imports only `renderer/`, `ui/`, `shared/` and packages; a type may come
+from `main/`. `tests/build/import-boundary.test.ts` fails on anything else.
+
 - **Sessions.** `src/main/sessions/sessions.ts`, `src/main/sessions/session-pool.ts`, `src/main/windows/workspace-store.ts`, `src/main/app/shell.ts`. Start, stop, restart and bring back session hosts in a shared `utilityProcess`. [Sessions](#sessions)
 
 - **Workspaces.** `src/shared/workspaces.ts`, `src/main/windows/workspace-store.ts`. The sidebar's rows: each a layout of panes and tabs, kept across launches. [Sessions](#sessions)
@@ -72,7 +76,7 @@ Each item is one concern, the files that own it, and the section below that expl
 
 - **History.** `src/main/sessions/sessions.ts` (`reopen`, `continueFrom`), `src/renderer/history`; core's `history.ts`. List, search, reopen and archive past sessions. [History](#history)
 
-- **Settings.** `src/main/settings/main-settings.ts`, `src/preload/preload-settings.cts`, `src/shared/settings.ts`, `src/main/settings/claude-settings.ts`, `src/main/settings/claude-token.ts`, `src/main/settings/key-map.ts`, `src/renderer/settings`. MoonVane's settings, Claude Code's settings, the encrypted Claude subscription token, the key map and per-window look. [Settings](#settings)
+- **Settings.** `src/main/settings/main-settings.ts`, `src/preload/preload-settings.cts`, `src/shared/settings.ts`, `src/main/settings/claude-settings.ts`, `src/main/settings/claude-token.ts`, `src/main/settings/key-map.ts`, `src/shared/key-map.ts`, `src/renderer/settings`. MoonVane's settings, Claude Code's settings, the encrypted Claude subscription token, the key map and per-window look. [Settings](#settings)
 
 - **Spend.** `src/main/sessions/spend.ts`. Dollars spent per day, for the usage popover. [Settings](#settings)
 

@@ -1,7 +1,7 @@
 import { Dialog, DialogBackdrop, DialogContent } from "@ui-sdk/react/dialog";
 import { Radio, RadioGroup } from "@ui-sdk/react/radio";
 import { type KeyboardEvent, useRef, useState } from "react";
-import type { Mark } from "../../main/feedback/feedback.js";
+import type { Mark } from "../../shared/marks.js";
 import { Button } from "../../ui/components/Button.js";
 import { Kbd } from "../../ui/components/Kbd.js";
 import { strokeMarks } from "../feedback/draw.js";

@@ -3,9 +3,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { openLog } from "../../../src/main/app/log.js";
-import type { VimKeys } from "../../../src/main/settings/key-map.js";
 import { type LookTarget, MainSettings, type MainSettingsDeps } from "../../../src/main/settings/main-settings.js";
 import type { SettingsSnapshot } from "../../../src/shared/ipc.js";
+import type { VimKeys } from "../../../src/shared/key-map.js";
 import type { WorkingSpinner } from "../../../src/shared/settings.js";
 
 const dirs: string[] = [];

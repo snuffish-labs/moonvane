@@ -1,7 +1,6 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, renderHook, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { DEFAULT_KEY_MAP } from "../../../src/main/settings/key-map.js";
 import { paletteItems } from "../../../src/renderer/palette/items.js";
 import { useSessionDrag } from "../../../src/renderer/window/drag.js";
 import {
@@ -12,6 +11,7 @@ import {
   useStatusMessages,
 } from "../../../src/renderer/window/messages.js";
 import { Window as Bare } from "../../../src/renderer/window/Window.js";
+import { DEFAULT_KEY_MAP } from "../../../src/shared/key-map.js";
 import { DEFAULT_SETTINGS, vimOf } from "../../../src/shared/settings.js";
 import "../../helpers/setup-ui-sdk.js";
 import { rowActions } from "../../helpers/row-actions.js";
