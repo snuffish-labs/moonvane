@@ -20,9 +20,9 @@ import { Kbd } from "../../ui/components/Kbd.js";
 import type { MenuAction } from "../../ui/components/Menu.js";
 import { modKey } from "../keys.js";
 import type { Reviewing } from "./count.js";
-import { byNext, type NextPull } from "./next.js";
+import { byNext, keyOf, type NextPull } from "./next.js";
 import { opensAuthorView, PullBody, PullPanel } from "./PullDetail.js";
-import { keyOf, PullList } from "./PullList.js";
+import { PullList } from "./PullList.js";
 import { PullReview } from "./PullReview.js";
 import { type PullLines, type PullTab, TABS, usePullLines } from "./pull-lines.js";
 import { syncWords } from "./sync-words.js";
@@ -231,8 +231,9 @@ function InboxList(props: {
   onSignIn: () => void;
   onReview: (pull: InboxPull) => void;
   onSelfReview: (pull: InboxPull) => void;
+  onTogether: (pulls: InboxPull[]) => void;
 }) {
-  const { inbox, entries, now, list, lines, onSignIn, onReview, onSelfReview } = props;
+  const { inbox, entries, now, list, lines, onSignIn, onReview, onSelfReview, onTogether } = props;
   const { tab, listed, at, opened, wide } = lines;
   const acts = (p: InboxPull) => ({ onReview: () => onReview(p), onSelfReview: () => onSelfReview(p) });
   const isPicked = (p: InboxPull) => keyOf(p) === at?.key;
@@ -255,7 +256,7 @@ function InboxList(props: {
       aria-label="Pull requests"
       tabIndex={-1}
       onKeyDown={(e) => {
-        if (inbox.state === "synced") lines.onKeyDown(e, onReview);
+        if (inbox.state === "synced") lines.onKeyDown(e, onReview, onTogether);
       }}
     >
       <Head inbox={inbox} entries={entries} now={now} tab={tab.value} onTab={lines.setTab} />
@@ -277,6 +278,7 @@ function InboxList(props: {
               onPick(key);
               lines.toggle(key);
             }}
+            onTogether={onTogether}
             body={(e) => <PullBody entry={e} picked={isPicked(e.pull)} {...acts(e.pull)} />}
             menu={({ pull }) => rowMenu(pull, isPicked(pull), acts(pull))}
           />
@@ -310,6 +312,7 @@ export function PullsView({
   open: request,
   onOpened,
   onReviewing,
+  onTogether,
   wrap = false,
 }: {
   inbox: Inbox;
@@ -341,14 +344,16 @@ export function PullsView({
   /** The row to pick as the view opens, by key: the pull request whose review Esc came back from. */
   row?: string | null;
   /**
-   * A pull request to open from elsewhere, by key: Needs you's (YP8) in the author view on one thread, the palette's
-   * (no thread) as ↵ on its row opens it. Null when none is asked.
+   * "list" to go back to the list, or a pull request to open from elsewhere, by key: Needs you's (YP8) in the author
+   * view on one thread, the palette's (no thread) as ↵ on its row opens it. Null when none is asked.
    */
-  open: { key: string; thread: number | null } | null;
+  open: { key: string; thread: number | null } | "list" | null;
   /** The asked pull request is open (or gone), so the request can be dropped. */
   onOpened: () => void;
   /** The teammate's pull request open in the review, for the window's breadcrumb and status bar. */
   onReviewing: (r: Reviewing | null) => void;
+  /** Reviews these one after another, each once the one before has your vote; without it the first one opens. */
+  onTogether?: (pulls: InboxPull[]) => void;
   post: (
     pull: Pick<InboxPull, "organization" | "repositoryId" | "id">,
     comments: PostComment[],
@@ -383,6 +388,10 @@ export function PullsView({
   asked.current = { show, pick: inList.pick };
   useEffect(() => {
     if (request === null) return;
+    if (request === "list") {
+      setReviewing(null);
+      return onOpened();
+    }
     const p = inbox.state === "synced" ? inbox.pulls.find((x) => keyOf(x) === request.key) : undefined;
     if (p)
       asked.current.show(p, { asReviewer: request.thread === null && !opensAuthorView(p), thread: request.thread });
@@ -427,6 +436,7 @@ export function PullsView({
   if (reviewed)
     return (
       <PullReview
+        key={reviewing}
         pull={reviewed}
         now={now}
         syncedAt={inbox.state === "synced" ? inbox.at : ""}
@@ -453,6 +463,7 @@ export function PullsView({
       lines={inList}
       onSignIn={onSignIn}
       onReview={review}
+      onTogether={onTogether ?? (([first]) => first && review(first))}
       onSelfReview={(p) => show(p, { asReviewer: true, thread: null })}
     />
   );
