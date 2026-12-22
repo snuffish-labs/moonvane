@@ -381,6 +381,12 @@ const pastPlan: PastPlan = {
   error: null,
 };
 
+/** Starts the review of !1482, which the review boards show; another one is first in the list. */
+async function startReview(page: Page) {
+  await page.locator(".kd-pulls-main").getByRole("button", { name: "Checkout: retry failed card payments" }).click();
+  await page.getByRole("button", { name: "Start review" }).click();
+}
+
 /** The V-PRs board's pull requests: three wait on you, one you reviewed, one yours. */
 function pull(over: Partial<InboxPull> & Pick<InboxPull, "id" | "title" | "group">): InboxPull {
   return {
@@ -886,7 +892,7 @@ const rangeData: BridgeData = {
 };
 /** Opens !1482's webhook in Split, where the PRD-Range boards draw it. */
 async function openWebhook(p: Page) {
-  await p.getByRole("button", { name: "Start review" }).click();
+  await startReview(p);
   await p.getByRole("article", { name: "src/payments/PaymentRetryWorker.ts" }).waitFor();
   await p.getByRole("button", { name: "Split" }).click();
   await p.keyboard.press("Meta+p");
@@ -1192,7 +1198,7 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
     board: "V-PR",
     keys: ["Meta+Shift+p"],
     open: async (p) => {
-      await p.getByRole("button", { name: "Start review" }).click();
+      await startReview(p);
       // The rail repeats the thread's text in its card; below 960px there is no rail and the thread waits in a sheet.
       await p.getByText("Nit: name it enqueueRetry so it reads as a side effect.").first().waitFor();
     },
@@ -1202,7 +1208,7 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
     board: "PRD-Session",
     keys: ["Meta+Shift+p"],
     open: async (p) => {
-      await p.getByRole("button", { name: "Start review" }).click();
+      await startReview(p);
       await p.getByText("Nit: name it enqueueRetry so it reads as a side effect.").first().waitFor();
       await p.getByText(/^Reviewing · 0 of 5 files/).waitFor();
     },
@@ -1234,7 +1240,7 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
     board: "F-GoTo",
     keys: ["Meta+Shift+p"],
     open: async (p) => {
-      await p.getByRole("button", { name: "Start review" }).click();
+      await startReview(p);
       await p.getByRole("article", { name: "src/payments/PaymentRetryWorker.ts" }).waitFor();
       await p.keyboard.press("Meta+p");
       await p.keyboard.type("retry");
@@ -1278,7 +1284,7 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
     keys: ["Meta+Shift+p"],
     // The board opens the second chapter.
     open: async (p) => {
-      await p.getByRole("button", { name: "Start review" }).click();
+      await startReview(p);
       await p.getByRole("article", { name: "src/payments/PaymentRetryWorker.ts" }).waitFor();
       await p.keyboard.press("Shift+C");
       await p.keyboard.press("]");
@@ -1305,7 +1311,7 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
     board: "PRD-Threads",
     keys: ["Meta+Shift+p"],
     open: async (p) => {
-      await p.getByRole("button", { name: "Start review" }).click();
+      await startReview(p);
       await p.getByRole("tab", { name: /^Threads · / }).click();
       await p.getByText("Backoff of 1, 2, 4 minutes feels short").first().waitFor();
     },
@@ -1414,7 +1420,7 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
     board: "PRD-Iterations",
     keys: ["Meta+Shift+p"],
     open: async (p) => {
-      await p.getByRole("button", { name: "Start review" }).click();
+      await startReview(p);
       await p.getByRole("tab", { name: /^Iterations · / }).click();
       await p.getByRole("region", { name: "Files changed" }).getByText("src/payments/retryPolicy.ts").waitFor();
     },
@@ -1451,7 +1457,7 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
     board: "PRD-Overview",
     keys: ["Meta+Shift+p"],
     open: async (p) => {
-      await p.getByRole("button", { name: "Start review" }).click();
+      await startReview(p);
       await p.getByRole("tab", { name: "Overview" }).click();
       for (let step = 1; step < 4; step++) await p.keyboard.press("j");
       await p.locator(".kd-tour-code .kd-code").first().waitFor();
