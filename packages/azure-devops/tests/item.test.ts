@@ -204,6 +204,7 @@ describe("one work item", () => {
         text: { format: "markdown", text: "@Snuffish & Co which language?" },
         created: "2026-12-02T09:00:00Z",
         edited: true,
+        mentions: true,
       },
     ]);
   });

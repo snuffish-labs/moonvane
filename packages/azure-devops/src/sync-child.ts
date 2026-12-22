@@ -1,8 +1,8 @@
 // The Azure DevOps sync process as main runs it (plan M3, R2; decision 0007): forked once signed in, asked for the
-// pull requests and for your work items every few minutes, each on a timer of its own, and started again if it dies.
+// pull requests, your work items and your discussions every few minutes, each on a timer of its own, and started again if it dies.
 // No Electron import: main passes `utilityProcess.fork` in, and tests a fake process.
 
-import type { Pull, SyncReply, SyncRequest, WorkItemRow } from "./protocol.js";
+import type { Discussion, Pull, SyncReply, SyncRequest, WorkItemRow } from "./protocol.js";
 
 /** The part of Electron's `UtilityProcess` this uses. */
 export type SyncChild = {
@@ -15,10 +15,11 @@ export type SyncChild = {
 export type Synced = Extract<SyncReply, { type: "synced" }> & { at: Date };
 /** `next` is when they are read again. */
 export type Worked = Extract<SyncReply, { type: "worked" }> & { at: Date; next: Date };
+export type Discussed = Extract<SyncReply, { type: "discussed" }> & { at: Date; next: Date };
 
-/** What a request asks for: the pull requests, or your work items. */
+/** What a request asks for: the pull requests, your work items, or your discussions. */
 export type Asked = SyncRequest["type"];
-const ALL: readonly Asked[] = ["sync", "work"];
+const ALL: readonly Asked[] = ["sync", "work", "discussions"];
 
 /** How often each is asked for, and how long a dead process waits before it starts again. */
 export const SYNC_EVERY = 5 * 60_000;
@@ -47,18 +48,16 @@ export function syncReplyOf(data: unknown): SyncReply {
       };
     }
     if (
-      msg.type === "worked" &&
+      (msg.type === "worked" || msg.type === "discussed") &&
       Array.isArray(msg.items) &&
       Array.isArray(msg.failures) &&
       typeof msg.wait === "number"
     ) {
-      return {
-        type: "worked",
-        items: msg.items as WorkItemRow[],
-        failures: msg.failures as Worked["failures"],
-        answered: msg.answered === true,
-        wait: msg.wait,
-      };
+      const { items, wait } = msg;
+      const read = { failures: msg.failures as Worked["failures"], answered: msg.answered === true, wait };
+      return msg.type === "worked"
+        ? { type: "worked", items: items as WorkItemRow[], ...read }
+        : { type: "discussed", items: items as Discussion[], ...read };
     }
   }
   throw new Error(`The Azure DevOps sync sent ${JSON.stringify(data)}`);
@@ -76,8 +75,8 @@ export class DevOpsSync {
   private readonly again = new Set<Asked>();
 
   /**
-   * `ask` makes each request afresh (a new CLI token, the organizations now) and throws when it can't; `synced` and
-   * `worked` get the answers, and `failed` why a request or the process itself failed, with what it was to read
+   * `ask` makes each request afresh (a new CLI token, the organizations now) and throws when it can't; `synced`,
+   * `worked` and `discussed` get the answers, and `failed` why a request or the process itself failed, with what it was to read
    * and when it is read again: null when it isn't.
    */
   constructor(
@@ -86,6 +85,7 @@ export class DevOpsSync {
     private readonly events: {
       synced(result: Synced): void;
       worked(result: Worked): void;
+      discussed(result: Discussed): void;
       failed(error: string, what: readonly Asked[], next: Date | null): void;
     },
   ) {}
@@ -129,15 +129,7 @@ export class DevOpsSync {
         for (const what of ALL) this.due(what);
         return;
       }
-      const at = new Date();
-      this.hold(reply.wait);
-      if (reply.type === "synced") {
-        this.answered("sync", false);
-        this.events.synced({ ...reply, at });
-      } else {
-        const next = this.answered("work", !reply.answered);
-        this.events.worked({ ...reply, at, next });
-      }
+      this.tell(reply);
     });
     child.on("exit", (code) => {
       if (this.child !== child) return;
@@ -149,6 +141,22 @@ export class DevOpsSync {
       );
       this.restart = setTimeout(() => this.open(), RESTART_AFTER);
     });
+  }
+
+  /** Passes an answer on, and asks for its kind again later. */
+  private tell(reply: Exclude<SyncReply, { type: "ready" }>): void {
+    const at = new Date();
+    this.hold(reply.wait);
+    if (reply.type === "synced") {
+      this.answered("sync", false);
+      this.events.synced({ ...reply, at });
+    } else if (reply.type === "worked") {
+      const next = this.answered("work", !reply.answered);
+      this.events.worked({ ...reply, at, next });
+    } else {
+      const next = this.answered("discussions", !reply.answered);
+      this.events.discussed({ ...reply, at, next });
+    }
   }
 
   /** Azure DevOps asked to be left alone for `ms`: nothing is asked for on a timer until then. */
