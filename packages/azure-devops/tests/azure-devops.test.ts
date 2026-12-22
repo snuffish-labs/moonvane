@@ -552,8 +552,11 @@ describe("Claude's reads of a pull request", () => {
     expect(firstReadsOf(d)).toEqual({ 1: "reading", 2: null });
     hosts[0]?.child.reply({ type: "done", result: "", structuredOutput: aRead });
     await vi.waitFor(() => expect(firstReadsOf(d)).toEqual({ 1: "read", 2: null }));
-    const kept = JSON.parse(readFileSync(join(profile, "first-reads.json"), "utf8"));
-    expect(kept["shop/r1/1"]).toMatchObject({ head, read: { summary: "Adds a." } });
+    // The read shows before its file is written.
+    await vi.waitFor(() => {
+      const kept = JSON.parse(readFileSync(join(profile, "first-reads.json"), "utf8"));
+      expect(kept["shop/r1/1"]).toMatchObject({ head, read: { summary: "Adds a." } });
+    });
   });
 
   it("starts no first read with a sign-in that came after it was asked for", async () => {
