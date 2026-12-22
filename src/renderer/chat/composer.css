@@ -200,15 +200,15 @@
 }
 
 /* Too short for a card and whole queued messages: each goes to one line until it is answered, one in sight. */
-@container kd-column (max-height: 400px) {
+@container kd-column (max-height: 480px) {
   .kd-band-slot:has(.kd-band:not(.kd-phase-done)) ~ .kd-composer {
     &:has(> .kd-queued) {
       --composer-min: calc(var(--composer-h) * var(--density) + var(--control-md) + var(--space-3));
     }
-    &:has(> [data-line]) {
+    &:has(> [data-line], .kd-attachments) {
       --composer-min: calc(2 * var(--space-12));
     }
-    &:has(> .kd-queued):has(> [data-line]) {
+    &:has(> .kd-queued):has(> [data-line], .kd-attachments) {
       --composer-min: calc(2 * var(--space-12) + var(--control-md));
     }
     > .kd-queued {
@@ -228,6 +228,45 @@
     }
     .kd-queued-words {
       -webkit-line-clamp: 1;
+    }
+    /* Images stand small beside the text, so the box stays one line and the card keeps its command. */
+    > .kd-composer-frame:has(> .kd-attachments) {
+      flex-direction: row;
+      align-items: flex-end;
+      padding: var(--space-1) var(--space-1) var(--space-1) var(--space-4);
+      > .kd-composer-row {
+        flex: 1;
+        align-self: center;
+      }
+      .kd-composer-hint {
+        display: none;
+      }
+    }
+    .kd-attachments {
+      --ring: calc(var(--focus-offset) + var(--focus-width));
+      flex: none;
+      box-sizing: border-box;
+      max-width: 40%;
+      height: calc(var(--control-md) + 2 * var(--ring));
+    }
+    .kd-attachment {
+      align-items: center;
+    }
+    .kd-attachment .kd-thumb > img {
+      max-width: var(--space-12);
+      max-height: calc(var(--control-md) - 2 * var(--rule));
+    }
+  }
+}
+
+/* Narrow as well, the card's answers wrap to two rows: the text goes to one line, so the command still shows. */
+@container kd-column (max-height: 480px) and (max-width: 540px) {
+  .kd-band-slot:has(.kd-band:not(.kd-phase-done)) ~ .kd-composer {
+    &:has(> [data-line], .kd-attachments) {
+      --composer-min: calc(2 * var(--space-12) - var(--space-4));
+    }
+    &:has(> .kd-queued):has(> [data-line], .kd-attachments) {
+      --composer-min: calc(2 * var(--space-12) + var(--control-md) - var(--space-4));
     }
   }
 }
