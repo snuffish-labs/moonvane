@@ -1,3 +1,4 @@
+import type { TurnInfo } from "@moonvane/core/protocol";
 import type { UIMessage } from "@tanstack/ai";
 import type { SessionFolder } from "../../src/session-folder.js";
 
@@ -161,6 +162,60 @@ function earlier(now: number): UIMessage[] {
       parts: [...edit("vat.test.ts", 42), said("The new test fails on order 10482 with 279.29 instead of 279.28.")],
     },
   ];
+}
+
+const SPLIT = `A discount on the whole order is split over the lines by price before VAT, so each rate gets its share.
+
+## Mixed rates
+
+An order with coffee at 12% and a dripper at 25% pays shipping VAT in the same proportions. The checkout already did this. The receipt didn't, so I changed \`receipt.ts\` to match.
+
+\`\`\`ts
+export function splitVat(vat: Ore, lines: Line[]) {
+  const exact = lines.map(vatOf);
+  const out = exact.map(Math.floor);
+  const left = vat - sum(out);
+  const first = byRemainder(exact).slice(0, left);
+  for (const i of first) out[i] += 1;
+  return out;
+}
+\`\`\``;
+
+/** The board *Long session, scrolled up*: a day's turns, then one that Claude is on, or is done with. */
+export function scrolledHello(now: number, running: boolean) {
+  const yesterday = now - 17 * 60 * MIN;
+  const older = (n: number, ask: string, ago: number, minutes: number, parts: Part[]): UIMessage[] => [
+    asked(`o${n}`, ask, yesterday - ago * MIN, minutes),
+    { id: `r${n}`, role: "assistant", parts },
+  ];
+  const work = (steps: number, files: number) => [
+    ...Array.from({ length: files }, (_, i) => edit(`src/file-${i}.ts`, 3)).flat(),
+    ...Array.from({ length: steps - files }, (_, i) => read(`src/read-${i}.ts`)).flat(),
+  ];
+  const stopped = older(3, "Move the VAT rates to config.", 26, 2 / 3, work(3, 0));
+  const [move] = stopped;
+  if (move) move.metadata = { mvTurn: { ...(move.metadata?.mvTurn as TurnInfo), end: "stopped" } };
+  return hello(
+    [
+      ...older(1, "Set up the shop package from the old repo.", 75, 11, [
+        ...work(22, 14),
+        said("The shop builds and all its old tests pass."),
+      ]),
+      ...older(2, "Type the money amounts.", 54, 9, [
+        ...work(18, 11),
+        said("Every amount is now an Ore, checked by the compiler."),
+      ]),
+      ...stopped,
+      ...older(4, "Only the Swedish rates, please.", 25, 3, [
+        ...work(7, 2),
+        said("The three Swedish rates live in vat.config.ts."),
+      ]),
+      ...older(5, "Do shipping and discounts carry VAT the way Skatteverket wants?", 7, 7, [said(SPLIT)]),
+      asked("u3", ASK, now - 14 * MIN, running ? null : 14),
+      { id: "a3", role: "assistant", parts: running ? read("total.ts") : [...read("total.ts"), said(ANSWER)] },
+    ],
+    running,
+  );
 }
 
 /** The boards *Error* and *Stopped by you*: the long turn, broken off after six minutes. */

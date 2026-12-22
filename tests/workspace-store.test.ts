@@ -24,6 +24,8 @@ const A: OpenSession = {
   done: false,
   readOnly: false,
   pull: null,
+  head: null,
+  push: null,
 };
 
 class FakeProcess extends EventEmitter implements SessionProcess {
@@ -91,7 +93,13 @@ function harness(file = join(tempDir(), "open-sessions.json")) {
       },
       died: () => {},
     },
-    { isTeammates: () => false, mayRead: () => true, reviewContext: () => null },
+    {
+      isTeammates: () => false,
+      mayRead: () => true,
+      reviewContext: () => null,
+      branchOf: () => null,
+      branchNews: async () => null,
+    },
   );
 
   return { file, store, sessions, forked, changes, saveErrors, errors, changedCalls: () => changedCalls };
@@ -116,6 +124,8 @@ describe("WorkspaceStore", () => {
         done: true,
         readOnly: false,
         pull: null,
+        head: null,
+        push: null,
       },
       {
         cwd: "/work/b",
@@ -127,6 +137,8 @@ describe("WorkspaceStore", () => {
         done: false,
         readOnly: false,
         pull: null,
+        head: null,
+        push: null,
       },
       {
         cwd: "/work/c",
@@ -138,6 +150,8 @@ describe("WorkspaceStore", () => {
         done: false,
         readOnly: false,
         pull: null,
+        head: null,
+        push: null,
       },
     ];
     const savedWorkspaces = [

@@ -8,6 +8,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { type ComponentProps, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { firstReadContext } from "../packages/azure-devops/src/first-read.js";
+import { pushContext } from "../packages/azure-devops/src/pull-ask.js";
 import { ReviewSession } from "../src/renderer/pulls/ReviewSession.js";
 import { SessionClient } from "../src/renderer/session/session-client.js";
 import { windowOf } from "./setup-ui-sdk.js";
@@ -139,6 +140,8 @@ function running(before: UIMessage[] = []) {
     claude,
     agent,
     say,
+    /** Main tells the session of something, as of a push. */
+    told: (text: string) => act(() => hub.addContext({ append: vi.fn() }, text)),
     /** What a restart would bring back. */
     kept: () => [...claude.getSnapshot().messages],
     starts: () => say({ type: "RUN_STARTED" }),
@@ -307,6 +310,26 @@ describe("Ask Claude in a review session", () => {
     expect(chat().queryByText(/Adds a name/)).toBeNull();
     ask("And the version?");
     expect(again.agent.send.mock.calls.map(([text]) => text)).toEqual(["And the version?"]);
+  });
+
+  it("shows a push that came as what Claude says of it, with its threads' lines as links", async () => {
+    const { claude, told, starts, writes } = running();
+    await open({ claude });
+    const notes = [{ thread: 5, answered: "partly" as const, note: "The name is still taken.", reply: "" }];
+    const threads = [{ id: 5, path: "package.json", line: 2, said: [] }];
+    told(pushContext(1, 3, { summary: "Renames the package.", threads: notes }, threads));
+    expect(chat().getByText("Push 3 came")).toBeTruthy();
+    expect(chat().getByText("Renames the package.")).toBeTruthy();
+    expect(chat().getByText(/partly answered: The name is still taken\./)).toBeTruthy();
+    expect(chat().getByRole("button", { name: "Open package.json line 2 in Files" })).toBeTruthy();
+    expect(chat().queryByText(/the working folder is at it now/)).toBeNull();
+    // One that comes while Claude answers stands in that turn, and the answer goes on under it.
+    ask("Is the name taken?");
+    starts();
+    told(pushContext(1, 4, { summary: "Adds a test.", threads: [] }, []));
+    writes("No, it is free.");
+    expect(chat().getByText("Push 4 came")).toBeTruthy();
+    expect(chat().getByText("No, it is free.")).toBeTruthy();
   });
 
   it("goes to a line Claude cites in Files, and says why when the pull request doesn't change the file", async () => {

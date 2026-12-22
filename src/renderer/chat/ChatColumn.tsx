@@ -67,6 +67,7 @@ export function ChatColumn(
     if (!busy) setSent((n) => n + 1);
     props.send(text);
   };
+  const [missed, setMissed] = useState(false);
   const isEmpty = messages.length === 0 && !props.working;
   const folder = useSessionFolder(props.empty.read, isEmpty && (props.live || props.stopped), props.visible);
   // A starter goes on in the message box, so each one moves the focus there.
@@ -109,6 +110,7 @@ export function ChatColumn(
               working={props.working}
               sent={sent}
               onStop={stop}
+              onMissed={setMissed}
               onRewind={props.rewind}
               waiting={waitOf(props, since)}
               cards={props.inlineSurfaces}
@@ -149,7 +151,7 @@ export function ChatColumn(
         )}
       </WaitingBand>
       <Composer
-        oneLine={oldest !== undefined || phase !== null}
+        oneLine={oldest !== undefined || phase !== null || missed}
         value={props.draft}
         onChange={props.setDraft}
         onSend={send}

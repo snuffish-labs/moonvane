@@ -33,6 +33,29 @@ export async function isLatestPush(ref: PullRef, to: number, auth: string, fetch
   return iterations.at(-1)?.id === to;
 }
 
+/** The source branch's commit at a push; empty when Azure DevOps doesn't say. */
+const headOf = (it: Json) =>
+  isObject(it.sourceRefCommit) && typeof it.sourceRefCommit.commitId === "string" ? it.sourceRefCommit.commitId : "";
+
+/**
+ * The pushes since the commit `since`, as a range up to the latest; the latest alone when no push was at `since`. Null
+ * while the latest isn't at `head`, where the inbox has the pull request.
+ */
+export async function pushesSince(
+  ref: PullRef,
+  since: string,
+  head: string,
+  auth: string,
+  fetcher: typeof fetch,
+): Promise<{ from: number; to: number } | null> {
+  const pushes = (await listIterations(ref, auth, fetcher)).flatMap((it) =>
+    typeof it.id === "number" ? [{ id: it.id, head: headOf(it) }] : [],
+  );
+  const last = pushes.at(-1);
+  if (last?.head !== head) return null;
+  return { from: pushes.findLast((p) => p.head === since)?.id ?? last.id - 1, to: last.id };
+}
+
 /** The pull request's pushes, oldest first; `reviewedHead` is the head your vote was on, if you voted. */
 export async function pullIterations(
   ref: PullRef,
@@ -46,10 +69,7 @@ export async function pullIterations(
   for (const it of iterations) {
     if (typeof it.id !== "number") continue;
     const id = it.id;
-    const head =
-      isObject(it.sourceRefCommit) && typeof it.sourceRefCommit.commitId === "string"
-        ? it.sourceRefCommit.commitId
-        : "";
+    const head = headOf(it);
     const commits = list(await getJson(`${base}/iterations/${id}/commits?api-version=7.1`, auth, fetcher), "value")
       .filter((c) => typeof c.commitId === "string")
       .map((c) => ({ id: String(c.commitId), message: subjectOf(c.comment) }));

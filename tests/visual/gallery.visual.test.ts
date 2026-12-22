@@ -92,7 +92,8 @@ describe("the component gallery", () => {
     await line.press("ArrowUp");
     expect(await highlighted(list, '[aria-selected="true"]')).toEqual({ text: names.at(-2), inSight: true });
     await line.press("Escape");
-  });
+    // A key and a look per command: 1.5 s on a fast machine, and over the 5 s default on a slow CI machine.
+  }, 30_000);
 
   it("has no serious or critical axe issues in either mode", async () => {
     await page.addScriptTag({ content: axe.source });

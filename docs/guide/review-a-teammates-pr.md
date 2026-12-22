@@ -121,6 +121,9 @@ only read in it, so its menu has no Hand off, Run as phases or Back to CLI. Arch
 lists it by its pull request, and **Reopen** there brings it back while the pull request is open. If Settings › Accounts has Claude read no code
 in the repository, the review opens in Pull requests instead and has no row.
 
+When a push comes while the review is open, Claude reads it, and the session's row says **Needs you** with how many of
+the open threads the push answers. Open the session: Ask Claude shows what changed, and what it says of each thread.
+
 Your drafts stay in MoonVane until you post them, even after a restart. Nobody else sees them.
 
 The foot of the review lists the keys for what has the focus, at most six: a suggestion's A, E, X and N, a line's
