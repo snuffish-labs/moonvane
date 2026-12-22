@@ -158,6 +158,12 @@ const bridge: MoonVaneBridge = {
     send: (report) => ipcRenderer.invoke("feedback:send", report),
     ask: () => ipcRenderer.send("feedback:ask"),
   },
+  sprint: {
+    onTeam: (fn, onError) => subscribe("sprint:team-changed", "sprint:team", fn, onError),
+    read: () => ipcRenderer.invoke("sprint:read"),
+    teams: () => ipcRenderer.invoke("sprint:teams"),
+    follow: (team) => ipcRenderer.invoke("sprint:follow", team),
+  },
   work: {
     onChange: (fn, onError) => subscribe("work:changed", "work:get", fn, onError),
     readNow: () => ipcRenderer.invoke("work:read"),

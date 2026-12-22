@@ -51,6 +51,7 @@ import type {
   InboxPull,
   NewComment,
   Pull,
+  SprintRead,
   SyncFailure,
   Team,
   TeamChoices,
@@ -87,7 +88,7 @@ import {
 import { heeding } from "./retry-after.js";
 import { tokenRights } from "./rights.js";
 import { findWork, type moreOf, moreWork } from "./search.js";
-import { readTeams } from "./sprint.js";
+import { readSprint, readTeams } from "./sprint.js";
 import { type Asked, DevOpsSync, type SyncChild, type Synced, type Worked } from "./sync-child.js";
 import { pullThreads } from "./threads.js";
 import { type ViewedFile, ViewedFiles, viewedKey } from "./viewed.js";
@@ -132,6 +133,9 @@ const isSignInRefused = (error: string) => /refused the sign-in|has no sign-in M
 
 const forEveryOrganization = (signIn: DevOpsSignIn) => signIn.kind === "token" && signIn.organization === undefined;
 
+/** The day where you are, `YYYY-MM-DD`: Sweden writes a date so. */
+const localDay = (now: Date) => now.toLocaleDateString("sv-SE");
+
 export class AzureDevOps {
   private readonly sync: DevOpsSync;
   /** How the last sync went, for Settings › Accounts; null until the first one ends. */
@@ -166,8 +170,8 @@ export class AzureDevOps {
   private known: KnownToItems = { states: new Map(), you: new Map() };
   /** The search on its way, which the next one ends. */
   private searching: AbortController | null = null;
-  /** The organizations searched since sign-in, whose people's pictures may be asked for. */
-  private readonly searched = new Set<string>();
+  /** The organizations a sprint or a search was read from since sign-in, whose people's pictures may be asked for. */
+  private readonly readFrom = new Set<string>();
   /** What you voted on and its head then, for the inbox's groups and the push your vote was on. */
   private readonly seenFile: string;
   /** Where MoonVane's clones of teammates' repositories and their PR worktrees live (decision 0012). */
@@ -333,7 +337,8 @@ export class AzureDevOps {
       else await this.dropWork({ state: "syncing" });
       await this.deps.signIns.write(signIn);
     } finally {
-      // An item opened before it was kept was read with the sign-in before.
+      // An item or a sprint asked for before it was kept was read with the sign-in before.
+      this.turn += 1;
       this.forgetItems();
       // A sign-in that couldn't be kept leaves the one before, which syncs again.
       this.sync.start();
@@ -359,6 +364,29 @@ export class AzureDevOps {
     const auth = await authHeader(signIn);
     const { organizations } = await whoAmI(signIn, auth, this.deps.fetch);
     return readTeams(organizations, auth, this.deps.fetch);
+  }
+
+  /** The followed team's current sprint; no team when it is in an organization the sign-in doesn't reach. */
+  async sprint(team: Team): Promise<SprintRead> {
+    const { turn } = this;
+    const stillMine = () => {
+      if (this.turn !== turn) throw new Error("The Azure DevOps sign-in changed while the sprint was read.");
+    };
+    try {
+      const signIn = await this.keptSignIn();
+      const auth = await authHeader(signIn);
+      const { organizations } = await whoAmI(signIn, auth, this.deps.fetch);
+      if (!organizations.includes(team.organization)) return { team: null, sprint: null };
+      const sprint = await readSprint(team, localDay(new Date()), auth, this.deps.fetch);
+      stillMine();
+      this.readFrom.add(team.organization);
+      return { team, sprint };
+    } catch (err) {
+      stillMine();
+      const refused = err instanceof Error ? err.message : String(err);
+      if (isSignInRefused(refused)) return { refused };
+      throw err;
+    }
   }
 
   async signOut(): Promise<void> {
@@ -393,7 +421,7 @@ export class AzureDevOps {
   private forgetItems(): void {
     this.items.clear();
     this.searching?.abort();
-    this.searched.clear();
+    this.readFrom.clear();
     this.known = { states: new Map(), you: new Map() };
   }
 
@@ -473,7 +501,7 @@ export class AzureDevOps {
     this.searching = searching;
     const { known } = this;
     const found = await findWork(team, words, await this.auth(), this.deps.fetch, known, searching.signal);
-    if (this.known === known) this.searched.add(team.organization);
+    if (this.known === known) this.readFrom.add(team.organization);
     return found;
   }
 
@@ -485,12 +513,17 @@ export class AzureDevOps {
 
   /** A picture in a work item's text as a data URL; one outside the organization's attachments is refused. */
   async itemPicture(organization: string, src: string): Promise<string> {
+    return this.withAuth((auth) => itemPicture(organization, src, auth, this.deps.fetch));
+  }
+
+  /** Reads a picture with the last sync's header. */
+  private async withAuth<T>(read: (auth: string) => Promise<T>): Promise<T> {
     try {
-      return await itemPicture(organization, src, this.syncAuth ?? (await this.auth()), this.deps.fetch);
+      return await read(this.syncAuth ?? (await this.auth()));
     } catch (err) {
       // The Azure CLI's token lasts an hour, so the last sync's may have run out while the computer slept.
       if (!(err instanceof SignInRefused)) throw err;
-      return itemPicture(organization, src, await this.auth(), this.deps.fetch);
+      return read(await this.auth());
     }
   }
 
@@ -594,17 +627,17 @@ export class AzureDevOps {
     return pullThreads(pull, auth, this.deps.fetch);
   }
 
-  /** A person's picture as a data URL, in an organization a pull request, an opened item or a search is from; why it failed is logged. */
+  /** A person's picture as a data URL, in an organization a pull request, an opened item, a sprint or a search is from; why it failed is logged. */
   async avatar(ref: ReturnType<typeof avatarRefOf>): Promise<string> {
-    const { inbox, syncAuth } = this;
+    const { inbox } = this;
     const pulls = inbox.state === "synced" ? inbox.pulls : [];
     const from = [...pulls, ...[...this.items.values()].map(({ item }) => item)].map((p) => p.organization);
-    if (!syncAuth || ![...from, ...this.searched].includes(ref.organization))
+    if (![...from, ...this.readFrom].includes(ref.organization))
       throw new Error("Nothing read from Azure DevOps is from that person's organization");
     const at = `${ref.organization}/${ref.descriptor}`;
     const known = this.avatars.get(at);
     if (known !== undefined) return known;
-    const read = avatarPicture(ref, syncAuth, this.deps.fetch);
+    const read = this.withAuth((auth) => avatarPicture(ref, auth, this.deps.fetch));
     this.avatars.set(at, read);
     read.catch((err: unknown) =>
       this.deps.log.warn(
