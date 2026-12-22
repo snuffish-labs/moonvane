@@ -7,6 +7,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { DevOpsView } from "../../../src/renderer/devops/DevOpsView.js";
 import { groupWork, headline, workWords } from "../../../src/renderer/devops/groups.js";
 import type { OpenItem } from "../../../src/renderer/devops/item/WorkItemPage.js";
+import { DEVOPS_START } from "../../../src/renderer/devops/place.js";
 
 afterEach(cleanup);
 
@@ -44,16 +45,29 @@ const read = (
   }) as Work;
 
 /** The view as the window shows it, which keeps the open item. */
-function View(props: Omit<ComponentProps<typeof DevOpsView>, "open" | "onOpen">) {
+function View(props: Omit<ComponentProps<typeof DevOpsView>, "open" | "onOpen" | "at" | "onAt">) {
   const [open, setOpen] = useState<readonly OpenItem[]>([]);
-  return <DevOpsView {...props} open={open} onOpen={setOpen} />;
+  const [at, setAt] = useState(DEVOPS_START);
+  return <DevOpsView {...props} open={open} onOpen={setOpen} at={at} onAt={setAt} />;
 }
 
 function show(work: Work, read: (key: WorkItemKey) => Promise<WorkItemDetails> = () => new Promise(() => {})) {
   const onReadNow = vi.fn();
   const onSignIn = vi.fn();
-  const items = { known: async () => null, read, start: vi.fn(), organizations: vi.fn(), picture: vi.fn() };
-  render(<View work={work} now={NOW} items={items} onReadNow={onReadNow} onSignIn={onSignIn} />);
+  const items = { known: async () => null, read, start: vi.fn(), picture: vi.fn(), organizations: vi.fn() };
+  const never = () => new Promise<never>(() => {});
+  render(
+    <View
+      work={work}
+      now={NOW}
+      items={items}
+      sprint={{ onTeam: () => () => {}, read: never, teams: never, follow: never }}
+      onSprint={() => {}}
+      onError={() => {}}
+      onReadNow={onReadNow}
+      onSignIn={onSignIn}
+    />,
+  );
   return { onReadNow, onSignIn };
 }
 
@@ -92,9 +106,9 @@ it("is named by the open item in the breadcrumb and status bar", () => {
     { organization: "shop", id: 8801, title: "Fewer lost orders" },
     { organization: "shop", id: 9012, title: "Retry" },
   ];
-  expect(workWords(read([item(1, 1)]), [])).toEqual({ status: "1 open item", crumb: null });
-  expect(workWords(read([item(1, 1)]), open)).toEqual({ status: "#9012", crumb: "#9012 Retry" });
-  expect(workWords({ state: "signed-out" }, [])).toEqual({ status: "Nothing read yet", crumb: null });
+  expect(workWords(read([item(1, 1)]), [], null)).toEqual({ status: "1 open item", crumb: null });
+  expect(workWords(read([item(1, 1)]), open, null)).toEqual({ status: "#9012", crumb: "#9012 Retry" });
+  expect(workWords({ state: "signed-out" }, [], null)).toEqual({ status: "Nothing read yet", crumb: null });
 });
 
 it("keeps one row in the Tab order: the one last moved to", () => {
@@ -197,4 +211,10 @@ it("keeps the last items under why a later read failed", () => {
   cleanup();
   show(read([item(1, 1)], { failures: [{ organization: "club", error: "503", partial: false }] }));
   expect(screen.getByRole("status").textContent).toContain("club couldn't be read.");
+});
+
+it("leaves Tab to the page while signed out, with My work's tab picked", () => {
+  show({ state: "signed-out" });
+  expect(fireEvent.keyDown(document.body, { key: "Tab" })).toBe(true);
+  expect(screen.getByRole("tab", { name: "My work" }).getAttribute("aria-selected")).toBe("true");
 });

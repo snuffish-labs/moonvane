@@ -47,9 +47,7 @@ describe("the band over what was read", () => {
     render(
       <WorkBand
         work={{
-          state: "synced",
           at: read.toISOString(),
-          items: [],
           failures: [],
           error: "x",
           signInRefused: false,

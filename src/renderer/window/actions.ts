@@ -16,7 +16,8 @@ import { DEVOPS, HISTORY, NEEDS_YOU, PULLS } from "./Window.js";
 /** What these need of the handoff sheet's state (main.tsx's useHandOff). */
 type HandOff = { open: object | null; start: (id: string) => unknown; edit: (file: string) => unknown };
 
-export const errorText = (err: unknown) => (err instanceof Error ? err.message : String(err));
+export const errorText = (err: unknown) =>
+  (err instanceof Error ? err.message : String(err)).replace(/^Error invoking remote method '[^']+': (Error: )?/, "");
 
 /** The `?` sheet's scope for the view behind it: its keys first. `pull`: it shows a pull request's review. */
 export function scopeOf(

@@ -1,7 +1,7 @@
 // The band between the DevOps view's tabs and its content (boards offline, error and expired): why what you see is
 // from an earlier read, when that was, and what helps.
 
-import type { Work } from "@moonvane/azure-devops/protocol";
+import type { Work, WorkTrouble } from "@moonvane/azure-devops/protocol";
 import { WifiOff } from "lucide-react";
 import type { ReactNode } from "react";
 import { Button } from "../../ui/components/Button.js";
@@ -61,7 +61,11 @@ function Band({
   );
 }
 
-export function WorkBand(props: { work: Synced; now: number; onRetry: () => void; onSignIn: () => void }) {
+/** Your work, or a sprint of your team, as it was last read, with what went wrong since. */
+type Earlier = Pick<Synced, "at" | "failures"> &
+  (WorkTrouble | { error: null; signInRefused: false; offline: false; next: null });
+
+export function WorkBand(props: { work: Earlier; now: number; onRetry: () => void; onSignIn: () => void }) {
   const { work, now, onRetry, onSignIn } = props;
   const read = [`This is what was read ${when(work.at, now)}.`, ...leftOut(work.failures)].join("");
   const retry = (

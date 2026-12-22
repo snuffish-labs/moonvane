@@ -33,22 +33,33 @@ export type Column = {
 };
 
 /** The grid tracks of `columns`, after the row's icon and its title. */
-const tracks = (widths: readonly string[]) => `var(--ring-md) minmax(34%, 1fr) ${widths.join(" ")}`;
+const tracks = (mark: string, widths: readonly string[]) => `${mark} minmax(34%, 1fr) ${widths.join(" ")}`;
 
 /** Whether the list wraps its titles. */
 const Roomy = createContext(false);
 
 export function GroupedList(props: {
   columns: readonly Column[];
+  /** How wide the icon's own column is, for rows with more than one there. */
+  mark?: string;
   /** A long title wraps instead of being cut, with more room between the groups. */
   roomy?: boolean;
   children: ReactNode;
 }) {
-  const { columns, roomy, children } = props;
+  const { columns, mark = "var(--ring-md)", roomy, children } = props;
   const style = {
-    "--kd-list-columns": tracks(columns.filter((c) => !c.ultraOnly).map((c) => c.width)),
-    "--kd-list-narrow": tracks(columns.filter((c) => !c.wideOnly && !c.ultraOnly).map((c) => c.narrow ?? c.width)),
-    "--kd-list-ultra": tracks(columns.map((c) => c.ultra ?? c.width)),
+    "--kd-list-columns": tracks(
+      mark,
+      columns.filter((c) => !c.ultraOnly).map((c) => c.width),
+    ),
+    "--kd-list-narrow": tracks(
+      mark,
+      columns.filter((c) => !c.wideOnly && !c.ultraOnly).map((c) => c.narrow ?? c.width),
+    ),
+    "--kd-list-ultra": tracks(
+      mark,
+      columns.map((c) => c.ultra ?? c.width),
+    ),
   } as React.CSSProperties;
   return (
     <div className="kd-list" data-roomy={roomy} style={style} data-nav-list=".kd-list-title">

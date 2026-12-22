@@ -55,9 +55,10 @@ import { bridge } from "./bridge.js";
 import { PlanPane } from "./chat/PlanPane.js";
 import { PlanStrip } from "./chat/PlanStrip.js";
 import { chime } from "./chime.js";
-import { workCount, workWords } from "./devops/groups.js";
+import { type SprintWords, workCount, workWords } from "./devops/groups.js";
 import type { OpenItem } from "./devops/item/WorkItemPage.js";
 import { useOpenItems } from "./devops/open-items.js";
+import { DEVOPS_START } from "./devops/place.js";
 import type { ItemDraft } from "./devops/start/item-draft.js";
 import { drawMarks } from "./feedback/draw.js";
 import { FolderDrop } from "./home/FolderDrop.js";
@@ -67,8 +68,7 @@ import { type ShortcutScope, shortcutGroups } from "./keys.js";
 import { useLaunchView } from "./launch-view.js";
 import { type Filter, fits, landingCard, NeedsYou, nextCard } from "./needs-you/NeedsYou.js";
 import { useOutbox } from "./needs-you/outbox.js";
-import { type PaletteContext, paletteItems } from "./palette/items.js";
-import { usePastRecords } from "./palette/records.js";
+import type { PaletteContext } from "./palette/items.js";
 import { ReadAvatar } from "./pulls/Avatar.js";
 import { pullsCount, pullsWords, type Reviewing } from "./pulls/count.js";
 import { onDrafts } from "./pulls/drafts.js";
@@ -132,7 +132,9 @@ import {
 const FeedbackView = lazy(async () => ({ default: (await import("./feedback/FeedbackView.js")).FeedbackView }));
 const HandoffSheet = lazy(async () => ({ default: (await import("./handoff/HandoffSheet.js")).HandoffSheet }));
 const HistoryView = lazy(async () => ({ default: (await import("./history/HistoryView.js")).HistoryView }));
-const Palette = lazy(async () => ({ default: (await import("./palette/Palette.js")).Palette }));
+const PaletteOverlay = lazy(async () => ({
+  default: (await import("./palette/PaletteOverlay.js")).PaletteOverlay,
+}));
 const DevOpsView = lazy(async () => ({ default: (await import("./devops/DevOpsView.js")).DevOpsView }));
 const OwnPull = lazy(async () => ({ default: (await import("./pulls/OwnPull.js")).OwnPull }));
 const PullsView = lazy(async () => ({ default: (await import("./pulls/PullsView.js")).PullsView }));
@@ -604,28 +606,12 @@ function Overlays(props: {
       </Suspense>
     );
   if (open === "palette")
-    return <PaletteOverlay palette={palette} folder={props.folder} onClose={onClose} onError={onError} />;
+    return (
+      <Suspense fallback={null}>
+        <PaletteOverlay palette={palette} folder={props.folder} onClose={onClose} onError={onError} />
+      </Suspense>
+    );
   return null;
-}
-
-/** The palette, with past sessions' screens and records read as it opens. */
-function PaletteOverlay(props: {
-  palette: Omit<PaletteContext, "records">;
-  folder: string | null;
-  onClose: () => void;
-  onError: (message: string) => void;
-}) {
-  const records = usePastRecords(bridge().history, props.folder, props.onError);
-  return (
-    <Suspense fallback={null}>
-      <Palette
-        items={paletteItems({ ...props.palette, records })}
-        devOps={bridge().items}
-        acts={props.palette}
-        onClose={props.onClose}
-      />
-    </Suspense>
-  );
 }
 
 /**
@@ -1240,8 +1226,10 @@ function App({ views }: { views: SessionViews }) {
   useEffect(() => views.onContinue(continuePast), [views, continuePast]);
   const inbox = useInbox(setNotice);
   const work = useWork(setNotice);
+  const [workAt, setWorkAt] = useState(DEVOPS_START);
+  const [sprintWords, setSprintWords] = useState<SprintWords | null>(null);
   const [workOpen, setWorkOpen] = useOpenItems(work);
-  const workSays = workWords(work, workOpen);
+  const workSays = workWords(work, workOpen, sprintWords);
   const [reviewTab, setReviewTab] = useState(false);
   const setReviewing = useCallback(
     (open: boolean) => {
@@ -1347,7 +1335,7 @@ function App({ views }: { views: SessionViews }) {
   jump.current = land;
   useEffect(() => bridge().needsYou.onJump((id) => jump.current(id)), []);
   useEffect(() => bridge().needsYou.onChime(chime), []);
-  // From the palette: over what is open in DevOps, so Esc goes to My work.
+  // From the palette: over what is open in DevOps, so Esc goes to the tab behind it.
   const openItem = useCallback(
     ({ organization, id, title }: OpenItem) => {
       setWorkOpen([{ organization, id, title }]);
@@ -1662,9 +1650,14 @@ function App({ views }: { views: SessionViews }) {
             <DevOpsView
               work={work}
               now={now}
+              sprint={bridge().sprint}
+              onSprint={setSprintWords}
+              onError={setNotice}
               items={bridge().items}
               open={workOpen}
               onOpen={setWorkOpen}
+              at={workAt}
+              onAt={setWorkAt}
               onSignIn={openSettings}
               onReadNow={() =>
                 void bridge()
