@@ -1,6 +1,6 @@
 import { mkdirSync } from "node:fs";
 import { resolve } from "node:path";
-import type { Inbox, InboxPull } from "@moonvane/azure-devops/protocol";
+import type { Inbox, InboxPull, StateCategory, WorkItemRow } from "@moonvane/azure-devops/protocol";
 import type { FileDiff } from "@moonvane/core";
 import type { Card } from "@moonvane/core/protocol";
 import { parseAndValidateSurface } from "@moonvane/dsl";
@@ -95,6 +95,11 @@ const VIEWS: { name: string; keys: string[]; open: (page: Page) => Promise<void>
     keys: ["Meta+Shift+p"],
     open: (p) => p.getByRole("heading", { name: "Pull requests" }).waitFor(),
   },
+  {
+    name: "devops",
+    keys: ["Meta+Shift+d"],
+    open: (p) => p.getByRole("heading", { name: "3 in progress, 1 to start next" }).waitFor(),
+  },
   { name: "history", keys: ["Meta+y"], open: (p) => p.getByRole("heading", { name: "History" }).waitFor() },
   {
     name: "history-decision",
@@ -125,6 +130,19 @@ const VIEWS: { name: string; keys: string[]; open: (page: Page) => Promise<void>
     open: (p) => p.getByRole("listbox", { name: "Commands" }).waitFor(),
   },
 ];
+
+const workItem = (id: number, type: string, state: string, category: StateCategory, hours: number): WorkItemRow => ({
+  organization: "shop",
+  project: "Payments",
+  id,
+  type,
+  title: `Retry declined card payments, part ${id}`,
+  state,
+  category,
+  sprint: "Payments\\Sprint 51",
+  changed: new Date(now - hours * 3_600_000).toISOString(),
+  url: `https://dev.azure.com/shop/Payments/_workitems/edit/${id}`,
+});
 
 beforeAll(async () => {
   server = await preview({
@@ -163,6 +181,20 @@ describe.each([
       sessions: [],
       waiting: [],
       inbox: { state: "signed-out" },
+      work: {
+        state: "synced",
+        at: new Date(now - 60_000).toISOString(),
+        items: [
+          workItem(9012, "User Story", "Active", "inProgress", 2),
+          workItem(9052, "Bug", "Active", "inProgress", 3),
+          workItem(9106, "Task", "In review", "inProgress", 5),
+          workItem(9108, "Task", "New", "proposed", 72),
+          workItem(8412, "Task", "Active", "inProgress", 47 * 24),
+        ],
+        failures: [{ organization: "club", error: "Azure DevOps answered 503.", partial: false }],
+        error: null,
+        signInRefused: false,
+      },
       diffs: [],
     };
     await page.addInitScript(installBridge, data);

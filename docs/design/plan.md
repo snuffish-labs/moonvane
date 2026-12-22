@@ -1130,7 +1130,7 @@ Read only:
 - **DO1.** Sign in to Azure DevOps with a token for one organization
   ([#1120](https://github.com/snuffish-labs/moonvane/issues/1120)).
 
-- **DO2.** Show my work from Azure DevOps
+- ✓ **DO2.** Show my work from Azure DevOps
   ([#1121](https://github.com/snuffish-labs/moonvane/issues/1121)).
 
 - **DO3.** Show the sprint as a list, with a team picker
