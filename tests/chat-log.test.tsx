@@ -755,6 +755,51 @@ describe("older turns", () => {
     expect(document.activeElement).toBe(document.querySelector(".kd-chat"));
   });
 
+  it("keep the log at its end when you open a session that waits on you, or come back to it", () => {
+    const { resize, landings } = layout({ u1: [-50, 0], u2: [0, 1400] });
+    const waiting = { since: undefined, what: "to pick" };
+    const again = chat({ messages: [first, answer, asked("u2", "Fix it")], busy: true, waiting });
+    expect(landings).toEqual(["end"]);
+    resize(0);
+    again({ messages: [first, answer, asked("u2", "Fix it"), answer2] });
+    landings.length = 0;
+    resize(600);
+    expect(landings).toEqual(["end"]);
+  });
+
+  it("say how your ! command ended in the strip, and nothing before it has", () => {
+    const { scrollTo } = layout({ u1: [0, 500], u2: [900, 2000] });
+    const strip = () => document.querySelector(".kd-missed")?.textContent;
+    const missed = vi.fn();
+    const again = chat({ messages: [first, answer], onMissed: missed });
+    scrollTo(100);
+    const ran = [first, answer, you("u2", "! ls")];
+    again({ messages: ran });
+    expect(strip()).toBeUndefined();
+    again({ messages: ran, busy: true, working: true });
+    const metadata = { [BASH_FLAG]: { command: "ls", output: "", exitCode: 1, timedOut: false } };
+    const printed: UIMessage = { id: "o", role: "system", parts: [], metadata };
+    again({ messages: [...ran, printed], busy: true, working: true });
+    expect(strip()).toBeUndefined();
+    expect(missed).not.toHaveBeenCalledWith(true);
+    again({ messages: [...ran, printed] });
+    expect(strip()).toMatch(/^Your command failed exit code 1/);
+  });
+
+  it("say nothing in the strip of a turn that hasn't started, or whose end isn't known", () => {
+    const { scrollTo } = layout({ u1: [0, 500], u2: [900, 2000] });
+    const again = chat({ messages: [first, answer] });
+    scrollTo(100);
+    const started = { metadata: { [TURN_FLAG]: { startedAt: at(9, 59) } } };
+    for (const turn of [you("u2", "Fix it"), { ...you("u2", "Fix it"), ...started }]) {
+      again({ messages: [first, answer, turn] });
+      expect(document.querySelector(".kd-missed")).toBeNull();
+      again({ messages: [first, answer, turn], busy: true, working: true });
+      again({ messages: [first, answer, turn] });
+      expect(document.querySelector(".kd-missed")).toBeNull();
+    }
+  });
+
   it("say nothing of an end that you see", () => {
     const { scrollTo } = layout({ u1: [0, 100], u2: [100, 2000] });
     const again = chat({ messages: [first, answer, asked("u2", "Fix it"), answer2], busy: true, working: true });

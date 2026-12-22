@@ -90,15 +90,21 @@ export function foldedTurn(turn: Turn & { user: UIMessage }, surface: string | u
   };
 }
 
-/** What the newest turn says to a reader who is among the older ones: how it ended, or what it waits for you with. */
+/**
+ * What the newest turn says to a reader who is among the older ones: how it ended, or what it waits for you with. Null
+ * while neither is known, as before it starts.
+ */
 export function newsOf(turn: Turn, waits: string | undefined, surfaces: ReadonlyMap<string, string>): News | null {
   if (waits !== undefined) return { ring: "waiting", what: "Waiting for you", detail: waits };
-  const { user } = turn;
+  const { user, info } = turn;
   if (!user) return null;
-  const { ring, title, when } = foldedTurn({ ...turn, user }, surfaces.get(user.id), Date.now());
-  const ended = { stopped: "You stopped it", error: "Ended with an error", done: "Done" }[turn.info?.end ?? "done"];
+  const { ring, title, facts, when } = foldedTurn({ ...turn, user }, surfaces.get(user.id), Date.now());
+  if (ring === null) return null;
+  // Only a command of yours ends without a turn of Claude's.
+  if (!info?.end) return { ring, what: title, detail: facts };
+  const ended = { stopped: "You stopped it", error: "Ended with an error", done: "Done" }[info.end];
   return {
-    ring: ring ?? "idle",
+    ring,
     what: [ended, when?.time].filter(Boolean).join(" "),
     detail: title === ended ? "" : title,
   };
