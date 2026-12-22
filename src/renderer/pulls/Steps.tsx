@@ -3,6 +3,7 @@ import type { FileDiff, DiffLine as Line } from "@moonvane/core";
 import { type CSSProperties, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "../../ui/components/Button.js";
 import { Code, DiffLine } from "../../ui/components/Diff.js";
+import { StatusRing } from "../../ui/components/StatusRing.js";
 import { gapLines, gapsOf } from "../review/gaps.js";
 import { useColours } from "../review/highlight.js";
 import { Drafts, type FileComments, hangOf } from "../review/ReviewView.js";
@@ -24,6 +25,19 @@ function RemarkMark({ kind }: { kind: Remark["kind"] }) {
   );
 }
 
+/** Whether you viewed the step's file, or it changed since you looked; nothing otherwise. */
+export type Stand = "read" | "changed" | null;
+
+function StandMark({ stand }: { stand: Stand }) {
+  if (stand === null) return null;
+  return (
+    <span className="kd-tour-mark" data-kind={stand}>
+      {stand === "read" ? <StatusRing state="done" size={12} /> : <span className="kd-tour-dot" aria-hidden="true" />}
+      {stand === "read" ? "read" : "changed since you looked"}
+    </span>
+  );
+}
+
 /** The files no step is about, so nobody takes the walkthrough for the whole change. */
 function Rest({ steps, files }: { steps: Step[]; files: FileDiff[] }) {
   const rest = files.filter((f) => !steps.some((s) => s.path === f.path)).length;
@@ -36,8 +50,15 @@ function Rest({ steps, files }: { steps: Step[]; files: FileDiff[] }) {
 }
 
 /** The steps in order, each with its file and what to look at; the open one is current. */
-export function StepList(props: { steps: Step[]; at: number; files: FileDiff[]; onAt: (at: number) => void }) {
-  const { steps, at, files, onAt } = props;
+export function StepList(props: {
+  steps: Step[];
+  /** The open step, from 0; -1 while none is. */
+  at: number;
+  files: FileDiff[];
+  standOf: (step: Step) => Stand;
+  onAt: (at: number) => void;
+}) {
+  const { steps, at, files, standOf, onAt } = props;
   return (
     <nav className="kd-tour-steps" aria-label="Steps">
       <h3 className="kd-pulls-caps">{steps.length === 1 ? "1 step" : `${steps.length} steps`}</h3>
@@ -55,7 +76,8 @@ export function StepList(props: { steps: Step[]; at: number; files: FileDiff[]; 
               <span className="kd-tour-name">
                 <b>{s.title}</b>
                 <code>{nameOf(s.path)}</code>
-                {s.remark && <RemarkMark kind={s.remark.kind} />}
+                <StandMark stand={standOf(s)} />
+                {standOf(s) !== "read" && s.remark && <RemarkMark kind={s.remark.kind} />}
               </span>
             </button>
           </li>
@@ -77,7 +99,7 @@ export function StepView(props: {
   comments: FileComments;
   mac: boolean;
   /** Beside the other steps on a wide screen: whether the keys act on this one, how to pick it, and its way to Files. */
-  among?: { current: boolean; onPick: () => void; onOpen: () => void };
+  among?: { current: boolean; stand: Stand; onPick: () => void; onOpen: () => void };
 }) {
   const { step, no, file, lines, comments, mac, among } = props;
   const current = among?.current ?? true;
@@ -103,6 +125,7 @@ export function StepView(props: {
           title
         )}
       </h3>
+      {among && <StandMark stand={among.stand} />}
       <p className="kd-tour-text">{step.text}</p>
       {file && <StepCode step={step} file={file} lines={lines} comments={comments} mac={mac} among={among} />}
       {step.remark && (
@@ -123,10 +146,11 @@ export function StepColumns(props: {
   lines: (blob: string) => Promise<string[]>;
   commentsOn: (path: string) => FileComments;
   mac: boolean;
+  standOf: (step: Step) => Stand;
   onAt: (at: number) => void;
   onOpen: (step: Step) => void;
 }) {
-  const { steps, at, files, lines, commentsOn, mac, onAt, onOpen } = props;
+  const { steps, at, files, lines, commentsOn, mac, standOf, onAt, onOpen } = props;
   return (
     <div>
       <div className="kd-tour-columns">
@@ -143,7 +167,7 @@ export function StepColumns(props: {
               // Two steps can end on the same line: only the current one holds the box.
               comments={i === at ? comments : { ...comments, writing: null }}
               mac={mac}
-              among={{ current: i === at, onPick: () => onAt(i), onOpen: () => onOpen(s) }}
+              among={{ current: i === at, stand: standOf(s), onPick: () => onAt(i), onOpen: () => onOpen(s) }}
             />
           );
         })}

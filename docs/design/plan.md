@@ -906,7 +906,7 @@ picked the direction *E · Walkthrough* out of seven. Each step is one PR.
 
 - ✓ **WO4.** The walkthrough on a wide screen ([#1020](https://github.com/snuffish-labs/moonvane/issues/1020)).
 
-- **WO5.** The walkthrough's states ([#1021](https://github.com/snuffish-labs/moonvane/issues/1021)).
+- ✓ **WO5.** The walkthrough's states ([#1021](https://github.com/snuffish-labs/moonvane/issues/1021)).
 
 ## DL · Decision log
 

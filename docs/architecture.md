@@ -540,7 +540,7 @@ settings through `readSettings()` at each read, and drops the queued first reads
   changed file once, the order to read the files in, suggested comments, and a walkthrough: a lead and at most 8 steps, each a few
   sentences about at most 20 lines of a changed file, with notes on lines and a likely bug or a question. Claude names
   the lines and never quotes them, so the window can show the real code. Reads are kept per pull request and head
-  in `first-reads.json`; a failed one isn't tried again for that head until a restart. No sync reads your own pull
+  in `first-reads.json`; a failed one isn't tried again for that head until you press Read again (`pulls:read-again`) or restart. No sync reads your own pull
   requests: opening the review of one asks for its read (`pulls:read`), next in line, and it is read again at each
   push until sign-out or a restart.
 

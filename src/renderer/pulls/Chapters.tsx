@@ -166,6 +166,10 @@ export function useChapters<F extends { path: string }>(chapters: Chapter[] | nu
     if (!listed.some((f) => f.path === path)) setOnly(null);
     setLens("files");
   };
+  const showAll = () => {
+    setOnly(null);
+    setLens("files");
+  };
   const onKey = (e: KeyboardEvent): boolean => {
     const key = chapters ? chapterKeyOf(e, lens === "chapters") : null;
     if (key === null) return false;
@@ -179,7 +183,7 @@ export function useChapters<F extends { path: string }>(chapters: Chapter[] | nu
   const chapter = reading
     ? { label: `Chapter ${(only ?? 0) + 1}: ${reading.title}`, onAll: () => setOnly(null) }
     : null;
-  return { lens, setLens, at, setAt, step, read, show, listed, chapter, onKey };
+  return { lens, setLens, at, setAt, step, read, show, showAll, listed, chapter, onKey };
 }
 
 /** The review header's switch between the files and the chapters, while the read has chapters. */

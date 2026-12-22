@@ -491,6 +491,8 @@ export type PullsBridge = {
    * next, as the inbox shows; nothing is read when Settings has Claude read no code there. Rejects for a teammate's.
    */
   read(pull: Pick<Pull, "organization" | "repositoryId" | "id">): Promise<void>;
+  /** Claude's first read of the pull request again, next in line, after one that failed. */
+  readAgain(pull: Pick<Pull, "organization" | "repositoryId" | "id">): Promise<void>;
   /** Brings commits pushed to the PR's branch from elsewhere into the fix branch; rejects, undone, on a conflict. */
   bringIn(pull: Pick<Pull, "organization" | "repositoryId" | "id">): Promise<void>;
   /**

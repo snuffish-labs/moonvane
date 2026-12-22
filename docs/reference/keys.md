@@ -139,10 +139,11 @@ walkthrough, the chapters), ending with `?`, which opens this list.
 | zc / zo | Fold or open the change the focus is in |
 | ⇧Z | Zen mode: hide the sidebar, the file tree and the context rail, or show them again |
 | [ / ] | Step through the filters, in Threads |
-| ↵ | In Chapters, read the chapter; in Overview, open the step in Files |
-| J / K | Move through the threads, the pushes in Iterations, or the steps in Overview |
+| ↵ | In Chapters, read the chapter; in Overview, open the step or the file in Files |
+| J / K | Move through the threads, the pushes in Iterations, or the steps or files in Overview |
+| N | Show only what was pushed since you looked, in Overview |
 | S | Start with the riskiest file, or go on where you left off, in Overview |
-| R | Reply to the thread, in Threads |
+| R | Reply to the thread, in Threads; have Claude read again, in Overview after its read failed |
 | ↵ | Show the thread in Files, in Threads; open the pushes in Files, in Iterations |
 | F / T | Pick the pushes to compare from and to, in Iterations |
 | A | Show every change again, in Iterations |

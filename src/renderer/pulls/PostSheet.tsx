@@ -42,7 +42,7 @@ const settling = (n: number) =>
     : `${n} threads are resolved or marked won't fix before it`;
 const going = (n: number) => (n === 1 ? "1 comment goes" : `${n} comments go`);
 // Drafts from an earlier push, and replies whose thread isn't shown, wait above the files.
-const staying = (n: number) =>
+export const staying = (n: number) =>
   n === 1 ? "1 other draft stays, above the files" : `${n} other drafts stay, above the files`;
 
 /** A thread state to post, with where its thread is, as the sheet lists it. */

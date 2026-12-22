@@ -302,6 +302,7 @@ export function installBridge(data: BridgeData): void {
       },
       seen: async () => undefined,
       read: async () => undefined,
+      readAgain: async () => undefined,
       openFile: refused,
       onRepoCheckouts: (fn) => {
         fn({});

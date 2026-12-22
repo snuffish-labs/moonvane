@@ -790,6 +790,7 @@ describe("Claude's reads of a pull request", () => {
     d.readYours(keyOf(1));
     expect(firstReadsOf(d)).toEqual({ 1: null, 2: null });
     expect(() => d.readYours(keyOf(2))).toThrow("!2 isn't yours");
+    expect(() => d.readAgain(keyOf(2))).toThrow("has Claude read no code in this repository");
     expect(hosts).toEqual([]);
   });
 

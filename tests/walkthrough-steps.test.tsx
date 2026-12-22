@@ -3,7 +3,9 @@ import type { InboxPull, PullIteration, Step } from "@moonvane/azure-devops/prot
 import type { FileDiff } from "@moonvane/core";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { writeDrafts } from "../src/renderer/pulls/drafts.js";
 import { PullReview } from "../src/renderer/pulls/PullReview.js";
+import { pushedSince } from "../src/renderer/pulls/pushed.js";
 import "./setup-ui-sdk.js";
 
 const NOW = Date.parse("2026-12-22T12:00:00Z");
@@ -103,8 +105,18 @@ type Setup = {
   pushes?: PullIteration[];
   diff?: FileDiff[];
   over?: Partial<InboxPull>;
+  readAgain?: () => Promise<void>;
+  /** The file whose diff says the review is ready. */
+  shows?: string;
 };
-async function open({ read = () => Promise.resolve(FILE), pushes = [], diff = [pay, docs], over = {} }: Setup = {}) {
+async function open({
+  read = () => Promise.resolve(FILE),
+  pushes = [],
+  diff = [pay, docs],
+  over = {},
+  readAgain,
+  shows = "src/pay.ts",
+}: Setup = {}) {
   const lines = vi.fn(read);
   render(
     <PullReview
@@ -120,15 +132,17 @@ async function open({ read = () => Promise.resolve(FILE), pushes = [], diff = [p
       post={() => Promise.reject(new Error("No post"))}
       onReviewing={() => undefined}
       readYours={undefined}
+      readAgain={readAgain}
       onBack={() => undefined}
     />,
   );
-  await screen.findByRole("article", { name: "src/pay.ts" });
+  await screen.findByRole("article", { name: shows });
   fireEvent.click(screen.getByRole("tab", { name: "Overview" }));
   return { overview: screen.getByRole("region", { name: "Overview tab" }), lines };
 }
 
 const press = (key: string) => fireEvent.keyDown(document.activeElement ?? document.body, { key });
+const side = () => screen.getByRole("complementary", { name: "Your review" });
 const step = (no: number) => screen.getByRole("article", { name: `Step ${no}` });
 
 describe("the walkthrough on a wide screen", () => {
@@ -171,8 +185,6 @@ describe("the walkthrough on a wide screen", () => {
 });
 
 describe("Overview's right column", () => {
-  const side = () => screen.getByRole("complementary", { name: "Your review" });
-
   it("counts files and minutes as the header does, leaves generated files out and says so", async () => {
     await open({ diff: [pay, docs, { ...pay, path: "package-lock.json" }] });
     expect(side().textContent).toContain("0 of 2 files viewed~15 of 15 min left1 generated file isn't counted");
@@ -219,6 +231,172 @@ describe("Overview's right column", () => {
     expect(side().textContent).toContain("PoliciesThe build failedBuild, not metComments resolved, waitingWork item");
     expect(side().textContent).not.toContain("Reviewers");
     expect(side().textContent).not.toContain("drafted");
+  });
+});
+
+describe("Overview's states", () => {
+  const main = () => screen.getByRole("region", { name: "Overview tab" });
+  const small: FileDiff = { ...docs, added: 0 };
+  const lock: FileDiff = { ...pay, path: "package-lock.json", added: 900 };
+
+  it("says Claude is still reading, and lists the files biggest first to start on", async () => {
+    await open({ diff: [small, lock, pay], over: { firstRead: { state: "reading" } } });
+    expect(main().textContent).toContain("Claude is reading this pull request");
+    const list = screen.getByRole("region", { name: "Files, biggest first" });
+    expect(
+      within(list)
+        .getAllByRole("button")
+        .map((b) => b.title),
+    ).toEqual(["src/pay.ts", "docs/pay.md"]);
+    expect(side().textContent).toContain("the time comes with the walkthrough");
+    expect(within(side()).getByRole("button", { name: /^Start with the biggest file/ })).toBeTruthy();
+    press("j");
+    expect(within(list).getByRole("button", { current: true }).title).toBe("docs/pay.md");
+    press("Enter");
+    await waitFor(() => expect(document.activeElement?.getAttribute("aria-label")).toBe("docs/pay.md"));
+  });
+
+  it("starts with the biggest file with S before Claude's read is in", async () => {
+    await open({ diff: [small, pay], over: { firstRead: null } });
+    expect(main().textContent).toContain("Claude hasn't read this push");
+    press("s");
+    await waitFor(() => expect(document.activeElement?.getAttribute("aria-label")).toBe("src/pay.ts"));
+  });
+
+  it("says why Claude's read failed, reads again with R, and says when it can't", async () => {
+    const readAgain = vi.fn(() => Promise.reject(new Error("Reading is off")));
+    await open({ readAgain, over: { firstRead: { state: "failed", error: "It took over 10 minutes." } } });
+    expect(within(main()).getByRole("alert").textContent).toContain("It took over 10 minutes.");
+    expect(side().textContent).toContain("no time estimate");
+    press("r");
+    expect(readAgain).toHaveBeenCalledWith({ organization: "contoso", repositoryId: "r-web-shop", id: lastId });
+    await waitFor(() => expect(within(main()).getByRole("alert").textContent).toContain("Reading is off"));
+  });
+
+  it("starts at step 1 when Claude found nothing risky, and says that is no proof", async () => {
+    if (pull.firstRead?.state !== "read") throw new Error("The pull request is read");
+    const { read } = pull.firstRead;
+    const calm = { ...read, comments: [], walk: { lead: "Calm.", steps: steps.map((s) => ({ ...s, remark: null })) } };
+    await open({ over: { firstRead: { state: "read", read: calm } } });
+    expect(main().textContent).toContain("Claude found nothing to ask about. That isn't proof there are no bugs.");
+    expect(within(side()).getByRole("button", { name: /^Start with step 1/ })).toBeTruthy();
+    cleanup();
+    await open();
+    expect(main().textContent).not.toContain("proof");
+  });
+
+  const pushed = (id: number, paths: string[], over: Partial<PullIteration> = {}): PullIteration => ({
+    id,
+    author: "Anna Lind",
+    created: "2026-12-22T10:00:00Z",
+    head: `h${id}`,
+    commits: [{ id: `c${id}`, message: "More" }],
+    files: paths.length,
+    paths,
+    reviewed: false,
+    ...over,
+  });
+
+  it("says what was pushed since your review, which steps it touches, and opens only that", async () => {
+    const pushes = [
+      pushed(1, ["src/pay.ts"], { reviewed: true }),
+      pushed(2, ["docs/pay.md"]),
+      pushed(3, ["src/pay.ts"]),
+    ];
+    await open({ pushes });
+    await waitFor(() => expect(main().textContent).toContain("Anna Lind pushed 2 commits since you looked"));
+    expect(main().textContent).toContain("2 files changed. Look at steps 1 and 2 again.");
+    expect(screen.getAllByText("changed since you looked")).toHaveLength(2);
+    expect(side().textContent).toContain("Review what's newS2 files, push 1 to 3");
+    press("n");
+    // The fake diff of a range holds only the docs.
+    await waitFor(() => expect(screen.queryByRole("article", { name: "src/pay.ts" })).toBeNull());
+    expect(await screen.findByRole("article", { name: "docs/pay.md" })).toBeTruthy();
+  });
+
+  it("knows what is new only from the push you saw", () => {
+    const pushes = [pushed(1, ["a"]), pushed(2, ["b"]), pushed(3, ["c"])];
+    const from = (opened: string | null, reviewed?: number) =>
+      pushedSince(
+        pushes.map((p) => ({ ...p, reviewed: p.id === reviewed })),
+        opened,
+      )?.range.from;
+    expect(from("h3")).toBeUndefined();
+    expect(from(null)).toBeUndefined();
+    expect(from("h2")).toBe(2);
+    // Opened at the latest, but your vote was on an earlier one.
+    expect(from("h3", 1)).toBe(1);
+    // Voted after the push it opened at.
+    expect(from("h1", 3)).toBeUndefined();
+    const two = pushedSince([pushed(1, ["a"]), pushed(2, ["a"]), pushed(3, ["a"], { author: "Jonas" })], "h1");
+    expect(two?.title).toBe("2 commits pushed since you looked");
+  });
+
+  it("opens on the first step about what is new, until you go to another", async () => {
+    if (pull.firstRead?.state !== "read") throw new Error("The pull request is read");
+    const { read } = pull.firstRead;
+    const moved = { lead: "Moved.", steps: steps.map((s, i) => (i === 1 ? { ...s, path: "docs/pay.md" } : s)) };
+    const pushes = [pushed(1, [], { reviewed: true }), pushed(2, ["docs/pay.md"])];
+    await open({ pushes, over: { firstRead: { state: "read", read: { ...read, walk: moved } } } });
+    await waitFor(() => expect(step(2)).toBeTruthy());
+    press("k");
+    expect(step(1)).toBeTruthy();
+  });
+
+  it("shows what is new in the diffs, also when you were reading a chapter", async () => {
+    const pushes = [pushed(1, [], { reviewed: true }), pushed(2, ["docs/pay.md"])];
+    await open({ pushes });
+    fireEvent.click(screen.getByRole("tab", { name: "Files · 2" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Chapters/ }));
+    // Chapter 1 holds only src/pay.ts.
+    fireEvent.click(await screen.findByRole("button", { name: /^Read this chapter/ }));
+    fireEvent.click(screen.getByRole("tab", { name: "Overview" }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Show only what's new/ }));
+    expect(await screen.findByRole("article", { name: "docs/pay.md" })).toBeTruthy();
+  });
+
+  it("doesn't call a pull request of only generated files viewed before you looked", async () => {
+    await open({ diff: [{ ...pay, path: "package-lock.json" }], shows: "package-lock.json" });
+    expect(main().textContent).not.toContain("You've viewed every file");
+    expect(within(side()).getByRole("button", { name: /^Look at the generated files/ })).toBeTruthy();
+  });
+
+  it("offers only the comments Finish review sends, and says the others stay", async () => {
+    writeDrafts(`contoso/r-web-shop/${lastId + 1}`, [
+      { path: "src/pay.ts", line: 3, removed: false, text: "On an older push", head: "old" },
+    ]);
+    await open({ diff: [pay] });
+    expect(side().textContent).toContain("1 other draft stays, above the files");
+    press("s");
+    await waitFor(() => expect(document.activeElement?.getAttribute("aria-label")).toBe("src/pay.ts"));
+    press("v");
+    fireEvent.click(screen.getByRole("tab", { name: "Overview" }));
+    expect(main().textContent).toContain("You've viewed every fileChoose a vote to finish.");
+    expect(screen.queryByRole("region", { name: "Your comments" })).toBeNull();
+  });
+
+  it("lists your comments once every file is viewed, and leads to Finish review", async () => {
+    await open({ diff: [pay] });
+    press("c");
+    fireEvent.change(await screen.findByRole("textbox"), { target: { value: "Read the order first?" } });
+    fireEvent.keyDown(screen.getByRole("textbox"), { key: "Enter", metaKey: true, ctrlKey: true });
+    expect(screen.queryByRole("region", { name: "Your comments" })).toBeNull();
+    press("s");
+    await waitFor(() => expect(document.activeElement?.getAttribute("aria-label")).toBe("src/pay.ts"));
+    press("v");
+    fireEvent.click(screen.getByRole("tab", { name: "Overview" }));
+    expect(main().textContent).toContain("You've viewed every fileYour comment isn't posted yet.");
+    expect(screen.getByRole("region", { name: "Your comments" }).textContent).toContain(
+      "pay.ts:3Read the order first?",
+    );
+    const list = screen.getByRole("navigation", { name: "Steps" });
+    expect(within(list).getAllByText("read")).toHaveLength(2);
+    // Stepping on shows the step in their place.
+    press("j");
+    expect(step(1)).toBeTruthy();
+    expect(screen.queryByRole("region", { name: "Your comments" })).toBeNull();
+    fireEvent.click(within(side()).getByRole("button", { name: /^Finish review/ }));
+    expect(await screen.findByRole("dialog")).toBeTruthy();
   });
 });
 
