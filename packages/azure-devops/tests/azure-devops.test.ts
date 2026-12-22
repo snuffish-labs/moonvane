@@ -543,6 +543,42 @@ describe("the Azure DevOps feature", () => {
     expect(await d.account()).toEqual({ state: "signed-out" });
   });
 
+  it("says which sign-in failed and why when Azure DevOps refuses the one it kept, or it can't be read", async () => {
+    const { d, signIns } = devOps();
+    await signIns.write({ kind: "token", token: "revoked" });
+    expect(await d.account()).toEqual({
+      state: "error",
+      via: "token",
+      error: expect.stringMatching(/refused the sign-in/),
+    });
+    signIns.read = () => Promise.reject(new Error("The keychain is locked"));
+    expect(await d.account()).toEqual({ state: "error", via: null, error: "The keychain is locked" });
+  });
+
+  it("lists the teams of every organization the sign-in reaches", async () => {
+    const accounts = { value: [{ accountName: "shop" }, { accountName: "bank" }] };
+    const { d } = devOps((async (url: string | URL | Request, init?: RequestInit) => {
+      const at = new URL(String(url));
+      const [, organization] = at.pathname.split("/");
+      if (at.pathname.endsWith("/_apis/accounts")) return Response.json(accounts);
+      if (!at.pathname.endsWith("/_apis/teams")) return devOpsFetch(url, init);
+      if (new Headers(init?.headers).get("Authorization") !== basic("good")) return new Response("", { status: 401 });
+      if (at.searchParams.has("$mine")) return Response.json({ value: [] });
+      return Response.json({
+        value: [{ id: `t-${organization}`, name: `${organization} team`, projectId: "p1", projectName: "Payments" }],
+      });
+    }) as typeof fetch);
+    await expect(d.teams()).rejects.toThrow();
+    await d.signIn({ kind: "token", token: "good" });
+    expect(await d.teams()).toMatchObject({
+      teams: [
+        { organization: "bank", name: "bank team" },
+        { organization: "shop", name: "shop team" },
+      ],
+      failures: [],
+    });
+  });
+
   it("doesn't keep a sign-in Azure DevOps refuses", async () => {
     const { d, signIns, states } = devOps();
     await signIns.write({ kind: "token", token: "good" });
