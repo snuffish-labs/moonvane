@@ -9,6 +9,7 @@ import {
   SurfaceBroker,
   summarizeSurfaceHistory,
 } from "../src/index.js";
+import { appendStage, readStage } from "../src/surfaces/history-store.js";
 
 const SESSION_A = "11111111-2222-3333-4444-555555555555";
 const SESSION_B = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee";
@@ -169,6 +170,37 @@ describe("surface history persistence and rehydration", () => {
     });
     const snap = resumed.snapshot()[0];
     expect(snap?.previousSurface?.id).toBe("rate-limit");
+  });
+
+  it("reopens a kept stage as it was: who asked, order, revision and the version before", async () => {
+    const dir = makeTempDir();
+    const broker = recorder(dir);
+    await broker.open({ dsl: 'surface "plan" { text "One" }', wait: false });
+    broker.reply("plan", 'reply "plan" { note "Shorter" }');
+    const asker = { kind: "subagent" as const, id: "t1", label: "Explore" };
+    // `replaces` only as the tool's argument, not in the DSL.
+    await broker.open({ dsl: 'surface "plan-v2" { text "Two" }', wait: false, replaces: "plan", asker });
+    void broker.open({ dsl: 'surface "ask" { text "Which?" }', wait: true });
+    appendStage(SESSION_A, broker.stage(), dir);
+    broker.cancel("stopped");
+
+    const resumed = recorder(dir);
+    resumed.reopen(readStage(SESSION_A, dir));
+    expect(resumed.snapshot().map((s) => [s.id, s.summary.wait, s.asker.kind])).toEqual([
+      ["plan", false, "main"],
+      ["plan-v2", false, "subagent"],
+      ["ask", false, "main"],
+    ]);
+    expect(resumed.snapshot()[1]).toMatchObject({
+      previousSurface: { id: "plan" },
+      previousReply: { surfaceId: "plan", note: "Shorter" },
+    });
+
+    // Closing what nobody changed doesn't move it up in History.
+    const at = () => summarizeSurfaceHistory(dir).screens.map((s) => s.at);
+    const before = at();
+    resumed.cancel("stopped");
+    expect(at()).toEqual(before);
   });
 
   it("buffers SessionHub surface records until sessionId arrives and rejects invalid session IDs", async () => {

@@ -32,6 +32,6 @@ needs, and a table the user asked for as text has to stay text.
 - Each session's prompt is longer by the rules, one example and the three tools' schemas.
 - It is an instruction, so Claude can still miss it. `npm run eval:dsl` asks plain questions and scores where the answer
   went; run it live after a change to the prompt.
-- What a surface shows isn't in the chat. A resumed session opens with an empty stage, and History's search doesn't read
-  surfaces, so an earlier answer is found under Screens by its title until both follow.
+- What a surface shows isn't in the chat, so a resumed session opens the surfaces that were open when it ended. History's
+  search doesn't read surfaces yet: there an earlier answer is found under Screens, by its title.
 - A read-only session ([0050](0050-review-is-a-read-only-session.md)) has no surface tools and still answers in the chat.

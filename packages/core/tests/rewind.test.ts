@@ -7,7 +7,7 @@ import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { HostPort } from "../src/pool.js";
 import type { HostMsg } from "../src/protocol.js";
 import { runSession } from "../src/session/session-host.js";
-import { summarizeSurfaceHistory } from "../src/surfaces/history-store.js";
+import { readStage, summarizeSurfaceHistory } from "../src/surfaces/history-store.js";
 
 // Before the imports above run: core reads the home folder as it loads.
 const before = vi.hoisted(() => {
@@ -341,5 +341,39 @@ describe("a rewind", () => {
     expect(opened?.chunk?.value).toMatchObject({ id: "plan-v2", previousReply: { surfaceId: "plan", pick: ["a"] } });
     expect(summarizeSurfaceHistory().decisions.map((d) => d.id)).toEqual(["plan"]);
     await restarted.stop();
+  }, 30_000);
+});
+
+describe("a resumed session", () => {
+  it("keeps the stage after each turn, so a crash doesn't lose it", async () => {
+    const s = session();
+    await s.turn('surface "plan" wait=false { text "Plan" }');
+    await s.turn('patch "plan" { data /step = 2 }');
+    const id = String(s.ids().at(-1));
+    // Read while the session still runs, as after a crash.
+    expect(readStage(id).map((x) => [x.id, x.data])).toEqual([["plan", { step: 2 }]]);
+    await s.stop();
+  }, 30_000);
+
+  it("shows the surfaces that were open when it ended, as they last were, and Claude can patch them", async () => {
+    const s = session();
+    await s.turn('surface "prs" title="Pull requests" wait=false { text "4" }');
+    await s.turn('surface "prs-v2" replaces="prs" wait=false { text "5" }');
+    await s.turn('patch "prs-v2" { data /count = 5 }');
+    expect(s.surfaces()).toEqual({ prs: {}, "prs-v2": { count: 5 } });
+    await s.stop();
+
+    const id = String(s.ids().at(-1));
+    const resumed = session(["--resume", id]);
+    await resumed.started(2);
+    await resumed.wait(() => expect(resumed.surfaces()).not.toEqual({}));
+    expect(resumed.surfaces()).toEqual({ prs: {}, "prs-v2": { count: 5 } });
+    await resumed.turn('patch "prs-v2" { data /count = 6 }');
+    await resumed.stop();
+
+    const again = session(["--resume", id]);
+    await again.started(3);
+    expect(again.surfaces()).toEqual({ prs: {}, "prs-v2": { count: 6 } });
+    await again.stop();
   }, 30_000);
 });

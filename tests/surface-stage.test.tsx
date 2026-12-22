@@ -198,7 +198,9 @@ describe("SurfaceStore state snapshot and pinning", () => {
 
   it("moves a surface to the pinned dock and back, but never an inline one", () => {
     const store = storeWith(surface("a", "stage", 1), surface("b", "stage", 2), surface("c", "inline", 3));
-    expect(store.getSnapshot().activeId).toBe("a");
+    // A stage that comes back, as after a reload, starts on the newest.
+    expect(store.getSnapshot().activeId).toBe("b");
+    store.select("a");
 
     store.pin("a");
     expect(store.getSnapshot()).toMatchObject({ activeId: "b", activePinnedId: "a" });

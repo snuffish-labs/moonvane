@@ -22,7 +22,13 @@ import { currentSessionContext, installStopHandlers, runInSessionContext, type S
 import { type HostPort, runPool, type SessionRunOpts, trackTabPorts } from "../pool.js";
 import { PERMISSION_MODES, type PermissionMode } from "../protocol.js";
 import { createSurfaceFeature } from "../surfaces/feature.js";
-import { appendShownBefore, appendSurfaceRecord, readShownSurfaces } from "../surfaces/history-store.js";
+import {
+  appendShownBefore,
+  appendStage,
+  appendSurfaceRecord,
+  readShownSurfaces,
+  readStage,
+} from "../surfaces/history-store.js";
 import { readSurfaceKit } from "../surfaces/kit.js";
 import { nextSession } from "../switch.js";
 import { connectHostPort, rememberedTrustOf } from "./host-port.js";
@@ -465,6 +471,13 @@ async function runSessionInner(opts: SessionRunOpts, errOut: (s: string) => void
         // Non-fatal: surface persistence must never interrupt an active session.
       }
     },
+    onStage: (sessionId, stage) => {
+      try {
+        appendStage(sessionId, stage);
+      } catch (err) {
+        hub.notice(`A resumed session won't have these surfaces: ${err instanceof Error ? err.message : String(err)}`);
+      }
+    },
   });
 
   const compact = createCompactHold((signal) => hub.cards.askCompact(signal));
@@ -540,12 +553,16 @@ async function runSessionInner(opts: SessionRunOpts, errOut: (s: string) => void
     },
   });
 
-  await launch({
+  const starting = launch({
     forkOf: args.fork,
     resume: args.resume ? { id: args.resume, fork: false } : null,
     permissionMode: args.permissionMode,
     model: args.model,
   });
+  // Once there is a Claude Code to take an answer to them.
+  const from = args.fork ?? args.resume;
+  if (from) hub.surfaces.broker.reopen(readStage(from));
+  await starting;
 
   return donePromise;
 }

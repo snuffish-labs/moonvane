@@ -33,7 +33,7 @@ import {
   surfacePatchChunk,
   surfaceStateDeltaChunk,
 } from "./agui-events.js";
-import type { ShownSurface, SurfaceHistoryRecord, SurfaceRecordStatus } from "./history-store.js";
+import type { ShownSurface, StageSurface, SurfaceHistoryRecord, SurfaceRecordStatus } from "./history-store.js";
 
 export type SurfaceOpenInput = {
   dsl: string;
@@ -85,6 +85,8 @@ type LiveEntry = {
   retiredIds: ReadonlySet<string>;
   asker: PendingAsker;
   openedAt: number;
+  /** The revision it was reopened at when the session was resumed. */
+  reopenedRev?: number;
   waiting: boolean;
   resolve?: (res: SurfaceOpenResult) => void;
 };
@@ -251,6 +253,41 @@ export class SurfaceBroker {
       this.events.onChunk(surfaceOpenChunk(toSnapshotItem(entry), this.now()));
       this.events.onFeeds?.(entry.id, surfaceFeeds(entry.surface));
       this.emitRecord(entry, "open");
+    }
+  }
+
+  /** What is on the stage, for `reopen` when the session is resumed. */
+  stage(): StageSurface[] {
+    return [...this.live.values()].map((e) => ({
+      id: e.id,
+      rev: e.rev,
+      dsl: e.dsl,
+      surface: e.surface,
+      data: e.data,
+      ...(e.previousSurface ? { previousSurface: e.previousSurface } : {}),
+      ...(e.previousData ? { previousData: e.previousData } : {}),
+      ...(e.previousReply ? { previousReplyDsl: serializeReply(e.previousReply) } : {}),
+      retiredIds: [...e.retiredIds],
+      asker: e.asker,
+      openedAt: e.openedAt,
+    }));
+  }
+
+  /** Opens a stage kept before the session was resumed. No tool call waits for its surfaces. */
+  reopen(stage: readonly StageSurface[]): void {
+    for (const { previousReplyDsl, retiredIds, ...kept } of stage) {
+      const previousReply = previousReplyDsl ? parseReply(previousReplyDsl).reply : null;
+      const entry: LiveEntry = {
+        ...kept,
+        ...(previousReply ? { previousReply } : {}),
+        summary: { ...extractSurfaceSummary(kept.surface), wait: false },
+        retiredIds: new Set(retiredIds),
+        reopenedRev: kept.rev,
+        waiting: false,
+      };
+      this.live.set(entry.id, entry);
+      this.events.onChunk(surfaceOpenChunk(toSnapshotItem(entry), this.now()));
+      this.events.onFeeds?.(entry.id, surfaceFeeds(entry.surface));
     }
   }
 
@@ -553,7 +590,8 @@ export class SurfaceBroker {
     if (!entry) return;
     this.live.delete(id);
     this.events.onFeeds?.(id, []);
-    this.emitRecord(entry, status, { picks });
+    // Looking at an old session's surface doesn't make it new in History.
+    if (entry.reopenedRev !== entry.rev) this.emitRecord(entry, status, { picks });
     this.events.onChunk(surfaceCloseChunk({ id, status, picks }, this.now()));
     if (entry.waiting) {
       this.events.onWaitingClosed?.(id, { status, picks });

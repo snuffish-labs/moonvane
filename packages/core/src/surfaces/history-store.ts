@@ -11,6 +11,7 @@ import {
   type SurfaceSlot,
 } from "@moonvane/dsl";
 import { SESSION_ID } from "../history.js";
+import type { PendingAsker } from "../session/pending-work.js";
 import { readJsonl } from "../session-store.js";
 import type { SurfaceCloseStatus } from "./agui-events.js";
 import { type DecisionDetails, decisionDetails } from "./decision-details.js";
@@ -36,6 +37,16 @@ export type SurfaceHistoryRecord = {
 
 /** What a surface last showed and what the user last answered on it: all a revision of it needs. */
 export type ShownSurface = Pick<SurfaceHistoryRecord, "id" | "surface" | "data" | "replyDsl">;
+
+/** A surface on the stage, with all that opens it again as it was. */
+export type StageSurface = Pick<SurfaceHistoryRecord, "id" | "rev" | "dsl" | "surface" | "data"> & {
+  previousSurface?: DslNode;
+  previousData?: JsonObject;
+  previousReplyDsl?: string;
+  retiredIds: string[];
+  asker: PendingAsker;
+  openedAt: number;
+};
 
 export type StoredSurfaceScreen = {
   sessionId: string;
@@ -81,18 +92,21 @@ function sessionFile(sessionId: string, dir: string): string | null {
   return join(dir, `${sessionId}.jsonl`);
 }
 
+function appendLine(sessionId: string, line: object, dir: string): boolean {
+  const file = sessionFile(sessionId, dir);
+  if (!file) return false;
+  mkdirSync(dir, { recursive: true });
+  appendFileSync(file, `${JSON.stringify({ sessionId, ...line })}\n`, "utf8");
+  return true;
+}
+
 /** Appends one surface snapshot/outcome record for `sessionId`. Silently ignores invalid session IDs. */
 export function appendSurfaceRecord(
   sessionId: string,
   record: Omit<SurfaceHistoryRecord, "sessionId">,
   dir: string = defaultSurfaceHistoryDir(),
 ): boolean {
-  const file = sessionFile(sessionId, dir);
-  if (!file) return false;
-  mkdirSync(dir, { recursive: true });
-  const line: SurfaceHistoryRecord = { sessionId, ...record };
-  appendFileSync(file, `${JSON.stringify(line)}\n`, "utf8");
-  return true;
+  return appendLine(sessionId, record, dir);
 }
 
 /** Whether `v` is a surface tree: a summary walks every node, so one bad record would fail them all. */
@@ -134,10 +148,7 @@ export function appendShownBefore(
   shownBefore: readonly ShownSurface[],
   dir: string = defaultSurfaceHistoryDir(),
 ): void {
-  const file = sessionFile(sessionId, dir);
-  if (!file) return;
-  mkdirSync(dir, { recursive: true });
-  appendFileSync(file, `${JSON.stringify({ sessionId, shownBefore })}\n`, "utf8");
+  appendLine(sessionId, { shownBefore }, dir);
 }
 
 function isShownSurface(v: unknown): v is ShownSurface {
@@ -155,6 +166,41 @@ export function readShownSurfaces(sessionId: string, dir: string = defaultSurfac
     const before = (line as { shownBefore?: unknown } | null)?.shownBefore;
     return Array.isArray(before) ? before.filter(isShownSurface) : [];
   });
+}
+
+/** Keeps what is on the session's stage now, for when it is resumed. Not a record, so History doesn't list it. */
+export function appendStage(
+  sessionId: string,
+  stage: readonly StageSurface[],
+  dir: string = defaultSurfaceHistoryDir(),
+): void {
+  appendLine(sessionId, { stage }, dir);
+}
+
+function isStageSurface(v: unknown): v is StageSurface {
+  if (!v || typeof v !== "object") return false;
+  const s = v as Record<string, unknown>;
+  const asker = s.asker as { kind?: unknown } | null | undefined;
+  return (
+    typeof s.id === "string" &&
+    typeof s.rev === "number" &&
+    typeof s.dsl === "string" &&
+    typeof s.openedAt === "number" &&
+    typeof s.data === "object" &&
+    s.data !== null &&
+    Array.isArray(s.retiredIds) &&
+    (asker?.kind === "main" || asker?.kind === "subagent") &&
+    isNode(s.surface) &&
+    (s.previousSurface === undefined || isNode(s.previousSurface))
+  );
+}
+
+/** The session's stage as it was last kept; empty for a session from before stages were. */
+export function readStage(sessionId: string, dir: string = defaultSurfaceHistoryDir()): StageSurface[] {
+  const file = sessionFile(sessionId, dir);
+  if (!file) return [];
+  const last = readJsonl<{ stage?: unknown } | null>(file).findLast((line) => Array.isArray(line?.stage));
+  return (last?.stage as unknown[] | undefined)?.filter(isStageSurface) ?? [];
 }
 
 function formatDate(ts: number): string {
