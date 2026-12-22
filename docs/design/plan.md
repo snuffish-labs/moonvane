@@ -1108,7 +1108,7 @@ look.
 - ✓ **TL11.** Let Claude recommend an answer to a surface question
   ([#1106](https://github.com/snuffish-labs/moonvane/issues/1106)).
 
-- **TL12.** Mark moved, new and removed files in a surface's folder tree
+- ✓ **TL12.** Mark moved, new and removed files in a surface's folder tree
   ([#1107](https://github.com/snuffish-labs/moonvane/issues/1107)).
 
 - **TL13.** Say why a surface's table has no data ([#1108](https://github.com/snuffish-labs/moonvane/issues/1108)).
