@@ -1,8 +1,17 @@
 /* The band over the message box (DESIGN.md "What waits on you"): what waits on you, wherever the log is scrolled. */
 .kd-band-slot {
-  flex: none;
+  flex: 0 1 auto;
+  min-height: 0;
   max-height: 60%;
   overflow-y: auto;
+}
+/* Its answers' row, at least. */
+.kd-band-slot:has(.kd-band) {
+  min-height: calc(var(--space-12) + var(--space-4));
+}
+/* And Deny…'s note over them. */
+.kd-band-slot:has(.kd-deny-note) {
+  min-height: calc(2 * var(--space-12));
 }
 /* The copy that slides back into the message box once the band is gone. */
 .kd-band-slot[data-leaving] {
