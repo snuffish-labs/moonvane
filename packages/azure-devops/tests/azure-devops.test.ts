@@ -923,3 +923,56 @@ describe("new reviewer comments on your own pull requests", () => {
     expect(Object.keys(seen)).toEqual(["shop/r1/1"]);
   });
 });
+
+describe("people's pictures", () => {
+  const ANA = { organization: "shop", descriptor: "aad.QW5h" };
+  const PICTURE = "https://dev.azure.com/shop/_apis/GraphProfile/MemberAvatars/aad.QW5h?size=1";
+
+  /** Azure DevOps with `picture` as its answer for a person's picture; `asked` lists the addresses asked for one. */
+  function withPicture(picture: () => Response) {
+    const asked: string[] = [];
+    const fetcher = (async (url: string | URL | Request, init?: RequestInit) => {
+      if (!String(url).includes("/MemberAvatars/")) return devOpsFetch(url, init);
+      expect(new Headers(init?.headers).get("Authorization")).toBe(basic("good"));
+      asked.push(String(url));
+      return picture();
+    }) as typeof fetch;
+    return { asked, fetcher };
+  }
+  const png = () => new Response("pic", { headers: { "content-type": "image/png; api-version=7.1" } });
+
+  it("reads one with the sign-in as a data URL, once for each person", async () => {
+    const { asked, fetcher } = withPicture(png);
+    const { d } = await syncedWith([pull(1)], fetcher);
+    const both = await Promise.all([d.avatar(ANA), d.avatar(ANA)]);
+    expect(both).toEqual(Array(2).fill(`data:image/png;base64,${Buffer.from("pic").toString("base64")}`));
+    expect(asked).toEqual([PICTURE]);
+  });
+
+  it("refuses an organization the inbox has no pull request from, and every one after a sign-out", async () => {
+    const { asked, fetcher } = withPicture(png);
+    const { d } = await syncedWith([pull(1)], fetcher);
+    await expect(d.avatar({ ...ANA, organization: "other" })).rejects.toThrow(/No pull request in the inbox/);
+    await d.signOut();
+    await expect(d.avatar(ANA)).rejects.toThrow(/No pull request in the inbox/);
+    expect(asked).toEqual([]);
+  });
+
+  it("logs a failure once, and asks again after the next sync", async () => {
+    const answers = [new Response("", { status: 404 }), png()];
+    const { asked, fetcher } = withPicture(() => answers.shift() as Response);
+    const { d, child, warnings } = await syncedWith([pull(1)], fetcher);
+    await expect(d.avatar(ANA)).rejects.toThrow(/answered 404/);
+    await expect(d.avatar(ANA)).rejects.toThrow(/answered 404/);
+    expect(asked).toHaveLength(1);
+    expect(warnings).toEqual([expect.stringContaining("couldn't read a person's picture in shop")]);
+    child.reply(synced([pull(1)]));
+    await vi.waitFor(async () => expect(await d.avatar(ANA)).toMatch(/^data:image\/png/));
+  });
+
+  it("refuses an answer that isn't a picture", async () => {
+    const svg = () => new Response("<svg/>", { headers: { "content-type": "image/svg+xml" } });
+    const { d } = await syncedWith([pull(1)], withPicture(svg).fetcher);
+    await expect(d.avatar(ANA)).rejects.toThrow("Azure DevOps sent image/svg+xml for a person's picture");
+  });
+});

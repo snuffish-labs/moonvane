@@ -212,6 +212,16 @@ it("reads a pull request from Azure DevOps' answer, with its page's address", ()
     reviewers: [{ id: "me", name: "Sam", vote: -5, required: true }],
     url: "https://dev.azure.com/shop/Payments/_git/web%20shop/pullrequest/7",
   });
+  // A person's picture is named by the descriptor in the link Azure DevOps sends; any other address names none.
+  const linked = (href: string) => ({ id: "u-ana", displayName: "Ana", _links: { avatar: { href } } });
+  const base = "https://dev.azure.com/shop/_apis/GraphProfile/MemberAvatars";
+  const people = pr(7, "x", { createdBy: linked(`${base}/aad.QW5h`), reviewers: [linked(`${base}/aad.QW5h`)] });
+  expect(pullOf("shop", people)).toMatchObject({
+    author: { avatar: "shop/aad.QW5h" },
+    reviewers: [{ avatar: "shop/aad.QW5h" }],
+  });
+  const elsewhere = pullOf("shop", pr(7, "x", { createdBy: linked("https://elsewhere.example/a.png") }));
+  expect(elsewhere.author).toEqual({ id: "u-ana", name: "Ana" });
   expect(() => pullOf("shop", { ...pr(7, "x"), title: 3 })).toThrow("Azure DevOps sent a title without text");
   expect(pullOf("shop", { ...pr(7, "x"), lastMergeSourceCommit: undefined }).head).toBeNull();
   expect(pullOf("shop", pr(7, "x", { lastMergeSourceCommit: { commitId: null } })).head).toBeNull();
