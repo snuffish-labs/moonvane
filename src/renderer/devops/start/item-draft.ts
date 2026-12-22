@@ -1,0 +1,59 @@
+// A session about to start from a work item (plan DO10): the item and its parent, read now, as what home fills in.
+
+import type { WorkItemDetails, WorkItemKey } from "@moonvane/azure-devops/protocol";
+import type { SessionItem } from "../../../main/sessions/sessions.js";
+import type { ItemsBridge } from "../../../shared/ipc.js";
+import { errorText } from "../../window/actions.js";
+import { contextOf } from "./context.js";
+import type { ContextPart } from "./message.js";
+
+export type ItemDraft = {
+  item: SessionItem;
+  /** The message it starts with, until the user writes another. */
+  words: string;
+  /** What Claude gets to read; the user can take parts away. */
+  parts: ContextPart[];
+  /** Where a session from this project started last; null when that isn't known. */
+  folder: string | null;
+  /** What Azure DevOps wouldn't give, so it isn't among the parts. */
+  missing: string[];
+};
+
+const firstWords = ({ id, title }: Pick<SessionItem, "id" | "title">) => `Do #${id}, ${title.replace(/[\s.]+$/, "")}.`;
+
+/** The item's parent with all that is written in it, or why there is none though it has one. */
+async function parentOf(
+  { organization, related }: WorkItemDetails,
+  read: ItemsBridge["read"],
+): Promise<{ parent: WorkItemDetails | null; error: string | null }> {
+  if ("error" in related) return { parent: null, error: `What it belongs to couldn't be read: ${related.error}` };
+  if (!related.parent) return { parent: null, error: null };
+  const { id } = related.parent;
+  return read({ organization, id }).then(
+    (parent) => ({ parent, error: null }),
+    (err: unknown) => ({ parent: null, error: `#${id}, which it belongs to, couldn't be read: ${errorText(err)}` }),
+  );
+}
+
+/** Reads the item for a session to start from; rejects when it can't be read. */
+export async function draftFrom(key: WorkItemKey, items: Pick<ItemsBridge, "read" | "start">): Promise<ItemDraft> {
+  const details = await items.read(key);
+  const { organization, id, project, title, comments, pulls } = details;
+  const item = { organization, id, project, title };
+  const [{ parent, error }, { folder, discussions }] = await Promise.all([
+    parentOf(details, items.read),
+    items.start(item),
+  ]);
+  const missing = [
+    ...(error ? [error] : []),
+    ...(discussions && "error" in comments ? [`The discussion couldn't be read: ${comments.error}`] : []),
+    ...pulls.flatMap((p) => ("error" in p ? [`Pull request !${p.id} couldn't be read: ${p.error}`] : [])),
+  ];
+  return {
+    item,
+    words: firstWords(item),
+    folder,
+    missing,
+    parts: contextOf(details, parent, discussions),
+  };
+}

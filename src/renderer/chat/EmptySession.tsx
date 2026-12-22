@@ -149,8 +149,15 @@ function Sky({ earlier, draft, loaded }: { earlier: number; draft: string; loade
  * Over the message box: the Crescent Vane as the moon, a star for each earlier session, and the question. Home has no
  * `cwd` until a folder is picked.
  */
-export function EmptySky(props: { cwd: string | null; folder: SessionFolder | null; draft: string; loaded: boolean }) {
-  const { cwd, folder } = props;
+export function EmptySky(props: {
+  cwd: string | null;
+  folder: SessionFolder | null;
+  draft: string;
+  loaded: boolean;
+  /** What the session is started for, in place of "What's next". */
+  start?: string | undefined;
+}) {
+  const { cwd, folder, start } = props;
   return (
     <div className="kd-sky">
       <Sky earlier={folder?.earlier ?? 0} draft={props.draft} loaded={props.loaded} />
@@ -163,15 +170,23 @@ export function EmptySky(props: { cwd: string | null; folder: SessionFolder | nu
       )}
       <h2 className="kd-sky-question">
         {cwd === null ? (
-          "What should Claude work on?"
+          start ? (
+            `${start}?`
+          ) : (
+            "What should Claude work on?"
+          )
         ) : (
           <>
-            What’s next in <span>{folderName(cwd)}?</span>
+            {start ?? "What’s next"} in <span>{folderName(cwd)}?</span>
           </>
         )}
       </h2>
       <p className="kd-sky-path">
-        {cwd === null ? "Choose a folder and describe a task." : shortPath(cwd)}
+        {cwd === null
+          ? start
+            ? "Choose a folder to start it in."
+            : "Choose a folder and describe a task."
+          : shortPath(cwd)}
         {folder?.branch && ` on ${folder.branch}`}
       </p>
     </div>
@@ -244,6 +259,31 @@ function filesText({ uncommitted, files }: SessionFolder): string {
   return uncommitted > files.length ? `${names} and ${uncommitted - files.length} more` : names;
 }
 
+/** Why the folder, its changes or its sessions couldn't be read. */
+export function FolderErrors({ folder, error }: { folder: SessionFolder | null; error: string | null }) {
+  return [
+    ["", error],
+    ["'s changes", folder?.gitError],
+    ["'s sessions", folder?.sessionsError],
+  ].map(
+    ([part, why]) =>
+      why && (
+        <p key={part} className="kd-empty-error" role="alert">
+          Couldn't read this folder{part}: {why}
+        </p>
+      ),
+  );
+}
+
+/** The ground at the foot of the sky. */
+export const Ground = () => (
+  <svg className="kd-ground" viewBox="0 0 700 134" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+    <path className="kd-ground-far" d="M0 22Q87.5-22 175 22T350 22T525 22T700 22V134H0Z" />
+    <path className="kd-ground-near" d="M0 66Q87.5 98 175 66T350 66T525 66T700 66V134H0Z" />
+    <path className="kd-ground-front" d="M0 108Q87.5 90 175 108T350 108T525 108T700 108V134H0Z" />
+  </svg>
+);
+
 /** Under the message box: the starters, what the folder has to go on with, and the ground. */
 export function EmptyMore(props: {
   folder: SessionFolder | null;
@@ -278,18 +318,7 @@ export function EmptyMore(props: {
             </button>
           ))}
         </div>
-        {[
-          ["", error],
-          ["'s changes", folder?.gitError],
-          ["'s sessions", folder?.sessionsError],
-        ].map(
-          ([part, why]) =>
-            why && (
-              <p key={part} className="kd-empty-error" role="alert">
-                Couldn't read this folder{part}: {why}
-              </p>
-            ),
-        )}
+        <FolderErrors folder={folder} error={error} />
         {refused && (
           <p className="kd-empty-error" role="alert">
             {refused}
@@ -316,11 +345,7 @@ export function EmptyMore(props: {
           </ul>
         )}
       </div>
-      <svg className="kd-ground" viewBox="0 0 700 134" preserveAspectRatio="none" aria-hidden="true" focusable="false">
-        <path className="kd-ground-far" d="M0 22Q87.5-22 175 22T350 22T525 22T700 22V134H0Z" />
-        <path className="kd-ground-near" d="M0 66Q87.5 98 175 66T350 66T525 66T700 66V134H0Z" />
-        <path className="kd-ground-front" d="M0 108Q87.5 90 175 108T350 108T525 108T700 108V134H0Z" />
-      </svg>
+      <Ground />
     </>
   );
 }

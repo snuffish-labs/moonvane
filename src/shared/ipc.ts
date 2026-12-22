@@ -318,7 +318,12 @@ export type PlanBridge = {
    * Run as phases: starts a session in `cwd` on the plan's first phase not done (`docs/plan.md`, else `plan.md`, else
    * a file the user picks). Resolves with the session and the first message to send it; null when the user cancels.
    */
-  run(cwd: string, mode?: PermissionMode, model?: string): Promise<{ id: string; message: string } | null>;
+  run(
+    cwd: string,
+    mode?: PermissionMode,
+    model?: string,
+    item?: SessionItem,
+  ): Promise<{ id: string; message: string } | null>;
   /** Calls `fn` with session `id`'s plan now, null when it runs none, then after each edit to the plan file. */
   watch(id: string, fn: (view: PlanView | null) => void): () => void;
   /**
@@ -475,17 +480,17 @@ export type ItemsBridge = {
   read(item: WorkItemKey): Promise<WorkItemDetails>;
   /** A picture in an item's text as a data URL; rejects for one that isn't an attachment in its organization. */
   picture(organization: string, src: string): Promise<string>;
-  /** What a session from an item of the project starts with. */
-  start(project: Pick<SessionItem, "organization" | "project">): Promise<ItemStart>;
   /** The organizations the sign-in reaches, where an item with a number may be. */
   organizations(): Promise<string[]>;
+  /** What a session from an item of the project starts with. */
+  start(project: Pick<SessionItem, "organization" | "project">): Promise<ItemStart>;
 };
 
 /**
  * `folder`: where a session was last started from an item of the same project; null before the first, or when it is
- * gone.
+ * gone. `discussions`: Settings' say on whether Claude reads what people wrote under an item.
  */
-export type ItemStart = { folder: string | null };
+export type ItemStart = { folder: string | null; discussions: boolean };
 
 /** All items of the project of the team you follow, for the main window (plan DO9). */
 export type SearchBridge = {
