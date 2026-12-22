@@ -5,6 +5,7 @@
 import { isObject } from "@moonvane/core/json-file";
 import { pullAbout } from "./about.js";
 import { avatarOf } from "./avatar.js";
+import { withComments } from "./comment-counts.js";
 import { getJson, type Json } from "./get.js";
 import type {
   Checks,
@@ -145,7 +146,10 @@ async function pullChecks(base: string, projectId: string, id: number, auth: str
 }
 
 /** One pull request from Azure DevOps' answer, checked here where it enters; its checks come separately. */
-export function pullOf(organization: string, p: Json): Omit<Pull, "checks" | "stats" | "about" | "me" | "askedAs"> {
+export function pullOf(
+  organization: string,
+  p: Json,
+): Omit<Pull, "checks" | "stats" | "comments" | "about" | "me" | "askedAs"> {
   const repo = isObject(p.repository) ? p.repository : {};
   const project = isObject(repo.project) ? repo.project : {};
   const author = isObject(p.createdBy) ? p.createdBy : {};
@@ -274,7 +278,7 @@ async function organizationPulls(
   }
   const groups = new Set(me.groups);
   const projects = await list(`${base}/_apis/projects?stateFilter=wellFormed&$top=1000&${API}`, req.auth, get);
-  const found = new Map<string, { pull: Omit<Pull, "checks" | "stats" | "about">; projectId: string }>();
+  const found = new Map<string, Omit<Pull, "checks" | "stats" | "comments" | "about">>();
   let read = 0;
   for (const project of projects) {
     const projectId = text(project.id, "a project");
@@ -284,13 +288,13 @@ async function organizationPulls(
       const askedAs = askOf(p, me.id, groups);
       if (askedAs === undefined) continue;
       const pull = { ...pullOf(org, p), me: me.id, askedAs };
-      found.set(`${pull.repository}/${pull.id}`, { pull, projectId });
+      found.set(`${pull.repository}/${pull.id}`, pull);
     }
   }
   trace.push(`${org}: ${projects.length} projects, ${read} open pull requests, ${found.size} yours or asking you`);
   const pulls: Pull[] = [];
-  for (const { pull, projectId } of found.values()) {
-    const checks = await pullChecks(base, projectId, pull.id, req.auth, get);
+  for (const pull of await withComments([...found.values()], req.auth, get)) {
+    const checks = await pullChecks(base, pull.projectId, pull.id, req.auth, get);
     if (pull.head) active.add(sizeKey(pull));
     const about = await pullAbout(pull, req.auth, get);
     pulls.push({ ...pull, checks, about, stats: await statsOf(pull, req.auth, get, sizes) });
@@ -306,7 +310,7 @@ const sizeKey = (pull: Pick<Pull, "organization" | "repositoryId" | "id" | "head
  * Callers own `sizes` and `syncPulls` drops entries for closed pull requests or older pushes after each sync.
  */
 async function statsOf(
-  pull: Omit<Pull, "checks" | "stats" | "about">,
+  pull: Omit<Pull, "checks" | "stats" | "comments" | "about">,
   auth: string,
   get: typeof fetch,
   sizes: Map<string, PullStats>,

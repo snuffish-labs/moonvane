@@ -45,6 +45,7 @@ const pull = (over: Partial<InboxPull> = {}): InboxPull => ({
     { id: "anna", name: "Anna L", vote: 0, required: false },
   ],
   stats: { files: 6, added: 120, removed: 8 },
+  comments: { open: 0, yours: { answered: 0, all: 0 } },
   tags: [],
   about: { description: "", workItems: [], titlesError: null },
   checks: { build: "failed", policies: { passed: 0, required: 1 }, list: [] },

@@ -331,6 +331,7 @@ describe("MainSettings", () => {
       conflicts: false,
       reviewers: [],
       stats: { files: 1, added: 1, removed: 0 },
+      comments: { open: 0, yours: { answered: 0, all: 0 } },
       tags: [],
       about: { description: "", workItems: [], titlesError: null },
       checks: { build: "passed" as const, policies: { passed: 0, required: 0 }, list: [] },

@@ -577,6 +577,7 @@ const pullSample = (
     { id: "jonas", name: "Jonas B", vote: 5, required: false },
   ],
   stats: { files: 9, added: 312, removed: 48 },
+  comments: { open: 0, yours: { answered: 0, all: 0 } },
   tags: [],
   about: { description: "", workItems: [], titlesError: null },
   checks: {

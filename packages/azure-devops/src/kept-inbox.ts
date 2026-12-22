@@ -58,6 +58,7 @@ const PULL: Record<keyof GroupedPull, Check> = {
     }),
   ),
   stats: orError(having({ files: number, added: number, removed: number })),
+  comments: orError(having({ open: number, yours: having({ answered: number, all: number }) })),
   tags: listOf(text),
   about: orError(
     having({
