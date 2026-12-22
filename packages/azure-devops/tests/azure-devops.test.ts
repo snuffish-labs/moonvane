@@ -8,6 +8,7 @@ import {
   readFileSync,
   realpathSync,
   renameSync,
+  rmSync,
   statSync,
   writeFileSync,
 } from "node:fs";
@@ -1609,6 +1610,16 @@ describe("your work items", () => {
       await next.d.start();
       return { ...next, net, file, work, told };
     }
+
+    it("go at Sign out, and so does the sign-in, when the pull request list can't be deleted", async () => {
+      const { d, file, profile, signIns } = await relaunched(() => {});
+      // rm refuses a folder.
+      rmSync(join(profile, "pull-list.json"), { force: true });
+      mkdirSync(join(profile, "pull-list.json"));
+      await expect(d.signOut()).rejects.toThrow("pull-list.json");
+      expect(existsSync(file)).toBe(false);
+      expect(await signIns.read()).toBeNull();
+    });
 
     it("show at a launch without network, with the time they were read", async () => {
       const { d, children, work } = await relaunched((net) => {
