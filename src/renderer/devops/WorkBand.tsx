@@ -31,12 +31,15 @@ function wordsOf(error: string): { head: string; why: string } {
   return { head: `Azure DevOps answered with an error (${status}).`, why: why ? sentence(why) : "" };
 }
 
+type What = "items" | "discussions";
+const SOME: Record<What, string> = { items: "Some of your items", discussions: "Some discussions" };
+
 /** What the last good read itself left out, which its time doesn't hold for. */
-const leftOut = (failures: Synced["failures"]) =>
+const leftOut = (failures: Synced["failures"], what: What) =>
   failures.map((f) =>
     f.partial
-      ? ` Some of your items in ${f.organization} are left out.`
-      : ` Items in ${f.organization} are from an earlier read, or missing.`,
+      ? ` ${SOME[what]} in ${f.organization} are left out.`
+      : ` ${what === "items" ? "Items" : "Discussions"} in ${f.organization} are from an earlier read, or missing.`,
   );
 
 function Band({
@@ -61,13 +64,20 @@ function Band({
   );
 }
 
-/** Your work, or a sprint of your team, as it was last read, with what went wrong since. */
+/** Your work, the discussions that concern you, or a sprint of your team, as it was last read, with what went wrong since. */
 type Earlier = Pick<Synced, "at" | "failures"> &
   (WorkTrouble | { error: null; signInRefused: false; offline: false; next: null });
 
-export function WorkBand(props: { work: Earlier; now: number; onRetry: () => void; onSignIn: () => void }) {
-  const { work, now, onRetry, onSignIn } = props;
-  const read = [`This is what was read ${when(work.at, now)}.`, ...leftOut(work.failures)].join("");
+export function WorkBand(props: {
+  work: Earlier;
+  /** What a failure in one organization leaves out. */
+  what?: What;
+  now: number;
+  onRetry: () => void;
+  onSignIn: () => void;
+}) {
+  const { work, what = "items", now, onRetry, onSignIn } = props;
+  const read = [`This is what was read ${when(work.at, now)}.`, ...leftOut(work.failures, what)].join("");
   const retry = (
     <Button variant="secondary" kbd={modKey(mac, "R")} onClick={onRetry}>
       Try again
@@ -117,11 +127,11 @@ export function WorkBand(props: { work: Earlier; now: number; onRetry: () => voi
   return work.failures.map((f) => {
     const { head, why } = wordsOf(f.error);
     const title = f.partial
-      ? `Some of your items in ${f.organization} are left out.`
+      ? `${SOME[what]} in ${f.organization} are left out.`
       : `${f.organization} couldn't be read.`;
     return (
       <Band key={f.organization} tone="error" title={title} action={retry}>
-        {!f.partial && "Its items are from an earlier read, or missing. "}
+        {!f.partial && `Its ${what} are from an earlier read, or missing. `}
         {head} {why}
       </Band>
     );

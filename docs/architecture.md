@@ -519,6 +519,9 @@ last 14 days. It keeps one while it is the latest of its pipeline on a branch th
 the repository's main branch, or the one behind your open pull request. A build asked for later that passes takes it away, whoever ran it; a cancelled one doesn't. With each comes the
 step that failed first and its log, cut around the errors to at most 200 lines. A log is read once for each
 time the build ran. Without the Build (Read) scope there are none, and the read says so.
+`build-causes.ts` in main has Claude say why each failed, one build at a time and once while MoonVane runs, from that log
+alone: it gets no tools, as anyone who can push to the branch can write to its log. Settings › Accounts' *Code in PRs and
+branches* and *Per-repo opt out* keep a log from it, and the build still shows.
 
 **Discussions.** `discussions.ts`, in the same process and on its own timer, reads the comments of the items that mention
 you (the last 30 days, as Azure DevOps keeps them) and of your own open items. One waits for you when someone mentioned

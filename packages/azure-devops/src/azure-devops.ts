@@ -3,6 +3,8 @@
 // one and passes in everything that needs Electron, so nothing here imports it and tests pass fakes.
 
 import { existsSync } from "node:fs";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { blobLines, cacheRepo, withGenerated } from "@moonvane/core/diff";
 import { isGenerated } from "@moonvane/core/generated";
@@ -10,6 +12,7 @@ import { askHost, type Host, type HostProcess } from "@moonvane/core/host-ask";
 import { type ReadOnlyRequest, readOnlyReplyOf } from "@moonvane/core/read-only";
 import { authHeader, type DevOpsSignIn, type signInFile, whoAmI } from "./account.js";
 import { avatarPicture, type avatarRefOf } from "./avatar.js";
+import { BuildCauses, causeOf, causeRequest } from "./build-causes.js";
 import {
   addedComments,
   allSeen,
@@ -44,12 +47,15 @@ import {
   postReview,
 } from "./post.js";
 import type {
+  BuildCause,
   Builds,
   Definitions,
   DevOpsState,
   DevOpsSyncNote,
   Discussion,
   Discussions,
+  ExplainedBuild,
+  FailedBuild,
   FoundItem,
   Inbox,
   InboxPull,
@@ -204,6 +210,17 @@ export class AzureDevOps {
   private builds: Builds = { state: "signed-out" };
   /** Whose they are. */
   private buildsOf: string | null = null;
+  /** Why each failed, as Claude reads it. */
+  private readonly causes = new BuildCauses(
+    (build) =>
+      this.causeOfBuild(build).catch((err: unknown) => {
+        this.deps.log.error("Claude's read of a failed build", err);
+        throw err;
+      }),
+    () => {
+      if (this.builds.state === "synced") this.setBuilds({ ...this.builds, items: this.explained(this.builds.items) });
+    },
+  );
   private readonly buildListeners: ((builds: Builds) => void)[] = [];
   /** Which mentions in them are new since the first read. */
   private readonly mentions: MentionNotes;
@@ -526,9 +543,13 @@ export class AzureDevOps {
 
   /**
    * After Settings › Accounts' Code in PRs and branches or Per-repo opt out changed: the first reads follow, and reads
-   * of what Claude may no longer read are forgotten, a running one included once it ends.
+   * of what Claude may no longer read are forgotten, a running one included once it ends. The logs of failed builds too.
    */
   readSettingsChanged(): void {
+    if (this.builds.state === "synced") {
+      this.causes.want(this.readable(this.builds.items));
+      this.setBuilds({ ...this.builds, items: this.explained(this.builds.items) });
+    }
     // The list of an earlier run names old heads: the first sync asks for the reads.
     if (this.inbox.state === "synced" && !this.inbox.kept) this.wantReads(this.inbox);
     else this.firstReads.stop();
@@ -1154,6 +1175,16 @@ export class AzureDevOps {
     return this.askRead(firstReadRequest(cwd, ask), (output) => firstReadOf(output, ask));
   }
 
+  /** Asks Claude in an empty folder of its own: Claude Code starts in one, and the prompt holds all it needs. */
+  private async askAlone<T>(what: string, ask: (cwd: string) => Promise<T>): Promise<T> {
+    const cwd = await mkdtemp(join(tmpdir(), `moonvane-${what}-`));
+    try {
+      return await ask(cwd);
+    } finally {
+      await rm(cwd, { recursive: true, force: true });
+    }
+  }
+
   /** Runs one read-only Claude query on a pull request in its own process (decision 0007): it answers once and ends. */
   private askRead<T>(request: ReadOnlyRequest, parse: (output: unknown) => T): Promise<T> {
     const host: Host = {
@@ -1452,6 +1483,7 @@ export class AzureDevOps {
   }
 
   private setBuilds(next: Builds): void {
+    if (next.state !== "synced") this.causes.want([]);
     this.builds = next;
     for (const fn of this.buildListeners) fn(next);
   }
@@ -1473,7 +1505,17 @@ export class AzureDevOps {
     const last = this.builds.state === "synced" ? this.builds.items : [];
     const kept = last.filter((b) => failures.some((f) => !f.partial && f.organization === b.organization));
     const all = [...items, ...kept].sort((a, b) => b.finished.localeCompare(a.finished));
-    this.setBuilds({ state: "synced", at: at.toISOString(), items: all, failures, ...NO_TROUBLE });
+    this.causes.want(this.readable(all));
+    this.setBuilds({ state: "synced", at: at.toISOString(), items: this.explained(all), failures, ...NO_TROUBLE });
+  }
+
+  private explained(builds: readonly FailedBuild[]): ExplainedBuild[] {
+    return builds.map((b) => ({ ...b, cause: this.causes.stateOf(b) }));
+  }
+
+  private causeOfBuild({ step }: FailedBuild): Promise<BuildCause> {
+    if (!step || "error" in step) throw new Error("A build without a log has nothing to read");
+    return this.askAlone("build", (cwd) => this.askRead(causeRequest(cwd, step), causeOf));
   }
 
   private buildsFailed(error: string, next: Date | null): Builds {

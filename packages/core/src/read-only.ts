@@ -18,6 +18,8 @@ export type ReadOnlyRequest = {
   resume?: string;
   forkSession?: boolean;
   maxTurns?: number;
+  /** Everything Claude needs is in the prompt, so it gets no tool: `cwd` alone doesn't stop Read outside it. */
+  noTools?: true;
   timeoutMs: number;
   what: string;
   /** Subscription OAuth token from main's keychain store; absent falls back to `loadToken()`. */
@@ -61,6 +63,7 @@ function optionsFor(request: ReadOnlyRequest, cfg: ReadOnlyConfig, abortControll
     // Not a session of its own: nothing in History, nothing to resume.
     persistSession: false,
     ...READ_ONLY_OPTIONS,
+    ...(request.noTools ? { tools: [], allowedTools: [] } : {}),
     maxTurns: request.maxTurns ?? DEFAULT_MAX_TURNS,
     systemPrompt: { type: "preset", preset: "claude_code" },
     ...(request.schema === undefined ? {} : { outputFormat: { type: "json_schema", schema: request.schema } }),

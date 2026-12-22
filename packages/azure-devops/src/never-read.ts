@@ -7,11 +7,14 @@ export type InboxRepo = { key: string; name: string };
 
 type InRepo = Pick<Pull, "organization" | "repositoryId">;
 
+/** What a pull request or a failed build says of its repository. */
+export type NamedRepo = InRepo & Pick<Pull, "project" | "repository">;
+
 const keyOf = (p: InRepo) => `${p.organization}/${p.repositoryId}`;
 
-/** The repositories of the inbox's pull requests, by name, each once. */
-export function inboxRepos(pulls: readonly Pull[]): InboxRepo[] {
-  const names = new Map(pulls.map((p) => [keyOf(p), `${p.organization} / ${p.project} / ${p.repository}`]));
+/** The repositories of the inbox's pull requests and your failed builds, by name, each once. */
+export function inboxRepos(from: readonly NamedRepo[]): InboxRepo[] {
+  const names = new Map(from.map((p) => [keyOf(p), `${p.organization} / ${p.project} / ${p.repository}`]));
   return [...names].map(([key, name]) => ({ key, name })).sort((a, b) => a.name.localeCompare(b.name));
 }
 
@@ -20,13 +23,13 @@ export function readable<P extends InRepo>(pulls: readonly P[], neverRead: Recor
   return pulls.filter((p) => !(keyOf(p) in neverRead));
 }
 
-/** Settings' change to opt `key` out, refused unless it is one of the inbox's repositories. */
+/** Settings' change to opt `key` out, refused unless it is one of the repositories read `from`. */
 export function neverReadChange(
   key: unknown,
-  pulls: readonly Pull[],
+  from: readonly NamedRepo[],
   neverRead: Record<string, string>,
 ): { neverRead: Record<string, string> } {
-  const repo = inboxRepos(pulls).find((r) => r.key === key);
-  if (!repo) throw new Error(`${String(key)} is not a repository in the pull request inbox`);
+  const repo = inboxRepos(from).find((r) => r.key === key);
+  if (!repo) throw new Error(`${String(key)} is not a repository of your pull requests or failed builds`);
   return { neverRead: { ...neverRead, [repo.key]: repo.name } };
 }
