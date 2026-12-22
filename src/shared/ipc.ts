@@ -12,6 +12,7 @@ import type {
   FoundItem,
   Inbox,
   InboxRepo,
+  ItemHistory,
   KnownItem,
   KnownSprint,
   MergeAsk,
@@ -517,6 +518,8 @@ export type ItemsBridge = {
   read(item: WorkItemKey): Promise<WorkItemDetails>;
   /** Has Claude hold the criteria, by their words, against an open pull request the item links; rejects with why not. */
   check(item: WorkItemKey, ask: { pull: number; criteria: string[] }): Promise<CriteriaCheck>;
+  /** The item's last changes, or those `before` the first one that is known. */
+  history(item: WorkItemKey, before: number | null): Promise<ItemHistory>;
   /** A picture in an item's text as a data URL; rejects for one that isn't an attachment in its organization. */
   picture(organization: string, src: string): Promise<string>;
   /** The organizations the sign-in reaches, where an item with a number may be. */

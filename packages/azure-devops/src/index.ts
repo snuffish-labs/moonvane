@@ -8,6 +8,7 @@ export { AzureDevOps, type PullSession } from "./azure-devops.js";
 export { criteriaToCheck } from "./criteria.js";
 export { definitionAskOf } from "./definitions.js";
 export { rangeOf } from "./diff.js";
+export { beforeOf } from "./history.js";
 export { pullKeyOf } from "./inbox.js";
 export { pictureOf, sessionItemOf, workItemKeyOf } from "./item.js";
 export { setAsideOf } from "./mention-notes.js";

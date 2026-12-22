@@ -183,6 +183,7 @@ const bridge: MoonVaneBridge = {
     known: (item) => ipcRenderer.invoke("item:known", item),
     read: (item) => ipcRenderer.invoke("item:read", item),
     check: ({ organization, id }, ask) => ipcRenderer.invoke("item:check", { organization, id, ...ask }),
+    history: ({ organization, id }, before) => ipcRenderer.invoke("item:history", { organization, id, before }),
     organizations: () => ipcRenderer.invoke("item:organizations"),
     picture: (organization, src) => ipcRenderer.invoke("item:picture", { organization, src }),
     start: ({ organization, project, repositoryId }) =>

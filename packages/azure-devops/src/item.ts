@@ -295,7 +295,7 @@ function decoded(name: string): string {
 }
 
 /** The parts of the links to this kind of Git thing, such as `vstfs:///Git/PullRequestId/<project>%2F<repo>%2F<id>`. */
-function gitLinks(item: Json, kind: string): GitLink[] {
+export function gitLinks(item: Json, kind: string): GitLink[] {
   const id = "([\\da-f-]{36})(?:%2F|/)";
   const parts = new RegExp(`^vstfs:///Git/${kind}/${id}${id}(.+)$`, "i");
   return relationsOf(item).flatMap(({ url }): GitLink[] => {

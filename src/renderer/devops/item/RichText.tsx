@@ -106,17 +106,25 @@ export const RichText = memo(function RichText({ text }: { text: Text }) {
 /** What stands apart from the words around it. */
 const APART = "p, div, br, hr, pre, blockquote, ul, ol, li, h1, h2, h3, h4, h5, h6, table, tr, th, td, img";
 
-/** A text's words on one line, without its markup; a picture is only named. */
-export function wordsOf(text: Text): string {
-  if (text.format === "markdown") return text.text.replace(/\s+/g, " ").trim();
+/** Between two lines: a line break in HTML's own text is only a space. */
+const LINE = "\u2028";
+
+/** A text's lines that say something, without its markup; a picture is only named. */
+export function linesOf(text: Text): string[] {
+  const lines = (written: string, end: string) =>
+    written.split(end).flatMap((line) => line.replace(/\s+/g, " ").trim() || []);
+  if (text.format === "markdown") return lines(text.text, "\n");
   const body = parsed(text.text);
   for (const dropped of body.querySelectorAll([...DROPPED].join())) dropped.remove();
   for (const apart of body.querySelectorAll(APART)) {
-    apart.before(" ");
-    apart.after(apart.localName === "img" ? ` (picture: ${apart.getAttribute("alt") || "no name"}) ` : " ");
+    apart.before(LINE);
+    apart.after(apart.localName === "img" ? `(picture: ${apart.getAttribute("alt") || "no name"})${LINE}` : LINE);
   }
-  return (body.textContent ?? "").replace(/\s+/g, " ").trim();
+  return lines(body.textContent ?? "", LINE);
 }
+
+/** A text's words on one line. */
+export const wordsOf = (text: Text): string => linesOf(text).join(" ");
 
 /** The list that is all there is in here, whatever wraps it; blank lines around it don't count. */
 function onlyList(within: Element): Element | null {
