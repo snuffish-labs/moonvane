@@ -420,6 +420,8 @@ describe("preload pullKey unpacking", () => {
       channel: "item:start",
       args: [{ organization: "shop", project: "Payments" }],
     });
+    void env.bridge.items.organizations();
+    expect(env.invokeCalls.at(-1)).toEqual({ channel: "item:organizations", args: [] });
     void env.bridge.search.find("refund");
     expect(env.invokeCalls.at(-1)).toEqual({ channel: "search:find", args: ["refund"] });
     const team = { organization: "shop", projectId: "p1", project: "Payments", id: "t1", name: "Checkout" };

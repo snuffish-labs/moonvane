@@ -379,6 +379,12 @@ export class AzureDevOps {
     return readTeams(organizations, auth, this.deps.fetch);
   }
 
+  /** The organizations the sign-in reaches, where an item with a number may be (plan DO9). */
+  async organizations(): Promise<string[]> {
+    const signIn = await this.keptSignIn();
+    return (await whoAmI(signIn, await authHeader(signIn), this.deps.fetch)).organizations;
+  }
+
   async signOut(): Promise<void> {
     this.forget({ state: "signed-out" });
     // All go even when one can't.
