@@ -4,6 +4,7 @@
 
 import type { DevOpsAccount, DevOpsSignIn } from "./account.js";
 import type { FirstRead } from "./first-read.js";
+import type { ItemComment, WorkItemPerson } from "./item.js";
 
 export type { NewComment } from "./comments.js";
 export type { PushRange } from "./diff.js";
@@ -48,9 +49,9 @@ export type { PullThread, ThreadStatus } from "./threads.js";
 export type { ViewedFile } from "./viewed.js";
 export type { DevOpsAccount, DevOpsSignIn };
 
-/** Main asks for one read, of the pull requests or of your work items: how to sign in, and where to look. */
+/** Main asks for one read, of the pull requests, your work items or your discussions: how to sign in, and where to look. */
 export type SyncRequest = {
-  type: "sync" | "work";
+  type: "sync" | "work" | "discussions";
   /** The Authorization header; main makes a fresh one each time, since the Azure CLI's lasts about an hour. */
   auth: string;
   organizations: string[];
@@ -145,7 +146,7 @@ export type Pull = {
  */
 export type SyncFailure = { organization: string; error: string; partial: boolean };
 
-/** The sync process's answers: `ready` once it listens, then one `synced` or `worked` per request. */
+/** The sync process's answers: `ready` once it listens, then one answer per request. */
 export type SyncReply =
   | { type: "ready" }
   | {
@@ -166,7 +167,8 @@ export type SyncReply =
       answered: boolean;
       /** How long Azure DevOps asks to be left alone from now, in milliseconds. */
       wait: number;
-    };
+    }
+  | { type: "discussed"; items: Discussion[]; failures: SyncFailure[]; answered: boolean; wait: number };
 
 /** What a state means, whatever the team calls it. Completed and Removed items aren't listed. */
 export type StateCategory = "proposed" | "inProgress" | "resolved";
@@ -201,8 +203,8 @@ export type WorkTrouble = {
   next: string | null;
 };
 
-/** Your open work items as main keeps them, the ones changed last first. */
-export type Work =
+/** Your open work items, or the discussions that concern you, as main keeps them. */
+type Kept<Item> =
   | { state: "signed-out" }
   /** Signed in, and no read has answered yet. */
   | { state: "syncing" }
@@ -212,11 +214,36 @@ export type Work =
       state: "synced";
       /** When the last good read answered, ISO; maybe before this launch, from the copy in the profile. */
       at: string;
-      items: WorkItemRow[];
+      items: Item[];
       /** Organizations whose items are missing, with why. */
       failures: SyncFailure[];
       /** `error` is null while the latest read is the one shown; `items` are the last good ones otherwise. */
     } & (WorkTrouble | { error: null; signInRefused: false; offline: false; next: null }));
+
+/** The ones changed last first. */
+export type Work = Kept<WorkItemRow>;
+
+/** A discussion on a work item that mentions you, or on an open one of yours (plan DO8). */
+export type Discussion = {
+  organization: string;
+  project: string;
+  id: number;
+  type: string;
+  title: string;
+  /** Oldest first. */
+  comments: ItemComment[];
+  /** Who it waits for: you, when you are mentioned and haven't written since; others, when you asked last. */
+  waits: "you" | "others" | "nobody";
+  /** Who it is with: who wrote that comment, or, when you did, who wrote before you; you, when nobody else has. */
+  with: WorkItemPerson;
+  /** The comment that says so, its words on one line. */
+  comment: { id: number; author: WorkItemPerson; text: string; created: string };
+  /** The item's page in Azure DevOps. */
+  url: string;
+};
+
+/** The ones written in last first. */
+export type Discussions = Kept<Discussion>;
 
 /** Whether a token has a right; `unknown` when Azure DevOps couldn't be asked. */
 export type RightState = "has" | "missing" | "unknown";

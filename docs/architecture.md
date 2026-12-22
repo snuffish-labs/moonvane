@@ -40,7 +40,7 @@ flowchart LR
 | Settings window | While open | Reads and changes settings through its own narrow bridge. |
 | Answer panel | While open | The menu-bar panel that answers cards and surfaces while the main window is hidden. |
 | Session host | From the first session start until quit | Runs all open Claude Code sessions over isolated per-session ports through the Agent SDK, with AG-UI DSL surfaces and `phase_done`. Each Claude Code CLI runs as a child process. |
-| Azure DevOps sync | While signed in | Lists the pull requests that concern you and your open work items, each every 5 minutes. Reads only. |
+| Azure DevOps sync | While signed in | Lists the pull requests that concern you, your open work items and your discussions, each every 5 minutes. Reads only. |
 | Read-only host | One query, with a time limit | Claude reads a pull request, answers a question about one, or writes a handoff, with Read, Grep and Glob only. |
 
 Every child is an Electron `utilityProcess` on the app's own Node, so a launch from the Dock needs no Node on `PATH`,
@@ -505,6 +505,11 @@ the last items and says why beside them, and so does one organization that fails
 with the time it was read, and without network goes on showing it. The copy names whose it is: Sign out deletes it, and
 so does signing in as someone else. A sign-in that has run out keeps it. When Azure DevOps sends `Retry-After`
 (`retry-after.ts`), no read starts on a timer before that time, for pull requests or work items.
+
+**Discussions.** `discussions.ts`, in the same process and on its own timer, reads the comments of the items that mention
+you (the last 30 days, as Azure DevOps keeps them) and of your own open items. One waits for you when someone mentioned
+you after you last wrote, and for others when you asked last. A discussion is read again when its item changed, and each
+time while it waits for you, so an edited or deleted mention stops waiting.
 
 **One work item.** Opening an item reads it straight from main (`item.ts`), as a pull request's threads are: its text,
 discussion, tasks, pull requests and attachments, of which all but the text fail alone. Main keeps each opened item until

@@ -69,6 +69,9 @@ sending to the page, which listens with `on`.
 | `work:get` | ask | `work.onChange(fn, onError)` | Your open work items in Azure DevOps, once. |
 | `work:changed` | push | `work.onChange(fn, onError)` | Them again after each read, or why it failed. |
 | `work:read` | ask | `work.readNow()` | Reads them now, unless a read is on its way. |
+| `discussions:get` | ask | `discussions.onChange(fn, onError)` | The discussions on work items that concern you, once. |
+| `discussions:changed` | push | `discussions.onChange(fn, onError)` | Them again after each read, or why it failed. |
+| `discussions:read` | ask | `discussions.readNow()` | Reads them now, unless a read is on its way. |
 | `item:known` | ask | `items.known(item)` | One work item as last read since sign-in, or null. |
 | `item:read` | ask | `items.read(item)` | One work item with its discussion, tasks, code and attachments, read now. |
 | `item:picture` | ask | `items.picture(organization, src)` | A picture in an item's text as a data URL. Refused for anything but an attachment in that organization, so the sign-in goes nowhere else. |

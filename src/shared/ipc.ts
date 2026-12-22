@@ -5,6 +5,7 @@ import type {
   Definitions,
   DevOpsSignIn,
   DevOpsState,
+  Discussions,
   FixState,
   Inbox,
   InboxRepo,
@@ -442,6 +443,7 @@ export type MoonVaneBridge = {
   settings: SettingsBridge;
   pulls: PullsBridge;
   work: WorkBridge;
+  discussions: DiscussionsBridge;
   items: ItemsBridge;
   feedback: FeedbackBridge;
 };
@@ -450,6 +452,14 @@ export type MoonVaneBridge = {
 export type WorkBridge = {
   /** Calls `fn` with them now and after each read, `onError` if main can't be asked; returns an unsubscribe. */
   onChange(fn: (work: Work) => void, onError: (err: Error) => void): () => void;
+  /** Reads them now, unless a read is on its way; `onChange` gives the answer. */
+  readNow(): Promise<void>;
+};
+
+/** The discussions that concern you for the main window (plan DO8); main answers only MoonVane's page. */
+export type DiscussionsBridge = {
+  /** Calls `fn` with them now and after each read, `onError` if main can't be asked; returns an unsubscribe. */
+  onChange(fn: (discussions: Discussions) => void, onError: (err: Error) => void): () => void;
   /** Reads them now, unless a read is on its way; `onChange` gives the answer. */
   readNow(): Promise<void>;
 };
