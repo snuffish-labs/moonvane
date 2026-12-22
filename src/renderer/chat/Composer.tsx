@@ -14,6 +14,7 @@ import {
   type DragEvent,
   type KeyboardEvent as KeyEvent,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
 } from "react";
@@ -23,6 +24,7 @@ import { ranked } from "../fuzzy.js";
 import { isMac, modKey } from "../keys.js";
 import { insideOpenFence } from "./fences.js";
 import { type Attachment, dataUrl, imageFiles } from "./images.js";
+import { slideOut } from "./motion.js";
 import { PastedImage } from "./PastedImage.js";
 
 const MENU_MAX = 8;
@@ -131,10 +133,14 @@ function Hint({ shell, imageless }: { shell: boolean; imageless: boolean }) {
   );
 }
 
+/** There while a message waits, so the first one slides out of the box. */
 function Queued(props: { messages: ComposerProps["queued"]; onSendNow: (id: string) => void }) {
-  if (props.messages.length === 0) return null;
+  const ref = useRef<HTMLUListElement>(null);
+  useLayoutEffect(() => {
+    if (ref.current) slideOut(ref.current);
+  }, []);
   return (
-    <ul className="kd-queued" aria-label="Queued messages">
+    <ul ref={ref} className="kd-queued" aria-label="Queued messages">
       {props.messages.map((q) => (
         <li key={q.id}>
           <span className="kd-queued-text">
@@ -259,7 +265,7 @@ export function Composer(props: ComposerProps) {
           {error}
         </p>
       ))}
-      <Queued messages={props.queued} onSendNow={props.onSendNow} />
+      {props.queued.length > 0 && <Queued messages={props.queued} onSendNow={props.onSendNow} />}
       <div
         ref={setFrame}
         className="kd-composer-frame"

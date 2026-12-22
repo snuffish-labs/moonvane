@@ -455,9 +455,21 @@ A card for an `AskUserQuestion` in Needs you and the menu-bar panel. In the chat
   dropped and the scene stays, an unknown scene word gives no picture. Nothing is shown as an error, since the picture
   is decorative.
 
+### What moves
+
+Something moves in the chat only when Claude or you did something, once, and never while a card waits on you. What a chat already holds when it opens just stands there. New text and steps are there at once and never wait for a move to end. Coming in eases out, going away eases in; transform, opacity and clip only. With reduced motion nothing moves.
+
+| What happens | What moves | How long |
+| --- | --- | --- |
+| Claude takes a step | Its row in the receipt, and a new group, fades in 6px up | `--motion-step` (250ms) |
+| A count or a result in the receipt changes | The new words fade in 4px up in place of the old | `--motion-state` (200ms) |
+| Something comes to wait on you, or a phase is done | The band slides out of the message box, then stands still. The next card takes its place without a move | `--motion-band` (320ms) |
+| You answer the last one | The button presses in, and the band slides back into the message box | `--motion-step` (250ms) |
+| You send while Claude works | The queued message slides out of the message box | `--motion-band` (320ms) |
+
 ### What waits on you
 
-- A band across both sides of the chat, between the log and the message box, so it is in view wherever the log is scrolled: an approval, a question, folder trust, or hand off or compact. `--waiting-surface` with a 2px `--waiting` rule on top, inset as the message box. Nothing in it moves.
+- A band across both sides of the chat, between the log and the message box, so it is in view wherever the log is scrolled: an approval, a question, folder trust, or hand off or compact. `--waiting-surface` with a 2px `--waiting` rule on top, inset as the message box. It slides out of the message box and back ([What moves](#what-moves)); nothing in it moves.
 - One at a time, oldest first. Its head: a 14px waiting ring, "Claude is waiting for you" (or "Claude has a question") in `--text-sm` weight 600, and at the right in mono `--text-xs` `--fg-2` how long it has waited, or the question's header (`Old receipts · 2 of 3`), then "2 more waiting".
 - Under it the question in `--text-lg` weight 600, the command or folder in a mono `--text-sm` box on `--surface-raised`, the note, then the answers: right-aligned with the primary last, a quiet one (Review this turn) or Remember at the left. Deny… swaps them for a note field, Back and Deny (`↵`).
 - A question's options and its Other field are on `--surface-raised`, two side by side, or one to a row in a chat 540px wide or less. The picked one's edge is `--primary`, two rules wide. They have no number chips: 1 to 9 pick in Needs you only.

@@ -1179,6 +1179,63 @@ describe("what waits on you, over the message box (CT7)", () => {
   );
 });
 
+describe("what moves in the chat (CT11)", () => {
+  const approval: Card = { id: "c", kind: "approval", tool: "Bash", detail: "npm run build", rule: null };
+
+  /** The chat with Claude at work or waiting on a card, how often something was set moving, and what still moves. */
+  async function chat(waits: boolean, reducedMotion: "reduce" | "no-preference") {
+    const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, reducedMotion });
+    const data: BridgeData = {
+      past,
+      sessions: [
+        { id: "1", title: "Cart total rounding", cwd: "/Users/me/work/shop-web", state: "running", startedAt: now },
+      ],
+      waiting: waits ? [{ sessionId: "1", since: now - 5 * 60_000, card: approval }] : [],
+      inbox: { state: "signed-out" },
+      diffs: [],
+      said: { "1": [{ ...cartHello(now, true), cards: waits ? [approval] : [] }] },
+    };
+    await page.addInitScript(`
+      window.chatMoves = 0;
+      const animate = Element.prototype.animate;
+      Element.prototype.animate = function (...how) {
+        window.chatMoves++;
+        return animate.apply(this, how);
+      };`);
+    await page.addInitScript(installBridge, data);
+    await page.goto(url);
+    await page
+      .getByRole("button", { name: /Cart total rounding/ })
+      .first()
+      .click();
+    await page
+      .locator(waits ? ".kd-band" : ".kd-receipt-row")
+      .first()
+      .waitFor();
+    return {
+      page,
+      moves: () => page.evaluate<number>("window.chatMoves"),
+      moving: () =>
+        page
+          .locator(".kd-column")
+          .evaluate((column) => column.getAnimations({ subtree: true }).map((a) => a.playState)),
+    };
+  }
+
+  it("is nothing for what was there when the chat opened, nor while a card waits, the spinner included", async () => {
+    const { page, moves, moving } = await chat(true, "no-preference");
+    await expect.poll(moving).toEqual([]);
+    expect(await moves()).toBe(0);
+    await page.close();
+  }, 60_000);
+
+  it("is nothing at all with reduced motion", async () => {
+    const { page, moves, moving } = await chat(false, "reduce");
+    expect([await moves(), await moving()]).toEqual([0, []]);
+    await page.close();
+  }, 60_000);
+});
+
 describe("a session that is starting", () => {
   // Connected, but Claude Code hasn't said it runs on the subscription yet: the view shows its starting state.
   const data: BridgeData = {

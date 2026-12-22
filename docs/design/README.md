@@ -92,7 +92,7 @@ Each item is a view, its canvas board, then what it must do. Canvas board names 
 
 ## Cross-cutting rules
 
-- **Motion:** see *The Crescent Vane and its spinners* and *Motion spec*. Moonlit orbit (`orbit`) is the working spinner by default, and Settings can pick Turn, Twinkle, Arc or still; at 16px and below the Crescent Vane uses its fuller 16-grid cut; Breathe once at launch; Ripple once when a card arrives. Waiting never animates. The Dock icon never animates. Reduced motion shows the still Crescent Vane. Transform and opacity only. Enter ease-out, exit ease-in.
+- **Motion:** see *The Crescent Vane and its spinners* and *Motion spec*. Moonlit orbit (`orbit`) is the working spinner by default, and Settings can pick Turn, Twinkle, Arc or still; at 16px and below the Crescent Vane uses its fuller 16-grid cut; Breathe once at launch; Ripple once when a card arrives. The chat's own moves are in [DESIGN.md](../../DESIGN.md#what-moves). Waiting never animates. The Dock icon never animates. Reduced motion shows the still Crescent Vane. Transform and opacity only. Enter ease-out, exit ease-in.
 
 - **Keyboard:** every action has a key and every button shows its key as a `<Kbd>` chip. Single letters work only where they are shown and never while typing; Esc leaves a text field, and the status bar says which mode the keys are in (page J). The full map is on *Motion spec and keyboard map* and the shortcuts sheet; rebinding lives in Settings › Keyboard.
 
