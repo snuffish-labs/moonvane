@@ -21,6 +21,7 @@ import {
   type ReactNode,
   useContext,
   useEffect,
+  useId,
   useState,
 } from "react";
 import { Button } from "../../ui/components/Button.js";
@@ -33,6 +34,7 @@ import { FramePins, pinHandlers } from "./FramePins.js";
 import { Icon } from "./Icon.js";
 import { Prose } from "./Prose.js";
 import { asksQuestions, QuestionList } from "./Questions.js";
+import { Level, Score } from "./Score.js";
 import { SectionWorker } from "./SectionWorker.js";
 import { SurfaceLink } from "./SurfaceLink.js";
 import { SourceReviewContext } from "./source-review-context.js";
@@ -752,6 +754,7 @@ function RecommendNode({ node, ctx }: { node: DslNode; ctx: RenderCtx }) {
   const confidence = strOf(node.props.confidence) ?? "medium";
   const why = strOf(node.props.why) ?? strOf(node.args[1]) ?? "";
   const cost = strOf(node.props.cost);
+  const title = ctx.summary.choices.find((c) => c.id === choice)?.title ?? choice;
 
   return (
     <aside
@@ -760,23 +763,30 @@ function RecommendNode({ node, ctx }: { node: DslNode; ctx: RenderCtx }) {
       aria-label="Recommendation"
       {...nodeAttrs(node, ctx)}
     >
-      <div className="kd-surf-recommend-head">
-        <strong>Recommended: {choice}</strong>
-        <span
-          className="kd-surf-badge"
-          data-tone={confidence === "low" ? "warn" : confidence === "high" ? "ok" : "accent"}
-        >
-          {confidence} confidence
-        </span>
-        <span className="kd-surf-spacer" />
+      <Icon name="sparkles" />
+      <div className="kd-surf-recommend-main">
+        <div className="kd-surf-recommend-copy">
+          <div className="kd-surf-recommend-head">
+            <strong>Claude recommends {title}</strong>
+            <Level level={confidence}>{`${confidence} confidence`}</Level>
+          </div>
+          {why && (
+            <p>
+              <Prose text={why} />
+            </p>
+          )}
+          {cost && (
+            <p>
+              <b>Cost</b> <Prose text={cost} />
+            </p>
+          )}
+        </div>
         {!ctx.readOnly && (
           <Button variant="secondary" kbd="↵" onClick={ctx.onAcceptRecommended}>
-            Accept recommended
+            Accept
           </Button>
         )}
       </div>
-      {why && <p className="kd-surf-recommend-copy">{why}</p>}
-      {cost && <p className="kd-surf-recommend-cost">Cost: {cost}</p>}
     </aside>
   );
 }
@@ -793,21 +803,25 @@ function MixPartBar({
   if (parts.length === 0 || choices.length < 2) return null;
   return (
     <section className="kd-surf-mix-bar" aria-label="Mix and match parts">
-      <span className="kd-surf-mix-label">Mix parts:</span>
+      <span className="kd-surf-mix-label">Mix parts</span>
       {parts.map((part) => (
         <label key={part} className="kd-surf-mix-pick">
           <span>{part}</span>
-          <select
-            aria-label={`Option for ${part}`}
-            value={ctx.state.draft.mix[part] ?? ctx.state.draft.picks[0] ?? choices[0]?.id ?? ""}
-            onChange={(e) => ctx.state.setMixPart(part, e.target.value)}
-          >
-            {choices.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.title}
-              </option>
-            ))}
-          </select>
+          <span className="kd-surf-field-box" data-icon="end">
+            <select
+              className="kd-surf-select"
+              aria-label={`Option for ${part}`}
+              value={ctx.state.draft.mix[part] ?? ctx.state.draft.picks[0] ?? choices[0]?.id ?? ""}
+              onChange={(e) => ctx.state.setMixPart(part, e.target.value)}
+            >
+              {choices.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.title}
+                </option>
+              ))}
+            </select>
+            <Icon name="chevron-down" />
+          </span>
         </label>
       ))}
       <Button variant="quiet" onClick={ctx.state.toggleCombined}>
@@ -822,6 +836,8 @@ function OptionsNode({ node, ctx }: { node: DslNode; ctx: RenderCtx }) {
   const multi = boolOf(node.props.multi);
   const mixable = boolOf(node.props.mixable);
   const optionNodes = node.children.filter((c) => c.kind === "option");
+  // Not the surface's id: two drawings of one surface would share a radio group, and one's pick would clear the other's.
+  const group = useId();
 
   const baseId = ctx.state.draft.picks[0] ?? ctx.summary.recommended ?? optionNodes[0]?.id;
   const combined =
@@ -830,17 +846,26 @@ function OptionsNode({ node, ctx }: { node: DslNode; ctx: RenderCtx }) {
       : null;
 
   const optionItems = optionNodes.map((opt, idx) => (
-    <OptionCard key={opt.id ?? `${opt.kind}-${idx}`} node={opt} index={idx} multi={multi} ctx={ctx} />
+    <OptionCard
+      key={opt.id ?? `${opt.kind}-${idx}`}
+      node={opt}
+      index={idx}
+      group={multi ? undefined : group}
+      ctx={ctx}
+    />
   ));
 
   return (
     <div className="kd-surf-options-wrap" {...nodeAttrs(node, ctx)}>
       {mixable && <MixPartBar parts={ctx.summary.parts} choices={ctx.summary.choices} ctx={ctx} />}
       {combined ? (
-        <section className="kd-surf-combined" aria-label="Combined preview">
+        // An option like the ones it is made of, and picked, so what is in it is drawn as in those.
+        <section className="kd-surf-option kd-surf-combined" data-picked="true" aria-label="Combined preview">
           <div className="kd-surf-combined-head">
             <span>Combined preview</span>
-            <span className="kd-surf-mono">base: {baseId}</span>
+            <span className="kd-surf-combined-base">
+              on {ctx.summary.choices.find((c) => c.id === baseId)?.title ?? baseId}
+            </span>
           </div>
           {renderChildren(combined.children, ctx)}
         </section>
@@ -857,48 +882,66 @@ function OptionsNode({ node, ctx }: { node: DslNode; ctx: RenderCtx }) {
   );
 }
 
-function OptionCard({ node, index, multi, ctx }: { node: DslNode; index: number; multi: boolean; ctx: RenderCtx }) {
+type OptionCardProps = {
+  node: DslNode;
+  index: number;
+  /** The radio group's name; none when several can be picked. */
+  group: string | undefined;
+  ctx: RenderCtx;
+};
+
+function OptionCard({ node, index, group, ctx }: OptionCardProps) {
   const optId = node.id ?? strOf(node.args[0]) ?? String(index + 1);
   const title = strOf(node.props.title) ?? optId;
   const recommended = boolOf(node.props.recommended);
   const picked = ctx.state.draft.picks.includes(optId);
   const pros = listStringsOf(node.props.pros);
   const cons = listStringsOf(node.props.cons);
-  const groupName = `kd-surf-opt-${ctx.summary.id}`;
 
   return (
     <section className="kd-surf-option" data-picked={picked ? "true" : undefined} {...nodeAttrs(node, ctx)}>
       <div className="kd-surf-option-head">
         <label className="kd-surf-option-pick">
           <input
-            type={multi ? "checkbox" : "radio"}
-            name={multi ? undefined : groupName}
+            type={group ? "radio" : "checkbox"}
+            name={group}
             checked={picked}
-            onChange={() => ctx.state.togglePick(optId, multi)}
+            onChange={() => ctx.state.togglePick(optId, !group)}
           />
-          <span className="kd-surf-option-title">{title}</span>
-          {recommended && (
-            <span className="kd-surf-badge" data-tone="accent">
-              Recommended
-            </span>
-          )}
+          <span className="kd-surf-option-name">
+            <span className="kd-surf-option-title">{title}</span>
+            {recommended && (
+              <Badge tone="accent">
+                <Icon name="sparkles" />
+                Recommended
+              </Badge>
+            )}
+          </span>
           {index < 9 && <Kbd keys={String(index + 1)} />}
         </label>
         <CommentPin nodeId={node.id} ctx={ctx} />
       </div>
       {(pros.length > 0 || cons.length > 0) && (
-        <div className="kd-surf-pros-cons">
+        <ul className="kd-surf-pros-cons">
           {pros.map((p) => (
-            <span key={`p-${p}`} className="kd-surf-badge" data-tone="ok">
-              + {p}
-            </span>
+            <li key={`p-${p}`} data-side="pro">
+              <Icon name="plus" />
+              <span>
+                <span className="kd-sr-only">Pro: </span>
+                <Prose text={p} />
+              </span>
+            </li>
           ))}
           {cons.map((c) => (
-            <span key={`c-${c}`} className="kd-surf-badge" data-tone="warn">
-              − {c}
-            </span>
+            <li key={`c-${c}`} data-side="con">
+              <Icon name="minus" />
+              <span>
+                <span className="kd-sr-only">Con: </span>
+                <Prose text={c} />
+              </span>
+            </li>
           ))}
-        </div>
+        </ul>
       )}
       <div className="kd-surf-option-body">{renderChildren(node.children, ctx)}</div>
     </section>
@@ -921,43 +964,36 @@ function MatrixNode({ node, ctx }: { node: DslNode; ctx: RenderCtx }) {
   if (criteria.length === 0 || choices.length === 0) return null;
 
   return (
-    <div className="kd-surf-matrix-wrap" {...nodeAttrs(node, ctx)}>
+    <div className="kd-surf-matrix-wrap" data-many={criteria.length > 3 || undefined} {...nodeAttrs(node, ctx)}>
       <table className="kd-surf-matrix" aria-label="Scoring matrix">
         <thead>
           <tr>
-            <th>Option</th>
+            <th scope="col">Option</th>
             {criteria.map((c) => (
-              <th key={c}>{c}</th>
+              <th key={c} scope="col">
+                {c}
+              </th>
             ))}
           </tr>
         </thead>
         <tbody>
           {choices.map((choice) => (
             <tr key={choice.id}>
-              <th>{choice.title}</th>
+              <th scope="row">{choice.title}</th>
               {criteria.map((criterion, index) => {
                 const start = seededScore(seeded, choice.id, index, scale);
                 // The draft belongs to the current revision, so Previous and History show only what Claude sent.
                 const own = ctx.readOnly ? undefined : ctx.state.draft.scores[choice.id]?.[criterion];
                 return (
-                  <td key={criterion}>
-                    <select
-                      className="kd-surf-select"
-                      aria-label={`Score ${choice.title} on ${criterion}`}
-                      value={own ?? start}
+                  <td key={criterion} data-label={criterion}>
+                    <Score
+                      label={`Score ${choice.title} on ${criterion}`}
+                      start={start}
+                      own={own}
+                      scale={scale}
                       disabled={ctx.readOnly}
-                      onChange={(e) => {
-                        const score = Number(e.target.value);
-                        ctx.state.setScore(choice.id, criterion, score === start ? null : score);
-                      }}
-                    >
-                      <option value={0}>—</option>
-                      {Array.from({ length: scale }, (_, i) => i + 1).map((n) => (
-                        <option key={n} value={n}>
-                          {n}/{scale}
-                        </option>
-                      ))}
-                    </select>
+                      onScore={(score) => ctx.state.setScore(choice.id, criterion, score)}
+                    />
                   </td>
                 );
               })}
@@ -977,9 +1013,10 @@ function ApprovalNode({ node, ctx }: { node: DslNode; ctx: RenderCtx }) {
   return (
     <section className="kd-surf-approval" data-risk={risk} aria-label={`Approve ${tool}`} {...nodeAttrs(node, ctx)}>
       <header className="kd-surf-approval-head">
-        <strong>Approve {tool}</strong>
-        <span className="kd-surf-badge" data-tone={tone}>
-          {risk} risk
+        <Icon name={risk === "high" ? "shield-alert" : "shield"} />
+        <span className="kd-surf-approval-title">
+          <strong>Approve {tool}?</strong>
+          <Level level={risk} tone={tone}>{`${risk} risk`}</Level>
         </span>
       </header>
       <div className="kd-surf-approval-body">{renderChildren(node.children, ctx)}</div>

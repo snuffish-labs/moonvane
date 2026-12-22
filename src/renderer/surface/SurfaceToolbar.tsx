@@ -263,6 +263,7 @@ export function SurfaceFooter({ summary, state, onAcceptRecommended, onSend }: F
   // A note can be all that is left to send, once the comments it came with have been.
   const showFooter = summary.wait || summary.choices.length > 0 || commentCount > 0 || state.draft.note !== "";
   if (!showFooter) return null;
+  const recommended = summary.choices.find((c) => c.id === summary.recommended)?.title ?? summary.recommended;
 
   return (
     <footer className="kd-surf-footer">
@@ -270,13 +271,13 @@ export function SurfaceFooter({ summary, state, onAcceptRecommended, onSend }: F
         type="text"
         className="kd-surf-input kd-surf-note-input"
         aria-label="Note to Claude"
-        placeholder="Add an optional note…"
+        placeholder="Add a note for Claude"
         value={state.draft.note}
         onChange={(e) => state.setNote(e.target.value)}
       />
-      {summary.recommended && (
-        <Button variant="secondary" kbd="↵" onClick={onAcceptRecommended}>
-          Accept {summary.recommended}
+      {recommended && (
+        <Button variant="secondary" kbd="↵" title={`Accept ${recommended}`} onClick={onAcceptRecommended}>
+          <span className="kd-surf-accept">Accept {recommended}</span>
         </Button>
       )}
       <Button variant="primary" kbd="⌘↵" onClick={onSend}>
