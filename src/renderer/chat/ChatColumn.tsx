@@ -70,7 +70,7 @@ export function ChatColumn(
   }, [onOpenFile, resolvedSession]);
 
   return (
-    <div ref={columnRef} className="kd-column">
+    <div ref={columnRef} className="kd-column" data-waiting={oldest ? "" : undefined}>
       {handoff && (
         <HandoffBanner
           link={handoff}

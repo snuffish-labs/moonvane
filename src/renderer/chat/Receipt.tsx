@@ -3,6 +3,7 @@ import { Spark } from "../../ui/components/Spark.js";
 import { StatusRing } from "../../ui/components/StatusRing.js";
 import { AskedRows } from "./AskedRows.js";
 import { FileRefButton, LinkErrors, ReplyMarkdown } from "./Markdown.js";
+import { useArrival } from "./motion.js";
 import type { Lines, Outcome } from "./outcome.js";
 import type { ToolCall, ToolStatus } from "./turn.js";
 import { type Group, type Row, type Step, stepDetail, stepVerb } from "./turn-steps.js";
@@ -16,6 +17,16 @@ export function Mark({ status }: { status: ToolStatus }) {
   return (
     <span className="kd-receipt-mark" data-status={status} aria-hidden="true">
       {status === "error" ? "✗" : "✓"}
+    </span>
+  );
+}
+
+/** Words that take the place of others as the turn goes on; keyed by what they say. */
+function Word({ status, children }: { status?: ToolStatus; children: string }) {
+  const ref = useArrival<HTMLSpanElement>("word");
+  return (
+    <span ref={ref} data-status={status}>
+      {children}
     </span>
   );
 }
@@ -39,14 +50,21 @@ function Result({ status, word, lines, failed }: Outcome & { failed: number }) {
     <>
       {failed > 0 && status !== "error" && <span data-status="error">{failed} failed</span>}
       {lines && <LineCounts lines={lines} />}
-      {shown ? <span data-status={status}>{shown}</span> : <span className="kd-sr-only">{STATUS_WORD[status]}</span>}
+      {shown ? (
+        <Word key={shown} status={status}>
+          {shown}
+        </Word>
+      ) : (
+        <span className="kd-sr-only">{STATUS_WORD[status]}</span>
+      )}
     </>
   );
 }
 
 export function GroupRow({ row, marked }: { row: Row; marked: boolean }) {
+  const ref = useArrival<HTMLLIElement>("step");
   return (
-    <li className="kd-receipt-row">
+    <li ref={ref} className="kd-receipt-row">
       {marked && <Mark status={row.status} />}
       <span className="kd-receipt-label" title={row.label}>
         {row.path ? <FileRefButton path={row.path}>{row.label}</FileRefButton> : row.label}
@@ -64,38 +82,45 @@ export function More({ n, onOpen }: { n: number; onOpen: () => void }) {
   );
 }
 
-/** What the turn did, on top of Claude's answer: what it changed, ran, asked and read. */
-export function Receipt({ groups, onMore }: { groups: Group[]; onMore: () => void }) {
+function GroupBox({ group: g, onMore }: { group: Group; onMore: () => void }) {
+  const ref = useArrival<HTMLElement>("step");
   return (
-    <div className="kd-receipt">
+    <section ref={ref} className="kd-receipt-group" data-kind={g.kind}>
+      <h4 className="kd-receipt-head">
+        <Word key={g.head}>{g.head}</Word>
+        {g.aside && <span className="kd-receipt-aside">{g.aside}</span>}
+        {g.lines && (
+          <span className="kd-receipt-aside">
+            <LineCounts lines={g.lines} />
+          </span>
+        )}
+      </h4>
+      <LinkErrors>
+        {g.names && <p className="kd-receipt-names">{g.names}</p>}
+        {g.kind === "asked" ? (
+          <AskedRows rows={g.rows} onMore={onMore} />
+        ) : (
+          g.rows.length > 0 && (
+            <ul>
+              {g.rows.map((row) => (
+                <GroupRow key={row.key} row={row} marked={g.kind !== "changed" || row.status !== "done"} />
+              ))}
+            </ul>
+          )
+        )}
+      </LinkErrors>
+      {g.more > 0 && <More n={g.more} onOpen={onMore} />}
+    </section>
+  );
+}
+
+/** What the turn did, on top of Claude's answer: what it changed, ran, asked and read. */
+export function Receipt({ groups, live, onMore }: { groups: Group[]; live: boolean; onMore: () => void }) {
+  return (
+    <div className="kd-receipt" data-live={live || undefined}>
       <div className="kd-receipt-groups">
         {groups.map((g) => (
-          <section key={g.kind} className="kd-receipt-group" data-kind={g.kind}>
-            <h4 className="kd-receipt-head">
-              {g.head}
-              {g.aside && <span className="kd-receipt-aside">{g.aside}</span>}
-              {g.lines && (
-                <span className="kd-receipt-aside">
-                  <LineCounts lines={g.lines} />
-                </span>
-              )}
-            </h4>
-            <LinkErrors>
-              {g.names && <p className="kd-receipt-names">{g.names}</p>}
-              {g.kind === "asked" ? (
-                <AskedRows rows={g.rows} onMore={onMore} />
-              ) : (
-                g.rows.length > 0 && (
-                  <ul>
-                    {g.rows.map((row) => (
-                      <GroupRow key={row.key} row={row} marked={g.kind !== "changed" || row.status !== "done"} />
-                    ))}
-                  </ul>
-                )
-              )}
-            </LinkErrors>
-            {g.more > 0 && <More n={g.more} onOpen={onMore} />}
-          </section>
+          <GroupBox key={g.kind} group={g} onMore={onMore} />
         ))}
       </div>
     </div>

@@ -6,6 +6,7 @@ import { StatusRing } from "../../ui/components/StatusRing.js";
 import { modKey } from "../keys.js";
 import { AgentsContext, agentMenu, agentTitle, lastTool, type SessionAgents, useNow } from "./agents.js";
 import { openingResult } from "./markdown-profiles.js";
+import { useArrival } from "./motion.js";
 import { GroupRow, Mark, More } from "./Receipt.js";
 import { elapsed, type ToolStatus } from "./turn.js";
 import { atMostSix, type Row } from "./turn-steps.js";
@@ -34,8 +35,9 @@ function AgentRow({ row, agent, agents }: { row: Row; agent: SubagentInfo; agent
   const status = STATUS[agent.status];
   const said = asking ? "Waiting for you" : saidBy(agent);
   const { stop } = agents;
+  const ref = useArrival<HTMLLIElement>("step");
   return (
-    <li>
+    <li ref={ref}>
       <ContextMenu
         className="kd-asked"
         top={{ kind: "none", label: agentTitle(agent) }}
