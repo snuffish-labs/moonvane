@@ -28,7 +28,7 @@ import { Kbd } from "../../ui/components/Kbd.js";
 import { Badge } from "./Badge.js";
 import { ChartNode } from "./ChartNode.js";
 import { DiagramNode } from "./DiagramNode.js";
-import { ShikiCodeNode, SparklineNode, TableNode } from "./data-primitives.js";
+import { CodeNode, SparklineNode, TableNode } from "./data-primitives.js";
 import { FramePins, pinHandlers } from "./FramePins.js";
 import { Icon } from "./Icon.js";
 import { Prose } from "./Prose.js";
@@ -989,7 +989,7 @@ function ApprovalNode({ node, ctx }: { node: DslNode; ctx: RenderCtx }) {
 
 function CodeOrDiffNode({ node, ctx }: { node: DslNode; ctx: RenderCtx }) {
   return (
-    <ShikiCodeNode
+    <CodeNode
       node={node}
       ctx={ctx}
       scope={scopeOf(ctx)}

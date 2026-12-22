@@ -1088,7 +1088,7 @@ look.
 - ✓ **TL4.** Give surface tables columns that fit their data
   ([#1099](https://github.com/snuffish-labs/moonvane/issues/1099)).
 
-- **TL5.** Redraw code, diffs and folder trees in surfaces
+- ✓ **TL5.** Redraw code, diffs and folder trees in surfaces
   ([#1100](https://github.com/snuffish-labs/moonvane/issues/1100)).
 
 - ✓ **TL6.** Redraw controls and progress in surfaces
