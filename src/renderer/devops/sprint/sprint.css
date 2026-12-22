@@ -13,8 +13,8 @@
   gap: var(--space-3);
   min-height: var(--control-md);
 }
-.kd-sprint-head > .kd-segmented {
-  margin-left: auto;
+.kd-sprint-head > .kd-sprint-nav {
+  margin-right: auto;
 }
 .kd-sprint-nav {
   display: flex;
@@ -203,6 +203,15 @@
   padding: var(--space-2);
   color: var(--fg-2);
   font-size: var(--text-sm);
+}
+/* Two titles in one menu: the rule between its groups is enough. */
+.kd-sprint-look-menu .kd-ctx-title {
+  margin: 0;
+  border: 0;
+}
+.kd-sprint-look-menu > .kd-sprint-menu-note {
+  padding-inline: var(--space-3);
+  font-size: var(--text-xs);
 }
 .kd-ctx-item:has(> span > .kd-sprint-about) {
   height: auto;

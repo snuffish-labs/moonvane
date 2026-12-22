@@ -37,6 +37,9 @@ const FIELDS = [
 /** What makes an item of a coming sprint ready: long texts, so they are only asked for there. */
 const DESCRIBED = ["Microsoft.VSTS.Common.AcceptanceCriteria", "Microsoft.VSTS.TCM.ReproSteps"];
 
+/** What is asked for an item above the sprint's. */
+const ABOVE = ["System.WorkItemType", "System.Title", "System.Parent"];
+
 const CATEGORIES: Record<string, SprintCategory> = {
   Proposed: "proposed",
   InProgress: "inProgress",
@@ -218,12 +221,12 @@ function workOf(item: Json, team: Team, me: string, states: Process["states"]): 
     url: `${orgUrl(team.organization)}/${at(team.projectId)}/_workitems/edit/${item.id}`,
     // Azure DevOps leaves out a field that is empty.
     described: DESCRIBED.some((f) => fields[f] !== undefined),
-    parent: typeof fields["System.Parent"] === "number" ? fields["System.Parent"] : null,
+    parent: parentOf(fields),
   };
 }
 
 /** Each task under the item it belongs to, however deep; one whose item isn't in the sprint is a row of its own. */
-function nest(work: Read[], tasks: Set<string>): SprintItem[] {
+function nest(work: Read[], tasks: Set<string>, epics: Map<number, string>): SprintItem[] {
   const byId = new Map(work.map((w) => [w.id, w]));
   const itemOf = (w: Read): Read => {
     const seen = new Set<number>();
@@ -241,11 +244,64 @@ function nest(work: Read[], tasks: Set<string>): SprintItem[] {
   for (const w of work) {
     const { parent: _, described: __, ...item } = w;
     const top = itemOf(w);
-    if (top === w) rows.set(w.id, { ...item, tasks: [] });
+    if (top === w) rows.set(w.id, { ...item, tasks: [], epic: epics.get(w.id) ?? null });
     else under.push([top, item]);
   }
   for (const [top, task] of under) rows.get(top.id)?.tasks.push(task);
   return [...rows.values()];
+}
+
+/** Work items by their ids, in an order of Azure DevOps' own. */
+async function batchOf(ids: unknown[], fields: string[], team: Team, auth: string, get: typeof fetch): Promise<Json[]> {
+  const url = `${orgUrl(team.organization)}/_apis/wit/workitemsbatch?${API}`;
+  const batches: Promise<unknown>[] = [];
+  for (let i = 0; i < ids.length; i += BATCH) {
+    batches.push(postJson(url, { ids: ids.slice(i, i + BATCH), fields, errorPolicy: "omit" }, auth, get));
+  }
+  // Azure DevOps sends null for an item you may not see; listOf drops it.
+  return (await Promise.all(batches)).flatMap((b) => listOf(isObject(b) ? b : {}, "value", "work items"));
+}
+
+type Above = Pick<Read, "id" | "type" | "title" | "parent">;
+
+const parentOf = (fields: Json) => (typeof fields["System.Parent"] === "number" ? fields["System.Parent"] : null);
+
+/** The title of the epic above each item: they are seldom in the sprint, so what is above it is read level by level. */
+async function epicsOf(work: Read[], team: Team, auth: string, get: typeof fetch): Promise<Map<number, string>> {
+  const known = new Map<number, Above | null>(work.map((w) => [w.id, w]));
+  let level: Above[] = work;
+  while (level.length > 0) {
+    const ids = [...new Set(level.flatMap((w) => w.parent ?? []))].filter((id) => !known.has(id));
+    // Asked for once, also when it doesn't come.
+    for (const id of ids) known.set(id, null);
+    level = (await batchOf(ids, ABOVE, team, auth, get)).map((item) => {
+      const fields = isObject(item.fields) ? item.fields : {};
+      const what = "a parent";
+      if (typeof item.id !== "number") throw new Error("Azure DevOps sent a parent without a number");
+      return {
+        id: item.id,
+        type: textOf(fields, "System.WorkItemType", what),
+        title: textOf(fields, "System.Title", what),
+        parent: parentOf(fields),
+      };
+    });
+    for (const a of level) known.set(a.id, a);
+  }
+  const epics = new Map<number, string>();
+  for (const w of work) {
+    const seen = new Set([w.id]);
+    let top: Above | null = null;
+    let next = w.parent;
+    while (next !== null && !seen.has(next) && top?.type !== "Epic") {
+      seen.add(next);
+      const above: Above | null = known.get(next) ?? null;
+      if (!above) break;
+      top = above;
+      next = above.parent;
+    }
+    if (top) epics.set(w.id, top.title);
+  }
+  return epics;
 }
 
 async function itemsOf(sprint: SprintName, team: Team, auth: string, get: typeof fetch): Promise<SprintItem[]> {
@@ -264,19 +320,12 @@ async function itemsOf(sprint: SprintName, team: Team, auth: string, get: typeof
   const fields = coming ? [...FIELDS, ...DESCRIBED] : FIELDS;
   const asked = [...ids];
   const order = new Map(asked.map((id, i) => [id, i]));
-  const batches: Promise<unknown>[] = [];
-  for (let i = 0; i < asked.length; i += BATCH) {
-    const body = { ids: asked.slice(i, i + BATCH), fields, errorPolicy: "omit" };
-    batches.push(postJson(`${base}/_apis/wit/workitemsbatch?${API}`, body, auth, get));
-  }
-  const work = (await Promise.all(batches))
-    // Azure DevOps sends null for an item you may not see; listOf drops it.
-    .flatMap((b) => listOf(isObject(b) ? b : {}, "value", "work items"))
+  const work = (await batchOf(asked, fields, team, auth, get))
     .map((item) => workOf(item, team, me, process.states))
     .filter((w) => w !== null)
     // A batch comes in an order of its own.
     .sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0));
-  const items = nest(work, process.tasks);
+  const items = nest(work, process.tasks, await epicsOf(work, team, auth, get));
   if (!coming) return items;
   const described = new Set(work.filter((w) => w.described).map((w) => w.id));
   const missing = (i: SprintItem) => {

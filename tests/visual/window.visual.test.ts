@@ -127,8 +127,7 @@ const VIEWS: { name: string; keys: string[]; open: (page: Page) => Promise<void>
     },
   },
   { name: "palette", keys: ["Meta+k"], open: (p) => p.getByRole("dialog").waitFor() },
-  // Home puts focus in its message box, where ? is typed: Esc leaves the box first (decision 0016).
-  { name: "shortcuts", keys: ["Escape", "?"], open: (p) => p.getByRole("dialog").waitFor() },
+  { name: "shortcuts", keys: ["?"], open: (p) => p.getByRole("dialog").waitFor() },
   {
     name: "leader",
     keys: ["Escape", " "],
@@ -198,10 +197,12 @@ const sprint: Exclude<SprintRead, { refused: string }> = {
     items: [
       {
         ...sprintWork(9055, "Alert on-call when the retry queue stands still", "inProgress", 6, "Anna Lind"),
+        epic: null,
         tasks: [],
       },
       {
         ...sprintWork(9031, "Saved cards for returning customers", "inProgress", 0, "Sam Nord"),
+        epic: null,
         tasks: [
           sprintWork(9032, "Keep the card's last four digits", "finished", 1, "Sam Nord"),
           sprintWork(9033, "Ask before a card is saved", "inProgress", 0, "Anna Lind"),
@@ -209,7 +210,11 @@ const sprint: Exclude<SprintRead, { refused: string }> = {
           sprintWork(9035, "Say when a card has expired", "proposed", 2, null),
         ],
       },
-      { ...sprintWork(9001, "Upgrade to Node 22 in every pipeline", "finished", 2, "Anna Lind"), tasks: [] },
+      {
+        ...sprintWork(9001, "Upgrade to Node 22 in every pipeline", "finished", 2, "Anna Lind"),
+        epic: null,
+        tasks: [],
+      },
     ],
   },
 };
@@ -440,7 +445,13 @@ describe("a workspace laid out in panes", () => {
       await page.getByText("One answer before I write the retry job.").waitFor();
       const focusedIn = () =>
         page.evaluate(() => document.activeElement?.closest<HTMLElement>("[data-session]")?.dataset.session);
-      expect(await focusedIn()).toBe("3");
+      // Opening a session leaves its message box alone; a click in the box of a quiet pane shows that one and types.
+      expect(await focusedIn()).toBeUndefined();
+      await page.locator("[data-session='2'] textarea.kd-composer-box").click();
+      await page.locator(".kd-workspace-pane[data-focused][aria-label='payment-api pane']").waitFor();
+      expect(await focusedIn()).toBe("2");
+      await page.keyboard.press("Meta+1");
+      await page.locator(".kd-workspace-pane[data-focused][aria-label='webhooks pane']").waitFor();
       // Each view lies in its frame, under the tab strip, and only the shown session's takes keys.
       const fits = await page.evaluate(() =>
         [...document.querySelectorAll<HTMLElement>(".kd-workspace-pane")].map((frame) => {
@@ -462,7 +473,7 @@ describe("a workspace laid out in panes", () => {
       // A tab shows its session: its pane takes the outline and the keys.
       await page.getByRole("tab", { name: "payment-api" }).click();
       await page.locator(".kd-workspace-pane[data-focused][aria-label='payment-api pane']").waitFor();
-      expect(await focusedIn()).toBe("2");
+      expect(await focusedIn()).toBeUndefined();
       await page.addScriptTag({ content: axe.source });
       const results = (await page.evaluate("axe.run(document)")) as axe.AxeResults;
       const issues = results.violations
@@ -2190,7 +2201,7 @@ describe("an empty session (CT10)", () => {
       await page.addStyleTag({ content: `.kd-column { flex: none; width: ${width}px; height: ${height}px; }` });
       const box = page.getByRole("textbox", { name: "Message Claude" });
       if (has === "card") await page.getByRole("button", { name: /Trust and load/ }).waitFor();
-      else await expect.poll(() => box.evaluate((el) => el === el.ownerDocument.activeElement)).toBe(true);
+      else await box.focus();
       const column = page.locator(".kd-column");
       expect(await column.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(false);
       // Typing in a sky taller than its pane leaves it where the reader has scrolled it.
@@ -2921,10 +2932,10 @@ describe("a session that is starting", () => {
         view.locator(".kd-session-starting").evaluate((el) => getComputedStyle(el).backgroundColor),
       ]);
       expect(stripScrim).toBe(viewScrim);
-      // Once Claude Code is ready, the starting state lifts and focus goes to the message box it kept from the keys.
+      // Once Claude Code is ready, the starting state lifts, and focus stays out of the message box.
       await page.evaluate('say({ type: "auth", auth: "subscription" })');
       await card.waitFor({ state: "detached" });
-      await page.waitForFunction("document.activeElement?.matches(\"[data-session='1'] textarea\")");
+      expect(await page.evaluate("document.activeElement?.matches('main')")).toBe(true);
       expect(await strip.evaluate((el: HTMLElement) => el.inert)).toBe(false);
       expect(await hit()).toBe(true);
       await page.addScriptTag({ content: axe.source });

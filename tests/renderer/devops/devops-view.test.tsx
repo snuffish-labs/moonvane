@@ -64,7 +64,7 @@ const never = () => new Promise<never>(() => {});
 
 /** What the other tabs ask for; nothing answers. */
 const OTHERS = {
-  sprint: { onTeam: () => () => {}, read: never, teams: never, follow: never },
+  sprint: { onTeam: () => () => {}, read: never, teams: never, follow: never, onLooks: () => () => {}, look: never },
   search: { find: never, more: never },
   onSprint: () => {},
   onError: () => {},

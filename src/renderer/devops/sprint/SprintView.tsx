@@ -4,6 +4,7 @@
 import type { Sprint, SprintCategory, SprintItem, SprintWork } from "@moonvane/azure-devops/protocol";
 import { Radio, RadioGroup } from "@ui-sdk/react/radio";
 import { type KeyboardEvent, type ReactNode, useEffect, useRef } from "react";
+import type { SprintLook } from "../../../shared/settings.js";
 import { Button } from "../../../ui/components/Button.js";
 import { EmptyState } from "../../../ui/components/EmptyState.js";
 import { Chevron, type Column, GroupedList, ListFold, ListFolds, ListGroup, ListRow } from "../../list/ListGroup.js";
@@ -11,7 +12,8 @@ import { Avatar } from "../../pulls/Avatar.js";
 import type { Place } from "../place.js";
 import { StateRing } from "../StateRing.js";
 import { TypeIcon } from "../TypeIcon.js";
-import { daysStill, doneOf, isYours, outlookOf, peopleOf } from "./progress.js";
+import { arranged, daysStill, doneOf, isBare, isYours, type Outlook, outlookOf, peopleOf } from "./progress.js";
+import { ViewMenu } from "./ViewMenu.js";
 import "./sprint.css";
 
 const COLUMNS: readonly Column[] = [
@@ -166,12 +168,12 @@ function Pace({ label, done, all }: { label: string; done: number; all: number }
   );
 }
 
-function Items(props: At & { sprint: Sprint; items: SprintItem[]; mine: boolean; now: number }) {
-  const { sprint, items, mine, now, place, onPlace, onOpen } = props;
+function Items(props: At & { sprint: Sprint; items: SprintItem[]; outlook: Outlook; now: number }) {
+  const { sprint, items, outlook, now, place, onPlace, onOpen } = props;
   const { picked, open, doneShown } = place;
   const setPicked = (to: string) => onPlace(() => ({ picked: to }));
   const list = useRef<HTMLDivElement>(null);
-  const { lead, note, groups, folded: done } = outlookOf(sprint, items, mine, now);
+  const { lead, note, groups, folded: done, still } = outlook;
   // Show everyone's took itself away as it brought these rows.
   useEffect(() => {
     if (document.activeElement === document.body)
@@ -198,7 +200,7 @@ function Items(props: At & { sprint: Sprint; items: SprintItem[]; mine: boolean;
     if (item) toggle(item.id, asked === "open");
     else unfold();
   };
-  const row = (i: SprintItem, still: boolean) => (
+  const row = (i: SprintItem) => (
     <ListRow
       key={i.id}
       icon={
@@ -222,7 +224,7 @@ function Items(props: At & { sprint: Sprint; items: SprintItem[]; mine: boolean;
       picked={String(i.id) === shown}
       onFocus={() => setPicked(String(i.id))}
       columns={COLUMNS}
-      cells={cellsOf(i, still, now)}
+      cells={cellsOf(i, still.includes(i), now)}
       {...(i.tasks.length > 0
         ? {
             body: open.has(i.id) ? (
@@ -259,7 +261,7 @@ function Items(props: At & { sprint: Sprint; items: SprintItem[]; mine: boolean;
         <GroupedList columns={COLUMNS} mark={MARK} roomy>
           {groupsShown.map((g, at) => (
             <ListGroup key={g.title} title={g.title} count={g.items.length} heads={at === 0 ? COLUMNS : null}>
-              {g.items.map((i) => row(i, g.title === "Standing still"))}
+              {g.items.map((i) => row(i))}
             </ListGroup>
           ))}
           {!doneShown && done.length > 0 && (
@@ -279,36 +281,59 @@ function Items(props: At & { sprint: Sprint; items: SprintItem[]; mine: boolean;
   );
 }
 
+function Whose({ mine, onMine }: { mine: boolean; onMine: (mine: boolean) => void }) {
+  return (
+    <RadioGroup
+      className="kd-segmented"
+      aria-label="Whose items"
+      value={mine ? "mine" : "everyone"}
+      onValueChange={(v) => onMine(v === "mine")}
+    >
+      {[
+        ["everyone", "Everyone"],
+        ["mine", "Mine"],
+      ].map(([value, label]) => (
+        // biome-ignore lint/a11y/noLabelWithoutControl: ui-sdk's Radio renders the control this label names.
+        <label key={value} className="kd-segment">
+          <Radio value={value as string} className="kd-sr-only" />
+          {label}
+        </label>
+      ))}
+    </RadioGroup>
+  );
+}
+
 /** A sprint, or what its page says without one, under the row that goes to another. */
-export function SprintView(props: At & { nav: ReactNode; sprint: Sprint | null; now: number; children: ReactNode }) {
-  const { nav, sprint, now, children, ...at } = props;
-  const setMine = (to: boolean) => at.onPlace(() => ({ mine: to }));
+export function SprintView(
+  props: At & {
+    nav: ReactNode;
+    sprint: Sprint | null;
+    /** The team's name, and how its sprints show. */
+    team: string;
+    look: SprintLook;
+    onLook: (look: SprintLook) => void;
+    now: number;
+    children: ReactNode;
+  },
+) {
+  const { nav, sprint, team, look, onLook, now, children, ...at } = props;
+  const setMine = (to: boolean) => onLook({ ...look, mine: to });
   const all = sprint?.items ?? [];
-  const choice = sprint?.when === "current" && all.length > 0;
-  const mine = choice && at.place.mine;
+  const choice = sprint?.when === "current";
+  const mine = choice && look.mine;
   const items = mine ? all.filter(isYours) : all;
+  const whole = sprint && outlookOf(sprint, items, mine, now);
+  const outlook = whole && arranged(whole, look);
+  const hidden = items.length > 0 && outlook !== null && isBare(outlook);
   return (
     <div className="kd-work-page kd-sprint">
       <div className="kd-sprint-head">
         {nav}
-        {choice && (
-          <RadioGroup
-            className="kd-segmented"
-            aria-label="Whose items"
-            value={mine ? "mine" : "everyone"}
-            onValueChange={(v) => setMine(v === "mine")}
-          >
-            {[
-              ["everyone", "Everyone"],
-              ["mine", "Mine"],
-            ].map(([value, label]) => (
-              // biome-ignore lint/a11y/noLabelWithoutControl: ui-sdk's Radio renders the control this label names.
-              <label key={value} className="kd-segment">
-                <Radio value={value as string} className="kd-sr-only" />
-                {label}
-              </label>
-            ))}
-          </RadioGroup>
+        {whole && all.length > 0 && (
+          <>
+            {choice && <Whose mine={mine} onMine={setMine} />}
+            <ViewMenu look={look} onLook={onLook} team={team} outlook={whole} whose={choice} />
+          </>
         )}
       </div>
       {!sprint && children}
@@ -322,8 +347,15 @@ export function SprintView(props: At & { nav: ReactNode; sprint: Sprint | null; 
           </Button>
         </EmptyState>
       )}
-      {sprint && items.length > 0 && (
-        <Items key={sprint.id} sprint={sprint} items={items} mine={mine} now={now} {...at} />
+      {sprint && hidden && (
+        <EmptyState scene="calm" line={`The View menu hides every item${mine ? " of yours" : ""} in ${sprint.name}.`}>
+          <Button variant="secondary" onClick={() => onLook({ ...look, done: true, bugsOnly: false })}>
+            Show them all
+          </Button>
+        </EmptyState>
+      )}
+      {sprint && outlook && items.length > 0 && !hidden && (
+        <Items key={sprint.id} sprint={sprint} items={items} outlook={outlook} now={now} {...at} />
       )}
     </div>
   );

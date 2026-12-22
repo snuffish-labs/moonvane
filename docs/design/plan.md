@@ -1142,7 +1142,7 @@ Read only:
 - **DO5.** Keep a copy of my work for offline
   ([#1124](https://github.com/snuffish-labs/moonvane/issues/1124)).
 
-- **DO6.** Browse other sprints, and group and filter a sprint
+- ✓ **DO6.** Browse other sprints, and group and filter a sprint
   ([#1125](https://github.com/snuffish-labs/moonvane/issues/1125)).
 
 - **DO7.** Show the sprint as a board

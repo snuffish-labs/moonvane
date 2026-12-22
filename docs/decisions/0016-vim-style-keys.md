@@ -1,6 +1,6 @@
 # 0016. Vim-style keys: a normal mode, a Space leader, hints and a command line
 
-- **Status:** Accepted
+- **Status:** Accepted; a session opens in normal mode instead of its message box since [0062](0062-sessions-open-in-normal-mode.md)
 - **Date:** 2026-12-16
 
 ## Context

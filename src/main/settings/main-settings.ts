@@ -80,6 +80,7 @@ export interface MainSettingsDeps {
     vimKeys: (vim: VimKeys) => void;
     repoCheckouts: (checkouts: Record<string, string>) => void;
     team: (team: Team | null) => void;
+    sprintLooks: (looks: Settings["sprintLooks"]) => void;
   };
   onSettingsChanged: () => void;
   onQueueSettingsChanged: () => void;
@@ -308,6 +309,7 @@ export class MainSettings {
     if (change.workingSpinner) this.deps.notifyMain.workingSpinner(this.settings.workingSpinner);
     if (Object.keys(vimOf(this.settings)).some((k) => k in change)) this.deps.notifyMain.vimKeys(this.vimKeys());
     if ("team" in change) this.deps.notifyMain.team(this.settings.team);
+    if ("sprintLooks" in change) this.deps.notifyMain.sprintLooks(this.settings.sprintLooks);
     if ("repoCheckouts" in change) this.deps.notifyMain.repoCheckouts(this.settings.repoCheckouts);
   }
 
