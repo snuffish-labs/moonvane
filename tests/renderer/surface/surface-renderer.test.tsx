@@ -1014,6 +1014,94 @@ describe("SurfaceRenderer", () => {
     });
   });
 
+  it("numbers a diff's lines by the new file, and none that aren't in it", () => {
+    const { container } = render(
+      <SurfaceRenderer
+        dsl={`
+      surface "change" title="Change" slot=stage wait=true {
+        diff id="d" file="src/a.ts" value=$data.patch
+        diff value=$data.bare
+      }`}
+        data={{
+          patch:
+            "--- a/a.ts\n+++ b/a.ts\n@@ -3,2 +3,2 @@\n-old\n+new\n same\n@@ -40 +40,2 @@\n far\n+more\ndiff --git a/b.ts b/b.ts\n--- a/b.ts\n+++ b/b.ts\n@@ -1 +1 @@\n-x\n+y\n",
+          bare: "-old\n+new",
+        }}
+      />,
+    );
+    const [patch, bare] = container.querySelectorAll(".kd-surf-code");
+    const numbers = [...(patch?.querySelectorAll(".kd-surf-line-num") ?? [])].map((n) => n.textContent);
+    expect(numbers).toEqual(["", "", "", "", "3", "4", "", "40", "41", "", "", "", "", "", "1"]);
+    expect(patch?.querySelector(".kd-surf-code-head")?.textContent).toContain("src/a.ts+3 −2");
+    expect(bare?.querySelector(".kd-surf-line-num")).toBeNull();
+
+    // A comment names the line's place in the diff, since a removed line has no other.
+    fireEvent.click(screen.getByRole("button", { name: /^Comment/i }));
+    fireEvent.click(within(patch as HTMLElement).getByRole("button", { name: "Comment on diff line 4" }));
+    expect(screen.getByLabelText("Comment note for d:4")).toBeTruthy();
+    fireEvent.click(within(patch as HTMLElement).getByRole("button", { name: "Comment on line 41" }));
+    expect(screen.getByLabelText("Comment note for d:9")).toBeTruthy();
+  });
+
+  it("offers Wrap only when lines run past the edge, and copies the code", async () => {
+    const writeText = vi.fn(async () => {});
+    vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
+    const wide = vi.spyOn(Element.prototype, "scrollWidth", "get").mockReturnValue(900);
+    const dsl = `
+      surface "s" title="S" slot=stage {
+        code file="src/a.ts" """
+const a = 1;
+const b = 2;
+"""
+      }`;
+    const { container, unmount } = render(<SurfaceRenderer dsl={dsl} />);
+    const wrap = screen.getByRole("button", { name: "Wrap" });
+    expect(wrap.getAttribute("aria-pressed")).toBe("false");
+    fireEvent.click(wrap);
+    expect(wrap.getAttribute("aria-pressed")).toBe("true");
+    expect(container.querySelector(".kd-surf-pre")?.hasAttribute("data-wrap")).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Copy" }));
+    expect(await screen.findByText("Copied.")).toBeTruthy();
+    expect(writeText).toHaveBeenCalledWith("const a = 1;\nconst b = 2;");
+    unmount();
+
+    wide.mockReturnValue(0);
+    render(<SurfaceRenderer dsl={dsl} />);
+    expect(screen.queryByRole("button", { name: "Wrap" })).toBeNull();
+    wide.mockRestore();
+    vi.unstubAllGlobals();
+  });
+
+  it("shows one line without numbers, gives a plain block Copy, and a mockup's code no tools", () => {
+    const { container } = render(
+      <SurfaceRenderer
+        dsl={`
+      surface "s" title="S" slot=stage {
+        code lang=sh "npm run check"
+        code """
+one
+two
+"""
+        frame {
+          code file="src/a.ts" "const a = 1;"
+          code """
+one
+two
+"""
+        }
+      }`}
+      />,
+    );
+    const [command, plain, drawn, bare] = container.querySelectorAll<HTMLElement>(".kd-surf-code");
+    expect(command?.querySelector(".kd-surf-code-head, .kd-surf-line-num")).toBeNull();
+    expect(command?.querySelector("[data-shell]")).not.toBeNull();
+    expect(within(command as HTMLElement).getByRole("button", { name: "Copy" })).toBeTruthy();
+    expect(drawn?.textContent).toContain("src/a.ts");
+    expect(within(drawn as HTMLElement).queryByRole("button", { name: /Copy|Wrap/ })).toBeNull();
+    expect(within(plain as HTMLElement).getByRole("button", { name: "Copy" })).toBeTruthy();
+    expect(bare?.querySelector(".kd-surf-code-head")).toBeNull();
+  });
+
   it("supports line-range comments on code blocks and serializes them into reply DSL", () => {
     const onReply = vi.fn();
     const dsl = `

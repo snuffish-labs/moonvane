@@ -733,21 +733,87 @@ button.kd-surf-asks:focus-visible {
 
 .kd-surf-code-head {
   display: flex;
-  justify-content: space-between;
+  flex-wrap: wrap;
   align-items: center;
-  padding: var(--space-1) var(--space-2);
-  background: var(--surface-high);
+  gap: var(--space-2);
+  min-height: var(--control-md);
+  padding: var(--space-1) var(--space-1) 0 var(--space-3);
   color: var(--fg-2);
+  font-size: var(--text-sm);
+}
+.kd-surf-code-head > .kd-surf-icon {
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+}
+.kd-surf-code-name {
+  min-width: 0;
+  color: var(--fg);
   font-family: var(--font-mono);
-  font-size: var(--text-xs);
+  overflow-wrap: anywhere;
+}
+.kd-surf-code-folder {
+  color: var(--fg-2);
+}
+.kd-surf-code-counts {
+  flex: none;
+  font: 600 var(--text-xs) / 1 var(--font-mono);
+}
+.kd-surf-code-counts > [data-diff-line="add"] {
+  color: var(--done);
+}
+.kd-surf-code-counts > [data-diff-line="del"] {
+  color: var(--error);
+}
+.kd-surf-code-tools {
+  display: flex;
+  flex: none;
+  align-items: center;
+  margin-left: auto;
+}
+
+/* One line, such as a command: the line, then Copy. */
+.kd-surf-code[data-one] {
+  display: flex;
+  align-items: center;
+  padding-right: var(--space-1);
+}
+.kd-surf-code[data-one] > .kd-surf-pre {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding-block: var(--space-2);
 }
 
 .kd-surf-pre {
   margin: 0;
-  padding: var(--space-2) var(--space-3);
+  padding: var(--space-1) 0 var(--space-3);
   overflow-x: auto;
   font-family: var(--font-mono);
   font-size: var(--text-sm);
+  font-variant-ligatures: none;
+}
+/* More to the right: the lines fade out there. */
+.kd-surf-pre[data-runs-on] {
+  mask-image: linear-gradient(to left, transparent, var(--fg) var(--space-8));
+}
+/* As wide as its longest line, so a line's colour reaches all of it. ui-sdk's web.css draws every code as a chip. */
+.kd-surf-pre > code {
+  display: block;
+  width: max-content;
+  min-width: 100%;
+  padding: 0;
+  background: none;
+  font: inherit;
+}
+.kd-surf-pre[data-wrap] > code {
+  width: auto;
+}
+.kd-surf-pre[data-wrap] .kd-surf-code-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.kd-surf-pre[data-shell] .kd-surf-code-text::before {
+  content: "$ ";
+  color: var(--accent);
 }
 
 .kd-surf-diff-line {
@@ -1339,6 +1405,7 @@ button.kd-surf-asks:focus-visible {
 .kd-surf-code-line {
   display: flex;
   align-items: baseline;
+  padding-inline: var(--space-3);
   min-height: 1lh;
 }
 
@@ -1350,6 +1417,14 @@ button.kd-surf-asks:focus-visible {
   background: var(--error-surface);
 }
 
+.kd-surf-code-line[data-diff-line="add"] > .kd-surf-diff-sign {
+  color: var(--done);
+  font-weight: 600;
+}
+.kd-surf-code-line[data-diff-line="del"] > .kd-surf-diff-sign {
+  color: var(--error);
+  font-weight: 600;
+}
 .kd-surf-code-line[data-diff-line="hunk"] {
   color: var(--fg-2);
 }
@@ -1360,10 +1435,13 @@ button.kd-surf-asks:focus-visible {
 
 .kd-surf-line-num {
   flex: 0 0 var(--gutter-number);
-  margin-right: var(--space-2);
+  margin-right: var(--space-3);
   text-align: right;
   color: var(--fg-3);
   user-select: none;
+}
+.kd-surf-code-line:is([data-diff-line="add"], [data-diff-line="del"]) > .kd-surf-line-num {
+  color: var(--fg-2);
 }
 
 .kd-surf-line-btn {
@@ -1376,7 +1454,8 @@ button.kd-surf-asks:focus-visible {
 }
 
 .kd-surf-diff-sign {
-  flex: 0 0 var(--gutter-sign);
+  flex: none;
+  width: calc(2 * var(--gutter-sign));
   user-select: none;
   color: var(--fg-2);
 }
