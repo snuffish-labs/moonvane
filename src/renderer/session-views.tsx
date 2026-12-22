@@ -2,7 +2,9 @@ import type { UsageInfo } from "@moonvane/core/protocol";
 import type { PhaseDone } from "../phase-checks.js";
 import type { SessionInfo } from "../sessions.js";
 import { bridge } from "./bridge.js";
+import type { EmptyActions } from "./chat/EmptySession.js";
 import type { LiveSurfaceEntry } from "./palette/items.js";
+import type { ReviewAsk } from "./review/ReviewView.js";
 import { createSession, type SessionClient } from "./session/session-client.js";
 import type { SessionSettings, SessionViewHandle, SettingMsg } from "./session/types.js";
 import { nameOf, rowStatus, type SessionStatus } from "./window/sessions.js";
@@ -111,7 +113,8 @@ function placeIn(el: HTMLElement, p: ViewPlace | undefined): void {
 export class SessionViews {
   private views = new Map<string, View>();
   private listeners = new Set<() => void>();
-  private reviewers = new Set<(id: string, path?: string) => void>();
+  private reviewers = new Set<(id: string, ask: ReviewAsk) => void>();
+  private continuers = new Set<(past: string) => Promise<void>>();
   private handoffOpeners = new Set<(file: string) => void>();
   private handoffWriters = new Set<(id: string) => void>();
   private surfaceReopeners = new Set<(cwd: string, message: string) => Promise<void>>();
@@ -176,11 +179,17 @@ export class SessionViews {
 
   /**
    * Calls `fn` with a session's id when it asks for its Review tab: on this turn (an approval card's Review this turn),
-   * or with `path` on that file (a mockup's Review changes).
+   * on Not committed (an empty session's uncommitted files), or at a file (a mockup's Review changes).
    */
-  onReview(fn: (id: string, path?: string) => void): () => void {
+  onReview(fn: (id: string, ask: ReviewAsk) => void): () => void {
     this.reviewers.add(fn);
     return () => this.reviewers.delete(fn);
+  }
+
+  /** Calls `fn` with a past session's Claude Code id when an empty session's Continue asks to go on with it. */
+  onContinue(fn: (past: string) => Promise<void>): () => void {
+    this.continuers.add(fn);
+    return () => this.continuers.delete(fn);
   }
 
   /** Calls `fn` with a handoff's file when a session's banner asks to open the handoff it started from (HO1d). */
@@ -379,8 +388,16 @@ export class SessionViews {
       bridge().needsYou.onQueue((waiting) =>
         fn(new Map(waiting.filter((w) => w.sessionId === id).map((w) => [w.card.id, w.since]))),
       );
-    const review = (path?: string) => {
-      for (const fn of this.reviewers) fn(id, path);
+    const review = (ask: ReviewAsk) => {
+      for (const fn of this.reviewers) fn(id, ask);
+    };
+    const empty: EmptyActions = {
+      cwd: view.snap.info.cwd,
+      read: () => bridge().folderOf(id),
+      onReview: () => review("uncommitted"),
+      onContinue: async (past) => {
+        await Promise.all([...this.continuers].map((fn) => fn(past)));
+      },
     };
     view.mounted = {
       el,
@@ -392,8 +409,8 @@ export class SessionViews {
         (props) => (
           <ChatColumn
             {...props}
-            onReview={() => review()}
-            empty={{ cwd: view.snap.info.cwd }}
+            onReview={() => review("turn")}
+            empty={empty}
             handoff={view.snap.info.handoff}
             onOpenHandoff={() => {
               const file = view.snap.info.handoff?.file;
@@ -418,7 +435,7 @@ export class SessionViews {
         ),
         // The name as it is now: a task Claude Code names later changes it.
         (props) => <Starting {...props} name={nameOf(view.snap.info)} retry={() => bridge().restart(id)} />,
-        review,
+        (path) => review(path === undefined ? "turn" : { path }),
         view.snap.info.cwd,
         async (message) => {
           await Promise.all([...this.surfaceReopeners].map((fn) => fn(view.snap.info.cwd, message)));

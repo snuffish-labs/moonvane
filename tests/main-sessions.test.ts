@@ -112,6 +112,7 @@ function createHarness(
     }),
     reopen: vi.fn(async () => "3"),
     continueFrom: vi.fn(async () => "4"),
+    open: vi.fn(() => [{ resume: OPEN }]),
   };
   const workspaceStore = {
     list: vi.fn(() => []),
@@ -239,7 +240,9 @@ function createHarness(
     ...(overrides.now ? { now: overrides.now } : {}),
     loadToken: () => "",
     listHistory: async () => historyList,
+    folderHistory: async (dir) => (overrides.kept ?? historyList).filter((s) => s.cwd === dir),
     historySession: async (id) => [...historyList, ...(overrides.kept ?? [])].find((s) => s.sessionId === id) ?? null,
+    historyMessages: async () => [],
     searchHistory,
     historyPreview,
     readDefaultModel,
@@ -436,6 +439,17 @@ describe("serveSessions IPC handlers", () => {
     expect(past[0]?.decisions).toBe(1);
     expect(past[0]).toMatchObject({ repository: h.repoB });
 
+    // The one past session is archived, and the folder has no git.
+    expect(await h.invoke("session:folder", "1")).toEqual({
+      branch: null,
+      uncommitted: 0,
+      files: [],
+      earlier: 0,
+      last: null,
+    });
+    await expect(h.invoke("session:folder", "9")).rejects.toThrow("No session 9");
+    await expect(h.invoke("session:folder", 1)).rejects.toThrow(/must be a string/);
+
     await h.invoke("review:diff", "1", "branch");
     expect(h.reviews.diff).toHaveBeenCalledWith("1", "branch");
     expect(() => h.invoke("review:diff", "1", "bogus")).toThrow(/review request/);
@@ -458,6 +472,8 @@ describe("serveSessions IPC handlers", () => {
 });
 
 const PAST = "11111111-1111-1111-1111-111111111111";
+/** The Claude Code session that the one running session goes on with. */
+const OPEN = "33333333-3333-3333-3333-333333333333";
 const OLD = "22222222-2222-2222-2222-222222222222";
 
 describe("serveSessions History channels", () => {
@@ -467,6 +483,14 @@ describe("serveSessions History channels", () => {
     kept.push({ sessionId: OLD, cwd: h.repoA, title: "Work", lastModified: 1, gitBranch: null });
     expect(await h.invoke("history:reopen", OLD)).toBe("3");
     expect(h.sessions.reopen).toHaveBeenCalledWith(h.repoA, OLD);
+  });
+
+  it("finds a folder's last session that History's list no longer reaches, never one open now", async () => {
+    const kept: StoredSession[] = [];
+    const h = createHarness({ kept });
+    const work = { cwd: h.repoA, title: "Work", gitBranch: null };
+    kept.push({ ...work, sessionId: OLD, lastModified: 1 }, { ...work, sessionId: OPEN, lastModified: 2 });
+    expect(await h.invoke("session:folder", "1")).toMatchObject({ earlier: 1, last: { sessionId: OLD } });
   });
 
   it.each([

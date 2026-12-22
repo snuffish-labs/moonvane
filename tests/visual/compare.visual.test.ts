@@ -10,7 +10,7 @@ import type { PastSession } from "../../src/ipc.js";
 import type { PastPlan } from "../../src/plans.js";
 import type { SessionInfo } from "../../src/sessions.js";
 import { type BridgeData, installBridge } from "./bridge.js";
-import { cartHello, endedHello, yoursHello } from "./cart.js";
+import { cartFolder, cartHello, endedHello, yoursHello } from "./cart.js";
 import { settingsStub } from "./settings-bridge.js";
 
 /**
@@ -1570,11 +1570,12 @@ describe("the empty session beside its board", () => {
         inbox: { state: "signed-out" },
         diffs: [],
         said: { "1": [{ ...cartHello(now, false), messages: [] }] },
+        folder: cartFolder(now),
       } satisfies BridgeData);
       await page.goto(url);
       await page.evaluate("document.fonts.ready");
       await page.keyboard.press("Meta+1");
-      await page.getByRole("heading", { name: "What’s next in shop-web?" }).waitFor();
+      await page.getByRole("button", { name: "Continue Cart total rounding" }).waitFor();
       await page.addStyleTag({ content: ".kd-column { flex: none; width: 700px; height: 784px; }" });
       const build = await page.locator(".kd-column").screenshot();
       const src = (png: Buffer) => `data:image/png;base64,${png.toString("base64")}`;

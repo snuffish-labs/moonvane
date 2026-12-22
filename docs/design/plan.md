@@ -975,7 +975,7 @@ Two sides* ([decision 0046](../decisions/0046-chat-in-two-sides.md)); tracking i
 - ✓ **CT9.** An error and a stop show in the turn they ended
   ([#945](https://github.com/snuffish-labs/moonvane/issues/945)).
 
-- **CT10.** The empty session as a sky
+- ✓ **CT10.** The empty session as a sky
   ([#946](https://github.com/snuffish-labs/moonvane/issues/946)).
 
 - **CT11.** The motion

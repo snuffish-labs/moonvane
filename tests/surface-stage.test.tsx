@@ -357,7 +357,7 @@ describe("SurfaceStage, InlineSurfaceList, and the session view", () => {
         client,
         (props) => (
           <ChatColumn
-            empty={{ cwd: "/r" }}
+            empty={{ cwd: "/r", read: () => new Promise(() => {}), onReview: vi.fn(), onContinue: vi.fn() }}
             {...props}
             onReview={() => undefined}
             handoff={undefined}

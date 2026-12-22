@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import type { FileDiff } from "@moonvane/core";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { type ReviewAsk, ReviewView } from "../src/renderer/review/ReviewView.js";
 import type { ReviewScope } from "../src/review.js";
@@ -36,6 +36,27 @@ describe("the Review tab asked for from the chat", () => {
     await waitFor(() => expect(diff).toHaveBeenLastCalledWith("1", "turn"));
     expect(screen.getByRole("button", { name: "This turn" }).getAttribute("aria-pressed")).toBe("true");
     expect(shown).toHaveBeenCalledTimes(1);
+  });
+
+  it("switches to Not committed when an empty session asks, and keeps a comment being typed when asked again", async () => {
+    const line = { kind: "add" as const, text: "a", new: 1 };
+    const hunk = { oldStart: 0, oldLines: 0, newStart: 1, newLines: 1, section: "", lines: [line] };
+    const file = { path: "a.ts", status: "added" as const, binary: false, added: 1, removed: 0, blob: "1" };
+    diff.mockResolvedValue([{ ...file, hunks: [hunk] }]);
+    const { rerender } = render(view("uncommitted"));
+    await waitFor(() => expect(diff).toHaveBeenLastCalledWith("1", "uncommitted"));
+    expect(screen.getByRole("button", { name: "Not committed" }).getAttribute("aria-pressed")).toBe("true");
+    rerender(view(null));
+    fireEvent.click(await screen.findByRole("button", { name: /^Comment on/ }));
+    const comment = screen.getByRole<HTMLTextAreaElement>("textbox", { name: /comment/i });
+    fireEvent.change(comment, { target: { value: "Why?" } });
+    const read = diff.mock.calls.length;
+    rerender(view("uncommitted"));
+    await waitFor(() => expect(diff.mock.calls.length).toBeGreaterThan(read));
+    await act(async () => {});
+    expect(comment.isConnected).toBe(true);
+    expect(comment.value).toBe("Why?");
+    diff.mockResolvedValue([]);
   });
 
   it("shows the file a mockup asked for among all the session changed, reading them again", async () => {

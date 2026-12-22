@@ -34,7 +34,7 @@ const PREVIEW_TEXT = 400;
 
 export const SESSION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export type ListFn = (opts: { limit: number }) => Promise<SDKSessionInfo[]>;
+export type ListFn = (opts: { limit?: number; dir?: string; includeWorktrees?: boolean }) => Promise<SDKSessionInfo[]>;
 export type InfoFn = (id: string, opts: { dir?: string }) => Promise<SDKSessionInfo | undefined>;
 
 /** A session's title as Claude Code names it (its custom title, summary or first prompt); null before it has one. */
@@ -69,6 +69,17 @@ export async function listHistory(
   list: ListFn = async (o) => (await agentSdk()).listSessions(o),
 ): Promise<StoredSession[]> {
   return stored(await list({ limit: LIST_LIMIT })).sort((a, b) => b.lastModified - a.lastModified);
+}
+
+/**
+ * All the sessions Claude Code kept for `dir`, a real path, its other worktrees' left out. Claude Code names a
+ * project's folder with some characters replaced, so one for a folder with a similar path can be among them.
+ */
+export async function folderHistory(
+  dir: string,
+  list: ListFn = async (o) => (await agentSdk()).listSessions(o),
+): Promise<StoredSession[]> {
+  return stored(await list({ dir, includeWorktrees: false }));
 }
 
 /** The past session `id`, however old and in whichever folder; null when it's gone or History wouldn't list it. */

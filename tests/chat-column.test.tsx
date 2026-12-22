@@ -42,7 +42,8 @@ const asking = {
 
 const approval = { id: "a", kind: "approval" as const, tool: "Edit", detail: "src/app.ts", rule: null };
 
-const empty = { cwd: "/r" };
+/** What the window gives an empty session; these chats have messages, so nothing reads the folder. */
+const empty = { cwd: "/r", read: vi.fn(), onReview: vi.fn(), onContinue: vi.fn() };
 
 function column(
   props: Partial<
@@ -84,6 +85,7 @@ function column(
       queued={[]}
       sendQueuedNow={vi.fn()}
       live={true}
+      visible
       stopped={false}
       draft="next"
       rewind={undefined}
@@ -335,6 +337,7 @@ describe("ChatColumn", () => {
             queued={[]}
             sendQueuedNow={vi.fn()}
             live={true}
+            visible
             stopped={false}
             draft=""
             rewind={undefined}

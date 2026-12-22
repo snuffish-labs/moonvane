@@ -13,7 +13,7 @@ import type { PastDecision, PastSession } from "../../src/ipc.js";
 import type { PhaseDone } from "../../src/phase-checks.js";
 import type { SessionInfo } from "../../src/sessions.js";
 import { type BridgeData, installBridge } from "./bridge.js";
-import { cartHello, printed, yoursHello } from "./cart.js";
+import { cartFolder, cartHello, printed, yoursHello } from "./cart.js";
 
 /**
  * Opens the built main window (`npm run build`'s dist/renderer) in Chromium at 1440×900 with no session running and
@@ -1369,12 +1369,14 @@ describe("an empty session (CT10)", () => {
     cwd: "/Users/me/work/shop-web",
     settings: { files: ["CLAUDE.md"], hooks: [], mcpServers: [], unreadable: [] },
   };
-  // At the chat's widths; one as short as a split.
+  // With all it can show and with nothing (no git, no earlier session), at the chat's widths; one as short as a split.
   it.each([
-    [1200, 784, "nothing"],
+    [1200, 784, "full"],
+    [700, 784, "full"],
     [700, 784, "nothing"],
+    [448, 784, "full"],
     [448, 784, "nothing"],
-    [300, 500, "nothing"],
+    [300, 500, "full"],
     [700, 784, "card"],
   ] as const)(
     "draws the sky at %i by %i with %s, with no serious or critical axe issues",
@@ -1391,12 +1393,14 @@ describe("an empty session (CT10)", () => {
         inbox: { state: "signed-out" },
         diffs: [],
         said: { "1": [{ ...cartHello(now, false), messages: [], cards: has === "card" ? [trust] : [] }] },
+        ...(has === "full" ? { folder: cartFolder(now) } : {}),
       };
       await page.addInitScript(installBridge, data);
       await page.goto(url);
       await page.evaluate("document.fonts.ready");
       await page.keyboard.press("Meta+1");
       await page.getByRole("heading", { name: "What’s next in shop-web?" }).waitFor();
+      if (has === "full") await page.getByRole("button", { name: "Continue Cart total rounding" }).waitFor();
       await page.addStyleTag({ content: `.kd-column { flex: none; width: ${width}px; height: ${height}px; }` });
       const box = page.getByRole("textbox", { name: "Message Claude" });
       if (has === "card") await page.getByRole("button", { name: /Trust and load/ }).waitFor();
