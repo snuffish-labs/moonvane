@@ -14,7 +14,7 @@ import type {
   ThreadStatus,
 } from "@moonvane/azure-devops/protocol";
 import type { FileDiff } from "@moonvane/core";
-import { type KeyboardEvent, type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
+import { type KeyboardEvent, type ReactNode, type RefObject, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "../../ui/components/Button.js";
 import { Comment } from "../../ui/components/Comment.js";
 import { Kbd } from "../../ui/components/Kbd.js";
@@ -479,7 +479,11 @@ export function PullReview({
   // Teammates write between pushes too, so the threads are read again on every sync.
   const talk = useLoad(() => threads({ organization, repositoryId, id }), `${key}@${head} ${syncedAt}`);
 
-  const files = loaded.state === "ready" ? generatedLast(inReadOrder(loaded.value, pull.firstRead)) : [];
+  // The same list until the diff or Claude's read changes, so the peek counts a name's uses once.
+  const files = useMemo(
+    () => (loaded.state === "ready" ? generatedLast(inReadOrder(loaded.value, pull.firstRead)) : []),
+    [loaded, pull.firstRead],
+  );
   const chapters = pull.firstRead?.state === "read" ? pull.firstRead.read.chapters : null;
   const lensOf = useChapters(chapters, files, () => refocus());
   const { lens, listed } = lensOf;
@@ -487,6 +491,8 @@ export function PullReview({
     pull: { organization, repositoryId, id },
     find: definitions,
     files,
+    narrowed: range !== null,
+    go: (place) => goTo.to(place),
   });
   const motions = useMotions({
     diffs: () => root.current?.querySelector(".kd-review-diffs") ?? null,

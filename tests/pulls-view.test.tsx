@@ -3774,7 +3774,7 @@ describe("peeking at a definition (RX18)", () => {
     lines: ["// Again, up to three times.", "export function retry(f) {", "}"],
   };
   /** The review of `changed`, whose added line reads `retry(() => pay(card))`; `find` answers each name looked up. */
-  const open = async (find: (name: string) => Promise<Definitions>) => {
+  const open = async (find: (name: string) => Promise<Definitions>, files: FileDiff[] = [changed]) => {
     const definitions = vi.fn((_pull: unknown, name: string, _path: string) => find(name));
     const onReviewing = vi.fn();
     // jsdom lays nothing out, so `retry` alone is under the pointer, at the window's corner.
@@ -3791,7 +3791,7 @@ describe("peeking at a definition (RX18)", () => {
         inbox={synced([pull(1801, "waiting")])}
         now={NOW}
         onSignIn={vi.fn()}
-        diff={() => Promise.resolve([changed])}
+        diff={() => Promise.resolve(files)}
         iterations={noIterations}
         pushRead={() => Promise.reject(new Error("No read"))}
         ask={() => Promise.reject(new Error("No answer"))}
@@ -3806,8 +3806,10 @@ describe("peeking at a definition (RX18)", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
     const review = await screen.findByRole("region", { name: "Review !1801" });
-    const name = await within(review).findByText("retry");
-    const add = within(review).getByRole("button", { name: "Comment on line 3" });
+    const [name] = await within(review).findAllByText("retry");
+    if (!name) throw new Error("No name");
+    const pay = within(review).getByRole("article", { name: "src/pay.ts" });
+    const add = within(pay).getByRole("button", { name: "Comment on line 3" });
     const gd = () => {
       for (const key of ["g", "d"]) fireEvent.keyDown(document.activeElement ?? review, { key });
     };
@@ -3996,5 +3998,178 @@ describe("peeking at a definition (RX18)", () => {
     await waitFor(noPeek);
     await rest(3);
     noPeek();
+  });
+
+  /** A new file in the pull request that holds STEP. */
+  const added: FileDiff = {
+    path: STEP.path,
+    status: "added",
+    binary: false,
+    added: 3,
+    removed: 0,
+    blob: "b3",
+    hunks: [
+      {
+        oldStart: 0,
+        oldLines: 0,
+        newStart: 1,
+        newLines: 3,
+        section: "",
+        lines: STEP.lines.map((text, i) => ({ kind: "add", new: i + 1, text })),
+      },
+    ],
+  };
+  /** `changed` without the name looked up. */
+  const quiet: FileDiff = {
+    ...changed,
+    hunks: changed.hunks.map((h) => ({ ...h, lines: [{ kind: "add", new: 3, text: "run(card)" }] })),
+  };
+  const lineOf = (review: HTMLElement, path: string, line: number) =>
+    within(within(review).getByRole("article", { name: path })).getByRole("button", {
+      name: `Comment on line ${line}`,
+    });
+
+  it("goes to the definition's line in Files with ↵, when the diff shows it", async () => {
+    const { review, name, gd } = await open(() => found(STEP), [changed, added]);
+    lineOf(review, "src/pay.ts", 3).focus();
+    gd();
+    const peek = await peekOf("retry");
+    await within(peek).findByRole("button", { name: /^Go to definition/ });
+    fireEvent.keyDown(peek, { key: "Enter" });
+    await waitFor(noPeek);
+    expect(document.activeElement).toBe(lineOf(review, "src/retry.ts", 2));
+    expect(name.isConnected).toBe(true);
+  });
+
+  it("shows the whole file for a definition the diff doesn't show, or shows as another push has it", async () => {
+    const lines = [...STEP.lines, ...Array.from({ length: 30 }, (_, i) => `const after${i} = ${i};`)];
+    const { review, gd } = await open(
+      () => found({ ...STEP, lines: ["// Moved down.", ...lines], at: [3] }),
+      [changed, added],
+    );
+    lineOf(review, "src/pay.ts", 3).focus();
+    gd();
+    const peek = await peekOf("retry");
+    const go = await within(peek).findByRole("button", { name: /^Go to definition/ });
+    expect(peek.textContent).not.toContain("after29");
+    fireEvent.click(go);
+    expect(peek.textContent).toContain("const after29 = 29;");
+    expect(peek.querySelector("[data-at]")?.textContent).toBe("3export function retry(f) {");
+    expect(within(peek).queryByRole("button", { name: /^Go to definition/ })).toBeNull();
+    // The button pressed is gone, and the peek has the focus.
+    expect(document.activeElement).toBe(peek);
+  });
+
+  it("lists the uses on added lines with ⇧↵, and goes to the one picked", async () => {
+    const again: FileDiff = {
+      ...added,
+      path: "src/again.ts",
+      hunks: [
+        { ...added.hunks[0], lines: [{ kind: "add", new: 1, text: "log(`${retry(f)}`);" }] },
+      ] as FileDiff["hunks"],
+    };
+    const { review, gd } = await open(() => found(STEP), [changed, added, again]);
+    lineOf(review, "src/pay.ts", 3).focus();
+    gd();
+    const peek = await peekOf("retry");
+    await within(peek).findByText("src/retry.ts:2");
+    // Its declaration, which the pull request adds, is no use of it.
+    within(peek).getByRole("button", { name: /^2 uses in this PR/ });
+    fireEvent.keyDown(peek, { key: "Enter", shiftKey: true });
+    const uses = within(within(peek).getByRole("list", { name: "Uses of retry in this PR" })).getAllByRole("button");
+    expect(uses.map((u) => u.textContent)).toEqual([
+      "src/pay.ts:3retry(() => pay(card))",
+      "src/again.ts:1log(`${retry(f)}`);",
+    ]);
+    fireEvent.keyDown(peek, { key: "Enter", shiftKey: true });
+    expect(within(peek).queryByRole("list")).toBeNull();
+    fireEvent.keyDown(peek, { key: "Enter", shiftKey: true });
+    fireEvent.click(within(peek).getByRole("button", { name: /src\/again\.ts:1/ }));
+    await waitFor(noPeek);
+    expect(document.activeElement).toBe(lineOf(review, "src/again.ts", 1));
+  });
+
+  it("keeps the uses open when the search ends while they are being read", async () => {
+    let late: (d: Definitions) => void = () => undefined;
+    const { add, gd } = await open(() => new Promise((resolve) => (late = resolve)));
+    add.focus();
+    gd();
+    const peek = await peekOf("retry");
+    await within(peek).findByText("Looking for retry…");
+    fireEvent.keyDown(peek, { key: "Enter", shiftKey: true });
+    const use = within(peek).getByRole("button", { name: /src\/pay\.ts:3/ });
+    use.focus();
+    await act(async () => late({ state: "found", files: [STEP], more: false }));
+    await within(peek).findByText("src/retry.ts:2");
+    expect(document.activeElement).toBe(use);
+  });
+
+  it("leaves ↵ to a button in focus while the pointer's peek is open, and takes it from the review itself", async () => {
+    const { review, name, add } = await open(() => found(STEP));
+    add.focus();
+    fireEvent.mouseMove(name, { clientX: 5, clientY: 5 });
+    const peek = await peekOf("retry");
+    // Not prevented, so the browser presses the button.
+    expect(fireEvent.keyDown(add, { key: "Enter" })).toBe(true);
+    expect(fireEvent.keyDown(add, { key: "Enter", shiftKey: true })).toBe(true);
+    expect(peek.textContent).not.toContain("Uses");
+    fireEvent.keyDown(review, { key: "Enter", shiftKey: true });
+    within(peek).getByRole("list", { name: "Uses of retry in this PR" });
+    expect(document.activeElement).toBe(peek);
+    // Used now, so it stays though the pointer leaves it.
+    fireEvent.mouseMove(review, { clientX: 500, clientY: 500 });
+    await act(() => new Promise((r) => setTimeout(r, 400)));
+    expect(screen.getByRole("dialog", { name: "Definition of retry" })).toBe(peek);
+  });
+
+  it("goes back to the definition when the answer takes away the only use, its declaration", async () => {
+    let late: (d: Definitions) => void = () => undefined;
+    const { review, gd } = await open(() => new Promise((resolve) => (late = resolve)), [added, quiet]);
+    lineOf(review, "src/retry.ts", 2).focus();
+    gd();
+    const peek = await peekOf("retry");
+    fireEvent.keyDown(peek, { key: "Enter", shiftKey: true });
+    within(peek)
+      .getByRole("button", { name: /src\/retry\.ts:2/ })
+      .focus();
+    await act(async () => late({ state: "found", files: [STEP], more: false }));
+    await waitFor(() => expect(peek.querySelector("[data-at]")?.textContent).toBe("2export function retry(f) {"));
+    expect(within(peek).queryByRole("button", { name: /in this PR/ })).toBeNull();
+    expect(document.activeElement).toBe(peek);
+  });
+
+  it("goes on to the line's next name with gd from a peek the pointer opened", async () => {
+    const { review, name, gd } = await open(() => found(STEP));
+    fireEvent.mouseMove(name, { clientX: 5, clientY: 5 });
+    await peekOf("retry");
+    fireEvent.keyDown(review, { key: "Enter", shiftKey: true });
+    gd();
+    const peek = await peekOf("pay");
+    expect(within(peek).queryByRole("list")).toBeNull();
+  });
+
+  it("leaves out a declaration that another push has on another line, and not the use on its line", async () => {
+    const calls: FileDiff = {
+      ...added,
+      hunks: [
+        {
+          ...added.hunks[0],
+          lines: [
+            { kind: "add", new: 1, text: "export function retry(f) {" },
+            { kind: "add", new: 2, text: "  return retry(f);" },
+          ],
+        },
+      ] as FileDiff["hunks"],
+    };
+    const { review, gd } = await open(() => found(STEP), [calls, quiet]);
+    lineOf(review, "src/retry.ts", 1).focus();
+    gd();
+    const peek = await peekOf("retry");
+    await within(peek).findByText("src/retry.ts:2");
+    fireEvent.keyDown(peek, { key: "Enter", shiftKey: true });
+    expect(within(within(peek).getByRole("list")).getAllByRole("button")[0]?.textContent).toBe(
+      "src/retry.ts:2return retry(f);",
+    );
+    expect(within(within(peek).getByRole("list")).getAllByRole("button")).toHaveLength(1);
   });
 });

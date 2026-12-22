@@ -18,7 +18,7 @@ import {
 import { SESSION_ID } from "@moonvane/core/history";
 import { isObject, readJsonFile, writeJsonAtomic } from "@moonvane/core/json-file";
 import { type Plan, readPlan } from "@moonvane/core/plan";
-import type { ReadOnlyRequest } from "@moonvane/core/read-only";
+import { isMarkedReadOnly, type ReadOnlyRequest } from "@moonvane/core/read-only";
 import {
   answerOf,
   contextTokens,
@@ -522,6 +522,8 @@ export class Plans {
     if (!info) throw new Error(`No session ${id}`);
     const sessionId = sessions.claudeSession(id);
     if (!sessionId) throw new Error("This session has no conversation to hand off yet");
+    // The next session would have every tool, in the teammate's folder and on the word of a Claude that read its branch.
+    if (isMarkedReadOnly(sessionId)) throw new Error("A read-only session can't hand off: the next one could write.");
     const outline = midPhase(
       await this.#deps.ask(handoffReadRequest({ cwd: info.cwd, sessionId }), handoffReplyOf),
       await this.#openSteps(id),

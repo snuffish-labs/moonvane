@@ -534,20 +534,48 @@ describe("SessionHub control messages", () => {
   });
 });
 
+describe("SessionHub of a read-only session", () => {
+  it("refuses a change of mode and a `! <cmd>` run with the reason, and still takes a model and a message", async () => {
+    const ran: string[] = [];
+    const shell: ShellFn = async (command) => {
+      ran.push(command);
+      return { command, output: "", exitCode: 0, timedOut: false };
+    };
+    const { hub, tab, sent } = setup({ shell, settings: { mode: "acceptEdits", readOnly: true } });
+    const { agent, calls } = fakeAgent();
+    hub.attachAgent(agent);
+    await flush();
+    expect(hub.sessionSettings()).toMatchObject({ mode: "dontAsk", readOnly: true });
+
+    hub.handle(tab, { type: "set-mode", mode: "acceptEdits" });
+    hub.handle(tab, { type: "bash", command: "touch x" });
+    hub.handle(tab, { type: "set-model", model: "opus" });
+    hub.handle(tab, { type: "send", text: "What does this change?" });
+    await flush();
+
+    const reason = "Read-only: a teammate's pull request";
+    expect(errors(sent)).toEqual([reason, reason]);
+    expect(ran).toEqual([]);
+    expect(calls.control).toEqual([["model", "opus"]]);
+    expect(calls.sent).toEqual(["What does this change?"]);
+    expect(hub.sessionSettings().mode).toBe("dontAsk");
+  });
+});
+
 describe("SessionHub agent events", () => {
-  it("cuts a long tool result before it reaches the tabs", () => {
+  it("cuts a long tool result in its middle before it reaches the tabs, so its first and last lines stay", () => {
     const { hub, sent } = setup();
     hub.onAgentChunk({
       type: EventType.TOOL_CALL_RESULT,
       toolCallId: "t1",
       messageId: "m1",
-      content: "x".repeat(SESSION_CAPS.value + 10),
+      content: `Exit code 1\n${"x".repeat(SESSION_CAPS.value)}\nTests  1 failed`,
       timestamp: 0,
     } as StreamChunk);
 
     const chunk = sent.find((m) => m.type === "agui")?.chunk as { content: string };
-    expect(chunk.content).toHaveLength(SESSION_CAPS.value + 1);
-    expect(chunk.content.endsWith("…")).toBe(true);
+    expect(chunk.content).toHaveLength(SESSION_CAPS.value + 3);
+    expect(chunk.content).toMatch(/^Exit code 1\nx+\n…\nx+\nTests {2}1 failed$/);
   });
 
   it("a failed turn leaves a notice that says why, and none for a stop or when the agent stopped", () => {

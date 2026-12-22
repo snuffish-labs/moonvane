@@ -2,7 +2,7 @@
 // the status bar. A change applies from Claude's next reply; the menu shows what the session reports in effect, so a
 // refused change snaps back.
 
-import { EFFORT_LEVELS, type EffortLevel, PERMISSION_MODES } from "@moonvane/core/protocol";
+import { EFFORT_LEVELS, type EffortLevel, PERMISSION_MODES, READ_ONLY_REASON } from "@moonvane/core/protocol";
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@ui-sdk/react/popover";
 import { Radio, RadioGroup } from "@ui-sdk/react/radio";
 import { useState } from "react";
@@ -15,6 +15,7 @@ const MODE_NAMES: Record<string, string> = {
   acceptEdits: "Accept edits",
   plan: "Plan",
   auto: "Auto",
+  dontAsk: "Read-only",
 };
 
 /** What a mode changes about the approvals the user sees. */
@@ -23,6 +24,7 @@ const MODE_NOTES: Record<string, string> = {
   acceptEdits: "File edits run without an approval. Other tools still ask.",
   plan: "Claude plans and doesn't change files.",
   auto: "A classifier approves most tools. Only risky ones still ask.",
+  dontAsk: READ_ONLY_REASON,
 };
 
 /** RadioGroup values are strings, so "the session's default" is the empty string there. */
@@ -64,13 +66,15 @@ export function menuLabel(s: SessionSettings, current: string | null, context: {
 
 /**
  * Reset to my settings: Claude Code's own model and effort, and its default mode (`defaultMode`, null when unset). A
- * mode MoonVane doesn't set, such as bypassPermissions, stays as it is, and `kept` says so.
+ * mode MoonVane doesn't set, such as bypassPermissions, stays as it is, and `kept` says so. A read-only session keeps its
+ * mode too.
  */
-export function resetTo(defaultMode: string | null): { msgs: SettingMsg[]; kept: string | null } {
+export function resetTo(defaultMode: string | null, readOnly: boolean): { msgs: SettingMsg[]; kept: string | null } {
   const msgs: SettingMsg[] = [
     { type: "set-model", model: null },
     { type: "set-effort", effort: null },
   ];
+  if (readOnly) return { msgs, kept: null };
   const mode = defaultMode ?? "default";
   if (!PERMISSION_MODES.some((m) => m === mode)) return { msgs, kept: mode };
   return { msgs: [...msgs, { type: "set-mode", mode }], kept: null };
@@ -191,7 +195,7 @@ export function SessionMenu(props: {
           name="Mode"
           value={mode ?? DEFAULT}
           options={PERMISSION_MODES.map((m) => ({ value: m, label: MODE_NAMES[m] ?? m }))}
-          disabled={!live}
+          disabled={!live || settings.readOnly}
           onPick={(v) => change({ type: "set-mode", mode: v })}
         />
         <p className="kd-session-menu-note">
@@ -212,12 +216,12 @@ export function SessionMenu(props: {
           <Button
             variant="quiet"
             kbd={modKey(mac, "H", true)}
-            disabled={props.starting}
+            disabled={props.starting || settings.readOnly}
             onClick={closing(props.onHandOff)}
           >
             Hand off…
           </Button>
-          <Button variant="quiet" onClick={closing(props.onRunPlan)}>
+          <Button variant="quiet" disabled={settings.readOnly} onClick={closing(props.onRunPlan)}>
             Run as phases…
           </Button>
         </div>

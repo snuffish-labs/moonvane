@@ -6,11 +6,13 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import "./setup-ui-sdk.js";
 import { ClaudeTurn } from "../src/renderer/chat/ClaudeTurn.js";
 import { FileLinkContext } from "../src/renderer/chat/Markdown.js";
+import { outcomeOf } from "../src/renderer/chat/outcome.js";
 import {
   groupTurns,
   nowDoing,
   type ToolCall,
   type ToolResults,
+  type ToolStatus,
   toolDetail,
   toolResults,
   turnEnding,
@@ -103,19 +105,21 @@ describe("turnParts", () => {
 });
 
 describe("receiptGroups", () => {
+  const groups = (calls: ToolCall[], status: (call: ToolCall) => ToolStatus) =>
+    receiptGroups(calls, (c) => ({ status: status(c), word: "", lines: null }));
   const edit = (id: string, path: string) => call(id, "Edit", { file_path: path });
   const done = () => "done" as const;
 
   it("sorts calls into Changed, Ran, Asked and Read, in that order, and leaves empty groups out", () => {
     const agent = call("g", "Agent", { description: "Find every price" });
     const calls = [read("a"), agent, bash("npm test"), edit("e", "/w/src/vat.ts")];
-    expect(receiptGroups(calls, done).map((g) => g.head)).toEqual([
+    expect(groups(calls, done).map((g) => g.head)).toEqual([
       "Changed 1 file",
       "Ran 1 command",
       "Asked a subagent",
       "Read 1 file",
     ]);
-    expect(receiptGroups([read("a")], done).map((g) => g.kind)).toEqual(["read"]);
+    expect(groups([read("a")], done).map((g) => g.kind)).toEqual(["read"]);
   });
 
   it("has a row for each file once, with its folder only where two share a name", () => {
@@ -125,7 +129,7 @@ describe("receiptGroups", () => {
       edit("3", "/w/a/vat.ts"),
       edit("4", "/w/a/vat.ts"),
     ];
-    const [changed] = receiptGroups(calls, done);
+    const [changed] = groups(calls, done);
     expect(changed?.head).toBe("Changed 3 files");
     expect(changed?.rows.map((r) => [r.label, r.path])).toEqual([
       ["a/index.ts", "/w/a/index.ts"],
@@ -136,12 +140,12 @@ describe("receiptGroups", () => {
 
   it("tells files apart by as many folders as it takes", () => {
     const calls = [edit("1", "/w/core/src/index.ts"), edit("2", "/w/dsl/src/index.ts")];
-    expect(receiptGroups(calls, done)[0]?.rows.map((r) => r.label)).toEqual(["core/src/index.ts", "dsl/src/index.ts"]);
+    expect(groups(calls, done)[0]?.rows.map((r) => r.label)).toEqual(["core/src/index.ts", "dsl/src/index.ts"]);
   });
 
   it("counts as changed only what an edit went through on", () => {
     const calls = [edit("1", "/w/vat.ts"), call("2", "Edit", {})];
-    const head = (status: (c: ToolCall) => "done" | "error" | "running") => receiptGroups(calls, status)[0]?.head;
+    const head = (status: (c: ToolCall) => "done" | "error" | "running") => groups(calls, status)[0]?.head;
     expect(head((c) => (c.id === "1" ? "done" : "running"))).toBe("Changed 1 file");
     expect(head(() => "running")).toBe("Changing 2 files");
     expect(head(() => "error")).toBe("Changed nothing");
@@ -149,7 +153,7 @@ describe("receiptGroups", () => {
 
   it("says an edit failed even when the next one of that file went well", () => {
     const calls = [edit("1", "/w/vat.ts"), edit("2", "/w/vat.ts")];
-    const [changed] = receiptGroups(calls, (c) => (c.id === "1" ? "error" : "done"));
+    const [changed] = groups(calls, (c) => (c.id === "1" ? "error" : "done"));
     expect(changed?.rows).toMatchObject([{ status: "done", failed: 1 }]);
   });
 
@@ -159,34 +163,93 @@ describe("receiptGroups", () => {
       surface("2", 'patch "cart" {}', "surface_patch"),
       edit("3", "/w/vat.ts"),
     ];
-    const [changed] = receiptGroups(calls, done);
+    const [changed] = groups(calls, done);
     expect(changed?.head).toBe("Changed 1 file, 1 surface");
     expect(changed?.rows.map((r) => r.label)).toEqual(["Cart, two ways", "vat.ts"]);
   });
 
   it("shows six rows, always with the failed and the running ones, and counts the rest", () => {
     const calls = Array.from({ length: 10 }, (_, i) => bash(`c${i}`));
-    const [ran] = receiptGroups(calls, (c) => (c.id === "c0" ? "error" : c.id === "c1" ? "running" : "done"));
+    const [ran] = groups(calls, (c) => (c.id === "c0" ? "error" : c.id === "c1" ? "running" : "done"));
     expect(ran?.head).toBe("Ran 9, running 1");
     expect(ran?.rows.map((r) => r.label)).toEqual(["c0", "c1", "c6", "c7", "c8", "c9"]);
     expect(ran?.more).toBe(4);
-    const [failed] = receiptGroups(calls, () => "error");
+    const [failed] = groups(calls, () => "error");
     expect([failed?.rows.length, failed?.more]).toEqual([10, 0]);
   });
 
   it("puts tools it doesn't know under Ran, by short name", () => {
     const unknown = call("1", "mcp__tracker__create_issue", { title: "Fix VAT" });
-    const [ran] = receiptGroups([unknown, bash("ls")], done);
+    const [ran] = groups([unknown, bash("ls")], done);
     expect([ran?.head, ran?.rows[0]?.label]).toEqual(["Ran 2 tools", "create_issue"]);
   });
 
   it("counts what was read and searched, with the first names and a row for what failed", () => {
     const search = (id: string) => call(id, "Grep", { pattern: "round" });
     const calls = [...["a", "b", "c", "d", "e"].map(read), read("a"), search("s1"), search("s2")];
-    const [group] = receiptGroups(calls, (c) => (c.id === "e" ? "error" : "done"));
+    const [group] = groups(calls, (c) => (c.id === "e" ? "error" : "done"));
     expect(group).toMatchObject({ head: "Read 4 files", aside: "2 searches", names: "a.ts, b.ts, c.ts and 1 more" });
     expect(group?.rows.map((r) => r.label)).toEqual(["e.ts"]);
-    expect(receiptGroups([search("s1")], done)).toMatchObject([{ head: "Made 1 search", names: "round" }]);
+    expect(groups([search("s1")], done)).toMatchObject([{ head: "Made 1 search", names: "round" }]);
+  });
+
+  it("adds up a file's lines over its edits, and all files' beside the head only when each is known", () => {
+    const lines = new Map([
+      ["1", { added: 2, removed: 1 }],
+      ["2", { added: 5, removed: 0 }],
+    ]);
+    const outcome = (c: ToolCall) => ({ status: "done" as const, word: "", lines: lines.get(c.id) ?? null });
+    const edits = [edit("1", "/w/vat.ts"), edit("2", "/w/vat.ts")];
+    expect(receiptGroups(edits, outcome)[0]).toMatchObject({
+      lines: { added: 7, removed: 1 },
+      rows: [{ lines: { added: 7, removed: 1 } }],
+    });
+    const [some] = receiptGroups([...edits, edit("3", "/w/total.ts")], outcome);
+    expect(some?.lines).toBeNull();
+    expect(some?.rows.map((r) => r.lines)).toEqual([{ added: 7, removed: 1 }, null]);
+  });
+});
+
+describe("outcomeOf", () => {
+  const edited = (name: string, input: Record<string, unknown>, output = "") =>
+    outcomeOf(call("e", name, { file_path: "/w/a.ts", ...input }), "done", output).lines;
+
+  it("counts the lines an edit added and removed, not the ones it only names", () => {
+    expect(edited("Edit", { old_string: "a\nb\nc", new_string: "a\nB\nB2\nc" })).toEqual({ added: 2, removed: 1 });
+    const edits = [
+      { old_string: "a", new_string: "a\nb" },
+      { old_string: "c\nd\n", new_string: "" },
+    ];
+    expect(edited("MultiEdit", { edits })).toEqual({ added: 1, removed: 2 });
+    expect(edited("Write", { content: "a\nb\n" }, "File created successfully at: /w/a.ts")).toEqual({
+      added: 2,
+      removed: 0,
+    });
+  });
+
+  it("counts a piece inside a line as that line, and a blank line as one", () => {
+    expect(edited("Edit", { old_string: ", extra", new_string: "" })).toEqual({ added: 1, removed: 1 });
+    expect(edited("Edit", { old_string: "foo();", new_string: "foo();\n" })).toEqual({ added: 1, removed: 0 });
+    expect(edited("Edit", { old_string: "", new_string: "a\nb\n" })).toEqual({ added: 2, removed: 0 });
+  });
+
+  it("has no count where the input doesn't say: a file written over, a replace-all, an edit that failed", () => {
+    expect(edited("Write", { content: "a" }, "The file /w/a.ts has been updated successfully.")).toBeNull();
+    expect(edited("Edit", { old_string: "a", new_string: "b", replace_all: true })).toBeNull();
+    const failed = call("e", "Edit", { file_path: "/w/a.ts", old_string: "a", new_string: "b" });
+    expect(outcomeOf(failed, "error", "String to replace not found").lines).toBeNull();
+  });
+
+  it("says how a command ended: its tests, else its exit code", () => {
+    const ended = (command: string, status: "done" | "error", output: string) => {
+      const { status: now, word } = outcomeOf(bash("b", command), status, output);
+      return [now, word];
+    };
+    expect(ended("npm test", "done", "      Tests  212 passed (212)")).toEqual(["done", "212 passed"]);
+    expect(ended("npm test", "error", "Exit code 1\n Tests  2 failed | 59 passed (61)")).toEqual(["error", "2 failed"]);
+    expect(ended("npm test | tail -3", "done", " Tests  2 failed | 59 passed (61)")).toEqual(["error", "2 failed"]);
+    expect(ended("npm run lint", "error", "Exit code 2\nbad")).toEqual(["error", "exit code 2"]);
+    expect(ended("grep passed notes.md", "done", " Tests  212 passed (212)")).toEqual(["done", ""]);
   });
 });
 
@@ -339,6 +402,35 @@ describe("ClaudeTurn", () => {
     expect(rowsOf(turnOf(message, results, true))).toEqual(["✗afailed", "✓bdone", "crunning"]);
     cleanup();
     expect(rowsOf(turnOf(message, results))[2]).toBe("cstopped");
+  });
+
+  it("shows a file's lines and a test run's count in the receipt and beside the step", () => {
+    const edit = call("e", "Edit", { file_path: "/w/vat.ts", old_string: "a", new_string: "b\nc" });
+    const printed: MessagePart = {
+      ...result("npm test", "complete"),
+      content: " Tests  212 passed (212)",
+    } as MessagePart;
+    const message = claude("m", [edit, result("e", "complete"), bash("npm test"), printed]);
+    const container = turnOf(message, toolResults([message]));
+    expect(rowsOf(container)).toEqual(["vat.ts+2−1done", "✓npm test212 passed"]);
+    fireEvent.click(screen.getByRole("button", { name: "All 2 steps, in order" }));
+    expect([...container.querySelectorAll(".kd-step")].map((s) => s.textContent)).toEqual([
+      "✓Edited/w/vat.ts+2−1done",
+      "✓Rannpm test212 passed",
+    ]);
+  });
+
+  it("says a call the run ended on was stopped, though the adapter answers for it", () => {
+    const edit = call("e", "Edit", { file_path: "/w/vat.ts", old_string: "a", new_string: "b" });
+    const made: MessagePart = {
+      type: "tool-result",
+      toolCallId: "e",
+      content: '{"status":"interrupted"}',
+      state: "complete",
+    };
+    const message = claude("m", [edit, made]);
+    expect(rowsOf(turnOf(message, toolResults([message])))).toEqual(["vat.tsstopped"]);
+    expect(screen.getByText("Changed nothing")).toBeTruthy();
   });
 
   it("opens every step in order, and folds it again", () => {

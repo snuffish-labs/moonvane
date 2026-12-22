@@ -19,12 +19,14 @@ import { appendSurfaceRecord, readSurfaceRecords } from "../surfaces/history-sto
 import { readSurfaceKit } from "../surfaces/kit.js";
 import { connectHostPort, rememberedTrustOf } from "./host-port.js";
 import { SessionHub } from "./hub.js";
+import { isMarkedReadOnly, markReadOnly } from "./read-only-mark.js";
 
 type ParsedArgs = {
   permissionMode: PermissionMode | null;
   model: string | null;
   resume: string | null;
   fork: string | null;
+  readOnly: boolean;
 };
 
 function takeFlagValue(
@@ -51,7 +53,15 @@ function applyHostFlag(flag: string, value: string, out: ParsedArgs): void {
 const VALUE_FLAGS = new Set(["--permission-mode", "--model", "--resume", "--fork"]);
 
 function parseHostArgs(argv: readonly string[]): ParsedArgs {
-  const out: ParsedArgs = { permissionMode: null, model: null, resume: null, fork: null };
+  const out: ParsedArgs = {
+    permissionMode: null,
+    model: null,
+    resume: null,
+    fork: null,
+    // Looked for anywhere, so a flag before it that lost its value can't take it and hand out write tools; in any form,
+    // since `--read-only=…` ignored would do the same.
+    readOnly: argv.some((arg) => arg.split("=")[0] === "--read-only"),
+  };
   for (let i = 0; i < argv.length; i += 1) {
     const raw = argv[i] ?? "";
     const eq = raw.indexOf("=");
@@ -188,6 +198,7 @@ type SessionBootstrap = {
   token: string;
   cwd: string;
   remembered: Map<string, string>;
+  readOnly: boolean;
 };
 
 function loadBootstrap(opts: SessionRunOpts, errOut: (s: string) => void): SessionBootstrap | null {
@@ -198,6 +209,7 @@ function loadBootstrap(opts: SessionRunOpts, errOut: (s: string) => void): Sessi
       token: opts.token ?? loadToken(),
       cwd: args.fork ? sessionCwd(args.fork) : opts.cwd,
       remembered: rememberedTrustOf(opts.trustedEnv),
+      readOnly: args.readOnly || [args.resume, args.fork].some((id) => id !== null && isMarkedReadOnly(id)),
     };
   } catch (err) {
     errOut(`moonvane: ${err instanceof Error ? err.message : String(err)}\n`);
@@ -225,7 +237,18 @@ function createSessionAgent(
   feature: Feature,
   onAgentExit: (err?: Error) => void,
 ): Agent {
-  return new Agent(
+  const keepId = (sessionId: string) => {
+    try {
+      // Before main hears the id, so nothing can resume it unmarked.
+      if (boot.readOnly) markReadOnly(sessionId);
+    } catch (err) {
+      agent.close();
+      onAgentExit(err instanceof Error ? err : new Error(String(err)));
+      return;
+    }
+    hub.setSessionId(sessionId);
+  };
+  const agent = new Agent(
     {
       claudePath: claudePath(),
       env: buildSdkEnv(process.env, boot.token),
@@ -233,6 +256,7 @@ function createSessionAgent(
       forkOf: boot.args.fork,
       resume: boot.args.resume ? { id: boot.args.resume, fork: false } : null,
       trusted,
+      readOnly: boot.readOnly,
       permissionMode: boot.args.permissionMode,
       model: boot.args.model,
       canUseTool: hub.cards.canUseTool,
@@ -242,10 +266,10 @@ function createSessionAgent(
     {
       onReady: (sessionId) => {
         hub.setAuth("subscription");
-        if (sessionId) hub.setSessionId(sessionId);
+        if (sessionId) keepId(sessionId);
       },
       onChunk: (chunk) => hub.onAgentChunk(chunk),
-      onSessionId: (sessionId) => hub.setSessionId(sessionId),
+      onSessionId: keepId,
       onAuthFailed: (err) => {
         hub.setAuth("failed", err.message);
         hub.notice(`Claude Code could not sign in: ${err.message}`);
@@ -259,12 +283,13 @@ function createSessionAgent(
       onBackgroundTasks: (tasks) => hub.setBackgroundTasks(tasks),
     },
   );
+  return agent;
 }
 
 async function runSessionInner(opts: SessionRunOpts, errOut: (s: string) => void): Promise<void> {
   const boot = loadBootstrap(opts, errOut);
   if (!boot) return;
-  const { args, cwd, remembered } = boot;
+  const { args, cwd, remembered, readOnly } = boot;
 
   let stopping = false;
   let agent: Agent | null = null;
@@ -275,7 +300,7 @@ async function runSessionInner(opts: SessionRunOpts, errOut: (s: string) => void
 
   const hub = new SessionHub({
     context: { cwd, sessionId: args.resume, forkOf: args.fork, ...(args.resume ? { resumed: true } : {}) },
-    settings: { mode: args.permissionMode, model: args.model },
+    settings: { mode: args.permissionMode, model: args.model, readOnly },
     onHostMsg: (msg) => opts.host.postMessage(msg),
     onSurfaceRecord: (sessionId, record) => {
       try {
@@ -310,10 +335,13 @@ async function runSessionInner(opts: SessionRunOpts, errOut: (s: string) => void
 
   await hydrateHistory(hub, cwd, args);
 
-  const trusted = await askFolderTrust(hub, cwd, remembered, (dir, fp) => {
-    remembered.set(dir, fp);
-    opts.host.postMessage({ type: "trust", cwd: dir, fingerprint: fp });
-  });
+  // A read-only session loads none of the folder's settings, so there is nothing to trust, remembered or not.
+  const trusted =
+    !readOnly &&
+    (await askFolderTrust(hub, cwd, remembered, (dir, fp) => {
+      remembered.set(dir, fp);
+      opts.host.postMessage({ type: "trust", cwd: dir, fingerprint: fp });
+    }));
 
   if (stopping) return donePromise;
   hub.setProjectSettings(trusted);

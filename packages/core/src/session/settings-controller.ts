@@ -4,7 +4,9 @@ import {
   type ModelOption,
   PERMISSION_MODES,
   type PermissionMode,
+  READ_ONLY_REASON,
 } from "../protocol.js";
+import { READ_ONLY_OPTIONS } from "../read-only.js";
 import {
   AGENT_STOPPED,
   type ErrorMsg,
@@ -23,6 +25,8 @@ export type SessionSettings = {
   effort: EffortLevel | null;
   mode: string | null;
   models: ModelOption[];
+  /** The session only reads, for good: its mode can't change. */
+  readOnly: boolean;
 };
 
 export type SettingsMsg =
@@ -36,6 +40,7 @@ export type SettingsInitial = {
   model?: string | null | undefined;
   effort?: EffortLevel | null | undefined;
   mode?: string | null | undefined;
+  readOnly?: boolean | undefined;
 };
 
 export type SettingsHub = {
@@ -52,11 +57,13 @@ export class SettingsController {
     private hub: SettingsHub,
     initial: SettingsInitial = {},
   ) {
+    const readOnly = initial.readOnly ?? false;
     this.settings = {
       model: initial.model ?? null,
       effort: initial.effort ?? null,
-      mode: initial.mode ?? null,
+      mode: readOnly ? READ_ONLY_OPTIONS.permissionMode : (initial.mode ?? null),
       models: [],
+      readOnly,
     };
   }
 
@@ -136,6 +143,7 @@ export class SettingsController {
   async change(client: SessionClient<ErrorMsg>, msg: SettingsMsg): Promise<void> {
     const agent = this.hub.agent();
     try {
+      if (msg.type === "set-mode" && this.settings.readOnly) throw new Error(READ_ONLY_REASON);
       if (!agent?.control) throw new Error("Wait for Claude Code to start.");
       if (agent.isClosed) throw new Error(AGENT_STOPPED);
       const control = agent.control;

@@ -4,6 +4,7 @@
 import { execFile } from "node:child_process";
 import type { Pull } from "@moonvane/azure-devops/protocol";
 import type { OpenPull, TestRun } from "@moonvane/core";
+import { isTestCommand, testCounts } from "./test-runs.js";
 
 /**
  * A phase that ended, with MoonVane's checks: the plan file (its name) ticks it, the last test run, how many paths are uncommitted,
@@ -19,15 +20,6 @@ export type PhaseDone = {
   pull: OpenPull | "none" | null;
   tokens: number | null;
 };
-
-/**
- * A command that runs tests: a package script named test or check, or a test runner by name. The rule is the
- * runner's own name, so a script with another name (`npm run verify`) isn't taken for one.
- */
-const TEST_COMMAND =
-  /\b(?:(?:npm|pnpm|yarn|bun)\s+(?:run\s+)?(?:test|check)\b|(?:npx\s+)?(?:vitest|jest|pytest|rspec|phpunit)\b|go\s+test\b|cargo\s+test\b|dotnet\s+test\b|mvn\s+test\b|gradle\s+test\b|playwright\s+test\b)/;
-/** "212 passed", as vitest, jest and pytest end a run; the last one counts, after any per-file lines. */
-const PASSED = /(\d+)\s+passed/gi;
 
 type Block = {
   type?: unknown;
@@ -67,7 +59,7 @@ function* blocksOf(transcript: string): Generator<{ block: Block; at: number }> 
 function testCommand(block: Block): string | null {
   const command = (block.input as { command?: unknown } | undefined)?.command;
   if (block.type !== "tool_use" || block.name !== "Bash" || typeof command !== "string") return null;
-  return TEST_COMMAND.test(command) ? command : null;
+  return isTestCommand(command) ? command : null;
 }
 
 /** The last test run in a transcript (the file's text): a Bash call whose command runs tests, and its result. */
@@ -79,11 +71,10 @@ export function lastTestRun(transcript: string): TestRun | null {
     if (command !== null) commands.set(block.id, command);
     const ran = block.type === "tool_result" ? commands.get(block.tool_use_id) : undefined;
     if (ran === undefined) continue;
-    const counts = [...textOf(block.content).matchAll(PASSED)];
     last = {
       command: ran,
       passed: block.is_error !== true,
-      count: counts.length > 0 ? Number(counts.at(-1)?.[1]) : null,
+      count: testCounts(textOf(block.content))?.passed ?? null,
       at,
     };
   }
