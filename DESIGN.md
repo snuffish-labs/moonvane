@@ -481,7 +481,7 @@ A card for an `AskUserQuestion` in Needs you and the menu-bar panel. In the chat
 
 ### What moves
 
-Something moves in the chat only when Claude or you did something, once, and never while a card waits on you. What a chat already holds when it opens just stands there; only the moon of an empty session rises. New text and steps are there at once and never wait for a move to end. Coming in eases out, going away eases in, and what goes from one place to another eases both ways; transform, opacity and clip only. With reduced motion nothing moves.
+Something moves in the chat only when Claude or you did something, once, and never while a card waits on you. What a chat already holds when it opens just stands there; only the moon of an empty session rises. New text and steps are there at once and never wait for a move to end. Coming in eases out, going away eases in, and what goes from one place to another eases both ways; transform, opacity and clip only, and one scroll. With reduced motion nothing moves.
 
 | What happens | What moves | How long |
 | --- | --- | --- |
@@ -496,6 +496,8 @@ Something moves in the chat only when Claude or you did something, once, and nev
 | You stop Claude | Stop presses in, the idle ring comes in for the Spark, and the text stays where it was cut | `--motion-step` (250ms) |
 | You send while Claude works | The queued message slides out of the message box | `--motion-band` (320ms) |
 | Your next message goes in | The finished turn closes to its row, and the new turn rises with its edge | `--motion-band` (320ms) |
+| The newest turn ends, or comes to wait on you, under what you read | A strip slides out of the message box. Your place doesn't move | `--motion-band` (320ms) |
+| You press Jump to latest | The log scrolls to the newest turn in the browser's own smooth scroll, which your wheel stops, and the strip slides back | The browser's, the strip `--motion-step` (250ms) |
 
 ### What waits on you
 

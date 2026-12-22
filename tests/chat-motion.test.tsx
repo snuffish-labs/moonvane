@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AskedRows } from "../src/renderer/chat/AskedRows.js";
 import { AgentsContext } from "../src/renderer/chat/agents.js";
 import { ChatLog } from "../src/renderer/chat/ChatLog.js";
+import { Missed, type News } from "../src/renderer/chat/Missed.js";
 import { slideOut } from "../src/renderer/chat/motion.js";
 import { Receipt } from "../src/renderer/chat/Receipt.js";
 import type { Group, Row } from "../src/renderer/chat/turn-steps.js";
@@ -112,6 +113,21 @@ describe("what moves in the chat", () => {
     expect(slot?.textContent).toBe("");
     end[1]?.();
     expect(container.querySelectorAll(".kd-band-slot")).toHaveLength(1);
+  });
+
+  it("is the strip under the older turns you read, as it comes and once you have jumped past it", () => {
+    const strip = (news: News | null) => (
+      <div data-opened="">
+        <Missed news={news} onJump={() => undefined} />
+      </div>
+    );
+    const { container, rerender } = render(strip({ ring: "done", what: "Done", detail: "in 14 min" }));
+    expect(moved).toEqual([container.querySelector(".kd-missed-slot")]);
+    rerender(strip(null));
+    frame();
+    expect(moved[1]?.textContent).toContain("in 14 min");
+    end[1]?.();
+    expect(container.querySelectorAll(".kd-missed-slot")).toHaveLength(1);
   });
 
   it("never lays the band that leaves over the next card, or into a chat that is gone", () => {

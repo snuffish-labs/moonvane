@@ -997,7 +997,7 @@ Two sides* ([decision 0046](../decisions/0046-chat-in-two-sides.md)); tracking i
 - ✓ **CT10.** The empty session as a sky
   ([#946](https://github.com/snuffish-labs/moonvane/issues/946)).
 
-- **CT11.** The motion
+- ✓ **CT11.** The motion
   ([#947](https://github.com/snuffish-labs/moonvane/issues/947)).
 
 - **CT12.** The whole chat against its boards, and new pictures in the guide
