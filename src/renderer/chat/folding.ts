@@ -43,6 +43,8 @@ interface FoldingProps {
   must: readonly string[];
   /** How many messages you have sent yourself, not counting those that waited in the queue. */
   sent: number;
+  /** The newest turn is a reply or a click of yours on a surface, which never waits in the queue. */
+  replied: boolean;
   /** The log is at its bottom, following what comes. */
   pinned: RefObject<boolean>;
 }
@@ -52,7 +54,7 @@ interface FoldingProps {
  * has your selection or focus, or you have scrolled up in it and the message went in by itself, out of the queue.
  * `opened` counts how often you opened or folded one.
  */
-export function useFolding({ log, must, sent, pinned }: FoldingProps) {
+export function useFolding({ log, must, sent, replied, pinned }: FoldingProps) {
   const [stands, setStands] = useState<Stands>(() => new Map(must.map((id) => [id, "must"])));
   const [opened, setOpened] = useState(0);
   const newest = must.at(-1);
@@ -62,17 +64,17 @@ export function useFolding({ log, must, sent, pinned }: FoldingProps) {
   // Before the paint, so a turn that folds is never seen in full under your new message.
   // biome-ignore lint/correctness/useExhaustiveDependencies: `key` is `must` by value, which is a new list each render.
   useLayoutEffect(() => {
-    const yours = sent !== last.current.sent;
-    if (newest !== last.current.newest) last.current = { newest, sent };
+    const isNew = newest !== last.current.newest;
+    const yours = isNew && (replied || sent !== last.current.sent);
+    if (isNew) last.current = { newest, sent };
     const keeps = (id: string) => {
       const turn = turnIn(log.current, id);
       if (inUse(turn)) return true;
-      if (pinned.current || !inView(turn, log.current)) return false;
-      // What you were reading folds as you send, so you go to the message you just sent.
-      if (yours) pinned.current = true;
-      return !yours;
+      return !yours && !pinned.current && inView(turn, log.current);
     };
     setStands(settle(stands, must, keeps));
+    // You go to the message you just sent, wherever you were reading.
+    if (yours) pinned.current = true;
   }, [key, sent]);
 
   const toggle = useCallback((id: string) => {

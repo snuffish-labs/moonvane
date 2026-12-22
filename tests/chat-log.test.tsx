@@ -557,6 +557,21 @@ describe("older turns", () => {
       "! ls. Your command failed. exit code 1.",
     ],
     [
+      "what Claude did by itself after a ! command",
+      [
+        asked("u", "! ls", {}),
+        {
+          id: "o",
+          role: "system",
+          parts: [],
+          metadata: { [BASH_FLAG]: { command: "ls", output: "", exitCode: 1, timedOut: false } },
+        },
+        claude("a", [...read("r"), said("The folder is gone.")]),
+      ],
+      "! ls. The folder is gone. 1 step, 3 min. 09:15",
+    ],
+    ["a ! command of a reopened session", [you("u", "! ls")], "! ls. You ran a command."],
+    [
       "a reply from a surface",
       [you("u", 'reply "receipt" {\n  note "Ship it"\n}'), claude("a", [said("Shipped")])],
       "Your note on receipt: Ship it. Shipped.",
@@ -569,6 +584,7 @@ describe("older turns", () => {
   ])("say %s", (_what, messages, name) => {
     chat({ messages: [...messages, you("next", "Next")] });
     expect(names()).toEqual([name]);
+    expect(document.querySelector(".kd-fold-mine")?.hasAttribute("data-command")).toBe(name.startsWith("! "));
   });
 
   it("open in place from their row, stay open as the chat goes on, and fold again", () => {
@@ -619,6 +635,48 @@ describe("older turns", () => {
     landings.length = 0;
     own({ ...sending, sent: 1 });
     expect(folds()[0]?.getAttribute("aria-expanded")).toBe("false");
+    expect(landings).toEqual(["end"]);
+  });
+
+  it("fold, and the log goes to your words, when you reply on a surface", () => {
+    const { scrollTo, landings } = layout({ u1: [-300, 900] });
+    const again = chat({ messages: [first, answer] });
+    scrollTo(300);
+    landings.length = 0;
+    again({ messages: [first, answer, you("u2", 'surface-event "cart" { action "refresh" }')] });
+    expect(folds()[0]?.getAttribute("aria-expanded")).toBe("false");
+    expect(landings).toEqual(["end"]);
+  });
+
+  it("leave the log to go to the message you send when they are out of view", () => {
+    const { scrollTo, landings } = layout({ u1: [-900, -100] });
+    const again = chat({ messages: [first, answer] });
+    scrollTo(300);
+    landings.length = 0;
+    again({ messages: [first, answer, second], sent: 1 });
+    expect(landings).toEqual(["end"]);
+  });
+
+  it("leave the log to go to the message you send when a subagent keeps them open", () => {
+    const { scrollTo, landings } = layout({ u1: [-300, 900] });
+    const agent = {
+      id: "a",
+      toolUseId: "agent",
+      steps: [],
+      startedAt: 0,
+      status: "running",
+    } as unknown as SubagentInfo;
+    const running = [first, claude("a1", [{ ...bash, id: "agent", name: "Agent" }])];
+    const within = (messages: UIMessage[], sent: number) => (
+      <AgentsContext.Provider value={{ list: [agent], asking: new Set(), stop: undefined, open: () => undefined }}>
+        <ChatLog {...base} messages={messages} sent={sent} />
+      </AgentsContext.Provider>
+    );
+    const { rerender } = render(within(running, 0));
+    scrollTo(300);
+    landings.length = 0;
+    rerender(within([...running, second], 1));
+    expect(folds()).toEqual([]);
     expect(landings).toEqual(["end"]);
   });
 

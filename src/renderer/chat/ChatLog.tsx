@@ -21,7 +21,7 @@ import {
   turnEnding,
   turnResult,
 } from "./turn.js";
-import { isYours, SessionNote, SurfaceTitles, UserMessage } from "./UserMessage.js";
+import { isYours, parseSurfaceChatMessage, SessionNote, SurfaceTitles, textOf, UserMessage } from "./UserMessage.js";
 import { useWaited } from "./WaitingBand.js";
 
 /** Text that stops changing this long is done; the turn is then wrapping up (hooks, bookkeeping). */
@@ -159,7 +159,8 @@ export function ChatLog(props: ChatLogProps) {
     working,
   });
   const must = turns.filter((t) => t === newest || t === live || asksOn(t)).map(idOf);
-  const folding = useFolding({ log: place.log, must, sent: props.sent, pinned: place.pinned });
+  const replied = Boolean(newest?.user && parseSurfaceChatMessage(textOf(newest.user)));
+  const folding = useFolding({ log: place.log, must, sent: props.sent, replied, pinned: place.pinned });
   const { onScroll } = place;
   // Opening an older turn puts more under you, or less, without a scroll.
   useLayoutEffect(() => {
