@@ -13,6 +13,7 @@ import { type Column, GroupedList, ListGroup, ListRow } from "../../list/ListGro
 import { Avatar } from "../../pulls/Avatar.js";
 import { useNear } from "../../review/near.js";
 import { sprintOf } from "../groups.js";
+import type { OpenItem } from "../item/WorkItemPage.js";
 import { Reading } from "../Reading.js";
 import { TypeIcon } from "../TypeIcon.js";
 import { ageSince } from "../when.js";
@@ -90,8 +91,9 @@ function Found(props: {
   more: Extract<Search, { state: "found" }>["more"];
   now: number;
   onMore: () => void;
+  onOpen: (item: OpenItem) => void;
 }) {
-  const { words, work, more, now, onMore } = props;
+  const { words, work, more, now, onMore, onOpen } = props;
   const [picked, setPicked] = useState<number | null>(null);
   const shown = work.items.find((i) => i.id === picked) ?? work.items[0];
   return (
@@ -104,7 +106,10 @@ function Found(props: {
               icon={<TypeIcon type={i.type} />}
               title={i.title}
               number={`#${i.id}`}
-              href={i.url}
+              onOpen={() => {
+                setPicked(i.id);
+                onOpen({ organization: work.team.organization, id: i.id, title: i.title });
+              }}
               picked={i === shown}
               onFocus={() => setPicked(i.id)}
               columns={COLUMNS}
@@ -124,8 +129,13 @@ function Found(props: {
   );
 }
 
-export function AllItems(props: { bridge: SearchBridge; now: number; onSettings: () => void }) {
-  const { bridge, now, onSettings } = props;
+export function AllItems(props: {
+  bridge: SearchBridge;
+  now: number;
+  onSettings: () => void;
+  onOpen: (item: OpenItem) => void;
+}) {
+  const { bridge, now, onSettings, onOpen } = props;
   const [words, setWords] = useState("");
   const { search, readMore, readAgain } = useSearch(bridge, words);
   const page = useRef<HTMLDivElement>(null);
@@ -204,6 +214,7 @@ export function AllItems(props: { bridge: SearchBridge; now: number; onSettings:
           more={search.state === "found" ? search.more : "idle"}
           now={now}
           onMore={readMore}
+          onOpen={onOpen}
         />
       )}
       {work && work.items.length === 0 && asked && (

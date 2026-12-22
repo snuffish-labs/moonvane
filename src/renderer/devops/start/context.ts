@@ -44,7 +44,7 @@ export function plainText({ format, text }: RichText): string {
 const section = (heading: string, text: RichText | null) => (text ? `${heading}:\n${plainText(text)}` : null);
 const textOf = (...parts: (string | null)[]) => parts.filter((p) => p !== null).join("\n\n");
 
-/** "#9012: description and acceptance criteria": what of an item is written. */
+/** "#90125: description and acceptance criteria": what of an item is written. */
 function written(item: WorkItemDetails): string[] {
   return [
     ...(item.description ? ["description"] : []),

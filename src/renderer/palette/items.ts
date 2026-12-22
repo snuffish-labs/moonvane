@@ -49,7 +49,7 @@ export interface PaletteItem {
 
 /** Typed first, it keeps the search to pull requests, as Azure DevOps writes their ids (`!1482`). */
 export const PULLS_PREFIX = "!";
-/** The same for work items (`#9012`). */
+/** The same for work items (`#90125`). */
 export const ITEMS_PREFIX = "#";
 
 /** The one group that `query` keeps to, and the rest of it. */
@@ -60,7 +60,7 @@ function scopeOf(query: string): { only: PaletteGroup | null; words: string } {
   return { only: null, words: query };
 }
 
-/** The work item number that `query` asks for (`#9012`), or null. */
+/** The work item number that `query` asks for (`#90125`), or null. */
 export function numberIn(query: string): number | null {
   const number = Number(/^\s*#([1-9]\d{0,9})\s*$/.exec(query)?.[1]);
   return number || null;

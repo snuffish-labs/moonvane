@@ -43,8 +43,13 @@ const found = (items: FoundItem[], over: Partial<FoundWork> = {}): FoundWork => 
 
 function show(find: SearchBridge["find"], more: SearchBridge["more"] = vi.fn()) {
   const onSettings = vi.fn();
-  render(<AllItems bridge={{ find, more }} now={NOW} onSettings={onSettings} />);
-  return { onSettings, field: screen.queryByRole("textbox", { name: "Find by words or number" }) as HTMLElement };
+  const onOpen = vi.fn();
+  render(<AllItems bridge={{ find, more }} now={NOW} onSettings={onSettings} onOpen={onOpen} />);
+  return {
+    onSettings,
+    onOpen,
+    field: screen.queryByRole("textbox", { name: "Find by words or number" }) as HTMLElement,
+  };
 }
 const type = (field: HTMLElement, value: string) => fireEvent.change(field, { target: { value } });
 
@@ -53,18 +58,15 @@ it("lists every open item, with what it is part of, who has it and where it stan
     item(9063, { parent: { id: 1, title: "Fewer lost orders" }, assigned: { name: "Anna Lind" } }),
     item(9052, { assigned: { name: "Sam", you: true }, sprint: "Payments" }),
   ];
-  show(async () => found(items, { total: 214, old: 31 }));
+  const { onOpen } = show(async () => found(items, { total: 214, old: 31 }));
   expect((await screen.findByRole("heading", { name: /214 open/ })).textContent).toBe(
     "214 open items, 31 of them older than a year",
   );
   const [first, second] = screen.getAllByRole("listitem");
   expect(first?.textContent).toBe("Item 9063 #9063Fewer lost ordersALAnna LindNewSprint 512d");
   expect(second?.textContent).toContain("No parentSYouNew2d");
-  expect(
-    within(first as HTMLElement)
-      .getByRole("link")
-      .getAttribute("href"),
-  ).toContain("/_workitems/edit/9063");
+  fireEvent.click(within(first as HTMLElement).getByRole("button"));
+  expect(onOpen).toHaveBeenCalledWith({ organization: "shop", id: 9063, title: "Item 9063" });
 });
 
 it("searches once typing rests, and shows only what the last words found", async () => {
@@ -84,16 +86,16 @@ it("searches once typing rests, and shows only what the last words found", async
   await act(async () => answers.get("refund")?.(found([item(2)], { old: null })));
   await act(async () => answers.get("ref")?.(found([item(3)], { old: null })));
   expect(screen.getByRole("heading", { name: "1 item with “refund”" })).toBeTruthy();
-  expect(screen.getByRole("link", { name: "Item 2" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Item 2" })).toBeTruthy();
 });
 
 it("goes to the field on /, to the first row on ↵, and clears on Esc", async () => {
   const { field } = show(async () => found([item(1), item(2)]));
-  await screen.findByRole("link", { name: "Item 1" });
+  await screen.findByRole("button", { name: "Item 1" });
   fireEvent.keyDown(document.body, { key: "/" });
   expect(document.activeElement).toBe(field);
   fireEvent.keyDown(field, { key: "Enter" });
-  expect(document.activeElement).toBe(screen.getByRole("link", { name: "Item 1" }));
+  expect(document.activeElement).toBe(screen.getByRole("button", { name: "Item 1" }));
   type(field, "refund");
   fireEvent.keyDown(field, { key: "Escape" });
   expect((field as HTMLInputElement).value).toBe("");
@@ -108,7 +110,7 @@ it("offers Azure DevOps's own search when nothing matches, and to clear the word
   );
   expect(screen.getByRole("heading").textContent).toBe("No items with “gift & card”");
   fireEvent.click(screen.getByRole("button", { name: "Clear" }));
-  expect(await screen.findByRole("link", { name: "Item 1" })).toBeTruthy();
+  expect(await screen.findByRole("button", { name: "Item 1" })).toBeTruthy();
 });
 
 it("reads the next ones at the end of the list, and says why when it can't", async () => {
@@ -119,7 +121,7 @@ it("reads the next ones at the end of the list, and says why when it can't", asy
   show(async () => found([item(1)], { total: 2, rest: [2] }), more);
   expect((await screen.findByRole("alert")).textContent).toContain("Azure DevOps answered 503");
   fireEvent.click(screen.getByRole("button", { name: "Try again" }));
-  expect(await screen.findByRole("link", { name: "Item 2" })).toBeTruthy();
+  expect(await screen.findByRole("button", { name: "Item 2" })).toBeTruthy();
   expect(more.mock.calls).toEqual([
     [team, [2]],
     [team, [2]],

@@ -10,12 +10,12 @@ import { EmptyState } from "../../ui/components/EmptyState.js";
 import { StatusRing } from "../../ui/components/StatusRing.js";
 import { modKey } from "../keys.js";
 import { type Column, GroupedList, ListGroup, ListRow } from "../list/ListGroup.js";
-import { ageOf } from "../window/sessions.js";
 import type { SessionEntry } from "../window/Window.js";
 import { failedFor, groupWork, headline, sessionFor, sprintOf } from "./groups.js";
 import { type OpenItem, WorkItemPage } from "./item/WorkItemPage.js";
 import { TypeIcon } from "./TypeIcon.js";
 import { WorkBand } from "./WorkBand.js";
+import { ageSince, agoSince } from "./when.js";
 import "./devops.css";
 
 const mac = navigator.userAgent.includes("Macintosh");
@@ -28,13 +28,6 @@ const COLUMNS: readonly Column[] = [
 
 const buildKey = (b: FailedBuild) => `build ${b.organization}/${b.id}`;
 const keyOf = (i: WorkItemRow) => `${i.organization}/${i.id}`;
-
-const ageSince = (iso: string, now: number) => ageOf(Math.max(0, now - Date.parse(iso)));
-
-function agoSince(iso: string, now: number): string {
-  const age = ageSince(iso, now);
-  return age === "now" ? "just now" : `${age} ago`;
-}
 
 function readWhen(work: Work, now: number): string | null {
   if (work.state === "signed-out") return null;
