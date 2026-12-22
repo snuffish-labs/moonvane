@@ -2,9 +2,11 @@
 .kd-column {
   container: kd-column / inline-size;
 }
+/* In a short chat the band shrinks into it: the queued messages give way first, then the text and its images. */
 .kd-composer {
   display: flex;
-  flex: none;
+  flex: 0 1 auto;
+  min-height: 0;
   flex-direction: column;
   gap: var(--space-3);
   padding: var(--space-4) var(--space-4) var(--space-4) var(--space-6);
@@ -15,6 +17,8 @@
 /* Messages sent while Claude works. More than a few scroll, so they never push the log out of the chat. */
 .kd-queued {
   display: flex;
+  /* So much more than the box's 1 that the box shrinks only once the list is gone. */
+  flex-shrink: 9999;
   flex-direction: column;
   gap: var(--space-2);
   max-height: var(--composer-h);
@@ -52,6 +56,7 @@
 
 .kd-composer-frame {
   display: flex;
+  min-height: 0;
   flex-direction: column;
   gap: var(--space-2);
   padding: var(--space-3) var(--space-3) var(--space-3) var(--space-4);
@@ -81,11 +86,15 @@
 }
 .kd-composer-row {
   display: flex;
+  /* The text's one line. */
+  min-height: calc(var(--text-md) * var(--leading-base));
+  max-height: 100%;
   align-items: flex-start;
   gap: var(--space-3);
 }
 .kd-composer-box {
   flex: 1;
+  align-self: stretch;
   box-sizing: border-box;
   min-width: 0;
   /* One line, growing with the text and the chat's width; ui-sdk gives a textarea five lines at rest. */
@@ -114,6 +123,7 @@
 }
 .kd-composer-foot {
   display: flex;
+  flex: none;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
@@ -133,6 +143,11 @@
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);
+  min-height: 0;
+  /* Room for the focus ring, which the scrolling would cut off. */
+  margin: calc(-1 * (var(--focus-offset) + var(--focus-width)));
+  padding: calc(var(--focus-offset) + var(--focus-width));
+  overflow-y: auto;
 }
 .kd-attachment {
   display: flex;
