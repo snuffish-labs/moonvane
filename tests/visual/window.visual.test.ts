@@ -1021,6 +1021,85 @@ describe("what waits on you, over the message box (CT7)", () => {
   );
 });
 
+describe("a past decision picked in the palette", () => {
+  it("opens History on it, by click or ↵, and again while History is open", async () => {
+    const page = await browser.newPage({
+      viewport: { width: 1440, height: 900 },
+      colorScheme: "dark",
+      reducedMotion: "reduce",
+      userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)",
+    });
+    const errors: string[] = [];
+    page.on("pageerror", (e) => errors.push(e.message));
+    const [first] = decisions;
+    if (!first) throw new Error("The example has no decision");
+    // Enough of them that the last is out of sight until it is picked.
+    const topics = ["Rate limiter", "Cache", "Queue", "Retries", "Logging", "Sessions", "Uploads", "Search"];
+    const many = [...topics, ...topics.map((t) => `${t} v2`)].map((topic, i) => ({
+      ...first,
+      id: `d${i}`,
+      topic,
+      at: first.at - i * 60_000,
+      note: `About ${topic}`,
+    }));
+    const data: BridgeData = {
+      past,
+      decisions: JSON.stringify(many),
+      sessions: [],
+      waiting: [],
+      inbox: { state: "signed-out" },
+      diffs: [],
+    };
+    await page.addInitScript(installBridge, data);
+    await page.goto(url);
+    await page.evaluate("document.fonts.ready");
+    const focused = () => page.evaluate(() => document.activeElement?.querySelector(".kd-history-name")?.textContent);
+    const pick = async (query: string) => {
+      await page.keyboard.press("Meta+k");
+      await page.locator(".kd-palette-find").fill(query);
+      await page.locator(".kd-palette-item", { hasText: query }).first().waitFor();
+    };
+    const preview = page.getByRole("complementary", { name: "Preview" });
+
+    await pick("Search v2");
+    await page.locator(".kd-palette-item", { hasText: "Search v2" }).click();
+    await preview.getByText("About Search v2").waitFor();
+    await expect.poll(focused).toBe("Search v2");
+    expect(await page.getByRole("radio", { name: "Decisions" }).isChecked()).toBe(true);
+    const row = await page.locator(".kd-history-item[data-picked]").boundingBox();
+    expect(row && row.y >= 0 && row.y + row.height <= 900).toBe(true);
+    // The picked row is the one marked, not the one the click left the pointer over once that moves away.
+    await page.mouse.move(0, 0);
+    const marked = () =>
+      page
+        .locator(".kd-history-row")
+        .evaluateAll((rows) =>
+          rows
+            .filter((r) => getComputedStyle(r).backgroundColor !== "rgba(0, 0, 0, 0)")
+            .map((r) => r.querySelector(".kd-history-name")?.textContent),
+        );
+    expect(await marked()).toEqual(["Search v2"]);
+    for (const mode of ["mocha", "latte"] as const) {
+      await page.emulateMedia({ colorScheme: mode === "mocha" ? "dark" : "light" });
+      await page.screenshot({ path: resolve(shots, `decision-from-palette-${mode}.png`) });
+    }
+
+    await pick("Uploads v2");
+    await page.keyboard.press("Enter");
+    await preview.getByText("About Uploads v2").waitFor();
+    await expect.poll(focused).toBe("Uploads v2");
+
+    // History opened by its own key later starts on All again.
+    await page.keyboard.press("Meta+0");
+    await page.getByRole("heading", { name: "Needs you" }).waitFor();
+    await page.keyboard.press("Meta+y");
+    await page.getByRole("radio", { name: "All" }).waitFor();
+    expect(await page.getByRole("radio", { name: "All" }).isChecked()).toBe(true);
+    await page.close();
+    expect(errors).toEqual([]);
+  });
+});
+
 describe("a session that is starting", () => {
   // Connected, but Claude Code hasn't said it runs on the subscription yet: the view shows its starting state.
   const data: BridgeData = {

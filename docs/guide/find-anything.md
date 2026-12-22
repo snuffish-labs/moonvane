@@ -15,6 +15,10 @@ commands and every row in Settings. Pull requests show once Azure DevOps is sign
 search only them: `!1482` finds pull request 1482, and ↵ opens it in Pull requests. Tab and ⇧Tab step through the tabs above the results, one per group. Sessions list the one you saw last
 first, so ⌘K then ↵ goes back to it.
 
+A past screen reopens its session. A past decision opens History with that decision picked, and the preview shows what
+you picked and the surface as it was. Type a word from the options, the reason, the cost or your note to find it. The
+decisions of the repository you were last in come first. Archived sessions' decisions are not listed.
+
 ## Go to a file, symbol or line of a pull request
 
 While you review a pull request, press ⌘P and type:
