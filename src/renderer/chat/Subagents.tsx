@@ -12,6 +12,7 @@ import { AGENT_STATUS } from "../session/agent-status.js";
 import type { SubagentSlot } from "../session/types.js";
 import { AgentsContext, agentMenu, agentTitle, type SessionAgents, useNow } from "./agents.js";
 import { ReplyMarkdown } from "./Markdown.js";
+import { Mark } from "./Receipt.js";
 import { elapsed } from "./turn.js";
 import "./subagents.css";
 
@@ -270,14 +271,23 @@ const answering = (cards: readonly Card[]) => new Set(cards.flatMap((c) => ("age
 /**
  * The panel, and the session's agents for the rows of the receipts in `children`, which open it. ⇧⌘A opens it too, but
  * only from the session shown, since every session's view stays mounted behind it. In the panel, ⌘. stops every running
- * agent. An agent's card waits in the chat and in Needs you like any other; here it counts as waiting.
+ * agent. An agent's card waits in the chat and in Needs you like any other; here it counts as waiting. One that runs
+ * without a row, such as one another agent started, is counted over the message box.
  */
-export function Subagents(props: { slot: SubagentSlot; cards: readonly Card[]; children?: ReactNode }) {
-  const { slot, cards } = props;
+export function Subagents(props: {
+  slot: SubagentSlot;
+  cards: readonly Card[];
+  /** The calls in the chat that asked a subagent, which have a row. */
+  calls: ReadonlySet<string>;
+  children?: ReactNode;
+}) {
+  const { slot, cards, calls } = props;
   const { list, stop } = slot;
   const [open, setOpen] = useState<{ id: string | null } | null>(null);
   const root = useRef<HTMLDivElement>(null);
   const running = list.filter((s) => s.status === "running");
+  const rest = running.filter((s) => s.toolUseId === null || !calls.has(s.toolUseId));
+  const newest = rest.at(-1);
   const agents = useMemo<SessionAgents>(
     () => ({ list, stop, asking: answering(cards), open: (id) => setOpen({ id }) }),
     [list, stop, cards],
@@ -308,6 +318,22 @@ export function Subagents(props: { slot: SubagentSlot; cards: readonly Card[]; c
     <>
       <AgentsContext.Provider value={agents}>{props.children}</AgentsContext.Provider>
       <div ref={root} className="kd-agents-slot">
+        {newest && (
+          <div className="kd-agents-rest">
+            {rest.some((s) => agents.asking.has(s.id)) ? (
+              <StatusRing state="waiting" size={12} />
+            ) : (
+              <Mark status="running" />
+            )}
+            <span>
+              {rest.length === 1 ? "1 more subagent running" : `${rest.length} more subagents running`}
+              {rest.some((s) => agents.asking.has(s.id)) && ", waiting for you"}
+            </span>
+            <Button variant="quiet" kbd={modKey(mac, "A", true)} onClick={() => agents.open(newest.id)}>
+              Subagents
+            </Button>
+          </div>
+        )}
         {open && (
           <Panel
             slot={slot}

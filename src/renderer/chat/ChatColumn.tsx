@@ -11,6 +11,7 @@ import { ChatLog } from "./ChatLog.js";
 import { Composer } from "./Composer.js";
 import { FileLinkContext, type OpenFileHandler } from "./Markdown.js";
 import { Subagents } from "./Subagents.js";
+import { subagentCalls } from "./turn-steps.js";
 import { SurfaceTitles, surfaceTitles } from "./UserMessage.js";
 
 /**
@@ -40,6 +41,7 @@ export function ChatColumn(
 ) {
   const { busy, messages, stop, handoff, sessionId, onOpenFile } = props;
   const titles = useMemo(() => surfaceTitles(messages), [messages]);
+  const agentCalls = useMemo(() => subagentCalls(messages), [messages]);
   // Remounting the block for each Ask phase N starts it on an empty question.
   const [asking, setAsking] = useState<number | null>(null);
   const [stageSession, setStageSession] = useState<string | null>(null);
@@ -72,7 +74,7 @@ export function ChatColumn(
       )}
       <FileLinkContext.Provider value={handleOpenFile}>
         <SurfaceTitles.Provider value={titles}>
-          <Subagents slot={props.subagents} cards={props.cards}>
+          <Subagents slot={props.subagents} cards={props.cards} calls={agentCalls}>
             <ChatLog
               messages={messages}
               busy={busy}

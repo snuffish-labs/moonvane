@@ -1124,8 +1124,12 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
       <div className="gallery-chat">
         <Subagents
           cards={[{ id: "q", kind: "question", questions: [], agent: "a2" }]}
+          calls={new Set(galleryAgents.flatMap((a) => a.toolUseId ?? []))}
           slot={{
-            list: galleryAgents,
+            list: [
+              ...galleryAgents,
+              ...galleryAgents.slice(1).map((a) => ({ ...a, id: "a3", toolUseId: "a3", parentId: "a2" })),
+            ],
             stop: () => undefined,
             note: () => undefined,
             noteSent: null,

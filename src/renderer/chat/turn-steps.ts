@@ -133,6 +133,12 @@ function sorted(name: string): Sorted {
   return { kind: AGENT_TOOLS.has(name) ? "asked" : "ran", read };
 }
 
+/** The calls that asked a subagent, each of which has a row in its turn's receipt. */
+export function subagentCalls(messages: readonly UIMessage[]): ReadonlySet<string> {
+  const parts = messages.flatMap((m) => m.parts);
+  return new Set(parts.flatMap((p) => (p.type === "tool-call" && AGENT_TOOLS.has(p.name) ? [p.id] : [])));
+}
+
 const count = (n: number, noun: string, many = `${noun}s`) => `${n} ${n === 1 ? noun : many}`;
 
 /** The surface a call opened or patched, its title where the call names one. */

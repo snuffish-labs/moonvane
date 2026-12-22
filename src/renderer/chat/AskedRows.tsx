@@ -5,7 +5,7 @@ import { ContextMenu } from "../../ui/components/Menu.js";
 import { StatusRing } from "../../ui/components/StatusRing.js";
 import { modKey } from "../keys.js";
 import { AgentsContext, agentMenu, agentTitle, lastTool, type SessionAgents, useNow } from "./agents.js";
-import { opensWithResult } from "./markdown-profiles.js";
+import { openingResult } from "./markdown-profiles.js";
 import { GroupRow, Mark, More } from "./Receipt.js";
 import { elapsed, type ToolStatus } from "./turn.js";
 import { atMostSix, type Row } from "./turn-steps.js";
@@ -23,8 +23,7 @@ const WORD: Record<ToolStatus, string> = { running: "running", done: "done", err
 /** What the agent does now, or came back with where that is one short paragraph; the panel has the rest. */
 function saidBy(agent: SubagentInfo): string | null {
   if (agent.status === "running") return lastTool(agent);
-  const result = agent.result ?? agent.summary ?? "";
-  return opensWithResult(result) ? (result.trim().split(/\n\s*\n/)[0] ?? null) : null;
+  return openingResult(agent.result ?? agent.summary ?? "");
 }
 
 /** One agent: what it was asked and what it does or came to, which open the panel on it; its time, and Stop. */
@@ -46,14 +45,22 @@ function AgentRow({ row, agent, agents }: { row: Row; agent: SubagentInfo; agent
         <button type="button" className="kd-asked-open" onClick={() => agents.open(agent.id)}>
           <span className="kd-sr-only">{WORD[status]}: </span>
           <span>{row.label}</span>
-          {said && <span className={running && !asking ? "kd-asked-now" : undefined}>{said}</span>}
+          {said && (
+            // The chat reads its changes out: a wait and a result are worth hearing, each tool call isn't.
+            <span
+              className={running && !asking ? "kd-asked-now" : undefined}
+              aria-live={running && !asking ? "off" : undefined}
+            >
+              {said}
+            </span>
+          )}
         </button>
         {running && stop && (
           <Button variant="quiet" aria-label={`Stop ${agentTitle(agent)}`} onClick={() => stop(agent.id)}>
             Stop
           </Button>
         )}
-        <span className="kd-receipt-aside">
+        <span className="kd-receipt-aside" aria-live="off">
           {elapsed(Math.max(0, Math.floor(((agent.endedAt ?? now) - agent.startedAt) / 1000)))}
         </span>
       </ContextMenu>

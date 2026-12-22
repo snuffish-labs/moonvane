@@ -2,6 +2,19 @@
 .kd-agents-slot:empty {
   display: none;
 }
+/* Over the message box: the agents that run without a row in the chat. */
+.kd-agents-rest {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-3);
+  border-top: var(--rule) solid var(--line);
+  color: var(--fg-2);
+  font: 400 var(--text-sm) / var(--leading-sm) var(--font-ui);
+}
+.kd-agents-rest > span {
+  flex: 1;
+}
 /* The panel: the dialog, wide enough for the list of agents beside one agent's work, and as tall as the window. */
 .kd-sheet.kd-agents {
   width: min(calc(var(--inspector) + var(--dialog)), calc(100vw - 2 * var(--space-8)));

@@ -3,7 +3,7 @@
 
 import { STEERED_FLAG, TURN_FLAG, type TurnEnd, type TurnInfo } from "@moonvane/core/protocol";
 import type { MessagePart, UIMessage } from "@tanstack/ai";
-import { opensWithResult } from "./markdown-profiles.js";
+import { openingResult } from "./markdown-profiles.js";
 
 export type ToolCall = Extract<MessagePart, { type: "tool-call" }>;
 export type ToolStatus = "running" | "done" | "error" | "idle";
@@ -125,7 +125,7 @@ export function turnResult(turn: Turn): { key: string; source: string } | null {
     const part = m.parts[at];
     if (!part) continue;
     if (part.type !== "text") return null;
-    return opensWithResult(part.content) ? { key: `${m.id}:${at}`, source: part.content } : null;
+    return openingResult(part.content) !== null ? { key: `${m.id}:${at}`, source: part.content } : null;
   }
   return null;
 }
