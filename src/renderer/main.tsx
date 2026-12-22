@@ -1666,6 +1666,7 @@ function App({ views }: { views: SessionViews }) {
               work={work}
               now={now}
               sprint={bridge().sprint}
+              search={bridge().search}
               onSprint={setSprintWords}
               onError={setNotice}
               items={bridge().items}

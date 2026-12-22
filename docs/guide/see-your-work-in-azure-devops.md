@@ -62,6 +62,16 @@ Press **[** for the sprint before and **]** for the one after, or pick any of th
 past sprint says how many of its items were finished. A coming one says which items aren't ready: they have no tasks yet,
 or nothing says when they are done.
 
+## Find any item
+
+Press ⇥ for the **All items** tab. It lists every open item of your team's project, the newest first.
+
+- **Find one.** Press / and type words from its title, or its number. Done items are found too. **Esc** clears the words.
+- **Change the list.** Press V to put what moved last first, or to show done items too.
+
+It looks in titles and numbers only. When nothing matches, **Search there** opens the search in Azure DevOps, which also
+looks in descriptions and comments.
+
 ## When it can't be read
 
 MoonVane reads your work every 5 minutes and keeps the last read on your computer. It reads the sprint when you open it. When a read fails, the last items

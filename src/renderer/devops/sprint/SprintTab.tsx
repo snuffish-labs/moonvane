@@ -19,9 +19,24 @@ import { nameAt, type SprintState } from "./useSprint.js";
 
 const mac = navigator.userAgent.includes("Macintosh");
 
-function readWhen({ read, reading, error, at }: SprintState, now: number): string {
+/** How what shows was read, for the head and the band. */
+export type ReadAt = Pick<SprintState, "at" | "reading" | "error"> & { read: unknown };
+
+function readWhen({ read, reading, error, at }: ReadAt, now: number): string {
   if (reading) return "reading…";
   return read ? `${error ? "read" : "synced"} ${agoSince(at, now)}` : "not read";
+}
+
+/** How the sprint you are at was read: not at all while only another one was. */
+export function sprintReadAt(state: SprintState): ReadAt {
+  const { read } = state;
+  return { ...state, read: nameAt(state)?.id === read?.sprint?.id ? read : null };
+}
+
+/** The sprint's board in Azure DevOps, which is the current one's without a sprint's path. */
+export function boardOf(state: SprintState, team: Team | null): string {
+  const path = nameAt(state)?.path.split("\\") ?? [];
+  return ["_sprints/taskboard", ...[team?.name ?? "", ...path].map(encodeURIComponent)].join("/");
 }
 
 /** What the breadcrumb and the status bar say while the tab shows. */
@@ -35,28 +50,25 @@ export function sprintWords(state: SprintState): SprintWords {
   return { crumb: "Sprint", status: read.team ? "No sprint" : "No team followed" };
 }
 
-/** The head while a team's sprint shows: the team's name, and the menu that follows another. */
+/** The head while a team's sprint or all its items show: the team's name, and the menu that follows another. */
 export function SprintHead(props: {
-  state: SprintState;
+  state: ReadAt;
   team: Team | null;
+  /** The project's page in Azure DevOps that lists what shows. */
+  page: string;
   now: number;
   bridge: SprintBridge;
   onFollow: (team: Team) => void;
   onSettings: () => void;
 }) {
-  const { state, team, now, bridge, onFollow, onSettings } = props;
+  const { state, team, page, now, bridge, onFollow, onSettings } = props;
   if (!team)
     return (
       <header className="kd-work-head">
         <h1 className="kd-work-title">DevOps</h1>
       </header>
     );
-  const [organization, project, name] = [team.organization, team.projectId, team.name].map(encodeURIComponent);
-  // Without a sprint's path, Azure DevOps shows the current one.
-  const path =
-    nameAt(state)
-      ?.path.split("\\")
-      .map((p) => `/${encodeURIComponent(p)}`) ?? [];
+  const [organization, project] = [team.organization, team.projectId].map(encodeURIComponent);
   return (
     <header className="kd-work-head">
       <h1 className="kd-work-title">{team.name}</h1>
@@ -65,7 +77,7 @@ export function SprintHead(props: {
       <a
         className="kd-button"
         data-variant="secondary"
-        href={`https://dev.azure.com/${organization}/${project}/_sprints/taskboard/${name}${path.join("")}`}
+        href={`https://dev.azure.com/${organization}/${project}/${page}`}
         target="_blank"
         rel="noreferrer"
       >
@@ -75,11 +87,11 @@ export function SprintHead(props: {
   );
 }
 
-/** Why the sprint that shows is from an earlier read. */
-export function SprintBand(props: { state: SprintState; now: number; onRetry: () => void; onSignIn: () => void }) {
+/** Why the sprint or the items that show are from an earlier read. */
+export function SprintBand(props: { state: ReadAt; now: number; onRetry: () => void; onSignIn: () => void }) {
   const { state, ...rest } = props;
   const { read, at, error } = state;
-  if (!read || !error || nameAt(state)?.id !== read.sprint?.id) return null;
+  if (!read || !error) return null;
   const work = { at, failures: [], error: error.text, signInRefused: error.refused, offline: false, next: null };
   return <WorkBand work={work} {...rest} />;
 }

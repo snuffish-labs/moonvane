@@ -1,0 +1,298 @@
+// DevOps' All items (plan DO9, boards all-items, all-items-found, all-items-no-match): every open item of the project of
+// the team you follow, newest first, and a field that finds any of them, done ones too.
+
+import type { FoundItem, FoundWork, WorkSearch } from "@moonvane/azure-devops/protocol";
+import { Search as Loupe } from "lucide-react";
+import { type KeyboardEvent, useEffect, useRef } from "react";
+import { Button } from "../../../ui/components/Button.js";
+import { EmptyState } from "../../../ui/components/EmptyState.js";
+import { Kbd } from "../../../ui/components/Kbd.js";
+import { modKey, typing } from "../../keys.js";
+import { type Column, GroupedList, ListGroup, ListRow } from "../../list/ListGroup.js";
+import { Avatar } from "../../pulls/Avatar.js";
+import { useNear } from "../../review/near.js";
+import { type SprintWords, sprintOf } from "../groups.js";
+import type { OpenItem } from "../item/WorkItemPage.js";
+import type { AllAt } from "../place.js";
+import { Reading } from "../Reading.js";
+import type { ReadAt } from "../sprint/SprintTab.js";
+import { TypeIcon } from "../TypeIcon.js";
+import { ageSince, agoSince } from "../when.js";
+import type { Search } from "./useSearch.js";
+import { ORDERS, ViewMenu } from "./ViewMenu.js";
+import "./search.css";
+
+const mac = navigator.userAgent.includes("Macintosh");
+const WEEK = 7 * 24 * 60 * 60_000;
+
+const COLUMNS: readonly Column[] = [
+  { name: "Part of", width: "minmax(0, 198px)", wideOnly: true },
+  { name: "Who", width: "minmax(0, 128px)" },
+  { name: "State", width: "minmax(0, 100px)" },
+  { name: "Sprint", width: "minmax(0, 88px)", numeric: true, wideOnly: true },
+  { name: "Moved", width: "48px", numeric: true },
+];
+
+/** Azure DevOps gives no more numbers than this for one search, so there may be more. */
+const MOST = 19_999;
+const items = (n: number, kind = "") =>
+  `${n.toLocaleString("en-US")}${n < MOST ? "" : " or more"} ${kind}${n === 1 ? "item" : "items"}`;
+
+/** The view's sentence: how much there is and how old, or how much was found. */
+export function searchLead({ total, old }: FoundWork, { words, done }: WorkSearch): string {
+  if (words) return `${total === 0 ? "No items" : items(total)} with “${words}”`;
+  if (total === 0) return done ? "No items yet" : "Nothing is open";
+  const all = items(total, done ? "" : "open ");
+  return old ? `${all}, ${old} of them older than a year` : all;
+}
+
+/** What came in lately, and the newest of it that nobody has. */
+export function newOnes({ items, rest }: FoundWork, now: number): string {
+  const fresh = items.filter((i) => now - Date.parse(i.created) < WEEK);
+  if (fresh.length === 0) return "None came in over the last week.";
+  // Newest first: when all that was read is new, more of the rest may be.
+  const least = fresh.length === items.length && rest.length > 0 ? "At least " : "";
+  const free = fresh.find((i) => !i.assigned);
+  return `${least}${fresh.length} came in over the last week.${free ? ` #${free.id} has nobody.` : ""}`;
+}
+
+/** The line under it: what a search looks in, else what is newest in the list's own order. */
+function noteOf(work: FoundWork, { words, order }: WorkSearch, now: number): string {
+  if (words) return "In title and number, open and done.";
+  if (order === "created") return newOnes(work, now);
+  const [last] = work.items;
+  return last ? `“${last.title}” moved last, ${agoSince(last.changed, now)}.` : "";
+}
+
+function Who({ assigned }: Pick<FoundItem, "assigned">) {
+  if (!assigned) return "Nobody";
+  return (
+    <span className="kd-search-who" data-you={assigned.you}>
+      <Avatar name={assigned.name} avatar={assigned.avatar} />
+      <span>{assigned.you ? "You" : assigned.name}</span>
+    </span>
+  );
+}
+
+/** The end of the list while there is more to read, which it asks for as you come near it. */
+function More({ more, onMore }: { more: Extract<Search, { state: "found" }>["more"]; onMore: () => void }) {
+  const end = useRef<HTMLDivElement>(null);
+  const near = useNear(end, ".kd-work-main");
+  const ready = near && more === "idle";
+  useEffect(() => {
+    if (ready) onMore();
+  }, [ready, onMore]);
+  return (
+    <div ref={end} className="kd-search-more">
+      {typeof more === "object" ? (
+        <>
+          <p role="alert">Couldn't read the next items. {more.error}</p>
+          <Button variant="secondary" onClick={onMore}>
+            Try again
+          </Button>
+        </>
+      ) : (
+        <p>Reading more…</p>
+      )}
+    </div>
+  );
+}
+
+function Found(props: {
+  asked: WorkSearch;
+  work: FoundWork;
+  more: Extract<Search, { state: "found" }>["more"];
+  now: number;
+  picked: number | null;
+  onPick: (id: number) => void;
+  onMore: () => void;
+  onOpen: (item: OpenItem) => void;
+}) {
+  const { asked, work, more, now, picked, onPick, onMore, onOpen } = props;
+  const shown = work.items.find((i) => i.id === picked) ?? work.items[0];
+  return (
+    <>
+      <GroupedList columns={COLUMNS} roomy>
+        <ListGroup title={asked.words ? "Found" : ORDERS[asked.order]} count={work.total} heads={COLUMNS}>
+          {work.items.map((i) => (
+            <ListRow
+              key={i.id}
+              icon={<TypeIcon type={i.type} />}
+              title={i.title}
+              number={`#${i.id}`}
+              onOpen={() => {
+                onPick(i.id);
+                onOpen({ organization: work.team.organization, id: i.id, title: i.title });
+              }}
+              picked={i === shown}
+              onFocus={() => onPick(i.id)}
+              columns={COLUMNS}
+              cells={[
+                i.parent?.title ?? "No parent",
+                <Who key="who" assigned={i.assigned} />,
+                i.state,
+                sprintOf(i),
+                ageSince(i.changed, now),
+              ]}
+            />
+          ))}
+        </ListGroup>
+      </GroupedList>
+      {work.rest.length > 0 && <More key={work.rest.length} more={more} onMore={onMore} />}
+    </>
+  );
+}
+
+/** How the items that show were read, for the head and the band. */
+export function readOf(search: Search): ReadAt {
+  if (search.state !== "found") return { read: null, reading: search.state === "reading", error: null, at: "" };
+  return { read: search, reading: false, error: search.error, at: search.at };
+}
+
+/** What the breadcrumb and the status bar say while the tab shows. */
+export function allWords(search: Search): SprintWords {
+  const crumb = "All items";
+  if (search.state !== "found")
+    return { crumb, status: search.state === "reading" ? "Reading all items…" : "Not read" };
+  if (!search.work) return { crumb, status: "No team followed" };
+  return { crumb, status: searchLead({ ...search.work, old: null }, search.asked) };
+}
+
+/** A bare key for this tab: from DevOps, or from the window's area around it while nothing in it has the focus. */
+function isOurs(e: globalThis.KeyboardEvent, page: HTMLElement | null): boolean {
+  if (e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented || typing(e.target)) return false;
+  if (!(e.target instanceof Element) || e.target.closest("dialog, [role=dialog], [role=menu]")) return false;
+  const view = page?.closest("section");
+  return !!view && (view.contains(e.target) || e.target.contains(view));
+}
+
+export function AllItems(props: {
+  search: Search;
+  at: AllAt;
+  now: number;
+  onAt: (change: Partial<AllAt>) => void;
+  onMore: () => void;
+  onReadNow: () => void;
+  onSettings: () => void;
+  onOpen: (item: OpenItem) => void;
+}) {
+  const { search, at, now, onAt, onMore, onReadNow, onSettings, onOpen } = props;
+  const { words } = at;
+  // Another search starts from its first row.
+  const look = (change: Partial<WorkSearch>) => onAt({ ...change, picked: null });
+  const clear = () => {
+    look({ words: "" });
+    field.current?.focus();
+  };
+  const page = useRef<HTMLDivElement>(null);
+  const field = useRef<HTMLInputElement>(null);
+  const view = useRef<HTMLButtonElement>(null);
+  // On the window: with no row to focus, the focus is outside this view.
+  useEffect(() => {
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      if (!isOurs(e, page.current)) return;
+      if (e.key === "/") {
+        field.current?.focus();
+        field.current?.select();
+      } else if (e.key === "v") view.current?.click();
+      else if (e.key === "Escape" && words) clear();
+      else return;
+      e.preventDefault();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
+  const onFieldKey = (e: KeyboardEvent) => {
+    if (e.key === "Escape" && words) {
+      // The first Esc clears it; the next leaves the field, as in every other one.
+      e.preventDefault();
+      e.stopPropagation();
+      look({ words: "" });
+    } else if (e.key === "Enter" || e.key === "ArrowDown") {
+      e.preventDefault();
+      page.current?.querySelector<HTMLElement>("[data-view-focus]")?.focus();
+    }
+  };
+
+  if (search.state === "found" && !search.work)
+    return (
+      <EmptyState scene="sessions" line="Pick the team you follow, and its project's items show here.">
+        <Button variant="secondary" kbd={modKey(mac, ",")} onClick={onSettings}>
+          Open Settings
+        </Button>
+      </EmptyState>
+    );
+  return (
+    <div ref={page} className="kd-work-page kd-search">
+      <div className="kd-search-head">
+        <label className="kd-search-find">
+          <Loupe size={14} aria-hidden="true" />
+          <input
+            ref={field}
+            type="text"
+            aria-label="Find by words or number"
+            placeholder="Find by words or number"
+            value={words}
+            onChange={(e) => look({ words: e.target.value })}
+            onKeyDown={onFieldKey}
+          />
+          <Kbd keys="/" />
+        </label>
+        <ViewMenu button={view} view={at} onView={look} />
+      </div>
+      {search.state === "reading" && <Reading what="all items" />}
+      {search.state === "failed" && (
+        <EmptyState scene="signed-out" line={`Couldn't read the items. ${search.error.text}`}>
+          {search.error.refused ? (
+            <Button variant="secondary" kbd={modKey(mac, ",")} onClick={onSettings}>
+              Sign in again
+            </Button>
+          ) : (
+            <Button variant="secondary" kbd={modKey(mac, "R")} onClick={onReadNow}>
+              Try again
+            </Button>
+          )}
+        </EmptyState>
+      )}
+      {search.state === "found" && search.work && (
+        <>
+          <div role="status">
+            <h2 className="kd-work-lead">{searchLead(search.work, search.asked)}</h2>
+            <p className="kd-work-note">{noteOf(search.work, search.asked, now)}</p>
+          </div>
+          {search.work.items.length > 0 ? (
+            <Found
+              asked={search.asked}
+              work={search.work}
+              more={search.more}
+              now={now}
+              picked={at.picked}
+              onPick={(picked) => onAt({ picked })}
+              onMore={onMore}
+              onOpen={onOpen}
+            />
+          ) : (
+            search.asked.words && (
+              <EmptyState scene="calm" line="Nothing matches. Azure DevOps can also look in descriptions and comments.">
+                <div className="kd-search-fixes">
+                  <a
+                    className="kd-button"
+                    data-variant="secondary"
+                    href={`https://dev.azure.com/${encodeURIComponent(search.work.team.organization)}/${encodeURIComponent(search.work.team.project)}/_search?type=workitem&text=${encodeURIComponent(search.asked.words)}`}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    Search there ↗
+                  </a>
+                  <Button variant="secondary" kbd="Esc" onClick={clear}>
+                    Clear
+                  </Button>
+                </div>
+              </EmptyState>
+            )
+          )}
+        </>
+      )}
+    </div>
+  );
+}
