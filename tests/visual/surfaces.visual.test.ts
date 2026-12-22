@@ -122,6 +122,27 @@ describe("v1.1 DSL surfaces (interactive visual and axe)", () => {
     15_000,
   );
 
+  it.each(["mocha", "latte"] as const)("fades code that runs on, and wraps it, in %s", async (mode) => {
+    const { locator: surf, selector } = surfaceIn(mode, "Code");
+    const block = surf.locator(".kd-surf-code").first();
+    const pre = block.locator("pre");
+    await surf.evaluate((el) => Object.assign(el.style, { width: "400px" }));
+    const wrap = block.getByRole("button", { name: "Wrap" });
+    await wrap.waitFor();
+    expect(await pre.getAttribute("data-runs-on")).toBe("true");
+    // ui-sdk's stylesheet, which the window loads too, draws every code as a chip.
+    expect(await pre.locator("code").evaluate((el) => getComputedStyle(el).backgroundColor)).toBe("rgba(0, 0, 0, 0)");
+    await expectNoSeriousAxe(selector);
+    await surf.screenshot({ path: resolve(shots, `surface-code-${mode}.png`) });
+
+    // At the end of the longest line nothing fades, and Wrap is still there.
+    await pre.evaluate((el) => el.scrollTo({ left: el.scrollWidth }));
+    await surf.locator(".kd-surf-code").first().locator("pre:not([data-runs-on])").waitFor();
+    await wrap.click();
+    expect(await pre.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+    await surf.evaluate((el) => el.removeAttribute("style"));
+  });
+
   it.each(["mocha", "latte"] as const)(
     "fits a table's columns, and stacks and still sorts its rows when narrow, in %s",
     async (mode) => {
