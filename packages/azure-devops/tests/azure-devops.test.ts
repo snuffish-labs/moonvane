@@ -2184,6 +2184,8 @@ describe("your failed builds", () => {
   const build = (id: number, organization = "shop"): FailedBuild => ({
     organization,
     project: "Payments",
+    repositoryId: "r1",
+    repository: "api",
     id,
     pipeline: "web",
     branch: "feature/9052-mask-logs",
@@ -2196,8 +2198,8 @@ describe("your failed builds", () => {
   const failure = (organization: string) => ({ organization, error: "503", partial: false });
   const ids = (b: Builds) => (b.state === "synced" ? b.items.map((i) => i.id) : b.state);
 
-  async function reading(fetcher?: typeof fetch) {
-    const t = devOps(fetcher);
+  async function reading(fetcher?: typeof fetch, may?: Reading) {
+    const t = devOps(fetcher, may);
     const told: (number[] | string)[] = [];
     t.d.onBuilds((builds) => told.push(ids(builds)));
     await t.d.signIn({ kind: "token", token: "good" });
@@ -2223,6 +2225,35 @@ describe("your failed builds", () => {
     child.reply({ type: "built", items: [build(20), build(18, "club")], failures: [], answered: true, wait: 0 });
     child.reply({ type: "built", items: [build(19)], failures: [failure("club")], answered: true, wait: 0 });
     expect(ids(d.buildsState())).toEqual([19, 18]);
+  });
+
+  it("come with their cause, read once by Claude from the log alone, where it may read the code", async () => {
+    const step = { name: "npm test", log: "##[error]no log line holds card digits", cut: false, page: "&view=logs" };
+    const neverRead = { "shop/r2": "shop / Payments / secret" };
+    const may: Reading = { readCode: true, neverRead };
+    const { d, child, hosts } = await reading(undefined, may);
+    const items = [{ ...build(20), step }, { ...build(19), step, repositoryId: "r2" }, build(18)];
+    const reply = { type: "built", items, failures: [], answered: true, wait: 0 };
+    child.reply(reply);
+    const causes = () => {
+      const now = d.buildsState();
+      return now.state === "synced" ? now.items.map((b) => b.cause) : now.state;
+    };
+    expect(causes()).toEqual([{ state: "reading" }, null, null]);
+    await vi.waitFor(() => expect(hosts[0]?.child.sent).toHaveLength(1));
+    const [{ prompt, noTools }] = (hosts[0]?.child.sent ?? []) as [{ prompt: string; noTools?: true }];
+    expect(prompt).toContain(step.log);
+    expect(noTools).toBe(true);
+    const cause = { title: "a test found card digits in the log", why: "The error path logs the whole answer." };
+    hosts[0]?.child.reply({ type: "done", result: "", structuredOutput: cause });
+    await vi.waitFor(() => expect(causes()).toEqual([{ state: "read", cause }, null, null]));
+    child.reply(reply);
+    expect(causes()).toEqual([{ state: "read", cause }, null, null]);
+    expect(hosts).toHaveLength(1);
+    // Settings changed: what Claude may not read any more is forgotten, and what it now may is read.
+    may.neverRead = { "shop/r1": "shop / Payments / api" };
+    d.readSettingsChanged();
+    expect(causes()).toEqual([null, { state: "reading" }, null]);
   });
 
   it("go as soon as any read finds someone else signed in", async () => {

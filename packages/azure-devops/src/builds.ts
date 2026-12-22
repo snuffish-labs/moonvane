@@ -1,6 +1,7 @@
 // The failed builds on your own branches (plan DO17), each with the step that failed and its log around the failure.
 // Read in the sync process. No Electron import, so tests pass `fetch` in.
 
+import { stripVTControlCharacters } from "node:util";
 import { isObject } from "@moonvane/core/json-file";
 import { DevOpsRefused, get as fetchFrom, getJson, type Json, SignInRefused, send, Unreachable } from "./get.js";
 import { yourId } from "./item.js";
@@ -25,9 +26,9 @@ const at = encodeURIComponent;
 const reason = (err: unknown) => (err instanceof Error ? err.message : String(err));
 const idOf = (value: unknown): unknown => (isObject(value) ? value.id : undefined);
 
-/** The log around its errors, without the time each line starts with; `cut` when that isn't all of it. */
+/** The log around its errors, without colours and the time each line starts with; `cut` when that isn't all of it. */
 export function aroundFailure(log: string): { log: string; cut: boolean } {
-  const lines = log
+  const lines = stripVTControlCharacters(log)
     .replace(/^\uFEFF/, "")
     .trimEnd()
     .split(/\r?\n/)
@@ -133,6 +134,8 @@ async function failedNow(build: Json, project: Project): Promise<ReadBuild | nul
   if (last.result !== "failed") return null;
   if (typeof last.id !== "number") throw new Error("Azure DevOps sent a build without a number");
   return {
+    repositoryId: text(idOf(last.repository), "a build's repository"),
+    repository: text(isObject(last.repository) ? last.repository.name : null, "a repository's name"),
     id: last.id,
     pipeline: text(isObject(last.definition) ? last.definition.name : null, "a pipeline"),
     ...branch,

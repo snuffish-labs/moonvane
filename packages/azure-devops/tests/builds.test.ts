@@ -31,7 +31,7 @@ function azure(builds: Build[], over: Record<string, () => Response> = {}) {
     finishTime: finished ?? `2026-12-21T11:00:0${id}Z`,
     requestedFor: { id: by },
     definition: { id: pipeline, name: "web" },
-    repository: { id: repository, type: "TfsGit" },
+    repository: { id: repository, name: "api", type: "TfsGit" },
   });
   const answers: Record<string, (url: URL) => Response> = {
     "/connectionData": () => Response.json({ authenticatedUser: { id: "me" } }),
@@ -106,6 +106,8 @@ describe("the failed builds on your branches", () => {
     expect(items).toEqual([
       {
         organization: "shop",
+        repositoryId: "r1",
+        repository: "api",
         project: "Payments",
         id: 5,
         pipeline: "web",
@@ -213,7 +215,7 @@ describe("a build's log", () => {
     const { log, cut } = aroundFailure(lines(100, "line").join("\n"));
     expect(log.split("\n")).toEqual(lines(100, "line").slice(-40));
     expect(cut).toBe(true);
-    expect(aroundFailure("short")).toEqual({ log: "short", cut: false });
+    expect(aroundFailure("\u001b[31mshort\u001b[0m")).toEqual({ log: "short", cut: false });
   });
 
   it("is at most 200 lines and 20 000 characters, and never without the first error", () => {

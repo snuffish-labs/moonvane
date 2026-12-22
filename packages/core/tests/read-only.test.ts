@@ -55,6 +55,12 @@ describe("runReadOnly", () => {
     expect(asked[0]?.options.forkSession).toBeUndefined();
   });
 
+  it("gives Claude no tool at all when the request says so", async () => {
+    const { query, asked } = fake([init, result({ result: "Short answer." })]);
+    await runReadOnly({ ...baseRequest, noTools: true }, cfg(query));
+    expect(asked[0]?.options).toMatchObject({ tools: [], allowedTools: [], permissionMode: "dontAsk" });
+  });
+
   it("passes json_schema, resume, forkSession and custom maxTurns and returns structuredOutput", async () => {
     const schema = { type: "object", properties: { summary: { type: "string" } }, required: ["summary"] };
     const { query, asked } = fake([init, result({ result: "", structured_output: { summary: "Done." } })]);
