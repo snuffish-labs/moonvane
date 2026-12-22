@@ -163,7 +163,7 @@ describe("clones whose profile folder moved (decision 0038)", () => {
     renameSync(old, root);
     rmSync(join(root, "shop", "r0", ".git", "worktrees"), { recursive: true });
 
-    await expect(repairCheckouts(root)).rejects.toThrow(/git worktree failed in .*r0/);
+    await expect(repairCheckouts(root)).rejects.toThrow(/git worktree failed in .*r0: error: /);
 
     const tree = join(root, "shop", "r1-pr-7");
     expect(git(tree, "rev-parse", "--show-toplevel")).toBe(realpathSync(tree));
@@ -326,7 +326,7 @@ describe("pushing the fixes (plan M6, YP4)", () => {
     push("from the laptop\n");
     const moved = git(bare, "rev-parse", "feature/pay");
     expect(await fixState(root, pull(null), "t", bare)).toEqual({ ahead: ["pin amount"], behind: 1 });
-    await expect(pushFix(root, pull(null), "t", bare)).rejects.toThrow("moved on Azure DevOps since: 1 new commit");
+    await expect(pushFix(root, pull(null), "t", bare)).rejects.toThrow("since: 1 new commit. Bring them in");
     expect(git(bare, "rev-parse", "feature/pay")).toBe(moved);
     await bringInFix(root, pull(null), "t", bare);
     expect(readFileSync(join(tree, "b.txt"), "utf8")).toBe("from the laptop\n");

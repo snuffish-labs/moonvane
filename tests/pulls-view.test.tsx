@@ -1534,6 +1534,59 @@ describe("the pull request inbox", () => {
     expect(screen.getByRole("region", { name: "Threads tab" }).textContent).not.toContain("Resolved when you post.");
   });
 
+  it("settles a thread from its buttons, takes it back there or in the sheet, and says when it can't be kept", async () => {
+    const thread = (id: number, status: string, text: string) =>
+      ({
+        ...{ id, status, path: "src/pay.ts", line: 3, removed: false, iteration: null },
+        comments: [{ id: 1, author: "Jonas B.", text, published: "2026-12-16T11:20:00Z" }],
+      }) as PullThread;
+    render(
+      <PullsView
+        onReviewing={() => undefined}
+        inbox={synced([pull(1, "waiting")])}
+        now={NOW}
+        onSignIn={vi.fn()}
+        diff={() => Promise.resolve([changed])}
+        iterations={noIterations}
+        yours={noYours}
+        open={null}
+        onOpened={() => undefined}
+        pushRead={() => Promise.reject(new Error("No read"))}
+        lines={noLines}
+        threads={() => Promise.resolve([thread(2, "active", "Retry once?"), thread(3, "active", "Log it?")])}
+        post={noPost}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+    await screen.findByRole("article", { name: "src/pay.ts" });
+    fireEvent.click(await screen.findByRole("tab", { name: "Threads · 2" }));
+    const tab = screen.getByRole("region", { name: "Threads tab" });
+    const list = screen.getByRole("navigation", { name: "Threads" });
+    const press = (name: RegExp) => fireEvent.click(within(tab).getByRole("button", { name }));
+    fireEvent.click(within(list).getByRole("button", { name: /Log it\?/ }));
+    press(/^Won't fix/);
+    expect(tab.textContent).toContain("Marked won't fix when you post.");
+    press(/^Undo/);
+    expect(tab.textContent).not.toContain("when you post.");
+    press(/^Resolve(?!d)/);
+    expect(tab.textContent).toContain("Resolved when you post.");
+
+    fireEvent.keyDown(tab, { key: "Enter", metaKey: true });
+    const sheet = await screen.findByRole("dialog", { name: "Finish review of !1" });
+    fireEvent.click(within(sheet).getByRole("button", { name: "Remove" }));
+    expect(within(sheet).queryByRole("listitem")).toBeNull();
+    fireEvent.keyDown(sheet, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(tab.textContent).not.toContain("when you post.");
+
+    const full = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new Error("The quota has been exceeded.");
+    });
+    press(/^Resolve(?!d)/);
+    full.mockRestore();
+    expect(await screen.findByText("Couldn't keep your thread states: The quota has been exceeded.")).toBeTruthy();
+  });
+
   it("compares pushes in the Iterations tab, from the one you reviewed, and opens them in Files", async () => {
     const push = (id: number, reviewed: boolean, commits: string[]) => ({
       id,
