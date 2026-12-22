@@ -23,10 +23,14 @@ export const toneOfWord = (word: string): string | undefined => TONE_OF[word.toL
 /** A tone's glyph, so how something went doesn't rest on colour alone. Accent and no tone say nothing of that. */
 const GLYPH: Record<string, string> = { ok: "check", warn: "clock", danger: "x" };
 
+/** A warning isn't something that waits, though the two share a tone. */
+const glyphOf = (tone: string, word: ReactNode): string | undefined =>
+  tone === "warn" && typeof word === "string" && /^warn(ing)?$/i.test(word) ? "triangle-alert" : GLYPH[tone];
+
 /** A badge that says how something stands, with its tone's glyph. */
 export function Badge({ tone, children, ...rest }: { tone: string | undefined; children: ReactNode }) {
   const shown = tone ?? (typeof children === "string" ? toneOfWord(children) : undefined);
-  const glyph = shown === undefined ? undefined : GLYPH[shown];
+  const glyph = shown === undefined ? undefined : glyphOf(shown, children);
   return (
     <span className="kd-surf-badge" {...rest} data-tone={shown}>
       {glyph && <Icon name={glyph} />}

@@ -531,6 +531,8 @@ export function SurfaceRenderer({
     onAcceptRecommended: acceptRecommended,
     readOnly: effectiveReadOnly,
     streaming: streaming && resolved.incomplete,
+    preview: streaming,
+    viewingPrevious,
   };
 
   return (

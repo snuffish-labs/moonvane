@@ -7,6 +7,7 @@ import { Button } from "../../ui/components/Button.js";
 import { Badge } from "./Badge.js";
 import { Prose } from "./Prose.js";
 import {
+  combinedOption,
   itemTargetOf,
   nodeAttrs,
   type RenderCtx,
@@ -18,7 +19,7 @@ import {
 
 const isQuestion = ({ kind, props }: DslNode): boolean =>
   kind === "row" &&
-  props.icon?.kind === "string" &&
+  (props.icon?.kind === "string" || props.icon?.kind === "ident") &&
   iconNamed(props.icon.value) === "circle-question-mark" &&
   !props["on-click"] &&
   !props.href;
@@ -35,16 +36,17 @@ function isHidden(node: DslNode, scope: EvalScope): boolean {
 }
 
 /** The questions that can be answered now. A mockup's are part of its picture, and a loop's rows are data. */
-function questionsIn(node: DslNode, scope: EvalScope): DslNode[] {
-  if (node.kind === "frame" || node.kind === "each" || isHidden(node, scope)) return [];
+function questionsIn(node: DslNode, ctx: RenderCtx): DslNode[] {
+  if (node.kind === "frame" || node.kind === "each" || isHidden(node, scopeOf(ctx))) return [];
   if (node.kind === "list" && asksQuestions(node)) return node.children;
-  return node.children.flatMap((child) => questionsIn(child, scope));
+  const drawn = (node.kind === "options" && combinedOption(node, ctx)) || node;
+  return drawn.children.flatMap((child) => questionsIn(child, ctx));
 }
 
 /** How many questions still wait for an answer; pressing it goes to the first of them. */
 export function QuestionCount({ ctx }: { ctx: RenderCtx }) {
-  const questions = questionsIn(ctx.surface, scopeOf(ctx));
-  if (ctx.readOnly || questions.length === 0) return null;
+  const questions = questionsIn(ctx.surface, ctx);
+  if (ctx.readOnly || ctx.preview || questions.length === 0) return null;
   const open = questions.filter((q) => !ctx.state.draft.comments[q.id ?? ""]).length;
   if (open === 0) {
     return (
@@ -79,9 +81,8 @@ function Answer({ id, title, ctx }: { id: string; title: string; ctx: RenderCtx 
     keepsFocus.current = false;
   }, [writing]);
 
+  if (ctx.viewingPrevious || ctx.preview) return null;
   if (ctx.readOnly) return said ? <p className="kd-surf-answer kd-surf-answer-said">{said}</p> : null;
-  // While Claude is still writing, a row's id can be half there.
-  if (ctx.streaming) return null;
 
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     const done = e.key === "Escape" || (e.key === "Enter" && !e.shiftKey && !e.metaKey && !e.ctrlKey);
@@ -133,7 +134,11 @@ function Question({ node, index, ctx }: { node: DslNode; index: number; ctx: Ren
   const badge = resolvedStrOf(node.props.badge, scope);
   const id = itemTargetOf(node.id, ctx) ?? "";
   return (
-    <li className="kd-surf-question" data-open={!ctx.state.draft.comments[id] || undefined} {...nodeAttrs(node, ctx)}>
+    <li
+      className="kd-surf-question"
+      data-open={ctx.viewingPrevious || !ctx.state.draft.comments[id] || undefined}
+      {...nodeAttrs(node, ctx)}
+    >
       <span className="kd-surf-question-number">{own ?? index + 1}</span>
       <div className="kd-surf-question-main">
         <div className="kd-surf-row-body">

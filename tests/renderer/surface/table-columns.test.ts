@@ -7,6 +7,8 @@ describe("a table's columns", () => {
     ["path", ["src/a.ts", "src/b.ts", "src/c.ts", "src/d.ts", "none yet"]],
     ["number", ["12", "-3.5", "1,290 ms", "92%", "1480", "$40"]],
     ["number", ["1", "2", "", "", "4 kB"]],
+    ["number", ["12 KB", "340 KB", "1.2 TB"]],
+    ["text", ["12/01/2026", "2026/12/22"]],
     ["status", ["passed", "Failed", "running"]],
     ["text", ["passed", "rebased", "running"]],
     ["text", ["1.2.3", "2026-12-22", "#12"]],

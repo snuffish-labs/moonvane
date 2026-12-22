@@ -10,7 +10,7 @@ import {
   webAddress,
 } from "@moonvane/dsl";
 import { Copy, WrapText } from "lucide-react";
-import { type MouseEvent, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { type CSSProperties, type MouseEvent, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "../../ui/components/Button.js";
 import { Code } from "../../ui/components/Diff.js";
 import { copyText, ReportButton } from "../../ui/components/ReportButton.js";
@@ -287,11 +287,22 @@ export function TableNode({
 
 type DiffKind = "add" | "del" | "hunk" | "ctx";
 
-function diffKindOf(line: string): DiffKind {
-  if (line.startsWith("@@")) return "hunk";
-  if (line.startsWith("+") && !line.startsWith("+++")) return "add";
-  if (line.startsWith("-") && !line.startsWith("---")) return "del";
-  return "ctx";
+/** Whether a file's `--- ` and `+++ ` lines start here. */
+const isFileHead = (lines: readonly string[], i: number): boolean =>
+  Boolean(lines[i]?.startsWith("--- ") && lines[i + 1]?.startsWith("+++ "));
+
+/** What each line of a diff is. In a hunk, `--- ` or `+++ ` alone is a changed line that starts with `--` or `++`; before one it is a file's. */
+function diffKinds(lines: readonly string[]): DiffKind[] {
+  let inHunk = false;
+  return lines.map((line, i) => {
+    if (line.startsWith("@@")) {
+      inHunk = true;
+      return "hunk";
+    }
+    if (line.startsWith("diff --git ") || isFileHead(lines, i)) inHunk = false;
+    if (!inHunk && /^(---|\+\+\+) /.test(line)) return "ctx";
+    return line.startsWith("+") ? "add" : line.startsWith("-") ? "del" : "ctx";
+  });
 }
 
 function lineCommentMatch(
@@ -356,7 +367,7 @@ function shownNumbers(lines: readonly string[], isDiff: boolean): (number | null
   return lines.map((line, i) => {
     const hunk = /^@@ -\d+(?:,\d+)? \+(\d+)/.exec(line);
     // The next file's head ends the hunk. Its own count can't say so: a diff written by hand often has it wrong.
-    const head = line.startsWith("diff --git ") || (line.startsWith("--- ") && lines[i + 1]?.startsWith("+++ "));
+    const head = line.startsWith("diff --git ") || isFileHead(lines, i);
     if (hunk) next = Number(hunk[1]);
     else if (head) next = null;
     return next === null || hunk || /^[-\\]/.test(line) ? null : next++;
@@ -384,29 +395,27 @@ function LineButton(props: {
 }
 
 function CodeLineRow({
-  raw,
   lineNum,
   shownNum,
-  isDiff,
+  kind,
+  prefix,
   showLines,
   canCommentLines,
   commentNote,
   tokens,
   onLineClick,
 }: {
-  raw: string;
   /** Its place in the block, which a comment on it names. */
   lineNum: number;
   shownNum: number | null;
-  isDiff: boolean;
+  kind: DiffKind | undefined;
+  prefix: string;
   showLines: boolean;
   canCommentLines: boolean;
   commentNote: string | undefined;
   tokens: readonly Token[];
   onLineClick: (lineNum: number, e: MouseEvent<HTMLButtonElement>) => void;
 }) {
-  const kind = isDiff ? diffKindOf(raw) : undefined;
-  const prefix = diffPrefixOf(raw, isDiff);
   const interactiveNum = canCommentLines || Boolean(commentNote);
   const name = shownNum === null ? `Comment on diff line ${lineNum}` : `Comment on line ${shownNum}`;
 
@@ -499,7 +508,8 @@ function CodeTitle({
   lang: string | null;
   diff: readonly string[] | null;
 }) {
-  const count = (kind: DiffKind) => diff?.filter((line) => diffKindOf(line) === kind).length;
+  const kinds = diff && diffKinds(diff);
+  const count = (kind: DiffKind) => kinds?.filter((k) => k === kind).length;
   const { folder, name } = splitPath(file ?? "");
   return (
     <>
@@ -533,27 +543,35 @@ function CodeLines({
 }) {
   const isDiff = node.kind === "diff";
   const shown = useMemo(() => shownNumbers(rawLines, isDiff), [rawLines, isDiff]);
+  const kinds = useMemo(() => (isDiff ? diffKinds(rawLines) : null), [rawLines, isDiff]);
   const { target, canCommentLines, onLineClick } = useLineComments(node, ctx);
   const { comments } = ctx.state.draft;
-  return rawLines.map((raw, i) => {
-    const lineNum = i + 1;
-    const commentKey = lineCommentMatch(comments, target, lineNum);
-    return (
-      <CodeLineRow
-        // biome-ignore lint/suspicious/noArrayIndexKey: 1-based line position is line identity
-        key={i}
-        raw={raw}
-        lineNum={lineNum}
-        shownNum={shown[i] ?? null}
-        isDiff={isDiff}
-        showLines={showLines && (canCommentLines || shown.some((n) => n !== null))}
-        canCommentLines={canCommentLines}
-        commentNote={commentKey ? comments[commentKey] : undefined}
-        tokens={coloured[i] ?? [{ text: diffPrefixOf(raw, isDiff) ? raw.slice(1) : raw }]}
-        onLineClick={onLineClick}
-      />
-    );
-  });
+  const notes = rawLines.map((_, i) => comments[lineCommentMatch(comments, target, i + 1) ?? ""]);
+  const hasColumn = canCommentLines || shown.some((n) => n !== null) || notes.some(Boolean);
+  const digits = String(shown.reduce<number>((most, n) => Math.max(most, n ?? 0), 0)).length;
+  return (
+    // Every row's column fits the longest number in the block, so the code of a line without one is still in line.
+    <code style={digits > 3 ? ({ "--gutter-number": `${digits}ch` } as CSSProperties) : undefined}>
+      {rawLines.map((raw, i) => {
+        const prefix = diffPrefixOf(raw, isDiff);
+        return (
+          <CodeLineRow
+            // biome-ignore lint/suspicious/noArrayIndexKey: 1-based line position is line identity
+            key={i}
+            lineNum={i + 1}
+            shownNum={shown[i] ?? null}
+            kind={kinds?.[i]}
+            prefix={prefix}
+            showLines={showLines && hasColumn}
+            canCommentLines={canCommentLines}
+            commentNote={notes[i]}
+            tokens={coloured[i] ?? [{ text: prefix ? raw.slice(1) : raw }]}
+            onLineClick={onLineClick}
+          />
+        );
+      })}
+    </code>
+  );
 }
 
 /** What a reader can do with the code: wrap its lines, when some don't fit (`wrap`), and copy it. */
@@ -711,9 +729,7 @@ function ShikiCodeNode({ node, ctx, scope, attrs, headerPin }: CodeProps) {
         // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrolling region must take focus to scroll by keys.
         tabIndex={0}
       >
-        <code>
-          <CodeLines node={node} ctx={ctx} rawLines={rawLines} coloured={coloured} showLines={showLines && !one} />
-        </code>
+        <CodeLines node={node} ctx={ctx} rawLines={rawLines} coloured={coloured} showLines={showLines && !one} />
       </pre>
       {one && tools}
       {one && headerPin}

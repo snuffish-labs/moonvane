@@ -973,7 +973,7 @@
 .kd-surf-row[data-clicks] > .kd-surf-row-beside {
   pointer-events: none;
 }
-.kd-surf-row[data-clicks] > .kd-surf-row-beside :is(button, a, input, select, textarea, label) {
+.kd-surf-row[data-clicks] > .kd-surf-row-beside :is(button, a, input, select, textarea, label, summary, .kd-surf-pre) {
   pointer-events: auto;
 }
 

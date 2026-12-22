@@ -57,6 +57,10 @@ export type RenderCtx = {
   readOnly?: boolean;
   /** True while Claude is still writing the surface, so its last line may be half there. */
   streaming?: boolean;
+  /** True until the surface Claude writes is opened. What the user writes in it before that would be lost. */
+  preview?: boolean;
+  /** True while Previous shows the old revision. The draft belongs to the new one. */
+  viewingPrevious?: boolean;
   item?: JsonValue;
   index?: number;
   /** The `$index` of each enclosing `each` item, as `[0][2]`, so a comment inside a loop names its item. */
@@ -737,13 +741,17 @@ function RowNode({ node, ctx }: { node: DslNode; ctx: RenderCtx }) {
   );
 }
 
+const letters = new Intl.Segmenter();
+
 /** A title that opens a web page. Its mark holds on to the last letter, so it never starts a line alone. */
 export function LinkTitle({ title }: { title: string }) {
+  // A letter as the reader sees it: an emoji is several code units, which cut apart are broken characters.
+  const last = [...letters.segment(title)].at(-1)?.index ?? 0;
   return (
     <>
-      {title.slice(0, -1)}
+      {title.slice(0, last)}
       <span className="kd-surf-row-last">
-        {title.slice(-1)}
+        {title.slice(last)}
         <Icon name="external-link" />
       </span>
     </>
@@ -832,6 +840,15 @@ function MixPartBar({
   );
 }
 
+/** What Show combined draws instead of the options, or null while the options are shown. */
+export function combinedOption(node: DslNode, ctx: RenderCtx): DslNode | null {
+  const base =
+    ctx.state.draft.picks[0] ?? ctx.summary.recommended ?? node.children.find((c) => c.kind === "option")?.id;
+  return boolOf(node.props.mixable) && ctx.state.draft.showCombined && base
+    ? combineMixedOptions(ctx.surface, base, ctx.state.draft.mix)
+    : null;
+}
+
 function OptionsNode({ node, ctx }: { node: DslNode; ctx: RenderCtx }) {
   const layout = strOf(node.props.layout) ?? "rows";
   const multi = boolOf(node.props.multi);
@@ -841,10 +858,7 @@ function OptionsNode({ node, ctx }: { node: DslNode; ctx: RenderCtx }) {
   const group = useId();
 
   const baseId = ctx.state.draft.picks[0] ?? ctx.summary.recommended ?? optionNodes[0]?.id;
-  const combined =
-    mixable && ctx.state.draft.showCombined && baseId
-      ? combineMixedOptions(ctx.surface, baseId, ctx.state.draft.mix)
-      : null;
+  const combined = combinedOption(node, ctx);
 
   const optionItems = optionNodes.map((opt, idx) => (
     <OptionCard

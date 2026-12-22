@@ -212,7 +212,8 @@ describe("home", () => {
     expect((await screen.findByRole("alert")).textContent).toBe("Claude Code isn't signed in");
     expect(box().value).toBe("Go");
     expect(button(/^Send/).disabled).toBe(false);
-    expect(document.activeElement).toBe(box());
+    // The box takes focus in an effect, which React can run just after the alert shows.
+    await waitFor(() => expect(document.activeElement).toBe(box()));
   });
 
   it("starts one session however often Send is pressed", async () => {
