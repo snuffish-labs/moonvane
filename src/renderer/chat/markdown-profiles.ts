@@ -136,6 +136,13 @@ export const COMMENT: Readonly<ParseOptions> = Object.freeze({
   urlTransform: (_url: string, kind: "link" | "image", safe: string) => (kind === "image" ? null : safe),
 });
 
+/** A comment whose images are kept, for a caller that draws them itself and loads nothing from their addresses. */
+export const COMMENT_WITH_PICTURES: Readonly<ParseOptions> = Object.freeze({
+  extensions: [devopsComment],
+  frontmatter: false,
+  headingIds: false,
+});
+
 function inlineText(nodes: InlineNode[]): string {
   return nodes
     .map((n) => {

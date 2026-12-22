@@ -659,6 +659,7 @@ function WindowSample() {
         pulls={pullsCount(inboxSample)}
         work={0}
         workStatus=""
+        workCrumb={null}
         pullsStatus={null}
         review={false}
         pullView={null}

@@ -55,7 +55,8 @@ import { bridge } from "./bridge.js";
 import { PlanPane } from "./chat/PlanPane.js";
 import { PlanStrip } from "./chat/PlanStrip.js";
 import { chime } from "./chime.js";
-import { workCount, workStatus } from "./devops/groups.js";
+import { workCount, workWords } from "./devops/groups.js";
+import { useOpenItems } from "./devops/open-items.js";
 import { drawMarks } from "./feedback/draw.js";
 import { FolderDrop } from "./home/FolderDrop.js";
 import { Home, type HomeProps, type StartIn, useHomeDraft } from "./home/Home.js";
@@ -1198,6 +1199,8 @@ function App({ views }: { views: SessionViews }) {
   useEffect(() => views.onContinue(continuePast), [views, continuePast]);
   const inbox = useInbox(setNotice);
   const work = useWork(setNotice);
+  const [workOpen, setWorkOpen] = useOpenItems(work);
+  const workSays = workWords(work, workOpen);
   const [reviewTab, setReviewTab] = useState(false);
   const setReviewing = useCallback(
     (open: boolean) => {
@@ -1484,7 +1487,8 @@ function App({ views }: { views: SessionViews }) {
       waiting={queue.waiting.length + pushes.length + comments.length}
       pulls={pullsCount(inbox)}
       work={workCount(work)}
-      workStatus={workStatus(work)}
+      workStatus={workSays.status}
+      workCrumb={workSays.crumb}
       pullsStatus={pullWords.status}
       pullsCrumb={pullWords.crumb}
       zen={pullWords.zen}
@@ -1582,16 +1586,21 @@ function App({ views }: { views: SessionViews }) {
       )}
       {selected === DEVOPS && (
         <Suspense fallback={null}>
-          <DevOpsView
-            work={work}
-            now={now}
-            onSignIn={openSettings}
-            onReadNow={() =>
-              void bridge()
-                .work.readNow()
-                .catch((err: unknown) => setNotice(`Couldn't read your work items: ${errorText(err)}`))
-            }
-          />
+          <ReadAvatar value={{ read: bridge().pulls.avatar, inbox }}>
+            <DevOpsView
+              work={work}
+              now={now}
+              items={bridge().items}
+              open={workOpen}
+              onOpen={setWorkOpen}
+              onSignIn={openSettings}
+              onReadNow={() =>
+                void bridge()
+                  .work.readNow()
+                  .catch((err: unknown) => setNotice(`Couldn't read your work items: ${errorText(err)}`))
+              }
+            />
+          </ReadAvatar>
         </Suspense>
       )}
       {selected === HISTORY && (
