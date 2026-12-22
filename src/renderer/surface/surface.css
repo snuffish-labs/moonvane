@@ -1093,8 +1093,19 @@
   font-weight: 600;
   line-height: var(--control-sm);
 }
-.kd-surf-question :is(.kd-surf-question-title, .kd-surf-row-sub) {
+.kd-surf-question :is(.kd-surf-question-title, .kd-surf-question-pick, .kd-surf-row-sub) {
   max-width: var(--chat-text);
+}
+/* Claude's own answer, over the reason for it. */
+.kd-surf-question-pick {
+  display: flex;
+  gap: var(--space-2);
+  overflow-wrap: anywhere;
+}
+.kd-surf-question-pick > .kd-surf-icon {
+  flex: none;
+  height: 1lh;
+  color: var(--accent);
 }
 .kd-surf-question .kd-button[data-variant="secondary"] {
   background: var(--surface-raised);
@@ -1107,6 +1118,9 @@
 }
 .kd-surf-answer[data-wide] {
   flex: 1 0 100%;
+}
+.kd-surf-answer:has(> .kd-button + .kd-button) {
+  flex-wrap: wrap;
 }
 .kd-surf-answer > textarea {
   flex: 1 1 auto;

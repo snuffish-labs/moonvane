@@ -243,7 +243,9 @@ function checkMacro(macro: Macro, macros: MacroSet, diagnostics: Diagnostic[]): 
   // Which feeds there are is up to the surface that calls it, so a refresh() is fine here.
   const feeds: DslValue = { kind: "list", items: FEED_NAMES.map((value) => ({ kind: "string", value })) };
   const surface: DslNode = { kind: "surface", args: [], props: { feeds }, children: [opened], span };
-  diagnostics.push(...validateSurface(surface).diagnostics);
+  // So is the list around a question, which decides whether a recommended answer shows.
+  const found = validateSurface(surface).diagnostics.filter((d) => d.code !== "recommend-without-question");
+  diagnostics.push(...found);
 }
 
 /** Reads a file of `define` blocks. With any error in it, the macros are not safe to use. */

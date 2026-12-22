@@ -1657,9 +1657,9 @@ export async function retry<T>(fn: () => Promise<T>, tries = 3): Promise<T> {
               }
               text "Open points" role=heading
               list id="open" {
-                row id="q-tests" icon="help-circle" title="1. Tests: mirror src/ under tests/, or put each test beside its file?" subtitle="Recommend mirroring: packages/* keep tests/, and the build configs need no change."
+                row id="q-tests" icon="help-circle" title="1. Tests: mirror src/ under tests/, or put each test beside its file?" recommend="Mirror it, as tests/main/plans/ and tests/renderer/review/." subtitle="packages/* keep tests/, and the build configs need no change."
                 row id="q-keys" icon="help-circle" title="2. key-map.ts and feedback.ts import node, but the renderer takes constants from them" subtitle="Splitting their pure parts into shared/ would let a test enforce what the renderer may import. Recommend: split in a follow-up PR."
-                row id="q-prefix" icon="help-circle" title="3. Drop the main- prefixes?" subtitle="main/pulls/main-pulls.ts says main twice. Recommend keeping the names in this PR."
+                row id="q-prefix" icon="help-circle" title="3. Drop the main- prefixes?" recommend="Keep the names in this PR and rename later." subtitle="main/pulls/main-pulls.ts says main twice, but pure renames are easy to review and to rebase over."
               }
               hstack {
                 button "Open the plan" icon="external-link" variant=outline on-click=open-file("docs/design/plan.md")

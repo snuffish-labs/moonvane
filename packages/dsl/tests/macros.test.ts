@@ -73,6 +73,14 @@ describe("macros", () => {
     ]);
   });
 
+  it("may be a question with a recommended answer, which only the list around the call can refuse", () => {
+    const macros = macrosOf(`define "ask" params=["q", "pick"] {
+      row icon="help-circle" title=$param.q recommend=$param.pick
+    }`);
+    expect(ids(open('list { ask q="Rename?" pick="Later" }', macros))).toHaveLength(3);
+    expect(errorsOf('ask q="Rename?" pick="Later"', macros)).toEqual(["2 recommend-without-question"]);
+  });
+
   it("opens macros inside macros, with the inner ids under the outer one", () => {
     const macros = macrosOf(`${STAT}\ndefine "pair" params=["a"] {
       hstack { stat label="A" value=$param.a; stat id="b" label="B" value=2 }
