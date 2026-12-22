@@ -58,6 +58,7 @@ function setup() {
       changed: (list) => lists.push(list),
       died: (info) => died.push(info),
     },
+    { isTeammates: () => false, mayRead: () => true },
   );
   return {
     sessions,
@@ -120,12 +121,16 @@ describe("Sessions wired to SessionPool", () => {
     const onHung = vi.fn();
     const pool = new SessionPool({ fork: () => proc, makeChannel: makePair, killTree, onKilled, onHung });
     const messages: [string, HostMsg][] = [];
-    const sessions = new Sessions((cwd, _start, id) => pool.spawn(id, cwd, [], "{}"), {
-      forked: () => {},
-      message: (id, msg) => messages.push([id, msg]),
-      changed: () => {},
-      died: () => {},
-    });
+    const sessions = new Sessions(
+      (cwd, _start, id) => pool.spawn(id, cwd, [], "{}"),
+      {
+        forked: () => {},
+        message: (id, msg) => messages.push([id, msg]),
+        changed: () => {},
+        died: () => {},
+      },
+      { isTeammates: () => false, mayRead: () => true },
+    );
 
     const a = sessions.start("/work/a", null);
     const b = sessions.start("/work/b", null);
@@ -163,11 +168,15 @@ describe("Sessions wired to SessionPool", () => {
       return { killed: true, also: [7777] };
     });
     const pool = new SessionPool({ fork: () => proc, makeChannel: makePair, killTree, onKilled, onHung });
-    const sessions = new Sessions((cwd, _start, id) => pool.spawn(id, cwd, [], "{}"), {
-      forked: () => {},
-      changed: () => {},
-      died: () => {},
-    });
+    const sessions = new Sessions(
+      (cwd, _start, id) => pool.spawn(id, cwd, [], "{}"),
+      {
+        forked: () => {},
+        changed: () => {},
+        died: () => {},
+      },
+      { isTeammates: () => false, mayRead: () => true },
+    );
 
     const started = sessions.start("/work/a", null);
     const port = proc.sent[0]?.ports[0];
@@ -188,11 +197,15 @@ describe("Sessions wired to SessionPool", () => {
     const proc = new FakePoolProcess();
     const pool = new SessionPool({ fork: () => proc, makeChannel: makePair });
     const died: SessionInfo[] = [];
-    const sessions = new Sessions((cwd, _start, id) => pool.spawn(id, cwd, [], "{}"), {
-      forked: () => {},
-      changed: () => {},
-      died: (info) => died.push(info),
-    });
+    const sessions = new Sessions(
+      (cwd, _start, id) => pool.spawn(id, cwd, [], "{}"),
+      {
+        forked: () => {},
+        changed: () => {},
+        died: (info) => died.push(info),
+      },
+      { isTeammates: () => false, mayRead: () => true },
+    );
 
     const a = sessions.start("/work/a", "plan");
     const b = sessions.start("/work/b", null);
@@ -337,6 +350,7 @@ describe("Sessions", () => {
         throw new Error("vc is not built");
       },
       { forked: () => {}, changed: () => {}, died: () => {} },
+      { isTeammates: () => false, mayRead: () => true },
     );
     await expect(sessions.start("/work/a", null)).rejects.toThrow("vc is not built");
     expect(sessions.list()).toMatchObject([{ state: "stopped", error: "vc is not built" }]);
@@ -397,11 +411,26 @@ describe("Sessions", () => {
     last().ready();
     await restarted;
     expect(starts).toEqual([
-      { resume: null, mode: "plan", model: "sonnet", from: null },
-      { resume: "0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a2b", mode: "plan", model: null, from: null },
+      { resume: null, mode: "plan", model: "sonnet", from: null, readOnly: false },
+      { resume: "0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a2b", mode: "plan", model: null, from: null, readOnly: false },
     ]);
     expect(sessions.list()).toMatchObject([{ id: "1", state: "running" }]);
     expect(sessions.open()).toMatchObject([{ mode: "plan", model: null }]);
+  });
+
+  it("starts afresh after a rewind to before the first message, not from the session it copied", async () => {
+    const { sessions, last, starts } = setup();
+    const forked = sessions.continueFrom("/work/a", "0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a2b");
+    last().ready();
+    await forked;
+    last().emit("message", { type: "session", id: "1a2b3c4d-1d2a-4e5f-8a6b-7c8d9e0f1a2b" });
+    last().emit("message", { type: "session", id: null });
+    last().exit(134);
+    const restarted = sessions.restart("1");
+    await new Promise((r) => setImmediate(r));
+    last().ready();
+    await restarted;
+    expect(starts.at(-1)).toMatchObject({ resume: null, from: null });
   });
 
   it("lists the open sessions with the Claude Code session each goes on with, and says when that changes", async () => {
@@ -423,6 +452,8 @@ describe("Sessions", () => {
         title: null,
         handoff: null,
         done: false,
+        readOnly: false,
+        pull: null,
       },
     ]);
   });
@@ -442,7 +473,9 @@ describe("Sessions", () => {
     const started = sessions.start("/work/a", null, "0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a2b");
     last().ready();
     await started;
-    expect(starts).toEqual([{ resume: "0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a2b", mode: null, model: null, from: null }]);
+    expect(starts).toEqual([
+      { resume: "0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a2b", mode: null, model: null, from: null, readOnly: false },
+    ]);
   });
 
   it("reopens a Claude Code session in the session already going on with it, starting that again if it stopped", async () => {
@@ -460,8 +493,8 @@ describe("Sessions", () => {
     last().ready();
     expect(await again).toBe("1");
     expect(starts).toEqual([
-      { resume: claude, mode: null, model: null, from: null },
-      { resume: claude, mode: null, model: null, from: null },
+      { resume: claude, mode: null, model: null, from: null, readOnly: false },
+      { resume: claude, mode: null, model: null, from: null, readOnly: false },
     ]);
     expect(sessions.list()).toMatchObject([{ id: "1", state: "running" }]);
   });
@@ -479,8 +512,8 @@ describe("Sessions", () => {
     last().ready();
     await restarted;
     expect(starts).toEqual([
-      { resume: null, mode: null, model: null, from: past },
-      { resume: own, mode: null, model: null, from: null },
+      { resume: null, mode: null, model: null, from: past, readOnly: false },
+      { resume: own, mode: null, model: null, from: null, readOnly: false },
     ]);
   });
 
@@ -498,7 +531,17 @@ describe("Sessions", () => {
     await restarted;
     expect(sessions.list()).toMatchObject([{ state: "running", title: "Payments" }]);
     expect(sessions.open()).toEqual([
-      { cwd: "/work/a", resume: null, mode: null, model: null, title: "Payments", handoff: null, done: false },
+      {
+        cwd: "/work/a",
+        resume: null,
+        mode: null,
+        model: null,
+        title: "Payments",
+        handoff: null,
+        done: false,
+        readOnly: false,
+        pull: null,
+      },
     ]);
     sessions.rename("1", " ");
     expect(sessions.list()[0]).not.toHaveProperty("title");
@@ -618,6 +661,8 @@ describe("Sessions", () => {
       title: null,
       handoff: null,
       done: false,
+      readOnly: false,
+      pull: null,
     }));
     const back = sessions.bringBack(saved);
     // One batched changed event for all N restored sessions, not N separate notifications.
@@ -648,6 +693,7 @@ describe("Sessions", () => {
         return p;
       },
       { forked: () => {}, changed: (list) => lists.push(list), died: () => {} },
+      { isTeammates: () => false, mayRead: () => true },
     );
     expect(sessions.bringBack([])).toEqual([]);
     expect(lists).toEqual([]);
@@ -660,6 +706,8 @@ describe("Sessions", () => {
       title: null,
       handoff: null,
       done: false,
+      readOnly: false,
+      pull: null,
     }));
     const back = sessions.bringBack(saved);
     expect(lists).toHaveLength(1);
@@ -723,7 +771,7 @@ describe("starting from a handoff", () => {
     await vi.waitFor(() => expect(forked).toHaveLength(2));
     forked[1]?.ready();
     const { id, message } = await started;
-    expect(starts[1]).toEqual({ resume: null, mode: "acceptEdits", model: "opus", from: null });
+    expect(starts[1]).toEqual({ resume: null, mode: "acceptEdits", model: "opus", from: null, readOnly: false });
     expect(message).toBe(
       "Go on from the handoff the last phase wrote: read 2-to-3.md first. Then read the files it names:\n\n" +
         "- src/payments/gateway.ts\n- src/payments/errors.ts",

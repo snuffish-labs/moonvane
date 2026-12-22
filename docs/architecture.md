@@ -130,10 +130,20 @@ the folder's and the user's settings, every MCP server, MoonVane's own feature a
 make is refused, never asked. `SessionHub` refuses `set-mode` and `bash` with the reason, and the host skips the trust
 card. The host marks the Claude Code session in `~/.moonvane/read-only/` before it tells main the id, and a `--resume` or
 `--fork` of a marked session is read-only without the flag. A session that ended before it had an id has no mark, so
-whoever starts it again must pass the flag again.
+`Sessions` keeps "read-only" itself, saves it in `open-sessions.json` and passes the flag on every start.
+
+`Sessions` starts no other kind of session in a teammate's worktree. Each start, restart, launch, reopen and handoff goes
+through its `spawn`, which refuses one that isn't read-only in a folder `AzureDevOps.isTeammates` knows, and says why.
+
+**Review sessions.** `pulls.review` asks for the read-only session of a teammate's pull request. `Sessions.review` gives
+the one it has, or lists a new one at once and starts it when `AzureDevOps.review`'s checkout has put the branch in the
+pull request's worktree. The session keeps the pull request it is for. With Settings › Accounts' code reading off for the
+repository there is none, and turning it off stops the ones that run. Their worktrees stay when the pull request leaves
+the inbox, until the session is archived. The window doesn't ask for one yet.
 
 **Bringing sessions back.** `WorkspaceStore` (`src/workspace-store.ts`) keeps the open sessions in `open-sessions.json`:
-folder, Claude Code session, mode, model, a name the user gave and whether it is marked done. The file is replaced in
+folder, Claude Code session, mode, model, a name the user gave, whether it is marked done, whether it is read-only and
+the pull request it reviews. The file is replaced in
 one rename on every change, one write at a time, until `freezeForQuit` freezes persistence at quit before `stopAll`
 stops every session. At launch `WorkspaceStore.restore` starts every saved session in one batch (`Sessions.bringBack`),
 applies the saved workspace layout and writes the file at most once so intermediate single-row layouts never overwrite
@@ -161,6 +171,12 @@ that asked for it (`TURN_FLAG` in `@moonvane/core/protocol`), so every tab, a re
 same. When Claude Code goes on by itself, the last turn runs again and the time it lay still isn't counted. A resumed
 session's turns get theirs from the times in Claude Code's transcript (`toUIMessages` in core's `history.ts`); one
 without times gets none.
+
+**Rewind.** Rewind to here cuts the chat to just before that message. The host finds the cut in Claude Code's transcript
+(`rewindPoint` in core's `history.ts`), ends the running Claude Code and starts another in its place, on a copy of the
+session up to the cut, or on a fresh one before the first message, and tells main which, so a restart goes on there. Model, effort, mode and the folder's trust answer
+carry over; open surfaces close and running subagents end. The whole conversation stays in History under the old
+session's id. Files that Claude changed stay as they are. A rewind that can't happen says why in the chat.
 
 ### The session port
 

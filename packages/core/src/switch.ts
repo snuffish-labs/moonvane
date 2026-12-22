@@ -50,6 +50,13 @@ export type NextSession = {
 
 const short = (id: string) => id.slice(0, 8);
 
+/** A user message as the notice names it: a click or reply on a surface is stored as DSL the user never wrote. */
+function named(text: string): string {
+  if (/^(surface-event|reply) "/.test(text)) return "your answer on a surface";
+  if (!text) return "your image";
+  return `“${text.length > 60 ? `${text.slice(0, 60)}…` : text}”`;
+}
+
 type Target<K extends SwitchTarget["kind"]> = Extract<SwitchTarget, { kind: K }>;
 
 // The same session again, in place: hold its lock (this run may hold it already).
@@ -65,7 +72,6 @@ const resumeNext = (target: Target<"resume">, f: SwitchFacts): NextSession => ({
 
 function rewindNext(target: Target<"rewind">, f: SwitchFacts): NextSession {
   const at = f.rewindAt ?? null;
-  const quoted = target.text.length > 60 ? `${target.text.slice(0, 60)}…` : target.text;
   return {
     cwd: f.here,
     // Nothing before the first message: a fresh session in the same folder.
@@ -74,7 +80,7 @@ function rewindNext(target: Target<"rewind">, f: SwitchFacts): NextSession {
     trusted: f.runningTrusted,
     history: target.before,
     lock: "keep",
-    notice: `Rewound to before “${quoted}”. The conversation after it stays in session ${short(target.sessionId)} (History).`,
+    notice: `Rewound to before ${named(target.text)}. The conversation after it stays in session ${short(target.sessionId)} (History).`,
   };
 }
 

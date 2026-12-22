@@ -62,6 +62,7 @@ import {
   checkoutFix,
   checkoutPull,
   fixState,
+  inPullWorktree,
   pruneCheckouts,
   pushFix,
   repairCheckouts,
@@ -136,6 +137,8 @@ export class AzureDevOps {
       forkHost: (cwd: string) => HostProcess;
       /** Settings › Accounts' Code in PRs and branches and Per-repo opt out, as they are now. */
       readSettings: () => { readCode: boolean; neverRead: Record<string, string> };
+      /** The folders of the open review sessions, whose worktrees stay when their pull requests leave the inbox. */
+      reviewFolders: () => readonly string[];
       fetch: typeof fetch;
       log: DevOpsLog;
     },
@@ -382,6 +385,26 @@ export class AzureDevOps {
     );
   }
 
+  /**
+   * A teammate's pull request to review in a session (decision 0050): the folder its worktree has, and what puts its
+   * branch there. Null when Settings › Accounts has Claude read no code in its repository, so no session may start.
+   */
+  review(key: PullKey): { pull: InboxPull; cwd: string; checkout: () => Promise<string> } | null {
+    const pull = this.pull(key);
+    if (pull.group === "yours") throw new Error(`!${pull.id} is yours: only a teammate's is reviewed in a session`);
+    if (!this.mayRead(pull)) return null;
+    const checkout = async () => {
+      const { pull: now, auth } = await this.signed(key);
+      return checkoutPull(this.clones, now, auth);
+    };
+    return { pull, cwd: worktreeDir(this.clones, pull), checkout };
+  }
+
+  /** Whether a folder holds a teammate's branch, where no session that writes may start. */
+  isTeammates(folder: string): boolean {
+    return inPullWorktree(this.clones, folder);
+  }
+
   // Only your own pull request: a fix session commits there, and only Push (not this) sends anything back.
   async fix(key: PullKey): Promise<string> {
     const { pull, auth } = await this.yours(key);
@@ -547,12 +570,13 @@ export class AzureDevOps {
   }
 
   /** The pull requests Claude may read: none with Code in PRs and branches off, and none in an opted-out repository. */
-  private readable<P extends Pull>(pulls: P[]): P[] {
+  private readable<P extends Pick<Pull, "organization" | "repositoryId">>(pulls: P[]): P[] {
     const { readCode, neverRead } = this.deps.readSettings();
     return readCode ? readable(pulls, neverRead) : [];
   }
 
-  private mayRead(pull: Pull): boolean {
+  /** Whether Settings › Accounts lets Claude read code in a pull request's repository. */
+  mayRead(pull: Pick<Pull, "organization" | "repositoryId">): boolean {
     return this.readable([pull]).length > 0;
   }
 
@@ -582,7 +606,7 @@ export class AzureDevOps {
     this.findNewComments(this.inbox.pulls.filter((p) => p.group === "yours")).catch((err: unknown) =>
       this.deps.log.error("reading new comments on your pull requests", err),
     );
-    pruneCheckouts(this.clones, this.inbox.pulls).catch((err: unknown) =>
+    pruneCheckouts(this.clones, this.inbox.pulls, this.deps.reviewFolders()).catch((err: unknown) =>
       this.deps.log.error("removing old PR worktrees", err),
     );
   }

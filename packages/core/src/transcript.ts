@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { type ContentPart, type StreamChunk, StreamProcessor, type UIMessage } from "@tanstack/ai";
 import {
   BASH_FLAG,
@@ -18,7 +19,6 @@ const MESSAGE_LIMIT = 500;
  */
 export class Transcript {
   private proc = new StreamProcessor();
-  private noticeSeq = 0;
 
   /** `history` seeds the transcript with a past session's messages (a switch to that session). */
   constructor(history: UIMessage[] = []) {
@@ -93,7 +93,7 @@ export class Transcript {
     this.proc.setMessages([
       ...this.proc.getMessages(),
       {
-        id: `bash-${++this.noticeSeq}`,
+        id: `bash-${randomUUID()}`,
         role: "system",
         parts: [{ type: "text", content: result.output }],
         createdAt: new Date(),
@@ -123,7 +123,7 @@ export class Transcript {
     this.proc.setMessages([
       ...this.proc.getMessages(),
       {
-        id: `notice-${++this.noticeSeq}`,
+        id: `notice-${randomUUID()}`,
         role: "system",
         parts: [{ type: "text", content: text }],
         createdAt: new Date(),

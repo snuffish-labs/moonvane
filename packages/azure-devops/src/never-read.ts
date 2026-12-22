@@ -5,7 +5,9 @@ import type { Pull } from "./protocol.js";
 /** A repository as the opt out names it: "organization/repository id" and the name the inbox shows for it. */
 export type InboxRepo = { key: string; name: string };
 
-const keyOf = (p: Pull) => `${p.organization}/${p.repositoryId}`;
+type InRepo = Pick<Pull, "organization" | "repositoryId">;
+
+const keyOf = (p: InRepo) => `${p.organization}/${p.repositoryId}`;
 
 /** The repositories of the inbox's pull requests, by name, each once. */
 export function inboxRepos(pulls: readonly Pull[]): InboxRepo[] {
@@ -14,7 +16,7 @@ export function inboxRepos(pulls: readonly Pull[]): InboxRepo[] {
 }
 
 /** The pull requests Claude may read: those outside the opted-out repositories. */
-export function readable<P extends Pull>(pulls: readonly P[], neverRead: Record<string, string>): P[] {
+export function readable<P extends InRepo>(pulls: readonly P[], neverRead: Record<string, string>): P[] {
   return pulls.filter((p) => !(keyOf(p) in neverRead));
 }
 
