@@ -6,12 +6,13 @@ import { AskPhase } from "../handoff/AskPhase.js";
 import { HandoffBanner } from "../handoff/HandoffBanner.js";
 import { PhaseDoneFor } from "../handoff/PhaseDoneCard.js";
 import type { ChatSlotProps } from "../session/types.js";
-import { CardView } from "./Cards.js";
 import { ChatLog } from "./ChatLog.js";
 import { Composer } from "./Composer.js";
 import { FileLinkContext, type OpenFileHandler } from "./Markdown.js";
 import { Subagents } from "./Subagents.js";
 import { SurfaceTitles, surfaceTitles } from "./UserMessage.js";
+import { WaitingBand } from "./WaitingBand.js";
+import { waitsFor } from "./waiting.js";
 
 /**
  * MoonVane's chat column inside vc's session view (plan 0d4c2c2): the conversation with its
@@ -26,6 +27,8 @@ export function ChatColumn(
     askPhase: (question: string) => Promise<string>;
     /** Main's checks of the session's phases, for its Phase done card (HO2c); returns an unsubscribe. */
     watchPhases: (fn: (done: PhaseDone | null) => void) => () => void;
+    /** When each of the session's cards started to wait, by card id, now and on each change; returns an unsubscribe. */
+    watchWaits: (fn: (since: ReadonlyMap<string, number>) => void) => () => void;
     /** The Phase done card's Write the handoff: the handoff sheet, as Hand off (⇧⌘H) opens it. */
     onWriteHandoff: () => void;
     /** Started on its own at a phase's end (HO4b): the banner offers Stop and Edit. */
@@ -38,8 +41,12 @@ export function ChatColumn(
     onOpenFile?: (path: string, line: number | null) => Promise<void> | void;
   },
 ) {
-  const { busy, messages, stop, handoff, sessionId, onOpenFile } = props;
+  const { busy, messages, stop, handoff, sessionId, onOpenFile, watchWaits } = props;
   const titles = useMemo(() => surfaceTitles(messages), [messages]);
+  const [waits, setWaits] = useState<ReadonlyMap<string, number>>(new Map());
+  useEffect(() => watchWaits(setWaits), [watchWaits]);
+  const [oldest] = props.cards;
+  const since = oldest && waits.get(oldest.id);
   // Remounting the block for each Ask phase N starts it on an empty question.
   const [asking, setAsking] = useState<number | null>(null);
   const [stageSession, setStageSession] = useState<string | null>(null);
@@ -80,21 +87,10 @@ export function ChatColumn(
             onRewind={props.rewind}
             starters={props.starters}
             onStarter={props.setDraft}
+            waiting={busy && !props.working ? { since, what: waitsFor(oldest) } : null}
             cards={
               <>
                 {props.inlineSurfaces}
-                {props.cards.map((card) => (
-                  <CardView
-                    key={card.id}
-                    card={card}
-                    answer={props.answer}
-                    onReview={props.onReview}
-                    onHandOff={() => {
-                      props.answer(card.id, { compact: false });
-                      props.onWriteHandoff();
-                    }}
-                  />
-                ))}
                 <PhaseDoneFor
                   watch={props.watchPhases}
                   onWrite={props.onWriteHandoff}
@@ -115,7 +111,18 @@ export function ChatColumn(
         />
       )}
       <Subagents slot={props.subagents} cards={props.cards} />
+      <WaitingBand
+        cards={props.cards}
+        since={since}
+        answer={props.answer}
+        onReview={props.onReview}
+        onHandOff={(id) => {
+          props.answer(id, { compact: false });
+          props.onWriteHandoff();
+        }}
+      />
       <Composer
+        oneLine={oldest !== undefined}
         value={props.draft}
         onChange={props.setDraft}
         onSend={props.send}
