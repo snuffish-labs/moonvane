@@ -16,3 +16,8 @@ The `TL-*` boards come from [Three looks for MoonVane surfaces](https://claude.a
 direction *Tiles* ([decision 0057](../../decisions/0057-surfaces-in-tiles.md)). Each shows one group of surface
 elements, Mocha beside Latte in one file. `TL-top` and `TL-end` are the top and the end of a whole surface, and
 `TL-new-dsl` shows the ideas that need new syntax.
+
+The `PL-*` boards come from [the Pull requests canvas](https://claude.ai/artifact/3oL65aw6AgYM32nBZzwXVw), direction *A · By
+what's next* ([decision 0060](../../decisions/0060-pull-requests-by-whats-next.md)). `PL-list` is the view itself and the
+others show one state each, at 1440×900 in both themes. Some also come as `-narrow` (900 wide) and `-ultrawide`. The
+canvas has every state at every width.
