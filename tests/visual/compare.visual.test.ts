@@ -1229,6 +1229,16 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
     data: listData,
   },
   {
+    board: "PL-folds",
+    keys: ["Meta+Shift+p"],
+    open: async (p) => {
+      await p.getByRole("button", { name: "Order history: load more orders as you scroll" }).click();
+      await p.getByRole("button", { name: "5 dependency updates" }).click();
+      await p.getByRole("button", { name: /^Review 4 together/ }).waitFor();
+    },
+    data: listData,
+  },
+  {
     board: "V-PR",
     keys: ["Meta+Shift+p"],
     open: async (p) => {

@@ -42,7 +42,7 @@ function Says({ entry, picked, onReview, onSelfReview, onMerge }: { entry: NextP
         <Button variant={merges ? "secondary" : "primary"} {...(picked ? { kbd: "↵" } : {})} onClick={onReview}>
           {opensAuthorView(pull)
             ? "Work through comments"
-            : group === "review" && pull.viewed
+            : (group === "review" || group === "deps") && pull.viewed
               ? "Go on reviewing"
               : "Start review"}
         </Button>

@@ -23,6 +23,7 @@ import {
   serveNeedsYou,
   servePulls,
   serveSettings,
+  serveSprint,
   serveUsage,
   syncedPulls,
   yourPulls,
@@ -441,6 +442,33 @@ describe("serveDevOps IPC handlers", () => {
     expect(devOps.signOut).toHaveBeenCalledTimes(1);
 
     expect(await handlers.get("devops:teams")?.(makeEvent("settings"))).toEqual([]);
+  });
+});
+
+describe("serveSprint IPC handlers", () => {
+  it("reads the followed team's sprint, and nothing until a team is followed", async () => {
+    const handlers = new Map<string, (...args: unknown[]) => unknown>();
+    const team = { organization: "shop", projectId: "p1", project: "shop", id: "t1", name: "Payments" };
+    const settings = { current: { team: null as typeof team | null }, set: vi.fn(async () => {}) };
+    const devOps = {
+      sprint: vi.fn(async () => ({ team, sprint: null })),
+      teams: vi.fn(async () => ({ teams: [], failures: [] })),
+    };
+    serveSprint({
+      handle: (ch, fn) => void handlers.set(ch, fn),
+      devOps,
+      settings: settings as never,
+    });
+    expect(await handlers.get("sprint:team")?.()).toBeNull();
+    expect(await handlers.get("sprint:read")?.()).toEqual({ team: null, sprint: null });
+    expect(devOps.sprint).not.toHaveBeenCalled();
+    await handlers.get("sprint:follow")?.(team);
+    expect(settings.set).toHaveBeenCalledWith("team", team);
+    settings.current.team = team;
+    expect(await handlers.get("sprint:team")?.()).toEqual(team);
+    expect(await handlers.get("sprint:read")?.()).toEqual({ team, sprint: null });
+    expect(devOps.sprint).toHaveBeenCalledWith(team);
+    expect(await handlers.get("sprint:teams")?.()).toEqual({ teams: [], failures: [] });
   });
 });
 

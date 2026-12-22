@@ -13,7 +13,8 @@ History finds what ran before.
 The palette searches the cards in Needs you, the sessions, the screens and decisions, your pull requests, your
 work items, the commands and every row in Settings. Pull requests show once Azure DevOps is signed in and synced. Start with `!` to
 search only them: `!1482` finds pull request 1482, and ↵ opens it in Pull requests. `#` does the same for
-your work items, and `#9012` finds item 9012 in Azure DevOps even when it isn't yours. Tab and ⇧Tab step through the tabs above the results, one per group. Sessions list the one you saw last
+your work items, and `#9012` finds item 9012 in Azure DevOps even when it isn't yours. ⌘↵ on a work item
+[starts a session from it](see-your-work-in-azure-devops.md#start-a-session-from-an-item). Tab and ⇧Tab step through the tabs above the results, one per group. Sessions list the one you saw last
 first, so ⌘K then ↵ goes back to it.
 
 A past screen reopens its session. A past decision opens History with that decision picked, and the preview shows what

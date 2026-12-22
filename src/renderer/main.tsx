@@ -41,10 +41,10 @@ import "./home/home.css";
 import "./usage/usage.css";
 import "./session-menu/session-menu.css";
 import "./handoff/handoff.css";
-import type { Inbox, InboxPull, NewComment, Work } from "@moonvane/azure-devops/protocol";
+import type { Inbox, InboxPull, NewComment, Work, WorkItemKey } from "@moonvane/azure-devops/protocol";
 import type { PhaseNext, WrittenHandoff } from "../main/plans/handoffs.js";
 import type { PlanView } from "../main/plans/plans.js";
-import type { ReviewPull, SessionInfo } from "../main/sessions/sessions.js";
+import type { ReviewPull, SessionInfo, SessionItem } from "../main/sessions/sessions.js";
 import type { SetupCheck } from "../main/sessions/setup-checks.js";
 import type { PastAsk, Waiting } from "../shared/cards.js";
 import type { PastDecision } from "../shared/ipc.js";
@@ -58,6 +58,7 @@ import { chime } from "./chime.js";
 import { workCount, workWords } from "./devops/groups.js";
 import type { OpenItem } from "./devops/item/WorkItemPage.js";
 import { useOpenItems } from "./devops/open-items.js";
+import type { ItemDraft } from "./devops/start/item-draft.js";
 import { drawMarks } from "./feedback/draw.js";
 import { FolderDrop } from "./home/FolderDrop.js";
 import { Home, type HomeProps, type StartIn, useHomeDraft } from "./home/Home.js";
@@ -75,6 +76,7 @@ import { forget, spent } from "./pulls/ended.js";
 import { fixMessage } from "./pulls/fix-message.js";
 import type { OpenAt } from "./pulls/PullsView.js";
 import { samePull } from "./pulls/same-pull.js";
+import { useTogether } from "./pulls/together.js";
 import type { YoursActions } from "./pulls/YourPull.js";
 import { type SessionSnapshot, SessionViews } from "./session/session-views.js";
 import { dispatchSurfaceCommand } from "./session/surface-commands.js";
@@ -108,9 +110,9 @@ import {
   oneRowEach,
   ownRow,
   pick,
+  placeOf,
   planRows,
   reviewRow,
-  shortPath,
   stageOf,
   waitingPushes,
   workspaceRows,
@@ -324,7 +326,8 @@ function useSetupChecks(home: boolean, onError: (message: string) => void): Reac
 }
 
 /** Starts a session where home says, in the mode and on the model picked there. */
-const startAt = ({ cwd, mode, model }: StartIn) => bridge().start(cwd, mode ?? undefined, model ?? undefined);
+const startAt = ({ cwd, mode, model }: StartIn, item?: SessionItem) =>
+  bridge().start(cwd, mode ?? undefined, model ?? undefined, item);
 
 /** Home, shown whenever no session is and on ⌘N: what each of its buttons starts. */
 function HomeView(
@@ -346,17 +349,50 @@ function HomeView(
       pickFolder={bridge().pickFolder}
       readFolder={bridge().folderAt}
       onStart={async (at, { text, images }) => {
-        onStarted(await startAt(at), text, images);
+        onStarted(await startAt(at, home.draft.from?.item), text, images);
         home.draft.clear();
       }}
       onRunPlan={async (at, { text, images }) => {
-        const run = await bridge().plan.run(at.cwd, at.mode ?? undefined, at.model ?? undefined);
+        const run = await bridge().plan.run(at.cwd, at.mode ?? undefined, at.model ?? undefined, home.draft.from?.item);
         if (!run) return;
         onStarted(run.id, text ? `${run.message}\n\n${text}` : run.message, images);
         home.draft.clear();
       }}
       onReview={async (at) => onReview(await startAt(at))}
     />
+  );
+}
+
+/**
+ * Reads a work item for home to start a session from. Going elsewhere, or to another item, before it is read leaves the
+ * user there.
+ */
+function useStartItem(
+  shown: string | null,
+  [said, onNotice]: readonly [string | null, (message: string | null) => void],
+  open: (d: ItemDraft) => void,
+) {
+  const latest = useRef({ shown, open, said, asked: 0 });
+  latest.current = { shown, open, said, asked: latest.current.asked };
+  return useCallback(
+    ({ organization, id }: WorkItemKey) => {
+      latest.current.asked += 1;
+      const { asked, shown: from } = latest.current;
+      const stays = () => latest.current.asked === asked && latest.current.shown === from;
+      const notice = `Reading #${id} from Azure DevOps…`;
+      onNotice(notice);
+      const reading = import("./devops/start/item-draft.js").then(({ draftFrom }) =>
+        draftFrom({ organization, id }, bridge().items),
+      );
+      reading.then(
+        (draft) => {
+          if (latest.current.said === notice) onNotice(null);
+          if (stays()) latest.current.open(draft);
+        },
+        (err: unknown) => onNotice(`Couldn't read #${id} to start from it: ${errorText(err)}`),
+      );
+    },
+    [onNotice],
   );
 }
 
@@ -485,7 +521,7 @@ function useRows(
         ring: s.ring,
         status: s.status,
         age: ageOf(Math.max(0, now - s.since)),
-        path: shortPath(s.info.cwd),
+        path: placeOf(s.info),
         done: s.info.done === true,
         stopped: s.info.state !== "running",
         starting: s.starting,
@@ -585,7 +621,7 @@ function PaletteOverlay(props: {
       <Palette
         items={paletteItems({ ...props.palette, records })}
         devOps={bridge().items}
-        openItem={props.palette.openItem}
+        acts={props.palette}
         onClose={props.onClose}
       />
     </Suspense>
@@ -1084,7 +1120,7 @@ function Reviews({
   ...rest
 }: { views: SessionViews; sessions: readonly SessionSnapshot[]; session: string | null } & Pick<
   ComponentProps<typeof ReviewSession>,
-  "inbox" | "now" | "onReviewing" | "onBack" | "onStart" | "onDiscard" | "wrap"
+  "inbox" | "now" | keyof typeof pullCalls | "onReviewing" | "onBack" | "onStart" | "onDiscard" | "wrap"
 >) {
   return (
     <ReadAvatar value={{ read: bridge().pulls.avatar, inbox: rest.inbox }}>
@@ -1094,7 +1130,6 @@ function Reviews({
           reviewIn && (
             <Suspense key={info.id} fallback={null}>
               <ReviewSession
-                {...pullCalls}
                 {...rest}
                 id={info.id}
                 claude={views.client(info.id)}
@@ -1247,8 +1282,19 @@ function App({ views }: { views: SessionViews }) {
   });
   const decisionOpened = useCallback(() => setOpenDecision((d) => (d.decision ? { ...d, decision: null } : d)), []);
   // A pull request to open, until Pull requests opens it: Needs you's in the author view on one thread, or the
-  // palette's as the inbox's ↵ opens it (no thread).
-  const [openPull, setOpenPull] = useState<{ key: string; thread: number | null } | null>(null);
+  // palette's as the inbox's ↵ opens it (no thread). "list" goes back from a review to the list.
+  const [openPull, setOpenPull] = useState<{ key: string; thread: number | null } | "list" | null>(null);
+  const together = useTogether({
+    inbox,
+    showing: openReview,
+    post,
+    open: (ask) => {
+      setOpenPull(ask);
+      setPicked(PULLS);
+    },
+    onNotice: setNotice,
+  });
+  const calls = { ...pullCalls, post: together.post };
   const setup = useSetupChecks(selected === null, setNotice);
   const openSettings = (find?: string) =>
     bridge()
@@ -1314,11 +1360,21 @@ function App({ views }: { views: SessionViews }) {
   const openHome = (folder?: string) => {
     setNotice(null);
     // A folder picked for a message that was never written is forgotten: home opens where the user is now.
-    const blank = !homeDraft.message.trim() && homeDraft.images.attachments.length === 0;
-    if (folder || (selected !== null && blank)) homeDraft.setFolder(folder ?? null);
+    if (selected !== null) homeDraft.forget();
+    if (folder) homeDraft.setFolder(folder);
     setPicked(HOME);
     homeDraft.focus();
   };
+  const startItem = useStartItem(selected, [notice, setNotice], (draft) => {
+    // Home is emptied once the session it is starting runs, and the item would go with it.
+    if (homeDraft.starting) {
+      setNotice(`A session is starting. Start from #${draft.item.id} again once it runs.`);
+      return;
+    }
+    homeDraft.startFrom(draft);
+    setPicked(HOME);
+    homeDraft.focus();
+  });
   // A started session runs, so a failure to send its first message is the message's, not the start's: the status bar
   // says so, since home is gone by then and a second Send would start another session.
   const started = (id: string, firstMessage: string, images: ImageInput[] = []) => {
@@ -1502,6 +1558,7 @@ function App({ views }: { views: SessionViews }) {
       pulls={pullsCount(inbox)}
       work={workCount(work)}
       workStatus={workSays.status}
+      homeStatus={homeDraft.status}
       workCrumb={workSays.crumb}
       pullsStatus={pullWords.status}
       pullsCrumb={pullWords.crumb}
@@ -1586,7 +1643,7 @@ function App({ views }: { views: SessionViews }) {
               inbox={inbox}
               now={now}
               onSignIn={openSettings}
-              {...pullCalls}
+              {...calls}
               merge={merge}
               onMergeFailed={setNotice}
               startReview={openPullSession}
@@ -1594,6 +1651,7 @@ function App({ views }: { views: SessionViews }) {
               open={openPull}
               onOpened={() => setOpenPull(null)}
               onReviewing={setPullOpen}
+              onTogether={together.start}
               wrap={vim.listWrap}
               yours={yours}
             />
@@ -1752,6 +1810,7 @@ function App({ views }: { views: SessionViews }) {
           },
           work,
           openItem,
+          startItem,
           openCard: (item) => {
             setOpenCard(item.card.id);
             setPicked(NEEDS_YOU);
@@ -1807,6 +1866,7 @@ function App({ views }: { views: SessionViews }) {
             }}
           >
             <Reviews
+              {...calls}
               views={views}
               sessions={sessions}
               session={session}

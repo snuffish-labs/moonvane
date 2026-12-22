@@ -75,6 +75,7 @@ function harness(overrides: Partial<MainSettingsDeps> = {}) {
   const handoffAts: number[] = [];
   const spinners: WorkingSpinner[] = [];
   const vims: VimKeys[] = [];
+  const teams: unknown[] = [];
   const repoCheckouts: Record<string, string>[] = [];
   const target = fakeLookTarget();
   let dark = true;
@@ -112,6 +113,7 @@ function harness(overrides: Partial<MainSettingsDeps> = {}) {
       handoffAt: (p) => handoffAts.push(p),
       workingSpinner: (s) => spinners.push(s),
       vimKeys: (v) => vims.push(v),
+      team: (t) => teams.push(t),
       repoCheckouts: (c) => repoCheckouts.push(c),
     },
     onSettingsChanged,
@@ -142,6 +144,7 @@ function harness(overrides: Partial<MainSettingsDeps> = {}) {
     handoffAts,
     spinners,
     vims,
+    teams,
     repoCheckouts,
     onSettingsChanged,
     onQueueSettingsChanged,
@@ -238,6 +241,14 @@ describe("MainSettings", () => {
     h.store.rememberTrust("/tmp/repo", "fp-123");
     await h.store.flushed();
     expect(h.store.current.trustedFolders["/tmp/repo"]).toBe("fp-123");
+  });
+
+  it("tells the main window which team you follow, and only when it changes", async () => {
+    const h = harness();
+    const team = { organization: "shop", projectId: "p1", project: "shop", id: "t1", name: "Payments" };
+    await h.store.set("team", team);
+    await h.store.set("theme", "mocha");
+    expect(h.teams).toEqual([team]);
   });
 
   it("protects a broken keys.json from rebind overwrites until resetKeys restores defaults", async () => {

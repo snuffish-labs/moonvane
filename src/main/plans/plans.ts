@@ -22,7 +22,7 @@ import { isMarkedReadOnly, type ReadOnlyRequest } from "@moonvane/core/read-only
 import type { PhaseEnd } from "../../shared/settings.js";
 import type { Log } from "../app/log.js";
 import { modelOf, modeOf } from "../app/shell.js";
-import type { Sessions } from "../sessions/sessions.js";
+import type { SessionItem, Sessions } from "../sessions/sessions.js";
 import {
   answerOf,
   contextTokens,
@@ -217,7 +217,7 @@ export class Plans {
   /** Per-session check generation, so an earlier slow check never overwrites a newer one. */
   readonly #checkGen = new Map<string, number>();
   /** Handoff files main wrote since launch, with the folder and Claude Code session each came from. */
-  readonly #files = new Map<string, { cwd: string; from: string }>();
+  readonly #files = new Map<string, { cwd: string; from: string; item: SessionItem | null }>();
   /** Cached transcript tokens per past Claude Code session, invalidated when the transcript's mtime changes. */
   readonly #tokensCache = new Map<string, { file: string; mtimeMs: number; tokens: number | null }>();
   #saving = Promise.resolve();
@@ -236,16 +236,16 @@ export class Plans {
   /**
    * Run as phases (`plan:run`): starts a new session in the folder on the plan's first phase not done (`docs/plan.md`,
    * else `plan.md`, else the file `pickPlan` asks the user for). Resolves with the session and first message, or null
-   * when the user cancels picking a file.
+   * when the user cancels picking a file. `item`: the work item the session is for.
    */
-  async run(arg: unknown): Promise<{ id: string; message: string } | null> {
+  async run(arg: unknown, item: SessionItem | null = null): Promise<{ id: string; message: string } | null> {
     const { cwd, mode, model } = isObject(arg) ? arg : {};
     if (typeof cwd !== "string") throw new Error("A plan run's folder must be a string");
     const folder = this.#deps.folder(cwd);
     const file = (await defaultPlanFile(folder)) ?? (await this.#deps.pickPlan(folder));
     if (!file) return null;
     const { phase, message } = await this.#nextPhase(file, folder);
-    const id = await this.#sessions().start(folder, modeOf(mode), null, null, modelOf(model));
+    const id = await this.#sessions().start(folder, modeOf(mode), null, null, modelOf(model), null, item);
     await this.#link(id, file, folder, phase);
     return { id, message };
   }
@@ -530,8 +530,13 @@ export class Plans {
     );
     const transcript = await readFile(findTranscript(sessionId, this.#projects), "utf8");
     const checks = await this.#check(info.cwd, transcript, this.#deps.yourPulls());
-    const written = await saveHandoff(info.cwd, info.title ?? info.task ?? basename(info.cwd), outline, checks);
-    this.#files.set(written.file, { cwd: info.cwd, from: sessionId });
+    const written = await saveHandoff(
+      info.cwd,
+      info.title ?? info.item?.title ?? info.task ?? basename(info.cwd),
+      outline,
+      checks,
+    );
+    this.#files.set(written.file, { cwd: info.cwd, from: sessionId, item: info.item ?? null });
     await this.#handedOff(id, sessionId, written.file, checks.tokens);
     return written;
   }

@@ -90,9 +90,35 @@ function readFirst(pull: InboxPull): string | null {
 
 export type News = { heading: string; what: string; more: string | null };
 
+/** What is new in one that is yours to review, or why it is; `what`: its reason, as the row says it. */
+function reviewNews(pull: InboxPull, what: string, why: Why | undefined): News {
+  const read = pull.firstRead?.state;
+  const coming = read === "queued" || read === "reading" ? COMING[read] : null;
+  if (why === "pushed")
+    return {
+      heading: "New since your review",
+      what: `${shortName(pull.author.name)} has pushed`,
+      more: coming ? `${coming}.` : readFirst(pull),
+    };
+  if (why === "stacked")
+    return {
+      heading: "Builds on another",
+      what,
+      more: `Its branch starts from ${pull.target}, which has a pull request of its own.`,
+    };
+  // The row already says why it is yours, so its middle has room for this.
+  if (coming)
+    return {
+      heading: "Claude's first read",
+      what: coming,
+      more: "What it finds, how long a review takes and where to start show here.",
+    };
+  return { heading: "Why it is yours to review", what, more: readFirst(pull) };
+}
+
 /** What is new or in the way, as the middle of an open row says it. */
 export function newsOf({ pull, group, reason }: NextPull): News {
-  // Only a draft can have no reason: then nothing stops it.
+  // Only a draft and an update that passed can have no reason: then nothing stops it.
   const what =
     reason?.text ?? (voters(pull).length === 0 ? "Nobody is asked to review it yet" : "Nothing is in its way");
   switch (group) {
@@ -104,24 +130,11 @@ export function newsOf({ pull, group, reason }: NextPull): News {
       return { heading: "Still a draft", what, more: "Publish it in Azure DevOps when it is ready for review." };
     case "others":
       return { heading: "What it waits for", what, more: null };
-    default: {
-      const read = pull.firstRead?.state;
-      const coming = read === "queued" || read === "reading" ? COMING[read] : null;
-      if (reason?.why === "pushed")
-        return {
-          heading: "New since your review",
-          what: `${shortName(pull.author.name)} has pushed`,
-          more: coming ? `${coming}.` : readFirst(pull),
-        };
-      // The row already says why it is yours, so its middle has room for this.
-      if (coming)
-        return {
-          heading: "Claude's first read",
-          what: coming,
-          more: "What it finds, how long a review takes and where to start show here.",
-        };
-      return { heading: "Why it is yours to review", what, more: readFirst(pull) };
-    }
+    case "deps":
+      if (reason?.why === "pushed") return reviewNews(pull, what, "pushed");
+      return { heading: "Dependency update", what: reason ? what : "Its build passed", more: readFirst(pull) };
+    case "review":
+      return reviewNews(pull, what, reason?.why);
   }
 }
 

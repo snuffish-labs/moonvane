@@ -1975,6 +1975,7 @@ await tx.insert(outbox).values({ topic: "order.placed", payload: order });
         <SurfaceRenderer
           data={{
             none: [],
+            pulls: { error: "gh api answered 403. Sign in to GitHub again, then refresh." },
             failing: [{ Suite: "orders", Failed: 2 }],
             suites: [
               { name: "orders", note: "Two tests fail since the outbox moved, and both read the table it replaced." },
@@ -1985,6 +1986,7 @@ await tx.insert(outbox).values({ topic: "order.placed", payload: order });
             surface "states" title="Every state" slot=stage wait=false {
               state { find="web" }
               table from=$data.none empty="No failing suites"
+              table from=$data.pulls empty="No open pull requests"
               list empty="No open questions" {
               }
               each in=$data.none empty="No runs yet" {

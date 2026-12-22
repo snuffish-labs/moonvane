@@ -1,6 +1,6 @@
 import type { InboxPull, Reviewer, Vote } from "@moonvane/azure-devops/protocol";
 import { describe, expect, it } from "vitest";
-import { byNext } from "../../../src/renderer/pulls/next.js";
+import { byNext, together } from "../../../src/renderer/pulls/next.js";
 
 const NOW = Date.parse("2026-12-16T12:00:00Z");
 const DAY = 86_400_000;
@@ -241,6 +241,119 @@ it("says how far you are in one you have started, and stays in its place", () =>
   expect(said(pull(1, "updated", { viewed }))).toEqual(["1 review: New push, 6 of 21 read"]);
   const last = [vote("You", 0), vote("Jonas", 10)];
   expect(said(pull(1, "waiting", { viewed, reviewers: last }))).toEqual(["1 review: Your vote is left, 6 of 21 read"]);
+});
+
+describe("one that builds on another", () => {
+  const base = (over: Partial<InboxPull> = {}) => pull(1, "waiting", { created: ago(DAY), ...over });
+  const on = { target: "feature/1" };
+
+  it("stands under it, also when it is older, and each says what the other is", () => {
+    expect(said(pull(2, "waiting", { ...on, created: ago(5 * DAY) }), pull(3, "waiting"), base())).toEqual([
+      "3 review: Waited 2 days",
+      "1 review: Waited 1 day, 1 more builds on it",
+      "2 review: Review !1 first",
+    ]);
+  });
+
+  it("keeps saying how far you are, and that it was pushed to since your review", () => {
+    const viewed = { seen: 6, files: 21 };
+    expect(said(base({ viewed }), pull(2, "updated", on), pull(4, "waiting", on))).toEqual([
+      "1 review: Waited 1 day, 6 of 21 read",
+      "2 review: New push since your review",
+      "4 review: Review !1 first",
+    ]);
+  });
+
+  it("says so too when your team was asked, or it wasn't pushed to", () => {
+    const viewed = { seen: 6, files: 21 };
+    const last = said(base(), pull(2, "updated", { ...on, askedAs: "web", reviewers: [vote("web", 5)] }));
+    expect(last[1]).toMatch(/^2 review: New push since/);
+    expect(said(base(), pull(2, "waiting", { ...on, viewed }))[1]).toBe("2 review: Waited 2 days, 6 of 21 read");
+  });
+
+  it("stands by itself once the other isn't yours to review", () => {
+    const voted = pull(1, "reviewed", { reviewers: [vote("You", 10)] });
+    expect(said(voted, pull(2, "waiting", on))).toEqual(["2 review: Waited 2 days", "1 others: You approved"]);
+  });
+
+  it("isn't ready to merge while it would go into the other one's branch", () => {
+    const approved = { reviewers: [vote("Jonas B", 10)] };
+    expect(said(pull(1, "yours", approved), pull(2, "yours", { ...approved, ...on }))).toEqual([
+      "1 ready: Approved, build passed",
+      "2 others: Builds on !1",
+    ]);
+    expect(said(pull(1, "yours"), pull(2, "yours", { ...on, conflicts: true }))[0]).toBe(
+      "2 stuck: Conflicts with feature/1",
+    );
+    const short = { reviewers: [vote("Jonas B", 10)], checks: checks("passed", { Votes: "running" }) };
+    expect(said(pull(1, "yours"), pull(2, "yours", { ...on, ...short }))[0]).toBe("2 stuck: Needs one more reviewer");
+  });
+});
+
+describe("dependency updates", () => {
+  const bot = (id: number, over: Partial<InboxPull> = {}) =>
+    pull(id, "waiting", { author: { id: "bot", name: "Renovate" }, reviewers: [vote("You", 0)], ...over });
+
+  it("have a group of their own, those that passed first and the others with what is wrong", () => {
+    expect(
+      said(
+        bot(1, { checks: checks("failed") }),
+        bot(2, { checks: checks("running") }),
+        bot(3, { checks: checks("none") }),
+        bot(4, { conflicts: true }),
+        bot(5, { checks: checks("passed", { Licences: "failed" }) }),
+        bot(6),
+        bot(7, { checks: checks("passed", { Votes: "running" }) }),
+        pull(8, "waiting"),
+        bot(9, { conflicts: null }),
+      ),
+    ).toEqual([
+      "8 review: Waited 2 days",
+      "6 deps: -",
+      "7 deps: -",
+      "2 deps: CI isn't done",
+      "3 deps: No build says it works",
+      "5 deps: Licences fails",
+      "9 deps: Not checked for conflicts yet",
+      "1 deps: Build failed",
+      "4 deps: Conflicts with main",
+    ]);
+  });
+
+  it("are known by the bot's name, or by its branch when a pipeline's account opened them", () => {
+    const by = (name: string, source = "x") => said(bot(1, { author: { id: "b", name }, source }))[0]?.slice(2, 6);
+    expect(by("dependabot[bot]")).toBe("deps");
+    expect(by("Shop Build Service (contoso)", "renovate/zod-4.x")).toBe("deps");
+    expect(by("Shop Build Service (contoso)", "fix/renovate")).toBe("revi");
+  });
+
+  it("say when you have been there before, and still go with the others", () => {
+    const pulls = [bot(1, { group: "updated" }), bot(2, { viewed: { seen: 3, files: 5 } }), bot(3)];
+    expect(said(...pulls)).toEqual(["1 deps: New push since your review", "2 deps: 3 of 5 read", "3 deps: -"]);
+    expect(together(byNext(pulls, NOW))).toHaveLength(3);
+  });
+
+  it("stand by whether they passed, not under what they build on", () => {
+    const entries = byNext([bot(1), bot(2, { target: "feature/1", checks: checks("failed") }), bot(3)], NOW);
+    expect(entries.map((e) => [e.pull.id, e.on])).toEqual([
+      [1, null],
+      [3, null],
+      [2, null],
+    ]);
+  });
+
+  it("wait for others once you have voted, or while the bot has it as a draft", () => {
+    expect(said(bot(1, { group: "reviewed", reviewers: [vote("You", 10)] }), bot(2, { draft: true }))).toEqual([
+      "1 others: You approved",
+      "2 others: Still a draft, Renovate works on it",
+    ]);
+  });
+
+  it("go in one go only when they passed and there are two or more", () => {
+    const go = (...pulls: InboxPull[]) => together(byNext(pulls, NOW)).map((p) => p.id);
+    expect(go(bot(1), bot(2, { checks: checks("failed") }), bot(3))).toEqual([1, 3]);
+    expect(go(bot(1), bot(2, { checks: checks("failed") }))).toEqual([]);
+  });
 });
 
 it("keeps the order when Claude's reads come in, whatever they found", () => {

@@ -303,6 +303,15 @@ export function installBridge(data: BridgeData): void {
       claude: { account: refused, setToken: refused, clearToken: refused },
       devOps: { account: refused, signIn: refused, signOut: refused, teams: refused },
     },
+    sprint: {
+      onTeam: (fn) => {
+        fn(null);
+        return () => {};
+      },
+      read: async () => ({ team: null, sprint: null }),
+      teams: refused,
+      follow: refused,
+    },
     work: {
       onChange: (fn) => {
         fn(data.work ?? { state: "signed-out" });
@@ -316,7 +325,7 @@ export function installBridge(data: BridgeData): void {
       read: async ({ id }) => data.items?.[id] ?? refused(),
       organizations: async () => ["shop"],
       picture: refused,
-      start: async () => ({ folder: null }),
+      start: async () => ({ folder: null, discussions: true }),
     },
     search: { find: async () => null, more: refused },
     pulls: {

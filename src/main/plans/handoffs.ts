@@ -17,6 +17,7 @@ import {
 } from "@moonvane/core/handoff";
 import type { PermissionMode } from "@moonvane/core/protocol";
 import { readOnlyReplyOf } from "@moonvane/core/read-only";
+import type { SessionItem } from "../sessions/sessions.js";
 import { lastTestRun, openPull } from "./phase-checks.js";
 
 /** A handoff as it was saved, with the file's absolute path. */
@@ -177,25 +178,26 @@ type SessionStarter = {
     title: null,
     model: string | null,
     handoff: HandoffLink,
+    item: SessionItem | null,
   ): Promise<string>;
 };
 
 /**
  * Start in the handoff sheet (HO1d): a fresh session in `cwd`, not a resumed one, so CLAUDE.md and the settings load
- * again; it keeps the link to the handoff and to the Claude Code session `from` that wrote it. Resolves with its id
+ * again; it keeps the link to the handoff and to the Claude Code session `from` that wrote it, and that one's work item. Resolves with its id
  * and the first message for the page to send, as home's Send does.
  */
 export async function startFromHandoff(
   sessions: SessionStarter,
   file: string,
-  { cwd, from }: { cwd: string; from: string },
+  { cwd, from, item = null }: { cwd: string; from: string; item?: SessionItem | null },
   mode: PermissionMode | null,
   model: string | null,
 ): Promise<{ id: string; message: string }> {
   const text = await readFile(file, "utf8");
   const handoff = readHandoff(text);
   const link = { file, phase: handoff.from, tokens: estimateTokens(text), from, at: Date.now() };
-  const id = await sessions.start(cwd, mode, null, null, model, link);
+  const id = await sessions.start(cwd, mode, null, null, model, link, item);
   return { id, message: handoffMessage(handoff, file, cwd) };
 }
 

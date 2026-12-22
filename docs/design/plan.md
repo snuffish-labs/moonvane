@@ -1111,7 +1111,7 @@ look.
 - ✓ **TL12.** Mark moved, new and removed files in a surface's folder tree
   ([#1107](https://github.com/snuffish-labs/moonvane/issues/1107)).
 
-- **TL13.** Say why a surface's table has no data ([#1108](https://github.com/snuffish-labs/moonvane/issues/1108)).
+- ✓ **TL13.** Say why a surface's table has no data ([#1108](https://github.com/snuffish-labs/moonvane/issues/1108)).
 
 - ✓ **TL14.** Maximize a pane, the stage or the plan's phases
   ([#1110](https://github.com/snuffish-labs/moonvane/issues/1110)).
@@ -1216,7 +1216,7 @@ PL10 and PL11 (the data behind it). PL7 comes after those, and PL12 last.
 - ✓ **PL4.** Show what Claude found on each pull request row
   ([#1147](https://github.com/snuffish-labs/moonvane/issues/1147)).
 
-- **PL5.** Show stacks in order, and dependency updates together
+- ✓ **PL5.** Show stacks in order, and dependency updates together
   ([#1148](https://github.com/snuffish-labs/moonvane/issues/1148)).
 
 - **PL6.** Find, group, sort and filter the pull requests

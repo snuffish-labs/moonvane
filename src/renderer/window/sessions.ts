@@ -87,6 +87,10 @@ export function ownRow(row: SessionEntry, own: ReviewPull, comments: readonly Ne
   return { ...there, ring: "waiting", status: `Needs you · ${counted(n, "new comment")}` };
 }
 
+/** Where a session works on its row: its work item, then its folder. */
+export const placeOf = ({ cwd, item }: Pick<SessionInfo, "cwd" | "item">) =>
+  item ? `#${item.id}, ${shortPath(cwd)}` : shortPath(cwd);
+
 /** The folder's own name, which names a session the user hasn't renamed. */
 export function folderName(cwd: string): string {
   return cwd.split("/").filter(Boolean).at(-1) ?? cwd;
@@ -94,12 +98,12 @@ export function folderName(cwd: string): string {
 
 /**
  * A session's name: its pull request's for a review, else the one the user gave it, else that of your own pull request it
- * works on, else what Claude Code says it is about, else its folder's.
+ * works on, else the work item's it was started from, else what Claude Code says it is about, else its folder's.
  */
-export function nameOf(info: Pick<SessionInfo, "cwd" | "title" | "task" | "pull" | "own">): string {
+export function nameOf(info: Pick<SessionInfo, "cwd" | "title" | "task" | "pull" | "own" | "item">): string {
   if (info.pull) return `!${info.pull.id} ${info.pull.title}`;
   if (info.own && !info.title) return `!${info.own.id} ${info.own.title}`;
-  return info.title ?? info.task ?? folderName(info.cwd);
+  return info.title ?? info.item?.title ?? info.task ?? folderName(info.cwd);
 }
 
 /**

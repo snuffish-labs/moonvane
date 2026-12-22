@@ -1,0 +1,39 @@
+/* What a session from a work item starts with, under home's message box (boards start, start-no-folder). */
+.kd-start > p {
+  margin: 0;
+}
+.kd-start-ask {
+  font: 400 var(--text-base) / var(--leading-base) var(--font-ui);
+}
+.kd-start-note {
+  font: 400 var(--text-sm) / var(--leading-base) var(--font-ui);
+  overflow-wrap: anywhere;
+}
+.kd-start-parts {
+  margin: 0;
+  padding: var(--space-1) var(--space-4);
+  border-radius: var(--radius-2);
+  background: var(--surface-raised);
+  list-style: none;
+}
+.kd-start-parts > li {
+  display: grid;
+  grid-template-columns: var(--space-4) minmax(0, 1fr) minmax(0, 3fr) auto;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: calc(var(--control-md) + var(--space-2));
+  border-top: var(--rule) solid var(--line);
+  color: var(--fg-2);
+  font: 400 var(--text-sm) / var(--leading-base) var(--font-ui);
+}
+.kd-start-parts > li:first-child {
+  border-top: 0;
+}
+.kd-start-parts strong {
+  color: var(--fg);
+  font-size: var(--text-base);
+  font-weight: 600;
+}
+.kd-start-parts strong + span {
+  overflow-wrap: anywhere;
+}

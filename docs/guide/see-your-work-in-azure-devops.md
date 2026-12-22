@@ -31,6 +31,19 @@ shows what its parent item has to make true, and the tasks beside it.
 Click a task or the item it is part of to open that one. **Esc** goes back to where you came from. ⌘R reads the
 item again. To change anything, press **Open in Azure DevOps**.
 
+## Start a session from an item
+
+1. Press ⌘K, find the item by its words or by `#` and its number, and press ⌘↵.
+2. Check what Claude gets to read, listed under the message box: the item, what it belongs to, its discussion, branches
+   and pull requests. Press **×** to leave a part out.
+3. Pick the folder if MoonVane asks for it. It remembers the folder for the project's next item.
+4. Change the message if you like, and press **Send** (↵).
+
+The session takes the item's title as its name, and its row in the sidebar shows the item's number.
+
+Claude gets no way to change anything in Azure DevOps. To never give it discussions, turn off **Discussions** in
+Settings › Accounts.
+
 ## When it can't be read
 
 MoonVane reads your work every 5 minutes and keeps the last read on your computer. When a read fails, the last items

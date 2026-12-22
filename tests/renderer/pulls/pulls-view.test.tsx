@@ -103,7 +103,7 @@ const thread = (
   ...over,
 });
 
-const view = (inbox: Inbox, onSignIn = vi.fn()) => {
+const view = (inbox: Inbox, onSignIn = vi.fn(), onTogether = vi.fn()) => {
   render(
     <PullsView
       merge={noMerge}
@@ -121,6 +121,7 @@ const view = (inbox: Inbox, onSignIn = vi.fn()) => {
       lines={noLines}
       threads={noThreads}
       post={noPost}
+      onTogether={onTogether}
     />,
   );
   return onSignIn;
@@ -342,6 +343,41 @@ describe("the pull request inbox", () => {
     pull(6, "yours", { draft: true, created: "2026-12-04T10:00:00Z" }),
     pull(7, "updated"),
   ];
+
+  it("puts the updates that passed under one line that reviews them, by key and by click", () => {
+    const bot = { author: { id: "bot", name: "Renovate" } };
+    const update = (id: number, build: "passed" | "failed" = "passed") =>
+      pull(id, "waiting", {
+        ...bot,
+        checks: {
+          build,
+          policies: { passed: 0, required: 1 },
+          list: [{ id: "CI", name: "CI", about: "build", state: build, blocking: true }],
+        },
+      });
+    const onTogether = vi.fn();
+    const pulls = [...long(), update(11), update(12, "failed"), update(13)];
+    view(synced(pulls), undefined, onTogether);
+    const fold = screen.getByRole("button", { name: "3 dependency updates" });
+    expect(fold.closest("li")?.textContent).toContain("2 passed and can be reviewed in one go, 1 failed its build");
+    fireEvent.click(fold);
+    const line = screen.getByRole("button", { name: "2 passed and can be reviewed in one go" });
+    expect(document.activeElement).toBe(line);
+    const block = within(line.closest("li") as HTMLElement);
+    expect(block.queryByRole("button", { name: "Change 12" })).toBeNull();
+    fireEvent.keyDown(line, { key: "Enter" });
+    fireEvent.click(block.getByRole("button", { name: /^Review 2 together/ }));
+    expect(onTogether.mock.calls.map(([all]) => all.map((p: InboxPull) => p.id))).toEqual([
+      [11, 13],
+      [11, 13],
+    ]);
+    // Each still opens by itself.
+    fireEvent.click(block.getByRole("button", { name: "Change 13" }));
+    expect(block.getByRole("button", { name: "Change 13" }).getAttribute("aria-expanded")).toBe("true");
+    act(() => line.focus());
+    fireEvent.keyDown(line, { key: "h" });
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "3 dependency updates" }));
+  });
 
   it("folds what needs nothing from you in a long list, and L, H and a click open and fold it", () => {
     view(synced(long()));

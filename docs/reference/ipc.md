@@ -62,6 +62,16 @@ sending to the page, which listens with `on`.
 | `needs-you:earlier-get` | ask | `needsYou.onEarlier(fn)` | The asks that left the queue, newest first, once (the Earlier list). |
 | `needs-you:earlier` | push | `needsYou.onEarlier(fn)` | Them again after one leaves, or learns its session. |
 
+## The sprint
+
+| Channel | Kind | Bridge | Does |
+| --- | --- | --- | --- |
+| `sprint:team` | ask | `sprint.onTeam(fn, onError)` | The team you follow, once; none until you pick one. |
+| `sprint:team-changed` | push | `sprint.onTeam(fn, onError)` | It again after you pick another, in DevOps or in Settings. |
+| `sprint:read` | ask | `sprint.read()` | The followed team's current sprint, read from Azure DevOps now. |
+| `sprint:teams` | ask | `sprint.teams()` | The teams whose sprint you can follow, yours first with their sprint and size. |
+| `sprint:follow` | ask | `sprint.follow(team)` | Follows a team, as Settings › Accounts does. |
+
 ## Work items
 
 | Channel | Kind | Bridge | Does |
@@ -77,7 +87,7 @@ sending to the page, which listens with `on`.
 | `item:organizations` | ask | `items.organizations()` | The organizations the sign-in reaches, where the palette looks for an item by its number. |
 | `search:find` | ask | `search.find(words)` | All open items of the project of the team you follow, or every item with the words in its title or number: the first 200, and the numbers of the rest. Null until you follow a team. The next one ends the one before. |
 | `search:more` | ask | `search.more(project, ids)` | The items with these numbers, at most 200. |
-| `item:start` | ask | `items.start(project)` | What a session from a work item of the project starts with: the folder the last one started in, or null. |
+| `item:start` | ask | `items.start(project)` | What a session from a work item of the project starts with: the folder the last one started in, or null, and whether Claude may read discussions. |
 | `item:picture` | ask | `items.picture(organization, src)` | A picture in an item's text as a data URL. Refused for anything but an attachment in that organization, so the sign-in goes nowhere else. |
 
 ## Review and pull requests
@@ -129,7 +139,7 @@ sending to the page, which listens with `on`.
 | `handoff:read` | ask | `handoff.read(file)` | A handoff main wrote since launch or a session started from, read back for the banner's Open. |
 | `handoff:start` | ask | `handoff.start(file, mode, model)` | Starts a fresh session from a file `handoff:write` made since launch, or one a plan's phase wrote (History's Start again, outside the plan's run), linked to it; resolves with its id and the first message to send. |
 | `handoff:ask` | ask | `handoff.ask(from, question)` | Asks a read-only fork of the Claude Code session `from` one question, in the folder its own transcript names; resolves with the answer, and the session stays as it was. |
-| `plan:run` | ask | `plan.run(cwd, mode, model)` | Run as phases: starts a session on the plan file's first phase not done (`docs/plan.md`, else `plan.md`, else one the user picks); resolves with the session and its first message, or null when the user cancels. Only in a folder main handed out. |
+| `plan:run` | ask | `plan.run(cwd, mode, model, item)` | Run as phases: starts a session, for the work item if there is one, on the plan file's first phase not done (`docs/plan.md`, else `plan.md`, else one the user picks); resolves with the session and its first message, or null when the user cancels. Only in a folder main handed out. |
 | `plan:get` | ask | `plan.watch(id, fn)` | A session's plan run as its plan strip shows it, once, as `fn` subscribes; null when it runs none. |
 | `plan:changed` | push | `plan.watch(id, fn)` | A session's plan run again after each edit to its plan file. |
 | `plan:stop` | ask | `plan.stop(id)` | Stop on the banner of a phase started on its own: drops that session's phase from its plan run, putting back the record it took over, then archives the session. |

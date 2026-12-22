@@ -21,7 +21,7 @@ import { readFolderTree, type TreeEntry } from "./folder-tree.js";
 import { Icon } from "./Icon.js";
 import { Prose } from "./Prose.js";
 import { itemTargetOf, LinkTitle, type RenderCtx } from "./primitives.js";
-import { Empty } from "./States.js";
+import { Empty, Problem } from "./States.js";
 import { SurfaceLink } from "./SurfaceLink.js";
 import { areMoves, type ColumnKind, kindOfColumn, splitPath } from "./table-columns.js";
 
@@ -168,6 +168,12 @@ function describeColumns(rows: readonly JsonValue[], cols: readonly string[]) {
   }));
 }
 
+/** What went wrong with a table's data, when it says so as `{ error: "..." }` in place of its rows. */
+function errorOf(rows: JsonValue | undefined): string | null {
+  const said = rows && typeof rows === "object" && !Array.isArray(rows) ? rows.error : null;
+  return typeof said === "string" && said.trim() !== "" ? said : null;
+}
+
 /** Sortable, filterable data table bound to `$data.*` arrays. */
 export function TableNode({
   node,
@@ -216,6 +222,14 @@ export function TableNode({
     }
   };
 
+  const error = errorOf(rawRows);
+  if (error !== null) {
+    return (
+      <Problem title="Couldn't read these rows." {...attrs}>
+        {error}
+      </Problem>
+    );
+  }
   if (allRows.length === 0) {
     return (
       <Empty icon="list" {...attrs}>

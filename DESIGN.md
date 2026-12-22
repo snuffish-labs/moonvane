@@ -398,6 +398,9 @@ of the [DevOps mockups](https://claude.ai/artifact/WgXd2CiYwLHHCsYAwRtj6G)). In 
 - **Open row.** It keeps its place, and it and its body are one block with a 1px `--line-control` outline. The body
   stands on the list's columns: what it does and its buttons under the title, what is new or in the way under the
   second column, and a line per vote, policy and link under the last ones. One main button.
+- **Together.** Rows that can be done in one go are one block with the open row's outline: a line that says so in
+  `--text-base` weight 600 with its one main button, then the rows. ↵ on the line does what the button does.
+- **Builds on.** A row that builds on the one over it has an elbow in `--fg-2` before its title.
 - **Beside the list.** From 2000px the picked item has a panel on the right instead, and no row opens.
 - **Folded group.** One line with a chevron, what it holds in weight 600 and what matters in it in `--text-sm`
   `--fg-2`. Folded groups share one tile at the list's end.

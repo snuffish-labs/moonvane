@@ -88,6 +88,11 @@
   line-height: var(--leading-sm);
   overflow-wrap: anywhere;
 }
+.kd-pull-elbow {
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: var(--stroke-3);
+}
 .kd-pull-votes {
   display: flex;
   align-items: center;
