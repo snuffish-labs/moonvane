@@ -159,6 +159,8 @@ export class SurfaceBroker {
   /** Each surface's last tree and `$data`, so a revision can show and diff what the one it replaces showed. */
   private history = new Map<string, { surface: DslNode; data: JsonObject }>();
   private lastReplies = new Map<string, SurfaceReply>();
+  /** The replies that went to Claude as messages, not as a tool call's answer. */
+  private sentAsMessage = new WeakSet<SurfaceReply>();
   /** By the id of the user's message each was taken before, oldest first. */
   private checkpoints = new Map<string, Checkpoint>();
   private macros: MacroSet = NO_MACROS;
@@ -200,9 +202,12 @@ export class SurfaceBroker {
 
   /**
    * Keeps the surfaces as they are now, before Claude reads the user's message `messageId`, for a rewind to it. Taken
-   * again for a message that waited for a turn to end; it keeps its place among the others.
+   * again when Claude reads a message that waited; it keeps its place among the others.
    */
   checkpoint(messageId: string): void {
+    // Taken again, it leaves out replies sent as messages since: those come after this message, or are it.
+    const before = this.checkpoints.get(messageId)?.lastReplies;
+    const answers = [...this.lastReplies].filter(([, reply]) => !before || !this.sentAsMessage.has(reply));
     const open = [...this.live.values()].map((entry) => {
       // No tool call waits for a surface brought back, so its answer goes to Claude as a message.
       const copy = { ...entry, waiting: false, summary: { ...entry.summary, wait: false } };
@@ -212,7 +217,7 @@ export class SurfaceBroker {
     this.checkpoints.set(messageId, {
       open,
       history: new Map(this.history),
-      lastReplies: new Map(this.lastReplies),
+      lastReplies: new Map([...(before ?? []), ...answers]),
     });
     if (this.checkpoints.size > CHECKPOINT_LIMIT) {
       const oldest = this.checkpoints.keys().next().value;
@@ -465,6 +470,7 @@ export class SurfaceBroker {
       return { ok: true, reply: parsed };
     }
 
+    this.sentAsMessage.add(parsed);
     this.events.onDetachedReply?.(id, parsed, replyDsl);
     // After the message it is sent as, so a rewind to that message takes the answer back.
     this.lastReplies.set(id, parsed);

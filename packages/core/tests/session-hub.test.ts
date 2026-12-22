@@ -463,6 +463,95 @@ describe("SessionHub control messages", () => {
     expect(calls.steered).toEqual(["also this"]);
   });
 
+  describe("the surfaces a rewind brings back", () => {
+    const PLAN = 'surface "plan" wait=false { text "x" }';
+    /** A running turn, and the messages sent since with the ids the agent got for them. */
+    function running(opts: Partial<SessionHubOptions> = {}) {
+      const { hub, tab } = setup(opts);
+      const ids = new Map<string, string>();
+      const keep = (text: string, id = "") => void ids.set(text, id);
+      const { agent } = fakeAgent({
+        send: (text, _run, _images, id) => keep(text, id),
+        steer: (text, _images, id) => keep(text, id),
+      });
+      hub.attachAgent(agent);
+      hub.handle(tab, { type: "send", text: "first" });
+      const chunk = (type: EventType, toolCallId = "c1") =>
+        hub.onAgentChunk({
+          type,
+          toolCallId,
+          toolCallName: "surface_open",
+          content: "",
+          timestamp: 1,
+        } as unknown as StreamChunk);
+      const rewind = (text: string) => {
+        hub.reset({ ...CONTEXT });
+        hub.surfaces.broker.rewindTo(ids.get(text) ?? "", new Map());
+        return hub.surfaces.broker.snapshot().map((s) => s.id);
+      };
+      return { hub, tab, chunk, rewind };
+    }
+
+    it("are those the turns before a queued message left, without the reply that message is", async () => {
+      const { hub, tab, chunk, rewind } = running();
+      const { broker } = hub.surfaces;
+      await broker.open({ dsl: PLAN });
+      const asked = broker.open({ dsl: 'surface "asked" wait=true { text "x" }' });
+      const reply = 'reply "plan" { pick "b" }';
+      hub.handle(tab, { type: "surface-reply", id: "plan", reply });
+      await broker.open({ dsl: 'surface "late" wait=false { text "x" }' });
+      // Claude gets this one in the turn that runs, before the message.
+      hub.handle(tab, { type: "surface-reply", id: "asked", reply: 'reply "asked" { pick "a" }' });
+      await asked;
+      chunk(EventType.RUN_FINISHED);
+      await broker.open({ dsl: 'surface "after" wait=false { text "x" }' });
+
+      expect(rewind(reply)).toEqual(["plan", "late"]);
+      expect(broker.lastReply("plan")).toBeUndefined();
+      expect(broker.lastReply("asked")?.pick).toEqual(["a"]);
+    });
+
+    it("are those the tool calls under way opened, for a message sent into the turn", async () => {
+      const { hub, tab, chunk, rewind } = running();
+      chunk(EventType.TOOL_CALL_START, "a");
+      chunk(EventType.TOOL_CALL_START, "b");
+      hub.handle(tab, { type: "send", text: "also this", now: true });
+      chunk(EventType.TOOL_CALL_RESULT, "a");
+      hub.handle(tab, { type: "send", text: "and that", now: true });
+      await hub.surfaces.broker.open({ dsl: PLAN });
+      chunk(EventType.TOOL_CALL_RESULT, "b");
+      await hub.surfaces.broker.open({ dsl: 'surface "after" wait=false { text "x" }' });
+      chunk(EventType.TOOL_CALL_RESULT, "c");
+      chunk(EventType.RUN_FINISHED);
+
+      expect(rewind("also this")).toEqual(["plan"]);
+    });
+
+    it("are those at the send, for a message sent while only a command runs", async () => {
+      const { hub, tab, chunk, rewind } = running({ shell: () => new Promise(() => undefined) });
+      chunk(EventType.RUN_FINISHED);
+      hub.setBusy(false);
+      hub.handle(tab, { type: "bash", command: "sleep 9" });
+      hub.handle(tab, { type: "send", text: "also this", now: true });
+      await hub.surfaces.broker.open({ dsl: PLAN });
+      chunk(EventType.TOOL_CALL_RESULT);
+
+      expect(rewind("also this")).toEqual([]);
+    });
+
+    it("stay as Claude read them when another message is sent into the turn right after", async () => {
+      const { hub, tab, chunk, rewind } = running();
+      hub.handle(tab, { type: "send", text: "also this", now: true });
+      chunk(EventType.TOOL_CALL_RESULT);
+      hub.handle(tab, { type: "send", text: "and that", now: true });
+      chunk(EventType.TEXT_MESSAGE_START);
+      await hub.surfaces.broker.open({ dsl: PLAN });
+      chunk(EventType.TOOL_CALL_RESULT);
+
+      expect(rewind("also this")).toEqual([]);
+    });
+  });
+
   it("rewind asks for the cut at the message, says in the chat why it failed, and ignores a message without an id", async () => {
     const asked: string[] = [];
     const { hub, tab, sent } = setup({
