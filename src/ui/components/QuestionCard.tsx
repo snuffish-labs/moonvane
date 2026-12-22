@@ -152,7 +152,7 @@ export function QuestionCard({
       {...(band ? { "aria-labelledby": `${name}-question` } : {})}
     >
       {band ? (
-        <BandHead label="Claude has a question" meta={session} more={band.more} />
+        <BandHead ring="waiting" label="Claude has a question" meta={session} more={band.more} />
       ) : (
         <legend className="kd-question-head">
           <StatusRing state="waiting" size={14} />
