@@ -402,6 +402,12 @@ of the [DevOps mockups](https://claude.ai/artifact/WgXd2CiYwLHHCsYAwRtj6G)). In 
   button that opens a [menu](#menu) with caps headings, a `--icon-sm` tick before what is chosen, and a `--fg-2` note
   last. What was found is on `--pick-surface` in the titles. What the view leaves out is a chip each under the lead:
   `--control-sm`, `--radius-full`, `--pick-surface`, `--text-sm`, with a cross.
+- **What went wrong.** Over the lead, on `--error-surface`, `--radius-2`, inset `--space-2` `--space-3`: the error ring,
+  what happened in weight 600, then in the same `--text-sm` line what still works and why, and the one button that
+  helps at the right end. With no list to show, the [empty picture](#empty-state) says it instead.
+- **First sync.** Under the empty picture and a `--text-lg` title, a line per step with its ring (done, on its way,
+  not begun), `--text-sm`, and how far it is in `--fg-2` at the right. Nothing moves.
+- **Nothing left to do.** The calm picture, `--empty-picture-sm` wide, stands before the lead, and no row is open.
 - **Together.** Rows that can be done in one go are one block with the open row's outline: a line that says so in
   `--text-base` weight 600 with its one main button, then the rows. ↵ on the line does what the button does.
 - **Builds on.** A row that builds on the one over it has an elbow in `--fg-2` before its title.

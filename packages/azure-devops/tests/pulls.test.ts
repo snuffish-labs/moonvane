@@ -71,8 +71,8 @@ const shopPulls = [
   pr(4, "2026-12-15T08:00:00Z", { reviewers: team("t-ops") }),
 ];
 
-const sync = (get: typeof fetch) =>
-  syncPulls({ type: "sync", auth: "Bearer t", organizations: ["shop", "infra"] }, get);
+const sync = (get: typeof fetch, organizations = ["shop", "infra"]) =>
+  syncPulls({ type: "sync", auth: "Bearer t", organizations }, get);
 
 describe("a sync", () => {
   it("lists the open PRs you wrote or that ask you or your team, each once, newest first, with your id there", async () => {
@@ -97,6 +97,31 @@ describe("a sync", () => {
     expect(asked).toContain(
       "https://dev.azure.com/shop/p1/_apis/git/pullrequests?searchCriteria.status=active&$top=500&$skip=0&api-version=7.1",
     );
+  });
+
+  it("says whether any organization answered, so a sync that read nothing isn't taken for an empty list", async () => {
+    const answered = async (...organizations: string[]) => {
+      const reply = await sync(devOps(), organizations);
+      return reply.type === "synced" && reply.answered;
+    };
+    expect([await answered("shop", "infra"), await answered("infra"), await answered()]).toEqual([true, false, true]);
+  });
+
+  it("says how many pull requests it found, then how many of them are read", async () => {
+    const told: string[] = [];
+    const ask = { type: "sync", auth: "Bearer t", organizations: ["shop", "club"] } as const;
+    await syncPulls({ ...ask, organizations: [...ask.organizations] }, devOps(), new Map(), (s) =>
+      told.push(`${s.read} of ${s.found}${s.all ? "" : " so far"}`),
+    );
+    expect(told).toEqual([
+      "0 of 3 so far",
+      "1 of 3 so far",
+      "2 of 3 so far",
+      "3 of 3 so far",
+      "3 of 5",
+      "4 of 5",
+      "5 of 5",
+    ]);
   });
 
   it("reads each pull request's threads once per sync, a few at a time, and says of one that can't be read why", async () => {

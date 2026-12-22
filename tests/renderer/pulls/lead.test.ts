@@ -46,7 +46,7 @@ const mine = (id: number, over: Partial<InboxPull> = {}) =>
     reviewers: [vote("elif", "Elif D", 10)],
     ...over,
   });
-const lead = (...pulls: InboxPull[]) => leadOf(byNext(pulls, NOW), []);
+const lead = (...pulls: InboxPull[]) => leadOf(byNext(pulls, NOW), [], true);
 
 describe("the sentence over the pull requests", () => {
   it("says what to review next and why, then what is wrong with your own", () => {
@@ -91,23 +91,29 @@ describe("the sentence over the pull requests", () => {
     });
     // The list shows only your own, so it says what it leaves out.
     const left = byNext([pull(3), pull(4), pull(5)], NOW);
-    expect(leadOf(byNext([mine(1)], NOW), left).sub).toBe("Three wait for your review.");
+    expect(leadOf(byNext([mine(1)], NOW), left, true).sub).toBe("Three wait for your review.");
   });
 
   it("says you're done when only others or your drafts are left", () => {
     expect(lead(pull(1, { group: "reviewed", reviewers: [vote("me", "Sam K", 10)] }))).toEqual({
       lead: "You're done. Nothing here needs you.",
       sub: "1 waits for others.",
+      done: true,
     });
     expect(lead(mine(1, { draft: true })).sub).toBe("Only your drafts are left.");
   });
 
   it("doesn't say you're done while the view leaves out what needs you", () => {
     const voted = byNext([pull(1, { group: "reviewed", reviewers: [vote("me", "Sam K", 10)] })], NOW);
-    expect(leadOf(voted, byNext([pull(3), mine(4, { conflicts: true })], NOW))).toEqual({
+    expect(leadOf(voted, byNext([pull(3), mine(4, { conflicts: true })], NOW), true)).toEqual({
       lead: "Nothing here needs you.",
       sub: "One waits for your review. One of your own needs you. 1 waits for others.",
     });
+  });
+
+  it("doesn't say you're done while something couldn't be read", () => {
+    const voted = byNext([pull(1, { group: "reviewed", reviewers: [vote("me", "Sam K", 10)] })], NOW);
+    expect(leadOf(voted, [], false)).toEqual({ lead: "Nothing here needs you.", sub: "1 waits for others." });
   });
 
   it("says that dependency updates are left, also when something is ready to merge", () => {
@@ -115,6 +121,7 @@ describe("the sentence over the pull requests", () => {
     expect(lead(bot(1), bot(2))).toEqual({
       lead: "You're done. Nothing here needs you.",
       sub: "2 dependency updates are left to review.",
+      done: true,
     });
     expect(lead(mine(1), bot(2)).sub).toBe("1 dependency update is left to review.");
   });

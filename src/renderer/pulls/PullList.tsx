@@ -4,6 +4,7 @@
 import type { InboxPull, Vote } from "@moonvane/azure-devops/protocol";
 import { Check, X } from "lucide-react";
 import type { ReactElement, ReactNode } from "react";
+import { EmptyPicture } from "../../ui/components/EmptyState.js";
 import type { MenuAction } from "../../ui/components/Menu.js";
 import { type RingState, StatusRing } from "../../ui/components/StatusRing.js";
 import {
@@ -21,7 +22,7 @@ import { Avatar } from "./Avatar.js";
 import { Found, ToRead } from "./FoundCells.js";
 import { markedRuns } from "./find.js";
 import { toRead } from "./found.js";
-import { foldOf } from "./lead.js";
+import { foldOf, type Lead } from "./lead.js";
 import { keyOf, NEXT_GROUPS, type NextGroup, type NextPull, type Reason, shortName, together, voters } from "./next.js";
 import { ViewedRing } from "./ViewedRing.js";
 import type { Section, View } from "./view.js";
@@ -138,6 +139,14 @@ function Votes({ pull }: { pull: InboxPull }) {
 
 const BUILDS = { passed: "Build passed", failed: "Build failed", running: "Build running" } as const;
 
+/** Something is on its way; it stands still, as waiting does. */
+export const RunningRing = () => (
+  <svg className="kd-pull-running" width={14} height={14} viewBox="0 0 16 16" aria-hidden="true">
+    <circle cx="8" cy="8" r="6.25" />
+    <path d="M8 4.2a3.8 3.8 0 0 1 0 7.6Z" />
+  </svg>
+);
+
 /** The build: a pass is quiet, since it asks nothing of you. */
 function Build({ checks }: { checks: InboxPull["checks"] }) {
   if ("error" in checks) return <span title={`Couldn't read the checks: ${checks.error}`}>?</span>;
@@ -146,12 +155,7 @@ function Build({ checks }: { checks: InboxPull["checks"] }) {
     <span className="kd-pull-build" role="img" aria-label={BUILDS[checks.build]} title={BUILDS[checks.build]}>
       {checks.build === "passed" && <Check aria-hidden="true" />}
       {checks.build === "failed" && <StatusRing state="error" size={14} />}
-      {checks.build === "running" && (
-        <svg className="kd-pull-running" width={14} height={14} viewBox="0 0 16 16" aria-hidden="true">
-          <circle cx="8" cy="8" r="6.25" />
-          <path d="M8 4.2a3.8 3.8 0 0 1 0 7.6Z" />
-        </svg>
-      )}
+      {checks.build === "running" && <RunningRing />}
     </span>
   );
 }
@@ -209,7 +213,7 @@ export function PullList(props: {
   sections: Section[];
   by: View["group"];
   /** The sentence on top, and the line under it. */
-  lead: { lead: string; sub: string };
+  lead: Lead;
   /** The words you look for, marked in the titles; none while you don't. */
   words: string[];
   /** What stands between them and the list. */
@@ -322,9 +326,12 @@ export function PullList(props: {
   };
   return (
     <>
-      <div role={words.length > 0 ? "status" : undefined}>
-        <h2 className="kd-pull-lead">{lead.lead}</h2>
-        <p className="kd-pulls-note">{lead.sub}</p>
+      <div className="kd-pull-top" role={words.length > 0 ? "status" : undefined}>
+        {lead.done && <EmptyPicture scene="calm" />}
+        <div>
+          <h2 className="kd-pull-lead">{lead.lead}</h2>
+          <p className="kd-pulls-note">{lead.sub}</p>
+        </div>
       </div>
       {children}
       <GroupedList columns={COLUMNS}>

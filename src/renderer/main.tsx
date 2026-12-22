@@ -77,6 +77,7 @@ import { fixMessage } from "./pulls/fix-message.js";
 import type { OpenAt } from "./pulls/PullsView.js";
 import { samePull } from "./pulls/same-pull.js";
 import { useTogether } from "./pulls/together.js";
+import { useSyncOnline } from "./pulls/use-sync-online.js";
 import type { YoursActions } from "./pulls/YourPull.js";
 import { type SessionSnapshot, SessionViews } from "./session/session-views.js";
 import { dispatchSurfaceCommand } from "./session/surface-commands.js";
@@ -244,13 +245,21 @@ function useVimKeys(onError: (message: string) => void): VimKeys {
 }
 
 /** The Azure DevOps pull request inbox, which main pushes again after each sync. */
-function useInbox(onError: (message: string) => void): Inbox {
+function useInbox(onError: (message: string) => void): { inbox: Inbox; syncNow: () => void } {
   const [inbox, setInbox] = useState<Inbox>({ state: "syncing" });
   useEffect(
     () => bridge().pulls.onChange(setInbox, (err) => onError(`Couldn't read the pull requests: ${err.message}`)),
     [onError],
   );
-  return inbox;
+  const syncNow = useCallback(
+    () =>
+      void bridge()
+        .pulls.syncNow()
+        .catch((err: unknown) => onError(`Couldn't sync your pull requests: ${errorText(err)}`)),
+    [onError],
+  );
+  useSyncOnline(inbox, syncNow);
+  return { inbox, syncNow };
 }
 
 /** Your open work items in Azure DevOps, which main pushes again after each read. */
@@ -1235,7 +1244,7 @@ function App({ views }: { views: SessionViews }) {
   // Continue on home and in an empty session: it shows a refusal beside the button.
   const continuePast = useCallback(async (past: string) => setPicked(await bridge().history.reopen(past)), [setPicked]);
   useEffect(() => views.onContinue(continuePast), [views, continuePast]);
-  const inbox = useInbox(setNotice);
+  const { inbox, syncNow: syncPulls } = useInbox(setNotice);
   const work = useWork(setNotice);
   const [workAt, setWorkAt] = useState(DEVOPS_START);
   const [sprintWords, setSprintWords] = useState<SprintWords | null>(null);
@@ -1644,6 +1653,7 @@ function App({ views }: { views: SessionViews }) {
               inbox={inbox}
               now={now}
               onSignIn={openSettings}
+              onSyncNow={syncPulls}
               {...calls}
               merge={merge}
               onMergeFailed={setNotice}

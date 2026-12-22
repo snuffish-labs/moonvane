@@ -107,12 +107,14 @@ export function usePullLines(all: NextPull[], row: string | null) {
   const rows = linesOf(listed, folds, room);
   // A sync can take the picked line away or fold it in: then the first line is the one.
   const at = rows.find((l) => l.key === picked) ?? rows[0];
-  // Something is open until you close it, so what to do next is said at once: what you opened, else the first line.
+  // Something is open until you close it, so what to do next is said at once: what you opened, else the first line. Where
+  // nothing needs you, none is.
   const [chosen, setChosen] = useState<string | null | undefined>(row ?? undefined);
   // Among what was found nothing is open until you open it, and clearing it brings the list back as it was.
   const [foundOpen, setFoundOpen] = useState<string | null>(null);
   const setOpened = finding ? setFoundOpen : setChosen;
-  const first = rows[0]?.pull ? rows[0].key : null;
+  const quiet = all.every((e) => canFold(e.group, false));
+  const first = !quiet && rows[0]?.pull ? rows[0].key : null;
   const inPlace = chosen === null || rows.some((l) => l.key === chosen) ? (chosen ?? null) : first;
   const opened = finding ? (rows.find((l) => l.key === foundOpen)?.key ?? null) : inPlace;
   const pick = (key: string) => {

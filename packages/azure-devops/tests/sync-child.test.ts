@@ -1,6 +1,6 @@
 import { EventEmitter } from "node:events";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { SyncRequest } from "../src/protocol.js";
+import type { SyncRequest, SyncStep } from "../src/protocol.js";
 import {
   type Asked,
   DevOpsSync,
@@ -37,6 +37,7 @@ function sync(ask: (what: Asked) => Promise<SyncRequest> = async (what) => askin
   const synced: Synced[] = [];
   const worked: Worked[] = [];
   const discussed: Discussed[] = [];
+  const progress: SyncStep[] = [];
   const failed: string[] = [];
   const s = new DevOpsSync(
     () => {
@@ -49,10 +50,11 @@ function sync(ask: (what: Asked) => Promise<SyncRequest> = async (what) => askin
       synced: (r) => synced.push(r),
       worked: (r) => worked.push(r),
       discussed: (r) => discussed.push(r),
+      progress: (step) => progress.push(step),
       failed: (e) => failed.push(e),
     },
   );
-  return { s, children, synced, worked, discussed, failed };
+  return { s, children, synced, worked, discussed, progress, failed };
 }
 
 beforeEach(() => vi.useFakeTimers());
@@ -65,7 +67,7 @@ describe("the Azure DevOps sync", () => {
     const child = children[0] as FakeChild;
     child.reply({ type: "ready" });
     await vi.waitFor(() => expect(child.sent).toEqual([req, asking("work"), asking("discussions")]));
-    child.reply({ type: "synced", pulls: [], failures: [], trace: [], wait: 0 });
+    child.reply({ type: "synced", pulls: [], answered: true, failures: [], trace: [], wait: 0 });
     expect(synced).toHaveLength(1);
     await vi.advanceTimersByTimeAsync(SYNC_EVERY);
     expect(child.sent.slice(3)).toEqual([req]);
@@ -118,7 +120,7 @@ describe("the Azure DevOps sync", () => {
 
     it("waits longer than it would have, for everything it reads", async () => {
       const { child } = await started();
-      child.reply({ type: "synced", pulls: [], failures: [], trace: [], wait: 0 });
+      child.reply({ type: "synced", pulls: [], answered: true, failures: [], trace: [], wait: 0 });
       child.reply({ type: "worked", items: [], failures: [], answered: true, wait: SYNC_EVERY * 2 });
       await vi.advanceTimersByTimeAsync(SYNC_EVERY * 2 - 1);
       expect(child.sent).toHaveLength(3);
@@ -173,6 +175,27 @@ describe("the Azure DevOps sync", () => {
     });
   });
 
+  it("says how far a sync is without counting that as its answer", async () => {
+    const { s, children, synced, progress } = sync();
+    s.start();
+    const child = children[0] as FakeChild;
+    child.reply({ type: "ready" });
+    await vi.advanceTimersByTimeAsync(0);
+    child.reply({ type: "progress", found: 3, all: true, read: 1 });
+    expect([progress, synced]).toEqual([[{ found: 3, all: true, read: 1 }], []]);
+  });
+
+  it("asks again as soon as Azure DevOps takes requests when no organization answered", async () => {
+    const { s, children } = sync();
+    s.start();
+    const child = children[0] as FakeChild;
+    child.reply({ type: "ready" });
+    await vi.waitFor(() => expect(child.sent).toHaveLength(3));
+    child.reply({ type: "synced", pulls: [], answered: false, failures: [], trace: [], wait: 40_000 });
+    await vi.advanceTimersByTimeAsync(40_000);
+    expect(child.sent.slice(3)).toEqual([req]);
+  });
+
   it("never sends a second request while one is on its way", async () => {
     const { s, children } = sync();
     s.start();
@@ -191,9 +214,9 @@ describe("the Azure DevOps sync", () => {
     child.reply({ type: "ready" });
     await s.sync("sync");
     await s.sync("sync");
-    child.reply({ type: "synced", pulls: [], failures: [], trace: [], wait: 0 });
+    child.reply({ type: "synced", pulls: [], answered: true, failures: [], trace: [], wait: 0 });
     await vi.waitFor(() => expect(asked()).toHaveLength(2));
-    child.reply({ type: "synced", pulls: [], failures: [], trace: [], wait: 0 });
+    child.reply({ type: "synced", pulls: [], answered: true, failures: [], trace: [], wait: 0 });
     await vi.advanceTimersByTimeAsync(SYNC_EVERY - 1);
     expect(asked()).toHaveLength(2);
   });
@@ -241,7 +264,13 @@ describe("the Azure DevOps sync", () => {
         throw new Error("The Azure DevOps sync is not built");
       },
       async () => req,
-      { synced: () => undefined, worked: () => undefined, discussed: () => undefined, failed: (e) => failed.push(e) },
+      {
+        synced: () => undefined,
+        worked: () => undefined,
+        discussed: () => undefined,
+        progress: () => undefined,
+        failed: (e) => failed.push(e),
+      },
     );
     expect(() => s.start()).not.toThrow();
     expect(failed).toEqual(["The Azure DevOps sync is not built"]);
@@ -253,7 +282,7 @@ describe("the Azure DevOps sync", () => {
     s.start();
     const first = children[0] as FakeChild;
     s.stop();
-    first.reply({ type: "synced", pulls: [], failures: [], trace: [], wait: 0 });
+    first.reply({ type: "synced", pulls: [], answered: true, failures: [], trace: [], wait: 0 });
     expect(synced).toEqual([]);
     s.start();
     const second = children[1] as FakeChild;

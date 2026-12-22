@@ -152,7 +152,7 @@ function devOps(
   return { d, profile, signIns, states, warnings, asked, hosts, children, reviewFolders };
 }
 
-const synced = (pulls: Pull[]) => ({ type: "synced", pulls, failures: [], trace: [], wait: 0 });
+const synced = (pulls: Pull[]) => ({ type: "synced", pulls, answered: true, failures: [], trace: [], wait: 0 });
 
 /** Your own pull request: you are its author, and Ana reviews it. */
 const yourPull = (id: number): Pull => ({
@@ -241,6 +241,55 @@ const firstReadsOf = (d: AzureDevOps) => {
 const aRead = { summary: "Adds a.", order: [] };
 
 describe("the Azure DevOps feature", () => {
+  it("says how far the first sync is, and keeps quiet about later ones", async () => {
+    const { d, asked } = devOps();
+    await d.signIn({ kind: "token", token: "good" });
+    const child = await asked();
+    const start = { organizations: ["shop"], found: null, all: false, read: 0, claudeReads: false };
+    expect(d.state()).toEqual({ state: "syncing", progress: start });
+    child.reply({ type: "progress", found: 3, all: true, read: 1 });
+    expect(d.state()).toEqual({ state: "syncing", progress: { ...start, found: 3, all: true, read: 1 } });
+    child.reply(synced([pull(1)]));
+    await vi.waitFor(() => expect(d.state().state).toBe("synced"));
+    const now = d.state();
+    child.reply({ type: "progress", found: 1, all: true, read: 0 });
+    expect(d.state()).toEqual(now);
+  });
+
+  it("keeps the list, and says why, when no organization could be read", async () => {
+    const { d, child } = await syncedWith([pull(1)]);
+    const failed = (error: string) => ({
+      ...synced([]),
+      answered: false,
+      failures: [
+        { organization: "shop", error: "Couldn't read your teams", partial: true },
+        { organization: "shop", error, partial: false },
+      ],
+    });
+    child.reply(failed("503"));
+    await vi.waitFor(() => expect(d.state()).toMatchObject({ error: "503", pulls: [{ id: 1 }], failures: [] }));
+    child.reply(failed("MoonVane can't reach Azure DevOps"));
+    await vi.waitFor(() => expect(d.state()).toMatchObject({ offline: true, pulls: [{ id: 1 }] }));
+    child.reply(synced([pull(2)]));
+    await vi.waitFor(() => expect(d.state()).toMatchObject({ error: null, pulls: [{ id: 2 }] }));
+    expect(d.state()).not.toHaveProperty("offline");
+  });
+
+  it("syncs now when you ask, and says it is reading while there is no list to show", async () => {
+    const { d, asked } = devOps();
+    await d.signIn({ kind: "token", token: "good" });
+    const child = await asked();
+    child.reply({
+      ...synced([]),
+      answered: false,
+      failures: [{ organization: "shop", error: "503", partial: false }],
+    });
+    await vi.waitFor(() => expect(d.state()).toEqual({ state: "failed", error: "503" }));
+    d.readPullsNow();
+    expect(d.state().state).toBe("syncing");
+    await vi.waitFor(() => expect(child.sent).toHaveLength(2));
+  });
+
   it("goes from signed out to syncing to synced", async () => {
     const { d, states, asked } = devOps();
     expect(d.state()).toEqual({ state: "signed-out" });
@@ -250,8 +299,9 @@ describe("the Azure DevOps feature", () => {
     child.reply(synced([pull(1)]));
     // Then the first reads' queue, empty here with Code in PRs and branches off, and the new comments: none, since no
     // pull request is yours.
-    await vi.waitFor(() => expect(states).toHaveLength(4));
+    await vi.waitFor(() => expect(states).toHaveLength(5));
     expect(states).toEqual([
+      ["syncing", null],
       ["syncing", null],
       ["synced", null],
       ["synced", null],
@@ -476,6 +526,7 @@ describe("the Azure DevOps feature", () => {
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(d.state()).toEqual({ state: "signed-out" });
     expect(states).toEqual([
+      ["syncing", null],
       ["syncing", null],
       ["signed-out", null],
     ]);
@@ -1867,6 +1918,20 @@ describe("your work items", () => {
       expect(d.workState()).toEqual({ state: "syncing" });
       await vi.waitFor(() => expect(child.work).toHaveLength(2));
       expect(existsSync(file)).toBe(false);
+    });
+
+    it("go together with the pull requests, which are never someone else's either", async () => {
+      const { d, children, net, profile } = await relaunched(() => undefined);
+      const list = join(profile, "pull-list.json");
+      const child = children[0] as FakeChild;
+      child.reply({ type: "ready" });
+      await vi.waitFor(() => expect(child.sent).toHaveLength(1));
+      child.reply(synced([pull(1)]));
+      await vi.waitFor(() => expect(existsSync(list)).toBe(true));
+      net.id = "ana";
+      d.readPullsNow();
+      await vi.waitFor(() => expect(d.state()).toMatchObject({ state: "syncing" }));
+      await vi.waitFor(() => expect(existsSync(list)).toBe(false));
     });
 
     it("don't come back when you sign out while a launch reads the copy", async () => {

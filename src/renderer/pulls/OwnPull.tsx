@@ -7,8 +7,8 @@ import type { SessionClient } from "../session/session-client.js";
 import { unpushedWords } from "../window/sessions.js";
 import type { Reviewing } from "./count.js";
 import { PullReview } from "./PullReview.js";
-import { Banner } from "./PullsView.js";
 import { Missing, NotRunning, Unsent, unread, usePull } from "./ReviewSession.js";
+import { Banner } from "./SyncState.js";
 import { YourPull, type YoursActions } from "./YourPull.js";
 
 const GONE = "It isn't in your inbox any more: it was completed or abandoned. Its session is still here.";
@@ -32,10 +32,10 @@ function AheadOfFiles(props: { pull: InboxPull; claude: SessionClient } & Pick<Y
       current = false;
     };
   }, [organization, repositoryId, id, head, busy]);
-  if ("error" in read) return <Banner title="Couldn't read what its session committed">{read.error}</Banner>;
+  if ("error" in read) return <Banner title="Couldn't read what its session committed.">{read.error}</Banner>;
   if (read.ahead === 0) return null;
   return (
-    <Banner title={`Its session has ${read.ahead} ${read.ahead === 1 ? "commit" : "commits"} you haven't pushed`}>
+    <Banner title={`Its session has ${read.ahead} ${read.ahead === 1 ? "commit" : "commits"} you haven't pushed.`}>
       Files shows what is pushed, so lines Claude names can be off.
     </Banner>
   );
@@ -118,7 +118,7 @@ export function OwnPull({
     );
   return (
     <div className="kd-pull-session">
-      {why !== null && <Banner title="This pull request may be out of date">{why}</Banner>}
+      {why !== null && <Banner title="This pull request may be out of date.">{why}</Banner>}
       {asReviewer && stopped !== null && <NotRunning why={stopped} onStart={() => onStart(read.pull)} />}
       {asReviewer && <AheadOfFiles pull={read.pull} claude={claude} fixState={yours.fixState} />}
       {asReviewer ? (
