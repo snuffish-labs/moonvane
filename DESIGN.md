@@ -394,7 +394,7 @@ of the [DevOps mockups](https://claude.ai/artifact/WgXd2CiYwLHHCsYAwRtj6G)). In 
   on hold, or empty.
 - **Next step.** A secondary button with its key chip, where one press takes the item on; words in `--fg-2` while it has
   to wait. It starts where *To read* does and spans *Claude found*, since such a row has neither. An open row has it in
-  its body, as the main button. Under 1040px of list only there.
+  its body, as the main button. Under 1100px of list only there.
 - **Open row.** It keeps its place, and it and its body are one block with a 1px `--line-control` outline. The body
   stands on the list's columns: what it does and its buttons under the title, what is new or in the way under the
   second column, and a line per vote, policy and link under the last ones. One main button.
@@ -421,7 +421,7 @@ of the [DevOps mockups](https://claude.ai/artifact/WgXd2CiYwLHHCsYAwRtj6G)). In 
   [state rings](#work-item-page) say the same. Progress in general is a 6px `--fg-3` bar on `--surface-high`.
 - **Roomy.** A list that sets it, such as DevOps's *My work* and *Sprint*, wraps a long title to a second line instead of cutting it,
   has `--space-6` between groups, and column names in `--text-sm`.
-- **Width.** Under 1040px of list a person is their picture alone, and the age and what Claude read go, so the reason keeps its room. From 1500px the
+- **Width.** Under 1100px of list a person is their picture alone, and the age and what Claude read go, so the reason keeps its room. From 1500px the
   columns are wider and extra ones, such as the repository, come in.
 
 ### Menu

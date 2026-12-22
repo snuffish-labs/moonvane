@@ -1,6 +1,6 @@
 import type { InboxPull, Reviewer } from "@moonvane/azure-devops/protocol";
 import { describe, expect, it } from "vitest";
-import { newsOf, policyLines, readLine, saysOf } from "../../../src/renderer/pulls/detail.js";
+import { newsOf, policyLines, readLine, saysOf, yourComments } from "../../../src/renderer/pulls/detail.js";
 import { byNext } from "../../../src/renderer/pulls/next.js";
 
 const NOW = Date.parse("2026-12-22T12:00:00Z");
@@ -148,5 +148,13 @@ describe("the policies of an open pull request", () => {
       { id: "CI", state: "failed", text: "CI, failed" },
     ]);
     expect(policyLines(checks("passed"))).toEqual([]);
+  });
+
+  it("says how many of your comments wait for an answer, or that they couldn't be read", () => {
+    const of = (comments: InboxPull["comments"]) => yourComments(pull({ comments }))?.text ?? null;
+    expect(of({ open: 2, yours: { answered: 3, all: 4 } })).toBe("1 of your comments isn't answered");
+    expect(of({ open: 2, yours: { answered: 0, all: 2 } })).toBe("2 of your comments aren't answered");
+    expect(of({ open: 2, yours: { answered: 1, all: 1 } })).toBeNull();
+    expect(of({ error: "HTTP 500" })).toBe("Couldn't read the comments: HTTP 500");
   });
 });

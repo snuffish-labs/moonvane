@@ -3,7 +3,7 @@
 import type { InboxPull } from "@moonvane/azure-devops/protocol";
 import { ageOf } from "../window/sessions.js";
 import { inTime, minutesOf } from "./found.js";
-import { count, type NextPull, shortName, together, type Why } from "./next.js";
+import { answersOf, count, type NextPull, shortName, together, type Why } from "./next.js";
 
 const NUMBERS = ["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten"];
 const number = (n: number) => NUMBERS[n] ?? String(n);
@@ -29,6 +29,13 @@ const nextUp = (p: InboxPull) => `Review ${shortName(p.author.name)}'s ${topicOf
 
 /** The first review's reason, as a sentence. */
 function whyFirst({ pull, reason }: NextPull): string {
+  const answers = answersOf(pull);
+  if (reason?.why === "pushed" && answers)
+    return `${shortName(pull.author.name)} has pushed, and ${
+      answers.all === 1
+        ? "your comment is"
+        : `${number(answers.answered).toLowerCase()} of your ${number(answers.all).toLowerCase()} comments are`
+    } answered.`;
   if (reason?.why === "pushed") return `${shortName(pull.author.name)} has pushed since your review.`;
   if (reason?.why === "last-vote") return "Your vote is the only one missing.";
   if (reason?.why === "team") return "It asks your team.";

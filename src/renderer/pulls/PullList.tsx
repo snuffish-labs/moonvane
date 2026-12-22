@@ -33,9 +33,10 @@ const COLUMNS: readonly Column[] = [
   { name: "Why", width: "minmax(0, 204px)", narrow: "minmax(0, 220px)", ultra: "240px" },
   { name: "Repository", width: "110px", ultraOnly: true },
   { name: "To read", width: "50px", ultra: "70px", wideOnly: true },
-  { name: "Claude found", width: "104px", ultra: "120px", wideOnly: true },
+  { name: "Claude found", width: "96px", ultra: "120px", wideOnly: true },
   { name: "Build", width: "34px", ultra: "60px" },
-  { name: "Votes", width: "88px", narrow: "52px" },
+  { name: "Votes", width: "52px" },
+  { name: "Comments", width: "56px", wideOnly: true },
   { name: "Age", width: "40px", numeric: true, wideOnly: true },
 ];
 
@@ -163,6 +164,13 @@ function Build({ checks }: { checks: InboxPull["checks"] }) {
       {checks.build === "running" && <RunningRing />}
     </span>
   );
+}
+
+/** The open comments; none are left out, as nothing to see. */
+function Comments({ comments }: { comments: InboxPull["comments"] }) {
+  if ("error" in comments) return <span title={`Couldn't read the comments: ${comments.error}`}>?</span>;
+  if (comments.open === 0) return null;
+  return <span className="kd-pull-comments">{comments.open}</span>;
 }
 
 /** `viewed`: you have started on it, so its ring says how far you are. */
@@ -298,6 +306,7 @@ export function PullList(props: {
       next ? null : <Found key="found" read={pull.firstRead} />,
       <Build key="build" checks={pull.checks} />,
       <Votes key="votes" pull={pull} />,
+      <Comments key="comments" comments={pull.comments} />,
       ageOf(Math.max(0, now - Date.parse(pull.created))),
     ];
   };

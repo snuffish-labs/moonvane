@@ -64,6 +64,7 @@ const ROWS: Row[] = [
     },
     about: { description: "", item: { id: 9033, title: "Order history is slow for shops with many orders" } },
     age: 2 * DAY,
+    over: { comments: { open: 1, yours: { answered: 3, all: 4 } } },
   },
   {
     id: 1482,
@@ -82,7 +83,7 @@ const ROWS: Row[] = [
     about: { description: "", item: { id: 9012, title: "Retry declined card payments" } },
     stats: [21, 412, 38],
     age: 2 * HOUR,
-    over: { viewed: { seen: 6, files: 21 } },
+    over: { viewed: { seen: 6, files: 21 }, comments: { open: 1, yours: { answered: 0, all: 0 } } },
   },
   {
     id: 1471,
@@ -171,7 +172,7 @@ const ROWS: Row[] = [
     group: "yours",
     votes: { anna: -5, jonas: 0 },
     age: DAY,
-    over: { toWorkThrough: 3 },
+    over: { toWorkThrough: 3, comments: { open: 3, yours: { answered: 0, all: 0 } } },
   },
   {
     id: 1477,
