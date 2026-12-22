@@ -110,8 +110,7 @@ describe("merging your own pull request", () => {
     const message = "TF402455: Pushes to this branch are not permitted; you must use a pull request.";
     const server = devOps(Response.json({ message }, { status: 403, statusText: "Forbidden" }));
     const { error } = await merge(server);
-    expect(error).toContain(message);
-    expect(error).toMatch(/!7 wasn't merged\.$/);
+    expect(error?.endsWith(`: ${message} !7 wasn't merged.`)).toBe(true);
     expect(server.writes()).toHaveLength(1);
   });
 

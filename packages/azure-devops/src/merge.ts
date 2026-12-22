@@ -51,7 +51,8 @@ export async function mergePull(ref: PullRef, ask: MergeAsk, auth: string, fetch
       },
     });
   } catch (err) {
-    if (err instanceof DevOpsRefused && status < 500) throw new Error(`${err.message}: !${ref.id} wasn't merged.`);
+    if (err instanceof DevOpsRefused && status < 500)
+      throw new Error(`${err.message.replace(/\.$/, "")}. !${ref.id} wasn't merged.`);
     // With no answer, or a server error, it may have been merged all the same. It isn't sent again.
     return outcome(ref, before, whyOf(err), auth, fetcher);
   }
