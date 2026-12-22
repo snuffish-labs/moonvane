@@ -28,6 +28,8 @@ const pull = (id: number): InboxPull => ({
   head: "abc",
   reviewers: [],
   stats: { files: 1, added: 1, removed: 0 },
+  tags: [],
+  about: { description: "", workItems: [], titlesError: null },
   checks: { build: "passed", policies: { passed: 0, required: 0 }, list: [] },
   url: "https://dev.azure.com/contoso/Shop/_git/web-shop/pullrequest/1",
   me: "me",

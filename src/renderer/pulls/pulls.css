@@ -1473,6 +1473,27 @@
   font-size: var(--text-md);
   line-height: var(--leading-base);
 }
+.kd-overview-about {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  max-width: var(--chat-text);
+}
+.kd-overview-about > .kd-overview-head {
+  justify-content: space-between;
+}
+.kd-overview-details {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+  overflow-wrap: anywhere;
+}
+.kd-overview-details > .kd-pulls-read-tags {
+  padding: 0;
+  list-style: none;
+}
 .kd-overview-boxes {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);

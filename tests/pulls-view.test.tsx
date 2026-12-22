@@ -44,6 +44,8 @@ const pull = (id: number, group: InboxPull["group"], over: Partial<InboxPull> = 
     { id: "jonas", name: "Jonas B", vote: 5, required: false },
   ],
   stats: { files: 9, added: 312, removed: 48 },
+  tags: [],
+  about: { description: "", workItems: [], titlesError: null },
   checks: { build: "passed", policies: { passed: 1, required: 2 }, list: [] },
   url: `https://dev.azure.com/contoso/Shop/_git/web-shop/pullrequest/${id}`,
   me: "me",

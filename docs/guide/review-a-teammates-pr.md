@@ -8,8 +8,8 @@ drafts; only you post. You need an Azure DevOps account and a pull request that 
 1. Open Settings › Accounts (⌘,).
 2. Sign in with a personal access token, or with the Azure CLI if `az` is signed in on this computer.
 
-A token needs Code (Read & write) to post your review, and Identity (Read) to find pull requests that ask one of your
-teams. MoonVane keeps the token encrypted with your system's keychain, and refuses to keep it
+A token needs Code (Read & write) to post your review, Identity (Read) to find pull requests that ask one of your
+teams, and Work Items (Read) to show the titles of linked work items. MoonVane keeps the token encrypted with your system's keychain, and refuses to keep it
 without one. It syncs your pull requests then, and every 5 minutes after.
 
 ## Pick a pull request
@@ -40,7 +40,7 @@ The review has four tabs. Tab and ⇧Tab step through them, unless you are typin
 
 | Tab | Shows |
 | --- | --- |
-| Overview | Claude's first read, where to look, what changed by chapter, a picture of what the pull request does, your review so far, policies and reviewers. **Start with the riskiest file** (↵) opens it. |
+| Overview | Claude's first read, the author's description, tags, branches and work items, where to look, what changed by chapter, a picture of what the pull request does, your review so far, policies and reviewers. **Start with the riskiest file** (↵) opens it. |
 | Files | Every changed file as a tree, under Claude's chapters and then by folder. |
 | Threads | Every comment thread: open, resolved and your drafts. |
 | Iterations | The pushes, newest first, and what changed between two of them. |

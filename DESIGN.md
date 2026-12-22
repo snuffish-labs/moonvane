@@ -437,6 +437,13 @@ A card for an `AskUserQuestion` in Needs you and the menu-bar panel. In the chat
   DevOps is signed in); *same*, old and new lines side by side and alike (Review with no changes); *back*, a circle
   that comes round to where it began, the Spark inside and no halo (a session that didn't start, over Start again).
 
+### PR overview
+
+- A teammate PR's Overview tab (boards *PRD-Overview*) holds the author's description under Claude's first read, at
+  most `--chat-text` wide, in the comment Markdown. Its head is a caps label with a quiet Show all at the right when the
+  text is longer than its first lines. Details, in the right column, is a caps label, the tags as the inbox's tags, the
+  branches in mono, a link per work item and the age in `--fg-2` mono.
+
 ### PR picture
 
 - A teammate PR's Overview tab (board *PRD-Overview*) shows a picture of what the PR does, in a row of its own under

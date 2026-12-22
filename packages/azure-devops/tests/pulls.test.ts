@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { pullAbout } from "../src/about.js";
 import { checksOf, pullOf, requestOf, syncPulls } from "../src/pulls.js";
 import { linesOf, pullStats } from "../src/stats.js";
 
@@ -210,6 +211,7 @@ it("reads a pull request from Azure DevOps' answer, with its page's address", ()
     target: "main",
     head: SHA,
     reviewers: [{ id: "me", name: "Sam", vote: -5, required: true }],
+    tags: [],
     url: "https://dev.azure.com/shop/Payments/_git/web%20shop/pullrequest/7",
   });
   // A person's picture is named by the descriptor in the link Azure DevOps sends; any other address names none.
@@ -421,5 +423,77 @@ describe("a pull request's size", () => {
   it("keeps a failure as the pull request's size", async () => {
     const get = (async () => new Response("<html>", { status: 203 })) as typeof fetch;
     expect(await pullStats(ref, "Bearer t", get)).toEqual({ error: "Azure DevOps refused the sign-in" });
+  });
+});
+
+it("keeps a pull request's tags, without the ones taken off it", () => {
+  const labels = [{ name: "payments", active: true }, { name: "old", active: false }, { name: "release 4.2" }];
+  expect(pullOf("shop", pr(7, "x", { labels })).tags).toEqual(["payments", "release 4.2"]);
+});
+
+describe("what the author says about a pull request", () => {
+  const ref = { organization: "shop", projectId: "p1", repositoryId: "r1", id: 7 };
+  const whole = "Cards declined for a while are tried again. ".repeat(20).trim();
+  const answers = (pull: unknown, items: () => Response) => {
+    const asked: string[] = [];
+    const get = (async (input: string | URL | Request) => {
+      asked.push(String(input));
+      return String(input).includes("/wit/workitems") ? items() : json(pull);
+    }) as typeof fetch;
+    return { asked, get };
+  };
+  const refs = [{ id: "9012" }, { id: "9013" }, { id: "../x" }];
+
+  it("reads the whole description and the work items' titles, one it may not see without its title", async () => {
+    const { asked, get } = answers({ description: whole, workItemRefs: refs }, () =>
+      json({ value: [{ id: 9012, fields: { "System.Title": "Fewer lost orders" } }, null] }),
+    );
+    expect(await pullAbout(ref, "Bearer t", get)).toEqual({
+      description: whole,
+      workItems: [
+        { id: 9012, title: "Fewer lost orders" },
+        { id: 9013, title: null },
+      ],
+      titlesError: null,
+    });
+    expect(asked).toEqual([
+      "https://dev.azure.com/shop/p1/_apis/git/repositories/r1/pullRequests/7?includeWorkItemRefs=true&api-version=7.1",
+      "https://dev.azure.com/shop/_apis/wit/workitems?ids=9012,9013&fields=System.Title&errorPolicy=omit&api-version=7.1",
+    ]);
+  });
+
+  it("keeps the description and the ids when the titles can't be read, and says why", async () => {
+    const { get } = answers(
+      { description: "Retries.", workItemRefs: [{ id: "9012" }] },
+      () => new Response("", { status: 401 }),
+    );
+    expect(await pullAbout(ref, "Bearer t", get)).toEqual({
+      description: "Retries.",
+      workItems: [{ id: 9012, title: null }],
+      titlesError: "Azure DevOps refused the sign-in",
+    });
+  });
+
+  it("asks for no titles without work items, and has an empty description when there is none", async () => {
+    const { asked, get } = answers({}, () => json({}));
+    expect(await pullAbout(ref, "Bearer t", get)).toEqual({ description: "", workItems: [], titlesError: null });
+    expect(asked).toHaveLength(1);
+  });
+
+  it("comes with each pull request in a sync, and a failure stays on its own pull request", async () => {
+    const base = devOps();
+    const get = (async (input: string | URL | Request, init?: RequestInit) => {
+      const url = String(input);
+      if (url.includes("/pullRequests/1?")) return new Response("", { status: 500, statusText: "Server Error" });
+      if (url.includes("/pullRequests/2?")) return json({ description: "Mine." });
+      return base(input, init);
+    }) as typeof fetch;
+    const reply = await sync(get);
+    if (reply.type !== "synced") throw new Error("no sync");
+    const about = (id: number) => reply.pulls.find((p) => p.id === id)?.about;
+    expect(about(2)).toEqual({ description: "Mine.", workItems: [], titlesError: null });
+    expect(about(1)).toEqual({
+      error: "Azure DevOps answered 500 Server Error for /shop/p1/_apis/git/repositories/r1/pullRequests/1",
+    });
   });
 });

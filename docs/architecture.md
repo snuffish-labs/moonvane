@@ -448,7 +448,9 @@ pairs one account's pull request with the other's token ([issue 570](https://git
 sync when the process is ready and 5 minutes after each answer, never two at once, and each request carries a fresh
 Authorization header, so the token stays with main. In each organization the process finds your identity and teams,
 lists every project's active pull requests, and keeps those you wrote or that ask you or one of your teams, with their
-policy checks. Without the Identity (Read) scope, team-only pull requests are missing and the sync says so. A process
+policy checks, tags, whole description and linked work items (`about.ts`; the list cuts a description at 400
+characters, so each pull request is asked for on its own). Without the Work Items (Read) scope the work items come
+without titles, and the Overview says so. Without the Identity (Read) scope, team-only pull requests are missing and the sync says so. A process
 that dies is logged and started again after 10 s.
 
 **Inbox.** The class groups each sync into waiting on you, updated, reviewed and yours (the package's `inbox.ts`).
