@@ -21,6 +21,6 @@ describe("the per-repo opt out", () => {
 
   it("opts out only a repo the inbox has, under its name", () => {
     expect(neverReadChange("shop/r1", pulls, {})).toEqual({ neverRead: { "shop/r1": "shop / Payments / api" } });
-    expect(() => neverReadChange("shop/r9", pulls, {})).toThrow(/not a repository in the pull request inbox/);
+    expect(() => neverReadChange("shop/r9", pulls, {})).toThrow(/not a repository of your pull requests/);
   });
 });

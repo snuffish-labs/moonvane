@@ -31,7 +31,7 @@ export type {
 export type { PullIteration } from "./iterations.js";
 export type { KnownItem } from "./known-items.js";
 export type { MergeAsk, MergeState } from "./merge.js";
-export type { InboxRepo } from "./never-read.js";
+export type { InboxRepo, NamedRepo } from "./never-read.js";
 export type { PostComment, PostOutcome, PostReply, PostSettle, PostVote } from "./post.js";
 export type {
   AskThread,
@@ -273,6 +273,8 @@ export type FailedStep = { name: string; log: string; cut: boolean; page: string
 export type FailedBuild = {
   organization: string;
   project: string;
+  repositoryId: string;
+  repository: string;
   id: number;
   pipeline: string;
   branch: string;
@@ -287,8 +289,18 @@ export type FailedBuild = {
   step: FailedStep | { error: string } | null;
 };
 
+/** Why a build failed, as Claude reads its log. `title` follows "The build failed:". */
+export type BuildCause = { title: string; why: string };
+
+/** How far Claude's read of a failed build's log is. */
+export type CauseState =
+  { state: "reading" } | { state: "read"; cause: BuildCause } | { state: "failed"; error: string };
+
+/** A failed build with its cause: null when Claude isn't asked, as with no log or with its code kept from Claude. */
+export type ExplainedBuild = FailedBuild & { cause: CauseState | null };
+
 /** The last to fail first. */
-export type Builds = Kept<FailedBuild>;
+export type Builds = Kept<ExplainedBuild>;
 
 /** Whether a token has a right; `unknown` when Azure DevOps couldn't be asked. */
 export type RightState = "has" | "missing" | "unknown";
