@@ -1,5 +1,8 @@
 /* The message box (DESIGN.md "Message box"): a band on your colour under both sides of the chat. */
+/* What the band hasn't covered yet as it slides out has the log's own colour. */
 .kd-column {
+  position: relative;
+  background: var(--surface-raised);
   container: kd-column / size;
 }
 /*

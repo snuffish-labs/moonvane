@@ -175,7 +175,12 @@ without times gets none.
 **Rewind.** Rewind to here cuts the chat to just before that message. The host finds the cut in Claude Code's transcript
 (`rewindPoint` in core's `history.ts`), ends the running Claude Code and starts another in its place, on a copy of the
 session up to the cut, or on a fresh one before the first message, and tells main which, so a restart goes on there. Model, effort, mode and the folder's trust answer
-carry over; open surfaces close and running subagents end. The whole conversation stays in History under the old
+carry over; running subagents end. The surfaces that were open just before the message open again as they were then:
+`SurfaceBroker` keeps a checkpoint of them for each message you send. One that waited for an answer no longer blocks
+Claude; your answer goes as a message. The checkpoints live in memory, so a rewind to a message from before the
+session was resumed opens none. What the surfaces before the cut last showed and your answers on
+them go in the new session's surface log, so a revision still has them after a restart; History doesn't list them again.
+The whole conversation stays in History under the old
 session's id. Files that Claude changed stay as they are. A rewind that can't happen says why in the chat.
 
 ### The session port

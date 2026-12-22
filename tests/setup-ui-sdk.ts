@@ -1,13 +1,19 @@
 import { beforeAll } from "vitest";
 
 /**
- * Stubs for what ui-sdk's popups need and jsdom lacks (ui-sdk's testing guide, jsdom). Import it at the top of a
- * test that opens a dialog, popover or menu.
+ * Stubs for what ui-sdk's popups and the chat's moves need and jsdom lacks (ui-sdk's testing guide, jsdom). Import it at
+ * the top of a test that opens a dialog, popover or menu, or shows a session's chat.
  */
 beforeAll(() => {
   HTMLElement.prototype.showPopover = () => undefined;
   HTMLElement.prototype.hidePopover = () => undefined;
   Element.prototype.getAnimations = () => [];
+  // A move is over at once (src/renderer/chat/motion.ts).
+  Element.prototype.animate = () => {
+    const move = { onfinish: null as (() => void) | null };
+    queueMicrotask(() => move.onfinish?.());
+    return move as unknown as Animation;
+  };
   Element.prototype.scrollIntoView = () => undefined;
   Element.prototype.checkVisibility = () => true;
   Element.prototype.getClientRects = () => [] as unknown as DOMRectList;

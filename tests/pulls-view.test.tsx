@@ -145,6 +145,45 @@ const changed: FileDiff = {
 };
 
 describe("the pull request inbox", () => {
+  const props = () => ({
+    inbox: synced([pull(1, "waiting"), pull(2, "waiting"), pull(3, "yours", { toWorkThrough: 0 })]),
+    onReviewing: () => undefined,
+    now: NOW,
+    onSignIn: vi.fn(),
+    diff: () => Promise.resolve([changed]),
+    iterations: noIterations,
+    yours: noYours,
+    open: null,
+    onOpened: vi.fn(),
+    pushRead: () => Promise.reject(new Error("No read")),
+    ask: () => Promise.reject(new Error("No answer")),
+    lines: noLines,
+    threads: noThreads,
+    post: noPost,
+  });
+
+  it("opens a teammate's review as its session, from Start review and from the palette, and your own here", async () => {
+    const startReview = vi.fn(async () => true);
+    const view = render(<PullsView {...props()} startReview={startReview} row="contoso/2" />);
+    fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+    // The row Esc came back from is the one picked.
+    expect(startReview).toHaveBeenLastCalledWith(expect.objectContaining({ id: 2 }));
+    view.rerender(<PullsView {...props()} startReview={startReview} open={{ key: "contoso/1", thread: null }} />);
+    expect(startReview).toHaveBeenLastCalledWith(expect.objectContaining({ id: 1 }));
+    await act(async () => undefined);
+    expect(screen.queryByRole("region", { name: /^Review !/ })).toBeNull();
+    startReview.mockClear();
+    view.rerender(<PullsView {...props()} startReview={startReview} open={{ key: "contoso/3", thread: null }} />);
+    expect(await screen.findByRole("region", { name: "Review !3" })).toBeTruthy();
+    expect(startReview).not.toHaveBeenCalled();
+  });
+
+  it("opens the review here when there is no session for it", async () => {
+    render(<PullsView {...props()} startReview={async () => false} />);
+    fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+    expect(await screen.findByRole("region", { name: "Review !1" })).toBeTruthy();
+  });
+
   it("opens a pull request the palette asks for as ↵ on its row does, and drops the request", async () => {
     const onOpened = vi.fn();
     const props = {
@@ -2076,6 +2115,7 @@ describe("the pull request inbox", () => {
       id: 1,
       title: pull(1, "waiting").title,
       drafts: 0,
+      files: { viewed: 0, all: 1 },
       landed: null,
       zen: false,
     });
@@ -2084,6 +2124,7 @@ describe("the pull request inbox", () => {
       id: 1,
       title: pull(1, "waiting").title,
       drafts: 1,
+      files: { viewed: 0, all: 1 },
       landed: null,
       zen: false,
     });
@@ -2094,14 +2135,18 @@ describe("the pull request inbox", () => {
       crumb: null,
       zen: null,
     });
-    expect(pullsWords({ id: 1482, title: "Checkout retry", drafts: 3, landed: null, zen: true }, synced([]))).toEqual({
+    expect(
+      pullsWords({ id: 1482, title: "Checkout retry", drafts: 3, files: null, landed: null, zen: true }, synced([])),
+    ).toEqual({
       status: "Reviewing !1482 · 3 comments drafted",
       crumb: "!1482 Checkout retry",
       zen: true,
     });
     expect(
-      pullsWords({ id: 1482, title: "Checkout retry", drafts: 1, landed: "change 3 of 9", zen: false }, synced([]))
-        .status,
+      pullsWords(
+        { id: 1482, title: "Checkout retry", drafts: 1, files: null, landed: "change 3 of 9", zen: false },
+        synced([]),
+      ).status,
     ).toBe("Reviewing !1482 · 1 comment drafted · change 3 of 9");
   });
 

@@ -14,6 +14,7 @@ import {
   type DragEvent,
   type KeyboardEvent as KeyEvent,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
 } from "react";
@@ -23,6 +24,7 @@ import { ranked } from "../fuzzy.js";
 import { isMac, modKey } from "../keys.js";
 import { insideOpenFence } from "./fences.js";
 import { type Attachment, dataUrl, imageFiles } from "./images.js";
+import { slideOut } from "./motion.js";
 import { PastedImage } from "./PastedImage.js";
 
 const MENU_MAX = 8;
@@ -93,6 +95,8 @@ interface ComposerProps {
   stopped: boolean;
   /** Something waits on the user over the box: it goes to one line, without its hints. */
   oneLine: boolean;
+  /** Why an image or a request didn't go through, over the box. */
+  errors: readonly string[];
   /** Messages sent while Claude works, oldest first, waiting over the box for the turn to end. */
   queued: readonly { id: string; text: string }[];
   /** Send now on a queued message: it goes into the running turn instead of after it. */
@@ -129,10 +133,14 @@ function Hint({ shell, imageless }: { shell: boolean; imageless: boolean }) {
   );
 }
 
+/** There while a message waits, so the first one slides out of the box. */
 function Queued(props: { messages: ComposerProps["queued"]; onSendNow: (id: string) => void }) {
-  if (props.messages.length === 0) return null;
+  const ref = useRef<HTMLUListElement>(null);
+  useLayoutEffect(() => {
+    if (ref.current) slideOut(ref.current);
+  }, []);
   return (
-    <ul className="kd-queued" aria-label="Queued messages">
+    <ul ref={ref} className="kd-queued" aria-label="Queued messages">
       {props.messages.map((q) => (
         <li key={q.id}>
           <span className="kd-queued-text">
@@ -252,7 +260,12 @@ export function Composer(props: ComposerProps) {
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: dropping images is a pointer shortcut; pasting does the same from the keyboard.
     <div className="kd-composer" onDragOver={(e) => e.preventDefault()} onDrop={onDrop}>
-      <Queued messages={props.queued} onSendNow={props.onSendNow} />
+      {props.errors.map((error) => (
+        <p key={error} className="kd-stage-alert" role="alert">
+          {error}
+        </p>
+      ))}
+      {props.queued.length > 0 && <Queued messages={props.queued} onSendNow={props.onSendNow} />}
       <div
         ref={setFrame}
         className="kd-composer-frame"

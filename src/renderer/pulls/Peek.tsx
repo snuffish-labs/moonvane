@@ -1,7 +1,16 @@
 import type { Definitions, InboxPull } from "@moonvane/azure-devops/protocol";
 import type { DiffLine, FileDiff } from "@moonvane/core";
 import { Popover, PopoverContent } from "@ui-sdk/react/popover";
-import { type KeyboardEvent, type MouseEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  type KeyboardEvent,
+  type MouseEvent,
+  type RefObject,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { Button } from "../../ui/components/Button.js";
 import { Code } from "../../ui/components/Diff.js";
 import { typing } from "../keys.js";
@@ -67,9 +76,9 @@ const answersEnter = (target: EventTarget) =>
 const says = (a: Answer) => a.state !== "found" || a.all.length > 0;
 
 /** What had the focus in the peek can go away when the answer comes: the peek takes it then, so its keys go on. */
-function useKeptFocus(on: boolean) {
+function useKeptFocus(root: RefObject<HTMLElement | null>, on: boolean) {
   useEffect(() => {
-    if (on && document.activeElement === document.body) document.querySelector<HTMLElement>(".kd-peek")?.focus();
+    if (on && document.activeElement === document.body) root.current?.querySelector<HTMLElement>(".kd-peek")?.focus();
   });
 }
 
@@ -78,6 +87,8 @@ function useKeptFocus(on: boolean) {
  * also takes any other name on the line. `find` is main's search in the pull request's clone.
  */
 export function usePeek(props: {
+  /** The review the peek is in, which may not be the only one in the page. */
+  root: RefObject<HTMLElement | null>;
   pull: Ref;
   find: ((pull: Ref, name: string, path: string) => Promise<Definitions>) | undefined;
   /** The files the diff shows, which say whether the pull request adds a line. */
@@ -87,7 +98,7 @@ export function usePeek(props: {
   /** Goes to a line of a file the diff shows. */
   go: (place: Place) => void;
 }) {
-  const { pull, find, files, narrowed, go } = props;
+  const { root, pull, find, files, narrowed, go } = props;
   const where = narrowed ? "in these pushes" : "in this PR";
   const [peek, setPeek] = useState<Peek | null>(null);
   const [open, setOpen] = useState(false);
@@ -195,7 +206,7 @@ export function usePeek(props: {
     const place = turn.current.names[turn.current.at];
     if (!place) return "No name to look up here";
     // A peek the pointer opened didn't take the focus, and an open one takes it no more by itself.
-    if (open) document.querySelector<HTMLElement>(".kd-peek")?.focus();
+    if (open) root.current?.querySelector<HTMLElement>(".kd-peek")?.focus();
     void lookAt(place, "keys", turn.current.names);
     return null;
   };
@@ -208,7 +219,7 @@ export function usePeek(props: {
   const turnTo = (to: Partial<Peek>) => {
     if (!peek) return;
     stopTimers();
-    document.querySelector<HTMLElement>(".kd-peek")?.focus();
+    root.current?.querySelector<HTMLElement>(".kd-peek")?.focus();
     setPeek({ ...peek, by: "keys", ...to });
   };
   const { name, path } = peek?.place ?? {};
@@ -217,7 +228,7 @@ export function usePeek(props: {
   const used = peek ? withoutDeclared(uses, peek.answer) : [];
   // While the search runs the declaration counts as a use; when it was the only one, there is no list to go on showing.
   const view = peek?.view === "uses" && used.length === 0 ? "around" : peek?.view;
-  useKeptFocus(open && peek?.by === "keys");
+  useKeptFocus(root, open && peek?.by === "keys");
   const goToDefinition = () => {
     if (!shown) return;
     if (showsIt(files, shown)) leaveFor({ path: shown.path, line: shown.line });

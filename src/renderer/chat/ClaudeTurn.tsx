@@ -74,7 +74,7 @@ export const ClaudeTurn = memo(function ClaudeTurn({ messages, results, live, re
   const calls = steps.flatMap((s) => (s.kind === "call" ? [s.call] : []));
   return (
     <>
-      {calls.length > 0 && <Receipt groups={receiptGroups(calls, outcome)} onMore={() => setOpen(true)} />}
+      {calls.length > 0 && <Receipt groups={receiptGroups(calls, outcome)} live={live} onMore={() => setOpen(true)} />}
       {steps.length > 0 && <Steps steps={steps} outcome={outcome} open={open} onOpen={setOpen} />}
       {shown.map((s) => {
         if (s.kind === "note") return <SessionNote key={s.key} message={s.message} />;
