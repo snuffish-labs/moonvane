@@ -354,8 +354,6 @@ function TextNode({ node, ctx }: { node: DslNode; ctx: RenderCtx }) {
           hint="Double-click to edit copy"
           onStartEdit={() => setLocalEditing(true)}
         />
-      ) : role === "mono" ? (
-        display
       ) : (
         <Prose text={display} />
       )}
@@ -600,19 +598,16 @@ function ProgressNode({ node, ctx }: { node: DslNode; ctx: RenderCtx }) {
   );
 }
 
-function RowNode({ node, ctx }: { node: DslNode; ctx: RenderCtx }) {
+/** What a row says: its icon, its title over the subtitle, how it stands and its key. */
+function RowContent({ node, ctx, href }: { node: DslNode; ctx: RenderCtx; href: string | null }) {
   const scope = scopeOf(ctx);
   const title = resolvedStrOf(node.props.title, scope) ?? resolvedStrOf(node.args[0], scope) ?? "";
   const subtitle = resolvedStrOf(node.props.subtitle, scope);
   const icon = resolvedStrOf(node.props.icon, scope);
   const badge = resolvedStrOf(node.props.badge, scope);
   const kbd = strOf(node.props.kbd);
-  const action = node.props["on-click"];
-
-  const href = linkOf(node, ctx);
-  const clicks = Boolean(action || href);
-
-  const content = (
+  const bareEnd = !badge && !kbd && node.children.length === 0;
+  return (
     <>
       {icon && (
         <span className="kd-surf-row-icon">
@@ -629,12 +624,17 @@ function RowNode({ node, ctx }: { node: DslNode; ctx: RenderCtx }) {
       </span>
       {badge && <Badge tone={resolvedStrOf(node.props.tone, scope)}>{badge}</Badge>}
       {kbd && <Kbd keys={kbd} />}
-      {action && !href && !badge && !kbd && node.children.length === 0 && <Icon name="chevron-right" />}
+      {node.props["on-click"] && !href && bareEnd && <Icon name="chevron-right" />}
     </>
   );
+}
 
+function RowNode({ node, ctx }: { node: DslNode; ctx: RenderCtx }) {
+  const action = node.props["on-click"];
+  const href = linkOf(node, ctx);
+  const content = <RowContent node={node} ctx={ctx} href={href} />;
   return (
-    <div className="kd-surf-row" data-clicks={clicks || undefined} {...nodeAttrs(node, ctx)}>
+    <div className="kd-surf-row" data-clicks={Boolean(action || href) || undefined} {...nodeAttrs(node, ctx)}>
       {href ? (
         <SurfaceLink className="kd-surf-row-main" href={href}>
           {content}
@@ -653,14 +653,13 @@ function RowNode({ node, ctx }: { node: DslNode; ctx: RenderCtx }) {
   );
 }
 
-/** A title that opens a web page, with the mark for it kept on the last word's line. */
+/** A title that opens a web page. Its mark holds on to the last letter, so it never starts a line alone. */
 function LinkTitle({ title }: { title: string }) {
-  const last = title.lastIndexOf(" ") + 1;
   return (
     <>
-      {title.slice(0, last)}
+      {title.slice(0, -1)}
       <span className="kd-surf-row-last">
-        {title.slice(last)}
+        {title.slice(-1)}
         <Icon name="external-link" />
       </span>
     </>

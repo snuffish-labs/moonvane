@@ -51,7 +51,17 @@ describe("v1.1 DSL surfaces (interactive visual and axe)", () => {
   it.each(["mocha", "latte"] as const)("draws links in a table, rows and buttons in %s", async (mode) => {
     const { locator: surf, selector } = surfaceIn(mode, "Open pull requests");
     await surf.scrollIntoViewIfNeeded();
-    expect(await surf.getByRole("link").count()).toBe(6);
+    expect(await surf.getByRole("link").count()).toBe(7);
+    // A click on a badge in the row is the row's; one on a button in it is the button's.
+    const under = (part: Locator) =>
+      part.evaluate((el) => {
+        const { x, y, width, height } = el.getBoundingClientRect();
+        return document.elementFromPoint(x + width / 2, y + height / 2)?.closest("a, button")?.tagName;
+      });
+    const last = surf.locator(".kd-surf-row").last();
+    await last.scrollIntoViewIfNeeded();
+    expect(await under(last.locator(".kd-surf-row-beside .kd-surf-badge"))).toBe("A");
+    expect(await under(surf.getByRole("button", { name: "Approve" }).first())).toBe("BUTTON");
     // A row's own fill while pointed at is where its title is hardest to read.
     await surf.locator("a.kd-surf-row-main").first().hover();
     await expectNoSeriousAxe(selector);

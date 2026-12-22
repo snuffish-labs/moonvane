@@ -1417,6 +1417,9 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
                     }
                   }
                   row title="A row without a link" subtitle="Only text"
+                  row title="feature/orders-page-search-with-filters-and-saved-views-behind-a-flag" href="https://example.com/3" {
+                    badge "draft"
+                  }
                 }
                 hstack gap=sm {
                   button label="All pull requests" href="https://example.com/pulls"

@@ -316,6 +316,9 @@
   font-family: var(--font-mono);
   font-size: var(--text-sm);
 }
+.kd-surf-text[data-role="mono"] .kd-surf-path {
+  font-size: inherit;
+}
 .kd-surf-text[data-edited="true"] {
   text-decoration: underline;
   text-decoration-color: var(--accent);
@@ -510,6 +513,13 @@
   align-items: center;
   gap: var(--space-2);
   margin-left: auto;
+}
+/* A click on what only says something, such as a badge, is still the row's. */
+.kd-surf-row[data-clicks] > .kd-surf-row-beside {
+  pointer-events: none;
+}
+.kd-surf-row[data-clicks] > .kd-surf-row-beside :is(button, a, input, select, textarea, label) {
+  pointer-events: auto;
 }
 
 /* A column of its own, kept in a row without an icon when its list has one, so the titles start in line. */
