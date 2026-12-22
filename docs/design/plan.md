@@ -1061,9 +1061,9 @@ Asked for by Snuffish on 2026-12-22 ([decision 0056](../decisions/0056-src-by-pr
 
 Chosen by Snuffish on 2026-12-22 from [three looks](https://claude.ai/artifact/E6qBbMJW8jAt91kUWUKG9u)
 ([decision 0057](../decisions/0057-surfaces-in-tiles.md)); tracking issue
-[#1109](https://github.com/snuffish-labs/moonvane/issues/1109). The boards are `docs/design/boards/TL-*`. Each step is one PR with before
-and after pictures. TL11 to TL13 add to the DSL and come after the look;
-TL14 comes right after TL1.
+[#1109](https://github.com/snuffish-labs/moonvane/issues/1109). The boards are `docs/design/boards/TL-*`. Each step
+is one PR with before and after pictures. TL14 comes right after TL1; TL11 to TL13 add to the DSL and come after the
+look.
 
 - ✓ **TL0.** Decide and plan the Tiles look for surfaces
   ([#1095](https://github.com/snuffish-labs/moonvane/issues/1095)).
