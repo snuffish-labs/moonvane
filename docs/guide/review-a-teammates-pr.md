@@ -40,10 +40,16 @@ The review has four tabs. Tab and ⇧Tab step through them, unless you are typin
 
 | Tab | Shows |
 | --- | --- |
-| Overview | Claude's first read, the author's description, tags, branches and work items, where to look, what changed by chapter, a picture of what the pull request does, your review so far, policies and reviewers. **Start with the riskiest file** (↵) opens it. |
+| Overview | What the pull request does in a sentence, the author's description, and Claude's walkthrough of the change step by step, beside the tags, branches and work items, your review so far, policies and reviewers. |
 | Files | Every changed file as a tree, under Claude's chapters and then by folder. |
 | Threads | Every comment thread: open, resolved and your drafts. |
 | Iterations | The pushes, newest first, and what changed between two of them. |
+
+The walkthrough explains the change in at most eight steps. Each has a few sentences, the real lines from the diff with
+Claude's notes under them, and sometimes a likely bug or a question worth asking. J and K go to the next and previous
+step, ↵ opens its lines in Files, and C drafts a comment on them without leaving the step. A pull request Claude read
+before it wrote walkthroughs shows where to look and what changed by chapter instead, and ↵ starts with the riskiest
+file.
 
 When Claude split the pull request into chapters, press ⇧C on Files for the chapters. Each chapter tells what it
 does, what to check and how long it takes. ]] and [[ move between chapters, and **Read this chapter** (↵) shows only

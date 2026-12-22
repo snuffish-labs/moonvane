@@ -1,0 +1,236 @@
+// @vitest-environment jsdom
+import type { InboxPull, PullIteration, Step } from "@moonvane/azure-devops/protocol";
+import type { FileDiff } from "@moonvane/core";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { PullReview } from "../src/renderer/pulls/PullReview.js";
+import "./setup-ui-sdk.js";
+
+const NOW = Date.parse("2026-12-22T12:00:00Z");
+
+const FILE = ["import card", "", "pay(card)", "later()", "", "export {}", "last()"];
+const pay: FileDiff = {
+  path: "src/pay.ts",
+  status: "modified",
+  binary: false,
+  added: 1,
+  removed: 1,
+  blob: "b1",
+  hunks: [
+    {
+      oldStart: 3,
+      oldLines: 1,
+      newStart: 3,
+      newLines: 1,
+      section: "",
+      lines: [
+        { kind: "del", old: 3, text: "fail(card)" },
+        { kind: "add", new: 3, text: "pay(card)" },
+      ],
+    },
+  ],
+};
+const docs: FileDiff = { ...pay, path: "docs/pay.md", blob: "b2" };
+
+const steps: Step[] = [
+  {
+    title: "The card is charged",
+    text: "A declined card is tried again.",
+    path: "src/pay.ts",
+    from: 3,
+    to: 3,
+    notes: [{ line: 3, text: "It doesn't read the order." }],
+    remark: { kind: "bug", text: "A paid order is charged twice." },
+  },
+  {
+    title: "It waits",
+    text: "The next try comes later.",
+    path: "src/pay.ts",
+    from: 4,
+    to: 90,
+    notes: [],
+    remark: { kind: "ask", text: "How long?" },
+  },
+];
+
+const pull: InboxPull = {
+  organization: "contoso",
+  project: "Shop",
+  projectId: "p-shop",
+  repositoryId: "r-web-shop",
+  repository: "web-shop",
+  author: { id: "anna", name: "Anna Lind" },
+  created: "2026-12-22T10:00:00Z",
+  draft: false,
+  source: "feature/cards",
+  target: "main",
+  head: "abc",
+  reviewers: [{ id: "me", name: "Sam K", vote: 0, required: true }],
+  stats: { files: 2, added: 2, removed: 2 },
+  checks: { build: "passed", policies: { passed: 1, required: 1 }, list: [] },
+  url: "https://dev.azure.com/contoso/Shop/_git/web-shop/pullrequest/7",
+  me: "me",
+  askedAs: "me",
+  toWorkThrough: null,
+  id: 7,
+  title: "Take cards",
+  tags: [],
+  about: { description: "", workItems: [], titlesError: null },
+  group: "waiting",
+  firstRead: {
+    state: "read",
+    read: {
+      summary: "The long summary.",
+      order: [{ path: "docs/pay.md", why: "" }],
+      comments: [{ path: "src/pay.ts", line: 3, text: "Can this charge twice?" }],
+      signals: null,
+      chapters: null,
+      scene: null,
+      props: [],
+      walk: { lead: "Declined cards are tried again.", steps },
+    },
+  },
+};
+
+beforeEach(() => localStorage.clear());
+afterEach(cleanup);
+
+async function open(
+  read: (blob: string) => Promise<string[]> = () => Promise.resolve(FILE),
+  pushes: PullIteration[] = [],
+) {
+  const lines = vi.fn(read);
+  render(
+    <PullReview
+      pull={pull}
+      now={NOW}
+      syncedAt="2026-12-22T12:00:00Z"
+      diff={(_, range) => Promise.resolve(range ? [docs] : [pay, docs])}
+      iterations={() => Promise.resolve(pushes)}
+      pushRead={() => Promise.reject(new Error("No read"))}
+      ask={() => Promise.reject(new Error("No answer"))}
+      lines={lines}
+      threads={() => Promise.resolve([])}
+      post={() => Promise.reject(new Error("No post"))}
+      onReviewing={() => undefined}
+      readYours={undefined}
+      onBack={() => undefined}
+    />,
+  );
+  await screen.findByRole("article", { name: "src/pay.ts" });
+  fireEvent.click(screen.getByRole("tab", { name: "Overview" }));
+  return { overview: screen.getByRole("region", { name: "Overview tab" }), lines };
+}
+
+const press = (key: string) => fireEvent.keyDown(document.activeElement ?? document.body, { key });
+const step = (no: number) => screen.getByRole("article", { name: `Step ${no}` });
+
+describe("the walkthrough in Overview", () => {
+  it("opens on the first step, with the real lines, Claude's note under its line and what to look at", async () => {
+    const { overview } = await open();
+    expect(overview.textContent).toContain("Declined cards are tried again.");
+    expect(overview.textContent).not.toContain("The long summary.");
+    const list = screen.getByRole("navigation", { name: "Steps" });
+    expect(list.textContent).toContain("2 steps");
+    expect(list.textContent).toContain("1 more file isn't in these steps.");
+    expect(within(list).getByRole("button", { current: "step" }).textContent).toContain("The card is charged");
+    expect(step(1).textContent).toMatch(
+      /tried again\..*removed: fail\(card\).*added: pay\(card\)It doesn't read the order\..*likely bugA paid order/,
+    );
+  });
+
+  it("steps with J and K, and stops at both ends", async () => {
+    await open();
+    press("k");
+    expect(step(1)).toBeTruthy();
+    press("j");
+    expect(step(2).textContent).toContain("worth askingHow long?");
+    press("j");
+    expect(step(2)).toBeTruthy();
+    press("k");
+    expect(step(1)).toBeTruthy();
+  });
+
+  it("goes on by key from a step picked in the list", async () => {
+    await open();
+    const row = within(screen.getByRole("navigation", { name: "Steps" })).getByRole("button", { name: /It waits/ });
+    row.focus();
+    fireEvent.click(row);
+    expect(step(2)).toBeTruthy();
+    press("k");
+    expect(step(1)).toBeTruthy();
+  });
+
+  it("reads the lines the diff leaves out from the file, and stops where the file does", async () => {
+    const { lines } = await open();
+    press("j");
+    await waitFor(() => expect(step(2).textContent).toContain("last()"));
+    expect(step(2).textContent).toContain("later()");
+    expect(step(2).textContent).not.toContain("pay(card)");
+    expect(lines).toHaveBeenCalledWith("b1");
+  });
+
+  it("says so when the file can't be read", async () => {
+    await open(() => Promise.reject(new Error("no such blob")));
+    press("j");
+    expect((await within(step(2)).findByRole("alert")).textContent).toBe("Couldn't read src/pay.ts: no such blob");
+  });
+
+  it("opens the step's line in Files with ↵, and is on the same step on the way back", async () => {
+    await open();
+    press("j");
+    await waitFor(() => expect(step(2).textContent).toContain("last()"));
+    press("Enter");
+    expect(screen.getByRole("tab", { name: "Files · 2" }).getAttribute("aria-selected")).toBe("true");
+    await waitFor(() => expect(document.activeElement?.getAttribute("aria-label")).toBe("Comment on line 4"));
+    fireEvent.click(screen.getByRole("tab", { name: "Overview" }));
+    expect(step(2)).toBeTruthy();
+  });
+
+  it("drafts a comment on the step's lines with C, and shows it there", async () => {
+    const { overview } = await open();
+    press("j");
+    await waitFor(() => expect(step(2).textContent).toContain("last()"));
+    press("c");
+    // The step runs past the end of the file; the comment doesn't.
+    const box = screen.getByRole("textbox", { name: "Comment on src/pay.ts lines 4–7" });
+    fireEvent.change(box, { target: { value: "How long does it wait?" } });
+    // J is a letter in the box.
+    fireEvent.keyDown(box, { key: "j" });
+    fireEvent.keyDown(box, { key: "Enter", ctrlKey: true });
+    expect(step(2).textContent).toContain("How long does it wait?");
+    expect(within(overview).getByRole("complementary").textContent).toContain("1 comment drafted");
+    // The box took the focus with it when it closed; the walkthrough's keys go on.
+    press("k");
+    expect(step(1)).toBeTruthy();
+  });
+
+  it("goes back to a comment being written rather than drop it for another step", async () => {
+    await open();
+    press("c");
+    const box = screen.getByRole("textbox", { name: "Comment on src/pay.ts line 3" });
+    fireEvent.change(box, { target: { value: "Half a thought" } });
+    fireEvent.click(screen.getByRole("button", { name: /^Next/ }));
+    expect(step(1).contains(document.activeElement)).toBe(true);
+    expect(screen.getByDisplayValue("Half a thought")).toBe(document.activeElement);
+  });
+
+  it("is about the whole pull request, also after two pushes were compared", async () => {
+    const push = (id: number) => ({
+      id,
+      author: "Anna Lind",
+      created: "2026-12-22T11:00:00Z",
+      head: `c${id}`,
+      commits: [],
+      files: 1,
+      paths: ["docs/pay.md"],
+      reviewed: false,
+    });
+    await open(undefined, [push(1), push(2)]);
+    fireEvent.click(await screen.findByRole("tab", { name: "Iterations · 2" }));
+    fireEvent.keyDown(screen.getByRole("navigation", { name: "Pushes" }), { key: "Enter" });
+    await waitFor(() => expect(screen.queryByRole("article", { name: "src/pay.ts" })).toBeNull());
+    fireEvent.click(screen.getByRole("tab", { name: "Overview" }));
+    await waitFor(() => expect(step(1).textContent).toContain("fail(card)"));
+  });
+});

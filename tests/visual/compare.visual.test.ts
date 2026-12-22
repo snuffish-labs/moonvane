@@ -607,6 +607,134 @@ const pullDiffs: FileDiff[] = [
   file("docs/payments.md", "modified", 9, 2),
 ];
 
+/** The PRD-Overview board's pull request: the chaptered one, with Claude's walkthrough of it and the lines it shows. */
+const walkedPull: InboxPull = {
+  ...chapteredPull,
+  firstRead:
+    chapteredPull.firstRead?.state === "read"
+      ? {
+          state: "read",
+          read: {
+            ...chapteredPull.firstRead.read,
+            walk: {
+              lead: "A declined card no longer fails the order. The order waits as pending while the shop tries the card up to three more times.",
+              steps: [
+                {
+                  title: "What used to happen",
+                  text: "Checkout charged the card once. Any “no” from the bank became an error, and the customer had to start over. Anna’s work item says about half of those cards work a few minutes later.",
+                  path: "src/checkout/chargeOrder.ts",
+                  from: 20,
+                  to: 21,
+                  notes: [],
+                  remark: null,
+                },
+                {
+                  title: "A decline can now wait",
+                  text: "Some declines are temporary. For those, the order goes in a queue and stays pending. All other declines still fail at once.",
+                  path: "src/checkout/chargeOrder.ts",
+                  from: 21,
+                  to: 26,
+                  notes: [
+                    { line: 22, text: "Only codes 05, 51 and 91, from errorCodes.ts." },
+                    { line: 24, text: "A new status. Other code has to know about it." },
+                  ],
+                  remark: { kind: "ask", text: "Code 05 is often used for suspected fraud. Should it be retried?" },
+                },
+                {
+                  title: "The policy says when to try again",
+                  text: "Three more tries, with longer waits each time. This file is only numbers; the worker reads them.",
+                  path: "src/payments/retryPolicy.ts",
+                  from: 11,
+                  to: 14,
+                  notes: [{ line: 13, text: "So the last try is 1 h 11 min after checkout." }],
+                  remark: { kind: "ask", text: "Nothing says how old a retry may get if the queue stands still." },
+                },
+                {
+                  title: "The worker tries the card again",
+                  text: "The heart of the PR. Every minute it takes the orders that are due and charges each one.",
+                  path: "src/payments/PaymentRetryWorker.ts",
+                  from: 39,
+                  to: 43,
+                  notes: [
+                    { line: 40, text: "It has the order here, with its status." },
+                    { line: 41, text: "But it charges without reading that status." },
+                  ],
+                  remark: {
+                    kind: "bug",
+                    text: "If the order was paid or cancelled while it waited, the card is charged anyway.",
+                  },
+                },
+                {
+                  title: "The bank can finish the order too",
+                  text: "The bank sometimes confirms a charge late, through a webhook. It used to be logged and ignored. Now it marks the order paid.",
+                  path: "src/webhooks/stripe.ts",
+                  from: 61,
+                  to: 64,
+                  notes: [{ line: 63, text: "The retry stays in the queue, so step 4 runs again." }],
+                  remark: { kind: "bug", text: "The other half of the double charge in step 4." },
+                },
+                {
+                  title: "The customer sees “pending”",
+                  text: "Instead of an error, checkout shows a page that says we are still trying and that nothing more is needed.",
+                  path: "src/checkout/PaymentPending.tsx",
+                  from: 8,
+                  to: 10,
+                  notes: [],
+                  remark: null,
+                },
+              ],
+            },
+          },
+        }
+      : null,
+};
+const walkedDiffs: FileDiff[] = [
+  file("src/checkout/chargeOrder.ts", "modified", 4, 0, [
+    line("context", "const charge = await psp.charge(order)", 20, 20),
+    line("context", "if (charge.ok) return orders.markPaid(order)", 21, 21),
+    line("add", "if (isRetryable(charge.code)) {", undefined, 22),
+    line("add", "  await retryQueue.add(order.id)", undefined, 23),
+    line("add", '  return orders.setStatus(order.id, "pending")', undefined, 24),
+    line("add", "}", undefined, 25),
+    line("context", "throw new PaymentFailed(charge.code)", 22, 26),
+  ]),
+  file("src/payments/retryPolicy.ts", "added", 4, 0, [
+    line("add", "export const policy = {", undefined, 11),
+    line("add", "  maxTries: 3,", undefined, 12),
+    line("add", "  waits: [minutes(1), minutes(10), hours(1)],", undefined, 13),
+    line("add", "}", undefined, 14),
+  ]),
+  file("src/payments/PaymentRetryWorker.ts", "added", 5, 0, [
+    line("add", "for await (const job of retryQueue.due()) {", undefined, 39),
+    line("add", "  const order = await orders.get(job.orderId)", undefined, 40),
+    line("add", "  const charge = await psp.charge(order)", undefined, 41),
+    line("add", "  if (charge.ok) await orders.markPaid(order)", undefined, 42),
+    line("add", "  else await again(job, charge.code)", undefined, 43),
+  ]),
+  file("src/webhooks/stripe.ts", "modified", 1, 1, [
+    line("context", 'case "charge.succeeded":', 61, 61),
+    line("del", '  log.info("late confirm", event.id)', 62),
+    line("add", "  await orders.markPaid(event.orderId)", undefined, 63),
+    line("context", "  break", 63, 64),
+  ]),
+  file("src/checkout/PaymentPending.tsx", "added", 3, 0, [
+    line("add", "export function PaymentPending({ order }) {", undefined, 8),
+    line("add", '  return <h1>{t("payment.pending")}</h1>', undefined, 9),
+    line("add", "}", undefined, 10),
+  ]),
+  ...pullDiffs.filter((f) => f.path.startsWith("tests/") || f.path.startsWith("docs/")),
+].map((f) => ({
+  ...f,
+  // Where its lines are in the file, so the step knows the diff has them all.
+  hunks: f.hunks.map((h) => ({
+    ...h,
+    oldStart: h.lines.find((l) => l.old)?.old ?? 0,
+    oldLines: h.lines.filter((l) => l.old).length,
+    newStart: h.lines.find((l) => l.new)?.new ?? 0,
+    newLines: h.lines.filter((l) => l.new).length,
+  })),
+}));
+
 /** The review board: its files by chapter, and one teammate's thread. */
 const reviewData: BridgeData = {
   past,
@@ -1288,7 +1416,8 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
     open: async (p) => {
       await p.getByRole("button", { name: "Start review" }).click();
       await p.getByRole("tab", { name: "Overview" }).click();
-      await p.getByRole("region", { name: "Where to look" }).waitFor();
+      for (let step = 1; step < 4; step++) await p.keyboard.press("j");
+      await p.locator(".kd-tour-code .kd-code").first().waitFor();
     },
     data: {
       past,
@@ -1297,12 +1426,12 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
       inbox: {
         state: "synced",
         at: new Date(now - 60_000).toISOString(),
-        pulls: [chapteredPull, ...pulls.slice(1)],
+        pulls: [walkedPull, ...pulls.slice(1)],
         failures: [],
         error: null,
       },
       diffs: [],
-      pullDiffs,
+      pullDiffs: walkedDiffs,
     },
   },
   {
