@@ -92,9 +92,10 @@ import {
 } from "./window/actions.js";
 import { type SessionDrag, useSessionDrag } from "./window/drag.js";
 import { ErrorBanner } from "./window/ErrorBanner.js";
+import { stageShows, uncoverChat, useEscRestores } from "./window/maximize.js";
 import { useStatusMessages } from "./window/messages.js";
 import { Drops, Panes } from "./window/Panes.js";
-import { type PaneIntent, placeKey } from "./window/pane-keys.js";
+import { type Maximize, type PaneIntent, placeKey } from "./window/pane-keys.js";
 import type { RowActions } from "./window/row-menu.js";
 import {
   ageOf,
@@ -585,6 +586,8 @@ function PlanSide(props: {
   open: boolean;
   /** The session's context, from its usage; unknown until it has read it. */
   context: { tokens: number } | null | undefined;
+  maximized: boolean;
+  onMaximize: () => void;
   onScreens: () => void;
   onReview: () => void;
   onOpenHandoff: (file: string) => void;
@@ -731,14 +734,77 @@ function Feedback({ view, onSaved }: { view: string; onSaved: (said: string) => 
  * (WS3); returns that workspace, laid out in panes, or null. vc's hotkeys act on the whole page (⇧⌘↵ is also Request
  * changes), so behind the Review tab no view shows and the session's unmounts.
  */
-function useStage(views: SessionViews, rows: readonly WorkspaceEntry[], selected: string | null, reviewing: boolean) {
+function useStage(
+  views: SessionViews,
+  rows: readonly WorkspaceEntry[],
+  selected: string | null,
+  reviewing: boolean,
+  maximized: string | null,
+) {
   const session = reviewing ? null : selected;
-  const stage = stageOf(rows, session);
+  const stage = stageOf(rows, session, maximized);
   const places = stage?.panes.map(({ active, x, y, w, h }) => ({ session: active.id, x, y, w, h })) ?? [];
   // Every render: `places` is new each time, and show() does nothing while they are the same. Before the window's
   // effects, so its focus lands in the view now shown, not the one quiet beside it.
   useLayoutEffect(() => views.show(session, places));
   return stage;
+}
+
+/**
+ * The pane that fills its workspace (TL14), until Restore, Esc, or anything that shows another pane or moves one;
+ * not kept across launches. `toggle` maximizes the pane holding a session, or restores it.
+ */
+function useMaximizedPane(rows: readonly WorkspaceEntry[], session: string | null, covered: boolean) {
+  const [maximized, setMaximized] = useState<string | null>(null);
+  const paneOf = (id: string | null) => {
+    const row = rows.find((r) => r.sessions.some((s) => s.id === id));
+    return row && row.panes.length > 1 ? row.panes.find((p) => p.tabs.some((t) => t.id === id))?.id : undefined;
+  };
+  // Settings and the inbox show no session; back from them, the pane is as it was left.
+  if (maximized !== null && session !== null && paneOf(session) !== maximized) setMaximized(null);
+  const restore = useCallback(() => setMaximized(null), []);
+  useEscRestores(maximized !== null && session !== null && !covered, "workspace", restore);
+  return { maximized, restore, toggle: (id: string) => setMaximized(maximized === null ? (paneOf(id) ?? null) : null) };
+}
+
+/** The Plan pane beside the chat: whether it is open, and whether it is maximized over the shown session (TL14). */
+function usePlanSide(hasPlan: boolean, session: string | null, covered: boolean) {
+  const [open, setOpen] = useState(true);
+  // The session it covers, so another session's chat isn't covered with it.
+  const [over, setOver] = useState<string | null>(null);
+  const maximized = hasPlan && open && over !== null && over === session && !covered;
+  return {
+    open,
+    maximized,
+    maximize: () => setOver(maximized ? null : session),
+    close: () => {
+      setOver(null);
+      setOpen(false);
+    },
+    /** The strip's plan file: from behind a maximized stage it brings the plan back, else shows or hides it. */
+    toggle: () => {
+      const behind = session !== null && stageShows(session, true);
+      uncoverChat();
+      setOver(null);
+      setOpen(behind || !open);
+    },
+    /** Whether Space w f means the plan: while it covers the chat, or stands beside it with no stage there. */
+    isBeside: (id: string) => maximized || (hasPlan && open && !stageShows(id)),
+  };
+}
+
+/** Maximize or Restore from a key or the palette, for the shown `session`. */
+function maximizeIn(
+  session: string,
+  what: Maximize,
+  pane: ReturnType<typeof useMaximizedPane>,
+  plan: ReturnType<typeof usePlanSide>,
+  notice: (text: string) => void,
+): void {
+  if (what === "pane") pane.toggle(session);
+  else if (plan.isBeside(session)) plan.maximize();
+  else if (stageShows(session)) dispatchSurfaceCommand({ kind: "maximize-stage" }, session);
+  else notice("Nothing stands beside this chat to maximize");
 }
 
 /**
@@ -754,6 +820,11 @@ function StageArea(p: {
   drag: SessionDrag;
   onSelect: (id: string) => void;
   onResize: (split: string, ratio: number, done: boolean) => void;
+  /** The maximized pane, if one is; Maximize or Restore for a session's pane. */
+  maximized: string | null;
+  onMaximize: (session: string) => void;
+  /** The maximized plan covers the views, which stay mounted. */
+  hidden: boolean;
   notice: (text: string) => void;
   /** What a tab's right-click menu does, as the sidebar rows' does. */
   menu: Pick<ComponentProps<typeof Panes>, "mac" | "vimKeys" | "actions" | "onPlace">;
@@ -764,6 +835,7 @@ function StageArea(p: {
   return (
     <div
       className="kd-window-area"
+      hidden={p.hidden}
       onPointerDownCapture={(e) => {
         const at = (e.target as Element).closest<HTMLElement>("[data-session]")?.dataset.session;
         if (stage && at && at !== session) p.onSelect(at);
@@ -782,6 +854,8 @@ function StageArea(p: {
               .catch((err: unknown) => p.notice(`Couldn't move the session to its own row: ${errorText(err)}`))
           }
           onResize={p.onResize}
+          onMaximize={(p.row?.panes.length ?? 0) > 1 ? p.onMaximize : null}
+          maximized={p.maximized !== null}
           drag={p.drag}
           {...p.menu}
         />
@@ -795,6 +869,7 @@ function StageArea(p: {
 interface PaneActs {
   select: (id: string) => void;
   moveTo: (id: string, to: Target) => void;
+  maximize: (what: Maximize) => void;
   notice: (text: string | null) => void;
 }
 
@@ -810,6 +885,7 @@ function runPanes(intent: PaneIntent, p: PaneActs): void {
   p.notice(null);
   if ("show" in intent) p.select(intent.show);
   else if ("move" in intent) p.moveTo(intent.move, intent.to);
+  else if ("maximize" in intent) p.maximize(intent.maximize);
   else {
     bridge()
       .workspaces.even(intent.even)
@@ -1220,17 +1296,20 @@ function App({ views }: { views: SessionViews }) {
   useEffect(() => {
     if (reviewing) setReviewOpened(session);
   }, [reviewing, session]);
-  const stage = useStage(views, rows, session, covered);
+  const pane = useMaximizedPane(rows, session, covered);
+  const stage = useStage(views, rows, session, covered, pane.maximized);
   // A session dropped on a pane, a row or its own row (WS4) is then the one shown, where it landed.
   const moveTo = useCallback(
-    (id: string, to: Target) =>
-      bridge()
+    (id: string, to: Target) => {
+      pane.restore();
+      return bridge()
         .workspaces.move(id, to)
         .then(
           () => setPicked(id),
           (err: unknown) => setNotice(`Couldn't move the session: ${errorText(err)}`),
-        ),
-    [setPicked, setNotice],
+        );
+    },
+    [setPicked, setNotice, pane.restore],
   );
   const drag = useSessionDrag(moveTo);
   const shown = sessions.find((s) => s.info.id === selected);
@@ -1286,7 +1365,10 @@ function App({ views }: { views: SessionViews }) {
   useEffect(() => views.onStopOwn((id, edit) => ownStop.current(id, edit)), [views]);
   const plan = usePlan(shown?.info.id);
   const handoffAt = useHandoffAt(plan !== null, setNotice);
-  const [planPane, setPlanPane] = useState(true);
+  const planSide = usePlanSide(plan !== null, session, covered);
+  const maximize = (what: Maximize) => {
+    if (session !== null) maximizeIn(session, what, pane, planSide, setNotice);
+  };
   // The session menu's changes; one the session can't take goes to the status bar, and vc's own refusals to its toast.
   const configure = (id: string, msg: SettingMsg) => {
     try {
@@ -1307,7 +1389,7 @@ function App({ views }: { views: SessionViews }) {
       setNotice(`Couldn't reset the session: ${errorText(err)}`);
     }
   };
-  const onPanes = (intent: PaneIntent) => runPanes(intent, { select: setPicked, moveTo, notice: setNotice });
+  const onPanes = (intent: PaneIntent) => runPanes(intent, { select: setPicked, moveTo, maximize, notice: setNotice });
   const rowActions: RowActions = {
     newIn: (id) => {
       const info = infoOf(id);
@@ -1599,6 +1681,7 @@ function App({ views }: { views: SessionViews }) {
             views.selectSurface(sessionId, surfaceId);
             dispatchSurfaceCommand({ kind: "show-stage" }, sessionId);
           },
+          maximize,
           inbox,
           openPull: (key) => {
             setOpenPull({ key, thread: null });
@@ -1631,8 +1714,8 @@ function App({ views }: { views: SessionViews }) {
           context={shown?.usage.context}
           warnAt={handoffAt}
           onHandOff={onHandOff}
-          pane={planPane}
-          onPane={() => setPlanPane(!planPane)}
+          pane={planSide.open}
+          onPane={planSide.toggle}
           starting={Boolean(shown?.starting)}
         />
         <div className="kd-window-body">
@@ -1644,6 +1727,12 @@ function App({ views }: { views: SessionViews }) {
             drag={drag}
             onSelect={setPicked}
             onResize={resizeTo}
+            maximized={pane.maximized}
+            onMaximize={(id) => {
+              setPicked(id);
+              pane.toggle(id);
+            }}
+            hidden={planSide.maximized}
             notice={setNotice}
             menu={{
               mac,
@@ -1667,9 +1756,11 @@ function App({ views }: { views: SessionViews }) {
           </StageArea>
           <PlanSide
             plan={plan}
-            open={planPane}
+            open={planSide.open}
+            maximized={planSide.maximized}
+            onMaximize={planSide.maximize}
             context={shown?.usage.context}
-            onScreens={() => setPlanPane(false)}
+            onScreens={planSide.close}
             onReview={() => setReviewing(true)}
             onOpenHandoff={(file) => viewHandoff.current(file)}
             starting={Boolean(shown?.starting)}

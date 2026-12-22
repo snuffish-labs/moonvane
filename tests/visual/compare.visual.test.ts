@@ -2056,6 +2056,53 @@ describe("the chat in a narrow window beside its board", () => {
   );
 });
 
+describe("what is maximized", () => {
+  /** The board whose data shows it, its Maximize button, what then fills, and the box it fills. */
+  const CASES = [
+    { board: "Workspace", button: "Maximize the webhooks pane", part: ".kd-workspace-pane", all: ".kd-window-body" },
+    { board: "CT-open", button: "Maximize", part: ".kd-session-stage-pane", all: ".kd-session-view" },
+    { board: "I-Phase", button: "Maximize", part: ".kd-plan-pane", all: ".kd-window-body" },
+  ];
+  it.each(CASES.flatMap((c) => (["mocha", "latte"] as const).map((mode) => ({ ...c, mode }))))(
+    "fills with $part in $mode, and gives the rest its place back on Esc",
+    async ({ board, button, part, all, mode }) => {
+      const from = BOARDS.find((b) => b.board === board);
+      if (!from) throw new Error(`No ${board} board to take the data from`);
+      const page = await browser.newPage({
+        viewport: { width: 1440, height: 900 },
+        colorScheme: mode === "mocha" ? "dark" : "light",
+        reducedMotion: "reduce",
+        userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)",
+      });
+      const errors: string[] = [];
+      page.on("pageerror", (e) => errors.push(e.message));
+      await page.addInitScript(installBridge, from.data);
+      await page.goto(url);
+      await windowReady(page);
+      for (const key of from.keys) await page.keyboard.press(key);
+      await from.open(page);
+      const boxes = () =>
+        page.locator(`${part}, .kd-session-chat, .kd-workspace-divider`).evaluateAll((els) =>
+          els.map((el) => {
+            const { x, y, width, height } = el.getBoundingClientRect();
+            return [x, y, width, height];
+          }),
+        );
+      const before = await boxes();
+      await page.getByRole("button", { name: button, exact: true }).click();
+      await page.screenshot({ path: resolve(out, "build", `maximized-${board}-${mode}.png`) });
+      const width = async (at: string) => (await page.locator(`${at}:visible`).first().boundingBox())?.width ?? 0;
+      // A pane keeps its gap to the stage's edge.
+      expect((await width(all)) - (await width(part))).toBeLessThanOrEqual(8);
+      await page.keyboard.press("Escape");
+      expect(await boxes()).toEqual(before);
+      await page.close();
+      expect(errors).toEqual([]);
+    },
+    60_000,
+  );
+});
+
 describe("the Settings boards beside the build", () => {
   it.each(SETTINGS_BOARDS)(
     "writes $board beside its board",

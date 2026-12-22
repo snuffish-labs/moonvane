@@ -2007,7 +2007,14 @@ describe("the sidebar's workspaces", () => {
 
   function stage(shown: string) {
     const menu = { mac: true, vimKeys: true, actions: rowActions(), onPlace: vi.fn() };
-    const on = { onSelect: vi.fn(), onOwnRow: vi.fn(), onResize: vi.fn(), ...menu };
+    const on = {
+      onSelect: vi.fn(),
+      onOwnRow: vi.fn(),
+      onResize: vi.fn(),
+      onMaximize: vi.fn(),
+      maximized: false,
+      ...menu,
+    };
     const onMove = vi.fn();
     const row = stageOf(workspaceRows(layouts(), sessions), shown);
     if (!row) throw new Error(`${shown} has no workspace laid out in panes`);
@@ -2066,6 +2073,8 @@ describe("the sidebar's workspaces", () => {
             onSelect: vi.fn(),
             onOwnRow: vi.fn(),
             onResize: vi.fn(),
+            onMaximize: vi.fn(),
+            maximized: false,
             mac: true,
             vimKeys: true,
             actions: rowActions(),

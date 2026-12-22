@@ -28,6 +28,8 @@ describe("the Plan pane", () => {
     render(
       <PlanPane
         starting={false}
+        maximized={false}
+        onMaximize={vi.fn()}
         plan={plan}
         tokens={612_400}
         onScreens={vi.fn()}
@@ -36,7 +38,7 @@ describe("the Plan pane", () => {
       />,
     );
     expect(screen.getByRole("region", { name: "Plan pane" }).querySelector("header")?.textContent).toBe(
-      "PlanCheckout rewrite · 5 phasesScreensReview",
+      "PlanCheckout rewrite · 5 phasesScreensReviewMaximize",
     );
     expect(screen.getByText(/^Read from the headings and checkboxes in/).textContent).toContain("docs/plan.md");
     expect(rows().map((r) => r.textContent)).toEqual([
@@ -53,6 +55,8 @@ describe("the Plan pane", () => {
     const { rerender } = render(
       <PlanPane
         starting={false}
+        maximized={false}
+        onMaximize={vi.fn()}
         plan={plan}
         tokens={null}
         onScreens={vi.fn()}
@@ -64,6 +68,8 @@ describe("the Plan pane", () => {
     rerender(
       <PlanPane
         starting={false}
+        maximized={false}
+        onMaximize={vi.fn()}
         plan={edited}
         tokens={null}
         onScreens={vi.fn()}
@@ -93,6 +99,8 @@ describe("the Plan pane", () => {
     render(
       <PlanPane
         starting={false}
+        maximized={false}
+        onMaximize={vi.fn()}
         plan={handedOff}
         tokens={612_400}
         onScreens={vi.fn()}
@@ -118,6 +126,8 @@ describe("the Plan pane", () => {
     render(
       <PlanPane
         starting={false}
+        maximized={false}
+        onMaximize={vi.fn()}
         plan={plan}
         tokens={null}
         onScreens={onScreens}
@@ -141,6 +151,8 @@ describe("a phase's menu", () => {
     render(
       <PlanPane
         starting={false}
+        maximized={false}
+        onMaximize={vi.fn()}
         plan={handedOff}
         tokens={null}
         onScreens={vi.fn()}
@@ -161,6 +173,8 @@ describe("a phase's menu", () => {
     render(
       <PlanPane
         starting={false}
+        maximized={false}
+        onMaximize={vi.fn()}
         plan={handedOff}
         tokens={null}
         onScreens={vi.fn()}

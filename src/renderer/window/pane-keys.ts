@@ -3,8 +3,12 @@
 import type { Side, Target } from "../../shared/workspaces.js";
 import type { PaneEntry, SessionEntry, WorkspaceEntry } from "./Window.js";
 
-/** What a pane key asks for: show a session, move one, even a row's dividers, or say why it can't. */
-export type PaneIntent = { show: string } | { move: string; to: Target } | { even: string } | { say: string };
+/** What Maximize fills (TL14): the workspace with the shown session's pane, or the session with what is by its chat. */
+export type Maximize = "pane" | "beside";
+
+/** What a pane key asks for: show or move a session, even a row's dividers, maximize or restore, or say why it can't. */
+export type PaneIntent =
+  { show: string } | { move: string; to: Target } | { even: string } | { maximize: Maximize } | { say: string };
 
 /** A direction as Vim's window keys name it: h left, j down, k up, l right. */
 type Way = "h" | "j" | "k" | "l";
@@ -49,13 +53,16 @@ function placeOf(rows: readonly WorkspaceEntry[], session: string) {
 }
 
 const NO_WAY = { say: "No pane that way" };
+const FILLS = { say: "This pane fills the window already" };
 
 /**
  * What the keys after Space w do to the shown session's workspace: h/j/k/l focus the pane that way, H/J/K/L move the
  * session to that side of the whole layout, m and h/j/k/l into the pane that way as a tab, v and s split its tab out
- * right or below, x moves it to a row of its own, = evens the dividers. Null for keys that mean nothing here.
+ * right or below, x moves it to a row of its own, = evens the dividers, z maximizes the pane or restores it, and f
+ * what stands beside the chat. Null for keys that mean nothing here.
  */
 export function paneKeys(keys: string, rows: readonly WorkspaceEntry[], shown: string): PaneIntent | null {
+  if (keys === "f") return { maximize: "beside" };
   const at = placeOf(rows, shown);
   if (!at) return { say: "This session has no panes to work with" };
   const way = WAYS[keys.length === 2 && keys[0] === "m" ? keys.slice(1) : keys];
@@ -64,6 +71,7 @@ export function paneKeys(keys: string, rows: readonly WorkspaceEntry[], shown: s
     if (!next) return NO_WAY;
     return keys.length === 2 ? { move: at.tab.id, to: { pane: next.id, zone: "centre" } } : { show: next.active.id };
   }
+  if (keys === "z") return at.row.panes.length < 2 ? FILLS : { maximize: "pane" };
   return layoutKey(keys, at.row, at.pane, at.tab.id);
 }
 

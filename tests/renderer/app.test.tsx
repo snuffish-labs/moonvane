@@ -471,4 +471,129 @@ describe("panes side by side", () => {
     expect(resize).toHaveBeenCalledWith("s1", 0.55);
     await says("Couldn't move the divider: main said no");
   });
+
+  /** The panes drawn, by the session each shows. */
+  const drawn = () =>
+    [...document.querySelectorAll<HTMLElement>(".kd-workspace-pane")].map((p) => p.getAttribute("aria-label"));
+  /** The place of session `id`'s view, as its CSS reads it; null while it is out of sight. */
+  const viewOf = (id: string) => {
+    const el = document.querySelector<HTMLElement>(`[data-session="${id}"]`);
+    if (!el) throw new Error(`No view of ${id}`);
+    return el.hidden ? null : ["x", "y", "w", "h"].map((k) => el.style.getPropertyValue(`--pane-${k}`)).join(" ");
+  };
+  const both = ["Session a pane", "Session b pane"];
+
+  it("maximizes a pane from its button and puts the layout back as it was, with what was typed in the hidden pane", async () => {
+    await open({ sessions: two, workspaces: [{ ...split, root: { ...split.root, ratio: 0.3 } as typeof split.root }] });
+    await waitFor(() => expect(viewOf("b")).toBe("0.3 0 0.7 1"));
+    const box = () => document.querySelector<HTMLTextAreaElement>('[data-session="a"] textarea') as HTMLTextAreaElement;
+    await waitFor(() => expect(box()).not.toBeNull());
+    fireEvent.change(box(), { target: { value: "half a mess" } });
+    await click("Maximize the Session b pane");
+    expect(drawn()).toEqual(["Session b pane"]);
+    expect([viewOf("a"), viewOf("b")]).toEqual([null, "0 0 1 1"]);
+    expect(screen.queryByRole("separator", { name: /Resize panes/ })).toBeNull();
+    await click("Restore the Session b pane");
+    expect(drawn()).toEqual(both);
+    expect([viewOf("a"), viewOf("b")]).toEqual(["0 0 0.3 1", "0.3 0 0.7 1"]);
+    expect(box().value).toBe("half a mess");
+  });
+
+  const leader = async (...keys: string[]) => {
+    screen.getByRole("main").focus();
+    for (const key of [" ", ...keys]) await press(key);
+  };
+
+  /** Shows session b, in its pane beside a. */
+  const showB = async () => {
+    const tab = await screen.findByRole("tab", { name: /Session b/ });
+    await act(async () => void fireEvent.click(tab));
+    expect(drawn()).toEqual(both);
+  };
+
+  it("maximizes with Space w z, and restores with the same keys, Esc, or another pane shown", async () => {
+    await open({ sessions: two, workspaces: [split] });
+    await showB();
+    await leader("w", "z");
+    expect(drawn()).toEqual(["Session b pane"]);
+    await leader("w", "z");
+    expect(drawn()).toEqual(both);
+    await leader("w", "z");
+    await press("Escape");
+    expect(drawn()).toEqual(both);
+    await leader("w", "z");
+    await leader("w", "h");
+    expect(document.querySelector("[data-focused]")?.getAttribute("aria-label")).toBe("Session a pane");
+    expect(drawn()).toEqual(both);
+    await leader("w", "l");
+    expect(drawn()).toEqual(both);
+  });
+
+  it("restores when the maximized session closes", async () => {
+    const w = await open({ sessions: [...two, info("c")], workspaces: [split] });
+    await showB();
+    await leader("w", "z");
+    await w.list([info("a"), info("c")]);
+    expect(drawn()).toEqual([]);
+    expect(document.querySelectorAll("[data-session]:not([hidden])")).toHaveLength(1);
+  });
+
+  const plan = {
+    file: "docs/plan.md",
+    path: "/work/a/docs/plan.md",
+    title: null,
+    phases: [{ number: 1, name: "Map the cart", done: false }],
+    current: 1,
+    handoffs: [],
+    error: null,
+  };
+  const planPane = () => screen.queryByRole("region", { name: "Plan pane" });
+  const covered = () => document.querySelector<HTMLElement>(".kd-window-area")?.hidden;
+
+  it("maximizes the plan's phases over the chat with Space w f, takes focus there, and gives both back", async () => {
+    await open({ sessions: two, plans: { b: plan } });
+    await act(async () => void fireEvent.click(row("Session b")));
+    await waitFor(() => expect(planPane()).not.toBeNull());
+    await leader("w", "f");
+    expect(covered()).toBe(true);
+    expect(document.activeElement).toBe(planPane());
+    await press("Escape");
+    expect(covered()).toBe(false);
+    expect(document.activeElement).toBe(screen.getByRole("main"));
+
+    await click("Maximize");
+    expect(covered()).toBe(true);
+    // The message box's own keys bring the chat back first.
+    await leader("m");
+    expect(covered()).toBe(false);
+    expect(document.activeElement?.tagName).toBe("TEXTAREA");
+
+    await click("Maximize");
+    await act(async () => void fireEvent.click(row("Session a")));
+    expect(covered()).toBe(false);
+  });
+
+  it("restores the plan before the pane it is in on Esc, also back from the Review tab with a sheet left open there", async () => {
+    await open({ sessions: two, workspaces: [split], plans: { b: plan } });
+    await showB();
+    await waitFor(() => expect(planPane()).not.toBeNull());
+    await leader("w", "z");
+    await leader("w", "f");
+    await leader("r");
+    await leader("r");
+    expect(covered()).toBe(true);
+    document.body.insertAdjacentHTML("beforeend", '<div hidden><div role="dialog"></div></div>');
+    await press("Escape");
+    expect(covered()).toBe(false);
+    expect(drawn()).toEqual(["Session b pane"]);
+    await press("Escape");
+    expect(drawn()).toEqual(both);
+  });
+
+  it("says so when nothing stands beside the chat", async () => {
+    await open({ sessions: two });
+    await waitFor(() => expect(document.querySelector('[data-session="a"] textarea')).not.toBeNull());
+    await leader("w", "f");
+    await says("Nothing stands beside this chat to maximize");
+  });
 });

@@ -476,8 +476,55 @@ describe("the mounted session view's stage", () => {
     await waitFor(() => expect(stage()).not.toBeNull());
   });
 
-  const command = (kind: "toggle-stage" | "show-stage" | "next-surface" | "pin" | "unpin", session = "s1") =>
-    act(() => dispatchSurfaceCommand({ kind }, session));
+  const tool = (name: string) => act(() => void fireEvent.click(screen.getByRole("button", { name })));
+  const chatHidden = () => document.querySelector<HTMLElement>(".kd-session-chat")?.hidden;
+
+  it("fills the session with the stage on Maximize, keeps the message being written, and restores on Esc", async () => {
+    const { hub } = await mount();
+    open(hub, "notes", false);
+    const box = screen.getByRole<HTMLTextAreaElement>("textbox", { name: /^Message/ });
+    fireEvent.change(box, { target: { value: "half a mess" } });
+    act(() => box.focus());
+    command("maximize-stage");
+    expect(chatHidden()).toBe(true);
+    expect(document.activeElement?.contains(stage())).toBe(true);
+    // A question that comes meanwhile waits: it restores nothing on its own.
+    open(hub, "ask", true);
+    expect(chatHidden()).toBe(true);
+    act(() => void fireEvent.keyDown(document.activeElement as Element, { key: "Escape" }));
+    expect(chatHidden()).toBe(false);
+    expect(document.activeElement).toBe(box);
+    expect(box.value).toBe("half a mess");
+  });
+
+  it("leaves Esc to a field in the stage, and comes back beside the chat once hidden", async () => {
+    const { hub } = await mount();
+    open(hub, "notes", false, "stage", 'input name="why" label="Why"');
+    tool("Maximize");
+    act(() => void fireEvent.keyDown(screen.getByRole("textbox", { name: "Why" }), { key: "Escape" }));
+    expect(chatHidden()).toBe(true);
+    tool("Hide stage");
+    expect(chatHidden()).toBe(false);
+    tool("Show stage");
+    expect(chatHidden()).toBe(false);
+    tool("Maximize");
+    tool("Restore");
+    expect(chatHidden()).toBe(false);
+  });
+
+  it("gives the chat back when Ctrl+L asks for the message box", async () => {
+    const { hub } = await mount();
+    open(hub, "notes", false);
+    tool("Maximize");
+    act(() => void fireEvent.keyDown(document.body, { key: "l", ctrlKey: true }));
+    expect(chatHidden()).toBe(false);
+    expect(document.activeElement).toBe(screen.getByRole("textbox", { name: /^Message/ }));
+  });
+
+  const command = (
+    kind: "toggle-stage" | "maximize-stage" | "show-stage" | "next-surface" | "pin" | "unpin",
+    session = "s1",
+  ) => act(() => dispatchSurfaceCommand({ kind }, session));
 
   it("shows the stage for a pane surface alone", async () => {
     const { hub } = await mount();

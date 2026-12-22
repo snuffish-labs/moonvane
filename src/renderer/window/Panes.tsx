@@ -3,6 +3,7 @@ import type { Zone } from "../../shared/workspaces.js";
 import { PullIcon } from "../../ui/components/SessionRow.js";
 import { StatusRing } from "../../ui/components/StatusRing.js";
 import { type SessionDrag, zoneAt } from "./drag.js";
+import { MaximizeIcon } from "./MaximizeIcon.js";
 import { type RowActions, RowMenu } from "./row-menu.js";
 import type { DividerEntry, PaneEntry, SessionEntry, WorkspaceEntry } from "./Window.js";
 
@@ -21,6 +22,10 @@ interface PanesProps {
   onSelect: (id: string) => void;
   /** The tab strip's button that moves the pane's shown session to a row of its own. */
   onOwnRow: (session: string) => void;
+  /** The tab strip's Maximize or Restore, for the pane's shown session (TL14); null with one pane, which fills it all. */
+  onMaximize: ((session: string) => void) | null;
+  /** Whether the pane drawn is maximized, over the others. */
+  maximized: boolean;
   /** A divider moved: while it is dragged (`done` false), then where it was let go or where a key put it. */
   onResize: (split: string, ratio: number, done: boolean) => void;
   /** A session being dragged (WS4): each tab is one to drag. */
@@ -41,6 +46,8 @@ function Pane({
   focused,
   onSelect,
   onOwnRow,
+  onMaximize,
+  maximized,
   drag,
   mac,
   vimKeys,
@@ -80,9 +87,20 @@ function Pane({
             </RowMenu>
           ))}
         </div>
+        {onMaximize && (
+          <button
+            type="button"
+            className="kd-workspace-tool"
+            aria-label={`${maximized ? "Restore" : "Maximize"} the ${pane.active.name} pane`}
+            title={`${maximized ? "Restore" : "Maximize"} the ${pane.active.name} pane`}
+            onClick={() => onMaximize(pane.active.id)}
+          >
+            <MaximizeIcon maximized={maximized} />
+          </button>
+        )}
         <button
           type="button"
-          className="kd-workspace-own"
+          className="kd-workspace-tool"
           aria-label={`Move ${pane.active.name} to its own row`}
           title={`Move ${pane.active.name} to its own row`}
           onClick={() => onOwnRow(pane.active.id)}

@@ -1113,7 +1113,7 @@ look.
 
 - **TL13.** Say why a surface's table has no data ([#1108](https://github.com/snuffish-labs/moonvane/issues/1108)).
 
-- **TL14.** Maximize a pane, the stage or the plan's phases
+- ✓ **TL14.** Maximize a pane, the stage or the plan's phases
   ([#1110](https://github.com/snuffish-labs/moonvane/issues/1110)).
 
 ## Docs

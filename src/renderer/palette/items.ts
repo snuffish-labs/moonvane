@@ -8,6 +8,7 @@ import { modKey } from "../keys.js";
 import { dispatchSurfaceCommand } from "../session/surface-commands.js";
 import { SECTIONS } from "../settings/sections.js";
 import { OPEN_MESSAGES } from "../window/messages.js";
+import type { Maximize } from "../window/pane-keys.js";
 import { HISTORY, NEEDS_YOU, type SessionEntry } from "../window/Window.js";
 import type { PastRecord } from "./records.js";
 
@@ -146,6 +147,8 @@ export interface PaletteContext {
   /** Currently open DSL surfaces across active sessions. */
   openSurfaces?: readonly LiveSurfaceEntry[];
   /** Jumps to a live open surface inside its session. */
+  /** Maximizes the shown session's pane, or what stands beside its chat, or restores it (TL14). */
+  maximize(what: Maximize): void;
   openSurface?: (sessionId: string, surfaceId: string) => void;
   /** The pull request inbox; its pull requests are listed once it has synced. */
   inbox: Inbox;
@@ -264,6 +267,14 @@ export function paletteItems(c: PaletteContext): PaletteItem[] {
           undefined,
           () => dispatchSurfaceCommand({ kind: "toggle-stage" }, sessionId),
           "surface stage pane toggle",
+        ),
+        command("maximize-pane", "Maximize or restore the pane", undefined, () => c.maximize("pane"), "full zoom"),
+        command(
+          "maximize-beside",
+          "Maximize or restore the stage or the plan",
+          undefined,
+          () => c.maximize("beside"),
+          "full zoom surface phases",
         ),
         command(
           "surface-next",

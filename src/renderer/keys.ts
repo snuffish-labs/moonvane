@@ -237,6 +237,8 @@ export function shortcutGroups(mac: boolean, session: readonly SessionKey[], key
         { keys: "W V / S", name: "Split the pane's tab out to the right, or below" },
         { keys: "W X", name: "Move the session to a row of its own" },
         { keys: "W =", name: "Even out the pane sizes" },
+        { keys: "W Z", name: "Maximize the pane, or restore it" },
+        { keys: "W F", name: "Maximize the stage or the plan beside the chat, or restore it" },
       ],
     },
   ];
@@ -343,7 +345,15 @@ export function paneGroups(typed: "w" | "wm"): LeaderGroup[] {
       title: "Split",
       rows: [row("v", "Its tab out to the right"), row("s", "Its tab out below"), row("m", "Into a pane, as a tab")],
     },
-    { title: "Pane", rows: [row("x", "To a row of its own"), row("=", "Even out the sizes")] },
+    {
+      title: "Pane",
+      rows: [
+        row("x", "To a row of its own"),
+        row("=", "Even out the sizes"),
+        row("z", "Maximize or restore it"),
+        row("f", "Maximize the stage or the plan"),
+      ],
+    },
   ];
 }
 

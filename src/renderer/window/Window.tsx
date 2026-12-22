@@ -26,6 +26,7 @@ import type { SessionDrag } from "./drag.js";
 import { focusMessageBox, focusPane, normalKey, useKeyMode, useViewFocus } from "./focus.js";
 import { HintLayer, useHints } from "./hints.js";
 import { LeaderPanel, useLeader } from "./leader.js";
+import { uncoverChat } from "./maximize.js";
 import { MessagesList, type StatusMessage, useMessagesList } from "./messages.js";
 import { type PaneIntent, paneKeys, placeKey } from "./pane-keys.js";
 import type { RowActions } from "./row-menu.js";
@@ -237,7 +238,11 @@ function leaderAction(key: string, p: LeaderProps, main: HTMLElement | null): ((
   if (as) return keyAction(as, p);
   if (key === "a" && p.review !== null && !p.pull) return () => window.dispatchEvent(new Event(OPEN_SUBAGENTS));
   if (key === "z" && p.zen !== null) return () => window.dispatchEvent(new Event(TOGGLE_ZEN));
-  if (key === "m" && main) return () => focusMessageBox(main);
+  if (key === "m" && main)
+    return () => {
+      uncoverChat();
+      focusMessageBox(main);
+    };
   if ((key === "h" || key === "l") && main) return () => focusPane(main, key === "h" ? -1 : 1);
   const rest: Record<string, (() => void) | undefined> = {
     t: p.onTheme,

@@ -730,6 +730,8 @@ function WindowSample() {
                   onSelect={setSelected}
                   onOwnRow={() => undefined}
                   onResize={() => undefined}
+                  onMaximize={() => undefined}
+                  maximized={false}
                   drag={drag}
                   mac
                   vimKeys

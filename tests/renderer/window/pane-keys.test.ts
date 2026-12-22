@@ -121,4 +121,11 @@ describe("the pane keys", () => {
       say: "That is the session shown: pick another to place beside it",
     });
   });
+
+  it("maximizes the pane with z where there are several, and what stands beside the chat with f anywhere", () => {
+    const { all } = rows();
+    expect(paneKeys("z", all, "c")).toEqual({ maximize: "pane" });
+    expect(paneKeys("z", all, "e")).toEqual({ say: "This pane fills the window already" });
+    expect(paneKeys("f", all, "e")).toEqual({ maximize: "beside" });
+  });
 });
