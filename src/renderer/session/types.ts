@@ -7,7 +7,7 @@ import type { ReactNode } from "react";
 /** A pasted image waiting to go with the next message. */
 export type SlotAttachment = { id: string; mimeType: string; data: string };
 
-/** The session's subagents, for MoonVane's bar and panel. */
+/** The session's subagents, for the chat's receipts and the panel. */
 export interface SubagentSlot {
   list: readonly SubagentInfo[];
   stop: ((id: string) => void) | undefined;

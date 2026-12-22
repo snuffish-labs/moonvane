@@ -5,7 +5,7 @@
 import { SESSION_ID } from "@moonvane/core/history";
 import { readJsonFile, writeJsonAtomic } from "@moonvane/core/json-file";
 import type { HandoffLink } from "./handoffs.js";
-import type { OpenSession, Sessions } from "./sessions.js";
+import type { OpenSession, ReviewPull, Sessions } from "./sessions.js";
 import { modelOf, modeOf, projectFolder } from "./shell.js";
 import {
   activate,
@@ -239,6 +239,8 @@ function openSessionOf(item: unknown, file: string): OpenSession {
     title = null,
     handoff = null,
     done = false,
+    readOnly = false,
+    pull = null,
   } = typeof item === "object" && item !== null ? (item as Record<string, unknown>) : {};
   if (typeof cwd !== "string" || cwd === "") throw new Error(`${file}: a session has no folder`);
   if (resume !== null && !(typeof resume === "string" && SESSION_ID.test(resume))) {
@@ -248,8 +250,39 @@ function openSessionOf(item: unknown, file: string): OpenSession {
   if (title !== null && typeof title !== "string") throw new Error(`${file}: a session's title is not text`);
   // Files written before Mark done have no done.
   if (typeof done !== "boolean") throw new Error(`${file}: a session's done is not true or false`);
+  // Files written before read-only sessions have neither; core's marks still say which past ones are.
+  if (typeof readOnly !== "boolean") throw new Error(`${file}: a session's readOnly is not true or false`);
+  if (pull !== null && !readOnly) throw new Error(`${file}: a review session is not read-only`);
   // Files written before the New session sheet's model picker have no model.
-  return { cwd, resume, mode: modeOf(mode), model: modelOf(model), title, handoff: linkOf(handoff, file), done };
+  return {
+    cwd,
+    resume,
+    mode: modeOf(mode),
+    model: modelOf(model),
+    title,
+    handoff: linkOf(handoff, file),
+    done,
+    readOnly,
+    pull: pullOf(pull, file),
+  };
+}
+
+/** The pull request a session reviews (decision 0050); null for any other session. */
+function pullOf(value: unknown, file: string): ReviewPull | null {
+  if (value === null) return null;
+  const { organization, repositoryId, id, title, repository, source } =
+    typeof value === "object" ? (value as Record<string, unknown>) : ({} as Record<string, unknown>);
+  if (
+    typeof organization !== "string" ||
+    typeof repositoryId !== "string" ||
+    !Number.isInteger(id) ||
+    typeof title !== "string" ||
+    typeof repository !== "string" ||
+    typeof source !== "string"
+  ) {
+    throw new Error(`${file}: a session's pull request is not one`);
+  }
+  return { organization, repositoryId, id: id as number, title, repository, source };
 }
 
 /** A session's handoff link; files written before handoffs (HO1d) have none. */

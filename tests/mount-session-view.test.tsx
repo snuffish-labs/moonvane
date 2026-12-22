@@ -150,6 +150,15 @@ describe("the mounted session view's message box", () => {
     expect(box().value).toBe("one");
   });
 
+  it("steps past clicks and replies on surfaces to the message before them", async () => {
+    const { hub } = await mount();
+    act(() => hub.submit("Show me a fact"));
+    act(() => hub.submit('surface-event "random-stage" { action "another-fact" }'));
+    act(() => hub.submit('reply "random-stage" { note "nice" }'));
+    press(box(), "ArrowUp");
+    expect(box().value).toBe("Show me a fact");
+  });
+
   it("rewinds to one of the user's messages and puts its text back in the box", async () => {
     const onRewind = vi.fn(async () => undefined);
     const { hub, agent, sent } = await mount({ onRewind });
@@ -160,6 +169,31 @@ describe("the mounted session view's message box", () => {
     expect(sent.at(-1)).toEqual({ type: "rewind", messageId: id });
     expect(onRewind).toHaveBeenCalledWith(id);
     expect(box().value).toBe("Fix the toolbar");
+  });
+
+  it("rewinds to a message with its pasted images back in the box", async () => {
+    const { hub, sent } = await mount({ onRewind: async () => undefined });
+    const files = [new File(["png"], "shot.png", { type: "image/png" })];
+    fireEvent.paste(box(), { clipboardData: { files, getData: () => "" } });
+    await screen.findByRole("button", { name: "Remove pasted image 1" });
+    send("Fix this");
+    const first = sent.at(-1);
+    act(() => hub.setBusy(false));
+    click("Rewind to here");
+    expect(screen.getByRole("button", { name: "Remove pasted image 1" })).toBeTruthy();
+    press(box(), "Enter");
+    expect(sent.at(-1)).toEqual(first);
+  });
+
+  it("rewinds to a click on a surface without putting its DSL in the box", async () => {
+    const onRewind = vi.fn(async () => undefined);
+    const { hub, agent } = await mount({ onRewind });
+    act(() => hub.submit('surface-event "random-stage" { action "another-fact" ui={"tab":"fact"} }'));
+    act(() => hub.setBusy(false));
+    type("Half a thought");
+    click("Rewind to here");
+    expect(onRewind).toHaveBeenCalledWith(agent.send.mock.calls[0]?.[3]);
+    expect(box().value).toBe("Half a thought");
   });
 
   it("sends a queued message into the running turn with Send now", async () => {
@@ -201,18 +235,29 @@ describe("the mounted session view's keys", () => {
 });
 
 describe("the mounted session view's subagents and cards", () => {
+  /** Claude's call that asks the agent, and the agent at work. */
+  const start = (hub: SessionHub) => {
+    const of = { toolCallId: "call1", toolCallName: "Agent", timestamp: 0 };
+    act(() => {
+      hub.onAgentChunk({ type: "TOOL_CALL_START", ...of } as never);
+      hub.onAgentChunk({ type: "TOOL_CALL_END", ...of, input: { description: "Find auth code" } } as never);
+      hub.setSubagent(subagent);
+    });
+  };
+  const row = /^running: ?Find auth code/;
+
   /** Mounts, then has Claude start the agent, as it does mid-session. */
   const mountWithAgent = async () => {
     const mounted = await mount();
-    act(() => mounted.hub.setSubagent(subagent));
+    start(mounted.hub);
     return mounted;
   };
 
-  it("stops one agent from the bar, and sends a note about it with its pinned steps", async () => {
+  it("stops one agent from the receipt, and sends a note about it with its pinned steps", async () => {
     const { agent, sent } = await mountWithAgent();
     click("Stop Explore · Find auth code");
     expect(agent.stopTask).toHaveBeenCalledWith("task1");
-    click(/1 agent running/);
+    click(row);
     click("Pin");
     const note = screen.getByLabelText("Note to Claude about this agent");
     fireEvent.change(note, { target: { value: "skip the tests" } });
@@ -224,7 +269,7 @@ describe("the mounted session view's subagents and cards", () => {
   it("stops the agents, not Claude's turn, with ⌘. in the panel", async () => {
     const { hub, agent, sent } = await mountWithAgent();
     act(() => hub.setBusy(true));
-    click(/1 agent running/);
+    click(row);
     chord(screen.getByRole("dialog", { name: "Subagents" }), ".");
     expect(sent).toEqual([{ type: "stop-subagent", id: "task1" }]);
     expect(agent.interrupt).not.toHaveBeenCalled();
@@ -232,23 +277,22 @@ describe("the mounted session view's subagents and cards", () => {
 
   it("shows an agent starting, working and ending while connected", async () => {
     const { hub } = await mount();
-    expect(screen.queryByRole("button", { name: /agent running/ })).toBeNull();
-    act(() => hub.setSubagent(subagent));
-    const bar = screen.getByRole("button", { name: /1 agent running/ });
+    expect(screen.queryByRole("button", { name: row })).toBeNull();
+    start(hub);
     act(() =>
       hub.setSubagent({
         ...subagent,
         steps: [{ kind: "tool", id: "r", name: "Grep", detail: "login", status: "running" }],
       }),
     );
-    expect(bar.textContent).toContain("Grep · login");
+    expect(screen.getByRole("button", { name: row }).textContent).toContain("Grep · login");
     act(() => hub.setSubagent({ ...subagent, status: "completed", endedAt: 4_000 }));
-    expect(screen.queryByRole("button", { name: /agent running/ })).toBeNull();
+    expect(screen.getByRole("button", { name: /^done: ?Find auth code/ })).toBeTruthy();
   });
 
   it("clears the note and pinned steps once each note has reached Claude", async () => {
     await mountWithAgent();
-    click(/1 agent running/);
+    click(row);
     const note = screen.getByLabelText<HTMLTextAreaElement>("Note to Claude about this agent");
     for (const text of ["skip the tests", "and the docs"]) {
       click("Pin");

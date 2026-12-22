@@ -663,7 +663,10 @@ async function stopInViewAfterLongAnswer(page: Page): Promise<boolean> {
     });
   const chat = page.locator(".kd-chat");
   await chat.evaluate((log) => log.scrollTo(0, log.scrollHeight));
-  const [log, stop] = await Promise.all([chat.boundingBox(), page.getByRole("button", { name: /Stop/ }).boundingBox()]);
+  const [log, stop] = await Promise.all([
+    chat.boundingBox(),
+    page.getByRole("button", { name: /^Stop ?Esc/ }).boundingBox(),
+  ]);
   if (!log || !stop) throw new Error("Stop isn't shown");
   return stop.y >= log.y && stop.y + stop.height <= log.y + log.height;
 }
@@ -752,7 +755,7 @@ describe("the chat in two sides", () => {
     await page.goto(url);
     await page.evaluate("document.fonts.ready");
     await page.keyboard.press("Meta+1");
-    await page.getByRole("button", { name: /Stop/ }).waitFor();
+    await page.getByRole("button", { name: /^Stop ?Esc/ }).waitFor();
     await page.addStyleTag({ content: `.kd-chat { flex-basis: auto; width: ${width}px; }` });
     for (const mode of ["mocha", "latte"] as const) {
       await page.emulateMedia({ colorScheme: mode === "mocha" ? "dark" : "light" });
@@ -820,7 +823,7 @@ describe("the message box on your side (CT6)", () => {
       await page.goto(url);
       await page.evaluate("document.fonts.ready");
       await page.keyboard.press("Meta+1");
-      await page.getByRole("button", { name: /Stop/ }).waitFor();
+      await page.getByRole("button", { name: /^Stop ?Esc/ }).waitFor();
       await page.addStyleTag({ content: `.kd-column { flex: none; width: ${width}px; height: 784px; }` });
       const box = page.getByRole("textbox", { name: "Message Claude" });
       const shoot = async (name: string) => {

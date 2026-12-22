@@ -447,6 +447,11 @@ export type PullsBridge = {
    */
   fix(pull: Pick<Pull, "organization" | "repositoryId" | "id">): Promise<string>;
   /**
+   * Start review of a teammate's pull request: the id of its read-only session (decision 0050), a new one or the one it
+   * has, which may still be starting. Null when Settings has Claude read no code in the repository.
+   */
+  review(pull: Pick<Pull, "organization" | "repositoryId" | "id">): Promise<string | null>;
+  /**
    * The fix branch of your own pull request against its branch on Azure DevOps, fetched afresh (plan M6, YP4): the
    * commits to push and how many it lacks; null when no fix has started.
    */

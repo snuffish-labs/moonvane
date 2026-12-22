@@ -438,7 +438,7 @@ describe("SessionHub control messages", () => {
     expect(calls.steered).toEqual(["also this"]);
   });
 
-  it("rewind asks for the cut at the message, sends a failure back to the tab, and ignores a message without an id", async () => {
+  it("rewind asks for the cut at the message, says in the chat why it failed, and ignores a message without an id", async () => {
     const asked: string[] = [];
     const { hub, tab, sent } = setup({
       onRewind: async (id) => {
@@ -453,7 +453,7 @@ describe("SessionHub control messages", () => {
     await flush();
 
     expect(asked).toEqual(["m-1", "gone"]);
-    expect(errors(sent)).toEqual(["That message is not in the saved session, so it cannot be rewound to."]);
+    expect(JSON.stringify(sent.at(-1))).toContain("Couldn't rewind: That message is not in the saved session");
   });
 
   it("stop-subagent stops that subagent's task, and refuses one the session does not have", async () => {

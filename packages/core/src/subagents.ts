@@ -199,7 +199,8 @@ export class SubagentTracker {
 
   /** Ties a started task to the Agent call that started it, with what arrived for that call before it. */
   private linkAgentCall(s: SubagentInfo, toolUseId: string): void {
-    s.toolUseId = toolUseId;
+    // A resume names the call that resumed it; the agent stays with the one that started it, which the chat shows.
+    s.toolUseId ??= toolUseId;
     const name = this.names.get(toolUseId);
     if (name) s.name = name;
     this.byToolUse.set(toolUseId, s.id);

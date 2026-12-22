@@ -186,6 +186,8 @@ export interface MainSessionsDeps<
   first: string | null;
   workspaceStore: Pick<WorkspaceStore, "list" | "move" | "activate" | "resize" | "even">;
   knownFolders: Pick<KnownFolders, "check" | "hand">;
+  /** Whether a folder holds a teammate's pull request, which isn't one to start a session in. */
+  isTeammates: (cwd: string) => boolean;
   reviews: Pick<Reviews, "diff" | "changed" | "reviewed" | "lines" | "revert" | "editorLink">;
   plans: Pick<
     Plans,
@@ -256,6 +258,7 @@ export function serveSessions<
     first,
     workspaceStore,
     knownFolders,
+    isTeammates,
     reviews,
     plans,
     flushNeedsYou,
@@ -389,7 +392,8 @@ export function serveSessions<
   });
   handle(LAUNCH_OPEN_AT, () => settings.openAt());
   handle(FOLDERS_RECENT, async () => {
-    const recent = recentFolders(await readHistory(), exists, RECENT_FOLDERS);
+    const own = (await readHistory()).filter((s) => !isTeammates(s.cwd));
+    const recent = recentFolders(own, exists, RECENT_FOLDERS);
     knownFolders.hand(recent.map((f) => f.path));
     return recent;
   });
