@@ -1574,6 +1574,7 @@ function App({ views }: { views: SessionViews }) {
               onSignIn={openSettings}
               {...pullCalls}
               merge={merge}
+              onMergeFailed={setNotice}
               startReview={openPullSession}
               row={pullRow}
               open={openPull}

@@ -712,6 +712,7 @@ function WindowSample() {
             diff={() => Promise.resolve(changes)}
             iterations={() => Promise.resolve([])}
             merge={() => Promise.reject(new Error("no merge in the gallery"))}
+            onMergeFailed={() => undefined}
             open={null}
             onOpened={() => undefined}
             yours={{

@@ -8,7 +8,7 @@ import { Avatar } from "./Avatar.js";
 import { newsOf, policyLines, readLine, reviewersOf, saysOf } from "./detail.js";
 import { type NextPull, shortName } from "./next.js";
 import { VOTES, VoteMark } from "./PullList.js";
-import { LATER, type OnMerge } from "./ready.js";
+import type { OnMerge } from "./ready.js";
 
 /**
  * Whether ↵ opens your own pull request's author view: unless its threads were read and none is left to work through
@@ -45,7 +45,7 @@ function Says({ pull, picked, onReview, onSelfReview, onMerge }: { pull: InboxPu
           </Button>
         )}
       </span>
-      {onMerge && <p className="kd-pulls-note">{merges ? "Asks before it merges." : LATER}</p>}
+      {onMerge && <p className="kd-pulls-note">{merges ? "Asks before it merges." : onMerge}</p>}
       {line && <p className={failed ? "kd-pulls-error" : "kd-pulls-note"}>{line}</p>}
     </div>
   );

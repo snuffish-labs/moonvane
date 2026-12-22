@@ -40,8 +40,10 @@ export function MergeDialog(props: {
   pull: MergePull;
   merge: (ask: MergeAsk) => Promise<MergeState>;
   onClose: () => void;
+  /** Why it failed, when the dialog was gone by then: the window can show another view meanwhile. */
+  onLate: (why: string) => void;
 }) {
-  const { merge, onClose } = props;
+  const { merge, onClose, onLate } = props;
   const [pull] = useState(props.pull);
   const [squash, setSquash] = useState(true);
   const [deleteBranch, setDeleteBranch] = useState(true);
@@ -54,6 +56,13 @@ export function MergeDialog(props: {
   useEffect(() => {
     if (sent !== "no") body.current?.focus();
   }, [sent]);
+  const gone = useRef(false);
+  useEffect(() => {
+    gone.current = false;
+    return () => {
+      gone.current = true;
+    };
+  }, []);
 
   const send = () => {
     if (sent !== "no") return;
@@ -65,6 +74,7 @@ export function MergeDialog(props: {
         else setSent("merging");
       },
       (err: unknown) => {
+        if (gone.current) return onLate(whyOf(err));
         setSent("no");
         setError(whyOf(err));
       },

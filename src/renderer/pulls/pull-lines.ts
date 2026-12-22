@@ -40,6 +40,9 @@ const useWide = () =>
 
 type Act = "review" | "merge" | "open" | "close" | "fold" | "unfold" | "next";
 
+/** A row's open menu has keys of its own, and they reach the list too. */
+const inMenu = (target: EventTarget) => target instanceof Element && target.closest('[role="menu"]') !== null;
+
 /** What a key does in the list on the line `at`, or null when it isn't the list's. `can`: what L, H and M may do there. */
 function listKey(e: KeyboardEvent, at: Line | undefined, can: Record<"l" | "h" | "m", Act | null>): Act | null {
   if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return null;
@@ -132,7 +135,7 @@ export function usePullLines(entries: NextPull[], row: string | null) {
   const refocus = () => setMoved((n) => n + 1);
   /** `onMerge`: null while the picked line has nothing to merge. */
   const onKeyDown = (e: KeyboardEvent, onReview: (pull: InboxPull) => void, onMerge: (() => void) | null) => {
-    if (typing(e.target)) return;
+    if (typing(e.target) || inMenu(e.target)) return;
     const values = TABS.map((t) => t.value);
     if (stepTabs(e, values, shown, setTab)) return setMoved((n) => n + 1);
     const act = listKey(e, at, { ...canDo(at, wide ? null : opened, room), m: onMerge && "merge" });

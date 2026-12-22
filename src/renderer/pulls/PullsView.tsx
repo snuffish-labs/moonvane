@@ -28,7 +28,7 @@ import { opensAuthorView, PullBody, PullPanel } from "./PullDetail.js";
 import { keyOf, PullList } from "./PullList.js";
 import { PullReview } from "./PullReview.js";
 import { type PullLines, type PullTab, TABS, usePullLines } from "./pull-lines.js";
-import { MergeStep, mergeOf, type OnMerge } from "./ready.js";
+import { MergeStep, mergeOf, type OnMerge, sentKey } from "./ready.js";
 import { syncWords } from "./sync-words.js";
 import { YourPull, type YoursActions } from "./YourPull.js";
 import "./pulls.css";
@@ -239,8 +239,9 @@ function InboxList(props: {
   onReview: (pull: InboxPull) => void;
   onSelfReview: (pull: InboxPull) => void;
   merge: Merge;
+  onMergeFailed: (why: string) => void;
 }) {
-  const { inbox, entries, now, list, lines, onSignIn, onReview, onSelfReview, merge } = props;
+  const { inbox, entries, now, list, lines, onSignIn, onReview, onSelfReview, merge, onMergeFailed } = props;
   const { tab, listed, at, opened, wide } = lines;
   const isPicked = (p: InboxPull) => keyOf(p) === at?.key;
   // A sync can move the focused row to another group, which draws it anew: put the focus back on the picked row.
@@ -250,9 +251,11 @@ function InboxList(props: {
     lines.pick(key);
   };
   const [merging, setMerging] = useState<MergePull | null>(null);
+  // Azure DevOps has these: the list shows them until a sync drops them.
+  const [sent, setSent] = useState<readonly string[]>([]);
   const onMergeOf = (e: NextPull): OnMerge => {
-    const ready = mergeOf(e, inbox);
-    if (ready === null || ready === "later") return ready;
+    const ready = mergeOf(e, inbox, sent);
+    if (ready === null || typeof ready === "string") return ready;
     return () => {
       onPick(keyOf(e.pull));
       setMerging(ready);
@@ -279,7 +282,7 @@ function InboxList(props: {
         if (inbox.state !== "synced") return;
         const entry = listed.find((x) => isPicked(x.pull));
         const onMerge = entry ? onMergeOf(entry) : null;
-        lines.onKeyDown(e, onReview, onMerge === "later" ? null : onMerge);
+        lines.onKeyDown(e, onReview, typeof onMerge === "function" ? onMerge : null);
       }}
     >
       <Head inbox={inbox} entries={entries} now={now} tab={tab.value} onTab={lines.setTab} />
@@ -313,7 +316,12 @@ function InboxList(props: {
       {merging && (
         <MergeDialog
           pull={merging}
-          merge={(ask) => merge(merging, ask)}
+          merge={async (ask) => {
+            const state = await merge(merging, ask);
+            setSent((s) => [...s, sentKey(merging)]);
+            return state;
+          }}
+          onLate={onMergeFailed}
           onClose={() => {
             setMerging(null);
             lines.refocus();
@@ -341,6 +349,7 @@ export function PullsView({
   threads,
   post,
   merge,
+  onMergeFailed,
   yours,
   startReview,
   row = null,
@@ -393,6 +402,8 @@ export function PullsView({
     vote: PostVote,
   ) => Promise<PostOutcome>;
   merge: Merge;
+  /** Why a merge failed, when this view was left before Azure DevOps answered. */
+  onMergeFailed: (why: string) => void;
   /** Settings › Vim's Wrap at the ends, for the review's motions. */
   wrap?: boolean;
 }) {
@@ -493,6 +504,7 @@ export function PullsView({
       onReview={review}
       onSelfReview={(p) => show(p, { asReviewer: true, thread: null })}
       merge={merge}
+      onMergeFailed={onMergeFailed}
     />
   );
 }

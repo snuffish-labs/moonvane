@@ -17,7 +17,7 @@ const COLUMNS: readonly Column[] = [
   { name: "Author", width: "80px", narrow: "var(--control-sm)", ultra: "120px", quiet: true },
   { name: "Why", width: "minmax(0, 320px)", narrow: "minmax(0, 220px)", ultra: "300px" },
   { name: "Repository", width: "110px", ultraOnly: true },
-  { name: "Next step", width: "96px", wideOnly: true, quiet: true },
+  { name: "Next step", width: "96px", ultra: "120px", wideOnly: true, quiet: true },
   { name: "Build", width: "60px", narrow: "34px" },
   { name: "Votes", width: "96px", narrow: "52px" },
   { name: "Age", width: "40px", numeric: true, wideOnly: true },
