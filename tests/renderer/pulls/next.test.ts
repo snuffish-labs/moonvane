@@ -168,6 +168,21 @@ describe("what to review next", () => {
     expect(said(pull(1, "reviewed", { reviewers: [vote("You", 10), ...others] }))).toEqual(["1 others: You approved"]);
   });
 
+  it("says how many comments of yours its author has to answer after your vote", () => {
+    const left = (answered: number, vote_: Vote = -5) =>
+      said(
+        pull(1, "reviewed", {
+          reviewers: [vote("You", vote_)],
+          comments: { open: 2, yours: { answered, all: 2 } },
+        }),
+      );
+    expect(left(0)).toEqual(["1 others: Mikael has 2 comments from you"]);
+    expect(left(1)).toEqual(["1 others: Mikael has 1 comment from you"]);
+    expect(left(2)).toEqual(["1 others: Waits for Mikael after your review"]);
+    // Once you approved, the comments don't hold it.
+    expect(left(0, 5)).toEqual(["1 others: You approved"]);
+  });
+
   it("says who a pull request waits for after your vote", () => {
     const voted = (...reviewers: Reviewer[]) => said(pull(1, "reviewed", { reviewers }))[0]?.replace("1 others: ", "");
     expect(voted(vote("You", -5), vote("Jonas B", 0))).toBe("Waits for Mikael after your review");

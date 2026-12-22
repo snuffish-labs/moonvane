@@ -39,6 +39,7 @@ import { stepTabs } from "../tabs.js";
 import { ageOf } from "../window/sessions.js";
 import { useAskLines } from "./AskLines.js";
 import { Avatar } from "./Avatar.js";
+import { type Asked, useAsked } from "./asked.js";
 import { Chapters, LensSwitch, useChapters } from "./Chapters.js";
 import { ContextRail, useChecks, useRail } from "./ContextRail.js";
 import type { Reviewing } from "./count.js";
@@ -83,6 +84,12 @@ const notShown = (state: string, stale: boolean, range: PushRange | null) => {
 /** The Files tab with no files to walk (none, or not read): Ask Claude shows on its own. */
 const askAlone = (box: ReactNode, tab: string, lens: string, files: number, state: string) =>
   tab === "files" && lens === "files" && files === 0 && state !== "loading" ? box : null;
+
+/** Azure DevOps counts a removed line in the target branch's file, and between two pushes it is an earlier push's. */
+const isLost = (spot: Spot | null, range: PushRange | null) => spot?.removed === true && (range?.from ?? 0) > 0;
+/** Why such a line takes no comment. */
+const REMOVED_BETWEEN =
+  "This line was removed between two pushes, so Azure DevOps would put the comment somewhere else. Comment on a line beside it, or show all changes first.";
 
 const errorText = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
@@ -361,6 +368,7 @@ export function PullReview({
   readAgain,
   onBack,
   openFile,
+  asked = null,
   active = true,
   wrap = false,
 }: {
@@ -399,6 +407,8 @@ export function PullReview({
   onBack: () => void;
   /** Optional override for opening a file in Antigravity (otherwise wired from configured repo checkouts). */
   openFile?: (path: string, line: number | null) => Promise<void>;
+  /** What the list asked it to show: only what was pushed since your review, or every change. */
+  asked?: Asked | null;
   /** False in a review session that isn't the one shown: it takes no window keys, and no focus as it opens. */
   active?: boolean;
   /** Settings › Vim's Wrap at the ends: ]c and the other motions go round the ends of the diffs. */
@@ -482,13 +492,22 @@ export function PullReview({
   };
   const setWriting = (spot: Spot | null) => {
     if (spot !== null && backToWriting(root.current)) return;
+    const lost = isLost(spot, range);
+    setRangeError(lost ? REMOVED_BETWEEN : null);
+    if (lost) return;
     setWriteSpot(spot);
     if (spot === null) refocus();
   };
 
   // Read again only when the branch moves, not on every sync that hands over a new copy of the same pull request.
   // The pushes compared in Files (plan M3 IT3), from the Iterations tab's Open in Files; null: every change.
-  const [range, setRange] = useState<PushRange | null>(null);
+  const [range, setRangeNow] = useState<PushRange | null>(null);
+  // What went wrong with the pushes shown, until others are.
+  const [rangeError, setRangeError] = useState<string | null>(null);
+  const setRange = (r: PushRange | null) => {
+    setRangeNow(r);
+    setRangeError(null);
+  };
   // Overview is about the whole pull request, and its steps' line numbers are the head's: it ends a comparison.
   const openTab = (to: ReviewTab) => {
     if (to === "overview") setRange(null);
@@ -498,7 +517,9 @@ export function PullReview({
   const loaded = useLoad(() => diff({ organization, repositoryId, id }, ...rangeArgs(range)), diffKey);
   // Until the diff asked for is read, Files shows the one before, which may be of other pushes.
   const stale = loaded.key !== diffKey;
-  const pushes = useLoad(() => iterations({ organization, repositoryId, id }), `${key}@${head}`);
+  const [reads, setReads] = useState(0);
+  const pushesKey = `${key}@${head} ${reads}`;
+  const pushes = useLoad(() => iterations({ organization, repositoryId, id }), pushesKey);
   // Teammates write between pushes too, so the threads are read again on every sync.
   const talk = useLoad(() => threads({ organization, repositoryId, id }), `${key}@${head} ${syncedAt}`);
 
@@ -542,6 +563,15 @@ export function PullReview({
     setTab("files");
   };
   const pushed = pushedSince(readyOr(pushes, []), opened);
+  const waitsFor = useAsked({
+    asked,
+    pushes,
+    push: pushesKey,
+    readAgain: () => setReads((n) => n + 1),
+    boxes: [writing, replyTo],
+    show: openPushes,
+    onError: setRangeError,
+  });
   const [step, setStep] = useStep(pull, pushed);
   const jumpToDraft = (to: PostComment | PostSettle) => {
     lensOf.setLens("files");
@@ -924,6 +954,8 @@ export function PullReview({
         />
       )}
       <Notices
+        waitsFor={waitsFor}
+        rangeError={rangeError}
         talk={talk.state === "error" ? talk.message : null}
         draftError={draftError}
         loaded={loaded}
@@ -1089,6 +1121,9 @@ export function PullReview({
  * files. The Threads tab lists those itself.
  */
 function Notices(props: {
+  /** What the changes asked for wait for, in words. */
+  waitsFor: string | null;
+  rangeError: string | null;
   talk: string | null;
   draftError: string | null;
   loaded: Loading<FileDiff[]>;
@@ -1097,9 +1132,19 @@ function Notices(props: {
   onFiles: boolean;
   above: ReactNode;
 }) {
-  const { talk, draftError, loaded, empty, onFiles, above } = props;
+  const { waitsFor, rangeError, talk, draftError, loaded, empty, onFiles, above } = props;
   return (
     <>
+      {waitsFor && (
+        <p className="kd-review-note" role="status">
+          {waitsFor}
+        </p>
+      )}
+      {rangeError && (
+        <p className="kd-review-error" role="alert">
+          {rangeError}
+        </p>
+      )}
       {talk !== null && (
         <p className="kd-review-error" role="alert">
           Couldn't read the comments: {talk}

@@ -47,6 +47,17 @@ describe("a pull request's comment counts", () => {
     expect(commentCounts(threads, teammates)).toEqual({ open: 2, yours: { answered: 1, all: 2 } });
   });
 
+  it("carry the words of your oldest comment without an answer", () => {
+    const words = (id: string, content: string) => ({ commentType: "text", author: { id }, content });
+    const answered = thread("active", [words("me", "Why a class?"), words("ana", "It has a socket.")]);
+    const askedOn = thread("active", [words("me", "Is this safe?"), words("ana", "Yes."), words("me", "Offline too?")]);
+    const later = thread("active", [words("me", "Rename this?")]);
+    expect(commentCounts([answered, askedOn, later], teammates)).toMatchObject({
+      yours: { answered: 1, all: 3, unanswered: "Offline too?" },
+    });
+    expect(commentCounts([answered], teammates)).toEqual({ open: 1, yours: { answered: 1, all: 1 } });
+  });
+
   it("on your own pull request are what others started", () => {
     const threads = [thread("active", said("me")), thread("active", said("ana", "me")), thread("fixed", said("ana"))];
     expect(commentCounts(threads, { me: "me", author: { id: "me", name: "Sam" } })).toMatchObject({ open: 1 });
