@@ -1,7 +1,8 @@
 // Surface header toolbar, token inspector, node comment bar, and footer actions.
 
 import type { SurfaceSummary } from "@moonvane/dsl";
-import { useEffect, useRef, useState } from "react";
+import { MessageSquare, Palette, Pencil } from "lucide-react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Button } from "../../ui/components/Button.js";
 import type { FrameThemeOverride, SurfaceStateApi, ViewportPreset } from "./state.js";
 
@@ -16,6 +17,10 @@ type HeaderProps = {
   hasPrevious: boolean;
   streaming: boolean;
   readOnly?: boolean;
+  /** Who asked, the revision and what runs, under the title. */
+  meta?: ReactNode;
+  /** The stage's own buttons, after the surface's. */
+  tools?: ReactNode;
 };
 
 function TokenInspectorButton({ state }: { state: SurfaceStateApi }) {
@@ -25,10 +30,11 @@ function TokenInspectorButton({ state }: { state: SurfaceStateApi }) {
   return (
     <div className="kd-surf-token-anchor">
       <Button
-        variant={tokensOpen ? "primary" : "quiet"}
+        variant={tokensOpen ? "primary" : "secondary"}
         aria-expanded={tokensOpen}
         onClick={() => setTokensOpen((o) => !o)}
       >
+        <Palette className="kd-surf-icon" aria-hidden="true" />
         Tokens
       </Button>
       {tokensOpen && (
@@ -61,24 +67,20 @@ function RevisionSwitcher({ state }: { state: SurfaceStateApi }) {
   return (
     <fieldset className="kd-surf-rev-switch" aria-label="Revision view">
       <Button
-        variant={state.draft.revView === "previous" ? "primary" : "quiet"}
+        variant="quiet"
         aria-pressed={state.draft.revView === "previous"}
         onClick={() => state.setRevView("previous")}
       >
         Previous
       </Button>
       <Button
-        variant={state.draft.revView === "current" ? "primary" : "quiet"}
+        variant="quiet"
         aria-pressed={state.draft.revView === "current"}
         onClick={() => state.setRevView("current")}
       >
         Current
       </Button>
-      <Button
-        variant={state.draft.revView === "diff" ? "primary" : "quiet"}
-        aria-pressed={state.draft.revView === "diff"}
-        onClick={state.toggleDiff}
-      >
+      <Button variant="quiet" aria-pressed={state.draft.revView === "diff"} onClick={state.toggleDiff}>
         Diff
       </Button>
     </fieldset>
@@ -93,6 +95,8 @@ export function SurfaceHeader({
   hasPrevious,
   streaming,
   readOnly = false,
+  meta,
+  tools,
 }: HeaderProps) {
   const commentCount = Object.keys(state.draft.comments).length + state.draft.pins.length;
 
@@ -100,14 +104,7 @@ export function SurfaceHeader({
     <header className="kd-surf-header">
       <div className="kd-surf-header-title">
         <span className="kd-surf-title">{summary.title}</span>
-        {summary.confidence && (
-          <span
-            className="kd-surf-badge"
-            data-tone={summary.confidence === "low" ? "warn" : summary.confidence === "high" ? "ok" : "accent"}
-          >
-            {summary.confidence}
-          </span>
-        )}
+        {meta && <span className="kd-surf-meta">{meta}</span>}
         {streaming && (
           <span className="kd-surf-badge" data-tone="accent">
             streaming
@@ -150,26 +147,29 @@ export function SurfaceHeader({
 
         {!readOnly && (
           <Button
-            variant={state.draft.mode === "comment" ? "primary" : "quiet"}
+            variant={state.draft.mode === "comment" ? "primary" : "secondary"}
             aria-pressed={state.draft.mode === "comment"}
             onClick={() => state.setMode("comment")}
           >
+            <MessageSquare className="kd-surf-icon" aria-hidden="true" />
             Comment{commentCount > 0 ? ` (${commentCount})` : ""}
           </Button>
         )}
 
         {!readOnly && hasEditable && (
           <Button
-            variant={state.draft.mode === "edit" ? "primary" : "quiet"}
+            variant={state.draft.mode === "edit" ? "primary" : "secondary"}
             aria-pressed={state.draft.mode === "edit"}
             onClick={() => state.setMode("edit")}
           >
+            <Pencil className="kd-surf-icon" aria-hidden="true" />
             Edit copy
           </Button>
         )}
 
         {!readOnly && <TokenInspectorButton state={state} />}
         {hasPrevious && <RevisionSwitcher state={state} />}
+        {tools}
       </div>
     </header>
   );

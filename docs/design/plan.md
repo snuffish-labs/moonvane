@@ -1076,7 +1076,7 @@ look.
 - ✓ **TL0.** Decide and plan the Tiles look for surfaces
   ([#1095](https://github.com/snuffish-labs/moonvane/issues/1095)).
 
-- **TL1.** Build the shared system for surfaces: tiles, icons, header and stage frame
+- ✓ **TL1.** Build the shared system for surfaces: tiles, icons, header and stage frame
   ([#1096](https://github.com/snuffish-labs/moonvane/issues/1096)).
 
 - **TL2.** Redraw lists, rows, badges and text in surfaces

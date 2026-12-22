@@ -1,4 +1,5 @@
 import type { DslNode, JsonObject } from "@moonvane/dsl";
+import { MessageSquarePlus } from "lucide-react";
 import { type Report, ReportButton } from "../../ui/components/ReportButton.js";
 import { errorText } from "../window/actions.js";
 import { reopenMessage } from "./reopen-message.js";
@@ -19,5 +20,6 @@ export function OpenSurfaceButton(props: {
       return { text: `Couldn't open the surface: ${errorText(err)}`, failed: true };
     }
   };
-  return <ReportButton label={props.label} variant={props.variant} run={run} />;
+  const icon = <MessageSquarePlus className="kd-surf-icon" aria-hidden="true" />;
+  return <ReportButton label={props.label} icon={icon} variant={props.variant} run={run} />;
 }

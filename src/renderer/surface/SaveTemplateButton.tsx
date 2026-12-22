@@ -1,4 +1,5 @@
 import { type DslNode, type JsonObject, printSurface } from "@moonvane/dsl";
+import { BookmarkPlus } from "lucide-react";
 import { type Report, ReportButton } from "../../ui/components/ReportButton.js";
 import { bridge } from "../bridge.js";
 import { errorText } from "../window/actions.js";
@@ -16,6 +17,7 @@ export function SaveTemplateButton(props: { cwd: string; surface: DslNode; data:
   return (
     <ReportButton
       label="Save as template"
+      icon={<BookmarkPlus className="kd-surf-icon" aria-hidden="true" />}
       variant="quiet"
       run={() => save(props.cwd, printSurface(props.surface, props.data))}
     />

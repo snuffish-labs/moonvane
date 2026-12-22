@@ -21,19 +21,35 @@
 .kd-surf-header {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2);
-  padding-bottom: var(--space-2);
-  border-bottom: var(--rule) solid var(--line);
+  align-items: flex-start;
+  gap: var(--space-2) var(--space-4);
 }
 
-.kd-surf-header-title,
+/* Takes what the tools leave, and moves them under itself once that is less than a field's width. */
+.kd-surf-header-title {
+  display: flex;
+  flex: 1 1 var(--field-min);
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.kd-surf-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  color: var(--fg-2);
+  font-size: var(--text-sm);
+}
+
 .kd-surf-header-tools {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-2);
+  gap: var(--space-1);
 }
 
 .kd-surf-title {
@@ -843,6 +859,13 @@ a.kd-surf-row-interactive:hover .kd-surf-row-title {
   border-radius: var(--radius-1);
 }
 
+/* In a header with no room for them, the stage's buttons are their icons. */
+@container kd-surface (max-width: 760px) {
+  .kd-surf-tool-label {
+    display: none;
+  }
+}
+
 /* A dialog's width (--dialog); a container query can't read a variable. */
 @container kd-surface (max-width: 560px) {
   .kd-surf-options[data-layout="columns"],
@@ -970,9 +993,17 @@ a.kd-surf-row-interactive:hover .kd-surf-row-title {
   align-items: center;
   gap: var(--space-half);
   padding: var(--space-half);
-  border: var(--rule) solid var(--line);
-  border-radius: var(--radius-1);
+  border: none;
+  border-radius: var(--radius-2);
+  background: var(--surface-high);
+}
+.kd-surf-rev-switch > .kd-button {
+  height: calc(var(--control-md) - 2 * var(--space-half));
+  padding: 0 var(--space-2);
+}
+.kd-surf-rev-switch > .kd-button[aria-pressed="true"] {
   background: var(--surface);
+  color: var(--fg);
 }
 
 .kd-surf-rev-banner {
@@ -981,25 +1012,23 @@ a.kd-surf-row-interactive:hover .kd-surf-row-title {
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2);
-  padding: var(--space-1) var(--space-3);
-  border: var(--rule) solid var(--line);
-  border-radius: var(--radius-1);
-  background: var(--surface-raised);
-  color: var(--fg-2);
-  font-size: var(--text-xs);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-2);
+  background: var(--working-surface);
+  color: var(--fg);
+  font-size: var(--text-sm);
 }
 
-/* The user's reply to the previous revision, set like the revision banner above it. */
+/* The user's reply to the previous revision, on the user's colour. */
 .kd-surf-carry {
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
-  padding: var(--space-1) var(--space-3);
-  border: var(--rule) solid var(--line);
-  border-radius: var(--radius-1);
-  background: var(--surface-raised);
-  color: var(--fg-2);
-  font-size: var(--text-xs);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-2);
+  background: var(--pick-surface);
+  color: var(--fg);
+  font-size: var(--text-sm);
 }
 .kd-surf-carry-head {
   font-weight: 600;
@@ -1346,4 +1375,41 @@ a.kd-surf-row-interactive:hover .kd-surf-row-title {
   font: inherit;
   text-align: inherit;
   cursor: text;
+}
+
+/*
+ * Tiles (decision 0057): a group of content stands on tone, without an edge. A mockup's frame shows an app, so what is
+ * in it keeps its edges. The :where()s keep these as light as the rules above, so a node's own pad and surface win.
+ */
+:is(
+  .kd-surf-card,
+  .kd-surf-list,
+  .kd-surf-table-wrap,
+  .kd-surf-code,
+  .kd-surf-disclosure,
+  .kd-surf-option,
+  .kd-surf-approval
+):where(:not(.kd-surf-frame *)) {
+  border-color: transparent;
+  border-radius: var(--radius-3);
+}
+:is(.kd-surf-card, .kd-surf-option, .kd-surf-approval):where(:not(.kd-surf-frame *)) {
+  padding: var(--space-4);
+}
+.kd-surf-recommend:where(:not(.kd-surf-frame *)) {
+  padding: var(--space-4);
+  border-radius: var(--radius-3);
+}
+/* A tile never holds a tile: what is nested loses its ground, and code sinks instead. */
+:where(.kd-surf-card, .kd-surf-disclosure, .kd-surf-option, .kd-surf-approval, .kd-surf-list)
+  :is(.kd-surf-card, .kd-surf-list, .kd-surf-table-wrap, .kd-surf-disclosure):where(:not(.kd-surf-frame *)) {
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  background: none;
+}
+:where(.kd-surf-card, .kd-surf-disclosure, .kd-surf-option, .kd-surf-approval, .kd-surf-list)
+  .kd-surf-code:where(:not(.kd-surf-frame *)) {
+  border-radius: var(--radius-2);
+  background: var(--surface-sunken);
 }
