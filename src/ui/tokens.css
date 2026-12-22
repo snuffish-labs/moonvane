@@ -37,6 +37,9 @@
   --accent: light-dark(#8737ed, #cba6f7);
   --pick: light-dark(#8839ef, #cba6f7);
   --pick-surface: light-dark(#e1d7f4, #3d3652);
+  /* The ground under an empty session's sky, far and near: --pick-surface on its way to --surface-raised. */
+  --hill-1: color-mix(in srgb, var(--pick-surface) 67%, var(--surface-raised));
+  --hill-2: color-mix(in srgb, var(--pick-surface) 33%, var(--surface-raised));
   --focus: light-dark(#687cf1, #b4befe);
   --primary: light-dark(#8839ef, #cba6f7);
   --primary-hover: light-dark(#7a22dd, #b893e3);
@@ -134,7 +137,7 @@
   --text-lg: 1.03125rem; /* 16.5 */
   --text-xl: 1.15625rem; /* 18.5 */
   --text-2xl: 1.3125rem; /* 21 */
-  --text-lead: 1.5rem; /* 24, a finished turn's result line */
+  --text-lead: 1.5rem; /* 24, a finished turn's result line, and an empty session's question */
   --text-3xl: 1.75rem; /* 28, the home composer's question, and the result line in a wide chat */
   --leading-xs: 1.4;
   --leading-sm: 1.4;

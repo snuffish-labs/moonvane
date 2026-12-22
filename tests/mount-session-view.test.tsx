@@ -14,10 +14,12 @@ import type { ChatSlot, SessionViewHandle, StartingSlot } from "../src/renderer/
 import { Starting } from "../src/renderer/window/Starting.js";
 import "./setup-ui-sdk.js";
 
+const empty = { cwd: "/work/shop" };
 const chat: ChatSlot = (props) => (
   <ChatColumn
     {...props}
     onReview={() => undefined}
+    empty={empty}
     handoff={undefined}
     onOpenHandoff={() => undefined}
     askPhase={() => Promise.reject(new Error("This session has no handoff"))}

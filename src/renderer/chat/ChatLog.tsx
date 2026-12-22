@@ -118,9 +118,6 @@ interface ChatLogProps {
   onStop: () => void;
   /** Rewinds to just before one of the user's messages; undefined while the chat can't be rewound. */
   onRewind: ((message: UIMessage) => void) | undefined;
-  /** An empty chat's starter chips: a label, and what it puts in the message box. */
-  starters: readonly (readonly [label: string, text: string])[];
-  onStarter: (text: string) => void;
   /** What the running turn waits for you with, and since when; null while nothing does. */
   waiting: { since: number | undefined; what: string } | null;
   /** Surfaces drawn in the conversation, and the Phase done card, on Claude's side after the newest turn. */
@@ -148,19 +145,22 @@ export function ChatLog(props: ChatLogProps) {
     const el = e.currentTarget;
     pinned.current = el.scrollHeight - el.scrollTop - el.clientHeight < PIN_SLACK;
   };
+  // An empty session scrolls as one, message box and all, so following the log's end would take the box out of view.
+  const follows = messages.length > 0 || working;
   // biome-ignore lint/correctness/useExhaustiveDependencies: new output or cards move the bottom.
   useEffect(() => {
-    if (pinned.current) end.current?.scrollIntoView({ block: "end" });
+    if (follows && pinned.current) end.current?.scrollIntoView({ block: "end" });
   }, [messages, props.cards, working]);
   // What stands under the log (a queued message, a growing message box) takes its height from the log's bottom.
   const log = useRef<HTMLDivElement>(null);
   useEffect(() => {
+    if (!follows) return;
     const resized = new ResizeObserver(() => {
       if (pinned.current) end.current?.scrollIntoView({ block: "end" });
     });
     if (log.current) resized.observe(log.current);
     return () => resized.disconnect();
-  }, []);
+  }, [follows]);
 
   const yours = (m: UIMessage) =>
     m.role === "user" ? (
@@ -216,18 +216,7 @@ export function ChatLog(props: ChatLogProps) {
       {/* Its own row, so a card keeps what is typed in it when a new turn starts above. */}
       <div className="kd-turn kd-turn-tail">
         <div className="kd-turn-mine" />
-        <div className="kd-turn-claude">
-          {messages.length === 0 && !working && (
-            <div className="kd-starters">
-              {props.starters.map(([label, text]) => (
-                <Button key={text} variant="secondary" onClick={() => props.onStarter(text)}>
-                  {label}
-                </Button>
-              ))}
-            </div>
-          )}
-          {props.cards}
-        </div>
+        <div className="kd-turn-claude">{props.cards}</div>
       </div>
       <div ref={end} />
     </div>

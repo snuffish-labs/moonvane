@@ -18,6 +18,7 @@ The scope picker at the top decides where the diff starts. Every scope ends at t
 ```mermaid
 flowchart LR
   Main(["The branch left main"]) -->|"Branch vs main"| Now(["Now: the files on disk"])
+  Commit(["Your last commit"]) -->|"Not committed"| Now
   Start(["The session started"]) -->|"Whole session"| Now
   Last(["Your last Approve<br/>or Request changes"]) -->|"Since my review"| Now
   Turn(["The latest turn started"]) -->|"This turn"| Now
@@ -29,6 +30,7 @@ flowchart LR
 | Since my review | You last pressed Approve or Request changes; this is where it opens |
 | Whole session | The session started |
 | Branch vs main | The branch left `main` (or `origin/HEAD`, or `master`) |
+| Not committed | Your last commit |
 
 Untracked files count, and your own staging is left alone ([decision 0009](../decisions/0009-diff-snapshots.md)).
 

@@ -1337,6 +1337,74 @@ describe("the message box on your side (CT6)", () => {
   );
 });
 
+describe("an empty session (CT10)", () => {
+  // The trust card comes before the first message, so it stands in the sky.
+  const trust = {
+    id: "t1",
+    kind: "trust",
+    cwd: "/Users/me/work/shop-web",
+    settings: { files: ["CLAUDE.md"], hooks: [], mcpServers: [], unreadable: [] },
+  };
+  // At the chat's widths; one as short as a split.
+  it.each([
+    [1200, 784, "nothing"],
+    [700, 784, "nothing"],
+    [448, 784, "nothing"],
+    [300, 500, "nothing"],
+    [700, 784, "card"],
+  ] as const)(
+    "draws the sky at %i by %i with %s, with no serious or critical axe issues",
+    async (width, height, has) => {
+      const page = await browser.newPage({
+        viewport: { width: 1440, height: 900 },
+        reducedMotion: "reduce",
+        userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)",
+      });
+      const data: BridgeData = {
+        past,
+        sessions: [{ id: "1", title: "shop-web", cwd: "/Users/me/work/shop-web", state: "running", startedAt: now }],
+        waiting: [],
+        inbox: { state: "signed-out" },
+        diffs: [],
+        said: { "1": [{ ...cartHello(now, false), messages: [], cards: has === "card" ? [trust] : [] }] },
+      };
+      await page.addInitScript(installBridge, data);
+      await page.goto(url);
+      await page.evaluate("document.fonts.ready");
+      await page.keyboard.press("Meta+1");
+      await page.getByRole("heading", { name: "What’s next in shop-web?" }).waitFor();
+      await page.addStyleTag({ content: `.kd-column { flex: none; width: ${width}px; height: ${height}px; }` });
+      const box = page.getByRole("textbox", { name: "Message Claude" });
+      if (has === "card") await page.getByRole("button", { name: /Trust and load/ }).waitFor();
+      else await expect.poll(() => box.evaluate((el) => el === el.ownerDocument.activeElement)).toBe(true);
+      const column = page.locator(".kd-column");
+      expect(await column.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(false);
+      // Typing in a sky taller than its pane leaves it where the reader has scrolled it.
+      await box.evaluate((el) => el.scrollIntoView({ block: "start" }));
+      const scrolled = await column.evaluate((el) => el.scrollTop);
+      await box.fill("Hi");
+      expect(await column.evaluate((el) => el.scrollTop)).toBe(scrolled);
+      await box.fill("");
+      await column.evaluate((el) => el.scrollTo(0, 0));
+      // The ground reaches the chat's foot, or stands under the rows once they scroll.
+      const foot = await column.evaluate((el) => {
+        const ground = el.querySelector(".kd-ground")?.getBoundingClientRect();
+        return Math.abs((ground?.bottom ?? 0) + el.scrollTop - el.getBoundingClientRect().top - el.scrollHeight);
+      });
+      expect(foot).toBeLessThan(1);
+      for (const mode of ["mocha", "latte"] as const) {
+        await page.emulateMedia({ colorScheme: mode === "mocha" ? "dark" : "light" });
+        await column.screenshot({ path: resolve(shots, `empty-session-${has}-${width}-${mode}.png`) });
+        await page.addScriptTag({ content: axe.source });
+        const results = (await page.evaluate("axe.run(document.querySelector('.kd-column'))")) as axe.AxeResults;
+        const bad = results.violations.filter((v) => v.impact === "serious" || v.impact === "critical");
+        expect(bad.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
+      }
+      await page.close();
+    },
+  );
+});
+
 describe("the message box in a short chat (issues 981 and 999)", () => {
   const card: Card = {
     id: "c",
