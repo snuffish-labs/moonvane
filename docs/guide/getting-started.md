@@ -55,8 +55,9 @@ Each check should show a tick:
 If the folder has its own hooks, MCP servers or project settings, MoonVane shows what trusting it would load first.
 Read it, then press **Trust and load** (⌘↵) or **User settings only**.
 
-A row for the session appears under `WORKSPACES` in the sidebar, and its chat opens across the window. When Claude opens
-a DSL surface, the stage opens beside the chat. **Hide stage** closes it, and **Show stage** over the chat opens it
+A row for the session appears under `WORKSPACES` in the sidebar, and its chat opens across the window. Claude shows what
+can be shown, such as a list, a comparison or a diagram, as a surface: the stage opens beside the chat, which keeps the
+takeaway. **Hide stage** closes it, and **Show stage** over the chat opens it
 again. The status bar at the bottom says what the session is doing. Click it,
 or press Space then E, to see what it said before. Right-click a code block in Claude's reply for **Copy**, **Wrap**
 and **Open**, the same as the buttons on its header. Point at one of your own messages, or right-click it, for
