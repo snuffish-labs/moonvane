@@ -1,12 +1,12 @@
 # See your work in Azure DevOps
 
-See the work items assigned to you, and how your team's sprint goes, without leaving MoonVane. MoonVane only
-reads them: nothing in Azure DevOps changes.
+See the work items assigned to you, and how your team's sprint goes, and answer your team, without leaving MoonVane.
+Nothing in Azure DevOps changes until you press **Send**.
 
 ## Sign in
 
 Sign in once in Settings › Accounts (⌘,), as the first section of
-[review a teammate's pull request](review-a-teammates-pr.md) says. The token needs the right Work Items (Read).
+[review a teammate's pull request](review-a-teammates-pr.md) says. The token needs the right Work Items (Read), or Work Items (Read & write) to reply.
 
 ## Open your work
 
@@ -52,7 +52,20 @@ item it is part of, its sessions, branches, pull requests and attachments; in a 
 shows what its parent item has to make true, and the tasks beside it.
 
 Click a task or the item it is part of to open that one. **Esc** goes back to where you came from. ⌘R reads the
-item again. To change anything, press **Open in Azure DevOps**.
+item again. To change anything but the discussion, press **Open in Azure DevOps**.
+
+## Reply to your team
+
+1. On an item's page, press R and write. To name someone, type `@` and their name as the page shows it, such as
+   `@Anna L.`. That works for the people on the item: who made it, who has it, and who wrote in its discussion.
+2. Press ⌘↵. A sheet shows the item, the comment and who gets an email. Nothing is sent yet.
+3. Press **Send** (⌘↵). The comment is posted as you.
+
+What you have written stays in the field when you leave the page, until you send it or quit MoonVane.
+
+When no answer comes, the comment may have arrived anyway. **Try again** looks for it first, so your team never gets it
+twice. When you may only read, the page says so and the field is off. If your token is why, make one with Work Items
+(Read & write), and put it in with **Replace token** in Settings › Accounts.
 
 Press **H** to see who changed what in the item, newest first. **Show older changes** goes further back, and H hides it.
 

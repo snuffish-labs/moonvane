@@ -123,6 +123,8 @@ function show(
         now={NOW}
         onBack={onBack}
         onOpen={onOpen}
+        drafting={{ draft: undefined, onDraft: vi.fn(), onLate: vi.fn() }}
+        onSettings={vi.fn()}
       />
     </Claude>,
   );
@@ -174,7 +176,7 @@ describe("the work item page", () => {
     expect(onOpen).toHaveBeenLastCalledWith({ organization: "shop", id: 8801, title: "Fewer lost orders" });
   });
 
-  it("says once what an item with only a title lacks, and has no empty sections", async () => {
+  it("says once what an item with only a title lacks, and has no empty sections but the discussion you can start", async () => {
     loaded(thin);
     await screen.findByText("This item is only a title so far.");
     expect(screen.getByText("No description, no acceptance criteria, no tasks and nobody on it.")).toBeTruthy();
@@ -182,6 +184,7 @@ describe("the work item page", () => {
       "Search is slow",
       "Where it stands",
       "This item is only a title so far.",
+      "Discussion",
       "Details",
       "Part of",
       "History",
@@ -204,6 +207,7 @@ describe("the work item page", () => {
       "How to see it",
       "What it has to make true",
       "Beside it in #9000",
+      "Discussion",
       "Details",
       "Part of",
       "History",

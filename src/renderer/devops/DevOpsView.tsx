@@ -1,5 +1,5 @@
-// DevOps (⇧⌘D, plan DO2): your open work items in Azure DevOps, by what they need from you (board my-work). Nothing
-// here writes to Azure DevOps; a row opens the item's page.
+// DevOps (⇧⌘D, plan DO2): your open work items in Azure DevOps, by what they need from you (board my-work). A row opens
+// the item's page, whose reply is all that writes to Azure DevOps.
 
 import type {
   Discussion,
@@ -35,8 +35,9 @@ import {
   type TabWords,
   type WorkGroup,
 } from "./groups.js";
+import type { Drafting } from "./item/Reply.js";
 import { type OpenItem, WorkItemBeside, WorkItemPage } from "./item/WorkItemPage.js";
-import type { DevOpsAt, DevOpsTab } from "./place.js";
+import { type DevOpsAt, type DevOpsTab, threadKey } from "./place.js";
 import { Reading } from "./Reading.js";
 import { StandUpSheet } from "./StandUpSheet.js";
 import { AllItems, allWords, readOf } from "./search/AllItems.js";
@@ -664,6 +665,11 @@ export function DevOpsView(
   const follow = (to: Team) =>
     void sprint.follow(to).catch((err: unknown) => onError(`Couldn't follow ${to.name}: ${errorText(err)}`));
   const from = open.at(-2);
+  const draftingTo = (key: string): Drafting => ({
+    draft: at.drafts[key],
+    onDraft: (change) => onAt((was) => ({ ...was, drafts: { ...was.drafts, [key]: change(was.drafts[key]) } })),
+    onLate: onError,
+  });
   if (item)
     return (
       <Claude value={props.claude}>
@@ -675,6 +681,8 @@ export function DevOpsView(
           now={now}
           onBack={() => onOpen(open.slice(0, -1))}
           onOpen={(next) => onOpen([...open, next])}
+          drafting={draftingTo(threadKey(item))}
+          onSettings={() => onSignIn()}
         />
       </Claude>
     );

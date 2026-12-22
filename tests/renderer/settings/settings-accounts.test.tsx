@@ -166,7 +166,7 @@ describe("Settings › Accounts", () => {
       rights: { workItems: "has", teams: "unknown", builds: "missing", code: "has", identity: "has" },
     });
     const lines = await needs();
-    expect(lines).toContain("Your work, and items on pull requestsWork Items (Read)✓ Has it");
+    expect(lines).toContain("Your work and replies, and items on pull requestsWork Items (Read & write)✓ Can read");
     expect(lines).toContain("Projects and your teamsProject and Team (Read)Couldn't check");
     expect(lines).toContain("Builds on pull requestsBuild (Read)✗ Missing");
     // Only reading was tried.

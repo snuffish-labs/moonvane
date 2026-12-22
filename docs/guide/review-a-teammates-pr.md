@@ -10,7 +10,8 @@ drafts; only you post. You need an Azure DevOps account and a pull request that 
    signed in on this computer. The Azure CLI reaches every organization you are in.
 
 Settings lists the rights a token needs and, once you are signed in, which of them yours has. It needs Project and Team (Read) to sign in, Code (Read & write) to post your review, Identity (Read) to find pull requests that ask one of your
-teams, and Work Items (Read) to show the titles of linked work items. MoonVane keeps the token encrypted with your system's keychain, and refuses to keep it
+teams, and Work Items (Read) to show the titles of linked work items, or Work Items (Read & write) to also
+[reply to your team](see-your-work-in-azure-devops.md#reply-to-your-team). MoonVane keeps the token encrypted with your system's keychain, and refuses to keep it
 without one. A token made for *All accessible organizations* stops working on 27 January 2027, and Settings says so if you
 use one. It syncs your pull requests then, and every 5 minutes after.
 

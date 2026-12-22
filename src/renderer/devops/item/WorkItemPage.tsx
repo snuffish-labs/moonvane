@@ -36,6 +36,7 @@ import { when } from "../WorkBand.js";
 import { agoSince } from "../when.js";
 import { StartButton, useClaude, useStart } from "../with-claude.js";
 import { History } from "./History.js";
+import { type Drafting, Reply } from "./Reply.js";
 import { listOf, ReadPicture, RichText, wordsOf } from "./RichText.js";
 import { type Checked, foundOf, useCheck } from "./use-check.js";
 import "./item.css";
@@ -263,36 +264,42 @@ function Standing(props: { item: WorkItemDetails; checked: Checked | null; now: 
   );
 }
 
-function Discussion({ comments, now }: { comments: WorkItemDetails["comments"]; now: number }) {
+function Discussion(props: { comments: WorkItemDetails["comments"]; now: number; reply: ReactNode }) {
+  const { comments, now, reply } = props;
+  const box = reply && <div className="kd-item-tile">{reply}</div>;
   if ("error" in comments)
     return (
       <Section title="Discussion">
         <p className="kd-item-error">Couldn't read the discussion: {comments.error}</p>
+        {box}
       </Section>
     );
-  if (comments.length === 0) return null;
+  if (comments.length === 0) return box && <Section title="Discussion">{box}</Section>;
   return (
     <Section title={`Discussion, ${comments.length}`}>
-      <ul className="kd-item-tile kd-item-said">
-        {comments.map((c) => {
-          const age = ageOf(Math.max(0, now - Date.parse(c.created)));
-          return (
-            <li key={c.id}>
-              <Person person={c.author} />
-              <div>
-                <p className="kd-item-said-head">
-                  <b>{nameOf(c.author)}</b>
-                  <span className="kd-item-mono">
-                    {age === "now" ? "just now" : `${age} ago`}
-                    {c.edited && ", edited"}
-                  </span>
-                </p>
-                <RichText text={c.text} />
-              </div>
-            </li>
-          );
-        })}
-      </ul>
+      <div className="kd-item-tile">
+        <ul className="kd-item-said">
+          {comments.map((c) => {
+            const age = ageOf(Math.max(0, now - Date.parse(c.created)));
+            return (
+              <li key={c.id}>
+                <Person person={c.author} />
+                <div>
+                  <p className="kd-item-said-head">
+                    <b>{nameOf(c.author)}</b>
+                    <span className="kd-item-mono">
+                      {age === "now" ? "just now" : `${age} ago`}
+                      {c.edited && ", edited"}
+                    </span>
+                  </p>
+                  <RichText text={c.text} />
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+        {reply}
+      </div>
     </Section>
   );
 }
@@ -443,6 +450,7 @@ function Body(props: {
   now: number;
   keyed: boolean;
   onOpen: (item: OpenItem) => void;
+  reply: ReactNode;
   /** What stands over the item's own text. */
   children: ReactNode;
 }) {
@@ -484,7 +492,7 @@ function Body(props: {
             <Near items={beside} onOpen={onOpen} />
           </Section>
         )}
-        <Discussion comments={item.comments} now={now} />
+        <Discussion comments={item.comments} now={now} reply={props.reply} />
       </div>
     </>
   );
@@ -511,6 +519,8 @@ function ItemBody(
     details: boolean;
     onDetails: () => void;
     main?: RefObject<HTMLDivElement | null>;
+    /** Where you write to the team, on a page that takes the keys. */
+    reply?: ReactNode;
   } & Shown,
 ) {
   const { shown, items, details, onDetails, main, history, onHistory } = props;
@@ -557,6 +567,7 @@ function ItemBody(
                 <Body
                   {...{ item, checked: shown.checked, now: props.now, keyed: main !== undefined }}
                   onOpen={props.onOpen}
+                  reply={props.reply}
                 >
                   {history && (
                     <History
@@ -600,7 +611,7 @@ function Named({ item, open }: { item: WorkItemDetails | null; open: OpenItem })
   );
 }
 
-/** One work item (board item): what it says and where it stands, with its facts beside it. Nothing here writes. */
+/** One work item (board item): what it says and where it stands, with its facts beside it. Only its reply's sheet writes. */
 export function WorkItemPage(props: {
   item: OpenItem;
   /** Where Esc goes, as its button says. */
@@ -609,6 +620,8 @@ export function WorkItemPage(props: {
   now: number;
   onBack: () => void;
   onOpen: (item: OpenItem) => void;
+  drafting: Drafting;
+  onSettings: () => void;
 }) {
   const { items, now, onBack, onOpen } = props;
   const shown = useItem(props.item, items);
@@ -619,6 +632,7 @@ export function WorkItemPage(props: {
   const start = useStart();
   const root = useRef<HTMLElement>(null);
   const main = useRef<HTMLDivElement>(null);
+  const field = useRef<HTMLTextAreaElement>(null);
   useEffect(() => main.current?.focus(), []);
   // On the window: a button that goes away once pressed, such as Try again, leaves the focus nowhere. Before the paint,
   // so that a key answers as soon as its button shows.
@@ -629,6 +643,7 @@ export function WorkItemPage(props: {
       d: () => setDetails((shown) => !shown),
       h: onHistory,
       s: () => start(props.item),
+      r: () => field.current?.focus(),
     };
     const onKey = (e: KeyboardEvent) => {
       if (windowKey(e, mac) === "r") again();
@@ -648,16 +663,49 @@ export function WorkItemPage(props: {
         <Named item={item} open={props.item} />
         {item && <InDevOps item={item} />}
       </header>
+      {item?.readOnly && (
+        <div className="kd-item-read-only" role="status">
+          <StatusRing state="idle" size={14} />
+          <p>
+            <b>You can read, not change.</b>{" "}
+            {item.readOnly === "any"
+              ? "Your sign-in lacks Work Items (Read & write), so replies are off."
+              : "Your permissions in its project don't let you change this item, so replies are off."}
+          </p>
+          {item.readOnly === "any" && (
+            <Button variant="secondary" onClick={props.onSettings}>
+              See what is missing
+            </Button>
+          )}
+        </div>
+      )}
       <ItemBody
         {...{ shown, items, now, onOpen, details, main, history, onHistory }}
         id={props.item}
         onDetails={() => setDetails(!details)}
+        reply={
+          item && (
+            <Reply
+              {...props.drafting}
+              {...{ item, field }}
+              comment={items.comment}
+              onChanged={again}
+              onLeave={() => main.current?.focus()}
+            />
+          )
+        }
       />
       <footer className="kd-work-foot">
         <span>
           <Kbd keys="S" />
           start with Claude
         </span>
+        {!item?.readOnly && (
+          <span>
+            <Kbd keys="R" />
+            reply
+          </span>
+        )}
         <span>
           <Kbd keys="H" />
           history

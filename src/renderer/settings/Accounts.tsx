@@ -483,7 +483,7 @@ export function Accounts({
 }
 
 const RIGHTS: [keyof TokenRights, string, string][] = [
-  ["workItems", "Your work, and items on pull requests", "Work Items (Read)"],
+  ["workItems", "Your work and replies, and items on pull requests", "Work Items (Read & write)"],
   ["teams", "Projects and your teams", "Project and Team (Read)"],
   ["builds", "Builds on pull requests", "Build (Read)"],
   ["code", "Pull requests, and posting to them", "Code (Read & write)"],
@@ -502,7 +502,9 @@ function TokenNeeds({ state, typed }: { state: DevOpsState | null; typed: string
   // Only reading is tried, so nothing is said about writing until a post.
   const stateOf = (right: keyof TokenRights) => {
     if (!rights) return "Needed";
-    return right === "code" && rights.code === "has" ? "✓ Can read" : RIGHT_STATE[rights[right]];
+    return (right === "code" || right === "workItems") && rights[right] === "has"
+      ? "✓ Can read"
+      : RIGHT_STATE[rights[right]];
   };
   return (
     <div className="kd-settings-group">

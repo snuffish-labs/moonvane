@@ -107,7 +107,7 @@ const details = parts<WorkItemDetails>({
   morePulls: count,
   attachments: list(parts<WorkItemDetails["attachments"][number]>({ name: text, size: orNull(count), url: text })),
   failed: orNull(text),
-  readOnly: optional(flag),
+  readOnly: optional((v) => v === "item" || v === "any"),
   url: text,
 });
 

@@ -1,4 +1,5 @@
 import type { WorkSearch } from "@moonvane/azure-devops/protocol";
+import type { Draft } from "./item/Reply.js";
 
 /** Where you are in a sprint. */
 export type Place = {
@@ -19,13 +20,20 @@ export const threadKey = (d: { organization: string; id: number }) => `${d.organ
 export type DevOpsTab = "work" | "sprint" | "threads" | "all";
 
 /**
- * DevOps' tab, where you are in its sprint and in All items, and the discussion picked in Threads, by `threadKey`. The
- * window keeps it while another view shows, as it does the open item.
+ * DevOps' tab, where you are in its sprint and in All items, and the discussion picked in Threads and what you are
+ * writing to each item, by `threadKey`. The window keeps it while another view shows, as it does the open item.
  */
-export type DevOpsAt = { tab: DevOpsTab; place: Place; thread: string | null; all: AllAt };
+export type DevOpsAt = {
+  tab: DevOpsTab;
+  place: Place;
+  thread: string | null;
+  all: AllAt;
+  drafts: Readonly<Record<string, Draft | undefined>>;
+};
 export const DEVOPS_START: DevOpsAt = {
   tab: "work",
   place: START,
   thread: null,
   all: { words: "", order: "created", done: false, picked: null },
+  drafts: {},
 };

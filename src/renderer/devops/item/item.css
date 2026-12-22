@@ -95,6 +95,24 @@
   flex: 1;
   margin: 0;
 }
+.kd-item-read-only {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-4);
+  background: var(--surface-high);
+}
+.kd-item-read-only > p {
+  flex: 1;
+  margin: 0;
+  color: var(--fg-2);
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+}
+.kd-item-read-only b {
+  color: var(--fg);
+}
 .kd-item-body {
   display: flex;
   flex: 1;
@@ -150,6 +168,11 @@
   padding: var(--space-1) var(--space-4);
   border-radius: var(--radius-3);
   background: var(--surface-raised);
+  list-style: none;
+}
+.kd-item-said {
+  margin: 0;
+  padding: 0;
   list-style: none;
 }
 .kd-item-text {

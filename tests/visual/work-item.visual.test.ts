@@ -16,8 +16,9 @@ import { afterAll, beforeAll, expect, it } from "vitest";
 import { type BridgeData, installBridge, windowReady } from "./bridge.js";
 
 /**
- * Opens the example items of the DevOps mockups (boards item, item-bug, item-task and item-thin) from My work in the
- * built window, screenshots each to dist/screenshots and runs axe over it.
+ * Opens the example items of the DevOps mockups (boards item, item-bug, item-task and item-thin, that one read only)
+ * from My work in the built window, and a comment on one (board item-send), screenshots each to dist/screenshots and
+ * runs axe over it.
  */
 const root = resolve(import.meta.dirname, "..", "..");
 const shots = resolve(root, "dist", "screenshots");
@@ -49,7 +50,7 @@ const list = (tag: "ul" | "ol", items: string[]) =>
   html(`<${tag}>${items.map((i) => `<li>${i}</li>`).join("")}</${tag}>`);
 
 const you: WorkItemPerson = { name: "Sam N.", you: true };
-const anna: WorkItemPerson = { name: "Anna L." };
+const anna: WorkItemPerson = { name: "Anna L.", id: "00000000-0000-4000-8000-000000000008" };
 const jonas: WorkItemPerson = { name: "Jonas B." };
 const elif: WorkItemPerson = { name: "Elif D." };
 
@@ -146,6 +147,7 @@ const ITEMS = {
       said(1, jonas, "Can the number of tries be a setting? Support will ask for it.", 5),
       said(2, you, "Yes, it is one now.", 5),
       said(3, { name: "Mikael R." }, "Texts for the email are in the sheet, all three languages.", 3),
+      said(4, anna, "Should the email go out in the customer’s language or in the shop’s?", 0.1),
     ],
     branches: ["feature/9012-retry-cards"],
     pulls: [pull(1493, "Retry declined card payments", 1)],
@@ -188,6 +190,7 @@ const ITEMS = {
     near(9061, "User Story", "Search is slow for merchants with more than 100,000 orders", "New", "proposed", null),
     {
       sprint: "Payments",
+      readOnly: "any",
       comments: [
         said(1, elif, "Two merchants wrote about this last week. It takes 20 seconds for the largest one.", 1),
       ],
@@ -357,6 +360,17 @@ it.each([
       await window.getByRole("button", { name: item.title }).click();
       await window.getByRole("complementary", { name: "Details" }).waitFor({ state: "attached" });
       await shoot(window, name);
+      if (name === "item") {
+        await window.keyboard.press("r");
+        await window.keyboard.type("@Anna L. in the customer’s. The order keeps the language they checked out in.");
+        await window.screenshot({ path: resolve(shots, `item-reply-1440-${mode}.png`) });
+        await window.keyboard.press("Meta+Enter");
+        await window.getByRole("dialog", { name: "Comment on #9012" }).waitFor();
+        await window.screenshot({ path: resolve(shots, `item-send-1440-${mode}.png`) });
+        await check(window, "the sheet");
+        await window.keyboard.press("Escape");
+        await window.keyboard.press("Escape");
+      }
       await window.keyboard.press("Escape");
     }
     await window.close();
