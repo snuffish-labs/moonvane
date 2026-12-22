@@ -81,6 +81,7 @@ and `⌘K` and `:` expose active-surface commands (`:stage`, `:surface-next`, `:
 | --- | --- |
 | ↵ | Start the review, or work through the comments on your own |
 | N | Go to the next one to review |
+| M | Merge your own that is ready, once you confirm it |
 | L / H | Open the row or folded group, or close the row, then fold its group |
 
 ## Session
@@ -166,6 +167,7 @@ walkthrough, the chapters), ending with `?`, which opens this list.
 | Esc | Leave the work item for what it was opened from |
 | D | Show or hide a work item's details, in a narrow window |
 | L / H | Show an item's tasks under it, or close them, in Sprint |
+| [ / ] | Go to the sprint before or after, in Sprint |
 | / | Go to the find field, in All items |
 | V | Pick the order and whether done items show, in All items |
 | ⌘R | Read your work, the sprint, all items or the open work item from Azure DevOps again |

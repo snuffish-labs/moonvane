@@ -4,7 +4,16 @@
 import { isObject } from "@moonvane/core/json-file";
 import { avatarOf } from "./avatar.js";
 import { getJson, type Json, postJson, SignInRefused } from "./get.js";
-import type { Sprint, SprintCategory, SprintItem, SprintWork, Team, TeamChoice, TeamChoices } from "./protocol.js";
+import type {
+  Sprint,
+  SprintCategory,
+  SprintItem,
+  SprintName,
+  SprintWork,
+  Team,
+  TeamChoice,
+  TeamChoices,
+} from "./protocol.js";
 
 const API = "api-version=7.1";
 /** The teams list is only in preview, in every version of the API. */
@@ -24,6 +33,9 @@ const FIELDS = [
   "System.ChangedDate",
   "Microsoft.VSTS.CMMI.Blocked",
 ];
+
+/** What makes an item of a coming sprint ready: long texts, so they are only asked for there. */
+const DESCRIBED = ["Microsoft.VSTS.Common.AcceptanceCriteria", "Microsoft.VSTS.TCM.ReproSteps"];
 
 const CATEGORIES: Record<string, SprintCategory> = {
   Proposed: "proposed",
@@ -54,7 +66,14 @@ function textOf(from: Json, key: string, what: string): string {
 /** The calendar day of a sprint's or a day off's date, which Azure DevOps sends as that day's midnight in UTC. */
 const dayOf = (value: unknown) => (typeof value === "string" ? value.slice(0, 10) : null);
 
-type Iteration = { id: string; name: string; start: string | null; finish: string | null; frame: unknown };
+type Iteration = {
+  id: string;
+  name: string;
+  path: string;
+  start: string | null;
+  finish: string | null;
+  frame: unknown;
+};
 
 /** The team's sprints, the first one first. */
 async function iterationsOf(team: Team, auth: string, get: typeof fetch): Promise<Iteration[]> {
@@ -64,6 +83,7 @@ async function iterationsOf(team: Team, auth: string, get: typeof fetch): Promis
     return {
       id: textOf(i, "id", "a sprint"),
       name: textOf(i, "name", "a sprint"),
+      path: textOf(i, "path", "a sprint"),
       start: dayOf(dates.startDate),
       finish: dayOf(dates.finishDate),
       frame: dates.timeFrame,
@@ -74,6 +94,15 @@ async function iterationsOf(team: Team, auth: string, get: typeof fetch): Promis
 /** The sprint the team is in; between two, the coming one, and after the last, that one. */
 const currentOf = (all: Iteration[]) =>
   all.find((i) => i.frame === "current") ?? all.find((i) => i.frame === "future") ?? all.at(-1);
+
+/** The team's sprints by where they are from the current one: one without dates has only its place in the list. */
+function namesOf(all: Iteration[]): SprintName[] {
+  const now = all.findIndex((i) => i === currentOf(all));
+  return all.map(({ frame: _, ...i }, at) => ({
+    ...i,
+    when: at === now ? "current" : at < now ? "past" : "coming",
+  }));
+}
 
 type Calendar = { working: readonly string[]; off: readonly { start: string; end: string }[] };
 
@@ -110,7 +139,7 @@ export function stillBefore(calendar: Calendar, today: string): string {
 }
 
 /** The team's days off in a sprint: Azure DevOps keeps those with each sprint. */
-async function daysOffOf({ id }: Iteration, team: Team, auth: string, get: typeof fetch): Promise<Calendar["off"]> {
+async function daysOffOf({ id }: SprintName, team: Team, auth: string, get: typeof fetch): Promise<Calendar["off"]> {
   const free = await getJson(`${teamUrl(team)}/teamsettings/iterations/${at(id)}/teamdaysoff?${API}`, auth, get);
   return listOf(free, "daysOff", "days off").map((d) => ({
     start: textOf(d, "start", "a day off").slice(0, 10),
@@ -120,7 +149,7 @@ async function daysOffOf({ id }: Iteration, team: Team, auth: string, get: typeo
 
 /** The team's working week, and its days off in the last of `sprints` and as far back as decides what stands still. */
 async function calendarOf(
-  sprints: Iteration[],
+  sprints: SprintName[],
   today: string,
   team: Team,
   auth: string,
@@ -160,7 +189,7 @@ async function processOf(team: Team, auth: string, get: typeof fetch): Promise<P
   return { tasks: new Set(listOf(level, "workItemTypes", "task types").map((t) => String(t.name))), states };
 }
 
-type Read = SprintWork & { parent: number | null };
+type Read = SprintWork & { parent: number | null; described: boolean };
 
 function workOf(item: Json, team: Team, me: string, states: Process["states"]): Read | null {
   if (typeof item.id !== "number") throw new Error("Azure DevOps sent a work item without a number");
@@ -187,6 +216,8 @@ function workOf(item: Json, team: Team, me: string, states: Process["states"]): 
     changed: textOf(fields, "System.ChangedDate", what),
     blocked: fields["Microsoft.VSTS.CMMI.Blocked"] === "Yes",
     url: `${orgUrl(team.organization)}/${at(team.projectId)}/_workitems/edit/${item.id}`,
+    // Azure DevOps leaves out a field that is empty.
+    described: DESCRIBED.some((f) => fields[f] !== undefined),
     parent: typeof fields["System.Parent"] === "number" ? fields["System.Parent"] : null,
   };
 }
@@ -208,7 +239,7 @@ function nest(work: Read[], tasks: Set<string>): SprintItem[] {
   const rows = new Map<number, SprintItem>();
   const under: [Read, SprintWork][] = [];
   for (const w of work) {
-    const { parent: _, ...item } = w;
+    const { parent: _, described: __, ...item } = w;
     const top = itemOf(w);
     if (top === w) rows.set(w.id, { ...item, tasks: [] });
     else under.push([top, item]);
@@ -217,7 +248,7 @@ function nest(work: Read[], tasks: Set<string>): SprintItem[] {
   return [...rows.values()];
 }
 
-async function itemsOf(sprint: Iteration, team: Team, auth: string, get: typeof fetch): Promise<SprintItem[]> {
+async function itemsOf(sprint: SprintName, team: Team, auth: string, get: typeof fetch): Promise<SprintItem[]> {
   const base = orgUrl(team.organization);
   const [process, links, connection] = await Promise.all([
     processOf(team, auth, get),
@@ -229,11 +260,13 @@ async function itemsOf(sprint: Iteration, team: Team, auth: string, get: typeof 
   const ids = new Set(
     listOf(links, "workItemRelations", "items for the sprint").map((l) => (isObject(l.target) ? l.target.id : null)),
   );
+  const coming = sprint.when === "coming";
+  const fields = coming ? [...FIELDS, ...DESCRIBED] : FIELDS;
   const asked = [...ids];
   const order = new Map(asked.map((id, i) => [id, i]));
   const batches: Promise<unknown>[] = [];
   for (let i = 0; i < asked.length; i += BATCH) {
-    const body = { ids: asked.slice(i, i + BATCH), fields: FIELDS, errorPolicy: "omit" };
+    const body = { ids: asked.slice(i, i + BATCH), fields, errorPolicy: "omit" };
     batches.push(postJson(`${base}/_apis/wit/workitemsbatch?${API}`, body, auth, get));
   }
   const work = (await Promise.all(batches))
@@ -243,22 +276,43 @@ async function itemsOf(sprint: Iteration, team: Team, auth: string, get: typeof 
     .filter((w) => w !== null)
     // A batch comes in an order of its own.
     .sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0));
-  return nest(work, process.tasks);
+  const items = nest(work, process.tasks);
+  if (!coming) return items;
+  const described = new Set(work.filter((w) => w.described).map((w) => w.id));
+  const missing = (i: SprintItem) => {
+    // A task on its own is all there is to do.
+    if (process.tasks.has(i.type)) return null;
+    if (i.tasks.length === 0) return "tasks";
+    return described.has(i.id) ? null : "criteria";
+  };
+  return items.map((i) => ({ ...i, missing: missing(i) }));
 }
 
-/** The team's current sprint, or null for a team without sprints. `today` is the day where you are, `YYYY-MM-DD`. */
-export async function readSprint(team: Team, today: string, auth: string, get: typeof fetch): Promise<Sprint | null> {
-  const all = await iterationsOf(team, auth, get);
-  const sprint = currentOf(all);
-  if (!sprint) return null;
-  const until = all.slice(0, all.indexOf(sprint) + 1);
+/**
+ * The team's sprints, and the one asked for with its items: the current one for null, none for a team without sprints.
+ * `today` is the day where you are, `YYYY-MM-DD`.
+ */
+export async function readSprint(
+  team: Team,
+  id: string | null,
+  today: string,
+  auth: string,
+  get: typeof fetch,
+): Promise<{ sprints: SprintName[]; sprint: Sprint | null }> {
+  const sprints = namesOf(await iterationsOf(team, auth, get));
+  const sprint = sprints.find((s) => (id === null ? s.when === "current" : s.id === id));
+  if (!sprint) {
+    if (id !== null) throw new Error("The team no longer has that sprint.");
+    return { sprints, sprint: null };
+  }
+  const until = sprints.slice(0, sprints.indexOf(sprint) + 1);
   const [items, calendar] = await Promise.all([
     itemsOf(sprint, team, auth, get),
     calendarOf(until, today, team, auth, get),
   ]);
-  const { id, name, start, finish } = sprint;
+  const { start, finish } = sprint;
   const days = start && finish ? sprintDays(start, finish, calendar, today) : null;
-  return { id, name, start, finish, days, stillBefore: stillBefore(calendar, today), items };
+  return { sprints, sprint: { ...sprint, days, stillBefore: stillBefore(calendar, today), items } };
 }
 
 async function aboutTeam(team: Team, auth: string, get: typeof fetch) {

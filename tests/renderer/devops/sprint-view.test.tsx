@@ -3,6 +3,7 @@
 import type {
   Sprint,
   SprintItem,
+  SprintName,
   SprintRead,
   SprintWork,
   Team,
@@ -47,11 +48,21 @@ const ITEMS = [
   item(2, 0, { assigned: { name: "Sam Nord", me: true } }),
   item(3, 8, finished),
 ];
+const DATES: Record<number, [string, string]> = {
+  50: ["2026-12-28", "2027-01-08"],
+  51: ["2027-01-11", "2027-01-22"],
+  52: ["2027-01-25", "2027-02-05"],
+};
+const name = (n: number): SprintName => ({
+  id: `s${n}`,
+  name: `Sprint ${n}`,
+  path: `shop\\Sprint ${n}`,
+  start: DATES[n]?.[0] ?? null,
+  finish: DATES[n]?.[1] ?? null,
+  when: n < 51 ? "past" : n === 51 ? "current" : "coming",
+});
 const sprint = (over: Partial<Sprint> = {}): Sprint => ({
-  id: "s51",
-  name: "Sprint 51",
-  start: "2027-01-11",
-  finish: "2027-01-22",
+  ...name(51),
   days: { gone: 6, all: 10 },
   stillBefore: "2027-01-14",
   items: ITEMS,
@@ -68,6 +79,12 @@ const SYNCED: Work = {
   offline: false,
   next: null,
 };
+
+const readOf = (one: Sprint | null, team = TEAM): SprintRead => ({
+  team,
+  sprints: one ? [name(50), name(51), name(52)] : [],
+  sprint: one,
+});
 
 /** The view as the window shows it, which keeps the open item. */
 function View(props: Omit<ComponentProps<typeof DevOpsView>, "open" | "onOpen" | "at" | "onAt">) {
@@ -92,7 +109,7 @@ async function show(...answers: (SprintRead | Error)[]) {
       failures: [],
     }),
   );
-  const read = vi.fn(async () => {
+  const read = vi.fn(async (_id: string | null) => {
     const answer = answers.length > 1 ? answers.shift() : answers[0];
     if (answer instanceof Error) throw answer;
     return answer as SprintRead;
@@ -144,7 +161,7 @@ const groups = () => screen.getAllByRole("heading", { level: 2 }).map((h) => h.t
 const row = (name: string) => screen.getByRole("button", { name }).closest("li") as HTMLElement;
 
 it("shows what stands still, what moves and, on one line, what is done", async () => {
-  const { onSprint } = await show({ team: TEAM, sprint: sprint() });
+  const { onSprint } = await show(readOf(sprint()));
   expect(groups()).toEqual(["One item hasn’t moved for six days", "Standing still, 1", "Moving, 1"]);
   // The item's task moved after it did.
   expect(row("Item 1").textContent).toContain("Nothing moved for 6 days");
@@ -160,7 +177,7 @@ it("shows what stands still, what moves and, on one line, what is done", async (
 });
 
 it("opens an item's tasks under it with L, and closes them with H from a task too", async () => {
-  await show({ team: TEAM, sprint: sprint() });
+  await show(readOf(sprint()));
   const title = screen.getByRole("button", { name: "Item 1" });
   await waitFor(() => expect(document.activeElement).toBe(title));
   fireEvent.keyDown(title, { key: "l" });
@@ -175,7 +192,7 @@ it("opens an item's tasks under it with L, and closes them with H from a task to
 });
 
 it("opens a task's page, and comes back to the sprint as it was with Esc", async () => {
-  const { read } = await show({ team: TEAM, sprint: sprint() });
+  const { read } = await show(readOf(sprint()));
   const title = screen.getByRole("button", { name: "Item 1" });
   await waitFor(() => expect(document.activeElement).toBe(title));
   fireEvent.keyDown(title, { key: "l" });
@@ -191,30 +208,30 @@ it("opens a task's page, and comes back to the sprint as it was with Esc", async
 });
 
 it("says blocked over standing still, for a task of the item too", async () => {
-  await show({ team: TEAM, sprint: sprint({ items: [item(1, 6, { tasks: [work(11, 6, { blocked: true })] })] }) });
+  await show(readOf(sprint({ items: [item(1, 6, { tasks: [work(11, 6, { blocked: true })] })] })));
   expect(row("Item 1").textContent).toContain("✗ Blocked");
   expect(row("Item 1").textContent).not.toContain("Nothing moved");
 });
 
 it("shows only yours when asked, and says when nothing is", async () => {
-  await show({ team: TEAM, sprint: sprint() });
+  await show(readOf(sprint()));
   fireEvent.click(screen.getByRole("radio", { name: "Mine" }));
   expect(groups()).toEqual(["Everything of yours moves", "Moving, 1"]);
   cleanup();
-  await show({ team: TEAM, sprint: sprint({ items: [item(1, 0)] }) });
+  await show(readOf(sprint({ items: [item(1, 0)] })));
   fireEvent.click(screen.getByRole("radio", { name: "Mine" }));
   fireEvent.click(screen.getByRole("button", { name: "Show everyone’s" }));
   expect(screen.getByRole("button", { name: "Item 1" })).toBeTruthy();
 });
 
 it("says when a sprint has no items, a team no sprints, and that no team is picked", async () => {
-  await show({ team: TEAM, sprint: sprint({ items: [] }) });
+  await show(readOf(sprint({ items: [] })));
   expect(screen.getByText("Sprint 51 has no items yet.")).toBeTruthy();
   cleanup();
-  await show({ team: TEAM, sprint: null });
+  await show(readOf(null));
   expect(screen.getByText(/Payments doesn't work in sprints/)).toBeTruthy();
   cleanup();
-  const { onSignIn, onSprint, push } = await show({ team: null, sprint: null }, { team: TEAM, sprint: sprint() });
+  const { onSignIn, onSprint, push } = await show({ team: null, sprints: [], sprint: null }, readOf(sprint()));
   expect(onSprint).toHaveBeenLastCalledWith({ crumb: "Sprint", status: "No team followed" });
   fireEvent.click(screen.getByRole("button", { name: /Open Settings/ }));
   // With no argument: main can't take the click's event.
@@ -225,7 +242,7 @@ it("says when a sprint has no items, a team no sprints, and that no team is pick
 });
 
 it("follows another of your teams from the header", async () => {
-  const { follow, read } = await show({ team: TEAM, sprint: sprint() }, { team: OTHER, sprint: null });
+  const { follow, read } = await show(readOf(sprint()), readOf(null, OTHER));
   fireEvent.click(screen.getByRole("button", { name: "Team: shop / Payments" }));
   const menu = await screen.findByRole("menu", { hidden: true });
   fireEvent.click(await within(menu).findByRole("menuitem", { name: /^shop \/ Checkout/, hidden: true }));
@@ -236,7 +253,7 @@ it("follows another of your teams from the header", async () => {
 });
 
 it("shows no team's sprint as another's while the new one can't be read", async () => {
-  const { follow } = await show({ team: TEAM, sprint: sprint() }, new Error("Azure DevOps answered 503."));
+  const { follow } = await show(readOf(sprint()), new Error("Azure DevOps answered 503."));
   await act(() => follow(OTHER));
   expect(await screen.findByText(/Couldn't read the sprint/)).toBeTruthy();
   expect(screen.getByRole("heading", { name: "Checkout" })).toBeTruthy();
@@ -244,7 +261,7 @@ it("shows no team's sprint as another's while the new one can't be read", async 
 });
 
 it("says in the menu which organization's teams couldn't be read, and asks again the next time", async () => {
-  const { teams, onSignIn } = await show({ team: TEAM, sprint: sprint() });
+  const { teams, onSignIn } = await show(readOf(sprint()));
   teams.mockResolvedValueOnce({ teams: [], failures: [{ organization: "club", error: "It answered 503." }] });
   const button = screen.getByRole("button", { name: "Team: shop / Payments" });
   fireEvent.click(button);
@@ -257,10 +274,7 @@ it("says in the menu which organization's teams couldn't be read, and asks again
 });
 
 it("offers a new sign-in when Azure DevOps refuses this one, and reads the sprint again after it", async () => {
-  const { onSignIn, work } = await show(
-    { refused: "Azure DevOps refused the sign-in" },
-    { team: TEAM, sprint: sprint() },
-  );
+  const { onSignIn, work } = await show({ refused: "Azure DevOps refused the sign-in" }, readOf(sprint()));
   fireEvent.click(screen.getByRole("button", { name: /Sign in again/ }));
   expect(onSignIn).toHaveBeenCalledWith();
   work({ state: "syncing" });
@@ -270,7 +284,7 @@ it("offers a new sign-in when Azure DevOps refuses this one, and reads the sprin
 });
 
 it("reads the refused sprint again after a new token for the same person", async () => {
-  const { read, work } = await show({ refused: "Azure DevOps refused the sign-in" }, { team: TEAM, sprint: sprint() });
+  const { read, work } = await show({ refused: "Azure DevOps refused the sign-in" }, readOf(sprint()));
   work({ ...SYNCED, error: "Azure DevOps refused the sign-in", signInRefused: true });
   expect(read).toHaveBeenCalledTimes(1);
   work({ ...SYNCED });
@@ -281,12 +295,9 @@ it("reads the refused sprint again after a new token for the same person", async
 
 it("keeps the sprint read before when a new read fails, and says why", async () => {
   await show(
-    { team: TEAM, sprint: sprint() },
+    readOf(sprint()),
     new Error("Error invoking remote method 'sprint:read': Error: Azure DevOps answered 503."),
-    {
-      team: TEAM,
-      sprint: sprint(),
-    },
+    readOf(sprint()),
   );
   fireEvent.keyDown(document.body, { key: "r", ctrlKey: true });
   const band = await screen.findByRole("status");
@@ -302,7 +313,7 @@ it("says why when the first read fails", async () => {
 });
 
 it("puts the focus on the first row once Try again brought it", async () => {
-  await show(new Error("Azure DevOps answered 503."), { team: TEAM, sprint: sprint() });
+  await show(new Error("Azure DevOps answered 503."), readOf(sprint()));
   const again = screen.getByRole("button", { name: /Try again/ });
   again.focus();
   fireEvent.click(again);
@@ -310,7 +321,7 @@ it("puts the focus on the first row once Try again brought it", async () => {
 });
 
 it("is as it was after another of the window's views", async () => {
-  const { work } = await show({ team: TEAM, sprint: sprint() });
+  const { work } = await show(readOf(sprint()));
   fireEvent.click(screen.getByRole("radio", { name: "Mine" }));
   fireEvent.click(screen.getByRole("button", { name: "Item 2" }));
   work({ state: "failed", error: "", signInRefused: false, offline: false, next: null });
@@ -321,7 +332,7 @@ it("is as it was after another of the window's views", async () => {
 });
 
 it("starts another team's sprint from its start, also when the teams share it", async () => {
-  const { follow } = await show({ team: TEAM, sprint: sprint() }, { team: OTHER, sprint: sprint() });
+  const { follow } = await show(readOf(sprint()), readOf(sprint(), OTHER));
   fireEvent.click(screen.getByRole("radio", { name: "Mine" }));
   await act(() => follow(OTHER));
   expect(await screen.findByRole("button", { name: "Item 1" })).toBeTruthy();
@@ -331,8 +342,62 @@ it("opens a task from the picture of who has it", async () => {
   const items = [
     item(1, 0, { tasks: [work(11, 0, { title: "Alert rule", assigned: { name: "Sam Nord", me: true } })] }),
   ];
-  await show({ team: TEAM, sprint: sprint({ items }) });
+  await show(readOf(sprint({ items })));
   fireEvent.click(screen.getByRole("button", { name: "Open Item 1 here" }));
   fireEvent.click(within(screen.getByRole("region", { name: "Doing" })).getByTitle("Sam Nord"));
   expect(screen.queryByRole("heading", { name: "Payments" })).toBeNull();
+});
+
+it("goes to the sprint before and after with [ and ], and says how a past one went", async () => {
+  const past = sprint({ ...name(50), items: [item(1, 12, finished), item(2, 12, finished), item(3, 12)] });
+  const { read, onSprint } = await show(readOf(sprint()), readOf(past), readOf(sprint()));
+  fireEvent.keyDown(document.body, { key: "[" });
+  // It is named at once; its items come when they are read, and never another sprint's under its name.
+  expect(screen.getByText("Reading Sprint 50 from Azure DevOps…")).toBeTruthy();
+  expect(onSprint).toHaveBeenLastCalledWith({ crumb: "Sprint 50", status: "Reading Sprint 50…" });
+  expect(await screen.findByText("Sprint 50 finished two of three items")).toBeTruthy();
+  expect(read).toHaveBeenLastCalledWith("s50");
+  expect(groups()).toEqual(["Sprint 50 finished two of three items", "Not finished, 1", "Done, 2"]);
+  expect(screen.queryByRole("radio")).toBeNull();
+  expect(screen.getByRole("link", { name: /Open in Azure DevOps/ }).getAttribute("href")).toMatch(
+    /taskboard\/Payments\/shop\/Sprint%2050$/,
+  );
+  // There is none before it.
+  fireEvent.keyDown(document.body, { key: "[" });
+  expect(read).toHaveBeenCalledTimes(2);
+  fireEvent.click(screen.getByRole("button", { name: "Next sprint" }));
+  expect(await screen.findByText("One item hasn’t moved for six days")).toBeTruthy();
+});
+
+it("shows what isn't ready in a coming sprint, picked from the menu", async () => {
+  const todo = { state: "New", category: "proposed" } as const;
+  const items = [
+    item(1, 1, { ...todo, missing: "tasks" }),
+    item(2, 1, { ...todo, missing: "criteria" }),
+    item(3, 1, { ...todo, missing: null }),
+    item(4, 1, { missing: "tasks" }),
+  ];
+  await show(readOf(sprint()), readOf(sprint({ ...name(52), items })));
+  fireEvent.click(screen.getByRole("button", { name: "Sprint: Sprint 51" }));
+  const menu = await screen.findByRole("menu", { hidden: true });
+  const choices = within(menu).getAllByRole("menuitem", { hidden: true });
+  expect(choices.map((c) => c.textContent)).toEqual([
+    "Sprint 5225 Jan to 5 Feb",
+    "Sprint 5111 to 22 Jan, now✓",
+    "Sprint 5028 Dec to 8 Jan",
+  ]);
+  fireEvent.click(choices[0] as HTMLElement);
+  expect(await screen.findByText("Sprint 52 has two items that aren’t ready")).toBeTruthy();
+  expect(groups().slice(1)).toEqual(["Not ready, 2", "Ready, 2"]);
+  expect(row("Item 1").textContent).toContain("No tasks yet");
+  expect(row("Item 2").textContent).toContain("No acceptance criteria");
+});
+
+it("says which sprint couldn't be read, and lets you go to another", async () => {
+  await show(readOf(sprint()), new Error("Azure DevOps answered 503."), readOf(sprint()));
+  fireEvent.keyDown(document.body, { key: "]" });
+  expect(await screen.findByText("Couldn't read Sprint 52. Azure DevOps answered 503.")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Item 1" })).toBeNull();
+  fireEvent.keyDown(document.body, { key: "[" });
+  expect(await screen.findByRole("button", { name: "Item 1" })).toBeTruthy();
 });

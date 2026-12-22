@@ -12,9 +12,10 @@ import { Reading } from "../Reading.js";
 import { WorkBand } from "../WorkBand.js";
 import { agoSince } from "../when.js";
 import { sprintStatus } from "./progress.js";
+import { SprintNav } from "./SprintNav.js";
 import { SprintView } from "./SprintView.js";
 import { TeamMenu } from "./TeamMenu.js";
-import type { SprintState } from "./useSprint.js";
+import { nameAt, type SprintState } from "./useSprint.js";
 
 const mac = navigator.userAgent.includes("Macintosh");
 
@@ -26,8 +27,24 @@ function readWhen({ read, reading, error, at }: ReadAt, now: number): string {
   return read ? `${error ? "read" : "synced"} ${agoSince(at, now)}` : "not read";
 }
 
+/** How the sprint you are at was read: not at all while only another one was. */
+export function sprintReadAt(state: SprintState): ReadAt {
+  const { read } = state;
+  return { ...state, read: nameAt(state)?.id === read?.sprint?.id ? read : null };
+}
+
+/** The sprint's board in Azure DevOps, which is the current one's without a sprint's path. */
+export function boardOf(state: SprintState, team: Team | null): string {
+  const path = nameAt(state)?.path.split("\\") ?? [];
+  return ["_sprints/taskboard", ...[team?.name ?? "", ...path].map(encodeURIComponent)].join("/");
+}
+
 /** What the breadcrumb and the status bar say while the tab shows. */
-export function sprintWords({ read, reading }: SprintState): SprintWords {
+export function sprintWords(state: SprintState): SprintWords {
+  const { read, reading } = state;
+  const at = nameAt(state);
+  if (at && at.id !== read?.sprint?.id)
+    return { crumb: at.name, status: reading ? `Reading ${at.name}…` : `Couldn't read ${at.name}` };
   if (read?.sprint) return { crumb: read.sprint.name, status: sprintStatus(read.sprint) };
   if (!read) return { crumb: "Sprint", status: reading ? "Reading the sprint…" : "Nothing read yet" };
   return { crumb: "Sprint", status: read.team ? "No sprint" : "No team followed" };
@@ -79,8 +96,12 @@ export function SprintBand(props: { state: ReadAt; now: number; onRetry: () => v
   return <WorkBand work={work} {...rest} />;
 }
 
-/** Another sprint starts from its first row. */
-const placeIn = (sprint: string, place: Place): Place => (place.sprint === sprint ? place : { ...START, sprint });
+/** Another sprint starts from its first row, and in the same team for whom you last picked. */
+function placeIn(team: string, sprint: string, place: Place): Place {
+  const at = `${team}/${sprint}`;
+  if (place.sprint === at) return place;
+  return { ...START, sprint: at, mine: place.mine && place.sprint?.startsWith(`${team}/`) === true };
+}
 
 export function SprintPage(props: {
   state: SprintState;
@@ -89,9 +110,10 @@ export function SprintPage(props: {
   onPlace: (change: (was: Place) => Place) => void;
   onOpen: (item: OpenItem) => void;
   onReadNow: () => void;
+  onGoTo: (id: string) => void;
   onSettings: () => void;
 }) {
-  const { state, now, place, onPlace, onOpen, onReadNow, onSettings } = props;
+  const { state, now, place, onPlace, onOpen, onReadNow, onGoTo, onSettings } = props;
   const { read, error } = state;
   const fix = error?.refused ? (
     <Button variant="secondary" kbd={modKey(mac, ",")} onClick={onSettings}>
@@ -119,25 +141,36 @@ export function SprintPage(props: {
         </Button>
       </EmptyState>
     );
+  const at = nameAt(state);
+  if (!at)
+    return (
+      <EmptyState scene="sessions" line={`${team.name} doesn't work in sprints, so there is no sprint to show.`} />
+    );
+  const here = sprint?.id === at.id ? sprint : null;
   return (
     <>
-      {sprint ? (
-        <SprintView
-          key={`${team.id}/${sprint.id}`}
-          sprint={sprint}
-          now={now}
-          place={placeIn(`${team.id}/${sprint.id}`, place)}
-          onPlace={(change) =>
-            onPlace((was) => {
-              const now = placeIn(`${team.id}/${sprint.id}`, was);
-              return { ...now, ...change(now) };
-            })
-          }
-          onOpen={({ id, title }) => onOpen({ organization: team.organization, id, title })}
-        />
-      ) : (
-        <EmptyState scene="sessions" line={`${team.name} doesn't work in sprints, so there is no sprint to show.`} />
-      )}
+      <SprintView
+        key={team.id}
+        nav={<SprintNav sprints={read.sprints} at={at} onGoTo={onGoTo} />}
+        sprint={here}
+        now={now}
+        place={placeIn(team.id, at.id, place)}
+        onPlace={(change) =>
+          onPlace((was) => {
+            const now = placeIn(team.id, at.id, was);
+            return { ...now, ...change(now) };
+          })
+        }
+        onOpen={({ id, title }) => onOpen({ organization: team.organization, id, title })}
+      >
+        {error ? (
+          <EmptyState scene="signed-out" line={`Couldn't read ${at.name}. ${error.text}`}>
+            {fix}
+          </EmptyState>
+        ) : (
+          <Reading what={at.name} />
+        )}
+      </SprintView>
     </>
   );
 }

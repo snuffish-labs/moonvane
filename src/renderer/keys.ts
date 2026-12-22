@@ -138,6 +138,7 @@ export function shortcutGroups(mac: boolean, session: readonly SessionKey[], key
       rows: [
         { keys: "↵", name: "Start the review, or work through the comments on your own" },
         { keys: "N", name: "Go to the next one to review" },
+        { keys: "M", name: "Merge your own that is ready, once you confirm it" },
         { keys: "L / H", name: "Open the row or folded group, or close the row, then fold its group" },
       ],
     },
@@ -241,6 +242,7 @@ export function shortcutGroups(mac: boolean, session: readonly SessionKey[], key
         { keys: "Esc", name: "Leave the work item for what it was opened from" },
         { keys: "D", name: "Show or hide a work item's details, in a narrow window" },
         { keys: "L / H", name: "Show an item's tasks under it, or close them, in Sprint" },
+        { keys: "[ / ]", name: "Go to the sprint before or after, in Sprint" },
         { keys: "/", name: "Go to the find field, in All items" },
         { keys: "V", name: "Pick the order and whether done items show, in All items" },
         {

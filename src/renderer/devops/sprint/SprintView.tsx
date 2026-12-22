@@ -11,7 +11,7 @@ import { Avatar } from "../../pulls/Avatar.js";
 import type { Place } from "../place.js";
 import { StateRing } from "../StateRing.js";
 import { TypeIcon } from "../TypeIcon.js";
-import { datesOf, daysStill, doneOf, groupsOf, headline, isYours, peopleOf } from "./progress.js";
+import { daysStill, doneOf, isYours, outlookOf, peopleOf } from "./progress.js";
 import "./sprint.css";
 
 const COLUMNS: readonly Column[] = [
@@ -118,6 +118,10 @@ function Tasks(props: { tasks: readonly SprintWork[]; onOpen: (task: SprintWork)
 }
 
 function whyOf(item: SprintItem, still: boolean, now: number): ReactNode {
+  if (item.category === "proposed" && item.missing) {
+    if (item.missing === "tasks") return "No tasks yet";
+    return item.type === "Bug" ? "No steps to reproduce it" : "No acceptance criteria";
+  }
   if (item.category !== "finished" && [item, ...item.tasks].some((w) => w.blocked && w.category !== "finished"))
     return <Blocked />;
   return still ? `Nothing moved for ${daysStill(item, now)} days` : null;
@@ -162,13 +166,12 @@ function Pace({ label, done, all }: { label: string; done: number; all: number }
   );
 }
 
-function Items(props: At & { sprint: Sprint; items: SprintItem[]; now: number }) {
-  const { sprint, items, now, place, onPlace, onOpen } = props;
-  const { mine, picked, open, doneShown } = place;
+function Items(props: At & { sprint: Sprint; items: SprintItem[]; mine: boolean; now: number }) {
+  const { sprint, items, mine, now, place, onPlace, onOpen } = props;
+  const { picked, open, doneShown } = place;
   const setPicked = (to: string) => onPlace(() => ({ picked: to }));
   const list = useRef<HTMLDivElement>(null);
-  const groups = groupsOf(items, sprint.stillBefore);
-  const { still, moving, done } = groups;
+  const { lead, note, groups, folded: done } = outlookOf(sprint, items, mine, now);
   // Show everyone's took itself away as it brought these rows.
   useEffect(() => {
     if (document.activeElement === document.body)
@@ -178,7 +181,7 @@ function Items(props: At & { sprint: Sprint; items: SprintItem[]; now: number })
   useEffect(() => {
     if (doneShown) list.current?.querySelector<HTMLElement>("[data-view-focus]")?.focus();
   }, [doneShown]);
-  const rows = [...still, ...moving, ...(doneShown ? done : [])].map((i) => String(i.id));
+  const rows = [...groups.flatMap((g) => g.items), ...(doneShown ? done : [])].map((i) => String(i.id));
   if (!doneShown && done.length > 0) rows.push(DONE);
   const shown = picked !== null && rows.includes(picked) ? picked : rows[0];
   const unfold = () => onPlace(() => ({ picked: String(done[0]?.id), doneShown: true }));
@@ -195,7 +198,7 @@ function Items(props: At & { sprint: Sprint; items: SprintItem[]; now: number })
     if (item) toggle(item.id, asked === "open");
     else unfold();
   };
-  const row = (i: SprintItem) => (
+  const row = (i: SprintItem, still: boolean) => (
     <ListRow
       key={i.id}
       icon={
@@ -219,7 +222,7 @@ function Items(props: At & { sprint: Sprint; items: SprintItem[]; now: number })
       picked={String(i.id) === shown}
       onFocus={() => setPicked(String(i.id))}
       columns={COLUMNS}
-      cells={cellsOf(i, still.includes(i), now)}
+      cells={cellsOf(i, still, now)}
       {...(i.tasks.length > 0
         ? {
             body: open.has(i.id) ? (
@@ -236,32 +239,27 @@ function Items(props: At & { sprint: Sprint; items: SprintItem[]; now: number })
         : {})}
     />
   );
-  const groupsShown = [
-    { title: "Standing still", rows: still },
-    { title: "Moving", rows: moving },
-    { title: "Done", rows: doneShown ? done : [] },
-  ].filter((g) => g.rows.length > 0);
+  const groupsShown = [...groups, { title: "Done", items: doneShown ? done : [] }].filter((g) => g.items.length > 0);
   return (
     <>
       <div className="kd-sprint-top">
         <div>
-          <h2 className="kd-work-lead">{headline(groups, mine, now)}</h2>
-          <p className="kd-work-note">
-            MoonVane goes by what moves in Azure DevOps, not by hours: an item stands still after three working days
-            without a change.
-          </p>
+          <h2 className="kd-work-lead">{lead}</h2>
+          <p className="kd-work-note">{note}</p>
         </div>
         <div>
-          {sprint.days && <Pace label="Days gone" done={sprint.days.gone} all={sprint.days.all} />}
-          <Pace {...doneOf(items)} />
+          {sprint.when === "current" && sprint.days && (
+            <Pace label="Days gone" done={sprint.days.gone} all={sprint.days.all} />
+          )}
+          {sprint.when !== "coming" && <Pace {...doneOf(sprint.when, items)} />}
         </div>
       </div>
       {/* biome-ignore lint/a11y/noStaticElementInteractions: L and H act on the row that has focus. */}
       <div ref={list} onKeyDown={onKey}>
         <GroupedList columns={COLUMNS} mark={MARK} roomy>
           {groupsShown.map((g, at) => (
-            <ListGroup key={g.title} title={g.title} count={g.rows.length} heads={at === 0 ? COLUMNS : null}>
-              {g.rows.map(row)}
+            <ListGroup key={g.title} title={g.title} count={g.items.length} heads={at === 0 ? COLUMNS : null}>
+              {g.items.map((i) => row(i, g.title === "Standing still"))}
             </ListGroup>
           ))}
           {!doneShown && done.length > 0 && (
@@ -281,17 +279,19 @@ function Items(props: At & { sprint: Sprint; items: SprintItem[]; now: number })
   );
 }
 
-export function SprintView({ sprint, now, ...at }: At & { sprint: Sprint; now: number }) {
-  const { mine } = at.place;
+/** A sprint, or what its page says without one, under the row that goes to another. */
+export function SprintView(props: At & { nav: ReactNode; sprint: Sprint | null; now: number; children: ReactNode }) {
+  const { nav, sprint, now, children, ...at } = props;
   const setMine = (to: boolean) => at.onPlace(() => ({ mine: to }));
-  const items = mine ? sprint.items.filter(isYours) : sprint.items;
-  const dates = datesOf(sprint);
+  const all = sprint?.items ?? [];
+  const choice = sprint?.when === "current" && all.length > 0;
+  const mine = choice && at.place.mine;
+  const items = mine ? all.filter(isYours) : all;
   return (
     <div className="kd-work-page kd-sprint">
       <div className="kd-sprint-head">
-        <span className="kd-sprint-name">{sprint.name}</span>
-        {dates && <span className="kd-sprint-figure">{dates}</span>}
-        {sprint.items.length > 0 && (
+        {nav}
+        {choice && (
           <RadioGroup
             className="kd-segmented"
             aria-label="Whose items"
@@ -311,15 +311,20 @@ export function SprintView({ sprint, now, ...at }: At & { sprint: Sprint; now: n
           </RadioGroup>
         )}
       </div>
-      {sprint.items.length === 0 && <EmptyState scene="sessions" line={`${sprint.name} has no items yet.`} />}
-      {sprint.items.length > 0 && items.length === 0 && (
+      {!sprint && children}
+      {sprint && all.length === 0 && (
+        <EmptyState scene="sessions" line={`${sprint.name} has no items${sprint.when === "past" ? "" : " yet"}.`} />
+      )}
+      {sprint && all.length > 0 && items.length === 0 && (
         <EmptyState scene="calm" line={`Nothing in ${sprint.name} is yours.`}>
           <Button variant="secondary" onClick={() => setMine(false)}>
             Show everyone’s
           </Button>
         </EmptyState>
       )}
-      {items.length > 0 && <Items sprint={sprint} items={items} now={now} {...at} />}
+      {sprint && items.length > 0 && (
+        <Items key={sprint.id} sprint={sprint} items={items} mine={mine} now={now} {...at} />
+      )}
     </div>
   );
 }

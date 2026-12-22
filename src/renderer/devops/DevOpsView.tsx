@@ -17,7 +17,16 @@ import type { DevOpsAt } from "./place.js";
 import { Reading } from "./Reading.js";
 import { AllItems, allWords, readOf } from "./search/AllItems.js";
 import { useSearch } from "./search/useSearch.js";
-import { type ReadAt, SprintBand, SprintHead, SprintPage, sprintWords } from "./sprint/SprintTab.js";
+import { sprintKey } from "./sprint/SprintNav.js";
+import {
+  boardOf,
+  type ReadAt,
+  SprintBand,
+  SprintHead,
+  SprintPage,
+  sprintReadAt,
+  sprintWords,
+} from "./sprint/SprintTab.js";
 import { useSprint } from "./sprint/useSprint.js";
 import { TypeIcon } from "./TypeIcon.js";
 import { WorkBand } from "./WorkBand.js";
@@ -171,10 +180,14 @@ function useReads(
     asked: at.all,
   });
   const { search } = all;
-  const board = `_sprints/taskboard/${encodeURIComponent(team?.name ?? "")}`;
   const tabs: Record<Tab, { read: ReadAt | null; words: SprintWords | null; page: string; readNow: () => void }> = {
     work: { read: null, words: null, page: "_workitems/assignedtome", readNow: onReadNow },
-    sprint: { read: sprint.state, words: sprintWords(sprint.state), page: board, readNow: sprint.readNow },
+    sprint: {
+      read: sprintReadAt(sprint.state),
+      words: sprintWords(sprint.state),
+      page: boardOf(sprint.state, team),
+      readNow: sprint.readNow,
+    },
     all: { read: readOf(search), words: allWords(search), page: "_workitems/recentlycreated", readNow: all.readNow },
   };
   return { shown, sprint, all, ...tabs[shown] };
@@ -205,7 +218,7 @@ export function DevOpsView(
   const readable = work.state !== "signed-out";
   const reads = useReads(props);
   const { shown, read, words, page, readNow } = reads;
-  const { team, signed } = reads.sprint;
+  const { state, team, signed, goTo } = reads.sprint;
   // On the window: with no row to focus, the focus is outside this view. An open item has the key for itself.
   useEffect(() => {
     if (!readable || item) return;
@@ -238,7 +251,7 @@ export function DevOpsView(
     if (shown === "work" || (document.activeElement !== view.current && document.activeElement !== document.body))
       return;
     view.current?.querySelector<HTMLElement>("[data-view-focus]")?.focus({ preventScroll: true });
-  }, [shown, reads.sprint.state, reads.all.search]);
+  }, [shown, state, reads.all.search]);
   // On the window as above; the window's own area takes the focus when the view has no row for it.
   useEffect(() => {
     if (!readable) return;
@@ -246,11 +259,12 @@ export function DevOpsView(
       const { current } = view;
       if (e.defaultPrevented || typing(e.target) || !(e.target instanceof Node) || !current) return;
       if (!current.contains(e.target) && !e.target.contains(current)) return;
+      if (shown === "sprint" && sprintKey(e, state, goTo)) return;
       stepTabs(e, TABS, tab, setTab);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [readable, tab, setTab]);
+  }, [readable, tab, setTab, shown, state, goTo]);
   const follow = (to: Team) =>
     void sprint.follow(to).catch((err: unknown) => onError(`Couldn't follow ${to.name}: ${errorText(err)}`));
   const names: Record<Tab, string> = {
@@ -320,12 +334,13 @@ export function DevOpsView(
         )}
         {shown === "sprint" && (
           <SprintPage
-            state={reads.sprint.state}
+            state={state}
             now={now}
             place={at.place}
             onPlace={(change) => onAt((was) => ({ ...was, place: change(was.place) }))}
             onOpen={(next) => onOpen([next])}
             onReadNow={readNow}
+            onGoTo={goTo}
             onSettings={() => onSignIn()}
           />
         )}
