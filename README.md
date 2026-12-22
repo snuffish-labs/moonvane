@@ -8,7 +8,7 @@ the same window, with Claude's help.
 It uses the Claude Code you already have, signed in to your subscription. MoonVane adds what a terminal can't give
 you: many sessions in view at once, one place to answer them all, and a diff to review before you accept a change.
 
-![MoonVane, one session from start to finish: a task typed on home and started, Claude reading files, a question in Needs you answered with 2, the edits and tests, then the diff in the Review tab](assets/readme/demo.webp#gh-dark-mode-only)![MoonVane, one session from start to finish: a task typed on home and started, Claude reading files, a question in Needs you answered with 2, the edits and tests, then the diff in the Review tab](assets/readme/demo-latte.webp#gh-light-mode-only)
+![MoonVane, from a task to the team's sprint: a session started beside three others, a surface where Claude draws two places for a switch and one is picked, a question and an approval from other sessions answered in Needs you, the result and its diff in the Review tab, a teammate's pull request with Claude's walkthrough and a likely bug, then the sprint board](assets/readme/demo.webp#gh-dark-mode-only)![MoonVane, from a task to the team's sprint: a session started beside three others, a surface where Claude draws two places for a switch and one is picked, a question and an approval from other sessions answered in Needs you, the result and its diff in the Review tab, a teammate's pull request with Claude's walkthrough and a likely bug, then the sprint board](assets/readme/demo-latte.webp#gh-light-mode-only)
 
 ## What it does
 
