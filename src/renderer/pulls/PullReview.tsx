@@ -411,11 +411,12 @@ export function PullReview({
   const [jumping, setJumping] = useState<PostComment | PostSettle | null>(null);
   // The review's tab (board PRD-Threads): the files, or every thread in one list.
   const { tab, setTab, show, ask: askClaude } = useTabs(root, goToFile);
-  // Below 960px (board F-Narrow-pr): the walkthrough and Ask Claude open over the diffs instead of beside them.
-  const narrow = useNarrowReview(askClaude);
+  // Below 960px or in a narrow pane (board F-Narrow-pr): the walkthrough and Ask Claude open over the diffs instead of
+  // beside them.
+  const narrow = useNarrowReview(root, askClaude);
   const asked = useAskTurns();
   const zen = useZen(key, narrow.narrow, active, () => refocus());
-  // Show in Files: below 960px, the thread comes forward in the sheet too.
+  // Show in Files: in a narrow review, the thread comes forward in the sheet too.
   const showThread = (path: string, thread?: number) => {
     narrow.setSheet(thread ?? null);
     show(path);
@@ -498,8 +499,8 @@ export function PullReview({
     onDefinition: peek.lookUp,
     onLanded: setLanded,
   });
-  // Below 960px there is no room beside the diffs, and the rail isn't shown.
-  const rail = useRail(listed, narrow.narrow);
+  // In a narrow review there is no room beside the diffs, and the rail isn't shown.
+  const rail = useRail(listed, narrow);
   const checks = useChecks(key, setDraftError);
   useEffect(() => {
     if (tab !== "files" || lens !== "files" || jumping === null) return;
@@ -742,6 +743,7 @@ export function PullReview({
       className="kd-review kd-pull-review"
       aria-label={`Review !${pull.id}`}
       data-view-focus=""
+      data-narrow={narrow.narrow || undefined}
       tabIndex={-1}
       onKeyDown={motions.keys(
         peek.keys(suggestions.keys(zen.keys((e) => commentOnSelection(e, root.current, setWriting) || onTabKey(e)))),

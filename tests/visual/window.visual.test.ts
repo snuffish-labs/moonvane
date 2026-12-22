@@ -597,6 +597,56 @@ describe("a review session", () => {
     expect(errors).toEqual([]);
   }, 30_000);
 
+  it("lays itself out for the pane it is in, not for the window", async () => {
+    const pane = (session: string) => ({ kind: "pane" as const, id: `p${session}`, tabs: [session], active: session });
+    const { page, errors } = await open({
+      sessions: [ordinary, ...(data.review ? [data.review] : [])],
+      workspaces: [
+        { id: "w1", root: { kind: "split", id: "s1", dir: "row", ratio: 0.5, a: pane("1"), b: pane("2") }, focus: "2" },
+      ],
+    });
+    const review = page.getByRole("region", { name: "Review !1482", exact: true });
+    const rail = review.getByRole("complementary", { name: "Context" });
+    const tree = review.getByRole("navigation", { name: "Changed files" });
+    // Half of a 1440px window: one column, with Finish review inside it and the files behind a button.
+    await review.getByText("0 of 2 files viewed").waitFor();
+    const box = await review.boundingBox();
+    const finish = await review.getByRole("button", { name: /^Finish review/ }).boundingBox();
+    if (!box || !finish) throw new Error("The review has no Finish review");
+    expect(finish.x + finish.width).toBeLessThanOrEqual(box.x + box.width);
+    expect(await tree.count()).toBe(0);
+    await review.getByRole("button", { name: "Files", exact: true }).last().click();
+    await tree.waitFor();
+    await page.keyboard.press("Escape");
+    // Half of a wider window: the tree fits beside the diffs, the rail doesn't.
+    await page.setViewportSize({ width: 1920, height: 900 });
+    await tree.waitFor();
+    expect(await rail.count()).toBe(0);
+    // Wider still: the rail comes too.
+    await page.setViewportSize({ width: 2560, height: 900 });
+    await rail.waitFor();
+    await page.close();
+    expect(errors).toEqual([]);
+  }, 30_000);
+
+  it("keeps its layouts at the widths the window had them", async () => {
+    const { page, errors } = await open();
+    await start(page);
+    const review = page.getByRole("region", { name: "Review !1482", exact: true });
+    const rail = review.getByRole("complementary", { name: "Context" });
+    const tree = review.getByRole("navigation", { name: "Changed files" });
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await rail.waitFor();
+    await page.setViewportSize({ width: 1279, height: 900 });
+    await rail.waitFor({ state: "detached" });
+    await page.setViewportSize({ width: 960, height: 900 });
+    await tree.waitFor();
+    await page.setViewportSize({ width: 959, height: 900 });
+    await tree.waitFor({ state: "detached" });
+    await page.close();
+    expect(errors).toEqual([]);
+  }, 30_000);
+
   it("offers no way to a session that writes, from its menus and its keys", async () => {
     const { page, errors } = await open();
     await start(page);
