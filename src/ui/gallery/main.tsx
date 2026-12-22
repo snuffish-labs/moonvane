@@ -571,6 +571,7 @@ const pullSample = (
   source: `feature/${id}`,
   target: "main",
   head: "abc123",
+  conflicts: false,
   reviewers: [
     { id: "me", name: "Sam K", vote, required: true },
     { id: "jonas", name: "Jonas B", vote: 5, required: false },
@@ -582,9 +583,15 @@ const pullSample = (
     build: "passed",
     policies: { passed: 1, required: 2 },
     list: [
-      { id: "Build", name: "Build", state: "passed", blocking: true },
-      { id: "Work item linking", name: "Work item linking", state: "passed", blocking: false },
-      { id: "Minimum number of reviewers", name: "Minimum number of reviewers", state: "failed", blocking: true },
+      { id: "Build", name: "Build", about: "build", state: "passed", blocking: true },
+      { id: "Work item linking", name: "Work item linking", about: "other", state: "passed", blocking: false },
+      {
+        id: "Minimum number of reviewers",
+        name: "Minimum number of reviewers",
+        about: "votes",
+        state: "failed",
+        blocking: true,
+      },
     ],
   },
   url: `https://dev.azure.com/contoso/Shop/_git/web-shop/pullrequest/${id}`,

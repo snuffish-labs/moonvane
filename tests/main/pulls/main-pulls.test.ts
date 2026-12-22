@@ -67,6 +67,7 @@ function samplePull(overrides: Partial<InboxPull> = {}): InboxPull {
     source: "feat/x",
     target: "main",
     head: "abc123",
+    conflicts: false,
     reviewers: [],
     checks: { build: "passed", policies: { passed: 1, required: 1 }, list: [] },
     stats: { files: 1, added: 5, removed: 2 },

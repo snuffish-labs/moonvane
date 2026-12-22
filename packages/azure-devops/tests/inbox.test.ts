@@ -21,6 +21,7 @@ const pull = (id: number, extra: Partial<Pull> = {}): Pull => ({
   source: "feature",
   target: "main",
   head: "c1",
+  conflicts: false,
   reviewers: [{ id: "me", name: "Sam", vote: 0, required: true }],
   stats: { files: 1, added: 1, removed: 0 },
   tags: [],

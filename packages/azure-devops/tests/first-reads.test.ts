@@ -22,6 +22,7 @@ const pull = (id: number, extra: Partial<GroupedPull> = {}): GroupedPull => ({
   source: "feature",
   target: "main",
   head: "c1",
+  conflicts: false,
   reviewers: [],
   stats: { files: 1, added: 1, removed: 0 },
   tags: [],

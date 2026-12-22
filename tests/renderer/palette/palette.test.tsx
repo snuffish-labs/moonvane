@@ -95,6 +95,7 @@ const pull = (id: number, title: string, group: InboxPull["group"] = "waiting"):
   source: `feature/${id}`,
   target: "main",
   head: "abc",
+  conflicts: false,
   reviewers: [],
   stats: { files: 1, added: 1, removed: 0 },
   tags: [],
@@ -491,14 +492,14 @@ describe("the palette", () => {
     expect(groups.indexOf("Pull requests")).toBe(groups.indexOf("Commands") - 1);
     const pulls = items.filter((i) => i.group === "Pull requests");
     expect(pulls.map((i) => [i.tag, i.label, i.detail])).toEqual([
-      ["!1482", "Checkout: retry failed card payments", "web-shop · Anna Lind"],
       ["!77", "Bump deps", "web-shop · Anna Lind"],
+      ["!1482", "Checkout: retry failed card payments", "web-shop · Anna Lind"],
     ]);
-    pulls[0]?.run();
+    pulls[1]?.run();
     expect(openPull).toHaveBeenCalledWith("contoso/1482");
   });
 
-  it("lists pull requests in the inbox's order, the ones that wait on you first", () => {
+  it("lists pull requests in the order to take them", () => {
     const inbox = synced([
       pull(1, "Mine", "yours"),
       pull(2, "Seen", "reviewed"),
@@ -506,7 +507,7 @@ describe("the palette", () => {
       pull(4, "Asked", "waiting"),
     ]);
     const pulls = paletteItems(context({ inbox })).filter((i) => i.group === "Pull requests");
-    expect(pulls.map((i) => i.label)).toEqual(["Asked", "Moved", "Seen", "Mine"]);
+    expect(pulls.map((i) => i.label)).toEqual(["Moved", "Asked", "Mine", "Seen"]);
   });
 
   it("finds pull requests by their id, and keeps to them after !", () => {
@@ -517,7 +518,7 @@ describe("the palette", () => {
     // Without the prefix, "set" finds Settings rows and commands too; after it, only the pull request.
     expect(findItems(items, "set").some((i) => i.group !== "Pull requests")).toBe(true);
     expect(findItems(items, "!set").map((i) => i.label)).toEqual(["Settings page"]);
-    expect(findItems(items, "!").map((i) => i.label)).toEqual(["Checkout: retry payments", "Settings page"]);
+    expect(findItems(items, "!").map((i) => i.label)).toEqual(["Settings page", "Checkout: retry payments"]);
     expect(findItems(items, "!1482").map((i) => i.label)).toEqual(["Checkout: retry payments"]);
   });
 
