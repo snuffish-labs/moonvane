@@ -2,7 +2,7 @@
 // first.
 
 import type { Card, CardAnswer } from "@moonvane/core/protocol";
-import { type MouseEvent, useEffect, useState } from "react";
+import { type MouseEvent, type ReactNode, useEffect, useState } from "react";
 import { CardView } from "./Cards.js";
 import { waitedFor } from "./waiting.js";
 
@@ -28,20 +28,14 @@ interface WaitingBandProps {
   onReview: () => void;
   /** A held compact's Hand off, for the card with this id. */
   onHandOff: (id: string) => void;
+  /** Phase done, for when no card waits: a card stops Claude, so it goes first. */
+  children: ReactNode;
 }
 
 function Waits({ cards, since, card, ...on }: WaitingBandProps & { card: Card }) {
   const time = useWaited(since);
-  const [shownAt] = useState(Date.now);
-  // The answers stand in the same place on every card, so a double-click on Allow would allow the next one too.
-  // A click from the keyboard has no detail, and can't land here: the focus went with the answered card.
-  const dropStray = (e: MouseEvent) => {
-    if (e.detail === 0 || Date.now() - shownAt >= UNREAD_MS) return;
-    e.preventDefault();
-    e.stopPropagation();
-  };
   return (
-    <div className="kd-band" onClickCapture={dropStray}>
+    <div className="kd-band">
       <CardView
         card={card}
         band={{ time, more: cards.length - 1 }}
@@ -53,12 +47,26 @@ function Waits({ cards, since, card, ...on }: WaitingBandProps & { card: Card })
   );
 }
 
+/** What just came into the band, deaf to a click meant for what stood there before. */
+function Fresh({ children }: { children: ReactNode }) {
+  const [shownAt] = useState(Date.now);
+  // The answers stand in the same place on every card, so a double-click on Allow would allow the next one too.
+  // A click from the keyboard has no detail, and can't land here: the focus went with the answered card.
+  const dropStray = (e: MouseEvent) => {
+    if (e.detail === 0 || Date.now() - shownAt >= UNREAD_MS) return;
+    e.preventDefault();
+    e.stopPropagation();
+  };
+  return <div onClickCapture={dropStray}>{children}</div>;
+}
+
 export function WaitingBand(props: WaitingBandProps) {
   const [card] = props.cards;
   return (
     // Always there, so a screen reader hears a card that comes.
     <div className="kd-band-slot" aria-live="polite">
-      {card && <Waits key={card.id} {...props} card={card} />}
+      {/* Keyed, so each card, and Phase done after the last one, starts as new. */}
+      <Fresh key={card?.id ?? ""}>{card ? <Waits {...props} card={card} /> : props.children}</Fresh>
     </div>
   );
 }

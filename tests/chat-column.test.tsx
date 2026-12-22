@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
 
 import type { SubagentInfo } from "@moonvane/core/protocol";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ChatSlotProps } from "../src/renderer/session/types.js";
 import "./setup-ui-sdk.js";
 import type { HandoffLink } from "../src/handoffs.js";
+import type { PhaseDone } from "../src/phase-checks.js";
 import { ChatColumn } from "../src/renderer/chat/ChatColumn.js";
 
 afterEach(cleanup);
@@ -37,6 +38,7 @@ function column(
       handoff: HandoffLink;
       askPhase: (question: string) => Promise<string>;
       onItsOwn: boolean;
+      watchPhases: (fn: (done: PhaseDone | null) => void) => () => void;
       watchWaits: (fn: (since: ReadonlyMap<string, number>) => void) => () => void;
     }
   > = {},
@@ -149,6 +151,39 @@ describe("ChatColumn", () => {
     fireEvent.click(screen.getByRole("button", { name: "Hand off" }));
     expect(compact.answer).toHaveBeenCalledWith("c", { compact: false });
     expect(compact.onWriteHandoff).toHaveBeenCalled();
+  });
+
+  it("shows Phase done in the band, after what waits, until a way on is picked", () => {
+    let push: (d: PhaseDone | null) => void = () => {};
+    const watchPhases = (fn: (d: PhaseDone | null) => void) => {
+      push = fn;
+      return () => {};
+    };
+    const done: PhaseDone = {
+      phase: 2,
+      name: "Payment service",
+      file: "plan.md",
+      ticked: true,
+      tests: null,
+      uncommitted: 0,
+      pull: null,
+      tokens: null,
+    };
+    const { send } = column({ cards: [], watchPhases });
+    expect(screen.queryByRole("region", { name: /is done$/ })).toBeNull();
+    act(() => push(done));
+    expect(screen.getByRole("region", { name: "Phase 2 · Payment service is done" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Keep going here" }));
+    expect(screen.queryByRole("region", { name: /is done$/ })).toBeNull();
+    act(() => push({ ...done, phase: 3, name: "Checkout UI" }));
+    fireEvent.click(screen.getByRole("button", { name: "Compact instead" }));
+    expect(send).toHaveBeenCalledWith("/compact");
+    expect(screen.queryByRole("region", { name: /is done$/ })).toBeNull();
+    cleanup();
+    column({ cards: [approval], watchPhases });
+    act(() => push(done));
+    expect(screen.getByRole("region", { name: "Approve Edit?" })).toBeTruthy();
+    expect(screen.queryByRole("region", { name: /is done$/ })).toBeNull();
   });
 
   it("says on your side of the turn that Claude waits for you, since when and what for", () => {
