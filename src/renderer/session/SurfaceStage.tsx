@@ -2,6 +2,7 @@
 
 import type { SurfaceSnapshotItem } from "@moonvane/core";
 import type { JsonObject, JsonValue, SurfaceReply } from "@moonvane/dsl";
+import { type LucideIcon, PanelRightClose, Pin } from "lucide-react";
 import {
   type CSSProperties,
   type KeyboardEvent,
@@ -51,7 +52,7 @@ export type SurfaceStageProps = SurfaceCallbacks & {
 };
 
 function formatAsker(item: SurfaceSnapshotItem): string {
-  return item.asker.kind === "subagent" ? `Subagent · ${item.asker.label ?? item.asker.id ?? "worker"}` : "Main";
+  return item.asker.kind === "subagent" ? `Subagent ${item.asker.label ?? item.asker.id ?? "worker"}` : "Main session";
 }
 
 function StageSwitcher({
@@ -106,6 +107,16 @@ function surfaceActivityLabel(pendingAction: string | undefined, patching: boole
   return null;
 }
 
+/** One of the stage's own buttons. In a narrow header only its icon shows, so its name is its label and tooltip too. */
+function StageTool({ label, Icon, onClick }: { label: string; Icon: LucideIcon; onClick: () => void }) {
+  return (
+    <Button variant="secondary" aria-label={label} title={label} onClick={onClick}>
+      <Icon className="kd-surf-icon" aria-hidden="true" />
+      <span className="kd-surf-tool-label">{label}</span>
+    </Button>
+  );
+}
+
 function ActiveStageSurface({
   active,
   drafts,
@@ -138,30 +149,6 @@ function ActiveStageSurface({
   const activity = surfaceActivityLabel(pendingAction, patching);
   return (
     <>
-      <div className="kd-stage-meta">
-        <span className="kd-stage-meta-info">
-          <span>
-            {formatAsker(active)}
-            {active.summary.confidence ? ` · ${active.summary.confidence} confidence` : ""}
-            {active.rev > 1 ? ` · rev ${active.rev}` : ""}
-          </span>
-          {activity && (
-            <span role="status">
-              <StatusPill state="working" label={activity} />
-            </span>
-          )}
-        </span>
-        <span className="kd-stage-meta-actions">
-          <Button variant="quiet" onClick={onTogglePin}>
-            {pinned ? "Unpin" : "Pin"}
-          </Button>
-          {onClose && (
-            <Button variant="quiet" onClick={onClose}>
-              Hide stage
-            </Button>
-          )}
-        </span>
-      </div>
       <SurfaceRenderer
         key={active.id}
         surface={active.surface}
@@ -174,6 +161,23 @@ function ActiveStageSurface({
         onReply={(reply, dslText) => onReply(active.id, reply, dslText)}
         onAction={(name, payload, ui) => onAction(active.id, name, payload, ui)}
         onHostAction={onHostAction}
+        meta={
+          <>
+            {formatAsker(active)}
+            {active.rev > 1 ? `, revision ${active.rev}` : ""}
+            {activity && (
+              <span role="status">
+                <StatusPill state="working" label={activity} />
+              </span>
+            )}
+          </>
+        }
+        tools={
+          <>
+            <StageTool label={pinned ? "Unpin" : "Pin"} Icon={Pin} onClick={onTogglePin} />
+            {onClose && <StageTool label="Hide stage" Icon={PanelRightClose} onClick={onClose} />}
+          </>
+        }
       />
       <div key={`reuse ${active.id}`} className="kd-stage-reuse">
         {onReopen && (
@@ -227,7 +231,7 @@ function PinnedSurfaceDock({
       <div className="kd-stage-dock-header">
         <span className="kd-stage-meta-info">
           <span className="kd-stage-dock-label">Pinned · {activePinned.summary.title || activePinned.id}</span>
-          {activePinned.rev > 1 && <span className="kd-stage-dock-rev">rev {activePinned.rev}</span>}
+          {activePinned.rev > 1 && <span className="kd-stage-dock-rev">revision {activePinned.rev}</span>}
           {activity && (
             <span role="status">
               <StatusPill state="working" label={activity} />

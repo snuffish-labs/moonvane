@@ -237,6 +237,7 @@
   --radius-0: 0;
   --radius-1: 4px;
   --radius-2: 6px;
+  --radius-3: 10px; /* a tile in a surface */
   --radius-full: 999px;
   --rule: 1px;
   --focus-width: 2px;

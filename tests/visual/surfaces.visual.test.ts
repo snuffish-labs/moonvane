@@ -58,16 +58,27 @@ describe("v1.1 DSL surfaces (interactive visual and axe)", () => {
     await surf.screenshot({ path: resolve(shots, `surface-links-${mode}.png`) });
   });
 
-  it.each(["mocha", "latte"] as const)("draws every icon in rows and buttons at its size in %s", async (mode) => {
-    const { locator: surf, selector } = surfaceIn(mode, "Folder layout");
-    await surf.scrollIntoViewIfNeeded();
-    const widths = (icons: Locator) =>
-      icons.evaluateAll((all) => all.map((icon) => icon.getBoundingClientRect().width));
-    expect(await widths(surf.locator(".kd-surf-row svg"))).toEqual(Array(8).fill(16));
-    expect(await widths(surf.locator(".kd-button svg"))).toEqual([14, 14]);
-    await expectNoSeriousAxe(selector);
-    await surf.screenshot({ path: resolve(shots, `surface-layout-${mode}.png`) });
-  });
+  it.each(["mocha", "latte"] as const)(
+    "draws icons at their size and keeps rows inside their list in %s",
+    async (mode) => {
+      const { locator: surf, selector } = surfaceIn(mode, "Folder layout");
+      await surf.scrollIntoViewIfNeeded();
+      const widths = (icons: Locator) =>
+        icons.evaluateAll((all) => all.map((icon) => icon.getBoundingClientRect().width));
+      expect(await widths(surf.locator(".kd-surf-row svg"))).toEqual(Array(8).fill(16));
+      expect(await widths(surf.locator(".kd-surf-btn-wrap svg"))).toEqual([14, 14]);
+      const spill = await surf
+        .locator(".kd-surf-row")
+        .evaluateAll((rows) =>
+          rows.map(
+            (row) => row.getBoundingClientRect().right - (row.parentElement?.getBoundingClientRect().right ?? 0),
+          ),
+        );
+      expect(Math.max(...spill)).toBeLessThanOrEqual(0);
+      await expectNoSeriousAxe(selector);
+      await surf.screenshot({ path: resolve(shots, `surface-layout-${mode}.png`) });
+    },
+  );
 
   it.each(["mocha", "latte"] as const)("fits each diagram label inside its node in %s", async (mode) => {
     const { locator: surf, selector } = surfaceIn(mode, "Release flow");
@@ -304,5 +315,73 @@ describe("v1.1 DSL surfaces (interactive visual and axe)", () => {
       await session.evaluate((el: HTMLElement, style) => el.setAttribute("style", style ?? ""), before);
     },
     30_000,
+  );
+
+  it.each(["mocha", "latte"] as const)(
+    "keeps the stage's last buttons off its foot, and its header's buttons named in %s",
+    async (mode) => {
+      const session = page.locator(`[data-theme="${mode}"] .kd-session-view`);
+      const stage = session.locator(".kd-session-stage-pane");
+      const dock = session.getByRole("region", { name: "Pinned surface" });
+      const before = await session.getAttribute("style");
+      const roomUnderStage = () =>
+        stage.evaluate((pane: HTMLElement) => {
+          pane.scrollTop = pane.scrollHeight;
+          const last = pane.querySelector(".kd-stage")?.getBoundingClientRect().bottom ?? Number.NaN;
+          const spill = Math.max(...[...pane.querySelectorAll("button")].map((b) => b.getBoundingClientRect().bottom));
+          return pane.getBoundingClientRect().bottom - Math.max(last, spill);
+        });
+      await dock.getByRole("button", { name: "Collapse" }).click();
+      // Too low for the surface, so the stage scrolls.
+      await session.evaluate((el: HTMLElement) => {
+        Object.assign(el.style, { position: "fixed", inset: "0 auto auto 0", zIndex: "1", width: "1000px" });
+        el.style.height = "320px";
+      });
+      expect(await roomUnderStage()).toBeGreaterThanOrEqual(12);
+      await dock.getByRole("button", { name: "Unpin" }).click();
+      expect(await roomUnderStage()).toBeGreaterThanOrEqual(12);
+
+      const pin = stage.getByRole("button", { name: "Pin", exact: true });
+      expect(await pin.innerText()).toBe("");
+      await session.evaluate((el: HTMLElement) => {
+        el.style.width = "1440px";
+        el.style.setProperty("--kd-stage-width", "70%");
+      });
+      expect(await pin.innerText()).toBe("Pin");
+      await session.evaluate((el: HTMLElement, style) => el.setAttribute("style", style ?? ""), before);
+    },
+    30_000,
+  );
+
+  it.each(["mocha", "latte"] as const)("keeps the token list inside a narrow surface in %s", async (mode) => {
+    const { locator: surf } = surfaceIn(mode, "Sidebar Header");
+    const tokens = surf.getByRole("button", { name: "Tokens" });
+    await surf.evaluate((el: HTMLElement) => el.style.setProperty("width", "276px"));
+    await tokens.click();
+    const [outer, list] = await Promise.all([
+      surf.boundingBox(),
+      surf.getByRole("region", { name: "Design tokens" }).boundingBox(),
+    ]);
+    expect(list?.x).toBeGreaterThanOrEqual(outer?.x ?? Number.NaN);
+    expect((list?.x ?? 0) + (list?.width ?? 0)).toBeLessThanOrEqual((outer?.x ?? 0) + (outer?.width ?? 0));
+    await tokens.click();
+    await surf.evaluate((el: HTMLElement) => el.style.removeProperty("width"));
+  });
+
+  it.each(["mocha", "latte"] as const)(
+    "never draws a tile in a tile, but keeps a mockup's edges in %s",
+    async (mode) => {
+      const looks = (part: Locator) =>
+        part.first().evaluate((el) => {
+          const { backgroundColor, borderTopColor, borderTopWidth } = getComputedStyle(el);
+          const clear = "rgba(0, 0, 0, 0)";
+          return { ground: backgroundColor !== clear, edge: borderTopWidth !== "0px" && borderTopColor !== clear };
+        });
+      const { locator: layout } = surfaceIn(mode, "Folder layout");
+      expect(await looks(layout.locator(".kd-surf-card"))).toEqual({ ground: true, edge: false });
+      expect(await looks(layout.locator(".kd-surf-card .kd-surf-list"))).toEqual({ ground: false, edge: false });
+      const { locator: mockup } = surfaceIn(mode, "Usage card revision");
+      expect(await looks(mockup.locator(".kd-surf-frame .kd-surf-card"))).toEqual({ ground: true, edge: true });
+    },
   );
 });

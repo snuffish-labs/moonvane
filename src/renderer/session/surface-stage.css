@@ -60,15 +60,27 @@
   flex-direction: column;
   background: var(--surface);
   overflow-y: auto;
-  padding: var(--space-3);
+  /* A share of the session's width, so a narrow stage keeps its room for content. */
+  padding: var(--space-4) clamp(var(--space-3), 2%, var(--space-6));
   gap: var(--space-3);
 }
 
+/* As tall as what it holds: shrunk to the pane, the surface would spill over the pane's bottom padding. */
 .kd-stage {
   display: flex;
+  flex: none;
   flex-direction: column;
   gap: var(--space-3);
-  min-height: 0;
+}
+/* The stage is the surface's ground, so the surface itself has no edge there. */
+.kd-stage .kd-surf {
+  padding: 0;
+  border: none;
+  border-radius: 0;
+}
+.kd-stage-primary .kd-surf-title {
+  font-size: var(--text-2xl);
+  line-height: var(--leading-2xl);
 }
 
 .kd-stage-strip {
@@ -104,16 +116,6 @@
   color: var(--working);
 }
 
-.kd-stage-meta {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2);
-  font-size: var(--text-xs);
-  color: var(--fg-2);
-}
-
 .kd-stage-meta-info {
   display: inline-flex;
   align-items: center;
@@ -131,6 +133,8 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-1);
+  /* Lines the first icon up with the tiles; the button's own padding stands outside them. */
+  margin-inline-start: calc(-1 * var(--space-3));
 }
 
 .kd-stage-dock {
@@ -176,6 +180,7 @@
 /* Split with the expanded dock, the stage fills its pane and each side scrolls on its own, at its share of it. */
 .kd-stage[data-split] {
   flex: 1 1 0;
+  min-height: 0;
 }
 .kd-stage[data-split] > .kd-stage-primary {
   flex: var(--kd-split) 1 0;
@@ -336,7 +341,7 @@
     display: none;
   }
   .kd-stage[data-split] {
-    flex: 0 1 auto;
+    flex: none;
   }
   .kd-stage[data-split] > .kd-stage-primary,
   .kd-stage[data-split] .kd-stage-dock-body {

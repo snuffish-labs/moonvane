@@ -561,7 +561,7 @@ describe("SurfaceStage, InlineSurfaceList, and the session view", () => {
     });
     rerender(<SurfaceStage store={store} onReply={() => undefined} onAction={() => undefined} />);
     expect(screen.getByText("Only failures shown")).toBeTruthy();
-    expect(screen.getByText(/rev 2/)).toBeTruthy();
+    expect(screen.getByText(/Main session, revision 2/)).toBeTruthy();
   });
 
   it("shows a patch's new nodes under the ids main gave them, while another surface streams", async () => {

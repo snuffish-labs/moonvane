@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { Button } from "./Button.js";
 
 /** What a button says once it has tried: that it worked, or why it didn't. */
@@ -17,6 +17,7 @@ export async function copyText(text: string, done: string, what: string): Promis
 /** A button that does something, once at a time, and says beside itself whether it worked. `run` never rejects, and gives null for nothing to say. */
 export function ReportButton(props: {
   label: string;
+  icon?: ReactNode;
   variant: "quiet" | "secondary";
   run: () => Promise<Report | null>;
 }) {
@@ -30,6 +31,7 @@ export function ReportButton(props: {
   return (
     <>
       <Button variant={props.variant} disabled={running} onClick={() => void run()}>
+        {props.icon}
         {props.label}
       </Button>
       {report && (

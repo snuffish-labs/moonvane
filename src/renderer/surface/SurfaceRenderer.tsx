@@ -13,7 +13,7 @@ import {
   sourcesOf,
   validateSurface,
 } from "@moonvane/dsl";
-import { type KeyboardEvent, useCallback, useDeferredValue, useEffect, useMemo, useState } from "react";
+import { type KeyboardEvent, type ReactNode, useCallback, useDeferredValue, useEffect, useMemo, useState } from "react";
 import { Button } from "../../ui/components/Button.js";
 import { onSurfaceCommand, type SurfaceCommand } from "../session/surface-commands.js";
 import { type HostActionVerb, NodeView, type RenderCtx } from "./primitives.js";
@@ -58,6 +58,10 @@ export type SurfaceRendererProps = {
   readOnly?: boolean;
   /** Where the host keeps open surfaces' drafts by id, so this one's is there when it is shown again. */
   drafts?: Map<string, KeptDraft>;
+  /** What the stage says under the title: who asked, the revision and what runs. */
+  meta?: ReactNode;
+  /** The stage's own buttons, last in the header. */
+  tools?: ReactNode;
 };
 
 type ResolvedSurface = {
@@ -175,7 +179,7 @@ function PreviousReplySummary({
   if (comments.length + pins.length + edits.length + carried.length === 0 && !reply.note) return null;
   return (
     <section className="kd-surf-carry" aria-label={`Your reply to ${reply.surfaceId}`}>
-      <span className="kd-surf-carry-head">Your reply to {reply.surfaceId}</span>
+      <span className="kd-surf-carry-head">You asked last time</span>
       <ul className="kd-surf-carry-list">
         {comments.map((c) => (
           <li key={`comment:${c.target}`}>
@@ -391,6 +395,8 @@ export function SurfaceRenderer({
   onHostAction,
   readOnly = false,
   drafts,
+  meta,
+  tools,
 }: SurfaceRendererProps) {
   const deferredDsl = useDeferredValue(dsl);
   const effectiveDsl = streaming ? deferredDsl : dsl;
@@ -556,6 +562,8 @@ export function SurfaceRenderer({
         hasPrevious={previousSurface !== null}
         streaming={streaming && resolved.incomplete}
         readOnly={readOnly}
+        meta={meta}
+        tools={tools}
       />
       <RevisionBanner
         viewingPrevious={viewingPrevious}
