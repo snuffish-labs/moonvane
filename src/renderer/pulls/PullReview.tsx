@@ -568,7 +568,7 @@ export function PullReview({
     pushes,
     push: pushesKey,
     readAgain: () => setReads((n) => n + 1),
-    writing: writing !== null || replyTo !== null,
+    boxes: [writing, replyTo],
     show: openPushes,
     onError: setRangeError,
   });
