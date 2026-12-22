@@ -102,8 +102,10 @@ as *change 3 of 9*. At the last one they stop, unless **Wrap at the ends** is on
    applies with **Apply changes** and commits. Teammates' threads show under their lines too, with their suggested
    changes drawn the same way.
 7. Press ⌘L to ask Claude about the pull request. The conversation stands beside the diffs, or in a sheet under them
-   while the rail is hidden, and is still there when you come back to the review. Select code first to ask about those
-   lines. Click a `file:line` in an answer to go to that line. A comment Claude suggests shows as a draft at its line, with the
+   while the rail is hidden, and is still there when you come back to the review. To ask about some lines,
+   select them (or pick them with ⇧↓ from a line's **+**) and press ⌘L: a box opens under the last one. Its answer can
+   become your comment on those lines with **Turn into comment** (C); **Ask more** (⌘L) goes on, and Esc closes the box.
+   Press ⌘L on the same lines to see it again. Click a `file:line` in an answer to go to that line. A comment Claude suggests shows as a draft at its line, with the
    same keys as in step 5.
 
 The header shows how far through you are: how many files you have viewed and, when Claude split the pull request into

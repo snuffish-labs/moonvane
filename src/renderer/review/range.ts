@@ -90,7 +90,7 @@ function useKeyRange(article: RefObject<HTMLElement | null>) {
  */
 export function usePickRange(
   article: RefObject<HTMLElement | null>,
-  comments: { writing: Spot | null; onWrite: (spot: Spot) => void } | undefined,
+  comments: { writing: Spot | null; asked?: Spot | null; onWrite: (spot: Spot) => void } | undefined,
 ) {
   const write = comments?.onWrite;
   const [drag, setDrag] = useState<{ from: Spot; to: Spot } | null>(null);
@@ -113,10 +113,11 @@ export function usePickRange(
     };
   }, [article, drag, write]);
   const keys = useKeyRange(article);
-  const range = drag ? between(drag.from, drag.to) : (keys.range ?? comments?.writing ?? null);
+  const settled = keys.range ?? comments?.writing ?? comments?.asked ?? null;
+  const range = drag ? between(drag.from, drag.to) : settled;
   return {
-    /** The range picked with the keys, or the one being written on; a drag's shows once it is let go. */
-    settled: keys.range ?? comments?.writing ?? null,
+    /** The range picked with the keys, or the one being written on or asked about; a drag's shows once it is let go. */
+    settled,
     /** What the + of `spot` comments on: the range picked with the keys from the end the focus is on, else its line. */
     of: (spot: Spot): Spot => (keys.range && keys.to && same(keys.to, spot) ? keys.range : spot),
     onKeyDown: write && keys.onKeyDown,

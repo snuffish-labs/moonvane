@@ -2,7 +2,7 @@
 import { EventEmitter } from "node:events";
 import type { Inbox, InboxPull } from "@moonvane/azure-devops/protocol";
 import { connectTab, type FileDiff, SessionHub } from "@moonvane/core";
-import { SUGGEST_COMMENT_TOOL } from "@moonvane/core/protocol";
+import { SUGGEST_COMMENT_TOOL, TURN_FLAG } from "@moonvane/core/protocol";
 import type { UIMessage } from "@tanstack/ai";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { type ComponentProps, useState } from "react";
@@ -285,6 +285,217 @@ describe("a review session's view", () => {
   });
 });
 
+/** Selects the first two lines of a file's diff. */
+function selectTwo(diffs: HTMLElement) {
+  const [first, second] = diffs.querySelectorAll(".kd-diff-code");
+  const lines = document.createRange();
+  lines.setStart(first as Node, 0);
+  lines.setEndAfter(second?.lastChild as Node);
+  window.getSelection()?.removeAllRanges();
+  window.getSelection()?.addRange(lines);
+}
+
+describe("Ask Claude about picked lines", () => {
+  const ABOUT = 'About `package.json`, lines 1–2, which read:\n\n```\n{\n  "name": "shop"\n```\n\n';
+  const under = () => screen.getByRole("region", { name: "Ask Claude about lines 1–2" });
+  const box = () => within(under()).getByRole<HTMLInputElement>("textbox");
+  const file = () => screen.getByRole("article", { name: "package.json" });
+  const press = (key: string, over = {}) =>
+    act(() => void fireEvent.keyDown(document.activeElement as Element, { key, ...over }));
+  const askLines = () => {
+    selectTwo(file());
+    fireEvent.keyDown(screen.getByRole("region", { name: "Review !1" }), { key: "l", metaKey: true });
+  };
+  const ask = (question: string) => {
+    fireEvent.change(box(), { target: { value: question } });
+    press("Enter");
+  };
+  const open = async (over: Partial<Props>) => {
+    render(<Box {...base(1)} {...over} />);
+    await within(await review(1)).findByRole("article", { name: "package.json" });
+  };
+  /** Asks and is answered, with the file Claude read. */
+  const answered = async () => {
+    const session = running();
+    await open({ claude: session.claude });
+    askLines();
+    ask("Why this name?");
+    session.starts();
+    session.say(
+      { type: "TOOL_CALL_START", toolCallId: "c", toolCallName: "Read" },
+      { type: "TOOL_CALL_END", toolCallId: "c", input: { file_path: "/tmp/clone/package.json", offset: 2 } },
+      { type: "TOOL_CALL_RESULT", toolCallId: "c", messageId: "r1", content: "…" },
+    );
+    session.writes("The name is taken.");
+    session.ends();
+    return session;
+  };
+
+  it("opens a box under the last line with ⌘L, and sends the file, the lines and what they read", async () => {
+    const { agent } = await answered();
+    expect(agent.send.mock.calls.map(([text]) => text)).toEqual([`${ABOUT}Why this name?`]);
+    const row = under().closest(".kd-review-span")?.previousElementSibling;
+    expect(row?.textContent).toContain("shop");
+    const shown = within(under());
+    expect(shown.getByText("Why this name?")).toBeTruthy();
+    expect(shown.getByText("The name is taken.")).toBeTruthy();
+    expect(shown.getByRole("button", { name: "Open package.json line 2 in Files" }).textContent).toBe("package.json:2");
+    // The session's conversation holds it too, with the lines as a way back and without their code.
+    const chat = within(screen.getByRole("region", { name: "Ask Claude" }));
+    expect(chat.getByText("package.json:1–2")).toBeTruthy();
+    expect(chat.getByText("Why this name?")).toBeTruthy();
+  });
+
+  it("turns the answer into a draft on those lines with C", async () => {
+    await answered();
+    press("c");
+    expect(screen.queryByRole("region", { name: "Ask Claude about lines 1–2" })).toBeNull();
+    expect(within(file()).getByText("You · draft lines 1–2")).toBeTruthy();
+    expect(within(file()).getByText("The name is taken.")).toBeTruthy();
+  });
+
+  it("asks more with ⌘L, where C is a letter, and closes with Esc, keeping its turns", async () => {
+    const { agent } = await answered();
+    press("l", { metaKey: true });
+    expect(document.activeElement).toBe(box());
+    press("c");
+    expect(within(file()).queryByText(/^You · draft/)).toBeNull();
+    ask("Since when?");
+    expect(agent.send.mock.calls.at(-1)?.[0]).toBe(`${ABOUT}Since when?`);
+    press("Escape");
+    expect(screen.queryByRole("region", { name: "Ask Claude about lines 1–2" })).toBeNull();
+    // The review is still open, and the same lines bring the turns back.
+    expect(document.activeElement).toBe(screen.getByRole("region", { name: "Review !1" }));
+    askLines();
+    expect(within(under()).getByText("Why this name?")).toBeTruthy();
+    expect(document.activeElement).toBe(box());
+  });
+
+  it("leaves ]c to the motions, and takes a C of its own after it", async () => {
+    await answered();
+    press("]");
+    press("c");
+    expect(within(file()).queryByText(/^You · draft/)).toBeNull();
+    under().focus();
+    press("c");
+    expect(within(file()).getByText("You · draft lines 1–2")).toBeTruthy();
+  });
+
+  it("answers only for its own lines when Send now puts another question in the same turn", async () => {
+    const { claude, starts, writes, ends } = running();
+    await open({ claude });
+    askLines();
+    ask("Why this name?");
+    starts();
+    const chat = within(screen.getByRole("region", { name: "Ask Claude" }));
+    fireEvent.change(chat.getByRole("textbox"), { target: { value: "Is there a test?" } });
+    fireEvent.keyDown(chat.getByRole("textbox"), { key: "Enter" });
+    act(() => fireEvent.click(chat.getByRole("button", { name: "Send now" })));
+    writes("No test yet.");
+    ends();
+    expect(chat.getByText("No test yet.")).toBeTruthy();
+    expect(within(under()).getByText("Why this name?")).toBeTruthy();
+    expect(within(under()).queryByText("Is there a test?")).toBeNull();
+    expect(within(under()).queryByText("No test yet.")).toBeNull();
+    expect(within(under()).queryByRole("button", { name: /^Turn into comment/ })).toBeNull();
+  });
+
+  it("asks about the whole pull request with ⌘L from outside the box, which stays", async () => {
+    const { claude } = running();
+    await open({ claude });
+    askLines();
+    screen.getByRole("region", { name: "Review !1" }).focus();
+    press("l", { metaKey: true });
+    expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "Ask Claude about this PR" }));
+    expect(under()).toBeTruthy();
+  });
+
+  it("keeps the focus in the box when the rail hides, and gives it to the review when V folds the file", async () => {
+    await answered();
+    press("\\", { metaKey: true });
+    expect(document.activeElement).toBe(under());
+    expect(screen.queryByRole("region", { name: "Ask Claude about this PR" })).toBeNull();
+    press("v");
+    expect(screen.queryByRole("region", { name: "Ask Claude about lines 1–2" })).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole("region", { name: "Review !1" }));
+    // Viewed files are kept between reviews, so the next test would find this one folded.
+    fireEvent.click(within(file()).getByRole("checkbox", { name: "Viewed package.json" }));
+    expect(under()).toBeTruthy();
+  });
+
+  it("shows what was said without a question to write while Claude isn't running", async () => {
+    const { kept } = await answered();
+    cleanup();
+    await open({ claude: running(kept()).claude, stopped: "Claude Code closed" });
+    askLines();
+    expect(within(under()).getByText("The name is taken.")).toBeTruthy();
+    expect(within(under()).queryByRole("textbox")).toBeNull();
+    expect(document.activeElement).toBe(under());
+  });
+
+  it("closes when a push changes what the lines read", async () => {
+    const { claude } = running();
+    const view = render(<Box {...base(1)} claude={claude} />);
+    await within(await review(1)).findByRole("article", { name: "package.json" });
+    askLines();
+    expect(under()).toBeTruthy();
+    const [hunk] = changed.hunks;
+    const lines = (hunk?.lines ?? []).map((l) => ({ ...l, text: `${l.text} ` }));
+    const pushed: FileDiff = { ...changed, blob: "b2", hunks: hunk ? [{ ...hunk, lines }] : [] };
+    const moved = { ...pull(1), head: "f".repeat(40) };
+    view.rerender(<Box {...base(1)} claude={claude} inbox={synced([moved, pull(2)])} diff={async () => [pushed]} />);
+    await waitFor(() => expect(screen.queryByRole("region", { name: "Ask Claude about lines 1–2" })).toBeNull());
+    await within(await review(1)).findByRole("article", { name: "package.json" });
+    expect(screen.queryByRole("region", { name: "Ask Claude about lines 1–2" })).toBeNull();
+  });
+
+  it("reads the unchanged lines a selection crosses, so the question carries them too", async () => {
+    const { claude, agent } = running();
+    const text = Array.from({ length: 9 }, (_, i) => `line ${i + 1}`);
+    const hunk = (at: number) => ({
+      oldStart: at - 1,
+      oldLines: 0,
+      newStart: at,
+      newLines: 1,
+      section: "",
+      lines: [{ kind: "add" as const, new: at, text: `line ${at}` }],
+    });
+    const apart: FileDiff = { ...changed, blob: "b9", added: 2, hunks: [hunk(1), hunk(9)] };
+    await open({ claude, diff: async () => [apart], lines: async () => text });
+    askLines();
+    const nine = await screen.findByRole("region", { name: "Ask Claude about lines 1–9" });
+    await within(file()).findByText("line 5");
+    fireEvent.change(within(nine).getByRole("textbox"), { target: { value: "Why?" } });
+    fireEvent.keyDown(within(nine).getByRole("textbox"), { key: "Enter" });
+    const read = `About \`package.json\`, lines 1–9, which read:\n\n\`\`\`\n${text.join("\n")}\n\`\`\`\n\nWhy?`;
+    expect(agent.send.mock.calls[0]?.[0]).toBe(read);
+  });
+
+  it("offers no comment from an answer that broke off", async () => {
+    const info = { startedAt: 1, endedAt: 2, end: "error" };
+    const { claude } = running([
+      { id: "u", role: "user", parts: [{ type: "text", content: `${ABOUT}Why?` }], metadata: { [TURN_FLAG]: info } },
+      { id: "a", role: "assistant", parts: [{ type: "text", content: "The name is" }] },
+    ]);
+    await open({ claude });
+    askLines();
+    expect(within(under()).getByText("The name is")).toBeTruthy();
+    expect(within(under()).queryByRole("button", { name: /^Turn into comment/ })).toBeNull();
+  });
+
+  it("offers no comment from an answer that isn't done", async () => {
+    const { claude, starts, writes } = running();
+    await open({ claude });
+    askLines();
+    ask("Why this name?");
+    starts();
+    writes("The name");
+    expect(within(under()).queryByRole("button", { name: /^Turn into comment/ })).toBeNull();
+    press("c");
+    expect(within(file()).queryByText(/^You · draft/)).toBeNull();
+  });
+});
+
 describe("Ask Claude in a review session", () => {
   const box = () => screen.getByRole<HTMLInputElement>("textbox", { name: "Ask Claude about this PR" });
   const chat = () => within(screen.getByRole("region", { name: "Ask Claude" }));
@@ -399,13 +610,8 @@ describe("Ask Claude in a review session", () => {
     const diffs = screen.getByRole("article", { name: "package.json" });
     // Colouring redraws a line, which drops a selection in it, so each press selects anew.
     const select = () => {
-      const [first, second] = diffs.querySelectorAll(".kd-diff-code");
-      const lines = document.createRange();
-      lines.setStart(first as Node, 0);
-      lines.setEndAfter(second?.lastChild as Node);
-      window.getSelection()?.removeAllRanges();
-      window.getSelection()?.addRange(lines);
-      fireEvent.keyDown(screen.getByRole("region", { name: "Review !1" }), { key: "l", metaKey: true });
+      selectTwo(diffs);
+      fireEvent.pointerDown(box());
     };
     select();
     expect(chat().getByText("package.json:1–2")).toBeTruthy();

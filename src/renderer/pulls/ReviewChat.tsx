@@ -56,19 +56,19 @@ export function useAskPlaces(props: {
   claude: SessionClient | undefined;
   rail: ReturnType<typeof useRail>;
   narrow: ReturnType<typeof useNarrowReview>;
-  /** The lines selected in the diffs as it opens. */
-  onAbout: (lines: Spot) => void;
+  /** Lines are picked in the diffs as it opens: a session is asked about them in a box under them. */
+  onLines: (lines: Spot) => void;
   /** Shows the files with what stands beside them, out of zen mode and Chapters. */
   showFiles: () => void;
   /** Shows the walkthrough, whose foot holds the one-shot box. */
   showTree: () => void;
 }) {
-  const { root, claude, rail, narrow, onAbout, showFiles, showTree } = props;
+  const { root, claude, rail, narrow, onLines, showFiles, showTree } = props;
   // Without a file in view the rail shows nothing, so the conversation needs its sheet there too.
   const railShown = rail.file !== undefined;
   const open = () => {
     const lines = selectedLines(root.current);
-    if (lines) onAbout(lines);
+    if (lines && claude) return onLines(lines);
     if (!claude) showTree();
     showFiles();
     narrow.ask(railShown);
@@ -116,9 +116,9 @@ export const changedOnly =
     go({ path, line });
   };
 
-const textOf = (m: UIMessage) => m.parts.flatMap((p) => (p.type === "text" ? [p.content] : [])).join("\n");
+export const textOf = (m: UIMessage) => m.parts.flatMap((p) => (p.type === "text" ? [p.content] : [])).join("\n");
 
-const nameOf = (path: string) => path.slice(path.lastIndexOf("/") + 1);
+export const nameOf = (path: string) => path.slice(path.lastIndexOf("/") + 1);
 
 /** The comments Claude suggested in these messages, each once; a call the tool refused, or hasn't answered, is none. */
 function commentsIn(messages: readonly UIMessage[]): AskedComment[] {
@@ -184,18 +184,18 @@ function News({ title, said }: NonNullable<ReturnType<typeof newsOf>>) {
 }
 
 /** What stands as a message of yours: a question, or news of the pull request. */
-function Asked({ message }: { message: UIMessage }) {
+function Asked({ message, here }: { message: UIMessage; here: boolean }) {
   const news = newsOf(textOf(message));
-  return news ? <News {...news} /> : <Question message={message} />;
+  return news ? <News {...news} /> : <Question message={message} here={here} />;
 }
 
 /** One question, with the lines it is about as a link back to them; the diffs' old lines have no place to go to. */
-function Question({ message }: { message: UIMessage }) {
+function Question({ message, here }: { message: UIMessage; here: boolean }) {
   const { about, question } = questionOf(textOf(message));
   const lines = about && `${nameOf(about.path)}:${linesOf(about)}`;
   return (
     <div className="kd-ask-asked">
-      {about && (
+      {about && !here && (
         <span className="kd-ask-about" title={about.path}>
           <LinkErrors>
             {about.removed ? (
@@ -213,21 +213,27 @@ function Question({ message }: { message: UIMessage }) {
   );
 }
 
-type AskedProps = { turn: Turn; live: boolean; changed: ReadonlySet<string> | null };
+type AskedProps = {
+  turn: Turn;
+  live: boolean;
+  changed: ReadonlySet<string> | null;
+  /** Drawn under the lines it is about, which it then doesn't name. */
+  here?: boolean;
+};
 
 /** One turn: the question, then what Claude wrote, what it is doing, or why it ended early. */
-const AskedTurn = memo(function AskedTurn(props: AskedProps) {
-  const { turn, live, changed } = props;
+export const AskedTurn = memo(function AskedTurn(props: AskedProps) {
+  const { turn, live, changed, here = false } = props;
   const { shown } = turnParts(turn.rest, turn.info?.error);
   const last = turn.rest.at(-1)?.parts.at(-1);
   return (
     <li>
-      {turn.user && <Asked message={turn.user} />}
+      {turn.user && <Asked message={turn.user} here={here} />}
       {shown.map((s) => {
         if (s.kind === "text") return <ReplyMarkdown key={s.key} source={s.text} />;
         if (s.kind !== "note") return null;
         // A question sent into the running turn stands where Claude read it.
-        if (s.message.role === "user") return <Asked key={s.key} message={s.message} />;
+        if (s.message.role === "user") return <Asked key={s.key} message={s.message} here={here} />;
         return <SessionNote key={s.key} message={s.message} />;
       })}
       {commentsIn(turn.rest).map((c) => (
@@ -288,6 +294,21 @@ function Turns({ turns, busy, changed }: { turns: Turn[]; busy: boolean; changed
   );
 }
 
+/** A question that waits for the turn Claude is in, unless you send it now. */
+export function QueuedQuestion(props: { text: string; stopped: boolean | undefined; onSend: () => void }) {
+  return (
+    <div className="kd-ask-queued">
+      <p className="kd-ask-question">{questionOf(props.text).question}</p>
+      <span className="kd-pulls-note">
+        {props.stopped ? "Not sent: Claude isn't running" : "Goes in when Claude finishes"}
+      </span>
+      <Button variant="secondary" disabled={props.stopped} onClick={props.onSend}>
+        Send now
+      </Button>
+    </div>
+  );
+}
+
 type ReviewChatProps = {
   claude: SessionClient;
   /** Its session isn't running, which the banner over the review says; the conversation stays. */
@@ -331,15 +352,12 @@ function ReviewChat(props: ReviewChatProps) {
         <section className="kd-ask" aria-label="Ask Claude">
           <Turns turns={turns} busy={busy} changed={props.changed} />
           {queue.map((q) => (
-            <div key={q.id} className="kd-ask-queued">
-              <p className="kd-ask-question">{questionOf(q.text).question}</p>
-              <span className="kd-pulls-note">
-                {stopped ? "Not sent: Claude isn't running" : "Goes in when Claude finishes"}
-              </span>
-              <Button variant="secondary" disabled={stopped} onClick={then(() => claude.sendQueuedNow(q.id))}>
-                Send now
-              </Button>
-            </div>
+            <QueuedQuestion
+              key={q.id}
+              text={q.text}
+              stopped={stopped}
+              onSend={then(() => claude.sendQueuedNow(q.id))}
+            />
           ))}
           {error && (
             <p className="kd-pulls-error" role="alert">

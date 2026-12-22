@@ -39,6 +39,7 @@ import type { SessionClient } from "../session/session-client.js";
 import { stepTabs } from "../tabs.js";
 import { ageOf } from "../window/sessions.js";
 import { useAskTurns } from "./AskClaude.js";
+import { isAskKey, useAskLines } from "./AskLines.js";
 import { Avatar } from "./Avatar.js";
 import { Chapters, LensSwitch, useChapters } from "./Chapters.js";
 import { ContextRail, useChecks, useRail } from "./ContextRail.js";
@@ -72,9 +73,6 @@ const isTreeKey = (e: KeyboardEvent) =>
 // Some layouts (Swedish, German) type \ with ⌥ or ⇧, so with ⌘ held those may come along; the key's place counts too.
 const isRailKey = (e: KeyboardEvent) =>
   (e.metaKey || e.ctrlKey) && (e.key === "\\" || (e.code === "Backslash" && !e.altKey && !e.shiftKey));
-/** ⌘L (Ctrl+L off the Mac) asks Claude about the pull request. */
-const isAskKey = (e: KeyboardEvent) =>
-  e.key.toLowerCase() === "l" && (e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey;
 
 /** Why Files has no such file, for a link to one. */
 const notShown = (state: string, range: PushRange | null) => {
@@ -598,6 +596,16 @@ export function PullReview({
   });
   const changed = useChanged(readyOr(loaded, null), range === null);
   const fromChat = useAskedComments(claude).filter((c) => changed?.has(c.path));
+  const onGo = changedOnly(files, notShown(loaded.state, range), goTo.to);
+  const askLines = useAskLines({
+    claude,
+    stopped,
+    files,
+    changed,
+    onGo,
+    onDraft: (d) => setDrafts([...drafts, { ...d, head }]),
+    refocus,
+  });
   const suggestions = useSuggestions({
     pull,
     asked: fromChat,
@@ -648,6 +656,7 @@ export function PullReview({
           />
         ))}
       {suggestions.inline(spot)}
+      {askLines.under(spot, linesAt)}
     </>
   );
   const toggle = (f: FileDiff) => {
@@ -665,7 +674,7 @@ export function PullReview({
     claude,
     rail,
     narrow,
-    onAbout: question.setAbout,
+    onLines: askLines.open,
     showFiles: () => {
       zen.leave();
       lensOf.setLens("files");
@@ -773,7 +782,7 @@ export function PullReview({
       stopped={stopped}
       question={question}
       changed={changed}
-      onGo={changedOnly(files, notShown(loaded.state, range), goTo.to)}
+      onGo={onGo}
       ask={(q, history) => ask({ organization, repositoryId, id }, q, history)}
       onDraft={(c) => setDrafts([...drafts, { path: c.path, line: c.line, removed: false, text: c.text, head }])}
       conversation={asked}
@@ -809,7 +818,11 @@ export function PullReview({
       data-narrow={narrow.narrow || undefined}
       tabIndex={-1}
       onKeyDown={motions.keys(
-        peek.keys(suggestions.keys(zen.keys((e) => commentOnSelection(e, root.current, setWriting) || onTabKey(e)))),
+        peek.keys(
+          suggestions.keys(
+            zen.keys((e) => askLines.onKey(e) || commentOnSelection(e, root.current, setWriting) || onTabKey(e)),
+          ),
+        ),
       )}
       onFocus={(e) => {
         peek.onFocus();
@@ -983,14 +996,18 @@ export function PullReview({
                     markAt={suggestions.mark}
                     keepDrawn={
                       goTo.at === f.path ||
+                      askLines.at?.path === f.path ||
                       suggestions.paths.has(f.path) ||
                       narrow.inline(all).some((t) => t.path === f.path && underOf(t) !== undefined) ||
                       drafts.some((d) => d.path === f.path && inlineDraft(d))
                     }
-                    comments={commentsOn(
-                      f.path,
-                      drafts.filter((d) => d.path === f.path && inlineDraft(d)),
-                    )}
+                    comments={{
+                      ...commentsOn(
+                        f.path,
+                        drafts.filter((d) => d.path === f.path && inlineDraft(d)),
+                      ),
+                      asked: askLines.at?.path === f.path ? askLines.at : null,
+                    }}
                     {...(openInCheckout ? { onOpen: (line: number | null) => openInCheckout(f.path, line) } : {})}
                     split={split}
                     viewed={{ on: isViewed(viewed, f), changed: isChanged(viewed, f), onToggle: () => toggle(f) }}

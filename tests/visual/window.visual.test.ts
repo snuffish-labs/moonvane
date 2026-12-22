@@ -709,6 +709,90 @@ describe("a review session", () => {
     30_000,
   );
 
+  it.each(["dark", "light"] as const)(
+    "answers about picked lines in a box under them (%s)",
+    async (mode) => {
+      const cwd = "/Users/me/pull-clones/contoso/r-web-shop-pr-1482";
+      const said = (content: string) => ({ type: "text" as const, content });
+      const code = ["export const tries = 3;", "export const wait = 500;", "export const onDecline = () => stop();"];
+      const lines = code.map((text, i) => ({ kind: "add" as const, text, new: i + 1 }));
+      const longer = { ...changed("src/a.ts"), added: 3 };
+      longer.hunks = [{ oldStart: 0, oldLines: 0, newStart: 1, newLines: 3, section: "", lines }];
+      const about = `About \`src/a.ts\`, lines 1–2, which read:\n\n\`\`\`\n${code.slice(0, 2).join("\n")}\n\`\`\`\n\n`;
+      const hello = {
+        type: "hello",
+        context: { cwd, forkOf: null, sessionId: null },
+        auth: "subscription",
+        threadId: "review",
+        messages: [
+          {
+            id: "u1",
+            role: "user",
+            parts: [said(`${about}Why three tries and not five?`)],
+          },
+          {
+            id: "a1",
+            role: "assistant",
+            parts: [
+              {
+                type: "tool-call",
+                id: "r1",
+                name: "Read",
+                arguments: "",
+                input: { file_path: `${cwd}/src/b.ts`, offset: 1 },
+                state: "input-complete",
+              },
+              { type: "tool-result", toolCallId: "r1", content: "…", state: "complete" },
+              said(
+                "The provider locks a card after **three** declines, so a fourth try can't succeed. `src/b.ts:1` counts them.",
+              ),
+            ],
+          },
+        ],
+        cards: [],
+        openScreens: [],
+        busy: false,
+        handover: null,
+        stopped: false,
+      };
+      const { page, errors } = await open({
+        sessions: [ordinary, ...(data.review ? [data.review] : [])],
+        said: { "2": [hello] },
+        pullDiffs: [longer, changed("src/b.ts")],
+      });
+      await page.emulateMedia({ colorScheme: mode });
+      await row(page).click();
+      const file = page.getByRole("article", { name: "src/a.ts" });
+      // From a line's +, ⇧↓ picks the next line too.
+      await file.getByRole("button", { name: /line 1$/ }).focus();
+      await page.keyboard.press("Shift+ArrowDown");
+      await page.keyboard.press("Meta+l");
+      const box = file.getByRole("region", { name: "Ask Claude about lines 1–2" });
+      await box.getByText("Why three tries and not five?").waitFor();
+      await page.keyboard.type("Where is the limit set?");
+      const theme = mode === "dark" ? "mocha" : "latte";
+      await page.screenshot({ path: resolve(shots, `review-ask-lines-${theme}.png`) });
+      await page.addScriptTag({ content: axe.source });
+      // A link to a line is named "Open src/b.ts line 1", in every chat, where it reads b.ts:1.
+      const rules = { rules: { "label-content-name-mismatch": { enabled: false } } };
+      const found = (await page.evaluate(`axe.run(".kd-ask-under", ${JSON.stringify(rules)})`)) as axe.AxeResults;
+      expect(found.violations.map((v) => v.id)).toEqual([]);
+      // Between the second line and the third.
+      const top = async (text: string) => (await file.getByText(text).first().boundingBox())?.y ?? 0;
+      const at = (await box.boundingBox())?.y ?? 0;
+      expect(at).toBeGreaterThan(await top("wait"));
+      expect(at).toBeLessThan(await top("onDecline"));
+      await page.keyboard.press("Enter");
+      await box.getByRole("button", { name: /^Ask more/ }).waitFor();
+      await page.screenshot({ path: resolve(shots, `review-ask-lines-asked-${theme}.png`) });
+      await page.keyboard.press("Escape");
+      await box.waitFor({ state: "detached" });
+      await page.close();
+      expect(errors).toEqual([]);
+    },
+    30_000,
+  );
+
   it.each(["dark", "light"] as const)("says in its row that a push needs you, until you open it (%s)", async (mode) => {
     const review = { ...(data.review as SessionInfo), push: { iteration: 3, answered: 2, threads: 4 } };
     const { page, errors } = await open({ sessions: [ordinary, review] });

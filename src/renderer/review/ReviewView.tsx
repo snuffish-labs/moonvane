@@ -455,6 +455,8 @@ export function ReviewView(props: ReviewProps) {
 export type FileComments = {
   drafts: DraftComment[];
   writing: Spot | null;
+  /** The lines Claude is asked about in a box under them (RX15), marked while it is open. */
+  asked?: Spot | null;
   onWrite: (spot: Spot | null) => void;
   onAdd: (draft: DraftComment) => void;
   onDiscard: (draft: DraftComment) => void;
@@ -732,7 +734,8 @@ function useRangeGaps(
     if (whole === "read" && range && gapsIn(file, range).some((g) => !open.has(g.before))) return;
     opening.current = false;
     const at = document.activeElement;
-    if (article.current?.contains(at)) (at?.closest(".kd-review-box") ?? at)?.scrollIntoView?.({ block: "nearest" });
+    if (article.current?.contains(at))
+      (at?.closest(".kd-review-box, .kd-ask-under") ?? at)?.scrollIntoView?.({ block: "nearest" });
   });
 }
 
