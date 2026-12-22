@@ -1804,6 +1804,118 @@ button.kd-surf-asks:focus-visible {
   white-space: pre;
 }
 
+/*
+ * A folder listing drawn as a tree. Every list and row shares the outermost list's columns, so the notes line up however
+ * deep the names are: a line's comment button, its name, its note.
+ */
+.kd-surf-tree-block {
+  container: kd-tree / inline-size;
+  display: flex;
+  box-sizing: border-box;
+  /* A container has no width of its own to give a row of things. */
+  width: 100%;
+  flex-flow: row-reverse wrap;
+  align-items: flex-start;
+  padding: var(--space-1);
+}
+.kd-surf-tree {
+  --tree-step: calc(var(--icon-sm) + var(--space-1));
+  position: relative;
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.kd-surf-tree-block > .kd-surf-tree {
+  flex: 1 1 0;
+  min-width: 0;
+  grid-template-columns: auto minmax(0, 1fr);
+  padding: var(--space-2) var(--space-3);
+}
+.kd-surf-tree-block > .kd-surf-tree:has(.kd-surf-tree-note) {
+  grid-template-columns: auto minmax(var(--tab-max), max-content) minmax(30%, 1fr);
+}
+.kd-surf-tree :is(li, ul, .kd-surf-tree-row) {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+}
+/* A folder's guide line, from the middle of its icon down past all it holds. */
+.kd-surf-tree .kd-surf-tree::before {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  grid-column: 2;
+  left: calc((var(--depth) - 1) * var(--tree-step) + var(--icon-sm) / 2);
+  border-left: var(--rule) solid var(--line-frame);
+}
+.kd-surf-tree-row {
+  align-items: baseline;
+  padding-block: var(--space-half);
+  font-size: var(--text-sm);
+}
+.kd-surf-tree-row[data-commented] {
+  background: var(--pick-surface);
+}
+.kd-surf-tree-row > .kd-surf-line-btn {
+  width: var(--gutter-number);
+  font-family: var(--font-mono);
+}
+.kd-surf-tree-name {
+  display: flex;
+  grid-column: 2;
+  align-items: baseline;
+  gap: var(--space-2);
+  min-width: 0;
+  padding-left: calc(var(--depth) * var(--tree-step));
+  font-family: var(--font-mono);
+  font-variant-ligatures: none;
+  overflow-wrap: anywhere;
+}
+.kd-surf-tree-name > span {
+  min-width: 0;
+}
+/* What may be a folder or a file has no icon, and keeps its place. */
+.kd-surf-tree-name:not([data-kind])::before {
+  content: "";
+  flex: none;
+  width: var(--icon-sm);
+}
+.kd-surf-tree-name > .kd-surf-icon {
+  flex: none;
+  align-self: flex-start;
+  width: var(--icon-sm);
+  height: 1lh;
+  color: var(--fg-2);
+}
+.kd-surf-tree-name[data-kind="folder"] {
+  font-weight: 600;
+}
+.kd-surf-tree-name[data-kind="folder"] > .kd-surf-icon {
+  color: var(--accent);
+}
+.kd-surf-tree-note {
+  grid-column: 3;
+  min-width: 0;
+  padding-left: var(--space-3);
+  color: var(--fg-2);
+  overflow-wrap: anywhere;
+}
+/* No room for two columns: a note stands under its name, and Copy over the tree. */
+@container kd-tree (width <= 400px) {
+  .kd-surf-tree-block > .kd-surf-tree {
+    flex-basis: 100%;
+    padding-top: 0;
+  }
+  .kd-surf-tree-block > .kd-surf-tree:has(.kd-surf-tree-note) {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .kd-surf-tree-note {
+    grid-column: 2;
+    padding-left: calc(var(--depth) * var(--tree-step) + var(--icon-sm) + var(--space-2));
+  }
+}
+
 /* Revision switcher & diff banner */
 .kd-surf-rev-switch {
   margin: 0;

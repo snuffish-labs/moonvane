@@ -1472,6 +1472,48 @@ without a language
           `}
         />
         <SurfaceRenderer
+          dsl={`
+            surface "trees" title="Folder trees" slot=stage wait=true {
+              code id="plan" """
+src/
+  main/
+    main.ts      entry
+    windows/     main-windows dock
+    sessions/    session-pool review
+  shared/        ipc cards settings
+  ui/            unchanged
+"""
+              card title="From the terminal" {
+                code lang=text """
+shop-web
+├── .github
+│   └── workflows
+│       └── check.yml      # typecheck, lint and tests on every push, then the smoke test on macOS and Windows
+├── src
+│   ├── orders
+│   │   ├── a-long-file-name-for-the-orders-page.test.tsx
+│   │   └── …
+│   └── main.ts            # entry
+├── LICENSE
+└── package.json
+"""
+              }
+              code """
+Phases:
+  build
+  test
+"""
+              frame {
+                code """
+docs/
+  guide/
+    start.md   first steps
+"""
+              }
+            }
+          `}
+        />
+        <SurfaceRenderer
           data={{
             moves: [
               { Now: "src/main.ts", After: "src/main/main.ts", Why: "The entry point, at the top of main/" },
