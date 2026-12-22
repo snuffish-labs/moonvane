@@ -1,15 +1,23 @@
 // @vitest-environment jsdom
+import { EventEmitter } from "node:events";
 import type { Inbox, InboxPull } from "@moonvane/azure-devops/protocol";
-import type { FileDiff } from "@moonvane/core";
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { connectTab, type FileDiff, SessionHub } from "@moonvane/core";
+import type { UIMessage } from "@tanstack/ai";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { type ComponentProps, useState } from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { firstReadContext } from "../packages/azure-devops/src/first-read.js";
 import { ReviewSession } from "../src/renderer/pulls/ReviewSession.js";
-import "./setup-ui-sdk.js";
+import { SessionClient } from "../src/renderer/session/session-client.js";
+import { windowOf } from "./setup-ui-sdk.js";
+
+// Wide enough for the context rail, which holds Ask Claude.
+beforeEach(() => void vi.stubGlobal("matchMedia", windowOf(false)));
 
 afterEach(() => {
   cleanup();
   localStorage.clear();
+  vi.unstubAllGlobals();
 });
 
 const pull = (id: number): InboxPull => ({
@@ -47,11 +55,18 @@ const changed: FileDiff = {
   path: "package.json",
   status: "modified",
   binary: false,
-  added: 1,
+  added: 3,
   removed: 0,
   blob: "b1",
   hunks: [
-    { oldStart: 1, oldLines: 0, newStart: 1, newLines: 1, section: "", lines: [{ kind: "add", new: 1, text: "{}" }] },
+    {
+      oldStart: 1,
+      oldLines: 0,
+      newStart: 1,
+      newLines: 3,
+      section: "",
+      lines: ["{", '  "name": "shop"', "}"].map((text, i) => ({ kind: "add" as const, new: i + 1, text })),
+    },
   ],
 };
 
@@ -62,6 +77,9 @@ const base = (id: number): Omit<Props, "el"> => ({
   inbox: synced([pull(1), pull(2)]),
   now: Date.parse("2026-12-16T12:00:00Z"),
   shown: true,
+  claude: new SessionClient(() => {
+    throw new Error("Not running");
+  }),
   stopped: null,
   onStart: vi.fn(),
   onReviewing: vi.fn(),
@@ -70,10 +88,69 @@ const base = (id: number): Omit<Props, "el"> => ({
   iterations: async () => [],
   pushRead: () => Promise.reject(new Error("No read")),
   ask: () => Promise.reject(new Error("No answer")),
-  lines: async () => ["{}"],
+  lines: async () => ["{", '  "name": "shop"', "}"],
   threads: async () => [],
   post: () => Promise.reject(new Error("No post")),
 });
+
+/** A review session's real client on a real hub, with what it said before; only its agent is a fake. */
+function running(before: UIMessage[] = []) {
+  const hub = new SessionHub({ context: { cwd: "/tmp/clone", sessionId: null, forkOf: null } });
+  if (before.length > 0) hub.reset({ cwd: "/tmp/clone", sessionId: "s", forkOf: null }, before);
+  const agent = {
+    isClosed: false,
+    sessionId: null,
+    send: vi.fn(),
+    steer: vi.fn(),
+    interrupt: vi.fn(async () => undefined),
+    stopTask: vi.fn(async () => undefined),
+    close: () => undefined,
+  };
+  hub.setAuth("subscription");
+  hub.attachAgent(agent);
+  const tab = new EventEmitter();
+  const socket: ReturnType<ConstructorParameters<typeof SessionClient>[0] & object> = {
+    readyState: 1,
+    send: (text) => void tab.emit("message", { data: text }),
+    close: () => undefined,
+    onopen: null,
+    onmessage: null,
+    onclose: null,
+    onerror: null,
+  };
+  const claude = new SessionClient(() => socket);
+  claude.open();
+  socket.onopen?.();
+  connectTab(hub, {
+    postMessage: (data) => socket.onmessage?.({ data }),
+    on: (event, fn) => tab.on(event, fn),
+    start: () => undefined,
+  });
+  const say = (...chunks: Record<string, unknown>[]) =>
+    act(() => {
+      for (const c of chunks) hub.onAgentChunk({ threadId: "t", runId: "r", ...c } as never);
+    });
+  let n = 0;
+  return {
+    claude,
+    agent,
+    say,
+    /** What a restart would bring back. */
+    kept: () => [...claude.getSnapshot().messages],
+    starts: () => say({ type: "RUN_STARTED" }),
+    writes: (delta: string) => {
+      const messageId = `a${++n}`;
+      say(
+        { type: "TEXT_MESSAGE_START", messageId, role: "assistant" },
+        { type: "TEXT_MESSAGE_CONTENT", messageId, delta },
+      );
+    },
+    ends: () => {
+      say({ type: "TEXT_MESSAGE_END", messageId: `a${n}` }, { type: "RUN_FINISHED" });
+      act(() => hub.setBusy(false));
+    },
+  };
+}
 
 /** A session's box on the stage, with its review drawn in it. */
 function Box(props: Omit<Props, "el">) {
@@ -154,5 +231,188 @@ describe("a review session's view", () => {
     view.rerender(<Box {...base(1)} shown={false} />);
     await act(async () => undefined);
     expect(sheet()).toBeNull();
+  });
+});
+
+describe("Ask Claude in a review session", () => {
+  const box = () => screen.getByRole<HTMLInputElement>("textbox", { name: "Ask Claude about this PR" });
+  const chat = () => within(screen.getByRole("region", { name: "Ask Claude" }));
+  const ask = (question: string) => {
+    fireEvent.change(box(), { target: { value: question } });
+    act(() => void fireEvent.keyDown(box(), { key: "Enter" }));
+  };
+  const open = async (over: Partial<Props>) => {
+    const view = render(<Box {...base(1)} {...over} />);
+    await within(await review(1)).findByRole("article", { name: "package.json" });
+    return view;
+  };
+
+  it("asks in the session, each question a turn, and streams the answer in the context rail", async () => {
+    const { claude, agent, starts, say, writes, ends } = running();
+    await open({ claude });
+    expect(screen.getByRole("complementary", { name: "Context" }).contains(box())).toBe(true);
+    ask("Is the name taken?");
+    starts();
+    expect(chat().getByText("Claude is reading the branch.")).toBeTruthy();
+    say(
+      { type: "TOOL_CALL_START", toolCallId: "c", toolCallName: "Read" },
+      { type: "TOOL_CALL_END", toolCallId: "c", input: { file_path: "/tmp/clone/src/names.ts" } },
+    );
+    expect(chat().getByText("Claude is reading names.ts.")).toBeTruthy();
+    say({ type: "TOOL_CALL_RESULT", toolCallId: "c", messageId: "r1", content: "…" });
+    writes("No, it is");
+    expect(chat().getByText("No, it is")).toBeTruthy();
+    // One asked meanwhile waits for the turn, unless you send it now.
+    ask("And the version?");
+    expect(agent.send).toHaveBeenCalledTimes(1);
+    expect(chat().getByRole("button", { name: "Send now" })).toBeTruthy();
+    ends();
+    // Only the question: Claude has the first one and its own answer.
+    expect(agent.send.mock.calls.map(([text]) => text)).toEqual(["Is the name taken?", "And the version?"]);
+  });
+
+  it("shows the conversation again when the session is brought back, without the first read it was given", async () => {
+    const about = { id: 1, title: "Change 1", source: "feature/1", target: "main" };
+    const read = {
+      summary: "Adds a name.",
+      order: [],
+      comments: [],
+      chapters: null,
+      signals: null,
+      scene: null,
+      props: [],
+    };
+    const told: UIMessage = {
+      id: "told",
+      role: "user",
+      parts: [{ type: "text", content: firstReadContext(about, read) }],
+    };
+    const first = running([told]);
+    const view = await open({ claude: first.claude });
+    ask("Is the name taken?");
+    first.starts();
+    first.writes("No, it is free.");
+    first.ends();
+    view.unmount();
+
+    const again = running(first.kept());
+    await open({ claude: again.claude });
+    expect(chat().getByText("Is the name taken?")).toBeTruthy();
+    expect(chat().getByText("No, it is free.")).toBeTruthy();
+    expect(chat().queryByText(/Adds a name/)).toBeNull();
+    ask("And the version?");
+    expect(again.agent.send.mock.calls.map(([text]) => text)).toEqual(["And the version?"]);
+  });
+
+  it("goes to a line Claude cites in Files, and says why when the pull request doesn't change the file", async () => {
+    const { claude, starts, writes, ends } = running();
+    await open({ claude });
+    ask("Where?");
+    starts();
+    writes("In package.json:2, read by src/names.ts:7.");
+    ends();
+    fireEvent.click(screen.getByRole("tab", { name: /^Files/ }));
+    fireEvent.click(chat().getByRole("button", { name: "Open package.json line 2 in Files" }));
+    const article = screen.getByRole("article", { name: "package.json" });
+    await waitFor(() => expect(article.contains(document.activeElement)).toBe(true));
+    fireEvent.click(chat().getByRole("button", { name: "Open src/names.ts line 7 in Files" }));
+    expect(
+      await chat().findByText(/Couldn't open src\/names.ts in Files: this pull request doesn't change it/),
+    ).toBeTruthy();
+  });
+
+  it("sends the lines selected in Files with the question, unless you take them off", async () => {
+    const { claude, agent } = running();
+    await open({ claude });
+    const diffs = screen.getByRole("article", { name: "package.json" });
+    // Colouring redraws a line, which drops a selection in it, so each press selects anew.
+    const select = () => {
+      const [first, second] = diffs.querySelectorAll(".kd-diff-code");
+      const lines = document.createRange();
+      lines.setStart(first as Node, 0);
+      lines.setEndAfter(second?.lastChild as Node);
+      window.getSelection()?.removeAllRanges();
+      window.getSelection()?.addRange(lines);
+      fireEvent.keyDown(screen.getByRole("region", { name: "Review !1" }), { key: "l", metaKey: true });
+    };
+    select();
+    expect(chat().getByText("package.json:1–2")).toBeTruthy();
+    fireEvent.click(chat().getByRole("button", { name: "Remove the lines from the question" }));
+    expect(chat().queryByText("package.json:1–2")).toBeNull();
+    // The review still hears its keys.
+    expect(document.activeElement).toBe(box());
+    select();
+    ask("Why this name?");
+    expect(agent.send.mock.calls[0]?.[0]).toBe("About `package.json`, lines 1–2:\n\nWhy this name?");
+    // The chat shows the lines as a way back to them, and the question in your words.
+    expect(chat().getByText("Why this name?")).toBeTruthy();
+    fireEvent.click(chat().getByRole("button", { name: "Open package.json line 1 in Files" }));
+    await waitFor(() => expect(diffs.contains(document.activeElement)).toBe(true));
+  });
+
+  it("asks about the lines picked with the keys, and not about a comment being written", async () => {
+    const { claude } = running();
+    await open({ claude });
+    const file = within(screen.getByRole("article", { name: "package.json" }));
+    const plus = (line: number) => file.getByRole("button", { name: new RegExp(`line ${line}$`) });
+    plus(2).focus();
+    fireEvent.keyDown(plus(2), { key: "ArrowDown", shiftKey: true });
+    fireEvent.pointerDown(box());
+    expect(chat().getByText("package.json:2–3")).toBeTruthy();
+    fireEvent.click(chat().getByRole("button", { name: "Remove the lines from the question" }));
+    fireEvent.click(plus(1));
+    fireEvent.pointerDown(box());
+    expect(chat().queryByText(/^package.json:/)).toBeNull();
+  });
+
+  it("shows lines the pull request removed without a way to them, since Files numbers the new ones", async () => {
+    const text = "About `package.json`, removed lines 4–6:\n\nWhy did these go?";
+    const { claude } = running([{ id: "u", role: "user", parts: [{ type: "text", content: text }] }]);
+    await open({ claude });
+    expect(chat().getByText("package.json:4–6, removed")).toBeTruthy();
+    expect(chat().queryByRole("button", { name: /^Open package.json/ })).toBeNull();
+  });
+
+  it("says that Claude isn't working, and keeps what waits, when its process dies mid-answer", async () => {
+    const { claude, starts } = running();
+    const view = await open({ claude });
+    ask("Is it safe?");
+    starts();
+    ask("And fast?");
+    view.rerender(<Box {...base(1)} claude={claude} stopped="It crashed" />);
+    expect(chat().queryByText(/^Claude is reading/)).toBeNull();
+    expect(chat().queryByRole("button", { name: "Stop" })).toBeNull();
+    expect(chat().getByText("Not sent: Claude isn't running")).toBeTruthy();
+    expect(chat().getByRole<HTMLButtonElement>("button", { name: "Send now" }).disabled).toBe(true);
+  });
+
+  it("moves to a sheet with what you typed when ⌘\\ hides the rail, and Esc closes it", async () => {
+    const { claude } = running();
+    await open({ claude });
+    box().focus();
+    fireEvent.change(box(), { target: { value: "Why this?" } });
+    fireEvent.keyDown(box(), { key: "\\", metaKey: true });
+    const sheet = screen.getByRole("region", { name: "Ask Claude about this PR" });
+    expect(sheet.contains(box())).toBe(true);
+    expect(box().value).toBe("Why this?");
+    await waitFor(() => expect(document.activeElement).toBe(box()));
+    fireEvent.keyDown(box(), { key: "Escape" });
+    expect(screen.queryByRole("textbox", { name: "Ask Claude about this PR" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /^Ask Claude/ }));
+    expect(box().value).toBe("Why this?");
+  });
+
+  it("stops an answer, says when one failed, and takes no question while the session is stopped", async () => {
+    const { claude, agent, starts, say } = running();
+    const view = await open({ claude });
+    ask("Is it safe?");
+    starts();
+    fireEvent.click(chat().getByRole("button", { name: "Stop" }));
+    expect(agent.interrupt).toHaveBeenCalled();
+    say({ type: "RUN_ERROR", message: "Overloaded" });
+    expect(chat().getByRole("alert").textContent).toContain("Overloaded");
+    view.rerender(<Box {...base(1)} claude={claude} stopped="" />);
+    expect(box().disabled).toBe(true);
+    expect(chat().getByText("Is it safe?")).toBeTruthy();
   });
 });

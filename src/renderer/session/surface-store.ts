@@ -513,10 +513,14 @@ export class SurfaceStore {
     const next = existing ? this.snap.open.map((s) => (s.id === item.id ? item : s)) : [...this.snap.open, item];
     const pinned = isSurfacePinned(item, this.userPinnedIds, this.userUnpinnedIds);
     const wasViewingStreaming = this.snap.activeId === STREAMING_TAB_ID;
+    const active = this.snap.open.find((s) => s.id === this.snap.activeId);
+    // Claude's newest answer comes forward, but not over a question the user may be answering. A subagent works on
+    // the side, so its surface waits in its tab.
+    const isNewAnswer = item.asker.kind === "main" && !active?.summary.wait;
     const nextActive =
       !pinned &&
       item.summary.slot !== "inline" &&
-      (!this.snap.activeId || existing || wasViewingStreaming || item.summary.wait)
+      (!this.snap.activeId || existing || wasViewingStreaming || item.summary.wait || isNewAnswer)
         ? item.id
         : this.snap.activeId;
     const nextPinned = pinned ? item.id : this.snap.activePinnedId;

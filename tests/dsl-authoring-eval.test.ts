@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  ANSWER_TASKS,
   EVAL_TASKS,
   extractDslBlock,
   formatModelTable,
@@ -8,6 +9,7 @@ import {
   MALFORMED_CASES,
   parseCliArgs,
   runOfflineEval,
+  scoreAnswerCandidate,
   scoreLiveActionCandidate,
   scoreSurfaceCandidate,
 } from "../scripts/eval-dsl.js";
@@ -24,6 +26,8 @@ describe("DSL authoring eval corpus", () => {
     expect(report.taskScores.filter((s) => !s.passed)).toEqual([]);
     expect(report.malformedResults.filter((m) => !m.passed)).toEqual([]);
     expect(report.actionScores.filter((s) => !s.passed)).toEqual([]);
+    expect(report.answerScores.filter((s) => !s.passed)).toEqual([]);
+    expect(report.passedAnswers).toBe(ANSWER_TASKS.length);
     expect(report.passedTasks).toBe(EVAL_TASKS.length);
     expect(report.passedActions).toBe(LIVE_ACTION_TASKS.length);
     expect(report.passedMalformed).toBe(MALFORMED_CASES.length);
@@ -38,9 +42,33 @@ describe("DSL authoring eval corpus", () => {
     expect(extractDslBlock('Sure!\nsurface "b" title="B" { text "ok" }', "surface")).toBe(
       'surface "b" title="B" { text "ok" }',
     );
+    expect(extractDslBlock('```json\n{ "x": 1 }\n```\n```kdl\nsurface "c" { text "ok" }\n```', "surface")).toBe(
+      'surface "c" { text "ok" }',
+    );
     const corrected =
       '```kdl\nsurface "draft" title="Draft" { bad_node }\n```\nCorrection:\n```kdl\nsurface "fixed" title="Fixed" { text "ok" }\n```';
     expect(extractDslBlock(corrected, "surface")).toBe('surface "fixed" title="Fixed" { text "ok" }');
+  });
+
+  it("fails an answer that should be shown when it is a Markdown table, waits, or is said again in the chat", () => {
+    const task = taskById(ANSWER_TASKS, "answer-pull-request-list");
+    const table = "| PR | Title |\n| --- | --- |\n| !412 | Add CSV export |";
+    expect(scoreAnswerCandidate(task, `You have 4.\n\n${table}`).reasons).toEqual([
+      "wrote a Markdown table in the chat",
+      "answered without a surface",
+    ]);
+    expect(scoreAnswerCandidate(task, `${table}\n${task.goldenAnswer}`).reasons).toEqual([
+      "wrote a Markdown table in the chat",
+    ]);
+    expect(scoreAnswerCandidate(task, task.goldenAnswer.replace("wait=false", "wait=true")).passed).toBe(false);
+    expect(scoreAnswerCandidate(task, `${"Again. ".repeat(80)}\n${task.goldenAnswer}`).passed).toBe(false);
+    expect(scoreAnswerCandidate(task, task.goldenAnswer.replace(/table .*/, 'text "4 PRs"')).passed).toBe(false);
+  });
+
+  it("fails a surface opened for an answer that is one fact", () => {
+    const task = taskById(ANSWER_TASKS, "answer-one-fact");
+    const shown = '```kdl\nsurface "port" title="Port" wait=false { text "5173" }\n```';
+    expect(scoreAnswerCandidate(task, shown).passed).toBe(false);
   });
 
   it("flags confidence-gating violations and missing required primitives", () => {

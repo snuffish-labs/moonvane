@@ -59,8 +59,9 @@ A session started without a first message, as from the New session sheet, opens 
 folder. Press one of the three starters to fill the message box, **Continue** to go on with the folder's last session, or
 **Review** to see the files you haven't committed. The last two show only when there is something to go on with.
 
-A row for the session appears under `WORKSPACES` in the sidebar, and its chat opens across the window. When Claude opens
-a DSL surface, the stage opens beside the chat. **Hide stage** closes it, and **Show stage** over the chat opens it
+A row for the session appears under `WORKSPACES` in the sidebar, and its chat opens across the window. Claude shows what
+can be shown, such as a list, a comparison or a diagram, as a surface: the stage opens beside the chat, which keeps the
+takeaway. **Hide stage** closes it, and **Show stage** over the chat opens it
 again. The status bar at the bottom says what the session is doing. Click it,
 or press Space then E, to see what it said before. Right-click a code block in Claude's reply for **Copy**, **Wrap**
 and **Open**, the same as the buttons on its header. Point at one of your own messages, or right-click it, for
