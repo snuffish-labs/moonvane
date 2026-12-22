@@ -1,9 +1,9 @@
 import { execFileSync } from "node:child_process";
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { delimiter, join } from "node:path";
 import type { Pull } from "@moonvane/azure-devops/protocol";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { lastTestRun, openPull } from "../../../src/main/plans/phase-checks.js";
 
 const at = "2026-12-16T10:00:00.000Z";
@@ -110,5 +110,39 @@ describe("the open pull request", () => {
     expect(await openPull(repo("https://dev.azure.com/acme/shop/_git/shop%20web"), "checkout", null)).toBeNull();
     expect(await openPull(repo(null), "checkout", [pull])).toBeNull();
     expect(await openPull(repo("https://git.example.com/shop.git"), "checkout", [pull])).toBeNull();
+  });
+});
+
+/** A `gh` first on the PATH that says `out` and `err`, and ends with `code`. */
+function ghSays({ out = "", err = "", code = 0 }: { out?: string; err?: string; code?: number }) {
+  const bin = mkdtempSync(join(tmpdir(), "phase-gh-"));
+  const script = `#!${process.execPath}
+const asked = process.argv.slice(2).join(" ");
+if (asked !== "pr view checkout --json number,url,state") throw new Error("asked " + asked);
+process.stdout.write(${JSON.stringify(out)});
+process.stderr.write(${JSON.stringify(err)});
+process.exitCode = ${code};
+`;
+  writeFileSync(join(bin, "gh"), script, { mode: 0o755 });
+  vi.stubEnv("PATH", `${bin}${delimiter}${process.env.PATH}`);
+}
+
+describe("the open pull request on GitHub", () => {
+  afterEach(() => vi.unstubAllEnvs());
+  const url = "https://github.com/acme/shop/pull/12";
+  const found = () => openPull(repo("https://github.com/acme/shop.git"), "checkout", null);
+
+  it("is the one gh finds for the branch, while it is open", async () => {
+    ghSays({ out: JSON.stringify({ number: 12, url, state: "OPEN" }) });
+    expect(await found()).toEqual({ number: 12, url });
+    ghSays({ out: JSON.stringify({ number: 12, url, state: "MERGED" }) });
+    expect(await found()).toBe("none");
+  });
+
+  it("is none when gh says so, and unknown when gh can't tell", async () => {
+    ghSays({ err: 'no pull requests found for branch "checkout"', code: 1 });
+    expect(await found()).toBe("none");
+    ghSays({ err: "To get started with GitHub CLI, please run: gh auth login", code: 4 });
+    expect(await found()).toBeNull();
   });
 });

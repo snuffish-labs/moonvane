@@ -1997,6 +1997,19 @@ describe("the pull request inbox", () => {
     );
     expect(within(rail).queryByRole("region", { name: "Threads on this file" })).toBeNull();
     fireEvent.click(checks[1] as HTMLElement);
+    // A use goes to its line in the other file, which takes the focus.
+    const shown: Element[] = [];
+    const jsdomScroll = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = function (this: Element) {
+      shown.push(this);
+    };
+    onTestFinished(() => {
+      Element.prototype.scrollIntoView = jsdomScroll;
+    });
+    const other = screen.getByRole("article", { name: "src/Program.cs" });
+    fireEvent.click(within(rail).getByTitle("SensitiveAuditBackfill in src/Program.cs, line 41"));
+    expect(document.activeElement).toBe(other);
+    expect(shown.at(-1)).toBe(within(other).getByRole("button", { name: "Comment on line 41" }));
     // Focus in the next file moves the rail to it: no why, so the chapter's story, and its thread.
     const diffs = screen.getByRole("region", { name: "Diffs" });
     act(() => within(diffs).getByRole("article", { name: "src/Program.cs" }).focus());
@@ -2004,6 +2017,12 @@ describe("the pull request inbox", () => {
     const threads = within(rail).getByRole("region", { name: "Threads on this file" });
     expect(threads.textContent).toContain("Register it by name?");
     expect(within(rail).queryByRole("region", { name: "Used in this PR" })).toBeNull();
+    // Its card goes to the thread under the line, whose first button takes the focus.
+    fireEvent.click(within(threads).getByRole("button"));
+    const under = shown.at(-1) as HTMLElement;
+    expect(other.contains(under)).toBe(true);
+    expect(under.getAttribute("aria-label")).toBe("Thread 4");
+    expect(document.activeElement).toBe(within(under).getAllByRole("button")[0]);
     // The overview ruler follows it too, hidden rail or not.
     const marked = () => [...review.querySelectorAll(".kd-ruler [title]")].map((m) => m.getAttribute("title"));
     expect(marked()).toEqual(["change 1 · line 41", "thread · line 41"]);

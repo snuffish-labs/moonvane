@@ -297,6 +297,17 @@ describe("a review session's view", () => {
     });
   });
 
+  it("says on the Iterations tab that the pushes are being read, and why they couldn't be", async () => {
+    let fail = (_: Error) => {};
+    const iterations = () => new Promise<never>((_, reject) => (fail = reject));
+    render(<Box {...base(1)} iterations={iterations} />);
+    fireEvent.click(await screen.findByRole("tab", { name: "Iterations" }));
+    expect(screen.getByText("Reading the pushes from Azure DevOps…")).toBeTruthy();
+    await act(async () => fail(new Error("HTTP 500")));
+    expect(screen.getByRole("alert").textContent).toBe("Couldn't read the pushes: HTTP 500");
+    expect(screen.queryByText("Reading the pushes from Azure DevOps…")).toBeNull();
+  });
+
   it("keeps the review, and what is typed in it, while a sync can't read the organization", async () => {
     const view = render(<Box {...base(1)} />);
     await within(await review(1)).findByRole("article", { name: "package.json" });
@@ -535,6 +546,51 @@ describe("Ask Claude about picked lines", () => {
     expect(within(under()).queryByText("Is there a test?")).toBeNull();
     expect(within(under()).queryByText("No test yet.")).toBeNull();
     expect(within(under()).queryByRole("button", { name: /^Turn into comment/ })).toBeNull();
+  });
+
+  it("shows a question that waits for its turn, and puts it to Claude now", async () => {
+    const { claude, agent, starts } = running();
+    await open({ claude });
+    askLines();
+    ask("Why this name?");
+    starts();
+    fireEvent.keyDown(under(), { key: "l", metaKey: true });
+    ask("Is it taken?");
+    const waits = within(under());
+    expect(waits.getByText("Is it taken?")).toBeTruthy();
+    expect(waits.getByText("Goes in when Claude finishes")).toBeTruthy();
+    expect(agent.steer).not.toHaveBeenCalled();
+    const sendNow = waits.getByRole("button", { name: "Send now" });
+    sendNow.focus();
+    act(() => fireEvent.click(sendNow));
+    expect(agent.steer.mock.calls[0]?.[0]).toBe(`${ABOUT}Is it taken?`);
+    expect(waits.queryByText("Goes in when Claude finishes")).toBeNull();
+    // The button went with the question, so the box takes the focus and its keys go on.
+    expect(document.activeElement).toBe(under());
+  });
+
+  it("stops the answer to its question, and says when one failed", async () => {
+    const { claude, agent, starts, say } = running();
+    await open({ claude });
+    askLines();
+    ask("Why this name?");
+    starts();
+    const stop = within(under()).getByRole("button", { name: "Stop" });
+    stop.focus();
+    fireEvent.click(stop);
+    expect(agent.interrupt).toHaveBeenCalledOnce();
+    expect(document.activeElement).toBe(under());
+    say({ type: "RUN_ERROR", message: "Overloaded" });
+    expect(within(under()).getByRole("alert").textContent).toBe("Claude couldn't answer: Overloaded");
+  });
+
+  it("says when the session refuses a question", async () => {
+    const { claude } = running();
+    await open({ claude });
+    askLines();
+    expect(within(under()).queryByRole("alert")).toBeNull();
+    act(() => claude.handleInbound({ type: "error", message: "Claude Code has stopped." }));
+    expect(within(under()).getByRole("alert").textContent).toBe("Claude Code has stopped.");
   });
 
   it("asks about the whole pull request with ⌘L from outside the box, which stays", async () => {

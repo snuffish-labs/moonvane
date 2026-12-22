@@ -462,6 +462,22 @@ describe("a review session", () => {
       await quit();
     });
 
+    it("counts only what it is told after a restart, not an answer asked for before it", async () => {
+      const { sessions, quit, id, branch, pushed } = await reviewing();
+      let early = (_: BranchNews | null) => {};
+      branch.news.mockImplementationOnce(() => new Promise((done) => (early = done)));
+      pushed("c2", "2");
+      branch.news.mockResolvedValue(news);
+      await sessions.restart(id);
+      await vi.waitFor(() => expect(sessions.list()).toMatchObject([{ push }]), { timeout: 10_000 });
+      early({ ...news, head: "c9", text: "An answer from before", push: { ...push, iteration: 9 } });
+      await new Promise((done) => setTimeout(done, 300));
+      expect(told().map((t) => t.text)).not.toContain("An answer from before");
+      expect(sessions.list()).toMatchObject([{ push }]);
+      expect(sessions.open()).toMatchObject([{ head: "c2" }]);
+      await quit();
+    });
+
     it("tells of it again after a restart when Claude Code never got it", async () => {
       const { sessions, quit, id, branch, pushed } = await reviewing();
       // Refused at its start, that Claude Code ends, but not the session.

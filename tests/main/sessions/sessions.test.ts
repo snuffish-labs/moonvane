@@ -687,6 +687,17 @@ describe("Sessions", () => {
     expect(sessions.list()).toEqual([]);
   });
 
+  it("starts nothing for a restart asked while the session was being archived", async () => {
+    const { sessions, forked } = setup();
+    const a = sessions.start("/work/a", null);
+    forked[0]?.ready();
+    await a;
+    const archived = sessions.archive("1");
+    await expect(sessions.restart("1")).rejects.toThrow("Session 1 was archived");
+    await archived;
+    expect(forked).toHaveLength(1);
+  });
+
   it("stops a session that doesn't say it is ready in time, and fails its start saying so", async () => {
     vi.useFakeTimers();
     const { sessions, last, died } = setup();
@@ -701,6 +712,20 @@ describe("Sessions", () => {
     expect(sessions.list()).toMatchObject([{ state: "stopped", error: expect.stringContaining("ready within") }]);
     expect(sessions.open()).toEqual([]);
     expect(died).toEqual([]);
+  });
+
+  it("stays stopped, and tells nobody, when a process says it is ready after its time but before it exits", async () => {
+    vi.useFakeTimers();
+    const { sessions, last, messages } = setup();
+    const started = sessions.start("/work/a", null);
+    const failed = expect(started).rejects.toThrow("ready within");
+    // It takes a while to end.
+    last().kill = () => true;
+    await vi.advanceTimersByTimeAsync(READY_MS);
+    await failed;
+    last().ready();
+    expect(sessions.list()).toMatchObject([{ state: "stopped", error: expect.stringContaining("ready within") }]);
+    expect(messages).toEqual([]);
   });
 
   it("brings back the last launch's sessions without waiting for them, each ready or failing on its own", async () => {

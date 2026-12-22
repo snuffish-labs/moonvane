@@ -506,3 +506,72 @@ describe("MainSettings Claude Code defaults and trust", () => {
     expect(await h.store.defaultMode(project)).toBe("acceptEdits");
   });
 });
+
+describe("MainSettings errors", () => {
+  /** A settings.json that can't be written, as its folder is a file. */
+  const unwritable = () => {
+    const blocker = join(tempDir("kladler-blocked-"), "file");
+    writeFileSync(blocker, "");
+    return join(blocker, "settings.json");
+  };
+  const logged = (h: ReturnType<typeof harness>) => readFileSync(join(h.userData, "logs", "main.log"), "utf8");
+
+  it("says so when a project's folder can't be remembered, and asks again", async () => {
+    const h = harness({ settingsFile: unwritable() });
+    const project = { organization: "shop", project: "Payments" };
+    h.store.rememberItemFolder(project, "/work/shop-api");
+    await vi.waitFor(() => expect(h.errors).toHaveLength(1));
+    expect(h.errors[0]?.title).toBe("MoonVane could not remember the folder for Payments");
+    expect(h.errors[0]?.detail).toMatch(/asks again next time.*Error id [0-9a-f]{6}/s);
+    expect(h.store.itemFolder(project)).toBeNull();
+  });
+
+  it("shows why Claude Code's settings can't be read in their place, and the rest as it is", async () => {
+    const h = harness();
+    mkdirSync(join(h.home, ".claude"));
+    writeFileSync(join(h.home, ".claude", "settings.json"), "{not json");
+    expect(await h.store.snapshot()).toMatchObject({ theme: "system", claude: { error: expect.any(String) } });
+  });
+
+  it("shows why one project's settings can't be read on its own row, beside the others", async () => {
+    const [broken, fine] = [tempDir("kladler-broken-"), tempDir("kladler-fine-")];
+    mkdirSync(join(broken, ".claude"));
+    writeFileSync(join(broken, ".claude", "settings.local.json"), "{not json");
+    const past = (sessionId: string, cwd: string, lastModified: number) => ({
+      ...{ sessionId, cwd, lastModified },
+      ...{ firstPrompt: "hi", title: "Session", gitBranch: null },
+    });
+    const h = harness({ listHistory: async () => [past("s1", broken, 2), past("s2", fine, 1)] });
+    expect((await h.store.projects()).map((p) => [p.path, p.overrides])).toEqual([
+      [broken, { error: expect.any(String) }],
+      [fine, { model: null, defaultMode: null }],
+    ]);
+  });
+
+  it("refuses a repository without a name", () => {
+    expect(() => harness().store.checkRepoKey(" ")).toThrow("A repository key must be a non-empty string");
+  });
+
+  it("still takes the next look after one the window refused", async () => {
+    const h = harness();
+    h.target.insertCSS = () => Promise.reject(new Error("The window is loading"));
+    await h.store.set("accent", "blue");
+    await vi.waitFor(() => expect(logged(h)).toContain("The window is loading"));
+    const inserted: string[] = [];
+    h.target.insertCSS = async (css) => `css-${inserted.push(css)}`;
+    await h.store.set("accent", "mauve");
+    await h.store.set("density", "compact");
+    await vi.waitFor(() => expect(inserted.length).toBeGreaterThan(0));
+  });
+
+  it("saves Reduce motion though another DevTools client holds the window", async () => {
+    const h = harness();
+    h.target.debugger.attach = () => {
+      throw new Error("Another debugger is already attached");
+    };
+    await h.store.set("reduceMotion", "on");
+    expect(h.store.current.reduceMotion).toBe("on");
+    expect(h.target.emulated).toEqual([]);
+    expect(logged(h)).toContain("Another debugger is already attached");
+  });
+});
