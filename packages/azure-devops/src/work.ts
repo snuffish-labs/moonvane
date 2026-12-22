@@ -27,7 +27,7 @@ const FIELDS = [
 const MINE = `SELECT [System.Id] FROM WorkItems WHERE [System.AssignedTo] = @Me
   AND [System.State] NOT IN ('Closed', 'Done', 'Completed', 'Removed') ORDER BY [System.ChangedDate] DESC`;
 
-const CATEGORIES: Record<string, StateCategory | "finished"> = {
+export const CATEGORIES: Record<string, StateCategory | "finished"> = {
   Proposed: "proposed",
   InProgress: "inProgress",
   Resolved: "resolved",

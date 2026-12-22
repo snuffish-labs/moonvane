@@ -17,6 +17,8 @@ import type {
   KnownSprint,
   MergeAsk,
   MergeState,
+  Move,
+  Moved,
   NewComment,
   PostComment,
   PostOutcome,
@@ -34,6 +36,7 @@ import type {
   SetAside,
   SprintRead,
   StandUp,
+  StateChoice,
   Team,
   TeamChoices,
   ThreadSuggestion,
@@ -534,6 +537,10 @@ export type ItemsBridge = {
    * when nothing was sent.
    */
   comment(item: WorkItemKey, reply: ReplyTo): Promise<Sent>;
+  /** The states an item read before can go to, and the one it is in, in the process's order. */
+  states(item: WorkItemKey): Promise<StateChoice[]>;
+  /** Moves an item read before to another state, as you: only Send on the sheet that shows it may. */
+  move(item: WorkItemKey, move: Move): Promise<Moved>;
 };
 
 /**

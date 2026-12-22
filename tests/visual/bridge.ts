@@ -374,6 +374,8 @@ export function installBridge(data: BridgeData): void {
       picture: refused,
       start: async () => ({ folder: null, discussions: true }),
       comment: refused,
+      states: refused,
+      move: refused,
     },
     search: { find: async () => null, more: refused },
     pulls: {

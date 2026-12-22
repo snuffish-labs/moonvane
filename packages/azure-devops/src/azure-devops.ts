@@ -46,6 +46,7 @@ import { KeptInbox } from "./kept-inbox.js";
 import { KEPT_ITEMS, type KnownItem } from "./known-items.js";
 import { MentionNotes } from "./mention-notes.js";
 import { type MergeAsk, type MergeState, mergePull } from "./merge.js";
+import { type StateChoice, statesFrom } from "./moves.js";
 import { type NamedRepo, readable } from "./never-read.js";
 import {
   PostError,
@@ -134,7 +135,7 @@ import { pullThreads } from "./threads.js";
 import { type ViewedFile, ViewedFiles, viewedKey } from "./viewed.js";
 import { readChanged } from "./work.js";
 import { type WorkCopy, workCopyFile } from "./work-copy.js";
-import { postComment, type ReplyTo, type Sent, type SentBefore } from "./write.js";
+import { type Move, type Moved, postComment, postMove, type ReplyTo, type Sent, type SentBefore } from "./write.js";
 
 /** The kept sign-in: `signInFile` over Electron's `safeStorage` in main. */
 type SignInStore = ReturnType<typeof signInFile>;
@@ -258,9 +259,11 @@ export class AzureDevOps {
   private readonly readFrom = new Set<string>();
   /** Comments that got no answer, by draft: each is looked for before it is sent again, also after a new sign-in. */
   private readonly unsure = new Map<string, SentBefore>();
+  /** Moves that got no answer, by `itemAt`, as `unsure` keeps comments. */
+  private readonly unsureMoves = new Map<string, Move[]>();
   /** The text of each draft that has arrived, so a sheet that is still open doesn't send it again. */
   private readonly arrived = new Map<string, string>();
-  /** The items a comment is on its way to, by `itemAt`. */
+  /** The items a comment or a move is on its way to, by `itemAt`. */
   private readonly sending = new Set<string>();
   /** The items this sign-in may only read, by `itemAt`, and the organizations, since Azure DevOps refused a change. */
   private readOnly = new Set<string>();
@@ -839,23 +842,65 @@ export class AzureDevOps {
 
   // A write to Azure DevOps: only your Send on the sheet that shows the comment sends it (decision 0059).
   async comment(key: WorkItemKey, reply: ReplyTo): Promise<Sent> {
-    const at = itemAt(key);
-    if (this.sending.has(at)) throw new Error(`A comment is already on its way to #${key.id}`);
     const { draft } = reply;
     const already = this.arrived.get(draft);
     if (already !== undefined) return { state: already === reply.text ? "sent" : "arrived" };
     const before = this.unsure.get(draft) ?? null;
-    const where = `${key.organization} #${key.id}`;
-    this.sending.add(at);
-    try {
+    return this.sendTo(key, "comment", async () => {
       const sent = await this.sendComment(key, reply, before).catch((err: unknown): Sent => {
         // Nothing went out now, but an earlier try may still have arrived.
         if (!before) throw err;
         return { state: "unsure", error: err instanceof Error ? err.message : String(err), before };
       });
       this.answered(key, reply, sent);
-      if ("error" in sent) this.deps.log.warn(`azure devops: a comment on ${where} is ${sent.state}: ${sent.error}`);
-      else this.deps.log.info(`azure devops: a comment on ${where} is ${sent.state}`);
+      return sent;
+    });
+  }
+
+  /** The states an item you opened can go to, and the one it is in. */
+  async itemStates(key: WorkItemKey): Promise<StateChoice[]> {
+    const item = this.items.get(itemAt(key))?.item;
+    if (!item) throw new Error(`#${key.id} isn't open`);
+    return this.withAuth((auth) => statesFrom(item, auth, this.deps.fetch));
+  }
+
+  // A write to Azure DevOps: only your Send on the sheet that shows the move sends it (decision 0059).
+  async move(key: WorkItemKey, move: Move): Promise<Moved> {
+    const { unsureMoves } = this;
+    const at = itemAt(key);
+    const before = unsureMoves.get(at) ?? [];
+    return this.sendTo(key, "move", async () => {
+      const mover = this.asYou(key).then((you) => ({ ...you, get: this.deps.fetch }));
+      const moved = await mover
+        .then((you) => postMove(you, move, before))
+        .catch((err: unknown): Moved => {
+          // Nothing went out now, but an earlier try may still have arrived.
+          if (before.length === 0) throw err;
+          return { state: "unsure", error: err instanceof Error ? err.message : String(err), tries: before };
+        });
+      if (moved.state === "unsure") unsureMoves.set(at, moved.tries);
+      // One refused now may still have arrived earlier.
+      else if (moved.state !== "refused") {
+        unsureMoves.delete(at);
+        // It stands elsewhere among your work now.
+        this.readWorkNow();
+      }
+      return moved;
+    });
+  }
+
+  /** Sends one change to an item at a time, and remembers when this sign-in may not. */
+  private async sendTo<T extends Sent | Moved>(key: WorkItemKey, what: string, go: () => Promise<T>): Promise<T> {
+    const at = itemAt(key);
+    if (this.sending.has(at)) throw new Error(`A change is already on its way to #${key.id}`);
+    const { readOnly } = this;
+    const log = `azure devops: a ${what} on ${key.organization} #${key.id} is`;
+    this.sending.add(at);
+    try {
+      const sent = await go();
+      if (sent.state === "refused" && sent.mayNot === "any") readOnly.add(key.organization);
+      if ("error" in sent) this.deps.log.warn(`${log} ${sent.state}: ${sent.error}`);
+      else this.deps.log.info(`${log} ${sent.state}`);
       return sent;
     } finally {
       this.sending.delete(at);
@@ -870,7 +915,8 @@ export class AzureDevOps {
         break;
       case "refused":
         // An earlier try may still have arrived, so what is unsure stays.
-        if (sent.mayNot) this.readOnly.add(sent.mayNot === "any" ? key.organization : itemAt(key));
+        // Someone who may not comment there may still be allowed to move the item, and the other way round.
+        if (sent.mayNot === "item") this.readOnly.add(itemAt(key));
         break;
       default:
         this.unsure.delete(draft);
@@ -882,6 +928,12 @@ export class AzureDevOps {
 
   /** Throws when it sent nothing. */
   private async sendComment(key: WorkItemKey, reply: ReplyTo, before: SentBefore | null): Promise<Sent> {
+    const { item, you, auth } = await this.asYou(key);
+    return postComment(item, reply, before, you, auth, this.deps.fetch);
+  }
+
+  /** An item you opened, with the sign-in to change it as who you were then. Throws for anyone else. */
+  private async asYou(key: WorkItemKey): Promise<{ item: WorkItemDetails; you: string; auth: string }> {
     const item = this.items.get(itemAt(key))?.item;
     const { known } = this;
     const reader = known.you.get(key.organization);
@@ -894,7 +946,7 @@ export class AzureDevOps {
       if (this.known === known) this.forgetItems();
       throw new Error("You are signed in anew since you opened the item, so nothing was sent. Open it again.");
     }
-    return postComment(item, reply, before, you, auth, this.deps.fetch);
+    return { item, you, auth };
   }
 
   /** A picture in a work item's text as a data URL; one outside the organization's attachments is refused. */

@@ -27,6 +27,8 @@ export class DevOpsRefused extends Error {
     message: string,
     /** The HTTP status it answered with. */
     readonly status: number,
+    /** What it sent with it, when that was JSON. */
+    readonly answer: Json | null = null,
   ) {
     super(message);
   }
@@ -83,17 +85,16 @@ export function pullUrl(ref: PullRef): string {
   return `${repoUrl(ref)}/pullRequests/${ref.id}`;
 }
 
-/** Extracts Azure DevOps's error reason from a non-OK body (JSON `message`/`Message` or non-HTML plain text). */
-function errorDetailOf(text: string): string {
+/** Azure DevOps's reason in a non-OK body (JSON `message`/`Message` or non-HTML plain text), and the body when JSON. */
+function errorDetailOf(text: string): { why: string; answer: Json | null } {
   const trimmed = text.trim();
-  if (!trimmed) return "";
   try {
     const body: unknown = JSON.parse(trimmed);
-    if (!isObject(body)) return "";
+    if (!isObject(body)) return { why: "", answer: null };
     const msg = typeof body.message === "string" ? body.message : typeof body.Message === "string" ? body.Message : "";
-    return msg ? `: ${msg}` : "";
+    return { why: msg ? `: ${msg}` : "", answer: body };
   } catch {
-    return trimmed.startsWith("<") ? "" : `: ${trimmed.slice(0, 300)}`;
+    return { why: !trimmed || trimmed.startsWith("<") ? "" : `: ${trimmed.slice(0, 300)}`, answer: null };
   }
 }
 
@@ -102,11 +103,11 @@ export async function send(
   url: string,
   auth: string,
   fetcher: typeof fetch,
-  options: { method?: "GET" | "POST" | "PUT" | "PATCH"; body?: unknown; accept?: string } = {},
+  options: { method?: "GET" | "POST" | "PUT" | "PATCH"; body?: unknown; type?: string; accept?: string } = {},
 ): Promise<Response> {
   const headers: Record<string, string> = { Authorization: auth };
   if (options.accept) headers.Accept = options.accept;
-  if (options.body !== undefined) headers["Content-Type"] = "application/json";
+  if (options.body !== undefined) headers["Content-Type"] = options.type ?? "application/json";
   const res = await fetcher(url, {
     ...(options.method ? { method: options.method } : {}),
     headers,
@@ -121,10 +122,11 @@ export async function send(
   }
   if (!res.ok) {
     // Azure DevOps says why it refused in the body's message, such as which file the line diff couldn't find.
-    const why = await res.text().then(errorDetailOf, () => "");
+    const { why, answer } = errorDetailOf(await res.text().catch(() => ""));
     throw new DevOpsRefused(
       `Azure DevOps answered ${res.status} ${res.statusText} for ${new URL(url).pathname}${why}`,
       res.status,
+      answer,
     );
   }
   return res;

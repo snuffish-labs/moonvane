@@ -417,12 +417,18 @@ describe("preload pullKey unpacking", () => {
       expect(env.invokeCalls.at(-1)).toEqual({ channel, args: [key] });
     }
 
+    const fullItem = { organization: "shop", id: 1, title: "Retry" };
     void env.bridge.items.known({ organization: "shop", id: 1 });
     expect(env.invokeCalls.at(-1)).toEqual({ channel: "item:known", args: [{ organization: "shop", id: 1 }] });
     void env.bridge.items.read({ organization: "shop", id: 1 });
     expect(env.invokeCalls.at(-1)).toEqual({ channel: "item:read", args: [{ organization: "shop", id: 1 }] });
     void env.bridge.items.picture("shop", "a");
     expect(env.invokeCalls.at(-1)).toEqual({ channel: "item:picture", args: [{ organization: "shop", src: "a" }] });
+    void env.bridge.items.states(fullItem);
+    expect(env.invokeCalls.at(-1)).toEqual({ channel: "item:states", args: [{ organization: "shop", id: 1 }] });
+    const move = { rev: 2, from: "Active", to: "Closed", comment: null, filled: [] };
+    void env.bridge.items.move(fullItem, move);
+    expect(env.invokeCalls.at(-1)).toEqual({ channel: "item:move", args: [{ organization: "shop", id: 1, ...move }] });
     void env.bridge.items.check({ organization: "shop", id: 1 }, { pull: 7, criteria: ["One email"] });
     expect(env.invokeCalls.at(-1)).toEqual({
       channel: "item:check",

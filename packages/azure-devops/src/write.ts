@@ -5,7 +5,9 @@ import { isObject } from "@moonvane/core/json-file";
 import { DevOpsRefused, getJson, type Json, send } from "./get.js";
 import type { WorkItemKey } from "./item.js";
 import type { Mention } from "./mentions.js";
+import { type AskedField, askedOf } from "./moves.js";
 
+const API = "api-version=7.1";
 /** Azure DevOps has comments only as a preview. */
 const COMMENTS_API = "api-version=7.1-preview.4";
 const PAGE = 50;
@@ -14,7 +16,8 @@ const PAGE = 50;
  * A comment as the sheet shows it, with every place it names someone, in order. `draft` names this one while it is
  * tried again, also with its text changed.
  */
-export type ReplyTo = { draft: string; text: string; mentions: Mention[] };
+export type ReplyTo = Said & { draft: string };
+type Said = { text: string; mentions: Mention[] };
 
 /** A comment that got no answer: each text of it that was sent, and as whom, and the newest comment before the first. */
 export type SentBefore = { tries: Try[]; after: number };
@@ -49,22 +52,28 @@ function standIn(text: string, mentions: Mention[]): boolean {
   });
 }
 
-/** A comment from the window, checked where it enters main. */
-export function replyToOf(value: unknown): ReplyTo {
-  if (isObject(value) && typeof value.draft === "string" && typeof value.text === "string" && value.text.trim()) {
-    const { draft, text } = value;
+function saidOf(value: unknown): Said {
+  if (isObject(value) && typeof value.text === "string" && value.text.trim()) {
+    const { text } = value;
     const named = Array.isArray(value.mentions) && value.mentions.every(isMention) ? value.mentions : null;
     const mentions = named?.map(({ id, name, at }) => ({ id, name, at }));
-    if (mentions && standIn(text, mentions)) return { draft, text, mentions };
+    if (mentions && standIn(text, mentions)) return { text, mentions };
   }
   throw new Error("A comment is a text and the people it names");
+}
+
+/** A comment from the window, checked where it enters main. */
+export function replyToOf(value: unknown): ReplyTo {
+  const said = saidOf(value);
+  if (!isObject(value) || typeof value.draft !== "string") throw new Error("A comment is named by its draft");
+  return { draft: value.draft, ...said };
 }
 
 const ESCAPES: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" };
 const escaped = (s: string) => s.replace(/[&<>"]/g, (c) => ESCAPES[c] ?? c);
 
 /** The text as typed, as HTML: Markdown would change some of it. */
-function htmlOf({ text, mentions }: ReplyTo): string {
+function htmlOf({ text, mentions }: Said): string {
   let html = "";
   let from = text.length - text.trimStart().length;
   for (const { id, name, at } of mentions) {
@@ -97,8 +106,9 @@ const wordsOf = (html: string) =>
 
 type Item = WorkItemKey & { project: string };
 
+const orgUrl = (organization: string) => `https://dev.azure.com/${encodeURIComponent(organization)}`;
 const commentsUrl = ({ organization, project, id }: Item) =>
-  `https://dev.azure.com/${encodeURIComponent(organization)}/${encodeURIComponent(project)}/_apis/wit/workItems/${id}/comments`;
+  `${orgUrl(organization)}/${encodeURIComponent(project)}/_apis/wit/workItems/${id}/comments`;
 
 /** The newest comments, back to the one with the number `after` when that is given. */
 async function newest(item: Item, after: number | null, auth: string, get: typeof fetch): Promise<Json[]> {
@@ -125,14 +135,16 @@ const arrivedOf = (said: Json[], { tries, after }: SentBefore) =>
     ),
   );
 
-/** Why a comment was refused. A token without the right gets 401, as one that has just run out does. */
-async function refusedAs(item: Item, err: DevOpsRefused, auth: string, get: typeof fetch): Promise<Sent> {
+type Refused = Extract<Sent, { state: "refused" }>;
+
+/** Why a change was refused. A token without the right gets 401, as one that has just run out does. */
+async function refusedAs(item: Item, err: DevOpsRefused, auth: string, get: typeof fetch): Promise<Refused> {
   const refused = { state: "refused", error: err.message } as const;
   if (err.status === 401) return { ...refused, mayNot: (await stillReads(item, auth, get)) ? "any" : null };
   return { ...refused, mayNot: err.status === 403 ? "item" : null };
 }
 
-/** Whether a sign-in that was refused a comment still reads the discussion, so only the right to write is missing. */
+/** Whether a sign-in that was refused a change still reads the discussion, so only the right to write is missing. */
 const stillReads = (item: Item, auth: string, get: typeof fetch) =>
   getJson(`${commentsUrl(item)}?$top=1&${COMMENTS_API}`, auth, get).then(
     () => true,
@@ -180,4 +192,158 @@ export async function postComment(
     after: before?.after ?? Math.max(0, ...said.map((c) => Number(c.id))),
   };
   return sendOnce(item, sending, now, auth, get);
+}
+
+/**
+ * A move as the sheet shows it: from the state you saw, at the revision you saw, with a comment if you wrote one, and
+ * what you filled in where a rule of the team's process asked for it.
+ */
+export type Move = { rev: number; from: string; to: string; comment: Said | null; filled: Filled[] };
+type Filled = { field: string; value: string };
+
+export type Moved =
+  | { state: "sent" }
+  /** An earlier try that was not the same did arrive, so this one wasn't sent. */
+  | { state: "arrived" }
+  /** It was changed since you saw it, and is in the state `now`: maybe the same one. Nothing was sent. */
+  | { state: "changed"; now: string }
+  /** Azure DevOps didn't take it. `asks`: the fields it wants first. */
+  | (Refused & { asks: AskedField[] })
+  /** No answer came, and the item doesn't have it. It may still arrive. */
+  | { state: "unsure"; error: string; tries: Move[] };
+
+/** What the move itself sets, which no filled in field may say otherwise. */
+const OWN = new Set(["system.state", "system.history", "system.rev", "system.id"]);
+
+const isFilled = (value: unknown): value is Filled =>
+  isObject(value) &&
+  typeof value.field === "string" &&
+  /^\w+(?:\.[\w-]+)+$/.test(value.field) &&
+  !OWN.has(value.field.toLowerCase()) &&
+  typeof value.value === "string" &&
+  value.value.trim() !== "";
+
+/** A move from the window, checked where it enters main. */
+export function moveOf(value: unknown): Move {
+  const { rev, from, to, comment, filled } = isObject(value) ? value : {};
+  if (
+    !Number.isSafeInteger(rev) ||
+    typeof from !== "string" ||
+    typeof to !== "string" ||
+    !to.trim() ||
+    from === to ||
+    !Array.isArray(filled) ||
+    !filled.every(isFilled)
+  )
+    throw new Error("A move is a revision, two states and what was filled in");
+  return {
+    rev: Number(rev),
+    from,
+    to,
+    comment: comment === null ? null : saidOf(comment),
+    filled: filled.map(({ field, value: text }) => ({ field, value: text })),
+  };
+}
+
+/** What a move needs besides the move. */
+type Mover = { item: Item & { type: string }; you: string; auth: string; get: typeof fetch };
+
+const itemUrl = ({ organization, id }: WorkItemKey) => `${orgUrl(organization)}/_apis/wit/workitems/${id}`;
+const fieldsOf = (item: Json) => (isObject(item.fields) ? item.fields : {});
+
+/** Azure DevOps refuses it unless the item still has the revision, so of all tries at one revision one can count. */
+function patch({ item, auth, get }: Mover, { rev, to, comment, filled }: Move): Promise<Response> {
+  const add = (field: string, value: string) => ({ op: "add", path: `/fields/${field}`, value });
+  return send(`${itemUrl(item)}?${API}`, auth, get, {
+    method: "PATCH",
+    type: "application/json-patch+json",
+    body: [
+      { op: "test", path: "/rev", value: rev },
+      add("System.State", to),
+      ...filled.map(({ field, value }) => add(field, value)),
+      ...(comment ? [add("System.History", htmlOf(comment))] : []),
+    ],
+  });
+}
+
+/** Whether the revision after the one you saw is this move: it can't be at any other. */
+async function landed({ item, you, auth, get }: Mover, { rev, to, comment, filled }: Move): Promise<boolean> {
+  const url = `${orgUrl(item.organization)}/_apis/wit/workItems/${item.id}/revisions/${rev + 1}?${API}`;
+  const next = await getJson(url, auth, get).catch((err: unknown) => {
+    if (err instanceof DevOpsRefused && err.status === 404) return null;
+    throw err;
+  });
+  if (!next) return false;
+  const fields = fieldsOf(next);
+  const { "System.State": state, "System.ChangedBy": by, "System.History": history } = fields;
+  return (
+    state === to &&
+    isObject(by) &&
+    by.id === you &&
+    (!comment || wordsOf(String(history)) === wordsOf(htmlOf(comment))) &&
+    // A person comes back as more than the name that was filled in.
+    filled.every(({ field, value }) => isObject(fields[field]) || String(fields[field]) === value)
+  );
+}
+
+const same = (a: Move, b: Move) => JSON.stringify({ ...a, rev: 0 }) === JSON.stringify({ ...b, rev: 0 });
+
+/** Which of the tries arrived, said of `move`; null when none did. */
+async function arrivedAs(mover: Mover, move: Move, tries: Move[]): Promise<Moved | null> {
+  for (const one of tries) if (await landed(mover, one)) return { state: same(one, move) ? "sent" : "arrived" };
+  return null;
+}
+
+/**
+ * What a refused move came to. The item is read again rather than trusting the answer: Azure DevOps doesn't document
+ * how it refuses an old revision. The item's new revision when what changed doesn't matter to the move.
+ */
+async function sinceRefused(mover: Mover, move: Move, tries: Move[], refused: DevOpsRefused): Promise<Moved | number> {
+  const { item, auth, get } = mover;
+  const no = async (): Promise<Moved> => ({
+    ...(await refusedAs(item, refused, auth, get)),
+    ...(await askedOf(item, refused, auth, get)),
+  });
+  if (refused.status === 401 || refused.status === 403) return no();
+  try {
+    const arrived = await arrivedAs(mover, move, tries);
+    if (arrived) return arrived;
+    const now = await getJson(`${itemUrl(item)}?fields=System.State&${API}`, auth, get);
+    const state = fieldsOf(now)["System.State"];
+    if (typeof state !== "string" || typeof now.rev !== "number") throw new Error("Azure DevOps sent no state");
+    if (now.rev === move.rev) return no();
+    // What you filled in may be what changed, so that is yours to see first.
+    return state === move.from && move.filled.length === 0 ? now.rev : { state: "changed", now: state };
+  } catch {
+    // It was refused all the same, and Azure DevOps said why.
+    return no();
+  }
+}
+
+/**
+ * Moves an item to another state as you. `before`, its tries that ended unsure, are looked for before anything is sent.
+ * When only something else in the item changed, it goes once more at the new revision. Throws when the item can't be
+ * read first; then nothing more was sent.
+ */
+export async function postMove(mover: Mover, move: Move, before: Move[]): Promise<Moved> {
+  const earlier = await arrivedAs(mover, move, before);
+  if (earlier) return earlier;
+  let now = move;
+  for (let again = true; ; again = false) {
+    const tries = [now, ...before];
+    try {
+      await patch(mover, now);
+      return { state: "sent" };
+    } catch (err) {
+      // A gateway that gave up says nothing about whether the move got through.
+      if (!(err instanceof DevOpsRefused) || err.status >= 500) {
+        const arrived = await arrivedAs(mover, move, tries).catch(() => null);
+        return arrived ?? { state: "unsure", error: reason(err), tries };
+      }
+      const since = await sinceRefused(mover, now, tries, err);
+      if (typeof since !== "number") return since;
+      if (!again) return { state: "changed", now: move.from };
+      now = { ...move, rev: since };
+    }
+  }
 }
