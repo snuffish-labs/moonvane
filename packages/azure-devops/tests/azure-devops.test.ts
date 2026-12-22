@@ -2646,6 +2646,7 @@ describe("your failed builds", () => {
     repository: "api",
     id,
     pipeline: "web",
+    items: [],
     branch: "feature/9052-mask-logs",
     pull: null,
     commit: "a".repeat(40),

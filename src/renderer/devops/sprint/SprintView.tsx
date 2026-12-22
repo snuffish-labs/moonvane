@@ -46,7 +46,7 @@ type At = {
   onOpen: (work: SprintWork) => void;
 };
 /** A chevron and the type's icon stand before the title. */
-const MARK = "calc(var(--ring-md) * 2 + var(--space-3))";
+export const MARK = "calc(var(--ring-md) * 2 + var(--space-3))";
 
 /** One piece for each task, the finished ones first. */
 function Strip({ tasks }: { tasks: readonly SprintWork[] }) {

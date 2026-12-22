@@ -584,6 +584,7 @@ describe("failed builds on your branches (plan DO17)", () => {
       repository: "api",
       id: 5,
       pipeline: "web",
+      items: [],
       pull: null,
     },
     branch: "feature/9052-mask-logs",

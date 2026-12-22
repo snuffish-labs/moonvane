@@ -125,11 +125,11 @@ export function workItemKeyOf(value: unknown): WorkItemKey {
 }
 
 /** The work item a session is started from, from the window or a saved list. */
-export function sessionItemOf(value: unknown): WorkItemKey & { project: string; title: string } {
+export function sessionItemOf(value: unknown): WorkItemKey & { project: string; title: string; fixesBuild?: true } {
   const key = workItemKeyOf(value);
-  const { project, title } = isObject(value) ? value : {};
+  const { project, title, fixesBuild } = isObject(value) ? value : {};
   if (!isText(project) || !isText(title)) throw new Error("A session's work item has a project and a title");
-  return { ...key, project, title };
+  return { ...key, project, title, ...(fixesBuild === true && { fixesBuild }) };
 }
 
 /** A picture the window asks for, checked where it enters main. */

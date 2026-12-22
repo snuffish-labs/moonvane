@@ -60,6 +60,7 @@ const build = (id: number): ExplainedBuild => ({
     repository: "api",
     id,
     pipeline: "web",
+    items: [],
     pull: null,
   },
   branch: "feature/9052-mask-logs",
