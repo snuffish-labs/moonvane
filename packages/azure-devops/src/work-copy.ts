@@ -1,8 +1,9 @@
-// The copy of your work items and your team's sprint in the profile (plan DO5), so a launch without network still shows them, with the time
-// they were read. No Electron import, so tests use real files.
+// The copy of your work items, your team's sprint and the items you opened in the profile (plan DO5), so a launch
+// without network still shows them, with the time they were read. No Electron import, so tests use real files.
 
 import { rename, rm } from "node:fs/promises";
 import { isObject, readJsonFile, writeJsonAtomic } from "@moonvane/core/json-file";
+import { type KnownItem, knownItemsOf } from "./known-items.js";
 import type { KnownSprint, SprintCategory, SyncFailure, WorkItemRow } from "./protocol.js";
 
 export type WorkCopy = {
@@ -15,6 +16,8 @@ export type WorkCopy = {
   failures: SyncFailure[];
   /** The current sprint of the team you followed last; null until one was read. */
   sprint: KnownSprint | null;
+  /** The items opened last, the newest at the end. */
+  opened: KnownItem[];
 };
 
 const TEXTS = ["organization", "project", "type", "title", "state", "sprint", "changed", "url"];
@@ -75,7 +78,7 @@ function copyOf(data: unknown): WorkCopy {
     const rows = Array.isArray(items) && items.every(isRow) ? items : null;
     const failed = Array.isArray(failures) && failures.every(isFailure) ? failures : null;
     if (typeof account === "string" && isTime(at) && rows && failed && (sprint === null || isKnownSprint(sprint)))
-      return { account, at, items: rows, failures: failed, sprint };
+      return { account, at, items: rows, failures: failed, sprint, opened: knownItemsOf(data.opened) };
   }
   throw new Error("it isn't a copy of work items");
 }

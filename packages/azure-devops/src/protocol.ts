@@ -29,6 +29,7 @@ export type {
   WorkItemPerson,
 } from "./item.js";
 export type { PullIteration } from "./iterations.js";
+export type { KnownItem } from "./known-items.js";
 export type { MergeAsk, MergeState } from "./merge.js";
 export type { InboxRepo } from "./never-read.js";
 export type { PostComment, PostOutcome, PostReply, PostSettle, PostVote } from "./post.js";

@@ -30,6 +30,7 @@ import { type GroupedPull, groupPulls, type PullKey, readSeen, reviewedHead, wri
 import { itemPicture, type KnownToItems, readItem, type WorkItemDetails, type WorkItemKey } from "./item.js";
 import { isLatestPush, pullIterations, pushesSince } from "./iterations.js";
 import { KeptInbox } from "./kept-inbox.js";
+import { KEPT_ITEMS, type KnownItem } from "./known-items.js";
 import { MentionNotes } from "./mention-notes.js";
 import { type MergeAsk, type MergeState, mergePull } from "./merge.js";
 import { readable } from "./never-read.js";
@@ -192,8 +193,8 @@ export class AzureDevOps {
   private readonly mentions: MentionNotes;
   /** Why this launch had no copy to show, said beside a read that fails before any good one. */
   private copyLost: string | null = null;
-  /** The items opened since sign-in as last read, by `itemAt`, each with which read it came from. */
-  private readonly items = new Map<string, { item: WorkItemDetails; read: number }>();
+  /** The items opened as last read, by `itemAt`, the one read last at the end: whose read it was, and which. */
+  private readonly items = new Map<string, KnownItem & { account: string | null; read: number }>();
   private itemReads = 0;
   /** What reads of items share. Each sign-in has its own, so a read from the one before never fills this one's. */
   private known: KnownToItems = { states: new Map(), you: new Map() };
@@ -315,6 +316,8 @@ export class AzureDevOps {
     this.set(kept ? { ...kept, state: "synced", error: null, kept: true } : { state: "syncing" }, false);
     this.workOf = copy?.account ?? null;
     this.sprintKept = copy?.sprint ? { account: copy.account, known: copy.sprint } : null;
+    for (const known of copy?.opened ?? [])
+      this.items.set(itemAt(known.item), { ...known, account: this.workOf, read: 0 });
     this.setWork(copy ? shown(copy) : { state: "syncing" });
     this.setDiscussions({ state: "syncing" });
     this.sync.start();
@@ -330,10 +333,11 @@ export class AzureDevOps {
     }
   }
 
-  /** Forgets your work items, and deletes their copy. */
+  /** Forgets your work items, the sprint and the items you opened, and deletes their copy. */
   private async dropWork(next: { state: "signed-out" } | { state: "syncing" }): Promise<void> {
     this.workOf = null;
     this.sprintKept = null;
+    this.items.clear();
     this.copyLost = null;
     this.setWork(next);
     await this.workCopy.clear();
@@ -367,7 +371,7 @@ export class AzureDevOps {
     this.forget({ state: "syncing" });
     try {
       await this.keptInbox.remove();
-      // A new token for the same person keeps their work items, with the time they were read.
+      // A new token for the same person keeps their work items and what they opened, with the time they were read.
       if (this.work.state === "synced" && next.account.id === this.workOf)
         this.setWork({ ...this.work, ...NO_TROUBLE });
       else await this.dropWork({ state: "syncing" });
@@ -476,8 +480,8 @@ export class AzureDevOps {
     this.firstReads.stop();
   }
 
+  /** What a read shares with the ones before it. The items themselves stay for the same person's next token. */
   private forgetItems(): void {
-    this.items.clear();
     this.searching?.abort();
     this.readFrom.clear();
     this.known = { states: new Map(), you: new Map() };
@@ -548,18 +552,31 @@ export class AzureDevOps {
   }
 
   /** A work item as it was last read, to show while it is read again; null when it wasn't yet. */
-  knownItem(key: WorkItemKey): WorkItemDetails | null {
-    return this.items.get(itemAt(key))?.item ?? null;
+  knownItem(key: WorkItemKey): KnownItem | null {
+    const known = this.items.get(itemAt(key));
+    return known && known.account !== null && known.account === this.whose()
+      ? { at: known.at, item: known.item }
+      : null;
+  }
+
+  /** The id of who you are signed in as: from the last sync, and before the first one, from the copy. */
+  private whose(): string | null {
+    return this.me ?? this.workOf;
   }
 
   /** A work item with all its page shows, read now (plan DO4). */
   async item(key: WorkItemKey): Promise<WorkItemDetails> {
     const { known } = this;
+    // The Azure CLI may be signed in as someone else by the time it is read.
+    const account = this.whose();
     const read = ++this.itemReads;
     const item = await readItem(key, await this.auth(), this.deps.fetch, known);
     // Neither a read for another account nor one that a newer read has overtaken is kept.
-    if (this.known === known && (this.items.get(itemAt(key))?.read ?? 0) < read)
-      this.items.set(itemAt(key), { item, read });
+    if (this.known === known && (this.items.get(itemAt(key))?.read ?? 0) < read) {
+      this.items.delete(itemAt(key));
+      this.items.set(itemAt(key), { at: new Date().toISOString(), item, account, read });
+      this.keepCopy();
+    }
     return item;
   }
 
@@ -1316,8 +1333,12 @@ export class AzureDevOps {
     if (work.state !== "synced" || workOf === null) return;
     const { at, items, failures } = work;
     const sprint = sprintKept?.account === workOf ? sprintKept.known : null;
+    const opened = [...this.items.values()]
+      .filter((i) => i.account === workOf)
+      .slice(-KEPT_ITEMS)
+      .map(({ at, item }) => ({ at, item }));
     this.workCopy
-      .write({ account: workOf, at, items, failures, sprint })
+      .write({ account: workOf, at, items, failures, sprint, opened })
       .catch((err: unknown) => this.deps.log.error("writing devops-work.json", err));
   }
 

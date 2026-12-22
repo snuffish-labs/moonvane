@@ -76,11 +76,13 @@ const full: WorkItemDetails = {
   attachments: [{ name: "codes.xlsx", size: 48_000, url: "https://dev.azure.com/a" }],
 };
 
+/** The day before, so the page says the date too. */
+const READ = new Date(NOW - 24 * 3_600_000).toISOString();
 function show(read: () => Promise<WorkItemDetails>, known: WorkItemDetails | null = null) {
   const onBack = vi.fn();
   const onOpen = vi.fn();
   const items = {
-    known: async () => known,
+    known: async () => known && { at: READ, item: known },
     read,
     start: vi.fn(),
     organizations: vi.fn(),
@@ -189,7 +191,9 @@ describe("the work item page", () => {
 
   it("keeps what is known when it can't be read, and says why; with nothing known it offers to try again", async () => {
     show(() => Promise.reject(new Error("answered 503")), full);
-    await screen.findByText(/answered 503/);
+    const said = await screen.findByText(/answered 503/);
+    const day = new Date(READ).toLocaleDateString([], { weekday: "short", day: "numeric", month: "short" });
+    expect(said.textContent).toContain(`This is the item as it was read ${day}, `);
     expect(screen.getByText("Try the card again.")).toBeTruthy();
     cleanup();
     const read = vi.fn().mockRejectedValueOnce(new Error("answered 503")).mockResolvedValue(full);
