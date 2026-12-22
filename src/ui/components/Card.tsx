@@ -9,8 +9,8 @@ export interface Band {
   more: number;
 }
 
-/** The band's first line: that something waits, and at the right what about and how many more. */
-export function BandHead({ label, meta, more }: { label: string; meta: string; more: number }) {
+/** The band's first line: what it is, and at the right what about and how many more wait. */
+export function BandHead({ ring, label, meta, more }: { ring: RingState; label: string; meta: string; more: number }) {
   const head = useRef<HTMLElement>(null);
   // A new card or question starts at its top, not where the last one was scrolled to.
   useLayoutEffect(() => {
@@ -19,7 +19,7 @@ export function BandHead({ label, meta, more }: { label: string; meta: string; m
   }, []);
   return (
     <header ref={head} className="kd-band-head">
-      <StatusRing state="waiting" size={14} />
+      <StatusRing state={ring} size={14} />
       {label}
       <span className="kd-band-meta">{[meta, more > 0 && `${more} more waiting`].filter(Boolean).join(" · ")}</span>
     </header>
@@ -39,7 +39,7 @@ export function Card({ label, ring, band, children }: CardProps) {
     <section className="kd-card" aria-label={label}>
       {band ? (
         <>
-          <BandHead label="Claude is waiting for you" meta={band.time} more={band.more} />
+          <BandHead ring="waiting" label="Claude is waiting for you" meta={band.time} more={band.more} />
           <h3 className="kd-band-title">{label}</h3>
         </>
       ) : (

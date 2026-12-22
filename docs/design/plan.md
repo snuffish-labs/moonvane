@@ -966,7 +966,7 @@ Two sides* ([decision 0046](../decisions/0046-chat-in-two-sides.md)); tracking i
 - ✓ **CT6.** The message box and queued messages on your side
   ([#942](https://github.com/snuffish-labs/moonvane/issues/942)).
 
-- **CT7.** What waits on you, and phase done, in a band over the message box
+- ✓ **CT7.** What waits on you, and phase done, in a band over the message box
   ([#943](https://github.com/snuffish-labs/moonvane/issues/943)).
 
 - **CT8.** Older turns fold, and coming back lands on the newest

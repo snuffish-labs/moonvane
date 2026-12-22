@@ -1,10 +1,10 @@
-// The Phase done card in a plan session's chat (plan M4 HO2c, board I · 1 A phase ends): the phase the plan file now
+// Phase done, in the band over a plan session's message box (HO2c and CT7, board CT-state-phase): the phase the plan file now
 // ticks, MoonVane's own checks of it, and the way on: Write the handoff (⌘↵), Keep going here, or Compact instead.
 
 import { useEffect, useRef, useState } from "react";
 import type { PhaseDone } from "../../phase-checks.js";
 import { Button } from "../../ui/components/Button.js";
-import { StatusRing } from "../../ui/components/StatusRing.js";
+import { BandHead } from "../../ui/components/Card.js";
 import { isMac, modKey } from "../keys.js";
 import { ageOf } from "../window/sessions.js";
 
@@ -66,12 +66,8 @@ export function PhaseDoneCard(props: {
   }, [onWrite]);
   const title = `Phase ${done.phase} · ${done.name} is done`;
   return (
-    <section ref={box} className="kd-phase-done" aria-label={title}>
-      <header className="kd-phase-done-head">
-        <StatusRing state="done" size={14} />
-        <h3 className="kd-phase-done-title">{title}</h3>
-        <span className="kd-phase-done-by">checked by MoonVane</span>
-      </header>
+    <section ref={box} className="kd-band kd-phase-done" aria-label={title}>
+      <BandHead ring="done" label={title} meta="checked by MoonVane" more={0} />
       <ul className="kd-phase-done-checks">
         {checksOf(done, now).map((c) => (
           <li key={c.text} data-ok={c.ok}>
@@ -81,12 +77,7 @@ export function PhaseDoneCard(props: {
           </li>
         ))}
       </ul>
-      {done.tokens !== null && (
-        <p className="kd-card-note">
-          This session holds {thousands(done.tokens)} tokens. A new session with a handoff starts with little more than
-          the handoff.
-        </p>
-      )}
+      {done.tokens !== null && <p className="kd-card-note">This session holds {thousands(done.tokens)} tokens.</p>}
       <footer className="kd-phase-done-actions">
         <Button variant="primary" kbd={modKey(mac, "↵")} onClick={onWrite}>
           Write the handoff
@@ -103,30 +94,12 @@ export function PhaseDoneCard(props: {
 }
 
 /**
- * A session's Phase done card for the last phase it ended, until the user picks a way on; nothing before a phase
- * ends. Keep going here and Compact instead put this phase's card away; the next phase brings its own.
+ * The last phase the session ended, until the user picks a way on; null before a phase ends. Put away, it stays away
+ * until the next phase brings its own.
  */
-export function PhaseDoneFor(props: {
-  /** Main's checks of the session's phases (`moonvane.plan.onPhaseDone`); returns an unsubscribe. */
-  watch: (fn: (done: PhaseDone | null) => void) => () => void;
-  onWrite: () => void;
-  onCompact: () => void;
-}) {
-  const { watch } = props;
+export function usePhaseDone(watch: (fn: (done: PhaseDone | null) => void) => () => void) {
   const [done, setDone] = useState<PhaseDone | null>(null);
   const [away, setAway] = useState<number | null>(null);
   useEffect(() => watch(setDone), [watch]);
-  if (!done || away === done.phase) return null;
-  return (
-    <PhaseDoneCard
-      done={done}
-      now={Date.now()}
-      onWrite={props.onWrite}
-      onKeep={() => setAway(done.phase)}
-      onCompact={() => {
-        setAway(done.phase);
-        props.onCompact();
-      }}
-    />
-  );
+  return { phase: done?.phase === away ? null : done, putAway: () => setAway(done?.phase ?? null) };
 }
