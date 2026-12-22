@@ -374,6 +374,7 @@ export class SessionHub {
     this.threadId = randomUUID();
     this.transcript = new Transcript(history);
     this.openTurns = [];
+    this.backgroundTasks = [];
     this.status = new AgentStatus((m) => this.broadcast(m));
     this.stopped = false;
     this.setBusy(false);

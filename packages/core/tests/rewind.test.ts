@@ -1,5 +1,5 @@
 import { EventEmitter } from "node:events";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { UIMessage } from "@tanstack/ai";
@@ -15,12 +15,12 @@ const before = vi.hoisted(() => {
   return { HOME, MOONVANE_CLAUDE };
 });
 const home = process.env.HOME ?? "";
-const dir = mkdtempSync(join(tmpdir(), "moonvane-rewind-"));
+const dir = realpathSync(mkdtempSync(join(tmpdir(), "moonvane-rewind-")));
 const project = join(dir, "project");
 
 /**
- * A Claude Code CLI that keeps its conversation in a transcript as the real one does: a fork copies the entries up to
- * its cut under a new id, and every message gets an answer. "hang" is never answered.
+ * A Claude Code CLI that keeps its conversation in a transcript as the real one does, and answers every message.
+ * "hang" is never answered, and "approve" leaves plan mode as an approved plan does.
  */
 const CLI = `import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
@@ -30,11 +30,10 @@ const value = (flag) => argv.find((a) => a.startsWith(flag + "="))?.slice(flag.l
 const folder = process.env.HOME + "/.claude/projects/" + process.cwd().replace(/[^a-zA-Z0-9]/g, "-");
 mkdirSync(folder, { recursive: true });
 const from = value("--resume");
-const at = value("--resume-session-at");
-const id = from && !argv.includes("--fork-session") ? from : randomUUID();
-appendFileSync(process.env.HOME + "/starts", JSON.stringify({ from, at, model: value("--model") }) + "\\n");
-let entries = from ? readFileSync(folder + "/" + from + ".jsonl", "utf8").trim().split("\\n").map((l) => JSON.parse(l)) : [];
-if (at) entries = entries.slice(0, entries.findIndex((e) => e.uuid === at) + 1);
+const id = from ?? randomUUID();
+let mode = value("--permission-mode");
+appendFileSync(process.env.HOME + "/starts", JSON.stringify({ from, mode, model: value("--model") }) + "\\n");
+const entries = from ? readFileSync(folder + "/" + from + ".jsonl", "utf8").trim().split("\\n").map((l) => JSON.parse(l)) : [];
 const say = (m) => console.log(JSON.stringify(m));
 const keep = (type, uuid, message) => {
   entries.push({ type, uuid, parentUuid: entries.at(-1)?.uuid ?? null, isSidechain: false, cwd: process.cwd(), timestamp: new Date().toISOString(), message });
@@ -49,7 +48,8 @@ createInterface({ input: process.stdin }).on("line", (line) => {
     const response = { commands: [], models, account: { tokenSource: "CLAUDE_CODE_OAUTH_TOKEN" } };
     say({ type: "control_response", response: { subtype: "success", request_id: m.request_id, response } });
   } else if (m.type === "user") {
-    say({ type: "system", subtype: "init", apiKeySource: "none", session_id: id, model: "opus" });
+    if (m.message.content === "approve") mode = "acceptEdits";
+    say({ type: "system", subtype: "init", permissionMode: mode, apiKeySource: "none", session_id: id, model: "opus" });
     keep("user", m.uuid, m.message);
     if (m.message.content === "hang") return;
     const message = { id: randomUUID(), role: "assistant", model: "opus", content: [{ type: "text", text: "Answer to " + m.message.content }] };
@@ -61,7 +61,7 @@ createInterface({ input: process.stdin }).on("line", (line) => {
 });
 `;
 
-type Start = { from?: string; at?: string; model?: string };
+type Start = { from?: string; mode?: string; model?: string };
 const starts = (): Start[] =>
   existsSync(join(home, "starts"))
     ? readFileSync(join(home, "starts"), "utf8")
@@ -72,7 +72,7 @@ const starts = (): Start[] =>
 
 type Shown = { type: string; messages?: UIMessage[]; chunk?: { type: string; messages?: UIMessage[] } };
 
-function session() {
+function session(argv: string[] = []) {
   const main = new EventEmitter();
   const tab = new EventEmitter();
   const stopped = new AbortController();
@@ -80,7 +80,7 @@ function session() {
   const shown: Shown[] = [];
   const host: HostPort = { postMessage: (msg) => posted.push(msg), on: (e, fn) => main.on(e, fn) };
   const done = runSession({
-    argv: [],
+    argv,
     cwd: project,
     pageOrigin: "app://kladler",
     liveKey: "",
@@ -162,15 +162,16 @@ describe("a rewind", () => {
     s.rewind("two");
     await s.wait(() => expect(starts()).toHaveLength(2));
     const [first] = s.ids();
-    expect(starts()[1]).toMatchObject({ from: first, at: expect.any(String), model: "sonnet" });
+    const now = s.ids().at(-1);
+    expect(now).not.toBe(first);
+    // Known before anything new is sent, so a restart of the session goes on there too.
+    expect(starts()[1]).toEqual({ from: now, model: "sonnet" });
     expect(s.words()).toEqual(["one", "Answer to one", expect.stringMatching(/^Rewound to before “two”\./)]);
 
     await s.turn("instead");
     expect(s.words().slice(-2)).toEqual(["instead", "Answer to instead"]);
     // The rewound-away Claude Code ended, and that isn't the session's end.
     expect(s.shown.some((m) => m.type === "stopped")).toBe(false);
-    const now = s.ids().at(-1);
-    expect(now).not.toBe(first);
     const saved = readFileSync(
       join(home, ".claude/projects", project.replace(/[^a-zA-Z0-9]/g, "-"), `${now}.jsonl`),
       "utf8",
@@ -184,19 +185,38 @@ describe("a rewind", () => {
     const s = session();
     // The same words twice, so a search by place in the uncut conversation would find the wrong one.
     for (const text of ["one", "again", "again"]) await s.turn(text);
-    const [first] = s.ids();
     s.rewind("again");
     await s.wait(() => expect(starts()).toHaveLength(2));
     await s.wait(() => expect(s.words().at(-1)).toContain("Rewound"));
     s.rewind("again");
     await s.wait(() => expect(starts()).toHaveLength(3));
-    expect(starts()[2]?.from).toBe(first);
+    expect(starts()[2]?.from).toBe(s.ids().at(-1));
     expect(s.words()).toEqual(["one", "Answer to one", expect.stringContaining("Rewound")]);
 
     s.rewind("one");
     await s.wait(() => expect(starts()).toHaveLength(4));
     expect(starts()[3]?.from).toBeUndefined();
+    expect(s.ids().at(-1)).toBeNull();
     expect(s.words()).toEqual([expect.stringContaining("Rewound")]);
+    await s.stop();
+  }, 30_000);
+
+  it("goes on in the mode Claude Code is in, not the one the session started with", async () => {
+    const s = session(["--permission-mode", "plan"]);
+    for (const text of ["one", "approve", "three"]) await s.turn(text);
+    s.rewind("three");
+    await s.wait(() => expect(starts()).toHaveLength(2));
+    expect(starts().map((x) => x.mode)).toEqual(["plan", "acceptEdits"]);
+    await s.stop();
+  }, 30_000);
+
+  it("keeps a read-only session read-only, also when it is resumed later", async () => {
+    const s = session(["--read-only"]);
+    for (const text of ["one", "two"]) await s.turn(text);
+    s.rewind("two");
+    await s.wait(() => expect(starts()).toHaveLength(2));
+    expect(starts()[1]?.mode).toBe("dontAsk");
+    expect(existsSync(join(home, ".moonvane", "read-only", String(s.ids().at(-1))))).toBe(true);
     await s.stop();
   }, 30_000);
 

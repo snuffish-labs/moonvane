@@ -444,6 +444,8 @@ export class Sessions {
     // A change too, though the list looks the same: main saves which Claude Code session to resume.
     if (msg.type === "session" && msg.id !== entry.resume) {
       entry.resume = msg.id;
+      // Rewound to before its first message, it starts afresh rather than from the copy it began as.
+      if (msg.id === null) entry.from = null;
       // The sheet's model only starts it: the session menu may change it later, which main doesn't see.
       entry.model = null;
       this.changed();

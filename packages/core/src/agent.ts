@@ -227,6 +227,8 @@ export class Agent {
   /** Turns translate one after another so their chunks never interleave. */
   private tail: Promise<void> = Promise.resolve();
   sessionId: string | null = null;
+  /** The permission mode Claude Code last said it is in: approving a plan changes it too. Null until it says. */
+  mode: string | null = null;
   private subagents: SubagentTracker;
   private tasks: BackgroundTaskTracker;
 
@@ -352,6 +354,9 @@ export class Agent {
 
   /** Handles one message from the SDK; false when the billing guard failed the session. */
   private onMessage(msg: SDKMessage): boolean {
+    if (msg.type === "system" && (msg.subtype === "init" || msg.subtype === "status")) {
+      this.mode = msg.permissionMode ?? this.mode;
+    }
     if (msg.type === "system" && msg.subtype === "init") {
       try {
         assertSubscription(msg);
@@ -489,7 +494,8 @@ export class Agent {
     /** Resolves with the mode now in effect, which may differ from the one asked for. */
     setMode: async (mode: NonNullable<Options["permissionMode"]>): Promise<string> => {
       const r = await this.live().setPermissionMode(mode);
-      return r?.mode ?? mode;
+      this.mode = r?.mode ?? mode;
+      return this.mode;
     },
     /** Effort has no setter on Query: it goes through the session's flag settings. null clears it. */
     setEffort: async (effort: EffortLevel | null): Promise<void> => {

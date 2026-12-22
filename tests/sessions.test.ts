@@ -404,6 +404,21 @@ describe("Sessions", () => {
     expect(sessions.open()).toMatchObject([{ mode: "plan", model: null }]);
   });
 
+  it("starts afresh after a rewind to before the first message, not from the session it copied", async () => {
+    const { sessions, last, starts } = setup();
+    const forked = sessions.continueFrom("/work/a", "0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a2b");
+    last().ready();
+    await forked;
+    last().emit("message", { type: "session", id: "1a2b3c4d-1d2a-4e5f-8a6b-7c8d9e0f1a2b" });
+    last().emit("message", { type: "session", id: null });
+    last().exit(134);
+    const restarted = sessions.restart("1");
+    await new Promise((r) => setImmediate(r));
+    last().ready();
+    await restarted;
+    expect(starts.at(-1)).toMatchObject({ resume: null, from: null });
+  });
+
   it("lists the open sessions with the Claude Code session each goes on with, and says when that changes", async () => {
     const { sessions, forked, lists } = setup();
     const a = sessions.start("/work/a", "plan");

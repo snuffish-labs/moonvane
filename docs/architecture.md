@@ -163,8 +163,8 @@ session's turns get theirs from the times in Claude Code's transcript (`toUIMess
 without times gets none.
 
 **Rewind.** Rewind to here cuts the chat to just before that message. The host finds the cut in Claude Code's transcript
-(`rewindPoint` in core's `history.ts`), ends the running Claude Code and starts another in its place, on a fork of the
-session up to the cut, or on a fresh one before the first message. Model, effort, mode and the folder's trust answer
+(`rewindPoint` in core's `history.ts`), ends the running Claude Code and starts another in its place, on a copy of the
+session up to the cut, or on a fresh one before the first message, and tells main which, so a restart goes on there. Model, effort, mode and the folder's trust answer
 carry over; open surfaces close and running subagents end. The whole conversation stays in History under the old
 session's id. Files that Claude changed stay as they are. A rewind that can't happen says why in the chat.
 

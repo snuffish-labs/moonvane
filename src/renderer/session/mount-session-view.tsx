@@ -30,6 +30,11 @@ function extractText(m: UIMessage): string {
     .trim();
 }
 
+const imagesOf = (m: UIMessage): ImageInput[] =>
+  m.parts.flatMap((p) =>
+    p.type === "image" && p.source.type === "data" ? [{ mimeType: p.source.mimeType, data: p.source.value }] : [],
+  );
+
 function formatContextLine(client: SessionClient): string {
   const ctx = client.getSnapshot().state.context;
   if (!ctx) return "";
@@ -254,9 +259,12 @@ function MountedSession({
                   live && !snap.state.busy
                     ? (m) => {
                         client.send({ type: "rewind", messageId: m.id });
-                        const text = extractText(m);
                         // A click or reply on a surface is DSL the user never wrote, so there is nothing to edit.
-                        if (!parseSurfaceChatMessage(text)) setDraft(text);
+                        if (parseSurfaceChatMessage(extractText(m))) return;
+                        // A stored message has only a placeholder for each image.
+                        const words = m.parts.filter((p) => p.type !== "text" || p.content !== "[image]");
+                        setDraft(extractText({ ...m, parts: words }));
+                        attachments.restore(imagesOf(m));
                       }
                     : undefined,
                 commands: snap.state.commands,

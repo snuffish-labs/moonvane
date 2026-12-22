@@ -4,13 +4,20 @@
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { createSdkMcpServer, type Options, type SyncHookJSONOutput, tool } from "@anthropic-ai/claude-agent-sdk";
+import {
+  createSdkMcpServer,
+  forkSession,
+  type Options,
+  type SessionMessage,
+  type SyncHookJSONOutput,
+  tool,
+} from "@anthropic-ai/claude-agent-sdk";
 import { Agent, type AgentConfig } from "../agent.js";
 import { sessionCwd } from "../cwd.js";
 import { buildSdkEnv, loadToken } from "../env.js";
 import type { Feature } from "../feature.js";
 import { folderSettings, trustFingerprint } from "../folder-settings.js";
-import { historyMessages, promptText, rewindPoint, storedMessages } from "../history.js";
+import { historyMessages, promptText, rewindPoint, sessionTitle, storedMessages } from "../history.js";
 import { currentSessionContext, installStopHandlers, runInSessionContext, type SessionContext } from "../lifecycle.js";
 import { type HostPort, runPool, type SessionRunOpts, trackTabPorts } from "../pool.js";
 import { PERMISSION_MODES, type PermissionMode } from "../protocol.js";
@@ -232,21 +239,29 @@ async function hydrateHistory(hub: SessionHub, cwd: string, args: ParsedArgs): P
 }
 
 /** The conversation Claude Code starts on, and with which settings. */
-type AgentStart = Pick<AgentConfig, "forkOf" | "resume" | "resumeAt" | "permissionMode" | "model" | "effort">;
+type AgentStart = Pick<AgentConfig, "forkOf" | "resume" | "permissionMode" | "model" | "effort">;
 
 /**
- * What starts in place of the running conversation for a rewind to just before a message, and the chat up to there.
- * `now` is what the running agent started on.
+ * Copies `stored` up to `cut` into a session of its own, saved at once, so a restart before the next message goes on
+ * there too. The copy's messages get new ids: `idOf` has each one's by its old id, for the next rewind to find.
  */
-async function rewound(hub: SessionHub, messageId: string, now: AgentStart, cwd: string, trusted: boolean) {
-  // A fork has no id of its own until its first turn: until then its conversation is the one it copies, up to its cut.
-  const { sessionId, forkOf } = hub.context;
-  const from = sessionId ?? forkOf;
+async function forkAt(from: string, cut: string, stored: SessionMessage[], cwd: string) {
+  const title = await sessionTitle(from, cwd);
+  const { sessionId } = await forkSession(from, { upToMessageId: cut, ...(title ? { title } : {}) });
+  const copied = await storedMessages(sessionId);
+  const idOf = new Map(stored.slice(0, copied.length).map((m, i) => [m.uuid, copied[i]?.uuid ?? m.uuid]));
+  return { sessionId, idOf };
+}
+
+/**
+ * The session a rewind to just before a message goes on in (null: a fresh one, before the first message), and the
+ * chat up to there.
+ */
+async function rewound(hub: SessionHub, messageId: string, cwd: string, trusted: boolean) {
+  // A fork has no id of its own until its first turn: until then its conversation is the one it copies.
+  const from = hub.context.sessionId ?? hub.context.forkOf;
   if (!from) throw new Error("Claude Code hasn't saved this conversation yet.");
-  const all = await storedMessages(from);
-  const cut = sessionId || !now.resumeAt ? -1 : all.findIndex((m) => m.uuid === now.resumeAt);
-  const stored = cut < 0 ? all : all.slice(0, cut + 1);
-  // Looked up after the read, so a message sent meanwhile stops the rewind rather than get lost in it.
+  const stored = await storedMessages(from);
   const { message, before, fromEnd } = hub.rewindTarget(messageId);
   const text = promptText(message);
   const next = nextSession(
@@ -260,15 +275,14 @@ async function rewound(hub: SessionHub, messageId: string, now: AgentStart, cwd:
       rewindAt: rewindPoint(stored, { messageId, fromEnd, text }),
     },
   );
-  const { mode, model, effort } = hub.sessionSettings();
-  const start: AgentStart = {
-    forkOf: next.forkOf,
-    resumeAt: next.resumeAt ?? null,
-    permissionMode: PERMISSION_MODES.find((m) => m === mode) ?? null,
-    model,
-    effort,
+  const fork = next.resumeAt ? await forkAt(from, next.resumeAt, stored, cwd) : null;
+  // Again, after the reads: a message sent meanwhile stops the rewind rather than get lost in it.
+  hub.rewindTarget(messageId);
+  return {
+    sessionId: fork?.sessionId ?? null,
+    history: next.history.map((m) => ({ ...m, id: fork?.idOf.get(m.id) ?? m.id })),
+    notice: next.notice,
   };
-  return { start, history: next.history, notice: next.notice };
 }
 
 function createSessionAgent(
@@ -336,6 +350,68 @@ function createSessionAgent(
       agent.close();
     },
   };
+}
+
+type Launcher = {
+  hub: SessionHub;
+  boot: SessionBootstrap;
+  trusted: boolean;
+  feature: () => Feature;
+  compact: ReturnType<typeof createCompactHold>;
+  host: HostPort;
+  stopping: () => boolean;
+  /** The agent the session now runs, and what rewinds it. */
+  onCurrent: (agent: Agent, rewind: (messageId: string) => Promise<void>) => void;
+};
+
+/** Starts the session's Claude Code, and another in its place for each rewind. */
+function launcher(l: Launcher): (start: AgentStart) => Promise<void> {
+  const { hub, boot, trusted } = l;
+  let rewinding = false;
+
+  const rewind = async (running: ReturnType<typeof createSessionAgent>, messageId: string): Promise<void> => {
+    const next = await rewound(hub, messageId, boot.cwd, trusted);
+    if (l.stopping()) return;
+    if (next.sessionId && boot.readOnly) markReadOnly(next.sessionId);
+    const { mode, model, effort } = hub.sessionSettings();
+    const inEffect = running.agent.mode ?? mode;
+    running.retire();
+    l.compact.reset();
+    hub.reset({ cwd: boot.cwd, sessionId: next.sessionId, forkOf: null }, next.history);
+    hub.surfaces.broker.forget();
+    l.host.postMessage({ type: "session", id: next.sessionId });
+    hub.setProjectSettings(trusted);
+    if (next.notice) hub.notice(next.notice);
+    await launch({
+      forkOf: null,
+      resume: next.sessionId ? { id: next.sessionId, fork: false } : null,
+      permissionMode: PERMISSION_MODES.find((m) => m === inEffect) ?? null,
+      model,
+      effort,
+    });
+  };
+
+  const launch = async (start: AgentStart): Promise<void> => {
+    const running = createSessionAgent(hub, boot, start, trusted, l.feature(), (err) => {
+      if (!l.stopping()) hub.onAgentExit(err);
+    });
+    l.onCurrent(running.agent, async (messageId) => {
+      // A second click while the first one reads the saved session.
+      if (rewinding) return;
+      rewinding = true;
+      await rewind(running, messageId).finally(() => {
+        rewinding = false;
+      });
+    });
+    hub.attachAgent(running.agent);
+    try {
+      await running.agent.start();
+    } catch (err) {
+      hub.setAuth("failed", err instanceof Error ? err.message : String(err));
+      hub.notice(`Claude Code did not start: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  };
+  return launch;
 }
 
 async function runSessionInner(opts: SessionRunOpts, errOut: (s: string) => void): Promise<void> {
@@ -417,37 +493,19 @@ async function runSessionInner(opts: SessionRunOpts, errOut: (s: string) => void
       compact,
     );
 
-  const launch = async (start: AgentStart): Promise<void> => {
-    const running = createSessionAgent(hub, boot, start, trusted, featureFor(), (err) => {
-      if (!stopping) hub.onAgentExit(err);
-    });
-    agent = running.agent;
-    let rewinding = false;
-    rewind = async (messageId) => {
-      // A second click while the first one reads the saved session.
-      if (rewinding) return;
-      rewinding = true;
-      try {
-        const next = await rewound(hub, messageId, start, cwd, trusted);
-        if (stopping) return;
-        running.retire();
-        compact.reset();
-        hub.reset({ cwd, sessionId: null, forkOf: next.start.forkOf }, next.history);
-        hub.setProjectSettings(trusted);
-        if (next.notice) hub.notice(next.notice);
-        await launch(next.start);
-      } finally {
-        rewinding = false;
-      }
-    };
-    hub.attachAgent(running.agent);
-    try {
-      await running.agent.start();
-    } catch (err) {
-      hub.setAuth("failed", err instanceof Error ? err.message : String(err));
-      hub.notice(`Claude Code did not start: ${err instanceof Error ? err.message : String(err)}`);
-    }
-  };
+  const launch = launcher({
+    hub,
+    boot,
+    trusted,
+    feature: featureFor,
+    compact,
+    host: opts.host,
+    stopping: () => stopping,
+    onCurrent: (running, onRewind) => {
+      agent = running;
+      rewind = onRewind;
+    },
+  });
 
   await launch({
     forkOf: args.fork,

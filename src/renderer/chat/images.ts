@@ -119,5 +119,13 @@ export function useAttachments(onError: (message: string) => void) {
     if (list.length) set([]);
     return list;
   }, [set]);
-  return useMemo(() => ({ attachments, attach, remove, replace, take }), [attachments, attach, remove, replace, take]);
+  /** Puts a sent message's images back, in place of what waits in the box. */
+  const restore = useCallback(
+    (images: readonly ImageInput[]) => set(images.map((i) => ({ ...i, id: crypto.randomUUID() }))),
+    [set],
+  );
+  return useMemo(
+    () => ({ attachments, attach, remove, replace, take, restore }),
+    [attachments, attach, remove, replace, take, restore],
+  );
 }
