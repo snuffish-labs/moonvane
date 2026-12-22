@@ -2,8 +2,9 @@
 // first.
 
 import type { Card, CardAnswer } from "@moonvane/core/protocol";
-import { type MouseEvent, type ReactNode, useEffect, useState } from "react";
+import { type MouseEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { CardView } from "./Cards.js";
+import { slideBack, slideOut } from "./motion.js";
 import { waitedFor } from "./waiting.js";
 
 /** A card this new hasn't been read: a click on it was meant for the one it took the place of. */
@@ -60,13 +61,31 @@ function Fresh({ children }: { children: ReactNode }) {
   return <div onClickCapture={dropStray}>{children}</div>;
 }
 
+/** There while the band has something in it: the whole band slides out of the message box, and back when that goes. */
+function Sliding({ children }: { children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const band = ref.current?.parentElement;
+    const column = band?.parentElement;
+    if (!band || !column) return;
+    slideOut(band);
+    return () =>
+      slideBack(band, column, () => column.getBoundingClientRect().bottom - band.getBoundingClientRect().bottom);
+  }, []);
+  return <div ref={ref}>{children}</div>;
+}
+
 export function WaitingBand(props: WaitingBandProps) {
   const [card] = props.cards;
   return (
     // Always there, so a screen reader hears a card that comes.
     <div className="kd-band-slot" aria-live="polite">
-      {/* Keyed, so each card, and Phase done after the last one, starts as new. */}
-      <Fresh key={card?.id ?? ""}>{card ? <Waits {...props} card={card} /> : props.children}</Fresh>
+      {(card || props.children) && (
+        <Sliding>
+          {/* Keyed, so each card, and Phase done after the last one, starts as new. */}
+          <Fresh key={card?.id ?? ""}>{card ? <Waits {...props} card={card} /> : props.children}</Fresh>
+        </Sliding>
+      )}
     </div>
   );
 }

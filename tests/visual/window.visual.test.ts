@@ -1,5 +1,7 @@
 import { mkdirSync } from "node:fs";
 import { resolve } from "node:path";
+import type { InboxPull } from "@moonvane/azure-devops/protocol";
+import type { FileDiff } from "@moonvane/core";
 import type { Card } from "@moonvane/core/protocol";
 import { parseAndValidateSurface } from "@moonvane/dsl";
 import axe from "axe-core";
@@ -9,6 +11,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { PastAsk, Waiting } from "../../src/cards.js";
 import type { PastDecision, PastSession } from "../../src/ipc.js";
 import type { PhaseDone } from "../../src/phase-checks.js";
+import type { SessionInfo } from "../../src/sessions.js";
 import { type BridgeData, installBridge } from "./bridge.js";
 import { cartHello, printed, yoursHello } from "./cart.js";
 
@@ -459,6 +462,186 @@ describe("dragging a session", () => {
     },
     60_000,
   );
+});
+
+describe("a review session", () => {
+  // ⌘ is the shortcut key, as on a Mac.
+  const MAC = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)";
+  const waiting: InboxPull = {
+    organization: "contoso",
+    project: "web",
+    projectId: "p-web",
+    repository: "web-shop",
+    repositoryId: "r-web-shop",
+    id: 1482,
+    title: "Checkout: retry failed card payments",
+    author: { id: "anna", name: "Anna L." },
+    created: new Date(now - 7_200_000).toISOString(),
+    draft: false,
+    source: "feature/payment-retry",
+    target: "main",
+    head: "abc123",
+    reviewers: [],
+    stats: { files: 2, added: 2, removed: 0 },
+    checks: { build: "passed", policies: { passed: 0, required: 0 }, list: [] },
+    url: "https://dev.azure.com/contoso/web/_git/web-shop/pullrequest/1482",
+    me: "me",
+    askedAs: "me",
+    group: "waiting",
+    firstRead: null,
+    toWorkThrough: null,
+  };
+  const other: InboxPull = { ...waiting, id: 1490, title: "Bump the linter" };
+  const changed = (path: string): FileDiff => ({
+    path,
+    status: "added",
+    binary: false,
+    added: 1,
+    removed: 0,
+    hunks: [
+      {
+        oldStart: 0,
+        oldLines: 0,
+        newStart: 1,
+        newLines: 1,
+        section: "",
+        lines: [{ kind: "add", text: "export const tries = 3;", new: 1 }],
+      },
+    ],
+    blob: path,
+  });
+  const { organization, repositoryId, repository, source, id, title } = waiting;
+  const about = { organization, repositoryId, repository, source, id, title };
+  const ordinary: SessionInfo = { id: "1", cwd: "/Users/me/Projects/shop", state: "running", startedAt: now };
+  const data: BridgeData = {
+    past: [],
+    sessions: [ordinary],
+    waiting: [],
+    inbox: { state: "synced", at: new Date(now).toISOString(), pulls: [other, waiting], failures: [], error: null },
+    diffs: [],
+    pullDiffs: [changed("src/a.ts"), changed("src/b.ts")],
+    review: {
+      id: "2",
+      cwd: "/Users/me/pull-clones/contoso/r-web-shop-pr-1482",
+      state: "running",
+      startedAt: now,
+      readOnly: true,
+      pull: about,
+    },
+  };
+  const open = async (over: Partial<BridgeData> = {}) => {
+    const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, userAgent: MAC });
+    const errors: string[] = [];
+    page.on("pageerror", (err) => errors.push(err.message));
+    await page.addInitScript(installBridge, { ...data, ...over });
+    await page.goto(url);
+    return { page, errors };
+  };
+  const row = (page: Page) => page.locator(".kd-sidebar .kd-session", { hasText: "!1482" });
+  const start = async (page: Page) => {
+    // The window's keys act once its first effects have run, which its row being drawn shows.
+    await page.locator(".kd-sidebar .kd-session").first().waitFor();
+    await page.keyboard.press("Meta+Shift+p");
+    await page.locator(".kd-pulls-row", { hasText: "!1482" }).click();
+    await page.keyboard.press("Enter");
+    await page.getByRole("region", { name: "Review !1482" }).waitFor();
+  };
+
+  it("opens from Start review in a row of its own, once, and Esc goes back to its row in the inbox", async () => {
+    const { page, errors } = await open();
+    await start(page);
+    expect(await page.locator(".kd-sidebar .kd-session").count()).toBe(2);
+    expect(await row(page).getAttribute("aria-current")).toBe("true");
+    expect(await row(page).locator(".kd-session-name").textContent()).toBe(
+      "!1482 Checkout: retry failed card payments",
+    );
+    expect(await row(page).locator(".kd-session-path").textContent()).toBe("web-shop @ feature/payment-retry");
+    await row(page).getByText("Reviewing · 0 of 2 files").waitFor();
+    // The review's keys act in it, and its row follows.
+    await page.keyboard.press("v");
+    await row(page).getByText("Reviewing · 1 of 2 files").waitFor();
+    expect(await page.locator(".kd-crumb-place").textContent()).toBe("Azure DevOps");
+    expect(await page.locator(".kd-window-status").textContent()).toBe("Reviewing !1482 · 0 comments drafted");
+    await page.keyboard.press("Escape");
+    const picked = page.locator(".kd-pulls-row[aria-pressed=true]");
+    await picked.waitFor();
+    expect(await picked.textContent()).toContain("!1482");
+    await page.waitForFunction(() => document.activeElement?.classList.contains("kd-pulls-row"));
+    await page.keyboard.press("Enter");
+    await row(page).getByText("Reviewing · 1 of 2 files").waitFor();
+    expect(await page.locator(".kd-sidebar .kd-session").count()).toBe(2);
+    await page.close();
+    expect(errors).toEqual([]);
+  }, 30_000);
+
+  it("sits beside an ordinary session, and takes ⌘P only while it is the one shown", async () => {
+    const pane = (session: string) => ({ kind: "pane" as const, id: `p${session}`, tabs: [session], active: session });
+    const { page, errors } = await open({
+      sessions: [ordinary, ...(data.review ? [data.review] : [])],
+      workspaces: [
+        { id: "w1", root: { kind: "split", id: "s1", dir: "row", ratio: 0.5, a: pane("1"), b: pane("2") }, focus: "1" },
+      ],
+    });
+    const review = page.getByRole("region", { name: "Review !1482", exact: true });
+    await review.waitFor();
+    await page.keyboard.press("Meta+p");
+    expect(await page.getByRole("dialog").count()).toBe(0);
+    // A click in the quiet review shows it, as a click in any pane does, and moves nothing under the pointer.
+    const top = (await review.boundingBox())?.y;
+    await review.getByText("!1482", { exact: true }).click();
+    await page.locator('.kd-workspace-pane[data-focused][aria-label^="!1482"]').waitFor();
+    expect((await review.boundingBox())?.y).toBe(top);
+    await page.keyboard.press("Meta+p");
+    await page.getByRole("dialog").waitFor();
+    await page.close();
+    expect(errors).toEqual([]);
+  }, 30_000);
+
+  it("offers no way to a session that writes, from its menus and its keys", async () => {
+    const { page, errors } = await open();
+    await start(page);
+    await row(page).click({ button: "right" });
+    await page.getByRole("menuitem", { name: /Archive/ }).waitFor();
+    const items = await page.getByRole("menuitem").allTextContents();
+    expect(items.map((t) => t.replace(/[⌘⌫D›]+$/, ""))).toEqual(["Mark done", "Place in this workspace", "Archive"]);
+    await page.keyboard.press("Escape");
+    expect(await page.getByRole("button", { name: "Hand off" }).count()).toBe(0);
+    // The stub refuses to start, rename and hand off, which the status bar would say.
+    for (const key of ["Meta+Alt+n", "Meta+r", "Meta+Shift+h", "Meta+Shift+r"]) await page.keyboard.press(key);
+    expect(await page.getByRole("dialog").count()).toBe(0);
+    expect(await page.locator(".kd-window-status").textContent()).toBe("Reviewing !1482 · 0 comments drafted");
+    await page.close();
+    expect(errors).toEqual([]);
+  }, 30_000);
+
+  it("says why there is no review once its pull request has left the inbox", async () => {
+    const { page } = await open({
+      sessions: data.review ? [data.review] : [],
+      inbox: { state: "synced", at: new Date(now).toISOString(), pulls: [other], failures: [], error: null },
+    });
+    await page.getByText(/^It isn't in your inbox any more/).waitFor();
+    await page.keyboard.press("Escape");
+    await page.getByRole("heading", { name: "Pull requests" }).waitFor();
+    await page.close();
+  }, 30_000);
+
+  it("opens the review in Pull requests when Claude may not read the code", async () => {
+    const { page } = await open({ review: undefined });
+    await start(page);
+    expect(await page.locator(".kd-sidebar .kd-session").count()).toBe(1);
+    await page.close();
+  }, 30_000);
+
+  it("shows the stopped session of a pull request Claude may no longer read, so its drafts have one place", async () => {
+    const stopped: SessionInfo[] = data.review ? [{ ...data.review, state: "stopped" }] : [];
+    const { page } = await open({ review: undefined, sessions: [ordinary, ...stopped] });
+    await start(page);
+    await row(page).and(page.locator("[aria-current]")).waitFor();
+    await page
+      .getByText("Settings › Accounts has Claude read no code in web-shop, so its session stays stopped.")
+      .waitFor();
+    await page.close();
+  }, 30_000);
 });
 
 describe("home's folder list", () => {
@@ -1177,6 +1360,63 @@ describe("what waits on you, over the message box (CT7)", () => {
       await page.close();
     },
   );
+});
+
+describe("what moves in the chat (CT11)", () => {
+  const approval: Card = { id: "c", kind: "approval", tool: "Bash", detail: "npm run build", rule: null };
+
+  /** The chat with Claude at work or waiting on a card, how often something was set moving, and what still moves. */
+  async function chat(waits: boolean, reducedMotion: "reduce" | "no-preference") {
+    const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, reducedMotion });
+    const data: BridgeData = {
+      past,
+      sessions: [
+        { id: "1", title: "Cart total rounding", cwd: "/Users/me/work/shop-web", state: "running", startedAt: now },
+      ],
+      waiting: waits ? [{ sessionId: "1", since: now - 5 * 60_000, card: approval }] : [],
+      inbox: { state: "signed-out" },
+      diffs: [],
+      said: { "1": [{ ...cartHello(now, true), cards: waits ? [approval] : [] }] },
+    };
+    await page.addInitScript(`
+      window.chatMoves = 0;
+      const animate = Element.prototype.animate;
+      Element.prototype.animate = function (...how) {
+        window.chatMoves++;
+        return animate.apply(this, how);
+      };`);
+    await page.addInitScript(installBridge, data);
+    await page.goto(url);
+    await page
+      .getByRole("button", { name: /Cart total rounding/ })
+      .first()
+      .click();
+    await page
+      .locator(waits ? ".kd-band" : ".kd-receipt-row")
+      .first()
+      .waitFor();
+    return {
+      page,
+      moves: () => page.evaluate<number>("window.chatMoves"),
+      moving: () =>
+        page
+          .locator(".kd-column")
+          .evaluate((column) => column.getAnimations({ subtree: true }).map((a) => a.playState)),
+    };
+  }
+
+  it("is nothing for what was there when the chat opened, nor while a card waits, the spinner included", async () => {
+    const { page, moves, moving } = await chat(true, "no-preference");
+    await expect.poll(moving).toEqual([]);
+    expect(await moves()).toBe(0);
+    await page.close();
+  }, 60_000);
+
+  it("is nothing at all with reduced motion", async () => {
+    const { page, moves, moving } = await chat(false, "reduce");
+    expect([await moves(), await moving()]).toEqual([0, []]);
+    await page.close();
+  }, 60_000);
 });
 
 describe("a session that is starting", () => {

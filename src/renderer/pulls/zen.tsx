@@ -25,9 +25,10 @@ const isEsc = (e: KeyboardEvent) => e.key === "Escape" && !e.metaKey && !e.ctrlK
 
 /**
  * The review `key`'s zen mode: ⇧Z and Space z toggle it, Esc leaves it. Below 960px (`narrow`) the review is one
- * column already, so it does nothing. `refocus` gives the review the focus when what had it hides.
+ * column already, so it does nothing. `refocus` gives the review the focus when what had it hides; `active` is
+ * whether this is the review the window's keys act on.
  */
-export function useZen(key: string, narrow: boolean, refocus: () => void) {
+export function useZen(key: string, narrow: boolean, active: boolean, refocus: () => void) {
   const [on, setOn] = useState(() => zenPulls.has(key));
   const zen = on && !narrow;
   const set = (next: boolean) => {
@@ -46,10 +47,11 @@ export function useZen(key: string, narrow: boolean, refocus: () => void) {
   const latest = useRef(toggle);
   latest.current = toggle;
   useEffect(() => {
+    if (!active) return;
     const onZen = () => latest.current();
     window.addEventListener(TOGGLE_ZEN, onZen);
     return () => window.removeEventListener(TOGGLE_ZEN, onZen);
-  }, []);
+  }, [active]);
   /** Takes ⇧Z, and Esc while in zen; whether it took the key. */
   const onKey = (e: KeyboardEvent): boolean => {
     if (!isZenKey(e) && !(zen && isEsc(e))) return false;
