@@ -83,7 +83,8 @@ stay, also after a restart, and a band above them says why and when they were re
 
 - **You are offline.** MoonVane tries again by itself. Press **Try again** (⌘R) to do it now.
 - **Azure DevOps answered with an error.** The band says when the next try is. **Try again** (⌘R) doesn't wait for it.
-- **Your Azure DevOps sign-in has run out.** Press **Sign in** (⌘,) and sign in again under Accounts.
+- **Your Azure DevOps sign-in has run out.** Press **Sign in** (⌘,), then **Replace token** under
+  Accounts, and type a new one. Don't sign out: that removes the kept items.
   If you sign in with the Azure CLI, run `az login` and press **Try again** (⌘R).
 
 When only one organization fails, the band names it and the others are up to date. Signing out removes the kept items.
