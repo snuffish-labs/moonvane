@@ -111,6 +111,8 @@ interface WindowProps {
   /** Your open work items in Azure DevOps, counted in the sidebar, and the status bar's words on them. */
   work: number;
   workStatus: string;
+  /** The breadcrumb's words while a work item is open in DevOps (board item): its number and title. */
+  workCrumb: string | null;
   /** The status bar's words while Pull requests shows, once the inbox has synced, or while a review session does. */
   pullsStatus: string | null;
   /** The breadcrumb's words while a teammate's pull request is open in Pull requests (board V-PR): "!1482 Title". */
@@ -594,10 +596,11 @@ const OWN_VIEWS: Record<string, string> = {
   [HISTORY]: "History",
 };
 
-/** The breadcrumb's name for one of the window's own views: Pull requests says which pull request is open. */
-function ownView(selected: string | null, pull: string | null): string | undefined {
+/** The breadcrumb's name for one of the window's own views; Pull requests and DevOps say what is open in them. */
+function ownView(selected: string | null, pull: string | null, item: string | null): string | undefined {
   if (selected === null) return undefined;
   if (selected === PULLS && pull !== null) return pull;
+  if (selected === DEVOPS && item !== null) return item;
   return OWN_VIEWS[selected];
 }
 
@@ -654,6 +657,8 @@ function Breadcrumb(props: {
   waiting: number;
   /** The teammate's pull request open in Pull requests, named in its place. */
   pull: string | null;
+  /** The work item open in DevOps, named in its place. */
+  item: string | null;
   review: boolean | null;
   onReview: (open: boolean) => void;
   pullView: boolean | null;
@@ -661,13 +666,15 @@ function Breadcrumb(props: {
 }) {
   const { mac, selected, shown, waiting, review, onReview, pullView, onPullView } = props;
   const over = review ? "Review" : pullView ? "Pull request" : null;
-  const own = ownView(selected, props.pull);
+  const own = ownView(selected, props.pull, props.item);
   if (!shown && !own) return <div className="kd-crumb" />;
   return (
     <nav className="kd-crumb" aria-label="Where you are">
       {shown && <StatusRing state={shown.ring} size={14} />}
       {selected === NEEDS_YOU && <StatusRing state={waiting > 0 ? "waiting" : "done"} size={14} />}
-      <span className="kd-crumb-place">{placeOf(selected, shown)}</span>
+      <span className="kd-crumb-place" data-own={own !== undefined || undefined}>
+        {placeOf(selected, shown)}
+      </span>
       <span aria-hidden="true">/</span>
       {over ? (
         <button type="button" className="kd-crumb-back" onClick={() => onReview(false)}>
@@ -872,6 +879,7 @@ export function Window(props: WindowProps) {
           shown={shown}
           waiting={waiting}
           pull={props.pullsCrumb}
+          item={props.workCrumb}
           review={review}
           onReview={onReview}
           pullView={pullView}

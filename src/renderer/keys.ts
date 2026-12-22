@@ -238,8 +238,10 @@ export function shortcutGroups(mac: boolean, session: readonly SessionKey[], key
     {
       title: "DevOps",
       rows: [
-        { keys: "↵", name: "Open the work item in Azure DevOps" },
-        { keys: modKey(mac, "R"), name: "Read your work from Azure DevOps again" },
+        { keys: "↵", name: "Open the work item" },
+        { keys: "Esc", name: "Leave the work item for what it was opened from" },
+        { keys: "D", name: "Show or hide a work item's details, in a narrow window" },
+        { keys: modKey(mac, "R"), name: "Read your work, or the open work item, from Azure DevOps again" },
       ],
     },
     {

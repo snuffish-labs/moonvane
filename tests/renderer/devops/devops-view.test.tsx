@@ -1,10 +1,12 @@
 // @vitest-environment jsdom
 
-import type { Work, WorkItemRow } from "@moonvane/azure-devops/protocol";
+import type { Work, WorkItemDetails, WorkItemKey, WorkItemRow } from "@moonvane/azure-devops/protocol";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { type ComponentProps, useState } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 import { DevOpsView } from "../../../src/renderer/devops/DevOpsView.js";
-import { groupWork, headline } from "../../../src/renderer/devops/groups.js";
+import { groupWork, headline, workWords } from "../../../src/renderer/devops/groups.js";
+import type { OpenItem } from "../../../src/renderer/devops/item/WorkItemPage.js";
 
 afterEach(cleanup);
 
@@ -35,17 +37,24 @@ const read = (items: WorkItemRow[], over: Partial<Extract<Work, { state: "synced
   ...over,
 });
 
-function show(work: Work) {
+/** The view as the window shows it, which keeps the open item. */
+function View(props: Omit<ComponentProps<typeof DevOpsView>, "open" | "onOpen">) {
+  const [open, setOpen] = useState<readonly OpenItem[]>([]);
+  return <DevOpsView {...props} open={open} onOpen={setOpen} />;
+}
+
+function show(work: Work, read: (key: WorkItemKey) => Promise<WorkItemDetails> = () => new Promise(() => {})) {
   const onReadNow = vi.fn();
   const onSignIn = vi.fn();
-  render(<DevOpsView work={work} now={NOW} onReadNow={onReadNow} onSignIn={onSignIn} />);
+  const items = { known: async () => null, read, picture: vi.fn() };
+  render(<View work={work} now={NOW} items={items} onReadNow={onReadNow} onSignIn={onSignIn} />);
   return { onReadNow, onSignIn };
 }
 
 // Outside the view, where the focus is when it has no row.
 const press = () => fireEvent.keyDown(document.body, { key: "r", ctrlKey: true });
 
-it("groups your items by what their state means, by its own name, and opens each in Azure DevOps", () => {
+it("groups your items by what their state means, by its own name, with its type and sprint", () => {
   show(
     read([
       item(1, 1),
@@ -64,9 +73,6 @@ it("groups your items by what their state means, by its own name, and opens each
   expect(within(groups[2] as HTMLElement).getByRole("listitem").textContent).toBe("Item 3 #3Klar för testSprint 513d");
   expect(within(groups[2] as HTMLElement).getByRole("img", { name: "Bug" })).toBeTruthy();
   expect(within(groups[1] as HTMLElement).getByRole("listitem").textContent).toBe("Item 2 #2Redo2d");
-  expect(screen.getByRole("link", { name: "Item 1" }).getAttribute("href")).toBe(
-    "https://dev.azure.com/shop/Payments/_workitems/edit/1",
-  );
   expect(screen.getByRole("heading", { name: "1 in progress, 1 to start next" })).toBeTruthy();
 });
 
@@ -75,12 +81,65 @@ it("says so when there is nothing to start", () => {
   expect(headline(groupWork([item(1, 1, { category: "proposed" })], NOW))).toBe("Nothing in progress, 1 to start next");
 });
 
+it("is named by the open item in the breadcrumb and status bar", () => {
+  const open = [
+    { organization: "shop", id: 8801, title: "Fewer lost orders" },
+    { organization: "shop", id: 9012, title: "Retry" },
+  ];
+  expect(workWords(read([item(1, 1)]), [])).toEqual({ status: "1 open item", crumb: null });
+  expect(workWords(read([item(1, 1)]), open)).toEqual({ status: "#9012", crumb: "#9012 Retry" });
+  expect(workWords({ state: "signed-out" }, [])).toEqual({ status: "Nothing read yet", crumb: null });
+});
+
 it("keeps one row in the Tab order: the one last moved to", () => {
   show(read([item(1, 1), item(2, 2)]));
-  const [first, second] = ["Item 1", "Item 2"].map((name) => screen.getByRole("link", { name }));
+  const [first, second] = ["Item 1", "Item 2"].map((name) => screen.getByRole("button", { name }));
   expect([first?.tabIndex, second?.tabIndex]).toEqual([0, -1]);
   fireEvent.focus(second as HTMLElement);
   expect([first?.tabIndex, second?.tabIndex]).toEqual([-1, 0]);
+});
+
+it("opens an item in place of the list, and Esc goes back to its row", () => {
+  show(read([item(1, 1), item(2, 2)]));
+  const row = screen.getByRole("button", { name: "Item 2" });
+  row.focus();
+  fireEvent.click(row);
+  expect(screen.getByRole("heading", { name: "Item 2" })).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Item 1" })).toBeNull();
+  fireEvent.keyDown(document.activeElement as Element, { key: "Escape" });
+  expect(document.activeElement).toBe(screen.getByRole("button", { name: "Item 2" }));
+});
+
+it("goes back from an item's parent to the item, then to the list", async () => {
+  const details = ({ id }: WorkItemKey): WorkItemDetails => ({
+    ...item(id, 1),
+    rev: 1,
+    assigned: null,
+    createdBy: { name: "Anna" },
+    description: null,
+    criteria: null,
+    steps: null,
+    severity: null,
+    foundIn: null,
+    remaining: null,
+    related: {
+      parent: { ...item(9, 1, { title: "Fewer lost orders" }), assigned: null, criteria: null },
+      children: [],
+      beside: [],
+    },
+    comments: [],
+    branches: [],
+    pulls: [],
+    morePulls: 0,
+    attachments: [],
+    failed: null,
+  });
+  show(read([item(1, 1)]), async (key) => details(key));
+  fireEvent.click(screen.getByRole("button", { name: "Item 1" }));
+  fireEvent.click(await screen.findByRole("button", { name: /Fewer lost orders/ }));
+  fireEvent.click(screen.getByRole("button", { name: /^#1/ }));
+  fireEvent.click(await screen.findByRole("button", { name: /^My work/ }));
+  expect(screen.getByRole("button", { name: "Item 1" })).toBeTruthy();
 });
 
 it("says each state of its own: reading, nothing yours, no sign-in", () => {
@@ -116,7 +175,7 @@ it("keeps the last items under why a later read failed", () => {
   show(read([item(1, 1)], { error: "Azure DevOps answered 503." }));
   expect(screen.getByRole("alert").textContent).toContain("Azure DevOps answered 503.");
   expect(screen.getByText("read 1m ago")).toBeTruthy();
-  expect(screen.getByRole("link", { name: "Item 1" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Item 1" })).toBeTruthy();
   cleanup();
   show(read([item(1, 1)], { failures: [{ organization: "club", error: "503", partial: false }] }));
   expect(screen.getByRole("alert").textContent).toContain("Couldn't read club");

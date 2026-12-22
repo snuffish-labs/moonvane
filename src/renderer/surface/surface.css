@@ -1935,70 +1935,117 @@ button.kd-surf-asks:focus-visible {
 
 /* Sparkline */
 .kd-surf-sparkline {
+  --ground: var(--surface);
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
+  min-width: 0;
 }
 
 .kd-surf-sparkline-head {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: baseline;
-  gap: var(--space-2);
-  font-size: var(--text-xs);
+  gap: 0 var(--space-3);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+.kd-surf-sparkline-head > * {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.kd-surf-sparkline-range {
   color: var(--fg-2);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+.kd-surf-sparkline-range strong {
+  color: var(--fg);
+  font-size: var(--text-lg);
+  font-weight: 600;
 }
 
+/* Smaller where its tile is narrower than it is. */
 .kd-surf-sparkline-svg {
   display: block;
+  max-width: 100%;
+  height: auto;
   overflow: visible;
 }
 
 .kd-surf-sparkline-path {
-  stroke: var(--accent);
+  stroke: var(--series-1);
   stroke-width: var(--sparkline-stroke);
   stroke-linecap: round;
   stroke-linejoin: round;
 }
 
+.kd-surf-sparkline-area {
+  fill: color-mix(in srgb, var(--series-1) 14%, transparent);
+}
+.kd-surf-sparkline-latest {
+  fill: var(--series-1);
+  stroke: var(--ground);
+  stroke-width: var(--stroke-icon);
+}
+
+/* The latest stands out; the ones before it keep 3:1 on a tile in Latte. */
 .kd-surf-sparkline-bar {
-  fill: var(--accent);
+  fill: color-mix(in srgb, var(--series-1) 75%, transparent);
+}
+.kd-surf-sparkline-bar[data-latest] {
+  fill: var(--series-1);
 }
 
 /* Chart */
 .kd-surf-chart {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
+  gap: var(--space-3);
+  min-width: 0;
   margin: 0;
   font-size: var(--text-xs);
   color: var(--fg-2);
 }
-/* Side by side in a row, charts share its width; their own content has none. */
-.kd-surf-hstack > .kd-surf-chart {
-  flex: 1 1 0;
-  min-width: 0;
+/* Side by side in a row, the three share its width: a chart's content has none, and a diagram's would follow its turn. */
+.kd-surf-hstack > :is(.kd-surf-chart, .kd-surf-sparkline, .kd-surf-flow) {
+  flex: 1 1 var(--field-min);
+  align-self: stretch;
 }
-.kd-surf-chart-head {
+/* On a surface that wraps, one goes under the other before its axis or its words are cut. */
+.kd-surf-hstack:where(:not(.kd-surf-frame *)) > :is(.kd-surf-chart, .kd-surf-flow) {
+  flex-basis: var(--option-min);
+}
+.kd-surf-chart.kd-surf-muted {
+  font-size: var(--text-sm);
+}
+.kd-surf-chart-head,
+.kd-surf-chart-readout {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
   gap: var(--space-1) var(--space-3);
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
 }
 .kd-surf-chart-label {
   margin-right: auto;
-  font-size: var(--text-sm);
+  font-size: var(--title, var(--text-base));
+  font-weight: 600;
   color: var(--fg);
 }
 .kd-surf-chart-key strong {
   color: var(--fg);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
 }
 .kd-surf-chart-swatch {
   display: inline-block;
   width: var(--space-2);
   height: var(--space-2);
   margin-right: var(--space-1);
-  border-radius: var(--radius-1);
+  border-radius: var(--space-half);
 }
 .kd-surf-chart [data-series="1"] {
   --series: var(--series-1);
@@ -2054,7 +2101,7 @@ button.kd-surf-asks:focus-visible {
   padding-inline: 0;
 }
 .kd-surf-chart-band[data-hovered] {
-  background: var(--surface-high);
+  background: color-mix(in srgb, var(--fg) 7%, transparent);
 }
 .kd-surf-chart-slot {
   position: relative;
@@ -2089,7 +2136,7 @@ button.kd-surf-asks:focus-visible {
   stroke-width: var(--space-2);
 }
 .kd-surf-chart-area {
-  fill: color-mix(in srgb, var(--series) 12%, transparent);
+  fill: color-mix(in srgb, var(--series) 14%, transparent);
 }
 .kd-surf-chart-xs {
   position: relative;
@@ -2104,17 +2151,27 @@ button.kd-surf-asks:focus-visible {
   white-space: nowrap;
 }
 .kd-surf-chart-data summary {
+  width: fit-content;
+  font-size: var(--text-sm);
   cursor: pointer;
+}
+.kd-surf-chart-data[open] summary {
+  margin-bottom: var(--space-2);
 }
 
 /* Diagram */
 .kd-surf-flow {
+  --ground: var(--surface);
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
   min-width: 0;
   margin: 0;
   font-size: var(--text-sm);
+}
+.kd-surf-flow-title {
+  font-size: var(--title, var(--text-base));
+  font-weight: 600;
 }
 .kd-surf-flow-scroll {
   overflow-x: auto;
@@ -2138,8 +2195,9 @@ button.kd-surf-asks:focus-visible {
 .kd-surf-flow-link[data-line="thick"] {
   stroke-width: var(--stroke-4);
 }
+/* The head of its own link's colour. */
 .kd-surf-flow-arrow {
-  fill: var(--fg-3);
+  fill: context-stroke;
 }
 .kd-surf-flow-node {
   position: absolute;
@@ -2186,7 +2244,7 @@ button.kd-surf-asks:focus-visible {
 .kd-surf-flow-label {
   position: absolute;
   padding-inline: var(--space-1);
-  background: var(--surface);
+  background: var(--ground);
   color: var(--fg-2);
   font-size: var(--text-xs);
   white-space: pre;
@@ -2196,6 +2254,63 @@ button.kd-surf-asks:focus-visible {
   margin: 0;
   overflow-x: auto;
   font-family: var(--font-mono);
+}
+
+/* Charts, sparklines and diagrams are tiles outside a mockup too (see Tiles below), and nodes stand on tone. */
+:is(.kd-surf-sparkline, .kd-surf-chart, .kd-surf-flow):where(:not(.kd-surf-frame *)) {
+  --ground: var(--surface-raised);
+  --title: var(--text-md);
+  padding: var(--space-4);
+  border-radius: var(--radius-3);
+  background: var(--ground);
+}
+:where(.kd-surf-card, .kd-surf-disclosure, .kd-surf-popover, .kd-surf-option, .kd-surf-approval, .kd-surf-list)
+  :is(.kd-surf-sparkline, .kd-surf-chart, .kd-surf-flow):where(:not(.kd-surf-frame *)) {
+  --title: var(--text-base);
+  padding: 0;
+  border-radius: 0;
+  background: none;
+}
+/* The drawing has a margin of its own, so it may use the tile's inset too before it scrolls. */
+.kd-surf-flow-scroll:where(:not(.kd-surf-frame *)) {
+  margin-inline: calc(-1 * var(--space-4));
+}
+:where(.kd-surf-card, .kd-surf-disclosure, .kd-surf-popover, .kd-surf-option, .kd-surf-approval, .kd-surf-list)
+  .kd-surf-flow-scroll:where(:not(.kd-surf-frame *)) {
+  margin-inline: 0;
+}
+.kd-surf-chart .kd-surf-table-wrap:where(:not(.kd-surf-frame *)) {
+  padding: 0;
+  background: none;
+}
+.kd-surf-flow-link:where(:not(.kd-surf-frame *)) {
+  stroke: var(--line-control);
+}
+.kd-surf-flow-link[data-line="thick"]:where(:not(.kd-surf-frame *)) {
+  stroke: var(--accent);
+}
+.kd-surf-flow-node:where(:not(.kd-surf-frame *)) {
+  border: none;
+  border-radius: var(--radius-2);
+  background: var(--surface-high);
+  font-weight: 600;
+}
+.kd-surf-flow-node[data-shape="round"]:where(:not(.kd-surf-frame *)) {
+  border-radius: var(--radius-3);
+}
+.kd-surf-flow-node:is([data-shape="pill"], [data-shape="circle"]):where(:not(.kd-surf-frame *)) {
+  border-radius: var(--radius-full);
+  background: var(--pick-surface);
+}
+.kd-surf-flow-node[data-shape="store"]:where(:not(.kd-surf-frame *)) {
+  border-block: var(--stroke-4) double var(--line-control);
+}
+.kd-surf-flow-node[data-shape="diamond"]:where(:not(.kd-surf-frame *)) {
+  border-radius: 0;
+  background: var(--working-surface);
+}
+.kd-surf-flow-node[data-shape="diamond"]:where(:not(.kd-surf-frame *))::before {
+  content: none;
 }
 
 /* Direct manipulation hover affordances */

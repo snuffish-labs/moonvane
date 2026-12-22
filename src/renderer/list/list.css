@@ -180,7 +180,7 @@
 .kd-list[data-roomy] .kd-list-row {
   padding-block: var(--space-1);
 }
-.kd-list[data-roomy] .kd-list-name {
+.kd-list[data-roomy] .kd-list-row:not(.kd-list-fold) > .kd-list-name {
   display: block;
 }
 .kd-list[data-roomy] .kd-list-title {

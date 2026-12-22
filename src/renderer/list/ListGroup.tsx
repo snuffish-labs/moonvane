@@ -3,7 +3,7 @@
 // than its title and cells, so a pull request's row and a work item's fit alike.
 
 import { ChevronRight } from "lucide-react";
-import { type ComponentProps, type MouseEvent, type ReactNode, useId, useRef } from "react";
+import { type ComponentProps, createContext, type MouseEvent, type ReactNode, useContext, useId, useRef } from "react";
 import { ContextMenu } from "../../ui/components/Menu.js";
 import "./list.css";
 
@@ -25,6 +25,9 @@ export type Column = {
 /** The grid tracks of `columns`, after the row's icon and its title. */
 const tracks = (widths: readonly string[]) => `var(--ring-md) minmax(34%, 1fr) ${widths.join(" ")}`;
 
+/** Whether the list wraps its titles. */
+const Roomy = createContext(false);
+
 export function GroupedList(props: {
   columns: readonly Column[];
   /** A long title wraps instead of being cut, with more room between the groups. */
@@ -39,7 +42,7 @@ export function GroupedList(props: {
   } as React.CSSProperties;
   return (
     <div className="kd-list" data-roomy={roomy} style={style} data-nav-list=".kd-list-title">
-      {children}
+      <Roomy value={roomy ?? false}>{children}</Roomy>
     </div>
   );
 }
@@ -127,26 +130,23 @@ export function ListFold(props: {
   );
 }
 
-type Opens = { href: string } | { onOpen: () => void };
-
-/** One row: `cells` in the order of the list's columns. Its title is a link or a button that the whole row answers to. */
-export function ListRow(
-  props: {
-    icon: ReactNode;
-    title: string;
-    /** Its number as Azure DevOps writes one, such as `!1482`. */
-    number: string;
-    /** The row that Tab lands on, and that has focus as the view opens. */
-    picked: boolean;
-    onFocus: () => void;
-    columns: readonly Column[];
-    /** Undefined for a column the row has nothing for: in the first one, the title takes its room. */
-    cells: readonly ReactNode[];
-    /** Its right-click menu. */
-    menu?: Pick<ComponentProps<typeof ContextMenu>, "top" | "groups">;
-  } & Opens,
-) {
-  const { icon, title, number, picked, onFocus, columns, cells, menu } = props;
+/** One row: `cells` in the order of the list's columns. Its title is a button that the whole row answers to. */
+export function ListRow(props: {
+  icon: ReactNode;
+  title: string;
+  /** Its number as Azure DevOps writes one, such as `!1482`. */
+  number: string;
+  /** The row that Tab lands on, and that has focus as the view opens. */
+  picked: boolean;
+  onFocus: () => void;
+  onOpen: () => void;
+  columns: readonly Column[];
+  /** Undefined for a column the row has nothing for: in the first one, the title takes its room. */
+  cells: readonly ReactNode[];
+  /** Its right-click menu. */
+  menu?: Pick<ComponentProps<typeof ContextMenu>, "top" | "groups">;
+}) {
+  const { icon, title, number, picked, onFocus, onOpen, columns, cells, menu } = props;
   const id = useId();
   const focus = {
     // Its name is the title; the number and the cells follow it, for who hears the row instead of seeing it.
@@ -156,7 +156,7 @@ export function ListRow(
     "data-view-focus": picked || undefined,
     onFocus,
   };
-  const name = useRef<HTMLAnchorElement & HTMLButtonElement>(null);
+  const name = useRef<HTMLButtonElement>(null);
   const onCell = (e: MouseEvent) => {
     if (!(e.target instanceof Element && e.target.closest("[title]"))) return;
     // A click made here doesn't focus the title as the pointer's own does, and the row's keys act where the focus is.
@@ -164,30 +164,23 @@ export function ListRow(
     name.current?.click();
   };
   const spans = cells[0] === undefined;
+  // A button is a box of its own: once its title wraps, only a number inside it follows the last word.
+  const wraps = useContext(Roomy);
+  const numbered = (
+    // Inside the button it is hidden there: it describes the button, and would be read twice.
+    <span id={`${id}n`} className="kd-list-number" aria-hidden={wraps || undefined}>
+      {number}
+    </span>
+  );
   const row = (
     <>
       <span className="kd-list-mark">{icon}</span>
       <span className="kd-list-name" data-spans={spans || undefined}>
-        {"href" in props ? (
-          <a
-            ref={name}
-            className="kd-list-title"
-            href={props.href}
-            target="_blank"
-            rel="noreferrer"
-            title={title}
-            {...focus}
-          >
-            {title}
-          </a>
-        ) : (
-          <button ref={name} type="button" className="kd-list-title" title={title} onClick={props.onOpen} {...focus}>
-            {title}
-          </button>
-        )}{" "}
-        <span id={`${id}n`} className="kd-list-number">
-          {number}
-        </span>
+        <button ref={name} type="button" className="kd-list-title" title={title} onClick={onOpen} {...focus}>
+          {title}
+          {wraps && <> {numbered}</>}
+        </button>
+        {!wraps && numbered}
       </span>
       {columns.map(
         (c, i) =>

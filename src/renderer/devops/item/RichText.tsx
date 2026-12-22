@@ -1,0 +1,139 @@
+import type { RichText as Text } from "@moonvane/azure-devops/protocol";
+import { parseMarkdown } from "@tanstack/markdown/parser";
+import { createContext, createElement, Fragment, memo, type ReactNode, useContext, useEffect, useState } from "react";
+import { CommentMarkdown } from "../../chat/Markdown.js";
+import { COMMENT } from "../../chat/markdown-profiles.js";
+
+/** Reads a picture in an item's text through main (the bridge's `items.picture`), as a data URL. */
+export const ReadPicture = createContext<(src: string) => Promise<string>>(() =>
+  Promise.reject(new Error("There is nothing to read pictures with here")),
+);
+
+/** What an author's HTML may become. Anything else shows its text only. */
+const MARKS = new Set(
+  "p div br hr b strong i em u s del sub sup code pre blockquote ul ol li h1 h2 h3 h4 h5 h6 table thead tbody tr th td".split(
+    " ",
+  ),
+);
+
+/** Elements whose content isn't text to read, so it goes too. */
+const DROPPED = new Set(
+  "script style template noscript iframe object embed svg math head title audio video canvas select textarea".split(
+    " ",
+  ),
+);
+
+/** Where only elements may stand: React warns about the line breaks between them. */
+const NO_TEXT = new Set(["table", "thead", "tbody", "tr", "ul", "ol"]);
+
+const OPENS = /^(https?|mailto):$/;
+
+/** The address of a link that may open, outside the app; null for a script's, a `data:` or a page's own. */
+function safeHref(href: string | null): string | null {
+  return href && URL.canParse(href) && OPENS.test(new URL(href).protocol) ? href : null;
+}
+
+/** A picture once main has read it. One it can't is named with why, and linked, so opening it is your choice. */
+function Picture({ src = "", alt }: { src?: string; alt?: string }) {
+  const read = useContext(ReadPicture);
+  const [got, setGot] = useState<{ picture: string } | { error: string } | null>(null);
+  useEffect(() => {
+    let shown = true;
+    setGot(null);
+    read(src).then(
+      (picture) => shown && setGot({ picture }),
+      (err: unknown) => shown && setGot({ error: err instanceof Error ? err.message : String(err) }),
+    );
+    return () => {
+      shown = false;
+    };
+  }, [read, src]);
+  const name = alt || "Picture";
+  if (got && "picture" in got) return <img src={got.picture} alt={name} />;
+  const href = safeHref(src);
+  return (
+    <span className="kd-item-picture">
+      {got && href ? (
+        <a href={href} target="_blank" rel="noreferrer noopener">
+          {name}
+        </a>
+      ) : (
+        name
+      )}
+      {got && `: ${got.error}`}
+    </span>
+  );
+}
+
+function nodeOf(node: Node, key: number): ReactNode {
+  if (node.nodeType === Node.TEXT_NODE) return node.textContent;
+  if (!(node instanceof Element)) return null;
+  const tag = node.localName;
+  if (DROPPED.has(tag)) return null;
+  if (tag === "img")
+    return <Picture key={key} src={node.getAttribute("src") ?? ""} alt={node.getAttribute("alt") ?? ""} />;
+  if (tag === "br" || tag === "hr") return createElement(tag, { key });
+  const children = NO_TEXT.has(tag) ? nodesOf(node.children) : nodesOf(node.childNodes);
+  if (tag === "a") {
+    const href = safeHref(node.getAttribute("href"));
+    // A mention of a person is a link to nowhere.
+    if (!href) return <Fragment key={key}>{children}</Fragment>;
+    return (
+      <a key={key} href={href} target="_blank" rel="noreferrer noopener">
+        {children}
+      </a>
+    );
+  }
+  if (!MARKS.has(tag)) return <Fragment key={key}>{children}</Fragment>;
+  if (tag === "td" || tag === "th") {
+    const { colSpan, rowSpan } = node as HTMLTableCellElement;
+    return createElement(tag, { key, colSpan, rowSpan }, children);
+  }
+  return createElement(tag, { key }, children);
+}
+
+const nodesOf = (nodes: Iterable<Node>): ReactNode[] => [...nodes].map(nodeOf);
+
+// A parsed document is inert: its scripts don't run and its pictures don't load.
+const parsed = (html: string) => new DOMParser().parseFromString(html, "text/html").body;
+
+/** A work item's text as its author marked it up, built from allowed elements: their HTML is never inserted. */
+export const RichText = memo(function RichText({ text }: { text: Text }) {
+  if (text.format === "markdown") return <CommentMarkdown source={text.text} picture={Picture} />;
+  return <div className="kd-md kd-item-html">{nodesOf(parsed(text.text).childNodes)}</div>;
+});
+
+/** The list that is all there is in here, whatever wraps it; blank lines around it don't count. */
+function onlyList(within: Element): Element | null {
+  const pictured = (n: Node) => n instanceof Element && (n.localName === "img" || n.querySelector("img") !== null);
+  const filled = [...within.childNodes].filter((n) => n.textContent?.trim() || pictured(n));
+  const [only] = filled;
+  if (filled.length !== 1 || !(only instanceof Element)) return null;
+  if (only.localName === "ul" || only.localName === "ol") return only;
+  return only.localName === "div" ? onlyList(only) : null;
+}
+
+const BULLET = /^ {0,3}(?:[-*+]|\d+[.)])\s+/;
+const CHECKBOX = /^\[[ xX]\]\s+/;
+
+/** The items of a text that is one list, such as acceptance criteria; null for any other text. */
+export function listOf(text: Text): Text[] | null {
+  if (text.format === "html") {
+    const list = onlyList(parsed(text.text));
+    return list && [...list.children].map((li) => ({ format: "html", text: li.innerHTML }));
+  }
+  const { children } = parseMarkdown(text.text, COMMENT);
+  if (children.length !== 1 || children[0]?.type !== "list") return null;
+  const items: string[] = [];
+  // How far in an item's own text starts: what stands that far in, such as points under it, belongs to it.
+  let inset = 0;
+  for (const line of text.text.trim().split("\n")) {
+    const under = items.length > 0 && line.length - line.trimStart().length >= inset;
+    const bullet = under ? undefined : BULLET.exec(line)?.[0];
+    if (bullet) {
+      inset = bullet.length;
+      items.push(line.slice(inset).replace(CHECKBOX, ""));
+    } else items.push(`${items.pop()}\n${line.slice(0, inset).trimStart()}${line.slice(inset)}`);
+  }
+  return items.map((item) => ({ format: "markdown", text: item }));
+}

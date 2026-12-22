@@ -162,8 +162,10 @@ walkthrough, the chapters), ending with `?`, which opens this list.
 
 | Keys | Does |
 | --- | --- |
-| ↵ | Open the work item in Azure DevOps |
-| ⌘R | Read your work from Azure DevOps again |
+| ↵ | Open the work item |
+| Esc | Leave the work item for what it was opened from |
+| D | Show or hide a work item's details, in a narrow window |
+| ⌘R | Read your work, or the open work item, from Azure DevOps again |
 
 ## After Space
 

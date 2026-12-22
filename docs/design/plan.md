@@ -1099,7 +1099,7 @@ look.
 - **TL8.** Redraw decisions and approvals in surfaces
   ([#1103](https://github.com/snuffish-labs/moonvane/issues/1103)).
 
-- **TL9.** Redraw charts, sparklines and diagrams in surfaces
+- ✓ **TL9.** Redraw charts, sparklines and diagrams in surfaces
   ([#1104](https://github.com/snuffish-labs/moonvane/issues/1104)).
 
 - **TL10.** Draw every state of a surface, and redo the guide's pictures
@@ -1127,7 +1127,7 @@ page (DO4) and what is around it (DO5) can run side by side.
 
 Read only:
 
-- **DO1.** Sign in to Azure DevOps with a token for one organization
+- ✓ **DO1.** Sign in to Azure DevOps with a token for one organization
   ([#1120](https://github.com/snuffish-labs/moonvane/issues/1120)).
 
 - ✓ **DO2.** Show my work from Azure DevOps

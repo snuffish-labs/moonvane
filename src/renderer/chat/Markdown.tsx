@@ -6,6 +6,7 @@ import { Tabs, TabsList, TabsPanel, TabsTab } from "@ui-sdk/react/tabs";
 import {
   type AnchorHTMLAttributes,
   Children,
+  type ComponentType,
   createContext,
   Fragment,
   type HTMLAttributes,
@@ -23,7 +24,7 @@ import { Code } from "../../ui/components/Diff.js";
 import { ContextMenu } from "../../ui/components/Menu.js";
 import { grammarOfFence, useColouredText } from "../review/highlight.js";
 import { fileRefsExtension } from "./file-links.js";
-import { COMMENT, FILE, parseFile, REPLY } from "./markdown-profiles.js";
+import { COMMENT, COMMENT_WITH_PICTURES, FILE, parseFile, REPLY } from "./markdown-profiles.js";
 
 /** Opens a `path:line` link. One that rejects has its reason shown under the link's paragraph. */
 export type OpenFileHandler = (path: string, line: number | null) => Promise<void> | void;
@@ -450,21 +451,32 @@ export const ResultLine = memo(function ResultLine({ source }: { source: string 
   );
 });
 
-/** A comment on a pull request, as Azure DevOps renders it: Markdown, its bots' folds and emoji, no images. */
+/**
+ * A comment on a pull request, as Azure DevOps renders it: Markdown, its bots' folds and emoji. Its images are dropped,
+ * unless `picture` draws them.
+ */
 export const CommentMarkdown = memo(function CommentMarkdown({
   source,
   onOpenFile,
+  picture,
 }: {
   source: string;
   onOpenFile?: OpenFileHandler | undefined;
+  picture?: ComponentType<{ src?: string; alt?: string }>;
 }) {
   const inherited = useContext(FileLinkContext);
   const open = onOpenFile ?? inherited;
   const body = (
     <div className="kd-md kd-comment-md">
-      <Markdown {...(open ? COMMENT_WITH_LINKS : COMMENT)} components={components}>
-        {source}
-      </Markdown>
+      {picture ? (
+        <Markdown {...COMMENT_WITH_PICTURES} components={{ ...components, img: picture }}>
+          {source}
+        </Markdown>
+      ) : (
+        <Markdown {...(open ? COMMENT_WITH_LINKS : COMMENT)} components={components}>
+          {source}
+        </Markdown>
+      )}
     </div>
   );
   return onOpenFile ? <FileLinkContext.Provider value={onOpenFile}>{body}</FileLinkContext.Provider> : body;

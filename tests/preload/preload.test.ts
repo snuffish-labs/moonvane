@@ -418,6 +418,10 @@ describe("preload pullKey unpacking", () => {
     void env.bridge.pulls.askReReview(fullPull as never, "ready");
     expect(env.invokeCalls.at(-1)).toEqual({ channel: "pulls:re-review", args: [{ ...key, text: "ready" }] });
 
+    const merge = { head: "a".repeat(40), squash: true, deleteBranch: true, closeTasks: false };
+    void env.bridge.pulls.merge(fullPull as never, merge);
+    expect(env.invokeCalls.at(-1)).toEqual({ channel: "pulls:merge", args: [{ ...key, ...merge }] });
+
     void env.bridge.pulls.markViewed(fullPull as never, { path: "a.ts", blob: null, added: 3 } as never, true);
     expect(env.invokeCalls.at(-1)).toEqual({
       channel: "pulls:mark-viewed",
