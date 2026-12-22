@@ -38,7 +38,6 @@ function menu(live = true, over: Partial<SessionSettings> = {}, review = false) 
       onMarkDone={vi.fn()}
       onArchive={vi.fn()}
       onBackToCli={vi.fn()}
-      backKey="⇧⌘E"
       onHandOff={vi.fn()}
       starting={false}
       onRunPlan={vi.fn()}
@@ -142,7 +141,6 @@ describe("the session menu", () => {
       onMarkDone: vi.fn(),
       onArchive: vi.fn(),
       onBackToCli: vi.fn(),
-      backKey: "⇧⌘E",
       onHandOff: vi.fn(),
       onRunPlan: vi.fn(),
       starting: false,
@@ -173,7 +171,6 @@ describe("the session menu", () => {
       onMarkDone: vi.fn(),
       onArchive,
       onBackToCli: vi.fn(),
-      backKey: "Ctrl⇧E",
       onHandOff,
       onRunPlan,
       starting: false,
@@ -217,7 +214,6 @@ describe("the session menu", () => {
       onMarkDone: vi.fn(),
       onArchive: vi.fn(),
       onBackToCli: vi.fn(),
-      backKey: "⇧⌘E",
       onHandOff,
       onRunPlan: vi.fn(),
     };
@@ -247,7 +243,6 @@ describe("the session menu", () => {
       onMarkDone: vi.fn(),
       onArchive: vi.fn(),
       onBackToCli,
-      backKey: "⇧⌘E",
       onHandOff: vi.fn(),
       onRunPlan: vi.fn(),
       starting: false,
@@ -261,10 +256,7 @@ describe("the session menu", () => {
     fireEvent.click(back);
     await waitFor(() => expect(screen.queryByRole("button", { name: /^Back to CLI/ })).toBeNull());
     expect(onBackToCli).toHaveBeenCalledTimes(1);
-    // A key the user unbound shows no chip.
-    rerender(<SessionMenu {...props} live backKey={null} />);
     fireEvent.click(trigger);
-    expect(screen.getByRole("button", { name: /^Back to CLI/ }).textContent).toBe("Back to CLI");
     rerender(<SessionMenu {...props} live={false} />);
     expect(screen.getByRole("button", { name: /^Back to CLI/ })).toHaveProperty("disabled", true);
   });
@@ -284,7 +276,6 @@ describe("the session menu", () => {
       onMarkDone,
       onArchive: vi.fn(),
       onBackToCli: vi.fn(),
-      backKey: "⇧⌘E",
       onHandOff: vi.fn(),
       onRunPlan: vi.fn(),
       starting: false,

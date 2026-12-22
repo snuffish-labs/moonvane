@@ -631,7 +631,6 @@ const noActions: RowActions = {
   runPlan: () => undefined,
   backToCli: () => undefined,
   archive: () => undefined,
-  backKey: "⇧⌘E",
 };
 
 function WindowSample() {
@@ -872,7 +871,6 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
           onMarkDone={() => undefined}
           onArchive={() => undefined}
           onBackToCli={() => undefined}
-          backKey="⇧⌘E"
           onHandOff={() => undefined}
           starting={false}
           onRunPlan={() => undefined}

@@ -32,6 +32,7 @@ afterEach(() => {
     for (const root of roots.splice(0)) root.unmount();
   });
   document.body.innerHTML = "";
+  vi.unstubAllGlobals();
 });
 
 const info = (id: string, more: Partial<SessionInfo> = {}): SessionInfo => ({
@@ -246,6 +247,25 @@ describe("a row's menu", () => {
     await pickFromRow("Session b", "Archive");
     expect(archive).toHaveBeenCalledWith("b");
     await says("Archived Session b. History (CtrlY) can reopen it.");
+  });
+
+  it("hands it to a terminal, and not one that has stopped", async () => {
+    const archive = vi.fn(async () => undefined);
+    const writeText = vi.fn(async () => undefined);
+    vi.stubGlobal("navigator", { userAgent: "Linux", clipboard: { writeText } });
+    const w = await open({ sessions: two }, { archive });
+    const sessionId = "0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a21";
+    await w.say("b", { type: "context", context: { cwd: "/work/b", sessionId, forkOf: null } });
+    await pickFromRow("Session b", "Back to CLI");
+    await says(
+      "Copied. Paste it in a terminal to go on there. Session b is archived here; History (CtrlY) can reopen it.",
+    );
+    expect(writeText).toHaveBeenCalledWith(`cd '/work/b' && claude --resume ${sessionId}`);
+    expect(archive).toHaveBeenCalledExactlyOnceWith("b");
+    expect(front()).toBe("Session a");
+    await w.list([info("a", { state: "stopped" }), info("b")]);
+    await press("e", { ctrlKey: true, shiftKey: true });
+    expect(writeText).toHaveBeenCalledOnce();
   });
 
   it("renames it in the sheet", async () => {

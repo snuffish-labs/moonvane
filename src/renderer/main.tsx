@@ -83,6 +83,7 @@ import {
   afterPhase,
   archive,
   archiveEnded,
+  backToCli,
   errorText,
   markDone,
   scopeOf,
@@ -723,20 +724,6 @@ function Renaming(props: { session: SessionInfo | null; onClose: () => void }) {
   );
 }
 
-/** The session menu's Back to CLI: the session's view opens its confirmation, as its ⇧⌘E does. */
-function backToCli(views: SessionViews, id: string, notice: (text: string) => void): void {
-  try {
-    views.backToCli(id);
-  } catch (err) {
-    notice(`Couldn't go back to the CLI: ${errorText(err)}`);
-  }
-}
-
-/** The key Back to CLI is bound to in the session's view, as the user bound it; null when unbound. */
-function backKey(): string | null {
-  return sessionShortcuts().find((s) => s.name === "Back to CLI")?.keys ?? null;
-}
-
 /** Help › Send feedback (⇧⌘F): the feedback view over the frozen window, while it is open. */
 function Feedback({ view, onSaved }: { view: string; onSaved: (said: string) => void }) {
   const [open, setOpen] = useState<{ shot: string; folder: string; repo: string } | null>(null);
@@ -1290,13 +1277,6 @@ function App({ views }: { views: SessionViews }) {
   const infoOf = (id: string) => sessions.find((s) => s.info.id === id)?.info;
   const rename = (id: string) => setRenaming(infoOf(id) ?? null);
   const handOff = useHandOff();
-  // Back to CLI's confirmation is in the session's view, so a session not shown is shown first, out of its Review.
-  const [backing, setBacking] = useState<string | null>(null);
-  useEffect(() => {
-    if (backing === null || backing !== selected || covered) return;
-    setBacking(null);
-    backToCli(views, backing, setNotice);
-  }, [backing, selected, covered, views, setNotice]);
   // ⌘R, ⌘D and ⌘⌫ come only while a session is shown, so `shown` is there.
   const onRename = () => shown && rename(shown.info.id);
   const onArchive = () => shown && archive(shown.info, setNotice);
@@ -1361,15 +1341,13 @@ function App({ views }: { views: SessionViews }) {
       if (info) runPlan(info.cwd, started, setNotice);
     },
     backToCli: (id) => {
-      setReviewing(false);
-      setPicked(id);
-      setBacking(id);
+      const info = infoOf(id);
+      if (info?.state === "running") void backToCli(info, views.toTakeAlong(id), setNotice);
     },
     archive: (id) => {
       const info = infoOf(id);
       if (info) archive(info, setNotice);
     },
-    backKey: backKey(),
   };
   const showChat = (id: string) => {
     setReviewing(false);
@@ -1470,7 +1448,6 @@ function App({ views }: { views: SessionViews }) {
             onMarkDone={onMarkDone}
             onArchive={onArchive}
             onBackToCli={() => rowActions.backToCli(shown.info.id)}
-            backKey={backKey()}
             onHandOff={onHandOff}
             starting={shown.starting}
             onRunPlan={() => runPlan(shown.info.cwd, started, setNotice)}

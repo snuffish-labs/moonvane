@@ -83,6 +83,7 @@ and `⌘K` and `:` expose active-surface commands (`:stage`, `:surface-next`, `:
 | ⌘D | Mark the session done, or not done |
 | ⇧⌘A | Show the subagents |
 | ⇧⌘H | Hand off to a new session |
+| ⇧⌘E | Go on with the session in a terminal |
 | ⌘S | Save the handoff, in the handoff sheet |
 | ⌘↵ | Start the next session, in the handoff sheet |
 | ⌘. | Stop every running subagent, in the subagents panel |

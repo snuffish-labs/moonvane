@@ -414,6 +414,23 @@ describe("the window", () => {
     expect(onMarkDone).toHaveBeenCalledTimes(2);
   });
 
+  it("hands the shown session to a terminal with ⇧⌘E, never from under a sheet or while held", () => {
+    const actions = rowActions();
+    win(true, [entry("a", "kladler")], vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), {
+      rowActions: actions,
+    });
+    const sheet = document.createElement("div");
+    sheet.setAttribute("role", "dialog");
+    document.body.append(sheet);
+    fireEvent.keyDown(sheet, { key: "E", metaKey: true, shiftKey: true });
+    sheet.remove();
+    fireEvent.keyDown(window, { key: "E", metaKey: true, shiftKey: true, repeat: true });
+    fireEvent.keyDown(window, { key: "e", metaKey: true });
+    expect(actions.backToCli).not.toHaveBeenCalled();
+    fireEvent.keyDown(window, { key: "E", metaKey: true, shiftKey: true });
+    expect(actions.backToCli).toHaveBeenCalledExactlyOnceWith("a");
+  });
+
   it("opens the handoff sheet for the selected session with ⇧⌘H", () => {
     const onHandOff = vi.fn();
     win(true, [entry("a", "kladler")], vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), { onHandOff });
@@ -519,7 +536,7 @@ describe("a session row's right-click menu", () => {
       "Mark not done⌘D",
       "Hand off…⇧⌘H",
       "Run as phases…",
-      "Back to CLI",
+      "Back to CLI⇧⌘E",
       "Place in this workspace›",
       "Archive⌘⌫",
     ]);
@@ -551,8 +568,8 @@ describe("a session row's right-click menu", () => {
     expect(rowOf("dotfiles").getAttribute("aria-current")).toBeNull();
   });
 
-  it("offers Back to CLI with the session's key, and off while the session isn't running", () => {
-    const { actions } = menuWin({}, rowActions({ backKey: "⇧⌘E" }));
+  it("offers Back to CLI with its key, and off while the session isn't running", () => {
+    const { actions } = menuWin();
     open("dotfiles");
     const back = screen.getByRole("menuitem", { name: /^Back to CLI/ });
     expect(back.textContent).toBe("Back to CLI⇧⌘E");
@@ -2548,8 +2565,9 @@ describe("a review session's row", () => {
     press("r");
     press("r", { shiftKey: true });
     press("h", { shiftKey: true });
+    press("e", { shiftKey: true });
     fireEvent.keyDown(document.body, { key: "n", code: "KeyN", metaKey: true, altKey: true });
-    for (const act of [acts.onRename, acts.onReview, acts.onHandOff, acts.rowActions.newIn])
+    for (const act of [acts.onRename, acts.onReview, acts.onHandOff, acts.rowActions.newIn, acts.rowActions.backToCli])
       expect(act).not.toHaveBeenCalled();
     press("d");
     press("Backspace");

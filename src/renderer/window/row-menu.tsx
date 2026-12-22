@@ -11,11 +11,8 @@ export interface RowActions {
   markDone: (id: string) => void;
   handOff: (id: string) => void;
   runPlan: (id: string) => void;
-  /** Shows the session first when it isn't, since its Back to CLI confirmation is in its view. */
   backToCli: (id: string) => void;
   archive: (id: string) => void;
-  /** The key Back to CLI is bound to in the session's view (⇧⌘E unless the user rebound it); null when unbound. */
-  backKey: string | null;
 }
 
 interface MenuContext {
@@ -65,7 +62,7 @@ export function sessionMenu(s: SessionEntry, c: MenuContext): (MenuAction | Menu
       { label: "Run as phases…", onSelect: () => actions.runPlan(s.id) },
       {
         label: "Back to CLI",
-        ...(actions.backKey === null ? {} : { keys: actions.backKey }),
+        keys: modKey(mac, "E", true),
         disabled: s.stopped === true,
         onSelect: () => actions.backToCli(s.id),
       },

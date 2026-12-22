@@ -97,7 +97,6 @@ export type SessionState = {
 /** Handle returned by `mountSessionView`. */
 export interface SessionViewHandle {
   show(visible: boolean): void;
-  backToCli(): void;
   unmount(): void;
 }
 

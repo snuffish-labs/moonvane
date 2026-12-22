@@ -142,10 +142,8 @@ export function SessionMenu(props: {
   onMarkDone: () => void;
   /** Ends the session and takes it out of the sidebar; the window's ⌘⌫ does the same. */
   onArchive: () => void;
-  /** Opens the session's Back to CLI confirmation, as its ⇧⌘E does. */
+  /** Hands the session to a terminal; the window's ⇧⌘E does the same. */
   onBackToCli: () => void;
-  /** The key Back to CLI is bound to in the session's view (⇧⌘E unless the user rebound it); null when unbound. */
-  backKey: string | null;
   /** Opens the handoff sheet; the window's ⇧⌘H does the same. */
   onHandOff: () => void;
   /** While the session starts it has nothing to hand off, so Hand off is off, as ⇧⌘H is. */
@@ -239,12 +237,7 @@ export function SessionMenu(props: {
             {props.done ? "Mark not done" : "Mark done"}
           </Button>
           {!props.review && (
-            <Button
-              variant="quiet"
-              disabled={!live}
-              {...(props.backKey === null ? {} : { kbd: props.backKey })}
-              onClick={closing(props.onBackToCli)}
-            >
+            <Button variant="quiet" kbd={modKey(mac, "E", true)} disabled={!live} onClick={closing(props.onBackToCli)}>
               Back to CLI
             </Button>
           )}

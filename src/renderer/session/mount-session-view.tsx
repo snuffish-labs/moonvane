@@ -381,11 +381,6 @@ export function mountSessionView(
       visible = next;
       render();
     },
-    backToCli() {
-      const { state } = client.getSnapshot();
-      if (state.stopped) throw new Error("The session has stopped");
-      client.send({ type: "interrupt" });
-    },
     unmount() {
       root.unmount();
     },

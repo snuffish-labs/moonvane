@@ -269,6 +269,8 @@ function reduceSubagentEvent(state: SessionClientState, msg: Record<string, unkn
 
 function reduceSessionMeta(state: SessionClientState, msg: Record<string, unknown>): SessionClientState {
   switch (msg.type) {
+    case "context":
+      return isObject(msg.context) ? { ...state, context: msg.context as SessionContextState } : state;
     case "usage":
       return isObject(msg.usage) ? { ...state, usage: msg.usage as UsageInfo } : state;
     case "settings":

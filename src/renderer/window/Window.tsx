@@ -784,12 +784,16 @@ export function Window(props: WindowProps) {
     onHandOff,
     vim,
   ]);
-  // ⌥⌘N, which windowKey leaves alone: a session in the shown session's folder.
+  // The row menu's keys for the shown session: ⌥⌘N, which windowKey leaves alone, a session in its folder, and ⇧⌘E Back
+  // to CLI, which ends it here, so never from under a sheet.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (!startsHere(e, mac) || !ordinary || selected === null) return;
+      // Held down, it would go on to end the session shown next.
+      const back = windowKey(e, mac) === "⇧e" && !e.repeat && !inDialog(e.target);
+      if (!(back || startsHere(e, mac)) || !ordinary || selected === null) return;
       e.preventDefault();
-      rowActions.newIn(selected);
+      if (back) rowActions.backToCli(selected);
+      else rowActions.newIn(selected);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
