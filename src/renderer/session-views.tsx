@@ -281,13 +281,13 @@ export class SessionViews {
     });
   }
 
-  /** Opens session `id`'s Back to CLI confirmation, as its view's ⇧⌘E does; its view must be drawn. */
-  backToCli(id: string): void {
-    const view = this.views.get(id);
-    if (!view) throw new Error(`No session ${id}`);
-    if (view.snap.info.state !== "running") throw new Error("The session isn't running");
-    if (!view.mounted) throw new Error("The session isn't shown");
-    view.mounted.handle.backToCli();
+  /**
+   * What session `id` takes along to a terminal: the Claude Code session it runs, null until its first message gives it
+   * one, and how many messages still wait here for Claude's turn to end, which no other program knows of.
+   */
+  toTakeAlong(id: string): { conversation: string | null; queued: number } {
+    const snap = this.views.get(id)?.session.getSnapshot();
+    return { conversation: snap?.state.context?.sessionId ?? null, queued: snap?.queue.length ?? 0 };
   }
 
   /** Changes session `id`'s model, effort or mode; the session reports what it took, so a refusal snaps back. */
@@ -372,10 +372,7 @@ export class SessionViews {
   /** A review session's view is the review, which the window draws, since it follows the inbox. */
   private mountReview(view: View, host: HTMLElement): void {
     const el = this.box(view, host);
-    const backToCli = () => {
-      throw new Error("A review session doesn't go back to the CLI, where it could write");
-    };
-    view.mounted = { el, visible: true, handle: { show: () => undefined, backToCli, unmount: () => undefined } };
+    view.mounted = { el, visible: true, handle: { show: () => undefined, unmount: () => undefined } };
     view.snap = { ...view.snap, reviewIn: el };
     this.emit();
   }

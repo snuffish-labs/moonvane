@@ -2,7 +2,15 @@
 import "./setup-ui-sdk.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { SessionSnapshot } from "../src/renderer/session-views.js";
-import { afterPhase, archive, markDone, scopeOf, stopOwn, viewName } from "../src/renderer/window/actions.js";
+import {
+  afterPhase,
+  archive,
+  backToCli,
+  markDone,
+  scopeOf,
+  stopOwn,
+  viewName,
+} from "../src/renderer/window/actions.js";
 import { HISTORY, NEEDS_YOU, PULLS } from "../src/renderer/window/Window.js";
 import type { SessionInfo } from "../src/sessions.js";
 
@@ -172,6 +180,55 @@ describe("markDone and archive", () => {
     const notice = vi.fn();
     archive(session, notice);
     await vi.waitFor(() => expect(notice).toHaveBeenCalledWith("Couldn't archive Payments: busy"));
+  });
+});
+
+describe("backToCli", () => {
+  const CONVERSATION = "0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a21";
+  const clipboard = (writeText: () => Promise<void>) =>
+    vi.stubGlobal("navigator", { userAgent: "Macintosh", clipboard: { writeText } });
+
+  it("copies the command that resumes the conversation, then archives the session", async () => {
+    const writeText = vi.fn(async () => undefined);
+    const { archive } = fakeBridge();
+    clipboard(writeText);
+    const notice = vi.fn();
+    await backToCli(session, { conversation: CONVERSATION, queued: 0 }, notice);
+    expect(writeText).toHaveBeenCalledWith(`cd '/work/shop' && claude --resume ${CONVERSATION}`);
+    expect(archive).toHaveBeenCalledWith("1");
+    expect(notice).toHaveBeenCalledExactlyOnceWith(
+      "Copied. Paste it in a terminal to go on there. Payments is archived here; History (⌘Y) can reopen it.",
+    );
+  });
+
+  it("leaves the session as it is without a conversation, with messages queued, or when it can't copy", async () => {
+    const writeText = vi.fn(async () => Promise.reject(new Error("Document is not focused.")));
+    const { archive } = fakeBridge();
+    clipboard(writeText);
+    const notice = vi.fn();
+    await backToCli(session, { conversation: null, queued: 0 }, notice);
+    expect(writeText).not.toHaveBeenCalled();
+    expect(notice).toHaveBeenLastCalledWith(
+      "Payments has no conversation to go on with in a terminal yet. Send it a message first.",
+    );
+    await backToCli(session, { conversation: CONVERSATION, queued: 1 }, notice);
+    expect(writeText).not.toHaveBeenCalled();
+    expect(notice).toHaveBeenLastCalledWith(
+      "Payments has messages waiting for Claude. Send or remove them before you go on in a terminal.",
+    );
+    await backToCli(session, { conversation: CONVERSATION, queued: 0 }, notice);
+    expect(notice).toHaveBeenLastCalledWith("Couldn't copy the command: Document is not focused.");
+    expect(archive).not.toHaveBeenCalled();
+  });
+
+  it("says when the session is still here, so the terminal doesn't write beside it", async () => {
+    fakeBridge(new Error("main said no"));
+    clipboard(async () => undefined);
+    const notice = vi.fn();
+    await backToCli(session, { conversation: CONVERSATION, queued: 0 }, notice);
+    expect(notice).toHaveBeenCalledExactlyOnceWith(
+      "Copied, but couldn't archive Payments: main said no. Archive it before you go on in the terminal.",
+    );
   });
 });
 

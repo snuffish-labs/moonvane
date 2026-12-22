@@ -7,6 +7,7 @@ import { Button } from "../../ui/components/Button.js";
 import { ContextMenu, type MenuAction } from "../../ui/components/Menu.js";
 import { copyText, type Report, ReportButton } from "../../ui/components/ReportButton.js";
 import { PullIcon } from "../../ui/components/SessionRow.js";
+import { cliCommand } from "../cli-command.js";
 import { fuzzyMatches } from "../fuzzy.js";
 import { usePointerMoved } from "../in-view.js";
 import { modKey } from "../keys.js";
@@ -111,13 +112,6 @@ function usePreview(history: HistoryBridge, id: string | null): Preview | null {
   }, [history, id]);
   return id === null ? null : (read.current.get(id) ?? null);
 }
-
-/** A word for a POSIX shell: in single quotes, with any single quote closed, escaped and reopened. */
-const shellWord = (s: string) => `'${s.replaceAll("'", "'\\''")}'`;
-
-/** The terminal command that goes on with a past session in Claude Code's CLI, in its own folder. */
-export const cliCommand = (session: StoredSession) =>
-  `cd ${shellWord(session.cwd)} && claude --resume ${session.sessionId}`;
 
 /** Copies the command that resumes the session in a terminal, and says whether it worked. */
 const copyCliCommand = (session: StoredSession): Promise<Report> =>

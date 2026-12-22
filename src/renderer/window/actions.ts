@@ -4,7 +4,9 @@
 import type { PullEnd } from "@moonvane/azure-devops/protocol";
 import type { PhaseNext } from "../../handoffs.js";
 import type { SessionInfo } from "../../sessions.js";
+import { copyText } from "../../ui/components/ReportButton.js";
 import { bridge } from "../bridge.js";
+import { cliCommand } from "../cli-command.js";
 import { isMac, modKey, type ShortcutScope } from "../keys.js";
 import { endWords } from "../pulls/ended.js";
 import type { SessionSnapshot, SessionViews } from "../session-views.js";
@@ -37,6 +39,38 @@ export function archive(session: SessionInfo, notice: (text: string) => void): v
       () => notice(`Archived ${nameOf(session)}. History (${modKey(isMac(), "Y")}) can reopen it.`),
       (err: unknown) => notice(`Couldn't archive ${nameOf(session)}: ${errorText(err)}`),
     );
+}
+
+/**
+ * Back to CLI (⇧⌘E): copies the command that goes on with the session's `conversation` in a terminal, then archives it
+ * here, so the two never write to one conversation at once. Where something would be lost, the session stays as it is.
+ */
+export async function backToCli(
+  session: SessionInfo,
+  { conversation, queued }: { conversation: string | null; queued: number },
+  notice: (text: string) => void,
+): Promise<void> {
+  const name = nameOf(session);
+  if (conversation === null) {
+    notice(`${name} has no conversation to go on with in a terminal yet. Send it a message first.`);
+    return;
+  }
+  if (queued > 0) {
+    notice(`${name} has messages waiting for Claude. Send or remove them before you go on in a terminal.`);
+    return;
+  }
+  const command = cliCommand({ cwd: session.cwd, sessionId: conversation });
+  const copied = await copyText(command, "Copied. Paste it in a terminal to go on there.", "the command");
+  if (copied.failed) {
+    notice(copied.text);
+    return;
+  }
+  try {
+    await bridge().archive(session.id);
+    notice(`${copied.text} ${name} is archived here; History (${modKey(isMac(), "Y")}) can reopen it.`);
+  } catch (err) {
+    notice(`Copied, but couldn't archive ${name}: ${errorText(err)}. Archive it before you go on in the terminal.`);
+  }
 }
 
 /** Archives a review whose pull request ended, and says why it went. */
