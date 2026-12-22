@@ -1099,7 +1099,7 @@ look.
 - **TL8.** Redraw decisions and approvals in surfaces
   ([#1103](https://github.com/snuffish-labs/moonvane/issues/1103)).
 
-- **TL9.** Redraw charts, sparklines and diagrams in surfaces
+- ✓ **TL9.** Redraw charts, sparklines and diagrams in surfaces
   ([#1104](https://github.com/snuffish-labs/moonvane/issues/1104)).
 
 - **TL10.** Draw every state of a surface, and redo the guide's pictures
