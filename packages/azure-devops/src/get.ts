@@ -22,12 +22,20 @@ export type IterationChange = {
 };
 
 /** Azure DevOps answered and refused: what was asked didn't happen. */
-export class DevOpsRefused extends Error {}
+export class DevOpsRefused extends Error {
+  constructor(
+    message: string,
+    /** The HTTP status it answered with. */
+    readonly status: number,
+  ) {
+    super(message);
+  }
+}
 
 /** Azure DevOps refused the sign-in (401, 203, or its sign-in page). */
 export class SignInRefused extends DevOpsRefused {
   constructor() {
-    super("Azure DevOps refused the sign-in");
+    super("Azure DevOps refused the sign-in", 401);
   }
 }
 
@@ -85,7 +93,10 @@ export async function send(
   if (!res.ok) {
     // Azure DevOps says why it refused in the body's message, such as which file the line diff couldn't find.
     const why = await res.text().then(errorDetailOf, () => "");
-    throw new DevOpsRefused(`Azure DevOps answered ${res.status} ${res.statusText} for ${new URL(url).pathname}${why}`);
+    throw new DevOpsRefused(
+      `Azure DevOps answered ${res.status} ${res.statusText} for ${new URL(url).pathname}${why}`,
+      res.status,
+    );
   }
   return res;
 }
