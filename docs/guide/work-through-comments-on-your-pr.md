@@ -73,6 +73,13 @@ says how the session is going: working, waiting on you or done. Its button opens
 
 The clone has no remote, so the session can't push. Only you can, as the next section says.
 
+When a reviewer writes a new comment, the session's row in the sidebar says **Needs you** and how many are new. Pick it
+to open the pull request on the first one.
+
+Once the pull request is completed or abandoned, its session is archived when you look at something else, and History
+keeps its conversation. A session with commits you never pushed, or changes it never committed, stays, and its row says
+so. They stay in its folder when you archive it yourself.
+
 ## Reply
 
 1. Edit the reply in the box under the comment.

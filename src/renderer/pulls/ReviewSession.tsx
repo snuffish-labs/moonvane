@@ -35,8 +35,8 @@ export function usePull(inbox: Inbox, pull: ReviewPull, why: string | null) {
   return last.current;
 }
 
-/** Why an ended review is still here: what of yours was never sent, and the way to let it go. */
-function Unsent({ pull, end, onDiscard }: { pull: ReviewPull; end: PullEnd; onDiscard: () => void }) {
+/** Why the session of an ended pull request is still here: what of yours was never sent, and the way to let it go. */
+export function Unsent({ pull, end, onDiscard }: { pull: ReviewPull; end: PullEnd; onDiscard: () => void }) {
   const [, redraw] = useReducer((n: number) => n + 1, 0);
   useEffect(() => onDrafts(redraw), []);
   const unsent = unsentOf(pull);

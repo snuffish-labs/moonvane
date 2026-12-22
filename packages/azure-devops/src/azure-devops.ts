@@ -70,6 +70,8 @@ import {
   pullOfWorktree,
   pushFix,
   repairCheckouts,
+  type Unpushed,
+  unpushed,
   worktreeDir,
 } from "./pull-clones.js";
 import { DevOpsSync, type SyncChild, type Synced } from "./sync-child.js";
@@ -438,6 +440,16 @@ export class AzureDevOps {
     if (!key) return null;
     const ended = this.ends[endKey(key)] ?? null;
     return { key, pull: this.find(key) ?? null, ended, synced: this.inbox.state === "synced" };
+  }
+
+  /** What the session of your own pull request never pushed; null when it can't be read, which the log says. */
+  async unpushed(pull: PullKey): Promise<Unpushed | null> {
+    try {
+      return await unpushed(this.clones, pull);
+    } catch (err) {
+      this.deps.log.error(`reading what the session of pull request ${pull.id} never pushed`, err);
+      return null;
+    }
   }
 
   /**

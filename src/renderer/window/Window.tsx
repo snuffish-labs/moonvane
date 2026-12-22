@@ -57,6 +57,8 @@ export interface SessionEntry {
   starting?: boolean;
   /** A review session (RS2): its row starts with the pull request's icon, and it isn't renamed or handed off. */
   pull?: boolean;
+  /** The session of your own pull request, whose state can need a second line. */
+  own?: true;
   /** On a plan's row (plan HO3a): its earlier phases' sessions, which have no row of their own. */
   earlierPhases?: readonly SessionEntry[];
 }

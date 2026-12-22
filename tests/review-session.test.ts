@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
-import type { BranchNews, PullEnd } from "../packages/azure-devops/src/protocol.js";
+import type { BranchNews, PullEnd, Unpushed } from "../packages/azure-devops/src/protocol.js";
 import { attachPoolPort } from "../packages/core/src/pool.js";
 import { markReadOnly } from "../packages/core/src/session/read-only-mark.js";
 import { runSession } from "../packages/core/src/session/session-host.js";
@@ -171,6 +171,9 @@ afterAll(() => {
   rmSync(home, { recursive: true, force: true });
   rmSync(dir, { recursive: true, force: true });
 });
+
+/** A teammate's pull request has no work of yours to push. */
+const noWork = async () => null;
 
 describe("a review session", () => {
   it("is listed at once, starts when its branch is checked out, and is the only one of its pull request", async () => {
@@ -385,7 +388,7 @@ describe("a review session", () => {
       branch.news.mockResolvedValue(news);
       pushed("c2", "2");
       await vi.waitFor(() => expect(sessions.list()).toMatchObject([{ push }]), { timeout: 10_000 });
-      sessions.noteEnds("3", async () => "abandoned");
+      sessions.noteEnds("3", async () => "abandoned", noWork);
       await vi.waitFor(() => expect(sessions.list()).toMatchObject([{ ended: "abandoned" }]));
       expect(sessions.list()[0]).not.toHaveProperty("push");
       await quit();
@@ -484,19 +487,19 @@ describe("a review session", () => {
     await expectReadOnlyStart(1);
     const settled = () => new Promise((r) => setImmediate(r));
     const endOf = vi.fn(async (): Promise<PullEnd | "unsure" | null> => "completed");
-    sessions.noteEnds("1", endOf);
-    sessions.noteEnds("1", endOf);
+    sessions.noteEnds("1", endOf, noWork);
+    sessions.noteEnds("1", endOf, noWork);
     await settled();
     expect(endOf).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ id: pull.id }));
     expect(sessions.list()).toMatchObject([{ id, ended: "completed" }]);
     // A sync that can't say changes nothing.
-    sessions.noteEnds("2", endOf.mockResolvedValue("unsure"));
+    sessions.noteEnds("2", endOf.mockResolvedValue("unsure"), noWork);
     await settled();
     expect(sessions.list()).toMatchObject([{ ended: "completed" }]);
     // An answer that comes after a later sync's counts for nothing.
     let late = (_: PullEnd) => {};
-    sessions.noteEnds("3", () => new Promise((done) => (late = done)));
-    sessions.noteEnds("4", endOf.mockResolvedValue(null));
+    sessions.noteEnds("3", () => new Promise((done) => (late = done)), noWork);
+    sessions.noteEnds("4", endOf.mockResolvedValue(null), noWork);
     await settled();
     late("left");
     await settled();
@@ -572,6 +575,35 @@ describe("a review session", () => {
 
 describe("the session of your own pull request", () => {
   const none = async () => undefined;
+
+  it("isn't done once a comment comes, and says what it never pushed when its pull request ends", async () => {
+    const { sessions, quit } = launch();
+    const { id, ready } = sessions.own(own, pull, none);
+    await ready;
+    sessions.markDone(id, true);
+    sessions.commented([{ ...pull, id: 8 }]);
+    expect(sessions.list()).toMatchObject([{ done: true }]);
+    sessions.commented([pull]);
+    expect(sessions.list()[0]).not.toHaveProperty("done");
+    const settled = () => new Promise((r) => setImmediate(r));
+    const unpushed = vi.fn(async (): Promise<Unpushed | null> => ({ commits: 2, files: 0 }));
+    // Open still, though the inbox lacks it.
+    sessions.noteEnds("1", async () => "left", unpushed);
+    await settled();
+    expect(sessions.list()[0]).not.toHaveProperty("ended");
+    sessions.noteEnds("2", async () => "completed", unpushed);
+    await settled();
+    expect(sessions.list()).toMatchObject([{ ended: "completed", unpushed: { commits: 2, files: 0 } }]);
+    // Each sync looks again.
+    sessions.noteEnds("3", async () => "completed", unpushed.mockResolvedValue({ commits: 0, files: 0 }));
+    await settled();
+    expect(sessions.list()).toMatchObject([{ ended: "completed", unpushed: { commits: 0, files: 0 } }]);
+    sessions.noteEnds("4", async () => null, unpushed);
+    await settled();
+    expect(sessions.list()[0]).not.toHaveProperty("ended");
+    expect(sessions.list()[0]).not.toHaveProperty("unpushed");
+    await quit();
+  });
 
   it("is one ordinary session that can edit, shown again when you open it again, also on the next launch", async () => {
     const first = launch();

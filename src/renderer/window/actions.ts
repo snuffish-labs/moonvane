@@ -39,14 +39,14 @@ export function archive(session: SessionInfo, notice: (text: string) => void): v
     );
 }
 
-/** Archives a review whose pull request ended, and says why it went. */
+/** Archives a session whose pull request ended, and says why it went. */
 export function archiveEnded(session: SessionInfo, end: PullEnd, notice: (text: string) => void): void {
   bridge()
     .archive(session.id)
     .then(
       () =>
         notice(
-          `${nameOf(session)} ${endWords(end)}. Its review is archived; History (${modKey(isMac(), "Y")}) keeps it.`,
+          `${nameOf(session)} ${endWords(end)}. Its ${session.own ? "session" : "review"} is archived; History (${modKey(isMac(), "Y")}) keeps it.`,
         ),
       (err: unknown) => notice(`Couldn't archive ${nameOf(session)}: ${errorText(err)}`),
     );

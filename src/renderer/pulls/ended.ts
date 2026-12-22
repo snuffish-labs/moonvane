@@ -1,7 +1,7 @@
 // What happens to a review session once its pull request is over, or no longer asks you (RS4): it is archived, unless
 // drafts that never went out are still kept, which only you may drop.
 
-import type { PullEnd } from "@moonvane/azure-devops/protocol";
+import type { PullEnd, Unpushed } from "@moonvane/azure-devops/protocol";
 import type { SessionInfo } from "../../sessions.js";
 import type { RingState } from "../../ui/components/StatusRing.js";
 import { draftsKey, readDrafts, readSettles, writeChecks, writeDrafts, writeSettles } from "./drafts.js";
@@ -42,11 +42,17 @@ export function forget(pull: Pull): void {
   writeChecks(key, []);
 }
 
+const nothingLeft = (left: Unpushed | null | undefined) => left != null && left.commits + left.files === 0;
+
 /**
- * The reviews to archive by themselves: their pull requests ended, nothing of yours was left unsent, and Claude isn't
- * in the middle of an answer.
+ * The pull requests' sessions to archive by themselves: their pull requests ended, nothing of yours was left unsent or
+ * unpushed, and Claude isn't in the middle of an answer. Your own waits until you look at something else (`shown`),
+ * since its chat may be about more.
  */
-export const spent = (sessions: readonly { info: SessionInfo; ring: RingState }[]) =>
-  sessions.flatMap(({ info, ring }) =>
-    info.ended && info.pull && ring === "idle" && unsentOf(info.pull)?.length === 0 ? [info] : [],
-  );
+export const spent = (sessions: readonly { info: SessionInfo; ring: RingState }[], shown: string | null) =>
+  sessions.flatMap(({ info, ring }) => {
+    const pull = info.pull ?? info.own;
+    if (!info.ended || !pull || ring !== "idle") return [];
+    if (info.own && (info.id === shown || !nothingLeft(info.unpushed))) return [];
+    return unsentOf(pull)?.length === 0 ? [info] : [];
+  });

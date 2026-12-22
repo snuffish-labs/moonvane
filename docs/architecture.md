@@ -147,13 +147,16 @@ the inbox, until the session is archived.
 ([decision 0054](decisions/0054-your-own-pull-request-is-one-session.md)). `Sessions.own` gives it or starts it as
 `Sessions.review` does, but as an ordinary session, in the fix worktree `AzureDevOps.own` checks out. A session already in
 that folder becomes the pull request's. The window draws the pull request over the session's chat (`OwnPull`), and a fix is
-a message to the session.
+a message to the session. A reviewer's new comment, which the sync finds for Needs you, makes the session's row need you
+too, and picking that row opens the pull request on it; main takes its done mark off (`Sessions.commented`).
 
 **A review's life.** After each sync `Sessions.noteEnds` asks `AzureDevOps.endOf` about every review whose pull request the inbox no longer
 has: completed, abandoned, or open and no longer asking you. A sync that couldn't read the organization, or only your
 teams, doesn't count, and neither does an answer that failed; the next sync asks again. The window archives an ended
 review once Claude is idle, since only it knows of drafts: one with drafts that never went out stays until you discard them
-(`src/renderer/pulls/ended.ts`). How it ended is kept in `pull-ends.json`, where History reads it. The next sync removes
+(`src/renderer/pulls/ended.ts`). The session of your own pull request ends the same way, but one with commits or changes it
+never pushed stays (`AzureDevOps.unpushed` reads them from the clone, since the branch may be gone), and one that shows
+goes once you look at something else. How it ended is kept in `pull-ends.json`, where History reads it. The next sync removes
 the worktree.
 
 A review knows Claude's first read from the start, without reading again. Once its host is ready, and again as the inbox

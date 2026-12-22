@@ -239,7 +239,7 @@ export function WorkspaceRow({
                 {s.pull && <PullIcon />}
                 {s.name}
               </span>
-              <span className="kd-session-status" data-wrap={s.pull}>
+              <span className="kd-session-status" data-wrap={s.pull || s.own}>
                 {s.pull ? s.status : `${s.status} · ${s.age}`}
               </span>
               <span className="kd-session-path">{s.path}</span>

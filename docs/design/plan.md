@@ -889,7 +889,7 @@ review of a pull request becomes a session, with a row, a place in a workspace a
 - ✓ **RS4.** Pushes and the end of a pull request reach the session
   ([#789](https://github.com/snuffish-labs/moonvane/issues/789)).
 
-- **RS5.** Your own PR as one session ([#790](https://github.com/snuffish-labs/moonvane/issues/790)).
+- ✓ **RS5.** Your own PR as one session ([#790](https://github.com/snuffish-labs/moonvane/issues/790)).
 
 ## WO · PR overview as a walkthrough
 

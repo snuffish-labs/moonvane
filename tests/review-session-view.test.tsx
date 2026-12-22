@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { EventEmitter } from "node:events";
-import type { Inbox, InboxPull } from "@moonvane/azure-devops/protocol";
+import type { Inbox, InboxPull, Unpushed } from "@moonvane/azure-devops/protocol";
 import { connectTab, type FileDiff, SessionHub } from "@moonvane/core";
 import { SUGGEST_COMMENT_TOOL, TURN_FLAG } from "@moonvane/core/protocol";
 import type { UIMessage } from "@tanstack/ai";
@@ -231,16 +231,31 @@ describe("a review session's view", () => {
     const over = {
       info: { id: "1", cwd: "/c", state: "running", startedAt: 0, pull: pull(1), ended: "left" },
     } as const;
-    expect(spent([{ ...over, ring: "working" }])).toEqual([]);
-    expect(spent([{ ...over, ring: "idle" }])).toEqual([over.info]);
+    expect(spent([{ ...over, ring: "working" }], null)).toEqual([]);
+    expect(spent([{ ...over, ring: "idle" }], null)).toEqual([over.info]);
     writeSettles(draftsKey(pull(1)), [{ thread: 3, status: "wontFix" }]);
-    expect(spent([{ ...over, ring: "idle" }])).toEqual([]);
+    expect(spent([{ ...over, ring: "idle" }], null)).toEqual([]);
     const said = vi.fn();
     const stop = onDrafts(said);
     forget(pull(1));
     stop();
     expect(said).toHaveBeenCalled();
-    expect(spent([{ ...over, ring: "idle" }])).toEqual([over.info]);
+    expect(spent([{ ...over, ring: "idle" }], null)).toEqual([over.info]);
+  });
+
+  it("lets your own pull request's session go once nothing is unpushed and you look elsewhere", () => {
+    const over = (unpushed: Unpushed | null) => ({
+      ring: "idle" as const,
+      info: {
+        ...{ id: "1", cwd: "/c", state: "running" as const, startedAt: 0, own: pull(1), ended: "completed" as const },
+        unpushed,
+      },
+    });
+    const none = over({ commits: 0, files: 0 });
+    expect(spent([none], "2")).toEqual([none.info]);
+    expect(spent([none], "1")).toEqual([]);
+    for (const left of [{ commits: 1, files: 0 }, { commits: 0, files: 1 }, null])
+      expect(spent([over(left)], null)).toEqual([]);
   });
 
   it("keeps a review whose drafts can't be read, and says so", () => {
@@ -819,13 +834,13 @@ describe("Ask Claude in a review session", () => {
 
   it("talks to the session of your own pull request, which also edits, asks you and can stop", async () => {
     const { claude, agent, starts, say, card } = running();
-    const { ended: _ended, onDiscard: _discard, shown: _shown, onStart, ...rest } = base(1);
+    const { onStart, ...rest } = base(1);
     const nope = () => Promise.reject(new Error("not part of this test"));
     const fixState = vi.fn(async () => ({ ahead: ["Widen the column"], behind: 0 }));
-    const own = (stopped: string | null) => (
+    const own = (stopped: string | null, over: Partial<ComponentProps<typeof OwnPull>> = {}) => (
       <OwnPull
         {...rest}
-        shown
+        unpushed={null}
         inbox={synced([{ ...pull(1), group: "yours" }])}
         claude={claude}
         stopped={stopped}
@@ -840,6 +855,7 @@ describe("Ask Claude in a review session", () => {
           ringOf: () => null,
           onOpenSession: vi.fn(),
         }}
+        {...over}
       />
     );
     const view = render(own(null));
@@ -864,5 +880,9 @@ describe("Ask Claude in a review session", () => {
     expect(screen.getByText(/Out of memory/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Start again" }));
     expect(onStart).toHaveBeenCalledWith(expect.objectContaining({ id: 1 }));
+    // Completed: what its session never pushed, and where that is.
+    view.rerender(own(null, { inbox: synced([]), ended: "completed", unpushed: { commits: 2, files: 1 } }));
+    expect(screen.getByText(/^It was completed/)).toBeTruthy();
+    expect(screen.getByText(/2 commits not pushed, 1 changed file not committed/)).toBeTruthy();
   });
 });

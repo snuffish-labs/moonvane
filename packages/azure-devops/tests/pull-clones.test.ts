@@ -27,6 +27,7 @@ import {
   remoteOf,
   repairCheckouts,
   signedIn,
+  unpushed,
 } from "../src/pull-clones.js";
 
 const git = (cwd: string, ...args: string[]) =>
@@ -299,6 +300,21 @@ describe("pushing the fixes (plan M6, YP4)", () => {
     await pushFix(root, pull(null), "Bearer t", bare);
     expect(git(bare, "rev-parse", "feature/pay")).toBe(git(tree, "rev-parse", "HEAD"));
     expect(await fixState(root, pull(null), "Bearer t", bare)).toEqual({ ahead: [], behind: 0 });
+  });
+
+  it("tells what was never pushed without Azure DevOps, whose branch may be gone", async () => {
+    const { bare } = azure();
+    const root = mkdtempSync(join(tmpdir(), "kd-clones-"));
+    expect(await unpushed(root, pull(null))).toEqual({ commits: 0, files: 0 });
+    const tree = await checkoutFix(root, pull(null), "Bearer t", bare);
+    expect(await unpushed(root, pull(null))).toEqual({ commits: 0, files: 0 });
+    commitIn(tree, "a.txt", "pin amount\n");
+    writeFileSync(join(tree, "new.txt"), "not committed\n");
+    expect(await unpushed(root, pull(null))).toEqual({ commits: 1, files: 1 });
+    // Nothing fetches between the push and the end.
+    await pushFix(root, pull(null), "Bearer t", bare);
+    rmSync(bare, { recursive: true });
+    expect(await unpushed(root, pull(null))).toEqual({ commits: 0, files: 1 });
   });
 
   it("refuses to push when the branch moved on Azure DevOps, and pushes once the new commits are brought in", async () => {

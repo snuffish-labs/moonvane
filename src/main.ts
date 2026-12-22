@@ -932,7 +932,12 @@ const devOps = new AzureDevOps({
 devOps.onChange((inbox, added) => {
   sessions?.tellPushes();
   sessions?.tellFirstReads();
-  if (inbox.state === "synced") sessions?.noteEnds(inbox.at, (pull) => devOps.endOf(pull));
+  if (inbox.state === "synced")
+    sessions?.noteEnds(
+      inbox.at,
+      (pull) => devOps.endOf(pull),
+      (pull) => devOps.unpushed(pull),
+    );
   win?.webContents.send(PULLS_CHANGED, inbox);
   // An empty list still changed the comments: opening a pull request saw some.
   if (added) {
@@ -940,6 +945,7 @@ devOps.onChange((inbox, added) => {
     win?.webContents.send(PULLS_COMMENTS_CHANGED, comments);
     panel?.webContents.send(PULLS_COMMENTS_CHANGED, comments);
     alerts.onCommentsChanged(comments, added);
+    sessions?.commented(added.map((c) => ({ ...c, id: c.pull })));
   }
 });
 

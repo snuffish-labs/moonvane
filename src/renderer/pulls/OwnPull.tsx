@@ -1,17 +1,18 @@
-import type { Inbox, InboxPull } from "@moonvane/azure-devops/protocol";
+import type { Inbox, InboxPull, PullEnd, Unpushed } from "@moonvane/azure-devops/protocol";
 import { type ComponentProps, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { ReviewPull } from "../../sessions.js";
 import type { SessionClient } from "../session/session-client.js";
+import { unpushedWords } from "../window/sessions.js";
 import type { Reviewing } from "./count.js";
 import { PullReview } from "./PullReview.js";
 import { Banner } from "./PullsView.js";
-import { Missing, NotRunning, unread, usePull } from "./ReviewSession.js";
+import { Missing, NotRunning, Unsent, unread, usePull } from "./ReviewSession.js";
 import { YourPull, type YoursActions } from "./YourPull.js";
 
 const GONE = "It isn't in your inbox any more: it was completed or abandoned. Its session is still here.";
 
 /** Says that the session has commits Files doesn't show, since Claude then answers about other lines. Read after each turn. */
-function Unpushed(props: { pull: InboxPull; claude: SessionClient } & Pick<YoursActions, "fixState">) {
+function AheadOfFiles(props: { pull: InboxPull; claude: SessionClient } & Pick<YoursActions, "fixState">) {
   const { organization, repositoryId, id, head } = props.pull;
   const { busy } = useSyncExternalStore(props.claude.subscribe, props.claude.getSnapshot).state;
   const [read, setRead] = useState<{ ahead: number } | { error: string }>({ ahead: 0 });
@@ -52,6 +53,9 @@ export function OwnPull({
   yours,
   claude,
   stopped,
+  ended,
+  unpushed,
+  onDiscard,
   onStart,
   onReviewing,
   onBack,
@@ -69,6 +73,11 @@ export function OwnPull({
   claude: SessionClient;
   /** Why its session stopped, empty when nothing says why; null while it runs or starts. */
   stopped: string | null;
+  /** How it ended, once a sync said so, and what its session never pushed; null when that couldn't be read. */
+  ended: PullEnd | undefined;
+  unpushed: Unpushed | null;
+  /** Drops the drafts on it once it ended, and archives its session. */
+  onDiscard: (id: string) => void;
   /** Opens the pull request again, which starts the stopped session. */
   onStart: (pull: InboxPull) => void;
   onReviewing: (id: string, r: Reviewing | null) => void;
@@ -81,17 +90,25 @@ export function OwnPull({
   const why = unread(inbox, pull);
   const read = usePull(inbox, pull, why);
   const back = () => onBack(pull);
+  const left = unpushedWords(unpushed);
   if (!read)
     return (
       <Missing pull={pull} label={`Your PR !${pull.id}`} shown onBack={back}>
-        <p className="kd-pulls-note">{why ?? GONE}</p>
+        {ended ? (
+          <Unsent pull={pull} end={ended} onDiscard={() => onDiscard(id)} />
+        ) : (
+          <p className="kd-pulls-note">{why ?? GONE}</p>
+        )}
+        {ended && left && (
+          <p className="kd-pulls-note">Its session: {left}. That stays in its folder when you archive it.</p>
+        )}
       </Missing>
     );
   return (
     <div className="kd-pull-session">
       {why !== null && <Banner title="This pull request may be out of date">{why}</Banner>}
       {asReviewer && stopped !== null && <NotRunning why={stopped} onStart={() => onStart(read.pull)} />}
-      {asReviewer && <Unpushed pull={read.pull} claude={claude} fixState={yours.fixState} />}
+      {asReviewer && <AheadOfFiles pull={read.pull} claude={claude} fixState={yours.fixState} />}
       {asReviewer ? (
         <PullReview
           {...calls}
