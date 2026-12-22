@@ -4,7 +4,7 @@
 import { isObject } from "@moonvane/core/json-file";
 import { type Json, postJson, SignInRefused, Unreachable } from "./get.js";
 import { commentsOf, type ItemComment, yourId } from "./item.js";
-import type { Discussion, SyncFailure } from "./protocol.js";
+import type { ReadDiscussion, SyncFailure } from "./protocol.js";
 import { categories, listOf, type States, textOf } from "./work.js";
 
 const API = "api-version=7.1";
@@ -34,7 +34,7 @@ const MINE = query(`[System.AssignedTo] = @Me AND [System.CommentCount] > 0
 /** What is kept between reads. */
 export type KnownDiscussions = {
   /** Each discussion as it was when its item last changed. */
-  read: Map<string, { version: string; discussion: Discussion | null }>;
+  read: Map<string, { version: string; discussion: ReadDiscussion | null }>;
   /** The items that mentioned you when an organization last said, by it and your id there. */
   mentioned: Map<string, unknown[]>;
 };
@@ -75,7 +75,7 @@ const asks = ({ text, mentions }: ItemComment) =>
     .includes("?");
 
 /** Who waits, and the comment that says so: the last one that mentions you since you wrote, else the last one. */
-export function waiting(comments: readonly ItemComment[]): Pick<Discussion, "waits" | "with" | "comment"> | null {
+export function waiting(comments: readonly ItemComment[]): Pick<ReadDiscussion, "waits" | "with" | "comment"> | null {
   const last = comments.at(-1);
   if (!last) return null;
   const since = comments.slice(comments.findLastIndex((c) => c.author.you) + 1);
@@ -95,7 +95,7 @@ async function organizationDiscussions(
   get: typeof fetch,
   known: KnownDiscussions,
   states: Map<string, Promise<States>>,
-): Promise<{ discussions: Discussion[]; missing: string | null }> {
+): Promise<{ discussions: ReadDiscussion[]; missing: string | null }> {
   const base = `https://dev.azure.com/${encodeURIComponent(organization)}`;
   const idsOf = async (wiql: string) => {
     const answer = await postJson(`${base}/_apis/wit/wiql?$top=${LISTED}&${API}`, { query: wiql }, auth, get);
@@ -131,7 +131,7 @@ async function organizationDiscussions(
       if (items.length < MOST && (mentioned.includes(item.id) || !(await finished(item)))) items.push(item);
   }
 
-  const discussionOf = async (item: Json): Promise<Discussion | null> => {
+  const discussionOf = async (item: Json): Promise<ReadDiscussion | null> => {
     const fields = isObject(item.fields) ? item.fields : {};
     if (typeof item.id !== "number") throw new Error("Azure DevOps sent a work item without a number");
     const { id } = item;
@@ -172,7 +172,7 @@ async function organizationDiscussions(
     known.read.set(key, { version, discussion });
     return discussion;
   };
-  const discussions: Discussion[] = [];
+  const discussions: ReadDiscussion[] = [];
   for (let i = 0; i < items.length; i += TOGETHER) {
     const read = await Promise.all(items.slice(i, i + TOGETHER).map(discussionOf));
     discussions.push(...read.filter((d) => d !== null));
@@ -191,8 +191,8 @@ export async function readDiscussions(
   get: typeof fetch,
   known: KnownDiscussions,
   states: Map<string, Promise<States>>,
-): Promise<{ items: Discussion[]; failures: SyncFailure[]; answered: boolean }> {
-  const items: Discussion[] = [];
+): Promise<{ items: ReadDiscussion[]; failures: SyncFailure[]; answered: boolean }> {
+  const items: ReadDiscussion[] = [];
   const failures: SyncFailure[] = [];
   let answered = false;
   for (const organization of organizations) {

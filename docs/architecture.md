@@ -511,6 +511,10 @@ you (the last 30 days, as Azure DevOps keeps them) and of your own open items. O
 you after you last wrote, and for others when you asked last. A discussion is read again when its item changed, and each
 time while it waits for you, so an edited or deleted mention stops waiting.
 
+**New mentions.** `mention-notes.ts` keeps in `devops-mentions.json` when each organization was first asked for its
+discussions. A mention written before that is `old`; one written later is `new` until you answer it. The file also has the
+ones already told of, so `onDiscussions` names each once, also after a restart.
+
 **One work item.** Opening an item reads it straight from main (`item.ts`), as a pull request's threads are: its text,
 discussion, tasks, pull requests and attachments, of which all but the text fail alone. Main keeps each opened item until
 sign-out, so it shows at once the next time and is then read again. A picture in its text goes through main too, by its
