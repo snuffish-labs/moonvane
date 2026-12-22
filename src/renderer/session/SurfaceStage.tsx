@@ -6,6 +6,7 @@ import {
   type CSSProperties,
   type KeyboardEvent,
   type PointerEvent,
+  useEffect,
   useLayoutEffect,
   useRef,
   useState,
@@ -19,6 +20,7 @@ import type { HostActionVerb } from "../surface/primitives.js";
 import { SaveTemplateButton } from "../surface/SaveTemplateButton.js";
 import { SurfaceRenderer } from "../surface/SurfaceRenderer.js";
 import { dispatchHostAction, type HostActionHandlers } from "./host-actions.js";
+import { onSurfaceCommand } from "./surface-commands.js";
 import {
   STREAMING_TAB_ID,
   type StreamingSurfacePreview,
@@ -435,6 +437,13 @@ export function SurfaceStage({
   const [actionError, setActionError] = useState<string | null>(null);
   const [dockCollapsed, setDockCollapsed] = useState(false);
   const [split, setSplit] = useState(0.5);
+  useEffect(
+    () =>
+      onSurfaceCommand(sessionId, (cmd) => {
+        if (cmd.kind === "show-surface" && store.getSnapshot().pinnedIds.has(cmd.id)) setDockCollapsed(false);
+      }),
+    [sessionId, store],
+  );
   const stageRef = useRef<HTMLElement>(null);
   const primaryRef = useRef<HTMLDivElement>(null);
   const dockRef = useRef<HTMLElement>(null);
