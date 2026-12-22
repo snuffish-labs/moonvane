@@ -566,7 +566,7 @@ const windows = new MainWindows<BrowserWindow, Menu>({
 const servePage = (webDist: string): void => windows.servePage(webDist);
 const createWindow = (url: string): BrowserWindow => windows.createWindow(url);
 const showWindow = (): void => windows.showWindow();
-const jumpTo = (cardId: string | null): void => windows.jumpTo(cardId);
+const jumpTo = (id: string | null): void => windows.jumpTo(id);
 const showTray = (count: number, entries: readonly TrayEntry[]): void => windows.showTray(count, entries);
 const applyStatusRing = (): void => windows.applyStatusRing();
 const createPanel = (): BrowserWindow => windows.createPanel();
@@ -1148,6 +1148,7 @@ app.whenReady().then(async () => {
       devOps,
       knownFolders,
       startReview: (found) => startReview(found, null),
+      reviewSent: (pull) => all.reviewSent(pull),
       repoFileLink: (repoKey, path, line) => settingsStore.repoFileLink(repoKey, path, line),
       repoCheckouts: () => settingsStore.current.repoCheckouts,
       openExternal: (url) => shell.openExternal(url),

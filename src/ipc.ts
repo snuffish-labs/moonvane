@@ -68,14 +68,14 @@ export type NeedsYouBridge = {
   /** Takes an answer back out of the outbox; false when it has left already. */
   undo(cardId: string): Promise<boolean>;
   /**
-   * Calls `fn` once main has brought the window forward from another app: on ⌥⌘J (`null`), or to open one card (from
-   * the menu bar, or a notification that can't answer). Returns its unsubscribe.
+   * Calls `fn` once main has brought the window forward from another app: on ⌥⌘J (`null`), or to open one card or
+   * review session by its id (from the menu bar, or a notification that can't answer). Returns its unsubscribe.
    */
-  onJump(fn: (cardId: string | null) => void): () => void;
+  onJump(fn: (id: string | null) => void): () => void;
   /** Calls `fn` when a card starts waiting and Settings' Sound asks for a chime. Returns its unsubscribe. */
   onChime(fn: () => void): () => void;
-  /** From the menu-bar panel: brings the window forward on Needs you, open on `cardId` when given. */
-  open(cardId: string | null): Promise<void>;
+  /** From the menu-bar panel: brings the window forward on Needs you, or on the card or review session `id`. */
+  open(id: string | null): Promise<void>;
   /** ⌘J: the card after `cardId` (the oldest without one), or null when nothing waits. */
   next(cardId?: string): Promise<{ sessionId: string; cardId: string } | null>;
   /** Calls `fn` now, then after each change, with the asks that left the queue, newest first (the Earlier list). */

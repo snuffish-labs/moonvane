@@ -159,5 +159,6 @@ pushes to compare, then ↵ to read only those changes in Files. On this tab, A 
 4. Press **Post** (⌘↵). It says what it sends, such as **Post 2 comments and vote**.
 
 MoonVane posts your comments, then the threads you settled, then your vote. If something fails, it stops there and
-keeps what didn't go out as drafts, so you can post again. **Open in Azure DevOps** opens the pull request in your
+keeps what didn't go out as drafts, so you can post again. Once your vote is out, the review's session is marked done,
+until the next push or **Mark not done** (⌘D). Its row says how many drafts from an earlier push it still holds. **Open in Azure DevOps** opens the pull request in your
 browser.

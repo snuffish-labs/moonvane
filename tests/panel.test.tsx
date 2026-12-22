@@ -3,7 +3,7 @@ import type { NewComment } from "@moonvane/azure-devops/protocol";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import "./setup-ui-sdk.js";
-import { quickSurfaceReply, type Waiting } from "../src/cards.js";
+import { quickSurfaceReply, type Waiting, type WaitingPush } from "../src/cards.js";
 import { Panel, type PanelSession } from "../src/renderer/panel/Panel.js";
 
 afterEach(cleanup);
@@ -38,7 +38,7 @@ function panel(
   waiting: Waiting[],
   problem = "",
   took = true,
-  extra: { comments?: NewComment[]; sessionOf?: (id: string) => PanelSession | undefined } = {},
+  extra: { comments?: NewComment[]; pushes?: WaitingPush[]; sessionOf?: (id: string) => PanelSession | undefined } = {},
 ) {
   const props = { answer: vi.fn(async () => took), onOpen: vi.fn() };
   render(<Panel waiting={waiting} problem={problem} {...extra} {...props} />);
@@ -140,6 +140,18 @@ describe("the menu-bar answer panel", () => {
     expect(screen.getByText("1 comment waiting")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /!42 · Mina/ }));
     expect(onOpen).toHaveBeenCalledExactlyOnceWith(null);
+  });
+
+  it("lists the pushes to your reviews, counts them, and opens the review on a click", () => {
+    const pushes = [{ sessionId: "2", name: "Retry payments", push: { iteration: 3, answered: 2, threads: 4 } }];
+    const { onOpen } = panel([], "", true, { pushes, comments: [prComment(1), prComment(2)] });
+    expect(screen.queryByText("Nothing needs you.")).toBeNull();
+    expect(screen.getByText("1 push and 2 comments waiting")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /Retry payments.*push 3 answers 2 of 4 threads/ }));
+    expect(onOpen).toHaveBeenCalledExactlyOnceWith("2");
+    cleanup();
+    panel([approval("a")], "", true, { pushes, comments: [prComment(1)] });
+    expect(screen.getByText("2 more waiting")).toBeTruthy();
   });
 
   it("includes waiting PR comments in the combined waiting count alongside cards", () => {

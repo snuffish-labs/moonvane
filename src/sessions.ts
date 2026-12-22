@@ -504,6 +504,12 @@ export class Sessions {
     this.changed();
   }
 
+  /** Finish review sent the review of `pull`: its session, if it has one, is marked done until the next push. */
+  reviewSent(pull: PullId): void {
+    const open = [...this.entries.values()].find((e) => samePull(e.info.pull, pull));
+    if (open) this.markDone(open.info.id, true);
+  }
+
   /** Says what a session is about, as Claude Code's session for it is named now; a gone session is left be. */
   describe(id: string, task: string): void {
     const entry = this.entries.get(id);

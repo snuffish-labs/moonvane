@@ -1,4 +1,4 @@
-import type { NewComment } from "@moonvane/azure-devops/protocol";
+import type { NewComment, ReviewPush } from "@moonvane/azure-devops/protocol";
 import type { Card, QuestionCard } from "@moonvane/core/protocol";
 import { describe, expect, it } from "vitest";
 import {
@@ -389,6 +389,52 @@ describe("Alerts unified waiting count, single bounce, chime and quiet hours", (
     expect(h.notices).toHaveLength(2);
     expect(h.chimes()).toBe(2);
     expect(h.bounces).toEqual(["informational", "informational"]);
+  });
+});
+
+describe("a push to a pull request you review", () => {
+  const review = (push?: ReviewPush) => ({ id: "2", state: "running" as const, ...(push && { push }) });
+  const push: ReviewPush = { iteration: 3, answered: 2, threads: 4 };
+
+  it("counts and alerts once, and stops when you open the session", () => {
+    const h = harness();
+    h.names.set("2", "Retry payments");
+    h.alerts.onSessionsChanged([review()]);
+    h.alerts.onSessionsChanged([review(push)]);
+    expect(h.badges.at(-1)).toBe(1);
+    expect(h.dockIcons.at(-1)).toBe("dock-waiting.png");
+    expect(h.trays.at(-1)).toEqual({
+      count: 1,
+      entries: [{ kind: "push", sessionId: "2", label: "Retry payments: push 3 answers 2 of 4 threads" }],
+    });
+    expect(h.bounces).toEqual(["informational"]);
+    expect(h.notices.map((n) => n.spec.title)).toEqual(["Push 3 to Retry payments"]);
+
+    // The same push again is no news; a card beside it doesn't bounce a second time.
+    h.alerts.onSessionsChanged([review(push)]);
+    expect(h.notices).toHaveLength(1);
+    h.alerts.onCardOpened(waiting("1", approval), true);
+    expect(h.bounces).toHaveLength(1);
+
+    h.notices[0]?.spec.onClick();
+    expect(h.jumps).toEqual(["2"]);
+
+    h.alerts.onSessionsChanged([review({ ...push, iteration: 4 })]);
+    expect(h.notices[0]?.closed).toBe(true);
+    expect(h.notices.at(-1)?.spec.title).toBe("Push 4 to Retry payments");
+
+    h.alerts.onSessionsChanged([review()]);
+    expect(h.notices.at(-1)?.closed).toBe(true);
+    expect(h.badges.at(-1)).toBe(0);
+    expect(h.trays.at(-1)).toEqual({ count: 0, entries: [] });
+  });
+
+  it("counts one brought back at launch without alerting for it again", () => {
+    const h = harness();
+    h.alerts.onSessionsChanged([review(push)]);
+    expect(h.badges.at(-1)).toBe(1);
+    expect(h.notices).toEqual([]);
+    expect(h.bounces).toEqual([]);
   });
 });
 

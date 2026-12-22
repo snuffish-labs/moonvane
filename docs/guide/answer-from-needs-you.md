@@ -57,8 +57,13 @@ list and walk it with J and K, then press ↵, to open its session. It keeps the
 | / | Go to the filter chips: All, Questions, Approvals, Screens |
 | ↵ | Open the card's session |
 
+## Pushes to your reviews
+
+When someone pushes to a pull request you have a review session for, **Your reviews** below the cards lists it, with
+how many of your threads the push answers. Click the row to open the session; that takes it off the list.
+
 ## When the window is hidden
 
-A card that arrives while you are elsewhere still reaches you: the Dock badge counts the cards, the Dock bounces
+A card or a push that arrives while you are elsewhere still reaches you: the Dock badge counts them, the Dock bounces
 when the queue fills, and the menu-bar status ring shows that something waits. Settings › Needs you & alerts turns
 each of these on and off, and sets whether the bounce happens once or until you look.

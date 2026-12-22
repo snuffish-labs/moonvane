@@ -178,7 +178,7 @@
   font: var(--text-xs) / var(--leading-xs) var(--font-mono);
 }
 
-/* Your own pull requests' new comments (plan M6, YP8): rows below the cards, outside the queue's count. */
+/* Pushes to your reviews, and your own pull requests' new comments (plan M6, YP8): rows below the cards, outside the queue's count. */
 .kd-needs-pulls {
   display: flex;
   flex-direction: column;

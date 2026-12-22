@@ -4,11 +4,13 @@ import { useEffect, useMemo, useRef } from "react";
 import {
   type Ask,
   type PastAsk,
+  pushWords,
   quickSurfaceReply,
   type ScreenAsk,
   type SurfaceAsk,
   summaryOf,
   type Waiting,
+  type WaitingPush,
 } from "../../cards.js";
 import type { QueueOrder } from "../../settings.js";
 import { Button } from "../../ui/components/Button.js";
@@ -305,6 +307,8 @@ interface NeedsYouProps {
   /** The chip picked; the window holds it so that ⌘J walks the cards the view shows. */
   filter: Filter;
   onFilter: (filter: Filter) => void;
+  /** Pushes to the pull requests you review, listed below the cards until you open their sessions. */
+  pushes: readonly WaitingPush[];
   /** New reviewer comments on your own pull requests (plan M6, YP8), listed below the cards until you open the PR. */
   comments: readonly NewComment[];
   /** Opens a comment's pull request in the author view, on its thread. */
@@ -348,6 +352,7 @@ export function NeedsYou(props: NeedsYouProps) {
     covered = false,
     filter,
     onFilter,
+    pushes,
     comments,
     onOpenComment,
     earlier,
@@ -464,7 +469,7 @@ export function NeedsYou(props: NeedsYouProps) {
           </div>
         </ContextMenu>
       ))}
-      {queue.length === 0 && sending.length === 0 && comments.length === 0 && (
+      {queue.length === 0 && sending.length === 0 && pushes.length + comments.length === 0 && (
         <EmptyState
           scene="calm"
           line="Nothing needs you. Questions, approvals and screens from your sessions land here."
@@ -532,6 +537,18 @@ export function NeedsYou(props: NeedsYouProps) {
             </button>
           </ContextMenu>
         ),
+      )}
+      {pushes.length > 0 && (
+        <section className="kd-needs-pulls" aria-label="Your reviews">
+          <h2 className="kd-needs-pulls-title">Your reviews</h2>
+          {pushes.map((p) => (
+            <button key={p.sessionId} type="button" className="kd-needs-row" onClick={() => onShowSession(p.sessionId)}>
+              <span className="kd-needs-kind">Push</span>
+              <span className="kd-needs-row-text">{p.name}</span>
+              <span className="kd-needs-row-session">{pushWords(p.push)}</span>
+            </button>
+          ))}
+        </section>
       )}
       {comments.length > 0 && (
         <section className="kd-needs-pulls" aria-label="Your pull requests">

@@ -4,7 +4,7 @@ import type { NewComment } from "@moonvane/azure-devops/protocol";
 import { act, cleanup, fireEvent, render, renderHook, screen } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { type PastAsk, quickSurfaceReply, summaryOf, type Waiting } from "../src/cards.js";
+import { type PastAsk, quickSurfaceReply, summaryOf, type Waiting, type WaitingPush } from "../src/cards.js";
 import "./setup-ui-sdk.js";
 import {
   type Filter,
@@ -57,6 +57,7 @@ function NeedsYou(
     | "onHandOff"
     | "onNewSession"
     | "mac"
+    | "pushes"
     | "comments"
     | "onOpenComment"
     | "earlier"
@@ -64,6 +65,7 @@ function NeedsYou(
   > & {
     earlier?: PastAsk[];
     onReopen?: (claudeSession: string) => void;
+    pushes?: WaitingPush[];
     comments?: NewComment[];
     onOpenComment?: (c: NewComment) => void;
     onShowSession?: (id: string) => void;
@@ -79,6 +81,7 @@ function NeedsYou(
       onHandOff={() => undefined}
       onNewSession={() => undefined}
       mac
+      pushes={[]}
       comments={[]}
       onOpenComment={() => undefined}
       earlier={[]}
@@ -526,6 +529,31 @@ describe("new comments on your own pull requests (plan M6, YP8)", () => {
       />,
     );
     expect(screen.queryByText(/Nothing needs you/)).toBeNull();
+  });
+});
+
+describe("pushes to the pull requests you review", () => {
+  it("lists each under Your reviews, and opens its session on a click", () => {
+    const onShowSession = vi.fn();
+    render(
+      <NeedsYou
+        queue={[]}
+        sending={[]}
+        said=""
+        open={null}
+        sessionName={name}
+        onOpen={vi.fn()}
+        answer={vi.fn()}
+        undo={vi.fn()}
+        pushes={[{ sessionId: "2", name: "Retry payments", push: { iteration: 3, answered: 2, threads: 4 } }]}
+        onShowSession={onShowSession}
+      />,
+    );
+    expect(screen.queryByText(/Nothing needs you/)).toBeNull();
+    const row = screen.getByRole("button", { name: /Retry payments.*push 3 answers 2 of 4 threads/ });
+    expect(screen.getByRole("region", { name: "Your reviews" }).contains(row)).toBe(true);
+    fireEvent.click(row);
+    expect(onShowSession).toHaveBeenCalledExactlyOnceWith("2");
   });
 });
 

@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { AzureDevOps, signInFile } from "@moonvane/azure-devops";
-import type { Inbox, InboxPull } from "@moonvane/azure-devops/protocol";
+import type { Inbox, InboxPull, PostOutcome } from "@moonvane/azure-devops/protocol";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ErrorBannerQueue } from "../src/error-banner.js";
 import { openLog } from "../src/log.js";
@@ -168,12 +168,13 @@ describe("servePulls IPC handlers", () => {
       iterations: vi.fn(async () => []),
       readPush: vi.fn(async () => ({ summary: "ok", threads: [] })),
       ask: vi.fn(async () => ({ answer: "yes", suggestion: null })),
-      post: vi.fn(async () => ({ posted: 1, settled: 0, voted: true })),
+      post: vi.fn<() => Promise<PostOutcome>>(async () => ({ posted: 1, settled: 0, error: null, unsure: false })),
     };
     const repoFileLink = vi.fn(() => "antigravity://file/repo/src/a.ts:10");
     const repoCheckouts = vi.fn(() => ({ "contoso/repo-1": checkoutDir }));
     const openExternal = vi.fn(async () => {});
     const startReview = vi.fn(() => "7");
+    const reviewSent = vi.fn();
 
     servePulls<FakeEvent>({
       ipcMain: {
@@ -189,6 +190,7 @@ describe("servePulls IPC handlers", () => {
       devOps: real ?? (devOps as never),
       knownFolders,
       startReview,
+      reviewSent,
       repoFileLink,
       repoCheckouts,
       openExternal,
@@ -211,6 +213,7 @@ describe("servePulls IPC handlers", () => {
       knownFolders,
       devOps,
       startReview,
+      reviewSent,
       repoFileLink,
       repoCheckouts,
       openExternal,
@@ -238,6 +241,17 @@ describe("servePulls IPC handlers", () => {
     h.devOps.review.mockReturnValue(null);
     expect(h.invoke("pulls:review", VALID_PULL_KEY)).toBeNull();
     expect(h.startReview).not.toHaveBeenCalled();
+  });
+
+  it("tells the session its review was sent, once all of it went out", async () => {
+    const h = setupPulls();
+    const review = { ...VALID_PULL_KEY, comments: [], settles: [], vote: "approve" };
+    const failed = { posted: 1, settled: 0, error: "No access", unsure: false };
+    h.devOps.post.mockResolvedValueOnce(failed);
+    expect(await h.invoke("pulls:post", review)).toEqual(failed);
+    expect(h.reviewSent).not.toHaveBeenCalled();
+    await h.invoke("pulls:post", review);
+    expect(h.reviewSent).toHaveBeenCalledExactlyOnceWith(VALID_PULL_KEY);
   });
 
   it("validates payloads at the edge and hands pulls:fix checkout to KnownFolders", async () => {
@@ -270,7 +284,9 @@ describe("servePulls IPC handlers", () => {
 
     await h.invoke("pulls:post", { ...VALID_PULL_KEY, comments: [], settles: [], vote: "approve" });
     expect(h.devOps.post).toHaveBeenCalledWith(VALID_PULL_KEY, { comments: [], settles: [], vote: "approve" });
-    expect(() => h.invoke("pulls:post", { ...VALID_PULL_KEY, comments: [], settles: [], vote: "bogus" })).toThrow();
+    await expect(
+      h.invoke("pulls:post", { ...VALID_PULL_KEY, comments: [], settles: [], vote: "bogus" }),
+    ).rejects.toThrow();
 
     // pulls:fix hands its checkout directory to KnownFolders so session:start accepts it.
     expect(() => h.knownFolders.check(h.checkoutDir, h.root)).toThrow();

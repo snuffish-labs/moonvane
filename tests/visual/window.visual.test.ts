@@ -716,11 +716,46 @@ describe("a review session", () => {
     await row(page).getByText("Needs you · push 3 answers 2 of 4 threads").waitFor();
     const theme = mode === "dark" ? "mocha" : "latte";
     await page.screenshot({ path: resolve(shots, `review-push-${theme}.png`) });
+    // Needs you lists it too, and seeing it there isn't opening it.
+    await page
+      .getByRole("button", { name: /^Needs you/ })
+      .first()
+      .click();
+    const listed = page.getByRole("region", { name: "Your reviews" }).getByRole("button");
+    await listed.waitFor();
+    await page.screenshot({ path: resolve(shots, `review-push-needs-you-${theme}.png`) });
     expect(await page.evaluate(() => (window as unknown as { seen: string[] }).seen)).toEqual([]);
-    await row(page).click();
+    await listed.click();
     await page.waitForFunction(() => (window as unknown as { seen: string[] }).seen.includes("2"));
     await page.close();
     expect(errors).toEqual([]);
+  });
+
+  it("opens the review a push's notification names, and leaves one already shown where it is", async () => {
+    const review = { ...(data.review as SessionInfo), push: { iteration: 3, answered: 2, threads: 4 } };
+    const approval: Waiting = {
+      sessionId: "1",
+      since: now,
+      card: { id: "a1", kind: "approval", tool: "Bash", detail: "npm test", rule: null },
+    };
+    const { page, errors } = await open({ sessions: [ordinary, review], waiting: [approval] });
+    const jump = (id: string | null) =>
+      page.evaluate((to) => (window as unknown as { jump: (id: string | null) => void }).jump(to), id);
+    const shown = page.getByRole("region", { name: "Review !1482", exact: true });
+    // A card waits too, and the push still opens its own review.
+    await jump("2");
+    await shown.waitFor();
+    await page.close();
+    // The bridge keeps the push waiting, as main does until it hears that the review was seen.
+    const alone = await open({ sessions: [ordinary, review] });
+    await row(alone.page).click();
+    const review2 = alone.page.getByRole("region", { name: "Review !1482", exact: true });
+    await review2.waitFor();
+    await alone.page.evaluate(() => (window as unknown as { jump: (id: string | null) => void }).jump(null));
+    await alone.page.waitForTimeout(200);
+    expect(await review2.isVisible()).toBe(true);
+    await alone.page.close();
+    expect([...errors, ...alone.errors]).toEqual([]);
   });
 
   it("lays itself out for the pane it is in, not for the window", async () => {
