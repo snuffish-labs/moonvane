@@ -154,6 +154,13 @@ function session(argv: string[] = []) {
       );
       send({ type: "rewind", messageId: target?.id });
     },
+    /** Waits until Claude Code has started `times` times and is ready: until then, a rewind ignores another one. */
+    started: (times: number) =>
+      wait(() => {
+        expect(starts()).toHaveLength(times);
+        const sinceHello = shown.slice(shown.findLastIndex((m) => m.type === "hello"));
+        expect(sinceHello.some((m) => m.type === "auth")).toBe(true);
+      }),
     stop: async () => {
       stopped.abort();
       await done;
@@ -212,15 +219,15 @@ describe("a rewind", () => {
     // The same words twice, so a search by place in the uncut conversation would find the wrong one.
     for (const text of ["one", "again", "again"]) await s.turn(text);
     s.rewind("again");
-    await s.wait(() => expect(starts()).toHaveLength(2));
+    await s.started(2);
     await s.wait(() => expect(s.words().at(-1)).toContain("Rewound"));
     s.rewind("again");
-    await s.wait(() => expect(starts()).toHaveLength(3));
+    await s.started(3);
     expect(starts()[2]?.from).toBe(s.ids().at(-1));
     expect(s.words()).toEqual(["one", "Answer to one", expect.stringContaining("Rewound")]);
 
     s.rewind("one");
-    await s.wait(() => expect(starts()).toHaveLength(4));
+    await s.started(4);
     expect(starts()[3]?.from).toBeUndefined();
     expect(s.ids().at(-1)).toBeNull();
     expect(s.words()).toEqual([expect.stringContaining("Rewound")]);
@@ -238,18 +245,18 @@ describe("a rewind", () => {
     expect(s.surfaces()).toEqual({ plan: { step: 2 }, late: {} });
 
     s.rewind('surface "late" wait=false { text "Late" }');
-    await s.wait(() => expect(starts()).toHaveLength(2));
+    await s.started(2);
     expect(s.surfaces()).toEqual({ plan: { step: 2 } });
 
     // Its message got a new id in the first rewind.
     s.rewind('patch "plan" { data /step = 2 }');
-    await s.wait(() => expect(starts()).toHaveLength(3));
+    await s.started(3);
     expect(s.surfaces()).toEqual({ plan: { step: 1 } });
     await s.turn('patch "plan" { data /step = 5 }');
     expect(s.surfaces()).toEqual({ plan: { step: 5 } });
 
     s.rewind(open);
-    await s.wait(() => expect(starts()).toHaveLength(4));
+    await s.started(4);
     expect(s.surfaces()).toEqual({});
     await s.stop();
   }, 30_000);
