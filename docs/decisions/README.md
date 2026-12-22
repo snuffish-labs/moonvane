@@ -65,6 +65,7 @@ the end of the [design base](../design/README.md#decisions-log) instead. How to 
 | [0056. The app's code is split by process, then by domain](0056-src-by-process.md) | Accepted | 2026-12-22 |
 | [0057. Surfaces are drawn as tiles](0057-surfaces-in-tiles.md) | Accepted | 2026-12-22 |
 | [0058. One screen starts a session](0058-one-new-session-screen.md) | Accepted | 2026-12-22 |
+| [0060. Pull requests are ordered by what's next](0060-pull-requests-by-whats-next.md) | Accepted | 2026-12-22 |
 
 ## Adding a record
 
