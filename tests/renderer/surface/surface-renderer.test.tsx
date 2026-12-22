@@ -161,6 +161,37 @@ describe("SurfaceRenderer", () => {
       expect(onReply.mock.calls[0]?.[0].comments).toEqual([{ target: "q-tests", note: "Mirror them" }]);
     });
 
+    it("gives Claude's own answer with one press, or takes another", () => {
+      const onReply = vi.fn();
+      const picks = ASKS.replace("subtitle=", 'recommend="Mirror it, as tests/main/." subtitle=');
+      render(<SurfaceRenderer dsl={picks} onReply={onReply} />);
+      expect(screen.getAllByRole("listitem").map((li) => li.textContent)).toEqual([
+        "1Mirror src/ under tests/?Claude recommends Mirror it, as tests/main/.Recommend mirroring.Do thatSay something else",
+        "2Drop the prefixes?waitingSee themAnswer",
+      ]);
+      expect(button("2 questions for you")).toBeTruthy();
+      fireEvent.click(button("Do that: Mirror src/ under tests/?"));
+      expect(button("1 question for you")).toBeTruthy();
+      expect(document.activeElement).toBe(button("Change your answer: Mirror src/ under tests/?"));
+      fireEvent.click(screen.getByRole("button", { name: /^Send/ }));
+      expect(onReply.mock.calls[0]?.[0].comments).toEqual([{ target: "q-tests", note: "Mirror it, as tests/main/." }]);
+    });
+
+    it("opens an empty field for another answer than Claude's", () => {
+      render(<SurfaceRenderer dsl={ASKS.replace("subtitle=", 'recommend="Mirror it" subtitle=')} />);
+      fireEvent.click(button("Say something else: Mirror src/ under tests/?"));
+      const answer = field("Your answer: Mirror src/ under tests/?") as HTMLTextAreaElement;
+      expect([document.activeElement, answer.value]).toEqual([answer, ""]);
+      fireEvent.keyDown(answer, { key: "Enter" });
+      expect(document.activeElement).toBe(button("Say something else: Mirror src/ under tests/?"));
+    });
+
+    it("shows Claude's answer without the buttons in a read-only surface", () => {
+      render(<SurfaceRenderer dsl={ASKS.replace("subtitle=", 'recommend="Mirror it" subtitle=')} readOnly />);
+      expect(screen.getByText("Claude recommends")).toBeTruthy();
+      expect(screen.queryByRole("button", { name: /^Do that/ })).toBeNull();
+    });
+
     it("counts those without an answer in the header, and goes to the next of them, also in a closed disclosure", () => {
       const { container } = render(
         <SurfaceRenderer

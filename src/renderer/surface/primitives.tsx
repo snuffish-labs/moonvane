@@ -1,6 +1,7 @@
 // Native MoonVane React primitives for rendering validated `@moonvane/dsl` AST nodes.
 
 import {
+  asksQuestions,
   combineMixedOptions,
   type DslNode,
   type DslValue,
@@ -33,7 +34,7 @@ import { CodeNode, SparklineNode, TableNode } from "./data-primitives.js";
 import { FramePins, pinHandlers } from "./FramePins.js";
 import { Icon } from "./Icon.js";
 import { Prose } from "./Prose.js";
-import { asksQuestions, QuestionList } from "./Questions.js";
+import { QuestionList } from "./Questions.js";
 import { Level, Score } from "./Score.js";
 import { SectionWorker } from "./SectionWorker.js";
 import { Empty } from "./States.js";

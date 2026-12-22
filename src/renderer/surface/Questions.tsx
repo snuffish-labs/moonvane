@@ -1,10 +1,11 @@
 // A list of open questions: each is answered where it stands, and the answer is a comment on its row.
 
-import { type DslNode, type EvalScope, evalBoolExpr, iconNamed } from "@moonvane/dsl";
-import { CircleCheck, CircleQuestionMark, CornerDownLeft } from "lucide-react";
+import { asksQuestions, type DslNode, type EvalScope, evalBoolExpr } from "@moonvane/dsl";
+import { Check, CircleCheck, CircleQuestionMark, CornerDownLeft } from "lucide-react";
 import { type KeyboardEvent, type MouseEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { Button } from "../../ui/components/Button.js";
 import { Badge } from "./Badge.js";
+import { Icon } from "./Icon.js";
 import { Prose } from "./Prose.js";
 import {
   combinedOption,
@@ -17,16 +18,6 @@ import {
   scopeOf,
 } from "./primitives.js";
 
-const isQuestion = ({ kind, props }: DslNode): boolean =>
-  kind === "row" &&
-  (props.icon?.kind === "string" || props.icon?.kind === "ident") &&
-  iconNamed(props.icon.value) === "circle-question-mark" &&
-  !props["on-click"] &&
-  !props.href;
-
-/** Whether a list asks the user something: every row in it has a question icon and does nothing of its own. */
-export const asksQuestions = (list: DslNode): boolean => list.children.length > 0 && list.children.every(isQuestion);
-
 function isHidden(node: DslNode, scope: EvalScope): boolean {
   if (node.kind === "when") {
     const expr = node.args[0] ?? node.props.expr;
@@ -38,7 +29,7 @@ function isHidden(node: DslNode, scope: EvalScope): boolean {
 /** The questions that can be answered now. A mockup's are part of its picture, and a loop's rows are data. */
 function questionsIn(node: DslNode, ctx: RenderCtx): DslNode[] {
   if (node.kind === "frame" || node.kind === "each" || isHidden(node, scopeOf(ctx))) return [];
-  if (node.kind === "list" && asksQuestions(node)) return node.children;
+  if (asksQuestions(node)) return node.children;
   const drawn = (node.kind === "options" && combinedOption(node, ctx)) || node;
   return drawn.children.flatMap((child) => questionsIn(child, ctx));
 }
@@ -69,17 +60,20 @@ export function QuestionCount({ ctx }: { ctx: RenderCtx }) {
   );
 }
 
-/** Where a question is answered: a button, then a field, then what was said with a way to change it. */
-function Answer({ id, title, ctx }: { id: string; title: string; ctx: RenderCtx }) {
+/** Where a question is answered: a button, or one for Claude's own answer too, then a field, then what was said. */
+function Answer(props: { id: string; title: string; recommended: string | undefined; ctx: RenderCtx }) {
+  const { id, title, recommended, ctx } = props;
   const said = ctx.state.draft.comments[id];
   const [writing, setWriting] = useState(false);
   const boxRef = useRef<HTMLDivElement>(null);
   const keepsFocus = useRef(false);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: taking Claude's answer replaces the pressed button, and only `said` changes then.
   useEffect(() => {
     if (writing) boxRef.current?.querySelector("textarea")?.focus();
-    else if (keepsFocus.current) boxRef.current?.querySelector("button")?.focus();
+    // The last button is the one that opened the field: a second Enter must not take the answer they turned down.
+    else if (keepsFocus.current) boxRef.current?.querySelector<HTMLElement>("button:last-of-type")?.focus();
     keepsFocus.current = false;
-  }, [writing]);
+  }, [writing, said]);
 
   if (ctx.viewingPrevious || ctx.preview) return null;
   if (ctx.readOnly) return said ? <p className="kd-surf-answer kd-surf-answer-said">{said}</p> : null;
@@ -109,6 +103,24 @@ function Answer({ id, title, ctx }: { id: string; title: string; ctx: RenderCtx 
       </div>
     );
   }
+  if (recommended && !said) {
+    const takeIt = () => {
+      keepsFocus.current = true;
+      ctx.state.setComment(id, recommended);
+    };
+    return (
+      <div ref={boxRef} className="kd-surf-answer" data-wide="true">
+        <Button variant="secondary" aria-label={`Do that: ${title}`} onClick={takeIt}>
+          <Check className="kd-surf-icon" aria-hidden="true" />
+          Do that
+        </Button>
+        <Button variant="quiet" aria-label={`Say something else: ${title}`} onClick={() => setWriting(true)}>
+          <CornerDownLeft className="kd-surf-icon" aria-hidden="true" />
+          Say something else
+        </Button>
+      </div>
+    );
+  }
   return (
     <div ref={boxRef} className="kd-surf-answer" data-wide={said ? "true" : undefined}>
       {said && <p className="kd-surf-answer-said">{said}</p>}
@@ -132,6 +144,7 @@ function Question({ node, index, ctx }: { node: DslNode; index: number; ctx: Ren
   const title = rest ?? full;
   const subtitle = resolvedStrOf(node.props.subtitle, scope);
   const badge = resolvedStrOf(node.props.badge, scope);
+  const recommended = resolvedStrOf(node.props.recommend, scope);
   const id = itemTargetOf(node.id, ctx) ?? "";
   return (
     <li
@@ -145,6 +158,14 @@ function Question({ node, index, ctx }: { node: DslNode; index: number; ctx: Ren
           <span className="kd-surf-question-title">
             <Prose text={title} />
           </span>
+          {recommended && (
+            <span className="kd-surf-question-pick">
+              <Icon name="sparkles" />
+              <span>
+                <b>Claude recommends</b> <Prose text={recommended} />
+              </span>
+            </span>
+          )}
           {subtitle && (
             <span className="kd-surf-row-sub">
               <Prose text={subtitle} />
@@ -153,7 +174,7 @@ function Question({ node, index, ctx }: { node: DslNode; index: number; ctx: Ren
         </div>
         {badge && <Badge tone={resolvedStrOf(node.props.tone, scope)}>{badge}</Badge>}
         {renderChildren(node.children, ctx)}
-        <Answer id={id} title={title} ctx={ctx} />
+        <Answer id={id} title={title} recommended={recommended} ctx={ctx} />
       </div>
     </li>
   );

@@ -1105,7 +1105,7 @@ look.
 - ✓ **TL10.** Draw every state of a surface, and redo the guide's pictures
   ([#1105](https://github.com/snuffish-labs/moonvane/issues/1105)).
 
-- **TL11.** Let Claude recommend an answer to a surface question
+- ✓ **TL11.** Let Claude recommend an answer to a surface question
   ([#1106](https://github.com/snuffish-labs/moonvane/issues/1106)).
 
 - **TL12.** Mark moved, new and removed files in a surface's folder tree

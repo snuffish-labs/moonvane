@@ -205,6 +205,28 @@ describe("links", () => {
   });
 });
 
+describe("a recommended answer", () => {
+  const codesOf = (body: string) =>
+    parseAndValidateSurface(`surface "s" title="S" { ${body} }`).diagnostics.map((d) => d.code);
+  const ask = 'row icon="help-circle" title="Rename?" recommend="Later"';
+
+  it("stands on a question, written out or from data", () => {
+    expect(codesOf(`list { ${ask} }`)).toEqual([]);
+    expect(codesOf('list { row icon=help-circle title="Rename?" recommend=$data.pick }')).toEqual([]);
+  });
+
+  it.each([
+    ["a row outside a list", ask],
+    ["a row that isn't a question", 'list { row title="Rename" recommend="Later" }'],
+    ["a list with other rows in it", `list {\n ${ask}\n row title="Done"\n }`],
+    ["a question that does something", `list { ${ask} on-click=emit("a") }`],
+    ["a loop", `each in=$data.asks { list { ${ask} } }`],
+    ["a mockup", `frame { vstack { list { ${ask} } } }`],
+  ])("is refused on %s, where it would not show", (_, body) => {
+    expect(codesOf(body)).toEqual(["recommend-without-question"]);
+  });
+});
+
 describe("feeds", () => {
   const open = (props: string) => parseAndValidateSurface(`surface "tree" title="Tree" ${props} { text "x" }`);
 
