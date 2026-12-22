@@ -82,6 +82,19 @@
   border-top: var(--rule) solid var(--line-frame);
 }
 
+/* The turn that closes to its row, over the log (motion.ts). */
+.kd-chat[data-leaving] {
+  position: absolute;
+  z-index: var(--z-raised);
+  overflow: hidden;
+  pointer-events: none;
+}
+.kd-chat[data-leaving] > .kd-turn {
+  position: absolute;
+  right: 0;
+  left: 0;
+}
+
 /* A container query can't read a token, so its 540px is written out, as in turn.css. Your words stand on top. */
 @container kd-chat (max-width: 540px) {
   .kd-fold {
