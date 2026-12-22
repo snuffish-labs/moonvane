@@ -21,6 +21,7 @@ const pull = (over: Partial<InboxPull> = {}): InboxPull => ({
   source: "feature/retry-cards",
   target: "main",
   head: "abc",
+  conflicts: false,
   reviewers: [],
   stats: { files: 1, added: 1, removed: 0 },
   checks: { build: "none", policies: { passed: 0, required: 0 }, list: [] },

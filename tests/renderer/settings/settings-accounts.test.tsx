@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 
-import type { DevOpsState } from "@moonvane/azure-devops/protocol";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import type { DevOpsState, Team, TeamChoice } from "@moonvane/azure-devops/protocol";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ClaudeAccountState } from "../../../src/main/settings/claude-token.js";
 import { Accounts } from "../../../src/renderer/settings/Accounts.js";
@@ -40,8 +41,13 @@ function devOps(
   signIn: DevOpsBridge["signIn"] = async () => signedIn,
   claude: ReturnType<typeof makeClaude> = makeClaude(),
 ) {
-  const bridge = { account: vi.fn(async () => now), signIn: vi.fn(signIn), signOut: vi.fn(async () => undefined) };
-  render(<Accounts claude={claude} devOps={bridge} />);
+  const bridge = {
+    account: vi.fn(async () => now),
+    signIn: vi.fn(signIn),
+    signOut: vi.fn(async () => undefined),
+    teams: vi.fn(async () => ({ teams: [], failures: [] })),
+  };
+  render(<Accounts claude={claude} devOps={bridge} team={null} follow={async () => undefined} />);
   return bridge;
 }
 
@@ -174,5 +180,81 @@ describe("Settings › Accounts", () => {
   it("says why a sync couldn't run", async () => {
     devOps({ ...signedIn, sync: { error: "Run az login, then try again." } } as DevOpsState);
     expect(await screen.findByText("Run az login, then try again.")).toBeTruthy();
+  });
+});
+
+/** Accounts in the Settings window, which follows what the user picks. */
+function Window({ first, bridge }: { first: Team | null; bridge: DevOpsBridge }) {
+  const [claude] = useState(() => makeClaude());
+  const [team, setTeam] = useState(first);
+  return <Accounts claude={claude} devOps={bridge} team={team} follow={async (next) => setTeam(next)} />;
+}
+
+describe("Settings › Accounts · Your team", () => {
+  const PAYMENTS: Team = { organization: "shop", projectId: "p1", project: "shop", id: "t1", name: "Payments" };
+  const PLATFORM: Team = { ...PAYMENTS, id: "t2", name: "Platform" };
+  const WEB: Team = { ...PAYMENTS, id: "t3", name: "Web" };
+  const CHOICES: TeamChoice[] = [
+    { ...PAYMENTS, yours: { sprint: "Sprint 51", people: 6 } },
+    { ...PLATFORM, yours: { sprint: null, people: 1 } },
+    { ...WEB, yours: null },
+  ];
+
+  function accounts(first: Team | null, teams: DevOpsBridge["teams"] = async () => ({ teams: CHOICES, failures: [] })) {
+    const bridge = { account: async () => signedIn, signIn: async () => signedIn, signOut: async () => {}, teams };
+    render(<Window first={first} bridge={bridge} />);
+  }
+
+  it("lists your teams with their sprint, follows the one you pick, and lets you change it", async () => {
+    accounts(null);
+    expect(await screen.findByText("You are in it. Sprint 51, 6 people")).toBeTruthy();
+    expect(screen.getByText("You are in it. Works without sprints")).toBeTruthy();
+    const pick = screen.getByRole("button", { name: "Follow shop / Payments" });
+    pick.focus();
+    fireEvent.click(pick);
+    await waitFor(() => expect(screen.queryByRole("button", { name: /^Follow/ })).toBeNull());
+    expect(screen.getByText("shop / Payments")).toBeTruthy();
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Change" }));
+    fireEvent.click(screen.getByRole("button", { name: "Change" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Follow shop / Platform" }));
+    expect(await screen.findByText("shop / Platform")).toBeTruthy();
+  });
+
+  it("shows the teams you aren't in when asked, or at once when you are in none", async () => {
+    accounts(null);
+    fireEvent.click(await screen.findByRole("button", { name: "Show 1 more" }));
+    expect(screen.getByRole("button", { name: "Follow shop / Web" })).toBeTruthy();
+    cleanup();
+    accounts(null, async () => ({ teams: [{ ...WEB, yours: null }], failures: [] }));
+    expect(await screen.findByRole("button", { name: "Follow shop / Web" })).toBeTruthy();
+  });
+
+  it("asks for a team again when the one followed is in an organization the sign-in doesn't reach", async () => {
+    accounts({ ...PAYMENTS, organization: "elsewhere" });
+    expect(await screen.findByRole("button", { name: "Follow shop / Payments" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Change" })).toBeNull();
+  });
+
+  it("says why the teams couldn't be read, and tries again", async () => {
+    let fails = true;
+    accounts(null, async () => {
+      if (fails) throw new Error("Azure DevOps refused the sign-in");
+      return { teams: CHOICES, failures: [] };
+    });
+    expect(await screen.findByText("Azure DevOps refused the sign-in")).toBeTruthy();
+    fails = false;
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByRole("button", { name: "Follow shop / Payments" })).toBeTruthy();
+  });
+
+  it("lists what it could read beside the organization and the team it couldn't", async () => {
+    accounts(null, async () => ({
+      teams: [{ ...PAYMENTS, yours: { error: "503" } }],
+      failures: [{ organization: "infra", error: "The sign-in needs Project and Team (Read)." }],
+    }));
+    expect(await screen.findByText("You are in it. Its sprint couldn't be read: 503")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Follow shop / Payments" })).toBeTruthy();
+    expect(screen.getByText("Couldn't read the teams in infra")).toBeTruthy();
+    expect(screen.getByText("The sign-in needs Project and Team (Read).")).toBeTruthy();
   });
 });

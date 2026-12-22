@@ -39,6 +39,8 @@ export const NEEDS_YOU = "needs-you";
 export const HISTORY = "history";
 /** The sidebar entry for the Azure DevOps pull request inbox, selected like one. */
 export const PULLS = "pulls";
+/** The sidebar entry that shows your Azure DevOps work items. */
+export const DEVOPS = "devops";
 /** The window's home, picked on purpose: shown even while sessions are open, until the user picks something else. */
 export const HOME = "home";
 
@@ -106,13 +108,16 @@ interface WindowProps {
   waiting: number;
   /** How many pull requests want something from you. */
   pulls: number;
+  /** Your open work items in Azure DevOps, counted in the sidebar, and the status bar's words on them. */
+  work: number;
+  workStatus: string;
   /** The status bar's words while Pull requests shows, once the inbox has synced, or while a review session does. */
   pullsStatus: string | null;
   /** The breadcrumb's words while a teammate's pull request is open in Pull requests (board V-PR): "!1482 Title". */
   pullsCrumb: string | null;
   /** Whether the open pull request's review is in zen mode, which hides the sidebar; null while none is open. */
   zen: boolean | null;
-  /** A session's id, NEEDS_YOU, PULLS or HISTORY. */
+  /** A session's id, NEEDS_YOU, PULLS, DEVOPS or HISTORY. */
   selected: string | null;
   onSelect: (id: string) => void;
   /** ⌘J: the next card that waits. */
@@ -208,12 +213,13 @@ function sessionKey(key: string, p: KeyProps): (() => void) | undefined {
 }
 
 /**
- * What a window key does: ⌘K the palette, ⌘0 Needs you, ⇧⌘P Pull requests, ⌘Y History, ⌘J the next card, ⌘N a new
+ * What a window key does: ⌘K the palette, ⌘0 Needs you, ⇧⌘P Pull requests, ⇧⌘D DevOps, ⌘Y History, ⌘J the next card, ⌘N a new
  * session in the sheet, ⇧⌘N home's composer, ⌘1–9 a session.
  */
 function keyAction(key: string, p: KeyProps): (() => void) | undefined {
   if (key === "0") return () => p.onSelect(NEEDS_YOU);
   if (key === "⇧p") return () => p.onSelect(PULLS);
+  if (key === "⇧d") return () => p.onSelect(DEVOPS);
   if (key === "y") return () => p.onSelect(HISTORY);
   if (key === "j") return p.onNext;
   if (key === "n") return p.onNew;
@@ -224,7 +230,7 @@ function keyAction(key: string, p: KeyProps): (() => void) | undefined {
 }
 
 /** The window key each Space key stands for (Space n is ⌘0); a digit is its session's, as ⌘1–9. */
-const LEADER_AS: Record<string, string> = { n: "0", j: "j", p: "⇧p", y: "y", o: "⇧n", s: "n", r: "⇧r" };
+const LEADER_AS: Record<string, string> = { n: "0", j: "j", p: "⇧p", d: "⇧d", y: "y", o: "⇧n", s: "n", r: "⇧r" };
 
 type LeaderProps = KeyProps &
   Pick<WindowProps, "onTheme" | "onSettings" | "onFeedback" | "onShortcuts" | "zen"> & {
@@ -290,9 +296,11 @@ function sessionsIn(rows: readonly WorkspaceEntry[], selected: string | null, re
   return { sessions, all, shown, pull, ordinary: review !== null && !pull };
 }
 
-/** The inbox's or the open review's words, while Pull requests shows or a pull request does in its session. */
-const pullWordsOf = (p: WindowProps, shown: SessionEntry | undefined) =>
-  p.selected === PULLS || shown?.pull || p.pullView ? p.pullsStatus : null;
+/** The status bar's words for what shows from Azure DevOps: your work, the inbox, or the open review. */
+const devOpsWordsOf = (p: WindowProps, shown: SessionEntry | undefined) => {
+  if (p.selected === DEVOPS) return p.workStatus;
+  return p.selected === PULLS || shown?.pull || p.pullView ? p.pullsStatus : null;
+};
 
 /** The session the pane keys act on: the one shown, while its view (not its Review tab or its pull request) is. */
 const paneSessionOf = (review: boolean | null, pullView: boolean | null, selected: string | null) =>
@@ -386,6 +394,7 @@ function lineCommands(p: LeaderProps, mac: boolean, sessionId: string | null): L
     { name: "next", detail: "Go to the next card that waits", keys: modKey(mac, "J"), run: done(p.onNext) },
     { name: "new", detail: "Start a session", keys: modKey(mac, "N"), run: done(p.onNew) },
     { name: "pulls", detail: "Show Pull requests", keys: modKey(mac, "P", true), run: done(() => p.onSelect(PULLS)) },
+    { name: "devops", detail: "Show DevOps", keys: modKey(mac, "D", true), run: done(() => p.onSelect(DEVOPS)) },
     { name: "home", detail: "Show home", keys: modKey(mac, "N", true), run: done(() => p.onSelect(HOME)) },
     ...surfaceCmds,
     { name: "shortcuts", detail: "Show keyboard shortcuts", keys: "?", run: done(p.onShortcuts) },
@@ -578,13 +587,24 @@ function NoSessions({ onDropFolder }: { onDropFolder: (folder: File) => void }) 
 }
 
 /** The views of the window's own, named in the breadcrumb across all projects. */
-const OWN_VIEWS: Record<string, string> = { [NEEDS_YOU]: "Needs you", [PULLS]: "Pull requests", [HISTORY]: "History" };
+const OWN_VIEWS: Record<string, string> = {
+  [NEEDS_YOU]: "Needs you",
+  [PULLS]: "Pull requests",
+  [DEVOPS]: "My work",
+  [HISTORY]: "History",
+};
 
 /** The breadcrumb's name for one of the window's own views: Pull requests says which pull request is open. */
 function ownView(selected: string | null, pull: string | null): string | undefined {
   if (selected === null) return undefined;
   if (selected === PULLS && pull !== null) return pull;
   return OWN_VIEWS[selected];
+}
+
+/** Where the breadcrumb says the shown session or view is. */
+function placeOf(selected: string | null, shown: SessionEntry | undefined): string {
+  if (selected === DEVOPS) return "DevOps";
+  return shown?.pull || selected === PULLS ? "Azure DevOps" : (shown?.path ?? "all projects");
 }
 
 /** The breadcrumb's end: what covers the shown session's view, and the buttons to what else can. */
@@ -647,9 +667,7 @@ function Breadcrumb(props: {
     <nav className="kd-crumb" aria-label="Where you are">
       {shown && <StatusRing state={shown.ring} size={14} />}
       {selected === NEEDS_YOU && <StatusRing state={waiting > 0 ? "waiting" : "done"} size={14} />}
-      <span className="kd-crumb-place">
-        {shown?.pull || selected === PULLS ? "Azure DevOps" : (shown?.path ?? "all projects")}
-      </span>
+      <span className="kd-crumb-place">{placeOf(selected, shown)}</span>
       <span aria-hidden="true">/</span>
       {over ? (
         <button type="button" className="kd-crumb-back" onClick={() => onReview(false)}>
@@ -677,6 +695,28 @@ function NewSessionEntry({ shown, mac, onNew }: { shown: boolean; mac: boolean; 
   );
 }
 
+/** The sidebar's DevOps entry, with how many work items are yours. */
+function DevOpsEntry(props: { selected: string | null; work: number; mac: boolean; onSelect: (id: string) => void }) {
+  const { selected, work, mac, onSelect } = props;
+  return (
+    <button
+      type="button"
+      className="kd-sidebar-entry"
+      aria-current={selected === DEVOPS || undefined}
+      onClick={() => onSelect(DEVOPS)}
+    >
+      {/* A board and its columns, in the same 14px box as Needs you's ring. */}
+      <svg width={14} height={14} viewBox="0 0 14 14" aria-hidden="true" className="kd-sidebar-plus">
+        <rect x="1.5" y="1.5" width="11" height="11" rx="1.5" fill="none" />
+        <path d="M4.5 4v4M7 4v2.500M9.500 4v5.500" fill="none" />
+      </svg>
+      <span className="kd-sidebar-entry-name">DevOps</span>
+      {work > 0 && <span className="kd-sidebar-count">{work}</span>}
+      <Kbd keys={modKey(mac, "D", true)} />
+    </button>
+  );
+}
+
 /**
  * MoonVane's window (plan step 2b, layout concept Queue; board App flows queue and session): the title bar with
  * the breadcrumb, the ⌘K search, the waiting pill and the light or dark switch; the 240px sidebar of sessions with
@@ -688,6 +728,7 @@ export function Window(props: WindowProps) {
     rows,
     waiting,
     pulls,
+    work,
     selected,
     onSelect,
     onNext,
@@ -894,6 +935,7 @@ export function Window(props: WindowProps) {
           {pulls > 0 && <span className="kd-sidebar-count">{pulls}</span>}
           <Kbd keys={modKey(mac, "P", true)} />
         </button>
+        <DevOpsEntry selected={selected} work={work} mac={mac} onSelect={onSelect} />
         <h2 className="kd-sidebar-caps">Workspaces</h2>
         <div className="kd-sidebar-list">
           {rows.length === 0 && <NoSessions onDropFolder={props.onDropFolder} />}
@@ -956,7 +998,7 @@ export function Window(props: WindowProps) {
           <StatusWords
             shown={shown}
             count={all.length}
-            pulls={pullWordsOf(props, shown)}
+            pulls={devOpsWordsOf(props, shown)}
             notice={notice}
             sessionMenu={props.sessionMenu}
             hint={<PaneHint vim={vim} rows={rows} shown={paneSession} />}

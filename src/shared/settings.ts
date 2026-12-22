@@ -1,6 +1,7 @@
 // MoonVane's own settings (plan M2, Settings): one settings.json in its profile. Claude Code's settings stay in Claude
 // Code's files; this holds only what MoonVane itself decides. No Electron import, so tests read and write real files.
 
+import type { Team } from "@moonvane/azure-devops/protocol";
 import { isObject, readJsonFile, writeJsonAtomic } from "@moonvane/core/json-file";
 import { SWITCHES, type Switch } from "./switches.js";
 
@@ -124,6 +125,8 @@ export type Settings = {
    * repository, by "organization/repository id", so pull request file paths open in Antigravity.
    */
   repoCheckouts: Record<string, string>;
+  /** The Azure DevOps team whose sprint you follow (plan DO3); null until you pick one in Settings › Accounts. */
+  team: Team | null;
   /** Claude Code sessions archived in History (plan M2 H2): it hides them until restored; their transcripts stay. */
   archivedSessions: string[];
   /** Settings › Vim's Hint letters. */
@@ -174,6 +177,7 @@ export const DEFAULT_SETTINGS: Settings = {
   trustedFolders: {},
   neverRead: {},
   repoCheckouts: {},
+  team: null,
   systemJump: true,
   notifications: true,
   dockBadge: true,
@@ -220,6 +224,7 @@ export async function readSettings(file: string): Promise<Settings> {
     trustedFolders = {},
     neverRead = {},
     repoCheckouts = {},
+    team = null,
     usageWarning = DEFAULT_SETTINGS.usageWarning,
     undoWindow = DEFAULT_SETTINGS.undoWindow,
     phaseEnd = DEFAULT_SETTINGS.phaseEnd,
@@ -254,6 +259,7 @@ export async function readSettings(file: string): Promise<Settings> {
     trustedFolders: trustedFoldersOf(trustedFolders, file),
     neverRead: neverReadOf(neverRead, file),
     repoCheckouts: repoCheckoutsOf(repoCheckouts, file),
+    team: team === null ? null : teamOf(team),
     usageWarning: usageWarningOf(usageWarning),
     undoWindow: undoWindowOf(undoWindow),
     phaseEnd: phaseEndOf(phaseEnd),
@@ -292,6 +298,7 @@ export function changeOf(key: unknown, value: unknown, now: Settings): Partial<S
   }
   const numbered = numberOf(key, value);
   if (numbered) return numbered;
+  if (key === "team") return { team: teamOf(value) };
   if (key === "phaseEnd") return { phaseEnd: phaseEndOf(value) };
   const removed = removalOf(key, value, now);
   if (removed) return removed;
@@ -408,6 +415,20 @@ function neverReadOf(value: unknown, file: string): Record<string, string> {
     Object.values(value).every((v) => typeof v === "string");
   if (!ok) throw new Error(`${file}: "neverRead" is not a map of repository to its name`);
   return value as Record<string, string>;
+}
+
+function teamOf(value: unknown): Team {
+  const { organization, projectId, project, id, name } = isObject(value) ? value : {};
+  if (
+    typeof organization !== "string" ||
+    typeof projectId !== "string" ||
+    typeof project !== "string" ||
+    typeof id !== "string" ||
+    typeof name !== "string"
+  ) {
+    throw new Error("A team must have its organization, project, id and name");
+  }
+  return { organization, projectId, project, id, name };
 }
 
 function repoCheckoutsOf(value: unknown, file: string): Record<string, string> {

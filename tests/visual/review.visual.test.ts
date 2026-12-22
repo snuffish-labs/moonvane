@@ -93,6 +93,7 @@ const pull: InboxPull = {
   source: "feature/message",
   target: "main",
   head: "abc123",
+  conflicts: false,
   reviewers: [{ id: "me", name: "You", vote: 0, required: false }],
   stats: { files: 2, added: 2, removed: 2 },
   tags: [],

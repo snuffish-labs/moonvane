@@ -195,6 +195,16 @@ describe("a sync", () => {
   });
 });
 
+it("says who declined to review, and whether it conflicts unless Azure DevOps hasn't checked or couldn't", () => {
+  const reviewer = (extra: object) =>
+    pullOf("shop", pr(7, "x", { reviewers: [{ id: "u", displayName: "U", ...extra }] }));
+  expect(reviewer({ hasDeclined: true }).reviewers[0]?.declined).toBe(true);
+  expect(reviewer({}).reviewers[0]).not.toHaveProperty("declined");
+  const conflicts = (mergeStatus?: string) => pullOf("shop", pr(7, "x", { mergeStatus })).conflicts;
+  expect([conflicts("conflicts"), conflicts("succeeded")]).toEqual([true, false]);
+  expect(["queued", "notSet", "rejectedByPolicy", "failure", undefined].map(conflicts)).toEqual(Array(5).fill(null));
+});
+
 it("reads a pull request from Azure DevOps' answer, with its page's address", () => {
   expect(pullOf("shop", pr(7, "2026-12-16T09:00:00Z", { isDraft: true }))).toEqual({
     organization: "shop",
@@ -209,6 +219,7 @@ it("reads a pull request from Azure DevOps' answer, with its page's address", ()
     draft: true,
     source: "feature/pay",
     target: "main",
+    conflicts: null,
     head: SHA,
     reviewers: [{ id: "me", name: "Sam", vote: -5, required: true }],
     tags: [],
@@ -262,7 +273,8 @@ describe("a pull request's checks", () => {
     status,
     configuration: { isBlocking: true, isEnabled: true, type: BUILD, ...extra },
   });
-  const reviewers = (status: string) => ({ status, configuration: { isBlocking: true, type: { id: "r" } } });
+  const VOTES = "fa4e907d-c16b-4a4c-9dfa-4906e5d171dd";
+  const reviewers = (status: string) => ({ status, configuration: { isBlocking: true, type: { id: VOTES } } });
 
   it("counts the blocking policies that pass of those that apply", () => {
     expect(checksOf([build("approved"), reviewers("rejected"), reviewers("notApplicable")])).toMatchObject({
@@ -281,14 +293,20 @@ describe("a pull request's checks", () => {
     const named = (status: string, configuration: Record<string, unknown>) => ({ status, configuration });
     const checks = checksOf([
       build("queued", { id: 7, settings: { displayName: "CI" } }),
-      named("rejected", { isBlocking: true, type: { id: "r", displayName: "Minimum number of reviewers" } }),
+      named("rejected", { isBlocking: true, type: { id: VOTES, displayName: "Minimum number of reviewers" } }),
       named("approved", { isBlocking: false, type: { id: "w", displayName: "Work item linking" } }),
       named("notApplicable", { isBlocking: true, type: { id: "c", displayName: "Comment requirements" } }),
     ]);
     expect("list" in checks && checks.list).toEqual([
-      { id: "7", name: "CI", state: "running", blocking: true },
-      { id: "Minimum number of reviewers", name: "Minimum number of reviewers", state: "failed", blocking: true },
-      { id: "Work item linking", name: "Work item linking", state: "passed", blocking: false },
+      { id: "7", name: "CI", about: "build", state: "running", blocking: true },
+      {
+        id: "Minimum number of reviewers",
+        name: "Minimum number of reviewers",
+        about: "votes",
+        state: "failed",
+        blocking: true,
+      },
+      { id: "Work item linking", name: "Work item linking", about: "other", state: "passed", blocking: false },
     ]);
   });
 });

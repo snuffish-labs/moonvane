@@ -1,10 +1,11 @@
 // The palette's items (plan M2 P1): what ⌘K can jump to or run, and the search over them.
 
-import type { Inbox, InboxGroup } from "@moonvane/azure-devops/protocol";
+import type { Inbox } from "@moonvane/azure-devops/protocol";
 import { summaryOf, type Waiting } from "../../shared/cards.js";
 import type { PastDecision } from "../../shared/ipc.js";
 import { fuzzyScore } from "../fuzzy.js";
 import { modKey } from "../keys.js";
+import { byNext } from "../pulls/next.js";
 import { dispatchSurfaceCommand } from "../session/surface-commands.js";
 import { SECTIONS } from "../settings/sections.js";
 import { OPEN_MESSAGES } from "../window/messages.js";
@@ -41,9 +42,6 @@ export interface PaletteItem {
   keys?: string;
   run: () => void;
 }
-
-/** The inbox's groups in the order Pull requests lists them. */
-const INBOX_ORDER: InboxGroup[] = ["waiting", "updated", "reviewed", "yours"];
 
 /** Typed first, it keeps the search to pull requests, as Azure DevOps writes their ids (`!1482`). */
 export const PULLS_PREFIX = "!";
@@ -232,7 +230,7 @@ export function paletteItems(c: PaletteContext): PaletteItem[] {
   }));
   // The inbox's own order, so All's first five are the ones that want something from you.
   const synced = c.inbox.state === "synced" ? c.inbox.pulls : [];
-  const pulls = INBOX_ORDER.flatMap((g) => synced.filter((p) => p.group === g)).map((p) => {
+  const pulls = byNext(synced, Date.now()).map(({ pull: p }) => {
     const key = `${p.organization}/${p.id}`;
     return {
       id: `pull-${key}`,

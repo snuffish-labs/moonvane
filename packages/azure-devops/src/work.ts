@@ -38,13 +38,13 @@ const CATEGORIES: Record<string, StateCategory | "finished"> = {
 /** Each type's states with what they mean, by `<type>/<state>`. */
 export type States = Map<string, StateCategory | "finished">;
 
-const listOf = (answer: unknown): Json[] => {
+export const listOf = (answer: unknown): Json[] => {
   if (!isObject(answer) || !Array.isArray(answer.value)) throw new Error("Azure DevOps sent no list of work items");
   // Azure DevOps sends null for an item you may not see.
   return answer.value.filter(isObject);
 };
 
-function textOf(fields: Json, name: string): string {
+export function textOf(fields: Json, name: string): string {
   const value = fields[name];
   if (typeof value !== "string") throw new Error(`Azure DevOps sent a work item without ${name}`);
   return value;
@@ -64,7 +64,7 @@ async function statesOf(base: string, project: string, auth: string, get: typeof
 }
 
 /** Looks up what a state means in a project, reading its states again, once, for one it lacks: a team may add some. */
-function categories(
+export function categories(
   organization: string,
   base: string,
   auth: string,

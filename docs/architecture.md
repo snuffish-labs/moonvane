@@ -479,6 +479,10 @@ A token is asked about only at `dev.azure.com/<organization>`, since a token for
 A token kept without an organization is for all of them, and Settings says that those stop on 2027-01-27.
 The Settings window sends a token once and never gets one back.
 
+**Your team.** Settings › Accounts lists the teams of each organization the sign-in reaches (`sprint.ts`), read from
+main when the list opens, and keeps the one you follow as `team` in `settings.json`. It stays there at sign-out; a sign-in
+that doesn't reach its organization asks for a team again.
+
 **Sync.** The class forks the sync process once a sign-in is kept and stops it at sign-out and quit. A sign-in as
 another account stops it too, and drops the inbox, before the new sign-in is kept: a sync answer on its way belonged
 to the account before, and each operation reads the sign-in before it finds its pull request in the inbox, so it never
@@ -501,9 +505,15 @@ with the time it was read, and without network goes on showing it. The copy name
 so does signing in as someone else. A sign-in that has run out keeps it. When Azure DevOps sends `Retry-After`
 (`retry-after.ts`), no read starts on a timer before that time, for pull requests or work items.
 
+**One work item.** Opening an item reads it straight from main (`item.ts`), as a pull request's threads are: its text,
+discussion, tasks, pull requests and attachments, of which all but the text fail alone. Main keeps each opened item until
+sign-out, so it shows at once the next time and is then read again. A picture in its text goes through main too, by its
+attachment's id only, so the token never goes to an address someone wrote.
+
 **Inbox.** The class groups each sync into waiting on you, updated, reviewed and yours (the package's `inbox.ts`).
 Azure DevOps keeps no time for a vote, so it remembers your vote and the source head in `pull-reviews.json`: a later
-head while your vote stands is "updated". A failed sync after a good one keeps the last pull requests and adds the
+head while your vote stands is "updated". The window orders them by what to do next and says why
+(`src/renderer/pulls/next.ts`). A failed sync after a good one keeps the last pull requests and adds the
 error, and a sync that ends after a sign-out is dropped.
 
 **Diffs, threads and pushes.** For a pull request in the inbox, the class reads the changes from Azure DevOps, fetches
@@ -511,6 +521,14 @@ each blob it lacks into a git repository in the profile (`pull-blobs`), checked 
 diffs the trees the same way a session's review is diffed. Teammates' threads and each push (iteration) come the same
 way; the push your vote was on comes from `pull-reviews.json`. The class refuses a pull request the inbox doesn't hold,
 and every operation without a sign-in. Draft comments stay in the page's `localStorage` until Post.
+
+**Files viewed.** A file you mark viewed is kept in `pull-viewed.json` with its blob id (the package's `viewed.ts`), so a
+file that changed since counts as not viewed. The window reads the marks when it opens a review and sends each change
+(`viewed`, `markViewed`). The inbox carries how many of a pull request's files to read you have viewed (`viewed` on
+`InboxPull`), counted against its last whole diff; generated files count in neither. For a pull request you have started
+on, the class reads that diff after a sync once per head, so the count is right after a restart or a push. A pull request
+that left the inbox is forgotten, unless its organization couldn't be fully read; so are those another account's sign-in doesn't list. A broken file is set aside as
+`pull-viewed.json.corrupt` and the log says so.
 
 **Avatars.** The inbox and the threads name each person's picture by organization and descriptor, taken from the link
 Azure DevOps sends; the address itself is dropped, so the sign-in only goes to `dev.azure.com`. The window asks for a

@@ -1055,6 +1055,7 @@ function DisclosureNode({ node, ctx }: { node: DslNode; ctx: RenderCtx }) {
     <div className="kd-surf-disclosure-wrap" {...nodeAttrs(node, ctx)}>
       <details className="kd-surf-disclosure" open={defaultOpen || undefined}>
         <summary className="kd-surf-disclosure-summary">
+          {!ctx.mockup && <Icon name="chevron-right" />}
           <span>{title}</span>
         </summary>
         <div className="kd-surf-disclosure-body">{renderChildren(node.children, ctx)}</div>
@@ -1190,11 +1191,7 @@ const NODE_RENDERERS: Record<string, NodeComponent> = {
   grid: ({ node, ctx }) => {
     const cols = Math.max(1, Math.min(6, numOf(node.props.cols) ?? 2));
     return (
-      <div
-        className="kd-surf-grid"
-        style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}
-        {...nodeAttrs(node, ctx)}
-      >
+      <div className="kd-surf-grid" style={{ "--cols": cols } as CSSProperties} {...nodeAttrs(node, ctx)}>
         {renderChildren(node.children, ctx)}
       </div>
     );
@@ -1202,12 +1199,10 @@ const NODE_RENDERERS: Record<string, NodeComponent> = {
   split: ({ node, ctx }) => {
     const pct = Math.max(15, Math.min(85, Math.round((numOf(node.props.ratio) ?? 0.5) * 100)));
     return (
-      <div
-        className="kd-surf-split"
-        style={{ gridTemplateColumns: `${pct}% minmax(0, 1fr)` }}
-        {...nodeAttrs(node, ctx)}
-      >
-        {renderChildren(node.children, ctx)}
+      <div className="kd-surf-split-room">
+        <div className="kd-surf-split" style={{ "--split": `${pct}%` } as CSSProperties} {...nodeAttrs(node, ctx)}>
+          {renderChildren(node.children, ctx)}
+        </div>
       </div>
     );
   },

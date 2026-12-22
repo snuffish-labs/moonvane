@@ -67,6 +67,7 @@ const pull: InboxPull = {
   source: "feature/cards",
   target: "main",
   head: "abc",
+  conflicts: false,
   reviewers: [{ id: "me", name: "Sam K", vote: 0, required: true }],
   stats: { files: 2, added: 2, removed: 2 },
   checks: { build: "passed", policies: { passed: 1, required: 1 }, list: [] },
@@ -222,6 +223,7 @@ describe("Overview's right column", () => {
     const policy = (name: string, state: "passed" | "failed" | "running") => ({
       id: name,
       name,
+      about: "other" as const,
       state,
       blocking: true,
     });

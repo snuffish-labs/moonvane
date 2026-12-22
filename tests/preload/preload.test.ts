@@ -394,6 +394,7 @@ describe("preload pullKey unpacking", () => {
       ["pulls:read-again", () => env.bridge.pulls.readAgain(fullPull as never)],
       ["pulls:own", () => env.bridge.pulls.own(fullPull as never)],
       ["pulls:threads", () => env.bridge.pulls.threads(fullPull as never)],
+      ["pulls:viewed", () => env.bridge.pulls.viewed(fullPull as never)],
       ["pulls:iterations", () => env.bridge.pulls.iterations(fullPull as never)],
     ];
     for (const [channel, call] of keyOnly) {
@@ -401,6 +402,12 @@ describe("preload pullKey unpacking", () => {
       expect(env.invokeCalls.at(-1)).toEqual({ channel, args: [key] });
     }
 
+    void env.bridge.items.known({ organization: "shop", id: 1 });
+    expect(env.invokeCalls.at(-1)).toEqual({ channel: "item:known", args: [{ organization: "shop", id: 1 }] });
+    void env.bridge.items.read({ organization: "shop", id: 1 });
+    expect(env.invokeCalls.at(-1)).toEqual({ channel: "item:read", args: [{ organization: "shop", id: 1 }] });
+    void env.bridge.items.picture("shop", "a");
+    expect(env.invokeCalls.at(-1)).toEqual({ channel: "item:picture", args: [{ organization: "shop", src: "a" }] });
     void env.bridge.pulls.avatar("org/aad.QW5h");
     expect(env.invokeCalls.at(-1)).toEqual({ channel: "pulls:avatar", args: ["org/aad.QW5h"] });
 
@@ -410,6 +417,12 @@ describe("preload pullKey unpacking", () => {
 
     void env.bridge.pulls.askReReview(fullPull as never, "ready");
     expect(env.invokeCalls.at(-1)).toEqual({ channel: "pulls:re-review", args: [{ ...key, text: "ready" }] });
+
+    void env.bridge.pulls.markViewed(fullPull as never, { path: "a.ts", blob: null, added: 3 } as never, true);
+    expect(env.invokeCalls.at(-1)).toEqual({
+      channel: "pulls:mark-viewed",
+      args: [{ ...key, path: "a.ts", blob: null, on: true }],
+    });
 
     const reply = { threadId: 7, body: "Done", resolve: true };
     void env.bridge.pulls.reply(fullPull as never, reply as never);
