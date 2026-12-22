@@ -72,9 +72,9 @@ const isTreeKey = (e: KeyboardEvent) =>
 const isRailKey = (e: KeyboardEvent) =>
   (e.metaKey || e.ctrlKey) && (e.key === "\\" || (e.code === "Backslash" && !e.altKey && !e.shiftKey));
 
-/** Why Files has no such file, for a link to one. */
-const notShown = (state: string, range: PushRange | null) => {
-  if (state !== "ready") return "the changes haven't been read";
+/** Why Files has no such file, for a link to one. `stale` while it still shows other pushes than those asked for. */
+const notShown = (state: string, stale: boolean, range: PushRange | null) => {
+  if (state !== "ready" || stale) return "the changes haven't been read";
   return range ? "the pushes shown in Files don't change it" : "this pull request doesn't change it";
 };
 
@@ -323,16 +323,16 @@ function ReplyBox({ thread, replies }: { thread: number; replies: Replies }) {
 
 /**
  * Reads `load` again whenever `key` changes, dropping an answer that comes after a newer ask. What it read last stays
- * shown while it reads again, so a refresh doesn't blank the view.
+ * shown while it reads again, so a refresh doesn't blank the view; `key` in what it returns says which ask it answers.
  */
-function useLoad<T>(load: () => Promise<T>, key: string): Loading<T> {
-  const [loaded, setLoaded] = useState<Loading<T>>({ state: "loading" });
+function useLoad<T>(load: () => Promise<T>, key: string): Loading<T> & { key: string } {
+  const [loaded, setLoaded] = useState<Loading<T> & { key: string }>({ state: "loading", key });
   // biome-ignore lint/correctness/useExhaustiveDependencies: `key` names everything `load` reads.
   useEffect(() => {
     let current = true;
     load().then(
-      (value) => current && setLoaded({ state: "ready", value }),
-      (err: unknown) => current && setLoaded({ state: "error", message: errorText(err) }),
+      (value) => current && setLoaded({ state: "ready", value, key }),
+      (err: unknown) => current && setLoaded({ state: "error", message: errorText(err), key }),
     );
     return () => {
       current = false;
@@ -496,10 +496,10 @@ export function PullReview({
     if (to === "overview") setRange(null);
     setTab(to);
   };
-  const loaded = useLoad(
-    () => diff({ organization, repositoryId, id }, ...rangeArgs(range)),
-    `${key}@${head} ${rangeKey(range)}`,
-  );
+  const diffKey = `${key}@${head} ${rangeKey(range)}`;
+  const loaded = useLoad(() => diff({ organization, repositoryId, id }, ...rangeArgs(range)), diffKey);
+  // Until the diff asked for is read, Files shows the one before, which may be of other pushes.
+  const stale = loaded.key !== diffKey;
   const pushes = useLoad(() => iterations({ organization, repositoryId, id }), `${key}@${head}`);
   // Teammates write between pushes too, so the threads are read again on every sync.
   const talk = useLoad(() => threads({ organization, repositoryId, id }), `${key}@${head} ${syncedAt}`);
@@ -522,7 +522,7 @@ export function PullReview({
   });
   const motions = useMotions({
     diffs: () => root.current?.querySelector(".kd-review-diffs") ?? null,
-    diff: `${key}@${head} ${rangeKey(range)}`,
+    diff: diffKey,
     onFiles: tab === "files",
     lens,
     wrap,
@@ -608,9 +608,9 @@ export function PullReview({
     },
     onDiscard: (d) => setDrafts(drafts.filter((x) => x !== d)),
   });
-  const changed = useChanged(readyOr(loaded, null), range === null);
+  const changed = useChanged(readyOr(loaded, null), loaded.key === `${key}@${head} ${rangeKey(null)}`);
   const fromChat = useAskedComments(claude).filter((c) => changed?.has(c.path));
-  const onGo = changedOnly(files, notShown(loaded.state, range), goTo.to);
+  const onGo = changedOnly(files, notShown(loaded.state, stale, range), goTo.to);
   const askLines = useAskLines({
     claude,
     stopped,

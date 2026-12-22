@@ -721,6 +721,44 @@ describe("Ask Claude in a review session", () => {
     expect(screen.queryByRole("region", { name: /^Claude's suggestion/ })).toBeNull();
   });
 
+  it("keeps a suggestion on every change after comparing pushes, while the whole diff is read again and when it fails", async () => {
+    const { claude, starts, say, ends } = running();
+    const caller = { ...changed, path: "src/caller.ts", blob: "b2" };
+    let fail = (_: Error) => {};
+    let whole = 0;
+    const diff = async (_: unknown, range?: object) => {
+      if (range) return [changed];
+      if (++whole === 1) return [changed, caller];
+      return new Promise<FileDiff[]>((_done, no) => (fail = no));
+    };
+    const push = (n: number) => ({
+      ...{ id: n, author: "Anna L.", created: "2026-12-16T11:00:00Z", head: `c${n}` },
+      ...{ commits: [], files: 1, paths: [], reviewed: false },
+    });
+    await open({ claude, diff, iterations: async () => [push(1), push(2)] });
+    fireEvent.click(await screen.findByRole("tab", { name: "Iterations · 2" }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Open in Files/ }));
+    await waitFor(() => expect(screen.queryByRole("article", { name: "src/caller.ts" })).toBeNull());
+    await screen.findByRole("article", { name: "package.json" });
+    fireEvent.click(screen.getByRole("tab", { name: /^Overview/ }));
+    fireEvent.click(screen.getByRole("tab", { name: /^Files/ }));
+    ask("Worth a comment?");
+    starts();
+    say(...suggests("s1", { path: "src/caller.ts", line: 2, text: "Handle null here?" }, made));
+    ends();
+    expect(whole).toBe(2);
+    expect(screen.getByRole("region", { name: /^Claude's other suggestions/ }).textContent).toContain(
+      "Handle null here?",
+    );
+    expect(chat().queryByText(/a file this pull request doesn't change/)).toBeNull();
+    await act(async () => fail(new Error("timed out")));
+    expect(screen.getByText(/Couldn't read the changes: timed out/)).toBeTruthy();
+    expect(chat().queryByText(/a file this pull request doesn't change/)).toBeNull();
+    expect(screen.getByRole("region", { name: "Claude's other suggestions" }).textContent).toContain(
+      "Handle null here?",
+    );
+  });
+
   it("doesn't bring back a suggestion the first read made too, once handled, after a push", async () => {
     const comment = { path: "package.json", line: 2, text: "Is this name free?" };
     const read = { summary: "", order: [], comments: [comment], chapters: null, signals: null, walk: null };
