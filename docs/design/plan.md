@@ -1052,7 +1052,7 @@ Asked for by Snuffish on 2026-12-22 ([decision 0056](../decisions/0056-src-by-pr
 - ✓ **SL1.** The loose `src/` files moved into `main/`, `shared/` and `preload/`
   ([#1083](https://github.com/snuffish-labs/moonvane/issues/1083)).
 
-- **SL2.** `tests/` mirrors that layout ([#1084](https://github.com/snuffish-labs/moonvane/issues/1084)).
+- ✓ **SL2.** `tests/` mirrors that layout ([#1084](https://github.com/snuffish-labs/moonvane/issues/1084)).
 
 - **SL3.** The renderer's constants split out of `key-map.ts` and `feedback.ts`, and a test for what the renderer may
   import ([#1085](https://github.com/snuffish-labs/moonvane/issues/1085)).

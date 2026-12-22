@@ -6,7 +6,7 @@
  * `nativeTheme.themeSource` drives `color-scheme: light dark` too, so the manual override in Settings
  * (plan step 7) needs nothing here. `data-theme="mocha"` or `"latte"` pins a subtree to one mode.
  *
- * Rules use these roles only. Catppuccin hex lives here and nowhere else. tests/contrast.test.ts
+ * Rules use these roles only. Catppuccin hex lives here and nowhere else. tests/ui/contrast.test.ts
  * reads this file and fails when a pair drops below AA, so re-run it after any change, above all to Latte.
  */
 

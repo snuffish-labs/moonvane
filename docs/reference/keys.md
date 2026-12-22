@@ -6,7 +6,7 @@ Every key MoonVane's window answers to, from `shortcutGroups` in `src/renderer/k
 Keys are written for the Mac; on Linux, Ctrl stands in for ⌘, and ⌥⌘J is Ctrl+Alt+J. `:` and `?` work however your
 layout types them, Option included (Swerty on a Mac types its punctuation with ⌥).
 
-`tests/keys-reference.test.ts` fails when this page and `shortcutGroups` disagree.
+`tests/docs/keys-reference.test.ts` fails when this page and `shortcutGroups` disagree.
 
 **Modes.** The status bar's left end names the mode the keys are in:
 

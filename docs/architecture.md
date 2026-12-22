@@ -607,7 +607,7 @@ general one waits for a second caller.
 ## Tests
 
 `npm test` runs Vitest. MoonVane's integration tests start `@moonvane/core`'s real `SessionHub` and talk to it through
-the same port a host uses; `tests/needs-you.test.ts` answers a real `AskUserQuestion` card that way. Only what
+the same port a host uses; `tests/main/needs-you/needs-you.test.ts` answers a real `AskUserQuestion` card that way. Only what
 crosses a process or the network is faked. CI also launches the built app under Xvfb (`npm run test:smoke`), runs
 axe-core and screenshots over the component gallery (`npm run test:visual`), and holds startup, memory and bundle
 size to their budgets. The full list is in [Development › What CI checks](development.md#what-ci-checks).
