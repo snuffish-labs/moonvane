@@ -326,6 +326,21 @@ describe("SurfaceRenderer", () => {
     expect(looks("Failed")).toEqual(["danger", true]);
   });
 
+  it("says why a table has no rows when its data is an error", () => {
+    const dsl = 'surface "t" title="T" { table id="pulls" from=$data.pulls cols=["Title"] empty="No pull requests" }';
+    const { container, rerender } = render(
+      <SurfaceRenderer dsl={dsl} data={{ pulls: { error: "GitHub answered 403. Sign in again." } }} />,
+    );
+    const alert = screen.getByRole("alert");
+    expect(alert.textContent).toBe("Couldn't read these rows. GitHub answered 403. Sign in again.");
+    expect(container.querySelector('[data-node-id="pulls"]')).toBe(alert);
+    for (const pulls of [[], { error: " " }, { total: 0 }]) {
+      rerender(<SurfaceRenderer dsl={dsl} data={{ pulls }} />);
+      expect(screen.queryByRole("alert")).toBeNull();
+      expect(screen.getByText("No pull requests")).toBeTruthy();
+    }
+  });
+
   it("keeps a row's own control out of what the row does", () => {
     const onAction = vi.fn();
     const row = 'row title="Deploy" on-click=emit("open") { button label="Stop" on-click=emit("stop") }';
