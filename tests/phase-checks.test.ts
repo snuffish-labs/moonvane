@@ -45,7 +45,9 @@ describe("the last test run", () => {
   });
 
   it("says a failed run failed", () => {
-    expect(lastTestRun([call("a", "pytest -q"), result("a", "2 failed, 9 passed", true)].join("\n"))).toMatchObject({
+    expect(
+      lastTestRun([call("a", "pytest -q"), result("a", "2 failed, 9 passed in 0.31s", true)].join("\n")),
+    ).toMatchObject({
       passed: false,
       count: 9,
     });

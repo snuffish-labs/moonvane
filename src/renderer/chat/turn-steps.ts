@@ -8,6 +8,7 @@ import {
   isSurfaceOpenToolName,
   isSurfacePatchToolName,
 } from "../session/surface-store.js";
+import { allLines, type Lines, type Outcome } from "./outcome.js";
 import { AGENT_TOOLS, shortName, type ToolCall, type ToolStatus, toolDetail, toolInput } from "./turn.js";
 
 /** One thing Claude did, in the order it happened. */
@@ -87,6 +88,9 @@ export interface Row {
   status: ToolStatus;
   /** The file it opens. */
   path: string | null;
+  /** What it came to: `212 passed`, `exit code 1`; "" where only its status is known. */
+  word: string;
+  lines: Lines | null;
   /** How many of its calls went well, and how many failed; a file can be edited several times. */
   done: number;
   failed: number;
@@ -97,6 +101,8 @@ export interface Group {
   head: string;
   /** Beside the head: what else the group holds. */
   aside: string;
+  /** Beside the head of Changed: all its lines, where every file's are known. */
+  lines: Lines | null;
   rows: Row[];
   /** How many rows are left out. */
   more: number;
@@ -172,7 +178,7 @@ function rowKey(call: ToolCall): string {
 }
 
 /** One row a file, surface or call, in the order they first came up; its status is its newest call's. */
-function rowsOf(calls: readonly ToolCall[], status: (call: ToolCall) => ToolStatus): Row[] {
+function rowsOf(calls: readonly ToolCall[], outcome: (call: ToolCall) => Outcome): Row[] {
   const nameOf = fileNames(calls.flatMap((c) => inputPath(c) ?? []));
   const byKey = new Map<string, [ToolCall, ...ToolCall[]]>();
   for (const call of calls) {
@@ -183,14 +189,17 @@ function rowsOf(calls: readonly ToolCall[], status: (call: ToolCall) => ToolStat
   return [...byKey].map(([key, own]) => {
     const [first] = own;
     const path = inputPath(first);
-    const went = own.map(status);
+    const went = own.map(outcome);
+    const newest = went.at(-1);
     return {
       key,
       label: path ? nameOf(path) : callLabel(own),
-      status: went.includes("running") ? "running" : (went.at(-1) ?? "idle"),
+      status: went.some((o) => o.status === "running") ? "running" : (newest?.status ?? "idle"),
       path,
-      done: went.filter((s) => s === "done").length,
-      failed: went.filter((s) => s === "error").length,
+      word: newest?.word ?? "",
+      lines: allLines(went.filter((o) => o.status === "done").map((o) => o.lines)),
+      done: went.filter((o) => o.status === "done").length,
+      failed: went.filter((o) => o.status === "error").length,
     };
   });
 }
@@ -208,14 +217,14 @@ function atMostSix(rows: Row[]): { rows: Row[]; more: number } {
 const wentWell = (rows: readonly Row[]) => rows.filter((r) => r.done > 0).length;
 const areRunning = (rows: readonly Row[]) => rows.filter((r) => r.status === "running").length;
 
-function changed(calls: readonly ToolCall[], status: (call: ToolCall) => ToolStatus): Group {
+function changed(calls: readonly ToolCall[], outcome: (call: ToolCall) => Outcome): Group {
   const files = rowsOf(
     calls.filter((c) => !isSurface(c.name)),
-    status,
+    outcome,
   );
   const surfaces = rowsOf(
     calls.filter((c) => isSurface(c.name)),
-    status,
+    outcome,
   );
   // An edit that failed, or still runs, hasn't changed its file.
   const what = (of: (rows: readonly Row[]) => number) =>
@@ -223,29 +232,30 @@ function changed(calls: readonly ToolCall[], status: (call: ToolCall) => ToolSta
   let head = "Changed nothing";
   if (what(wentWell)) head = `Changed ${what(wentWell)}`;
   else if (what(areRunning)) head = `Changing ${what(areRunning)}`;
-  return { kind: "changed", head, aside: "", names: "", ...atMostSix(rowsOf(calls, status)) };
+  const lines = allLines(files.filter((r) => r.done > 0).map((r) => r.lines));
+  return { kind: "changed", head, aside: "", lines, names: "", ...atMostSix(rowsOf(calls, outcome)) };
 }
 
-function ran(calls: readonly ToolCall[], status: (call: ToolCall) => ToolStatus): Group {
+function ran(calls: readonly ToolCall[], outcome: (call: ToolCall) => Outcome): Group {
   const noun = calls.every((c) => c.name === "Bash") ? "command" : "tool";
-  const running = calls.filter((c) => status(c) === "running").length;
+  const running = calls.filter((c) => outcome(c).status === "running").length;
   const ended = calls.length - running;
   let head = `Ran ${count(ended, noun)}`;
   if (running) head = ended ? `Ran ${ended}, running ${running}` : `Running ${count(running, noun)}`;
-  return { kind: "ran", head, aside: "", names: "", ...atMostSix(rowsOf(calls, status)) };
+  return { kind: "ran", head, aside: "", lines: null, names: "", ...atMostSix(rowsOf(calls, outcome)) };
 }
 
-function asked(calls: readonly ToolCall[], status: (call: ToolCall) => ToolStatus): Group {
+function asked(calls: readonly ToolCall[], outcome: (call: ToolCall) => Outcome): Group {
   const head = calls.length === 1 ? "Asked a subagent" : `Asked ${calls.length} subagents`;
-  return { kind: "asked", head, aside: "", names: "", ...atMostSix(rowsOf(calls, status)) };
+  return { kind: "asked", head, aside: "", lines: null, names: "", ...atMostSix(rowsOf(calls, outcome)) };
 }
 
 /** Files as a count with the first names; only what failed, stopped or still runs has a row of its own. */
-function read(calls: readonly ToolCall[], status: (call: ToolCall) => ToolStatus): Group {
+function read(calls: readonly ToolCall[], outcome: (call: ToolCall) => Outcome): Group {
   const of = (kind: ReadKind) =>
     rowsOf(
       calls.filter((c) => READS.get(c.name) === kind),
-      status,
+      outcome,
     );
   const kinds = [
     { rows: of("file"), head: "Read", noun: "file", many: "files" },
@@ -262,17 +272,18 @@ function read(calls: readonly ToolCall[], status: (call: ToolCall) => ToolStatus
     kind: "read",
     head,
     aside: rest.map((k) => count(wentWell(k.rows), k.noun, k.many)).join(", "),
+    lines: null,
     names: left > 0 ? `${clean.slice(0, MAX_NAMES).join(", ")} and ${left} more` : clean.join(", "),
     ...atMostSix(rows.filter((r) => r.status !== "done" || r.failed > 0)),
   };
 }
 
 /** A turn's calls in up to four groups, always in this order; one with nothing in it is left out. */
-export function receiptGroups(calls: readonly ToolCall[], status: (call: ToolCall) => ToolStatus): Group[] {
+export function receiptGroups(calls: readonly ToolCall[], outcome: (call: ToolCall) => Outcome): Group[] {
   const build = { changed, ran, asked, read };
   return (["changed", "ran", "asked", "read"] as const).flatMap((kind) => {
     const own = calls.filter((c) => sorted(c.name).kind === kind);
-    return own.length > 0 ? [build[kind](own, status)] : [];
+    return own.length > 0 ? [build[kind](own, outcome)] : [];
   });
 }
 

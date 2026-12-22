@@ -8,16 +8,20 @@ let calls = 0;
 const said = (content: string): Part => ({ type: "text", content });
 
 /** A finished call: its row in the chat, and whether it failed. */
-function call(name: string, input: Record<string, string>, failed = false): Part[] {
+function call(name: string, input: Record<string, string>, failed = false, content = ""): Part[] {
   const id = `cart-${++calls}`;
   return [
     { type: "tool-call", id, name, arguments: JSON.stringify(input), input, state: "input-complete" },
-    { type: "tool-result", toolCallId: id, content: "", state: failed ? "error" : "complete" },
+    { type: "tool-result", toolCallId: id, content, state: failed ? "error" : "complete" },
   ];
 }
 const read = (path: string) => call("Read", { file_path: path });
-const edit = (path: string) => call("Edit", { file_path: path });
-const run = (command: string, failed = false) => call("Bash", { command }, failed);
+/** An edit that adds and removes as many lines as said. */
+const edit = (path: string, added: number, removed = 0) => {
+  const lines = (n: number, word: string) => Array.from({ length: n }, (_, i) => `${word} ${i}`).join("\n");
+  return call("Edit", { file_path: path, old_string: lines(removed, "old"), new_string: lines(added, "new") });
+};
+const run = (command: string, output = "", failed = false) => call("Bash", { command }, failed, output);
 
 const asked = (id: string, text: string, startedAt: number, minutes: number | null): UIMessage => ({
   id,
@@ -85,12 +89,12 @@ export function cartHello(now: number, running: boolean) {
     ...read("email.tsx"),
     ...read("RefundSummary.tsx"),
     ...read("checkout.ts"),
-    ...edit("vat.ts"),
-    ...edit("total.ts"),
-    ...edit("email.tsx"),
-    ...run("npm test -- cart", true),
-    ...edit("RefundSummary.tsx"),
-    ...edit("vat.test.ts"),
+    ...edit("vat.ts", 18),
+    ...edit("total.ts", 2, 2),
+    ...edit("email.tsx", 7, 7),
+    ...run("npm test -- cart", "Exit code 1\n Tests  2 failed | 59 passed (61)", true),
+    ...edit("RefundSummary.tsx", 5, 3),
+    ...edit("vat.test.ts", 42),
   ];
   const last: Part[] = running
     ? [
@@ -107,7 +111,13 @@ export function cartHello(now: number, running: boolean) {
           state: "input-complete",
         },
       ]
-    : [...steps, ...run("npm test -- cart refund"), ...run("npm test"), ...run("npm run typecheck"), said(ANSWER)];
+    : [
+        ...steps,
+        ...run("npm test -- cart refund", " Tests  61 passed (61)"),
+        ...run("npm test", " Tests  212 passed (212)"),
+        ...run("npm run typecheck"),
+        said(ANSWER),
+      ];
   const messages: UIMessage[] = [
     asked("u1", "Why is the cart total one öre off on some orders?", now - 78 * MIN, 3),
     {
@@ -119,7 +129,7 @@ export function cartHello(now: number, running: boolean) {
     {
       id: "a2",
       role: "assistant",
-      parts: [...edit("vat.test.ts"), said("The new test fails on order 10482 with 279.29 instead of 279.28.")],
+      parts: [...edit("vat.test.ts", 42), said("The new test fails on order 10482 with 279.29 instead of 279.28.")],
     },
     asked(
       "u3",
