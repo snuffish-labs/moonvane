@@ -7,6 +7,7 @@ import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { HostPort } from "../src/pool.js";
 import type { HostMsg } from "../src/protocol.js";
 import { runSession } from "../src/session/session-host.js";
+import { summarizeSurfaceHistory } from "../src/surfaces/history-store.js";
 
 // Before the imports above run: core reads the home folder as it loads.
 const before = vi.hoisted(() => {
@@ -82,7 +83,7 @@ const starts = (): Start[] =>
         .map((l) => JSON.parse(l) as Start)
     : [];
 
-type SurfaceEvent = { id: string; surface?: unknown; data?: unknown };
+type SurfaceEvent = { id: string; surface?: unknown; data?: unknown; previousReply?: unknown };
 type Shown = {
   type: string;
   messages?: UIMessage[];
@@ -319,5 +320,26 @@ describe("a rewind", () => {
     // The Claude Code that was cut short while it started isn't the session's: nothing says it failed or stopped.
     expect(s.shown.filter((m) => m.type === "stopped" || JSON.stringify(m).includes('"auth":"failed"'))).toEqual([]);
     await s.stop();
+  }, 30_000);
+
+  it("still has the user's answers on surfaces from before it after a restart, and History lists them once", async () => {
+    const s = session();
+    await s.turn('surface "plan" wait=false { text "Plan" }');
+    s.send({ type: "surface-reply", id: "plan", reply: 'reply "plan" { pick "a" }' });
+    await s.wait(() => expect(s.words().at(-1)).toMatch(/^Answer to reply/));
+    await s.turn("later");
+    await s.turn("last");
+    s.rewind("last");
+    await s.started(2);
+    s.rewind("later");
+    await s.started(3);
+    await s.stop();
+
+    const restarted = session(["--resume", String(s.ids().at(-1))]);
+    await restarted.turn('surface "plan-v2" replaces="plan" wait=false { text "Plan 2" }');
+    const opened = restarted.shown.findLast((m) => m.chunk?.name === "moonvane.surface.open");
+    expect(opened?.chunk?.value).toMatchObject({ id: "plan-v2", previousReply: { surfaceId: "plan", pick: ["a"] } });
+    expect(summarizeSurfaceHistory().decisions.map((d) => d.id)).toEqual(["plan"]);
+    await restarted.stop();
   }, 30_000);
 });
