@@ -57,35 +57,34 @@ export function ListGroup(props: {
   );
 }
 
-/** One row: `cells` in the order of the list's columns. Its title is a link that the whole row answers to. */
+/** One row: `cells` in the order of the list's columns. Its title is a button that the whole row answers to. */
 export function ListRow(props: {
   icon: ReactNode;
   title: string;
   /** Its number as Azure DevOps writes it, such as `!1482`. */
   number: string;
-  href: string;
+  onOpen: () => void;
   /** The row that Tab lands on, and that has focus as the view opens. */
   picked: boolean;
   onFocus: () => void;
   columns: readonly Column[];
   cells: readonly ReactNode[];
 }) {
-  const { icon, title, number, href, picked, onFocus, columns, cells } = props;
+  const { icon, title, number, onOpen, picked, onFocus, columns, cells } = props;
   return (
     <li className="kd-list-row">
       {icon}
       <span className="kd-list-name">
-        <a
+        <button
+          type="button"
           className="kd-list-title"
-          href={href}
-          target="_blank"
-          rel="noreferrer"
+          onClick={onOpen}
           tabIndex={picked ? 0 : -1}
           data-view-focus={picked || undefined}
           onFocus={onFocus}
         >
           {title}
-        </a>{" "}
+        </button>{" "}
         <span className="kd-list-number">{number}</span>
       </span>
       {columns.map((c, i) => (

@@ -120,6 +120,8 @@ function personOf({ organization, you }: Reader, value: unknown): WorkItemPerson
 function richTextOf(item: Json, field: string): RichText | null {
   const text = fieldsOf(item)[field];
   if (!isText(text)) return null;
+  // Azure DevOps keeps the empty elements of a text someone cleared.
+  if (text.replace(/<(?!img\b)[^>]*>|&nbsp;|\s/gi, "") === "") return null;
   const formats = isObject(item.multilineFieldsFormat) ? item.multilineFieldsFormat : {};
   return formats[field] === "markdown" ? { format: "markdown", text: withNames(text, null) } : { format: "html", text };
 }
