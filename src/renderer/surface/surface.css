@@ -384,38 +384,51 @@
 /* Controls */
 .kd-surf-tabs {
   display: inline-flex;
-  gap: var(--space-1);
+  flex-wrap: wrap;
+  width: fit-content;
+  max-width: 100%;
+  gap: var(--space-half);
   background: var(--surface-high);
   padding: var(--space-half);
-  border-radius: var(--radius-1);
+  border-radius: var(--radius-2);
 }
 
 .kd-surf-tab {
+  min-width: 0;
   border: none;
   background: transparent;
   color: var(--fg-2);
-  padding: var(--space-half) var(--space-2);
+  padding: var(--space-1) var(--space-3);
   border-radius: var(--radius-1);
-  font: inherit;
-  font-size: var(--text-sm);
+  font: 600 var(--text-sm) / var(--leading-sm) var(--font-ui);
+  overflow-wrap: anywhere;
   cursor: pointer;
 }
-.kd-surf-tab[aria-selected="true"] {
-  background: var(--surface-raised);
+.kd-surf-tab:hover {
   color: var(--fg);
-  font-weight: 600;
+}
+.kd-surf-tab[aria-selected="true"] {
+  background: var(--surface);
+  color: var(--fg);
 }
 
 .kd-surf-field {
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
+  min-width: 0;
   font-size: var(--text-sm);
 }
 
 .kd-surf-field-label {
-  color: var(--fg-2);
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-2);
   font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.kd-surf-field-label > .kd-surf-mono {
+  flex: none;
 }
 
 .kd-surf-input,
@@ -429,29 +442,224 @@
   font-family: var(--font-ui);
   font-size: var(--text-sm);
 }
+/* Claude's own fields; the surface's note and comment fields keep the size above. */
+.kd-surf-field :is(.kd-surf-input, .kd-surf-select) {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: var(--control-md);
+  font-size: var(--text-base);
+  line-height: var(--leading-base);
+}
+/* In a tile they sink, as code does. */
+:where(.kd-surf-card, .kd-surf-disclosure, .kd-surf-option, .kd-surf-approval, .kd-surf-list)
+  .kd-surf-field
+  :is(.kd-surf-input, .kd-surf-select):where(:not(.kd-surf-frame *)) {
+  background: var(--surface-sunken);
+}
+.kd-surf-field textarea {
+  resize: vertical;
+}
+.kd-surf-field ::placeholder {
+  color: var(--fg-3);
+}
+.kd-surf-field :is(.kd-surf-input, .kd-surf-select):hover {
+  border-color: var(--fg-3);
+}
+.kd-surf-field-box {
+  position: relative;
+  display: grid;
+}
+.kd-surf-field-box > .kd-surf-icon {
+  position: absolute;
+  top: 50%;
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+  color: var(--fg-2);
+  pointer-events: none;
+  translate: 0 -50%;
+}
+.kd-surf-field-box[data-icon="start"] > .kd-surf-icon {
+  left: var(--space-2);
+}
+.kd-surf-field-box[data-icon="start"] > .kd-surf-input {
+  padding-inline-start: calc(2 * var(--space-2) + var(--icon-sm));
+}
+.kd-surf-field-box[data-icon="end"] > .kd-surf-icon {
+  right: var(--space-2);
+}
+.kd-surf-field-box > .kd-surf-select {
+  appearance: none;
+  padding-inline-end: calc(2 * var(--space-2) + var(--icon-sm));
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
 
 .kd-surf-toggle {
   display: inline-flex;
-  align-items: center;
+  align-items: flex-start;
   gap: var(--space-2);
+  width: fit-content;
+  min-width: 0;
+  overflow-wrap: anywhere;
   cursor: pointer;
+}
+.kd-surf-switch {
+  position: relative;
+  flex: none;
+  appearance: none;
+  box-sizing: border-box;
+  width: var(--switch-w);
+  height: var(--switch-h);
+  line-height: inherit;
+  /* In the middle of the label's first line. */
+  margin: calc((1lh - var(--switch-h)) / 2) 0 0;
+  border: var(--rule) solid var(--line-control);
+  border-radius: var(--radius-full);
+  background: var(--surface-raised);
+  cursor: pointer;
+}
+.kd-surf-switch::after {
+  content: "";
+  position: absolute;
+  top: var(--space-half);
+  left: var(--space-half);
+  width: calc(var(--switch-h) - 2 * var(--rule) - 2 * var(--space-half));
+  height: calc(var(--switch-h) - 2 * var(--rule) - 2 * var(--space-half));
+  border-radius: var(--radius-full);
+  background: var(--fg-2);
+}
+.kd-surf-toggle:hover > .kd-surf-switch:not(:checked) {
+  border-color: var(--fg-3);
+}
+.kd-surf-switch:checked {
+  border-color: var(--pick);
+  background: var(--pick);
+}
+.kd-surf-switch:checked::after {
+  left: auto;
+  right: var(--space-half);
+  background: var(--on-primary);
+}
+
+/* The track stops short of the thumb on both sides, so it stands apart on whatever ground the slider is. */
+.kd-surf-slider {
+  --at: calc(var(--icon-sm) / 2 + var(--share) * (100% - var(--icon-sm)));
+  appearance: none;
+  width: 100%;
+  height: var(--control-sm);
+  margin: 0;
+  border-radius: var(--radius-1);
+  background: none;
+  cursor: pointer;
+}
+.kd-surf-slider::-webkit-slider-runnable-track {
+  height: var(--space-1);
+  border-radius: var(--radius-full);
+  background: linear-gradient(
+    to right,
+    var(--primary) calc(var(--at) - var(--icon) / 2),
+    transparent calc(var(--at) - var(--icon) / 2) calc(var(--at) + var(--icon) / 2),
+    var(--line-frame) calc(var(--at) + var(--icon) / 2)
+  );
+}
+.kd-surf-slider::-webkit-slider-thumb {
+  appearance: none;
+  box-sizing: border-box;
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+  margin-top: calc((var(--space-1) - var(--icon-sm)) / 2);
+  border: var(--space-half) solid transparent;
+  border-radius: var(--radius-full);
+  background: var(--primary) padding-box;
+}
+.kd-surf-slider:hover::-webkit-slider-thumb {
+  background-color: var(--primary-hover);
+}
+
+.kd-surf-tab:focus-visible,
+.kd-surf-toggle > :focus-visible,
+.kd-surf-field :focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: var(--focus-offset);
 }
 
 .kd-surf-progress {
   display: flex;
   flex-direction: column;
-  gap: var(--space-1);
+  gap: calc(var(--space-1) + var(--space-half));
+  min-width: 0;
+}
+.kd-surf-progress:where(:not(.kd-surf-frame *)) {
+  padding: var(--space-4);
+  border-radius: var(--radius-3);
+  background: var(--surface-raised);
+}
+:where(.kd-surf-card, .kd-surf-disclosure, .kd-surf-option, .kd-surf-approval, .kd-surf-list)
+  .kd-surf-progress:where(:not(.kd-surf-frame *)) {
+  padding: 0;
+  border-radius: 0;
+  background: none;
+}
+/* Side by side in a row they share its width; a bar has none of its own. */
+.kd-surf-hstack > .kd-surf-progress {
+  flex: 1 1 var(--field-min);
 }
 
 .kd-surf-progress-head {
   display: flex;
   justify-content: space-between;
+  gap: var(--space-3);
   font-size: var(--text-sm);
+}
+.kd-surf-progress-label {
+  min-width: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.kd-surf-progress-count {
+  flex: none;
+  color: var(--fg-2);
+  font-variant-numeric: tabular-nums;
+}
+.kd-surf-progress-count > strong {
+  color: var(--fg);
+  font-weight: 600;
+}
+.kd-surf-progress-count > .kd-surf-icon {
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+  margin-inline-end: var(--space-half);
+  color: var(--done);
+  vertical-align: text-bottom;
 }
 
 .kd-surf-progress-bar {
+  appearance: none;
+  display: block;
   width: 100%;
-  accent-color: var(--accent);
+  height: var(--space-2);
+  border: none;
+  border-radius: var(--radius-full);
+  overflow: hidden;
+}
+.kd-surf-progress-bar::-webkit-progress-bar {
+  background: var(--line-frame);
+}
+.kd-surf-progress-bar::-webkit-progress-value {
+  background: var(--primary);
+}
+.kd-surf-progress[data-done] > .kd-surf-progress-bar::-webkit-progress-value {
+  background: var(--done);
+}
+/* The gaps are cut out of one bar: a whole number of steps always ends inside a gap. */
+.kd-surf-progress-bar[data-steps] {
+  --step: calc((100% + var(--space-half)) / var(--steps));
+  mask-image: repeating-linear-gradient(
+    to right,
+    var(--fg) 0 calc(var(--step) - var(--space-half)),
+    transparent calc(var(--step) - var(--space-half)) var(--step)
+  );
 }
 
 .kd-surf-list {
@@ -718,9 +926,26 @@ button.kd-surf-asks:focus-visible {
   outline-offset: var(--focus-offset);
 }
 
-.kd-surf-btn-wrap[data-danger="true"] .kd-button {
+.kd-surf-btn-wrap {
+  min-width: 0;
+  max-width: 100%;
+}
+/* Claude writes these labels, so a long one wraps rather than run past a narrow stage. */
+.kd-surf-btn-wrap > .kd-button {
+  min-width: 0;
+  height: auto;
+  min-height: var(--control-md);
+  padding-block: var(--space-1);
+  text-align: start;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.kd-surf-btn-wrap[data-danger="true"] .kd-button:not(:disabled) {
   color: var(--error);
   border-color: var(--error);
+}
+.kd-surf-btn-wrap[data-danger="true"] .kd-button:not(:disabled):hover {
+  background: var(--error-surface);
 }
 
 /* Code & Diff */

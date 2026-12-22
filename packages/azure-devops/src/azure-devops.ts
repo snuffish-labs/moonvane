@@ -46,6 +46,7 @@ import type {
   Pull,
   SyncFailure,
   TeamChoices,
+  Work,
 } from "./protocol.js";
 import {
   type AskThread,
@@ -76,7 +77,7 @@ import {
   worktreeDir,
 } from "./pull-clones.js";
 import { readTeams } from "./sprint.js";
-import { DevOpsSync, type SyncChild, type Synced } from "./sync-child.js";
+import { type Asked, DevOpsSync, type SyncChild, type Synced, type Worked } from "./sync-child.js";
 import { pullThreads } from "./threads.js";
 
 /** The kept sign-in: `signInFile` over Electron's `safeStorage` in main. */
@@ -124,6 +125,9 @@ export class AzureDevOps {
   private turn = 0;
   private inbox: Held = { state: "signed-out" };
   private readonly listeners: Change[] = [];
+  /** Your open work items (plan DO2). */
+  private work: Work = { state: "signed-out" };
+  private readonly workListeners: ((work: Work) => void)[] = [];
   /** What you voted on and its head then, for the inbox's groups and the push your vote was on. */
   private readonly seenFile: string;
   /** Where MoonVane's clones of teammates' repositories and their PR worktrees live (decision 0012). */
@@ -180,11 +184,14 @@ export class AzureDevOps {
         if (this.inbox.state === "synced") this.tell(null);
       },
     );
-    this.sync = new DevOpsSync(deps.forkSync, () => this.request(), {
+    this.sync = new DevOpsSync(deps.forkSync, (what) => this.request(what), {
       synced: (result) => this.synced(result),
-      failed: (error) => {
-        this.lastSync = { error };
+      worked: (result) => this.worked(result),
+      failed: (error, what) => {
         deps.log.warn(`azure devops: ${error}`);
+        if (what.includes("work")) this.setWork(this.workFailed(error));
+        if (!what.includes("sync")) return;
+        this.lastSync = { error };
         this.set(this.failed(error), false);
       },
     });
@@ -204,6 +211,7 @@ export class AzureDevOps {
     const signIn = await this.deps.signIns.read().catch(() => null);
     if (!signIn) return;
     this.set({ state: "syncing" }, false);
+    this.setWork({ state: "syncing" });
     this.sync.start();
   }
 
@@ -256,7 +264,7 @@ export class AzureDevOps {
   }
 
   /** Drops the sync, inbox, cached reads and first reads of the sign-in there was, as a new sign-in or a sign-out does: `next` shows. */
-  private forget(next: Held): void {
+  private forget(next: { state: "signed-out" } | { state: "syncing" }): void {
     this.turn += 1;
     this.sync.stop();
     this.lastSync = null;
@@ -268,6 +276,7 @@ export class AzureDevOps {
     this.nextSteps.clear();
     this.pushReads.clear();
     this.set(next, false);
+    this.setWork(next);
     this.firstReads.stop();
   }
 
@@ -297,6 +306,24 @@ export class AzureDevOps {
   /** `fn` gets the inbox on each change, and the comments a sync just added when the new comments change. */
   onChange(fn: Change): void {
     this.listeners.push(fn);
+  }
+
+  workState(): Work {
+    return this.work;
+  }
+
+  /** `fn` gets your work items after each read, and when a read fails. */
+  onWork(fn: (work: Work) => void): void {
+    this.workListeners.push(fn);
+  }
+
+  /** You pressed Try again: your work items are read now, unless a read is on its way. */
+  readWorkNow(): void {
+    // Before any good read there is nothing to keep showing, so the view says it is reading.
+    if (this.work.state === "failed") this.setWork({ state: "syncing" });
+    // A process that couldn't be started is tried again; it reads everything once it is ready.
+    if (this.work.state !== "signed-out" && !this.sync.running) this.sync.start();
+    else void this.sync.sync("work");
   }
 
   /** New reviewer comments on your own pull requests, oldest first per pull request. */
@@ -387,7 +414,7 @@ export class AzureDevOps {
       return { posted: err.posted, settled: err.settled, error, unsure: err.unsure };
     } finally {
       // The vote moves the pull request in the inbox; the next sync shows it.
-      void this.sync.sync();
+      void this.sync.sync("sync");
     }
   }
 
@@ -588,7 +615,7 @@ export class AzureDevOps {
     const { pull, auth } = await this.yours(key);
     await pushFix(this.clones, pull, auth);
     this.deps.log.info(`azure devops: pushed the fixes to ${pull.source} on ${pull.organization} !${pull.id}`);
-    void this.sync.sync();
+    void this.sync.sync("sync");
   }
 
   async bringIn(key: PullKey): Promise<void> {
@@ -870,15 +897,42 @@ export class AzureDevOps {
     return { state: "failed", error, ...(signInRefused ? { signInRefused: true } : {}) };
   }
 
+  private setWork(next: Work): void {
+    this.work = next;
+    for (const fn of this.workListeners) fn(next);
+  }
+
+  private worked({ items, failures, answered, at }: Worked): void {
+    this.deps.log.info(`azure devops: ${items.length} open work items`);
+    for (const f of failures) this.deps.log.warn(`azure devops: work items in ${f.organization}: ${f.error}`);
+    const last = this.work.state === "synced" ? this.work.items : [];
+    const kept = last.filter((i) => failures.some((f) => !f.partial && f.organization === i.organization));
+    const [failure] = failures;
+    if (failure && !answered) {
+      this.setWork(this.workFailed(failure.error));
+      return;
+    }
+    // An organization that couldn't be read keeps the items it had.
+    const all = [...items, ...kept].sort((a, b) => b.changed.localeCompare(a.changed));
+    this.setWork({ state: "synced", at: at.toISOString(), items: all, failures, error: null, signInRefused: false });
+  }
+
+  /** A failed read keeps the last good items and says why beside them. */
+  private workFailed(error: string): Work {
+    const signInRefused = isSignInRefused(error);
+    if (this.work.state === "synced") return { ...this.work, error, signInRefused };
+    return { state: "failed", error, signInRefused };
+  }
+
   /** Each sync's request, asked afresh: a CLI token lasts about an hour, and organizations come and go. */
-  private async request() {
+  private async request(what: Asked) {
     const turn = this.turn;
     const signIn = await this.keptSignIn();
     const auth = await authHeader(signIn);
     const { id, organizations } = await whoAmI(signIn, auth, this.deps.fetch);
     this.me = id;
     if (this.turn === turn) this.syncAuth = auth;
-    return { type: "sync" as const, auth, organizations };
+    return { type: what, auth, organizations };
   }
 
   private synced(result: Synced): void {

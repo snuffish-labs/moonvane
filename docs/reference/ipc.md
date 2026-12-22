@@ -62,6 +62,14 @@ sending to the page, which listens with `on`.
 | `needs-you:earlier-get` | ask | `needsYou.onEarlier(fn)` | The asks that left the queue, newest first, once (the Earlier list). |
 | `needs-you:earlier` | push | `needsYou.onEarlier(fn)` | Them again after one leaves, or learns its session. |
 
+## Work items
+
+| Channel | Kind | Bridge | Does |
+| --- | --- | --- | --- |
+| `work:get` | ask | `work.onChange(fn, onError)` | Your open work items in Azure DevOps, once. |
+| `work:changed` | push | `work.onChange(fn, onError)` | Them again after each read, or why it failed. |
+| `work:read` | ask | `work.readNow()` | Reads them now, unless a read is on its way. |
+
 ## Review and pull requests
 
 | Channel | Kind | Bridge | Does |
