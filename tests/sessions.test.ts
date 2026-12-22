@@ -6,9 +6,9 @@ import { PassThrough } from "node:stream";
 import { handoffMarkdown } from "@moonvane/core";
 import type { HostMsg, MainMsg, PoolMainMsg } from "@moonvane/core/protocol";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { startFromHandoff } from "../src/handoffs.js";
-import { KILL_MS, type PoolPort, type PoolProcess, SessionPool } from "../src/session-pool.js";
-import { READY_MS, type SessionInfo, type SessionProcess, Sessions } from "../src/sessions.js";
+import { startFromHandoff } from "../src/main/plans/handoffs.js";
+import { KILL_MS, type PoolPort, type PoolProcess, SessionPool } from "../src/main/sessions/session-pool.js";
+import { READY_MS, type SessionInfo, type SessionProcess, Sessions } from "../src/main/sessions/sessions.js";
 
 /**
  * A session's host process: what crosses the process boundary is faked, nothing else.

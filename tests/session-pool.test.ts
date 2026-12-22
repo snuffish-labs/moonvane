@@ -3,7 +3,13 @@ import { EventEmitter } from "node:events";
 import { PassThrough } from "node:stream";
 import type { PoolMainMsg } from "@moonvane/core/protocol";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { KILL_MS, type KillTree, type PoolPort, type PoolProcess, SessionPool } from "../src/session-pool.js";
+import {
+  KILL_MS,
+  type KillTree,
+  type PoolPort,
+  type PoolProcess,
+  SessionPool,
+} from "../src/main/sessions/session-pool.js";
 
 class FakePort extends EventEmitter implements PoolPort {
   started = false;

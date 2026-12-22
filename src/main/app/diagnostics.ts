@@ -1,7 +1,7 @@
 // Help › Copy diagnostics (plan M2): what a bug report needs, as plain text for the clipboard. No Electron import:
 // main passes the versions and the log in.
 
-import type { SessionInfo } from "./sessions.js";
+import type { SessionInfo } from "../sessions/sessions.js";
 
 export type Versions = { app: string; electron: string; chrome: string; node: string; os: string };
 

@@ -14,7 +14,7 @@ import {
   targetOf,
   toSaved,
   type Workspace,
-} from "../src/workspaces.js";
+} from "../src/shared/workspaces.js";
 
 /** The rows as text: `[a b]` a pane (active marked `*`), `(x | y)` side by side, `(x / y)` one above the other. */
 function draw(rows: readonly Workspace[]): string[] {

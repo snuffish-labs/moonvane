@@ -22,7 +22,7 @@ goes; this page says how it reads.
 
 - **Use the [glossary](glossary.md).** One thing has one name in docs, UI text, code and tests. If a page needs a
   new word, add it to the glossary in the same PR.
-- **Name the code a fact comes from.** Put the file or symbol in backticks beside the fact (`src/settings.ts`,
+- **Name the code a fact comes from.** Put the file or symbol in backticks beside the fact (`src/shared/settings.ts`,
   `changeOf`), so a reader and a check can find it.
 - **Keys** are written as the app shows them: ⌘K, ⇧⌘P, ⌥⌘J. Write the Mac key; a Linux-only key gets its own
   mention.

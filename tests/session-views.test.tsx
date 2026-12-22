@@ -2,8 +2,8 @@
 import "./setup-ui-sdk.js";
 import type { ComponentProps } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { SessionInfo } from "../src/main/sessions/sessions.js";
 import type { ChatColumn } from "../src/renderer/chat/ChatColumn.js";
-import type { SessionInfo } from "../src/sessions.js";
 
 // SessionClient dials a host over a port and mounts the session view; the fake records what the store does
 // with them.
@@ -94,7 +94,7 @@ vi.mock("../src/renderer/session/mount-session-view.js", () => ({
   },
 }));
 
-const { SessionViews } = await import("../src/renderer/session-views.js");
+const { SessionViews } = await import("../src/renderer/session/session-views.js");
 const flush = async () => {
   await Promise.all([
     import("../src/renderer/session/mount-session-view.js"),

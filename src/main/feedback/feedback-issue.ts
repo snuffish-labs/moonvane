@@ -3,8 +3,8 @@
 
 import { execFile } from "node:child_process";
 import { basename } from "node:path";
+import type { Log } from "../app/log.js";
 import { type FeedbackSent, moreName, parseReport, pngOf, redact, saveFeedback, titleOf } from "./feedback.js";
-import type { Log } from "./log.js";
 
 /** Where feedback is filed, and the label and branch it uses there. */
 export const FEEDBACK_REPO = "snuffish-labs/moonvane";

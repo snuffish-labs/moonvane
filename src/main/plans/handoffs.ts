@@ -1,6 +1,6 @@
 // Handoffs between phases (plan M4, HO1a; decision 0017): what MoonVane checks itself, and the file in the repository's
 // `docs/handoffs/`, ignored through `.git/info/exclude` so MoonVane never edits a file the user commits. No Electron
-// import, and no dependency on `src/plans.ts` or `src/sessions.ts`.
+// import, and no dependency on `src/main/plans/plans.ts` or `src/main/sessions/sessions.ts`.
 
 import { execFile } from "node:child_process";
 import { appendFile, mkdir, readdir, readFile, writeFile } from "node:fs/promises";

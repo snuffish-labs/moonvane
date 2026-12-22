@@ -3,9 +3,9 @@
 import type { DevOpsState } from "@moonvane/azure-devops/protocol";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { ClaudeAccountState } from "../src/claude-token.js";
-import type { ClaudeAccountBridge, DevOpsBridge } from "../src/ipc.js";
+import type { ClaudeAccountState } from "../src/main/settings/claude-token.js";
 import { Accounts } from "../src/renderer/settings/Accounts.js";
+import type { ClaudeAccountBridge, DevOpsBridge } from "../src/shared/ipc.js";
 
 afterEach(cleanup);
 

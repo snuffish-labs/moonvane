@@ -2,11 +2,11 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { SettingsSnapshot } from "../src/ipc.js";
-import type { VimKeys } from "../src/key-map.js";
-import { openLog } from "../src/log.js";
-import { type LookTarget, MainSettings, type MainSettingsDeps } from "../src/main-settings.js";
-import type { WorkingSpinner } from "../src/settings.js";
+import { openLog } from "../src/main/app/log.js";
+import type { VimKeys } from "../src/main/settings/key-map.js";
+import { type LookTarget, MainSettings, type MainSettingsDeps } from "../src/main/settings/main-settings.js";
+import type { SettingsSnapshot } from "../src/shared/ipc.js";
+import type { WorkingSpinner } from "../src/shared/settings.js";
 
 const dirs: string[] = [];
 

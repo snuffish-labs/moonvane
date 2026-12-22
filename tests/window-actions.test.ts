@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import "./setup-ui-sdk.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { SessionSnapshot } from "../src/renderer/session-views.js";
+import type { SessionInfo } from "../src/main/sessions/sessions.js";
+import type { SessionSnapshot } from "../src/renderer/session/session-views.js";
 import {
   afterPhase,
   archive,
@@ -13,7 +14,6 @@ import {
   warnsOfWaiting,
 } from "../src/renderer/window/actions.js";
 import { HISTORY, NEEDS_YOU, PULLS } from "../src/renderer/window/Window.js";
-import type { SessionInfo } from "../src/sessions.js";
 
 const session: SessionInfo = {
   id: "1",

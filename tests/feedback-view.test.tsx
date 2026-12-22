@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { FeedbackReport, FeedbackSent } from "../src/feedback.js";
+import type { FeedbackReport, FeedbackSent } from "../src/main/feedback/feedback.js";
 import { FeedbackView } from "../src/renderer/feedback/FeedbackView.js";
 import { boxOf, extend } from "../src/renderer/feedback/marking.js";
 import "./setup-ui-sdk.js";

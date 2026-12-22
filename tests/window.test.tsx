@@ -4,8 +4,8 @@ import { EMPTY_USAGE } from "@moonvane/core/protocol";
 import { act, cleanup, createEvent, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { type ReactNode, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
-import { DEFAULT_KEY_MAP, type VimKeys } from "../src/key-map.js";
-import type { PlanView } from "../src/plans.js";
+import type { PlanView } from "../src/main/plans/plans.js";
+import { DEFAULT_KEY_MAP, type VimKeys } from "../src/main/settings/key-map.js";
 import { OPEN_SUBAGENTS } from "../src/renderer/chat/open-subagents.js";
 import { FolderDrop } from "../src/renderer/home/FolderDrop.js";
 import { Home } from "../src/renderer/home/Home.js";
@@ -37,8 +37,8 @@ import {
   type SessionEntry,
   type WorkspaceEntry,
 } from "../src/renderer/window/Window.js";
-import { DEFAULT_SETTINGS, vimOf } from "../src/settings.js";
-import { counter, move, panes, sync, type Target, type Workspace } from "../src/workspaces.js";
+import { DEFAULT_SETTINGS, vimOf } from "../src/shared/settings.js";
+import { counter, move, panes, sync, type Target, type Workspace } from "../src/shared/workspaces.js";
 import { rowActions } from "./row-actions.js";
 import "./setup-ui-sdk.js";
 

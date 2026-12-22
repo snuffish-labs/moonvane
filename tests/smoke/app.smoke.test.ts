@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { type ElectronApplication, _electron as electron } from "playwright-core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { DISABLE_FEEDBACK_ISSUE_ENV } from "../../src/feedback-issue.js";
+import { DISABLE_FEEDBACK_ISSUE_ENV } from "../../src/main/feedback/feedback-issue.js";
 
 /**
  * Starts the built app (`npm run build`) the way a person does, under a throwaway HOME with a

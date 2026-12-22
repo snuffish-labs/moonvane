@@ -23,7 +23,7 @@ import {
   type SurfaceAsk,
   summaryOf,
   type Waiting,
-} from "./cards.js";
+} from "../../shared/cards.js";
 
 /** A message the queue can answer or hold in the outbox: a card answer or a DSL surface reply. */
 export type QueueReplyMsg = AnswerMsg | SurfaceReplyMsg;

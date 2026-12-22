@@ -3,7 +3,7 @@ import "./setup-ui-sdk.js";
 import type { HandoffOutline } from "@moonvane/core";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { WrittenHandoff } from "../src/handoffs.js";
+import type { WrittenHandoff } from "../src/main/plans/handoffs.js";
 import { HandoffSheet } from "../src/renderer/handoff/HandoffSheet.js";
 
 afterEach(cleanup);

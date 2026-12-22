@@ -5,7 +5,7 @@ logs attached.
 
 ## A setup check on home has no tick
 
-Home lists three checks at the foot of the sidebar (`src/setup-checks.ts`). Hover one for what to do.
+Home lists three checks at the foot of the sidebar (`src/main/sessions/setup-checks.ts`). Hover one for what to do.
 
 | Check says | Do |
 | --- | --- |

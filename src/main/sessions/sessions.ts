@@ -6,7 +6,7 @@ import { existsSync } from "node:fs";
 import type { BranchNews, Pull, PullEnd, ReviewPush, Unpushed } from "@moonvane/azure-devops/protocol";
 import { type HostMsg, hostMsgOf, type MainMsg, type PermissionMode } from "@moonvane/core/protocol";
 import { isMarkedReadOnly } from "@moonvane/core/read-only";
-import type { HandoffLink } from "./handoffs.js";
+import type { HandoffLink } from "../plans/handoffs.js";
 
 /**
  * The pull request a session is for, a teammate's it reviews (decision 0050) or your own it works on (decision 0054):

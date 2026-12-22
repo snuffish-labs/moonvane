@@ -8,7 +8,7 @@ import {
   dockMenuFor,
   folderFromSecondInstance,
   resolveOpenFileFolder,
-} from "../src/dock.js";
+} from "../src/main/windows/dock.js";
 
 const roots: string[] = [];
 function tempDir(): string {

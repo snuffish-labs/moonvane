@@ -1,8 +1,8 @@
 // Settings' sections and rows as plain data, kept out of SettingsView so the palette lists them without pulling the
 // Settings UI into the main window's initial bundle.
 
-import type { SettingKey } from "../../ipc.js";
-import { LEADER_PAUSES, UNDO_WINDOWS, USAGE_WARNINGS } from "../../settings.js";
+import type { SettingKey } from "../../shared/ipc.js";
+import { LEADER_PAUSES, UNDO_WINDOWS, USAGE_WARNINGS } from "../../shared/settings.js";
 
 /** `null` is "not set": Claude Code's own default. `claude`: lives in Claude Code's own settings file. */
 export type Row = {

@@ -19,6 +19,10 @@ import { SESSION_ID } from "@moonvane/core/history";
 import { isObject, readJsonFile, writeJsonAtomic } from "@moonvane/core/json-file";
 import { type Plan, readPlan } from "@moonvane/core/plan";
 import { isMarkedReadOnly, type ReadOnlyRequest } from "@moonvane/core/read-only";
+import type { PhaseEnd } from "../../shared/settings.js";
+import type { Log } from "../app/log.js";
+import { modelOf, modeOf } from "../app/shell.js";
+import type { Sessions } from "../sessions/sessions.js";
 import {
   answerOf,
   contextTokens,
@@ -32,11 +36,7 @@ import {
   startFromHandoff,
   type WrittenHandoff,
 } from "./handoffs.js";
-import type { Log } from "./log.js";
 import type { PhaseDone } from "./phase-checks.js";
-import type { Sessions } from "./sessions.js";
-import type { PhaseEnd } from "./settings.js";
-import { modelOf, modeOf } from "./shell.js";
 
 /** A run as saved: the plan file, the folder its sessions run in, and the Claude Code session of each phase so far. */
 type PlanRun = { file: string; cwd: string; phases: RanPhase[] };

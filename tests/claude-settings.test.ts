@@ -8,7 +8,7 @@ import {
   readDefaultMode,
   readProjectOverrides,
   writeClaudeDefault,
-} from "../src/claude-settings.js";
+} from "../src/main/settings/claude-settings.js";
 
 const file = () => join(mkdtempSync(join(tmpdir(), "claude-settings-")), ".claude", "settings.json");
 const home = () => mkdtempSync(join(tmpdir(), "claude-settings-"));

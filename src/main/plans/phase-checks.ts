@@ -4,7 +4,7 @@
 import { execFile } from "node:child_process";
 import type { Pull } from "@moonvane/azure-devops/protocol";
 import type { OpenPull, TestRun } from "@moonvane/core";
-import { isTestCommand, testCounts } from "./test-runs.js";
+import { isTestCommand, testCounts } from "../../shared/test-runs.js";
 
 /**
  * A phase that ended, with MoonVane's checks: the plan file (its name) ticks it, the last test run, how many paths are uncommitted,

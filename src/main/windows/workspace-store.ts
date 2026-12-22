@@ -5,9 +5,6 @@
 import type { ReviewPush } from "@moonvane/azure-devops/protocol";
 import { SESSION_ID } from "@moonvane/core/history";
 import { isObject, readJsonFile, writeJsonAtomic } from "@moonvane/core/json-file";
-import type { HandoffLink } from "./handoffs.js";
-import type { OpenSession, ReviewPull, Sessions } from "./sessions.js";
-import { modelOf, modeOf, projectFolder } from "./shell.js";
 import {
   activate,
   counter,
@@ -21,7 +18,10 @@ import {
   type Target,
   toSaved,
   type Workspace,
-} from "./workspaces.js";
+} from "../../shared/workspaces.js";
+import { modelOf, modeOf, projectFolder } from "../app/shell.js";
+import type { HandoffLink } from "../plans/handoffs.js";
+import type { OpenSession, ReviewPull, Sessions } from "../sessions/sessions.js";
 
 /** The file: the sessions, and the sidebar's workspaces naming them by their place in that list (decision 0026). */
 type OpenSessions = { sessions: OpenSession[]; workspaces: SavedWorkspace[] };

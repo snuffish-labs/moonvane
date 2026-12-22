@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { PastDecision } from "../src/ipc.js";
 import { decisionRecord } from "../src/renderer/history/decision-record.js";
+import type { PastDecision } from "../src/shared/ipc.js";
 
 const limiter: PastDecision = {
   sessionId: "0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a21",

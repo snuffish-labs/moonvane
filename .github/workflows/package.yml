@@ -11,10 +11,10 @@ on:
       - .github/workflows/package.yml
       - package.json
       - package-lock.json
-      - src/main.ts
-      - src/shell.ts
-      - src/session*.ts
-      - src/plans.ts
+      - src/main/main.ts
+      - src/main/app/shell.ts
+      - src/main/sessions/session*.ts
+      - src/main/plans/plans.ts
       - assets/icons/**
       - scripts/core-deps.mjs
       - packages/dsl/package.json

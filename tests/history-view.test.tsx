@@ -2,8 +2,8 @@
 import type { SessionMatch, StoredSession } from "@moonvane/core/protocol";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { HistoryBridge, PastDecision, PastScreen, PastSession } from "../src/ipc.js";
-import type { PastPlan } from "../src/plans.js";
+import type { PastPlan } from "../src/main/plans/plans.js";
+import type { HistoryBridge, PastDecision, PastScreen, PastSession } from "../src/shared/ipc.js";
 import "./setup-ui-sdk.js";
 import { cliCommand } from "../src/renderer/cli-command.js";
 import { HistoryView, historyRows } from "../src/renderer/history/HistoryView.js";

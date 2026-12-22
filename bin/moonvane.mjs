@@ -5,7 +5,7 @@ import { spawn } from "node:child_process";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { CLI_USAGE, launchCommand, parseCliArgs } from "../dist/cli-launch.js";
+import { CLI_USAGE, launchCommand, parseCliArgs } from "../dist/main/app/cli-launch.js";
 
 const packageRoot = join(dirname(fileURLToPath(import.meta.url)), "..");
 

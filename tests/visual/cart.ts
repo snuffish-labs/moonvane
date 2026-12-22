@@ -1,6 +1,6 @@
 import type { TurnInfo } from "@moonvane/core/protocol";
 import type { UIMessage } from "@tanstack/ai";
-import type { SessionFolder } from "../../src/session-folder.js";
+import type { SessionFolder } from "../../src/main/sessions/session-folder.js";
 
 // The conversation the CT boards draw: Cart total rounding, a session with two short turns and a long one.
 

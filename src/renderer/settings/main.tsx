@@ -7,7 +7,7 @@ import "../../ui/tokens.css";
 import "../../ui/components.css";
 import "../../ui/spark.css";
 import "./settings.css";
-import type { Project, SettingsSnapshot } from "../../ipc.js";
+import type { Project, SettingsSnapshot } from "../../shared/ipc.js";
 import { bridge } from "../bridge.js";
 import { Accounts } from "./Accounts.js";
 import { SettingsView } from "./SettingsView.js";

@@ -1,6 +1,6 @@
 // The pane keys (plan M8 WS5, board *Workspace · A*): Space w and a key acts on the shown session's workspace, and v,
 // s and t in the sidebar place a session beside the shown one. Each key becomes what to ask main for, or why not.
-import type { Side, Target } from "../../workspaces.js";
+import type { Side, Target } from "../../shared/workspaces.js";
 import type { PaneEntry, SessionEntry, WorkspaceEntry } from "./Window.js";
 
 /** What a pane key asks for: show a session, move one, even a row's dividers, or say why it can't. */

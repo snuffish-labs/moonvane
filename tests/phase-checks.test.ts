@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Pull } from "@moonvane/azure-devops/protocol";
 import { describe, expect, it } from "vitest";
-import { lastTestRun, openPull } from "../src/phase-checks.js";
+import { lastTestRun, openPull } from "../src/main/plans/phase-checks.js";
 
 const at = "2026-12-16T10:00:00.000Z";
 const call = (id: string, command: string, sidechain = false) =>

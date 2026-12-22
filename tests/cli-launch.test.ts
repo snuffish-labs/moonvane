@@ -11,7 +11,7 @@ import {
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { CLI_USAGE, dirFromArgv, launchCommand, parseCliArgs } from "../src/cli-launch.js";
+import { CLI_USAGE, dirFromArgv, launchCommand, parseCliArgs } from "../src/main/app/cli-launch.js";
 
 const roots: string[] = [];
 function tempDir(): string {
@@ -171,7 +171,7 @@ describe("bin/moonvane.mjs", () => {
     const binPath = join(repoRoot, "bin", "moonvane.mjs");
     const source = readFileSync(binPath, "utf8");
     expect(source.startsWith("#!/usr/bin/env node\n")).toBe(true);
-    expect(source).toContain("../dist/cli-launch.js");
+    expect(source).toContain("../dist/main/app/cli-launch.js");
     // Verify mode check doesn't fail on a fresh checkout where chmod +x is tracked in git.
     const mode = statSync(binPath).mode;
     expect(mode & 0o111).not.toBe(0);

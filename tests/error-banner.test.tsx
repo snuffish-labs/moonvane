@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { type AppError, ErrorBannerQueue, MAX_ERROR_BANNERS } from "../src/error-banner.js";
-import type { ErrorsBridge } from "../src/ipc.js";
+import { type AppError, ErrorBannerQueue, MAX_ERROR_BANNERS } from "../src/main/app/error-banner.js";
 import { ErrorBanner } from "../src/renderer/window/ErrorBanner.js";
+import type { ErrorsBridge } from "../src/shared/ipc.js";
 
 afterEach(() => {
   cleanup();

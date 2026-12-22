@@ -1,4 +1,4 @@
-import type { MoonVaneBridge } from "../ipc.js";
+import type { MoonVaneBridge } from "../shared/ipc.js";
 
 declare global {
   interface Window {
@@ -6,5 +6,5 @@ declare global {
   }
 }
 
-/** What the preload gives the page (src/preload.cts), typed in src/ipc.ts. */
+/** What the preload gives the page (src/preload/preload.cts), typed in src/shared/ipc.ts. */
 export const bridge = (): MoonVaneBridge => window.moonvane;

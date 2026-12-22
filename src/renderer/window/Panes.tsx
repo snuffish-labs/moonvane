@@ -1,7 +1,7 @@
 import { type CSSProperties, type KeyboardEvent, type PointerEvent, useRef } from "react";
+import type { Zone } from "../../shared/workspaces.js";
 import { PullIcon } from "../../ui/components/SessionRow.js";
 import { StatusRing } from "../../ui/components/StatusRing.js";
-import type { Zone } from "../../workspaces.js";
 import { type SessionDrag, zoneAt } from "./drag.js";
 import { type RowActions, RowMenu } from "./row-menu.js";
 import type { DividerEntry, PaneEntry, SessionEntry, WorkspaceEntry } from "./Window.js";

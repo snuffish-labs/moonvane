@@ -6,7 +6,7 @@ const root = resolve(import.meta.dirname, "..");
 const read = (file: string) => readFileSync(resolve(root, file), "utf8");
 const channels = (text: string, pattern: RegExp) => new Set([...text.matchAll(pattern)].map(([, name]) => name));
 const page = channels(read("docs/reference/ipc.md"), /^\| `([a-z-]+:[a-z-]+)` \|/gm);
-const preload = read("src/preload.cts");
+const preload = read("src/preload/preload.cts");
 const subscribed = [...preload.matchAll(/(?<![.\w])subscribe\(\s*"([a-z-]+:[a-z-]+)"\s*,\s*"([a-z-]+:[a-z-]+)"/g)].map(
   ([, push = "", get = ""]) => ({ push, get }),
 );
@@ -22,7 +22,7 @@ it("lists every IPC channel the preload uses, and no other", () => {
 
 // Narrow per-window preloads must only use channels documented in docs/reference/ipc.md.
 it("covers every channel used by the Settings and Answer Panel preloads", () => {
-  for (const file of ["src/preload-settings.cts", "src/preload-panel.cts"]) {
+  for (const file of ["src/preload/preload-settings.cts", "src/preload/preload-panel.cts"]) {
     const src = read(file);
     const sub = [...src.matchAll(/(?<![.\w])subscribe\(\s*"([a-z-]+:[a-z-]+)"\s*,\s*"([a-z-]+:[a-z-]+)"/g)].flatMap(
       ([, push = "", get = ""]) => [push, get],
@@ -35,7 +35,7 @@ it("covers every channel used by the Settings and Answer Panel preloads", () => 
 
 // Without a display the smoke test can't run, so this is the check that a handler main adds has its row.
 it("lists every channel main answers, and main answers every channel the page has the preload invoke or send", () => {
-  const main = `${read("src/main.ts")}\n${read("src/main-sessions.ts")}\n${read("src/main-pulls.ts")}`;
+  const main = `${read("src/main/main.ts")}\n${read("src/main/sessions/main-sessions.ts")}\n${read("src/main/pulls/main-pulls.ts")}`;
   const named = new Map([...main.matchAll(/const ([A-Z_]+)\s*=\s*"([a-z-]+:[a-z-]+)"/g)].map(([, n, c]) => [n, c]));
   const answered = [
     ...main.matchAll(/(?:ipcMain\.(?:handle|on|once)|(?<![.\w])handle)\(\s*(?:"([a-z-]+:[a-z-]+)"|([A-Z_]+))/g),

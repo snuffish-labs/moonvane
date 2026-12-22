@@ -16,7 +16,7 @@ import {
   withGenerated,
 } from "@moonvane/core/diff";
 import { lastCommit } from "@moonvane/core/git-feeds";
-import { sessionEditorLink } from "./editor.js";
+import { sessionEditorLink } from "../settings/editor.js";
 import type { SessionInfo } from "./sessions.js";
 
 /** This turn, Since my review, Whole session, Branch vs main, or Not committed. */

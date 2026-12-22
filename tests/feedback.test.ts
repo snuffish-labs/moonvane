@@ -2,7 +2,14 @@ import { mkdtemp, readdir, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { type FeedbackReport, folderName, parseReport, redact, saveFeedback, titleOf } from "../src/feedback.js";
+import {
+  type FeedbackReport,
+  folderName,
+  parseReport,
+  redact,
+  saveFeedback,
+  titleOf,
+} from "../src/main/feedback/feedback.js";
 
 const PNG = `data:image/png;base64,${Buffer.from("png bytes").toString("base64")}`;
 const report: FeedbackReport = {

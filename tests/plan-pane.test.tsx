@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { PlanView } from "../src/plans.js";
+import type { PlanView } from "../src/main/plans/plans.js";
 import { PlanPane } from "../src/renderer/chat/PlanPane.js";
 import "./setup-ui-sdk.js";
 

@@ -1,7 +1,7 @@
 // What a finished call came to, read from its input and what the tool answered: a file's lines, a test run's count, an
 // exit code. What can't be read is left out, never guessed. Pure.
 
-import { isTestCommand, testCounts } from "../../test-runs.js";
+import { isTestCommand, testCounts } from "../../shared/test-runs.js";
 import { commonWords } from "../review/word-diff.js";
 import { type ToolCall, type ToolStatus, toolInput } from "./turn.js";
 

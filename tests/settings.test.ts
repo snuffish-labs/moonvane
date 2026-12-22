@@ -10,7 +10,7 @@ import {
   themeSource,
   writeSettings,
   zoomFactor,
-} from "../src/settings.js";
+} from "../src/shared/settings.js";
 
 const file = () => join(mkdtempSync(join(tmpdir(), "settings-")), "settings.json");
 

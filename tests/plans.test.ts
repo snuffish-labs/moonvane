@@ -7,12 +7,12 @@ import type { HandoffChecks, HandoffOutline } from "@moonvane/core/handoff";
 import type { MainMsg, PermissionMode } from "@moonvane/core/protocol";
 import type { ReadOnlyRequest } from "@moonvane/core/read-only";
 import { describe, expect, it, vi } from "vitest";
-import type { HandoffLink, PhaseNext } from "../src/handoffs.js";
-import { openLog } from "../src/log.js";
-import type { PhaseDone } from "../src/phase-checks.js";
-import { MAX_ASK_QUESTION, Plans, type PlansDeps, type PlanView } from "../src/plans.js";
-import type { SessionInfo } from "../src/sessions.js";
-import type { PhaseEnd } from "../src/settings.js";
+import { openLog } from "../src/main/app/log.js";
+import type { HandoffLink, PhaseNext } from "../src/main/plans/handoffs.js";
+import type { PhaseDone } from "../src/main/plans/phase-checks.js";
+import { MAX_ASK_QUESTION, Plans, type PlansDeps, type PlanView } from "../src/main/plans/plans.js";
+import type { SessionInfo } from "../src/main/sessions/sessions.js";
+import type { PhaseEnd } from "../src/shared/settings.js";
 
 const CLAUDE = "0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a2b";
 const OTHER = "0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a2c";

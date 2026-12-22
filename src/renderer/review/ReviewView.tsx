@@ -16,7 +16,7 @@ import {
   useRef,
   useState,
 } from "react";
-import type { ReviewScope } from "../../review.js";
+import type { ReviewScope } from "../../main/sessions/review.js";
 import { Button } from "../../ui/components/Button.js";
 import { Code, DiffLine } from "../../ui/components/Diff.js";
 import { EmptyState } from "../../ui/components/EmptyState.js";

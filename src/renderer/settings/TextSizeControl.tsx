@@ -3,7 +3,7 @@
 
 import { Radio, RadioGroup } from "@ui-sdk/react/radio";
 import { useEffect, useState } from "react";
-import { TEXT_PERCENT, TEXT_SIZES, type TextSize, zoomFactor } from "../../settings.js";
+import { TEXT_PERCENT, TEXT_SIZES, type TextSize, zoomFactor } from "../../shared/settings.js";
 
 const NAMED = [
   { value: "small", label: "Small" },

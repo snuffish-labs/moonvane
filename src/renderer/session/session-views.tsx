@@ -1,20 +1,20 @@
 import type { UsageInfo } from "@moonvane/core/protocol";
-import type { PhaseDone } from "../phase-checks.js";
-import type { SessionInfo } from "../sessions.js";
-import { bridge } from "./bridge.js";
-import type { EmptyActions } from "./chat/EmptySession.js";
-import type { LiveSurfaceEntry } from "./palette/items.js";
-import type { ReviewAsk } from "./review/ReviewView.js";
-import { createSession, type SessionClient } from "./session/session-client.js";
-import type { SessionSettings, SessionViewHandle, SettingMsg } from "./session/types.js";
-import { nameOf, rowStatus, type SessionStatus } from "./window/sessions.js";
+import type { PhaseDone } from "../../main/plans/phase-checks.js";
+import type { SessionInfo } from "../../main/sessions/sessions.js";
+import { bridge } from "../bridge.js";
+import type { EmptyActions } from "../chat/EmptySession.js";
+import type { LiveSurfaceEntry } from "../palette/items.js";
+import type { ReviewAsk } from "../review/ReviewView.js";
+import { nameOf, rowStatus, type SessionStatus } from "../window/sessions.js";
+import { createSession, type SessionClient } from "./session-client.js";
+import type { SessionSettings, SessionViewHandle, SettingMsg } from "./types.js";
 
 type Session = SessionClient;
 
 interface ViewBundle {
-  mountSessionView: typeof import("./session/mount-session-view.js").mountSessionView;
-  ChatColumn: typeof import("./chat/ChatColumn.js").ChatColumn;
-  Starting: typeof import("./window/Starting.js").Starting;
+  mountSessionView: typeof import("./mount-session-view.js").mountSessionView;
+  ChatColumn: typeof import("../chat/ChatColumn.js").ChatColumn;
+  Starting: typeof import("../window/Starting.js").Starting;
 }
 
 /** What the sidebar shows of one session, and since when its status reads as it does. */
@@ -318,9 +318,9 @@ export class SessionViews {
     if (this.bundle || this.loading) return;
     this.loading = true;
     void Promise.all([
-      import("./session/mount-session-view.js"),
-      import("./chat/ChatColumn.js"),
-      import("./window/Starting.js"),
+      import("./mount-session-view.js"),
+      import("../chat/ChatColumn.js"),
+      import("../window/Starting.js"),
     ]).then(
       ([sv, cc, st]) => {
         this.bundle = { mountSessionView: sv.mountSessionView, ChatColumn: cc.ChatColumn, Starting: st.Starting };

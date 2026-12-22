@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type SetupFacts, setupChecks } from "../src/setup-checks.js";
+import { type SetupFacts, setupChecks } from "../src/main/sessions/setup-checks.js";
 
 const facts = (
   over: Partial<SetupFacts> = {},

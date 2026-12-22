@@ -4,7 +4,7 @@
 import type { RateLimit, UsageInfo } from "@moonvane/core/protocol";
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@ui-sdk/react/popover";
 import { type CSSProperties, useEffect, useState } from "react";
-import type { DaySpend } from "../../spend.js";
+import type { DaySpend } from "../../main/sessions/spend.js";
 import { dayLabel, meterStatus, PLAN_WINDOWS, planReading, resetsIn, tokenCount } from "./usage.js";
 
 /** One session's usage, named as its sidebar row is. */
