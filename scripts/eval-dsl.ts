@@ -558,7 +558,7 @@ function collectKinds(node: DslNode, out: Set<string>): void {
 
 /** Extracts the final `surface` or `patch` DSL block from fenced or raw LLM output. */
 export function extractDslBlock(raw: string, rootKind: "surface" | "patch" = "surface"): string {
-  const fenceRe = /```(?:kdl|dsl|text)?\s*\n([\s\S]*?)```/gi;
+  const fenceRe = /```[\w-]*[ \t]*\n([\s\S]*?)```/g;
   let lastMatch: string | null = null;
   for (const match of raw.matchAll(fenceRe)) {
     const body = (match[1] ?? "").trim();

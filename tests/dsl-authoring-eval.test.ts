@@ -42,6 +42,9 @@ describe("DSL authoring eval corpus", () => {
     expect(extractDslBlock('Sure!\nsurface "b" title="B" { text "ok" }', "surface")).toBe(
       'surface "b" title="B" { text "ok" }',
     );
+    expect(extractDslBlock('```json\n{ "x": 1 }\n```\n```kdl\nsurface "c" { text "ok" }\n```', "surface")).toBe(
+      'surface "c" { text "ok" }',
+    );
     const corrected =
       '```kdl\nsurface "draft" title="Draft" { bad_node }\n```\nCorrection:\n```kdl\nsurface "fixed" title="Fixed" { text "ok" }\n```';
     expect(extractDslBlock(corrected, "surface")).toBe('surface "fixed" title="Fixed" { text "ok" }');
