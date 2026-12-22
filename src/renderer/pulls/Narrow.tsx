@@ -95,6 +95,7 @@ export function useNarrowReview(
   });
   const narrow = room === "narrow";
   return {
+    room,
     narrow,
     /** The window itself is below 960px, whatever the pane. */
     small,

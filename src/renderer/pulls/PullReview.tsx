@@ -818,6 +818,7 @@ export function PullReview({
       aria-label={`Review !${pull.id}`}
       data-view-focus=""
       data-narrow={narrow.narrow || undefined}
+      data-room={narrow.room}
       tabIndex={-1}
       onKeyDown={motions.keys(
         peek.keys(
@@ -851,9 +852,9 @@ export function PullReview({
             </Button>
             <span className="kd-pull-id">!{pull.id}</span>
             <h2 className="kd-pull-title">{pull.title}</h2>
-            <span className="kd-pull-author">
+            <span className="kd-pull-author" title={pull.author.name}>
               <Avatar name={pull.author.name} avatar={pull.author.avatar} />
-              {pull.author.name}
+              <span className="kd-pull-author-name">{pull.author.name}</span>
             </span>
             <LensSwitch chapters={chapters !== null && tab === "files"} lens={lens} onLens={lensOf.setLens} />
             <HeadEnd
