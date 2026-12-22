@@ -1,0 +1,116 @@
+/* An older turn folded to one row (DESIGN.md "Chat log"), your words at the left and what came of them at the right. */
+.kd-fold {
+  display: grid;
+  flex: none;
+  grid-template-columns: var(--chat-mine) minmax(0, 1fr) auto;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--fg);
+  font: 400 var(--text-base) / var(--leading-base) var(--font-ui);
+  text-align: left;
+  cursor: pointer;
+}
+.kd-fold > span {
+  padding-block: var(--space-3);
+  background: var(--surface-raised);
+}
+.kd-fold > .kd-fold-mine {
+  padding-inline: var(--space-6) var(--space-4);
+  background: var(--pick-surface);
+}
+.kd-fold-claude {
+  display: flex;
+  gap: var(--space-3);
+  min-width: 0;
+  padding-inline: var(--space-6) var(--space-4);
+}
+.kd-fold-claude > svg {
+  flex: none;
+  margin-top: var(--space-half);
+}
+.kd-fold-what,
+.kd-fold-when {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.kd-fold-what > span {
+  color: var(--fg-2);
+  font-size: var(--text-sm);
+}
+.kd-fold-words,
+.kd-fold-what > strong {
+  display: -webkit-box;
+  overflow: hidden;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.kd-fold-mine[data-command] > .kd-fold-words {
+  font: 400 var(--text-sm) / var(--leading-base) var(--font-mono);
+}
+.kd-fold > .kd-fold-when {
+  align-items: flex-end;
+  padding-right: var(--space-6);
+  color: var(--fg-2);
+  font: 400 var(--text-xs) / var(--leading-base) var(--font-mono);
+}
+.kd-fold-again,
+.kd-fold:hover :is(.kd-fold-words, .kd-fold-what > strong) {
+  text-decoration: underline;
+  text-underline-offset: var(--space-half);
+}
+.kd-fold-again {
+  font-weight: 600;
+}
+.kd-fold:focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: calc(-1 * var(--focus-width));
+}
+/* Opened, the turn goes on right under its row. */
+.kd-fold[aria-expanded="true"] > span {
+  padding-bottom: 0;
+}
+:is(.kd-fold, .kd-turn) + .kd-fold > span,
+.kd-fold[aria-expanded="false"] + .kd-turn:not(.kd-turn-tail) > .kd-turn-claude {
+  border-top: var(--rule) solid var(--line);
+}
+:is(.kd-fold, .kd-turn) + .kd-fold > .kd-fold-mine,
+.kd-fold[aria-expanded="false"] + .kd-turn:not(.kd-turn-tail) > .kd-turn-mine {
+  border-top: var(--rule) solid var(--line-frame);
+}
+
+/* A container query can't read a token, so its 540px is written out, as in turn.css. Your words stand on top. */
+@container kd-chat (max-width: 540px) {
+  .kd-fold {
+    grid-template: "mine when" auto "claude claude" auto / minmax(0, 1fr) auto;
+  }
+  .kd-fold > .kd-fold-mine {
+    grid-area: mine;
+    padding: var(--space-2) var(--space-4);
+  }
+  .kd-fold > .kd-fold-when {
+    grid-area: when;
+    flex-direction: row;
+    gap: var(--space-1);
+    padding: var(--space-2) var(--space-4) var(--space-2) 0;
+    background: var(--pick-surface);
+    color: var(--fg);
+  }
+  .kd-fold > .kd-fold-claude {
+    grid-area: claude;
+    padding: var(--space-2) var(--space-4);
+    border-top: 0;
+  }
+  .kd-fold[aria-expanded="true"] > .kd-fold-claude {
+    display: none;
+  }
+  :is(.kd-fold, .kd-turn) + .kd-fold > .kd-fold-when {
+    border-top-color: var(--line-frame);
+  }
+  .kd-fold[aria-expanded="false"] + .kd-turn:not(.kd-turn-tail) > .kd-turn-claude {
+    border-top: 0;
+  }
+}

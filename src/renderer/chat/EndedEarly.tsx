@@ -66,6 +66,14 @@ const gotSomewhere = ({ rest, info }: Turn) =>
     ),
   );
 
+const knownError = (error: string) => KNOWN.find((k) => k.said.test(error));
+
+/** What became of a turn that an error of its own broke, and what went wrong where its text is known. */
+export function endedTitle(turn: Turn): string {
+  const title = gotSomewhere(turn) ? "Claude stopped halfway." : "Claude didn't answer.";
+  return [title, knownError(turn.info?.error ?? "")?.what].filter(Boolean).join(" ");
+}
+
 /** On top of Claude's side of a turn that ended early: "Stopped before an answer", or the error in a band. */
 export function EndedEarly(props: {
   turn: Turn;
@@ -79,21 +87,17 @@ export function EndedEarly(props: {
   if (!endedEarly(turn)) return null;
   if (info?.error === undefined) return <h4 className="kd-ended-title">Stopped before an answer</h4>;
   const { error } = info;
-  const known = KNOWN.find((k) => k.said.test(error));
-  const title = gotSomewhere(turn) ? "Claude stopped halfway." : "Claude didn't answer.";
   const rewind = user && onRewind ? () => onRewind(user) : undefined;
   const next = [
     newest && !info.stored && filesAsLeft(turn, results) && "Your files are as Claude left them.",
     // A session that can't be rewound has stopped, so it takes no message either.
-    newest && rewind && `${known?.carryOn ?? "Send a message to carry on"}, or rewind and ask again.`,
+    newest && rewind && `${knownError(error)?.carryOn ?? "Send a message to carry on"}, or rewind and ask again.`,
   ]
     .filter(Boolean)
     .join(" ");
   return (
     <div className="kd-ended-error">
-      <h4 className="kd-ended-title">
-        {title} {known?.what}
-      </h4>
+      <h4 className="kd-ended-title">{endedTitle(turn)}</h4>
       {error && <p className="kd-ended-text">{error}</p>}
       {next && <p>{next}</p>}
       {rewind && (

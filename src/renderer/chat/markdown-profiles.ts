@@ -170,14 +170,20 @@ function blockText(node: BlockNode): string[] {
 
 const RESULT_MAX = 100;
 
+/** A paragraph ends at the first blank line, so the rest of a reply, which can be long, isn't parsed. */
+const opening = (source: string) => parseMarkdown(source.trimStart().split(/\n[ \t]*\n/, 1)[0] ?? "", REPLY).children;
+
+/** What a reply opens with, up to its first blank line, as plain text on one line. */
+export function openingText(source: string): string {
+  return opening(source).flatMap(blockText).join(" ").replace(/\s+/g, " ").trim();
+}
+
 /**
  * The sentence a reply opens with as plain text, where it is short enough to title its turn. One that ends in a colon
  * introduces what follows, so it stays there.
  */
 export function openingResult(source: string): string | null {
-  // A paragraph ends at the first blank line, so the rest, which can be long, isn't parsed.
-  const [head = ""] = source.trimStart().split(/\n[ \t]*\n/, 1);
-  const first = parseMarkdown(head, REPLY).children[0];
+  const first = opening(source)[0];
   if (first?.type !== "paragraph") return null;
   const text = inlineText(first.children).trim();
   return text.length > 0 && text.length <= RESULT_MAX && !text.endsWith(":") ? text : null;

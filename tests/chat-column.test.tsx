@@ -2,6 +2,7 @@
 
 import type { SubagentInfo } from "@moonvane/core/protocol";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cloneElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ChatSlotProps } from "../src/renderer/session/types.js";
 import "./setup-ui-sdk.js";
@@ -73,7 +74,7 @@ function column(
     watchPhases: vi.fn(() => () => {}),
     watchWaits: vi.fn(() => () => {}),
   };
-  render(
+  const view = (
     <ChatColumn
       messages={[
         { id: "u1", role: "user", parts: [{ type: "text", content: "Map this folder" }] },
@@ -108,11 +109,23 @@ function column(
       handoff={undefined}
       {...handlers}
       {...props}
-    />,
+    />
   );
-  return handlers;
+  const { rerender } = render(view);
+  return { ...handlers, again: (next: Partial<ChatSlotProps>) => rerender(cloneElement(view, next)) };
 }
 const box = () => screen.getByLabelText("Message Claude") as HTMLTextAreaElement;
+
+const done: PhaseDone = {
+  phase: 2,
+  name: "Payment service",
+  file: "plan.md",
+  ticked: true,
+  tests: null,
+  uncommitted: 0,
+  pull: null,
+  tokens: null,
+};
 
 describe("ChatColumn", () => {
   it("offers an approval's Review this turn, which asks for the session's Review tab", () => {
@@ -178,16 +191,6 @@ describe("ChatColumn", () => {
       push = fn;
       return () => {};
     };
-    const done: PhaseDone = {
-      phase: 2,
-      name: "Payment service",
-      file: "plan.md",
-      ticked: true,
-      tests: null,
-      uncommitted: 0,
-      pull: null,
-      tokens: null,
-    };
     const { send } = column({ cards: [], watchPhases });
     expect(screen.queryByRole("region", { name: /is done$/ })).toBeNull();
     act(() => push(done));
@@ -203,6 +206,29 @@ describe("ChatColumn", () => {
     act(() => push(done));
     expect(screen.getByRole("region", { name: "Approve Edit?" })).toBeTruthy();
     expect(screen.queryByRole("region", { name: /is done$/ })).toBeNull();
+  });
+
+  it("folds the turn you are scrolled up in when you pick Compact instead", () => {
+    const size = vi.spyOn(Element.prototype, "scrollHeight", "get").mockReturnValue(2000);
+    const box = vi.spyOn(Element.prototype, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 100, 600));
+    let push: (done: PhaseDone | null) => void = () => {};
+    const watchPhases = (fn: typeof push) => {
+      push = fn;
+      return () => {};
+    };
+    const messages = ["u1", "u2"].map((id) => ({
+      id,
+      role: "user" as const,
+      parts: [{ type: "text" as const, content: id }],
+    }));
+    const { again } = column({ cards: [], messages: messages.slice(0, 1), watchPhases });
+    act(() => push(done));
+    fireEvent.scroll(document.querySelector(".kd-chat") as Element);
+    fireEvent.click(screen.getByRole("button", { name: "Compact instead" }));
+    again({ messages });
+    expect(document.querySelector(".kd-fold")?.getAttribute("aria-expanded")).toBe("false");
+    size.mockRestore();
+    box.mockRestore();
   });
 
   it("says on your side of the turn that Claude waits for you, since when and what for", () => {

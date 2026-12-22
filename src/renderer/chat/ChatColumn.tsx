@@ -61,6 +61,12 @@ export function ChatColumn(
   // Remounting the block for each Ask phase N starts it on an empty question.
   const [asking, setAsking] = useState<number | null>(null);
   const [stageSession, setStageSession] = useState<string | null>(null);
+  // How many messages went straight in: one that waits in the queue goes in by itself, whatever you are reading then.
+  const [sent, setSent] = useState(0);
+  const send = (text: string) => {
+    if (!busy) setSent((n) => n + 1);
+    props.send(text);
+  };
   const isEmpty = messages.length === 0 && !props.working;
   const folder = useSessionFolder(props.empty.read, isEmpty && (props.live || props.stopped), props.visible);
   // A starter goes on in the message box, so each one moves the focus there.
@@ -101,6 +107,7 @@ export function ChatColumn(
               messages={messages}
               busy={busy}
               working={props.working}
+              sent={sent}
               onStop={stop}
               onRewind={props.rewind}
               waiting={waitOf(props, since)}
@@ -136,7 +143,7 @@ export function ChatColumn(
             onKeep={putAway}
             onCompact={() => {
               putAway();
-              props.send("/compact");
+              send("/compact");
             }}
           />
         )}
@@ -145,7 +152,7 @@ export function ChatColumn(
         oneLine={oldest !== undefined || phase !== null}
         value={props.draft}
         onChange={props.setDraft}
-        onSend={props.send}
+        onSend={send}
         onEscape={() => {
           if (busy) stop();
           return busy;

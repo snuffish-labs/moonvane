@@ -1,11 +1,15 @@
 import { STEERED_FLAG, type TurnInfo } from "@moonvane/core/protocol";
 import type { UIMessage } from "@tanstack/ai";
-import { type ReactNode, type UIEvent, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, type ReactNode, useContext, useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { Button } from "../../ui/components/Button.js";
 import { Spark } from "../../ui/components/Spark.js";
 import { StatusRing } from "../../ui/components/StatusRing.js";
+import { AgentsContext } from "./agents.js";
 import { ClaudeTurn } from "./ClaudeTurn.js";
 import { EndedEarly, endedEarly } from "./EndedEarly.js";
+import { FoldRow } from "./FoldRow.js";
+import { useFolding } from "./folding.js";
+import { useLogPlace } from "./log-place.js";
 import { ResultLine } from "./Markdown.js";
 import { useBecomesSpark } from "./moon.js";
 import { useTurnEnd } from "./motion.js";
@@ -19,13 +23,11 @@ import {
   turnEnding,
   turnResult,
 } from "./turn.js";
-import { isYours, SessionNote, UserMessage } from "./UserMessage.js";
+import { isYours, parseSurfaceChatMessage, SessionNote, SurfaceTitles, textOf, UserMessage } from "./UserMessage.js";
 import { useWaited } from "./WaitingBand.js";
 
 /** Text that stops changing this long is done; the turn is then wrapping up (hooks, bookkeeping). */
 const QUIET_MS = 2500;
-/** How close to the bottom, in pixels, still counts as reading the newest output. */
-const PIN_SLACK = 48;
 const TICK_MS = 500;
 
 /** What Claude is doing now, from the newest part of the conversation. */
@@ -113,12 +115,17 @@ function Ending({ info }: { info: TurnInfo }) {
   );
 }
 
+/** A turn's key: your message's, else what stands before your first one. */
+const idOf = (t: Turn) => t.user?.id ?? "before";
+
 interface ChatLogProps {
   messages: readonly UIMessage[];
   /** A turn is running. */
   busy: boolean;
   /** Claude is at work: busy, and nothing (a card, a screen) is waiting on the user. */
   working: boolean;
+  /** How many messages you have sent that didn't wait in the queue. */
+  sent: number;
   onStop: () => void;
   /** Rewinds to just before one of the user's messages; undefined while the chat can't be rewound. */
   onRewind: ((message: UIMessage) => void) | undefined;
@@ -130,7 +137,7 @@ interface ChatLogProps {
 
 /**
  * The conversation in two sides, a row per turn, oldest first: your words and how the turn goes on the left, what
- * Claude did on the right. It follows new output only while the reader is at the bottom; scrolling up unpins it.
+ * Claude did on the right, the older ones folded. It follows new output only while the reader is at the bottom.
  */
 export function ChatLog(props: ChatLogProps) {
   const { messages, busy, working } = props;
@@ -143,28 +150,28 @@ export function ChatLog(props: ChatLogProps) {
   }, [busy]);
   // A surface reply can add a turn while the one before it still runs.
   const live = busy ? (turns.findLast((t) => t.info && t.info.endedAt === undefined) ?? turns.at(-1)) : undefined;
-  const end = useRef<HTMLDivElement>(null);
-  const pinned = useRef(true);
-  const onScroll = (e: UIEvent<HTMLDivElement>) => {
-    const el = e.currentTarget;
-    pinned.current = el.scrollHeight - el.scrollTop - el.clientHeight < PIN_SLACK;
-  };
-  // An empty session scrolls as one, message box and all, so following the log's end would take the box out of view.
-  const follows = messages.length > 0 || working;
-  // biome-ignore lint/correctness/useExhaustiveDependencies: new output or cards move the bottom.
-  useEffect(() => {
-    if (follows && pinned.current) end.current?.scrollIntoView({ block: "end" });
-  }, [messages, props.cards, working]);
-  // What stands under the log (a queued message, a growing message box) takes its height from the log's bottom.
-  const log = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!follows) return;
-    const resized = new ResizeObserver(() => {
-      if (pinned.current) end.current?.scrollIntoView({ block: "end" });
-    });
-    if (log.current) resized.observe(log.current);
-    return () => resized.disconnect();
-  }, [follows]);
+  const newest = turns.at(-1);
+  const running = new Set(
+    useContext(AgentsContext)?.list.flatMap((a) => (a.status === "running" && a.toolUseId ? [a.toolUseId] : [])),
+  );
+  const asksOn = (t: Turn) =>
+    running.size > 0 && t.rest.some((m) => m.parts.some((p) => p.type === "tool-call" && running.has(p.id)));
+  const place = useLogPlace({
+    follows: messages.length > 0 || working,
+    messages,
+    cards: props.cards,
+    working,
+  });
+  const must = turns.filter((t) => t === newest || t === live || asksOn(t)).map(idOf);
+  const replied = Boolean(newest?.user && parseSurfaceChatMessage(textOf(newest.user)));
+  const folding = useFolding({ log: place.log, must, sent: props.sent, replied, pinned: place.pinned });
+  const { onScroll } = place;
+  // Opening an older turn puts more under you, or less, without a scroll.
+  useLayoutEffect(() => {
+    if (folding.opened > 0) onScroll();
+  }, [folding.opened, onScroll]);
+  const surfaces = useContext(SurfaceTitles);
+  const today = new Date().toDateString();
 
   const yours = (m: UIMessage) =>
     m.role === "user" ? (
@@ -180,7 +187,7 @@ export function ChatLog(props: ChatLogProps) {
     const mine = t.rest.filter(isYours);
     const claudes = t.rest.filter((m) => !isYours(m));
     return (
-      <div key={t.user?.id ?? "before"} className="kd-turn">
+      <div className="kd-turn" data-turn={idOf(t)}>
         <div className="kd-turn-mine">
           <div className="kd-turn-stick">
             {(t.user || mine.length > 0) && (
@@ -199,7 +206,7 @@ export function ChatLog(props: ChatLogProps) {
           {(isRunning || claudes.length > 0 || endedEarly(t)) && <h3 className="kd-sr-only">Claude</h3>}
           {isRunning && <Now messages={messages} results={results} />}
           {result && <ResultLine source={result.source} />}
-          <EndedEarly turn={t} results={results} newest={t === turns.at(-1)} onRewind={props.onRewind} />
+          <EndedEarly turn={t} results={results} newest={t === newest} onRewind={props.onRewind} />
           {claudes.length > 0 && (
             <ClaudeTurn
               messages={claudes}
@@ -214,15 +221,34 @@ export function ChatLog(props: ChatLogProps) {
     );
   };
 
+  /** An older turn has its row, folded or not; the newest, one that still runs and a trimmed log's first have none. */
+  const folds = (t: Turn): t is Turn & { user: UIMessage } => t.user !== null && !must.includes(t.user.id);
+
   return (
-    <div ref={log} className="kd-chat" aria-live="polite" onScroll={onScroll}>
-      {turns.map(row)}
+    <div ref={place.log} className="kd-chat" aria-live="polite" onScroll={place.onScroll}>
+      {turns.map((t) => {
+        const stands = !folds(t) || folding.stands(t.user.id);
+        return (
+          <Fragment key={idOf(t)}>
+            {folds(t) && (
+              <FoldRow
+                turn={t}
+                surface={surfaces.get(t.user.id)}
+                open={stands}
+                today={today}
+                onToggle={folding.toggle}
+              />
+            )}
+            {stands && row(t)}
+          </Fragment>
+        );
+      })}
       {/* Its own row, so a card keeps what is typed in it when a new turn starts above. */}
       <div className="kd-turn kd-turn-tail">
         <div className="kd-turn-mine" />
         <div className="kd-turn-claude">{props.cards}</div>
       </div>
-      <div ref={end} />
+      <div ref={place.end} />
     </div>
   );
 }

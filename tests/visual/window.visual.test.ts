@@ -1173,8 +1173,13 @@ async function stopInViewAfterLongAnswer(page: Page): Promise<boolean> {
   return stop.y >= log.y && stop.y + stop.height <= log.y + log.height;
 }
 
-/** Opens the newest turn's steps, shoots them, and goes to the top, where your side doesn't stick over Claude's. */
+async function openOlder(page: Page) {
+  for (const older of await page.locator(".kd-fold").all()) await older.click();
+}
+
+/** Opens the older turns and the newest one's steps, shoots those, and goes to the top, where your side doesn't stick over Claude's. */
 async function openSteps(page: Page, width: number) {
+  await openOlder(page);
   await page
     .getByRole("button", { name: /^All \d+ steps/ })
     .last()
@@ -1214,7 +1219,7 @@ describe("the chat in two sides", () => {
     await page.evaluate("document.fonts.ready");
     await page.keyboard.press("Meta+1");
     await page.addStyleTag({ content: `.kd-chat { flex-basis: auto; width: ${width}px; }` });
-    const answer = page.locator(".kd-turn").nth(2).locator(".kd-turn-claude");
+    const answer = page.locator(".kd-turn").first().locator(".kd-turn-claude");
     await answer.locator('.kd-code[data-kind="keyword"]').first().waitFor();
     for (const mode of ["mocha", "latte"] as const) {
       await page.emulateMedia({ colorScheme: mode === "mocha" ? "dark" : "light" });
@@ -1682,6 +1687,7 @@ describe("your side of the chat", () => {
     await page.evaluate("document.fonts.ready");
     await page.keyboard.press("Meta+1");
     await page.getByRole("button", { name: "View Image 1" }).waitFor();
+    await openOlder(page);
     await page.addStyleTag({ content: `.kd-chat { flex-basis: auto; width: ${width}px; }` });
     for (const mode of ["mocha", "latte"] as const) {
       await page.emulateMedia({ colorScheme: mode === "mocha" ? "dark" : "light" });
