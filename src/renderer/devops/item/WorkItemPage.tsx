@@ -25,11 +25,12 @@ import { Button } from "../../../ui/components/Button.js";
 import { Kbd } from "../../../ui/components/Kbd.js";
 import { Spark } from "../../../ui/components/Spark.js";
 import { StatusRing } from "../../../ui/components/StatusRing.js";
-import { modKey, typing, windowKey } from "../../keys.js";
+import { modKey, windowKey } from "../../keys.js";
 import { Avatar } from "../../pulls/Avatar.js";
 import { errorText } from "../../window/actions.js";
 import { ageOf } from "../../window/sessions.js";
 import { sessionsOf } from "../groups.js";
+import { isOurs } from "../ours.js";
 import { StateRing } from "../StateRing.js";
 import { TypeIcon } from "../TypeIcon.js";
 import { when } from "../WorkBand.js";
@@ -501,14 +502,6 @@ function Body(props: {
 
 const mac = navigator.userAgent.includes("Macintosh");
 
-/** Whether a key is `page`'s own: ones pressed in it, or with the focus nowhere, but not in a dialog, a menu or a text field. */
-export function isOurs(e: KeyboardEvent, page: HTMLElement | null): boolean {
-  if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return false;
-  if (typing(e.target) || !(e.target instanceof Element)) return false;
-  if (e.target.closest("dialog, [role=dialog], [role=menu]")) return false;
-  return e.target === document.body || page?.contains(e.target) === true;
-}
-
 /** What of the item couldn't be read, if anything. `keyed`: ⌘R reads it again here. */
 export function ReadFailed(props: { shown: ReturnType<typeof useItem>; now: number; keyed: boolean }) {
   const { item, at, error, again } = props.shown;
@@ -663,7 +656,6 @@ export function WorkItemPage(props: {
   const start = useStart();
   const root = useRef<HTMLElement>(null);
   const main = useRef<HTMLDivElement>(null);
-  const field = useRef<HTMLTextAreaElement>(null);
   const move = useRef<HTMLButtonElement>(null);
   useEffect(() => main.current?.focus(), []);
   // On the window: a button that goes away once pressed, such as Try again, leaves the focus nowhere. Before the paint,
@@ -675,7 +667,6 @@ export function WorkItemPage(props: {
       d: () => setDetails((shown) => !shown),
       h: onHistory,
       s: () => start(props.item),
-      r: () => field.current?.focus(),
       m: () => move.current?.click(),
     };
     const onKey = (e: KeyboardEvent) => {
@@ -706,10 +697,9 @@ export function WorkItemPage(props: {
           item && (
             <Reply
               {...props.drafting}
-              {...{ item, field }}
+              {...{ item, root, items }}
               id={item.id}
               comments={"error" in item.comments ? [] : item.comments}
-              comment={items.comment}
               onChanged={again}
               onLeave={() => main.current?.focus()}
             />

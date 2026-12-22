@@ -69,6 +69,10 @@ item again. To change anything but the discussion, press **Open in Azure DevOps*
 
 What you have written stays with the item, on its page and in **Threads**, until you send it or quit MoonVane.
 
+**Draft with Claude** (D in **Threads**) has Claude write the reply, from the item and, when you let Claude read it, the code
+of its open pull request. Only you see the draft. Press E to edit it, and ⌘↵ to send it the same way as your own words.
+To stop drafts, turn off **Discussions** in Settings › Accounts.
+
 When no answer comes, the comment may have arrived anyway. **Try again** looks for it first, so your team never gets it
 twice. When you may only read, MoonVane says so and the field is off. If your token is why, make one with Work Items
 (Read & write), and put it in with **Replace token** in Settings › Accounts.
