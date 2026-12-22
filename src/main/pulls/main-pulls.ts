@@ -254,7 +254,7 @@ export interface ServeDevOpsDeps<HandleEvent> {
     handle(channel: string, listener: (e: HandleEvent, ...args: unknown[]) => unknown): void;
   };
   fromSettings: (e: HandleEvent) => boolean;
-  devOps: Pick<AzureDevOps, "account" | "signIn" | "signOut">;
+  devOps: Pick<AzureDevOps, "account" | "signIn" | "signOut" | "teams">;
 }
 
 /** Settings › Accounts: only the Settings window signs in and out, and it never sees the token again. */
@@ -272,6 +272,10 @@ export function serveDevOps<HandleEvent>(deps: ServeDevOpsDeps<HandleEvent>): vo
   ipcMain.handle("devops:sign-out", (e) => {
     if (!fromSettings(e)) throw new Error("devops:sign-out is only for the Settings window");
     return devOps.signOut();
+  });
+  ipcMain.handle("devops:teams", (e) => {
+    if (!fromSettings(e)) throw new Error("devops:teams is only for the Settings window");
+    return devOps.teams();
   });
 }
 

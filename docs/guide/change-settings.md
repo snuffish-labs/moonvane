@@ -62,6 +62,12 @@ ask and deny rules; you can remove a rule here, not add one.
 Under **Accounts**, as [review a teammate's pull request](review-a-teammates-pr.md#sign-in-once) explains. The same
 section turns off Claude's first read of pull requests, for every repository or for one.
 
+## Pick your team
+
+Once you are signed in, **Your team** in the same section lists the teams you are in, each with its sprint and size.
+Press **Follow** on the one whose sprint you follow, and **Change** to pick another. The token needs Project and Team
+(Read) for this. Without it, the list says why it is empty and the rest works.
+
 ## Change the keys
 
 Under **Keyboard** and **Vim**, as [use the keyboard](use-the-keyboard.md#change-the-keys) explains.

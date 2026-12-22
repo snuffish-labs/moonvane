@@ -479,6 +479,10 @@ A token is asked about only at `dev.azure.com/<organization>`, since a token for
 A token kept without an organization is for all of them, and Settings says that those stop on 2027-01-27.
 The Settings window sends a token once and never gets one back.
 
+**Your team.** Settings › Accounts lists the teams of each organization the sign-in reaches (`sprint.ts`), read from
+main when the list opens, and keeps the one you follow as `team` in `settings.json`. It stays there at sign-out; a sign-in
+that doesn't reach its organization asks for a team again.
+
 **Sync.** The class forks the sync process once a sign-in is kept and stops it at sign-out and quit. A sign-in as
 another account stops it too, and drops the inbox, before the new sign-in is kept: a sync answer on its way belonged
 to the account before, and each operation reads the sign-in before it finds its pull request in the inbox, so it never
@@ -495,6 +499,11 @@ that dies is logged and started again after 10 s.
 items never hold up pull requests. What a state means (Proposed, In progress, Resolved, finished) comes from each
 project's process, since teams name their states themselves, and is read again only for a state it lacks. A failed read keeps
 the last items and says why beside them, and so does one organization that fails.
+
+**One work item.** Opening an item reads it straight from main (`item.ts`), as a pull request's threads are: its text,
+discussion, tasks, pull requests and attachments, of which all but the text fail alone. Main keeps each opened item until
+sign-out, so it shows at once the next time and is then read again. A picture in its text goes through main too, by its
+attachment's id only, so the token never goes to an address someone wrote.
 
 **Inbox.** The class groups each sync into waiting on you, updated, reviewed and yours (the package's `inbox.ts`).
 Azure DevOps keeps no time for a vote, so it remembers your vote and the source head in `pull-reviews.json`: a later

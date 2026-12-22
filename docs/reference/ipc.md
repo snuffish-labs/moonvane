@@ -69,6 +69,9 @@ sending to the page, which listens with `on`.
 | `work:get` | ask | `work.onChange(fn, onError)` | Your open work items in Azure DevOps, once. |
 | `work:changed` | push | `work.onChange(fn, onError)` | Them again after each read, or why it failed. |
 | `work:read` | ask | `work.readNow()` | Reads them now, unless a read is on its way. |
+| `item:known` | ask | `items.known(item)` | One work item as last read since sign-in, or null. |
+| `item:read` | ask | `items.read(item)` | One work item with its discussion, tasks, code and attachments, read now. |
+| `item:picture` | ask | `items.picture(organization, src)` | A picture in an item's text as a data URL. Refused for anything but an attachment in that organization, so the sign-in goes nowhere else. |
 
 ## Review and pull requests
 
@@ -86,7 +89,7 @@ sending to the page, which listens with `on`.
 | `pulls:lines` | ask | `pulls.lines(blob)` | A file's lines in a pull request. |
 | `pulls:definitions` | ask | `pulls.definitions(pull, name, path)` | The files of a pull request's commit where a name may be declared, with their text and the lines, searched in MoonVane's clone; or that the clone doesn't have the commit yet. Runs and fetches nothing, takes only an identifier, and a new search rejects the one before. |
 | `pulls:threads` | ask | `pulls.threads(pull)` | The comment threads people wrote on it. |
-| `pulls:avatar` | ask | `pulls.avatar(avatar)` | A person's picture from Azure DevOps as a data URL, by the name the inbox or a thread gives it. Refused for an organization no pull request in the inbox is from; rejects when Azure DevOps sends no picture. |
+| `pulls:avatar` | ask | `pulls.avatar(avatar)` | A person's picture from Azure DevOps as a data URL, by the name the inbox or a thread gives it. Refused for an organization no pull request in the inbox and no opened work item is from; rejects when Azure DevOps sends no picture. |
 | `pulls:reply` | ask | `pulls.reply(pull, reply)` | Your reply in a reviewer's thread on your own pull request, resolving it if asked; posted only on Reply. Rejects with what went out. Refused for a pull request that isn't yours. |
 | `pulls:own` | ask | `pulls.own(pull)` | Your own pull request's session, which can edit, in a worktree of MoonVane's clone on a local branch with no remote: a new one or the one it has; its id. Null when Settings has Claude read no code there. Refused for a pull request that isn't yours. |
 | `pulls:review` | ask | `pulls.review(pull)` | Start review of a teammate's pull request: the id of its read-only session ([decision 0050](../decisions/0050-review-is-a-read-only-session.md)), the one it has or a new one in its worktree, which may still be starting; null when Settings has Claude read no code in the repository. Refused for your own. |
@@ -165,7 +168,7 @@ sending to the page, which listens with `on`.
 | `settings:changed` | push | `settings.onChange(fn)` | The settings again after each change. |
 | `settings:find` | push | `settings.onFind(fn)` | A search is waiting for the Settings page. |
 | `settings:take-find` | ask | `settings.onFind(fn)` | Takes that search. |
-| `settings:set` | ask | `settings.set`, `removeRule`, `forgetFolder`, `neverRead`, `readAgain`, `clearRepoCheckout`, `resetKeyMap` | Changes one setting; main checks each change. Settings › Vim's `leaderKey`, `hintKey` and `commandKey` rebind a key in `keys.json`, and `resetKeys` puts it back to its defaults. |
+| `settings:set` | ask | `settings.set`, `removeRule`, `forgetFolder`, `neverRead`, `readAgain`, `follow`, `clearRepoCheckout`, `resetKeyMap` | Changes one setting; main checks each change. Settings › Vim's `leaderKey`, `hintKey` and `commandKey` rebind a key in `keys.json`, and `resetKeys` puts it back to its defaults. |
 | `settings:open-keys` | ask | `settings.openKeyMap()` | Opens `keys.json` in the system's editor, writing the keys as they are first when there is no file. |
 | `settings:repos` | ask | `settings.repos()` | The inbox's repositories, for Accounts' per-repo opt out and local checkouts. |
 | `settings:pick-repo-checkout` | ask | `settings.pickRepoCheckout(key)` | Opens the system folder picker to set the local checkout folder for an Azure DevOps repository; null when canceled. |
@@ -180,3 +183,4 @@ sending to the page, which listens with `on`.
 | `devops:account` | ask | `settings.devOps.account()` | The Azure DevOps sign-in and how its last sync went. |
 | `devops:sign-in` | ask | `settings.devOps.signIn(signIn)` | Signs in with a token and its organization, or the Azure CLI. |
 | `devops:sign-out` | ask | `settings.devOps.signOut()` | Signs out. |
+| `devops:teams` | ask | `settings.devOps.teams()` | The teams whose sprint you can follow, yours first with their sprint and size. Settings window only. |

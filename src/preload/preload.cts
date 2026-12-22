@@ -161,6 +161,11 @@ const bridge: MoonVaneBridge = {
     onChange: (fn, onError) => subscribe("work:changed", "work:get", fn, onError),
     readNow: () => ipcRenderer.invoke("work:read"),
   },
+  items: {
+    known: (item) => ipcRenderer.invoke("item:known", item),
+    read: (item) => ipcRenderer.invoke("item:read", item),
+    picture: (organization, src) => ipcRenderer.invoke("item:picture", { organization, src }),
+  },
   pulls: {
     onChange: (fn, onError) => subscribe("pulls:changed", "pulls:get", fn, onError),
     diff: (pull, range) => ipcRenderer.invoke("pulls:diff", { ...pullKey(pull), range }),
@@ -265,6 +270,7 @@ const bridge: MoonVaneBridge = {
     repos: () => ipcRenderer.invoke("settings:repos"),
     neverRead: (key) => ipcRenderer.invoke("settings:set", "neverRead", key),
     readAgain: (key) => ipcRenderer.invoke("settings:set", "readAgain", key),
+    follow: (team) => ipcRenderer.invoke("settings:set", "team", team),
     pickRepoCheckout: (key) => ipcRenderer.invoke("settings:pick-repo-checkout", key),
     clearRepoCheckout: (key) => ipcRenderer.invoke("settings:set", "clearRepoCheckout", key),
     openKeyMap: () => ipcRenderer.invoke("settings:open-keys"),
@@ -283,6 +289,7 @@ const bridge: MoonVaneBridge = {
       account: () => ipcRenderer.invoke("devops:account"),
       signIn: (signIn) => ipcRenderer.invoke("devops:sign-in", signIn),
       signOut: () => ipcRenderer.invoke("devops:sign-out"),
+      teams: () => ipcRenderer.invoke("devops:teams"),
     },
   },
 };
