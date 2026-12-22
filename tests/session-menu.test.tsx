@@ -20,12 +20,13 @@ const settings: SessionSettings = {
   ],
 };
 
-function menu(live = true, over: Partial<SessionSettings> = {}) {
+function menu(live = true, over: Partial<SessionSettings> = {}, review = false) {
   const change = vi.fn();
   render(
     <SessionMenu
       mac
       settings={{ ...settings, ...over }}
+      review={review}
       current="claude-opus-5-5"
       context={null}
       live={live}
@@ -48,6 +49,14 @@ function menu(live = true, over: Partial<SessionSettings> = {}) {
 }
 
 describe("the session menu", () => {
+  it("offers a review session no Rename, and no way to a session that writes", () => {
+    menu(true, { readOnly: true }, true);
+    for (const name of [/^Rename/, /^Hand off/, /^Run as phases/, /^Back to CLI/])
+      expect(screen.queryByRole("button", { name })).toBeNull();
+    for (const name of [/^Mark done/, /^Archive/, /^Compact context/])
+      expect(screen.getByRole("button", { name })).toBeTruthy();
+  });
+
   it("names the model, effort and context in effect, and the mode only when it isn't Ask", () => {
     expect(menuLabel(settings, null, null)).toBe("Opus 5.5");
     expect(menuLabel({ ...settings, effort: "high" }, null, { percent: 41.4 })).toBe("Opus 5.5 · high · ctx 41%");

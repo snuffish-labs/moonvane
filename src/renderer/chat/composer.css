@@ -1,10 +1,20 @@
 /* The message box (DESIGN.md "Message box"): a band on your colour under both sides of the chat. */
+/* What the band hasn't covered yet as it slides out has the log's own colour. */
 .kd-column {
-  container: kd-column / inline-size;
+  position: relative;
+  background: var(--surface-raised);
+  container: kd-column / size;
 }
+/*
+ * In a short chat the band shrinks into it: the queued messages give way first, then the text, then its images. Down
+ * to a height that keeps some of each and Send in sight; from there what waits over the box gives way.
+ */
 .kd-composer {
+  --composer-min: calc(var(--composer-h) * var(--density));
   display: flex;
-  flex: none;
+  flex: 0 9999 auto;
+  box-sizing: border-box;
+  min-height: calc-size(max-content, min(size, var(--composer-min)));
   flex-direction: column;
   gap: var(--space-3);
   padding: var(--space-4) var(--space-4) var(--space-4) var(--space-6);
@@ -12,9 +22,17 @@
   color: var(--fg);
 }
 
+/* Queued messages over a box that isn't one line need their own room. */
+.kd-composer:has(> .kd-queued):not(:has(> [data-line])) {
+  --composer-min: calc(var(--composer-h) * var(--density) + var(--control-md) + var(--space-6) + var(--space-3));
+}
+
 /* Messages sent while Claude works. More than a few scroll, so they never push the log out of the chat. */
 .kd-queued {
   display: flex;
+  /* So much more than the box's 1 that the box shrinks only once the list is down to about one message. */
+  flex-shrink: 9999;
+  min-height: calc(var(--control-md) + var(--space-6));
   flex-direction: column;
   gap: var(--space-2);
   max-height: var(--composer-h);
@@ -52,6 +70,7 @@
 
 .kd-composer-frame {
   display: flex;
+  min-height: 0;
   flex-direction: column;
   gap: var(--space-2);
   padding: var(--space-3) var(--space-3) var(--space-3) var(--space-4);
@@ -94,11 +113,16 @@
 }
 .kd-composer-row {
   display: flex;
+  /* Down to the text's one line before the images lose any height. */
+  flex-shrink: 9999;
+  min-height: calc(var(--text-md) * var(--leading-base));
+  max-height: 100%;
   align-items: flex-start;
   gap: var(--space-3);
 }
 .kd-composer-box {
   flex: 1;
+  align-self: stretch;
   box-sizing: border-box;
   min-width: 0;
   /* One line, growing with the text and the chat's width; ui-sdk gives a textarea five lines at rest. */
@@ -127,6 +151,7 @@
 }
 .kd-composer-foot {
   display: flex;
+  flex: none;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
@@ -146,6 +171,11 @@
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);
+  min-height: 0;
+  /* Room for the focus ring, which the scrolling would cut off. */
+  margin: calc(-1 * (var(--focus-offset) + var(--focus-width)));
+  padding: calc(var(--focus-offset) + var(--focus-width));
+  overflow-y: auto;
 }
 .kd-attachment {
   display: flex;
@@ -166,5 +196,38 @@
   }
   .kd-composer-hint-wide {
     display: none;
+  }
+}
+
+/* Too short for a card and whole queued messages: each goes to one line until it is answered, one in sight. */
+@container kd-column (max-height: 400px) {
+  .kd-band-slot:has(.kd-band:not(.kd-phase-done)) ~ .kd-composer {
+    &:has(> .kd-queued) {
+      --composer-min: calc(var(--composer-h) * var(--density) + var(--control-md) + var(--space-3));
+    }
+    &:has(> [data-line]) {
+      --composer-min: calc(2 * var(--space-12));
+    }
+    &:has(> .kd-queued):has(> [data-line]) {
+      --composer-min: calc(2 * var(--space-12) + var(--control-md));
+    }
+    > .kd-queued {
+      --ring: calc(var(--focus-offset) + var(--focus-width));
+      box-sizing: border-box;
+      min-height: calc(var(--control-md) + 2 * (var(--rule) + var(--ring)));
+      /* Room for Send now's focus ring, which the scrolling would cut off. */
+      margin: calc(-1 * var(--ring));
+      padding: var(--ring);
+    }
+    > .kd-queued > li {
+      padding: 0 0 0 var(--space-4);
+      border-color: transparent;
+    }
+    .kd-queued-label {
+      display: none;
+    }
+    .kd-queued-words {
+      -webkit-line-clamp: 1;
+    }
   }
 }

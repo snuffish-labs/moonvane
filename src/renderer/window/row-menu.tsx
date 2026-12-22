@@ -35,15 +35,27 @@ export function sessionMenu(s: SessionEntry, c: MenuContext): (MenuAction | Menu
     ...(vimKeys ? { keys: key.toUpperCase() } : {}),
     onSelect: () => c.onPlace(s.id, key),
   });
+  const done: MenuAction = {
+    label: s.done ? "Mark not done" : "Mark done",
+    keys: modKey(mac, "D"),
+    onSelect: () => actions.markDone(s.id),
+  };
+  const end: (MenuAction | MenuSubmenu)[][] = [
+    [
+      {
+        label: "Place in this workspace",
+        items: [place("Beside", "v"), place("Below", "s"), place("As a tab", "t")],
+      },
+    ],
+    [{ label: "Archive", keys: modKey(mac, "⌫"), destructive: true, onSelect: () => actions.archive(s.id) }],
+  ];
+  // A review can't be renamed, and the rest would open a teammate's code in a session that writes.
+  if (s.pull) return [[done], ...end];
   return [
     [{ label: "New session in this folder", keys: startsHereKey(mac), onSelect: () => actions.newIn(s.id) }],
     [
       { label: "Rename", keys: modKey(mac, "R"), onSelect: () => actions.rename(s.id) },
-      {
-        label: s.done ? "Mark not done" : "Mark done",
-        keys: modKey(mac, "D"),
-        onSelect: () => actions.markDone(s.id),
-      },
+      done,
       {
         label: "Hand off…",
         keys: modKey(mac, "H", true),
@@ -58,13 +70,7 @@ export function sessionMenu(s: SessionEntry, c: MenuContext): (MenuAction | Menu
         onSelect: () => actions.backToCli(s.id),
       },
     ],
-    [
-      {
-        label: "Place in this workspace",
-        items: [place("Beside", "v"), place("Below", "s"), place("As a tab", "t")],
-      },
-    ],
-    [{ label: "Archive", keys: modKey(mac, "⌫"), destructive: true, onSelect: () => actions.archive(s.id) }],
+    ...end,
   ];
 }
 

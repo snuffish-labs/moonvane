@@ -34,6 +34,9 @@ export type SurfaceHistoryRecord = {
   ts: number;
 };
 
+/** What a surface last showed and what the user last answered on it: all a revision of it needs. */
+export type ShownSurface = Pick<SurfaceHistoryRecord, "id" | "surface" | "data" | "replyDsl">;
+
 export type StoredSurfaceScreen = {
   sessionId: string;
   file: string;
@@ -120,6 +123,38 @@ export function readSurfaceRecords(
   const file = sessionFile(sessionId, dir);
   if (!file) return [];
   return readJsonl<unknown>(file).filter(isValidRecord);
+}
+
+/**
+ * Keeps what a rewound session has from before its cut in its own log. One line of another shape than a record, so
+ * History doesn't list the old session's decisions twice.
+ */
+export function appendShownBefore(
+  sessionId: string,
+  shownBefore: readonly ShownSurface[],
+  dir: string = defaultSurfaceHistoryDir(),
+): void {
+  const file = sessionFile(sessionId, dir);
+  if (!file) return;
+  mkdirSync(dir, { recursive: true });
+  appendFileSync(file, `${JSON.stringify({ sessionId, shownBefore })}\n`, "utf8");
+}
+
+function isShownSurface(v: unknown): v is ShownSurface {
+  if (!v || typeof v !== "object") return false;
+  const s = v as Record<string, unknown>;
+  return typeof s.id === "string" && isNode(s.surface);
+}
+
+/** Every surface a session knows of, oldest first: those from before a rewind, then its own. */
+export function readShownSurfaces(sessionId: string, dir: string = defaultSurfaceHistoryDir()): ShownSurface[] {
+  const file = sessionFile(sessionId, dir);
+  if (!file) return [];
+  return readJsonl<unknown>(file).flatMap((line): ShownSurface[] => {
+    if (isValidRecord(line)) return [line];
+    const before = (line as { shownBefore?: unknown } | null)?.shownBefore;
+    return Array.isArray(before) ? before.filter(isShownSurface) : [];
+  });
 }
 
 function formatDate(ts: number): string {

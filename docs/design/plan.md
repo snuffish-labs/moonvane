@@ -882,7 +882,7 @@ review of a pull request becomes a session, with a row, a place in a workspace a
 
 - ✓ **RS1.** A read-only session that lasts ([#786](https://github.com/snuffish-labs/moonvane/issues/786)).
 
-- **RS2.** Start review opens a review session ([#787](https://github.com/snuffish-labs/moonvane/issues/787)).
+- ✓ **RS2.** Start review opens a review session ([#787](https://github.com/snuffish-labs/moonvane/issues/787)).
 
 - **RS3.** Ask Claude talks to the review session ([#788](https://github.com/snuffish-labs/moonvane/issues/788)).
 
