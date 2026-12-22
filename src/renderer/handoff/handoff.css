@@ -200,6 +200,24 @@
   flex-wrap: wrap;
   gap: var(--space-2);
 }
+/* While a card waits in a short or narrow chat, one line, so the card has room; Open shows the rest. */
+@container kd-column (max-height: 480px) or (max-width: 540px) {
+  .kd-column[data-waiting] .kd-handoff-banner {
+    flex-wrap: nowrap;
+    padding-block: var(--space-1);
+  }
+  .kd-column[data-waiting] .kd-handoff-banner-text {
+    flex-basis: 0;
+  }
+  .kd-column[data-waiting] .kd-handoff-banner-text > b {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .kd-column[data-waiting] .kd-handoff-banner-text > span {
+    display: none;
+  }
+}
 
 /* Ask phase N, a turn of its own at the chat's end: your question, and what the earlier phase's fork answers. */
 .kd-phase-ask :is(p, h3) {
