@@ -59,9 +59,67 @@ export function headline({ still, moving, done }: Groups, mine: boolean, now: nu
   return moving.length === 0 && done.length > 0 ? `${all} is done` : `${all} moves`;
 }
 
-/** How much is done: tasks when every item has some, else items. */
-export function doneOf(items: SprintItem[]): { label: string; done: number; all: number } {
-  const byTask = items.every((i) => i.tasks.length > 0);
+/** How a sprint shows: the sentence on top, what it goes by, the groups, and the done ones that wait on one line. */
+export type Outlook = {
+  lead: string;
+  note: string;
+  groups: { title: string; items: SprintItem[] }[];
+  folded: SprintItem[];
+};
+
+const count = (n: number) => `${inWords(n)} ${n === 1 ? "item" : "items"}`;
+
+function pastOutlook(name: string, items: SprintItem[]): Outlook {
+  const done = items.filter((i) => i.category === "finished");
+  const left = items.filter((i) => i.category !== "finished");
+  const all = items.length === 1 ? "its one item" : `all ${count(items.length)}`;
+  return {
+    lead: `${name} finished ${left.length === 0 ? all : `${inWords(done.length)} of ${count(items.length)}`}`,
+    note: "An item that was moved to another sprint counts there, not here.",
+    groups: [
+      { title: "Not finished", items: left },
+      { title: "Done", items: done },
+    ],
+    folded: [],
+  };
+}
+
+function comingOutlook(name: string, items: SprintItem[]): Outlook {
+  const open = items.filter((i) => i.category !== "finished");
+  // One that is under way was ready for whoever started it.
+  const unready = open.filter((i) => i.category === "proposed" && i.missing);
+  const aren = unready.length === 1 ? "that isn’t" : "that aren’t";
+  return {
+    lead:
+      unready.length === 0 ? `Everything in ${name} is ready` : `${name} has ${count(unready.length)} ${aren} ready`,
+    note: "An item is ready once it has tasks and says when it is done, by its acceptance criteria or a bug's steps.",
+    groups: [
+      { title: "Not ready", items: unready },
+      { title: "Ready", items: open.filter((i) => !unready.includes(i)) },
+    ],
+    folded: items.filter((i) => i.category === "finished"),
+  };
+}
+
+/** `items` are the sprint's, or yours of them for `mine`. */
+export function outlookOf(sprint: Sprint, items: SprintItem[], mine: boolean, now: number): Outlook {
+  if (sprint.when === "past") return pastOutlook(sprint.name, items);
+  if (sprint.when === "coming") return comingOutlook(sprint.name, items);
+  const groups = groupsOf(items, sprint.stillBefore);
+  return {
+    lead: headline(groups, mine, now),
+    note: "MoonVane goes by what moves in Azure DevOps, not by hours: an item stands still after three working days without a change.",
+    groups: [
+      { title: "Standing still", items: groups.still },
+      { title: "Moving", items: groups.moving },
+    ],
+    folded: groups.done,
+  };
+}
+
+/** How much is done: tasks when every item has some, else items; a sprint that is over is judged by its items. */
+export function doneOf(when: Sprint["when"], items: SprintItem[]): { label: string; done: number; all: number } {
+  const byTask = when !== "past" && items.every((i) => i.tasks.length > 0);
   const counted = byTask ? items.flatMap((i) => i.tasks) : items;
   return {
     label: byTask ? "Tasks done" : "Items done",
@@ -84,8 +142,8 @@ export function datesOf({ start, finish }: Pick<Sprint, "start" | "finish">): st
 }
 
 /** The status bar's words while a sprint shows. */
-export function sprintStatus({ name, items }: Sprint): string {
+export function sprintStatus({ name, when, items }: Sprint): string {
   if (items.length === 0) return `${name}, no items`;
-  const { label, done, all } = doneOf(items);
+  const { label, done, all } = doneOf(when, items);
   return `${name}, ${done} of ${all} ${label.toLowerCase()}`;
 }
