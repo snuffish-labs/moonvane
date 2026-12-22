@@ -251,6 +251,8 @@ export type Inbox =
       failures: SyncFailure[];
       /** Why the latest sync failed after that one, or null; `pulls` are the last good ones meanwhile. */
       error: string | null;
+      /** True when this is the last list of an earlier run, shown until this run's first good sync. */
+      kept?: true;
       /** True when Azure DevOps refused the kept sign-in and the user needs to sign in again. */
       signInRefused?: boolean;
     };

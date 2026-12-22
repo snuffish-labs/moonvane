@@ -28,6 +28,7 @@ import { Avatar } from "./Avatar.js";
 import type { Reviewing } from "./count.js";
 import { readOpened, writeOpened } from "./opened.js";
 import { PullReview } from "./PullReview.js";
+import { syncWords } from "./sync-words.js";
 import { YourPull, type YoursActions } from "./YourPull.js";
 import "./pulls.css";
 
@@ -116,12 +117,6 @@ function Checks({ checks }: { checks: InboxPull["checks"] }) {
 const keyOf = (p: InboxPull) => `${p.organization}/${p.id}`;
 
 const ageSince = (iso: string, now: number) => ageOf(Math.max(0, now - Date.parse(iso)));
-
-/** "synced just now" under a minute (ageOf's "now"), else "synced 5m ago". */
-function syncedWhen(at: string, now: number): string {
-  const age = ageSince(at, now);
-  return age === "now" ? "synced just now" : `synced ${age} ago`;
-}
 
 /** The ring a row's menu header wears: waiting on you, or not. */
 const MENU_RINGS: Record<InboxGroup, RingState> = {
@@ -356,7 +351,7 @@ function SyncLine({ inbox, now }: { inbox: Extract<Inbox, { state: "synced" }>; 
   const source = sourceOf(inbox.pulls);
   return (
     <p className="kd-pulls-sync">
-      Azure DevOps{source && ` · ${source}`} · {syncedWhen(inbox.at, now)}
+      Azure DevOps{source && ` · ${source}`} · {syncWords(inbox, now)}
     </p>
   );
 }

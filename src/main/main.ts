@@ -1080,7 +1080,9 @@ app.whenReady().then(async () => {
         // An open one still keeps its drafts once the pull request has left the inbox, where there is none to start.
         const open = all.reviewOf(key);
         if (open) return open;
-        if (devOps.state().state !== "synced") throw new Error("Azure DevOps hasn't synced your pull requests yet.");
+        const inbox = devOps.state();
+        if (inbox.state !== "synced" || inbox.kept)
+          throw new Error("Azure DevOps hasn't synced your pull requests yet.");
         const found = devOps.review(key);
         if (!found) throw new Error("Settings › Accounts has Claude read no code in its repository.");
         return startReview(found, resume);

@@ -501,6 +501,13 @@ Azure DevOps keeps no time for a vote, so it remembers your vote and the source 
 head while your vote stands is "updated". A failed sync after a good one keeps the last pull requests and adds the
 error, and a sync that ends after a sign-out is dropped.
 
+**The last list at start.** After each good sync the list is kept in `pull-list.json` (the package's `kept-inbox.ts`), and
+the next launch shows it at once, with `kept` and its old time, until the first good sync replaces it. It only shows:
+Claude reads nothing from it, no push or end is told from it, and what isn't in it isn't called gone. It holds titles,
+names and descriptions from Azure DevOps, so only you can read the file (mode 600), and signing out, or in again,
+removes it. A file that is broken or from an older MoonVane, lacking a field the window reads, is set aside as
+`pull-list.json.corrupt`, which the log says; signing out removes that one too.
+
 **Diffs, threads and pushes.** For a pull request in the inbox, the class reads the changes from Azure DevOps, fetches
 each blob it lacks into a git repository in the profile (`pull-blobs`), checked against the id Azure DevOps named, and
 diffs the trees the same way a session's review is diffed. Teammates' threads and each push (iteration) come the same
