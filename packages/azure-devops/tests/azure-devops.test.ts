@@ -1167,6 +1167,24 @@ describe("new reviewer comments on your own pull requests", () => {
   });
 });
 
+it("reads no sprint for a team in an organization the sign-in doesn't reach", async () => {
+  const { d } = await syncedWith([], devOpsFetch);
+  const team = { organization: "elsewhere", projectId: "p1", project: "Payments", id: "t1", name: "Checkout" };
+  expect(await d.sprint(team)).toEqual({ team: null, sprint: null });
+});
+
+it("says when Azure DevOps refuses the sign-in for the sprint, and fails for the rest", async () => {
+  let status = 200;
+  const fetcher = (async (url: string | URL | Request, init?: RequestInit) =>
+    status === 200 ? devOpsFetch(url, init) : new Response("", { status })) as typeof fetch;
+  const { d } = await syncedWith([], fetcher);
+  const team = { organization: "shop", projectId: "p1", project: "Payments", id: "t1", name: "Checkout" };
+  status = 401;
+  expect(await d.sprint(team)).toEqual({ refused: expect.stringContaining("refused the sign-in") });
+  status = 503;
+  await expect(d.sprint(team)).rejects.toThrow(/503/);
+});
+
 describe("people's pictures", () => {
   const ANA = { organization: "shop", descriptor: "aad.QW5h" };
   const PICTURE = "https://dev.azure.com/shop/_apis/GraphProfile/MemberAvatars/aad.QW5h?size=1";
@@ -1199,6 +1217,21 @@ describe("people's pictures", () => {
     await d.signOut();
     await expect(d.avatar(ANA)).rejects.toThrow(/Nothing read from Azure DevOps/);
     expect(asked).toEqual([]);
+  });
+
+  it("reads those of the sprint's organization while the inbox is empty, until a sign-out", async () => {
+    const team = { organization: "shop", projectId: "p1", project: "Payments", id: "t1", name: "Checkout" };
+    const pictures = withPicture(png);
+    const fetcher = (async (url: string | URL | Request, init?: RequestInit) =>
+      String(url).includes("/iterations?")
+        ? Response.json({ value: [] })
+        : pictures.fetcher(url, init)) as typeof fetch;
+    const { d } = await syncedWith([], fetcher);
+    await expect(d.avatar(ANA)).rejects.toThrow(/Nothing read from Azure DevOps/);
+    expect(await d.sprint(team)).toEqual({ team, sprint: null });
+    expect(await d.avatar(ANA)).toMatch(/^data:image\/png/);
+    await d.signOut();
+    await expect(d.avatar(ANA)).rejects.toThrow(/Nothing read from Azure DevOps/);
   });
 
   it("logs a failure once, and asks again after the next sync", async () => {

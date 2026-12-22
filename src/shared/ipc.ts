@@ -19,6 +19,7 @@ import type {
   PullThread,
   PushRange,
   PushRead,
+  SprintRead,
   Team,
   TeamChoices,
   ThreadSuggestion,
@@ -439,9 +440,22 @@ export type MoonVaneBridge = {
   errors: ErrorsBridge;
   settings: SettingsBridge;
   pulls: PullsBridge;
+  sprint: SprintBridge;
   work: WorkBridge;
   items: ItemsBridge;
   feedback: FeedbackBridge;
+};
+
+/** The sprint of the team you follow, for the main window (plan DO3); main answers only MoonVane's page. */
+export type SprintBridge = {
+  /** Calls `fn` with the team you follow now and after another is picked, here or in Settings; returns an unsubscribe. */
+  onTeam(fn: (team: Team | null) => void, onError: (err: Error) => void): () => void;
+  /** Asks Azure DevOps for the followed team's current sprint. */
+  read(): Promise<SprintRead>;
+  /** The teams you can follow, yours first in each organization. */
+  teams(): Promise<TeamChoices>;
+  /** Follows a team, as Settings › Accounts' Your team does. */
+  follow(team: Team): Promise<void>;
 };
 
 /** Your open work items for the main window (plan DO2); main answers only MoonVane's page. */

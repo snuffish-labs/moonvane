@@ -47,7 +47,9 @@ import type {
   InboxPull,
   NewComment,
   Pull,
+  SprintRead,
   SyncFailure,
+  Team,
   TeamChoices,
   Work,
 } from "./protocol.js";
@@ -79,7 +81,7 @@ import {
   unpushed,
   worktreeDir,
 } from "./pull-clones.js";
-import { readTeams } from "./sprint.js";
+import { readSprint, readTeams } from "./sprint.js";
 import { type Asked, DevOpsSync, type SyncChild, type Synced, type Worked } from "./sync-child.js";
 import { pullThreads } from "./threads.js";
 import { type ViewedFile, ViewedFiles, viewedKey } from "./viewed.js";
@@ -118,6 +120,9 @@ const isSignInRefused = (error: string) => /refused the sign-in|has no sign-in M
 
 const forEveryOrganization = (signIn: DevOpsSignIn) => signIn.kind === "token" && signIn.organization === undefined;
 
+/** The day where you are, `YYYY-MM-DD`: Sweden writes a date so. */
+const localDay = (now: Date) => now.toLocaleDateString("sv-SE");
+
 export class AzureDevOps {
   private readonly sync: DevOpsSync;
   /** How the last sync went, for Settings › Accounts; null until the first one ends. */
@@ -126,6 +131,8 @@ export class AzureDevOps {
   private me: string | null = null;
   /** The last sync's Authorization header, for pictures: the Azure CLI takes a second to make one, too long for each. */
   private syncAuth: string | null = null;
+  /** The organization the last sprint came from and its Authorization header, for its people's pictures. */
+  private sprintFrom: { organization: string; auth: string } | null = null;
   /** People's pictures by organization and descriptor while MoonVane runs; one that failed is asked again after a sync. */
   private readonly avatars = new Map<string, Promise<string>>();
   /** Counts sign-ins and sign-outs: a sync grouped across one belongs to the account before it (issue 570). */
@@ -278,6 +285,24 @@ export class AzureDevOps {
     return readTeams(organizations, auth, this.deps.fetch);
   }
 
+  /** The followed team's current sprint; no team when it is in an organization the sign-in doesn't reach. */
+  async sprint(team: Team): Promise<SprintRead> {
+    const { turn } = this;
+    try {
+      const signIn = await this.keptSignIn();
+      const auth = await authHeader(signIn);
+      const { organizations } = await whoAmI(signIn, auth, this.deps.fetch);
+      if (!organizations.includes(team.organization)) return { team: null, sprint: null };
+      const sprint = await readSprint(team, localDay(new Date()), auth, this.deps.fetch);
+      if (this.turn === turn) this.sprintFrom = { organization: team.organization, auth };
+      return { team, sprint };
+    } catch (err) {
+      const refused = err instanceof Error ? err.message : String(err);
+      if (isSignInRefused(refused)) return { refused };
+      throw err;
+    }
+  }
+
   async signOut(): Promise<void> {
     this.forget({ state: "signed-out" });
     await this.deps.signIns.clear();
@@ -290,6 +315,7 @@ export class AzureDevOps {
     this.lastSync = null;
     this.me = null;
     this.syncAuth = null;
+    this.sprintFrom = null;
     this.avatars.clear();
     this.forgetItems();
     this.fresh = [];
@@ -481,19 +507,19 @@ export class AzureDevOps {
     return pullThreads(pull, auth, this.deps.fetch);
   }
 
-  /** A person's picture as a data URL, in an organization a pull request or an opened item is from; why it failed is logged. */
+  /** A person's picture as a data URL, in an organization a pull request, an opened item or the sprint is from; why it failed is logged. */
   async avatar(ref: ReturnType<typeof avatarRefOf>): Promise<string> {
-    const { inbox, syncAuth } = this;
+    const { inbox, sprintFrom } = this;
     const pulls = inbox.state === "synced" ? inbox.pulls : [];
-    if (
-      !syncAuth ||
-      ![...pulls, ...[...this.items.values()].map(({ item }) => item)].some((p) => p.organization === ref.organization)
-    )
-      throw new Error("Nothing read from Azure DevOps is from that person's organization");
+    const from = [...pulls, ...[...this.items.values()].map(({ item }) => item)];
+    const auth =
+      (from.some((p) => p.organization === ref.organization) ? this.syncAuth : null) ??
+      (sprintFrom?.organization === ref.organization ? sprintFrom.auth : null);
+    if (!auth) throw new Error("Nothing read from Azure DevOps is from that person's organization");
     const at = `${ref.organization}/${ref.descriptor}`;
     const known = this.avatars.get(at);
     if (known !== undefined) return known;
-    const read = avatarPicture(ref, syncAuth, this.deps.fetch);
+    const read = avatarPicture(ref, auth, this.deps.fetch);
     this.avatars.set(at, read);
     read.catch((err: unknown) =>
       this.deps.log.warn(

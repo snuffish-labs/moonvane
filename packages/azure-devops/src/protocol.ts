@@ -280,3 +280,48 @@ export type TeamChoice = Team & { yours: { sprint: string | null; people: number
 
 /** The teams you can follow, and the organizations whose teams couldn't be read, with why. */
 export type TeamChoices = { teams: TeamChoice[]; failures: { organization: string; error: string }[] };
+
+/** What a state in a sprint means, whatever the team calls it. */
+export type SprintCategory = "proposed" | "inProgress" | "resolved" | "finished";
+
+/** An item or a task in a sprint. */
+export type SprintWork = {
+  id: number;
+  /** The type and state by the names the team's process gives them. */
+  type: string;
+  title: string;
+  state: string;
+  category: SprintCategory;
+  /** Who has it, and whether that is you; null for nobody. */
+  assigned: { name: string; avatar?: string; me: boolean } | null;
+  /** ISO time of its last change. */
+  changed: string;
+  /** Whether someone marked it Blocked. */
+  blocked: boolean;
+  /** Its page in Azure DevOps. */
+  url: string;
+};
+
+/** A row of the sprint: a story, a bug or a task that belongs to none, with its tasks. */
+export type SprintItem = SprintWork & { tasks: SprintWork[] };
+
+/** A team's sprint, its items in the backlog's order. */
+export type Sprint = {
+  id: string;
+  name: string;
+  /** Its first and last day, `YYYY-MM-DD`; null when the team gave it no dates. */
+  start: string | null;
+  finish: string | null;
+  /** Its working days before today and in all; null without dates. */
+  days: { gone: number; all: number } | null;
+  /** The day before which an item's last move means that it stands still, `YYYY-MM-DD`. */
+  stillBefore: string;
+  items: SprintItem[];
+};
+
+/**
+ * The sprint of the team you follow. `team` is null until you pick one, and when the sign-in doesn't reach its
+ * organization; `sprint` is null for a team without sprints. `refused` says so when Azure DevOps no longer takes the
+ * sign-in, which only a new one fixes.
+ */
+export type SprintRead = { team: Team | null; sprint: Sprint | null } | { refused: string };
