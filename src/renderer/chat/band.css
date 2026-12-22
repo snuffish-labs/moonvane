@@ -9,6 +9,10 @@
 .kd-band-slot:has(.kd-band) {
   min-height: calc(var(--space-12) + var(--space-4));
 }
+/* And Deny…'s note over them. */
+.kd-band-slot:has(.kd-deny-note) {
+  min-height: calc(2 * var(--space-12));
+}
 .kd-band {
   padding: var(--space-4) var(--space-4) 0 var(--space-6);
   border-top: calc(2 * var(--rule)) solid var(--waiting);
