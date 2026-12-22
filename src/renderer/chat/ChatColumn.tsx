@@ -4,7 +4,7 @@ import type { PhaseDone } from "../../phase-checks.js";
 import { bridge } from "../bridge.js";
 import { AskPhase } from "../handoff/AskPhase.js";
 import { HandoffBanner } from "../handoff/HandoffBanner.js";
-import { PhaseDoneFor } from "../handoff/PhaseDoneCard.js";
+import { PhaseDoneCard, usePhaseDone } from "../handoff/PhaseDoneCard.js";
 import type { ChatSlotProps } from "../session/types.js";
 import { ChatLog } from "./ChatLog.js";
 import { Composer } from "./Composer.js";
@@ -48,6 +48,7 @@ export function ChatColumn(
   const titles = useMemo(() => surfaceTitles(messages), [messages]);
   const [waits, setWaits] = useState<ReadonlyMap<string, number>>(new Map());
   useEffect(() => watchWaits(setWaits), [watchWaits]);
+  const { phase, putAway } = usePhaseDone(props.watchPhases);
   const [oldest] = props.cards;
   const since = oldest && waits.get(oldest.id);
   // Remounting the block for each Ask phase N starts it on an empty question.
@@ -94,16 +95,7 @@ export function ChatColumn(
             onStop={stop}
             onRewind={props.rewind}
             waiting={busy && !props.working ? { since, what: waitsFor(oldest) } : null}
-            cards={
-              <>
-                {props.inlineSurfaces}
-                <PhaseDoneFor
-                  watch={props.watchPhases}
-                  onWrite={props.onWriteHandoff}
-                  onCompact={() => props.send("/compact")}
-                />
-              </>
-            }
+            cards={props.inlineSurfaces}
           />
         </SurfaceTitles.Provider>
       </FileLinkContext.Provider>
@@ -126,9 +118,22 @@ export function ChatColumn(
           props.answer(id, { compact: false });
           props.onWriteHandoff();
         }}
-      />
+      >
+        {phase && (
+          <PhaseDoneCard
+            done={phase}
+            now={Date.now()}
+            onWrite={props.onWriteHandoff}
+            onKeep={putAway}
+            onCompact={() => {
+              putAway();
+              props.send("/compact");
+            }}
+          />
+        )}
+      </WaitingBand>
       <Composer
-        oneLine={oldest !== undefined}
+        oneLine={oldest !== undefined || phase !== null}
         value={props.draft}
         onChange={props.setDraft}
         onSend={props.send}

@@ -62,7 +62,8 @@ export type HostMsg =
   | { type: "card"; card: Card }
   | { type: "card-closed"; id: string; outcome?: CardOutcome }
   | { type: "ready" }
-  | { type: "session"; id: string }
+  /** The Claude Code session a restart goes on with; null after a rewind to before the first message. */
+  | { type: "session"; id: string | null }
   | { type: "turn" }
   /** The turn ended: the session waits for the user's next message. */
   | { type: "idle" }
@@ -294,7 +295,7 @@ export function hostMsgOf(data: unknown): HostMsg | null {
   if (t === "screens" || t === "screen" || t === "screen-closed") return screenMsgOf(m);
   if (t === "surfaces" || t === "surface" || t === "surface-closed") return surfaceMsgOf(m);
   if (SIMPLE_HOST_TYPES.has(t)) return { type: t as "ready" | "turn" | "idle" | "phase-done" };
-  if (t === "session" && typeof m.id === "string") return { type: "session", id: m.id };
+  if (t === "session" && (m.id === null || typeof m.id === "string")) return { type: "session", id: m.id };
   if (t === "spent") return spentOf(m.usd);
   if (t === "trust") return trustOf(m);
   return feedAskOf(m);

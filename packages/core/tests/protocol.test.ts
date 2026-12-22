@@ -7,6 +7,7 @@ describe("protocol edge parsers", () => {
     const card = { id: "c1", kind: "approval" as const, tool: "Bash", detail: "ls", rule: null };
     expect(hostMsgOf({ type: "ready" })).toEqual({ type: "ready" });
     expect(hostMsgOf({ type: "session", id: "abc" })).toEqual({ type: "session", id: "abc" });
+    expect(hostMsgOf({ type: "session", id: null })).toEqual({ type: "session", id: null });
     expect(hostMsgOf({ type: "turn" })).toEqual({ type: "turn" });
     expect(hostMsgOf({ type: "idle" })).toEqual({ type: "idle" });
     expect(hostMsgOf({ type: "phase-done" })).toEqual({ type: "phase-done" });

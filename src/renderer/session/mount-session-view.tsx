@@ -7,6 +7,7 @@ import { createRoot } from "react-dom/client";
 import { Button } from "../../ui/components/Button.js";
 import { bridge } from "../bridge.js";
 import { useAttachments } from "../chat/images.js";
+import { parseSurfaceChatMessage } from "../chat/UserMessage.js";
 import { type SurfaceWorkers, SurfaceWorkersContext } from "../surface/SectionWorker.js";
 import { SourceReviewContext } from "../surface/source-review-context.js";
 import { InlineSurfaceList, SurfaceStage } from "./SurfaceStage.js";
@@ -22,6 +23,11 @@ function extractText(m: UIMessage): string {
     .join("")
     .trim();
 }
+
+const imagesOf = (m: UIMessage): ImageInput[] =>
+  m.parts.flatMap((p) =>
+    p.type === "image" && p.source.type === "data" ? [{ mimeType: p.source.mimeType, data: p.source.value }] : [],
+  );
 
 function formatContextLine(client: SessionClient): string {
   const ctx = client.getSnapshot().state.context;
@@ -248,7 +254,12 @@ function MountedSession({
                   live && !snap.state.busy
                     ? (m) => {
                         client.send({ type: "rewind", messageId: m.id });
-                        setDraft(extractText(m));
+                        // A click or reply on a surface is DSL the user never wrote, so there is nothing to edit.
+                        if (parseSurfaceChatMessage(extractText(m))) return;
+                        // A stored message has only a placeholder for each image.
+                        const words = m.parts.filter((p) => p.type !== "text" || p.content !== "[image]");
+                        setDraft(extractText({ ...m, parts: words }));
+                        attachments.restore(imagesOf(m));
                       }
                     : undefined,
                 commands: snap.state.commands,

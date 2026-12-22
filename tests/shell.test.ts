@@ -59,7 +59,8 @@ describe("shell.ts", () => {
 
   it("restarts a session with the launch's settings, resuming it in place instead of where it first started", () => {
     const id = "0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a2b";
-    const resume = (extra: string[]) => sessionArgs(extra, { resume: id, mode: null, model: null, from: null });
+    const resume = (extra: string[]) =>
+      sessionArgs(extra, { resume: id, mode: null, model: null, from: null, readOnly: false });
     expect(resume(["--permission-mode", "plan", "--brief", "Fix it", "--return-to=desktop"])).toEqual([
       "--permission-mode",
       "plan",
@@ -73,21 +74,38 @@ describe("shell.ts", () => {
   it("continues from a past session with --fork in place of where the launch starts", () => {
     const id = "0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a2b";
     expect(
-      sessionArgs(["--brief", "Fix it", "--return-to=desktop"], { resume: null, mode: null, model: null, from: id }),
+      sessionArgs(["--brief", "Fix it", "--return-to=desktop"], {
+        resume: null,
+        mode: null,
+        model: null,
+        from: id,
+        readOnly: false,
+      }),
     ).toEqual(["--return-to=desktop", "--fork", id]);
+  });
+
+  it("starts a read-only session in its own folder, not where the launch starts", () => {
+    const start = { resume: null, mode: null, model: null, from: null, readOnly: true };
+    expect(sessionArgs(["--fork", "abc", "--return-to=desktop"], start)).toEqual([
+      "--return-to=desktop",
+      "--read-only",
+    ]);
   });
 
   it("starts a session in the sheet's mode and model instead of the launch's, and passes the launch's on otherwise", () => {
     const extra = ["--permission-mode", "plan", "--brief", "Fix it"];
-    expect(sessionArgs(extra, { resume: null, mode: null, model: null, from: null })).toEqual(extra);
-    expect(sessionArgs(extra, { resume: null, mode: "acceptEdits", model: null, from: null })).toEqual([
-      "--brief",
-      "Fix it",
-      "--permission-mode",
-      "acceptEdits",
-    ]);
+    expect(sessionArgs(extra, { resume: null, mode: null, model: null, from: null, readOnly: false })).toEqual(extra);
+    expect(sessionArgs(extra, { resume: null, mode: "acceptEdits", model: null, from: null, readOnly: false })).toEqual(
+      ["--brief", "Fix it", "--permission-mode", "acceptEdits"],
+    );
     expect(
-      sessionArgs(["--model", "opus", "--brief", "Fix it"], { resume: null, mode: null, model: "sonnet", from: null }),
+      sessionArgs(["--model", "opus", "--brief", "Fix it"], {
+        resume: null,
+        mode: null,
+        model: "sonnet",
+        from: null,
+        readOnly: false,
+      }),
     ).toEqual(["--brief", "Fix it", "--model", "sonnet"]);
     expect(modelOf(undefined)).toBeNull();
     expect(modelOf("haiku")).toBe("haiku");

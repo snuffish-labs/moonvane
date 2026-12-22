@@ -8,8 +8,9 @@ import {
   isSurfaceOpenToolName,
   isSurfacePatchToolName,
 } from "../session/surface-store.js";
+import { answersOf } from "./Answered.js";
 import { allLines, type Lines, type Outcome } from "./outcome.js";
-import { AGENT_TOOLS, shortName, type ToolCall, type ToolStatus, toolDetail, toolInput } from "./turn.js";
+import { AGENT_TOOLS, shortName, type ToolCall, type ToolStatus, toolDetail, toolInput, toolOutputs } from "./turn.js";
 
 /** One thing Claude did, in the order it happened. */
 export type Step =
@@ -17,9 +18,11 @@ export type Step =
   | { kind: "thinking"; key: string; text: string }
   | { kind: "remark"; key: string; text: string };
 
-/** What stands in the open under the receipt: Claude's text, `last` for its newest, and the session's notes. */
+/** What stands in the open under the receipt: Claude's text, `last` for its newest, your answers and the session's notes. */
 export type Shown =
-  { kind: "text"; key: string; text: string; last: boolean } | { kind: "note"; key: string; message: UIMessage };
+  | { kind: "text"; key: string; text: string; last: boolean }
+  | { kind: "answers"; key: string; answers: string[] }
+  | { kind: "note"; key: string; message: UIMessage };
 
 /** A longer text than this has something to say of its own, even on the way to a call. */
 const MAX_REMARK = 200;
@@ -57,10 +60,11 @@ function stepOf(parts: readonly Part[], at: number, key: string, newest: string 
 
 /**
  * Splits a turn into its steps and what stands in the open. A passing remark is a step, where it happened; Claude's
- * newest text, and every other text, stays in the open. The question card shows AskUserQuestion, so it is in neither.
+ * newest text, and every other text, stays in the open. A question shows only what you answered, once you have.
  */
 export function turnParts(messages: readonly UIMessage[]): { steps: Step[]; shown: Shown[] } {
   const newest = newestText(messages);
+  const outputs = toolOutputs(messages);
   const steps: Step[] = [];
   const shown: Shown[] = [];
   for (const m of messages) {
@@ -74,6 +78,10 @@ export function turnParts(messages: readonly UIMessage[]): { steps: Step[]; show
       if (step) steps.push(step);
       else if (part.type === "text" && written(part))
         shown.push({ kind: "text", key, text: part.content, last: key === newest });
+      else if (part.type === "tool-call") {
+        const answers = answersOf(part, outputs.get(part.id) ?? "");
+        if (answers.length > 0) shown.push({ kind: "answers", key, answers });
+      }
     });
   }
   return { steps, shown };
