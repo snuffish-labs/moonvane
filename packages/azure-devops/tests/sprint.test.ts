@@ -21,6 +21,8 @@ type Shop = {
   types?: string[];
   tasks?: string[];
   items?: Item[];
+  /** What is above them, in no sprint. */
+  above?: Item[];
   off?: { start: string; end: string }[];
   /** Days off in Sprint 50. */
   offBefore?: { start: string; end: string }[];
@@ -67,7 +69,7 @@ function azure(shop: Shop, asked: number[][] = []) {
       ({ ids, fields }) => {
         asked.push(ids);
         // Azure DevOps answers in an order of its own, with null for an item you may not see.
-        const found = items.filter((i) => ids.includes(i.id)).reverse();
+        const found = [...items, ...(shop.above ?? [])].filter((i) => ids.includes(i.id)).reverse();
         return {
           value: [
             null,
@@ -143,6 +145,31 @@ describe("a sprint's items", () => {
       [5, []],
       [6, []],
     ]);
+  });
+
+  it("know the epic above them, or what is on top without one, asking for each parent once", async () => {
+    const asked: number[][] = [];
+    const { items } = await sprintOf(
+      {
+        items: [
+          { id: 1, type: "Story", parent: 20 },
+          { id: 2, type: "Bug", parent: 1 },
+          { id: 3, type: "Story", parent: 21 },
+          { id: 4, type: "Story", parent: 99 },
+          { id: 5, type: "Story" },
+          { id: 6, type: "Story", parent: 20 },
+        ],
+        above: [
+          { id: 20, type: "Feature", parent: 30 },
+          { id: 21, type: "Feature" },
+          { id: 30, type: "Epic", parent: 40 },
+          { id: 40, type: "Initiative" },
+        ],
+      },
+      asked,
+    );
+    expect(items.map((i) => i.epic)).toEqual(["Item 30", "Item 30", "Item 21", null, null, "Item 30"]);
+    expect(asked.slice(1)).toEqual([[20, 21, 99], [30], [40]]);
   });
 
   it("come in the backlog's order, however many there are", async () => {

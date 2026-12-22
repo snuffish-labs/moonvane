@@ -21,6 +21,7 @@ import type { SessionFolder } from "../../src/main/sessions/session-folder.js";
 import type { SessionInfo } from "../../src/main/sessions/sessions.js";
 import type { PastAsk, Waiting } from "../../src/shared/cards.js";
 import type { MoonVaneBridge, PastSession } from "../../src/shared/ipc.js";
+import type { Settings } from "../../src/shared/settings.js";
 import type { Workspace } from "../../src/shared/workspaces.js";
 
 /**
@@ -40,6 +41,7 @@ export type BridgeData = {
   discussions?: Discussions;
   /** The followed team's sprint; no team without it. */
   sprint?: Exclude<SprintRead, { refused: string }>;
+  sprintLooks?: Settings["sprintLooks"];
   /** Work items as their pages show them, by number. */
   items?: Record<number, WorkItemDetails>;
   /** Reviewers' new comments on your own pull requests; none without it. */
@@ -317,6 +319,11 @@ export function installBridge(data: BridgeData): void {
       read: async () => data.sprint ?? { team: null, sprints: [], sprint: null },
       teams: refused,
       follow: refused,
+      onLooks: (fn) => {
+        fn(data.sprintLooks ?? {});
+        return () => {};
+      },
+      look: refused,
     },
     work: {
       onChange: (fn) => {

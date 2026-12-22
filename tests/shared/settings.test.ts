@@ -47,7 +47,7 @@ describe("MoonVane's settings", () => {
     };
     await writeSettings(f, saved);
     expect(readFileSync(f, "utf8")).toBe(
-      '{\n  "theme": "latte",\n  "textSize": "large",\n  "dockIcon": "latte",\n  "workingSpinner": "orbit",\n  "reduceMotion": "on",\n  "density": "compact",\n  "codeFont": "system",\n  "accent": "teal",\n  "openAt": "needs-you",\n  "dockBounce": "until-seen",\n  "trustedFolders": {\n    "/work/a": "ab12"\n  },\n  "neverRead": {},\n  "repoCheckouts": {},\n  "itemFolders": {},\n  "team": null,\n  "systemJump": false,\n  "notifications": true,\n  "dockBadge": true,\n  "statusRing": true,\n  "countScreens": true,\n  "readCode": true,\n  "readDiscussions": true,\n  "vimKeys": true,\n  "modeChip": true,\n  "listWrap": false,\n  "queueOrder": "least-sure",\n  "sound": "off",\n  "quietHours": "off",\n  "usageWarning": null,\n  "undoWindow": 5,\n  "phaseEnd": "auto",\n  "handoffAt": 60,\n  "archivedSessions": [\n    "0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a21"\n  ],\n  "hintLetters": "home-row",\n  "leaveField": "esc",\n  "leaderPause": 400,\n  "hlPanes": "after-space"\n}\n',
+      '{\n  "theme": "latte",\n  "textSize": "large",\n  "dockIcon": "latte",\n  "workingSpinner": "orbit",\n  "reduceMotion": "on",\n  "density": "compact",\n  "codeFont": "system",\n  "accent": "teal",\n  "openAt": "needs-you",\n  "dockBounce": "until-seen",\n  "trustedFolders": {\n    "/work/a": "ab12"\n  },\n  "neverRead": {},\n  "repoCheckouts": {},\n  "itemFolders": {},\n  "team": null,\n  "sprintLooks": {},\n  "systemJump": false,\n  "notifications": true,\n  "dockBadge": true,\n  "statusRing": true,\n  "countScreens": true,\n  "readCode": true,\n  "readDiscussions": true,\n  "vimKeys": true,\n  "modeChip": true,\n  "listWrap": false,\n  "queueOrder": "least-sure",\n  "sound": "off",\n  "quietHours": "off",\n  "usageWarning": null,\n  "undoWindow": 5,\n  "phaseEnd": "auto",\n  "handoffAt": 60,\n  "archivedSessions": [\n    "0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a21"\n  ],\n  "hintLetters": "home-row",\n  "leaveField": "esc",\n  "leaderPause": 400,\n  "hlPanes": "after-space"\n}\n',
     );
     expect(await readSettings(f)).toEqual(saved);
   });
@@ -168,6 +168,14 @@ describe("MoonVane's settings", () => {
     const team = { organization: "shop", projectId: "p1", project: "Payments", id: "t1", name: "Web" };
     expect(changeOf("team", { ...team, yours: null }, now)).toEqual({ team });
     expect(() => changeOf("team", { ...team, id: 7 }, now)).toThrow("A team must have");
+    const look = { group: "person", mine: true, done: false, bugsOnly: false } as const;
+    const sprintLooks = { "shop/t2": look };
+    expect(changeOf("sprintLook", { team: "shop/t1", look }, { ...now, sprintLooks })).toEqual({
+      sprintLooks: { "shop/t1": look, "shop/t2": look },
+    });
+    expect(() => changeOf("sprintLook", { team: "shop/t1", look: { ...look, group: "size" } }, now)).toThrow(
+      "How a sprint shows must have",
+    );
     expect(() => changeOf("clearRepoCheckout", "shop/r9", now)).toThrow("shop/r9 has no local checkout");
     expect(() => changeOf("clearRepoCheckout", "toString", now)).toThrow("toString has no local checkout");
   });

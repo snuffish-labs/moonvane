@@ -2,6 +2,7 @@
 // hours: most teams don't fill them in.
 
 import type { Sprint, SprintItem, SprintWork } from "@moonvane/azure-devops/protocol";
+import type { SprintGroup, SprintLook } from "../../../shared/settings.js";
 
 const DAY = 24 * 60 * 60_000;
 
@@ -65,6 +66,8 @@ export type Outlook = {
   note: string;
   groups: { title: string; items: SprintItem[] }[];
   folded: SprintItem[];
+  /** The items that stand still, whatever they are grouped by. */
+  still: SprintItem[];
 };
 
 const count = (n: number) => `${inWords(n)} ${n === 1 ? "item" : "items"}`;
@@ -81,6 +84,7 @@ function pastOutlook(name: string, items: SprintItem[]): Outlook {
       { title: "Done", items: done },
     ],
     folded: [],
+    still: [],
   };
 }
 
@@ -98,6 +102,7 @@ function comingOutlook(name: string, items: SprintItem[]): Outlook {
       { title: "Ready", items: open.filter((i) => !unready.includes(i)) },
     ],
     folded: items.filter((i) => i.category === "finished"),
+    still: [],
   };
 }
 
@@ -114,8 +119,58 @@ export function outlookOf(sprint: Sprint, items: SprintItem[], mine: boolean, no
       { title: "Moving", items: groups.moving },
     ],
     folded: groups.done,
+    still: groups.still,
   };
 }
+
+/** The rows under their titles, by `rank` first and then by name. */
+function grouped(
+  items: SprintItem[],
+  titleOf: (item: SprintItem) => string,
+  rank: (item: SprintItem) => number,
+): Outlook["groups"] {
+  const sorted = items.toSorted((a, b) => rank(a) - rank(b) || titleOf(a).localeCompare(titleOf(b)));
+  return [...new Set(sorted.map(titleOf))].map((title) => ({
+    title,
+    items: sorted.filter((i) => titleOf(i) === title),
+  }));
+}
+
+/** You first, then the others by name, and last what nobody has. */
+const byPerson = (items: SprintItem[]) =>
+  grouped(
+    items,
+    (i) => i.assigned?.name ?? "Nobody",
+    (i) => (i.assigned ? (i.assigned.me ? 0 : 1) : 2),
+  );
+
+/** An outlook as the View menu asks for it. What is folded away stays so, whatever the rest is grouped by. */
+export function arranged(outlook: Outlook, look: Pick<SprintLook, "group" | "done" | "bugsOnly">): Outlook {
+  const keep = (items: SprintItem[]) =>
+    items.filter((i) => (look.done || i.category !== "finished") && (!look.bugsOnly || i.type === "Bug"));
+  const groups = outlook.groups.map((g) => ({ ...g, items: keep(g.items) }));
+  const rows = groups.flatMap((g) => g.items);
+  const by: Record<SprintGroup, () => Outlook["groups"]> = {
+    progress: () => groups,
+    person: () => byPerson(rows),
+    epic: () =>
+      grouped(
+        rows,
+        (i) => i.epic ?? "No epic",
+        (i) => (i.epic === null ? 1 : 0),
+      ),
+    type: () =>
+      grouped(
+        rows,
+        (i) => i.type,
+        () => 0,
+      ),
+  };
+  return { ...outlook, groups: by[look.group](), folded: keep(outlook.folded) };
+}
+
+export const isBare = ({ groups, folded }: Outlook): boolean =>
+  folded.length === 0 && groups.every((g) => g.items.length === 0);
 
 /** How much is done: tasks when every item has some, else items; a sprint that is over is judged by its items. */
 export function doneOf(when: Sprint["when"], items: SprintItem[]): { label: string; done: number; all: number } {

@@ -4,7 +4,7 @@ import { type RefObject, useEffect, useState } from "react";
 import type { VimSettings } from "../../shared/settings.js";
 import { typing } from "../keys.js";
 
-/** The element a view wants focus on when it is shown: its open card, first row or message box. */
+/** Where a view's keys start: its open card or first row, which takes focus when it is shown, or its message box. */
 const TARGET = "[data-view-focus]";
 
 /** How long a view may take to draw what it wants focused, such as History reading its rows. */
@@ -31,8 +31,9 @@ const idle = (main: HTMLElement) =>
 
 /**
  * Moves focus into the shown view whenever `shown` changes: its target, or the main region until a target that is
- * drawn late (rows read from disk, a session's message box) appears. A focus the user moves meanwhile wins, and so do
- * an open sheet and an Esc pressed meanwhile.
+ * drawn late (rows read from disk) appears. A message box is never focused for you, so opening a session stays in
+ * normal mode; one that already has focus (New session's, or a click in another pane) keeps it. A focus the user moves
+ * meanwhile wins, and so do an open sheet and an Esc pressed meanwhile.
  */
 export function useViewFocus(main: RefObject<HTMLElement | null>, shown: string): void {
   // biome-ignore lint/correctness/useExhaustiveDependencies: `shown` is the trigger: focus moves each time the view changes.
@@ -40,15 +41,16 @@ export function useViewFocus(main: RefObject<HTMLElement | null>, shown: string)
     const region = main.current;
     if (!region || sheetOver(region)) return;
     const target = targetIn(region);
-    if (target) return target.focus();
+    if (target && (target === document.activeElement || !typing(target))) return target.focus();
     region.focus({ preventScroll: true });
+    if (target) return;
     const late = new MutationObserver(() => {
       const found = targetIn(region);
       if (!found) return;
       stop();
-      if (idle(region)) found.focus();
+      if (idle(region) && !typing(found)) found.focus();
     });
-    // Esc before the target is drawn means stay in normal mode: a message box drawn after it would type the next `?`.
+    // Esc before the target is drawn means stay on the view.
     const onEsc = (e: KeyboardEvent) => e.key === "Escape" && stop();
     const timer = setTimeout(() => stop(), LATE_MS);
     const stop = () => {

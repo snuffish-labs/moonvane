@@ -80,7 +80,14 @@ function show(
       now={NOW}
       items={items}
       claude={claude}
-      sprint={{ onTeam: () => () => {}, read: never, teams: never, follow: never }}
+      sprint={{
+        onTeam: () => () => {},
+        read: never,
+        teams: never,
+        follow: never,
+        onLooks: () => () => {},
+        look: never,
+      }}
       search={{ find, more: never }}
       onSprint={onSprint}
       onError={() => {}}
