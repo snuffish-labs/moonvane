@@ -222,8 +222,8 @@ The set `/ds-make` builds first. All sizes come from the scales above.
 - Approval and trust cards in Needs you and the menu-bar panel (the chat frames the same content as
   [what waits on you](#what-waits-on-you)): waiting ring and the question as the label (`Approve Bash?`), the command or
   folder in a mono `--text-sm` box on `--surface` (`--radius-1`, scrolls past `--output-h`), a `--text-sm` `--fg-2`
-  note, then the answers right-aligned with the primary (Allow, Trust) last. Deny… swaps the row for a note field,
-  Back and Deny.
+  note, then the answers right-aligned with the primary (Allow, Trust) last, in Needs you with its ⌘↵
+  chip. Deny… swaps the row for a note field, Back and Deny.
 
 ### Question card
 

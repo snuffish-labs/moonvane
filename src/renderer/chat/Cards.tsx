@@ -13,7 +13,32 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Button } from "../../ui/components/Button.js";
 import { type Band, Card } from "../../ui/components/Card.js";
 import { QuestionCard as QuestionView } from "../../ui/components/QuestionCard.js";
-import { isMac, modKey } from "../keys.js";
+import { isMac, modKey, typing, windowKey } from "../keys.js";
+
+/** A card this new hasn't been read: a click or ⌘↵ on it was meant for the one it took the place of. */
+export const UNREAD_MS = 500;
+
+/** Whether a sheet or panel stands over the view, wherever it is drawn. */
+const sheetOpen = () => [...document.querySelectorAll('[role="dialog"]')].some((d) => d.closest("[hidden]") === null);
+
+/**
+ * ⌘↵ gives the open card's main answer from anywhere in the window while `on`. It never answers a card under a sheet,
+ * whose own ⌘↵ it may be, nor one that just took the place of another, so a held or doubled ⌘↵ answers only one.
+ */
+function useAnswerKey(on: boolean, mac: boolean, onAnswer: () => void) {
+  const [shownAt] = useState(Date.now);
+  useEffect(() => {
+    if (!on) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (windowKey(e, mac) !== "enter" || e.defaultPrevented || e.repeat || typing(e.target) || sheetOpen()) return;
+      if (Date.now() - shownAt < UNREAD_MS) return;
+      e.preventDefault();
+      onAnswer();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [on, mac, shownAt, onAnswer]);
+}
 
 /** An AskUserQuestion: its questions one at a time, sent together after the last. */
 export function Question(props: {
@@ -67,12 +92,18 @@ export function Approval(props: {
   card: ApprovalCard;
   onAnswer: (answer: ApprovalAnswer) => void;
   onReview?: (() => void) | undefined;
+  /** Needs you's ⌘↵, which allows from anywhere in the window. */
+  keys?: boolean;
   band?: Band | undefined;
+  mac?: boolean;
 }) {
-  const { card, onAnswer, onReview, band } = props;
+  const { card, onAnswer, onReview, keys = false, band, mac = isMac() } = props;
   const [denying, setDenying] = useState(false);
   const [note, setNote] = useState("");
   const deny = () => onAnswer({ decision: "deny", note });
+  const allow = () => onAnswer({ decision: "allow" });
+  // Not while the note is open: there ↵ denies.
+  useAnswerKey(keys && !denying, mac, allow);
   return (
     <Card label={band && denying ? `Deny ${card.tool}` : `Approve ${card.tool}?`} ring="waiting" band={band}>
       <pre className="kd-card-detail">{card.detail}</pre>
@@ -118,7 +149,7 @@ export function Approval(props: {
                 Always
               </Button>
             )}
-            <Button variant="primary" onClick={() => onAnswer({ decision: "allow" })}>
+            <Button variant="primary" {...(keys ? { kbd: modKey(mac, "↵") } : {})} onClick={allow}>
               Allow
             </Button>
           </>
@@ -132,19 +163,25 @@ export function Approval(props: {
 export function FolderTrust({
   card,
   onAnswer,
+  keys = false,
   band,
   mac = isMac(),
 }: {
   card: TrustCard;
   onAnswer: (answer: TrustAnswer) => void;
+  /** Needs you's ⌘↵, which trusts from anywhere in the window. */
+  keys?: boolean;
   band?: Band | undefined;
   mac?: boolean;
 }) {
   const { files, hooks, mcpServers, unreadable } = card.settings;
   const box = useRef<HTMLDivElement>(null);
   const [remember, setRemember] = useState(false);
-  // ⌘↵ only while focus is in the card: in the message box it adds a line.
+  const trust = () => onAnswer(remember ? { trusted: true, remember } : { trusted: true });
+  useAnswerKey(keys, mac, trust);
+  // In the chat, ⌘↵ only while focus is in the card: in the message box it adds a line.
   useEffect(() => {
+    if (keys) return;
     const el = box.current;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
@@ -154,7 +191,7 @@ export function FolderTrust({
     };
     el?.addEventListener("keydown", onKey);
     return () => el?.removeEventListener("keydown", onKey);
-  }, [onAnswer, remember]);
+  }, [keys, onAnswer, remember]);
   const remembers = (
     <label className="kd-trust-remember">
       <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} />
@@ -206,11 +243,7 @@ export function FolderTrust({
           <Button variant="secondary" onClick={() => onAnswer({ trusted: false })}>
             User settings only
           </Button>
-          <Button
-            variant="primary"
-            kbd={modKey(mac, "↵")}
-            onClick={() => onAnswer(remember ? { trusted: true, remember } : { trusted: true })}
-          >
+          <Button variant="primary" kbd={modKey(mac, "↵")} onClick={trust}>
             Trust and load
           </Button>
         </footer>
@@ -267,7 +300,7 @@ export function CardView(props: {
   answer: (id: string, answer: CardAnswer) => void;
   /** The chat's: opens the session's Review tab on This turn. Needs you passes none. */
   onReview?: () => void;
-  /** Needs you's: a question takes 1–9, ⇧R and ⌘↵ from anywhere in the window. */
+  /** Needs you's keys from anywhere in the window: ⌘↵ answers, and a question takes 1–9 and ⇧R too. */
   keys?: boolean;
   /** Needs you's: a question's answer row also holds Skip and Open. */
   onSkip?: (() => void) | undefined;
@@ -282,11 +315,21 @@ export function CardView(props: {
   if (card.kind === "compact")
     return <CompactHold onAnswer={(a) => answer(card.id, a)} onHandOff={props.onHandOff} band={band} />;
   if (card.kind === "approval")
-    return <Approval card={card} onAnswer={(a) => answer(card.id, a)} onReview={props.onReview} band={band} />;
+    return (
+      <Approval
+        card={card}
+        keys={props.keys ?? false}
+        onAnswer={(a) => answer(card.id, a)}
+        onReview={props.onReview}
+        band={band}
+        {...(mac !== undefined ? { mac } : {})}
+      />
+    );
   if (card.kind === "trust")
     return (
       <FolderTrust
         card={card}
+        keys={props.keys ?? false}
         onAnswer={(a) => answer(card.id, a)}
         band={band}
         {...(mac !== undefined ? { mac } : {})}
